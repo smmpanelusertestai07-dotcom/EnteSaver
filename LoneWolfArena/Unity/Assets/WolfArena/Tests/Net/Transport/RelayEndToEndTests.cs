@@ -9,6 +9,10 @@
 // Ignored when nothing listens on 127.0.0.1:47821. The mock, from the worktree's LoneWolfArena folder, with the lane's
 // own Godot user folder:
 //   XDG_DATA_HOME=<lane folder>/xdg LW_MOCK_S=600 godot --headless --path . -s res://tests/mqtt_mock.gd -- 47821
+// A run whose own LW_MQTT_URL names a relay on this machine (ws://127.0.0.1:<port>, a path or none: uwrun passes a
+// caller's local one on to the Editor) looks for the mock on that port instead, so a lane runs it beside its own mock,
+// on its own port (MockPortOf) [sp-release]:
+//   LW_MQTT_URL=ws://127.0.0.1:47891/mqtt uwrun test <worktree> editmode WolfArena.Net.Tests.RelayEndToEndTests
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -24,8 +28,12 @@ namespace WolfArena.Net.Tests
 {
     public class RelayEndToEndTests
     {
-        const int MockPort = 47821;
-        const string MockUrl = "ws://127.0.0.1:47821/mqtt";
+        internal const int DefaultMockPort = 47821;
+        const int DeadPort = 9;             // uwrun's dead relay: this machine's discard port
+        const string Local = "ws://127.0.0.1:";
+        // (read once, before a test sets LW_MQTT_URL to the mock itself) [sp-release]
+        static readonly int MockPort = MockPortOf(Environment.GetEnvironmentVariable("LW_MQTT_URL"));
+        static readonly string MockUrl = Local + MockPort.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/mqtt";
         static readonly string[] EnvNames = { "LW_MQTT_URL", "LW_NET_ROLE", "LW_AWAY_GRACE_MS" };
 
         readonly Dictionary<string, string> envBefore = new Dictionary<string, string>();
@@ -72,6 +80,20 @@ namespace WolfArena.Net.Tests
             foreach (KeyValuePair<string, string> e in envBefore)
                 Environment.SetEnvironmentVariable(e.Key, e.Value);
             envBefore.Clear();
+        }
+
+        /// The mock's port a run's LW_MQTT_URL names: ws://127.0.0.1:port (a path or none), else DefaultMockPort (none,
+        /// uwrun's dead relay, any other address) [sp-release].
+        internal static int MockPortOf(string url)
+        {
+            if (string.IsNullOrEmpty(url) || !url.StartsWith(Local, StringComparison.Ordinal))
+                return DefaultMockPort;
+            string rest = url.Substring(Local.Length);
+            int slash = rest.IndexOf('/');
+            if (slash >= 0)
+                rest = rest.Substring(0, slash);
+            return int.TryParse(rest, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int port)
+                && port > 0 && port < 65536 && port != DeadPort ? port : DefaultMockPort;
         }
 
         static bool MockListens()
@@ -174,6 +196,26 @@ namespace WolfArena.Net.Tests
             }, 10.0, "both links closed");
             Assert.That(wsA.GetCloseCode(), Is.EqualTo(1000), "a clean close, answered");
             Assert.That(wsB.GetCloseCode(), Is.EqualTo(1000));
+        }
+    }
+
+    /// <summary>RelayEndToEndTests' mock port rule, which runs without the mock (its own class: the end-to-end class's
+    /// SetUp ignores every test of it while no mock listens) [sp-release].</summary>
+    public class RelayEndToEndPortTests
+    {
+        [Test]
+        public void TheMockIsOnTheRunsOwnLocalPortElseTheRelayLanes()
+        {
+            const int def = RelayEndToEndTests.DefaultMockPort;
+            Assert.That(RelayEndToEndTests.MockPortOf(null), Is.EqualTo(def));
+            Assert.That(RelayEndToEndTests.MockPortOf(""), Is.EqualTo(def));
+            Assert.That(RelayEndToEndTests.MockPortOf("ws://127.0.0.1:9"), Is.EqualTo(def), "uwrun's dead relay");
+            Assert.That(RelayEndToEndTests.MockPortOf("ws://127.0.0.1:47891/mqtt"), Is.EqualTo(47891), "a lane's own mock");
+            Assert.That(RelayEndToEndTests.MockPortOf("ws://127.0.0.1:47891"), Is.EqualTo(47891), "without a path");
+            Assert.That(RelayEndToEndTests.MockPortOf("wss://wa-relay.wolfarena.workers.dev/mqtt"), Is.EqualTo(def), "never another machine");
+            Assert.That(RelayEndToEndTests.MockPortOf("ws://127.0.0.1:x/mqtt"), Is.EqualTo(def));
+            Assert.That(RelayEndToEndTests.MockPortOf("ws://127.0.0.1:70000/mqtt"), Is.EqualTo(def));
+            Assert.That(RelayEndToEndTests.MockPortOf("ws://127.0.0.1:+47891/mqtt"), Is.EqualTo(def));
         }
     }
 }

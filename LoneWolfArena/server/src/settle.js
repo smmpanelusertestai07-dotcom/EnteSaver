@@ -9,10 +9,12 @@
 // the first changes anything: a challenge pays or refunds once.
 import { BEAT_GAP, CRON_BATCH, HOUSE_CUT, IP_KEEP_DAYS, NOSTART, NOSTART_DUE, REPORT_WAIT } from './config.js';
 import { missingSql, readAccount } from './auth.js';
+import { noteRows } from './notify.js';
+import { settings } from './settings.js';
 import { istDay, randomHex } from './util.js';
 
 const CH_SQL = `SELECT tid, host, host_name, name, code, fee, size, total, public, pw, rules, created, invited,
-  state, started, ended, deadline, pot, first_report, outcome FROM challenges WHERE tid = ?1`;
+  state, started, ended, deadline, pot, first_report, outcome, app FROM challenges WHERE tid = ?1`;
 
 // The entry `e` (an entries row of a challenge) is seated in the online referee's room its challenge
 // is bound to, and that room has not reported yet: his vote is the room's to give (src/match.js
@@ -141,7 +143,7 @@ export const LIVE = "('paid', 'in')";
 
 // What a refund does once its gate went through: every entry of the challenge in one of the
 // states `sts` gets its fee back (a ledger row each), then is marked refunded.
-export function refundTail(db, tid, op, now, sts = LIVE) {
+export function refundTail(db, tid, op, now, sts = LIVE, note = null) {
   return [
     db.prepare(`UPDATE accounts SET coins = coins + (SELECT e.amt * e.held FROM entries e WHERE e.tid = ?1 AND e.pid = accounts.id AND e.st IN ${sts}),
         win_coins = win_coins + (SELECT e.win_amt * e.held FROM entries e WHERE e.tid = ?1 AND e.pid = accounts.id AND e.st IN ${sts})
@@ -149,6 +151,19 @@ export function refundTail(db, tid, op, now, sts = LIVE) {
     db.prepare(`INSERT INTO ledger (pid, d, w, kind, ref, at, bal)
       SELECT e.pid, e.amt, e.win_amt, 'refund', e.tid, ?3, a.coins FROM entries e JOIN accounts a ON a.id = e.pid
       WHERE e.tid = ?1 AND e.st IN ${sts} AND e.held = 1 AND ${GATE} ORDER BY e.pid`).bind(tid, op, now),
+    // the INBOX (note: {cfg, kind, except}): as the ledger INSERT, while e.st is still the old one
+    ...(note
+      ? noteRows(db, note.cfg, {
+          kind: note.kind,
+          from: 'entries e JOIN accounts a ON a.id = e.pid',
+          where: `e.tid = ?1 AND e.st IN ${sts} AND e.held = 1 AND ${GATE}${note.except ? ' AND e.pid <> ?4' : ''}`,
+          params: note.except ? [tid, op, now, note.except] : [tid, op, now],
+          pid: 'e.pid',
+          ref: 'e.tid',
+          num: 'e.amt',
+          at: now,
+        })
+      : []),
     db.prepare(`UPDATE entries SET st = 'refunded' WHERE tid = ?1 AND st IN ${sts} AND ${GATE}`).bind(tid, op),
   ];
 }
@@ -194,7 +209,9 @@ export async function refund(env, tid, now, why, o) {
         AND ${MISSING_N} = ?6`)
       .bind(tid, op, now, outcome, o.votes, o.missing ?? 0);
   }
-  const stmts = [gate, ...refundTail(db, tid, op, now)];
+  // room_refund to every player whose fee comes back, but the host who cancelled his own room
+  const note = { cfg: await settings(env, now), kind: 'room_refund', except: o.from === 'open' && o.host ? o.host : '' };
+  const stmts = [gate, ...refundTail(db, tid, op, now, LIVE, note)];
   if (o.viewer) stmts.push(coinsOf(db, o.viewer));
   const r = await db.batch(stmts);
   return { done: r[0].meta.changes === 1, state: 'refunded', ...viewed(r, o.viewer) };
@@ -244,6 +261,12 @@ async function payout(env, snap, now, win, viewer) {
       .bind(c.tid, op, now),
     db.prepare(`UPDATE entries SET st = 'lost' WHERE tid = ?1 AND st = 'in' AND ${GATE}`).bind(c.tid, op),
   ];
+  // the INBOX: room_won as the prize rows, room_lost to the rest (before the viewer's read)
+  const cfg = await settings(env, now);
+  stmts.push(
+    ...noteRows(db, cfg, { kind: 'room_won', from: 'entries e JOIN accounts a ON a.id = e.pid', where: `e.tid = ?1 AND e.st = 'won' AND ${GATE}`, params: [c.tid, op, now], pid: 'e.pid', ref: 'e.tid', num: 'e.prize', at: now }),
+    ...noteRows(db, cfg, { kind: 'room_lost', from: 'entries e', where: `e.tid = ?1 AND e.st = 'lost' AND ${GATE}`, params: [c.tid, op], pid: 'e.pid', ref: 'e.tid', at: now }),
+  );
   if (viewer) stmts.push(coinsOf(db, viewer));
   const r = await db.batch(stmts);
   return { done: r[0].meta.changes === 1, state: 'done', ...viewed(r, viewer) };

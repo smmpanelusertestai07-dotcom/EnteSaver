@@ -1,6 +1,7 @@
 // Data lane, STEP 3b (PLAN 2.5g, 3.5): THE REVERSE GOLDEN of the save files. The Godot fallback build (PLAN 10.5) must
-// be able to take over a phone the Unity build has used: Godot 4.7.2, with the game's own code at the pin 19eeff1,
-// reads the settings, profile and HUD layout files this port wrote and holds what the Unity game held.
+// be able to take over a phone the Unity build has used: Godot 4.7.2, with the game's own code at the pin (09a26717,
+// the game at 1.14.1 and later: settings v12, which this build writes since sp-release ported it; make_save.gd's pin
+// 19eeff1 before), reads the settings, profile and HUD layout files this port wrote and holds what the Unity game held.
 // Goldens/Save/from_unity/<phone>/ holds six phones as this build leaves them (FromUnity.Phones: GameState on a
 // MemoryFiles, its Guard keyed for make_save.gd's test device, "test-device-0001" with the secret "dev", the clock at
 // its CLOCK_UNIX; the HUD layout written by GameState.WriteJson, the writer of game.gd's save_hud_layout, from layouts
@@ -34,7 +35,7 @@ namespace WolfArena.Save.Tests
     /// them.
     internal static class FromUnity
     {
-        internal const string Pin = "19eeff1";
+        internal const string Pin = "09a26717";
         internal const string Folder = "from_unity";
         internal const string ReadByGodot = "read_by_godot.json";
         /// FromUnityGoldenMaker writes the phones only with WA_MAKE_GOLDENS=save in the environment.

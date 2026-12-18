@@ -312,20 +312,11 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             Assert.That(c.PeerRtt, Is.EqualTo(RelayGolden.Long(e, "peer_rtt")), name + ": peer_rtt");
             Assert.That(c.PeerPings.Count, Is.EqualTo((int)RelayGolden.Long(e, "pings")), name + ": _peer_pings");
             Assert.That(Json(c.Outgoing), Is.EqualTo(RelayGolden.TextOf(e, "outgoing_hex")), name + ": _outgoing");
-            if (!RelayGolden.Bool(e, "multi"))
-            {
-                Assert.That(c.SessionMulti, Is.EqualTo(RelayGolden.Bool(e, "multi_after")), name + ": session_multi");
-                Assert.That(Json(c.SessionRoster), Is.EqualTo(RelayGolden.TextOf(e, "roster_hex")), name + ": session_roster");
-                Assert.That(c.SessionHostId, Is.EqualTo(e.Get("host_id")), name + ": session_host_id");
-            }
-            else
-            {
-                // [C#] _multi_reset is not ported (OWNER CHANGE: nothing in this game starts an all-human match, so
-                // session_multi is never true here): what Godot's empties stays.
-                Assert.That(c.SessionMulti, Is.True, name + ": session_multi (Godot's _multi_reset: not ported)");
-                Assert.That(c.SessionRoster, Has.Count.EqualTo(2), name + ": session_roster (_multi_reset: not ported)");
-                Assert.That(c.SessionHostId, Is.EqualTo(Id("host")), name + ": session_host_id (_multi_reset: not ported)");
-            }
+            // [sp-talk] _multi_reset is ported (Cloud.MatchTalk.cs MultiReset, for a match's talk room): an all-human
+            // session ends as Godot's does too
+            Assert.That(c.SessionMulti, Is.EqualTo(RelayGolden.Bool(e, "multi_after")), name + ": session_multi");
+            Assert.That(Json(c.SessionRoster), Is.EqualTo(RelayGolden.TextOf(e, "roster_hex")), name + ": session_roster");
+            Assert.That(c.SessionHostId, Is.EqualTo(e.Get("host_id")), name + ": session_host_id");
             if (quiet)
                 Assert.That(log.Lines, Is.Empty, name + ": nothing logged");
         }

@@ -93,7 +93,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             return lan;
         }
 
-        /// The outfits main has that SaveTables does not have yet (the data lane's table: TODO(data)).
+        /// Whether SaveTables knows an outfit main has (main's blaze, phantom and strike came after its first table).
         internal static bool OutfitKnown(string id) => SaveTables.BundleInfoId(id) == id;
     }
 

@@ -378,6 +378,9 @@ namespace WolfArena.UI
                 return RoomTickets.NOT_READY;            // (TODO(lobby): the lobby attaches itself when it shows)
             if (c.Group.IsEmpty() || !InRoom() || !string.Equals(c.Group.Get("leader") as string, c.MyId, StringComparison.Ordinal))
                 return RoomTickets.ONLY_HOST;            // (room_start: in a room, and its host; a host's room has its code)
+            string otherApp = OtherApp(c);              // [sp-e2e] a player of the Godot game never asks (LobbyOnline.Apps.cs)
+            if (otherApp.Length != 0)
+                return otherApp;
             if (RoomBusy() || c.InSession || c.SessionMulti)
                 return TeamSearch.STARTING_TEXT;
             long size = GV.Int(c.Group.Get("size", 1L));
@@ -531,6 +534,11 @@ namespace WolfArena.UI
             if (string.Equals(err, "version", StringComparison.Ordinal))
             {
                 CoinsPage.UpdatePanel(l.Dialogs);
+                return;
+            }
+            if (string.Equals(err, "banned", StringComparison.Ordinal))
+            {
+                BanNotice.ShowOver(l.Root, t.Search.BanUntil, t.Search.BanLevel, t.Search.BanReason);   // why, until when
                 return;
             }
             if (why.Length != 0)

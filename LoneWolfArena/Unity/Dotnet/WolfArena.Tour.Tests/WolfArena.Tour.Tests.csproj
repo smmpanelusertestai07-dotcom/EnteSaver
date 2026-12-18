@@ -44,6 +44,11 @@
     <Compile Include="$(WolfArenaAssets)Tests/Tour/MatchLabRulesTests.cs" />
     <Compile Include="$(WolfArenaAssets)Tests/Tour/MatchBookTests.cs" />
     <Compile Include="$(WolfArenaAssets)Tests/Tour/FlowSoakRulesTests.cs" />
+    <!-- sp-fixnow R6-2: the engine-free halves of the RESULTS and SETTINGS tours (tests/shots_results.gd,
+         tests/shots_settings.gd) and their unit tests. -->
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/Shots/ResultsTourRules.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/Shots/SettingsTourRules.cs" />
+    <Compile Include="$(WolfArenaAssets)Tests/Tour/Shots/ShotToursRulesTests.cs" />
     <!-- Tests/Core/CultureFixture.cs (the foundation lane's): the whole test assembly runs under
          WA_TEST_CULTURE, de-DE in Tools/dotnet_test.sh's second run. -->
     <Compile Include="$(WolfArenaAssets)Tests/Core/CultureFixture.cs" Link="CultureFixture.cs" />

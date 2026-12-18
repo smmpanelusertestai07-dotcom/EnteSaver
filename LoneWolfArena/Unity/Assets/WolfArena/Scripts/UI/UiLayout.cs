@@ -100,6 +100,17 @@ namespace WolfArena.UI
         /// <summary>CanvasItem.visible: false once SetVisible hid it (display none).</summary>
         public static bool IsVisible(VisualElement e) => !(e.style.display.keyword == StyleKeyword.Undefined && e.style.display.value == DisplayStyle.None);
 
+        /// <summary>Marks an element that stands for one of Godot's CanvasLayers (a layer of its own over a UI, as the
+        /// lobby's SearchLayer and the match loading's layer) but sits in the same UI Toolkit parent as the Controls it
+        /// is drawn over, as a later child. It is no Control: Godot's checks for "a visible Control put on top of me"
+        /// (`get_child(i) as Control` is null for a CanvasLayer) pass it by (IsCanvasLayer: SettingsPanel.Covered).</summary>
+        public static void MarkCanvasLayer(VisualElement e) => SetMeta(e, CanvasLayerMeta, true);
+
+        /// <summary>True for an element MarkCanvasLayer marked.</summary>
+        public static bool IsCanvasLayer(VisualElement e) => HasMeta(e, CanvasLayerMeta);
+
+        const string CanvasLayerMeta = "wa_canvas_layer";
+
         /// <summary>Object.set_meta(name, value).</summary>
         public static void SetMeta(VisualElement e, string name, object value)
         {

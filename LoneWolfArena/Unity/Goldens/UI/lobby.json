@@ -1,0 +1,135 @@
+{
+	"about": "The constants of the Godot lobby's scripts, as Godot evaluates them (make_lobby.gd's head says how each is written).",
+	"constants": {
+		"scripts/lobby.gd": {
+			"CAM_DIST": 3.18,
+			"CAM_FOV": 38.0,
+			"CAM_GROUP_ASPECT": 2.0,
+			"CAM_GROUP_DIST": 3.9,
+			"CAM_GROUP_LOOK_Y": 0.84,
+			"CAM_GROUP_Y": 0.96,
+			"CAM_LOOK_Y": 1.1,
+			"CAM_WARD_DIST": 3.75,
+			"CAM_WARD_LOOK_Y": 1.13,
+			"CAM_WARD_Y": 1.0,
+			"CAM_Y": 0.95,
+			"CARD_ICON_W": 74.0,
+			"CHAT_W": 470.0,
+			"FACE_LIGHT_ANGLE": 9.0,
+			"FACE_LIGHT_AT": [0.0,1.8700000047683716,0.0],
+			"FACE_LIGHT_ENERGY": 0.9,
+			"FACE_LIGHT_POS": [0.44999998807907104,2.25,2.700000047683716],
+			"FILL_POS": [[-1.600000023841858,1.5,2.5999999046325684],[0.5,1.600000023841858,2.9000000953674316]],
+			"FILL_RANGE": [6.0,7.5],
+			"GATE_REASONS": {
+				"duel_group": "A DUEL IS FOR A GROUP OF TWO",
+				"duel_invite": "INVITE A FRIEND TO DUEL",
+				"solo_group": "SOLO PLAYS WITHOUT A GROUP"
+			},
+			"HERO_RING": [0.1599999964237213,0.5799999833106995,1.0,1.0],
+			"HERO_X": 0.5,
+			"HERO_X_GROUP": 0.42,
+			"KEY_ANGLE": [28.0,38.0],
+			"LINEUP_TOP": 0.1,
+			"MEMBER_COLORS": [
+				[0.699999988079071,0.3199999928474426,1.0,1.0],
+				[1.0,0.44999998807907104,0.07999999821186066,1.0],
+				[1.0,0.800000011920929,0.10000000149011612,1.0]
+			],
+			"MEMBER_LIGHT": [[1.100000023841858,1.350000023841858,-0.75],12.0,40.0,4.0],
+			"MEMBER_LIGHT_BIT": 65536,
+			"MEMBER_SCALE": 0.97,
+			"MEMBER_SPOTS": [
+				[1.0499999523162842,0.10000000149011612,-0.75],
+				[-1.1699999570846558,0.10000000149011612,-0.75],
+				[2.2699999809265137,0.10000000149011612,-1.2000000476837158]
+			],
+			"MEMBER_YAWS": [3.001592653589793,3.441592653589793,2.7815926535897932],
+			"MODEL_YAW": 3.021592653589793,
+			"MODE_ART": {
+				"lonewolf": ["mode_lonewolf.jpg",[0.0,30.0,640.0,320.0]],
+				"training": ["keyart_clean.jpg",[380.0,150.0,1320.0,660.0]]
+			},
+			"MODE_CARD_DIM": 0.45,
+			"PLATFORM_R": 0.54,
+			"PLATFORM_R_MEMBER": 0.5,
+			"PODIUM_BACK": 0.4,
+			"PODIUM_EDGE": [1.0,0.6800000071525574,0.05000000074505806,1.0],
+			"PODIUM_POOL": [1.0,0.550000011920929,0.25,0.550000011920929],
+			"PODIUM_TOP": 0.24,
+			"RIM2_COLOR": [1.0,0.550000011920929,0.25,1.0],
+			"SKYLINE": "res://assets/ui/lobby_skyline.png",
+			"SOLO_PILL_GAP": 24.0,
+			"STAGE_QUALITY": [[0.85,0],[1.0,1],[1.0,1],[1.0,2]],
+			"VOICE_PLACE_LEFT": 66.0,
+			"WARD_X": 0.78
+		},
+		"scripts/lobby_coins.gd": {
+			"AMOUNT_COLS": 4,
+			"AMOUNT_ROW": 3,
+			"BAR_W": 286.0,
+			"BAR_X": 312.0,
+			"BONUS_BACK_FMT": "This phone's welcome bonus (%d %s) went back: one welcome bonus per player.",
+			"BONUS_RULE": "One welcome bonus per player: if you RESTORE COINS from an old phone that had one, you keep that phone's bonus and this one goes back.",
+			"BURST_S": 1.1,
+			"COIN_DARK": [0.44999998807907104,0.2800000011920929,0.0,1.0],
+			"COIN_PLATE": [0.10000000149011612,0.07500000298023224,0.029999999329447746,0.9200000166893005],
+			"FEE_RULES": "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or no result is agreed.",
+			"GEM_BIG_FILL": 0.6579999999999999,
+			"GEM_BLUE": [0.44999998807907104,0.8199999928474426,1.0,1.0],
+			"GEM_EDGE": [0.05999999865889549,0.33000001311302185,0.6200000047683716,1.0],
+			"GEM_PLATE": [0.029999999329447746,0.07999999821186066,0.1599999964237213,0.9399999976158142],
+			"GEM_SMALL_FILL": 0.8835999999999999,
+			"GEM_SMALL_TEX": {
+				"res": "res://assets/ui/icons/gem_small.png"
+			},
+			"GEM_TEX": {
+				"res": "res://assets/ui/icons/gem.png"
+			},
+			"GREEN": [0.3799999952316284,0.8600000143051147,0.4399999976158142,1.0],
+			"MINI_BODY_COL": [0.10999999940395355,0.5699999928474426,0.8500000238418579,1.0],
+			"MINI_CROWN_COL": [0.6200000047683716,0.8999999761581421,1.0,1.0],
+			"MINI_MID_COL": [0.41999998688697815,0.800000011920929,0.9800000190734863,1.0],
+			"NOTICE_STRIP_H": 30.0,
+			"NOTICE_STRIP_Y": 2.0,
+			"NOTICE_W": 560.0,
+			"OFF_BOTH": "ADDING COINS AND WITHDRAWALS ARE SWITCHED OFF FOR NOW. YOUR COINS AND DIAMONDS ARE SAFE.",
+			"ONLINE_ROUTES": ["quick","duel","duel_invite","team_search"],
+			"PILL_GAP": 6.0,
+			"PILL_W": 140.0,
+			"PLUS_FALL": 10.0,
+			"PLUS_FROM": 14.0,
+			"PLUS_HALF": 12.0,
+			"RESTORE_HELD_FMT": "A PAID ROOM STILL HOLDS YOUR ENTRY FEE: WAIT UNTIL THE SERVER CLOSES IT (%d MINUTES AT MOST), THEN RESTORE",
+			"RESTORE_MINE": "YOU ARE IN A PAID ROOM: LEAVE IT, OR WAIT FOR ITS MATCH TO END, THEN RESTORE",
+			"SCROLL_GAP": 10,
+			"SHINE_LEN": 0.6,
+			"SHINE_S": 4.5,
+			"TX_CHIPS": [["all","ALL"],["added","ADDED"],["matches","MATCHES"],["withdrawals","WITHDRAWALS"]],
+			"TX_REASON_LINES": 2,
+			"WITHDRAW_FORM_W": 640.0
+		},
+		"scripts/lobby_dialogs.gd": {
+			"ARENA": "Cargo Cage",
+			"LEVEL_TILE_H": 58.0,
+			"MODE_ORDER": ["lonewolf","training"],
+			"MODE_WAYS": [
+				["rooms","CUSTOM ROOM","v_friends"],
+				["local","PLAY WITHOUT INTERNET","v_online"],
+				["training","TRAINING","v_crosshair"],
+				["help","HOW TO PLAY","v_info"]
+			],
+			"PAGE_TAB_W": 0.16,
+			"TILE_H": 88.0,
+			"WAY_SIZE": [170.0,56.0]
+		}
+	},
+	"godot": "4.7.2-stable (official)",
+	"made_by": "LoneWolfArena/Unity/Goldens/UI/make_lobby.gd",
+	"pin": "45b75c41",
+	"sources": {
+		"scripts/lobby.gd": "36adc99cb513bc430bd50ae337715aa864ed79d688b49c16b06efc10158fb397",
+		"scripts/lobby_coins.gd": "4568c4c0776670b4ec8f60967f35f54f589b4d57771c5563f9face9c0079d13b",
+		"scripts/lobby_dialogs.gd": "03eb7f325605c3ba361e1671128534b1c0e7d486190bb77b3b81924a94d0db9d"
+	}
+}

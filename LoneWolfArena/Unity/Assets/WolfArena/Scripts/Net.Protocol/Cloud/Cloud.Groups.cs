@@ -345,6 +345,7 @@ namespace WolfArena.Net.Protocol
             long seq = GV.Int(Grp.Get("seq", 0L)) + 1;
             Grp["seq"] = seq;
             d["bt"] = 1L;                        // (this version's: it beats slowly with phones that say so too, group_beat_s)
+            MarkApp(d);                          // [sp-e2e] "app": "unity", inside what is signed (Cloud.Apps.cs)
             string gid = GV.Str(Grp.Get("gid", ""));
             string k = GV.Str(d.Get("k", ""));
             if (Key != null && !InRoom() && GV.Truthy(Grp.Get("sign", false)))
@@ -623,6 +624,7 @@ namespace WolfArena.Net.Protocol
                     Grp["slow"] = new GDict();
                 GrpTable("slow")[f] = true;      // (a phone of this version: group_beat_s, _group_timeout_ms)
             }
+            HeardApp(f, IsUnityApp(d));          // [sp-e2e] this port's phone or the Godot game's (Cloud.Apps.cs)
             if (f == leader && (proven || hostPk == ""))
                 Grp["leader_ms"] = now;
             switch (k)
@@ -632,7 +634,7 @@ namespace WolfArena.Net.Protocol
                         OnGjoin(f, d);
                     break;
                 case "groster":
-                    if (f == leader && leader != MyId)
+                    if (f == leader && leader != MyId && !LeaderOfOtherApp(d))    // [sp-e2e] a Godot leader: left (Cloud.Apps.cs)
                         OnGroster(d);
                     break;
                 case "gleave":

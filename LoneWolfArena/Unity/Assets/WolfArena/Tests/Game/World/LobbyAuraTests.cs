@@ -34,9 +34,9 @@ namespace WolfArena.Game.Tests.World
         /// assets/textures/aura_*.png as they are).</summary>
         const string ArtFolder = "Assets/WolfArena/Resources/Art/Aura/";
 
-        /// <summary>lobby.gd MEMBER_SPOTS[0].x: the first member of the group's line-up, on the hero's right (TODO(lineup):
-        /// the line-up's spots are the lineup lane's; Godot's value until its LobbyStage constant comes).</summary>
-        const float MEMBER_SPOT_X = 1.05f;
+        /// <summary>lobby.gd MEMBER_SPOTS[0].x: the first member of the group's line-up, on the hero's right ([sp-lineup]
+        /// the line-up's spots: LineupRules.MEMBER_SPOTS).</summary>
+        static readonly float MEMBER_SPOT_X = WolfArena.Core.Rules.LineupRules.MEMBER_SPOTS[0].x;
 
         GameObject holder;
         LobbyAura aura;

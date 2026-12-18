@@ -1,21 +1,21 @@
 // online lane, tests only: Assets/WolfArena/Tests/Server/MatchSearchLocalTests.cs, assembly WolfArena.Server.Tests.
 // MatchSearch through the game's ServerApi against THE LOCAL MATCH STACK (Goldens/Match/local_match.mjs, which this test
 // starts and stops: the real wa-api, every route as deployed, on node's sqlite in memory, and the match server's real
-// Node host), over real HTTP on 127.0.0.1 (an IHttp on .NET's HttpClient here; the game's is UnityHttp): two phones,
-// each with a key made for the run (an account made by ServerApi's own hello on its first 401), search for a 1 v 1 and
-// are seated in the same room by wa-api's matchmaker, on the two sides, with the host's ws://127.0.0.1 url and a ticket
-// wa-api signed (the host checks it: the TeamArenaNet scene's PlayMode test joins with one); Again gives the same seat
-// with a fresh ticket; Leave gives the seat up, and a new search of the same phone is a new seat. WA1 as wa-api itself
-// verifies it: every call the game signs is taken (a refused signature would be a 401 "sig", and the search would fail).
-// Ignored where the server's code is not beside this Unity project (a Unity slot mirrors only the project) or node is
-// not on the PATH: Tools/dotnet_test.sh runs it.
+// Node host), over real HTTP on 127.0.0.1 (an IHttp on the tests' own LoopbackHttp here [sp-release]; the game's is
+// UnityHttp): two phones, each with a key made for the run (an account made by ServerApi's own hello on its first 401),
+// search for a 1 v 1 and are seated in the same room by wa-api's matchmaker, on the two sides, with the host's
+// ws://127.0.0.1 url and a ticket wa-api signed (the host checks it: the TeamArenaNet scene's PlayMode test joins with
+// one); Again gives the same seat with a fresh ticket; Leave gives the seat up, and a new search of the same phone is a
+// new seat. WA1 as wa-api itself verifies it: every call the game signs is taken (a refused signature would be a 401
+// "sig", and the search would fail).
+// Ignored where node is not on the PATH, or where the server's code is neither beside this Unity project nor named by
+// LW_SERVER_CODE (a Unity slot mirrors only the project: `uwrun test` names the worktree's; ServerCode) [sp-release].
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Net.Http;
-using System.Net.Http.Headers;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -72,42 +72,30 @@ namespace WolfArena.Server.Tests
             public long UnixMs => (long)(UnixTime * 1000.0);
         }
 
-        /// HTTP on .NET's HttpClient (the game's UnityHttp's rules where they matter here: the header lines as given, the
-        /// body's UTF-8 bytes, Result 0 for every answer, 2 for none); each answer goes to its done from Process, on the
-        /// test's thread, as the game's from its frame loop.
-        sealed class ThreadHttp : IHttp, IDisposable
+        /// HTTP on the tests' own LoopbackHttp (.NET's HttpClient reaches no 127.0.0.1 from the Unity Editor on a machine
+        /// without IPv6) [sp-release], with the game's UnityHttp's rules where they matter here: the header lines as
+        /// given, the body's UTF-8 bytes, Result 0 for every answer, 2 for none; each answer goes to its done from
+        /// Process, on the test's thread, as the game's from its frame loop.
+        sealed class ThreadHttp : IHttp
         {
-            readonly HttpClient client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            static readonly TimeSpan AnswerWait = TimeSpan.FromSeconds(10);
             readonly ConcurrentQueue<KeyValuePair<Action<HttpResp>, HttpResp>> answered = new ConcurrentQueue<KeyValuePair<Action<HttpResp>, HttpResp>>();
             public readonly List<HttpReq> Sent = new List<HttpReq>();
 
             public void Send(HttpReq req, Action<HttpResp> done)
             {
                 Sent.Add(req);
-                var msg = new HttpRequestMessage(req.Method == "POST" ? HttpMethod.Post : HttpMethod.Get, req.Url);
-                string type = null;
-                foreach (string line in req.Headers)
-                {
-                    int colon = line.IndexOf(':');
-                    string name = line.Substring(0, colon).Trim(), value = line.Substring(colon + 1).Trim();
-                    if (string.Equals(name, "Content-Type", StringComparison.OrdinalIgnoreCase))
-                        type = value;
-                    else
-                        msg.Headers.TryAddWithoutValidation(name, value);
-                }
-                if (req.Method == "POST")
-                {
-                    msg.Content = new ByteArrayContent(new System.Text.UTF8Encoding(false).GetBytes(req.Body ?? ""));
-                    if (type != null)
-                        msg.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(type);
-                }
-                Task.Run(async () =>
+                string method = req.Method == "POST" ? "POST" : "GET";
+                byte[] body = method == "POST" ? new UTF8Encoding(false).GetBytes(req.Body ?? "") : null;
+                string url = req.Url;
+                string[] headers = (string[])req.Headers.Clone();
+                Task.Run(() =>
                 {
                     var resp = new HttpResp { Result = 2 };
                     try
                     {
-                        using (HttpResponseMessage r = await client.SendAsync(msg).ConfigureAwait(false))
-                            resp = new HttpResp { Result = 0, Code = (int)r.StatusCode, Body = await r.Content.ReadAsByteArrayAsync().ConfigureAwait(false) };
+                        LoopbackHttp.Answer r = LoopbackHttp.Send(method, url, headers, body, AnswerWait);
+                        resp = new HttpResp { Result = 0, Code = r.Code, Headers = r.Headers.ToArray(), Body = r.Body };
                     }
                     catch (Exception)
                     {
@@ -122,8 +110,6 @@ namespace WolfArena.Server.Tests
                 while (answered.TryDequeue(out KeyValuePair<Action<HttpResp>, HttpResp> a))
                     a.Key(a.Value);
             }
-
-            public void Dispose() => client.Dispose();
         }
 
         sealed class Phone
@@ -152,11 +138,12 @@ namespace WolfArena.Server.Tests
         /// The stack started (its wa-api's address), or the test ignored where it cannot run.
         string StartStack()
         {
-            string script = Path.Combine(Golden.Root(), "Match", "local_match.mjs");
-            string server = Path.GetFullPath(Path.Combine(Golden.Root(), "..", ".."));
-            if (!File.Exists(Path.Combine(server, "server", "src", "index.js")) || !File.Exists(Path.Combine(server, "server", "match", "src", "node", "server.js")))
-                Assert.Ignore("the server's code (LoneWolfArena/server) is not beside this Unity project (a Unity slot mirrors only the "
-                    + "project): Tools/dotnet_test.sh runs the local match stack");
+            // (the worktree's own script in a Unity slot: its imports by relative path reach the server's code) [sp-release]
+            string server = ServerCode.Tree();
+            if (server == null || !File.Exists(Path.Combine(server, "server", "match", "src", "node", "server.js")))
+                Assert.Ignore("the server's code (LoneWolfArena/server) is neither beside this Unity project nor named by "
+                    + ServerCode.EnvName + " (a Unity slot mirrors only the project): Tools/dotnet_test.sh runs the local match stack");
+            string script = Path.Combine(server, "Unity", "Goldens", "Match", "local_match.mjs");
             string node = NodeOnPath();
             if (node == null)
                 Assert.Ignore("node is not on the PATH: the local match stack did not run here");
@@ -246,15 +233,14 @@ namespace WolfArena.Server.Tests
             // room's three other seats through the stack's POST /local/seats
             string api = StartStack();
             using var env = new ServerUrlEnv(api);
-            using var http = new ThreadHttp();
-            using var web = new HttpClient { Timeout = TimeSpan.FromSeconds(WaitS + 10) };
+            var http = new ThreadHttp();
             var phone = new Phone();
             phone.Api = Api(http, phone.Cloud);
             phone.Search = new MatchSearch(phone.Api);
             phone.Search.Seated += phone.Seats.Add;
             phone.Search.Failed += phone.Failures.Add;
-            Task<string> others = web.PostAsync(api + "/local/seats", new StringContent("{\"mode\":2,\"n\":3}"))
-                .ContinueWith(t => t.Result.Content.ReadAsStringAsync().Result, TaskScheduler.Default);
+            Task<string> others = Task.Run(() => LoopbackHttp.Send("POST", api + "/local/seats", new[] { "Content-Type: application/json" },
+                new UTF8Encoding(false).GetBytes("{\"mode\":2,\"n\":3}"), TimeSpan.FromSeconds(WaitS + 10)).Text);
             phone.Search.Quick(2, Proto, Numbers);              // MatchMode.Duo: a room of four
             Run(http, new[] { phone }, () => (phone.Seats.Count > 0 || phone.Failures.Count > 0) && others.IsCompleted,
                 "the four seated within " + WaitS + " s (" + phone.Search.State + ", " + phone.Search.Asks + " asks)\n" + stackErr);
@@ -278,7 +264,7 @@ namespace WolfArena.Server.Tests
         {
             string api = StartStack();
             using var env = new ServerUrlEnv(api);
-            using var http = new ThreadHttp();
+            var http = new ThreadHttp();
             var phones = new[] { new Phone(), new Phone() };
             foreach (Phone p in phones)
             {

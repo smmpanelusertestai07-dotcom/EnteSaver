@@ -59,7 +59,7 @@ describe('the list', () => {
       wid, pid: p.id, name: `W${i + 1}`, player: 'open', upi: ['first@ybl', 'second@okicici', 'third@paytm'][i], amount: 100,
       state: 'requested', created: T0 + i * MIN, done_at: 0, note: '', by: '', bought_inr: ['0.00', '50.00', '10.00'][i],
       claimed_at: 0, claimed_by: '', until: 0, result: '', auto_return: 0, bounced_at: 0, bounced_by: '',
-      gifts_in: 0, gifts_from: 0, won: 0, won_free: 0,
+      gifts_in: 0, gifts_from: 0, won: 0, won_free: 0, marks: [], loser: null, gifts_losers: 0,
     })));
     assert.equal(r.body.next, null);
     assert.deepEqual(r.body.counts, { requested: { n: 3, coins: 300 }, paid: { n: 0, coins: 0 }, rejected: { n: 0, coins: 0 } });
@@ -166,6 +166,79 @@ describe("the player's gifts and paid-room wins", () => {
     assert.deepEqual(await four(), ['open', 0, 0, 0, 0]);
     audit(env);
   });
+
+  // The review marks (money v3 M12, admin/src/collusion.js): words that only ask the owner to look.
+  test('the review marks: the same loser, gifts from a loser, a new UPI ID; COLLUSION_RULES sets the thresholds; a mark changes nothing', async () => {
+    const env = freshEnv();
+    clock.set(T0 - 6 * DAY); // (after ORDERS_WATCHED_FROM: its coin order is checked and paid)
+    const [w, l, f] = [await joined(env, 'WINNER'), await joined(env, 'LOSER'), await joined(env, 'FREE')];
+    give(env, w, 0, 300);
+    await buyCoins(env, l, 'p50'); // (a buyer: only bought coins can be sent)
+    give(env, f, 20); // (coins an admin added: no purchase)
+    clock.set(T0 - 4 * DAY);
+    for (let i = 0; i < 3; i++) await beat(env, w, l, 10);
+    await beat(env, w, f, 10);
+    await gift(env, l, w, 5);
+    clock.set(T0 - DAY);
+    const first = await post(env, w, '/v1/withdraw', { upi: 'winner@okaxis', amount: 100 });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    clock.set(T0);
+    const second = await post(env, w, '/v1/withdraw', { upi: 'Other@ybl', amount: 100 });
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+    const b = await loggedIn(env);
+    const rows = async () => Object.fromEntries((await b.get('withdrawals')).body.list.map((x) => [x.wid === first.body.wid ? 'first' : 'second', x]));
+    let r = await rows();
+    // (the defaults: one player lost 3 of the rooms, gifts from a loser, the second UPI ID is not the first one)
+    assert.deepEqual(r.second.marks, ['same_loser', 'gift_loser', 'new_upi']);
+    assert.deepEqual(r.second.loser, { pid: l.id, name: 'LOSER', n: 3 });
+    assert.equal(r.second.gifts_losers, 5);
+    assert.deepEqual([r.second.won, r.second.won_free], [80, 10], 'an eighth of the winnings from a player who never bought coins: under the default 50 %');
+    assert.deepEqual(r.first.marks, ['same_loser', 'gift_loser'], 'its UPI ID is the first one');
+    // the owner's thresholds (the wa-admin secret COLLUSION_RULES): each field alone, 0 switches a mark off
+    env.COLLUSION_RULES = JSON.stringify({ same_loser: 4, gift_loser: 0, free_pct: 10, free_min: 10, new_upi: 0 });
+    r = await rows();
+    assert.deepEqual([r.first.marks, r.second.marks], [['free_coins'], ['free_coins']]);
+    env.COLLUSION_RULES = JSON.stringify({ free_pct: 10, free_min: 11 });
+    assert.deepEqual((await rows()).second.marks, ['same_loser', 'gift_loser', 'new_upi'], 'free_min not reached; the other fields keep their defaults');
+    // a field that cannot be used keeps its default (and the log names it); text that is not JSON: all defaults
+    for (const text of ['{"same_loser": -1}', '{"same_loser": 2.5}', '{"nope": 1}', 'not json', '[]']) {
+      env.COLLUSION_RULES = text;
+      assert.deepEqual((await rows()).second.marks, ['same_loser', 'gift_loser', 'new_upi'], text);
+    }
+    delete env.COLLUSION_RULES;
+    // a mark holds nothing back: the marked request is paid as any other
+    const coins = q1(env, 'SELECT coins, win_coins FROM accounts WHERE id = ?', w.id);
+    const paid = await answer(b, second.body.wid, 'paid', 'UTR 2');
+    assert.equal(paid.status, 200, JSON.stringify(paid.body));
+    assert.deepEqual(q1(env, 'SELECT coins, win_coins FROM accounts WHERE id = ?', w.id), coins);
+    // the window: 30 days after those rooms and that gift, only the UPI ID mark is left
+    clock.set(T0 - 4 * DAY + GIFTS_SEEN_D * DAY + MIN);
+    await b.login(); // (a new session: the first one ended long ago)
+    r = (await b.get('withdrawals', { state: 'all' })).body.list.find((x) => x.wid === second.body.wid);
+    assert.deepEqual([r.marks, r.loser, r.gifts_losers, r.won], [['new_upi'], null, 0, 0]);
+    audit(env);
+  });
+
+  test('the review marks of a deleted player: none; the UPI ID mark counts only this life of the account, in any case', async () => {
+    const env = freshEnv();
+    const { p, wid } = await requester(env, 'TWICE', { upi: 'twice@okaxis', win: 300 });
+    const b = await loggedIn(env);
+    clock.add(MIN);
+    const same = await post(env, p, '/v1/withdraw', { upi: 'TWICE@OKAXIS', amount: 100 });
+    assert.equal(same.status, 200, JSON.stringify(same.body));
+    const marks = async () => Object.fromEntries((await b.get('withdrawals', { state: 'all' })).body.list.map((x) => [x.wid, x.marks]));
+    assert.deepEqual(await marks(), { [wid]: [], [same.body.wid]: [] }, 'the same UPI ID in another case is not a new one');
+    const del = await b.post('user/delete', { id: p.id, reason: 'asked to', confirm: 'TWICE', op: newOp() });
+    assert.equal(del.status, 200, JSON.stringify(del.body));
+    assert.deepEqual(await marks(), { [wid]: [], [same.body.wid]: [] });
+    clock.add(MIN);
+    assert.equal((await hello(env, p)).status, 200); // (the same id, a new account)
+    give(env, p, 0, 100);
+    const again = await post(env, p, '/v1/withdraw', { upi: 'new@ybl', amount: 100 });
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.deepEqual((await marks())[again.body.wid], [], 'the first withdrawal of this life');
+    audit(env);
+  });
 });
 
 describe('PAID and REJECT', () => {
@@ -184,7 +257,7 @@ describe('PAID and REJECT', () => {
     const [row] = logRows(env, 'withdrawal_paid');
     assert.deepEqual([row.user, row.target, row.reason, row.at], ['owner', wid, 'UTR 412233445566', T0 + MIN]);
     assert.deepEqual(row.detail, {
-      player: p.id, name: 'PAYME', upi: 'player@okaxis', amount: 100, state: { before: 'requested', after: 'paid' }, back_to: null, winning: null,
+      player: p.id, name: 'PAYME', upi: 'pl***@okaxis', amount: 100, state: { before: 'requested', after: 'paid' }, back_to: null, winning: null,
     });
     const without = await requester(env, 'NONOTE');
     assert.equal((await answer(b, without.wid, 'paid')).body.state, 'paid', 'the note may be left out');
@@ -215,7 +288,7 @@ describe('PAID and REJECT', () => {
     ]);
     const [row] = logRows(env, 'withdrawal_rejected');
     assert.deepEqual(row.detail, {
-      player: p.id, name: 'REJECTME', upi: 'player@okaxis', amount: 100, state: { before: 'requested', after: 'rejected' },
+      player: p.id, name: 'REJECTME', upi: 'pl***@okaxis', amount: 100, state: { before: 'requested', after: 'rejected' },
       back_to: p.id, winning: { before: 50, after: 150 },
     });
     assert.equal(row.reason, 'UPI ID not found');
@@ -406,7 +479,7 @@ describe('CLAIM: "I am paying this one now", before paying', () => {
     assert.deepEqual(requestRow(env, wid), { state: 'requested', by: '', note: '', done_at: 0, claimed_at: T0 + 60 * MIN, claimed_by: 'owner' });
     const [row] = logRows(env, 'withdrawal_claimed');
     assert.deepEqual([row.user, row.target, row.reason, row.at], ['owner', wid, '', T0 + 60 * MIN]);
-    assert.deepEqual(row.detail, { player: p.id, name: 'CLAIMME', upi: 'player@okaxis', amount: 100, until: { before: T0 + WITHDRAW_WAIT, after: T0 + WITHDRAW_WAIT } });
+    assert.deepEqual(row.detail, { player: p.id, name: 'CLAIMME', upi: 'pl***@okaxis', amount: 100, until: { before: T0 + WITHDRAW_WAIT, after: T0 + WITHDRAW_WAIT } });
     // the same op again (the answer was lost): the same answer, nothing more
     assert.deepEqual((await claimCall(b, wid, op)).body, { ...r.body, again: true });
     assert.equal(logRows(env, 'withdrawal_claimed').length, 1);
@@ -789,7 +862,7 @@ describe('BOUNCED: the bank returned the payment of a paid request', () => {
     const [row] = logRows(env, 'withdrawal_bounced');
     assert.deepEqual([row.user, row.target, row.reason, row.at], ['owner', wid, 'UPI account closed', T0 + 61 * MIN]);
     assert.deepEqual(row.detail, {
-      player: p.id, name: 'BOUNCEME', upi: 'player@okaxis', amount: 100, paid: { by: 'owner', at: T0 + MIN, note: 'UTR 777' },
+      player: p.id, name: 'BOUNCEME', upi: 'pl***@okaxis', amount: 100, paid: { by: 'owner', at: T0 + MIN, note: 'UTR 777' },
       state: { before: 'paid', after: 'rejected' }, back_to: p.id, winning: { before: paidWallet.win_coins, after: paidWallet.win_coins + 100 },
     });
     // the player reads it (every game shows a rejected request and its note)
@@ -905,5 +978,22 @@ describe('BOUNCED: the bank returned the payment of a paid request', () => {
     assert.equal(logRows(env, 'withdrawal_bounced').length, 0);
     assert.equal(q1(env, 'SELECT state FROM withdrawals WHERE wid = ?', wid).state, 'paid');
     assert.equal((await new (b.constructor)(env).post('withdrawals/bounced', { wid, op: newOp() })).status, 401);
+  });
+});
+
+describe('the AUDIT LOG keeps no whole UPI ID (money v3 B8)', () => {
+  test('PAID, REJECT and BOUNCED write it masked (2 characters, ***@, the handle); the request keeps it whole to be paid', async () => {
+    const env = freshEnv();
+    const b = await loggedIn(env);
+    const paid = await requester(env, 'MASKPAID', { upi: 'ab.c-d_9@okicici' });
+    const rejected = await requester(env, 'MASKREJ', { upi: 'zz@ybl' });
+    assert.equal((await answer(b, paid.wid, 'paid', 'UTR 5')).status, 200);
+    assert.equal((await answer(b, rejected.wid, 'rejected', 'wrong ID')).status, 200);
+    clock.add(MIN);
+    assert.equal((await bouncedCall(b, paid.wid, 'UPI account closed')).status, 200);
+    assert.deepEqual(['withdrawal_paid', 'withdrawal_rejected', 'withdrawal_bounced'].map((a) => logRows(env, a)[0].detail.upi), ['ab***@okicici', 'zz***@ybl', 'ab***@okicici']);
+    assert.equal(q1(env, "SELECT COUNT(*) AS n FROM admin_log WHERE detail LIKE '%ab.c-d_9%' OR detail LIKE '%zz@ybl%'").n, 0);
+    assert.deepEqual(q(env, 'SELECT upi FROM withdrawals ORDER BY created, wid').map((r) => r.upi).sort(), ['ab.c-d_9@okicici', 'zz@ybl']);
+    audit(env);
   });
 });

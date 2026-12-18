@@ -549,6 +549,28 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void TheMatchsEffectsAreWarmedUpOnceAsItIsAttached()
+        {
+            // team_arena_net.gd extends TeamArena, which extends arena.gd: its _ready's Effects.warm_up(self) runs for an
+            // online match too, so the first shot, impact, hit spark or shield hit there compiles no shader in the fight
+            Action<Component> saved = Arena.WarmUpEffects;
+            var warmed = new List<Component>();
+            try
+            {
+                Arena.WarmUpEffects = ctx => warmed.Add(ctx);
+                OnlineArenaView arena = Attach();
+                Assert.That(warmed.Count, Is.EqualTo(1), "once");
+                Assert.That(warmed[0], Is.SameAs(arena), "on the match's view, in the match's scene");
+                Assert.That(NetarenaHooks.Attach(null, match, stand, null, null), Is.Null);
+                Assert.That(warmed.Count, Is.EqualTo(1), "nothing attached: nothing warmed");
+            }
+            finally
+            {
+                Arena.WarmUpEffects = saved;
+            }
+        }
+
+        [Test]
         public void TheOtherFightersPuppetsGoOnTheMatch()
         {
             NetarenaHooks.NewHud = _ => null;

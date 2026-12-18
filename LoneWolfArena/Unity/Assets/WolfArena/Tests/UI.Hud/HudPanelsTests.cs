@@ -428,5 +428,122 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(texts, Does.Contain("REX PICKS THE GUN FOR BOTH FIGHTERS").And.Contain("THE GUN PICKED RESTS FOR THE 4 ROUNDS AFTER"));
             Assert.That(texts, Does.Not.Contain("DAMAGE"), "no stat panel while watching");
         }
+
+        // ------------------------------------------------------------------ SETTINGS' MY HUD picture (draw_layout)
+
+        static readonly Rect Tile = new Rect(0f, 30f, 760f, 427.5f);       // the HUD page's tile under its tab, 1280 x 720
+
+        static List<CanvasCall> LayoutCalls(GameState g)
+        {
+            var rec = new RecordingCanvas { Size = new Vector2(Tile.xMax, Tile.yMax) };
+            HUD.DrawLayout(rec, Tile, g);
+            return rec.Calls;
+        }
+
+        /// The places (the rect's centres) where `calls` draw `tex`.
+        static List<Vector2> Drawn(List<CanvasCall> calls, Texture tex)
+        {
+            var at = new List<Vector2>();
+            foreach (CanvasCall c in calls)
+                if (c.Op == "draw_texture_rect" && ReferenceEquals(c["texture"], tex))
+                    at.Add(((Rect)c["rect"]).center);
+            return at;
+        }
+
+        /// A widget's centre in the picture (HudLayout.center in the tile's rect, as the screen).
+        static Vector2 At(GDict lay, string id)
+        {
+            GVec2 c = HudLayout.Center((GDict)lay[id], new GVec2(Tile.width, Tile.height));
+            return Tile.position + new Vector2(c.x, c.y);
+        }
+
+        static void AssertAt(List<Vector2> drawn, Vector2 want, string what)
+        {
+            Assert.That(drawn.Count, Is.EqualTo(1), what + ": drawn once");
+            Assert.That(Vector2.Distance(drawn[0], want), Is.LessThan(0.01f), what + ": at its place");
+        }
+
+        /// <summary>settings_panel.gd draw_layout: the player's own layout (HudLayout.current()) drawn into the tile as
+        /// if it were the screen, with the HUD's drawing: the stick first (the last in ORDER), the gear last (the first,
+        /// on top), each round button's glyph at its centre, the weapon panel's gun in its main slot and the minimap's
+        /// square with its arrow; a camera cutout is no part of a picture.</summary>
+        [Test]
+        public void TheSettingsPictureIsThePlayersLayoutAsTheHudDrawsIt()
+        {
+            var vs = new GVec2(Tile.width, Tile.height);
+            GDict lay = HudLayout.Current(game.HudLayout);
+            List<CanvasCall> calls = LayoutCalls(game);
+            var stick = (GDict)lay["joystick"];
+            Assert.That(calls[0].Op, Is.EqualTo("draw_circle"), "the stick under all");
+            Assert.That(Vector2.Distance((Vector2)calls[0]["position"], At(lay, "joystick")), Is.LessThan(0.01f));
+            Assert.That((float)calls[0]["radius"], Is.EqualTo((float)HudLayout.Radius(stick, vs)).Within(1e-3f));
+            Assert.That(((Color)calls[0]["color"]).a, Is.EqualTo((float)(0.22 * GV.Float(stick["o"]))).Within(1e-4f));
+            CanvasCall last = calls[calls.Count - 1];
+            Assert.That(last.Op, Is.EqualTo("draw_texture_rect"));
+            Assert.That(last["texture"], Is.SameAs(HudDraw.Tex("v_settings")), "the gear on top");
+            AssertAt(Drawn(calls, HudDraw.Tex("v_settings")), At(lay, "settings"), "the gear");
+            AssertAt(Drawn(calls, HudDraw.Tex("v_scope")), At(lay, "scope"), "SCOPE");
+            AssertAt(Drawn(calls, HudDraw.Tex("v_mag")), At(lay, "reload"), "RELOAD");
+            AssertAt(Drawn(calls, HudDraw.Tex("v_fist")), At(lay, "swap"), "SWITCH");
+            AssertAt(Drawn(calls, HudDraw.Tex("v_medkit")), At(lay, "medkit"), "the medkit");
+            AssertAt(Drawn(calls, HudDraw.Tex("stance_jump", "v_chevron")), At(lay, "jump"), "JUMP");
+            Assert.That(Drawn(calls, HudDraw.Tex("v_fire")).Count, Is.EqualTo(2), "both fire buttons (left: while aiming, shown)");
+            Assert.That(Drawn(calls, HudDraw.Tex("v_eye")), Is.Empty, "free look: off by default, left out");
+            Assert.That(Drawn(calls, HudDraw.Tex("v_change_gun")), Is.Empty, "CHANGE GUN is no part of a match's HUD");
+            GRect2 main = HudLayout.WeaponMain((GDict)lay["weapons"], vs);
+            AssertAt(Drawn(calls, HudDraw.Tex("weapon_ar")), Tile.position + new Vector2(main.position.x + main.size.x * 0.5f,
+                main.position.y + main.size.y * 0.5f), "the gun in the panel's main slot");
+            GRect2 m = HudLayout.MinimapRect((GDict)lay["minimap"], vs);
+            var square = new Rect(Tile.x + m.position.x, Tile.y + m.position.y, m.size.x, m.size.y);
+            AssertAt(Drawn(calls, HudDraw.Tex("v_chevron")), square.center, "the minimap's arrow");
+            Assert.That(calls.Exists(c => c.Op == "draw_rect" && (Rect)c["rect"] == square && (bool)c["filled"]), Is.True, "its square");
+            Assert.That(calls.Exists(c => c.Op == "draw_rect" && (Rect)c["rect"] == square && !(bool)c["filled"] && (float)c["width"] == 1.5f),
+                Is.True, "and its edge");
+            // a camera cutout: the picture is the same, and the HUD's cutout is back after it
+            HudLayout.Inset = new GVec2(64f, 30f);
+            List<CanvasCall> again = LayoutCalls(game);
+            Assert.That(HudLayout.Inset, Is.EqualTo(new GVec2(64f, 30f)), "HudLayout.inset back");
+            Assert.That(again.Count, Is.EqualTo(calls.Count));
+            for (int i = 0; i < calls.Count; i++)
+                Assert.That(again[i].ToString(), Is.EqualTo(calls[i].ToString()), "call " + i + ": no cutout in a picture");
+        }
+
+        /// <summary>draw_layout leaves out the buttons the settings turn off (HUD.button_enabled; SPRINT under the run
+        /// mode DRAG) and follows the player's saved places, sizes and see-through.</summary>
+        [Test]
+        public void TheSettingsPictureFollowsTheSettingsAndTheSavedLayout()
+        {
+            game.Settings["left_fire"] = (long)HUD.LEFT_FIRE_OFF;
+            game.Settings["reload_button"] = false;
+            game.Settings["switch_button"] = false;
+            game.Settings["freelook_button"] = true;
+            game.Settings["run_mode"] = 1L;
+            GDict lay = HudLayout.Current(game.HudLayout);
+            List<CanvasCall> calls = LayoutCalls(game);
+            Assert.That(Drawn(calls, HudDraw.Tex("v_fire")).Count, Is.EqualTo(1), "the left fire button off");
+            Assert.That(Drawn(calls, HudDraw.Tex("v_mag")), Is.Empty, "RELOAD off");
+            Assert.That(Drawn(calls, HudDraw.Tex("v_fist")), Is.Empty, "SWITCH off");
+            Assert.That(Drawn(calls, HudDraw.Tex("stance_sprint", "v_sprint")), Is.Empty, "SPRINT under DRAG");
+            AssertAt(Drawn(calls, HudDraw.Tex("v_eye")), At(lay, "freelook"), "free look on");
+            game.Settings["run_mode"] = 2L;
+            AssertAt(Drawn(LayoutCalls(game), HudDraw.Tex("stance_sprint", "v_sprint")), At(lay, "sprint"), "SPRINT under MIXED");
+            // the player's own layout (the HUD editor's save): JUMP moved, bigger and fainter
+            var mine = HudLayout.ToSave(HudLayout.Current(new GDict()));
+            var jump = (GDict)mine["jump"];
+            jump["x"] = 0.5;
+            jump["y"] = 0.5;
+            jump["s"] = GV.Float(jump["s"]) * 1.2;
+            jump["o"] = 0.5;
+            game.SaveHudLayout(mine);
+            GDict saved = HudLayout.Current(game.HudLayout);
+            Assert.That(GV.Float(((GDict)saved["jump"])["o"]), Is.EqualTo(0.5).Within(1e-9), "the saved see-through");
+            calls = LayoutCalls(game);
+            List<Vector2> at = Drawn(calls, HudDraw.Tex("stance_jump", "v_chevron"));
+            AssertAt(at, At(saved, "jump"), "JUMP where the player put it");
+            Assert.That(Vector2.Distance(at[0], At(lay, "jump")), Is.GreaterThan(10f), "not at the default place");
+            foreach (CanvasCall c in calls)
+                if (c.Op == "draw_texture_rect" && ReferenceEquals(c["texture"], HudDraw.Tex("stance_jump", "v_chevron")))
+                    Assert.That(((Color)c["modulate"]).a, Is.EqualTo(0.96f * 0.5f).Within(1e-3f), "its glyph as see-through as saved");
+        }
     }
 }

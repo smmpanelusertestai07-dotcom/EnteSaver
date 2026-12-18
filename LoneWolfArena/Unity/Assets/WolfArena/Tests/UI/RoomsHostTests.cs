@@ -1193,6 +1193,34 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(ServerApi.ErrText("busy")));
             Assert.That(link.Calls, Has.None.StartsWith("join:"), "no room joined");
         }
+
+        /// <summary>[sp-coins] The paid rooms across apps (not in Godot): a paid room of the other version of the game refused by the
+        /// server (409 "other_app") is a PAID CHALLENGE popup over the open page, with its words and one OK that leaves the page as
+        /// it was; its status line says it too. No room is joined.</summary>
+        [Test]
+        public void APaidRoomOfTheOtherAppIsSaidInAPopupOverThePage()
+        {
+            var view = Make();
+            CoinsServer();
+            GDict pc = PaidCard("444444", 20);
+            server.NextJoin = new ServerReply { Ok = false, Err = ServerApi.OTHER_APP, Code = 409 };
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            s.Flow.JoinPaid(pc);
+            view.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(Shown(view), Is.SameAs(s), "the page that asked stays");
+            Assert.That(s.NoteText, Is.EqualTo(ServerApi.OTHER_APP_TEXT), "its status line");
+            Assert.That(s.parent, Is.SameAs(view.Dialogs.Modal), "(the page back in the fee question's place)");
+            Assert.That(s.PopupOpen, Is.True, "a popup over the page");
+            VisualElement n = s.Q("Notice");
+            Assert.That(n, Is.Not.Null);
+            Assert.That(n.Q<Label>("Title").text, Is.EqualTo("PAID CHALLENGE"));
+            Assert.That(n.Q<Label>("NoticeText").text, Is.EqualTo(ServerApi.OTHER_APP_TEXT));
+            n.Q<UiButton>("NoticeOk").EmitPressed();
+            Assert.That(s.PopupOpen, Is.False, "OK closes it");
+            Assert.That(Shown(view), Is.SameAs(s));
+            Assert.That(link.Calls, Has.None.StartsWith("join:"), "no room joined");
+        }
     }
 
     /// <summary>

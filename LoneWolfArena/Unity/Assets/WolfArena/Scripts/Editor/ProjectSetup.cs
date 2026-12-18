@@ -30,8 +30,10 @@ namespace WolfArena.EditorTools
         public const string Product = "Wolf Arena";
 
         /// <summary>
-        /// A SEPARATE app until the Unity game plays like the Godot one (com.lonewolf.arena), so the Godot
-        /// game on players' phones is never replaced by accident.
+        /// The test app's package, a SEPARATE app from the Godot game (com.lonewolf.arena), so the Godot game on
+        /// players' phones is never replaced by accident: the only package the project ever holds (Check). A release
+        /// build gets BuildInfo.ReleasePackage for that one build from the release mode (ReleaseMode: only
+        /// Tools/build_apk.sh --release, with the release keys and the version it is given). [sp-release]
         /// </summary>
         public const string AndroidId = "com.lonewolf.arena.unity";
 
@@ -159,7 +161,8 @@ namespace WolfArena.EditorTools
             PlayerSettings.companyName = Company;
             PlayerSettings.productName = Product;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, AndroidId);
-            // The test app numbers its own builds (BuildInfo.UnityBuild): versionCode 1000 + n, "1.14.1-unity.n".
+            // The test app numbers its own builds (BuildInfo.UnityBuild): versionCode 1000 + n, "1.14.1-unity.n". (Each APK
+            // build stamps its own version over these, for that build only: ReleaseMode. [sp-release])
             PlayerSettings.bundleVersion = BuildInfo.UnityVersionName;
             PlayerSettings.Android.bundleVersionCode = BuildInfo.UnityVersionCode;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
@@ -191,6 +194,10 @@ namespace WolfArena.EditorTools
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.Android.forceInternetPermission = true;   // the game's server (UnityWebRequest)
             PlayerSettings.Android.optimizedFramePacing = true;      // steady 60 FPS (Android frame pacing)
+            // The CPU and GPU time of each frame (FrameTimingManager) in every build, not only development ones:
+            // PerfGovernor measures a phone for AUTO graphics and its dynamic resolution with them (perf_governor.gd
+            // reads the viewport's measured render time); without them AUTO never steps a level up (sp-fixnow).
+            PlayerSettings.enableFrameTimingStats = true;
             PlayerSettings.Android.startInFullscreen = true;         // export_presets.cfg screen/immersive_mode
             PlayerSettings.Android.androidTVCompatibility = false;   // package/show_in_android_tv=false
 #pragma warning disable CS0618 // (its successor, appCategory, takes a type 6.3 does not make public)
@@ -617,12 +624,23 @@ namespace WolfArena.EditorTools
             }
             Expect(PlayerSettings.companyName == Company, "company name must be \"" + Company + "\"");
             Expect(PlayerSettings.productName == Product, "product name must be \"" + Product + "\"");
+            // (the project holds the test app alone: the release's package, version and live writes are the release mode's,
+            // for its one build; each build's version is stamped by ReleaseMode, whatever version is stored here [sp-release])
             Expect(PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android) == AndroidId,
-                "Android package id must be " + AndroidId + " until the port replaces the Godot game");
-            Expect(PlayerSettings.bundleVersion == BuildInfo.UnityVersionName,
-                "version must be BuildInfo.UnityVersionName (" + BuildInfo.UnityVersionName + ")");
-            Expect(PlayerSettings.Android.bundleVersionCode == BuildInfo.UnityVersionCode,
-                "version code must be BuildInfo.UnityVersionCode (" + BuildInfo.UnityVersionCode + ")");
+                "Android package id must be " + AndroidId + " (the test app's): the project never holds the real game's package; "
+                + "only Tools/build_apk.sh --release makes a build of " + BuildInfo.ReleasePackage + " (ReleaseMode)");
+            Expect(PlayerSettings.Android.bundleVersionCode > BuildInfo.TestCodeBase,
+                "the stored version code must be a test build's (above " + BuildInfo.TestCodeBase + ": BuildInfo.UnityVersionCode, `uwrun setup`)");
+            foreach (var target in new[] { NamedBuildTarget.Android, NamedBuildTarget.Standalone })
+            {
+                Expect(!ReleaseMode.HoldsLiveWrites(PlayerSettings.GetScriptingDefineSymbols(target)),
+                    "the scripting define symbols (" + target.TargetName + ") must not hold " + BuildInfo.LiveWritesDefine
+                    + ": only the release mode sets it, for the one release build (ServerConfig.LiveWrites)");
+                // (nor the live-test build's: ServerConfig.LiveTest, LiveTestBuild [sp-release])
+                Expect(!ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(target), BuildInfo.LiveTestDefine),
+                    "the scripting define symbols (" + target.TargetName + ") must not hold " + BuildInfo.LiveTestDefine
+                    + ": only the release mode sets it, for the one live-test build (ServerConfig.LiveTest)");
+            }
             Expect(PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) == ScriptingImplementation.IL2CPP, "Android scripting backend must be IL2CPP");
             Expect(PlayerSettings.Android.targetArchitectures == (AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7), "Android architectures must be ARM64 + ARMv7");
             Expect((int)PlayerSettings.Android.minSdkVersion == MinSdk, "Android min SDK must be " + MinSdk);
@@ -644,6 +662,8 @@ namespace WolfArena.EditorTools
                 "Android install location must be auto (as the Godot game)");
             Expect(!PlayerSettings.SplashScreen.show, "the splash screen must be off");
             Expect(PlayerSettings.Android.forceInternetPermission, "Android must ask for INTERNET (the game's server)");
+            Expect(PlayerSettings.enableFrameTimingStats,
+                "frame timing stats must be on (PerfGovernor's CPU and GPU frame times: AUTO graphics and dynamic resolution)");
             Expect(PlayerSettings.Android.preferredDataLocation == AndroidPreferredDataLocation.ForceInternal,
                 "Android data location must be ForceInternal (internal storage, as the Godot game's user://): "
                 + "the account key and the signed save never go where other apps can read them");

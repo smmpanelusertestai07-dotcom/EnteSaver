@@ -21,6 +21,7 @@ import {
 import { NUMBERS_V, WEAPON_IDS } from './gen/weapons.js';
 import { SnapshotWriter, meOf, otherOf } from './snapshot.js';
 import { Measures } from './measures.js';
+import { NET, KIND, isPaidRoom, capOf, tripOf } from './netcheck.js';
 
 export const LIMITS = {
   HELLO_MS: 5000,           // HELLO within 5 s of opening the socket (NO_HELLO)
@@ -37,7 +38,7 @@ export const LIMITS = {
   QUEUE: 12,                // input ticks a player may have waiting (early beyond)
   LATE_KEEP: 30,            // a late tick's presses are kept up to this many ticks late
   CATCH_UP: 6,              // ticks stepped at most per wake (a longer stall is skipped)
-  REWIND: 12,               // ticks a shot may be traced back at most (200 ms)
+  REWIND: 20,               // ticks a shot may be traced back at most (333 ms)
   LINGER: 30,               // ticks an enemy stays sent after its last clear line (0.5 s)
   SIGHT_M: 300,
   AHEAD_S: 0.1,             // the sight test also looks this far ahead along a run
@@ -66,6 +67,8 @@ const Q_LATE = 1 << 5, Q_EARLY = 1 << 6;
 const BANNED_FOR = new Set([KICK.BAD_MESSAGE, KICK.TOO_BIG, KICK.FLOOD, KICK.IMPOSSIBLE]);
 const KICK_NAME = Object.fromEntries(Object.entries(KICK).map(([k, v]) => [v, k]));
 const U32 = 4294967296;
+/** The phones draw the others this many snapshot intervals behind the newest (SNAPSHOT interp_ticks). */
+export const INTERP_SNAPS = 3;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const u8 = (v) => clamp(Math.round(v), 0, 255);
@@ -100,24 +103,27 @@ class Window {
 
 /** A socket as the room sees it. */
 class Conn {
-  constructor(conn, now) {
+  constructor(conn, now, lim) {
     this.conn = conn;
     this.openedAt = now;
     this.lastRx = now;
     this.hello = false;          // its first message was a HELLO (admission may still be going on)
     this.player = null;          // admitted: the player it speaks for
     this.closed = false;
-    this.tokens = LIMITS.BUCKET_DEPTH;
+    this.tokens = lim.BUCKET_DEPTH;
     this.tokenAt = now;
-    this.drops = new Window(LIMITS.WINDOW_S);
+    this.drops = new Window(lim.WINDOW_S);
     this.dropped = 0;
     this.pingAt = now;
+    this.pongs = 0;              // answers to the room's PINGs (ROUND TRIPS: the 5th hands over the room's measure)
+    this.probe = null;           // ROUND TRIPS: a paid room's first join being measured (_lineHeld)
+    this.lineOk = false;         // ... and measured within the cap
   }
 }
 
 /** A slot of the match and the player who has it. */
 class Player {
-  constructor(p) {
+  constructor(p, lim) {
     this.slot = p.slot;
     this.team = p.team;
     this.account = p.account ?? '';
@@ -141,7 +147,7 @@ class Player {
     this.qflags = 0;
     this.queueAvg = 0;
     this.rtt = -1;               // ms, smoothed
-    this.bad = new Window(LIMITS.WINDOW_S);
+    this.bad = new Window(lim.WINDOW_S);
     this.counts = { missing: 0, late: 0, duplicate: 0, early: 0, impossible: 0, dropped: 0 };
     this.events = [];
   }
@@ -168,8 +174,10 @@ export class MatchRoom {
     this.snapEvery = this.maxPlayers <= 8 ? 2 : 3;
     this.inputBatch = this.maxPlayers <= 8 ? 2 : 4;
     this.checkEvery = this.maxPlayers <= 8 ? 1 : Math.ceil(TICK_HZ / this.snapEvery / 5);
+    // THE HIDDEN NUMBERS (limits.js): the host's ROOM_LIMITS over LIMITS and MEASURE (none: the code's own)
+    this.lim = { ...LIMITS, ...(host.limits?.room ?? {}) };
     this.players = [];
-    for (const p of config.players) this.players[p.slot] = new Player(p);
+    for (const p of config.players) this.players[p.slot] = new Player(p, this.lim);
     this.slots = this.players.filter(Boolean);
     this.conns = new Map();
     this.nonces = new Map();                        // a ticket's nonce -> the slot it let in (Player.nonces: each slot's)
@@ -194,7 +202,7 @@ export class MatchRoom {
     // ANTI-CHEAT c: each player's aim measures, from what the room sees and its gun shots
     this._in = new Array(N).fill(null);
     this._input = (slot) => this._in[slot];
-    this.measures = new Measures(this.match, N, this.snapEvery * this.checkEvery, this.seenUntil, LIMITS.LINGER, this._input);
+    this.measures = new Measures(this.match, N, this.snapEvery * this.checkEvery, this.seenUntil, LIMITS.LINGER, this._input, host.limits?.measure);
     this.match.listener = this.measures;
     // PERSISTENCE
     this.saveTick = 0;                              // the next save is due at this tick
@@ -240,7 +248,7 @@ export class MatchRoom {
    */
   open(conn) {
     const now = this.host.now();
-    if (this.finished) return this._kick(new Conn(conn, now), this.closedKick, '');
+    if (this.finished) return this._kick(new Conn(conn, now, this.lim), this.closedKick, '');
     let waiting = 0, silent = null;
     for (const c of this.conns.values()) {        // (in the order they opened)
       if (c.player) continue;
@@ -248,10 +256,10 @@ export class MatchRoom {
       if (!silent && !c.hello) silent = c;
     }
     if (waiting >= this.maxPlayers + LIMITS.PENDING) {
-      if (!silent) return this._kick(new Conn(conn, now), KICK.ROOM_FULL, '');
+      if (!silent) return this._kick(new Conn(conn, now, this.lim), KICK.ROOM_FULL, '');
       this._kick(silent, KICK.ROOM_FULL, '');
     }
-    this.conns.set(conn, new Conn(conn, now));
+    this.conns.set(conn, new Conn(conn, now, this.lim));
   }
 
   /** A frame from a socket: bytes (Uint8Array / ArrayBuffer), or text (a string, or text true). */
@@ -271,7 +279,7 @@ export class MatchRoom {
       c.dropped++;
       if (c.player) c.player.counts.dropped++;
       const n = c.drops.add(now);
-      if (n >= LIMITS.FLOOD) this._kick(c, KICK.FLOOD, `${n} messages dropped in ${LIMITS.WINDOW_S} s`);
+      if (n >= this.lim.FLOOD) this._kick(c, KICK.FLOOD, `${n} messages dropped in ${this.lim.WINDOW_S} s`);
       return;
     }
     let msg;
@@ -288,8 +296,9 @@ export class MatchRoom {
       return this._hello(c, msg);
     }
     if (msg.type === CT.HELLO) return this._kick(c, KICK.BAD_MESSAGE, 'a second HELLO');
-    if (!c.player) {                               // the ticket is being checked
+    if (!c.player) {                               // the ticket is being checked (or the line measured)
       if (msg.type === CT.PING) this._send(c, { type: S.PONG, time: msg.time, tick: this.tick });
+      else if (msg.type === CT.PONG && c.probe) this._probed(c, msg, now);
       return;
     }
     const p = c.player;
@@ -420,6 +429,7 @@ export class MatchRoom {
   _timeouts(now) {
     for (const c of [...this.conns.values()]) {
       if (!c.hello && now - c.openedAt >= LIMITS.HELLO_MS) this._kick(c, KICK.NO_HELLO, '');
+      else if (c.probe) this._probeWake(c, now);
       else if (!c.player && now - c.openedAt >= 2 * LIMITS.HELLO_MS) this._kick(c, KICK.BAD_TICKET, '');   // no answer from the ticket check
       else if (now - c.lastRx >= LIMITS.IDLE_MS) this._kick(c, KICK.IDLE, '');
       else if (c.player && now - c.pingAt >= LIMITS.PING_MS) {
@@ -452,7 +462,8 @@ export class MatchRoom {
 
   /**
    * LOBBY: start when everyone still in it is here and ready, or 20 s after the first join with
-   * two sides there (both, with two teams; a slot banned in the lobby is not waited for).
+   * two sides there (both, with two teams; a slot banned in the lobby is not waited for; a paid
+   * room with the round-trip cap on waits for every seat: _seatsOut).
    */
   _lobby(now) {
     const m = this.match;
@@ -461,7 +472,7 @@ export class MatchRoom {
     const teams = new Set(live.filter((p) => p.conn).map((p) => p.team));
     const sides = teams.size >= Math.min(2, this.teams);
     const allReady = sides && live.every((p) => p.conn && p.ready);
-    if (allReady || (this.firstJoin >= 0 && now - this.firstJoin >= LIMITS.FILL_MS && sides)) {
+    if (allReady || (this.firstJoin >= 0 && now - this.firstJoin >= LIMITS.FILL_MS && sides && !this._seatsOut())) {
       m.begin(this.tick);
       for (const p of this.slots) if (!p.conn) p.awaySince = now;     // the hold starts for the absent
     } else if (now - this.createdAt >= LIMITS.VOID_MS) {
@@ -655,6 +666,7 @@ export class MatchRoom {
     if (owner === undefined && !(who.expires * 1000 > now)) return this._kick(c, KICK.TICKET_EXPIRED, '');
     if (this._over()) return this._kick(c, this.closedKick, '');
     if (p.left) return this._kick(c, KICK.LEFT, '');
+    if (this._lineHeld(c, p, who, now)) return;    // ROUND TRIPS: a paid room's first join is measured first
     if (owner === undefined) this._keepNonce(p, who.nonce);
     if (p.conn && p.conn !== c) this._kick(p.conn, KICK.REPLACED, '');
     c.player = p;
@@ -764,7 +776,7 @@ export class MatchRoom {
   /** Early and duplicate ticks: more than BAD_TICKS within WINDOW_S is no honest phone. */
   _badTick(p, now) {
     const n = p.bad.add(now);
-    if (n > LIMITS.BAD_TICKS && p.conn) this._kick(p.conn, KICK.IMPOSSIBLE, `${n} early or duplicate input ticks in ${LIMITS.WINDOW_S} s`);
+    if (n > this.lim.BAD_TICKS && p.conn) this._kick(p.conn, KICK.IMPOSSIBLE, `${n} early or duplicate input ticks in ${this.lim.WINDOW_S} s`);
   }
 
   /** An input tick as the step reads it: clamped, its impossible values counted (LIMITS). */
@@ -781,7 +793,7 @@ export class MatchRoom {
     if (buttons & ~BTN_KNOWN) { bad = true; buttons &= BTN_KNOWN; }
     if (bad) {
       p.counts.impossible++;
-      if (p.counts.impossible > LIMITS.BAD_VALUES && p.conn) {
+      if (p.counts.impossible > this.lim.BAD_VALUES && p.conn) {
         this._kick(p.conn, KICK.IMPOSSIBLE, `${p.counts.impossible} input ticks with impossible values`);
       }
     }
@@ -836,7 +848,7 @@ export class MatchRoom {
 
   rewindOf(p) {
     const rtt = p.rtt > 0 ? (p.rtt * TICK_HZ) / 1000 : 0;
-    return Math.min(LIMITS.REWIND, rtt + 2 * this.snapEvery + p.queueAvg + 2);
+    return Math.min(LIMITS.REWIND, rtt + INTERP_SNAPS * this.snapEvery + p.queueAvg + 2);
   }
 
   _pong(p, msg, now) {
@@ -844,10 +856,103 @@ export class MatchRoom {
     if (rtt < 0) rtt += U32;
     if (rtt > 30000) return;                     // not one of ours
     p.rtt = p.rtt < 0 ? rtt : p.rtt + (rtt - p.rtt) / 8;
+    if (p.conn && ++p.conn.pongs === NET.SETTLE_PONGS) this._netSample(p.conn, KIND.ROOM, p.rtt);
+  }
+
+  // ------------------------------------------------------------ round trips (ROUND TRIPS, netcheck.js)
+
+  /**
+   * A paid room's first join of a slot, while its host gives a cap (paid_rtt_cap_ms) and random
+   * numbers, is let in only once the room's own PINGs measured its round trip within the cap: true
+   * while it is being measured (its ticket checked, nothing of the room sent yet). A reconnect of a
+   * slot that joined once is never measured (its match goes on).
+   */
+  _lineHeld(c, p, who, now) {
+    if (c.lineOk || p.joined) return false;
+    if (!c.probe) {
+      const cap = this._rttCap();
+      if (!cap) return false;
+      // One socket of a slot is measured at a time: a newer one replaces it (as a newer socket
+      // replaces one let in), so a ticket never holds more than one of the places of the sockets
+      // not let in yet (open: max_players + PENDING), however often it is sent.
+      for (const o of [...this.conns.values()]) {
+        if (o.probe && o.probe.slot === p.slot) {
+          o.probe = null;
+          this._kick(o, KICK.REPLACED, '');
+        }
+      }
+      c.probe = { slot: p.slot, who, cap, since: now, lastAt: now, n: 0, sent: new Map(), got: 0, best: Infinity };
+      this._probeSend(c, now);
+    }
+    return true;
+  }
+
+  /**
+   * With the cap on, a paid room's lobby does not start by its 20 s rule while one of its seats has
+   * not got in yet (refused for its line, being measured, or not come): it waits for every seat,
+   * and is VOID at VOID_MS when one is still out, so the room never plays a match short of a seat it
+   * refused (the room's verdict is each seated player's vote: RESULTS, PAID ROOMS). With every seat
+   * in at the start, no first join (no measure, no refusal) can come after it.
+   */
+  _seatsOut() {
+    return this._rttCap() > 0 && this.slots.some((p) => !p.left && !p.joined);
+  }
+
+  /** The cap (ms) on this room's first joins: 0 (off) unless a paid room's host gives one and its random numbers. */
+  _rttCap() {
+    const h = this.host;
+    if (!isPaidRoom(this.id) || typeof h.rttCap !== 'function' || typeof h.random32 !== 'function') return 0;
+    return capOf(h.rttCap());
+  }
+
+  /** A probe: a PING of a random value (only an answer to one the room sent counts). */
+  _probeSend(c, now) {
+    const pr = c.probe;
+    const v = this.host.random32() >>> 0;
+    pr.sent.set(v, now);
+    pr.n++;
+    pr.lastAt = now;
+    this._send(c, { type: S.PING, time: v });
+  }
+
+  /** A PONG while measured: an answer to a probe counts once; the best within the cap lets the join in. */
+  _probed(c, msg, now) {
+    const pr = c.probe;
+    const at = pr.sent.get(msg.time);
+    if (at === undefined) return;                  // no probe of the room's (or one answered already)
+    pr.sent.delete(msg.time);
+    const ms = tripOf(now, at);
+    if (ms === null) return;
+    pr.got++;
+    if (ms < pr.best) pr.best = ms;
+    if (pr.best <= pr.cap) this._probeDone(c, true);
+    else if (pr.got >= NET.PROBES) this._probeDone(c, false);
+  }
+
+  /** The wake of a join being measured: its next probe, or refused PROBE_MS after the first. */
+  _probeWake(c, now) {
+    const pr = c.probe;
+    if (now - pr.since >= NET.PROBE_MS) this._probeDone(c, false);
+    else if (pr.n < NET.PROBES && now - pr.lastAt >= NET.PROBE_GAP_MS) this._probeSend(c, now);
+  }
+
+  /** Measured: the best answer handed to the host; within the cap the join goes on (all its checks again), else SLOW_LINE. */
+  _probeDone(c, ok) {
+    const pr = c.probe;
+    c.probe = null;
+    if (pr.best !== Infinity) this._netSample(c, KIND.PROBE, pr.best);
+    if (!ok) return this._kick(c, KICK.SLOW_LINE, '');
+    c.lineOk = true;
+    this._admitted(c, pr.who);
+  }
+
+  /** One of the room's measures, to its host (nothing of the player: the socket, the kind and the ms). */
+  _netSample(c, kind, ms) {
+    if (typeof this.host.netSample === 'function') this.host.netSample(c.conn, kind, ms);
   }
 
   _token(c, now) {
-    c.tokens = Math.min(LIMITS.BUCKET_DEPTH, c.tokens + ((now - c.tokenAt) * LIMITS.BUCKET_RATE) / 1000);
+    c.tokens = Math.min(this.lim.BUCKET_DEPTH, c.tokens + ((now - c.tokenAt) * this.lim.BUCKET_RATE) / 1000);
     c.tokenAt = now;
     if (c.tokens < 1) return false;
     c.tokens -= 1;

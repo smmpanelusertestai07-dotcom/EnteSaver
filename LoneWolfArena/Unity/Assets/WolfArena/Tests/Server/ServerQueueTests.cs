@@ -57,6 +57,49 @@ namespace WolfArena.Server.Tests
             }
         }
 
+        /// Cloudflare's daily request cap (the free plan's 100,000 a day for every Worker together) answers with its own
+        /// Error 1027 page until 00:00 UTC, never the server's JSON. Godot reads it as no answer ("net"); this game
+        /// answers the call DAY_CAP_ERR, so its screens say the servers are busy until 05:30 IST and not that the
+        /// phone has no internet. Any other page that is not the server's JSON is still "net", and the next answer of
+        /// the server's own ends DayCapped.
+        [Test]
+        public void CloudflaresDailyCapPageIsServersBusyNotNoInternet()
+        {
+            using (new ServerUrlEnv("http://127.0.0.1:47868"))
+            {
+                var http = new FakeHttp();
+                var api = new ServerApi(http, new TestClock(), null, null, new TestLog()) { Cloud = new TestCloud() };
+                var got = new List<ServerReply>();
+                http.Answer(429, "error code: 1027");
+                api.Request("GET", ServerApi.STATUS_PATH, null, got.Add);
+                http.Answer(429, "<!DOCTYPE html><html><head><title>Error 1027</title></head><body><h1>"
+                    + "<span class=\"cf-error-type\">Error</span> <span class=\"cf-error-code\">1027</span></h1></body></html>");
+                api.Request("GET", "/v1/me", null, got.Add);
+                Assert.That(api.DayCapped, Is.True);
+                Assert.That(api.NoAnswerText(), Is.EqualTo("SERVERS BUSY UNTIL 05:30 IST"));
+                Assert.That(CoinsTexts.OfflineNote(api), Is.EqualTo(
+                    "SERVERS BUSY UNTIL 05:30 IST: YOUR COINS AND DIAMONDS ARE KEPT ON THE GAME'S SERVER AND SHOW AGAIN ONCE IT ANSWERS"));
+                http.Answer(502, "<html><body>Bad gateway</body></html>");
+                api.Request("GET", ServerApi.STATUS_PATH, null, got.Add);
+                Assert.That(api.DayCapped, Is.False, "another page: no answer, as Godot reads it");
+                Assert.That(api.NoAnswerText(), Is.EqualTo(ServerApi.NO_ANSWER));
+                http.Answer(429, "error code: 1027");
+                api.RequestSigned("/v1/restore/forget", new[] { "X-WA-Id: a", "X-WA-Ts: 1", "X-WA-Sig: b" }, got.Add);
+                http.Answer(200, new GDict { ["ok"] = true, ["now"] = 5L });
+                api.Request("GET", ServerApi.STATUS_PATH, null, got.Add);
+                Assert.That(Said(got), Is.EqualTo(new[] { "no daycap", "no daycap", "no net", "no daycap", "ok " }));
+                Assert.That(got[0].Code, Is.EqualTo(429), "the page's own status stays the reply's");
+                Assert.That(api.DayCapped, Is.False, "the server answers again");
+            }
+            Assert.That(ServerApi.ErrText(ServerApi.DAY_CAP_ERR), Is.EqualTo("SERVERS BUSY UNTIL 05:30 IST"));
+            Assert.That(ServerApi.ErrText("net"), Is.EqualTo("SERVER NOT REACHABLE"));
+            Assert.That(ServerApi.BuyErrText(ServerApi.DAY_CAP_ERR), Is.EqualTo("SERVERS BUSY UNTIL 05:30 IST"));
+            foreach (string page in new[] { "error code: 1027", "Error 1027", "ERROR CODE:1027", "<span class=\"cf-error-code\">1027</span>" })
+                Assert.That(ServerApi.IsDayCapPage(page), Is.True, page);
+            foreach (string page in new[] { "", null, "error code: 1015", "error code: 10270", "1027", "{\"err\":\"1027\"}x" })
+                Assert.That(ServerApi.IsDayCapPage(page), Is.False, page ?? "null");
+        }
+
         /// A test server (LW_SERVER_URL: the mock or wrangler dev --local on this machine, a reserved test name) gets
         /// every call, the POSTs too; the live server's own URL never counts as one.
         [Test]

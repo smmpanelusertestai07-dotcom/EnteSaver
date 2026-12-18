@@ -5,8 +5,8 @@
 // match over the lobby as lobby_friends.gd _on_net_session does (every window closed, Game.online, START's LOADING, the
 // match card, then the online match's scene); DUO the same with its search; a member's phone on the lobby served follows
 // its leader's DUO search and plays the match it finds; the group's DUEL says OFFLINE under DUEL, online it starts the
-// leader's room with MATCHING... in START's place; the paid invites stay hidden (the lobby never bare for them). Nothing
-// here talks to a network.
+// leader's room with MATCHING... in START's place; a paid invite shows over the bare lobby only while the paid rooms do
+// (W03) and its JOIN is join_invite. Nothing here talks to a network.
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
@@ -72,14 +72,16 @@ namespace WolfArena.UI.Tests
             cloud = null;
             online = new LobbyOnline(desk.NewSearch, () => cloud);
             LobbyHooks.Online = online;             // (the app's: App/MatchmakeHooks.cs)
-            SearchLobby.PaidInvites = false;
+            CoinsPage.PaidCustomShown = null;       // [sp-coins] W03: the paid rooms (and their invites) hidden
+            CoinsPopups.ForgetPaidSwitch();
             SearchLobby.JoinPaid = null;
         }
 
         [TearDown]
         public void DropTheServices()
         {
-            SearchLobby.PaidInvites = false;
+            CoinsPage.PaidCustomShown = null;       // [sp-coins] W03: the paid rooms (and their invites) hidden
+            CoinsPopups.ForgetPaidSwitch();
             SearchLobby.JoinPaid = null;
             GameScenes.SceneIn = null;
             GameScenes.PendingNotice = null;
@@ -246,20 +248,70 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.IsVisible(view.MatchingPlate), Is.True);
         }
 
+        /// <summary>[sp-coins] F12 over the real lobby (lobby_coins.gd process's invites and show_invite, lobby_friends.gd
+        /// join_invite). Not as Godot (W03: a money part switched off is hidden, not greyed): an invite shows over a bare lobby
+        /// only while the paid rooms do (CoinsPage.PaidCustomShown, which the lobby's every-frame check asks again at most every
+        /// CoinsPopups.PAID_RECHECK_MS, at once for another switch) and waits in the list meanwhile; its JOIN closes it and is
+        /// join_invite (SearchLobby.JoinPaid: the PAID list, its ENTRY FEE asked first).</summary>
         [Test]
-        public void ThePaidInvitesStayHiddenOverTheLobby()
+        public void ThePaidInvitesShowOverTheLobbyOnlyWhileThePaidRoomsDo()
         {
             var view = Make();
             var side = new SearchLobby(view);
-            Assert.That(view.Bare(), Is.True, "nothing open over the lobby");
-            Assert.That(side.Bare, Is.False, "never bare for a paid invite: off for the launch");
-            var joined = new List<GDict>();
-            SearchLobby.JoinPaid = (l, card) => joined.Add(card);
-            side.JoinInvite(new GDict());
-            Assert.That(joined, Is.Empty, "no JOIN of a paid invite");
             Assert.That(side.Root, Is.SameAs(view));
             Assert.That(side.Dialogs, Is.SameAs(view.Dialogs));
             Assert.That(side.StartDisabled, Is.False);
+            var api = new ServerApi(null, clock, new FakeFiles(), game, log);
+            api.TakeInvites(new List<object> { PaidInvite() });
+            Assert.That(view.Bare(), Is.True, "nothing open over the lobby");
+            Assert.That(side.Bare, Is.False, "no switch (W03): never bare for a paid invite");
+            Assert.That(PaidInvitePopup.Process(side, api, false), Is.False);
+            Assert.That(view.Dialogs.Modal, Is.Null, "no PAID CHALLENGE INVITE while the paid rooms are hidden");
+            Assert.That(api.Invites.Count, Is.EqualTo(1), "kept for when they show");
+            bool shown = true;
+            CoinsPage.PaidCustomShown = () => shown;            // another switch: asked at once
+            Assert.That(side.Bare, Is.True, "the paid rooms show: bare for an invite");
+            shown = false;
+            Assert.That(side.Bare, Is.True, "one answer kept for PAID_RECHECK_MS (the check runs every frame)");
+            clock.Ms += CoinsPopups.PAID_RECHECK_MS;
+            Assert.That(side.Bare, Is.False, "asked again after PAID_RECHECK_MS: hidden again");
+            Assert.That(PaidInvitePopup.Process(side, api, false), Is.False, "hidden: no invite");
+            shown = true;
+            clock.Ms += CoinsPopups.PAID_RECHECK_MS;
+            var joined = new List<GDict>();
+            SearchLobby.JoinPaid = (l, card) =>
+            {
+                Assert.That(l, Is.SameAs(view), "the lobby the invite showed over");
+                joined.Add(card);
+            };
+            Assert.That(PaidInvitePopup.Process(side, api, false), Is.True, "the paid rooms show: the invite over the bare lobby");
+            VisualElement popup = view.Dialogs.Modal?.Q("PaidInvite");
+            Assert.That(popup, Is.Not.Null, "PAID CHALLENGE INVITE");
+            Assert.That(popup.Q<Label>("InviteHost").text, Is.EqualTo("NIGHTFOX invites every player online to a paid custom room"));
+            Assert.That(side.Bare, Is.False, "its popup is the open one meanwhile");
+            Assert.That(api.Invites.Count, Is.EqualTo(0), "one at a time: taken off the list");
+            popup.Q<UiButton>("InviteJoin").EmitPressed();
+            Assert.That(view.Dialogs.Modal, Is.Null, "closed first");
+            Assert.That(joined.Count, Is.EqualTo(1), "JOIN: join_invite with the card");
+            Assert.That(joined[0].Get("tid"), Is.EqualTo("t2"));
+        }
+
+        /// tests/shots_server.gd's paid invite (PaidInvitePopupTests.Card): NIGHTFOX's FRIDAY BRAWL, DUO, an entry of 20.
+        static GDict PaidInvite()
+        {
+            var c = new GDict();
+            c["tid"] = "t2";
+            c["host"] = new string('c', 32);
+            c["host_name"] = "nightfox";
+            c["name"] = "Friday Brawl";
+            c["code"] = "424242";
+            c["fee"] = 20L;
+            c["size"] = 2L;
+            c["paid"] = 2L;
+            c["total"] = 4L;
+            c["pw"] = false;
+            c["invited"] = 0L;
+            return c;
         }
 
         [Test]

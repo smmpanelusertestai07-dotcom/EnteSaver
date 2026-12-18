@@ -361,8 +361,8 @@ namespace WolfArena.Net.Protocol
         /// came.
         internal void NoteAbsent(long since)
         {
-            if (!InSession)
-                return;
+            if (!InSession || InMatchTalk())
+                return;                      // [sp-talk] (a match's talk room: the match server's match goes on regardless)
             AbsentMs = Absent ? Math.Min(AbsentMs, since) : since;     // (away at least that long)
             Absent = true;
             Rejoin = true;
@@ -592,7 +592,7 @@ namespace WolfArena.Net.Protocol
             // the pings), anywhere an own message (the lobby announce, a PINGREQ) not back in ECHO_WAIT_MS.
             // In a match that is this phone away (it connects again), not the other one leaving. (An idle
             // link that dies says so through the WebSocket's own pings: HEARTBEAT_S.)
-            if ((InSession && now0 - LastRxMs > AWAY_MS) || EchoOverdue(now0, EchoTs, EchoMs, PingreqMs))
+            if ((InSession && !InMatchTalk() && now0 - LastRxMs > AWAY_MS) || EchoOverdue(now0, EchoTs, EchoMs, PingreqMs))   // [sp-talk] (a talk room may be quiet)
             {
                 Reconnect();
                 return;
@@ -644,6 +644,7 @@ namespace WolfArena.Net.Protocol
             if (InSession && SessionMulti)
             {
                 // (_check_members(now): the all-human match is not ported, OWNER CHANGE)
+                CheckMembers(now);           // [sp-talk] a match's talk room's part (Cloud.MatchTalk.cs)
             }
             else if (InSession)
             {
@@ -651,7 +652,7 @@ namespace WolfArena.Net.Protocol
                 string opp = GV.Str(Opponent.Get("id", ""));
                 SetAway(opp, now - (AwayIds.Has(opp) ? LastLive : LastHeard) > AWAY_AFTER_MS);
             }
-            if (InSession && now - LastHeard > waitMs)
+            if (InSession && !InMatchTalk() && now - LastHeard > waitMs)   // [sp-talk] (who left: the match server's ROSTER)
                 EndSession("left");
             TickInvites(now);
         }
@@ -664,6 +665,7 @@ namespace WolfArena.Net.Protocol
         {
             TickHeldVoice(now);     // (the match voice's hold: the lan lane's Cloud.MatchRoom.Talk.cs)
             // (_mk_tick(now) in an all-human match with a room: the all-human match is not ported, OWNER CHANGE)
+            TickMatchTalk(now);     // [sp-talk] a match's talk room: its seat claim and _mk_tick (Cloud.MatchTalk.cs)
             if (Room != "" && !InSession)
             {
                 JoinT -= delta;
@@ -689,7 +691,7 @@ namespace WolfArena.Net.Protocol
                     InviteFailed?.Invoke(who);
                 }
             }
-            else if (InSession && !ArenaListens() && now - SessionMs < LOAD_KEEP_MS)
+            else if (InSession && !ArenaListens() && now - SessionMs < LOAD_KEEP_MS && !InMatchTalk())   // [sp-talk] (no "ka")
             {
                 // The match is loading here (the arena listens once it is up): a keep-alive every second,
                 // so the other phone does not take a slow load for leaving.

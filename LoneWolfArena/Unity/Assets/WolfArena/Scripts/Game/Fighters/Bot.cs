@@ -30,6 +30,7 @@ namespace WolfArena.Game
 
         MotionStance shownStance = (MotionStance)(-1);
         CharacterModel model;          // model (character_model.gd): the drawn body
+        double drawnTurn;              // model.rotation.y: the drawn body's turn off the aim (body_turn as the tick left it)
 
         /// <summary>fighter.gd display_name ("PLAYER" until the arena names it).</summary>
         public string DisplayName { get; set; } = "PLAYER";
@@ -78,6 +79,7 @@ namespace WolfArena.Game
             var bot = go.AddComponent<Bot>();
             bot.world = world;
             bot.motion = FighterMotion.Spawn(GodotSpace.ToGodot(go.transform.localPosition), 0.0, world);
+            bot.motion.BodyFacesLie = true;     // (not is_player: its tick turns its drawn body the way it lies)
             bot.model = CharacterModel.Create(go.transform, bundle);
             if (bot.model != null)
             {
@@ -90,6 +92,7 @@ namespace WolfArena.Game
             }
             bot.InitCombat();
             bot.ShowStance();
+            bot.JoinBodies();
             return bot;
         }
 
@@ -100,10 +103,13 @@ namespace WolfArena.Game
         public virtual void ResetForRound(Vector3 pos, double yaw)
         {
             FighterMotion.ResetForRound(ref motion, GodotSpace.ToGodot(pos), yaw, world);
+            ResetDrawnTilt();
             ResetCombat();
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             FaceAim();
             ShowStance();
+            drawnTurn = 0.0;                        // model.rotation = Vector3.ZERO, model.position = Vector3.ZERO
+            DrawBody(0f);
             ResetBrain();                           // bot.gd's own part (Bot.Brain.cs)
         }
 
@@ -116,6 +122,7 @@ namespace WolfArena.Game
             motion.Position = GodotSpace.ToGodot(pos);
             motion.Velocity = default;
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
+            PublishBody();
         }
 
         void FixedUpdate()
@@ -129,6 +136,7 @@ namespace WolfArena.Game
         /// </summary>
         public void Tick()
         {
+            BodiesFrame();                          // (the physics tick, before its shots: a death in it is this tick's)
             // (fighter.gd: a dead body's tick only falls: no take-off, update_locomotion or _set_model_aim)
             bool alive = motion.Alive;
             BrainTick(FighterMotion.Dt);            // stance_lock, then _think unless frozen (Bot.Brain.cs)
@@ -137,20 +145,70 @@ namespace WolfArena.Game
             bool takeOff = CharacterLocomotion.TakesOff(motion);
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
+            TellStanceRefused();                    // stance_refused.emit(STAND) (nobody listens to a bot's)
+            if (motion.BodyTurn != drawnTurn)
+            {
+                // fighter.gd: a bot's body faces its aim; lying, the way it lies (model.rotation.y = body_turn)
+                drawnTurn = motion.BodyTurn;
+                Body.localRotation = DrawnBodyRotation(drawnTurn);
+            }
             Landing();                              // fighter.gd: if _was_air and now_floor: _land(); then _footsteps
             FaceAim();
             ShowStance();
-            PlaceHitZones(0.0);
+            PlaceHitZones(motion.BodyTurn);
             if (model != null && alive)
             {
                 if (takeOff)
                     model.OnJump();
-                // the end of _physics_process: update_locomotion, then _set_model_aim (a bot's body never turns off
-                // its aim: body_turn 0)
-                GVec2 v = CharacterGait.LocalVelocity(motion.Velocity, motion.AimYaw);
+                // the end of _physics_process: local_v = Basis(UP, drawn_yaw()).inverse() * velocity, update_locomotion,
+                // then _set_model_aim
+                GVec2 v = CharacterGait.LocalVelocity(motion.Velocity, FighterBodies.DrawnYaw(motion));
                 model.Tick(v, motion.Stance, motion.OnFloor, motion.Sprinting, motion.Ads, FighterMotion.Dt);
-                model.SetAim((float)AimPitch, CharacterModel.AimForward(motion.AimYaw, AimPitch));
+                SetModelAim();
             }
+        }
+
+        /// <summary>
+        /// fighter.gd _set_model_aim() for a bot: the model's aim along the aim; a body turned off it (body_turn) points its
+        /// gun the way it faces, the chest's bend after the pitch fading with the turn; lying, the chest and the gun turn
+        /// toward the aim as far as PRONE_FIRE_CONE (aim_mod.twist = prone_twist()).
+        /// </summary>
+        void SetModelAim()
+        {
+            double twist = ProneTwist();
+            model.Twist = twist;
+            double off = motion.BodyTurn + twist;
+            if (Math.Abs(off) <= 0.01)
+            {
+                model.SetAim((float)AimPitch, CharacterModel.AimForward(motion.AimYaw, AimPitch));
+                return;
+            }
+            double pitch = AimPitch * Math.Max(Math.Cos(off), 0.0);
+            model.SetAim((float)pitch, CharacterModel.AimForward(motion.AimYaw + off, pitch));
+        }
+
+        // fighter.gd _process: _draw_offsets (Godot draws a bot where its last tick left it; the offsets ease per frame)
+        void LateUpdate()
+        {
+            DrawBody(Time.deltaTime);
+        }
+
+        /// <summary>
+        /// fighter.gd _draw_offsets(delta) for a bot: the offset a nudge for room left eases out (model.position =
+        /// global_basis.inverse() * _ease_off, in the bot's own frame) and a lying body leans with its slope (model.rotation
+        /// x and z), turned the way the tick left it (body_turn). The capsule without the model stands on its centre. The
+        /// other phone's fighter (RemoteFighter: no body of its own here) draws its body as its phone does.
+        /// </summary>
+        public void DrawBody(float delta)
+        {
+            if (!motion.BodyFacesLie || Body == null)
+                return;
+            DrawOffsets(delta);
+            Vector3 off = Quaternion.Inverse(transform.localRotation) * GodotSpace.ToUnity(motion.EaseOff);
+            Vector3 stand = model != null || (int)shownStance < 0 ? Vector3.zero
+                : new Vector3(0f, (float)(FighterMotion.StanceHeight(shownStance) * 0.5), 0f);
+            Body.localPosition = stand + off;
+            Body.localRotation = DrawnBodyRotation(drawnTurn);
         }
 
         void FaceAim()

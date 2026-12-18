@@ -1,15 +1,16 @@
 // World lane: the GLB models as glTFast imports them (lanes/world.txt STEP 1c, PLAN 2.8) against
 // Goldens/World/glb_dump.json, made by Goldens/World/make_glb_dump.gd with Godot 4.7.2 at the pin: every prop GLB of
-// Resources/Art/props, loaded by name, is the model Godot shows (scale 1, the same size: the crate is map_builder.gd's
+// Resources/Art/props and every gun's of Resources/Art/weapons (Godot keeps both in assets/props), loaded by name, is the model Godot shows (scale 1, the same size: the crate is map_builder.gd's
 // CRATE), and turned by GodotSpace.GlbTurn into GodotSpace it has Godot's every surface (vertex and triangle counts,
 // bounds within 1 mm, the sums of positions, normals and UVs, the triangles' turn against their normals), Godot's
 // nodes placed and turned as Godot's (a gun's Muzzle and LeftHand markers among them) and its materials as URP
-// materials with Godot's values.
+// materials with Godot's values and textures.
 // glTFast has no scale or axis settings: glTF metres are Unity metres, and its import always mirrors glTF's X, which
 // GlbTurn undoes together with GodotSpace's Z mirror. The settings it has sit in each GLB's .meta (glTFast's own
 // defaults, which are what Godot does: TheGlbImportSettingsAreGodots); WorldImport.cs says why it sets none.
 // When a test here fails after the pin moved: make glb_dump.json again, copy each changed GLB over its copy in
-// Resources/Art/props (keep the .meta: its GUID is the asset's identity), then read what still differs.
+// Resources/Art/props or, a gun's, Resources/Art/weapons (keep the .meta: its GUID is the asset's identity), then read
+// what still differs. One copy of each GLB (sp-fixnow: the five older gun copies in Art/props went, 524c5cd).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -23,6 +24,7 @@ using UnityEditor.AssetImporters;
 using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 
 namespace WolfArena.Game.Tests.World
 {
@@ -79,7 +81,7 @@ namespace WolfArena.Game.Tests.World
     [Serializable]
     public sealed class GlbGoldenMaterial
     {
-        public string file, name, albedo_texture, emission_texture, normal_texture;
+        public string file, name, albedo_texture, metallic_texture, roughness_texture, emission_texture, normal_texture;
         public float[] albedo_color, emission;
         public float metallic, roughness, metallic_specular, emission_energy_multiplier, alpha_scissor_threshold,
             emissive_strength;
@@ -90,6 +92,9 @@ namespace WolfArena.Game.Tests.World
     public class GlbImportTests
     {
         const string PropsFolder = "Assets/WolfArena/Resources/Art/props/";
+        /// The guns' GLBs (Godot's assets/props/weapon_*.glb, every gun's own model: Weapons.models()), where the game
+        /// loads them (CharacterModel.WeaponsPath).
+        const string WeaponsFolder = "Assets/WolfArena/Resources/" + CharacterModel.WeaponsPath;
         const string CharacterFolder = "Assets/WolfArena/Resources/Art/character/";
         const string Regenerate = " (after a pin move: make Goldens/World/glb_dump.json again with make_glb_dump.gd)";
 
@@ -108,8 +113,24 @@ namespace WolfArena.Game.Tests.World
         static readonly string[] EmissiveStrengthDropped = { "lamp_tube.glb/Lamp", "wall_bay.glb/Glass" };
 
         /// GLBs whose shape is not symmetric front to back or left to right: without GlbTurn they would show turned.
-        static readonly string[] Asymmetric = { "fire_cabinet.glb", "rollup_door.glb", "weapon_ar.glb", "weapon_pistol.glb",
-            "weapon_sg.glb", "weapon_smg.glb", "weapon_sniper.glb" };
+        /// Every gun's is too (IsGun: its barrel points to the front).
+        static readonly string[] Asymmetric = { "fire_cabinet.glb", "rollup_door.glb" };
+
+        /// A gun's GLB: every gun's own model (Weapons.models()), which Unity keeps in WeaponsFolder.
+        static bool IsGun(string file) => Weapons.Models().Contains(Path.GetFileNameWithoutExtension(file));
+
+        /// The folder that holds a GLB of the golden.
+        static string FolderOf(string file) => IsGun(file) ? WeaponsFolder : PropsFolder;
+
+        /// A texture of the golden, "(<class> <resource name>)", as its name (the glTF image's, which glTFast's
+        /// texture is named after too); null for an empty slot.
+        static string TextureName(string golden)
+        {
+            if (string.IsNullOrEmpty(golden))
+                return null;
+            int space = golden.IndexOf(' ');
+            return space > 0 && golden.EndsWith(")", StringComparison.Ordinal) ? golden.Substring(space + 1, golden.Length - space - 2) : golden;
+        }
 
         static GlbGolden golden;
         static string goldenText;
@@ -166,7 +187,7 @@ namespace WolfArena.Game.Tests.World
         /// The model glTFast made of a GLB, loaded by name as the game loads it.
         static GameObject Model(string file)
         {
-            string at = "Art/props/" + Path.GetFileNameWithoutExtension(file);
+            string at = (IsGun(file) ? CharacterModel.WeaponsPath : "Art/props/") + Path.GetFileNameWithoutExtension(file);
             GameObject go = Resources.Load<GameObject>(at);
             Assert.That(go, Is.Not.Null, at + " loads (Resources.Load<GameObject>)");
             return go;
@@ -333,11 +354,19 @@ namespace WolfArena.Game.Tests.World
                 inGolden.Add(f.file);
             SortedSet<string> copied = new SortedSet<string>(StringComparer.Ordinal);
             foreach (string path in Glbs(PropsFolder))
+            {
+                Assert.That(IsGun(Path.GetFileName(path)), Is.False, path + ": a gun's model is " + WeaponsFolder + "'s, one copy");
                 copied.Add(Path.GetFileName(path));
-            Assert.That(copied, Is.EqualTo(inGolden), PropsFolder + " holds the pin's prop GLBs" + Regenerate);
+            }
+            foreach (string path in Glbs(WeaponsFolder))
+            {
+                Assert.That(IsGun(Path.GetFileName(path)), path + ": a gun's model (Weapons.models())");
+                copied.Add(Path.GetFileName(path));
+            }
+            Assert.That(copied, Is.EqualTo(inGolden), PropsFolder + " and " + WeaponsFolder + " hold the pin's prop GLBs" + Regenerate);
             foreach (GlbGoldenFile f in G.glbs)
             {
-                string path = Full(PropsFolder + f.file);
+                string path = Full(FolderOf(f.file) + f.file);
                 Assert.That(new FileInfo(path).Length == f.bytes && string.Equals(Sha256(path), f.sha256, StringComparison.Ordinal),
                     f.file + ": the pin's file (copy LoneWolfArena/assets/props/" + f.file + " over it, keep its .meta)" + Regenerate);
                 // the Godot import settings the comparisons below rely on: no scale, Godot's own glTF materials
@@ -352,6 +381,7 @@ namespace WolfArena.Game.Tests.World
         public void TheGlbImportSettingsAreGodots()
         {
             List<string> all = Glbs(PropsFolder);
+            all.AddRange(Glbs(WeaponsFolder));
             all.AddRange(Glbs(CharacterFolder));
             Assert.That(all, Is.Not.Empty, "GLB files");
             foreach (string path in all)
@@ -540,7 +570,7 @@ namespace WolfArena.Game.Tests.World
                     }
                 }
                 // the proof needs models that show a turn: these do, so GodotSpace alone (no GlbTurn) must not match
-                if (Array.IndexOf(Asymmetric, f.file) >= 0)
+                if (Array.IndexOf(Asymmetric, f.file) >= 0 || IsGun(f.file))
                     Assert.That(turnedMatches && !unturnedMatches, f.file + ": matches Godot with GlbTurn, and only with it");
             }
             NoProblems(problems);
@@ -555,9 +585,13 @@ namespace WolfArena.Game.Tests.World
             foreach (GlbGoldenMaterial m in G.materials)
             {
                 string at = m.file + "/" + m.name + ": ";
-                // the props' GLBs carry no images (map_kit.gd textures them); a GLB with one needs its texture compared
-                Assert.That(string.IsNullOrEmpty(m.albedo_texture) && string.IsNullOrEmpty(m.normal_texture)
-                    && string.IsNullOrEmpty(m.emission_texture), at + "has a texture: compare it here too");
+                // the props' GLBs carry no images (map_kit.gd textures them); a gun's carries its palette (the base
+                // colour) and the palette's metal and roughness (glTF's one metallicRoughness texture, which Godot sets
+                // as both its metallic and its roughness texture): compared below. Any other needs comparing here too.
+                Assert.That(string.IsNullOrEmpty(m.normal_texture) && string.IsNullOrEmpty(m.emission_texture),
+                    at + "has a normal or emission texture: compare it here too");
+                Assert.That(m.metallic_texture ?? "", Is.EqualTo(m.roughness_texture ?? ""),
+                    at + "Godot's metallic and roughness textures are the glTF's one metallicRoughness texture");
                 List<(MeshFilter, int)> found = Surfaces(Model(m.file), m.name);
                 Assert.That(found.Count, Is.EqualTo(1), at + "one surface has it");
                 Material mat = found[0].Item1.GetComponent<MeshRenderer>().sharedMaterials[found[0].Item2];
@@ -576,6 +610,18 @@ namespace WolfArena.Game.Tests.World
                         problems.Add(at + "base colour " + c + " (Godot albedo " + Vec(Array.ConvertAll(m.albedo_color, x => (double)x)) + ")");
                         break;
                     }
+                // the textures: glTFast's, named after the glTF image as Godot's are, sampled as Godot samples them
+                // (Godot's texture_filter 0, 2, 4: the nearest texel, with or without mipmaps; 1, 3, 5: blended)
+                foreach (var (slot, godotTexture) in new[] { ("baseColorTexture", m.albedo_texture), ("metallicRoughnessTexture", m.metallic_texture) })
+                {
+                    Texture t = mat.HasProperty(slot) ? mat.GetTexture(slot) : null;
+                    string want = TextureName(godotTexture);
+                    if (!string.Equals(t != null ? t.name : null, want, StringComparison.Ordinal))
+                        problems.Add(at + slot + " " + (t != null ? t.name : "none") + " (Godot " + (want ?? "none") + ")");
+                    else if (t != null && (t.filterMode == FilterMode.Point) != (m.texture_filter % 2 == 0))
+                        problems.Add(at + slot + " filter " + t.filterMode + " (Godot texture_filter "
+                            + m.texture_filter.ToString(CultureInfo.InvariantCulture) + ")");
+                }
                 if (Math.Abs(mat.GetFloat("metallicFactor") - m.metallic) > 1e-4f || Math.Abs(mat.GetFloat("roughnessFactor") - m.roughness) > 1e-4f)
                     problems.Add(at + "metallic / roughness " + Num(mat.GetFloat("metallicFactor")) + " / " + Num(mat.GetFloat("roughnessFactor"))
                         + " (Godot " + Num(m.metallic) + " / " + Num(m.roughness) + ")");

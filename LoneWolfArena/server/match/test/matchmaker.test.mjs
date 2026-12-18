@@ -1,10 +1,11 @@
 // The matchmaker (src/core/matchmaker.js, design MATCHMAKING): wa-api's asks checked, the quick
 // buckets (full sets, oldest first, groups as one team, who stopped asking dropped, trust kept
 // apart), BR (up to 100, or whoever waits after 60 s), custom room codes, paid rooms (the same
-// seats on every ask, made once), seats kept and given up, and the caps.
+// seats on every ask, made once), seats kept and given up, and the caps; who may meet whom (block
+// lists always, friends-only lists as wa-api sends them).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MM, Matchmaker, askOf, modeOfSides } from '../src/core/matchmaker.js';
+import { MM, Matchmaker, askOf, mayMeet, modeOfSides } from '../src/core/matchmaker.js';
 import { MODE, PROTO } from '../src/core/codec.js';
 import { NUMBERS_V } from '../src/core/gen/weapons.js';
 
@@ -465,4 +466,194 @@ test('modeOfSides', () => {
   assert.equal(modeOfSides(2, 2), MODE.DUO);
   assert.equal(modeOfSides(3, 1), MODE.SQUAD);
   assert.equal(modeOfSides(4, 4), MODE.SQUAD);
+});
+
+// ------------------------------------------------------------ blocks and friends only
+
+test('askOf: the block and friends-only lists are lists of accounts, 50 at most, each once', () => {
+  const good = { account: acc(1), q: 'abc', mode: 1, proto: PROTO, numbers: NUMBERS_V };
+  assert.deepEqual([askOf(good).blocked, askOf(good).friends], [null, null], 'none: null (old phones)');
+  assert.deepEqual(askOf({ ...good, blocked: [acc(2), acc(3), acc(2)], friends: [] }), { ...askOf(good), blocked: [acc(2), acc(3)], friends: [] });
+  const fifty = [...Array(50).keys()].map((k) => acc(k + 10));
+  assert.equal(askOf({ ...good, blocked: fifty, friends: fifty }).blocked.length, 50);
+  for (const k of ['blocked', 'friends']) {
+    for (const v of ['x', acc(2), [acc(0xab).toUpperCase()], ['x'], [5], [...fifty, acc(99)], {}, true]) {
+      assert.equal(askOf({ ...good, [k]: v }), null, `${k} ${JSON.stringify(v)?.slice(0, 40)}`);
+    }
+  }
+  assert.equal(askOf({ account: acc(1), leave: true, blocked: 'x' }).leave, true, 'leave reads no list');
+});
+
+test('mayMeet: a block either way, or a friends-only list either way without the other on it', () => {
+  const p = (i, blocked = null, friends = null) => ({ account: acc(i), blocked: blocked && new Set(blocked.map(acc)), friends: friends && new Set(friends.map(acc)) });
+  assert.equal(mayMeet(p(1), p(2)), true);
+  assert.equal(mayMeet(p(1, [2]), p(2)), false);
+  assert.equal(mayMeet(p(1), p(2, [1])), false);
+  assert.equal(mayMeet(p(1, [3]), p(2)), true);
+  assert.equal(mayMeet(p(1, null, [2]), p(2)), true);
+  assert.equal(mayMeet(p(1, null, [3]), p(2)), false);
+  assert.equal(mayMeet(p(1), p(2, null, [])), false, 'friends only with no friends: nobody');
+  assert.equal(mayMeet(p(1, null, [2]), p(2, null, [1])), true);
+  assert.equal(mayMeet(p(1, null, [2]), p(2, [1], [1])), false, 'a block beats friendship');
+});
+
+test('1 v 1: two players never meet when either blocks the other; each meets the next one who may', () => {
+  for (const [first, second] of [[{ blocked: [acc(2)] }, {}], [{}, { blocked: [acc(1)] }]]) {
+    const { host, ask } = setup();
+    assert.equal(ask(1, first).wait, true);
+    host.t += 1000;
+    assert.equal(ask(2, second).wait, true, 'a block: no room');
+    assert.equal(ask(1, first).wait, true);
+    host.t += 1000;
+    const c = ask(3);
+    assert.equal(c.room, 'q-1', 'the third meets the oldest');
+    assert.deepEqual(host.made[0].players.map((p) => p.account), [acc(1), acc(3)]);
+    assert.equal(ask(2, second).wait, true, 'the blocked one waits on');
+    assert.equal(ask(4).room, 'q-2');
+    assert.deepEqual(host.made[1].players.map((p) => p.account), [acc(2), acc(4)]);
+  }
+});
+
+test('1 v 1: friends only meets only friends, both ways; with no friends listed, nobody', () => {
+  const { host, ask } = setup();
+  assert.equal(ask(1, { friends: [acc(3)] }).wait, true);
+  host.t += 1000;
+  assert.equal(ask(2).wait, true, 'not a friend of 1');
+  host.t += 1000;
+  assert.equal(ask(3, { friends: [acc(9)] }).wait, true, '1 lists 3 but 3 does not list 1; 3 does not list 2');
+  host.t += 1000;
+  assert.equal(ask(3, { friends: [acc(1)] }).room, 'q-1', 'both list each other');
+  assert.deepEqual(host.made[0].players.map((p) => p.account), [acc(1), acc(3)]);
+  assert.equal(ask(4, { friends: [] }).wait, true);
+  host.t += 1000;
+  assert.equal(ask(2).wait, true, 'friends only with an empty list meets nobody');
+  assert.equal(ask(5).room, 'q-2');
+  assert.deepEqual(host.made[1].players.map((p) => p.account), [acc(2), acc(5)]);
+});
+
+test('lists are the latest ask\'s: a block lifted counts at the next ask', () => {
+  const { host, ask } = setup();
+  assert.equal(ask(1, { blocked: [acc(2)] }).wait, true);
+  host.t += 1000;
+  assert.equal(ask(2).wait, true);
+  host.t += 1000;
+  assert.equal(ask(1).room, 'q-1', 'unblocked: they meet');
+});
+
+test('a player nobody may meet never holds the queue: rooms are tried around the next oldest and around the asker', () => {
+  const { host, mm, ask } = setup();
+  // MM.STARTS + 2 friends-only players without friends wait first
+  const lonely = MM.STARTS + 2;
+  for (let i = 1; i <= lonely; i++) {
+    assert.equal(ask(i, { friends: [] }).wait, true);
+    host.t += 10;
+  }
+  assert.equal(ask(100).wait, true);
+  host.t += 10;
+  for (let i = 1; i <= lonely; i++) ask(i, { friends: [] });   // they keep asking
+  const r = ask(101);
+  assert.equal(r.room, 'q-1', 'the asker plays the one it may meet');
+  assert.deepEqual(host.made[0].players.map((p) => p.account), [acc(100), acc(101)], 'the older one in slot 0, as ever');
+  assert.equal(mm.stats().waiting['1:n'], lonely);
+  // without lists, the oldest group first, as ever
+  const plain = setup();
+  plain.ask(1);
+  plain.host.t += 10;
+  plain.ask(2);
+  assert.deepEqual(plain.host.made[0].players.map((p) => p.account), [acc(1), acc(2)]);
+});
+
+test('DUO / SQUAD: nobody in a room blocks anybody in it, teammate or opponent; a group never counts against itself', () => {
+  const { host, ask } = setup();
+  const duo = (i, extra = {}) => ask(i, { mode: MODE.DUO, ...extra });
+  duo(1, { blocked: [acc(3)] });
+  host.t += 10;
+  duo(2);
+  host.t += 10;
+  duo(3);
+  host.t += 10;
+  assert.equal(duo(4).wait, true, '1 blocks 3: no room of 1, 2, 3, 4');
+  host.t += 10;
+  const r = duo(5);
+  assert.equal(r.room, 'q-1');
+  assert.deepEqual(host.made[0].players.map((p) => p.account).sort(), [1, 2, 4, 5].map(acc));
+  assert.equal(duo(3).wait, true);
+  // a group whose member is friends only: his own group never counts, the others must be his friends
+  const f = setup();
+  const fd = (i, extra = {}) => f.ask(i, { mode: MODE.DUO, ...extra });
+  const g = [acc(10), acc(11)];
+  fd(10, { group: g, friends: [acc(12), acc(13)] });
+  fd(11, { group: g });
+  f.host.t += 10;
+  fd(14);
+  f.host.t += 10;
+  assert.equal(fd(12).wait, true, '14 is not a friend of 10: 12 and 14 cannot play the group');
+  f.host.t += 10;
+  const s = fd(13);
+  assert.equal(s.room, 'q-1');
+  assert.deepEqual(f.host.made[0].players.map((p) => p.account), [10, 12, 11, 13].map(acc), 'the group on side 0, 12 and 13 on side 1');
+  assert.equal(fd(14).wait, true);
+  const squad = setup();
+  const sq = (i, extra = {}) => squad.ask(i, { mode: MODE.SQUAD, ...extra });
+  for (let i = 1; i <= 7; i++) sq(i, i === 7 ? { blocked: [acc(2)] } : {});
+  assert.equal(sq(8).wait, true, '7 blocks 2: no room of the eight');
+  const nine = sq(9);
+  assert.equal(nine.room, 'q-1');
+  assert.deepEqual(squad.host.made[0].players.map((p) => p.account).sort(), [1, 2, 3, 4, 5, 6, 8, 9].map(acc), 'the older of the two plays');
+  assert.equal(sq(7, { blocked: [acc(2)] }).wait, true);
+});
+
+test('BR: two who may not meet never share one; the others start without one of them', () => {
+  const { host, ask } = setup();
+  const br = (i, extra = {}) => ask(i, { mode: MODE.BR, ...extra });
+  br(1, { blocked: [acc(2)] });
+  host.t += 10;
+  for (let i = 2; i <= 100; i++) br(i);
+  assert.equal(host.made.length, 0, '100 waiting, but 1 and 2 may not meet');
+  br(101);
+  assert.equal(host.made.length, 1);
+  const ids = host.made[0].players.map((p) => p.account);
+  assert.equal(ids.length, 100);
+  assert.equal(ids.includes(acc(1)) && ids.includes(acc(2)), false);
+  assert.equal(ids[0], acc(1), 'the oldest first');
+});
+
+test('custom room: a player a member blocks, or who blocks a member, cannot join (as if no such code)', () => {
+  const { host, ask } = setup();
+  host.codes.push('123456');
+  ask(1, { code: 'new', blocked: [acc(3)] });
+  host.t += 10;
+  assert.equal(ask(2, { code: '123456', blocked: [acc(9)] }).members.length, 2);
+  assert.deepEqual(ask(3, { code: '123456' }), { ok: false, err: 'code' }, 'the owner blocks 3');
+  assert.deepEqual(ask(4, { code: '123456', blocked: [acc(2)] }), { ok: false, err: 'code' }, '4 blocks a member');
+  assert.equal(ask(5, { code: '123456', friends: [] }).members.length, 3, 'DUEL CHALLENGES FROM never counts in custom rooms');
+  const s = ask(1, { code: '123456', start: true, blocked: [acc(3)] });
+  assert.equal(s.room, 'c-1');
+  assert.deepEqual(host.made[0].players.map((p) => p.account).sort(), [1, 2, 5].map(acc));
+});
+
+test('custom room: a block made in the lobby: of the two, the one who came later leaves; the owner stays', () => {
+  const { host, ask } = setup();
+  host.codes.push('222222');
+  ask(1, { code: 'new' });
+  host.t += 10;
+  ask(2, { code: '222222' });
+  host.t += 10;
+  ask(3, { code: '222222' });
+  host.t += 10;
+  assert.deepEqual(ask(3, { code: '222222', blocked: [acc(1)] }), { ok: false, err: 'code' }, '3 blocks the owner: 3 leaves');
+  assert.deepEqual(ask(1, { code: '222222', blocked: [acc(2)] }).members.map((m) => m.name), ['p1'], 'the owner blocks 2: 2 leaves');
+  assert.deepEqual(ask(2, { code: '222222' }), { ok: false, err: 'code' });
+  assert.equal(ask(4, { code: '222222' }).members.length, 2);
+  const s = ask(1, { code: '222222', start: true, blocked: [acc(2)] });
+  assert.deepEqual(host.made[0].players.map((p) => p.account), [acc(1), acc(4)]);
+  assert.equal(s.mode, MODE.SOLO);
+});
+
+test('paid room: its roster decides; the lists change nothing', () => {
+  const { host, ask } = setup();
+  const paid = { room: 't-000000000000002a-00000000000000aa', roster: [{ account: acc(1), team: 0 }, { account: acc(2), team: 1 }] };
+  assert.equal(ask(1, { paid, blocked: [acc(2)], friends: [] }).room, paid.room);
+  assert.equal(ask(2, { paid, blocked: [acc(1)] }).room, paid.room);
+  assert.equal(host.made.length, 1);
 });

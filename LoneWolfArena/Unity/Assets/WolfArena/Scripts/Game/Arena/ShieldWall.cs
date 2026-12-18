@@ -27,8 +27,8 @@ namespace WolfArena.Game
     /// TakeExplosion wear MAX_HP down (a white flash; the damage greys the ice) and at 0 it breaks; after LIFETIME s it
     /// melts away, fading over its last 1.5 s. Gone (QueueFree: Object.Destroy at the end of the frame, as Godot's
     /// queue_free), it leaves the physics and the movement's boxes (OnDestroy). The "shield_walls" group is InPlay.
-    /// Effects.shield_form and shield_break (effects.gd: the world lane's STEP 3) are not drawn yet; the sounds play
-    /// through Services' IAudio. Numbers are GDScript's doubles; places are the wall's parent's space (Unity's; the
+    /// Its forming foam and its shards are the effects' (Effects.ShieldForm and ShieldBreak, as _announce and _break
+    /// call them: sp-fixnow); the sounds play through Services' IAudio. Numbers are GDScript's doubles; places are the wall's parent's space (Unity's; the
     /// arena's own: arena.gd's walls are its children).
     /// </summary>
     public sealed class ShieldWall : MonoBehaviour
@@ -175,10 +175,11 @@ namespace WolfArena.Game
             Visual.localScale = new Vector3(1f, FORM_FROM, 1f);
         }
 
-        // _announce: the effects' forming foam (Effects.shield_form(self, global_transform): the world lane's effects.gd,
-        // STEP 3) and the deploy sound where the wall stands.
+        // shield_wall.gd _announce: the effects' forming foam (Effects.shield_form(self, global_transform)) and the deploy
+        // sound where the wall stands.
         void Announce()
         {
+            Effects.ShieldForm(this, transform);
             if (Services.TryGet<IAudio>(out var audio))
                 audio.PlayAt("shield_deploy", GodotSpace.ToGodot(transform.position), 0.0);
         }
@@ -219,12 +220,13 @@ namespace WolfArena.Game
         /// <summary>take_explosion(damage): a grenade's (grenade.gd: 250 within its radius) wears it as a shot does.</summary>
         public void TakeExplosion(double damage) => TakeBullet(damage);
 
-        // _break: once (a wall already going stays quiet): the effects' shards (Effects.shield_break(self, global_position):
-        // the world lane's effects.gd, STEP 3), the break sound where it stood, and it goes.
+        // shield_wall.gd _break: once (a wall already going stays quiet): the effects' shards
+        // (Effects.shield_break(self, global_position)), the break sound where it stood, and it goes.
         void Break()
         {
             if (Queued)
                 return;
+            Effects.ShieldBreak(this, transform.position);
             if (Services.TryGet<IAudio>(out var audio))
                 audio.PlayAt("shield_break", GodotSpace.ToGodot(transform.position), 0.0);
             QueueFree();

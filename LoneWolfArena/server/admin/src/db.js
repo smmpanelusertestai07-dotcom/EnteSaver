@@ -110,3 +110,8 @@ export const WID_RE = /^WD[0-9A-F]{16}$/;
 // only once an admin CLAIMed it (withdrawals.js claim, whose answer carries it).
 export const UPI_SHOWN = (w) => `CASE WHEN ${w}.state = 'requested' AND ${w}.auto_return = 1 AND ${w}.claimed_at = 0 THEN NULL ELSE ${w}.upi END`;
 export const OID_RE = /^WA[0-9A-F]{24}$/;
+// A UPI ID as the AUDIT LOG keeps it (money v3 B8; x: its SQL): the first 2 characters, "***@" and
+// the bank's handle ("pl***@okaxis"), so the log is no second copy of where a player is paid. The
+// withdrawal keeps the whole ID (the owner pays to it); '' stays ''.
+export const UPI_MASKED = (x) => `CASE WHEN ${x} = '' THEN '' WHEN instr(${x}, '@') > 0
+  THEN substr(${x}, 1, 2) || '***@' || substr(${x}, instr(${x}, '@') + 1) ELSE substr(${x}, 1, 2) || '***' END`;

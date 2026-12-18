@@ -19,6 +19,7 @@ namespace WolfArena.UI.Hud.Tests
         public Vector2 Move;
         public bool AliveNow = true;
         public int StanceNow;
+        public bool RoomForStance = true;    // false: the toggles find no room (Fighter.set_stance refuses)
         public bool AdsNow, HealingNow, FiringNow, SprintingNow, HoldFireNow, ReloadingNow;
         public int CurrentNow;
         public string[] Kit = { "ar", "fists", "sidearm" };
@@ -60,16 +61,22 @@ namespace WolfArena.UI.Hud.Tests
         public void SetFiring(bool on) => Act(nameof(SetFiring), "SetFiring " + on);
         public void ToggleAds() => Act(nameof(ToggleAds), "ToggleAds");
         public void DoJump() => Log.Add("DoJump");
-        public void ToggleCrouch()
+        public bool ToggleCrouch()
         {
             Log.Add("ToggleCrouch");
+            if (!RoomForStance)
+                return false;
             StanceNow = StanceNow == 1 ? 0 : 1;
+            return true;
         }
 
-        public void ToggleProne()
+        public bool ToggleProne()
         {
             Log.Add("ToggleProne");
+            if (!RoomForStance)
+                return false;
             StanceNow = StanceNow == 2 ? 0 : 2;
+            return true;
         }
         public void DoReload() => Act(nameof(DoReload), "DoReload");
         public void SelectWeapon(int index) => Act(nameof(SelectWeapon), "SelectWeapon " + index);
@@ -112,10 +119,14 @@ namespace WolfArena.UI.Hud.Tests
 
         public event Action<IFighterView, float, bool, Vector3, bool> HitLanded;
         public event Action<float, Vector3, bool, IFighterView> Damaged;
+        public event Action<int> StanceRefused;
 
         /// The player's hit_landed, as the combat lane's Player raises it.
         public void Hit(IFighterView target, float amount, bool headshot, Vector3 pos, bool killed) =>
             HitLanded?.Invoke(target, amount, headshot, pos, killed);
+
+        /// stance_refused.emit(STAND): the tick's jump found no room to stand up.
+        public void RefuseStance() => StanceRefused?.Invoke(0);
 
         /// The player's damaged.
         public void Hurt(float amount, Vector3 fromPos, bool headshot, IFighterView attacker) =>

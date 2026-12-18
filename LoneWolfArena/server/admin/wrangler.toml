@@ -1,7 +1,12 @@
 # Wolf Arena admin panel (see src/index.js and ../README.txt ADMIN PANEL). A Worker of its own on the
 # game's D1 database; it has no migrations of its own (../migrations, applied from the folder above).
-# Its one secret, ADMIN_PATH (the panel's private path, 32 or more random URL-safe characters), is set
-# with `npx wrangler secret put ADMIN_PATH` and is never written in a file.
+# Its secrets are set with `npx wrangler secret put <NAME>` and never written in a file: ADMIN_PATH
+# (the panel's private path, 32 or more random URL-safe characters) and ADMIN_TOTP_KEY (32 random
+# bytes in base64: TWO-STEP LOGIN; a new one is the owner's reset, ../README.txt ADMIN PANEL).
+# Optional ones (../README.txt MONEY V3 STEP 2): ADMIN_MINT_DAY_MAX (the most COINS the panel may add
+# in 24 hours; none: no limit) and COLLUSION_RULES (JSON thresholds of WITHDRAWALS' review marks).
+# Optional too: AC_RULES, the same as wa-api's (REPORTS shows each match's flags as wa-api counts them:
+# README THE HIDDEN NUMBERS).
 name = "wa-admin"
 main = "src/index.js"
 compatibility_date = "2026-11-01"

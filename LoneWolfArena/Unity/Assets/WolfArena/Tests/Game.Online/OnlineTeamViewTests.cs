@@ -30,6 +30,7 @@ using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
+using WolfArena.Net.Protocol.Tests.Social;
 using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.Game.Online.Tests
@@ -291,8 +292,9 @@ namespace WolfArena.Game.Online.Tests
 
         /// [sp-voice] The whole way to a teammate's voice id, through the match's talk as NetarenaHooks wires it (the
         /// arena's PlayerIdOf is OnlineTalk.IdOf): the ids come only from the match's talk room (IMatchTalkRoom). With
-        /// none registered (the Cloud's is TODO(lan)) no seat has one, so the team list's teammate rows and the voice
-        /// popup's player rows stay dark; once a room heard a seat, the team list reads its id.
+        /// none registered no seat has one, so the team list's teammate rows and the voice popup's player rows stay dark;
+        /// once a room heard a seat, the team list reads its id. [sp-talk: the game's room, the Cloud's, is
+        /// TheSeatsIdsComeThroughTheCloudsTalkRoom's.]
         [Test]
         public void ATeammatesVoiceIdComesFromTheMatchTalkRoomOnly()
         {
@@ -317,6 +319,82 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(ids.VoiceIdOf(mine[1]), Is.EqualTo(mate), "MATE's seat: the id the talk room heard");
             Assert.That(ids.VoiceIdOf(arena.Members(1)[0]), Is.EqualTo(""), "FOE1's seat: not heard yet");
             Assert.That(ids.VoiceIdOf(arena.Player), Is.EqualTo(""), "this phone's own: the HUD asks for it as ME");
+        }
+
+        /// [sp-talk] The whole way with the game's own talk room: OnlineTalk over CloudTalkRoom over this phone's Cloud, the
+        /// other phones' Clouds in the same talk room over a relay in memory (MemRelay; TEST KEYS, no account uses them).
+        /// Each phone claims its own seat; the ids the room heard reach the team list (VoiceIdOf: the teammate's row and
+        /// voice popup row can light up), the opponent ids (KnownIdOf: watched_player_id, ADD FRIEND) and the results'
+        /// enemy_id (REPORT, HISTORY's id, RECENT); a TEAM line of the teammate reaches the HUD's session.
+        [Test]
+        public void TheSeatsIdsComeThroughTheCloudsTalkRoom()
+        {
+            TalkPhones.Fresh();
+            var relay = new MemRelay();
+            MemRelay.Phone wolf = relay.Add("A", 1, "WOLF"), mate = relay.Add("M", 2, "MATE"), foe = relay.Add("F", 3, "FOE1");
+            relay.Online();
+            TalkPhones.UseGameOf(wolf);             // (game.gd is_player_id for KnownIdOf)
+            const string server = "q-0123456789abcdef01234567";
+            OnlineTalk talk = session.gameObject.AddComponent<OnlineTalk>();
+            talk.enabled = false;                   // (its frames are the test's: Step)
+            var net = new OnlineNetView { Arena = arena, Talk = talk };
+            talk.Arena = arena;
+            talk.Net = net;
+            talk.ServerRoom = () => server;
+            talk.Room = new CloudTalkRoom(() => wolf.C);
+            arena.PlayerIdOf = talk.IdOf;
+            Duo();
+            var heard = new List<string>();
+            net.ChatFrom += (text, from, team) => heard.Add(from + ":" + text + (team ? ":team" : ""));
+            // the other phones' own OnlineTalk enters the same room: their seat marked as theirs
+            TheirTalk(mate, server, 1);
+            TheirTalk(foe, server, 2);
+            ITeamVoiceIds ids = arena;
+            IFighterView mateView = arena.Members(0)[1];
+            relay.Until(() =>
+            {
+                talk.Step();
+                return ids.VoiceIdOf(mateView) == mate.Id && arena.KnownIdOf(2) == foe.Id && mate.C.TeamLineMates().Takers == 1
+                    && wolf.C.TeamLineMates().Takers == 1;
+            }, 0.016, 900);
+            Assert.That(talk.InSession && wolf.C.InMatchTalk(), Is.True, "this phone is in the match's talk room");
+            Assert.That(ids.VoiceIdOf(mateView), Is.EqualTo(mate.Id), "MATE's row: the id its phone claimed");
+            Assert.That(arena.KnownIdOf(2), Is.EqualTo(foe.Id), "FOE1's seat: its id for ADD FRIEND and REPORT");
+            Assert.That(arena.KnownIdOf(3), Is.EqualTo(""), "FOE2's phone never came: no id");
+            Assert.That(arena.KnownIdOf(0), Is.EqualTo(""), "(this phone's own seat is no opponent)");
+            Assert.That(GV.Str(arena.MatchResult(false, 0, 0)["enemy_id"]), Is.EqualTo(foe.Id), "the results' enemy_id");
+            Assert.That(net.VoiceMate(mate.Id) && !net.VoiceMate(foe.Id), Is.True, "MATE is a teammate, FOE1 is not");
+            Assert.That(net.VoiceMates(), Is.EqualTo(1));
+            Assert.That(net.SessionRoster[1].Get("id"), Is.EqualTo(mate.Id), "the HUD's roster carries the heard ids");
+
+            Assert.That(mate.C.SendChat("PUSH LEFT", true), Is.EqualTo(""));
+            relay.Until(() =>
+            {
+                talk.Step();
+                return heard.Count > 0;
+            }, 0.016, 200);                         // (it may wait for MATE's pair key in this phone's hold)
+            Assert.That(heard, Is.EqualTo(new[] { mate.Id + ":PUSH LEFT:team" }), "the teammate's TEAM line on this phone's HUD");
+
+            talk.Leave();
+            Assert.That(wolf.C.InSession || wolf.C.InMatchTalk(), Is.False, "out of the room for good with the match");
+            Assert.That(talk.IdOf(1), Is.EqualTo(""));
+            TalkPhones.Fresh();
+        }
+
+        // a phone's own match talk entering the room of `server` on seat `slot` of the DUO (Duo()'s seats)
+        static void TheirTalk(MemRelay.Phone p, string server, long slot)
+        {
+            var seats = new List<object>();
+            string[] names = { "WOLF", "MATE", "FOE1", "FOE2" };
+            for (long s = 0; s < 4; s++)
+            {
+                seats.Add(new GDict
+                {
+                    { "slot", s }, { "id", "" }, { "name", names[s] }, { "bundle", "default" }, { "team", s < 2 ? 0L : 1L },
+                    { "left", false }, { "me", s == slot },
+                });
+            }
+            p.C.EnterMatchTalk(MatchTalkKeys.Room(server), MatchTalkKeys.Aes(server), MatchTalkKeys.Mac(server), 2, seats);
         }
 
         /// A match talk room that only enters and tells the ids it heard on the seats (the test's `Ids`).

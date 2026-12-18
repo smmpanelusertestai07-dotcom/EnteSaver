@@ -4,7 +4,8 @@
 // both when there is one (NewHud, else the arena's ArenaEntry.NewHud: the HUD lane's HUD, as team_arena_net.gd keeps
 // arena.gd's HUD.new()), and the screens over the match (OnlineScreens: flow's PauseMenu, as arena.gd's pause_layer holds
 // it online, hiding the match's HUD while it is open: pause_menu.gd _hide_match_hud). TeamArenaNetEntry calls Attach
-// once, in its Start, after its own OnlineControls (one line, append-only).
+// once, in its Start, after its own OnlineControls (one line, append-only). The match's effects are warmed up once as it
+// is attached (arena.gd _ready's Effects.warm_up(self), which team_arena_net.gd keeps: Arena.WarmUpEffects).
 // QUIT MATCH (PauseMenu: the record first, arena.gd record_left, then out) leaves the room (OnlineMatch.Quit, also while
 // the line is lost) and the scene at once, as pause_menu.gd _quit_now does (Game.goto_lobby): game.gd's team_match
 // cleared, then the lobby when its scene is in the build, else the 1 vs 1 arena (TeamArenaNetEntry's own way back).
@@ -18,8 +19,9 @@
 // The match's session for the HUD (OnlineNetView, Game.session's IHudNetLink: the ping, the friends' requests, the talk)
 // is one for the app: registered where the HUD looks it up the first time a match is attached, then pointed at each match
 // attached (with the match's scene gone it is no session). The match's talk (OnlineTalk: the relay match room keyed by
-// the seat's server room, the Cloud's side TODO(lan)) goes on the match too: the session's talk, the ids it hears on the
-// seats as the match's PlayerIdOf; the way out leaves it first (arena.gd leave_session). The fighters' bodies
+// the seat's server room; [sp-talk] its room the game's Cloud, CloudTalkRoom, which App's TalkHooks registers) goes on
+// the match too: the session's talk, the ids it hears on the seats as the match's PlayerIdOf; the way out leaves it
+// first (arena.gd leave_session). The fighters' bodies
 // (OnlineFighters: the chars lane's CharacterModel for every fighter, the player's own too, in the ROSTER's outfits; the
 // victory pose; MatchSession's capsules only without the character's GLB) go on the match too.
 // Android back (Escape) on the match's scene is Back (TeamArenaNetEntry.Update calls it): arena.gd _notification's
@@ -164,6 +166,7 @@ namespace WolfArena.App
                     stand.Session = null;        // (the HUD's touch controls drive the player now; the switch stays on)
             }
             arena.Bind();
+            Arena.WarmUpEffects?.Invoke(arena);  // sp-fixnow: Effects.warm_up(self) (team_arena_net.gd keeps arena.gd _ready's)
             return arena;
         }
 

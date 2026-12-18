@@ -4,7 +4,9 @@ from outside the Unity registry, forbidden packages at any depth (the NavMesh pa
 packages missing from Licences.txt, C# that hands Unity a signing key, the assembly layers, the release
 build's keys file in any folder of a worktree, a shell script's unchecked mktemp, a version that differs from
 the Godot game's, the culture rule (C# that reads, writes, cases, compares or sorts by the phone's language
-or by .NET's own tables) and the release build's hardening (settings, link.xml, manifest values, addresses). Tools/dotnet_test.sh runs them (a second, no Unity).
+or by .NET's own tables), the release build's hardening (settings, link.xml, manifest values, addresses) and the one
+release switch (the live-writes define, the test app's project, the Godot releases' table). Tools/dotnet_test.sh runs
+them (a second, no Unity).
 
     python3 Tools/test_check_project.py
 """
@@ -681,6 +683,258 @@ class Hardening(unittest.TestCase):
         for check in (cp.json_types_problems, cp.manifest_value_problems, cp.url_problems, cp.hardening_problems):
             self.assertEqual(check(cp.ROOT), [], check.__name__)
 
+
+class ReleaseSwitch(unittest.TestCase):
+    """THE ONE RELEASE SWITCH (sp-release): ServerConfig.LiveWrites is the define's, the define is the release mode's
+    alone, BuildTools stamps every build through ReleaseMode, the project holds the test app."""
+
+    CONFIG = ("namespace WolfArena.Server\n{\n    public static class ServerConfig\n    {\n"
+              "        /// LiveWrites: true only in the release (WA_LIVE_WRITES)\n"
+              "#if WA_LIVE_WRITES\n        public const bool LiveWrites = true;\n#else\n"
+              "        public const bool LiveWrites = false;\n#endif\n    }\n}\n")
+    INFO = ("namespace WolfArena.Core\n{\n    public static class BuildInfo\n    {\n"
+            "        public const int TestCodeBase = 1000;\n"
+            '        public const string LiveWritesDefine = "WA_LIVE_WRITES";\n'
+            "        public static readonly ShippedVersion[] GodotReleases =\n        {\n"
+            '            new ShippedVersion("1.14.0", 31),\n            new ShippedVersion("1.14.1", 32),\n        };\n'
+            "        public static readonly ShippedVersion[] UnityReleases = { };\n    }\n}\n")
+    TOOLS = ("class B { void M() { var plan = ReleaseMode.Decide(k, g, f, d, c, n); what = ReleaseMode.Apply(plan, s);\n"
+             "  o.extraScriptingDefines = ReleaseMode.WithDefines(o.extraScriptingDefines, plan); ReleaseMode.Restore(s); } }\n")
+    SETTINGS = ("PlayerSettings:\n  bundleVersion: 1.14.1-unity.2\n  applicationIdentifier:\n    Android: com.lonewolf.arena.unity\n"
+                "  AndroidBundleVersionCode: 1002\n  scriptingDefineSymbols: {}\n")
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="wa-check-test-")
+        self.write(cp.SERVER_CONFIG, self.CONFIG)
+        self.write(cp.BUILD_INFO, self.INFO)
+        self.write("Assets/WolfArena/Scripts/Editor/BuildTools.cs", self.TOOLS)
+        self.write("ProjectSettings/ProjectSettings.asset", self.SETTINGS)
+        self.write(cp.LIVE_WRITES_TESTS, "<Project><PropertyGroup><DefineConstants>$(DefineConstants);WA_LIVE_WRITES"
+                                         "</DefineConstants></PropertyGroup></Project>\n")
+        self.write("Dotnet/WolfArena.Server/WolfArena.Server.csproj", "<Project></Project>\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def write(self, rel, text):
+        path = os.path.join(self.root, *rel.replace(os.sep, "/").split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def found(self):
+        return cp.release_switch_problems(self.root)
+
+    def test_the_switch_as_it_should_be_passes(self):
+        self.assertEqual(self.found(), [])
+
+    def test_this_worktree_passes(self):
+        self.assertEqual(cp.release_switch_problems(cp.ROOT), [])
+        self.assertEqual(cp.release_table_problems(cp.ROOT), [])
+
+    def test_live_writes_that_is_not_the_defines_fails(self):
+        for text in (self.CONFIG.replace("#if WA_LIVE_WRITES", "#if WA_SOMETHING"),
+                     self.CONFIG.replace("LiveWrites = false;", "LiveWrites = true;"),
+                     self.CONFIG.replace("#endif\n", "#endif\n        static bool X => LiveWrites = true;\n"),
+                     "class ServerConfig { public const bool LiveWrites = true; }\n"):
+            self.write(cp.SERVER_CONFIG, text)
+            found = self.found()
+            self.assertEqual(len(found), 1, (text, found))
+            self.assertIn("ServerConfig.LiveWrites must be exactly", found[0])
+
+    def test_the_define_name_and_buildtools_calls_are_needed(self):
+        self.write(cp.BUILD_INFO, self.INFO.replace('"WA_LIVE_WRITES"', '"WA_LIVE"'))
+        self.write("Assets/WolfArena/Scripts/Editor/BuildTools.cs", self.TOOLS.replace("ReleaseMode.Restore(s);",
+                                                                                     "/* ReleaseMode.Restore(s); */"))
+        found = self.found()
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("no `const string LiveWritesDefine = \"WA_LIVE_WRITES\"`", found[0])
+        self.assertIn("no ReleaseMode.Restore", found[1])
+
+    def test_the_project_holds_the_test_app_without_the_define(self):
+        self.write("ProjectSettings/ProjectSettings.asset", self.SETTINGS.replace("Android: com.lonewolf.arena.unity",
+                                                                                   "Android: com.lonewolf.arena")
+                   .replace("AndroidBundleVersionCode: 1002", "AndroidBundleVersionCode: 33")
+                   .replace("scriptingDefineSymbols: {}", "scriptingDefineSymbols:\n    Android: WA_LIVE_WRITES"))
+        found = self.found()
+        self.assertEqual(len(found), 3, found)
+        self.assertIn("holds WA_LIVE_WRITES", found[0])
+        self.assertIn("the Android package is com.lonewolf.arena: a project always holds the test app's", found[1])
+        self.assertIn("AndroidBundleVersionCode 33 is no test build's", found[2])
+
+    def test_the_define_is_set_nowhere_else(self):
+        self.write("Assets/csc.rsp", "-define:WA_LIVE_WRITES\n")
+        self.write("Assets/WolfArena/Scripts/Game/WolfArena.Game.asmdef",
+                   '{"name": "WolfArena.Game", "versionDefines": [{"name": "x", "expression": "1", "define": "WA_LIVE_WRITES"}]}\n')
+        self.write("Assets/WolfArena/Scripts/Game/Live.cs", "#define WA_LIVE_WRITES\nclass L { }\n")
+        self.write("Assets/WolfArena/Scripts/Editor/Sneak.cs",
+                   'class S {\n  // "WA_LIVE_WRITES" in a comment is fine\n  string[] d = { "A", "WA_LIVE_WRITES" };\n}\n')
+        self.write("Assets/WolfArena/Tests/Editor/SneakTests.cs", 'class T { string d = "WA_LIVE_WRITES"; }\n')
+        self.write("Dotnet/WolfArena.Server.Tests/WolfArena.Server.Tests.csproj",
+                   "<Project><PropertyGroup><DefineConstants>WA_LIVE_WRITES</DefineConstants></PropertyGroup></Project>\n")
+        found = self.found()
+        where = sorted(line.split(": ")[0] for line in found)
+        self.assertEqual(where, sorted([
+            "Assets" + os.sep + "csc.rsp",
+            os.path.join("Assets", "WolfArena", "Scripts", "Game", "WolfArena.Game.asmdef"),
+            os.path.join("Assets", "WolfArena", "Scripts", "Game", "Live.cs") + ":1",
+            os.path.join("Assets", "WolfArena", "Scripts", "Editor", "Sneak.cs") + ":3",
+            os.path.join("Dotnet", "WolfArena.Server.Tests", "WolfArena.Server.Tests.csproj"),
+        ]), found)
+
+    def test_the_release_builds_own_tests_are_needed(self):
+        os.remove(os.path.join(self.root, cp.LIVE_WRITES_TESTS))
+        found = self.found()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("WolfArena.ReleaseBuild.Tests.csproj is missing", found[0])
+
+    def godot(self, presets_code="32", presets_name="1.14.1", info=None):
+        """A Godot game around a Unity folder: (the Unity folder)."""
+        unity = os.path.join(self.root, "Unity")
+        os.makedirs(os.path.dirname(os.path.join(unity, cp.BUILD_INFO)), exist_ok=True)
+        with open(os.path.join(unity, cp.BUILD_INFO), "w", encoding="utf-8") as f:
+            f.write(info if info is not None else self.INFO)
+        with open(os.path.join(self.root, "project.godot"), "w", encoding="utf-8") as f:
+            f.write('[application]\nconfig/version="%s"\n' % presets_name)
+        with open(os.path.join(self.root, "export_presets.cfg"), "w", encoding="utf-8") as f:
+            f.write("".join('[preset.%d.options]\nversion/code=%s\nversion/name="%s"\n' % (i, presets_code, presets_name)
+                            for i in range(3)))
+        return unity
+
+    def test_the_godot_releases_end_with_the_godot_games(self):
+        self.assertEqual(cp.release_table_problems(self.godot()), [])
+        found = cp.release_table_problems(self.godot("33", "1.14.2"))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("GodotReleases lacks the Godot game's 1.14.2 (versionCode 33", found[0])
+        found = cp.release_table_problems(self.godot("31", "1.14.0"))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("GodotReleases goes above the Godot game's 1.14.0 (versionCode 31", found[0])
+        found = cp.release_table_problems(self.godot(info=self.INFO.replace("GodotReleases", "OtherReleases")))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("no GodotReleases table", found[0])
+        os.remove(os.path.join(self.root, "project.godot"))
+        self.assertEqual(cp.release_table_problems(os.path.join(self.root, "Unity")), [])
+
+
+
+class LiveTestSwitch(unittest.TestCase):
+    """THE LIVE-TEST BUILD (sp-release): ServerConfig.LiveTest is the define's, and nothing in the project sets the define
+    (the release mode alone does, for the one live-test build) but that build's own dotnet tests."""
+
+    CONFIG = ("namespace WolfArena.Server\n{\n    public static class ServerConfig\n    {\n"
+              "        /// LiveTest: true only in the live-test build (WA_LIVE_TEST)\n"
+              "#if WA_LIVE_TEST\n        public const bool LiveTest = true;\n#else\n"
+              "        public const bool LiveTest = false;\n#endif\n"
+              "        static bool A(bool liveTest) => liveTest && LiveTestBuild.PathAllowed(\"GET\", \"/v1/me\");\n    }\n}\n")
+    INFO = ("namespace WolfArena.Core\n{\n    public static class BuildInfo\n    {\n"
+            '        public const string LiveTestDefine = "WA_LIVE_TEST";\n    }\n}\n')
+    SETTINGS = "PlayerSettings:\n  scriptingDefineSymbols: {}\n"
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="wa-check-test-")
+        self.write(cp.SERVER_CONFIG, self.CONFIG)
+        self.write(cp.BUILD_INFO, self.INFO)
+        self.write("ProjectSettings/ProjectSettings.asset", self.SETTINGS)
+        self.write(cp.LIVE_TEST_TESTS, "<Project><PropertyGroup><DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;"
+                                       "WA_LIVE_TEST</DefineConstants></PropertyGroup></Project>\n")
+        self.write("Dotnet/WolfArena.Server/WolfArena.Server.csproj", "<Project></Project>\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def write(self, rel, text):
+        path = os.path.join(self.root, *rel.replace(os.sep, "/").split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def found(self):
+        return cp.live_test_switch_problems(self.root)
+
+    def test_the_switch_as_it_should_be_passes(self):
+        self.assertEqual(self.found(), [])
+
+    def test_this_worktree_passes(self):
+        self.assertEqual(cp.live_test_switch_problems(cp.ROOT), [])
+
+    def test_live_test_that_is_not_the_defines_fails(self):
+        for text in (self.CONFIG.replace("#if WA_LIVE_TEST", "#if WA_SOMETHING"),
+                     self.CONFIG.replace("LiveTest = false;", "LiveTest = true;"),
+                     self.CONFIG.replace("#endif\n", "#endif\n        static bool X => LiveTest = true;\n"),
+                     "class ServerConfig { public const bool LiveTest = true; }\n"):
+            self.write(cp.SERVER_CONFIG, text)
+            found = self.found()
+            self.assertEqual(len(found), 1, (text, found))
+            self.assertIn("ServerConfig.LiveTest must be exactly", found[0])
+
+    def test_the_define_name_is_needed(self):
+        self.write(cp.BUILD_INFO, self.INFO.replace('"WA_LIVE_TEST"', '"WA_LIVE"'))
+        found = self.found()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("no `const string LiveTestDefine = \"WA_LIVE_TEST\"`", found[0])
+
+    def test_the_project_never_holds_it(self):
+        self.write("ProjectSettings/ProjectSettings.asset",
+                   self.SETTINGS.replace("scriptingDefineSymbols: {}", "scriptingDefineSymbols:\n    Android: A;WA_LIVE_TEST"))
+        found = self.found()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("holds WA_LIVE_TEST", found[0])
+        # (another name that starts with it is another define)
+        self.write("ProjectSettings/ProjectSettings.asset",
+                   self.SETTINGS.replace("scriptingDefineSymbols: {}", "scriptingDefineSymbols:\n    Android: WA_LIVE_TESTS"))
+        self.assertEqual(self.found(), [])
+
+    def test_the_define_is_set_nowhere_else(self):
+        self.write("Assets/csc.rsp", "-define:WA_LIVE_TEST\n")
+        self.write("Assets/WolfArena/Scripts/Game/WolfArena.Game.asmdef",
+                   '{"name": "WolfArena.Game", "versionDefines": [{"name": "x", "expression": "1", "define": "WA_LIVE_TEST"}]}\n')
+        self.write("Assets/WolfArena/Scripts/Game/Live.cs", "#define WA_LIVE_TEST\nclass L { }\n")
+        self.write("Assets/WolfArena/Scripts/Editor/Sneak.cs",
+                   'class S {\n  // "WA_LIVE_TEST" in a comment is fine\n  string[] d = { "A", "WA_LIVE_TEST" };\n}\n')
+        self.write("Assets/WolfArena/Tests/Editor/SneakTests.cs", 'class T { string d = "WA_LIVE_TEST"; }\n')
+        self.write("Dotnet/WolfArena.Server.Tests/WolfArena.Server.Tests.csproj",
+                   "<Project><PropertyGroup><DefineConstants>WA_LIVE_TEST</DefineConstants></PropertyGroup></Project>\n")
+        found = self.found()
+        where = sorted(line.split(": ")[0] for line in found)
+        self.assertEqual(where, sorted([
+            "Assets" + os.sep + "csc.rsp",
+            os.path.join("Assets", "WolfArena", "Scripts", "Game", "WolfArena.Game.asmdef"),
+            os.path.join("Assets", "WolfArena", "Scripts", "Game", "Live.cs") + ":1",
+            os.path.join("Assets", "WolfArena", "Scripts", "Editor", "Sneak.cs") + ":3",
+            os.path.join("Dotnet", "WolfArena.Server.Tests", "WolfArena.Server.Tests.csproj"),
+        ]), found)
+
+    def test_the_live_test_builds_accounts_are_never_in_the_project(self):
+        self.write("Assets/WolfArena/Resources/LiveTestAccounts.txt", "0123456789abcdef0123456789abcdef\n")
+        self.write("Assets/WolfArena/Resources/LiveTestAccounts.txt.meta", "fileFormatVersion: 2\n")
+        self.write("Assets/WolfArena/Data/LiveTestAccounts.json", "[]\n")
+        self.write("Assets/WolfArena/Resources/LiveTestAccountsOld.txt", "a name that only starts with it\n")
+        found = self.found()
+        where = sorted(line.split(": ")[0] for line in found)
+        self.assertEqual(where, sorted([
+            os.path.join("Assets", "WolfArena", "Resources", "LiveTestAccounts.txt"),
+            os.path.join("Assets", "WolfArena", "Resources", "LiveTestAccounts.txt.meta"),
+            os.path.join("Assets", "WolfArena", "Data", "LiveTestAccounts.json"),
+        ]), found)
+        self.assertIn("never in the project", found[0])
+
+    def test_the_live_test_builds_own_tests_are_needed(self):
+        os.remove(os.path.join(self.root, cp.LIVE_TEST_TESTS))
+        found = self.found()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("WolfArena.LiveTestBuild.Tests.csproj is missing", found[0])
+
+    def test_each_builds_tests_set_their_own_define_alone(self):
+        # (the release's tests never build the live-test build, nor its tests the release)
+        self.write(cp.LIVE_WRITES_TESTS, "<Project><PropertyGroup><DefineConstants>WA_LIVE_WRITES;WA_LIVE_TEST"
+                                         "</DefineConstants></PropertyGroup></Project>\n")
+        found = self.found()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("WolfArena.ReleaseBuild.Tests.csproj: sets WA_LIVE_TEST", found[0])
+        self.write(cp.LIVE_TEST_TESTS, "<Project><PropertyGroup><DefineConstants>WA_LIVE_TEST;WA_LIVE_WRITES"
+                                       "</DefineConstants></PropertyGroup></Project>\n")
+        self.assertTrue(any("WolfArena.LiveTestBuild.Tests.csproj: sets WA_LIVE_WRITES" in line
+                            for line in cp.release_switch_problems(self.root)))
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
 import worker from '../src/index.js';
 import { SETTINGS_RETRY, SETTINGS_TTL } from '../src/config.js';
-import { HIDDEN, SETTING_KEYS, UPDATE_HOSTS, checkSetting, defaults, forgetSettings, fromRows, isFallback, publicCfg, rupees, settings } from '../src/settings.js';
+import { HIDDEN, RTT_CAP_MAX_MS, SETTING_KEYS, UPDATE_HOSTS, checkSetting, defaults, forgetSettings, fromRows, isFallback, publicCfg, rupees, settings } from '../src/settings.js';
 import {
   MIN,
   Player,
@@ -74,6 +74,18 @@ describe('checkSetting: every key', () => {
       'withdraw_restore_wait_h',
       'recovery_keyed',
       'room_pass',
+      'match_friends_only',
+      'paid_same_app',
+      'match_integrity_refuse',
+      'relay_exact_subs',
+      'relay_replay_check',
+      'paid_min_version',
+      'adult_only',
+      'reserved_names',
+      'buy_day_max_inr',
+      'notes',
+      'net_stats',
+      'paid_rtt_cap_ms',
     ]);
     for (const k of ['nope', '', '__proto__', 'constructor', 'toString', null, 7]) assert.deepEqual(checkSetting(k, 1), { ok: false, err: 'no such setting' });
   });
@@ -148,10 +160,11 @@ describe('checkSetting: every key', () => {
     ]);
   });
 
-  test('features: true or false for buy, paid, withdraw, gift; one left out is on; other names are ignored', () => {
-    good('features', {}, { buy: true, paid: true, withdraw: true, gift: true });
-    good('features', { buy: false, gift: false }, { buy: false, paid: true, withdraw: true, gift: false });
-    good('features', { paid: false, admin: true, chat: false }, { buy: true, paid: false, withdraw: true, gift: true });
+  test('features: true or false for buy, paid, withdraw, gift, direct_strangers; one left out is on; other names are ignored', () => {
+    good('features', {}, { buy: true, paid: true, withdraw: true, gift: true, direct_strangers: true });
+    good('features', { buy: false, gift: false }, { buy: false, paid: true, withdraw: true, gift: false, direct_strangers: true });
+    good('features', { paid: false, admin: true, chat: false }, { buy: true, paid: false, withdraw: true, gift: true, direct_strangers: true });
+    good('features', { direct_strangers: false }, { buy: true, paid: true, withdraw: true, gift: true, direct_strangers: false });
     for (const v of [null, [], 'off', true, { buy: 'no' }, { paid: 0 }, { withdraw: null }]) badValue('features', v);
   });
 
@@ -210,17 +223,34 @@ describe('checkSetting: every key', () => {
     }
   });
 
-  test('withdraw_restore_wait_h: hours from 0 (no wait) to 720; recovery_keyed, room_pass: true or false (off by default)', () => {
+  test('withdraw_restore_wait_h: hours from 0 (no wait) to 720; recovery_keyed, room_pass, match_friends_only, paid_same_app, match_integrity_refuse, relay_exact_subs, relay_replay_check: true or false (off by default)', () => {
     good('withdraw_restore_wait_h', 0);
     good('withdraw_restore_wait_h', 720);
     for (const v of [-1, 721, 1.5, '3', null, true, [5], NaN]) badValue('withdraw_restore_wait_h', v);
-    for (const k of ['recovery_keyed', 'room_pass']) {
+    for (const k of ['recovery_keyed', 'room_pass', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check']) {
       good(k, true);
       good(k, false);
       for (const v of [1, 0, 'true', null, [], {}]) badValue(k, v);
     }
     const d = defaults({});
-    assert.deepEqual([d.withdraw_restore_wait_h, d.recovery_keyed, d.room_pass], [0, false, false]);
+    assert.deepEqual([d.withdraw_restore_wait_h, d.recovery_keyed, d.room_pass, d.match_friends_only, d.paid_same_app, d.match_integrity_refuse, d.relay_exact_subs, d.relay_replay_check], [0, false, false, false, false, false, false, false]);
+  });
+
+  test('net_stats: true or false; paid_rtt_cap_ms: whole ms from 0 (off) to 1000, as wa-match takes them (both off by default)', async () => {
+    good('net_stats', true);
+    good('net_stats', false);
+    for (const v of [1, 0, 'true', null, [], {}]) badValue('net_stats', v);
+    for (const v of [0, 1, 150, 1000]) good('paid_rtt_cap_ms', v);
+    for (const v of [-1, 1001, 150.5, '150', null, true, [150], NaN]) badValue('paid_rtt_cap_ms', v);
+    const d = defaults({});
+    assert.deepEqual([d.net_stats, d.paid_rtt_cap_ms], [false, 0]);
+    // wa-match reads the rows itself (match/src/cf/net.js): every value wa-api takes means the same there
+    const { NET, capOf } = await import('../match/src/core/netcheck.js');
+    const { netOfRows } = await import('../match/src/cf/net.js');
+    assert.equal(NET.CAP_MAX_MS, RTT_CAP_MAX_MS);
+    for (const v of [0, 1, 150, 1000]) assert.equal(capOf(v), v);
+    assert.equal(capOf(RTT_CAP_MAX_MS + 1), 0);
+    assert.deepEqual(netOfRows([{ k: 'net_stats', v: 'true' }, { k: 'paid_rtt_cap_ms', v: '150' }]), { stats: true, cap: 150 });
   });
 
   test('the numbers: min_version_code, chat_keep_h, max_accounts, signup_bonus, gift_daily_max, withdraw_min_bought, the gift rules', () => {
@@ -387,7 +417,9 @@ describe('the loader', () => {
   test('/v1/status never shows a HIDDEN key even when its row is set', async () => {
     assert.deepEqual([...HIDDEN], [
       'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
-      'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass',
+      'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
+      'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
+      'reserved_names', 'net_stats', 'paid_rtt_cap_ms',
     ]);
     for (const k of HIDDEN) assert.ok(SETTING_KEYS.includes(k), k);
     clock.set(T0);

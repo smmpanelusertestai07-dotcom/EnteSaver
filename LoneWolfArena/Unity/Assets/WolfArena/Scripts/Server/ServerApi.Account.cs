@@ -170,7 +170,7 @@ namespace WolfArena.Server
                 }
                 else
                 {
-                    if (r.Err == "net")                  // (since the first such restore; the server has until RESTORE_SETTLE_MS after the latest)
+                    if (r.Err == "net" || r.Err == DAY_CAP_ERR)      // (since the first such restore; the server has until RESTORE_SETTLE_MS after the latest)
                         Unsure = new GDict { ["from"] = GV.Int(Unsure.Get("from", from)), ["ms"] = asked };
                     settleAsk = true;                    // (the ledger soon, when a restore's outcome is not known: Process)
                 }

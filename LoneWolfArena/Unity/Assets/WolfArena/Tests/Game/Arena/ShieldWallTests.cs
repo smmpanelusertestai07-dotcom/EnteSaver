@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
+using GodotVec = WolfArena.Game.World.GodotVec;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.Game.Tests
@@ -63,6 +64,12 @@ namespace WolfArena.Game.Tests
                 if (m != null)
                     Object.DestroyImmediate(m);
             Object.DestroyImmediate(parent);
+            // the effects' runner the walls' foam and shards made (a root object of the scene)
+            foreach (EffectsRunner r in Object.FindObjectsByType<EffectsRunner>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                r.Release();
+                Object.DestroyImmediate(r.gameObject);
+            }
             Physics.SyncTransforms();
             Services.Reset();
         }
@@ -369,6 +376,42 @@ namespace WolfArena.Game.Tests
             {
                 Assert.That(audio.Calls, Is.Empty, "it melts away quietly");
             }
+        }
+
+        /// <summary>shield_wall.gd _announce's Effects.shield_form(self, global_transform) and _break's
+        /// Effects.shield_break(self, global_position): a wall put down shows the forming foam where it stands (three
+        /// bursts along its base and the mist, turned with it), a broken one its shards where it stood, once; a wall
+        /// that melts away shows none.</summary>
+        [Test]
+        public void TheFoamAndTheShardsAreTheEffectsWhereTheWallStands()
+        {
+            var wall = PlaceGoldens(new MotionWorld());
+            EffectsRunner fx = Effects.Scene(wall);
+            Assert.That(fx, Is.Not.Null, "the effects of the wall's scene");
+            Transform t = wall.transform;
+            Assert.That(fx.Bursts.Count, Is.EqualTo(4), "shield_form: three bursts along the base and the mist");
+            for (int k = 0; k < 3; k++)
+                Golden.Near(GodotVec.ToUnity(fx.Bursts[k].GodotOrigin),
+                    t.position + t.rotation * GodotVec.ToUnity(new Vector3((k - 1) * 1.1f, 0.15f, 0.15f)), 1e-5f, "foam " + k);
+            Golden.Near(GodotVec.ToUnity(fx.Bursts[3].GodotOrigin),
+                t.position + t.rotation * GodotVec.ToUnity(new Vector3(0f, 0.8f, 0.3f)), 1e-5f, "the mist");
+            for (int k = 0; k < 4; k++)
+                Assert.That((fx.Bursts[k].GodotEmittedAt - fx.Bursts[k].GodotOrigin).magnitude, Is.LessThan(1e-5f),
+                    "burst " + k + " emits where it stands, not at the scene's origin");
+            Vector3 at = t.position;
+            wall.TakeBullet(ShieldWall.MAX_HP);
+            Assert.That(wall.Queued, Is.True, "broken");
+            Assert.That(fx.Bursts.Count, Is.EqualTo(6), "shield_break: the shards and their mist");
+            Golden.Near(GodotVec.ToUnity(fx.Bursts[4].GodotOrigin), at + Vector3.up, 1e-5f, "the shards over where it stood");
+            Golden.Near(GodotVec.ToUnity(fx.Bursts[5].GodotOrigin), at + Vector3.up * 0.8f, 1e-5f, "their mist");
+            wall.TakeExplosion(250.0);
+            Assert.That(fx.Bursts.Count, Is.EqualTo(6), "a wall already going breaks no more");
+
+            var melting = ShieldWall.Place(parent.transform, new MotionWorld(), new Vector3(-6f, 0f, 2f), Vector3.right);
+            Assert.That(fx.Bursts.Count, Is.EqualTo(10), "its foam");
+            melting.Process(ShieldWall.LIFETIME + 0.1);
+            Assert.That(melting.Queued, Is.True, "melted away");
+            Assert.That(fx.Bursts.Count, Is.EqualTo(10), "no shards");
         }
 
         [Test]

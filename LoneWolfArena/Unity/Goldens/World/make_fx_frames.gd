@@ -10,24 +10,26 @@ extends SceneTree
 ## tweens, its deletions, and the particles' own frame_pre_draw upload of their instance buffer, which a frame_pre_draw
 ## reader would see a frame late). What Godot 4.7.2 does there, which the port follows
 ## (Scripts/Game/Effects: Effects.Burst, EffectBurst, EffectsRunner; Tests/Game/World/EffectsTests.cs):
-##   - a CPUParticles3D emits from its constructor on (emitting's default is true), so add_child gives a new burst its
-##     first update at once (NOTIFICATION_ENTER_TREE: _update_internal), with get_process_delta_time() (the frame's
-##     delta during the process; during the physics step still the last frame's: a frame's physics steps come before
-##     its process); _burst()'s "emitting = true" after it changes nothing. The frame's process steps a burst made
-##     during the physics step again: such a burst is first drawn 2 steps old; the process passes a burst made during
-##     it by (it works on the nodes it had when it began): first drawn 1 step old; a burst goes the step its age (a sum
-##     of doubles) passes its lifetime;
-##   - that first update emits the particles where the node is then: at its parent's origin, as _burst() sets
-##     global_position only after add_child. Godot draws every burst of effects.gd from the current scene's origin,
-##     not from `pos` ("place"): a bug of effects.gd, which the port follows (BRIEF rule 7) and the lane's report lists;
+##   - _burst() turns its CPUParticles3D's emitting off before add_child (it emits from its constructor on), places it
+##     (global_position), then turns emitting on: set_emitting(true) gives the burst its first update at once (time 0:
+##     _update_internal), with get_process_delta_time() (the frame's delta during the process; during the physics step
+##     still the last frame's: a frame's physics steps come before its process). The frame's process steps a burst
+##     made during the physics step again: such a burst is first drawn 2 steps old; the process passes a burst made
+##     during it by (it works on the nodes it had when it began): first drawn 1 step old; a burst goes the step its
+##     age (a sum of doubles) passes its lifetime;
+##   - that first update emits the particles where the node then stands: at `pos` ("place"). (Before effects.gd's
+##     5406d55 the burst was added emitting, so add_child's first update emitted them at the parent's origin, and
+##     every burst was drawn from the current scene's origin.)
 ##   - a SceneTreeTimer counts the frame it was made in (process_timers comes after the process) and fires when its
 ##     time_left (doubles) is <= 0;
 ##   - process_tweens steps the tweens oldest first; a PropertyTweener takes its start value at its tween's first step;
 ##     a callback chained after the tweeners runs in the step that ends them only if time is left over;
 ##   - hit_splash() on a pool sprite whose tween still runs (more than SPLASH_POOL splashes in a short time: the 8
-##     pellets of a blast) adds a second tween without stopping the first: the newer one writes last and is drawn, from
-##     the value the older one wrote in that frame; the modulate's colour is the newer call's (the tweens set only its
-##     alpha); and the older tween's hide() hides the sprite when the older one ends.
+##     pellets of a blast) kills that tween (its "splash_tween" meta: effects.gd's cba9c5a and 16bbdca) before it makes
+##     its own: the old one writes nothing more and its hide() never runs; the new one starts from the scale and
+##     modulate hit_splash() set;
+##   - explosion()'s ball fades by the alpha of its own copy of the effects' material (effects.gd's 7305756), 0.7 to 0
+##     with its growth.
 ##
 ## It needs the game's renderer (frame_post_draw, the particles' buffers), so it runs under xvfb-run with Mesa's
 ## software OpenGL as make_fx_dump.gd does, once at 60 and once at 30 frames a second, with the lane's own user folder
@@ -44,24 +46,24 @@ extends SceneTree
 ## frame an effect is made in; a frame is read as it is drawn.
 ##   meta     the pin, Godot's version, the frame rate, the frame's and the physics step's length, the SHA-256 of
 ##            the source
-##   probes   a burst's age frame by frame: _burst()'s CPUParticles3D (the same settings and the same steps: add_child,
-##            global_position, emitting = true) at the origin with spread 0 along +X, one speed (PROBE_SPEED) and no
-##            gravity, so that the place of its particles in the buffer the frame drew (multimesh_get_buffer) over
+##   probes   a burst's age frame by frame: _burst()'s CPUParticles3D (the same settings and the same steps: emitting =
+##            false, add_child, global_position, emitting = true) at the origin with spread 0 along +X, one speed
+##            (PROBE_SPEED) and no gravity, so that the place of its particles in the buffer the frame drew (multimesh_get_buffer) over
 ##            the speed is its age; made during the physics step or the process, with lifetimes 0.1 s (a whole number
 ##            of frames at both rates) and 0.22 s (impact()'s sparks): [frame, age (s) or null, emitting] until the
 ##            first frame it is not drawn (its particles' transforms zero, emitting false)
 ##   place    the same probe (0.1 s, made during the physics step) put at PLACE: where its particles are drawn
 ##            (global: the node's transform times the buffer's place) in frames 0 and 1, and "emitted_at", where they
-##            came from (frame 0's place less PROBE_SPEED x the physics probe's age along +X): the scene's origin
+##            came from (frame 0's place less PROBE_SPEED x the physics probe's age along +X): PLACE
 ##   calls    effects.gd's own functions made in a node's _physics_process and in its _process: what each makes (the
 ##            scene's new children, in order: class, name) and the frames it is drawn ([first, last]; a node while it
 ##            is in the tree, a burst while it emits)
-##   explosion  explosion() made during the physics step: the ball's scale and the light's energy frame by frame (null
-##            once freed)
+##   explosion  explosion() made during the physics step: the ball's scale, the light's energy and the alpha of the
+##            ball's own material frame by frame ([frame, scale, energy, alpha], null once freed)
 ##   splash   hit_splash() on the pool of SPLASH_POOL sprites: "same_frame" six splashes in one physics step (the
 ##            two last ones reuse sprites 0 and 1, a body hit over a head hit and a head hit over a body hit),
 ##            "later" four in one physics step and a fifth three frames later (sprite 0 again, its first tween still
-##            running): "calls" [frame, x of the place, headshot], "frames" per frame each sprite's [x of its place,
+##            running, killed): "calls" [frame, x of the place, headshot], "frames" per frame each sprite's [x of its place,
 ##            scale, modulate r, g, b, a, visible]
 
 const SOURCES := ["scripts/effects.gd"]
@@ -254,6 +256,7 @@ func _probe(life: float, at := Vector3.ZERO) -> CPUParticles3D:
 	p.scale_amount_max = 1.2
 	p.particle_flag_align_y = true
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.emitting = false           # as _burst(): not emitting until it stands where it is put
 	scene.add_child(p)
 	p.global_position = at
 	p.emitting = true
@@ -431,7 +434,9 @@ func _explosion() -> Dictionary:
 		var ball: Variant = holder["ball"]
 		var light: Variant = holder["light"]
 		rec["frames"].append([f - start, _r((ball as Node3D).scale.x) if is_instance_valid(ball) else null,
-			_r((light as OmniLight3D).light_energy) if is_instance_valid(light) else null]))
+			_r((light as OmniLight3D).light_energy) if is_instance_valid(light) else null,
+			_r(((ball as MeshInstance3D).material_override as StandardMaterial3D).albedo_color.a)
+				if is_instance_valid(ball) else null]))
 	await _frames(1)
 	while frame < start + 40:
 		await process_frame

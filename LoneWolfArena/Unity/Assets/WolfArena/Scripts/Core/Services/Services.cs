@@ -114,6 +114,16 @@ namespace WolfArena.Core
         bool PerAppIds();
     }
 
+    /// The phone's share sheet: Android's chooser of the apps that take a text (WhatsApp and the rest). Not in the
+    /// Godot game (NOTES 11.05: a room's invite only went to the clipboard), so not in IPlatform: the platform that has
+    /// one also implements this (App's Platform), and its users ask `Services.TryGet(out IPlatform p) && p is IShareSheet`.
+    public interface IShareSheet
+    {
+        /// Opens the share sheet with the text under the title; false where there is none (off Android) or when it did
+        /// not open (the caller then copies the text instead).
+        bool ShareText(string text, string title);
+    }
+
     /// autoload/audio.gd. Names are the Godot sound names (file stems under Assets/WolfArena/Resources/Audio).
     public interface IAudio
     {
@@ -238,6 +248,16 @@ namespace WolfArena.Core
         void Forget(ICloudLink cloud, Action<bool> done);
         void SendOwed();
         List<string> GoneIds();
+    }
+
+    /// device_restore.gd `notice`: WELCOME BACK still to be said, once: by the login's profile step (login.gd
+    /// _welcome_back) or by the lobby (lobby_friends.gd _say_welcome_back), whichever says it sets it false.
+    /// Implemented by WolfArena.Server.DeviceRestore beside IRestoreLink; an interface of its own (as IShareSheet beside
+    /// IPlatform), so an IRestoreLink that has no notice (a test's stand-in) needs no change: the readers ask
+    /// `restore as IRestoreNotice`.
+    public interface IRestoreNotice
+    {
+        bool Notice { get; set; }
     }
 
     /// What Cloud reads from ServerApi (cloud.gd's Server.* uses). Implemented by ServerApi.

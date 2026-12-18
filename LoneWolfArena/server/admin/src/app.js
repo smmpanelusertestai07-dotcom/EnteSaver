@@ -12,11 +12,11 @@ import ICON_SVG from '../ui/icon.svg';
 import TITLE_FONT from '../../dl/site/bebas.woff2';
 import UI_FONT from '../../dl/site/rajdhani-700.woff2';
 import { HttpError, body, fail, guard, json, notFound, respond, secretOf, within } from './http.js';
-import { endSession, login, logout, logoutAll, me, passwordCheck, passwordSet, sessionOf, sessions } from './session.js';
+import { endSession, login, logout, logoutAll, me, passwordCheck, passwordSet, sessionOf, sessions, totpOff, totpOn, totpStart, totpState } from './session.js';
 import { bonusAll, bonusPreview, home } from './home.js';
 import { answer, bounced, claim, withdrawals } from './withdrawals.js';
 import { block, coins, remove, unblock, user, users } from './users.js';
-import { ledger, orders, refundUpi } from './books.js';
+import { creditOrder, ledger, orders, refundUpi, settleOrder } from './books.js';
 import { refundRoom, rooms } from './rooms.js';
 import { getSettings, resetSetting, setSetting } from './runtime.js';
 import { log } from './log.js';
@@ -43,6 +43,10 @@ const API = new Map([
   ['POST sessions/end', [endSession]],
   ['POST password/check', [passwordCheck]],
   ['POST password', [passwordSet]],
+  ['GET totp', [totpState]],
+  ['POST totp/start', [totpStart]],
+  ['POST totp/on', [totpOn]],
+  ['POST totp/off', [totpOff]],
   ['GET home', [home]],
   ['GET bonus/preview', [bonusPreview]],
   ['POST bonus', [bonusAll]],
@@ -59,6 +63,8 @@ const API = new Map([
   ['GET ledger', [ledger]],
   ['GET orders', [orders]],
   ['POST orders/upi_refunded', [refundUpi]],
+  ['POST orders/credit', [creditOrder]],
+  ['POST orders/settled', [settleOrder]],
   ['GET rooms', [rooms]],
   ['POST rooms/refund', [refundRoom]],
   ['GET settings', [getSettings]],

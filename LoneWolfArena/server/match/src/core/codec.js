@@ -56,6 +56,7 @@ export const KICK = {
   RESTARTED: 14,
   LEFT: 15,
   IMPOSSIBLE: 16,
+  SLOW_LINE: 17,              // a paid room's join whose round trip the room measured over the cap (ROUND TRIPS)
 };
 export const ERR = { MALFORMED: 1, UNKNOWN_TYPE: 2, NOT_NOW: 3, BAD_PICK: 4 };
 export const PHASE = { LOBBY: 0, PREP: 1, FIGHT: 2, BREAK: 3, END: 4, VOID: 5 };
@@ -73,6 +74,11 @@ export const EV = {
   WALL_GONE: 10,
   NOISE: 11,
 };
+
+// RECOIL: the share of each recoil kick the phone keeps in its own aim (the room adds the rest to
+// the shot). A contract with the online phone, not a game number: the Godot game's own player.gd
+// RECOIL_KEEP is its offline feel and may differ.
+export const RECOIL_KEEP = 0.2;
 
 export const MAX_INPUT_TICKS = 8;
 export const MAX_TICKET = 1024;

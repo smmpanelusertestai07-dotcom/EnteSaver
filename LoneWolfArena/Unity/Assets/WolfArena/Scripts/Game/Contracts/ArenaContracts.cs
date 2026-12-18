@@ -85,8 +85,8 @@ namespace WolfArena.Game
         void SetFiring(bool on);
         void ToggleAds();
         void DoJump();
-        void ToggleCrouch();
-        void ToggleProne();
+        bool ToggleCrouch();                         // false: no room for the new stance (the HUD says NO ROOM)
+        bool ToggleProne();
         void DoReload();
         void SelectWeapon(int index);                // kit index: GUN 0, FISTS 1, SIDE 2
         void UseMedkit();
@@ -128,5 +128,7 @@ namespace WolfArena.Game
         event Action<IFighterView, float, bool, Vector3, bool> HitLanded;
         /// damaged(amount, from_pos, headshot, attacker)
         event Action<float, Vector3, bool, IFighterView> Damaged;
+        /// stance_refused(stance): a jump from a crouch or prone found no room to stand up (the HUD says NO ROOM).
+        event Action<int> StanceRefused;
     }
 }

@@ -123,7 +123,7 @@ namespace WolfArena.Server
             if (api.Closed)
                 return GStr.Format("%s: THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE, SO ITS COINS ARE THERE NOW", ServerApi.ErrText("closed"));
             if (api.Coins < 0)
-                return GStr.Format("%s: YOUR COINS AND DIAMONDS ARE KEPT ON THE GAME'S SERVER AND SHOW AGAIN ONCE IT ANSWERS", ServerApi.NO_ANSWER);
+                return GStr.Format("%s: YOUR COINS AND DIAMONDS ARE KEPT ON THE GAME'S SERVER AND SHOW AGAIN ONCE IT ANSWERS", api.NoAnswerText());
             return "";
         }
 
@@ -382,7 +382,7 @@ namespace WolfArena.Server
             }
             if (err == "maintenance" || err == "off")
                 return api.ErrWhy(err);
-            if (err == "net" || (err != null && ServerApi.ERR_TEXT.ContainsKey(err)))
+            if (err == "net" || err == ServerApi.DAY_CAP_ERR || (err != null && ServerApi.ERR_TEXT.ContainsKey(err)))
                 return ServerApi.ErrText(err);
             return "THAT CODE DID NOT WORK";
         }

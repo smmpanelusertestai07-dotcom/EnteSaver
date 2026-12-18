@@ -1,8 +1,9 @@
-// Data lane: GameState's settings half (autoload/game.gd at the pin 19eeff1) against the Godot-made settings files of
-// Goldens/Save/settings/ (make_save.gd, Godot 4.7.2: 28 phones, what game.gd _ready read from each, what it holds,
-// the text persist_settings then writes) and names.json; and THE GUARDS of PLAN 2.5 b, c that replace Godot's
+// Data lane: GameState's settings half (autoload/game.gd's settings at v12, 1.14: [sp-release]) against the Godot-made
+// settings files of Goldens/Save/settings_v12/ (make_settings_v12.gd, Godot 4.7.2 on the game at 1.14.1: make_save.gd's
+// 28 phones of Goldens/Save/settings/ and three of its own, what game.gd _ready read from each, what it holds, the text
+// persist_settings then writes) and names.json; and THE GUARDS of PLAN 2.5 b, c that replace Godot's
 // start-fresh-over-it: a file that does not read is quarantined, read-only and never written; a newer
-// settings_version is read-only; unknown keys are kept and written back.
+// settings_version is read-only; unknown keys are kept and written back (but those an older version left).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -18,11 +19,11 @@ namespace WolfArena.Save.Tests
         const string Tmp = "user://settings.json.tmp";
         const string Copy = "user://settings.json.unreadable-1780000000500";
         /// The golden phones whose settings Unity keeps read-only (PLAN 2.5 b, c): Godot started fresh over the first
-        /// five, and v12 is newer than this build.
-        static readonly string[] ReadOnlyCases = { "broken", "broken_with_bak", "not_object", "empty", "zeros", "v12" };
+        /// five, and v13 is newer than this build.
+        static readonly string[] ReadOnlyCases = { "broken", "broken_with_bak", "not_object", "empty", "zeros", "v13" };
 
         static GoldenObject expected, names;
-        internal static GoldenObject Expected => expected ??= (GoldenObject)GoldenJson.Load("Save", "settings/expected.json");
+        internal static GoldenObject Expected => expected ??= (GoldenObject)GoldenJson.Load("Save", "settings_v12/expected.json");
         static GoldenObject Names => names ??= (GoldenObject)GoldenJson.Load("Save", "names.json");
 
         [SetUp]
@@ -35,7 +36,7 @@ namespace WolfArena.Save.Tests
         public void EveryGoldenSettingsFileLoadsAsGodotReadsIt()
         {
             var cases = (GoldenObject)Expected["cases"];
-            Assert.That(cases.Keys.Count, Is.EqualTo(28));
+            Assert.That(cases.Keys.Count, Is.EqualTo(31));
             GuardTests.InEachCulture(() =>
             {
                 foreach (string name in cases.Keys)
@@ -69,7 +70,7 @@ namespace WolfArena.Save.Tests
                     GameState gs = Loaded(files, log);
                     gs.PersistSettings();
 
-                    // (a file whose unknown keys are only the settings version 6 dropped is written as Godot writes it)
+                    // (a file whose unknown keys are only the settings version 6 or 12 dropped is written as Godot writes it)
                     List<string> kept = KeptUnknownKeys(c);
                     string golden = kept.Count > 0 ? (string)c["saved_with_unknown"] : (string)c["saved"];
                     Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes(golden)), name + ": the text written (" + golden + ")");
@@ -88,20 +89,25 @@ namespace WolfArena.Save.Tests
                     GuardDictTests.AssertTyped(gs.Settings, loaded["value"], loaded["types"], name + ": saving changes nothing in memory");
                     written++;
                 }
-                Assert.That(written, Is.EqualTo(22));
+                Assert.That(written, Is.EqualTo(25));
             });
         }
 
         /// The golden file's unknown keys that Unity keeps and writes back: all but the settings version 6 dropped
-        /// (GameState.DROPPED_IN_V6, which MigrateSettings erases from an older file).
+        /// (GameState.DROPPED_IN_V6, which MigrateSettings erases from an older file) and those version 12 dropped
+        /// (GameState.REMOVED_V12, never kept from any file): the golden's "kept_keys".
         static List<string> KeptUnknownKeys(GoldenObject c)
         {
             var kept = new List<string>();
             foreach (string k in ((GoldenObject)((GoldenObject)c["unknown_keys"])["value"]).Keys)
             {
-                if (!GameState.DROPPED_IN_V6.Contains(k))
+                if (!GameState.DROPPED_IN_V6.Contains(k) && !GameState.REMOVED_V12.Contains(k))
                     kept.Add(k);
             }
+            var golden = new List<string>();
+            foreach (object k in (List<object>)c["kept_keys"])
+                golden.Add((string)k);
+            Assert.That(kept, Is.EqualTo(golden), "the keys make_settings_v12.gd says a port keeps");
             return kept;
         }
 
@@ -116,7 +122,9 @@ namespace WolfArena.Save.Tests
             {
                 CarryOver.ResetForTests();
                 var c = (GoldenObject)cases[name];
-                Assert.That(c.Has("saved_with_unknown"), name + ": Godot's file holds what version 6 dropped");
+                Assert.That(((GoldenObject)((GoldenObject)c["unknown_keys"])["value"]).Keys, Is.Not.Empty,
+                    name + ": Godot's file holds what version 6 dropped");
+                Assert.That(c.Has("saved_with_unknown"), Is.False, name + ": nothing a port keeps");
                 Assert.That(KeptUnknownKeys(c), Is.Empty, name);
                 MemoryFiles files = Phone(c);
                 GameState gs = Loaded(files, null);
@@ -131,6 +139,47 @@ namespace WolfArena.Save.Tests
             GameState.MigrateSettings(saved);
             Assert.That(saved.Has("vol_master"), Is.False);
             Assert.That(saved.Has("future_key"), Is.True);
+        }
+
+        [Test]
+        public void TheHitSettingsVersion12DroppedAreGoneFromEveryFileAndNeverWrittenBack()
+        {
+            // game.gd 1.14 (settings v12): HIT FEEDBACK's ten settings go. A 1.13 file (version 11, every setting
+            // changed, the hit look too: make_save.gd's "changed") keeps every other choice, DAMAGE NUMBERS among them;
+            // a file that says 12 but still holds them (a hand edit) loses them too, while a key no version knows stays.
+            // [sp-release]
+            var cases = (GoldenObject)Expected["cases"];
+            foreach (string name in new[] { "v11", "v12_old_keys" })
+            {
+                CarryOver.ResetForTests();
+                var c = (GoldenObject)cases[name];
+                MemoryFiles files = Phone(c);
+                string old = files.Text(Path0);
+                foreach (string k in GameState.REMOVED_V12)
+                    Assert.That(old, Does.Contain("\"" + k + "\""), name + ": the file has " + k);
+                GameState gs = Loaded(files, null);
+                Assert.That(gs.SettingsReadOnly, Is.False, name);
+                Assert.That(gs.Unreadable, Is.Empty, name);
+                gs.PersistSettings();
+                foreach (string k in GameState.REMOVED_V12)
+                {
+                    Assert.That(gs.Settings.Has(k), Is.False, name + ": " + k);
+                    Assert.That(files.Text(Path0), Does.Not.Contain("\"" + k + "\""), name + ": " + k + " not written back");
+                }
+                Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes((string)(KeptUnknownKeys(c).Count > 0 ? c["saved_with_unknown"] : c["saved"]))),
+                    name + ": as Godot writes it");
+            }
+            var v11 = (GoldenObject)((GoldenObject)((GoldenObject)cases["v11"])["loaded"])["value"];
+            Assert.That(v11["damage_numbers"], Is.EqualTo(false), "v11: its DAMAGE NUMBERS off stays");
+            Assert.That(v11["fps"], Is.EqualTo(120L), "v11: its other choices stay");
+            Assert.That(GameState.REMOVED_V12, Has.No.Member("damage_numbers"));
+            GDict saved = GodotJson.ParseString("{\"settings_version\": 11, \"hit_sound\": false, \"damage_numbers\": false}") as GDict;
+            GameState.MigrateSettings(saved);
+            Assert.That(saved.Has("hit_sound"), Is.False);
+            Assert.That(saved["damage_numbers"], Is.EqualTo(false));
+            saved = GodotJson.ParseString("{\"settings_version\": 12, \"hit_sound\": false}") as GDict;
+            GameState.MigrateSettings(saved);
+            Assert.That(saved.Has("hit_sound"), Is.True, "version 12: the merge drops it, not the migration (as game.gd's)");
         }
 
         [Test]
@@ -198,18 +247,18 @@ namespace WolfArena.Save.Tests
         [Test]
         public void ANewerSettingsVersionIsReadOnlyAndKeptAsItIs()
         {
-            var c = (GoldenObject)((GoldenObject)Expected["cases"])["v12"];
+            var c = (GoldenObject)((GoldenObject)Expected["cases"])["v13"];
             MemoryFiles files = Phone(c);
             SortedDictionary<string, byte[]> before = files.Snapshot();
             var log = new RecordingLog();
             GameState gs = Loaded(files, log);
 
             Assert.That(gs.SettingsReadOnly, Is.True);
-            Assert.That(gs.Unreadable, Is.EqualTo(new[] { "settings.json: settings_version 12 is newer than this game's 11" }));
-            Assert.That(log.Lines[0], Is.EqualTo("print: [LoneWolf] unreadable settings.json settings_version 12 is newer than this game's 11"));
+            Assert.That(gs.Unreadable, Is.EqualTo(new[] { "settings.json: settings_version 13 is newer than this game's 12" }));
+            Assert.That(log.Lines[0], Is.EqualTo("print: [LoneWolf] unreadable settings.json settings_version 13 is newer than this game's 12"));
             Assert.That(files.Files[Copy], Is.EqualTo(before[Path0]));
             var loaded = (GoldenObject)c["loaded"];
-            GuardDictTests.AssertTyped(gs.Settings, loaded["value"], loaded["types"], "v12: what could be read");
+            GuardDictTests.AssertTyped(gs.Settings, loaded["value"], loaded["types"], "v13: what could be read");
             gs.SaveSettings();
             gs.PersistSettings();
             Assert.That(files.Files.Keys, Is.EquivalentTo(Names2(Copy, before.Keys)), "nothing written with a lower version");
@@ -221,11 +270,11 @@ namespace WolfArena.Save.Tests
         {
             // [settings_version as written, the line Unreadable shows (null: read and written as usual)]
             foreach (string[] t in new[] {
-                new[] { "1e20", "settings.json: settings_version 1E+20 is newer than this game's 11" },
-                new[] { "12.0", "settings.json: settings_version 12 is newer than this game's 11" },
-                new[] { "11.9", null },                // int(): 11
+                new[] { "1e20", "settings.json: settings_version 1E+20 is newer than this game's 12" },
+                new[] { "13.0", "settings.json: settings_version 13 is newer than this game's 12" },
+                new[] { "12.9", null },                // int(): 12
                 new[] { "-1e20", null },
-                new[] { "\"12\"", null } })            // not a number: version 1
+                new[] { "\"13\"", null } })            // not a number: version 1
             {
                 CarryOver.ResetForTests();
                 var files = new MemoryFiles();
@@ -246,7 +295,7 @@ namespace WolfArena.Save.Tests
                 else
                 {
                     Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { Path0, Bak }), t[0] + ": written as usual");
-                    Assert.That(files.Text(Path0), Does.Contain("\t\"settings_version\": 11,\n"), t[0]);
+                    Assert.That(files.Text(Path0), Does.Contain("\t\"settings_version\": 12,\n"), t[0]);
                 }
             }
         }
@@ -280,7 +329,7 @@ namespace WolfArena.Save.Tests
             GameState gs = Loaded(files, null);
             Assert.That(gs.SettingsReadOnly, Is.False);
             gs.PersistSettings();
-            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings/default.saved.json")));
+            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")));
             Assert.That(files.Files.Keys, Is.EquivalentTo(new[] { Path0 }));
 
             var c = (GoldenObject)((GoldenObject)Expected["cases"])["bak_only"];
@@ -304,7 +353,7 @@ namespace WolfArena.Save.Tests
             // [the golden phone, the store call that throws: op, the path it starts with]
             foreach (string[] t in new[] {
                 new[] { "broken", "write", Path0 + ".unreadable-" },     // the quarantine copy cannot be written
-                new[] { "v12", "write", Path0 + ".unreadable-" },
+                new[] { "v13", "write", Path0 + ".unreadable-" },
                 new[] { "broken", "read", Path0 },                       // the file itself cannot be read
                 new[] { "unknown_key", "exists", Path0 },                // nor be looked for: maybe there, maybe not
                 new[] { "changed", "read", Path0 } })
@@ -371,7 +420,7 @@ namespace WolfArena.Save.Tests
         {
             // The guards run at every start: a file that stays unreadable or newer is quarantined once, however often
             // the app starts, and every start still says so (the log line, the UI's error).
-            foreach (string name in new[] { "broken", "v12", "broken_with_bak", "both broken" })
+            foreach (string name in new[] { "broken", "v13", "broken_with_bak", "both broken" })
             {
                 MemoryFiles files;
                 if (name == "both broken")
@@ -446,8 +495,8 @@ namespace WolfArena.Save.Tests
             gs.PersistSettings();
             gs.Settings["fps"] = 90L;
             gs.PersistSettings();
-            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings/two_saves.json")));
-            Assert.That(files.Files[Bak], Is.EqualTo(GoldenBytes("settings/two_saves.bak.json")));
+            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings_v12/two_saves.json")));
+            Assert.That(files.Files[Bak], Is.EqualTo(GoldenBytes("settings_v12/two_saves.bak.json")));
             Assert.That(files.Files.ContainsKey(Tmp), Is.False, "write_json leaves no .tmp");
             Assert.That(files.Ops, Is.EqualTo(new[] {
                 "write " + Tmp, "rename " + Tmp + " " + Path0,
@@ -545,7 +594,7 @@ namespace WolfArena.Save.Tests
             var defaults = (GoldenObject)((GoldenObject)((GoldenObject)Expected["cases"])["default"])["loaded"];
             GuardDictTests.AssertTyped(gs.Settings, defaults["value"], defaults["types"], "reset");
             gs.PersistSettings();
-            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings/default.saved.json")), "as on a new install: no unknown keys");
+            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")), "as on a new install: no unknown keys");
         }
 
         [Test]
@@ -585,7 +634,7 @@ namespace WolfArena.Save.Tests
                         continue;
                     }
                     Assert.That(files.Files.Keys, Is.EqualTo(new[] { Path0 }), what);
-                    Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings/default.saved.json")), what + ": as on a new install");
+                    Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")), what + ": as on a new install");
                 }
             }
         }

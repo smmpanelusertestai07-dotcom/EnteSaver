@@ -36,7 +36,7 @@ describe('the page', () => {
     assert.deepEqual(by.packs, { key: 'packs', value: def.packs, def: def.packs, stored: true, bad: true, at: 0, by: 'test' });
     assert.deepEqual(by.max_accounts, { key: 'max_accounts', value: 100, def: 100, stored: false, bad: false, at: 0, by: '' });
     assert.deepEqual(by.withdraw_amounts.value, [100]);
-    assert.deepEqual(by.features.value, { buy: true, paid: true, withdraw: true, gift: true });
+    assert.deepEqual(by.features.value, { buy: true, paid: true, withdraw: true, gift: true, direct_strangers: true });
     assert.deepEqual(by.withdraw_min_bought, { key: 'withdraw_min_bought', value: 10, def: 10, stored: false, bad: false, at: 0, by: '' });
     assert.deepEqual(by.gift_hold_h, { key: 'gift_hold_h', value: 0, def: 0, stored: false, bad: false, at: 0, by: '' }, 'the gift rules show too');
   });
@@ -51,7 +51,7 @@ describe('a change', () => {
       ['fees', [50, 5, 10], [5, 10, 50]],
       ['packs', [{ id: 'p10', coins: 10, inr: 10 }, { id: 'p55', coins: 55, inr: '55.5' }], [{ id: 'p10', coins: 10, inr: '10.00' }, { id: 'p55', coins: 55, inr: '55.50' }]],
       ['withdraw_amounts', [200, 100], [100, 200]],
-      ['features', { buy: false }, { buy: false, paid: true, withdraw: true, gift: true }],
+      ['features', { buy: false }, { buy: false, paid: true, withdraw: true, gift: true, direct_strangers: true }],
       ['notice', '  Diwali cup at 8 PM  ', 'Diwali cup at 8 PM'],
       ['maintenance', 'Back at 10 PM', 'Back at 10 PM'],
       ['min_version_code', 31, 31],
@@ -69,6 +69,18 @@ describe('a change', () => {
       ['withdraw_restore_wait_h', 6, 6],
       ['recovery_keyed', true, true],
       ['room_pass', true, true],
+      ['match_friends_only', true, true],
+      ['paid_same_app', true, true],
+      ['match_integrity_refuse', true, true],
+      ['relay_exact_subs', true, true],
+      ['relay_replay_check', true, true],
+      ['paid_min_version', '1.14.1', '1.14.1'],
+      ['adult_only', true, true],
+      ['reserved_names', true, true],
+      ['buy_day_max_inr', 500, 500],
+      ['notes', true, true],
+      ['net_stats', true, true],
+      ['paid_rtt_cap_ms', 150, 150],
     ];
     assert.deepEqual(good.map((x) => x[0]).sort(), [...SETTING_KEYS].sort(), 'every key');
     for (const [key, value, want] of good) {
@@ -80,7 +92,7 @@ describe('a change', () => {
     const logs = logRows(env, 'setting');
     assert.equal(logs.length, good.length);
     assert.deepEqual([logs[0].target, logs[0].reason, logs[0].detail], ['fees', 'set fees', { before: [5, 10, 20, 30, 40, 50], after: [5, 10, 50] }]);
-    assert.deepEqual(logs[3].detail, { before: { buy: true, paid: true, withdraw: true, gift: true }, after: { buy: false, paid: true, withdraw: true, gift: true } });
+    assert.deepEqual(logs[3].detail, { before: { buy: true, paid: true, withdraw: true, gift: true, direct_strangers: true }, after: { buy: false, paid: true, withdraw: true, gift: true, direct_strangers: true } });
     const cfg = await status(env);
     const used = await settings(env, Date.now());
     for (const [key, , want] of good) {
@@ -113,7 +125,8 @@ describe('a change', () => {
       ['update_url', 'http://example.com/x'], ['update_url', 'javascript:alert(1)'], ['update_url', 'https://user:pw@example.com/'], ['update_url', 'https://x/"<>'],
       ['update_url', 'https://example.com/wolf.apk'], ['update_url', 'https://wa-dl.wolfarena.workers.dev:8443/x'],
       ['withdraw_restore_wait_h', -1], ['withdraw_restore_wait_h', 721], ['withdraw_restore_wait_h', '6'],
-      ['recovery_keyed', 1], ['recovery_keyed', 'true'], ['room_pass', null],
+      ['recovery_keyed', 1], ['recovery_keyed', 'true'], ['room_pass', null], ['match_friends_only', 1], ['match_friends_only', 'on'], ['paid_same_app', 1], ['paid_same_app', 'yes'], ['match_integrity_refuse', 1], ['match_integrity_refuse', 'on'], ['relay_exact_subs', 1], ['relay_replay_check', 'yes'],
+      ['net_stats', 1], ['paid_rtt_cap_ms', -1], ['paid_rtt_cap_ms', 1001], ['paid_rtt_cap_ms', 150.5], ['paid_rtt_cap_ms', '150'],
       ['chat_keep_h', 0], ['chat_keep_h', 169], ['max_accounts', -1], ['signup_bonus', 10001], ['gift_daily_max', 0], ['withdraw_amounts', [0]],
       ['withdraw_min_bought', -1], ['withdraw_min_bought', 100001], ['withdraw_min_bought', 1.5], ['withdraw_min_bought', '10'], ['withdraw_min_bought', null],
       ['gift_hold_h', -1], ['gift_hold_h', 721], ['gift_min_age_d', 366], ['gift_restore_wait_h', 1.5], ['gift_receive_max', '3'], ['gift_receive_max', 100001],
@@ -148,6 +161,26 @@ describe('a change', () => {
     assert.deepEqual(logRows(env, 'setting_reset').map((x) => [x.target, x.detail]), [['max_accounts', { before: 300, after: 100 }]]);
     assert.equal((await status(env)).max_accounts, 100);
     assert.equal((await b.post('settings/reset', { key: 'nope', op: newOp() })).status, 400);
+  });
+
+  test('INBOX MESSAGES (notes) is off by default and turns on only once migration 0018 is applied', async () => {
+    clock.set(T0);
+    const env = adminEnv({ TEST_MODE: 'false' }, {});
+    const b = await loggedIn(env);
+    assert.equal(defaults(env).notes, false);
+    assert.equal((await settings(env, Date.now())).notes, false);
+    assert.equal((await status(env)).notes, false, 'shown in /v1/status');
+    env.DB.db.exec('DROP TABLE note_casts');
+    const r = await set(b, 'notes', true);
+    assert.equal(r.status, 409);
+    assert.equal(r.body.err, 'notes_table');
+    assert.match(r.body.msg, /migration 0018/);
+    assert.equal(q1(env, "SELECT k FROM config WHERE k = 'notes'"), null, 'nothing stored');
+    assert.deepEqual(logRows(env, 'setting').filter((x) => x.target === 'notes'), [], 'no audit row');
+    assert.deepEqual((await set(b, 'notes', false)).body, { ok: true, again: false, value: false }, 'off is always taken');
+    env.DB.db.exec("CREATE TABLE note_casts (id INTEGER PRIMARY KEY)");
+    assert.deepEqual((await set(b, 'notes', true)).body, { ok: true, again: false, value: true });
+    assert.equal((await settings(env, Date.now())).notes, true);
   });
 });
 

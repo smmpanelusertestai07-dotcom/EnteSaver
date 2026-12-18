@@ -40,3 +40,6 @@ sysinfo.txt
 # into a worktree or git (PLAN 2.11), so ignored under that name in ANY folder (a copy beside an APK, a .meta,
 # a .old); check_project.py, uwrun and the pre-commit hook refuse one wherever it is.
 BuildKeys.Release.cs*
+# The Godot phone fixture's test identity key: a private key, even a test one, never goes into the public
+# repository; Goldens/Update/make_godot_phone.gd makes it again on a machine whose runs need it.
+/Goldens/Update/phone/net_identity.key.txt

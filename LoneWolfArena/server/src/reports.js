@@ -22,6 +22,7 @@ import { DAY } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { breakerOn, checkBreaker, earlierBans } from './match.js';
 import { matchesOf, parseRules, poolOf, sumOf, verdictOf } from './reportcheck.js';
+import { acOf } from './limits.js';
 import { nextBan } from '../match/src/core/anticheat.js';
 import { ID_RE, TID_RE, cleanText, isInt, istDate, istDay, randomHex } from './util.js';
 
@@ -354,7 +355,8 @@ export async function sendReport(cx) {
   if (!r) throw bad();
   const env = cx.env;
   const now = cx.now;
-  const rules = parseRules(env.REPORT_RULES);
+  // a pooled flag is never looser than one match's flag as the referee counts it (AC_RULES' FLAG)
+  const rules = parseRules(env.REPORT_RULES, acOf(env).FLAG);
   const dayN = istDay(now);
   if (isFull(env, dayN, rules.day_max)) throw new HttpError(503, 'busy');
   const acct = await authenticate(cx);

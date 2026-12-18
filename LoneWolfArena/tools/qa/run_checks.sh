@@ -7,6 +7,11 @@
 #   textures               the 3D textures keep their phone import settings (texture_import.py)
 #   aim_lab_report         the aim lab's report gives each time to kill with its kills out of the
 #                          tries (tools/qa/aim_lab_report.py's doctest examples)
+#   manifest               the Android build's manifest checks (tools/qa/check_manifest.py: permissions
+#                          only from tools/permissions.txt, not debuggable, no backup, the backup rules)
+#                          on sample aapt2 dumps, the presets' permissions, and tools/apk_backup_rules.py's
+#                          rule files; with the engine's APK template and aapt2 at hand (CI has both) the
+#                          template patched as an export is, read back by aapt2
 #   tests/check.tscn       every script compiles with the autoloads present
 #   warnings               the same load with the debugger on (-d) reports no GDScript warning
 #   tests/run_tests.tscn   unit tests: damage/TTK, spread, weapon state, HUD layout, guard,
@@ -44,11 +49,24 @@
 #   tests/rounds_check.gd  a match over rounds: resets, alternating gun pick, the final result,
 #                          HISTORY and CAREER after it; a match left with QUIT MATCH is LEFT
 #   tests/guard_check.gd   a detection made before a match voids it
-#   tests/lan_check.gd     PLAY WITHOUT INTERNET with two copies of the game (LW_NET_ROLE host /
-#                          guest) through the lobby's tab: HOST shows a code, JOIN finds the host,
-#                          a wrong code is refused, the right one pairs; two rounds (end-to-end
-#                          encrypted on the local network), the local ping, lethal hits, the
-#                          result on both and HISTORY marked local
+#   tests/lan_check.gd     (lan) PLAY WITHOUT INTERNET with two copies of the game (LW_NET_ROLE host /
+#                          guest, each with its own user data) through the lobby's tab: HOST shows a
+#                          code and its #TAG, JOIN finds the host, a wrong code is refused, the right
+#                          one asks the host's player (the guest's name and #TAG, kept past the
+#                          pairing wait), ACCEPT; two rounds (end-to-end encrypted on the local
+#                          network), the local ping, lethal hits, the result on both and HISTORY
+#                          marked local
+#   lan_accept             the same two copies: the host's player says NO, the guest is told so
+#                          and no match starts
+#   lan_proto              the same two copies, the host of another protocol (LW_LAN_PROTO=99, as
+#                          another version of the game): the guest lists it as UPDATE NEEDED and
+#                          cannot join it, the host tells its player another version is looking
+#   tests/lan_paid_check.gd the paid guard (G1, LW_PAID_PROBE=1) on lan_two's two copies (the host's player
+#                          accepts), the game's server a recorder on both
+#                          copies: first the lobby refuses a match against the bot and HOST / JOIN while
+#                          a paid challenge holds the phone, saying why; then the same LAN match with a
+#                          paid challenge whose START went and whose match never started held to the end:
+#                          no /beat, no /result, no prize banner, no outcome line
 #   tests/cloud_check.gd   online 1 vs 1 with two copies of the game (LW_NET_ROLE host / guest)
 #                          through tests/mqtt_mock.gd: find, challenge, accept, two rounds
 #                          (end-to-end encrypted), a flood of walls and frags held to one round's
@@ -60,6 +78,12 @@
 #   tests/room_check.gd    friends (request, accept) and a custom room (password, rules, host START) online;
 #                          both back in the room after its match; a player who quits the room's next match
 #                          waits for its host on its results (45 s) and is let back in
+#   tests/paid_room_check.gd the paid guard's bind end to end (G1): a PAID CUSTOM room between two copies,
+#                          the game's server a fake on each (no coin is real): CREATE PAID, the player's JOIN and
+#                          its fee, the host's START; the match is the challenge's on both (bound in the lobby),
+#                          each sends /beat, exactly one /result and shows the prize banner and the outcome line;
+#                          LW_PAID_SIZE=2 (step paid_duo) the same with a DUO room (its all-human match: the
+#                          room's two players, one a side)
 #   tests/room_full_check.gd THREE copies: a full SOLO room says ROOM IS FULL to a third player; the host's KICK
 #                          puts the guest out (not let in again when it asks once more); the third takes the place
 #   tests/quick_check.gd   QUICK MATCH: a lone search never pairs with itself and CANCEL stops it; two
@@ -115,6 +139,7 @@ step() { # step <name> <command...>
 }
 step textures python3 tools/qa/texture_import.py --check
 step aim_lab_report env PYTHONDONTWRITEBYTECODE=1 python3 -m doctest tools/qa/aim_lab_report.py
+step manifest env PYTHONDONTWRITEBYTECODE=1 python3 tools/qa/test_check_manifest.py
 # A fresh checkout's first import can exit non-zero before the class cache exists; retry once.
 step import bash -c 'godot --headless --path . --import || godot --headless --path . --import'
 step compile godot --headless --path . res://tests/check.tscn
@@ -154,10 +179,36 @@ if [ "${1:-}" != "quick" ]; then
   step soak env LW_ROUNDS=4 godot --headless --path . -- --autotest=script:res://tests/flow_soak.gd
   step rounds env LW_ROUNDS_TO_WIN=2 godot --headless --path . -- --autotest=script:res://tests/rounds_check.gd
   step guard godot --headless --path . -- --autotest=script:res://tests/guard_check.gd
-  step lan bash -c 'export LW_ROUNDS_TO_WIN=2
-    LW_NET_ROLE=host timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_check.gd > "$0" 2>&1 &
-    h=$!; LW_NET_ROLE=guest timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_check.gd; g=$?
-    wait $h; r=$?; echo "--- host:"; cat "$0"; [ $g -eq 0 ] && [ $r -eq 0 ]' "$LOGS/lan_host.txt"
+  # tests/lan_check.gd as two phones: each copy its own user data, the code and the tags handed over
+  # in a shared folder (LW_LAN_SHARE); LW_LAN_CASE says how the host's player answers (accept, no) or
+  # that the host is of another protocol (proto, with LW_LAN_PROTO=99 on the host only).
+  lan_two() { # lan_two <step> <case> <the host's LW_LAN_PROTO or "">: the host's output in <step>.host
+    local o="$LOGS/$1" g r
+    mkdir -p "$o.share"
+    LW_ROUNDS_TO_WIN=2 LW_LAN_CASE="$2" LW_LAN_SHARE="$o.share" LW_LAN_PROTO="$3" XDG_DATA_HOME="$XDG_DATA_HOME/$1_host" \
+      LW_NET_ROLE=host timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_check.gd > "$o.host" 2>&1 &
+    local h=$!
+    LW_ROUNDS_TO_WIN=2 LW_LAN_CASE="$2" LW_LAN_SHARE="$o.share" XDG_DATA_HOME="$XDG_DATA_HOME/$1_guest" \
+      LW_NET_ROLE=guest timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_check.gd; g=$?
+    wait $h; r=$?; echo "--- host:"; cat "$o.host"; [ $g -eq 0 ] && [ $r -eq 0 ]
+  }
+  step lan lan_two lan accept ""
+  step lan_accept lan_two lan_accept no ""
+  step lan_proto lan_two lan_proto proto 99
+  # tests/lan_paid_check.gd: lan_two's two copies (each its own user data, the host's player accepts) with the
+  # paid guard's probe on both; both copies must print PAID PROBE DONE bad=0.
+  lan_paid_two() {
+    local o="$LOGS/lan_paid" g r
+    mkdir -p "$o.share"
+    LW_PAID_PROBE=1 LW_ROUNDS_TO_WIN=2 LW_LAN_CASE=accept LW_LAN_SHARE="$o.share" XDG_DATA_HOME="$XDG_DATA_HOME/lan_paid_host" \
+      LW_NET_ROLE=host timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_paid_check.gd > "$o.host" 2>&1 &
+    local h=$!
+    LW_PAID_PROBE=1 LW_ROUNDS_TO_WIN=2 LW_LAN_CASE=accept LW_LAN_SHARE="$o.share" XDG_DATA_HOME="$XDG_DATA_HOME/lan_paid_guest" \
+      LW_NET_ROLE=guest timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_paid_check.gd > "$o.guest" 2>&1; g=$?
+    wait $h; r=$?; echo "--- guest:"; cat "$o.guest"; echo "--- host:"; cat "$o.host"
+    [ $g -eq 0 ] && [ $r -eq 0 ] && grep -q "PAID PROBE DONE bad=0" "$o.host" && grep -q "PAID PROBE DONE bad=0" "$o.guest"
+  }
+  step lan_paid lan_paid_two
   step cloud bash -c 'LW_MOCK_S=200 timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47810 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47810 LW_ROUNDS_TO_WIN=2 LW_DIRECT=local
     LW_NET_ROLE=host timeout 150 godot --headless --path . -- --autotest=script:res://tests/cloud_check.gd > "$0" 2>&1 &
@@ -168,6 +219,21 @@ if [ "${1:-}" != "quick" ]; then
     LW_NET_ROLE=host timeout 260 godot --headless --path . -- --autotest=script:res://tests/room_check.gd > "$0" 2>&1 &
     h=$!; LW_NET_ROLE=guest timeout 260 godot --headless --path . -- --autotest=script:res://tests/room_check.gd; g=$?
     wait $h; r=$?; kill $m 2>/dev/null; echo "--- host:"; cat "$0"; [ $g -eq 0 ] && [ $r -eq 0 ]' "$LOGS/room_host.txt"
+  # tests/paid_room_check.gd: a PAID CUSTOM room's match between two copies over the mock relay, the game's server a
+  # fake inside each copy (nothing leaves the machine). Each copy keeps its own data folder. Mock port 47838.
+  step paid_room bash -c 'LW_MOCK_S=230 timeout 230 godot --headless -s res://tests/mqtt_mock.gd -- 47838 > "$0.mock" 2>&1 & m=$!
+    sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47838 LW_ROUNDS_TO_WIN=1; d="$XDG_DATA_HOME"
+    XDG_DATA_HOME="$d/paid_host" LW_NET_ROLE=host timeout 200 godot --headless --path . -- --autotest=script:res://tests/paid_room_check.gd > "$0" 2>&1 &
+    h=$!; XDG_DATA_HOME="$d/paid_guest" LW_NET_ROLE=guest timeout 200 godot --headless --path . -- --autotest=script:res://tests/paid_room_check.gd; g=$?
+    wait $h; r=$?; kill $m 2>/dev/null; echo "--- host:"; cat "$0"
+    [ $g -eq 0 ] && [ $r -eq 0 ] && grep -q "PAID ROOM CHECK DONE bad=0" "$0"' "$LOGS/paid_room_host.txt"
+  # The same with a DUO room (LW_PAID_SIZE=2): the host BLUE, the player ORANGE, no bots. Mock port 47839.
+  step paid_duo bash -c 'LW_MOCK_S=250 timeout 250 godot --headless -s res://tests/mqtt_mock.gd -- 47839 > "$0.mock" 2>&1 & m=$!
+    sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47839 LW_ROUNDS_TO_WIN=1 LW_PAID_SIZE=2; d="$XDG_DATA_HOME"
+    XDG_DATA_HOME="$d/paid_duo_host" LW_NET_ROLE=host timeout 220 godot --headless --path . -- --autotest=script:res://tests/paid_room_check.gd > "$0" 2>&1 &
+    h=$!; XDG_DATA_HOME="$d/paid_duo_guest" LW_NET_ROLE=guest timeout 220 godot --headless --path . -- --autotest=script:res://tests/paid_room_check.gd; g=$?
+    wait $h; r=$?; kill $m 2>/dev/null; echo "--- host:"; cat "$0"
+    [ $g -eq 0 ] && [ $r -eq 0 ] && grep -q "PAID ROOM CHECK DONE bad=0" "$0"' "$LOGS/paid_duo_host.txt"
   # tests/room_full_check.gd: three copies (host, guest, third) over the mock relay. Mock port 47819.
   step room_full bash -c 'LW_MOCK_S=150 timeout 150 godot --headless -s res://tests/mqtt_mock.gd -- 47819 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47819

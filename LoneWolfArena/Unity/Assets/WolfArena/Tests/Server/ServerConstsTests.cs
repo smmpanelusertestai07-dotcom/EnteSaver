@@ -19,8 +19,11 @@ namespace WolfArena.Server.Tests
 
         /// The consts ServerApi has that the Godot game never had: each one an owner's change with its block in
         /// Tools/ported_from/unity_only.txt (no Godot source, so no golden). REPORT A PLAYER and MY REPORTS (OWNER
-        /// CHANGE 15 Dec): ServerApi.Report.cs's two paths.
-        static readonly string[] UNITY_ONLY = { "REPORTS_SEND_PATH", "REPORTS_PATH" };
+        /// CHANGE 15 Dec): ServerApi.Report.cs's two paths. [sp-coins] The paid rooms across apps: the app a paid room's
+        /// create and join name, the server's refusal of the other app's and its words (ServerApi.Paid.cs, ServerApi.cs).
+        /// [sp-fixnow] Cloudflare's daily cap page (S18 W04): its error and words.
+        static readonly string[] UNITY_ONLY = { "REPORTS_SEND_PATH", "REPORTS_PATH", "APP", "OTHER_APP", "OTHER_APP_TEXT",
+            "DAY_CAP_ERR", "DAY_CAP_TEXT" };
 
         [Test]
         public void EveryConstIsGodots()

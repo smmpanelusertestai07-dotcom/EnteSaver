@@ -1,0 +1,78 @@
+{
+	"_sig": "6f57daeef4751ceb56158d929a537b9cb0d0698afcff6c22336b1d2064d67002",
+	"avatar": "emblem",
+	"banner": "default",
+	"blocked": [],
+	"bundle": "default",
+	"created": 1780000000,
+	"damage": 2400,
+	"deaths": 4,
+	"friend_in": {},
+	"friend_out": {},
+	"friends": {
+		"d37c5aea1bbe71b4e10ff3d41b1deb05": {
+			"name": "ALLY"
+		}
+	},
+	"guest_ok": true,
+	"headshots": 5,
+	"history": [
+		{
+			"damage": 500,
+			"enemy": "RIVAL",
+			"enemy_score": 1,
+			"headshots": 2,
+			"id": "c4e7cd27ad46f3d6e48a78ae7f5dc17e",
+			"kills": 5,
+			"mode": "lonewolf",
+			"result": "won",
+			"score": 3,
+			"t": 1780000600
+		}
+	],
+	"hits": 120,
+	"kills": 21,
+	"lobby_pose": "",
+	"matches": 7,
+	"modes": {
+		"duo": {
+			"kills": 0,
+			"matches": 0,
+			"wins": 0
+		},
+		"lonewolf": {
+			"kills": 15,
+			"matches": 5,
+			"wins": 2
+		},
+		"squad": {
+			"kills": 0,
+			"matches": 0,
+			"wins": 0
+		},
+		"training": {
+			"kills": 6,
+			"matches": 2,
+			"wins": 1
+		}
+	},
+	"name": "TESTER",
+	"name_set": true,
+	"profile_version": 3,
+	"recent": [
+		{
+			"id": "c4e7cd27ad46f3d6e48a78ae7f5dc17e",
+			"name": "RIVAL",
+			"t": 1780000600
+		}
+	],
+	"rounds_lost": 6,
+	"rounds_won": 9,
+	"shots": 310,
+	"signature": "SEE YOU",
+	"time_played": 1800,
+	"victory_pose": "",
+	"wins": 3,
+	"withdrawn": [],
+	"xp": 1250
+}

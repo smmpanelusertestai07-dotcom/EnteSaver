@@ -15,6 +15,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { NODE, NodeHost, AddressLimits, addressKey, addressOf, configOf, startNodeHost } from '../src/node/server.js';
 import { NodeStore } from '../src/node/store.js';
+import { ROOM_DEFAULTS } from '../src/core/limits.js';
 import { C as CT, KICK, MODE, PHASE, PROTO, S, decodeServer, encodeClient } from '../src/core/codec.js';
 import { NUMBERS_V } from '../src/core/gen/weapons.js';
 import { PERSIST } from '../src/core/room.js';
@@ -477,7 +478,7 @@ test('the one command: node src/node/main.js listens, answers, and stops cleanly
   assert.throws(() => configOf({ MATCH_API_URL: 'http://wa-api.example' }), /MATCH_API_URL/);
   assert.throws(() => configOf({ MATCH_API_URL: 'https://wa-api.example/v1' }), /MATCH_API_URL/);
   const c = configOf({ MATCH_API_URL: 'https://wa-api.example/', MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY_NODE: SERVER_KEY, MATCH_HOST: '0.0.0.0', PORT: '9000', MATCH_DB: 'x.db' });
-  assert.deepEqual(c, { port: 9000, host: '0.0.0.0', db: 'x.db', api: 'https://wa-api.example', ticketKey: TICKET_KEY, serverKey: SERVER_KEY, warnings: [] });
+  assert.deepEqual(c, { port: 9000, host: '0.0.0.0', db: 'x.db', api: 'https://wa-api.example', ticketKey: TICKET_KEY, serverKey: SERVER_KEY, warnings: [], roomLimits: ROOM_DEFAULTS });
   assert.deepEqual(configOf({ MATCH_TICKET_KEY: 'short' }).warnings.length, 3);
   // this host's own key; the shared one only without it (with a word in the log); the Cloudflare host's never
   const other = 'the-shared-key-0123456789abcdefghijkl';

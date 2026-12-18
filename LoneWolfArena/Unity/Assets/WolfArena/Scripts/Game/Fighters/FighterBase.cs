@@ -12,7 +12,10 @@
 // chars lane's CharacterModel (Model) where fighter.gd calls character_model.gd: set_loadout, await_pick, the swap,
 // the reload, the heal, the shot's kick, the punch, the hit, the throw, the death and reset_for_round's revive; every
 // fighter tells the HUD what hud.gd reads of it (IHudFighterView: hp_max, healing, heal_left, head_position,
-// chest_position, aim_yaw, velocity).
+// chest_position, aim_yaw, velocity). Lane sp-zones: with a character model the hit zones stand on its bones from its
+// first pose on, every frame (fighter.gd _process: _update_hitboxes; PlaceZonesOnBones, the rule HitZone.OnModel's),
+// and the muzzle, the head's up and the bones are the model's; the stand-in skeleton stays for a fighter without a
+// posed model.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -52,6 +55,7 @@ namespace WolfArena.Game
     public abstract partial class FighterBase : MonoBehaviour, IHudFighterView
     {
         protected FighterMotionState motion;
+        Vector2 tiltDrawn;              // fighter.gd _tilt_drawn: a lying body's drawn lean (x about its x, y about its z)
         protected MotionWorld world;
 
         /// <summary>aim_pitch: Godot radians, up positive (a GDScript float: a double).</summary>
@@ -161,6 +165,12 @@ namespace WolfArena.Game
         readonly HitZone[] zones = new HitZone[FighterRules.HITBOX_DEFS.Count];
         readonly Collider[] zoneColliders = new Collider[FighterRules.HITBOX_DEFS.Count];
         MotionStance zonesStance = (MotionStance)(-1);
+        // [sp-zones] the zones on the character model's bones: the model they were built on (null: the stand-in
+        // skeleton), each capsule's height sized on its bones then (_build_hitboxes), and whether they stand on the
+        // model's posed bones now (from its first pose on)
+        CharacterModel zonesModel;
+        readonly float[] builtHeights = new float[FighterRules.HITBOX_DEFS.Count];
+        bool zonesOnBones;
         static RaycastHit[] rayHits = new RaycastHit[32];      // trace()'s hits: grown when a ray fills it (Trace)
 
         // ------------------------------------------------------------------ the kit
@@ -233,13 +243,114 @@ namespace WolfArena.Game
         {
             if (!group.Contains(this))
                 group.Add(this);
+            if (world != null && motion.BodiesOn && motion.BodyId == 0)
+                JoinBodies();           // (back in the tree: a body again)
         }
 
         protected virtual void OnDisable()
         {
             group.Remove(this);
             StopHealSound();            // (Godot's loop goes with the scene that frees the fighter)
+            if (world != null && motion.BodyId != 0)
+            {
+                world.Bodies.Remove(motion.BodyId);   // (out of the tree: fighter.gd _other_bodies is_inside_tree())
+                motion.BodyId = 0;
+            }
         }
+
+        /// <summary>
+        /// fighter.gd setup_fighter's body (collision_layer LAYER_BODY, bodies_on): this fighter takes a body among the
+        /// world's (BodyRoster) and keeps its rules (FighterBodies): it never stays inside another fighter, the map or a
+        /// wall, and a stance change needs room. The player and the bots run here; the other phone's fighters do not.
+        /// </summary>
+        protected void JoinBodies()
+        {
+            motion.BodyId = world.Bodies.Add();
+            motion.BodiesOn = true;
+            world.Bodies.Publish(motion);
+        }
+
+        /// <summary>The body's state as the others meet it, after a change outside a tick (a placement, a death).</summary>
+        protected void PublishBody()
+        {
+            if (world == null)
+                return;
+            BodiesFrame();              // (a death off the fighters' layer at the end of this physics tick)
+            world.Bodies.Publish(motion);
+        }
+
+        /// <summary>
+        /// The physics tick now, for the bodies (BodyRoster.PhysicsFrame: Godot's Engine.get_physics_frames()): Unity's
+        /// fixed steps since the start (FixedUpdate is the physics tick, 60 a second). The fighters tell it first thing in
+        /// their tick, and a death before it takes the body off.
+        /// </summary>
+        protected void BodiesFrame()
+        {
+            if (world != null)
+                world.Bodies.PhysicsFrame((long)Math.Round(Time.fixedTimeAsDouble / Time.fixedDeltaTime));
+        }
+
+        /// <summary>fighter.gd prone_faces_aim(): lying, a shot goes only once the lying body is within PRONE_FIRE_CONE of the aim.</summary>
+        public bool ProneFacesAim() => FighterBodies.ProneFacesAim(motion);
+
+        /// <summary>
+        /// fighter.gd prone_twist(): lying, how far the chest and the gun turn off the drawn lying body (body_turn off the
+        /// aim) toward the aim: all the way within PRONE_FIRE_CONE, as far as that beyond it; none on its feet.
+        /// </summary>
+        public double ProneTwist() => motion.Stance == MotionStance.Prone && motion.Alive
+            ? GMath.Clampf(-motion.BodyTurn, -FighterBodies.PRONE_FIRE_CONE, FighterBodies.PRONE_FIRE_CONE) : 0.0;
+
+        /// <summary>fighter.gd stance_refused(stance): a jump from a crouch or prone found no room to stand up (the HUD: NO ROOM).</summary>
+        public event Action<int> StanceRefused;
+
+        /// <summary>The tick's stance_refused.emit(Stance.STAND): FighterMotion.Step found no room for the jump's stand-up.</summary>
+        protected void TellStanceRefused()
+        {
+            if (motion.StanceRefused)
+                StanceRefused?.Invoke((int)MotionStance.Stand);
+        }
+
+        /// <summary>
+        /// fighter.gd set_stance's move for room (global_position = to) outside the fighter's own tick (a button, a knock,
+        /// a revive, the brain): the node goes with the body at once, and _nudged(by) (the player's drawn tick follows).
+        /// </summary>
+        protected void FollowNudge()
+        {
+            GVec3 by = motion.Nudged;
+            if (by.x == 0f && by.y == 0f && by.z == 0f)
+                return;
+            motion.Nudged = default;
+            transform.localPosition = GodotSpace.ToUnity(motion.Position);
+            Nudged(GodotSpace.ToUnity(by));
+        }
+
+        /// <summary>fighter.gd _nudged(_by): a stance change moved the body by `by` for room (Unity space; Player: its tick's start goes with it).</summary>
+        protected virtual void Nudged(Vector3 by)
+        {
+        }
+
+        /// <summary>
+        /// fighter.gd _draw_offsets(delta), each frame: the offset a nudge for room left (FighterMotionState.EaseOff) eases
+        /// out (FighterBodies.DrawOffsets), and the drawn lean of a body lying on a slope follows its lean (8/s).
+        /// </summary>
+        protected void DrawOffsets(float delta)
+        {
+            FighterBodies.DrawOffsets(ref motion, delta);
+            var want = motion.Stance == MotionStance.Prone ? new Vector2(motion.ProneTilt.x, motion.ProneTilt.z) : Vector2.zero;
+            if (want.x != tiltDrawn.x || want.y != tiltDrawn.y)
+                tiltDrawn = Vector2.Distance(tiltDrawn, want) > 0.001f
+                    ? Vector2.LerpUnclamped(tiltDrawn, want, (float)(1.0 - Math.Exp(-8.0 * delta))) : want;
+        }
+
+        /// <summary>
+        /// The drawn body's turn: model.rotation = Vector3(_tilt_drawn.x, body_turn, _tilt_drawn.y) (Godot's YXZ: the
+        /// turn, then the lean) in Unity's space, whose mirrored z turns the yaw and the pitch the other way.
+        /// </summary>
+        protected Quaternion DrawnBodyRotation(double turn) =>
+            Quaternion.Euler(-tiltDrawn.x * Mathf.Rad2Deg, GodotSpace.YawToUnityDeg((float)turn), tiltDrawn.y * Mathf.Rad2Deg);
+
+        /// <summary>reset_for_round: _tilt_drawn = Vector2.ZERO (the drawn body upright again).</summary>
+        protected void ResetDrawnTilt() => tiltDrawn = Vector2.zero;
 
         /// <summary>current: the kit's index in hand.</summary>
         public int Current => current;
@@ -448,6 +559,7 @@ namespace WolfArena.Game
             motion.Ads = false;
             motion.Sprinting = false;
             motion.Velocity = new GVec3(0f, Math.Min(motion.Velocity.y, 0f), 0f);
+            PublishBody();                  // (nothing collides with it any more: off LAYER_BODY)
             SetHitZones(false);
             DieKnock();                     // (knock_hp, the revives: nothing reads knocked in between)
             motion.Knocked = false;
@@ -587,9 +699,14 @@ namespace WolfArena.Game
         public void SetGrenades(int n) => grenades.SetValue(n);
 
         /// <summary>
-        /// shield_spot(toward, dist): where a wall put down toward `toward` (flattened; zero: ahead, the body's facing)
-        /// stands, `dist` m ahead or nearer when the map or a wall is in the way (0.7 m short of it, at least 0.9 m), and
-        /// its facing; false without a direction. Unity space.
+        /// fighter.gd shield_spot(toward, dist) (integ/fix-godot 09a26717: 96693997, 214088be; lane sp-body): where a wall
+        /// put down toward `toward` (flattened; zero: ahead, the body's facing) stands, `dist` m ahead or nearer when the
+        /// map or a wall is in the way (0.7 m short of it, at least 0.9 m), and its facing. Never on the thrower's own
+        /// lying body (the aim may point back over its legs: the lying body turns slower than the aim): past its pads as
+        /// far as what is in the way lets it (FighterBodies.WallLeast); never inside a fighter of any team: nearer, in
+        /// front of one in the way (FighterBodies.WallClearOfBodies). False without a direction, or with no room past
+        /// the own pads or a fighter so close in front that the wall would stand in their body: no wall (and no charge
+        /// spent). Unity space.
         /// </summary>
         public bool ShieldSpot(Vector3 toward, float dist, out Vector3 position, out Vector3 forward)
         {
@@ -599,14 +716,24 @@ namespace WolfArena.Game
             if (fwd.magnitude < 0.1f)
                 return false;
             fwd = fwd.normalized;
+            Transform parent = transform.parent;
+            GVec3 fwdG = GodotSpace.ToGodot(parent != null ? parent.InverseTransformDirection(fwd) : fwd);   // the arena's own
+            // the thrower's own pads (its capsule is at its feet, nearer than any spot)
+            double least = world != null ? FighterBodies.WallLeast(world, motion, fwdG) : 0.9;
+            double d = Math.Max(dist, least);
             Vector3 at = transform.position;
-            if (Trace(at + Vector3.up * 1.0f, fwd, dist + 0.6f, SightMask, out RaycastHit res))
+            if (Trace(at + Vector3.up * 1.0f, fwd, (float)(d + 0.6), SightMask, out RaycastHit res))
             {
                 Vector3 hit = res.point - at;
                 hit.y = 0f;
-                dist = (float)GMath.Clampf(hit.magnitude - 0.7, 0.9, dist);
+                d = GMath.Clampf(hit.magnitude - 0.7, 0.9, d);
             }
-            position = at + fwd * dist;
+            if (d < least)
+                return false;
+            // never inside a fighter (any team): nearer, in front of one in the way
+            if (world != null && !FighterBodies.WallClearOfBodies(world, motion, fwdG, least, ref d))
+                return false;
+            position = at + fwd * (float)d;
             forward = fwd;
             return true;
         }
@@ -802,16 +929,64 @@ namespace WolfArena.Game
                 zones[i] = z;
                 zoneColliders[i] = c;
             }
+            // [sp-zones] fighter.gd _build_hitboxes: each capsule sized once on the model's bones as they stand now (the
+            // GLB's own pose: "bone lengths are constant"), then _update_hitboxes on the bones every frame
+            // (PlaceZonesOnBones, from the model's first pose on)
+            zonesModel = Drawn;
+            if (zonesModel != null)
+            {
+                for (int i = 0; i < zones.Length; i++)
+                    builtHeights[i] = HitZone.BuiltHeight(zonesModel, i);
+                zonesModel.Posed += PlaceZonesOnBones;
+            }
             PlaceHitZones(0.0);
         }
 
         /// <summary>
-        /// _update_hitboxes(): the zones where the stance's skeleton has them (StandInSkeleton), turned by the drawn
-        /// body's yaw off the aim (`bodyTurn`, Godot radians; the fighter's own transform faces the aim).
+        /// [sp-zones] fighter.gd _process: _update_hitboxes() on the character model's bones (HitZone.OnModel: the head's
+        /// sphere HEAD_LIFT along head_up() over the head bone, each capsule along its bones to its extension past bone
+        /// B, at the height _build_hitboxes gave it), called by the model after each update of its skeleton (Posed), so
+        /// the zones follow the body as it is drawn (the run's bob, a reload, a flinch, a lying or knocked body, every
+        /// outfit). Until the model's first pose (the frame it comes in; the Editor's tests, where no Animator runs) the
+        /// stand-in skeleton places them (PlaceHitZones). Between two frames they move with the fighter.
+        /// </summary>
+        void PlaceZonesOnBones()
+        {
+            CharacterModel m = zonesModel;
+            if (m == null || zoneRoot == null)
+                return;
+            if (!zonesOnBones)
+            {
+                zonesOnBones = true;
+                zoneRoot.localRotation = Quaternion.identity;      // (the body's turn is in the bones now)
+                for (int i = 0; i < zones.Length; i++)
+                    if (zoneColliders[i] is CapsuleCollider cap)
+                        cap.height = builtHeights[i];
+            }
+            for (int i = 0; i < zones.Length; i++)
+            {
+                Transform t = zones[i].transform;
+                if (HitZone.OnModel(m, i, out Vector3 centre, out Vector3 axis))
+                    t.SetPositionAndRotation(centre, Quaternion.FromToRotation(Vector3.up, axis));     // capsules run along local Y
+                else
+                    t.position = centre;                // (a sphere, or bones on one point: the zone keeps its turn)
+            }
+        }
+
+        /// <summary>
+        /// [sp-zones] Whether the hit zones stand on the character model's bones (from its first pose on:
+        /// PlaceZonesOnBones), false while the stand-in skeleton places them.
+        /// </summary>
+        public bool ZonesOnBones => zonesOnBones && zonesModel != null;
+
+        /// <summary>
+        /// _update_hitboxes() without a posed character model: the zones where the stance's skeleton has them
+        /// (StandInSkeleton), turned by the drawn body's yaw off the aim (`bodyTurn`, Godot radians; the fighter's own
+        /// transform faces the aim). Once the zones stand on the model's bones (ZonesOnBones) the model places them.
         /// </summary>
         protected void PlaceHitZones(double bodyTurn)
         {
-            if (zoneRoot == null)
+            if (zoneRoot == null || ZonesOnBones)
                 return;
             zoneRoot.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)bodyTurn), 0f);
             if (zonesStance == motion.Stance)
@@ -855,19 +1030,30 @@ namespace WolfArena.Game
         float IHudFighterView.AimYawGodot => (float)motion.AimYaw;
         Vector3 IHudFighterView.Velocity => GodotSpace.ToUnity(motion.Velocity);
 
-        /// <summary>model.muzzle_position() (Unity space): the stance's muzzle, turned with the body.</summary>
+        /// <summary>
+        /// model.muzzle_position() (Unity space): the character model's once the zones stand on its bones (ZonesOnBones),
+        /// else the stance's muzzle, turned with the body.
+        /// </summary>
         public Vector3 MuzzlePosition() =>
-            zoneRoot.TransformPoint(GodotSpace.ToUnity(StandInSkeleton.Muzzle(motion.Stance)));
+            ZonesOnBones ? zonesModel.MuzzlePosition()
+                : zoneRoot.TransformPoint(GodotSpace.ToUnity(StandInSkeleton.Muzzle(motion.Stance)));
 
-        /// <summary>model.head_up(): the head's up (Unity space), turned with the body.</summary>
-        public Vector3 HeadUp() => zoneRoot.rotation * GodotSpace.ToUnity(StandInSkeleton.HeadUp(motion.Stance));
+        /// <summary>
+        /// model.head_up(): the head's up (Unity space): the character model's once the zones stand on its bones, else
+        /// the stance's, turned with the body.
+        /// </summary>
+        public Vector3 HeadUp() =>
+            ZonesOnBones ? zonesModel.HeadUp() : zoneRoot.rotation * GodotSpace.ToUnity(StandInSkeleton.HeadUp(motion.Stance));
 
         /// <summary>
         /// model.bone_position(bone) (Unity space) for a bone a hit zone runs from or to (HITBOX_DEFS: "head", "pelvis",
-        /// "upperarm_l", "foot_r" ...): the zone's end, as _update_hitboxes put the zone on it.
+        /// "upperarm_l", "foot_r" ...): the character model's bone once the zones stand on its bones, else the zone's
+        /// end, as _update_hitboxes put the zone on it.
         /// </summary>
         public Vector3 BonePosition(string bone)
         {
+            if (ZonesOnBones && CharacterModel.RoleIndex(bone) >= 0)
+                return zonesModel.BonePosition(bone);
             for (int i = 0; i < zones.Length; i++)
             {
                 HitboxDef h = FighterRules.HITBOX_DEFS[i];
@@ -954,6 +1140,10 @@ namespace WolfArena.Game
             double stanceLock = thinkLock >= 0.0 ? thinkLock : motion.StanceLock;
             if (!w.CanFire() || motion.Healing || !motion.Alive || stanceLock > 0.0 || HoldFire || RoundOver || motion.Knocked
                 || motion.Reviving)
+                return false;
+            // fighter.gd perform_shot (8246fdb1, for the player and the bots): lying, no shot until the lying body has
+            // turned to within PRONE_FIRE_CONE of the aim (a turn the map or a fighter blocks: none)
+            if (!ProneFacesAim())
                 return false;
             if (motion.Sprinting)
                 motion.Sprinting = false;

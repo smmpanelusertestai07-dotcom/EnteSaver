@@ -201,6 +201,23 @@ namespace WolfArena.UI
                 Note(RoomTexts.COPIED);
             };
             idRow.AddChild(copy);
+            if (env.ShareText != null)
+            {
+                // not in the Godot game (NOTES 11.05): the phone's share sheet with the invite and the download page; when
+                // it does not open, the invite goes to the clipboard as COPY puts it there
+                var share = UiKit.Button(RoomTexts.SHARE, 16, "dark", new Vector2(100f, 44f));
+                share.name = "RoomShare";
+                share.Pressed += () =>
+                {
+                    string invite = RoomTexts.InviteText(code, host, link.RoomPin, env.DownloadLink?.Invoke() ?? "");
+                    if (!env.ShareText(invite))
+                    {
+                        env.ClipboardSet(invite);
+                        Note(RoomTexts.COPIED);
+                    }
+                };
+                idRow.AddChild(share);
+            }
             info.AddChild(idRow);
             Label arena = UiKit.Label(RoomTexts.MAP_NAME, 20, UiKit.TEXT, "heavy");
             arena.name = "RoomArena";

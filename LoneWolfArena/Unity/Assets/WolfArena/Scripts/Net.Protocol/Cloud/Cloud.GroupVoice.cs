@@ -66,11 +66,17 @@ namespace WolfArena.Net.Protocol
             }
             else if (InSession)
             {
+                // [sp-talk] in a match's talk room, a seat LEFT for good (the match server's ROSTER; a KICKed player's
+                // too) is no mate for the GROUP key: _vk_sync then makes a new one for the teammates left (Godot's
+                // all-human match keeps its LEFT members here: its relay room's members that left were gone from it)
+                var left = InMatchTalk() ? Multi.Get("left") as GDict : null;
                 foreach (object o in SessionRoster)
                 {
                     if (!(o is GDict e))
                         return new List<string>();     // (a roster entry that is no Dictionary: Godot's error)
-                    ids.Add(GV.Str(e.Get("id", "")));
+                    string id = GV.Str(e.Get("id", ""));
+                    if (!(left != null && left.Has(id)))
+                        ids.Add(id);
                 }
             }
             else if (!Group.IsEmpty())
@@ -264,14 +270,27 @@ namespace WolfArena.Net.Protocol
                     // (a two-phone DUO / SQUAD over the 1 vs 1 session: in co-op the other phone is a teammate)
                     return id == GV.Str(Opponent.Get("id", "")) && GV.Truthy(SessionTeam.Get("coop", false));
                 }
-                var sides = new Dictionary<string, long>(StringComparer.Ordinal);
+                // [sp-talk] Godot's `sides` without a dictionary made (the match HUD asks every frame): an id's last entry counts
+                long theirSide = 0, mySide = 0;
+                bool hasTheirs = false, hasMine = false;
                 foreach (object o in SessionRoster)
                 {
-                    if (!(o is GDict e) || !IsIntable(e.Get("team", -1L)))
+                    if (!(o is GDict e) || !IsIntable(e.Get("team", MatchTalkRoom.NoSlot)))
                         return false;     // (a roster entry that is no Dictionary, int() of its team: Godot's error)
-                    sides[GV.Str(e.Get("id", ""))] = GV.Int(e.Get("team", -1L));
+                    string at = GV.Str(e.Get("id", ""));
+                    long team = GV.Int(e.Get("team", MatchTalkRoom.NoSlot));
+                    if (at == id)
+                    {
+                        theirSide = team;
+                        hasTheirs = true;
+                    }
+                    if (at == MyId)
+                    {
+                        mySide = team;
+                        hasMine = true;
+                    }
                 }
-                return sides.ContainsKey(id) && sides.ContainsKey(MyId) && sides[id] == sides[MyId];
+                return hasTheirs && hasMine && theirSide == mySide;
             }
             if (Group.IsEmpty() || !GroupHas(id))
                 return false;
@@ -293,6 +312,8 @@ namespace WolfArena.Net.Protocol
         /// builds from 1.10 say "v": 2 in the GROUP key they give ("vk"); 1.9.1 drops those kinds. [n, takers]
         public (long Mates, long Takers) TeamLineMates()
         {
+            if (InSession && SessionMulti)
+                return TeamLineMatesInRoom();     // [sp-talk] (the match HUD asks every frame: nothing made)
             string ch = VkChannel();
             long n = 0, ok = 0;
             foreach (string id in VkMateIds())
@@ -308,6 +329,37 @@ namespace WolfArena.Net.Protocol
             return (n, ok);
         }
 
+        /// [sp-talk] team_line_mates in a match room (the talk room's: Cloud.MatchTalk.cs) as the lines above count it
+        /// (_vk_mate_ids over session_roster, _multi.left, _vkeys' "v2" for the channel "m:" + room), with no list,
+        /// dictionary or text made.
+        (long Mates, long Takers) TeamLineMatesInRoom()
+        {
+            long n = 0, ok = 0;
+            var left = Multi.Get("left") as GDict;
+            foreach (object o in SessionRoster)
+            {
+                if (!(o is GDict e))
+                    return (0, 0);     // (_vk_mate_ids: a roster entry that is no Dictionary, no mates)
+                string id = GV.Str(e.Get("id", ""));
+                if (id == "" || !VoiceMate(id) || (left != null && left.Has(id)))
+                    continue;
+                n += 1;
+                object kv = Vkeys.Get(id);
+                if (kv == null)
+                    continue;          // (_vkeys.get(id, {}): no key from it yet)
+                if (!(kv is GDict k))
+                    return (0, 0);     // (a typed Dictionary given another type: Godot's error)
+                if (GV.Truthy(k.Get("v2")) && RoomChannel(GV.Str(k.Get("ch", ""))))
+                    ok += 1;
+            }
+            return (n, ok);
+        }
+
+        // whether `ch` is _vk_channel() in a session ("m:" + room), with no text made
+        bool RoomChannel(string ch) =>
+            ch.Length == Room.Length + 2 && ch.StartsWith("m:", StringComparison.Ordinal)
+            && string.CompareOrdinal(ch, 2, Room, 0, Room.Length) == 0;
+
         /// (voice_mates) How many players count as GROUP for voice (voice_mate) in the match, or else the group.
         public long VoiceMates()
         {
@@ -318,7 +370,7 @@ namespace WolfArena.Net.Protocol
             }
             else if (InSession)
             {
-                var left = Multi.Get("left", new GDict()) as GDict;
+                var left = Multi.Get("left") as GDict;     // [sp-talk] (no dictionary made a frame: none is Godot's {} here)
                 foreach (object o in SessionRoster)
                 {
                     if (!(o is GDict e))

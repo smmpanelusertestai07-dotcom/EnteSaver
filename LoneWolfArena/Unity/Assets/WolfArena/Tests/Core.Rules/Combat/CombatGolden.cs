@@ -17,6 +17,7 @@ namespace WolfArena.Core.Rules.Tests
         public const string Main = "041233d";
         public const string FileName = "combat.json";
         public const string GrenadeFile = "grenade.json";
+        public const string ZonesFile = "zones.json";      // (lane sp-zones: make_zones.gd, the zones on the bones)
 
         static readonly Dictionary<string, GDict> loaded = new Dictionary<string, GDict>();
 
@@ -24,7 +25,11 @@ namespace WolfArena.Core.Rules.Tests
         public static GDict Load() => Load(FileName);
 
         /// The golden file `fileName` of Goldens/Combat.
-        public static GDict Load(string fileName)
+        public static GDict Load(string fileName) => Load(fileName, true);
+
+        /// The golden file `fileName` of Goldens/Combat; `pinned`: made on main at Main (a golden of its own pin, as
+        /// zones.json, names its sources' commits itself).
+        public static GDict Load(string fileName, bool pinned)
         {
             if (loaded.TryGetValue(fileName, out GDict done))
                 return done;
@@ -34,7 +39,8 @@ namespace WolfArena.Core.Rules.Tests
             bool parsed = GodotJson.TryParse(File.ReadAllText(path, Encoding.UTF8), out object data, out int line, out string error);
             Assert.That(parsed, Is.True, fileName + ": not JSON at line " + GStr.Num(line) + ": " + error);
             var golden = Obj(data);
-            Assert.That(golden["main"], Is.EqualTo(Main), fileName + " was made on main at " + Main);
+            if (pinned)
+                Assert.That(golden["main"], Is.EqualTo(Main), fileName + " was made on main at " + Main);
             loaded[fileName] = golden;
             return golden;
         }

@@ -389,6 +389,37 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Log, Does.Contain("notenough:0"));
         }
 
+        /// <summary>[sp-coins] The paid rooms across apps (not in Godot: Tools/ported_from/unity_only.txt): the server's no to a paid
+        /// room of the other version of the game (409 "other_app", ServerApi.OTHER_APP) is a PAID CHALLENGE popup with its own
+        /// words, over the page that asked too (its status line says it under the popup); no room is joined. Another no on the open
+        /// page stays on its status line alone.</summary>
+        [Test]
+        public void A_Paid_Room_Of_The_Other_App_Is_Said_In_A_Popup_Even_On_The_Page()
+        {
+            GDict pc = PaidCardOf("444444", 20);
+            server.Open.Add(pc);
+            server.NextJoin = new ServerReply { Ok = false, Err = ServerApi.OTHER_APP, Code = 409 };
+            flow.JoinPaid(pc);
+            view.LastOk();
+            Assert.That(server.Calls, Does.Contain("pay:t1"));
+            Assert.That(flow.Page, Is.EqualTo("rooms"), "(the page that asked is open)");
+            Assert.That(view.Log, Does.Contain("note:" + ServerApi.OTHER_APP_TEXT), "its status line");
+            Assert.That(view.Log[view.Log.Count - 1], Is.EqualTo("notice:PAID CHALLENGE:" + ServerApi.OTHER_APP_TEXT), "and a popup over it");
+            Assert.That(ServerApi.ErrText(ServerApi.OTHER_APP), Is.EqualTo(ServerApi.OTHER_APP_TEXT));
+            Assert.That(link.Calls, Has.None.StartsWith("join:"), "no room joined");
+
+            view.Log.Clear();
+            server.NextJoin = new ServerReply { Ok = false, Err = "full", Code = 409 };
+            flow.JoinPaid(pc);
+            view.LastOk();
+            Assert.That(view.Log, Does.Contain("note:" + ServerApi.ErrText("full")));
+            Assert.That(view.Log, Has.None.StartsWith("notice:"), "another no: the status line alone, as Godot's _paid_error");
+
+            view.Log.Clear();
+            flow.PaidError(ServerApi.OTHER_APP, "room");         // (asked from the other page: the notice alone)
+            Assert.That(view.Log, Is.EqualTo(new[] { "notice:PAID CHALLENGE:" + ServerApi.OTHER_APP_TEXT }));
+        }
+
         /// <summary>Review round 3, R3 (lobby_friends.gd _create_paid and _pay_entry: "if not is_instance_valid(lobby) or not
         /// lobby.is_inside_tree(): return"): the server's answer to a paid room made or an entry fee paid that comes after the
         /// lobby went (RoomsEnv.Alive false) does nothing: no room opens or is joined, no page, note or notice; the create guard

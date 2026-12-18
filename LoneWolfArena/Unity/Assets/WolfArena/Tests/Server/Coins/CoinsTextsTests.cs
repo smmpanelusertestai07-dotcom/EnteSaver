@@ -206,6 +206,7 @@ namespace WolfArena.Server.Tests
             Assert.That(CoinsTexts.RestoreError(api, "busy"), Does.StartWith("THAT PHONE IS IN A PAID CHALLENGE"));
             Assert.That(CoinsTexts.RestoreError(api, "bad"), Is.EqualTo("THAT CODE DID NOT WORK"));
             Assert.That(CoinsTexts.RestoreError(api, "net"), Is.EqualTo(ServerApi.NO_ANSWER));
+            Assert.That(CoinsTexts.RestoreError(api, ServerApi.DAY_CAP_ERR), Is.EqualTo("SERVERS BUSY UNTIL 05:30 IST"));
             Assert.That(CoinsTexts.RestoreError(api, "maintenance"), Is.EqualTo("NOT AVAILABLE RIGHT NOW: " + ServerApi.MAINTENANCE_TEXT));
             api.Cfg["maintenance"] = "Back at 6 PM";
             Assert.That(CoinsTexts.RestoreError(api, "maintenance"), Is.EqualTo("NOT AVAILABLE RIGHT NOW: Back at 6 PM"));

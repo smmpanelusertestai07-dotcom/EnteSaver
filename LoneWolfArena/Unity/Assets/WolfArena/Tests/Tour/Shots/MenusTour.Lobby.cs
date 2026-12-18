@@ -1,10 +1,11 @@
 // The tours lane (STEP 2): the MENUS tour's boot screen and lobby (tests/shots_menus.gd main 8dca1cd, run()'s first
 // part): the boot screen and LoadingCache, the first start's name prompt, the lobby's layout, the drag that turns the
-// hero, the name editor, PROFILE, the players online and FRIENDS, the wardrobe, and the quit dialog.
+// hero, the name editor, PROFILE, the players online and FRIENDS (sp-fixnow R6-2: the social screens' PROFILE and
+// ONLINE window, no longer skipped as TODO(social); ADD is still TODO(lineup)), the wardrobe (sp-fixnow R6-2: no longer
+// skipped as TODO(wardrobe), App/WardrobeHooks.cs opens it), and the quit dialog.
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
@@ -138,14 +139,9 @@ namespace WolfArena.Tour.Tests
                 && bar.Query<Button>().ToList().Count == 2, "the bottom bar: WARDROBE and PROFILE, no ONLINE 1 VS 1");
             VisualElement strip = lobby.Q("ChatStrip");
             VisualElement addBtn = lobby.Q("AddFriendButton");
-            bool chat = strip != null || addBtn != null;
             Vector2 vs0 = Canvas();
-            const string stripWhat = "the chat strip sits on the bottom bar, ADD on the right edge";
-            if (chat)
-                Check(strip != null && bar != null && strip.worldBound.yMax <= bar.worldBound.yMin && addBtn != null
-                    && addBtn.worldBound.x > vs0.x * 0.9f, stripWhat);
-            else
-                Skip("lineup", stripWhat);     // TODO(lineup): the chat strip and ADD (lobby.gd _build_chat_strip, _build_add_button)
+            Check(strip != null && bar != null && strip.worldBound.yMax <= bar.worldBound.yMin && addBtn != null
+                && addBtn.worldBound.x > vs0.x * 0.9f, "the chat strip sits on the bottom bar, ADD on the right edge");
             Check(bar != null && bar.worldBound.x < vs0.x * 0.05f && bar.worldBound.yMax > vs0.y * 0.9f
                 && bar.worldBound.xMax < vs0.x * 0.5f, "the bar sits bottom-left");
             VisualElement pals = lobby.Q("FriendsButton");
@@ -168,16 +164,8 @@ namespace WolfArena.Tour.Tests
             TouchTarget(profBtn, "ProfileButton");
             TouchTarget(pals, "FriendsButton");
             TouchTarget(gear, "SettingsButton");
-            if (chat)
-            {
-                TouchTarget(strip, "ChatStrip");
-                TouchTarget(addBtn, "AddFriendButton");
-            }
-            else
-            {
-                Skip("lineup", "ChatStrip is a full touch target");
-                Skip("lineup", "AddFriendButton is a full touch target");
-            }
+            TouchTarget(strip, "ChatStrip");
+            TouchTarget(addBtn, "AddFriendButton");
         }
 
         void TouchTarget(VisualElement c, string nodeName)
@@ -188,8 +176,8 @@ namespace WolfArena.Tour.Tests
 
         /// <summary>
         /// A drag on the character turns it: finger 1 from (0.42, 0.5) of the screen, 6 moves of 30 px to the right. The
-        /// lobby turns its hero from the app's touches (LobbyEntry's Input reads, lobby.gd _input), which scripted
-        /// fingers do not reach: the same finger is handed to the entry's own handlers for them (HeroFingers).
+        /// lobby turns its hero from the app's touches (LobbyEntry's HeroDrag reads Unity's Input, lobby.gd _input), which
+        /// scripted fingers do not reach: the same finger is handed to the entry's own drag and turn (HeroFingers).
         /// </summary>
         IEnumerator TourDrag()
         {
@@ -217,32 +205,29 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>
-        /// LobbyEntry's drag handlers for a touch (lobby.gd _input: InputEventScreenTouch / ScreenDrag), found by their
-        /// names (ByName): Begin(id, screen position, screen size) where a finger goes down, Move(screen position,
-        /// screen size) as it moves; the lift sets its dragId back to none, as its Update does for a touch that ends.
-        /// Positions are the window pixels the tour's fingers use, turned to Unity's screen pixels (y up).
+        /// LobbyEntry's drag for a touch (lobby.gd _input: InputEventScreenTouch / ScreenDrag), reached by their names
+        /// (ByName): its HeroDrag `drag` (Down where a finger goes down: the drag zone, nothing open over the lobby; Move
+        /// as it moves: how far across; Up as it lifts), which its Update feeds from Unity's Input, and its Turn(dx),
+        /// which turns the hero by that much (LobbyRules.TurnYaw), as its Update does. Positions are the window pixels
+        /// the tour's fingers use, turned to Unity's screen pixels (y up).
         /// </summary>
         sealed class HeroFingers
         {
             const int FINGER = 1;
-            const int NONE = -1;
 
             readonly LobbyEntry entry;
-            readonly Action<LobbyEntry, int, Vector2, Vector2> begin;
-            readonly Action<LobbyEntry, Vector2, Vector2> move;
-            readonly FieldInfo dragId;
+            readonly HeroDrag drag;
+            readonly Action<LobbyEntry, float> turn;
 
             HeroFingers(LobbyEntry entry)
             {
                 this.entry = entry;
-                begin = ByName.Method<Action<LobbyEntry, int, Vector2, Vector2>>(typeof(LobbyEntry), "Begin",
-                    typeof(int), typeof(Vector2), typeof(Vector2));
-                move = ByName.Method<Action<LobbyEntry, Vector2, Vector2>>(typeof(LobbyEntry), "Move", typeof(Vector2), typeof(Vector2));
-                dragId = ByName.Field(typeof(LobbyEntry), "dragId", typeof(int));
+                drag = (HeroDrag)ByName.Field(typeof(LobbyEntry), "drag", typeof(HeroDrag)).GetValue(entry);
+                turn = ByName.Method<Action<LobbyEntry, float>>(typeof(LobbyEntry), "Turn", typeof(float));
             }
 
-            /// <summary>The handlers of the lobby's entry, or null (`why` says why) when there is no lobby or its
-            /// handlers are gone.</summary>
+            /// <summary>The drag of the lobby's entry, or null (`why` says why) when there is no lobby or its members are
+            /// gone.</summary>
             public static HeroFingers Reach(LobbyEntry entry, out string why)
             {
                 why = "";
@@ -266,19 +251,11 @@ namespace WolfArena.Tour.Tests
 
             static Vector2 ToScreen(Vector2 window) => new Vector2(window.x, Screen.height - window.y);
 
-            public void Down(Vector2 window) => begin(entry, FINGER, ToScreen(window), ScreenSize);
+            public void Down(Vector2 window) => drag.Down(entry.View, FINGER, ToScreen(window), ScreenSize);
 
-            public void Move(Vector2 window)
-            {
-                if ((int)dragId.GetValue(entry) == FINGER)
-                    move(entry, ToScreen(window), ScreenSize);
-            }
+            public void Move(Vector2 window) => turn(entry, drag.Move(FINGER, ToScreen(window)));
 
-            public void Up()
-            {
-                if ((int)dragId.GetValue(entry) == FINGER)
-                    dragId.SetValue(entry, NONE);
-            }
+            public void Up() => drag.Up(FINGER);
         }
 
         /// <summary>Name edit from the pencil; a long name ends in "..." inside the player card.</summary>
@@ -303,54 +280,128 @@ namespace WolfArena.Tour.Tests
 
         /// <summary>
         /// The whole player card opens PROFILE (tests/shots_profile.gd tours it); back closes it. The players online:
-        /// ADD opens FRIENDS on PLAYERS, FRIENDS on FRIENDS with the PLAYERS tab beside it. TODO(social): PROFILE
-        /// (lobby_profile.gd, LobbyHooks.OpenProfile) and the ONLINE window (lobby_friends.gd); TODO(lineup): ADD.
-        /// Without them the lobby opens stand-in pages, which this tour leaves alone.
+        /// ADD opens FRIENDS on PLAYERS, FRIENDS on FRIENDS with the PLAYERS tab beside it; back closes the ONLINE
+        /// window. PROFILE (lobby_profile.gd) and the ONLINE window (lobby_friends.gd) are the social screens', which
+        /// App/SocialIntegration puts over every lobby (LobbyHooks.OpenProfile, OpenFriends): checked as Godot checks
+        /// them. ADD (lobby.gd _build_add_button, the lineup lane's) is checked while the social screens are there.
         /// </summary>
         IEnumerator TourProfileAndFriends()
         {
-            if (LobbyHooks.OpenProfile != null)
+            VisualElement card = lobby.Q("PlayerCard");
+            if (card != null)
             {
-                VisualElement card = lobby.Q("PlayerCard");
-                if (card != null)
-                {
-                    yield return TapAt(card.worldBound.position + new Vector2((float)MenusRules.CARD_TAP_X, (float)MenusRules.CARD_TAP_Y));
-                    yield return Settle(0.3);
-                }
-                Check(lobby.Q("Profile") != null, "tapping the player card opens PROFILE");
-                Back();
+                yield return TapAt(card.worldBound.position + new Vector2((float)MenusRules.CARD_TAP_X, (float)MenusRules.CARD_TAP_Y));
                 yield return Settle(0.3);
-                Check(lobby.Q("Profile") == null && lobby.Dialogs.Modal == null, "back closes PROFILE");
+            }
+            Check(lobby.Q("Profile") != null, "tapping the player card opens PROFILE");
+            Back();
+            yield return Settle(0.3);
+            Check(lobby.Q("Profile") == null && lobby.Dialogs.Modal == null, "back closes PROFILE");
+            if (LobbyHooks.OpenFriends != null && SocialHooks.Current != null)
+            {
+                yield return Tap(lobby.Q("AddFriendButton"));
+                yield return Settle(0.6);
+                VisualElement add = lobby.Dialogs.Modal;
+                Check(add != null && add.Q("Tab_online") != null && SocialHooks.Current.Friends.Kind == "online",
+                    "ADD opens FRIENDS on PLAYERS (the players online)");
+                yield return Shot("m04_online");
+                Back();
+                yield return Settle(0.4);
             }
             else
             {
-                Skip("social", "tapping the player card opens PROFILE");
-                Skip("social", "back closes PROFILE");
+                Skip("social", "ADD opens FRIENDS on PLAYERS (the players online)");
+                SkipShot("social", "m04_online", "FRIENDS on PLAYERS, opened by ADD");
             }
-            Skip("lineup", "ADD opens FRIENDS on PLAYERS (the players online)");
-            SkipShot("lineup", "m04_online", "FRIENDS on PLAYERS, opened by ADD");
-            Skip("social", "FRIENDS opens the ONLINE window on FRIENDS, its PLAYERS tab beside it");
-            SkipShot("social", "m04b_friends", "the ONLINE window on FRIENDS");
-            Skip("social", "back closes the ONLINE window");
+            yield return Tap(lobby.Q("FriendsButton"));
+            yield return Settle(0.6);
+            VisualElement win = lobby.Dialogs.Modal;
+            Check(win != null && FriendsKind() == "friends" && win.Q("Tab_online") != null,
+                "FRIENDS opens the ONLINE window on FRIENDS, its PLAYERS tab beside it");
+            yield return Shot("m04b_friends");
+            Back();
+            yield return Settle(0.4);
+            Check(lobby.Dialogs.Modal == null, "back closes the ONLINE window");
         }
 
-        /// <summary>The wardrobe (open with a tap, every outfit listed, a card tap previews and wears it, LOBBY POSE,
-        /// the X, EQUIP, back). TODO(wardrobe): the wardrobe page (lobby_wardrobe.gd; TourGaps.OpenWardrobe): until it is
-        /// in, the lobby opens a stand-in page, so every check and PNG of it is skipped.</summary>
-        void TourWardrobe()
+        /// <summary>lobby.friends._net_kind: the ONLINE window's tab (SocialFriends.Kind) on the lobby's social screens
+        /// (SocialHooks.Current); "" without them.</summary>
+        static string FriendsKind() => SocialHooks.Current?.Friends?.Kind ?? "";
+
+        /// <summary>
+        /// The wardrobe (shots_menus.gd run()'s "Wardrobe" part): open with a tap on the bar's WARDROBE, every outfit
+        /// listed (no rarity tabs), a card's tap previews it and the hero wears it at once (its name on the tag, EQUIP
+        /// yellow); LOBBY POSE lists STAND TALL, RANDOM and the poses, and a tile plays one; the X closes it with
+        /// nothing equipped (the outfit back); EQUIP saves the shown outfit (a grey EQUIPPED); back closes it and keeps
+        /// the equipped outfit. lobby.get("wardrobe") is Wardrobe.IsOpenOn, lobby._preview_bundle the wardrobe's
+        /// PreviewBundle, lobby.model.bundle the stage's hero's (LobbyStage.HeroBundle).
+        /// </summary>
+        IEnumerator TourWardrobe()
         {
-            const string lane = "wardrobe";
-            Skip(lane, "wardrobe lists Bundle_royal");
-            Skip(lane, "tapping a bundle card previews it");
-            Skip(lane, GStr.Format("the wardrobe lists all %d outfits, with no rarity tabs", (long)CharacterModel.BundleIds.Length));
-            Skip(lane, "a tapped outfit is worn at once, its name on the tag, EQUIP yellow");
-            SkipShot(lane, "m05_wardrobe", "the wardrobe with an outfit tapped");
-            Skip(lane, "LOBBY POSE lists STAND TALL, RANDOM and the poses");
-            SkipShot(lane, "m05b_wardrobe_pose", "LOBBY POSE with a pose tapped");
-            Skip(lane, "the X closes the wardrobe: nothing equipped, the outfit back");
-            Skip(lane, "EQUIP saves the outfit, EQUIPPED greyed");
-            SkipShot(lane, "m05c_wardrobe_equipped", "the wardrobe after EQUIP");
-            Skip(lane, "back closes the wardrobe and keeps the equipped outfit");
+            VisualElement wardRow = lobby.Q("BundlesButton");
+            yield return Tap(wardRow);
+            yield return Wait(1.2);
+            VisualElement royal = lobby.Q("Bundle_royal");
+            Check(royal != null, "wardrobe lists Bundle_royal");
+            if (royal != null)
+            {
+                yield return Tap(royal);
+                yield return Wait(0.6);
+            }
+            Wardrobe ward = Wardrobe.Find(lobby);
+            Check(ward != null && ward.PreviewBundle == "royal", "tapping a bundle card previews it");
+            int listed = 0;
+            foreach (string id in CharacterModel.BundleIds)
+                if (lobby.Q("Bundle_" + id) != null)
+                    listed++;
+            Check(listed == CharacterModel.BundleIds.Length && lobby.Q("Tab_epic") == null,
+                GStr.Format("the wardrobe lists all %d outfits, with no rarity tabs", (long)CharacterModel.BundleIds.Length));
+            UiButton equipB = lobby.Q<UiButton>("EquipButton");
+            Label tag = lobby.Q<Label>("WardrobeTag");
+            Check(HeroBundle() == "royal" && equipB != null && !equipB.Disabled && tag != null && !string.IsNullOrEmpty(tag.text),
+                "a tapped outfit is worn at once, its name on the tag, EQUIP yellow");
+            yield return Settle(0.5);
+            yield return Shot("m05_wardrobe");
+            // LOBBY POSE: a tile plays its pose on the character
+            yield return Tap(lobby.Q("WardTab_lobby"));
+            yield return Settle(0.3);
+            VisualElement hip = lobby.Q("Pose_lobby_hip");
+            Check(hip != null && lobby.Q("Pose_random") != null && lobby.Q("Pose_stance") != null,
+                "LOBBY POSE lists STAND TALL, RANDOM and the poses");
+            if (hip != null)
+            {
+                yield return Tap(hip);
+                yield return Settle(0.6);
+            }
+            yield return Shot("m05b_wardrobe_pose");
+            yield return Tap(lobby.Q("WardrobeClose"));
+            yield return Settle(0.8);
+            Check(!Wardrobe.IsOpenOn(lobby) && GV.Str(game.Profile.Get("bundle", "")) == savedBundle && HeroBundle() == savedBundle
+                && GV.Str(game.Profile.Get("lobby_pose", "")) == "", "the X closes the wardrobe: nothing equipped, the outfit back");
+            // EQUIP saves the shown outfit and turns grey EQUIPPED
+            yield return Tap(wardRow);
+            yield return Wait(1.0);
+            yield return Tap(lobby.Q("Bundle_royal"));
+            yield return Settle(0.3);
+            equipB = lobby.Q<UiButton>("EquipButton");
+            yield return Tap(equipB);
+            yield return Settle(0.3);
+            Check(GV.Str(game.Profile.Get("bundle", "")) == "royal" && equipB != null && equipB.Disabled && Wardrobe.IsOpenOn(lobby),
+                "EQUIP saves the outfit, EQUIPPED greyed");
+            yield return Shot("m05c_wardrobe_equipped");
+            game.Profile["bundle"] = savedBundle;
+            game.SaveProfile();
+            Back();
+            yield return Settle(0.8);
+            Check(!Wardrobe.IsOpenOn(lobby) && HeroBundle() == savedBundle, "back closes the wardrobe and keeps the equipped outfit");
+        }
+
+        /// <summary>lobby.model.bundle: the outfit the Lobby scene's hero wears (LobbyStage.HeroBundle); null without a
+        /// hero.</summary>
+        static string HeroBundle()
+        {
+            LobbyEntry entry = AutoTour.Find<LobbyEntry>();
+            return entry != null && entry.Stage != null ? entry.Stage.HeroBundle() : null;
         }
 
         /// <summary>Back with nothing open asks before quitting; CANCEL and back both close the dialog.</summary>

@@ -3,8 +3,9 @@ extends SceneTree
 ## (PLAN 2.8; lanes/world.txt STEP 1c "GLB import"): every assets/props/*.glb at the pin, loaded through Godot's own
 ## glTF importer (each file's .import settings) and read back from the instantiated scene. The EditMode test
 ## Tests/Game/World/GlbImportTests.cs compares the same files as glTFast imports them in Unity
-## (Assets/WolfArena/Resources/Art/props, loaded by name) with it: sizes, axes (GodotSpace.GlbTurn), triangle winding,
-## normals, UVs, the marker nodes (a gun's Muzzle and LeftHand) and the models' own materials.
+## (Assets/WolfArena/Resources/Art/props, a gun's in Resources/Art/weapons, loaded by name) with it: sizes, axes
+## (GodotSpace.GlbTurn), triangle winding, normals, UVs, the marker nodes (a gun's Muzzle and LeftHand) and the models'
+## own materials and textures.
 ##
 ## Run it with Godot 4.7.2 on the world lane's worktree (its Godot files are the pin's), with the lane's own user
 ## folder (<scratch> is the lane's scratch folder: never write a machine path into a file here):
@@ -30,8 +31,9 @@ extends SceneTree
 ##              positions (sum_pos), the squared positions (sum_pos2), the normals (sum_nrm) and the UVs (sum_uv);
 ##              tris_cw / tris_ccw: the triangles whose corners turn clockwise / counter-clockwise seen from the side
 ##              their vertex normals point to (Godot's front faces are clockwise)
-##   materials  every material of every GLB: file, name, Godot's StandardMaterial3D values (MAT_PROPS) and
-##              emissive_strength (the glTF's KHR_materials_emissive_strength, 1 without it)
+##   materials  every material of every GLB: file, name, Godot's StandardMaterial3D values (MAT_PROPS; a texture as
+##              "(<class> <resource name>)", the glTF image's name) and emissive_strength (the glTF's
+##              KHR_materials_emissive_strength, 1 without it)
 
 const PROPS := "res://assets/props/"
 const STEP := 0.000001
@@ -48,7 +50,8 @@ const PARAMS := {
 	"gltf/embedded_image_handling": "embedded_image_handling",
 	"materials/extract": "materials_extract"}
 ## The StandardMaterial3D values Godot's glTF importer sets from a glTF material.
-const MAT_PROPS := ["albedo_color", "albedo_texture", "metallic", "roughness", "metallic_specular", "emission_enabled",
+const MAT_PROPS := ["albedo_color", "albedo_texture", "metallic", "roughness", "metallic_texture", "roughness_texture",
+	"metallic_specular", "emission_enabled",
 	"emission", "emission_energy_multiplier", "emission_texture", "normal_enabled", "normal_texture", "transparency",
 	"alpha_scissor_threshold", "cull_mode", "shading_mode", "vertex_color_use_as_albedo", "texture_filter"]
 

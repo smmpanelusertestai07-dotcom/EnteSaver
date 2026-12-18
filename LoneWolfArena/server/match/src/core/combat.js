@@ -15,6 +15,7 @@ import HIT from './gen/hit_shapes.js';
 import { LAYER_WORLD, LAYER_SHIELD, MASK_SIGHT } from './world.js';
 import { MoveState, STAND, CROUCH, PRONE, setStance, fighterNumbers, resetMove } from './motion.js';
 import { partsOf, PRONE_FIRE_CONE } from './bodies.js';
+import { RECOIL_KEEP } from './codec.js';
 
 export const N = fighterNumbers(FIGHTER);
 export const GUN = KIT.GUN, FISTS = KIT.FISTS, SIDE = KIT.SIDE;
@@ -27,7 +28,7 @@ export const ZONE = { HEAD: 0, BODY: 1, LIMB: 2, STORM: 3, FALL: 4 }; // STORM: 
 export const CAUSE = { GUN: 0, FISTS: 1, FRAG: 2, ZONE: 3, FALL: 4, BLEED: 5 };
 export const WHAT = { NOTHING: 0, MAP: 1, WALL: 2, FIGHTER: 3 };
 export const HIT_FLAG = { OUT: 1, KNOCKED: 2, FINISHED: 4, WALL: 8 };
-export const HISTORY = 16;               // ticks of positions kept for the rewind
+export const HISTORY = 26;               // ticks of positions kept for the rewind (room.js REWIND 20, and room)
 export const FIRE_MOVE_S = 0.2;          // fighter.gd is_firing_recently
 export const HEAL_TIME = FIGHTER.HEAL_WINDUP + FIGHTER.HEAL_AMOUNT / FIGHTER.HEAL_RATE;
 export const WALL_BLAST = 250;           // grenade.gd: what a frag takes from a wall within RADIUS
@@ -36,6 +37,8 @@ const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
 const HELMET = ARMOUR.HELMET_REDUCTION;
 const VEST = ARMOUR.VEST_REDUCTION;
+/** weapons.gd blast_mult: an explosion's factor before the armour, so the vest stops only VEST_EXPLOSION of it. */
+export const BLAST_MULT = (1 - ARMOUR.VEST_EXPLOSION) / (1 - VEST);
 export const PITCH_MIN = PLAYER.PITCH_MIN * DEG;
 export const PITCH_MAX = PLAYER.PITCH_MAX * DEG;
 const MASK_SHOT = LAYER_WORLD | LAYER_SHIELD; // (fighters' hit shapes are tested apart)
@@ -794,15 +797,13 @@ function pitchTo(rig, x, y, z) {
 /**
  * player.gd _drag_head_dir, judged by the room for a phone that says its drag headshot is armed:
  * an enemy whose chest is within the assist's reach (range_hip), its head in sight from the eye,
- * and the crosshair level with its column from DRAG_HEAD_REACH of the screen's height under the
- * head band up to the lip's top, and beside the column no more than the head band + 0.15 m (+ 1
- * degree) or on the head. Of several, the head nearest the crosshair. Into out: the unit line from
- * the shot's start to that head; false when none.
+ * and the crosshair level with its column from DRAG_HEAD_REACH metres under the head band (the top
+ * of the neck; never under the chest) up to the lip's top, and beside the column no more than the
+ * head band + 0.15 m (+ 1 degree) or on the head. Of several, the head nearest the crosshair. Into
+ * out: the unit line from the shot's start to that head; false when none.
  */
 export function dragHeadDir(match, f, rig, view, out) {
   const band = ASSIST.head_band;
-  const fov = (f.ads ? f.weapon().def.ads_fov : PLAYER.FOV_HIP) * DEG;
-  const reach = fov * PLAYER.DRAG_HEAD_REACH;
   const viewYaw = Math.atan2(-rig.dx, -rig.dz), viewPitch = Math.asin(clamp(rig.dy, -1, 1));
   let best = Infinity;
   for (const o of match.fighters) {
@@ -815,7 +816,8 @@ export function dragHeadDir(match, f, rig, view, out) {
     const chestP = pitchTo(rig, _ch.x, _ch.y, _ch.z);
     const headLo = pitchTo(rig, _hd.x, _hd.y - band, _hd.z);
     const lipHi = pitchTo(rig, _hd.x, _hd.y + band + ASSIST.lip, _hd.z);
-    const lo = Math.max(headLo - reach, Math.min(chestP, headLo));
+    const reachLo = pitchTo(rig, _hd.x, _hd.y - band - PLAYER.DRAG_HEAD_REACH, _hd.z);
+    const lo = Math.max(reachLo, Math.min(chestP, headLo));
     if (viewPitch < lo || viewPitch > lipHi) continue;
     const colYaw = yawTo(rig, _ch.x, _ch.z), headYaw = yawTo(rig, _hd.x, _hd.z);
     const k = clamp((viewPitch - chestP) / Math.max(headLo - chestP, 1e-4), 0, 1);
@@ -1086,7 +1088,10 @@ function afterShot(match, f, dragged) {
   }
 }
 
-/** player.gd _apply_recoil: the room keeps 1 - RECOIL_KEEP of the kick and the sideways kick. */
+/**
+ * player.gd _apply_recoil: the room keeps 1 - RECOIL_KEEP of the kick and the sideways kick.
+ * RECOIL_KEEP is the online phone's (codec.js), not player.gd's offline value.
+ */
 function applyRecoil(match, f, w) {
   const d = w.def;
   let k = 1;
@@ -1094,10 +1099,10 @@ function applyRecoil(match, f, w) {
   if (f.m.stance === CROUCH) k *= 0.75;
   else if (f.m.stance === PRONE) k *= 0.6;
   const ramp = 1 + d.recoil_ramp * Math.min(w.burst, 14);
-  f.recoilPitch += d.recoil_v * ramp * k * (1 - PLAYER.RECOIL_KEEP);
+  f.recoilPitch += d.recoil_v * ramp * k * (1 - RECOIL_KEEP);
   f.recoilYaw += match.rng.range(-d.recoil_h, d.recoil_h) * k;
   // the part the phone keeps in its aim from its next input on: not a flick (flickStep)
-  f.flickKick16 += (d.recoil_v * ramp * k * PLAYER.RECOIL_KEEP * 32767) / 90;
+  f.flickKick16 += (d.recoil_v * ramp * k * RECOIL_KEEP * 32767) / 90;
 }
 
 // ---------------------------------------------------------------- the drag headshot's flick
@@ -1304,8 +1309,18 @@ export function flyFrag(world, g, dt) {
 }
 
 /**
- * grenade.gd _explode: MAX_DAMAGE at the centre down to EDGE_DAMAGE at 5 m, nothing past RADIUS or
- * behind cover (a ray from 0.25 m above it to the chest); WALL_BLAST to every wall within RADIUS.
+ * grenade.gd blast_at: before the armour, MAX_DAMAGE at the centre down to MIN_DAMAGE at 5 m and on
+ * to RADIUS, x BLAST_MULT (a body hit: the vest then leaves 1 - VEST_EXPLOSION of the blast); 0 past
+ * RADIUS.
+ */
+export function blastAt(d) {
+  if (d > GRENADE.RADIUS) return 0;
+  return lerp(GRENADE.MAX_DAMAGE, GRENADE.MIN_DAMAGE, clamp(d / 5, 0, 1)) * BLAST_MULT;
+}
+
+/**
+ * grenade.gd _explode: blastAt the chest's distance to every fighter with no cover between (a ray
+ * from 0.25 m above the frag to the chest); WALL_BLAST to every wall within RADIUS.
  */
 export function explodeFrag(match, g) {
   const px = g.x, py = g.y + 0.25, pz = g.z;
@@ -1317,7 +1332,7 @@ export function explodeFrag(match, g) {
     const d = Math.hypot(_ch.x - px, _ch.y - py, _ch.z - pz);
     if (d > GRENADE.RADIUS) continue;
     if (!match.world.clear(px, py, pz, _ch.x, _ch.y, _ch.z, MASK_SIGHT, 0)) continue;
-    const dmg = lerp(GRENADE.MAX_DAMAGE, GRENADE.EDGE_DAMAGE, clamp(d / 5, 0, 1)) * clamp((GRENADE.RADIUS - d) / 1, 0, 1);
+    const dmg = blastAt(d);
     const wasStanding = f.standing(), wasKnocked = f.knocked;
     const dealt = takeDamage(match, f, dmg, ZONE.BODY, thrower, CAUSE.FRAG);
     if (thrower && f !== thrower && dealt > 0) {

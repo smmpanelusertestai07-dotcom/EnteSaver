@@ -16,8 +16,8 @@
 // LobbyOnline is the lobby's ILobbyOnline (LobbyOnline.Lobby.cs, unity/sp-start: App/MatchmakeHooks.cs sets
 // LobbyHooks.Online): ILobbyOnline.Start(Lobby, ...) and CodeRow(Lobby, ...) call these with the lobby as an ISearchLobby
 // (SearchLobby: its Dialogs, StartButton.Disabled, LoadMatch, UpdateStartGate, OpenFriends; the paid invites' lobby_bare
-// off), and each lobby shown is served (Serve: Attach) once its controls are built (a member's search, a room's START
-// and a seat need the lobby that loads the match).
+// only while the paid rooms show, W03), and each lobby shown is served (Serve: Attach) once its controls are built (a
+// member's search, a room's START and a seat need the lobby that loads the match).
 using System;
 using System.Collections.Generic;
 using UnityEngine.UIElements;
@@ -78,6 +78,9 @@ namespace WolfArena.UI
         public const string FILL_OFF = "FILL EMPTY PLACES is off: no other players join your team, so only a whole team starts (%d players in %s). Invite more players, or tick FILL EMPTY PLACES in the TEAM box (the team icon on the mode card).";
         /// The match_found sound of the search tab's _on_found (the seat handed over to the match).
         public const double FOUND_DB = -2.0;
+        /// [sp-e2e] How long a member's phone goes on asking once its leader took the group's seat (the roster's
+        /// "in_match"): the matchmaker seats a group whole, so its own seat comes with its next ask (wa-api's retry_ms).
+        public const double SEAT_GRACE_S = 10.0;
 
         static readonly GDict NoGroup = new GDict();
 
@@ -96,6 +99,7 @@ namespace WolfArena.UI
         bool mateEnded;                  // a member's search ended by itself (a seat, a refusal): not again this search
         bool teamOfGroup;                // the team search is the lobby group's (a leader's with its accounts, a member's)
         long foundSaid;                  // the leader's PLAYERS n written to Cloud.search_found last
+        double seatWaitS;                // [sp-e2e] a member's asking since its leader took the group's seat (SEAT_GRACE_S)
         // what belongs to one lobby (lobby.gd's _duel_with, LobbyFriends' _match_loading): a new lobby starts without them
         string duelWith = "";
         bool matchLoading;               // this lobby is loading an online match: any other seat is given back
@@ -219,6 +223,9 @@ namespace WolfArena.UI
                 return TeamSearch.STARTING_TEXT;
             if (!InGroup(c))
                 return SearchBegin(game, c, size, null);
+            string otherApp = OtherApp(c);              // [sp-e2e] a member of the Godot game never asks (LobbyOnline.Apps.cs)
+            if (otherApp.Length != 0)
+                return otherApp;
             if (GV.Int(c.Group.Get("size", (long)size)) != size)
                 SetGroupMode(GV.Str(c.Group.Get("mode", "")), size, false);
             List<object> members = Members(c);
@@ -307,6 +314,9 @@ namespace WolfArena.UI
                 return DUEL_NEEDS_TWO;
             if (!string.Equals(GV.Str(c.Group.Get("leader", "")), c.MyId, StringComparison.Ordinal))
                 return ONLY_LEADER;
+            string otherApp = OtherApp(c);              // [sp-e2e] the other member plays the Godot game (LobbyOnline.Apps.cs)
+            if (otherApp.Length != 0)
+                return otherApp;
             if (c.InSession || c.SessionMulti || c.WaitingForId().Length != 0 || RoomBusy())
                 return TeamSearch.STARTING_TEXT;
             if (!Connected(c))
@@ -542,22 +552,26 @@ namespace WolfArena.UI
                 }
             }
             if (c != null)
-                FollowLeader(c);
+                FollowLeader(c, delta);
             ProcessRooms(c, delta);
             ProcessCodes(c, delta);                     // (the room's code to its other phones: LobbyOnline.Codes.cs)
             if (teamMatch != null)
                 teamMatch.Process(delta);
+            SayGroupNotice(c);                          // [sp-e2e] out of a Godot leader's group: why, once (LobbyOnline.Apps.cs)
         }
 
         /// A member's phone in the lobby: the leader's roster says the group searches (Cloud.search_needed, _on_groster):
         /// this phone asks with the group's accounts too (the matchmaker forms a group once every member waits); the
         /// search over, it stops. One that ended by itself (its seat, a refusal) is not asked again until the roster
-        /// says the leader's search is over.
-        void FollowLeader(Cloud c)
+        /// says the leader's search is over. [sp-e2e] Over with the leader's seat (its roster "in_match"), this phone's
+        /// own seat comes with its next ask: it goes on asking (SeatComing) instead of giving that seat up.
+        void FollowLeader(Cloud c, double delta)
         {
             if (c.SearchNeeded == 0)
                 mateEnded = false;
             bool following = mate && team != null && team.Searching;
+            if (!following)
+                seatWaitS = 0;                          // [sp-e2e]
             int size = (int)(c.SearchNeeded / 2);
             bool wanted = !mateEnded && lobby != null && c.SearchNeeded > 0 && (size == 2 || size == 4) && InGroup(c) && !IsLeader(c)
                 && !c.InSession && !c.SessionMulti && !c.InRoom() && !RoomBusy();
@@ -576,8 +590,21 @@ namespace WolfArena.UI
                 mate = string.IsNullOrEmpty(team.Start(Game, size, false, GroupIds(c)));
                 teamOfGroup = mate;
             }
-            else if (!wanted && following)
+            else if (!wanted && following && !SeatComing(c, delta))     // [sp-e2e]
                 StopTeam(c);
+        }
+
+        // [sp-e2e] found by the local match stack's two phones (Tests/UI/Search/LobbyTwoPhonesStackTests.cs): the leader's
+        // seat came first, its roster ended the search and the member's phone gave its own seat up ({leave: true}: the
+        // matchmaker drops it), so the group's DUO played without it. The leader's roster now says "in_match" for the
+        // group's seat (cloud.gd _group_launch_with: the group goes into a match, its own or one matchmaking made), and a
+        // member's search still running then goes on for SEAT_GRACE_S at most, unless a room's ticket took over.
+        bool SeatComing(Cloud c, double delta)
+        {
+            if (!string.Equals(GV.Str(c.Group.Get("status", "")), "in_match", StringComparison.Ordinal) || c.InRoom() || RoomBusy())
+                return false;
+            seatWaitS += delta;
+            return seatWaitS < SEAT_GRACE_S;
         }
 
         /// The lobby went (NetMatch's and TeamMatch's _exit_tree): a search still running stops; a seat already handed to
@@ -606,14 +633,15 @@ namespace WolfArena.UI
         void OnFound(MatchSearch s)
         {
             bool groups = false;
+            ISearchLobby l = lobby;
+            bool loads = l != null && !matchLoading && !l.StartDisabled;
             if (team != null && team.Search == s)
             {
                 groups = teamOfGroup;
                 mateEnded = mate;
-                TeamEnded(cloudOf());                   // (the search is over either way: PLAYERS n/N gone)
+                TeamEnded(cloudOf(), loads && groups);  // (the search is over either way: PLAYERS n/N gone) [sp-e2e] the group's seat: "in_match"
             }
-            ISearchLobby l = lobby;
-            if (l == null || matchLoading || l.StartDisabled)
+            if (!loads)
             {
                 s.Leave();
                 return;
@@ -633,7 +661,8 @@ namespace WolfArena.UI
         }
 
         /// A search that ended without a seat: an old version UPDATE NEEDED (lobby_coins.gd update_panel), a ban the
-        /// notice saying until when, the rest why (new texts: the Godot game had no match server).
+        /// ban notice (why, until when: BanNotice over the lobby), the rest why (new texts: the Godot game had no match
+        /// server).
         void OnFailed(MatchSearch s, string title)
         {
             if (team != null && team.Search == s)
@@ -649,12 +678,19 @@ namespace WolfArena.UI
                 CoinsPage.UpdatePanel(l.Dialogs);
                 return;
             }
-            l.Dialogs.Notice(title, string.Equals(s.Err, "banned", StringComparison.Ordinal) ? Searches.BannedText(s.BanUntil) : Searches.FailText(s.Err));
+            if (string.Equals(s.Err, "banned", StringComparison.Ordinal))
+            {
+                BanNotice.ShowOver(l.Root, s.BanUntil, s.BanLevel, s.BanReason);
+                return;
+            }
+            l.Dialogs.Notice(title, Searches.FailText(s.Err));
         }
 
         // a group search ended (a seat, or an error): PLAYERS n/N gone, the leader's group "idle" with its roster sent at
-        // once, group_changed when a search was on (group_search_stop; a member's are its leader's: its roster says)
-        void TeamEnded(Cloud c)
+        // once, group_changed when a search was on (group_search_stop; a member's are its leader's: its roster says).
+        // [sp-e2e] `inMatch`: the group's own seat taken: "in_match" instead (cloud.gd _group_launch_with), so the members'
+        // phones go on asking for theirs (SeatComing); the next lobby served makes it "idle" again (GroupMatchOver).
+        void TeamEnded(Cloud c, bool inMatch = false)
         {
             bool wasMate = mate;
             mate = false;
@@ -666,7 +702,7 @@ namespace WolfArena.UI
             if (!c.Group.IsEmpty() && string.Equals(GV.Str(c.Group.Get("leader", "")), c.MyId, StringComparison.Ordinal)
                 && string.Equals(GV.Str(c.Group.Get("status", "")), "searching", StringComparison.Ordinal))
             {
-                c.Group["status"] = "idle";
+                c.Group["status"] = inMatch ? "in_match" : "idle";     // [sp-e2e] (inMatch)
                 c.SendGroupRoster();
             }
             if (was)

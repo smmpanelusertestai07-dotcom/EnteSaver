@@ -41,6 +41,7 @@ namespace WolfArena.Game.World
         public int CullMode;                         // 0 back, 1 front, 2 disabled
         public int DepthDrawMode;                    // 0 opaque only, 1 always, 2 disabled
         public bool VertexColorAsAlbedo, VertexColorIsSrgb, DisableReceiveShadows;
+        public bool DisableFog;                      // [sp-lineup] disable_fog (WorldMap.shader _NoFog: the lobby's glows)
         public int TextureFilter = 3;                // 3 linear with mipmaps, 5 ... anisotropic
         // the container ShaderMaterial (map_kit.gd _container_material)
         public string ContainerTexture;
@@ -171,6 +172,7 @@ namespace WolfArena.Game.World
             // vertex_color_is_srgb changes nothing on Godot's Compatibility renderer (blend_dump.json "albedo")
             m.SetFloat("_AlphaCurve", d.Key == "decals" ? MapLook.DECAL_ALPHA_CURVE : 1f);
             m.SetFloat("_Unshaded", d.ShadingMode == 0 ? 1f : 0f);
+            m.SetFloat("_NoFog", d.DisableFog ? 1f : 0f);       // [sp-lineup]
             m.SetFloat("_ReceiveShadows", d.DisableReceiveShadows ? 0f : 1f);
             m.SetFloat("_SunLit", sunLit ? 1f : 0f);
             m.SetFloat("_AlphaClip", d.Transparency == 2 ? 1f : 0f);

@@ -108,6 +108,8 @@ namespace WolfArena.UI
                     UiLayout.SetVisible(lobby.MainUi, on);
             };
             env.OpenOther ??= kind => OpenOther(lobby, kind);
+            env.PillPlace ??= lobby.PillPlace;                                                      // [sp-lineup] lobby.pill_place()
+            env.WardrobeOpen ??= () => Wardrobe.IsOpenOn(lobby);                                    // [sp-lineup] lobby.wardrobe != null
             if (Services.TryGet(out IPlatform platform))
             {
                 env.ClipboardSet ??= text => platform.ClipboardSet(text);
@@ -130,6 +132,22 @@ namespace WolfArena.UI
         {
             if (!SocialHooks.OpenProfile())
                 LobbyHooks.StubPage(lobby, "PROFILE");
+        }
+
+        /// <summary>LobbyHooks.ProfileOpen: lobby.gd's `profile_ui.layer`, PROFILE open over `lobby` (the social screens'
+        /// page, SocialProfile.Layer, inside that lobby).</summary>
+        public static bool ProfileOpen(Lobby lobby)
+        {
+            VisualElement layer = SocialHooks.Current?.Profile.Layer;
+            return layer != null && lobby != null && lobby.Contains(layer);
+        }
+
+        /// <summary>LobbyHooks.CloseProfile: `profile_ui.close()` for Android back (lobby.gd _notification): PROFILE
+        /// closes and the lobby's own controls come back.</summary>
+        public static void CloseProfile(Lobby lobby)
+        {
+            if (ProfileOpen(lobby))
+                SocialHooks.Current.Profile.Close();
         }
 
         /// <summary>lobby_friends.gd open(kind) for the kinds other lanes build: the CUSTOM ROOM pages ("rooms", "room":

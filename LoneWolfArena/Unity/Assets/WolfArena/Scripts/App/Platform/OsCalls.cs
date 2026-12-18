@@ -110,6 +110,24 @@ namespace WolfArena.App
         public double UnityRefreshRate => Screen.currentResolution.refreshRateRatio.value;
         public void OpenUrl(string url) => Application.OpenURL(url);
 
+        /// The share sheet (IOsCalls.ShareText): Unity's activity starts Android's chooser for a plain-text
+        /// Intent.ACTION_SEND. Off a phone there is none (Platform asks only on Android).
+        public void ShareText(string text, string title)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            using (var intents = new AndroidJavaClass("android.content.Intent"))
+            using (var send = new AndroidJavaObject("android.content.Intent", intents.GetStatic<string>("ACTION_SEND")))
+            {
+                send.Call<AndroidJavaObject>("setType", "text/plain")?.Dispose();
+                send.Call<AndroidJavaObject>("putExtra", intents.GetStatic<string>("EXTRA_TEXT"), text)?.Dispose();
+                using (AndroidJavaObject chooser = intents.CallStatic<AndroidJavaObject>("createChooser", send, title))
+                    AndroidApplication.currentActivity.Call("startActivity", chooser);   // Unity's own: not disposed here
+            }
+#else
+            throw new PlatformNotSupportedException("no share sheet off Android");
+#endif
+        }
+
 #if UNITY_ANDROID
         /// Never called. Unity's Android build puts android.permission.VIBRATE into the manifest only when a script
         /// references Handheld.Vibrate (its build program's kPermissionVibrate); the Godot game's manifest has it

@@ -454,11 +454,30 @@ namespace WolfArena.Server.Tests
                     break;
             }
             Assert.That(Golden.Out(got), Is.EqualTo(Golden.Str(step["done"])), where + ": what done / on_line / quit got");
-            var sent = http.Sent.ConvertAll(r => (object)new List<object> { r.Method, FakeHttp.PathOf(r), FakeHttp.Headers(r).ContainsKey("X-WA-Sig"), r.Body ?? "" });
+            var sent = http.Sent.ConvertAll(r => (object)new List<object> { r.Method, FakeHttp.PathOf(r), FakeHttp.Headers(r).ContainsKey("X-WA-Sig"), GodotBody(r, where) });
             Assert.That(sent, Is.EqualTo(step["sent"]), where + ": the requests sent");
             Assert.That(http.Answers.Count, Is.EqualTo(Golden.Long(step["answers_left"])), where + ": the answers left");
             http.Sent.Clear();
             http.Answers.Clear();
+        }
+
+        /// [sp-coins] The paid rooms across apps (not in Godot: Tools/ported_from/unity_only.txt): a paid room's create and join
+        /// carry "app": "unity" (ServerApi.APP), Godot's none (a request without it is the Godot game's). The body Godot's client
+        /// sends is the port's without it (JSON.stringify sorts the keys: "app" comes first); every other request as it is.
+        static string GodotBody(HttpReq r, string where)
+        {
+            string body = r.Body ?? "";
+            string path = FakeHttp.PathOf(r);
+            const string App = "\"app\":\"unity\"";
+            if (path.StartsWith("/v1/t/", System.StringComparison.Ordinal) && path.EndsWith("/join", System.StringComparison.Ordinal))
+            {
+                Assert.That(body, Is.EqualTo("{" + App + "}"), where + ": a paid room's join carries the app");
+                return "{}";
+            }
+            if (path != "/v1/t/create")
+                return body;
+            Assert.That(body.StartsWith("{" + App + ",", System.StringComparison.Ordinal), Is.True, where + ": a paid room's create carries the app (" + body + ")");
+            return "{" + body.Substring(App.Length + 2);
         }
 
         /// paid as make_paid.gd writes it: JSON.stringify, its started_ms (the ticks of the step) written "ticks".

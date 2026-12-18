@@ -6,12 +6,17 @@
 // last seen, ID with COPY, CHAT (a friend), the outfit, the signature, their CAREER (or that they hide it: SHOW MY
 // CAREER), and DUEL 1 VS 1, ADD FRIEND / REQUEST SENT / REMOVE FRIEND, BLOCK / UNBLOCK (asked first). Its X and back
 // go back to the FRIENDS window's tab it came from.
+// Lane sp-zones (new in Unity, OWNER CHANGE 15 Dec: REPORT A PLAYER): the card has REPORT for another real player
+// (ReportHooks.CanReport), the REPORT sheet over the card, "card", or "history" with the match's time when the card came
+// from a HISTORY row; Android back closes the sheet first.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -37,6 +42,7 @@ namespace WolfArena.UI
         float scrollBack = -1f;
         string playerId = "";
         string playerBack = "";
+        long playerMatchT = -1;          // [sp-zones] the HISTORY row's match time (unix s) the card came from; -1: none
         UiBox playerBox;
         string playerShown = "";
         double playerT;
@@ -447,10 +453,11 @@ namespace WolfArena.UI
                     b.IsHovered() || b.IsPressed() ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.55f), 2.5f, true);
                 canvas.Paint(mgc);
             };
+            long matchT = Math.Max(SocialTexts.Num(e.Get("t", 0L), 0), 0);       // (HistoryEntry keeps it a time)
             b.Pressed += () =>
             {
                 UiKit.Play("ui_click", -4.0);
-                OpenPlayer(id, "");
+                OpenPlayer(id, "", matchT);         // [sp-zones] (its REPORT names this match: ctx "history")
             };
             return b;
         }
@@ -1123,20 +1130,59 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- another player's card
 
         /// <summary>open_player: another player's card in a popup. backTo: the FRIENDS window's tab it was opened from
-        /// ("online", "friends"), opened again when it closes; "" just closes it (PROFILE stays below).</summary>
-        public void OpenPlayer(string id, string backTo = "")
+        /// ("online", "friends"), opened again when it closes; "" just closes it (PROFILE stays below). [sp-zones]
+        /// matchT: the match's time (unix s) when it is opened from a HISTORY row (its REPORT then names that match), else
+        /// -1.</summary>
+        public void OpenPlayer(string id, string backTo = "", long matchT = -1)
         {
             if (!Game.IsPlayerId(id))
                 return;
             playerId = id;
             playerBack = backTo ?? "";
+            playerMatchT = matchT;
             playerNote = "";
             UiBox v = Dialogs.OpenModal("PLAYER CARD", SocialTexts.POPUP_W);
-            Dialogs.OnBack = ClosePlayer;
+            Dialogs.OnBack = BackOnCard;
             playerBox = SocialKit.VBox(12);
             playerBox.name = "PlayerCardPopup";
             v.AddChild(playerBox);
             FillPlayer();
+        }
+
+        /// <summary>
+        /// The chat's way back to a player card (lobby_net.gd back_to): "card:&lt;tab&gt;", the tab the card goes back to
+        /// (OpenPlayer's backTo; lobby_net.gd go_back). [sp-zones] A card opened from a HISTORY row also carries that match's
+        /// time (unix s) after one more ":" ("card:friends:1765432100", "card::1765432100"), so the card the chat goes back to
+        /// still REPORTs that match (no tab holds a ":").
+        /// </summary>
+        public static string CardBack(string tab, long matchT) =>
+            "card:" + (tab ?? "") + (matchT >= 0 ? ":" + matchT.ToString(CultureInfo.InvariantCulture) : "");
+
+        /// <summary>[sp-zones] CardBack read back: the card's tab and match time (-1: none); false for a way back that is no
+        /// card's ("friends", "").</summary>
+        public static bool ReadCardBack(string back, out string tab, out long matchT)
+        {
+            tab = "";
+            matchT = -1;
+            if (back == null || !back.StartsWith("card:", StringComparison.Ordinal))
+                return false;
+            tab = back.Substring(5);
+            int at = tab.IndexOf(':');
+            if (at >= 0)
+            {
+                if (long.TryParse(tab.Substring(at + 1), NumberStyles.None, CultureInfo.InvariantCulture, out long t))
+                    matchT = t;
+                tab = tab.Substring(0, at);
+            }
+            return true;
+        }
+
+        /// <summary>[sp-zones] Android back over the card: an open REPORT sheet closes first (ReportHooks.Back), else the
+        /// card (ClosePlayer).</summary>
+        void BackOnCard()
+        {
+            if (!ReportHooks.Back())
+                ClosePlayer();
         }
 
         /// <summary>_close_player: the player card's X and back: to the list it came from.</summary>
@@ -1179,6 +1225,7 @@ namespace WolfArena.UI
             string who = GV.Str(peer.Get("name", card.Get("name", "")));
             if (who == "")
                 who = SocialTexts.KnownName(id, Game, Link);
+            string named = who;                                 // [sp-zones] REPORT's name ("": A PLAYER)
             if (who == "")
                 who = "PLAYER";
             string status = "ONLINE NOW";
@@ -1202,7 +1249,14 @@ namespace WolfArena.UI
             };
             row.AddChild(copy);
             if (friend && !blocked)
-                row.AddChild(SocialKit.ChatButton(Link, s.Env, id, who, "card:" + playerBack, 124f));
+                row.AddChild(SocialKit.ChatButton(Link, s.Env, id, who, CardBack(playerBack, playerMatchT), 124f));   // [sp-zones] (the match time too)
+            if (ReportHooks.CanReport(id))                      // [sp-zones] REPORT, blocked or not
+            {
+                var report = UiKit.Button(ReportRules.REPORT, 18, "dark", new Vector2(124f, 56f));
+                report.name = "PlayerReport";
+                report.Pressed += () => Report(id, named);
+                row.AddChild(report);
+            }
             row.AddChild(SocialKit.Gap());
             if (!(peer.IsEmpty() && card.IsEmpty()))           // the outfit only when this phone has seen it
                 row.AddChild(OutfitThumb(GV.Str(peer.Get("bundle", card.Get("bundle", "default")))));
@@ -1260,6 +1314,23 @@ namespace WolfArena.UI
             }
         }
 
+        /// <summary>
+        /// [sp-zones] REPORT on a player card (new in Unity, OWNER CHANGE 15 Dec): the REPORT sheet over the card
+        /// (ReportHooks.Open, its own words and rules: Server/ReportRules.cs), "card"; from a HISTORY row "history" with
+        /// that match's time (ReportRules keeps a time of its window, else the server takes the day).
+        /// </summary>
+        void Report(string id, string who)
+        {
+            UiKit.Play("ui_click", -4.0);
+            var t = new ReportTarget { Id = id, Name = who ?? "", Ctx = ReportRules.CTX_CARD };
+            if (playerMatchT >= 0)
+            {
+                t.Ctx = ReportRules.CTX_HISTORY;
+                t.CtxT = playerMatchT * 1000;
+            }
+            ReportHooks.Open(t, Dialogs.Modal);
+        }
+
         /// <summary>_duel: DUEL 1 VS 1 on a player card: back to the FRIENDS window, which then shows the challenge waiting
         /// for an answer (a second tap there or here cancels it).</summary>
         void Duel(string id)
@@ -1271,7 +1342,8 @@ namespace WolfArena.UI
         void AddFriend(string id)
         {
             string back = playerBack;
-            if (!s.Friends.AddFriend(id, () => OpenPlayer(id, back)))
+            long matchT = playerMatchT;
+            if (!s.Friends.AddFriend(id, () => OpenPlayer(id, back, matchT)))
                 return;                  // (a player found by the start of an ID only: asked first, then this card again)
             playerNote = Link.FriendAsked(id) ? "" : ADD_FAILED;
             FillPlayer();
@@ -1280,7 +1352,8 @@ namespace WolfArena.UI
         void AskRemove(string id, string who)
         {
             string back = playerBack;
-            Action reopen = () => OpenPlayer(id, back);
+            long matchT = playerMatchT;
+            Action reopen = () => OpenPlayer(id, back, matchT);
             Dialogs.Confirm("REMOVE FRIEND", SocialTexts.RemoveQuestion(who), "REMOVE", () =>
             {
                 Game.RemoveFriend(id);
@@ -1293,7 +1366,8 @@ namespace WolfArena.UI
         void AskBlock(string id, string who, bool unblock)
         {
             string backTo = playerBack;
-            Action reopen = () => OpenPlayer(id, backTo);
+            long matchT = playerMatchT;
+            Action reopen = () => OpenPlayer(id, backTo, matchT);
             if (unblock)
             {
                 Dialogs.Confirm("UNBLOCK PLAYER", SocialTexts.UnblockQuestion(who), "UNBLOCK", () =>

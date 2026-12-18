@@ -388,6 +388,32 @@ namespace WolfArena.App.Tests
                 "a link can carry an account's or an order's numbers");
         }
 
+        [Test]
+        public void TheShareSheetOpensOnAPhoneOnlyAndNeverLogsTheText()
+        {
+            const string invite = "JOIN MY CUSTOM ROOM! ROOM ID: 123456 PASSWORD: 9999";
+            var os = new FakeOs();
+            var platform = new Platform(os, null);
+            Assert.That(platform, Is.InstanceOf<IShareSheet>(), "the app's platform has the share sheet");
+            Assert.That(platform.ShareText(invite, "INVITE YOUR FRIENDS"), Is.True);
+            Assert.That(platform.ShareText("", "INVITE YOUR FRIENDS"), Is.False, "nothing to share");
+            Assert.That(platform.ShareText(null, null), Is.False);
+            Assert.That(os.Shared, Is.EqualTo(new[] { "INVITE YOUR FRIENDS: " + invite }), "one sheet, the text as given");
+
+            var desktop = new FakeOs { Facts = new PlatformFacts { Runtime = RuntimePlatform.LinuxPlayer } };
+            Assert.That(new Platform(desktop, null).ShareText(invite, "INVITE YOUR FRIENDS"), Is.False, "no share sheet off Android");
+            var editor = new FakeOs();
+            editor.Facts = new PlatformFacts { Runtime = RuntimePlatform.Android, IsEditor = true };
+            Assert.That(new Platform(editor, null).ShareText(invite, "INVITE YOUR FRIENDS"), Is.False, "nor in the Editor");
+            Assert.That(desktop.AndroidCalls + editor.AndroidCalls, Is.EqualTo(0));
+
+            var lines = new TestLines();
+            Assert.That(new Platform(new FakeOs { Throws = true }, lines).ShareText(invite, "INVITE YOUR FRIENDS"), Is.False,
+                "a failed call: the caller copies the text instead");
+            Assert.That(lines.Lines.Count, Is.EqualTo(1));
+            Assert.That(lines.Lines[0], Does.Not.Contain("9999").And.Not.Contain("123456"), "an invite carries the room's password");
+        }
+
         // ---------------------------------------------------------------- the microphone
 
         [Test]
@@ -640,6 +666,14 @@ namespace WolfArena.App.Tests
                 if (Throws)
                     throw new InvalidOperationException("no browser for " + url);
                 Opened.Add(url);
+            }
+
+            public readonly List<string> Shared = new List<string>();
+
+            public void ShareText(string text, string title)
+            {
+                Java();
+                Shared.Add(title + ": " + text);
             }
         }
     }

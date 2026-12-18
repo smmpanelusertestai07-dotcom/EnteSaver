@@ -51,7 +51,7 @@ namespace WolfArena.Save
         public const bool TEAMS_ONLINE = true;
         /// A match is first to ROUNDS_TO_WIN rounds; a custom room sets its own (RoundsToWin).
         public const int ROUNDS_TO_WIN = 5;
-        public const int SETTINGS_VERSION = 11;
+        public const int SETTINGS_VERSION = 12;
 
         /// game.gd DEFAULT_SETTINGS, in its order (a new install's settings; Settings starts as a copy of these).
         /// Ints are long, as Godot's.
@@ -109,25 +109,25 @@ namespace WolfArena.Save
             "paid_invites", true,          // PAID CHALLENGE INVITES: other hosts' INVITE ALL ONLINE pops up in the lobby (LobbyCoins)
             // Round 8, the match (SETTINGS > IN-MATCH > CONTROLS / INFORMATION)
             "wall_quick", true,            // QUICK WALL: one tap on WALL places the shield wall at once (Player.use_shield)
-            "hit_ring", false,             // HIT MARKER STYLE: the X with the ring bloom (true) or the X alone (false, v11)
-            "enemy_outline", true,         // ENEMY OUTLINE: a coloured edge round the other side's fighters (CharacterModel)
             "gunshot_alerts", true,        // GUNSHOT ALERTS: marks toward unseen shooters within 60 m (HUD)
             "kill_badges", true,           // KILL STREAK BADGES: the elimination badge and streak words (HUD)
-            "damage_numbers", true,        // DAMAGE NUMBERS (fixed on until v8)
-            "dynamic_crosshair", true,     // CROSSHAIR DYNAMIC (widens with the spread) / FIXED (fixed on until v8)
-            // 1.13, SETTINGS > IN-MATCH > HIT FEEDBACK (v11): the colours are indices into the lists named
-            "outline_color", 0L,           // OUTLINE COLOR: CharacterModel.OUTLINE_COLORS (RED)
-            "hit_marker", true,            // HIT MARKER: the X at the crosshair on a hit (HUD)
-            "hit_marker_color", 0L,        // HIT MARKER COLOR: HUD.MARKER_COLORS (WHITE)
-            "headshot_color", 0L,          // HEADSHOT COLOR: HUD.HEAD_COLORS (YELLOW), the head's marker and numbers
-            "hit_sound", true,             // HIT SOUND: the tick of a hit and a headshot (the kill's sound stays)
-            "damage_color", 0L,            // DAMAGE COLOR: HUD.DAMAGE_COLORS (YELLOW)
-            "damage_style", 0L,            // DAMAGE NUMBERS STYLE: HUD.DMG_FLOAT (each hit rises from where it hit) / HUD.DMG_STACK
-            "damage_direction", true);     // DAMAGE DIRECTION: the red marks toward whoever hit you (HUD)
+            "damage_numbers", true,        // DAMAGE NUMBERS (fixed on until v8; INFORMATION's one hit switch since v12)
+            "dynamic_crosshair", true);    // CROSSHAIR DYNAMIC (widens with the spread) / FIXED (fixed on until v8)
+            // (v12, 1.14: the hit marker, its colours and ring style, the hit sound, the number style and colours, the
+            // damage direction and the enemy outline are one fixed look, HudHits and the outline's red: no settings.
+            // REMOVED_V12 names the keys they had.) [sp-release]
         /// Round 8's on / off settings (checked like BOOL_SETTINGS).
         public static readonly ReadOnlyCollection<string> BOOL_SETTINGS_R8 = Array.AsReadOnly(new[] {
-            "wall_quick", "hit_ring", "enemy_outline", "gunshot_alerts", "kill_badges", "damage_numbers",
-            "dynamic_crosshair", "practice", "duel", "hit_marker", "hit_sound", "damage_direction" });
+            "wall_quick", "gunshot_alerts", "kill_badges", "damage_numbers", "dynamic_crosshair", "practice", "duel" });
+        /// game.gd REMOVED_V12: the settings of 1.13's HIT FEEDBACK page (v11) that v12 drops: the look they chose is
+        /// fixed now, as their defaults were (the X alone, white, a headshot yellow, a kill red; FLOAT numbers, yellow, a
+        /// headshot's red; the hit sound, the damage direction and the red enemy outline on). An older file's values are
+        /// dropped at the load, whatever they were (MigrateSettings); game.gd's merge drops any key it does not know in
+        /// any case, so a newer or hand-edited file cannot bring one back, and LoadSettings never keeps one as an
+        /// unknown key (PLAN 2.5c keeps the keys of a newer game, not the ones an older version left). [sp-release]
+        public static readonly ReadOnlyCollection<string> REMOVED_V12 = Array.AsReadOnly(new[] {
+            "hit_ring", "enemy_outline", "outline_color", "hit_marker", "hit_marker_color", "headshot_color",
+            "hit_sound", "damage_color", "damage_style", "damage_direction" });
         /// The values of the setting challenges_from (SettingsOnline shows them in this order).
         public const long CHALLENGES_EVERYONE = 0;
         public const long CHALLENGES_FRIENDS = 1;
@@ -151,15 +151,13 @@ namespace WolfArena.Save
             "crosshair_color", "crosshair_size", "vol_master" });
         /// Valid ranges of the numeric settings ([low, high], in game.gd's order). Values outside them (an edited or
         /// corrupted settings file) are clamped on load and on save, so nothing can index past a list or overdrive a
-        /// value. Each colour and style range ends at its SaveTables table's last index (SettingsConstantsTests).
+        /// value. (v12 dropped the hit look's colour and style ranges with their settings, REMOVED_V12.)
         public static readonly ReadOnlyDictionary<string, ReadOnlyCollection<long>> SETTING_RANGES = Ranges(
             "graphics", 0, 3, "sens_general", 0, 200, "sens_reddot", 0, 200, "sens_2x", 0, 200,
             "sens_sniper", 0, 200, "sens_freelook", 0, 200, "vol_sfx", 0, 100, "vol_music", 0, 100,
             "difficulty", 0, 2, "aim_precision", 0, 2, "left_fire", 0, 2, "run_mode", 0, 2,
             "vol_voice", 0, 100, "mic_mode", 0, 2, "speaker_mode", 0, 2,
-            "challenges_from", CHALLENGES_EVERYONE, CHALLENGES_NOBODY, "team_status", 0, 2, "team_size", 1, 4,
-            "outline_color", 0, 4, "hit_marker_color", 0, 4, "headshot_color", 0, 4, "damage_color", 0, 4,
-            "damage_style", 0, 1);
+            "challenges_from", CHALLENGES_EVERYONE, CHALLENGES_NOBODY, "team_status", 0, 2, "team_size", 1, 4);
         /// On/off settings: anything but true or false falls back to the default.
         public static readonly ReadOnlyCollection<string> BOOL_SETTINGS = Array.AsReadOnly(new[] {
             "graphics_auto", "graphics_auto_done", "dynamic_joystick", "vibrate_footsteps", "vibrate_damage",
@@ -193,7 +191,7 @@ namespace WolfArena.Save
             "avatar", "emblem",            // profile picture: the emblem, a drawn one or an outfit's portrait (AvatarIds)
             "banner", "default",           // name card background (BANNERS)
             "signature", "",               // a line under the name: CleanName characters, SIGNATURE_MAX at most
-            "lobby_pose", "",              // WARDROBE > LOBBY POSE: a LOBBY_POSES clip, "" = a random gesture now and then
+            "lobby_pose", "",              // WARDROBE > LOBBY POSE: a LOBBY_POSES value, "" = the game's own (STAND TALL) [sp-coins]
             "victory_pose", "",            // WARDROBE > VICTORY POSE: a VICTORY_POSES clip, "" = the game's own choice
             // Lifetime numbers of counted matches, like Fighter.stats: shots and hits per trigger pull, headshots = hits
             // with a head pellet, damage dealt in HP, time_played in seconds.
@@ -220,8 +218,13 @@ namespace WolfArena.Save
             // (rounds), "kills", "damage", "headshots", "t" (unix time)}]; a DUO / SQUAD match also keeps "size" (2 |
             // 4), "bots" (how many fighters were bots) and "with" (the friend on this player's team, "" when none).
             "history", NoItems());
-        /// The poses WARDROBE offers (CharacterModel clips; "" = random / the game's own choice).
-        public static readonly ReadOnlyCollection<string> LOBBY_POSES = Array.AsReadOnly(new[] { "", "lobby_hip", "lobby_shift", "lobby_look" });
+        /// The poses WARDROBE offers. LOBBY POSE: "" the game's own, STAND TALL (CharacterModel.STANCE; up to 1.13 "" was a
+        /// random gesture now and then, so every player who never chose stands tall now), "random" a random gesture now
+        /// and then, else a gesture clip (WardrobeRules.LobbyPoseClip: game.gd lobby_pose_clip). VICTORY POSE: "" the
+        /// game's own choice, else a clip. An unknown value reads as "" (an older game reads "random" so). game.gd
+        /// LOBBY_POSES past the pin (RANDOM, 1.14): Goldens/Save/wardrobe_save.json (make_wardrobe_save.gd) holds it, and
+        /// _sanitize_profile and a signed profile that keep it; game_constants.json keeps the pin's list.
+        public static readonly ReadOnlyCollection<string> LOBBY_POSES = Array.AsReadOnly(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look" });
         public static readonly ReadOnlyCollection<string> VICTORY_POSES = Array.AsReadOnly(new[] { "", "victory", "victory_pose" });
         /// Lifetime counters (whole numbers, 0..COUNTER_MAX) and the ones kept per mode (in "modes").
         public static readonly ReadOnlyCollection<string> PROFILE_COUNTERS = Array.AsReadOnly(new[] {
@@ -1018,7 +1021,8 @@ namespace WolfArena.Save
             ApplySavedSettings(saved);                 // (migrates `saved` in place)
             foreach (KeyValuePair<string, object> e in saved)
             {
-                if (!DEFAULT_SETTINGS.ContainsKey(e.Key) && !FIXED_SETTINGS.ContainsKey(e.Key))
+                // (not the hit settings v12 dropped, even from a file of version 12 or later: REMOVED_V12) [sp-release]
+                if (!DEFAULT_SETTINGS.ContainsKey(e.Key) && !FIXED_SETTINGS.ContainsKey(e.Key) && !REMOVED_V12.Contains(e.Key))
                     settingsUnknown[e.Key] = e.Value;
             }
             settingsReadOnly = readOnly;
@@ -1181,6 +1185,14 @@ namespace WolfArena.Save
                 // to pick (HIT MARKER STYLE), so every older file starts on the X alone. The new keys (colours, hit
                 // sound, number style, damage direction) start on their defaults.
                 saved.Erase("hit_ring");
+            }
+            if (version < 12)
+            {
+                // v12 (1.14): the hit feedback is one fixed look, HIT FEEDBACK's defaults (HudHits, the red enemy
+                // outline): its settings go, whatever a player had picked (the merge would drop them anyway; named here
+                // so that none of them is ever read again). DAMAGE NUMBERS stays. (game.gd 1.14 _migrate_settings)
+                foreach (string k in REMOVED_V12)
+                    saved.Erase(k);
             }
         }
 

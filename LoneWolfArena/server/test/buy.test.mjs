@@ -72,7 +72,9 @@ test('buy: order made with the key on the server; QR, ttl and pay_url come back'
   assert.equal(gw.order.user_token, 'k-test');
   assert.equal(gw.order.amount, '100.00');
   assert.equal(gw.order.remark2, 'p100');
-  assert.equal(gw.order.remark1, a.id);
+  // (money v3 B8: a random word of this order alone; TranzUPI is never told the account id)
+  assert.match(gw.order.remark1, /^[0-9a-f]{32}$/);
+  assert.notEqual(gw.order.remark1, a.id);
   assert.ok(!JSON.stringify(r.body).includes(gw.order.verify_key), 'verify_key stays on the server');
   assert.equal((await post(env, a, '/v1/buy', { pack: 'c7' })).status, 400);
 });

@@ -74,9 +74,14 @@
 # slot, for one build: Tools/build_apk.sh --release gives their text on a pipe, file descriptor UW_RELEASE_KEYS_FD,
 # to `uwrun apk <worktree> <out.apk>` (that command only: every other one refuses it; a file is never taken).
 # uwrun reads the pipe at once, before it waits for a slot (the text then waits in its memory only), takes text of
-# exactly that form only, and writes the file into the slot after the mirror, and only when the slot's project
-# builds com.lonewolf.arena (never a test app: a debug-key app with the real secret could sign profiles) and the
-# slot is in no git work tree. The build is never a development build; its log stays in the slot (the lines
+# exactly that form only, and writes the file into the slot after the mirror, and only when the slot's project is
+# the test app's (com.lonewolf.arena.unity, as every project: ProjectSetup.Check) and the slot is in no git work
+# tree. With the keys come the release's Android versionCode and version name (WA_RELEASE_VERSION_CODE and
+# WA_RELEASE_VERSION_NAME, from build_apk.sh's --version-code and --version-name; refused without the keys, by
+# every command): uwrun gives them to that build's Editor alone, and BuildTools' release mode (ReleaseMode: THE
+# ONE RELEASE SWITCH) makes that one build the real game, com.lonewolf.arena, with that version and live writes on;
+# keys without a version build nothing (never a test app with the keys: a debug-key app with the real secret could
+# sign profiles). The build is never a development build; its log stays in the slot (the lines
 # uwrun prints have the keys' values blanked out) and nothing is copied back into the worktree. After the build,
 # however it ends,
 # uwrun wipes the file, its .meta and the build files made from it (Library/ScriptAssemblies, Library/Bee, Temp,
@@ -98,6 +103,18 @@
 # builds it has the dead ones too. The one exception is a person's, for one run: `uwrun test` with
 # LW_LIVE_STATUS=1 lets Tests/Net/Http/LiveStatusTests name the live server in-process, past this check, and ask
 # it for GET /v1/status (read only); uwrun says so when it is set. No gate, script or agent sets it.
+# THE SERVER'S CODE (sp-release). A slot holds only the project, so the suites that run the server's code with node
+# (the local match stack, the WA1 check: Tests/Server/ServerCode.cs) would find none there: `uwrun test` gives its
+# Editor LW_SERVER_CODE, the worktree's LoneWolfArena/server (read only; the node scripts run from the worktree's
+# Goldens beside it, on 127.0.0.1 alone), unless the caller names one; the other commands never pass it on.
+# THE LIVE-TEST BUILD (sp-release; plan S28). The one marked test APK that may talk to the live server within
+# WolfArena.Server.LiveTestBuild's rules: Tools/build_apk.sh --live-test --accounts <ids> gives `uwrun apk <worktree>
+# <out.apk>` (that command only, for the game: never the goldens APK, a fast test APK or a release; every other
+# command refuses it) the build's test accounts as UW_LIVE_TEST_ACCOUNTS (1 to 4 account ids of 32 lower-case hex
+# digits, joined by commas). uwrun gives them to that build's Editor alone, as WA_LIVE_TEST_ACCOUNTS (a caller's
+# WA_LIVE_TEST_ACCOUNTS never reaches an Editor), and BuildTools' release mode (ReleaseMode) makes that one build the
+# live-test build: the test app's package and Unity's debug key, the version name BuildInfo.UnityVersionName with
+# "-LIVETEST", the live-test define, and the accounts as a text asset written into the slot for that build only.
 # A run needs room: a slot's Library, an IL2CPP build and Gradle's caches take gigabytes, and a full disk
 # breaks the work of every lane on the machine (the Godot lanes' too). A run does not start (exit 3) while
 # a disk it writes to (the slots, the Gradle home, the worktree, an APK's folder) has less than
@@ -185,9 +202,20 @@ export DO_NOT_TRACK=1 UNITY_NO_BANNER=1 UNITY_NON_INTERACTIVE=1
 # on (read_release_keys reads and closes it); a keys FILE (UW_RELEASE_KEYS, an older build_apk.sh's) is refused.
 RELEASE_FD="${UW_RELEASE_KEYS_FD:-}"
 OLD_RELEASE_KEYS="${UW_RELEASE_KEYS:-}"
+# (the release's version comes with its keys alone, and reaches that build's Editor alone: BuildTools' ReleaseMode)
+RELEASE_CODE="${WA_RELEASE_VERSION_CODE-}"
+RELEASE_NAME="${WA_RELEASE_VERSION_NAME-}"
+RELEASE_VERSION_GIVEN="${WA_RELEASE_VERSION_CODE+x}${WA_RELEASE_VERSION_NAME+x}"
 unset WA_KEYSTORE WA_KEY_ALIAS WA_KEY_PASS_FILE LW_KEYSTORE LW_KEY_PASS LW_KEY_DIR LW_KEY_ALIAS LW_EXTRA_SIGNERS \
-  LW_SAVE_SECRET UW_RELEASE_KEYS UW_RELEASE_KEYS_FD UW_RUN_SLOT_DIR UW_RUN_TOKEN
+  LW_SAVE_SECRET UW_RELEASE_KEYS UW_RELEASE_KEYS_FD UW_RUN_SLOT_DIR UW_RUN_TOKEN WA_RELEASE_VERSION_CODE \
+  WA_RELEASE_VERSION_NAME
+# [sp-release] (THE LIVE-TEST BUILD's accounts: build_apk.sh --live-test's, for `uwrun apk` alone; its Editor gets them as
+# WA_LIVE_TEST_ACCOUNTS from uwrun, never from a caller)
+LIVE_TEST_ACCOUNTS="${UW_LIVE_TEST_ACCOUNTS-}"
+LIVE_TEST_GIVEN="${UW_LIVE_TEST_ACCOUNTS+x}"
+unset UW_LIVE_TEST_ACCOUNTS WA_LIVE_TEST_ACCOUNTS
 RELEASE_PACKAGE="com.lonewolf.arena"
+TEST_PACKAGE="com.lonewolf.arena.unity"   # (the package of every project, the release's too: ProjectSetup.AndroidId)
 KEYS_FILE="Assets/WolfArena/Scripts/App/BuildKeys.Release.cs"   # (in a slot only, for a release build)
 KEYS_NAME="${KEYS_FILE##*/}"   # (no file of this name, nor its .meta, in a worktree's project: in any folder)
 RELEASE_TEXT=""   # (a release build's keys, read from build_apk.sh's pipe; written only into the slot)
@@ -605,7 +633,7 @@ SHOT_CONFIG=""   # (Unity's per-user config folder: the game's files of a shot a
 SHOT_SIZES=""    # (Unity's per-user file of the game view's sizes, which a shot's Editor writes)
 SHOT_TURN=0      # (1 while this run holds the shot lock: shot_turn)
 RELEASE_RUN=0    # (1 once a release build's keys may be in the slot: THE RELEASE FENCE)
-KIND=""          # (an APK build's kind: game, goldens, fast or release; in the run log)
+KIND=""          # (an APK build's kind: game, goldens, fast, release or livetest; in the run log)
 START_EDITORS="" # (the Unity Editors running, the other slots' runs (those still starting), the memory available
 START_OTHERS=""  # and the seconds waited (for its turn too) as the run took its slot; the memory available as its
 START_YOUNG=""   # command ended: the run log)
@@ -1541,6 +1569,15 @@ if [ -n "$RELEASE_FD" ] && [ "$CMD" != apk ]; then
   say "UW_RELEASE_KEYS_FD is only for the release APK build (Tools/build_apk.sh --release runs uwrun apk), not uwrun ${CMD:-}"
   exit 2
 fi
+if [ -n "$RELEASE_VERSION_GIVEN" ] && [ -z "$RELEASE_FD" ]; then
+  say "WA_RELEASE_VERSION_CODE / WA_RELEASE_VERSION_NAME come only with the release keys (Tools/build_apk.sh --release"
+  say "  --version-code <n> --version-name <x.y.z>): unset them for uwrun ${CMD:-}"
+  exit 2
+fi
+if [ -n "$LIVE_TEST_GIVEN" ] && [ "$CMD" != apk ]; then   # [sp-release]
+  say "UW_LIVE_TEST_ACCOUNTS is only for the live-test APK build (Tools/build_apk.sh --live-test runs uwrun apk), not uwrun ${CMD:-}"
+  exit 2
+fi
 
 # THE DEAD SERVERS: the game's server and relay of a run that starts an Editor, on this machine only.
 DEAD_SERVER_URL="http://127.0.0.1:9"
@@ -1566,6 +1603,8 @@ case "$CMD" in
       say "LW_MQTT_URL is not a relay on this machine: an Editor run talks only to ws(s)://127.0.0.1, localhost or [::1] (a port and a path or none), never to a live relay (the owner's rule: local runs never touch the live servers). Unset it (uwrun then gives the Editor $DEAD_RELAY_URL, where nothing listens) or name your local relay; nothing started"
       exit 2
     fi
+    # (the server's code for the node suites: a test run's alone, set once the run has its worktree) [sp-release]
+    [ "$CMD" = test ] || unset LW_SERVER_CODE
     # (a person's opt-in for one run: LiveStatusTests name the live server in-process, past the check above)
     if [ "$CMD" = test ] && [ "${LW_LIVE_STATUS:-}" = 1 ]; then
       say "LW_LIVE_STATUS=1: LiveStatusTests ask the live server for GET /v1/status (read only), on purpose: the one call of this run that leaves the machine; unset it unless you mean that"
@@ -1605,6 +1644,10 @@ case "$CMD" in
     mode="$(tr 'A-Z' 'a-z' <<< "${2:-editmode}")"
     case "$mode" in editmode) platform=EditMode ;; playmode) platform=PlayMode ;; *) usage ;; esac
     prepare "$1"
+    # (THE SERVER'S CODE: the worktree's, for the node suites, unless the caller named one) [sp-release]
+    if [ -z "${LW_SERVER_CODE:-}" ] && [ -f "$PROJECT/../server/src/index.js" ]; then
+      LW_SERVER_CODE="$(cd "$PROJECT/../server" && pwd -P)" && export LW_SERVER_CODE
+    fi
     LOG="$SLOT_DIR/Logs/uwrun-test.log"
     rm -f "$LOG"
     XML="$SLOT_DIR/Logs/uwrun-test-results.xml"
@@ -1669,6 +1712,22 @@ PY
     [ -x "$UNITY_CLI" ] || fail_setup "no Unity CLI at $UNITY_CLI"
     RUN_DISKS=("${UW_GRADLE_HOME:-$UW_SLOT_DIR/gradle}" "$(dirname "$out")")
     locate "$1"
+    if [ -n "$LIVE_TEST_GIVEN" ]; then
+      # [sp-release] THE LIVE-TEST BUILD: the game's full build alone, never a release (before the keys' pipe is read)
+      case "$kind" in
+        goldens) say "UW_LIVE_TEST_ACCOUNTS is for the game's live-test build only, never the goldens APK"; exit 2 ;;
+        fast) say "UW_LIVE_TEST_ACCOUNTS is for the game's full live-test build only, never a fast test APK"; exit 2 ;;
+      esac
+      if [ -n "$RELEASE_FD" ]; then
+        say "UW_LIVE_TEST_ACCOUNTS: a live-test build is never a release (UW_RELEASE_KEYS_FD): nothing built"
+        exit 2
+      fi
+      if ! [[ "$LIVE_TEST_ACCOUNTS" =~ ^[0-9a-f]{32}(,[0-9a-f]{32}){0,3}$ ]]; then
+        say "UW_LIVE_TEST_ACCOUNTS must be 1 to 4 account ids (32 lower-case hex digits each) joined by commas: nothing built"
+        exit 2
+      fi
+      KIND=livetest
+    fi
     if [ -n "$RELEASE_FD" ]; then
       # THE RELEASE FENCE: the keys as build_apk.sh gives them, for the real game's build only (checked here
       # before the wait for a slot, and again in the slot once the mirror is there).
@@ -1679,9 +1738,19 @@ PY
       read_release_keys || exit 2
       mapfile -t REDACT < <(printf '%s\n' "$RELEASE_VALUES")
       RELEASE_VALUES=""
+      # (the release's version with the keys, as build_apk.sh checked it against BuildInfo.cs; ReleaseMode checks
+      # it once more: without it the keys would build nothing)
+      if ! [[ "$RELEASE_CODE" =~ ^[1-9][0-9]{0,6}$ ]] \
+        || ! [[ "$RELEASE_NAME" =~ ^(0|[1-9][0-9]{0,3})(\.(0|[1-9][0-9]{0,3})){1,3}$ ]]; then
+        say "UW_RELEASE_KEYS_FD: the release's version comes with the keys (WA_RELEASE_VERSION_CODE: its Android"
+        say "  versionCode; WA_RELEASE_VERSION_NAME: 2 to 4 numbers; Tools/build_apk.sh --release --version-code <n>"
+        say "  --version-name <x.y.z>): nothing built"
+        exit 2
+      fi
       package="$(project_package "$PROJECT")"
-      if [ "$package" != "$RELEASE_PACKAGE" ]; then
-        say "UW_RELEASE_KEYS_FD: the release keys go only into a build of $RELEASE_PACKAGE; $PROJECT builds '${package:-?}': nothing built"
+      if [ "$package" != "$TEST_PACKAGE" ]; then
+        say "UW_RELEASE_KEYS_FD: the release is built from the test app's project ($TEST_PACKAGE; BuildTools makes that"
+        say "  one build $RELEASE_PACKAGE); $PROJECT builds '${package:-?}': nothing built"
         exit 2
       fi
       KIND=release
@@ -1700,8 +1769,9 @@ PY
     KEPT=""
     if [ -n "$RELEASE_FD" ]; then
       package="$(project_package "$SLOT_DIR")"
-      if [ "$package" != "$RELEASE_PACKAGE" ]; then
-        say "UW_RELEASE_KEYS_FD: the release keys go only into a build of $RELEASE_PACKAGE; slot $SLOT's project builds '${package:-?}': nothing built"
+      if [ "$package" != "$TEST_PACKAGE" ]; then
+        say "UW_RELEASE_KEYS_FD: the release is built from the test app's project ($TEST_PACKAGE); slot $SLOT's project"
+        say "  builds '${package:-?}': nothing built"
         exit 2
       fi
       # (a slot is no git work tree: the keys file there must be out of every repository's reach)
@@ -1716,9 +1786,11 @@ PY
       (umask 077 && printf '%s' "$RELEASE_TEXT" > "$SLOT_DIR/$KEYS_FILE") || fail_setup "could not put the release keys into slot $SLOT"
       RELEASE_TEXT=""
       unset WA_DEVELOPMENT           # (a release is never a development build)
+      # (with the keys in the slot's project, the version makes this build the release: BuildTools' ReleaseMode)
+      export WA_RELEASE_VERSION_CODE="$RELEASE_CODE" WA_RELEASE_VERSION_NAME="$RELEASE_NAME"
       rm -f -- "${PROJECT:?}/Logs/uwrun-apk.log"   # (an earlier build's log copy is not this build's)
       KEPT="none (a release build's log stays in its slot and is wiped with its build files)"
-      say "release build: the keys are in slot $SLOT for this build only (wiped after it); no development build"
+      say "release build of $RELEASE_PACKAGE $RELEASE_NAME (versionCode $RELEASE_CODE): the keys are in slot $SLOT for this build only (wiped after it); no development build"
     fi
     gradle_setup
     # (Gradle's heap: BuildTools sets Unity's setting, which every Editor of the user shares, for every build: never
@@ -1727,6 +1799,9 @@ PY
     [ "$GRADLE_HEAP_MB" != 0 ] || WA_GRADLE_HEAP_MB=4096
     # (a fast test APK: BuildTools sets its settings in the slot for this build only)
     [ "$kind" != fast ] || export WA_FAST=1
+    # (the live-test build's accounts, to this build's Editor alone: BuildTools' ReleaseMode makes it the live-test
+    # build and writes them into the slot for this build only) [sp-release]
+    [ -z "$LIVE_TEST_GIVEN" ] || export WA_LIVE_TEST_ACCOUNTS="$LIVE_TEST_ACCOUNTS"
     LOG="$SLOT_DIR/Logs/uwrun-apk.log"
     rm -f "$LOG"
     built="$SLOT_DIR/Builds/WolfArena.apk"
@@ -1777,7 +1852,7 @@ PY
       say "apk FAILED: the release build's files in slot $SLOT could not all be wiped (above): no APK delivered"
       exit 1
     fi
-    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s$([ "$kind" = goldens ] && echo ', goldens: com.lonewolf.arena.unity.goldens')$fastnote$([ "$RELEASE_RUN" = 1 ] && echo ", release build: its keys and build files wiped in slot $SLOT")); log: $KEPT"
+    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s$([ "$kind" = goldens ] && echo ', goldens: com.lonewolf.arena.unity.goldens')$fastnote$([ "$RELEASE_RUN" = 1 ] && echo ", release build: its keys and build files wiped in slot $SLOT")$([ -n "$LIVE_TEST_GIVEN" ] && echo ", live-test build: TEST BUILD - NOT FOR PLAYERS")); log: $KEPT"
     exit 0
     ;;
   shot)

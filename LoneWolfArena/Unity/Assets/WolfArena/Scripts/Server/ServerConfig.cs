@@ -1,4 +1,5 @@
 using System;
+using WolfArena.Core;
 
 namespace WolfArena.Server
 {
@@ -30,26 +31,73 @@ namespace WolfArena.Server
         /// <summary>
         /// PLAN 2.6, the live account budget: every hello may make an account, the live server takes at most
         /// max_accounts of them (100 now) and keeps real players' coins. While this is false (every dev and test
-        /// build: no file in git sets it true; the switch-over's release turns it on) the live server gets nothing
-        /// but GET /v1/status: every other call of ServerApi's queue (every POST, the restore calls, the signed
-        /// GETs) is answered "net" at once and never sent (MaySend), as when the server cannot be reached. A test
-        /// server (LW_SERVER_URL: the mock, wrangler dev --local; without one, outside a player build, DeadUrl, where
-        /// every call fails) gets every call.
+        /// build, the Unity Editor, dotnet and every test) the live server gets nothing but GET /v1/status: every
+        /// other call of ServerApi's queue (every POST, the restore calls, the signed GETs) is answered "net" at once
+        /// and never sent (MaySend), as when the server cannot be reached. A test server (LW_SERVER_URL: the mock,
+        /// wrangler dev --local; without one, outside a player build, DeadUrl, where every call fails) gets every call.
+        /// It is true ONLY in a release build: the scripting define BuildInfo.LiveWritesDefine (WA_LIVE_WRITES), which
+        /// the release mode alone sets, for the player scripts of the one build Tools/build_apk.sh --release makes
+        /// (WolfArena.EditorTools.ReleaseMode; Tools/check_project.py refuses the define anywhere else). Tests: the
+        /// Server tests (false in every run of theirs), Dotnet/WolfArena.PlayerBuild.Tests (false in a player build
+        /// without the define) and Dotnet/WolfArena.ReleaseBuild.Tests (true with it).
         /// </summary>
+#if WA_LIVE_WRITES
+        public const bool LiveWrites = true;
+#else
         public const bool LiveWrites = false;
+#endif
+
+        /// <summary>
+        /// THE LIVE-TEST BUILD (plan S28; LiveTestBuild, the sp-release lane): the one marked test APK that may talk to
+        /// the live wa-api within LiveTestBuild's rules (its calls, the test accounts it names, no money, no quick
+        /// match). True ONLY under the scripting define BuildInfo.LiveTestDefine (WA_LIVE_TEST), which the release mode
+        /// sets for the one build Tools/build_apk.sh --live-test asks for (never with the release keys:
+        /// WolfArena.EditorTools.ReleaseMode); Tools/check_project.py refuses the define anywhere else. LiveWrites stays
+        /// false in it. Tests: Tests/Server/LiveTestBuildTests.cs (false in every run of theirs) and
+        /// Dotnet/WolfArena.LiveTestBuild.Tests (true with the define) [sp-release].
+        /// </summary>
+#if WA_LIVE_TEST
+        public const bool LiveTest = true;
+#else
+        public const bool LiveTest = false;
+#endif
 
         static readonly char[] UrlEnds = { '/', '?', '#' };
 
         /// <summary>
         /// Whether a call (its method and its path from /v1 on) may leave this build for the server at `baseUrl`:
-        /// any call while LiveWrites is on or to a test server (IsTestServer), else only GET /v1/status.
+        /// any call while LiveWrites is on or to a test server (IsTestServer), else only GET /v1/status, and in a
+        /// live-test build (LiveTest) the calls on its list (LiveTestBuild.PathAllowed; MaySendCall reads the rest).
         /// </summary>
-        public static bool MaySend(string method, string path, string baseUrl)
+        public static bool MaySend(string method, string path, string baseUrl) => MaySendIn(LiveWrites, LiveTest, method, path, baseUrl);
+
+        /// <summary>MaySend in a build whose two switches are `liveWrites` and `liveTest` (the tests give both).</summary>
+        public static bool MaySendIn(bool liveWrites, bool liveTest, string method, string path, string baseUrl)
         {
-            bool live = LiveWrites;
-            if (live || IsTestServer(baseUrl))
+            if (liveWrites || IsTestServer(baseUrl))
                 return true;
-            return method == "GET" && path == StatusPath;
+            if (method == "GET" && path == StatusPath)
+                return true;
+            return liveTest && LiveTestBuild.PathAllowed(method, path);
+        }
+
+        /// <summary>
+        /// MaySend for one call as ServerApi's queue sends it, with its JSON body (null for a GET) and the phone's
+        /// account id ("" none yet), which a live-test build's rules read too (LiveTestBuild.Refusal: the test
+        /// accounts, a custom room's ticket only). Every other build: MaySend.
+        /// </summary>
+        public static bool MaySendCall(string method, string path, string baseUrl, GDict body, string accountId) =>
+            MaySendCallIn(LiveWrites, LiveTest, method, path, baseUrl, body, accountId);
+
+        /// <summary>MaySendCall in a build whose two switches are `liveWrites` and `liveTest` (the tests give both).</summary>
+        public static bool MaySendCallIn(bool liveWrites, bool liveTest, string method, string path, string baseUrl, GDict body,
+            string accountId)
+        {
+            if (liveWrites || IsTestServer(baseUrl))
+                return true;
+            if (method == "GET" && path == StatusPath)
+                return true;
+            return liveTest && LiveTestBuild.Refusal(method, path, body, accountId).Length == 0;
         }
 
         /// <summary>
@@ -200,8 +248,8 @@ namespace WolfArena.Server
 
         /// <summary>
         /// LiveWrites' gate for crash reports, as MaySend's for wa-api: a report leaves this build for `target`
-        /// (DiagTarget) only while LiveWrites is on (the live wa-diag gets player reports from the switch-over's
-        /// release on) or when `target` is a test server; never for "".
+        /// (DiagTarget) only while LiveWrites is on (a release build: the live wa-diag gets player reports from the
+        /// switch-over's release on) or when `target` is a test server; never for "".
         /// </summary>
         public static bool MayDiag(string target)
         {

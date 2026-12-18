@@ -2,6 +2,7 @@
 # it is ported and where. When the pin moves: merge ulane/core, port what changed in these files, regenerate the
 # goldens whose sources changed (Goldens/Save/manifest.json lists them with their SHA-256), update these lines.
 scripts/character_model.gd 19eeff1 86556a7   SaveTables: BUNDLE_INFO ids (BUNDLE_INFO_IDS), bundle_info(id).id (BundleInfoId), OUTLINE_COLORS
+scripts/character_model.gd 524c5cd 6103cac   sp-fixnow (R6-2, the wardrobe save): BUNDLE_INFO's ids past the pin, blaze, phantom and strike after the first six (SaveTables.BUNDLE_INFO_IDS has all nine, so a saved BLAZE RUNNER, VOID PHANTOM or GOLD STRIKE is kept at the next start and their portraits are profile pictures). Golden: Goldens/Save/wardrobe_save.json and wardrobe/ (Goldens/Save/make_wardrobe_save.gd, Godot 4.7.2, game.gd, guard.gd and character_model.gd at 524c5cd; save_tables.json keeps the pin's six). Tests: Tests/Save/WardrobeSaveTests.cs (Golden), Tests/Core.Rules/SaveTables/SaveTablesTests.cs, Tests/Save/ProfileRulesTests.cs
 scripts/lobby_profile.gd 19eeff1 fb35d02   SaveTables: AVATAR_NAMES
 scripts/weapons.gd 19eeff1 2657aef   SaveTables: PICKABLE, DEFAULT_PICK
 scripts/hud.gd 19eeff1 6c947f8   SaveTables: LEFT_FIRE_OFF
@@ -48,6 +49,7 @@ autoload/game.gd 19eeff1 ab0fb96   Save/GameState.cs: every constant (FOLD too).
     the autotest mode (_load_json and _save_json skip the files). What the carry-over rules add (below):
     ProfileVerified, ProfileToShare, LevelOf, AfterDeleteMyData, CarryOver.EraseCopies, CarryOver.EraseSnapshot
     (with ISnapshotKeeper)
+autoload/game.gd 524c5cd a3307ce   sp-fixnow (R6-2, the wardrobe save): LOBBY_POSES with "random" (RANDOM, 1.14) and its doc, DEFAULT_PROFILE's lobby_pose line (Save/GameState.cs: LOBBY_POSES; WardrobeRules.LOBBY_POSES and VICTORY_POSES are GameState's lists now: one list), so a saved RANDOM is kept at the next start; _sanitize_profile, avatar_ids, save_profile and _load_profile on the wardrobe's choices against Goldens/Save/wardrobe_save.json (make_wardrobe_save.gd: Tests/Save/WardrobeSaveTests.cs, Golden). The rest of game.gd stays at the pin (SettingsConstantsTests reads LOBBY_POSES from wardrobe_save.json, every other constant from game_constants.json)
 scripts/device_restore.gd 19eeff1 93d2704   App/Platform/Platform.cs: per_app_ids (PerAppIds: the package manager has
     canRequestPackageInstalls, Android 8 and newer) and the system calls of phone_id and looks_emulated
     (OS.get_unique_id, OS.get_model_name, Engine.get_architecture_name: UniqueId, Model, ArchitectureName); the rest
@@ -164,7 +166,8 @@ tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_b
 # version's files migrated; saves cut short between write_json's renames): settings.json, profile.json (signed by
 # Guard keyed for make_save.gd's test device, "test-device-0001" and "dev") and hud_layout.json (GameState.WriteJson
 # of layouts in the HUD editor's form, and of one as read_json reads it), with their .bak and .tmp.
-# Goldens/Save/read_from_unity.gd (Godot 4.7.2; game.gd, guard.gd and hud_layout.gd at the pin 19eeff1) runs game.gd
+# Goldens/Save/read_from_unity.gd (Godot 4.7.2; game.gd, guard.gd and hud_layout.gd at the pin 19eeff1; since the
+# settings v12 port at 09a26717, the game at 1.14.1: sp-release, unity_only.txt) runs game.gd
 # _ready's loads on each phone (_apply_saved_settings(_load_json(SETTINGS_PATH)), _load_profile, _load_json(HUD_PATH)
 # and HudLayout.current()), then Godot's own saves of what it holds, into from_unity/read_by_godot.json.
 # Tests/Save/FromUnityTests (a golden suite): the folder is what this build writes, byte for byte, in both cultures;

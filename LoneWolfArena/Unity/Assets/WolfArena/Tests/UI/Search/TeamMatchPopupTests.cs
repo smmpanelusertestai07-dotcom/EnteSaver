@@ -31,6 +31,7 @@ namespace WolfArena.UI.Tests
             fill = new FillSeconds("3");
             Services.Reset();
             Searches.ResetForTests();
+            BanNotice.ResetForTests();
             fonts = new UiFonts();
             Services.Register<IUiFonts>(fonts);
             Services.Register<IAudio>(new FakeAudio());
@@ -43,6 +44,7 @@ namespace WolfArena.UI.Tests
         [TearDown]
         public void TearDown()
         {
+            BanNotice.ResetForTests();
             Searches.ResetForTests();
             Services.Reset();
             fonts.Dispose();
@@ -224,6 +226,26 @@ namespace WolfArena.UI.Tests
             Assert.That(Text("TeamStatus"), Is.EqualTo("NO MATCH"));
             Assert.That(Text("TeamNote"), Is.EqualTo(ServerApi.ErrText("bad")));
             Assert.That(Caption(CancelButton), Is.EqualTo("OK"));
+            Assert.That(BanNotice.Current, Is.Null, "no ban notice for another error");
+        }
+
+        [Test]
+        public void ABanEndsItAndTheBanNoticeSaysWhy()
+        {
+            var p = new TeamMatchPopup(desk.NewSearch());
+            p.Open(lobby, game, 2);
+            var d = new GDict();
+            d["until"] = 1796000000L;
+            d["level"] = 2L;
+            d["reason"] = "leaving";
+            desk.Fail("banned", d);
+            Assert.That(Text("TeamStatus"), Is.EqualTo("NO MATCH"));
+            Assert.That(Text("TeamNote"), Is.EqualTo(Searches.BannedText(1796000000L)), "the popup's short line");
+            BanNotice n = BanNotice.Current;
+            Assert.That(n, Is.Not.Null);
+            Assert.That((n.UntilS, n.Level, n.Reason), Is.EqualTo((1796000000L, 2L, "leaving")));
+            Assert.That(n.Why.text, Is.EqualTo(BanWords.Why("leaving")));
+            Assert.That(lobby.Root[lobby.Root.childCount - 1], Is.SameAs(n), "over the popup");
         }
 
         [Test]

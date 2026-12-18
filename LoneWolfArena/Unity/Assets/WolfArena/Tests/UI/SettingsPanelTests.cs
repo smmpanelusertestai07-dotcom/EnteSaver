@@ -130,6 +130,7 @@ namespace WolfArena.UI.Tests
             Services.Register<IPlatform>(platform);
             Services.Register<AutoGraphics>(auto);
             UiKit.MarginsForTest = new Vector2(-1f, -1f);
+            CoinsPage.PaidCustomShown = () => true;     // [sp-coins] the paid rooms shown (W03): ONLINE's rows as Godot's
             changes = 0;
             game.SettingsChanged += Count;
         }
@@ -138,6 +139,7 @@ namespace WolfArena.UI.Tests
         public void DropTheServices()
         {
             game.SettingsChanged -= Count;
+            CoinsPage.PaidCustomShown = null;           // [sp-coins]
             CarryOver.ResetForTests();
             Services.Reset();
             fonts.Dispose();
@@ -199,7 +201,7 @@ namespace WolfArena.UI.Tests
         const int HIT_FEEDBACK_PAGE = 9;
 
         /// <summary>game.gd 1.14 REMOVED_V12: the hit settings of v11 that no page shows any more (the hit look is fixed).
-        /// GameState (the data lane's) keeps them until its settings v12.</summary>
+        /// GameState's settings v12 dropped them too (GameState.REMOVED_V12) [sp-release].</summary>
         static readonly string[] REMOVED_V12 =
         {
             "hit_ring", "enemy_outline", "outline_color", "hit_marker", "hit_marker_color", "headshot_color", "hit_sound",
@@ -396,7 +398,14 @@ namespace WolfArena.UI.Tests
         {
             var ctx = Context();
             var defaults = Golden.Obj(ctx["DEFAULT_SETTINGS"]);
-            Assert.That(GameState.DEFAULT_SETTINGS.Keys, Is.EquivalentTo(defaults.Keys), "DEFAULT_SETTINGS' keys");
+            // (the golden's are v11's: settings v12 has them without the fixed hit look's ten, REMOVED_V12; the whole of
+            // v12's DEFAULT_SETTINGS is game.gd 1.14's: SettingsConstantsTests) [sp-release]
+            var v12Keys = new List<string>();
+            foreach (string k in defaults.Keys)
+                if (Array.IndexOf(REMOVED_V12, k) < 0)
+                    v12Keys.Add(k);
+            Assert.That(GameState.REMOVED_V12, Is.EquivalentTo(REMOVED_V12), "GameState.REMOVED_V12 is game.gd 1.14's");
+            Assert.That(GameState.DEFAULT_SETTINGS.Keys, Is.EquivalentTo(v12Keys), "DEFAULT_SETTINGS' keys (v11's without REMOVED_V12)");
             AssertStrings(GameState.GRAPHICS_NAMES, ctx["GRAPHICS_NAMES"], "GRAPHICS_NAMES");
             var fps = Golden.List(ctx["FPS_OPTIONS"]);
             Assert.That(GameState.FPS_OPTIONS.Count, Is.EqualTo(fps.Count), "FPS_OPTIONS");
@@ -1863,6 +1872,41 @@ namespace WolfArena.UI.Tests
             Assert.That(game.Settings["direct_connect"], Is.EqualTo(false));
         }
 
+        /// <summary>[sp-coins] Not as Godot (the owner's rule W03: a money part switched off is hidden, not greyed): ONLINE's
+        /// "Paid challenge invites" row (settings_online.gd's paid_invites) shows only while the paid rooms do
+        /// (CoinsPopups.PaidInvitesShown: CoinsPage.PaidCustomShown, which App's RoomsIntegration sets); hidden, the rows
+        /// around it keep Godot's order, and paid_invites stays a setting that ONLINE's RESET puts back.</summary>
+        [Test]
+        public void ThePaidInvitesRowShowsOnlyWhileThePaidRoomsDo()
+        {
+            foreach (System.Func<bool> sw in new System.Func<bool>[] { null, () => false })
+            {
+                CoinsPage.PaidCustomShown = sw;
+                var p = Open();
+                Button(p, "Menu_ONLINE").EmitPressed();
+                Assert.That(p.Q("Toggle_paid_invites"), Is.Null, "hidden while the paid rooms are (switch " + (sw == null ? "unset" : "off") + ")");
+                var titles = new List<string>();
+                for (int i = 0; i < p.Body.childCount; i++)
+                {
+                    var labels = p.Body[i].Query<Label>().ToList();
+                    if (labels.Count > 0)
+                        titles.Add(labels[0].text);
+                }
+                Assert.That(titles, Has.No.Member("Paid challenge invites"));
+                int requests = titles.IndexOf("Friend requests");
+                Assert.That(requests, Is.GreaterThan(0));
+                Assert.That(titles[requests + 1], Is.EqualTo("Vibration out of a match"), "the next row moves up");
+                game.Settings["paid_invites"] = false;
+                p.AskReset();
+                Button(p.Question, "ConfirmOk").EmitPressed();
+                Assert.That(game.Settings["paid_invites"], Is.EqualTo(true), "RESET still puts the hidden setting back");
+            }
+            CoinsPage.PaidCustomShown = () => true;
+            var shown = Open();
+            Button(shown, "Menu_ONLINE").EmitPressed();
+            Assert.That(shown.Q("Toggle_paid_invites"), Is.Not.Null, "the paid rooms show: the row as Godot's");
+        }
+
         /// <summary>ONLINE's RESET (settings_panel.gd TAB_KEYS[4]): asks first, then puts its eight settings back to their
         /// defaults and no other setting; the page shows them again; the settings are written a moment later.</summary>
         [Test]
@@ -2011,6 +2055,31 @@ namespace WolfArena.UI.Tests
             Assert.That(flow.Calls, Is.EqualTo(new[] { "goto_hud_editor" }), "the HUD editor's scene");
             Assert.That(GV.Int(SavedSettings()["sens_general"]), Is.EqualTo(60L), "the settings saved first");
             Assert.That(changes, Is.EqualTo(2));
+        }
+
+        /// <summary>settings_panel.gd _process: "The HUD page's picture follows a layout saved while it shows (the editor
+        /// over a match)": a Game.hud_layout that is not the one it was drawn with (is_same: the HUD editor's save, DELETE
+        /// MY DATA's {}) draws it again, once; with no picture nothing is drawn.</summary>
+        [Test]
+        public void TheHudPictureFollowsALayoutSavedWhileItShows()
+        {
+            var p = Open();
+            p.ShowTab(6);
+            Assert.That(p.HudTile, Is.Not.Null);
+            p.Process(0.016);
+            Assert.That(p.HudTileRedraws, Is.EqualTo(0), "drawn with the layout it has");
+            game.SaveHudLayout(HudLayout.ToSave(HudLayout.Current(new GDict())));
+            p.Process(0.016);
+            Assert.That(p.HudTileRedraws, Is.EqualTo(1), "a save: drawn again");
+            p.Process(0.016);
+            Assert.That(p.HudTileRedraws, Is.EqualTo(1), "once");
+            game.HudLayout = new GDict();
+            p.Process(0.016);
+            Assert.That(p.HudTileRedraws, Is.EqualTo(2), "DELETE MY DATA's");
+            p.ShowTab(0);
+            game.HudLayout = new GDict();
+            p.Process(0.016);
+            Assert.That(p.HudTileRedraws, Is.EqualTo(2), "no picture: nothing to draw");
         }
 
         /// <summary>make_ui.gd's hud_tile_draw: the HUD page's tile drawn at its size (the page opened on a 1280 x 720
@@ -2603,6 +2672,17 @@ namespace WolfArena.UI.Tests
             UiLayout.SetVisible(popup, false);
             Assert.That(p.Covered(), Is.False, "a hidden one does not cover it");
             popup.RemoveFromHierarchy();
+            // a Godot CanvasLayer kept as a later child (the lobby's SearchLayer) is no Control on top of it
+            var layer = new VisualElement { name = "SearchLayer" };
+            UiLayout.MarkCanvasLayer(layer);
+            lobby.Add(layer);
+            Assert.That(UiLayout.IsCanvasLayer(layer) && !UiLayout.IsCanvasLayer(popup), Is.True);
+            Assert.That(p.Covered(), Is.False, "a canvas layer covers no panel");
+            UiLayout.SetVisible(popup, true);
+            lobby.Add(popup);
+            Assert.That(p.Covered(), Is.True, "a popup still does, the layer before or after it");
+            popup.RemoveFromHierarchy();
+            layer.RemoveFromHierarchy();
             // a task that must not be left halfway (DELETE MY DATA)
             p.Busy = true;
             p.GoBack();

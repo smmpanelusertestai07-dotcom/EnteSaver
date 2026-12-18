@@ -25,6 +25,12 @@
 // attachment (as its account id and subscriptions: a hub that hibernates goes on from there) and
 // writes it down in the hub's own SQLite (table budget) every so often and when it closes.
 //
+// Two checks, each only while its runtime setting is on (both off by default; SERVER.txt THE RELAY):
+//   relay_exact_subs (audit D1): a filter with a wildcard the games never use gets SUBACK 0x80
+//     (mqtt.js gamesWildcard).
+//   relay_replay_check (audit D3): a login whose signed ts was used before by that account, or is
+//     more than REPLAY_SLACK older than its newest login, gets CONNACK 5 (fresh; table logins).
+//
 // Retention (alarm, every PRUNE_EVERY): a chat line (fm/) older than the runtime setting
 // chat_keep_h, any other retained message older than KEEP_MAX, and every retained message of an
 // account that is gone or closed are deleted; sockets of such accounts and sockets that never
@@ -38,6 +44,8 @@ import {
   ROOT,
   T,
   connack,
+  gamesWildcard,
+  hasWildcard,
   matches,
   mayPublish,
   maySubscribe,
@@ -78,6 +86,14 @@ export const PRUNE_EVERY = HOUR; // the retention alarm
 export const RECHECK_EVERY = 5 * 60 * 1000; // the signed-in accounts read again (while there are any)
 export const KEEP_MAX = 7 * 24 * HOUR; // cards, room cards, requests, answers
 export const CHECK_CHUNK = 400; // account ids per database query of the alarm
+// THE REPLAY CHECK (relay_replay_check): a password signs in again for CLOCK_SLACK, so a copied one
+// could sign in as its account. With the check on, the hub keeps, per account, the ts of each login
+// within REPLAY_SLACK of its newest one and that newest one's time (at: its ts, never later than
+// the hub's clock, so a phone whose clock runs ahead cannot shut its own later logins out). A ts
+// used before, or more than REPLAY_SLACK older than the newest, is refused. The game signs a new ts
+// for every login, so a phone's several sockets (MAX_CONNS_PER_ID), CONNECTs that arrive out of
+// order and a phone whose estimate of the server's clock moved back a little all still get in.
+export const REPLAY_SLACK = 5 * 60 * 1000;
 
 export const relayText = (ts) => `WA1\nRELAY\n/mqtt\n${ts}\n${EMPTY_SHA}`;
 
@@ -140,6 +156,8 @@ export function makeHub(Base) {
         // the writer's id is a retained topic's last 32 characters (mayPublish)
         sql.exec('CREATE INDEX IF NOT EXISTS retained_by ON retained (substr(topic, -32))');
         sql.exec('CREATE TABLE IF NOT EXISTS budget (id TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL) WITHOUT ROWID');
+        // THE REPLAY CHECK's logins (only while relay_replay_check is on): account, signed ts, at
+        sql.exec('CREATE TABLE IF NOT EXISTS logins (id TEXT NOT NULL, ts INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (id, ts)) WITHOUT ROWID');
         this.alarmAt = await ctx.storage.getAlarm();
         if (this.alarmAt === null) {
           this.alarmAt = Date.now() + PRUNE_EVERY;
@@ -271,7 +289,9 @@ export function makeHub(Base) {
           case T.SUBSCRIBE: {
             const s = parseSub(p.body, true);
             if (!s || !s.topics.every((t) => okTopic(t, true))) return this.drop(ws);
-            const codes = s.topics.map((t) => (maySubscribe(c.id, t) ? 0 : 0x80));
+            // (the settings only for a filter with a wildcard: read at most once every 30 s)
+            const exact = s.topics.some(hasWildcard) && (await settings(this.env, now)).relay_exact_subs === true;
+            const codes = s.topics.map((t) => (maySubscribe(c.id, t) && (!exact || gamesWildcard(c.id, t)) ? 0 : 0x80));
             const granted = s.topics.filter((t, i) => codes[i] === 0);
             for (const t of granted) if (!c.subs.includes(t)) c.subs.push(t);
             if (c.subs.length > MAX_SUBS) return this.drop(ws);
@@ -308,6 +328,7 @@ export function makeHub(Base) {
       const ts = Number(tsText);
       if (!/^[1-9][0-9]{0,15}$/.test(tsText) || !Number.isSafeInteger(ts) || Math.abs(ts - now) > CLOCK_SLACK) return null;
       if (this.spent(m.user, now)) return null; // its budget is used up for the day
+      const cfg = settings(this.env, now); // (alongside the account's row: no wait of its own; never fails)
       let a;
       try {
         a = await this.env.DB.prepare('SELECT pk FROM accounts WHERE id = ?1 AND closed = 0').bind(m.user).first();
@@ -317,10 +338,30 @@ export function makeHub(Base) {
       if (!a) return null;
       const key = await keyFor(m.user, a.pk);
       if (!key || !(await verifySig(key, relayText(tsText), m.pass.slice(dot + 1)))) return null;
+      const replay = (await cfg).relay_replay_check === true;
       // again after the waits: the account's other sockets may have used its budget up meanwhile
       // (the check above saves the database read)
       if (this.spent(m.user, Date.now())) return null;
+      if (replay && !this.fresh(m.user, ts, Date.now())) return null;
       return m.user;
+    }
+
+    // THE REPLAY CHECK: whether ts is new for the account, and if so it is kept. Run after every wait
+    // of the login and without one of its own, so two logins with one password cannot both pass.
+    fresh(id, ts, now) {
+      const sql = this.ctx.storage.sql;
+      let newest = -Infinity;
+      for (const r of sql.exec('SELECT ts, at FROM logins WHERE id = ?', id)) {
+        if (r.ts === ts) return false;
+        if (r.at > newest) newest = r.at;
+      }
+      if (ts <= newest - REPLAY_SLACK) return false;
+      const at = Math.min(ts, now);
+      const top = Math.max(newest, at);
+      sql.exec('INSERT INTO logins (id, ts, at) VALUES (?, ?, ?)', id, ts, at);
+      // (what the slack refuses anyway goes; the newest stays)
+      sql.exec('DELETE FROM logins WHERE id = ? AND ts <= ? AND at < ?', id, top - REPLAY_SLACK, top);
+      return true;
     }
 
     // The accounts' counts: built at the first need after the hub woke, from what the open sockets
@@ -567,6 +608,8 @@ export function makeHub(Base) {
       // the budgets of the days before
       const today = istDay(now);
       sql.exec('DELETE FROM budget WHERE day < ?', today);
+      // logins whose ts the clock check refuses anyway (THE REPLAY CHECK)
+      sql.exec('DELETE FROM logins WHERE ts < ?', now - CLOCK_SLACK);
       for (const [id, b] of this.budget ?? []) if (b.day < today) this.budget.delete(id);
       // whose: the retained topics' accounts and the signed-in sockets' accounts
       const topics = new Map(); // topic -> its ids (null: nothing may keep it)

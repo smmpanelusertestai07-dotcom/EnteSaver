@@ -643,3 +643,138 @@ test('gift rules: old rows get gift_block 0; 4 is refused; gift_backs refuses am
   assert.deepEqual(tx.filter((r) => r.kind === 'gift').map((r) => [r.d, r.reason]), [[-5, 'Gift to ALPHA']]);
   audit(env);
 });
+
+// SETTLED WITH ADD (0017): one new column, pay_orders.settled (0 or 1, default 0), on lived8() with
+// every migration before it, as the deploy applies them. Every row is kept (each order settled 0),
+// nothing else changes, and the schema is the one a database made from nothing has.
+const SETTLED = MIGRATION_FILES.filter((f) => f >= '0017' && f < '0018');
+
+test('settled orders (0017): every old order gets settled 0; only 0 and 1 are taken; nothing else changes', () => {
+  clock.set(T0);
+  assert.deepEqual(SETTLED, ['0017_order_settled.sql'], 'the migration this test is about');
+  const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
+  const { DB } = lived8(a, b, c);
+  for (const f of MIGRATION_FILES.filter((x) => x > '0008' && x < SETTLED[0])) DB.db.exec(migrationSql(f));
+  const env = { DB, TEST_MODE: 'false', IP_KEY };
+  const tables = q(env, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").map((r) => r.name);
+  const before = Object.fromEntries(tables.map((t) => [t, q(env, `SELECT * FROM ${t} ORDER BY rowid`)]));
+  const objects = (db) => db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => ({ ...r }));
+  const objectsBefore = objects(DB.db);
+  assert.ok(before.pay_orders.length > 0, 'orders from before');
+
+  for (const f of SETTLED) DB.db.exec(migrationSql(f));
+
+  assert.equal(q1(env, 'PRAGMA integrity_check').integrity_check, 'ok');
+  for (const t of tables) {
+    const want = t === 'pay_orders' ? before[t].map((r) => ({ ...r, settled: 0 })) : before[t];
+    assert.deepEqual(q(env, `SELECT * FROM ${t} ORDER BY rowid`), want, `${t}: every row kept`);
+  }
+  const oid = before.pay_orders[0].oid;
+  DB.db.exec('SAVEPOINT s');
+  DB.db.prepare('UPDATE pay_orders SET settled = 1 WHERE oid = ?').run(oid);
+  DB.db.exec('ROLLBACK TO s');
+  DB.db.exec('RELEASE s');
+  for (const v of [2, -1]) assert.throws(() => DB.db.prepare('UPDATE pay_orders SET settled = ? WHERE oid = ?').run(v, oid), /CHECK/, String(v));
+  const objectsAfter = objects(DB.db);
+  for (const o of objectsBefore.filter((x) => x.name !== 'pay_orders')) assert.deepEqual(objectsAfter.find((x) => x.name === o.name), o, o.name);
+  assert.match(objectsAfter.find((x) => x.name === 'pay_orders').sql, /settled INTEGER NOT NULL DEFAULT 0 CHECK \(settled IN \(0, 1\)\)/);
+  assert.deepEqual(objectsAfter.filter((o) => !objectsBefore.some((x) => x.name === o.name)), [], 'no new table or index');
+  assert.deepEqual(schema(DB.db), schema(freshUpTo(SETTLED[0]).db), 'the same schema as a database made from nothing');
+  audit(env);
+});
+
+// THE INBOX (0018): five new tables (notes, push_devices, note_prefs, note_casts, push_runs with its
+// one row), on lived8() with every migration before it, as the deploy applies them. Every row is
+// kept, no old table or index changes, the schema is the one a database made from nothing has, and
+// the server works on it with the runtime setting `notes` off (its default).
+const INBOX = MIGRATION_FILES.filter((f) => f >= '0018' && f < '0019');
+
+test('the INBOX (0018): five new tables, push_runs with one row; every old row and object kept; the server works with notes off', async () => {
+  clock.set(T0);
+  assert.deepEqual(INBOX, ['0018_notify.sql'], 'the migration this test is about');
+  const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
+  const { DB } = lived8(a, b, c);
+  for (const f of MIGRATION_FILES.filter((x) => x > '0008' && x < INBOX[0])) DB.db.exec(migrationSql(f));
+  const env = { DB, TEST_MODE: 'false', IP_KEY };
+  const tables = q(env, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").map((r) => r.name);
+  const before = Object.fromEntries(tables.map((t) => [t, q(env, `SELECT * FROM ${t} ORDER BY rowid`)]));
+  const objects = (db) => db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => ({ ...r }));
+  const objectsBefore = objects(DB.db);
+
+  for (const f of INBOX) DB.db.exec(migrationSql(f));
+
+  assert.equal(q1(env, 'PRAGMA integrity_check').integrity_check, 'ok');
+  for (const t of tables) assert.deepEqual(q(env, `SELECT * FROM ${t} ORDER BY rowid`), before[t], `${t}: every row kept`);
+  const objectsAfter = objects(DB.db);
+  for (const o of objectsBefore) assert.deepEqual(objectsAfter.find((x) => x.name === o.name), o, o.name);
+  assert.deepEqual(
+    objectsAfter.filter((o) => !objectsBefore.some((x) => x.name === o.name)).map((o) => `${o.type} ${o.name}`).sort(),
+    ['index note_casts_live', 'index notes_due', 'index notes_pid', 'index push_devices_pid', 'index push_devices_seen', 'table note_casts', 'table note_prefs', 'table notes', 'table push_devices', 'table push_runs'],
+  );
+  assert.deepEqual(q(env, 'SELECT k, state, cleaned_day FROM push_runs'), [{ k: 1, state: 'never', cleaned_day: '' }]);
+  for (const t of ['notes', 'push_devices', 'note_prefs', 'note_casts']) assert.equal(q1(env, `SELECT COUNT(*) AS n FROM ${t}`).n, 0, t);
+  assert.throws(() => DB.db.prepare("INSERT INTO notes (pid, kind, title, body, at, push) VALUES ('x', 'paid', 't', 'b', 1, 5)").run(), /CHECK/);
+  assert.throws(() => DB.db.prepare("INSERT INTO push_devices (fid, pid, app, ver, created, seen) VALUES ('f', 'x', 'z', 1, 1, 1)").run(), /CHECK/);
+  assert.deepEqual(schema(DB.db), schema(freshUpTo(INBOX[0]).db), 'the same schema as a database made from nothing');
+  // the server on it, `notes` off, after the migrations that follow (the deploy applies every one
+  // before the Worker goes out): a hello and a lobby poll answer as before, no INBOX row written
+  for (const f of MIGRATION_FILES.filter((x) => x > INBOX[0])) DB.db.exec(migrationSql(f));
+  const d = new Player('DELTA');
+  assert.equal((await hello(env, d)).status, 200);
+  const l = await get(env, d, '/v1/lobby');
+  assert.equal(l.status, 200);
+  assert.ok(!('inbox' in l.body), 'no inbox while notes is off');
+  for (const t of ['notes', 'note_prefs']) assert.equal(q1(env, `SELECT COUNT(*) AS n FROM ${t}`).n, 0, t);
+  audit(env);
+});
+
+// PAID ROOMS ACROSS APPS (0019): a new column (challenges.app), on lived8() with every migration
+// before it, as the deploy applies them. Every row is kept, each challenge made before it reads as
+// the Godot game's ('godot': every create before it came from a Godot version), the column takes
+// 'godot' and 'unity' only, and the server reads the old rooms with it.
+const CHALLENGE_APP = MIGRATION_FILES.filter((f) => f >= '0019' && f < '0020');
+
+test('challenge app: old challenges get app godot; other values are refused; every other row and object as it was; the server reads the old rooms', async () => {
+  clock.set(T0);
+  assert.deepEqual(CHALLENGE_APP, ['0019_challenge_app.sql'], 'the migration this test is about');
+  const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
+  const { DB } = lived8(a, b, c);
+  for (const f of MIGRATION_FILES.filter((x) => x > '0008' && x < CHALLENGE_APP[0])) DB.db.exec(migrationSql(f));
+  const env = { DB, TEST_MODE: 'false', IP_KEY };
+  const tables = q(env, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").map((r) => r.name);
+  const before = Object.fromEntries(tables.map((t) => [t, q(env, `SELECT * FROM ${t} ORDER BY rowid`)]));
+  const objects = (db) => db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => ({ ...r }));
+  const objectsBefore = objects(DB.db);
+  assert.ok(before.challenges.length >= 2, 'challenges from before');
+  audit(env);
+
+  for (const f of CHALLENGE_APP) DB.db.exec(migrationSql(f));
+
+  assert.equal(q1(env, 'PRAGMA integrity_check').integrity_check, 'ok');
+  for (const t of tables) {
+    const want = t === 'challenges' ? before[t].map((r) => ({ ...r, app: 'godot' })) : before[t];
+    assert.deepEqual(q(env, `SELECT * FROM ${t} ORDER BY rowid`), want, `${t}: every row kept`);
+  }
+  const tid = before.challenges[0].tid;
+  DB.db.exec('SAVEPOINT s');
+  for (const v of ['unity', 'godot']) DB.db.exec(`UPDATE challenges SET app = '${v}' WHERE tid = '${tid}'`);
+  for (const v of ["'web'", "'Unity'", "''", 'NULL', '1']) {
+    assert.throws(() => DB.db.exec(`UPDATE challenges SET app = ${v} WHERE tid = '${tid}'`), /CHECK|NOT NULL/, v);
+  }
+  DB.db.exec('ROLLBACK TO s');
+  DB.db.exec('RELEASE s');
+  const objectsAfter = objects(DB.db);
+  for (const o of objectsBefore.filter((x) => x.name !== 'challenges')) assert.deepEqual(objectsAfter.find((x) => x.name === o.name), o, o.name);
+  assert.match(objectsAfter.find((x) => x.name === 'challenges').sql, /app TEXT NOT NULL DEFAULT 'godot' CHECK \(app IN \('godot', 'unity'\)\)/);
+  assert.deepEqual(objectsAfter.map((o) => o.name), objectsBefore.map((o) => o.name), 'no new table or index');
+  assert.deepEqual(schema(DB.db), schema(freshUpTo(CHALLENGE_APP[0]).db), 'the same schema as a database made from nothing');
+  audit(env);
+
+  // the server on it: an old room's page says app godot
+  for (const t of before.challenges) {
+    const page = await get(env, c, `/v1/t/${t.tid}`);
+    assert.equal(page.status, 200, JSON.stringify(page.body));
+    assert.equal(page.body.t.app, 'godot', t.tid);
+  }
+  audit(env);
+});

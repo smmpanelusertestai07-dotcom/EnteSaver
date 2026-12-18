@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Game.World;
 
@@ -19,9 +20,12 @@ namespace WolfArena.App
     /// CAM_FOV). The hero is an ICharacterModel: LobbyStage.NewHero (the chars lane's model) or a capsule stand-in.
     /// Everything is drawn with the world shader (MapMaterials.Standard: StandardMaterial3D's model, the spot and omni
     /// lights per pixel), as the chars lane draws the fighters. Godot's positions are converted with GodotSpace (its Z
-    /// mirrored). Not here: the line-up and the members' models and lights, the wardrobe's camera and the aura (the MVP
-    /// cut), the environment's fog, tone map, adjustments and glow and the key light's shadow (a post pass and URP's
-    /// additional-light shadows: the integrator's URP assets).
+    /// mirrored). The group's line-up (the round platforms, the members' models and lights, the row's camera frame) is
+    /// LobbyStage.Lineup.cs, the wardrobe's camera and the aura LobbyStage.Wardrobe.cs. [sp-lineup] The environment's
+    /// fog (exponential, not on the sky nor on what has disable_fog), tone map and adjustments and the key light's pass
+    /// of its own: LobbyLook (the world shaders draw them, as a map's look), on while the stage is built; the key light's
+    /// shadow follows the graphics level (SetQuality). Not here: the glow (a post pass) and the stage's MSAA steps and
+    /// FXAA (LobbyEntry.StageCamera): the integrator's URP side.
     /// </summary>
     public sealed partial class LobbyStage
     {
@@ -146,6 +150,7 @@ namespace WolfArena.App
 
         readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>();
         Transform heroHolder;
+        bool lookOn;                    // [sp-lineup] this stage turned the lobby's look on (LobbyLook.Apply)
 
         /// <summary>Builds the stage under `parent` and puts `camera` where _main_view has it (null: none placed);
         /// the hero wears `bundle`; `graphics` and `effects`: the settings' graphics level and VISUAL EFFECTS.</summary>
@@ -158,31 +163,45 @@ namespace WolfArena.App
             s.BuildFloor();
             s.BuildSun();
             s.BuildPodium();
+            s.BuildLineup();            // (lobby.gd _build_lineup: the line-up's round platforms, hidden)
             s.BuildBackdrop();
             s.BuildMotes();
             s.BuildHero(bundle);
+            s.BuildGroupView();         // (group_view and _build_member_lights)
             s.BuildLights();
             s.PlaceCamera(camera);
+            // [sp-lineup] _build_stage's environment (StageEnv) for the world shaders: the key light is the one with a
+            // pass of its own from MEDIUM up
+            LobbyLook.Apply(graphics, s.Lights[0].transform.position, AmbientLinear);
+            s.lookOn = true;
             s.SetQuality(graphics, effects);
             return s;
         }
 
         /// <summary>_apply_quality's part of the stage: the hero's outfit glow (set_glow(g >= 1): "an outfit's emission
         /// (CharacterModel.glow_wanted): off on LOW"), the dust motes only from MEDIUM up and with VISUAL EFFECTS on
-        /// ("CPU-simulated: LOW and VISUAL EFFECTS off drop them").</summary>
+        /// ("CPU-simulated: LOW and VISUAL EFFECTS off drop them"); the line-up's members' glow and lights (SetLineupQuality:
+        /// "set_glow(g >= 1)" on every member too, _sync_member_lights). [sp-lineup] And the look's (LobbyLook.SetLevel:
+        /// the 8-bit buffer on LOW, the key light's pass of its own from MEDIUM up) and the key light's shadow
+        /// (key_light.shadow_enabled = g >= 1, soft: drawn once the level's URP asset has additional-light shadows).</summary>
         public void SetQuality(int graphics, bool effects)
         {
             Hero?.SetGlow(graphics >= 1);
+            SetLineupQuality(graphics);
+            if (lookOn)
+                LobbyLook.SetLevel(graphics);
+            if (Lights != null && Lights.Length > 0 && Lights[0] != null)
+                Lights[0].shadows = LobbyLookRules.KeyShadow(graphics) ? LightShadows.Soft : LightShadows.None;
             if (Motes == null)
                 return;
-            bool on = graphics >= 1 && effects;
+            bool on = LobbyLookRules.Motes(graphics, effects);
             Motes.gameObject.SetActive(on);
             if (on && !Motes.isPlaying)
                 Motes.Play();
         }
 
-        /// <summary>The environment: its ProceduralSkyMaterial (WorldSky) and its ambient light, a colour (Unity's ambient
-        /// probe, which the world shader reads while no map's look is on).</summary>
+        /// <summary>The environment: its ProceduralSkyMaterial (WorldSky) and its ambient light, a colour ([sp-lineup] the
+        /// world shaders take it from LobbyLook; Unity's ambient probe holds it too, for any other shader).</summary>
         void BuildSky(Camera camera)
         {
             Sky = new Material(MapMaterials.LoadShader(MapMaterials.SkyShader)) { name = "LobbySky" };
@@ -235,7 +254,7 @@ namespace WolfArena.App
         }
 
         /// <summary>lobby.gd _unshaded(c, additive, tex): an unshaded StandardMaterial3D; additive: alpha-blended, added
-        /// to what is behind, two-sided (and out of the fog, which the stage does not draw).</summary>
+        /// to what is behind, two-sided and out of the fog (disable_fog).</summary>
         Material Unshaded(string name, Color c, bool additive = false, Texture2D texture = null)
         {
             var d = new MapMaterialDef { Key = name, Albedo = c, ShadingMode = 0 };
@@ -243,6 +262,7 @@ namespace WolfArena.App
             {
                 d.Transparency = 1;
                 d.CullMode = 2;
+                d.DisableFog = true;        // [sp-lineup]
             }
             var m = MapMaterials.Standard(d, texture, null);
             if (additive)
@@ -326,6 +346,7 @@ namespace WolfArena.App
             hex.transform.localPosition = GodotSpace.ToUnity(new GVec3(0f, 0f, -PODIUM_BACK));
             var plate = HexMesh("PodiumMesh", 1f, 1.1f, PODIUM_TOP, true);
             var metal = Std("PodiumPlate", PLATE, 0.38f, 0.75f, Tex("diamond_plate"), Tex("diamond_plate_n"));
+            plateMat = metal;               // (_plate_mat: "Its metal also tops the line-up's round platforms")
             Part("Podium", hex.transform, plate, metal, new Vector3(0f, PODIUM_TOP * 0.5f, 0f), Vector3.one);
             var edge = HexMesh("PodiumEdgeMesh", 1.035f, 1.035f, 0.04f, false);
             Part("PodiumEdge", hex.transform, edge, Unshaded("PodiumEdge", PODIUM_EDGE), new Vector3(0f, PODIUM_TOP - 0.03f, 0f),
@@ -557,7 +578,11 @@ namespace WolfArena.App
                 return false;
             float w = SKYLINE_W;
             float h = w * tex.height / tex.width;
-            var d = new MapMaterialDef { Key = "Skyline", ShadingMode = 0, Transparency = 1, DisableReceiveShadows = true };
+            // disable_fog: "the card's haze is painted in (far layers paler)" [sp-lineup]
+            var d = new MapMaterialDef
+            {
+                Key = "Skyline", ShadingMode = 0, Transparency = 1, DisableReceiveShadows = true, DisableFog = true,
+            };
             var m = MapMaterials.Standard(d, tex, null);
             made.Add(m);
             Part("Skyline", Backdrop.transform, Quad("SkylineMesh", new Vector2(w, h), false), m,
@@ -621,7 +646,11 @@ namespace WolfArena.App
                     new GradientAlphaKey(0f, 1f),
                 });
             colour.color = ramp;
-            var d = new MapMaterialDef { Key = "Motes", ShadingMode = 0, Transparency = 1, CullMode = 2, VertexColorAsAlbedo = true };
+            var d = new MapMaterialDef
+            {
+                // (_unshaded(Color.WHITE, true, glow): additive, out of the fog [sp-lineup])
+                Key = "Motes", ShadingMode = 0, Transparency = 1, CullMode = 2, VertexColorAsAlbedo = true, DisableFog = true,
+            };
             var m = MapMaterials.Standard(d, Tex("glow"), null);
             m.SetFloat("_DstBlend", (float)BlendMode.One);
             made.Add(m);
@@ -650,8 +679,9 @@ namespace WolfArena.App
         }
 
         /// <summary>The hero's lights (_build_stage and face_light()): KeyLight, RimLight, RimLight2 (RIM2_COLOR: no aura
-        /// here), FillLight, FaceLight. Godot's spot_angle is half of URP's cone; not drawn: the key's shadow (the
-        /// project's URP assets have no additional-light shadows) and the face light's light_specular 0.3.</summary>
+        /// here), FillLight, FaceLight. Godot's spot_angle is half of URP's cone; the key's shadow follows the graphics
+        /// level (SetQuality); not drawn: the face light's light_specular 0.3 (every light here gets Godot's default 0.5:
+        /// LobbyLook).</summary>
         void BuildLights()
         {
             Lights = new[]
@@ -729,13 +759,17 @@ namespace WolfArena.App
             camera.transform.LookAt(GodotSpace.ToUnity(new GVec3(0f, CAM_LOOK_Y, 0f)));
         }
 
-        /// <summary>The meshes and materials made here go (the scene's objects go with the scene).</summary>
+        /// <summary>The meshes and materials made here go (the scene's objects go with the scene), and the stage's look
+        /// (LobbyLook) with them.</summary>
         public void Dispose()
         {
             foreach (var o in made)
                 if (o != null)
                     UnityEngine.Object.Destroy(o);
             made.Clear();
+            if (lookOn)
+                LobbyLook.Clear();          // [sp-lineup]
+            lookOn = false;
         }
     }
 

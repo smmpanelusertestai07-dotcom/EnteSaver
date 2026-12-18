@@ -40,6 +40,7 @@ export const BONUS_MAX = 10000; // coins of the welcome bonus
 export const GIFT_WAIT_MAX_H = 720; // hours of a gift wait (gift_hold_h, gift_restore_wait_h)
 export const GIFT_AGE_MAX_D = 365; // days an account waits before it can send gifts
 export const RESTORE_WAIT_MAX_H = 720; // hours withdrawals can wait after RESTORE COINS
+export const RTT_CAP_MAX_MS = 1000; // the paid rooms' cap on a join's round trip (wa-match: core/netcheck.js CAP_MAX_MS)
 
 const yes = (value) => ({ ok: true, value });
 const no = (err) => ({ ok: false, err });
@@ -48,6 +49,22 @@ const flag = (v) => (typeof v === 'boolean' ? yes(v) : no('true or false'));
 // '' (none) or a version name of the game: 2 to 4 numbers of 1 to 4 digits, "1.14.1"
 const VER_NAME_RE = /^\d{1,4}(\.\d{1,4}){1,3}$/;
 const verName = (v) => (v === '' || (typeof v === 'string' && VER_NAME_RE.test(v)) ? yes(v) : no('a version name such as 1.14.1, or nothing'));
+
+// Whether the version a game gave at hello (accounts.ver: "1.14.1", or a version code, or "") is
+// `min` or newer, number by number ("1.14" = "1.14.0"). min '' : any game. Anything that is not a
+// version name (a code, nothing) is older than every min.
+export function verAtLeast(ver, min) {
+  if (min === '') return true;
+  if (typeof ver !== 'string' || !VER_NAME_RE.test(ver)) return false;
+  const a = ver.split('.').map(Number);
+  const b = min.split('.').map(Number);
+  for (let i = 0; i < 4; i++) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    if (x !== y) return x > y;
+  }
+  return true;
+}
 
 // 1..LIST_MAX different whole numbers from 1 to hi, kept in rising order.
 function amounts(v, hi) {
@@ -88,7 +105,9 @@ function packs(v) {
   return yes(Object.freeze(out));
 }
 
-export const FEATURES = Object.freeze(['buy', 'paid', 'withdraw', 'gift']);
+// direct_strangers: a free match's direct path (phone to phone) also with players who are not
+// friends; the game obeys it (it is no gate of a call: index.js ROUTES never names it).
+export const FEATURES = Object.freeze(['buy', 'paid', 'withdraw', 'gift', 'direct_strangers']);
 
 // The switches: each one given must be true or false; one left out is on. Other names are ignored
 // (a row written by a newer server never turns a switch of this one back on).
@@ -144,7 +163,7 @@ const SPEC = {
   fees: [() => FEES, (v) => amounts(v, AMOUNT_MAX)],
   packs: [() => PACKS, packs],
   withdraw_amounts: [() => WITHDRAW_AMOUNTS, (v) => amounts(v, AMOUNT_MAX)],
-  features: [() => Object.freeze({ buy: true, paid: true, withdraw: true, gift: true }), features],
+  features: [() => Object.freeze({ buy: true, paid: true, withdraw: true, gift: true, direct_strangers: true }), features],
   notice: [() => '', text],
   maintenance: [() => '', text],
   min_version_code: [() => 0, range(0, VERSION_MAX)],
@@ -165,6 +184,40 @@ const SPEC = {
   withdraw_restore_wait_h: [() => 0, range(0, RESTORE_WAIT_MAX_H)],
   recovery_keyed: [() => false, flag],
   room_pass: [() => false, flag],
+  // the match server's matchmaking (match.js meetingOf): DUEL CHALLENGES FROM counts in quick
+  // matches (FRIENDS: friends only; NOBODY: no search); off by default
+  match_friends_only: [() => false, flag],
+  // paid challenges (challenges.js join): a join from another app than the challenge's (the Unity
+  // game, the Godot game) is refused, 409 "other_app"; off by default
+  paid_same_app: [() => false, flag],
+  // the match ticket (match.js THE INTEGRITY REPORT): a ticket whose game says sig=mismatch (an APK
+  // not signed with the game's key) is refused, 403 "integrity", and so are its paid challenges'
+  // create and join, before any coin moves (challenges.js; a paid room's seat never); off by default
+  match_integrity_refuse: [() => false, flag],
+  // the relay (relay/src/hub.js): a filter with a wildcard the games never use is refused
+  // (relay_exact_subs), and so is a login whose signed time was used before (relay_replay_check);
+  // both off by default
+  relay_exact_subs: [() => false, flag],
+  relay_replay_check: [() => false, flag],
+  // money v3's owner rules, all off by default (auth.js accountGate, accounts.js hello): paid rooms
+  // only for games of at least this version name ('' every game); paid rooms, BUY and WITHDRAW only
+  // for players who said in the game that they are 18 or older (POST /v1/adult); the team's names
+  // (names.js) refused at hello
+  paid_min_version: [() => '', verName],
+  adult_only: [() => false, flag],
+  reserved_names: [() => false, flag],
+  // money v3 B19, off by default (pay.js SPEND_OK): the most rupees one player's coin orders of the
+  // last 24 hours may come to (those paid and those still open), this one included; 0: no limit
+  buy_day_max_inr: [() => 0, range(0, INR_MAX)],
+  // NOTES N1a, off by default (notify.js): on, each coin move also writes a message to the INBOX of
+  // the player it reached, in the same batch; off, every batch is exactly as without the INBOX,
+  // GET /v1/lobby has no `inbox`, and the INBOX's endpoints answer 404 "off". Needs migration 0018
+  // (wa-admin refuses to turn it on while the notes table is missing).
+  notes: [() => false, flag],
+  // the match server's round trips, read by wa-match itself (design/MATCH_SERVER.txt ROUND TRIPS):
+  // counted by data centre, and the paid rooms' cap on a join's round trip (ms); off by default
+  net_stats: [() => false, flag],
+  paid_rtt_cap_ms: [() => 0, range(0, RTT_CAP_MAX_MS)],
 };
 
 export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
@@ -172,7 +225,9 @@ export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
 // The settings GET /v1/status does not list (the server applies them all the same).
 export const HIDDEN = Object.freeze([
   'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
-  'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass',
+  'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
+  'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
+  'reserved_names', 'net_stats', 'paid_rtt_cap_ms',
 ]);
 
 // cfg without the HIDDEN keys: what GET /v1/status shows.

@@ -333,6 +333,7 @@ namespace WolfArena.Game
                 audio.StopMusic();
                 audio.PlayAmbience("match_ambience", -16.0);
             }
+            WarmUpEffects?.Invoke(arena);                           // Effects.warm_up(self)
             if (Application.isPlaying)
                 arena.StartCoroutine(arena.RenderMinimap());       // _render_minimap.call_deferred()
             if (arena.NetReady())
@@ -340,6 +341,16 @@ namespace WolfArena.Game
             arena.StartPrep();
             return arena;
         }
+
+        /// <summary>arena.gd _ready's Effects.warm_up(self) (sp-fixnow: it had no caller): every effect once, out of sight,
+        /// so its shaders compile during the prep, not on the match's first shot, hit or wall; after the ambience, before
+        /// the minimap. Only in play (the Editor's edit mode draws nothing, and its tests count the effects they make).
+        /// Tests put theirs in.</summary>
+        public static Action<Component> WarmUpEffects = ctx =>
+        {
+            if (Application.isPlaying)
+                Effects.WarmUp(ctx);
+        };
 
         /// <summary>
         /// The boxes `map` moves its fighters through as data: the world lane's MapBuilder's are its collider table

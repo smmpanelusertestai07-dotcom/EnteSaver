@@ -2,6 +2,9 @@
 // Goldens/Combat/combat.json "skeleton" (make_combat.gd: the Godot game's Player on main 041233d standing on the floor
 // at the origin facing 0 in each stance after its idle has played 90 frames: fighter.gd _update_hitboxes() over the
 // character model's bones), written here off the feet. Test: Tests/Core.Rules/Combat/StandInSkeletonTests.cs.
+// Lane sp-zones: a fighter drawn as the character model has its zones, muzzle and head on the model's bones from the
+// model's first pose on (FighterBase.PlaceZonesOnBones); this table stays for a fighter with no posed model (the first
+// frame, the Editor's EditMode tests where no Animator runs, a fighter drawn as a capsule).
 using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
 

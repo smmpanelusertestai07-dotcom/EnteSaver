@@ -46,16 +46,11 @@ namespace WolfArena.UI
     /// The lobby (lobby.gd) as the search side asks for it (ISearchLobby): its popups (lobby.dialogs), START's grey
     /// (start_btn.disabled), load_match (an online one as LobbyFriends._on_net_session loads it: Lobby.LoadMatch(true)),
     /// update_start_gate and _open_friends. The paid invites over a bare lobby (PaidInvitePopup, the one that asks for
-    /// Bare, JoinInvite and Toast) stay off: the lobby is never bare for them (PaidInvites, off).
+    /// Bare, JoinInvite and Toast) show only while the paid rooms do ([sp-coins] W03: CoinsPopups.PaidInvitesNow).
     public sealed class SearchLobby : ISearchLobby
     {
-        /// Whether the paid challenge invites may show over this lobby (lobby_coins.gd process's invites): off, as the
-        /// launch has them (CoinsPopups.BareLobby: "without the paid invites (skipped for the launch)"; a money feature
-        /// switched off stays hidden). TODO(rooms): the owner's yes turns them on: Bare is then Lobby.Bare() and an
-        /// invite's JOIN goes to JoinPaid (LobbyFriends.join_invite: RoomsFlow.JoinInvite, the PAID list).
-        public static bool PaidInvites;
-
-        /// LobbyFriends.join_invite(card) for an invite's JOIN while PaidInvites is on (null: nothing).
+        /// [sp-coins] LobbyFriends.join_invite(card) for an invite's JOIN: the PAID list, then that room's JOIN, its ENTRY
+        /// FEE asked first (App/RoomsIntegration.cs: RoomsHost.JoinInvite; null: nothing).
         public static Action<Lobby, GDict> JoinPaid;
 
         /// The lobby asked.
@@ -88,15 +83,13 @@ namespace WolfArena.UI
         /// _open_friends(kind) / social.open("friends").
         public void OpenFriends(string kind) => Lobby.OpenFriends(kind);
 
-        /// lobby_bare, as the paid invites ask it: never while PaidInvites is off.
-        public bool Bare => PaidInvites && Lobby.Bare();
+        /// lobby_bare, as the paid invites ask it ([sp-coins] not as Godot, W03: never while the paid rooms are hidden,
+        /// CoinsPopups.PaidInvitesNow). Allocates nothing (every frame while an invite waits).
+        public bool Bare => Lobby.Bare() && CoinsPopups.PaidInvitesNow();
 
-        /// LobbyFriends.join_invite(card): JoinPaid's (nothing while PaidInvites is off).
-        public void JoinInvite(GDict card)
-        {
-            if (PaidInvites)
-                JoinPaid?.Invoke(Lobby, card);
-        }
+        /// LobbyFriends.join_invite(card): JoinPaid's ([sp-coins] RoomsFlow.JoinInvite opens the free list instead when
+        /// the paid rooms went hidden since the invite showed).
+        public void JoinInvite(GDict card) => JoinPaid?.Invoke(Lobby, card);
 
         /// LobbyNet.toast(lobby, text, caption, noop): the social screens' toast over this lobby (PillFx.Toast: App's
         /// SocialIntegration), none without them.

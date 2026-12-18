@@ -238,14 +238,14 @@ namespace WolfArena.UI.Hud
             {
                 case "chat":
                 case "mute":
-                    return ChatOn;
+                    return ChatOn && TalkHeard();                // [sp-talk] nobody hears it: hidden (HudNet.Talk.cs)
                 case "speaker":
                 case "mic":
-                    return voice != null;
+                    return voice != null && TalkHeard();         // [sp-talk]
                 case "talk":
-                    return voice != null && PushToTalk() && MicMode() != HudNetRules.OFF;
+                    return voice != null && PushToTalk() && MicMode() != HudNetRules.OFF && TalkHeard();   // [sp-talk]
                 case "quickchat":
-                    return ChatOn && hud.Layout.Has("quickchat");
+                    return ChatOn && hud.Layout.Has("quickchat") && TalkHeard();                        // [sp-talk]
                 case "marker":
                     return TeamTabs() && hud.Layout.Has("marker");
             }
@@ -587,8 +587,8 @@ namespace WolfArena.UI.Hud
         /// TEAM or ALL for the next line (the panel's tabs).
         public void SetChannel(string ch, bool byPlayer = true)
         {
-            if ((ch != "team" && ch != "all") || (ch == "team" && !TeamTabs()))
-                return;
+            if ((ch != "team" && ch != "all") || (ch == "team" && !TeamTabs()) || (ch == "all" && !AllTab()))
+                return;                      // [sp-talk] (no ALL while talk with strangers is off: HudNet.Talk.cs)
             channelPicked = channelPicked || byPlayer;
             channel = ch;
             if (tabTeam != null)
@@ -714,6 +714,8 @@ namespace WolfArena.UI.Hud
         public void ChannelPlayers(List<ChannelPlayer> into)
         {
             into.Clear();
+            if (ChannelPlayersOutOfMatch(into))
+                return;                      // [sp-talk] the voice's channel is "group" (the group's members) or "" (none)
             if (link == null || !link.InSession)
                 return;
             if (link.SessionMulti)
@@ -752,6 +754,7 @@ namespace WolfArena.UI.Hud
                 if (mates > 0 && takers == mates)
                     SetChannel("team", false);
             }
+            KeepTeamChannel();               // [sp-talk] TEAM while ALL is hidden (HudNet.Talk.cs)
             TickPanels();
             StepTalk(delta);
             canvas?.QueueRedraw();

@@ -24,7 +24,30 @@ float4 _WorldAmbientBelow;       // rgb: its slope in n.y below the horizon; the
 float4 _WorldAmbientBelow2;
 float4 _WorldAmbientAbove;       // the same above the horizon
 float4 _WorldAmbientAbove2;
-float _WorldFillSpecular;        // the fill light's light_specular (MapBuilder)
+float _WorldFillSpecular;        // the fill light's light_specular (MapBuilder; the lobby's lights': LobbyLook)
+// [sp-lineup] The punctual light Godot's Compatibility renderer draws in an additive pass of its own because it casts
+// shadows (the lobby's key light from MEDIUM up: LobbyLook): xyz its position, w 1 while it does (0: none). WorldLit
+// hands its light on where WorldOutputLit puts such a pass, and the main light, which then casts none, to the base pass.
+float4 _WorldOwnLight;
+
+// [sp-lineup] Whether the object's additional light i is _WorldOwnLight's (the same position).
+bool WorldIsOwnLight(uint i)
+{
+    if (_WorldOwnLight.w < 0.5)
+        return false;
+#if USE_CLUSTER_LIGHT_LOOP
+    int index = (int)i;
+#else
+    int index = GetPerObjectLightIndex(i);
+#endif
+#if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
+    float3 p = _AdditionalLightsBuffer[index].position.xyz;
+#else
+    float3 p = _AdditionalLightsPosition[index].xyz;
+#endif
+    float3 d = p - _WorldOwnLight.xyz;
+    return dot(d, d) < 1e-4;
+}
 
 // The environment's ambient light for a surface facing normalWS (unit): Godot's sky ambient (map_builder.gd: the
 // procedural sky's radiance, ambient_light_energy 0.5), which depends only on the normal's height, as one quadratic in
@@ -42,7 +65,8 @@ half3 WorldAmbient(half3 normalWS)
 
 // The lit colour of a surface without its emission: albedo linear, normalWS unit (facing the viewer on a two-sided
 // surface), receiveShadows 0 or 1 (disable_receive_shadows), sunLit 0 or 1. Returns the light of Godot's base pass (the
-// ambient, the fill); sunLight is the sun's, shadowed (WorldOutputLit puts the two together as Godot does).
+// ambient, the fill); sunLight is the sun's, shadowed (WorldOutputLit puts the two together as Godot does). [sp-lineup]
+// With _WorldOwnLight set, sunLight is that light's instead and the sun's is in the base pass.
 half3 WorldLit(half3 albedo, half alpha, half metallic, half specular, half roughness, half3 normalWS, float3 positionWS,
     half receiveShadows, half sunLit, out half3 sunLight)
 {
@@ -57,6 +81,7 @@ half3 WorldLit(half3 albedo, half alpha, half metallic, half specular, half roug
     sun.shadowAttenuation = lerp(1.0h, sun.shadowAttenuation, receiveShadows);
     sunLight = LightingPhysicallyBased(brdf, sun, normalWS, viewWS) * sunLit;
     half3 direct = 0.0h;
+    half3 own = 0.0h;                // [sp-lineup] _WorldOwnLight's
 #if defined(_ADDITIONAL_LIGHTS)
     half fillSpecular = _WorldLookOn > 0.5 ? (half)_WorldFillSpecular : 1.0h;
     uint count = GetAdditionalLightsCount();
@@ -67,11 +92,22 @@ half3 WorldLit(half3 albedo, half alpha, half metallic, half specular, half roug
         // URP's LightingPhysicallyBased with the light's specular amount (Godot's light_specular)
         half3 radiance = light.color * (light.distanceAttenuation * light.shadowAttenuation
             * saturate(dot(normalWS, light.direction)));
-        direct += (brdf.diffuse + brdf.specular * DirectBRDFSpecular(brdf, normalWS, light.direction, viewWS)
+        half3 lit = (brdf.diffuse + brdf.specular * DirectBRDFSpecular(brdf, normalWS, light.direction, viewWS)
             * fillSpecular) * radiance;
+        if (WorldIsOwnLight(i))
+            own += lit;
+        else
+            direct += lit;
     }
 #endif
-    return WorldAmbient(normalWS) * brdf.diffuse + direct * sunLit;
+    half3 baseLight = WorldAmbient(normalWS) * brdf.diffuse + direct * sunLit;
+    if (_WorldOwnLight.w > 0.5)
+    {
+        // [sp-lineup] the lobby: its sun casts no shadow (Godot's base pass), its key light does (a pass of its own)
+        baseLight += sunLight;
+        sunLight = own * sunLit;
+    }
+    return baseLight;
 }
 
 #endif

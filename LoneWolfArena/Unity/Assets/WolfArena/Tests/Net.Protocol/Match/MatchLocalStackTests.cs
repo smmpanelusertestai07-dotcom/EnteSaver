@@ -13,14 +13,13 @@
 // part, MatchPredictionGoldenTests). And RECONNECT (sp-net lane, the way back OnlineMatch.Reconnect.cs takes): the first
 // phone's line torn down in the round, the room holding its slot, a new socket on the same client with the seat's ticket
 // taking it back, and the fighter predicted again on the new socket's ticks.
-// Ignored where the server's code is not beside this Unity project (a Unity slot mirrors only the project) or node is
-// not on the PATH.
+// Ignored where node is not on the PATH, or where the server's code is neither beside this Unity project nor named by
+// LW_SERVER_CODE (a Unity slot mirrors only the project: `uwrun test` names the worktree's; ServerCode) [sp-release].
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -218,11 +217,12 @@ namespace WolfArena.Net.Protocol.Tests.Match
         // the stack on ports the system picks; its wa-api's address
         string StartStack()
         {
-            string script = Path.Combine(MatchVectors.Folder, "local_match.mjs");
-            string server = Path.GetFullPath(Path.Combine(MatchVectors.Folder, "..", "..", ".."));
-            if (!File.Exists(Path.Combine(server, "server", "src", "index.js")) || !File.Exists(Path.Combine(server, "server", "match", "src", "node", "server.js")))
-                Assert.Ignore("the server's code (LoneWolfArena/server) is not beside this Unity project (a Unity slot mirrors only the "
-                    + "project): Tools/dotnet_test.sh runs the local match stack");
+            // (the worktree's own script in a Unity slot: its imports by relative path reach the server's code) [sp-release]
+            string server = ServerCode.Tree();
+            if (server == null || !File.Exists(Path.Combine(server, "server", "match", "src", "node", "server.js")))
+                Assert.Ignore("the server's code (LoneWolfArena/server) is neither beside this Unity project nor named by "
+                    + ServerCode.EnvName + " (a Unity slot mirrors only the project): Tools/dotnet_test.sh runs the local match stack");
+            string script = Path.Combine(server, "Unity", "Goldens", "Match", "local_match.mjs");
             string node = NodeOnPath();
             if (node == null)
                 Assert.Ignore("node is not on the PATH: the local match stack did not run here");
@@ -272,12 +272,15 @@ namespace WolfArena.Net.Protocol.Tests.Match
             }
         }
 
-        static GDict Ask(HttpClient web, string url, string postJson = null)
+        // a call to the stack (on the tests' own LoopbackHttp: .NET's HttpClient reaches no 127.0.0.1 from the Unity
+        // Editor on a machine without IPv6) [sp-release]
+        static GDict Ask(string url, string postJson = null)
         {
-            HttpResponseMessage r = postJson == null
-                ? web.GetAsync(url).GetAwaiter().GetResult()
-                : web.PostAsync(url, new StringContent(postJson, new UTF8Encoding(false), "application/json")).GetAwaiter().GetResult();
-            string text = r.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            LoopbackHttp.Answer r = postJson == null
+                ? LoopbackHttp.Send("GET", url, null, null, TimeSpan.FromSeconds(WaitS + 10))
+                : LoopbackHttp.Send("POST", url, new[] { "Content-Type: application/json" }, new UTF8Encoding(false).GetBytes(postJson),
+                    TimeSpan.FromSeconds(WaitS + 10));
+            string text = r.Text;
             var data = GodotJson.ParseString(text) as GDict;
             Assert.That(data, Is.Not.Null, url + ": " + text);
             return data;
@@ -312,7 +315,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         }
 
         // the frames until the row of `account` (the room asked every fifth frame) is `ok`; the room as it was then
-        GDict FramesUntilRow(Stopwatch clock, HttpClient web, string api, string room, string account, Func<GDict, bool> ok,
+        GDict FramesUntilRow(Stopwatch clock, string api, string room, string account, Func<GDict, bool> ok,
             Action eachFrame, string what)
         {
             GDict shown = null;
@@ -321,7 +324,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             {
                 if (asked++ % 5 != 0)
                     return false;
-                shown = Ask(web, api + "/local/room?id=" + Uri.EscapeDataString(room));
+                shown = Ask(api + "/local/room?id=" + Uri.EscapeDataString(room));
                 return ok(RowOf(shown, account));
             }, eachFrame, what);
             return shown;
@@ -331,8 +334,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public void TwoClientsPlayAOneVOneOnTheLocalMatchServerAndLeaveWithNoTickEarlyOrTwice()
         {
             string api = StartStack();
-            using var web = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(WaitS + 10) };
-            var seats = (List<object>)Ask(web, api + "/local/seats", "{\"mode\":1,\"n\":2}").Get("seats");
+            var seats = (List<object>)Ask(api + "/local/seats", "{\"mode\":1,\"n\":2}").Get("seats");
             Assert.That(seats, Has.Count.EqualTo(2), "two seats\n" + stackErr);
             string room = GV.Str(((GDict)seats[0]).Get("room"));
             var accounts = new List<string>();
@@ -382,7 +384,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             double askUntil = clock.Elapsed.TotalMilliseconds + WaitS * 1000;
             while (true)
             {
-                shown = Ask(web, api + "/local/room?id=" + Uri.EscapeDataString(room));
+                shown = Ask(api + "/local/room?id=" + Uri.EscapeDataString(room));
                 var players = (List<object>)shown.Get("players");
                 if (players.Count == 2 && players.TrueForAll(p => GV.Truthy(((GDict)p).Get("left"))))
                     break;
@@ -403,7 +405,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 Assert.That(GV.Int(counts.Get("impossible", 0L)), Is.EqualTo(0), "no tick the room counts impossible");
                 Assert.That(GV.Int(counts.Get("dropped", 0L)), Is.EqualTo(0), "no tick the room dropped");
             }
-            GDict report = Ask(web, api + "/local/report");
+            GDict report = Ask(api + "/local/report");
             Assert.That((List<object>)report.Get("actions"), Is.Empty, "no ban, no kick for cheating: " + GodotJson.Stringify(report));
         }
 
@@ -411,8 +413,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public void TheGamesPredictionOfItsOwnFighterLandsWhereTheRealRoomPutsIt()
         {
             string api = StartStack();
-            using var web = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(WaitS + 10) };
-            var seats = (List<object>)Ask(web, api + "/local/seats", "{\"mode\":1,\"n\":2}").Get("seats");
+            var seats = (List<object>)Ask(api + "/local/seats", "{\"mode\":1,\"n\":2}").Get("seats");
             Assert.That(seats, Has.Count.EqualTo(2), "two seats\n" + stackErr);
             var clock = Stopwatch.StartNew();
             var net = new ThreadNet();
@@ -491,8 +492,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             // with the seat's ticket takes it back (WELCOME again, next_seq on, the same match), and the fighter is
             // predicted again on the new socket's ticks, each snapshot's replay where the phone's own step had it
             string api = StartStack();
-            using var web = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(WaitS + 10) };
-            var seats = (List<object>)Ask(web, api + "/local/seats", "{\"mode\":1,\"n\":2}").Get("seats");
+            var seats = (List<object>)Ask(api + "/local/seats", "{\"mode\":1,\"n\":2}").Get("seats");
             Assert.That(seats, Has.Count.EqualTo(2), "two seats\n" + stackErr);
             var seat0 = (GDict)seats[0];
             string room = GV.Str(seat0.Get("room")), account = GV.Str(seat0.Get("account"));
@@ -531,7 +531,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Frames(clock, () => first.Socket.End != MatchSocketEnd.None, Circle, "the lost line ends the socket");
             Assert.That(first.Socket.End, Is.EqualTo(MatchSocketEnd.Dropped));
             Assert.That(first.Own.Has, Is.True, "the fighter is still drawn");
-            GDict away = FramesUntilRow(clock, web, api, room, account, row => !GV.Truthy(row.Get("here")), Circle,
+            GDict away = FramesUntilRow(clock, api, room, account, row => !GV.Truthy(row.Get("here")), Circle,
                 "the room sees the slot away");
             Assert.That(GV.Truthy(RowOf(away, account).Get("left")), Is.False, "held, not left");
 
@@ -565,7 +565,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     worst = Math.Max(worst, first.Own.OffsetNow);
                 }
             }, "3 s of INPUTs on the way back");
-            GDict shown = Ask(web, api + "/local/room?id=" + Uri.EscapeDataString(room));
+            GDict shown = Ask(api + "/local/room?id=" + Uri.EscapeDataString(room));
             GDict back = RowOf(shown, account);
             var counts = (GDict)back.Get("counts");
             string I(double v) => v.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
@@ -582,7 +582,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(GV.Int(counts.Get("duplicate", 0L)), Is.EqualTo(0), "no tick sent twice");
             Assert.That(GV.Int(counts.Get("impossible", 0L)), Is.EqualTo(0), "no tick the room counts impossible");
             Assert.That(GV.Int(counts.Get("dropped", 0L)), Is.EqualTo(0), "no tick the room dropped");
-            GDict report = Ask(web, api + "/local/report");
+            GDict report = Ask(api + "/local/report");
             Assert.That((List<object>)report.Get("actions"), Is.Empty, "no ban, no kick for cheating: " + GodotJson.Stringify(report));
             foreach (MatchClient c in clients)
                 c.Leave();

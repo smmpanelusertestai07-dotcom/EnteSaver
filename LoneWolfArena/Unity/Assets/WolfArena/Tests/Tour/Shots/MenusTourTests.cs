@@ -1,10 +1,9 @@
-// The tours lane (STEP 2): the MENUS tour end to end (tests/shots_menus.gd, main 8dca1cd: MenusTour.cs), run as a script
-// test runs (the app started as an automated run, its boot, then the tour under the harness's verdict). On this base it
-// runs to its end: one last line, its exit code the count of its failed checks, its PNGs (saved or skipped) in the Godot
-// tour's order and names, the parts of the lanes not on this base skipped by lane, the match card's test switches off
-// after it. It passes (no failed check, nothing skipped) once those lanes are in and the lobby's back reaches the open
-// SETTINGS ([Category] marks). LW_MENUS_STOP=lobby stops it after m02_lobby. PlayMode (the app's scenes). The unit side:
-// MenusRulesTests.
+// The tours lane (STEP 2): the MENUS tour end to end (tests/shots_menus.gd, main 8dca1cd: MenusTour.cs), run as a
+// script test runs (the app started as an automated run, its boot, then the tour under the harness's verdict). On this
+// base it runs to its end: one last line, its exit code the count of its failed checks, its PNGs (saved or skipped) in
+// the Godot tour's order and names, the parts of the lanes not on this base skipped by lane, the match card's test
+// switches off after it. It passes (no failed check, nothing skipped) once those lanes are in ([Category] marks).
+// LW_MENUS_STOP=lobby stops it after m02_lobby. PlayMode (the app's scenes). The unit side: MenusRulesTests.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -25,10 +24,8 @@ namespace WolfArena.Tour.Tests
         const int QuickLookMs = 300000;
         const string Saved = "saved ";
 
-        // The lanes whose parts the tour skips on this base (MenusRules.LANES), as [Category] marks in Needs' form.
-        const string NeedsSmallui = "Needs.smallui";
-        const string NeedsWardrobe = "Needs.wardrobe";
-        const string NeedsSocial = "Needs.social";
+        // The lanes whose parts the tour skips on this base (MenusRules.LANES), as [Category] marks in Needs' form (the
+        // smallui and social lanes' parts are checked since sp-fixnow R6-2: no marks of theirs).
         const string NeedsLineup = "Needs.lineup";
         const string NeedsMatchmake = "Needs.matchmake";
         const string NeedsDuelnet = "Needs.duelnet";
@@ -148,11 +145,11 @@ namespace WolfArena.Tour.Tests
 
         /// <summary>
         /// The tour passes: no failed check, nothing skipped. Not on this base: the lanes whose parts it skips
-        /// (MenusRules.LANES) are not in, and the lobby's back opens the quit dialog over the open SETTINGS (Lobby.GoBack:
-        /// SettingsPanel.Covered() counts the search layer the lobby keeps on top of it; MenusRules.StrayQuit).
+        /// (MenusRules.LANES) are not in. (The lobby's back reaches the open SETTINGS since sp-fixnow R6-2: its own
+        /// layers are no cover for SettingsPanel.Covered; MenusRules.StrayQuit says so should a back open the quit
+        /// dialog there again.)
         /// </summary>
-        [Category(Needs.Lobby), Category(NeedsSmallui), Category(NeedsWardrobe), Category(NeedsSocial), Category(NeedsLineup),
-         Category(NeedsMatchmake), Category(NeedsDuelnet)]
+        [Category(Needs.Lobby), Category(NeedsLineup), Category(NeedsMatchmake), Category(NeedsDuelnet)]
         [UnityTest, Timeout(TourMs)]
         public IEnumerator TheMenusTourPasses()
         {

@@ -2324,6 +2324,20 @@ a.ref:focus-visible {
   font-weight: 600;
 }
 
+/* the coins added by hand since an order was made (CREDIT THIS ORDER, SETTLED WITH ADD) */
+ul.adds {
+  display: grid;
+  gap: var(--s-1);
+  margin: var(--s-1) 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 500;
+}
+
+ul.adds li {
+  overflow-wrap: anywhere;
+}
+
 /* ROOMS */
 .room {
   display: grid;

@@ -6,7 +6,9 @@
 // player who opens the Unity game after the Godot game saved finds every setting and the whole profile as saved,
 // and the next save changes nothing (but for a name game.gd cut after a space, which Godot's next load strips too:
 // NameCutAfterASpace). The first test keeps "every": a golden file that no round trip (or no other test) reads fails
-// it.
+// it. The settings are version 12 (game.gd 1.14) since sp-release ported it: their phones and Godot's writes are
+// Goldens/Save/settings_v12 (make_settings_v12.gd, on make_save.gd's settings phones and three of its own), which the
+// second test keeps "every" for.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -26,7 +28,8 @@ namespace WolfArena.Save.Tests
         /// theirs).
         static readonly Dictionary<string, string> ValueFiles = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "settings/expected.json", "SettingsTests and this one: the settings phones, what Godot held and wrote" },
+            { "settings/expected.json", "settings_v12/expected.json takes its phones (what the pin's settings v11 held and wrote: "
+                + "superseded by settings_v12 since GameState is version 12)" },
             { "profile/expected.json", "ProfileTests, GuardTests and this one: the profile phones" },
             { "game_constants.json", "SettingsConstantsTests, SaveTablesTests, ProfileTests, ProfileRulesTests" },
             { "guard.json", "GuardTests, GuardDictTests" },
@@ -76,6 +79,51 @@ namespace WolfArena.Save.Tests
             Assert.That(manifest.Keys.FindAll(f => f.StartsWith("profile/", StringComparison.Ordinal)).Count, Is.EqualTo(37));
         }
 
+        /// Goldens/Save/settings_v12 (make_settings_v12.gd): each file a phone, a text Godot wrote or a value file a test
+        /// reads (its manifest names them relative to the folder). [sp-release]
+        [Test]
+        public void EverySettingsV12GoldenIsAPhoneAWriteOrAValueFileATestReads()
+        {
+            const string Area = "settings_v12/";
+            var manifest = (GoldenObject)GoldenJson.Load("Save", Area + "manifest.json");
+            var listed = (GoldenObject)manifest["files"];
+            var covered = new HashSet<string>(StringComparer.Ordinal)
+            {
+                Area + "expected.json",           // SettingsTests, CarryOverTests and this file
+                Area + "constants.json",          // SettingsConstantsTests
+                Area + "manifest.json",           // this test
+                Area + "two_saves.json", Area + "two_saves.bak.json",
+            };
+            var cases = (GoldenObject)SettingsTests.Expected["cases"];
+            Assert.That(SettingsTests.Expected["game_version"], Is.EqualTo("1.14.1"));
+            Assert.That(manifest["pin"], Is.EqualTo(SettingsTests.Expected["pin"]));
+            foreach (string name in cases.Keys)
+            {
+                var c = (GoldenObject)cases[name];
+                var phone = (GoldenObject)c["phone"];
+                foreach (string userName in phone.Keys)
+                {
+                    string golden = (string)phone[userName];
+                    Assert.That(File.Exists(Path.Combine(GoldenJson.Dir("Save"), golden)), name + ": " + golden + " is there");
+                    covered.Add(golden);
+                }
+                foreach (string written in Writes(c))
+                {
+                    Assert.That(listed.Has(written.Substring(Area.Length)), "case " + name + ": " + written + " is a golden");
+                    covered.Add(written);
+                }
+            }
+            var left = new List<string>();
+            foreach (string file in listed.Keys)
+            {
+                if (!covered.Contains(Area + file))
+                    left.Add(file);
+            }
+            Assert.That(left, Is.Empty, "settings_v12 files no test reads");
+            Assert.That(listed.Keys.Count, Is.EqualTo(43));
+            Assert.That(Directory.GetFiles(Path.Combine(GoldenJson.Dir("Save"), "settings_v12")).Length, Is.EqualTo(43), "every file listed");
+        }
+
         [Test]
         public void EverySettingsTextGodotWroteReadsAsItsPhoneAndIsWrittenBackByteForByte()
         {
@@ -94,10 +142,10 @@ namespace WolfArena.Save.Tests
                         roundTrips++;
                     }
                 }
-                Assert.That(roundTrips, Is.EqualTo(34), "28 texts Godot wrote, 6 with unknown keys");
+                Assert.That(roundTrips, Is.EqualTo(36), "31 texts Godot wrote, 5 with the unknown keys a port keeps");
                 // write_json's two saves (fps 30, then fps 90): the file, and the .bak the second save left.
-                Assert.That(RoundTripSettings("settings/two_saves.json").Settings["fps"], Is.EqualTo(90L));
-                Assert.That(RoundTripSettings("settings/two_saves.bak.json").Settings["fps"], Is.EqualTo(30L));
+                Assert.That(RoundTripSettings("settings_v12/two_saves.json").Settings["fps"], Is.EqualTo(90L));
+                Assert.That(RoundTripSettings("settings_v12/two_saves.bak.json").Settings["fps"], Is.EqualTo(30L));
             });
         }
 

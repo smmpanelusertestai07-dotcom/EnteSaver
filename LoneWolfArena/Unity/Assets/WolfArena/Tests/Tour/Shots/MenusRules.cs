@@ -22,10 +22,12 @@ namespace WolfArena.Tour.Tests
         public const string STOP_AT_LOBBY = "lobby";
 
         /// <summary>The lanes whose parts of the tour this base does not have: a part of theirs is skipped with a
-        /// Skipped line naming the lane (TODO(lane)).</summary>
+        /// Skipped line naming the lane (TODO(lane)). (The smallui and social lanes' parts are in since sp-fixnow R6-2:
+        /// the picture help, HOW TO PLAY, the HUD under the in-match settings and its editor; PROFILE, the ONLINE window
+        /// and the TEAM bar.)</summary>
         public static readonly ReadOnlyCollection<string> LANES = Array.AsReadOnly(new[]
         {
-            "smallui", "wardrobe", "social", "lineup", "matchmake", "duelnet",
+            "lineup", "matchmake", "duelnet",
         });
 
         /// <summary>The results the tour shows, in its order (_sample's kinds).</summary>
@@ -155,14 +157,15 @@ namespace WolfArena.Tour.Tests
         public static string Note(string what) => NOTE_PREFIX + (what ?? "");
 
         /// <summary>
-        /// The note when an Android back in the lobby opened the quit dialog over the SETTINGS instead of reaching them:
-        /// the lobby's back skips a panel with a later visible sibling (SettingsPanel.Covered), and the lobby keeps its
-        /// search layer (always shown) on top of everything it opens. The check stays as it is (it fails); `undo` is
-        /// what the tour taps then to go on where the Godot tour goes on.
+        /// The note when an Android back in the lobby opened the quit dialog over the SETTINGS instead of reaching them
+        /// (the lobby's back skips a panel with a later visible sibling that is no layer of the lobby's own:
+        /// SettingsPanel.Covered; its search layer, match card, notices and asks are marked as such since sp-fixnow
+        /// R6-2). The check stays as it is (it fails); `undo` is what the tour taps then to go on where the Godot tour
+        /// goes on.
         /// </summary>
         public static string StrayQuit(string undo) =>
-            Note("back opened the quit dialog over the SETTINGS (Lobby.GoBack: SettingsPanel.Covered() counts the search "
-                + "layer the lobby keeps on top of it): its CANCEL, then " + (undo ?? ""));
+            Note("back opened the quit dialog over the SETTINGS (Lobby.GoBack: SettingsPanel.Covered() counted a layer "
+                + "over it): its CANCEL, then " + (undo ?? ""));
 
         // ------------------------------------------------------------------ the texts and numbers the checks compare
 
@@ -243,28 +246,22 @@ namespace WolfArena.Tour.Tests
             }
         }
 
-        /// <summary>
-        /// The picture help's own checks and PNGs for mode `m` with `n` pages, in the tour's order: an item is a check's
-        /// words (shot null) or a PNG (shot set, words: what it shows). The "?" check before them and the closing check
-        /// after them are not in it.
-        /// </summary>
-        public static List<(string what, string shot)> HelpSteps(string m, int n)
-        {
-            var steps = new List<(string what, string shot)>
-            {
-                (GStr.Format("the ? opens %s's picture help on page 1 of %d (the mode is not picked)", m ?? "", (long)n), null),
-                (GStr.Format("%d page dots; no page before the first", (long)n), null),
-                ("the picture help's page 1", HelpShot(m, 1)),
-            };
-            for (int i = 1; i < n; i++)
-            {
-                steps.Add((GStr.Format("%s help: page %d by %s", m ?? "", (long)(i + 1), PageBy(i)), null));
-                steps.Add((GStr.Format("the picture help's page %d", (long)(i + 1)), HelpShot(m, i + 1)));
-            }
-            steps.Add(("no page after the last", null));
-            steps.Add(("the back arrow turns back a page", null));
-            return steps;
-        }
+        // The picture help's checks (_tour_mode_help's words), in the tour's order: the "?" opens it, its dots, each page
+        // turned (HelpTurned, then its PNG: HelpShot), none after the last, the back arrow.
+
+        /// <summary>"the ? opens %s's picture help on page 1 of %d (the mode is not picked)": mode `m`, `n` pages.</summary>
+        public static string HelpOpens(string m, int n) =>
+            GStr.Format("the ? opens %s's picture help on page 1 of %d (the mode is not picked)", m ?? "", (long)n);
+
+        /// <summary>"%d page dots; no page before the first".</summary>
+        public static string HelpDots(int n) => GStr.Format("%d page dots; no page before the first", (long)n);
+
+        /// <summary>"%s help: page %d by %s": mode `m`'s page `i` (from 0) turned to as PageBy(i) says.</summary>
+        public static string HelpTurned(string m, int i) =>
+            GStr.Format("%s help: page %d by %s", m ?? "", (long)(i + 1), PageBy(i));
+
+        public const string HELP_LAST = "no page after the last";
+        public const string HELP_BACK = "the back arrow turns back a page";
 
         /// <summary>str(array) of strings, as GDScript prints it: [] or ["a", "b"].</summary>
         public static string ArrayText(IEnumerable<string> items)

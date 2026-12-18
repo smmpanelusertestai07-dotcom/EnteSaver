@@ -45,7 +45,7 @@ describe('the preview', () => {
     const rows = () => q1(env, 'SELECT (SELECT COUNT(*) FROM ledger) AS l, (SELECT COUNT(*) FROM admin_log) AS a');
     const was = rows();
     const r = await preview(b, 10, '  Diwali bonus ');
-    assert.deepEqual(r.body, { ok: true, count: 4, total: 40, amount: 10, wallet: 'deposit', reason: 'Diwali bonus', once: 0 });
+    assert.deepEqual(r.body, { ok: true, count: 4, total: 40, amount: 10, wallet: 'deposit', reason: 'Diwali bonus', once: 0, mint_left: null });
     assert.deepEqual(rows(), was);
     for (const [params, field] of [
       [{ amount: '0', reason: 'x' }, 'amount'],
@@ -80,22 +80,29 @@ describe('the bonus', () => {
     audit(env);
   });
 
-  test('WINNING: the coins go to the winning wallet', async () => {
+  test('WINNING: refused (money v3 B5: DIAMONDS come only from prizes); nothing is paid, nothing logged', async () => {
     const { env, open } = await town();
     const b = await loggedIn(env);
-    assert.deepEqual((await pay(b, 5, 'season prize', 4, { wallet: 'winning' })).body, { ok: true, again: false, count: 4, total: 20 });
-    for (const p of open) assert.deepEqual(wallet(env, p), { coins: 5, win_coins: 5, deposit: 0 });
-    assert.deepEqual(logRows(env, 'bonus_all')[0].detail.wallet, 'winning');
+    const before = q1(env, 'SELECT (SELECT COUNT(*) FROM ledger) AS l, (SELECT COUNT(*) FROM admin_log) AS a');
+    for (const r of [await pay(b, 5, 'season prize', 4, { wallet: 'winning' }), await b.get('bonus/preview', { amount: 5, wallet: 'winning', reason: 'season prize' })]) {
+      assert.deepEqual([r.status, r.body.err, r.body.field, r.body.why], [400, 'bad', 'wallet', 'diamonds']);
+      assert.match(r.body.msg, /COINS \(DEPOSIT\) only/);
+    }
+    for (const p of open) assert.deepEqual(wallet(env, p), { coins: 0, win_coins: 0, deposit: 0 });
+    assert.deepEqual(q1(env, 'SELECT (SELECT COUNT(*) FROM ledger) AS l, (SELECT COUNT(*) FROM admin_log) AS a'), before);
+    assert.equal((await pay(b, 5, 'season prize', 4)).status, 200, 'the same bonus as COINS is given');
+    for (const p of open) assert.deepEqual(wallet(env, p), { coins: 5, win_coins: 0, deposit: 5 });
     audit(env);
   });
 
-  test("no purchase: WINNING coins from a BONUS TO ALL cannot be withdrawn by a player who never bought (the owner's withdraw rule)", async () => {
+  test("no purchase: COINS from a BONUS TO ALL never make a withdrawal possible (the owner's withdraw rule)", async () => {
     const { env, open } = await town(); // (the owner's defaults: a withdrawal needs Rs 10 bought)
     const b = await loggedIn(env);
-    assert.equal((await pay(b, 100, 'season prize', 4, { wallet: 'winning' })).status, 200);
+    assert.equal((await pay(b, 100, 'season prize', 4)).status, 200);
     for (const p of open) {
       const r = await post(env, p, '/v1/withdraw', { upi: 'player@ybl', amount: 100 });
-      assert.deepEqual([r.status, r.body.err, r.body.need, r.body.bought], [402, 'buy', 10, 0], p.name);
+      assert.equal(r.status >= 400, true, p.name);
+      assert.equal(wallet(env, p).win_coins, 0, 'no DIAMONDS to withdraw');
     }
     assert.deepEqual(q(env, 'SELECT DISTINCT bought_paise FROM accounts'), [{ bought_paise: 0 }]);
     assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM withdrawals').n, 0);
@@ -179,7 +186,7 @@ describe('the bonus', () => {
     const b = await loggedIn(env);
     clock.add(MIN);
     const pre = await preview(b, 10, 'Welcome bonus', { once: true });
-    assert.deepEqual(pre.body, { ok: true, count: 4, total: 40, amount: 10, wallet: 'deposit', reason: 'Welcome bonus', once: 1 }, 'not the one that got it at its first hello, not the blocked one');
+    assert.deepEqual(pre.body, { ok: true, count: 4, total: 40, amount: 10, wallet: 'deposit', reason: 'Welcome bonus', once: 1, mint_left: null }, 'not the one that got it at its first hello, not the blocked one');
     const r = await pay(b, 10, 'Welcome bonus', 4, { once: true });
     assert.deepEqual(r.body, { ok: true, again: false, count: 4, total: 40 });
     for (const p of [...open, late]) assert.deepEqual(wallet(env, p), { coins: 10, win_coins: 0, deposit: 10 }, `${p.name}: exactly one welcome bonus`);

@@ -84,6 +84,7 @@ namespace WolfArena.Game
             motion.Position = GodotSpace.ToGodot(pos);
             motion.Velocity = default;
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
+            PublishBody();
         }
 
         /// <summary>arena.on_gunshot(self) for a shot the other phone fired (RemoteFighter.remote_shot): Gunshot.</summary>

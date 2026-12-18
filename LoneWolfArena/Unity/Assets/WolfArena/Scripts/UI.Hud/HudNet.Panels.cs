@@ -77,7 +77,8 @@ namespace WolfArena.UI.Hud
             var v = new UiBox(true) { Separation = 8 };
             panel.AddChild(v);
             tabTeam = tabAll = null;
-            bool tabs = TeamTabs();
+            KeepTeamChannel();                   // [sp-talk] TEAM while ALL is hidden (HudNet.Talk.cs)
+            bool tabs = TeamTabs() && AllTab();  // [sp-talk] (no ALL tab while talk with strangers is off)
             if (tabs)
             {
                 // TEAM first (the default), then ALL: where the next line goes.
@@ -90,7 +91,7 @@ namespace WolfArena.UI.Hud
             v.AddChild(top);
             field = new UiLineEdit { name = "ChatField" };
             field.MaxLength = (int)HudNetRules.MATCH_MAX;
-            field.PlaceholderText = !tabs ? "TYPE A MESSAGE" : channel == "team" ? "MESSAGE TO YOUR TEAM" : "MESSAGE TO EVERYONE";
+            field.PlaceholderText = !tabs ? LoneHint() : channel == "team" ? "MESSAGE TO YOUR TEAM" : "MESSAGE TO EVERYONE";   // [sp-talk] LoneHint
             UiLayout.SetCustomMinimumSize(field, new Vector2(300f, 52f));
             field.AddThemeFontOverride("bold");
             field.AddThemeFontSizeOverride(20);
@@ -191,9 +192,14 @@ namespace WolfArena.UI.Hud
             bubble.AddChild(h);
             var tabs = new UiBox(true) { Separation = 6 };
             h.AddChild(tabs);
+            bool toAll = AllTab();               // [sp-talk] stickers and ALL reach everyone: hidden while talk with strangers is off
+            if (!toAll && bubbleTab == "stickers")
+                bubbleTab = "quick";
+            KeepTeamChannel();
             BubbleTabButton(tabs, "quick", "QUICK");
-            BubbleTabButton(tabs, "stickers", "STICK");
-            if (TeamTabs())
+            if (toAll)
+                BubbleTabButton(tabs, "stickers", "STICK");
+            if (TeamTabs() && toAll)
             {
                 UiButton sw = UiKit.Button(channel == "team" ? "TEAM" : "ALL", 12, "light", new Vector2(64f, 52f));
                 sw.name = "BubbleChannel";
@@ -325,10 +331,13 @@ namespace WolfArena.UI.Hud
             int current = MicMode();
             long mates = link != null && link.InSession ? link.VoiceMates() : 0;     // (NetVoice.mates() in a match)
             int modes = mates == 0 ? 2 : 3;          // (the reference: no GROUP without teammates)
-            for (int m = 0; m < modes; m++)
+            bool toAll = TalkToAll();                // [sp-talk] voice to everyone: hidden while talk with strangers is off,
+            for (int m = 0; m < modes; m++)          // where the mic's ALL reaches the teammates as GROUP does (NetVoice.SendMode)
             {
                 int mode = m;              // OFF, ALL, GROUP
-                UiButton b = Item(mode, mode == current);
+                if (mode == HudNetRules.ALL && !toAll)
+                    continue;
+                UiButton b = Item(mode, mode == current || (!toAll && mode == HudNetRules.GROUP && current == HudNetRules.ALL));
                 b.Pressed += () =>
                 {
                     HUD.Play("ui_click", -6.0);

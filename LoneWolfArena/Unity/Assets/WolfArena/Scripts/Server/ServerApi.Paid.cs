@@ -44,9 +44,29 @@ namespace WolfArena.Server
 
         // ------------------------------------------------------------------ the paid challenge
 
-        /// POST /v1/t/create (the host's CREATE ROOM with a fee): {code, name, size, fee, rules, public, pw}. On ok the
-        /// challenge is this phone's (Paid, role host; its fee is paid), then done(reply); an ok without the challenge's
-        /// tid is done as no answer (Ok false, "net"). A value of `info` Godot stops on reads as its default (said once).
+        /// [sp-coins] Not in Godot (Tools/ported_from/unity_only.txt, the paid rooms across apps): the kind of app that asks,
+        /// sent as "app" with every paid room's create and join (a request without it comes from the Godot game). A
+        /// server that keeps a paid room to the app that made it (its check behind a switch, off for now) refuses a
+        /// join from the other one with 409 "other_app" (OTHER_APP: ErrText says it, RoomsFlow.PaidError in a popup).
+        public const string APP = "unity";
+        public const string OTHER_APP = "other_app";
+
+        /// [sp-coins] A paid room of the other app refused (409 "other_app"): the server's code comes under "err" as each
+        /// refusal of http.js fail() does, or under "error" as the paid rooms' contract writes it; either is Err OTHER_APP
+        /// here (else the reply as it came: "error" alone reads "net", no answer).
+        internal static ServerReply OtherAppRead(ServerReply r)
+        {
+            if (r == null || r.Ok || r.Err == OTHER_APP || r.Code != 409)
+                return r;
+            if (!(r.Data?.Get("error") is string e) || e != OTHER_APP)
+                return r;
+            return new ServerReply { Ok = false, Data = r.Data, Err = OTHER_APP, Code = r.Code };
+        }
+
+        /// POST /v1/t/create (the host's CREATE ROOM with a fee): {code, name, size, fee, rules, public, pw}, and the app
+        /// ("app": APP, [sp-coins]). On ok the challenge is this phone's (Paid, role host; its fee is paid), then
+        /// done(reply); an ok without the challenge's tid is done as no answer (Ok false, "net"). A value of `info` Godot
+        /// stops on reads as its default (said once).
         public void CreateChallenge(GDict info, Action<ServerReply> done = null)
         {
             info = info ?? new GDict();
@@ -63,10 +83,11 @@ namespace WolfArena.Server
             var body = new GDict
             {
                 ["code"] = code, ["name"] = name, ["size"] = size, ["fee"] = fee, ["rules"] = GStr.Length(rules) <= RULES_MAX ? rules : "",
-                ["public"] = isPublic, ["pw"] = pw,
+                ["public"] = isPublic, ["pw"] = pw, ["app"] = APP,   // [sp-coins] the paid rooms across apps
             };
             Request("POST", "/v1/t/create", body, r =>
             {
+                r = OtherAppRead(r);                // [sp-coins]
                 if (r.Ok && r.Data.Get("tid") is string tid && tid != "")
                 {
                     ICloudLink cloud = Cloud;
@@ -84,7 +105,8 @@ namespace WolfArena.Server
             });
         }
 
-        /// POST /v1/t/<tid>/join (a player's JOIN on a paid room, after the fee was confirmed): on ok the challenge is
+        /// POST /v1/t/<tid>/join (a player's JOIN on a paid room, after the fee was confirmed) with the app (APP, [sp-coins];
+        /// Godot's body is {}; a room of the other app: Err OTHER_APP and nothing kept): on ok the challenge is
         /// this phone's (Paid, role player), then done(reply); the Cloud join comes after it. A value of `card` Godot
         /// stops on reads as its default (said once).
         public void JoinChallenge(GDict card, Action<ServerReply> done = null)
@@ -93,8 +115,9 @@ namespace WolfArena.Server
             var odd = new List<string>();
             string tid = TextOr(card, "tid", odd);
             SayOdd(ref joinOddSaid, "join_challenge: the card's ", odd);
-            Request("POST", "/v1/t/" + tid + "/join", new GDict(), r =>
+            Request("POST", "/v1/t/" + tid + "/join", new GDict { ["app"] = APP }, r =>   // [sp-coins] the app
             {
+                r = OtherAppRead(r);                // [sp-coins]
                 if (r.Ok)
                 {
                     odd.Clear();
@@ -277,7 +300,8 @@ namespace WolfArena.Server
         public bool PaidBound { get => paidBound; internal set => paidBound = value; }
 
         /// Game.local_match(): whether the match on now is PLAY WITHOUT INTERNET's (a LAN session), which is never a
-        /// paid challenge's (PaidMatchNow). Null: this build has none. TODO(lan): LanHooks sets it (LanHooks.LocalMatch).
+        /// paid challenge's (PaidMatchNow). Null: this build has none. Set at each lobby by App's RoomsIntegration
+        /// (RoomsHooks.BackInLobby with LanHooks.LocalMatch).
         public Func<bool> LocalMatch { get; set; }
 
         /// (paid_match_now) G1: whether the match on now is the paid challenge's own: bound to it (MatchStarting) and

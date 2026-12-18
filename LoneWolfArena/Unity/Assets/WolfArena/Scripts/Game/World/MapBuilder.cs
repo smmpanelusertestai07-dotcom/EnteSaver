@@ -266,7 +266,7 @@ namespace WolfArena.Game.World
             // sun never reaches keep some direction in their shading, so container ribs and crate edges still read on
             // the shaded sides.
             Fill = MakeLight("Fill", FILL_ROTATION_DEGREES, FILL_COLOR, FILL_ENERGY, false);
-            Shader.SetGlobalFloat(MapLook.FillSpecularId, FILL_SPECULAR);
+            MapLook.SetFillSpecular(FILL_SPECULAR);     // [sp-lineup] kept for when the map's look draws again after the lobby's
         }
 
         Light MakeLight(string name, Vector3 rotationDegrees, Color color, float energy, bool shadows)
@@ -302,6 +302,12 @@ namespace WolfArena.Game.World
         /// every frame).
         public IReadOnlyList<Collider> BarrierBodies() => barrierBodies;
 
+        /// [sp-lineup] map_builder.gd apply_quality's soft-shadow filter, which URP keeps per light and per pipeline asset
+        /// (this assembly has no URP reference): the integrator's URP code sets this and gets the map's sun and the
+        /// graphics level at each ApplyQuality, to give the light URP's filter for ArenaLookRules.SunSoftFilter
+        /// (UniversalAdditionalLightData.softShadowQuality: Low for SOFT_LOW, Medium for SOFT_MEDIUM). Null: nothing done.
+        public static Action<Light, int> SunShadowQuality { get; set; }
+
         /// "Graphics quality 0..3 (LOW..EXTREME): minor decoration hidden on LOW, small props cast shadows on HIGH /
         /// EXTREME only (containers, ramps and the high ground always do; props flat against the walls - roll-up doors,
         /// fire cabinets - and the thin bollards never do: their shadows are hardly visible but cost two draw calls per
@@ -315,11 +321,15 @@ namespace WolfArena.Game.World
         /// set yet (WolfArena.Game does not reference URP's runtime); a light without that component gets URP's Low
         /// filter (4 taps), so HIGH and EXTREME draw the same one. Wanted: soft shadows from MEDIUM up, URP's Low below
         /// EXTREME and a higher filter on EXTREME, checked against Godot with a screenshot pair (STEP 1f).
+        /// [sp-lineup] Each level's choice is Core.Rules ArenaLookRules (SunShadow, SunSoftFilter, ShadowAtlas), and
+        /// ApplyQuality hands the sun and the level to SunShadowQuality, the integrator's URP side.
         /// The look follows the level too (MapLook.SetLevel): arena.gd's apply_graphics turns the sun's shadows on from
         /// MEDIUM up (Godot then draws the sun in a pass of its own) and the glow off on LOW (its 3D buffer clips at 1.0).
         public void ApplyQuality(int g)
         {
             MapLook.SetLevel(g);
+            if (Sun != null)
+                SunShadowQuality?.Invoke(Sun, g);       // [sp-lineup]
             foreach (GameObject n in minor)
                 if (n != null)
                     n.SetActive(g >= 1);

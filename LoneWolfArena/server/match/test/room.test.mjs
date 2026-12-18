@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIMITS } from '../src/core/room.js';
-import { C as CT, S, KICK, ERR, PHASE, MODE, EV, BTN, NO_SEQ, NONE, q } from '../src/core/codec.js';
+import { roomLimitsOf } from '../src/core/limits.js';
+import { C as CT, S, KICK, ERR, PHASE, MODE, EV, BTN, NO_SEQ, NONE, q, RECOIL_KEEP } from '../src/core/codec.js';
 import * as C from '../src/core/combat.js';
 import { FIGHTER, PLAYER } from '../src/core/gen/weapons.js';
 import { Phone, TICK_MS, play, makeRoom, join, tickOf, claims, NUMBERS_V } from './room_harness.mjs';
@@ -16,8 +17,8 @@ const hp = (room, slot) => room.match.fighters[slot].hp;
 const body = (room, slot) => room.match.fighters[slot].m.body;
 
 /** A 1 v 1 room with both phones in and ready, stepped into the fight. */
-function fighting({ pick = 0 } = {}) {
-  const { host, room } = makeRoom();
+function fighting({ pick = 0, limits = undefined } = {}) {
+  const { host, room } = makeRoom({ limits });
   const [a, b] = join(room, 2);
   ready([a, b]);
   a.send({ type: CT.PICK, gun: pick });
@@ -390,6 +391,26 @@ test('impossible values are clamped and counted; more than 30 in a match kicks a
   assert.equal(host.tampered[0][1], 'IMPOSSIBLE');
 });
 
+test('ROOM_LIMITS (a host secret) sets the hidden numbers: BAD_VALUES 5 kicks the 6th impossible tick; without it 30', () => {
+  const limits = roomLimitsOf(JSON.stringify({ BAD_VALUES: 5, FLOOD: 100, MEASURE: { FAST: 8 } }));
+  const { host, room, a, b } = fighting({ limits });
+  assert.deepEqual([room.lim.BAD_VALUES, room.lim.FLOOD, room.lim.BUCKET_RATE], [5, 100, LIMITS.BUCKET_RATE]);
+  assert.equal(room.measures.M.FAST, 8);
+  const crazy = { mx: 127, my: 127, yaw: q.yaw16(Math.PI), pitch: 32767, buttons: 0xfc00, hand: 7, stance: 9 };
+  let seq = a.next;
+  for (let i = 0; i < 5; i++) {
+    a.input(seq++, [crazy], room.tick);
+    play(host, room, [b], 1);
+  }
+  assert.equal(a.code, null, '5: not yet');
+  a.input(seq++, [crazy], room.tick);
+  assert.equal(a.code, 4000 + KICK.IMPOSSIBLE);
+  assert.equal(host.tampered[0][1], 'IMPOSSIBLE');
+  // a room of a host without the secret keeps the code's own numbers
+  const plain = makeRoom().room;
+  assert.deepEqual([plain.lim.BAD_VALUES, plain.lim.FLOOD, plain.measures.M.FAST], [LIMITS.BAD_VALUES, LIMITS.FLOOD, 9]);
+});
+
 test('honest phones are never kicked: a stall and catch-up, a jittery network, a lost second', () => {
   const { host, room, a, b } = fighting();
   // a: the app pauses 3 s (nothing sent), then goes on as the design says (no missed ticks)
@@ -529,7 +550,7 @@ test('lag compensation: a view is held between now and the room\'s measure of th
   assert.equal(room._clampView(p, n - 500, n), n - 1 - cap);
   assert.equal(room._clampView(p, n - 3, n), n - 3);
   p.rtt = 2000;
-  assert.equal(room.rewindOf(p), LIMITS.REWIND, 'never more than 200 ms');
+  assert.equal(room.rewindOf(p), LIMITS.REWIND, 'never more than 333 ms');
   // the round trip from the room's own PINGs: smoothed; a PONG with a time it never sent is not one
   p.rtt = -1;
   const now = () => Math.floor(host.now());
@@ -765,7 +786,7 @@ test('the drag headshot through the room: one per flick of the look the phone se
   const onShot = room.match.onShot.bind(room.match);
   room.match.onShot = (f, ...rest) => {
     const w = fa.weapon(), d = w.def;
-    if (f === fa) kicks.push({ tick: room.match.tick, deg: d.recoil_v * (1 + d.recoil_ramp * Math.min(w.burst, 14)) * PLAYER.RECOIL_KEEP });
+    if (f === fa) kicks.push({ tick: room.match.tick, deg: d.recoil_v * (1 + d.recoil_ramp * Math.min(w.burst, 14)) * RECOIL_KEEP });
     return onShot(f, ...rest);
   };
   a.flush(room.tick);

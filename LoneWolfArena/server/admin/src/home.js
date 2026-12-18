@@ -1,6 +1,7 @@
 // HOME: the numbers at a glance, and BONUS TO ALL.
 import { HttpError, ok } from './http.js';
 import { GATED, NEW_OP, amountOf, bad, change, newTok, opOf, stmt, textOf } from './db.js';
+import { mintLimit, mintOk, mintUsedSql, overMint } from './mint.js';
 import { settings } from '../../src/settings.js';
 import { DAY, IST_OFFSET, MINUTE } from '../../src/config.js';
 import { istDay } from '../../src/util.js';
@@ -166,26 +167,34 @@ const ELIGIBLE = `closed = 0 AND (?6 = 0 OR NOT EXISTS (SELECT 1 FROM ledger l W
 function bonusOf(v) {
   const b = v;
   const amount = amountOf(typeof b.amount === 'string' && /^[0-9]{1,6}$/.test(b.amount) ? Number(b.amount) : b.amount, BONUS_MAX);
+  // (DEPOSIT only, money v3 B5: DIAMONDS come only from prizes; users.js NO_DIAMONDS)
   const wallet = b.wallet ?? 'deposit';
-  if (wallet !== 'deposit' && wallet !== 'winning') throw bad('wallet', 'DEPOSIT (COINS) or WINNING (DIAMONDS).');
+  if (wallet === 'winning') {
+    throw new HttpError(400, 'bad', { field: 'wallet', why: 'diamonds', msg: 'A bonus gives COINS (DEPOSIT) only. DIAMONDS come only from prizes.' });
+  }
+  if (wallet !== 'deposit') throw bad('wallet', 'DEPOSIT (COINS).');
   const reason = textOf(b.reason, 'reason', 1, 80);
   const once = b.once === true || b.once === '1' || b.once === 'true' ? 1 : 0;
   return { amount, wallet, reason, once };
 }
 
-// GET bonus/preview?amount=&wallet=&reason=&once= -> {count, total}: who a BONUS TO ALL would pay now.
+// GET bonus/preview?amount=&wallet=&reason=&once= -> {count, total, mint_left}: who a BONUS TO ALL
+// would pay now; mint_left: the COINS the panel may still add in these 24 hours (mint.js; null: no
+// limit), which the total must not pass.
 export async function bonusPreview(cx) {
   const s = cx.url.searchParams;
   const o = bonusOf({ amount: s.get('amount'), wallet: s.get('wallet') || undefined, reason: s.get('reason'), once: s.get('once') });
-  const r = await stmt(cx.env.DB, `SELECT COUNT(*) AS n FROM accounts WHERE ${ELIGIBLE}`, [0, 0, 0, 0, o.reason, o.once]).first();
-  return ok({ count: r.n, total: r.n * o.amount, ...o });
+  const limit = mintLimit(cx.env);
+  const r = await stmt(cx.env.DB, `SELECT COUNT(*) AS n, ${mintUsedSql('?3')} AS used FROM accounts WHERE ${ELIGIBLE}`, [0, 0, cx.now, 0, o.reason, o.once]).first();
+  return ok({ count: r.n, total: r.n * o.amount, ...o, mint_left: limit ? Math.max(0, limit - r.used) : null });
 }
 
 // POST bonus {amount, wallet, reason, once, expect, op} -> {again, count, total}: ONE batch for every
 // account it goes to: the audit row (the gate: the count must still be `expect`, the number the
 // confirm showed), every balance, and a ledger row each (kind 'admin_bonus', note = the reason, ref
 // "L<n>" = the audit row), which the player reads as "Bonus: <reason>". 409 "count" {count}: the
-// number changed since the confirm (show it again).
+// number changed since the confirm (show it again). Its total counts toward the panel's daily limit
+// of added COINS (mint.js): 409 "mint" {why, limit, used, left} past it, nothing paid.
 export async function bonusAll(cx) {
   const b = cx.body;
   const o = bonusOf(b);
@@ -194,14 +203,15 @@ export async function bonusAll(cx) {
   const tok = newTok();
   const db = cx.env.DB;
   const w = o.wallet === 'winning' ? o.amount : 0;
-  // ?5 reason, ?6 once, ?7 amount, ?8 w, ?9 expect, ?10 wallet
-  const P = [op, tok, cx.now, cx.session.user, o.reason, o.once, o.amount, w, b.expect, o.wallet];
+  const limit = mintLimit(cx.env);
+  // ?5 reason, ?6 once, ?7 amount, ?8 w, ?9 expect, ?10 wallet, ?11 the mint limit (0: none)
+  const P = [op, tok, cx.now, cx.session.user, o.reason, o.once, o.amount, w, b.expect, o.wallet, limit];
   const res = await change(
     db,
     [
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
         SELECT ?3, ?4, 'bonus_all', '', json_object('wallet', ?10, 'amount', ?7, 'once', ?6, 'accounts', c.n, 'total', c.n * ?7), ?5, ?1, ?2
-        FROM (SELECT COUNT(*) AS n FROM accounts WHERE ${ELIGIBLE}) c WHERE c.n = ?9 AND ${NEW_OP}`, P),
+        FROM (SELECT COUNT(*) AS n FROM accounts WHERE ${ELIGIBLE}) c WHERE c.n = ?9 AND ${mintOk('?11', 'c.n * ?7')} AND ${NEW_OP}`, P),
       stmt(db, `UPDATE accounts SET coins = coins + ?7, win_coins = win_coins + ?8, op = ?2 WHERE ${ELIGIBLE} AND ${GATED}`, P),
       stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
         SELECT id, ?7, ?8, 'admin_bonus', 'L' || (SELECT n FROM admin_log WHERE op = ?1), ?3, coins, ?5 FROM accounts
@@ -212,6 +222,8 @@ export async function bonusAll(cx) {
   const row = await db.prepare('SELECT detail FROM admin_log WHERE op = ?1').bind(op).first();
   if (res.state === 'no') {
     const n = await stmt(db, `SELECT COUNT(*) AS n FROM accounts WHERE ${ELIGIBLE}`, P).first();
+    const over = n.n === b.expect ? await overMint(db, cx.now, limit, n.n * o.amount) : null;
+    if (over) throw over;
     throw new HttpError(409, 'count', { count: n.n, total: n.n * o.amount, msg: `The number of players changed: ${n.n} now. Check and confirm again.` });
   }
   const d = JSON.parse(row.detail);

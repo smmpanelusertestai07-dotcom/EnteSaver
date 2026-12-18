@@ -23,8 +23,13 @@ namespace WolfArena.App
             InstallPopups();
         }
 
-        /// <summary>The lobby's hero is the chars lane's character model (LobbyStage.NewHero).</summary>
-        public static void InstallHero() => LobbyStage.NewHero = NewLobbyHero;
+        /// <summary>The lobby's hero is the chars lane's character model (LobbyStage.NewHero); [sp-lineup] so are the
+        /// group's members in the line-up (LobbyStage.NewMember).</summary>
+        public static void InstallHero()
+        {
+            LobbyStage.NewHero = NewLobbyHero;
+            LobbyStage.NewMember = NewLobbyMember;      // [sp-lineup]
+        }
 
         /// <summary>
         /// One popup stack: the coins pages open in the lobby's LobbyDialogs (CoinsFrame.LobbyFrame); the COINS pills
@@ -54,6 +59,13 @@ namespace WolfArena.App
             model.PoseChoice = LobbyPoseClip(pose);
             return model;
         }
+
+        /// <summary>
+        /// [sp-lineup] lobby.gd _add_member's model: CharacterModel.new() in the member's outfit with no gun (LobbyStage
+        /// then calls setup(bundle, false), play_lobby() and seeks his idle to a place of its own). Null without the
+        /// character's GLB: the stage's capsule stands in.
+        /// </summary>
+        public static ICharacterModel NewLobbyMember(Transform holder, string bundle) => CharacterModel.Create(holder, bundle ?? "", false);
 
         /// <summary>game.gd lobby_pose_clip(v): "" (STAND TALL) the stance, "random" a gesture now and then (""), else
         /// the clip itself (one rule: the wardrobe lane's WardrobeRules.LobbyPoseClip, which WARDROBE plays by).</summary>

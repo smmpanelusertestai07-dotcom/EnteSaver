@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { DAY, IST_OFFSET } from '../src/config.js';
-import { MIN, Player, T0, audit, bought, buyCoins, challenge, clock, fakePay, get, giftsWithinBought, give, hello, makeEnv, makeKeys, players, post, q, q1, setCfg, startWith, wallet } from './helpers.mjs';
+import { MIN, NOTES_GONE, Player, T0, audit, bought, buyCoins, challenge, clock, fakePay, get, giftsWithinBought, give, hello, makeEnv, makeKeys, players, post, q, q1, setCfg, startWith, wallet } from './helpers.mjs';
 import worker from '../src/index.js';
 
 before(async () => {
@@ -1008,9 +1008,9 @@ describe('GET /v1/gift/limits', () => {
 });
 
 describe('the seam after a gift', () => {
-  test('a gift\'s batch keeps READ at index 5, and nothing after it while the seam is empty', async () => {
+  test('a gift\'s batch keeps READ at index 5, and nothing after it while the seam is empty (the INBOX off)', async () => {
     clock.set(T0);
-    const env = realEnv();
+    const env = realEnv({ notes: false });
     const [a, b] = await players(env, 2, 'NA');
     bought(env, a, 10);
     const seen = [];
@@ -1035,5 +1035,32 @@ describe('the seam after a gift', () => {
     }
     audit(env);
     giftsWithinBought(env);
+  });
+
+  test('with the INBOX on, the seam holds the receiver\'s note, after READ: one note for a gift that goes, none for one refused', { skip: NOTES_GONE }, async () => {
+    clock.set(T0);
+    const env = realEnv({ notes: true });
+    const [a, b] = await players(env, 2, 'NB');
+    bought(env, a, 10);
+    const seen = [];
+    const realBatch = env.DB.batch;
+    env.DB.batch = async (list) => {
+      if (list.some((st) => st.sql.includes('INSERT INTO gifts'))) seen.push(list.map((st) => st.sql.trim()));
+      return realBatch.call(env.DB, list);
+    };
+    try {
+      assert.equal((await gift(env, a, b, 10)).status, 200);
+      refused(await gift(env, a, b, 1), 0);
+    } finally {
+      env.DB.batch = realBatch;
+    }
+    assert.equal(seen.length, 2);
+    for (const sqls of seen) {
+      assert.equal(sqls.length, 7);
+      assert.ok(sqls[5].includes('AS old_op'), 'READ stays at 5');
+      assert.match(sqls[6], /^INSERT INTO notes /);
+    }
+    assert.deepEqual(q(env, 'SELECT pid, kind, num FROM notes'), [{ pid: b.id, kind: 'gift', num: 10 }]);
+    audit(env);
   });
 });

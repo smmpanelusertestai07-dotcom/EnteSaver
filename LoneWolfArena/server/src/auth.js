@@ -3,8 +3,10 @@
 //   X-WA-Id: <id>   X-WA-Ts: <unix ms, newer than the last one taken>   X-WA-Sig: <base64>
 // over "WA1\n<METHOD>\n<PATH with query>\n<TS>\n<SHA-256 hex of the body>" (RSASSA-PKCS1-v1_5,
 // SHA-256: what Godot's Crypto.sign(HASH_SHA256, text.sha256_buffer(), key) makes).
-import { KEY_CACHE, PK_MAX, RATE, RATE_WINDOW, SEEN_STEP } from './config.js';
+import { KEY_CACHE, PK_MAX, SEEN_STEP } from './config.js';
+import { API_DEFAULTS, apiLimits } from './limits.js';
 import { HttpError } from './http.js';
+import { cfgOf, verAtLeast } from './settings.js';
 import { ID_RE, b64decode, b64encode, toHex, utf8 } from './util.js';
 
 const HEAD = '-----BEGIN PUBLIC KEY-----\n';
@@ -109,7 +111,8 @@ export const readAccount = (env, id) => env.DB.prepare(ACCOUNT_SQL).bind(id).fir
 
 // Takes a verified call's ts (it must be newer than the last one: no replay) and counts it
 // against the rate limit, in one conditional write: two calls with the same ts cannot both pass,
-// and a call past RATE in the window writes nothing (?5 = RATE).
+// and a call past RATE in the window writes nothing (?5 = RATE). RATE and RATE_WINDOW: config.js's, or
+// the secret API_LIMITS' (src/limits.js THE HIDDEN NUMBERS): L below.
 const TAKE_SQL = `UPDATE accounts SET last_ts = ?2, seen = ?3,
   rate_n = CASE WHEN ?3 >= rate_win + ?4 OR ?3 < rate_win THEN 1 ELSE rate_n + 1 END,
   rate_win = CASE WHEN ?3 >= rate_win + ?4 OR ?3 < rate_win THEN ?3 ELSE rate_win END
@@ -118,7 +121,7 @@ RETURNING rate_n`;
 
 // The calls the database counted in an account's rate window ({rate_n, rate_win}) at `now`: 0 when
 // that window is over.
-const counted = (a, now) => (now >= a.rate_win && now < a.rate_win + RATE_WINDOW ? a.rate_n : 0);
+const counted = (a, now, L) => (now >= a.rate_win && now < a.rate_win + L.RATE_WINDOW ? a.rate_n : 0);
 
 // THE GETS THAT WRITE NOTHING. A signed GET writes its account row at most once every SEEN_STEP;
 // in between it is answered on the read alone (its ts must still be newer than the last one
@@ -133,21 +136,21 @@ const counted = (a, now) => (now >= a.rate_win && now < a.rate_win + RATE_WINDOW
 // guard).
 export const GETS_MAX = 5000;
 const gets = new WeakMap();
-const live = (g, now) => (g && now >= g.win && now < g.win + RATE_WINDOW ? g : null);
+const live = (g, now, L) => (g && now >= g.win && now < g.win + L.RATE_WINDOW ? g : null);
 
-function getsOf(db, now) {
+function getsOf(db, now, L) {
   let c = gets.get(db);
   if (!c) gets.set(db, (c = { swept: now, ids: new Map() }));
-  if (now - c.swept >= RATE_WINDOW || now < c.swept) {
-    for (const [id, g] of c.ids) if (!live(g, now)) c.ids.delete(id);
+  if (now - c.swept >= L.RATE_WINDOW || now < c.swept) {
+    for (const [id, g] of c.ids) if (!live(g, now, L)) c.ids.delete(id);
     c.swept = now;
   }
   return c.ids;
 }
 
 // One more GET of the id that wrote nothing (n: what the database counted in its window now).
-function countGet(ids, id, acct, n, now) {
-  let g = live(ids.get(id), now);
+function countGet(ids, id, acct, n, now, L) {
+  let g = live(ids.get(id), now, L);
   if (!g) {
     ids.delete(id);
     if (ids.size >= GETS_MAX) ids.delete(ids.keys().next().value);
@@ -158,7 +161,7 @@ function countGet(ids, id, acct, n, now) {
 }
 
 // Whether the GETs this isolate counted for the id are past RATE now (no database call).
-export const getsFull = (db, id, now) => (live(getsOf(db, now).get(id), now)?.n ?? 0) >= RATE;
+export const getsFull = (db, id, now, L = API_DEFAULTS) => (live(getsOf(db, now, L).get(id), now, L)?.n ?? 0) >= L.RATE;
 
 // The checks come first, from the account row read already (403, 409, 429): a refused call writes
 // nothing. The write's own WHERE repeats them for calls that race.
@@ -166,21 +169,22 @@ export async function take(cx, h, acct) {
   const now = cx.now;
   if (acct.closed) throw await closedError(cx.env, h.id);
   if (h.ts <= acct.last_ts) throw new HttpError(409, 'ts', { last: acct.last_ts });
-  const ids = getsOf(cx.env.DB, now);
-  const g = live(ids.get(h.id), now);
-  const n = counted(acct, now);
-  if (n >= RATE || (g && g.n >= RATE)) throw new HttpError(429, 'slow');
+  const L = apiLimits(cx.env);
+  const ids = getsOf(cx.env.DB, now, L);
+  const g = live(ids.get(h.id), now, L);
+  const n = counted(acct, now, L);
+  if (n >= L.RATE || (g && g.n >= L.RATE)) throw new HttpError(429, 'slow');
   if (cx.method === 'GET' && acct.seen > now - SEEN_STEP) {
-    countGet(ids, h.id, acct, n, now);
+    countGet(ids, h.id, acct, n, now, L);
     return;
   }
-  const r = await cx.env.DB.prepare(TAKE_SQL).bind(h.id, h.ts, now, RATE_WINDOW, RATE).first();
+  const r = await cx.env.DB.prepare(TAKE_SQL).bind(h.id, h.ts, now, L.RATE_WINDOW, L.RATE).first();
   if (!r) {
     // another call of this id took this ts (or a newer one) or the window's last call first, or a
     // recovery or a block closed it
     const a = await cx.env.DB.prepare('SELECT last_ts, closed, rate_n, rate_win FROM accounts WHERE id = ?1').bind(h.id).first();
     if (a?.closed) throw await closedError(cx.env, h.id);
-    if (a && h.ts > a.last_ts && counted(a, now) >= RATE) throw new HttpError(429, 'slow');
+    if (a && h.ts > a.last_ts && counted(a, now, L) >= L.RATE) throw new HttpError(429, 'slow');
     throw new HttpError(409, 'ts', { last: a ? a.last_ts : h.ts });
   }
   if (g) g.n = Math.max(g.n + 1, r.rate_n);
@@ -205,11 +209,36 @@ export async function closedError(env, id) {
 // the account is read).
 export async function authenticate(cx) {
   const h = authHeaders(cx.req);
-  if (cx.method === 'GET' && getsFull(cx.env.DB, h.id, cx.now)) throw new HttpError(429, 'slow');
+  if (cx.method === 'GET' && getsFull(cx.env.DB, h.id, cx.now, apiLimits(cx.env))) throw new HttpError(429, 'slow');
   const acct = await readAccount(cx.env, h.id);
   if (!acct) throw new HttpError(401, 'hello');
   const key = await keyFor(h.id, acct.pk);
   if (!key || !(await verifySig(key, signedText(cx, h.tsText), h.sig))) throw new HttpError(401, 'sig');
   await take(cx, h, acct);
+  if (cx.gate) await accountGate(cx, acct);
   return acct;
+}
+
+// The gates that ask for the 18+ statement while the runtime setting adult_only is on.
+export const ADULT_GATES = Object.freeze(['paid', 'buy', 'withdraw']);
+
+// The owner's rules for the caller of a gated call (index.js ROUTES: cx.gate), money v3 B15 and B16,
+// both off by default: a paid room's create, join, invite and start refuse a game older than the
+// runtime setting paid_min_version (403 "update" {what, msg, update_url}: the version its last hello
+// gave, accounts.ver); paid rooms, BUY and WITHDRAW refuse a player who never said in the game that
+// he is 18 or older (POST /v1/adult) while adult_only is on (403 "adult" {what, msg}). Checked after
+// the signature, so only the account itself learns it. With both off nothing more is read (and the
+// column adult, migration 0016, is read only while adult_only is on).
+async function accountGate(cx, acct) {
+  const cfg = await cfgOf(cx);
+  const oldGame = cx.gate === 'paid' && cfg.paid_min_version !== '';
+  const ask18 = cfg.adult_only && ADULT_GATES.includes(cx.gate);
+  if (!oldGame && !ask18) return;
+  const a = await cx.env.DB.prepare(`SELECT ver${ask18 ? ', adult' : ''} FROM accounts WHERE id = ?1`).bind(acct.id).first();
+  if (oldGame && !verAtLeast(a?.ver, cfg.paid_min_version)) {
+    throw new HttpError(403, 'update', { what: 'paid', msg: 'Update the game to play paid rooms.', update_url: cfg.update_url });
+  }
+  if (ask18 && !(Number(a?.adult) > 0)) {
+    throw new HttpError(403, 'adult', { what: cx.gate, msg: 'Paid rooms, buying and withdrawing are for players 18 or older.' });
+  }
 }

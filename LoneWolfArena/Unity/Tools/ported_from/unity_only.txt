@@ -14,19 +14,51 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER, MY REPORTS
   IReportLink over ServerApi and the game's block list), ReportSheet.cs (REPORT <NAME>: one reason, TELL US MORE,
   a chat report's last lines, ALSO BLOCK, SEND once, the server's answer, MY REPORTS after a report went),
   MyReports.cs (newest first: name or A PLAYER, reason, day, RECEIVED / ACTION TAKEN / NO VIOLATION FOUND /
-  CLOSED), BanNotice.cs (BanNotice.Show(until, level, reason) and Back()).
+  CLOSED), BanNotice.cs (BanNotice.Show(until, level, reason), ShowOver(screen, ...) and Back()).
   Places on main: ResultsScreen.Online.cs (REPORT by ADD FRIEND, an online match's other real player; the match's
   room id from the result's "match_room" when the online match puts it there), RoomsScreen.Room.cs (a seat's
   player menu: REPORT for every other player, KICK for the host as before), SettingsOnline.cs (REPORTS > My
   reports > OPEN, after Godot's rows and CRASH REPORTS: marked MyReports.NEW_IN_UNITY, which SettingsPanelTests'
   Godot page cases leave out). Later lanes call ReportHooks.Open from a player card ("card"), a chat line ("chat", with that
-  player's last lines) and a HISTORY row ("history"); the searches that show MatchSearch's ban call
-  BanNotice.Show once they are merged.
+  player's last lines) and a HISTORY row ("history"). sp-fixnow (R6-2): every search that ends on MatchSearch's ban
+  shows the ban notice over the lobby's UI document (BanNotice.ShowOver): LobbyOnline's QUICK MATCH and group
+  searches (OnFailed, in place of the plain notice), its room tickets (OnRoomFailed: the room's page still hears the
+  short line, RoomTickets.Ended), the DUO / SQUAD popup (TeamMatchPopup.OnFailed: NO MATCH with the short line, the
+  notice over it); the lobby's Android back closes it first (Lobby.GoBack: BanNotice.Back()).
   No HELP, FAQ or APPEAL button (OWNER CHANGE 15 Dec: not now). The Privacy Notice's "Reporting a player" says what a
   report sends and the server keeps (Scripts/UI/Screens/Login/Login.cs PrivacySections, owner decision (d) of 17 Dec:
   a draft for the owner's approval; Tests/UI/LoginTests.cs).
   Tests: Tests/Server/ReportRulesTests.cs, BanWordsTests.cs, ServerApiReportTests.cs, MatchSearchTests.cs (the
-  ban's reason); Tests/UI/ReportSheetTests.cs, ReportEntryTests.cs, MyReportsTests.cs, BanNoticeTests.cs.
+  ban's reason); Tests/UI/ReportSheetTests.cs, ReportEntryTests.cs, MyReportsTests.cs, BanNoticeTests.cs; the ban
+  notice's places: Tests/UI/Search/LobbyOnlineTests.cs, RoomTicketsTests.cs, TeamMatchPopupTests.cs and
+  Tests/UI/LobbyTests.cs BackClosesABanNoticeFirst.
+NEW IN UNITY, no Godot source (the plan's S18 W04; Godot not patched): Cloudflare's daily request cap said as such
+  Past the free plan's 100,000 requests a day (every Worker together) Cloudflare answers every call with its Error 1027
+  page, not the server's JSON, until 00:00 UTC; Godot reads that as no answer ("net": SERVER NOT REACHABLE), so players
+  blame their own network. Scripts/Server/ServerApi.cs: DAY_CAP_ERR ("daycap", never a code of the server's),
+  DAY_CAP_TEXT ("SERVERS BUSY UNTIL 05:30 IST"), IsDayCapPage ("error code: 1027" or the HTML page's), DayCapped (the
+  latest answer was that page), NoAnswerText, ErrText (says DAY_CAP_TEXT); ServerApi.Queue.cs: OnReply and the signed
+  calls' answer give DAY_CAP_ERR for that page instead of "net" (sp-fixnow, R6-2). Where it shows: CoinsTexts.RestoreError
+  and OfflineNote, ReportRules.BUSY_TEXT, MatchSearch (not a passing error: the search ends at once and
+  Searches.FailText says why), every ErrText / BuyErrText page. Kept as "net" where "net" decides what happens next: a
+  RESTORE COINS answer's unsure state (ServerApi.Account) and DeviceRestore's look-up answer. Its two consts are on
+  ServerConstsTests' UNITY_ONLY. Tests: Tests/Server/ServerQueueTests.cs (CloudflaresDailyCapPageIsServersBusyNotNoInternet),
+  MatchSearchTests.cs (CloudflaresDailyCapEndsTheSearchAtOnce), ReportRulesTests.cs, Coins/CoinsTextsTests.cs (dotnet).
+NEW IN UNITY, no Godot source (the plan's S18, NOTES 11.05 and W8): a room's invite through the phone's share sheet
+  Godot's room page only copies the invite (COPY: "JOIN MY CUSTOM ROOM! ROOM ID: ... PASSWORD: ...") for the player to
+  paste into WhatsApp. On a phone the room page now has SHARE beside COPY (RoomsScreen.Room.cs "RoomShare", only when
+  RoomsEnv.ShareText is set: the Editor and tests show Godot's page): it opens Android's share sheet with
+  RoomTexts.InviteText (ShareRoom's text, then " GET THE GAME: " and the server's download page, cfg update_url through
+  ServerApi.CleanUrl, when it named one; no word about coins or prizes) under RoomTexts.SHARE_TITLE; when the sheet does
+  not open, the invite is copied as COPY copies it. Core: IShareSheet (Services.cs; not in IPlatform, so no stand-in of
+  IPlatform changes); App: Platform implements it (ShareText: Android only, a failed call logged without the text) through
+  IOsCalls.ShareText (OsCalls: Intent.ACTION_SEND text/plain in Intent.createChooser, started by Unity's activity)
+  (sp-fixnow, R6-2). Every RoomsEnv starts with them (RoomsContracts.cs: ShareText = RoomsEnv.PhoneShare(), on a phone
+  the registered IPlatform's IShareSheet under SHARE_TITLE, else null; DownloadLink the registered ServerApi's
+  UpdateUrl), so the lobby's host of the room screens, which makes its RoomsEnv with the clipboard alone, needs no
+  wiring of its own. Tests: Tests/Server/RoomTextsTests.cs (dotnet), Tests/UI/ReportEntryTests.cs
+  (ShareSendsTheInvite..., NoShareSheetNoShare, EveryRoomsEnvMadeOnAPhoneSharesThroughItsShareSheet: EditMode),
+  Tests/App/PlatformTests.cs (TheShareSheetOpensOnAPhoneOnlyAndNeverLogsTheText: PlayMode).
 NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
   unity/ua: an exception Unity logs, or a previous run Android ended badly (its exit reasons from Android 11 on, else
   the running marker of a run that died in the foreground), becomes a scrubbed report queued on the phone and sent
@@ -66,11 +98,10 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a p
   Tests: Tests/Core.Rules/Net/TalkPulseTests.cs, Tests/Net.Protocol/Relay/NetVoiceTalkTests.cs (dotnet);
   Tests/UI/TalkIndicatorTests.cs, Tests/UI.Hud/HudTalkTests.cs (EditMode); Tests/Game.Online/OnlineTeamViewTests.cs
   TheVoiceIdsAreTheIdsTheTalkHeardOnTheSeats, ATeammatesVoiceIdComesFromTheMatchTalkRoomOnly (PlayMode).
-  Not yet: a teammate's row on the team list and the voice popup's player rows light up only once lan's match talk
-  room (IMatchTalkRoom, TODO(lan)) is registered: until then OnlineTalk hears no seat's id. hud_net.gd
-  _draw_speaking's rows of a GROUP voice (voice_buttons.gd channel_players' "group" branch: the group's members
-  while no match session is open) wait for the HUD's link (IHudNetLink, the hud lane's contract) to carry the
-  group's members; HudNet.ChannelPlayers lists only a match session's players.
+  [sp-talk] Done since: the match talk room (IMatchTalkRoom) is the game's Cloud's (Game/Online/CloudTalkRoom.cs,
+  registered by App/TalkHooks.cs), so a teammate's row on the team list and the voice popup's player rows light up
+  with the ids it hears; the GROUP voice's rows (voice_buttons.gd channel_players' "group" branch) come through the
+  voice's IHudVoiceChannel (HudNet.Talk.cs). See the sp-talk block below.
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android build (the sp-secure lane)
   Scripts/Editor/SecurityManifestSetup.cs (Unity's post-generate step after AndroidManifestSetup and LanManifestSetup:
   no file of the game in a backup or a device-to-device transfer, res/xml rule files for Android 6 to 11 and 12 up, the
@@ -108,6 +139,90 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   which Login.PrivacySections' match server section shows exactly while it is on; while it is off nothing is probed or
   sent). Tests: Tests/Server/IntegritySignalsTests.cs (dotnet), Tests/UI/LoginTests.cs
   TheNoticeSaysWhatATicketAskCarriesExactlyWhileItCarriesIt.
+NEW IN UNITY, no Godot source (the sp-lineup lane's brief, 17 Dec): a tap on a name plate of the group's line-up
+  opens the TEAM panel
+  Scripts/UI/Screens/Lobby/LobbyPlate.cs Tap: lobby_plate.gd takes no tap but its leave glyph's (EXIT GROUP /
+  DISBAND GROUP, as Godot); a press anywhere else on a plate in the line-up plays ui_click at -4 dB and opens the TEAM
+  panel (SocialHooks.OpenTeam: lobby.team.open_panel), so a player who looks for the group's controls on the row finds
+  them there. Alone, a member's plate still takes no tap. Tests: Tests/UI/LobbyLineupTests.cs
+  ATapOnALineupPlateOpensTheTeamPanel.
+NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SWITCH (the sp-release lane)
+  The Godot game keeps its release's package and version in export_presets.cfg and builds it as it is; the Unity
+  project always holds the test app, and one switch makes the release: Tools/build_apk.sh --release --version-code
+  <n> --version-name <x.y.z> (the code above every code the game went out with and at most 1000, the name not below
+  the last release's), handed by uwrun to that build's Editor alone with the release keys. Scripts/Editor/ReleaseMode.cs
+  (Decide, Apply, WithDefines, Restore; BuildTools.BuildApk calls it for every build): the release is
+  com.lonewolf.arena with that version and the define WA_LIVE_WRITES (BuildInfo.LiveWritesDefine), every other build
+  the test app com.lonewolf.arena.unity with BuildInfo.UnityVersionName and UnityVersionCode (1000 + UnityBuild),
+  live writes off. Scripts/Server/ServerConfig.cs LiveWrites: true only under that define. Scripts/Core/BuildInfo.cs:
+  GodotReleases (every version/name and version/code the Godot game's export_presets.cfg went out with, from its
+  history: 1.0.0 = 1, then 1.8.0 = 21 to 1.14.1 = 32), UnityReleases (each Unity release, added after it went out),
+  IssuedTestCodes (every test APK code that went out: 31, 1001), TestCodeBase, UnityBuild, ReleaseCodeProblem,
+  ReleaseNameProblem. The version the game reports to the server stays Version and VersionCode (1.14.1 and 32: owner
+  decision (c), 17 Dec). ProjectSetup.Check: the project's package is the test app's, its code a test build's, no
+  project define holds WA_LIVE_WRITES. Tools/check_project.py release_switch_problems and release_table_problems.
+  Tests: Tests/Core/BuildInfoTests.cs (dotnet: the codes, the names, no two builds share a code), Tests/Editor/
+  ReleaseModeTests.cs and ProjectSetupTests.cs (EditMode), Dotnet/WolfArena.PlayerBuild.Tests (a test APK's
+  LiveWrites is false), Dotnet/WolfArena.ReleaseBuild.Tests (the release's is true), Tools/test_build_apk.sh,
+  test_uwrun.sh, test_release_fence.sh and test_check_project.py.
+  THE UPDATE OVER THE GODOT GAME, its home-screen icons: every Godot release (Godot 4.7.2's Android template) is
+  started by the activity-alias com.godot.game.GodotAppLauncher (action MAIN, categories DEFAULT and LAUNCHER) over its
+  activity com.godot.game.GodotApp, and an icon on the home screen holds that alias's component.
+  Scripts/Editor/LauncherAliasSetup.cs (Unity's post-generate step, callbackOrder 1, before SecurityManifestSetup): the
+  launcher filter of Unity's activity moves to an alias of that name over it, declared right after it, with the Godot
+  alias's categories; the activity is then not exported. Tools/build_apk.sh launcher_problem: the APK's one launcher
+  entry is that alias. Tests: Tests/Editor/LauncherAliasSetupTests.cs (EditMode), Tools/test_build_apk.sh.
+  THE UPDATE OVER THE GODOT GAME, a phone's files: Goldens/Update/make_godot_phone.gd runs the Godot game 1.14.1's own
+  code (game.gd save_settings and save_profile with Guard's key for a test device, cloud.gd _make_key, _use_key and its
+  key file, server_api.gd keep_recovery, keep_order and the bonus file) without a network and keeps the user:// it
+  wrote in Goldens/Update/phone/ (the key file as net_identity.key.txt after a first line TEST KEY FOR GOLDENS ONLY,
+  which the tests drop) and what the game read back in phone.json. Golden suites (the goldens APK runs them too):
+  Tests/Net.Protocol/GodotPhoneTests.cs (dotnet: every setting, the whole profile with its signature verified, the
+  same player id and public key, no file changed or quarantined) and Tests/Server/GodotPhoneTests.cs (dotnet: the
+  recovery code, the coin order not finished, the bonus shown, for the same account).
+  THE UPDATE OVER THE GODOT GAME, its settings (ported, game.gd 1.14 commit 3935ea0f; not Unity-only, listed here for
+  the lane): the Godot game 1.14.1 writes settings_version 12, so GameState is version 12 too (SETTINGS_VERSION 12,
+  REMOVED_V12, DEFAULT_SETTINGS, BOOL_SETTINGS_R8 and SETTING_RANGES without the ten HIT FEEDBACK settings,
+  MigrateSettings erases them from an older file, LoadSettings keeps none as an unknown key); before, an updated
+  player's file was newer than the game, kept aside and read-only. Goldens/Save/make_settings_v12.gd (the game at
+  1.14.1) reads make_save.gd's 28 settings phones and three of its own into Goldens/Save/settings_v12/ (expected.json
+  in make_save.gd's form plus kept_keys, the texts written, constants.json). Tests/Save/SettingsTests,
+  GoldenRoundTripTests, SettingsConstantsTests, CarryOverTests, RunTestsSettingsTests take it; the reverse golden
+  (FromUnityTests: from_unity/ and read_by_godot.json) was made again and read with the game at 09a26717.
+  THE NODE SUITES IN A UNITY SLOT (test health; tests and tools only): uwrun mirrors only the Unity project into a
+  slot, so the suites that run the server's code with node (Tests/Server/Wa1NodeCheckTests, MatchSearchLocalTests,
+  ServerUnitTests.PacksMatchServer; Tests/Net.Protocol/Match/MatchLocalStackTests) find it through LW_SERVER_CODE, the
+  worktree's LoneWolfArena/server, which `uwrun test` gives the Editor (Tests/Server/ServerCode.cs and its Net.Protocol
+  copy; ServerCodeTests); their HTTP to the local stack goes on an IPv4 socket of its own (Tests/Server/LoopbackHttp.cs
+  and its Net.Protocol copy; LoopbackHttpTests), as the Editor's HttpClient opens a dual-stack IPv6 socket that a
+  machine without IPv6 refuses; Tests/Net/Transport/RelayEndToEndTests' mock relay is on the run's own local
+  LW_MQTT_URL port (RelayEndToEndPortTests). Tools/uwrun.sh and test_uwrun.sh.
+  THE LIVE-TEST BUILD (plan S28: the first online test on Cloudflare, two cloud test phones and their test accounts):
+  one marked test APK that may talk to the live wa-api. Scripts/Server/LiveTestBuild.cs (its rules: GET /v1/status,
+  POST /v1/hello, GET /v1/me, GET /v1/lobby and a custom room's POST /v1/match/ticket {code: "new" | six digits} or
+  {leave: true} only, never a quick match's ask or a paid challenge's {tid}; nothing else, so no money call, paid room,
+  restore copy or report; only from the test accounts the build names, AccountProblem saying why in plain words;
+  MoneyOff: buy, paid, withdraw and gift read as switched off whatever the server says, so they stay hidden),
+  ServerConfig.LiveTest (true only under BuildInfo.LiveTestDefine, WA_LIVE_TEST; MaySendIn / MaySendCall), ServerApi's
+  queue (MayLeave asks MaySendCall with the call's body and the phone's account, and logs each refused call once) and
+  ServerApi.Feature (MoneyOff). The relay and crash reports stay off in it (LiveWrites alone opens them).
+  Tools/check_project.py live_test_switch_problems and ProjectSetup.Check refuse the define anywhere in the project.
+  Tests: Tests/Server/LiveTestBuildTests.cs, Dotnet/WolfArena.LiveTestBuild.Tests (the gates with the define),
+  Tests/Editor/ReleaseModeTests (HoldsDefine), Tools/test_check_project.py (LiveTestSwitch).
+  THE LIVE-TEST BUILD, how it is made and marked (the same lane): Tools/build_apk.sh --live-test --accounts <ids>,
+  the only way to ask for it (refused with --release, with the accounts from the environment or env.sh, and for an
+  out file not named *-LIVETEST.apk; the finished APK's version name must end in -LIVETEST: check_live_test_marker);
+  Tools/uwrun.sh (UW_LIVE_TEST_ACCOUNTS for `uwrun apk` alone, given to Unity as WA_LIVE_TEST_ACCOUNTS; never with
+  the goldens APK, a fast APK or the release keys); Scripts/Editor/ReleaseMode.cs (its plan: the test app's package
+  and code, the version name with BuildInfo.LiveTestSuffix, the define, Assets/WolfArena/Resources/LiveTestAccounts.txt
+  for that build alone), BuildTools (passes the variable on); Scripts/Core/BuildInfo.cs (IsAccountId,
+  LiveTestAccountsProblem, LiveTestBanner, LiveTestAccountsResource); LiveTestBuild (Begin, BannerText, Label);
+  Scripts/App/LiveTestStart.cs (at the start: the accounts the build carries, one log line) and
+  Scripts/App/LiveTestBanner.cs (TEST BUILD - NOT FOR PLAYERS on every screen, the plain words for another
+  account); the login's version label (LiveTestBuild.Label). check_project.py refuses the accounts file in the
+  project. Tests: Tests/Core/BuildInfoTests.cs, Tests/Server/LiveTestBuildTests.cs, Tests/Editor/ReleaseModeTests.cs,
+  Tests/App/LiveTestBannerTests.cs, Dotnet/WolfArena.LiveTestBuild.Tests, Tools/test_build_apk_args.sh (a step of
+  Tools/ci_unity_free.sh), Tools/test_uwrun.sh, Tools/test_check_project.py.
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone setting or system service): the phone's life
   Lane sp-mobile. Scripts/Core/Mobile/PhoneLife.cs (engine-free: IPhoneLife, the app paused and back with the time
   away by the phone's clock since boot, the focus, the network as NetSample, a phone call, the heat, a new audio
@@ -147,3 +262,173 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   PhoneHostLobbyTests), FileStoreTests.cs (PlayMode); Tests/Editor/MobileManifestSetupTests.cs, ProjectSetupTests.cs,
   Tests/Net/Voice/UnityVoiceIoTests.cs (EditMode). The device lab's script changes the phone's settings one by one on
   a real phone: Tools/devicelab/.
+NEW IN UNITY, no Godot source (OWNER RULE W03: a money part that is switched off is hidden, not greyed): the coins
+  lane's paid parts (unity/sp-coins). Godot shows them always; Unity shows them only while the paid rooms do (the
+  sp-rooms switch RoomsHooks.PaidShown: the server's paid switch on and this build may make the paid calls, so a
+  player build shows none while ServerConfig.LiveWrites is off; App/RoomsIntegration.cs sets CoinsPage.PaidCustomShown
+  to it). F12: the PAID CHALLENGE INVITE over a bare lobby (SearchLobby.Bare asks CoinsPopups.PaidInvitesNow, the
+  switch asked again at most every PAID_RECHECK_MS, so the every-frame check allocates nothing; an invite waits in the
+  list meanwhile) and Settings > ONLINE's "Paid challenge invites" row (SettingsOnline: CoinsPopups.PaidInvitesShown;
+  paid_invites stays a setting, RESET puts it back). Called by: RoomTickets.ProcessRooms (PaidInvitePopup.Process),
+  SettingsOnline.Build. Tests: Tests/UI/Search/LobbyStartOnlineTests.cs
+  (ThePaidInvitesShowOverTheLobbyOnlyWhileThePaidRoomsDo), Tests/UI/SettingsPanelTests.cs
+  (ThePaidInvitesRowShowsOnlyWhileThePaidRoomsDo), Tests/App/RoomsIntegrationTests.cs (PlayMode, the app's own hooks:
+  with the server's paid switch off no invite shows, and an older invite's JOIN opens the free list).
+
+NEW IN UNITY, no Godot source (the paid rooms across apps: a paid room is played on one version of the game, Godot's
+or Unity's; unity/sp-coins): Scripts/Server/ServerApi.Paid.cs APP ("unity") is sent as the field "app" with every
+paid room's create (POST /v1/t/create, after Godot's fields) and join (POST /v1/t/<tid>/join, whose body is Godot's {}
+otherwise); a request without it comes from the Godot game. A server that keeps a paid room to the app that made it
+(its check behind a switch, off for now) refuses the other app with HTTP 409 "other_app": OtherAppRead reads that
+code under "err" (as http.js fail() writes every refusal) or under "error" (as the contract writes it) as Err
+OTHER_APP, and nothing is kept (Paid stays as it was); ServerApi.ErrText(OTHER_APP) is ServerApi.cs OTHER_APP_TEXT
+(ERR_TEXT stays Godot's; the three consts are on ServerConstsTests' UNITY_ONLY), and RoomsFlow.PaidError always shows
+it in a PAID CHALLENGE popup, over the page that asked too (its status line
+says it under the popup), whichever way the join came (a PAID CUSTOM card, a room ID, an invite's JOIN). Called by:
+RoomsFlow.PayEntry and CreatePaid. Tests: Tests/Server/ServerUnitTests.Paid.cs
+(PaidRoomsCarryTheAppAndTheOtherAppsNoIsSaid), Tests/Server/ServerPaidGoldenTests.cs (GodotBody: Godot's requests are
+the port's without "app"), Tests/UI/RoomsFlowTests.cs (A_Paid_Room_Of_The_Other_App_Is_Said_In_A_Popup_Even_On_The_Page),
+Tests/UI/RoomsHostTests.cs (APaidRoomOfTheOtherAppIsSaidInAPopupOverThePage).
+
+NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER from a player card, HISTORY and the chat (unity/sp-zones)
+  Scripts/UI/Screens/Social/SocialProfile.cs: another player's card has REPORT in its PLAYER ID row (after COPY and
+  CHAT) for a player ReportHooks.CanReport takes (friends and blocked players too, never this phone's own id); the
+  REPORT sheet over the card, ctx "card"; a card opened from a HISTORY row reports that match: ctx "history" with the
+  row's time (the card opened again after BLOCK, UNBLOCK, REMOVE or ADD FRIEND keeps it). Scripts/UI/Screens/Social/
+  SocialChat.cs: a friend's chat has REPORT beside their name (ChatReport: their lines in the conversation, oldest
+  first); a tap on another player's line (UiKit.OnTap, ui.gd on_tap's rule: a drag scrolls) in a friend's chat or
+  the TEAM / ROOM channel reports that line's sender (a group line's sender id) with their lines up to that line;
+  ctx "chat", the time of the last line sent; ReportSheet sends the newest ReportRules.LINES_MAX. This phone's own
+  lines and a group line without a sender id take no tap. Android back over the card or the chat closes the sheet
+  first (ReportHooks.Back). The results' REPORT of an online match (ResultsScreen.Online.cs) shows only when the match
+  knew the opponent's account id (OnlineArenaView.KnownIdOf: the ids the match's talk room heard), as its ADD FRIEND.
+  The sheet's ALSO BLOCK is the card's BLOCK (lobby_profile.gd _block; ReportHooks.cs GameReportLink.Block): the online
+  part first (Cloud.DropPlayer: a challenge either way, their seat in the room this phone hosts, the friend request
+  sent to them, a group invite from them), then GameState.Block; with no Cloud made yet, only the profile's block.
+  Tests: Tests/UI/ReportPlacesTests.cs (ReportPlacesTests, GameReportLinkTests; EditMode).
+NEW IN UNITY, no Godot source (OWNER RULE W03: a money part that is switched off is hidden, not greyed): the lobby's
+  DIAMONDS pill and the COINS page's money parts (unity/sp-zones). Godot shows them always; Unity shows them only while
+  money shows, on the one switch the paid rooms read (CoinsPage.MoneyShown: CoinsPage.PaidCustomShown, which
+  App/RoomsIntegration.cs sets to RoomsHooks.PaidShown of the game's server, so a player build shows none while
+  ServerConfig.LiveWrites is off; unset: off). Scripts/UI/Screens/Lobby/LobbyWallets.cs: the DIAMONDS pill (GemPill)
+  hidden while money is off, the COINS pill in its place; FollowMoney, called by FollowWallets (the lobby's 4 Hz look),
+  hides it and brings it back as the switch turns. Scripts/UI/Screens/Coins/CoinsPage.cs: while money is off the page
+  has the COINS card without ADD COINS, no DIAMONDS card (nor its WITHDRAW), no ADD COINS packs with their BUY and pay
+  note, and CoinsClosed says only a maintenance's text (no word of buying or withdrawing); the open page is built again
+  on the server's new settings, so it follows the switch. While money shows, all of it is lobby_coins.gd's (a BUY the
+  server switched off is greyed with its why, as there). The paid rooms' parts (PAID CUSTOM tab, CREATE PAID, the paid
+  invites and their Settings row) were the rooms and coins lanes'. Tests: Tests/UI/Coins/MoneySwitchTests.cs
+  (MoneySwitchTests, MoneySwitchLobbyTests; EditMode); CoinsPageTests run with money on.
+
+NEW IN UNITY, no Godot source (OWNER CHANGE of 5 Dec 22:40, the match server; sp-talk lane, 17 Dec): the talk room of a
+  match on the match server (Godot's matches ran phone to phone in a relay room; the match server shares none)
+  Scripts/Net.Protocol/Cloud/Cloud.MatchTalk.cs (engine-free; the ported parts: Tools/ported_from/social.txt): the
+  seats' ids, which the match server's ROSTER does not carry: each phone CLAIMS its seat in the room ("seat": its slot,
+  its public key, the seats whose ids it holds, a signature over the room, its id, the packet's counter and the slot),
+  once its own seat is known (its first ROSTER), every 2 s while a live seat's id is missing in its first 30 s from
+  then, after a new link to the relay, and in answer to a claim that lacks its seat; an id claims one seat; a seat two
+  ids claim gives neither, and the GROUP key of a team that lost a member that way is made again; the pair keys' tags
+  laid out by seat (every ROSTER lists the match's fixed seats: the same layout on every phone once its first ROSTER
+  came; nothing is said or tagged before it); a phone that learns a new teammate says its "vp", so the teammate gives
+  its GROUP key again (one given before the teammate's claim reached it was dropped there); the room's counter starts
+  at the wall clock (a phone back after a restart counts on); no session_started, no "ka", no AWAY, LEFT or end by
+  silence (the match server's ROSTER says who left). OnlineTalk enters the room once the match's first ROSTER came.
+  Scripts/Core.Rules/Net/TalkReach.cs: STRANGERS, the one switch for talk with strangers (ALL chat, quick phrases and
+  stickers to everyone, voice on ALL), off until the owner answers Q15: the Cloud's send and receive (TalkToAll)
+  and NetVoice (the mic on ALL reaches the teammates only: SendMode) read it.
+  Scripts/Net.Protocol/Cloud/Cloud.MatchTalk.All.cs: talk to everyone while STRANGERS is off goes only while no
+  stranger plays (NoStrangerInTalk: a team match, every other seat a claimed teammate or group mate; an unknown or
+  contested seat counts as a stranger's), sealed under each sender's random ALL key ("ac" lines, quick phrases and
+  stickers; "ao" voice), which goes RSA-wrapped to each player ("ak") as the GROUP key does, again on a "vp", new once
+  a holder is LEFT for good or a stranger is seen; taken only from a teammate or a group mate while this phone sees no
+  stranger either; Godot's plain "chat", "qc", "stk" and "vo" stay off. Cloud.MatchRoom.Talk.cs's TalkToAll and send
+  paths call it ([sp-talk] lines).
+  Scripts/Game/Online/CloudTalkRoom.cs (OnlineTalk's IMatchTalkRoom over the game's Cloud) and App/TalkHooks.cs (its
+  registration before the first scene). Marked [sp-talk] in other lanes' files: Cloud.MatchRoom.cs (RoomSend,
+  RoomPacket, OnRoom), Cloud.Mqtt.cs (the room's packets, TalkLinked on a CONNACK), Cloud.RoomCrypto.cs (EndSession's
+  MultiReset), Cloud.Connection.cs (no absence, silence end, keep-alive or quiet-link reconnect in a talk room;
+  CheckMembers, TickMatchTalk), Cloud.MatchRoom.Talk.cs (TalkToAll), Cloud.GroupVoice.cs (VoiceMate, VoiceMates),
+  NetVoice.cs (Channel, SessionCloud, SendMode), Game/Online/OnlineTalk.cs (its notes).
+  OnlineTalk's seats mark this phone's own ("me"), so the Cloud claims its seat even before the match view knows its id.
+  A seat claim makes the member's pair key at once (MkKeyFor), so what this phone sends from then on carries the
+  member's tag and a TEAM line sent before its next "mk" waits in the member's hold instead of being dropped there.
+  A seat LEFT for good on the match server's ROSTER (a KICKed cheater's too) is no mate for the GROUP key any more: the
+  teammates left make theirs again (VkMateIds, TalkRosterBuild), so the one put out cannot open the team's talk.
+  team_line_mates in the room counts with nothing made (TeamLineMatesInRoom: the match HUD's frame).
+  THE MATCH HUD (Scripts/UI.Hud/HudNet.Talk.cs, lines marked [sp-talk] in HudNet.cs and HudNet.Panels.cs; the voice's
+  optional contract Scripts/Game/Contracts/HudVoiceChannel.cs IHudVoiceChannel, NetVoice's HubView): while the match's
+  talk does not reach every player (TalkToAll false: an online match's talk room with STRANGERS off) what would reach
+  everyone is HIDDEN, not greyed: the chat's ALL tab (the channel kept on TEAM, the hint MESSAGE TO YOUR TEAM), the
+  bubble's TEAM / ALL switch and its STICK tab, MIC MODE's ALL (the GROUP item shown chosen for a saved ALL); with no
+  teammate either (an online 1 vs 1) the chat, mute, speaker, mic, talk and quick chat buttons too.
+  Tests: Tests/Net.Protocol/Social/CloudMatchTalkTests.cs (dotnet; with SeatsThatComeAfterTheEntryStillTalkBothWays,
+  ALateJoinerGetsEveryTeammatesGroupKey, WithNoStrangerTalkToEveryoneReachesEveryPlayerSealed,
+  AStrangerInTheMatchKeepsTalkToEveryoneOff and AOneVsOneKeepsTalkToEveryoneOffWithAGroupMate); Tests/Game.Online/OnlineTalkTests.cs TheRoomIsEnteredOnlyOnceTheSeatsAreKnown
+  (PlayMode); Tests/UI.Hud/HudTalkTests.cs
+  OnTheGroupChannelAGroupMatesRowListsAndBuzzes, OnTheMatchChannelTheMatchsSeatsListAndBuzz,
+  WhileTalkWithStrangersIsOffTheHudHidesWhatReachesEveryone (EditMode); Tests/Game.Online/OnlineTeamViewTests.cs
+  TheSeatsIdsComeThroughTheCloudsTalkRoom (PlayMode: OnlineTalk over CloudTalkRoom over three Clouds on MemRelay, the
+  team list's voice ids, the results' opponent id, the TEAM line to the HUD's session).
+  Not yet: a player of the match, on either team, can claim a seat before its own phone does (that team then gives
+  it its GROUP keys: TEAM lines, markers and team voice) or contest an honest player's seat after it (that player then
+  drops out of its team's talk and its id is gone from the seat for the match: no REPORT, ADD FRIEND or RECENT);
+  needs_integrator: the ROSTER names each seat's account, from its ticket, and a claim must match it. The room's keys
+  come from the server room's id (the lowest live seat's new random keys wrapped in each seat's card key: before
+  STRANGERS goes on).
+
+NEW IN UNITY, no Godot source (found by the server lane s-guard, 18 Dec: a relay group can hold a phone of each app): mixed apps in one group
+  Lane sp-e2e. Scripts/Net.Protocol/Cloud/Cloud.Apps.cs (engine-free): every group room message of this port's says
+  "app": "unity" beside "bt", inside the text a leader's, member's or room host's signature covers (Cloud.Groups.cs
+  GroupPacket: one line); each sender heard is written down as this port's or not (OnGroup: HeardApp, a table of its
+  own per group id; AppOf); OtherAppMember names the first member heard without the marker (one never heard is not
+  refused); a member whose leader's roster comes without the marker leaves at once (OnGroup's "groster":
+  LeaderOfOtherApp): a lobby group with "gleave" and GroupNotice ("Your group's leader %s plays another version of the
+  game, so you left the group. Ask them to install the latest update."), a room with "gleave" and the room's notice of
+  a host of other gun numbers (ROOM %s: ITS HOST PLAYS ANOTHER VERSION). The words follow lobby_friends.gd
+  _other_version's for a player of another version (its title ANOTHER VERSION).
+  Scripts/UI/Screens/Search/LobbyOnline.Apps.cs: a leader's START refuses while OtherAppMember names someone ("%s plays
+  another version of the game: the match cannot start. Ask them to install the latest update, then press START
+  again."): GroupStart (the group's DUO / SQUAD search and its own match; PLAY AGAIN TOGETHER presses it too),
+  GroupDuel, RoomTickets.TicketStart (a custom room's START, a paid room's too); nothing is asked of the match server.
+  A member out of a Godot leader's group hears GroupNotice once in the lobby (Process: SayGroupNotice, under ANOTHER
+  VERSION; never over another popup or a loading match). The Godot game is not changed (rule A19): it ignores the key.
+  The match server's half, the phone's part (KEEPING THE TWO GAMES APART): Scripts/Server/MatchSearch.cs: every ask of
+  POST /v1/match/ticket says "app": "unity" (APP_KEY, APP; a quick match alone or with its group, the next ask of a
+  wait, a fresh ticket for the same seat, a custom room's code, a paid room's tid, the way back to a closed app's
+  seat), inside the body the phone's key signs; {leave: true} stays alone and the saved fields (MatchResume) do not
+  keep it; the server's refusal of a room of the other game (409 "other_app", OTHER_APP_ERR) ends the search at once
+  and Scripts/Game/Online/Searches.cs FailText says OTHER_APP_TEXT ("The players of this match play another version
+  of the game: it cannot start. Everyone needs the latest update."). The server's part (wa-api reads the field, the
+  matchmaker seats the two apps apart, a custom or paid room of the other app is refused) is the integrator's; until
+  then wa-api's askOfBody reads only the fields it knows, so nothing changes.
+  Called by: Cloud.Groups.cs (GroupPacket, OnGroup), LobbyOnline.cs (GroupStart, GroupDuel, Process), RoomTickets.cs
+  (TicketStart); MatchSearch.Ask (every ticket ask), Searches.FailText (a search's end).
+  Tests: Tests/Net.Protocol/Social/CloudAppsTests.cs (dotnet: two phones on the relay in memory, a room's join);
+  Tests/Server/MatchSearchAppTests.cs (dotnet); Tests/UI/Search/LobbyOnlineAppsTests.cs (EditMode).
+NEW IN UNITY, no Godot source (lane sp-e2e): a paid CUSTOM ROOM end to end on the local match stack
+  Lane sp-e2e. Goldens/Match/local_match.mjs (the online lane's file) has POST /local/coins {account, coins} [sp-e2e]:
+  it gives an account coins as a paid coin order leaves them (server/test/helpers.mjs bought), so
+  Tests/UI/Search/LobbyTwoPhonesStackTests.cs (EditMode, two phones' lobbies on the stack) plays a paid CUSTOM ROOM
+  from CREATE ROOM with a fee to the referee's result: B's fee at JOIN, A's at START, the room t-<tid>-... seated on
+  two sides, the match played over the match host's sockets until B leaves, the room's report, A paid the pot as
+  DIAMONDS, RefereeResult's lines (+20 DIAMONDS WON, ENTRY LOST) and both ledgers (the stack's wa-api runs in
+  TEST_MODE: each new account's START_COINS come first). Paid stays hidden for players (W03): only tests drive it.
+NEW IN UNITY, no Godot source (G-11; lane sp-e2e): the Unity client's money flows against the game's server on this machine
+  Lane sp-e2e. Goldens/Money/local_money.sh starts wa-api exactly as deployed (server/src, never changed) under
+  wrangler dev --local on a port it is given, with its D1 in a state folder of its own: every migration of
+  server/migrations, then Goldens/Money/seed.sql (the runtime settings the tests count on: money on, the welcome bonus
+  10, WITHDRAW's rule of Rs 10 bought, WITHDRAW amounts 10 and 100, no gift waits). Goldens/Money/local_money.mjs is
+  the Worker it runs: the server's own, with TranzUPI faked in fetch the way server/test/helpers.mjs fakePay fakes it
+  (create-order, the payment page's QR, check-order-status), every other outbound fetch refused, and one route of its
+  own, POST /local/pay {oid, status}, the fake gateway's word on an order (SUCCESS, FAILURE, PENDING). The run's two
+  Worker keys are random, in the state folder's .dev.vars only; wrangler writes nothing outside that folder and
+  fetches nothing (no update check, no cf.json, no metrics); the server stops when its stdin closes.
+  Tests/Server/LocalMoneyTests.cs (dotnet; ServerApi over .NET's HttpClient, phones with keys made for the run, their
+  accounts made by ServerApi's own hello): BUY COINS (the order and its QR, pending, paid and credited, a failed one
+  that brings nothing, one paid while the phone was not watching that CheckOrders finds: +10 COINS ADDED), a paid
+  CUSTOM ROOM 1 v 1 settled by the phones' votes (PhoneVotes: no match host there) with its fees at JOIN and START and
+  the pot as DIAMONDS, WITHDRAW 10 of them (requested; 100 refused 402 "coins"), a gift of 5 coins (POST /v1/gift,
+  signed by the game's queue: no Godot screen sends one yet), the refunds of a join that ended before START (/leave)
+  and of a room its host closed (/cancel), and TRANSACTIONS on both phones adding up to their wallets. Runs only when
+  LW_LOCAL_MONEY names the port (LW_LOCAL_MONEY=<port> Tools/dotnet_test.sh "FullyQualifiedName~LocalMoneyTests"):
+  wrangler takes about half a minute to start. ServerConfig.LiveWrites stays false: 127.0.0.1 is a test server.

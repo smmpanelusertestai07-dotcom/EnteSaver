@@ -33,10 +33,20 @@
 //   GET  /local/report            what the host reported to wa-api: {results: [{room, report, host, mode, reason, winner,
 //                                 players}], actions: [{account, reason, level}]} (a ban or a kick for cheating is an
 //                                 action)
+//   POST /local/hurt {room, slot, damage, by?}   [sp-e2e] the room's own damage on a fighter, as a gun's hit on the body
+//                                 by the fighter of slot `by` (none: nobody's): combat.js takeDamage, so the room's rules
+//                                 decide (a team match knocks while a teammate is up, else out; a knocked one loses knock
+//                                 HP, out at 0; nothing to a teammate of `by`); for the tests that need a knock, a revive,
+//                                 a bleed-out or a side wiped without aiming: {dealt, hp, knock_hp, knocked, alive, phase}
+//   POST /local/coins {account, coins}   [sp-e2e] coins for an account the game's own hello made, as a paid coin order
+//                                 leaves them (server/test/helpers.mjs bought: the balance and a 'buy' ledger row; no
+//                                 order, no payment): {coins, win_coins} its wallets now (404 for an account not made
+//                                 yet); for the paid rooms' tests (entry fees and prizes with coins nobody paid for)
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
+import * as C from '../../../server/match/src/core/combat.js';     // [sp-e2e] (/local/hurt)
 import worker from '../../../server/src/index.js';
-import { makeEnv, players, post } from '../../../server/test/helpers.mjs';
+import { bought, makeEnv, players, post } from '../../../server/test/helpers.mjs';     // [sp-e2e] bought (/local/coins)
 import { PROTO } from '../../../server/match/src/core/codec.js';
 import { NUMBERS_V } from '../../../server/match/src/core/gen/weapons.js';
 import { NodeHost } from '../../../server/match/src/node/server.js';
@@ -146,6 +156,41 @@ function room(res, url) {
   return json(res, 200, { phase: r.match.phase, finished: r.finished, players: out });
 }
 
+// POST /local/hurt {room, slot, damage, by?}   [sp-e2e]
+function hurt(res, body) {
+  let ask;
+  try {
+    ask = JSON.parse(body.toString('utf8') || '{}');
+  } catch {
+    return json(res, 400, { err: 'bad' });
+  }
+  const r = node.rooms.get(typeof ask.room === 'string' ? ask.room : '');
+  if (!r) return json(res, 404, { err: 'none' });
+  const m = r.match;
+  const f = Number.isInteger(ask.slot) ? m.fighters[ask.slot] : null;
+  if (!f || !(typeof ask.damage === 'number' && ask.damage > 0)) return json(res, 400, { err: 'bad' });
+  const by = Number.isInteger(ask.by) ? m.fighters[ask.by] ?? null : null;
+  const dealt = C.takeDamage(m, f, ask.damage, C.ZONE.BODY, by, C.CAUSE.GUN);
+  return json(res, 200, { dealt, hp: f.hp, knock_hp: f.knockHp, knocked: f.knocked, alive: f.alive, phase: m.phase });
+}
+
+// POST /local/coins {account, coins}   [sp-e2e]
+function coins(res, body) {
+  let ask;
+  try {
+    ask = JSON.parse(body.toString('utf8') || '{}');
+  } catch {
+    return json(res, 400, { err: 'bad' });
+  }
+  const id = typeof ask.account === 'string' && /^[0-9a-f]{32}$/.test(ask.account) ? ask.account : null;
+  if (id === null || !Number.isInteger(ask.coins) || ask.coins < 1 || ask.coins > 100000) return json(res, 400, { err: 'bad' });
+  const wallets = () => env.DB.db.prepare('SELECT coins, win_coins FROM accounts WHERE id = ?').get(id);
+  if (!wallets()) return json(res, 404, { err: 'none' });
+  bought(env, { id }, ask.coins);
+  const w = wallets();
+  return json(res, 200, { coins: w.coins, win_coins: w.win_coins });
+}
+
 // GET /local/report
 function report(res) {
   const all = (sql) => env.DB.db.prepare(sql).all().map((row) => ({ ...row }));
@@ -162,6 +207,8 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/local/seats' && req.method === 'POST') return await seats(res, body);
     if (url.pathname === '/local/room' && req.method === 'GET') return room(res, url);
     if (url.pathname === '/local/report' && req.method === 'GET') return report(res);
+    if (url.pathname === '/local/hurt' && req.method === 'POST') return hurt(res, body);      // [sp-e2e]
+    if (url.pathname === '/local/coins' && req.method === 'POST') return coins(res, body);    // [sp-e2e]
     return await api(req, res, body);
   } catch (e) {
     if (!res.headersSent) json(res, 500, { err: 'stack', msg: String(e?.message ?? e) });

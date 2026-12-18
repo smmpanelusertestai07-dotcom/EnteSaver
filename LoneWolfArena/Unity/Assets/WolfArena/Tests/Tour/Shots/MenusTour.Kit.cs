@@ -1,7 +1,8 @@
 // The tours lane (STEP 2): the MENUS tour's own helpers (tests/shots_menus.gd main 8dca1cd: _check, _settle,
-// _wait_scene, _tap, _tap_at, _back, _find_text, _find_label, _label_text, _texts, _find_overlay, _caption_lum) and the
-// lines of a part another lane makes (Skip) or the port does differently (Note). Taps are real: AutoTour.Touch at the
-// control's middle, in window pixels (UI Toolkit's pointer events, and the HUD's fingers).
+// _wait_scene, _tap, _tap_at, _back, _find_text, _find_label, _label_text, _texts, _find_overlay, _caption_lum, and
+// _tour_mode_help's swipe) and the lines of a part another lane makes (Skip) or the port does differently (Note). Taps
+// and swipes are real: AutoTour.Touch (and Drag) at the control, in window pixels (UI Toolkit's pointer events, and the
+// HUD's fingers).
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -167,6 +168,26 @@ namespace WolfArena.Tour.Tests
             yield return Wait(hold);
             at.Touch(0, w, false);
             yield return Wait(0.12);
+        }
+
+        /// <summary>_tour_mode_help's swipe: a finger down a quarter of `c`'s width right of its middle, 0.05 s, moved to
+        /// a quarter left of it, 0.05 s, up there (at.touch, at.drag, at.touch in window pixels); FAIL "tap target
+        /// exists" without a control, as a tap.</summary>
+        IEnumerator SwipeLeft(VisualElement c)
+        {
+            if (c == null || c.panel == null || float.IsNaN(c.worldBound.width))
+            {
+                Check(false, "tap target exists");
+                yield break;
+            }
+            Rect r = c.worldBound;
+            Vector2 w0 = at.Win(r.center + new Vector2(r.width * 0.25f, 0f));
+            Vector2 w1 = at.Win(r.center - new Vector2(r.width * 0.25f, 0f));
+            at.Touch(0, w0, true);
+            yield return Wait(0.05);
+            at.Drag(0, w1, w1 - w0);
+            yield return Wait(0.05);
+            at.Touch(0, w1, false);
         }
 
         /// <summary>_tap_art(c): a tap on a SELECT MODE card's art (its upper middle: the mode, never the DUEL tick or
