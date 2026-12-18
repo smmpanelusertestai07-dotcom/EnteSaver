@@ -267,10 +267,13 @@ namespace WolfArena.Game.World
 
         /// <summary>_make_foot_glow: the soft cyan glow on the platform round his feet: one flat plane (PlaneMesh
         /// FOOT_GLOW_SIZE) just over it (his shoes hide its middle), unshaded, alpha-blended and added (BLEND_MODE_ADD)
-        /// glow.png in FOOT_GLOW_COLOR, out of the fog (the lobby draws none), static.</summary>
+        /// glow.png in FOOT_GLOW_COLOR, out of the fog (disable_fog: [sp-lineup] the stage's fog, LobbyLook), static.</summary>
         void BuildFootGlow()
         {
-            var d = new MapMaterialDef { Key = "FootGlow", Albedo = FOOT_GLOW_COLOR, ShadingMode = 0, Transparency = 1 };
+            var d = new MapMaterialDef
+            {
+                Key = "FootGlow", Albedo = FOOT_GLOW_COLOR, ShadingMode = 0, Transparency = 1, DisableFog = true,
+            };
             footMat = MapMaterials.Standard(d, Resources.Load<Texture2D>(MapKit.TEX + "glow"), null);
             footMat.SetFloat("_DstBlend", (float)BlendMode.One);       // src x alpha + dst
             float x = FOOT_GLOW_SIZE.x * 0.5f, z = FOOT_GLOW_SIZE.y * 0.5f;
@@ -351,6 +354,7 @@ namespace WolfArena.Game.World
             var d = new MapMaterialDef
             {
                 Key = "AuraEmbers", ShadingMode = 0, Transparency = 1, CullMode = 2, VertexColorAsAlbedo = true,
+                DisableFog = true,          // [sp-lineup] disable_fog
             };
             emberMat = MapMaterials.Standard(d, Resources.Load<Texture2D>(MapKit.TEX + "glow"), null);
             emberMat.SetFloat("_DstBlend", (float)BlendMode.One);

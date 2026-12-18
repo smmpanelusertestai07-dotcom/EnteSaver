@@ -109,6 +109,9 @@ Shader "WolfArena/Character"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            // [sp-lineup] the lobby's key light casts its shadow from MEDIUM up (lobby.gd _apply_quality; URP draws it
+            // once the level's pipeline asset has additional-light shadows: the integrator's)
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLighting.hlsl"
 
@@ -180,11 +183,23 @@ Shader "WolfArena/Character"
                     float rimLight = pow(max(1e-4, 1.0 - cNdotV), max(0.0, (1.0 - (float)roughness) * 16.0));
                     half3 rimFactor = (half3)(rimLight * _Rim * PI) * lerp((half3)1.0h, albedo.rgb, _RimTint)
                         * albedo.rgb * (1.0h - metallic);
-                    sunLight += CharacterRim(rimFactor, GetMainLight());
+                    // [sp-lineup] each rim goes with its light's pass: with a light of a pass of its own (WorldLit's
+                    // _WorldOwnLight, the lobby's key) the sun is in the base pass
+                    half3 sunRim = CharacterRim(rimFactor, GetMainLight());
+                    if (_WorldOwnLight.w > 0.5)
+                        baseLight += sunRim;
+                    else
+                        sunLight += sunRim;
 #if defined(_ADDITIONAL_LIGHTS)
                     uint count = GetAdditionalLightsCount();
                     for (uint i = 0u; i < count; ++i)
-                        baseLight += CharacterRim(rimFactor, GetAdditionalLight(i, input.positionWS, half4(1, 1, 1, 1)));
+                    {
+                        half3 rim = CharacterRim(rimFactor, GetAdditionalLight(i, input.positionWS, half4(1, 1, 1, 1)));
+                        if (WorldIsOwnLight(i))
+                            sunLight += rim;
+                        else
+                            baseLight += rim;
+                    }
 #endif
                 }
                 half3 glow = LinearToSRGB(SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, input.uv).rgb) * _EmissionEnergy;

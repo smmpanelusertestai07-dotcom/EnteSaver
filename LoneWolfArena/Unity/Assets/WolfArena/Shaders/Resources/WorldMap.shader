@@ -41,6 +41,7 @@ Shader "WolfArena/World Map"
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Destination blend", Float) = 0
         _ZWrite ("Depth write", Float) = 1
         _AlphaCurve ("Alpha curve (1 - (1 - a)^curve; 1: none)", Float) = 1
+        _NoFog ("Out of the fog (disable_fog)", Float) = 0
     }
 
     SubShader
@@ -63,6 +64,7 @@ Shader "WolfArena/World Map"
             half _Specular;
             half _UseVertexColor;
             half _AlphaCurve;
+            half _NoFog;
             half _Unshaded;
             half _ReceiveShadows;
             half _SunLit;
@@ -104,6 +106,9 @@ Shader "WolfArena/World Map"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            // [sp-lineup] the lobby's key light casts its shadow from MEDIUM up (lobby.gd _apply_quality; URP draws it
+            // once the level's pipeline asset has additional-light shadows: the integrator's)
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLighting.hlsl"
 
@@ -165,7 +170,9 @@ Shader "WolfArena/World Map"
                     color = WorldLit(albedo.rgb, albedo.a, _Metallic, _Specular, _Roughness, normalWS, input.positionWS,
                         _ReceiveShadows, _SunLit, sunLight) + _Emission.rgb;
                 }
-                return half4(WorldOutputLit(color, sunLight, input.positionWS),
+                // [sp-lineup] disable_fog (the lobby's additive glows and its skyline card): fogged as at the camera, not at all
+                float3 fogAt = _NoFog > 0.5h ? _WorldSpaceCameraPos : input.positionWS;
+                return half4(WorldOutputLit(color, sunLight, fogAt),
                     _AlphaCurve == 1.0h ? albedo.a : 1.0h - pow(saturate(1.0h - albedo.a), _AlphaCurve));
             }
             ENDHLSL

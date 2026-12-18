@@ -37,6 +37,13 @@ namespace WolfArena.App
         /// lighter than the arena, so each level gets a bit more than in a match").</summary>
         public static readonly ReadOnlyCollection<float> STAGE_SCALE_3D = Array.AsReadOnly(new[] { 0.85f, 1f, 1f, 1f });
 
+        /// <summary>[sp-lineup] lobby.gd _apply_quality's camera part, which URP keeps in its pipeline asset and camera
+        /// data (this assembly has no URP reference): the integrator's URP code sets it here and gets the stage's camera
+        /// and the graphics level 0..3 at the start and on each change, then -1 when the lobby goes (its own settings
+        /// back). What each level wants: Core.Rules LobbyLookRules (Msaa: LOW none, MEDIUM and HIGH 2x, EXTREME 4x; Fxaa
+        /// on LOW only; Glow from MEDIUM up: GLOW_INTENSITY, GLOW_BLOOM, GLOW_HDR_THRESHOLD). Null: nothing done.</summary>
+        public static Action<Camera, int> StageCamera { get; set; }
+
         GameState watched;          // the GameState whose settings_changed the stage follows
         (int level, bool effects)? qualityOn;      // the graphics level and VISUAL EFFECTS ApplyQuality last set
         readonly HeroDrag drag = new HeroDrag();    // lobby.gd _input's drag (the lobby's and WARDROBE's)
@@ -92,6 +99,8 @@ namespace WolfArena.App
             if (watched != null)
                 watched.SettingsChanged -= ApplyQuality;
             watched = null;
+            if (qualityOn.HasValue)
+                StageCamera?.Invoke(Stage?.Camera, -1);        // [sp-lineup]
             Stage?.Dispose();
         }
 
@@ -105,10 +114,10 @@ namespace WolfArena.App
         /// lobby.gd _apply_quality (at the start and on settings_changed), when the graphics level or VISUAL EFFECTS
         /// changed (another save leaves the governor's measurements alone, as Arena.ApplyGraphics): the level's Unity
         /// quality level (its URP asset: its MSAA), the stage's 3D scale (STAGE_SCALE_3D as GraphicsLevels.Scale3D),
-        /// the hero's glow and the motes (LobbyStage.SetQuality), then PerfGovernor.Attach with no dynamic resolution: "The stage's
-        /// PerfGovernor only measures the phone for AUTO graphics". Not here: the stage's own MSAA steps (MEDIUM 2x,
-        /// EXTREME 4x) and FXAA at LOW (URP's camera data: this assembly has no URP reference) and the key light's
-        /// shadow (LobbyStage.BuildLights).
+        /// the hero's glow, the motes, the look and the key light's shadow (LobbyStage.SetQuality), the stage's own MSAA
+        /// steps (MEDIUM 2x, EXTREME 4x), FXAA on LOW and the glow (StageCamera: the integrator's URP side), then
+        /// PerfGovernor.Attach with no dynamic resolution: "The stage's PerfGovernor only measures the phone for AUTO
+        /// graphics".
         /// </summary>
         void ApplyQuality()
         {
@@ -121,6 +130,7 @@ namespace WolfArena.App
             float scale = STAGE_SCALE_3D[g];
             GraphicsLevels.Scale3D = scale;
             Stage?.SetQuality(g, effects);
+            StageCamera?.Invoke(Stage?.Camera, g);             // [sp-lineup]
             PerfGovernor.Attach(gameObject, scale, false);
         }
 

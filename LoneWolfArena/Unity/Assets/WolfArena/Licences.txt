@@ -220,9 +220,13 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   - Scripts/Game/World/MapLook.cs and Shaders/WorldLook.hlsl (the map's look and its C# twin): the
     renderer's linear_to_srgb, srgb_to_linear and tonemap_filmic (drivers/gles3/shaders/tonemap_inc.glsl),
     the post pass's order and adjustments (drivers/gles3/shaders/effects/post.glsl), fog_process's depth
-    fog and the additive light pass (drivers/gles3/shaders/scene.glsl); MapLook.cs also
+    fog and exponential fog and the additive light pass (drivers/gles3/shaders/scene.glsl); MapLook.cs also
     Color::srgb_to_linear (core/math/color.h) and the ProceduralSkyMaterial's sky
     (scene/resources/3d/sky_material.cpp)
+  - Scripts/Game/World/LobbyLook.cs and Scripts/Core.Rules/LobbyLookRules.cs (the lobby stage's look, MapLook's
+    twin with the lobby's values): fog_process's exponential fog and the additive light pass
+    (drivers/gles3/shaders/scene.glsl), the post pass's order and adjustments
+    (drivers/gles3/shaders/effects/post.glsl)
   - Shaders/Resources/WorldSky.shader: the ProceduralSkyMaterial's sky shader
     (scene/resources/3d/sky_material.cpp) and the sky's conversion to linear (drivers/gles3/shaders/sky.glsl)
   - Shaders/WorldLighting.hlsl and Shaders/Resources/WorldMap.shader: the dielectric reflectance F0 and
