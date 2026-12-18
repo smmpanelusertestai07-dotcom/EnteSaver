@@ -114,23 +114,41 @@ function idList(v, max) {
   return [...new Set(v)];
 }
 
+// THE INTEGRITY REPORT (audit B1-B3): optional on a ticket, the game's own check of itself: "v1
+// sig=<ok|mismatch|unknown>" and at most 8 more " <name>=<0|1|?>", 80 characters at most. Anything
+// else counts as absent (never 400: old games send none, and another build may send another form).
+// It is never stored, never logged and never sent to a match host. While the runtime setting
+// match_integrity_refuse is on (off by default), a ticket saying sig=mismatch (the game's APK is
+// not signed with the game's own key) is 403 "integrity"; a leave is never refused.
+export const INTEGRITY_MAX = 80;
+const INTEGRITY_RE = /^v1 sig=(ok|mismatch|unknown)( [a-z]{2,5}=[01?]){0,8}$/;
+
+/** The integrity report's sig ('ok', 'mismatch' or 'unknown'), or null (absent, or of another form). */
+export function integrityOf(v) {
+  if (typeof v !== 'string' || v.length > INTEGRITY_MAX) return null;
+  const m = INTEGRITY_RE.exec(v);
+  return m ? m[1] : null;
+}
+
 // ------------------------------------------------------------ POST /v1/match/ticket
 
 /**
  * The phone's ask, checked (null: 400 "bad"). Besides the seat's fields, optional and only for
  * this ask (never stored, never logged: design MATCH_SERVER.txt TICKETS): blocked (the player's
- * block list), challenges_from (his DUEL CHALLENGES FROM: CHALLENGES) and friends (his friends).
+ * block list), challenges_from (his DUEL CHALLENGES FROM: CHALLENGES) and friends (his friends);
+ * integrity (THE INTEGRITY REPORT: only its sig is kept, as sig).
  */
 function askOfBody(b) {
   const a = {
     q: '', mode: 0, proto: 0, numbers: 0, group: null, outfit: '', code: null, team: null, rules: null, start: b.start === true,
-    tid: null, leave: b.leave === true, blocked: null, from: CHALLENGES.EVERYONE, friends: null,
+    tid: null, leave: b.leave === true, blocked: null, from: CHALLENGES.EVERYONE, friends: null, sig: null,
   };
   if (b.start !== undefined && typeof b.start !== 'boolean') return null;
   if (b.leave !== undefined && typeof b.leave !== 'boolean') return null;
   if (a.leave) return a;
   if (typeof b.q !== 'string' || !Q_RE.test(b.q) || !isInt(b.proto, 0, 0xffff) || !isInt(b.numbers, 0, 0xffff)) return null;
   Object.assign(a, { q: b.q, proto: b.proto, numbers: b.numbers });
+  a.sig = integrityOf(b.integrity);
   a.blocked = idList(b.blocked, MM.BLOCKED_MAX);
   a.friends = idList(b.friends, MM.FRIENDS_MAX);
   if (a.blocked === undefined || a.friends === undefined) return null;
@@ -284,10 +302,12 @@ function meetingOf(a, cfg) {
 
 // POST /v1/match/ticket {q, mode, proto, numbers, group?, outfit?} (quick match) | {..., code:
 // "new" | "NNNNNN", team?, rules?, start?} (a custom room) | {..., tid} (a paid challenge's room) |
-// {leave: true}; any of them but leave also {blocked?, challenges_from?, friends?} (meetingOf).
+// {leave: true}; any of them but leave also {blocked?, challenges_from?, friends?} (meetingOf) and
+// {integrity?} (THE INTEGRITY REPORT).
 // -> a seat {room, slot, team, mode, url, ticket} | {wait, retry_ms, ...} | {left}.
-// 403 "banned" {until, level, reason} (standingOf); 403 "nobody" (meetingOf); 503 "match_off" (no
-// host, or it cannot be reached).
+// 403 "banned" {until, level, reason} (standingOf); 403 "integrity" (sig=mismatch while
+// match_integrity_refuse is on); 403 "nobody" (meetingOf); 503 "match_off" (no host, or it cannot be
+// reached).
 export async function ticket(cx) {
   const a = askOfBody(parseJson(cx.raw));
   if (!a) throw bad();
@@ -308,7 +328,9 @@ export async function ticket(cx) {
   const st = stand.results[0] ?? null;
   const ban = standingOf(st, owned.results[0] ?? null, nowS);
   if (ban) throw new HttpError(403, 'banned', ban);
-  const meeting = meetingOf(a, await cfgOf(cx));
+  const cfg = await cfgOf(cx);
+  if (a.sig === 'mismatch' && cfg.match_integrity_refuse === true) throw new HttpError(403, 'integrity');
+  const meeting = meetingOf(a, cfg);
   let host;
   let mode = a.mode;
   let paid = null;

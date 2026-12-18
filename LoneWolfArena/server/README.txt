@@ -349,6 +349,11 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               Godot game sends none) is refused, 409 "other_app", and pays nothing
                               (SERVER.txt /v1/t/<tid>/join). Off: every join as before. Needs
                               migration 0017 (as the wa-api that reads it does).
+    match_integrity_refuse    REFUSE RE-SIGNED GAMES: a match ticket whose game reports
+                              "integrity": "v1 sig=mismatch ..." (its APK is not signed with the
+                              game's key) is refused, 403 "integrity" (design MATCH_SERVER.txt
+                              TICKETS: THE INTEGRITY REPORT). The report is never stored or logged;
+                              a game that sends none, or another form, plays as before.
   POST /v1/recovery/new {} -> {recovery: "ABCD-EFGH-JKLM"}: a new recovery code for the caller's
   account, kept in place of the old one (which restores nothing any more); closed by maintenance as
   the other money calls are; a closed account gets 403 "closed". No game calls it yet.

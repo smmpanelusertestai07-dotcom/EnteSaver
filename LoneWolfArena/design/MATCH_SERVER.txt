@@ -742,12 +742,24 @@ TICKETS
   meets only the accounts in friends (none listed: nobody), and 2 NOBODY is 403 "nobody": nobody can
   be matched with him (the game says so and does not search: "DUEL CHALLENGES FROM IS NOBODY
   (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU.").
+  THE INTEGRITY REPORT (audit B1-B3). Every ask but leave may also carry "integrity", the game's own
+  check of itself: exactly "v1 sig=<ok|mismatch|unknown>" and at most 8 more " <name>=<0|1|?>"
+  (a name: 2 to 5 of a-z), 80 characters at most. sig=mismatch: the APK is not signed with the
+  game's own key (a rebuilt or re-signed game); the other names are the game's own checks (1 found,
+  0 not, ? not known). Anything else (another type, another form, longer) counts as absent: never a
+  400, since an old game sends none and another build may send another form. Only the sig is read;
+  the report is never stored, never logged and never sent to a match host. While the runtime setting
+  match_integrity_refuse is on (off by default: wa-admin SETTINGS > THE GAME > REFUSE RE-SIGNED
+  GAMES), an ask saying sig=mismatch is 403 "integrity" (quick, custom and paid rooms alike; checked
+  after the ban); ok, unknown and absent play as before. A phone can lie: the switch only stops a
+  re-signed game that reports itself honestly, so it is one sign among others, never the only one.
   Answers: a seat {"ok": true, "room", "slot", "team", "mode", "url": "wss://<host>/v1/match/<room>"
   (on the Cloudflare host, while room_pass is on, "<room>_<pass>": PROTOCOL V1: GENERAL),
   "ticket"}; a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
   "code", "owner", "members" (custom)}: ask again with the same q after retry_ms; or {"ok": true,
   "left": true}. Errors {"ok": false, "err", ...}: 400 bad, 400 group, 403 banned {until: <unix s,
-  0 for good>, level}, 403 nobody (DUEL CHALLENGES FROM is NOBODY while match_friends_only is on),
+  0 for good>, level}, 403 integrity (sig=mismatch while match_integrity_refuse is on), 403 nobody
+  (DUEL CHALLENGES FROM is NOBODY while match_friends_only is on),
   403 player (not in that paid challenge), 403 owner (a start by a member), 404 none (no such
   challenge), 404 code (no such code, or a member blocks him or he blocks one), 409 version
   (another protocol or numbers: update), 409 state (the challenge is not started, past its

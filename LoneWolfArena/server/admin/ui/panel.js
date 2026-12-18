@@ -2526,7 +2526,7 @@
 
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
-    ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass', 'match_friends_only', 'paid_same_app']],
+    ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
     ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
@@ -2667,6 +2667,12 @@
       type: 'flag',
       what: 'A Unity phone cannot join a paid room made in the Godot game, nor the other way. Nothing is paid.',
       old: 'Godot versions send no app: their rooms, and rooms made before this, count as the Godot game\'s.',
+    },
+    match_integrity_refuse: {
+      title: 'REFUSE RE-SIGNED GAMES',
+      type: 'flag',
+      what: 'A phone whose game says its APK is not signed with our key gets no match seat (403 integrity).',
+      old: 'Only builds that send the check can be refused; older versions play as before.',
     },
   };
   const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];
