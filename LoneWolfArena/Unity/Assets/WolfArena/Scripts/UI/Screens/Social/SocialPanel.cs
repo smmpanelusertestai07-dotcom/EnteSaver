@@ -402,6 +402,8 @@ namespace WolfArena.UI
             string code = SocialTexts.FriendCode(id);
             UiBox row = SocialKit.PlainRow(id, Link, Game);
             row.name = "SocialRow_" + code;
+            if (Link.GroupMemberIds().Contains(id) && row.Q("RowAvatar") is VisualElement picture)
+                TalkIndicator.OnPicture(picture, id);   // [sp-voice] a group mate talking: their picture buzzes, rings on it
             var col = SocialKit.VBox(-2);
             UiLayout.SetSizeFlagsHorizontal(col, UiLayout.SIZE_EXPAND_FILL);
             col.Alignment = UiBox.AlignmentMode.Center;

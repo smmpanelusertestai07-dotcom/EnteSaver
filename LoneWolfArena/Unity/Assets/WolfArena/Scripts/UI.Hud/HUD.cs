@@ -116,6 +116,7 @@ namespace WolfArena.UI.Hud
         UIDocument doc;
         Canvas2D canvas;
         HudMinimap minimap;
+        PrizeBanner prize;                  // a PAID CUSTOM match's prize (hud.gd _ready: PrizeBanner.attach(self)); hidden otherwise
         Action onInput;
 
         double time;
@@ -251,6 +252,7 @@ namespace WolfArena.UI.Hud
             minimap = new HudMinimap(fonts);
             minimap.Bind(this, arena);
             canvas.Add(minimap.Element);
+            prize = PrizeBanner.Attach(canvas);     // (hud.gd _ready: between the minimap and the panels)
             // The panels over the minimap (Godot's child controls in this order: the minimap, then the panels).
             panelsElement = panels.MakeElement(fonts);
             canvas.Add(panelsElement);
@@ -864,6 +866,7 @@ namespace WolfArena.UI.Hud
             if (Math.Floor(time + real) != Math.Floor(time))
                 UpdateSafeArea();
             time += real;
+            prize?.Follow(delta, size, (float)HudLayout.Unit(Vs));   // (prize_banner.gd _process, its own node's: shown only in its paid match)
             if (editorMode)
             {
                 PlaceMinimap();

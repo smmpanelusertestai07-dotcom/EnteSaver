@@ -1,5 +1,6 @@
 // autoload/audio.gd (pin 19eeff1) and the bus half of autoload/game.gd apply_settings: the game's sounds and music.
 // The data lane's. AppRoot's RegisterAudio makes the one Audio (Ensure) and registers it as IAudio.
+// [sp-voice] SfxPeak: net_voice.gd out_loud()'s "SFX" bus peak, the voice gate's (Register sets UnityVoiceIo.SfxPeak).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -120,6 +121,7 @@ namespace WolfArena.Game
         double _ducked_db;
         DbFade musicFade;                 // the one tween on the music's volume (the fade-in, or a duck)
         DbFade ambienceFade;              // play_ambience's tween (a newer one wins, as Godot's later tween does)
+        bool musicWanted, ambienceWanted; // the game asked for them and did not stop them (RouteChanged)
 
         /// <summary>
         /// Where the game hears from: Godot's current Camera3D, here Camera.main unless a scene sets another
@@ -146,6 +148,8 @@ namespace WolfArena.Game
         /// BusGain("Voice")). Its buses are the settings the data step loaded: game.gd _ready's apply_settings set
         /// Godot's buses before the Audio autoload was made; here the Audio is made after the data step, so it takes them
         /// now (and GameState's ApplySettingsHook sets them again whenever the settings change: App's DataServices).
+        /// [sp-voice] The voice gate hears its sound effects from then on: UnityVoiceIo.SfxPeak is its SfxPeak
+        /// (net_voice.gd out_loud()'s "SFX" bus) until Shutdown.
         /// </summary>
         public static Audio Register()
         {
@@ -154,6 +158,7 @@ namespace WolfArena.Game
             Services.Register(audio);
             if (Services.TryGet(out GameState game))
                 audio.ApplySettings(game.Settings);
+            WolfArena.Net.UnityVoiceIo.SfxPeak = audio.SfxPeak;     // [sp-voice] out_loud()'s "SFX" bus: the voice gate
             return audio;
         }
 
@@ -221,10 +226,12 @@ namespace WolfArena.Game
 
         /// <summary>
         /// audio.gd _exit_tree: "Let go of every stream before the engine checks for leaked resources at exit."
-        /// Stops every sound and forgets the clips (and the stereo copies made here).
+        /// Stops every sound and forgets the clips (and the stereo copies made here). [sp-voice] The voice gate stops
+        /// asking this Audio for its peak.
         /// </summary>
         public void Shutdown()
         {
+            LetGoOfTheGate();
             if (!built)
                 return;
             SceneManager.activeSceneChanged -= OnActiveSceneChanged;
@@ -491,6 +498,18 @@ namespace WolfArena.Game
         /// </summary>
         bool HeardFrom(Voice3D v, Transform ears, out double gain, out double sinAzimuth)
         {
+            if (!Placed(v, ears, out gain, out sinAzimuth))
+                return false;
+            gain = gain * busSfx * busMaster;
+            return true;
+        }
+
+        /// <summary>
+        /// The 3D sound's Gain3D (before its buses) and sin(azimuth), from where the listener is now; false without
+        /// a listener.
+        /// </summary>
+        bool Placed(Voice3D v, Transform ears, out double gain, out double sinAzimuth)
+        {
             if (ears == null)
             {
                 gain = 0.0;
@@ -498,7 +517,7 @@ namespace WolfArena.Game
                 return false;
             }
             Vector3 local = Quaternion.Inverse(ears.rotation) * (v.Position - ears.position);
-            gain = Gain3D(local.magnitude, v.VolumeDb, v.MaxDistance) * busSfx * busMaster;
+            gain = Gain3D(local.magnitude, v.VolumeDb, v.MaxDistance);
             sinAzimuth = Azimuth(local.x, local.z);
             return true;
         }
@@ -593,6 +612,7 @@ namespace WolfArena.Game
         public void PlayMusic(string soundName, double volumeDb = -3.0)
         {
             var s = Stream(soundName);
+            musicWanted = s != null;
             if (s == null)
             {
                 music.Stop();
@@ -609,7 +629,11 @@ namespace WolfArena.Game
             ApplyMusic();
         }
 
-        public void StopMusic() => music.Stop();
+        public void StopMusic()
+        {
+            musicWanted = false;
+            music.Stop();
+        }
 
         /// <summary>
         /// audio.gd duck_music(): "The music lowered by `db` (negative; 0 brings it back): the lobby's search
@@ -635,6 +659,7 @@ namespace WolfArena.Game
             var s = Stream(soundName);
             if (s == null)
                 return;
+            ambienceWanted = true;
             ambience.clip = s;
             ambience.loop = Looping(soundName);
             ambienceVolumeDb = FADE_FROM_DB;
@@ -643,7 +668,38 @@ namespace WolfArena.Game
             ApplyAmbience();
         }
 
-        public void StopAmbience() => ambience.Stop();
+        public void StopAmbience()
+        {
+            ambienceWanted = false;
+            ambience.Stop();
+        }
+
+        /// <summary>
+        /// Lane sp-mobile (no Godot source: Godot's audio server moves its output to a new device by itself): the
+        /// phone's audio device changed (a headset in or out, Bluetooth on or off: AudioSettings.OnAudioConfigurationChanged
+        /// with a new device; App's PhoneHost calls it). Unity's audio starts again on the new device with its sources
+        /// stopped, so the looping music and ambience the game asked for and did not stop play again, at their volume now
+        /// (a one-shot sound is not repeated). Returns how many went on again.
+        /// </summary>
+        public int RouteChanged()
+        {
+            if (!built)
+                return 0;
+            int again = 0;
+            if (musicWanted && music != null && music.clip != null && music.loop && !IsPlaying(music))
+            {
+                music.Play();
+                ApplyMusic();
+                again++;
+            }
+            if (ambienceWanted && ambience != null && ambience.clip != null && ambience.loop && !IsPlaying(ambience))
+            {
+                ambience.Play();
+                ApplyAmbience();
+                again++;
+            }
+            return again;
+        }
 
         /// <summary>The music player's volume_db now (the fade and the duck in it).</summary>
         public double MusicVolumeDb => musicVolumeDb;
@@ -778,6 +834,182 @@ namespace WolfArena.Game
                 }
                 Hear(v, ears);
             }
+        }
+
+        // ------------------------------------------------------------------------------------- the SFX bus peak
+        // [sp-voice] net_voice.gd out_loud(): "Whether this phone's own sound (the game's SFX, the players' Voice)
+        // peaks loud now." The voice gate opens harder (GATE_LOUD) for ECHO_MS after the SFX or Voice bus peaks above
+        // OUT_LOUD_DB, so the phone's own gunshots do not open it. UnityVoiceIo hears the Voice bus (its players'
+        // peaks); the SFX bus is here.
+
+        /// <summary>One of Godot's mix steps (AudioServer's buffer_size): a bus's peak is its last step's.</summary>
+        public const int PEAK_FRAMES = 512;
+        /// <summary>
+        /// The most clip frames per output frame SfxPeak follows (a sound's pitch times its clip's rate over the
+        /// output's: about 0.92 at pitch 1); a faster sound is read at this, its step's last part.
+        /// </summary>
+        public const double PEAK_MAX_STEP = 4.0;
+        /// <summary>The output's rate when Unity gives none (UnityVoiceIo's FALLBACK_RATE).</summary>
+        public const int PEAK_FALLBACK_RATE = 44100;
+
+        /// <summary>
+        /// Where a source plays now in its clip, in frames (AudioSource.timeSamples): its part of SfxPeak's step ends
+        /// there. Tests only may stand in for it (EditMode plays no sound); put DefaultPlayedTo back after.
+        /// </summary>
+        public static Func<AudioSource, int> PlayedTo = DefaultPlayedTo;
+        public static int DefaultPlayedTo(AudioSource s) => s != null ? s.timeSamples : 0;
+
+        /// <summary>
+        /// The output's rate (AudioSettings.outputSampleRate: Godot's mix rate). Tests only may stand in for it; put
+        /// DefaultOutputRate back after.
+        /// </summary>
+        public static Func<int> OutputRate = DefaultOutputRate;
+        public static int DefaultOutputRate() => AudioSettings.outputSampleRate;
+
+        readonly float[] stepLeft = new float[PEAK_FRAMES];      // the step SfxPeak mixes, left and right
+        readonly float[] stepRight = new float[PEAK_FRAMES];
+        float[] lastFrames;                                      // a sound's last frames as GetData gives them (made once)
+        HashSet<AudioClip> unreadable;                           // clips GetData refused (it says why, once each)
+
+        /// <summary>
+        /// net_voice.gd out_loud()'s "SFX" bus: the louder channel's peak (linear) over the bus's last mix step, as
+        /// AudioServer.get_bus_peak_volume_left_db / _right_db give it before linear_to_db (UnityVoiceIo adds Godot's
+        /// AUDIO_PEAK_OFFSET): after the SFX bus's volume and before Master's (Godot measures a bus where it applies
+        /// its volume, then sends it on). The step is mixed here, Godot's way, from the PEAK_FRAMES output frames each
+        /// sound on the bus played last: the 14 players at their volume (a mono clip in both channels, as Godot's
+        /// AudioStreamPlayer gives it), the ambience at its fade, and each 3D sound at its gain and pan from where the
+        /// camera is now. The music is on bus Music: not here. A sound's frames are its clip's just before where it
+        /// plays now (PlayedTo), at its pitch and its clip's rate over the output's; a sound that started within the
+        /// step was silent before it (a looping one's come round from its clip's end). 0 when nothing plays.
+        /// UnityVoiceIo.SfxPeak (Register sets it): NetVoice asks every frame while the microphone runs, on the main
+        /// thread (App's Pump; AudioClip.GetData). Allocates nothing after its first call.
+        /// </summary>
+        public double SfxPeak()
+        {
+            Array.Clear(stepLeft, 0, PEAK_FRAMES);
+            Array.Clear(stepRight, 0, PEAK_FRAMES);
+            if (!built || !(busSfx > 0.0))
+                return 0.0;                                      // (a muted bus peaks at nothing)
+            int rate = OutputRate != null ? OutputRate() : 0;
+            if (rate <= 0)
+                rate = PEAK_FALLBACK_RATE;
+            bool any = false;
+            for (int i = 0; i < players.Length; i++)
+            {
+                double gain = playerGain[i] * busSfx;
+                any |= MixLastStep(players[i], gain, gain, rate);
+            }
+            double fade = DbToLinear(ambienceVolumeDb) * busSfx;
+            any |= MixLastStep(ambience, fade, fade, rate);
+            Transform ears = null;
+            bool earsFound = false;
+            for (int i = 0; i < voices3D.Count; i++)
+            {
+                var v = voices3D[i];
+                if (!v.InUse || !IsPlaying(v.Source))
+                    continue;
+                if (!earsFound)
+                {
+                    ears = Ears();
+                    earsFound = true;
+                }
+                if (!Placed(v, ears, out double gain, out double sinAzimuth))
+                    continue;                                    // (no camera: Godot mixes no 3D sound)
+                Pan3D(sinAzimuth, out double left, out double right);
+                any |= MixLastStep(v.Source, gain * busSfx * left, gain * busSfx * right, rate);
+            }
+            if (!any)
+                return 0.0;
+            float top = 0f;
+            for (int j = 0; j < PEAK_FRAMES; j++)
+            {
+                float l = Math.Abs(stepLeft[j]), r = Math.Abs(stepRight[j]);
+                if (l > top)
+                    top = l;
+                if (r > top)
+                    top = r;
+            }
+            return top;
+        }
+
+        /// <summary>
+        /// Adds what `s` played over the last step to the one SfxPeak mixes: its clip's first channel at `left`, its
+        /// last at `right` (a mono clip in both). An output frame takes the clip's frame nearest before it. False when
+        /// it adds nothing (not playing, no clip, nothing played yet, or a clip GetData refuses).
+        /// </summary>
+        bool MixLastStep(AudioSource s, double left, double right, int rate)
+        {
+            if (!(left > 0.0) && !(right > 0.0))
+                return false;
+            if (s == null || !IsPlaying(s))
+                return false;
+            AudioClip clip = s.clip;
+            if (clip == null)
+                return false;
+            int channels = clip.channels, length = clip.samples, frequency = clip.frequency;
+            double pitch = s.pitch;
+            if (channels < 1 || channels > 2 || length <= 0 || frequency <= 0 || !(pitch > 0.0))
+                return false;
+            if (unreadable != null && unreadable.Contains(clip))
+                return false;                                    // (Stream loaded its data: a refusal stays one)
+            double step = pitch * frequency / rate;              // clip frames per output frame
+            if (step > PEAK_MAX_STEP)
+                step = PEAK_MAX_STEP;
+            int want = (int)Math.Ceiling(PEAK_FRAMES * step);    // the step's clip frames: [at - want, at)
+            if (lastFrames == null)
+                lastFrames = new float[2 * (int)Math.Ceiling(PEAK_FRAMES * PEAK_MAX_STEP)];
+            int at = PlayedTo != null ? PlayedTo(s) : 0;
+            if (at < 0)
+                at = 0;
+            if (at > length)
+                at = length;
+            int lead;                                            // the step's frames before the sound began
+            bool read;
+            if (s.loop)
+            {
+                if (want > length)
+                    want = length;                               // (a clip shorter than a step: once round)
+                lead = 0;
+                int fromEnd = want - at;
+                if (fromEnd > 0)
+                    read = clip.GetData(new Span<float>(lastFrames, 0, fromEnd * channels), length - fromEnd)
+                           && (at == 0 || clip.GetData(new Span<float>(lastFrames, fromEnd * channels, at * channels), 0));
+                else
+                    read = clip.GetData(new Span<float>(lastFrames, 0, want * channels), at - want);
+            }
+            else
+            {
+                int played = Math.Min(at, want);
+                if (played <= 0)
+                    return false;                                // (nothing played yet)
+                lead = want - played;
+                read = clip.GetData(new Span<float>(lastFrames, 0, played * channels), at - played);
+            }
+            if (!read)
+            {
+                (unreadable ??= new HashSet<AudioClip>()).Add(clip);
+                return false;
+            }
+            float l = (float)left, r = (float)right;
+            int last = channels - 1;
+            for (int j = 0; j < PEAK_FRAMES; j++)
+            {
+                int k = want - (int)Math.Ceiling((PEAK_FRAMES - j) * step) - lead;
+                if (k < 0)
+                    continue;                                    // (before it began)
+                int b = k * channels;
+                stepLeft[j] += lastFrames[b] * l;
+                stepRight[j] += lastFrames[b + last] * r;
+            }
+            return true;
+        }
+
+        /// <summary>The voice gate stops asking this Audio for its peak (Shutdown: it is going).</summary>
+        void LetGoOfTheGate()
+        {
+            Func<double> gate = WolfArena.Net.UnityVoiceIo.SfxPeak;
+            if (gate != null && ReferenceEquals(gate.Target, this))
+                WolfArena.Net.UnityVoiceIo.SfxPeak = null;
         }
 
         // ------------------------------------------------------------------------------------------- Godot math

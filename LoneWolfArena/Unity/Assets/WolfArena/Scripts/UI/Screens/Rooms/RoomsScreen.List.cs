@@ -33,6 +33,7 @@ namespace WolfArena.UI
         UiButton refreshBtn;
         UiButton createBtn;
         UiLineEdit idField;
+        bool listPaidShown;                        // W03: the paid rooms showed when the page was built (FillList builds it again when not)
         List<string> shownRows = new List<string>();
 
         public IReadOnlyList<string> ShownRows => shownRows;
@@ -44,10 +45,16 @@ namespace WolfArena.UI
             var col = VBox(8);
             UiKit.FullRect(col);
             body.Add(col);
+            // Not as Godot (W03: a money part switched off is hidden, not greyed; room_list.gd shows both tabs always): no PAID
+            // CUSTOM tab while the paid rooms are hidden (IRoomsServer.PaidShown), and the free list's guide does not name it
+            listPaidShown = server.PaidShown();
+            if (!listPaidShown)
+                Flow.RoomsPaid = false;
             var head = HBox(10);
             head.AddChild(KindTab(false));
-            head.AddChild(KindTab(true));
-            head.AddChild(UiKit.HelpButton(Flow.RoomsPaid ? RoomTexts.PAID_HELP : RoomTexts.FREE_HELP));
+            if (listPaidShown)
+                head.AddChild(KindTab(true));
+            head.AddChild(UiKit.HelpButton(Flow.RoomsPaid ? RoomTexts.PAID_HELP : RoomTexts.FreeHelp(listPaidShown)));
             countLabel = UiKit.Label("", 18, UiKit.ACCENT, "heavy");
             countLabel.name = "RoomsCount";
             head.AddChild(countLabel);
@@ -168,9 +175,10 @@ namespace WolfArena.UI
             }
             createBtn = UiKit.Button(Flow.RoomsPaid ? "CREATE PAID" : "CREATE", 22, "primary", new Vector2(Flow.RoomsPaid ? 250f : 210f, UiKit.TOUCH_MIN));
             createBtn.name = "RoomsCreate";
-            createBtn.Disabled = Flow.RoomsPaid && server.ClosedWhy("paid") != "";    // (paid rooms closed: greyed, the list says why)
             createBtn.Pressed += () => Flow.CreatePage(Flow.RoomsPaid);
             bar.AddChild(createBtn);
+            // Not as Godot (W03: hidden, not greyed; room_list.gd greys it): no CREATE PAID while paid rooms are closed (the list says why)
+            UiLayout.SetVisible(createBtn, !(Flow.RoomsPaid && server.ClosedWhy("paid") != ""));
             col.AddChild(bar);
         }
 
@@ -203,6 +211,11 @@ namespace WolfArena.UI
         {
             if (list == null || page != "rooms")
                 return;
+            if (popup == null && server.PaidShown() != listPaidShown)
+            {
+                Show("rooms");                   // (W03: the paid switch turned: the page again, its PAID CUSTOM tab shown or hidden)
+                return;
+            }
             if (Flow.RoomsPaid)
             {
                 FillPaid();
@@ -422,7 +435,7 @@ namespace WolfArena.UI
                 return;
             signature = sig.ToString();
             if (createBtn != null)
-                createBtn.Disabled = shut != "";           // (CREATE PAID greyed while paid rooms are closed: the list says why)
+                UiLayout.SetVisible(createBtn, shut == "");    // (no CREATE PAID while paid rooms are closed, W03: the list says why)
             list.Clear();
             shownRows = new List<string>();
             if (shut != "")

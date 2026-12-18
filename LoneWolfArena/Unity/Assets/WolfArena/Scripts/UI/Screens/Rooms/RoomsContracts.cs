@@ -76,6 +76,8 @@ namespace WolfArena.UI
         string GroupRoom();
         /// <summary>Cloud.group_members(): entries {id, name, team, slot, host, me, ...}.</summary>
         List<GDict> Members();
+        /// <summary>Cloud.group_members().size(), with no list made (the lobby's room tab follows it every frame).</summary>
+        long MemberCount();
         /// <summary>A match is starting (a session, a multi session, an outgoing ask, the group "in_match").</summary>
         bool Starting();
         /// <summary>Cloud.room_guest is not empty: the SOLO player who joined with the password is there.</summary>
@@ -121,6 +123,9 @@ namespace WolfArena.UI
         List<object> CreateFees(bool paidTab);
         long PickFee(long fee);
         string ClosedWhy(string what);
+        /// <summary>W03: the paid rooms show (RoomsHooks.PaidShown: the server's paid switch on and this build may make the paid
+        /// calls); false: the PAID CUSTOM tab, CREATE PAID, the ENTRY FEE and a room's paid chip are hidden, not greyed.</summary>
+        bool PaidShown();
         bool UpdateNeeded();
         bool Reachable();
         bool Full { get; }
@@ -164,11 +169,32 @@ namespace WolfArena.UI
         public Func<long> UnixMs = () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         /// <summary>Game.profile.name.</summary>
         public Func<string> PlayerName = () => "PLAYER";
-        /// <summary>Game.is_friend et al. are not here: friends, chat, voice and profile cards are the social lane's.</summary>
-        /// <summary>The coins lane's COINS page (ADD COINS).</summary>
-        public Action OpenCoins = () => { };
+        // (Game.is_friend et al. are not here: friends, chat, voice and profile cards are the social lane's.)
         /// <summary>The page's X: back to the lobby.</summary>
         public Action Close = () => { };
+        /// <summary>lobby_friends.gd _page_id is this page's: the page is the lobby's page now (not closed with X or back, not
+        /// replaced by a popup of the lobby such as the ENTRY FEE question). A screen with no lobby: always.</summary>
+        public Func<bool> Shown = () => true;
+        /// <summary>lobby_friends.gd open(kind) for a page that is not the lobby's page now (Shown false): the page shown as the
+        /// lobby's page again (RoomsHost.Open).</summary>
+        public Action<string> Reopen = _ => { };
+        /// <summary>lobby_friends.gd's is_instance_valid(lobby) and lobby.is_inside_tree(): the lobby the page belongs to is still up,
+        /// so a server's answer that comes after it left does nothing (_pay_entry, _create_paid: a fee paid comes back by itself,
+        /// ServerApi.follow_paid). A screen with no lobby: always.</summary>
+        public Func<bool> Alive = () => true;
+        /// <summary>LobbyCoins.confirm_fee(lobby, pc, ok, back): the paid card's ENTRY FEE question in the lobby's own frame, in
+        /// the page's place: the coins lane's one copy, which follows the wallets (CoinsPopups.ConfirmFee). JOIN FOR n: ok, once
+        /// it closed; CANCEL, X and back: cancel.</summary>
+        public Action<GDict, Action, Action> ConfirmFee = (pc, ok, cancel) => { };
+        /// <summary>LobbyCoins.not_enough(lobby, need, back): NOT ENOUGH COINS in the lobby's frame (CoinsPopups.NotEnough: its
+        /// ADD COINS opens COINS; `need` 0: no fee named). CANCEL, X and back: back.</summary>
+        public Action<long, Action> NotEnough = (need, back) => { };
+        /// <summary>LobbyCoins.closed_notice(lobby, "paid", back): NOT AVAILABLE RIGHT NOW and why in the lobby's frame
+        /// (CoinsPage.ClosedNotice). OK, X and back: back.</summary>
+        public Action<Action> ClosedNotice = back => { };
+        /// <summary>lobby.dialogs.notice: a notice with one OK over the lobby, for a page that is not the lobby's page now
+        /// (lobby_friends.gd _paid_error: the page that asked is not open).</summary>
+        public Action<string, string> Notice = (title, text) => { };
         /// <summary>LobbyCoins.update_panel: UPDATE NEEDED over the online parts.</summary>
         public Action ShowUpdateNeeded = () => { };
         /// <summary>A secure random number (the made-up password of a PRIVATE room).</summary>

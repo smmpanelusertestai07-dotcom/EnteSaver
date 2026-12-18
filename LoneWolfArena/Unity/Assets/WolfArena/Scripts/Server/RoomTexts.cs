@@ -107,7 +107,33 @@ namespace WolfArena.Server
         // ---------------------------------------------------------------- the list page
 
         /// <summary>lobby_friends.gd PAGE_HELP["rooms"].</summary>
-        public const string FREE_HELP = "The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or QUICK JOIN a room with a free place and no password. The tabs on the left show one team size. Rooms with an entry fee are on the PAID CUSTOM tab.";
+        public const string FREE_HELP = FREE_HELP_ROOMS + " Rooms with an entry fee are on the PAID CUSTOM tab.";
+
+        /// <summary>FREE_HELP up to its last sentence: the free list's guide while the paid rooms are hidden (PaidShown false: the
+        /// PAID CUSTOM tab that sentence names is not there).</summary>
+        public const string FREE_HELP_ROOMS = "The free rooms open right now, live: a new room shows at once, a closed one goes. Tap one to join it (a password is asked only when it has a padlock), type a room ID, or QUICK JOIN a room with a free place and no password. The tabs on the left show one team size.";
+
+        /// <summary>The free list's guide: FREE_HELP, without its PAID CUSTOM sentence while the paid rooms are hidden.</summary>
+        public static string FreeHelp(bool paidShown) => paidShown ? FREE_HELP : FREE_HELP_ROOMS;
+
+        /// <summary>The paid rooms' create call (ServerApi.CreateChallenge): the call PaidCallsOn asks ServerConfig.MaySend about.</summary>
+        public const string PAID_PATH = "/v1/t/create";
+
+        /// <summary>
+        /// Whether this build may make the paid rooms' calls to the server at `baseUrl` (ServerConfig.MaySend for PAID_PATH): to a
+        /// test server always (the mock, the Editor's and dotnet's DeadUrl), to the live server only once LiveWrites is on. A
+        /// player build talks to the live server (ServerApi.BaseUrl), so its paid rooms stay hidden while LiveWrites is off.
+        /// </summary>
+        public static bool PaidCallsOn(string baseUrl) => ServerConfig.MaySend("POST", PAID_PATH, baseUrl);
+
+        /// <summary>
+        /// Not as Godot (the owner's rule W03, Unity only: a money part that is switched off is HIDDEN, not greyed; Godot shows the
+        /// PAID CUSTOM tab always and greys CREATE PAID). The paid rooms (the PAID CUSTOM tab, CREATE PAID, a paid room's ENTRY FEE
+        /// and NOT ENOUGH COINS, its chip on the room page, the paid invites, COINS' PAID CUSTOM shortcut) show only while the
+        /// server's paid switch is on (ServerApi.Feature("paid"): `featureOn`) and this build may make the paid calls
+        /// (PaidCallsOn: `callsOn`). A maintenance does not hide them: the PAID list says why, only CREATE PAID goes.
+        /// </summary>
+        public static bool PaidShown(bool featureOn, bool callsOn) => featureOn && callsOn;
 
         /// <summary>room_list.gd PAID_HELP.</summary>
         public const string PAID_HELP = "PAID CUSTOM rooms ask an ENTRY FEE in coins from every player, the host too: the winners share the PRIZE POOL as diamonds, which can be withdrawn. Every fee comes back if the match does not start or no result is agreed. VIEW DETAILS shows everything about a room before you join. Free rooms are on the CUSTOM ROOM tab.";
@@ -582,7 +608,8 @@ namespace WolfArena.Server
             return note;
         }
 
-        // ---------------------------------------------------------------- the entry fee popups (lobby_coins.gd)
+        // ---------------------------------------------------------------- the entry fee's words (lobby_coins.gd; its popups, the ENTRY
+        // FEE question and NOT ENOUGH COINS, are the coins lane's one copy: CoinsPopups, with CoinsTexts' words)
 
         /// <summary>LobbyCoins.FEE_RULES.</summary>
         public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or no result is agreed.";
@@ -603,18 +630,6 @@ namespace WolfArena.Server
 
         /// <summary>LobbyCoins.short_of: this player is known to have fewer coins than `fee` (both wallets).</summary>
         public static bool ShortOf(long fee, long coinsKnown, long total) => coinsKnown >= 0 && total < fee;
-
-        /// <summary>NOT ENOUGH COINS's text.</summary>
-        public static string NotEnoughText(long need) => need > 0
-            ? GStr.Format("This room's entry fee is %d coins. Entry fees use your coins first, then your diamonds. Add coins with any UPI app, then join.", need)
-            : "Entry fees use your coins first, then your diamonds. Add coins with any UPI app, then try again.";
-
-        /// <summary>The ENTRY FEE question's line under the rules: the room and this player's wallets.</summary>
-        public static string FeeLine2(GDict card, string deposit, string win) =>
-            GStr.Format("%s  ·  YOU HAVE %s COINS AND %s DIAMONDS", GStr.ToUpper(GV.Str(card.Get("name", "PAID ROOM"))), deposit, win);
-
-        /// <summary>The ENTRY FEE question's text.</summary>
-        public static string FeeQuestionText(string split) => FEE_RULES + (split != "" ? " " + split : "");
 
         // ---------------------------------------------------------------- the room page (room_page.gd)
 

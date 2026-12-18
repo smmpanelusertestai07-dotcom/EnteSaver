@@ -17,12 +17,14 @@
 //   matchmake's ModeFor): its forfeit RESULT recorded as the 1 vs 1 ("lonewolf"), the results' own PLAY AGAIN.
 // The stack runs beside the test run (TeamArenaNetSceneTests' head says how), from the worktree's LoneWolfArena/Unity:
 //   node Goldens/Match/local_match.mjs 47850 0
+// (or on the port of the run's own LW_SERVER_URL: LocalMatchStack, TeamArenaNetSceneTests.cs)
 // Ignored when nothing listens on 127.0.0.1:47850. Nothing here talks to anything but 127.0.0.1 (LW_SERVER_URL, set for
 // the test only, points ServerApi there: a test server). The scenes the tests leave go with them (TearDown: no entry is
 // left for the next test to find).
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Net.Sockets;
 using System.Text;
 using NUnit.Framework;
@@ -42,8 +44,8 @@ namespace WolfArena.App.Tests
 {
     public class TeamArenaNetEndTests
     {
-        const int ApiPort = 47850;
-        const string Api = "http://127.0.0.1:47850";
+        static int ApiPort => LocalMatchStack.Port;
+        static string Api => LocalMatchStack.Api;
         const float WaitS = 30f;
 
         string urlBefore;
@@ -56,6 +58,7 @@ namespace WolfArena.App.Tests
         WatchedFlow flow;
         NetarenaHooksTests.MatchHud hud;
         GameObject madeHere;
+        UiFonts fonts;      // the app's (the results screen and the pause menu draw with them: OnlineScreens' UiRoot)
         readonly List<MatchClient> others = new List<MatchClient>();
         readonly List<int> otherTeams = new List<int>();
 
@@ -157,6 +160,8 @@ namespace WolfArena.App.Tests
             NetarenaHooks.NewHud = null;
             OnlineEnd.MatchNotice = new List<object>();
             Services.Reset();
+            fonts?.Dispose();
+            fonts = null;
             Environment.SetEnvironmentVariable("LW_SERVER_URL", urlBefore);
             Application.targetFrameRate = frameRateBefore;
             if (folder != null)
@@ -182,7 +187,7 @@ namespace WolfArena.App.Tests
         {
             if (!Listening(ApiPort))
                 Assert.Ignore("nothing listens on 127.0.0.1:" + ApiPort + ": start the local match stack beside the run "
-                    + "(node Goldens/Match/local_match.mjs 47850 0)");
+                    + "(node Goldens/Match/local_match.mjs " + ApiPort.ToString(CultureInfo.InvariantCulture) + " 0)");
         }
 
         static double NowMs() => Time.realtimeSinceStartupAsDouble * 1000.0;
@@ -269,7 +274,8 @@ namespace WolfArena.App.Tests
             Services.Register(game);
             flow = new WatchedFlow();
             Services.Register<ISceneFlow>(flow);
-            UiServices.Register();          // the game's fonts (AppRoot's UI step): the results over the match need them
+            fonts = new UiFonts();          // the game's fonts, as AppRoot's UI step makes them (UiServices.Register): the results
+            Services.Register<IUiFonts>(fonts); // over the match need them; kept here so TearDown disposes them
             OnlineEnd.MatchNotice = new List<object>();
             hud = new NetarenaHooksTests.MatchHud();
             NetarenaHooks.NewHud = _ => hud;

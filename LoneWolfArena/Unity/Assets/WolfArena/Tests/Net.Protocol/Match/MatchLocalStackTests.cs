@@ -6,7 +6,13 @@
 // play them (READY, then 3 s of INPUTs with the stick forward: the room moves the fighter), and LEAVE. The room then shows
 // both left and counts none of their ticks early, twice, impossible or dropped, and the host reported no action (no ban,
 // no kick for cheating). The engine-free half of the TeamArenaNet scene's PlayMode test, run by Tools/dotnet_test.sh on
-// its own (that test needs the stack started beside the Unity run).
+// its own (that test needs the stack started beside the Unity run). And the game's prediction of the player's own
+// fighter (sp-net lane, STEP 2a: MatchPrediction on CARGO CAGE's world, as MatchSession gives it) on the real room: the
+// first phone predicted while it circles about its spawn, turns, jumps and crouches, each snapshot's replay landing
+// where the phone's own step had the fighter (within 1 mm: away from the spawn room's corners, where the two ports may
+// part, MatchPredictionGoldenTests). And RECONNECT (sp-net lane, the way back OnlineMatch.Reconnect.cs takes): the first
+// phone's line torn down in the round, the room holding its slot, a new socket on the same client with the seat's ticket
+// taking it back, and the fighter predicted again on the new socket's ticks.
 // Ignored where the server's code is not beside this Unity project (a Unity slot mirrors only the project) or node is
 // not on the PATH.
 using System;
@@ -181,11 +187,17 @@ namespace WolfArena.Net.Protocol.Tests.Match
             public int GetCloseCode() => endCode;
             public string GetCloseReason() => endReason;
             public string GetSelectedProtocol() => "";
+
+            /// The line torn down here with no close either way (a phone gone from Wi-Fi to mobile data): the reader
+            /// ends with no code (Godot's -1).
+            public void Drop() => ws.Abort();
         }
 
         sealed class ThreadNet : INetFactory
         {
-            public IWebSocketPeer NewWebSocket() => new ThreadWebSocket();
+            /// The newest socket made (the one a test drops).
+            public ThreadWebSocket Last { get; private set; }
+            public IWebSocketPeer NewWebSocket() => Last = new ThreadWebSocket();
             public IUdpPeer NewUdp() => null;
         }
 
@@ -286,6 +298,35 @@ namespace WolfArena.Net.Protocol.Tests.Match
             }
         }
 
+        // the row of `account` in the room as GET /local/room shows it
+        static GDict RowOf(GDict shown, string account)
+        {
+            foreach (object o in (List<object>)shown.Get("players"))
+            {
+                var p = (GDict)o;
+                if (GV.Str(p.Get("account")) == account)
+                    return p;
+            }
+            Assert.Fail("the seat's account has no slot in the room: " + GodotJson.Stringify(shown));
+            return null;
+        }
+
+        // the frames until the row of `account` (the room asked every fifth frame) is `ok`; the room as it was then
+        GDict FramesUntilRow(Stopwatch clock, HttpClient web, string api, string room, string account, Func<GDict, bool> ok,
+            Action eachFrame, string what)
+        {
+            GDict shown = null;
+            int asked = 0;
+            Frames(clock, () =>
+            {
+                if (asked++ % 5 != 0)
+                    return false;
+                shown = Ask(web, api + "/local/room?id=" + Uri.EscapeDataString(room));
+                return ok(RowOf(shown, account));
+            }, eachFrame, what);
+            return shown;
+        }
+
         [Test]
         public void TwoClientsPlayAOneVOneOnTheLocalMatchServerAndLeaveWithNoTickEarlyOrTwice()
         {
@@ -364,6 +405,187 @@ namespace WolfArena.Net.Protocol.Tests.Match
             }
             GDict report = Ask(web, api + "/local/report");
             Assert.That((List<object>)report.Get("actions"), Is.Empty, "no ban, no kick for cheating: " + GodotJson.Stringify(report));
+        }
+
+        [Test]
+        public void TheGamesPredictionOfItsOwnFighterLandsWhereTheRealRoomPutsIt()
+        {
+            string api = StartStack();
+            using var web = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(WaitS + 10) };
+            var seats = (List<object>)Ask(web, api + "/local/seats", "{\"mode\":1,\"n\":2}").Get("seats");
+            Assert.That(seats, Has.Count.EqualTo(2), "two seats\n" + stackErr);
+            var clock = Stopwatch.StartNew();
+            var net = new ThreadNet();
+            for (int i = 0; i < seats.Count; i++)
+            {
+                var seat = (GDict)seats[i];
+                // the first phone predicts its fighter as the game does (MatchSession: CARGO CAGE's world)
+                var c = new MatchClient(net, i == 0 ? MatchPrediction.OnMap() : null) { AllowLocalWs = true };
+                Assert.That(c.Begin(GV.Str(seat.Get("url")), GV.Str(seat.Get("ticket")), clock.Elapsed.TotalMilliseconds), Is.EqualTo(MatchConnect.Ok));
+                c.Ready(true);
+                clients.Add(c);
+            }
+            Frames(clock, () => clients.TrueForAll(c => c.View.HasRound && c.View.Phase != MatchPhase.Lobby && c.Own.Has), null,
+                "the match starts (" + string.Join(", ", clients.ConvertAll(c => c.Socket.ToString())) + ")");
+            MatchClient first = clients[0];
+            MatchPrediction p = first.Own.Prediction;
+            Assert.That(p, Is.Not.Null);
+
+            // 4 s about the spawn: the stick circling half pushed (a circle of under a metre), the look turning, a jump each
+            // 100 frames, a crouch held for a while in every 150; the other phone still in its own spawn room
+            int frames = 0, predicted = 0, ahead = 0, corrections = 0, wallSteps = -1;
+            double worst = 0;
+            double playUntil = clock.Elapsed.TotalMilliseconds + 4000;
+            Frames(clock, () => clock.Elapsed.TotalMilliseconds >= playUntil, () =>
+            {
+                frames++;
+                first.Input.MoveX = 0.5 * Math.Sin(frames / 20.0);
+                first.Input.MoveY = 0.5 * Math.Cos(frames / 20.0);
+                first.Input.Yaw = MatchClient.CargoSpawnAYaw + 0.5 * Math.Sin(frames / 90.0);
+                first.Input.Stance = (byte)(frames % 150 > 110 ? MatchStance.Crouch : MatchStance.Stand);
+                if (frames % 100 == 50)
+                    first.Press(MatchButtons.Jump);
+                if (!first.Own.Predicted)
+                    return;
+                predicted++;
+                if (p.Seq != p.NewestSeq)
+                    Assert.Fail("the prediction is behind the newest tick sent: " + p.Seq + " of " + p.NewestSeq);
+                double dx = first.Own.TruthX - first.Own.Me.X, dz = first.Own.TruthZ - first.Own.Me.Z;
+                if (dx * dx + dz * dz > 1e-6) ahead++;
+                // after the first second predicted (the switch from YOUR STATE to the prediction is the one move the
+                // fighter makes then), each correction is a snapshot's replay landing off the phone's own step
+                if (predicted == 60)
+                {
+                    corrections = first.Own.Corrections;
+                    wallSteps = (int)p.WallSteps;
+                }
+                else if (predicted > 60 && first.Own.Corrections != corrections)
+                {
+                    corrections = first.Own.Corrections;
+                    worst = Math.Max(worst, first.Own.OffsetNow);
+                }
+            }, "4 s of INPUTs");
+            string I(double v) => v.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+            TestContext.WriteLine(frames + " frames: " + predicted + " predicted (" + ahead + " ahead of YOUR STATE); " + p.Replays
+                + " replays, " + p.Steps + " steps, " + (p.WallSteps - wallSteps) + " at a wall after the first second; "
+                + "corrections " + first.Own.Corrections + " (the worst after the first second " + I(worst) + " m), cuts " + first.Own.Cuts
+                + "; the weapon in hand " + first.Own.Me.Gun + " (hand " + (int)first.Own.Me.Hand + ")");
+            Assert.That(predicted, Is.GreaterThan(frames / 2), "predicted while the round runs");
+            Assert.That(p.Replays, Is.GreaterThan(30), "a replay on each snapshot");
+            Assert.That(ahead, Is.GreaterThan(0), "in front of YOUR STATE while it moves");
+            Assert.That(worst, Is.LessThan(0.001),
+                "an honest phone: each snapshot's replay lands where its own step had the fighter");
+            foreach (MatchClient c in clients)
+                c.Leave();
+        }
+
+        /// The protocol's way back (design RECONNECT) on the real room, the client's socket taken down and opened again by
+        /// hand here: the game's own way back (OnlineMatch.StepRejoin, the HUD's RECONNECTING...) on the same stack is
+        /// TeamArenaNetEndTests.ALostLineComesBackOnTheSeatsTicket (PlayMode).
+        [Test]
+        public void ALostLineTakesItsSlotBackInTheRealRoomAndIsPredictedAgainOnTheNewSocketsTicks()
+        {
+            // RECONNECT on the real room (sp-net lane; OnlineMatch.Reconnect.cs takes the way back the same way): the first
+            // phone's line dies in the round (the connection torn down with no close: a phone gone from Wi-Fi to mobile
+            // data), its socket ends Dropped and the room holds the slot (away, not left); a new socket on the same client
+            // with the seat's ticket takes it back (WELCOME again, next_seq on, the same match), and the fighter is
+            // predicted again on the new socket's ticks, each snapshot's replay where the phone's own step had it
+            string api = StartStack();
+            using var web = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(WaitS + 10) };
+            var seats = (List<object>)Ask(web, api + "/local/seats", "{\"mode\":1,\"n\":2}").Get("seats");
+            Assert.That(seats, Has.Count.EqualTo(2), "two seats\n" + stackErr);
+            var seat0 = (GDict)seats[0];
+            string room = GV.Str(seat0.Get("room")), account = GV.Str(seat0.Get("account"));
+            var clock = Stopwatch.StartNew();
+            var nets = new ThreadNet[seats.Count];
+            for (int i = 0; i < seats.Count; i++)
+            {
+                var seat = (GDict)seats[i];
+                nets[i] = new ThreadNet();
+                var c = new MatchClient(nets[i], i == 0 ? MatchPrediction.OnMap() : null) { AllowLocalWs = true };
+                Assert.That(c.Begin(GV.Str(seat.Get("url")), GV.Str(seat.Get("ticket")), clock.Elapsed.TotalMilliseconds), Is.EqualTo(MatchConnect.Ok));
+                c.Ready(true);
+                clients.Add(c);
+            }
+            Frames(clock, () => clients.TrueForAll(c => c.View.HasRound && c.View.Phase != MatchPhase.Lobby && c.Own.Has), null,
+                "the match starts (" + string.Join(", ", clients.ConvertAll(c => c.Socket.ToString())) + ")");
+            MatchClient first = clients[0];
+            MatchPrediction p = first.Own.Prediction;
+            int frames = 0;
+            // the stick circling half pushed about the spawn, the look turning
+            void Circle()
+            {
+                frames++;
+                first.Input.MoveX = 0.5 * Math.Sin(frames / 20.0);
+                first.Input.MoveY = 0.5 * Math.Cos(frames / 20.0);
+                first.Input.Yaw = MatchClient.CargoSpawnAYaw + 0.5 * Math.Sin(frames / 90.0);
+            }
+            double playUntil = clock.Elapsed.TotalMilliseconds + 1500;
+            Frames(clock, () => clock.Elapsed.TotalMilliseconds >= playUntil, Circle, "1.5 s of INPUTs");
+            Assert.That(first.Own.Predicted, Is.True, "predicted in the round");
+            uint before = first.Packer.LastSeq;
+            int welcomes = first.View.Welcomes, connects = first.Socket.Connects, cuts = first.Own.Cuts;
+
+            // the line dies: the socket ends Dropped, the fighter stays drawn, the room holds the slot
+            nets[0].Last.Drop();
+            Frames(clock, () => first.Socket.End != MatchSocketEnd.None, Circle, "the lost line ends the socket");
+            Assert.That(first.Socket.End, Is.EqualTo(MatchSocketEnd.Dropped));
+            Assert.That(first.Own.Has, Is.True, "the fighter is still drawn");
+            GDict away = FramesUntilRow(clock, web, api, room, account, row => !GV.Truthy(row.Get("here")), Circle,
+                "the room sees the slot away");
+            Assert.That(GV.Truthy(RowOf(away, account).Get("left")), Is.False, "held, not left");
+
+            // the way back: a new socket on the same client with the seat's ticket
+            Assert.That(first.Socket.Connect(GV.Str(seat0.Get("url")), GV.Str(seat0.Get("ticket")), clock.Elapsed.TotalMilliseconds),
+                Is.EqualTo(MatchConnect.Ok));
+            Frames(clock, () => first.Socket.Welcomed && first.Own.Predicted, Circle, "back in the match and predicted (" + first.Socket + ")");
+            Assert.That(first.View.Welcomes, Is.EqualTo(welcomes + 1), "the room's WELCOME on the new socket");
+            Assert.That(first.Socket.Connects, Is.EqualTo(connects + 1), "the same client's next socket");
+            Assert.That(first.Own.Cuts, Is.GreaterThan(cuts), "the new socket's first YOUR STATE: a cut");
+            Assert.That(first.View.Phase == MatchPhase.Prep || first.View.Phase == MatchPhase.Fight, Is.True,
+                "the same match's round: " + first.View.Phase);
+
+            // 3 s more on the new socket, the corrections measured after its first second predicted
+            int predicted = 0, corrections = 0;
+            double worst = 0;
+            playUntil = clock.Elapsed.TotalMilliseconds + 3000;
+            Frames(clock, () => clock.Elapsed.TotalMilliseconds >= playUntil, () =>
+            {
+                Circle();
+                if (!first.Own.Predicted)
+                    return;
+                predicted++;
+                if (p.Seq != p.NewestSeq)
+                    Assert.Fail("the prediction is behind the newest tick sent: " + p.Seq + " of " + p.NewestSeq);
+                if (predicted == 60)
+                    corrections = first.Own.Corrections;
+                else if (predicted > 60 && first.Own.Corrections != corrections)
+                {
+                    corrections = first.Own.Corrections;
+                    worst = Math.Max(worst, first.Own.OffsetNow);
+                }
+            }, "3 s of INPUTs on the way back");
+            GDict shown = Ask(web, api + "/local/room?id=" + Uri.EscapeDataString(room));
+            GDict back = RowOf(shown, account);
+            var counts = (GDict)back.Get("counts");
+            string I(double v) => v.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+            TestContext.WriteLine("back: WELCOMEs " + first.View.Welcomes + ", seq " + before + " before the loss, " + first.Packer.LastSeq
+                + " now; " + predicted + " frames predicted on the new socket, the worst correction after its first second "
+                + I(worst) + " m; the room's counts of the slot " + GodotJson.Stringify(counts));
+            Assert.That(first.Socket.End, Is.EqualTo(MatchSocketEnd.None), "the new socket plays on");
+            Assert.That(first.Packer.LastSeq, Is.GreaterThan(before), "the seqs go on from the WELCOME's next_seq");
+            Assert.That(predicted, Is.GreaterThan(120), "predicted on the new socket");
+            Assert.That(worst, Is.LessThan(0.001), "each snapshot's replay lands where the phone's own step had the fighter");
+            Assert.That(GV.Truthy(back.Get("here")), Is.True, "the slot taken back");
+            Assert.That(GV.Truthy(back.Get("left")), Is.False, "never counted as left");
+            Assert.That(GV.Int(counts.Get("early", 0L)), Is.EqualTo(0), "no tick sent early");
+            Assert.That(GV.Int(counts.Get("duplicate", 0L)), Is.EqualTo(0), "no tick sent twice");
+            Assert.That(GV.Int(counts.Get("impossible", 0L)), Is.EqualTo(0), "no tick the room counts impossible");
+            Assert.That(GV.Int(counts.Get("dropped", 0L)), Is.EqualTo(0), "no tick the room dropped");
+            GDict report = Ask(web, api + "/local/report");
+            Assert.That((List<object>)report.Get("actions"), Is.Empty, "no ban, no kick for cheating: " + GodotJson.Stringify(report));
+            foreach (MatchClient c in clients)
+                c.Leave();
         }
     }
 }

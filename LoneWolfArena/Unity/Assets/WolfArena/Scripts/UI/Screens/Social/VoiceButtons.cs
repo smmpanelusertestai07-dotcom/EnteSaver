@@ -18,6 +18,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Net;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
@@ -52,8 +53,9 @@ namespace WolfArena.UI
         event Action MicRefused;
     }
 
-    /// <summary>IVoiceLink over the app's NetVoice.Hub (made by its Net step) and, without one, the game's settings.</summary>
-    public sealed class HubVoice : IVoiceLink
+    /// <summary>IVoiceLink over the app's NetVoice.Hub (made by its Net step) and, without one, the game's settings.
+    /// [sp-voice] IVoiceLevels too: the speaking indicators' levels (NetVoice.TalkLevel, TalkHeld, MutedThisSession).</summary>
+    public sealed class HubVoice : IVoiceLink, IVoiceLevels
     {
         static GameState Game => Services.TryGet<GameState>(out var g) ? g : null;
 
@@ -111,6 +113,10 @@ namespace WolfArena.UI
         public void SetMuted(string id, bool on) => NetVoice.SetMuted(id, on);
         public bool Speaking(string id) => NetVoice.Speaking(id);
 
+        public double TalkLevel(string id) => NetVoice.Hub != null ? NetVoice.Hub.TalkLevel(id) : 0.0;
+        public bool TalkHeld => NetVoice.Hub != null && NetVoice.Hub.TalkHeld;
+        public bool MutedHere(string id) => NetVoice.MutedThisSession(id);
+
         public event Action Changed
         {
             add { if (NetVoice.Hub != null) NetVoice.Hub.Changed += value; }
@@ -157,6 +163,8 @@ namespace WolfArena.UI
         bool tinted;
         int drawnMic = -1, drawnSpeaker = -1;
         bool drawnSpeaking;
+        readonly TalkPulse talk = new TalkPulse();     // [sp-voice] the own mic's speaking indicator (TalkLook)
+        bool drawnTalk;
 
         /// <summary>Why the mic went OFF (Android refused it), shown under the pill.</summary>
         public string NoteText { get; private set; } = "";
@@ -331,9 +339,13 @@ namespace WolfArena.UI
             int mic = Voice.MicMode();
             int spk = Voice.SpeakerMode();
             bool speaking = Voice.Speaking(NetVoice.ME);
-            if (mic != drawnMic || spk != drawnSpeaker || speaking != drawnSpeaking || noting)
+            TalkVoice.Step(talk, delta, NetVoice.ME);    // [sp-voice] drawn every frame while it shows
+            if (mic != drawnMic || spk != drawnSpeaker || speaking != drawnSpeaking || noting || talk.Active || drawnTalk)
                 art.QueueRedraw();
         }
+
+        /// <summary>[sp-voice] The own mic's speaking indicator (tests).</summary>
+        public TalkPulse TalkPulse => talk;
 
         /// <summary>talk.modulate: UI.ACCENT while held, else white.</summary>
         void TintTalk(bool held)
@@ -363,7 +375,21 @@ namespace WolfArena.UI
             drawnMic = mic;
             drawnSpeaker = spk;
             drawnSpeaking = talkingNow;
-            DrawMic(ci, new Vector2(PILL.x * 0.25f, PILL.y * 0.5f), 20f, talkingNow ? UiKit.ACCENT : UiKit.TEXT, mic == NetVoice.OFF, mic == NetVoice.GROUP);
+            drawnTalk = talk.Active;
+            var micAt = new Vector2(PILL.x * 0.25f, PILL.y * 0.5f);
+            if (drawnTalk)
+            {
+                // [sp-voice, Unity only] this phone's voice goes out: the mic buzzes with sound rings (TalkPulse)
+                bool calm = CalmMotion.Calm;
+                TalkLook.Rings(ci, micAt, 13f, talk, calm, UiKit.ACCENT);
+                TalkLook.BeginShake(ci, micAt, talk, calm);
+                DrawMic(ci, Vector2.zero, 20f, UiKit.ACCENT, mic == NetVoice.OFF, mic == NetVoice.GROUP);
+                ci.ResetTransform();
+            }
+            else
+            {
+                DrawMic(ci, micAt, 20f, talkingNow ? UiKit.ACCENT : UiKit.TEXT, mic == NetVoice.OFF, mic == NetVoice.GROUP);
+            }
             DrawSpeaker(ci, new Vector2(PILL.x * 0.75f, PILL.y * 0.5f), 20f, UiKit.TEXT, spk == NetVoice.OFF, spk == NetVoice.GROUP, speakerPoly);
             if (noteT > 0.0)
                 HudDraw.Text(ci, NoteText, new Vector2(PILL.x * 0.5f, PILL.y + 16f), 14, UiColor.WithAlpha(UiKit.BAD, Mathf.Min((float)noteT, 1f)), 1, 3);
@@ -687,11 +713,15 @@ namespace WolfArena.UI
 
     /// <summary>VoiceButtons.SpeakingMark: a small sound mark that lights while that player speaks (NetVoice.speaking):
     /// three bars, tall and yellow while on, short and faint otherwise. Drawn again when that changes (looked at every
-    /// frame while shown; nothing is allocated).</summary>
+    /// frame while shown; nothing is allocated). [sp-voice, Unity only] While the player talks the mark also buzzes with
+    /// a sound ring, its bars following the voice (TalkPulse, TalkLook), and settles 0.3 s after.</summary>
     public sealed class SpeakingMark : VisualElement
     {
         readonly Canvas2D cv;
         bool drawnOn;
+        readonly TalkPulse pulse = new TalkPulse();
+        long lastUs = -1;
+        bool drawnPulse;
 
         public SpeakingMark(string id)
         {
@@ -710,17 +740,50 @@ namespace WolfArena.UI
         /// <summary>That player speaks now.</summary>
         public bool On => VoiceButtons.Voice.Speaking(Id);
 
-        /// <summary>_process: drawn again when the player starts or stops speaking.</summary>
-        public void Tick()
+        /// <summary>[sp-voice] The mark's motion (tests).</summary>
+        public TalkPulse Pulse => pulse;
+
+        /// <summary>_process: drawn again when the player starts or stops speaking, and every frame while it buzzes.</summary>
+        public void Tick() => Tick(TalkVoice.Since(ref lastUs));
+
+        /// <summary>One frame of `dt` seconds (tests).</summary>
+        public void Tick(double dt)
         {
-            if (On != drawnOn)
+            TalkVoice.Step(pulse, dt, Id);
+            if (On != drawnOn || pulse.Active || drawnPulse)
                 cv.QueueRedraw();
         }
 
-        void Paint(ICanvas2D ci)
+        void Paint(ICanvas2D ci) => Paint(ci, ci.Size);
+
+        /// <summary>The mark on `ci`, `size` big: Godot's bars, buzzing while the player talks (public for the tests).</summary>
+        public void Paint(ICanvas2D ci, Vector2 size)
         {
             drawnOn = On;
-            Draw(ci, ci.Size, drawnOn);
+            drawnPulse = pulse.Active;
+            if (!drawnPulse)
+            {
+                Draw(ci, size, drawnOn);
+                return;
+            }
+            DrawBuzzing(ci, size, pulse, CalmMotion.Calm);
+        }
+
+        /// <summary>[sp-voice, Unity only] The mark `size` big while its player talks (`pulse` showing): Godot's lit bars
+        /// buzzing in a sound ring, as tall as the voice is loud; `calm` (Android's animation scale 0): Godot's lit bars
+        /// standing still in a steady ring, whatever the level. The match HUD's voice popup rows draw it too (HudNet).</summary>
+        public static void DrawBuzzing(ICanvas2D ci, Vector2 size, TalkPulse pulse, bool calm)
+        {
+            Vector2 c = size * 0.5f;
+            TalkLook.Rings(ci, c, 9f, pulse, calm, UiKit.ACCENT);
+            TalkLook.BeginShake(ci, c, pulse, calm);
+            float k = calm ? 1f : 0.55f + 0.45f * (float)pulse.Strength;
+            for (int i = 0; i < 3; i++)
+            {
+                float h = Mathf.Max((6f + 5f * (i % 2 + 1)) * k, 4f);
+                ci.DrawRect(new Rect(-7f + i * 5f, -h * 0.5f, 3f, h), UiKit.ACCENT);
+            }
+            ci.ResetTransform();
         }
 
         /// <summary>The three bars for a mark `size` big.</summary>

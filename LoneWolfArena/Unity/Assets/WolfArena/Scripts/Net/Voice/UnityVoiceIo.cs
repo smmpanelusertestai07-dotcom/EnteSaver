@@ -12,7 +12,8 @@
 //     UnityVoicePlayer, an AudioSource whose filter plays the generator's ring through Godot's resampler
 //     (VoicePlayback) at the Voice bus's volume (NetVoice.VoiceGain: SOUND > VOICE CHAT > VOICE);
 //   - out_loud() (the "SFX" or the "Voice" bus peaking above NetVoice.OUT_LOUD_DB): the players' own peaks at that
-//     volume, and the game's sound effects through SfxPeak, which the data lane's audio sets (CATCH-UP data).
+//     volume, and the game's sound effects through SfxPeak, which Audio.Register sets (Game's Audio.SfxPeak: the
+//     "SFX" bus's last mix step, mixed from what each of its sounds played; sp-voice lane).
 // THE C# DIFFERENCES:
 //   - Godot's capture keeps half a second (buffer_length 0.5) and drops what comes after it until a read; Unity's
 //     clip keeps the last second: a read here takes the newest half second at most (a frame of the game stalled that
@@ -132,8 +133,8 @@ namespace WolfArena.Net
         public const double AUDIO_PEAK_OFFSET = 0.0000000001;
 
         /// <summary>
-        /// The game's sound effects' peak now (linear, at the SFX bus's volume): Godot's "SFX" bus in out_loud(). The
-        /// data lane's audio sets it (CATCH-UP data); null: none counted.
+        /// The game's sound effects' peak now (linear, at the SFX bus's volume): Godot's "SFX" bus in out_loud().
+        /// Audio.Register sets it to the app's Audio.SfxPeak (its Shutdown clears it); null: none counted. Main thread.
         /// </summary>
         public static Func<double> SfxPeak;
 
@@ -151,6 +152,8 @@ namespace WolfArena.Net
         internal Func<int> OutputRate = () => AudioSettings.outputSampleRate;
         /// <summary>Seconds on a steady clock, from any thread (the players' peaks). Tests set it.</summary>
         internal Func<double> Now = () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+        /// <summary>Whether a player's source plays (AudioSource.isPlaying). Tests set it (the Editor's tests play no sound).</summary>
+        internal Func<AudioSource, bool> Playing = s => s != null && s.isPlaying;
 
         /// <summary>The voice's players are made under `host`; `gain` is the Voice bus's volume (NetVoice.VoiceGain of
         /// the game's settings), read on the main thread whenever a player is started or given frames.</summary>
@@ -300,6 +303,25 @@ namespace WolfArena.Net
             var p = new UnityVoicePlayer(this, host, Silence());
             players.Add(p);
             return p;
+        }
+
+        /// <summary>
+        /// Lane sp-mobile: the phone's audio device changed (Unity's AudioSettings.OnAudioConfigurationChanged with a new
+        /// device: a wired or Bluetooth headset in or out; App's PhoneHost calls this). Unity's audio starts again on the
+        /// new device with its sources stopped, where Godot's moves its players there by itself: every started player
+        /// whose source stopped plays on (UnityVoicePlayer.PlayOn), so the talkers are heard again and NetVoice's feed
+        /// drains their queues (a stalled one would never be freed and would hold the open-mic gate at its echo level).
+        /// How many went on again.
+        /// </summary>
+        public int RouteChanged()
+        {
+            int again = 0;
+            for (int i = 0; i < players.Count; i++)
+            {
+                if (players[i].PlayOn())
+                    again++;
+            }
+            return again;
         }
 
         /// <summary>The Voice bus's volume now (main thread).</summary>

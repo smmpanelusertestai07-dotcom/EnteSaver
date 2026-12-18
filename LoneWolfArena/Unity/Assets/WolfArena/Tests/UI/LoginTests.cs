@@ -525,6 +525,29 @@ namespace WolfArena.UI.Tests
                 "and says that the match server reads the matches");
         }
 
+        /// <summary>[sp-secure] The match server's section says what a release build's ticket asks carry exactly while
+        /// they carry it: the integrity report's words (IntegrityReport.NOTICE, right after what an ask sends) while its
+        /// switch is on, none while it is off (IntegrityReport.SEND_SIGNALS: off until the owner approves those words
+        /// with the notice). Tests/Server/IntegritySignalsTests.cs holds the words to the report.</summary>
+        [Test]
+        public void TheNoticeSaysWhatATicketAskCarriesExactlyWhileItCarriesIt()
+        {
+            string MatchSection() => Login.PrivacySections().Find(s => s.title == "The game's match server").text;
+            Assert.That(IntegrityReport.SendingOn(), Is.False, "the switch is off: no ask carries the report");
+            Assert.That(MatchSection(), Does.Contain("your group's player IDs. The server answers with a place"));
+            Assert.That(MatchSection(), Does.Not.Contain("a few checks of the phone"));
+            IntegrityReport.SendAsked = true;
+            try
+            {
+                Assert.That(MatchSection(), Does.Contain("your group's player IDs. " + IntegrityReport.NOTICE + " The server answers with a place"));
+            }
+            finally
+            {
+                IntegrityReport.SendAsked = false;
+            }
+            Assert.That(MatchSection(), Does.Not.Contain(IntegrityReport.NOTICE));
+        }
+
         sealed class MatchSocket { }
 
         /// <summary>The guard's own parts: its scan finds the match server's path in a runtime script (not in the

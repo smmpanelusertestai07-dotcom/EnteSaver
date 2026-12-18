@@ -7,10 +7,12 @@
 // seen, alive or out as the last DOWN, REVIVED or a new round's PREP said (MarkOut, MarkUp).
 // Its name is the ROSTER's; its team the room's (-1 in the 1 vs 1, as fighter.gd's team there); its HP the room's
 // (another fighter's is whole points; 0 while knocked, the knock HP being its own); HpMax the room's HP rule (WELCOME).
-// The hit boxes' places (head_position, chest_position) are a standing body's (the HUD's own HEAD_Y and CHEST_Y over
-// the feet), lowered by the stance's eye height; the muzzle is its model's (Model: OnlineFighters' puppet,
-// remote_shot's muzzle_position), else character_model.gd's fallback (MUZZLE_Y over the feet, lowered alike) a little
-// ahead along the aim. TODO(chars): the character model's own hit boxes.
+// The hit boxes' places (head_position, chest_position) are where fighter.gd _update_hitboxes puts them on its model's
+// bones (Model: OnlineFighters' puppet): the head's sphere HEAD_LIFT along head_up() over the head bone, the chest's
+// capsule from spine2 to spine3 (its middle); with head_up() and the feet bones (FeetMiddle) the aim assist's body line
+// (player.gd _body_miss_angle). Without a model they are a standing body's (the HUD's own HEAD_Y and CHEST_Y over the
+// feet), lowered by the stance's eye height. The muzzle is the model's too (remote_shot's muzzle_position), else
+// character_model.gd's fallback (MUZZLE_Y over the feet, lowered alike) a little ahead along the aim.
 // The account id behind a fighter (PlayerId) is "" here: the room never says it (OnlineArenaView.WatchedPlayerId).
 // The team modes (ITeamFighterView): knocked, its knock HP (the player's from YOUR STATE, another's the snapshot's hp,
 // which is the knock HP while knocked), and the teammate it revives (Reviving: OnlineArenaView puts it each frame, from
@@ -19,6 +21,7 @@
 // team_arena_net.gd _on_peer_away) or LEFT for good (the ROSTER's left: out for the rest of the match).
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Net.Protocol.Match;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
@@ -34,6 +37,8 @@ namespace WolfArena.Game.Online
         /// character_model.gd's muzzle without a weapon model: 1.4 m over the feet; MUZZLE_AHEAD along the aim.
         public const float MUZZLE_Y = 1.4f;
         public const float MUZZLE_AHEAD = 0.3f;
+        /// fighter.gd HEAD_LIFT: the head's hit zone this far along head_up() over the head bone.
+        public const float HEAD_LIFT = (float)FighterRules.HEAD_LIFT;
 
         readonly MatchSession session;
         bool alive = true;
@@ -98,10 +103,10 @@ namespace WolfArena.Game.Online
                 knockHp = knocked ? (float)me.KnockHp : 0f;
                 revivingBit = me.ReviveS > 0.0 && !knocked && me.Partner != MatchProtocol.None;
                 feet = GodotSpace.ToUnity(new GVec3((float)own.X, (float)own.Y, (float)own.Z));
-                velocity = GodotSpace.ToUnity(new GVec3((float)me.Vx, (float)me.Vy, (float)me.Vz));
+                velocity = GodotSpace.ToUnity(new GVec3((float)own.Vx, (float)own.Vy, (float)own.Vz));
                 yaw = (float)session.Wish.Yaw;
                 pitch = (float)session.Wish.Pitch;
-                stance = me.Stance;
+                stance = own.Stance;            // as drawn (the prediction's, with the place)
                 healing = me.Healing;
                 healLeft = (float)me.HealS;
                 return;
@@ -254,8 +259,19 @@ namespace WolfArena.Game.Online
         public float HpMax => HpMaxOf(Client?.View);
         public bool Healing => healing;
         public float HealLeft => healLeft;
-        public Vector3 HeadPosition => feet + Vector3.up * (HEAD_Y * StanceShare());
-        public Vector3 ChestPosition => feet + Vector3.up * (CHEST_Y * StanceShare());
+        /// head_position(): the head's hit zone on the model (the head bone, HEAD_LIFT along head_up()); see the file's head.
+        public Vector3 HeadPosition =>
+            Model != null ? Model.BonePosition("head") + Model.HeadUp() * HEAD_LIFT : feet + Vector3.up * (HEAD_Y * StanceShare());
+
+        /// chest_position(): the chest's hit zone on the model (the capsule from spine2 to spine3, its middle).
+        public Vector3 ChestPosition =>
+            Model != null ? (Model.BonePosition("spine2") + Model.BonePosition("spine3")) * 0.5f : feet + Vector3.up * (CHEST_Y * StanceShare());
+
+        /// model.head_up(): the way the top of the head points (the model's; straight up without one).
+        public Vector3 HeadUp => Model != null ? Model.HeadUp() : Vector3.up;
+
+        /// Between the feet (player.gd _body_miss_angle's bottom: the feet bones' middle; the feet without a model).
+        public Vector3 FeetMiddle => Model != null ? (Model.BonePosition("foot_l") + Model.BonePosition("foot_r")) * 0.5f : feet;
         public float AimYawGodot => yaw;
         public Vector3 Velocity => velocity;
 

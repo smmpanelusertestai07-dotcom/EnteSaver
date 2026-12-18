@@ -13,6 +13,7 @@
 //   State, Seat                  Seated: the room, slot, team, mode, url and ticket wa-api gave (Seated tells it once)
 //   Leave()                      the search given up: {leave: true} (out of the queue, a custom room and the seat)
 //   Again()                      a fresh ticket for the same seat (the same q: RECONNECT after a ticket's 120 s)
+//   Resume(fields, q)            the seat a closed app had: its saved fields and q (MatchResume), a fresh ticket
 //
 // THE SEARCH (MATCHMAKING): "the phone makes a random q (1 to 64 of A-Z a-z 0-9 _ -) and asks with it every retry_ms
 // (2 s) until it gets a seat {room, slot, team, mode}; a player not heard from for 10 s waits no more. A seat is kept
@@ -166,11 +167,34 @@ namespace WolfArena.Server
 
         /// A new search with these fields besides q (a quick match's, a custom room's {code, team?, rules?, start?}, a
         /// paid room's {tid}: TICKETS), the first ask at once.
-        public void Start(GDict fields)
+        public void Start(GDict fields) => StartWith(fields, newQ());
+
+        /// The search for the seat an app that was closed had (MatchResume: RECONNECT's way back after a restart): the
+        /// saved fields with the saved q, which wa-api answers with the same seat and a fresh ticket while it keeps it
+        /// (45 min); the first ask at once. A q that is not one: Failed "bad".
+        public void Resume(GDict fields, string q)
+        {
+            if (!IsQ(q))
+            {
+                search++;
+                Seat = null;
+                Err = "bad";
+                State = MatchSearchState.Failed;
+                Failed?.Invoke(Err);
+                return;
+            }
+            StartWith(fields, q);
+        }
+
+        /// The search's fields besides q (a copy: MatchResume keeps them with the seat).
+        public GDict Fields => ask.Duplicate(true);
+
+        void StartWith(GDict fields, string q)
         {
             search++;
             ask = fields != null ? fields.Duplicate() : new GDict();
-            Q = newQ();
+            ask.Erase("q");
+            Q = q;
             Seat = null;
             Err = "";
             BanUntil = 0;
@@ -237,6 +261,13 @@ namespace WolfArena.Server
         {
             GDict body = ask.Duplicate();
             body["q"] = Q;
+            // sp-secure: a release build's integrity signals with each ticket ask, for the server to weigh for this match
+            // without keeping them, once their switch is on (IntegrityReport.SEND_SIGNALS: off until the owner approves
+            // the Privacy Notice's words for them); none in the Editor, the tests and test builds (Diag/IntegritySignals.cs).
+            // wa-api's askOfBody reads only the fields it knows.
+            string integrity = IntegrityReport.Text();
+            if (integrity != "")
+                body["integrity"] = integrity;
             int mine = search;
             State = MatchSearchState.Asking;
             Asks++;
@@ -348,6 +379,19 @@ namespace WolfArena.Server
                 || !IsInt(data.Get("mode"), 1, 4, out long mode))
                 return null;
             return new MatchSeat { Room = room, Slot = (int)slot, Team = (int)team, Mode = (int)mode, Url = url, Ticket = ticket };
+        }
+
+        /// A q: 1 to 64 of A-Z a-z 0-9 _ - (MATCHMAKING).
+        public static bool IsQ(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length > 64)
+                return false;
+            foreach (char c in s)
+            {
+                if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
+                    return false;
+            }
+            return true;
         }
 
         /// A room id: 1 to ROOM_MAX of A-Z a-z 0-9 _ - (the hosts' ROOM_ID).

@@ -249,9 +249,12 @@ namespace WolfArena.UI.Hud.Tests
     }
 
     /// A team arena (ITeamArenaView over FakeArena): its members by team, their status, the revive and NEXT logged.
-    public sealed class FakeTeamArena : FakeArena, ITeamArenaView
+    /// [sp-voice] Whose voice each fighter is (ITeamVoiceIds, as the online match's seats: VoiceIds; none set: "" for
+    /// everyone, as a match against bots).
+    public sealed class FakeTeamArena : FakeArena, ITeamArenaView, ITeamVoiceIds
     {
         public int TeamSizeNow = 2, MyTeamNow;
+        public readonly Dictionary<IFighterView, string> VoiceIds = new Dictionary<IFighterView, string>();
         public readonly List<IFighterView> Blue = new List<IFighterView>(), Orange = new List<IFighterView>();
         public readonly Dictionary<IFighterView, string> StatusNow = new Dictionary<IFighterView, string>();
         public readonly Dictionary<IFighterView, float> ReviveNow = new Dictionary<IFighterView, float>();
@@ -274,6 +277,7 @@ namespace WolfArena.UI.Hud.Tests
         }
         public void CancelRevive(IFighterView f) => Log.Add("CancelRevive");
         public void SpectateNext() => Log.Add("SpectateNext");
+        public string VoiceIdOf(IFighterView f) => f != null && VoiceIds.TryGetValue(f, out string id) ? id : "";
     }
 
     /// user:// with nothing in it (the tests set the GameState's settings and layout themselves).
