@@ -289,15 +289,36 @@ static func version_text(v: Variant) -> String:
 ## versions are ASCII), so bytes that are not (or a NUL) are dropped unread: the engine prints an
 ## error for each bad UTF-8 sequence it decodes and for JSON that does not parse (JSON.parse_string),
 ## and a stranger's junk on the Wi-Fi would fill the log. The ASCII read and a JSON instance's
-## parse() print nothing.
+## parse() print nothing; a number too big to read (_numbers_tame) is dropped before the parse.
 static func read_json(b: PackedByteArray) -> Dictionary:
 	var text := b.get_string_from_ascii()
-	if text.length() != b.size() or text.to_utf8_buffer().size() != b.size():
+	if text.length() != b.size() or text.to_utf8_buffer().size() != b.size() or not _numbers_tame(text):
 		return {}
 	var j := JSON.new()
 	if j.parse(text) != OK or not j.data is Dictionary:
 		return {}
 	return j.data as Dictionary
+
+
+## A JSON text's strings (skipped) and the number-like runs between them.
+static var _num_rx: RegEx = null
+
+
+## Whether every number outside the strings of a JSON text is one the engine reads without a word:
+## at most 24 characters and an exponent of at most two digits (the engine warns "Exponent too high"
+## for 1e999 or a 600-digit number as it reads it). The game's own messages carry only small whole
+## numbers; a string (a key, an id, a code) may hold any digits.
+static func _numbers_tame(text: String) -> bool:
+	if _num_rx == null:
+		_num_rx = RegEx.create_from_string("\"(?:[^\"\\\\]|\\\\.)*\"|[-+0-9.eE]+")
+	for m: RegExMatch in _num_rx.search_all(text):
+		var s := m.get_string()
+		if s.begins_with("\""):
+			continue
+		var e := s.findn("e")
+		if s.length() > 24 or (e >= 0 and s.substr(e + 1).lstrip("+-").length() > 2):
+			return false
+	return true
 
 
 ## A message's kind, its "t" ("" when it has none or it is not text: comparing a number with text
@@ -500,8 +521,8 @@ static func pairing_key(pin: String, nonce: String, host_id: String) -> PackedBy
 
 
 ## What a pairing message signs and tags: who asks whom (with the name and outfit it shows), the
-## wrapped secret, the host's nonce and the guest's caps.
-static func pair_text(guest_id: String, host_id: String, box: String, nonce: String, who: String, bundle: String, caps: Array) -> String:
+## wrapped secret, the host's nonce and the guest's caps (none: an empty last field).
+static func pair_text(guest_id: String, host_id: String, box: String, nonce: String, who: String, bundle: String, caps: Array = []) -> String:
 	return "lanpair|%s|%s|%s|%s|%s|%s|%s" % [guest_id, host_id, box, nonce, who, bundle, ",".join(PackedStringArray(caps))]
 
 
@@ -843,8 +864,9 @@ func _poll_tcp() -> void:
 
 
 ## A frame from the other phone: a room message, or (the guest) the host's plain answer to the
-## pairing: "wait" (its player is asked: wait up to ACCEPT_WAIT_MS and a little, not JOIN_TIMEOUT_MS),
-## "ok" (let in) or "no" with why.
+## pairing: "wait" (its player is asked: wait up to ACCEPT_WAIT_MS and a little, not JOIN_TIMEOUT_MS;
+## only the first one counts, so a host cannot keep this phone waiting), "ok" (let in: the room
+## handshake then has JOIN_TIMEOUT_MS) or "no" with why.
 func _on_frame(f: PackedByteArray) -> void:
 	if f[0] == 1:
 		if _room != "":
@@ -857,8 +879,10 @@ func _on_frame(f: PackedByteArray) -> void:
 		"ok":
 			_ok = true
 			waiting_accept = false
+			if _accept_ms > 0:
+				_accept_ms = Time.get_ticks_msec()
 		"wait":
-			if not _ok and _room != "":
+			if not _ok and _room != "" and not waiting_accept:
 				waiting_accept = true
 				_accept_ms = Time.get_ticks_msec() + ACCEPT_WAIT_MS + 5000 - JOIN_TIMEOUT_MS     # (Cloud._tick_room's wait)
 		"no":

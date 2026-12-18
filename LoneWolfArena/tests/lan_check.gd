@@ -1,25 +1,46 @@
 extends Node
 ## PLAY WITHOUT INTERNET end to end with two copies of the game on this machine (tools/qa/run_checks.sh
-## starts both, LW_NET_ROLE host / guest), through the lobby's tab as a player uses it: the host
-## taps HOST and shows its code (passed to the guest in a file, as a player reads it off the
-## screen); the guest taps JOIN, finds the host, picks it, types a wrong code (refused: WRONG CODE)
-## and then the right one; both load the arena, exchange their players' state (end-to-end
-## encrypted over the local network), the ping shows the local round trip, the host lands lethal
-## hits over two rounds, and both show the result (host VICTORY, guest DEFEAT) as LONE WOLF ·
-## LOCAL, which HISTORY keeps with the other phone's id, marked local. Prints "LAN CHECK DONE bad=N".
+## starts both, LW_NET_ROLE host / guest, each with its own user data as two phones), through the
+## lobby's tab as a player uses it. The host taps HOST and shows its code and #TAG (passed to the
+## guest in a file in the folder LW_LAN_SHARE, as a player reads them off the screen); the guest taps
+## JOIN, finds the host, picks it (CHECK shows the host's #TAG), types a wrong code (refused: WRONG
+## CODE) and then the right one, and waits showing its own #TAG; the host's player sees "<NAME>
+## #<TAG> WANTS TO PLAY" with the guest's tag, and the guest is kept past the pairing wait while it
+## decides. LW_LAN_CASE says how it goes on:
+##   accept (the default)  ACCEPT: both load the arena, exchange their players' state (end-to-end
+##       encrypted over the local network), the ping shows the local round trip, the host lands
+##       lethal hits over two rounds, and both show the result (host VICTORY, guest DEFEAT) as LONE
+##       WOLF · LOCAL, which HISTORY keeps with the other phone's id, marked local.
+##   no  NO: the guest shows "<HOST> SAID NO" and no match starts.
+##   proto  the host is of another protocol (LW_LAN_PROTO=99, as another version of the game): the
+##       guest lists it as UPDATE NEEDED (NEWER GAME: UPDATE THIS PHONE), cannot pick it or join it,
+##       and says so; the host tells its player that a phone of another version is looking.
+## Prints "LAN CHECK DONE bad=N".
 
 const HOST_PORT := 47820
 const GUEST_PORT := 47821
 const GAME_PORT := 47822
-const CODE_FILE := "user://lan_code_for_test.txt"
+const CODE_FILE := "lan_code_for_test.txt"          # the host's code and #TAG
+const GUEST_TAG_FILE := "lan_guest_tag_for_test.txt" # the #TAG the guest's screen shows while it waits
+const HOST_DONE := "lan_host_done_for_test.txt"
+const GUEST_DONE := "lan_guest_done_for_test.txt"
 
 var bad := 0
 var at: Node
+var share := "user://"
+var lan_case := "accept"
 
 
 func run(autotest: Node) -> int:
 	at = autotest
 	var host := OS.get_environment("LW_NET_ROLE") == "host"
+	if OS.get_environment("LW_LAN_SHARE") != "":
+		share = OS.get_environment("LW_LAN_SHARE")
+	if OS.get_environment("LW_LAN_CASE") != "":
+		lan_case = OS.get_environment("LW_LAN_CASE")
+	if not lan_case in ["accept", "no", "proto"]:
+		return _done("LW_LAN_CASE must be accept, no or proto (%s)" % lan_case)
+	Game.profile.name = "HOST WOLF" if host else "GUEST WOLF"
 	var lan := Game.lan_service()
 	lan.listen_port = HOST_PORT if host else GUEST_PORT
 	lan.dest_ports = [HOST_PORT, GUEST_PORT]
@@ -27,44 +48,45 @@ func run(autotest: Node) -> int:
 	var started := [false]
 	lan.session_started.connect(func(_h: bool) -> void: started[0] = true)
 	var lobby: Node = get_tree().current_scene
-	if host and FileAccess.file_exists(CODE_FILE):
-		DirAccess.remove_absolute(CODE_FILE)
-	(lobby.get("friends") as LobbyFriends).open("local")
+	if host:
+		for f: String in [CODE_FILE, GUEST_TAG_FILE, HOST_DONE, GUEST_DONE]:
+			if FileAccess.file_exists(_path(f)):
+				DirAccess.remove_absolute(_path(f))
+	var friends: LobbyFriends = lobby.get("friends")
+	friends.open("local")
 	await at.wait(0.3)
 	if not await _press(lobby, "LanHost" if host else "LanJoin"):
 		return _done("no HOST / JOIN button in the tab PLAY WITHOUT INTERNET")
+	at.log_line("case %s, protocol %d" % [lan_case, lan.proto])
+	if host and lan_case == "proto" and lan.proto != 99:
+		return _done("the host does not speak the protocol LW_LAN_PROTO gives (%d)" % lan.proto)
 	if host:
-		if not await _until(func() -> bool: return lan.role == "host" and lan.code.length() == Lan.CODE_DIGITS, 20.0):
-			return _done("HOST never showed a code")
-		var shown := _find(lobby, "LanCode") as Label
-		at.log_line("hosting, code %s on screen: %s" % [lan.code, shown.text if shown else "-"])
-		if shown == null or not shown.text.contains(lan.code):
-			_fail("the host's code is not on the screen")
-		var f := FileAccess.open(CODE_FILE, FileAccess.WRITE)
-		f.store_string(lan.code)
-		f.close()
+		if not await _host_until_asked(lobby, lan):
+			return bad
+		if lan_case == "proto":
+			return await _both_done(HOST_DONE, GUEST_DONE)
+		if not await _answer(lobby, lan, started):
+			return bad
+		if lan_case == "no":
+			return await _both_done(HOST_DONE, GUEST_DONE)
 	else:
-		if not await _until(func() -> bool: return not lan.hosts.is_empty() and FileAccess.file_exists(CODE_FILE), 30.0):
-			return _done("the host was never found")
-		var code := FileAccess.get_file_as_string(CODE_FILE).strip_edges()
-		at.log_line("found %s, code %s" % [str(lan.hosts.values().map(func(x: Dictionary) -> String: return x.name)), code])
-		await _press(lobby, "LanHost_0")
-		var wrong := str((int(code) + 1) % 10000).pad_zeros(Lan.CODE_DIGITS)
-		if not await _type_code(lobby, wrong):
-			return _done("no code field after picking the host")
-		var friends: LobbyFriends = lobby.get("friends")
-		if not await _until(func() -> bool: return friends.lan.note.begins_with("WRONG CODE"), 15.0):
-			_fail("a wrong code was not refused (%s)" % friends.lan.note)
-		if started[0]:
-			_fail("a wrong code started a match")
-		await _press(lobby, "LanHost_0")
-		if not await _type_code(lobby, code):
-			return _done("no code field for the second try")
+		if not await _guest_until_waiting(lobby, lan, started):
+			return bad
+		if lan_case == "proto":
+			return await _both_done(GUEST_DONE, HOST_DONE)
+		if lan_case == "no":
+			if not await _until(func() -> bool: return friends.lan.note == "HOST WOLF SAID NO", 40.0):
+				_fail("the guest was not told that the host said no (%s)" % friends.lan.note)
+			if started[0] or lan.paired_with() != "":
+				_fail("a guest the host said no to is still paired or plays")
+			return await _both_done(GUEST_DONE, HOST_DONE)
 	if not await _until(func() -> bool: return started[0], 40.0):
 		return _done("no session")
 	at.log_line("session up as %s, opponent %s" % ["host" if host else "guest", lan.opponent.get("name", "?")])
 	var opp_id := String(lan.opponent.get("id", ""))
 	var opp_name := String(lan.opponent.get("name", ""))
+	if opp_name != ("GUEST WOLF" if host else "HOST WOLF"):
+		_fail("the match is not against the other copy's player (%s)" % opp_name)
 	if not await _until(func() -> bool: return get_tree().current_scene != null and get_tree().current_scene.name == "Arena", 30.0):
 		return _done("the lobby never started the match")
 	var arena: Node = get_tree().current_scene
@@ -120,6 +142,168 @@ func run(autotest: Node) -> int:
 		_fail("HISTORY does not keep the local match (LONE WOLF, marked local, the opponent's id)")
 	await at.wait(1.0)
 	return _done("")
+
+
+## HOST: the code and #TAG on screen (handed to the guest), then the guest's ask, or (proto) the
+## notice that a phone of another version is looking. False when the check cannot go on.
+func _host_until_asked(lobby: Node, lan: Lan) -> bool:
+	if not await _until(func() -> bool: return lan.role == "host" and lan.code.length() == Lan.CODE_DIGITS, 20.0):
+		_done("HOST never showed a code")
+		return false
+	var shown := _find(lobby, "LanCode") as Label
+	var tag := _find(lobby, "LanTag") as Label
+	at.log_line("hosting, code %s on screen: %s, %s" % [lan.code, shown.text if shown else "-", tag.text if tag else "-"])
+	if shown == null or not shown.text.contains(lan.code):
+		_fail("the host's code is not on the screen")
+	if tag == null or tag.text != "YOUR TAG  #%s" % lan.my_tag() or lan.my_tag().length() != 8:
+		_fail("the host's #TAG is not on the screen")
+	_write(CODE_FILE, "%s %s" % [lan.code, lan.my_tag()])
+	if lan_case == "proto":
+		var notice := "A PHONE WITH ANOTHER VERSION IS LOOKING: BOTH PHONES NEED THE SAME UPDATE."
+		if not await _until(func() -> bool: return _status(lobby) == notice, 40.0):
+			_fail("the host never said that a phone of another version is looking (%s)" % _status(lobby))
+		if not lan.asking.is_empty() or lan.paired_with() != "":
+			_fail("a phone of another version got as far as pairing")
+		return true
+	if not await _until(func() -> bool: return not lan.asking.is_empty(), 60.0):
+		_done("no guest ever asked to play")
+		return false
+	var who: Dictionary = lan.asking.who
+	await _until(func() -> bool: return FileAccess.file_exists(_path(GUEST_TAG_FILE)), 10.0)
+	var guest_tag := FileAccess.get_file_as_string(_path(GUEST_TAG_FILE)).strip_edges()
+	var ask := _find(lobby, "LanAsk") as Label
+	at.log_line("asked: %s (the guest's screen shows #%s)" % [ask.text if ask else "-", guest_tag])
+	if ask == null or ask.text != "GUEST WOLF  #%s WANTS TO PLAY" % guest_tag or guest_tag != Cloud.friend_code(String(who.id)):
+		_fail("the ACCEPT prompt does not show the guest's name and the #TAG its screen shows")
+	if _find(lobby, "LanAccept") == null or _find(lobby, "LanDecline") == null:
+		_fail("no ACCEPT / NO on the host's prompt")
+	if not await _until(func() -> bool: return _status(lobby).begins_with("ACCEPT OR NO? NO BY ITSELF IN "), 5.0):
+		_fail("the host's status does not ask for an answer (%s)" % _status(lobby))
+	return true
+
+
+## HOST: the player looks at the prompt past the pairing wait (the guest is kept), then answers.
+func _answer(lobby: Node, lan: Lan, started: Array) -> bool:
+	await at.wait(Lan.PAIR_WAIT_MS / 1000.0 + 1.5)
+	if lan.asking.is_empty() or started[0] or lan.paired_with() != "":
+		_done("the guest was not kept waiting for the host's answer (%s)" % str(lan.last_ask))
+		return false
+	if not await _press(lobby, "LanAccept" if lan_case == "accept" else "LanDecline"):
+		_done("the ACCEPT prompt went away")
+		return false
+	var why := "ok" if lan_case == "accept" else "declined"
+	if not await _until(func() -> bool: return lan.asking.is_empty() and lan.last_ask.get("why") == why, 5.0):
+		_fail("the answer did not end the ask (%s)" % str(lan.last_ask))
+	if lan_case == "no" and (started[0] or lan.paired_with() != ""):
+		_fail("NO still let the guest in")
+	return true
+
+
+## GUEST: finds the host (its #TAG checked), types a wrong code and then the right one (or, proto,
+## finds it as UPDATE NEEDED and cannot join it), and waits for the host's ACCEPT showing its own #TAG.
+func _guest_until_waiting(lobby: Node, lan: Lan, started: Array) -> bool:
+	var given := [""]
+	if not await _until(func() -> bool: return _host_listed(lan, given), 30.0):
+		_done("the host was never found")
+		return false
+	var code := String(given[0]).get_slice(" ", 0)
+	var host_tag := String(given[0]).get_slice(" ", 1)
+	at.log_line("found %s, code %s, tag %s" % [str(lan.hosts.values().map(func(x: Dictionary) -> String: return x.name)), code, host_tag])
+	if lan_case == "proto":
+		return await _guest_sees_update(lobby, lan, code)
+	await _press(lobby, "LanHost_0")
+	var check := _find(lobby, "LanCheckTag") as Label
+	if check == null or check.text != "CHECK: HOST WOLF'S SCREEN SHOWS #%s" % host_tag:
+		_fail("the guest does not say which #TAG the host's screen shows (%s)" % (check.text if check else "-"))
+	var friends: LobbyFriends = lobby.get("friends")
+	if lan_case == "accept":
+		var wrong := str((int(code) + 1) % 10000).pad_zeros(Lan.CODE_DIGITS)
+		if not await _type_code(lobby, wrong):
+			_done("no code field after picking the host")
+			return false
+		if not await _until(func() -> bool: return friends.lan.note.begins_with("WRONG CODE"), 15.0):
+			_fail("a wrong code was not refused (%s)" % friends.lan.note)
+		if started[0]:
+			_fail("a wrong code started a match")
+		await _press(lobby, "LanHost_0")
+	if not await _type_code(lobby, code):
+		_done("no code field for the right code")
+		return false
+	if not await _until(func() -> bool: return lan.waiting_accept, 20.0):
+		_done("the guest never waited for the host's ACCEPT (%s)" % friends.lan.note)
+		return false
+	_write(GUEST_TAG_FILE, lan.my_tag())
+	var line := "WAITING FOR HOST WOLF TO ACCEPT...  YOUR TAG #%s" % lan.my_tag()
+	if not await _until(func() -> bool: return _status(lobby) == line, 5.0):
+		_fail("the waiting guest does not show its own #TAG (%s)" % _status(lobby))
+	return true
+
+
+## GUEST, proto: the host of another protocol is listed as UPDATE NEEDED, cannot be picked or joined.
+func _guest_sees_update(lobby: Node, lan: Lan, code: String) -> bool:
+	var id: String = lan.hosts.keys()[0]
+	var h: Dictionary = lan.hosts[id]
+	if h.get("update") != true or h.get("proto") != 99 or h.has("pk") or h.has("port"):
+		_fail("a host of another protocol is not listed as UPDATE NEEDED (%s)" % str(h))
+	if not await _until(func() -> bool: return _find(lobby, "LanUpdate_0") != null, 5.0):
+		_fail("the list does not show the UPDATE NEEDED row")
+	var row := _find(lobby, "LanHost_0") as Button
+	var why := _find(lobby, "LanUpdate_0") as Label
+	at.log_line("listed: %s / %s" % [row.text if row else "-", why.text if why else "-"])
+	if row == null or not row.disabled or row.text != "UPDATE NEEDED":
+		_fail("the host of another version can be picked")
+	if why == null or why.text != "NEWER GAME (%s): UPDATE THIS PHONE" % Lan.app_version():
+		_fail("the row does not say which phone needs the update")
+	await _press(lobby, "LanHost_0")
+	if _find(lobby, "LanCodeField") != null:
+		_fail("a host of another version asks for its code")
+	if lan.join(id, code) or lan.paired_with() != "":
+		_fail("a host of another version could be joined")
+	var line := "UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME"
+	if not await _until(func() -> bool: return _status(lobby) == line, 5.0):
+		_fail("the guest's status does not say an update is needed (%s)" % _status(lobby))
+	return true
+
+
+## GUEST: the host is listed and its code is handed over (the file names a listed host's #TAG, so an
+## old file from another run is never taken). `given` gets "<code> <tag>".
+func _host_listed(lan: Lan, given: Array) -> bool:
+	if lan.hosts.is_empty() or not FileAccess.file_exists(_path(CODE_FILE)):
+		return false
+	var text := FileAccess.get_file_as_string(_path(CODE_FILE)).strip_edges()
+	for id: String in lan.hosts:
+		if text.get_slice_count(" ") == 2 and text.get_slice(" ", 1) == Cloud.friend_code(id):
+			given[0] = text
+			return true
+	return false
+
+
+## This copy's checks are over (`mine` written); it waits for the other copy's (`theirs`), so neither
+## goes away while the other still looks at it.
+func _both_done(mine: String, theirs: String) -> int:
+	_write(mine, "done")
+	if not await _until(func() -> bool: return FileAccess.file_exists(_path(theirs)), 60.0):
+		_fail("the other copy never finished its checks")
+	return _done("")
+
+
+func _path(file: String) -> String:
+	return share.path_join(file)
+
+
+func _write(file: String, text: String) -> void:
+	var f := FileAccess.open(_path(file), FileAccess.WRITE)
+	if f == null:
+		_fail("cannot write %s" % _path(file))
+		return
+	f.store_string(text)
+	f.close()
+
+
+## The status line under the tabs, as the screen shows it.
+func _status(lobby: Node) -> String:
+	var l := (lobby.get("friends") as LobbyFriends).get("_net_status") as Label
+	return l.text if l else ""
 
 
 func _find(lobby: Node, node_name: String) -> Node:

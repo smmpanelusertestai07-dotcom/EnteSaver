@@ -6,10 +6,10 @@ extends RefCounted
 ## NEEDED, which cannot be picked), a tap on one asks for its code (CONNECT) and says which #TAG the
 ## host's screen shows. A good code asks the host first: "<NAME> #<TAG> WANTS TO PLAY" with ACCEPT
 ## and NO, while the guest waits showing its own #TAG; nobody plays without the host's OK, and the
-## two tags tell the players that no other phone sits in between. The match is LONE WOLF, the same
-## flow and results as online, marked LOCAL. LobbyFriends makes it (LobbyFriends.lan) and builds the
-## tab through build(), status_text() and fill(); the Lan's signals are listened to from the first
-## time the tab opens until the lobby leaves (on_lobby_exit).
+## players compare the two tags to check that their phones are paired with each other. The match is
+## LONE WOLF, the same flow and results as online, marked LOCAL. LobbyFriends makes it
+## (LobbyFriends.lan) and builds the tab through build(), status_text() and fill(); the Lan's signals
+## are listened to from the first time the tab opens until the lobby leaves (on_lobby_exit).
 ## Node names: LanHost, LanJoin, LanStop, LanCode, LanTag (the host's own #TAG), LanAsk (who asks),
 ## LanAccept, LanDecline, LanHost_<n> (a found host's row: JOIN, or UPDATE NEEDED and disabled),
 ## LanUpdate_<n> (which phone needs the update), LanCodeField, LanCheckTag, LanConnect, LanAddress.
@@ -138,7 +138,7 @@ func build(v: VBoxContainer) -> void:
 			17, UI.TEXT_DIM, "semi")
 		tell.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(tell)
-	if lan.role == "join" and _picked != "" and lan.hosts.has(_picked):
+	if lan.role == "join" and _picked != "" and lan.hosts.has(_picked) and not lan.hosts[_picked].get("update", false):
 		var r := HBoxContainer.new()
 		r.add_theme_constant_override("separation", 10)
 		var le: LineEdit = friends._text_field("%s'S CODE" % String(lan.hosts[_picked].name), Lan.CODE_DIGITS, true)
@@ -161,9 +161,13 @@ func build(v: VBoxContainer) -> void:
 
 ## The status line under the tabs.
 func status_text() -> String:
-	var lan := Game.lan
+	return line_for(Game.lan, note)
+
+
+## The status line for `lan` (null: not used yet) and the tab's `last_note` (what went wrong last).
+static func line_for(lan: Lan, last_note: String) -> String:
 	if lan == null:
-		return note
+		return last_note
 	if lan.paired_with() != "":
 		if lan.is_host:
 			return "%s IS JOINING..." % lan.paired_with()
@@ -175,8 +179,8 @@ func status_text() -> String:
 	if lan.role == "host" and lan.lock_left_s() > 0:
 		return ("SOMEONE TYPED A WRONG CODE %d TIMES. NEW CODE BELOW; NEW TRIES IN %d S. "
 			+ "IF IT KEEPS HAPPENING, USE A PHONE'S HOTSPOT") % [Lan.MAX_TRIES, lan.lock_left_s()]
-	if note != "":
-		return note
+	if last_note != "":
+		return last_note
 	if lan.getting_ready():
 		return "GETTING READY..."
 	if lan.role == "host":

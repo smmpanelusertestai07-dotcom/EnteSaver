@@ -44,11 +44,18 @@
 #   tests/rounds_check.gd  a match over rounds: resets, alternating gun pick, the final result,
 #                          HISTORY and CAREER after it; a match left with QUIT MATCH is LEFT
 #   tests/guard_check.gd   a detection made before a match voids it
-#   tests/lan_check.gd     PLAY WITHOUT INTERNET with two copies of the game (LW_NET_ROLE host /
-#                          guest) through the lobby's tab: HOST shows a code, JOIN finds the host,
-#                          a wrong code is refused, the right one pairs; two rounds (end-to-end
-#                          encrypted on the local network), the local ping, lethal hits, the
-#                          result on both and HISTORY marked local
+#   tests/lan_check.gd     (lan) PLAY WITHOUT INTERNET with two copies of the game (LW_NET_ROLE host /
+#                          guest, each with its own user data) through the lobby's tab: HOST shows a
+#                          code and its #TAG, JOIN finds the host, a wrong code is refused, the right
+#                          one asks the host's player (the guest's name and #TAG, kept past the
+#                          pairing wait), ACCEPT; two rounds (end-to-end encrypted on the local
+#                          network), the local ping, lethal hits, the result on both and HISTORY
+#                          marked local
+#   lan_accept             the same two copies: the host's player says NO, the guest is told so
+#                          and no match starts
+#   lan_proto              the same two copies, the host of another protocol (LW_LAN_PROTO=99, as
+#                          another version of the game): the guest lists it as UPDATE NEEDED and
+#                          cannot join it, the host tells its player another version is looking
 #   tests/cloud_check.gd   online 1 vs 1 with two copies of the game (LW_NET_ROLE host / guest)
 #                          through tests/mqtt_mock.gd: find, challenge, accept, two rounds
 #                          (end-to-end encrypted), a flood of walls and frags held to one round's
@@ -154,10 +161,22 @@ if [ "${1:-}" != "quick" ]; then
   step soak env LW_ROUNDS=4 godot --headless --path . -- --autotest=script:res://tests/flow_soak.gd
   step rounds env LW_ROUNDS_TO_WIN=2 godot --headless --path . -- --autotest=script:res://tests/rounds_check.gd
   step guard godot --headless --path . -- --autotest=script:res://tests/guard_check.gd
-  step lan bash -c 'export LW_ROUNDS_TO_WIN=2
-    LW_NET_ROLE=host timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_check.gd > "$0" 2>&1 &
-    h=$!; LW_NET_ROLE=guest timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_check.gd; g=$?
-    wait $h; r=$?; echo "--- host:"; cat "$0"; [ $g -eq 0 ] && [ $r -eq 0 ]' "$LOGS/lan_host.txt"
+  # tests/lan_check.gd as two phones: each copy its own user data, the code and the tags handed over
+  # in a shared folder (LW_LAN_SHARE); LW_LAN_CASE says how the host's player answers (accept, no) or
+  # that the host is of another protocol (proto, with LW_LAN_PROTO=99 on the host only).
+  lan_two() { # lan_two <step> <case> <the host's LW_LAN_PROTO or "">: the host's output in <step>.host
+    local o="$LOGS/$1" g r
+    mkdir -p "$o.share"
+    LW_ROUNDS_TO_WIN=2 LW_LAN_CASE="$2" LW_LAN_SHARE="$o.share" LW_LAN_PROTO="$3" XDG_DATA_HOME="$XDG_DATA_HOME/$1_host" \
+      LW_NET_ROLE=host timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_check.gd > "$o.host" 2>&1 &
+    local h=$!
+    LW_ROUNDS_TO_WIN=2 LW_LAN_CASE="$2" LW_LAN_SHARE="$o.share" XDG_DATA_HOME="$XDG_DATA_HOME/$1_guest" \
+      LW_NET_ROLE=guest timeout 150 godot --headless --path . -- --autotest=script:res://tests/lan_check.gd; g=$?
+    wait $h; r=$?; echo "--- host:"; cat "$o.host"; [ $g -eq 0 ] && [ $r -eq 0 ]
+  }
+  step lan lan_two lan accept ""
+  step lan_accept lan_two lan_accept no ""
+  step lan_proto lan_two lan_proto proto 99
   step cloud bash -c 'LW_MOCK_S=200 timeout 200 godot --headless -s res://tests/mqtt_mock.gd -- 47810 > "$0.mock" 2>&1 & m=$!
     sleep 2; export LW_MQTT_URL=ws://127.0.0.1:47810 LW_ROUNDS_TO_WIN=2 LW_DIRECT=local
     LW_NET_ROLE=host timeout 150 godot --headless --path . -- --autotest=script:res://tests/cloud_check.gd > "$0" 2>&1 &
