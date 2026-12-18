@@ -14,10 +14,12 @@ none of it goes into the APK.
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
-  migrations/0001..0015      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0016      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
-                             (MONEY SAFETY below). Each number once, from 0001 with no gap: a
+                             (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
+                             STEP 2 below (two-step login, accounts.adult,
+                             pay_orders.credited_by). Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
@@ -25,6 +27,7 @@ FILES
   src/settings.js            the runtime settings: one check per key, the defaults, the 30 s cache
   src/auth.js                signatures, timestamps, the rate limit, the key cache
   src/accounts.js            status, hello (the welcome bonus), me, lobby, recover
+  src/names.js               the reserved names (reserved_names: MONEY V3 STEP 2 below)
   src/challenges.js          the open list, create, the challenge page, join, leave, cancel,
                              invite, start, beat, result
   src/settle.js              the decision rule, refunds, payouts, the sweep
@@ -53,7 +56,9 @@ FILES
                              admin/wrangler.toml (the D1 binding, and the DIAG and BACKUP blocks
                              commented out until those databases exist; no secret in it); src/ the
                              router and the API (app.js, http.js: the private link, the headers,
-                             CSRF; session.js, password.js: logging in; db.js: the guarded change;
+                             CSRF; session.js, password.js, totp.js: logging in; db.js: the
+                             guarded change; mint.js, collusion.js: the mint limit and the review
+                             marks (MONEY V3 STEP 2 below);
                              home.js, withdrawals.js, users.js, books.js, rooms.js, runtime.js,
                              log.js, reports.js, crashes.js, gifts.js: the pages); ui/ the page
                              itself (index.html, panel.css, panel.js, icon.svg, served by the
@@ -96,6 +101,9 @@ FILES
   tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
   tools/check_bought.sql     counts the accounts whose bought_paise is not that fill's (reads only;
                              DEPLOY)
+  DEPLOY_MONEY_V3.txt        the money v3 deploy list for the owner's yes: the Workers, the
+                             migrations, the secret names, the switches and their values, the
+                             order, the way back, and what is not in it
 
 NEEDS
   Node 22.5 or newer (node:sqlite for the tests). npm install once (wrangler, into node_modules/,
