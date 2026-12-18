@@ -1,9 +1,9 @@
 // The tours lane (STEP 2): the MENUS tour's modes (tests/shots_menus.gd main 8dca1cd _tour_modes, _tour_mode_help): the
 // mode card shows TRAINING GROUND (the default) over "Cargo Cage · Bot: Normal"; the mode page offers both modes as
 // picture cards (LONE WOLF first, no chips) and the bottom row of its ways (Godot's four; three while PLAY WITHOUT
-// INTERNET is hidden, not as Godot: OWNER CHANGE 15 Dec, LobbyRules.LAN_SHOWN); each card's "?" opens its picture help;
-// LONE WOLF's START searches for an opponent (QUICK MATCH); the TEAM box picks the bot's level and DUO; back to
-// TRAINING GROUND SOLO at the end.
+// INTERNET is hidden, not as Godot: OWNER CHANGE 15 Dec, LobbyRules.LAN_SHOWN); each card's "?" opens its picture help,
+// whose pages a swipe, a dot and the arrow turn; LONE WOLF's START searches for an opponent (QUICK MATCH); the TEAM box
+// picks the bot's level and DUO (no TEAM bar for TRAINING DUO); back to TRAINING GROUND SOLO at the end.
 using System.Collections;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -129,17 +129,11 @@ namespace WolfArena.Tour.Tests
             yield return Tap(box?.Q("SizeTile_2"));
             yield return Settle(0.4);
             yield return Shot("m02g_size_box");
-            // (TRAINING GROUND's DUO plays with bots and shows no group bar.) TODO(social): the group bar (TeamBar,
-            // lobby_team.gd): until it is in, the DUO itself is checked and the bar's part is skipped.
-            const string duoWhat = "TRAINING DUO: no TEAM bar (bot teammates)";
+            // (The TEAM bar became LONE WOLF's GROUP bar in 1.5: TRAINING GROUND's DUO plays with bots and shows no group
+            // bar. The bar, TeamBar, is the social screens' lobby_team.gd: SocialTeam.)
             VisualElement groupBar = lobby.Q("TeamBar");
-            if (groupBar != null)
-                Check(game.TeamSize == 2 && game.TeamType() == "duo" && !Shown(groupBar), duoWhat);
-            else
-            {
-                Check(game.TeamSize == 2 && game.TeamType() == "duo", duoWhat);
-                Skip("social", "the TEAM bar (TeamBar) is in the lobby, hidden for TRAINING DUO");
-            }
+            Check(game.TeamSize == 2 && game.TeamType() == "duo" && groupBar != null && !Shown(groupBar),
+                "TRAINING DUO: no TEAM bar (bot teammates)");
             box = dialogs.SizeBox;
             yield return Tap(box?.Q("LevelTile_NORMAL"));
             yield return Settle(0.3);
@@ -154,12 +148,11 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>
-        /// The "?" on each SELECT MODE card: its picture help (ModeHelp) with a page per PNG, turned by the arrow, a swipe
-        /// and a dot; the mode is not picked by it; X (LONE WOLF) and Android back (TRAINING GROUND) go back to SELECT
-        /// MODE. TODO(smallui): the picture help (mode_help.gd ModeHelp, LobbyHooks.HelpContent): until it is in, the "?"
-        /// opens the help's popup with a stand-in line; the help's own checks and PNGs are skipped, the "?" and the way
-        /// back are checked. With it in (an element "ModeHelp") its pages are saved by its arrow (HelpNext); its page
-        /// checks need its API and stay skipped.
+        /// _tour_mode_help: the "?" on each SELECT MODE card opens its picture help (mode_help.gd ModeHelp: the smallui
+        /// lane's, through LobbyHooks.HelpContent) on page 1, the mode not picked; one dot a page and no page before the
+        /// first; a swipe to the left across the picture, a dot and the arrow turn to pages 2, 3 and 4 (a PNG of each);
+        /// no page after the last; the back arrow turns back one; X (LONE WOLF) and Android back (TRAINING GROUND) go back
+        /// to SELECT MODE. (sp-fixnow R6-2: no longer skipped as TODO(smallui).)
         /// </summary>
         IEnumerator TourModeHelp()
         {
@@ -173,25 +166,32 @@ namespace WolfArena.Tour.Tests
                 yield return Tap(q);
                 yield return Settle(0.5);
                 popup = lobby.Dialogs.Modal;
-                VisualElement help = popup?.Q("ModeHelp");
-                foreach ((string what, string shot) in MenusRules.HelpSteps(m, MenusRules.HELP_PAGES))
+                ModeHelp help = popup?.Q<ModeHelp>("ModeHelp");
+                int n = ModeHelp.PagesOf(m).Count;
+                Check(help != null && help.Mode == m && help.Page == 0 && n >= 3 && n <= 4 && game.Mode == modeWas
+                    && popup.Q("Mode_" + m) == null, MenusRules.HelpOpens(m, n));
+                if (help == null)
+                    continue;
+                Check(help.Dots.childCount == n && help.Prev.Disabled, MenusRules.HelpDots(n));
+                yield return Shot(MenusRules.HelpShot(m, 1));
+                for (int i = 1; i < n; i++)
                 {
-                    if (shot == null)
-                        Skip("smallui", what);
-                    else if (help == null)
-                        SkipShot("smallui", shot, what);
+                    if (i == 1)
+                        yield return SwipeLeft(help.Picture);      // a swipe to the left across the picture: the next page
+                    else if (i == 2)
+                        yield return Tap(help.Q("HelpDot_2"));
                     else
-                    {
-                        if (shot != MenusRules.HelpShot(m, 1))
-                        {
-                            yield return Tap(help.Q("HelpNext"));
-                            yield return Settle(0.3);
-                        }
-                        yield return Shot(shot);
-                    }
+                        yield return Tap(help.Next);
+                    yield return Settle(0.3);
+                    Check(help.Page == i, MenusRules.HelpTurned(m, i));
+                    yield return Shot(MenusRules.HelpShot(m, i + 1));
                 }
+                Check(help.Next.Disabled, MenusRules.HELP_LAST);
+                yield return Tap(help.Prev);
+                yield return Settle(0.2);
+                Check(help.Page == n - 2, MenusRules.HELP_BACK);
                 if (m == "lonewolf")
-                    yield return Tap(popup?.Q("Close"));
+                    yield return Tap(popup.Q("Close"));
                 else
                     Back();
                 yield return Settle(0.4);

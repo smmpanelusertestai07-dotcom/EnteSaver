@@ -127,28 +127,19 @@ namespace WolfArena.Tour.Tests
             yield return AfterStrayQuit("the SETTINGS' X", () => UiKit.Child(sp, "Close"));
         }
 
-        /// <summary>HOW TO PLAY under the tabs: a page with MODES on top; its X closes it. TODO(smallui): its content
-        /// (how_to_play.gd, LobbyHooks.HelpContent): until it is in, the page is empty: its check and PNG are skipped,
-        /// its X is checked.</summary>
+        /// <summary>HOW TO PLAY under the tabs: a page with MODES on top; its X closes it. Its content is how_to_play.gd's
+        /// page (the smallui lane's HowToPlay.Page(), SettingsPanel.OpenHelp; sp-fixnow R6-2: no longer skipped as
+        /// TODO(smallui)).</summary>
         IEnumerator TourHowToPlay(SettingsPanel sp)
         {
-            string modesWhat = GStr.Format("HOW TO PLAY (SETTINGS) explains both modes and first to %d", (long)GameState.ROUNDS_TO_WIN);
             yield return Tap(UiKit.Child(sp, "HowToPlay"));
             yield return Settle(0.6);
+            yield return Shot("m04_how_to_play");
             VisualElement page = UiKit.Child(sp, "Sheet");
             VisualElement modesRow = page?.Q("HowToModes");
-            if (modesRow != null)
-            {
-                yield return Shot("m04_how_to_play");
-                Check(modesRow.childCount == GameState.MODE_NAMES.Count && FindLabel(page, MenusRules.TRAINING_NAME) != null
-                    && FindLabel(page, MenusRules.LONE_WOLF_NAME) != null
-                    && FindLabel(page, MenusRules.FirstTo(GameState.ROUNDS_TO_WIN)) != null, modesWhat);
-            }
-            else
-            {
-                SkipShot("smallui", "m04_how_to_play", "HOW TO PLAY from the SETTINGS, MODES on top");
-                Skip("smallui", modesWhat);
-            }
+            Check(modesRow != null && modesRow.childCount == GameState.MODE_NAMES.Count && FindLabel(page, MenusRules.TRAINING_NAME) != null
+                && FindLabel(page, MenusRules.LONE_WOLF_NAME) != null && FindLabel(page, MenusRules.FirstTo(GameState.ROUNDS_TO_WIN)) != null,
+                GStr.Format("HOW TO PLAY (SETTINGS) explains both modes and first to %d", (long)GameState.ROUNDS_TO_WIN));
             if (page != null)
             {
                 yield return Tap(page.Q("Close"));

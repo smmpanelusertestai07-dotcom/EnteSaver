@@ -24,9 +24,8 @@ namespace WolfArena.Tour.Tests
         const int QuickLookMs = 300000;
         const string Saved = "saved ";
 
-        // The lanes whose parts the tour skips on this base (MenusRules.LANES), as [Category] marks in Needs' form.
-        const string NeedsSmallui = "Needs.smallui";
-        const string NeedsSocial = "Needs.social";
+        // The lanes whose parts the tour skips on this base (MenusRules.LANES), as [Category] marks in Needs' form (the
+        // smallui and social lanes' parts are checked since sp-fixnow R6-2: no marks of theirs).
         const string NeedsLineup = "Needs.lineup";
         const string NeedsMatchmake = "Needs.matchmake";
         const string NeedsDuelnet = "Needs.duelnet";
@@ -150,8 +149,7 @@ namespace WolfArena.Tour.Tests
         /// layers are no cover for SettingsPanel.Covered; MenusRules.StrayQuit says so should a back open the quit
         /// dialog there again.)
         /// </summary>
-        [Category(Needs.Lobby), Category(NeedsSmallui), Category(NeedsSocial), Category(NeedsLineup),
-         Category(NeedsMatchmake), Category(NeedsDuelnet)]
+        [Category(Needs.Lobby), Category(NeedsLineup), Category(NeedsMatchmake), Category(NeedsDuelnet)]
         [UnityTest, Timeout(TourMs)]
         public IEnumerator TheMenusTourPasses()
         {
