@@ -1865,6 +1865,41 @@ namespace WolfArena.UI.Tests
             Assert.That(game.Settings["direct_connect"], Is.EqualTo(false));
         }
 
+        /// <summary>[sp-coins] Not as Godot (the owner's rule W03: a money part switched off is hidden, not greyed): ONLINE's
+        /// "Paid challenge invites" row (settings_online.gd's paid_invites) shows only while the paid rooms do
+        /// (CoinsPopups.PaidInvitesShown: CoinsPage.PaidCustomShown, which App's RoomsIntegration sets); hidden, the rows
+        /// around it keep Godot's order, and paid_invites stays a setting that ONLINE's RESET puts back.</summary>
+        [Test]
+        public void ThePaidInvitesRowShowsOnlyWhileThePaidRoomsDo()
+        {
+            foreach (System.Func<bool> sw in new System.Func<bool>[] { null, () => false })
+            {
+                CoinsPage.PaidCustomShown = sw;
+                var p = Open();
+                Button(p, "Menu_ONLINE").EmitPressed();
+                Assert.That(p.Q("Toggle_paid_invites"), Is.Null, "hidden while the paid rooms are (switch " + (sw == null ? "unset" : "off") + ")");
+                var titles = new List<string>();
+                for (int i = 0; i < p.Body.childCount; i++)
+                {
+                    var labels = p.Body[i].Query<Label>().ToList();
+                    if (labels.Count > 0)
+                        titles.Add(labels[0].text);
+                }
+                Assert.That(titles, Has.No.Member("Paid challenge invites"));
+                int requests = titles.IndexOf("Friend requests");
+                Assert.That(requests, Is.GreaterThan(0));
+                Assert.That(titles[requests + 1], Is.EqualTo("Vibration out of a match"), "the next row moves up");
+                game.Settings["paid_invites"] = false;
+                p.AskReset();
+                Button(p.Question, "ConfirmOk").EmitPressed();
+                Assert.That(game.Settings["paid_invites"], Is.EqualTo(true), "RESET still puts the hidden setting back");
+            }
+            CoinsPage.PaidCustomShown = () => true;
+            var shown = Open();
+            Button(shown, "Menu_ONLINE").EmitPressed();
+            Assert.That(shown.Q("Toggle_paid_invites"), Is.Not.Null, "the paid rooms show: the row as Godot's");
+        }
+
         /// <summary>ONLINE's RESET (settings_panel.gd TAB_KEYS[4]): asks first, then puts its eight settings back to their
         /// defaults and no other setting; the page shows them again; the settings are written a moment later.</summary>
         [Test]

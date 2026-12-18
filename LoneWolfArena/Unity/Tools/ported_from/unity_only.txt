@@ -147,3 +147,14 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   PhoneHostLobbyTests), FileStoreTests.cs (PlayMode); Tests/Editor/MobileManifestSetupTests.cs, ProjectSetupTests.cs,
   Tests/Net/Voice/UnityVoiceIoTests.cs (EditMode). The device lab's script changes the phone's settings one by one on
   a real phone: Tools/devicelab/.
+NEW IN UNITY, no Godot source (OWNER RULE W03: a money part that is switched off is hidden, not greyed): the coins
+  lane's paid parts (unity/sp-coins). Godot shows them always; Unity shows them only while the paid rooms do (the
+  sp-rooms switch RoomsHooks.PaidShown: the server's paid switch on and this build may make the paid calls, so a
+  player build shows none while ServerConfig.LiveWrites is off; App/RoomsIntegration.cs sets CoinsPage.PaidCustomShown
+  to it). F12: the PAID CHALLENGE INVITE over a bare lobby (SearchLobby.Bare asks CoinsPopups.PaidInvitesNow, the
+  switch asked again at most every PAID_RECHECK_MS, so the every-frame check allocates nothing; an invite waits in the
+  list meanwhile) and Settings > ONLINE's "Paid challenge invites" row (SettingsOnline: CoinsPopups.PaidInvitesShown;
+  paid_invites stays a setting, RESET puts it back). Called by: RoomTickets.ProcessRooms (PaidInvitePopup.Process),
+  SettingsOnline.Build. Tests: Tests/UI/Search/LobbyStartOnlineTests.cs
+  (ThePaidInvitesShowOverTheLobbyOnlyWhileThePaidRoomsDo), Tests/UI/SettingsPanelTests.cs
+  (ThePaidInvitesRowShowsOnlyWhileThePaidRoomsDo).
