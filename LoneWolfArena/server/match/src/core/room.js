@@ -460,7 +460,8 @@ export class MatchRoom {
 
   /**
    * LOBBY: start when everyone still in it is here and ready, or 20 s after the first join with
-   * two sides there (both, with two teams; a slot banned in the lobby is not waited for).
+   * two sides there (both, with two teams; a slot banned in the lobby is not waited for; a paid
+   * room with the round-trip cap on waits for every seat: _seatsOut).
    */
   _lobby(now) {
     const m = this.match;
@@ -469,7 +470,7 @@ export class MatchRoom {
     const teams = new Set(live.filter((p) => p.conn).map((p) => p.team));
     const sides = teams.size >= Math.min(2, this.teams);
     const allReady = sides && live.every((p) => p.conn && p.ready);
-    if (allReady || (this.firstJoin >= 0 && now - this.firstJoin >= LIMITS.FILL_MS && sides)) {
+    if (allReady || (this.firstJoin >= 0 && now - this.firstJoin >= LIMITS.FILL_MS && sides && !this._seatsOut())) {
       m.begin(this.tick);
       for (const p of this.slots) if (!p.conn) p.awaySince = now;     // the hold starts for the absent
     } else if (now - this.createdAt >= LIMITS.VOID_MS) {
@@ -869,10 +870,30 @@ export class MatchRoom {
     if (!c.probe) {
       const cap = this._rttCap();
       if (!cap) return false;
-      c.probe = { who, cap, since: now, lastAt: now, n: 0, sent: new Map(), got: 0, best: Infinity };
+      // One socket of a slot is measured at a time: a newer one replaces it (as a newer socket
+      // replaces one let in), so a ticket never holds more than one of the places of the sockets
+      // not let in yet (open: max_players + PENDING), however often it is sent.
+      for (const o of [...this.conns.values()]) {
+        if (o.probe && o.probe.slot === p.slot) {
+          o.probe = null;
+          this._kick(o, KICK.REPLACED, '');
+        }
+      }
+      c.probe = { slot: p.slot, who, cap, since: now, lastAt: now, n: 0, sent: new Map(), got: 0, best: Infinity };
       this._probeSend(c, now);
     }
     return true;
+  }
+
+  /**
+   * With the cap on, a paid room's lobby does not start by its 20 s rule while one of its seats has
+   * not got in yet (refused for its line, being measured, or not come): it waits for every seat,
+   * and is VOID at VOID_MS when one is still out, so the room never plays a match short of a seat it
+   * refused (the room's verdict is each seated player's vote: RESULTS, PAID ROOMS). With every seat
+   * in at the start, no first join (no measure, no refusal) can come after it.
+   */
+  _seatsOut() {
+    return this._rttCap() > 0 && this.slots.some((p) => !p.left && !p.joined);
   }
 
   /** The cap (ms) on this room's first joins: 0 (off) unless a paid room's host gives one and its random numbers. */

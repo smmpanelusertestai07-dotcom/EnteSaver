@@ -2670,7 +2670,7 @@
       max: 1000,
       unit: 'ms',
       zero: 'off',
-      what: 'A paid room lets a player in only if its round trip is at most this. 0: off. Planned: 150.',
+      what: 'A paid room keeps out round trips over this; not full in 60 s, it is called off. 0: off. Plan: 150.',
       old: SERVER_SIDE,
     },
   };

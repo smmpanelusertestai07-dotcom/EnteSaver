@@ -6,8 +6,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { MatchRoom } from '../src/core/room.js';
-import { C as CT, S, KICK, MODE } from '../src/core/codec.js';
+import { MatchRoom, LIMITS } from '../src/core/room.js';
+import { C as CT, S, KICK, MODE, PHASE } from '../src/core/codec.js';
+import { RESULT_REASON } from '../src/core/rules.js';
 import { NET, KIND, PAID_ROOM, capOf, isPaidRoom, tripOf } from '../src/core/netcheck.js';
 import { FakeHost, Phone, TICK_MS, claims } from './room_harness.mjs';
 
@@ -21,16 +22,34 @@ function capRoom({ id = PAID, cap = 150, hook = true, random = true } = {}) {
   const tickets = { t0: claims(0, { room: id }), t1: claims(1, { room: id }) };
   const host = new FakeHost({ tickets });
   host.samples = [];
-  if (hook) {
-    let x = 0x2545f491;
-    host.rttCap = () => cap;
-    if (random) host.random32 = () => (x = (Math.imul(x, 1664525) + 1013904223) >>> 0);
-    host.netSample = (conn, kind, ms) => host.samples.push({ conn, kind, ms });
-  }
+  if (hook) capHost(host, cap, random);
   const room = new MatchRoom(host, {
     id, mode: MODE.SOLO, map: 1, teams: 2, maxPlayers: 2,
     players: [{ slot: 0, team: 0, account: 'acct-0' }, { slot: 1, team: 1, account: 'acct-1' }],
   });
+  room.start();
+  return { host, room };
+}
+
+/** The host gives the cap `cap` (ms), random numbers (random false: none) and hears the measures. */
+function capHost(host, cap, random = true) {
+  let x = 0x2545f491;
+  host.samples ??= [];
+  host.rttCap = () => cap;
+  if (random) host.random32 = () => (x = (Math.imul(x, 1664525) + 1013904223) >>> 0);
+  host.netSample = (conn, kind, ms) => host.samples.push({ conn, kind, ms });
+  return host;
+}
+
+/** A 2 v 2 paid room (slots 0 and 2 on team 0, 1 and 3 on team 1) whose host gives the cap `cap`. */
+function teamRoom({ cap = 150 } = {}) {
+  const tickets = {}, players = [];
+  for (let s = 0; s < 4; s++) {
+    players.push({ slot: s, team: s % 2, account: `acct-${s}` });
+    tickets[`t${s}`] = claims(s, { room: PAID, mode: MODE.DUO });
+  }
+  const host = capHost(new FakeHost({ tickets }), cap);
+  const room = new MatchRoom(host, { id: PAID, mode: MODE.DUO, map: 1, teams: 2, maxPlayers: 4, players });
   room.start();
   return { host, room };
 }
@@ -50,6 +69,43 @@ function answer(host, room, ph, ms) {
 function nthPing(host, ph, n) {
   for (let i = 0; i < 600 && pings(ph).length < n; i++) host.advance(TICK_MS);
   assert.equal(pings(ph).length, n);
+}
+
+/** A first join refused for its line: each of the room's probes answered over the cap. */
+function refused(host, room, ticket) {
+  const ph = new Phone(room);
+  ph.hello(ticket);
+  for (let n = 1; n <= NET.PROBES; n++) {
+    nthPing(host, ph, n);
+    answer(host, room, ph, 220);
+  }
+  assert.equal(ph.code, 4000 + KICK.SLOW_LINE);
+  return ph;
+}
+
+/** A first join measured within the cap (ms after each probe): let in, and READY. */
+function admitted(host, room, ticket, ms = 40) {
+  const ph = new Phone(room);
+  ph.hello(ticket);
+  answer(host, room, ph, ms);
+  assert.ok(ph.welcome, `${ticket} let in`);
+  ph.send({ type: CT.READY, ready: 1 });
+  return ph;
+}
+
+/** The clock runs on ms; the phones let in answer the room's PINGs on the way (none goes IDLE). */
+function live(host, phones, ms) {
+  const end = host.t + ms;
+  while (host.t < end) {
+    host.advance(Math.min(250, end - host.t));
+    for (const ph of phones) {
+      const ping = ph.last(S.PING);
+      if (ph.open && ping && ping !== ph.answered) {
+        ph.answered = ping;
+        ph.send({ type: CT.PONG, time: ping.time });
+      }
+    }
+  }
 }
 
 test('the parts: paid rooms as the matchmaker knows them, the cap\'s value, a round trip', () => {
@@ -216,4 +272,90 @@ test('the room\'s own measure of a socket goes to its host once, at the socket\'
   assert.equal(s.kind, KIND.ROOM);
   assert.equal(s.ms, 80, 'the room\'s own (smoothed) measure: room.js p.rtt');
   assert.equal(room.players[0].rtt, 80);
+});
+
+test('one ticket sent again and again holds one place at most among the sockets not let in yet: a newer socket of a slot being measured replaces the older (REPLACED), as with the cap off, and the other slots still get in', () => {
+  for (const cap of [150, 0]) {
+    const { host, room } = teamRoom({ cap });
+    const flood = [];
+    for (let i = 0; i < room.maxPlayers + LIMITS.PENDING + 4; i++) {
+      const ph = new Phone(room);
+      ph.hello('t2');                                // and never answers a probe
+      flood.push(ph);
+    }
+    const newest = flood.at(-1);
+    for (const ph of flood.slice(0, -1)) assert.equal(ph.code, 4000 + KICK.REPLACED, `cap ${cap}`);
+    assert.equal(newest.code, null);
+    assert.ok([...room.conns.values()].filter((c) => !c.player).length <= 1, 'one place held at most');
+    const other = new Phone(room);                   // not ROOM_FULL
+    other.hello('t1');
+    if (cap) answer(host, room, other, 60);
+    assert.equal(other.welcome?.you, 1, `cap ${cap}: another slot gets in`);
+    if (cap) answer(host, room, newest, 60);
+    assert.equal(newest.welcome?.you, 2, 'the newest is still its ticket\'s, measured as any');
+    assert.deepEqual(host.tampered, [], 'never a ban');
+  }
+});
+
+test('a team paid room with the cap on waits for every seat: one refused for its line is never played without, and the room is VOID at the lobby\'s 60 s (each seated player\'s "no result")', () => {
+  const { host, room } = teamRoom();
+  refused(host, room, 't0');
+  const ins = ['t1', 't2', 't3'].map((t) => admitted(host, room, t));
+  live(host, ins, LIMITS.FILL_MS + 5000);
+  assert.ok(room.firstJoin >= 0 && host.t - room.firstJoin > LIMITS.FILL_MS + 4000, 'well past the lobby\'s 20 s start');
+  assert.equal(room.match.phase, PHASE.LOBBY, 'both sides there and ready, but a seat is out: no start');
+  assert.equal(host.results.length, 0);
+  live(host, ins, room.createdAt + LIMITS.VOID_MS + 100 - host.t);
+  assert.equal(room.match.phase, PHASE.VOID);
+  const [row] = host.results;
+  assert.equal(row.reason, RESULT_REASON.VOID, 'no side wins: wa-api writes each seated player\'s -1');
+  assert.deepEqual(row.players.map((x) => [x.slot, x.joined]), [[0, false], [1, true], [2, true], [3, true]]);
+  for (const ph of ins) assert.ok(ph.last(S.RESULT), 'every phone let in hears it');
+});
+
+test('a team paid room with the cap on starts as soon as the seat it refused comes back on a better line (all four in)', () => {
+  const { host, room } = teamRoom();
+  refused(host, room, 't0');
+  const ins = ['t1', 't2', 't3'].map((t) => admitted(host, room, t));
+  live(host, ins, LIMITS.FILL_MS + 2000);
+  assert.equal(room.match.phase, PHASE.LOBBY);
+  ins.push(admitted(host, room, 't0', 60));          // the same ticket again: measured within the cap
+  live(host, ins, 100);
+  assert.equal(room.match.phase, PHASE.PREP, 'every seat in: the 20 s start goes on at once');
+  assert.ok(room.slots.every((p) => p.joined && p.conn));
+});
+
+test('with the cap off a team paid room starts by the 20 s rule without a seat that has not come, as before', () => {
+  const { host, room } = teamRoom({ cap: 0 });
+  const ins = ['t1', 't2', 't3'].map((t) => {
+    const ph = new Phone(room);
+    ph.hello(t);
+    assert.ok(ph.welcome, 'in at once: not measured');
+    return ph;
+  });
+  live(host, ins, LIMITS.FILL_MS + 500);
+  assert.equal(room.match.phase, PHASE.PREP);
+  assert.equal(room.players[0].joined, false);
+  assert.ok(room.players[0].awaySince >= 0, 'the hold runs for the seat that has not come');
+  assert.deepEqual(host.samples.map((s) => s.kind), [KIND.ROOM, KIND.ROOM, KIND.ROOM], 'no join measured (only the room\'s own measures)');
+});
+
+test('the wait for every seat holds over a restart of the room (each seat\'s first join is in its save)', () => {
+  const { host, room } = teamRoom();
+  refused(host, room, 't0');
+  ['t1', 't2', 't3'].map((t) => admitted(host, room, t));
+  host.advance(1000);                                // saved at the next wake after a join
+  assert.deepEqual(host.saved.players.map((x) => x.joined), [false, true, true, true]);
+  const h = capHost(new FakeHost({ seed: 9, tickets: host.tickets, t: host.saved.savedAt + 3000 }), 150);
+  const again = MatchRoom.restore(h, host.saved);
+  assert.equal(again.match.phase, PHASE.LOBBY, 'the lobby as it was');
+  const back = ['t1', 't2', 't3'].map((t) => {
+    const ph = new Phone(again);
+    ph.hello(t);
+    assert.ok(ph.welcome, 'a seat that got in once comes back unmeasured');
+    return ph;
+  });
+  live(h, back, LIMITS.FILL_MS + 2000);
+  assert.ok(h.t - again.firstJoin > LIMITS.FILL_MS);
+  assert.equal(again.match.phase, PHASE.LOBBY, 'still waiting for the seat it refused');
 });

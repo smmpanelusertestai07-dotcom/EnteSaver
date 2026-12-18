@@ -357,8 +357,9 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               the table net_stats (migration 0016); nothing of a player is kept.
     paid_rtt_cap_ms           PAID ROOM LAG LIMIT (0 to 1000 ms; 0 off, planned 150): a paid
                               room's first join of a slot gets in only once the room measured its
-                              round trip within it, else KICK 17 SLOW_LINE (not a ban). Both:
-                              design/MATCH_SERVER.txt ROUND TRIPS.
+                              round trip within it, else KICK 17 SLOW_LINE (not a ban); such a
+                              room starts only with every player in (else VOID at 60 s: no
+                              result). Both: design/MATCH_SERVER.txt ROUND TRIPS.
   POST /v1/recovery/new {} -> {recovery: "ABCD-EFGH-JKLM"}: a new recovery code for the caller's
   account, kept in place of the old one (which restores nothing any more); closed by maintenance as
   the other money calls are; a closed account gets 403 "closed". No game calls it yet.

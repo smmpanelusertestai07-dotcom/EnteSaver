@@ -3,11 +3,11 @@
 // the colo code of the data centre the phone came through and Cloudflare's own TCP round trip to the
 // phone (request.cf colo and clientTcpRtt), set by the Worker over whatever the phone sent. The
 // room's object reads the two runtime settings (net_stats, paid_rtt_cap_ms: wa-api's
-// src/settings.js) once for its room, counts the round trips while net_stats is on, by colo, kind
-// and bucket (NetStats), and adds the counts to D1 net_stats once its match is over. Nothing here
-// ever holds an address, an account, a device or a name: a day, a colo code, a kind, a bucket and a
-// count. The Worker reads neither setting; with both off (the default) nothing is counted, nothing
-// is written and no join is measured.
+// src/settings.js) once for its room (kept with its save: netOfKept), counts the round trips while
+// net_stats is on, by colo, kind and bucket (NetStats), and adds the counts to D1 net_stats once
+// its match is over. Nothing here ever holds an address, an account, a device or a name: a day, a
+// colo code, a kind, a bucket and a count. The Worker reads neither setting; with both off (the
+// default) nothing is counted, nothing is written and no join is measured.
 import { KIND, capOf } from '../core/netcheck.js';
 
 export const LINE_HEADER = 'x-wa-line';
@@ -86,6 +86,12 @@ export function lineOf(v) {
   if (!m) return { colo: '', rtt: -1 };
   return { colo: m[1] ?? '', rtt: m[2] === undefined ? -1 : Number(m[2]) };
 }
+
+/**
+ * The settings a room's object kept with its room's save (room_do.js netRead): a restarted object
+ * goes on with what its room had, never a later read; anything that is not a kept value is off.
+ */
+export const netOfKept = (v) => Object.freeze({ stats: v?.stats === true, cap: capOf(v?.cap) });
 
 /** The settings from config's rows ({k, v}: JSON, as wa-api stores them); a missing or bad value is off. */
 export function netOfRows(rows) {

@@ -15,7 +15,7 @@ import { KIND } from '../src/core/netcheck.js';
 import { encodeClient, C as CT, S, KICK, MODE } from '../src/core/codec.js';
 import { NUMBERS_V } from '../src/core/gen/weapons.js';
 import { passedRoom } from '../src/host/sign.js';
-import { Base, FakeCtx, FakeSocket } from './cf_fakes.mjs';
+import { Base, FakeCtx, FakeSocket, FakeStorage } from './cf_fakes.mjs';
 import { D1Shim, MIGRATION_FILES, makeEnv, migrationSql, q, setCfg } from '../../test/helpers.mjs';
 
 const KEY = 'test-only-line-key-0123456789abcdefgh';
@@ -323,5 +323,60 @@ test('the object reads the settings once for its room, and takes no socket befor
   assert.equal((await obj.fetch(new Request('https://wa-room/', { headers: { upgrade: 'websocket' } }))).status, 101);
   assert.equal(reads.length, 1, 'read once');
   assert.equal(obj.lines.get(servers[1]).colo, '', 'no line known: none');
+  obj.room._close();
+});
+
+test('a restarted object goes on with the settings its room had (kept with its save while one is on): a read that fails then never turns the cap off', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: NOW });
+  let fail = false;
+  const reads = [];
+  const env = {
+    DB: {
+      prepare: (sql) => ({
+        all: async () => {
+          reads.push(sql);
+          if (fail) throw new Error('D1 is down');
+          return { results: [{ k: 'paid_rtt_cap_ms', v: '150' }] };
+        },
+      }),
+    },
+  };
+  const Room = makeRoomObject(Base, { admit });
+  const storage = new FakeStorage();
+  const obj = new Room(new FakeCtx(storage), env);
+  obj.make(configOf(PAID));
+  await obj.netAsk;
+  assert.deepEqual(obj.net, { stats: false, cap: 150 });
+  assert.deepEqual(Object.keys(storage.kept()).sort(), ['net', 'room']);
+  // a deploy: the old instance is gone, a new one reads the same storage; the database is down now
+  obj.host().clearTimer();
+  fail = true;
+  const again = new Room(new FakeCtx(storage), env);
+  assert.deepEqual(again.net, { stats: false, cap: 150 }, 'the room\'s own settings, not a new read');
+  assert.equal(reads.length, 1);
+  const a = new FakeSocket();
+  again.take(a, lineOf('BOM;30'));
+  again.webSocketMessage(a, hello(PAID, 0));
+  assert.deepEqual(a.got.map((m) => m.type), [S.PING], 'still measured');
+  // a save with no settings kept (both were off, or the read had not landed): read again
+  again.host().clearTimer();
+  storage.sql.exec('DELETE FROM kv WHERE k = ?', 'net');
+  const third = new Room(new FakeCtx(storage), env);
+  await third.netAsk;
+  assert.equal(reads.length, 2);
+  assert.deepEqual(third.net, NET_OFF, 'the failed read: off');
+  assert.deepEqual(Object.keys(storage.kept()), ['room'], 'nothing kept while both are off');
+  third.room._close();
+});
+
+test('both settings off: nothing is kept with the room (its storage writes stay as before)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: NOW });
+  const env = makeEnv();
+  const storage = new FakeStorage();
+  const obj = new (makeRoomObject(Base, { admit }))(new FakeCtx(storage), env);
+  obj.make(configOf(PAID));
+  await obj.netAsk;
+  assert.deepEqual(obj.net, NET_OFF);
+  assert.deepEqual(Object.keys(storage.kept()), ['room']);
   obj.room._close();
 });

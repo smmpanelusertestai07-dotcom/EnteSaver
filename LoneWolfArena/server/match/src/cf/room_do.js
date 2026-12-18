@@ -19,7 +19,8 @@
 // MATCH_SERVER_KEY_CF (sign.js hostKey); with no key, no room is reached and no report goes.
 // ROUND TRIPS (net.js): the Worker hands each object the phone's line as Cloudflare saw it; the
 // owner's runtime settings net_stats and paid_rtt_cap_ms (both off by default) are read once for
-// each room: the round trips counted by colo into D1 net_stats, the paid rooms' cap on a join.
+// each room and kept with its save (a restarted object goes on with them): the round trips counted
+// by colo into D1 net_stats, the paid rooms' cap on a join.
 import { MatchRoom } from '../core/room.js';
 import { S, KICK, encodeServer } from '../core/codec.js';
 import { ticketAdmit } from '../host/ticket.js';
@@ -27,7 +28,7 @@ import { Outbox, OUTBOX, resultReport, tamperReport } from '../host/report.js';
 import { hostKey, roomOfPassed } from '../host/sign.js';
 import { hmacKey } from '../host/ticket.js';
 import { MM_PATH, handleMm } from './mm_do.js';
-import { LINE_HEADER, NET_OFF, NetStats, dayOf, lineOf, lineTagged, readNet, writeNet } from './net.js';
+import { LINE_HEADER, NET_OFF, NetStats, dayOf, lineOf, lineTagged, netOfKept, readNet, writeNet } from './net.js';
 import { KIND } from '../core/netcheck.js';
 
 /** A room id: what the matchmaker hands out (TICKETS), 1 to 64 of A-Z a-z 0-9 _ -. */
@@ -114,11 +115,13 @@ function close(ws, code) {
 /** While its room runs, the object's alarm is never further off than this (a restart nobody comes back to). */
 export const WATCH_MS = 120000;
 const SCHEMA = 'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID';
+const NET_KEY = 'net';                              // ROUND TRIPS: the settings read for the room (netRead)
 
 /**
  * The object's own storage (ctx.storage: SQLite, its synchronous SQL): one table of JSON values,
- * made at the first write (an object nobody made a room on writes nothing), "room" the room's save
- * and "out:<report id>" its outbox. Any write in one event lands with all the others of it.
+ * made at the first write (an object nobody made a room on writes nothing), "room" the room's save,
+ * "net" the round-trip settings read for it, and "out:<report id>" its outbox. Any write in one
+ * event lands with all the others of it.
  */
 class Shelf {
   constructor(storage) {
@@ -205,17 +208,19 @@ export function makeRoomObject(Base, { admit = null } = {}) {
      * instance accepted are closed (1012: the phones come back with their tickets).
      */
     load() {
-      let saved = null;
+      let saved = null, net = null;
       for (const [k, v] of this.shelf.all()) {
         if (k === 'room') saved = v;
+        else if (k === NET_KEY) net = v;
         else if (k.startsWith('out:')) this.outbox.load(k.slice(4), v);
       }
       for (const ws of this.ctx.getWebSockets?.() ?? []) close(ws, 1012);
       if (saved) {
+        if (net) this.net = netOfKept(net);         // ROUND TRIPS: the settings its room had (a cap and its lobby wait go on)
         this.room = MatchRoom.restore(this.host(), saved);
         if (this.room) {
           this.watch();
-          this.netRead();
+          if (!net) this.netRead();
         } else this.shelf.del('room');
       }
       if (this.outbox.size) this.send();
@@ -236,10 +241,21 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       return true;
     }
 
-    /** ROUND TRIPS: the two settings (net_stats, paid_rtt_cap_ms) read for the room; off until known. */
+    /**
+     * ROUND TRIPS: the two settings (net_stats, paid_rtt_cap_ms) read for the room; off until known.
+     * Kept with the room's save when one is on, so a restarted object goes on with them (load): a
+     * read that fails after a restart never turns a running paid room's cap, or its lobby's wait
+     * for every seat, off. (Both off, nothing is kept: a restart reads them again.)
+     */
     netRead() {
       this.netAsk = readNet(this.env).then((net) => {
         this.net = net;
+        if (!(net.stats || net.cap) || !this.room || this.room.finished || this.wiped) return;
+        try {
+          this.shelf.put(NET_KEY, net);
+        } catch (e) {
+          console.error('wa-match: the round-trip settings were not kept:', String(e));
+        }
       });
     }
 

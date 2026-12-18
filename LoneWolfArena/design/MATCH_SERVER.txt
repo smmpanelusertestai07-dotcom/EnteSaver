@@ -614,12 +614,14 @@ LAG COMPENSATION
 ROUND TRIPS (how far the phones are, and the paid rooms' cap: src/core/netcheck.js, src/cf/net.js)
 Two runtime settings of the owner (wa-api's src/settings.js, rows of the game's table config; the
 admin panel's ONLINE MATCHES), both off by default. The Cloudflare host's room object reads them
-once for its room (as the room is made, or made again after a restart) and takes no socket before
-it knows them; with no database, or a read that fails, both are off. The Worker reads neither (its
-one read stays room_pass). The Node host has neither: it never measures a join and counts nothing,
-so a paid room is measured only on the Cloudflare host (wa-api makes paid rooms there while
-MATCH_CF_URL and the MATCH binding are set; with the Node host alone, or a battle royale, a paid
-room's join is not measured).
+once for its room, as the room is made, and takes no socket before it knows them; with no
+database, or a read that fails, both are off. While one is on they are kept with the room's save,
+so a room made again after a restart goes on with the same values (a read that fails then never
+turns a running room's cap off); with both off nothing is kept and a restart reads them again. The
+Worker reads neither (its one read stays room_pass). The Node host has neither: it never measures a
+join and counts nothing, so a paid room is measured only on the Cloudflare host (wa-api makes paid
+rooms there while MATCH_CF_URL and the MATCH binding are set; with the Node host alone, or a battle
+royale, a paid room's join is not measured).
 - net_stats (true / false; default false): the round trips are counted by the Cloudflare data
   centre each phone came through (its colo code: three capital letters, an airport's), the day and
   a bucket, into D1 net_stats (migration 0016). Nothing of a player is kept: no address, account,
@@ -653,22 +655,41 @@ room's join is not measured).
   the cap lets the phone in (WELCOME as always; the ticket is checked again against the room as it
   is then). When 3 answers came over the cap, or none within it 3 s after the first PING, the room
   sends KICK 17 SLOW_LINE (close 4017). Never a ban: a refused join takes nothing (no ticket nonce
-  kept, the slot still the ticket's), and the same ticket may try again. A reconnect of a slot that
-  joined once is never measured (its match goes on). A paid room whose players are not all in
-  within the lobby's 60 s is VOID (ROOM LIFECYCLE) and wa-api gives the fees back (RESULTS). Rooms
-  that are not paid (q-, c-, the battle royale) are never measured. While net_stats is on, each
-  measured join's best answer is counted (kind 2 PROBE).
+  kept, the slot still the ticket's), and the same ticket may try again. One socket of a slot is
+  measured at a time: a newer socket with a ticket of that slot replaces the one being measured
+  (KICK 12 REPLACED, its measure dropped), as a newer socket replaces one let in, so one ticket
+  never holds more than one of the places of the sockets not let in yet (max_players + 32: room.js
+  open). A reconnect of a slot that joined once is never measured (its match goes on). Rooms that
+  are not paid (q-, c-, the battle royale) are never measured. While net_stats is on, each measured
+  join's best answer is counted (kind 2 PROBE).
+  The money rule: the room never plays a paid match short of a seat it refused. With the cap on, a
+  paid room's lobby waits for every slot (room.js _seatsOut): its 20 s start with both sides there
+  (ROOM LIFECYCLE 2) waits until every slot not left has got in once, so every first join, and so
+  every measure and refusal, comes before the start. A slot still out at the lobby's 60 s (refused
+  and not back on a better line, or never come) makes the room VOID: RESULT reason 2, which wa-api
+  writes as the vote -1 ("no result") of each seated player who has not voted (RESULTS: PAID
+  ROOMS): with every player seated and no vote before, everybody is refunded ('draw'). A seated
+  player can so call off a team room before it starts (answering late, or not coming), as either
+  player can in a 1 v 1 today (both sides must be there to start): nobody wins anything by it (a
+  VOID is no side's win). With the cap off nothing changes: a team paid room starts by the 20 s
+  rule, short of a slot that has not come (its 30 s hold then runs: RECONNECT).
 - For the Unity client (Net.Protocol/Match; nothing new on the wire): answer every room PING with
   its value at once, also before WELCOME (MatchSocket does, as soon as its HELLO went). The first
   word (WELCOME or KICK) can come up to 3 s after the ticket check in a paid room with the cap on
   (MatchSocket.FirstWordWaitMs, 12 s, covers it). KICK 17 SLOW_LINE needs MatchKick.SlowLine = 17
   and IsKnownKick up to 17 (protocol_v1.json's kick table has it): show that the connection is too
-  slow for paid matches right now, with a try again; it is not a ban. Before a paid search the game
-  may warn when its own last round trip (MatchClock) was over 150 ms; only the room's measure
-  decides.
-- Switching on (the owner, after approving the deploy list): migration 0016 applied; this wa-match,
-  wa-api and wa-admin deployed; net_stats ON, and the counts read after a few days of matches; then
-  paid_rtt_cap_ms 150 once the counts show how many paid joins it would refuse (kind 1 over 150 ms).
+  slow for paid matches right now, with a try again; it is not a ban. KICK 12 REPLACED before
+  WELCOME means a newer socket with the same ticket is being measured (the phone opened two): the
+  older socket just ends. With the cap on, a team paid room's lobby can wait its full 60 s for a
+  slot that is out and then end with RESULT reason 2 (VOID): show that the match was called off
+  with no result, not a loss. Before a paid search the game may warn when its own last round trip
+  (MatchClock) was over 150 ms; only the room's measure decides.
+- Switching on (the owner, after approving the exact deploy list, plan S16): migration 0016
+  applied; this wa-match, wa-api and wa-admin deployed; net_stats ON, and the counts read after a
+  few days of matches; then paid_rtt_cap_ms 150 once the counts show how many paid joins it would
+  refuse (kind 1 over 150 ms). The cap also changes the team paid rooms' start (the money rule
+  above: a slot that never gets in calls the match off, everybody refunded, where with the cap off
+  the match is played short of it): the owner's choice when switching it on.
 
 INTEREST (what each phone is sent; nothing about a hidden enemy)
 - Teammates: always (position, state, HP), seen or not.
@@ -729,7 +750,8 @@ ROOM LIFECYCLE
    players (player id, team, slot). A room nobody made answers KICK ROOM_CLOSED.
 2. LOBBY: players connect (HELLO), get WELCOME, ROSTER, ROUND and a snapshot, and send READY. The
    match starts when everyone still in the lobby is connected and ready (a slot banned there is not
-   waited for), or 20 s after the first join with two sides there (both teams; in a BR any two);
+   waited for), or 20 s after the first join with two sides there (both teams; in a BR any two; a
+   paid room with the round-trip cap on also waits for every slot to have got in: ROUND TRIPS);
    otherwise after 60 s it is VOID.
 3. Rounds as arena.gd (1 v 1) and team_arena.gd (DUO / SQUAD): PREP (the pick on pick rounds:
    PREP_TIME 15 s, a kept gun 5 s; teams 10 s; barriers up, fire held) -> FIGHT (the zone; ends when
@@ -925,7 +947,8 @@ RESULTS
     player took his seat and none voted before, every player voted the same: that side is paid, or
     everybody is refunded. The money rules are unchanged: only who votes changes.
   - VOID (a fault in the room, a restart too late to resume, the lobby's 60 s without both sides:
-    one side never came) is the seated players' -1. With every player seated, everybody is refunded
+    one side never came, or without every slot with the round-trip cap on: ROUND TRIPS) is the
+    seated players' -1. With every player seated, everybody is refunded
     ('draw'). With some seated, it is their own "no result", as their phones' -1 would be: the
     others' phone votes count with it (in 1 v 1 against the other's win: a 'split' refund, as two
     phone reports that do not agree). When the other side never entered the match at all (no beat,
@@ -977,8 +1000,9 @@ HOSTS AND STORAGE (free first)
   host says more fit (the local load test fits 50 in one object, not 100: LOAD TEST); BR rooms go
   to the Node host. Its store (room_do.js):
   - the object's own SQLite storage, one small table written only once a room is made (a socket
-    for a room id nobody made writes nothing): "room" the save (one row, replaced at each save)
-    and "out:<report id>" the outbox. The result and the save's removal are one transaction.
+    for a room id nobody made writes nothing): "room" the save (one row, replaced at each save),
+    "net" the ROUND TRIPS settings read for the room (only while one is on) and "out:<report id>"
+    the outbox. The result and the save's removal are one transaction.
   - its reports go to wa-api through the service binding API (src/host/report.js); wa-api writes
     every table, for both hosts the same way (the Worker keeps the game's D1 binding, as wa-relay;
     it reads one row there, the runtime setting room_pass, and a room's object the two settings of
@@ -1178,7 +1202,11 @@ WHAT AN ATTACKER CAN STILL DO
 - Pass the paid rooms' cap with a line slower than the cap: it cannot (ROUND TRIPS: the probes'
   values are random, an answer counts only after its PING came); a phone can only answer late and
   be refused. A line that slows down after the join is not measured again: the rewind's own cap
-  (LAG COMPENSATION) still holds.
+  (LAG COMPENSATION) still holds. Nor can it wait for the start to join unmeasured: with the cap
+  on, the room does not start before every slot got in.
+- Keep the other players of a paid room out by sending one ticket again and again while it is
+  measured: each newer socket replaces the one before (ROUND TRIPS), so one ticket holds one place
+  at most and every other slot still gets in.
 - Know where a hidden enemy shoots from (within 2 m) or runs (within 10 m): the sound a player
   hears anyway.
 - Know where a hidden enemy stood when it threw a frag (the frag is sent to everyone from the hand,

@@ -65,9 +65,10 @@ Switches: RELAY_HUBS (unset: today), FLUSH_MS (a constant; 100). Rollback: RELAY
 new builds' sockets close and come back to "hub" (the home hubs' retained copies are simply not
 used again; the legacy hub never lost its own).
 
-The owner's steps: none in Cloudflare's dashboard (no new binding, bucket or secret). After the approval:
-deploy wa-relay with RELAY_HUBS = 8 in relay/wrangler.toml [vars]; first a day at RELAY_HUBS = 2
-with the owner's own phones on a new build.
+The owner's steps: none in Cloudflare's dashboard (no new binding, bucket or secret). After the
+owner approves the exact deploy list (plan S16): deploy wa-relay with RELAY_HUBS = 8 in
+relay/wrangler.toml [vars]; first a day at RELAY_HUBS = 2 with the owner's own phones on a new
+build.
 
 The client's part (Unity, not this lane): the relay URL gains ?a=<account id>; nothing else.
 
@@ -118,12 +119,12 @@ BACKUP and a daily cron at 21:23 UTC):
 Switches: ARCHIVE_MATCH_RESULTS = "on" in backup/wrangler.toml [vars] (unset: off) and the
 binding ARCHIVE; without either the archive does nothing at all. KEEP_MONTHS (a constant; 3).
 
-The owner's steps (after the approval): create the bucket once (from LoneWolfArena/server:
-npx wrangler r2 bucket create wa-archive); apply the new wa-backup migration (remote, the owner
-only); deploy wa-backup with the binding ([[r2_buckets]] binding = "ARCHIVE", bucket_name =
-"wa-archive") and ARCHIVE_MATCH_RESULTS = "on". R2's free tier (10 GB stored, a million writes and
-ten million reads a month, no egress fee, when last read; check its pricing page) covers years
-of these objects.
+The owner's steps (after the owner approves the exact deploy list, plan S16): create the bucket
+once (from LoneWolfArena/server: npx wrangler r2 bucket create wa-archive); apply the new
+wa-backup migration (remote, the owner only); deploy wa-backup with the binding ([[r2_buckets]]
+binding = "ARCHIVE", bucket_name = "wa-archive") and ARCHIVE_MATCH_RESULTS = "on". R2's free
+tier (10 GB stored, a million writes and ten million reads a month, no egress fee, when last read;
+check its pricing page) covers years of these objects.
 
 Tests that must pass first (backup/test, local only, a fake R2 bucket with put, head, get,
 delete and multipart uploads over a Map, and the D1 stand-in):
