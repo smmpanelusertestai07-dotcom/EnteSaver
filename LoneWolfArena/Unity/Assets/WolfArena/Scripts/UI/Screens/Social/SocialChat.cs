@@ -54,7 +54,7 @@ namespace WolfArena.UI
         readonly SocialLobby s;
         string id = "";
         string who = "";
-        string backTo = "";                  // "friends" (the FRIENDS tab), "card:<tab>" (their player card), "" (just close)
+        string backTo = "";                  // "friends" (the FRIENDS tab), "card:<tab>" (their player card; SocialProfile.CardBack), "" (just close)
         VisualElement window;                // ChatWindow
         VisualElement frame;
         UiBox list;
@@ -801,13 +801,14 @@ namespace WolfArena.UI
         /// <summary>The text field (tests).</summary>
         public UiLineEdit Field => IsOpen ? field : null;
 
-        /// <summary>go_back: X and back: to the FRIENDS tab or the player card it was opened from.</summary>
+        /// <summary>go_back: X and back: to the FRIENDS tab or the player card it was opened from. [sp-zones] The card as it
+        /// was: a HISTORY row's card still names that match (SocialProfile.CardBack carries its time).</summary>
         public void GoBack()
         {
             if (backTo == "friends")
                 s.Friends.Open("friends", true);
-            else if (backTo.StartsWith("card:", StringComparison.Ordinal))
-                s.Profile.OpenPlayer(id, backTo.Substring(5));
+            else if (SocialProfile.ReadCardBack(backTo, out string tab, out long matchT))
+                s.Profile.OpenPlayer(id, tab, matchT);
             else
                 s.Dialogs.CloseModal();
         }

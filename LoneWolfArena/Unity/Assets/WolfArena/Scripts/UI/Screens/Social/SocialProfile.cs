@@ -11,6 +11,7 @@
 // from a HISTORY row; Android back closes the sheet first.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -1148,6 +1149,34 @@ namespace WolfArena.UI
             FillPlayer();
         }
 
+        /// <summary>
+        /// The chat's way back to a player card (lobby_net.gd back_to): "card:&lt;tab&gt;", the tab the card goes back to
+        /// (OpenPlayer's backTo; lobby_net.gd go_back). [sp-zones] A card opened from a HISTORY row also carries that match's
+        /// time (unix s) after one more ":" ("card:friends:1765432100", "card::1765432100"), so the card the chat goes back to
+        /// still REPORTs that match (no tab holds a ":").
+        /// </summary>
+        public static string CardBack(string tab, long matchT) =>
+            "card:" + (tab ?? "") + (matchT >= 0 ? ":" + matchT.ToString(CultureInfo.InvariantCulture) : "");
+
+        /// <summary>[sp-zones] CardBack read back: the card's tab and match time (-1: none); false for a way back that is no
+        /// card's ("friends", "").</summary>
+        public static bool ReadCardBack(string back, out string tab, out long matchT)
+        {
+            tab = "";
+            matchT = -1;
+            if (back == null || !back.StartsWith("card:", StringComparison.Ordinal))
+                return false;
+            tab = back.Substring(5);
+            int at = tab.IndexOf(':');
+            if (at >= 0)
+            {
+                if (long.TryParse(tab.Substring(at + 1), NumberStyles.None, CultureInfo.InvariantCulture, out long t))
+                    matchT = t;
+                tab = tab.Substring(0, at);
+            }
+            return true;
+        }
+
         /// <summary>[sp-zones] Android back over the card: an open REPORT sheet closes first (ReportHooks.Back), else the
         /// card (ClosePlayer).</summary>
         void BackOnCard()
@@ -1220,7 +1249,7 @@ namespace WolfArena.UI
             };
             row.AddChild(copy);
             if (friend && !blocked)
-                row.AddChild(SocialKit.ChatButton(Link, s.Env, id, who, "card:" + playerBack, 124f));
+                row.AddChild(SocialKit.ChatButton(Link, s.Env, id, who, CardBack(playerBack, playerMatchT), 124f));   // [sp-zones] (the match time too)
             if (ReportHooks.CanReport(id))                      // [sp-zones] REPORT, blocked or not
             {
                 var report = UiKit.Button(ReportRules.REPORT, 18, "dark", new Vector2(124f, 56f));

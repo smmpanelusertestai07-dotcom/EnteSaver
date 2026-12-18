@@ -92,6 +92,12 @@ namespace WolfArena.Game.Tests
         // the bones, FighterBase.PlaceZonesOnBones); off (the other checks): the stand-in's zones (StandInSkeleton)
         bool drawBot;
 
+        // [sp-zones] Every check starts with the bot's model not drawn; only the lying body's check turns it on. NUnit
+        // keeps one instance of the fixture for all its tests (in name order), so without this the checks after the
+        // prone one would run on the model's bones.
+        [SetUp]
+        public void EveryCheckStartsOnTheStandIn() => drawBot = false;
+
         // One physics tick (the player, then the bot, as Godot's tree has them) and one frame (player.gd _process: the
         // climb's recovery and the camera)
         void Frame(Player p, Bot b)
@@ -121,6 +127,9 @@ namespace WolfArena.Game.Tests
         // the gun full and ready
         void ReadyShot(Player p, Bot b)
         {
+            // [sp-zones] the zones are where the check asks for them: the drawn model's bones, else the stand-in's
+            Assert.That(b.ZonesOnBones, Is.EqualTo(drawBot), drawBot ? "the zones on the drawn model's bones"
+                : "the stand-in's zones (the bot's model not drawn in this check)");
             p.Recoil.Pitch = 0.0;
             p.Recoil.Yaw = 0.0;
             for (int k = 0; k < 3; k++)
