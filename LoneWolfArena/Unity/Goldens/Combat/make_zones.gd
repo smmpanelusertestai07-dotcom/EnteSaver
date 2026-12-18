@@ -10,10 +10,13 @@ extends SceneTree
 ##   cases     a Bot at the origin (turned `yaw` about Y) whose own ticks and frames are off, its model driven as
 ##             fighter.gd drives it each physics tick: model.sprint, model.aiming, then update_locomotion(v, stance,
 ##             on_floor, FRAME) (v the local velocity: x right, y forward), with model.on_jump() and
-##             model.play_reload(s) where the case says; the AnimationTree plays the frames. The gun is not up (the
-##             model's _ready_until 0: carried low, unless aiming), so no real time reaches the pose. At each frame of
-##             `record` (after that frame's clips): every bone the zones and the aim assist read (bone_position),
-##             head_up(), and every zone as _update_hitboxes() puts it (its centre, local Y axis, radius, height)
+##             model.play_reload(s) where the case says; after each tick its AnimationTree (and AnimationPlayer) is
+##             advanced by hand by one FRAME (their process mode manual: the game's frame, the physics tick then the
+##             tree's process, with no frame of the engine's own in between, so the clips' times are exact). The gun
+##             is not up (the model's _ready_until 0: carried low, unless aiming), so no real time reaches the pose.
+##             At each frame of `record` (after that frame's clips): every bone the zones and the aim assist read
+##             (bone_position), head_up(), and every zone as _update_hitboxes() puts it (its centre, local Y axis,
+##             radius, height)
 ## Godot space throughout: right-handed, -Z forward, Y up, radians; a Vector3's parts float32 (written as the doubles
 ## they are).
 ## Run from LoneWolfArena/ (imported once with --import), with the lane's own user folder:
@@ -124,7 +127,7 @@ func _run() -> void:
 	g["built"] = _built(stage)
 	var cases := []
 	for c: Dictionary in CASES:
-		cases.append(await _case(stage, c))
+		cases.append(_case(stage, c))
 	g["cases"] = cases
 	if _failed:
 		quit(1)
@@ -185,20 +188,17 @@ func _case(stage: Node3D, c: Dictionary) -> Dictionary:
 	b.rotation = Vector3(0.0, float(c.get("yaw", 0.0)), 0.0)
 	var m: Variant = b.model
 	m._ready_until = 0.0
+	var tree: AnimationTree = m.tree
+	var player: AnimationPlayer = m.anim
+	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	var v := Vector2(float(c.v[0]), float(c.v[1]))
 	var stance := int(c.stance)
 	var on_floor := bool(c.get("floor", true))
 	var record: Array = c.record
 	var last := int(record.max())
 	var rows := []
-	for f in range(1, last + 2):
-		await physics_frame
-		# the pose after frame f - 1's clips (Godot's frame: the physics tick, then the AnimationTree's process)
-		if record.has(f - 1):
-			b._update_hitboxes()
-			rows.append(_row(b, f - 1))
-		if f > last:
-			break
+	for f in range(1, last + 1):
 		# frame f's tick: fighter.gd _physics_process's model calls
 		if f == 1 and bool(c.get("jump", false)):
 			m.on_jump()
@@ -207,6 +207,12 @@ func _case(stage: Node3D, c: Dictionary) -> Dictionary:
 		m.sprint = bool(c.get("sprint", false))
 		m.aiming = bool(c.get("aiming", false))
 		m.update_locomotion(v, stance, on_floor, FRAME)
+		# then frame f's clips (Godot's frame: the physics tick, then the AnimationTree's process)
+		tree.advance(FRAME)
+		player.advance(FRAME)
+		if record.has(f):
+			b._update_hitboxes()
+			rows.append(_row(b, f))
 	var res := {"id": c.id, "stance": stance, "v": [v.x, v.y], "floor": on_floor, "sprint": bool(c.get("sprint", false)),
 		"aiming": bool(c.get("aiming", false)), "yaw": float(c.get("yaw", 0.0)), "jump": bool(c.get("jump", false)),
 		"reload_at": int(c.get("reload_at", 0)), "reload_s": float(c.get("reload_s", 0.0)), "rows": rows}

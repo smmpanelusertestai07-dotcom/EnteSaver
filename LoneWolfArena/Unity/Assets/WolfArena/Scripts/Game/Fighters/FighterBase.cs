@@ -12,7 +12,10 @@
 // chars lane's CharacterModel (Model) where fighter.gd calls character_model.gd: set_loadout, await_pick, the swap,
 // the reload, the heal, the shot's kick, the punch, the hit, the throw, the death and reset_for_round's revive; every
 // fighter tells the HUD what hud.gd reads of it (IHudFighterView: hp_max, healing, heal_left, head_position,
-// chest_position, aim_yaw, velocity).
+// chest_position, aim_yaw, velocity). Lane sp-zones: with a character model the hit zones stand on its bones from its
+// first pose on, every frame (fighter.gd _process: _update_hitboxes; PlaceZonesOnBones, the rule HitZone.OnModel's),
+// and the muzzle, the head's up and the bones are the model's; the stand-in skeleton stays for a fighter without a
+// posed model.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -808,16 +811,64 @@ namespace WolfArena.Game
                 zones[i] = z;
                 zoneColliders[i] = c;
             }
+            // [sp-zones] fighter.gd _build_hitboxes: each capsule sized once on the model's bones as they stand now (the
+            // GLB's own pose: "bone lengths are constant"), then _update_hitboxes on the bones every frame
+            // (PlaceZonesOnBones, from the model's first pose on)
+            zonesModel = Drawn;
+            if (zonesModel != null)
+            {
+                for (int i = 0; i < zones.Length; i++)
+                    builtHeights[i] = HitZone.BuiltHeight(zonesModel, i);
+                zonesModel.Posed += PlaceZonesOnBones;
+            }
             PlaceHitZones(0.0);
         }
 
         /// <summary>
-        /// _update_hitboxes(): the zones where the stance's skeleton has them (StandInSkeleton), turned by the drawn
-        /// body's yaw off the aim (`bodyTurn`, Godot radians; the fighter's own transform faces the aim).
+        /// [sp-zones] fighter.gd _process: _update_hitboxes() on the character model's bones (HitZone.OnModel: the head's
+        /// sphere HEAD_LIFT along head_up() over the head bone, each capsule along its bones to its extension past bone
+        /// B, at the height _build_hitboxes gave it), called by the model after each update of its skeleton (Posed), so
+        /// the zones follow the body as it is drawn (the run's bob, a reload, a flinch, a lying or knocked body, every
+        /// outfit). Until the model's first pose (the frame it comes in; the Editor's tests, where no Animator runs) the
+        /// stand-in skeleton places them (PlaceHitZones). Between two frames they move with the fighter.
+        /// </summary>
+        void PlaceZonesOnBones()
+        {
+            CharacterModel m = zonesModel;
+            if (m == null || zoneRoot == null)
+                return;
+            if (!zonesOnBones)
+            {
+                zonesOnBones = true;
+                zoneRoot.localRotation = Quaternion.identity;      // (the body's turn is in the bones now)
+                for (int i = 0; i < zones.Length; i++)
+                    if (zoneColliders[i] is CapsuleCollider cap)
+                        cap.height = builtHeights[i];
+            }
+            for (int i = 0; i < zones.Length; i++)
+            {
+                Transform t = zones[i].transform;
+                if (HitZone.OnModel(m, i, out Vector3 centre, out Vector3 axis))
+                    t.SetPositionAndRotation(centre, Quaternion.FromToRotation(Vector3.up, axis));     // capsules run along local Y
+                else
+                    t.position = centre;                // (a sphere, or bones on one point: the zone keeps its turn)
+            }
+        }
+
+        /// <summary>
+        /// [sp-zones] Whether the hit zones stand on the character model's bones (from its first pose on:
+        /// PlaceZonesOnBones), false while the stand-in skeleton places them.
+        /// </summary>
+        public bool ZonesOnBones => zonesOnBones && zonesModel != null;
+
+        /// <summary>
+        /// _update_hitboxes() without a posed character model: the zones where the stance's skeleton has them
+        /// (StandInSkeleton), turned by the drawn body's yaw off the aim (`bodyTurn`, Godot radians; the fighter's own
+        /// transform faces the aim). Once the zones stand on the model's bones (ZonesOnBones) the model places them.
         /// </summary>
         protected void PlaceHitZones(double bodyTurn)
         {
-            if (zoneRoot == null)
+            if (zoneRoot == null || ZonesOnBones)
                 return;
             zoneRoot.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)bodyTurn), 0f);
             if (zonesStance == motion.Stance)
@@ -861,19 +912,30 @@ namespace WolfArena.Game
         float IHudFighterView.AimYawGodot => (float)motion.AimYaw;
         Vector3 IHudFighterView.Velocity => GodotSpace.ToUnity(motion.Velocity);
 
-        /// <summary>model.muzzle_position() (Unity space): the stance's muzzle, turned with the body.</summary>
+        /// <summary>
+        /// model.muzzle_position() (Unity space): the character model's once the zones stand on its bones (ZonesOnBones),
+        /// else the stance's muzzle, turned with the body.
+        /// </summary>
         public Vector3 MuzzlePosition() =>
-            zoneRoot.TransformPoint(GodotSpace.ToUnity(StandInSkeleton.Muzzle(motion.Stance)));
+            ZonesOnBones ? zonesModel.MuzzlePosition()
+                : zoneRoot.TransformPoint(GodotSpace.ToUnity(StandInSkeleton.Muzzle(motion.Stance)));
 
-        /// <summary>model.head_up(): the head's up (Unity space), turned with the body.</summary>
-        public Vector3 HeadUp() => zoneRoot.rotation * GodotSpace.ToUnity(StandInSkeleton.HeadUp(motion.Stance));
+        /// <summary>
+        /// model.head_up(): the head's up (Unity space): the character model's once the zones stand on its bones, else
+        /// the stance's, turned with the body.
+        /// </summary>
+        public Vector3 HeadUp() =>
+            ZonesOnBones ? zonesModel.HeadUp() : zoneRoot.rotation * GodotSpace.ToUnity(StandInSkeleton.HeadUp(motion.Stance));
 
         /// <summary>
         /// model.bone_position(bone) (Unity space) for a bone a hit zone runs from or to (HITBOX_DEFS: "head", "pelvis",
-        /// "upperarm_l", "foot_r" ...): the zone's end, as _update_hitboxes put the zone on it.
+        /// "upperarm_l", "foot_r" ...): the character model's bone once the zones stand on its bones, else the zone's
+        /// end, as _update_hitboxes put the zone on it.
         /// </summary>
         public Vector3 BonePosition(string bone)
         {
+            if (ZonesOnBones && CharacterModel.RoleIndex(bone) >= 0)
+                return zonesModel.BonePosition(bone);
             for (int i = 0; i < zones.Length; i++)
             {
                 HitboxDef h = FighterRules.HITBOX_DEFS[i];

@@ -58,19 +58,29 @@ namespace WolfArena.Game
             boneA = a;
         }
 
+        // model.bone_position() of the end A (or B) of HITBOX_DEFS' zone `i`: on the game's own model by the role's index
+        // (no name looked up each frame), on any other (a test's stand-in) by its name
+        static Vector3 Bone(ICharacterModel model, int i, bool endB)
+        {
+            if (boneA == null)
+                FindRoles();
+            if (model is CharacterModel m)
+                return m.BonePosition(endB ? boneB[i] : boneA[i]);
+            HitboxDef h = FighterRules.HITBOX_DEFS[i];
+            return model.BonePosition(endB ? h.BoneB : h.BoneA);
+        }
+
         /// <summary>
         /// fighter.gd _update_hitboxes() for HITBOX_DEFS' zone `i` on `model`'s bones as they are drawn (Unity space; the
         /// rule is FighterRules.PlaceZone's, in Godot's float32): its centre, and its local Y (`axis`) for a capsule along
         /// its bones. False when the zone keeps the turn it has: the head's sphere (HEAD_LIFT along head_up() over the
         /// head bone), or bones closer than 1 mm (the zone on bone A).
         /// </summary>
-        public static bool OnModel(CharacterModel model, int i, out Vector3 centre, out Vector3 axis)
+        public static bool OnModel(ICharacterModel model, int i, out Vector3 centre, out Vector3 axis)
         {
-            if (boneA == null)
-                FindRoles();
             HitboxDef h = FighterRules.HITBOX_DEFS[i];
-            GVec3 a = GodotSpace.ToGodot(model.BonePosition(boneA[i]));
-            GVec3 b = h.Sphere ? a : GodotSpace.ToGodot(model.BonePosition(boneB[i]));
+            GVec3 a = GodotSpace.ToGodot(Bone(model, i, false));
+            GVec3 b = h.Sphere ? a : GodotSpace.ToGodot(Bone(model, i, true));
             GVec3 up = h.Sphere ? GodotSpace.ToGodot(model.HeadUp()) : GVec3.UP;     // (only the head's sphere reads it)
             bool turned = FighterRules.PlaceZone(h, a, b, up, out GVec3 c, out GVec3 ax);
             centre = GodotSpace.ToUnity(c);
@@ -78,8 +88,11 @@ namespace WolfArena.Game
             return turned;
         }
 
-        /// <summary>The centre of HITBOX_DEFS' zone `i` on `model`'s bones (OnModel): head_position() for HeadIndex.</summary>
-        public static Vector3 CentreOnModel(CharacterModel model, int i)
+        /// <summary>
+        /// The centre of HITBOX_DEFS' zone `i` on `model`'s bones (OnModel): head_position() for HeadIndex, chest_position()
+        /// for ChestIndex.
+        /// </summary>
+        public static Vector3 CentreOnModel(ICharacterModel model, int i)
         {
             OnModel(model, i, out Vector3 centre, out _);
             return centre;
@@ -89,15 +102,13 @@ namespace WolfArena.Game
         /// fighter.gd _build_hitboxes(): the height of HITBOX_DEFS' capsule `i` sized on `model`'s bones as they stand now
         /// (FighterRules.ZoneHeight; 0 for the head's sphere).
         /// </summary>
-        public static float BuiltHeight(CharacterModel model, int i)
+        public static float BuiltHeight(ICharacterModel model, int i)
         {
-            if (boneA == null)
-                FindRoles();
             HitboxDef h = FighterRules.HITBOX_DEFS[i];
             if (h.Sphere)
                 return 0f;
-            GVec3 a = GodotSpace.ToGodot(model.BonePosition(boneA[i]));
-            GVec3 b = GodotSpace.ToGodot(model.BonePosition(boneB[i]));
+            GVec3 a = GodotSpace.ToGodot(Bone(model, i, false));
+            GVec3 b = GodotSpace.ToGodot(Bone(model, i, true));
             return FighterRules.ZoneHeight(h, a.DistanceTo(b));
         }
     }
