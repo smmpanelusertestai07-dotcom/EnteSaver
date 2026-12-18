@@ -15,10 +15,12 @@
 // LoneWolfArena/Unity folder (it stops when its stdin closes):
 //   node Goldens/Match/local_match.mjs 47850 0
 // Ignored when nothing listens on 127.0.0.1:47850. Nothing here talks to anything but 127.0.0.1 (LW_SERVER_URL, set for
-// the test only, points ServerApi there: a test server, ServerConfig.MaySend).
+// the test only, points ServerApi there: a test server, ServerConfig.MaySend). A run whose own LW_SERVER_URL names a stack
+// on this machine (http://127.0.0.1:<port>) looks for that port instead (LocalMatchStack, sp-net: a lane's own port).
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Net.Sockets;
 using System.Text;
 using NUnit.Framework;
@@ -38,8 +40,8 @@ namespace WolfArena.App.Tests
 {
     public class TeamArenaNetSceneTests
     {
-        const int ApiPort = 47850;
-        const string Api = "http://127.0.0.1:47850";
+        static int ApiPort => LocalMatchStack.Port;
+        static string Api => LocalMatchStack.Api;
         const float WaitS = 30f;
 
         string urlBefore;
@@ -158,7 +160,7 @@ namespace WolfArena.App.Tests
         {
             if (!Listening(ApiPort))
                 Assert.Ignore("nothing listens on 127.0.0.1:" + ApiPort + ": start the local match stack beside the run "
-                    + "(node Goldens/Match/local_match.mjs 47850 0)");
+                    + "(node Goldens/Match/local_match.mjs " + ApiPort.ToString(CultureInfo.InvariantCulture) + " 0)");
             Environment.SetEnvironmentVariable("LW_SERVER_URL", Api);
             Assert.That(ServerConfig.IsTestServer(ServerApi.BaseUrl()), Is.True);
             Application.targetFrameRate = 60;
@@ -361,6 +363,38 @@ namespace WolfArena.App.Tests
             Assert.That(GV.Int(counts.Get("dropped", 0L)), Is.EqualTo(0), "no tick the room dropped");
             GDict report = Parse(reportAsked, "/local/report");
             Assert.That((List<object>)report.Get("actions"), Is.Empty, "no ban, no kick for cheating: " + GodotJson.Stringify(report));
+        }
+    }
+    /// <summary>
+    /// sp-net: the local match stack's wa-api port the stack tests (TeamArenaNetSceneTests, TeamArenaNetEndTests) look
+    /// for: DefaultPort, or the port of the run's own LW_SERVER_URL when it names a stack on this machine
+    /// (http://127.0.0.1:port; uwrun passes a caller's local LW_SERVER_URL on to the Editor and gives it its dead
+    /// http://127.0.0.1:9 otherwise), so that a lane runs them beside its own stack, on its own port:
+    ///   node Goldens/Match/local_match.mjs 47863 0
+    ///   LW_SERVER_URL=http://127.0.0.1:47863 uwrun test &lt;worktree&gt; playmode WolfArena.App.Tests.TeamArenaNetEndTests
+    /// Read once, before a test sets LW_SERVER_URL to the stack itself.
+    /// </summary>
+    internal static class LocalMatchStack
+    {
+        public const int DefaultPort = 47850;
+        const int DeadPort = 9;             // uwrun's dead server: this machine's discard port
+        const string Local = "http://127.0.0.1:";
+
+        public static readonly int Port = PortOf(Environment.GetEnvironmentVariable("LW_SERVER_URL"));
+
+        public static string Api => Local + Port.ToString(CultureInfo.InvariantCulture);
+
+        /// The stack's port a run's LW_SERVER_URL names: http://127.0.0.1:port (a path or none), else DefaultPort.
+        public static int PortOf(string url)
+        {
+            if (string.IsNullOrEmpty(url) || !url.StartsWith(Local, StringComparison.Ordinal))
+                return DefaultPort;
+            string rest = url.Substring(Local.Length);
+            int slash = rest.IndexOf('/');
+            if (slash >= 0)
+                rest = rest.Substring(0, slash);
+            return int.TryParse(rest, NumberStyles.None, CultureInfo.InvariantCulture, out int port) && port > 0 &&
+                port < 65536 && port != DeadPort ? port : DefaultPort;
         }
     }
 }

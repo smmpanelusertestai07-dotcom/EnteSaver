@@ -7,7 +7,8 @@
 // the sight's refusals, the stance and the hand asked until the room took them, the pick's fists, a grenade held on FIRE
 // and thrown on its release, QUICK WALL, the heal's start and stop, a knock and the end, the kept share of the kick, the
 // look and the free look, the revive let go by FIRE, the kit, the reload and heal rings, current_spread, the state before
-// YOUR STATE, and the HUD's per-frame calls allocating nothing. A new round's reset needs a room: not here.
+// YOUR STATE, the online aim assist (the red crosshair, the friction, the first shot's wait, the drag headshot's ASSIST
+// once per flick) and the HUD's per-frame calls allocating nothing. A new round's reset needs a room: not here.
 using System.Collections.Generic;
 using System.Globalization;
 using NUnit.Framework;
@@ -667,6 +668,207 @@ namespace WolfArena.Game.Online.Tests
                 controls.AddLook(new Vector2(3f, -2f), false, ViewHeight);
                 controls.Step(Frame);
             }, Is.Not.AllocatingGCMemory());
+        }
+
+        // ------------------------------------------------------------------ the aim assist (MatchControls.Assist.cs)
+
+        Camera eye;
+        Body foe;
+
+        // A match whose room allows the assist (WELCOME's RuleFlags.Aim, a 1 v 1), the player up with the M4A1 at the
+        // middle of the map, its camera at the eyes, and one enemy standing `ahead` m in front of it (Unity +Z).
+        void AssistMatch(float ahead = 10f, bool roomAllows = true)
+        {
+            var view = new MatchView();
+            var w = new MatchWelcome
+            {
+                Proto = MatchProtocol.Proto, Numbers = MatchProtocol.Numbers, You = 0, Team = 0, Mode = (byte)MatchMode.Solo,
+                Map = MatchProtocol.MapCargoCage, TickHz = MatchProtocol.TickHz, SnapEvery = 2, InputBatch = 2, MaxPlayers = 2,
+                Tick = 0, NextSeq = 0, Rounds = 5, RuleFlags = (byte)(RuleFlags.Throw | (roomAllows ? RuleFlags.Aim : 0)),
+                Hp = 200, Speed = 100, Jump = 100, GunMode = (byte)GunMode.Pick, Gun = MatchProtocol.None,
+            };
+            Assert.That(view.OnWelcome(in w, 0.0), Is.True);
+            controls.View = view;
+            eye = new GameObject("eye (test)").AddComponent<Camera>();
+            eye.transform.SetParent(session.transform, false);
+            eye.transform.position = new Vector3(0f, 1.55f, 0f);
+            foe = new Body { Position = new Vector3(0f, 0f, ahead) };
+            controls.ViewCamera = eye;
+            controls.AssistFighters = new IFighterView[] { foe };
+            Have(Up());
+        }
+
+        // the aim (and the camera, as the scene's LateUpdate turns it) on point `p`
+        void AimAt(Vector3 p)
+        {
+            Vector3 d = (p - eye.transform.position).normalized;
+            session.Wish.Yaw = System.Math.Atan2(-d.x, d.z);
+            session.Wish.Pitch = System.Math.Asin(d.y);
+            Turn();
+        }
+
+        void Turn()
+        {
+            double yaw = session.Wish.Yaw, pitch = session.Wish.Pitch;
+            eye.transform.rotation = Quaternion.LookRotation(new Vector3((float)(-System.Math.Sin(yaw) * System.Math.Cos(pitch)),
+                (float)System.Math.Sin(pitch), (float)(System.Math.Cos(yaw) * System.Math.Cos(pitch))));
+        }
+
+        // a frame with the look's drag `rel` (pixels, y down) on FIRE
+        void Drag(Vector2 rel)
+        {
+            controls.AddLook(rel, true, ViewHeight);
+            Turn();
+            controls.Step(Frame);
+        }
+
+        [Test]
+        public void TheRedCrosshairIsOnAnEnemysBodyOrHeadInTheGunsReachAndInSight()
+        {
+            AssistMatch();
+            AimAt(foe.ChestPosition);
+            controls.Step(Frame);
+            Assert.That(controls.CrosshairOnTarget, Is.True, "red on the chest");
+            Assert.That(controls.AssistTarget, Is.SameAs(foe));
+            Assert.That(controls.AimZone, Is.EqualTo("body"));
+            AimAt(foe.HeadPosition);
+            controls.Step(Frame);
+            Assert.That(controls.AimZone, Is.EqualTo("head"));
+            AimAt(foe.ChestPosition + Vector3.right * 1.5f);
+            controls.Step(Frame);
+            Assert.That(controls.CrosshairOnTarget, Is.False, "1.5 m beside it");
+            foe.Up = false;
+            AimAt(foe.ChestPosition);
+            controls.Step(Frame);
+            Assert.That(controls.CrosshairOnTarget, Is.False, "nobody there once it is out");
+            Assert.That(controls.AssistTarget, Is.Null);
+        }
+
+        [Test]
+        public void TheLookSlowsOnATargetWhileTheRoomAllowsTheAssist()
+        {
+            AssistMatch();
+            AimAt(foe.ChestPosition);
+            controls.Step(Frame);
+            double yaw = session.Wish.Yaw;
+            controls.LookBegin(false, true);            // (plain strokes: the full rate)
+            controls.AddLook(new Vector2(10f, 0f), false, ViewHeight);
+            double slowed = System.Math.Abs(session.Wish.Yaw - yaw);
+            controls.AssistOn = false;
+            yaw = session.Wish.Yaw;
+            controls.LookBegin(false, true);
+            controls.AddLook(new Vector2(10f, 0f), false, ViewHeight);
+            double plain = System.Math.Abs(session.Wish.Yaw - yaw);
+            Assert.That(plain, Is.GreaterThan(0.0));
+            Assert.That(slowed / plain, Is.EqualTo(1.0 - 0.9 * (1.0 - 0.4)).Within(0.02), "lerp(1, FRICTION, strength)");
+        }
+
+        [Test]
+        public void WithoutTheRoomsAimRuleTheFirstShotGoesAtOnceAndNoAssistIsAsked()
+        {
+            AssistMatch(roomAllows: false);
+            AimAt(foe.HeadPosition);
+            controls.Step(Frame);
+            Assert.That(controls.CrosshairOnTarget, Is.True, "the red crosshair shows either way");
+            controls.SetFiring(true);
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Fire }));
+            Assert.That(Held(MatchButtons.Fire), Is.True);
+            for (int i = 0; i < 4; i++)
+                Drag(new Vector2(0f, -25f));
+            Assert.That(Held(MatchButtons.Assist), Is.False);
+            Assert.That(controls.DragHeadLeft, Is.EqualTo(0.0));
+        }
+
+        [Test]
+        public void TheFirstShotWaitsForTheDragThatBeganWithThePressAndAQuickTapStillFires()
+        {
+            AssistMatch();
+            AimAt(foe.ChestPosition);
+            controls.Step(Frame);
+            controls.SetFiring(true);
+            Assert.That(controls.ShotWait, Is.EqualTo(0.0));
+            Assert.That(presses, Is.Empty, "the first shot waits");
+            Assert.That(Held(MatchButtons.Fire), Is.False);
+            controls.SetFiring(false);
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Fire }), "released while it waited: the tap fires it");
+            presses.Clear();
+            controls.SetFiring(true);
+            controls.Step(Frame);
+            controls.Step(Frame);
+            Assert.That(presses, Is.Empty, "0.033 s: under DRAG_SHOT_START");
+            controls.Step(Frame);
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Fire }), "no drag: it leaves after DRAG_SHOT_START");
+            Assert.That(Held(MatchButtons.Fire), Is.True);
+        }
+
+        [Test]
+        public void AFlickUpTheHeadArmsTheDragHeadshotAndAsksAssistOncePerFlick()
+        {
+            AssistMatch();
+            AimAt(foe.HeadPosition);
+            controls.Step(Frame);
+            controls.SetFiring(true);
+            for (int i = 0; i < 4; i++)
+                Drag(new Vector2(0f, -22f));             // 0.08 of the screen up in 1/15 s
+            Assert.That(controls.DragHeadLeft, Is.GreaterThan(0.0), "armed");
+            Assert.That(presses, Is.Empty, "the shot waits while the thumb moves");
+            for (int i = 0; i < 3 && presses.Count == 0; i++)
+                controls.Step(Frame);
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Fire }), "the thumb stopped: the shot leaves");
+            Assert.That(Held(MatchButtons.Assist), Is.True, "asked as the drag headshot");
+
+            // the room told the shot: the flick is spent; a rise without the pause asks nothing
+            controls.OwnShot(0, 10.0);
+            Assert.That(Held(MatchButtons.Assist), Is.False);
+            Assert.That(controls.FlickSpentHere, Is.True);
+            Drag(new Vector2(0f, -22f));
+            Assert.That(Held(MatchButtons.Assist), Is.False, "the same flick");
+
+            // the look still for FLICK_PAUSE ticks, then a new flick: fresh again
+            AimAt(foe.HeadPosition);
+            for (int i = 0; i < MatchControls.FLICK_PAUSE + 1; i++)
+                controls.Step(Frame);
+            Drag(new Vector2(0f, -22f));
+            Assert.That(controls.FlickSpentHere, Is.False, "the pause and a rise: a new flick");
+        }
+
+        [Test]
+        public void NoAssistIsAskedWhileYourStateSaysTheFlickIsSpent()
+        {
+            AssistMatch();
+            MatchSelf me = Up();
+            me.Extra = MeFlags.ExtraFlickSpent;
+            Have(me);
+            AimAt(foe.HeadPosition);
+            controls.Step(Frame);
+            controls.SetFiring(true);
+            for (int i = 0; i < 4; i++)
+                Drag(new Vector2(0f, -22f));
+            for (int i = 0; i < 3 && presses.Count == 0; i++)
+                controls.Step(Frame);
+            Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Fire }), "the shot left");
+            Assert.That(Held(MatchButtons.Assist), Is.False, "YOUR STATE +71 bit 1");
+        }
+
+        /// A shown fighter for the assist: its feet, the head and chest at a standing fighter's heights.
+        sealed class Body : IFighterView, IHudFighterView
+        {
+            public bool Up = true;
+            public string DisplayName => "FOE";
+            public bool IsPlayer => false;
+            public bool Alive => Up;
+            public float Hp => 200f;
+            public int Team => -1;
+            public string PlayerId => "";
+            public Vector3 Position { get; set; }
+            public float DrawnYawGodot => 0f;
+            public float HpMax => 200f;
+            public bool Healing => false;
+            public float HealLeft => 0f;
+            public Vector3 HeadPosition => Position + Vector3.up * OnlineFighterView.HEAD_Y;
+            public Vector3 ChestPosition => Position + Vector3.up * OnlineFighterView.CHEST_Y;
+            public float AimYawGodot => 0f;
+            public Vector3 Velocity => Vector3.zero;
         }
 
         /// autoload/audio.gd as the controls call it: "Play name db".

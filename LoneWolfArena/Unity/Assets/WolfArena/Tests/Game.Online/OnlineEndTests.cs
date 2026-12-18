@@ -280,7 +280,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(r.AskRematch(true), Is.False, "nobody to tell");
             Assert.That(r.RematchWanted, Is.False);
             Assert.That(r.RematchTheyTake, Is.True);
-            Assert.That(r.Together, Is.False, "TODO(matchmake): no group search yet");
+            Assert.That(r.Together, Is.False, "no lobby group: PLAY AGAIN alone (OnlineRematchTogetherTests)");
             Action asked = () => Assert.Fail("nobody asks for a rematch on the server");
             r.RematchAsked += asked;
             r.RematchAsked -= asked;

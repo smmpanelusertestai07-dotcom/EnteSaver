@@ -115,3 +115,42 @@ NEW IN UNITY, no Godot source (the sp-lineup lane's brief, 17 Dec): a tap on a n
   panel (SocialHooks.OpenTeam: lobby.team.open_panel), so a player who looks for the group's controls on the row finds
   them there. Alone, a member's plate still takes no tap. Tests: Tests/UI/LobbyLineupTests.cs
   ATapOnALineupPlateOpensTheTeamPanel.
+NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone setting or system service): the phone's life
+  Lane sp-mobile. Scripts/Core/Mobile/PhoneLife.cs (engine-free: IPhoneLife, the app paused and back with the time
+  away by the phone's clock since boot, the focus, the network as NetSample, a phone call, the heat, a new audio
+  device, low memory, each listener told once per change; IPhoneControls: hold the screen on, open the game's page
+  in Android's settings, whether Android wants a permission's reason first), PhonePolicy.cs (engine-free:
+  ScreenAwake, PhoneCall, HeatSteps, MemoryTrim, NetNotes with the Godot game's offline words, PhoneLines: where a
+  line shows and its text and caption, Backoff).
+  Scripts/App/Mobile/PhoneHost.cs (Unity's pause, focus, low memory, audio device and scene messages; asks Android
+  for the network every 2 s, a call every 1 s, the heat and battery saver every 5 s; what the game does: the screen
+  never sleeps in a match, its loading or the boot, and a menu left alone 5 minutes sleeps as the phone's setting
+  unless the lobby waits for others (Lobby.BusyForInvites: a search, a room, a group, START's loading) or a part
+  holds it; the lobby's open SETTINGS panel writes the settings as the app goes to the background; a call silences
+  the game (AudioListener.pause), pauses the voice chat's microphone as the background does, and a match does what
+  it does when the app goes to the background; a new audio device restarts the looping music and ambience
+  (Audio.RouteChanged), the voice chat's started players with their waiting words (UnityVoiceIo.RouteChanged,
+  UnityVoicePlayer.PlayOn) and a running microphone; a hot phone lowers the graphics one step as SETTINGS does, AUTO
+  off, with a line for the player; memory warnings free unused assets at most every 30 s; a line when the internet
+  went, came back or a Wi-Fi needs a sign-in, from what the player last read (a state at the start or from a match
+  is told in the next menu); a save that failed, a start or a resume with under 32 MB free shows PHONE STORAGE FULL
+  (Core's DiskWatch; FileStore.WriteFailed, and FileStore's writes reach the storage before their rename); the lines
+  show in the login and the lobby only, one at a time: in the lobby as its own notice (SocialLobby.Toast: with its
+  notices, under its asks), else on PhoneNotice's plate, never over a match, nor while the lobby's START loads a
+  match (its card covers the lobby: the line waits for the next menu); every change is one "WolfArena: phone ..."
+  log line; a new start's services get a new host, and a host whose app was reset (tests: Services.Reset) goes by
+  itself),
+  AndroidPhone.cs (JNI: ConnectivityManager, AudioManager.getMode, PowerManager thermal status and power save,
+  SystemClock.elapsedRealtime, the files folder's usable space, the app's settings page,
+  shouldShowRequestPermissionRationale; each call guarded), PhoneNotice.cs (the line where the lobby's notices are
+  not, as they look, above every scene, never taking a touch, gone with its scene). Scripts/App/RegisterMobile.cs
+  (AppRoot's step after the platform's: Services IPhoneLife and IPhoneControls). Scripts/Editor/MobileManifestSetup.cs
+  (the activity handles colorMode, grammaticalGender, fontWeightAdjustment and assetsPaths too: no restart) and
+  ProjectSetup.AutoRotation (User) and NoSplitScreen (resizeableActivity false).
+  Called by: AppRoot.Start (RegisterMobile). Lane sp-net's reconnect listens to IPhoneLife (NetChanged, CameBack);
+  lane sp-voice's microphone flow calls IPhoneControls.OpenAppSettings and ShouldExplain; a search, a room or a LAN
+  host that waits in a menu calls IPhoneControls.KeepScreenOn.
+  Tests: Tests/Core/Mobile/PhoneLifeTests.cs, PhonePolicyTests.cs (dotnet); Tests/App/PhoneHostTests.cs (with
+  PhoneHostLobbyTests), FileStoreTests.cs (PlayMode); Tests/Editor/MobileManifestSetupTests.cs, ProjectSetupTests.cs,
+  Tests/Net/Voice/UnityVoiceIoTests.cs (EditMode). The device lab's script changes the phone's settings one by one on
+  a real phone: Tools/devicelab/.

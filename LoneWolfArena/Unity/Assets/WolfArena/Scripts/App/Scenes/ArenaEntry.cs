@@ -3,24 +3,36 @@ using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Game;
 using WolfArena.Game.World;
+using WolfArena.Save;
 using WolfArena.UI;
 
 namespace WolfArena.App
 {
     /// <summary>
     /// The Arena scene's entry (PLAN 2.3; scenes/arena.tscn, whose root is arena.gd): it builds the scene in code when
-    /// the scene loads. Today's build (PLAN 8, unity/arena STEPS 1b to 1f, 2b): the TRAINING GROUND on the world lane's
-    /// CARGO CAGE (MapBuilder: arena.gd's map = MapBuilder.new()) against the target dummy (arena.gd's practice: the
-    /// prep, then the dummy standing still in sight of the player and the clock counting up, nothing recorded), the
-    /// player's capsule at spawn A moving through the map's collider data at fighter.gd's speeds and the third-person
-    /// camera behind it, through the scene's own Main Camera over the map's sky (its environment: MapLook's skybox). The
-    /// HUD (NewHud) binds the player and the arena when there is one; without it the temporary touch driver drives the
-    /// player. The bootstrap hands over to this scene directly while no scene flow is registered.
+    /// the scene loads: the TRAINING GROUND on the world lane's CARGO CAGE (MapBuilder: arena.gd's map =
+    /// MapBuilder.new()), the player at spawn A moving through the map's collider data at fighter.gd's speeds and the
+    /// third-person camera behind it, through the scene's own Main Camera over the map's sky (its environment: MapLook's
+    /// skybox). What it plays is arena.gd's practice = Game.practice and not online (PracticeToPlay): the lobby's START
+    /// plays the counted 1 v 1 against the bot (the zone, the two-stage clock, the results), the mode page's TRAINING
+    /// button the target dummy (the prep, then the dummy standing still in sight of the player and the clock counting
+    /// up, nothing recorded). The HUD (NewHud) binds the player and the arena when there is one; without it the
+    /// temporary touch driver drives the player. The bootstrap hands over to this scene directly while no scene flow is
+    /// registered.
     /// </summary>
     public sealed class ArenaEntry : MonoBehaviour
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Reg() => SceneEntry.Register<ArenaEntry>(SceneNames.Arena);
+
+        /// <summary>
+        /// arena.gd _ready: practice = Game.practice and not online (Arena.Create adds the "not online"): the game's own
+        /// choice, GameState.Practice, which the mode page's TRAINING button sets for the match it starts and the lobby
+        /// clears whenever it opens (Lobby.Ready, Lobby.StartPractice), so START plays the TRAINING GROUND against the bot
+        /// and TRAINING the target dummy. With no GameState (the scene loaded on its own, as the arena's scene tests load
+        /// it) the target dummy.
+        /// </summary>
+        public static bool PracticeToPlay() => !Services.TryGet<GameState>(out var game) || game.Practice;
 
         /// <summary>The match's HUD: the hud lane's (UI.Hud: hud.gd on the app's fonts).</summary>
         public static readonly Func<Transform, IHud> MatchHud = parent => WolfArena.UI.Hud.HUD.Create(parent);
@@ -54,12 +66,13 @@ namespace WolfArena.App
             // map_builder.gd _build_environment: background_mode BG_SKY (MapLook's sky is RenderSettings.skybox)
             camera.clearFlags = CameraClearFlags.Skybox;
             Hud = NewHud?.Invoke(transform);
-            Arena = Arena.Create(transform, new MapBuilder(), camera, Hud);
+            Arena = Arena.Create(transform, new MapBuilder(), camera, Hud, PracticeToPlay());
             Screens = new MatchScreens(this);
             Arena.Screens = Screens;
             if (Hud == null && Arena.Player != null)        // (no player: the session ended during the load)
                 Driver = TempTouchDriver.Attach(gameObject, Arena.Player);
-            Debug.Log("WolfArena: TRAINING GROUND on " + Arena.Map.MapName + " against the target dummy, the player at spawn A, "
+            Debug.Log("WolfArena: " + Arena.ModeName + " on " + Arena.Map.MapName + " against "
+                + (Arena.Online ? "the other player" : Arena.Practice ? "the target dummy" : "the bot") + ", the player at spawn A, "
                 + (Hud == null ? "the temporary touch driver on" : "the HUD bound"));
         }
 

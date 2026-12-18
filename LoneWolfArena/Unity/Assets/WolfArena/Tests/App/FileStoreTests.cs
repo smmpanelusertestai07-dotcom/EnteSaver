@@ -157,6 +157,31 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void AWriteThatFailsIsToldAndLeavesTheFileAsItWas()
+        {
+            // The mobile lane's PhoneHost tells the player when the phone's storage is full (FileStore.WriteFailed).
+            Assert.That(store.WriteText("user://settings.json", "{}"), Is.True);
+            Directory.CreateDirectory(Path.Combine(dir, "settings.json" + FileStore.WRITING));   // its part cannot be made
+            var failed = new List<string>();
+            Action<string> heard = failed.Add;
+            Action<string> broken = _ => throw new InvalidOperationException("a listener's own trouble");
+            FileStore.WriteFailed += heard;
+            FileStore.WriteFailed += broken;
+            try
+            {
+                Assert.That(store.WriteText("user://settings.json", "{\"a\": 1}"), Is.False);
+                Assert.That(store.WriteText("user://nofolder/x.json", "{}"), Is.False);
+            }
+            finally
+            {
+                FileStore.WriteFailed -= heard;
+                FileStore.WriteFailed -= broken;
+            }
+            Assert.That(failed, Is.EqualTo(new[] { "user://settings.json" }), "a refused write (no folder) is no failure");
+            Assert.That(store.ReadText("user://settings.json"), Is.EqualTo("{}"), "the old file, whole");
+        }
+
+        [Test]
         public void GameStatesSafeSaveLeavesTheFilesGodotsLeaves()
         {
             // game.gd write_json: the new text through path.tmp, the old file kept as path.bak, no .tmp left.

@@ -132,7 +132,8 @@ namespace WolfArena.UI
         /// _ready (its 2D half): no team match or practice left over (a team match is set up by START or a team
         /// invite), the controls built for a canvas of `viewport`, the lobby music, "[LoneWolf] lobby ready"; START's
         /// place is marked once it is laid out (mark_ui "start"); a player who never set a name is asked for one
-        /// (LobbyDialogs.EditName(true)).
+        /// (LobbyDialogs.EditName(true)); a match that could not start or ended before its result is explained once
+        /// (GameScenes.TakePendingNotice: lobby_friends.gd on_lobby_ready's match_notice).
         /// </summary>
         public void Ready(Vector2 viewport)
         {
@@ -151,9 +152,9 @@ namespace WolfArena.UI
             BuildUi();
             if (game != null && !GV.Truthy(game.Profile.Get("name_set", false)))
                 Dialogs.EditName(true);             // (Godot: call_deferred, after the build)
-            var notice = GameScenes.TakePendingNotice();
-            if (notice.HasValue && Dialogs.Modal == null)
-                Dialogs.Notice(notice.Value.title, notice.Value.text);     // a match that could not start says why
+            var notice = GameScenes.TakePendingNotice();    // (taken: shown once, and emptied)
+            if (notice.HasValue)        // (over the name editor too: lobby_friends.gd's deferred notice opens in its place)
+                Dialogs.Notice(notice.Value.title, notice.Value.text);     // a match that could not start or ended early says why
             if (Services.TryGet<IAudio>(out var audio))
                 audio.PlayMusic(MUSIC, MUSIC_DB);
             GameMarks.Mark("lobby ready");
@@ -591,8 +592,8 @@ namespace WolfArena.UI
         /// The online routes (quick, duel, duel_invite, team_search): no team match left over (NetMatch.open, start_duel
         /// and start_group clear it); start_group's FILL EMPTY PLACES check (the setting team_fill, on by default: off,
         /// a start that needs places filled says why instead); then the online lane's hook (LobbyHooks.Online.Start:
-        /// the search or the match ticket), whose refusal is a notice. Without the online lane (this build) a notice
-        /// says online play is not available right now.
+        /// the search or the match ticket; the app's is LobbyOnline, App/MatchmakeHooks.cs), whose refusal is a notice.
+        /// Without the online lane (LobbyHooks.Online null) a notice says online play is not available right now.
         /// </summary>
         void StartOnline(string route, int size, int groupN)
         {
@@ -711,11 +712,19 @@ namespace WolfArena.UI
         /// <summary>load_match: "The match on this phone loads now (Game.team_match set by the caller: {} for the 1 vs
         /// 1)": offline, START greyed with LOADING, the match card over the lobby (Loading.start_match), which then goes
         /// on to the arena.</summary>
-        public void LoadMatch()
+        public void LoadMatch() => LoadMatch(false);
+
+        /// <summary>load_match (`online` false), or lobby_friends.gd _on_net_session's load of an online match (`online`
+        /// true: the search side's seat, Game.team_match its online team match): Game.online, every window on the lobby
+        /// closed first (lobby.close_layers: "a window open meanwhile closes: the match loads"), START greyed with
+        /// LOADING, the match card (Loading.start_match), which goes on to the online match's scene.</summary>
+        public void LoadMatch(bool online)
         {
             var game = Game;
             if (game != null)
-                game.Online = false;
+                game.Online = online;
+            if (online)
+                CloseLayers();
             StartButton.Disabled = true;
             UiKit.SetCaption(StartButton, "LOADING");
             Match = Loading.StartMatch(this, Viewport);
