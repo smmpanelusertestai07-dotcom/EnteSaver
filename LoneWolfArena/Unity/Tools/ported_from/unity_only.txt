@@ -159,7 +159,10 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER from a play
   lines and a group line without a sender id take no tap. Android back over the card or the chat closes the sheet
   first (ReportHooks.Back). The results' REPORT of an online match (ResultsScreen.Online.cs) shows only when the match
   knew the opponent's account id (OnlineArenaView.KnownIdOf: the ids the match's talk room heard), as its ADD FRIEND.
-  Tests: Tests/UI/ReportPlacesTests.cs (EditMode).
+  The sheet's ALSO BLOCK is the card's BLOCK (lobby_profile.gd _block; ReportHooks.cs GameReportLink.Block): the online
+  part first (Cloud.DropPlayer: a challenge either way, their seat in the room this phone hosts, the friend request
+  sent to them, a group invite from them), then GameState.Block; with no Cloud made yet, only the profile's block.
+  Tests: Tests/UI/ReportPlacesTests.cs (ReportPlacesTests, GameReportLinkTests; EditMode).
 NEW IN UNITY, no Godot source (OWNER RULE W03: a money part that is switched off is hidden, not greyed): the lobby's
   DIAMONDS pill and the COINS page's money parts (unity/sp-zones). Godot shows them always; Unity shows them only while
   money shows, on the one switch the paid rooms read (CoinsPage.MoneyShown: CoinsPage.PaidCustomShown, which

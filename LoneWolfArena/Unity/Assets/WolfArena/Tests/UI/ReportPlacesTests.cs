@@ -3,6 +3,8 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Net.Protocol;
+using WolfArena.Save;
 using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
@@ -333,6 +335,112 @@ namespace WolfArena.UI.Tests
             sheet.Close();
             Assert.That(social.Chat.Report(kit.Link.MyId, "ME"), Is.Null, "never yourself");
             Assert.That(ReportHooks.Current, Is.Null);
+        }
+    }
+
+    /// <summary>
+    /// Lane sp-zones: the game's own link under the REPORT sheet (GameReportLink, no fake link set). ALSO BLOCK is the
+    /// card's BLOCK (lobby_profile.gd _block): what goes on with the player online ends first (Cloud.DropPlayer: here
+    /// their seat in the custom room this phone hosts, freed with RoomChanged while the profile does not block them
+    /// yet), then the profile blocks them (GameState.Block). With no Cloud made yet, only the profile's block.
+    /// </summary>
+    public sealed class GameReportLinkTests
+    {
+        const string THEM = ReportSheetTests.THEM;
+        const string ME = ReportSheetTests.ME;
+
+        UiFonts fonts;
+        GameState game;
+
+        [SetUp]
+        public void RegisterTheServices()
+        {
+            Services.Reset();
+            fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
+            Services.Register<IAudio>(new FakeAudio());
+            var log = new FakeLog();
+            var clock = new FakeClock { Ms = 1000 };
+            game = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            game.AfterDeleteMyData();
+            Services.Register<GameState>(game);
+            ReportHooks.ResetForTests();
+        }
+
+        [TearDown]
+        public void DropTheServices()
+        {
+            ReportHooks.ResetForTests();
+            Services.Reset();
+            fonts.Dispose();
+        }
+
+        /// <summary>The game's Cloud as NetHost.CloudService registers it (as Cloud and as ICloudLink), offline.</summary>
+        static Cloud GameCloud()
+        {
+            var cloud = new Cloud(null, null, null, null, null, null) { MyId = ME };
+            Services.Register(cloud);
+            Services.Register<ICloudLink>(cloud);
+            return cloud;
+        }
+
+        /// <summary>The sheet for THEM over the game's own link, ALSO BLOCK ticked, a reason picked and SENT (no server
+        /// registered: the answer is the network's line at once).</summary>
+        static ReportSheet SendWithTheBlockTicked()
+        {
+            Assert.That(ReportHooks.LinkNow(), Is.InstanceOf<GameReportLink>(), "the game's own link");
+            ReportSheet sheet = ReportHooks.Open(new ReportTarget { Id = THEM, Name = "Ravi_07", Ctx = ReportRules.CTX_ROOM },
+                new VisualElement());
+            Assert.That(sheet, Is.Not.Null);
+            Assert.That(sheet.BlockTick, Is.Not.Null, "ALSO BLOCK for a player not blocked yet");
+            sheet.BlockTick.EmitPressed();
+            sheet.Pick("name");
+            sheet.SendButton.EmitPressed();
+            Assert.That(sheet.Sent, Is.True);
+            return sheet;
+        }
+
+        [Test]
+        public void AlsoBlockFreesTheirSeatInTheRoomThisPhoneHostsBeforeTheProfileBlocksThem()
+        {
+            Cloud cloud = GameCloud();
+            cloud.RoomGuest = new GDict { { "id", THEM }, { "name", "Ravi_07" } };
+            int changed = 0;
+            bool blockedFirst = false;
+            cloud.RoomChanged += () =>
+            {
+                changed++;
+                blockedFirst |= game.IsBlocked(THEM);
+            };
+            SendWithTheBlockTicked();
+            Assert.That(cloud.RoomGuest.IsEmpty(), Is.True, "their seat in this phone's room is free (Cloud.DropPlayer)");
+            Assert.That(changed, Is.EqualTo(1), "the room's screens told once (RoomChanged)");
+            Assert.That(blockedFirst, Is.False, "the online part first, as the card's BLOCK");
+            Assert.That(game.IsBlocked(THEM), Is.True, "then the profile's block");
+            Assert.That(ReportHooks.LinkNow().IsBlocked(THEM), Is.True);
+        }
+
+        [Test]
+        public void AlsoBlockLeavesAnotherPlayersSeat()
+        {
+            Cloud cloud = GameCloud();
+            string other = new string('c', 32);
+            cloud.RoomGuest = new GDict { { "id", other }, { "name", "ANN" } };
+            int changed = 0;
+            cloud.RoomChanged += () => changed++;
+            SendWithTheBlockTicked();
+            Assert.That(GV.Str(cloud.RoomGuest.Get("id", "")), Is.EqualTo(other), "another player keeps their seat");
+            Assert.That(changed, Is.EqualTo(0));
+            Assert.That(game.IsBlocked(THEM), Is.True);
+            Assert.That(game.IsBlocked(other), Is.False);
+        }
+
+        [Test]
+        public void WithNoCloudYetAlsoBlockIsTheProfilesBlockAlone()
+        {
+            Assert.That(Services.TryGet<Cloud>(out _), Is.False);
+            SendWithTheBlockTicked();
+            Assert.That(game.IsBlocked(THEM), Is.True);
         }
     }
 }
