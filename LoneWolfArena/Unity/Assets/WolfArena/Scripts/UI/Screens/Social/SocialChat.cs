@@ -10,6 +10,10 @@
 // Node names: ChatWindow (meta "id": the friend's id or GROUP), Frame, ChatOutside, ChatTab_<team|room|friends>, Close,
 // ChatPeople (ChatPerson_<code>, ChatMember_<n>), ChatConv, ChatWith, ChatStatus, ChatScroll, ChatList (ChatMine_<n>,
 // ChatTheirs_<n>, ChatEmpty), ChatNote, ChatQuickButton, ChatQuickList (Quick_<n>), ChatField, ChatSend.
+// Lane sp-zones (new in Unity, OWNER CHANGE 15 Dec: REPORT A PLAYER): a tap on another player's line (ui.gd on_tap:
+// a drag scrolls) and a friend's REPORT beside their name (ChatReport) open the REPORT sheet over the chat, "chat" with
+// that player's lines in this conversation up to the line (the newest ReportRules.LINES_MAX go); Android back closes
+// the sheet first.
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -19,6 +23,7 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -154,7 +159,7 @@ namespace WolfArena.UI
             UiKit.PadClearOfCutout(safe);
             var v = SocialKit.VBox(0);
             safe.AddChild(v);
-            dlg.Host(page, GoBack);
+            dlg.Host(page, Back);           // [sp-zones] (an open REPORT sheet first)
             Build(v);
             // the slide: from 40 px to the left, fading in
             frame = fr;
@@ -237,6 +242,14 @@ namespace WolfArena.UI
             status.name = "ChatStatus";
             status.style.unityTextAlign = TextAnchor.MiddleRight;
             head.AddChild(status);
+            if (!IsGroup() && ReportHooks.CanReport(id))       // [sp-zones] REPORT the friend, with their last lines
+            {
+                var report = UiKit.Button(ReportRules.REPORT, 16, "dark", new Vector2(110f, 44f));
+                report.name = "ChatReport";
+                UiLayout.SetSizeFlagsVertical(report, UiLayout.SIZE_SHRINK_CENTER);
+                report.Pressed += () => Report(id, who, null, -1);
+                head.AddChild(report);
+            }
             scroll = SocialKit.Scroll("ChatScroll");
             conv.AddChild(scroll);
             list = SocialKit.VBox(12);
@@ -589,10 +602,10 @@ namespace WolfArena.UI
                 e.name = "ChatEmpty";
                 list.AddChild(e);
             }
-            foreach (object o in msgs)
+            for (int i = 0; i < msgs.Count; i++)
             {
-                if (o is List<object> m && m.Count >= 3)
-                    list.AddChild(Bubble(GV.Truthy(m[1]), GV.Str(m[2]), GV.Int(m[0])));
+                if (msgs[i] is List<object> m && m.Count >= 3)
+                    list.AddChild(Bubble(GV.Truthy(m[1]), GV.Str(m[2]), GV.Int(m[0]), "", msgs, i));
             }
             UiKit.DragScroll(scroll, list);
             scrollEndDue = 2;
@@ -618,20 +631,28 @@ namespace WolfArena.UI
                 e.name = "ChatEmpty";
                 list.AddChild(e);
             }
-            foreach (object o in msgs)
+            for (int i = 0; i < msgs.Count; i++)
             {
-                if (o is List<object> m && m.Count >= 4)
-                    list.AddChild(Bubble(GV.Truthy(m[1]), GV.Str(m[3]), GV.Int(m[0]), GV.Str(m[2])));
+                if (msgs[i] is List<object> m && m.Count >= 4)
+                    list.AddChild(Bubble(GV.Truthy(m[1]), GV.Str(m[3]), GV.Int(m[0]), GV.Str(m[2]), msgs, i));
             }
             UiKit.DragScroll(scroll, list);
             scrollEndDue = 2;
         }
 
-        UiBox Bubble(bool mine, string text, long ts, string sender = "")
+        UiBox Bubble(bool mine, string text, long ts, string sender = "", List<object> msgs = null, int at = -1)
         {
             var row = SocialKit.HBox(10);
             // numbered: a name repeated among siblings would be replaced by an automatic one
             row.name = (mine ? "ChatMine_" : "ChatTheirs_") + list.childCount;
+            string from = mine || msgs == null ? "" : SenderOf(msgs, at);
+            if (from != "" && ReportHooks.CanReport(from))
+            {
+                // [sp-zones] a tap on their line: REPORT them, with their lines up to this one
+                string name = IsGroup() ? sender : who;
+                UiLayout.SetMeta(row, "report", from);
+                UiKit.OnTap(row, () => Report(from, name, msgs, at));
+            }
             GDict card = Link.Directory.Get(id) as GDict;
             string avatar = mine ? GV.Str(Game.Profile.Get("avatar", "")) : (card != null ? GV.Str(card.Get("avatar", GameState.DEFAULT_PROFILE["avatar"]))
                 : GV.Str(GameState.DEFAULT_PROFILE["avatar"]));
@@ -660,6 +681,49 @@ namespace WolfArena.UI
             p.AddChild(l);
             col.AddChild(p);
             return row;
+        }
+
+        /// <summary>[sp-zones] Who said line `at` of `msgs` (another player's: the friend, or the group's line's sender id;
+        /// "" for this phone's own line or one that names nobody).</summary>
+        string SenderOf(List<object> msgs, int at)
+        {
+            if (at < 0 || at >= msgs.Count || !(msgs[at] is List<object> m) || m.Count < 3 || GV.Truthy(m[1]))
+                return "";
+            if (!IsGroup())
+                return id;
+            return m.Count >= 5 ? GV.Str(m[4]) : "";
+        }
+
+        /// <summary>
+        /// [sp-zones] REPORT `pid` from this chat (new in Unity, OWNER CHANGE 15 Dec): the REPORT sheet over the chat
+        /// (ReportHooks.Open), "chat" with their lines in this conversation up to line `upTo` of `msgs` (the lines the
+        /// rows were made of; null: the conversation now, all of it), oldest first, and the time of the last one; the
+        /// sheet sends the newest ReportRules.LINES_MAX.
+        /// </summary>
+        public ReportSheet Report(string pid, string name, List<object> msgs = null, int upTo = -1)
+        {
+            if (msgs == null)
+                msgs = IsGroup() ? Link.GroupMessages(GV.Str(Link.Group.Get("gid", ""))) : Link.Messages(id);
+            var t = new ReportTarget { Id = pid ?? "", Name = name ?? "", Ctx = ReportRules.CTX_CHAT };
+            int last = upTo >= 0 ? Math.Min(upTo, msgs.Count - 1) : msgs.Count - 1;
+            for (int i = 0; i <= last; i++)
+            {
+                if (SenderOf(msgs, i) != t.Id)
+                    continue;
+                var m = (List<object>)msgs[i];
+                t.Lines.Add(GV.Str(IsGroup() ? m[3] : m[2]));
+                t.CtxT = GV.Int(m[0]) * 1000;
+            }
+            UiKit.Play("ui_click", -4.0);
+            return ReportHooks.Open(t, s.Dialogs.Modal);
+        }
+
+        /// <summary>[sp-zones] The chat's own back (its X, a tap beside it, Android back): an open REPORT sheet closes
+        /// first (ReportHooks.Back), else GoBack.</summary>
+        void Back()
+        {
+            if (!ReportHooks.Back())
+                GoBack();
         }
 
         /// <summary>time_text: a message's time as the chat shows it: "TODAY 17:16", "YESTERDAY 09:05" or "12/11 17:16" (local

@@ -1,7 +1,8 @@
 // REPORT A PLAYER's one door, new in Unity (no Godot source: OWNER CHANGE 15 Dec). Every place that reports a player
 // calls ReportHooks.Open with a ReportTarget (Server/ReportRules.cs: the player's id and name, where it happened, and
-// for a chat line that player's last lines): the results of an online match and a room's seats on main now; later a
-// player card ("card"), a chat line ("chat") and a HISTORY row ("history"). The sheet (ReportSheet) goes over the
+// for a chat line that player's last lines): the results of an online match and a room's seats; [sp-zones] a player
+// card ("card"; "history" when it came from a HISTORY row: SocialProfile) and a chat line or a friend's chat ("chat":
+// SocialChat). The sheet (ReportSheet) goes over the
 // layer it is given, else over ReportHooks.Layer (the screen that set it), else over the scene's UI root. A screen
 // that opens it routes Android back to ReportHooks.Back first (true: the sheet took it).
 // Node names: ReportSheet (its own names there).
@@ -89,9 +90,8 @@ namespace WolfArena.UI
         /// phone's own).</summary>
         public static bool CanReport(string id) => ReportRules.CanReport(id, LinkNow().MyId);
 
-        /// <summary>The REPORT sheet for `t` over Layer (else the scene's UI root): what later lanes call (a player
-        /// card, a chat line, a HISTORY row). Nothing for yourself, an id that is no player's or a place the server
-        /// does not know.</summary>
+        /// <summary>The REPORT sheet for `t` over Layer (else the scene's UI root). Nothing for yourself, an id that is
+        /// no player's or a place the server does not know.</summary>
         public static void Open(ReportTarget t) => Open(t, Layer?.Invoke() ?? SceneRoot());
 
         /// <summary>The REPORT sheet for `t` over `over` (a full-screen element: the sheet is its last child, over

@@ -147,3 +147,16 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   PhoneHostLobbyTests), FileStoreTests.cs (PlayMode); Tests/Editor/MobileManifestSetupTests.cs, ProjectSetupTests.cs,
   Tests/Net/Voice/UnityVoiceIoTests.cs (EditMode). The device lab's script changes the phone's settings one by one on
   a real phone: Tools/devicelab/.
+NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER from a player card, HISTORY and the chat (unity/sp-zones)
+  Scripts/UI/Screens/Social/SocialProfile.cs: another player's card has REPORT in its PLAYER ID row (after COPY and
+  CHAT) for a player ReportHooks.CanReport takes (friends and blocked players too, never this phone's own id); the
+  REPORT sheet over the card, ctx "card"; a card opened from a HISTORY row reports that match: ctx "history" with the
+  row's time (the card opened again after BLOCK, UNBLOCK, REMOVE or ADD FRIEND keeps it). Scripts/UI/Screens/Social/
+  SocialChat.cs: a friend's chat has REPORT beside their name (ChatReport: their lines in the conversation, oldest
+  first); a tap on another player's line (UiKit.OnTap, ui.gd on_tap's rule: a drag scrolls) in a friend's chat or
+  the TEAM / ROOM channel reports that line's sender (a group line's sender id) with their lines up to that line;
+  ctx "chat", the time of the last line sent; ReportSheet sends the newest ReportRules.LINES_MAX. This phone's own
+  lines and a group line without a sender id take no tap. Android back over the card or the chat closes the sheet
+  first (ReportHooks.Back). The results' REPORT of an online match waits for the opponent's id there (the in-match
+  talk lane).
+  Tests: Tests/UI/ReportPlacesTests.cs (EditMode).
