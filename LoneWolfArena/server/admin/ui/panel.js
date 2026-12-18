@@ -2563,15 +2563,50 @@
       h('div.o-meta.meta', null, who(o.pid, o.name), h('span.dotsep', { text: `made ${when(o.created)}` }), o.paid_at ? h('span.dotsep', { text: `paid ${when(o.paid_at)}` }) : null),
       h('div.o-meta.meta', null, o.utr ? ['UTR ', h('span.mono', { text: o.utr }), h('span.dotsep')] : null, 'Order ', h('span.mono', { text: o.oid })),
       orphan && o.utr ? h('div.o-meta', null, copyBox(o.utr, 'the UTR')) : null,
-      o.credited_by ? h('div.o-meta.meta', null, icon('check'), h('span', { text: `Credited by hand by ${o.credited_by}` })) : null,
+      o.credited_by
+        ? h('div.o-meta.meta', null, icon('check'), h('span', { text: o.settled ? `Settled with an ADD: closed by ${o.credited_by}` : `Credited by hand by ${o.credited_by}` }))
+        : null,
+      o.can_credit && o.adds && o.adds.n > 0 ? addsWarn(o) : null,
       o.can_credit
         ? h(
             'div.o-meta',
             null,
-            h('p.help', { text: o.by_hand ? 'Made before the automatic checks: if it was paid, credit it here (never with ADD).' : 'Its checks ended unpaid: if it was paid, credit it here (never with ADD).' }),
-            h('div.btns', null, button('CREDIT THIS ORDER', 'coin', 'btn-sm', () => creditSheet(o))),
+            h('p.help', {
+              text: o.by_hand
+                ? 'Made before the automatic checks: if it was paid and not settled yet, credit it here (never ADD).'
+                : 'Its checks ended unpaid: if it was paid and not settled yet, credit it here (never ADD).',
+            }),
+            h(
+              'div.btns',
+              null,
+              button('CREDIT THIS ORDER', 'coin', 'btn-sm', () => creditSheet(o)),
+              o.can_settle ? button('SETTLED WITH ADD', 'check', 'btn-sm', () => settledSheet(o)) : null,
+            ),
           )
         : null,
+    );
+  }
+
+  // The coins added to an order's player by hand since it was made (the server's adds: {n, list}):
+  // one of them may be how the order was settled before CREDIT THIS ORDER existed.
+  const addsLines = (o) =>
+    o.adds.list.map((a) =>
+      h('li', null, h('b', { text: `+${num(a.coins)} COINS` }), h('span.dotsep', { text: when(a.at) }), a.by ? h('span.dotsep', { text: `by ${a.by}` }) : null, a.note ? h('span.dotsep', { text: `“${a.note}”` }) : null),
+    );
+  const addsHead = (o) =>
+    `Coins were added to this player by hand ${o.adds.n === 1 ? 'once' : `${num(o.adds.n)} times`} since this order was made${o.adds.n > o.adds.list.length ? ` (the newest ${o.adds.list.length} below)` : ''}:`;
+  function addsWarn(o) {
+    return h(
+      'div.warn-line',
+      null,
+      icon('alert'),
+      h(
+        'div',
+        null,
+        h('span', { text: addsHead(o) }),
+        h('ul.adds', null, addsLines(o)),
+        h('span', { text: 'If one was for this order, it is settled: press SETTLED WITH ADD, never CREDIT THIS ORDER.' }),
+      ),
     );
   }
 
@@ -2581,7 +2616,17 @@
     const note = textInput({ maxLength: 120, placeholder: 'e.g. Seen paid in the payment dashboard', enterKeyHint: 'next' });
     const fNote = field('HOW YOU KNOW IT WAS PAID', note, { hint: 'Kept in the audit log.' });
     const utr = textInput({ maxLength: 30, placeholder: 'e.g. 412345678901', enterKeyHint: 'done' });
-    const fUtr = field('UTR (IF YOU HAVE IT)', utr, { hint: 'The bank reference: 6 to 30 letters and digits.' });
+    const fUtr = field('UTR (IF YOU HAVE IT)', utr, { hint: 'The bank reference: 6 to 30 letters and digits. One payment credits one order.' });
+    // ADDs since the order: the owner says none of them settled it (the server checks the count)
+    const adds = o.adds ? o.adds.n : 0;
+    const none = h('input', { type: 'checkbox' });
+    const fNone = adds
+      ? group('THE ADDS SINCE THIS ORDER', [
+          h('p.help', { text: addsHead(o) }),
+          h('ul.adds', null, addsLines(o)),
+          h('label.check', null, none, h('span', null, 'None of these ADDs was for this order', h('small', { text: 'If one was, CANCEL and press SETTLED WITH ADD instead.' }))),
+        ])
+      : null;
     changeSheet({
       title: 'CREDIT THIS ORDER',
       oneStep: true,
@@ -2595,18 +2640,71 @@
         ),
         h('p.help', { text: 'Its COINS go to the player once and the order closes: a later payment message adds nothing.' }),
       ],
-      fields: [fNote, fUtr],
+      fields: [fNone, fNote, fUtr],
       submit: 'YES, CREDIT IT',
       focus: note,
       check() {
+        if (adds && !none.checked) throw new Problem('Say that none of these ADDs was for this order, or press SETTLED WITH ADD instead.', fNone);
         const t = note.value.trim();
         if (!t) throw new Problem('Write how you know it was paid.', fNote);
         const u = utr.value.trim();
         if (u && !/^[0-9A-Za-z]{6,30}$/.test(u)) throw new Problem('The UTR: 6 to 30 letters and digits, or nothing.', fUtr);
-        return { payload: { oid: o.oid, note: t, utr: u }, sig: `${t}|${u}` };
+        return { payload: { oid: o.oid, note: t, utr: u, adds }, sig: `${t}|${u}|${adds}` };
       },
       run: (p, op) => api('POST', 'orders/credit', { ...p, op }),
       fieldOf: { note: fNote, utr: fUtr },
+      conflict(e, sheet) {
+        if (!(e instanceof ApiError) || e.status !== 409) return false;
+        if (e.body.err === 'utr') {
+          // (the UTR is on another order: fix it here, nothing was credited)
+          fUtr.setErr(errText(e));
+          utr.focus();
+          return true;
+        }
+        if (e.body.err !== 'state' && e.body.err !== 'adds') return false;
+        sheet.close(true);
+        toast(errText(e), 'bad');
+        route(true);
+        return true;
+      },
+      done(res) {
+        route(true);
+        return res.again ? 'Credited already: nothing more was added.' : `Credited: ${num(res.coins)} COINS to ${res.to_name || 'the player'}. The order is closed.`;
+      },
+    });
+  }
+
+  // SETTLED WITH ADD (money v3 B4): an order the owner already settled with an ADD closes as paid,
+  // with no coins now, so neither CREDIT THIS ORDER nor a late payment message adds them again.
+  function settledSheet(o) {
+    const note = textInput({ maxLength: 120, placeholder: 'e.g. Settled with the ADD of 4 Dec', enterKeyHint: 'done' });
+    const fNote = field('WHICH ADD SETTLED IT', note, { hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'SETTLED WITH ADD',
+      oneStep: true,
+      key: `settled:${o.oid}`,
+      top: [
+        h(
+          'div.receipt',
+          null,
+          h('div.receipt-big', null, icon('check'), 'NO COINS NOW', h('small', { text: 'THE ADD GAVE THEM' })),
+          h('dl', null, h('dt', { text: 'ORDER' }), h('dd', { text: `${o.oid} · ${rupees(o.inr)} · ${num(o.coins)} COINS` }), h('dt', { text: 'PLAYER' }), h('dd', null, who(o.pid, o.name))),
+        ),
+        h('p.help', { text: addsHead(o) }),
+        h('ul.adds', null, addsLines(o)),
+        h('p.help', { text: 'The order closes as paid. No coins move now; its price counts toward BOUGHT.' }),
+        h('p.help', { text: 'A later payment message for it adds nothing.' }),
+      ],
+      fields: [fNote],
+      submit: 'YES, CLOSE IT',
+      focus: note,
+      check() {
+        const t = note.value.trim();
+        if (!t) throw new Problem('Write which ADD settled it.', fNote);
+        return { payload: { oid: o.oid, note: t }, sig: t };
+      },
+      run: (p, op) => api('POST', 'orders/settled', { ...p, op }),
+      fieldOf: { note: fNote },
       conflict(e, sheet) {
         if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'state') return false;
         sheet.close(true);
@@ -2616,7 +2714,7 @@
       },
       done(res) {
         route(true);
-        return res.again ? 'Credited already: nothing more was added.' : `Credited: ${num(res.coins)} COINS to ${res.to_name || 'the player'}. The order is closed.`;
+        return res.again ? 'Closed already: nothing changed.' : 'Closed as settled with the ADD: a later payment message adds nothing.';
       },
     });
   }

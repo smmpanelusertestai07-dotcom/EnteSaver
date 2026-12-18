@@ -643,3 +643,42 @@ test('gift rules: old rows get gift_block 0; 4 is refused; gift_backs refuses am
   assert.deepEqual(tx.filter((r) => r.kind === 'gift').map((r) => [r.d, r.reason]), [[-5, 'Gift to ALPHA']]);
   audit(env);
 });
+
+// SETTLED WITH ADD (0017): one new column, pay_orders.settled (0 or 1, default 0), on lived8() with
+// every migration before it, as the deploy applies them. Every row is kept (each order settled 0),
+// nothing else changes, and the schema is the one a database made from nothing has.
+const SETTLED = MIGRATION_FILES.filter((f) => f >= '0017' && f < '0018');
+
+test('settled orders (0017): every old order gets settled 0; only 0 and 1 are taken; nothing else changes', () => {
+  clock.set(T0);
+  assert.deepEqual(SETTLED, ['0017_order_settled.sql'], 'the migration this test is about');
+  const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
+  const { DB } = lived8(a, b, c);
+  for (const f of MIGRATION_FILES.filter((x) => x > '0008' && x < SETTLED[0])) DB.db.exec(migrationSql(f));
+  const env = { DB, TEST_MODE: 'false', IP_KEY };
+  const tables = q(env, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").map((r) => r.name);
+  const before = Object.fromEntries(tables.map((t) => [t, q(env, `SELECT * FROM ${t} ORDER BY rowid`)]));
+  const objects = (db) => db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => ({ ...r }));
+  const objectsBefore = objects(DB.db);
+  assert.ok(before.pay_orders.length > 0, 'orders from before');
+
+  for (const f of SETTLED) DB.db.exec(migrationSql(f));
+
+  assert.equal(q1(env, 'PRAGMA integrity_check').integrity_check, 'ok');
+  for (const t of tables) {
+    const want = t === 'pay_orders' ? before[t].map((r) => ({ ...r, settled: 0 })) : before[t];
+    assert.deepEqual(q(env, `SELECT * FROM ${t} ORDER BY rowid`), want, `${t}: every row kept`);
+  }
+  const oid = before.pay_orders[0].oid;
+  DB.db.exec('SAVEPOINT s');
+  DB.db.prepare('UPDATE pay_orders SET settled = 1 WHERE oid = ?').run(oid);
+  DB.db.exec('ROLLBACK TO s');
+  DB.db.exec('RELEASE s');
+  for (const v of [2, -1]) assert.throws(() => DB.db.prepare('UPDATE pay_orders SET settled = ? WHERE oid = ?').run(v, oid), /CHECK/, String(v));
+  const objectsAfter = objects(DB.db);
+  for (const o of objectsBefore.filter((x) => x.name !== 'pay_orders')) assert.deepEqual(objectsAfter.find((x) => x.name === o.name), o, o.name);
+  assert.match(objectsAfter.find((x) => x.name === 'pay_orders').sql, /settled INTEGER NOT NULL DEFAULT 0 CHECK \(settled IN \(0, 1\)\)/);
+  assert.deepEqual(objectsAfter.filter((o) => !objectsBefore.some((x) => x.name === o.name)), [], 'no new table or index');
+  assert.deepEqual(schema(DB.db), schema(freshUpTo(SETTLED[0]).db), 'the same schema as a database made from nothing');
+  audit(env);
+});

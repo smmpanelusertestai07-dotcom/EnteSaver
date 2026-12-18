@@ -418,23 +418,34 @@ export async function totpState(cx) {
   return ok({ on, at: on ? u.totp_at : 0, ready: key !== null, setup });
 }
 
+const ON_MSG = 'Two-step login is on already.';
+
 // POST totp/start {} -> {key, uri, until}: a new secret for this admin, shown this once (key: the
 // setup key in groups of 4, uri: the otpauth:// link), kept only encrypted until a code made from it
 // comes within SETUP_MAX (POST totp/on). Another start replaces it. 503 "totp_key" while the
 // server has no usable ADMIN_TOTP_KEY; 409 "on" when two-step login is on already; 403 "reauth".
+// The secret being set up is written only while two-step login is still as this call read it (off,
+// or a kept secret the key of now does not open): a start that races this admin's own TURN ON never
+// leaves a setup next to the secret in use (totpOn checks the same).
 export async function totpStart(cx) {
   reauthed(cx);
   const key = await totpKey(cx.env);
   if (!key) throw new HttpError(503, 'totp_key', { msg: 'Two-step login is not set up on the server yet (the secret ADMIN_TOTP_KEY).' });
   const name = cx.session.user;
-  if ((await secondOf(cx, name)).state === 'on') throw new HttpError(409, 'on', { msg: 'Two-step login is on already.' });
+  const second = await secondOf(cx, name);
+  if (second.state === 'on') throw new HttpError(409, 'on', { msg: ON_MSG });
+  const was = second.sealed ?? '';
   const secret = newSecret();
   const sealed = await seal(key, name, secret);
   const db = cx.env.DB;
-  await db.batch([
-    db.prepare('UPDATE admin_users SET totp_new = ?2, totp_new_at = ?3 WHERE name = ?1').bind(name, sealed, cx.now),
-    logRow(db, cx.now, name, 'totp_setup', name, {}),
+  const r = await db.batch([
+    db.prepare('UPDATE admin_users SET totp_new = ?2, totp_new_at = ?3 WHERE name = ?1 AND totp = ?4').bind(name, sealed, cx.now, was),
+    db
+      .prepare(`INSERT INTO admin_log (at, user, action, target, detail) SELECT ?2, ?1, 'totp_setup', ?1, '{}'
+        WHERE EXISTS (SELECT 1 FROM admin_users WHERE name = ?1 AND totp_new = ?3)`)
+      .bind(name, cx.now, sealed),
   ]);
+  if (r[0].meta.changes !== 1) throw new HttpError(409, 'on', { msg: ON_MSG });
   const b32 = base32(secret);
   return ok({ key: b32.match(/.{1,4}/g).join(' '), uri: otpauthUri(name, b32), until: cx.now + SETUP_MAX });
 }
@@ -452,20 +463,27 @@ export async function totpOn(cx) {
   const name = cx.session.user;
   const db = cx.env.DB;
   const u = await db.prepare('SELECT totp, totp_new, totp_new_at FROM admin_users WHERE name = ?1').bind(name).first();
+  // (a secret in use is never replaced by a setup: TURN OFF with a code of it comes first)
+  if (u && u.totp !== '' && (await unseal(key, name, u.totp)) !== null) throw new HttpError(409, 'on', { msg: ON_MSG });
   const secret = u && u.totp_new_at > cx.now - SETUP_MAX ? await unseal(key, name, u.totp_new) : null;
   if (!secret) throw new HttpError(409, 'setup', { msg: 'The setup has ended. Press TURN ON again for a new key.' });
   const { g, step } = await guardedCode(cx, secret, code, 0);
+  // (?5: two-step login as read above, off or a kept secret the key of now does not open)
   const r = await db.batch([
     db
       .prepare(`INSERT INTO admin_log (at, user, action, target, detail) SELECT ?3, ?1, 'totp_on', ?1, '{}'
-        WHERE EXISTS (SELECT 1 FROM admin_users WHERE name = ?1 AND totp_new = ?2)`)
-      .bind(name, u.totp_new, cx.now),
+        WHERE EXISTS (SELECT 1 FROM admin_users WHERE name = ?1 AND totp_new = ?2 AND totp = ?4)`)
+      .bind(name, u.totp_new, cx.now, u.totp),
     db
-      .prepare("UPDATE admin_users SET totp = totp_new, totp_at = ?3, totp_step = ?4, totp_new = '', totp_new_at = 0 WHERE name = ?1 AND totp_new = ?2")
-      .bind(name, u.totp_new, cx.now, step),
+      .prepare("UPDATE admin_users SET totp = totp_new, totp_at = ?3, totp_step = ?4, totp_new = '', totp_new_at = 0 WHERE name = ?1 AND totp_new = ?2 AND totp = ?5")
+      .bind(name, u.totp_new, cx.now, step, u.totp),
     ...cleared(db, g),
   ]);
-  if (r[1].meta.changes !== 1) throw new HttpError(409, 'setup', { msg: 'The setup has ended. Press TURN ON again for a new key.' });
+  if (r[1].meta.changes !== 1) {
+    const now = await db.prepare('SELECT totp FROM admin_users WHERE name = ?1').bind(name).first();
+    if (now && now.totp !== u.totp) throw new HttpError(409, 'on', { msg: ON_MSG });
+    throw new HttpError(409, 'setup', { msg: 'The setup has ended. Press TURN ON again for a new key.' });
+  }
   return ok({ on: true, at: cx.now });
 }
 

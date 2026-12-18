@@ -1,4 +1,4 @@
-MONEY V3 DEPLOY LIST (wa-api, wa-pay, wa-admin; D1 migrations 0014, 0015, 0016)
+MONEY V3 DEPLOY LIST (wa-api, wa-pay, wa-admin; D1 migrations 0014 to 0017)
 For the owner's yes or no (plan step S16). Nothing in this file is deployed. Nothing here is run
 until the owner approves this exact list; an unclear answer is not a yes. Secret NAMES only: no
 value of any secret is written here or anywhere else in this repository.
@@ -21,8 +21,8 @@ MONEY SAFETY); this file is the list and the order.
   npx wrangler deployments list                     in server/, pay/ and admin/: note each Worker's
                                                     current version id (the way back, section 8)
   npx wrangler d1 migrations list wolf-arena --remote
-                                                    must list 0014, 0015 and 0016 as not applied,
-                                                    and nothing else
+                                                    must list 0014, 0015, 0016 and 0017 as not
+                                                    applied, and nothing else
   npx wrangler secret list                          in server/, pay/ and admin/: the names only
   npx wrangler d1 time-travel info wolf-arena       note the bookmark (the database is never rolled
                                                     back by the deploy; this is only a record)
@@ -36,13 +36,14 @@ MONEY SAFETY); this file is the list and the order.
     0015_gift_rules.sql  accounts.gift_block, the table gift_backs and gift indexes.
     0016_money_v3.sql    admin_users: totp, totp_at, totp_step, totp_new, totp_new_at;
                          accounts.adult; pay_orders.credited_by.
+    0017_order_settled.sql  pay_orders.settled (SETTLED WITH ADD).
   Each one only adds tables or columns with a default: the running v2 Workers work on with them.
   They must come before the new Workers: without 0015 the new wa-api answers 503 "maintenance" to
-  gifts and recoveries, and without 0016 the new wa-admin logs nobody in (its login reads the
-  two-step columns) and CREDIT THIS ORDER fails.
+  gifts and recoveries, without 0016 the new wa-admin logs nobody in (its login reads the
+  two-step columns), and without 0017 its ORDERS page fails.
   wa-pay's own migrations (pay/migrations, its table d1_migrations_pay) have nothing new.
-  If another lane's migration takes the number 0016 first, the integrator renumbers this file
-  before any deploy (an applied migration is never edited or renumbered).
+  If another lane's migration takes the number 0016 or 0017 first, the integrator renumbers these
+  files before any deploy (an applied migration is never edited or renumbered).
 
 3. SECRETS (npx wrangler secret put <NAME> in the Worker's folder; never in a file, [vars], a chat
    or the shell history. A random value that nobody needs to keep goes straight from node to
@@ -79,7 +80,7 @@ MONEY SAFETY); this file is the list and the order.
   b. wa-pay    LoneWolfArena/server/pay   the webhook refuses a body over 8 KB, takes another
                                           payment service's call only when it is signed, and
                                           takes the optional address token.
-  c. wa-admin  LoneWolfArena/server/admin after 0016. Its DIAG and BACKUP blocks stay commented out
+  c. wa-admin  LoneWolfArena/server/admin after 0017. Its DIAG and BACKUP blocks stay commented out
                                           (wa-diag and wa-backup are not deployed).
   All three: preview URLs off, Workers Logs on without invocation logs (no URL, header or IP kept).
 
@@ -138,8 +139,12 @@ MONEY SAFETY); this file is the list and the order.
       DIAMONDS come only from prizes; MINUS still takes from either wallet.
     - CREDIT THIS ORDER in ORDERS: an order the owner saw paid, which no automatic check will
       credit, is credited once and closed; a late payment message adds nothing more. Use it, never
-      ADD, for such an order. An old order the owner already settled with ADD must NOT be credited
-      again with it (the panel cannot know that an ADD was for that order).
+      ADD, for such an order. Under each such order the page lists the coins added to that player
+      by hand since the order was made: if one of those ADDs was for this order (the old way of
+      settling it), press SETTLED WITH ADD instead, which closes the order with no coins so that
+      neither the button nor a late payment message adds them again. CREDIT THIS ORDER goes
+      through only after the admin says none of the listed ADDs was for the order, and a UTR typed
+      must be on no other order.
     - WITHDRAWALS shows CHECK lines (review marks) under a request: they only ask the owner to look;
       nothing is held or refused by them.
     - The audit log keeps a UPI ID masked in its new rows (the withdrawal keeps the whole ID).
@@ -149,12 +154,12 @@ MONEY SAFETY); this file is the list and the order.
 8. THE WAY BACK
   Workers only, the last deployed first: wa-admin, then wa-pay, then wa-api, each with
   npx wrangler rollback (in its folder; the version ids noted in the preflight). The database is
-  never rolled back: 0014 to 0016 only add tables and columns with defaults, which the v2
+  never rolled back: 0014 to 0017 only add tables and columns with defaults, which the v2
   Workers' statements never name.
   After a wa-admin rollback the login is the password alone again (v2 never reads the two-step
-  columns), and the new pages are gone until the redeploy. An order credited by hand stays paid:
-  every v2 payment check credits only an order that is pending or failed with no paid time, so it
-  is never credited twice.
+  columns), and the new pages are gone until the redeploy. An order credited by hand, or closed
+  with SETTLED WITH ADD, stays paid: every v2 payment check credits only an order that is pending
+  or failed with no paid time, so it is never credited twice.
 
 9. NOT IN THIS DEPLOY, AND WHY
   - Paid result review and DISPUTE (B14): not built. Its detailed rules are kept outside this

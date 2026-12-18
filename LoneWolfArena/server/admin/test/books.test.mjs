@@ -136,7 +136,7 @@ describe('the orders', () => {
       oid: 'WA00000000000000000000000C', pid: z.id, name: 'Zed', pack: 'c100', coins: 100, inr: '50.00', utr: 'UTR123', created: now - 90 * MIN, paid_at: now - 89 * MIN,
       state: 'paid', refunded_at: 0, refunded_by: '', orphan_at: 0, return_credit: 0,
       asked_inr: '', asked_coins: 0, open: false, next_check: 0, by_hand: false, closed_at: 0, reason: 'Payment received: 100 coins added.',
-      credited_by: '', can_credit: false,
+      credited_by: '', settled: false, can_credit: false, adds: null, can_settle: false,
     });
     assert.deepEqual([r.body.list[5].refunded_at, r.body.list[5].refunded_by], [now - 20 * MIN, 'owner'], 'REFUNDED BY UPI: when and by whom');
     assert.ok(!r.text.includes('secret-verify-key') && !r.text.includes('pay.example'), 'never the verify key or the payment page');

@@ -171,6 +171,52 @@ describe('turning it on', () => {
     assert.deepEqual([late.status, late.body.err], [409, 'setup']);
     assert.equal((await c.get('totp')).body.on, false);
   });
+
+  test('a setup never replaces the secret in use: a start that races TURN ON writes nothing, and a setup left next to it is refused', async () => {
+    // (1) a start that read "off" just before the admin's own TURN ON landed: its write needs the
+    // state it read, so it changes nothing and answers 409 "on"
+    const env = adminEnv({ ADMIN_TOTP_KEY: KEY() });
+    const b = await loggedIn(env);
+    await b.post('password/check', { password: PASSWORD });
+    const mine = await b.post('totp/start', {});
+    const secret = fromBase32(mine.body.key);
+    const realBatch = env.DB.batch.bind(env.DB);
+    let raced = false;
+    env.DB.batch = async (list) => {
+      if (!raced && list.some((st) => /SET totp_new = \?2/.test(st.sql))) {
+        raced = true; // the admin's TURN ON commits between this start's read and its write
+        q(env, "UPDATE admin_users SET totp = totp_new, totp_at = ?, totp_step = 1, totp_new = '', totp_new_at = 0 WHERE name = 'owner'", Date.now());
+      }
+      return realBatch(list);
+    };
+    const on = q1(env, "SELECT totp_new FROM admin_users WHERE name = 'owner'").totp_new;
+    const r = await b.post('totp/start', {});
+    env.DB.batch = realBatch;
+    assert.equal(raced, true);
+    assert.deepEqual([r.status, r.body.err, r.body.key], [409, 'on', undefined]);
+    assert.deepEqual(q1(env, "SELECT totp, totp_new, totp_new_at FROM admin_users WHERE name = 'owner'"), { totp: on, totp_new: '', totp_new_at: 0 }, 'no setup next to the secret in use');
+    assert.equal(logRows(env, 'totp_setup').length, 1, 'only the first start wrote its audit row');
+    clock.add(STEP_S * SEC);
+    assert.equal((await login(env, { name: 'owner', password: PASSWORD, code: totpOf(secret, Date.now()) })).status, 200);
+
+    // (2) a setup somehow left next to the secret in use: its code is refused (409 "on"), the secret
+    // in use stays, and only a code of the secret in use logs in or turns it off
+    const env2 = adminEnv({ ADMIN_TOTP_KEY: KEY() });
+    const { b: c, secret: inUse } = await withTotp(env2);
+    const other = randomBytes(20);
+    const sealedOther = await seal(await totpKey(env2), 'owner', other);
+    const kept = q1(env2, "SELECT totp FROM admin_users WHERE name = 'owner'").totp;
+    q(env2, "UPDATE admin_users SET totp_new = ?, totp_new_at = ? WHERE name = 'owner'", sealedOther, Date.now());
+    clock.add(STEP_S * SEC);
+    await c.post('password/check', { password: PASSWORD });
+    const swap = await c.post('totp/on', { code: totpOf(other, Date.now()) });
+    assert.deepEqual([swap.status, swap.body.err], [409, 'on']);
+    assert.equal(q1(env2, "SELECT totp FROM admin_users WHERE name = 'owner'").totp, kept, 'the secret in use is not replaced');
+    assert.equal(logRows(env2, 'totp_on').length, 1);
+    assert.equal((await login(env2, { name: 'owner', password: PASSWORD, code: totpOf(other, Date.now()) })).status, 401);
+    clock.add(STEP_S * SEC);
+    assert.equal((await login(env2, { name: 'owner', password: PASSWORD, code: totpOf(inUse, Date.now()) })).status, 200);
+  });
 });
 
 describe('the login with two-step login on', () => {

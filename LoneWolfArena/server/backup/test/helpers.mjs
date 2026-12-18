@@ -118,7 +118,7 @@ const CHECKED = {
   match_trust: (i) => ({ t: i + 0.25, k: i / 8, low: i % 2 }),
   match_actions: (i) => ({ reason: pick(['BAD_MESSAGE', 'TOO_BIG', 'FLOOD', 'IMPOSSIBLE', 'AIM'], i), lifted: i % 2 }),
   match_paid: (i) => ({ host: pick(['cf', 'node'], i), verdict: i % 4 === 0 ? null : (i % 3) - 1 }),
-  pay_orders: (i) => ({ state: pick(['pending', 'paid', 'failed', 'orphan', 'upi_refunded'], i), return_credit: i % 2 }),
+  pay_orders: (i) => ({ state: pick(['pending', 'paid', 'failed', 'orphan', 'upi_refunded'], i), return_credit: i % 2, settled: (i >> 1) % 2 }),
   reports: (i) => ({
     reason: pick(REPORT_REASONS, i), ctx: pick(['match', 'room', 'history', 'card', 'chat'], i), weight: i % 2,
     state: pick(['open', 'owner', 'action', 'clear', 'closed'], i),

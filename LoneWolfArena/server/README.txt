@@ -14,12 +14,13 @@ none of it goes into the APK.
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
-  migrations/0001..0016      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0017      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
                              (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
                              STEP 2 below (two-step login, accounts.adult,
-                             pay_orders.credited_by). Each number once, from 0001 with no gap: a
+                             pay_orders.credited_by), 0017_order_settled.sql pay_orders.settled
+                             (SETTLED WITH ADD, MONEY V3 STEP 2). Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
@@ -394,18 +395,35 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
   The new wa-api reads accounts.adult only while adult_only is on and the version only while
   paid_min_version is set, so it works on a database without 0016 until then; apply 0016 first
   anyway (wa-admin's TWO-STEP LOGIN and POST /v1/adult need it).
-  WA-ADMIN (needs 0016: pay_orders.credited_by)
-    CREDIT THIS ORDER (B4; TRANSACTIONS > COIN ORDERS, POST orders/credit {oid, note, utr?}): for
-      an order the owner saw paid that no automatic check will credit: pending or failed, never
+  WA-ADMIN (needs 0016: pay_orders.credited_by, and 0017: pay_orders.settled)
+    CREDIT THIS ORDER (B4; TRANSACTIONS > COIN ORDERS, POST orders/credit {oid, note, utr?, adds?}):
+      for an order the owner saw paid that no automatic check will credit: pending or failed, never
       credited, and not open (made before ORDERS_WATCHED_FROM, or its checks ended unpaid). One
       guarded batch credits it as a SUCCESS would now (src/pay.js credit: its coins and a 'buy'
       row to the account it belongs to now, its price to BOUGHT) and closes it (state paid,
       paid_at, closed_at, credited_by). Exactly once: a SUCCESS webhook that comes later finds it
       paid and adds nothing; an order a webhook credited first is refused; two clicks or two
       admins credit once. Each refusal is 409 "state" {why, msg}: paid (already credited, by the
-      payment service or by hand: by), orphan, less (less than one coin's price was paid), open
-      {until} (the cron still checks it: its coins come by themselves), gone (no account).
+      payment service or by hand: by; or closed with SETTLED WITH ADD), orphan, less (less than
+      one coin's price was paid), open {until} (the cron still checks it: its coins come by
+      themselves), gone (no account). Two more checks inside the same batch:
+      - THE ADDS SINCE THE ORDER: before CREDIT THIS ORDER, an old order was settled with an ADD,
+        which leaves the order pending or failed. ORDERS lists, under every order it may credit,
+        the coins added to that player by hand since the order was made (each ADD: coins, when, by
+        whom, its reason; on every account of the player's chain of RESTORE COINS), and the sheet
+        asks the admin to say that none of them was for this order. The count he saw goes with the
+        click (adds) and must still be the count: else 409 "adds" {adds: {n, list}, msg} and
+        nothing is credited.
+      - THE UTR: a UTR typed must be on no other order (one bank payment credits one order): else
+        409 "utr" {field: "utr", oid: the other order, msg}.
       Never use ADD for an order: it would not close it.
+    SETTLED WITH ADD (B4; the same page, POST orders/settled {oid, note}): for an order CREDIT THIS
+      ORDER may take that the owner already settled with an ADD (there must be an ADD since the
+      order was made: else 409 "state" {why: "no_adds"}). One guarded batch closes it as paid with
+      no coins and no 'buy' row (the ADD gave them; they stay coins that cannot be sent as a gift,
+      as every ADD's), paid_at and closed_at now, credited_by the admin, settled 1, and adds its
+      price to BOUGHT (the player did pay it: tools/fill_bought.sql counts every paid order). A
+      SUCCESS webhook that comes later adds nothing, and CREDIT THIS ORDER refuses it (why "paid").
     ADD and BONUS TO ALL give COINS (DEPOSIT) only (B5): DIAMONDS (WINNING, what a withdrawal pays
       out) come only from prizes. ADD to WINNING and a BONUS TO ALL in DIAMONDS answer 400 "bad"
       {field: "wallet", why: "diamonds", msg}. MINUS still takes from either wallet. A
