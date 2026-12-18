@@ -184,3 +184,22 @@ NEW IN UNITY, no Godot source (lane sp-e2e): a paid CUSTOM ROOM end to end on th
   two sides, the match played over the match host's sockets until B leaves, the room's report, A paid the pot as
   DIAMONDS, RefereeResult's lines (+20 DIAMONDS WON, ENTRY LOST) and both ledgers (the stack's wa-api runs in
   TEST_MODE: each new account's START_COINS come first). Paid stays hidden for players (W03): only tests drive it.
+NEW IN UNITY, no Godot source (G-11; lane sp-e2e): the Unity client's money flows against the game's server on this machine
+  Lane sp-e2e. Goldens/Money/local_money.sh starts wa-api exactly as deployed (server/src, never changed) under
+  wrangler dev --local on a port it is given, with its D1 in a state folder of its own: every migration of
+  server/migrations, then Goldens/Money/seed.sql (the runtime settings the tests count on: money on, the welcome bonus
+  10, WITHDRAW's rule of Rs 10 bought, WITHDRAW amounts 10 and 100, no gift waits). Goldens/Money/local_money.mjs is
+  the Worker it runs: the server's own, with TranzUPI faked in fetch the way server/test/helpers.mjs fakePay fakes it
+  (create-order, the payment page's QR, check-order-status), every other outbound fetch refused, and one route of its
+  own, POST /local/pay {oid, status}, the fake gateway's word on an order (SUCCESS, FAILURE, PENDING). The run's two
+  Worker keys are random, in the state folder's .dev.vars only; wrangler writes nothing outside that folder and
+  fetches nothing (no update check, no cf.json, no metrics); the server stops when its stdin closes.
+  Tests/Server/LocalMoneyTests.cs (dotnet; ServerApi over .NET's HttpClient, phones with keys made for the run, their
+  accounts made by ServerApi's own hello): BUY COINS (the order and its QR, pending, paid and credited, a failed one
+  that brings nothing, one paid while the phone was not watching that CheckOrders finds: +10 COINS ADDED), a paid
+  CUSTOM ROOM 1 v 1 settled by the phones' votes (PhoneVotes: no match host there) with its fees at JOIN and START and
+  the pot as DIAMONDS, WITHDRAW 10 of them (requested; 100 refused 402 "coins"), a gift of 5 coins (POST /v1/gift,
+  signed by the game's queue: no Godot screen sends one yet), the refunds of a join that ended before START (/leave)
+  and of a room its host closed (/cancel), and TRANSACTIONS on both phones adding up to their wallets. Runs only when
+  LW_LOCAL_MONEY names the port (LW_LOCAL_MONEY=<port> Tools/dotnet_test.sh "FullyQualifiedName~LocalMoneyTests"):
+  wrangler takes about half a minute to start. ServerConfig.LiveWrites stays false: 127.0.0.1 is a test server.
