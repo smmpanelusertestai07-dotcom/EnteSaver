@@ -4,7 +4,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
@@ -175,8 +174,8 @@ namespace WolfArena.Tour.Tests
 
         /// <summary>
         /// A drag on the character turns it: finger 1 from (0.42, 0.5) of the screen, 6 moves of 30 px to the right. The
-        /// lobby turns its hero from the app's touches (LobbyEntry's Input reads, lobby.gd _input), which scripted
-        /// fingers do not reach: the same finger is handed to the entry's own handlers for them (HeroFingers).
+        /// lobby turns its hero from the app's touches (LobbyEntry's HeroDrag reads Unity's Input, lobby.gd _input), which
+        /// scripted fingers do not reach: the same finger is handed to the entry's own drag and turn (HeroFingers).
         /// </summary>
         IEnumerator TourDrag()
         {
@@ -204,32 +203,29 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>
-        /// LobbyEntry's drag handlers for a touch (lobby.gd _input: InputEventScreenTouch / ScreenDrag), found by their
-        /// names (ByName): Begin(id, screen position, screen size) where a finger goes down, Move(screen position,
-        /// screen size) as it moves; the lift sets its dragId back to none, as its Update does for a touch that ends.
-        /// Positions are the window pixels the tour's fingers use, turned to Unity's screen pixels (y up).
+        /// LobbyEntry's drag for a touch (lobby.gd _input: InputEventScreenTouch / ScreenDrag), reached by their names
+        /// (ByName): its HeroDrag `drag` (Down where a finger goes down: the drag zone, nothing open over the lobby; Move
+        /// as it moves: how far across; Up as it lifts), which its Update feeds from Unity's Input, and its Turn(dx),
+        /// which turns the hero by that much (LobbyRules.TurnYaw), as its Update does. Positions are the window pixels
+        /// the tour's fingers use, turned to Unity's screen pixels (y up).
         /// </summary>
         sealed class HeroFingers
         {
             const int FINGER = 1;
-            const int NONE = -1;
 
             readonly LobbyEntry entry;
-            readonly Action<LobbyEntry, int, Vector2, Vector2> begin;
-            readonly Action<LobbyEntry, Vector2, Vector2> move;
-            readonly FieldInfo dragId;
+            readonly HeroDrag drag;
+            readonly Action<LobbyEntry, float> turn;
 
             HeroFingers(LobbyEntry entry)
             {
                 this.entry = entry;
-                begin = ByName.Method<Action<LobbyEntry, int, Vector2, Vector2>>(typeof(LobbyEntry), "Begin",
-                    typeof(int), typeof(Vector2), typeof(Vector2));
-                move = ByName.Method<Action<LobbyEntry, Vector2, Vector2>>(typeof(LobbyEntry), "Move", typeof(Vector2), typeof(Vector2));
-                dragId = ByName.Field(typeof(LobbyEntry), "dragId", typeof(int));
+                drag = (HeroDrag)ByName.Field(typeof(LobbyEntry), "drag", typeof(HeroDrag)).GetValue(entry);
+                turn = ByName.Method<Action<LobbyEntry, float>>(typeof(LobbyEntry), "Turn", typeof(float));
             }
 
-            /// <summary>The handlers of the lobby's entry, or null (`why` says why) when there is no lobby or its
-            /// handlers are gone.</summary>
+            /// <summary>The drag of the lobby's entry, or null (`why` says why) when there is no lobby or its members are
+            /// gone.</summary>
             public static HeroFingers Reach(LobbyEntry entry, out string why)
             {
                 why = "";
@@ -253,19 +249,11 @@ namespace WolfArena.Tour.Tests
 
             static Vector2 ToScreen(Vector2 window) => new Vector2(window.x, Screen.height - window.y);
 
-            public void Down(Vector2 window) => begin(entry, FINGER, ToScreen(window), ScreenSize);
+            public void Down(Vector2 window) => drag.Down(entry.View, FINGER, ToScreen(window), ScreenSize);
 
-            public void Move(Vector2 window)
-            {
-                if ((int)dragId.GetValue(entry) == FINGER)
-                    move(entry, ToScreen(window), ScreenSize);
-            }
+            public void Move(Vector2 window) => turn(entry, drag.Move(FINGER, ToScreen(window)));
 
-            public void Up()
-            {
-                if ((int)dragId.GetValue(entry) == FINGER)
-                    dragId.SetValue(entry, NONE);
-            }
+            public void Up() => drag.Up(FINGER);
         }
 
         /// <summary>Name edit from the pencil; a long name ends in "..." inside the player card.</summary>

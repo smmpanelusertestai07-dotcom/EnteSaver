@@ -193,7 +193,7 @@ namespace WolfArena.Save
             "avatar", "emblem",            // profile picture: the emblem, a drawn one or an outfit's portrait (AvatarIds)
             "banner", "default",           // name card background (BANNERS)
             "signature", "",               // a line under the name: CleanName characters, SIGNATURE_MAX at most
-            "lobby_pose", "",              // WARDROBE > LOBBY POSE: a LOBBY_POSES clip, "" = a random gesture now and then
+            "lobby_pose", "",              // WARDROBE > LOBBY POSE: a LOBBY_POSES value, "" = the game's own (STAND TALL)
             "victory_pose", "",            // WARDROBE > VICTORY POSE: a VICTORY_POSES clip, "" = the game's own choice
             // Lifetime numbers of counted matches, like Fighter.stats: shots and hits per trigger pull, headshots = hits
             // with a head pellet, damage dealt in HP, time_played in seconds.
@@ -220,8 +220,11 @@ namespace WolfArena.Save
             // (rounds), "kills", "damage", "headshots", "t" (unix time)}]; a DUO / SQUAD match also keeps "size" (2 |
             // 4), "bots" (how many fighters were bots) and "with" (the friend on this player's team, "" when none).
             "history", NoItems());
-        /// The poses WARDROBE offers (CharacterModel clips; "" = random / the game's own choice).
-        public static readonly ReadOnlyCollection<string> LOBBY_POSES = Array.AsReadOnly(new[] { "", "lobby_hip", "lobby_shift", "lobby_look" });
+        /// The poses WARDROBE offers. LOBBY POSE: "" the game's own, STAND TALL (up to 1.13 "" was a random gesture now and
+        /// then), "random" a random gesture now and then, else a gesture clip (WardrobeRules.LobbyPoseClip). VICTORY POSE:
+        /// "" the game's own choice, else a clip. An unknown value reads as "". [sp-lineup] "random" as game.gd has it
+        /// since 1.14.
+        public static readonly ReadOnlyCollection<string> LOBBY_POSES = Array.AsReadOnly(new[] { "", "random", "lobby_hip", "lobby_shift", "lobby_look" });
         public static readonly ReadOnlyCollection<string> VICTORY_POSES = Array.AsReadOnly(new[] { "", "victory", "victory_pose" });
         /// Lifetime counters (whole numbers, 0..COUNTER_MAX) and the ones kept per mode (in "modes").
         public static readonly ReadOnlyCollection<string> PROFILE_COUNTERS = Array.AsReadOnly(new[] {

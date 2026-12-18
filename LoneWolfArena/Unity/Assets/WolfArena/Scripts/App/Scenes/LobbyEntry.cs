@@ -127,9 +127,13 @@ namespace WolfArena.App
         /// <summary>lobby.gd _input: a touch that starts in the drag zone (_in_drag_zone: WARDROBE's while it is open)
         /// with nothing open over the lobby (_modal_open) turns the hero as it moves (LobbyRules.TurnYaw), until it lifts;
         /// the mouse does the same in the editor (HeroDrag).</summary>
-        void Drag()
+        void Drag() => Turn(drag.Poll(View));
+
+        /// <summary>The hero turned by a drag `dx` pixels across (0: nothing). [sp-lineup] Apart from Drag, so the menus
+        /// tour's scripted finger, which Unity's Input never sees, turns him through the same code (MenusTour's
+        /// HeroFingers drives this entry's HeroDrag and calls this).</summary>
+        void Turn(float dx)
         {
-            float dx = drag.Poll(View);
             if (dx != 0f && Stage != null)
                 Stage.TurnHero(LobbyRules.TurnYaw(LobbyStage.HeroYaw, dx, Screen.width));
         }
