@@ -84,7 +84,7 @@ namespace WolfArena.UI
         string enemyId = "", peerId = "", peerName = "THE OPPONENT";
         Label paidLine;
         VisualElement paidGem;
-        DrawnElement paidFx;
+        Canvas2D paidFx;                // [sp-coins] F13: the trophy's canvas (PaidTrophy), drawn again every frame
         double paidAge, paidWonAt = -100.0;
 
         public int Page { get; private set; } = 1;
@@ -758,29 +758,47 @@ namespace WolfArena.UI
             Add(plate);
             var h = new UiBox(false) { Separation = 12 };
             plate.AddChild(h);
-            paidFx = new DrawnElement { name = "PaidTrophy" };
-            UiLayout.SetCustomMinimumSize(paidFx, new Vector2(34f, 34f));
-            paidFx.OnDraw = (ci, s) => DrawTrophy(ci, s, paidAge - paidWonAt);
-            h.AddChild(paidFx);
+            // [sp-coins] F13: PaidTrophy draws prize_banner.gd's draw_trophy (its glint every GLINT_S) and draw_burst (the
+            // diamonds of a prize won), PaidArt's ports; PaidGem is lobby_coins.gd gem_icon(30) (CoinsDraw.GemIcon)
+            VisualElement trophy = CoinsDraw.Drawn(34f, DrawPaidTrophy, "PaidTrophy");
+            UiLayout.SetSizeFlagsVertical(trophy, UiLayout.SIZE_FILL);
+            paidFx = trophy.Q<Canvas2D>();
+            h.AddChild(trophy);
             long fee = GV.Int(server.Paid.Get("fee", 0L));
-            var cap = UiKit.Label("PAID CHALLENGE  ·  ENTRY " + fee + " COINS", 16, UiKit.TEXT_DIM, "bold");
+            var cap = UiKit.Label(GStr.Format(PAID_CAPTION_FMT, fee), 16, UiKit.TEXT_DIM, "bold");      // [sp-coins] invariant
+            cap.style.unityTextAlign = TextAnchor.MiddleLeft;           // [sp-coins] vertical_alignment CENTER
+            UiLayout.SetSizeFlagsVertical(cap, UiLayout.SIZE_FILL);                                   // [sp-coins]
             h.AddChild(cap);
-            var gem = new DrawnElement { name = "PaidGem" };
-            UiLayout.SetCustomMinimumSize(gem, new Vector2(30f, 30f));
-            gem.OnDraw = (ci, s) => DrawGem(ci, s);
+            VisualElement gem = CoinsDraw.GemIcon(30f);                                               // [sp-coins]
+            gem.name = "PaidGem";
             UiLayout.SetVisible(gem, false);
             paidGem = gem;
             h.AddChild(gem);
             paidLine = UiKit.Ellipsis(UiKit.Label(ServerApi.WAITING_LINE, 22, UiKit.TEXT, "heavy"));
             paidLine.name = "PaidLine";
+            paidLine.style.unityTextAlign = TextAnchor.MiddleLeft;      // [sp-coins] vertical_alignment CENTER
             UiLayout.SetSizeFlagsHorizontal(paidLine, UiLayout.SIZE_EXPAND_FILL);
+            UiLayout.SetSizeFlagsVertical(paidLine, UiLayout.SIZE_FILL);                              // [sp-coins]
             h.AddChild(paidLine);
             bool invalid = GV.Truthy(result.Get("invalid", false));
             long mine = ResultsRules.PaidTeam(team && game != null ? game.TeamMatch : new GDict(), GV.Int(server.Paid.Get("team", -1L)));
             server.ReportResult(ServerApi.WinTeam(GV.Truthy(result.Get("won", false)), GV.Truthy(result.Get("draw", false)), invalid, mine), invalid, OnPaidLine);
         }
 
-        public static readonly Color GEM_BLUE = new Color(0.45f, 0.82f, 1f);
+        /// <summary>LobbyCoins.GEM_BLUE (CoinsDraw.GEM_BLUE): the outcome line of a prize won.</summary>
+        public static readonly Color GEM_BLUE = CoinsDraw.GEM_BLUE;
+
+        /// <summary>[sp-coins] F13, _build_paid's caption: "PAID CHALLENGE  ·  ENTRY %d COINS" with Server.paid's fee.</summary>
+        public const string PAID_CAPTION_FMT = "PAID CHALLENGE  \u00b7  ENTRY %d COINS";
+
+        /// <summary>[sp-coins] F13, _build_paid's trophy.draw: PrizeBanner.draw_trophy (30 high, its glint fmod(_paid_age,
+        /// GLINT_S)) and draw_burst (gems: the diamonds of a prize won, from the moment the line said it), at the centre.</summary>
+        void DrawPaidTrophy(ICanvas2D ci, Vector2 s)
+        {
+            Vector2 c = s * 0.5f;
+            PaidArt.DrawTrophy(ci, c, 30f, (float)PrizeBannerRules.Fmod(paidAge, PrizeBannerRules.GLINT_S));
+            PaidArt.DrawBurst(ci, c, (float)(paidAge - paidWonAt), true);
+        }
 
         /// <summary>_on_paid_line: the server's outcome line: a prize in the DIAMONDS' blue after our gem, grey for ENTRY LOST.</summary>
         public void OnPaidLine(string text)
@@ -798,49 +816,6 @@ namespace WolfArena.UI
             else if (text == "ENTRY LOST") col = UiKit.TEXT_DIM;
             if (paidGem != null) UiLayout.SetVisible(paidGem, won);
             paidLine.style.color = col;
-        }
-
-        static void DrawGem(PolyCanvas ci, Vector2 s)
-        {
-            var c = s * 0.5f;
-            float r = Mathf.Min(s.x, s.y) * 0.45f;
-            ci.DrawColoredPolygon(new[] { c + new Vector2(0f, -r), c + new Vector2(r * 0.8f, 0f), c + new Vector2(0f, r), c + new Vector2(-r * 0.8f, 0f) }, GEM_BLUE);
-            ci.DrawColoredPolygon(new[] { c + new Vector2(0f, -r), c + new Vector2(r * 0.8f, 0f), c, c + new Vector2(-r * 0.8f, 0f) }, new Color(0.8f, 0.95f, 1f, 0.55f));
-        }
-
-        // The prize trophy (a small gold cup) and, for a win, a short burst of diamonds round it.
-        readonly Vector2[] trophyCup = new Vector2[4], trophyStem = new Vector2[4], trophyFoot = new Vector2[4], trophyGem = new Vector2[4];
-
-        static void Quad(Vector2[] q, Vector2 c, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3)
-        {
-            q[0] = c + new Vector2(x0, y0);
-            q[1] = c + new Vector2(x1, y1);
-            q[2] = c + new Vector2(x2, y2);
-            q[3] = c + new Vector2(x3, y3);
-        }
-
-        void DrawTrophy(PolyCanvas ci, Vector2 s, double sinceWon)
-        {
-            var c = s * 0.5f;
-            var gold = UiKit.ACCENT;
-            Quad(trophyCup, c, -9f, -11f, 9f, -11f, 6f, 3f, -6f, 3f);
-            ci.DrawColoredPolygon(trophyCup, gold);
-            Quad(trophyStem, c, -2f, 3f, 2f, 3f, 2f, 9f, -2f, 9f);
-            ci.DrawColoredPolygon(trophyStem, gold);
-            Quad(trophyFoot, c, -7f, 9f, 7f, 9f, 7f, 12f, -7f, 12f);
-            ci.DrawColoredPolygon(trophyFoot, UiKit.ACCENT_EDGE);
-            if (sinceWon >= 0.0 && sinceWon < 1.2)
-            {
-                float k = (float)(sinceWon / 1.2);
-                for (int i = 0; i < 8; i++)
-                {
-                    float a = Mathf.PI * 2f * i / 8f;
-                    var p = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (10f + 26f * k);
-                    float r = 3f * (1f - k);
-                    Quad(trophyGem, p, 0f, -r, r, 0f, 0f, r, -r, 0f);
-                    ci.DrawColoredPolygon(trophyGem, UiColor.WithAlpha(GEM_BLUE, 1f - k));
-                }
-            }
         }
 
         // ---------------------------------------------------------------------------------------------- drawing and time
@@ -996,7 +971,7 @@ namespace WolfArena.UI
             if (paidFx != null)
             {
                 paidAge += delta;
-                paidFx.MarkDirtyRepaint();
+                paidFx.QueueRedraw();
             }
             StepIntro();
             StepXp();
