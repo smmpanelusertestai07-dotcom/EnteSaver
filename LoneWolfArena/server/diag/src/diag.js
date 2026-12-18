@@ -76,8 +76,15 @@ function listOf(v, n, max) {
 // A frame that is an exception's line, not a place in the code (audit D5): "Type: message",
 // "Caused by: ...", "---> Inner: ...", "--- End of ... ---", "Rethrow as ...". Its message can hold
 // anything (a name, a number the player typed) and frames get only the code rules of the scrub
-// (scrubCode), so such a frame is dropped, never stored.
-const EXCEPTION_LINE = /^\s*(?:-{2,}|Caused by\b|Rethrow as\b|[A-Za-z_][A-Za-z0-9_.`+<>[\],]*:(?:\s|$))/;
+// (scrubCode), so such a frame is dropped, never stored. Type: a name as Java, Kotlin and C# write
+// one, its parts joined by "." (and by "$" for an inner class:
+// android.view.WindowManager$BadTokenException), with C#'s ` + < > [ ] , of generic and nested
+// types. Its characters are Java's (Character.isJavaIdentifierStart and isJavaIdentifierPart),
+// which take in Kotlin's and C#'s: it starts with a letter of any script (L), a letter number (Nl),
+// a currency sign (Sc: "$" among them) or a connector (Pc: "_"), and may go on with those, digits
+// (Nd), combining marks (Mn, Mc) and format characters (Cf).
+const EXCEPTION_LINE =
+  /^\s*(?:-{2,}|Caused by\b|Rethrow as\b|[\p{L}\p{Nl}\p{Sc}\p{Pc}][\p{L}\p{Nl}\p{Sc}\p{Pc}\p{Nd}\p{Mn}\p{Mc}\p{Cf}.`+<>[\],]*:(?:\s|$))/u;
 export const isExceptionLine = (s) => EXCEPTION_LINE.test(s);
 
 // The report a body holds, its strings scrubbed and cut to their sizes again (a mark can be a
