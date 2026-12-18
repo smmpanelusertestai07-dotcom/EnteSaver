@@ -180,10 +180,12 @@ export async function buy(cx) {
   const oid = 'WA' + randomHex(12).toUpperCase();
   const vkey = randomHex(16);
   const until = Date.now() + BUY_WAIT; // (both calls together)
+  // (remark1: a random word of this order alone, money v3 B8: TranzUPI is never told the player's
+  // account id; the order id is what the owner looks up in ORDERS)
   const j = await gateway(
     cx.env,
     '/api/create-order',
-    { amount: pack.inr, order_id: oid, redirect_url: SELF_URL + '/v1/pay/done', remark1: acct.id, remark2: pack.id, verify_key: vkey },
+    { amount: pack.inr, order_id: oid, redirect_url: SELF_URL + '/v1/pay/done', remark1: randomHex(16), remark2: pack.id, verify_key: vkey },
     BUY_WAIT
   );
   const url = String(j?.result?.payment_url || '');

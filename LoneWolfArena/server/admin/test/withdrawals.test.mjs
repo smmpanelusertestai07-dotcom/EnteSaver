@@ -257,7 +257,7 @@ describe('PAID and REJECT', () => {
     const [row] = logRows(env, 'withdrawal_paid');
     assert.deepEqual([row.user, row.target, row.reason, row.at], ['owner', wid, 'UTR 412233445566', T0 + MIN]);
     assert.deepEqual(row.detail, {
-      player: p.id, name: 'PAYME', upi: 'player@okaxis', amount: 100, state: { before: 'requested', after: 'paid' }, back_to: null, winning: null,
+      player: p.id, name: 'PAYME', upi: 'pl***@okaxis', amount: 100, state: { before: 'requested', after: 'paid' }, back_to: null, winning: null,
     });
     const without = await requester(env, 'NONOTE');
     assert.equal((await answer(b, without.wid, 'paid')).body.state, 'paid', 'the note may be left out');
@@ -288,7 +288,7 @@ describe('PAID and REJECT', () => {
     ]);
     const [row] = logRows(env, 'withdrawal_rejected');
     assert.deepEqual(row.detail, {
-      player: p.id, name: 'REJECTME', upi: 'player@okaxis', amount: 100, state: { before: 'requested', after: 'rejected' },
+      player: p.id, name: 'REJECTME', upi: 'pl***@okaxis', amount: 100, state: { before: 'requested', after: 'rejected' },
       back_to: p.id, winning: { before: 50, after: 150 },
     });
     assert.equal(row.reason, 'UPI ID not found');
@@ -479,7 +479,7 @@ describe('CLAIM: "I am paying this one now", before paying', () => {
     assert.deepEqual(requestRow(env, wid), { state: 'requested', by: '', note: '', done_at: 0, claimed_at: T0 + 60 * MIN, claimed_by: 'owner' });
     const [row] = logRows(env, 'withdrawal_claimed');
     assert.deepEqual([row.user, row.target, row.reason, row.at], ['owner', wid, '', T0 + 60 * MIN]);
-    assert.deepEqual(row.detail, { player: p.id, name: 'CLAIMME', upi: 'player@okaxis', amount: 100, until: { before: T0 + WITHDRAW_WAIT, after: T0 + WITHDRAW_WAIT } });
+    assert.deepEqual(row.detail, { player: p.id, name: 'CLAIMME', upi: 'pl***@okaxis', amount: 100, until: { before: T0 + WITHDRAW_WAIT, after: T0 + WITHDRAW_WAIT } });
     // the same op again (the answer was lost): the same answer, nothing more
     assert.deepEqual((await claimCall(b, wid, op)).body, { ...r.body, again: true });
     assert.equal(logRows(env, 'withdrawal_claimed').length, 1);
@@ -862,7 +862,7 @@ describe('BOUNCED: the bank returned the payment of a paid request', () => {
     const [row] = logRows(env, 'withdrawal_bounced');
     assert.deepEqual([row.user, row.target, row.reason, row.at], ['owner', wid, 'UPI account closed', T0 + 61 * MIN]);
     assert.deepEqual(row.detail, {
-      player: p.id, name: 'BOUNCEME', upi: 'player@okaxis', amount: 100, paid: { by: 'owner', at: T0 + MIN, note: 'UTR 777' },
+      player: p.id, name: 'BOUNCEME', upi: 'pl***@okaxis', amount: 100, paid: { by: 'owner', at: T0 + MIN, note: 'UTR 777' },
       state: { before: 'paid', after: 'rejected' }, back_to: p.id, winning: { before: paidWallet.win_coins, after: paidWallet.win_coins + 100 },
     });
     // the player reads it (every game shows a rejected request and its note)
@@ -978,5 +978,22 @@ describe('BOUNCED: the bank returned the payment of a paid request', () => {
     assert.equal(logRows(env, 'withdrawal_bounced').length, 0);
     assert.equal(q1(env, 'SELECT state FROM withdrawals WHERE wid = ?', wid).state, 'paid');
     assert.equal((await new (b.constructor)(env).post('withdrawals/bounced', { wid, op: newOp() })).status, 401);
+  });
+});
+
+describe('the AUDIT LOG keeps no whole UPI ID (money v3 B8)', () => {
+  test('PAID, REJECT and BOUNCED write it masked (2 characters, ***@, the handle); the request keeps it whole to be paid', async () => {
+    const env = freshEnv();
+    const b = await loggedIn(env);
+    const paid = await requester(env, 'MASKPAID', { upi: 'ab.c-d_9@okicici' });
+    const rejected = await requester(env, 'MASKREJ', { upi: 'zz@ybl' });
+    assert.equal((await answer(b, paid.wid, 'paid', 'UTR 5')).status, 200);
+    assert.equal((await answer(b, rejected.wid, 'rejected', 'wrong ID')).status, 200);
+    clock.add(MIN);
+    assert.equal((await bouncedCall(b, paid.wid, 'UPI account closed')).status, 200);
+    assert.deepEqual(['withdrawal_paid', 'withdrawal_rejected', 'withdrawal_bounced'].map((a) => logRows(env, a)[0].detail.upi), ['ab***@okicici', 'zz***@ybl', 'ab***@okicici']);
+    assert.equal(q1(env, "SELECT COUNT(*) AS n FROM admin_log WHERE detail LIKE '%ab.c-d_9%' OR detail LIKE '%zz@ybl%'").n, 0);
+    assert.deepEqual(q(env, 'SELECT upi FROM withdrawals ORDER BY created, wid').map((r) => r.upi).sort(), ['ab.c-d_9@okicici', 'zz@ybl']);
+    audit(env);
   });
 });

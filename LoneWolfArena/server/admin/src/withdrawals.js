@@ -9,7 +9,7 @@
 // only from the admin who claimed it. BOUNCED gives back the diamonds of a paid request whose
 // payment the bank returned (bounced below).
 import { HttpError, ok } from './http.js';
-import { GATED, HOME, NEW_OP, PAGE, UPI_SHOWN, WID_RE, bad, change, cursorOf, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
+import { GATED, HOME, NEW_OP, PAGE, UPI_MASKED, UPI_SHOWN, WID_RE, bad, change, cursorOf, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { Where } from './books.js';
 import { CLAIM_WAIT, DAY, WITHDRAW_WAIT } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
@@ -175,7 +175,7 @@ export async function claim(cx) {
     db,
     [
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
-        SELECT ?3, ?4, 'withdrawal_claimed', w.wid, json_object('player', w.pid, 'name', a.name, 'upi', w.upi, 'amount', w.amount,
+        SELECT ?3, ?4, 'withdrawal_claimed', w.wid, json_object('player', w.pid, 'name', a.name, 'upi', ${UPI_MASKED('w.upi')}, 'amount', w.amount,
             'until', json_object('before', ${UNTIL_SQL}, 'after', CASE WHEN w.auto_return = 1 THEN max(${UNTIL_SQL}, ?3 + ?7) ELSE 0 END)), '', ?1, ?2
         FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid
         WHERE w.wid = ?5 AND w.state = 'requested' AND (w.claimed_at = 0 OR w.claimed_at <= ?3 - ?7) AND ${NEW_OP}`, P),
@@ -227,7 +227,7 @@ export async function answer(cx) {
         FROM withdrawals w LEFT JOIN accounts h ON h.id = ${home} WHERE w.wid = ?5`, P),
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
         SELECT ?3, ?4, CASE ?6 WHEN 'paid' THEN 'withdrawal_paid' ELSE 'withdrawal_rejected' END, w.wid,
-            json_object('player', w.pid, 'name', a.name, 'upi', w.upi, 'amount', w.amount,
+            json_object('player', w.pid, 'name', a.name, 'upi', ${UPI_MASKED('w.upi')}, 'amount', w.amount,
               'state', json_object('before', w.state, 'after', ?6),
               'back_to', CASE WHEN ${BACK} THEN h.id END,
               'winning', CASE WHEN ${BACK} THEN json_object('before', h.win_coins, 'after', h.win_coins + w.amount) END), ?7, ?1, ?2
@@ -304,7 +304,7 @@ export async function bounced(cx) {
         FROM withdrawals w LEFT JOIN accounts h ON h.id = ${home} WHERE w.wid = ?5`, P),
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
         SELECT ?3, ?4, 'withdrawal_bounced', w.wid,
-            json_object('player', w.pid, 'name', a.name, 'upi', w.upi, 'amount', w.amount,
+            json_object('player', w.pid, 'name', a.name, 'upi', ${UPI_MASKED('w.upi')}, 'amount', w.amount,
               'paid', json_object('by', w.by, 'at', w.done_at, 'note', w.note),
               'state', json_object('before', w.state, 'after', 'rejected'),
               'back_to', h.id, 'winning', json_object('before', h.win_coins, 'after', h.win_coins + w.amount)), ?6, ?1, ?2

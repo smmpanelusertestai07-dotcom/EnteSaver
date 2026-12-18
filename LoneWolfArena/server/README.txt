@@ -422,6 +422,12 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
       in this life of the account, in any case). COLLUSION_RULES {same_loser, gift_loser, free_pct,
       free_min, new_upi}: any of them, whole numbers, 0 = that mark off; a field out of range keeps
       its default and the log names it once. No IP address or device is stored for them.
+    THE AUDIT LOG keeps a UPI ID masked (B8; admin/src/db.js UPI_MASKED): the first 2 characters,
+      "***@" and the bank's handle ("pl***@okaxis") in the rows of CLAIM, PAID, REJECT and BOUNCED
+      (rows written before this deploy keep what they have). The withdrawal itself keeps the
+      whole ID: the owner pays to it.
+  WA-API (B8): a coin order tells TranzUPI a random word of that order alone as remark1, no longer
+    the player's account id (src/pay.js buy); the order id is what the owner looks up in ORDERS.
 
 ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
