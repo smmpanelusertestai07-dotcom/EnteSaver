@@ -209,9 +209,11 @@ func run(at: Node) -> int:
 		"the fee question says the fee once (its head), the prize pool in diamonds, then what happens to the fees")
 	await at.shot("s12_fee_question")
 	lobby.dialogs.close_modal()
-	# the match's PRIZE banner (a 2 vs 2 paid challenge: PRIZE 40 EACH)
+	# the match's PRIZE banner (a 2 vs 2 paid challenge: PRIZE 40 EACH). Bound as if its room's match
+	# had started here: G1 keeps such a challenge through this bot match (one started and not bound,
+	# with no room, is forgotten at once: _forget_unplayed), and the bot match still shows no banner.
 	Server.paid = {"tid": "t3", "role": "player", "fee": 20, "size": 2, "players": 4, "code": "1", "started": true, "team": 0,
-		"started_ms": Time.get_ticks_msec(), "beat_over": true}
+		"started_ms": Time.get_ticks_msec(), "beat_over": true, "bound": true}
 	Game.settings.difficulty = 0
 	Game.goto_arena()
 	await at.wait(3.0)
@@ -221,7 +223,8 @@ func run(at: Node) -> int:
 		(panels as Control).visible = false        # (the weapon pick closed: the banner in the open)
 	await at.wait(1.0)
 	var banner := get_tree().current_scene.find_child("PrizeBanner", true, false) as PrizeBanner
-	_check(banner != null and not banner.visible, "a match against the bot never shows the PRIZE banner, a paid challenge started or not (G1)")
+	_check(banner != null and not banner.visible and bool(Server.paid.get("bound", false)),
+		"a match against the bot never shows the PRIZE banner, also while a bound paid challenge is held (G1)")
 	if banner:
 		banner.force = true                        # (the picture: the banner as the paid room's own match shows it)
 		banner.info = PrizeBanner.numbers(Server.paid)
@@ -364,11 +367,15 @@ func _fits(c: Control) -> bool:
 	return ok
 
 
-## Waits until `cond` holds, `limit` seconds at most.
+## Waits until `cond` holds, `limit` seconds of the game's own time at most: the fake server's
+## answers (_slow) and the pages' polls run on that time, which falls behind the clock when frames
+## come slowly (a loaded machine: under 10 a second, project.godot's physics_ticks_per_second over
+## its max_physics_steps_per_frame).
 func _until(cond: Callable, limit: float) -> void:
-	var t0 := Time.get_ticks_msec()
-	while not cond.call() and Time.get_ticks_msec() - t0 < int(limit * 1000.0):
+	var t := 0.0
+	while not cond.call() and t < limit:
 		await _at.wait(0.2)
+		t += 0.2
 
 
 func _tap(c: Control) -> void:
