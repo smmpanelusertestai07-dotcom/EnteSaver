@@ -182,5 +182,61 @@ namespace WolfArena.Core.Tests
             // release mode's build): the Server tests check that no run of theirs has it.
             Assert.That(BuildInfo.LiveWritesDefine, Is.EqualTo("WA_LIVE_WRITES"));
         }
+
+        // THE LIVE-TEST BUILD (sp-release): its define, its marker, and the test accounts it may carry
+
+        const string A = "0123456789abcdef0123456789abcdef";
+        const string B = "fedcba9876543210fedcba9876543210";
+        const string C = "00000000000000000000000000000000";
+        const string D = "ffffffffffffffffffffffffffffffff";
+
+        [Test]
+        public void TheLiveTestBuildIsOneDefineAndAMarker()
+        {
+            Assert.That(BuildInfo.LiveTestDefine, Is.EqualTo("WA_LIVE_TEST"));
+            Assert.That(BuildInfo.LiveTestDefine, Is.Not.EqualTo(BuildInfo.LiveWritesDefine));
+            Assert.That(BuildInfo.LiveTestSuffix, Is.EqualTo("-LIVETEST"), "what wa-dl's pack step looks for, and Tools/build_apk.sh");
+            Assert.That(BuildInfo.LiveTestBanner, Is.EqualTo("TEST BUILD - NOT FOR PLAYERS"));
+            Assert.That(BuildInfo.LiveTestAccountsResource, Is.EqualTo("LiveTestAccounts"), "Tools/check_project.py's LIVE_TEST_ACCOUNTS");
+            Assert.That(BuildInfo.LiveTestMaxAccounts, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void AnAccountIdIs32LowerCaseHexDigits()
+        {
+            foreach (string id in new[] { A, B, C, D })
+                Assert.That(BuildInfo.IsAccountId(id), Is.True, id);
+            foreach (string id in new[] { null, "", A.Substring(1), A + "0", "0123456789ABCDEF0123456789abcdef", "0123456789abcdef0123456789abcdeg",
+                         " " + A.Substring(1), "0123456789abcdef-123456789abcdef", "\u0660123456789abcdef0123456789abcdef" })
+                Assert.That(BuildInfo.IsAccountId(id), Is.False, id ?? "null");
+        }
+
+        [Test]
+        public void ALiveTestBuildNamesOneToFourTestAccounts()
+        {
+            Assert.That(BuildInfo.LiveTestAccountsProblem(A, out string[] ids), Is.Null);
+            Assert.That(ids, Is.EqualTo(new[] { A }));
+            Assert.That(BuildInfo.LiveTestAccountsProblem(A + "," + B, out ids), Is.Null);
+            Assert.That(ids, Is.EqualTo(new[] { A, B }));
+            Assert.That(BuildInfo.LiveTestAccountsProblem(" " + B + "\r\n" + A + "\t,\n", out ids), Is.Null, "commas, spaces, tabs, line breaks");
+            Assert.That(ids, Is.EqualTo(new[] { B, A }), "in their order");
+            Assert.That(BuildInfo.LiveTestAccountsProblem(A + "," + A + "," + B, out ids), Is.Null);
+            Assert.That(ids, Is.EqualTo(new[] { A, B }), "one named twice counts once");
+            Assert.That(BuildInfo.LiveTestAccountsProblem(string.Join(",", A, B, C, D), out ids), Is.Null);
+            Assert.That(ids, Has.Length.EqualTo(4));
+
+            Assert.That(BuildInfo.LiveTestAccountsProblem(string.Join(",", A, B, C, D, "1111111111111111111111111111111a"), out ids),
+                Is.EqualTo("a live-test build names 1 to 4 test accounts, not 5"));
+            Assert.That(ids, Is.Empty);
+            foreach (string none in new[] { null, "", " ", ",,", "\n" })
+            {
+                Assert.That(BuildInfo.LiveTestAccountsProblem(none, out ids), Is.EqualTo("a live-test build names 1 to 4 test accounts, not 0"));
+                Assert.That(ids, Is.Empty);
+            }
+            Assert.That(BuildInfo.LiveTestAccountsProblem(A + ",0123456789ABCDEF0123456789abcdef", out ids),
+                Is.EqualTo("not an account id (32 lower-case hex digits): 0123456789ABCDEF0123456789abcdef"));
+            Assert.That(ids, Is.Empty, "one bad id: none");
+            Assert.That(BuildInfo.LiveTestAccountsProblem(A + ";" + B, out ids), Does.StartWith("not an account id"), "a semicolon is no separator");
+        }
     }
 }

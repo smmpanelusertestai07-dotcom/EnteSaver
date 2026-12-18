@@ -131,6 +131,7 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
     uwrun setup <worktree>           re-applies ProjectSetup (player, quality, URP, services) and copies
                                      ProjectSettings and the assets it made back into the worktree
     Tools/build_apk.sh [--release --version-code <n> --version-name <x.y.z>] <worktree> <out.apk>
+    Tools/build_apk.sh --live-test --accounts <id>[,<id>...] <worktree> <out>-LIVETEST.apk
                                      the integrator's build and its checks (signer, package, ABIs,
                                      alignment, permissions, manifest, every Java package and native
                                      library named in Licences.txt; never a fast test APK: WA_FAST is
@@ -142,10 +143,14 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
                                      with the given versionCode and version name (THE ONE RELEASE SWITCH,
                                      RELEASE BUILD): the game's keys go into the build slot only, Unity
                                      builds with the debug key, then apksigner re-signs with the game's
-                                     key, read at build time from its file (never by Unity or Gradle)
+                                     key, read at build time from its file (never by Unity or Gradle).
+                                     --live-test makes THE LIVE-TEST BUILD (LIVE-TEST BUILD, below)
     UW_ENV=<env.sh> Tools/test_build_apk.sh [debug.apk]
                                      build_apk.sh's tests with a throwaway key on a debug APK from
                                      `uwrun apk` (seconds, no Unity): after any change to build_apk.sh
+    bash Tools/test_build_apk_args.sh
+                                     the command lines build_apk.sh takes and refuses (its release and
+                                     live-test options; a second, nothing built): with the one above
     UW_ENV=<env.sh> bash Tools/test_release_fence.sh
                                      the release fence end to end with stand-in keys (RELEASE BUILD; 10 to
                                      30 minutes, in the background): before the first release build
@@ -515,6 +520,30 @@ RELEASE BUILD (PLAN 2.11, the release fence: the integrator's, for the switch-ov
   Gradle home, the worktree, Unity's folders, its per-user folders and the temporary folders for every
   stand-in value (in every file written since they were made: as text, as UTF-16 and inside zip and gzip
   files).
+
+LIVE-TEST BUILD (plan S28: the integrator's alone, for the first online test on Cloudflare; the sp-release lane)
+  One marked TEST APK that may talk to the live wa-api within Scripts/Server/LiveTestBuild.cs's rules: signing
+  in, the lobby's reads and a custom room's ticket (code "new" or six digits, or a leave); never money, a paid
+  room, a quick match (the public queue), a restore copy or a report; only from the test accounts the build
+  names (any other phone sends nothing but GET /v1/status, and its banner says why); its money parts read as
+  switched off whatever the server says, so they stay hidden; the relay and crash reports stay off. Only
+      UW_ENV=<env.sh> Tools/build_apk.sh --live-test --accounts <id>[,<id>...] <worktree> <out>-LIVETEST.apk
+  makes one: 1 to 4 account ids (32 lower-case hex digits each: the phones' own accounts, which Settings,
+  ACCOUNT, COPY copies, and which the banner of a live-test build shows for a phone it does not name), never
+  with --release, never a fast or goldens APK. build_apk.sh hands the list to `uwrun apk` alone
+  (UW_LIVE_TEST_ACCOUNTS; refused by every other uwrun command and from the environment or env.sh), which
+  gives it to Unity as WA_LIVE_TEST_ACCOUNTS for that build; the release mode (Scripts/Editor/ReleaseMode.cs)
+  then makes the test app (com.lonewolf.arena.unity, Unity's debug key, BuildInfo.UnityVersionCode) with the
+  version name BuildInfo.UnityVersionName + "-LIVETEST", the define WA_LIVE_TEST (BuildInfo.LiveTestDefine,
+  the only thing that turns ServerConfig.LiveTest on; never with WA_LIVE_WRITES) and the file
+  Assets/WolfArena/Resources/LiveTestAccounts.txt, for that build alone (taken away after it, however it
+  ends; check_project.py refuses the file in a worktree). build_apk.sh checks that the APK's version name
+  ends in -LIVETEST (and no other build's holds LIVETEST). At its start the build writes one line to the
+  log ("WolfArena: TEST BUILD - NOT FOR PLAYERS (<version>): ..."; App/LiveTestStart.cs), shows the banner
+  TEST BUILD - NOT FOR PLAYERS on every screen (App/LiveTestBanner.cs), and the login's version label ends
+  in -LIVETEST. Never give such an APK to a player or put it on the download site (wa-dl's pack step should
+  refuse a version name that ends in -LIVETEST): install it over the Unity test app on the test phones
+  only (their accounts stay), and delete it after the test.
 
 RULES IN SHORT
   - Work only in your own worktree and change files only under LoneWolfArena/Unity/. Never push: the

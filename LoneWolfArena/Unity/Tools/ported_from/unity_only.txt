@@ -171,6 +171,20 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   Tools/check_project.py live_test_switch_problems and ProjectSetup.Check refuse the define anywhere in the project.
   Tests: Tests/Server/LiveTestBuildTests.cs, Dotnet/WolfArena.LiveTestBuild.Tests (the gates with the define),
   Tests/Editor/ReleaseModeTests (HoldsDefine), Tools/test_check_project.py (LiveTestSwitch).
+  THE LIVE-TEST BUILD, how it is made and marked (the same lane): Tools/build_apk.sh --live-test --accounts <ids>,
+  the only way to ask for it (refused with --release, with the accounts from the environment or env.sh, and for an
+  out file not named *-LIVETEST.apk; the finished APK's version name must end in -LIVETEST: check_live_test_marker);
+  Tools/uwrun.sh (UW_LIVE_TEST_ACCOUNTS for `uwrun apk` alone, given to Unity as WA_LIVE_TEST_ACCOUNTS; never with
+  the goldens APK, a fast APK or the release keys); Scripts/Editor/ReleaseMode.cs (its plan: the test app's package
+  and code, the version name with BuildInfo.LiveTestSuffix, the define, Assets/WolfArena/Resources/LiveTestAccounts.txt
+  for that build alone), BuildTools (passes the variable on); Scripts/Core/BuildInfo.cs (IsAccountId,
+  LiveTestAccountsProblem, LiveTestBanner, LiveTestAccountsResource); LiveTestBuild (Begin, BannerText, Label);
+  Scripts/App/LiveTestStart.cs (at the start: the accounts the build carries, one log line) and
+  Scripts/App/LiveTestBanner.cs (TEST BUILD - NOT FOR PLAYERS on every screen, the plain words for another
+  account); the login's version label (LiveTestBuild.Label). check_project.py refuses the accounts file in the
+  project. Tests: Tests/Core/BuildInfoTests.cs, Tests/Server/LiveTestBuildTests.cs, Tests/Editor/ReleaseModeTests.cs,
+  Tests/App/LiveTestBannerTests.cs, Dotnet/WolfArena.LiveTestBuild.Tests, Tools/test_build_apk_args.sh (a step of
+  Tools/ci_unity_free.sh), Tools/test_uwrun.sh, Tools/test_check_project.py.
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone setting or system service): the phone's life
   Lane sp-mobile. Scripts/Core/Mobile/PhoneLife.cs (engine-free: IPhoneLife, the app paused and back with the time
   away by the phone's clock since boot, the focus, the network as NetSample, a phone call, the heat, a new audio

@@ -77,5 +77,15 @@ namespace WolfArena.LiveTestBuild.Tests
             Assert.That(api.Feature("direct_strangers"), Is.True, "not a money part: the server's");
             Assert.That(RoomTexts.PaidCallsOn(ServerApi.BASE_URL), Is.False, "the paid rooms stay hidden");
         }
+
+        [Test]
+        public void ItsVersionLabelCarriesTheMarker()
+        {
+            // (the login's label: "v" + LiveTestBuild.Label(BuildInfo.Version); the APK's version name gets the same end from
+            // the release mode, and wa-dl's pack step refuses a version name with it)
+            Assert.That(WolfArena.Server.LiveTestBuild.Label(BuildInfo.Version), Is.EqualTo("1.14.1-LIVETEST"));
+            Assert.That(WolfArena.Server.LiveTestBuild.Label(BuildInfo.Version), Does.EndWith(BuildInfo.LiveTestSuffix));
+            Assert.That(BuildInfo.Version, Is.EqualTo("1.14.1"), "what the game reports to the server does not change");
+        }
     }
 }

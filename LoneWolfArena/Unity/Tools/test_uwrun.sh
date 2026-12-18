@@ -65,6 +65,10 @@
 #    of ended runs that nobody can reach (an older one on the pipe, no compile on it), its own too, never the
 #    newest, one with a compile on it, one of a run that still runs or of another slot folder; a run that waits for
 #    memory stops them too, and says so;
+#  - THE LIVE-TEST BUILD (sp-release; UW_LIVE_TEST_ACCOUNTS, from Tools/build_apk.sh --live-test): `uwrun apk` of the
+#    game gives the accounts to that build's Editor alone, as WA_LIVE_TEST_ACCOUNTS (a caller's own reaches no
+#    Editor); every other command, the goldens APK, a fast test APK, a release and accounts not of the form are
+#    refused (exit 2) before any Editor starts;
 #  - the Unity CLI's access token, in the Editor's log, stays out of the log uwrun keeps in the worktree.
 # Exit code 0: all passed; 1: a check failed (each printed); 3: no temporary folder.
 set -uo pipefail
@@ -167,6 +171,8 @@ done
 [ -n "${FAKE_ENV_SEEN:-}" ] && echo "server=${LW_SERVER_URL-unset} relay=${LW_MQTT_URL-unset}" > "$FAKE_ENV_SEEN"
 # (with FAKE_CODE_SEEN: the server's code this Editor is given, "unset" for none) [sp-release]
 [ -n "${FAKE_CODE_SEEN:-}" ] && echo "code=${LW_SERVER_CODE-unset}" > "$FAKE_CODE_SEEN"
+# (with FAKE_LIVE_SEEN: the live-test build's accounts this Editor is given, "unset" for none) [sp-release]
+[ -n "${FAKE_LIVE_SEEN:-}" ] && echo "livetest=${WA_LIVE_TEST_ACCOUNTS-unset}" > "$FAKE_LIVE_SEEN"
 [ -n "${FAKE_ARGS_SEEN:-}" ] && printf 'args: %s heap=%s\nfast=%s\n' "$all" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" >> "$FAKE_ARGS_SEEN"
 {
   echo "stand-in editor for $proj"
@@ -278,6 +284,7 @@ done
 # (with FAKE_ENV_SEEN: the game's server and relay as the build sees them, as the Editor stand-in records them)
 [ -n "${FAKE_ENV_SEEN:-}" ] && echo "server=${LW_SERVER_URL-unset} relay=${LW_MQTT_URL-unset}" > "$FAKE_ENV_SEEN"
 [ -n "${FAKE_CODE_SEEN:-}" ] && echo "code=${LW_SERVER_CODE-unset}" > "$FAKE_CODE_SEEN"
+[ -n "${FAKE_LIVE_SEEN:-}" ] && echo "livetest=${WA_LIVE_TEST_ACCOUNTS-unset}" > "$FAKE_LIVE_SEEN"
 [ -n "${FAKE_CLI_ARGS_SEEN:-}" ] && printf 'args=%s heap=%s\nfast=%s\n' "$cliargs" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" \
   > "$FAKE_CLI_ARGS_SEEN"
 # (as the real Editor logs the command line the CLI gave it: an argument a line, the access token among them)
@@ -1657,6 +1664,56 @@ mem_is 16000
 for p in $(cat "$PIDS"); do kill "$p" 2> /dev/null; done
 check "nothing of the compiler servers' runs is left" both_none_left
 check "the slots are free after them" bash -c 'flock -n "$0" true && flock -n "$1" true' "$T/slots/1.lock" "$T/slots/2.lock"
+
+
+# 18. THE LIVE-TEST BUILD (sp-release; UW_LIVE_TEST_ACCOUNTS, from Tools/build_apk.sh --live-test --accounts). uwrun
+#     apk of the game gives the accounts to that build's Editor alone, as WA_LIVE_TEST_ACCOUNTS (a caller's own never
+#     reaches an Editor); every other command, the goldens APK, a fast test APK, a release and accounts not of the
+#     form (1 to 4 ids of 32 lower-case hex digits, joined by commas) are refused before any build.
+A1=0123456789abcdef0123456789abcdef
+A2=fedcba9876543210fedcba9876543210
+package_is com.lonewolf.arena.unity
+rm -f "$T/live.seen" "$T/out/live.apk" "$RUNLOG"
+out="$(UW_LIVE_TEST_ACCOUNTS="$A1,$A2" FAKE_LIVE_SEEN="$T/live.seen" bash "$UWRUN" apk "$T/wt" "$T/out/live.apk" 2>&1)"
+rc=$?
+check "uwrun apk with UW_LIVE_TEST_ACCOUNTS builds the live-test APK" bash -c '[ "$0" = 0 ] && test -s "$1"' "$rc" "$T/out/live.apk"
+check "  its Editor got the accounts as WA_LIVE_TEST_ACCOUNTS" grep -qxF "livetest=$A1,$A2" "$T/live.seen"
+check "  and says it is one" grep -qF ", live-test build: TEST BUILD - NOT FOR PLAYERS); log: " <<< "$out"
+check "  its kind in the run log" grep -qE " start pid=[0-9]+ cmd=apk kind=livetest slot=1 " "$RUNLOG"
+rm -f "$T/live.seen"
+out="$(WA_LIVE_TEST_ACCOUNTS="$A1" FAKE_LIVE_SEEN="$T/live.seen" bash "$UWRUN" apk "$T/wt" "$T/out/game.apk" 2>&1)"
+check "a caller's WA_LIVE_TEST_ACCOUNTS never reaches a build's Editor" \
+  bash -c 'grep -q "apk OK" <<< "$0" && grep -qxF "livetest=unset" "$1" && ! grep -q "live-test build" <<< "$0"' "$out" "$T/live.seen"
+rm -f "$T/live.seen"
+out="$(WA_LIVE_TEST_ACCOUNTS="$A1" FAKE_LIVE_SEEN="$T/live.seen" bash "$UWRUN" test "$T/wt" 2>&1)"
+check "  nor a test run's" grep -qxF "livetest=unset" "$T/live.seen"
+refused_live() {  # <message> <accounts> <uwrun arguments...>: exit 2 with the message, no Editor, the slot free
+  local msg="$1" accounts="$2" rc
+  shift 2
+  rm -f "$T/live.seen"
+  out="$(UW_LIVE_TEST_ACCOUNTS="$accounts" FAKE_LIVE_SEEN="$T/live.seen" bash "$UWRUN" "$@" 2>&1)"
+  rc=$?
+  [ "$rc" = 2 ] && grep -qF -- "$msg" <<< "$out" && [ ! -e "$T/live.seen" ] && lock_free
+}
+for c in compile test setup status; do
+  args=("$T/wt")
+  [ "$c" = status ] && args=()
+  check "UW_LIVE_TEST_ACCOUNTS is refused for uwrun $c" \
+    refused_live "UW_LIVE_TEST_ACCOUNTS is only for the live-test APK build" "$A1" "$c" ${args[@]+"${args[@]}"}
+done
+check "  and for a shot" refused_live "UW_LIVE_TEST_ACCOUNTS is only for the live-test APK build" "$A1" shot "$T/wt" Lobby "$T/shots/x.png"
+check "  and for the goldens APK" refused_live "never the goldens APK" "$A1" apk "$T/wt" "$T/out/x.apk" goldens
+check "  and for a fast test APK" refused_live "never a fast test APK" "$A1" apk "$T/wt" "$T/out/x.apk" fast
+for bad in "" "0123456789ABCDEF0123456789ABCDEF" "$A1 $A2" "$A1," ",$A1" "$A1,$A2,$A1,$A2,$A1" "${A1:0:31}" "$A1;$A2"; do
+  check "accounts '$bad' are refused before any build" refused_live "must be 1 to 4 account ids" "$bad" apk "$T/wt" "$T/out/x.apk"
+done
+rm -f "$T/live.seen"
+out="$(UW_LIVE_TEST_ACCOUNTS="$A1" FAKE_LIVE_SEEN="$T/live.seen" release apk "$T/wt" "$T/out/x.apk" 2>&1)"
+rc=$?
+check "a live-test build is never a release: refused before any build" \
+  bash -c '[ "$0" = 2 ] && grep -qF "a live-test build is never a release" <<< "$1" && [ ! -e "$2" ]' "$rc" "$out" "$T/live.seen"
+check "nothing of the live-test builds is left" none_left
+check "the slot is free after them" lock_free
 
 if [ "$FAILS" = 0 ]; then
   echo "test_uwrun: OK"

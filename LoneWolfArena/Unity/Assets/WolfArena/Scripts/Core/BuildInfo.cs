@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 
 namespace WolfArena.Core
@@ -68,6 +69,61 @@ namespace WolfArena.Core
 
         /// <summary>The end of a live-test build's version name (its marker on the APK and in the log) [sp-release].</summary>
         public const string LiveTestSuffix = "-LIVETEST";
+
+        /// <summary>
+        /// What a banner on every screen of a live-test build says, and the start of the line its start writes to the log
+        /// (WolfArena.Server.LiveTestBuild.Banner) [sp-release].
+        /// </summary>
+        public const string LiveTestBanner = "TEST BUILD - NOT FOR PLAYERS";
+
+        /// <summary>The most test accounts one live-test build names (the test is two phones with one account each) [sp-release].</summary>
+        public const int LiveTestMaxAccounts = 4;
+
+        /// <summary>
+        /// The Resources name of the text a live-test build carries: its test accounts, as Tools/build_apk.sh --live-test
+        /// --accounts gave them. The release mode (WolfArena.EditorTools.ReleaseMode) writes it for that one build and takes it
+        /// away after; no other build has it, and the live-test build reads it at its start (App's LiveTestStart) [sp-release].
+        /// </summary>
+        public const string LiveTestAccountsResource = "LiveTestAccounts";
+
+        /// <summary>Whether `id` is an account id: 32 lower-case hex digits (the server's ID_RE, /^[0-9a-f]{32}$/) [sp-release].</summary>
+        public static bool IsAccountId(string id)
+        {
+            if (id == null || id.Length != 32)
+                return false;
+            foreach (char c in id)
+            {
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Why `text` cannot be a live-test build's test accounts, or null when it can: account ids (IsAccountId) separated by
+        /// commas, spaces or line breaks, 1 to LiveTestMaxAccounts of them (an id named twice counts once). `ids` gets them in
+        /// their order, or none with a problem. The release mode asks it before such a build, the build at its start
+        /// (WolfArena.Server.LiveTestBuild.SetAccounts) [sp-release].
+        /// </summary>
+        public static string LiveTestAccountsProblem(string text, out string[] ids)
+        {
+            ids = Array.Empty<string>();
+            var found = new List<string>();
+            foreach (string part in (text ?? "").Split(new[] { ',', ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!IsAccountId(part))
+                    return "not an account id (32 lower-case hex digits): " + part;
+                if (!found.Contains(part))
+                    found.Add(part);
+            }
+            if (found.Count == 0 || found.Count > LiveTestMaxAccounts)
+            {
+                return "a live-test build names 1 to " + LiveTestMaxAccounts.ToString(CultureInfo.InvariantCulture) + " test accounts, not "
+                    + found.Count.ToString(CultureInfo.InvariantCulture);
+            }
+            ids = found.ToArray();
+            return null;
+        }
 
         /// <summary>True only for the real game's package, compared exactly (ordinal): a release build.</summary>
         public static bool IsReleasePackage(string packageId)

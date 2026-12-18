@@ -904,6 +904,20 @@ class LiveTestSwitch(unittest.TestCase):
             os.path.join("Dotnet", "WolfArena.Server.Tests", "WolfArena.Server.Tests.csproj"),
         ]), found)
 
+    def test_the_live_test_builds_accounts_are_never_in_the_project(self):
+        self.write("Assets/WolfArena/Resources/LiveTestAccounts.txt", "0123456789abcdef0123456789abcdef\n")
+        self.write("Assets/WolfArena/Resources/LiveTestAccounts.txt.meta", "fileFormatVersion: 2\n")
+        self.write("Assets/WolfArena/Data/LiveTestAccounts.json", "[]\n")
+        self.write("Assets/WolfArena/Resources/LiveTestAccountsOld.txt", "a name that only starts with it\n")
+        found = self.found()
+        where = sorted(line.split(": ")[0] for line in found)
+        self.assertEqual(where, sorted([
+            os.path.join("Assets", "WolfArena", "Resources", "LiveTestAccounts.txt"),
+            os.path.join("Assets", "WolfArena", "Resources", "LiveTestAccounts.txt.meta"),
+            os.path.join("Assets", "WolfArena", "Data", "LiveTestAccounts.json"),
+        ]), found)
+        self.assertIn("never in the project", found[0])
+
     def test_the_live_test_builds_own_tests_are_needed(self):
         os.remove(os.path.join(self.root, cp.LIVE_TEST_TESTS))
         found = self.found()

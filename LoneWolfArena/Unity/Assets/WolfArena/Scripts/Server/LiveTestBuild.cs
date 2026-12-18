@@ -18,7 +18,10 @@
 // one of them sends nothing but GET /v1/status, and AccountProblem says why in plain words. The money parts read as
 // switched off whatever the server says (MoneyOff, which ServerApi.Feature asks), so they stay hidden as a switched-off
 // paid part does (the owner's rule W03). The relay and crash reports stay off in it: LiveWrites alone opens them
-// (NetHost's LiveRelayGate, ServerConfig.MayDiag).
+// (NetHost's LiveRelayGate, ServerConfig.MayDiag). Its marker: the APK's version name and the login's version label end in
+// BuildInfo.LiveTestSuffix (ReleaseMode; Label), a banner says Banner on every screen (BannerText: App's LiveTestBanner),
+// and its start writes one line that says so to the log (Begin: App's LiveTestStart, which also sets Accounts from the
+// text the build carries, BuildInfo.LiveTestAccountsResource).
 // Tests: Tests/Server/LiveTestBuildTests.cs (the rules, in every build), Dotnet/WolfArena.LiveTestBuild.Tests (the
 // gates with the define on), Tools/test_check_project.py (the define refused in the project).
 using System;
@@ -32,13 +35,13 @@ namespace WolfArena.Server
     public static class LiveTestBuild
     {
         /// <summary>What every screen of such a build shows, and the start of the line its start writes to the log.</summary>
-        public const string Banner = "TEST BUILD - NOT FOR PLAYERS";
+        public const string Banner = BuildInfo.LiveTestBanner;
 
         /// <summary>The match server's ticket (src/match.js TICKET_PATH, MatchSearch's ask).</summary>
         public const string TicketPath = "/v1/match/ticket";
 
         /// <summary>The most test accounts one such build names (the test is two phones with one account each).</summary>
-        public const int MaxAccounts = 4;
+        public const int MaxAccounts = BuildInfo.LiveTestMaxAccounts;
 
         // the calls it may make (the method and the path without its query); the ticket's body is Refusal's
         static readonly HashSet<string> Calls = new HashSet<string>(StringComparer.Ordinal)
@@ -56,43 +59,18 @@ namespace WolfArena.Server
 
         /// <summary>
         /// Sets Accounts from the text a build carries: account ids separated by commas, spaces or line breaks, 1 to
-        /// MaxAccounts of them. Returns the problem ("" none); with one, Accounts is empty (nothing is sent).
+        /// MaxAccounts of them (BuildInfo.LiveTestAccountsProblem, which the release mode asks before the build). Returns the
+        /// problem ("" none); with one, Accounts is empty (nothing is sent).
         /// </summary>
         public static string SetAccounts(string text)
         {
-            var ids = new List<string>();
-            foreach (string part in (text ?? "").Split(new[] { ',', ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                if (!IsAccountId(part))
-                {
-                    accounts = Array.Empty<string>();
-                    return "not an account id (32 lower-case hex digits): " + part;
-                }
-                if (!ids.Contains(part))
-                    ids.Add(part);
-            }
-            if (ids.Count == 0 || ids.Count > MaxAccounts)
-            {
-                accounts = Array.Empty<string>();
-                return "a live-test build names 1 to " + MaxAccounts.ToString(CultureInfo.InvariantCulture) + " test accounts, not "
-                    + ids.Count.ToString(CultureInfo.InvariantCulture);
-            }
-            accounts = ids.ToArray();
-            return "";
+            string why = BuildInfo.LiveTestAccountsProblem(text, out string[] ids);
+            accounts = ids;   // (none with a problem)
+            return why ?? "";
         }
 
-        /// <summary>Whether `id` is an account id: 32 lower-case hex digits (src/util.js ID_RE).</summary>
-        public static bool IsAccountId(string id)
-        {
-            if (id == null || id.Length != 32)
-                return false;
-            foreach (char c in id)
-            {
-                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
-                    return false;
-            }
-            return true;
-        }
+        /// <summary>Whether `id` is an account id: 32 lower-case hex digits (BuildInfo.IsAccountId: src/util.js ID_RE).</summary>
+        public static bool IsAccountId(string id) => BuildInfo.IsAccountId(id);
 
         /// <summary>Whether `id` is one of Accounts.</summary>
         public static bool IsTestAccount(string id) => !string.IsNullOrEmpty(id) && Array.IndexOf(accounts, id) >= 0;
@@ -179,5 +157,46 @@ namespace WolfArena.Server
         public static string StartLine(string versionName) =>
             "WolfArena: " + Banner + " (" + (versionName ?? "") + "): talks to the live server for "
             + accounts.Length.ToString(CultureInfo.InvariantCulture) + " test account(s) only: custom rooms, no quick match, no money";
+
+        /// <summary>
+        /// The live-test build's start (App's LiveTestStart, before the first scene): sets Accounts from the text the build
+        /// carries (`accountsText`: BuildInfo.LiveTestAccountsResource, null when the build has none) and returns the one line
+        /// its start writes to the log: StartLine, and SetAccounts' problem when there is one (then no account may send
+        /// anything but GET /v1/status).
+        /// </summary>
+        public static string Begin(string accountsText, string versionName)
+        {
+            string why;
+            if (accountsText == null)
+            {
+                accounts = Array.Empty<string>();
+                why = "the build carries no test accounts (" + BuildInfo.LiveTestAccountsResource + ")";
+            }
+            else
+            {
+                why = SetAccounts(accountsText);
+            }
+            string line = StartLine(versionName);
+            return why.Length == 0 ? line : line + ": " + why + ", so nothing goes to the server";
+        }
+
+        /// <summary>
+        /// What the banner on every screen of such a build says (App's LiveTestBanner): Banner, and on a second line
+        /// AccountProblem's plain words while the phone's account (`accountId`, "" none yet) is not one of Accounts.
+        /// </summary>
+        public static string BannerText(string accountId)
+        {
+            string problem = AccountProblem(accountId);
+            return problem.Length == 0 ? Banner : Banner + "\n" + problem;
+        }
+
+        /// <summary>
+        /// The version the game shows (`version`: BuildInfo.Version, the login's label) with the live-test marker
+        /// (BuildInfo.LiveTestSuffix) in such a build (ServerConfig.LiveTest), as it is in every other build.
+        /// </summary>
+        public static string Label(string version) => LabelIn(ServerConfig.LiveTest, version);
+
+        /// <summary>Label for a build with (`liveTest`) or without the live-test define (the tests ask both).</summary>
+        public static string LabelIn(bool liveTest, string version) => liveTest ? (version ?? "") + BuildInfo.LiveTestSuffix : version ?? "";
     }
 }

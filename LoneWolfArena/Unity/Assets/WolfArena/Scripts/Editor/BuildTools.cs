@@ -153,9 +153,11 @@ namespace WolfArena.EditorTools
                 // THE ONE RELEASE SWITCH (ReleaseMode, the sp-release lane): every build's package, version name and versionCode,
                 // stamped for this build only: the test app's (BuildInfo.UnityVersionCode), or, only with the release keys in
                 // the project and the version Tools/build_apk.sh --release gave, the real game's with the live-writes define.
-                // (before GoldenBuild, which gives the goldens APK its own package)
+                // (before GoldenBuild, which gives the goldens APK its own package) The live-test build's accounts, set only
+                // by Tools/build_apk.sh --live-test through uwrun apk, make it the live-test build (ReleaseMode) [sp-release].
                 var plan = ReleaseMode.Decide(File.Exists(ReleaseKeysFile), goldens, fast != null, development,
-                    Environment.GetEnvironmentVariable(ReleaseMode.CodeVariable), Environment.GetEnvironmentVariable(ReleaseMode.NameVariable));
+                    Environment.GetEnvironmentVariable(ReleaseMode.CodeVariable), Environment.GetEnvironmentVariable(ReleaseMode.NameVariable),
+                    Environment.GetEnvironmentVariable(ReleaseMode.LiveTestVariable));
                 string what = ", " + ReleaseMode.Apply(plan, stamp);
                 if (goldens)
                 {
@@ -172,7 +174,8 @@ namespace WolfArena.EditorTools
                     what += ", " + ReleaseHardening.Prepare(harden, development, fast != null, goldens);
                     options.extraScriptingDefines = ReleaseHardening.WithDefine(options.extraScriptingDefines);
                 }
-                // (the release's live writes: ServerConfig.LiveWrites; a test build's defines never hold it)
+                // (the release's live writes: ServerConfig.LiveWrites; a test build's defines never hold it. The live-test
+                // build's define, ServerConfig.LiveTest: that build's alone [sp-release])
                 options.extraScriptingDefines = ReleaseMode.WithDefines(options.extraScriptingDefines, plan);
                 int heap = GradleHeapMb();
                 if (heap > 0)

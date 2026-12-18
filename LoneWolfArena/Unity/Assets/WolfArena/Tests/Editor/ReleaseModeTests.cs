@@ -1,7 +1,9 @@
 using System;
+using System.IO;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEngine;
 using WolfArena.Core;
 
 namespace WolfArena.EditorTools.Tests
@@ -11,6 +13,8 @@ namespace WolfArena.EditorTools.Tests
     /// test app, BuildInfo.UnityVersionCode, live writes off; the release: com.lonewolf.arena, the version build_apk.sh
     /// --release gave, the live-writes define), the builds it refuses, and that every setting is put back after the build.
     /// The settings are the Editor's (the slot's); each test puts them back. The whole fence: Tools/test_release_fence.sh.
+    /// THE LIVE-TEST BUILD (plan S28): a test build with its define, its marker and its accounts, never with anything of the
+    /// release; its accounts are in the project for that build alone [sp-release].
     /// </summary>
     public class ReleaseModeTests
     {
@@ -39,6 +43,11 @@ namespace WolfArena.EditorTools.Tests
         static ReleaseMode.Plan Test() => ReleaseMode.Decide(false, false, false, false, null, null);
 
         static ReleaseMode.Plan Release(string code = "33", string name = "1.15.0") => ReleaseMode.Decide(true, false, false, false, code, name);
+
+        const string A = "0123456789abcdef0123456789abcdef";
+        const string B = "fedcba9876543210fedcba9876543210";
+
+        static ReleaseMode.Plan LiveTest(string accounts = A + "," + B) => ReleaseMode.Decide(false, false, false, false, null, null, accounts);
 
         static void Refused(Func<ReleaseMode.Plan> decide, string why)
         {
@@ -158,6 +167,106 @@ namespace WolfArena.EditorTools.Tests
 #endif
             Assert.That(live, Is.False, "the Editor that compiled this test has no live-writes define (ServerConfig.LiveWrites: "
                 + "the Server tests, ServerQueueTests)");
+        }
+
+        [Test]
+        public void TheLiveTestBuildIsATestBuildWithItsDefineItsMarkerAndItsAccounts()
+        {
+            var plan = LiveTest();
+            Assert.That(plan.Release, Is.False);
+            Assert.That(plan.LiveTest, Is.True);
+            Assert.That(plan.Package, Is.EqualTo("com.lonewolf.arena.unity"), "the test app's package (and Unity's debug key: BuildTools)");
+            Assert.That(plan.VersionName, Is.EqualTo(BuildInfo.UnityVersionName + "-LIVETEST"), "the marker wa-dl's pack step refuses");
+            Assert.That(plan.VersionCode, Is.EqualTo(BuildInfo.UnityVersionCode));
+            Assert.That(plan.Accounts, Is.EqualTo(A + "," + B));
+            Assert.That(ReleaseMode.WithDefines(null, plan), Is.EqualTo(new[] { BuildInfo.LiveTestDefine }));
+            Assert.That(ReleaseMode.WithDefines(new[] { ReleaseHardening.Define }, plan),
+                Is.EqualTo(new[] { ReleaseHardening.Define, BuildInfo.LiveTestDefine }));
+            Assert.That(ReleaseMode.WithDefines(new[] { BuildInfo.LiveTestDefine }, plan), Is.EqualTo(new[] { BuildInfo.LiveTestDefine }), "once");
+            Assert.Throws<InvalidOperationException>(() => ReleaseMode.WithDefines(new[] { BuildInfo.LiveWritesDefine }, plan),
+                "never the live writes");
+            Assert.That(plan.ToString(), Does.Contain("live writes off"));
+            Assert.That(plan.ToString(), Does.EndWith("live-test build (WA_LIVE_TEST): TEST BUILD - NOT FOR PLAYERS, 2 test account(s)"));
+            Assert.That(ReleaseMode.Decide(false, false, false, true, null, null, A).LiveTest, Is.True, "a development build may be one");
+            Assert.That(LiveTest(" " + A + "\n" + A + "\r\n").Accounts, Is.EqualTo(A), "spaces and line breaks; one id twice is one");
+
+            // no other build has the define or the accounts
+            foreach (var other in new[] { Test(), Release(), ReleaseMode.Decide(false, true, false, true, null, null) })
+            {
+                Assert.That(other.LiveTest, Is.False);
+                Assert.That(other.Accounts, Is.Null);
+                Assert.Throws<InvalidOperationException>(() => ReleaseMode.WithDefines(new[] { BuildInfo.LiveTestDefine }, other),
+                    other.ToString());
+                Assert.That(other.ToString(), Does.Not.Contain("live-test"));
+            }
+            Assert.That(ReleaseMode.LiveTestVariable, Is.EqualTo("WA_LIVE_TEST_ACCOUNTS"), "what uwrun apk passes on (Tools/uwrun.sh)");
+        }
+
+        [Test]
+        public void TheLiveTestBuildIsRefusedWithAnythingOfTheReleaseOrABadList()
+        {
+            Refused(() => ReleaseMode.Decide(true, false, false, false, null, null, A), "a live-test build is never a release");
+            Refused(() => ReleaseMode.Decide(true, false, false, false, "33", "1.15.0", A), "a live-test build is never a release");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, "33", "1.15.0", A), "a live-test build is never a release");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, null, "1.15.0", A), "a live-test build is never a release");
+            Refused(() => ReleaseMode.Decide(false, true, false, true, null, null, A), "the goldens APK, which is never a live-test build");
+            Refused(() => ReleaseMode.Decide(false, false, true, false, null, null, A), "a fast test APK, which is never a live-test build");
+            Refused(() => LiveTest(""), "WA_LIVE_TEST_ACCOUNTS: a live-test build names 1 to 4 test accounts, not 0");
+            Refused(() => LiveTest(" , "), "not 0");
+            Refused(() => LiveTest(string.Join(",", A, B, "11111111111111111111111111111111", "22222222222222222222222222222222",
+                "33333333333333333333333333333333")), "not 5");
+            Refused(() => LiveTest(A + ",0123456789ABCDEF0123456789ABCDEF"), "not an account id (32 lower-case hex digits)");
+            Refused(() => LiveTest(A + ";" + B), "not an account id");
+        }
+
+        [Test]
+        public void TheLiveTestBuildCarriesItsAccountsForThatBuildAlone()
+        {
+            Assert.That(File.Exists(ReleaseMode.AccountsAsset), Is.False, "never in the project (Tools/check_project.py)");
+            Assert.That(ReleaseMode.AccountsAsset, Is.EqualTo("Assets/WolfArena/Resources/LiveTestAccounts.txt"));
+            Assert.That(ReleaseMode.Apply(LiveTest(), saved), Does.StartWith("test build com.lonewolf.arena.unity " + BuildInfo.UnityVersionName
+                + "-LIVETEST (versionCode " + BuildInfo.UnityVersionCode.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")"));
+            Assert.That(PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android), Is.EqualTo(ProjectSetup.AndroidId));
+            Assert.That(PlayerSettings.bundleVersion, Is.EqualTo(BuildInfo.UnityVersionName + "-LIVETEST"));
+            Assert.That(PlayerSettings.Android.bundleVersionCode, Is.EqualTo(BuildInfo.UnityVersionCode));
+            Assert.That(File.ReadAllText(ReleaseMode.AccountsAsset), Is.EqualTo(A + "," + B + "\n"));
+            var carried = Resources.Load<TextAsset>(BuildInfo.LiveTestAccountsResource);
+            Assert.That(carried, Is.Not.Null, "what the build reads at its start (App's LiveTestStart)");
+            Assert.That(BuildInfo.LiveTestAccountsProblem(carried.text, out string[] ids), Is.Null);
+            Assert.That(ids, Is.EqualTo(new[] { A, B }));
+            ReleaseMode.Restore(saved);
+            Assert.That(File.Exists(ReleaseMode.AccountsAsset), Is.False, "taken away after the build");
+            Assert.That(File.Exists(ReleaseMode.AccountsAsset + ".meta"), Is.False);
+            Assert.That(PlayerSettings.bundleVersion, Is.EqualTo(versionName));
+            Assert.That(PlayerSettings.Android.bundleVersionCode, Is.EqualTo(versionCode));
+            ReleaseMode.Restore(saved);   // (twice: harmless)
+
+            // the live-test build, then another build with the same Saved: the accounts go first
+            ReleaseMode.Apply(LiveTest(), saved);
+            Assert.That(File.Exists(ReleaseMode.AccountsAsset), Is.True);
+            Assert.That(ReleaseMode.Apply(Test(), saved), Does.Contain("test build com.lonewolf.arena.unity " + BuildInfo.UnityVersionName + " "));
+            Assert.That(File.Exists(ReleaseMode.AccountsAsset), Is.False, "a test build never carries them");
+            ReleaseMode.Restore(saved);
+
+            // accounts put in the project some other way: every other build is refused, nothing stamped
+            File.WriteAllText(ReleaseMode.AccountsAsset, A + "\n");
+            try
+            {
+                var e = Assert.Throws<InvalidOperationException>(() => ReleaseMode.Apply(Test(), saved));
+                Assert.That(e.Message, Does.Contain("only the live-test build carries it"));
+                Assert.That(e.Message, Does.Contain("nothing built"));
+                Assert.That(saved.IsChanged, Is.False);
+                e = Assert.Throws<InvalidOperationException>(() => ReleaseMode.Apply(Release(), saved));
+                Assert.That(e.Message, Does.Contain("only the live-test build carries it"));
+            }
+            finally
+            {
+                foreach (string path in new[] { ReleaseMode.AccountsAsset, ReleaseMode.AccountsAsset + ".meta" })
+                {
+                    if (File.Exists(path))
+                        File.Delete(path);
+                }
+            }
         }
     }
 }

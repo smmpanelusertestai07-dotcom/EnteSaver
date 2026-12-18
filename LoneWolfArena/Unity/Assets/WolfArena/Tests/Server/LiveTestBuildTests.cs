@@ -180,5 +180,51 @@ namespace WolfArena.Server.Tests
             Assert.That(LiveTestBuild.StartLine("1.14.1-unity.3-LIVETEST"), Is.EqualTo("WolfArena: TEST BUILD - NOT FOR PLAYERS "
                 + "(1.14.1-unity.3-LIVETEST): talks to the live server for 2 test account(s) only: custom rooms, no quick match, no money"));
         }
+
+        [Test]
+        public void TheStartSetsTheAccountsTheBuildCarriesAndSaysSoOnce()
+        {
+            Assert.That(LiveTestBuild.Begin(Other + "\n", "1.14.1-unity.2-LIVETEST"), Is.EqualTo("WolfArena: TEST BUILD - NOT FOR PLAYERS "
+                + "(1.14.1-unity.2-LIVETEST): talks to the live server for 1 test account(s) only: custom rooms, no quick match, no money"));
+            Assert.That(LiveTestBuild.Accounts, Is.EqualTo(new[] { Other }));
+            Assert.That(LiveTestBuild.Refusal("POST", "/v1/hello", new GDict(), Mine), Does.Contain("is not one of them"), "Mine is not named now");
+
+            // a build that carries no accounts, or a list that is not one: nothing but the status goes, and the line says why
+            string none = LiveTestBuild.Begin(null, "1.14.1-unity.2-LIVETEST");
+            Assert.That(none, Does.StartWith("WolfArena: TEST BUILD - NOT FOR PLAYERS (1.14.1-unity.2-LIVETEST): talks to the live server for 0 "));
+            Assert.That(none, Does.EndWith(": the build carries no test accounts (LiveTestAccounts), so nothing goes to the server"));
+            Assert.That(LiveTestBuild.Accounts, Is.Empty);
+            Assert.That(LiveTestBuild.Begin(Mine + ",bad", null), Does.EndWith(": not an account id (32 lower-case hex digits): bad, so nothing goes "
+                + "to the server"));
+            Assert.That(LiveTestBuild.Accounts, Is.Empty);
+            Assert.That(LiveTestBuild.Refusal("POST", "/v1/hello", new GDict(), Mine), Is.Not.Empty);
+            Assert.That(LiveTestBuild.Refusal("GET", "/v1/status", null, Mine), Is.EqualTo(""));
+        }
+
+        [Test]
+        public void TheBannerSaysWhatTheBuildIsAndWhyAnOtherAccountSendsNothing()
+        {
+            Assert.That(LiveTestBuild.BannerText(Mine), Is.EqualTo("TEST BUILD - NOT FOR PLAYERS"), "a test account: the banner alone");
+            Assert.That(LiveTestBuild.BannerText(Other), Is.EqualTo("TEST BUILD - NOT FOR PLAYERS"));
+            Assert.That(LiveTestBuild.BannerText("00000000000000000000000000000000"), Is.EqualTo("TEST BUILD - NOT FOR PLAYERS\nthis test build "
+                + "signs in only its own test accounts: this phone's account 00000000000000000000000000000000 is not one of them, so nothing "
+                + "goes to the server"));
+            Assert.That(LiveTestBuild.BannerText(""), Is.EqualTo("TEST BUILD - NOT FOR PLAYERS\nthis test build signs in only its own test "
+                + "accounts: this phone has no account yet, so nothing goes to the server"));
+            Assert.That(LiveTestBuild.BannerText(null), Is.EqualTo(LiveTestBuild.BannerText("")));
+        }
+
+        [Test]
+        public void TheVersionLabelCarriesTheMarkerInTheLiveTestBuildAlone()
+        {
+            Assert.That(LiveTestBuild.Label(BuildInfo.Version), Is.EqualTo("1.14.1"), "this run is no live-test build: the label as it was");
+            Assert.That(LiveTestBuild.LabelIn(false, "1.14.1"), Is.EqualTo("1.14.1"));
+            Assert.That(LiveTestBuild.LabelIn(true, "1.14.1"), Is.EqualTo("1.14.1-LIVETEST"));
+            Assert.That(LiveTestBuild.LabelIn(true, null), Is.EqualTo("-LIVETEST"));
+            Assert.That(LiveTestBuild.LabelIn(false, null), Is.EqualTo(""));
+            Assert.That(LiveTestBuild.MaxAccounts, Is.EqualTo(BuildInfo.LiveTestMaxAccounts));
+            Assert.That(LiveTestBuild.IsAccountId(Mine), Is.True);
+            Assert.That(LiveTestBuild.IsAccountId("0123456789ABCDEF0123456789ABCDEF"), Is.False);
+        }
     }
 }

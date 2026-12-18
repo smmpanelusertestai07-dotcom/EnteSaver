@@ -8,6 +8,8 @@
 #   test_dotnet_test  Tools/test_dotnet_test.sh: that runner's own test (stand-ins for dotnet and python3)
 #   test_fastcheck    Tools/test_fastcheck.sh: fastcheck.py's test (stand-ins for Unity's compiler and slots)
 #   test_uwrun        Tools/test_uwrun.sh: uwrun.sh's test (stand-ins for the Unity Editor and its CLI)
+#   test_build_apk_args  Tools/test_build_apk_args.sh: the command lines build_apk.sh takes and refuses (its release
+#                     and live-test options; a stand-in env.sh, nothing built)
 #   test_ci_unity_free  Tools/test_ci_unity_free.sh: this script's own test (stand-ins for the steps)
 # Not here, as each needs a Unity build: Tools/test_build_apk.sh (a debug APK, and it makes a throwaway key) and
 # Tools/test_release_fence.sh (a real release build with stand-in keys).
@@ -20,7 +22,7 @@
 # Its own test: bash Tools/test_ci_unity_free.sh (stand-ins for the steps), after any change here.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
-STEPS=(dotnet_test test_dotnet_test test_fastcheck test_uwrun test_ci_unity_free)
+STEPS=(dotnet_test test_dotnet_test test_fastcheck test_uwrun test_build_apk_args test_ci_unity_free)
 TIMEOUT_S="${CI_STEP_TIMEOUT_S:-1800}"
 say() { echo "ci_unity_free: $*"; }
 
@@ -30,6 +32,7 @@ step_command() {  # <step>: the step's command line, one word per line
     test_dotnet_test) printf '%s\n' bash "$here/test_dotnet_test.sh" ;;
     test_fastcheck) printf '%s\n' bash "$here/test_fastcheck.sh" ;;
     test_uwrun) printf '%s\n' bash "$here/test_uwrun.sh" ;;
+    test_build_apk_args) printf '%s\n' bash "$here/test_build_apk_args.sh" ;;
     test_ci_unity_free) printf '%s\n' bash "$here/test_ci_unity_free.sh" ;;
     *) return 1 ;;
   esac

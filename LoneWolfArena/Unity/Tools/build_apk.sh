@@ -7,6 +7,7 @@
 #
 #   Tools/build_apk.sh <worktree> <out.apk>                                                       a test build
 #   Tools/build_apk.sh --release --version-code <n> --version-name <x.y.z> <worktree> <out.apk>   the release
+#   Tools/build_apk.sh --live-test --accounts <id>[,<id>...] <worktree> <out-LIVETEST.apk>      the live-test build
 #
 # The APK is built and checked in a temporary folder of its own (mode 700; never inside a git work tree) and
 # lands at <out.apk> only when every check passes (an older file at <out.apk> is removed first, so a failed
@@ -42,6 +43,18 @@
 # never a command line or the environment; no value from the key folder is ever printed.
 # NEVER make a new key or save secret: updates signed with another key do not install over the game on
 # players' phones, and another secret fails every player's signed profile.
+# --live-test (THE LIVE-TEST BUILD, the sp-release lane; plan S28): the one marked test APK that may talk to the live
+# server within WolfArena.Server.LiveTestBuild's rules (sign-in, the lobby's reads and a custom room's ticket only; no
+# money, no paid room, no quick match), for the cloud test phones and the test accounts --accounts names (1 to 4
+# account ids of 32 lower-case hex digits, joined by commas: the test phones' own accounts, never a player's). A test
+# build in every other way: the test app's package and Unity's debug key; never with --release or WA_FAST, and the
+# accounts come from the command line only (UW_LIVE_TEST_ACCOUNTS or WA_LIVE_TEST_ACCOUNTS in the environment or in
+# env.sh is refused). uwrun gives them to that build's Editor alone, and BuildTools' release mode (ReleaseMode) makes
+# that one build the live-test build: the version name BuildInfo.UnityVersionName + "-LIVETEST", the live-test define,
+# the accounts in the APK, and the banner TEST BUILD - NOT FOR PLAYERS on every screen. <out.apk> must end in
+# -LIVETEST.apk (and no other build's may), and the APK is delivered only when its version name ends in -LIVETEST (and
+# no other build's is). The integrator alone builds it, puts it on the test phones alone and deletes it after the
+# test; the download site's pack step refuses an APK whose version name ends so.
 # Needs env.sh (UW_ENV): UW_LAUNCHER, ANDROID_BUILD_TOOLS (apksigner, aapt, zipalign, dexdump), ANDROID_JDK.
 # Tools/test_build_apk.sh tests it with a throwaway key (seconds); Tools/test_release_fence.sh makes a whole
 # release build with stand-in keys and then looks for them everywhere (a long run).
@@ -151,6 +164,36 @@ if len(values) < 2 or missing:
 n = len(values) - 1
 print("build_apk: the release keys are in the APK: the save secret and %d signer%s" % (n, "" if n == 1 else "s"))
 ' "$1"
+}
+
+# [sp-release] THE LIVE-TEST BUILD's accounts as --accounts gives them: 1 to 4 account ids (32 lower-case hex digits,
+# src/util.js ID_RE) joined by commas, no space. Nothing (exit 0) when they are; else why, on stdout.
+live_test_accounts_problem() {  # <accounts>
+  [[ "$1" =~ ^[0-9a-f]{32}(,[0-9a-f]{32}){0,3}$ ]] && return 0
+  echo "--accounts must be 1 to 4 account ids (32 lower-case hex digits each) joined by commas, not '$1'"
+  return 1
+}
+
+# [sp-release] The live-test marker of a build's version name: a live-test build's ends in -LIVETEST (ReleaseMode stamps
+# it: BuildInfo.LiveTestSuffix) and no other build's does. Nothing (exit 0) when it holds; else why, on stdout.
+live_test_name_problem() {  # <version name> <1: a live-test build | 0: any other>
+  if [ "$2" = 1 ]; then
+    case "$1" in *-LIVETEST) return 0 ;; esac
+    echo "the live-test APK's version name '$1' does not end in -LIVETEST"
+  else
+    case "$1" in *LIVETEST*) ;; *) return 0 ;; esac
+    echo "the APK's version name '$1' holds LIVETEST, and this is no live-test build"
+  fi
+  return 1
+}
+
+# [sp-release] The APK's version name (aapt's badging) with its live-test marker as the build wants it.
+check_live_test_marker() {  # <apk> <1|0>
+  local badging name why
+  badging="$("$BT/aapt" dump badging "$1")" || { say "ERROR: aapt could not read the APK"; return 1; }
+  name="$(grep -m1 "^package:" <<< "$badging" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")"
+  why="$(live_test_name_problem "$name" "$2")" || { say "ERROR: $why"; return 1; }
+  [ "$2" != 1 ] || say "live-test build: version name $name (TEST BUILD - NOT FOR PLAYERS)"
 }
 
 # A release is no debuggable (development) build.
@@ -456,8 +499,27 @@ PY
 
 main() {
   local release=0 worktree out project package licences work cand signer="" keystore pass_file key_alias
-  local secret="" signers_text code="" name=""
+  local secret="" signers_text code="" name="" live=0 accounts="" why
   local -a signers=() launch=()
+  # [sp-release] THE LIVE-TEST BUILD: --live-test --accounts <ids> first, and never with --release
+  if [ "${1:-}" = "--live-test" ]; then
+    live=1
+    shift
+    if [ "${1:-}" = "--accounts" ] && [ $# -ge 2 ]; then
+      accounts="$2"
+      shift 2
+    fi
+    if [ -z "$accounts" ]; then
+      say "--live-test needs --accounts <id>[,<id>...]: the test phones' own account ids (32 lower-case hex digits each),"
+      say "  the only accounts that build signs in (WolfArena.Server.LiveTestBuild)"
+      exit 2
+    fi
+    why="$(live_test_accounts_problem "$accounts")" || { say "$why"; exit 2; }
+    if [ "${1:-}" = "--release" ]; then
+      say "--live-test is never a release: the live-test build is a test build (the test app, Unity's debug key)"
+      exit 2
+    fi
+  fi
   if [ "${1:-}" = "--release" ]; then
     release=1
     shift
@@ -476,11 +538,24 @@ main() {
   fi
   case "${1:-}" in
     --version-code | --version-name) say "$1 is only for the release: \`--release --version-code <n> --version-name <x.y.z>\`"; exit 2 ;;
+    --live-test | --accounts)
+      say "$1: a live-test build is \`--live-test --accounts <id>[,<id>...] <worktree> <out-LIVETEST.apk>\` (options first; never"
+      say "  with --release)"
+      exit 2
+      ;;
   esac
   [ $# -eq 2 ] || { sed -n '2,/^set -euo pipefail$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2; }
   worktree="$1"
   out="$2"
   case "$out" in *.apk) ;; *) say "the output must end in .apk"; exit 2 ;; esac
+  # [sp-release] (the live-test APK's file name says what it is; no other build's says so)
+  case "$live:$out" in
+    1:*-LIVETEST.apk | 0:*) ;;
+    *) say "a live-test APK's file name ends in -LIVETEST.apk (it never goes to a player): not '$out'"; exit 2 ;;
+  esac
+  case "$live:$out" in
+    0:*LIVETEST*) say "only a live-test build (--live-test) makes an APK whose name holds LIVETEST: not '$out'"; exit 2 ;;
+  esac
   [ -n "${UW_ENV:-}" ] && [ -f "$UW_ENV" ] || { say "set UW_ENV to this machine's env.sh"; exit 3; }
   # shellcheck disable=SC1090
   . "$UW_ENV"
@@ -489,6 +564,12 @@ main() {
   if [ -n "${WA_RELEASE_VERSION_CODE+x}${WA_RELEASE_VERSION_NAME+x}" ]; then
     say "WA_RELEASE_VERSION_CODE or WA_RELEASE_VERSION_NAME is set (environment or $UW_ENV): unset it; the release's"
     say "  version is given as \`--release --version-code <n> --version-name <x.y.z>\`"
+    exit 2
+  fi
+  # [sp-release] (a live-test build's accounts come from the command line only, as the release's version does)
+  if [ -n "${UW_LIVE_TEST_ACCOUNTS+x}${WA_LIVE_TEST_ACCOUNTS+x}" ]; then
+    say "UW_LIVE_TEST_ACCOUNTS or WA_LIVE_TEST_ACCOUNTS is set (environment or $UW_ENV): unset it; a live-test build's"
+    say "  accounts are given as \`--live-test --accounts <id>[,<id>...]\`"
     exit 2
   fi
   case "${WA_FAST:-}" in
@@ -565,6 +646,10 @@ main() {
     # the keys in the project it makes the build the release (BuildTools: ReleaseMode).
     WA_RELEASE_VERSION_CODE="$code" WA_RELEASE_VERSION_NAME="$name" UW_RELEASE_KEYS_FD=3 "${launch[@]}" \
       3< <(release_keys_text "$secret" "${signers[@]}")
+  elif [ "$live" = 1 ]; then
+    # [sp-release] (the accounts to uwrun for this build alone: its Editor's release mode makes it the live-test build)
+    say "live-test build for $(tr ',' '\n' <<< "$accounts" | sort -u | wc -l) test account(s): TEST BUILD - NOT FOR PLAYERS"
+    UW_LIVE_TEST_ACCOUNTS="$accounts" "${launch[@]}"
   else
     "${launch[@]}"
   fi
@@ -582,10 +667,11 @@ main() {
   fi
   check_signature "$cand" "$signer" || exit 1
   check_apk "$cand" "$package" || exit 1
+  check_live_test_marker "$cand" "$live" || exit 1   # [sp-release]
   check_contents "$cand" "$licences" "$work" || exit 1
   mv -f "$cand" "$out"
   ls -la "$out"
-  say "OK ($([ "$release" = 1 ] && echo "release key and keys" || echo "debug key"), $(stat -c %s "$out") bytes)"
+  say "OK ($([ "$release" = 1 ] && echo "release key and keys" || echo "debug key")$([ "$live" = 1 ] && echo ", live-test build: TEST BUILD - NOT FOR PLAYERS, the test phones only, delete it after the test"), $(stat -c %s "$out") bytes)"
 }
 
 # Tools/test_build_apk.sh sources this file for its functions.

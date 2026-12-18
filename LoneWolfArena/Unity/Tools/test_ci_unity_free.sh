@@ -17,7 +17,7 @@ mkdir "${T:?}/Tools"
 cp "$here/ci_unity_free.sh" "${T:?}/Tools/"
 # Each stand-in writes "<its name> <its arguments>" to $T/ran.txt, then fails with FAIL_<name> when that is set,
 # or sleeps when HANG_<name> is.
-for name in dotnet_test test_dotnet_test test_fastcheck test_uwrun test_ci_unity_free; do
+for name in dotnet_test test_dotnet_test test_fastcheck test_uwrun test_build_apk_args test_ci_unity_free; do
   cat > "${T:?}/Tools/$name.sh" <<EOF
 #!/usr/bin/env bash
 echo "$name \$*" >> "$T/ran.txt"
@@ -51,11 +51,11 @@ said() {  # <name> <text>
 said_not() {  # <name> <text>
   if grep -qF -- "$2" "${T:?}/out.txt"; then bad "$1 ('$2' said)"; else ok "$1"; fi
 }
-ALL="$(printf '%s\n' "dotnet_test " "test_dotnet_test " "test_fastcheck " "test_uwrun " "test_ci_unity_free ")"
+ALL="$(printf '%s\n' "dotnet_test " "test_dotnet_test " "test_fastcheck " "test_uwrun " "test_build_apk_args " "test_ci_unity_free ")"
 
 run 0 "every step passes: the run passes" --
 ran_is "  ... each step ran once, in order" "$ALL"
-said "  ... and says so" "ci_unity_free: OK: 5 step(s) passed: dotnet_test test_dotnet_test test_fastcheck test_uwrun test_ci_unity_free"
+said "  ... and says so" "ci_unity_free: OK: 6 step(s) passed: dotnet_test test_dotnet_test test_fastcheck test_uwrun test_build_apk_args test_ci_unity_free"
 said "  ... naming each step's command" "ci_unity_free: test_uwrun: bash test_uwrun.sh"
 
 run 1 "a failed step fails the run" FAIL_test_dotnet_test=1 --
@@ -71,7 +71,7 @@ ran_is "  ... in the order given" "$(printf '%s\n' "test_uwrun " "dotnet_test ")
 
 run 2 "an unknown step name runs nothing" -- dotnet_test no_such_step
 ran_is "  ... not even the known ones" ""
-said "  ... and lists the steps" "no step 'no_such_step' (the steps: dotnet_test test_dotnet_test test_fastcheck test_uwrun test_ci_unity_free)"
+said "  ... and lists the steps" "no step 'no_such_step' (the steps: dotnet_test test_dotnet_test test_fastcheck test_uwrun test_build_apk_args test_ci_unity_free)"
 
 run 2 "a CI_STEP_TIMEOUT_S that is not a number of seconds runs nothing" CI_STEP_TIMEOUT_S=soon --
 ran_is "  ... (nothing ran)" ""

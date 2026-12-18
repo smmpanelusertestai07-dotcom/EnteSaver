@@ -72,7 +72,9 @@
   true, else false; BuildInfo.LiveTestDefine names that define, and nothing else sets it (the same places as the
   live-writes define: no ProjectSettings define, no .rsp file or asmdef under Assets naming it, no #define, no string
   of the runtime code but BuildInfo's, no dotnet project but Dotnet/WolfArena.LiveTestBuild.Tests, which must be
-  there): only the release mode does, for the one build Tools/build_apk.sh --live-test asks for.
+  there): only the release mode does, for the one build Tools/build_apk.sh --live-test asks for. Nor is the text with
+  that build's test accounts (LiveTestAccounts.*, BuildInfo.LiveTestAccountsResource) anywhere under Assets: the
+  release mode writes it for that one build and takes it away after.
 - Packages: only from Unity (built in, or the registry https://packages.unity.com): no scopedRegistries,
   every manifest dependency a plain version (no git URL, file: path or tarball), every packages-lock.json
   entry built in or from that registry; no Unity service, analytics, cloud or AI package at any depth
@@ -439,6 +441,7 @@ LIVE_TEST_NAME = re.compile(r"\bWA_LIVE_TEST\b")
 LIVE_TEST_SWITCH = re.compile(r"^#if WA_LIVE_TEST[ \t]*\n[ \t]*public const bool LiveTest = true;[ \t]*\n#else[ \t]*\n"
                               r"[ \t]*public const bool LiveTest = false;[ \t]*\n#endif[ \t]*$", re.M)
 LIVE_TEST_TESTS = os.path.join("Dotnet", "WolfArena.LiveTestBuild.Tests", "WolfArena.LiveTestBuild.Tests.csproj")
+LIVE_TEST_ACCOUNTS = "LiveTestAccounts"   # BuildInfo.LiveTestAccountsResource: the live-test build's accounts (ReleaseMode)
 
 
 def live_test_switch_problems(root):
@@ -473,6 +476,10 @@ def live_test_switch_problems(root):
     for base, dirs, files in walk(assets):
         for name in sorted(files):
             path = os.path.join(base, name)
+            if name.split(".", 1)[0] == LIVE_TEST_ACCOUNTS:
+                out.append("%s: the live-test build's test accounts are never in the project (the release mode writes them "
+                           "for that one build and takes them away after)" % os.path.relpath(path, root))
+                continue
             if not name.endswith((".rsp", ".asmdef", ".cs")):
                 continue
             with open(path, encoding="utf-8-sig", errors="replace") as f:
