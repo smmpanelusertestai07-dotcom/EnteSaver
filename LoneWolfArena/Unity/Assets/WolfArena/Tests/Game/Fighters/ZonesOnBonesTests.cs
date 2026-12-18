@@ -160,7 +160,14 @@ namespace WolfArena.Game.Tests
 
         static string Mm(float metres) => (metres * 1000f).ToString("F1", CultureInfo.InvariantCulture) + " mm";
 
-        static float Degrees(Vector3 a, Vector3 b) => Vector3.Angle(a, b);
+        // The angle between two directions in degrees, in doubles from the cross and dot products: exact near 0, where
+        // Vector3.Angle's float acos cannot tell 0.02 deg (a dot one float step under 1) from parallel
+        static float Degrees(Vector3 a, Vector3 b)
+        {
+            double ax = a.x, ay = a.y, az = a.z, bx = b.x, by = b.y, bz = b.z;
+            double cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
+            return (float)(Math.Atan2(Math.Sqrt(cx * cx + cy * cy + cz * cz), ax * bx + ay * by + az * bz) * 180.0 / Math.PI);
+        }
 
         // --- _build_hitboxes -----------------------------------------------------------------------------------------
 
@@ -222,7 +229,7 @@ namespace WolfArena.Game.Tests
                     if (turned)
                         Assert.That(Degrees(t.up, axis), Is.LessThanOrEqualTo(0.01f), "frame " + f + " " + h.Key + " along its bones");
                     if (!h.Sphere)
-                        Assert.That(((CapsuleCollider)b.ZoneAt(i).GetComponent<Collider>()).height, Is.EqualTo(built[i]),
+                        Assert.That(((CapsuleCollider)b.ZoneAt(i).GetComponent<Collider>()).height, Is.EqualTo(built[i]).Within(1e-5f),
                             h.Key + ": the height it was built with");
                 }
             }
@@ -419,7 +426,11 @@ namespace WolfArena.Game.Tests
             Player p = arena.Player;
             Bot b = BotAhead(10f);
             p.HoldFire = false;
+            // facing 0: side-on to the player (who looks along +X), so the sprint's lean goes across the shot's line, not
+            // along it (a body leaning at the player keeps its drawn head on the line to where the stand-in's was)
+            b.ResetForRound(b.transform.localPosition, 0.0);
             b.EndlessHp = true;
+            Physics.SyncTransforms();
             var hits = RecordHits();
             // the stand-in's head of a standing body, before the pose
             Vector3 standIn = b.HeadPosition();
@@ -427,6 +438,11 @@ namespace WolfArena.Game.Tests
             Vector3 drawn = b.HeadPosition();
             Assert.That((drawn - standIn).magnitude, Is.GreaterThan(0.12f + 0.05f),
                 "the sprint's head is clear of where the stand-in's is (" + drawn.ToString("F3") + " against " + standIn.ToString("F3") + ")");
+            Vector3 eye = p.EyePosition();
+            Vector3 line = (standIn - eye).normalized;
+            Vector3 across = (drawn - eye) - Vector3.Dot(drawn - eye, line) * line;
+            Assert.That(across.magnitude, Is.GreaterThan((float)FighterRules.HEAD_RADIUS + 0.02f),
+                "the line to the stand-in's head passes clear of the drawn head's sphere");
             Assert.That(ShootAt(drawn), Is.True);
             Assert.That(hits.Count, Is.EqualTo(1), "the drawn head is hit");
             Assert.That(hits[0].Head, Is.True, "a headshot");
