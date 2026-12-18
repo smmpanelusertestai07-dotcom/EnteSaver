@@ -145,6 +145,12 @@ namespace WolfArena.EditorTools.Tests
             Assert.That(ReleaseMode.HoldsLiveWrites("WA_LIVE_WRITES_NOT;XWA_LIVE_WRITES"), Is.False);
             Assert.That(ReleaseMode.HoldsLiveWrites(""), Is.False);
             Assert.That(ReleaseMode.HoldsLiveWrites(null), Is.False);
+            // (the live-test build's define: no project holds it either) [sp-release]
+            Assert.That(ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Android), BuildInfo.LiveTestDefine), Is.False);
+            Assert.That(ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Standalone), BuildInfo.LiveTestDefine), Is.False);
+            Assert.That(ReleaseMode.HoldsDefine("A;WA_LIVE_TEST", BuildInfo.LiveTestDefine), Is.True);
+            Assert.That(ReleaseMode.HoldsDefine("WA_LIVE_TESTS;WA_LIVE_WRITES", BuildInfo.LiveTestDefine), Is.False);
+            Assert.That(ReleaseMode.HoldsDefine("WA_LIVE_TEST", null), Is.False);
 #if WA_LIVE_WRITES
             const bool live = true;
 #else

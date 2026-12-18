@@ -290,8 +290,15 @@ namespace WolfArena.Server
         /// The amounts WITHDRAW offers now, in diamonds.
         public List<object> WithdrawAmounts() => (List<object>)Cfg["withdraw_amounts"];
 
-        /// Whether a part of the server is switched on ("buy", "paid", "withdraw", "gift"; any other: on).
-        public bool Feature(string what) => GV.Truthy(((GDict)Cfg["features"]).Get(what, true));
+        /// Whether a part of the server is switched on ("buy", "paid", "withdraw", "gift"; any other: on). A live-test
+        /// build keeps the money parts off whatever the server says (LiveTestBuild.MoneyOff) [sp-release].
+        public bool Feature(string what)
+        {
+            bool liveTest = ServerConfig.LiveTest;
+            if (liveTest && LiveTestBuild.MoneyOff(what))
+                return false;
+            return GV.Truthy(((GDict)Cfg["features"]).Get(what, true));
+        }
 
         /// Whether a free match's direct path may go to a player who is not a friend (Cloud.direct_peer_ok in the
         /// Godot game): cfg.features' "direct_strangers", on unless the owner switched it off (a server that does not

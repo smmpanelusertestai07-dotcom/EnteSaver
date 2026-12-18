@@ -177,13 +177,19 @@ namespace WolfArena.EditorTools
         }
 
         /// <summary>Whether a project's scripting define symbols (";"-separated, as PlayerSettings gives them) hold the live-writes define.</summary>
-        public static bool HoldsLiveWrites(string symbols)
+        public static bool HoldsLiveWrites(string symbols) => HoldsDefine(symbols, BuildInfo.LiveWritesDefine);
+
+        /// <summary>
+        /// Whether a project's scripting define symbols hold `define` (exactly: ordinal, whole names); ProjectSetup.Check
+        /// asks it for the live-writes and the live-test defines, which no project holds.
+        /// </summary>
+        public static bool HoldsDefine(string symbols, string define)
         {
-            if (string.IsNullOrEmpty(symbols))
+            if (string.IsNullOrEmpty(symbols) || string.IsNullOrEmpty(define))
                 return false;
             foreach (string symbol in symbols.Split(';', ',', ' '))
             {
-                if (string.Equals(symbol.Trim(), BuildInfo.LiveWritesDefine, StringComparison.Ordinal))
+                if (string.Equals(symbol.Trim(), define, StringComparison.Ordinal))
                     return true;
             }
             return false;

@@ -57,6 +57,18 @@ namespace WolfArena.Core
         /// </summary>
         public const string LiveWritesDefine = "WA_LIVE_WRITES";
 
+        /// <summary>
+        /// The scripting define that turns WolfArena.Server.ServerConfig.LiveTest on (its #if): THE LIVE-TEST BUILD
+        /// (plan S28; WolfArena.Server.LiveTestBuild), one marked test APK that may talk to the live server within that
+        /// class's rules. Only the release mode sets it, for the one build Tools/build_apk.sh --live-test asks for, never
+        /// with the release keys; Tools/check_project.py refuses it anywhere else (as LiveWritesDefine: the project's
+        /// defines, a .rsp file, an asmdef, a #define, a Dotnet project but WolfArena.LiveTestBuild.Tests) [sp-release].
+        /// </summary>
+        public const string LiveTestDefine = "WA_LIVE_TEST";
+
+        /// <summary>The end of a live-test build's version name (its marker on the APK and in the log) [sp-release].</summary>
+        public const string LiveTestSuffix = "-LIVETEST";
+
         /// <summary>True only for the real game's package, compared exactly (ordinal): a release build.</summary>
         public static bool IsReleasePackage(string packageId)
         {

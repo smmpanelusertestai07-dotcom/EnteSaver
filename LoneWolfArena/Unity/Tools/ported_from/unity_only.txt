@@ -159,6 +159,18 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   and its Net.Protocol copy; LoopbackHttpTests), as the Editor's HttpClient opens a dual-stack IPv6 socket that a
   machine without IPv6 refuses; Tests/Net/Transport/RelayEndToEndTests' mock relay is on the run's own local
   LW_MQTT_URL port (RelayEndToEndPortTests). Tools/uwrun.sh and test_uwrun.sh.
+  THE LIVE-TEST BUILD (plan S28: the first online test on Cloudflare, two cloud test phones and their test accounts):
+  one marked test APK that may talk to the live wa-api. Scripts/Server/LiveTestBuild.cs (its rules: GET /v1/status,
+  POST /v1/hello, GET /v1/me, GET /v1/lobby and a custom room's POST /v1/match/ticket {code: "new" | six digits} or
+  {leave: true} only, never a quick match's ask or a paid challenge's {tid}; nothing else, so no money call, paid room,
+  restore copy or report; only from the test accounts the build names, AccountProblem saying why in plain words;
+  MoneyOff: buy, paid, withdraw and gift read as switched off whatever the server says, so they stay hidden),
+  ServerConfig.LiveTest (true only under BuildInfo.LiveTestDefine, WA_LIVE_TEST; MaySendIn / MaySendCall), ServerApi's
+  queue (MayLeave asks MaySendCall with the call's body and the phone's account, and logs each refused call once) and
+  ServerApi.Feature (MoneyOff). The relay and crash reports stay off in it (LiveWrites alone opens them).
+  Tools/check_project.py live_test_switch_problems and ProjectSetup.Check refuse the define anywhere in the project.
+  Tests: Tests/Server/LiveTestBuildTests.cs, Dotnet/WolfArena.LiveTestBuild.Tests (the gates with the define),
+  Tests/Editor/ReleaseModeTests (HoldsDefine), Tools/test_check_project.py (LiveTestSwitch).
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone setting or system service): the phone's life
   Lane sp-mobile. Scripts/Core/Mobile/PhoneLife.cs (engine-free: IPhoneLife, the app paused and back with the time
   away by the phone's clock since boot, the focus, the network as NetSample, a phone call, the heat, a new audio

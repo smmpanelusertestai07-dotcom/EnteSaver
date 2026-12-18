@@ -632,6 +632,10 @@ namespace WolfArena.EditorTools
                 Expect(!ReleaseMode.HoldsLiveWrites(PlayerSettings.GetScriptingDefineSymbols(target)),
                     "the scripting define symbols (" + target.TargetName + ") must not hold " + BuildInfo.LiveWritesDefine
                     + ": only the release mode sets it, for the one release build (ServerConfig.LiveWrites)");
+                // (nor the live-test build's: ServerConfig.LiveTest, LiveTestBuild [sp-release])
+                Expect(!ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(target), BuildInfo.LiveTestDefine),
+                    "the scripting define symbols (" + target.TargetName + ") must not hold " + BuildInfo.LiveTestDefine
+                    + ": only the release mode sets it, for the one live-test build (ServerConfig.LiveTest)");
             }
             Expect(PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) == ScriptingImplementation.IL2CPP, "Android scripting backend must be IL2CPP");
             Expect(PlayerSettings.Android.targetArchitectures == (AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7), "Android architectures must be ARM64 + ARMv7");

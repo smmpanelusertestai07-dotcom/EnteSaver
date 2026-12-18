@@ -68,6 +68,11 @@
   com.lonewolf.arena.unity, AndroidBundleVersionCode above BuildInfo.TestCodeBase); BuildInfo.GodotReleases ends with
   the Godot game's export presets' version/name and version/code (a release's versionCode goes above it; skipped
   without ../project.godot).
+- THE LIVE-TEST BUILD (sp-release; live_test_switch_problems): ServerConfig.LiveTest is exactly `#if WA_LIVE_TEST`
+  true, else false; BuildInfo.LiveTestDefine names that define, and nothing else sets it (the same places as the
+  live-writes define: no ProjectSettings define, no .rsp file or asmdef under Assets naming it, no #define, no string
+  of the runtime code but BuildInfo's, no dotnet project but Dotnet/WolfArena.LiveTestBuild.Tests, which must be
+  there): only the release mode does, for the one build Tools/build_apk.sh --live-test asks for.
 - Packages: only from Unity (built in, or the registry https://packages.unity.com): no scopedRegistries,
   every manifest dependency a plain version (no git URL, file: path or tarball), every packages-lock.json
   entry built in or from that registry; no Unity service, analytics, cloud or AI package at any depth
@@ -423,6 +428,83 @@ def release_switch_problems(root):
                                    % (shown, LIVE_WRITES_DEFINE, LIVE_WRITES_TESTS))
     if os.path.isdir(dotnet) and not os.path.isfile(os.path.join(root, LIVE_WRITES_TESTS)):
         out.append("%s is missing (the release build's LiveWrites tests, built with %s)" % (LIVE_WRITES_TESTS, LIVE_WRITES_DEFINE))
+    return out
+
+
+# THE LIVE-TEST BUILD (sp-release; plan S28): ServerConfig.LiveTest is true only where the define
+# BuildInfo.LiveTestDefine is set, and only BuildTools' release mode sets it, for the one build Tools/build_apk.sh
+# --live-test asks for (WolfArena.Server.LiveTestBuild: what such a build may send to the live server).
+LIVE_TEST_DEFINE = "WA_LIVE_TEST"
+LIVE_TEST_NAME = re.compile(r"\bWA_LIVE_TEST\b")
+LIVE_TEST_SWITCH = re.compile(r"^#if WA_LIVE_TEST[ \t]*\n[ \t]*public const bool LiveTest = true;[ \t]*\n#else[ \t]*\n"
+                              r"[ \t]*public const bool LiveTest = false;[ \t]*\n#endif[ \t]*$", re.M)
+LIVE_TEST_TESTS = os.path.join("Dotnet", "WolfArena.LiveTestBuild.Tests", "WolfArena.LiveTestBuild.Tests.csproj")
+
+
+def live_test_switch_problems(root):
+    """The live-test define is ServerConfig.LiveTest's one switch and set by nothing in the project (the release mode
+    alone sets it, for the one live-test build): the same places release_switch_problems looks at for the live-writes
+    define."""
+    out = []
+
+    def read(rel_path):
+        try:
+            with open(os.path.join(root, rel_path), encoding="utf-8-sig", errors="replace") as f:
+                return f.read()
+        except OSError:
+            return None
+
+    config = read(SERVER_CONFIG)
+    if config is not None:
+        if LIVE_TEST_SWITCH.search(config) is None or len(re.findall(r"\bLiveTest\s*=", config)) != 2:
+            out.append("%s: ServerConfig.LiveTest must be exactly `#if %s` / `public const bool LiveTest = true;` / "
+                       "`#else` / `public const bool LiveTest = false;` / `#endif` (only the live-test build talks to the "
+                       "live server within LiveTestBuild's rules: ReleaseMode)" % (SERVER_CONFIG, LIVE_TEST_DEFINE))
+    info = read(BUILD_INFO)
+    if info is not None and not re.search(r'\bconst\s+string\s+LiveTestDefine\s*=\s*"%s"\s*;' % LIVE_TEST_DEFINE, info):
+        out.append('%s: no `const string LiveTestDefine = "%s"` (the define ReleaseMode sets and ServerConfig reads)'
+                   % (BUILD_INFO, LIVE_TEST_DEFINE))
+    settings = read(os.path.join("ProjectSettings", "ProjectSettings.asset"))
+    if settings is not None and LIVE_TEST_NAME.search(settings):
+        out.append("ProjectSettings/ProjectSettings.asset: holds %s (a project's defines never do: only the release mode "
+                   "sets it, for the one live-test build)" % LIVE_TEST_DEFINE)
+    assets = os.path.join(root, "Assets")
+    scripts = os.path.join(assets, "WolfArena", "Scripts")
+    for base, dirs, files in walk(assets):
+        for name in sorted(files):
+            path = os.path.join(base, name)
+            if not name.endswith((".rsp", ".asmdef", ".cs")):
+                continue
+            with open(path, encoding="utf-8-sig", errors="replace") as f:
+                text = f.read()
+            if not LIVE_TEST_NAME.search(text):
+                continue
+            shown = os.path.relpath(path, root)
+            if name.endswith((".rsp", ".asmdef")):
+                out.append("%s: names %s (only the release mode sets it, for the one live-test build)" % (shown, LIVE_TEST_DEFINE))
+                continue
+            for number, line in enumerate(text.split("\n"), 1):
+                if re.match(r"\s*#\s*define\s+%s\b" % LIVE_TEST_DEFINE, line):
+                    out.append("%s:%d: #define %s (only the release mode sets it, for the one live-test build)"
+                               % (shown, number, LIVE_TEST_DEFINE))
+            if os.path.commonpath([path, scripts]) == scripts and shown != BUILD_INFO:
+                # (a string literal of the code: blank_csharp keeps its quotes and offsets, blanks comments whole)
+                for literal in re.finditer(r'"[^"\n]*"', blank_csharp(text)):
+                    if LIVE_TEST_NAME.search(text[literal.start():literal.end()]):
+                        out.append('%s:%d: a string names %s: use BuildInfo.LiveTestDefine (the one place the name '
+                                   'is written)' % (shown, text.count("\n", 0, literal.start()) + 1, LIVE_TEST_DEFINE))
+    dotnet = os.path.join(root, "Dotnet")
+    for base, dirs, files in walk(dotnet):
+        for name in sorted(files):
+            path = os.path.join(base, name)
+            shown = os.path.relpath(path, root)
+            if name.endswith((".csproj", ".props", ".targets", ".rsp")) and shown != LIVE_TEST_TESTS:
+                with open(path, encoding="utf-8-sig", errors="replace") as f:
+                    if LIVE_TEST_NAME.search(f.read()):
+                        out.append("%s: sets %s (only %s does: the live-test build's own tests)"
+                                   % (shown, LIVE_TEST_DEFINE, LIVE_TEST_TESTS))
+    if os.path.isdir(dotnet) and not os.path.isfile(os.path.join(root, LIVE_TEST_TESTS)):
+        out.append("%s is missing (the live-test build's gate tests, built with %s)" % (LIVE_TEST_TESTS, LIVE_TEST_DEFINE))
     return out
 
 
@@ -1067,7 +1149,8 @@ def main():
             problem("Assets: no %s.asmdef" % name)
     for line in release_keys_problems(ROOT):
         problem(line)
-    for check in (json_types_problems, manifest_value_problems, url_problems, hardening_problems, release_switch_problems):
+    for check in (json_types_problems, manifest_value_problems, url_problems, hardening_problems, release_switch_problems,
+                  live_test_switch_problems):
         for line in check(ROOT):
             problem(line)
     for line in godot_version_problems(ROOT) + release_table_problems(ROOT):
