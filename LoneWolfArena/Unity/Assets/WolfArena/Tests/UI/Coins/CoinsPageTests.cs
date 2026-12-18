@@ -66,7 +66,7 @@ namespace WolfArena.UI.Tests
             host = new VisualElement();
             frame = CoinsFrame.For(host);
             CoinsPage.OpenPaidCustom = null;
-            CoinsPage.PaidCustomShown = null;
+            CoinsPage.PaidCustomShown = () => true;     // [sp-zones] money on: the page as lobby_coins.gd's (off, W03: MoneySwitchTests)
         }
 
         [TearDown]

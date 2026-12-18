@@ -157,6 +157,19 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER from a play
   the TEAM / ROOM channel reports that line's sender (a group line's sender id) with their lines up to that line;
   ctx "chat", the time of the last line sent; ReportSheet sends the newest ReportRules.LINES_MAX. This phone's own
   lines and a group line without a sender id take no tap. Android back over the card or the chat closes the sheet
-  first (ReportHooks.Back). The results' REPORT of an online match waits for the opponent's id there (the in-match
-  talk lane).
+  first (ReportHooks.Back). The results' REPORT of an online match (ResultsScreen.Online.cs) shows only when the match
+  knew the opponent's account id (OnlineArenaView.KnownIdOf: the ids the match's talk room heard), as its ADD FRIEND.
   Tests: Tests/UI/ReportPlacesTests.cs (EditMode).
+NEW IN UNITY, no Godot source (OWNER RULE W03: a money part that is switched off is hidden, not greyed): the lobby's
+  DIAMONDS pill and the COINS page's money parts (unity/sp-zones). Godot shows them always; Unity shows them only while
+  money shows, on the one switch the paid rooms read (CoinsPage.MoneyShown: CoinsPage.PaidCustomShown, which
+  App/RoomsIntegration.cs sets to RoomsHooks.PaidShown of the game's server, so a player build shows none while
+  ServerConfig.LiveWrites is off; unset: off). Scripts/UI/Screens/Lobby/LobbyWallets.cs: the DIAMONDS pill (GemPill)
+  hidden while money is off, the COINS pill in its place; FollowMoney, called by FollowWallets (the lobby's 4 Hz look),
+  hides it and brings it back as the switch turns. Scripts/UI/Screens/Coins/CoinsPage.cs: while money is off the page
+  has the COINS card without ADD COINS, no DIAMONDS card (nor its WITHDRAW), no ADD COINS packs with their BUY and pay
+  note, and CoinsClosed says only a maintenance's text (no word of buying or withdrawing); the open page is built again
+  on the server's new settings, so it follows the switch. While money shows, all of it is lobby_coins.gd's (a BUY the
+  server switched off is greyed with its why, as there). The paid rooms' parts (PAID CUSTOM tab, CREATE PAID, the paid
+  invites and their Settings row) were the rooms and coins lanes'. Tests: Tests/UI/Coins/MoneySwitchTests.cs
+  (MoneySwitchTests, MoneySwitchLobbyTests; EditMode); CoinsPageTests run with money on.
