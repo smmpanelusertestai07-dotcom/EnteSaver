@@ -41,6 +41,7 @@ namespace WolfArena.UI
         public List<object> CreateFees(bool paidTab) => api.CreateFees(paidTab);
         public long PickFee(long fee) => api.PickFee(fee);
         public string ClosedWhy(string what) => api.ClosedWhy(what);
+        public bool PaidShown() => RoomsHooks.PaidShown(api);
         public bool UpdateNeeded() => api.UpdateNeeded();
         public bool Reachable() => api.Reachable();
         public bool Full => api.Full;
@@ -136,7 +137,12 @@ namespace WolfArena.UI
         public bool InGroup() => cloud.InGroup();
         public bool InRoom() => cloud.InRoom();
         public bool IsGroupLeader() => cloud.IsGroupLeader();
-        public long GroupSize() => GV.Int(cloud.Group.Get("size", 1L));
+        /// <summary>group.get("size", 1), read with no boxed default: the lobby's room tab asks it every frame (RoomTab.Follow).</summary>
+        public long GroupSize()
+        {
+            object v = cloud.Group.Get("size");
+            return v != null ? GV.Int(v) : 1;
+        }
         public string GroupLeader() => GV.Str(cloud.Group.Get("leader", ""));
         public string GroupRoom() => GV.Str(cloud.Group.Get("room", ""));
 
@@ -148,6 +154,16 @@ namespace WolfArena.UI
                     if (o is GDict d)
                         list.Add(d);
             return list;
+        }
+
+        public long MemberCount()
+        {
+            long n = 0;
+            if (cloud.Group.Get("members") is List<object> m)
+                foreach (object o in m)
+                    if (o is GDict)
+                        n++;
+            return n;
         }
 
         /// <summary>room_page.gd status's STARTING...: a session, a challenge out or the group "in_match" (Cloud.RoomStarting).</summary>

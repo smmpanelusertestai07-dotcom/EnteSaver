@@ -142,10 +142,12 @@ namespace WolfArena.Server
 
         /// The exception's type in Unity's condition text ("NullReferenceException: Object reference not set ..."): the
         /// words before the first ':' when they name a type (letters, digits and _ . ` + < > [ ] ,), else "Exception".
-        /// The message after it is never a type: it goes to the log with the condition's line.
+        /// The message after it is never a type: it goes to the log with the condition's line. A release build's
+        /// rewritten exception ("ScrubbedException: KeyNotFoundException: ...", App's ReleaseLog) gives the original's
+        /// type (LogScrub.Unwrapped), so its reports group with that type's.
         public static string TypeOf(string condition)
         {
-            string c = condition ?? "";
+            string c = LogScrub.Unwrapped(condition);
             int colon = c.IndexOf(':');
             string head = (colon >= 0 ? c.Substring(0, colon) : c).Trim();
             return Rx.TypeName.IsMatch(head) ? head : "Exception";
@@ -153,7 +155,8 @@ namespace WolfArena.Server
 
         /// The top frames of a stack trace (Unity's "Ns.Class.Method () (at Assets/...cs:12)" lines or .NET's
         /// "  at Ns.Class.Method () [0x00012] in <...>:0"), normalised, scrubbed as code names and cut: at most
-        /// FRAMES_MAX. A "Rethrow as ..." line and "--- End of ... ---" are not frames.
+        /// FRAMES_MAX. A "Rethrow as ..." line, "--- End of ... ---" and an exception's own line (ExceptionLine) are not
+        /// frames.
         public static List<string> FramesOf(string stackTrace)
         {
             var frames = new List<string>();
@@ -164,13 +167,31 @@ namespace WolfArena.Server
                 if (frames.Count >= FRAMES_MAX)
                     break;
                 string line = raw.Trim();
-                if (line.Length == 0 || line.StartsWith("Rethrow as ", StringComparison.Ordinal) || line.StartsWith("---", StringComparison.Ordinal))
+                if (line.Length == 0 || line.StartsWith("Rethrow as ", StringComparison.Ordinal) || line.StartsWith("---", StringComparison.Ordinal)
+                    || ExceptionLine(line))
                     continue;
                 string frame = Cut(ScrubCode(NormaliseFrame(line)), FRAME_MAX);
                 if (frame.Length > 0)
                     frames.Add(frame);
             }
             return frames;
+        }
+
+        /// [sp-secure] Whether a stack text's line (trimmed) is an exception's own line, not a frame: its message could
+        /// carry anything, and ScrubCode keeps it. An AndroidJavaException's stack text begins with Java's
+        /// (android.util.Log.getStackTraceString): the Java exception's "class: message" line, a "Caused by: class:
+        /// message" line for each cause, "Suppressed: ..." lines and "... 3 more". So: a "Caused by:" or "Suppressed:"
+        /// line, "... N more", and a "Type: message" line (a type name, then ": "; a frame has no ": ").
+        public static bool ExceptionLine(string line)
+        {
+            if (string.IsNullOrEmpty(line))
+                return false;
+            if (line.StartsWith("Caused by:", StringComparison.Ordinal) || line.StartsWith("Suppressed:", StringComparison.Ordinal))
+                return true;
+            if (line.StartsWith("... ", StringComparison.Ordinal) && line.EndsWith(" more", StringComparison.Ordinal))
+                return true;
+            int colon = line.IndexOf(": ", StringComparison.Ordinal);
+            return colon > 0 && Rx.TypeName.IsMatch(line.Substring(0, colon));
         }
 
         /// A frame as the hash reads it, the same on every phone and build: no "at ", no "(wrapper ...)", no file and

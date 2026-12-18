@@ -87,7 +87,9 @@ namespace WolfArena.UI
             string id = GV.Str(Info.Get("id", ""));
             if (Seat && id != "" && !VoiceButtons.Voice.IsMuted(id))
             {
-                var mark = new SpeakingMark(id);      // (talking, as the voice channel's rows show it)
+                // (talking, as the voice channel's rows show it) [sp-voice] this phone's own seat: its own voice going out
+                // (NetVoice.ME: the account id never hears its own frames back)
+                var mark = new SpeakingMark(me ? WolfArena.Net.Protocol.NetVoice.ME : id);
                 float left = -(Look.Level > 0 ? 84f : 26f);
                 float top = (h - 30f) * 0.5f;
                 UiKit.Anchor(mark, 1f, 0f, 1f, 0f, left, top, left + 18f, top + 30f);

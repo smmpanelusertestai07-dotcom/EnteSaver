@@ -35,6 +35,8 @@ namespace WolfArena.UI.Hud.Tests
         public readonly List<KeyValuePair<string, Vector3>> Markers = new List<KeyValuePair<string, Vector3>>();
         public readonly HashSet<string> Asked = new HashSet<string>();
         public FakeVoice VoiceNow;
+        /// [sp-voice] A voice with the levels (IVoiceLevels, as the HUD's HubView) in VoiceNow's place (null: VoiceNow).
+        public IHudVoice VoiceWithLevels;
 
         public bool InSession => InSessionNow;
         public string MyId => Me;
@@ -92,7 +94,7 @@ namespace WolfArena.UI.Hud.Tests
             return true;
         }
 
-        public IHudVoice Voice => VoiceNow;
+        public IHudVoice Voice => VoiceWithLevels ?? VoiceNow;
     }
 
     /// NetVoice.hub() in small: its modes in the game's settings (as the hub keeps them), what it is asked logged.

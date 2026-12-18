@@ -26,6 +26,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Net;
 using WolfArena.Game;
 using WolfArena.Save;
 
@@ -49,6 +50,8 @@ namespace WolfArena.UI.Hud
         public const double BLEED_S = 30.0;
         /// The kind of the fingers it takes (the router's claim; Godot's _touch: index -> "revive" | "next").
         public const string KIND = "team";
+        /// [sp-voice] The speaking indicators' frame takes at most this long (s; TalkVoice.Since's cap on the screens).
+        public const double TALK_STEP_MAX = 0.1;
 
         static readonly Color Ink = new Color(0.05f, 0.05f, 0.06f);
         static readonly double[] ReviveExtra = { 0.0, 0.6, 1.4 };
@@ -70,6 +73,10 @@ namespace WolfArena.UI.Hud
         readonly Dictionary<IFighterView, HUD.Upper> names = new Dictionary<IFighterView, HUD.Upper>();
         readonly Prefixed byName = new Prefixed("BY "), revivingName = new Prefixed("REVIVING ");
         readonly Vector2[] tri = new Vector2[3], flag = new Vector2[5];
+        readonly TalkPulses talk = new TalkPulses();   // [sp-voice] the rows' speaking indicators (by player id)
+        double talkTime = -1.0;                        // [sp-voice] `time` at the rows' last frame of them
+        // [sp-voice] the players blocked on this phone, read once an id (BlockedHere)
+        readonly Dictionary<string, bool> blockedIds = new Dictionary<string, bool>(StringComparer.Ordinal);
 
         /// A row of the team list (team_rows' dictionary): its number, the member, the name (and in capitals), the player
         /// or not, the leader or not, "up" / "knocked" / "out" / "left", HP 0..1, the knock HP left 0..1 while knocked and
@@ -654,6 +661,15 @@ namespace WolfArena.UI.Hud
             HudDraw.Text(ci, "TEAM", P(head.x + 0.042 * u, head.center.y), (int)(0.024 * u), Color.white, 0, 2, "bold");
             double y = head.yMax + 0.004 * u;
             int fs = (int)(0.02 * u);
+            // [sp-voice, Unity only] the voice's frame for the rows' speaking indicators: the match's (the HUD's net
+            // link's, as HudNet's; none in a match against bots); a teammate's voice id is the match's (ITeamVoiceIds: the
+            // fighter views carry none); the frame's time at most TALK_STEP_MAX (a stall: the look goes on, no jump)
+            IHudVoice voice = hud.NetLink?.Voice;
+            var levels = voice as IVoiceLevels;
+            var voiceIds = arena as ITeamVoiceIds;
+            double talkDt = talkTime < 0.0 ? 0.0 : Math.Min(Math.Max(time - talkTime, 0.0), TALK_STEP_MAX);
+            talkTime = time;
+            bool calm = CalmMotion.Calm;
             for (int i = 0; i < list.Count; i++)
             {
                 Row row = list[i];
@@ -663,8 +679,29 @@ namespace WolfArena.UI.Hud
                 ci.DrawRect(Rc(pr.x, y, pr.width, rh - 2.0), new Color(0f, 0f, 0f, 0.42f));
                 // The number box in the member's colour (grey once out).
                 Rect box = Rc(pr.x + 0.004 * u, y + 0.003 * u, rh - 0.006 * u - 2.0, rh - 0.006 * u - 2.0);
-                ci.DrawRect(box, gone ? HUD.OUT_GREY : SlotColor(row.N));
-                HudDraw.Text(ci, HUD.Num(row.N), box.center + new Vector2(0f, 0.5f), (int)(box.height * 0.78), Ink, 1, 0, "number");
+                // [sp-voice] a member talking on voice: their number box and name buzz, sound rings round the box; a
+                // teammate muted here (MUTE) or blocked: a small muted speaker on the box's corner, never the rings
+                string talker = voice == null ? "" : row.Me ? HudNetRules.ME : VoiceIdOf(voiceIds, row.Fighter);
+                bool mutedHere = talker != "" && !row.Me && ((levels != null && levels.MutedHere(talker)) || BlockedHere(talker));
+                TalkPulse tp = null;
+                if (voice != null && (row.Me || talker != ""))
+                {
+                    tp = talk.Step(talker, talkDt, levels, voice.Speaking(talker), row.Me && levels != null && levels.TalkHeld, mutedHere);
+                    if (!tp.Active)
+                        tp = null;
+                }
+                var buzz = Vector2.zero;
+                if (tp != null)
+                {
+                    tp.Shake(calm, out double bx, out double by);
+                    buzz = new Vector2((float)bx, (float)by);
+                    TalkLook.Rings(ci, box.center, box.height * 0.5f, tp, calm, HudDraw.YELLOW);
+                }
+                Rect shown = new Rect(box.position + buzz, box.size);
+                ci.DrawRect(shown, gone ? HUD.OUT_GREY : SlotColor(row.N));
+                HudDraw.Text(ci, HUD.Num(row.N), shown.center + new Vector2(0f, 0.5f), (int)(box.height * 0.78), Ink, 1, 0, "number");
+                if (mutedHere)
+                    TalkLook.Muted(ci, new Vector2(box.xMax, box.yMin), box.height * 0.32f);
                 double x = box.xMax + 0.008 * u;
                 double flagW = row.Leader ? 0.026 * u : 0.0;
                 double room = pr.xMax - x - 0.008 * u - flagW;
@@ -676,7 +713,7 @@ namespace WolfArena.UI.Hud
                 double nw = TextW(nm, nfs);
                 if (nw > room - tagW)
                     nfs = Math.Max(8, (int)(nfs * (room - tagW) / Math.Max(nw, 1.0)));
-                HudDraw.Text(ci, nm, P(x, cy - rh * 0.12), nfs, nameCol, 0, 2, "bold");
+                HudDraw.Text(ci, nm, P(x, cy - rh * 0.12) + buzz, nfs, nameCol, 0, 2, "bold");
                 if (tag != "")
                     HudDraw.Text(ci, tag, P(pr.xMax - 0.008 * u - flagW, cy - rh * 0.12), (int)(fs * 0.85),
                         st == "knocked" ? HUD.KNOCK_RED : HUD.OUT_GREY, 2, 2, "bold");
@@ -945,6 +982,30 @@ namespace WolfArena.UI.Hud
                 names[f] = up;
             }
             return up.Of(f.DisplayName);
+        }
+
+        /// [sp-voice] The voice's id of a teammate's row (not this phone's own): the arena's (ITeamVoiceIds: online, the
+        /// player id the match heard on the seat), else the fighter's own PlayerId (a view that carries one); "" when
+        /// neither knows it (a bot, a seat not heard yet).
+        static string VoiceIdOf(ITeamVoiceIds ids, IFighterView f)
+        {
+            if (f == null)
+                return "";
+            string id = ids != null ? ids.VoiceIdOf(f) ?? "" : "";
+            return id.Length > 0 ? id : f.PlayerId ?? "";
+        }
+
+        /// [sp-voice] A player blocked on this phone (game.gd is_blocked: their voice never plays, a muted speaker shows
+        /// on their row), read once an id: nothing blocks a player during a match, and the read walks the profile's list.
+        bool BlockedHere(string id)
+        {
+            if (!blockedIds.TryGetValue(id, out bool blocked))
+            {
+                GameState g = hud.Game;
+                blocked = g != null && g.IsBlocked(id);
+                blockedIds[id] = blocked;
+            }
+            return blocked;
         }
 
         /// HudDraw.text_width(t, size, "bold") on the canvas (half an em a letter before there is one).

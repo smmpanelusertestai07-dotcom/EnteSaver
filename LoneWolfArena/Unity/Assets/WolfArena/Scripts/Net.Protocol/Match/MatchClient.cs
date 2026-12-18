@@ -54,8 +54,10 @@
 // through TakeRoundReset. (The design's +71 names only the look: a gap reported to the matchsrv lane.) The map's yaws
 // are map_builder.gd's (CARGO CAGE at the pin 19eeff1) until the session is given the built map's.
 //
-// THE OWN FIGHTER is MatchOwnFighter's (its head): the room's YOUR STATE with a correction smoothed over 100 ms, until
-// STEP 2a's prediction (FighterMotion, arena's) steps the inputs sent after ack_seq in front of it.
+// THE OWN FIGHTER is MatchOwnFighter's (its head): with a prediction (MatchPrediction, given to the constructor: the
+// game's MatchSession gives one on the match's map), the room's YOUR STATE stepped through the input ticks sent after
+// its ack_seq with the room's own step (each SNAPSHOT), and on through each input tick added (step 6); without, YOUR
+// STATE as it is; a correction smoothed over 100 ms either way.
 //
 // Zero allocations per frame and per message: every part allocates nothing once made (their heads), and nothing here
 // does either.
@@ -87,11 +89,13 @@ namespace WolfArena.Net.Protocol.Match
         bool roundReset;
         double roundResetYaw;
 
-        /// A match client whose sockets come from `net` (the game's INetFactory; the tests' LoopbackNet).
-        public MatchClient(INetFactory net)
+        /// A match client whose sockets come from `net` (the game's INetFactory; the tests' LoopbackNet), its own
+        /// fighter predicted by `prediction` (null: YOUR STATE as it is: THE OWN FIGHTER).
+        public MatchClient(INetFactory net, MatchPrediction prediction = null)
         {
             Socket = new MatchSocket(net);
             Packer = new MatchInputPacker(Clock, Socket);
+            Own = new MatchOwnFighter(prediction);
         }
 
         // ------------------------------------------------------------------------------------- the parts
@@ -100,7 +104,7 @@ namespace WolfArena.Net.Protocol.Match
         public MatchClock Clock { get; } = new MatchClock();
         public MatchInputPacker Packer { get; }
         public MatchView View { get; } = new MatchView();
-        public MatchOwnFighter Own { get; } = new MatchOwnFighter();
+        public MatchOwnFighter Own { get; }
         /// The others and the frags in the air, drawn a little in the past (View.Others).
         public MatchOthers Others => View.Others;
 
@@ -219,7 +223,11 @@ namespace WolfArena.Net.Protocol.Match
                 {
                     MatchInputSample s = Input;
                     s.ViewTick = View.Others.RenderTick;
-                    for (int i = 0; i < due; i++) Packer.Add(in s);
+                    for (int i = 0; i < due; i++)
+                    {
+                        MatchInputTick t = Packer.Add(in s);
+                        Own.Sent(Packer.LastSeq, in t, nowMs);
+                    }
                 }
             }
             Own.Advance(nowMs);
@@ -240,7 +248,7 @@ namespace WolfArena.Net.Protocol.Match
                         return;
                     }
                     View.OnMessage(m, nowMs);
-                    Own.OnWelcome();
+                    Own.OnWelcome(in m.Welcome);
                     break;
                 case RoomMsg.Pong:
                     Clock.OnPong(m.Time, m.Tick, nowMs);
@@ -251,7 +259,7 @@ namespace WolfArena.Net.Protocol.Match
                     Clock.OnSnapshot(m.Snapshot, nowMs);
                     if (View.OnMessage(m, nowMs) && View.HasMe && View.Me.Tick == m.Snapshot.Tick)
                     {
-                        Own.OnSnapshot(in View.Me, nowMs);
+                        Own.OnSnapshot(in View.Me, m.Snapshot.AckSeq, View.Phase, nowMs);
                         if (Own.MovedByRoom != movedSeen)
                         {
                             movedSeen = Own.MovedByRoom;

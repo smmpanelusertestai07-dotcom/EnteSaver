@@ -46,6 +46,32 @@ namespace WolfArena.UI
             api.UnbindPaid();                                                                       // REFEREE
         }
 
+        /// <summary>
+        /// G1 where the paid rooms run, each time a lobby gets ready (App's RoomsIntegration on LobbyHooks.BackInLobby: every match
+        /// starts from a lobby and ends back in one): the match is over (EndMatch: the phones' votes again for the next paid match,
+        /// no match bound to the paid challenge), and `api` asks `localMatch` (game.gd local_match: LanHooks.LocalMatch) whether the
+        /// match on now is PLAY WITHOUT INTERNET's, which is never a paid challenge's (ServerApi.LocalMatch, PaidMatchNow); a check
+        /// set before is kept. No server: nothing.
+        /// </summary>
+        public static void BackInLobby(ServerApi api, Func<bool> localMatch)
+        {
+            if (api == null)
+                return;
+            EndMatch(api);
+            if (api.LocalMatch == null)
+                api.LocalMatch = localMatch;
+        }
+
+        /// <summary>
+        /// W03 (the owner's rule, Unity only: a money part switched off is hidden, not greyed): whether the paid rooms show, for the
+        /// game's server `api` (RoomTexts.PaidShown: its paid switch, ServerApi.Feature("paid"), and whether this build may make the
+        /// paid calls to it, RoomTexts.PaidCallsOn of ServerApi.BaseUrl(), as the server's queue asks: a player build's live server
+        /// gets none while LiveWrites is off). No server: hidden. Asked when a page is built or followed, never every frame (the
+        /// switch's look-up allocates).
+        /// </summary>
+        public static bool PaidShown(ServerApi api) =>
+            api != null && RoomTexts.PaidShown(api.Feature("paid"), RoomTexts.PaidCallsOn(ServerApi.BaseUrl()));
+
         /// <summary>G1: the server's paid challenge belongs to the room this phone is in (its host's room tid, or the room it
         /// joined), not to another room or to none.</summary>
         static bool OwnRoomsChallenge(ServerApi api)

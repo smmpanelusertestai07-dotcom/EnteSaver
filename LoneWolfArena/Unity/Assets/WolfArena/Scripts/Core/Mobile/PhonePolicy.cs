@@ -1,0 +1,248 @@
+// The mobile lane (sp-mobile): Assets/WolfArena/Scripts/Core/Mobile/PhonePolicy.cs. Engine-free. The rules the engine
+// half (App/Mobile/PhoneHost.cs) follows when the phone tells it something: when the screen may sleep, what counts as a
+// phone call, when the phone is too hot and the graphics step down, how often memory is freed, and what the player
+// reads about the network. Unity-only work (no Godot source: Tools/ported_from/unity_only.txt, "the phone's life").
+// Tests: Tests/Core/Mobile/PhonePolicyTests.cs.
+using System;
+
+namespace WolfArena.Core
+{
+    /// <summary>
+    /// When the screen may sleep. The Godot game keeps it on for its whole run (Godot's keep_screen_on, Bootstrap's
+    /// ScreenSleepTimeout); so does this, but for a phone left alone in a menu: the screen stays on in every match, its
+    /// loading, the boot, and in a menu while the player touched it in the last MENU_IDLE_S seconds (a search for a
+    /// match, a room, a group or PLAY WITHOUT INTERNET waiting for others keeps going while the player looks; a part
+    /// of the game that must keep the screen on without a touch takes a hold). After that the phone's own screen
+    /// timeout applies, so a phone forgotten in the lobby goes dark and sleeps as the player set it.
+    /// </summary>
+    public static class ScreenAwake
+    {
+        /// <summary>A menu left this long without a touch lets the phone's screen timeout apply.</summary>
+        public const double MENU_IDLE_S = 300.0;
+
+        /// <summary>The scenes where the player waits in menus (the rest are the boot, loading and matches).</summary>
+        public static bool IsMenu(string scene) =>
+            scene == SceneNames.Login || scene == SceneNames.Lobby || scene == SceneNames.HudEditor;
+
+        /// <summary>
+        /// True: the screen never sleeps (Unity's SleepTimeout.NeverSleep); false: the phone's own timeout
+        /// (SleepTimeout.SystemSetting). An unknown scene (null too) keeps it on, as the Godot game.
+        /// </summary>
+        public static bool KeepOn(string scene, double secondsSinceTouch, int holds)
+        {
+            if (holds > 0 || !IsMenu(scene))
+                return true;
+            return secondsSinceTouch < MENU_IDLE_S;
+        }
+    }
+
+    /// <summary>
+    /// A phone call, from Android's audio mode (AudioManager.getMode(): 0 NORMAL, 1 RINGTONE, 2 IN_CALL,
+    /// 3 IN_COMMUNICATION, 4 CALL_SCREENING, 5 CALL_REDIRECT, 6 COMMUNICATION_REDIRECT). The game's own voice chat
+    /// never changes the mode; a call app's internet call (IN_COMMUNICATION) holds the microphone but leaves the
+    /// player's game sound alone, as on other games.
+    /// </summary>
+    public static class PhoneCall
+    {
+        public const int MODE_RINGTONE = 1;
+        public const int MODE_IN_CALL = 2;
+        public const int MODE_CALL_SCREENING = 4;
+        public const int MODE_CALL_REDIRECT = 5;
+
+        /// <summary>A telephone call rings, is screened or redirected, or is on: the game's sound and microphone stop.</summary>
+        public static bool IsCall(int audioMode) =>
+            audioMode == MODE_RINGTONE || audioMode == MODE_IN_CALL || audioMode == MODE_CALL_SCREENING
+            || audioMode == MODE_CALL_REDIRECT;
+    }
+
+    /// <summary>
+    /// The phone too hot (Android 10+: PowerManager.getCurrentThermalStatus): at SEVERE or worse for HOT_HOLD_S the
+    /// graphics level steps down once (never below LOW, never up by itself) and the player reads why; the next step
+    /// waits STEP_GAP_S, so a phone that stays hot ends on LOW, one step at a time. The hold counts from the first hot
+    /// reading (the time before it is not known to be hot: the first reading after a start or a resume never steps).
+    /// </summary>
+    public sealed class HeatSteps
+    {
+        /// <summary>PowerManager.THERMAL_STATUS_SEVERE: Android's "the device is about to throttle hard".</summary>
+        public const int SEVERE = 3;
+        public const double HOT_HOLD_S = 5.0;
+        public const double STEP_GAP_S = 120.0;
+        /// <summary>The player's line (Unity-only text; the level's name from GameState.GRAPHICS_NAMES).</summary>
+        public const string HOT_NOTE = "THE PHONE IS HOT - GRAPHICS LOWERED TO ";
+
+        double hotFor;
+        bool hot;                         // the last reading was hot
+        double sinceStep = STEP_GAP_S;
+
+        /// <summary>How many steps were taken in this run.</summary>
+        public int Steps { get; private set; }
+
+        /// <summary>
+        /// One check, `dt` seconds after the last, with the thermal status now and the graphics level now (0 LOW ..
+        /// 3 EXTREME): the level to set, or -1 for none.
+        /// </summary>
+        public int Check(double dt, int thermal, int level)
+        {
+            if (!(dt >= 0.0) || double.IsInfinity(dt))
+                dt = 0.0;                 // a bad time counts as none
+            sinceStep += dt;
+            if (thermal < SEVERE)
+            {
+                hot = false;
+                hotFor = 0.0;
+                return -1;
+            }
+            if (hot)
+                hotFor += dt;
+            else
+                hot = true;               // the hold starts now
+            if (hotFor < HOT_HOLD_S || sinceStep < STEP_GAP_S || level <= 0)
+                return -1;
+            sinceStep = 0.0;
+            Steps++;
+            return Math.Min(level, 3) - 1;
+        }
+
+        /// <summary>The app was away (the heat meanwhile is not known): the next hot reading starts a new hold.</summary>
+        public void Forget()
+        {
+            hot = false;
+            hotFor = 0.0;
+        }
+    }
+
+    /// <summary>
+    /// The phone's storage full. The Godot game says nothing then, and its saves stay whole (game.gd write_json's .tmp
+    /// and .bak, ported in GameState.WriteJson); here the player also reads why nothing is saved: when a save failed,
+    /// or the game started or came back, while the space the game may use is under LOW_BYTES, FULL_NOTE, at most once
+    /// in GAP_S.
+    /// </summary>
+    public sealed class DiskWatch
+    {
+        public const long LOW_BYTES = 32L * 1024 * 1024;
+        public const double GAP_S = 300.0;
+        /// <summary>The player's line (Unity-only text).</summary>
+        public const string FULL_NOTE = "PHONE STORAGE FULL - FREE SOME SPACE SO THE GAME CAN SAVE";
+
+        double last = double.NegativeInfinity;
+
+        /// <summary>The space free now (`freeBytes`; below 0: not known) at `now` seconds: the line to show, or null.</summary>
+        public string Check(double now, long freeBytes)
+        {
+            if (freeBytes < 0 || freeBytes >= LOW_BYTES || now - last < GAP_S)
+                return null;
+            last = now;
+            return FULL_NOTE;
+        }
+    }
+
+    /// <summary>
+    /// Freeing memory when Android asks (onTrimMemory: Unity's Application.lowMemory comes often on a 3 GB phone): the
+    /// unused assets are let go and the garbage collected at most once in GAP_S, so the frames that follow a warning
+    /// stay smooth.
+    /// </summary>
+    public sealed class MemoryTrim
+    {
+        public const double GAP_S = 30.0;
+
+        double last = double.NegativeInfinity;
+
+        /// <summary>A warning at `now` seconds (any clock that only goes forward): true when memory is freed now.</summary>
+        public bool Ask(double now)
+        {
+            if (now - last < GAP_S)
+                return false;
+            last = now;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// What the player reads when the network changes in a menu (the matches show their own: lane sp-net's net panel).
+    /// The Godot game's words where it has them: server_api.gd UPDATE_OFFLINE, lobby_net.gd's "YOU ARE OFFLINE".
+    /// </summary>
+    public static class NetNotes
+    {
+        /// <summary>server_api.gd UPDATE_OFFLINE.</summary>
+        public const string STILL_WORKS = "PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.";
+        /// <summary>lobby_net.gd _refresh_status (the player's own line while the relay is away).</summary>
+        public const string OFFLINE = "YOU ARE OFFLINE";
+        public const string NO_INTERNET = OFFLINE + " - " + STILL_WORKS;
+        public const string SIGN_IN = "THIS WI-FI NEEDS A SIGN-IN - OPEN THE PHONE'S WI-FI SETTINGS";
+        public const string BACK = "BACK ONLINE";
+
+        /// <summary>The line for a change from `before` to `now`, or null when the player need not read one (a switch
+        /// between Wi-Fi and mobile data that stays online, a metered or Data Saver change).</summary>
+        public static string For(NetSample before, NetSample now)
+        {
+            if (now.Kind != NetKind.None && now.CaptivePortal && !before.CaptivePortal)
+                return SIGN_IN;
+            if (before.Online == now.Online)
+                return null;
+            return now.Online ? BACK : NO_INTERNET;
+        }
+    }
+
+    /// <summary>
+    /// Where and how the player reads the phone's lines (NetNotes, HeatSteps.HOT_NOTE, DiskWatch.FULL_NOTE): in the
+    /// login and the lobby only. A line that comes in a match, its loading, the boot or the HUD editor waits for the next
+    /// of those, so nothing covers a match's HUD (its score bar, banners and controls fill the top and the middle); so
+    /// does a line that comes while the lobby's START loads a match (its match card covers the lobby, the arena comes
+    /// next). In the lobby it is one of the lobby's own notices (lobby_net.gd toast: a text and, smaller on the right, a
+    /// caption), so it takes its turn with the lobby's other notices and its asks.
+    /// </summary>
+    public static class PhoneLines
+    {
+        /// <summary>The scenes where a line shows (the rest keep it for the next of these).</summary>
+        public static bool ShowIn(string scene) => scene == SceneNames.Login || scene == SceneNames.Lobby;
+
+        /// <summary>A line may show now in `scene`: one of ShowIn's, and no match loading over it (`matchLoading`: the
+        /// lobby's START pressed, its match card up; the lobby's social notices wait then too, SocialEnv.Loading).</summary>
+        public static bool ShowIn(string scene, bool matchLoading) => !matchLoading && ShowIn(scene);
+
+        /// <summary>A line as the lobby's notice shows it: the words before its first " - " and, as the caption, the rest
+        /// (a line without one: all text, no caption).</summary>
+        public static void Split(string line, out string text, out string caption)
+        {
+            line ??= "";
+            int at = line.IndexOf(" - ", StringComparison.Ordinal);
+            if (at < 0)
+            {
+                text = line;
+                caption = "";
+                return;
+            }
+            text = line.Substring(0, at);
+            caption = line.Substring(at + 3);
+        }
+    }
+
+    /// <summary>
+    /// A retry schedule that waits longer after each failure: FIRST_S, then twice that, up to MAX_S, each with up to
+    /// JITTER of itself added (from the caller's random number), so phones that lost the network together do not all
+    /// knock at once. A success, or the network coming back, starts it again.
+    /// </summary>
+    public sealed class Backoff
+    {
+        public const double FIRST_S = 1.0;
+        public const double MAX_S = 30.0;
+        public const double JITTER = 0.25;
+
+        public int Failures { get; private set; }
+
+        /// <summary>The wait before the next try, after one more failure; `random01` is 0 to 1 (0: no jitter).</summary>
+        public double Fail(double random01 = 0.0)
+        {
+            double wait = FIRST_S * Math.Pow(2.0, Math.Min(Failures, 30));
+            Failures++;
+            if (wait > MAX_S)
+                wait = MAX_S;
+            if (double.IsNaN(random01) || random01 < 0.0)
+                random01 = 0.0;
+            return wait * (1.0 + JITTER * Math.Min(1.0, random01));
+        }
+
+        /// <summary>A success, or the network came back: the next failure waits FIRST_S again.</summary>
+        public void Reset() => Failures = 0;
+    }
+}

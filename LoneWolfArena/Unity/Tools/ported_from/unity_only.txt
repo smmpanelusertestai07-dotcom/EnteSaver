@@ -41,3 +41,109 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
   of 17 Dec, a draft for the owner's approval). Tests: Tests/Server/DiagReportTests.cs,
   DiagQueueTests.cs, DiagPrefsTests.cs, DiagLogTests.cs, ServerApiDiagTests.cs (dotnet); Tests/App/CrashLogTests.cs,
   ExitReasonsTests.cs, DeleteMyDataTests.cs (PlayMode); Tests/UI/SettingsCrashTests.cs, SettingsPanelTests.cs.
+NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a player who talks: their mic, name
+  or picture buzzes lightly like a phone on vibrate, with sound rings, in time with their voice)
+  Scripts/Core.Rules/Net/TalkPulse.cs (engine-free: the motion from the voice's level, TALK held and muted, settled
+  0.3 s after the voice stops; the calm look's steady glow; IVoiceLevels, what a view asks of the voice).
+  Scripts/Net.Protocol/Voice/NetVoice.cs (the relay lane's file, its lines marked [sp-voice]): TalkLevel (this
+  phone's level while its voice goes out or the MIC TEST runs; another player's from the frame of theirs that plays
+  now; none for a player muted here), TalkHeld (PUSH TO TALK's TALK held), MutedThisSession.
+  Scripts/UI/Screens/Social/TalkIndicator.cs: CalmMotion (Android's animator duration scale at 0: a steady glow,
+  no shake), TalkVoice, TalkLook (the rings, the shaken icon, the muted speaker), TalkPulses, TalkIndicator (a
+  VisualElement; OnPicture puts one on a player's picture).
+  What calls it: VoiceButtons.cs (the lobby pill's own mic; SpeakingMark, so the voice popup's rows and the room
+  seats, this phone's own seat by NetVoice.ME: its own voice going out), SocialTeam.cs (the TEAM panel's members:
+  the name buzzes with the mic), SocialPanel.cs (a group mate's picture in the friends list), SettingsPanel.cs (MIC
+  TEST), UI.Hud/HudNet.cs and HudNet.Panels.cs (the match HUD's mic button, its speaking rows and the voice popup's
+  rows), UI.Hud/HudTeam.cs (a teammate's row: number box and name; a muted or blocked teammate's speaker; a frame's
+  step capped at 0.1 s as TalkVoice.Since), Game/Contracts/HudNetContracts.cs (HubView gives the HUD the levels),
+  Game/Contracts/HudTeamContracts.cs ITeamVoiceIds and Game/Online/OnlineTeamView.cs (OnlineArenaView: whose voice
+  each fighter of the team list is, the ids the talk heard on the seats, since a fighter's PlayerId is ""). Visual
+  only: nothing in it asks the phone to vibrate. A muted or blocked player never shows it; shape and motion carry
+  it, not colour alone (the calm look keeps Godot's lit bars still, the match HUD's speaking rows too, also while a
+  row is listed before its voice plays); its tests check that a frame of it allocates
+  nothing (the team list's too, with this phone and a teammate talking).
+  Tests: Tests/Core.Rules/Net/TalkPulseTests.cs, Tests/Net.Protocol/Relay/NetVoiceTalkTests.cs (dotnet);
+  Tests/UI/TalkIndicatorTests.cs, Tests/UI.Hud/HudTalkTests.cs (EditMode); Tests/Game.Online/OnlineTeamViewTests.cs
+  TheVoiceIdsAreTheIdsTheTalkHeardOnTheSeats, ATeammatesVoiceIdComesFromTheMatchTalkRoomOnly (PlayMode).
+  Not yet: a teammate's row on the team list and the voice popup's player rows light up only once lan's match talk
+  room (IMatchTalkRoom, TODO(lan)) is registered: until then OnlineTalk hears no seat's id. hud_net.gd
+  _draw_speaking's rows of a GROUP voice (voice_buttons.gd channel_players' "group" branch: the group's members
+  while no match session is open) wait for the HUD's link (IHudNetLink, the hud lane's contract) to carry the
+  group's members; HudNet.ChannelPlayers lists only a match session's players.
+NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android build (the sp-secure lane)
+  Scripts/Editor/SecurityManifestSetup.cs (Unity's post-generate step after AndroidManifestSetup and LanManifestSetup:
+  no file of the game in a backup or a device-to-device transfer, res/xml rule files for Android 6 to 11 and 12 up, the
+  Unity half of PLAN S09; usesCleartextTraffic="false" and a network security config with no cleartext and the
+  system's certificate authorities only; android:exported="false" for every component without an intent filter, and a
+  build stop for any other exported one but a launcher or a permission-guarded one; no debuggable manifest outside a
+  development build). Tests: Tests/Editor/SecurityManifestSetupTests.cs.
+  Scripts/Editor/ReleaseHardening.cs with BuildTools.BuildApk (every release build, and a test APK with WA_HARDEN=1:
+  managed stripping High, IL2CPP Master, method-only stack traces, no script debugging, profiler or deep profiling, the
+  WA_HARDENED define; the settings put back after the build; never a development, fast or goldens build) and the
+  JsonUtility types High stripping must keep (Assets/WolfArena/link.xml). Tests: Tests/Editor/ReleaseHardeningTests.cs,
+  LinkXmlTests.cs.
+  Scripts/Server/Diag/LogScrub.cs and Scripts/App/Platform/ReleaseLog.cs (a release build's log: print lines only in the
+  crash report's ring, never in logcat; warnings, errors and exceptions scrubbed of names, e-mails, UPI ids, IPs, URL
+  queries, app paths, codes, ids, tokens and long numbers before logcat; an exception's whole InnerException chain is
+  scrubbed in the text Unity makes of it, its stack texts' lines that are not frames too (Java's own "class: message"
+  and "Caused by:" lines at the head of an AndroidJavaException's: LogScrub.StackText), and its crash report keeps the
+  original type: DiagReport.TypeOf skips LogScrub.WrapperPrefix; DiagReport.FramesOf takes no exception's own line for a
+  frame: DiagReport.ExceptionLine). Tests: Tests/Server/LogScrubTests.cs (dotnet), Tests/App/ReleaseLogTests.cs
+  (PlayMode).
+  Tools/check_project.py's release checks (ProjectSettings' release values, the JsonUtility types in link.xml, no
+  debuggable, backup, cleartext or user-CA value in the game's XML and C#, no http:// or ws:// URL but loopback, the
+  hardening's files in place). Tests: Tools/test_check_project.py.
+  Scripts/Save/SealedFileStore.cs and Scripts/App/Platform/AndroidSecretCipher.cs (on a phone the secret files go
+  through a layer that seals them at rest with an AES-256-GCM key made in Android's key store, which never leaves it;
+  the switch SEAL_SECRETS is off until the key store passes its tests on real phones; a sealed file is read open
+  whatever the switch says; one that cannot be opened is read as it is, so the carry-over rules keep it;
+  CarryOver.EraseSnapshot reaches the files folder's store under the layer). Tests: Tests/Save/SealedFileStoreTests.cs
+  (dotnet), Tests/App/SealedGameFilesTests.cs (PlayMode).
+  Scripts/Server/Diag/IntegritySignals.cs, Scripts/App/Platform/IntegrityStart.cs and MatchSearch's "integrity" (a
+  release build sends its phone's signals with each match ticket ask for the server to weigh for that match, never with
+  the hello: the signing certificate's state, a debugger, a tracer, su or Magisk, test keys, a hook framework's library;
+  nothing on the phone acts on them; the Editor, the tests and test builds send none; the switch
+  IntegrityReport.SEND_SIGNALS is off until the owner approves the Privacy Notice's words for them, IntegrityReport.NOTICE,
+  which Login.PrivacySections' match server section shows exactly while it is on; while it is off nothing is probed or
+  sent). Tests: Tests/Server/IntegritySignalsTests.cs (dotnet), Tests/UI/LoginTests.cs
+  TheNoticeSaysWhatATicketAskCarriesExactlyWhileItCarriesIt.
+NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone setting or system service): the phone's life
+  Lane sp-mobile. Scripts/Core/Mobile/PhoneLife.cs (engine-free: IPhoneLife, the app paused and back with the time
+  away by the phone's clock since boot, the focus, the network as NetSample, a phone call, the heat, a new audio
+  device, low memory, each listener told once per change; IPhoneControls: hold the screen on, open the game's page
+  in Android's settings, whether Android wants a permission's reason first), PhonePolicy.cs (engine-free:
+  ScreenAwake, PhoneCall, HeatSteps, MemoryTrim, NetNotes with the Godot game's offline words, PhoneLines: where a
+  line shows and its text and caption, Backoff).
+  Scripts/App/Mobile/PhoneHost.cs (Unity's pause, focus, low memory, audio device and scene messages; asks Android
+  for the network every 2 s, a call every 1 s, the heat and battery saver every 5 s; what the game does: the screen
+  never sleeps in a match, its loading or the boot, and a menu left alone 5 minutes sleeps as the phone's setting
+  unless the lobby waits for others (Lobby.BusyForInvites: a search, a room, a group, START's loading) or a part
+  holds it; the lobby's open SETTINGS panel writes the settings as the app goes to the background; a call silences
+  the game (AudioListener.pause), pauses the voice chat's microphone as the background does, and a match does what
+  it does when the app goes to the background; a new audio device restarts the looping music and ambience
+  (Audio.RouteChanged), the voice chat's started players with their waiting words (UnityVoiceIo.RouteChanged,
+  UnityVoicePlayer.PlayOn) and a running microphone; a hot phone lowers the graphics one step as SETTINGS does, AUTO
+  off, with a line for the player; memory warnings free unused assets at most every 30 s; a line when the internet
+  went, came back or a Wi-Fi needs a sign-in, from what the player last read (a state at the start or from a match
+  is told in the next menu); a save that failed, a start or a resume with under 32 MB free shows PHONE STORAGE FULL
+  (Core's DiskWatch; FileStore.WriteFailed, and FileStore's writes reach the storage before their rename); the lines
+  show in the login and the lobby only, one at a time: in the lobby as its own notice (SocialLobby.Toast: with its
+  notices, under its asks), else on PhoneNotice's plate, never over a match, nor while the lobby's START loads a
+  match (its card covers the lobby: the line waits for the next menu); every change is one "WolfArena: phone ..."
+  log line; a new start's services get a new host, and a host whose app was reset (tests: Services.Reset) goes by
+  itself),
+  AndroidPhone.cs (JNI: ConnectivityManager, AudioManager.getMode, PowerManager thermal status and power save,
+  SystemClock.elapsedRealtime, the files folder's usable space, the app's settings page,
+  shouldShowRequestPermissionRationale; each call guarded), PhoneNotice.cs (the line where the lobby's notices are
+  not, as they look, above every scene, never taking a touch, gone with its scene). Scripts/App/RegisterMobile.cs
+  (AppRoot's step after the platform's: Services IPhoneLife and IPhoneControls). Scripts/Editor/MobileManifestSetup.cs
+  (the activity handles colorMode, grammaticalGender, fontWeightAdjustment and assetsPaths too: no restart) and
+  ProjectSetup.AutoRotation (User) and NoSplitScreen (resizeableActivity false).
+  Called by: AppRoot.Start (RegisterMobile). Lane sp-net's reconnect listens to IPhoneLife (NetChanged, CameBack);
+  lane sp-voice's microphone flow calls IPhoneControls.OpenAppSettings and ShouldExplain; a search, a room or a LAN
+  host that waits in a menu calls IPhoneControls.KeepScreenOn.
+  Tests: Tests/Core/Mobile/PhoneLifeTests.cs, PhonePolicyTests.cs (dotnet); Tests/App/PhoneHostTests.cs (with
+  PhoneHostLobbyTests), FileStoreTests.cs (PlayMode); Tests/Editor/MobileManifestSetupTests.cs, ProjectSetupTests.cs,
+  Tests/Net/Voice/UnityVoiceIoTests.cs (EditMode). The device lab's script changes the phone's settings one by one on
+  a real phone: Tools/devicelab/.

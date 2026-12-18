@@ -10,6 +10,11 @@
   null where the Editor and dotnet work: no key, no signature, no account. Every class named here is in Unity
   6000.3's unityaot-linux class libraries (the Android IL2CPP profile): mscorlib.dll and System.Core.dll.
   A new System.Security.Cryptography class in Core.Crypto gets its line here.
+  The game's own assemblies (the sp-secure lane): a release build strips them at the level High (ReleaseHardening),
+  which removes what only reflection reaches. JsonUtility fills a class by its fields' names and makes it with its
+  constructor, neither of which the linker sees called: every class a runtime script reads with JsonUtility.FromJson
+  is kept whole here (a nested class as Outer/Inner). Tools/check_project.py refuses a FromJson<T> whose T has no line
+  here; Tests/Editor/LinkXmlTests.cs checks that every line names a class that is there.
 -->
 <linker>
   <assembly fullname="mscorlib">
@@ -30,5 +35,12 @@
     <type fullname="System.Security.Cryptography.AesManaged" preserve="all"/>
     <type fullname="System.Security.Cryptography.AesTransform" preserve="all"/>
     <type fullname="System.Security.Cryptography.SHA256CryptoServiceProvider" preserve="all"/>
+  </assembly>
+  <assembly fullname="WolfArena.Net">
+    <type fullname="WolfArena.Net.StatusResult/Answer" preserve="all"/>
+  </assembly>
+  <assembly fullname="WolfArena.Game">
+    <type fullname="WolfArena.Game.World.MapBuilder/CollisionBoxes" preserve="all"/>
+    <type fullname="WolfArena.Game.World.MapBuilder/CollisionBox" preserve="all"/>
   </assembly>
 </linker>

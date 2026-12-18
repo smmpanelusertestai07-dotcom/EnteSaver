@@ -465,4 +465,20 @@ namespace WolfArena.Game.Online
             return null;
         }
     }
+
+    // [sp-voice, Unity only] The team list's speaking indicators (HudTeam): whose voice each fighter is (ITeamVoiceIds).
+    public sealed partial class OnlineArenaView : ITeamVoiceIds
+    {
+        /// ITeamVoiceIds: the player id the match's talk room heard on `f`'s seat (PlayerIdOf: OnlineTalk.IdOf, the ids the
+        /// HUD's SessionRoster carries and the voice's frames come from, not filtered as KnownIdOf: a voice id needs no
+        /// friend request); "" for this phone's own fighter (the HUD's HudNetRules.ME), a seat not heard yet, a fighter that
+        /// is not an online one, or no talk (PlayerIdOf unset). A stored string: nothing allocates.
+        public string VoiceIdOf(IFighterView f)
+        {
+            var o = f as OnlineFighterView;
+            if (o == null || PlayerIdOf == null || o.IsPlayer)
+                return "";
+            return PlayerIdOf(o.Slot) ?? "";
+        }
+    }
 }

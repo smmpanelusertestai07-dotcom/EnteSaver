@@ -104,10 +104,17 @@ namespace WolfArena.UI
         /// <summary>_search_layer: the search tab's layer, kept over the popups, pages and SETTINGS (KeepLayersOnTop).</summary>
         public VisualElement SearchLayer { get; private set; }
 
+        /// <summary>room_tab: "While this phone hosts or sits in a CUSTOM ROOM (in_room_now): a small tab at the top centre ("IN
+        /// ROOM n/m") that leads back to the room's page whenever the lobby shows with nothing open over it (_follow_room)."
+        /// (UI/Screens/Rooms/RoomTab.cs, beside the search tab on its layer.)</summary>
+        public RoomTab RoomTab { get; private set; }
+
         VisualElement searchHolder;             // the layer's full-rect holder, kept clear of a camera cutout
         string searchWas = "";                  // _search_was: the kind of search the tab shows
         readonly Action cancelSearch;           // cancel_search (the tab's X), made once
         readonly float[] tabLeft = new float[1];    // keep_tabs_clear's `shown`: the search tab's left edge
+        readonly float[] roomLeft = new float[1];   // ... the room tab's
+        readonly float[] bothLeft = new float[2];   // ... both tabs' (the search tab's, the room tab's)
 
         public Lobby()
         {
@@ -124,7 +131,8 @@ namespace WolfArena.UI
         /// _ready (its 2D half): no team match or practice left over (a team match is set up by START or a team
         /// invite), the controls built for a canvas of `viewport`, the lobby music, "[LoneWolf] lobby ready"; START's
         /// place is marked once it is laid out (mark_ui "start"); a player who never set a name is asked for one
-        /// (LobbyDialogs.EditName(true)).
+        /// (LobbyDialogs.EditName(true)); a match that could not start or ended before its result is explained once
+        /// (GameScenes.TakePendingNotice: lobby_friends.gd on_lobby_ready's match_notice).
         /// </summary>
         public void Ready(Vector2 viewport)
         {
@@ -143,9 +151,9 @@ namespace WolfArena.UI
             BuildUi();
             if (game != null && !GV.Truthy(game.Profile.Get("name_set", false)))
                 Dialogs.EditName(true);             // (Godot: call_deferred, after the build)
-            var notice = GameScenes.TakePendingNotice();
-            if (notice.HasValue && Dialogs.Modal == null)
-                Dialogs.Notice(notice.Value.title, notice.Value.text);     // a match that could not start says why
+            var notice = GameScenes.TakePendingNotice();    // (taken: shown once, and emptied)
+            if (notice.HasValue)        // (over the name editor too: lobby_friends.gd's deferred notice opens in its place)
+                Dialogs.Notice(notice.Value.title, notice.Value.text);     // a match that could not start or ended early says why
             if (Services.TryGet<IAudio>(out var audio))
                 audio.PlayMusic(MUSIC, MUSIC_DB);
             GameMarks.Mark("lobby ready");
@@ -194,6 +202,8 @@ namespace WolfArena.UI
             UiKit.KeepClearOfCutout(searchHolder);
             Search = new SearchTab();
             searchHolder.Add(Search);
+            RoomTab = new RoomTab(OpenRoomPage);
+            searchHolder.Add(RoomTab);
             searchHolder.RegisterCallback<GeometryChangedEvent>(_ => PlaceTopTabs(false));     // (holder.resized)
         }
 
@@ -220,9 +230,20 @@ namespace WolfArena.UI
             float shift = LobbyRules.TabShift(holderW, tw);
             Search.style.marginLeft = -tw * 0.5f + shift;
             tabLeft[0] = holderW * 0.5f - tw * 0.5f + shift;
+            bool roomShown = false;
+            if (RoomTab != null)
+            {
+                float rw = RoomTab.TAB_W;
+                float rshift = LobbyRules.TabShift(holderW, rw);
+                RoomTab.style.marginLeft = -rw * 0.5f + rshift;
+                roomLeft[0] = holderW * 0.5f - rw * 0.5f + rshift;
+                roomShown = UiLayout.IsVisible(RoomTab);
+            }
             if (NoticeLine != null)
             {
-                NoticeLine.style.width = LobbyRules.NoticeW(Search.IsShown ? tabLeft : null);
+                bothLeft[0] = tabLeft[0];
+                bothLeft[1] = roomLeft[0];
+                NoticeLine.style.width = LobbyRules.NoticeW(Search.IsShown ? (roomShown ? bothLeft : tabLeft) : roomShown ? roomLeft : null);
                 RedrawOf(NoticeLine);
             }
             if (!shownChanged || Logo == null)
@@ -569,8 +590,8 @@ namespace WolfArena.UI
         /// The online routes (quick, duel, duel_invite, team_search): no team match left over (NetMatch.open, start_duel
         /// and start_group clear it); start_group's FILL EMPTY PLACES check (the setting team_fill, on by default: off,
         /// a start that needs places filled says why instead); then the online lane's hook (LobbyHooks.Online.Start:
-        /// the search or the match ticket), whose refusal is a notice. Without the online lane (this build) a notice
-        /// says online play is not available right now.
+        /// the search or the match ticket; the app's is LobbyOnline, App/MatchmakeHooks.cs), whose refusal is a notice.
+        /// Without the online lane (LobbyHooks.Online null) a notice says online play is not available right now.
         /// </summary>
         void StartOnline(string route, int size, int groupN)
         {
@@ -689,11 +710,19 @@ namespace WolfArena.UI
         /// <summary>load_match: "The match on this phone loads now (Game.team_match set by the caller: {} for the 1 vs
         /// 1)": offline, START greyed with LOADING, the match card over the lobby (Loading.start_match), which then goes
         /// on to the arena.</summary>
-        public void LoadMatch()
+        public void LoadMatch() => LoadMatch(false);
+
+        /// <summary>load_match (`online` false), or lobby_friends.gd _on_net_session's load of an online match (`online`
+        /// true: the search side's seat, Game.team_match its online team match): Game.online, every window on the lobby
+        /// closed first (lobby.close_layers: "a window open meanwhile closes: the match loads"), START greyed with
+        /// LOADING, the match card (Loading.start_match), which goes on to the online match's scene.</summary>
+        public void LoadMatch(bool online)
         {
             var game = Game;
             if (game != null)
-                game.Online = false;
+                game.Online = online;
+            if (online)
+                CloseLayers();
             StartButton.Disabled = true;
             UiKit.SetCaption(StartButton, "LOADING");
             Match = Loading.StartMatch(this, Viewport);
@@ -833,6 +862,18 @@ namespace WolfArena.UI
             Search.Refresh();
         }
 
+        /// <summary>_follow_room: "Every frame: the top tab shows in a room while the lobby is in view (no popup, page, panel or
+        /// window over it; no search tab, no match loading) and follows the room's count" (RoomTab.Follow); shown or hidden, the
+        /// top tabs are placed again (keep_tabs_clear). Allocates nothing while the room's count stays the same.</summary>
+        void FollowRoom()
+        {
+            if (RoomTab == null)
+                return;
+            bool clear = Bare() && !Search.IsShown && !StartButton.Disabled;
+            if (RoomTab.Follow(RoomsHooks.Link, clear))
+                PlaceTopTabs(false);
+        }
+
         /// <summary>Godot's canvas layers, as the lobby's children drawn in order: the search tab's layer (ui.layer + 1)
         /// over whatever opened on the lobby (popups, pages, SETTINGS: the `ui` layer), START's match card (loading.gd's
         /// CanvasLayer 100) over all. Run each frame; a layer opened since goes back under them.</summary>
@@ -909,6 +950,7 @@ namespace WolfArena.UI
                 LobbyHooks.OpenRooms(this, kind);
                 return;
             }
+            RoomsHost.OtherPage(this);          // (lobby_friends.gd open: _net_kind is this page's now, not CUSTOM ROOM's)
             if (LobbyHooks.OpenFriends != null)
             {
                 LobbyHooks.OpenFriends(this, kind);
@@ -973,11 +1015,23 @@ namespace WolfArena.UI
         public bool ModalOpen() => Dialogs.Modal != null || Dialogs.SizeBox != null || FindSettings() != null || Match != null;
 
         /// <summary>lobby_bare: "Whether the lobby is bare: nothing open over it (no popup or page, panel, window or
-        /// TEAM box)." PROFILE (LobbyHooks' page) opens as the lobby's page here: Dialogs.Modal; WARDROBE is a layer of
-        /// its own (Wardrobe.IsOpenOn). While START's match card loads the lobby is not bare either (Godot: the card's
-        /// CanvasLayer 100 is over everything, so nothing new shows over it).</summary>
+        /// TEAM box)." PROFILE is the social lane's layer of its own (ProfileOpen; its stand-in page is Dialogs.Modal);
+        /// WARDROBE is a layer of its own too (Wardrobe.IsOpenOn). While START's match card loads the lobby is not bare
+        /// either (Godot: the card's CanvasLayer 100 is over everything, so nothing new shows over it).</summary>
         public bool Bare() =>
-            Dialogs.Modal == null && Dialogs.SizeBox == null && FindSettings() == null && Match == null && !Wardrobe.IsOpenOn(this);
+            Dialogs.Modal == null && Dialogs.SizeBox == null && FindSettings() == null && Match == null && !Wardrobe.IsOpenOn(this)
+            && !ProfileOpen();
+
+        /// <summary>lobby_bare's profile_ui.layer != null: PROFILE is open over this lobby (the social lane's SocialProfile.Open
+        /// puts its full-screen layer, node "Profile", on the lobby: not a Dialogs.Modal). Allocates nothing (every frame:
+        /// _follow_room).</summary>
+        public bool ProfileOpen()
+        {
+            for (int i = childCount - 1; i >= 0; i--)
+                if (string.Equals(this[i].name, "Profile", StringComparison.Ordinal))
+                    return true;
+            return false;
+        }
 
         /// <summary>busy_for_invites: "Whether this phone is busy for an invite: in a room (hosting, joining or in one),
         /// a group, a search or a match (ServerApi.invite_shows' `busy`)", or START's match loading; busy without the
@@ -1023,6 +1077,7 @@ namespace WolfArena.UI
             Ping?.Process(delta);
             FollowSearch(delta);
             Search?.Step(delta);
+            FollowRoom();
             gateT -= delta;
             if (gateT <= 0.0)
             {

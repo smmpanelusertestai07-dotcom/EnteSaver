@@ -35,6 +35,19 @@ namespace WolfArena.Game
         void SpectateNext();
     }
 
+    /// [sp-voice, Unity only] Whose voice a fighter of the team list is: the team HUD's speaking indicators (HudTeam) ask
+    /// the voice (IHudVoice.Speaking, IVoiceLevels, the session's mutes) by this id. The fighter views carry no player id
+    /// (IFighterView.PlayerId is "" online: the match server never says whose account plays a seat), so a team arena whose
+    /// fighters are other phones' players implements this next to ITeamArenaView (online: the ids the match's talk room
+    /// heard on the seats, the ones the HUD's SessionRoster and the voice's frames carry). A match against bots does not:
+    /// only this phone's own row shows its voice. Asked every frame: nothing allocates.
+    public interface ITeamVoiceIds
+    {
+        /// The voice's id of `f`'s player; "" when not known (a bot, a seat nobody heard yet) and for this phone's own
+        /// fighter (the HUD asks for that one as HudNetRules.ME, which is "").
+        string VoiceIdOf(IFighterView f);
+    }
+
     /// A fighter in DUO / SQUAD (fighter.gd): knocked and what is left of its knock HP, the teammate it revives.
     public interface ITeamFighterView
     {

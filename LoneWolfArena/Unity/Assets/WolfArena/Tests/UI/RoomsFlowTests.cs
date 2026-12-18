@@ -32,10 +32,11 @@ namespace WolfArena.UI.Tests
         public string RoomPin => "";
         public bool RoomPublic => true;
         public string RoomTid { get; set; } = "";
-        public GDict RoomRules => new GDict();
-        public GDict JoinedRules => new GDict();
+        public GDict RoomRules { get; set; } = new GDict();
+        public GDict JoinedRules { get; set; } = new GDict();
         public string JoinState { get; set; } = "";
-        public string JoiningCode() => "";
+        public string Joining = "";
+        public string JoiningCode() => Joining;
         public GDict JoinCard() => new GDict();
         public bool RoomWaitingHost() => false;
         public bool RoomHeld() => false;
@@ -43,10 +44,13 @@ namespace WolfArena.UI.Tests
         public bool InGroup() => Group;
         public bool InRoom() => InRoomNow;
         public bool IsGroupLeader() => Leader;
-        public long GroupSize() => 1;
+        public long Size = 1;
+        public long GroupSize() => Size;
         public string GroupLeader() => "";
         public string GroupRoom() => "";
-        public List<GDict> Members() => new List<GDict> { new GDict { ["id"] = "me", ["team"] = 0L, ["slot"] = 0L }, new GDict { ["id"] = "you", ["team"] = 1L, ["slot"] = 2L } };
+        public List<GDict> MembersNow = new List<GDict> { new GDict { ["id"] = "me", ["team"] = 0L, ["slot"] = 0L }, new GDict { ["id"] = "you", ["team"] = 1L, ["slot"] = 2L } };
+        public List<GDict> Members() => new List<GDict>(MembersNow);
+        public long MemberCount() => MembersNow.Count;
         public bool Starting() => false;
         public bool GuestThere() => true;
         public string Plan() => "match";
@@ -55,7 +59,13 @@ namespace WolfArena.UI.Tests
         public string ReserveRoomCode() => Reserved;
         public void OpenRoom(string pin, GDict rules, string code, long size, bool isPublic) => Calls.Add("open:" + pin + ":" + code + ":" + size + ":" + isPublic + ":" + GV.Str(rules.Get("name", "")));
         public void JoinRoom(string code, string pin, GDict card) => Calls.Add("join:" + code + ":" + pin + ":" + (card.IsEmpty() ? "-" : "card"));
-        public void LeaveJoin() => Calls.Add("leave");
+        /// <summary>Cloud.LeaveJoin: the join let go (its state and room ID with it).</summary>
+        public void LeaveJoin()
+        {
+            Calls.Add("leave");
+            JoinState = "";
+            Joining = "";
+        }
         public void CloseRoom() => Calls.Add("close");
         public bool RoomTake(long team, long slot) => true;
         public void KickFromGroup(string id) => Calls.Add("kick:" + id);
@@ -102,7 +112,11 @@ namespace WolfArena.UI.Tests
         }
 
         public string ClosedWhy(string what) => Closed;
-        public bool UpdateNeeded() => false;
+        /// <summary>W03's switch (RoomsHooks.PaidShown): false hides the paid rooms.</summary>
+        public bool PaidOn = true;
+        public bool PaidShown() => PaidOn;
+        public bool Update;
+        public bool UpdateNeeded() => Update;
         public bool Reachable() => Reach;
         public bool Full => false;
         public string FullText() => "";
@@ -375,6 +389,57 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Log, Does.Contain("notenough:0"));
         }
 
+        /// <summary>Review round 3, R3 (lobby_friends.gd _create_paid and _pay_entry: "if not is_instance_valid(lobby) or not
+        /// lobby.is_inside_tree(): return"): the server's answer to a paid room made or an entry fee paid that comes after the
+        /// lobby went (RoomsEnv.Alive false) does nothing: no room opens or is joined, no page, note or notice; the create guard
+        /// is let go.</summary>
+        [Test]
+        public void A_Paid_Answer_After_The_Lobby_Went_Does_Nothing()
+        {
+            bool alive = true;
+            flow = new RoomsFlow(link, server, new RoomsEnv { Ticks = () => 1000000, PlayerName = () => "ANNA", Alive = () => alive }, view);
+            server.Defer = true;
+            flow.CreatePage(true);
+            flow.Draft.SetFee(20);
+            foreach (string err in new[] { "", "bad", "busy" })
+            {
+                // (each its own CREATE ROOM: answered ok, a fee no longer taken (_fee_gone), another no (_paid_error))
+                server.NextCreate = err == "" ? new ServerReply { Ok = true } : new ServerReply { Ok = false, Err = err };
+                flow.Draft.Creating = false;
+                flow.CreateRoom();
+            }
+            Assert.That(server.Calls, Is.EqualTo(new[] { "create:654321:20", "create:654321:20", "create:654321:20" }));
+            Assert.That(server.Pending.Count, Is.EqualTo(3), "(three answers on their way)");
+            Assert.That(flow.Draft.Creating, Is.True);
+            alive = false;                                     // (the lobby went: START of a quick match, the scene unloaded)
+            view.Log.Clear();
+            server.PaidNow = new GDict { ["tid"] = "tNEW" };
+            foreach (Action<ServerReply> answer in server.Pending.ToArray())
+                answer(null);
+            Assert.That(link.Calls, Is.Empty, "no room opens");
+            Assert.That(link.RoomTid, Is.EqualTo(""));
+            Assert.That(view.Log, Is.Empty, "no page, note or notice (no _fee_gone, no _paid_error)");
+            Assert.That(flow.Draft.Creating, Is.False, "the create guard let go");
+
+            alive = true;
+            server.Pending.Clear();
+            GDict pc = PaidCardOf("444444", 20);
+            server.Open.Add(pc);
+            flow.JoinPaid(pc);
+            view.LastOk();
+            Assert.That(server.Calls, Does.Contain("pay:t1"));
+            server.NextJoin = new ServerReply { Ok = false, Err = "busy" };
+            flow.JoinPaid(pc);
+            view.LastOk();
+            Assert.That(server.Pending.Count, Is.EqualTo(2));
+            alive = false;
+            view.Log.Clear();
+            foreach (Action<ServerReply> answer in server.Pending.ToArray())
+                answer(null);
+            Assert.That(link.Calls, Has.None.StartsWith("join:"), "no room joined (the fee comes back by itself)");
+            Assert.That(view.Log, Is.Empty, "no page, note or notice");
+        }
+
         [Test]
         public void A_Look_Up_That_Came_After_The_Player_Went_Elsewhere_Is_Dropped()
         {
@@ -490,6 +555,69 @@ namespace WolfArena.UI.Tests
             Assert.That(server.Calls, Is.Empty);
             view.LastThen();
             Assert.That(server.Calls, Is.EqualTo(new[] { "create:654321:20" }));
+        }
+
+        // ---------------------------------------------------------------- W03: the paid rooms hidden
+
+        /// <summary>W03 (hidden, not greyed): while the paid rooms are hidden (IRoomsServer.PaidShown false) no paid step runs: an
+        /// invite's JOIN, a paid card's JOIN (short of coins too) and a paid room's TAP TO PAY ask no ENTRY FEE and no NOT ENOUGH
+        /// COINS: the free list opens; CREATE PAID gives the free room's form; nothing is asked of the server or paid.</summary>
+        [Test]
+        public void While_The_Paid_Rooms_Are_Hidden_No_Paid_Step_Runs()
+        {
+            server.PaidOn = false;
+            GDict pc = PaidCardOf("444444", 20);
+            server.Open.Add(pc);
+            flow.RoomsPaid = true;
+            flow.JoinInvite(pc);
+            Assert.That(flow.RoomsPaid, Is.False, "the free list, on its CUSTOM ROOM tab");
+            Assert.That(view.Log, Is.EqualTo(new[] { "page:rooms" }));
+            flow.JoinPaid(pc);
+            flow.PayInRoom(pc);
+            server.Total = 5;
+            flow.JoinPaid(PaidCardOf("555555", 20));
+            Assert.That(view.Log, Is.EqualTo(new[] { "page:rooms", "page:rooms", "page:rooms" }), "no fee, no NOT ENOUGH COINS, no notice");
+            flow.CreatePage(true);
+            Assert.That(flow.Draft.Paid, Is.False, "the free room's form");
+            Assert.That(view.Log[view.Log.Count - 1], Is.EqualTo("page:room"));
+            Assert.That(server.Calls, Is.Empty, "nothing asked of the server, nothing paid");
+            Assert.That(link.Calls, Is.Empty, "no room joined");
+        }
+
+        /// <summary>W03: while the paid rooms are hidden a room is joined as a free one: no look-up of its paid challenge (LOOKING AT
+        /// ROOM...), no ENTRY FEE, even when the server listed a paid card for it; with the paid rooms shown the fee is asked.</summary>
+        [Test]
+        public void While_The_Paid_Rooms_Are_Hidden_A_Room_Is_Joined_As_A_Free_One()
+        {
+            server.PaidOn = false;
+            server.Open.Add(PaidCardOf("444444", 20));
+            link.Listed.Add(Room("444444"));
+            flow.JoinById("444444");
+            Assert.That(server.Calls, Is.Empty, "no paid look-up");
+            Assert.That(view.Log, Has.None.StartsWith("fee:"), "no ENTRY FEE");
+            Assert.That(view.Log, Has.None.StartsWith("note:LOOKING AT ROOM"), "no LOOKING AT ROOM...");
+            Assert.That(link.Calls, Is.EqualTo(new[] { "join:444444::card" }));
+            Assert.That(view.Log[view.Log.Count - 1], Is.EqualTo("page:room"));
+            server.PaidOn = true;
+            link.Calls.Clear();
+            view.Log.Clear();
+            flow.JoinPublic("444444", "", Room("444444"), new GDict(), true);
+            Assert.That(view.Log, Is.EqualTo(new[] { "fee:20" }), "shown: the room's ENTRY FEE is asked first");
+            Assert.That(link.Calls, Is.Empty);
+        }
+
+        /// <summary>W03: CREATE PAID pressed on a paid form after the paid rooms went hidden makes no challenge: the free list.</summary>
+        [Test]
+        public void A_Paid_Form_Left_Open_When_The_Paid_Rooms_Went_Hidden_Makes_No_Challenge()
+        {
+            flow.CreatePage(true);
+            flow.Draft.SetFee(20);
+            server.PaidOn = false;
+            flow.CreateRoom();
+            Assert.That(server.Calls, Is.Empty);
+            Assert.That(link.Calls, Is.Empty);
+            Assert.That(view.Log, Is.EqualTo(new[] { "page:room", "page:rooms" }));
+            Assert.That(flow.RoomsPaid, Is.False);
         }
 
         // ---------------------------------------------------------------- START

@@ -20,7 +20,9 @@
 //     view keeps the first socket's, so Joining would read as back at once); StepRejoin reads that socket's end;
 //   - a ticket the room refuses on the way back (KICK BAD_TICKET, TICKET_EXPIRED, TICKET_USED) asks wa-api for a fresh
 //     one for the same q (MatchSearch.Again: the same seat), once a lost line, and the next socket takes it;
-//   - every other end is final: the match is Over, with End and Kick (OnlineEnd says what it was).
+//   - every other end is final: the match is Over, with End and Kick (OnlineEnd says what it was);
+//   - the way back given up (GiveUpRejoin) takes the seat's file (OnlineMatch.Resume.cs) with it, as cloud.gd end_session
+//     always calls clear_resume, and so does Quit once the match is over for good.
 // Rejoining is true from the line lost until back (or the end final): the HUD's own "RECONNECTING..." (hud.gd: while
 // Cloud.rejoining()), through OnlineNetView.Rejoining. Quit leaves from anywhere, the way back too (Leave does nothing
 // while the match is Over on the way back; Quit closes a socket of it under way). OnlineEnd (OnlineEnd.cs) runs
@@ -95,6 +97,7 @@ namespace WolfArena.Game.Online
             if (State == OnlineMatchState.Over && !OverForGood)
             {
                 Left = true;
+                ClearSeat();
                 if (rejoinSocket)
                     Session.Leave();        // (the way back's socket under way: LEAVE if it is in, then closed here)
                 StopRejoin();
@@ -103,6 +106,8 @@ namespace WolfArena.Game.Online
                 Debug.Log("WolfArena: online: left while the line was lost");
                 return;
             }
+            if (OverForGood)
+                ClearSeat();                // (cloud.gd end_session: clear_resume, whatever ended the match; Leave does nothing then)
             Leave();
         }
 
@@ -259,11 +264,14 @@ namespace WolfArena.Game.Online
             rejoinSocket = false;
         }
 
-        // the way back is closed: the match stays Over (End and Kick as the last socket ended), for OnlineEnd to say
+        // the way back is closed: the match stays Over (End and Kick as the last socket ended), for OnlineEnd to say; the
+        // seat's file goes with it (cloud.gd end_session's clear_resume: nothing to rejoin after a restart either, and the
+        // next lobby never records this match's LEFT a second time from the file)
         void GiveUpRejoin(string why)
         {
             StopRejoin();
             rejoinClosed = true;
+            ClearSeat();
             Debug.Log("WolfArena: online: the match could not be rejoined: " + why);
         }
     }
