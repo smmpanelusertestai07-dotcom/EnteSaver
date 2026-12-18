@@ -1,0 +1,138 @@
+// sp-e2e lane, tests only: Assets/WolfArena/Tests/UI/ResultsServerAgainTests.cs (EditMode, WolfArena.UI.Tests).
+// Found by F10's run of a DUO from the lobby on the local match stack (App.Tests LobbyOnlineE2eTests.Team.cs): the lobby
+// loads a match the match server seated as an online one (Lobby.LoadMatch(true): game.Online, lobby_friends.gd's
+// _on_net_session), and the results' PLAY AGAIN of a phone's own or LAN session goes back to the lobby to be paired there
+// (results_screen.gd _play_again). A match on the match server took PLAY AGAIN (ResultsScreen.TakeServerRematch: the old
+// room left, then the next match's search on a new ticket), so its PLAY AGAIN must search the next match whatever
+// game.Online says; before the fix it went to the lobby.
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+using WolfArena.Core;
+using WolfArena.Game;
+using WolfArena.Save;
+
+namespace WolfArena.UI.Tests
+{
+    public sealed class ResultsServerAgainTests
+    {
+        static readonly Vector2 VIEW = new Vector2(1280f, 720f);
+
+        UiFonts fonts;
+        GameState game;
+        FakeSceneFlow flow;
+
+        [SetUp]
+        public void RegisterTheServices()
+        {
+            Services.Reset();
+            CarryOver.ResetForTests();
+            fonts = new UiFonts();
+            var log = new FakeLog();
+            var clock = new FakeClock { Ms = 1000 };
+            flow = new FakeSceneFlow();
+            game = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            game.AfterDeleteMyData();
+            foreach (var pair in GameState.DEFAULT_SETTINGS) game.Settings[pair.Key] = pair.Value;
+            GDict profile = GameState.DefaultProfile();
+            profile["name"] = "NEO WOLF 7";
+            profile["name_set"] = true;
+            game.Profile = profile;
+            Services.Register<IUiFonts>(fonts);
+            Services.Register<IAudio>(new FakeAudio());
+            Services.Register<ILog>(log);
+            Services.Register<IClock>(clock);
+            Services.Register<GameState>(game);
+            Services.Register<IPlatform>(new FakePlatform { RefreshRate = 60f });
+            Services.Register<ISceneFlow>(flow);
+            UiKit.MarginsForTest = new Vector2(-1f, -1f);
+            ResultsScreen.HeroFactory = () => null;
+        }
+
+        [TearDown]
+        public void DropTheServices()
+        {
+            ResultsScreen.HeroFactory = () => new CapsuleHeroView();
+            CarryOver.ResetForTests();
+            Services.Reset();
+            fonts.Dispose();
+        }
+
+        // a DUO won on the match server (OnlineArenaView.MatchResult's fields the screen reads)
+        static GDict DuoWon() => new GDict
+        {
+            { "won", true }, { "draw", false }, { "invalid", false }, { "kills", 2L }, { "damage", 300L }, { "headshots", 0L },
+            { "accuracy", 40.0 }, { "time", 140.0 }, { "xp", 200L }, { "enemy", "ENEMY TEAM" }, { "mode", "LONE WOLF DUO" },
+            { "mode_id", "lonewolf" }, { "map", "CARGO CAGE" }, { "weapon", "M4" }, { "score_player", 4L }, { "score_bot", 0L },
+            { "hp_left", 50L }, { "difficulty", "NORMAL" }, { "taken", 150L }, { "deaths", 1L }, { "assists", 0L },
+            { "enemy_id", "" }, { "local", false }, { "opponent_left", false },
+        };
+
+        // OnlineScreens.ShowResults: Setup, then the server's PLAY AGAIN
+        ResultsScreen ServerResults(LeavingRematch server, Action playAgain)
+        {
+            var s = new ResultsScreen();
+            new VisualElement().Add(s);
+            s.Setup(DuoWon(), null, VIEW);
+            s.TakeServerRematch(server, false, playAgain);
+            return s;
+        }
+
+        [Test]
+        public void AServerMatchTheLobbyLoadedAsOnline_PlayAgainSearchesTheNextOne_NotTheLobby()
+        {
+            game.Online = true;                 // (Lobby.LoadMatch(true): the search side's seat)
+            var server = new LeavingRematch();
+            int searches = 0;
+            ResultsScreen s = ServerResults(server, () => searches++);
+            Assert.That(s.PlayAgainButton, Is.Not.Null);
+            Assert.That(s.PlayAgainButton.name, Is.EqualTo("PlayAgain"));
+            s.PlayAgainButton.EmitPressed();
+            s.PlayAgainButton.EmitPressed();
+            Assert.That(server.Leaves, Is.EqualTo(1), "the old room left first, once");
+            Assert.That(searches, Is.EqualTo(1), "then the next match's search, once");
+            Assert.That(flow.Count("goto_lobby"), Is.EqualTo(0), "not back to the lobby");
+            Assert.That(s.PlayAgainButton.Disabled, Is.True);
+        }
+
+        [Test]
+        public void AMatchOverASession_StillGoesToTheLobbyToBePaired()
+        {
+            game.Online = true;
+            var s = new ResultsScreen();
+            new VisualElement().Add(s);
+            s.Setup(DuoWon(), null, VIEW);
+            Assert.That(s.PlayAgainButton, Is.Not.Null);
+            s.PlayAgainButton.EmitPressed();
+            Assert.That(flow.Count("goto_lobby"), Is.EqualTo(1), "results_screen.gd _play_again: Game.online");
+            Assert.That(flow.Count("goto_arena"), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void AServerMatchNotFromTheLobby_PlayAgainSearchesAsBefore()
+        {
+            game.Online = false;
+            var server = new LeavingRematch();
+            int searches = 0;
+            ResultsScreen s = ServerResults(server, () => searches++);
+            s.PlayAgainButton.EmitPressed();
+            Assert.That(server.Leaves, Is.EqualTo(1));
+            Assert.That(searches, Is.EqualTo(1));
+            Assert.That(flow.Count("goto_lobby"), Is.EqualTo(0));
+        }
+
+        /// The match server's side of the results (OnlineRematch's part the screen calls): LeaveSession counted.
+        sealed class LeavingRematch : IMatchRematch
+        {
+            public int Leaves;
+            public bool Hosted() => true;
+            public bool AskRematch(bool takes) => false;
+            public void LeaveSession() => Leaves++;
+            public event Action RematchAsked { add { } remove { } }
+            public bool RematchWanted => false;
+            public bool RematchTheyTake => true;
+        }
+    }
+}

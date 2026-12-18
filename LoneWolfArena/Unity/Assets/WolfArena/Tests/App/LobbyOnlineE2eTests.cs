@@ -42,7 +42,7 @@ using Object = UnityEngine.Object;
 
 namespace WolfArena.App.Tests
 {
-    public class LobbyOnlineE2eTests
+    public partial class LobbyOnlineE2eTests
     {
         const float WaitS = E2e.WaitS;
 
@@ -59,6 +59,8 @@ namespace WolfArena.App.Tests
         UiFonts fonts;
         NetarenaHooksTests.MatchHud hud;
         E2ePhone other;
+        readonly List<E2ePhone> phones = new List<E2ePhone>();     // (more phones: the DUO's and SQUAD's, LobbyOnlineE2eTests.Team.cs)
+        readonly List<string> phoneFolders = new List<string>();
 
         // Services has no single Unregister: the tests' reset (PLAN 2.2), as ArenaStartFlowTests'.
         static void ResetServices()
@@ -85,6 +87,9 @@ namespace WolfArena.App.Tests
                 flow.Loads = false;
             other?.Close();
             other = null;
+            foreach (E2ePhone p in phones)
+                p.Close();
+            phones.Clear();
             foreach (TeamArenaNetEntry e in Object.FindObjectsByType<TeamArenaNetEntry>(FindObjectsSortMode.None))
             {
                 if (e.Match != null)
@@ -120,6 +125,9 @@ namespace WolfArena.App.Tests
                 PlatformTestKit.RemoveFolder(folder);
             if (otherFolder != null)
                 PlatformTestKit.RemoveFolder(otherFolder);
+            foreach (string f in phoneFolders)
+                PlatformTestKit.RemoveFolder(f);
+            phoneFolders.Clear();
             folder = otherFolder = null;
             flow = null;
         }
@@ -181,8 +189,17 @@ namespace WolfArena.App.Tests
             {
                 Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), what());
                 yield return null;
-                other?.Frame(Time.unscaledDeltaTime, E2e.NowMs());
+                Phones();
             }
+        }
+
+        // the other phones' frames with the app's
+        void Phones()
+        {
+            double now = E2e.NowMs();
+            other?.Frame(Time.unscaledDeltaTime, now);
+            for (int i = 0; i < phones.Count; i++)
+                phones[i].Frame(Time.unscaledDeltaTime, now);
         }
 
         IEnumerator For(float seconds)
@@ -191,7 +208,7 @@ namespace WolfArena.App.Tests
             while (Time.realtimeSinceStartup < until)
             {
                 yield return null;
-                other?.Frame(Time.unscaledDeltaTime, E2e.NowMs());
+                Phones();
             }
         }
 

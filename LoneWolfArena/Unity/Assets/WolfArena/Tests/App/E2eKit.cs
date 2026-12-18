@@ -96,6 +96,16 @@ namespace WolfArena.App.Tests
             return data;
         }
 
+        /// POST /local/hurt: the room's own damage on the fighter of `slot` as a gun's hit on the body by the fighter of
+        /// `by` (-1: nobody's), the room's rules deciding a knock, an out or a side wiped (local_match.mjs's head).
+        public static Call Hurt(UnityHttp http, string room, int slot, double damage, int by = -1)
+        {
+            var ask = new GDict { { "room", room }, { "slot", (long)slot }, { "damage", damage } };
+            if (by >= 0)
+                ask["by"] = (long)by;
+            return Ask(http, "POST", "/local/hurt", GodotJson.Stringify(ask));
+        }
+
         /// GET /local/report's row of `room` (null: the host has not reported it yet).
         public static GDict ReportOf(GDict report, string room)
         {
@@ -199,6 +209,62 @@ namespace WolfArena.App.Tests
 
         /// Its QUIT MATCH: LEAVE, then the socket closes.
         public void LeaveMatch() => Client?.Leave();
+
+        /// The match over (its RESULT read): its socket closed and forgotten, so the next search's seat gets a new match
+        /// client (PLAY AGAIN).
+        public void NextMatch()
+        {
+            Client?.Close();
+            Client = null;
+        }
+
+        /// Its stick toward the point (x, z) of the room's space (metres, Godot's axes: the look's yaw 0 faces -Z) until
+        /// it is within `near`: the look turned to it and the stick forward; true once there (the stick let go). Its own
+        /// place is YOUR STATE's.
+        public bool Toward(double x, double z, double near)
+        {
+            MatchClient c = Client;
+            if (c == null || !c.Own.Has)
+                return false;
+            double dx = x - c.Own.X, dz = z - c.Own.Z;
+            if (Math.Sqrt(dx * dx + dz * dz) <= near)
+            {
+                c.Input.MoveX = 0;
+                c.Input.MoveY = 0;
+                return true;
+            }
+            c.Input.Yaw = Math.Atan2(-dx, -dz);
+            c.Input.MoveX = 0;
+            c.Input.MoveY = 1;
+            return false;
+        }
+
+        /// Its stick toward the fighter of `slot` as this phone is shown it (a teammate is always shown), until within
+        /// `near` (Toward); false while that fighter is not shown.
+        public bool TowardSlot(int slot, double near)
+        {
+            MatchClient c = Client;
+            if (c == null || !c.Others.TryGet(slot, out MatchShownFighter f))
+                return false;
+            return Toward(f.X, f.Z, near);
+        }
+
+        /// REVIVE held (the room revives its knocked teammate in reach while the stick is let go), or let go.
+        public void HoldRevive(bool on)
+        {
+            if (Client == null)
+                return;
+            Client.Input.Held = on ? (ushort)(Client.Input.Held | MatchButtons.Revive) : (ushort)(Client.Input.Held & ~MatchButtons.Revive);
+        }
+
+        /// The stick let go.
+        public void Still()
+        {
+            if (Client == null)
+                return;
+            Client.Input.MoveX = 0;
+            Client.Input.MoveY = 0;
+        }
 
         /// Everything let go (the match's socket closed, the search stopped, the calls dropped).
         public void Close()
