@@ -47,6 +47,8 @@ PIECES (server/match/)
     anticheat.js   the ban levels and the account scores (ANTI-CHEAT), read by wa-api too.
     matchmaker.js  who plays whom, in which room and slot (MATCHMAKING).
     rules_text.js  a room's rules in the game's one line of text (custom and paid rooms).
+    netcheck.js    the paid rooms' cap on a join's round trip and the measures a host may count
+                   (ROUND TRIPS).
     gen/*.js       GENERATED, never edited by hand: weapons.js (from weapons.gd, fighter.gd,
                    player.gd, grenade.gd, shield_wall.gd and the round and room rules:
                    tools/match/gen_tables.py), map_cargo.js and hit_shapes.js (from the Godot game
@@ -58,7 +60,8 @@ PIECES (server/match/)
 - src/cf/          the Cloudflare host "wa-match": index.js (the Worker: GET /v1/match/<room id>,
                    a WebSocket upgrade, goes to that room's Durable Object; wa-api's signed POST
                    /v1/mm to the matchmaker's; nothing else is public), room_do.js (the MatchRoom
-                   Durable Object around core/room.js) and mm_do.js (the matchmaker's object).
+                   Durable Object around core/room.js), mm_do.js (the matchmaker's object) and
+                   net.js (the round-trip counts and settings: ROUND TRIPS).
 - src/node/        the Node host (HOSTS AND STORAGE): main.js (the one command), server.js (HTTP,
                    the routes, the address limits, the rooms), ws.js (the WebSocket server, RFC
                    6455) and store.js (the SQLite file: the saves and the outbox).
@@ -244,7 +247,8 @@ ROSTER 0x83: who is in the room: to a phone as it joins, and to everyone with th
      u8 slot, u8 team, u8 flags (bit 0 connected, 1 ready, 2 left for good),
      u8 name length (<= 24 bytes), name (UTF-8), u8 outfit length (<= 24), outfit id (ASCII)
 
-PING 0x84 (5): u8 0x84, u32 server_time (ms). Every second; answer with PONG 0x04 at once.
+PING 0x84 (5): u8 0x84, u32 server_time (ms). Every second; answer with PONG 0x04 at once. (A paid
+  room with the cap on sends up to 3 before WELCOME, each with a random value: ROUND TRIPS.)
 PONG 0x85 (9): u8 0x85, u32 phone_time (your PING's), u32 tick (the room's tick when it answered).
 
 ROUND 0x86 (34 + teams bytes): the match's state; sent on join and on every change.
@@ -271,6 +275,7 @@ KICK 0x87 (2): u8 0x87, u8 reason; the room then closes the socket with code 400
   14 RESTARTED (the room restarted and could not resume)
   15 LEFT (your LEAVE, done; or your slot is out of the match for good: RECONNECT)
   16 IMPOSSIBLE (inputs no honest phone sends: ANTI-CHEAT b)
+  17 SLOW_LINE (a paid room's first join, its round trip measured over the cap: ROUND TRIPS)
   BAD_MESSAGE, TOO_BIG, FLOOD and IMPOSSIBLE after a valid HELLO also ban the account
   (ANTI-CHEAT b); no other reason ever does.
 ERROR 0x88 (3): u8 0x88, u8 code, u8 the type of the message it is about. Not fatal:
@@ -602,9 +607,65 @@ LAG COMPENSATION
   is believed up to a round trip of about 200 ms (at 150 ms the deepest view is 17.5 ticks), and
   from 250 ms on every view is held to the cap; a battle royale (20 a second, 9 ticks of
   interpolation, INPUTs of 4 ticks) passes the cap from about 100 ms. A round trip of 150 ms (the
-  cap planned for paid rooms) is inside the rewind. (Before: 12 ticks and 2 intervals: believed
-  only up to about 70 ms in a squad and 20 ms in a battle royale.)
+  cap planned for paid rooms: ROUND TRIPS) is inside the rewind. (Before: 12 ticks and 2
+  intervals: believed only up to about 70 ms in a squad and 20 ms in a battle royale.)
 - A phone on a slower line than that limit has to lead its targets a little: the price of the cap.
+
+ROUND TRIPS (how far the phones are, and the paid rooms' cap: src/core/netcheck.js, src/cf/net.js)
+Two runtime settings of the owner (wa-api's src/settings.js, rows of the game's table config; the
+admin panel's ONLINE MATCHES), both off by default. The Cloudflare host's room object reads them
+once for its room (as the room is made, or made again after a restart) and takes no socket before
+it knows them; with no database, or a read that fails, both are off. The Worker reads neither (its
+one read stays room_pass). The Node host has neither: it never measures a join and counts nothing.
+- net_stats (true / false; default false): the round trips are counted by the Cloudflare data
+  centre each phone came through (its colo code: three capital letters, an airport's), the day and
+  a bucket, into D1 net_stats (migration 0016). Nothing of a player is kept: no address, account,
+  device, name, room or time of day. Three kinds of measure (net_stats.kind):
+    0 EDGE   Cloudflare's own TCP round trip to the phone at the WebSocket upgrade (request.cf
+             clientTcpRtt); the Worker hands it and the colo to the room's object in the header
+             x-wa-line ("<colo>;<ms>", either part empty when not known), set over anything the
+             phone sent under that name
+    1 ROOM   the room's own measure of a socket (its PINGs, smoothed: the round trip rewindOf
+             uses) at the socket's 5th PONG, about 5 s after its WELCOME; the socket's EDGE is
+             counted with it, so the two kinds count the same sockets
+    2 PROBE  a capped join's best answer (below)
+  The buckets (le_ms, a round trip counts in the first that is not below it): 25 50 75 100 125
+  150 175 200 250 300 400 600 1000 60000. A room keeps at most 1024 (colo, kind, bucket) counts in
+  memory and adds them to D1 in one statement once its match is over (all or nothing; a write that
+  fails is logged and dropped: never a fault of the room; a room that restarts loses what it
+  counted so far). It is the only D1 write of wa-match (relay/test/no_money_writes.test.mjs holds
+  it to that one upsert of net_stats); D1 bills each row it adds or changes.
+  Columns: day (UTC, YYYY-MM-DD), colo ('' not known), kind (0, 1, 2), le_ms (the bucket's upper
+  bound), n (how many). Read (the owner, from LoneWolfArena/server):
+    npx wrangler d1 execute wolf-arena --remote --command "SELECT colo, kind, le_ms, SUM(n) AS n
+      FROM net_stats WHERE day >= '2027-01-01'
+      GROUP BY colo, kind, le_ms ORDER BY colo, kind, le_ms"
+- paid_rtt_cap_ms (a whole number of ms from 0 to 1000; default 0: off; planned 150): in a paid
+  room (its id t-<16 hex>-<16 hex>: the rooms of paid challenges, as wa-api makes them) the first
+  join of each slot gets in only once the room has measured that phone's round trip within the cap.
+  After the ticket check and before WELCOME (nothing of the room is sent yet) the room sends PING
+  0x84 with a random u32 in place of its time (the host's random numbers: no phone can answer one
+  before it came), then another every 200 ms, 3 at most; the phone answers each with PONG 0x04 as
+  always. Only an answer with a value the room sent counts, and only once. The first answer within
+  the cap lets the phone in (WELCOME as always; the ticket is checked again against the room as it
+  is then). When 3 answers came over the cap, or none within it 3 s after the first PING, the room
+  sends KICK 17 SLOW_LINE (close 4017). Never a ban: a refused join takes nothing (no ticket nonce
+  kept, the slot still the ticket's), and the same ticket may try again. A reconnect of a slot that
+  joined once is never measured (its match goes on). A paid room whose players are not all in
+  within the lobby's 60 s is VOID (ROOM LIFECYCLE) and wa-api gives the fees back (RESULTS). Rooms
+  that are not paid (q-, c-, the battle royale) are never measured. While net_stats is on, each
+  measured join's best answer is counted (kind 2 PROBE).
+- For the Unity client (Net.Protocol/Match; nothing new on the wire): answer every room PING with
+  its value at once, also before WELCOME (MatchSocket does, as soon as its HELLO went). The first
+  word (WELCOME or KICK) can come up to 3 s after the ticket check in a paid room with the cap on
+  (MatchSocket.FirstWordWaitMs, 12 s, covers it). KICK 17 SLOW_LINE needs MatchKick.SlowLine = 17
+  and IsKnownKick up to 17 (protocol_v1.json's kick table has it): show that the connection is too
+  slow for paid matches right now, with a try again; it is not a ban. Before a paid search the game
+  may warn when its own last round trip (MatchClock) was over 150 ms; only the room's measure
+  decides.
+- Switching on (the owner, after approving the deploy list): migration 0016 applied; this wa-match,
+  wa-api and wa-admin deployed; net_stats ON, and the counts read after a few days of matches; then
+  paid_rtt_cap_ms 150 once the counts show how many paid joins it would refuse (kind 1 over 150 ms).
 
 INTEREST (what each phone is sent; nothing about a hidden enemy)
 - Teammates: always (position, state, HP), seen or not.
@@ -916,8 +977,10 @@ HOSTS AND STORAGE (free first)
     for a room id nobody made writes nothing): "room" the save (one row, replaced at each save)
     and "out:<report id>" the outbox. The result and the save's removal are one transaction.
   - its reports go to wa-api through the service binding API (src/host/report.js); wa-api writes
-    every table, for both hosts the same way (the Worker keeps the game's D1 binding, as wa-relay,
-    and writes nothing to it; it reads one row there, the runtime setting room_pass).
+    every table, for both hosts the same way (the Worker keeps the game's D1 binding, as wa-relay;
+    it reads one row there, the runtime setting room_pass, and a room's object the two settings of
+    ROUND TRIPS; its one write there is the round-trip counts, net_stats, only while that setting
+    is on).
   - its alarm: while the room runs, never more than 120 s away (set again when it fires), so an
     object that restarted and that nobody came back to still wakes, makes its room again (VOID
     after the 30 s hold) and reports it; then the outbox's next try. A restarted object reads its
@@ -1109,6 +1172,10 @@ WHAT AN ATTACKER CAN STILL DO
   in the low-trust pool. No server can prove it.
 - Choose its view time inside the 333 ms window (shoot at where someone was up to 333 ms ago) or
   hold back its PONGs to get the most rewind: bounded by the cap and the room's own measure.
+- Pass the paid rooms' cap with a line slower than the cap: it cannot (ROUND TRIPS: the probes'
+  values are random, an answer counts only after its PING came); a phone can only answer late and
+  be refused. A line that slows down after the join is not measured again: the rewind's own cap
+  (LAG COMPENSATION) still holds.
 - Know where a hidden enemy shoots from (within 2 m) or runs (within 10 m): the sound a player
   hears anyway.
 - Know where a hidden enemy stood when it threw a frag (the frag is sent to everyone from the hand,

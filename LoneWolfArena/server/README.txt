@@ -14,10 +14,12 @@ none of it goes into the APK.
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
-  migrations/0001..0015      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0016      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
-                             (MONEY SAFETY below). Each number once, from 0001 with no gap: a
+                             (MONEY SAFETY below), 0016_net_stats.sql the match server's
+                             round-trip counts (design/MATCH_SERVER.txt ROUND TRIPS; a new
+                             table only). Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)
@@ -146,9 +148,10 @@ TEST
   test/migration.test.mjs): only bought coins go, the waits, the day limits, the switches, RESTORE
   COINS, REVERSE (all or part of a gift, once). For wa-diag and wa-backup: their own READMEs. The
   non-money gate (relay/test/no_money_writes.test.mjs): wa-relay, wa-match and wa-dl send the
-  game's database no SQL write but wa-dl's download counter, read from their sources, and for the
-  relay and the download site also while they run; the relay's daily budget (RELAY_LIMITS) is in
-  the relay's tests. The migrations' numbers: test/migration_numbers.test.mjs.
+  game's database no SQL write but wa-dl's download counter and wa-match's round-trip counts
+  (net_stats, only while that setting is on), read from their sources, and for the relay and the
+  download site also while they run; the relay's daily budget (RELAY_LIMITS) is in the relay's
+  tests. The migrations' numbers: test/migration_numbers.test.mjs.
 
 RUN LOCALLY (nothing here touches the deployed Workers or their database)
   npx wrangler d1 migrations apply wolf-arena --local        (a local copy of the database; again
@@ -219,6 +222,10 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      accounts.gift_block, the table gift_backs and gift indexes; nothing that is there changes)
      also come before the wa-api that reads them: without 0015 POST /v1/gift and POST /v1/recover
      answer 503 "maintenance" (without 0014: REPORTS below, DEPLOY).
+     0016 (net_stats: a new table only, nothing that is there changes; only wa-match writes it,
+     and only while the runtime setting net_stats is on) comes before net_stats is switched on:
+     without it the counts are logged as not written and dropped (design/MATCH_SERVER.txt ROUND
+     TRIPS).
   3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
      version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
      which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell

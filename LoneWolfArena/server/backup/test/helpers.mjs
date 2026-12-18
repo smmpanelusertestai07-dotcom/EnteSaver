@@ -125,6 +125,7 @@ const CHECKED = {
   }),
   report_checks: (i) => ({ verdict: pick(['ban', 'clear', 'unsure', 'nodata'], i) }),
   player_bans: (i) => ({ reason: pick(REPORT_REASONS, i), lifted: i % 2 }),
+  net_stats: (i) => ({ kind: i % 3 }),
 };
 
 export function rowOf(db, table, i) {

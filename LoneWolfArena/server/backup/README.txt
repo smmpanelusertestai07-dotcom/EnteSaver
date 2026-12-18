@@ -35,7 +35,8 @@ server/pay/migrations that is in no list, or in two)
           again with ../admin/tools/make_admin.mjs), reports, report_checks, report_days (REPORT A
           PLAYER, kept 90 days at most, a report's words and lines too: no copy keeps them longer, and
           they never crowd a run's bytes; the bans, player_bans and match_actions, are copied), and
-          SQLite's, D1's and Cloudflare's own tables (sqlite_*, d1_*, _cf_*). The two migrations
+          SQLite's, D1's and Cloudflare's own tables (sqlite_*, d1_*, _cf_*); net_stats (wa-match's
+          round-trip counts by data centre: no player, no money). The two migrations
           tables (d1_migrations, and wa-pay's d1_migrations_pay) go into the run's manifest instead.
   APPEND  ledger, admin_log, pay_events, gifts, gift_backs: tables whose rows are only ever
           inserted (a test reads every statement of server/ and fails on an UPDATE, DELETE,
@@ -117,7 +118,7 @@ from server/backup; N is the run: HOME's LAST BACKUP, or SELECT run, day, state 
   6. Only then, and only on the owner's word: point wa-api at it (its wrangler.toml database_id, then
      deploy), and wa-backup's DB block too. wa-backup notices the other database by itself: its marks'
      rows are not there any more, so its next run copies the APPEND tables whole once.
-  Not in a copy (SKIP): match_results, ip_days, the admin log-ins (make them again with
+  Not in a copy (SKIP): match_results, ip_days, net_stats, the admin log-ins (make them again with
   ../admin/tools/make_admin.mjs) and REPORT A PLAYER's reports, checks and day counters (the restored
   game has no report: MY REPORTS is empty, the REPORTS page shows only the bans). AUTOINCREMENT tables
   (pay_events, match_actions, player_bans) go on from their highest restored id; reports start again

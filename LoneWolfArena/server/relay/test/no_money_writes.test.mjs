@@ -3,12 +3,14 @@
 // money tables is their code alone. This test reads their sources (src/ of each, every file) and
 // fails on any SQL write that is not one they make today:
 //   wa-relay  its Durable Object's own SQLite (retained, budget): nothing in D1
-//   wa-match  its room objects' own SQLite (kv) and the Node host's own file (rooms, outbox): nothing in D1
+//   wa-match  its room objects' own SQLite (kv) and the Node host's own file (rooms, outbox); in D1
+//             the one table it owns (net_stats, the round-trip counts), by its one upsert
 //   wa-dl     the one D1 table it owns (downloads), by its one INSERT
 // and on any other way to D1: the binding is used only as DB.prepare('<one literal statement>') (a
-// read, or for wa-dl that write of downloads), and code of the other Workers is imported only by
-// the names listed here, all that code reaches being held to the same rule. SQL is read as SQLite
-// reads it (comments, quoted names, aliases, index clauses; a JavaScript literal as its value).
+// read, or the one write of the table the Worker owns), and code of the other Workers is imported
+// only by the names listed here, all that code reaches being held to the same rule. SQL is read as
+// SQLite reads it (comments, quoted names, aliases, index clauses; a JavaScript literal as its
+// value).
 // Then the relay and the download site run through their paths against a database whose tables
 // refuse every write that does not come from the test itself (wa-dl: but downloads), whatever its
 // spelling, and that records every statement it is given: reads only (wa-dl: and its counter).
@@ -30,7 +32,7 @@ const SERVER = fileURLToPath(new URL('../../', import.meta.url));
 // Node host's file), never the game's database; d1: tables of the game's database -> the verbs.
 const WORKERS = {
   'wa-relay': { dir: 'relay', local: ['retained', 'budget'], d1: {} },
-  'wa-match': { dir: 'match', local: ['kv', 'rooms', 'outbox'], d1: {} },
+  'wa-match': { dir: 'match', local: ['kv', 'rooms', 'outbox'], d1: { net_stats: ['INSERT'] } },
   'wa-dl': { dir: 'dl', local: [], d1: { downloads: ['INSERT'] } },
 };
 
@@ -48,7 +50,7 @@ const DATA = ['.webp', '.woff2', '.png'];
 // The money: balances and their ledger, the coin orders and the payment events, payouts, gifts,
 // challenges and their entries, the paid rooms' referee rows, the runtime settings (prices, fees,
 // bonuses) and the admin panel's log of money changes. Every table of the game's database is guarded
-// all the same (none but wa-dl's own is written); these are named in a failure.
+// all the same (none but wa-dl's and wa-match's own is written); these are named in a failure.
 const MONEY = ['accounts', 'ledger', 'pay_orders', 'pay_events', 'withdrawals', 'gifts', 'challenges', 'entries', 'match_paid', 'match_seats', 'config', 'admin_log'];
 
 // ---- the game's database: every table the migrations make (wa-api's and wa-pay's, one database)
