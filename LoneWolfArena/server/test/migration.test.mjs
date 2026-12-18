@@ -682,3 +682,46 @@ test('settled orders (0017): every old order gets settled 0; only 0 and 1 are ta
   assert.deepEqual(schema(DB.db), schema(freshUpTo(SETTLED[0]).db), 'the same schema as a database made from nothing');
   audit(env);
 });
+
+// THE INBOX (0018): five new tables (notes, push_devices, note_prefs, note_casts, push_runs with its
+// one row), on lived8() with every migration before it, as the deploy applies them. Every row is
+// kept, no old table or index changes, the schema is the one a database made from nothing has, and
+// the server works on it with the runtime setting `notes` off (its default).
+const INBOX = MIGRATION_FILES.filter((f) => f >= '0018' && f < '0019');
+
+test('the INBOX (0018): five new tables, push_runs with one row; every old row and object kept; the server works with notes off', async () => {
+  clock.set(T0);
+  assert.deepEqual(INBOX, ['0018_notify.sql'], 'the migration this test is about');
+  const [a, b, c] = [new Player('ALPHA'), new Player('BRAVO'), new Player('CHARLIE')];
+  const { DB } = lived8(a, b, c);
+  for (const f of MIGRATION_FILES.filter((x) => x > '0008' && x < INBOX[0])) DB.db.exec(migrationSql(f));
+  const env = { DB, TEST_MODE: 'false', IP_KEY };
+  const tables = q(env, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").map((r) => r.name);
+  const before = Object.fromEntries(tables.map((t) => [t, q(env, `SELECT * FROM ${t} ORDER BY rowid`)]));
+  const objects = (db) => db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => ({ ...r }));
+  const objectsBefore = objects(DB.db);
+
+  for (const f of INBOX) DB.db.exec(migrationSql(f));
+
+  assert.equal(q1(env, 'PRAGMA integrity_check').integrity_check, 'ok');
+  for (const t of tables) assert.deepEqual(q(env, `SELECT * FROM ${t} ORDER BY rowid`), before[t], `${t}: every row kept`);
+  const objectsAfter = objects(DB.db);
+  for (const o of objectsBefore) assert.deepEqual(objectsAfter.find((x) => x.name === o.name), o, o.name);
+  assert.deepEqual(
+    objectsAfter.filter((o) => !objectsBefore.some((x) => x.name === o.name)).map((o) => `${o.type} ${o.name}`).sort(),
+    ['index note_casts_live', 'index notes_due', 'index notes_pid', 'index push_devices_pid', 'index push_devices_seen', 'table note_casts', 'table note_prefs', 'table notes', 'table push_devices', 'table push_runs'],
+  );
+  assert.deepEqual(q(env, 'SELECT k, state, cleaned_day FROM push_runs'), [{ k: 1, state: 'never', cleaned_day: '' }]);
+  for (const t of ['notes', 'push_devices', 'note_prefs', 'note_casts']) assert.equal(q1(env, `SELECT COUNT(*) AS n FROM ${t}`).n, 0, t);
+  assert.throws(() => DB.db.prepare("INSERT INTO notes (pid, kind, title, body, at, push) VALUES ('x', 'paid', 't', 'b', 1, 5)").run(), /CHECK/);
+  assert.throws(() => DB.db.prepare("INSERT INTO push_devices (fid, pid, app, ver, created, seen) VALUES ('f', 'x', 'z', 1, 1, 1)").run(), /CHECK/);
+  assert.deepEqual(schema(DB.db), schema(freshUpTo(INBOX[0]).db), 'the same schema as a database made from nothing');
+  // the server on it, `notes` off: a hello and a lobby poll answer as before, no INBOX row written
+  const d = new Player('DELTA');
+  assert.equal((await hello(env, d)).status, 200);
+  const l = await get(env, d, '/v1/lobby');
+  assert.equal(l.status, 200);
+  assert.ok(!('inbox' in l.body), 'no inbox while notes is off');
+  for (const t of ['notes', 'note_prefs']) assert.equal(q1(env, `SELECT COUNT(*) AS n FROM ${t}`).n, 0, t);
+  audit(env);
+});

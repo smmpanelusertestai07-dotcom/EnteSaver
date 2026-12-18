@@ -2728,6 +2728,7 @@
     ['OWNER RULES', ['paid_min_version', 'adult_only', 'reserved_names', 'buy_day_max_inr']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
+    ['INBOX', ['notes']],
   ];
   const SERVER_SIDE = 'Works for every game version: the server does it.';
   const SET = {
@@ -2869,6 +2870,12 @@
       zero: 'no limit',
       what: 'The most rupees one player can spend on coins in 24 hours (paid and open orders). 0: no limit.',
       old: 'Every game version: past it the game says TOO MANY ORDERS TODAY until the 24 hours pass.',
+    },
+    notes: {
+      title: 'INBOX MESSAGES',
+      type: 'flag',
+      what: 'Each coin move also leaves a message in the INBOX of the player it reached.',
+      old: 'Turn off at once on any money error: coin moves then run exactly as before.',
     },
     reserved_names: {
       title: 'RESERVED NAMES',

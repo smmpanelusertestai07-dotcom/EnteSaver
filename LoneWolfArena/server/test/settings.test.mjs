@@ -78,6 +78,7 @@ describe('checkSetting: every key', () => {
       'adult_only',
       'reserved_names',
       'buy_day_max_inr',
+      'notes',
     ]);
     for (const k of ['nope', '', '__proto__', 'constructor', 'toString', null, 7]) assert.deepEqual(checkSetting(k, 1), { ok: false, err: 'no such setting' });
   });

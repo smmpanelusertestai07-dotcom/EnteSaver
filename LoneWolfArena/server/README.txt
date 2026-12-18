@@ -14,13 +14,15 @@ none of it goes into the APK.
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
-  migrations/0001..0017      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0018      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
                              (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
                              STEP 2 below (two-step login, accounts.adult,
                              pay_orders.credited_by), 0017_order_settled.sql pay_orders.settled
-                             (SETTLED WITH ADD, MONEY V3 STEP 2). Each number once, from 0001 with no gap: a
+                             (SETTLED WITH ADD, MONEY V3 STEP 2), 0018_notify.sql the INBOX's
+                             tables (THE INBOX below; unused while the setting notes is off).
+                             Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
   src/index.js               the router (fetch: the routes and their gates) and the cron (scheduled)

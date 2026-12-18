@@ -13,7 +13,10 @@
 //           (keyed IP counts of 2 days), the admin log-ins (made again with admin/tools/make_admin.mjs),
 //           REPORT A PLAYER's reports, stored checks and day counters (kept 90 days at most, words
 //           and lines too: no copy keeps them longer), and SQLite's, D1's and Cloudflare's own tables
-//           (sqlite_, d1_, _cf_; the two migrations tables go into the manifest instead)
+//           (sqlite_, d1_, _cf_; the two migrations tables go into the manifest instead), and the
+//           INBOX's tables of migration 0018 (notes, push_devices, note_prefs, note_casts, push_runs:
+//           messages kept 30 days and phones kept 60, which no copy may keep longer; a restore
+//           starts the INBOX empty, and the coins and the ledger it told of are copied)
 //   APPEND  tables whose rows are only ever inserted (a test reads every statement of server/ that
 //           writes them): copied as increments, only the rows past the mark (backup_marks: the
 //           highest rowid copied and that row's JSON then). A mark whose row is gone or not the same
@@ -87,6 +90,7 @@ export const KEEP_BAD_DAYS = 30;
 // are copied, so they survive it.
 export const SKIP = Object.freeze([
   'match_results', 'ip_days', 'admin_sessions', 'admin_fails', 'admin_locks', 'admin_users', 'reports', 'report_checks', 'report_days',
+  'notes', 'push_devices', 'note_prefs', 'note_casts', 'push_runs',
 ]);
 export const SKIP_PREFIXES = Object.freeze(['sqlite_', 'd1_', '_cf_']);
 export const APPEND = Object.freeze(['ledger', 'admin_log', 'pay_events', 'gifts', 'gift_backs']);

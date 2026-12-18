@@ -73,6 +73,7 @@ describe('a change', () => {
       ['adult_only', true, true],
       ['reserved_names', true, true],
       ['buy_day_max_inr', 500, 500],
+      ['notes', true, true],
     ];
     assert.deepEqual(good.map((x) => x[0]).sort(), [...SETTING_KEYS].sort(), 'every key');
     for (const [key, value, want] of good) {
@@ -152,6 +153,26 @@ describe('a change', () => {
     assert.deepEqual(logRows(env, 'setting_reset').map((x) => [x.target, x.detail]), [['max_accounts', { before: 300, after: 100 }]]);
     assert.equal((await status(env)).max_accounts, 100);
     assert.equal((await b.post('settings/reset', { key: 'nope', op: newOp() })).status, 400);
+  });
+
+  test('INBOX MESSAGES (notes) is off by default and turns on only once migration 0018 is applied', async () => {
+    clock.set(T0);
+    const env = adminEnv({ TEST_MODE: 'false' }, {});
+    const b = await loggedIn(env);
+    assert.equal(defaults(env).notes, false);
+    assert.equal((await settings(env, Date.now())).notes, false);
+    assert.equal((await status(env)).notes, false, 'shown in /v1/status');
+    env.DB.db.exec('DROP TABLE note_casts');
+    const r = await set(b, 'notes', true);
+    assert.equal(r.status, 409);
+    assert.equal(r.body.err, 'notes_table');
+    assert.match(r.body.msg, /migration 0018/);
+    assert.equal(q1(env, "SELECT k FROM config WHERE k = 'notes'"), null, 'nothing stored');
+    assert.deepEqual(logRows(env, 'setting').filter((x) => x.target === 'notes'), [], 'no audit row');
+    assert.deepEqual((await set(b, 'notes', false)).body, { ok: true, again: false, value: false }, 'off is always taken');
+    env.DB.db.exec("CREATE TABLE note_casts (id INTEGER PRIMARY KEY)");
+    assert.deepEqual((await set(b, 'notes', true)).body, { ok: true, again: false, value: true });
+    assert.equal((await settings(env, Date.now())).notes, true);
   });
 });
 

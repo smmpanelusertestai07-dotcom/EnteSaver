@@ -70,6 +70,7 @@ describe('status', () => {
         paid_min_version: '',
         adult_only: false,
         buy_day_max_inr: 0,
+        notes: false,
       },
       now: T0,
     });

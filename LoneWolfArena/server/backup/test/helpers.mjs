@@ -125,6 +125,10 @@ const CHECKED = {
   }),
   report_checks: (i) => ({ verdict: pick(['ban', 'clear', 'unsure', 'nodata'], i) }),
   player_bans: (i) => ({ reason: pick(REPORT_REASONS, i), lifted: i % 2 }),
+  notes: (i) => ({ push: i % 5 }),
+  push_devices: (i) => ({ app: pick(['g', 'u'], i) }),
+  note_prefs: (i) => ({ news: i % 2 }),
+  note_casts: (i) => ({ kind: pick(['news', 'service'], i), go: pick(['inbox', 'update'], i), state: pick(['sending', 'done', 'stopped', 'removed'], i) }),
 };
 
 export function rowOf(db, table, i) {
