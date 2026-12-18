@@ -55,7 +55,7 @@ export const HOUSE_CUT = 0; // percent of a pot kept back (0: winners share all 
 
 export const IST_OFFSET = 330 * MINUTE; // IST = UTC+5:30
 
-export const MAX_BODY = 4096; // bytes (POST /v1/restore/save: RESTORE_BODY)
+export const MAX_BODY = 4096; // bytes (POST /v1/restore/save: RESTORE_BODY; POST /v1/match/ticket: match.js TICKET_MAX)
 export const PK_MAX = 600; // characters of a public key's PEM text
 export const LEDGER_SHOWN = 20;
 export const LOBBY_INVITES = 5;

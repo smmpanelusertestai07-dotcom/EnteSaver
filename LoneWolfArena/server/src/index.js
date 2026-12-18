@@ -7,7 +7,7 @@ import { buy, buyState, done, sweepOrders, tx, webhook, webhookPath } from './pa
 import { beat, cancel, create, getOne, invite, join, leave, openList, result, start } from './challenges.js';
 import { RESTORE_BODY } from './config.js';
 import { HttpError, fail, readBody } from './http.js';
-import { REPORT_MAX, REPORT_PATH, TICKET_PATH, report, ticket } from './match.js';
+import { REPORT_MAX, REPORT_PATH, TICKET_MAX, TICKET_PATH, report, ticket } from './match.js';
 import { REPORTS_BODY, REPORTS_PATH, REPORTS_SEND_PATH, myReports, sendReport, sweepReports } from './reports.js';
 import { restoreFind, restoreForget, restoreSave } from './restore.js';
 import { recoveryNew } from './accounts.js';
@@ -46,7 +46,7 @@ const ROUTES = new Map([
   ['/v1/restore/save', ['POST', restoreSave, '', RESTORE_BODY]],
   ['/v1/restore/find', ['POST', restoreFind]],
   ['/v1/restore/forget', ['POST', restoreForget]],
-  [TICKET_PATH, ['POST', ticket]],
+  [TICKET_PATH, ['POST', ticket, '', TICKET_MAX]],
   [REPORT_PATH, ['POST', report, '', REPORT_MAX]],
   [REPORTS_SEND_PATH, ['POST', sendReport, '', REPORTS_BODY]],
   [REPORTS_PATH, ['GET', myReports]],

@@ -725,6 +725,13 @@ TICKETS
     paid room    {q, proto, numbers, tid, outfit?}: a started PAID CUSTOM challenge of the caller
     leave        {leave: true}: out of the queue, the custom room and the seat, on every host
   q is the search's random id (MATCHMAKING); group the accounts of the caller's group, itself in it.
+  The body is at most 8 KB (8,192 bytes: src/match.js TICKET_MAX; most other calls take 4 KB,
+  SERVER.txt AUTH); past it 413 "big", read no further. The largest ask this contract allows, each
+  field in its form at its longest (q 64, group 4, outfit 64, code 6, rules 400, tid, blocked and
+  friends 50 ids each, integrity 79) and every character of outfit and rules written as a 6-byte
+  \u escape, is 6,784 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character) at most
+  5,392. So a custom room's ask with both lists and a long rules text always reaches its checks
+  (at 4 KB it could get 413 first).
   Every ask but leave may also carry who the player may meet (MATCHMAKING: BLOCKS AND FRIENDS
   ONLY), each field optional; an old phone sends none and nothing changes for it:
     blocked          the player's block list: a list of account ids (32 lowercase hex each), at
