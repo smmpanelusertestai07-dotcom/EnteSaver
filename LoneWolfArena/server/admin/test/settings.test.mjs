@@ -72,6 +72,7 @@ describe('a change', () => {
       ['paid_min_version', '1.14.1', '1.14.1'],
       ['adult_only', true, true],
       ['reserved_names', true, true],
+      ['buy_day_max_inr', 500, 500],
     ];
     assert.deepEqual(good.map((x) => x[0]).sort(), [...SETTING_KEYS].sort(), 'every key');
     for (const [key, value, want] of good) {

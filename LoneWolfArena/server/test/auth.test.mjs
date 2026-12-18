@@ -69,6 +69,7 @@ describe('status', () => {
         withdraw_min_bought: 10,
         paid_min_version: '',
         adult_only: false,
+        buy_day_max_inr: 0,
       },
       now: T0,
     });

@@ -190,6 +190,9 @@ const SPEC = {
   paid_min_version: [() => '', verName],
   adult_only: [() => false, flag],
   reserved_names: [() => false, flag],
+  // money v3 B19, off by default (pay.js SPEND_OK): the most rupees one player's coin orders of the
+  // last 24 hours may come to (those paid and those still open), this one included; 0: no limit
+  buy_day_max_inr: [() => 0, range(0, INR_MAX)],
 };
 
 export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));

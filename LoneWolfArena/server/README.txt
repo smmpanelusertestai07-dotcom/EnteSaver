@@ -373,6 +373,14 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
                               any case and through look-alikes (src/names.js): 400 "name" {why:
                               "reserved", msg}. A new account is not made; an old one keeps its old
                               name and cannot go online until the player picks another.
+    buy_day_max_inr           DAILY SPENDING LIMIT (0 by default: no limit): the most rupees one
+                              player's coin orders of the last 24 hours may come to, counting the
+                              paid ones and those still open (pending or failed, not closed), the
+                              new one included. BUY past it: 429 "slow" {why: "spend", limit, msg}
+                              before TranzUPI is asked; two BUYs at once are counted again inside
+                              the order's INSERT, so they cannot pass it together (the refused order
+                              is kept closed at once, as for ORDERS_PER_DAY). Every game version
+                              shows TOO MANY ORDERS TODAY.
   POST /v1/adult {"adult": true} -> {adult}: the player's "I am 18 or older" (accounts.adult = the
   moment of the first call; a later call changes nothing); signed like every call, never closed.
   The new wa-api reads accounts.adult only while adult_only is on and the version only while

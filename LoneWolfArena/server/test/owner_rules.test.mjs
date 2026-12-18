@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { checkSetting, defaults, verAtLeast } from '../src/settings.js';
 import { RESERVED, fold, reservedIn } from '../src/names.js';
-import { Player, T0, audit, challenge, clock, get, hello, makeEnv, players, post, q1, send, setCfg, startWith } from './helpers.mjs';
+import { DAY } from '../src/config.js';
+import { Player, T0, audit, challenge, clock, fakePay, get, hello, makeEnv, players, post, q, q1, send, setCfg, startWith } from './helpers.mjs';
 
 before(() => clock.set(T0));
 beforeEach(() => clock.set(T0));
@@ -169,5 +170,81 @@ describe('the team\'s names (reserved_names)', () => {
     assert.deepEqual([r.status, r.body.err], [400, 'name']);
     assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM accounts WHERE id = ?', x.id).n, 0, 'no account made');
     assert.equal((await hello(env, x, { name: 'Lone Wolf' })).status, 200);
+  });
+});
+
+describe('the daily spending limit (buy_day_max_inr, B19)', () => {
+  // (create-order calls TranzUPI was asked for: a refused BUY makes none when its first read refuses)
+  const made = (gw) => Object.keys(gw.amounts).length;
+
+  test('off (0, the default): orders of any size, as before', async () => {
+    assert.equal(defaults({}).buy_day_max_inr, 0);
+    assert.equal(checkSetting('buy_day_max_inr', 100000).ok, true);
+    for (const v of [-1, 100001, 1.5, '10', null]) assert.equal(checkSetting('buy_day_max_inr', v).ok, false, String(v));
+    const gw = fakePay();
+    try {
+      const env = makeEnv({ TRANZUPI_KEY: 'k' });
+      const [a] = await players(env, 1, 'Big');
+      for (const pack of ['p500', 'p500', 'p100']) assert.equal((await post(env, a, '/v1/buy', { pack })).status, 200, pack);
+      assert.equal(made(gw), 3);
+    } finally {
+      gw.restore();
+    }
+  });
+
+  test('on: paid and open orders of the last 24 hours count; past the limit 429 "slow" {why: "spend"} and TranzUPI is not asked', async () => {
+    const gw = fakePay();
+    try {
+      const env = makeEnv({ TRANZUPI_KEY: 'k' }, { signup_bonus: 0, withdraw_min_bought: 0, buy_day_max_inr: 60 });
+      const [a, b] = await players(env, 2, 'Lim');
+      const o1 = await post(env, a, '/v1/buy', { pack: 'p50' });
+      assert.equal(o1.status, 200);
+      gw.status[o1.body.oid] = 'SUCCESS';
+      assert.equal((await get(env, a, `/v1/buy/${o1.body.oid}`)).body.state, 'paid');
+      assert.equal((await post(env, a, '/v1/buy', { pack: 'p10' })).status, 200, 'Rs 60 in all: at the limit');
+      const r = await post(env, a, '/v1/buy', { pack: 'p10' });
+      assert.deepEqual([r.status, r.body.err, r.body.why, r.body.limit], [429, 'slow', 'spend', 60]);
+      assert.match(r.body.msg, /Rs 60 a day/);
+      assert.equal(made(gw), 2, 'no order made with TranzUPI for the refused call');
+      assert.equal((await post(env, b, '/v1/buy', { pack: 'p50' })).status, 200, 'each player has his own limit');
+      // an order closed unpaid counts no more; a day later the paid one counts no more either
+      env.DB.db.prepare('UPDATE pay_orders SET closed_at = ? WHERE pid = ? AND state = ?').run(T0, a.id, 'pending');
+      assert.equal((await post(env, a, '/v1/buy', { pack: 'p10' })).status, 200);
+      assert.equal((await post(env, a, '/v1/buy', { pack: 'p10' })).body.why, 'spend');
+      clock.add(DAY + 1000);
+      assert.equal((await post(env, a, '/v1/buy', { pack: 'p50' })).status, 200);
+      // turned off again: no limit
+      setCfg(env, 'buy_day_max_inr', 0);
+      assert.equal((await post(env, a, '/v1/buy', { pack: 'p500' })).status, 200);
+    } finally {
+      gw.restore();
+    }
+  });
+
+  test('two orders at once cannot pass it together: the second is kept closed at once (429 "spend")', async (t) => {
+    const gw = fakePay();
+    const create = globalThis.fetch;
+    const held = [];
+    // both calls pass the first read, then TranzUPI makes both orders, then both are stored
+    globalThis.fetch = (url, init) => {
+      if (!String(url).endsWith('/api/create-order')) return create(url, init);
+      return new Promise((go) => {
+        held.push(go);
+        if (held.length === 2) for (const f of held.splice(0)) f();
+      }).then(() => create(url, init));
+    };
+    try {
+      const env = makeEnv({ TRANZUPI_KEY: 'k' }, { signup_bonus: 0, withdraw_min_bought: 0, buy_day_max_inr: 10 });
+      const [a] = await players(env, 1, 'Two');
+      t.mock.method(console, 'warn', () => {});
+      const out = await Promise.all([1, 2].map(() => post(env, a, '/v1/buy', { pack: 'p10' })));
+      out.sort((x, y) => x.status - y.status);
+      assert.deepEqual(out.map((o) => [o.status, o.body.err ?? 'ok', o.body.why ?? '']), [[200, 'ok', ''], [429, 'slow', 'spend']]);
+      const rows = q(env, 'SELECT closed_at, created FROM pay_orders WHERE pid = ? ORDER BY rowid', a.id);
+      assert.equal(rows.length, 2);
+      assert.equal(rows.filter((o) => o.closed_at === o.created).length, 1, 'the refused one is kept closed (for the books)');
+    } finally {
+      gw.restore();
+    }
   });
 });

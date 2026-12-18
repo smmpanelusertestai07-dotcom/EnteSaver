@@ -2557,7 +2557,7 @@
     ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
-    ['OWNER RULES', ['paid_min_version', 'adult_only', 'reserved_names']],
+    ['OWNER RULES', ['paid_min_version', 'adult_only', 'reserved_names', 'buy_day_max_inr']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
   ];
@@ -2691,6 +2691,16 @@
       type: 'flag',
       what: 'Paid rooms, BUY and WITHDRAW only for players who said in the game they are 18 or older.',
       old: 'Turn on only once the games ask the 18+ question; until then every player is refused.',
+    },
+    buy_day_max_inr: {
+      title: 'DAILY SPENDING LIMIT',
+      type: 'int',
+      min: 0,
+      max: 100000,
+      unit: 'rupees',
+      zero: 'no limit',
+      what: 'The most rupees one player can spend on coins in 24 hours (paid and open orders). 0: no limit.',
+      old: 'Every game version: past it the game says TOO MANY ORDERS TODAY until the 24 hours pass.',
     },
     reserved_names: {
       title: 'RESERVED NAMES',

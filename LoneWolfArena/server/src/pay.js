@@ -139,11 +139,25 @@ export const byHand = (o) => (o.state === 'pending' || o.state === 'failed') && 
 // The day's ORDERS_PER_DAY is read first (no order is made past it) and counted again inside the
 // order's INSERT, so two calls at once cannot both pass it: an order refused there is stored closed
 // at once like one without a QR (kept for the books; a payment its webhook still brings is credited
-// as for any closed order) and answered 429 "slow" instead of its QR.
+// as for any closed order) and answered 429 "slow" instead of its QR. The player's daily spending
+// limit (the runtime setting buy_day_max_inr, money v3 B19; 0 = none, the default) is read and
+// counted the same way: past it, 429 "slow" {why: "spend", limit, msg}.
 const PAGE_GAME = /^1\.12(\.|$)/;
 
-// What else a new order must pass to be kept open, as SQL over the INSERT's binds: nothing yet.
-const SPEND_OK = '1';
+// The paise of this account's orders of the last DAY that count against buy_day_max_inr: paid, or
+// still open (pending or failed and not closed: a payment may still come). An order closed unpaid
+// (its checks ended, or it was never shown) counts no more. pid, since: the SQL of the account and
+// of the moment the day starts.
+const spentSql = (pid, since) => `COALESCE((SELECT SUM(CAST(ROUND(CAST(s.inr AS REAL) * 100) AS INTEGER)) FROM pay_orders s
+  WHERE s.pid = ${pid} AND s.created > ${since} AND s.created >= (SELECT created FROM accounts WHERE id = ${pid})
+    AND (s.state = 'paid' OR (s.state IN ('pending', 'failed') AND s.closed_at = 0))), 0)`;
+
+// What else a new order must pass to be kept open, as SQL over the INSERT's binds: the daily
+// spending limit (?14 its paise, 0 = none; ?15 this order's paise).
+const SPEND_OK = `(?14 = 0 OR ${spentSql('?2', '?8 - ?12')} + ?15 <= ?14)`;
+
+const spendErr = (limit) =>
+  new HttpError(429, 'slow', { why: 'spend', limit, msg: `Your coin purchases have a limit of Rs ${limit} a day. Try again later.` });
 
 export async function buy(cx) {
   const b = parseJson(cx.raw);
@@ -155,12 +169,14 @@ export async function buy(cx) {
   const now = cx.now;
   // (only this account's own orders: after an admin DELETE the same phone's new account has the
   // same id, and the old one's orders stay for the books)
+  const limit = (await cfgOf(cx)).buy_day_max_inr;
   const n = await db
-    .prepare(`SELECT COUNT(*) AS n, (SELECT ver FROM accounts WHERE id = ?1) AS ver FROM pay_orders
+    .prepare(`SELECT COUNT(*) AS n, (SELECT ver FROM accounts WHERE id = ?1) AS ver, ${spentSql('?1', '?2')} AS spent FROM pay_orders
       WHERE pid = ?1 AND created > ?2 AND created >= (SELECT created FROM accounts WHERE id = ?1) AND closed_at != created`)
     .bind(acct.id, now - DAY)
     .first();
   if (Number(n.n) >= ORDERS_PER_DAY) throw new HttpError(429, 'slow');
+  if (limit > 0 && Number(n.spent) + paise(pack.inr) > limit * 100) throw spendErr(limit);
   const oid = 'WA' + randomHex(12).toUpperCase();
   const vkey = randomHex(16);
   const until = Date.now() + BUY_WAIT; // (both calls together)
@@ -191,12 +207,19 @@ export async function buy(cx) {
            AND ${SPEND_OK} AS ok) k
        RETURNING closed_at`
     )
-    .bind(oid, acct.id, pack.id, pack.coins, pack.inr, vkey, url, now, now + ttl * 1000, now + ORDER_CHECKS[0], shown ? 1 : 0, DAY, ORDERS_PER_DAY)
+    .bind(oid, acct.id, pack.id, pack.coins, pack.inr, vkey, url, now, now + ttl * 1000, now + ORDER_CHECKS[0], shown ? 1 : 0, DAY, ORDERS_PER_DAY,
+      limit * 100, paise(pack.inr))
     .first();
   if (!shown) throw new HttpError(502, 'pay');
   if (Number(kept.closed_at) !== 0) {
     console.warn(`wa-api pay: ${oid}: order closed at once: daily cap`);
-    throw new HttpError(429, 'slow');
+    // (which cap: the count is read again; the decision was the INSERT's)
+    const c = await db
+      .prepare(`SELECT COUNT(*) AS n FROM pay_orders
+        WHERE pid = ?1 AND created > ?2 AND created >= (SELECT created FROM accounts WHERE id = ?1) AND closed_at != created`)
+      .bind(acct.id, now - DAY)
+      .first();
+    throw Number(c.n) >= ORDERS_PER_DAY || limit === 0 ? new HttpError(429, 'slow') : spendErr(limit);
   }
   return ok({ oid, pack: pack.id, coins: pack.coins, inr: pack.inr, qr_svg: qr, ttl, pay_url: url }, now);
 }
