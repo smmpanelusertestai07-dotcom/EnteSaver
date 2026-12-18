@@ -49,9 +49,11 @@
 #                          a wrong code is refused, the right one pairs; two rounds (end-to-end
 #                          encrypted on the local network), the local ping, lethal hits, the
 #                          result on both and HISTORY marked local
-#   tests/lan_paid_check.gd the same LAN match (LW_PAID_PROBE=1) with a paid challenge whose START went and
-#                          whose match never started held on both copies, the game's server a recorder:
-#                          no /beat, no /result, no prize banner, no outcome line (the paid guard, G1)
+#   tests/lan_paid_check.gd the paid guard (G1, LW_PAID_PROBE=1), the game's server a recorder on both
+#                          copies: first the lobby refuses a match against the bot and HOST / JOIN while
+#                          a paid challenge holds the phone, saying why; then the same LAN match with a
+#                          paid challenge whose START went and whose match never started held to the end:
+#                          no /beat, no /result, no prize banner, no outcome line
 #   tests/cloud_check.gd   online 1 vs 1 with two copies of the game (LW_NET_ROLE host / guest)
 #                          through tests/mqtt_mock.gd: find, challenge, accept, two rounds
 #                          (end-to-end encrypted), a flood of walls and frags held to one round's
