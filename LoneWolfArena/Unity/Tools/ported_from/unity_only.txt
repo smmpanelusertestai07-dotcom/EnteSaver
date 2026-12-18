@@ -147,3 +147,32 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   PhoneHostLobbyTests), FileStoreTests.cs (PlayMode); Tests/Editor/MobileManifestSetupTests.cs, ProjectSetupTests.cs,
   Tests/Net/Voice/UnityVoiceIoTests.cs (EditMode). The device lab's script changes the phone's settings one by one on
   a real phone: Tools/devicelab/.
+NEW IN UNITY, no Godot source (found by the server lane s-guard, 18 Dec: a relay group can hold a phone of each app): mixed apps in one group
+  Lane sp-e2e. Scripts/Net.Protocol/Cloud/Cloud.Apps.cs (engine-free): every group room message of this port's says
+  "app": "unity" beside "bt", inside the text a leader's, member's or room host's signature covers (Cloud.Groups.cs
+  GroupPacket: one line); each sender heard is written down as this port's or not (OnGroup: HeardApp, a table of its
+  own per group id; AppOf); OtherAppMember names the first member heard without the marker (one never heard is not
+  refused); a member whose leader's roster comes without the marker leaves at once (OnGroup's "groster":
+  LeaderOfOtherApp): a lobby group with "gleave" and GroupNotice ("Your group's leader %s plays another version of the
+  game, so you left the group. Ask them to install the latest update."), a room with "gleave" and the room's notice of
+  a host of other gun numbers (ROOM %s: ITS HOST PLAYS ANOTHER VERSION). The words follow lobby_friends.gd
+  _other_version's for a player of another version (its title ANOTHER VERSION).
+  Scripts/UI/Screens/Search/LobbyOnline.Apps.cs: a leader's START refuses while OtherAppMember names someone ("%s plays
+  another version of the game: the match cannot start. Ask them to install the latest update, then press START
+  again."): GroupStart (the group's DUO / SQUAD search and its own match; PLAY AGAIN TOGETHER presses it too),
+  GroupDuel, RoomTickets.TicketStart (a custom room's START, a paid room's too); nothing is asked of the match server.
+  A member out of a Godot leader's group hears GroupNotice once in the lobby (Process: SayGroupNotice, under ANOTHER
+  VERSION; never over another popup or a loading match). The Godot game is not changed (rule A19): it ignores the key.
+  The match server's half, the phone's part (KEEPING THE TWO GAMES APART): Scripts/Server/MatchSearch.cs: every ask of
+  POST /v1/match/ticket says "app": "unity" (APP_KEY, APP; a quick match alone or with its group, the next ask of a
+  wait, a fresh ticket for the same seat, a custom room's code, a paid room's tid, the way back to a closed app's
+  seat), inside the body the phone's key signs; {leave: true} stays alone and the saved fields (MatchResume) do not
+  keep it; the server's refusal of a room of the other game (409 "other_app", OTHER_APP_ERR) ends the search at once
+  and Scripts/Game/Online/Searches.cs FailText says OTHER_APP_TEXT ("The players of this match play another version
+  of the game: it cannot start. Everyone needs the latest update."). The server's part (wa-api reads the field, the
+  matchmaker seats the two apps apart, a custom or paid room of the other app is refused) is the integrator's; until
+  then wa-api's askOfBody reads only the fields it knows, so nothing changes.
+  Called by: Cloud.Groups.cs (GroupPacket, OnGroup), LobbyOnline.cs (GroupStart, GroupDuel, Process), RoomTickets.cs
+  (TicketStart); MatchSearch.Ask (every ticket ask), Searches.FailText (a search's end).
+  Tests: Tests/Net.Protocol/Social/CloudAppsTests.cs (dotnet: two phones on the relay in memory, a room's join);
+  Tests/Server/MatchSearchAppTests.cs (dotnet); Tests/UI/Search/LobbyOnlineAppsTests.cs (EditMode).

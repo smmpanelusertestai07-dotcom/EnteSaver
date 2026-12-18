@@ -131,8 +131,16 @@ namespace WolfArena.UI.Tests
             return keys;
         }
 
-        static void Keys(GDict ask, params string[] keys) =>
-            Assert.That(KeysOf(ask), Is.EquivalentTo(keys), "TICKETS: the body's fields");
+        static void Keys(GDict ask, params string[] keys)
+        {
+            SortedSet<string> have = KeysOf(ask);
+            if (have.Contains("q"))                     // [sp-e2e] an ask as sent says this port's app too (MatchSearch.APP_KEY)
+            {
+                Assert.That(ask.Get(MatchSearch.APP_KEY), Is.EqualTo(MatchSearch.APP), "TICKETS: this port's app");
+                have.Remove(MatchSearch.APP_KEY);
+            }
+            Assert.That(have, Is.EquivalentTo(keys), "TICKETS: the body's fields");
+        }
 
         /// The members' teams in roster order.
         static long[] Teams(Cloud c)

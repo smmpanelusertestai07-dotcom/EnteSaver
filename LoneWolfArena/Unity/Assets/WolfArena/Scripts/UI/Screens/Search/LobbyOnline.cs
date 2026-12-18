@@ -219,6 +219,9 @@ namespace WolfArena.UI
                 return TeamSearch.STARTING_TEXT;
             if (!InGroup(c))
                 return SearchBegin(game, c, size, null);
+            string otherApp = OtherApp(c);              // [sp-e2e] a member of the Godot game never asks (LobbyOnline.Apps.cs)
+            if (otherApp.Length != 0)
+                return otherApp;
             if (GV.Int(c.Group.Get("size", (long)size)) != size)
                 SetGroupMode(GV.Str(c.Group.Get("mode", "")), size, false);
             List<object> members = Members(c);
@@ -307,6 +310,9 @@ namespace WolfArena.UI
                 return DUEL_NEEDS_TWO;
             if (!string.Equals(GV.Str(c.Group.Get("leader", "")), c.MyId, StringComparison.Ordinal))
                 return ONLY_LEADER;
+            string otherApp = OtherApp(c);              // [sp-e2e] the other member plays the Godot game (LobbyOnline.Apps.cs)
+            if (otherApp.Length != 0)
+                return otherApp;
             if (c.InSession || c.SessionMulti || c.WaitingForId().Length != 0 || RoomBusy())
                 return TeamSearch.STARTING_TEXT;
             if (!Connected(c))
@@ -547,6 +553,7 @@ namespace WolfArena.UI
             ProcessCodes(c, delta);                     // (the room's code to its other phones: LobbyOnline.Codes.cs)
             if (teamMatch != null)
                 teamMatch.Process(delta);
+            SayGroupNotice(c);                          // [sp-e2e] out of a Godot leader's group: why, once (LobbyOnline.Apps.cs)
         }
 
         /// A member's phone in the lobby: the leader's roster says the group searches (Cloud.search_needed, _on_groster):
