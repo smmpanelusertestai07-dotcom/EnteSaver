@@ -94,6 +94,15 @@ namespace WolfArena.Server
         /// The longest room id (the hosts' ROOM_ID) and ticket (HELLO's) a seat may carry.
         public const int ROOM_MAX = 64;
         public const int TICKET_MAX = 1024;
+        /// [sp-e2e] KEEPING THE TWO GAMES APART: every ask says it comes from this port ("app": "unity"; the Godot game's
+        /// say no "app"), for the match server to seat this port's players only with this port's (a quick room's bucket,
+        /// a custom room's code, a paid room's roster) and to refuse another app's room with 409 "other_app" (the
+        /// server's half: wa-api's askOfBody reads only the fields it knows, so until it reads this one nothing changes).
+        /// The same marker as the relay groups' (Net.Protocol's Cloud.APP_KEY / Cloud.APP: Cloud.Apps.cs).
+        public const string APP_KEY = "app";
+        public const string APP = "unity";
+        /// [sp-e2e] The refusal of a room of the other game (the server's half: 409 "other_app").
+        public const string OTHER_APP_ERR = "other_app";
         // a time is up within this (sums of frame times never land on it exactly)
         const double EPS_S = 1e-6;
 
@@ -261,6 +270,7 @@ namespace WolfArena.Server
         {
             GDict body = ask.Duplicate();
             body["q"] = Q;
+            body[APP_KEY] = APP;                // [sp-e2e] this port's players apart from the Godot game's (APP_KEY)
             // sp-secure: a release build's integrity signals with each ticket ask, for the server to weigh for this match
             // without keeping them, once their switch is on (IntegrityReport.SEND_SIGNALS: off until the owner approves
             // the Privacy Notice's words for them); none in the Editor, the tests and test builds (Diag/IntegritySignals.cs).

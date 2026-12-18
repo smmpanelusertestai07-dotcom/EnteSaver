@@ -475,6 +475,9 @@ namespace WolfArena.UI
             if (starting && !cl.InSession && cl.WaitingForId() == peerId && peerId != "") cl.CancelInvite();
         }
 
+        // [sp-e2e] TakeServerRematch took PLAY AGAIN: StartMatch, never the lobby's pairing of a match over a session
+        bool serverAgain;
+
         /// <summary>netarena: a match on the match server, with no Arena behind it (so no arena.Rematch): `server`'s PLAY AGAIN on a new ticket.
         /// After Setup: StartMatch leaves the old room (IMatchRematch.LeaveSession), then `playAgain` (the next match's search); PLAY AGAIN (PLAY
         /// AGAIN TOGETHER for a group, `together`) goes in its place when the screen made none (a DUO / SQUAD's online band has none without the
@@ -485,6 +488,7 @@ namespace WolfArena.UI
         {
             if (!built || server == null || playAgain == null) return;
             StartMatch = () => { server.LeaveSession(); playAgain(); };
+            serverAgain = true;                 // [sp-e2e] PLAY AGAIN is the server's even after the lobby's online load
             if (online || teamAgain)
             {
                 if (subscribed != null)

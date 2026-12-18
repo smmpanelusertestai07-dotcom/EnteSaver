@@ -718,7 +718,10 @@ namespace WolfArena.UI
         {
             if (again == null || again.Disabled) return;
             again.Disabled = true;
-            if (game != null && game.Online)
+            // [sp-e2e] a match on the match server (TakeServerRematch) searches its next one on a new ticket even though the
+            // lobby loaded it as an online match (Lobby.LoadMatch(true): game.Online); only a match over a session (a
+            // phone's own or LAN) is paired again in the lobby
+            if (game != null && game.Online && !serverAgain)
             {
                 GoLobby();           // (a match without internet: the next one is paired in the lobby)
                 return;

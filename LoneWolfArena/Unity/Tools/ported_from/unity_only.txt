@@ -266,3 +266,60 @@ NEW IN UNITY, no Godot source (OWNER CHANGE of 5 Dec 22:40, the match server; sp
   needs_integrator: the ROSTER names each seat's account, from its ticket, and a claim must match it. The room's keys
   come from the server room's id (the lowest live seat's new random keys wrapped in each seat's card key: before
   STRANGERS goes on).
+
+NEW IN UNITY, no Godot source (found by the server lane s-guard, 18 Dec: a relay group can hold a phone of each app): mixed apps in one group
+  Lane sp-e2e. Scripts/Net.Protocol/Cloud/Cloud.Apps.cs (engine-free): every group room message of this port's says
+  "app": "unity" beside "bt", inside the text a leader's, member's or room host's signature covers (Cloud.Groups.cs
+  GroupPacket: one line); each sender heard is written down as this port's or not (OnGroup: HeardApp, a table of its
+  own per group id; AppOf); OtherAppMember names the first member heard without the marker (one never heard is not
+  refused); a member whose leader's roster comes without the marker leaves at once (OnGroup's "groster":
+  LeaderOfOtherApp): a lobby group with "gleave" and GroupNotice ("Your group's leader %s plays another version of the
+  game, so you left the group. Ask them to install the latest update."), a room with "gleave" and the room's notice of
+  a host of other gun numbers (ROOM %s: ITS HOST PLAYS ANOTHER VERSION). The words follow lobby_friends.gd
+  _other_version's for a player of another version (its title ANOTHER VERSION).
+  Scripts/UI/Screens/Search/LobbyOnline.Apps.cs: a leader's START refuses while OtherAppMember names someone ("%s plays
+  another version of the game: the match cannot start. Ask them to install the latest update, then press START
+  again."): GroupStart (the group's DUO / SQUAD search and its own match; PLAY AGAIN TOGETHER presses it too),
+  GroupDuel, RoomTickets.TicketStart (a custom room's START, a paid room's too); nothing is asked of the match server.
+  A member out of a Godot leader's group hears GroupNotice once in the lobby (Process: SayGroupNotice, under ANOTHER
+  VERSION; never over another popup or a loading match). The Godot game is not changed (rule A19): it ignores the key.
+  The match server's half, the phone's part (KEEPING THE TWO GAMES APART): Scripts/Server/MatchSearch.cs: every ask of
+  POST /v1/match/ticket says "app": "unity" (APP_KEY, APP; a quick match alone or with its group, the next ask of a
+  wait, a fresh ticket for the same seat, a custom room's code, a paid room's tid, the way back to a closed app's
+  seat), inside the body the phone's key signs; {leave: true} stays alone and the saved fields (MatchResume) do not
+  keep it; the server's refusal of a room of the other game (409 "other_app", OTHER_APP_ERR) ends the search at once
+  and Scripts/Game/Online/Searches.cs FailText says OTHER_APP_TEXT ("The players of this match play another version
+  of the game: it cannot start. Everyone needs the latest update."). The server's part (wa-api reads the field, the
+  matchmaker seats the two apps apart, a custom or paid room of the other app is refused) is the integrator's; until
+  then wa-api's askOfBody reads only the fields it knows, so nothing changes.
+  Called by: Cloud.Groups.cs (GroupPacket, OnGroup), LobbyOnline.cs (GroupStart, GroupDuel, Process), RoomTickets.cs
+  (TicketStart); MatchSearch.Ask (every ticket ask), Searches.FailText (a search's end).
+  Tests: Tests/Net.Protocol/Social/CloudAppsTests.cs (dotnet: two phones on the relay in memory, a room's join);
+  Tests/Server/MatchSearchAppTests.cs (dotnet); Tests/UI/Search/LobbyOnlineAppsTests.cs (EditMode).
+NEW IN UNITY, no Godot source (lane sp-e2e): a paid CUSTOM ROOM end to end on the local match stack
+  Lane sp-e2e. Goldens/Match/local_match.mjs (the online lane's file) has POST /local/coins {account, coins} [sp-e2e]:
+  it gives an account coins as a paid coin order leaves them (server/test/helpers.mjs bought), so
+  Tests/UI/Search/LobbyTwoPhonesStackTests.cs (EditMode, two phones' lobbies on the stack) plays a paid CUSTOM ROOM
+  from CREATE ROOM with a fee to the referee's result: B's fee at JOIN, A's at START, the room t-<tid>-... seated on
+  two sides, the match played over the match host's sockets until B leaves, the room's report, A paid the pot as
+  DIAMONDS, RefereeResult's lines (+20 DIAMONDS WON, ENTRY LOST) and both ledgers (the stack's wa-api runs in
+  TEST_MODE: each new account's START_COINS come first). Paid stays hidden for players (W03): only tests drive it.
+NEW IN UNITY, no Godot source (G-11; lane sp-e2e): the Unity client's money flows against the game's server on this machine
+  Lane sp-e2e. Goldens/Money/local_money.sh starts wa-api exactly as deployed (server/src, never changed) under
+  wrangler dev --local on a port it is given, with its D1 in a state folder of its own: every migration of
+  server/migrations, then Goldens/Money/seed.sql (the runtime settings the tests count on: money on, the welcome bonus
+  10, WITHDRAW's rule of Rs 10 bought, WITHDRAW amounts 10 and 100, no gift waits). Goldens/Money/local_money.mjs is
+  the Worker it runs: the server's own, with TranzUPI faked in fetch the way server/test/helpers.mjs fakePay fakes it
+  (create-order, the payment page's QR, check-order-status), every other outbound fetch refused, and one route of its
+  own, POST /local/pay {oid, status}, the fake gateway's word on an order (SUCCESS, FAILURE, PENDING). The run's two
+  Worker keys are random, in the state folder's .dev.vars only; wrangler writes nothing outside that folder and
+  fetches nothing (no update check, no cf.json, no metrics); the server stops when its stdin closes.
+  Tests/Server/LocalMoneyTests.cs (dotnet; ServerApi over .NET's HttpClient, phones with keys made for the run, their
+  accounts made by ServerApi's own hello): BUY COINS (the order and its QR, pending, paid and credited, a failed one
+  that brings nothing, one paid while the phone was not watching that CheckOrders finds: +10 COINS ADDED), a paid
+  CUSTOM ROOM 1 v 1 settled by the phones' votes (PhoneVotes: no match host there) with its fees at JOIN and START and
+  the pot as DIAMONDS, WITHDRAW 10 of them (requested; 100 refused 402 "coins"), a gift of 5 coins (POST /v1/gift,
+  signed by the game's queue: no Godot screen sends one yet), the refunds of a join that ended before START (/leave)
+  and of a room its host closed (/cancel), and TRANSACTIONS on both phones adding up to their wallets. Runs only when
+  LW_LOCAL_MONEY names the port (LW_LOCAL_MONEY=<port> Tools/dotnet_test.sh "FullyQualifiedName~LocalMoneyTests"):
+  wrangler takes about half a minute to start. ServerConfig.LiveWrites stays false: 127.0.0.1 is a test server.

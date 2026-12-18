@@ -101,13 +101,19 @@ namespace WolfArena.Game.Online
 
         // ------------------------------------------------------------------------------------- the texts
 
+        /// [sp-e2e] A room of the other game (the match server's 409 "other_app", MatchSearch.APP_KEY): its players play
+        /// another version of the game.
+        public const string OTHER_APP_TEXT = "The players of this match play another version of the game: it cannot start. Everyone needs the latest update.";
+
         /// What a search that ended on `err` says (not "version": UPDATE NEEDED; not "banned": BannedText): no answer
-        /// SERVER NOT REACHABLE, no match host NOT AVAILABLE RIGHT NOW, the matchmaker full SERVER IS FULL, the rest as
-        /// the server's errors read (ServerApi.ErrText).
+        /// SERVER NOT REACHABLE, no match host NOT AVAILABLE RIGHT NOW, the matchmaker full SERVER IS FULL, a room of the
+        /// other game OTHER_APP_TEXT, the rest as the server's errors read (ServerApi.ErrText).
         public static string FailText(string err)
         {
             switch (err)
             {
+                case MatchSearch.OTHER_APP_ERR:                 // [sp-e2e]
+                    return OTHER_APP_TEXT;
                 case "net":
                     return ServerApi.NO_ANSWER;
                 case "match_off":
