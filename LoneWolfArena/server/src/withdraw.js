@@ -54,7 +54,8 @@
 import { authenticate } from './auth.js';
 import { CLAIM_WAIT, DAY, MINUTE, WITHDRAWS_PER_DAY, WITHDRAW_SWEEP_N, WITHDRAW_WAIT, autoReturn } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
-import { cfgOf, isFallback } from './settings.js';
+import { noteRows } from './notify.js';
+import { cfgOf, isFallback, settings } from './settings.js';
 import { istTime, randomHex, rupeesOf, statement } from './util.js';
 
 const UPI_RE = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32}$/;
@@ -155,6 +156,20 @@ async function giveBack(env, wid, now, how, pid = '') {
     ),
     db.prepare(REQUEST_SQL).bind(wid),
     db.prepare('SELECT coins, win_coins FROM accounts WHERE id = ?1').bind(pid),
+    // the INBOX: wd_late to the HOME, as its ledger row (r[3] and r[4] are read: appended last);
+    // nothing for a cancel, the player's own act
+    ...(how === 'late'
+      ? noteRows(db, await settings(env, now), {
+          kind: 'wd_late',
+          from: `withdrawals w JOIN accounts h ON h.id = ${home}`,
+          where: 'w.wid = ?1 AND w.op = ?2',
+          params: P,
+          pid: 'h.id',
+          ref: 'w.wid',
+          num: 'w.amount',
+          at: now,
+        })
+      : []),
   ]);
   return { done: r[0].meta.changes === 1, w: r[3].results[0] ?? null, a: r[4].results[0] ?? null };
 }

@@ -471,6 +471,16 @@ notes, OFF by default; deployed only on the owner's go)
   coin move is exactly as before), GET /v1/lobby has no `inbox`, and GET /v1/notes and POST
   /v1/notes/read answer 404 "off". wa-admin refuses to turn it on (409 notes_table) until
   migration 0018 is applied. On a money error, turn it off: wa-api follows within 30 s.
+  Which moves write one (kind: to whom), each as the move's ledger statement has it:
+    a coin order paid (paid: the account the coins went to; paid_short when what came was less
+    than one coin's price; paid_back when CREDIT_ON_RETURN credits an old order at a hello); a
+    room's fee back (room_refund: every player but a host who closed his own room; room_out: a
+    paid player left out at START); a room started (room_start: the roster but the host); a room
+    won or lost (room_won with the prize, room_lost); a withdrawal the cron returned late
+    (wd_late); a gift (gift: the receiver); a recovery (moved_away: the old account). The admin's
+    moves: below (ADMIN PANEL, NOTIFY). test/notify_hooks.test.mjs proves each, and that with
+    notes off every batch is exactly the one without the INBOX; test/notes_modes.test.mjs runs
+    the money tests again with notes on and with the tables dropped.
   GET /v1/notes?v=<version code> (signed): {notes, unread, n, c, keep_days}: the newest 50 messages
     of the caller's account since it was made, and the messages to everybody showing now for that
     version code (none with a version bound when v is missing); each {id, kind, title, body, go,

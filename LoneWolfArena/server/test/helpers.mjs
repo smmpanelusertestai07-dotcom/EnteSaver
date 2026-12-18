@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import worker from '../src/index.js';
 import { forgetSettings } from '../src/settings.js';
 import { istDate } from '../src/util.js';
+import { NOTES_TABLES } from '../src/notify.js';
 
 // Every migration of migrations/, in order (as `wrangler d1 migrations apply` runs them).
 const MIGRATION_DIR = new URL('../migrations/', import.meta.url);
@@ -140,11 +141,20 @@ export const ipDayOf = (use, ip, ms, key = IP_KEY) =>
 // default turns the welcome bonus off so the money tests count only what they move, and the
 // withdraw rule's purchase (withdraw_min_bought) off so the withdraw tests need no coin order
 // first; each has its own tests (pass {} for the real defaults: a cfg given replaces this one).
+//
+// THE INBOX's runs of the money tests (test/notes_modes.test.mjs): with WA_NOTES=on every env made
+// here has the setting notes on (unless the test sets it), with WA_NOTES=gone notes is off and
+// migration 0018's tables are dropped. Unset (npm test): notes off, its default.
+const NOTES_MODE = process.env.WA_NOTES ?? '';
+// (a test that turns notes on itself needs the tables: skipped in the WA_NOTES=gone run)
+export const NOTES_GONE = NOTES_MODE === 'gone' ? 'the INBOX tables are dropped in this run (WA_NOTES=gone)' : false;
 export function makeEnv(vars = {}, cfg = { signup_bonus: 0, withdraw_min_bought: 0 }) {
   const DB = new D1Shim();
   for (const sql of MIGRATIONS) DB.db.exec(sql);
+  if (NOTES_MODE === 'gone') for (const t of NOTES_TABLES) DB.db.exec(`DROP TABLE ${t}`);
   const env = { DB, TEST_MODE: 'true', IP_KEY, ...vars };
   for (const [k, v] of Object.entries(cfg)) setCfg(env, k, v);
+  if (NOTES_MODE === 'on' && !Object.hasOwn(cfg, 'notes')) setCfg(env, 'notes', true);
   return env;
 }
 

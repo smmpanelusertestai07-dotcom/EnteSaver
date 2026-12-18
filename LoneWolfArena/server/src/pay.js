@@ -55,7 +55,8 @@ import {
   returnCredit,
 } from './config.js';
 import { HttpError, bad, ok, parseJson, readBody } from './http.js';
-import { INR_MAX, cfgOf } from './settings.js';
+import { noteRows } from './notify.js';
+import { INR_MAX, cfgOf, settings } from './settings.js';
 import { randomHex, rupeesOf, toHex, utf8 } from './util.js';
 import { withdrawalView } from './withdraw.js';
 
@@ -375,6 +376,8 @@ async function credit(env, o, now, w) {
   const same = w.paise === asked;
   const coins = same ? askedCoins : Math.floor((w.paise * askedCoins) / asked);
   const inr = same ? askedInr : inrOf(w.paise);
+  // the INBOX (notify.js; nothing while the setting notes is off)
+  const cfg = await settings(env, now);
   if (coins < 1) {
     console.error(`wa-api pay: ${o.oid}: paid less than one coin's price; closed without coins`);
     const r = await db.batch([
@@ -383,6 +386,18 @@ async function credit(env, o, now, w) {
           WHERE oid = ?1 AND state IN ('pending', 'failed') AND paid_at = 0`)
         .bind(o.oid, now, w.utr, inr, askedInr, askedCoins),
       db.prepare('SELECT state, paid_at FROM pay_orders WHERE oid = ?1').bind(o.oid),
+      // paid_short to the order's HOME, when this batch closed it (r[1] is read: appended last)
+      ...noteRows(db, cfg, {
+        kind: 'paid_short',
+        from: 'accounts',
+        where: `id = (${payHomeSql('?3', '?2')})
+          AND EXISTS (SELECT 1 FROM pay_orders WHERE oid = ?1 AND paid_at = ?2 AND closed_at = ?2 AND state IN ('pending', 'failed'))
+          AND NOT EXISTS (SELECT 1 FROM notes x WHERE x.pid = accounts.id AND x.kind = 'paid_short' AND x.ref = ?1)`,
+        params: [o.oid, now, o.pid],
+        pid: 'id',
+        ref: '?1',
+        at: now,
+      }),
     ]);
     const x = r[1].results[0];
     return x && x.paid_at > 0 && (x.state === 'pending' || x.state === 'failed') ? 'closed' : (x?.state ?? o.state);
@@ -406,6 +421,8 @@ async function credit(env, o, now, w) {
         SELECT id, ?5, 0, 'buy', ?1, (SELECT paid_at FROM pay_orders WHERE oid = ?1), coins FROM accounts WHERE id = (${HOME}) AND ${MINE}`)
       .bind(...head, coins),
     db.prepare(`UPDATE accounts SET bought_paise = bought_paise + ?5 WHERE id IN (${BOUGHT_CHAIN}) AND ${MINE}`).bind(...head, w.paise),
+    // paid to the HOME, as its ledger row (the last statement is read: this goes before it)
+    ...noteRows(db, cfg, { kind: 'paid', from: 'accounts', where: `id = (${HOME}) AND ${MINE}`, params: [...head, coins], pid: 'id', ref: '?1', num: '?5', at: now }),
     db.prepare('SELECT state FROM pay_orders WHERE oid = ?1').bind(o.oid),
   ]);
   return r.at(-1).results[0]?.state ?? 'paid'; // (made so by this batch or an earlier one)
@@ -434,7 +451,7 @@ const PAISE_SQL = 'CAST(ROUND(CAST(o.inr AS REAL) * 100) AS INTEGER)';
 // ('upi_refunded', admin/src/books.js refundUpi) never; the mark and this batch at the same moment:
 // one wins, as both need the order 'orphan'. An order of another id (one that moved into the
 // account deleted, through RESTORE COINS) stays an orphan, as credit's HOME has it.
-export function creditOnReturn(db, id, op, now, on) {
+export function creditOnReturn(db, id, op, now, on, cfg = null) {
   if (!on) return [];
   const made = 'EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND op = ?2)';
   const mine = "o.pid = ?1 AND o.op = ?2 AND o.state = 'paid'";
@@ -453,6 +470,17 @@ export function creditOnReturn(db, id, op, now, on) {
           bought_paise = bought_paise + (SELECT SUM(${PAISE_SQL}) FROM pay_orders o WHERE ${mine})
         WHERE id = ?1 AND op = ?2 AND EXISTS (SELECT 1 FROM pay_orders o WHERE ${mine})`)
       .bind(id, op),
+    // paid_back (INBOX), gated as the accounts UPDATE: never with no order credited, so it can
+    // never write a NULL and fail the hello
+    ...noteRows(db, cfg, {
+      kind: 'paid_back',
+      from: 'accounts a',
+      where: `a.id = ?1 AND a.op = ?2 AND EXISTS (SELECT 1 FROM pay_orders o WHERE ${mine})`,
+      params: [id, op, now],
+      pid: 'a.id',
+      num: `(SELECT SUM(o.coins) FROM pay_orders o WHERE ${mine})`,
+      at: now,
+    }),
   ];
 }
 

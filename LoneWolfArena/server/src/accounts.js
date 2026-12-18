@@ -6,7 +6,7 @@ import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { ipDayHash } from './iphash.js';
 import { reservedIn } from './names.js';
-import { inboxOf, inboxStatement, notesOn, verOf } from './notify.js';
+import { inboxOf, inboxStatement, noteRows, notesOn, verOf } from './notify.js';
 import { creditOnReturn } from './pay.js';
 import { cfgOf, publicCfg } from './settings.js';
 import { isDue, settleActive, settleTid } from './settle.js';
@@ -135,7 +135,7 @@ async function createAccount(cx, h, pk, name, ver) {
         .bind(h.id, pk, name, ver, start + bonus, h.ts, now, istDay(now), recHash, op, ipHash, cap),
       db.prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, ?3, 'start', '', created, ?3 ${made} AND ?3 > 0`).bind(h.id, op, start),
       db.prepare(`INSERT INTO ledger (pid, d, kind, ref, at, bal) SELECT id, ?3, 'bonus', '', created, coins ${made} AND ?3 > 0`).bind(h.id, op, bonus),
-      ...creditOnReturn(db, h.id, op, now, returnCredit(cx.env)),
+      ...creditOnReturn(db, h.id, op, now, returnCredit(cx.env), await cfgOf(cx)),
       db.prepare(`SELECT coins, bought_paise ${made}`).bind(h.id, op),
     ]);
   } catch (e) {
@@ -292,6 +292,8 @@ export async function recover(cx) {
       .bind(old.id, op, acct.id, now),
     // a closed account's key is never handed back (restore.js)
     db.prepare(`DELETE FROM restores WHERE pid = ?1 AND ${moved}`).bind(old.id, op),
+    // moved_away to the old account, as its recover_out row (INBOX; before the last statement)
+    ...noteRows(db, await cfgOf(cx), { kind: 'moved_away', from: 'accounts', where: 'id = ?1 AND op = ?2', params: [old.id, op, acct.id, now], pid: 'id', at: now }),
     // the caller's wallets, and the take-back when this batch wrote it (still the newest row)
     db
       .prepare(`SELECT coins, win_coins, bought_paise, COALESCE((SELECT -d FROM ledger WHERE n = (SELECT MAX(n) FROM ledger)
