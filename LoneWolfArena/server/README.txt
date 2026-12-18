@@ -98,6 +98,10 @@ FILES
   tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
   tools/check_bought.sql     counts the accounts whose bought_paise is not that fill's (reads only;
                              DEPLOY)
+  SCALE.txt                  what has to change before the player count grows (a design note,
+                             nothing built): the relay's hub split, the monthly archive of
+                             match_results to R2, the cost knobs, and the count by which each
+                             must be live
 
 NEEDS
   Node 22.5 or newer (node:sqlite for the tests). npm install once (wrangler, into node_modules/,
