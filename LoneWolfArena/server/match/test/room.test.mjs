@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIMITS } from '../src/core/room.js';
-import { C as CT, S, KICK, ERR, PHASE, MODE, EV, BTN, NO_SEQ, NONE, q } from '../src/core/codec.js';
+import { C as CT, S, KICK, ERR, PHASE, MODE, EV, BTN, NO_SEQ, NONE, q, RECOIL_KEEP } from '../src/core/codec.js';
 import * as C from '../src/core/combat.js';
 import { FIGHTER, PLAYER } from '../src/core/gen/weapons.js';
 import { Phone, TICK_MS, play, makeRoom, join, tickOf, claims, NUMBERS_V } from './room_harness.mjs';
@@ -765,7 +765,7 @@ test('the drag headshot through the room: one per flick of the look the phone se
   const onShot = room.match.onShot.bind(room.match);
   room.match.onShot = (f, ...rest) => {
     const w = fa.weapon(), d = w.def;
-    if (f === fa) kicks.push({ tick: room.match.tick, deg: d.recoil_v * (1 + d.recoil_ramp * Math.min(w.burst, 14)) * PLAYER.RECOIL_KEEP });
+    if (f === fa) kicks.push({ tick: room.match.tick, deg: d.recoil_v * (1 + d.recoil_ramp * Math.min(w.burst, 14)) * RECOIL_KEEP });
     return onShot(f, ...rest);
   };
   a.flush(room.tick);

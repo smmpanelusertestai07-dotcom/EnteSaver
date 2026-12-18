@@ -207,7 +207,8 @@ SNAPSHOT 0x82 (11 + 72 + 1 + 14 x others + 1 + 7 x frags + 1 + events): every sn
      +42 u8  gun magazine          +43 u16 gun reserve (65535: endless)
      +45 u8  sidearm magazine      +46 u16 sidearm reserve
      +48 ms16 cooldown of the weapon in hand (until it may fire)
-     +50 ms16 reload left (0: not reloading)
+     +50 ms16 reload left (0: not reloading; a reload with under 0.5 ms left, which ends on the
+          next tick, says 1)
      +52 u16 bloom of the weapon in hand, 1/1000 degree
      +54 u8  burst (shots in the current burst: the recoil's ramp)
      +55 u8  med kits    +56 u8 walls    +57 u8 frags
@@ -468,7 +469,11 @@ BODIES (fighters solid to each other, never inside the map: src/core/bodies.js a
   it are looked at (a standing body reaches its radius from its feet, a lying one 1.26 m), and
   with nothing touched nothing more is done.
 - None of it moves a body faster than a sprint: a nudge and the tick's move from a stop stay
-  within one tick of one. A knock with no room at hand is the one fall that may.
+  within one tick of one. A knock with no room at hand is the one fall that may. OPEN: a stance
+  change's nudge in the same tick as a push out of the map (a lying body's pads meeting the floor
+  it lands on: keepOut, as fighter.gd _keep_out_of_room) can go past that by the nudge (0.14 m in
+  one tick; test/hostile.test.mjs allows exactly that and no more). A fix changes the game's,
+  the room's and FighterMotion's body rules together.
 - test/collide.test.mjs (a stage of its own: a wall, a corner, a thin corner, a doorway, stairs, a
   crate, a shelf): every stance change, jumps and crawling next to each; fighters walking,
   crouching and crawling into each other head on and off centre, four into one spot, sprinting
@@ -566,7 +571,8 @@ COMBAT (all on the room)
   part of it through), rounded to whole points; never more than the HP left. Friendly fire is off
   (a fighter's own frag still hurts it).
 - RECOIL: each shot kicks recoil_v x (1 + recoil_ramp x min(burst, 14)) degrees (x 0.8 ADS, x 0.75
-  crouched, x 0.6 prone). RECOIL_KEEP (0.2) of it the phone adds to its own aim (the player pulls it
+  crouched, x 0.6 prone). RECOIL_KEEP (0.2, src/core/codec.js: a contract with the online phone,
+  not player.gd's offline RECOIL_KEEP) of it the phone adds to its own aim (the player pulls it
   down, so it is in the pitch the phone sends); the other 0.8, and a random sideways kick of up to
   recoil_h, the room adds to the shot itself and lets decay (x exp(-9 dt) a tick once 0.08 s have
   passed since the shot, exp(-3.5 dt) before). YOUR STATE carries the room's current value.
@@ -577,9 +583,11 @@ COMBAT (all on the room)
 - Frag: THROW starts it; it leaves the hand THROW_RELEASE (0.43 s) later from the eye + 0.6 m
   ahead + 0.25 m right at 17 m/s along the aim + 4 m/s up + half the fighter's own run; the room
   flies it (gravity 9.8, damping 0.1, a 0.07 m ball bouncing off the map and walls, 0.35 of its
-  speed back) and it goes off FUSE (3 s) after it left the hand: MAX_DAMAGE at the centre down to
-  EDGE_DAMAGE at 5 m, nothing past RADIUS 6 m or behind cover (a ray from 0.25 m above it to the
-  chest), and 250 to every shield wall within 6 m.
+  speed back) and it goes off FUSE (3 s) after it left the hand: grenade.gd blast_at, MAX_DAMAGE
+  (130) at the centre down to MIN_DAMAGE (60) at 5 m and on to RADIUS 6 m, x blast_mult (1.5: the
+  vest stops only VEST_EXPLOSION, a quarter, of a blast), as a body hit (so 97.5 at the centre and
+  45 at the edge through the vest); nothing past RADIUS or behind cover (a ray from 0.25 m above it
+  to the chest), and 250 to every shield wall within 6 m.
 - Shield wall: WALL raises one where quick_wall puts it (along the aim, wall_distance() ahead on
   the floor below): three panels on a bend, MAX_HP 600, gone after 45 s or at 0 HP; it blocks
   bullets, sight and movement.
@@ -628,9 +636,9 @@ AIM ASSIST
   then only as player.gd's _drag_head_dir allows it, judged on the room's own rig with the enemies
   where the shooter saw them (LAG COMPENSATION): an enemy whose chest is within the assist's reach
   (ASSIST.range_hip, 30 m) and whose head is in sight from the eye, with the crosshair level with
-  its column from DRAG_HEAD_REACH of the screen's height (0.03 of the field of view: FOV_HIP, or the
-  gun's ads_fov with ADS) under the head band up to the lip's top, and beside the column no more
-  than the head band + 0.15 m (plus 1 degree) or on the head. Then that shot goes to the head's
+  its column from DRAG_HEAD_REACH (0.06 m) under the head band (the top of the neck; never under
+  the chest) up to the lip's top, and beside the column no more than the head band + 0.15 m (plus
+  1 degree) or on the head. Then that shot goes to the head's
   centre with DRAG_HEAD_SPREAD (0.2) of its spread (a shotgun's DRAG_HEAD_PELLETS share of
   pellets); the rest of the pellets and every other shot are ordinary. Asked and honoured are
   counted per player.

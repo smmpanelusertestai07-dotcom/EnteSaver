@@ -38,6 +38,8 @@ test('weapons: one row per id in the protocol\'s order, every number the room re
   }
   assert.ok(ARMOUR.HELMET_REDUCTION > 0 && ARMOUR.HELMET_REDUCTION < 1);
   assert.ok(ARMOUR.VEST_REDUCTION > 0 && ARMOUR.VEST_REDUCTION < 1);
+  // an explosion: the vest stops less of it than of a bullet (weapons.gd VEST_EXPLOSION)
+  assert.ok(ARMOUR.VEST_EXPLOSION > 0 && ARMOUR.VEST_EXPLOSION <= ARMOUR.VEST_REDUCTION);
 });
 
 test('the fighter, camera, kit and round numbers are all there', () => {
@@ -46,7 +48,7 @@ test('the fighter, camera, kit and round numbers are all there', () => {
       'STAND_HEIGHT', 'CROUCH_HEIGHT', 'PRONE_HEIGHT', 'EYE_HEIGHT', 'CROUCH_EYE', 'PRONE_EYE', 'MELEE_RANGE',
       'KNOCK_HP', 'BLEED_S', 'REVIVE_S', 'REVIVE_HP', 'REVIVE_RANGE', 'HEAD_RADIUS']],
     [PLAYER, ['CAM_HEIGHT', 'CAM_SHOULDER', 'CAM_DIST', 'PITCH_MIN', 'PITCH_MAX']],
-    [GRENADE, ['FUSE', 'RADIUS', 'MAX_DAMAGE', 'EDGE_DAMAGE']],
+    [GRENADE, ['FUSE', 'RADIUS', 'MAX_DAMAGE', 'MIN_DAMAGE']],
     [SHIELD, ['MAX_HP', 'LIFETIME', 'BEND', 'THICK']],
     [ROUND, ['STAGE1_S', 'STAGE2_S', 'SQUAD_STAGE2_S', 'ZONE_FINAL_R', 'BREAK_S']],
     [ARENA, ['PREP_TIME', 'MAX_ROUNDS', 'DEATH_SETTLE_S']],
