@@ -192,7 +192,7 @@ if [ "$AAB" = 1 ]; then
     java -jar "$TOOL" validate --bundle="$OUT" > /dev/null
     MANIFEST="$(java -jar "$TOOL" dump manifest --bundle="$OUT")"
     grep -oE '(package|android:versionCode|android:versionName|android:minSdkVersion|android:targetSdkVersion)="[^"]*"' <<< "$MANIFEST" | sort -u | tr '\n' ' '; echo
-    grep -oE '<uses-permission[^>]*android:name="[^"]+"' <<< "$MANIFEST" | sed 's/.*android:name="//; s/"$//' | sort -u
+    grep -oE '<uses-permission[^>]*android:name="[^"]+"' <<< "$MANIFEST" | sed 's/.*android:name="//; s/"$//' | sort -u || true
     # Only the permissions in tools/permissions.txt, not debuggable, no backup, and the backup rules.
     python3 tools/qa/check_manifest.py manifest <(printf '%s\n' "$MANIFEST")
     for f in microphone wifi; do
