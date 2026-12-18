@@ -6,7 +6,9 @@
 // CUSTOM ROOM list opens on its PAID CUSTOM tab and the card's ENTRY FEE is asked (the coins lane's question,
 // CoinsPopups.ConfirmFee, in the list's place); the phone's back gives the PAID list again with nothing paid or joined.
 // With the server's paid switch off (W03: hidden, not greyed) no invite shows, and the JOIN of one shown before the
-// switch turned opens the free list instead. The game's server is a ServerApi with no transport and the relay's rooms
+// switch turned opens the free list instead. F04 the same way: COINS' DIAMONDS side over the lobby (lobby_coins.gd
+// _win_hint) shows PAID CUSTOM while the paid rooms do, and it opens the lobby's PAID CUSTOM list in the COINS page's place
+// (CoinsPage.OpenPaidCustom, RoomsIntegration's). The game's server is a ServerApi with no transport and the relay's rooms
 // side a Cloud made here (with the social classes' links over it, as NetHost.CloudService installs them), whose key
 // lookup never ends: no socket is opened, no call is sent, nothing leaves the machine.
 using System;
@@ -223,6 +225,52 @@ namespace WolfArena.App.Tests
             Assert.That(s.Q<UiButton>("RoomsKind_paid"), Is.Null, "no PAID CUSTOM tab");
             Assert.That(view.Dialogs.Modal.Q("FeeHead"), Is.Null, "no ENTRY FEE question");
             Assert.That(api.Paid.IsEmpty(), Is.True);
+        }
+
+        /// F04: COINS opened on its DIAMONDS side in the lobby's popup stack (as the app's IntegrationHooks opens it: one
+        /// LobbyDialogs) shows WIN DIAMONDS IN PAID CUSTOM ROOMS while the server's paid switch is on; its PAID CUSTOM opens the
+        /// CUSTOM ROOM list of the lobby in view on its PAID CUSTOM tab, in the COINS page's place.
+        [Test]
+        public void TheDiamondsSidesPaidCustomOpensThePaidListOfTheLobbyInView()
+        {
+            Assert.That(CoinsPage.OpenPaidCustom, Is.Not.Null, "Install: PAID CUSTOM goes to the room screens");
+            Lobby view = NewLobby();            // (its Ready: the lobby in view, RoomsIntegration's BackInLobby)
+            CoinsPage.Open(view.Dialogs, "win");
+            Assert.That(CoinsPage.PageFocus, Is.EqualTo("win"));
+            VisualElement hint = view.Q("CoinsWinHint");
+            Assert.That(hint, Is.Not.Null, "the DIAMONDS side's hint");
+            Assert.That(UiLayout.IsVisible(hint), Is.True, "the server's paid switch on: the hint shows");
+            Assert.That(((Label)hint.Q("CoinsWinHintText")).text, Is.EqualTo(CoinsTexts.WIN_HINT));
+            Assert.That(RoomsHooks.Server, Is.Null, "(nobody made the room screens' server side yet)");
+
+            hint.Q<UiButton>("CoinsPaidGo").EmitPressed();
+
+            Assert.That(RoomsHooks.Server, Is.InstanceOf<ServerRoomsAdapter>(), "MakeSides: the game's server for the room screens");
+            RoomsScreen s = ListShown(view);
+            Assert.That(s, Is.SameAs(RoomsHost.Screen));
+            Assert.That(RoomsHost.Owner, Is.SameAs(view));
+            Assert.That(s.Page, Is.EqualTo("rooms"), "the CUSTOM ROOM list");
+            Assert.That(s.Flow.RoomsPaid, Is.True, "on its PAID CUSTOM tab");
+            Assert.That(s.Q<UiButton>("RoomsKind_paid"), Is.Not.Null);
+            Assert.That(s.Q<UiButton>("RoomsCreate").text, Is.EqualTo("CREATE PAID"));
+            Assert.That(view.Q("CoinsPage"), Is.Null, "in the COINS page's place: one popup stack");
+            Assert.That(view.Query("Modal").ToList().Count, Is.EqualTo(1));
+        }
+
+        /// F04 with the server's paid switch off (W03: hidden, not greyed): the DIAMONDS side has no PAID CUSTOM hint.
+        [Test]
+        public void WithTheServersPaidSwitchOffTheDiamondsSideHasNoPaidCustom()
+        {
+            GDict c = api.Cfg.Duplicate(true);
+            ((GDict)c["features"])["paid"] = false;
+            api.SetCfg(c);
+            Lobby view = NewLobby();
+            CoinsPage.Open(view.Dialogs, "win");
+            Assert.That(CoinsPage.PageFocus, Is.EqualTo("win"));
+            VisualElement hint = view.Q("CoinsWinHint");
+            Assert.That(hint == null || !UiLayout.IsVisible(hint), Is.True, "hidden, not greyed");
+            Assert.That(CoinsPage.WinHintShown(), Is.False);
+            Assert.That(RoomsHost.Screen, Is.Null, "no room screens made");
         }
 
         /// Every lobby hook as the run had it (the other App integrations' too), set back after the test.
