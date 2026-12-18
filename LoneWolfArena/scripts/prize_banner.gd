@@ -28,10 +28,13 @@ var info := {}                       # numbers() of the challenge shown
 var _prize_w := -1.0                 # the width of "PRIZE" (measured once)
 
 
-## Puts a banner on `hud` (it hides itself whenever the match is not a paid challenge's).
+## Puts a banner on `hud` (it hides itself whenever the match is not a paid challenge's). It starts
+## hidden: a new HUD is drawn once before the banner's first _process, and a Control starts visible,
+## so any match (a bot's, PLAY WITHOUT INTERNET) showed an empty "PRIZE 0 · ENTRY 0" for a frame (G1).
 static func attach(on: Control) -> PrizeBanner:
 	var b := PrizeBanner.new()
 	b.name = "PrizeBanner"
+	b.visible = false
 	b.hud = on
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS     # (the gem)

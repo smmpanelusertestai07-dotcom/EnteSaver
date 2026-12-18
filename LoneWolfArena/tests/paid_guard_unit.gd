@@ -466,6 +466,7 @@ func _banner() -> void:
 	var hud := Control.new()
 	hud.size = Vector2(1280, 720)
 	var b := PrizeBanner.attach(hud)
+	_check(not b.visible, "a new HUD's prize banner is hidden before it first looks at the match (no PRIZE 0 for a frame)")
 	var started := {"tid": TID, "fee": 20, "size": 1, "players": 2, "role": "host", "code": CODE, "started": true, "started_ms": Time.get_ticks_msec()}
 	var lan := Lan.new()
 	Server.paid = started.duplicate()
