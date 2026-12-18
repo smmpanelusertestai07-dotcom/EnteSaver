@@ -538,6 +538,7 @@ namespace WolfArena.Net.Protocol
             // (if seeking: _subscribe(_seek_topic()): QUICK MATCH's search is not ported, OWNER CHANGE; seeking stays false)
             if (Room != "")
                 Subscribe(ROOT + "/r/" + Room);
+            TalkLinked();                                     // [sp-talk] a match's talk room: its claim and pair keys again
             if (ResumeEmit)
             {
                 ResumeEmit = false;
@@ -639,6 +640,8 @@ namespace WolfArena.Net.Protocol
                 // (_on_room(payload): the match room's own traffic is not ported, OWNER CHANGE; only the match server's
                 // room code an accepted challenge's phone waits for: Cloud.MatchCodes.cs)
                 OnMatchRoomCode(payload);
+                if (InMatchTalk())
+                    OnRoom(payload);                  // [sp-talk] a match's talk room (Cloud.MatchTalk.cs)
             }
             else if (!Grp.IsEmpty() && topic == ROOT + "/g/" + GV.Str(Grp["gid"]))
                 OnGroup(payload);

@@ -1,8 +1,8 @@
 // netarena lane, tests only: Assets/WolfArena/Tests/Game.Online/OnlineTalkTests.cs (PlayMode, WolfArena.Game.Online.Tests).
-// OnlineTalk, the talk of a match on the match server, with a stand-in for the Cloud's relay match room (IMatchTalkRoom,
-// TODO(lan): the test's room keeps what it was told and answers as the test says), over an OnlineArenaView whose
-// MatchSession's client hears the room's word from the test (WELCOME and ROSTER put into its MatchView by hand), and the
-// HUD's session (OnlineNetView) on top. As cloud.gd and hud_net.gd run the talk in a match:
+// OnlineTalk, the talk of a match on the match server, with a stand-in for the Cloud's relay match room (IMatchTalkRoom;
+// [sp-talk] the game's is CloudTalkRoom: the test's room keeps what it was told and answers as the test says), over an
+// OnlineArenaView whose MatchSession's client hears the room's word from the test (WELCOME and ROSTER put into its
+// MatchView by hand), and the HUD's session (OnlineNetView) on top. As cloud.gd and hud_net.gd run the talk in a match:
 // - no room, or out of it: cloud.gd's answers out of a session (every send "OFF", no mates, no markers);
 // - the room entered once, at the match's WELCOME and only with the seat's server room: its name and keys from the
 //   server room's id (known answers: HMAC-SHA256 under the id), a team's size, the seats as session_roster's
@@ -116,7 +116,7 @@ namespace WolfArena.Game.Online.Tests
         [Test]
         public void NoRoomOrNoneEnteredAnswersAsCloudGdOutOfASession()
         {
-            talk.Room = null;                       // none registered (the Cloud's is TODO(lan))
+            talk.Room = null;                       // none registered (the game's: CloudTalkRoom, [sp-talk])
             serverRoom = RoomA;
             Duo();
             talk.Step();
@@ -187,6 +187,26 @@ namespace WolfArena.Game.Online.Tests
                 talk.Step();
             Assert.That(room.Enters, Is.EqualTo(1), "entered once");
             Assert.That(room.Rosters, Is.EqualTo(0), "no ROSTER since");
+        }
+
+        [Test]
+        public void TheRoomIsEnteredOnlyOnceTheSeatsAreKnown()
+        {
+            // [sp-talk] the match server sends the ROSTER right after the WELCOME, but a frame can come between the two: the
+            // talk room waits for the seats (entered with none, its pair keys' layout would have none: review R2-1)
+            serverRoom = RoomA;
+            Welcome(MatchMode.Duo);
+            talk.Step();
+            Assert.That(room.Enters, Is.EqualTo(0), "the WELCOME alone: no seats yet");
+            Assert.That(talk.InSession, Is.False);
+            AssertOff("before the seats");
+            RosterOf((0, 0, "WOLF", "default", On), (1, 0, "MATE", "fox", On), (2, 1, "FOE1", "default", On),
+                (3, 1, "FOE2", "default", On));
+            talk.Step();
+            Assert.That(room.Enters, Is.EqualTo(1), "the ROSTER came: entered");
+            Assert.That(room.Seats.Count, Is.EqualTo(4), "with the match's four seats");
+            Assert.That(Seat(room, 0).Get("me"), Is.EqualTo(true), "this phone's own seat marked");
+            Assert.That(room.Rosters, Is.EqualTo(0), "the seats went with the entry");
         }
 
         [Test]
@@ -502,7 +522,7 @@ namespace WolfArena.Game.Online.Tests
                 UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "1000 frames");
         }
 
-        // ------------------------------------------------------------------ the stand-in room (TODO(lan): the Cloud's)
+        // ------------------------------------------------------------------ the stand-in room ([sp-talk] the game's: CloudTalkRoom)
 
         sealed class TalkRoom : IMatchTalkRoom
         {

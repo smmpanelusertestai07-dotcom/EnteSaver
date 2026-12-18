@@ -12,6 +12,7 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools.Constraints;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Net;
 using WolfArena.Game;
@@ -557,6 +558,144 @@ namespace WolfArena.UI.Hud.Tests
                     net.Tick(FRAME);
             }, Is.Not.AllocatingGCMemory(), "60 frames of the online HUD's speaking indicators (the drawing is the canvas's)");
             Assert.That(net.TalkOf("m2").Active && net.TalkOf(HudNetRules.ME).Active, Is.True);
+        }
+
+        // ---------------------------------------------------------------- [sp-talk] the voice's channel, the talk's reach
+
+        /// [sp-talk] NetVoice.hub() as the HUD's HubView gives it: the levels, and the voice's channel with the group's
+        /// members (IHudVoiceChannel): "group" (the lobby group's voice: its members but this phone), "match" (the match's
+        /// talk room) or ""; whether the match's talk reaches everyone (TalkReach: off while a stranger plays).
+        sealed class ChannelVoice : IHudVoice, IVoiceLevels, IHudVoiceChannel
+        {
+            public readonly Dictionary<string, double> Level = new Dictionary<string, double>(StringComparer.Ordinal);
+            public readonly List<KeyValuePair<string, string>> Group = new List<KeyValuePair<string, string>>();
+            public string Ch = "match";
+            public bool ToAll = true;
+            public readonly List<string> Log = new List<string>();
+            public GameState Game;
+
+            public bool PttHeld { get; set; }
+            public bool Capturing => true;
+            public bool NoInput => false;
+            public event Action MicRefused { add { } remove { } }
+            public void ToggleSpeaker() { }
+            public bool AskMic() => true;
+            public void SetMicMode(int m)
+            {
+                Log.Add("SetMicMode " + GV.Str(m));
+                Game.Settings["mic_mode"] = (long)m;
+            }
+            public void SetSpeakerMode(int m) { }
+            public void SetPushToTalk(bool on) { }
+            public bool Speaking(string id) => TalkLevel(id) >= TalkPulse.THRESHOLD;
+            public double TalkLevel(string id) => Level.TryGetValue(id, out double l) ? l : 0.0;
+            public bool TalkHeld => false;
+            public bool MutedHere(string id) => false;
+            public string VoiceChannel => Ch;
+            public void GroupMates(List<KeyValuePair<string, string>> into)
+            {
+                into.Clear();
+                if (Ch == "group")
+                    into.AddRange(Group);
+            }
+            public bool TalkToAll => ToAll;
+        }
+
+        ChannelVoice chVoice;
+
+        /// [sp-talk] The online HUD with a ChannelVoice: `multi` a squad (this phone "me", its mate "m2" Ann, an enemy "e1"
+        /// Zed), else a 1 vs 1 against "op" (Rex); `mates` the teammates the talk knows.
+        HudNet ChannelHud(string ch, bool multi = true, long mates = 1, bool toAll = true)
+        {
+            chVoice = new ChannelVoice { Ch = ch, ToAll = toAll, Game = game };
+            link = new FakeNetLink { VoiceWithLevels = chVoice, Multi = multi, Mates = mates };
+            if (multi)
+            {
+                link.Roster.Add(new GDict { ["id"] = "me", ["name"] = "Me", ["team"] = 0L });
+                link.Roster.Add(new GDict { ["id"] = "m2", ["name"] = "Ann", ["team"] = 0L });
+                link.Roster.Add(new GDict { ["id"] = "e1", ["name"] = "Zed", ["team"] = 1L });
+                if (mates > 0)
+                    link.MateIds.Add("m2");
+            }
+            hud.NetLink = link;
+            hud.Bind(new FakeControls(), new FakeArena { OnlineNow = true });
+            hud.Net.Metrics = new RecordingCanvas(new HalfEm());
+            return hud.Net;
+        }
+
+        static List<string> Ids(HudNet net)
+        {
+            var into = new List<HudNet.ChannelPlayer>();
+            net.ChannelPlayers(into);
+            return into.Select(p => p.Id + "=" + p.Name).ToList();
+        }
+
+        [Test]
+        public void OnTheGroupChannelAGroupMatesRowListsAndBuzzes()
+        {
+            HudNet net = ChannelHud("group");
+            link.InSessionNow = false;           // (no match session yet: the group's voice, voice_buttons.gd's "group" branch)
+            chVoice.Group.Add(new KeyValuePair<string, string>("g1", "Gia"));
+            chVoice.Group.Add(new KeyValuePair<string, string>("g2", "Bo"));
+            Assert.That(Ids(net), Is.EqualTo(new[] { "g1=Gia", "g2=Bo" }), "the group's members but this phone, not the session's roster");
+            chVoice.Level["g1"] = 0.6;
+            Run(net, 0.2);
+            Assert.That(net.TalkOf("g1").Active, Is.True, "the group mate talking buzzes");
+            Assert.That(net.TalkOf("g2")?.Active ?? false, Is.False);
+            Assert.That(Texts(Drawn(net.DrawOn)), Does.Contain("Gia"), "its row under the voice buttons");
+            Assert.That(net.TalkOf("m2")?.Active ?? false, Is.False, "(no seat of the match on the GROUP channel)");
+        }
+
+        [Test]
+        public void OnTheMatchChannelTheMatchsSeatsListAndBuzz()
+        {
+            HudNet net = ChannelHud("match");
+            chVoice.Group.Add(new KeyValuePair<string, string>("g1", "Gia"));
+            Assert.That(Ids(net), Is.EqualTo(new[] { "m2=Ann", "e1=Zed" }), "the match's seats but this phone (its talk room's ids)");
+            chVoice.Level["m2"] = 0.6;
+            Run(net, 0.2);
+            Assert.That(net.TalkOf("m2").Active, Is.True);
+            Assert.That(Texts(Drawn(net.DrawOn)), Does.Contain("Ann"));
+            chVoice.Ch = "";
+            Assert.That(Ids(net), Is.Empty, "no channel: nobody (voice_buttons.gd channel_players)");
+        }
+
+        [Test]
+        public void WhileTalkWithStrangersIsOffTheHudHidesWhatReachesEveryone()
+        {
+            HudNet net = ChannelHud("match", toAll: false);
+            Run(net, FRAME);
+            Assert.That(net.TalkToAll(), Is.False);
+            Assert.That(net.Channel, Is.EqualTo("team"), "the chat's channel is TEAM: ALL is hidden");
+            foreach (string id in new[] { "chat", "mute", "speaker", "mic", "quickchat" })
+                Assert.That(net.Shown(id), Is.True, id + ": the teammate hears it");
+            net.OpenPanel();
+            Assert.That(net.Host.Q<VisualElement>("ChatTabs"), Is.Null, "no TEAM / ALL tabs");
+            Assert.That(net.Host.Q<UiLineEdit>("ChatField").PlaceholderText, Is.EqualTo("MESSAGE TO YOUR TEAM"));
+            net.SetChannel("all");
+            Assert.That(net.Channel, Is.EqualTo("team"), "ALL cannot be picked");
+            Assert.That(net.Send("PUSH"), Is.True);
+            Assert.That(link.Log, Is.EqualTo(new[] { "SendChat PUSH TEAM" }), "the line goes to the team");
+            net.OpenBubble();
+            Assert.That(net.Host.Q<UiButton>("BubbleTab_stickers"), Is.Null, "stickers reach everyone: hidden");
+            Assert.That(net.Host.Q<UiButton>("BubbleChannel"), Is.Null, "no TEAM / ALL switch");
+            Assert.That(net.Host.Q<UiButton>("BubbleQuick_" + GV.Str(HudNetRules.TEAM_BASE)), Is.Not.Null, "the team's phrases");
+            net.CloseBubble();
+            game.Settings["mic_mode"] = (long)HudNetRules.ALL;
+            net.OpenVoicePopup();
+            Assert.That(net.Host.Q<UiButton>("Mic_ALL"), Is.Null, "no voice to everyone");
+            Assert.That(net.Host.Q<UiButton>("Mic_OFF"), Is.Not.Null);
+            Assert.That(net.Host.Q<UiButton>("Mic_GROUP"), Is.Not.Null, "the mic on ALL reaches the teammates as GROUP does");
+            net.CloseVoicePopup();
+
+            HudNet duel = ChannelHud("match", multi: false, mates: 0, toAll: false);
+            foreach (string id in new[] { "chat", "mute", "speaker", "mic", "talk", "quickchat", "marker" })
+                Assert.That(duel.Shown(id), Is.False, id + ": a 1 vs 1 against a stranger has nobody to talk to");
+
+            HudNet open = ChannelHud("match", toAll: true);
+            Assert.That(open.TalkToAll(), Is.True);
+            open.OpenPanel();
+            Assert.That(open.Host.Q<VisualElement>("ChatTabs"), Is.Not.Null, "talk to everyone on: TEAM / ALL as Godot's");
         }
     }
 }

@@ -158,7 +158,7 @@ namespace WolfArena.Game
         static HubView hubView;
 
         /// [sp-voice] IVoiceLevels too: the HUD's speaking indicators (NetVoice.TalkLevel, TalkHeld, MutedThisSession).
-        sealed class HubView : IHudVoice, IVoiceLevels
+        sealed class HubView : IHudVoice, IVoiceLevels, IHudVoiceChannel   // [sp-talk] IHudVoiceChannel (HudVoiceChannel.cs)
         {
             public readonly NetVoice Of;
 
@@ -191,6 +191,9 @@ namespace WolfArena.Game
             public double TalkLevel(string id) => Of.TalkLevel(id);
             public bool TalkHeld => Of.TalkHeld;
             public bool MutedHere(string id) => NetVoice.MutedThisSession(id);
+            public string VoiceChannel => Of.Channel();                                                // [sp-talk]
+            public void GroupMates(List<KeyValuePair<string, string>> into) => Of.GroupMates(into);   // [sp-talk]
+            public bool TalkToAll => Of.TalkToAll();                                                   // [sp-talk]
         }
     }
 }
