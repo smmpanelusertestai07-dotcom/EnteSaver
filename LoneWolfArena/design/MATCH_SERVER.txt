@@ -232,8 +232,11 @@ SNAPSHOT 0x82 (11 + 72 + 1 + 14 x others + 1 + 7 x frags + 1 + events): every sn
      +12 u8  weapon in hand (weapon index)   +13 u8 hp (whole points, max 255; knock hp if knocked)
   .. u8   frags in the air (count), then 7 bytes each: u8 id, pos16 x, y, z (all of them)
   .. u8   events (count), then each event: u8 kind and its bytes (EVENTS)
-  Others are sent a little in the past on purpose: draw them interp_ticks = 2 x snap_every behind
-  the newest snapshot, between the two around that time.
+  Others are sent a little in the past on purpose: draw them interp_ticks = 3 x snap_every behind
+  the newest snapshot, between the two around that time (6 ticks, 100 ms, up to 8 players; 9
+  ticks, 150 ms, above: a snapshot may come up to two intervals late on a busy mobile line before
+  the drawing runs out of snapshots). The room's rewind counts on these 3 intervals (LAG
+  COMPENSATION).
 
 ROSTER 0x83: who is in the room: to a phone as it joins, and to everyone with the room's next tick
   after a change (one a tick at most: 100 phones joining or READY at once get one each, not 100).
@@ -340,8 +343,9 @@ TIMING
   and only there: by the swing it measures (half of how far its smoothed round trip is over the
   lowest of its last 8), as long as its newest tick stays clear of the window (the queue it aims
   for + that swing + input_batch at most 11). On a steady line it stays 2: only a line that needs
-  it pays input delay. The room's window stays 12 ticks (200 ms), the most the room rewinds a shot
-  (LAG COMPENSATION): a deeper queue would only make that player's shots older than the rewind.
+  it pays input delay. The room's window stays 12 ticks (200 ms): a deeper queue would only make
+  that player's input later and its shots older (the room rewinds a shot 20 ticks at most: LAG
+  COMPENSATION).
 - After a stall (the app paused, a network freeze, a reconnect) the phone does NOT send the ticks
   it missed: it goes on with the seq for the room's tick now plus its lead, and its prediction
   starts again from the next YOUR STATE (the room played the missed ticks with the last input).
@@ -585,12 +589,21 @@ COMBAT (all on the room)
   bullets, sight and movement.
 
 LAG COMPENSATION
-- The room keeps every fighter's last 16 ticks (267 ms) of position, yaw and stance.
+- The room keeps every fighter's last 26 ticks (433 ms) of position, yaw and stance (combat.js
+  HISTORY: the deepest rewind, the tick after it to interpolate toward, and room to spare).
 - A shot made with input tick seq is traced against the others where the shooter saw them:
   at view = view_tick + view_frac / 256 + i (INPUT), interpolated between the two kept ticks around
   it. The rewind (now - view) is limited to the room's own measure of that shooter's delay (round
-  trip + interpolation delay + its queue + 2 ticks) and never more than 200 ms (12 ticks); a view in
-  the future counts as now. The map and the shield walls are not rewound.
+  trip + interpolation delay of 3 x snap_every + its queue + 2 ticks: room.js rewindOf) and never
+  more than 333 ms (20 ticks, LIMITS.REWIND); a view in the future counts as now. The map and the
+  shield walls are not rewound.
+- How far that reaches (lag_allowance.test: an honest phone at the far end of a line, delayed both
+  ways, drawing the others 3 intervals behind): up to 8 players (30 snapshots a second) every view
+  is believed up to a round trip of about 200 ms (at 150 ms the deepest view is 17.5 ticks), and
+  from 250 ms on every view is held to the cap; a battle royale (20 a second, 9 ticks of
+  interpolation, INPUTs of 4 ticks) passes the cap from about 100 ms. A round trip of 150 ms (the
+  cap planned for paid rooms) is inside the rewind. (Before: 12 ticks and 2 intervals: believed
+  only up to about 70 ms in a squad and 20 ms in a battle royale.)
 - A phone on a slower line than that limit has to lead its targets a little: the price of the cap.
 
 INTEREST (what each phone is sent; nothing about a hidden enemy)
@@ -1094,7 +1107,7 @@ WHAT AN ATTACKER CAN STILL DO
 - Aim with a program that stays inside human numbers (slow turns, a human delay): the measures only
   see what is beyond people, so such a program plays like a very good player and ends, at worst,
   in the low-trust pool. No server can prove it.
-- Choose its view time inside the 200 ms window (shoot at where someone was up to 200 ms ago) or
+- Choose its view time inside the 333 ms window (shoot at where someone was up to 333 ms ago) or
   hold back its PONGs to get the most rewind: bounded by the cap and the room's own measure.
 - Know where a hidden enemy shoots from (within 2 m) or runs (within 10 m): the sound a player
   hears anyway.

@@ -37,7 +37,7 @@ export const LIMITS = {
   QUEUE: 12,                // input ticks a player may have waiting (early beyond)
   LATE_KEEP: 30,            // a late tick's presses are kept up to this many ticks late
   CATCH_UP: 6,              // ticks stepped at most per wake (a longer stall is skipped)
-  REWIND: 12,               // ticks a shot may be traced back at most (200 ms)
+  REWIND: 20,               // ticks a shot may be traced back at most (333 ms)
   LINGER: 30,               // ticks an enemy stays sent after its last clear line (0.5 s)
   SIGHT_M: 300,
   AHEAD_S: 0.1,             // the sight test also looks this far ahead along a run
@@ -66,6 +66,8 @@ const Q_LATE = 1 << 5, Q_EARLY = 1 << 6;
 const BANNED_FOR = new Set([KICK.BAD_MESSAGE, KICK.TOO_BIG, KICK.FLOOD, KICK.IMPOSSIBLE]);
 const KICK_NAME = Object.fromEntries(Object.entries(KICK).map(([k, v]) => [v, k]));
 const U32 = 4294967296;
+/** The phones draw the others this many snapshot intervals behind the newest (SNAPSHOT interp_ticks). */
+export const INTERP_SNAPS = 3;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const u8 = (v) => clamp(Math.round(v), 0, 255);
@@ -836,7 +838,7 @@ export class MatchRoom {
 
   rewindOf(p) {
     const rtt = p.rtt > 0 ? (p.rtt * TICK_HZ) / 1000 : 0;
-    return Math.min(LIMITS.REWIND, rtt + 2 * this.snapEvery + p.queueAvg + 2);
+    return Math.min(LIMITS.REWIND, rtt + INTERP_SNAPS * this.snapEvery + p.queueAvg + 2);
   }
 
   _pong(p, msg, now) {
