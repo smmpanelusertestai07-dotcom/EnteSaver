@@ -331,6 +331,39 @@ namespace WolfArena.Net.Tests
             Assert.That(p.FramesAvailable, Is.EqualTo(8191), "play() again: a new, empty playback");
         }
 
+        /// <summary>Lane sp-mobile: a headset in or out stops Unity's sources (AudioSettings.OnAudioConfigurationChanged);
+        /// RouteChanged plays each started player on, its ring and playback kept, at the output's rate now.</summary>
+        [Test]
+        public void ANewAudioDevicePlaysTheStartedPlayersOnWithTheirRing()
+        {
+            var playing = new System.Collections.Generic.HashSet<AudioSource>();
+            io.Playing = s => playing.Contains(s);
+            var talker = (UnityVoicePlayer)io.NewPlayer();
+            var other = (UnityVoicePlayer)io.NewPlayer();
+            var never = (UnityVoicePlayer)io.NewPlayer();     // (the MIC TEST's player until a test plays it)
+            var gone = (UnityVoicePlayer)io.NewPlayer();
+            Assert.That(talker.Play() && other.Play() && gone.Play(), Is.True);
+            gone.Free();
+            var frame = new float[800];
+            for (int i = 0; i < frame.Length; i++)
+                frame[i] = 0.5f;
+            talker.Push(frame, 800);                           // a talker's words waiting in its ring
+            long room = talker.FramesAvailable;
+            playing.Add(other.Source);                         // (a source Unity did not stop plays as it is)
+
+            outRate = 16000;                                   // (a Bluetooth headset's rate)
+            Assert.That(io.RouteChanged(), Is.EqualTo(1), "the stopped talker only: not the one never started, nor a freed one");
+            Assert.That(talker.FramesAvailable, Is.EqualTo(room), "its ring kept: the waiting words play on the new device");
+            var data = new float[2 * 600];
+            talker.Fill(data, 2);
+            Assert.That(talker.FramesAvailable, Is.EqualTo(room + 256), "300 frames at 8 kHz read at the new rate: two reads of 128");
+            Assert.That(data[2 * 599], Is.EqualTo(0.5f), "the words, at the volume");
+            Assert.That(never.InTree, Is.True, "a player never started stays as it is, till NetVoice plays it");
+
+            playing.Add(talker.Source);
+            Assert.That(io.RouteChanged(), Is.Zero, "every started player plays: nothing to start again");
+        }
+
         [Test]
         public void AFreedPlayerIsGone()
         {
