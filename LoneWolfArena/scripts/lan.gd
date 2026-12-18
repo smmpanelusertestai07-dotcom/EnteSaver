@@ -289,7 +289,8 @@ static func version_text(v: Variant) -> String:
 ## versions are ASCII), so bytes that are not (or a NUL) are dropped unread: the engine prints an
 ## error for each bad UTF-8 sequence it decodes and for JSON that does not parse (JSON.parse_string),
 ## and a stranger's junk on the Wi-Fi would fill the log. The ASCII read and a JSON instance's
-## parse() print nothing; a number too big to read (_numbers_tame) is dropped before the parse.
+## parse() print nothing; what the parse would print about (_numbers_tame: a number too big to read,
+## the escape \u0000) is dropped before it.
 static func read_json(b: PackedByteArray) -> Dictionary:
 	var text := b.get_string_from_ascii()
 	if text.length() != b.size() or text.to_utf8_buffer().size() != b.size() or not _numbers_tame(text):
@@ -300,24 +301,35 @@ static func read_json(b: PackedByteArray) -> Dictionary:
 	return j.data as Dictionary
 
 
-## Whether every number outside the strings of a JSON text is one the engine reads without a word:
-## at most 24 characters and an exponent of at most two digits (the engine warns "Exponent too high"
-## for 1e999 or a 600-digit number as it reads it). The game's own messages carry only small whole
-## numbers; a string (a key, an id, a code) may hold any digits. One pass from left to right, so a
-## stranger's packet costs no more than its length whatever it holds (a search that started again
-## at every quote of a string never closed cost the square of it): a string runs to its closing
-## quote (a backslash takes the next character with it; one never closed runs to the end, and the
-## parse refuses it); a run of 0-9 + - . e E outside the strings is a number, and its exponent is
-## what follows its first e, less the signs right after that e.
+## Whether a JSON text holds nothing the engine prints about as it reads it: every number outside
+## the strings is at most 24 characters with an exponent of at most two digits (the engine warns
+## "Exponent too high" for 1e999 or a 600-digit number as it reads it), and no string holds the
+## escape \u0000 (the engine prints "Unexpected NUL character" for each one it reads: a stranger's
+## datagram full of them printed a line per escape, hundreds a datagram, and stalled HOST and JOIN;
+## every other escape, a lone surrogate included, it reads or refuses without a word). The game's
+## own messages carry only small whole numbers and never a NUL; a string (a key, an id, a code) may
+## hold any digits. One pass from left to right, so a stranger's packet costs no more than its
+## length whatever it holds (a search that started again at every quote of a string never closed
+## cost the square of it): a string runs to its closing quote (a backslash takes the next character
+## with it, so an escaped backslash before u0000 is plain text; one never closed runs to the end,
+## and the parse refuses it); a run of 0-9 + - . e E outside the strings is a number, and its
+## exponent is what follows its first e, less the signs right after that e.
 static func _numbers_tame(text: String) -> bool:
 	var in_string := false
 	var escaped := false
+	var zeros := -1                        # after a \u in a string: the 0s right after it (-1: not after one)
 	var run := 0                           # the number being read: its characters so far
 	var exponent := -1                     # its exponent's (-1: no e yet)
 	for c: int in text.to_ascii_buffer():
 		if in_string:
+			if zeros >= 0:
+				zeros = zeros + 1 if c == 0x30 else -1      # 0
+				if zeros == 4:
+					return false           # \u0000
 			if escaped:
 				escaped = false
+				if c == 0x75:              # u
+					zeros = 0
 			elif c == 0x5C:                # \
 				escaped = true
 			elif c == 0x22:                # "

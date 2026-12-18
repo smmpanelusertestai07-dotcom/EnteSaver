@@ -4,8 +4,10 @@ extends RefCounted
 ## field, its key of the one form this game writes; a JOIN's question with a random number made for
 ## each search, never the player id; a host of another protocol listed as UPDATE NEEDED and never
 ## joined; a JOIN of another protocol noticed by the host, not answered); everything read from the
-## network without a sound (junk prints nothing) and in one pass (a frame whose string never closes
-## costs no more than its length); the optional features (caps); pairing (the right
+## network without a sound (junk prints nothing; the escape \u0000, which the engine prints a line
+## for each time it reads one, is dropped before the parse, quickly, and an escaped backslash before
+## u0000 still reads) and in one pass (a frame whose string never closes costs no more than its
+## length); the optional features (caps); pairing (the right
 ## code gives both phones the same room keys; a wrong code, a changed field, someone else's key or
 ## signature, a key of another form, an old nonce and a blocked player are refused; one try a
 ## second; MAX_TRIES wrong codes change the code and no try counts for LOCK_MS); the host's ACCEPT
@@ -36,6 +38,7 @@ static func run(runner: Node) -> void:
 	me._discovery(host_key, guest_key)
 	me._quiet(host_key)
 	me._unclosed()
+	me._nul_flood()
 	me._caps()
 	me._pairing(host_key, guest_key)
 	me._accept(host_key, guest_key, third_key)
@@ -275,6 +278,12 @@ func _quiet(key: CryptoKey) -> void:
 		"{\"lw\":-1e-999,\"t\":\"seek\"}".to_utf8_buffer(),
 		("{\"lw\":1%s,\"t\":\"seek\"}" % "0".repeat(600)).to_utf8_buffer(),
 		PackedByteArray([0x7B]),
+		# The escape \u0000: the engine prints a line for each one it reads (a value, a key, at any depth).
+		"{\"lw\":4,\"t\":\"seek\",\"n\":\"0123456789abcdef\",\"v\":\"\\u0000\"}".to_utf8_buffer(),     # a seek otherwise right
+		("{\"lw\":4,\"t\":\"seek\",\"n\":\"%s\"}" % "\\u0000".repeat(38)).to_utf8_buffer(),        # as long as a seek may be
+		beacon.replace("\"t\":\"host\"", "\"t\":\"host\",\"x\":\"\\u0000\"").to_utf8_buffer(),     # a beacon otherwise right
+		"{\"\\u0000\":1}".to_utf8_buffer(),
+		("[".repeat(500) + "\"\\u0000\"" + "]".repeat(500)).to_utf8_buffer(),
 	]
 	# JSON (or nearly) that is no message of this game: nothing of it is taken.
 	var odd: Array[PackedByteArray] = [
@@ -298,6 +307,10 @@ func _quiet(key: CryptoKey) -> void:
 	for i in unreadable.size():
 		if not Lan.read_json(unreadable[i]).is_empty():
 			read.append(i)
+	# Near the escape \u0000 but not it: an escaped backslash before u0000 (text), other \u escapes, a
+	# surrogate pair; each one reads, without a sound.
+	var near := Lan.read_json(("{\"a\":\"\\\\u0000\",\"b\":\"\\u0001\\u0010\\u0100\\u1000\",\"c\":\"u0000\\u0041\\ud83d\\ude00\","
+		+ "\"d\":\"\\\\\\\\u0000\"}").to_utf8_buffer())
 	var heard := reports.n
 	printerr("lan_unit_check: a line the logger must hear (its own control)")
 	OS.remove_logger(reports)
@@ -306,6 +319,9 @@ func _quiet(key: CryptoKey) -> void:
 	_check(Lan.read_json("{\"lw\":4,\"n\":\"1e999\",\"t\":\"seek\"}".to_utf8_buffer()).get("n") == "1e999"
 		and Lan.read_json("{\"a\":-12.5e+10,\"b\":\"0123456789012345678901234567890123\"}".to_utf8_buffer()).size() == 2,
 		"strings with any digits and plain numbers still read")
+	_check(near.get("a") == "\\u0000" and near.get("d") == "\\\\u0000" and near.get("c") == "u0000A" + String.chr(0x1F600)
+		and near.get("b") == String.chr(0x1) + String.chr(0x10) + String.chr(0x100) + String.chr(0x1000) and near.size() == 4,
+		"an escaped backslash before u0000 is text, and the escapes near \\u0000 still read (%s)" % JSON.stringify(near))
 	h.free()
 
 
@@ -315,7 +331,9 @@ func _quiet(key: CryptoKey) -> void:
 ## again at every quote took about 50 ms for it, hundreds of times the closed one). And the check's
 ## answers: digits in a string are no number, an escaped quote ends no string, an escaped backslash
 ## before a quote does, the signs right after an e are not its digits, a number has at most 24
-## characters and two exponent digits.
+## characters and two exponent digits; the escape \u0000 is dropped wherever a string holds it (a
+## key too), an escaped backslash before u0000 is text, and a \u cut short or a backslash outside a
+## string is left to the parse, which refuses it without a word.
 func _unclosed() -> void:
 	var unclosed := ("{\"" + "\\\"".repeat(2047)).to_ascii_buffer()
 	var closed := ("{\"" + "\\\"".repeat(2045) + "\":1}").to_ascii_buffer()
@@ -351,12 +369,52 @@ func _unclosed() -> void:
 		"{\"a\":%s}" % "1".repeat(24): true,
 		"{\"a\":%s}" % "1".repeat(25): false,
 		"{\"a\":true,\"b\":false,\"c\":null}": true,
+		"{\"a\":\"\\u0000\"}": false,
+		"{\"\\u0000\":1}": false,
+		"{\"a\":\"x\\u00000\"}": false,
+		"{\"a\":\"\\\\\\u0000\"}": false,
+		"{\"a\":\"\\\\u0000\"}": true,
+		"{\"a\":\"u0000\",\"b\":\"\\u0001\\u0010\\u0100\\u1000\\ud800\"}": true,
+		"{\"a\":\"\\u000\"}": true,
+		"{\"a\":1}\\u0000": true,
 	}
 	var wrong: Array[String] = []
 	for text: String in answers:
 		if Lan._numbers_tame(text) != answers[text]:
 			wrong.append(text)
-	_check(wrong.is_empty(), "the number check's answers (wrong: %s)" % str(wrong))
+	_check(wrong.is_empty(), "the check's answers on numbers and the escape \\u0000 (wrong: %s)" % str(wrong))
+
+
+## A datagram as long as a beacon may be (MAX_DATAGRAM) full of the escape \u0000, which the engine
+## prints a line for each time it reads one: dropped without a sound, before the parse, and about as
+## fast as the same datagram with \u0041 (A) in place of each escape, which reads (read whole, its 232
+## escapes cost 232 lines, and a stranger sending such datagrams to a phone on HOST or JOIN filled the
+## log and stalled the screen).
+func _nul_flood() -> void:
+	var flood := ("{\"t\":\"%s\"}" % "\\u0000".repeat(232)).to_ascii_buffer()
+	var plain := ("{\"t\":\"%s\"}" % "\\u0041".repeat(232)).to_ascii_buffer()
+	var reports := Reports.new()
+	OS.add_logger(reports)
+	var dropped := true
+	var read := true
+	var slow := 1 << 40                     # the best of 5 reads, in microseconds
+	var fast := 1 << 40
+	for i in 5:
+		var t0 := Time.get_ticks_usec()
+		dropped = Lan.read_json(flood).is_empty() and dropped
+		var t1 := Time.get_ticks_usec()
+		read = Lan.read_json(plain).get("t") == "A".repeat(232) and read
+		var t2 := Time.get_ticks_usec()
+		slow = mini(slow, t1 - t0)
+		fast = mini(fast, t2 - t1)
+	dropped = Lan.read_beacon(flood).is_empty() and dropped
+	var heard := reports.n
+	printerr("lan_unit_check: a line the logger must hear (its own control)")
+	OS.remove_logger(reports)
+	_check(flood.size() == Lan.MAX_DATAGRAM and plain.size() == Lan.MAX_DATAGRAM and dropped and read and heard == 0
+		and reports.n == 1 and slow <= 8 * fast + 2000,
+		"a %d-byte datagram full of \\u0000 escapes is dropped quietly and as fast as the same one with \\u0041 (%d us, that one %d us; %d lines: %s)"
+		% [flood.size(), slow, fast, heard, str(reports.seen.slice(0, 2))])
 
 
 func _caps() -> void:
