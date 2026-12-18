@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using NUnit.Framework;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Map;
 using WolfArena.Core.Rules.Motion;
 using static WolfArena.Core.Rules.Tests.MotionGolden;
 
@@ -22,6 +23,9 @@ namespace WolfArena.Core.Rules.Tests
     /// refusals and stances every tick, and the bodies near Godot's (each run's Parted: the engine's step sweeps a lying
     /// body's pads with its capsule and meets the other fighters' capsules and pads as Godot's move_and_slide does, then
     /// fighter.gd's _keep_apart; a body that died meets the map alone from the end of the tick it died in).
+    /// body_corner.json (Goldens/Body/make_corner.gd: the real CARGO CAGE, its barriers up, and one fighter): a crouched
+    /// fighter pressed into the corner of spawn A's alcove stands up and jumps, and Godot's move_and_slide holds it in the
+    /// air on the walls for 81 ticks: to the bit on Godot's own boxes of the map, near it on MapWorld's (rounded) table.
     /// </summary>
     [Category("Golden")]
     public sealed class FighterBodiesGoldenTests
@@ -394,6 +398,271 @@ namespace WolfArena.Core.Rules.Tests
                 }
             }
             return deepest;
+        }
+
+        // ------------------------------------------------------------------ the spawn room's corner (body_corner.json)
+
+        static readonly string[] CornerRunNames = { "plain", "bodies" };
+        const double CornerWithin = 0.000001;  // m: the map's table (MapColliders) against Godot's own boxes (rounded to 1e-6)
+        const double CornerParted = 0.000001;  // m: the feet against Godot's, every tick of a corner run on Godot's boxes
+        const double CornerRest = 0.005;       // m: under Mono, the feet at rest at a run's end against Godot's
+
+        // The hang is a knife edge of single-precision float steps: Godot's engine (and this port under .NET) meets the
+        // walls in the jump's tick where a step computed a hair otherwise does not (the match server's motion.js, in
+        // double precision, jumps free). The Editor's Mono rounds some float steps otherwise (see Parted): there the
+        // walk into the corner is Godot's to the bit, the jump slips (on Godot's boxes it then hangs 1.06 m up through the
+        // same tick; on the table it jumps free, as motion.js), and the body comes to rest in the corner as Godot's does.
+        // So under Mono a corner run is held to Godot's through the tick before the jump, and at its end.
+        static readonly bool UnderMono = Type.GetType("Mono.Runtime") != null;
+
+        static GDict corner;
+        static GDict Corner => corner ??= LoadBody("body_corner.json");
+
+        /// <summary>
+        /// The map FighterMotion steps on (MapWorld: MapColliders, the world lane's table of Godot's own build of
+        /// map_builder.gd, rounded to 1e-6) is CARGO CAGE as fighter.gd meets it in Godot at integ/fix-godot
+        /// (Goldens/Body/make_corner.gd: every box collider on LAYER_WORLD as the physics server holds it): the same boxes
+        /// in the same order, the barriers among them, each within a micrometre (a turned box's basis there carries
+        /// cos(-PI/2) = -4.4e-8 where the table has 0).
+        /// </summary>
+        [Test]
+        public void TheMapsBoxesAreTheOnesGodotsFightersMeet()
+        {
+            Assert.That(S(Corner["branch"]), Is.EqualTo("integ/fix-godot"));
+            Assert.That(S(Corner["physics_engine"]), Does.EndWith("GodotPhysics3D"));
+            var c = Obj(Corner["constants"]);
+            Assert.That(D(c["BODY_RADIUS"]), Is.EqualTo(FighterMotion.StanceRadius(Stance.Stand)));
+            Assert.That(D(c["STAND_HEIGHT"]), Is.EqualTo(FighterMotion.StanceHeight(Stance.Stand)));
+            Assert.That(D(c["CROUCH_HEIGHT"]), Is.EqualTo(FighterMotion.StanceHeight(Stance.Crouch)));
+            Assert.That(D(c["JUMP_V"]), Is.EqualTo(FighterMotion.JUMP_V));
+            Assert.That(D(c["GRAVITY"]), Is.EqualTo(FighterMotion.GRAVITY));
+            var map = Obj(Corner["map"]);
+            Assert.That(S(map["name"]), Is.EqualTo(MapColliders.MAP_NAME));
+            var boxes = List(map["boxes"]);
+            ReadOnlySpan<MapBox> table = MapColliders.Boxes;
+            Assert.That(table.Length, Is.EqualTo(boxes.Count), "the map's boxes on LAYER_WORLD");
+            double worst = 0.0;
+            int barriers = 0;
+            for (int k = 0; k < boxes.Count; k++)
+            {
+                var b = List(boxes[k]);
+                MapBox m = table[k];
+                worst = Math.Max(worst, Off(b[0], m.Cx, m.Cy, m.Cz));
+                worst = Math.Max(worst, Off(b[1], m.Hx, m.Hy, m.Hz));
+                worst = Math.Max(worst, Off(b[2], m.Xx, m.Xy, m.Xz));
+                worst = Math.Max(worst, Off(b[3], m.Yx, m.Yy, m.Yz));
+                worst = Math.Max(worst, Off(b[4], m.Zx, m.Zy, m.Zz));
+                Assert.That(m.Barrier, Is.EqualTo((bool)b[5]), "box " + GStr.Num(k) + " is a barrier in one and not the other");
+                if (m.Barrier)
+                    barriers++;
+            }
+            Assert.That(barriers, Is.EqualTo(MapColliders.BARRIER_COUNT));
+            Assert.That(worst, Is.LessThanOrEqualTo(CornerWithin), "the table's boxes against Godot's");
+            Assert.That(Names(Corner["runs"]), Is.EqualTo(CornerRunNames), "every corner run has its test");
+        }
+
+        /// <summary>
+        /// Pressed into the corner of spawn A's alcove (its side wall and the pillar beside it, which stands out of the wall
+        /// about as far as a body's radius), a crouched fighter stands up and jumps in one tick (the match's input asks for
+        /// both: the stance STAND and JUMP). Godot's own move_and_slide lifts the body 72 mm and holds it there, in the air,
+        /// for 81 ticks while its speed says it falls (each slide meets a wall's face inside the safe margin with no travel
+        /// left), until its push into the corner has run out with the stick let go; then it drops. FighterMotion on
+        /// Godot's own boxes of the map does the same to the bit: with the engine's capsule step alone ("plain",
+        /// bodies_on false: the match server's step, which the phone predicts) and with fighter.gd's body rules after each
+        /// move ("bodies"): the same stance answers, every tick the same floor and wall contact and stance, the same hang.
+        /// Under Mono (the Editor), the walk into the corner and the rest at the end (see UnderMono).
+        /// </summary>
+        [TestCaseSource(nameof(CornerRunNames))]
+        public void ACorneredFighterThatStandsAndJumpsHangsOnTheWallsAsGodotsDoes(string name)
+        {
+            GDict run = Named(Corner["runs"], name);
+            var world = new MotionWorld();
+            foreach (object o in List(Obj(Corner["map"])["boxes"]))
+            {
+                var b = List(o);
+                world.AddBox(Vec(b[0]), Vec(b[1]), Vec(b[2]), Vec(b[3]), Vec(b[4]), MotionWorld.LayerWorld);
+            }
+            var report = new StringBuilder();
+            CornerRun c = CornerReplay(run, world, report, true);
+            TestContext.WriteLine(name + " on Godot's boxes: " + c);
+            Assert.That(c.GodotHeld - c.JumpTick, Is.GreaterThanOrEqualTo(60), "the golden shows the hang");
+            if (c.Walked > CornerParted)
+                report.Append("the walk into the corner parted from Godot's by " + Mm(c.Walked) + ", more than " + Mm(CornerParted) + "\n");
+            if (UnderMono)
+                c.CheckRest(report);
+            else
+            {
+                if (c.Held != c.GodotHeld)
+                    report.Append("held in the air through tick " + Whole(c.Held) + ", Godot's through " + Whole(c.GodotHeld) + "\n");
+                if (c.Worst > CornerParted)
+                    report.Append("the feet parted from Godot's by " + Mm(c.Worst) + ", more than " + Mm(CornerParted) + "\n");
+            }
+            Assert.That(report.ToString(), Is.Empty, name);
+        }
+
+        /// <summary>
+        /// The same runs on the game's own world of the map (MapWorld.Build: MapColliders, rounded to 1e-6, where a turned
+        /// box's basis loses its -4.4e-8): the corner is a knife edge, and the micrometre moves it. The walk into the corner
+        /// is Godot's to the bit; the jump tick's slide keeps the speed along the pillar's face in Godot's and not here, so
+        /// the body hangs 76 mm up instead of 72 mm, as long (through the same tick), and drops at the same tick (then
+        /// floats 1.4 mm for three ticks before it is on the floor again): within MapCornerParted of Godot's feet. Under
+        /// Mono (the Editor), the walk into the corner and the rest at the end (see UnderMono).
+        /// </summary>
+        [TestCaseSource(nameof(CornerRunNames))]
+        public void OnTheMapsTableACorneredFighterHangsAsLongAndNearGodotsBody(string name)
+        {
+            GDict run = Named(Corner["runs"], name);
+            var report = new StringBuilder();
+            CornerRun c = CornerReplay(run, MapWorld.Build(true), report, false);
+            TestContext.WriteLine(name + " on MapWorld: " + c);
+            Assert.That(c.Walked, Is.LessThanOrEqualTo(CornerParted), "the walk into the corner against Godot's");
+            if (UnderMono)
+            {
+                c.CheckRest(report);
+                Assert.That(report.ToString(), Is.Empty, name);
+                return;
+            }
+            Assert.That(c.Held, Is.EqualTo(c.GodotHeld), "held in the air through the same tick");
+            Assert.That(c.Worst, Is.LessThanOrEqualTo(MapCornerParted), "the feet against Godot's");
+        }
+
+        const double MapCornerParted = 0.005;  // m: on MapWorld's rounded boxes (measured 4.053 mm under .NET)
+
+        // What a corner run did against Godot's: Walked, the feet's farthest from Godot's in the ticks before the jump; Worst,
+        // in every tick; Held / GodotHeld, the last tick of the hang from the jump's tick on; Rest, the feet at the run's end
+        // (Landed: on the floor there, as Godot's).
+        sealed class CornerRun
+        {
+            public double Walked, Worst, Rest;
+            public int JumpTick = -1, Held, GodotHeld;
+            public bool Landed;
+
+            // under Mono (see UnderMono): the body at rest on the floor at the end, within CornerRest of Godot's
+            public void CheckRest(StringBuilder report)
+            {
+                if (!Landed)
+                    report.Append("not on the floor at the run's end, as Godot's\n");
+                if (Rest > CornerRest)
+                    report.Append("at the run's end the feet parted from Godot's by " + Mm(Rest) + ", more than " + Mm(CornerRest) + "\n");
+            }
+
+            public override string ToString() => "the walk parted " + Mm(Walked) + ", the run " + Mm(Worst) + ", the end " + Mm(Rest)
+                + (Landed ? " (on the floor)" : " (not on the floor)") + "; the body hangs from tick " + Whole(JumpTick) + " through "
+                + Whole(Held) + ", Godot's through " + Whole(GodotHeld) + (UnderMono ? " (under Mono)" : "");
+        }
+
+        // A corner run replayed on `world`: the fighter spawned and settled as make_corner.gd's, then its inputs and a step a
+        // tick; `flags`: the floor and wall contact and the stance must be Godot's every tick (under Mono: every tick before
+        // the jump), else only the feet count.
+        static CornerRun CornerReplay(GDict run, MotionWorld world, StringBuilder report, bool flags)
+        {
+            var c = new CornerRun();
+            FighterMotionState s = FighterMotion.Spawn(Vec(run["start"]), D(Corner["yaw"]), world);
+            // make_corner.gd's fighter stood on the spawn's floor two physics frames before its reset_for_round (which
+            // keeps the floor contact), so the first idle tick does not fall
+            s.OnFloor = true;
+            s.FloorNormal = new GVec3(0f, 1f, 0f);
+            s.BodiesOn = (bool)run["bodies_on"];
+            if (s.BodiesOn)
+            {
+                s.BodyId = world.Bodies.Add();
+                world.Bodies.Publish(s);
+            }
+            var one = new[] { s };
+            int frame = 0;
+            for (int k = 0; k < Settle; k++)
+                Tick(one, world, ref frame);
+            s = one[0];
+            c.Walked = CornerCheck(s, List(run["first"]), "first", flags ? report : null);
+            var inputs = List(run["inputs"]);
+            var rows = List(run["rows"]);
+            var answers = List(run["answers"]);
+            int answered = 0;
+            var y = new double[rows.Count];
+            var air = new bool[rows.Count];
+            var godotY = new double[rows.Count];
+            var godotAir = new bool[rows.Count];
+            for (int t = 0; t < rows.Count; t++)
+            {
+                world.Bodies.PhysicsFrame(frame);
+                foreach (object o in inputs)
+                {
+                    var e = List(o);
+                    if ((int)D(e[0]) != t)
+                        continue;
+                    switch (S(e[1]))
+                    {
+                        case "move": s.MoveDir = new GVec2(F(e[2]), F(e[3])); break;
+                        case "jump":
+                            s.WantJump = true;
+                            if (c.JumpTick < 0)
+                                c.JumpTick = t;
+                            break;
+                        case "stance":
+                            bool ok = FighterMotion.SetStance(ref s, StanceNamed(S(e[2])), world);
+                            var a = List(answers[answered++]);
+                            if ((int)D(a[0]) != t || (bool)a[1] != ok)
+                                report.Append("tick " + Whole(t) + ": answered " + ok + ", Godot " + (bool)a[1] + "\n");
+                            break;
+                        default: throw new InvalidOperationException("unknown input " + S(e[1]));
+                    }
+                }
+                s = FighterMotion.Step(s, world);
+                frame++;
+                var row = List(rows[t]);
+                bool walking = c.JumpTick < 0;
+                double off = CornerCheck(s, row, "tick " + Whole(t), flags && (walking || !UnderMono) ? report : null);
+                if (walking)
+                    c.Walked = Math.Max(c.Walked, off);
+                c.Worst = Math.Max(c.Worst, off);
+                c.Rest = off;
+                c.Landed = s.OnFloor && (int)D(row[6]) == 1;
+                y[t] = s.Position.y;
+                air[t] = !s.OnFloor;
+                godotY[t] = D(row[1]);
+                godotAir[t] = (int)D(row[6]) == 0;
+            }
+            if (answered != answers.Count)
+                report.Append("answered " + Whole(answered) + " stance changes, Godot " + Whole(answers.Count) + "\n");
+            Assert.That(c.JumpTick, Is.GreaterThanOrEqualTo(0), "the run jumps");
+            c.Worst = Math.Max(c.Worst, c.Walked);
+            // the hang: from the jump's tick (its jump starts it), in the air at the height the tick after it left the body
+            c.Held = HeldThrough(y, air, c.JumpTick + 1);
+            c.GodotHeld = HeldThrough(godotY, godotAir, c.JumpTick + 1);
+            return c;
+        }
+
+        static string Whole(int n) => n.ToString(CultureInfo.InvariantCulture);
+        static string Whole(double n) => ((long)n).ToString(CultureInfo.InvariantCulture);
+
+        // the last tick from `from` on through which the body stays in the air at the height tick `from` left it
+        static int HeldThrough(double[] y, bool[] air, int from)
+        {
+            int t = from;
+            while (t + 1 < y.Length && air[t + 1] && y[t + 1] == y[from])
+                t++;
+            return t;
+        }
+
+        // the feet's distance from Godot's row; the floor and wall contact and the stance must be Godot's (when a report is
+        // given)
+        static double CornerCheck(in FighterMotionState s, List<object> row, string when, StringBuilder report)
+        {
+            double dx = s.Position.x - D(row[0]), dy = s.Position.y - D(row[1]), dz = s.Position.z - D(row[2]);
+            if (report != null && ((s.OnFloor ? 1 : 0) != (int)D(row[6]) || (s.OnWall ? 1 : 0) != (int)D(row[7])
+                || (int)s.Stance != (int)D(row[8])))
+            {
+                report.Append(when + ": floor " + s.OnFloor + " wall " + s.OnWall + " stance " + Whole((int)s.Stance) + ", Godot's "
+                    + Whole((int)D(row[6])) + " " + Whole((int)D(row[7])) + " " + Whole((int)D(row[8])) + "\n");
+            }
+            return Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        // the largest difference of a golden vector from three of the table's numbers
+        static double Off(object golden, double x, double y, double z)
+        {
+            var g = List(golden);
+            return Math.Max(Math.Abs(D(g[0]) - x), Math.Max(Math.Abs(D(g[1]) - y), Math.Abs(D(g[2]) - z)));
         }
 
         // ------------------------------------------------------------------ the goldens
