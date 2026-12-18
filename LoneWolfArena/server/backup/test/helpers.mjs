@@ -129,6 +129,7 @@ const CHECKED = {
   push_devices: (i) => ({ app: pick(['g', 'u'], i) }),
   note_prefs: (i) => ({ news: i % 2 }),
   note_casts: (i) => ({ kind: pick(['news', 'service'], i), go: pick(['inbox', 'update'], i), state: pick(['sending', 'done', 'stopped', 'removed'], i) }),
+  net_stats: (i) => ({ kind: i % 3 }),
 };
 
 export function rowOf(db, table, i) {

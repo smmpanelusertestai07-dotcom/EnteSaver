@@ -56,6 +56,7 @@ export const KICK = {
   RESTARTED: 14,
   LEFT: 15,
   IMPOSSIBLE: 16,
+  SLOW_LINE: 17,              // a paid room's join whose round trip the room measured over the cap (ROUND TRIPS)
 };
 export const ERR = { MALFORMED: 1, UNKNOWN_TYPE: 2, NOT_NOW: 3, BAD_PICK: 4 };
 export const PHASE = { LOBBY: 0, PREP: 1, FIGHT: 2, BREAK: 3, END: 4, VOID: 5 };

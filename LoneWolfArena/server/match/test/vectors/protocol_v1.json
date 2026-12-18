@@ -72,7 +72,8 @@
    "IDLE": 13,
    "RESTARTED": 14,
    "LEFT": 15,
-   "IMPOSSIBLE": 16
+   "IMPOSSIBLE": 16,
+   "SLOW_LINE": 17
   },
   "error": {
    "MALFORMED": 1,

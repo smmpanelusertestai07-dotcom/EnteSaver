@@ -2730,6 +2730,7 @@
     ['CHAT', ['chat_keep_h']],
     ['THE RELAY', ['relay_exact_subs', 'relay_replay_check']],
     ['INBOX', ['notes']],
+    ['ONLINE MATCHES', ['net_stats', 'paid_rtt_cap_ms']],
   ];
   const SERVER_SIDE = 'Works for every game version: the server does it.';
   const SET = {
@@ -2919,6 +2920,22 @@
       type: 'flag',
       what: 'A relay login whose signed time was used before, or is 5 minutes behind the newest, is refused.',
       old: 'Every login of the games signs a new time: phones sign in as before.',
+    },
+    net_stats: {
+      title: 'ROUND-TRIP COUNTS',
+      type: 'flag',
+      what: 'wa-match counts round trips by Cloudflare data centre and day. Nothing of a player is kept.',
+      old: SERVER_SIDE,
+    },
+    paid_rtt_cap_ms: {
+      title: 'PAID ROOM LAG LIMIT',
+      type: 'int',
+      min: 0,
+      max: 1000,
+      unit: 'ms',
+      zero: 'off',
+      what: 'A paid room keeps out round trips over this; not full in 60 s, it is called off. 0: off. Plan: 150.',
+      old: SERVER_SIDE,
     },
   };
   const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];

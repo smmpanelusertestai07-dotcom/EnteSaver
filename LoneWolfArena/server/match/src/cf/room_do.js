@@ -17,6 +17,10 @@
 // checked with the secret MATCH_TICKET_KEY (host/ticket.js): with no key set, every ticket is
 // refused (KICK BAD_TICKET, never a ban). Reports are signed with this host's key
 // MATCH_SERVER_KEY_CF (sign.js hostKey); with no key, no room is reached and no report goes.
+// ROUND TRIPS (net.js): the Worker hands each object the phone's line as Cloudflare saw it; the
+// owner's runtime settings net_stats and paid_rtt_cap_ms (both off by default) are read once for
+// each room and kept with its save (a restarted object goes on with them): the round trips counted
+// by colo into D1 net_stats, the paid rooms' cap on a join.
 import { MatchRoom } from '../core/room.js';
 import { roomLimits } from '../core/limits.js';
 import { S, KICK, encodeServer } from '../core/codec.js';
@@ -25,6 +29,8 @@ import { Outbox, OUTBOX, resultReport, tamperReport } from '../host/report.js';
 import { hostKey, roomOfPassed } from '../host/sign.js';
 import { hmacKey } from '../host/ticket.js';
 import { MM_PATH, handleMm } from './mm_do.js';
+import { LINE_HEADER, NET_OFF, NetStats, dayOf, lineOf, lineTagged, netOfKept, readNet, writeNet } from './net.js';
+import { KIND } from '../core/netcheck.js';
 
 /** A room id: what the matchmaker hands out (TICKETS), 1 to 64 of A-Z a-z 0-9 _ -. */
 export const ROOM_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -88,7 +94,7 @@ export async function handle(req, env) {
   if (room === null) return new Response('not found', { status: 404 });
   if (req.method !== 'GET') return new Response('GET only', { status: 405, headers: { allow: 'GET' } });
   if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('websocket only', { status: 426 });
-  return env.ROOM.get(env.ROOM.idFromName(room), { locationHint: 'apac' }).fetch(req);
+  return env.ROOM.get(env.ROOM.idFromName(room), { locationHint: 'apac' }).fetch(lineTagged(req));   // ROUND TRIPS: net.js
 }
 
 function send(ws, bytes) {
@@ -110,11 +116,13 @@ function close(ws, code) {
 /** While its room runs, the object's alarm is never further off than this (a restart nobody comes back to). */
 export const WATCH_MS = 120000;
 const SCHEMA = 'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID';
+const NET_KEY = 'net';                              // ROUND TRIPS: the settings read for the room (netRead)
 
 /**
  * The object's own storage (ctx.storage: SQLite, its synchronous SQL): one table of JSON values,
- * made at the first write (an object nobody made a room on writes nothing), "room" the room's save
- * and "out:<report id>" its outbox. Any write in one event lands with all the others of it.
+ * made at the first write (an object nobody made a room on writes nothing), "room" the room's save,
+ * "net" the round-trip settings read for it, and "out:<report id>" its outbox. Any write in one
+ * event lands with all the others of it.
  */
 class Shelf {
   constructor(storage) {
@@ -188,6 +196,10 @@ export function makeRoomObject(Base, { admit = null } = {}) {
         now: () => Date.now(),
         log: (line) => console.error(line),
       });
+      this.net = NET_OFF;                           // ROUND TRIPS (net.js): the settings, read once for the room
+      this.netAsk = null;
+      this.lines = new WeakMap();                   // socket -> its line at the upgrade ({colo, rtt})
+      this.stats = new NetStats();
       this.load();
     }
 
@@ -197,16 +209,20 @@ export function makeRoomObject(Base, { admit = null } = {}) {
      * instance accepted are closed (1012: the phones come back with their tickets).
      */
     load() {
-      let saved = null;
+      let saved = null, net = null;
       for (const [k, v] of this.shelf.all()) {
         if (k === 'room') saved = v;
+        else if (k === NET_KEY) net = v;
         else if (k.startsWith('out:')) this.outbox.load(k.slice(4), v);
       }
       for (const ws of this.ctx.getWebSockets?.() ?? []) close(ws, 1012);
       if (saved) {
+        if (net) this.net = netOfKept(net);         // ROUND TRIPS: the settings its room had (a cap and its lobby wait go on)
         this.room = MatchRoom.restore(this.host(), saved);
-        if (this.room) this.watch();
-        else this.shelf.del('room');
+        if (this.room) {
+          this.watch();
+          if (!net) this.netRead();
+        } else this.shelf.del('room');
       }
       if (this.outbox.size) this.send();
     }
@@ -222,7 +238,34 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       this.room = new MatchRoom(this.host(), config);
       this.room.start();
       this.watch();
+      this.netRead();
       return true;
+    }
+
+    /**
+     * ROUND TRIPS: the two settings (net_stats, paid_rtt_cap_ms) read for the room; off until known.
+     * Kept with the room's save when one is on, so a restarted object goes on with them (load): a
+     * read that fails after a restart never turns a running paid room's cap, or its lobby's wait
+     * for every seat, off. (Both off, nothing is kept: a restart reads them again.)
+     */
+    netRead() {
+      this.netAsk = readNet(this.env).then((net) => {
+        this.net = net;
+        if (!(net.stats || net.cap) || !this.room || this.room.finished || this.wiped) return;
+        try {
+          this.shelf.put(NET_KEY, net);
+        } catch (e) {
+          console.error('wa-match: the round-trip settings were not kept:', String(e));
+        }
+      });
+    }
+
+    /** A measure the room handed over: counted with its socket's colo while net_stats is on (the edge's with the room's own). */
+    count(ws, kind, ms) {
+      if (!this.net.stats) return;
+      const line = this.lines.get(ws) ?? lineOf(null);
+      this.stats.add(line.colo, kind, ms);
+      if (kind === KIND.ROOM && line.rtt >= 0) this.stats.add(line.colo, KIND.EDGE, line.rtt);
     }
 
     /** The alarm: a restarted object restored its room on the way here; the reports go again. */
@@ -254,6 +297,9 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     }
 
     settle() {
+      if (this.room && this.room.finished && this.stats.size) {     // ROUND TRIPS: the counts to D1 once the match is over
+        writeNet(this.env, this.stats.take(dayOf(Date.now()))).catch((e) => console.error('wa-match: the round-trip counts were not kept:', String(e)));
+      }
       const next = this.outbox.next();
       if (next >= 0) return this.arm(next);
       if (this.room && !this.room.finished) return;
@@ -265,15 +311,17 @@ export function makeRoomObject(Base, { admit = null } = {}) {
 
     async fetch(req) {
       if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('websocket only', { status: 426 });
+      if (this.room && this.netAsk) await this.netAsk;   // the room's settings known before its sockets
       const pair = new WebSocketPair();
-      this.take(pair[1]);
+      this.take(pair[1], lineOf(req.headers.get(LINE_HEADER)));
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
 
-    /** A new socket: the room's, or KICK ROOM_CLOSED when this object has no room. */
-    take(ws) {
+    /** A new socket (line: as the Worker saw it, net.js lineOf): the room's, or KICK ROOM_CLOSED when this object has no room. */
+    take(ws, line = null) {
       this.ctx.acceptWebSocket(ws);
       if (this.room) {
+        if (line) this.lines.set(ws, line);
         this.room.open(ws);
         return;
       }
@@ -315,6 +363,9 @@ export function makeRoomObject(Base, { admit = null } = {}) {
         store: this.store(),
         error: (e) => console.error('wa-match: a room failed:', e && e.stack ? e.stack : String(e)),
         done: () => this.settle(),
+        random32: () => crypto.getRandomValues(new Uint32Array(1))[0],   // ROUND TRIPS: the cap's PINGs
+        rttCap: () => this.net.cap,
+        netSample: (ws, kind, ms) => this.count(ws, kind, ms),
       };
     }
 

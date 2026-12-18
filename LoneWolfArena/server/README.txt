@@ -14,7 +14,7 @@ none of it goes into the APK.
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the cron (every 5 minutes)
-  migrations/0001..0019      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0020      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
                              (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
@@ -23,7 +23,9 @@ FILES
                              (SETTLED WITH ADD, MONEY V3 STEP 2), 0018_notify.sql the INBOX's
                              tables (THE INBOX below; unused while the setting notes is off),
                              0019_challenge_app.sql the app a paid challenge was made in
-                             (paid_same_app, SETTINGS below).
+                             (paid_same_app, SETTINGS below), 0020_net_stats.sql the match
+                             server's round-trip counts (design/MATCH_SERVER.txt ROUND TRIPS; a
+                             new table only).
                              Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
@@ -113,6 +115,10 @@ FILES
   DEPLOY_MONEY_V3.txt        the money v3 deploy list for the owner's yes: the Workers, the
                              migrations, the secret names, the switches and their values, the
                              order, the way back, and what is not in it
+  SCALE.txt                  what has to change before the player count grows (a design note,
+                             nothing built): the relay's hub split, the monthly archive of
+                             match_results to R2, the cost knobs, and the count by which each
+                             must be live
 
 NEEDS
   Node 22.5 or newer (node:sqlite for the tests). npm install once (wrangler, into node_modules/,
@@ -163,9 +169,10 @@ TEST
   test/migration.test.mjs): only bought coins go, the waits, the day limits, the switches, RESTORE
   COINS, REVERSE (all or part of a gift, once). For wa-diag and wa-backup: their own READMEs. The
   non-money gate (relay/test/no_money_writes.test.mjs): wa-relay, wa-match and wa-dl send the
-  game's database no SQL write but wa-dl's download counter, read from their sources, and for the
-  relay and the download site also while they run; the relay's daily budget (RELAY_LIMITS) is in
-  the relay's tests. The migrations' numbers: test/migration_numbers.test.mjs.
+  game's database no SQL write but wa-dl's download counter and wa-match's round-trip counts
+  (net_stats, only while that setting is on), read from their sources, and for the relay and the
+  download site also while they run; the relay's daily budget (RELAY_LIMITS) is in the relay's
+  tests. The migrations' numbers: test/migration_numbers.test.mjs.
 
 RUN LOCALLY (nothing here touches the deployed Workers or their database)
   npx wrangler d1 migrations apply wolf-arena --local        (a local copy of the database; again
@@ -236,6 +243,10 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      accounts.gift_block, the table gift_backs and gift indexes; nothing that is there changes)
      also come before the wa-api that reads them: without 0015 POST /v1/gift and POST /v1/recover
      answer 503 "maintenance" (without 0014: REPORTS below, DEPLOY).
+     0020 (net_stats: a new table only, nothing that is there changes; only wa-match writes it,
+     and only while the runtime setting net_stats is on) comes before net_stats is switched on:
+     without it the counts are logged as not written and dropped (design/MATCH_SERVER.txt ROUND
+     TRIPS).
   3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
      version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
      which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell
@@ -378,6 +389,14 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               (SERVER.txt /v1/t/create). A paid room's seat is never refused: its
                               player paid. The report is never stored or logged; a game that
                               sends none, or another form, plays as before.
+    net_stats                 ROUND-TRIP COUNTS (ONLINE MATCHES): wa-match counts the round trips
+                              of its sockets by day, Cloudflare data centre, kind and bucket into
+                              the table net_stats (migration 0020); nothing of a player is kept.
+    paid_rtt_cap_ms           PAID ROOM LAG LIMIT (0 to 1000 ms; 0 off, planned 150): a paid
+                              room's first join of a slot gets in only once the room measured its
+                              round trip within it, else KICK 17 SLOW_LINE (not a ban); such a
+                              room starts only with every player in (else VOID at 60 s: no
+                              result). Both: design/MATCH_SERVER.txt ROUND TRIPS.
   POST /v1/recovery/new {} -> {recovery: "ABCD-EFGH-JKLM"}: a new recovery code for the caller's
   account, kept in place of the old one (which restores nothing any more); closed by maintenance as
   the other money calls are; a closed account gets 403 "closed". No game calls it yet.

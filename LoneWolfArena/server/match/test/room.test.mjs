@@ -550,7 +550,7 @@ test('lag compensation: a view is held between now and the room\'s measure of th
   assert.equal(room._clampView(p, n - 500, n), n - 1 - cap);
   assert.equal(room._clampView(p, n - 3, n), n - 3);
   p.rtt = 2000;
-  assert.equal(room.rewindOf(p), LIMITS.REWIND, 'never more than 200 ms');
+  assert.equal(room.rewindOf(p), LIMITS.REWIND, 'never more than 333 ms');
   // the round trip from the room's own PINGs: smoothed; a PONG with a time it never sent is not one
   p.rtt = -1;
   const now = () => Math.floor(host.now());

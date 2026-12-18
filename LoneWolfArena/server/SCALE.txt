@@ -1,0 +1,161 @@
+WOLF ARENA SERVER: WHAT HAS TO CHANGE BEFORE THE PLAYER COUNT GROWS (a design note, plan S21)
+
+Nothing here is built yet, and nothing here may change what wa-relay or wa-api do for today's
+Godot players until the owner approves the exact deploy list (plan S16). Each part says the
+exact change, its switch (off by default), the owner's own steps, the tests that must pass first,
+and the player count by which it must be live. "Online" is phones connected at the same time at the
+daily peak; "average" is over the whole day.
+
+SIGNALS TO WATCH (read them every week once the game has 300 online at the peak)
+- The relay's sockets: today ONE Durable Object ("hub", relay/src/hub.js) holds every phone, with
+  a hard cap of MAX_CONNS = 2000 sockets (past it a new socket gets 503) and Cloudflare's soft limit
+  of about 1,000 requests a second for one object (MATCH_SERVER.txt COST AND THE FREE PLAN). Every
+  publish to an open class (the lobby, cards, rooms, groups, searches) is sent by that one object
+  to every matching subscriber, so its work grows with the square of the players online.
+- match_results: one row per match (wa-api, migration 0011), its row JSON up to 256 KB (per player
+  numbers and aim measures), never pruned. D1 caps one database's size (10 GB on the paid plan when
+  read for this note; check developers.cloudflare.com/d1/platform/limits before relying on it), and
+  the money tables live in the same database.
+- The round-trip counts (MATCH_SERVER.txt ROUND TRIPS, runtime setting net_stats): where the phones
+  are and how far, per Cloudflare data centre.
+
+1. RELAY HUB SPLIT (at least 8 hubs)
+Must be live before 1,500 online (three quarters of MAX_CONNS, with room for a bad evening); start
+building when the peak passes 800 online (about two weeks of work and a staged rollout).
+
+The difficulty: today's Godot builds open wss://wa-relay.../mqtt and say who they are only inside
+the socket (MQTT CONNECT). The Worker has to pick the object at the upgrade, before that, so it
+cannot route an old build by account. So the split keeps the old builds exactly where they are
+and moves only new builds, which say their account in the URL.
+
+The exact change (relay/src only; no new binding: the same HUB namespace, objects named by
+idFromName as today):
+- front.js: with the Worker variable RELAY_HUBS = N (a whole number 2..16; unset or 1: today's one
+  hub, byte for byte), a socket whose URL is /mqtt?a=<32 hex account id> goes to the object
+  "hub-<k>", k = FNV-1a(account id) mod N (its home hub); a socket without it, or with anything
+  else after a=, goes to "hub" (the legacy hub: every Godot build of today). Nothing else in the
+  request is read.
+- hub.js, at CONNECT: in a home hub the CONNECT's account must be the URL's (else CONNACK 5 and
+  close, as for a bad login), so a phone cannot sit in another account's hub. Every rule of
+  today (login, limits, budget, retention) runs unchanged in every hub; an account's sockets of
+  new builds are all in its home hub, so MAX_CONNS_PER_ID and the daily budget stay exact for them
+  (an account on an old and a new build at once may have 3 sockets in each: they are gone once
+  the old builds are).
+- hub.js, the mesh (all N home hubs and the legacy hub are peers):
+  - interest: each hub tells every peer the set of subscription filters its sockets hold (the
+    filters only, never a socket or an IP), as changes at most once a second and in full after it
+    wakes (RPC peerInterest(from, added, removed, full)).
+  - a PUBLISH goes to the hub's own subscribers as today, then into an outgoing batch for each
+    peer whose filters match its topic; each batch is sent every FLUSH_MS (100 ms) as one RPC
+    (peerDeliver(from, items)), at once for a class marked urgent (voice, if the game sends it over
+    the relay). QoS 0 as today: a batch whose RPC fails is dropped (one log line a minute at most).
+    A private topic (u, fr, fa, fm) only goes where its account subscribed: its home hub, and the
+    legacy hub while that account is on an old build there.
+  - retained messages: the writer's hub keeps it and sends the write (or the delete) to every peer,
+    so each hub holds the whole set and answers a new subscription from its own copy, as today.
+    Each replicated write carries (its time, the writer's hub); a hub keeps the newest. Every
+    hub's retention alarm runs the same rules on its copy, so the copies stay the same.
+- What it costs: requests between objects are billed as requests ($0.15 a million on the Workers
+  Paid plan when read for MATCH_SERVER.txt). The mesh sends at most (N + 1) x N batches every
+  FLUSH_MS when every hub has something for every other: 9 x 8 x 10 = 720 a second at N = 8, about
+  62 million a day, about $9 a day in the worst case; a quiet mesh sends nothing. The relay's own
+  counts (below) say the real number before RELAY_HUBS goes above 1, and FLUSH_MS is the knob.
+
+Switches: RELAY_HUBS (unset: today), FLUSH_MS (a constant; 100). Rollback: RELAY_HUBS unset; the
+new builds' sockets close and come back to "hub" (the home hubs' retained copies are simply not
+used again; the legacy hub never lost its own).
+
+The owner's steps: none in Cloudflare's dashboard (no new binding, bucket or secret). After the
+owner approves the exact deploy list (plan S16): deploy wa-relay with RELAY_HUBS = 8 in
+relay/wrangler.toml [vars]; first a day at RELAY_HUBS = 2 with the owner's own phones on a new
+build.
+
+The client's part (Unity, not this lane): the relay URL gains ?a=<account id>; nothing else.
+
+Tests that must pass first (relay/test, all local, Node's test runner with the existing fakes):
+- RELAY_HUBS unset and 1: every socket goes to "hub"; every relay test of today passes unchanged.
+- the same script twice: a seeded random script of connects, subscribes, publishes (retained or
+  not), deletes and closes over 40 accounts, run once against one hub and once against 8 home hubs
+  and the legacy hub joined by an in-memory mesh: every socket gets the same messages (in order
+  per topic), and every hub ends with the same retained set as the single hub.
+- a mismatched or malformed ?a=: CONNACK 5, or the legacy hub; an old-build socket and a new-build
+  socket see each other's lobby and private messages.
+- a private publish reaches only the hubs whose filters match (counted batch items); a peer whose
+  RPC fails loses that batch only; the retention alarm deletes the same rows on two copies; the
+  budget and MAX_CONNS_PER_ID hold per home hub.
+- a load test of 2,000 fake phones over 8 hubs on wrangler dev --local (never against Cloudflare):
+  the mesh's batches a second and each object's CPU, for the cost line above.
+
+2. MONTHLY ARCHIVE OF match_results TO R2
+Must be live by 1,000 online on average (about 1,500 at the peak). At that load, with about 3
+matches an hour a player in rooms of 2 to 8, wa-api writes 0.5 to 1.1 million rows a month, about
+1 to 4 GB of row JSON (an estimate: measure SELECT count(*), sum(length(row)) FROM match_results
+each month), against the one database's size cap that the money tables share.
+
+The exact change (wa-backup, backup/: it already has the game database's binding, its own D1
+BACKUP and a daily cron at 21:23 UTC):
+- backup/src/archive.js, called by scheduled after the backup and the crash prune (its own
+  try/catch, as each part): on every run while it has work, it archives the rows of match_results
+  older than KEEP_MONTHS = 3 whole IST months (older than every window wa-api reads: reports.js,
+  reportcheck.js; a test pins KEEP_MONTHS above the longest).
+- One archive object per run's month: R2 key match_results/<YYYY-MM>/<run id>.ndjson.gz, one JSON
+  row per line (every column as stored), gzip through CompressionStream, written with a multipart
+  upload in 8 MB parts so a month never sits in the Worker's memory; customMetadata: rows, the
+  SHA-256 of the uncompressed lines, the first and last at, the schema's migration (0011).
+- Its own table in wa-backup's BACKUP database (a new migration in backup/migrations):
+  archive_runs (run id, month, key, rows, sha256, state: writing / written / deleting / done,
+  started, finished). The order: export (state writing) -> head() of the object: its rows and hash
+  must be what was exported (written) -> delete exactly the exported rows from match_results by
+  rowid, 500 a statement (deleting) -> done. A run that stops anywhere (the CPU limit, an error)
+  goes on from its state at the next run; no row is ever deleted before an object holds it, and an
+  object is never overwritten.
+- No reader changes: wa-api, wa-admin and the reports only read recent rows.
+- Privacy: the archive holds what D1 holds (account ids inside the row JSON, no IP). The bucket is
+  private: no public bucket and no r2.dev address. DELETE MY DATA does not remove match_results rows
+  today; whether the archive must drop a deleted account's rows is the owner's call with the
+  privacy notice (if yes: the archive writes the rows of deleted accounts without their numbers,
+  and a yearly rewrite drops the rest).
+
+Switches: ARCHIVE_MATCH_RESULTS = "on" in backup/wrangler.toml [vars] (unset: off) and the
+binding ARCHIVE; without either the archive does nothing at all. KEEP_MONTHS (a constant; 3).
+
+The owner's steps (after the owner approves the exact deploy list, plan S16): create the bucket
+once (from LoneWolfArena/server: npx wrangler r2 bucket create wa-archive); apply the new
+wa-backup migration (remote, the owner only); deploy wa-backup with the binding ([[r2_buckets]]
+binding = "ARCHIVE", bucket_name = "wa-archive") and ARCHIVE_MATCH_RESULTS = "on". R2's free
+tier (10 GB stored, a million writes and ten million reads a month, no egress fee, when last read;
+check its pricing page) covers years of these objects.
+
+Tests that must pass first (backup/test, local only, a fake R2 bucket with put, head, get,
+delete and multipart uploads over a Map, and the D1 stand-in):
+- off by default: no variable or no binding: nothing read, nothing written.
+- one month archived: the object's lines are exactly the month's rows; its metadata's rows and
+  hash match; exactly those rows are gone from match_results; newer rows untouched.
+- a run stopped after the upload, after the head, and in the middle of the deletes: the next run
+  finishes without a second object and without deleting a row twice; a head whose rows or hash
+  differ deletes nothing and logs one line.
+- a row of 256 KB, and a month bigger than one part: several parts, still one object.
+- KEEP_MONTHS is longer than every window wa-api reads match_results with (reports.js,
+  reportcheck.js).
+- the money backup of that night is not delayed: the archive runs after it, in its own try/catch.
+
+3. COST KNOBS (what each switch costs or saves; all already off or at their cheapest by default)
+- net_stats (runtime setting, off): each finished Cloudflare room adds its counts in one D1
+  statement, 3 to 10 rows (colo x kind x bucket). At 30,000 rooms a day that is up to 300,000 rows
+  written a day: past the free plan's 100,000, small on the paid plan. Turn it on for a week at a
+  time; if it has to stay on, the next knob is net_stats_every (count one room in N).
+- paid_rtt_cap_ms (runtime setting, 0): 3 PINGs at most per paid join: nothing to pay.
+- room_pass (runtime setting): nothing to pay; with it on, names nobody handed out never reach an
+  object (each such socket would be a billed request).
+- The match server: rooms of up to 8 players on Cloudflare, the battle royale on the Node host
+  (MATCH_SERVER.txt COST AND THE FREE PLAN has the per-match formula); a running room's alarm every
+  WATCH_MS (2 minutes) is one request and one storage write.
+- The relay: RELAY_LIMITS (its secret: each account's packets a day), chat_keep_h (runtime: how long
+  chat lines are kept), MAX_CONNS (a constant: the hard stop), and after part 1 RELAY_HUBS and
+  FLUSH_MS (the mesh's batches).
+- wa-api: SETTINGS_TTL (how often each isolate reads the settings), the reports' windows; Workers
+  Logs keep only what the code writes (no invocation logs) on every Worker.
+- R2 (part 2): one object a month and a few reads: free tier.
+
+ORDER: net_stats on for a week first (it says where the phones are and how far, before anything is
+built); then part 2 (it only grows with time); then part 1 by its count.
