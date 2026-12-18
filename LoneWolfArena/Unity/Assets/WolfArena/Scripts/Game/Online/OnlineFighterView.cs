@@ -260,12 +260,13 @@ namespace WolfArena.Game.Online
         public bool Healing => healing;
         public float HealLeft => healLeft;
         /// head_position(): the head's hit zone on the model (the head bone, HEAD_LIFT along head_up()); see the file's head.
+        /// [sp-zones] The offline fighters' rule (HitZone.CentreOnModel, fighter.gd _update_hitboxes), not a copy of it.
         public Vector3 HeadPosition =>
-            Model != null ? Model.BonePosition("head") + Model.HeadUp() * HEAD_LIFT : feet + Vector3.up * (HEAD_Y * StanceShare());
+            Model != null ? HitZone.CentreOnModel(Model, HitZone.HeadIndex) : feet + Vector3.up * (HEAD_Y * StanceShare());
 
-        /// chest_position(): the chest's hit zone on the model (the capsule from spine2 to spine3, its middle).
+        /// chest_position(): the chest's hit zone on the model (the capsule from spine2 to spine3, its middle; HitZone's rule).
         public Vector3 ChestPosition =>
-            Model != null ? (Model.BonePosition("spine2") + Model.BonePosition("spine3")) * 0.5f : feet + Vector3.up * (CHEST_Y * StanceShare());
+            Model != null ? HitZone.CentreOnModel(Model, HitZone.ChestIndex) : feet + Vector3.up * (CHEST_Y * StanceShare());
 
         /// model.head_up(): the way the top of the head points (the model's; straight up without one).
         public Vector3 HeadUp => Model != null ? Model.HeadUp() : Vector3.up;

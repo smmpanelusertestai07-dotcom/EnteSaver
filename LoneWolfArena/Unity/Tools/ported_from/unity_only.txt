@@ -181,3 +181,33 @@ RoomsFlow.PayEntry and CreatePaid. Tests: Tests/Server/ServerUnitTests.Paid.cs
 (PaidRoomsCarryTheAppAndTheOtherAppsNoIsSaid), Tests/Server/ServerPaidGoldenTests.cs (GodotBody: Godot's requests are
 the port's without "app"), Tests/UI/RoomsFlowTests.cs (A_Paid_Room_Of_The_Other_App_Is_Said_In_A_Popup_Even_On_The_Page),
 Tests/UI/RoomsHostTests.cs (APaidRoomOfTheOtherAppIsSaidInAPopupOverThePage).
+
+NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER from a player card, HISTORY and the chat (unity/sp-zones)
+  Scripts/UI/Screens/Social/SocialProfile.cs: another player's card has REPORT in its PLAYER ID row (after COPY and
+  CHAT) for a player ReportHooks.CanReport takes (friends and blocked players too, never this phone's own id); the
+  REPORT sheet over the card, ctx "card"; a card opened from a HISTORY row reports that match: ctx "history" with the
+  row's time (the card opened again after BLOCK, UNBLOCK, REMOVE or ADD FRIEND keeps it). Scripts/UI/Screens/Social/
+  SocialChat.cs: a friend's chat has REPORT beside their name (ChatReport: their lines in the conversation, oldest
+  first); a tap on another player's line (UiKit.OnTap, ui.gd on_tap's rule: a drag scrolls) in a friend's chat or
+  the TEAM / ROOM channel reports that line's sender (a group line's sender id) with their lines up to that line;
+  ctx "chat", the time of the last line sent; ReportSheet sends the newest ReportRules.LINES_MAX. This phone's own
+  lines and a group line without a sender id take no tap. Android back over the card or the chat closes the sheet
+  first (ReportHooks.Back). The results' REPORT of an online match (ResultsScreen.Online.cs) shows only when the match
+  knew the opponent's account id (OnlineArenaView.KnownIdOf: the ids the match's talk room heard), as its ADD FRIEND.
+  The sheet's ALSO BLOCK is the card's BLOCK (lobby_profile.gd _block; ReportHooks.cs GameReportLink.Block): the online
+  part first (Cloud.DropPlayer: a challenge either way, their seat in the room this phone hosts, the friend request
+  sent to them, a group invite from them), then GameState.Block; with no Cloud made yet, only the profile's block.
+  Tests: Tests/UI/ReportPlacesTests.cs (ReportPlacesTests, GameReportLinkTests; EditMode).
+NEW IN UNITY, no Godot source (OWNER RULE W03: a money part that is switched off is hidden, not greyed): the lobby's
+  DIAMONDS pill and the COINS page's money parts (unity/sp-zones). Godot shows them always; Unity shows them only while
+  money shows, on the one switch the paid rooms read (CoinsPage.MoneyShown: CoinsPage.PaidCustomShown, which
+  App/RoomsIntegration.cs sets to RoomsHooks.PaidShown of the game's server, so a player build shows none while
+  ServerConfig.LiveWrites is off; unset: off). Scripts/UI/Screens/Lobby/LobbyWallets.cs: the DIAMONDS pill (GemPill)
+  hidden while money is off, the COINS pill in its place; FollowMoney, called by FollowWallets (the lobby's 4 Hz look),
+  hides it and brings it back as the switch turns. Scripts/UI/Screens/Coins/CoinsPage.cs: while money is off the page
+  has the COINS card without ADD COINS, no DIAMONDS card (nor its WITHDRAW), no ADD COINS packs with their BUY and pay
+  note, and CoinsClosed says only a maintenance's text (no word of buying or withdrawing); the open page is built again
+  on the server's new settings, so it follows the switch. While money shows, all of it is lobby_coins.gd's (a BUY the
+  server switched off is greyed with its why, as there). The paid rooms' parts (PAID CUSTOM tab, CREATE PAID, the paid
+  invites and their Settings row) were the rooms and coins lanes'. Tests: Tests/UI/Coins/MoneySwitchTests.cs
+  (MoneySwitchTests, MoneySwitchLobbyTests; EditMode); CoinsPageTests run with money on.

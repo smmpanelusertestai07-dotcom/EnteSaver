@@ -487,7 +487,14 @@ namespace WolfArena.Game
             if (Locomotion.TreeActive)
                 PlaceHolster();
             ShowAttachments();
+            Posed?.Invoke();                // [sp-zones] the fighter's hit zones go on this pose (fighter.gd _process)
         }
+
+        /// <summary>
+        /// [sp-zones] After each skeleton update (UpdateSkeleton: the clips' pose cached, bone_position() reads it): the
+        /// fighter puts its hit zones on the bones, as fighter.gd _process calls _update_hitboxes() each frame.
+        /// </summary>
+        public event Action Posed;
 
         /// <summary>The graph, evaluated now (a test in the editor, where the Animator does not run).</summary>
         public void EvaluateGraph()

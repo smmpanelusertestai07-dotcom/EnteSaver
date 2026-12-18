@@ -17,6 +17,8 @@ namespace WolfArena.UI
     /// recovery code's dot (waiting_code).
     /// The server is read when the lobby asks (Follow, 4 times a second), not through its signals: nothing is left
     /// connected to it when the lobby goes.
+    /// [sp-zones] Not as Godot (the owner's rule W03: a money part switched off is hidden, not greyed): the DIAMONDS pill
+    /// shows only while money does (CoinsPage.MoneyShown: the paid rooms' one switch), followed with the wallets.
     /// </summary>
     public static class LobbyWallets
     {
@@ -63,7 +65,8 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- the wallet bar
 
         /// <summary>pill: "The top bar's two wallets (WalletBar, BAR_W wide, placed by the lobby at BAR_X): COINS
-        /// (CoinPill: the DEPOSIT wallet) and DIAMONDS (GemPill: the WINNING wallet) side by side."</summary>
+        /// (CoinPill: the DEPOSIT wallet) and DIAMONDS (GemPill: the WINNING wallet) side by side." [sp-zones] W03: the
+        /// DIAMONDS pill hidden (not greyed) while money is off (FollowMoney); the COINS pill keeps its place.</summary>
         public static VisualElement Pill(Lobby lobby)
         {
             var bar = new VisualElement { name = "WalletBar", pickingMode = PickingMode.Ignore };
@@ -74,7 +77,22 @@ namespace WolfArena.UI
             var gems = WalletPill(lobby, true);
             Lobby.Place(gems, LobbyRules.PILL_W + LobbyRules.PILL_GAP, 0f, LobbyRules.PILL_W, UiKit.TOUCH_MIN);
             bar.Add(gems);
+            UiLayout.SetVisible(gems, CoinsPage.MoneyShown());       // [sp-zones] W03
             return bar;
+        }
+
+        /// <summary>[sp-zones] W03: the DIAMONDS pill (GemPill) of the wallet bar `bar` shown while money is (CoinsPage.MoneyShown),
+        /// hidden while it is off, and drawn again when it comes back (FollowWallets asks 4 times a second).</summary>
+        public static void FollowMoney(VisualElement bar)
+        {
+            if (bar == null || !(UiKit.Child(bar, "GemPill") is UiButton gems))
+                return;
+            bool on = CoinsPage.MoneyShown();
+            if (UiLayout.IsVisible(gems) == on)
+                return;
+            UiLayout.SetVisible(gems, on);
+            if (on)
+                CoinsPage.Redraw(gems);
         }
 
         static readonly System.Collections.Generic.List<Vector2> pillFrame = new System.Collections.Generic.List<Vector2>(8);
@@ -238,6 +256,7 @@ namespace WolfArena.UI
         /// the recovery code's dot).</summary>
         public static void FollowWallets(Lobby lobby, ref (long deposit, long win, bool known, bool full, int account) seen)
         {
+            FollowMoney(lobby.WalletBar);                                // [sp-zones] W03: the DIAMONDS pill follows the money switch
             var server = Server;
             var now = server == null ? (-1L, -1L, false, false, AccountTurns(null))
                 : (server.DepositCoins, server.WinCoins, server.WalletsKnown(), server.Full, AccountTurns(server));
