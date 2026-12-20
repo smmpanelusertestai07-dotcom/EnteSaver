@@ -13,9 +13,14 @@ extends Node
 ## - the host taps START on the room's page: /v1/t/<tid>/start with both players, then the room's
 ##   start. On both copies the match that starts is the challenge's (ServerApi.bind_match from
 ##   LobbyFriends._on_net_session): bound and started in the lobby, before the match loads;
+## - each copy's challenge holds its real side in the room (HOST_SIDE: the host BLUE, the player
+##   ORANGE), the side the host's /start roster gives the server; not only the side the copy
+##   believes it has (its /result's win_team and the results' line are worked out from that);
+## - the room's rules reach each copy's match: its one gun (the environment sets no gun) and its one
+##   round (the steps set LW_ROUNDS_TO_WIN=2, so the room's number is not the environment's);
 ## - the match is played (the host wins): on each copy at least one /beat, the prize banner,
-##   exactly one /result (the host's side won, as each copy says it), the results' outcome line
-##   (the host +20 DIAMONDS WON, the player ENTRY LOST);
+##   exactly one /result naming the host's side the winner, the results' outcome line (the host
+##   +20 DIAMONDS WON, the player ENTRY LOST);
 ## - back in the lobby the played challenge is forgotten: nothing holds a bot or LAN match.
 ## LW_PAID_SIZE=2 (the step "paid_duo"): the same with a DUO room, the host BLUE and the player
 ## ORANGE. Its START is the room's all-human DUO (Cloud.session_multi: the room's players only, no
@@ -30,6 +35,9 @@ const COINS := 100
 ## The room's rules: one round, one gun for the whole match (no pick panel), a name.
 const RULES := {"rounds": 1, "gun": "fixed", "gun_id": "sniper"}
 const ROOM_NAME := "PAID CHECK"
+## The sides in the host's room: its host on BLUE, the player who joins on ORANGE (a SOLO room's
+## guest; a DUO room's player, by NetGroup.room_side). The host's /start roster says so to the server.
+const HOST_SIDE := 0
 
 var bad := 0
 var at: Node
@@ -40,8 +48,10 @@ var _host_id := ""
 var _code := ""                  # the room's ID (the player learns it from the host's room card)
 var _coins := COINS
 var _reqs: Array = []            # the fake server's requests here: {method, path, body}
+var _cloud: Cloud
 var _bound_in := ""              # the scene the challenge was bound in ("" while it is not)
 var _bound_team := -1            # the challenge's side then (0 BLUE, 1 ORANGE)
+var _room_side := -1             # this copy's side in the room's group, the last seen up to the bind
 var _watch := false
 var _banner_seen := false
 var _look_t := 0.0
@@ -56,6 +66,7 @@ func run(autotest: Node) -> int:
 	Server.paid_changed.connect(_on_paid)
 	Server.hello()
 	var cloud := Game.cloud_service()
+	_cloud = cloud
 	cloud.start_lobby()
 	if not await _until(func() -> bool: return cloud.status == "online" and not cloud.peers.is_empty(), 40.0):
 		return _done("the other copy was never seen in the lobby")
@@ -83,13 +94,36 @@ func run(autotest: Node) -> int:
 	if _bound_in != "Lobby" or not bool(Server.paid.get("bound", false)) or not bool(Server.paid.get("started", false)) \
 			or String(Server.paid.get("tid", "")) != TID or not Server.paid_match_now():
 		_fail("the room's match is not the paid challenge's on this copy (bound in \"%s\": %s)" % [_bound_in, str(Server.paid)])
+	# The side the challenge took is this copy's real side in the room, the one the host's /start
+	# roster gave the server: not only the side this copy believes it has (its /result's win_team
+	# and the results' line are worked out from that one).
+	at.log_line("sides: this copy's challenge %d, the room's group %d, its real side %d; /start roster %s" % [_bound_team, _room_side,
+		_my_side(), str(_start_roster())])
+	if _bound_team != _my_side() or _room_side != _my_side():
+		_fail("this copy's challenge took the side %d (the room's group said %d), its real side in the room is %d" % [_bound_team,
+			_room_side, _my_side()])
+	if is_host and not _roster_is_room():
+		_fail("the host's /start roster does not give the room's real sides, the host %d and the player %d (%s)" % [HOST_SIDE,
+			1 - HOST_SIDE, str(_start_roster())])
 	if (arena is TeamArenaNet) != (size > 1) or cloud.session_multi != (size > 1):
 		_fail("the room's match is not its size's (team arena %s, all-human session %s)" % [arena is TeamArenaNet, cloud.session_multi])
-	if int(arena.get("rounds_to_win")) != 1:
-		_fail("the paid room's rules did not reach this copy's match (rounds to win %d)" % int(arena.get("rounds_to_win")))
+	# The room's rules reached this copy's match: nothing else sets its one gun, and its one round is
+	# not the environment's (the steps set LW_ROUNDS_TO_WIN=2).
+	var kept := RoomRules.sanitize(Game.room_rules)
+	var rules := arena.get("rules") as RoomRules
+	if String(kept.gun) != String(RULES.gun) or String(kept.gun_id) != String(RULES.gun_id) or int(kept.rounds) != int(RULES.rounds) \
+			or rules == null or not rules.custom or rules.forced_gun(0) != String(RULES.gun_id) \
+			or int(arena.get("rounds_to_win")) != int(RULES.rounds):
+		_fail("the paid room's rules did not reach this copy's match (Game.room_rules %s, the match's custom %s, rounds to win %d)" % [
+			str(Game.room_rules), rules != null and rules.custom, int(arena.get("rounds_to_win"))])
 	await at.wait_for_phase(arena, 1, 60.0)
 	if not is_instance_valid(arena) or arena.get("phase") != 1:
 		return _done("the room's match never reached its fight")
+	var me_f := arena.get("player") as Fighter
+	var gun := String(arena.call("_round_gun"))
+	var held := String((me_f.weapons[0] as WeaponState).id) if me_f != null and not me_f.weapons.is_empty() else ""
+	if gun != String(RULES.gun_id) or held != String(RULES.gun_id):
+		_fail("the paid room's one gun is not this copy's fight (the round's gun %s, this player's %s)" % [gun, held])
 	await at.wait(1.5)
 	if arena is TeamArenaNet:
 		await _team_fight(arena as TeamArenaNet)
@@ -198,7 +232,8 @@ func _join_room(lobby: Lobby, cloud: Cloud) -> bool:
 	return true
 
 
-## The results: one /result (this copy's side as it saw the end), the outcome line; the beats.
+## The results: one /result naming the host's real side the winner (on both copies: the player
+## that lost names the other side), the outcome line; the beats.
 func _results() -> void:
 	var line: Array = [""]
 	var want := "+%d DIAMONDS WON" % (2 * FEE) if is_host else "ENTRY LOST"
@@ -220,10 +255,9 @@ func _results() -> void:
 		_fail("the paid room's match should send exactly one /result from this copy (%d)" % results.size())
 	else:
 		var body: Variant = JSON.parse_string(String((results[0] as Dictionary).body))
-		var want_team := _bound_team if is_host else 1 - _bound_team
-		if not body is Dictionary or int((body as Dictionary).get("win_team", -2)) != want_team or (body as Dictionary).get("cheat") != false \
-				or not _bound_team in [0, 1]:
-			_fail("the /result does not say the host's side won (side %d here, sent %s)" % [_bound_team, str(body)])
+		if not body is Dictionary or int((body as Dictionary).get("win_team", -2)) != HOST_SIDE or (body as Dictionary).get("cheat") != false:
+			_fail("the /result does not name the host's side %d the winner (this copy's challenge on side %d, sent %s)" % [HOST_SIDE,
+				_bound_team, str(body)])
 	if not _banner_seen:
 		_fail("the paid room's match never showed the prize banner")
 	if outcome == null or line[0] != want:
@@ -246,9 +280,12 @@ func _on_paid() -> void:
 		var scene := get_tree().current_scene
 		_bound_in = String(scene.name) if scene else "(none)"
 		_bound_team = int(Server.paid.get("team", -1))
+		_see_room_side()                 # (the bind comes before the room closes for its match)
 
 
 func _process(delta: float) -> void:
+	if _bound_in == "":
+		_see_room_side()
 	if not _watch or _banner_seen:
 		return
 	_look_t -= delta
@@ -296,7 +333,7 @@ func _answer(path: String) -> Array:
 		return [200, {"ok": true, "settled": true, "coins": _coins, "outcome": _outcome()}]
 	if path == t:
 		return [200, {"ok": true, "t": {"state": "done", "outcome": _outcome()}, "players": [],
-			"me": {"st": "won" if is_host else "lost", "team": _bound_team, "prize": 2 * FEE if is_host else 0}}]
+			"me": {"st": "won" if is_host else "lost", "team": _my_side(), "prize": 2 * FEE if is_host else 0}}]
 	return [0, {}]                               # (anything else: no answer, a server out of reach)
 
 
@@ -306,9 +343,47 @@ func _card() -> Dictionary:
 		"total": 2 * size, "paid": 1, "pw": false, "created": Cloud.unix_ms(), "rules": ""}
 
 
+## The server's decision as the real one makes it from the roster's sides: the host's side won.
 func _outcome() -> Dictionary:
-	var host_team := _bound_team if is_host else 1 - _bound_team
-	return {"win_team": host_team, "prize_each": 2 * FEE, "winners": [_host_id], "why": "votes"}
+	return {"win_team": HOST_SIDE, "prize_each": 2 * FEE, "winners": [_host_id], "why": "votes"}
+
+
+## This copy's real side in the room (HOST_SIDE: the host BLUE, the player ORANGE).
+func _my_side() -> int:
+	return HOST_SIDE if is_host else 1 - HOST_SIDE
+
+
+## Notes this copy's side in the room's group while the room is up (the last seen before the bind).
+func _see_room_side() -> void:
+	if _cloud != null and is_instance_valid(_cloud):
+		var side := _side_of(_cloud, _cloud.my_id)
+		if side >= 0:
+			_room_side = side
+
+
+## The roster of the host's /start as the fake server got it ([] when none went).
+func _start_roster() -> Array:
+	for r: Dictionary in _reqs:
+		if String(r.path) == "/v1/t/%s/start" % TID:
+			var body: Variant = JSON.parse_string(String(r.body))
+			if body is Dictionary and (body as Dictionary).get("roster") is Array:
+				return (body as Dictionary).roster
+	return []
+
+
+## Whether the host's /start gave the server the room's real sides: the host on HOST_SIDE, the
+## other copy on the other side, nobody else.
+func _roster_is_room() -> bool:
+	var want := {_host_id: HOST_SIDE, other: 1 - HOST_SIDE}
+	var roster := _start_roster()
+	if roster.size() != want.size():
+		return false
+	for e: Variant in roster:
+		var id := String((e as Dictionary).get("id", "")) if e is Dictionary else ""
+		if not want.has(id) or int((e as Dictionary).get("team", -1)) != int(want[id]):
+			return false
+		want.erase(id)
+	return want.is_empty()
 
 
 ## The requests whose path ends with `tail`.
