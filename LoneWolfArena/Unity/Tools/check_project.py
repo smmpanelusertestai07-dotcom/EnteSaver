@@ -1193,6 +1193,10 @@ def main():
                 problem("ProjectSettings: %s must stay empty (the release key never goes to Unity)" % key)
         if re.search(r"^\s*androidUseCustomKeystore:[ \t]*1", text, re.M):
             problem("ProjectSettings: androidUseCustomKeystore must stay 0 (Unity's debug key; build_apk.sh signs a release)")
+        if not re.search(r"^\s*enableFrameTimingStats: 1\s*$", text, re.M):
+            problem("ProjectSettings: enableFrameTimingStats must be 1 (FrameTimingManager in every build, for PerfGovernor; "
+                    "ProjectSetup.ApplyPlayer and `uwrun setup`; without it ProjectSetupTests.TheProjectSettingsCheckOut "
+                    "fails and BuildTools refuses every APK)")
         for line in release_settings_problems(text):
             problem(line)
     for base, dirs, files in walk(assets):
