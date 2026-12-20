@@ -210,4 +210,7 @@ if grep -q "\] login ready" "$OUT/markers.txt" && ! grep -q "\] profile created"
 fi
 if [ "$font_ok" != yes ]; then log "THE GAME CLOSED ON A SYSTEM FONT SIZE CHANGE"; status=4; fi
 if [ "$(alive)" != "yes" ]; then log "GAME NOT RUNNING AT END"; status=2; fi
+# A script error anywhere fails the run, as in tools/qa/run_checks.sh, even when every marker came.
+grep -E "SCRIPT ERROR|Parse Error" "$OUT/logcat.txt" > "$OUT/script_errors.txt" || true
+if [ -s "$OUT/script_errors.txt" ]; then log "SCRIPT ERRORS: $(wc -l < "$OUT/script_errors.txt") (script_errors.txt)"; status=6; fi
 exit $status
