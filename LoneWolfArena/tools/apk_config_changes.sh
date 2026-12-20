@@ -16,9 +16,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 # Native libraries stored uncompressed must sit on 16 KB page boundaries for newer phones; older
-# build-tools only know 4 KB pages (-p).
+# build-tools only know 4 KB pages (-p). zipalign with no arguments prints its usage and exits
+# non-zero, so the usage is read whole first: piped straight into grep, pipefail failed it every time.
 PAGE=(-P 16)
-"$BT/zipalign" 2>&1 | grep -q -- "-P <pagesize" || PAGE=(-p)
+usage="$("$BT/zipalign" 2>&1 || true)"
+grep -q -- "-P <pagesize" <<< "$usage" || PAGE=(-p)
 python3 "$HERE/apk_config_changes.py" apk "$APK" "$TMP/config.apk"
 python3 "$HERE/apk_backup_rules.py" apk "$TMP/config.apk" "$TMP/unsigned.apk"
 "$BT/zipalign" -f "${PAGE[@]}" 4 "$TMP/unsigned.apk" "$TMP/aligned.apk"
