@@ -30,19 +30,19 @@ database_name = "wolf-arena"
 database_id = "0773e314-8ad7-48bb-aac5-e0d9fd98f7c7"
 migrations_dir = "no-migrations-here-the-money-db-is-migrated-from-server"
 
-# The copies. database_id: a placeholder until `npx wrangler d1 create wolf-arena-backup` gives the
-# real one (README.txt DEPLOY).
+# The copies: wa-backup's own database, made with `npx wrangler d1 create wolf-arena-backup`
+# (README.txt DEPLOY).
 [[d1_databases]]
 binding = "BACKUP"
 database_name = "wolf-arena-backup"
-database_id = "00000000-0000-0000-0000-00000000bac0"
+database_id = "c7b5c999-1047-432e-943e-d909892d90dc"
 migrations_dir = "migrations"
 
 # wa-diag's crash reports: only DELETEs of what is past its time (src/prune.js). Migrated from
-# ../diag only (the same dead migrations_dir as DB). database_id: the same placeholder as
-# ../diag/wrangler.toml until wa-diag's database exists.
+# ../diag only (the same dead migrations_dir as DB). database_id: the same as
+# ../diag/wrangler.toml.
 [[d1_databases]]
 binding = "DIAG"
 database_name = "wa-diag"
-database_id = "00000000-0000-0000-0000-00000000d1a9"
+database_id = "5aaeb518-dd41-4adc-a99a-89f1f7a036ef"
 migrations_dir = "no-migrations-here-wa-diag-is-migrated-from-server-diag"

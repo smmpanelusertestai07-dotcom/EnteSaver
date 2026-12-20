@@ -17,10 +17,10 @@ enabled = true
 [observability.logs]
 invocation_logs = false
 
-# database_id: a placeholder until `npx wrangler d1 create wa-diag` gives the real one (README.txt
-# DEPLOY); the same id goes into ../backup/wrangler.toml and ../admin/wrangler.toml.
+# database_id: wa-diag's database, made with `npx wrangler d1 create wa-diag` (README.txt DEPLOY);
+# the same id is in ../backup/wrangler.toml and goes into ../admin/wrangler.toml.
 [[d1_databases]]
 binding = "DIAG"
 database_name = "wa-diag"
-database_id = "00000000-0000-0000-0000-00000000d1a9"
+database_id = "5aaeb518-dd41-4adc-a99a-89f1f7a036ef"
 migrations_dir = "migrations"
