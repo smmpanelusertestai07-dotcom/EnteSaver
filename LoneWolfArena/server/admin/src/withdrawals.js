@@ -15,6 +15,8 @@ import { CLAIM_WAIT, DAY, WITHDRAW_WAIT } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
 import { BACK_NOTES, untilOf } from '../../src/withdraw.js';
 import { collusionRules, marksOf } from './collusion.js';
+import { ADMIN_WAIT_MS, noteRows } from '../../src/notify.js';
+import { settings } from '../../src/settings.js';
 
 const STATES = ['requested', 'paid', 'rejected'];
 
@@ -242,6 +244,19 @@ export async function answer(cx) {
       stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
         SELECT h.id, w.amount, w.amount, 'withdraw_back', w.wid, ?3, h.coins, ?7 FROM withdrawals w JOIN accounts h ON h.id = ${home}
         WHERE w.wid = ?5 AND ${BACK} AND ${GATED}`, P),
+      // the INBOX (src/notify.js): wd_paid as the request's change, wd_back as its ledger row, to
+      // the account the player uses now; last, before change()'s own read
+      ...noteRows(db, await settings(cx.env, cx.now), {
+        kind: b.action === 'paid' ? 'wd_paid' : 'wd_back',
+        from: `withdrawals w JOIN accounts h ON h.id = ${home}`,
+        where: `w.wid = ?5 AND ${b.action === 'paid' ? "w.state = 'paid'" : BACK} AND ${GATED}`,
+        params: P,
+        pid: 'h.id',
+        ref: 'w.wid',
+        num: 'w.amount',
+        at: cx.now,
+        wait: ADMIN_WAIT_MS,
+      }),
     ],
     op, tok, action, b.wid,
   );
@@ -318,6 +333,18 @@ export async function bounced(cx) {
       stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
         SELECT h.id, w.amount, w.amount, 'withdraw_back', w.wid, ?3, h.coins, ?7 FROM withdrawals w JOIN accounts h ON h.id = ${home}
         WHERE w.wid = ?5 AND ${GATED}`, P),
+      // the INBOX: wd_bounced as the ledger row (last, before change()'s own read)
+      ...noteRows(db, await settings(cx.env, cx.now), {
+        kind: 'wd_bounced',
+        from: `withdrawals w JOIN accounts h ON h.id = ${home}`,
+        where: `w.wid = ?5 AND ${GATED}`,
+        params: P,
+        pid: 'h.id',
+        ref: 'w.wid',
+        num: 'w.amount',
+        at: cx.now,
+        wait: ADMIN_WAIT_MS,
+      }),
     ],
     op, tok, 'withdrawal_bounced', b.wid,
   );

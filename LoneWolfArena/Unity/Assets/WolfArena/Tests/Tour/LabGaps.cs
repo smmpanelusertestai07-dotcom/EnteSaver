@@ -132,9 +132,19 @@ namespace WolfArena.Tour.Tests
             throw Missing("brain", "Fighter.set_stance(s, instant)");
         }
 
-        /// <summary>b.velocity.x / .z = vx / vz (Godot space): a strafing target's run, a standing one's 0. TODO(brain):
-        /// the bot's velocity as its CharacterBody3D's (the brain lane's Bot moves it).</summary>
-        public static void SetBotVelocity(Bot b, double vx, double vz) => throw Missing("brain", "the bot's velocity");
+        /// <summary>b.velocity.x / .z = vx / vz (Godot space): a strafing target's run, a standing one's 0: the bot's
+        /// movement state (FighterBase's motion, which it keeps to itself: by its name), its fall (y) as it was. The next
+        /// tick's FighterMotion.Step eases it as fighter.gd's _physics_process does (frozen: toward 0 by 38 m/s a
+        /// second on the floor), then moves the body.</summary>
+        public static void SetBotVelocity(Bot b, double vx, double vz)
+        {
+            motionField ??= ByName.Field(typeof(FighterBase), "motion", typeof(FighterMotionState));
+            var m = (FighterMotionState)motionField.GetValue(b);
+            m.Velocity = new GVec3((float)vx, m.Velocity.y, (float)vz);
+            motionField.SetValue(b, m);
+        }
+
+        static FieldInfo motionField;
 
         // ------------------------------------------------------------------ the HUD
 

@@ -108,6 +108,8 @@ check "the second under de-DE (WA_TEST_CULTURE=de-DE)" grep -q '^de-DE test ' <<
 check "the second in the locale de_DE.UTF-8, dotnet's messages in English" \
   test "$(env_of 2)" = "LC_ALL=de_DE.UTF-8 LANG=de_DE.UTF-8 UI=en"
 check "every run with one MSBuild node (-maxcpucount:1)" test "$(grep -c -- ' -maxcpucount:1' "$T/calls")" = 2
+check "every run names its failing tests (console logger at minimal)" \
+  test "$(grep -c -- ' --logger console;verbosity=minimal' "$T/calls")" = 2
 check "the first run builds" bash -c '! grep -q -- "--no-build" <<< "$0"' "$(call 1)"
 check "the second does not build again (--no-build)" grep -q -- ' --no-build' <<< "$(call 2)"
 check "both runs test the solution" test "$(grep -c -- '/Dotnet/WolfArena.Engineless.sln' "$T/calls")" = 2

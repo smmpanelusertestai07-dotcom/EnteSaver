@@ -393,6 +393,8 @@ namespace WolfArena.UI
         /// START of the host: a PAID room first sends the seated players and their sides to the game's server (start_challenge);
         /// the match starts (IRoomsLink.RoomStart: the online lane's ticket hook) only when the server took them. Anything else says
         /// why over the page. `starting` is called with true while the server answers, then false when START is possible again.
+        /// [sp-e2e] R2-2: a PAID room asks IRoomsLink.RoomStartWhy first (a player of the Godot game too), so a START that cannot
+        /// go moves no fee (Godot's START is dimmed by room_page.gd status, which has no other app).
         /// </summary>
         public void Start(Action<bool> starting)
         {
@@ -400,6 +402,13 @@ namespace WolfArena.UI
             if (paid == null || paid.IsEmpty())
             {
                 Go(starting);
+                return;
+            }
+            string refused = link.RoomStartWhy();       // (before /start moves the fees)
+            if (refused != "")
+            {
+                starting(false);
+                view.Notice("CANNOT START", refused);
                 return;
             }
             starting(true);

@@ -1,7 +1,7 @@
 // THE RESTORE (src/restore.js, tools/restore.mjs, README.txt RESTORE DRILL), proved locally: three
 // weekly runs, each restored into a new database made by server/migrations and server/pay/migrations
 // (as the drill does), equal to the copied tables as they were at that run; the schema check; an
-// input that lacks rows refused; the tool on wrangler's --json output.
+// input that lacks rows refused; the count check as D1 takes it; the tool on wrangler's --json output.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -30,6 +30,18 @@ function newDb() {
   return db;
 }
 const masterOf = (db) => plain(db.prepare('SELECT type, name, tbl_name, sql FROM sqlite_master').all());
+
+// The count check (restore.check.sql) run as the drill's step 5 runs it: each statement on its own
+// (wrangler prints a result for each; node:sqlite's prepare would run only the first), every row of
+// every result.
+function checkRows(db, sql) {
+  const statements = sql.split('\n').filter((s) => s.trim() !== '');
+  return statements.flatMap((s) => plain(db.prepare(s).all()));
+}
+
+// The terms of a compound SELECT in a statement: 1 + its UNION, UNION ALL, INTERSECT and EXCEPT
+// (quoted names and texts left out). D1 refuses a statement with more than 5.
+const termsOf = (s) => 1 + (s.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"/g, '').match(/\b(UNION|INTERSECT|EXCEPT)\b/gi) ?? []).length;
 
 // Every copied table's rows as SQLite's JSON text, in rowid order (no number goes through a double).
 function textOf(db, t) {
@@ -91,7 +103,7 @@ describe('restore, the local proof', () => {
         assert.deepEqual(textOf(db, t), rows, `run ${n}: ${t}`);
         assert.equal(got.counts[t], rows.length, `run ${n}: ${t}`);
       }
-      assert.deepEqual(plain(db.prepare(checkSql(got.counts)).all()), [], `run ${n}`);
+      assert.deepEqual(checkRows(db, checkSql(got.counts)), [], `run ${n}`);
       assert.deepEqual(got.chains.ledger, Array.from({ length: n }, (_, i) => i + 1));
       assert.deepEqual(got.chains.accounts, [n]);
       if (n === 3) {
@@ -130,6 +142,46 @@ describe('restore, the local proof', () => {
     assert.throws(() => restoreSql(one.runs, one.parts, 1), /accounts: run 1 has 0 of its 30 rows in the input \(only the newest 8 good runs keep their FULL parts\)/);
   });
 
+  test('the count check runs on D1: one statement a table, none with more than 5 SELECT terms; every table once, with its count', async () => {
+    const { env, at } = await threeRuns();
+    const { runs, parts } = drillInput(env, 3);
+    const got = restoreSql(runs, parts, 3);
+    const sql = checkSql(got.counts);
+    const statements = sql.split('\n');
+    assert.ok(statements.length > 5, `${statements.length} tables: more than one compound SELECT of D1 could hold`);
+    for (const s of statements) {
+      assert.ok(termsOf(s) <= 5, `${termsOf(s)} terms: ${s}`);
+      assert.equal(termsOf(s), 1, s);
+      assert.match(s, /^SELECT [^;]*;$/, 'one statement, one line');
+    }
+    // every table of the run once, with its count
+    const ONE = /^SELECT t, n, want FROM \(SELECT '((?:[^']|'')*)' AS t, \(SELECT count\(\*\) FROM "((?:[^"]|"")*)"\) AS n, (\d+) AS want\) WHERE n <> want;$/;
+    const named = statements.map((s) => {
+      const m = ONE.exec(s);
+      assert.ok(m, s);
+      assert.equal(m[1].replaceAll("''", "'"), m[2].replaceAll('""', '"'), s);
+      return [m[1].replaceAll("''", "'"), Number(m[3])];
+    });
+    assert.equal(new Set(named.map(([t]) => t)).size, named.length, 'no table twice');
+    assert.deepEqual(Object.fromEntries(named), got.counts);
+    assert.deepEqual(Object.keys(got.counts).sort(), Object.keys(at[3]).sort());
+    // run on a restored database: no rows when the counts match, one row for each table that is short
+    const db = newDb();
+    for (const s of got.statements) db.exec(s);
+    assert.deepEqual(checkRows(db, sql), []);
+    db.exec('DELETE FROM ledger WHERE rowid IN (1, 2)');
+    db.exec('DELETE FROM accounts WHERE rowid = 3');
+    assert.deepEqual(checkRows(db, sql), [{ t: 'accounts', n: 40, want: 41 }, { t: 'ledger', n: 638, want: 640 }].sort((a, b) => statements.findIndex((s) => s.includes(`'${a.t}'`)) - statements.findIndex((s) => s.includes(`'${b.t}'`))));
+    // names with quotes are quoted as everywhere else; a table with too many rows shows as well
+    const odd = new DatabaseSync(':memory:');
+    odd.exec(`CREATE TABLE "it's" (x); CREATE TABLE "a""b" (x); INSERT INTO "it's" VALUES (1), (2); INSERT INTO "a""b" VALUES (1)`);
+    const oddSql = checkSql({ "it's": 2, 'a"b': 1 });
+    assert.equal(oddSql.split('\n').length, 2);
+    assert.deepEqual(checkRows(odd, oddSql), []);
+    odd.exec(`INSERT INTO "a""b" VALUES (2)`);
+    assert.deepEqual(checkRows(odd, oddSql), [{ t: 'a"b', n: 2, want: 1 }]);
+  });
+
   test('values: NULL, quotes, NUL, numbers as SQLite wrote them', () => {
     assert.deepEqual(rowsOf('[[null, "it\'s", 1152921504606846977, 2.0, -0.5, 1.0e+300]]'), [[null, "it's", { num: '1152921504606846977' }, { num: '2.0' }, { num: '-0.5' }, { num: '1.0e+300' }]]);
     assert.equal(literal(null), 'NULL');
@@ -158,10 +210,13 @@ describe('tools/restore.mjs', () => {
       const db = newDb();
       db.exec(readFileSync(join(dir, 'restore.sql'), 'utf8'));
       for (const [t, rows] of Object.entries(at[3])) assert.deepEqual(textOf(db, t), rows, t);
-      assert.deepEqual(plain(db.prepare(readFileSync(join(dir, 'restore.check.sql'), 'utf8')).all()), []);
+      const checkFile = readFileSync(join(dir, 'restore.check.sql'), 'utf8');
+      assert.equal(checkFile, `${checkSql(restoreSql(runs, parts, 3).counts)}\n`, 'one count a table, a line each');
+      assert.equal(checkFile.split('\n').filter(Boolean).length, Object.keys(at[3]).length);
+      assert.deepEqual(checkRows(db, checkFile), []);
       // a count check that finds a table short
       db.exec('DELETE FROM gifts WHERE rowid = 1');
-      assert.deepEqual(plain(db.prepare(readFileSync(join(dir, 'restore.check.sql'), 'utf8')).all()), [{ t: 'gifts', n: 39, want: 40 }]);
+      assert.deepEqual(checkRows(db, checkFile), [{ t: 'gifts', n: 39, want: 40 }]);
 
       // the new database without an index: nothing written, exit 1
       const bad = newDb();

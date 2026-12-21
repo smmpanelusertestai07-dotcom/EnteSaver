@@ -18,7 +18,7 @@ How a Godot function counts as ported (first hit wins, strongest first):
         Pascal(<file>).cs / its class)
         (a member whose body is a stub that throws NotYet / NotImplementedException does not count as declared)
   cite  a member's comment cites "<file>.gd <name>" but no same-name member exists: counts 0.5
-  trkw  only the tracker names it, no same-name member: counts 0.5
+  trkw  only the tracker names it, no same-name member: counts 0.25
   glob  PascalCase(name) is declared somewhere in the C# scripts, the name is distinctive (2+ words or 9+ letters)
         and no other Godot file has a function of that name
 Godot engine callbacks are "lifecycle": lines counted, no same-name match required.

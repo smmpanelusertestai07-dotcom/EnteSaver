@@ -6,7 +6,8 @@
 import { HttpError, ok } from './http.js';
 import { GATED, NEW_OP, PAGE, TID_RE, bad, change, cursorOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { Where } from './books.js';
-import { refundTail } from '../../src/settle.js';
+import { LIVE, refundTail } from '../../src/settle.js';
+import { settings } from '../../src/settings.js';
 
 const STATES = { open: 'open', running: 'started', done: 'done', refunded: 'refunded' };
 
@@ -92,7 +93,7 @@ export async function refundRoom(cx) {
       // the challenge's own gate, as settle.js's refunds have it: its op is this batch's token
       stmt(db, `UPDATE challenges SET state = 'refunded', ended = ?3, outcome = ?7, op = ?2
         WHERE tid = ?5 AND state IN ('open', 'started') AND ${GATED}`, P),
-      ...refundTail(db, b.tid, tok, cx.now),
+      ...refundTail(db, b.tid, tok, cx.now, LIVE, { cfg: await settings(cx.env, cx.now), kind: 'room_refund' }),
     ],
     op, tok, 'room_refund', b.tid,
   );

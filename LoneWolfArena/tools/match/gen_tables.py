@@ -53,9 +53,9 @@ WANT = {
     ]],
     "PLAYER": ["player.gd", [
         "CAM_HEIGHT", "CAM_SHOULDER", "CAM_RAISE", "CAM_DIST", "CAM_RADIUS", "ADS_DIST", "PITCH_MIN", "PITCH_MAX",
-        "FOV_HIP", "RECOIL_KEEP", "DRAG_HEAD_REACH", "DRAG_HEAD_SPREAD", "DRAG_HEAD_PELLETS", "ASSIST",
+        "FOV_HIP", "DRAG_HEAD_REACH", "DRAG_HEAD_SPREAD", "DRAG_HEAD_PELLETS", "ASSIST",
     ]],
-    "GRENADE": ["grenade.gd", ["FUSE", "RADIUS", "MAX_DAMAGE", "EDGE_DAMAGE"]],
+    "GRENADE": ["grenade.gd", ["FUSE", "RADIUS", "MAX_DAMAGE", "MIN_DAMAGE"]],
     "SHIELD": ["shield_wall.gd", ["MAX_HP", "LIFETIME", "SIZE", "BEND", "THICK"]],
     "ROUND": ["round_rules.gd", [
         "STAGE1_S", "STAGE2_S", "SQUAD_STAGE2_S", "ZONE_FINAL_R", "COOLDOWN_ROUNDS", "PICK_ROUNDS", "BREAK_S",
@@ -66,7 +66,7 @@ WANT = {
     "TEAM": ["team_arena.gd", ["TEAM_ROUNDS_TO_WIN", "TEAM_PREP_S", "REVIVE_CANCEL_M", "SPAWN_SIDE", "SPAWN_BACK"]],
     "ROOM": ["room_rules.gd", ["DEFAULTS", "ROUNDS", "HP", "SPEED", "JUMP", "GUNS"]],
     "KIT": ["weapons.gd", ["PICKABLE", "DEFAULT_PICK", "GUN", "FISTS", "SIDE", "SIDEARM", "CYCLE"]],
-    "ARMOUR": ["weapons.gd", ["HELMET_REDUCTION", "VEST_REDUCTION", "CLASS_MOVE", "GUN_MOVE_MAX"]],
+    "ARMOUR": ["weapons.gd", ["HELMET_REDUCTION", "VEST_REDUCTION", "VEST_EXPLOSION", "CLASS_MOVE", "GUN_MOVE_MAX"]],
 }
 # The fields of a weapon the room uses (the rest is the phone's: names, icons, models, sounds, attachments).
 WEAPON_FIELDS = [

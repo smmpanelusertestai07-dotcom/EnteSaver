@@ -205,12 +205,13 @@ namespace WolfArena.UI.Tests
         /// <summary>Godot's sections the port words its own way (each other one Godot has is word for word): the intro
         /// (the match server, the crash reports), what stays on the phone (no rejoin file; the crash reporter's), the
         /// relay (no QUICK MATCH search on it), the server (online matches and reports, a paid room's winner from the
-        /// match server, when the phone asks it), what leaves the phone, and what stays on the server after DELETE MY
-        /// DATA.</summary>
+        /// match server, when the phone asks it), PLAY WITHOUT INTERNET (what a JOIN sends, as main's login.gd says
+        /// since its seeks carry no player ID: the 21 Dec LAN fixes; the pin's words tell only of HOST), what leaves the
+        /// phone, and what stays on the server after DELETE MY DATA.</summary>
         static readonly string[] PRIVACY_REWORDED =
         {
             "", "Stored only on this phone", "The game's relay", "The game's server: your account and coins",
-            "What the game never does", "Remove everything",
+            "Play without internet", "What the game never does", "Remove everything",
         };
 
         /// <summary>The golden's [title, text] sections (login.json's privacy_sections or terms_sections).</summary>
@@ -341,6 +342,9 @@ namespace WolfArena.UI.Tests
                 "friend requests and their answers until the other phone takes them", "your last unread chat message to each friend",
                 "signed in with your player ID", "it does not store it", "all run on Cloudflare",   // Godot's "both": the port names the match server and the crash report service too
                 "these games never leave the local network", "your name, outfit, player ID and public key", "pairing code",
+                "nobody joins without the pairing code your screen shows and your ACCEPT, which shows you the name and tag of the phone that asks",
+                "While you JOIN, your phone asks that network who is hosting with a random number made for each search, never your player ID",
+                "only to the game you pick, when you type its code",
                 "never to know where you are", "DELETE MY DATA (Settings, ACCOUNT) deletes everything the game keeps on this phone",
                 "asks the relay to delete your player card", "the last chat message to and from each friend",
                 "A custom room you create is PUBLIC unless you switch its ROOM TYPE to PRIVATE",
@@ -362,6 +366,16 @@ namespace WolfArena.UI.Tests
             var hello = ServerApi.HelloBodyFor(null, "").Keys();
             hello.Sort(StringComparer.Ordinal);
             Assert.That(hello, Is.EqualTo(new[] { "name", "pk", "ver" }), "the server's hello carries what the notice lists");
+            // PLAY WITHOUT INTERNET: a HOST's beacon carries what the notice lists, a JOIN's seek a random number and no
+            // player ID (the 21 Dec LAN fixes; login_check.gd's check of the two on main)
+            var lan = new Lan(null, clock, files, game, null, log, null);
+            var beacon = lan.Beacon().Keys();
+            beacon.Sort(StringComparer.Ordinal);
+            Assert.That(beacon, Is.EqualTo(new[] { "bundle", "id", "lw", "name", "nonce", "pk", "port", "t" }),
+                "the beacon: name, outfit, player ID and public key (and how to reach the game)");
+            var seek = lan.SeekMsg().Keys();
+            seek.Sort(StringComparer.Ordinal);
+            Assert.That(seek, Is.EqualTo(new[] { "lw", "n", "t" }), "the seek: the search's random number, never the player ID");
             // the Terms of Use
             string terms = Joined(Login.TermsSections());
             foreach (var what in new[]

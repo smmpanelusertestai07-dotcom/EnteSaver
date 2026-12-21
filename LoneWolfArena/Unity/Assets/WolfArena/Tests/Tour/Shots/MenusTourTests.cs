@@ -1,8 +1,9 @@
 // The tours lane (STEP 2): the MENUS tour end to end (tests/shots_menus.gd, main 8dca1cd: MenusTour.cs), run as a
-// script test runs (the app started as an automated run, its boot, then the tour under the harness's verdict). On this
-// base it runs to its end: one last line, its exit code the count of its failed checks, its PNGs (saved or skipped) in
-// the Godot tour's order and names, the parts of the lanes not on this base skipped by lane, the match card's test
-// switches off after it. It passes (no failed check, nothing skipped) once those lanes are in ([Category] marks).
+// script test runs (the app started as an automated run, its boot, then the tour under the harness's verdict). It runs
+// to its end: one last line, its exit code the count of its failed checks, its PNGs (saved or skipped) in the Godot
+// tour's order and names, a part of a lane whose hook is not set skipped by lane (MenusRules.LANES), the match card's
+// test switches off after it. It passes (no failed check, nothing skipped): on this base every lane's part is in once
+// each run's start sets the app's hooks again (AutoTour.Begin), so it carries no Needs mark.
 // LW_MENUS_STOP=lobby stops it after m02_lobby. PlayMode (the app's scenes). The unit side: MenusRulesTests.
 using System;
 using System.Collections;
@@ -23,12 +24,6 @@ namespace WolfArena.Tour.Tests
         const int TourMs = 900000;
         const int QuickLookMs = 300000;
         const string Saved = "saved ";
-
-        // The lanes whose parts the tour skips on this base (MenusRules.LANES), as [Category] marks in Needs' form (the
-        // smallui and social lanes' parts are checked since sp-fixnow R6-2: no marks of theirs).
-        const string NeedsLineup = "Needs.lineup";
-        const string NeedsMatchmake = "Needs.matchmake";
-        const string NeedsDuelnet = "Needs.duelnet";
 
         AutoTour at;
         string shots;
@@ -144,12 +139,12 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>
-        /// The tour passes: no failed check, nothing skipped. Not on this base: the lanes whose parts it skips
-        /// (MenusRules.LANES) are not in. (The lobby's back reaches the open SETTINGS since sp-fixnow R6-2: its own
-        /// layers are no cover for SettingsPanel.Covered; MenusRules.StrayQuit says so should a back open the quit
-        /// dialog there again.)
+        /// The tour passes: no failed check, nothing skipped. On this base the parts of MenusRules.LANES' lanes are in
+        /// (AutoTour.Begin sets the app's hooks again, which a suite before it may have reset) and the lobby's back
+        /// reaches the open SETTINGS since sp-fixnow R6-2 (its own layers are no cover for SettingsPanel.Covered;
+        /// MenusRules.StrayQuit says so should a back open the quit dialog there again): no Needs mark, so a red run
+        /// is a regression.
         /// </summary>
-        [Category(Needs.Lobby), Category(NeedsLineup), Category(NeedsMatchmake), Category(NeedsDuelnet)]
         [UnityTest, Timeout(TourMs)]
         public IEnumerator TheMenusTourPasses()
         {

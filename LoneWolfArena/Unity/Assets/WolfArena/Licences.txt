@@ -236,7 +236,7 @@ so that the Unity game computes what the Godot game computes; compiled into the 
     motion and align_y (scene/3d/cpu_particles_3d.cpp)
   - Scripts/Game/Effects/Effects.cs: Color::to_html (core/math/color.cpp), Image::set_pixel's 8-bit
     conversion and the RGBA8 mipmaps of Image::generate_mipmaps (core/io/image.cpp), a CPUParticles3D's
-    first update when it is added (CPUParticles3D::_notification, CPUParticles3D::_update_internal:
+    first update when it starts emitting (CPUParticles3D::set_emitting, CPUParticles3D::_update_internal:
     scene/3d/cpu_particles_3d.cpp)
   - Scripts/Game/Effects/EffectsRunner.cs: the order of a frame (Main::iteration, SceneTree::process),
     SceneTree::process_timers, SceneTree::process_tweens, the Timer's countdown (Timer::_notification),

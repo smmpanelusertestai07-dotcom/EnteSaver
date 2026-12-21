@@ -1,7 +1,7 @@
 // The Node host's WebSocket server side (src/node/ws.js, RFC 6455) over a stand-in for the socket
 // node:http upgraded: the handshake, a phone's masked frames (whole, in fragments, split across
-// reads), ping and pong, the close handshake both ways, every protocol error with its close code,
-// the size limit and a phone that does not read.
+// reads), ping and pong (at most MAX_PINGS_PER_S pings a second), the close handshake both ways,
+// every protocol error with its close code, the size limit and a phone that does not read.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
@@ -196,6 +196,56 @@ test('a message in more than MAX_FRAMES frames fails with 1009, empty ones count
     assert.ok(most <= WS.MAX_FRAMES, `kept ${most} frames`);
     s.wire.emit('data', frame(0x2, [9]));
     assert.equal(s.got.length, 0, 'nothing read after');
+  }
+});
+
+test('pings: at most MAX_PINGS_PER_S in a second are answered; one more fails the socket with 1008', () => {
+  const realNow = Date.now;
+  let t = 1_000_000;
+  Date.now = () => t;
+  try {
+    const N = WS.MAX_PINGS_PER_S;
+    assert.equal(N, 8);
+    const pings = (n) => Buffer.concat(Array.from({ length: n }, (_, i) => frame(0x9, [i])));
+    // N in one second: each answered with its bytes; N more in the next second too; messages go on
+    const ok = open();
+    ok.wire.emit('data', pings(N));
+    assert.deepEqual(ok.wire.frames().map((f) => [f.op, [...f.payload]]), Array.from({ length: N }, (_, i) => [0xa, [i]]));
+    t += 999;
+    ok.wire.emit('data', frame(0x2, [1]));
+    t += 1;
+    ok.wire.emit('data', pings(N));
+    ok.wire.emit('data', frame(0x2, [2]));
+    assert.deepEqual([ok.wire.frames().length, ok.wire.closeCode(), ok.closed()], [2 * N, null, 0]);
+    assert.deepEqual(ok.got.map((m) => [...m.data]), [[1], [2]]);
+    // N + 1 in one read: N pongs, then the close (1008); nothing after it is read or answered
+    const flood = open();
+    flood.wire.emit('data', Buffer.concat([pings(N + 1), frame(0x2, [9]), frame(0x9, [])]));
+    assert.deepEqual(flood.wire.frames().map((f) => f.op), [...new Array(N).fill(0xa), 0x8]);
+    assert.deepEqual([flood.wire.closeCode(), flood.closed(), flood.wire.writableEnded, flood.got.length], [1008, 1, true, 0]);
+    // the one more at the second's last ms, a ping a read
+    const late = open();
+    for (let i = 0; i < N; i++) late.wire.emit('data', frame(0x9, []));
+    t += 999;
+    late.wire.emit('data', frame(0x9, []));
+    assert.deepEqual([late.wire.closeCode(), late.closed()], [1008, 1]);
+    // the number from the limits given, MAX_PINGS_PER_S's default when they have none
+    const two = open({ ...WS, MAX_PINGS_PER_S: 2 });
+    two.wire.emit('data', pings(3));
+    assert.deepEqual([two.wire.frames().map((f) => f.op), two.wire.closeCode()], [[0xa, 0xa, 0x8], 1008]);
+    const { MAX_PINGS_PER_S, ...none } = WS;
+    const dflt = open(none);
+    dflt.wire.emit('data', pings(N));
+    assert.equal(dflt.wire.closeCode(), null);
+    dflt.wire.emit('data', frame(0x9, []));
+    assert.equal(dflt.wire.closeCode(), 1008);
+    // a pong from the phone is not a ping: never answered, never counted
+    const pongs = open();
+    pongs.wire.emit('data', Buffer.concat(Array.from({ length: 3 * N }, () => frame(0xa, []))));
+    pongs.wire.emit('data', pings(N));
+    assert.deepEqual([pongs.wire.frames().length, pongs.wire.closeCode()], [N, null]);
+  } finally {
+    Date.now = realNow;
   }
 });
 

@@ -3,7 +3,9 @@
 // _poll_tcp, _on_frame), the room's transport (_room_send, _leave_room), the frame loop (_process) and the address
 // checks of a match (address_towards, _dropped_out). The match itself is Cloud's own code (Cloud.MatchRoom.cs: the
 // handshake, states, events, pings, chat, voice; Cloud.Connection.cs: _tick_room, _check_away; Cloud.RoomCrypto.cs:
-// end_session) on the Lan's Cloud.
+// end_session) on the Lan's Cloud. The 21 Dec LAN fixes, from main's lan.gd: the host's ACCEPT (_poll_server's asking
+// slot and "wait", _poll_asking, _end_ask, answer_guest, beaconing; _on_frame's "wait" and the first "ok" only) and the
+// send queue (_send_frame, _drain, _queue_clear, _poll_tcp's MAX_QUEUE: put_partial_data, never a write that waits).
 // THE C# DIFFERENCES:
 //   - lan.gd's overrides of Cloud: _room_send and _leave_room are the Lan's IRoomTransport (its Cloud's RoomTransport:
 //     Cloud's RoomSend and LeaveRoom hand them over), so Cloud's code reaches them wherever Godot's does (_tick_room's
@@ -18,11 +20,11 @@
 //     changes only in poll(); a test's on loopback and ephemeral ports).
 //   - A PackedByteArray is a byte[] (append_array and slice make new ones, as Godot's copy on write does; an empty
 //     slice is the one empty array, Array.Empty: nothing writes into these arrays).
-//   - _on_frame: a "t" that is no String and not null: Godot's == with "ok" is a script error that stops _on_frame
-//     there, so nothing happens; here nothing happens either (a type check).
+//   - asking is a LanAsking (null: none; Godot's {} is empty), last_ask a GDict as Godot's.
+//   - _drain's put_partial_data takes the offset of the bytes still to send (Godot sends a slice: a new array).
 // PER FRAME: _poll_server walks its pending connections only while there are some (Godot makes `keep` every frame);
 // _poll_tcp allocates only for bytes that came (as Godot's arrays do: a frame that empties the buffer leaves the one
-// empty array); _process allocates nothing else.
+// empty array); _drain makes nothing (a frame sent in parts goes on from its offset); _process allocates nothing else.
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -52,8 +54,10 @@ namespace WolfArena.Net.Protocol
             }
             Tcp.SetNoDelay(true);
             Rxb = Array.Empty<byte>();
-            OutQ.Clear();
+            QueueClear();
             Ok = false;
+            WaitingAccept = false;
+            RefusedBy = "";
             PeerIp = GV.Str(h["ip"]);
             SendFrame(GStr.Utf8(GodotJson.Stringify((GDict)made[0])));
             Cloud.IsHost = false;
@@ -70,8 +74,10 @@ namespace WolfArena.Net.Protocol
         // ---------------------------------------------------------------- the connection (lan.gd 428-570)
 
         /// (_poll_server) HOST: the connections that came (MAX_PENDING at most, none while paired), each read until its
-        /// "pair" message is whole (PAIR_WAIT_MS at most): a pairing check_pair takes is answered "ok" and enters the
-        /// room, any other "no" with why.
+        /// "pair" message is whole (PAIR_WAIT_MS at most): a pairing check_pair takes is not let in yet (the 21 Dec LAN
+        /// fixes, as main's lan.gd): it takes the one asking slot (Asking) and is told to wait ("wait") for this player's
+        /// ACCEPT (AnswerGuest); a try within WRONG_GAP_MS of the last one checked waits for its turn ("later"); any
+        /// other is answered "no" with why.
         internal void PollServer(long now)
         {
             if (Server == null)
@@ -89,6 +95,7 @@ namespace WolfArena.Net.Protocol
                 c.SetNoDelay(true);
                 Pending.Add(new LanPending { Tcp = c, Rx = Array.Empty<byte>(), T = now });
             }
+            PollAsking(now);
             if (Pending.Count == 0)
                 return;                              // (nothing to keep: no new list a frame)
             var keep = new List<LanPending>();
@@ -125,50 +132,153 @@ namespace WolfArena.Net.Protocol
                     keep.Add(c);
                     continue;
                 }
-                object v = GodotJson.ParseString(GStr.FromUtf8(Slice(rx, 2, 2 + size)));
-                GDict r = v is GDict d ? CheckPair(d) : Refused("bad");
-                if (!GV.Truthy(r["ok"]) || Cloud.Room != "")
+                GDict r = CheckPairFrame(Slice(rx, 2, 2 + size), now);     // (read quietly: the 21 Dec LAN fixes, main's read_json)
+                if (GV.Str(r.Get("why", "")) == "later")
+                {
+                    keep.Add(c);                     // (one try a second: this one is checked once the gap is over)
+                    continue;
+                }
+                if (!GV.Truthy(r["ok"]))
                 {
                     FrameTo(tcp, new GDict { ["t"] = "no", ["why"] = GV.Str(r.Get("why", "busy")) });
                     tcp.GetData(tcp.GetAvailableBytes());      // (unread bytes would make the close a reset that loses the answer)
                     tcp.DisconnectFromHost();
                     continue;
                 }
-                Tcp = tcp;
-                PeerIp = tcp.GetConnectedHost();
-                Rxb = Slice(rx, 2 + size, rx.Length);
-                OutQ.Clear();
-                FrameTo(tcp, new GDict { ["t"] = "ok" });
-                Ok = true;
-                Cloud.IsHost = true;
-                Cloud.SessionRules = new GDict();
-                var who = (GDict)r["who"];
-                var keys = (List<object>)r["keys"];
-                Cloud.EnterRoom(new GDict
-                {
-                    ["id"] = who["id"], ["name"] = who["name"], ["bundle"] = who["bundle"], ["room"] = "lan", ["aes"] = keys[0],
-                    ["mac"] = keys[1],
-                });
-                Cloud.AcceptMs = now;
+                // Checked out: the guest waits ("wait") for this player's ACCEPT, in the one asking slot.
+                Asking = new LanAsking(tcp, Slice(rx, 2 + size, rx.Length), (GDict)r["who"], (List<object>)r["keys"], now);
+                FrameTo(tcp, new GDict { ["t"] = "wait" });
+                AskChanged?.Invoke();
             }
             Pending = keep;
         }
 
-        /// (_send_frame) Bytes to the other phone as one frame (MAX_MESSAGE at most): at once while connected, else
-        /// when the connection opens.
-        internal void SendFrame(byte[] b)
+        /// (_poll_asking) HOST: the guest asking keeps its connection until this player answers, up to ACCEPT_WAIT_MS
+        /// ("slow" after it), past PAIR_WAIT_MS; one that closes it (CANCEL, gone) frees the slot.
+        internal void PollAsking(long now)
         {
-            if (Tcp == null || b.Length > Cloud.MAX_MESSAGE)
+            if (Asking == null)
                 return;
-            byte[] f = Frame(b);
-            if (Tcp.GetStatus() == TcpStatus.Connected)
-                Tcp.PutData(f);
-            else
-                OutQ.Add(f);
+            ITcpPeer tcp = Asking.Tcp;
+            tcp.Poll();
+            if (tcp.GetStatus() != TcpStatus.Connected)
+            {
+                EndAsk("");
+                return;
+            }
+            int avail = tcp.GetAvailableBytes();
+            if (avail > 0)
+            {
+                Asking.Rx = Appended(Asking.Rx, tcp.GetData(Math.Min(avail, (int)Cloud.MAX_MESSAGE)));
+                if (Asking.Rx.Length > Cloud.MAX_MESSAGE + 2)
+                {
+                    EndAsk("busy");                  // (a guest says nothing until it is let in)
+                    return;
+                }
+            }
+            if (now - Asking.T > ACCEPT_WAIT_MS)
+                EndAsk("slow");
         }
 
-        /// (_poll_tcp) The connection to the other phone: its frames, in order. A connection that closed: the other
-        /// phone left (or, its address gone, this one dropped out), or the pairing in progress is gone.
+        /// (_end_ask) HOST: the ask is over without a match: the guest is told why ("declined", "slow", "busy"; nothing
+        /// when it went away itself, LastAsk says "gone") and its connection closes; the slot is free again (and the
+        /// beacon back on).
+        internal void EndAsk(string why)
+        {
+            LanAsking a = Asking;
+            Asking = null;
+            ITcpPeer tcp = a.Tcp;
+            if (why != "" && tcp.GetStatus() == TcpStatus.Connected)
+            {
+                FrameTo(tcp, new GDict { ["t"] = "no", ["why"] = why });
+                tcp.GetData(tcp.GetAvailableBytes());          // (as PollServer: the answer must arrive)
+            }
+            tcp.DisconnectFromHost();
+            LastAsk = new GDict { ["name"] = GV.Str(a.Who.Get("name", "")), ["why"] = why != "" ? why : "gone" };
+            AskChanged?.Invoke();
+        }
+
+        /// (answer_guest) HOST: this player's answer to the guest asking (the ACCEPT prompt). ACCEPT lets it in ("ok": the
+        /// room starts as a pairing did at once before ACCEPT); NO tells it "declined" and closes.
+        public void AnswerGuest(bool accept)
+        {
+            if (Asking == null)
+                return;
+            LanAsking a = Asking;
+            GDict who = a.Who;
+            if (!accept || Role != "host" || Cloud.Room != "" || Cloud.InSession || game.IsBlocked(GV.Str(who.Get("id", ""))))
+            {
+                EndAsk(!accept ? "declined" : "busy");
+                return;
+            }
+            Asking = null;
+            Tcp = a.Tcp;
+            PeerIp = Tcp.GetConnectedHost();
+            Rxb = a.Rx;
+            QueueClear();
+            SendFrame(GStr.Utf8(GodotJson.Stringify(new GDict { ["t"] = "ok" })));
+            Ok = true;
+            Cloud.IsHost = true;
+            Cloud.SessionRules = new GDict();
+            Cloud.EnterRoom(new GDict
+            {
+                ["id"] = who["id"], ["name"] = who["name"], ["bundle"] = who["bundle"], ["room"] = "lan", ["aes"] = a.Keys[0],
+                ["mac"] = a.Keys[1],
+            });
+            Cloud.AcceptMs = clock.TicksMs;
+            LastAsk = new GDict { ["name"] = GV.Str(who["name"]), ["why"] = "ok" };
+            AskChanged?.Invoke();
+        }
+
+        /// (beaconing) HOST says it is there (its beacon, its answer to a seek): not while it is paired or a guest asks
+        /// its player.
+        public bool Beaconing() => Role == "host" && Tcp == null && Asking == null;
+
+        /// (_send_frame) Bytes to the other phone as one frame (MAX_MESSAGE at most), queued and sent as the connection
+        /// takes them (Drain). The 21 Dec LAN fixes, as main's lan.gd: over MAX_QUEUE waiting nothing more piles up
+        /// (PollTcp ends the connection).
+        internal void SendFrame(byte[] b)
+        {
+            if (Tcp == null || b.Length > Cloud.MAX_MESSAGE || OutQBytes > MAX_QUEUE)
+                return;
+            byte[] f = Frame(b);
+            OutQ.Add(f);
+            OutQBytes += f.Length;
+            Drain();
+        }
+
+        /// (_drain) Sends what the connection takes now and never waits (a write that waited would hold the game until
+        /// the other phone took every byte: one that stops reading would freeze this one). The rest waits in OutQ for
+        /// the next frame; more than MAX_QUEUE waiting: PollTcp ends it as connection lost.
+        internal void Drain()
+        {
+            if (Tcp == null || Tcp.GetStatus() != TcpStatus.Connected || OutQBytes > MAX_QUEUE)
+                return;
+            while (OutQ.Count > 0)
+            {
+                byte[] f = OutQ[0];
+                int sent = Tcp.PutPartialData(f, OutQOff, out int took) == 0 ? took : 0;
+                OutQOff += sent;
+                OutQBytes -= sent;
+                if (OutQOff < f.Length)
+                    return;                          // (the connection takes no more now)
+                OutQ.RemoveAt(0);
+                OutQOff = 0;
+            }
+        }
+
+        /// (_queue_clear)
+        internal void QueueClear()
+        {
+            OutQ.Clear();
+            OutQOff = 0;
+            OutQBytes = 0;
+        }
+
+        /// (_poll_tcp) The connection to the other phone: what waits to go out, then its frames, in order. A connection
+        /// that closed: the other phone left (or, its address gone, this one dropped out), or the pairing in progress is
+        /// gone; one the other phone stopped taking from (more than MAX_QUEUE waiting: it froze, or went away without a
+        /// word) is closed here and ends the match as connection lost.
         internal void PollTcp()
         {
             if (Tcp == null)
@@ -177,12 +287,17 @@ namespace WolfArena.Net.Protocol
             TcpStatus st = Tcp.GetStatus();
             if (st == TcpStatus.Connecting)
                 return;
-            if (st != TcpStatus.Connected)
+            bool choked = st == TcpStatus.Connected && OutQBytes > MAX_QUEUE;
+            if (st != TcpStatus.Connected || choked)
             {
+                // Closed, or the other phone stopped taking what this one sends: the frames would only pile up.
+                if (choked)
+                    Tcp.DisconnectFromHost();
                 Tcp = null;
+                QueueClear();
                 Cloud.Status = "offline";
                 if (Cloud.InSession)
-                    Cloud.EndSession(DroppedOut() ? "connection lost" : "left");     // else the other phone closed it
+                    Cloud.EndSession(choked || DroppedOut() ? "connection lost" : "left");     // else the other phone closed it
                 else if (Cloud.Room != "")
                 {
                     LeaveRoom();
@@ -191,12 +306,7 @@ namespace WolfArena.Net.Protocol
                 return;
             }
             Cloud.Status = "online";
-            if (OutQ.Count > 0)
-            {
-                foreach (byte[] f in OutQ)
-                    Tcp.PutData(f);
-                OutQ.Clear();
-            }
+            Drain();
             int avail = Tcp.GetAvailableBytes();
             if (avail > 0)
                 Rxb = Appended(Rxb, Tcp.GetData(Math.Min(avail, 1 << 16)));
@@ -222,8 +332,11 @@ namespace WolfArena.Net.Protocol
             }
         }
 
-        /// (_on_frame) One frame from the other phone: a room message (version byte 1), or the host's answer to this
-        /// phone's pairing ({"t": "ok"} or {"t": "no", "why"}).
+        /// (_on_frame) One frame from the other phone: a room message (version byte 1), or (the guest) the host's plain
+        /// answer to the pairing: "wait" (its player is asked: wait up to ACCEPT_WAIT_MS and a little, not JOIN_TIMEOUT_MS),
+        /// "ok" (let in: the room handshake then has JOIN_TIMEOUT_MS) or "no" with why. Only the first "wait" and the
+        /// first "ok" count, so a host cannot keep this phone waiting by saying them again (the 21 Dec LAN fixes, as
+        /// main's lan.gd).
         internal void OnFrame(byte[] f)
         {
             if (f[0] == 1)
@@ -232,20 +345,36 @@ namespace WolfArena.Net.Protocol
                     Cloud.OnRoom(f);
                 return;
             }
-            if (Cloud.IsHost || f[0] != 0x7B)
+            if (Cloud.IsHost || f[0] != 0x7B || Cloud.InSession)
                 return;
-            if (!(GodotJson.ParseString(GStr.FromUtf8(f)) is GDict v))
-                return;
-            object t = v.Get("t");
-            if (!(t is string kind))
-                return;                      // (null is neither; another type: Godot's == with a String stops _on_frame)
+            GDict v = ReadJson(f);                   // (read quietly: the 21 Dec LAN fixes, main's read_json)
+            string kind = Kind(v);                   // ("" for a "t" that is no text: nothing happens)
             if (kind == "ok")
-                Ok = true;
-            else if (kind == "no" && !Cloud.InSession)
             {
-                string why = GV.Str(v.Get("why", "busy"));
+                if (!Ok)
+                {
+                    Ok = true;
+                    WaitingAccept = false;
+                    if (Cloud.AcceptMs > 0)
+                        Cloud.AcceptMs = clock.TicksMs;
+                }
+            }
+            else if (kind == "wait")
+            {
+                if (!Ok && Cloud.Room != "" && !WaitingAccept)
+                {
+                    WaitingAccept = true;
+                    Cloud.AcceptMs = clock.TicksMs + ACCEPT_WAIT_MS + 5000 - Cloud.JOIN_TIMEOUT_MS;     // (Cloud's _tick_room's wait)
+                }
+            }
+            else if (kind == "no")
+            {
+                string why = v.Get("why") is string w ? w : "busy";
+                RefusedBy = GV.Str(Cloud.Opponent.Get("name", ""));
                 LeaveRoom();
-                PairFailed?.Invoke(why == "code" || why == "busy" ? why : "busy");
+                // (any other reason reads as "busy"; "locked" is Unity only: Tools/ported_from/unity_only.txt)
+                bool known = why == "code" || why == "busy" || why == "declined" || why == "slow" || why == "locked";
+                PairFailed?.Invoke(known ? why : "busy");
             }
         }
 
@@ -269,9 +398,10 @@ namespace WolfArena.Net.Protocol
                 Tcp = null;
             }
             Rxb = Array.Empty<byte>();
-            OutQ.Clear();
+            QueueClear();
             MyIp = "";
             Ok = false;
+            WaitingAccept = false;
             Cloud.Status = "offline";
         }
 
@@ -290,7 +420,7 @@ namespace WolfArena.Net.Protocol
                 string w = Want;
                 Want = "";
                 if (!(w == "host" ? Host() : Seek()))
-                    PairFailed?.Invoke("gone");
+                    PairFailed?.Invoke("port");      // (Unity only: main says "gone", THE OTHER PHONE WENT AWAY)
                 CodeChanged?.Invoke();
             }
             PollUdp(delta, now);
@@ -300,7 +430,12 @@ namespace WolfArena.Net.Protocol
                 return;
             Cloud.PongBudget = Math.Min(Cloud.PongBudget + delta, 3.0);
             Cloud.TickRoom(delta, now);
-            if (Cloud.InSession && now - Cloud.LastHeard > Cloud.SILENCE_MS)
+            // (the other phone said it was loading LOAD_STALL_MS + SILENCE_MS ago at most: its arena's first frames
+            // may stall a while longer. The 21 Dec LAN fixes: cloud.gd's own wait, which its _process has and this
+            // Cloud never runs, Process standing in for it.)
+            long waitMs = Cloud.SILENCE_MS
+                + (now - Cloud.PeerKaMs < Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS ? Cloud.LOAD_STALL_MS : 0);
+            if (Cloud.InSession && now - Cloud.LastHeard > waitMs)
                 Cloud.EndSession("left");
             if (Cloud.InSession)
             {

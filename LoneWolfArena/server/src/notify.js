@@ -68,6 +68,7 @@ export const KINDS = Object.freeze({
   moved_away: ['Account moved', 'Your recovery code was used on another phone and your coins moved there. Not you? Contact us.', '', true],
   coins_add: ['Coins added', 'The team added {n} coins to your wallet.', 'coins', true],
   coins_minus: ['Coins taken back', 'The team took {n} coins from your wallet.', 'coins', true],
+  diamonds_minus: ['Diamonds taken back', 'The team took {n} diamonds from your WINNING wallet.', 'tx', true],
   bonus_all: ['Coins from the team', 'The team gave every player {n} coins.', 'coins', false],
 });
 
@@ -169,8 +170,9 @@ export async function notesRead(cx) {
   return ok({ unread: inboxOf(r[1].results[0]).unread }, cx.now);
 }
 
-// IST day and hour of a moment.
-export const istDay = (ms) => new Date(ms + IST_OFFSET).toISOString().slice(0, 10);
+// The IST day of a moment as text ('YYYY-MM-DD': push_runs.cleaned_day) and its IST hour. (util.js
+// istDay is the day's number: another value, so another name.)
+export const istDayText = (ms) => new Date(ms + IST_OFFSET).toISOString().slice(0, 10);
 export const istHour = (ms) => new Date(ms + IST_OFFSET).getUTCHours();
 
 // THE NOTES CRON (NOTES_CRON; index.js scheduled): alerts nobody sent in DORMANT_DROP_MS are given up
@@ -194,7 +196,7 @@ export async function sweepNotes(env, now) {
   }
   const r0 = await db.prepare('UPDATE notes SET push = 4 WHERE push = 0 AND next_at < ?1').bind(now - DORMANT_DROP_MS).run();
   out.expired = r0.meta.changes ?? 0;
-  const day = istDay(now);
+  const day = istDayText(now);
   if (istHour(now) < CLEAN_HOUR_IST || runs?.cleaned_day === day) return out;
   const page = `LIMIT ${CLEAN_PAGE}`;
   const gone = (t, col) => `DELETE FROM ${t} WHERE rowid IN (SELECT x.rowid FROM ${t} x WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = x.${col}) ${page})`;

@@ -15,6 +15,8 @@ export const MONEY_TESTS = Object.freeze([
   'test/withdraw.test.mjs', 'test/withdraw_auto.test.mjs', 'test/settle.test.mjs', 'test/rooms_auto.test.mjs', 'test/wallet.test.mjs',
   'test/bought.test.mjs', 'test/bonus.test.mjs', 'test/orders_by_hand.test.mjs', 'test/owner_rules.test.mjs', 'test/lobby.test.mjs',
   'test/match.test.mjs',
+  'admin/test/withdrawals.test.mjs', 'admin/test/users.test.mjs', 'admin/test/bonus.test.mjs', 'admin/test/rooms.test.mjs',
+  'admin/test/credit_order.test.mjs', 'admin/test/books.test.mjs', 'admin/test/mint.test.mjs', 'admin/test/notify_hooks.test.mjs',
 ]);
 
 for (const mode of ['on', 'gone']) {

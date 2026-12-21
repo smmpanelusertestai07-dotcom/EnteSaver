@@ -26,8 +26,9 @@ namespace WolfArena.UI
     /// While LONE WOLF searches, the search tab hangs from the top centre over everything the lobby opens (SearchTab,
     /// followed every frame: FollowSearch); a group's member follows its leader's mode (OnGroupChanged).
     /// The group's line-up and its name plates are Lobby.Lineup.cs (with App's LobbyStage.Lineup.cs), the chat strip over
-    /// the bottom bar and ADD on the right edge Lobby.Chat.cs. Not here yet (the lobby lane's next steps, or other lanes'):
-    /// the social panel and its arrow tab, the room tab over the screen, the voice pill.
+    /// the bottom bar and ADD on the right edge Lobby.Chat.cs, the room tab over the screen RoomTab (on the search tab's
+    /// layer). The social panel with its arrow tab and the voice pill are the social screens' over this lobby
+    /// (SocialLobby: SocialPanel, VoiceButtons.LobbyPill).
     /// </summary>
     public sealed partial class Lobby : VisualElement
     {

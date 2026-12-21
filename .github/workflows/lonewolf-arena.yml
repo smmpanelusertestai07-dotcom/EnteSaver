@@ -111,25 +111,16 @@ jobs:
           LW_KEY_PASS=cipass123 tools/apk_config_changes.sh build/LoneWolfArena.apk "$RUNNER_TEMP/ci.keystore" ci "${bt%/}"
           ls -la build
 
-      - name: Check the APK's permissions
+      - name: Check the APK's permissions and backup rules
         working-directory: LoneWolfArena
         run: |
-          # Only vibration, INTERNET and the network state (the online 1 vs 1), the Wi-Fi state and
-          # multicast (PLAY WITHOUT INTERNET finds the other phone on the local network, scripts/lan.gd),
-          # the microphone (RECORD_AUDIO: push-to-talk voice, asked for only when VOICE CHAT is turned
-          # on) plus the androidx receiver permission the engine's manifest brings; anything else
-          # (location, ...) fails the run. tools/build_apk.sh checks release builds against the same list.
-          AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | sort -V | tail -1 || true)"
-          [ -n "$AAPT" ] || AAPT="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
-          BADGING="$("$AAPT" dump badging build/LoneWolfArena.apk)"
-          grep -E "^package:|uses-permission|uses-feature" <<< "$BADGING" || true
-          PERMS="$(grep -oE "uses-permission: name='[^']+'" <<< "$BADGING" | sed "s/.*name='//; s/'\$//" | sort -u || true)"
-          [ -n "$PERMS" ] || { echo "::error::no permissions read from the APK"; exit 1; }
-          EXTRA="$(grep -vxE "android\.permission\.(VIBRATE|INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE|RECORD_AUDIO)|.*\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" <<< "$PERMS" || true)"
-          if [ -n "$EXTRA" ]; then
-            echo "::error::the APK requests unexpected permissions: $EXTRA"
-            exit 1
-          fi
+          # tools/qa/check_manifest.py, the check tools/build_apk.sh runs on a release build: only the
+          # permissions in tools/permissions.txt (vibration, INTERNET and the network state for the online
+          # 1 vs 1, the Wi-Fi state and multicast for PLAY WITHOUT INTERNET, scripts/lan.gd, the microphone
+          # for push-to-talk voice, asked for only when VOICE CHAT is turned on), not debuggable, no backup,
+          # and the backup rules that keep every game file on the phone; anything else (location, ...)
+          # fails the run. It reads the APK with the newest aapt2 in $ANDROID_HOME/build-tools.
+          python3 tools/qa/check_manifest.py apk build/LoneWolfArena.apk
 
       - name: Enable KVM for the emulator
         run: |
@@ -211,6 +202,51 @@ jobs:
 
       - name: Test
         run: npm test
+
+  # The Unity port's checks that need no Unity Editor and no Unity licence: the same
+  # LoneWolfArena/Unity/Tools/ci_unity_free.sh as on a lane's machine (check_project.py, every
+  # engine-free NUnit test twice, as the runner is and under de-DE, and the Unity tools' own tests
+  # with stand-ins). EditMode, PlayMode and the Unity APK need a licensed Unity: not here.
+  # On Ubuntu 24.04 (glibc 2.39), as the lanes' machines: the port's angles call the C library's
+  # atan2f as Godot's do, and Unity/Goldens/Core holds what Godot gives there; ubuntu-26.04's atan2f
+  # rounds some of them to the next float (GVecTests' angle, angle_to and signed_angle_to rows).
+  # When the lanes move to a newer Ubuntu, remake the goldens there (make_core.gd) and move this too.
+  unity_free:
+    if: github.event_name != 'workflow_dispatch' || inputs.reference_app == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # In a folder of its own, so the tests build and run with the .NET 8 SDK alone, as on a
+      # lane's machine, and not with a newer SDK the runner also has.
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v5
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: "8.0.x"
+
+      # Some Net.Protocol and Server tests start the server's code beside them with node (the
+      # local match stack, Unity/Goldens/Match/local_match.mjs, and the WA1 check): node:sqlite
+      # with no flag, so Node 22.13 or newer, and no npm install. Without node they are ignored.
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      # Tools/test_uwrun.sh runs uwrun.sh, which copies the project into its slots with rsync.
+      - name: rsync for the uwrun test
+        run: command -v rsync || { sudo apt-get update -qq && sudo apt-get install -y -qq rsync > /dev/null; }
+
+      - name: Unity-free checks (check_project, the dotnet tests in two cultures, the tools' own tests)
+        run: bash LoneWolfArena/Unity/Tools/ci_unity_free.sh
 
   # Manual runs only: a private look at a reference app on the emulator (screens and log, see
   # LoneWolfArena/tools/ci/reference_probe.sh). The app comes from a public APK mirror through

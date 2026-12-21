@@ -1,15 +1,16 @@
 // sp-e2e lane, tests only: Assets/WolfArena/Tests/Net.Protocol/Social/CloudAppsTests.cs (NUnit; dotnet and Unity).
 // Net.Protocol/Cloud/Cloud.Apps.cs, MIXED APPS IN ONE GROUP: phones of this port and a phone of the Godot game (a Cloud
-// whose group messages say no "app": SaysApp off, as the Godot game 1.14.x sends them) in one relay group (MemRelay, as
-// CloudGroupCodeTests), and in a custom room (the room's join as CloudRoomsUnitTests.RoomSigned_MenusUnit makes it):
+// whose group messages say no "app": AppsHeard.Says off, as the Godot game 1.14.x sends them) in one relay group
+// (MemRelay, as CloudGroupCodeTests), and in a custom room (the room's join as CloudRoomsUnitTests.RoomSigned_MenusUnit
+// makes it):
 // - two phones of this port: every message says "app": "unity" inside what the leader signs (the member checks the
 //   leader's signature and stays), each writes the other down as this port's, nobody is refused;
 // - a member of the Godot game: the leader writes it down as another app's and names it (OtherAppMember: what its
 //   START refuses with, LobbyOnline); that member's phone stays (its leader is this port's);
 // - a leader of the Godot game: this port's member leaves at its first roster ("gleave": the leader drops it), with the
-//   notice that names the leader (GroupNotice, OTHER_APP_LEADER);
+//   notice that names the leader (AppsHeard.Notice, GroupApps.OTHER_APP_LEADER);
 // - a room host of the Godot game: this port's player leaves the room ("gleave", then the room's notice
-//   ROOM_OTHER_APP), a host of this port keeps it;
+//   GroupApps.ROOM_OTHER_APP), a host of this port keeps it;
 // - the table's rules: a member never heard is not refused, one heard again as this port's is no longer, the table goes
 //   with its group.
 // Not [Category("Golden")]: Unity-only behaviour, no Godot values.
@@ -96,42 +97,42 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.AppOf(a.Id), Is.True, "B heard its leader as this port's (the rosters)");
             Assert.That(a.C.OtherAppMember(), Is.EqualTo(""), "nobody to refuse START for");
             Assert.That(b.C.OtherAppMember(), Is.EqualTo(""));
-            Assert.That(b.C.GroupNotice, Is.EqualTo(""));
-            Assert.That(a.C.GroupNotice, Is.EqualTo(""));
+            Assert.That(b.C.AppsHeard.Notice, Is.EqualTo(""));
+            Assert.That(a.C.AppsHeard.Notice, Is.EqualTo(""));
         }
 
         [Test]
         public void AMemberOfTheGodotGame_TheLeaderNamesIt_AndThatMemberStays()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
-            b.C.SaysApp = false;                            // (B plays the Godot game: its messages say no "app")
+            b.C.AppsHeard.Says = false;                     // (B plays the Godot game: its messages say no "app")
             Invite(r, a, b);
             r.Until(() => InGroupOf(b, a) && Members(a.C) == 2, 0.016, 400);
             r.Run(Cloud.GROUP_SLOW_BEAT_S + 1.0);
 
             Assert.That(a.C.AppOf(b.Id), Is.False, "the leader heard B without the marker");
             Assert.That(a.C.OtherAppMember(), Is.EqualTo("JOINB"), "the leader's START names B (LobbyOnline refuses with it)");
-            Assert.That(GStr.Format(Cloud.OTHER_APP_MEMBER, a.C.OtherAppMember()), Is.EqualTo(
+            Assert.That(GStr.Format(GroupApps.OTHER_APP_MEMBER, a.C.OtherAppMember()), Is.EqualTo(
                 "JOINB plays another version of the game: the match cannot start. Ask them to install the latest update, then press START again."));
             Assert.That(InGroupOf(b, a) && Members(a.C) == 2, Is.True, "B's phone stays: its leader is this port's (a Godot phone would too)");
             Assert.That(b.C.AppOf(a.Id), Is.True);
-            Assert.That(b.C.GroupNotice, Is.EqualTo(""));
+            Assert.That(b.C.AppsHeard.Notice, Is.EqualTo(""));
         }
 
         [Test]
         public void ALeaderOfTheGodotGame_ThisPortsMemberLeavesAtItsFirstRoster_WithTheNotice()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
-            a.C.SaysApp = false;                            // (A plays the Godot game and leads)
+            a.C.AppsHeard.Says = false;                     // (A plays the Godot game and leads)
             int changed = 0;
             b.C.GroupChanged += () => changed++;
             Invite(r, a, b);
             Assert.That(b.C.Group.IsEmpty(), Is.False, "B took the invite: in A's group, joining");
-            r.Until(() => b.C.GroupNotice != "", 0.016, 400);
+            r.Until(() => b.C.AppsHeard.Notice != "", 0.016, 400);
 
             Assert.That(b.C.Group.IsEmpty(), Is.True, "B left the group at A's first roster");
             Assert.That(b.C.InGroup(), Is.False);
-            Assert.That(b.C.GroupNotice, Is.EqualTo(
+            Assert.That(b.C.AppsHeard.Notice, Is.EqualTo(
                 "Your group's leader LEADA plays another version of the game, so you left the group. Ask them to install the latest update."));
             Assert.That(changed, Is.GreaterThanOrEqualTo(1), "group_changed: the lobby redraws the TEAM box");
             r.Until(() => !a.C.InGroup(), 0.016, 200);          // (dropped; then a group of one closes at its next tick)
@@ -163,7 +164,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             c.HeardApp("a", false);
             Assert.That(c.OtherAppMember(), Is.EqualTo(""), "this phone is never its own other app");
             c.HeardApp("c", false);
-            Assert.That(c.OtherAppMember(), Is.EqualTo(Cloud.APP_SOMEONE), "a member without a name");
+            Assert.That(c.OtherAppMember(), Is.EqualTo(GroupApps.APP_SOMEONE), "a member without a name");
             c.HeardApp("b", false);
             Assert.That(c.OtherAppMember(), Is.EqualTo("PLAYER B"), "the first in the roster's order");
             c.HeardApp("b", true);
@@ -172,10 +173,10 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(c.AppOf("b"), Is.True);
             c.Group = new GDict { { "gid", "g2" }, { "leader", "a" }, { "members", new List<object> { new GDict { { "id", "b" }, { "name", "B" } } } } };
             Assert.That(c.AppOf("b"), Is.Null, "a new group: a new table");
-            Assert.That(Cloud.IsUnityApp(new GDict { { "app", "unity" } }), Is.True);
-            Assert.That(Cloud.IsUnityApp(new GDict { { "app", "UNITY" } }), Is.False, "the marker as it is sent, nothing else");
-            Assert.That(Cloud.IsUnityApp(new GDict { { "app", 1L } }), Is.False);
-            Assert.That(Cloud.IsUnityApp(new GDict()), Is.False);
+            Assert.That(GroupApps.IsUnityApp(new GDict { { "app", "unity" } }), Is.True);
+            Assert.That(GroupApps.IsUnityApp(new GDict { { "app", "UNITY" } }), Is.False, "the marker as it is sent, nothing else");
+            Assert.That(GroupApps.IsUnityApp(new GDict { { "app", 1L } }), Is.False);
+            Assert.That(GroupApps.IsUnityApp(new GDict()), Is.False);
         }
 
         // ---------------------------------------------------------------- a custom room
@@ -210,7 +211,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Services.Register<IClock>(clock);
             var host = new LobbyPhone(clock, 1, lobby: false);
             var guest = new LobbyPhone(clock, 2, lobby: false);
-            host.C.SaysApp = false;                         // (the host plays the Godot game)
+            host.C.AppsHeard.Says = false;                  // (the host plays the Godot game)
             byte[] roster = RoomOfTwo(host, guest, out string code);
             string gid = GV.Str(guest.C.Group.Get("gid", ""));
             int sentBefore = guest.Writes(R + "/g/" + gid).Count;
@@ -219,7 +220,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(guest.C.InRoom(), Is.False, "out of the room of a host of the Godot game");
             Assert.That(guest.C.Group.IsEmpty(), Is.True);
             Assert.That(guest.C.RoomNotice, Is.EqualTo("ROOM " + code + ": ITS HOST PLAYS ANOTHER VERSION"), "the room's notice");
-            Assert.That(guest.C.GroupNotice, Is.EqualTo(""), "a room says its own notice (CUSTOM ROOM), not the group's");
+            Assert.That(guest.C.AppsHeard.Notice, Is.EqualTo(""), "a room says its own notice (CUSTOM ROOM), not the group's");
             List<(bool retained, byte[] payload)> said = guest.Writes(R + "/g/" + gid);
             Assert.That(said.Count, Is.EqualTo(sentBefore + 1), "one message on the way out: its gleave");
             host.C.OnGroup(said[said.Count - 1].payload);
@@ -240,5 +241,11 @@ namespace WolfArena.Net.Protocol.Tests.Social
             host2.C.CloseRoom();
             guest2.C.CloseRoom();
         }
+    }
+    /// The group notice for the UI tests (Cloud's port field AppsHeard.Notice is internal to Net.Protocol and its tests).
+    internal static class GroupNoticeFor
+    {
+        internal static string Of(Cloud c) => c.AppsHeard.Notice;
+        internal static void Set(Cloud c, string why) => c.AppsHeard.Notice = why;
     }
 }

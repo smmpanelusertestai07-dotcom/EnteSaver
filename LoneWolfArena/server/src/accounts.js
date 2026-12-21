@@ -2,7 +2,7 @@
 // recovery.
 import { API_VERSION, DAILY_COINS, LEDGER_SHOWN, PK_MAX, START_COINS, returnCredit, testMode } from './config.js';
 import { apiLimits } from './limits.js';
-import { ACCOUNT_SQL, authHeaders, authenticate, keyFor, missingSql, readAccount, signedText, take, verifySig } from './auth.js';
+import { ACCOUNT_SQL, authHeaders, authenticate, checkAhead, keyFor, missingSql, readAccount, signedText, take, verifySig } from './auth.js';
 import { invitesStatement, card } from './challenges.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { ipDayHash } from './iphash.js';
@@ -110,6 +110,7 @@ const ALL_ACCOUNTS = 'SELECT COUNT(*) AS n FROM accounts';
 async function createAccount(cx, h, pk, name, ver) {
   const db = cx.env.DB;
   const now = cx.now;
+  checkAhead(h.ts, now); // (its ts is the account's first last_ts: src/auth.js THE TIME AHEAD)
   const ip = cx.req.headers.get('cf-connecting-ip') || 'none';
   const ipHash = await ipDayHash(cx.env, 'accounts', ip, now);
   const recovery = newRecoveryCode();

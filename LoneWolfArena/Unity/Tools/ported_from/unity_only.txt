@@ -102,6 +102,25 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a p
   registered by App/TalkHooks.cs), so a teammate's row on the team list and the voice popup's player rows light up
   with the ids it hears; the GROUP voice's rows (voice_buttons.gd channel_players' "group" branch) come through the
   voice's IHudVoiceChannel (HudNet.Talk.cs). See the sp-talk block below.
+NEW IN UNITY, no Godot source (the LAN check of 21 Dec: MI-1, VC-RISK-01; Godot not patched): PLAY WITHOUT INTERNET's
+  mic check, and a LOCAL match's MIC tap without the permission
+  Android puts a dialog over the game when an app opens the microphone while Quick Settings' microphone access is off
+  (its permission question too, when the app has none): the game pauses behind it, and a LAN match that loads then is
+  lost after 6.5 s away (CONNECTION LOST here, OPPONENT LEFT on the other phone). Scripts/Net.Protocol/Voice/NetVoice.cs
+  (the relay lane's file, its lines marked [lan21]): StartMicCheck (HOST or JOIN with MIC not OFF, before any pairing:
+  the permission asked if it is missing, then the microphone runs MIC_CHECK_MS, 2 s, for the check alone: nothing sent
+  or shown, no NO MIC INPUT restart; away from the app it waits, then starts its time again); MicHeld (only exact
+  zeros: MIC is OFF for that LAN match, MicMode() and the static MicMode say OFF while InLocalMatch(), the saved MIC
+  MODE stays, until the player picks a MIC MODE or the match ends); CheckNote and MicNote (MIC_OFF_NOTE: "MIC ACCESS IS
+  OFF IN QUICK SETTINGS"); AskMic in a LOCAL match (InLocalMatch: Game.session in its session) asks nothing: the mic
+  OFF again and LOBBY_FIRST_NOTE ("ALLOW THE MIC IN THE LOBBY FIRST"; after "don't ask again", the refusal's note as
+  out of a match). Scripts/Net.Protocol/Lan/LanMicCheck.cs (engine-free: HOST or JOIN starts the check; the page's line
+  with its note).
+  Called by: UI/Screens/Lan/LanPage.cs (Process steps LanMicCheck, Refresh's status line), Game/Contracts/
+  HudNetContracts.cs (IHudMicNotes over the hub: HubView) and UI.Hud/HudNet.cs (the match HUD says MicNote's notes).
+  Tests: Tests/Net.Protocol/Relay/NetVoiceMicCheckTests.cs (dotnet); Tests/UI/LanPageMicCheckTests.cs,
+  Tests/UI.Hud/HudNetTests.cs TheVoicesMicNotesShowUnderTheButtons (EditMode). Still for a phone: the dialog's timing
+  and the zeros on each maker's Android (phone tests P4, P5).
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android build (the sp-secure lane)
   Scripts/Editor/SecurityManifestSetup.cs (Unity's post-generate step after AndroidManifestSetup and LanManifestSetup:
   no file of the game in a backup or a device-to-device transfer, res/xml rule files for Android 6 to 11 and 12 up, the
@@ -229,7 +248,10 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   device, low memory, each listener told once per change; IPhoneControls: hold the screen on, open the game's page
   in Android's settings, whether Android wants a permission's reason first), PhonePolicy.cs (engine-free:
   ScreenAwake, PhoneCall, HeatSteps, MemoryTrim, NetNotes with the Godot game's offline words, PhoneLines: where a
-  line shows and its text and caption, Backoff).
+  line shows and its text and caption, Backoff). Not as Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET is hidden
+  behind UI's LobbyRules.LAN_SHOWN, so NetNotes.STILL_WORKS is "TRAINING STILL WORKS." as ServerApi.UPDATE_OFFLINE is
+  (Godot's words: "PRACTICE AND PLAY WITHOUT INTERNET STILL WORK."), and the offline line reads YOU ARE OFFLINE -
+  TRAINING STILL WORKS. (PhonePolicyTests); both take Godot's words again once the LAN shows.
   Scripts/App/Mobile/PhoneHost.cs (Unity's pause, focus, low memory, audio device and scene messages; asks Android
   for the network every 2 s, a call every 1 s, the heat and battery saver every 5 s; what the game does: the screen
   never sleeps in a match, its loading or the boot, and a menu left alone 5 minutes sleeps as the phone's setting
@@ -382,16 +404,21 @@ NEW IN UNITY, no Godot source (found by the server lane s-guard, 18 Dec: a relay
   GroupPacket: one line); each sender heard is written down as this port's or not (OnGroup: HeardApp, a table of its
   own per group id; AppOf); OtherAppMember names the first member heard without the marker (one never heard is not
   refused); a member whose leader's roster comes without the marker leaves at once (OnGroup's "groster":
-  LeaderOfOtherApp): a lobby group with "gleave" and GroupNotice ("Your group's leader %s plays another version of the
-  game, so you left the group. Ask them to install the latest update."), a room with "gleave" and the room's notice of
-  a host of other gun numbers (ROOM %s: ITS HOST PLAYS ANOTHER VERSION). The words follow lobby_friends.gd
-  _other_version's for a player of another version (its title ANOTHER VERSION).
+  LeaderOfOtherApp): a lobby group with "gleave" and the group notice, AppsHeard.Notice ("Your group's leader %s
+  plays another version of the game, so you left the group. Ask them to install the latest update."), a room with
+  "gleave" and the room's notice of a host of other gun numbers (ROOM %s: ITS HOST PLAYS ANOTHER VERSION). The words
+  follow lobby_friends.gd _other_version's for a player of another version (its title ANOTHER VERSION).
   Scripts/UI/Screens/Search/LobbyOnline.Apps.cs: a leader's START refuses while OtherAppMember names someone ("%s plays
   another version of the game: the match cannot start. Ask them to install the latest update, then press START
   again."): GroupStart (the group's DUO / SQUAD search and its own match; PLAY AGAIN TOGETHER presses it too),
   GroupDuel, RoomTickets.TicketStart (a custom room's START, a paid room's too); nothing is asked of the match server.
-  A member out of a Godot leader's group hears GroupNotice once in the lobby (Process: SayGroupNotice, under ANOTHER
-  VERSION; never over another popup or a loading match). The Godot game is not changed (rule A19): it ignores the key.
+  A PAID room's START refuses so before its fees move (R2-2): RoomsFlow.Start's paid branch asks
+  IRoomsLink.RoomStartWhy (SocialRooms.StartWhy: Cloud.RoomStartWhy, then LobbyOnline.OtherApp) before
+  start_challenge, so a mixed room's START sends no /start (Godot's START is dimmed by room_page.gd status, which
+  knows no other app).
+  A member out of a Godot leader's group hears the group notice once (TakeGroupNotice) in the lobby (Process:
+  SayGroupNotice, under ANOTHER VERSION; never over another popup or a loading match). The Godot game is not changed
+  (rule A19): it ignores the key.
   The match server's half, the phone's part (KEEPING THE TWO GAMES APART): Scripts/Server/MatchSearch.cs: every ask of
   POST /v1/match/ticket says "app": "unity" (APP_KEY, APP; a quick match alone or with its group, the next ask of a
   wait, a fresh ticket for the same seat, a custom room's code, a paid room's tid, the way back to a closed app's
@@ -402,9 +429,12 @@ NEW IN UNITY, no Godot source (found by the server lane s-guard, 18 Dec: a relay
   matchmaker seats the two apps apart, a custom or paid room of the other app is refused) is the integrator's; until
   then wa-api's askOfBody reads only the fields it knows, so nothing changes.
   Called by: Cloud.Groups.cs (GroupPacket, OnGroup), LobbyOnline.cs (GroupStart, GroupDuel, Process), RoomTickets.cs
-  (TicketStart); MatchSearch.Ask (every ticket ask), Searches.FailText (a search's end).
+  (TicketStart), SocialRooms.StartWhy (RoomsFlow.Start's paid branch); MatchSearch.Ask (every ticket ask),
+  Searches.FailText (a search's end).
   Tests: Tests/Net.Protocol/Social/CloudAppsTests.cs (dotnet: two phones on the relay in memory, a room's join);
-  Tests/Server/MatchSearchAppTests.cs (dotnet); Tests/UI/Search/LobbyOnlineAppsTests.cs (EditMode).
+  Tests/Server/MatchSearchAppTests.cs (dotnet); Tests/UI/Search/LobbyOnlineAppsTests.cs (EditMode);
+  Tests/UI/RoomsFlowTests.cs (Start_A_Paid_Room_Refused_Before_The_Fees_Move) and Tests/UI/SocialRoomsTests.cs
+  (EditMode).
 NEW IN UNITY, no Godot source (lane sp-e2e): a paid CUSTOM ROOM end to end on the local match stack
   Lane sp-e2e. Goldens/Match/local_match.mjs (the online lane's file) has POST /local/coins {account, coins} [sp-e2e]:
   it gives an account coins as a paid coin order leaves them (server/test/helpers.mjs bought), so
@@ -432,3 +462,24 @@ NEW IN UNITY, no Godot source (G-11; lane sp-e2e): the Unity client's money flow
   and of a room its host closed (/cancel), and TRANSACTIONS on both phones adding up to their wallets. Runs only when
   LW_LOCAL_MONEY names the port (LW_LOCAL_MONEY=<port> Tools/dotnet_test.sh "FullyQualifiedName~LocalMoneyTests"):
   wrangler takes about half a minute to start. ServerConfig.LiveWrites stays false: 127.0.0.1 is a test server.
+NEW IN UNITY, no Godot source (the 21 Dec LAN fixes; the Godot game has no such line): JOIN's hint when nothing is found
+  Lane lan. After LanTab.NOTHING_FOUND_MS (10 s) of JOIN with no game listed (since it began looking, or since its
+  last game went: Lan.NothingFoundMs, Scripts/Net.Protocol/Lan/Lan.Discovery.cs), PLAY WITHOUT INTERNET's status line
+  says LanTexts.NOTHING_FOUND ("SAME HOTSPOT? OTHER PHONE ON HOST? PUBLIC WI-FI BLOCKS PHONES: USE A HOTSPOT") in
+  place of LOOKING FOR GAMES... (LanTab.StatusText, which UI's LanPage shows at its 0.4 s refresh); a note still comes
+  first. Tests: Tests/Net.Protocol/Lan/LanTabTests.cs (TenSecondsOfJoinWithNoGameListedSayWhatToCheck).
+NEW IN UNITY, no Godot source (the 21 Dec LAN fixes; the Godot game says THAT GAME IS BUSY and THE OTHER PHONE WENT AWAY there): why JOIN did not get in
+  Lane lan. While a host checks no try (Lan.LOCK_MS, 30 s, after Lan.MAX_TRIES wrong codes and the new code) it answers
+  "locked" (Lan.CheckPair, Scripts/Net.Protocol/Lan/LanPairing.cs), where the Godot game answers "busy", which reads
+  like someone else playing; the guest takes it (Lan.OnFrame, Lan.Connection.cs: any other reason still reads as
+  "busy", as the Godot game reads one it does not know) and PLAY WITHOUT INTERNET says LanTexts.LockedOut() ("TOO MANY
+  WRONG CODES: WAIT 30 S, ASK FOR THE NEW CODE"). The two games never pair (Lan.PROTOCOL 100). A HOST or JOIN tapped
+  while the key was still being made that then cannot open its port says "port" (Lan.Process, Lan.Connection.cs), where
+  the Godot game says "gone": the note the same tap gets when it cannot open at once, LanTexts.COULD_NOT_HOST or
+  COULD_NOT_SEEK (LanTab.OnPairFailed, by the last of HOST and JOIN tapped). The Godot game gets both in the owner's
+  wording batch.
+  Tests: Tests/Net.Protocol/Lan/LanUnitTests.cs (TooManyWrongCodesChangeTheCodeAndTheOldOneNoLongerPairs,
+  AGuestTakesTheReasonsItKnowsAndAnyOtherAsBusy), LanPlayTests.cs (ANewCodeIsANewBeacon,
+  HostThatCannotOpenWhenTheKeyCameSaysItsPortDidNotOpen, JoinThatCannotOpenWhenTheKeyCameSaysItsPortDidNotOpen),
+  LanTabTests.cs (TheTextsAreLobbyLansOwn, TooManyWrongCodesTellTheHostsPlayerWhyTheCodeChanged,
+  ATapThatWaitedForTheKeyAndCouldNotOpenGetsThatTapsNote).

@@ -98,7 +98,6 @@ namespace WolfArena.Tour.Tests
             Assert.That(Time.timeScale, Is.EqualTo(1f), "the run's time scale is put back");
         }
 
-        [Category(Needs.Integration)]
         [UnityTest, Timeout(300000)]
         public IEnumerator TheAimChecksAllPass()
         {

@@ -462,9 +462,9 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
             catch (NotImplementedException e)
             {
-                // (until the lanes' work meets at the integration merge: GameState's profile, data STEP 1e)
-                Assert.Ignore("waits for the data lane's GameState profile (data STEP 1e: DeviceRestore.apply writes into it); " +
-                              "not implemented here yet: " + (e.TargetSite != null ? e.TargetSite.DeclaringType?.Name + "." + e.TargetSite.Name : e.Message));
+                // (GameState's profile, data STEP 1e, is merged: a stub of it here again is a failure)
+                Assert.Fail("the data lane's GameState profile (data STEP 1e: DeviceRestore.apply writes into it) is a stub again: " +
+                            (e.TargetSite != null ? e.TargetSite.DeclaringType?.Name + "." + e.TargetSite.Name : e.Message));
                 return;
             }
             var flow = new FakeSceneFlow { Current = SceneNames.Lobby };

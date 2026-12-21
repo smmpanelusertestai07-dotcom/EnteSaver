@@ -1,8 +1,8 @@
 // The tours lane (STEP 2): the MENUS tour's boot screen and lobby (tests/shots_menus.gd main 8dca1cd, run()'s first
 // part): the boot screen and LoadingCache, the first start's name prompt, the lobby's layout, the drag that turns the
 // hero, the name editor, PROFILE, the players online and FRIENDS (sp-fixnow R6-2: the social screens' PROFILE and
-// ONLINE window, no longer skipped as TODO(social); ADD is still TODO(lineup)), the wardrobe (sp-fixnow R6-2: no longer
-// skipped as TODO(wardrobe), App/WardrobeHooks.cs opens it), and the quit dialog.
+// ONLINE window, no longer skipped as TODO(social); ADD opens FRIENDS on PLAYERS, as SocialIntegration sets it), the
+// wardrobe (sp-fixnow R6-2: no longer skipped as TODO(wardrobe), App/WardrobeHooks.cs opens it), and the quit dialog.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -283,7 +283,8 @@ namespace WolfArena.Tour.Tests
         /// ADD opens FRIENDS on PLAYERS, FRIENDS on FRIENDS with the PLAYERS tab beside it; back closes the ONLINE
         /// window. PROFILE (lobby_profile.gd) and the ONLINE window (lobby_friends.gd) are the social screens', which
         /// App/SocialIntegration puts over every lobby (LobbyHooks.OpenProfile, OpenFriends): checked as Godot checks
-        /// them. ADD (lobby.gd _build_add_button, the lineup lane's) is checked while the social screens are there.
+        /// them. ADD (lobby.gd _build_add_button, the lineup lane's) opens FRIENDS through the social screens: a lobby
+        /// without them (LobbyHooks.OpenFriends or SocialHooks.Current null) fails that check; it is never skipped.
         /// </summary>
         IEnumerator TourProfileAndFriends()
         {
@@ -309,10 +310,8 @@ namespace WolfArena.Tour.Tests
                 yield return Settle(0.4);
             }
             else
-            {
-                Skip("social", "ADD opens FRIENDS on PLAYERS (the players online)");
-                SkipShot("social", "m04_online", "FRIENDS on PLAYERS, opened by ADD");
-            }
+                Check(false, "ADD opens FRIENDS on PLAYERS (the players online): the lobby has no social screens"
+                    + " (LobbyHooks.OpenFriends / SocialHooks.Current null)");
             yield return Tap(lobby.Q("FriendsButton"));
             yield return Settle(0.6);
             VisualElement win = lobby.Dialogs.Modal;

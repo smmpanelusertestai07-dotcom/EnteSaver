@@ -19,10 +19,14 @@ WHERE THINGS ARE
     Tools/                               uwrun.sh (and its self-test test_uwrun.sh), fastcheck.py (and
                                          test_fastcheck.sh), dotnet_test.sh (and test_dotnet_test.sh),
                                          check_project.py (and test_check_project.py),
-                                         build_apk.sh (and test_build_apk.sh, test_release_fence.sh),
+                                         build_apk.sh (and test_build_apk.sh, test_build_apk_args.sh,
+                                         test_release_fence.sh), ci_unity_free.sh (every check that runs
+                                         without Unity, for the CI; and test_ci_unity_free.sh),
                                          install_uwrun.sh, install_fastcheck.sh,
                                          githooks/pre-commit (and test_githooks.py), ported_from/<lane>.txt,
-                                         this file
+                                         port_meter.py (how much of the Godot game has a C# counterpart),
+                                         devicelab/ (settings_lab.sh: one phone setting at a time on a real
+                                         phone; WHAT_TO_LOOK_FOR.txt), this file
     Goldens/<Area>/                      golden files for tests (made by Godot; outside Assets)
     Logs/                                (git-ignored) your runs' logs and test results, from uwrun
   The Godot game (everything in LoneWolfArena/ outside Unity/) is the reference for every value, timing,
@@ -107,7 +111,8 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       slots' free disk and the runs waiting for a slot (and the APK builds and shots waiting for their
       turn), in their turn.
   Tools/dotnet_test.sh [filter]
-      check_project.py and its unit tests, then the engine-free assemblies' NUnit tests under dotnet,
+      check_project.py and its unit tests, the pre-commit hook's tests (test_githooks.py), then the
+      engine-free assemblies' NUnit tests under dotnet,
       twice: as the machine is, then under de-DE (the locale de_DE.UTF-8, from which .NET takes the
       tests' culture, and WA_TEST_CULTURE=de-DE, which the CultureFixture of Tests/Core, linked into
       every Dotnet test project, reads: a number or text that depends on the culture breaks there as it

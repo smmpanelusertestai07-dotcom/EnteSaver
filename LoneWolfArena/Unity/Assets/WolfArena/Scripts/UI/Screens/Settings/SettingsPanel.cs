@@ -31,7 +31,7 @@ namespace WolfArena.UI
     /// INFORMATION gets its one row, Damage numbers (on / off). The third ports ONLINE (settings_online.gd:
     /// SettingsOnline) and ACCOUNT (settings_account.gd: SettingsAccount, with the cache row, CacheRow and
     /// cache_cleaner.gd's CacheCleaner, and DELETE MY DATA, stepped in Process while it runs). HOW TO PLAY's page is
-    /// how_to_play.gd's (ui lane STEP 3): until then its sheet is empty. In a match Godot asks with the HUD's band
+    /// how_to_play.gd's (HowToPlay, ui lane STEP 3). In a match Godot asks with the HUD's band
     /// (HudQuestion): so does the port (AskQuestion: SettingsPanel.Band.cs). The smallui lane ports both: the band, and
     /// HOW TO PLAY's sheet, which OpenHelp fills with HowToPlay.Page(). The owner builds it
     /// (Ready), steps it once a frame (Process: the save timer) and hands it Android back (GoBack) and the app going
@@ -1170,8 +1170,8 @@ namespace WolfArena.UI
         /// <summary>
         /// The pickable guns (Weapons.PICKABLE: SaveTables.PICKABLE) by id: Weapons.DEFS[id].name and the sight
         /// Player.sight_of gives that gun, as Godot read them for the golden (pages_context "guns"). CATCH-UP guns
-        /// (PLAN 0.2): weapons.gd's DEFS are not ported yet (foundation STEP 2d ports them with Player.sight_of); then
-        /// GunsWithSight reads Weapons.DEFS and this table goes.
+        /// (PLAN 0.2): weapons.gd's DEFS are ported now (Weapons.DEFS, foundation STEP 2d) and so is Player.sight_of
+        /// (Player.SightOf): GunsWithSight can read them, and this hand copy of what they give can go.
         /// </summary>
         public static readonly IReadOnlyDictionary<string, (string name, string sight)> GUNS =
             new Dictionary<string, (string name, string sight)>(StringComparer.Ordinal)
@@ -1577,7 +1577,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>
-        /// voice_buttons.gd mic_test (the voice buttons' file is not ported yet: the MIC TEST lives here until it is):
+        /// voice_buttons.gd mic_test (VoiceButtons.cs ports the rest of that file; the MIC TEST, SOUND's row, is here):
         /// "MIC TEST: START asks for the microphone (once) and plays the own voice back here through the codec (local
         /// only, nothing is sent) with a level meter; STOP, or leaving the page, ends it." "The hidden test switch:
         /// START held for TONE_HOLD_MS swaps the microphone for the test tone for this session (phones with no

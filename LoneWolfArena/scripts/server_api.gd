@@ -24,7 +24,8 @@ extends Node
 ## the COINS page, and never sent anywhere), then GET /v1/lobby every POLL_S while the lobby (or a
 ## page over it) is on screen and the app has the focus (should_poll): the coins, the challenge the
 ## account is in, the invites (other hosts' INVITE ALL ONLINE). In a match only the paid challenge's
-## /beat (BEAT_S) and, at its end, /result; nothing in the background.
+## /beat (BEAT_S) and, at its end, /result; nothing in the background but that /result, which is sent
+## again until the server has it (result_out: RESULT_RESEND_S, then each return to the foreground).
 ## THE PAID CHALLENGE (`paid`) this phone hosts or joined, from /t/create or /t/join until its match
 ## starts: a room that closes, or a join that ends, before START is told to the server
 ## (follow_paid: /cancel by the host, /leave by a player), and so is the lobby's QUIT (leave_then)
@@ -109,6 +110,16 @@ const OPEN_FRESH_MS := 10000                  # /v1/t/open again on a page shown
 const INVITE_TTL_MS := 10 * 60 * 1000
 const RESULT_TRIES := 6                       # GET /v1/t/<tid> after /result, while it is not decided ..
 const RESULT_GAP_S := 5.0                     # .. this far apart
+## A /result the server did not answer (no network, a time out, a 5xx, ...) goes again this long after
+## each try, about two minutes in all (result_out); then once more each time the app comes back to the
+## foreground, until the server has it.
+const RESULT_RESEND_S := [5.0, 15.0, 30.0, 60.0]
+## The /result answers a re-send cannot change, which end its sending as a 200 does (the server's first
+## vote counts, and a re-send of a vote it has is answered 200 again: server/src/challenges.js result's
+## `vote IS NULL`): 400 "bad", 403 "player" (not of its roster), 404 "none" (no such challenge), 409
+## "state" (not started) and "referee" (the match server's room votes), an account closed or blocked,
+## and none for this phone (server_full).
+const RESULT_FINAL := ["bad", "player", "none", "state", "referee", "closed", "blocked", "server_full"]
 const QUIT_WAIT_S := 1.5                      # the lobby's QUIT waits this long for /cancel or /leave
 ## The entry fees of a paid room: the built-in default (fees() is what the server says now).
 const FEES := [5, 10, 20, 30, 40, 50]
@@ -333,8 +344,16 @@ var open_ms := -1
 ## 0 BLUE, 1 ORANGE), "started" (its START went to the server, or its match began here),
 ## "started_ms", "lobby" (the instance of the lobby it started from), "bound" (G1: the match of its
 ## own room started here and is this challenge's: bind_match), "invited" (INVITE ALL ONLINE went),
-## "reported" (its /result went)}.
+## "reported" (its results screen reported it: report_result; result_out sends its /result until the
+## server has it)}.
 var paid := {}
+## The paid results the server has not answered yet ({} none; in memory only, like `paid`): tid ->
+## {"body": the /result's {win_team, cheat}, "me": the account that voted, "tries": the tries since
+## report_result or the app's last return to the foreground, "at": when the next one goes (ticks ms; -1
+## none until the app comes back to the foreground), "out": one is out now (never two at once)}.
+## report_result puts its vote here; a 200 or a RESULT_FINAL answer takes it out (_send_result);
+## _process sends it again when its time comes.
+var result_out := {}
 var hello_ok := false
 var closed := false             # 403 "closed": this account's coins went to another phone (no more calls)
 var account_blocked := false    # 403 "blocked": the admin panel blocked it (closed too; asked again now and then)
@@ -380,6 +399,7 @@ func _notification(what: int) -> void:
 		_focused = false
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_APPLICATION_RESUMED:
 		_focused = true
+		_results_again()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		drop_paid()                  # (best effort: the window closes)
 
@@ -425,6 +445,7 @@ func _process(delta: float) -> void:
 		if not _unsure.is_empty():
 			fetch_me()
 	_beat(delta)
+	_resend_results(Time.get_ticks_msec())
 
 
 ## Whether the lobby's poll runs: the lobby (or a page over it) on screen, the app in the foreground
@@ -1662,6 +1683,7 @@ func forget() -> void:
 		else:
 			_queue.append(job)
 	paid = {}
+	result_out = {}                      # (its key is gone: nothing can be signed for those votes any more)
 	invites = []
 	ledger = []
 	ledger_ms = -1
@@ -2425,7 +2447,9 @@ static func outcome_line(state: String, outcome: Dictionary, my_st: String, me_i
 
 ## POST /v1/t/<tid>/result with this phone's view of the end, then the outcome line: on_line(text)
 ## with WAITING_LINE at once, the line once the server has decided (at /result, or by GET
-## /v1/t/<tid> up to RESULT_TRIES times, RESULT_GAP_S apart), LATER_LINE after the last read.
+## /v1/t/<tid> up to RESULT_TRIES times, RESULT_GAP_S apart), LATER_LINE after the last read. A
+## /result the server did not answer is sent again (result_out) until it has it; the lines stay those of
+## the first one.
 func report_result(win: int, cheat: bool, on_line: Callable) -> void:
 	if not result_due() or not paid_match_now():
 		return                           # (G1: never a match against the bot or PLAY WITHOUT INTERNET)
@@ -2435,11 +2459,9 @@ func report_result(win: int, cheat: bool, on_line: Callable) -> void:
 	var cloud := _cloud()
 	var me := cloud.my_id if cloud else ""
 	on_line.call(WAITING_LINE)
-	request("POST", "/v1/t/%s/result" % tid, {"win_team": win, "cheat": cheat}, func(ok: bool, data: Dictionary, _err: String) -> void:
+	result_out[tid] = {"body": {"win_team": win, "cheat": cheat}, "me": me, "tries": 0, "at": -1, "out": false}
+	_send_result(tid, func(ok: bool, data: Dictionary, _err: String) -> void:
 		var oc: Dictionary = data.get("outcome", {}) if data.get("outcome") is Dictionary else {}
-		if ok:
-			var won: bool = bool(data.get("settled", false)) and oc.get("winners") is Array and (oc.winners as Array).has(me)
-			_take_coins(data, "coins", false, won)       # (a prize: the coins that came are diamonds)
 		if ok and bool(data.get("settled", false)) and not oc.is_empty():
 			var line := outcome_line("refunded" if int(oc.get("win_team", -1)) == -1 else "done", oc, "", me, fee)
 			if on_line.is_valid():
@@ -2448,6 +2470,50 @@ func report_result(win: int, cheat: bool, on_line: Callable) -> void:
 				_read_prize(tid, fee, me, on_line)     # (this player's own prize: a share's leftover coins)
 			return
 		_read_outcome(tid, fee, me, RESULT_TRIES, on_line))
+
+
+## POST /v1/t/<tid>/result of the vote result_out keeps for `tid` (one out at a time), then done(ok, data,
+## err). A 200 or a RESULT_FINAL answer takes the vote out (the server has it, or never will); any other
+## sets its next try RESULT_RESEND_S later, and after the last of them none until the app comes back to
+## the foreground (_results_again). A 200's coins are taken (a prize: the coins that came are diamonds).
+func _send_result(tid: String, done := Callable()) -> void:
+	var out: Dictionary = result_out[tid]
+	out.out = true
+	request("POST", "/v1/t/%s/result" % tid, out.body, func(ok: bool, data: Dictionary, err: String) -> void:
+		out.out = false
+		if not is_same(result_out.get(tid), out):
+			pass                         # (DELETE MY DATA meanwhile: that account's votes went with it)
+		elif ok or err in RESULT_FINAL:
+			result_out.erase(tid)
+		else:
+			var tries := int(out.tries)
+			out.tries = tries + 1
+			out.at = Time.get_ticks_msec() + int(float(RESULT_RESEND_S[tries]) * 1000.0) if tries < RESULT_RESEND_S.size() else -1
+		if ok:
+			var oc: Dictionary = data.get("outcome", {}) if data.get("outcome") is Dictionary else {}
+			var won: bool = bool(data.get("settled", false)) and oc.get("winners") is Array and (oc.winners as Array).has(String(out.me))
+			_take_coins(data, "coins", false, won)       # (a prize: the coins that came are diamonds)
+		if done.is_valid():
+			done.call(ok, data, err))
+
+
+## Every frame (_process): the kept votes whose time came (result_out) go again, one /result each.
+func _resend_results(now_ms: int) -> void:
+	if result_out.is_empty():
+		return
+	for tid: String in result_out.keys():
+		var out: Variant = result_out.get(tid)
+		if out is Dictionary and not bool(out.out) and int(out.at) >= 0 and now_ms >= int(out.at):
+			_send_result(tid)
+
+
+## The app is back in the foreground: every kept vote goes again at once (the next frame), with its
+## RESULT_RESEND_S tries anew.
+func _results_again() -> void:
+	for out: Dictionary in result_out.values():
+		if not bool(out.out):
+			out.tries = 0
+			out.at = 0
 
 
 ## GET /v1/t/<tid> once, at once: the outcome line again with this player's own prize (me.prize).

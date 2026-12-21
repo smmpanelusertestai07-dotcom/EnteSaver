@@ -110,6 +110,12 @@ namespace WolfArena.UI
         /// lane calls it and shows the answer, nothing else.
         /// </summary>
         string RoomStart();
+        /// <summary>
+        /// What RoomStart refuses now before anything is done (not the host, a match already starting, offline, a player
+        /// missing, a member of the other app): RoomsFlow.Start asks it before a PAID room's fees move. "" when START may
+        /// go on.
+        /// </summary>
+        string RoomStartWhy();
 
         /// <summary>Cloud's room_changed and rooms_changed signals (a player came, a card came or went).</summary>
         event Action RoomChanged;

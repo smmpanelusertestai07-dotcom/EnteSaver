@@ -129,7 +129,7 @@ namespace WolfArena.App
 
         public string Root => root;
 
-        /// The snapshot folder's name ("godot_snapshot_1001") once OpenForGame made or found it; null otherwise
+        /// The snapshot folder's name ("godot_snapshot_1002") once OpenForGame made or found it; null otherwise
         /// (and "" when an older marker does not name one).
         public string SnapshotFolder { get; private set; }
 

@@ -9,7 +9,10 @@
 // number (Godot's bool() stops there) is not settled, said once; a value outcome_line or page_line cannot read is its
 // default (a side: no refund; a number: 0, a prize -1; a text: ""). on_line.is_valid(): Godot stops reading once the
 // results screen that asked is freed; here a null on_line is no call, and the screen's on_line checks it is still open
-// (the reads go on, at most RESULT_TRIES).
+// (the reads go on, at most RESULT_TRIES). Not at the pin (Godot's fix of the same bug, in the same commit): a /result
+// the server did not answer is sent again until it has it (result_out, _send_result, _resend_results and
+// _results_again: ServerApi's ResultOut, SendResult, ResendResults and ResultsAgain below; RESULT_RESEND_S and
+// RESULT_FINAL: PhoneVotes').
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -35,10 +38,24 @@ namespace WolfArena.Server
     /// Godot's way (server_api.gd report_result): this phone's vote. POST /v1/t/&lt;tid&gt;/result {win_team, cheat},
     /// then the outcome line: WAITING_LINE at once, the line once the server has decided (at /result, or by GET
     /// /v1/t/&lt;tid&gt; up to RESULT_TRIES times, RESULT_GAP_S apart), LATER_LINE after the last read; a prize won is
-    /// read once more for this player's own share (me.prize).
+    /// read once more for this player's own share (me.prize). A /result the server did not answer is sent again
+    /// (ServerApi.ResultOut) until it has it; the lines stay those of the first one.
     /// </summary>
     public sealed class PhoneVotes : IPaidResult                                                        // REFEREE
     {
+        /// (RESULT_RESEND_S) A /result the server did not answer (no network, a time out, a 5xx, ...) goes again this long
+        /// after each try, about two minutes in all (ServerApi.ResultOut); then once more each time the app comes back to
+        /// the foreground, until the server has it. Not ServerApi's: ServerConstsTests holds those to the pin's consts,
+        /// which has none of these.
+        internal static readonly IReadOnlyList<double> RESULT_RESEND_S = new[] { 5.0, 15.0, 30.0, 60.0 };   // REFEREE
+
+        /// (RESULT_FINAL) The /result answers a re-send cannot change, which end its sending as a 200 does (the server's
+        /// first vote counts, and a re-send of a vote it has is answered 200 again: server/src/challenges.js result's
+        /// `vote IS NULL`): 400 "bad", 403 "player" (not of its roster), 404 "none" (no such challenge), 409 "state" (not
+        /// started) and "referee" (the match server's room votes), an account closed or blocked, and none for this phone
+        /// (server_full).
+        internal static readonly IReadOnlyList<string> RESULT_FINAL = new[] { "bad", "player", "none", "state", "referee", "closed", "blocked", "server_full" };   // REFEREE
+
         bool settledOddSaid;                                                                            // REFEREE
 
         public bool ResultDue(GDict paid) => paid != null && !paid.IsEmpty() && ServerApi.Flag(paid, "started") && !ServerApi.Flag(paid, "reported");   // REFEREE
@@ -55,15 +72,11 @@ namespace WolfArena.Server
             string me = cloud != null ? cloud.MyId : "";                                                // REFEREE
             onLine?.Invoke(ServerApi.WAITING_LINE);                                                     // REFEREE
             var body = new GDict { ["win_team"] = win, ["cheat"] = cheat };                             // REFEREE
-            api.Request("POST", "/v1/t/" + tid + "/result", body, r =>                                  // REFEREE
+            api.ResultOut[tid] = new ServerApi.ResultVote { Body = body, Me = me };                     // REFEREE
+            api.SendResult(tid, r =>                                                                    // REFEREE (its coins: SendResult's)
             {
                 GDict oc = r.Data.Get("outcome") as GDict ?? new GDict();                               // REFEREE
                 bool settled = r.Ok && Settled(api, r.Data);                                            // REFEREE
-                if (r.Ok)                                                                               // REFEREE
-                {
-                    bool won = settled && oc.Get("winners") is List<object> winners && ServerApi.HasText(winners, me);   // REFEREE
-                    api.TakeCoins(r.Data, "coins", false, won);                                         // REFEREE (a prize: the coins that came are diamonds)
-                }
                 if (settled && !oc.IsEmpty())                                                           // REFEREE
                 {
                     string line = ServerApi.OutcomeLine(ServerApi.RefundSide(oc) ? "refunded" : "done", oc, "", me, fee);   // REFEREE
@@ -133,6 +146,85 @@ namespace WolfArena.Server
     public sealed partial class ServerApi
     {
         IPaidResult paidResult = new PhoneVotes();                                                      // REFEREE
+
+        /// (result_out) The paid results the server has not answered yet, by tid (none: empty; in memory only, as Paid
+        /// is): PhoneVotes' ReportResult puts its vote here; a 200 or a RESULT_FINAL answer takes it out (SendResult);
+        /// Process sends it again when its time comes (ResendResults). On ServerApi, not on a PhoneVotes: a match's end
+        /// sets a new one (RoomsHooks.EndMatch), and a new lobby forgets the played challenge (Paid), not its vote.
+        internal readonly Dictionary<string, ResultVote> ResultOut = new Dictionary<string, ResultVote>(StringComparer.Ordinal);   // REFEREE
+        readonly List<string> resultsDue = new List<string>();                                          // REFEREE (ResendResults' tids due now: one list, kept)
+
+        /// One vote ResultOut keeps (result_out's {body, me, tries, at, out}).
+        internal sealed class ResultVote                                                                // REFEREE
+        {
+            public GDict Body;                                                                          // REFEREE (the /result's {win_team, cheat})
+            public string Me = "";                                                                      // REFEREE (the account that voted)
+            public int Tries;                                                                           // REFEREE (since ReportResult, or the app's last return to the foreground)
+            public long At = -1;                                                                        // REFEREE (the next try's ticks ms; -1 none until the app comes back to the foreground)
+            public bool Out;                                                                            // REFEREE (one is out now: never two at once)
+        }
+
+        /// (_send_result) POST /v1/t/<tid>/result of the vote ResultOut keeps for `tid` (one out at a time), then
+        /// done(reply). A 200 or a RESULT_FINAL answer takes the vote out (the server has it, or never will); any other
+        /// sets its next try RESULT_RESEND_S later, and after the last of them none until the app comes back to the
+        /// foreground (ResultsAgain). A 200's coins are taken (a prize: the coins that came are diamonds).
+        internal void SendResult(string tid, Action<ServerReply> done = null)                           // REFEREE
+        {
+            ResultVote vote = ResultOut[tid];                                                           // REFEREE
+            vote.Out = true;                                                                            // REFEREE
+            Request("POST", "/v1/t/" + tid + "/result", vote.Body, r =>                                 // REFEREE
+            {
+                vote.Out = false;                                                                       // REFEREE
+                bool kept = ResultOut.TryGetValue(tid, out ResultVote now) && ReferenceEquals(now, vote);   // REFEREE (not: DELETE MY DATA meanwhile, its votes gone)
+                if (kept && (r.Ok || Has(PhoneVotes.RESULT_FINAL, r.Err)))                              // REFEREE
+                    ResultOut.Remove(tid);                                                              // REFEREE
+                else if (kept)                                                                          // REFEREE
+                {
+                    IReadOnlyList<double> gaps = PhoneVotes.RESULT_RESEND_S;                            // REFEREE
+                    vote.At = vote.Tries < gaps.Count ? clock.TicksMs + (long)(gaps[vote.Tries] * 1000.0) : -1;   // REFEREE
+                    vote.Tries++;                                                                       // REFEREE
+                }
+                if (r.Ok)                                                                               // REFEREE
+                {
+                    bool won = Flag(r.Data, "settled") && r.Data.Get("outcome") is GDict oc && oc.Get("winners") is List<object> winners && HasText(winners, vote.Me);   // REFEREE
+                    TakeCoins(r.Data, "coins", false, won);                                             // REFEREE (a prize: the coins that came are diamonds)
+                }
+                done?.Invoke(r);                                                                        // REFEREE
+            });                                                                                         // REFEREE
+        }
+
+        /// (_resend_results) Every frame (Process): the kept votes whose time came go again, one /result each.
+        /// Allocates nothing while none is due (the frame's code: ServerUnitTests.FrameCodeAllocatesNothing).
+        internal void ResendResults(long nowMs)                                                         // REFEREE
+        {
+            if (ResultOut.Count == 0)                                                                   // REFEREE
+                return;                                                                                 // REFEREE
+            resultsDue.Clear();                                                                         // REFEREE
+            foreach (KeyValuePair<string, ResultVote> kv in ResultOut)                                  // REFEREE
+            {
+                if (!kv.Value.Out && kv.Value.At >= 0 && nowMs >= kv.Value.At)                          // REFEREE
+                    resultsDue.Add(kv.Key);                                                             // REFEREE
+            }
+            foreach (string tid in resultsDue)                                                          // REFEREE (an answer at once changes ResultOut: not while it is read)
+            {
+                if (ResultOut.TryGetValue(tid, out ResultVote vote) && !vote.Out)                       // REFEREE
+                    SendResult(tid);                                                                    // REFEREE
+            }
+        }
+
+        /// (_results_again) The app is back in the foreground (FocusChanged): every kept vote goes again at once (the next
+        /// frame), with its RESULT_RESEND_S tries anew.
+        void ResultsAgain()                                                                             // REFEREE
+        {
+            foreach (ResultVote vote in ResultOut.Values)                                               // REFEREE
+            {
+                if (!vote.Out)                                                                          // REFEREE
+                {
+                    vote.Tries = 0;                                                                     // REFEREE
+                    vote.At = 0;                                                                        // REFEREE
+                }
+            }
+        }
 
         /// Who decides a paid challenge's result and what the results screen says of it: PhoneVotes (Godot's way, this
         /// phone's vote) unless another one is set (a referee's). Never null.

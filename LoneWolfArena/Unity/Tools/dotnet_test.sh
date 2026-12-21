@@ -48,13 +48,15 @@ echo "test_githooks: $(grep -E '^Ran ' <<< "$py_out")"
 # One `dotnet test` over the solution: $1 the culture ("": none, the caller's locale and no WA_TEST_CULTURE;
 # "de-DE": the locale de_DE.UTF-8 and WA_TEST_CULTURE=de-DE), then more arguments for dotnet test. Prints
 # the run's lines; sets RC, PASSED, FAILED and TOTAL. (no build servers: nothing stays running after the tests)
+# The console logger at minimal: each assembly's summary, and a failing test's name, message and stack (MSBuild's
+# own -v q alone keeps only the summaries, so a CI log could not say which test failed).
 run_tests() {
   local culture="$1" out
   shift
   local -a env_cmd=(env -u WA_TEST_CULTURE)
   [ -n "$culture" ] && env_cmd=(env "WA_TEST_CULTURE=$culture" "LC_ALL=${culture/-/_}.UTF-8" "LANG=${culture/-/_}.UTF-8")
   out="$("${env_cmd[@]}" "$DOTNET" test "$here/../Dotnet/WolfArena.Engineless.sln" --nologo -v q \
-    --disable-build-servers -maxcpucount:1 "$@" 2>&1)"
+    --logger "console;verbosity=minimal" --disable-build-servers -maxcpucount:1 "$@" 2>&1)"
   RC=$?
   grep -vE "VSTEST_ARTIFACTS_DIRECTORY|^Test run for |^Starting test execution|^A total of [0-9]+ test files? matched|^\s*$" <<< "$out"
   PASSED=$(grep -oE "Passed: +[0-9]+" <<< "$out" | awk '{s+=$2} END {print s+0}')

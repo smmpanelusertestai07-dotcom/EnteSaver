@@ -569,8 +569,11 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 Assert.That(MatchProtocol.SnapEvery(players), Is.EqualTo(3), "snap_every, " + S(players) + " players: 20 a second");
                 Assert.That(MatchProtocol.InputBatch(players), Is.EqualTo(4), "input_batch, " + S(players) + " players: 15 INPUTs a second");
             }
-            Assert.That(MatchProtocol.InterpTicks(2), Is.EqualTo(4));
-            Assert.That(MatchProtocol.InterpTicks(3), Is.EqualTo(6));
+            // interp_ticks = 3 x snap_every (room.js INTERP_SNAPS, which its rewind counts on): 6 ticks (100 ms) up to 8
+            // players, 9 (150 ms) above
+            Assert.That(MatchProtocol.InterpSnaps, Is.EqualTo(3));
+            Assert.That(MatchProtocol.InterpTicks(2), Is.EqualTo(6));
+            Assert.That(MatchProtocol.InterpTicks(3), Is.EqualTo(9));
             // The room's WELCOME sample (a 1 v 1) gives those rates.
             byte[] welcome = Message("welcome").Bytes;
             Assert.That(welcome[8], Is.EqualTo(MatchProtocol.TickHz));

@@ -195,8 +195,8 @@ namespace WolfArena.Net.Tests
         /// <summary>
         /// The tests whose code reaches GMath (fetch_config's clean_cfg: Godot's floorf in clean_int, snappedf in
         /// clean_packs), the foundation lane's (merged), as Tests/Server's Golden.NeedMath: one that gives a probe a value
-        /// Godot does not give fails here, naming it. (A GMath whose contract body still threw NotImplementedException
-        /// skipped them with this line, and only that.)
+        /// Godot does not give fails here, naming it, and so does a GMath body that is a stub again (NotImplementedException:
+        /// its skip while the lane was not merged is gone, as Golden.NeedMath's).
         /// </summary>
         static void NeedMath()
         {
@@ -208,7 +208,7 @@ namespace WolfArena.Net.Tests
             }
             catch (NotImplementedException)
             {
-                Assert.Ignore("needs the foundation lane's GMath (floorf, snappedf: clean_cfg): runs once it is merged");
+                Assert.Fail("the foundation lane's GMath (floorf, snappedf: clean_cfg), which is merged, is a stub again");
                 return;
             }
             Assert.That(floorf, Is.EqualTo(1.0), "GMath.Floorf(1.5) as Godot's floorf");

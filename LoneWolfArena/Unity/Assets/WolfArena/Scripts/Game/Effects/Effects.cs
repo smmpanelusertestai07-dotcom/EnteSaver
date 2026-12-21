@@ -22,11 +22,11 @@
 //                           loop is URP's; a flash lasts 50 ms)
 //   Sprite3D (hit_splash)   a 0.3 m quad (192 px x pixel_size 0.3 / 192) of the WorldEffect shader with the splash
 //                           texture, billboard, no depth test, after the other transparent surfaces (render_priority 2)
-// NOT PORTED HERE: eliminated()'s "ELIMINATED" Label3D (its white burst is): a billboard text of fixed screen size with
-// an outline in the ui lane's "italic" font, which the Game assembly cannot draw yet (the ui lane's fonts are in
-// WolfArena.UI, above Game; TextMeshPro needs Unity.TextMeshPro in WolfArena.Game.asmdef, core's): the integrator
-// decides (lanes/world.txt STEP 3 report). warm_up()'s shield wall (ShieldWall.warm_up_node: shield_wall.gd, the arena
-// lane's) is added by WarmUpExtra once ported.
+// DRAWN BY WolfArena.UI THROUGH THE HOOKS: eliminated()'s "ELIMINATED" Label3D (its white burst is drawn here): a
+// billboard text of fixed screen size with an outline in the ui lane's "italic" font, which the Game assembly
+// cannot draw (the ui lane's fonts are in WolfArena.UI, above Game): Eliminated calls EliminatedTag, which App's
+// SmalluiHooks.Install sets to the UI's EliminatedTags.Show (UI/Screens/Pause/EliminatedTags.cs). warm_up()'s shield
+// wall (ShieldWall.warm_up_node: shield_wall.gd, the arena lane's) is added by WarmUpExtra (SmalluiHooks: WarmUpWall).
 // Goldens/World/fx_dump.json (make_fx_dump.gd: the game's own effects.gd run by Godot, and a frame of its renderer) holds
 // what each function makes; Tests/Game/World/EffectsTests.cs checks this port against it.
 // Goldens/World/fx_frames_60.json and fx_frames_30.json (make_fx_frames.gd) hold when each shows, frame by frame, made
@@ -846,7 +846,7 @@ namespace WolfArena.Game
         }
 
         /// eliminated(): a fighter eliminated (on every phone, whoever it is): one short white burst over the body
-        /// (the "ELIMINATED" tag over it is not drawn yet: this file's header says why).
+        /// (the "ELIMINATED" tag over it is drawn by WolfArena.UI through EliminatedTag: this file's header says how).
         public static void Eliminated(Component ctx, Vector3 pos)
         {
             EffectsRunner parent = Scene(ctx);

@@ -3,7 +3,8 @@ extends RefCounted
 ## checks), PROTOCOL 4: the pairing code; the discovery packets (a host's beacon checked field by
 ## field, its key of the one form this game writes; a JOIN's question with a random number made for
 ## each search, never the player id; a host of another protocol listed as UPDATE NEEDED and never
-## joined; a JOIN of another protocol noticed by the host, not answered); everything read from the
+## joined; a JOIN of another protocol noticed by the host, not answered; the beacon broadcast on the
+## private networks' /24s only, a seek to 255.255.255.255 too); everything read from the
 ## network without a sound (junk prints nothing; the escape \u0000, which the engine prints a line
 ## for each time it reads one, is dropped before the parse, quickly, and an escaped backslash before
 ## u0000 still reads) and in one pass (a frame whose string never closes costs no more than its
@@ -17,7 +18,9 @@ extends RefCounted
 ## guest waiting); the send queue (a phone that takes nothing ends the
 ## match as connection lost and never holds this one); the room on top (Cloud's encrypted
 ## messages: tampered and replayed ones dropped), the drop rules a match keeps (silence = "left",
-## away = "connection lost"); and a match without internet kept out of RECENT.
+## LOAD_STALL_MS later while the other phone said it was loading; away = "connection lost"); a match
+## without internet kept out of RECENT; and the tab's guide and the notes of a JOIN that did not get
+## through (mobile data off, VPN off).
 
 var t: Node
 
@@ -36,14 +39,18 @@ static func run(runner: Node) -> void:
 	var guest_key := c.generate_rsa(2048)
 	var third_key := c.generate_rsa(2048)
 	me._discovery(host_key, guest_key)
+	me._beacon_to(host_key)
+	me._beacon_sent(host_key)
 	me._quiet(host_key)
 	me._unclosed()
 	me._nul_flood()
 	me._caps()
 	me._pairing(host_key, guest_key)
+	me._load_wait(host_key, guest_key)
 	me._accept(host_key, guest_key, third_key)
 	me._ok_once(host_key, guest_key)
 	me._recent()
+	me._guide()
 	Game.profile = saved_profile
 	Game.last_result = saved_result
 	Game.autotest = saved_at
@@ -244,6 +251,113 @@ func _discovery(key: CryptoKey, guest_key: CryptoKey) -> void:
 	h._udp = null
 	h.free()
 	g.free()
+
+
+## MI-2: the HOST's beacon (its id, name and key) stays on the local networks: it goes to each private
+## network's /24 broadcast, and to 255.255.255.255 (which leaves on the network of the phone's default
+## route: its mobile data) only when there is none. A JOIN's seek (a random number and the version)
+## goes to 255.255.255.255 too, so a Wi-Fi that is no /24 still finds its hosts (seek, then the answer
+## straight back). Automated runs add 127.0.0.1 to both (two copies on one machine).
+func _beacon_to(key: CryptoKey) -> void:
+	var wifi := PackedStringArray(["10.94.7.20"])
+	var phone := PackedStringArray(["127.0.0.1", "fe80::1%wlan0", "100.64.6.2", "192.168.43.1", "192.168.43.7", "172.20.1.9", "172.32.1.9",
+		"10.94.7.20"])
+	Game.autotest = ""                        # (no 127.0.0.1)
+	var to := {"beacon": Lan.broadcast_addresses(wifi, false), "none": Lan.broadcast_addresses(PackedStringArray(), false),
+		"public": Lan.broadcast_addresses(PackedStringArray(["100.64.6.2", "203.0.113.5", "fe80::1"]), false),
+		"seek": Lan.broadcast_addresses(wifi), "phone": Lan.broadcast_addresses(phone, false), "phone_seek": Lan.broadcast_addresses(phone)}
+	Game.autotest = "unit"
+	_check(to.beacon == PackedStringArray(["10.94.7.255"]) and to.none == PackedStringArray(["255.255.255.255"])
+		and to.public == PackedStringArray(["255.255.255.255"]),
+		"the host's beacon goes to the Wi-Fi's /24 broadcast only, to 255.255.255.255 only with no private network (%s)" % str(to))
+	_check(to.seek == PackedStringArray(["255.255.255.255", "10.94.7.255"]),
+		"a JOIN's seek still goes to 255.255.255.255 and the /24 broadcast (%s)" % str(to.seek))
+	_check(to.phone == PackedStringArray(["192.168.43.255", "172.20.1.255", "10.94.7.255"])
+		and to.phone_seek == PackedStringArray(["255.255.255.255", "192.168.43.255", "172.20.1.255", "10.94.7.255"]),
+		"each private network's /24 once; loopback, IPv6, 100.64 and 172.32 are no private network (%s, %s)" % [str(to.phone), str(to.phone_seek)])
+	_check(Lan.broadcast_addresses(wifi, false) == PackedStringArray(["10.94.7.255", "127.0.0.1"])
+		and Lan.broadcast_addresses(PackedStringArray(), false) == PackedStringArray(["255.255.255.255", "127.0.0.1"])
+		and Lan.broadcast_addresses(wifi) == PackedStringArray(["255.255.255.255", "10.94.7.255", "127.0.0.1"])
+		and Lan.broadcast_addresses() == Lan.broadcast_addresses(IP.get_local_addresses()),
+		"automated runs add 127.0.0.1 (two copies on one machine); by default this phone's own addresses")
+	# Which addresses each datagram takes (SendSpy notes the sends): the beacon not the limited broadcast;
+	# the seek, and the answer to one straight to the asker, as before.
+	var h := SendSpy.new()
+	h._use_key(key)
+	h.role = "host"
+	h._server_port = Lan.GAME_PORT
+	h._new_code()
+	h._udp = PacketPeerUDP.new()
+	var asker := PacketPeerUDP.new()
+	var bound := h._udp.bind(0, "127.0.0.1") == OK and asker.bind(0, "127.0.0.1") == OK
+	h._poll_udp(0.0, 5000)
+	asker.set_dest_address("127.0.0.1", h._udp.get_local_port())
+	asker.put_packet(JSON.stringify({"lw": Lan.PROTOCOL, "t": "seek", "n": "0123456789abcdef", "v": Lan.app_version()}).to_utf8_buffer())
+	_settle(func() -> bool: return h._udp.get_available_packet_count() > 0, func() -> void: pass)
+	h._poll_udp(0.0, 5100)
+	var g := SendSpy.new()
+	g.role = "join"
+	g._seek_n = "fedcbafedcbafedc"
+	g._udp = PacketPeerUDP.new()
+	bound = bound and g._udp.bind(0, "127.0.0.1") == OK
+	g._poll_udp(0.0, 5000)
+	_check(bound and h.sent == [["host", "", 0, false], ["host", "127.0.0.1", asker.get_local_port(), true]] and g.sent == [["seek", "", 0, true]],
+		"the beacon goes out without the limited broadcast, the seek with it, the answer to the asker (%s, %s)" % [str(h.sent), str(g.sent)])
+	asker.close()
+	h._udp.close()
+	g._udp.close()
+	h._udp = null
+	g._udp = null
+	h.free()
+	g.free()
+
+
+## The sends themselves (Lan._send_datagram as it is, not SendSpy's): the beacon asks broadcast_addresses
+## for this phone's own addresses without the limited broadcast, a seek with it. (TargetSpy answers with
+## no address, so nothing is sent.)
+func _beacon_sent(key: CryptoKey) -> void:
+	TargetSpy.asked = []
+	var h := TargetSpy.new()
+	h._use_key(key)
+	h.role = "host"
+	h._server_port = Lan.GAME_PORT
+	h._new_code()
+	h._udp = PacketPeerUDP.new()
+	var g := TargetSpy.new()
+	g.role = "join"
+	g._seek_n = "fedcbafedcbafedc"
+	g._udp = PacketPeerUDP.new()
+	var bound := h._udp.bind(0, "127.0.0.1") == OK and g._udp.bind(0, "127.0.0.1") == OK
+	h._poll_udp(0.0, 5000)
+	g._poll_udp(0.0, 5000)
+	var mine := IP.get_local_addresses()
+	var asked := TargetSpy.asked.map(func(a: Array) -> Array: return [a[0] == mine, a[1]])     # (no address printed)
+	_check(bound and asked == [[true, false], [true, true]],
+		"Lan's own send: the beacon asks for this phone's broadcasts without 255.255.255.255, a seek with it (%s)" % str(asked))
+	h._udp.close()
+	g._udp.close()
+	h._udp = null
+	g._udp = null
+	h.free()
+	g.free()
+
+
+## A Lan that notes each datagram it would send ([its "t", ip, port, limited]) and sends none.
+class SendSpy extends Lan:
+	var sent := []
+
+	func _send_datagram(d: Dictionary, ip := "", port := 0, limited := true) -> void:
+		sent.append([String(d.get("t", "")), ip, port, limited])
+
+
+## A Lan whose broadcast_addresses notes what it is asked ([addrs, limited]) and gives no address: Lan's
+## own _send_datagram calls it (a static function called by its bare name is the object's class's).
+class TargetSpy extends Lan:
+	static var asked := []
+
+	static func broadcast_addresses(addrs: PackedStringArray = IP.get_local_addresses(), limited := true) -> PackedStringArray:
+		asked.append([addrs, limited])
+		return PackedStringArray()
 
 
 ## Counts what the engine reports (error and warning lines) while it is added (OS.add_logger).
@@ -563,6 +677,55 @@ func _pairing(host_key: CryptoKey, guest_key: CryptoKey) -> void:
 	g.free()
 
 
+## GL-R4: the other phone says it is loading ("ka", every second until its arena listens): the local
+## match waits for it LOAD_STALL_MS longer than SILENCE_MS (its arena's first frames may stall), the
+## relay's rule (Cloud._process). With no keep-alive heard, or its last one SILENCE_MS + LOAD_STALL_MS
+## behind (the match loaded), a silent other phone has left after SILENCE_MS as before.
+func _load_wait(host_key: CryptoKey, guest_key: CryptoKey) -> void:
+	var loading := [_silent_for(host_key, guest_key, Cloud.SILENCE_MS + 100, 1000),
+		_silent_for(host_key, guest_key, Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS + 100, 1000)]
+	_check(loading[0].started and loading[0].ka and loading[0].ended == [] and loading[1].ended == ["left"],
+		"a keep-alive heard 1 s ago: still in the local match after %d ms of silence, left after %d ms (%s)"
+		% [Cloud.SILENCE_MS + 100, Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS + 100, str(loading)])
+	var last_word := [_silent_for(host_key, guest_key, Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS - 1000, Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS - 1000),
+		_silent_for(host_key, guest_key, Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS + 100, Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS + 100)]
+	_check(last_word[0].ended == [] and last_word[1].ended == ["left"],
+		"its last word a keep-alive: the other phone is waited for SILENCE_MS + LOAD_STALL_MS, no longer (%s)" % str(last_word))
+	var none := [_silent_for(host_key, guest_key, Cloud.SILENCE_MS - 1000, -1), _silent_for(host_key, guest_key, Cloud.SILENCE_MS + 100, -1)]
+	_check(none[0].started and not none[0].ka and none[0].ended == [] and none[1].ended == ["left"],
+		"no keep-alive heard: a silent other phone has left after SILENCE_MS as before (%s)" % str(none))
+	var loaded := [_silent_for(host_key, guest_key, Cloud.SILENCE_MS - 1000, 20000), _silent_for(host_key, guest_key, Cloud.SILENCE_MS + 100, 20000)]
+	_check(loaded[0].ended == [] and loaded[1].ended == ["left"],
+		"in the match, its last keep-alive 20 s ago: a silent other phone has left after SILENCE_MS as before (%s)" % str(loaded))
+
+
+## A local match whose other phone has been silent `gap` ms, its last keep-alive heard `ka_ago` ms ago
+## (-1: none): in the match at first (started), the keep-alive taken from the room (ka), and what ended
+## at the next frame ([]: still in the match). The clock is the real one: the times heard move back.
+func _silent_for(host_key: CryptoKey, guest_key: CryptoKey, gap: int, ka_ago: int) -> Dictionary:
+	var h := _host(host_key)
+	var g := _guest(guest_key)
+	var aes := Crypto.new().generate_random_bytes(32)
+	var mac := Crypto.new().generate_random_bytes(32)
+	h._enter_room({"id": g.my_id, "name": "GUEST WOLF", "bundle": "default", "room": "lan", "aes": aes, "mac": mac})
+	g._enter_room({"id": h.my_id, "name": "HOST WOLF", "bundle": "default", "room": "lan", "aes": aes, "mac": mac})
+	h._ok = true
+	h._on_room(g._room_packet({"k": "join", "wv": Weapons.NUMBERS_V}))
+	var out := {"started": h.in_session, "ka": false, "ended": []}
+	h.session_ended.connect(func(why: String) -> void: out.ended.append(why))
+	if ka_ago >= 0:
+		h._on_room(g._room_packet({"k": "ka"}))
+		out.ka = h._peer_ka_ms == h._last_heard
+	var now := Time.get_ticks_msec()
+	h._last_heard = now - gap
+	if ka_ago >= 0:
+		h._peer_ka_ms = now - ka_ago
+	h._process(0.016)
+	h.free()
+	g.free()
+	return out
+
+
 ## S1 / E6: the host's ACCEPT over real connections on this machine (a game port the system picks).
 ## The host's clock (`now`) is the real one, moved on by hand for the waits; the connections are real.
 func _accept(host_key: CryptoKey, guest_key: CryptoKey, third_key: CryptoKey) -> void:
@@ -748,3 +911,23 @@ func _recent() -> void:
 	Game.record_match({"mode_id": "lonewolf", "enemy": "NET WOLF", "enemy_id": them, "won": false, "score_player": 0, "score_bot": 2})
 	_check((Game.profile.recent as Array).size() == before.size() + 1 and Game.profile.recent[0].id == them,
 		"an online match puts the opponent in RECENT")
+
+
+## The tab's guide and the notes of a JOIN that did not get through name the phone settings that most
+## often stop a hotspot match: the joining phone's mobile data (on a hotspot without internet its
+## connection goes there) and a VPN, and the mic allowed in the lobby (MIC TEST). The host's own answers
+## (a wrong code, busy, NO, no answer in time) are no network failure: their notes stay as they were.
+func _guide() -> void:
+	_check(LobbyLan.GUIDE == "One phone: turn on hotspot. Other phone: join it and TURN MOBILE DATA OFF. VPN off on both. Keep the phone's "
+		+ "microphone access on and allow the mic in SETTINGS > SOUND > VOICE CHAT > Mic test before a match. (The same Wi-Fi works too.)"
+		and LobbyLan.GUIDE.contains("MOBILE DATA OFF") and LobbyLan.GUIDE.contains("VPN off"),
+		"the guide says: the joining phone's mobile data off, VPN off, the mic allowed in MIC TEST (%s)" % LobbyLan.GUIDE)
+	var notes := [LobbyLan.CONNECT_FAILED, LobbyLan.pair_failed_note("gone", "HOST WOLF"), LobbyLan.pair_failed_note("", "HOST WOLF"),
+		LobbyLan.unreachable_note("HOST WOLF")]
+	_check(notes == ["COULD NOT CONNECT - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN", "THE OTHER PHONE WENT AWAY - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN",
+		"THE OTHER PHONE WENT AWAY - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN", "HOST WOLF COULD NOT BE REACHED - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"]
+		and notes.all(func(n: String) -> bool: return n.contains("MOBILE DATA OFF")),
+		"a JOIN that did not get through says: mobile data off, VPN off, then try again (%s)" % str(notes))
+	var answers := ["code", "busy", "declined", "slow"].map(func(why: String) -> String: return LobbyLan.pair_failed_note(why, "HOST WOLF"))
+	_check(answers == ["WRONG CODE: ASK FOR IT AGAIN", "THAT GAME IS BUSY", "HOST WOLF SAID NO", "HOST WOLF DID NOT ACCEPT IN TIME: TRY AGAIN"],
+		"the host's own answers keep their notes (%s)" % str(answers))

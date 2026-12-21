@@ -5,6 +5,12 @@
 // were given, and Godot's host's answer (with its room keys) to every pairing message of Godot's guest.
 // The outfits main added after SaveTables' first table (blaze, phantom, strike: SaveTables has them since the wardrobe
 // save fix) are in every row and have a test of their own.
+// The 21 Dec LAN fixes: what the port took from main a685a805 (Goldens/Lan/lan_main.json, make_lan_main.gd) against
+// Godot's answers there: read_json for every datagram and message above and a stranger's junk (each read without a log
+// line), _numbers_tame, and is_seek of main's seek (a random number, never the player id). Where main's reader drops
+// what that main read (bytes that are not ASCII), the rows above expect main's answer. The one constant the port does
+// not take from lan.gd is PROTOCOL (the Unity game's own: TheProtocolIsTheUnityGamesOwnAboveEveryGodotOne); the
+// golden's phones speak Godot's (Proto).
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -42,7 +48,24 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Cloud.KeyTextsStrict = true;
         }
 
-        Lan NewLan(string key) => LanGolden.NewLan(clock, files, game, log, key);
+        /// The protocol lan.json's datagrams and messages carry: Godot's at main b2353d6.
+        static long GodotProto => GV.Int(LanGolden.Section("constants")["PROTOCOL"]);
+
+        /// A Lan as Game.lan_service() makes it, speaking the golden's protocol (Godot's: the Unity game's own is
+        /// Lan.PROTOCOL, which no Godot phone speaks).
+        Lan NewLan(string key)
+        {
+            Lan lan = LanGolden.NewLan(clock, files, game, log, key);
+            lan.Proto = GodotProto;
+            return lan;
+        }
+
+        /// What Godot gave for a datagram at main b2353d6 (`pin`), or {} where main a685a805's read_json reads nothing of
+        /// it (lan_main.json's row `name`): main's answer.
+        static string MainAnswer(string name, byte[] bytes, string pin) => LanGolden.QuietRead(name, bytes) == "{}" ? "{}" : pin;
+
+        /// Whether `b` holds a byte main's read_json drops a message for (a NUL, or one outside ASCII).
+        static bool NotAscii(byte[] b) => Array.Exists(b, c => c == 0 || c > 0x7F);
 
         // ---------------------------------------------------------------- the file
 
@@ -53,6 +76,13 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             GDict sources = LanGolden.Section("sources");
             Assert.That(sources.Get("scripts/lan.gd"), Is.EqualTo(LanGolden.LanGdCommit), "lan.gd's last commit at main");
             Assert.That(sources.Get("tests/lan_unit_check.gd"), Is.EqualTo(LanGolden.LanGdCommit));
+            // lan_main.json: main's quiet reader and seek
+            Assert.That(LanGolden.Quiet.Get("main"), Is.EqualTo(LanGolden.QuietMain));
+            GDict now = LanGolden.QuietSection("sources");
+            Assert.That(now.Get("scripts/lan.gd"), Is.EqualTo(LanGolden.QuietLanGdCommit), "lan.gd's last commit at main " + LanGolden.QuietMain);
+            Assert.That(now.Get("tests/lan_unit_check.gd"), Is.EqualTo(LanGolden.QuietLanGdCommit));
+            Assert.That(GV.Int(LanGolden.QuietSection("seek")["protocol"]), Is.EqualTo(GodotProto),
+                "lan_main.json's is_seek rows were asked of a host of lan.json's protocol");
         }
 
         // ---------------------------------------------------------------- constants and Cloud's rules
@@ -61,18 +91,65 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         public void TheConstantsAreLanGds()
         {
             GDict c = LanGolden.Section("constants");
+            // (all but PROTOCOL, the Unity game's own: TheProtocolIsTheUnityGamesOwnAboveEveryGodotOne)
             var want = new Dictionary<string, long>
             {
-                ["DISCOVERY_PORT"] = Lan.DISCOVERY_PORT, ["GAME_PORT"] = Lan.GAME_PORT, ["PROTOCOL"] = Lan.PROTOCOL,
+                ["DISCOVERY_PORT"] = Lan.DISCOVERY_PORT, ["GAME_PORT"] = Lan.GAME_PORT,
                 ["CODE_DIGITS"] = Lan.CODE_DIGITS, ["MAX_TRIES"] = Lan.MAX_TRIES, ["HOST_TIMEOUT_MS"] = Lan.HOST_TIMEOUT_MS,
                 ["PAIR_WAIT_MS"] = Lan.PAIR_WAIT_MS, ["MAX_DATAGRAM"] = Lan.MAX_DATAGRAM, ["MAX_HOSTS"] = Lan.MAX_HOSTS,
                 ["MAX_PENDING"] = Lan.MAX_PENDING, ["STRETCH"] = Lan.STRETCH,
                 ["Cloud.MAX_MESSAGE"] = Cloud.MAX_MESSAGE, ["Cloud.SILENCE_MS"] = Cloud.SILENCE_MS, ["Cloud.AWAY_MS"] = Cloud.AWAY_MS,
                 ["Cloud.AWAY_GRACE_MS"] = Cloud.AWAY_GRACE_MS, ["Cloud.SELF_GRACE_MS"] = Cloud.SELF_GRACE_MS,
             };
-            Assert.That(c.Count, Is.EqualTo(want.Count), "every constant of the golden is checked");
+            Assert.That(c.Count, Is.EqualTo(want.Count + 1), "every constant of the golden is checked (PROTOCOL below)");
+            Assert.That(c.Has("PROTOCOL"), Is.True);
             foreach (var kv in want)
                 Assert.That(GV.Int(c[kv.Key]), Is.EqualTo(kv.Value), kv.Key);
+        }
+
+        [Test]
+        public void TheProtocolIsTheUnityGamesOwnAboveEveryGodotOne()
+        {
+            // The one deliberate difference from lan.gd's constants (Tools/ported_from/lan.txt, the 21 Dec LAN fixes):
+            // phones of two protocols never pair, and lan.gd keeps the Godot game's numbers below 100 ("the Unity game's
+            // start at 100, so the two engines never pair": LanUnitTests TheProtocolIsTheUnityGamesOwn). The goldens'
+            // Godot numbers, at both mains, are below the port's.
+            long pin = GodotProto, now = GV.Int(LanGolden.QuietSection("constants")["PROTOCOL"]);
+            Assert.That(pin, Is.LessThan(Lan.PROTOCOL), "lan.json's (main " + LanGolden.Main + ")");
+            Assert.That(now, Is.LessThan(Lan.PROTOCOL), "lan_main.json's (main " + LanGolden.QuietMain + ")");
+            Assert.That(now, Is.GreaterThan(pin), "main's lan.gd moved on from the pin's");
+            // So a Unity phone takes nothing of a Godot phone: no beacon is listed, no seek answered, no pairing taken.
+            Lan unity = LanGolden.NewLan(clock, files, game, log, "key1_private");
+            Assert.That(unity.Proto, Is.EqualTo(Lan.PROTOCOL), "a Lan speaks the Unity game's own");
+            Assert.That(GV.Int(unity.Beacon()["lw"]), Is.EqualTo(Lan.PROTOCOL), "its beacon says so");
+            int listedByGodot = 0, seeksOfGodot = 0, pairsOfGodot = 0;
+            foreach (List<object> r in LanGolden.Rows("read_beacon"))
+            {
+                if (GV.Str(r[2]) == "{}")
+                    continue;
+                listedByGodot++;
+                Assert.That(Lan.ReadBeacon(LanGolden.Hex(r[1]), game).Count, Is.EqualTo(0), "a Godot host's beacon " + GV.Str(r[0]));
+            }
+            foreach (List<object> r in LanGolden.QuietRows("is_seek"))
+            {
+                if (!(bool)r[2])
+                    continue;
+                seeksOfGodot++;
+                Assert.That(unity.IsSeek(LanGolden.Hex(r[1])), Is.False, "a Godot phone's seek " + GV.Str(r[0]));
+            }
+            unity.Role = "host";
+            unity.ShowNewCode();
+            foreach (GDict c in LanGolden.Rows("check_pair"))
+            {
+                if (!GV.Truthy(((GDict)c["answer"]).Get("ok")))
+                    continue;
+                pairsOfGodot++;
+                Assert.That(unity.CheckPairFrame(GStr.Utf8(GV.Str(c["message"]))).Get("why"), Is.EqualTo("bad"),
+                    "a Godot guest's pairing message " + GV.Str(c["name"]));
+            }
+            Assert.That(listedByGodot, Is.GreaterThan(0));
+            Assert.That(seeksOfGodot, Is.GreaterThan(0));
+            Assert.That(pairsOfGodot, Is.GreaterThan(0));
         }
 
         [Test]
@@ -178,12 +255,64 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             var rows = LanGolden.Rows("read_beacon");
             Assert.That(rows.Count, Is.EqualTo(53));
             var failures = new List<string>();
+            var dropped = new List<string>();      // (read at the pin, dropped by main's read_json: their bytes are not ASCII)
             foreach (List<object> r in rows)
             {
                 string name = GV.Str(r[0]);
-                string got = GodotJson.Stringify(Lan.ReadBeacon(LanGolden.Hex(r[1]), game));
+                byte[] pkt = LanGolden.Hex(r[1]);
+                string want = MainAnswer("read_beacon/" + name, pkt, GV.Str(r[2]));
+                if (want != GV.Str(r[2]))
+                {
+                    dropped.Add(name);
+                    if (!NotAscii(pkt))
+                        failures.Add(name + ": main dropped bytes that are ASCII");
+                }
+                string got = GodotJson.Stringify(Lan.ReadBeacon(pkt, game, GodotProto));
+                if (got != want)
+                    failures.Add(name + ": " + got + " (Godot: " + want + ")");
+            }
+            Assert.That(failures, Is.Empty);
+            Assert.That(dropped.Count, Is.EqualTo(4), "the beacons whose names or nonce are not ASCII: " + string.Join(", ", dropped));
+        }
+
+        [Test]
+        public void ReadJsonReadsWhatGodotReadAndLogsNothing()
+        {
+            // main's read_json for every datagram and message of lan.json and a stranger's junk (lan_unit_check.gd's
+            // _quiet, _unclosed and _nul_flood; the probe's datagrams of 21 Dec: one of \u0000 escapes logged 229 lines)
+            var heard = new RecordingLog();
+            Services.Register<ILog>(heard);
+            var rows = LanGolden.QuietRows("read_json");
+            Assert.That(rows.Count, Is.EqualTo(149));
+            var failures = new List<string>();
+            int read = 0;
+            foreach (List<object> r in rows)
+            {
+                GDict d = Lan.ReadJson(LanGolden.Hex(r[1]));
+                if (!d.IsEmpty())
+                    read++;
+                string got = GodotJson.Stringify(d);
                 if (got != GV.Str(r[2]))
-                    failures.Add(name + ": " + got + " (Godot: " + GV.Str(r[2]) + ")");
+                    failures.Add(GV.Str(r[0]) + ": " + GStr.Left(got, 120) + " (Godot: " + GStr.Left(GV.Str(r[2]), 120) + ")");
+            }
+            Assert.That(failures, Is.Empty);
+            Assert.That(heard.Lines, Is.Empty, "read_json logs nothing");
+            Assert.That(read, Is.GreaterThan(0).And.LessThan(rows.Count), "some rows read, some dropped");
+            GodotJson.ParseString("{");
+            Assert.That(heard.Lines.Count, Is.EqualTo(1), "(the log hears a parse that logs: its own control)");
+        }
+
+        [Test]
+        public void NumbersTameGivesWhatGodotGave()
+        {
+            var rows = LanGolden.QuietRows("numbers_tame");
+            Assert.That(rows.Count, Is.EqualTo(32));
+            var failures = new List<string>();
+            foreach (List<object> r in rows)
+            {
+                string text = GV.Str(r[0]);
+                if (Lan.NumbersTame(GStr.Utf8(text)) != (bool)r[1])
+                    failures.Add(text + " (Godot: " + r[1] + ")");
             }
             Assert.That(failures, Is.Empty);
         }
@@ -191,12 +320,35 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         [Test]
         public void IsSeekGivesWhatGodotGave()
         {
+            // main's is_seek (lan_main.json): a seek of main's shape ({lw, t "seek", n: 16 lower-case hex digits}), each
+            // with one thing changed, and lan.json's seeks (the pin's shape: a player id, no number), asked of a host of
+            // lan.json's protocol whose own last JOIN's number is seek.own_n
+            GDict seek = LanGolden.QuietSection("seek");
             Lan host = NewLan("key1_private");
             Assert.That(host.Cloud.MyId, Is.EqualTo(GV.Str(LanGolden.Section("keys")["host_id"])));
-            var rows = LanGolden.Rows("is_seek");
-            Assert.That(rows.Count, Is.EqualTo(16));
+            host.SeekN = GV.Str(seek["own_n"]);
+            var rows = LanGolden.QuietRows("is_seek");
+            Assert.That(rows.Count, Is.EqualTo(48));
+            var failures = new List<string>();
+            var answers = new Dictionary<string, List<object>>();
             foreach (List<object> r in rows)
-                Assert.That(host.IsSeek(LanGolden.Hex(r[1])), Is.EqualTo((bool)r[2]), GV.Str(r[0]));
+            {
+                answers[GV.Str(r[0])] = r;
+                if (host.IsSeek(LanGolden.Hex(r[1])) != (bool)r[2])
+                    failures.Add(GV.Str(r[0]) + " (Godot: " + r[2] + ")");
+            }
+            Assert.That(failures, Is.Empty);
+            Assert.That(answers.Values, Has.Some.Matches<List<object>>(r => (bool)r[2]), "main's own seeks are answered");
+            // every seek of lan.json is there, its bytes the same: main answers none of the pin's shape
+            var pin = LanGolden.Rows("is_seek");
+            Assert.That(pin.Count, Is.EqualTo(16));
+            foreach (List<object> r in pin)
+            {
+                string name = "golden/" + GV.Str(r[0]);
+                Assert.That(answers.ContainsKey(name), Is.True, name);
+                Assert.That(answers[name][1], Is.EqualTo(r[1]), name + ": lan.json's bytes");
+                Assert.That(answers[name][2], Is.EqualTo(false), name + ": main answers no seek of the pin's shape");
+            }
         }
 
         // ---------------------------------------------------------------- the host's answer to a pairing message
@@ -210,7 +362,9 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             return GodotJson.Stringify(a);
         }
 
-        /// One check_pair case on the host (key1) in the case's state; "" when the port answered as Godot.
+        /// One check_pair case on the host (key1) in the case's state, its message read as _poll_server reads the frame
+        /// (main's read_json: CheckPairFrame); "" when the port answered as Godot. Where main's read_json reads nothing of
+        /// the message (lan_main.json: bytes that are not ASCII), Godot's host there answers "bad" and counts no try.
         string CheckPairCase(Lan host, GDict c)
         {
             string name = GV.Str(c["name"]);
@@ -221,17 +375,23 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             host.Cloud.Room = GV.Str(s["room"]);
             host.Cloud.InSession = (bool)s["in_session"];
             host.Tries = GV.Int(s["tries"]);
+            // (the pin's host checked every try at once: each case starts past the gap and the lock of the 21 Dec LAN
+            // fixes, with no guest asking; LanUnitTests check those)
+            host.NextCheckMs = 0;
+            host.LockUntil = 0;
+            host.Asking = null;
             var blocked = (List<object>)s["blocked"];
             foreach (object id in blocked)
                 game.Block(GV.Str(id), "GUEST");
             int changes = 0;
             Action count = () => changes++;
             host.CodeChanged += count;
-            var msg = GodotJson.ParseString(GV.Str(c["message"])) as GDict;     // (as _poll_server parses the frame)
+            byte[] message = GStr.Utf8(GV.Str(c["message"]));
+            bool unread = LanGolden.QuietRead("check_pair/" + name, message) == "{}";
             GDict r;
             try
             {
-                r = host.CheckPair(msg);
+                r = host.CheckPairFrame(message);
             }
             finally
             {
@@ -242,15 +402,21 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 host.Cloud.InSession = false;
             }
             var why = new List<string>();
-            string got = Answer(r), want = GodotJson.Stringify(c["answer"]);
+            string got = Answer(r), want = unread ? GodotJson.Stringify(new GDict { ["ok"] = false, ["why"] = "bad" }) : GodotJson.Stringify(c["answer"]);
+            long wantTries = unread ? GV.Int(s["tries"]) : GV.Int(c["tries"]);
+            bool wantChanged = !unread && (bool)c["code_changed"];
+            if (unread && !NotAscii(message))
+                why.Add("main read nothing of a message that is ASCII");
             if (got != want)
                 why.Add("answer " + got + " (Godot: " + want + ")");
-            if (host.Tries != GV.Int(c["tries"]))
-                why.Add("tries " + host.Tries + " (Godot: " + GV.Int(c["tries"]) + ")");
-            if (changes > 0 != (bool)c["code_changed"])
-                why.Add("code_changed " + (changes > 0) + " (Godot: " + c["code_changed"] + ")");
+            if (host.Tries != wantTries)
+                why.Add("tries " + host.Tries + " (Godot: " + wantTries + ")");
+            if (changes > 0 != wantChanged)
+                why.Add("code_changed " + (changes > 0) + " (Godot: " + wantChanged + ")");
             if (changes > 0 && (GStr.Length(host.Code) != Lan.CODE_DIGITS || GStr.Length(host.Nonce) != 32 || host.Tries != 0))
                 why.Add("a new code " + host.Code + " and nonce " + host.Nonce + ", tries " + host.Tries);
+            if (changes > 0 && host.LockUntil != clock.TicksMs + Lan.LOCK_MS)
+                why.Add("no LOCK_MS after the new code (lock until " + host.LockUntil + ")");
             return why.Count == 0 ? "" : name + ": " + string.Join("; ", why);
         }
 
@@ -261,13 +427,17 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             var rows = LanGolden.Rows("check_pair");
             Assert.That(rows.Count, Is.EqualTo(41));
             var failures = new List<string>();
+            var unread = new List<string>();       // (paired at the pin, "bad" on main: names that are not ASCII)
             foreach (GDict c in rows)
             {
                 string f = CheckPairCase(host, c);
                 if (f != "")
                     failures.Add(f);
+                if (LanGolden.QuietRead("check_pair/" + GV.Str(c["name"]), GStr.Utf8(GV.Str(c["message"]))) == "{}")
+                    unread.Add(GV.Str(c["name"]));
             }
             Assert.That(failures, Is.Empty);
+            Assert.That(unread.Count, Is.EqualTo(2), "the guests' names that are not ASCII: " + string.Join(", ", unread));
         }
 
         [Test]
@@ -293,7 +463,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 if (GV.Str(r[0]) != "bundle_blaze")
                     continue;
                 beacons++;
-                Assert.That(GodotJson.Stringify(Lan.ReadBeacon(LanGolden.Hex(r[1]), game)), Is.EqualTo(GV.Str(r[2])));
+                Assert.That(GodotJson.Stringify(Lan.ReadBeacon(LanGolden.Hex(r[1]), game, GodotProto)), Is.EqualTo(GV.Str(r[2])));
             }
             foreach (GDict c in LanGolden.Rows("check_pair"))
             {

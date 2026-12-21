@@ -8,7 +8,8 @@
 //   schema.json  the output of `wrangler d1 execute <the new database> ... --json` for
 //                SELECT type, name, tbl_name, sql FROM sqlite_master
 //   restore.sql  written: the INSERTs, for `wrangler d1 execute <the new database> --file`; and next
-//                to it restore.check.sql: a query that returns no rows when every table has its rows
+//                to it restore.check.sql: a query a table (one a line), each returning no rows when its
+//                table has its rows
 //   run          the run to restore (default: the newest good run in run.json)
 //
 // Nothing is written when the new database's schema is not the run's, or the input does not hold

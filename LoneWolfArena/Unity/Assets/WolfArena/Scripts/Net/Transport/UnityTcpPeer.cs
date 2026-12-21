@@ -11,9 +11,13 @@
 //   - poll() while Connecting: connected, still trying, or refused (Error, ERR_CONNECTION_ERROR); network/limits/tcp/
 //     connect_timeout_seconds (30, the game's project leaves it) gives up as an Error. While Connected: a FIN (readable,
 //     nothing to read) disconnects (None), an error of the socket is an Error.
-//   - put_data writes every byte (waiting while the system's buffer is full, as Godot's blocking write), FAILED unless
-//     Connected; an error disconnects (None). get_data(n) reads n bytes (waiting for those not there yet, as Godot's
-//     blocking read: lan.gd asks only for what get_available_bytes said is there); the other end gone disconnects.
+//   - put_partial_data writes what the system takes now and never waits (Godot's write with p_block false): OK with the
+//     bytes sent (fewer, or none, while the system's buffer is full), FAILED unless Connected; any other error
+//     disconnects (None) and is FAILED with none sent. put_data, Godot's blocking write, is not here (the 21 Dec LAN
+//     fixes): main's lan.gd sends with put_partial_data only and keeps the rest in its queue (Lan.Drain), so a phone
+//     that stops reading cannot hold this one's game (a blocking write did: 4 MB into a peer that never read, and the
+//     write never came back). get_data(n) reads n bytes (waiting for those not there yet, as Godot's blocking read:
+//     lan.gd asks only for what get_available_bytes said is there); the other end gone disconnects.
 //   - get_available_bytes is -1 without a socket (never connected, or disconnected); get_connected_host is the other
 //     end's address as Godot writes it (a.b.c.d; an IPv6 address as eight groups), "" when not connected.
 //   - disconnect_from_host closes the socket at once (bytes not read make the system reset the connection, which is why
@@ -21,7 +25,12 @@
 // THE C# DIFFERENCES: Godot asks connect() again to see a connect through; here the socket's state is read instead
 // (an error of the socket first, then writable), the same three answers. Unity's runtime sets SO_REUSEADDR on every
 // socket it makes: harmless for a connection. The clock of the connect timeout is a Stopwatch (Godot's OS ticks; tests
-// give their own).
+// give their own). put_partial_data takes an offset (the bytes still to send, where Godot sends a slice: no new array)
+// and reads the system's NoBufferSpaceAvailable as a full buffer too, as WouldBlock (Godot's send reads ENOBUFS as
+// an error, which disconnects); a connection that stays full is ended by the Lan's queue (MAX_QUEUE). Each try is one
+// send() through Socket.Send's list form (one segment): Unity's runtime's Send(byte[], ...) sends again until every
+// byte went, even on a non-blocking socket, a spin that never ends on a peer that stopped reading (seen in the Editor:
+// send() refused with EAGAIN about 80,000 times a second for 17 minutes, the test's frame loop never back).
 // PER FRAME: poll() asks the socket once while connected (SO_ERROR only when it shows a change), up to three times
 // while connecting; get_available_bytes one ioctl; nothing is allocated until bytes come (get_data makes their array,
 // as Godot's).
@@ -51,6 +60,7 @@ namespace WolfArena.Net
         readonly Func<string, IPAddress[]> resolve;
         readonly Func<long> ticksMs;
         readonly byte[] soError = new byte[4];
+        readonly ArraySegment<byte>[] one = new ArraySegment<byte>[1];   // (put_partial_data's one send)
 
         /// <summary>A connection that looks names up with the system's resolver and times its connect with a Stopwatch.</summary>
         public UnityTcpPeer() : this(Dns.GetHostAddresses, StopwatchMs)
@@ -205,34 +215,47 @@ namespace WolfArena.Net
 
         public TcpStatus GetStatus() => status;
 
-        public int PutData(byte[] data)
+        public int PutPartialData(byte[] data, int offset, out int sent)
         {
+            sent = 0;
             if (status != TcpStatus.Connected)
                 return FAILED;
-            if (data == null)
-                return OK;
-            int sent = 0;
-            while (sent < data.Length)
+            if (offset < 0)
+                return ERR_INVALID_PARAMETER;
+            if (data == null || offset >= data.Length)
+                return OK;                   // (Godot: an empty array is OK, 0 sent)
+            // (StreamPeerTCP::write with p_block false: what the system takes now, and never a wait for more)
+            while (offset + sent < data.Length)
             {
+                int n;
+                SocketError err;
                 try
                 {
-                    sent += sock.Send(data, sent, data.Length - sent, SocketFlags.None);
-                }
-                catch (SocketException e) when (e.SocketErrorCode == SocketError.WouldBlock
-                                                || e.SocketErrorCode == SocketError.NoBufferSpaceAvailable)
-                {
-                    // (Godot's blocking write: wait until the system takes more)
-                    if (!WaitFor(SelectMode.SelectWrite))
-                    {
-                        DisconnectFromHost();
-                        return FAILED;
-                    }
+                    // (one send() each: Unity's Send(byte[], ...) sends again until every byte went, a spin that never
+                    // ends on a peer that stopped reading; the list form sends once and says what went)
+                    one[0] = new ArraySegment<byte>(data, offset + sent, data.Length - offset - sent);
+                    n = sock.Send(one, SocketFlags.None, out err);
                 }
                 catch (Exception)
                 {
+                    err = SocketError.SocketError;
+                    n = 0;
+                }
+                finally
+                {
+                    one[0] = default;        // (no array held past the call)
+                }
+                if (err == SocketError.WouldBlock || err == SocketError.NoBufferSpaceAvailable)
+                    return OK;               // (ERR_BUSY: the system's buffer is full for now; the rest waits)
+                if (err != SocketError.Success)
+                {
+                    sent = 0;
                     DisconnectFromHost();
                     return FAILED;
                 }
+                if (n <= 0)
+                    return OK;               // (the system took nothing: full for now)
+                sent += n;
             }
             return OK;
         }

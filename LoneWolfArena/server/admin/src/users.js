@@ -7,6 +7,8 @@ import { Where, ledgerPage, likeOf, ordersPage, searchOf } from './books.js';
 import { courseOf } from './withdrawals.js';
 import { waitsForAnswer, watchEnd } from '../../src/pay.js';
 import { settings } from '../../src/settings.js';
+import { ADMIN_WAIT_MS, noteRows } from '../../src/notify.js';
+import { notesTables } from './runtime.js';
 import { NEVER, allowSql, boughtSql, giftEdges, heldSql, movedSql, sendableOf, sentSql } from '../../src/giftrules.js';
 import { ORDERS_WATCHED_FROM } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
@@ -246,6 +248,18 @@ export async function coins(cx) {
       stmt(db, `UPDATE accounts SET coins = coins + ?6, win_coins = win_coins + ?7 WHERE id = ?5 AND ${GATED}`, P),
       stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
         SELECT id, ?6, ?7, 'admin', 'L' || (SELECT n FROM admin_log WHERE op = ?1), ?3, coins, ?8 FROM accounts WHERE id = ?5 AND ${GATED}`, P),
+      // the INBOX (src/notify.js): as the ledger row (last, before change()'s own read)
+      ...noteRows(db, await settings(cx.env, cx.now), {
+        kind: b.action === 'add' ? 'coins_add' : b.wallet === 'winning' ? 'diamonds_minus' : 'coins_minus',
+        from: 'accounts',
+        where: `id = ?5 AND ${GATED}`,
+        params: P,
+        pid: 'id',
+        ref: "'L' || (SELECT n FROM admin_log WHERE op = ?1)",
+        num: 'abs(?6)',
+        at: cx.now,
+        wait: ADMIN_WAIT_MS,
+      }),
     ],
     op, tok, action, id,
   );
@@ -378,6 +392,19 @@ export async function remove(cx) {
             h.coins + SUM(w.amount) OVER (ORDER BY w.created, w.wid ROWS UNBOUNDED PRECEDING), ?8
         FROM withdrawals w JOIN accounts h ON h.id = ${home}
         WHERE w.pid = ?5 AND w.state = 'requested' AND ${GATED} ORDER BY w.created, w.wid`, P),
+      // the INBOX: wd_back as each ledger row above, to the account the player uses now (before the
+      // withdrawals change state and before the account row goes)
+      ...noteRows(db, await settings(cx.env, cx.now), {
+        kind: 'wd_back',
+        from: `withdrawals w JOIN accounts h ON h.id = ${home}`,
+        where: `w.pid = ?5 AND w.state = 'requested' AND ${GATED}`,
+        params: P,
+        pid: 'h.id',
+        ref: 'w.wid',
+        num: 'w.amount',
+        at: cx.now,
+        wait: ADMIN_WAIT_MS,
+      }),
       stmt(db, `UPDATE accounts SET coins = coins + ${WAITING}, win_coins = win_coins + ${WAITING} WHERE id = ${home} AND ${GATED}`, P),
       stmt(db, `UPDATE withdrawals SET state = 'rejected', note = ?8, by = ?4, done_at = ?3 WHERE pid = ?5 AND state = 'requested' AND ${GATED}`, P),
       // what is left on this account, written off
@@ -389,6 +416,10 @@ export async function remove(cx) {
     ],
     op, tok, 'delete', id,
   );
+  // the deleted id's INBOX rows, once the delete is in (a batch of its own; nothing to do without the tables)
+  if (res.state !== 'no' && (await notesTables(db))) {
+    await db.batch(['notes', 'push_devices', 'note_prefs'].map((t) => db.prepare(`DELETE FROM ${t} WHERE pid = ?1`).bind(id)));
+  }
   if (res.state === 'no') {
     const a = await whyNot(db, id);
     if (a.blocked) {

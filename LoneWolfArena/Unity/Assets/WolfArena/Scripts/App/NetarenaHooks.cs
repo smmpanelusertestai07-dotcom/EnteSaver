@@ -58,9 +58,6 @@ namespace WolfArena.App
         /// The online match's session for the HUD (made on the first Attach; see the file's head).
         public static OnlineNetView Net { get; private set; }
 
-        /// The controls, the match's view, its HUD and the pause menu on the online match `match` that `entry` plays on
-        /// `map`, seen through `view`. `stand` is the stand-in controls (OnlineControls): the switch of MatchControls, and
-        /// muted once a HUD drives the player. Returns the match's view (null without a match).
         /// What Android back does on the match's scene (BackOf).
         public enum BackWay : byte
         {
@@ -104,6 +101,9 @@ namespace WolfArena.App
             }
         }
 
+        /// The controls, the match's view, its HUD and the pause menu on the online match `match` that `entry` plays on
+        /// `map`, seen through `view`. `stand` is the stand-in controls (OnlineControls): the switch of MatchControls, and
+        /// muted once a HUD drives the player. Returns the match's view (null without a match).
         public static OnlineArenaView Attach(Component entry, OnlineMatch match, OnlineControls stand, Camera view, IMapBuilder map)
         {
             if (entry == null || match == null)

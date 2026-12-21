@@ -100,6 +100,14 @@ namespace WolfArena.Game
         bool Speaking(string id);
     }
 
+    /// [Unity only, lan21] NetVoice.MicNote for the match HUD: a note about the microphone the voice decided on (a LOCAL
+    /// match's MIC tap without the permission, PLAY WITHOUT INTERNET's mic check). Optional, as IHudVoiceChannel: a voice
+    /// without it (the HUD tests' other fakes) has no such notes. HudNetRules.Hub() gives it over NetVoice (its HubView).
+    public interface IHudMicNotes
+    {
+        event Action<string> MicNote;
+    }
+
     /// RemoteFighter.away: the fighter's player is away (frozen until it is back: RECONNECTING).
     public interface IAwayFighterView
     {
@@ -133,6 +141,7 @@ namespace WolfArena.Game
         public const int GROUP = NetVoice.GROUP;
         public const string ME = NetVoice.ME;
         public const string NO_INPUT_NOTE = NetVoice.NO_INPUT_NOTE;
+        public const string NO_INPUT_MARK = NetVoice.NO_INPUT_MARK;    // [lan21] Godot's NO_INPUT_NOTE: the mic's mark
         public static IReadOnlyList<string> MODE_NAMES => NetVoice.MODE_NAMES;
         public static int MicMode(GameState g) => NetVoice.MicMode(g);
         public static int SpeakerMode(GameState g) => NetVoice.SpeakerMode(g);
@@ -158,7 +167,8 @@ namespace WolfArena.Game
         static HubView hubView;
 
         /// [sp-voice] IVoiceLevels too: the HUD's speaking indicators (NetVoice.TalkLevel, TalkHeld, MutedThisSession).
-        sealed class HubView : IHudVoice, IVoiceLevels, IHudVoiceChannel   // [sp-talk] IHudVoiceChannel (HudVoiceChannel.cs)
+        sealed class HubView : IHudVoice, IVoiceLevels, IHudVoiceChannel,   // [sp-talk] IHudVoiceChannel (HudVoiceChannel.cs)
+            IHudMicNotes                                                     // [lan21]
         {
             public readonly NetVoice Of;
 
@@ -180,6 +190,12 @@ namespace WolfArena.Game
             {
                 add => Of.MicRefused += value;
                 remove => Of.MicRefused -= value;
+            }
+
+            public event Action<string> MicNote                              // [lan21]
+            {
+                add => Of.MicNote += value;
+                remove => Of.MicNote -= value;
             }
 
             public void ToggleSpeaker() => Of.ToggleSpeaker();

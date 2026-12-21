@@ -4,7 +4,9 @@
 // listed host's JOIN and CONNECT do, what the Lan's signals leave in the note, the status line, the list's signature,
 // and the match start (_on_session) and end (_on_ended). UI's LobbyLan draws it (build, fill) in the ONLINE window's
 // "local" page (UI's LanPage); its words are LanTexts'. A new way to connect adds a step here (or a screen there) and
-// leaves the protocol as it is.
+// leaves the protocol as it is. The 21 Dec LAN fixes, from main a685a805's lobby_lan.gd (d3a373f1): the host's ACCEPT
+// (_on_ask_changed, ACCEPT and NO, line_for's waiting guest, asking host and wrong-code lock, _on_pair_failed's
+// "declined" and "slow" with the host's name) and on_lobby_exit's order (the signals first).
 // THE C# DIFFERENCES:
 //   - Godot's tab reaches the Game autoload and the lobby: Game.lan, Game.lan_service(), Game.profile, Game.team_match,
 //     Game.online, Game.room_rules and Game.session are ILanGame's (App's LanHooks gives the game's); the lobby's START
@@ -65,6 +67,10 @@ namespace WolfArena.Net.Protocol
     /// </summary>
     public sealed class LanTab
     {
+        /// <summary>[Unity only: the 21 Dec LAN fixes] JOIN with no game listed this long: the status line says what to
+        /// check (LanTexts.NOTHING_FOUND) in place of LOOKING FOR GAMES...</summary>
+        public const long NOTHING_FOUND_MS = 10000;
+
         readonly ILanGame game;
         readonly ILanLobby lobby;
         Lan heard;   // the Lan whose signals this tab listens to (_connected)
@@ -80,6 +86,10 @@ namespace WolfArena.Net.Protocol
 
         /// <summary>_code_draft: what was typed in the picked host's code field.</summary>
         public string CodeDraft = "";
+
+        // [Unity only: the 21 Dec LAN fixes] JOIN was the last of HOST and JOIN tapped: a tap that waited for the key and
+        // then could not open ("port") gets the note that tap gets at once (COULD_NOT_SEEK, else COULD_NOT_HOST).
+        bool joinTapped;
 
         public LanTab(ILanWindow window, ILanLobby lobby, ILanGame game)
         {
@@ -103,6 +113,7 @@ namespace WolfArena.Net.Protocol
                 heard = lan;
                 lan.HostsChanged += Redraw;
                 lan.CodeChanged += Redraw;
+                lan.AskChanged += OnAskChanged;
                 lan.PairFailed += OnPairFailed;
                 lan.Cloud.InviteFailed += OnInviteFailed;
                 lan.Cloud.SessionStarted += OnSession;
@@ -111,8 +122,9 @@ namespace WolfArena.Net.Protocol
             return lan;
         }
 
-        /// <summary>on_lobby_exit: the lobby is leaving: discovery stops (a match that starts keeps its connection), the
-        /// signals are no longer heard.</summary>
+        /// <summary>on_lobby_exit: the lobby is leaving: the signals are no longer heard, then discovery stops (a match
+        /// that starts keeps its connection; a guest still asking is told, nothing is drawn again here: main's order,
+        /// the 21 Dec LAN fixes).</summary>
         public void OnLobbyExit()
         {
             Lan lan = game.Lan;
@@ -121,19 +133,20 @@ namespace WolfArena.Net.Protocol
                 Window = null;
                 return;
             }
-            if (!lan.Cloud.InSession)
-                lan.LeaveRoom();
-            lan.Stop();
             if (heard != null)
             {
                 heard.HostsChanged -= Redraw;
                 heard.CodeChanged -= Redraw;
+                heard.AskChanged -= OnAskChanged;
                 heard.PairFailed -= OnPairFailed;
                 heard.Cloud.InviteFailed -= OnInviteFailed;
                 heard.Cloud.SessionStarted -= OnSession;
                 heard.Cloud.SessionEnded -= OnEnded;
                 heard = null;
             }
+            if (!lan.Cloud.InSession)
+                lan.LeaveRoom();
+            lan.Stop();
             Window = null;                  // (the window holds this one: no reference cycle left behind)
         }
 
@@ -154,6 +167,7 @@ namespace WolfArena.Net.Protocol
         /// <summary>HOST: a pairing code shown, the game open here.</summary>
         public void PressHost()
         {
+            joinTapped = false;
             Note = Service().Host() ? "" : LanTexts.COULD_NOT_HOST;
             Redraw();
         }
@@ -161,6 +175,7 @@ namespace WolfArena.Net.Protocol
         /// <summary>JOIN: the games on this network listed.</summary>
         public void PressJoin()
         {
+            joinTapped = true;
             Note = Service().Seek() ? "" : LanTexts.COULD_NOT_SEEK;
             Picked = "";
             Redraw();
@@ -173,6 +188,12 @@ namespace WolfArena.Net.Protocol
             Note = "";
             Redraw();
         }
+
+        /// <summary>ACCEPT (the ask row): the guest asking is let in (answer_guest(true)).</summary>
+        public void PressAccept() => Service().AnswerGuest(true);
+
+        /// <summary>NO (the ask row): the guest asking is told "declined" (answer_guest(false)).</summary>
+        public void PressDecline() => Service().AnswerGuest(false);
 
         /// <summary>A listed host's JOIN (fill): its code is typed next.</summary>
         public void Pick(string id)
@@ -224,7 +245,16 @@ namespace WolfArena.Net.Protocol
                 return Note;
             string paired = lan.PairedWith();
             if (paired != "")
-                return !lan.Cloud.IsHost ? LanTexts.Connecting(paired) : LanTexts.Joining(paired);
+            {
+                if (lan.Cloud.IsHost)
+                    return LanTexts.Joining(paired);
+                return lan.WaitingAccept ? LanTexts.WaitingAccept(paired, lan.MyTag()) : LanTexts.Connecting(paired);
+            }
+            // (the host's ACCEPT and its wrong-code lock come before the note: the 21 Dec LAN fixes, main's line_for)
+            if (lan.Role == "host" && lan.Asking != null)
+                return LanTexts.AcceptOrNo(lan.AskLeftS());
+            if (lan.Role == "host" && lan.LockLeftS() > 0)
+                return LanTexts.Locked(lan.LockLeftS());
             if (Note != "")
                 return Note;
             if (lan.GettingReady())
@@ -232,7 +262,8 @@ namespace WolfArena.Net.Protocol
             if (lan.Role == "host")
                 return LanTexts.WAITING;
             if (lan.Role == "join")
-                return lan.Hosts.IsEmpty() ? LanTexts.LOOKING : LanTexts.TAP_A_GAME;
+                return !lan.Hosts.IsEmpty() ? LanTexts.TAP_A_GAME
+                    : lan.NothingFoundMs() >= NOTHING_FOUND_MS ? LanTexts.NOTHING_FOUND : LanTexts.LOOKING;
             return LanTexts.TITLE;
         }
 
@@ -252,11 +283,33 @@ namespace WolfArena.Net.Protocol
 
         void Redraw() => Window?.RedrawLocal();
 
-        /// <summary>_on_pair_failed(why): the host refused this phone's JOIN.</summary>
+        /// <summary>_on_pair_failed(why): the host refused this phone's JOIN (its name when it said NO or did not answer in
+        /// time: Lan.RefusedBy, else THE HOST), or a HOST or JOIN that waited for the key could not open ("port").</summary>
         public void OnPairFailed(string why)
         {
-            Note = LanTexts.PairFailed(why);
+            Lan lan = game.Lan;
+            Note = why == "port" && joinTapped ? LanTexts.COULD_NOT_SEEK
+                : LanTexts.PairFailed(why, lan != null && lan.RefusedBy != "" ? lan.RefusedBy : LanTexts.THE_HOST);
             CodeDraft = "";
+            Redraw();
+        }
+
+        /// <summary>_on_ask_changed: HOST: a guest asks to play (the ACCEPT prompt is drawn) or that ask is over: why, when
+        /// it was not this player's tap ("slow", "gone"; the other endings keep the note).</summary>
+        public void OnAskChanged()
+        {
+            Lan lan = game.Lan;
+            if (lan != null && lan.Asking == null)
+            {
+                string who = GV.Str(lan.LastAsk.Get("name", "PLAYER"));
+                string why = GV.Str(lan.LastAsk.Get("why", ""));
+                if (why == "slow")
+                    Note = LanTexts.NoAnswerInTime(who);
+                else if (why == "gone")
+                    Note = LanTexts.StoppedAsking(who);
+            }
+            else
+                Note = "";
             Redraw();
         }
 

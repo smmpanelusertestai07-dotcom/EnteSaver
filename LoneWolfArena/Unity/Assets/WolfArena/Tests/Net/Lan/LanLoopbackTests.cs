@@ -8,7 +8,9 @@
 // (the limited broadcast 255.255.255.255 is written down instead). The frames run on the test's clock, 16 ms each, with
 // a millisecond of real time between them for the sockets. The same flow in memory: LanPlayTests (Tests/Net.Protocol/
 // Lan). The arena, the result and HISTORY are the arena's (duelnet) and the LAN tab's (STEP 3). STEP 4: a voice frame
-// each way over the loopback connection (the match room's voice, Cloud.SendVoice).
+// each way over the loopback connection (the match room's voice, Cloud.SendVoice). The 21 Dec LAN fixes: the host's
+// ACCEPT before the match (its "wait" and "ok" over the real connection) and, on a real socket, a guest that stops
+// reading never holds the host (the send queue: the match ends as connection lost, the frame loop never waits).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -172,14 +174,23 @@ namespace WolfArena.Net.Tests
 
         static string Wrong(string code) => GStr.PadZeros(GV.Str((GStr.ToInt(code) + 1) % 10000), (int)Lan.CODE_DIGITS);
 
-        /// <summary>HOST, JOIN, the host found, the right code: both copies in the session.</summary>
+        /// <summary>HOST, JOIN, the host found, the right code, the host's ACCEPT: both copies in the session.</summary>
         void Paired()
         {
             Assert.That(host.Host(), Is.True, "HOST");
             Assert.That(guest.Seek(), Is.True, "JOIN");
             Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId), 3.0), Is.True, "the host was found");
             Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
+            Accept();
             Assert.That(Until(() => host.Cloud.InSession && guest.Cloud.InSession, 5.0), Is.True, "a session on both");
+        }
+
+        /// <summary>The host's player taps ACCEPT once the guest asks (the 21 Dec LAN fixes, main's lan.gd: the host's
+        /// "wait" first, over the real connection).</summary>
+        void Accept()
+        {
+            Assert.That(Until(() => host.Asking != null && guest.WaitingAccept, 5.0), Is.True, "the host's player is asked");
+            host.AnswerGuest(true);
         }
 
         // ------------------------------------------------------------------ lan_check.gd
@@ -211,6 +222,10 @@ namespace WolfArena.Net.Tests
             Assert.That(host.Tries, Is.EqualTo(1));
 
             Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True, "the right code");
+            Assert.That(Until(() => host.Asking != null && guest.WaitingAccept, 5.0), Is.True, "the host's player is asked (\"wait\")");
+            Assert.That(host.Asking.Who["name"], Is.EqualTo("SOUTH WOLF"));
+            Assert.That(hostStarted.Count + guestStarted.Count, Is.EqualTo(0), "no match before ACCEPT");
+            host.AnswerGuest(true);
             Assert.That(Until(() => hostStarted.Count > 0 && guestStarted.Count > 0, 5.0), Is.True, "no session");
             Assert.That(hostStarted, Is.EqualTo(new[] { true }), "session_started(is_host)");
             Assert.That(guestStarted, Is.EqualTo(new[] { false }));
@@ -320,6 +335,45 @@ namespace WolfArena.Net.Tests
             host.Stop();
             guest.Stop();
             Assert.That(hostNet.Locks + guestNet.Locks, Is.EqualTo(0), "the multicast lock released when HOST and JOIN close");
+        }
+
+        [Test]
+        public void AGuestThatStopsReadingNeverHoldsTheHostAndTheMatchEndsAsConnectionLost()
+        {
+            // The 21 Dec LAN fixes (main's lan.gd send queue, lan_unit_check.gd S5) on real sockets: the guest's game froze
+            // (its frames stop, nothing more is read). Every send of the host's returns at once whatever the connection
+            // takes; once the system's buffers are full and MAX_QUEUE more waits, the host's next look at the connection
+            // closes it and the match ends as connection lost.
+            OneMachine();
+            Paired();
+            var chunk = new byte[4000];
+            long slowestUs = 0, bytes = 0;
+            int sends = 0;
+            var one = new Stopwatch();
+            // (a send that waited for the guest, which reads on this thread, would wait for ever: the guard closes the
+            // guest's connection after 10 s, which ends such a wait, and the test fails here)
+            using (var guard = new TestWatchdog(10000, () => guestNet.CloseAll()))
+            {
+                while (host.Tcp != null && real.ElapsedMilliseconds < REAL_MS && bytes < 512L * 1024 * 1024 && !guard.Fired)
+                {
+                    one.Restart();
+                    host.SendFrame(chunk);
+                    if (++sends % 16 == 0)
+                        host.PollTcp();              // (the host's look at its connection each frame; the guest's stop)
+                    one.Stop();
+                    slowestUs = Math.Max(slowestUs, one.Elapsed.Ticks / 10);
+                    bytes += 4002;
+                }
+                Assert.That(guard.Fired, Is.False, "a send waited 10 s for the guest, which never reads (its connection closed)");
+            }
+            Assert.That(host.Tcp, Is.Null, "the host closed the connection (" + bytes + " bytes in " + sends + " sends, "
+                + real.ElapsedMilliseconds + " ms)");
+            Assert.That(hostEnded, Is.EqualTo(new[] { "connection lost" }));
+            Assert.That(host.Cloud.InSession, Is.False);
+            Assert.That(host.OutQBytes, Is.EqualTo(0));
+            Assert.That(slowestUs, Is.LessThan(1_000_000L), "no send and no look waited for the guest (the slowest " + slowestUs + " us)");
+            Assert.That(guestEnded, Is.Empty, "the frozen copy has not looked yet");
+            Assert.That(Until(() => guestEnded.Count > 0, 10.0), Is.True, "its next frames read what came and find the connection closed");
         }
 
         // ------------------------------------------------------------------ the game's sockets, kept to this machine
@@ -456,7 +510,7 @@ namespace WolfArena.Net.Tests
             public void SetNoDelay(bool on) => t.SetNoDelay(on);
             public int Poll() => t.Poll();
             public TcpStatus GetStatus() => t.GetStatus();
-            public int PutData(byte[] data) => t.PutData(data);
+            public int PutPartialData(byte[] data, int offset, out int sent) => t.PutPartialData(data, offset, out sent);
             public int GetAvailableBytes() => t.GetAvailableBytes();
             public byte[] GetData(int bytes) => t.GetData(bytes);
             public void DisconnectFromHost() => t.DisconnectFromHost();

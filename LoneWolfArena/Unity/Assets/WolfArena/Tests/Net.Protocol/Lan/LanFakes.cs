@@ -305,15 +305,31 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
 
         public TcpStatus GetStatus() => Status;
 
-        public int PutData(byte[] data)
+        /// How many more bytes the connection takes (the other phone's buffer; int.MaxValue: as many as come). A phone that
+        /// stops reading: 0, and put_partial_data sends nothing more, never waiting.
+        internal int Takes = int.MaxValue;
+
+        public int PutPartialData(byte[] data, int offset, out int sent)
         {
+            sent = 0;
             if (Status != TcpStatus.Connected)
                 return 1;
-            Sent.Add((byte[])data.Clone());
+            int n = Math.Min(data.Length - offset, Takes);
+            if (n <= 0)
+                return 0;
+            var part = new byte[n];
+            Buffer.BlockCopy(data, offset, part, 0, n);
+            Sent.Add(part);
+            if (Takes != int.MaxValue)
+                Takes -= n;
             if (Other != null && !OtherClosed)
-                Other.Inbox.AddRange(data);
+                Other.Inbox.AddRange(part);
+            sent = n;
             return 0;
         }
+
+        /// A test's own bytes on the connection, every one (a raw connection's write).
+        internal void Write(byte[] data) => PutPartialData(data, 0, out int _);
 
         public int GetAvailableBytes() => Status == TcpStatus.Connected || Status == TcpStatus.Connecting ? Inbox.Count : -1;
 

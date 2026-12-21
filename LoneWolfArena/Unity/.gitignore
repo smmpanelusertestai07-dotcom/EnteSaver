@@ -43,3 +43,7 @@ BuildKeys.Release.cs*
 # The Godot phone fixture's test identity key: a private key, even a test one, never goes into the public
 # repository; Goldens/Update/make_godot_phone.gd makes it again on a machine whose runs need it.
 /Goldens/Update/phone/net_identity.key.txt
+# The live-test build's test accounts (ReleaseMode.AccountsAsset, BuildInfo.LiveTestAccountsResource): ReleaseMode
+# writes the file for that one build and takes it away after, and check_project.py refuses it under Assets; ignored
+# with its .meta too, so a copy a stopped build left never goes into git.
+/Assets/WolfArena/Resources/LiveTestAccounts.txt*

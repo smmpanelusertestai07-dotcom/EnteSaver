@@ -39,6 +39,11 @@ export const INVITE_GAP = 5 * MINUTE;
 export const RATE = 60; // calls per id ...
 export const RATE_WINDOW = MINUTE; // ... in this window
 export const SEEN_STEP = MINUTE; // a signed GET writes its account row at most once in this (src/auth.js take)
+// A signed call's ts is at most this far past the later of the server's clock and the account's
+// last ts (src/auth.js THE TIME AHEAD; more: 409 "clock"). Wide on purpose, as the relay's
+// CLOCK_SLACK: the games sign with the phone's own clock, so a phone whose clock runs further ahead
+// cannot get in at all, and DELETE MY DATA signs its forgets 2 minutes past the phone's newest call.
+export const TS_AHEAD = 12 * 60 * MINUTE;
 // The whole server takes at most this many open accounts (the private test): the default of the
 // runtime setting `max_accounts` (the wrangler var MAX_ACCOUNTS, when set, is the default instead).
 // A new id past it gets 403 "server_full"; existing ones are unaffected.

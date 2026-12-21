@@ -2,7 +2,8 @@
 // (the file's last commit a99a825; Tools/ported_from/lan.txt): every word the ONLINE window's PLAY WITHOUT INTERNET tab
 // shows, in one place: the guide behind its "?", the buttons, the status line and the notes (what went wrong last). The
 // tab's steps are LanTab.cs, its controls UI's LobbyLan (Screens/Lan): a new way to connect changes the words here
-// without touching the steps, and new steps without touching the protocol (Lan).
+// without touching the steps, and new steps without touching the protocol (Lan). The 21 Dec LAN fixes: the words of the
+// host's ACCEPT, its waits and its answers (main a685a805's lobby_lan.gd, its last commit d3a373f1), word for word.
 using WolfArena.Core;
 
 namespace WolfArena.Net.Protocol
@@ -10,8 +11,17 @@ namespace WolfArena.Net.Protocol
     /// <summary>The texts of PLAY WITHOUT INTERNET (lobby_lan.gd's strings, with its own formats).</summary>
     public static class LanTexts
     {
-        /// <summary>GUIDE: the tab's help (the "?" beside its section title).</summary>
-        public const string GUIDE = "One phone: turn on hotspot. Other phone: join it. Mobile data can stay off. (Both on the same Wi-Fi works too.)";
+        /// <summary>GUIDE: the tab's help (the "?" beside its section title): the phone settings that most often stop a
+        /// hotspot match (the 21 Dec LAN fixes). A joining phone with mobile data on sends its connection over the
+        /// network with internet, and so does a VPN; the mic is best allowed before a match (SETTINGS > SOUND >
+        /// VOICE CHAT > Mic test). Word for word lobby_lan.gd's.</summary>
+        public const string GUIDE = "One phone: turn on hotspot. Other phone: join it and TURN MOBILE DATA OFF. VPN off on both. "
+            + "Keep the phone's microphone access on and allow the mic in SETTINGS > SOUND > VOICE CHAT > Mic test "
+            + "before a match. (The same Wi-Fi works too.)";
+
+        /// <summary>RETRY_HINT: what the note of a JOIN that did not get through to the host adds (COULD_NOT_CONNECT,
+        /// WENT_AWAY, InviteFailed; the 21 Dec LAN fixes): the settings GUIDE names, which most often stop one.</summary>
+        public const string RETRY_HINT = " - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN";
 
         /// <summary>The page's title and section (lobby_friends.gd OWN_PAGES and PAGE_HEADS "local"), and the status
         /// line while this phone neither hosts nor looks.</summary>
@@ -24,6 +34,10 @@ namespace WolfArena.Net.Protocol
         public const string JOIN = "JOIN";
         public const string CANCEL = "CANCEL";
         public const string CONNECT = "CONNECT";
+
+        /// <summary>build: the host's answers to a guest asking (the ask row: LanAccept, LanDecline).</summary>
+        public const string ACCEPT = "ACCEPT";
+        public const string NO = "NO";
 
         /// <summary>fill: the host whose code is being typed.</summary>
         public const string PICKED = "PICKED";
@@ -39,10 +53,10 @@ namespace WolfArena.Net.Protocol
         public const string COULD_NOT_HOST = "COULD NOT OPEN THE GAME HERE: TRY AGAIN";
         public const string COULD_NOT_SEEK = "COULD NOT LOOK FOR GAMES HERE: TRY AGAIN";
         public const string GAME_GONE = "THAT GAME IS GONE: TAP JOIN AGAIN";
-        public const string COULD_NOT_CONNECT = "COULD NOT CONNECT: TRY AGAIN";
+        public const string COULD_NOT_CONNECT = "COULD NOT CONNECT" + RETRY_HINT;
         public const string WRONG_CODE = "WRONG CODE: ASK FOR IT AGAIN";
         public const string BUSY = "THAT GAME IS BUSY";
-        public const string WENT_AWAY = "THE OTHER PHONE WENT AWAY";
+        public const string WENT_AWAY = "THE OTHER PHONE WENT AWAY" + RETRY_HINT;
         public const string OTHER_LEFT = "THE OTHER PLAYER LEFT";
         public const string CONNECTION_LOST = "CONNECTION LOST";
 
@@ -52,6 +66,11 @@ namespace WolfArena.Net.Protocol
         public const string WAITING = "WAITING FOR THE OTHER PHONE...";
         public const string LOOKING = "LOOKING FOR GAMES...";
         public const string TAP_A_GAME = "TAP A GAME, THEN TYPE ITS CODE";
+
+        /// <summary>[Unity only: the 21 Dec LAN fixes; lobby_lan.gd has no such line] JOIN's status line once
+        /// LanTab.NOTHING_FOUND_MS went by with no game listed: what most often keeps two phones apart (another network,
+        /// the other phone not on HOST, a public Wi-Fi that keeps its phones from each other).</summary>
+        public const string NOTHING_FOUND = "SAME HOTSPOT? OTHER PHONE ON HOST? PUBLIC WI-FI BLOCKS PHONES: USE A HOTSPOT";
 
         // ---------------------------------------------------------------- the texts with a value in them
 
@@ -70,11 +89,51 @@ namespace WolfArena.Net.Protocol
         /// <summary>A code of the wrong length.</summary>
         public static string CodeDigits() => GStr.Format("THE CODE HAS %d DIGITS", Lan.CODE_DIGITS);
 
-        /// <summary>_on_pair_failed: the host refused this phone's JOIN ("code" wrong, "busy"; anything else: gone).</summary>
-        public static string PairFailed(string why) => why == "code" ? WRONG_CODE : why == "busy" ? BUSY : WENT_AWAY;
+        /// <summary>_on_pair_failed's name for a host that said no before this phone knew its name.</summary>
+        public const string THE_HOST = "THE HOST";
+
+        /// <summary>_on_pair_failed: the host refused this phone's JOIN ("code" wrong, "busy", "declined": its player said
+        /// NO, "slow": it did not answer in time, "locked": LockedOut; anything else: gone), or "port": a HOST that waited
+        /// for the key could not open here (COULD_NOT_HOST; LanTab says COULD_NOT_SEEK for a JOIN). `hostName`: the host
+        /// that said no (Lan.RefusedBy, else THE_HOST).</summary>
+        public static string PairFailed(string why, string hostName = THE_HOST) =>
+            why == "code" ? WRONG_CODE
+            : why == "busy" ? BUSY
+            : why == "declined" ? GStr.Format("%s SAID NO", hostName)
+            : why == "slow" ? GStr.Format("%s DID NOT ACCEPT IN TIME: TRY AGAIN", hostName)
+            : why == "locked" ? LockedOut()
+            : why == "port" ? COULD_NOT_HOST
+            : WENT_AWAY;
+
+        /// <summary>[Unity only: the 21 Dec LAN fixes; lobby_lan.gd says THAT GAME IS BUSY there] The host checks no try
+        /// for Lan.LOCK_MS after Lan.MAX_TRIES wrong codes (and shows a new code): it answers "locked", and the guest
+        /// waits, then asks for the new code.</summary>
+        public static string LockedOut() => GStr.Format("TOO MANY WRONG CODES: WAIT %d S, ASK FOR THE NEW CODE", Lan.LOCK_MS / 1000);
+
+        // ---------------------------------------------------------------- the host's ACCEPT (main's lobby_lan.gd)
+
+        /// <summary>build: the guest asking to play (the ask row's LanAsk): its name and tag (Cloud.friend_code of its id,
+        /// the tag its own screen shows).</summary>
+        public static string Asks(string name, string id) => GStr.Format("%s  #%s WANTS TO PLAY", name, Cloud.FriendCode(id));
+
+        /// <summary>The guest paired with `who` (the host) waits for its player's ACCEPT, showing this phone's tag.</summary>
+        public static string WaitingAccept(string who, string tag) => GStr.Format("WAITING FOR %s TO ACCEPT...  YOUR TAG #%s", who, tag);
+
+        /// <summary>HOST: a guest asks; NO by itself in `seconds` (Lan.AskLeftS).</summary>
+        public static string AcceptOrNo(long seconds) => GStr.Format("ACCEPT OR NO? NO BY ITSELF IN %d S", seconds);
+
+        /// <summary>HOST: MAX_TRIES wrong codes made a new code; no try is checked for `seconds` more (Lan.LockLeftS).</summary>
+        public static string Locked(long seconds) => GStr.Format("SOMEONE TYPED A WRONG CODE %d TIMES. NEW CODE BELOW; NEW TRIES IN %d S. "
+            + "IF IT KEEPS HAPPENING, USE A PHONE'S HOTSPOT", Lan.MAX_TRIES, seconds);
+
+        /// <summary>_on_ask_changed: HOST: the guest asking was not answered in time.</summary>
+        public static string NoAnswerInTime(string who) => GStr.Format("NO ANSWER IN TIME: %s CAN ASK AGAIN", who);
+
+        /// <summary>_on_ask_changed: HOST: the guest asking gave up.</summary>
+        public static string StoppedAsking(string who) => GStr.Format("%s STOPPED ASKING", who);
 
         /// <summary>_on_invite_failed: the session never got going with `who`.</summary>
-        public static string InviteFailed(string who) => GStr.Format("%s COULD NOT BE REACHED", who);
+        public static string InviteFailed(string who) => GStr.Format("%s COULD NOT BE REACHED", who) + RETRY_HINT;
 
         /// <summary>_on_ended: the session with the other phone ended ("left", or anything else: lost).</summary>
         public static string Ended(string reason) => reason == "left" ? OTHER_LEFT : CONNECTION_LOST;

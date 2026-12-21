@@ -27,8 +27,8 @@
 // The C# differences: Godot's int() of a "v" that is null, an array or a dictionary is a script error in the middle of
 // the check (try_resume never answers); here that file does not read (its version is wrong). The role is read where
 // Godot reads it (the Unity Editor and dotnet, never a player build).
-// multi_from_file asks NetGroup.roster_from (net_group.gd: the social lane's NetGroup). CATCH-UP data: Game.record_match is GameState.RecordMatch, the data lane's (it throws on
-// this branch until its merge).
+// multi_from_file asks NetGroup.roster_from (net_group.gd: the social lane's NetGroup). CATCH-UP data: Game.record_match
+// is GameState.RecordMatch, the data lane's (merged: Save/GameState.cs).
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;

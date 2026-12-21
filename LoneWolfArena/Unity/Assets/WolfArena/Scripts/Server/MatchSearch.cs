@@ -98,7 +98,7 @@ namespace WolfArena.Server
         /// say no "app"), for the match server to seat this port's players only with this port's (a quick room's bucket,
         /// a custom room's code, a paid room's roster) and to refuse another app's room with 409 "other_app" (the
         /// server's half: wa-api's askOfBody reads only the fields it knows, so until it reads this one nothing changes).
-        /// The same marker as the relay groups' (Net.Protocol's Cloud.APP_KEY / Cloud.APP: Cloud.Apps.cs).
+        /// The same marker as the relay groups' (Net.Protocol's GroupApps.APP_KEY / GroupApps.APP: Cloud.Apps.cs).
         public const string APP_KEY = "app";
         public const string APP = "unity";
         /// [sp-e2e] The refusal of a room of the other game (the server's half: 409 "other_app").

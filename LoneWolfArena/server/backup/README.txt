@@ -114,7 +114,8 @@ from server/backup; N is the run: HOME's LAST BACKUP, or SELECT run, day, state 
      last base: the SELECT above takes them all). It prints the rows per table.
   4. npx wrangler d1 execute wolf-arena-restore-<date> --remote --file=restore.sql
   5. npx wrangler d1 execute wolf-arena-restore-<date> --remote --command "$(cat restore.check.sql)"
-     No rows: every table has the rows of run N.
+     One query a table (D1 takes no compound SELECT of more than 5 terms), each with a result: no
+     row in any of them means every table has the rows of run N; a row names a table that has not.
   6. Only then, and only on the owner's word: point wa-api at it (its wrangler.toml database_id, then
      deploy), and wa-backup's DB block too. wa-backup notices the other database by itself: its marks'
      rows are not there any more, so its next run copies the APPEND tables whole once.

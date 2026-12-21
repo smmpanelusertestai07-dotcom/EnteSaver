@@ -1,8 +1,9 @@
 // Relay lane, STEP 2e: Assets/WolfArena/Scripts/Net/Transport/UnityUdpPeer.cs. Godot's PacketPeerUDP (core/io/
 // packet_peer_udp.cpp, Godot 4.7.2) as IUdpPeer on a non-blocking System.Net.Sockets.Socket: what lan.gd (PLAY WITHOUT
-// INTERNET's broadcast and multicast) and net_direct.gd (the direct path's STUN and UDP) call. Neither is ported now
-// (the OWNER CHANGE of 5 Dec 22:40: the direct path goes with online matches to the match server; LAN is deferred),
-// so INetFactory.NewUdp has no caller in the game yet: this is the transport they will use. Held to Godot's own
+// INTERNET's broadcast and multicast) and net_direct.gd (the direct path's STUN and UDP) call. The direct path is not
+// ported (the OWNER CHANGE of 5 Dec 22:40: it goes with online matches to the match server), so INetFactory.NewUdp
+// has no caller in the game; the LAN lane's discovery is ported (Net.Protocol's Lan.Discovery makes its peer through
+// UnityLanNet.NewUdp; PLAY WITHOUT INTERNET stays hidden: LobbyRules.LAN_SHOWN). Held to Godot's own
 // answers: Goldens/Relay/transport.txt (make_transport.gd, its udp.* cases) by UnityUdpPeerTests, on this machine only.
 // THE GODOT RULES KEPT: bind checks in Godot's order (ERR_ALREADY_IN_USE while open, ERR_INVALID_PARAMETER for an
 // address that is neither "*" nor a whole IP address, or a port outside 0-65535; a port another socket holds:

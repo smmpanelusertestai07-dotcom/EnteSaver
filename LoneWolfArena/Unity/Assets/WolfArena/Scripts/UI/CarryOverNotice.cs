@@ -10,15 +10,16 @@ namespace WolfArena.UI
     /// <summary>
     /// The carry-over error (PLAN 2.5b). A file the Godot game wrote that this build could not read or verify, or
     /// that is newer than this build knows, is copied aside, kept read-only and never written over (CarryOver), and
-    /// GameState.Unreadable has its "<file>: <why>" line. While such a line is there, LOADING and the lobby
-    /// show CarryOver.NOTICE with the names of those files, in the popup of the lobby's messages (lobby_dialogs.gd
+    /// GameState.Unreadable has its "<file>: <why>" line. While such a line is there, LOADING (PLAN 2.5b: and the lobby)
+    /// shows CarryOver.NOTICE with the names of those files, in the popup of the lobby's messages (lobby_dialogs.gd
     /// open_modal and notice, pin 19eeff1: the screen blurred and darkened behind, ui.gd's popup_header with its X
     /// over popup_body, the text, one OK). The Godot game has no such message: it starts fresh over a file it cannot
     /// read. A line is shown until the player closes a notice that listed it (OK, the X or Android back), once a
     /// run: a screen that comes later shows only the lines that came after (the lobby, after LOADING, a file first
     /// read there). Why each file could not be read stays in the log ("[LoneWolf] unreadable <file> <why>").
-    /// The lobby calls ShowNew on its UI layer when it opens, once lobby.gd is ported (it waits for the hero merge,
-    /// PLAN 0.2); the settings panel says the same in its header while a line is there (SettingsPanel.CarryOverNote).
+    /// Only LOADING calls ShowNew (Loading.cs): the lobby is ported (Lobby.cs) but does not call it on its UI layer, so
+    /// a line first found after LOADING shows only in the settings panel's header, which says the same while a line is
+    /// there (SettingsPanel.CarryOverNote).
     /// </summary>
     public sealed class CarryOverNotice : VisualElement
     {

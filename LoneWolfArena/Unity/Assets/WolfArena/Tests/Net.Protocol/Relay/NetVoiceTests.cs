@@ -217,12 +217,30 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 else
                 {
                     string text = v is IReadOnlyList<string> list ? string.Join(",", list) : (string)v;
-                    if (text != RelayGolden.TextOf(c, "text_hex"))
-                        failures.Add(name + ": \"" + text + "\", Godot's \"" + RelayGolden.TextOf(c, "text_hex") + "\"");
+                    string godot = RelayGolden.TextOf(c, "text_hex");
+                    if (NOT_AS_GODOT.TryGetValue(name, out var change))
+                    {
+                        if (godot != change.godot || text != change.ours)
+                            failures.Add(name + ": \"" + text + "\" for Godot's \"" + godot + "\", not as Godot on purpose: \""
+                                + change.ours + "\" for \"" + change.godot + "\"");
+                    }
+                    else if (text != godot)
+                    {
+                        failures.Add(name + ": \"" + text + "\", Godot's \"" + godot + "\"");
+                    }
                 }
             }
             Assert.That(failures, Is.Empty);
+            Assert.That(NetVoice.NO_INPUT_MARK, Is.EqualTo(NOT_AS_GODOT["NO_INPUT_NOTE"].godot), "[lan21] Godot's note: the mic's mark");
         }
+
+        /// [lan21: VC-RISK-04, GAP-F3] The consts that are not Godot's on purpose: (Godot's, this game's). NO_INPUT_NOTE
+        /// says why the microphone gives nothing (Godot's text waits for the owner's wording batch); Godot's text is
+        /// NO_INPUT_MARK, the mark under the match's mic.
+        static readonly Dictionary<string, (string godot, string ours)> NOT_AS_GODOT = new Dictionary<string, (string godot, string ours)>(StringComparer.Ordinal)
+        {
+            ["NO_INPUT_NOTE"] = ("NO MIC INPUT", "NO MIC INPUT - MIC ACCESS OFF? (QUICK SETTINGS) / A CALL?"),
+        };
 
         [Test]
         public void EncodeDecodeAndRmsAreGodotsBitForBit()
@@ -429,8 +447,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         }
 
         /// Game's settings as on a new install (DEFAULT_SETTINGS), for a test in which NetVoice saves them
-        /// (Game.save_settings: GameState.SaveSettings). They check their ranges with GMath, the foundation lane's: on a
-        /// branch without it (relay's, until integration round 3 is merged) such a test waits, and says so.
+        /// (Game.save_settings: GameState.SaveSettings). They check their ranges with GMath, the foundation lane's, merged
+        /// in integration round 3: a stub of it here again fails such a test, and says which.
         static void Saves(GameState g)
         {
             try
@@ -439,8 +457,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
             catch (NotImplementedException e)
             {
-                Assert.Ignore("waits for GameState.SaveSettings' range checks (GMath." + (e.TargetSite?.Name ?? "?")
-                              + ": the foundation lane's, in integration round 3; not merged on this branch)");
+                Assert.Fail("GameState.SaveSettings' range checks are a stub again (GMath." + (e.TargetSite?.Name ?? "?")
+                            + ": the foundation lane's, merged in integration round 3)");
             }
             log.Lines.Clear();
         }
@@ -527,6 +545,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         public void NoInput()
         {
             NetVoice v = SeamVoice(out _);
+            var notes = new List<string>();
+            v.MicNote += notes.Add;                               // [lan21] the match HUD's note
             v.Capturing = true;
             long now = clock.TicksMs;
             v.InputMs = now - 1000;
@@ -537,10 +557,13 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             v.CheckInput(now);
             Assert.That(v.NoInput && v.Restarts == 1, Is.True, "2 s of exact zeros give the NO MIC INPUT note and one restart");
             Assert.That(log.Lines, Is.EqualTo(new[] { "print: voice: no input" }));
+            Assert.That(NetVoice.NO_INPUT_NOTE, Is.EqualTo("NO MIC INPUT - MIC ACCESS OFF? (QUICK SETTINGS) / A CALL?"), "[lan21] it says why");
+            Assert.That(notes, Is.EqualTo(new[] { NetVoice.NO_INPUT_NOTE }), "[lan21] and the voice says it to the match HUD");
             v.InputMs = now - NetVoice.NO_INPUT_MS - 100;
             v.NoInput = false;
             v.CheckInput(now);
             Assert.That(v.NoInput && v.Restarts == 1, Is.True, "the stream is started again only once");
+            Assert.That(notes, Has.Count.EqualTo(2), "[lan21] each time no input begins, its note");
             var voice = new float[2 * 441];
             for (int i = 0; i < voice.Length; i++)
                 voice[i] = 0.1f;
@@ -827,7 +850,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
             catch (NotImplementedException)
             {
-                Assert.Ignore("is_muted asks Game.is_blocked: GameState.IsBlocked is the data lane's profile half (integration round 3)");
+                Assert.Fail("is_muted asks Game.is_blocked: GameState.IsBlocked, the data lane's profile half (merged in "
+                            + "integration round 3), is a stub again");
             }
         }
 

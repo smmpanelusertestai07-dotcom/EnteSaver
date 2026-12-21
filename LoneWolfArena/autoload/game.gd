@@ -1,6 +1,7 @@
 extends Node
 ## Global state: settings, profile, HUD layout and persistence.
-## Everything is stored locally as JSON in user:// (on this phone only: no server, no database).
+## Everything here is stored locally as JSON in user:// (on this phone only; the coins and the paid
+## rooms are the game's server's: scripts/server_api.gd; the restore copy: scripts/device_restore.gd).
 ## Automated runs (--autotest) read and write none of it: they start from the defaults and keep
 ## their changes in memory, so a test never changes the player's saves and parallel runs share
 ## nothing.

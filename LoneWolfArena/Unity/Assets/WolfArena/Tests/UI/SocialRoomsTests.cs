@@ -1,14 +1,17 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Net.Protocol;
+using WolfArena.Net.Protocol.Tests.Social;
 
 namespace WolfArena.UI.Tests
 {
     /// <summary>The social lane's room seams (UI/Screens/Social/SocialRooms.cs): RoomOps filled with the Cloud's room
     /// operations, CloudRoomsLink online while the relay is, the host's START asking room_start's checks before the
-    /// online lane's ticket client, STARTING... as the room page says it, and the lobby's part of the rooms (LobbyRooms).
+    /// online lane's ticket client, a PAID room's START refused before its fees move (R2-2: StartWhy), STARTING... as the
+    /// room page says it, and the lobby's part of the rooms (LobbyRooms).
     /// The rooms protocol itself, two phones on a relay, is CloudRoomFlowTests' (Tests/Net.Protocol/Social).</summary>
     public sealed class SocialRoomsTests
     {
@@ -46,6 +49,7 @@ namespace WolfArena.UI.Tests
             Assert.That(ops.RoomTake, Is.Not.Null);
             Assert.That(ops.KickFromGroup, Is.Not.Null);
             Assert.That(ops.RoomStart, Is.Not.Null);
+            Assert.That(ops.RoomStartWhy, Is.Not.Null);
             Assert.That(ops.RoomListed, Is.Not.Null);
             Assert.That(ops.RoomLocked, Is.Not.Null);
             Assert.Throws<ArgumentNullException>(() => SocialRooms.Ops(null));
@@ -85,7 +89,66 @@ namespace WolfArena.UI.Tests
             Assert.That(SocialRooms.Start(cloud, null), Is.EqualTo("ONLY THE HOST CAN START"));
             Assert.That(tickets, Is.EqualTo(0), "room_start's checks come before the ticket");
             Assert.That(SocialRooms.Start(null, null), Is.EqualTo("ONLY THE HOST CAN START"), "no Cloud: room_start's first refusal");
+            // R2-2: the same refusals asked alone, before a paid room's fees move: nothing is done
+            Assert.That(link.RoomStartWhy(), Is.EqualTo("ONLY THE HOST CAN START"));
+            Assert.That(SocialRooms.StartWhy(null), Is.EqualTo("ONLY THE HOST CAN START"));
+            Assert.That(new CloudRoomsLink(cloud, null).RoomStartWhy(), Is.EqualTo("THE ROOMS ARE NOT READY IN THIS BUILD"),
+                "(no operations: as RoomStart)");
+            Assert.That(tickets, Is.EqualTo(0), "no ticket for the checks alone");
         }
+
+        [Test]
+        public void StartWhy_APlayerOfTheGodotGame_APaidStartOnTheLinkMovesNoFee()
+        {
+            // [sp-e2e] R2-2 on the real link (SocialRooms.Ops, CloudRoomsLink, RoomsFlow.Start's paid branch): two phones on
+            // the relay in memory (ChallengePhones, as LobbyChallengeHeldTests plays them); A hosts a DUO room and B sits on
+            // the other side, so room_start's checks pass and only the other app can refuse
+            ChallengePhones.Fresh();
+            try
+            {
+                (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = ChallengePhones.TwoPhones();
+                string code = a.C.OpenRoom("4321", new GDict(), "", 2, false);
+                r.Run(0.2);
+                b.C.JoinRoom(code, "4321");
+                r.Until(() => b.C.JoinState == "in" && b.C.InRoom() && Members(a.C) == 2 && Members(b.C) == 2, 0.016, 600);
+                Assert.That(a.C.RoomStartWhy(), Is.EqualTo(""), "a player on each side: room_start's checks pass");
+                CloudRoomsLink link = SocialRooms.Link(a.C);
+                Assert.That(link.RoomStartWhy(), Is.EqualTo(""), "B's messages say the marker: nothing to refuse");
+
+                a.C.HeardApp(b.Id, false);                      // (B's messages came without the marker: the Godot game)
+                string refusal = GStr.Format(GroupApps.OTHER_APP_MEMBER, "JOINB");
+                Assert.That(SocialRooms.StartWhy(a.C), Is.EqualTo(refusal), "room_start's checks, then LobbyOnline.OtherApp");
+                Assert.That(link.RoomStartWhy(), Is.EqualTo(refusal));
+                int tickets = 0;
+                RoomsHooks.TicketStart = () => { tickets++; return ""; };
+                var server = new FakeRoomsServer
+                {
+                    RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 2L, ["role"] = "host" },
+                    PaidNow = new GDict { ["fee"] = 20L },
+                };
+                var view = new RecordingView();
+                var flow = new RoomsFlow(link, server, new RoomsEnv { Ticks = () => 1000000, PlayerName = () => "LEADA" }, view);
+                var states = new List<bool>();
+                flow.Start(states.Add);
+                Assert.That(server.Calls, Is.Empty, "no /start: no fee moves");
+                Assert.That(tickets, Is.EqualTo(0), "no ticket");
+                Assert.That(states, Is.EqualTo(new[] { false }));
+                Assert.That(view.Log, Does.Contain("notice:CANNOT START:" + refusal));
+
+                a.C.HeardApp(b.Id, true);                       // (B updated: this port's)
+                states.Clear();
+                flow.Start(states.Add);
+                Assert.That(server.Calls, Is.EqualTo(new[] { "start_challenge:2" }), "nothing refused: the roster goes first");
+                Assert.That(tickets, Is.EqualTo(1), "then the room's START: its ticket");
+                Assert.That(states, Is.EqualTo(new[] { true, true }));
+            }
+            finally
+            {
+                ChallengePhones.Forget();
+            }
+        }
+
+        static int Members(Cloud c) => c.Group.Get("members") is List<object> m ? m.Count : 0;
 
         [Test]
         public void Starting_IsTheRoomPagesStarting()

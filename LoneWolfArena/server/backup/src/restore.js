@@ -138,10 +138,15 @@ export function restoreSql(runs, parts, n) {
   return { statements, counts, chains, manifest };
 }
 
-// A query for the restored database: no rows when every table has the rows it should.
+// The count check for the restored database: one statement a table, a line each, every one giving
+// no row when its table has the rows it should (wrangler prints one result a statement: every result
+// empty = every table right). One statement a table, never one compound SELECT of them all: D1
+// refuses a compound SELECT of more than 5 terms ("too many terms in compound SELECT", SQLITE_ERROR
+// [code: 7500]; probed on 21 Dec 2026: 5 terms ran, 6 did not), and a run has more tables than that.
 export function checkSql(counts) {
-  const rows = Object.entries(counts).map(([t, want]) => `SELECT ${text(t)} AS t, (SELECT count(*) FROM ${quoted(t)}) AS n, ${want} AS want`);
-  return `SELECT t, n, want FROM (${rows.join(' UNION ALL ')}) WHERE n <> want;`;
+  return Object.entries(counts)
+    .map(([t, want]) => `SELECT t, n, want FROM (SELECT ${text(t)} AS t, (SELECT count(*) FROM ${quoted(t)}) AS n, ${want} AS want) WHERE n <> want;`)
+    .join('\n');
 }
 
 // What differs between a run's schema ([[type, name, sql], ...]) and the sqlite_master rows of the

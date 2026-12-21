@@ -3,7 +3,8 @@
 // fill (JOIN's list), with Godot's node names, sizes, styles and colours; what each control does, the status line and
 // the signature are the tab's steps (Net.Protocol's LanTab), its words LanTexts'. The window around it (the section, the
 // status line, the list's scroll) is LanPage.cs. lobby_friends.gd's _text_field (the social lane's file) is here too, for
-// the code field: TODO(social): SocialKit.TextField once it takes digits_only.
+// the code field: TODO(social): SocialKit.TextField once it takes digits_only. The 21 Dec LAN fixes: the host's ask row
+// (LanAsk, LanAccept, LanDecline) from main a685a805's lobby_lan.gd (d3a373f1), its sizes, styles and words.
 // THE C# DIFFERENCES: Godot's LineEdit is UiLineEdit (its text_changed and text_submitted the player's, text set by
 // code silent, as Godot's); its virtual keyboard type NUMBER is UI Toolkit's keyboardType NumberPad; autowrap is a
 // label's whiteSpace Normal.
@@ -18,8 +19,10 @@ namespace WolfArena.UI
 {
     /// <summary>
     /// The ONLINE window's tab PLAY WITHOUT INTERNET (Tab_local): HOST shows a pairing code and waits; JOIN lists the
-    /// hosts it finds, a tap on one asks for its code (CONNECT). Node names: LanHost, LanJoin, LanStop, LanCode,
-    /// LanHost_&lt;n&gt; (a found host's row), LanCodeField, LanConnect, LanAddress.
+    /// hosts it finds, a tap on one asks for its code (CONNECT). A good code asks the host first: "&lt;NAME&gt; #&lt;TAG&gt;
+    /// WANTS TO PLAY" with ACCEPT and NO (the 21 Dec LAN fixes, main's lobby_lan.gd). Node names: LanHost, LanJoin,
+    /// LanStop, LanCode, LanAsk (who asks), LanAccept, LanDecline, LanHost_&lt;n&gt; (a found host's row), LanCodeField,
+    /// LanConnect, LanAddress.
     /// </summary>
     public sealed class LobbyLan
     {
@@ -80,7 +83,29 @@ namespace WolfArena.UI
                 row.AddChild(s);
             }
             v.AddChild(row);
-            if (lan.Role == "host")
+            if (lan.Role == "host" && lan.Asking != null)
+            {
+                // A guest typed the right code: it plays only with this player's OK (NO by itself after
+                // Lan.ACCEPT_WAIT_MS). Its #TAG is the one its own screen shows. (The 21 Dec LAN fixes: main's ask row.)
+                GDict who = lan.Asking.Who;
+                var ask = new UiBox(false);
+                ask.Separation = 12;
+                var q = UiKit.Label(LanTexts.Asks(GV.Str(who.Get("name", "")), GV.Str(who.Get("id", ""))), 22, UiKit.ACCENT, "heavy");
+                q.name = "LanAsk";
+                UiLayout.SetSizeFlagsHorizontal(q, UiLayout.SIZE_EXPAND_FILL);
+                q.style.whiteSpace = WhiteSpace.Normal;
+                ask.AddChild(q);
+                var yes = UiKit.Button(LanTexts.ACCEPT, 20, "primary", new Vector2(170f, 56f));
+                yes.name = "LanAccept";
+                yes.Pressed += Tab.PressAccept;
+                ask.AddChild(yes);
+                var no = UiKit.Button(LanTexts.NO, 20, "dark", new Vector2(120f, 56f));
+                no.name = "LanDecline";
+                no.Pressed += Tab.PressDecline;
+                ask.AddChild(no);
+                v.AddChild(ask);
+            }
+            else if (lan.Role == "host")
             {
                 var tell = UiKit.Label(LanTexts.Tell(Tab.PlayerName), 17, UiKit.TEXT_DIM, "semi");
                 tell.style.whiteSpace = WhiteSpace.Normal;

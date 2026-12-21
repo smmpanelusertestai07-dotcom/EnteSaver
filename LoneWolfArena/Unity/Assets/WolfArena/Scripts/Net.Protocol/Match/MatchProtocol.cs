@@ -496,8 +496,14 @@ namespace WolfArena.Net.Protocol.Match
         /// WELCOME's input_batch: ticks per INPUT, 2 (30 messages a second) up to 8 players, 4 (15) above.
         public static int InputBatch(int maxPlayers) => maxPlayers <= FastRatesUpTo ? 2 : 4;
 
-        /// interp_ticks: the others are drawn 2 x snap_every ticks behind the newest snapshot.
-        public static int InterpTicks(int snapEvery) => 2 * snapEvery;
+        /// SNAPSHOT's interp_ticks in snapshot intervals: the others are drawn this many intervals behind the newest
+        /// snapshot (design/MATCH_SERVER.txt SNAPSHOT; room.js INTERP_SNAPS, which the room's rewind counts on: LAG
+        /// COMPENSATION).
+        public const int InterpSnaps = 3;
+
+        /// interp_ticks: the others are drawn 3 x snap_every ticks behind the newest snapshot (6 ticks, 100 ms, up to 8
+        /// players; 9 ticks, 150 ms, above).
+        public static int InterpTicks(int snapEvery) => InterpSnaps * snapEvery;
 
         // ------------------------------------------------------------------------------------- close codes
 

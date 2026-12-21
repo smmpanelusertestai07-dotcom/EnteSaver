@@ -21,7 +21,15 @@ var _picked := ""                  # JOIN: the host whose code is being typed
 var _code_draft := ""
 var _connected := false
 
-const GUIDE := "One phone: turn on hotspot. Other phone: join it. Mobile data can stay off. (Both on the same Wi-Fi works too.)"
+## The guide behind the tab's "?": the phone settings that most often stop a hotspot match. A joining
+## phone with mobile data on (or a VPN) sends its connection there, not to a hotspot without internet
+## (Android prefers the network with internet); Android's microphone questions, answered in the lobby
+## (MIC TEST), do not pause the match.
+const GUIDE := "One phone: turn on hotspot. Other phone: join it and TURN MOBILE DATA OFF. VPN off on both. Keep the phone's microphone access on and allow the mic in SETTINGS > SOUND > VOICE CHAT > Mic test before a match. (The same Wi-Fi works too.)"
+## What a JOIN that did not get through to the host adds to its note (COULD NOT CONNECT, THE OTHER
+## PHONE WENT AWAY, <NAME> COULD NOT BE REACHED): the settings GUIDE names.
+const RETRY_HINT := " - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"
+const CONNECT_FAILED := "COULD NOT CONNECT" + RETRY_HINT
 
 
 func _init(by: LobbyFriends) -> void:
@@ -263,7 +271,7 @@ func _connect_to(text: String) -> void:
 	if text.strip_edges().length() != Lan.CODE_DIGITS:
 		note = "THE CODE HAS %d DIGITS" % Lan.CODE_DIGITS
 	elif not lan.join(_picked, text):
-		note = "THAT GAME IS GONE: TAP JOIN AGAIN" if not lan.hosts.has(_picked) else "COULD NOT CONNECT: TRY AGAIN"
+		note = "THAT GAME IS GONE: TAP JOIN AGAIN" if not lan.hosts.has(_picked) else CONNECT_FAILED
 	else:
 		note = ""
 	_redraw()
@@ -275,11 +283,16 @@ func _redraw() -> void:
 
 
 func _on_pair_failed(why: String) -> void:
-	var host_name := Game.lan.refused_by if Game.lan and Game.lan.refused_by != "" else "THE HOST"
-	note = {"code": "WRONG CODE: ASK FOR IT AGAIN", "busy": "THAT GAME IS BUSY", "declined": "%s SAID NO" % host_name,
-		"slow": "%s DID NOT ACCEPT IN TIME: TRY AGAIN" % host_name}.get(why, "THE OTHER PHONE WENT AWAY")
+	note = pair_failed_note(why, Game.lan.refused_by if Game.lan and Game.lan.refused_by != "" else "THE HOST")
 	_code_draft = ""
 	_redraw()
+
+
+## The note for a JOIN the host refused (`why`: Lan.pair_failed's) or whose connection went ("gone",
+## anything else: RETRY_HINT).
+static func pair_failed_note(why: String, host_name: String) -> String:
+	return {"code": "WRONG CODE: ASK FOR IT AGAIN", "busy": "THAT GAME IS BUSY", "declined": "%s SAID NO" % host_name,
+		"slow": "%s DID NOT ACCEPT IN TIME: TRY AGAIN" % host_name}.get(why, "THE OTHER PHONE WENT AWAY" + RETRY_HINT)
 
 
 ## HOST: a guest asks to play (the ACCEPT prompt is drawn) or that ask is over: why, when it was
@@ -299,8 +312,13 @@ func _on_ask_changed() -> void:
 
 
 func _on_invite_failed(who: String) -> void:
-	note = "%s COULD NOT BE REACHED" % who
+	note = unreachable_note(who)
 	_redraw()
+
+
+## The note for a JOIN whose connection to `who` never got going (Cloud.JOIN_TIMEOUT_MS).
+static func unreachable_note(who: String) -> String:
+	return "%s COULD NOT BE REACHED%s" % [who, RETRY_HINT]
 
 
 ## Both phones are paired: the match loads as an online one does (LobbyFriends._on_net_session).

@@ -16,6 +16,7 @@ using System.Security.Cryptography;
 using System.Text;
 using NUnit.Framework;
 using WolfArena.Core;
+using WolfArena.Core.Crypto;
 using WolfArena.Net.Protocol.Tests.Relay;
 using WolfArena.Save;
 
@@ -30,6 +31,10 @@ namespace WolfArena.Net.Protocol.Tests
         MemoryFileStore files;
         Dictionary<string, byte[]> written;
         GDict expected;
+        /// net_identity.key.txt is never in the repository (Unity/.gitignore): without it the run makes one key, as a
+        /// first run of the Godot game does, and expects its sha, id and public text (Cloud.UseKey's rule). Null while
+        /// the file is there (Phone() forgets a key made before it came, in the same Editor domain).
+        static CryptoKey madeKey;
         FakeClock clock;
         RecordingLog log;
 
@@ -154,9 +159,10 @@ namespace WolfArena.Net.Protocol.Tests
             }
         }
 
-        /// Goldens/Update/phone/'s files as user:// holds them on the phone (net_identity.key.txt is the key file
-        /// net_identity.key after its first line, TEST KEY FOR GOLDENS ONLY: the repository never holds a file named
-        /// as a key file, nor a private key without that line).
+        /// Goldens/Update/phone/'s files as user:// holds them on the phone. net_identity.key.txt (made by
+        /// make_godot_phone.gd on a machine whose runs need it; never in the repository: Unity/.gitignore) is the
+        /// key file net_identity.key after its first line, TEST KEY FOR GOLDENS ONLY; without it the key file is
+        /// madeKey's bytes.
         static Dictionary<string, byte[]> Phone()
         {
             var phone = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -168,6 +174,13 @@ namespace WolfArena.Net.Protocol.Tests
                 else
                     phone["user://" + name] = File.ReadAllBytes(path);
             }
+            if (!phone.ContainsKey("user://net_identity.key"))
+            {
+                madeKey ??= GCrypto.GenerateRsa(2048);
+                phone["user://net_identity.key"] = Encoding.UTF8.GetBytes(madeKey.SaveToString());   // (CryptoKey.save's bytes)
+            }
+            else
+                madeKey = null;                 // (the file is there: phone.json's own sha, id and key are expected)
             return phone;
         }
 
@@ -176,7 +189,14 @@ namespace WolfArena.Net.Protocol.Tests
             string text = File.ReadAllText(Path.Combine(Dir(), "phone.json"), new UTF8Encoding(false, true));
             Assert.That(GodotJson.TryParse(text, out object data, out int line, out string message), Is.True,
                 "phone.json line " + line + ": " + message);
-            return (GDict)data;
+            var d = (GDict)data;
+            if (madeKey != null)
+            {
+                string pem = madeKey.SaveToString(true);
+                ((GDict)d["files"])["net_identity.key"] = Sha256(Encoding.UTF8.GetBytes(madeKey.SaveToString()));
+                d["identity"] = new GDict { ["my_id"] = GStr.Left(GStr.Sha256Text(pem), 32), ["public_key"] = pem };
+            }
+            return d;
         }
 
         static string Sha256(byte[] bytes)

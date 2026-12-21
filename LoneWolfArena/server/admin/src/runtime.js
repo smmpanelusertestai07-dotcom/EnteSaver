@@ -41,7 +41,7 @@ function keyOf(v) {
 // on only once migration 0018 is applied (its five tables there).
 export const NOTES_TABLES = Object.freeze(['notes', 'push_devices', 'note_prefs', 'note_casts', 'push_runs']);
 const NOTES_TABLE_MSG = 'Apply migration 0018 (the INBOX tables) first: without them every coin move would fail.';
-async function notesTables(db) {
+export async function notesTables(db) {
   const list = NOTES_TABLES.map((t) => `'${t}'`).join(', ');
   const row = await db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN (${list})`).first();
   return row?.n === NOTES_TABLES.length;

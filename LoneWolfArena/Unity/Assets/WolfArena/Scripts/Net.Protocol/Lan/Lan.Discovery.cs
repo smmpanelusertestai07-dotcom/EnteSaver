@@ -19,6 +19,7 @@
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
+using WolfArena.Core.Crypto;
 
 namespace WolfArena.Net.Protocol
 {
@@ -34,6 +35,10 @@ namespace WolfArena.Net.Protocol
         // is read again at the next walk (SyncHostIds).
         readonly List<string> hostIds = new List<string>();
         readonly List<string> goneIds = new List<string>();
+
+        // [Unity only: the 21 Dec LAN fixes] JOIN: when it began looking or last had a game listed (-1 while it does not
+        // look): NothingFoundMs.
+        long lookSinceMs = -1;
 
         // ---------------------------------------------------------------- HOST / JOIN (lan.gd 89-162)
 
@@ -88,9 +93,16 @@ namespace WolfArena.Net.Protocol
             Role = "join";
             Hosts.Clear();
             hostIds.Clear();
+            SeekN = GStr.HexEncode(GCrypto.GenerateRandomBytes(8));     // (new for each JOIN: nothing ties two searches)
             BeaconT = 0.0;
+            lookSinceMs = clock.TicksMs;
             return true;
         }
+
+        /// [Unity only: the 21 Dec LAN fixes] How long JOIN has listed no game (since it began looking, or since its last
+        /// game went); 0 while it lists one or does not look. LanTab's status line says what to check after
+        /// LanTab.NOTHING_FOUND_MS of it.
+        public long NothingFoundMs() => Role == "join" && lookSinceMs >= 0 && Hosts.IsEmpty() ? clock.TicksMs - lookSinceMs : 0;
 
         /// (stop) Back to neither: discovery and the game port close. A match (or the pairing in progress) is not
         /// touched: end_session / _leave_room end those.
@@ -101,6 +113,9 @@ namespace WolfArena.Net.Protocol
             Code = "";
             Hosts.Clear();
             hostIds.Clear();
+            lookSinceMs = -1;
+            if (Asking != null)
+                EndAsk("busy");                      // (this phone stopped hosting: the 21 Dec LAN fixes, main's stop)
             foreach (LanPending c in Pending)
                 c.Tcp.DisconnectFromHost();
             Pending.Clear();
@@ -158,11 +173,13 @@ namespace WolfArena.Net.Protocol
         }
 
         /// (broadcast_addresses) The limited broadcast plus each private network's /24 broadcast (a phone's hotspot does
-        /// not route 255.255.255.255 on every Android version).
-        public List<string> BroadcastAddresses() => BroadcastAddresses(net.LocalAddresses(), Autotest);
+        /// not route 255.255.255.255 on every Android version). `beacon` (the HOST's beacon, which carries its name,
+        /// player ID and public key; the 21 Dec LAN fixes): no limited broadcast once a private network's /24 one is
+        /// there, which the phone sends on that network only; the JOIN's seek keeps it.
+        public List<string> BroadcastAddresses(bool beacon = false) => BroadcastAddresses(net.LocalAddresses(), Autotest, beacon);
 
         /// broadcast_addresses over these addresses (IP.get_local_addresses()) and Game.autotest.
-        public static List<string> BroadcastAddresses(IReadOnlyList<string> addresses, string autotest)
+        public static List<string> BroadcastAddresses(IReadOnlyList<string> addresses, string autotest, bool beacon = false)
         {
             var found = new List<string> { "255.255.255.255" };
             foreach (string a in addresses)
@@ -176,6 +193,8 @@ namespace WolfArena.Net.Protocol
                         found.Add(b);
                 }
             }
+            if (beacon && found.Count > 1)
+                found.RemoveAt(0);                   // (the limited broadcast: the beacon stays on the /24 ones)
             if (autotest != "")
                 found.Add("127.0.0.1");
             return found;
@@ -183,8 +202,9 @@ namespace WolfArena.Net.Protocol
 
         // ---------------------------------------------------------------- discovery packets (lan.gd 251-301)
 
-        /// (_send_datagram) `d` to ip:port, or (no ip) to every broadcast address on every port of DestPorts.
-        internal void SendDatagram(GDict d, string ip = "", long port = 0)
+        /// (_send_datagram) `d` to ip:port, or (no ip) to every broadcast address on every port of DestPorts (`beacon`:
+        /// the beacon's, BroadcastAddresses(true)).
+        internal void SendDatagram(GDict d, string ip = "", long port = 0, bool beacon = false)
         {
             if (Udp == null)
                 return;
@@ -195,7 +215,7 @@ namespace WolfArena.Net.Protocol
                 Udp.PutPacket(bytes);
                 return;
             }
-            foreach (string addr in BroadcastAddresses())
+            foreach (string addr in BroadcastAddresses(beacon))
             {
                 foreach (long p in DestPorts)
                 {
@@ -221,12 +241,12 @@ namespace WolfArena.Net.Protocol
                 int port = Udp.GetPacketPort();
                 if (Role == "host")
                 {
-                    if (IsSeek(pkt) && Tcp == null)
+                    if (IsSeek(pkt) && Beaconing())
                         SendDatagram(Beacon(), ip, port);
                 }
                 else if (Role == "join")
                 {
-                    GDict b = ReadBeacon(pkt, game);
+                    GDict b = ReadBeacon(pkt, game, Proto);
                     if (b.IsEmpty() || (string)b["id"] == Cloud.MyId || game.IsBlocked((string)b["id"]))
                         continue;
                     string id = (string)b["id"];
@@ -247,13 +267,14 @@ namespace WolfArena.Net.Protocol
             if (BeaconT <= 0.0)
             {
                 BeaconT = 1.0;
-                if (Role == "host" && Tcp == null)
-                    SendDatagram(Beacon());
+                if (Beaconing())                     // (not while paired, nor while a guest asks: the 21 Dec LAN fixes)
+                    SendDatagram(Beacon(), beacon: true);
                 else if (Role == "join")
-                    SendDatagram(new GDict { ["lw"] = PROTOCOL, ["t"] = "seek", ["id"] = Cloud.MyId });
+                    SendDatagram(SeekMsg());
             }
             if (Role == "join" && Hosts.Count > 0)
             {
+                lookSinceMs = now;                   // (a game listed: nothing to check)
                 SyncHostIds();
                 goneIds.Clear();
                 for (int i = 0; i < hostIds.Count; i++)

@@ -1,5 +1,5 @@
 // CONTRACT (data lane fills it): Assets/WolfArena/Scripts/Save/GameState.cs, assembly WolfArena.Save (engine-free).
-// The data half of autoload/game.gd (settings v11, profile v3, friends, blocks, records, the HUD layout file),
+// The data half of autoload/game.gd (settings v12, profile v3, friends, blocks, records, the HUD layout file),
 // reading and writing the Godot game's own files byte-compatibly; autoload/guard.gd (the save signer) is Guard.cs.
 // The engine half of game.gd (scene changes, colours, graphics levels, vibration calls) lives in App / UI and
 // uses this. Members mirror game.gd (snake_case -> PascalCase); add the rest the same way.

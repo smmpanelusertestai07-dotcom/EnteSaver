@@ -1,4 +1,4 @@
-MONEY V3 DEPLOY LIST (wa-api, wa-pay, wa-admin; D1 migrations 0014 to 0017)
+MONEY V3 DEPLOY LIST (wa-api, wa-pay, wa-admin; D1 migrations 0014 to 0020)
 For the owner's yes or no (plan step S16). Nothing in this file is deployed. Nothing here is run
 until the owner approves this exact list; an unclear answer is not a yes. Secret NAMES only: no
 value of any secret is written here or anywhere else in this repository.
@@ -13,15 +13,19 @@ MONEY SAFETY); this file is the list and the order.
     D1 wolf-arena  migrations 0001 to 0013.
     wa-diag, wa-backup, wa-match: not deployed.
   This list deploys the server code of this tree for those three Workers: money v3 step 1, money v3
-  step 2, the gift rules and REPORT A PLAYER, with every new rule switched off (section 5). If the
-  preflight finds anything live that is not as above, stop: the list is made again.
+  step 2, the gift rules, REPORT A PLAYER, the INBOX's server side (0018, src/notify.js, the notes
+  cron and wa-admin's notes of its own coin moves, with notes off: GET /v1/notes and POST
+  /v1/notes/read answer 404 "off"), each challenge's app (0019), the match round-trip table (0020,
+  which only wa-match writes) and match_integrity_refuse, with every new rule switched off
+  (section 5). If the preflight finds anything live that is not as above, stop: the list is made
+  again.
 
 1. PREFLIGHT (read only; in LoneWolfArena/server, with a Cloudflare login)
   npm test                                          all pass
   npx wrangler deployments list                     in server/, pay/ and admin/: note each Worker's
                                                     current version id (the way back, section 8)
   npx wrangler d1 migrations list wolf-arena --remote
-                                                    must list 0014, 0015, 0016 and 0017 as not
+                                                    must list 0014 to 0020 (seven files) as not
                                                     applied, and nothing else
   npx wrangler secret list                          in server/, pay/ and admin/: the names only
   npx wrangler d1 time-travel info wolf-arena       note the bookmark (the database is never rolled
@@ -37,13 +41,23 @@ MONEY SAFETY); this file is the list and the order.
     0016_money_v3.sql    admin_users: totp, totp_at, totp_step, totp_new, totp_new_at;
                          accounts.adult; pay_orders.credited_by.
     0017_order_settled.sql  pay_orders.settled (SETTLED WITH ADD).
+    0018_notify.sql      new tables only (notes, push_devices, note_prefs, note_casts, push_runs)
+                         and push_runs' row k=1: the INBOX's. No message is written while the
+                         setting notes is off (the notes cron only marks its daily run there).
+    0019_challenge_app.sql  challenges.app (DEFAULT 'godot'): the new wa-api reads it in every
+                         challenge call (src/challenges.js, src/settle.js) and in GET /v1/lobby.
+    0020_net_stats.sql   new table only: wa-match's round-trip counts, only while net_stats is on.
   Each one only adds tables or columns with a default: the running v2 Workers work on with them.
   They must come before the new Workers: without 0015 the new wa-api answers 503 "maintenance" to
   gifts and recoveries, without 0016 the new wa-admin logs nobody in (its login reads the
-  two-step columns), and without 0017 its ORDERS page fails.
+  two-step columns), and without 0017 its ORDERS page fails. Without 0019 the outage is wider:
+  the new wa-api answers 503 "maintenance" to every player's GET /v1/lobby, to /v1/t/open, create
+  and join, and to every call of a challenge under way (its page, leave, cancel, start, beat and
+  result, and a paid room's match ticket), and the 5-minute cron's rooms part fails (logged). So
+  0019 goes in BEFORE the wa-api deploy, as this step does.
   wa-pay's own migrations (pay/migrations, its table d1_migrations_pay) have nothing new.
-  If another lane's migration takes the number 0016 or 0017 first, the integrator renumbers these
-  files before any deploy (an applied migration is never edited or renumbered).
+  If another lane's migration takes a number from 0014 to 0020 first, the integrator renumbers
+  these files before any deploy (an applied migration is never edited or renumbered).
 
 3. SECRETS (npx wrangler secret put <NAME> in the Worker's folder; never in a file, [vars], a chat
    or the shell history. A random value that nobody needs to keep goes straight from node to
@@ -76,7 +90,10 @@ MONEY SAFETY); this file is the list and the order.
 
 4. WORKERS, in this order (in each folder: npx wrangler deploy)
   a. wa-api    LoneWolfArena/server       after 2 and 3. Its [vars] stay TEST_MODE "false" and
-                                          MAX_ACCOUNTS "100"; the cron stays every 5 minutes.
+                                          MAX_ACCOUNTS "100". Its crons (wrangler.toml
+                                          [triggers]): the 5-minute sweep, as today, and the new
+                                          notes cron (minutes 3, 8, .. 58), which only touches
+                                          the INBOX's tables.
   b. wa-pay    LoneWolfArena/server/pay   the webhook refuses a body over 8 KB, takes another
                                           payment service's call only when it is signed, and
                                           takes the optional address token.
@@ -101,6 +118,16 @@ MONEY SAFETY); this file is the list and the order.
     gift_min_age_d             0
     gift_restore_wait_h        0
     gift_receive_max           0
+    match_friends_only         off   (the match server's quick matches: wa-match is not deployed)
+    paid_same_app              off   (a paid challenge may be joined from the other app)
+    match_integrity_refuse     off   (no match ticket and no paid create or join is refused for an
+                                     APK not signed with the game's key)
+    relay_exact_subs           off   (read only by the new wa-relay: section 9)
+    relay_replay_check         off   (read only by the new wa-relay: section 9)
+    notes                      off   (no INBOX message is written; wa-admin refuses to turn it on
+                                     without 0018)
+    net_stats                  off   (read only by wa-match)
+    paid_rtt_cap_ms            0     (read only by wa-match: no round-trip cap)
   Kept as they are today: the switches features.buy, features.paid, features.withdraw and
   features.gift (on in the records of 15 Dec), and the values of fees, packs, withdraw_amounts,
   gift_amounts, gift_daily_max, withdraw_min_bought, signup_bonus, max_accounts, min_version_code,
@@ -112,6 +139,14 @@ MONEY SAFETY); this file is the list and the order.
     reserved_names on          once the games show the refusal and let the player pick a name.
     buy_day_max_inr, gift_hold_h, gift_min_age_d, gift_restore_wait_h, gift_receive_max
                                figures of the owner's choice.
+    notes on                   only once the games show the INBOX (not built yet); wa-admin's
+                               coin moves then write their messages too (README.txt THE INBOX).
+    relay_exact_subs, relay_replay_check
+                               only after the new wa-relay is deployed (section 9).
+    paid_same_app on           to keep each paid room to one app: a paid room with players of
+                               both apps (Godot and Unity) can START, which moves its fees, and
+                               then cannot meet (the Unity game refuses a match with the other
+                               app at its ticket).
 
 6. CHECKS RIGHT AFTER (read only; no live account is made)
   - GET https://wa-api.wolfarena.workers.dev/v1/status answers 200; its cfg shows paid_min_version
@@ -133,7 +168,15 @@ MONEY SAFETY); this file is the list and the order.
   PLAYER, with every new limit off. A gift can send only coins the player bought on this account
   (not the welcome bonus, admin coins, prizes or restored coins: README.txt MONEY SAFETY); this
   rule has no switch. TranzUPI is told a random word of each order as its remark, no longer the
-  player's account id.
+  player's account id. The INBOX's calls exist but answer 404 "off" (notes is off), and GET
+  /v1/lobby is as before; each new challenge keeps the app that made it ("unity" from the Unity
+  game, else "godot"). A match ticket, or a paid room's create or join, may carry the game's
+  integrity report: it is never stored, and with match_integrity_refuse off nothing is refused
+  for it. The round-trip table of 0020 stays empty: only wa-match writes it, and only while
+  net_stats is on. A signed call whose time is more than 12 hours past the later of the
+  server's clock and the account's last call is refused, 409 "clock" (design/SERVER.txt AUTH): a
+  phone whose clock runs more than 12 hours fast sees SERVER NOT REACHABLE until its clock is
+  right.
   For the owner (wa-admin):
     - ADD and BONUS TO ALL give COINS (DEPOSIT) only: ADD to DIAMONDS (WINNING) is refused.
       DIAMONDS come only from prizes; MINUS still takes from either wallet.
@@ -154,7 +197,7 @@ MONEY SAFETY); this file is the list and the order.
 8. THE WAY BACK
   Workers only, the last deployed first: wa-admin, then wa-pay, then wa-api, each with
   npx wrangler rollback (in its folder; the version ids noted in the preflight). The database is
-  never rolled back: 0014 to 0017 only add tables and columns with defaults, which the v2
+  never rolled back: 0014 to 0020 only add tables and columns with defaults, which the v2
   Workers' statements never name.
   After a wa-admin rollback the login is the password alone again (v2 never reads the two-step
   columns), and the new pages are gone until the redeploy. An order credited by hand, or closed
@@ -167,9 +210,10 @@ MONEY SAFETY); this file is the list and the order.
     review". Its switch comes with it, off.
   - A player's own ERASE of his account (B17): not built. The owner's decision is that no data is
     deleted; it also needs the privacy and terms wording.
-  - Notes to players (the in-game INBOX, N1a) behind the setting notes: not built yet. Its design
-    has it come after this deploy is live, as a deploy of its own (a migration, wa-api and
-    wa-admin) with notes off: nothing sent or stored until the owner turns it on.
+  - Notes to players (the in-game INBOX): the server side ships in this deploy (0018,
+    src/notify.js, the notes cron, and wa-admin's notes of its own coin moves) with notes off, so
+    nothing is written or sent. The games' INBOX page, the panel's NOTIFY page (messages to
+    everybody) and phone alerts are not built. Turning notes on is a later owner decision.
   - Moving an account to a new phone key by a signed call (B6 key move): not built. The recovery
     code already moves an account to a new phone, and the games would need a new screen; planned
     for a later money version. The rest of B6 (the wait after RESTORE COINS, new recovery codes,
@@ -179,7 +223,10 @@ MONEY SAFETY); this file is the list and the order.
     chosen. B8's masking of UPI IDs in the audit log and the random order remark are in.
   - Backup codes for two-step login: none by design; the reset is a new ADMIN_TOTP_KEY.
   - wa-diag and wa-backup: their own deploys, each on the owner's go (diag/README.txt,
-    backup/README.txt). wa-relay, wa-match, wa-dl and wa-qa are not part of this list.
+    backup/README.txt). wa-match, wa-dl and wa-qa are not part of this list.
+  - wa-relay: this tree's (the daily budget, relay_exact_subs and relay_replay_check, the
+    signed-in accounts read again every 5 minutes, front.js) is its own deploy on the owner's go;
+    its live version is not recorded here.
 
 10. THE OWNER'S CHOICES
   - ADMIN_MINT_DAY_MAX: a number of COINS a day, or no limit.

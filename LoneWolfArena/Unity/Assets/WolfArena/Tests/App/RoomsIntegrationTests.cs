@@ -281,6 +281,8 @@ namespace WolfArena.App.Tests
             readonly Action<Lobby> backInLobby = LobbyHooks.BackInLobby, openWardrobe = LobbyHooks.OpenWardrobe,
                 openProfile = LobbyHooks.OpenProfile, serverFull = LobbyHooks.ServerFull, wearAura = LobbyHooks.WearAura,
                 openLocal = LobbyHooks.OpenLocal;
+            readonly Func<Lobby, bool> profileOpen = LobbyHooks.ProfileOpen;
+            readonly Action<Lobby> closeProfile = LobbyHooks.CloseProfile;
             readonly Func<string, VisualElement> helpContent = LobbyHooks.HelpContent;
             readonly ILobbyOnline online = LobbyHooks.Online;
             readonly Action<Lobby, bool> bareLobby = LobbyHooks.BareLobby;
@@ -293,6 +295,8 @@ namespace WolfArena.App.Tests
                 LobbyHooks.BackInLobby = backInLobby;
                 LobbyHooks.OpenWardrobe = openWardrobe;
                 LobbyHooks.OpenProfile = openProfile;
+                LobbyHooks.ProfileOpen = profileOpen;
+                LobbyHooks.CloseProfile = closeProfile;
                 LobbyHooks.ServerFull = serverFull;
                 LobbyHooks.WearAura = wearAura;
                 LobbyHooks.OpenLocal = openLocal;

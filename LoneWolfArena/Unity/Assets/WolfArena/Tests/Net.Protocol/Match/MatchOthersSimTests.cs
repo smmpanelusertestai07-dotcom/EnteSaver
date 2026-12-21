@@ -7,7 +7,7 @@
 // 1/64 m of pos16 and the millimetres a straight line misses a curve by), the look to the yaw16 step, one muzzle flash
 // for each snapshot that says one fired. And the view the INPUT carries: the room hears the render time the phone drew
 // at, and how far back that is against how far back the room believes one (room.js rewindOf: its own PINGs' round trip,
-// the interpolation, the queue and 2 ticks, at most 12). Lines: a good one, jitter, lost segments, a frozen line, a room
+// the interpolation, the queue and 2 ticks, at most 20). Lines: a good one, jitter, lost segments, a frozen line, a room
 // that stood still, a dropped line and a reconnect, a battle royale at 20 snapshots a second, a 30 FPS phone. Each prints
 // its numbers.
 using System;
@@ -235,7 +235,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             TestContext.WriteLine("  muzzle flashes " + w.Flashes + " of " + res.FlagsPassed + " Fired passed; the room's round trip "
                 + S(res.Rtt) + " ms; views: " + res.Views + ", the room heard the drawn time to " + S(res.WorstHeard * 256) + "/256 tick ("
                 + res.HeardChecked + " INPUTs), " + S(res.MeanLag) + " ticks back from the tick before the step on average, the room's "
-                + "measure " + S(res.MeanMeasure) + " (round trip, 2 x snap_every, queue, 2) capped at " + S(SimRoom.RewindMax)
+                + "measure " + S(res.MeanMeasure) + " (round trip, interp_ticks, queue, 2) capped at " + S(SimRoom.RewindMax)
                 + ": further back than it believes " + Pc(res.Clamped, res.Views) + " (by " + S(res.WorstOver) + " ticks at most), ahead of it "
                 + Pc(res.Ahead, res.Views));
             return res;
@@ -292,7 +292,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         {
             Result r = Play("a battle royale of 50, 40 ms each way", 503, 50, 40, 40, 10, 0, 16000);
             Always(r);
-            Assert.That(r.O.InterpTicks, Is.EqualTo(6));
+            Assert.That(r.O.InterpTicks, Is.EqualTo(MatchProtocol.InterpTicks(3)));
             Assert.That(r.W.Drawn, Is.GreaterThan(20000));
             Assert.That(r.W.Interpolated, Is.GreaterThanOrEqualTo(0.985 * r.W.Drawn));
             Assert.That(r.O.FramesPastNewest, Is.EqualTo(0));
@@ -383,13 +383,28 @@ namespace WolfArena.Net.Protocol.Tests.Match
         // --- LAG COMPENSATION's cap ------------------------------------------------------------------------------------
 
         [TestCase(60.0)]
-        [TestCase(100.0)]
+        [TestCase(75.0)]
+        public void AFarLinesViewsAreBelievedUpToTheRoomsCap(double oneWayMs)
+        {
+            // The room believes a view as far back as its own measure of the phone's delay (the round trip, interp_ticks,
+            // the queue and 2 ticks), up to the cap of 20 ticks: in a squad every view up to a round trip of about 200 ms
+            // (room.js rewindOf; lag_allowance.test's phone 150 ms away, the paid rooms' cap)
+            Result r = Play("a squad, " + S(oneWayMs) + " ms each way", 509, 8, oneWayMs, oneWayMs, 5, 0, 20000);
+            Always(r);
+            Assert.That(r.W.Interpolated, Is.GreaterThanOrEqualTo(0.99 * r.W.Drawn));
+            Assert.That(r.Clamped, Is.EqualTo(0), "the room believes every view");
+            Assert.That(r.MeanMeasure, Is.LessThan(SimRoom.RewindMax));
+        }
+
+        [TestCase(125.0)]
+        [TestCase(150.0)]
         public void ASlowLinesViewsAreFurtherBackThanTheRoomsCap(double oneWayMs)
         {
             // The views are honest (within the room's own measure of a phone's delay), but past a round trip of about
-            // 70 ms in a squad (about 20 ms in a battle royale, whose interpolation is 6 ticks and whose queue is near 3)
-            // that measure passes the design's cap of 12 ticks, and the room traces such a phone's shots later than it
-            // drew the others.
+            // 200 ms in a squad (about 100 ms in a battle royale, whose interpolation is 9 ticks and whose queue is near 3)
+            // that measure passes the cap of 20 ticks (room.js LIMITS.REWIND), and the room traces such a phone's shots
+            // later than it drew the others (from a round trip of 250 ms on, every view: lag_allowance.test's phone 300 ms
+            // away).
             Result r = Play("a squad, " + S(oneWayMs) + " ms each way", 509, 8, oneWayMs, oneWayMs, 5, 0, 20000);
             Always(r);
             Assert.That(r.W.Interpolated, Is.GreaterThanOrEqualTo(0.99 * r.W.Drawn), "a slow line is drawn as well as a fast one");

@@ -189,6 +189,51 @@ class ManifestCheck(unittest.TestCase):
         no_rules = BUNDLE.replace('android:dataExtractionRules="@xml/wa_data_extraction_rules"', "")
         self.assertEqual(len(cm.manifest_problems(cm.parse_text(no_rules), SIX)), 1)
 
+    def test_target_37_needs_the_local_network_permission(self):
+        # Android 17 (SDK 37): PLAY WITHOUT INTERNET finds and reaches the other phone only with
+        # ACCESS_LOCAL_NETWORK. Today's target (36) passes without it.
+        self.assertEqual(cm.target_sdk(cm.parse_dump(MANIFEST)), 36)
+        self.assertEqual(problems(MANIFEST), [])
+        target = "targetSdkVersion(0x01010270)="
+        for value in ("37", "0x00000025", "38", '"CinnamonBun" (Raw: "CinnamonBun")'):
+            bad = MANIFEST.replace(target + "36", target + value)
+            found = problems(bad)
+            self.assertEqual(len(found), 1, (value, found))
+            self.assertIn(cm.LOCAL_NETWORK, found[0])
+            self.assertIn("targets SDK", found[0])
+        self.assertEqual(cm.target_sdk(cm.parse_dump(MANIFEST.replace(target + "36", target + "0x00000025"))), 37)
+        asked = MANIFEST.replace(target + "36", target + "37") + (
+            '      E: uses-permission (line=0)\n        A: %s:name(0x01010003)="%s" (Raw: "%s")\n'
+            % (NS, cm.LOCAL_NETWORK, cm.LOCAL_NETWORK))
+        self.assertEqual(cm.manifest_problems(cm.parse_dump(asked), SIX + [cm.LOCAL_NETWORK]), [])
+        found = problems(asked)                     # asked for, but not in tools/permissions.txt (the owner's yes)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("tools/permissions.txt", found[0])
+        self.assertNotIn("targets SDK", found[0])
+        bundle = BUNDLE.replace('android:targetSdkVersion="36"', 'android:targetSdkVersion="37"')
+        self.assertNotEqual(bundle, BUNDLE)
+        found = cm.manifest_problems(cm.parse_text(bundle), SIX)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn(cm.LOCAL_NETWORK, found[0])
+        no_sdk = BUNDLE.replace('<uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36"/>', "")
+        self.assertIsNone(cm.target_sdk(cm.parse_text(no_sdk)))         # a Gradle source manifest: the build sets it
+        self.assertEqual(cm.manifest_problems(cm.parse_text(no_sdk), SIX), [])
+
+    def test_presets_target_37_needs_the_local_network_permission(self):
+        with open(os.path.join(HERE, "..", "..", "export_presets.cfg"), encoding="utf-8") as f:
+            text = f.read()
+        allowed = cm.allowed_permissions()
+        self.assertEqual(cm.presets_problems(text, allowed), [])          # the App Bundle's target_sdk="36"
+        bumped = text.replace('gradle_build/target_sdk="36"', 'gradle_build/target_sdk="37"')
+        self.assertNotEqual(bumped, text)
+        found = cm.presets_problems(bumped, allowed)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn(cm.LOCAL_NETWORK, found[0])
+        self.assertIn("Android-AAB", found[0])
+        asked = bumped.replace("permissions/custom_permissions=PackedStringArray()",
+                               'permissions/custom_permissions=PackedStringArray("%s")' % cm.LOCAL_NETWORK)
+        self.assertEqual(cm.presets_problems(asked, allowed + [cm.LOCAL_NETWORK]), [])
+
     def test_permissions_file(self):
         allowed = cm.allowed_permissions()
         self.assertEqual(len(allowed), len(set(allowed)))

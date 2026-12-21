@@ -289,6 +289,47 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(walker.Position.z, Is.LessThan(-1f));
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void WithoutTheBodyRulesTheStepLeavesALyingBodyAsItLies(bool bodies)
+        {
+            // bodies_on false is the match server's motion.js stepMove, which neither turns nor leans the lying body (the
+            // room's bodies.js does that around the step, the phone's prediction its own turn): on a 10 degree slope with
+            // the aim turned a radian away, a body lying with the rules turns to the aim and leans with the slope as far
+            // as it fits; one without them lies as it lay down, level, and makes no room query for it. The floor under it
+            // is smoothed either way.
+            const float slope = 10f * MathF.PI / 180f;
+            float c = MathF.Cos(slope), sn = MathF.Sin(slope);
+            var world = new MotionWorld();
+            // a floor rising toward -Z, its top through the origin (its normal (0, cos, sin))
+            world.AddBox(new GVec3(0f, -0.5f * c, -0.5f * sn), new GVec3(20f, 0.5f, 20f),
+                new GVec3(1f, 0f, 0f), new GVec3(0f, c, sn), new GVec3(0f, -sn, c));
+            FighterMotionState s = Fighter(world, 0f, 0f, 0.0, bodies);
+            for (int t = 0; t < 30; t++)
+                s = FighterMotion.Step(s, world);   // the smoothed floor comes to the slope's
+            Assert.That(s.OnFloor, Is.True);
+            Assert.That(FighterMotion.SetStance(ref s, Stance.Prone, world, true), Is.True);
+            Assert.That(s.ProneYaw, Is.EqualTo(0.0).Within(1e-9), "lying the way it faced");
+            GVec3 lean = s.ProneTilt;
+            s.AimYaw = 1.0;
+            for (int t = 0; t < 60; t++)
+                s = FighterMotion.Step(s, world);
+            Assert.That(s.OnFloor, Is.True);
+            Assert.That(s.FloorN.y, Is.EqualTo(c).Within(1e-4), "the floor under it, smoothed");
+            Assert.That(s.FloorN.z, Is.EqualTo(sn).Within(1e-4));
+            if (bodies)
+            {
+                Assert.That(s.ProneYaw, Is.EqualTo(1.0).Within(1e-6), "turned to the aim");
+                Assert.That(s.ProneTilt, Is.Not.EqualTo(default(GVec3)), "leaning with the slope");
+                Assert.That(s.ProneTilt, Is.Not.EqualTo(lean), "as it lies now");
+            }
+            else
+            {
+                Assert.That(s.ProneYaw, Is.EqualTo(0.0), "lying as it lay down");
+                Assert.That(s.ProneTilt, Is.EqualTo(default(GVec3)), "level");
+            }
+        }
+
         [Test]
         public void ABodyLeftInsideAWallIsTakenOut()
         {

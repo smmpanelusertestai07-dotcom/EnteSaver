@@ -7,6 +7,8 @@ import { boughtChainSql, byHand, isOpen, orderReason, payHomeSql, reasonOf, watc
 import { DAY, IST_OFFSET, ORDERS_WATCHED_FROM } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
 import { mintLimit, mintOk, overMint } from './mint.js';
+import { noteRows } from '../../src/notify.js';
+import { settings } from '../../src/settings.js';
 
 // A WHERE clause built from parts; a part writes $1, $2 ... for its own values.
 export class Where {
@@ -353,6 +355,17 @@ export async function creditOrder(cx) {
       stmt(db, `INSERT INTO ledger (pid, d, pd, kind, ref, at, bal)
         SELECT id, ?10, 0, 'buy', ?5, ?3, coins FROM accounts WHERE id = (${home}) AND ${GATED}`, P),
       stmt(db, `UPDATE accounts SET bought_paise = bought_paise + ?11 WHERE id IN (${boughtChainSql('?9', '?3')}) AND ${GATED}`, P),
+      // the INBOX: paid as the 'buy' ledger row
+      ...noteRows(db, await settings(cx.env, cx.now), {
+        kind: 'paid',
+        from: 'accounts',
+        where: `id = (${home}) AND ${GATED}`,
+        params: P,
+        pid: 'id',
+        ref: '?5',
+        num: '?10',
+        at: cx.now,
+      }),
     ],
     op, tok, 'order_credit', o.oid,
   );

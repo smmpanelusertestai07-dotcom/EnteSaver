@@ -202,6 +202,17 @@ scripts/server_api.gd 2e3ed58 2e3ed58
   the server's sameRoster), everyone else's otherwise. The pin's checks that report or beat bind first
   (ServerUnitTests.ItsRoomsMatch, RefereeMatchStarts; ServerPaidGoldenTests binds a started "paid" step and checks
   the pin's result_due on PaidResult.ResultDue(Paid)); the G1_* tests in ServerUnitTests.Paid.cs.
+  The paid result sent again (Not as Godot at the pin: Godot's fix of the same bug, in the same commit): a /result the
+  server did not answer (no network, a time out, a 5xx) is sent again until a 200 or an answer a re-send cannot change;
+  paid's "reported" is still set at once (the results screen, the prize banner and G1 read it), the vote is kept apart.
+  result_out: ServerApi.ResultOut (PaidResult.cs, REFEREE; its votes ResultVote {Body, Me, Tries, At, Out}, on
+  ServerApi as a match's end sets a new PhoneVotes); _send_result: SendResult (a 200's coins taken there, as Godot's;
+  PhoneVotes' answer only says the lines, the first try's); _resend_results: ResendResults, at the end of Process (one
+  kept list for the votes due: a frame allocates nothing while none is due, FrameCodeAllocatesNothing); _results_again:
+  ResultsAgain, from FocusChanged(true); forget's result_out = {}: Forget's ResultOut.Clear(). RESULT_RESEND_S and
+  RESULT_FINAL are PhoneVotes' internal consts, not ServerApi's: ServerConstsTests holds ServerApi's to the pin's
+  consts.json, which has neither (a pin with them moves them to ServerApi). ServerUnitTests.ResultResend mirrors
+  server_unit.gd's _result_resend, with the same messages.
 scripts/device_restore.gd 19eeff1 93d2704
   STEP 3a, Scripts/Server/DeviceRestore.cs: every const (27: Goldens/Server/restore.json "consts"; game.gd's
   COUNTER_MAX, which clean_fields and _count read, as DeviceRestore.COUNTER_MAX), pbkdf2_sha256 (Pbkdf2Sha256: each
@@ -374,9 +385,10 @@ engine:scene/main/http_request.cpp 19eeff1 godot-4.7.2.stable.official.ed1daf0bf
 #   (ServerShopGoldenTests clean_order / clean_tx_order / tx_items / the orders' file's answers / fees and pack_of
 #   in every settings state, ServerUnitTests _fees and _buy, ui3's _tx_items / _tx_words / _tx_withdrawals / _tx_added
 #   / _withdraw: clampi, and clean_cfg for a settings state), and LiveStatusTests' read through FetchConfig: skipped
-#   only while a GMath body they call throws NotImplementedException; a merged GMath that gives a probe a value Godot
-#   does not give fails them. With ulane/foundation 5684e98's Scripts/Core/Godot in a scratch copy of STEP 2b's tree
-#   all 31 pass (dotnet: 124 tests, 122 passed; the 2 skipped need the server's code, which the copy has not).
+#   only while a GMath body they call threw NotImplementedException (the lane is merged: a stub again fails them, the
+#   skip is gone); a merged GMath that gives a probe a value Godot does not give fails them. With ulane/foundation
+#   5684e98's Scripts/Core/Godot in a scratch copy of STEP 2b's tree all 31 pass (dotnet: 124 tests, 122 passed; the 2
+#   skipped need the server's code, which the copy has not).
 #   STEP 2c's (Golden.NeedMath, NeedNames: the data lane's GameState.CleanName, NeedRoomRules: the foundation lane's
 #   RoomRules.Parse, NeedCards: all three and RoomRules.CleanName; each probe right before the first check needing it,
 #   skipping only while a body it reaches throws NotImplementedException): ServerRoomsGoldenTests clean_card /
