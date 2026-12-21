@@ -159,12 +159,15 @@ namespace WolfArena.Core
 
     /// <summary>
     /// What the player reads when the network changes in a menu (the matches show their own: lane sp-net's net panel).
-    /// The Godot game's words where it has them: server_api.gd UPDATE_OFFLINE, lobby_net.gd's "YOU ARE OFFLINE".
+    /// The Godot game's words where it has them (lobby_net.gd's "YOU ARE OFFLINE"), but for STILL_WORKS: Not as Godot
+    /// (OWNER CHANGE 15 Dec; Tools/ported_from/unity_only.txt).
     /// </summary>
     public static class NetNotes
     {
-        /// <summary>server_api.gd UPDATE_OFFLINE.</summary>
-        public const string STILL_WORKS = "PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.";
+        /// <summary>server_api.gd UPDATE_OFFLINE as ServerApi.UPDATE_OFFLINE has it, Not as Godot (OWNER CHANGE 15 Dec):
+        /// PLAY WITHOUT INTERNET is hidden while LobbyRules.LAN_SHOWN is off, so not Godot's "PRACTICE AND PLAY WITHOUT
+        /// INTERNET STILL WORK." but TRAINING, the lobby's own word; Godot's words again once the LAN shows.</summary>
+        public const string STILL_WORKS = "TRAINING STILL WORKS.";
         /// <summary>lobby_net.gd _refresh_status (the player's own line while the relay is away).</summary>
         public const string OFFLINE = "YOU ARE OFFLINE";
         public const string NO_INTERNET = OFFLINE + " - " + STILL_WORKS;

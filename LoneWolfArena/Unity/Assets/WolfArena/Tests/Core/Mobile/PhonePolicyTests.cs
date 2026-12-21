@@ -104,7 +104,8 @@ namespace WolfArena.Core.Tests
         public void ThePlayerReadsALineOnlyWhenTheInternetCameOrWent()
         {
             NetSample wifi = NetSample.Up(NetKind.Wifi), mobile = NetSample.Up(NetKind.Mobile);
-            Assert.That(NetNotes.For(wifi, NetSample.Offline), Is.EqualTo("YOU ARE OFFLINE - PRACTICE AND PLAY WITHOUT INTERNET STILL WORK."));
+            Assert.That(NetNotes.For(wifi, NetSample.Offline), Is.EqualTo("YOU ARE OFFLINE - TRAINING STILL WORKS."),
+                "Not as Godot (OWNER CHANGE 15 Dec): TRAINING while PLAY WITHOUT INTERNET is hidden");
             Assert.That(NetNotes.For(NetSample.Offline, mobile), Is.EqualTo(NetNotes.BACK));
             Assert.That(NetNotes.For(wifi, mobile), Is.Null, "Wi-Fi to mobile data stays online");
             var saver = mobile;

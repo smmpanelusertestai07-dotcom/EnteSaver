@@ -229,7 +229,10 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone se
   device, low memory, each listener told once per change; IPhoneControls: hold the screen on, open the game's page
   in Android's settings, whether Android wants a permission's reason first), PhonePolicy.cs (engine-free:
   ScreenAwake, PhoneCall, HeatSteps, MemoryTrim, NetNotes with the Godot game's offline words, PhoneLines: where a
-  line shows and its text and caption, Backoff).
+  line shows and its text and caption, Backoff). Not as Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET is hidden
+  behind UI's LobbyRules.LAN_SHOWN, so NetNotes.STILL_WORKS is "TRAINING STILL WORKS." as ServerApi.UPDATE_OFFLINE is
+  (Godot's words: "PRACTICE AND PLAY WITHOUT INTERNET STILL WORK."), and the offline line reads YOU ARE OFFLINE -
+  TRAINING STILL WORKS. (PhonePolicyTests); both take Godot's words again once the LAN shows.
   Scripts/App/Mobile/PhoneHost.cs (Unity's pause, focus, low memory, audio device and scene messages; asks Android
   for the network every 2 s, a call every 1 s, the heat and battery saver every 5 s; what the game does: the screen
   never sleeps in a match, its loading or the boot, and a menu left alone 5 minutes sleeps as the phone's setting

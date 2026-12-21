@@ -34,7 +34,7 @@ smaller on the right its caption, with the lobby's other notices and under its a
 comes in a match, its loading or the boot waits for the next login or lobby, and so does one that comes after START
 was pressed (the match card over the lobby); the network's line says only how the network is THEN (one that went
 and came back during the match says nothing). Nothing ever covers a match's HUD or START's match card.
-    YOU ARE OFFLINE - PRACTICE AND PLAY WITHOUT INTERNET STILL WORK.     (the internet went, or the game started
+    YOU ARE OFFLINE - TRAINING STILL WORKS.                              (the internet went, or the game started
                                                                           without it)
     BACK ONLINE                                                          (it came back)
     THIS WI-FI NEEDS A SIGN-IN - OPEN THE PHONE'S WI-FI SETTINGS         (a Wi-Fi that holds a sign-in page)
@@ -58,8 +58,8 @@ doze                  As background_resume with the phone forced into Doze: back
 battery_saver         The game starts and plays as in the baseline; "battery saver on" in game.txt.
 data_saver            The game starts; online parts may be slower; no crash; the network line ends "data-saver"
                       on a metered network.
-airplane              Online first; airplane on: in a menu YOU ARE OFFLINE - PRACTICE AND PLAY WITHOUT INTERNET
-                      STILL WORK. and "network ... -> none"; off again: BACK ONLINE. The game never freezes.
+airplane              Online first; airplane on: in a menu YOU ARE OFFLINE - TRAINING STILL WORKS. and
+                      "network ... -> none"; off again: BACK ONLINE. The game never freezes.
 wifi_off_on           Wi-Fi off: either "network wifi ... -> mobile ..." (no line for the player: still online) or
                       YOU ARE OFFLINE; Wi-Fi back: "-> wifi ..." (and BACK ONLINE if it was offline).
 font_scale            Font size 1.3 set while the game runs: summary says "same process" (Android must not restart
