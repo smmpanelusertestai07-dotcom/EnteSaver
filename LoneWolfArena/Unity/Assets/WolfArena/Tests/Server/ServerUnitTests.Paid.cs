@@ -16,7 +16,8 @@ namespace WolfArena.Server.Tests
     /// which fails on an answer Godot does not give. Then this port's own checks (not in Godot's tests, whose client is
     /// in no tree): the timers of leave_then and _read_outcome in the app's frame loop, a played challenge forgotten
     /// by its lobby's scene, the values Godot stops on, the result behind IPaidResult, and the frame's code
-    /// allocating nothing.
+    /// allocating nothing. ResultResend is server_unit.gd's _result_resend, which came after the pin (Godot's fix of
+    /// the same bug, in the same commit).
     /// </summary>
     public partial class ServerUnitTests
     {
@@ -196,6 +197,80 @@ namespace WolfArena.Server.Tests
             PhoneVotes.ReadOutcome(api, "t5", 20, me, 0, x => lines.Add(x));
             Assert.That(Lines(lines) == ServerApi.LATER_LINE && ServerApi.LATER_LINE.Contains("COINS PAGE"), Is.True,
                 "server: the reads done, the line says the COINS page will show it");
+        }
+
+        /// _result_resend (not at the pin: Godot's fix of the same bug, in the same commit): a /result with no answer is
+        /// sent again (RESULT_RESEND_S, then when the app comes back to the foreground), the same vote, one at a time,
+        /// until a 200 or a refusal a re-send cannot change; the results' lines those of the first try.
+        [Test]
+        public void ResultResend()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            IReadOnlyList<double> gaps = PhoneVotes.RESULT_RESEND_S;
+            long Gap(int i) => (long)(gaps[i] * 1000.0);
+            api.Paid = Dict("tid", "r1", "fee", 20L, "role", "player", "code", "1", "started", true, "team", 1L);
+            ItsRoomsMatch(api);
+            var lines = new List<string>();
+            api.ReportResult(1, false, x => lines.Add(x));
+            Assert.That(http.Sent.Count == 1 && PathOf(http.Sent[0]).EndsWith("/v1/t/r1/result", StringComparison.Ordinal) && !api.ResultDue()
+                && Lines(lines) == ServerApi.WAITING_LINE + " | " + ServerApi.LATER_LINE, Is.True,
+                "resend: the first /result has no answer: the results' lines as ever (" + Lines(lines) + ")");
+            ServerApi.ResultVote r1 = api.ResultOut.TryGetValue("r1", out ServerApi.ResultVote kept) ? kept : null;
+            Assert.That(r1 != null && r1.Tries == 1 && r1.At > clock.TicksMs, Is.True, "resend: the vote is kept, its next try RESULT_RESEND_S[0] later");
+            api.ResendResults(clock.TicksMs + Gap(0) - 1000);
+            Assert.That(http.Sent.Count, Is.EqualTo(1), "resend: not before its time");
+            http.Answer(500, Dict("ok", false, "err", "server"));
+            api.ResendResults(clock.TicksMs + Gap(0) + 1000);
+            Assert.That(http.Sent.Count == 2 && PathOf(http.Sent[1]).EndsWith("/v1/t/r1/result", StringComparison.Ordinal) && http.Sent[1].Body == http.Sent[0].Body,
+                Is.True, "resend: the same vote again once its time came (" + (http.Sent.Count > 1 ? http.Sent[1].Body : "") + ")");
+            Assert.That(r1.Tries == 2 && r1.At > clock.TicksMs + Gap(0), Is.True, "resend: a 5xx: kept, the next try further off (RESULT_RESEND_S[1])");
+            r1.At = 0;
+            http.Answer(200, Dict("ok", true, "settled", false, "coins", 180L, "win_coins", 0L));
+            api.Process(0.0);
+            Assert.That(http.Sent.Count == 3 && !api.ResultOut.ContainsKey("r1") && api.Coins == 180 && lines.Count == 2, Is.True,
+                "resend: _process sends it when its time comes; the server has it (200): no vote kept, its coins taken, no new line");
+            api.ResendResults(clock.TicksMs + 3600 * 1000);
+            api.FocusChanged(true);
+            api.ResendResults(clock.TicksMs + 3600 * 1000);
+            Assert.That(http.Sent.Count, Is.EqualTo(3), "resend: once the server has it, nothing more (later, or when the app comes back)");
+            http.Sent.Clear();
+            api.Paid = Dict("tid", "r2", "fee", 20L, "role", "host", "code", "2", "started", true, "team", 0L);
+            ItsRoomsMatch(api);
+            api.ReportResult(0, false, _ => { });
+            for (int i = 0; i < gaps.Count; i++)
+                api.ResendResults(clock.TicksMs + Gap(i) + 1000);
+            api.ResendResults(clock.TicksMs + 3600 * 1000);
+            Assert.That(http.Sent.Count == 1 + gaps.Count && api.ResultOut.TryGetValue("r2", out ServerApi.ResultVote r2) && r2.At == -1, Is.True,
+                "resend: no answer to " + (1 + gaps.Count) + " tries: none more while the app stays (" + http.Sent.Count + " sent)");
+            http.Answer(403, Dict("ok", false, "err", "player"));
+            api.FocusChanged(true);
+            api.ResendResults(clock.TicksMs);
+            Assert.That(http.Sent.Count == 2 + gaps.Count && !api.ResultOut.ContainsKey("r2"), Is.True,
+                "resend: the app back in the foreground: once more at once; a refusal no re-send changes (403 player) ends it");
+            api.FocusChanged(true);
+            api.ResendResults(clock.TicksMs + 3600 * 1000);
+            Assert.That(http.Sent.Count, Is.EqualTo(2 + gaps.Count), "resend: ... and nothing after it");
+            http.Sent.Clear();
+            http.Hold = true;
+            api.Paid = Dict("tid", "r3", "fee", 20L, "role", "player", "code", "3", "started", true, "team", 1L);
+            ItsRoomsMatch(api);
+            api.ReportResult(1, false, _ => { });
+            api.FocusChanged(true);
+            api.ResendResults(clock.TicksMs + 3600 * 1000);
+            Assert.That(http.Sent.Count == 1 && http.Held.Count == 1, Is.True, "resend: one /result out at a time (a slow answer: none more meanwhile)");
+            http.Answer(200, Dict("ok", true, "settled", false, "coins", 240L, "win_coins", 40L));
+            http.Release();
+            api.ResendResults(clock.TicksMs + 3600 * 1000);
+            Assert.That(http.Sent.Count == 1 && api.ResultOut.Count == 0 && api.Coins == 240 && api.WinCoins == 40, Is.True,
+                "resend: its answer a 200: done, its wallets taken");
+            api.Paid = Dict("tid", "r4", "fee", 20L, "role", "player", "code", "4", "started", true, "team", 1L);
+            ItsRoomsMatch(api);
+            api.ReportResult(1, false, _ => { });
+            Assert.That(api.ResultOut.ContainsKey("r4"), Is.True, "resend: a vote kept ..");
+            api.Forget();
+            api.ResendResults(clock.TicksMs + 3600 * 1000);
+            Assert.That(api.ResultOut.Count == 0 && http.Sent.Count == 2, Is.True, "resend: .. DELETE MY DATA drops it (its key is gone)");
         }
 
         /// _follow_paid: before its START the paid challenge follows its room (follow_paid: /cancel or /leave once the
@@ -732,6 +807,15 @@ namespace WolfArena.Server.Tests
             long matchBytes = GC.GetAllocatedBytesForCurrentThread() - before;
             Assert.That(lobbyBytes == 0 && matchBytes == 0 && !api.Paid.IsEmpty() && api.ResultDue() && http.Sent.Count == 0, Is.True,
                 "frame: follow_paid, room_paid, _beat and result_due allocate nothing (" + GV.Str(lobbyBytes) + ", " + GV.Str(matchBytes) + " bytes)");
+            api.ReportResult(1, false, null);        // (no answer: its vote kept for its next try, ResultOut)
+            for (int i = 0; i < 50; i++)
+                Frame();
+            before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++)
+                Frame();
+            long keptBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.That(keptBytes == 0 && api.ResultOut.Count == 1 && http.Sent.Count == 1, Is.True,
+                "frame: a paid result kept until its next try (ResendResults) allocates nothing (" + GV.Str(keptBytes) + " bytes)");
             Golden.NeedCards(names);
             Golden.NeedBlocked(names);
             api.TakeInvites(List(Dict("tid", "i1", "host", "h", "host_name", "H", "name", "R", "code", "1", "fee", 5L, "size", 1L, "invited", clock.UnixMs)));

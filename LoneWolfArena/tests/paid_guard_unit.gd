@@ -409,7 +409,7 @@ func _why() -> void:
 func _results_regression() -> void:
 	var c := _host_room(TID)
 	var keep := {"transport": Server.transport, "identity": Server.identity, "paid": Server.paid, "busy": Server._busy,
-		"queue": Server._queue, "closed": Server.closed, "full": Server.full}
+		"queue": Server._queue, "closed": Server.closed, "full": Server.full, "result_out": Server.result_out}
 	Server.transport = _record
 	Server.identity = c
 	Server._busy = false
@@ -452,6 +452,7 @@ func _results_regression() -> void:
 	_game_back()
 	lan.free()
 	Server.paid = keep.paid
+	Server.result_out = keep.result_out    # (the vote of rs3's /result, which had no answer: not sent again later in the run)
 	Server.transport = keep.transport
 	Server.identity = keep.identity
 	Server._queue = keep.queue

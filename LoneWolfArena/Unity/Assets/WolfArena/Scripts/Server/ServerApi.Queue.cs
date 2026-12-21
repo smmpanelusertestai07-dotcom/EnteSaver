@@ -63,9 +63,15 @@ namespace WolfArena.Server
 
         // ------------------------------------------------------------------ the node
 
-        /// _notification: APPLICATION_FOCUS_OUT and _PAUSED (false), APPLICATION_FOCUS_IN and _RESUMED (true).
-        /// Net/Http's ServerAppEvents calls it from Unity's OnApplicationFocus and OnApplicationPause (not paused).
-        public void FocusChanged(bool on) => focused = on;
+        /// _notification: APPLICATION_FOCUS_OUT and _PAUSED (false), APPLICATION_FOCUS_IN and _RESUMED (true: a paid
+        /// result the server has not answered goes again at once, ResultsAgain). Net/Http's ServerAppEvents calls it from
+        /// Unity's OnApplicationFocus and OnApplicationPause (not paused).
+        public void FocusChanged(bool on)
+        {
+            focused = on;
+            if (on)
+                ResultsAgain();
+        }
 
         /// (_focused) The app in the foreground with the focus: what FocusChanged set last (tests).
         internal bool Focused => focused;
@@ -80,7 +86,8 @@ namespace WolfArena.Server
         /// the lobby's QUIT once its paid challenge was called off or QUIT_WAIT_S went by, a result read again
         /// RESULT_GAP_S later). Then _process: the paid challenge follows its room; the runtime settings while the
         /// lobby shows (unsigned: before any key exists too); hello until it is answered, then the lobby's poll every
-        /// POLL_S; a blocked account's hello every BLOCKED_RETRY_S; the paid match's beats.
+        /// POLL_S; a blocked account's hello every BLOCKED_RETRY_S; the paid match's beats; a paid result the server has
+        /// not answered, again when its time comes (ResendResults).
         public void Process(double delta)
         {
             RunDeferred();
@@ -144,6 +151,7 @@ namespace WolfArena.Server
                     FetchMe();
             }
             Beat(delta);
+            ResendResults(clock.TicksMs);
         }
 
         /// (_lobby_shown) Whether the lobby (or a page over it) is on screen: the scene flow's current scene.

@@ -160,6 +160,7 @@ namespace WolfArena.Server
                     queue.Add(job);
             }
             Paid = new GDict();
+            ResultOut.Clear();                       // (its key is gone: nothing can be signed for those votes any more)
             Invites = new List<object>();
             Ledger = new List<object>();
             LedgerMs = -1;

@@ -14,7 +14,9 @@ extends RefCounted
 ##   host (never another host's room with the same ID); the roster START sends and "unpaid"'s names;
 ##   a room's ID asked at the server (/v1/t/open?code=); /t/create's body; /beat until the challenge
 ##   is no longer "started"; win_team (BLUE 0, ORANGE 1, -1); the outcome lines (this player's own
-##   prize) and the report at the end;
+##   prize) and the report at the end; a /result with no answer sent again (RESULT_RESEND_S, then when
+##   the app comes back to the foreground), the same vote, one at a time, until a 200 or a refusal a
+##   re-send cannot change, and the results' lines those of the first try;
 ## - a paid room that closes or a join that ends before START: /cancel, /leave (also when the
 ##   window closes); a START that came first keeps it;
 ## - the invites shown: never muted, a blocked host's, this phone's own, too old or while busy;
@@ -90,6 +92,7 @@ static func run(runner: Node) -> void:
 	me._calls()
 	me._win_team()
 	me._outcome()
+	me._result_resend()
 	me._follow_paid()
 	me._invites()
 	me._recovery()
@@ -623,6 +626,75 @@ func _outcome() -> void:
 	lines.clear()
 	api._read_outcome("t5", 20, me, 0, func(x: String) -> void: lines.append(x))
 	_check(lines == [ServerApi.LATER_LINE] and ServerApi.LATER_LINE.contains("COINS PAGE"), "server: the reads done, the line says the COINS page will show it")
+	api.free()
+
+
+## A /result the server did not answer (no network, a 5xx) goes again, the same vote, until the server
+## has it: RESULT_RESEND_S after each try, then once more when the app comes back to the foreground; a
+## 200 or a refusal no re-send changes ends it; never two out at once; DELETE MY DATA drops it. The
+## results screen's lines stay those of the first try.
+func _result_resend() -> void:
+	var api := _api()
+	api.paid = {"tid": "r1", "fee": 20, "role": "player", "code": "1", "started": true, "team": 1, "bound": true}
+	var lines := []
+	_match_on()
+	api.report_result(1, false, func(x: String) -> void: lines.append(x))
+	_check(sent.size() == 1 and String(sent[0].path).ends_with("/v1/t/r1/result") and not api.result_due()
+		and lines == [ServerApi.WAITING_LINE, ServerApi.LATER_LINE], "resend: the first /result has no answer: the results' lines as ever (%s)" % str(lines))
+	_check(api.result_out.has("r1") and int(api.result_out.r1.tries) == 1 and int(api.result_out.r1.at) > Time.get_ticks_msec(),
+		"resend: the vote is kept, its next try RESULT_RESEND_S[0] later")
+	api._resend_results(Time.get_ticks_msec() + int(ServerApi.RESULT_RESEND_S[0] * 1000.0) - 1000)
+	_check(sent.size() == 1, "resend: not before its time")
+	answers = [[500, {"ok": false, "err": "server"}]]
+	api._resend_results(Time.get_ticks_msec() + int(ServerApi.RESULT_RESEND_S[0] * 1000.0) + 1000)
+	_check(sent.size() == 2 and String(sent[1].path).ends_with("/v1/t/r1/result") and String(sent[1].body) == String(sent[0].body),
+		"resend: the same vote again once its time came (%s)" % String(sent[1].body if sent.size() > 1 else ""))
+	_check(int(api.result_out.r1.tries) == 2 and int(api.result_out.r1.at) > Time.get_ticks_msec() + int(ServerApi.RESULT_RESEND_S[0] * 1000.0),
+		"resend: a 5xx: kept, the next try further off (RESULT_RESEND_S[1])")
+	api.result_out.r1.at = 0
+	answers = [[200, {"ok": true, "settled": false, "coins": 180, "win_coins": 0}]]
+	api._process(0.0)
+	_check(sent.size() == 3 and not api.result_out.has("r1") and api.coins == 180 and lines.size() == 2,
+		"resend: _process sends it when its time comes; the server has it (200): no vote kept, its coins taken, no new line")
+	api._resend_results(Time.get_ticks_msec() + 3600 * 1000)
+	api.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	api._resend_results(Time.get_ticks_msec() + 3600 * 1000)
+	_check(sent.size() == 3, "resend: once the server has it, nothing more (later, or when the app comes back)")
+	sent.clear()
+	api.paid = {"tid": "r2", "fee": 20, "role": "host", "code": "2", "started": true, "team": 0, "bound": true}
+	api.report_result(0, false, func(_x: String) -> void: pass)
+	for i in ServerApi.RESULT_RESEND_S.size():
+		api._resend_results(Time.get_ticks_msec() + int(ServerApi.RESULT_RESEND_S[i] * 1000.0) + 1000)
+	api._resend_results(Time.get_ticks_msec() + 3600 * 1000)
+	_check(sent.size() == 1 + ServerApi.RESULT_RESEND_S.size() and int(api.result_out.r2.at) == -1,
+		"resend: no answer to %d tries: none more while the app stays (%d sent)" % [1 + ServerApi.RESULT_RESEND_S.size(), sent.size()])
+	answers = [[403, {"ok": false, "err": "player"}]]
+	api.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	api._resend_results(Time.get_ticks_msec())
+	_check(sent.size() == 2 + ServerApi.RESULT_RESEND_S.size() and not api.result_out.has("r2"),
+		"resend: the app back in the foreground: once more at once; a refusal no re-send changes (403 player) ends it")
+	api.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	api._resend_results(Time.get_ticks_msec() + 3600 * 1000)
+	_check(sent.size() == 2 + ServerApi.RESULT_RESEND_S.size(), "resend: ... and nothing after it")
+	sent.clear()
+	hold = true
+	api.paid = {"tid": "r3", "fee": 20, "role": "player", "code": "3", "started": true, "team": 1, "bound": true}
+	api.report_result(1, false, func(_x: String) -> void: pass)
+	api.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	api._resend_results(Time.get_ticks_msec() + 3600 * 1000)
+	_check(sent.size() == 1 and held.size() == 1, "resend: one /result out at a time (a slow answer: none more meanwhile)")
+	answers = [[200, {"ok": true, "settled": false, "coins": 240, "win_coins": 40}]]
+	_release()
+	api._resend_results(Time.get_ticks_msec() + 3600 * 1000)
+	_check(sent.size() == 1 and api.result_out.is_empty() and api.coins == 240 and api.win_coins == 40,
+		"resend: its answer a 200: done, its wallets taken")
+	api.paid = {"tid": "r4", "fee": 20, "role": "player", "code": "4", "started": true, "team": 1, "bound": true}
+	api.report_result(1, false, func(_x: String) -> void: pass)
+	_check(api.result_out.has("r4"), "resend: a vote kept ..")
+	api.forget()
+	api._resend_results(Time.get_ticks_msec() + 3600 * 1000)
+	_check(api.result_out.is_empty() and sent.size() == 2, "resend: .. DELETE MY DATA drops it (its key is gone)")
+	_match_back()
 	api.free()
 
 
