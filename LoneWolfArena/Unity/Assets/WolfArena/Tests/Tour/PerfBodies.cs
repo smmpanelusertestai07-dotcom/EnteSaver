@@ -10,8 +10,8 @@
 // (engine-free); Godot's render info in Unity: Monitors (FrameCounters: the profiler's counters; the objects: the
 // renderers in the player's camera's frustum). Godot's `visible = false` on a fighter is its renderers switched off
 // (Renderer.forceRenderingOff: drawn in no pass, the shadows' included). The parts other lanes bring are stubs: the
-// outfits and their bodies (TODO(chars)), the team match and its slots (TODO(squad)), the invulnerable switch
-// (TODO(combat)) (MatchGaps, TourGaps); the HUD's processing as AIM LAB's (LabGaps.StopHud).
+// outfits and their bodies (TODO(chars)), the team match and its slots (TODO(squad)) (MatchGaps); the invulnerable
+// switch is FighterBase.Invulnerable (TourGaps.SetInvulnerable); the HUD's processing as AIM LAB's (LabGaps.StopHud).
 //   LW_AUTOTEST=script:res://tests/perf_bodies.gd [LW_PERF_FIRST=<set>] [LW_PERF_LEVEL=0|1] [LW_PERF_TEX_MAX=<MiB>].
 using System;
 using System.Collections;

@@ -6,8 +6,8 @@
 // lobby's counts, a FAIL line for each thing wrong, "FLOW SOAK DONE bad=N"; it returns N. The rounds, the lines and the
 // limits are FlowSoakRules' (engine-free); Godot's monitors in Unity: Monitors (the orphans: the GameObjects a match
 // leaves outside the scenes, counted from the end of the first match on; the static memory with the managed heap's).
-// The kill and the time-out's invulnerable fighters come with the combat lane (TourGaps.TakeDamage, SetInvulnerable:
-// TODO(combat)).
+// The kill and the time-out's invulnerable fighters: TourGaps.TakeDamage and SetInvulnerable (FighterBase.TakeDamage
+// and its Invulnerable switch, which the Editor honours).
 //   LW_AUTOTEST=script:res://tests/flow_soak.gd LW_ROUNDS=4 (uwrun test <worktree> playmode WolfArena.Tour.Tests.FlowSoakTests).
 using System;
 using System.Collections;

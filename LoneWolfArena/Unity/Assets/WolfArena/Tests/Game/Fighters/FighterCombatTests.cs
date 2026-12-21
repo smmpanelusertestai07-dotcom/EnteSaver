@@ -456,6 +456,33 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void AnInvulnerableFighterTakesNothingSoItsHitsCountAsNone()
+        {
+            // fighter.gd invulnerable, the tests' switch (the Editor honours it): take_damage takes nothing, and land()
+            // counts only a hit that took HP
+            Player p = arena.Player;
+            Bot b = BotAhead(10f);
+            b.Invulnerable = true;
+            p.HoldFire = false;
+            var hits = RecordHits();
+            Assert.That(ShootAt(b.HeadPosition()), Is.True, "the shot goes off");
+            Assert.That(hits, Is.Empty, "no hit_landed");
+            Assert.That(b.Hp, Is.EqualTo(200f));
+            Assert.That(b.Stats.Taken, Is.Zero);
+            Assert.That(p.Stats.Shots, Is.EqualTo(1));
+            Assert.That(p.Stats.Hits, Is.Zero);
+            Assert.That(p.Stats.Damage, Is.Zero);
+            Assert.That(b.TakeDamage(40.0, "zone", null, b.transform.position, "zone"), Is.Zero, "nor the zone's");
+            Assert.That(b.Hp, Is.EqualTo(200f));
+
+            b.Invulnerable = false;
+            Assert.That(ShootAt(b.HeadPosition()), Is.True);
+            Assert.That(hits.Select(h => h.Amount), Is.EqualTo(new[] { 82f }), "switched off, the headshot lands");
+            Assert.That(b.Hp, Is.EqualTo(118f));
+            Assert.That(p.Stats.Hits, Is.EqualTo(1));
+        }
+
+        [Test]
         public void TheTriggerFiresAtOnceKicksTheViewAndThePrepHoldsIt()
         {
             Player p = arena.Player;

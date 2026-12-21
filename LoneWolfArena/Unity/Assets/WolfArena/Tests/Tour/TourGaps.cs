@@ -107,16 +107,9 @@ namespace WolfArena.Tour.Tests
         /// <summary>fighter.gd set_loadout(id).</summary>
         public static void SetLoadout(IFighterView f, string loadout) => Fighter(f).SetLoadout(loadout);
 
-        /// <summary>
-        /// fighter.gd invulnerable, the tests' switch (take_damage takes nothing: hits on it do not count). Main's fighters
-        /// have no such switch (EndlessHp, practice's, counts the hits), so none is ever invulnerable: "off" is how they
-        /// are. TODO(integration): "on" waits for the switch, which no lane's plan brings.
-        /// </summary>
-        public static void SetInvulnerable(IFighterView f, bool on)
-        {
-            if (on)
-                throw NoLane("Fighter.invulnerable (the tests' switch)");
-        }
+        /// <summary>fighter.gd invulnerable, the tests' switch (take_damage takes nothing: hits on it do not count):
+        /// FighterBase.Invulnerable, which the Editor honours (EndlessHp, practice's, counts the hits).</summary>
+        public static void SetInvulnerable(IFighterView f, bool on) => Fighter(f).Invulnerable = on;
 
         /// <summary>p.model.muzzle_position(): where the shots leave from (Unity space): FighterBase.MuzzlePosition(),
         /// the one the fighter's own shots leave from.</summary>
@@ -342,10 +335,6 @@ namespace WolfArena.Tour.Tests
         static NotSupportedException Missing(string lane, string what) =>
             new NotSupportedException("WolfArena: " + what + " comes with the " + lane + " lane (TODO(" + lane
                 + ") in Tests/Tour/TourGaps.cs)");
-
-        static NotSupportedException NoLane(string what) =>
-            new NotSupportedException("WolfArena: " + what + " is in no lane's plan; the integration pass decides"
-                + " (TODO(integration) in Tests/Tour/TourGaps.cs)");
     }
 
     /// <summary>

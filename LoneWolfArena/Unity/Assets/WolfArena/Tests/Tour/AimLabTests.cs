@@ -5,10 +5,10 @@
 // timed kill of each kind, every cell played again in reverse order after the others meets the same presses (Godot
 // runs it with --fixed-fps 60: here AutoTour.FixedFps 60, one physics tick a frame). PlayMode (the app's scenes);
 // the refusals come before the arena and pass in this base (the gun check reads the weapon ids from MatchProtocol until
-// the combat lane's Weapons is in: LabGaps.IsWeapon), the repeat once the lanes the lab needs are in (combat, brain,
-// hud2: [Category] Needs.*, Tests/Tour/LabGaps.cs, TourGaps.cs). And tools/qa/aim_lab.sh, the lab gun by gun, each in its
-// own run, when asked (EveryGunInItsOwnRun: LW_AIM_LAB_DIR). The unit side: AimLabRulesTests, ThumbCoreTests,
-// ThumbGoldenTests.
+// the combat lane's Weapons is in: LabGaps.IsWeapon), the repeat (standing and strafing targets: Tests/Tour/LabGaps.cs,
+// TourGaps.cs) too. And tools/qa/aim_lab.sh, the lab gun by gun, each in its own run, when asked (EveryGunInItsOwnRun:
+// LW_AIM_LAB_DIR; its default targets crouch too, which waits for the brain lane: [Category] Needs.*). The unit side:
+// AimLabRulesTests, ThumbCoreTests, ThumbGoldenTests.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -126,6 +126,41 @@ namespace WolfArena.Tour.Tests
             }
         }
 
+        /// <summary>_drive_target's b.velocity.x / .z: LabGaps.SetBotVelocity sets the bot's run and keeps its fall, and
+        /// its next tick starts from it: eased as fighter.gd's _physics_process eases a frozen bot's (toward 0 by
+        /// ACCEL_FLOOR a second on the floor), the body moved by what is left.</summary>
+        [Test]
+        public void TheBotsSetVelocityIsWhatItsNextTickStartsFrom()
+        {
+            var parent = new GameObject("AimLabTests: the arena");
+            try
+            {
+                var world = new MotionWorld();
+                world.AddBox(new GVec3(0f, -0.5f, 0f), new GVec3(40f, 0.5f, 40f), 0f);     // a floor, its top at y = 0
+                Bot bot = Bot.Create(parent.transform, world);
+                bot.Frozen = true;                          // (the lab's targets: frozen, the lab moves them)
+                for (int i = 0; i < 10 && !bot.Motion.OnFloor; i++)
+                    bot.Tick();
+                Assert.That(bot.Motion.OnFloor, Is.True, "it stands on the floor");
+                float fall = bot.Motion.Velocity.y;
+                LabGaps.SetBotVelocity(bot, 4.0, -3.0);
+                Assert.That(bot.Motion.Velocity, Is.EqualTo(new GVec3(4f, fall, -3f)), "the run set, the fall as it was");
+                GVec3 from = bot.Motion.Position;
+                bot.Tick();
+                double ease = FighterMotion.ACCEL_FLOOR * FighterMotion.Dt;
+                Assert.That(bot.Motion.Velocity.x, Is.EqualTo(4.0 - ease).Within(1e-5), "move_toward(4, 0, 38 / 60)");
+                Assert.That(bot.Motion.Velocity.z, Is.EqualTo(-3.0 + ease).Within(1e-5));
+                Assert.That(bot.Motion.Position.x - from.x, Is.EqualTo((4.0 - ease) * FighterMotion.Dt).Within(1e-4), "moved");
+                Assert.That(bot.Motion.Position.z - from.z, Is.EqualTo((-3.0 + ease) * FighterMotion.Dt).Within(1e-4));
+            }
+            finally
+            {
+                foreach (Renderer r in parent.GetComponentsInChildren<Renderer>())
+                    UnityEngine.Object.DestroyImmediate(r.sharedMaterial);
+                UnityEngine.Object.DestroyImmediate(parent);
+            }
+        }
+
         [UnityTest, Timeout(RefusalMs)]
         public IEnumerator AStartItDoesNotKnowIsRefused()
         {
@@ -162,7 +197,6 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>run_checks.sh's step aim_lab_repeat.</summary>
-        [Category(Needs.Brain)]
         [UnityTest, Timeout(RepeatMs)]
         public IEnumerator EveryCellPlayedAgainMeetsTheSamePresses()
         {

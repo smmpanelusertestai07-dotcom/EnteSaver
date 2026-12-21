@@ -67,6 +67,11 @@ namespace WolfArena.Game
         /// <summary>fighter.gd endless_hp: practice: hits land and show their damage, HP never drops.</summary>
         public bool EndlessHp { get; set; }
 
+        /// <summary>fighter.gd invulnerable, the tests' switch: take_damage takes nothing (so a hit on it counts as none).
+        /// Godot honours it only off an exported game (not OS.has_feature("template")); here only in the Editor
+        /// (Application.isEditor): a player build never.</summary>
+        public bool Invulnerable { get; set; }
+
         /// <summary>round_over: the result is decided: no more shots or damage.</summary>
         public bool RoundOver;
 
@@ -471,12 +476,13 @@ namespace WolfArena.Game
 
         /// <summary>
         /// take_damage(amount, zone, attacker, from_pos, cause): the HP it really took (hit_points, never more than the HP
-        /// left; endless_hp: shown, not taken). At 0 the fighter dies (team modes: it is knocked; a teammate's damage takes
-        /// nothing, a knocked fighter's goes to its knock HP: FighterBase.Team.cs). `fromPos` is Unity space.
+        /// left; endless_hp: shown, not taken; invulnerable, in the Editor: nothing). At 0 the fighter dies (team modes: it
+        /// is knocked; a teammate's damage takes nothing, a knocked fighter's goes to its knock HP: FighterBase.Team.cs).
+        /// `fromPos` is Unity space.
         /// </summary>
         public virtual double TakeDamage(double amount, string zone, FighterBase attacker, Vector3 fromPos, string cause = "")
         {
-            if (!motion.Alive || RoundOver)
+            if (!motion.Alive || RoundOver || (Invulnerable && Application.isEditor))      // (invulnerable: a test switch only)
                 return 0.0;
             if (attacker != null && AllyOf(attacker))
                 return 0.0;                     // friendly fire is off (a fighter's own frag still hurts it)
