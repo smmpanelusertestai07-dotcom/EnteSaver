@@ -283,7 +283,8 @@ namespace WolfArena.Tour.Tests
         /// ADD opens FRIENDS on PLAYERS, FRIENDS on FRIENDS with the PLAYERS tab beside it; back closes the ONLINE
         /// window. PROFILE (lobby_profile.gd) and the ONLINE window (lobby_friends.gd) are the social screens', which
         /// App/SocialIntegration puts over every lobby (LobbyHooks.OpenProfile, OpenFriends): checked as Godot checks
-        /// them. ADD (lobby.gd _build_add_button, the lineup lane's) is checked while the social screens are there.
+        /// them. ADD (lobby.gd _build_add_button, the lineup lane's) opens FRIENDS through the social screens: a lobby
+        /// without them (LobbyHooks.OpenFriends or SocialHooks.Current null) fails that check; it is never skipped.
         /// </summary>
         IEnumerator TourProfileAndFriends()
         {
