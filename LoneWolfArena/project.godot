@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="Wolf Arena"
-config/description="Offline 1v1 third-person arena shooter."
+config/description="Third-person arena shooter: training against bots, online matches and play over a local network."
 config/version="1.14.1"
 run/main_scene="res://scenes/loading.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")

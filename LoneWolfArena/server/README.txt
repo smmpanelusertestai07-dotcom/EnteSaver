@@ -13,7 +13,8 @@ none of it goes into the APK.
 
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
-                             and MAX_ACCOUNTS, the cron (every 5 minutes)
+                             and MAX_ACCOUNTS, the two crons: the sweep every 5 minutes, and the notes
+                             cron at minutes 3, 8, .. 58 (THE INBOX below; src/notify.js NOTES_CRON)
   migrations/0001..0020      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes

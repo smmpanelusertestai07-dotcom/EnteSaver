@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Every automated check of Lone Wolf Arena, the same set CI runs. Run from anywhere:
-#   tools/qa/run_checks.sh            all checks (a few minutes)
-#   tools/qa/run_checks.sh quick      import, compile check and unit tests only
-#   LW_CHECKS="cloud room" tools/qa/run_checks.sh    only the steps named (any of the ones below)
-# Checks (each fails the run on its own):
+#   tools/qa/run_checks.sh            all 41 steps below (about 43 minutes in CI's android job)
+#   tools/qa/run_checks.sh quick      the first 7 only: textures, aim_lab_report, manifest, import, compile,
+#                                     warnings, unit (a few minutes)
+#   LW_CHECKS="cloud room" tools/qa/run_checks.sh    only the steps named (any of the names below)
+# Steps (each fails the run on its own):
 #   textures               the 3D textures keep their phone import settings (texture_import.py)
 #   aim_lab_report         the aim lab's report gives each time to kill with its kills out of the
 #                          tries (tools/qa/aim_lab_report.py's doctest examples)
@@ -12,45 +13,51 @@
 #                          on sample aapt2 dumps, the presets' permissions, and tools/apk_backup_rules.py's
 #                          rule files; with the engine's APK template and aapt2 at hand (CI has both) the
 #                          template patched as an export is, read back by aapt2
-#   tests/check.tscn       every script compiles with the autoloads present
+#   import                 the project imports (godot --import; once more when a fresh checkout's first
+#                          import fails before the class cache exists)
+#   compile                every script compiles with the autoloads present (tests/check.tscn)
 #   warnings               the same load with the debugger on (-d) reports no GDScript warning
-#   tests/run_tests.tscn   unit tests: damage/TTK, spread, weapon state, HUD layout, guard,
-#                          signer list parsing, settings clamping, results honours
+#   unit                   unit tests (tests/run_tests.tscn): damage/TTK, spread, weapon state, HUD layout,
+#                          guard, signer list parsing, settings clamping, results honours
 #   harness                the harness of every tests/<name>.gd step below (scripts/autotest.gd) on
 #                          tests/autotest_fixture.gd: a run that a SCRIPT ERROR stops before its end
 #                          exits 101, one whose helper stops exits 1, each with its FAIL lines; a
 #                          push_error() alone fails nothing
-#   --autotest=sim         a full headless match (scripted player vs bot) ends with results
-#   --autotest=aim         aim assist: pull, head stop, tracking with vs without, red crosshair
-#   tests/head_share_check.gd  the head's hit zone fits the mesh's head; no drag = body, a flick = a drag headshot (every gun);
-#                          no lasting head lock; the bots' share of hits on the head
-#   tests/aim_lab.gd       (LW_LAB_REPEAT; the measuring tool's own check) every cell played again
-#                          after the others meets the same presses: the smg at 13 m, standing and
+#   sim                    (--autotest=sim) a full headless match (scripted player vs bot) ends with results
+#   aim                    (--autotest=aim) aim assist: pull, head stop, tracking with vs without, red crosshair
+#   head_share             (tests/head_share_check.gd) the head's hit zone fits the mesh's head; no drag = body,
+#                          a flick = a drag headshot (every gun); no lasting head lock; the bots' share of hits
+#                          on the head
+#   aim_lab_repeat         (tests/aim_lab.gd, LW_LAB_REPEAT; the measuring tool's own check) every cell played
+#                          again after the others meets the same presses: the smg at 13 m, standing and
 #                          strafing, the assist on and off
-#   tests/login_check.gd   guest login, first profile setup, the Privacy Notice true to cloud.gd
-#   tests/shots_profile.gd PROFILE and other players' cards with real taps and swipes: CAREER,
-#                          HISTORY (a row opens the opponent's card), BLOCKED (UNBLOCK, BLOCK asked
+#   login                  (tests/login_check.gd) guest login, first profile setup, the Privacy Notice true to
+#                          cloud.gd
+#   profile                (tests/shots_profile.gd) PROFILE and other players' cards with real taps and swipes:
+#                          CAREER, HISTORY (a row opens the opponent's card), BLOCKED (UNBLOCK, BLOCK asked
 #                          first, kept by name, follows changes), lists that scroll from any row,
 #                          56 px touch targets, a challenge that waits behind an open question
 #                          and is declined by back (headless: every check, no pictures)
-#   tests/shots_restore.gd the progress back after a reinstall, as a player sees it (a fake server):
-#                          the guest note, WELCOME BACK with its card (a new ID), the lobby's toast
-#                          once, ACCOUNT, DELETE MY DATA with the server out of reach
-#   tests/anim_check.gd    every clip merged, toe fix, swap timing, flinch limit, grenade release
-#   tests/bot_check.gd     grenade arc accuracy, the bot survives the closing zone
-#   tests/collide_check.gd bodies never end up inside the map, a prop or each other (under 1 cm), never
-#                          through: lying down, crouching, standing up (stand, prone, stand), jumping
-#                          and sliding along next to a wall, a corner, a doorway, stairs, a crate and
-#                          a shelf; on and next to another fighter; knocked down at a wall and in a
+#   restore                (tests/shots_restore.gd) the progress back after a reinstall, as a player sees it
+#                          (a fake server): the guest note, WELCOME BACK with its card (a new ID), the lobby's
+#                          toast once, ACCOUNT, DELETE MY DATA with the server out of reach
+#   anim                   (tests/anim_check.gd) every clip merged, toe fix, swap timing, flinch limit, grenade
+#                          release
+#   bot                    (tests/bot_check.gd) grenade arc accuracy, the bot survives the closing zone
+#   collide                (tests/collide_check.gd) bodies never end up inside the map, a prop or each other
+#                          (under 1 cm), never through: lying down, crouching, standing up (stand, prone,
+#                          stand), jumping and sliding along next to a wall, a corner, a doorway, stairs, a
+#                          crate and a shelf; on and next to another fighter; knocked down at a wall and in a
 #                          tight corner (it falls out of it, never through); the player walking and
 #                          crawling into the dummy, a bot and the other phone's fighter, which comes
 #                          into it too (a light push); bots into each other; a TRAINING SQUAD on its own
-#   tests/flow_soak.gd     several matches in one process: no leaks, corpses stay on the floor
-#   tests/rounds_check.gd  a match over rounds: resets, alternating gun pick, the final result,
-#                          HISTORY and CAREER after it; a match left with QUIT MATCH is LEFT
-#   tests/guard_check.gd   a detection made before a match voids it
-#   tests/lan_check.gd     (lan) PLAY WITHOUT INTERNET with two copies of the game (LW_NET_ROLE host /
-#                          guest, each with its own user data) through the lobby's tab: HOST shows a
+#   soak                   (tests/flow_soak.gd) several matches in one process: no leaks, corpses stay on the
+#                          floor
+#   rounds                 (tests/rounds_check.gd) a match over rounds: resets, alternating gun pick, the final
+#                          result, HISTORY and CAREER after it; a match left with QUIT MATCH is LEFT
+#   guard                  (tests/guard_check.gd) a detection made before a match voids it
+#   lan                    (tests/lan_check.gd) PLAY WITHOUT INTERNET with two copies of the game (LW_NET_ROLE
+#                          host / guest, each with its own user data) through the lobby's tab: HOST shows a
 #                          code and its #TAG, JOIN finds the host, a wrong code is refused, the right
 #                          one asks the host's player (the guest's name and #TAG, kept past the
 #                          pairing wait), ACCEPT; two rounds (end-to-end encrypted on the local
@@ -61,52 +68,66 @@
 #   lan_proto              the same two copies, the host of another protocol (LW_LAN_PROTO=99, as
 #                          another version of the game): the guest lists it as UPDATE NEEDED and
 #                          cannot join it, the host tells its player another version is looking
-#   tests/lan_paid_check.gd the paid guard (G1, LW_PAID_PROBE=1) on lan_two's two copies (the host's player
-#                          accepts), the game's server a recorder on both
+#   lan_paid               (tests/lan_paid_check.gd) the paid guard (G1, LW_PAID_PROBE=1) on lan's two copies
+#                          (the host's player accepts), the game's server a recorder on both
 #                          copies: first the lobby refuses a match against the bot and HOST / JOIN while
 #                          a paid challenge holds the phone, saying why; then the same LAN match with a
 #                          paid challenge whose START went and whose match never started held to the end:
 #                          no /beat, no /result, no prize banner, no outcome line
-#   tests/cloud_check.gd   online 1 vs 1 with two copies of the game (LW_NET_ROLE host / guest)
-#                          through tests/mqtt_mock.gd: find, challenge, accept, two rounds
+#   cloud                  (tests/cloud_check.gd) online 1 vs 1 with two copies of the game (LW_NET_ROLE host /
+#                          guest) through tests/mqtt_mock.gd: find, challenge, accept, two rounds
 #                          (end-to-end encrypted), a flood of walls and frags held to one round's
 #                          items, back closing the online pause menu, the opponent's footprints,
 #                          lethal hits and the result on both, which each one's HISTORY keeps
 #                          with the other's id; the direct UDP path (LW_DIRECT=local: loopback,
 #                          no STUN) comes up, carries the state, and falls back to the relay when
 #                          the guest's UDP is blocked mid-match
-#   tests/room_check.gd    friends (request, accept) and a custom room (password, rules, host START) online;
-#                          both back in the room after its match; a player who quits the room's next match
-#                          waits for its host on its results (45 s) and is let back in
-#   tests/paid_room_check.gd the paid guard's bind end to end (G1): a PAID CUSTOM room between two copies,
-#                          the game's server a fake on each (no coin is real): CREATE PAID, the player's JOIN and
-#                          its fee, the host's START; the match is the challenge's on both (bound in the lobby),
-#                          each sends /beat, exactly one /result (the host's real side won: the sides the
-#                          host's /start roster gives) and shows the prize banner and the outcome line; the
-#                          room's rules (its one gun, its one round) reach both matches;
-#                          LW_PAID_SIZE=2 (step paid_duo) the same with a DUO room (its all-human match: the
-#                          room's two players, one a side)
-#   tests/room_full_check.gd THREE copies: a full SOLO room says ROOM IS FULL to a third player; the host's KICK
-#                          puts the guest out (not let in again when it asks once more); the third takes the place
-#   tests/quick_check.gd   QUICK MATCH: a lone search never pairs with itself and CANCEL stops it; two
-#                          searching copies find each other and play the match (lower id hosts)
-#   tests/drop_check.gd    online matches that end early or nearly: a slow load is waited for, a quit
-#                          before the first fight counts nowhere, a load that freezes 8 s is no
+#   room                   (tests/room_check.gd) friends (request, accept) and a custom room (password, rules,
+#                          host START) online; both back in the room after its match; a player who quits the
+#                          room's next match waits for its host on its results (45 s) and is let back in
+#   paid_room              (tests/paid_room_check.gd) the paid guard's bind end to end (G1): a PAID CUSTOM room
+#                          between two copies, the game's server a fake on each (no coin is real): CREATE PAID,
+#                          the player's JOIN and its fee, the host's START; the match is the challenge's on
+#                          both (bound in the lobby), each sends /beat, exactly one /result (the host's real
+#                          side won: the sides the host's /start roster gives) and shows the prize banner and
+#                          the outcome line; the room's rules (its one gun, its one round) reach both matches
+#   paid_duo               the same with a DUO room (LW_PAID_SIZE=2: its all-human match, the room's two
+#                          players, one a side)
+#   room_full              (tests/room_full_check.gd) THREE copies: a full SOLO room says ROOM IS FULL to a third
+#                          player; the host's KICK puts the guest out (not let in again when it asks once
+#                          more); the third takes the place
+#   voice                  (tests/voice_check.gd) voice between two copies (a generated tone for the microphone,
+#                          LW_VOICE_TONE=1): the 1 vs 1, a custom room's group and its DUO match; GROUP never
+#                          reaches an enemy; with LW_DIRECT=local the 1 vs 1's voice goes over the direct path
+#                          while it is up, the relay once it is cut
+#   quick                  (tests/quick_check.gd) QUICK MATCH: a lone search never pairs with itself and CANCEL
+#                          stops it; two searching copies find each other and play the match (lower id hosts)
+#   drop                   (tests/drop_check.gd) online matches that end early or nearly: a slow load is waited
+#                          for, a quit before the first fight counts nowhere, a load that freezes 8 s is no
 #                          disconnect; a short absence keeps the match (the frozen fighter is
 #                          damaged and eliminated on the other copy, both end alike); an absence past
 #                          the grace (LW_AWAY_GRACE_MS shortens it) is LEFT for it, a win for the other
-#   tests/resume_check.gd  an online 1 vs 1 whose guest app is killed in a fight: started again in time it
-#                          rejoins the same match with no tap and both end alike; started after the
-#                          grace it opens in the lobby with the match LEFT, counted once
-#   tests/team_resume_check.gd  an all-human DUO with four copies: the host away (its fighter decided by the
-#                          stand-in, adopted when it is back), a member and then the host killed and
-#                          started again into the same match; all four end alike
-#   tests/team_direct_check.gd  an all-human DUO with four copies over direct UDP pairs (LW_DIRECT=local): 3 pairs up
-#                          per copy carrying the states, TEAM chat to the own team only, m3's pairs cut fall back
-#                          to the relay, all four end alike
-#   tests/sync_check.gd    online rounds decided once, by the host, under a 600 ms round trip: both
-#                          dying in the zone together, no kill credit for the zone, the match
+#   sync                   (tests/sync_check.gd) online rounds decided once, by the host, under a 600 ms round
+#                          trip: both dying in the zone together, no kill credit for the zone, the match
 #                          clock running under the online pause menu; both copies end alike
+#   resume                 (tests/resume_check.gd) an online 1 vs 1 whose guest app is killed in a fight:
+#                          started again in time it rejoins the same match with no tap and both end alike;
+#                          started after the grace it opens in the lobby with the match LEFT, counted once
+#   team_lobby             (tests/team_lobby_check.gd) DUO / SQUAD / DUEL in the lobby, one copy, no relay: the
+#                          mode page, the TEAM box, a team match left over cleared when the lobby opens
+#   group_lobby            (tests/group_lobby_check.gd) GROUPS and the CUSTOM ROOM with slots in the lobby, one
+#                          copy, a group put in Cloud by the check (nothing leaves the machine)
+#   team_offline           (tests/team_offline_check.gd) TRAINING SQUAD scripted through knocks, a revive,
+#                          spectating and a team wipe; a DUO played by the bots to its end
+#   team_online            (tests/team_online_check.gd) DUO between two copies: a TEAM INVITE (coop DUO vs bots),
+#                          PLAY AGAIN TOGETHER from its results and a random DUO; both copies' result tables
+#                          match, and every state one sent through the relay the other took
+#   team_resume            (tests/team_resume_check.gd) an all-human DUO with four copies: the host away (its
+#                          fighter decided by the stand-in, adopted when it is back), a member and then the
+#                          host killed and started again into the same match; all four end alike
+#   team_direct            (tests/team_direct_check.gd) an all-human DUO with four copies over direct UDP pairs
+#                          (LW_DIRECT=local): 3 pairs up per copy carrying the states, TEAM chat to the own team
+#                          only, m3's pairs cut fall back to the relay, all four end alike
 # Screenshots and the APK have their own tools: tools/qa/capture.sh, tools/build_apk.sh.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
