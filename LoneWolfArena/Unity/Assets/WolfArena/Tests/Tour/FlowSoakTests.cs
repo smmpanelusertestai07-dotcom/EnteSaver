@@ -3,8 +3,8 @@
 // line for each round with the lobby's counts, no FAIL line, "FLOW SOAK DONE bad=0", and its last scan: no SCRIPT ERROR
 // in the log). One round to win matters: the time-out round's fighters cannot be hurt, so its rounds are drawn, and a
 // first-to-5 match of drawn 110 s rounds outlasts the soak's 200 s wait for the results. PlayMode (the app's scenes);
-// the kill and the invulnerable fighters are in (Tests/Tour/TourGaps.cs); what it still waits for: [Category] Needs.*.
-// The unit side: FlowSoakRulesTests.
+// the kill and the invulnerable fighters are in (Tests/Tour/TourGaps.cs), and so is the Arena scene's counted match
+// against the bot (its four matches reach their results): it carries no Needs mark. The unit side: FlowSoakRulesTests.
 using System;
 using System.Collections;
 using System.IO;
@@ -47,7 +47,6 @@ namespace WolfArena.Tour.Tests
         }
 
         /// <summary>run_checks.sh's step soak.</summary>
-        [Category(Needs.Arena)]
         [UnityTest, Timeout(SoakMs)]
         public IEnumerator FourMatchesInOneProcessLeakNothing()
         {
