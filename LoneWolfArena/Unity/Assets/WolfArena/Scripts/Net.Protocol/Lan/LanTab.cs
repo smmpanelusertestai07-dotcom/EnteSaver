@@ -87,6 +87,10 @@ namespace WolfArena.Net.Protocol
         /// <summary>_code_draft: what was typed in the picked host's code field.</summary>
         public string CodeDraft = "";
 
+        // [Unity only: the 21 Dec LAN fixes] JOIN was the last of HOST and JOIN tapped: a tap that waited for the key and
+        // then could not open ("port") gets the note that tap gets at once (COULD_NOT_SEEK, else COULD_NOT_HOST).
+        bool joinTapped;
+
         public LanTab(ILanWindow window, ILanLobby lobby, ILanGame game)
         {
             Window = window;
@@ -163,6 +167,7 @@ namespace WolfArena.Net.Protocol
         /// <summary>HOST: a pairing code shown, the game open here.</summary>
         public void PressHost()
         {
+            joinTapped = false;
             Note = Service().Host() ? "" : LanTexts.COULD_NOT_HOST;
             Redraw();
         }
@@ -170,6 +175,7 @@ namespace WolfArena.Net.Protocol
         /// <summary>JOIN: the games on this network listed.</summary>
         public void PressJoin()
         {
+            joinTapped = true;
             Note = Service().Seek() ? "" : LanTexts.COULD_NOT_SEEK;
             Picked = "";
             Redraw();
@@ -278,11 +284,12 @@ namespace WolfArena.Net.Protocol
         void Redraw() => Window?.RedrawLocal();
 
         /// <summary>_on_pair_failed(why): the host refused this phone's JOIN (its name when it said NO or did not answer in
-        /// time: Lan.RefusedBy, else THE HOST).</summary>
+        /// time: Lan.RefusedBy, else THE HOST), or a HOST or JOIN that waited for the key could not open ("port").</summary>
         public void OnPairFailed(string why)
         {
             Lan lan = game.Lan;
-            Note = LanTexts.PairFailed(why, lan != null && lan.RefusedBy != "" ? lan.RefusedBy : LanTexts.THE_HOST);
+            Note = why == "port" && joinTapped ? LanTexts.COULD_NOT_SEEK
+                : LanTexts.PairFailed(why, lan != null && lan.RefusedBy != "" ? lan.RefusedBy : LanTexts.THE_HOST);
             CodeDraft = "";
             Redraw();
         }

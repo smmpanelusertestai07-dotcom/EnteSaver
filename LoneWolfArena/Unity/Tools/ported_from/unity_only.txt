@@ -449,3 +449,18 @@ NEW IN UNITY, no Godot source (the 21 Dec LAN fixes; the Godot game has no such 
   says LanTexts.NOTHING_FOUND ("SAME HOTSPOT? OTHER PHONE ON HOST? PUBLIC WI-FI BLOCKS PHONES: USE A HOTSPOT") in
   place of LOOKING FOR GAMES... (LanTab.StatusText, which UI's LanPage shows at its 0.4 s refresh); a note still comes
   first. Tests: Tests/Net.Protocol/Lan/LanTabTests.cs (TenSecondsOfJoinWithNoGameListedSayWhatToCheck).
+NEW IN UNITY, no Godot source (the 21 Dec LAN fixes; the Godot game says THAT GAME IS BUSY and THE OTHER PHONE WENT AWAY there): why JOIN did not get in
+  Lane lan. While a host checks no try (Lan.LOCK_MS, 30 s, after Lan.MAX_TRIES wrong codes and the new code) it answers
+  "locked" (Lan.CheckPair, Scripts/Net.Protocol/Lan/LanPairing.cs), where the Godot game answers "busy", which reads
+  like someone else playing; the guest takes it (Lan.OnFrame, Lan.Connection.cs: any other reason still reads as
+  "busy", as the Godot game reads one it does not know) and PLAY WITHOUT INTERNET says LanTexts.LockedOut() ("TOO MANY
+  WRONG CODES: WAIT 30 S, ASK FOR THE NEW CODE"). The two games never pair (Lan.PROTOCOL 100). A HOST or JOIN tapped
+  while the key was still being made that then cannot open its port says "port" (Lan.Process, Lan.Connection.cs), where
+  the Godot game says "gone": the note the same tap gets when it cannot open at once, LanTexts.COULD_NOT_HOST or
+  COULD_NOT_SEEK (LanTab.OnPairFailed, by the last of HOST and JOIN tapped). The Godot game gets both in the owner's
+  wording batch.
+  Tests: Tests/Net.Protocol/Lan/LanUnitTests.cs (TooManyWrongCodesChangeTheCodeAndTheOldOneNoLongerPairs,
+  AGuestTakesTheReasonsItKnowsAndAnyOtherAsBusy), LanPlayTests.cs (ANewCodeIsANewBeacon,
+  HostThatCannotOpenWhenTheKeyCameSaysItsPortDidNotOpen, JoinThatCannotOpenWhenTheKeyCameSaysItsPortDidNotOpen),
+  LanTabTests.cs (TheTextsAreLobbyLansOwn, TooManyWrongCodesTellTheHostsPlayerWhyTheCodeChanged,
+  ATapThatWaitedForTheKeyAndCouldNotOpenGetsThatTapsNote).

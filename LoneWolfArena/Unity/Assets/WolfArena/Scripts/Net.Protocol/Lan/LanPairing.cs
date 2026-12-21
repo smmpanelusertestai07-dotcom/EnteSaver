@@ -82,11 +82,12 @@ namespace WolfArena.Net.Protocol
         public GDict CheckPair(GDict d) => CheckPair(d, clock.TicksMs);
 
         /// The host's check of a "pair" message at `now` (ticks ms): {"ok": true, "who": {id, name, bundle}, "keys": [aes,
-        /// mac]} or {"ok": false, "why": "code" | "busy" | "bad" | "later"}. The 21 Dec LAN fixes, as main's check_pair:
-        /// one try is checked a second ("later" is a try that came within WRONG_GAP_MS of the last one checked: nothing
-        /// of it is checked, PollServer asks again once the gap is over); a wrong code counts towards MAX_TRIES and the
-        /// last one makes a new code, after which no try is checked for LOCK_MS ("busy"); while a guest asks this player
-        /// (Asking) every other is "busy".
+        /// mac]} or {"ok": false, "why": "code" | "busy" | "bad" | "later" | "locked"}. The 21 Dec LAN fixes, as main's
+        /// check_pair: one try is checked a second ("later" is a try that came within WRONG_GAP_MS of the last one
+        /// checked: nothing of it is checked, PollServer asks again once the gap is over); a wrong code counts towards
+        /// MAX_TRIES and the last one makes a new code, after which no try is checked for LOCK_MS ("locked": Unity only,
+        /// where main answers "busy"; Tools/ported_from/unity_only.txt); while a guest asks this player (Asking) every
+        /// other is "busy".
         public GDict CheckPair(GDict d, long now)
         {
             foreach (string k in PairTexts)
@@ -105,7 +106,7 @@ namespace WolfArena.Net.Protocol
             if ((string)d["nonce"] != Nonce)
                 return Refused("code");         // made for an older code
             if (now < LockUntil)
-                return Refused("busy");         // (MAX_TRIES wrong codes: no try counts for now)
+                return Refused("locked");       // (MAX_TRIES wrong codes: no try counts for now; main says "busy")
             if (now < NextCheckMs)
                 return Refused("later");
             NextCheckMs = now + WRONG_GAP_MS;

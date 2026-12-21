@@ -372,7 +372,9 @@ namespace WolfArena.Net.Protocol
                 string why = v.Get("why") is string w ? w : "busy";
                 RefusedBy = GV.Str(Cloud.Opponent.Get("name", ""));
                 LeaveRoom();
-                PairFailed?.Invoke(why == "code" || why == "busy" || why == "declined" || why == "slow" ? why : "busy");
+                // (any other reason reads as "busy"; "locked" is Unity only: Tools/ported_from/unity_only.txt)
+                bool known = why == "code" || why == "busy" || why == "declined" || why == "slow" || why == "locked";
+                PairFailed?.Invoke(known ? why : "busy");
             }
         }
 
@@ -418,7 +420,7 @@ namespace WolfArena.Net.Protocol
                 string w = Want;
                 Want = "";
                 if (!(w == "host" ? Host() : Seek()))
-                    PairFailed?.Invoke("gone");
+                    PairFailed?.Invoke("port");      // (Unity only: main says "gone", THE OTHER PHONE WENT AWAY)
                 CodeChanged?.Invoke();
             }
             PollUdp(delta, now);

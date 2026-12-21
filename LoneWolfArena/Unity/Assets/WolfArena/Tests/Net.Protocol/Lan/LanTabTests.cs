@@ -284,6 +284,11 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(LanTexts.PairFailed("declined"), Is.EqualTo("THE HOST SAID NO"), "a host whose name this phone does not know");
             Assert.That(LanTexts.NoAnswerInTime("SOUTH WOLF"), Is.EqualTo("NO ANSWER IN TIME: SOUTH WOLF CAN ASK AGAIN"));
             Assert.That(LanTexts.StoppedAsking("SOUTH WOLF"), Is.EqualTo("SOUTH WOLF STOPPED ASKING"));
+            // Unity only (the 21 Dec LAN fixes; main says THAT GAME IS BUSY and THE OTHER PHONE WENT AWAY there): the host's
+            // lock and a port that did not open
+            Assert.That(LanTexts.LockedOut(), Is.EqualTo("TOO MANY WRONG CODES: WAIT 30 S, ASK FOR THE NEW CODE"));
+            Assert.That(LanTexts.PairFailed("locked", "NORTH WOLF"), Is.EqualTo(LanTexts.LockedOut()));
+            Assert.That(LanTexts.PairFailed("port"), Is.EqualTo("COULD NOT OPEN THE GAME HERE: TRY AGAIN"));
         }
 
         [Test]
@@ -546,8 +551,44 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(host.Tab.StatusText(), Is.EqualTo("SOMEONE TYPED A WRONG CODE 5 TIMES. NEW CODE BELOW; NEW TRIES IN 12 S. "
                 + "IF IT KEEPS HAPPENING, USE A PHONE'S HOTSPOT"));
             Assert.That(guest.Tab.StatusText(), Is.EqualTo("WRONG CODE: ASK FOR IT AGAIN"), "the guest's line is its own");
+            // Unity only (the 21 Dec LAN fixes; main answers "busy": THAT GAME IS BUSY): the new code typed while the host
+            // checks no try tells the guest why
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId) && GV.Str(((GDict)guest.Lan.Hosts[hostId])["nonce"]) == host.Lan.Nonce, 3.0),
+                Is.True, "the new code's beacon heard");
+            guest.Tab.Pick(hostId);
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Assert.That(Until(() => guest.Tab.Note == LanTexts.LockedOut(), 3.0), Is.True, guest.Tab.Note);
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("TOO MANY WRONG CODES: WAIT 30 S, ASK FOR THE NEW CODE"));
+            Assert.That(host.Lan.Tries, Is.EqualTo(0), "not counted");
             Assert.That(Until(() => host.Lan.LockLeftS() == 0, 13.0), Is.True);
             Assert.That(host.Tab.StatusText(), Is.EqualTo("WAITING FOR THE OTHER PHONE..."), "the lock over");
+        }
+
+        [Test]
+        public void ATapThatWaitedForTheKeyAndCouldNotOpenGetsThatTapsNote()
+        {
+            // Unity only (the 21 Dec LAN fixes; main says "gone": THE OTHER PHONE WENT AWAY): HOST or JOIN tapped while the
+            // key is still being made, its port taken meanwhile: the note the same tap gets when it cannot open at once
+            host = MakePhone(HostIp, null, "NORTH WOLF");
+            host.Tab.PressHost();
+            Assert.That(host.Lan.GettingReady(), Is.True);
+            var otherApp = new FakeLanNet(net, HostIp);
+            for (long p = Lan.GAME_PORT; p < Lan.GAME_PORT + 6; p++)
+                Assert.That(((FakeTcpServer)otherApp.NewTcpServer()).Listen((int)p), Is.EqualTo(0));
+            host.Lan.Cloud.UseKey(LanGolden.Key("key1_private"));
+            Frame();
+            Assert.That(host.Lan.GettingReady(), Is.False);
+            Assert.That(host.Tab.Note, Is.EqualTo("COULD NOT OPEN THE GAME HERE: TRY AGAIN"));
+
+            guest = MakePhone(GuestIp, null, "SOUTH WOLF");
+            guest.Tab.PressJoin();
+            var thief = (FakeUdp)new FakeLanNet(net, GuestIp).NewUdp();
+            Assert.That(thief.Bind((int)Lan.DISCOVERY_PORT), Is.EqualTo(0));
+            net.NextPort = (int)Lan.DISCOVERY_PORT;        // (bind(0) gets that one too: refused)
+            guest.Lan.Cloud.UseKey(LanGolden.Key("key2_private"));
+            Frame();
+            Assert.That(guest.Lan.GettingReady(), Is.False);
+            Assert.That(guest.Tab.Note, Is.EqualTo("COULD NOT LOOK FOR GAMES HERE: TRY AGAIN"));
         }
 
         [Test]

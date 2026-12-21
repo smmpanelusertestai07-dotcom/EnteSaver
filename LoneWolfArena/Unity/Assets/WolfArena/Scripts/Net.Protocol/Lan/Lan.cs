@@ -65,7 +65,7 @@ namespace WolfArena.Net.Protocol
         // ---------------------------------------------------------------- the signals (lan.gd 30-32)
 
         public event Action HostsChanged;   // hosts_changed: the JOIN list changed
-        public event Action<string> PairFailed;   // pair_failed(why: String): this phone's JOIN was refused: "code" (wrong), "busy", "declined" (the host said NO), "slow" (it did not answer in time), "gone"
+        public event Action<string> PairFailed;   // pair_failed(why: String): this phone's JOIN was refused: "code" (wrong), "busy", "declined" (the host said NO), "slow" (it did not answer in time), "locked" (too many wrong codes: no try for LOCK_MS), "gone"; or "port": a HOST or JOIN that waited for the key could not open (the last two Unity only: unity_only.txt)
         public event Action CodeChanged;   // code_changed: the host shows a new pairing code
         public event Action AskChanged;   // ask_changed: HOST: a guest asks to play (Asking) or that ask is over (LastAsk)
 

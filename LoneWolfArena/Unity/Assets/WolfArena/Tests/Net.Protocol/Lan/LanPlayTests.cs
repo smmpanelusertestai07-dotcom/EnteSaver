@@ -1067,7 +1067,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(hostsChanged, Is.EqualTo(2), "the list changed with it");
             Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
             Assert.That(Until(() => guestFailed.Count > Lan.MAX_TRIES, 3.0), Is.True);
-            Assert.That(guestFailed[(int)Lan.MAX_TRIES], Is.EqualTo("busy"), "locked: not even the new code is checked");
+            Assert.That(guestFailed[(int)Lan.MAX_TRIES], Is.EqualTo("locked"), "not even the new code is checked (Unity only: main says \"busy\")");
             Assert.That(host.Tries, Is.EqualTo(0), "nor counted");
             Assert.That(Until(() => host.LockLeftS() == 0, Lan.LOCK_MS / 1000.0), Is.True);
             Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
@@ -1153,7 +1153,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         }
 
         [Test]
-        public void JoinThatCannotOpenWhenTheKeyCameIsGone()
+        public void JoinThatCannotOpenWhenTheKeyCameSaysItsPortDidNotOpen()
         {
             guestNet = new FakeLanNet(net, GuestIp);
             Cloud online = null;
@@ -1167,8 +1167,31 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             online.UseKey(LanGolden.Key("key2_private"));
             clock.TicksUs += 16_000;
             guest.Process(0.016);
-            Assert.That(guestFailed, Is.EqualTo(new[] { "gone" }), "seek() failed: pair_failed(\"gone\")");
+            // (Unity only, the 21 Dec LAN fixes: main says "gone", which the tab shows as THE OTHER PHONE WENT AWAY)
+            Assert.That(guestFailed, Is.EqualTo(new[] { "port" }), "seek() failed: pair_failed(\"port\")");
             Assert.That(guest.Role, Is.EqualTo(""));
+        }
+
+        [Test]
+        public void HostThatCannotOpenWhenTheKeyCameSaysItsPortDidNotOpen()
+        {
+            // Unity only (the 21 Dec LAN fixes): HOST tapped before the key is ready, every game port taken meanwhile
+            hostNet = new FakeLanNet(net, HostIp);
+            Cloud online = null;
+            host = Phone(hostNet, null, "NORTH WOLF", out hostGame, () => online);
+            var failed = new List<string>();
+            host.PairFailed += failed.Add;
+            Assert.That(host.Host(), Is.True, "tapped before the key is ready");
+            for (long p = Lan.GAME_PORT; p < Lan.GAME_PORT + 6; p++)
+                Assert.That(((FakeTcpServer)hostNet.NewTcpServer()).Listen((int)p), Is.EqualTo(0));
+            online = new Cloud(null, clock, new MemoryFileStore(), hostGame, null, log);
+            online.UseKey(LanGolden.Key("key1_private"));
+            clock.TicksUs += 16_000;
+            host.Process(0.016);
+            Assert.That(failed, Is.EqualTo(new[] { "port" }), "host() failed: pair_failed(\"port\") (main: \"gone\")");
+            Assert.That(host.Role, Is.EqualTo(""));
+            Assert.That(host.GettingReady(), Is.False);
+            Assert.That(host.Udp, Is.Null, "stop(): the discovery socket closed again");
         }
 
         // ---------------------------------------------------------------- the address statics

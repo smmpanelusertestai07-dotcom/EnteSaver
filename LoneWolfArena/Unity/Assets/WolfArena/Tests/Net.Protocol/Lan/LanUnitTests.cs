@@ -363,16 +363,32 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(h.Nonce, Is.Not.EqualTo(listed["nonce"]));
             Assert.That(h.LockUntil, Is.EqualTo(now + Lan.LOCK_MS), "the 21 Dec LAN fixes (main's S3): no try is checked for LOCK_MS");
             Assert.That(h.CheckPair(old, now + Lan.LOCK_MS + 1).Get("why"), Is.EqualTo("code"), "the right old one no longer pairs");
-            // For LOCK_MS no try is checked, not even the new code; once the lock is over the new code pairs.
+            // For LOCK_MS no try is checked, not even the new code ("locked": Unity only, main says "busy"); once the lock
+            // is over the new code pairs.
             List<object> made = g.PairMessage(Listed(h), h.Code);
-            Assert.That(h.CheckPair(Msg(made), now + Lan.WRONG_GAP_MS).Get("why"), Is.EqualTo("busy"), "not even the new code");
-            Assert.That(h.CheckPair(Msg(made), now + Lan.LOCK_MS - 1).Get("why"), Is.EqualTo("busy"));
+            Assert.That(h.CheckPair(Msg(made), now + Lan.WRONG_GAP_MS).Get("why"), Is.EqualTo("locked"), "not even the new code");
+            Assert.That(h.CheckPair(Msg(made), now + Lan.LOCK_MS - 1).Get("why"), Is.EqualTo("locked"));
             Assert.That(h.Tries, Is.EqualTo(0), "nor counted");
             Assert.That(h.LockLeftS(now), Is.EqualTo(Lan.LOCK_MS / 1000));
             Assert.That(h.LockLeftS(now + Lan.LOCK_MS - 12000), Is.EqualTo(12));
             Assert.That(h.LockLeftS(now + Lan.LOCK_MS - 11999), Is.EqualTo(12), "whole seconds, up");
             Assert.That(h.LockLeftS(now + Lan.LOCK_MS), Is.EqualTo(0));
             Assert.That(h.CheckPair(Msg(made), now + Lan.LOCK_MS).Get("ok"), Is.EqualTo(true), "once the lock is over the new code pairs");
+        }
+
+        [Test]
+        public void AGuestTakesTheReasonsItKnowsAndAnyOtherAsBusy()
+        {
+            // main's _on_frame "no" (with "locked": Unity only, the 21 Dec LAN fixes): a reason the guest does not know, or
+            // none, reads as "busy"
+            Lan g = Guest();
+            var failed = new List<string>();
+            g.PairFailed += failed.Add;
+            foreach (string why in new[] { "code", "busy", "declined", "slow", "locked", "later", "port", "LOCKED" })
+                g.OnFrame(GStr.Utf8("{\"t\":\"no\",\"why\":\"" + why + "\"}"));
+            g.OnFrame(GStr.Utf8("{\"t\":\"no\",\"why\":7}"));
+            g.OnFrame(GStr.Utf8("{\"t\":\"no\"}"));
+            Assert.That(failed, Is.EqualTo(new[] { "code", "busy", "declined", "slow", "locked", "busy", "busy", "busy", "busy", "busy" }));
         }
 
         [Test]

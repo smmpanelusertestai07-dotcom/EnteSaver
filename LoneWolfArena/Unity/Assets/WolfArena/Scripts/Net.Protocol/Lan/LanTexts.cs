@@ -93,14 +93,22 @@ namespace WolfArena.Net.Protocol
         public const string THE_HOST = "THE HOST";
 
         /// <summary>_on_pair_failed: the host refused this phone's JOIN ("code" wrong, "busy", "declined": its player said
-        /// NO, "slow": it did not answer in time; anything else: gone). `hostName`: the host that said no (Lan.RefusedBy,
-        /// else THE_HOST).</summary>
+        /// NO, "slow": it did not answer in time, "locked": LockedOut; anything else: gone), or "port": a HOST that waited
+        /// for the key could not open here (COULD_NOT_HOST; LanTab says COULD_NOT_SEEK for a JOIN). `hostName`: the host
+        /// that said no (Lan.RefusedBy, else THE_HOST).</summary>
         public static string PairFailed(string why, string hostName = THE_HOST) =>
             why == "code" ? WRONG_CODE
             : why == "busy" ? BUSY
             : why == "declined" ? GStr.Format("%s SAID NO", hostName)
             : why == "slow" ? GStr.Format("%s DID NOT ACCEPT IN TIME: TRY AGAIN", hostName)
+            : why == "locked" ? LockedOut()
+            : why == "port" ? COULD_NOT_HOST
             : WENT_AWAY;
+
+        /// <summary>[Unity only: the 21 Dec LAN fixes; lobby_lan.gd says THAT GAME IS BUSY there] The host checks no try
+        /// for Lan.LOCK_MS after Lan.MAX_TRIES wrong codes (and shows a new code): it answers "locked", and the guest
+        /// waits, then asks for the new code.</summary>
+        public static string LockedOut() => GStr.Format("TOO MANY WRONG CODES: WAIT %d S, ASK FOR THE NEW CODE", Lan.LOCK_MS / 1000);
 
         // ---------------------------------------------------------------- the host's ACCEPT (main's lobby_lan.gd)
 
