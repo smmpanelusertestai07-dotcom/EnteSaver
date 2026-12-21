@@ -67,8 +67,15 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return m;
         }
 
+        /// interp_ticks at 30 snapshots a second (snap_every 2): the drawing starts this far behind the first snapshot.
+        static readonly int Interp = MatchProtocol.InterpTicks(2);
+
         /// The phone's time at which a drawing started by Started(first, .., t0) is at render time rt (60 ticks a second).
-        static double When(double rt, uint first, double t0 = 1000, int interp = 4) => t0 + (rt - (first - interp)) * TickMs;
+        static double When(double rt, uint first, double t0 = 1000) => t0 + (rt - (first - Interp)) * TickMs;
+
+        /// The phone's time at which the snapshot of `tick` arrives on time for that drawing: interp_ticks before the
+        /// drawing reaches it.
+        static double OnTime(uint tick, uint first = 100) => When(tick - Interp, first);
 
         static MatchShownFighter Get(MatchOthers m, int slot)
         {
@@ -96,11 +103,11 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(m.Welcomed, Is.False);
 
             Assert.That(m.OnWelcome(Welcome(1000), 400), Is.True);
-            Assert.That(m.InterpTicks, Is.EqualTo(4));
+            Assert.That(m.InterpTicks, Is.EqualTo(Interp));
             Assert.That(m.OnSnapshot(Snap(1002, new[] { O(1, 1, 0, -2), O(3, 4, 0.5, 6) }), 500), Is.True);
             m.Advance(500);
-            Assert.That(m.RenderTick, Is.EqualTo(998).Within(Eps), "the first snapshot starts the drawing interp_ticks behind it");
-            Assert.That(m.Lag, Is.EqualTo(4).Within(Eps));
+            Assert.That(m.RenderTick, Is.EqualTo(1002 - Interp).Within(Eps), "the first snapshot starts the drawing interp_ticks behind it");
+            Assert.That(m.Lag, Is.EqualTo(Interp).Within(Eps));
             Assert.That(m.Count, Is.EqualTo(2));
             Assert.That(m[0].Slot, Is.EqualTo(1));
             Assert.That(m[1].Slot, Is.EqualTo(3));
@@ -153,7 +160,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             // design's words), it is always between two snapshots, never past the newest, and it runs at the phone's rate.
             var m = new MatchOthers();
             m.OnWelcome(Welcome(0, (byte)snapEvery), 0);
-            double interp = 2 * snapEvery;
+            double interp = MatchProtocol.InterpTicks(snapEvery);
             double prevR = double.NaN, prevNow = 0, worstAtRead = 0, worstStep = 0, lagLow = double.PositiveInfinity, lagHigh = 0;
             int reads = 0;
             long pastBefore = 0;
@@ -228,7 +235,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             const ushort crouch = OtherFlags.Seen | OtherFlags.OnFloor | (ushort)MatchStance.Crouch;
             const ushort stand = OtherFlags.Seen | OtherFlags.OnFloor | OtherFlags.Ads;
             MatchOthers m = Started(100, new[] { O(2, 1, 0, -2, 350, 10, crouch, 3, 90) });
-            Assert.That(m.OnSnapshot(Snap(102, new[] { O(2, 2, 0.5, -3, 10, -10, stand, 4, 80) }), When(98, 100)), Is.True);
+            Assert.That(m.OnSnapshot(Snap(102, new[] { O(2, 2, 0.5, -3, 10, -10, stand, 4, 80) }), OnTime(102)), Is.True);
             // a quarter of the way: the yaw is 355 degrees, in 0 .. 2 pi
             m.Advance(When(100.5, 100));
             MatchShownFighter f = Get(m, 2);
@@ -274,8 +281,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
         {
             const ushort moved = OtherFlags.Seen | OtherFlags.OnFloor | OtherFlags.MovedByRoom;
             MatchOthers m = Started(100, new[] { O(1, 0, 0, 0), O(2, 5, 0, 5) });
-            m.OnSnapshot(Snap(102, new[] { O(1, 20, 0, -30, 0, 0, moved), O(2, 5.5, 0, 5) }), When(98, 100));
-            m.OnSnapshot(Snap(104, new[] { O(1, 20.25, 0, -30), O(2, 6, 0, 5) }), When(100, 100));
+            m.OnSnapshot(Snap(102, new[] { O(1, 20, 0, -30, 0, 0, moved), O(2, 5.5, 0, 5) }), OnTime(102));
+            m.OnSnapshot(Snap(104, new[] { O(1, 20.25, 0, -30), O(2, 6, 0, 5) }), OnTime(104));
             m.Advance(When(101, 100));
             MatchShownFighter f = Get(m, 1);
             Assert.That(f.How, Is.EqualTo(MatchShownHow.Held), "where the snapshot before put it, until the one that moved it");
@@ -291,7 +298,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
             // past a newest snapshot that moved it, nothing is carried on from across the move
             MatchOthers n = Started(200, new[] { O(1, 0, 0, 0) });
-            n.OnSnapshot(Snap(202, new[] { O(1, 20, 0, 0, 0, 0, moved) }), When(198, 200));
+            n.OnSnapshot(Snap(202, new[] { O(1, 20, 0, 0, 0, 0, moved) }), OnTime(202, 200));
             n.Advance(When(204, 200));
             f = Get(n, 1);
             Assert.That(f.How, Is.EqualTo(MatchShownHow.Held));
@@ -301,19 +308,19 @@ namespace WolfArena.Net.Protocol.Tests.Match
         [Test]
         public void TwoSnapshotsFurtherApartThanInterpTicksAreNotSlidAcross()
         {
-            // a line that dropped: the next snapshot is 10 ticks on (one comes every 2 on a socket)
+            // a line that dropped: the next snapshot is 10 ticks on (one comes every 2 on a socket), at the time 104 was due
             MatchOthers m = Started(100, new[] { O(1, 0, 0, 0) });
-            m.OnSnapshot(Snap(102, new[] { O(1, 0.25, 0, 0) }), When(98, 100));
-            m.OnSnapshot(Snap(112, new[] { O(1, 10, 0, 0) }), When(100, 100));
+            m.OnSnapshot(Snap(102, new[] { O(1, 0.25, 0, 0) }), OnTime(102));
+            m.OnSnapshot(Snap(112, new[] { O(1, 10, 0, 0) }), OnTime(104));
             m.Advance(When(103, 100));
             MatchShownFighter f = Get(m, 1);
             Assert.That(f.How, Is.EqualTo(MatchShownHow.Extrapolated), "drawn as past 102: its movement carried on");
             Assert.That(f.X, Is.EqualTo(0.375).Within(1e-6));
-            m.Advance(When(107, 100));
+            m.Advance(When(102 + m.LimitTicks + 1, 100));
             Assert.That(m.Cuts, Is.EqualTo(0));
             f = Get(m, 1);
             Assert.That(f.How, Is.EqualTo(MatchShownHow.Stopped), "never more than the limit past 102");
-            Assert.That(f.X, Is.EqualTo(0.75).Within(1e-6));
+            Assert.That(f.X, Is.EqualTo(0.25 + 0.125 * m.LimitTicks).Within(1e-6));
             // and past 112, nothing is carried on from 102
             m.Advance(When(114, 100));
             f = Get(m, 1);
@@ -332,7 +339,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             MatchOthers m = Started(100, new[] { O(1, 0, 0, 0, 30, 5), O(2, 0, 0, 0), O(3, 0, 1, 0) },
                 frags: new[] { G(7, 0, 2, 0) });
             m.OnSnapshot(Snap(102, new[] { O(1, 0.25, 0, 0, 40, 6), O(2, 4, 0, 0), O(3, 0, 0.75, 0), O(4, 9, 0, 9) },
-                new[] { G(7, 1, 2.25, 0) }), When(98, 100));
+                new[] { G(7, 1, 2.25, 0) }), OnTime(102));
             m.Advance(When(101.99, 100));
             Assert.That(m.FramesPastNewest, Is.EqualTo(0));
             Assert.That(Get(m, 1).How, Is.EqualTo(MatchShownHow.Interpolated));
@@ -355,21 +362,22 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(m.Frag(0).Y, Is.EqualTo(2.25 + 0.125).Within(1e-6), "a frag rising goes on rising");
 
             // up to the limit: interp_ticks past the newest
-            m.Advance(When(105.99, 100));
+            double limit = m.LimitTicks;
+            m.Advance(When(102 + limit - 0.01, 100));
             f = Get(m, 1);
             Assert.That(f.How, Is.EqualTo(MatchShownHow.Extrapolated));
-            Assert.That(f.X, Is.EqualTo(0.25 + 0.125 * 3.99).Within(1e-6));
-            Assert.That(Get(m, 2).X, Is.EqualTo(4 + 3.99 * perTick).Within(1e-6));
+            Assert.That(f.X, Is.EqualTo(0.25 + 0.125 * (limit - 0.01)).Within(1e-6));
+            Assert.That(Get(m, 2).X, Is.EqualTo(4 + (limit - 0.01) * perTick).Within(1e-6));
             Assert.That(m.FramesPastLimit, Is.EqualTo(0));
-            for (double rt = 106.5; rt < 160; rt += 3.7)
+            for (double rt = 102 + limit + 0.5; rt < 160; rt += 3.7)
             {
                 m.Advance(When(rt, 100));
                 f = Get(m, 1);
                 Assert.That(f.How, Is.EqualTo(MatchShownHow.Stopped), "at " + S(rt));
-                Assert.That(f.X, Is.EqualTo(0.75).Within(1e-6), "where the limit left it, at " + S(rt));
+                Assert.That(f.X, Is.EqualTo(0.25 + 0.125 * limit).Within(1e-6), "where the limit left it, at " + S(rt));
                 Assert.That(Get(m, 4).How, Is.EqualTo(MatchShownHow.Stopped));
                 Assert.That(Get(m, 4).X, Is.EqualTo(9));
-                Assert.That(m.Frag(0).X, Is.EqualTo(3).Within(1e-6));
+                Assert.That(m.Frag(0).X, Is.EqualTo(1 + 0.5 * limit).Within(1e-6));
                 Assert.That(m.Rate, Is.EqualTo(1), "nothing new to steer by");
             }
             Assert.That(m.FramesPastLimit, Is.GreaterThan(10));
@@ -389,12 +397,12 @@ namespace WolfArena.Net.Protocol.Tests.Match
             int interpolated = 0, carried = 0, gone = 0, again = 0;
             for (double rt = 100.1; rt < 112; rt += 0.25)
             {
-                for (; next - 4 <= rt; next += 2)
+                for (; next - Interp <= rt; next += 2)
                 {
                     MatchOther[] others = next < 104 ? new[] { O(1, 0, 0, 0), O(3, 0.25, 0, 5) }
                         : next < 108 ? new[] { O(1, 0, 0, 0) }
                         : new[] { O(1, 0, 0, 0), O(3, 7 + (next - 108) * 0.125, 0, -4) };
-                    Assert.That(m.OnSnapshot(Snap(next, others), When(next - 4, 100)), Is.True);
+                    Assert.That(m.OnSnapshot(Snap(next, others), OnTime(next)), Is.True);
                 }
                 m.Advance(When(rt, 100));
                 string at = "at " + S(rt);
@@ -436,8 +444,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public void FragsAreDrawnByTheirIdsAndComeAndGoAtTheirSnapshotsTicks()
         {
             MatchOthers m = Started(100, new MatchOther[0], frags: new[] { G(7, 0, 1, 0) });
-            m.OnSnapshot(Snap(102, new MatchOther[0], new[] { G(9, 5, 1, 5), G(7, 0.5, 1.25, 0) }), When(98, 100));
-            m.OnSnapshot(Snap(104, new MatchOther[0], new[] { G(9, 5.5, 1, 5) }), When(100, 100));
+            m.OnSnapshot(Snap(102, new MatchOther[0], new[] { G(9, 5, 1, 5), G(7, 0.5, 1.25, 0) }), OnTime(102));
+            m.OnSnapshot(Snap(104, new MatchOther[0], new[] { G(9, 5.5, 1, 5) }), OnTime(104));
             m.Advance(When(101, 100));
             Assert.That(m.FragCount, Is.EqualTo(1), "9 is not in the air yet at 101");
             Assert.That(m.Frag(0).Id, Is.EqualTo(7));
@@ -462,8 +470,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
         {
             const ushort fired = OtherFlags.Seen | OtherFlags.OnFloor | OtherFlags.Fired;
             MatchOthers m = Started(100, new[] { O(1, 0, 0, 0), O(2, 1, 0, 0) });
-            m.OnSnapshot(Snap(102, new[] { O(1, 0, 0, 0, 0, 0, fired), O(2, 1, 0, 0) }), When(98, 100));
-            m.OnSnapshot(Snap(104, new[] { O(1, 0, 0, 0), O(2, 1, 0, 0, 0, 0, fired) }), When(100, 100));
+            m.OnSnapshot(Snap(102, new[] { O(1, 0, 0, 0, 0, 0, fired), O(2, 1, 0, 0) }), OnTime(102));
+            m.OnSnapshot(Snap(104, new[] { O(1, 0, 0, 0), O(2, 1, 0, 0, 0, 0, fired) }), OnTime(104));
             var flashes = new List<string>();
             for (double rt = 98.1; rt < 108; rt += 0.25)
             {
@@ -561,7 +569,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public void AReconnectKeepsTheBufferARestartedRoomsWelcomeStartsItAgain()
         {
             MatchOthers m = Started(100, new[] { O(1, 0, 0, 0) });
-            m.OnSnapshot(Snap(102, new[] { O(1, 0.25, 0, 0) }), When(98, 100));
+            m.OnSnapshot(Snap(102, new[] { O(1, 0.25, 0, 0) }), OnTime(102));
             m.Advance(When(101, 100));
             // a reconnect: the room's tick went on
             Assert.That(m.OnWelcome(Welcome(160), When(110, 100)), Is.True);
@@ -570,19 +578,20 @@ namespace WolfArena.Net.Protocol.Tests.Match
             m.Advance(When(111, 100));
             MatchShownFighter f = Get(m, 1);
             Assert.That(f.How, Is.EqualTo(MatchShownHow.Stopped));
-            Assert.That(f.X, Is.EqualTo(0.75).Within(1e-6), "the limit past 102");
+            Assert.That(f.X, Is.EqualTo(0.25 + 0.125 * m.LimitTicks).Within(1e-6), "the limit past 102");
             m.OnSnapshot(Snap(160, new[] { O(1, 6, 0, 0) }), When(112, 100));
             m.Advance(When(112.5, 100));
             Assert.That(m.Cuts, Is.EqualTo(0), "one frame far off is no cut");
-            Assert.That(Get(m, 1).X, Is.EqualTo(0.75).Within(1e-6), "still stopped: nothing slides toward 160, a gap away");
-            m.OnSnapshot(Snap(162, new[] { O(1, 6.25, 0, 0) }), When(114, 100));
-            m.Advance(When(114, 100));
+            Assert.That(Get(m, 1).X, Is.EqualTo(0.25 + 0.125 * m.LimitTicks).Within(1e-6), "still stopped: nothing slides toward 160, a gap away");
+            double cutAt = When(114, 100);
+            m.OnSnapshot(Snap(162, new[] { O(1, 6.25, 0, 0) }), cutAt);
+            m.Advance(cutAt);
             Assert.That(m.Cuts, Is.EqualTo(1), "two frames in a row far off: the drawing goes to the new snapshots");
-            Assert.That(m.RenderTick, Is.EqualTo(158).Within(1e-6));
+            Assert.That(m.RenderTick, Is.EqualTo(162 - Interp).Within(1e-6));
             f = Get(m, 1);
             Assert.That(f.How, Is.EqualTo(MatchShownHow.Stopped), "between 102 and 160, a gap apart: nothing is known between");
-            Assert.That(f.X, Is.EqualTo(0.75).Within(1e-6));
-            m.Advance(When(116.01, 100));
+            Assert.That(f.X, Is.EqualTo(0.25 + 0.125 * m.LimitTicks).Within(1e-6));
+            m.Advance(cutAt + (160.01 - (162 - Interp)) * TickMs);
             f = Get(m, 1);
             Assert.That(f.How, Is.EqualTo(MatchShownHow.Interpolated), "past 160: between the new snapshots");
             Assert.That(f.X, Is.EqualTo(6.00125).Within(1e-6));
@@ -596,7 +605,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(double.IsNaN(m.RenderTick), Is.True);
             Assert.That(m.OnSnapshot(Snap(141, new[] { O(1, -3, 0, 0) }), When(122, 100)), Is.True, "older than before: a new timeline");
             m.Advance(When(122, 100));
-            Assert.That(m.RenderTick, Is.EqualTo(137).Within(1e-6));
+            Assert.That(m.RenderTick, Is.EqualTo(141 - Interp).Within(1e-6));
             Assert.That(Get(m, 1).X, Is.EqualTo(-3));
         }
 
@@ -608,7 +617,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             // the drawing at 101.3 (between 100 and 102): the INPUT says 101 and 77/256 (the packer takes it from
             // MatchInputSample.ViewTick; MatchOthersSimTests checks that the room hears it)
             MatchOthers m = Started(100, new[] { O(1, 0, 0, 0) });
-            m.OnSnapshot(Snap(102, new[] { O(1, 0.25, 0, 0) }), When(98, 100));
+            m.OnSnapshot(Snap(102, new[] { O(1, 0.25, 0, 0) }), OnTime(102));
             m.Advance(When(101.3, 100));
             MatchInputLimits.View(m.RenderTick, out uint tick, out byte frac);
             Assert.That(tick, Is.EqualTo(101));
@@ -700,7 +709,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public void ResetForgetsTheMatch()
         {
             MatchOthers m = Started(100, new[] { O(1, 0, 0, 0) });
-            m.OnSnapshot(Snap(102, new[] { O(1, 0.25, 0, 0) }), When(98, 100));
+            m.OnSnapshot(Snap(102, new[] { O(1, 0.25, 0, 0) }), OnTime(102));
             m.Advance(When(101, 100));
             m.Reset();
             Assert.That(m.Welcomed, Is.False);
@@ -712,10 +721,10 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(m.OnSnapshot(Snap(104, new[] { O(1, 0, 0, 0) }), When(103, 100)), Is.False, "no WELCOME of the new match yet");
             // and a new match runs as the first did
             Assert.That(m.OnWelcome(Welcome(5, 3), 0), Is.True);
-            Assert.That(m.InterpTicks, Is.EqualTo(6));
+            Assert.That(m.InterpTicks, Is.EqualTo(MatchProtocol.InterpTicks(3)));
             Assert.That(m.OnSnapshot(Snap(9, new[] { O(2, 1, 0, 1) }), 50), Is.True);
             m.Advance(50);
-            Assert.That(m.RenderTick, Is.EqualTo(3).Within(Eps));
+            Assert.That(m.RenderTick, Is.EqualTo(9 - MatchProtocol.InterpTicks(3)).Within(Eps));
             Assert.That(Get(m, 2).X, Is.EqualTo(1));
         }
     }

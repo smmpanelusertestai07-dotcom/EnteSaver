@@ -207,7 +207,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public long Impossible;                     // queued ticks with a value past the LIMITS (room.js counts them)
 
         // the others (MatchOthersSimTests)
-        public const double RewindMax = 12;         // room.js LIMITS.REWIND: ticks a shot is traced back at most
+        public const double RewindMax = 20;         // room.js LIMITS.REWIND: ticks a shot is traced back at most
         public SimCrowd Crowd;                      // the others and frags the snapshots carry (none: no crowd)
         long eventsFrom;                            // the tick of the socket's last snapshot (its events go up to it)
         public bool RoomPings;                      // PING the phone every second (room.js PING_MS), from its join
@@ -224,9 +224,10 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public readonly List<bool> ViewLed = new List<bool>();          // ... whether it led that INPUT (its own view) ...
         public readonly List<double> ViewMeasure = new List<double>();  // ... and how far back the room measured a view then
 
-        /// room.js rewindOf without its cap: the phone's round trip, the interpolation (2 x snap_every), its queue and 2
-        /// ticks. The room believes a view at most min(this, RewindMax) back from the tick before the step (_clampView).
-        public double MeasureOf() => (Rtt > 0 ? Rtt * 60 / 1000 : 0) + 2 * SnapEvery + QueueAvg + 2;
+        /// room.js rewindOf without its cap: the phone's round trip, the interpolation (INTERP_SNAPS x snap_every:
+        /// MatchProtocol.InterpTicks), its queue and 2 ticks. The room believes a view at most min(this, RewindMax) back
+        /// from the tick before the step (_clampView).
+        public double MeasureOf() => (Rtt > 0 ? Rtt * 60 / 1000 : 0) + MatchProtocol.InterpTicks(SnapEvery) + QueueAvg + 2;
 
         // The presses (MatchButtons.Presses bits) of the INPUTs that came, each in one place: stepped on its own tick
         // (Own) or on the step after its late tick came (FromLate); merged into the same press already there (a late

@@ -1,21 +1,22 @@
 // unet lane: Assets/WolfArena/Scripts/Net.Protocol/Match/MatchOthers.cs, assembly WolfArena.Net.Protocol
 // (engine-free). The other players as the phone draws them (design/MATCH_SERVER.txt SNAPSHOT's others and frags,
-// INTEREST and LAG COMPENSATION on lane/matchsrv at 3fd816a, which says the same of them as c59ec9c;
-// Tools/ported_from/unet.txt): the room's snapshots kept in a buffer, a render clock that runs interp_ticks behind the
-// newest snapshot, every other fighter and every frag in the air drawn between the two snapshots around that time, the
-// last movement carried on a little when the line is late, and nothing at all for an enemy the room does not send.
+// INTEREST and LAG COMPENSATION on lane/matchsrv at 3fd816a, which says the same of them as c59ec9c, with interp_ticks
+// and the rewind's cap as d921725d made them; Tools/ported_from/unet.txt): the room's snapshots kept in a buffer, a
+// render clock that runs interp_ticks behind the newest snapshot, every other fighter and every frag in the air drawn
+// between the two snapshots around that time, the last movement carried on a little when the line is late, and nothing
+// at all for an enemy the room does not send.
 //
 // THE CONTRACT. Every snap_every ticks (2 up to 8 players, 3 above) a SNAPSHOT carries, at the end of its tick, every
 // TEAMMATE and every ENEMY the phone may see (INTEREST: a clear line now or within the last 0.5 s), in full each time,
-// and every frag in the air. "Others are sent a little in the past on purpose: draw them interp_ticks = 2 x snap_every
-// behind the newest snapshot, between the two around that time." A shot is traced where its shooter saw the others:
-// the INPUT's view_tick + view_frac is the time the phone showed them at (RenderTick here), and the room believes it no
-// further back than its own measure of the phone's delay (round trip + 2 x snap_every + its queue + 2 ticks, at most 12:
-// room.js rewindOf). The phone decides nothing here: it shows what the room sent, a little in the past. (Its view is
-// within that measure, by a tick or two; but past a round trip of about 70 ms in a squad, and of about 20 ms at 20
-// snapshots a second, whose interpolation is 6 ticks and whose queue is near 3, the measure passes the cap of 12 and the
-// room traces the shot later than the phone drew the others: MatchOthersSimTests' numbers, a point for the referee's
-// design.)
+// and every frag in the air. "Others are sent a little in the past on purpose: draw them interp_ticks = 3 x snap_every
+// behind the newest snapshot, between the two around that time (6 ticks, 100 ms, up to 8 players; 9 ticks, 150 ms,
+// above)." A shot is traced where its shooter saw the others: the INPUT's view_tick + view_frac is the time the phone
+// showed them at (RenderTick here), and the room believes it no further back than its own measure of the phone's delay
+// (round trip + 3 x snap_every + its queue + 2 ticks, at most 20: room.js rewindOf, INTERP_SNAPS and LIMITS.REWIND). The
+// phone decides nothing here: it shows what the room sent, a little in the past. (Its view is within that measure, by a
+// tick or two; but past a round trip of about 200 ms in a squad, and of about 100 ms at 20 snapshots a second, whose
+// interpolation is 9 ticks and whose queue is near 3, the measure passes the cap of 20 and the room traces the shot later
+// than the phone drew the others: MatchOthersSimTests' numbers, as the room's own lag_allowance.test has them.)
 //
 // THE RENDER CLOCK. The design's "behind the newest snapshot", taken where it can be measured: when a snapshot of tick T
 // arrives, the drawing should be at T - interp_ticks. The clock runs with the phone's own clock and is steered by the
@@ -23,18 +24,19 @@
 // frame, the frame's newest snapshot (a burst that TCP held up and lets through at once is one sample, its newest, which
 // left the room last and is on time), each clamped to one snapshot interval and smoothed by 1/8 (as MatchClock smooths),
 // and the clock runs up to 5 % faster or slower in proportion, all of it at one snapshot interval of drift (MaxTrim). On
-// average the drawing is then interp_ticks behind the newest snapshot as it arrives, and a snapshot may come up to one
-// interval later than its fellows before the drawing reaches the one before it (the interval and the design's second
-// interval of margin). A drift over interp_ticks + one interval on two frames in a row is no jitter (a room that stood
-// still and skipped ticks, so that its clock now runs behind; a line that changed its route; the first snapshots after a
-// long gap): the clock cuts to the newest snapshot's place at once instead (Cuts). Nothing new to steer by (the drawing
-// past the newest snapshot by more than the limit): it runs at the phone's own rate. Its time is RenderTick, in the
-// room's ticks with their fraction: what the INPUT's view_tick carries (MatchInputSample.ViewTick).
+// average the drawing is then interp_ticks behind the newest snapshot as it arrives, and a snapshot may come up to two
+// intervals later than its fellows before the drawing reaches the one before it (the design's margin: "a snapshot may
+// come up to two intervals late on a busy mobile line before the drawing runs out of snapshots"). A drift over
+// interp_ticks + one interval on two frames in a row is no jitter (a room that stood still and skipped ticks, so that
+// its clock now runs behind; a line that changed its route; the first snapshots after a long gap): the clock cuts to the
+// newest snapshot's place at once instead (Cuts). Nothing new to steer by (the drawing past the newest snapshot by more
+// than the limit): it runs at the phone's own rate. Its time is RenderTick, in the room's ticks with their fraction:
+// what the INPUT's view_tick carries (MatchInputSample.ViewTick).
 //
 // THE LIMIT (a reading of ours: the design names no limit for drawing past the newest snapshot). When the line is late
 // and the drawing passes the newest snapshot, a fighter's last movement (from its two newest snapshots) goes on for at
-// most interp_ticks past it (as far past the newest snapshot as the drawing is meant to stay behind it: 67 ms at 30
-// snapshots a second, 100 ms at 20), then it stops there until the room speaks again (Stopped). As the Godot game's own
+// most interp_ticks past it (as far past the newest snapshot as the drawing is meant to stay behind it: 100 ms at 30
+// snapshots a second, 150 ms at 20), then it stops there until the room speaks again (Stopped). As the Godot game's own
 // smoother of other phones did (net_smoother.gd, not ported: the referee replaced its phone-to-phone matches; it carried
 // on 150 ms past a delay of 100 ms), the carried-on speed is capped at 15 m/s, faster than any fighter runs, so a
 // pos16 step or a fall cannot fling it, and the height never goes below the lower of the last two (a fall is not drawn
@@ -216,9 +218,9 @@ namespace WolfArena.Net.Protocol.Match
 
         /// A WELCOME came: the snapshot interval is the room's.
         public bool Welcomed => welcomed;
-        /// WELCOME's snap_every, and interp_ticks = 2 x snap_every: how far behind the newest snapshot the others are
-        /// drawn, how far past it their movement is carried on at most, and the gap between two snapshots past which
-        /// nothing is drawn between them.
+        /// WELCOME's snap_every, and interp_ticks = 3 x snap_every (MatchProtocol.InterpTicks): how far behind the newest
+        /// snapshot the others are drawn, how far past it their movement is carried on at most, and the gap between two
+        /// snapshots past which nothing is drawn between them.
         public int SnapEvery => snapEvery;
         public double InterpTicks => interp;
         public double LimitTicks => interp;

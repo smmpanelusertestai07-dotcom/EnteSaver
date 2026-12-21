@@ -281,6 +281,17 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return a;
         }
 
+        // How long the others' events wait for the drawing: on average interp_ticks and up to a frame (the drawing is that
+        // far behind each snapshot as it arrives, and a snapshot's events are told on the first frame past it), and never
+        // longer than the drawing's own delay (a drift past interp_ticks and an interval is a cut: MatchOthers.CutTicks)
+        // and a frame.
+        static double InterpMs(Result r) => r.V.Others.InterpTicks * 1000.0 / MatchProtocol.TickHz;
+
+        static double OwnDelayMs(Result r) => r.V.Others.CutTicks * 1000.0 / MatchProtocol.TickHz + r.M.Phone.FrameMs;
+
+        static string AboutInterp(Result r) => "interp_ticks (" + S(r.V.Others.InterpTicks) + " ticks, " + S(InterpMs(r))
+            + " ms) and up to a frame (" + S(r.M.Phone.FrameMs) + " ms) on average";
+
         // What every match must show.
         static void Always(Result r)
         {
@@ -325,8 +336,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(r.V.UnknownWalls, Is.EqualTo(2), "the first wall went up before the phone joined: its WALL_HP and WALL_GONE");
             Assert.That(r.W.ShotsFlashed, Is.EqualTo(r.W.DrawnShots), "every tracer with its flash");
             Assert.That(r.W.ToldOnArrival, Is.EqualTo(0), "the drawing is behind every snapshot that arrives");
-            Assert.That(r.W.SumWaitMs / r.W.Waited, Is.InRange(40.0, 100.0), "about interp_ticks (4 ticks, 67 ms)");
-            Assert.That(r.W.WorstWaitMs, Is.LessThan(120));
+            Assert.That(r.W.SumWaitMs / r.W.Waited, Is.InRange(InterpMs(r), InterpMs(r) + r.M.Phone.FrameMs), AboutInterp(r));
+            Assert.That(r.W.WorstWaitMs, Is.LessThan(OwnDelayMs(r)));
             Assert.That(r.V.Welcomes, Is.EqualTo(1));
         }
 
@@ -336,7 +347,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Result r = Play("a battle royale of 50, 40 ms each way", 602, 50, 40, 40, 10, 0, 16000);
             Always(r);
             Assert.That(r.W.AboutOthers.Count, Is.GreaterThan(1000));
-            Assert.That(r.W.SumWaitMs / r.W.Waited, Is.InRange(70.0, 140.0), "about interp_ticks (6 ticks, 100 ms)");
+            Assert.That(r.W.SumWaitMs / r.W.Waited, Is.InRange(InterpMs(r), InterpMs(r) + r.M.Phone.FrameMs), AboutInterp(r));
         }
 
         [Test]
@@ -357,7 +368,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Result r = Play("a squad, 2 % of segments lost", 604, 8, 40, 40, 5, 0.02, 30000);
             Always(r);
             Assert.That(r.W.ToldOnArrival, Is.GreaterThan(0));
-            Assert.That(r.W.WorstWaitMs, Is.LessThan(120), "never longer than the drawing's own delay");
+            Assert.That(r.W.WorstWaitMs, Is.LessThan(OwnDelayMs(r)), "never longer than the drawing's own delay");
         }
 
         [Test]

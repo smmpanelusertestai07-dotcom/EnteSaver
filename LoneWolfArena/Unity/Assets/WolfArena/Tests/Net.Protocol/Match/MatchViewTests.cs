@@ -196,6 +196,18 @@ namespace WolfArena.Net.Protocol.Tests.Match
         /// as the snapshots come on time).
         static double When(double rt, double r0, double t0) => t0 + (rt - r0) * TickMs;
 
+        /// interp_ticks at 30 snapshots a second (snap_every 2): a drawing starts this far behind its first snapshot.
+        static readonly int Interp = MatchProtocol.InterpTicks(2);
+
+        /// The tests below whose first snapshot is 100, arriving at 1000: where their drawing starts, the phone's time at
+        /// which it is at rt, and the time at which the snapshot of `tick` arrives on time (interp_ticks before the drawing
+        /// reaches it).
+        static readonly double R100 = 100 - Interp;
+
+        static double At(double rt) => When(rt, R100, 1000);
+
+        static double OnTime(uint tick) => At(tick - Interp);
+
         // --- the room's vectors ----------------------------------------------------------------------------------------
 
         [Test, Category("Golden")]
@@ -280,12 +292,12 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(me.Partner, Is.EqualTo(MatchProtocol.None));
             Assert.That(me.MovedByRoom || me.FlickSpent || me.Reloading || me.Healing, Is.False);
 
-            // with the drawing: it starts 4 ticks behind the snapshot (7198) and passes it 4 ticks later
+            // with the drawing: it starts interp_ticks behind the snapshot and passes it interp_ticks later
             v.Advance(1100);
-            Assert.That(v.Others.RenderTick, Is.EqualTo(7198).Within(Eps));
-            v.Advance(When(7201.9, 7198, 1100));
+            Assert.That(v.Others.RenderTick, Is.EqualTo(7202 - Interp).Within(Eps));
+            v.Advance(When(7201.9, 7202 - Interp, 1100));
             Assert.That(t.Take(), Is.Empty, "not before the drawing passes the snapshot");
-            v.Advance(When(7202.1, 7198, 1100));
+            v.Advance(When(7202.1, 7202 - Interp, 1100));
             Assert.That(t.Take(), Is.EqualTo(new[] { "revived 7202 2 3", "frag 7202 3 255", "boom 7202 2", "noise 7202 Gunshot 10" }));
             Assert.That(v.Waiting, Is.EqualTo(0));
             Assert.That(v.ToldWithDrawing, Is.EqualTo(4));
@@ -421,35 +433,36 @@ namespace WolfArena.Net.Protocol.Tests.Match
             v.OnWelcome(Welcome(0, you: 0), 0);
             v.OnMessage(Roster((0, 0, "ME"), (1, 0, "MATE"), (3, 1, "ENEMY"), (5, 1, "OTHER")), 0);
             t.Take();
-            // the drawing starts at 96 when snapshot 100 arrives at 1000, and runs on as the next ones come on time
+            // the drawing starts interp_ticks behind snapshot 100 when it arrives at 1000, and runs on as the next ones come
+            // on time
             v.OnSnapshot(Snap(100, new[] { O(3, 0) }), 1000);
             v.Advance(1000);
-            Assert.That(v.Others.RenderTick, Is.EqualTo(96).Within(Eps));
+            Assert.That(v.Others.RenderTick, Is.EqualTo(R100).Within(Eps));
             v.OnSnapshot(Snap(102, new[] { O(3, 1, fired: true) },
                 Shot(3, 5, 1, 5, ShotWhat.Fighter, 2), Shot(0, 1, 1, 1), Hit(3, HitZone.Body, 30), Down(5, 3, 2, DownFlags.Out),
-                Noise(NoiseWhat.Footsteps, 4, 0, 4), Hurt(HurtCause.Gun, 64, 12.5, HitZone.Limb, 3)), When(98, 96, 1000));
+                Noise(NoiseWhat.Footsteps, 4, 0, 4), Hurt(HurtCause.Gun, 64, 12.5, HitZone.Limb, 3)), OnTime(102));
             Assert.That(t.Take(), Is.EqualTo(new[] { "shot 102 0", "hit 102 3", "hurt 102" }), "yours, at once");
             Assert.That(v.Waiting, Is.EqualTo(3));
             v.OnSnapshot(Snap(104, new[] { O(3, 2) },
                 Down(0, 3, 4, DownFlags.Knocked), Revived(1, 0), Frag(9, 0, 0, 1, 0, 1, 2, 3), Boom(8, 1, 0, 1), Revived(5, 3)),
-                When(100, 96, 1000));
+                OnTime(104));
             Assert.That(t.Take(), Is.EqualTo(new[] { "down 104 0 3", "revived 104 1 0" }), "a DOWN and a REVIVED you are in, at once");
             Assert.That(t.Down.Mine && t.Revived.Mine, Is.True);
             Assert.That(v.Waiting, Is.EqualTo(6), "your own FRAG waits with the frags drawn in the air");
 
-            v.Advance(When(101.9, 96, 1000));
+            v.Advance(At(101.9));
             Assert.That(t.Take(), Is.Empty);
             Assert.That(v.Others.TryGet(3, out MatchShownFighter f) && !f.Fired, Is.True);
-            v.Advance(When(102.4, 96, 1000));
+            v.Advance(At(102.4));
             Assert.That(t.Take(), Is.EqualTo(new[] { "shot 102 3", "down 102 5 3", "noise 102 Footsteps 4" }), "in the room's order");
             Assert.That(v.Others.TryGet(3, out f) && f.Fired, Is.True, "the tracer on the frame of the shooter's muzzle flash");
             Assert.That(t.Shot.Mine, Is.False);
             Assert.That(t.Shot.Weapon, Is.EqualTo(2));
             Assert.That(t.Down.Mine, Is.False);
-            v.Advance(When(103, 96, 1000));
+            v.Advance(At(103));
             Assert.That(t.Take(), Is.Empty);
             Assert.That(v.Others.TryGet(3, out f) && f.Fired, Is.False, "one flash");
-            v.Advance(When(104.05, 96, 1000));
+            v.Advance(At(104.05));
             Assert.That(t.Take(), Is.EqualTo(new[] { "frag 104 9 0", "boom 104 8", "revived 104 5 3" }), "on the first frame past 104");
             Assert.That(v.Waiting, Is.EqualTo(0));
             Assert.That(v.ToldAsArrived, Is.EqualTo(5));
@@ -470,13 +483,13 @@ namespace WolfArena.Net.Protocol.Tests.Match
             v.OnWelcome(Welcome(0), 0);
             t.Take();
             v.OnSnapshot(Snap(100, None), 1000);
-            v.OnSnapshot(Snap(102, None), When(98, 96, 1000));
-            v.Advance(When(104.5, 96, 1000));
+            v.OnSnapshot(Snap(102, None), OnTime(102));
+            v.Advance(At(104.5));
             double r = v.Others.RenderTick;
             Assert.That(r, Is.GreaterThan(104));
-            v.OnSnapshot(Snap(104, None, Noise(NoiseWhat.Gunshot, 2, 0, 2)), When(104.6, 96, 1000));
+            v.OnSnapshot(Snap(104, None, Noise(NoiseWhat.Gunshot, 2, 0, 2)), At(104.6));
             Assert.That(t.Take(), Is.Empty, "with the drawing, never as it arrives");
-            v.Advance(When(104.6, 96, 1000));
+            v.Advance(At(104.6));
             Assert.That(t.Take(), Is.EqualTo(new[] { "noise 104 Gunshot 2" }));
         }
 
@@ -573,7 +586,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 Down(0, 1, MatchProtocol.DownByFrag, DownFlags.Out),                    // your mate's frag: no kill
                 Down(9, 0, 1, DownFlags.Out),                                           // a slot the roster does not have
                 Hit(2, HitZone.Body, 45.5), Hit(2, HitZone.Head, 20, HitFlags.Killed), Hit(4, HitZone.Body, 30, HitFlags.Wall)), 1000);
-            v.Advance(When(110, 96, 1000));
+            v.Advance(At(110));
             Assert.That(v.Told, Is.EqualTo(9));
             Assert.That(v.Kills(0), Is.EqualTo(1));
             Assert.That(v.Kills(3), Is.EqualTo(1));
@@ -708,42 +721,47 @@ namespace WolfArena.Net.Protocol.Tests.Match
             v.OnWelcome(Welcome(0), 0);
             for (uint k = 100; k <= 120; k += 2)
             {
-                if (k == 104) v.OnSnapshot(Snap(k, None, Wall(4, 1, 0, 0, 0), Noise(NoiseWhat.Gunshot, k, 0, 0)), When(k - 4, 96, 1000));
-                else v.OnSnapshot(Snap(k, None, Noise(NoiseWhat.Gunshot, k, 0, 0)), When(k - 4, 96, 1000));
-                v.Advance(When(k - 4, 96, 1000));
+                if (k == 104) v.OnSnapshot(Snap(k, None, Wall(4, 1, 0, 0, 0), Noise(NoiseWhat.Gunshot, k, 0, 0)), OnTime(k));
+                else v.OnSnapshot(Snap(k, None, Noise(NoiseWhat.Gunshot, k, 0, 0)), OnTime(k));
+                v.Advance(OnTime(k));
             }
-            Assert.That(v.Others.RenderTick, Is.EqualTo(116).Within(1e-6));
-            Assert.That(v.Waiting, Is.EqualTo(2), "118 and 120 wait");
+            // the drawing is interp_ticks behind 120: the snapshots after it wait (118 and 120 at 2 snapshot intervals,
+            // 116 too at 3)
+            double r = 120 - Interp;
+            var waiting = new List<string>();
+            for (uint k = 120 - (uint)Interp + 2; k <= 120; k += 2) waiting.Add("noise " + k + " Gunshot " + k);
+            Assert.That(v.Others.RenderTick, Is.EqualTo(r).Within(1e-6));
+            Assert.That(v.Waiting, Is.EqualTo(waiting.Count), "those after " + S(r) + " wait");
             Assert.That(v.WallCount, Is.EqualTo(1));
             Assert.That(v.Me.Tick, Is.EqualTo(120));
             t.Take();
 
             // a new socket (RECONNECT): its WELCOME's tick went on; nothing is lost, nothing told early
-            v.OnWelcome(Welcome(126), When(117, 96, 1000));
+            v.OnWelcome(Welcome(126), At(r + 1));
             Assert.That(t.Take(), Is.EqualTo(new[] { "welcome 126 again" }));
-            v.Advance(When(117.5, 96, 1000));
+            v.Advance(At(r + 1.5));
             Assert.That(t.Take(), Is.Empty);
-            Assert.That(v.Waiting, Is.EqualTo(2));
+            Assert.That(v.Waiting, Is.EqualTo(waiting.Count));
             Assert.That(v.WallCount, Is.EqualTo(1));
 
             // the room restarted from its save at tick 60: a new timeline; the walls went with the round it plays again
-            v.OnWelcome(Welcome(60), When(117.6, 96, 1000));
+            v.OnWelcome(Welcome(60), At(r + 1.6));
             Assert.That(t.Take(), Is.EqualTo(new[] { "wall_gone 120 4 NewRound", "welcome 60 again restarted" }));
             Assert.That(v.WallCount, Is.EqualTo(0));
             Assert.That(v.Others.Restarts, Is.EqualTo(1));
-            v.Advance(When(117.7, 96, 1000));
-            Assert.That(t.Take(), Is.EqualTo(new[] { "noise 118 Gunshot 118", "noise 120 Gunshot 120" }), "told at once, in order");
-            Assert.That(v.ToldAtRestart, Is.EqualTo(2));
+            v.Advance(At(r + 1.7));
+            Assert.That(t.Take(), Is.EqualTo(waiting.ToArray()), "told at once, in order");
+            Assert.That(v.ToldAtRestart, Is.EqualTo(waiting.Count));
             Assert.That(v.Waiting, Is.EqualTo(0));
             // its first snapshot is behind the YOUR STATE the view had: taken all the same (the room's word now)
-            v.OnSnapshot(Snap(62, None, Noise(NoiseWhat.Gunshot, 62, 0, 0)), When(118, 96, 1000));
+            v.OnSnapshot(Snap(62, None, Noise(NoiseWhat.Gunshot, 62, 0, 0)), At(r + 2));
             Assert.That(v.Me.Tick, Is.EqualTo(62));
-            v.Advance(When(119, 96, 1000));
-            Assert.That(v.Others.RenderTick, Is.EqualTo(59).Within(1e-6));
-            Assert.That(t.Take(), Is.Empty, "the new drawing starts at 58 and has not reached 62");
-            v.OnSnapshot(Snap(64, None), When(120, 96, 1000));
+            v.Advance(At(r + 3));
+            Assert.That(v.Others.RenderTick, Is.EqualTo(62 - Interp + 1).Within(1e-6));
+            Assert.That(t.Take(), Is.Empty, "the new drawing starts interp_ticks behind 62 and has not reached it");
+            v.OnSnapshot(Snap(64, None), At(r + 4));
             Assert.That(v.Me.Tick, Is.EqualTo(64));
-            v.Advance(When(122.1, 96, 1000));
+            v.Advance(At(r + 2 + Interp + 0.1));
             Assert.That(t.Take(), Is.EqualTo(new[] { "noise 62 Gunshot 62" }));
             Assert.That(v.Welcomes, Is.EqualTo(3));
         }
