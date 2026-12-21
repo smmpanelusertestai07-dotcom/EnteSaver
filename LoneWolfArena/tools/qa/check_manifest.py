@@ -4,7 +4,9 @@
 Fails (one ERROR line each, exit 1) on: a permission that is not in tools/permissions.txt, a
 debuggable app, a manifest without android:allowBackup="false", and a missing
 android:fullBackupContent or android:dataExtractionRules, or rules that let any file out in a
-cloud backup or a device-to-device transfer (tools/apk_backup_rules.py writes them).
+cloud backup or a device-to-device transfer (tools/apk_backup_rules.py writes them); and a target
+SDK of 37 or more (a manifest's, a preset's gradle_build/target_sdk) without
+android.permission.ACCESS_LOCAL_NETWORK, which PLAY WITHOUT INTERNET needs from then on.
 
   check_manifest.py apk <app.apk> [aapt2]       an APK, read with aapt2 (dump xmltree and resources;
                                                 the newest in $ANDROID_HOME/build-tools by default)
@@ -31,6 +33,15 @@ RULE_FILES = (("fullBackupContent", "full-backup-content", ("",)),
               ("dataExtractionRules", "data-extraction-rules", ("cloud-backup", "device-transfer")))
 USES_PERMISSION = ("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")
 OWN_RECEIVER_PERMISSION = ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+# Android 17 (SDK 37): an app that targets it finds and reaches other devices on the local network
+# only with this runtime permission (developer.android.com, "Local network permission"). A preview
+# SDK's codename as the target counts as the newest (Android's CUR_DEVELOPMENT).
+LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+LOCAL_NETWORK_SDK = 37
+PREVIEW_SDK = 10000
+LOCAL_NETWORK_WHY = (": from Android 17 (SDK 37) PLAY WITHOUT INTERNET finds and reaches no other phone"
+                     " without it (it needs the owner's yes in tools/permissions.txt, and an ask on the"
+                     " HOST / JOIN tap)")
 SIGNATURE = ("signature", "0x2", "0x00000002", "2")
 
 _ELEMENT = re.compile(r"^(\s*)E: (\S+) \(line=\d+\)\s*$")
@@ -107,6 +118,20 @@ def application(root):
     return apps[0][1] if len(apps) == 1 else None
 
 
+def target_sdk(root):
+    """The manifest's android:targetSdkVersion as a number (a codename: PREVIEW_SDK), None without one
+    (a Gradle source manifest: the build sets it)."""
+    for kid in root[2]:
+        if kid[0] == "uses-sdk" and "android:targetSdkVersion" in kid[1]:
+            value = re.sub(r"^\(type 0x[0-9a-fA-F]+\)", "", kid[1]["android:targetSdkVersion"].strip())
+            if re.fullmatch(r"\d+", value):
+                return int(value)
+            if re.fullmatch(r"0x[0-9a-fA-F]+", value):
+                return int(value, 16)
+            return PREVIEW_SDK
+    return None
+
+
 def manifest_problems(root, allowed):
     """What is wrong with one manifest (an empty list when nothing is)."""
     tag, attrs, kids = root
@@ -116,12 +141,18 @@ def manifest_problems(root, allowed):
     own = attrs.get("package", "") + OWN_RECEIVER_PERMISSION
     declared = {kid[1].get("android:name"): kid[1].get("android:protectionLevel")
                 for kid in kids if kid[0] == "permission"}
+    asked = set()
     for kid in kids:
         if kid[0] in USES_PERMISSION:
             name = kid[1].get("android:name", "")
+            asked.add(name)
             if name in allowed or (name == own and declared.get(name) in SIGNATURE):
                 continue
             problems.append("the manifest asks for %s, which is not in tools/permissions.txt" % (name or "?"))
+    target = target_sdk(root)
+    if target is not None and target >= LOCAL_NETWORK_SDK and LOCAL_NETWORK not in asked:
+        problems.append("the manifest targets SDK %d but does not ask for %s%s"
+                        % (target, LOCAL_NETWORK, LOCAL_NETWORK_WHY))
     app = application(root)
     if app is None:
         return problems + ["no single <application> in the manifest"]
@@ -228,6 +259,10 @@ def presets_problems(text, allowed):
         asked += re.findall(r'"([^"]+)"', options.get("permissions/custom_permissions", ""))
         problems += ["preset %s turns on %s, which is not in tools/permissions.txt" % (label, p)
                      for p in asked if p not in allowed]
+        target = options.get("gradle_build/target_sdk", "").strip('"')
+        if target.isdigit() and int(target) >= LOCAL_NETWORK_SDK and LOCAL_NETWORK not in asked:
+            problems.append("preset %s targets SDK %s but does not turn on %s%s"
+                            % (label, target, LOCAL_NETWORK, LOCAL_NETWORK_WHY))
         if options.get("user_data_backup/allow") != "false":
             problems.append("preset %s allows backups (user_data_backup/allow=%s)"
                             % (label, options.get("user_data_backup/allow", "missing")))
