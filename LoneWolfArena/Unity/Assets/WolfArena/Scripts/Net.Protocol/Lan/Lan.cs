@@ -46,8 +46,9 @@ namespace WolfArena.Net.Protocol
     ///
     /// Finding: HOST opens a TCP port and says so on UDP port DISCOVERY_PORT once a second (broadcast on its private
     /// networks' /24, else the limited broadcast: {lw, t "host", id, name, outfit, public key, port, nonce}); JOIN
-    /// listens there, asks too ("seek", which a host answers straight back) and lists the hosts it hears (read_beacon
-    /// checks each).
+    /// listens there, asks too ("seek" with a random number for each JOIN, never the player id, which a host answers
+    /// straight back) and lists the hosts it hears (read_beacon checks each). What comes from the network is read
+    /// quietly (ReadJson).
     /// Pairing: the host shows a PAIRING CODE (CODE_DIGITS digits). The guest picks the host, types the code and
     /// connects: its "pair" message carries a fresh 32-byte secret encrypted with the host's public key (RSA), its own
     /// public key and a signature with it (its id is the hash of that key, as online), and an HMAC tag with a key
@@ -71,9 +72,13 @@ namespace WolfArena.Net.Protocol
 
         public const long DISCOVERY_PORT = 47790;
         public const long GAME_PORT = 47791;
-        /// 3: the gun numbers of Weapons.NUMBERS_V 2 (a protocol 2 phone, up to 1.13.0, has the numbers before: the two
-        /// never see each other, see Cloud.same_numbers).
-        public const long PROTOCOL = 3;
+        /// The wire contract's number ("lw" in every discovery and pairing message): phones of two numbers never pair.
+        /// 100: the Unity game's own, a deliberate difference from lan.gd (the 21 Dec LAN fixes). The Godot game keeps
+        /// its numbers below 100 (lan.gd's PROTOCOL note: 2 up to 1.13.0, 3 the gun numbers of Weapons.NUMBERS_V 2,
+        /// 4 from 1.14.1; "the Unity game's start at 100, so the two engines never pair"): a Godot phone and a Unity
+        /// phone never pair, and neither reads the other as an older version of its own game. The goldens' datagrams
+        /// carry Godot's numbers (LanGoldenTests reads them with Proto, ReadBeacon's `mine`).
+        public const long PROTOCOL = 100;
         public const long CODE_DIGITS = 4;
         public const long MAX_TRIES = 5;   // wrong codes before the host shows a new one
         public const long HOST_TIMEOUT_MS = 4500;   // a host not heard this long leaves the JOIN list
@@ -83,6 +88,7 @@ namespace WolfArena.Net.Protocol
         public const long MAX_PENDING = 4;
         public const long STRETCH = 2000;   // HMAC rounds from the code to the pairing key
 
+        public long Proto = PROTOCOL;   // (proto) the protocol this phone speaks: PROTOCOL (a golden test's: Godot's)
         public string Role = "";   // "", "host" (HOST: shows the code) or "join" (JOIN: lists the hosts)
         public string Code = "";   // the pairing code this phone shows as the host
         public GDict Hosts = new GDict();   // JOIN: id -> {"name", "bundle", "pk", "ip", "port", "nonce", "seen"}
@@ -99,6 +105,7 @@ namespace WolfArena.Net.Protocol
         internal List<LanPending> Pending = new List<LanPending>();   // (_pending) HOST: connections that have not paired yet
         internal string Nonce = "";   // (_nonce)
         internal long Tries = 0;   // (_tries)
+        internal string SeekN = "";   // (_seek_n) JOIN: this search's random number (its seeks carry it, never the player id)
         internal double BeaconT = 0.0;   // (_beacon_t)
         internal IMulticastLock Mlock = null;   // (_mlock)
         internal string MyIp = "";   // (_my_ip) this phone's local address in the match
@@ -196,21 +203,21 @@ namespace WolfArena.Net.Protocol
         /// The host's beacon (broadcast once a second, and the answer to a seek).
         public GDict Beacon() => new GDict
         {
-            ["lw"] = PROTOCOL, ["t"] = "host", ["id"] = Cloud.MyId, ["name"] = GV.Str(game.Profile["name"]),
+            ["lw"] = Proto, ["t"] = "host", ["id"] = Cloud.MyId, ["name"] = GV.Str(game.Profile["name"]),
             ["bundle"] = GV.Str(game.Profile["bundle"]), ["pk"] = Cloud.PkPem, ["port"] = ServerPort, ["nonce"] = Nonce,
         };
 
         /// A host's beacon from the network, checked: {} unless every field is right (the id is the hash of the key it
-        /// carries, the name is cleaned, the outfit known, the port a real one).
+        /// carries, the name is cleaned, the outfit known, the port a real one), of this phone's protocol (`mine`: the
+        /// Lan's Proto). Read quietly (ReadJson: the 21 Dec LAN fixes, main's read_json).
         /// [C#: static in Godot, reading the Game autoload: here `game` cleans the name.]
-        public static GDict ReadBeacon(byte[] pkt, GameState game)
+        public static GDict ReadBeacon(byte[] pkt, GameState game, long mine = PROTOCOL)
         {
             if (pkt == null || pkt.Length > MAX_DATAGRAM || pkt.Length == 0 || pkt[0] != 0x7B)
                 return new GDict();
-            if (!(GodotJson.ParseString(GStr.FromUtf8(pkt)) is GDict d))
-                return new GDict();
+            GDict d = ReadJson(pkt);
             // (a "t" that is no String and not null: Godot's != is a script error there; the beacon is not taken)
-            if (!Number(d.Get("lw")) || GV.Int(d["lw"]) != PROTOCOL || !(d.Get("t") is string t) || t != "host")
+            if (!Number(d.Get("lw")) || GV.Int(d["lw"]) != mine || !(d.Get("t") is string t) || t != "host")
                 return new GDict();
             foreach (string k in BeaconTexts)
             {
@@ -232,19 +239,132 @@ namespace WolfArena.Net.Protocol
 
         static readonly string[] BeaconTexts = { "id", "name", "bundle", "pk", "nonce" };
 
-        /// A guest's question "who hosts here?" (answered with the beacon, straight to the asker).
+        /// (seek_msg) JOIN's question "who hosts here?": this search's random number, never the player id (a host
+        /// answers with its beacon). The 21 Dec LAN fixes, as main's lan.gd; main's seek also says the game's version
+        /// ("v"), which this one does not yet.
+        public GDict SeekMsg() => new GDict { ["lw"] = Proto, ["t"] = "seek", ["n"] = SeekN };
+
+        /// (is_seek) A JOIN's question "who hosts here?" of this phone's protocol and not this phone's own (the random
+        /// number of its last JOIN): answered with the beacon, straight to the asker. The 21 Dec LAN fixes: main's
+        /// lan.gd, so a seek that names a player (the old shape: an id, no number) is not one.
         public bool IsSeek(byte[] pkt)
         {
             if (pkt == null || pkt.Length > 256 || pkt.Length == 0 || pkt[0] != 0x7B)
                 return false;
-            if (!(GodotJson.ParseString(GStr.FromUtf8(pkt)) is GDict d) || !Number(d.Get("lw")) || GV.Int(d["lw"]) != PROTOCOL)
+            GDict d = ReadJson(pkt);
+            return ProtocolOf(d) == Proto && Kind(d) == "seek" && d.Get("n") is string n && HexOk(n, 16) && n != SeekN;
+        }
+
+        // ---------------------------------------------------------------- reading the network quietly (main's lan.gd)
+
+        /// (read_json) A JSON object from the network, read without a sound: {} for anything else. Every message of this
+        /// game is plain ASCII (names are cleaned to A-Z, digits and a few signs; keys, ids, codes and versions are
+        /// ASCII), so bytes that are not (or a NUL) are dropped unread; what the parse would log about (NumbersTame: a
+        /// number too big to read, the escape \u0000) is dropped before it, and the parse itself logs nothing (a JSON
+        /// instance's parse: GodotJson.TryParse). A stranger's junk on the Wi-Fi so fills no log: a datagram of \u0000
+        /// escapes logged a line for each (229 for 1400 bytes) and stalled HOST and JOIN. The 21 Dec LAN fixes: main's
+        /// lan.gd (its read_json and _numbers_tame), for the beacon, the seek and both ends' pairing frames.
+        public static GDict ReadJson(byte[] b)
+        {
+            if (b == null)
+                return new GDict();
+            foreach (byte c in b)
+            {
+                if (c == 0 || c > 0x7F)
+                    return new GDict();          // (get_string_from_ascii's length or its UTF-8 size is not the bytes')
+            }
+            if (!NumbersTame(b))
+                return new GDict();
+            var text = new char[b.Length];
+            for (int i = 0; i < b.Length; i++)
+                text[i] = (char)b[i];
+            return GodotJson.TryParse(new string(text), out object data, out int _, out string _) && data is GDict d ? d : new GDict();
+        }
+
+        /// (_numbers_tame) Whether a JSON text (its ASCII bytes) holds nothing the parse logs about as it reads it: every
+        /// number outside the strings is at most 24 characters with an exponent of at most two digits (GodotNumbers warns
+        /// "Exponent too high" for 1e999 or a 600-digit number), and no string holds the escape \u0000 (GodotJson logs
+        /// "Unexpected NUL character" for each one). One pass from left to right, so a stranger's packet costs no more
+        /// than its length: a string runs to its closing quote (a backslash takes the next character with it, so an
+        /// escaped backslash before u0000 is plain text; one never closed runs to the end, and the parse refuses it); a
+        /// run of 0-9 + - . e E outside the strings is a number, and its exponent is what follows its first e, less the
+        /// signs right after that e.
+        public static bool NumbersTame(byte[] text)
+        {
+            bool inString = false, escaped = false;
+            int zeros = -1;                          // after a \u in a string: the 0s right after it (-1: not after one)
+            int run = 0;                             // the number being read: its characters so far
+            int exponent = -1;                       // its exponent's (-1: no e yet)
+            foreach (byte c in text)
+            {
+                if (inString)
+                {
+                    if (zeros >= 0)
+                    {
+                        zeros = c == 0x30 ? zeros + 1 : -1;      // 0
+                        if (zeros == 4)
+                            return false;                        // \u0000
+                    }
+                    if (escaped)
+                    {
+                        escaped = false;
+                        if (c == 0x75)                           // u
+                            zeros = 0;
+                    }
+                    else if (c == 0x5C)                          // \
+                        escaped = true;
+                    else if (c == 0x22)                          // "
+                        inString = false;
+                }
+                else if ((c >= 0x30 && c <= 0x39) || c == 0x2B || c == 0x2D || c == 0x2E || c == 0x45 || c == 0x65)   // 0-9 + - . E e
+                {
+                    run += 1;
+                    if (exponent < 0)
+                    {
+                        if (c == 0x45 || c == 0x65)
+                            exponent = 0;
+                    }
+                    else if (exponent > 0 || (c != 0x2B && c != 0x2D))
+                        exponent += 1;
+                    if (run > 24 || exponent > 2)
+                        return false;
+                }
+                else
+                {
+                    run = 0;
+                    exponent = -1;
+                    inString = c == 0x22;
+                }
+            }
+            return true;
+        }
+
+        /// (_kind) A message's kind, its "t" ("" when it has none or it is not text).
+        internal static string Kind(GDict d) => d.Get("t") is string t ? t : "";
+
+        /// (_protocol_of) The protocol a message says ("lw": a whole number from 1 up), -1 when it says none.
+        internal static long ProtocolOf(GDict d) => Whole(d.Get("lw"), 1.0, 9999.0) ? GV.Int(d["lw"]) : -1;
+
+        /// (_whole) A whole number from `lo` to `hi` (JSON numbers come as floats: one without a fraction counts).
+        internal static bool Whole(object v, double lo, double hi)
+        {
+            if (!Number(v))
                 return false;
-            // (null == "seek" is false and null != my_id true, as in Godot; another type than String: Godot's script
-            // error, the seek is not answered)
-            if (!(d.Get("t") is string t) || t != "seek")
+            double f = GV.Float(v);
+            return f == Math.Floor(f) && f >= lo && f <= hi;
+        }
+
+        /// (_hex_ok) Exactly `n` lower-case hex digits.
+        internal static bool HexOk(string s, int n)
+        {
+            if (GStr.Length(s) != n)
                 return false;
-            object id = d.Get("id");
-            return id == null || id is string s && s != Cloud.MyId;
+            foreach (char ch in s)
+            {
+                if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')))
+                    return false;
+            }
+            return true;
         }
 
         /// (_number) An int or a float, finite (what JSON gives a number as).

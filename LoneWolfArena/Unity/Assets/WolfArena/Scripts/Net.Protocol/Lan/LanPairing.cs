@@ -70,7 +70,7 @@ namespace WolfArena.Net.Protocol
             string text = PairText(Cloud.MyId, hostId, box, nonce, name, bundle);
             var msg = new GDict
             {
-                ["lw"] = PROTOCOL, ["t"] = "pair", ["id"] = Cloud.MyId, ["name"] = name, ["bundle"] = bundle,
+                ["lw"] = Proto, ["t"] = "pair", ["id"] = Cloud.MyId, ["name"] = name, ["bundle"] = bundle,
                 ["pk"] = Cloud.PkPem, ["box"] = box, ["nonce"] = nonce,
                 ["tag"] = GStr.HexEncode(GCrypto.HmacDigest(HashType.Sha256, pkey, GStr.Utf8(text))),
                 ["sig"] = Cloud.Sign(text),
@@ -88,7 +88,7 @@ namespace WolfArena.Net.Protocol
                     return Refused("bad");
             }
             string id = (string)d["id"];
-            if (!Number(d.Get("lw")) || GV.Int(d["lw"]) != PROTOCOL || !(d.Get("t") is string t) || t != "pair" || id == Cloud.MyId
+            if (!Number(d.Get("lw")) || GV.Int(d["lw"]) != Proto || !(d.Get("t") is string t) || t != "pair" || id == Cloud.MyId
                 || id != GStr.Left(GStr.Sha256Text((string)d["pk"]), 32))
                 return Refused("bad");
             if (Role != "host" || Cloud.Room != "" || Cloud.InSession)
@@ -126,6 +126,14 @@ namespace WolfArena.Net.Protocol
         }
 
         static readonly string[] PairTexts = { "id", "name", "bundle", "pk", "box", "nonce", "tag", "sig" };
+
+        /// (_poll_server's read of a pairing frame) The host's answer to a pairing message's bytes: CheckPair's, read
+        /// quietly (ReadJson), "bad" when they are no JSON object of this game. The 21 Dec LAN fixes, as main's lan.gd.
+        internal GDict CheckPairFrame(byte[] frame)
+        {
+            GDict d = ReadJson(frame);
+            return !d.IsEmpty() ? CheckPair(d) : Refused("bad");
+        }
 
         static GDict Refused(string why) => new GDict { ["ok"] = false, ["why"] = why };
 

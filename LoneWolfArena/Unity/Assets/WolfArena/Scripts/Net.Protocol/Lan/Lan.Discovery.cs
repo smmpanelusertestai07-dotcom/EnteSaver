@@ -19,6 +19,7 @@
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
+using WolfArena.Core.Crypto;
 
 namespace WolfArena.Net.Protocol
 {
@@ -92,6 +93,7 @@ namespace WolfArena.Net.Protocol
             Role = "join";
             Hosts.Clear();
             hostIds.Clear();
+            SeekN = GStr.HexEncode(GCrypto.GenerateRandomBytes(8));     // (new for each JOIN: nothing ties two searches)
             BeaconT = 0.0;
             lookSinceMs = clock.TicksMs;
             return true;
@@ -242,7 +244,7 @@ namespace WolfArena.Net.Protocol
                 }
                 else if (Role == "join")
                 {
-                    GDict b = ReadBeacon(pkt, game);
+                    GDict b = ReadBeacon(pkt, game, Proto);
                     if (b.IsEmpty() || (string)b["id"] == Cloud.MyId || game.IsBlocked((string)b["id"]))
                         continue;
                     string id = (string)b["id"];
@@ -266,7 +268,7 @@ namespace WolfArena.Net.Protocol
                 if (Role == "host" && Tcp == null)
                     SendDatagram(Beacon(), beacon: true);
                 else if (Role == "join")
-                    SendDatagram(new GDict { ["lw"] = PROTOCOL, ["t"] = "seek", ["id"] = Cloud.MyId });
+                    SendDatagram(SeekMsg());
             }
             if (Role == "join" && Hosts.Count > 0)
             {

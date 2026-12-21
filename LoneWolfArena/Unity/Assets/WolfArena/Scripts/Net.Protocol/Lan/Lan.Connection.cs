@@ -125,8 +125,7 @@ namespace WolfArena.Net.Protocol
                     keep.Add(c);
                     continue;
                 }
-                object v = GodotJson.ParseString(GStr.FromUtf8(Slice(rx, 2, 2 + size)));
-                GDict r = v is GDict d ? CheckPair(d) : Refused("bad");
+                GDict r = CheckPairFrame(Slice(rx, 2, 2 + size));     // (read quietly: the 21 Dec LAN fixes, main's read_json)
                 if (!GV.Truthy(r["ok"]) || Cloud.Room != "")
                 {
                     FrameTo(tcp, new GDict { ["t"] = "no", ["why"] = GV.Str(r.Get("why", "busy")) });
@@ -234,8 +233,7 @@ namespace WolfArena.Net.Protocol
             }
             if (Cloud.IsHost || f[0] != 0x7B)
                 return;
-            if (!(GodotJson.ParseString(GStr.FromUtf8(f)) is GDict v))
-                return;
+            GDict v = ReadJson(f);                   // (read quietly: the 21 Dec LAN fixes, main's read_json)
             object t = v.Get("t");
             if (!(t is string kind))
                 return;                      // (null is neither; another type: Godot's == with a String stops _on_frame)

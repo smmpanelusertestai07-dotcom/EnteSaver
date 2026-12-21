@@ -7,8 +7,12 @@
 // (Goldens/Crypto, key1 the host's, key2 the guest's) stand in, which changes nothing the checks look at.
 // Then what only the port has: the packets whose "t" or "id" Godot's == stops on (a script error there, a type check
 // here), the identity taken from the online Cloud, the node's _ready, the frame's length bytes, the waits.
+// The 21 Dec LAN fixes: lan_unit_check.gd's checks at main a685a805 of what the port took from that main: a JOIN's
+// question of main's shape (a random number, never the player id: S6b's odd seeks) and what comes from the network read
+// without a sound (_quiet, _unclosed, _nul_flood; the log the port's GodotLog writes to is the test's).
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
@@ -147,14 +151,50 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(Lan.ReadBeacon(GStr.Utf8("[1, 2]"), game).Count, Is.EqualTo(0), "an array");
         }
 
+        /// A JOIN's question of main's shape (lan.gd seek_msg: the 21 Dec LAN fixes) with the number `n`.
+        static GDict Seek(object n) => new GDict { ["lw"] = Lan.PROTOCOL, ["t"] = "seek", ["n"] = n };
+
+        const string SOME_N = "0123456789abcdef";
+
         [Test]
         public void AGuestsQuestionIsAnsweredNotThisPhonesOwnOrAnotherProtocols()
         {
+            // main's S6b: a JOIN's question is {lw, t "seek", n: 16 lower-case hex digits, made for each JOIN}; this
+            // phone's own (the number of its last JOIN) and one of another shape are not answered
             Lan h = Host();
-            Assert.That(h.IsSeek(Bytes(new GDict { ["lw"] = Lan.PROTOCOL, ["t"] = "seek", ["id"] = "someone" })), Is.True);
-            Assert.That(h.IsSeek(Bytes(new GDict { ["lw"] = Lan.PROTOCOL, ["t"] = "seek", ["id"] = h.Cloud.MyId })), Is.False, "its own");
-            Assert.That(h.IsSeek(Bytes(new GDict { ["lw"] = 1L, ["t"] = "seek", ["id"] = "someone" })), Is.False, "another protocol");
+            Assert.That(h.IsSeek(Bytes(Seek(SOME_N))), Is.True);
+            h.SeekN = SOME_N;
+            Assert.That(h.IsSeek(Bytes(Seek(SOME_N))), Is.False, "its own");
+            Assert.That(h.IsSeek(Bytes(Seek("fedcba0123456789"))), Is.True, "another phone's");
+            h.SeekN = "";
+            var odd = new Dictionary<string, GDict>
+            {
+                ["the old shape (an id, no number)"] = new GDict { ["lw"] = Lan.PROTOCOL, ["t"] = "seek", ["id"] = "someone" },
+                ["a number in capitals"] = Seek("0123456789ABCDEF"),
+                ["a short number"] = Seek("0123"),
+                ["a number that is not text"] = Seek(12345L),
+                ["a kind that is a number"] = new GDict { ["lw"] = Lan.PROTOCOL, ["t"] = 5L, ["n"] = SOME_N },
+                ["another protocol"] = new GDict { ["lw"] = 1L, ["t"] = "seek", ["n"] = SOME_N },
+                ["Godot's protocol (main's 4)"] = new GDict { ["lw"] = 4L, ["t"] = "seek", ["n"] = SOME_N },
+            };
+            foreach (var what in odd)
+                Assert.That(h.IsSeek(Bytes(what.Value)), Is.False, "a question with " + what.Key + " is not answered");
             Assert.That(h.IsSeek(new byte[] { 0x7B }), Is.False, "a lone brace");
+            Assert.That(h.IsSeek(GStr.Utf8("{\"pad\":\"" + new string('x', 300) + "\"}")), Is.False, "an oversized question");
+        }
+
+        [Test]
+        public void TheProtocolIsTheUnityGamesOwn()
+        {
+            // The 21 Dec LAN fixes: 100, the Unity game's first, in every discovery and pairing message. lan.gd keeps the
+            // Godot game's numbers below 100 ("the Unity game's start at 100, so the two engines never pair"), so a Unity
+            // phone and a Godot phone never pair (LanGoldenTests TheProtocolIsTheUnityGamesOwnAboveEveryGodotOne).
+            Assert.That(Lan.PROTOCOL, Is.EqualTo(100));
+            Lan h = Host(), g = Guest();
+            Assert.That(h.Proto, Is.EqualTo(100));
+            Assert.That(h.Beacon()["lw"], Is.EqualTo(100), "the beacon");
+            Assert.That(g.SeekMsg()["lw"], Is.EqualTo(100), "the seek");
+            Assert.That(Msg(g.PairMessage(Listed(h), h.Code))["lw"], Is.EqualTo(100), "the pairing message");
         }
 
         [Test]
@@ -320,8 +360,8 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         [Test]
         public void ADatagramWhoseTypeIsNoTextIsNotTaken()
         {
-            // (Godot: == or != between such a value and a String is a script error, which stops read_beacon, is_seek and
-            // check_pair: nothing is taken or answered)
+            // (Godot at the pin: == or != between such a value and a String is a script error, which stops read_beacon,
+            // is_seek and check_pair: nothing is taken or answered; main's is_seek checks the types, as the port)
             Lan h = Host(), g = Guest();
             GDict listed = Listed(h);
             GDict msg = Msg(g.PairMessage(listed, h.Code));
@@ -330,19 +370,209 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 GDict beacon = h.Beacon();
                 beacon["t"] = t;
                 Assert.That(Lan.ReadBeacon(Bytes(beacon), game).Count, Is.EqualTo(0), "a beacon whose t is " + GodotJson.Stringify(t));
-                Assert.That(h.IsSeek(Bytes(new GDict { ["lw"] = Lan.PROTOCOL, ["t"] = t })), Is.False, "a seek whose t is " + GodotJson.Stringify(t));
+                Assert.That(h.IsSeek(Bytes(new GDict { ["lw"] = Lan.PROTOCOL, ["t"] = t, ["n"] = SOME_N })), Is.False, "a seek whose t is " + GodotJson.Stringify(t));
                 GDict d = msg.Duplicate();
                 d["t"] = t;
                 Assert.That(h.CheckPair(d).Get("why"), Is.EqualTo("bad"), "a pairing message whose t is " + GodotJson.Stringify(t));
-                Assert.That(h.IsSeek(Bytes(new GDict { ["lw"] = Lan.PROTOCOL, ["t"] = "seek", ["id"] = t })), Is.False, "a seek whose id is " + GodotJson.Stringify(t));
+                Assert.That(h.IsSeek(Bytes(Seek(t))), Is.False, "a seek whose number is " + GodotJson.Stringify(t));
             }
-            Assert.That(h.IsSeek(Bytes(new GDict { ["lw"] = Lan.PROTOCOL, ["t"] = "seek" })), Is.True, "a seek without an id (null != my_id)");
+            Assert.That(h.IsSeek(Bytes(Seek(SOME_N))), Is.True, "a seek with its number");
+            Assert.That(h.IsSeek(Bytes(new GDict { ["lw"] = Lan.PROTOCOL, ["t"] = "seek" })), Is.False,
+                "a seek without a number (main's is_seek; the pin's took one without an id)");
             Assert.That(Lan.ReadBeacon(null, game).Count, Is.EqualTo(0));
             Assert.That(Lan.ReadBeacon(Array.Empty<byte>(), game).Count, Is.EqualTo(0));
             Assert.That(h.IsSeek(null), Is.False);
             Assert.That(h.IsSeek(Array.Empty<byte>()), Is.False);
             Assert.That(h.CheckPair(new GDict()).Get("why"), Is.EqualTo("bad"));
             Assert.That(h.Tries, Is.EqualTo(0), "none of them counted as a wrong code");
+        }
+
+        // ---------------------------------------------------------------- _quiet, _unclosed, _nul_flood (main a685a805)
+
+        /// A log the port's GodotLog writes to (Services' ILog: what the engine would print).
+        RecordingLog Heard()
+        {
+            var heard = new RecordingLog();
+            Services.Register<ILog>(heard);
+            return heard;
+        }
+
+        /// `text` `n` times (String.repeat).
+        static string Times(string text, int n)
+        {
+            var sb = new System.Text.StringBuilder(text.Length * n);
+            for (int i = 0; i < n; i++)
+                sb.Append(text);
+            return sb.ToString();
+        }
+
+        /// The best of five times of `read`, in microseconds.
+        static long BestUs(Action read)
+        {
+            long best = long.MaxValue;
+            for (int i = 0; i < 5; i++)
+            {
+                var sw = Stopwatch.StartNew();
+                read();
+                sw.Stop();
+                best = Math.Min(best, sw.Elapsed.Ticks / 10);
+            }
+            return best;
+        }
+
+        [Test]
+        public void JunkFromTheNetworkLogsNothingAndIsNotTaken()
+        {
+            // main's S4 (_quiet): a stranger on the Wi-Fi cannot fill the log, and none of it is taken
+            Lan h = Host();
+            string beacon = GodotJson.Stringify(h.Beacon());
+            string proto = GV.Str(Lan.PROTOCOL);
+            var unreadable = new List<byte[]>
+            {
+                new byte[] { 0x7B, 0xFF, 0xFE, 0x22, 0xC3, 0xA9, 0x7D },                                // not UTF-8
+                GStr.Utf8(beacon.Replace("\"t\":\"host\"", "\"t\":\"h\u00f6st\"")),                  // good UTF-8, not ASCII
+                new byte[] { 0x7B, 0x22, 0x74, 0x00, 0x22, 0x7D },                                      // a NUL
+                GStr.Utf8("{junk"),
+                GStr.Utf8(new string('[', 3000) + new string(']', 3000)),
+                GStr.Utf8("{\"lw\":1e999,\"t\":\"host\"}"),                     // the engine warns of such numbers as it reads them
+                GStr.Utf8("{\"lw\":-1e-999,\"t\":\"seek\"}"),
+                GStr.Utf8("{\"lw\":1" + new string('0', 600) + ",\"t\":\"seek\"}"),
+                new byte[] { 0x7B },
+                // the escape \u0000: the engine prints a line for each one it reads (a value, a key, at any depth)
+                GStr.Utf8("{\"lw\":" + proto + ",\"t\":\"seek\",\"n\":\"" + SOME_N + "\",\"v\":\"\\u0000\"}"),   // a seek otherwise right
+                GStr.Utf8("{\"lw\":" + proto + ",\"t\":\"seek\",\"n\":\"" + Times("\\u0000", 38) + "\"}"),  // as long as a seek may be
+                GStr.Utf8(beacon.Replace("\"t\":\"host\"", "\"t\":\"host\",\"x\":\"\\u0000\"")),            // a beacon otherwise right
+                GStr.Utf8("{\"\\u0000\":1}"),
+                GStr.Utf8(new string('[', 500) + "\"\\u0000\"" + new string(']', 500)),
+            };
+            // JSON (or nearly) that is no message of this game: nothing of it is taken
+            var odd = new List<byte[]>
+            {
+                GStr.Utf8(Times("{\"a\":", 600) + "1" + new string('}', 600)),
+                GStr.Utf8("{\"t\":\"\\ud800\"}"),
+                GStr.Utf8("{\"t\":\"\\x\"}"),
+                GStr.Utf8("{\"lw\":" + proto + ",\"t\":7,\"n\":[1,{\"x\":null}]}"),
+                GStr.Utf8("{\"lw\":" + proto + ",\"t\":\"pair\",\"id\":5,\"caps\":{}}"),
+            };
+            Assert.That(Lan.ReadBeacon(GStr.Utf8(beacon), game).Count, Is.GreaterThan(0), "(the beacon they are made from is taken)");
+            RecordingLog heard = Heard();
+            var junk = new List<byte[]>(unreadable);
+            junk.AddRange(odd);
+            var taken = new List<int>();
+            for (int i = 0; i < junk.Count; i++)
+            {
+                byte[] pkt = junk[i];
+                if (Lan.ReadBeacon(pkt, game).Count > 0 || h.IsSeek(pkt) || GV.Truthy(h.CheckPairFrame(pkt).Get("ok", false)))
+                    taken.Add(i);
+            }
+            var read = new List<int>();
+            for (int i = 0; i < unreadable.Count; i++)
+            {
+                if (Lan.ReadJson(unreadable[i]).Count > 0)
+                    read.Add(i);
+            }
+            // near the escape \u0000 but not it: an escaped backslash before u0000 (text), other \u escapes, a surrogate
+            // pair; each one reads, without a sound
+            GDict near = Lan.ReadJson(GStr.Utf8("{\"a\":\"\\\\u0000\",\"b\":\"\\u0001\\u0010\\u0100\\u1000\",\"c\":\"u0000\\u0041\\ud83d\\ude00\","
+                + "\"d\":\"\\\\\\\\u0000\"}"));
+            Assert.That(heard.Lines, Is.Empty, "junk from the network logs nothing");
+            Assert.That(taken, Is.Empty, "and is not taken");
+            Assert.That(read, Is.Empty, "and the unreadable is not read");
+            GodotJson.ParseString("{junk");
+            Assert.That(heard.Lines.Count, Is.EqualTo(1), "(a parse that logs is heard: the log's own control)");
+            Assert.That(Lan.ReadJson(GStr.Utf8("{\"lw\":4,\"n\":\"1e999\",\"t\":\"seek\"}")).Get("n"), Is.EqualTo("1e999"),
+                "a string with any digits still reads");
+            Assert.That(Lan.ReadJson(GStr.Utf8("{\"a\":-12.5e+10,\"b\":\"0123456789012345678901234567890123\"}")).Count, Is.EqualTo(2),
+                "plain numbers still read");
+            Assert.That(near.Get("a"), Is.EqualTo("\\u0000"), "an escaped backslash before u0000 is text");
+            Assert.That(near.Get("d"), Is.EqualTo("\\\\u0000"));
+            Assert.That(near.Get("c"), Is.EqualTo("u0000A" + char.ConvertFromUtf32(0x1F600)));
+            Assert.That(near.Get("b"), Is.EqualTo("\u0001\u0010\u0100\u1000"));
+            Assert.That(near.Count, Is.EqualTo(4), GodotJson.Stringify(near));
+        }
+
+        [Test]
+        public void AFrameWhoseStringNeverClosesIsDroppedQuietlyAndFast()
+        {
+            // main's _unclosed: a frame as long as a pairing frame may be, its string never closed and full of escaped
+            // quotes, is dropped without a sound and as fast as the same frame with its string closed
+            byte[] unclosed = GStr.Utf8("{\"" + Times("\\\"", 2047));
+            byte[] closed = GStr.Utf8("{\"" + Times("\\\"", 2045) + "\":1}");
+            Assert.That(unclosed.Length, Is.EqualTo(Cloud.MAX_MESSAGE));
+            Assert.That(closed.Length, Is.EqualTo(Cloud.MAX_MESSAGE));
+            RecordingLog heard = Heard();
+            bool dropped = true, read = true;
+            long slow = BestUs(() => dropped = Lan.ReadJson(unclosed).IsEmpty() && dropped);
+            long fast = BestUs(() => read = Lan.ReadJson(closed).Count == 1 && read);
+            Assert.That(dropped, Is.True, "the frame whose string never closes is dropped");
+            Assert.That(read, Is.True, "the same one closed reads");
+            Assert.That(heard.Lines, Is.Empty, "without a sound");
+            Assert.That(slow, Is.LessThanOrEqualTo(8 * fast + 2000), "as fast as the closed one (" + slow + " us, closed " + fast + " us)");
+        }
+
+        [Test]
+        public void TheNumberCheckAnswersAsMains()
+        {
+            // main's _unclosed: digits in a string are no number, an escaped quote ends no string, an escaped backslash
+            // before a quote does, the signs right after an e are not its digits, a number has at most 24 characters and
+            // two exponent digits; the escape \u0000 is dropped wherever a string holds it (a key too), an escaped
+            // backslash before u0000 is text, and a \u cut short or a backslash outside a string is left to the parse
+            var answers = new Dictionary<string, bool>
+            {
+                ["{\"lw\":4,\"t\":\"seek\",\"n\":\"1e999\"}"] = true,
+                ["{\"lw\":1e999}"] = false,
+                ["{\"a\":\"x\\\",1e999\"}"] = true,
+                ["{\"a\":\"x\\\\\",\"b\":1e999}"] = false,
+                ["{\"a\":-12.5e+10,\"b\":1E-02,\"c\":1e+-+99}"] = true,
+                ["{\"a\":1e+100}"] = false,
+                ["{\"a\":1e5e5}"] = false,
+                ["{\"a\":" + new string('1', 24) + "}"] = true,
+                ["{\"a\":" + new string('1', 25) + "}"] = false,
+                ["{\"a\":true,\"b\":false,\"c\":null}"] = true,
+                ["{\"a\":\"\\u0000\"}"] = false,
+                ["{\"\\u0000\":1}"] = false,
+                ["{\"a\":\"x\\u00000\"}"] = false,
+                ["{\"a\":\"\\\\\\u0000\"}"] = false,
+                ["{\"a\":\"\\\\u0000\"}"] = true,
+                ["{\"a\":\"u0000\",\"b\":\"\\u0001\\u0010\\u0100\\u1000\\ud800\"}"] = true,
+                ["{\"a\":\"\\u000\"}"] = true,
+                ["{\"a\":1}\\u0000"] = true,
+            };
+            var wrong = new List<string>();
+            foreach (var a in answers)
+            {
+                if (Lan.NumbersTame(GStr.Utf8(a.Key)) != a.Value)
+                    wrong.Add(a.Key);
+            }
+            Assert.That(wrong, Is.Empty);
+        }
+
+        [Test]
+        public void ADatagramFullOfNulEscapesIsDroppedQuietlyAndFast()
+        {
+            // main's _nul_flood: a datagram as long as a beacon may be, full of the escape \u0000 (the engine prints a
+            // line for each: 232 for this one), is dropped without a sound before the parse, about as fast as the same
+            // datagram with \u0041 (A) in place of each escape, which reads
+            byte[] flood = GStr.Utf8("{\"t\":\"" + Times("\\u0000", 232) + "\"}");
+            byte[] plain = GStr.Utf8("{\"t\":\"" + Times("\\u0041", 232) + "\"}");
+            Assert.That(flood.Length, Is.EqualTo(Lan.MAX_DATAGRAM));
+            Assert.That(plain.Length, Is.EqualTo(Lan.MAX_DATAGRAM));
+            Lan h = Host(), g = Guest();
+            RecordingLog heard = Heard();
+            bool dropped = true, read = true;
+            long slow = BestUs(() => dropped = Lan.ReadJson(flood).IsEmpty() && dropped);
+            long fast = BestUs(() => read = GV.Str(Lan.ReadJson(plain).Get("t")) == new string('A', 232) && read);
+            dropped = Lan.ReadBeacon(flood, game).IsEmpty() && !h.IsSeek(flood) && !GV.Truthy(h.CheckPairFrame(flood)["ok"]) && dropped;
+            // (and as the host's answer on a guest's connection: _on_frame reads it quietly too, and takes no "ok")
+            g.OnFrame(flood);
+            g.OnFrame(GStr.Utf8("{\"t\":\"ok\",\"x\":\"\\u0000\"}"));
+            Assert.That(g.Ok, Is.False, "a guest takes no answer of them");
+            g.OnFrame(GStr.Utf8("{\"t\":\"ok\"}"));
+            Assert.That(g.Ok, Is.True, "(the same answer without the escape is taken)");
+            Assert.That(dropped, Is.True, "the datagram of \\u0000 escapes is dropped");
+            Assert.That(read, Is.True, "the one of \\u0041 reads");
+            Assert.That(heard.Lines, Is.Empty, "without a sound");
+            Assert.That(slow, Is.LessThanOrEqualTo(8 * fast + 2000), "as fast as the plain one (" + slow + " us, that one " + fast + " us)");
         }
 
         [Test]

@@ -610,6 +610,50 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         }
 
         [Test]
+        public void TheSeekCarriesANewRandomNumberForEachJoinNeverThePlayerId()
+        {
+            // The 21 Dec LAN fixes (main's lan.gd seek_msg, lan_unit_check.gd S6b): what JOIN puts on the network is
+            // {lw, t "seek", n}, n 16 lower-case hex digits made for each JOIN, never the player id; the host answers it,
+            // the phone that asked does not take its own.
+            TwoPhones();
+            Assert.That(host.Host(), Is.True);
+            Frame(host);
+            var numbers = new List<string>();
+            for (int join = 0; join < 2; join++)
+            {
+                Assert.That(guest.Seek(), Is.True, "JOIN");
+                Frame(guest);
+                var seeks = new List<byte[]>();
+                foreach (FakeUdp.Packet p in ((FakeUdp)host.Udp).Inbox)
+                {
+                    if (p.Ip == GuestIp)
+                        seeks.Add(p.Data);
+                }
+                Assert.That(seeks.Count, Is.EqualTo(2), "one seek per broadcast address reached the host");
+                byte[] pkt = seeks[0];
+                Assert.That(seeks[1], Is.EqualTo(pkt), "the same question to each");
+                GDict d = Lan.ReadJson(pkt);
+                var keys = d.Keys();
+                keys.Sort(StringComparer.Ordinal);
+                Assert.That(keys, Is.EqualTo(new[] { "lw", "n", "t" }), GStr.FromUtf8(pkt));
+                Assert.That(GV.Int(d["lw"]), Is.EqualTo(Lan.PROTOCOL));
+                Assert.That(d["t"], Is.EqualTo("seek"));
+                string n = GV.Str(d["n"]);
+                Assert.That(Lan.HexOk(n, 16), Is.True, "16 lower-case hex digits: " + n);
+                Assert.That(GStr.FromUtf8(pkt), Does.Not.Contain(guest.Cloud.MyId), "never the player id");
+                Assert.That(host.IsSeek(pkt), Is.True, "the host answers it");
+                Assert.That(guest.IsSeek(pkt), Is.False, "the phone that asked does not take its own");
+                numbers.Add(n);
+                Frame(host);
+                Frame(guest);
+                Assert.That(guest.Hosts.Has(host.Cloud.MyId), Is.True, "the answer lists the host");
+                guest.Stop();
+                Frame(host);
+            }
+            Assert.That(numbers[1], Is.Not.EqualTo(numbers[0]), "a new number for each JOIN: nothing ties two searches");
+        }
+
+        [Test]
         public void AGuestWithoutTheDiscoveryPortFindsHostsByAsking()
         {
             TwoPhones();
