@@ -170,7 +170,10 @@ MONEY SAFETY); this file is the list and the order.
   rule has no switch. TranzUPI is told a random word of each order as its remark, no longer the
   player's account id. The INBOX's calls exist but answer 404 "off" (notes is off), and GET
   /v1/lobby is as before; each new challenge keeps the app that made it ("unity" from the Unity
-  game, else "godot"). A signed call whose time is more than 12 hours past the later of the
+  game, else "godot"). A match ticket, or a paid room's create or join, may carry the game's
+  integrity report: it is never stored, and with match_integrity_refuse off nothing is refused
+  for it. The round-trip table of 0020 stays empty: only wa-match writes it, and only while
+  net_stats is on. A signed call whose time is more than 12 hours past the later of the
   server's clock and the account's last call is refused, 409 "clock" (design/SERVER.txt AUTH): a
   phone whose clock runs more than 12 hours fast sees SERVER NOT REACHABLE until its clock is
   right.
