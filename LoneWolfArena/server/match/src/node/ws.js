@@ -6,13 +6,17 @@
 //
 // Bounded per socket: a message of at most MAX_MESSAGE bytes in at most MAX_FRAMES frames is read
 // (more closes it with 1009; the room's own limits are far below: LIMITS; a phone sends every
-// message in one frame), and at most MAX_BUFFERED bytes wait to go out to a phone that does not
-// read (more and the socket is dropped; the phone comes back: RECONNECT).
+// message in one frame), at most MAX_PINGS_PER_S pings in any one second are answered (one more
+// closes it with 1008: a ping costs a pong on the one thread every room runs on, and the room's
+// message bucket never sees it; a phone's keep-alive pings are seconds apart), and at most
+// MAX_BUFFERED bytes wait to go out to a phone that does not read (more and the socket is dropped;
+// the phone comes back: RECONNECT).
 import { createHash } from 'node:crypto';
 
 export const WS = {
   MAX_MESSAGE: 4096,            // bytes of one message from a phone (all its fragments), at most
   MAX_FRAMES: 16,               // frames of one message (its first and its continuations), at most
+  MAX_PINGS_PER_S: 8,           // pings answered in one second (from its first ping), at most
   MAX_BUFFERED: 512 * 1024,     // bytes waiting to go out to one phone, at most
   CLOSE_MS: 3000,               // a closing socket is cut after this, answered or not
 };
@@ -67,6 +71,8 @@ export class ServerSocket {
     this.done = false;
     this.buf = null;                // bytes come in and not read yet
     this.frag = null;               // a message in fragments: {text, parts (its frames), len}
+    this.pingAt = 0;                // the pings' second: when its first ping came (ms) ..
+    this.pings = 0;                 // .. and the pings since
     this.timer = null;
     socket.setNoDelay(true);
     socket.on('data', (d) => this._data(d));
@@ -236,7 +242,15 @@ export class ServerSocket {
 
   _control(op, p) {
     if (op === 0x9) {
-      if (this.state === OPEN) this._write(0xa, p);    // ping: pong with its bytes
+      if (this.state !== OPEN) return;
+      // a ping: pong with its bytes, at most MAX_PINGS_PER_S in a second (a flood fails the socket)
+      const t = Date.now();
+      if (t - this.pingAt >= 1000 || t < this.pingAt) {
+        this.pingAt = t;
+        this.pings = 0;
+      }
+      if (++this.pings > (this.limits.MAX_PINGS_PER_S ?? WS.MAX_PINGS_PER_S)) return this._fail(1008);
+      this._write(0xa, p);
       return;
     }
     if (op === 0xa) return;                             // pong

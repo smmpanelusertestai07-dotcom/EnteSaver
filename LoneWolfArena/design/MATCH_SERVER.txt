@@ -1099,7 +1099,9 @@ HOSTS AND STORAGE (free first)
   - SIGTERM or SIGINT: every room saved as it is at that moment, every phone told to come back
     (close 1012), the file closed. A new process within 60 s goes on with the round that was going.
   - its limits: a message of at most 4 KB in at most 16 frames (a phone sends each in one; more
-    closes the socket with 1009; the room's own limits are lower: LIMITS), at most 512 KB waiting to go out to a phone that does not read (more drops
+    closes the socket with 1009; the room's own limits are lower: LIMITS), at most 8 pings answered
+    in a second (one more closes the socket with 1008: pings never reach the room's bucket), at most
+    512 KB waiting to go out to a phone that does not read (more drops
     the socket: it comes back, RECONNECT); per address 256 sockets at once and 20 new ones a second
     (200 at once), an IPv6 address counted by its /64; 8,192 sockets in all; an HTTP request's
     headers within 10 s and all of it within 15 s. Behind a proxy on the same machine or a private
