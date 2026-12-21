@@ -32,7 +32,8 @@ namespace WolfArena.Net.Protocol.Tests
         Dictionary<string, byte[]> written;
         GDict expected;
         /// net_identity.key.txt is never in the repository (Unity/.gitignore): without it the run makes one key, as a
-        /// first run of the Godot game does, and expects its sha, id and public text (Cloud.UseKey's rule).
+        /// first run of the Godot game does, and expects its sha, id and public text (Cloud.UseKey's rule). Null while
+        /// the file is there (Phone() forgets a key made before it came, in the same Editor domain).
         static CryptoKey madeKey;
         FakeClock clock;
         RecordingLog log;
@@ -178,6 +179,8 @@ namespace WolfArena.Net.Protocol.Tests
                 madeKey ??= GCrypto.GenerateRsa(2048);
                 phone["user://net_identity.key"] = Encoding.UTF8.GetBytes(madeKey.SaveToString());   // (CryptoKey.save's bytes)
             }
+            else
+                madeKey = null;                 // (the file is there: phone.json's own sha, id and key are expected)
             return phone;
         }
 
