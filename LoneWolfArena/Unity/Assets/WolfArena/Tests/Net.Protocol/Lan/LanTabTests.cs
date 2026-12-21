@@ -236,7 +236,9 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         [Test]
         public void TheTextsAreLobbyLansOwn()
         {
-            Assert.That(LanTexts.GUIDE, Is.EqualTo("One phone: turn on hotspot. Other phone: join it. Mobile data can stay off. (Both on the same Wi-Fi works too.)"));
+            Assert.That(LanTexts.GUIDE, Is.EqualTo("One phone: turn on hotspot. Other phone: join it and TURN MOBILE DATA OFF. VPN off on both. "
+                + "Keep the phone's microphone access on and allow the mic in SETTINGS > SOUND > VOICE CHAT > Mic test "
+                + "before a match. (The same Wi-Fi works too.)"));
             Assert.That(LanTexts.CodeLine("0427"), Is.EqualTo("CODE  0427"));
             Assert.That(LanTexts.CodeLine(""), Is.EqualTo("CODE  ----"), "before the code is made");
             Assert.That(LanTexts.Tell("NORTH WOLF"), Is.EqualTo("Tell the other player this code. They tap JOIN, pick NORTH WOLF and type it."));
@@ -245,13 +247,28 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(LanTexts.CodeDigits(), Is.EqualTo("THE CODE HAS 4 DIGITS"));
             Assert.That(LanTexts.PairFailed("code"), Is.EqualTo("WRONG CODE: ASK FOR IT AGAIN"));
             Assert.That(LanTexts.PairFailed("busy"), Is.EqualTo("THAT GAME IS BUSY"));
-            Assert.That(LanTexts.PairFailed("gone"), Is.EqualTo("THE OTHER PHONE WENT AWAY"));
-            Assert.That(LanTexts.PairFailed("bad"), Is.EqualTo("THE OTHER PHONE WENT AWAY"), "anything else");
-            Assert.That(LanTexts.InviteFailed("NORTH WOLF"), Is.EqualTo("NORTH WOLF COULD NOT BE REACHED"));
+            Assert.That(LanTexts.PairFailed("gone"), Is.EqualTo("THE OTHER PHONE WENT AWAY - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"));
+            Assert.That(LanTexts.PairFailed("bad"), Is.EqualTo("THE OTHER PHONE WENT AWAY - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"), "anything else");
+            Assert.That(LanTexts.InviteFailed("NORTH WOLF"), Is.EqualTo("NORTH WOLF COULD NOT BE REACHED - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"));
+            Assert.That(LanTexts.COULD_NOT_CONNECT, Is.EqualTo("COULD NOT CONNECT - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"));
             Assert.That(LanTexts.Ended("left"), Is.EqualTo("THE OTHER PLAYER LEFT"));
             Assert.That(LanTexts.Ended("connection lost"), Is.EqualTo("CONNECTION LOST"));
             Assert.That(LanTexts.Connecting("NORTH WOLF"), Is.EqualTo("CONNECTING TO NORTH WOLF..."));
             Assert.That(LanTexts.Joining("SOUTH WOLF"), Is.EqualTo("SOUTH WOLF IS JOINING..."));
+        }
+
+        [Test]
+        public void TheNotesOfAConnectionThatFailedNameTheSettingsTheGuideNames()
+        {
+            // The 21 Dec LAN fixes: on a hotspot without internet a joining phone with mobile data (or a VPN) on sends
+            // its connection elsewhere. The guide says so, and so does each note of a JOIN that did not get through.
+            Assert.That(LanTexts.GUIDE, Does.Contain("TURN MOBILE DATA OFF").And.Contain("VPN off on both"));
+            Assert.That(LanTexts.RETRY_HINT, Is.EqualTo(" - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"));
+            foreach (string note in new[] { LanTexts.COULD_NOT_CONNECT, LanTexts.PairFailed("gone"), LanTexts.InviteFailed("NORTH WOLF") })
+                Assert.That(note, Does.EndWith(LanTexts.RETRY_HINT), note);
+            // A note that is no connection problem says only its own.
+            foreach (string note in new[] { LanTexts.WRONG_CODE, LanTexts.BUSY, LanTexts.GAME_GONE, LanTexts.CodeDigits(), LanTexts.Ended("left") })
+                Assert.That(note, Does.Not.Contain("MOBILE DATA"), note);
         }
 
         [Test]
@@ -327,7 +344,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             guest.Tab.ConnectTo("123");
             Assert.That(guest.Tab.Note, Is.EqualTo("THE CODE HAS 4 DIGITS"));
             guest.Tab.ConnectTo("12a4");
-            Assert.That(guest.Tab.Note, Is.EqualTo("COULD NOT CONNECT: TRY AGAIN"), "join() refused it, the host still listed");
+            Assert.That(guest.Tab.Note, Is.EqualTo("COULD NOT CONNECT - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"), "join() refused it, the host still listed");
             guest.Tab.Pick("0123456789abcdef");
             Assert.That(guest.Tab.Note, Is.EqualTo(""), "a tap on a host clears the note");
             guest.Tab.ConnectTo(host.Lan.Code);
@@ -349,9 +366,9 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(guest.Tab.Note, Is.EqualTo("THAT GAME IS BUSY"));
             Assert.That(guest.Tab.CodeDraft, Is.EqualTo(""));
             guest.Tab.OnPairFailed("gone");
-            Assert.That(guest.Tab.Note, Is.EqualTo("THE OTHER PHONE WENT AWAY"));
+            Assert.That(guest.Tab.Note, Is.EqualTo("THE OTHER PHONE WENT AWAY - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"));
             guest.Tab.OnInviteFailed("NORTH WOLF");
-            Assert.That(guest.Tab.Note, Is.EqualTo("NORTH WOLF COULD NOT BE REACHED"));
+            Assert.That(guest.Tab.Note, Is.EqualTo("NORTH WOLF COULD NOT BE REACHED - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"));
             Assert.That(guest.Window.Redraws, Is.EqualTo(redraws + 3), "each one draws the tab again");
 
             guest.State.Online = true;

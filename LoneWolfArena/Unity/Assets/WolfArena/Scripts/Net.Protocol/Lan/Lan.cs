@@ -35,9 +35,9 @@ using WolfArena.Save;
 namespace WolfArena.Net.Protocol
 {
     /// PLAY WITHOUT INTERNET: LONE WOLF 1 vs 1 between two phones on the same Wi-Fi, or on one phone's hotspot that the
-    /// other joins (mobile data can stay off). Nothing leaves the local network and there is no server: the HOST phone
-    /// listens, the JOIN phone connects to it. Lives under Game (Game.lan_service()), so the session outlives the scene
-    /// change into the arena.
+    /// other joins (with its mobile data off: LanTexts.GUIDE). Nothing leaves the local network and there is no server:
+    /// the HOST phone listens, the JOIN phone connects to it. Lives under Game (Game.lan_service()), so the session
+    /// outlives the scene change into the arena.
     ///
     /// It is a Cloud whose room runs over the local network instead of the relay: the arena reaches it as Game.session,
     /// and everything a match does (state 20 a second, events, the room ping, chat, voice, the limits on what the other

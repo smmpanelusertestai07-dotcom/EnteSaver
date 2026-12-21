@@ -10,8 +10,17 @@ namespace WolfArena.Net.Protocol
     /// <summary>The texts of PLAY WITHOUT INTERNET (lobby_lan.gd's strings, with its own formats).</summary>
     public static class LanTexts
     {
-        /// <summary>GUIDE: the tab's help (the "?" beside its section title).</summary>
-        public const string GUIDE = "One phone: turn on hotspot. Other phone: join it. Mobile data can stay off. (Both on the same Wi-Fi works too.)";
+        /// <summary>GUIDE: the tab's help (the "?" beside its section title): the phone settings that most often stop a
+        /// hotspot match (the 21 Dec LAN fixes). A joining phone with mobile data on sends its connection over the
+        /// network with internet, and so does a VPN; the mic is best allowed before a match (SETTINGS > SOUND >
+        /// VOICE CHAT > Mic test). Word for word lobby_lan.gd's.</summary>
+        public const string GUIDE = "One phone: turn on hotspot. Other phone: join it and TURN MOBILE DATA OFF. VPN off on both. "
+            + "Keep the phone's microphone access on and allow the mic in SETTINGS > SOUND > VOICE CHAT > Mic test "
+            + "before a match. (The same Wi-Fi works too.)";
+
+        /// <summary>RETRY_HINT: what the note of a JOIN that did not get through to the host adds (COULD_NOT_CONNECT,
+        /// WENT_AWAY, InviteFailed; the 21 Dec LAN fixes): the settings GUIDE names, which most often stop one.</summary>
+        public const string RETRY_HINT = " - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN";
 
         /// <summary>The page's title and section (lobby_friends.gd OWN_PAGES and PAGE_HEADS "local"), and the status
         /// line while this phone neither hosts nor looks.</summary>
@@ -39,10 +48,10 @@ namespace WolfArena.Net.Protocol
         public const string COULD_NOT_HOST = "COULD NOT OPEN THE GAME HERE: TRY AGAIN";
         public const string COULD_NOT_SEEK = "COULD NOT LOOK FOR GAMES HERE: TRY AGAIN";
         public const string GAME_GONE = "THAT GAME IS GONE: TAP JOIN AGAIN";
-        public const string COULD_NOT_CONNECT = "COULD NOT CONNECT: TRY AGAIN";
+        public const string COULD_NOT_CONNECT = "COULD NOT CONNECT" + RETRY_HINT;
         public const string WRONG_CODE = "WRONG CODE: ASK FOR IT AGAIN";
         public const string BUSY = "THAT GAME IS BUSY";
-        public const string WENT_AWAY = "THE OTHER PHONE WENT AWAY";
+        public const string WENT_AWAY = "THE OTHER PHONE WENT AWAY" + RETRY_HINT;
         public const string OTHER_LEFT = "THE OTHER PLAYER LEFT";
         public const string CONNECTION_LOST = "CONNECTION LOST";
 
@@ -74,7 +83,7 @@ namespace WolfArena.Net.Protocol
         public static string PairFailed(string why) => why == "code" ? WRONG_CODE : why == "busy" ? BUSY : WENT_AWAY;
 
         /// <summary>_on_invite_failed: the session never got going with `who`.</summary>
-        public static string InviteFailed(string who) => GStr.Format("%s COULD NOT BE REACHED", who);
+        public static string InviteFailed(string who) => GStr.Format("%s COULD NOT BE REACHED", who) + RETRY_HINT;
 
         /// <summary>_on_ended: the session with the other phone ended ("left", or anything else: lost).</summary>
         public static string Ended(string reason) => reason == "left" ? OTHER_LEFT : CONNECTION_LOST;
