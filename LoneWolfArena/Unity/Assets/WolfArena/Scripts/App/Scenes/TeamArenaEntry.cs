@@ -46,7 +46,7 @@ namespace WolfArena.App
             Arena = Arena.CreateTeam(transform, new MapBuilder(), camera, MatchToPlay(), Hud);
             Screens = new MatchScreens(this);
             Arena.Screens = Screens;
-            if (Hud == null)
+            if (Hud == null && Arena.Player != null)        // (no player: the session ended during the load, as ArenaEntry)
                 Driver = TempTouchDriver.Attach(gameObject, Arena.Player);
             Debug.Log("WolfArena: " + Arena.ModeName + " on " + Arena.Map.MapName + ", "
                 + GStr.Format("%d", Arena.Fighters.Count) + " fighters, the player in slot " + GStr.Format("%d", Arena.MySlot)

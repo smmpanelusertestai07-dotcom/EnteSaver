@@ -23,7 +23,7 @@ namespace WolfArena.App.Tests
     /// GROUND DUO when there is none (the scene loaded straight away); the bots pick their guns in the prep on the scene's
     /// own physics ticks; once the player is out of the fight the camera follows the nearest teammate still UP after the
     /// fall was shown (spectating_now, counted in the camera's frames). No HUD here (ArenaEntry.NewHud null): the
-    /// temporary touch driver drives the player.
+    /// temporary touch driver drives the player; a session that ended during the load leaves no player to drive.
     /// </summary>
     public class TeamArenaSceneTests
     {
@@ -104,6 +104,37 @@ namespace WolfArena.App.Tests
             for (int s = 1; s < 4; s++)
                 Assert.That(Weapons.PICKABLE, Does.Contain(arena.PickedBySlot[s]), "bot " + s + "'s gun");
             Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Prep), "the prep runs TEAM_PREP_S");
+        }
+
+        /// <summary>arena.gd _ready's return when the session ended during the load (Game.online, no session in it): the
+        /// arena stays its map alone, with no fighters, so there is no player for the temporary touch driver (as in
+        /// ArenaEntry), and the scene starts without an error.</summary>
+        [UnityTest]
+        public IEnumerator ASessionOverDuringTheLoadLeavesNoPlayerToDrive()
+        {
+            folder = PlatformTestKit.NewFolder();
+            var game = new GameState(new FileStore(folder, new Log()), null, null, null);
+            game.LoadAll();
+            Services.Register(game);
+            game.Online = true;                     // (an online match was on its way; its session is over, none here)
+            var noticeWas = Arena.MatchNotice;
+            try
+            {
+                TeamArenaEntry entry = null;
+                yield return LoadTheScene(e => entry = e);
+                Assert.That(entry.Arena.Player, Is.Null, "no fighters: _ready returned before _spawn_fighters");
+                Assert.That(entry.Arena.Fighters, Is.Empty);
+                Assert.That(entry.Hud, Is.Null);
+                Assert.That(entry.Driver, Is.Null, "no player to drive");
+                Assert.That(game.Online, Is.False, "back to the lobby");
+                Assert.That(Arena.MatchNotice, Has.Count.EqualTo(2));
+                Assert.That(Arena.MatchNotice[0], Is.EqualTo("OPPONENT LEFT"), "the lobby says why");
+                yield return null;                  // (a frame of the scene as it stays)
+            }
+            finally
+            {
+                Arena.MatchNotice = noticeWas;
+            }
         }
 
         [UnityTest]
