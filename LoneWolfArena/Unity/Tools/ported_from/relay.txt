@@ -389,15 +389,15 @@ scripts/net_voice.gd 19eeff1 faf0b6b
   VoicePlayerFilter: an AudioSource playing the ring through Godot's resampler; VoiceAppEvents) and
   NetHost.VoiceService. Left out (OWNER CHANGE 5 Dec 22:40): the channel "match" (Game.session's match voice: a
   Cloud in a session gives no channel) and Game.lan's voice (LAN deferred)
+  lan21 (Not as Godot, VC-RISK-04 + GAP-F3; Godot's text waits for the owner's wording batch): NO_INPUT_NOTE is
+  "NO MIC INPUT - MIC ACCESS OFF? (QUICK SETTINGS) / A CALL?" (the MIC TEST's note, and the match HUD's through
+  MicNote); Godot's "NO MIC INPUT" is NO_INPUT_MARK, the mark under the match's mic. NetVoiceGoldenTests'
+  NOT_AS_GODOT holds both (EveryConstIsGodots); NetVoiceTests NoInput its note
   goldens (STEP 3d): Goldens/Relay/voice.txt const 48, encode 15, decode 11, gate 8, hears 12, sends 27, capture
   13, tone 4: Tests/Net.Protocol/Relay/NetVoiceTests.cs NetVoiceGoldenTests (8 tests, [Category("Golden")]: every
   frame byte for byte, every sample bit for bit) and NetVoiceTests (21 tests: _process with a fake microphone and
   players, the ring, the resampler; seven save the settings through GameState.SaveSettings and one asks
   GameState.IsBlocked, the foundation and data lanes' code, merged: a stub of it again fails them)
-  lan21 (Not as Godot, VC-RISK-04 + GAP-F3; Godot's text waits for the owner's wording batch): NO_INPUT_NOTE is
-  "NO MIC INPUT - MIC ACCESS OFF? (QUICK SETTINGS) / A CALL?" (the MIC TEST's note, and the match HUD's through
-  MicNote); Godot's "NO MIC INPUT" is NO_INPUT_MARK, the mark under the match's mic. NetVoiceGoldenTests'
-  NOT_AS_GODOT holds both (EveryConstIsGodots); NetVoiceTests NoInput its note
 tests/voice_unit.gd 19eeff1 faf0b6b
   Every case (STEP 3d), by its name: _grant, _deny, _deny_for_good, _no_input, _resample, _system_calls,
   _saved_mode: Tests/Net.Protocol/Relay/NetVoiceTests.cs Grant, Deny, DenyForGood, NoInput, Resample,
