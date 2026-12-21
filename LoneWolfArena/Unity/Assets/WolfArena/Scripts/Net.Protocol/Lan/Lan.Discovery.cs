@@ -35,6 +35,10 @@ namespace WolfArena.Net.Protocol
         readonly List<string> hostIds = new List<string>();
         readonly List<string> goneIds = new List<string>();
 
+        // [Unity only: the 21 Dec LAN fixes] JOIN: when it began looking or last had a game listed (-1 while it does not
+        // look): NothingFoundMs.
+        long lookSinceMs = -1;
+
         // ---------------------------------------------------------------- HOST / JOIN (lan.gd 89-162)
 
         /// (host) HOST: a new pairing code, the game port open, the beacon on.
@@ -89,8 +93,14 @@ namespace WolfArena.Net.Protocol
             Hosts.Clear();
             hostIds.Clear();
             BeaconT = 0.0;
+            lookSinceMs = clock.TicksMs;
             return true;
         }
+
+        /// [Unity only: the 21 Dec LAN fixes] How long JOIN has listed no game (since it began looking, or since its last
+        /// game went); 0 while it lists one or does not look. LanTab's status line says what to check after
+        /// LanTab.NOTHING_FOUND_MS of it.
+        public long NothingFoundMs() => Role == "join" && lookSinceMs >= 0 && Hosts.IsEmpty() ? clock.TicksMs - lookSinceMs : 0;
 
         /// (stop) Back to neither: discovery and the game port close. A match (or the pairing in progress) is not
         /// touched: end_session / _leave_room end those.
@@ -101,6 +111,7 @@ namespace WolfArena.Net.Protocol
             Code = "";
             Hosts.Clear();
             hostIds.Clear();
+            lookSinceMs = -1;
             foreach (LanPending c in Pending)
                 c.Tcp.DisconnectFromHost();
             Pending.Clear();
@@ -259,6 +270,7 @@ namespace WolfArena.Net.Protocol
             }
             if (Role == "join" && Hosts.Count > 0)
             {
+                lookSinceMs = now;                   // (a game listed: nothing to check)
                 SyncHostIds();
                 goneIds.Clear();
                 for (int i = 0; i < hostIds.Count; i++)

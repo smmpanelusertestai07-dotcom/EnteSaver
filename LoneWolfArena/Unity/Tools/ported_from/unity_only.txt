@@ -443,3 +443,9 @@ NEW IN UNITY, no Godot source (G-11; lane sp-e2e): the Unity client's money flow
   and of a room its host closed (/cancel), and TRANSACTIONS on both phones adding up to their wallets. Runs only when
   LW_LOCAL_MONEY names the port (LW_LOCAL_MONEY=<port> Tools/dotnet_test.sh "FullyQualifiedName~LocalMoneyTests"):
   wrangler takes about half a minute to start. ServerConfig.LiveWrites stays false: 127.0.0.1 is a test server.
+NEW IN UNITY, no Godot source (the 21 Dec LAN fixes; the Godot game has no such line): JOIN's hint when nothing is found
+  Lane lan. After LanTab.NOTHING_FOUND_MS (10 s) of JOIN with no game listed (since it began looking, or since its
+  last game went: Lan.NothingFoundMs, Scripts/Net.Protocol/Lan/Lan.Discovery.cs), PLAY WITHOUT INTERNET's status line
+  says LanTexts.NOTHING_FOUND ("SAME HOTSPOT? OTHER PHONE ON HOST? PUBLIC WI-FI BLOCKS PHONES: USE A HOTSPOT") in
+  place of LOOKING FOR GAMES... (LanTab.StatusText, which UI's LanPage shows at its 0.4 s refresh); a note still comes
+  first. Tests: Tests/Net.Protocol/Lan/LanTabTests.cs (TenSecondsOfJoinWithNoGameListedSayWhatToCheck).

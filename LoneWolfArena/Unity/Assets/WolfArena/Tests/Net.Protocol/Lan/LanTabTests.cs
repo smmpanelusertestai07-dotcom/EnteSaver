@@ -297,6 +297,44 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(LanTab.Choosing(keyless.Lan), Is.False, "no HOST / JOIN while it gets ready: CANCEL");
         }
 
+        [Test]
+        public void TenSecondsOfJoinWithNoGameListedSayWhatToCheck()
+        {
+            // [Unity only: the 21 Dec LAN fixes] lobby_lan.gd says LOOKING FOR GAMES... for as long as nothing is listed.
+            Assert.That(LanTexts.NOTHING_FOUND, Is.EqualTo("SAME HOTSPOT? OTHER PHONE ON HOST? PUBLIC WI-FI BLOCKS PHONES: USE A HOTSPOT"));
+            Assert.That(LanTab.NOTHING_FOUND_MS, Is.EqualTo(10000));
+            TwoPhones();
+            guest.Tab.PressJoin();
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("LOOKING FOR GAMES..."));
+            Assert.That(Until(() => guest.Lan.NothingFoundMs() >= LanTab.NOTHING_FOUND_MS - 100, 11.0), Is.True);
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("LOOKING FOR GAMES..."), "not before 10 s");
+            Assert.That(Until(() => guest.Lan.NothingFoundMs() >= LanTab.NOTHING_FOUND_MS, 1.0), Is.True);
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo(LanTexts.NOTHING_FOUND), "10 s of JOIN and no game listed");
+
+            // A game listed: no hint.
+            host.Tab.PressHost();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("TAP A GAME, THEN TYPE ITS CODE"));
+            Assert.That(guest.Lan.NothingFoundMs(), Is.EqualTo(0));
+            Frame();
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("TAP A GAME, THEN TYPE ITS CODE"), "while it is listed");
+
+            // Its game gone (the host stopped): the 10 s count from then.
+            host.Tab.PressCancel();
+            Assert.That(Until(() => guest.Lan.Hosts.IsEmpty(), (Lan.HOST_TIMEOUT_MS + 1000) / 1000.0), Is.True);
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("LOOKING FOR GAMES..."), "its game just went");
+            Assert.That(Until(() => guest.Tab.StatusText() == LanTexts.NOTHING_FOUND, 11.0), Is.True);
+            Assert.That(guest.Lan.NothingFoundMs(), Is.InRange(LanTab.NOTHING_FOUND_MS, LanTab.NOTHING_FOUND_MS + 16));
+
+            // A note comes first; CANCEL ends the look.
+            guest.Tab.Note = LanTexts.GAME_GONE;
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo(LanTexts.GAME_GONE));
+            guest.Tab.PressCancel();
+            Assert.That(guest.Lan.NothingFoundMs(), Is.EqualTo(0));
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("PLAY WITHOUT INTERNET"));
+        }
+
         // ---------------------------------------------------------------- the head's buttons
 
         [Test]

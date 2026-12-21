@@ -65,6 +65,10 @@ namespace WolfArena.Net.Protocol
     /// </summary>
     public sealed class LanTab
     {
+        /// <summary>[Unity only: the 21 Dec LAN fixes] JOIN with no game listed this long: the status line says what to
+        /// check (LanTexts.NOTHING_FOUND) in place of LOOKING FOR GAMES...</summary>
+        public const long NOTHING_FOUND_MS = 10000;
+
         readonly ILanGame game;
         readonly ILanLobby lobby;
         Lan heard;   // the Lan whose signals this tab listens to (_connected)
@@ -232,7 +236,8 @@ namespace WolfArena.Net.Protocol
             if (lan.Role == "host")
                 return LanTexts.WAITING;
             if (lan.Role == "join")
-                return lan.Hosts.IsEmpty() ? LanTexts.LOOKING : LanTexts.TAP_A_GAME;
+                return !lan.Hosts.IsEmpty() ? LanTexts.TAP_A_GAME
+                    : lan.NothingFoundMs() >= NOTHING_FOUND_MS ? LanTexts.NOTHING_FOUND : LanTexts.LOOKING;
             return LanTexts.TITLE;
         }
 

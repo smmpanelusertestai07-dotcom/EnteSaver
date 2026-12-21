@@ -62,6 +62,11 @@ namespace WolfArena.Net.Protocol
         public const string LOOKING = "LOOKING FOR GAMES...";
         public const string TAP_A_GAME = "TAP A GAME, THEN TYPE ITS CODE";
 
+        /// <summary>[Unity only: the 21 Dec LAN fixes; lobby_lan.gd has no such line] JOIN's status line once
+        /// LanTab.NOTHING_FOUND_MS went by with no game listed: what most often keeps two phones apart (another network,
+        /// the other phone not on HOST, a public Wi-Fi that keeps its phones from each other).</summary>
+        public const string NOTHING_FOUND = "SAME HOTSPOT? OTHER PHONE ON HOST? PUBLIC WI-FI BLOCKS PHONES: USE A HOTSPOT";
+
         // ---------------------------------------------------------------- the texts with a value in them
 
         /// <summary>HOST's code: "CODE  1234" ("----" before it is made).</summary>
