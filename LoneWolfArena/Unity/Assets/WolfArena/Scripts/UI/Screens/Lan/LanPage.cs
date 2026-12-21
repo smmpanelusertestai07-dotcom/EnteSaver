@@ -7,6 +7,8 @@
 // CoinsFrame.For). SocialEnv.OpenOther("local") opens it (LobbyHooks.OpenLocal: App's LanHooks.OpenPage).
 // TODO(social): open()'s cloud.start_lobby() and start_directory("window") for this page are the social lane's link
 // (StartOnline).
+// [lan21, Unity only] HOST or JOIN runs the voice's mic check before any pairing (Net.Protocol's LanMicCheck), and the
+// status line says its note.
 using System;
 using UnityEngine.UIElements;
 using WolfArena.Net.Protocol;
@@ -28,6 +30,7 @@ namespace WolfArena.UI
         UiBox list;
         string sig = "-";
         double refreshT;
+        readonly LanMicCheck micCheck = new LanMicCheck();   // [lan21, Unity only] the mic check on HOST / JOIN
 
         /// <summary>open()'s cloud.start_lobby() and start_directory("window") (the social lane's: TODO(social)); null:
         /// none.</summary>
@@ -94,7 +97,7 @@ namespace WolfArena.UI
         {
             if (!Alive)
                 return;
-            status.text = Lan.StatusText();
+            status.text = LanMicCheck.Status(Lan.StatusText(), NetVoice.Hub);   // [lan21] (+ the mic check's note)
             string s = Lan.Signature();
             if (s == sig)
                 return;
@@ -116,6 +119,7 @@ namespace WolfArena.UI
                 Lan.Tab.OnTabClosed();
             if (!alive)
                 return;
+            micCheck.Step(lan, NetVoice.Hub);     // [lan21] HOST or JOIN: the mic check, before any pairing
             refreshT -= delta;
             if (refreshT <= 0.0)
             {

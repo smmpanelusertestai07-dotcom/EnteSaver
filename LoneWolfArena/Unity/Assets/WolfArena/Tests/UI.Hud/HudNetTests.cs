@@ -98,7 +98,7 @@ namespace WolfArena.UI.Hud.Tests
     }
 
     /// NetVoice.hub() in small: its modes in the game's settings (as the hub keeps them), what it is asked logged.
-    public sealed class FakeVoice : IHudVoice
+    public sealed class FakeVoice : IHudVoice, IHudMicNotes   // [lan21] IHudMicNotes: NetVoice.MicNote
     {
         readonly GameState game;
         public readonly List<string> Log = new List<string>();
@@ -115,6 +115,9 @@ namespace WolfArena.UI.Hud.Tests
         public bool NoInput { get; set; }
         public event Action MicRefused;
         public void Refuse() => MicRefused?.Invoke();
+        public event Action<string> MicNote;
+        public void Note(string text) => MicNote?.Invoke(text);
+        public int NoteListeners => MicNote?.GetInvocationList().Length ?? 0;
 
         public void ToggleSpeaker()
         {
@@ -547,6 +550,21 @@ namespace WolfArena.UI.Hud.Tests
             Tap(talk);
             Assert.That(voice.PttHeld, Is.False);
             Assert.That(Net.Note, Is.EqualTo("ALLOW THE MICROPHONE TO TALK"));
+        }
+
+        [Test]
+        public void TheVoicesMicNotesShowUnderTheButtons()
+        {
+            // [lan21, Unity only] NetVoice.MicNote: a LOCAL match's MIC tap without the permission asks nothing and says so
+            Assert.That(voice.NoteListeners, Is.EqualTo(1), "the layer hears the voice's notes");
+            voice.Note("ALLOW THE MIC IN THE LOBBY FIRST");
+            Assert.That(Net.Note, Is.EqualTo("ALLOW THE MIC IN THE LOBBY FIRST"));
+            Assert.That(Texts(Net.DrawOn), Does.Contain("ALLOW THE MIC IN THE LOBBY FIRST"), "drawn under the voice buttons");
+            Bind(player, arena);
+            Assert.That(voice.NoteListeners, Is.EqualTo(1), "bound again: the old layer let go of the voice's notes");
+            arena.OnlineNow = false;
+            Bind(player, arena);
+            Assert.That(voice.NoteListeners, Is.EqualTo(0), "offline: no note heard");
         }
 
         [Test]

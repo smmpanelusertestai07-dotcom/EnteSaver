@@ -102,6 +102,25 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a p
   registered by App/TalkHooks.cs), so a teammate's row on the team list and the voice popup's player rows light up
   with the ids it hears; the GROUP voice's rows (voice_buttons.gd channel_players' "group" branch) come through the
   voice's IHudVoiceChannel (HudNet.Talk.cs). See the sp-talk block below.
+NEW IN UNITY, no Godot source (the LAN check of 21 Dec: MI-1, VC-RISK-01; Godot not patched): PLAY WITHOUT INTERNET's
+  mic check, and a LOCAL match's MIC tap without the permission
+  Android puts a dialog over the game when an app opens the microphone while Quick Settings' microphone access is off
+  (its permission question too, when the app has none): the game pauses behind it, and a LAN match that loads then is
+  lost after 6.5 s away (CONNECTION LOST here, OPPONENT LEFT on the other phone). Scripts/Net.Protocol/Voice/NetVoice.cs
+  (the relay lane's file, its lines marked [lan21]): StartMicCheck (HOST or JOIN with MIC not OFF, before any pairing:
+  the permission asked if it is missing, then the microphone runs MIC_CHECK_MS, 2 s, for the check alone: nothing sent
+  or shown, no NO MIC INPUT restart; away from the app it waits, then starts its time again); MicHeld (only exact
+  zeros: MIC is OFF for that LAN match, MicMode() and the static MicMode say OFF while InLocalMatch(), the saved MIC
+  MODE stays, until the player picks a MIC MODE or the match ends); CheckNote and MicNote (MIC_OFF_NOTE: "MIC ACCESS IS
+  OFF IN QUICK SETTINGS"); AskMic in a LOCAL match (InLocalMatch: Game.session in its session) asks nothing: the mic
+  OFF again and LOBBY_FIRST_NOTE ("ALLOW THE MIC IN THE LOBBY FIRST"; after "don't ask again", the refusal's note as
+  out of a match). Scripts/Net.Protocol/Lan/LanMicCheck.cs (engine-free: HOST or JOIN starts the check; the page's line
+  with its note).
+  Called by: UI/Screens/Lan/LanPage.cs (Process steps LanMicCheck, Refresh's status line), Game/Contracts/
+  HudNetContracts.cs (IHudMicNotes over the hub: HubView) and UI.Hud/HudNet.cs (the match HUD says MicNote's notes).
+  Tests: Tests/Net.Protocol/Relay/NetVoiceMicCheckTests.cs (dotnet); Tests/UI/LanPageMicCheckTests.cs,
+  Tests/UI.Hud/HudNetTests.cs TheVoicesMicNotesShowUnderTheButtons (EditMode). Still for a phone: the dialog's timing
+  and the zeros on each maker's Android (phone tests P4, P5).
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android build (the sp-secure lane)
   Scripts/Editor/SecurityManifestSetup.cs (Unity's post-generate step after AndroidManifestSetup and LanManifestSetup:
   no file of the game in a backup or a device-to-device transfer, res/xml rule files for Android 6 to 11 and 12 up, the

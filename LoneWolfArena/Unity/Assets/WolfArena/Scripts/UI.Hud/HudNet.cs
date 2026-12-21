@@ -131,6 +131,8 @@ namespace WolfArena.UI.Hud
             voice = link.Voice;
             if (voice != null)
                 voice.MicRefused += OnMicRefused;
+            if (voice is IHudMicNotes notes)
+                notes.MicNote += OnMicNote;      // [lan21]
         }
 
         /// Its element (an absolute full-screen canvas over the HUD and the team layer, under the panels) drawn with
@@ -172,6 +174,8 @@ namespace WolfArena.UI.Hud
                 voice.PttHeld = false;
                 voice.MicRefused -= OnMicRefused;
             }
+            if (voice is IHudMicNotes notes)
+                notes.MicNote -= OnMicNote;      // [lan21]
             CloseOverlays();
         }
 
@@ -503,6 +507,10 @@ namespace WolfArena.UI.Hud
         }
 
         void OnMicRefused() => Say("MICROPHONE NOT ALLOWED: SEE YOUR PHONE'S SETTINGS");
+
+        /// [Unity only, lan21] NetVoice.MicNote: a note the voice decided on (a LOCAL match's MIC tap without the
+        /// permission: NetVoice.LOBBY_FIRST_NOTE; PLAY WITHOUT INTERNET's mic check: MIC_OFF_NOTE).
+        void OnMicNote(string text) => Say(text);
 
         void Say(string text)
         {

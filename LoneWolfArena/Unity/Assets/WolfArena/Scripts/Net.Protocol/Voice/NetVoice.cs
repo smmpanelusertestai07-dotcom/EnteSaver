@@ -28,6 +28,10 @@
 // UNITY ONLY (sp-voice lane): TalkLevel(id) and TalkHeld, the level the speaking indicator (Core.Rules' TalkPulse) shows
 // for a player: this phone's microphone while its voice goes out, another player's frame as it plays here (each talker
 // keeps when its pushed frames play and their RMS: Talker.Plays, LevelAt). Nothing Godot does changes (NetVoiceTalkTests).
+// UNITY ONLY (lan21: MI-1, VC-RISK-01; Tools/ported_from/unity_only.txt): PLAY WITHOUT INTERNET's mic check (StartMicCheck,
+// on HOST or JOIN: the microphone runs MIC_CHECK_MS before any pairing, and only zeros hold MIC OFF for that LAN match with
+// MIC_OFF_NOTE), and AskMic in a LOCAL match, which asks nothing (LOBBY_FIRST_NOTE); MicNote carries both notes
+// (NetVoiceMicCheckTests).
 // Held to Godot by NetVoiceTests (Goldens/Relay/voice.txt, make_voice.gd: the consts, the codec, the gate, the tables,
 // the capture's cut, the tone; and the cases of tests/voice_unit.gd, by name).
 using System;
@@ -122,6 +126,13 @@ namespace WolfArena.Net.Protocol
         public const string REFUSED_NOTE = "MICROPHONE NOT ALLOWED - ALLOW IT FOR WOLF ARENA IN ANDROID SETTINGS";
         public const string NO_INPUT_NOTE = "NO MIC INPUT";
         public const long NO_INPUT_MS = 2000;                              // capturing with no frames (or only zeros) this long: no input
+        /// [Unity only, lan21] PLAY WITHOUT INTERNET's mic check (StartMicCheck): the microphone runs this long on HOST or
+        /// JOIN, before any pairing; only exact zeros hold MIC OFF for the LAN match, with MIC_OFF_NOTE.
+        public const long MIC_CHECK_MS = 2000;
+        public const string MIC_OFF_NOTE = "MIC ACCESS IS OFF IN QUICK SETTINGS";
+        /// [Unity only, lan21] A LOCAL match's MIC tap without the permission: never asked there (its question would pause
+        /// the match), this note instead.
+        public const string LOBBY_FIRST_NOTE = "ALLOW THE MIC IN THE LOBBY FIRST";
         /// The microphone permission as this phone knows it (perm_state).
         public const string PERM_NOT_ASKED = "not_asked";
         public const string PERM_WAITING = "waiting";                      // the system's question is open
@@ -149,6 +160,9 @@ namespace WolfArena.Net.Protocol
         public event Action Changed;
         /// signal mic_refused: Android refused the microphone: the mic is OFF again (REFUSED_NOTE).
         public event Action MicRefused;
+        /// [Unity only, lan21] A note about the microphone for the screen that shows it (the match HUD): LOBBY_FIRST_NOTE
+        /// (AskMic in a LOCAL match), MIC_OFF_NOTE (the mic check heard only zeros).
+        public event Action<string> MicNote;
 
         /// (static var _hub) The one NetVoice. [C#: App's Net step makes it (NetHost.VoiceService) and sets it here.]
         public static NetVoice Hub { get; set; }
@@ -173,6 +187,13 @@ namespace WolfArena.Net.Protocol
         public string PermState = PERM_NOT_ASKED;
         public bool NoInput;                           // capturing, but the microphone gives nothing (NO_INPUT_NOTE)
         public long Restarts;                          // times the microphone's stream was started again (tests, logs)
+        public bool Checking;                          // [lan21] PLAY WITHOUT INTERNET's mic check runs (StartMicCheck)
+        public bool MicHeld;                           // [lan21] ... and heard only zeros: MIC OFF for the LAN match (HoldsMic)
+        internal long CheckFrom = -1;                  // [lan21] when the check's microphone started (-1: it does not run)
+        internal bool CheckHeard;                      // [lan21] a sample that was not silence came during the check
+        internal bool CheckAway;                       // [lan21] the app lost focus during the check: it waits for FocusIn
+        internal bool CheckOnly;                       // [lan21] the microphone runs for the check alone: nothing sent or shown
+        bool lanBefore;                                // [lan21] InLocalMatch() at the last Process (its end lets the hold go)
 
         readonly GameState game;
         readonly IPlatform platform;
@@ -303,14 +324,26 @@ namespace WolfArena.Net.Protocol
 
         // ---------------------------------------------------------------- the settings
 
-        public static int MicMode(GameState g) => Clampi(GV.Int(g.Settings.Get("mic_mode", (long)OFF)), OFF, GROUP);
+        /// [C#, lan21: OFF while the hub's mic check holds the mic for the LAN match (HoldsMic); else the setting.]
+        public static int MicMode(GameState g) =>
+            Hub != null && ReferenceEquals(Hub.game, g) && Hub.HoldsMic() ? OFF : SavedMicMode(g);
+
+        /// [lan21] mic_mode as saved (the player's MIC MODE), whatever the mic check holds.
+        public static int SavedMicMode(GameState g) => Clampi(GV.Int(g.Settings.Get("mic_mode", (long)OFF)), OFF, GROUP);
+
+        /// [Unity only, lan21] A LOCAL match: PLAY WITHOUT INTERNET's Game.session in its session (GameSession), from the
+        /// pairing in the lobby to the match's end.
+        public static bool InLocalMatch() => GameSession?.Invoke() is Cloud s && s.InSession;
+
+        /// [Unity only, lan21] The mic check heard only zeros and this is the LAN match it was made for: MIC is OFF.
+        internal bool HoldsMic() => MicHeld && InLocalMatch();
 
         public static int SpeakerMode(GameState g) => Clampi(GV.Int(g.Settings.Get("speaker_mode", (long)ALL)), OFF, GROUP);
 
         public static bool PushToTalk(GameState g) => GV.Truthy(g.Settings.Get("push_to_talk", false));
 
-        /// mic_mode() with this hub's settings.
-        public int MicMode() => MicMode(game);
+        /// mic_mode() with this hub's settings. [lan21: OFF while the mic check holds it (HoldsMic).]
+        public int MicMode() => HoldsMic() ? OFF : SavedMicMode(game);
 
         /// speaker_mode() with this hub's settings.
         public int SpeakerMode() => SpeakerMode(game);
@@ -521,6 +554,7 @@ namespace WolfArena.Net.Protocol
         /// microphone the first time; refused, the mode goes back to OFF and mic_refused says so.
         public void SetMicMode(int m)
         {
+            MicHeld = false;                      // [lan21] the player's MIC tap ends the mic check's hold
             game.Settings["mic_mode"] = (long)Clampi(m, OFF, GROUP);
             game.SaveSettings();
             if (m != OFF)
@@ -573,6 +607,11 @@ namespace WolfArena.Net.Protocol
             if (PermState == PERM_DENIED_FOREVER)
             {
                 Refused();
+                return false;
+            }
+            if (InLocalMatch())
+            {
+                NotInMatch();                     // [lan21] the question would pause the LAN match: not asked there
                 return false;
             }
             long now = clock.TicksMs;
@@ -644,6 +683,19 @@ namespace WolfArena.Net.Protocol
             game.Settings["mic_mode"] = (long)OFF;
             game.SaveSettings();
             MicRefused?.Invoke();
+            Changed?.Invoke();
+        }
+
+        /// [Unity only, lan21: VC-RISK-01] AskMic in a LOCAL match without the permission: Android's question would pause
+        /// the game until it is answered, and the LAN match ends after AWAY_MS away (CONNECTION LOST here, OPPONENT LEFT
+        /// there). Not asked: the mic OFF again (as Refused) and LOBBY_FIRST_NOTE; perm_state stays, the lobby's tap asks.
+        void NotInMatch()
+        {
+            TestLoop = false;
+            PttHeld = false;
+            game.Settings["mic_mode"] = (long)OFF;
+            game.SaveSettings();
+            MicNote?.Invoke(LOBBY_FIRST_NOTE);
             Changed?.Invoke();
         }
 
@@ -838,14 +890,74 @@ namespace WolfArena.Net.Protocol
                     break;
                 case AppEvent.FocusOut:
                     FocusLost = true;             // (the permission question, a call, the notification shade)
+                    CheckAway = Checking;         // [lan21] the mic check waits (Android's dialog may be up)
                     break;
                 case AppEvent.FocusIn:
                     GrantedMs = -GRANT_CHECK_MS;
                     CheckSavedMode();
                     if (Capturing)
                         RestartInput();           // (another app may have held the microphone meanwhile)
+                    if (CheckAway)
+                    {
+                        CheckAway = false;        // [lan21] the mic check starts its time again
+                        CheckFrom = Capturing ? clock.TicksMs : -1;
+                    }
                     break;
             }
+        }
+
+        // ---------------------------------------------------------------- [Unity only, lan21] the mic check
+
+        /// [Unity only, lan21: MI-1, VC-RISK-01] PLAY WITHOUT INTERNET's mic check, on HOST or JOIN (Net.Protocol's
+        /// LanMicCheck, which the page steps) with MIC not OFF, before any pairing: the microphone runs MIC_CHECK_MS, so
+        /// what Android shows when an app opens it (the permission's question; with the Quick Settings switch off, its
+        /// "unblock the microphone?" dialog, which pauses the game) comes on that page, not while the LAN match loads, where
+        /// a pause longer than AWAY_MS ends the match. Nothing is sent or shown meanwhile. Only exact zeros (the switch
+        /// off: Android gives the app silence) hold the mic OFF for that LAN match (MicHeld: MicMode() is OFF while
+        /// InLocalMatch()) until the player picks a MIC MODE, and say MIC_OFF_NOTE (MicNote; the page's line: CheckNote).
+        /// Away from the app (a pause, the focus gone) the check waits and then starts its time again. False when no check
+        /// starts: MIC OFF, not Android, the test tone, one running, a LOCAL match already, or the permission refused.
+        public bool StartMicCheck()
+        {
+            if (Checking || ToneSource || !OnAndroid || SavedMicMode(game) == OFF || InLocalMatch())
+                return false;
+            MicHeld = false;
+            if (!AskMic() && SavedMicMode(game) == OFF)
+                return false;                     // (refused for good: AskMic said where to allow it)
+            Checking = true;
+            CheckHeard = false;
+            CheckAway = false;
+            CheckFrom = Capturing ? clock.TicksMs : -1;
+            Changed?.Invoke();
+            return true;
+        }
+
+        /// [lan21] The PLAY WITHOUT INTERNET page's line for the mic check: MIC_OFF_NOTE while its hold is on, else "".
+        public string CheckNote => MicHeld ? MIC_OFF_NOTE : "";
+
+        /// [lan21] Process's step of the mic check (after this frame's samples).
+        void StepCheck(long now)
+        {
+            if (SavedMicMode(game) == OFF || CheckHeard)
+                EndCheck(false);                  // (MIC OFF meanwhile, or refused; or the microphone was heard)
+            else if (InLocalMatch() && (!Capturing || CheckAway))
+                EndCheck(false);                  // (the match began first: the check never runs in one)
+            else if (!CheckAway && Capturing && CheckFrom >= 0 && now - CheckFrom >= MIC_CHECK_MS)
+                EndCheck(true);
+        }
+
+        void EndCheck(bool silent)
+        {
+            Checking = false;
+            CheckAway = false;
+            CheckFrom = -1;
+            MicHeld = silent;
+            if (silent)
+            {
+                log?.Print("voice: mic check: only silence");
+                MicNote?.Invoke(MIC_OFF_NOTE);
+            }
+            Changed?.Invoke();
         }
 
         Talker TalkerEntry(string id, IVoicePlayer p) => new Talker { Id = id, Player = p, Ms = clock.TicksMs };
@@ -862,12 +974,17 @@ namespace WolfArena.Net.Protocol
 
         internal bool WantCapture()
         {
+            CheckOnly = false;
             if (!inTree || Paused)
                 return false;
             // What costs nothing first: with the mic OFF or TALK not held the system is never asked.
             string ch = Channel();
             if (!TestLoop && (Sends(SendMode(ch), ch, Mates()) == "" || (PushToTalk() && !PttHeld)))   // [sp-talk] SendMode
-                return false;
+            {
+                if (!Checking || CheckAway || InLocalMatch())
+                    return false;
+                CheckOnly = true;                 // [lan21] the mic check's microphone: heard, never sent
+            }
             return MicGranted();
         }
 
@@ -892,6 +1009,8 @@ namespace WolfArena.Net.Protocol
             InputMs = clock.TicksMs;
             InputRetry = false;
             NoInput = false;
+            if (Checking)
+                CheckFrom = on ? clock.TicksMs : -1;   // [lan21] the mic check's time runs while the microphone does
             if (!ToneSource && io != null)
             {
                 if (on)
@@ -934,7 +1053,8 @@ namespace WolfArena.Net.Protocol
             if (Capturing)
             {
                 ReadSource(delta);
-                CheckInput(clock.TicksMs);
+                if (!CheckOnly)
+                    CheckInput(clock.TicksMs);    // [lan21] (the mic check's own end: no restart, no second dialog)
                 int at = 0;
                 while (PendingN - at >= FRAME_SAMPLES)
                 {
@@ -948,6 +1068,15 @@ namespace WolfArena.Net.Protocol
                 }
             }
             long now = clock.TicksMs;
+            if (Checking)
+                StepCheck(now);                   // [lan21] PLAY WITHOUT INTERNET's mic check
+            bool inLan = InLocalMatch();
+            if (lanBefore && !inLan && MicHeld)
+            {
+                MicHeld = false;                  // [lan21] the LAN match is over: so is the mic check's hold
+                Changed?.Invoke();
+            }
+            lanBefore = inLan;
             for (int i = 0; i < Talkers.Count; i++)
             {
                 Talker t = Talkers[i];
@@ -1001,6 +1130,8 @@ namespace WolfArena.Net.Protocol
         /// MIC TEST).
         void Frame(float[] samples, int at)
         {
+            if (CheckOnly)
+                return;                           // [lan21] the mic check's microphone: nothing sent, nothing shown
             Level = RmsOf(samples, at, FRAME_SAMPLES);
             byte[] enc = Encode(samples, at, FRAME_SAMPLES);
             if (TestLoop)
@@ -1155,6 +1286,8 @@ namespace WolfArena.Net.Protocol
             if (live)
             {
                 InputMs = clock.TicksMs;
+                if (Checking)
+                    CheckHeard = true;            // [lan21] the mic check heard the microphone
                 if (NoInput)
                 {
                     NoInput = false;
