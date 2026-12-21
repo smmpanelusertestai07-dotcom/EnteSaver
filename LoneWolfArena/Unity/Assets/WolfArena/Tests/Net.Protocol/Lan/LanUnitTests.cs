@@ -157,6 +157,24 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(h.IsSeek(new byte[] { 0x7B }), Is.False, "a lone brace");
         }
 
+        [Test]
+        public void TheBeaconStaysOnThePrivateNetworkAndTheSeekKeepsTheLimitedBroadcast()
+        {
+            // The 21 Dec LAN fixes: the beacon (name, player ID, public key) goes to the private network's /24 only once
+            // there is one; with none, the limited broadcast as before. The seek keeps both; an automated run's 127.0.0.1
+            // stays with either.
+            Assert.That(Lan.BroadcastAddresses(new[] { "10.94.7.20" }, "", beacon: true), Is.EqualTo(new[] { "10.94.7.255" }));
+            Assert.That(Lan.BroadcastAddresses(new string[0], "", beacon: true), Is.EqualTo(new[] { "255.255.255.255" }));
+            Assert.That(Lan.BroadcastAddresses(new[] { "127.0.0.1", "100.64.0.1", "fe80:0:0:0:0:0:0:1" }, "", beacon: true),
+                Is.EqualTo(new[] { "255.255.255.255" }), "no private network");
+            Assert.That(Lan.BroadcastAddresses(new[] { "192.168.43.1", "10.94.7.20" }, "", beacon: true),
+                Is.EqualTo(new[] { "192.168.43.255", "10.94.7.255" }), "a hotspot and a Wi-Fi: each one's /24");
+            Assert.That(Lan.BroadcastAddresses(new[] { "10.94.7.20" }, ""), Is.EqualTo(new[] { "255.255.255.255", "10.94.7.255" }),
+                "the seek");
+            Assert.That(Lan.BroadcastAddresses(new[] { "10.94.7.20" }, "lan", beacon: true), Is.EqualTo(new[] { "10.94.7.255", "127.0.0.1" }));
+            Assert.That(Lan.BroadcastAddresses(new string[0], "lan", beacon: true), Is.EqualTo(new[] { "255.255.255.255", "127.0.0.1" }));
+        }
+
         // ---------------------------------------------------------------- _pairing
 
         [Test]

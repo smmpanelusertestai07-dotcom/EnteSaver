@@ -568,23 +568,20 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         // ---------------------------------------------------------------- discovery
 
         [Test]
-        public void BeaconsGoToEveryBroadcastAddressOnEachPortOnceASecond()
+        public void BeaconsGoToEachPrivateNetworksBroadcastOnEachPortOnceASecond()
         {
             TwoPhones();
             host.DestPorts = new List<long> { Lan.DISCOVERY_PORT, HOST_PORT };
             Assert.That(host.Host(), Is.True);
             Frame(host);
             string from = HostIp + ":" + Lan.DISCOVERY_PORT + " -> ";
-            Assert.That(net.Datagrams, Is.EqualTo(new[]
-            {
-                from + "255.255.255.255:47790", from + "255.255.255.255:47820", from + "192.168.1.255:47790",
-                from + "192.168.1.255:47820",
-            }), "the limited broadcast, then each private network's /24 one");
+            Assert.That(net.Datagrams, Is.EqualTo(new[] { from + "192.168.1.255:47790", from + "192.168.1.255:47820" }),
+                "each private network's /24 broadcast, not the limited one (the 21 Dec LAN fixes: the beacon stays there)");
             net.Datagrams.Clear();
             Run(0.9, host);
             Assert.That(net.Datagrams, Is.Empty);
             Run(0.2, host);
-            Assert.That(net.Datagrams.Count, Is.EqualTo(4), "once a second");
+            Assert.That(net.Datagrams.Count, Is.EqualTo(2), "once a second");
             host.Autotest = "lan";
             net.Datagrams.Clear();
             Run(1.0, host);

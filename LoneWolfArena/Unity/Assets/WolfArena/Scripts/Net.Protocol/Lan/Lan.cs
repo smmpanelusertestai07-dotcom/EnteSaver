@@ -44,9 +44,10 @@ namespace WolfArena.Net.Protocol
     /// phone may send, the keep-alive while a match loads, silence = "left", away = "connection lost") is Cloud's own
     /// code. Only finding the other phone, pairing and the transport are here.
     ///
-    /// Finding: HOST opens a TCP port and says so on UDP port DISCOVERY_PORT once a second (broadcast: {lw, t "host",
-    /// id, name, outfit, public key, port, nonce}); JOIN listens there, asks too ("seek", which a host answers straight
-    /// back) and lists the hosts it hears (read_beacon checks each).
+    /// Finding: HOST opens a TCP port and says so on UDP port DISCOVERY_PORT once a second (broadcast on its private
+    /// networks' /24, else the limited broadcast: {lw, t "host", id, name, outfit, public key, port, nonce}); JOIN
+    /// listens there, asks too ("seek", which a host answers straight back) and lists the hosts it hears (read_beacon
+    /// checks each).
     /// Pairing: the host shows a PAIRING CODE (CODE_DIGITS digits). The guest picks the host, types the code and
     /// connects: its "pair" message carries a fresh 32-byte secret encrypted with the host's public key (RSA), its own
     /// public key and a signature with it (its id is the hash of that key, as online), and an HMAC tag with a key

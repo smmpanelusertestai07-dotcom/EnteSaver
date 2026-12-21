@@ -158,11 +158,13 @@ namespace WolfArena.Net.Protocol
         }
 
         /// (broadcast_addresses) The limited broadcast plus each private network's /24 broadcast (a phone's hotspot does
-        /// not route 255.255.255.255 on every Android version).
-        public List<string> BroadcastAddresses() => BroadcastAddresses(net.LocalAddresses(), Autotest);
+        /// not route 255.255.255.255 on every Android version). `beacon` (the HOST's beacon, which carries its name,
+        /// player ID and public key; the 21 Dec LAN fixes): no limited broadcast once a private network's /24 one is
+        /// there, which the phone sends on that network only; the JOIN's seek keeps it.
+        public List<string> BroadcastAddresses(bool beacon = false) => BroadcastAddresses(net.LocalAddresses(), Autotest, beacon);
 
         /// broadcast_addresses over these addresses (IP.get_local_addresses()) and Game.autotest.
-        public static List<string> BroadcastAddresses(IReadOnlyList<string> addresses, string autotest)
+        public static List<string> BroadcastAddresses(IReadOnlyList<string> addresses, string autotest, bool beacon = false)
         {
             var found = new List<string> { "255.255.255.255" };
             foreach (string a in addresses)
@@ -176,6 +178,8 @@ namespace WolfArena.Net.Protocol
                         found.Add(b);
                 }
             }
+            if (beacon && found.Count > 1)
+                found.RemoveAt(0);                   // (the limited broadcast: the beacon stays on the /24 ones)
             if (autotest != "")
                 found.Add("127.0.0.1");
             return found;
@@ -183,8 +187,9 @@ namespace WolfArena.Net.Protocol
 
         // ---------------------------------------------------------------- discovery packets (lan.gd 251-301)
 
-        /// (_send_datagram) `d` to ip:port, or (no ip) to every broadcast address on every port of DestPorts.
-        internal void SendDatagram(GDict d, string ip = "", long port = 0)
+        /// (_send_datagram) `d` to ip:port, or (no ip) to every broadcast address on every port of DestPorts (`beacon`:
+        /// the beacon's, BroadcastAddresses(true)).
+        internal void SendDatagram(GDict d, string ip = "", long port = 0, bool beacon = false)
         {
             if (Udp == null)
                 return;
@@ -195,7 +200,7 @@ namespace WolfArena.Net.Protocol
                 Udp.PutPacket(bytes);
                 return;
             }
-            foreach (string addr in BroadcastAddresses())
+            foreach (string addr in BroadcastAddresses(beacon))
             {
                 foreach (long p in DestPorts)
                 {
@@ -248,7 +253,7 @@ namespace WolfArena.Net.Protocol
             {
                 BeaconT = 1.0;
                 if (Role == "host" && Tcp == null)
-                    SendDatagram(Beacon());
+                    SendDatagram(Beacon(), beacon: true);
                 else if (Role == "join")
                     SendDatagram(new GDict { ["lw"] = PROTOCOL, ["t"] = "seek", ["id"] = Cloud.MyId });
             }
