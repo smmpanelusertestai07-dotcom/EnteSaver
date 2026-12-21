@@ -17,8 +17,9 @@ extends RefCounted
 ## guest waiting); the send queue (a phone that takes nothing ends the
 ## match as connection lost and never holds this one); the room on top (Cloud's encrypted
 ## messages: tampered and replayed ones dropped), the drop rules a match keeps (silence = "left",
-## away = "connection lost"); a match without internet kept out of RECENT; and the tab's guide and
-## the notes of a JOIN that did not get through (mobile data off, VPN off).
+## LOAD_STALL_MS later while the other phone said it was loading; away = "connection lost"); a match
+## without internet kept out of RECENT; and the tab's guide and the notes of a JOIN that did not get
+## through (mobile data off, VPN off).
 
 var t: Node
 
@@ -42,6 +43,7 @@ static func run(runner: Node) -> void:
 	me._nul_flood()
 	me._caps()
 	me._pairing(host_key, guest_key)
+	me._load_wait(host_key, guest_key)
 	me._accept(host_key, guest_key, third_key)
 	me._ok_once(host_key, guest_key)
 	me._recent()
@@ -563,6 +565,55 @@ func _pairing(host_key: CryptoKey, guest_key: CryptoKey) -> void:
 		"a phone away about as long as the other waits ends the local match as connection lost (%s)" % str(heard.ended))
 	h.free()
 	g.free()
+
+
+## GL-R4: the other phone says it is loading ("ka", every second until its arena listens): the local
+## match waits for it LOAD_STALL_MS longer than SILENCE_MS (its arena's first frames may stall), the
+## relay's rule (Cloud._process). With no keep-alive heard, or its last one SILENCE_MS + LOAD_STALL_MS
+## behind (the match loaded), a silent other phone has left after SILENCE_MS as before.
+func _load_wait(host_key: CryptoKey, guest_key: CryptoKey) -> void:
+	var loading := [_silent_for(host_key, guest_key, Cloud.SILENCE_MS + 100, 1000),
+		_silent_for(host_key, guest_key, Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS + 100, 1000)]
+	_check(loading[0].started and loading[0].ka and loading[0].ended == [] and loading[1].ended == ["left"],
+		"a keep-alive heard 1 s ago: still in the local match after %d ms of silence, left after %d ms (%s)"
+		% [Cloud.SILENCE_MS + 100, Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS + 100, str(loading)])
+	var last_word := [_silent_for(host_key, guest_key, Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS - 1000, Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS - 1000),
+		_silent_for(host_key, guest_key, Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS + 100, Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS + 100)]
+	_check(last_word[0].ended == [] and last_word[1].ended == ["left"],
+		"its last word a keep-alive: the other phone is waited for SILENCE_MS + LOAD_STALL_MS, no longer (%s)" % str(last_word))
+	var none := [_silent_for(host_key, guest_key, Cloud.SILENCE_MS - 1000, -1), _silent_for(host_key, guest_key, Cloud.SILENCE_MS + 100, -1)]
+	_check(none[0].started and not none[0].ka and none[0].ended == [] and none[1].ended == ["left"],
+		"no keep-alive heard: a silent other phone has left after SILENCE_MS as before (%s)" % str(none))
+	var loaded := [_silent_for(host_key, guest_key, Cloud.SILENCE_MS - 1000, 20000), _silent_for(host_key, guest_key, Cloud.SILENCE_MS + 100, 20000)]
+	_check(loaded[0].ended == [] and loaded[1].ended == ["left"],
+		"in the match, its last keep-alive 20 s ago: a silent other phone has left after SILENCE_MS as before (%s)" % str(loaded))
+
+
+## A local match whose other phone has been silent `gap` ms, its last keep-alive heard `ka_ago` ms ago
+## (-1: none): in the match at first (started), the keep-alive taken from the room (ka), and what ended
+## at the next frame ([]: still in the match). The clock is the real one: the times heard move back.
+func _silent_for(host_key: CryptoKey, guest_key: CryptoKey, gap: int, ka_ago: int) -> Dictionary:
+	var h := _host(host_key)
+	var g := _guest(guest_key)
+	var aes := Crypto.new().generate_random_bytes(32)
+	var mac := Crypto.new().generate_random_bytes(32)
+	h._enter_room({"id": g.my_id, "name": "GUEST WOLF", "bundle": "default", "room": "lan", "aes": aes, "mac": mac})
+	g._enter_room({"id": h.my_id, "name": "HOST WOLF", "bundle": "default", "room": "lan", "aes": aes, "mac": mac})
+	h._ok = true
+	h._on_room(g._room_packet({"k": "join", "wv": Weapons.NUMBERS_V}))
+	var out := {"started": h.in_session, "ka": false, "ended": []}
+	h.session_ended.connect(func(why: String) -> void: out.ended.append(why))
+	if ka_ago >= 0:
+		h._on_room(g._room_packet({"k": "ka"}))
+		out.ka = h._peer_ka_ms == h._last_heard
+	var now := Time.get_ticks_msec()
+	h._last_heard = now - gap
+	if ka_ago >= 0:
+		h._peer_ka_ms = now - ka_ago
+	h._process(0.016)
+	h.free()
+	g.free()
+	return out
 
 
 ## S1 / E6: the host's ACCEPT over real connections on this machine (a game port the system picks).

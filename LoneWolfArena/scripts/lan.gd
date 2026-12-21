@@ -961,7 +961,10 @@ func _process(delta: float) -> void:
 		return
 	_pong_budget = minf(_pong_budget + delta, 3.0)
 	_tick_room(delta, now)
-	if in_session and now - _last_heard > SILENCE_MS:
+	# (the other phone said it was loading LOAD_STALL_MS + SILENCE_MS ago at most: its arena's first
+	# frames may stall a while longer, so it is waited for as on the relay, Cloud._process)
+	var wait_ms := SILENCE_MS + (LOAD_STALL_MS if now - _peer_ka_ms < SILENCE_MS + LOAD_STALL_MS else 0)
+	if in_session and now - _last_heard > wait_ms:
 		end_session("left")
 	if in_session:
 		# This phone's Wi-Fi went away (Wi-Fi off, out of range, the hotspot closed): it is the
@@ -976,7 +979,8 @@ func _process(delta: float) -> void:
 
 
 ## The local match keeps the old waits: a silent other phone has left after SILENCE_MS (its socket
-## goes too), and this phone away AWAY_MS has dropped out (Cloud's relay grace is for the relay).
+## goes too; LOAD_STALL_MS more while its keep-alives said it was loading, _process), and this phone
+## away AWAY_MS has dropped out (Cloud's relay grace is for the relay).
 func grace_ms() -> int:
 	return SILENCE_MS
 
