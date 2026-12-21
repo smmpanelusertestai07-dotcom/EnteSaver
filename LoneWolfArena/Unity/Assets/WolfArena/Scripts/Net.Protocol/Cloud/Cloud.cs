@@ -52,8 +52,10 @@
 // THE PORT'S OWN FIELDS (no cloud.gd var; CloudFieldsTests lists each with its reason): KeyUnreadable (the
 // carry-over rules of the key file, Cloud.Identity), deferred (call_deferred's queue: CallDeferred, RunDeferred),
 // randf (Godot's global randf(): the connection's jitter, Cloud.Connection), publishTap (what _on_publish is
-// handed, for the tests: Cloud.Mqtt) and GrpBeatT / GrpJoinT (_grp.beat_t and _grp.join_t, counted down every frame
-// in a group: Cloud.Groups' TickGroup; asked for by the social lane's review, the rule "nothing allocated a frame").
+// handed, for the tests: Cloud.Mqtt), GrpBeatT / GrpJoinT (_grp.beat_t and _grp.join_t, counted down every frame
+// in a group: Cloud.Groups' TickGroup; asked for by the social lane's review, the rule "nothing allocated a frame"),
+// RoomTransport (the match room's transport: the lan lane's Cloud.MatchRoom), AppsHeard (MIXED APPS IN ONE GROUP:
+// Cloud.Apps.cs, Unity only) and Ak / Akeys / akT (TALK TO EVERYONE: Cloud.MatchTalk.All.cs, Unity only).
 // THE CALLS BELOW THE FIELDS: CallDeferred / RunDeferred (Godot's call_deferred: Process runs the queue at the
 // start of the next frame). THE CALLS NOT PORTED YET, stubs that do nothing (or give the empty value) until the step
 // that ports one deletes its line, are Cloud.Lobby.cs's last section, where only gmatch's are left (OnGmatch,

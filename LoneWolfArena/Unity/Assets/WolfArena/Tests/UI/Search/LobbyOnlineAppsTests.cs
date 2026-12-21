@@ -10,6 +10,7 @@ using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
+using WolfArena.Net.Protocol.Tests.Social;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
@@ -71,7 +72,7 @@ namespace WolfArena.UI.Tests
             return c;
         }
 
-        static string Refusal(string name) => GStr.Format(Cloud.OTHER_APP_MEMBER, name);
+        static string Refusal(string name) => GStr.Format(GroupApps.OTHER_APP_MEMBER, name);
 
         string Notice() => lobby.Find("NoticeText")?.text;
 
@@ -148,12 +149,12 @@ namespace WolfArena.UI.Tests
         {
             cloud = new Cloud(null, null, null, null, null, null) { MyId = "a", Status = "online" };
             online.Attach(lobby);
-            string why = GStr.Format(Cloud.OTHER_APP_LEADER, "LEADA");
-            cloud.GroupNotice = why;
+            string why = GStr.Format(GroupApps.OTHER_APP_LEADER, "LEADA");
+            GroupNoticeFor.Set(cloud, why);
             lobby.Dialogs.Notice("NOTICE", "another popup first");
             online.Process(0.016);
             Assert.That(Notice(), Is.EqualTo("another popup first"), "never over another popup");
-            Assert.That(cloud.GroupNotice, Is.EqualTo(why), "kept for later");
+            Assert.That(GroupNoticeFor.Of(cloud), Is.EqualTo(why), "kept for later");
             lobby.Dialogs.CloseModal();
             lobby.StartDisabled = true;                     // (a match loads)
             online.Process(0.016);
@@ -161,8 +162,8 @@ namespace WolfArena.UI.Tests
             lobby.StartDisabled = false;
             online.Process(0.016);
             Assert.That(Notice(), Is.EqualTo(why), "said in the lobby");
-            Assert.That(string.Join(" | ", lobby.Texts()), Does.Contain(Cloud.OTHER_APP_TITLE), "under ANOTHER VERSION");
-            Assert.That(cloud.GroupNotice, Is.EqualTo(""), "said once");
+            Assert.That(string.Join(" | ", lobby.Texts()), Does.Contain(GroupApps.OTHER_APP_TITLE), "under ANOTHER VERSION");
+            Assert.That(GroupNoticeFor.Of(cloud), Is.EqualTo(""), "said once");
             lobby.Dialogs.CloseModal();
             online.Process(0.016);
             Assert.That(lobby.Dialogs.Modal, Is.Null, "not again");

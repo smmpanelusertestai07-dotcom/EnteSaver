@@ -624,7 +624,7 @@ namespace WolfArena.Net.Protocol
                     Grp["slow"] = new GDict();
                 GrpTable("slow")[f] = true;      // (a phone of this version: group_beat_s, _group_timeout_ms)
             }
-            HeardApp(f, IsUnityApp(d));          // [sp-e2e] this port's phone or the Godot game's (Cloud.Apps.cs)
+            HeardApp(f, GroupApps.IsUnityApp(d));    // [sp-e2e] this port's phone or the Godot game's (Cloud.Apps.cs)
             if (f == leader && (proven || hostPk == ""))
                 Grp["leader_ms"] = now;
             switch (k)
