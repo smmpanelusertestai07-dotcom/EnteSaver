@@ -261,6 +261,28 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         }
 
         [Test]
+        public void APairingDuringTheCheckLetsItsEndDecideWithNoRestart()
+        {
+            // the other phone pairs 1 s into the check (it waited while Android's dialog was up): the LAN match's MIC ALL
+            // keeps the microphone on, yet the check's end decides, not NO MIC INPUT, whose restart 2 s after the start
+            // would open the microphone again in the LAN match (a second dialog: Android waits only 2 s after CANCEL)
+            NetVoice v = Voice(out FakeVoiceIo io);
+            Assert.That(v.StartMicCheck(), Is.True);
+            v.Process(0.016);
+            Feed(v, io, 1000);
+            LanMatch();
+            Feed(v, io, NetVoice.MIC_CHECK_MS);
+            Assert.That(v.Checking, Is.False);
+            Assert.That(v.MicHeld && v.MicMode() == NetVoice.OFF, Is.True, "only zeros: held OFF for the LAN match");
+            Assert.That(v.Restarts == 0 && !v.NoInput, Is.True, "no NO MIC INPUT restart while the check runs");
+            Assert.That(notes, Is.EqualTo(new[] { NetVoice.MIC_OFF_NOTE }));
+            Assert.That(v.FramesSent, Is.EqualTo(0), "only zeros: nothing went out");
+            v.Process(0.016);
+            Assert.That(v.Capturing, Is.False, "held OFF: the microphone stops");
+            Assert.That(io.Plays == 1 && io.Stops == 1, Is.True, "started once, stopped once: never again in the LAN match");
+        }
+
+        [Test]
         public void TheCheckAsksForAMissingPermissionOnThePage()
         {
             granted = false;

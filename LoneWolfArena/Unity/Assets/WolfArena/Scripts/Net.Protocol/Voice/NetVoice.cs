@@ -1058,8 +1058,8 @@ namespace WolfArena.Net.Protocol
             if (Capturing)
             {
                 ReadSource(delta);
-                if (!CheckOnly)
-                    CheckInput(clock.TicksMs);    // [lan21] (the mic check's own end: no restart, no second dialog)
+                if (!Checking)
+                    CheckInput(clock.TicksMs);    // [lan21] (the mic check's end decides, a pairing meanwhile too: no restart, no second dialog)
                 int at = 0;
                 while (PendingN - at >= FRAME_SAMPLES)
                 {
