@@ -8,9 +8,11 @@ extends Node
 ## #<TAG> WANTS TO PLAY" with the guest's tag, and the guest is kept past the pairing wait while it
 ## decides. LW_LAN_CASE says how it goes on:
 ##   accept (the default)  ACCEPT: both load the arena, exchange their players' state (end-to-end
-##       encrypted over the local network), the ping shows the local round trip, the host lands
-##       lethal hits over two rounds, and both show the result (host VICTORY, guest DEFEAT) as LONE
-##       WOLF · LOCAL, which HISTORY keeps with the other phone's id, marked local.
+##       encrypted over the local network), the ping shows the local round trip, each talks to the
+##       other (a chat line, the same again at once waits with WAIT, a quick phrase and voice frames,
+##       every one heard on the other phone), the host lands lethal hits over two rounds, and both
+##       show the result (host VICTORY, guest DEFEAT) as LONE WOLF · LOCAL, which HISTORY keeps with
+##       the other phone's id, marked local.
 ##   no  NO: the guest shows "<HOST> SAID NO" and no match starts.
 ##   proto  the host is of another protocol (LW_LAN_PROTO=99, as another version of the game): the
 ##       guest lists it as UPDATE NEEDED (NEWER GAME: UPDATE THIS PHONE), cannot pick it or join it,
@@ -24,6 +26,7 @@ const CODE_FILE := "lan_code_for_test.txt"          # the host's code and #TAG
 const GUEST_TAG_FILE := "lan_guest_tag_for_test.txt" # the #TAG the guest's screen shows while it waits
 const HOST_DONE := "lan_host_done_for_test.txt"
 const GUEST_DONE := "lan_guest_done_for_test.txt"
+const VOICE_FRAMES := 8                              # each way in the match (_talk)
 
 var bad := 0
 var at: Node
@@ -83,6 +86,13 @@ func run(autotest: Node) -> int:
 	if not await _until(func() -> bool: return started[0], 40.0):
 		return _done("no session")
 	at.log_line("session up as %s, opponent %s" % ["host" if host else "guest", lan.opponent.get("name", "?")])
+	var heard := {"chat": [], "voice": 0, "senders": {}}          # the other phone's talk in the match (_talk)
+	lan.chat_from.connect(func(text: String, from_id: String, _team: bool) -> void:
+		heard.chat.append(text)
+		heard.senders[from_id] = true)
+	lan.voice_from.connect(func(_frame: PackedByteArray, from_id: String, _mate: bool) -> void:
+		heard.voice = int(heard.voice) + 1
+		heard.senders[from_id] = true)
 	var opp_id := String(lan.opponent.get("id", ""))
 	var opp_name := String(lan.opponent.get("name", ""))
 	if opp_name != ("GUEST WOLF" if host else "HOST WOLF"):
@@ -107,6 +117,7 @@ func run(autotest: Node) -> int:
 		_fail("the remote player does not follow the other phone's state")
 	if ping < 0 or ping > 500:
 		_fail("the ping does not show the local round trip (%d)" % ping)
+	await _talk(lan, host, heard, opp_id)
 	var round_now := 1
 	while true:
 		if host:
@@ -142,6 +153,34 @@ func run(autotest: Node) -> int:
 		_fail("HISTORY does not keep the local match (LONE WOLF, marked local, the opponent's id)")
 	await at.wait(1.0)
 	return _done("")
+
+
+## In the match each phone talks over the local connection: one chat line (a second one at once
+## waits, NetChat.RATE_S: "WAIT"), one quick phrase and VOICE_FRAMES voice frames (a 440 Hz tone in
+## NetVoice's own encoding, a frame every 0.1 s), and hears the other phone's: its line, its phrase
+## and every frame, from the other phone's player (`opp_id`).
+func _talk(lan: Lan, host: bool, heard: Dictionary, opp_id: String) -> void:
+	var line := "HELLO FROM HOST" if host else "HELLO FROM GUEST"
+	var theirs := "HELLO FROM GUEST" if host else "HELLO FROM HOST"
+	var their_quick := NetChat.quick_text(7 if host else 1)
+	var sent := [lan.send_chat(line), lan.send_chat("TOO SOON")]
+	await at.wait(NetChat.RATE_S + 0.3)
+	sent.append(lan.send_quick(1 if host else 7))          # NetChat.QUICK: NICE SHOT!, HELLO!
+	var samples := PackedFloat32Array()
+	samples.resize(NetVoice.FRAME_SAMPLES)
+	for i in samples.size():
+		samples[i] = 0.3 * sin(TAU * 440.0 * float(i) / float(NetVoice.RATE))
+	var frame := NetVoice.encode(samples)
+	for _k in VOICE_FRAMES:
+		lan.send_voice(frame)
+		await at.wait(0.1)
+	if sent != ["", "WAIT", ""]:
+		_fail("the chat did not go out as a player sends it (%s: a line, the same at once WAIT, a quick phrase)" % str(sent))
+	var all_heard := func() -> bool: return heard.chat.has(theirs) and heard.chat.has(their_quick) and int(heard.voice) >= VOICE_FRAMES
+	if not await _until(all_heard, 15.0) or heard.senders.keys() != [opp_id]:
+		_fail("the other phone's talk did not come over the local network (chat %s, %d of %d voice frames, from %s)"
+			% [str(heard.chat), int(heard.voice), VOICE_FRAMES, str(heard.senders.keys())])
+	at.log_line("talk: sent %s, heard chat %s and %d voice frames of %d bytes" % [str(sent), str(heard.chat), int(heard.voice), frame.size()])
 
 
 ## HOST: the code and #TAG on screen (handed to the guest), then the guest's ask, or (proto) the
