@@ -40,6 +40,7 @@ static func run(runner: Node) -> void:
 	var third_key := c.generate_rsa(2048)
 	me._discovery(host_key, guest_key)
 	me._beacon_to(host_key)
+	me._beacon_sent(host_key)
 	me._quiet(host_key)
 	me._unclosed()
 	me._nul_flood()
@@ -311,12 +312,52 @@ func _beacon_to(key: CryptoKey) -> void:
 	g.free()
 
 
+## The sends themselves (Lan._send_datagram as it is, not SendSpy's): the beacon asks broadcast_addresses
+## for this phone's own addresses without the limited broadcast, a seek with it. (TargetSpy answers with
+## no address, so nothing is sent.)
+func _beacon_sent(key: CryptoKey) -> void:
+	TargetSpy.asked = []
+	var h := TargetSpy.new()
+	h._use_key(key)
+	h.role = "host"
+	h._server_port = Lan.GAME_PORT
+	h._new_code()
+	h._udp = PacketPeerUDP.new()
+	var g := TargetSpy.new()
+	g.role = "join"
+	g._seek_n = "fedcbafedcbafedc"
+	g._udp = PacketPeerUDP.new()
+	var bound := h._udp.bind(0, "127.0.0.1") == OK and g._udp.bind(0, "127.0.0.1") == OK
+	h._poll_udp(0.0, 5000)
+	g._poll_udp(0.0, 5000)
+	var mine := IP.get_local_addresses()
+	var asked := TargetSpy.asked.map(func(a: Array) -> Array: return [a[0] == mine, a[1]])     # (no address printed)
+	_check(bound and asked == [[true, false], [true, true]],
+		"Lan's own send: the beacon asks for this phone's broadcasts without 255.255.255.255, a seek with it (%s)" % str(asked))
+	h._udp.close()
+	g._udp.close()
+	h._udp = null
+	g._udp = null
+	h.free()
+	g.free()
+
+
 ## A Lan that notes each datagram it would send ([its "t", ip, port, limited]) and sends none.
 class SendSpy extends Lan:
 	var sent := []
 
 	func _send_datagram(d: Dictionary, ip := "", port := 0, limited := true) -> void:
 		sent.append([String(d.get("t", "")), ip, port, limited])
+
+
+## A Lan whose broadcast_addresses notes what it is asked ([addrs, limited]) and gives no address: Lan's
+## own _send_datagram calls it (a static function called by its bare name is the object's class's).
+class TargetSpy extends Lan:
+	static var asked := []
+
+	static func broadcast_addresses(addrs: PackedStringArray = IP.get_local_addresses(), limited := true) -> PackedStringArray:
+		asked.append([addrs, limited])
+		return PackedStringArray()
 
 
 ## Counts what the engine reports (error and warning lines) while it is added (OS.add_logger).
