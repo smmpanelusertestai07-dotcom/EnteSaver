@@ -300,7 +300,12 @@ namespace WolfArena.Net.Protocol
                 return;
             Cloud.PongBudget = Math.Min(Cloud.PongBudget + delta, 3.0);
             Cloud.TickRoom(delta, now);
-            if (Cloud.InSession && now - Cloud.LastHeard > Cloud.SILENCE_MS)
+            // (the other phone said it was loading LOAD_STALL_MS + SILENCE_MS ago at most: its arena's first frames
+            // may stall a while longer. The 21 Dec LAN fixes: cloud.gd's own wait, which its _process has and this
+            // Cloud never runs, Process standing in for it.)
+            long waitMs = Cloud.SILENCE_MS
+                + (now - Cloud.PeerKaMs < Cloud.SILENCE_MS + Cloud.LOAD_STALL_MS ? Cloud.LOAD_STALL_MS : 0);
+            if (Cloud.InSession && now - Cloud.LastHeard > waitMs)
                 Cloud.EndSession("left");
             if (Cloud.InSession)
             {

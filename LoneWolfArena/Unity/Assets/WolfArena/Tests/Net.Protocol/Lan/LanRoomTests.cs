@@ -225,6 +225,38 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 "a phone away about as long as the other waits ends the local match as connection lost");
         }
 
+        [Test]
+        public void AnOtherPhoneThatJustSaidItWasLoadingHasTheLoadStallMore()
+        {
+            // The 21 Dec LAN fixes: cloud.gd's wait (its _process, which the Lan's Cloud never runs): a keep-alive heard
+            // SILENCE_MS + LOAD_STALL_MS ago at most, the other arena's first frames may stall a while longer.
+            InSession();
+            Listen();
+            Frame();
+            h.Cloud.PeerKaMs = clock.TicksMs - 1000;
+            h.Cloud.LastHeard = clock.TicksMs - Cloud.SILENCE_MS - 100;
+            Frame();
+            Assert.That(h.Cloud.InSession, Is.True, "a keep-alive a second ago: SILENCE_MS + 100 is the load");
+            Assert.That(ended, Is.Empty);
+            h.Cloud.LastHeard = clock.TicksMs - Cloud.SILENCE_MS - Cloud.LOAD_STALL_MS - 100;
+            Frame();
+            Assert.That(h.Cloud.InSession, Is.False);
+            Assert.That(ended, Is.EqualTo(new[] { "left" }), "SILENCE_MS + LOAD_STALL_MS + 100: it has left");
+        }
+
+        [Test]
+        public void AKeepAliveLongAgoAddsNothingToTheSilence()
+        {
+            InSession();
+            Listen();
+            Frame();
+            h.Cloud.PeerKaMs = clock.TicksMs - Cloud.SILENCE_MS - Cloud.LOAD_STALL_MS - 100;
+            h.Cloud.LastHeard = clock.TicksMs - Cloud.SILENCE_MS - 100;
+            Frame();
+            Assert.That(h.Cloud.InSession, Is.False);
+            Assert.That(ended, Is.EqualTo(new[] { "left" }), "the keep-alive is past SILENCE_MS + LOAD_STALL_MS: SILENCE_MS + 100 has left");
+        }
+
         // ---------------------------------------------------------------- the handshake and the session (cloud.gd)
 
         [Test]

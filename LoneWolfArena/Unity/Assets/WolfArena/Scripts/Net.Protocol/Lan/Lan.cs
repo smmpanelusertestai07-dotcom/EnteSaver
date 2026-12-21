@@ -257,8 +257,9 @@ namespace WolfArena.Net.Protocol
 
         // ---------------------------------------------------------------- what the local match changes of Cloud (lan.gd 607-666)
 
-        /// The local match keeps the old waits: a silent other phone has left after SILENCE_MS (its socket goes too),
-        /// and this phone away AWAY_MS has dropped out (Cloud's relay grace is for the relay).
+        /// The local match keeps the old waits: a silent other phone has left after SILENCE_MS (its socket goes too;
+        /// LOAD_STALL_MS more right after it said it was loading: Process), and this phone away AWAY_MS has dropped out
+        /// (Cloud's relay grace is for the relay).
         public long GraceMs() => Cloud.SILENCE_MS;
 
         /// PLAY WITHOUT INTERNET keeps no session file: a closed app cannot come back to its match. [C#: its Cloud's
