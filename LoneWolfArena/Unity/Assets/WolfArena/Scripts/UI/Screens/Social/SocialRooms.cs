@@ -2,7 +2,8 @@
 // rooms). SocialRooms fills RoomOps with the Cloud's room operations and builds the IRoomsLink on them
 // (CloudRoomsLink: Online once the relay is up); its START asks cloud.gd room_start's checks (RoomStartWhy), then the
 // online lane's ticket client (RoomsHooks.StartMatch: the one ticket hook), then room_start itself, which tells the
-// room's players. LobbyRooms is the rooms' part of the lobby's frame and exit (lobby_friends.gd process,
+// room's players; a PAID room's START asks StartWhy before its fees move (RoomsFlow.Start: IRoomsLink.RoomStartWhy,
+// [sp-e2e] R2-2). LobbyRooms is the rooms' part of the lobby's frame and exit (lobby_friends.gd process,
 // _follow_rooms, on_lobby_exit's room lines). The lobby that hosts the room screens sets RoomsHooks.Link to Link(...)
 // and calls LobbyRooms where Godot's lobby does; on_lobby_ready's room_resume and a room match's room_keep are the
 // Cloud's RoomResume and RoomKeep. Held to that by SocialRoomsTests (EditMode).
@@ -35,6 +36,7 @@ namespace WolfArena.UI
                 RoomTake = cloud.RoomTake,
                 KickFromGroup = cloud.KickFromGroup,
                 RoomStart = () => Start(cloud, api),
+                RoomStartWhy = () => StartWhy(cloud),
                 RoomListed = cloud.RoomListed,
                 RoomLocked = cloud.RoomLocked,
             };
@@ -55,6 +57,19 @@ namespace WolfArena.UI
             if (cloud == null)
                 return "ONLY THE HOST CAN START";   // (Godot's Game.cloud_service() is never null: no Cloud, no room hosted)
             return cloud.RoomStartWith(() => RoomsHooks.StartMatch(api, cloud.RoomTid != ""));
+        }
+
+        /// <summary>
+        /// [sp-e2e] R2-2: what Start refuses before anything is done, asked before a PAID room's fees move (RoomsFlow.Start):
+        /// room_start's checks (Cloud.RoomStartWhy), then a player of the Godot game (LobbyOnline.OtherApp, which the
+        /// ticket's start refuses with too: RoomTickets.TicketStart). "" when START may go on.
+        /// </summary>
+        public static string StartWhy(Cloud cloud)
+        {
+            if (cloud == null)
+                return "ONLY THE HOST CAN START";   // (as Start)
+            string why = cloud.RoomStartWhy();
+            return why != "" ? why : LobbyOnline.OtherApp(cloud);
         }
     }
 

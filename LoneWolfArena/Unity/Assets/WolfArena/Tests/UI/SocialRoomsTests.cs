@@ -46,6 +46,7 @@ namespace WolfArena.UI.Tests
             Assert.That(ops.RoomTake, Is.Not.Null);
             Assert.That(ops.KickFromGroup, Is.Not.Null);
             Assert.That(ops.RoomStart, Is.Not.Null);
+            Assert.That(ops.RoomStartWhy, Is.Not.Null);
             Assert.That(ops.RoomListed, Is.Not.Null);
             Assert.That(ops.RoomLocked, Is.Not.Null);
             Assert.Throws<ArgumentNullException>(() => SocialRooms.Ops(null));
@@ -85,6 +86,12 @@ namespace WolfArena.UI.Tests
             Assert.That(SocialRooms.Start(cloud, null), Is.EqualTo("ONLY THE HOST CAN START"));
             Assert.That(tickets, Is.EqualTo(0), "room_start's checks come before the ticket");
             Assert.That(SocialRooms.Start(null, null), Is.EqualTo("ONLY THE HOST CAN START"), "no Cloud: room_start's first refusal");
+            // R2-2: the same refusals asked alone, before a paid room's fees move: nothing is done
+            Assert.That(link.RoomStartWhy(), Is.EqualTo("ONLY THE HOST CAN START"));
+            Assert.That(SocialRooms.StartWhy(null), Is.EqualTo("ONLY THE HOST CAN START"));
+            Assert.That(new CloudRoomsLink(cloud, null).RoomStartWhy(), Is.EqualTo("THE ROOMS ARE NOT READY IN THIS BUILD"),
+                "(no operations: as RoomStart)");
+            Assert.That(tickets, Is.EqualTo(0), "no ticket for the checks alone");
         }
 
         [Test]

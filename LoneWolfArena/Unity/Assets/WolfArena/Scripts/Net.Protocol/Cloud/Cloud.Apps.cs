@@ -9,7 +9,8 @@
 // - what each sender said is written down for the group's life (OnGroup: HeardApp; a table of its own, made anew for
 //   each group: Group "gid");
 // - a leader of this port refuses START (the group's DUO / SQUAD search, its DUEL, PLAY AGAIN TOGETHER, a room's START:
-//   LobbyOnline) while a member was heard without the marker: OtherAppMember names the first such member;
+//   LobbyOnline; a PAID room's before its fees move: RoomsFlow.Start asks IRoomsLink.RoomStartWhy first) while a member
+//   was heard without the marker: OtherAppMember names the first such member;
 // - a member of this port whose leader's roster comes without the marker leaves that group at once (LeaderOfOtherApp: a
 //   lobby group with "gleave" and the group notice, which the lobby says once under ANOTHER VERSION: HasGroupNotice,
 //   TakeGroupNotice; a room with "gleave" and the room's own notice, as a host of other gun numbers: RoomGone).

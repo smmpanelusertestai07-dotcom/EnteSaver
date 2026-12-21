@@ -24,6 +24,8 @@ namespace WolfArena.UI
         public Action<string> KickFromGroup;
         /// <summary>Cloud.room_start: "" when the match starts. The online lane's ticket client begins the match from here (RoomsHooks.StartMatch).</summary>
         public Func<string> RoomStart;
+        /// <summary>RoomStart's refusals before anything is done ("" when START may go on): SocialRooms.StartWhy.</summary>
+        public Func<string> RoomStartWhy;
         public Func<long> RoomListed = () => -1;
         public Func<bool> RoomLocked = () => false;
     }
@@ -190,6 +192,9 @@ namespace WolfArena.UI
 
         /// <summary>THE HOOK: the host's START (a paid room: RoomsHooks.StartMatch has the result settled by the match server).</summary>
         public string RoomStart() => ops?.RoomStart?.Invoke() ?? "THE ROOMS ARE NOT READY IN THIS BUILD";
+
+        /// <summary>What the host's START refuses before anything is done: asked before a PAID room's fees move.</summary>
+        public string RoomStartWhy() => ops?.RoomStartWhy?.Invoke() ?? "THE ROOMS ARE NOT READY IN THIS BUILD";
 
         public event Action RoomChanged
         {

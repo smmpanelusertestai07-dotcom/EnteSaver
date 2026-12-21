@@ -74,6 +74,9 @@ namespace WolfArena.UI.Tests
             Calls.Add("start");
             return StartAnswer;
         }
+        /// <summary>What RoomStart would refuse before anything is done (asked before a paid room's fees move; not a call).</summary>
+        public string StartWhy = "";
+        public string RoomStartWhy() => StartWhy;
 
         public event Action RoomChanged;
         public event Action RoomsChanged;
@@ -709,6 +712,27 @@ namespace WolfArena.UI.Tests
             Assert.That(server.Calls, Is.EqualTo(new[] { "start_challenge:2" }), "no second /start");
             Assert.That(link.Calls, Is.EqualTo(new[] { "start", "start" }));
             Assert.That(states, Is.EqualTo(new[] { true }));
+        }
+
+        [Test]
+        public void Start_A_Paid_Room_Refused_Before_The_Fees_Move()
+        {
+            // [sp-e2e] R2-2: a START that cannot go (here a player of the Godot game) sends no /start: no fee moves
+            server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host" };
+            server.PaidNow = new GDict { ["fee"] = 20L };
+            link.StartWhy = "LEADA PLAYS ANOTHER VERSION";
+            var states = new List<bool>();
+            flow.Start(states.Add);
+            Assert.That(server.Calls, Is.Empty, "no /start: no fee moves");
+            Assert.That(link.Calls, Is.Empty, "the match does not start");
+            Assert.That(states, Is.EqualTo(new[] { false }));
+            Assert.That(view.Log, Does.Contain("notice:CANNOT START:LEADA PLAYS ANOTHER VERSION"));
+            link.StartWhy = "";
+            states.Clear();
+            flow.Start(states.Add);
+            Assert.That(server.Calls, Is.EqualTo(new[] { "start_challenge:2" }), "nothing refused: the roster goes first, as ever");
+            Assert.That(link.Calls, Is.EqualTo(new[] { "start" }));
+            Assert.That(states, Is.EqualTo(new[] { true, true }), "STARTING while the server answers, then the match's start");
         }
     }
 }

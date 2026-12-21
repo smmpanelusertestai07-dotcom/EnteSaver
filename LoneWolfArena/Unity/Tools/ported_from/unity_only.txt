@@ -393,6 +393,10 @@ NEW IN UNITY, no Godot source (found by the server lane s-guard, 18 Dec: a relay
   another version of the game: the match cannot start. Ask them to install the latest update, then press START
   again."): GroupStart (the group's DUO / SQUAD search and its own match; PLAY AGAIN TOGETHER presses it too),
   GroupDuel, RoomTickets.TicketStart (a custom room's START, a paid room's too); nothing is asked of the match server.
+  A PAID room's START refuses so before its fees move (R2-2): RoomsFlow.Start's paid branch asks
+  IRoomsLink.RoomStartWhy (SocialRooms.StartWhy: Cloud.RoomStartWhy, then LobbyOnline.OtherApp) before
+  start_challenge, so a mixed room's START sends no /start (Godot's START is dimmed by room_page.gd status, which
+  knows no other app).
   A member out of a Godot leader's group hears the group notice once (TakeGroupNotice) in the lobby (Process:
   SayGroupNotice, under ANOTHER VERSION; never over another popup or a loading match). The Godot game is not changed
   (rule A19): it ignores the key.
@@ -406,9 +410,12 @@ NEW IN UNITY, no Godot source (found by the server lane s-guard, 18 Dec: a relay
   matchmaker seats the two apps apart, a custom or paid room of the other app is refused) is the integrator's; until
   then wa-api's askOfBody reads only the fields it knows, so nothing changes.
   Called by: Cloud.Groups.cs (GroupPacket, OnGroup), LobbyOnline.cs (GroupStart, GroupDuel, Process), RoomTickets.cs
-  (TicketStart); MatchSearch.Ask (every ticket ask), Searches.FailText (a search's end).
+  (TicketStart), SocialRooms.StartWhy (RoomsFlow.Start's paid branch); MatchSearch.Ask (every ticket ask),
+  Searches.FailText (a search's end).
   Tests: Tests/Net.Protocol/Social/CloudAppsTests.cs (dotnet: two phones on the relay in memory, a room's join);
-  Tests/Server/MatchSearchAppTests.cs (dotnet); Tests/UI/Search/LobbyOnlineAppsTests.cs (EditMode).
+  Tests/Server/MatchSearchAppTests.cs (dotnet); Tests/UI/Search/LobbyOnlineAppsTests.cs (EditMode);
+  Tests/UI/RoomsFlowTests.cs (Start_A_Paid_Room_Refused_Before_The_Fees_Move) and Tests/UI/SocialRoomsTests.cs
+  (EditMode).
 NEW IN UNITY, no Godot source (lane sp-e2e): a paid CUSTOM ROOM end to end on the local match stack
   Lane sp-e2e. Goldens/Match/local_match.mjs (the online lane's file) has POST /local/coins {account, coins} [sp-e2e]:
   it gives an account coins as a paid coin order leaves them (server/test/helpers.mjs bought), so
