@@ -169,6 +169,7 @@ namespace WolfArena.Tour.Tests
             Directory.CreateDirectory(folder);
             PlatformServices.GivenFolder = folder;   // the default settings and profile; nothing kept (game.gd _load_json, _save_json)
             ResetTheApp();
+            InstallTheAppHooks();
             // (from the boot on: a script test counts every SCRIPT ERROR)
             Errors = new ScriptErrors();
             Application.logMessageReceivedThreaded += OnLog;
@@ -300,6 +301,22 @@ namespace WolfArena.Tour.Tests
             DataAppEvents.ResetForTests();
             Audio.ResetForTests();
             CarryOver.ResetForTests();
+        }
+
+        /// <summary>The app's own BeforeSceneLoad installers again (each sets its hooks and Pump steps once: a test before
+        /// this one may have reset them, and ResetTheApp drops the Pump steps and the services), as a phone's start runs
+        /// them before AppRoot.Start.</summary>
+        static void InstallTheAppHooks()
+        {
+            IntegrationHooks.Install();
+            WardrobeHooks.Install();
+            SocialIntegration.Install();
+            RoomsIntegration.Install();
+            SmalluiHooks.Install();
+            MatchmakeHooks.Install();
+            LanHooks.Install();
+            NetarenaRejoin.Install();
+            TalkHooks.Install();
         }
 
         /// <summary>An empty scene of its own as the only one loaded (the test runner's objects live on in

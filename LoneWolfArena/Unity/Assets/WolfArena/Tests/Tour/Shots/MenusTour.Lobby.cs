@@ -309,10 +309,8 @@ namespace WolfArena.Tour.Tests
                 yield return Settle(0.4);
             }
             else
-            {
-                Skip("social", "ADD opens FRIENDS on PLAYERS (the players online)");
-                SkipShot("social", "m04_online", "FRIENDS on PLAYERS, opened by ADD");
-            }
+                Check(false, "ADD opens FRIENDS on PLAYERS (the players online): the lobby has no social screens"
+                    + " (LobbyHooks.OpenFriends / SocialHooks.Current null)");
             yield return Tap(lobby.Q("FriendsButton"));
             yield return Settle(0.6);
             VisualElement win = lobby.Dialogs.Modal;
