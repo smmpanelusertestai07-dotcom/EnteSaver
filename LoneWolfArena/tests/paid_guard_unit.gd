@@ -414,6 +414,7 @@ func _results_regression() -> void:
 	Server.identity = c
 	Server._busy = false
 	Server._queue = []
+	Server.result_out = {}
 	Server.closed = false
 	Server.full = false
 	sent.clear()
@@ -452,7 +453,7 @@ func _results_regression() -> void:
 	_game_back()
 	lan.free()
 	Server.paid = keep.paid
-	Server.result_out = keep.result_out    # (the vote of rs3's /result, which had no answer: not sent again later in the run)
+	Server.result_out = keep.result_out    # (rs3's vote, whose /result had no answer, stays in this test's own table: not sent again later in the run)
 	Server.transport = keep.transport
 	Server.identity = keep.identity
 	Server._queue = keep.queue
