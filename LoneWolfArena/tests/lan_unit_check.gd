@@ -17,7 +17,8 @@ extends RefCounted
 ## guest waiting); the send queue (a phone that takes nothing ends the
 ## match as connection lost and never holds this one); the room on top (Cloud's encrypted
 ## messages: tampered and replayed ones dropped), the drop rules a match keeps (silence = "left",
-## away = "connection lost"); and a match without internet kept out of RECENT.
+## away = "connection lost"); a match without internet kept out of RECENT; and the tab's guide and
+## the notes of a JOIN that did not get through (mobile data off, VPN off).
 
 var t: Node
 
@@ -44,6 +45,7 @@ static func run(runner: Node) -> void:
 	me._accept(host_key, guest_key, third_key)
 	me._ok_once(host_key, guest_key)
 	me._recent()
+	me._guide()
 	Game.profile = saved_profile
 	Game.last_result = saved_result
 	Game.autotest = saved_at
@@ -748,3 +750,23 @@ func _recent() -> void:
 	Game.record_match({"mode_id": "lonewolf", "enemy": "NET WOLF", "enemy_id": them, "won": false, "score_player": 0, "score_bot": 2})
 	_check((Game.profile.recent as Array).size() == before.size() + 1 and Game.profile.recent[0].id == them,
 		"an online match puts the opponent in RECENT")
+
+
+## The tab's guide and the notes of a JOIN that did not get through name the phone settings that most
+## often stop a hotspot match: the joining phone's mobile data (on a hotspot without internet its
+## connection goes there) and a VPN, and the mic allowed in the lobby (MIC TEST). The host's own answers
+## (a wrong code, busy, NO, no answer in time) are no network failure: their notes stay as they were.
+func _guide() -> void:
+	_check(LobbyLan.GUIDE == "One phone: turn on hotspot. Other phone: join it and TURN MOBILE DATA OFF. VPN off on both. Keep the phone's "
+		+ "microphone access on and allow the mic in SETTINGS > SOUND > VOICE CHAT > Mic test before a match. (The same Wi-Fi works too.)"
+		and LobbyLan.GUIDE.contains("MOBILE DATA OFF") and LobbyLan.GUIDE.contains("VPN off"),
+		"the guide says: the joining phone's mobile data off, VPN off, the mic allowed in MIC TEST (%s)" % LobbyLan.GUIDE)
+	var notes := [LobbyLan.CONNECT_FAILED, LobbyLan.pair_failed_note("gone", "HOST WOLF"), LobbyLan.pair_failed_note("", "HOST WOLF"),
+		LobbyLan.unreachable_note("HOST WOLF")]
+	_check(notes == ["COULD NOT CONNECT - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN", "THE OTHER PHONE WENT AWAY - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN",
+		"THE OTHER PHONE WENT AWAY - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN", "HOST WOLF COULD NOT BE REACHED - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"]
+		and notes.all(func(n: String) -> bool: return n.contains("MOBILE DATA OFF")),
+		"a JOIN that did not get through says: mobile data off, VPN off, then try again (%s)" % str(notes))
+	var answers := ["code", "busy", "declined", "slow"].map(func(why: String) -> String: return LobbyLan.pair_failed_note(why, "HOST WOLF"))
+	_check(answers == ["WRONG CODE: ASK FOR IT AGAIN", "THAT GAME IS BUSY", "HOST WOLF SAID NO", "HOST WOLF DID NOT ACCEPT IN TIME: TRY AGAIN"],
+		"the host's own answers keep their notes (%s)" % str(answers))
