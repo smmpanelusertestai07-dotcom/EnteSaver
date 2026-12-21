@@ -5,7 +5,7 @@
   "description": "Wolf Arena server: guest accounts, coins and paid custom challenges (Cloudflare Worker + D1)",
   "type": "module",
   "engines": {
-    "node": ">=22.5"
+    "node": ">=22.13"
   },
   "scripts": {
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.mjs relay/test/*.test.mjs pay/test/*.test.mjs admin/test/*.test.mjs dl/test/*.test.mjs match/test/*.test.mjs diag/test/*.test.mjs backup/test/*.test.mjs qa/test/*.test.mjs",
