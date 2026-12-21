@@ -55,13 +55,12 @@
 // handed, for the tests: Cloud.Mqtt) and GrpBeatT / GrpJoinT (_grp.beat_t and _grp.join_t, counted down every frame
 // in a group: Cloud.Groups' TickGroup; asked for by the social lane's review, the rule "nothing allocated a frame").
 // THE CALLS BELOW THE FIELDS: CallDeferred / RunDeferred (Godot's call_deferred: Process runs the queue at the
-// start of the next frame), then THE CALLS NOT PORTED YET: what the ported functions call before the step that
-// ports it, each a stub that does nothing (or gives the empty value) under the name of that step, whose commit
-// deletes its line (the social lane's sections, with the C# signatures of its FIELDLIST, PART 3; what the group
-// voice reads of the groups keeps Godot's own one-line bodies there, and social's _bucket throws until ulane/social
-// is merged), the contract's JoiningCode and RoomStartedCode (the rooms lane ported them in Cloud.Rooms.cs: joining_code,
-// room_started_code, join_card), and NetGroup.roster_from (the social lane's NetGroup, for the session file's
-// multi_from_file), which throws until that is merged here. The identity's calls (PrepareIdentity, HasIdentity, PublicKeyPem,
+// start of the next frame). THE CALLS NOT PORTED YET, stubs that do nothing (or give the empty value) until the step
+// that ports one deletes its line, are Cloud.Lobby.cs's last section, where only gmatch's are left (OnGmatch,
+// OnGmatchAnswer: the matchmaking the match server replaces, OWNER CHANGE). The calls that waited for other lanes
+// are ported: social's _bucket (Cloud.Lobby.cs: Bucket), the contract's JoiningCode and RoomStartedCode (the rooms
+// lane's, in Cloud.Rooms.cs: joining_code, room_started_code, join_card), and NetGroup.roster_from (the social lane's
+// NetGroup.RosterFrom, for the session file's multi_from_file). The identity's calls (PrepareIdentity, HasIdentity, PublicKeyPem,
 // SignText, InMatchNow, ProgressBack): relay STEP 2b, Cloud.Identity.cs; Process, StartLobby, StopLobby and the
 // rest of the connection: relay STEP 2c, Cloud.Connection.cs; Flush, Parse, Subscribe, Publish and the rest of the
 // MQTT layer: relay STEP 2d, Cloud.Mqtt.cs.

@@ -20,8 +20,9 @@ namespace WolfArena.App
     /// centred, on bg_color (0.05, 0.05, 0.07: the scene camera's clear colour, Palette.BootBackground), with no
     /// text (the version goes to the log). After its first frames it HANDS OVER (PLAN 2.3): to the Loading scene
     /// (scripts/loading.gd, the Godot game's main scene, which goes on to the login or the lobby through
-    /// ISceneFlow) once the ui lane's scene flow is registered; until then straight to the Arena (today's build:
-    /// the arena lane's ArenaEntry). The boot splash stays up while the next scene loads.
+    /// ISceneFlow), as the ui lane's scene flow is registered (App's RegisterUi); straight to the Arena (the arena
+    /// lane's ArenaEntry) only without a scene flow or the Loading scene's entry (NextScene). The boot splash stays up
+    /// while the next scene loads.
     /// </summary>
     public sealed class Bootstrap : MonoBehaviour
     {
@@ -69,8 +70,8 @@ namespace WolfArena.App
         /// <summary>
         /// The scene the bootstrap hands over to: Loading (loading.gd, which goes on as the Godot game's boot
         /// does) when a scene flow (ISceneFlow) is registered and the Loading scene has its entry; the Arena
-        /// otherwise (no scene flow yet: today's build; or a scene flow whose Loading screen is not in yet,
-        /// which would leave the player on an empty scene).
+        /// otherwise (no scene flow registered; or a scene flow whose Loading screen is not in, which would
+        /// leave the player on an empty scene).
         /// </summary>
         public static string NextScene(bool sceneFlowRegistered, bool loadingHasEntry)
         {

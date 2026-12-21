@@ -1,10 +1,11 @@
 // sp-release: Assets/WolfArena/Scripts/Net.Protocol/Cloud/LiveTestRelay.cs, assembly WolfArena.Net.Protocol (engine-free).
 // THE LIVE-TEST BUILD'S RELAY (plan S28; the Server assembly's LiveTestBuild holds that build's other rules). Not in Godot
-// (Tools/ported_from/unity_only.txt). The one marked test APK (ServerConfig.LiveTest) logs in to the live relay
+// (Tools/ported_from/unity_only.txt). The one marked test APK (ServerConfig.LiveTest) is to log in to the live relay
 // (Cloud.RELAY_URL) so that its test phones can play each other: the match server's room code of an accepted challenge
 // (DUEL 1 VS 1) and of a group's DUEL or own match goes from phone to phone over the relay (Cloud.MatchCodes.cs).
-// NetHost gives these rules to THE LIVE RELAY GATE in that build alone (LiveRelayGate, Cloud.Connection.cs), and the
-// gate holds every link it opens to them:
+// These rules are for THE LIVE RELAY GATE in that build alone (LiveRelayGate, Cloud.Connection.cs), to hold every link
+// it opens. NOT WIRED: nothing uses this file yet. NetHost.MakeCloud builds the gate with ServerConfig.LiveWrites alone,
+// which stays false in the live-test build too, so that build's gate opens no link to the live relay. The rules:
 //   - a link opens only while this phone's account (the Cloud's MyId) is one of the build's test accounts
 //     (LiveTestBuild.Accounts), and its CONNECT goes only with such an account as its user name: else nothing is sent
 //     and the link closes, so the Cloud stays offline;
@@ -24,8 +25,7 @@
 // goes between them. The gate reads every packet whole (MQTT 3.1.1 as Cloud.Mqtt.cs makes them and the relay's mqtt.js
 // reads them; what the relay sends is put together again across WebSocket messages, as Cloud.Parse does); a message
 // it cannot read goes nowhere. Each kind of refusal is said once in the log.
-// Tests: Tests/Net.Protocol/Relay/LiveTestRelayTests.cs (the rules, the gate, and two test phones beside a player's on
-// the relay in memory).
+// Tests: none in the tree yet (no Tests/Net.Protocol/Relay/LiveTestRelayTests.cs).
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;

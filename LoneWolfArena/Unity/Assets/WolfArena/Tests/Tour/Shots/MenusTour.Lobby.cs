@@ -1,8 +1,8 @@
 // The tours lane (STEP 2): the MENUS tour's boot screen and lobby (tests/shots_menus.gd main 8dca1cd, run()'s first
 // part): the boot screen and LoadingCache, the first start's name prompt, the lobby's layout, the drag that turns the
 // hero, the name editor, PROFILE, the players online and FRIENDS (sp-fixnow R6-2: the social screens' PROFILE and
-// ONLINE window, no longer skipped as TODO(social); ADD is still TODO(lineup)), the wardrobe (sp-fixnow R6-2: no longer
-// skipped as TODO(wardrobe), App/WardrobeHooks.cs opens it), and the quit dialog.
+// ONLINE window, no longer skipped as TODO(social); ADD opens FRIENDS on PLAYERS, as SocialIntegration sets it), the
+// wardrobe (sp-fixnow R6-2: no longer skipped as TODO(wardrobe), App/WardrobeHooks.cs opens it), and the quit dialog.
 using System;
 using System.Collections;
 using System.Collections.Generic;

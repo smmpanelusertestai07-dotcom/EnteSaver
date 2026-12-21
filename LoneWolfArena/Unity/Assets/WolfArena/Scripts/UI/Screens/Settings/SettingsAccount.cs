@@ -41,7 +41,8 @@ namespace WolfArena.UI
     /// SceneTree does. The files are the game's IFileStore's, and after erase_files the data lane's
     /// carry-over steps run in the order its rules ask (Tools/ported_from/data.txt, rules 2 and 3): the quarantine copies
     /// (CarryOver.EraseCopies), GameState.AfterDeleteMyData, and last the snapshot of the Godot files the Unity app made
-    /// at its first start (CarryOver.EraseSnapshot). Not ported: Game.lan (PLAY WITHOUT INTERNET has no port), Game.session
+    /// at its first start (CarryOver.EraseSnapshot). Not ported: Game.lan.stop() and forget_me() (the LAN lane's Lan is
+    /// ported, Net.Protocol/Lan, hidden behind LobbyRules.LAN_SHOWN; DELETE MY DATA does not stop it yet), Game.session
     /// and Game.match_notice (no port holds them; DELETE MY DATA runs in the lobby, where they are empty), Game.autotest's
     /// skip of erase_files (the tests' stores are their own). The port's own: the notice says Godot's "Everything Wolf
     /// Arena kept on this phone is deleted" only when none of what the erase deletes is left (Left); otherwise LEFT_TEXT
