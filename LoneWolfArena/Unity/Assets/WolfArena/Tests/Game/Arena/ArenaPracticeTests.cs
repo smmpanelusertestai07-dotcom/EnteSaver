@@ -497,7 +497,8 @@ namespace WolfArena.Game.Tests
             }
             catch (NotImplementedException)
             {
-                Assert.Ignore("GameState.Profile is the data lane's (integration round 3): this branch's is a stub");
+                // (the data lane's GameState.Profile is merged, integration round 3: a stub of it again is a failure)
+                Assert.Fail("the data lane's GameState.Profile (merged in integration round 3) is a stub again");
             }
             Services.Register(game);
             Assert.That(Arena.ProfileName(), Is.EqualTo("SNOW WOLF"));
