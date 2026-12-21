@@ -376,8 +376,12 @@ namespace WolfArena.Core.Rules.Motion
             if (s.Frozen) // CATCH-UP guns
                 s.MoveDir = new GVec2(0f, 0f); // CATCH-UP guns
             // (_think, the weapon's timers and the heal are its owner's, before this step) then rotation.y = aim_yaw and,
-            // lying, the body turns toward its goal as far as it fits (fighter.gd _turn_prone)
-            if (s.Stance == Stance.Prone)
+            // lying, the body turns toward its goal as far as it fits (fighter.gd _turn_prone). Without bodies_on this is
+            // the match server's motion.js stepMove, which leaves the lying body as it lies (the room's bodies.js turns
+            // it around the step; the phone's prediction turns its own: MatchPrediction): fighter.gd turns it whatever
+            // bodies_on, but without the body rules no pad is on and nothing of the step reads it, so its room queries
+            // are not made
+            if (s.Stance == Stance.Prone && s.BodiesOn)
                 FighterBodies.TurnProne(ref s, world, Dt);
             // fighter.gd `if not is_player`: a bot's body faces its aim; lying, the way it lies (the player's: its frames)
             if (s.BodyFacesLie)

@@ -6,8 +6,10 @@
 // a push of the room's is smoothed over 100 ms, over 2 m or moved by the room a cut; a seq given again or one skipped
 // starts again from YOUR STATE (a skipped one as the room repeats it: the held buttons only); nothing is predicted dead,
 // in the lobby, without the ack's own tick or on another map, and the readouts are YOUR STATE's then; a jump and a
-// crouch show at once; against the loopback room the client keeps the prediction on its newest tick, and after a lost
-// line and the way back on the same client (RECONNECT) predicts again from the new socket's own ticks; nothing allocated.
+// crouch show at once; lying, the step's lying body is the prediction's own, with FighterMotion's body rules off and
+// their state neutral, a replay YOUR STATE's alone; against the loopback room the client keeps the prediction on its
+// newest tick, and after a lost line and the way back on the same client (RECONNECT) predicts again from the new
+// socket's own ticks; nothing allocated.
 // Where the prediction and the room's own code agree is MatchPredictionGoldenTests'.
 using System;
 using System.Globalization;
@@ -361,6 +363,70 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(still.Predicted, Is.True);
             Assert.That(still.TruthX, Is.EqualTo(1.0));
             Assert.That(still.TruthZ, Is.EqualTo(1.0), "held still");
+        }
+
+        [Test]
+        public void ALyingPhonesStepLiesTheWayThePredictionTurnsItsBodyWithTheBodyRulesOff()
+        {
+            // the lying body is the prediction's own (BodyYaw: bodies.js turnProne's first try, toward the aim at
+            // PRONE_TURN_RATE) and the step's state says the same every tick and after every replay: FighterMotion steps
+            // without its body rules (motion.js stepMove, which leaves the lying body as it lies), their state at
+            // FighterMotion.Spawn's neutral values, and a replay is YOUR STATE's and its ticks' alone
+            MotionWorld w = Floor();
+            MatchOwnFighter own = Predicting(w, out MatchPrediction p);
+            double aim = MatchQuant.YawOf16(MatchQuant.Yaw16(1.0));
+            double back = MatchQuant.YawOf16(MatchQuant.Yaw16(-0.5));
+            uint seq = 10;
+            own.Sent(seq++, Tick(0, 0, 0, MatchStance.Prone, 1.0), 1);
+            Assert.That(p.State.Stance, Is.EqualTo(Stance.Prone), "lying at once");
+            Assert.That(p.BodyYaw, Is.EqualTo(aim), "along the aim");
+            for (; seq < 70; seq++)
+            {
+                own.Sent(seq, Tick(0, 0, 0, MatchStance.Prone, 1.0), 1);
+                Assert.That(p.State.ProneYaw, Is.EqualTo(p.BodyYaw), "tick " + seq + ": the step's lying body is the prediction's");
+            }
+            Assert.That(p.BodyYaw, Is.EqualTo(aim), "the aim held: it lies as it lay down");
+            own.Sent(seq++, Tick(0, 0, 0, MatchStance.Prone, -0.5), 2);
+            Assert.That(p.BodyYaw, Is.EqualTo(aim - MatchPrediction.ProneTurnRate / 60.0).Within(1e-9), "PRONE_TURN_RATE a tick");
+            for (int k = 0; k < 40; k++, seq++)
+            {
+                own.Sent(seq, Tick(0, 0, 0, MatchStance.Prone, -0.5), 2);
+                Assert.That(p.State.ProneYaw, Is.EqualTo(p.BodyYaw), "tick " + seq);
+            }
+            Assert.That(p.BodyYaw, Is.EqualTo(MatchPrediction.WrapAngle(back)).Within(1e-9), "turned to the aim (bodies.js wrapAngle: -PI to PI)");
+
+            // YOUR STATE lying, acked 5 ticks back: replayed from it
+            MatchSelf lying = Me(0, 0);
+            lying.Stance = MatchStance.Prone;
+            int replays = p.Replays;
+            own.OnSnapshot(in lying, seq - 6, MatchPhase.Fight, 3);
+            Assert.That(p.Replays, Is.EqualTo(replays + 1));
+            ref readonly FighterMotionState s = ref p.State;
+            Assert.That(s.Stance, Is.EqualTo(Stance.Prone));
+            Assert.That(s.ProneYaw, Is.EqualTo(p.BodyYaw), "the replay's lying body is the prediction's");
+            Assert.That(s.BodiesOn, Is.False, "no body rules");
+            Assert.That(s.BodyId, Is.EqualTo(0), "no body among the world's");
+            Assert.That(double.IsNaN(s.ProneGoalYaw), Is.True, "turning toward the aim (NaN), as FighterMotion.Spawn's");
+            Assert.That(s.ProneTilt, Is.EqualTo(default(GVec3)), "level");
+            Assert.That(s.FloorN.y, Is.EqualTo(1f).Within(1e-6f), "on a flat floor");
+            Assert.That(s.FloorN.x, Is.EqualTo(0f).Within(1e-6f));
+            Assert.That(s.FloorN.z, Is.EqualTo(0f).Within(1e-6f));
+            Assert.That(s.EaseT, Is.EqualTo(1.0), "the drawn body on the feet");
+            Assert.That(s.EaseOff, Is.EqualTo(default(GVec3)));
+
+            // the same YOUR STATE and ticks on a phone that predicted nothing before: the same step
+            var fresh = new MatchPrediction(w);
+            fresh.OnWelcome(Welcome());
+            for (uint k = 0; k < seq; k++)
+                fresh.Sent(k, Tick(0, 0, 0, k < 10 ? MatchStance.Stand : MatchStance.Prone, k < 10 ? 0.0 : k < 70 ? 1.0 : -0.5));
+            Assert.That(fresh.OnSnapshot(in lying, seq - 6, MatchPhase.Fight), Is.True);
+            Assert.That(fresh.Seq, Is.EqualTo(p.Seq));
+            Same(fresh.State.Position, s.Position, "the replay's place");
+            Same(fresh.State.Velocity, s.Velocity, "its velocity");
+            Assert.That(fresh.State.BasisYaw, Is.EqualTo(s.BasisYaw), "the body's basis: its last turn's");
+            Assert.That(fresh.State.BasisSx, Is.EqualTo(s.BasisSx), "and its scale, the replay's own");
+            Assert.That(fresh.State.BasisSz, Is.EqualTo(s.BasisSz));
+            Assert.That(fresh.State.ProneYaw, Is.EqualTo(fresh.BodyYaw));
         }
 
         [Test]

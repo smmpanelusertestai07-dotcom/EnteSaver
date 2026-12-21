@@ -871,7 +871,9 @@ namespace WolfArena.Core.Rules.Motion
 
         /// <summary>
         /// fighter.gd _update_lean(delta): the floor under it (smoothed), and prone the lean that lays the body on it, as
-        /// far as its pads fit.
+        /// far as its pads fit. The lean only with BodiesOn: without the body rules the step is the match server's
+        /// motion.js stepMove, which leaves the lying body as it lies (FighterMotion.Step: no pad is on, nothing reads
+        /// the lean, so its room queries are not made); the floor is smoothed either way.
         /// </summary>
         internal static void UpdateLean(ref FighterMotionState s, MotionWorld world, double delta)
         {
@@ -880,7 +882,7 @@ namespace WolfArena.Core.Rules.Motion
             float w = (float)(1.0 - Math.Exp(-12.0 * delta));
             floorN = new V3(floorN.x + (n.x - floorN.x) * w, floorN.y + (n.y - floorN.y) * w, floorN.z + (n.z - floorN.z) * w).Normalized();
             s.FloorN = floorN.ToG();
-            if (s.Stance != Stance.Prone)
+            if (s.Stance != Stance.Prone || !s.BodiesOn)
                 return;
             V3 want = TiltFor(s.ProneYaw, floorN);
             V3 tilt = V3.From(s.ProneTilt);
