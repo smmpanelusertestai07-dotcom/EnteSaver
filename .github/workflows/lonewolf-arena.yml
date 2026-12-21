@@ -212,6 +212,47 @@ jobs:
       - name: Test
         run: npm test
 
+  # The Unity port's checks that need no Unity Editor and no Unity licence: the same
+  # LoneWolfArena/Unity/Tools/ci_unity_free.sh as on a lane's machine (check_project.py, every
+  # engine-free NUnit test twice, as the runner is and under de-DE, and the Unity tools' own tests
+  # with stand-ins). EditMode, PlayMode and the Unity APK need a licensed Unity: not here.
+  unity_free:
+    if: github.event_name != 'workflow_dispatch' || inputs.reference_app == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # In a folder of its own, so the tests build and run with the .NET 8 SDK alone, as on a
+      # lane's machine, and not with a newer SDK the runner also has.
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v5
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: "8.0.x"
+
+      # Some Net.Protocol and Server tests start the server's code beside them with node (the
+      # local match stack, Unity/Goldens/Match/local_match.mjs, and the WA1 check): node:sqlite
+      # with no flag, so Node 22.13 or newer, and no npm install. Without node they are ignored.
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      # Tools/test_uwrun.sh runs uwrun.sh, which copies the project into its slots with rsync.
+      - name: rsync for the uwrun test
+        run: command -v rsync || { sudo apt-get update -qq && sudo apt-get install -y -qq rsync > /dev/null; }
+
+      - name: Unity-free checks (check_project, the dotnet tests in two cultures, the tools' own tests)
+        run: bash LoneWolfArena/Unity/Tools/ci_unity_free.sh
+
   # Manual runs only: a private look at a reference app on the emulator (screens and log, see
   # LoneWolfArena/tools/ci/reference_probe.sh). The app comes from a public APK mirror through
   # apkeep (EFF, one pinned crates.io release, sha256-checked); it runs only inside this throwaway

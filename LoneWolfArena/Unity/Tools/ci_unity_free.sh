@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Everything of the Unity project that runs without a Unity Editor or a Unity licence, in one command: for the CI
-# (a job of the integrator's .github/workflows/lonewolf-arena.yml on an Ubuntu runner with the .NET 8 SDK and
-# python3; no secret, no key, no network beyond the NuGet packages) and for any machine. The steps, in order, each
-# one run even when an earlier one failed, so one run names every failure:
+# (the unity_free job of .github/workflows/lonewolf-arena.yml: an Ubuntu runner with the .NET 8 SDK, python3, rsync
+# for test_uwrun and Node 22 for the tests that run the server's code, which are ignored without node; no secret,
+# no key, no network beyond the NuGet packages) and for any machine. The steps, in order, each one run even when an
+# earlier one failed, so one run names every failure:
 #   dotnet_test       Tools/dotnet_test.sh: check_project.py, test_check_project.py, test_githooks.py, then every
 #                     engine-free NUnit test twice (the machine's culture, then de-DE)
 #   test_dotnet_test  Tools/test_dotnet_test.sh: that runner's own test (stand-ins for dotnet and python3)
