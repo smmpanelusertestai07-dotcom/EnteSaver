@@ -3,6 +3,7 @@ import { HttpError, ok } from './http.js';
 import { GATED, NEW_OP, amountOf, bad, change, newTok, opOf, stmt, textOf } from './db.js';
 import { mintLimit, mintOk, mintUsedSql, overMint } from './mint.js';
 import { settings } from '../../src/settings.js';
+import { ADMIN_WAIT_MS, noteRows } from '../../src/notify.js';
 import { DAY, IST_OFFSET, MINUTE } from '../../src/config.js';
 import { istDay } from '../../src/util.js';
 
@@ -216,6 +217,18 @@ export async function bonusAll(cx) {
       stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
         SELECT id, ?7, ?8, 'admin_bonus', 'L' || (SELECT n FROM admin_log WHERE op = ?1), ?3, coins, ?5 FROM accounts
         WHERE op = ?2 AND ${GATED} ORDER BY id`, P),
+      // the INBOX: bonus_all as each ledger row
+      ...noteRows(db, await settings(cx.env, cx.now), {
+        kind: 'bonus_all',
+        from: 'accounts',
+        where: `op = ?2 AND ${GATED}`,
+        params: P,
+        pid: 'id',
+        ref: "'L' || (SELECT n FROM admin_log WHERE op = ?1)",
+        num: '?7',
+        at: cx.now,
+        wait: ADMIN_WAIT_MS,
+      }),
     ],
     op, tok, 'bonus_all', '',
   );

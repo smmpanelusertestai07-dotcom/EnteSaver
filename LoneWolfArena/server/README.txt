@@ -509,7 +509,8 @@ notes, OFF by default; deployed only on the owner's go)
   game shows on an INBOX page (the games' INBOX page is not built yet: it is the next client step).
   Each message is written by the same batch that made the coin move it tells of, with that move's
   own FROM and WHERE, so it exists exactly when the move does; a refused or repeated move writes
-  none. Messages to everybody (note_casts) come from the panel's NOTIFY page.
+  none. Messages to everybody (note_casts) are for the panel's NOTIFY page, which is not built
+  yet: nothing writes them.
   The switch: notes (SETTINGS, INBOX MESSAGES). Off: no batch touches the INBOX's tables (every
   coin move is exactly as before), GET /v1/lobby has no `inbox`, and GET /v1/notes and POST
   /v1/notes/read answer 404 "off". wa-admin refuses to turn it on (409 notes_table) until
@@ -520,10 +521,15 @@ notes, OFF by default; deployed only on the owner's go)
     room's fee back (room_refund: every player but a host who closed his own room; room_out: a
     paid player left out at START); a room started (room_start: the roster but the host); a room
     won or lost (room_won with the prize, room_lost); a withdrawal the cron returned late
-    (wd_late); a gift (gift: the receiver); a recovery (moved_away: the old account). The admin's
-    moves: below (ADMIN PANEL, NOTIFY). test/notify_hooks.test.mjs proves each, and that with
-    notes off every batch is exactly the one without the INBOX; test/notes_modes.test.mjs runs
-    the money tests again with notes on and with the tables dropped.
+    (wd_late); a gift (gift: the receiver); a recovery (moved_away: the old account). The admin
+    panel's moves, the same way: CREDIT THIS ORDER (paid), BONUS TO ALL (bonus_all: every open
+    account), FORCE REFUND (room_refund), ADD and MINUS (coins_add; coins_minus, or
+    diamonds_minus from the WINNING wallet), a withdrawal's PAID, REJECT and BOUNCED (wd_paid,
+    wd_back, wd_bounced), and DELETE of a player whose withdrawal waits (wd_back, to the account
+    the player uses now); a DELETE also removes the deleted account's messages, phones and read
+    marks. test/notify_hooks.test.mjs and admin/test/notify_hooks.test.mjs prove each, and that
+    with notes off every batch is exactly the one without the INBOX; test/notes_modes.test.mjs
+    runs the money tests (wa-admin's too) again with notes on and with the tables dropped.
   GET /v1/notes?v=<version code> (signed): {notes, unread, n, c, keep_days}: the newest 50 messages
     of the caller's account since it was made, and the messages to everybody showing now for that
     version code (none with a version bound when v is missing); each {id, kind, title, body, go,

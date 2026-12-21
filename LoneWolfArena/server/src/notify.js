@@ -68,6 +68,7 @@ export const KINDS = Object.freeze({
   moved_away: ['Account moved', 'Your recovery code was used on another phone and your coins moved there. Not you? Contact us.', '', true],
   coins_add: ['Coins added', 'The team added {n} coins to your wallet.', 'coins', true],
   coins_minus: ['Coins taken back', 'The team took {n} coins from your wallet.', 'coins', true],
+  diamonds_minus: ['Diamonds taken back', 'The team took {n} diamonds from your WINNING wallet.', 'tx', true],
   bonus_all: ['Coins from the team', 'The team gave every player {n} coins.', 'coins', false],
 });
 
