@@ -694,6 +694,19 @@ func _result_resend() -> void:
 	api.forget()
 	api._resend_results(Time.get_ticks_msec() + 3600 * 1000)
 	_check(api.result_out.is_empty() and sent.size() == 2, "resend: .. DELETE MY DATA drops it (its key is gone)")
+	sent.clear()
+	api.paid = {"tid": "r5", "fee": 20, "role": "player", "code": "5", "started": true, "team": 1, "bound": true}
+	api.report_result(1, false, func(_x: String) -> void: pass)
+	hold = true
+	api._resend_results(Time.get_ticks_msec() + int(ServerApi.RESULT_RESEND_S[0] * 1000.0) + 1000)
+	api._resend_results(Time.get_ticks_msec() + 3600 * 1000)
+	api._process(0.0)
+	_check(sent.size() == 2 and held.size() == 1 and api._queue.is_empty() and bool(api.result_out.get("r5", {}).get("out", false)),
+		"resend: a re-send out (a slow answer): none more meanwhile, however late (%d sent, %d queued)" % [sent.size(), api._queue.size()])
+	answers = [[200, {"ok": true, "settled": false, "coins": 260, "win_coins": 40}]]
+	_release()
+	_check(sent.size() == 2 and api.result_out.is_empty() and api.coins == 260 and api.win_coins == 40,
+		"resend: .. its answer a 200: done, its wallets taken, nothing sent after it (%d sent)" % sent.size())
 	_match_back()
 	api.free()
 

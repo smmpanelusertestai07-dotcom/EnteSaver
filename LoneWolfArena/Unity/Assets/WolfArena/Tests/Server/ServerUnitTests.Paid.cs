@@ -271,6 +271,20 @@ namespace WolfArena.Server.Tests
             api.Forget();
             api.ResendResults(clock.TicksMs + 3600 * 1000);
             Assert.That(api.ResultOut.Count == 0 && http.Sent.Count == 2, Is.True, "resend: .. DELETE MY DATA drops it (its key is gone)");
+            http.Sent.Clear();
+            api.Paid = Dict("tid", "r5", "fee", 20L, "role", "player", "code", "5", "started", true, "team", 1L);
+            ItsRoomsMatch(api);
+            api.ReportResult(1, false, _ => { });
+            http.Hold = true;
+            api.ResendResults(clock.TicksMs + Gap(0) + 1000);
+            api.ResendResults(clock.TicksMs + 3600 * 1000);
+            api.Process(0.0);
+            Assert.That(http.Sent.Count == 2 && http.Held.Count == 1 && api.Queued == 0 && api.ResultOut.TryGetValue("r5", out ServerApi.ResultVote r5) && r5.Out,
+                Is.True, "resend: a re-send out (a slow answer): none more meanwhile, however late (" + http.Sent.Count + " sent, " + api.Queued + " queued)");
+            http.Answer(200, Dict("ok", true, "settled", false, "coins", 260L, "win_coins", 40L));
+            http.Release();
+            Assert.That(http.Sent.Count == 2 && api.ResultOut.Count == 0 && api.Coins == 260 && api.WinCoins == 40, Is.True,
+                "resend: .. its answer a 200: done, its wallets taken, nothing sent after it (" + http.Sent.Count + " sent)");
         }
 
         /// _follow_paid: before its START the paid challenge follows its room (follow_paid: /cancel or /leave once the
