@@ -241,6 +241,26 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         }
 
         [Test]
+        public void HeldOffTheSavedModeIsStillCheckedAsGodotsIs()
+        {
+            // check_saved_mode reads the saved MIC MODE (Godot's mic_mode()), not the hold: the permission taken away in
+            // the phone's settings during a held LAN match sets it OFF on the way back, as anywhere else
+            NetVoice v = Voice(out FakeVoiceIo io);
+            v.StartMicCheck();
+            v.Process(0.016);
+            Feed(v, io, NetVoice.MIC_CHECK_MS);
+            Cloud c = LanMatch();
+            Assert.That(v.MicHeld && v.MicMode() == NetVoice.OFF, Is.True, "held OFF in the LAN match");
+            granted = false;
+            v.Notification(NetVoice.AppEvent.Paused);
+            v.Notification(NetVoice.AppEvent.Resumed);
+            Assert.That(NetVoice.SavedMicMode(game), Is.EqualTo(NetVoice.OFF), "no permission: the saved MIC MODE is OFF");
+            c.InSession = false;
+            v.Process(0.016);
+            Assert.That(v.MicMode() == NetVoice.OFF && !v.Capturing, Is.True, "after the match too: OFF, no microphone");
+        }
+
+        [Test]
         public void TheCheckAsksForAMissingPermissionOnThePage()
         {
             granted = false;

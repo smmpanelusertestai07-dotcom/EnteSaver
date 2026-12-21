@@ -846,7 +846,7 @@ namespace WolfArena.Net.Protocol
         /// back to OFF; the player's next tap on MIC MODE asks for the microphone again.
         internal void CheckSavedMode()
         {
-            if (Asking || MicMode() == OFF)
+            if (Asking || SavedMicMode(game) == OFF)   // [lan21] (Godot's mic_mode(): the saved one, whatever the mic check holds)
                 return;                           // (an open question: its answer decides)
             if (!MicAllowed())
             {
