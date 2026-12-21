@@ -342,6 +342,7 @@ namespace WolfArena.UI.Tests
                 "friend requests and their answers until the other phone takes them", "your last unread chat message to each friend",
                 "signed in with your player ID", "it does not store it", "all run on Cloudflare",   // Godot's "both": the port names the match server and the crash report service too
                 "these games never leave the local network", "your name, outfit, player ID and public key", "pairing code",
+                "nobody joins without the pairing code your screen shows and your ACCEPT, which shows you the name and tag of the phone that asks",
                 "While you JOIN, your phone asks that network who is hosting with a random number made for each search, never your player ID",
                 "only to the game you pick, when you type its code",
                 "never to know where you are", "DELETE MY DATA (Settings, ACCOUNT) deletes everything the game keeps on this phone",

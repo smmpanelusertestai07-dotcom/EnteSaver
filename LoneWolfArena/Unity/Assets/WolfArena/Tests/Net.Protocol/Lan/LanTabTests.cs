@@ -5,7 +5,9 @@
 // the match: the 1 vs 1 (no team match), online, the Lan as Game.session, no room rules, the window closed and the arena
 // loading (SceneFlow.GotoArena). Then each step on its own: the status line, the list's signature, the notes HOST, JOIN,
 // CONNECT and the Lan's signals leave, CANCEL, the tab closing, the lobby leaving, a match against the bot already
-// loading, and the end of the session. The controls and the page: LobbyLanTests (Tests/UI, EditMode).
+// loading, and the end of the session. The 21 Dec LAN fixes, from main a685a805's lobby_lan.gd: the host's ACCEPT on
+// the way to every match, the lines of a waiting guest, an asking host and the wrong-code lock, and the notes of each
+// way an ask ends. The controls and the page: LobbyLanTests (Tests/UI, EditMode).
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -145,6 +147,14 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
 
         static string Wrong(string code) => GStr.PadZeros(GV.Str((GStr.ToInt(code) + 1) % 10000), (int)Lan.CODE_DIGITS);
 
+        /// <summary>The host's player taps ACCEPT once the guest asks (the 21 Dec LAN fixes, main's lobby_lan.gd: a right
+        /// code asks the host first).</summary>
+        void Accept()
+        {
+            Assert.That(Until(() => host.Lan.Asking != null && guest.Lan.WaitingAccept, 5.0), Is.True, "the host's player is asked");
+            host.Tab.PressAccept();
+        }
+
         // ---------------------------------------------------------------- lan_check.gd through the tab
 
         [Test]
@@ -203,10 +213,16 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(guest.Tab.Note, Is.EqualTo("THE CODE HAS 4 DIGITS"));
             Assert.That(guest.Lan.Cloud.Room, Is.EqualTo(""));
 
-            // The right one: both phones in the session, the match loads on both.
+            // The right one: the host's player is asked first (main's ACCEPT), then both phones are in the session and the
+            // match loads on both.
             guest.Tab.TypeCode(host.Lan.Code);
             guest.Tab.ConnectTo(guest.Tab.CodeDraft);
             Assert.That(guest.Tab.Note, Is.EqualTo(""));
+            Assert.That(Until(() => host.Lan.Asking != null && guest.Lan.WaitingAccept, 5.0), Is.True, "the host's player is asked");
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("WAITING FOR NORTH WOLF TO ACCEPT...  YOUR TAG #" + guest.Lan.MyTag()));
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("ACCEPT OR NO? NO BY ITSELF IN 20 S"));
+            Assert.That(host.Flow.Calls.Count + guest.Flow.Calls.Count, Is.EqualTo(0), "no match before ACCEPT");
+            host.Tab.PressAccept();
             Assert.That(Until(() => host.Flow.Calls.Count > 0 && guest.Flow.Calls.Count > 0, 5.0), Is.True, "the match started on both");
             foreach (Phone p in new[] { host, guest })
             {
@@ -255,6 +271,19 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(LanTexts.Ended("connection lost"), Is.EqualTo("CONNECTION LOST"));
             Assert.That(LanTexts.Connecting("NORTH WOLF"), Is.EqualTo("CONNECTING TO NORTH WOLF..."));
             Assert.That(LanTexts.Joining("SOUTH WOLF"), Is.EqualTo("SOUTH WOLF IS JOINING..."));
+            // The host's ACCEPT (main a685a805's lobby_lan.gd, the 21 Dec LAN fixes).
+            Assert.That(LanTexts.ACCEPT, Is.EqualTo("ACCEPT"));
+            Assert.That(LanTexts.NO, Is.EqualTo("NO"));
+            Assert.That(LanTexts.Asks("SOUTH WOLF", "f0e1d2c3b4a5"), Is.EqualTo("SOUTH WOLF  #F0E1D2C3 WANTS TO PLAY"), "Cloud.friend_code");
+            Assert.That(LanTexts.WaitingAccept("NORTH WOLF", "0A1B2C3D"), Is.EqualTo("WAITING FOR NORTH WOLF TO ACCEPT...  YOUR TAG #0A1B2C3D"));
+            Assert.That(LanTexts.AcceptOrNo(20), Is.EqualTo("ACCEPT OR NO? NO BY ITSELF IN 20 S"));
+            Assert.That(LanTexts.Locked(12), Is.EqualTo("SOMEONE TYPED A WRONG CODE 5 TIMES. NEW CODE BELOW; NEW TRIES IN 12 S. "
+                + "IF IT KEEPS HAPPENING, USE A PHONE'S HOTSPOT"));
+            Assert.That(LanTexts.PairFailed("declined", "NORTH WOLF"), Is.EqualTo("NORTH WOLF SAID NO"));
+            Assert.That(LanTexts.PairFailed("slow", "NORTH WOLF"), Is.EqualTo("NORTH WOLF DID NOT ACCEPT IN TIME: TRY AGAIN"));
+            Assert.That(LanTexts.PairFailed("declined"), Is.EqualTo("THE HOST SAID NO"), "a host whose name this phone does not know");
+            Assert.That(LanTexts.NoAnswerInTime("SOUTH WOLF"), Is.EqualTo("NO ANSWER IN TIME: SOUTH WOLF CAN ASK AGAIN"));
+            Assert.That(LanTexts.StoppedAsking("SOUTH WOLF"), Is.EqualTo("SOUTH WOLF STOPPED ASKING"));
         }
 
         [Test]
@@ -407,7 +436,12 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(guest.Tab.Note, Is.EqualTo("THE OTHER PHONE WENT AWAY - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"));
             guest.Tab.OnInviteFailed("NORTH WOLF");
             Assert.That(guest.Tab.Note, Is.EqualTo("NORTH WOLF COULD NOT BE REACHED - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"));
-            Assert.That(guest.Window.Redraws, Is.EqualTo(redraws + 3), "each one draws the tab again");
+            guest.Tab.OnPairFailed("declined");
+            Assert.That(guest.Tab.Note, Is.EqualTo("THE HOST SAID NO"), "no host said no yet: THE HOST");
+            guest.Lan.RefusedBy = "NORTH WOLF";
+            guest.Tab.OnPairFailed("slow");
+            Assert.That(guest.Tab.Note, Is.EqualTo("NORTH WOLF DID NOT ACCEPT IN TIME: TRY AGAIN"), "the host that said no last (refused_by)");
+            Assert.That(guest.Window.Redraws, Is.EqualTo(redraws + 5), "each one draws the tab again");
 
             guest.State.Online = true;
             guest.Tab.OnEnded("left");
@@ -424,6 +458,99 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         }
 
         [Test]
+        public void TheHostsPlayerIsAskedAndEachWayTheAskEndsIsSaid()
+        {
+            // The 21 Dec LAN fixes (main a685a805's lobby_lan.gd, lan_check.gd's "accept" and "no"): a right code asks the
+            // host's player first, the guest showing its own tag meanwhile; NO, no answer in time and a guest that gives
+            // up each say so on the phone they reach.
+            TwoPhones();
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
+            guest.Tab.Pick(hostId);
+            guest.Tab.ConnectTo(host.Lan.Code);
+            int redraws = host.Window.Redraws;
+            Assert.That(Until(() => host.Lan.Asking != null && guest.Lan.WaitingAccept, 3.0), Is.True, "the host's player is asked");
+            Assert.That(host.Window.Redraws, Is.GreaterThan(redraws), "ask_changed draws the tab again (the ask row)");
+            string tag = guest.Lan.MyTag();
+            Assert.That(tag, Is.EqualTo(GStr.ToUpper(GStr.Left(guest.Lan.Cloud.MyId, 8))), "the start of its player id, as JOIN lists a host");
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("WAITING FOR NORTH WOLF TO ACCEPT...  YOUR TAG #" + tag));
+            GDict who = host.Lan.Asking.Who;
+            Assert.That(LanTexts.Asks(GV.Str(who["name"]), GV.Str(who["id"])), Is.EqualTo("SOUTH WOLF  #" + tag + " WANTS TO PLAY"),
+                "the prompt shows the tag the guest's screen shows");
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("ACCEPT OR NO? NO BY ITSELF IN 20 S"));
+            host.Tab.Note = "THAT GAME IS BUSY";
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("ACCEPT OR NO? NO BY ITSELF IN 20 S"), "before the note");
+            host.Tab.Note = "";
+            Assert.That(Until(() => host.Tab.StatusText() == "ACCEPT OR NO? NO BY ITSELF IN 19 S", 2.0), Is.True, "it counts down");
+
+            // NO: the guest hears who said no; this player's own tap leaves no note.
+            host.Tab.PressDecline();
+            Assert.That(host.Lan.Asking, Is.Null);
+            Assert.That(host.Tab.Note, Is.EqualTo(""));
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("WAITING FOR THE OTHER PHONE..."));
+            Assert.That(Until(() => guest.Tab.Note != "", 1.0), Is.True);
+            Assert.That(guest.Tab.Note, Is.EqualTo("NORTH WOLF SAID NO"));
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("NORTH WOLF SAID NO"));
+
+            // No answer in time: both phones say so.
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 2.0), Is.True, "listed again");
+            guest.Tab.Pick(hostId);
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Assert.That(guest.Tab.Note, Is.EqualTo(""));
+            Assert.That(Until(() => guest.Tab.Note != "", (Lan.ACCEPT_WAIT_MS + 2000) / 1000.0), Is.True);
+            Assert.That(guest.Tab.Note, Is.EqualTo("NORTH WOLF DID NOT ACCEPT IN TIME: TRY AGAIN"));
+            Assert.That(host.Tab.Note, Is.EqualTo("NO ANSWER IN TIME: SOUTH WOLF CAN ASK AGAIN"));
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("NO ANSWER IN TIME: SOUTH WOLF CAN ASK AGAIN"));
+
+            // A guest that gives up (CANCEL while it waits): the host's player is told; a new ask clears the note first.
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 2.0), Is.True);
+            guest.Tab.Pick(hostId);
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Assert.That(Until(() => host.Lan.Asking != null, 3.0), Is.True);
+            Assert.That(host.Tab.Note, Is.EqualTo(""), "a guest asks: the note goes");
+            guest.Tab.PressCancel();
+            Assert.That(Until(() => host.Lan.Asking == null, 1.0), Is.True);
+            Assert.That(host.Tab.Note, Is.EqualTo("SOUTH WOLF STOPPED ASKING"));
+            Assert.That(host.Flow.Calls.Count + guest.Flow.Calls.Count, Is.EqualTo(0), "no match");
+        }
+
+        [Test]
+        public void TooManyWrongCodesTellTheHostsPlayerWhyTheCodeChanged()
+        {
+            // The 21 Dec LAN fixes (main's line_for and lan_unit_check.gd S3): MAX_TRIES wrong codes make a new code and no
+            // try is checked for LOCK_MS; the host's player is told why.
+            TwoPhones();
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
+            string first = host.Lan.Code, nonce = host.Lan.Nonce;
+            for (int i = 0; i < Lan.MAX_TRIES; i++)
+            {
+                guest.Tab.Pick(hostId);
+                guest.Tab.ConnectTo(Wrong(first));
+                Assert.That(Until(() => guest.Tab.Note != "", 3.0), Is.True, "wrong code " + (i + 1));
+                Assert.That(guest.Tab.Note, Is.EqualTo("WRONG CODE: ASK FOR IT AGAIN"));
+                if (i < Lan.MAX_TRIES - 1)
+                    Assert.That(host.Tab.StatusText(), Is.EqualTo("WAITING FOR THE OTHER PHONE..."), "no lock before the last one");
+            }
+            Assert.That(host.Lan.Nonce, Is.Not.EqualTo(nonce), "a new code (and nonce)");
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("SOMEONE TYPED A WRONG CODE 5 TIMES. NEW CODE BELOW; NEW TRIES IN 30 S. "
+                + "IF IT KEEPS HAPPENING, USE A PHONE'S HOTSPOT"));
+            host.Tab.Note = "THAT GAME IS BUSY";
+            Assert.That(host.Tab.StatusText(), Does.StartWith("SOMEONE TYPED A WRONG CODE 5 TIMES."), "before the note");
+            host.Tab.Note = "";
+            host.Lan.LockUntil = clock.TicksMs + 12000;
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("SOMEONE TYPED A WRONG CODE 5 TIMES. NEW CODE BELOW; NEW TRIES IN 12 S. "
+                + "IF IT KEEPS HAPPENING, USE A PHONE'S HOTSPOT"));
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("WRONG CODE: ASK FOR IT AGAIN"), "the guest's line is its own");
+            Assert.That(Until(() => host.Lan.LockLeftS() == 0, 13.0), Is.True);
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("WAITING FOR THE OTHER PHONE..."), "the lock over");
+        }
+
+        [Test]
         public void ASessionWhileAMatchAgainstTheBotLoadsIsLeft()
         {
             TwoPhones();
@@ -434,6 +561,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
             guest.Tab.Pick(hostId);
             guest.Tab.ConnectTo(host.Lan.Code);
+            Accept();
             Assert.That(Until(() => host.Ended.Count > 0, 5.0), Is.True, "the host's session ended");
             Assert.That(host.Ended, Is.EqualTo(new[] { "left" }), "lan.end_session(\"left\"): the other phone is told");
             Assert.That(host.Flow.Calls, Is.Empty, "no LAN match over the bot's");
@@ -467,6 +595,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
             guest.Tab.Pick(hostId);
             guest.Tab.ConnectTo(host.Lan.Code);
+            Accept();
             Assert.That(Until(() => host.Lan.Cloud.InSession && guest.Lan.Cloud.InSession, 5.0), Is.True);
             guest.Tab.OnTabClosed();
             Assert.That(guest.Lan.Cloud.InSession, Is.True, "in_session: nothing stops");
@@ -549,6 +678,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
             guest.Tab.Pick(hostId);
             guest.Tab.ConnectTo(host.Lan.Code);
+            Accept();
             Assert.That(Until(() => host.Ended.Count > 0, 5.0), Is.True, "the host's session ended");
             Assert.That(host.Ended, Is.EqualTo(new[] { "left" }), "lan.end_session(\"left\"): the other phone is told");
             Assert.That(host.Flow.Calls, Is.Empty, "no LAN match over the bot's");

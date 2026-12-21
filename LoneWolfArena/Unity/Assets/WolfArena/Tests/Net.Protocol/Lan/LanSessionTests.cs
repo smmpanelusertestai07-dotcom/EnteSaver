@@ -79,6 +79,9 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(guest.Seek(), Is.True);
             Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId), 3.0), Is.True);
             Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
+            // (the host's player's ACCEPT: the 21 Dec LAN fixes, main's lan.gd)
+            Assert.That(Until(() => host.Asking != null && guest.WaitingAccept, 5.0), Is.True, "the host's player is asked");
+            host.AnswerGuest(true);
             Assert.That(Until(() => host.Cloud.InSession && guest.Cloud.InSession, 5.0), Is.True);
         }
 

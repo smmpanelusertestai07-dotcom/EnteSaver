@@ -5,6 +5,7 @@
 // UnityTcpPeer and UnityTcpServer, App/Platform/MulticastLock.cs, given by App/LanHooks.cs); the tests give fakes on
 // loopback and ephemeral ports. Error codes are Godot's (0 OK).
 using System;
+using System.Collections.Generic;
 using WolfArena.Core;
 
 namespace WolfArena.Net.Protocol
@@ -22,8 +23,12 @@ namespace WolfArena.Net.Protocol
         /// poll(): what came and went since the last one; an Error.
         int Poll();
         TcpStatus GetStatus();
-        /// put_data(data): every byte, or an Error.
-        int PutData(byte[] data);
+        /// put_partial_data(data): the bytes of `data` from `offset` on that the connection takes now, never waiting: OK
+        /// with `sent` (fewer than asked, or none, while the system's buffer is full), else an Error with sent 0 (FAILED
+        /// unless Connected; any other error disconnects). The 21 Dec LAN fixes: main's lan.gd sends with it only (its
+        /// queue, Lan.Drain), so a phone that stops reading never holds this one's game; put_data, which waits for every
+        /// byte, is not offered. [C#: `offset` in place of Godot's slice, so a frame sent in parts makes no new array.]
+        int PutPartialData(byte[] data, int offset, out int sent);
         int GetAvailableBytes();
         /// get_data(bytes)[1]: up to `bytes` bytes that have come (an empty array on an error).
         byte[] GetData(int bytes);
@@ -72,5 +77,27 @@ namespace WolfArena.Net.Protocol
         internal ITcpPeer Tcp;
         internal byte[] Rx = Array.Empty<byte>();
         internal long T;
+    }
+
+    /// HOST: the guest whose pairing checked out and that waits for this player's ACCEPT (lan.gd asking's {"tcp", "rx",
+    /// "who", "keys", "t"}; its "caps" are main's optional features, not ported yet). The 21 Dec LAN fixes.
+    public sealed class LanAsking
+    {
+        internal readonly ITcpPeer Tcp;
+        internal byte[] Rx;   // (what it sent after its pairing)
+        /// who: {id, name, bundle}, as check_pair took them.
+        public readonly GDict Who;
+        internal readonly List<object> Keys;   // [aes, mac]
+        /// t: when it began to ask (ticks ms).
+        public readonly long T;
+
+        public LanAsking(ITcpPeer tcp, byte[] rx, GDict who, List<object> keys, long t)
+        {
+            Tcp = tcp;
+            Rx = rx ?? Array.Empty<byte>();
+            Who = who ?? new GDict();
+            Keys = keys;
+            T = t;
+        }
     }
 }

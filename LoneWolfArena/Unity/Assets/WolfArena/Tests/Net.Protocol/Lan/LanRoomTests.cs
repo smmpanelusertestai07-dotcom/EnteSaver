@@ -7,6 +7,8 @@
 // end_session's "bye", _other_numbers, the talk and the voice), each held to what cloud.gd does.
 // The phones: the golden test keys (key1 the host's, key2 the guest's), paired by their own pairing messages, each on a
 // connection that records its frames (RecordingTcp); what a phone said is read back from them with the room's keys.
+// The 21 Dec LAN fixes: the send queue of main a685a805's lan.gd (_send_frame, _drain, _queue_clear, _poll_tcp's
+// MAX_QUEUE) on a connection that takes part of a frame, or nothing.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -591,15 +593,123 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             h.Cloud.Status = "online";
             h.Rxb = new byte[] { 0, 1 };
             h.OutQ.Add(new byte[] { 0, 1, 7 });
+            h.OutQOff = 1;
+            h.OutQBytes = 2;
+            h.WaitingAccept = true;
             h.LeaveRoom();
             Assert.That(h.Cloud.Room, Is.EqualTo(""));
             Assert.That(h.Cloud.Opponent.Count, Is.EqualTo(0));
             Assert.That(h.Tcp, Is.Null);
             Assert.That(h.Rxb, Is.Empty);
             Assert.That(h.OutQ, Is.Empty);
+            Assert.That(h.OutQOff + h.OutQBytes, Is.EqualTo(0), "_queue_clear");
             Assert.That(h.MyIp, Is.EqualTo(""));
             Assert.That(h.Ok, Is.False);
+            Assert.That(h.WaitingAccept, Is.False);
             Assert.That(h.Cloud.Status, Is.EqualTo("offline"));
+        }
+
+        // ---------------------------------------------------------------- the send queue (the 21 Dec LAN fixes, main's lan.gd)
+
+        /// `n` bytes of a pattern (each byte its own place's, from `seed`).
+        static byte[] Pattern(int n, int seed)
+        {
+            var b = new byte[n];
+            for (int i = 0; i < n; i++)
+                b[i] = (byte)(seed + i * 31);
+            return b;
+        }
+
+        static byte[] Joined(List<byte[]> parts)
+        {
+            var all = new List<byte>();
+            foreach (byte[] p in parts)
+                all.AddRange(p);
+            return all.ToArray();
+        }
+
+        [Test]
+        public void WhatTheConnectionDoesNotTakeNowGoesOnLaterInOrder()
+        {
+            // (_send_frame, _drain: put_partial_data, never a write that waits; the rest waits for the next frame)
+            hTcp.Takes = 1500;                       // (the connection takes 1500 bytes now)
+            byte[] a = Pattern(3000, 11), b = Pattern(500, 77);
+            h.SendFrame(a);
+            h.SendFrame(b);
+            Assert.That(h.OutQ.Count, Is.EqualTo(2), "the rest of the first frame and the second wait");
+            Assert.That(h.OutQOff, Is.EqualTo(1500));
+            Assert.That(h.OutQBytes, Is.EqualTo(3002 + 502 - 1500));
+            hTcp.Takes = 2000;
+            h.PollTcp();                             // (the next frame: what waits goes first)
+            Assert.That(h.OutQ.Count, Is.EqualTo(1));
+            Assert.That(h.OutQOff, Is.EqualTo(498));
+            Assert.That(h.OutQBytes, Is.EqualTo(4));
+            hTcp.Takes = int.MaxValue;
+            h.PollTcp();
+            Assert.That(h.OutQ, Is.Empty);
+            Assert.That(h.OutQOff + h.OutQBytes, Is.EqualTo(0));
+            Assert.That(hTcp.Put.ConvertAll(p => p.Length), Is.EqualTo(new[] { 1500, 1502, 498, 4 }), "as the connection took them");
+            Assert.That(Joined(hTcp.Put), Is.EqualTo(Joined(new List<byte[]> { Lan.Frame(a), Lan.Frame(b) })), "every byte, in order");
+            Assert.That(h.Tcp, Is.SameAs(hTcp), "the connection is kept");
+            Assert.That(ended, Is.Empty);
+        }
+
+        [Test]
+        public void ANewMatchOrPairingStartsWithNothingWaiting()
+        {
+            hTcp.Takes = 0;
+            h.SendFrame(Pattern(100, 3));
+            Assert.That(h.OutQBytes, Is.EqualTo(102));
+            h.QueueClear();
+            Assert.That(h.OutQ, Is.Empty);
+            Assert.That(h.OutQOff + h.OutQBytes, Is.EqualTo(0));
+            hTcp.Takes = int.MaxValue;
+            h.SendFrame(Pattern(10, 5));
+            Assert.That(hTcp.Put.ConvertAll(p => p.Length), Is.EqualTo(new[] { 12 }), "nothing of the cleared frame goes");
+            Assert.That(h.OutQBytes, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void PastMaxQueueWaitingTheMatchEndsAsConnectionLost()
+        {
+            h.Cloud.OnRoom(From(g, Join()));
+            Assert.That(h.Cloud.InSession, Is.True);
+            hTcp.Takes = 0;                          // (the other phone froze: its connection takes nothing more)
+            int frames = 0;
+            while (h.OutQBytes <= Lan.MAX_QUEUE)
+            {
+                h.SendFrame(new byte[4000]);
+                frames++;
+            }
+            Assert.That(frames, Is.EqualTo((int)(Lan.MAX_QUEUE / 4002) + 1));
+            long waiting = h.OutQBytes;
+            h.SendFrame(new byte[4000]);
+            Assert.That(h.OutQBytes, Is.EqualTo(waiting), "over MAX_QUEUE nothing more piles up");
+            Assert.That(h.Cloud.InSession, Is.True, "until the next look at the connection");
+            h.PollTcp();
+            Assert.That(h.Tcp, Is.Null);
+            Assert.That(hTcp.Closed, Is.True, "this phone closes it");
+            Assert.That(h.Cloud.InSession, Is.False);
+            Assert.That(ended, Is.EqualTo(new[] { "connection lost" }), "not \"left\": the other phone said nothing");
+            Assert.That(h.OutQ, Is.Empty);
+            Assert.That(h.OutQOff + h.OutQBytes, Is.EqualTo(0));
+            Assert.That(h.Cloud.Status, Is.EqualTo("offline"));
+        }
+
+        [Test]
+        public void PastMaxQueueWaitingBeforeTheMatchThePairingIsGone()
+        {
+            var failed = new List<string>();
+            h.PairFailed += failed.Add;
+            hTcp.Takes = 0;
+            while (h.OutQBytes <= Lan.MAX_QUEUE)
+                h.SendFrame(new byte[4000]);
+            h.PollTcp();
+            Assert.That(failed, Is.EqualTo(new[] { "gone" }), "in the room only: pair_failed(\"gone\")");
+            Assert.That(h.Cloud.Room, Is.EqualTo(""));
+            Assert.That(h.Tcp, Is.Null);
+            Assert.That(hTcp.Closed, Is.True);
+            Assert.That(ended, Is.Empty);
         }
 
         [Test]

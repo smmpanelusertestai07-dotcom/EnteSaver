@@ -160,7 +160,8 @@ namespace WolfArena.UI
         /// used for and when; a paid room's winner is the match server's: RefereeResult), what leaves the phone, what
         /// stays on the server after DELETE MY DATA, and PLAY WITHOUT INTERNET (the 21 Dec LAN fixes: what a JOIN sends,
         /// Lan.SeekMsg: main's login.gd sentence without "which version of the game you play", which this seek does not
-        /// say yet). The numbers this game holds come from its classes; the ones
+        /// say yet; the host's ACCEPT, Lan.AnswerGuest: main's words; not yet main's tags to compare, LanTag and
+        /// LanCheckTag). The numbers this game holds come from its classes; the ones
         /// only the servers hold (a report's 90 days, MY REPORTS' 30, the crash service's 30 and 180, the bans' 1 day,
         /// 7 days and for good) are written out. LoginTests holds the sections to Godot's (PRIVACY_TITLES,
         /// PRIVACY_REWORDED) and to what the game does (TheTextsSayWhatLoginCheckChecks, TheNoticeChangesWithTheMatchServer).
@@ -293,8 +294,9 @@ namespace WolfArena.UI
                 ("Play without internet", "PLAY WITHOUT INTERNET connects two phones on the same Wi-Fi, or on one phone's "
                     + "hotspot, straight to each other: no relay, no internet, and these games never leave the local network. "
                     + "While you HOST, phones on that network can see your name, outfit, player ID and public key so they can "
-                    + "find you; nobody joins without the pairing code your screen shows. While you JOIN, your phone asks that "
-                    + "network who is hosting with a random number made for each search, never your player ID; your phone sends "
+                    + "find you; nobody joins without the pairing code your screen shows and your ACCEPT, which shows you the "
+                    + "name and tag of the phone that asks. While you JOIN, your phone asks that network who is hosting with a "
+                    + "random number made for each search, never your player ID; your phone sends "
                     + "your name, outfit, player ID and public key only to the game you pick, when you type its code. The "
                     + "match, chat and voice included, is end-to-end encrypted with keys only the two phones hold. The game "
                     + "uses the Wi-Fi permissions only to find the other phone, never to know where you are."),

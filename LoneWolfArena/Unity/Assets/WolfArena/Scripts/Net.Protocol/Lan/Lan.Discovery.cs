@@ -114,6 +114,8 @@ namespace WolfArena.Net.Protocol
             Hosts.Clear();
             hostIds.Clear();
             lookSinceMs = -1;
+            if (Asking != null)
+                EndAsk("busy");                      // (this phone stopped hosting: the 21 Dec LAN fixes, main's stop)
             foreach (LanPending c in Pending)
                 c.Tcp.DisconnectFromHost();
             Pending.Clear();
@@ -239,7 +241,7 @@ namespace WolfArena.Net.Protocol
                 int port = Udp.GetPacketPort();
                 if (Role == "host")
                 {
-                    if (IsSeek(pkt) && Tcp == null)
+                    if (IsSeek(pkt) && Beaconing())
                         SendDatagram(Beacon(), ip, port);
                 }
                 else if (Role == "join")
@@ -265,7 +267,7 @@ namespace WolfArena.Net.Protocol
             if (BeaconT <= 0.0)
             {
                 BeaconT = 1.0;
-                if (Role == "host" && Tcp == null)
+                if (Beaconing())                     // (not while paired, nor while a guest asks: the 21 Dec LAN fixes)
                     SendDatagram(Beacon(), beacon: true);
                 else if (Role == "join")
                     SendDatagram(SeekMsg());

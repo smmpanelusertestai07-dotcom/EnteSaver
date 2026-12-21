@@ -65,8 +65,9 @@ namespace WolfArena.Net.Protocol
         // ---------------------------------------------------------------- the signals (lan.gd 30-32)
 
         public event Action HostsChanged;   // hosts_changed: the JOIN list changed
-        public event Action<string> PairFailed;   // pair_failed(why: String): this phone's JOIN was refused: "code" (wrong), "busy", "gone"
+        public event Action<string> PairFailed;   // pair_failed(why: String): this phone's JOIN was refused: "code" (wrong), "busy", "declined" (the host said NO), "slow" (it did not answer in time), "gone"
         public event Action CodeChanged;   // code_changed: the host shows a new pairing code
+        public event Action AskChanged;   // ask_changed: HOST: a guest asks to play (Asking) or that ask is over (LastAsk)
 
         // ---------------------------------------------------------------- the consts and vars (lan.gd 34-70, in its order)
 
@@ -80,9 +81,15 @@ namespace WolfArena.Net.Protocol
         /// carry Godot's numbers (LanGoldenTests reads them with Proto, ReadBeacon's `mine`).
         public const long PROTOCOL = 100;
         public const long CODE_DIGITS = 4;
-        public const long MAX_TRIES = 5;   // wrong codes before the host shows a new one
+        public const long MAX_TRIES = 5;   // wrong codes before the host shows a new one (and locks the tries)
         public const long HOST_TIMEOUT_MS = 4500;   // a host not heard this long leaves the JOIN list
         public const long PAIR_WAIT_MS = 5000;   // a connection that has not paired by then is closed
+        // The 21 Dec LAN fixes, as main's lan.gd (its PROTOCOL 4): the host's ACCEPT, the wrong-code gap and lock, the
+        // send queue.
+        public const long ACCEPT_WAIT_MS = 20000;   // the host's ACCEPT prompt says NO by itself after this
+        public const long WRONG_GAP_MS = 1000;   // the host checks one pairing try a second
+        public const long LOCK_MS = 30000;   // after MAX_TRIES wrong codes no try is checked this long
+        public const long MAX_QUEUE = 256 * 1024;   // bytes waiting for the other phone to take them: more = connection lost
         public const long MAX_DATAGRAM = 1400;
         public const long MAX_HOSTS = 16;
         public const long MAX_PENDING = 4;
@@ -92,6 +99,12 @@ namespace WolfArena.Net.Protocol
         public string Role = "";   // "", "host" (HOST: shows the code) or "join" (JOIN: lists the hosts)
         public string Code = "";   // the pairing code this phone shows as the host
         public GDict Hosts = new GDict();   // JOIN: id -> {"name", "bundle", "pk", "ip", "port", "nonce", "seen"}
+        /// HOST: the guest whose pairing checked out and that waits for this player's ACCEPT (null: none).
+        public LanAsking Asking = null;   // (asking)
+        public GDict LastAsk = new GDict();   // HOST: how the last ask ended: {"name", "why": "ok", "declined", "slow", "busy", "gone"}
+        public bool WaitingAccept = false;   // JOIN: the host asks its player first (it said "wait")
+        public string RefusedBy = "";   // JOIN: the name of the host that said no last
+        public long LockUntil = 0;   // HOST: after MAX_TRIES wrong codes no try is checked before this (ticks ms)
         /// Ports hellos go to and the one this phone listens on (tests run two copies on one machine).
         public List<long> DestPorts = new List<long> { DISCOVERY_PORT };   // dest_ports (Array[int])
         public long ListenPort = DISCOVERY_PORT;
@@ -101,10 +114,13 @@ namespace WolfArena.Net.Protocol
         internal long ServerPort = 0;   // (_server_port)
         internal ITcpPeer Tcp = null;   // (_tcp) the connection to the other phone (pairing, then the match)
         internal byte[] Rxb = Array.Empty<byte>();   // (_rxb)
-        internal List<byte[]> OutQ = new List<byte[]>();   // (_outq) frames waiting for the connection to open
+        internal List<byte[]> OutQ = new List<byte[]>();   // (_outq) frames waiting to go out (the connection not open yet, or full for now)
+        internal int OutQOff = 0;   // (_outq_off) bytes of OutQ's first frame already sent
+        internal long OutQBytes = 0;   // (_outq_bytes) bytes waiting in OutQ
         internal List<LanPending> Pending = new List<LanPending>();   // (_pending) HOST: connections that have not paired yet
         internal string Nonce = "";   // (_nonce)
         internal long Tries = 0;   // (_tries)
+        internal long NextCheckMs = 0;   // (_next_check_ms) HOST: the next pairing try is checked from then on (WRONG_GAP_MS)
         internal string SeekN = "";   // (_seek_n) JOIN: this search's random number (its seeks carry it, never the player id)
         internal double BeaconT = 0.0;   // (_beacon_t)
         internal IMulticastLock Mlock = null;   // (_mlock)
@@ -197,6 +213,25 @@ namespace WolfArena.Net.Protocol
 
         /// Who this phone is pairing with or plays ("" when nobody).
         public string PairedWith() => Cloud.Room != "" ? GV.Str(Cloud.Opponent.Get("name", "")) : "";
+
+        // ---------------------------------------------------------------- the host's ACCEPT and its waits (main's lan.gd)
+
+        /// (my_tag) This phone's #TAG (the start of its player id, as the JOIN list shows a host): the guest shows it while
+        /// it waits for ACCEPT, and the host's prompt shows the guest's, so each player can check the other screen.
+        public string MyTag() => Cloud.MyId != "" ? Cloud.FriendCode(Cloud.MyId) : "";
+
+        /// (ask_left_s) HOST: the seconds before the ACCEPT prompt says NO by itself (0: no prompt).
+        public long AskLeftS() => AskLeftS(clock.TicksMs);
+
+        public long AskLeftS(long now) => Asking == null ? 0 : Math.Max(0L, CeilS(Asking.T + ACCEPT_WAIT_MS - now));
+
+        /// (lock_left_s) HOST: the seconds before pairing tries are checked again after MAX_TRIES wrong codes (0: none).
+        public long LockLeftS() => LockLeftS(clock.TicksMs);
+
+        public long LockLeftS(long now) => Math.Max(0L, CeilS(LockUntil - now));
+
+        /// ceili(float(ms) / 1000.0)
+        static long CeilS(long ms) => (long)Math.Ceiling(ms / 1000.0);
 
         // ---------------------------------------------------------------- discovery packets (lan.gd 207-248)
 

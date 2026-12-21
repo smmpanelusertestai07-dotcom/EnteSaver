@@ -3,6 +3,8 @@
 // with real sockets on 127.0.0.1 only and ports the system gives (listen(0): never the game's, which a phone or another
 // run may hold); a name is looked up by a resolver of the test's own (none leaves the machine), the connect timeout is
 // on the test's clock. Then GodotIp (Godot's text of an address, IP.get_local_addresses()'s order) and UnityLanNet.
+// The 21 Dec LAN fixes: bytes go out with put_partial_data (what the system takes now, never a wait), as main's lan.gd
+// sends them; a peer that never reads fills the buffers and the write still comes back at once.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -114,6 +116,32 @@ namespace WolfArena.Net.Tests
             return p.GetData(n);
         }
 
+        /// <summary>put_partial_data of every byte of a small message: a connection with room takes it in one call.</summary>
+        static void PutOnce(UnityTcpPeer p, byte[] data)
+        {
+            Assert.That(p.PutPartialData(data, 0, out int sent), Is.EqualTo(UnityTcpPeer.OK));
+            Assert.That(sent, Is.EqualTo(data.Length), "taken at once");
+        }
+
+        /// <summary>Every byte of `data` on `p` with put_partial_data, as the Lan's queue sends them (what the system takes,
+        /// the rest from its offset again), `reader` reading meanwhile into `got` (5 s at most).</summary>
+        static void PutAll(UnityTcpPeer p, byte[] data, UnityTcpPeer reader, List<byte> got)
+        {
+            int off = 0;
+            var sw = Stopwatch.StartNew();
+            while (off < data.Length)
+            {
+                Assert.That(sw.ElapsedMilliseconds, Is.LessThan(5000), "every byte went (" + off + " of " + data.Length + ")");
+                Assert.That(p.PutPartialData(data, off, out int sent), Is.EqualTo(UnityTcpPeer.OK));
+                Assert.That(sent, Is.InRange(0, data.Length - off));
+                off += sent;
+                if (reader.GetAvailableBytes() > 0)
+                    got.AddRange(reader.GetData(reader.GetAvailableBytes()));
+                if (off < data.Length)
+                    Thread.Sleep(1);
+            }
+        }
+
         // ------------------------------------------------------------------ StreamPeerTCP
 
         [Test]
@@ -125,7 +153,8 @@ namespace WolfArena.Net.Tests
             Assert.That(p.GetConnectedHost(), Is.EqualTo(""));
             Assert.That(p.GetConnectedPort(), Is.EqualTo(0));
             Assert.That(p.Poll(), Is.EqualTo(UnityTcpPeer.OK));
-            Assert.That(p.PutData(new byte[] { 1 }), Is.EqualTo(UnityTcpPeer.FAILED), "put_data unless Connected");
+            Assert.That(p.PutPartialData(new byte[] { 1 }, 0, out int none), Is.EqualTo(UnityTcpPeer.FAILED), "put_partial_data unless Connected");
+            Assert.That(none, Is.EqualTo(0), "none sent");
             Assert.That(p.GetData(4), Is.Empty);
             p.SetNoDelay(true);                          // (no socket: nothing set, no error)
             p.DisconnectFromHost();
@@ -161,13 +190,25 @@ namespace WolfArena.Net.Tests
             Assert.That(taken.GetConnectedPort(), Is.GreaterThan(0));
             Assert.That(taken.GetAvailableBytes(), Is.EqualTo(0));
             byte[] up = Bytes(1000, 7);
-            Assert.That(client.PutData(up), Is.EqualTo(UnityTcpPeer.OK));
-            Assert.That(client.PutData(Bytes(3, 9)), Is.EqualTo(UnityTcpPeer.OK));
+            PutOnce(client, up);
+            PutOnce(client, Bytes(3, 9));
             Assert.That(Read(taken, 1000), Is.EqualTo(up));
             Assert.That(Read(taken, 3), Is.EqualTo(Bytes(3, 9)), "in order");
+            Assert.That(client.PutPartialData(Bytes(10, 4), 6, out int tail), Is.EqualTo(UnityTcpPeer.OK), "from an offset");
+            Assert.That(tail, Is.EqualTo(4));
+            byte[] rest = Read(taken, 4);
+            Assert.That(rest, Is.EqualTo(new[] { Bytes(10, 4)[6], Bytes(10, 4)[7], Bytes(10, 4)[8], Bytes(10, 4)[9] }), "the bytes after it");
+            Assert.That(client.PutPartialData(Array.Empty<byte>(), 0, out int empty), Is.EqualTo(UnityTcpPeer.OK), "no bytes: OK");
+            Assert.That(empty, Is.EqualTo(0));
+            Assert.That(client.PutPartialData(up, -1, out int bad), Is.EqualTo(UnityTcpPeer.ERR_INVALID_PARAMETER));
+            Assert.That(bad, Is.EqualTo(0));
+            Assert.That(client.GetStatus(), Is.EqualTo(TcpStatus.Connected));
             byte[] down = Bytes(65536, 3);
-            Assert.That(taken.PutData(down), Is.EqualTo(UnityTcpPeer.OK), "every byte (64 KiB)");
-            Assert.That(Read(client, 65536), Is.EqualTo(down));
+            var got = new List<byte>();
+            PutAll(taken, down, client, got);
+            if (got.Count < down.Length)
+                got.AddRange(Read(client, down.Length - got.Count));
+            Assert.That(got.ToArray(), Is.EqualTo(down), "every byte (64 KiB), in order");
             Assert.That(client.GetAvailableBytes(), Is.EqualTo(0));
             Assert.That(client.Poll(), Is.EqualTo(UnityTcpPeer.OK));
             Assert.That(client.GetStatus(), Is.EqualTo(TcpStatus.Connected), "nothing to read is no FIN while the other end is there");
@@ -177,7 +218,7 @@ namespace WolfArena.Net.Tests
         public void TheOtherEndClosingIsNone()
         {
             Connected(Server(), out UnityTcpPeer client, out UnityTcpPeer taken);
-            Assert.That(taken.PutData(Bytes(10, 1)), Is.EqualTo(UnityTcpPeer.OK));
+            PutOnce(taken, Bytes(10, 1));
             Assert.That(Read(client, 10), Is.EqualTo(Bytes(10, 1)));
             taken.DisconnectFromHost();
             Assert.That(taken.GetStatus(), Is.EqualTo(TcpStatus.None));
@@ -186,7 +227,64 @@ namespace WolfArena.Net.Tests
             Assert.That(Until(() => Polled(client, TcpStatus.None)), Is.True, "the FIN: poll() disconnects");
             Assert.That(client.GetAvailableBytes(), Is.EqualTo(-1));
             Assert.That(client.GetConnectedHost(), Is.EqualTo(""));
-            Assert.That(client.PutData(Bytes(1, 0)), Is.EqualTo(UnityTcpPeer.FAILED));
+            Assert.That(client.PutPartialData(Bytes(1, 0), 0, out int sent), Is.EqualTo(UnityTcpPeer.FAILED));
+            Assert.That(sent, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void PutPartialDataNeverWaitsOnAPeerThatStopsReading()
+        {
+            // The 21 Dec LAN fixes (main's lan.gd sends with put_partial_data and keeps the rest in its queue): a peer that
+            // takes the connection and never reads fills the system's buffers; a write then sends what fits, or nothing,
+            // and comes back at once, OK, the connection Connected (the Lan's MAX_QUEUE decides when it has had enough).
+            // A blocking write never came back once about 4 MB were in.
+            Connected(Server(), out UnityTcpPeer client, out UnityTcpPeer taken);   // (taken reads nothing yet)
+            var chunk = new byte[4000];
+            long pos = 0;
+            int full = 0;
+            long slowest = 0;
+            var sw = Stopwatch.StartNew();
+            using (var guard = new TestWatchdog(10000, () => taken.DisconnectFromHost()))
+            {
+                while (full < 50 && sw.ElapsedMilliseconds < 20000 && !guard.Fired)
+                {
+                    for (int i = 0; i < chunk.Length; i++)
+                        chunk[i] = (byte)((pos + i) * 31 + 7);
+                    var one = Stopwatch.StartNew();
+                    int err = client.PutPartialData(chunk, 0, out int sent);
+                    slowest = Math.Max(slowest, one.ElapsedMilliseconds);
+                    Assert.That(guard.Fired, Is.False, "a write waited 10 s for the other end, which never reads (closed)");
+                    Assert.That(err, Is.EqualTo(UnityTcpPeer.OK), "OK, even with the buffers full (after " + pos + " bytes)");
+                    Assert.That(sent, Is.InRange(0, chunk.Length));
+                    pos += sent;
+                    if (sent < chunk.Length)
+                        full++;                          // (the system took fewer: full for now)
+                }
+            }
+            Assert.That(full, Is.EqualTo(50), "the buffers filled up (" + pos + " bytes in " + sw.ElapsedMilliseconds + " ms)");
+            Assert.That(slowest, Is.LessThan(1000), "no write waited for the other end");
+            Assert.That(client.GetStatus(), Is.EqualTo(TcpStatus.Connected), "still Connected");
+            Assert.That(client.Poll(), Is.EqualTo(UnityTcpPeer.OK));
+            // Every byte the writes said they sent is there, in order, once the other end reads.
+            long read = 0;
+            var reading = Stopwatch.StartNew();
+            while (read < pos && reading.ElapsedMilliseconds < 20000)
+            {
+                int avail = taken.GetAvailableBytes();
+                if (avail <= 0)
+                {
+                    Thread.Sleep(1);
+                    continue;
+                }
+                byte[] b = taken.GetData(avail);
+                for (int i = 0; i < b.Length; i++)
+                {
+                    if (b[i] != (byte)((read + i) * 31 + 7))
+                        Assert.Fail("byte " + (read + i) + " is not the one sent");
+                }
+                read += b.Length;
+            }
+            Assert.That(read, Is.EqualTo(pos), "every byte sent came");
         }
 
         [Test]
@@ -194,7 +292,7 @@ namespace WolfArena.Net.Tests
         {
             // (why lan.gd reads a refused connection's bytes before it closes it: a reset loses the answer sent)
             Connected(Server(), out UnityTcpPeer client, out UnityTcpPeer taken);
-            Assert.That(client.PutData(Bytes(10, 2)), Is.EqualTo(UnityTcpPeer.OK));
+            PutOnce(client, Bytes(10, 2));
             Assert.That(Until(() => taken.GetAvailableBytes() == 10), Is.True);
             taken.DisconnectFromHost();                  // (10 bytes not read)
             var seen = new List<int>();
@@ -288,7 +386,7 @@ namespace WolfArena.Net.Tests
             Assert.That(server.IsConnectionAvailable(), Is.False, "taken");
             Assert.That(server.TakeConnection(), Is.Null);
             server.Stop();
-            Assert.That(taken.PutData(Bytes(5, 5)), Is.EqualTo(UnityTcpPeer.OK), "stop() leaves the connections taken open");
+            PutOnce(taken, Bytes(5, 5));                 // (stop() leaves the connections taken open)
             Assert.That(Read(client, 5), Is.EqualTo(Bytes(5, 5)));
         }
 
@@ -351,6 +449,38 @@ namespace WolfArena.Net.Tests
         sealed class HeldLock : IMulticastLock
         {
             public void Release() { }
+        }
+    }
+
+    /// <summary>A guard for a test whose write could wait for ever on a peer that never reads (the test reads it on the
+    /// same thread): unless the test disposes it within `ms`, `unstick` runs on the guard's thread (it closes the end
+    /// that does not read, which ends a write that waits) and Fired is true, so the test fails there instead of holding
+    /// the whole run. (Unity's runtime's Socket.Send(byte[], ...) did wait so, a spin: UnityTcpPeer.PutPartialData.)</summary>
+    internal sealed class TestWatchdog : IDisposable
+    {
+        readonly ManualResetEvent over = new ManualResetEvent(false);
+        readonly Thread thread;
+        volatile bool fired;
+
+        internal TestWatchdog(int ms, Action unstick)
+        {
+            thread = new Thread(() =>
+            {
+                if (over.WaitOne(ms))
+                    return;
+                fired = true;
+                unstick();
+            }) { IsBackground = true };
+            thread.Start();
+        }
+
+        internal bool Fired => fired;
+
+        public void Dispose()
+        {
+            over.Set();
+            thread.Join();
+            over.Dispose();
         }
     }
 }

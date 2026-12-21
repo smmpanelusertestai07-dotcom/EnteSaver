@@ -375,6 +375,11 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             host.Cloud.Room = GV.Str(s["room"]);
             host.Cloud.InSession = (bool)s["in_session"];
             host.Tries = GV.Int(s["tries"]);
+            // (the pin's host checked every try at once: each case starts past the gap and the lock of the 21 Dec LAN
+            // fixes, with no guest asking; LanUnitTests check those)
+            host.NextCheckMs = 0;
+            host.LockUntil = 0;
+            host.Asking = null;
             var blocked = (List<object>)s["blocked"];
             foreach (object id in blocked)
                 game.Block(GV.Str(id), "GUEST");
@@ -410,6 +415,8 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 why.Add("code_changed " + (changes > 0) + " (Godot: " + wantChanged + ")");
             if (changes > 0 && (GStr.Length(host.Code) != Lan.CODE_DIGITS || GStr.Length(host.Nonce) != 32 || host.Tries != 0))
                 why.Add("a new code " + host.Code + " and nonce " + host.Nonce + ", tries " + host.Tries);
+            if (changes > 0 && host.LockUntil != clock.TicksMs + Lan.LOCK_MS)
+                why.Add("no LOCK_MS after the new code (lock until " + host.LockUntil + ")");
             return why.Count == 0 ? "" : name + ": " + string.Join("; ", why);
         }
 

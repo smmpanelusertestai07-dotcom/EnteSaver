@@ -78,9 +78,16 @@ namespace WolfArena.Net.Protocol
             return new List<object> { msg, RoomKeys(secret, pkey) };
         }
 
-        /// The host's check of a "pair" message: {"ok": true, "who": {id, name, bundle}, "keys": [aes, mac]} or
-        /// {"ok": false, "why": "code" | "busy" | "bad"}. A wrong code counts towards MAX_TRIES.
-        public GDict CheckPair(GDict d)
+        /// The host's check of a "pair" message now (the Lan's clock): CheckPair(d, now).
+        public GDict CheckPair(GDict d) => CheckPair(d, clock.TicksMs);
+
+        /// The host's check of a "pair" message at `now` (ticks ms): {"ok": true, "who": {id, name, bundle}, "keys": [aes,
+        /// mac]} or {"ok": false, "why": "code" | "busy" | "bad" | "later"}. The 21 Dec LAN fixes, as main's check_pair:
+        /// one try is checked a second ("later" is a try that came within WRONG_GAP_MS of the last one checked: nothing
+        /// of it is checked, PollServer asks again once the gap is over); a wrong code counts towards MAX_TRIES and the
+        /// last one makes a new code, after which no try is checked for LOCK_MS ("busy"); while a guest asks this player
+        /// (Asking) every other is "busy".
+        public GDict CheckPair(GDict d, long now)
         {
             foreach (string k in PairTexts)
             {
@@ -91,12 +98,17 @@ namespace WolfArena.Net.Protocol
             if (!Number(d.Get("lw")) || GV.Int(d["lw"]) != Proto || !(d.Get("t") is string t) || t != "pair" || id == Cloud.MyId
                 || id != GStr.Left(GStr.Sha256Text((string)d["pk"]), 32))
                 return Refused("bad");
-            if (Role != "host" || Cloud.Room != "" || Cloud.InSession)
+            if (Role != "host" || Cloud.Room != "" || Cloud.InSession || Asking != null)
                 return Refused("busy");
             if (game.IsBlocked(id))
                 return Refused("busy");
             if ((string)d["nonce"] != Nonce)
                 return Refused("code");         // made for an older code
+            if (now < LockUntil)
+                return Refused("busy");         // (MAX_TRIES wrong codes: no try counts for now)
+            if (now < NextCheckMs)
+                return Refused("later");
+            NextCheckMs = now + WRONG_GAP_MS;
             byte[] pkey = PairingKey(Code, Nonce, Cloud.MyId);
             string text = PairText(id, Cloud.MyId, (string)d["box"], Nonce, (string)d["name"], (string)d["bundle"]);
             byte[] tag = GCrypto.HmacDigest(HashType.Sha256, pkey, GStr.Utf8(text));
@@ -105,7 +117,10 @@ namespace WolfArena.Net.Protocol
             {
                 Tries += 1;
                 if (Tries >= MAX_TRIES)
+                {
+                    LockUntil = now + LOCK_MS;
                     ShowNewCode();
+                }
                 return Refused("code");
             }
             if (!Cloud.VerifySigned((string)d["pk"], text, (string)d["sig"]))
@@ -129,18 +144,22 @@ namespace WolfArena.Net.Protocol
 
         /// (_poll_server's read of a pairing frame) The host's answer to a pairing message's bytes: CheckPair's, read
         /// quietly (ReadJson), "bad" when they are no JSON object of this game. The 21 Dec LAN fixes, as main's lan.gd.
-        internal GDict CheckPairFrame(byte[] frame)
+        internal GDict CheckPairFrame(byte[] frame) => CheckPairFrame(frame, clock.TicksMs);
+
+        internal GDict CheckPairFrame(byte[] frame, long now)
         {
             GDict d = ReadJson(frame);
-            return !d.IsEmpty() ? CheckPair(d) : Refused("bad");
+            return !d.IsEmpty() ? CheckPair(d, now) : Refused("bad");
         }
 
         static GDict Refused(string why) => new GDict { ["ok"] = false, ["why"] = why };
 
         // ---------------------------------------------------------------- frames (lan.gd 481-496)
 
-        /// (_frame_to) A message on a connection as one frame: its JSON's UTF-8 after a 2-byte length.
-        internal void FrameTo(ITcpPeer tcp, GDict d) => tcp.PutData(Frame(GStr.Utf8(GodotJson.Stringify(d))));
+        /// (_frame_to) A pairing answer ("wait", "no") on a connection that is not this phone's match, as one frame (its
+        /// JSON's UTF-8 after a 2-byte length): a few bytes that a fresh connection always takes at once
+        /// (put_partial_data: never waits; the 21 Dec LAN fixes, as main's lan.gd).
+        internal void FrameTo(ITcpPeer tcp, GDict d) => tcp.PutPartialData(Frame(GStr.Utf8(GodotJson.Stringify(d))), 0, out int _);
 
         /// A frame: the 2-byte length (big-endian; Godot keeps only its low 16 bits), then the bytes.
         internal static byte[] Frame(byte[] b)

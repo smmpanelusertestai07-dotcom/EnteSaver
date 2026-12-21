@@ -9,7 +9,8 @@
 // here), the identity taken from the online Cloud, the node's _ready, the frame's length bytes, the waits.
 // The 21 Dec LAN fixes: lan_unit_check.gd's checks at main a685a805 of what the port took from that main: a JOIN's
 // question of main's shape (a random number, never the player id: S6b's odd seeks) and what comes from the network read
-// without a sound (_quiet, _unclosed, _nul_flood; the log the port's GodotLog writes to is the test's).
+// without a sound (_quiet, _unclosed, _nul_flood; the log the port's GodotLog writes to is the test's), and _pairing's
+// one try a second (WRONG_GAP_MS: "later") and its lock (MAX_TRIES wrong codes: no try is checked for LOCK_MS).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -246,6 +247,34 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         }
 
         [Test]
+        public void ATryWithinASecondOfTheLastOneIsNotCheckedYet()
+        {
+            // The 21 Dec LAN fixes (lan_unit_check.gd _pairing at main a685a805): the host checks one pairing try a second.
+            Lan h = Host(), g = Guest();
+            GDict listed = Listed(h);
+            long now = 100000;
+            Assert.That(h.CheckPair(Msg(g.PairMessage(listed, h.Code)), now).Get("ok"), Is.EqualTo(true));
+            Assert.That(h.NextCheckMs, Is.EqualTo(now + Lan.WRONG_GAP_MS));
+            GDict later = h.CheckPair(Msg(g.PairMessage(listed, Wrong(h.Code))), now + Lan.WRONG_GAP_MS - 1);
+            Assert.That(later.Get("ok"), Is.EqualTo(false));
+            Assert.That(later.Get("why"), Is.EqualTo("later"), "not checked yet");
+            Assert.That(h.Tries, Is.EqualTo(0), "and not counted");
+            now += Lan.WRONG_GAP_MS;
+            Assert.That(h.CheckPair(Msg(g.PairMessage(listed, Wrong(h.Code))), now).Get("why"), Is.EqualTo("code"), "checked once the gap is over");
+            Assert.That(h.Tries, Is.EqualTo(1));
+            // (what is refused before the code is looked at takes no turn: a bad message, an old nonce, a busy host)
+            Assert.That(h.CheckPair(new GDict { ["t"] = "pair" }, now).Get("why"), Is.EqualTo("bad"));
+            GDict old = Msg(g.PairMessage(listed, h.Code)).Duplicate();
+            old["nonce"] = new string('0', 32);
+            Assert.That(h.CheckPair(old, now).Get("why"), Is.EqualTo("code"));
+            h.Cloud.InSession = true;
+            Assert.That(h.CheckPair(Msg(g.PairMessage(listed, h.Code)), now).Get("why"), Is.EqualTo("busy"));
+            h.Cloud.InSession = false;
+            Assert.That(h.NextCheckMs, Is.EqualTo(now + Lan.WRONG_GAP_MS));
+            Assert.That(h.Tries, Is.EqualTo(1));
+        }
+
+        [Test]
         public void TheRoomKeysDependOnTheCode()
         {
             Lan h = Host();
@@ -269,9 +298,13 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             };
             foreach (string k in changed.Keys())
             {
+                h.Tries = 0;
+                clock.TicksUs += Lan.WRONG_GAP_MS * 1000;         // (one try a second)
                 GDict d = msg.Duplicate();
                 d[k] = changed[k];
-                Assert.That(h.CheckPair(d).Get("ok"), Is.EqualTo(false), "a pairing message with a changed " + k + " is refused");
+                GDict r = h.CheckPair(d);
+                Assert.That(r.Get("ok"), Is.EqualTo(false), "a pairing message with a changed " + k + " is refused");
+                Assert.That(r.Get("why"), Is.EqualTo("code"), "a pairing message with a changed " + k + " is refused");
             }
         }
 
@@ -319,15 +352,27 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             int changes = 0;
             h.CodeChanged += () => changes++;
             h.Tries = 0;
+            long now = 100000;
             for (int i = 0; i < Lan.MAX_TRIES; i++)
-                h.CheckPair(Msg(g.PairMessage(listed, wrong)));
+            {
+                now += Lan.WRONG_GAP_MS;
+                Assert.That(h.CheckPair(Msg(g.PairMessage(listed, wrong)), now).Get("why"), Is.EqualTo("code"));
+            }
             Assert.That(changes, Is.EqualTo(1), "one new code");
             Assert.That(h.Tries, Is.EqualTo(0));
             Assert.That(h.Nonce, Is.Not.EqualTo(listed["nonce"]));
-            Assert.That(h.CheckPair(old).Get("why"), Is.EqualTo("code"), "the right old one no longer pairs");
-            // A new pairing with the new code works.
+            Assert.That(h.LockUntil, Is.EqualTo(now + Lan.LOCK_MS), "the 21 Dec LAN fixes (main's S3): no try is checked for LOCK_MS");
+            Assert.That(h.CheckPair(old, now + Lan.LOCK_MS + 1).Get("why"), Is.EqualTo("code"), "the right old one no longer pairs");
+            // For LOCK_MS no try is checked, not even the new code; once the lock is over the new code pairs.
             List<object> made = g.PairMessage(Listed(h), h.Code);
-            Assert.That(h.CheckPair(Msg(made)).Get("ok"), Is.EqualTo(true), "a new pairing with the new code works");
+            Assert.That(h.CheckPair(Msg(made), now + Lan.WRONG_GAP_MS).Get("why"), Is.EqualTo("busy"), "not even the new code");
+            Assert.That(h.CheckPair(Msg(made), now + Lan.LOCK_MS - 1).Get("why"), Is.EqualTo("busy"));
+            Assert.That(h.Tries, Is.EqualTo(0), "nor counted");
+            Assert.That(h.LockLeftS(now), Is.EqualTo(Lan.LOCK_MS / 1000));
+            Assert.That(h.LockLeftS(now + Lan.LOCK_MS - 12000), Is.EqualTo(12));
+            Assert.That(h.LockLeftS(now + Lan.LOCK_MS - 11999), Is.EqualTo(12), "whole seconds, up");
+            Assert.That(h.LockLeftS(now + Lan.LOCK_MS), Is.EqualTo(0));
+            Assert.That(h.CheckPair(Msg(made), now + Lan.LOCK_MS).Get("ok"), Is.EqualTo(true), "once the lock is over the new code pairs");
         }
 
         [Test]

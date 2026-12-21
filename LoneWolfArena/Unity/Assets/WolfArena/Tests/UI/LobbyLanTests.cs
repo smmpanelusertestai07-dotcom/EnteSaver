@@ -3,7 +3,8 @@
 // opens nothing (no socket in this test: HOST and JOIN that would open one are the engine-free LanTabTests' and the
 // loopback LanLoopbackTests'): Godot's node names, texts, sizes and styles, what a tap on each does, the code field's
 // digits, the status line and the list kept current (every 0.4 s, and drawn again when what it shows changed), HOST /
-// JOIN stopped once the page is gone, and the match start going to the arena.
+// JOIN stopped once the page is gone, and the match start going to the arena. The 21 Dec LAN fixes: the host's ask row
+// (main a685a805's lobby_lan.gd: LanAsk, LanAccept, LanDecline) and what its two buttons do.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -46,6 +47,35 @@ namespace WolfArena.UI.Tests
             public IMulticastLock AcquireMulticastLock() => null;
         }
 
+        /// <summary>A guest's connection while it asks to play (the ask row's tests): open until closed, what the host
+        /// says kept.</summary>
+        sealed class AskingTcp : ITcpPeer
+        {
+            public readonly List<byte[]> Sent = new List<byte[]>();
+            public bool Closed;
+            public int ConnectToHost(string host, int port) => 0;
+            public void SetNoDelay(bool on) { }
+            public int Poll() => 0;
+            public TcpStatus GetStatus() => Closed ? TcpStatus.None : TcpStatus.Connected;
+
+            public int PutPartialData(byte[] data, int offset, out int sent)
+            {
+                sent = 0;
+                if (Closed)
+                    return 1;
+                var part = new byte[data.Length - offset];
+                Buffer.BlockCopy(data, offset, part, 0, part.Length);
+                Sent.Add(part);
+                sent = part.Length;
+                return 0;
+            }
+
+            public int GetAvailableBytes() => 0;
+            public byte[] GetData(int bytes) => Array.Empty<byte>();
+            public void DisconnectFromHost() => Closed = true;
+            public string GetConnectedHost() => Closed ? "" : "192.168.1.20";
+        }
+
         /// <summary>Game as the tab reaches it: Game.lan once lan_service() made it.</summary>
         sealed class PageGame : ILanGame
         {
@@ -68,6 +98,7 @@ namespace WolfArena.UI.Tests
         const string OTHER_ID = "f0e1d2c3b4a5968778695a4b3c2d1e0f";
 
         UiFonts fonts;
+        FakeClock clock;
         VisualElement host;
         IPopupFrame frame;
         NoNet net;
@@ -88,7 +119,7 @@ namespace WolfArena.UI.Tests
             frame = CoinsFrame.For(host);
             net = new NoNet();
             var files = new FakeFiles();
-            var clock = new FakeClock { Us = 100_000_000 };
+            clock = new FakeClock { Us = 100_000_000 };
             var log = new FakeLog();
             var state = new GameState(files, clock, null, log);
             state.Profile["name"] = "NORTH WOLF";
@@ -196,6 +227,105 @@ namespace WolfArena.UI.Tests
             TheLan.Code = "";
             page.Open();
             Assert.That(Find<Label>("LanCode").text, Is.EqualTo("CODE  ----"));
+        }
+
+        /// <summary>HOST with a guest asking (SOUTH WOLF, OTHER_ID), as a pairing that checked out leaves Lan.Asking.</summary>
+        AskingTcp GuestAsks()
+        {
+            TheLan.Role = "host";
+            TheLan.Code = "0427";
+            var tcp = new AskingTcp();
+            var keys = new List<object> { new byte[32], new byte[32] };
+            TheLan.Asking = new LanAsking(tcp, Array.Empty<byte>(), new GDict { ["id"] = OTHER_ID, ["name"] = "SOUTH WOLF", ["bundle"] = "default" },
+                keys, clock.TicksMs);
+            return tcp;
+        }
+
+        static Color Bg(UiButton b) => ((StyleBoxFlat)b.GetThemeStyleboxOverride("normal")).BgColor;
+
+        /// <summary>A frame the host sent the guest: its two bytes of length (high byte first, so a short message starts
+        /// with a NUL, where get_string_from_utf8 stops), then the message read as text.</summary>
+        static string FrameText(byte[] frame)
+        {
+            Assert.That(frame.Length, Is.GreaterThan(2));
+            Assert.That(frame[0] << 8 | frame[1], Is.EqualTo(frame.Length - 2), "the frame's length first");
+            var message = new byte[frame.Length - 2];
+            Buffer.BlockCopy(frame, 2, message, 0, message.Length);
+            return GStr.FromUtf8(message);
+        }
+
+        [Test]
+        public void AGuestAskingShowsWhoAndAcceptAndNo()
+        {
+            // The 21 Dec LAN fixes (main a685a805's lobby_lan.gd build): a right code asks the host's player first: the
+            // guest's name and tag, ACCEPT and NO in place of what to tell.
+            GuestAsks();
+            page.Open();
+            var ask = Find<Label>("LanAsk");
+            Assert.That(ask, Is.Not.Null, "who asks");
+            Assert.That(ask.text, Is.EqualTo("SOUTH WOLF  #F0E1D2C3 WANTS TO PLAY"), "its name and the tag its own screen shows");
+            Assert.That(ask.style.fontSize.value.value, Is.EqualTo(22f));
+            Assert.That(ask.style.color.value, Is.EqualTo(UiKit.ACCENT));
+            Assert.That(ask.style.unityFontDefinition.value.fontAsset, Is.SameAs(fonts.FontAsset("heavy")));
+            Assert.That(ask.style.whiteSpace.value, Is.EqualTo(WhiteSpace.Normal), "autowrap WORD_SMART");
+            Assert.That(UiLayout.GetSizeFlagsHorizontal(ask), Is.EqualTo(UiLayout.SIZE_EXPAND_FILL));
+            var row = (UiBox)ask.parent;
+            Assert.That(row.Vertical, Is.False, "an HBoxContainer");
+            Assert.That(row.Separation, Is.EqualTo(12));
+            var yes = Find<UiButton>("LanAccept");
+            var no = Find<UiButton>("LanDecline");
+            Assert.That(yes, Is.Not.Null);
+            Assert.That(no, Is.Not.Null);
+            Assert.That(yes.parent, Is.SameAs(row));
+            Assert.That(no.parent, Is.SameAs(row));
+            Assert.That(row.IndexOf(ask), Is.LessThan(row.IndexOf(yes)));
+            Assert.That(row.IndexOf(yes), Is.LessThan(row.IndexOf(no)));
+            Assert.That(Caption(yes), Is.EqualTo("ACCEPT"));
+            Assert.That(Caption(no), Is.EqualTo("NO"));
+            Assert.That(yes.CustomMinimumSize, Is.EqualTo(new Vector2(170f, 56f)));
+            Assert.That(no.CustomMinimumSize, Is.EqualTo(new Vector2(120f, 56f)));
+            Assert.That(yes.FontKind, Is.EqualTo("heavy"), "button(\"ACCEPT\", 20, \"primary\")");
+            Assert.That(yes.style.fontSize.value.value, Is.EqualTo(24f), "20 + 4 for a primary button");
+            Assert.That(Bg(yes), Is.EqualTo(UiKit.ACCENT));
+            Assert.That(no.FontKind, Is.EqualTo("bold"), "button(\"NO\", 20, \"dark\")");
+            Assert.That(no.style.fontSize.value.value, Is.EqualTo(20f));
+            Assert.That(Bg(no), Is.EqualTo(Bg(UiKit.Button("NO", 20, "dark"))));
+            Assert.That(host.Query<Label>().Where(l => l.text == "Tell the other player this code. They tap JOIN, pick NORTH WOLF and type it.").First(),
+                Is.Null, "the ask in place of what to tell");
+            Assert.That(Find<Label>("LanCode").text, Is.EqualTo("CODE  0427"), "the code still shown");
+            Assert.That(page.Status.text, Is.EqualTo("ACCEPT OR NO? NO BY ITSELF IN 20 S"));
+        }
+
+        [Test]
+        public void NoTellsTheGuestAndAcceptLetsItIn()
+        {
+            AskingTcp tcp = GuestAsks();
+            page.Open();
+            Find<UiButton>("LanDecline").EmitPressed();
+            Assert.That(TheLan.Asking, Is.Null, "answer_guest(false)");
+            Assert.That(GodotJson.Stringify(TheLan.LastAsk), Is.EqualTo("{\"name\":\"SOUTH WOLF\",\"why\":\"declined\"}"));
+            Assert.That(tcp.Sent.Count, Is.EqualTo(1));
+            Assert.That(FrameText(tcp.Sent[0]), Is.EqualTo("{\"t\":\"no\",\"why\":\"declined\"}"), "the guest is told");
+            Assert.That(tcp.Closed, Is.True);
+            Assert.That(Find<UiButton>("LanAccept"), Is.Null, "drawn again: no prompt");
+            Assert.That(Find<Label>("LanAsk"), Is.Null);
+            Assert.That(host.Query<Label>().Where(l => l.text == "Tell the other player this code. They tap JOIN, pick NORTH WOLF and type it.").First(),
+                Is.Not.Null, "what to tell again");
+            Assert.That(page.Status.text, Is.EqualTo("WAITING FOR THE OTHER PHONE..."));
+            Assert.That(page.Lan.Tab.Note, Is.EqualTo(""), "this player's own tap leaves no note");
+
+            tcp = GuestAsks();
+            page.Open();
+            Find<UiButton>("LanAccept").EmitPressed();
+            Assert.That(TheLan.Asking, Is.Null, "answer_guest(true)");
+            Assert.That(TheLan.PairedWith(), Is.EqualTo("SOUTH WOLF"), "the room starts");
+            Assert.That(TheLan.Cloud.IsHost, Is.True);
+            Assert.That(GodotJson.Stringify(TheLan.LastAsk), Is.EqualTo("{\"name\":\"SOUTH WOLF\",\"why\":\"ok\"}"));
+            Assert.That(tcp.Closed, Is.False, "the connection is the match's now");
+            Assert.That(tcp.Sent.Count, Is.EqualTo(1));
+            Assert.That(FrameText(tcp.Sent[0]), Is.EqualTo("{\"t\":\"ok\"}"), "let in");
+            Assert.That(Find<UiButton>("LanAccept"), Is.Null);
+            Assert.That(page.Status.text, Is.EqualTo("SOUTH WOLF IS JOINING..."), "drawn again");
         }
 
         [Test]

@@ -140,23 +140,36 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         internal static bool OutfitKnown(string id) => SaveTables.BundleInfoId(id) == id;
     }
 
-    /// A connection that keeps what is put on it (StreamPeerTCP.put_data).
+    /// A connection that keeps what is put on it (StreamPeerTCP.put_partial_data: each call's bytes), taking `Takes`
+    /// bytes more (int.MaxValue: all; 0: a phone that stopped reading); Closed once disconnect_from_host was called.
     internal sealed class RecordingTcp : ITcpPeer
     {
         internal readonly List<byte[]> Put = new List<byte[]>();
+        internal int Takes = int.MaxValue;
+        internal bool Closed;
 
         public int ConnectToHost(string host, int port) => 0;
         public void SetNoDelay(bool on) { }
         public int Poll() => 0;
         public TcpStatus GetStatus() => TcpStatus.Connected;
-        public int PutData(byte[] data)
+        public int PutPartialData(byte[] data, int offset, out int sent)
         {
-            Put.Add((byte[])data.Clone());
+            sent = Math.Min(data.Length - offset, Takes);
+            if (sent <= 0)
+            {
+                sent = 0;
+                return 0;
+            }
+            var part = new byte[sent];
+            Buffer.BlockCopy(data, offset, part, 0, sent);
+            Put.Add(part);
+            if (Takes != int.MaxValue)
+                Takes -= sent;
             return 0;
         }
         public int GetAvailableBytes() => 0;
         public byte[] GetData(int bytes) => Array.Empty<byte>();
-        public void DisconnectFromHost() { }
+        public void DisconnectFromHost() => Closed = true;
         public string GetConnectedHost() => "127.0.0.1";
     }
 }
