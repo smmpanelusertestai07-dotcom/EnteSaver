@@ -180,7 +180,8 @@ export default {
       console.error('wa-api sweep: the orders part failed:', e && e.message ? e.message : String(e));
     }
     // the reports' upkeep (src/reports.js sweepReports): the run in the first 5 minutes of an hour
-    if (new Date(controller.scheduledTime).getUTCMinutes() < 5) {
+    // (a call without the cron's time, as the tests make, goes by the clock)
+    if (new Date(controller?.scheduledTime ?? Date.now()).getUTCMinutes() < 5) {
       try {
         const p = await sweepReports(env, Date.now());
         if (p.deleted || p.closed || p.checks || p.days) {
