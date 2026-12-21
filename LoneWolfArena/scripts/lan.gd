@@ -2,9 +2,10 @@ class_name Lan
 extends Cloud
 ## PLAY WITHOUT INTERNET: LONE WOLF 1 vs 1 between two phones on the same Wi-Fi, or on one phone's
 ## hotspot that the other joins (mobile data can stay off). Nothing of who plays leaves the local
-## network (the HOST's beacon goes to its local networks' broadcasts: broadcast_addresses) and there
-## is no server: the HOST phone listens, the JOIN phone connects to it. Lives under Game
-## (Game.lan_service()), so the session outlives the scene change into the arena.
+## network as far as this phone's addresses tell (the HOST's beacon goes to its private networks'
+## broadcasts; broadcast_addresses says where that guess fails) and there is no server: the HOST
+## phone listens, the JOIN phone connects to it. Lives under Game (Game.lan_service()), so the
+## session outlives the scene change into the arena.
 ##
 ## It is a Cloud whose room runs over the local network instead of the relay: the arena reaches it
 ## as Game.session, and everything a match does (state 20 a second, events, the room ping, chat,
@@ -247,7 +248,11 @@ static func _private_172(a: String) -> bool:
 ## limited broadcast 255.255.255.255 (`limited`: a JOIN's seek, a random number and the version only,
 ## so a Wi-Fi that is no /24 still finds its hosts by seek and answer). The HOST's beacon (its id,
 ## name and key) goes there only when there is no private /24: 255.255.255.255 leaves on the network
-## of the phone's default route, its mobile data when the Wi-Fi or hotspot has no internet (MI-2).
+## of the phone's default route, its mobile data on a hotspot phone that shares it or when the Wi-Fi
+## has no internet (MI-2). Where the guess fails: a private address that mobile data or a VPN gave
+## (some carriers and VPN apps use 10.x) passes for a local network too, so its /24 gets the beacon
+## as well, and a HOST with no private address at all beacons to 255.255.255.255; only Android's own
+## list of networks tells a Wi-Fi or hotspot from the rest.
 ## Automated runs (two copies on one machine) add 127.0.0.1.
 static func broadcast_addresses(addrs: PackedStringArray = IP.get_local_addresses(), limited := true) -> PackedStringArray:
 	var out := PackedStringArray()
