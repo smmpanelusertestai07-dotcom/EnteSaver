@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash, createHmac, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import worker from '../src/index.js';
-import { MAX_ACCOUNTS, NEW_ACCOUNTS_PER_IP, RATE, RATE_WINDOW, SEEN_STEP } from '../src/config.js';
+import { DAY, MAX_ACCOUNTS, NEW_ACCOUNTS_PER_IP, RATE, RATE_WINDOW, SEEN_STEP, TS_AHEAD } from '../src/config.js';
 import { pemDer } from '../src/auth.js';
 import {
   MIN,
@@ -356,6 +356,111 @@ describe('signatures', () => {
     }
     q(env, 'UPDATE accounts SET closed = 0, blocked = 0 WHERE id = ?', a.id);
     assert.equal((await get(env, a, '/v1/me')).status, 200);
+  });
+});
+
+describe('the time ahead (TS_AHEAD)', () => {
+  // (what the database holds of an account's calls, and the rows it has written in all)
+  const callsRow = (env, p) => q1(env, 'SELECT last_ts, seen, rate_n, rate_win FROM accounts WHERE id = ?', p.id);
+  const written = (env) => env.DB.db.prepare('SELECT total_changes() AS n').get().n;
+  const HOUR = DAY / 24;
+
+  test('a ts more than TS_AHEAD ahead: 409 "clock" with nothing written, last_ts unchanged; up to TS_AHEAD it is taken', async () => {
+    assert.equal(TS_AHEAD, 12 * HOUR);
+    const env = makeEnv();
+    const p = new Player('AHEAD');
+    await hello(env, p);
+    clock.add(SEEN_STEP); // (a GET that writes its account row)
+    const row = callsRow(env, p);
+    const before = written(env);
+    for (const ts of [Date.now() + TS_AHEAD + 1, Date.now() + DAY, Date.now() + 365 * DAY]) {
+      for (const r of [await get(env, p, '/v1/me', { ts }), await post(env, p, '/v1/restore/forget', {}, { ts }), await hello(env, p, { ts })]) {
+        assert.deepEqual([r.status, r.body.err, r.body.last], [409, 'clock', undefined], String(ts));
+        assert.equal(typeof r.body.now, 'number', 'the server\'s clock in the answer');
+      }
+    }
+    assert.deepEqual(callsRow(env, p), row, 'last_ts, seen and the rate count as they were');
+    assert.equal(written(env) - before, 0, 'nothing written');
+    // the refused ts were not taken: a call at the phone's clock is taken at once (no 409 "ts")
+    const now = Date.now();
+    const r = await get(env, p, '/v1/me', { ts: now });
+    assert.equal(r.status, 200);
+    assert.equal(callsRow(env, p).last_ts, now);
+    // the edge: TS_AHEAD past the later of the clock and last_ts is taken, one ms more is not
+    const over = await post(env, p, '/v1/restore/forget', {}, { ts: Date.now() + TS_AHEAD + 1 });
+    assert.deepEqual([over.status, over.body.err], [409, 'clock']);
+    const edge = Date.now() + TS_AHEAD;
+    const atEdge = await post(env, p, '/v1/restore/forget', {}, { ts: edge });
+    assert.equal(atEdge.status, 200);
+    assert.equal(callsRow(env, p).last_ts, edge);
+    clock.set(T0);
+  });
+
+  test('a replayed call is still 409 "ts", whatever its time; the bound moves with last_ts, a call at most TS_AHEAD past it', async () => {
+    const env = makeEnv();
+    const p = new Player('REPLAYAHEAD');
+    await hello(env, p);
+    clock.add(SEEN_STEP);
+    for (const ahead of [0, TS_AHEAD / 2, TS_AHEAD]) {
+      const req = signedRequest(p, 'POST', '/v1/restore/forget', {}, { ts: Date.now() + ahead });
+      const copy = req.clone();
+      assert.equal((await send(env, req)).status, 200, String(ahead));
+      const replay = await send(env, copy);
+      assert.deepEqual([replay.status, replay.body.err, replay.body.last], [409, 'ts', Date.now() + ahead], String(ahead));
+    }
+    // last_ts is TS_AHEAD ahead now: a call signed more than TS_AHEAD past it is refused and changes
+    // nothing (held, it is taken only once its time is near); one signed TS_AHEAD past it is taken
+    const last = callsRow(env, p).last_ts;
+    assert.equal(last, Date.now() + TS_AHEAD);
+    const before = written(env);
+    const create = { code: '222222', name: 'H', size: 1, fee: 5 }; // (a room it can make)
+    const held = await send(env, signedRequest(p, 'POST', '/v1/t/create', create, { ts: last + TS_AHEAD + 1 }));
+    assert.deepEqual([held.status, held.body.err], [409, 'clock']);
+    assert.equal(written(env) - before, 0, 'nothing written');
+    assert.equal(q(env, 'SELECT tid FROM challenges').length, 0);
+    assert.equal(callsRow(env, p).last_ts, last);
+    assert.equal((await post(env, p, '/v1/t/create', create, { ts: last + TS_AHEAD })).status, 200);
+    assert.equal(callsRow(env, p).last_ts, last + TS_AHEAD);
+    assert.equal(q(env, 'SELECT tid FROM challenges').length, 1);
+    audit(env);
+    clock.set(T0);
+  });
+
+  test('the games\' one retry, max(now, last + 1): an account whose last ts is far ahead already still gets in; a phone a few hours fast works', async () => {
+    const env = makeEnv();
+    // last_ts a month ahead (taken before this rule): the call at the phone's clock is 409 "ts",
+    // its one retry at last + 1 is taken (call() retries as the games do)
+    const old = new Player('OLDAHEAD');
+    await hello(env, old);
+    clock.add(SEEN_STEP); // (a GET that writes its account row)
+    const far = Date.now() + 30 * DAY;
+    q(env, 'UPDATE accounts SET last_ts = ? WHERE id = ?', far, old.id);
+    old.ts = 0; // (the phone's own record: a new run of the game)
+    const first = await send(env, signedRequest(old, 'GET', '/v1/me', undefined, { ts: Date.now() }));
+    assert.deepEqual([first.status, first.body.err, first.body.last], [409, 'ts', far]);
+    const r = await get(env, old, '/v1/me');
+    assert.equal(r.status, 200, 'the retry at last + 1');
+    assert.equal(callsRow(env, old).last_ts, far + 1);
+    // a phone whose clock runs 11 hours fast: hello, calls and DELETE MY DATA's forget (2 minutes and
+    // 5 seconds past its newest call) are all taken
+    const fast = new Player('FASTCLOCK', { ip: '203.0.113.77' });
+    const skew = 11 * HOUR;
+    const at = (ms = 0) => Date.now() + skew + ms;
+    assert.equal((await hello(env, fast, { ts: at() })).status, 200);
+    clock.add(10 * SEC);
+    assert.equal((await get(env, fast, '/v1/me', { ts: at() })).status, 200);
+    assert.equal((await post(env, fast, '/v1/restore/forget', {}, { ts: at(2 * MIN + 5 * SEC) })).status, 200);
+    // a phone more than TS_AHEAD fast cannot make an account: nothing is written
+    const wrong = new Player('WRONGCLOCK', { ip: '203.0.113.78' });
+    const accounts = q1(env, 'SELECT COUNT(*) AS n FROM accounts').n;
+    const refused = await hello(env, wrong, { ts: Date.now() + TS_AHEAD + 1 });
+    assert.deepEqual([refused.status, refused.body.err], [409, 'clock']);
+    assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM accounts').n, accounts);
+    assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM ip_days').n, 2, 'no IP counted for it');
+    wrong.ts = 0;
+    const made = await hello(env, wrong);
+    assert.deepEqual([made.status, made.body.fresh], [200, true]);
+    clock.set(T0);
   });
 });
 

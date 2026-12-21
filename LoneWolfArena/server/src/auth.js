@@ -1,9 +1,10 @@
 // Who is calling. An account is the phone's Cloud identity: an RSA-2048 key, its id the first 32
 // hex characters of SHA-256 of the public key's PEM text. Every call but GET /v1/status is signed:
 //   X-WA-Id: <id>   X-WA-Ts: <unix ms, newer than the last one taken>   X-WA-Sig: <base64>
+// (the ts at most TS_AHEAD ahead: THE TIME AHEAD below)
 // over "WA1\n<METHOD>\n<PATH with query>\n<TS>\n<SHA-256 hex of the body>" (RSASSA-PKCS1-v1_5,
 // SHA-256: what Godot's Crypto.sign(HASH_SHA256, text.sha256_buffer(), key) makes).
-import { KEY_CACHE, PK_MAX, SEEN_STEP } from './config.js';
+import { KEY_CACHE, PK_MAX, SEEN_STEP, TS_AHEAD } from './config.js';
 import { API_DEFAULTS, apiLimits } from './limits.js';
 import { HttpError } from './http.js';
 import { cfgOf, verAtLeast } from './settings.js';
@@ -163,12 +164,30 @@ function countGet(ids, id, acct, n, now, L) {
 // Whether the GETs this isolate counted for the id are past RATE now (no database call).
 export const getsFull = (db, id, now, L = API_DEFAULTS) => (live(getsOf(db, now, L).get(id), now, L)?.n ?? 0) >= L.RATE;
 
+// THE TIME AHEAD. A call's ts is at most TS_AHEAD (config.js) past the later of the server's clock
+// and the account's last ts (0 for a new id); a call signed for a time further ahead is refused,
+// 409 "clock", before anything is written, so its ts is never taken. So the ts taken stay near the
+// time: a phone whose clock runs far ahead cannot put last_ts that far ahead (with its clock right
+// again, the game's first call of each run would be 409 "ts" and need the retry), and a call signed
+// for a later time is not taken long before that time. The later of the two, not the clock alone:
+// an account whose last ts is ahead already (taken before this rule, or by a phone whose clock runs
+// a little ahead) still gets in with the games' one retry of a 409 "ts", max(now, last + 1); a call
+// moves last_ts at most TS_AHEAD past where it was. The games sign with the phone's own clock and
+// never go back from it, so a phone more than TS_AHEAD ahead cannot get in (1.12 and 1.13 show
+// SERVER NOT REACHABLE, as for any code they do not know); a code of its own, not "ts": no game
+// repeats it, and DELETE MY DATA keeps the forget it refused for later instead of dropping it.
+export function checkAhead(ts, now, last = 0) {
+  if (ts > Math.max(now, last) + TS_AHEAD) throw new HttpError(409, 'clock');
+}
+
 // The checks come first, from the account row read already (403, 409, 429): a refused call writes
-// nothing. The write's own WHERE repeats them for calls that race.
+// nothing. The write's own WHERE repeats them for calls that race (but the time ahead: a racing call
+// can only raise last_ts, which only widens it).
 export async function take(cx, h, acct) {
   const now = cx.now;
   if (acct.closed) throw await closedError(cx.env, h.id);
   if (h.ts <= acct.last_ts) throw new HttpError(409, 'ts', { last: acct.last_ts });
+  checkAhead(h.ts, now, acct.last_ts);
   const L = apiLimits(cx.env);
   const ids = getsOf(cx.env.DB, now, L);
   const g = live(ids.get(h.id), now, L);
@@ -205,8 +224,8 @@ export async function closedError(env, id) {
 }
 
 // The caller's account for any signed call but hello: 401 "hello" (unknown id), 401 "sig",
-// 403 "closed" / "blocked", 409 "ts", 429 "slow" (a GET past RATE in this isolate: at once, before
-// the account is read).
+// 403 "closed" / "blocked", 409 "ts", 409 "clock", 429 "slow" (a GET past RATE in this isolate: at
+// once, before the account is read).
 export async function authenticate(cx) {
   const h = authHeaders(cx.req);
   if (cx.method === 'GET' && getsFull(cx.env.DB, h.id, cx.now, apiLimits(cx.env))) throw new HttpError(429, 'slow');

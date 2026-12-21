@@ -64,8 +64,12 @@ AUTH (every /v1 call except GET /v1/status, POST /v1/restore/find and GET /v1/pa
   the first 32 hex of SHA-256(pk text). Every other call is checked against the key stored at hello.
 - Unknown id: 401 "hello" (the client calls hello, then repeats the call once). Bad signature: 401
   "sig". Ts not newer: 409 "ts" + "last" (the last ts taken; the client takes ts = max(now,
-  last + 1) and repeats once). An account whose coins a recovery moved away: 403 "closed"; an
-  account the admin panel blocked: 403 "blocked" (ADMIN PANEL, BLOCK).
+  last + 1) and repeats once). Ts more than TS_AHEAD (12 h) past the later of the server's clock
+  and the last ts taken (hello: past the clock): 409 "clock", nothing taken or written (the games
+  sign with the phone's own clock, so a phone that far ahead cannot get in: 1.12 and 1.13 show
+  SERVER NOT REACHABLE; DELETE MY DATA keeps its forget for later). An account whose coins a
+  recovery moved away: 403 "closed"; an account the admin panel blocked: 403 "blocked" (ADMIN
+  PANEL, BLOCK).
 - More than 60 calls a minute from one id (a fixed one-minute window): 429 "slow".
 - Bodies: a JSON object, at most 4 KB (POST /v1/restore/save: 9 KB; POST /v1/match/ticket: 8 KB,
   MATCH_SERVER.txt TICKETS) (413 "big"); a malformed body or field: 400 "bad". Unknown path: 404
@@ -1456,6 +1460,8 @@ ERROR CODES -> TEXT
   (other codes: bad, big, route, method, server, none, host, player, pay.)
   blocked (403: the admin panel blocked this account; a game that does not know the code shows
   SERVER NOT REACHABLE and keeps trying, unlike "closed").
+  clock (409: X-WA-Ts more than 12 h ahead, AUTH; a game that does not know the code shows SERVER
+  NOT REACHABLE until the phone's clock is right).
   Codes of the runtime settings, the wallets, gifts and restore (the game's own words for them):
   maintenance {msg} (show msg), off {what}, win, deposit {deposit}, amount {amounts}, to, cap
   {left}, op, rate; busy {mine: true} on RESTORE COINS (this phone's own account is in a paid
@@ -1469,7 +1475,8 @@ ERROR CODES -> TEXT
 CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   FEES [5,10,20,30,40,50] (cfg.fees); START_COINS 200; DAILY_COINS 50 (both test mode only);
   OPEN_MAX 20 min; MATCH_MAX 30 min; BEAT_EVERY 30 s (client); BEAT_GAP 75 s; REPORT_WAIT 120 s;
-  INVITE_TTL 10 min; INVITE_GAP 5 min; RATE 60 a minute; MAX_ACCOUNTS 100 (cfg.max_accounts);
+  INVITE_TTL 10 min; INVITE_GAP 5 min; RATE 60 a minute; TS_AHEAD 12 h (AUTH); MAX_ACCOUNTS 100
+  (cfg.max_accounts);
   NEW_ACCOUNTS_PER_IP 20 a day; the IP hashed with IP_KEY; IP rows kept 2 days; body <= 4 KB
   (restore save: 9 KB; match ticket: 8 KB); pk <= 600 chars; ALLOW_PAID_STAKES true (the owner's
   decision); HOUSE_CUT 0 (the Worker refuses to start with any other); PACKS p10 / p50 / p100 /
