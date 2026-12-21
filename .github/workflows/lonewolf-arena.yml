@@ -207,9 +207,13 @@ jobs:
   # LoneWolfArena/Unity/Tools/ci_unity_free.sh as on a lane's machine (check_project.py, every
   # engine-free NUnit test twice, as the runner is and under de-DE, and the Unity tools' own tests
   # with stand-ins). EditMode, PlayMode and the Unity APK need a licensed Unity: not here.
+  # On Ubuntu 24.04 (glibc 2.39), as the lanes' machines: the port's angles call the C library's
+  # atan2f as Godot's do, and Unity/Goldens/Core holds what Godot gives there; ubuntu-26.04's atan2f
+  # rounds some of them to the next float (GVecTests' angle, angle_to and signed_angle_to rows).
+  # When the lanes move to a newer Ubuntu, remake the goldens there (make_core.gd) and move this too.
   unity_free:
     if: github.event_name != 'workflow_dispatch' || inputs.reference_app == ''
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
       run:
