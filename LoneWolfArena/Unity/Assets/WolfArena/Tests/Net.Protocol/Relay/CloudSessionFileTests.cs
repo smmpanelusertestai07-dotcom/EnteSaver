@@ -9,9 +9,9 @@
 // in GameState.Unreadable), then goes as Godot's does; one that cannot be copied stays as it is; with no identity
 // nothing is touched. [Category("Golden")]: carry-over code, for core's IL2CPP golden runner (PLAN 3.6); each role's
 // file (LW_NET_ROLE, never read in a player build) is CloudSessionFilePathTests', not on the phone.
-// Waiting for other lanes (each test says so when it is ignored, and runs by itself once their code is merged): an
-// all-human match's file whose "multi" part reaches NetGroup.roster_from (the social lane's NetGroup; then relay's
-// catch-up points MultiFromFile at it), and a counted match recorded through GameState.RecordMatch (the data lane's).
+// Held since the other lanes merged (a stub of their code again fails the test, named): an all-human match's file
+// whose "multi" part reaches NetGroup.roster_from (the social lane's NetGroup, which MultiFromFile reads), and a
+// counted match recorded through GameState.RecordMatch (the data lane's).
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -225,8 +225,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 }
             }
             if (waiting.Count > 0)
-                Assert.Ignore("waits for the social lane's NetGroup.RosterFrom (net_group.gd roster_from, social STEP 1c): relay's catch-up " +
-                              "after its merge points MultiFromFile at it (" + string.Join(", ", waiting) + ")");
+                Assert.Fail("the social lane's NetGroup.RosterFrom (net_group.gd roster_from, social STEP 1c), which MultiFromFile " +
+                            "reads, is a stub again (" + string.Join(", ", waiting) + ")");
         }
 
         [Test]
@@ -363,9 +363,9 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 }
             }
             if (waiting.Count > 0)
-                Assert.Ignore("waits for other lanes' code that is a stub on this branch (each case names the one that threw): GameState's " +
-                              "profile and RecordMatch (the data lane's game.gd record_match, with what it uses) and, for an all-human match, " +
-                              "the social lane's NetGroup.RosterFrom: " + string.Join(", ", waiting));
+                Assert.Fail("other lanes' merged code is a stub again (each case names the one that threw): GameState's " +
+                            "profile and RecordMatch (the data lane's game.gd record_match, with what it uses) and, for an all-human match, " +
+                            "the social lane's NetGroup.RosterFrom: " + string.Join(", ", waiting));
         }
 
         [Test]

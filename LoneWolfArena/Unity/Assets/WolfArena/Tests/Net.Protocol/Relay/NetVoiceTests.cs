@@ -429,8 +429,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         }
 
         /// Game's settings as on a new install (DEFAULT_SETTINGS), for a test in which NetVoice saves them
-        /// (Game.save_settings: GameState.SaveSettings). They check their ranges with GMath, the foundation lane's: on a
-        /// branch without it (relay's, until integration round 3 is merged) such a test waits, and says so.
+        /// (Game.save_settings: GameState.SaveSettings). They check their ranges with GMath, the foundation lane's, merged
+        /// in integration round 3: a stub of it here again fails such a test, and says which.
         static void Saves(GameState g)
         {
             try
@@ -439,8 +439,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
             catch (NotImplementedException e)
             {
-                Assert.Ignore("waits for GameState.SaveSettings' range checks (GMath." + (e.TargetSite?.Name ?? "?")
-                              + ": the foundation lane's, in integration round 3; not merged on this branch)");
+                Assert.Fail("GameState.SaveSettings' range checks are a stub again (GMath." + (e.TargetSite?.Name ?? "?")
+                            + ": the foundation lane's, merged in integration round 3)");
             }
             log.Lines.Clear();
         }
@@ -827,7 +827,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
             catch (NotImplementedException)
             {
-                Assert.Ignore("is_muted asks Game.is_blocked: GameState.IsBlocked is the data lane's profile half (integration round 3)");
+                Assert.Fail("is_muted asks Game.is_blocked: GameState.IsBlocked, the data lane's profile half (merged in "
+                            + "integration round 3), is a stub again");
             }
         }
 

@@ -11,10 +11,10 @@
 //     reader refuses, and for keys of the wrong size).
 //   end: EndSession on a phone in each state end_session tells apart, every field it resets, the notice it leaves for
 //     the lobby (texts word for word), what it records in the profile and the session_ended it emits.
-// Not held here yet, and why: what end_session's _leave_room resets is the social lane's (STEP 2d: a stub on this
-// branch; EndSessionLeavesTheRoomAsGodot runs by itself once it is merged); a counted rejoin's record goes through
-// GameState (the data lane's RecordMatch and what it uses, a stub on this branch: ACountedRejoinEndedIsRecordedOnce-
-// AsGodotRecordsIt runs by itself once they are merged; until then WhatAnEndRecordsIsGodots holds the record itself).
+// Held since the lanes merged: what end_session's _leave_room resets, the social lane's (STEP 2d:
+// EndSessionLeavesTheRoomAsGodot), and a counted rejoin's record through GameState, the data lane's RecordMatch and
+// what it uses (ACountedRejoinEndedIsRecordedOnceAsGodotRecordsIt; WhatAnEndRecordsIsGodots holds the record itself):
+// a stub of either again fails them.
 // The C# differences (OWNER CHANGE: the match room's traffic, the all-human match and the direct path are not ported):
 // no "bye" goes out in the match room (EndSessionSendsNothing), and an all-human case keeps its session_multi, roster
 // and host (_multi_reset), where Godot empties them.
@@ -387,9 +387,9 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 }
             }
             if (waiting.Count > 0)
-                Assert.Ignore("waits for other lanes' code that is a stub on this branch (each case names the one that threw): " +
-                              "GameState's profile and RecordMatch (the data lane's game.gd record_match, with what it uses): " +
-                              string.Join(", ", waiting));
+                Assert.Fail("other lanes' merged code is a stub again (each case names the one that threw): " +
+                            "GameState's profile and RecordMatch (the data lane's game.gd record_match, with what it uses): " +
+                            string.Join(", ", waiting));
         }
 
         [Test]
@@ -398,8 +398,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             // _leave_room (the social lane's, STEP 2d): the room and its keys gone, no opponent.
             var probe = new Cloud(null, clock, files, null, null, log) { Opponent = new GDict { ["id"] = "x" } };
             probe.LeaveRoom();
-            if (probe.Opponent.Count != 0)
-                Assert.Ignore("waits for the social lane's _leave_room (STEP 2d, Cloud.QuickMatch.cs), a stub on this branch");
+            Assert.That(probe.Opponent.Count, Is.Zero, "_leave_room clears the opponent (Cloud.QuickMatch.cs)");
             foreach (GoldenLine e in RelayGolden.RoomCases("end"))
             {
                 if (e.Get("recorded_hex") != "")

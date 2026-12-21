@@ -11,9 +11,9 @@
 // same, they are not the same bytes). _group_send is social's (a stand-in that sends nothing on this branch): what
 // _gvk_tick sent is read from what it keeps, _grp.vt (when its last "gvk" went) and _grp.vw (the wraps a "gvk" carries
 // for the group's members), each wrap opened with its member's golden private key as make_voice.gd checks it.
-// Not held here yet, and why: _on_group_voice and _on_gvk charge social's _bucket (Cloud.Lobby.cs, its STEP 2a; the
-// answer P3: no copy here, so it throws NotImplementedException on this branch): a case that reaches it waits, and the
-// test says which once every other case passed (Assert.Ignore). They all run by themselves once social is merged.
+// _on_group_voice and _on_gvk charge social's _bucket (Cloud.Lobby.cs, its STEP 2a, merged; the answer P3: no copy
+// here): every case runs, and one that meets a stub of it again (NotImplementedException) fails the test, which names
+// it once every other case passed (SaySomeWait).
 // [Category("Golden")]: what a group's phones exchange, Godot phones and Unity phones alike: core's IL2CPP golden runner
 // runs these on the phone (PLAN 3.6).
 using System;
@@ -248,16 +248,16 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             return c;
         }
 
-        /// Godot's _bucket is social's: a case that reaches it waits for social's merge (its name kept); the others
-        /// must all have passed.
+        /// Godot's _bucket is social's (Cloud.Lobby.cs, merged): every case must pass, and a case that meets a stub of it
+        /// again fails the test, named.
         static void SaySomeWait(List<string> failures, List<string> waiting, int cases)
         {
             Assert.That(failures, Is.Empty);
             if (waiting.Count > 0)
             {
-                Assert.Ignore(Num(waiting.Count) + " of " + Num(cases) + " cases reach _bucket, the social lane's (Cloud.Lobby.cs, "
-                              + "its STEP 2a: not merged on this branch); the other " + Num(cases - waiting.Count)
-                              + " are Godot's. Waiting: " + string.Join(", ", waiting));
+                Assert.Fail(Num(waiting.Count) + " of " + Num(cases) + " cases reach a stub of _bucket again, the social lane's "
+                            + "(Cloud.Lobby.cs, its STEP 2a, merged); the other " + Num(cases - waiting.Count)
+                            + " are Godot's. Stubbed: " + string.Join(", ", waiting));
             }
         }
 

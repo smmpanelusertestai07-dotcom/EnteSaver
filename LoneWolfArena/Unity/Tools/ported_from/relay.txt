@@ -284,7 +284,7 @@ scripts/cloud.gd 19eeff1 ab0fb96
   vk_seal 6, vk_open 15, mates 14, send 10, recv 31, vk_sync 9, gvk_pk 12, gvk 4, on_gvk 10, sync 9:
   Tests/Net.Protocol/Relay/CloudGroupVoiceTests.cs (15 tests, [Category("Golden")]: a GROUP key's wrap opened with
   the member's golden key, a voice packet made again byte for byte from Godot's IV and opened by another phone; the
-  recv and on_gvk cases that reach _bucket wait for social's and run by themselves once merged; two hold the C#
+  recv and on_gvk cases that reach _bucket (social's, merged) run, and a stub of it again fails them; two hold the C#
   differences: where Godot stops with an error the function returns there, and in a match no GROUP key goes out)
   unity/ua (Not as Godot, OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET hidden behind UI's LobbyRules.LAN_SHOWN, so
   offline_line's four lines that point to it (SERVER IS FULL, MOVED TO ANOTHER PHONE, BLOCKED, NO INTERNET) end in
@@ -393,8 +393,7 @@ scripts/net_voice.gd 19eeff1 faf0b6b
   13, tone 4: Tests/Net.Protocol/Relay/NetVoiceTests.cs NetVoiceGoldenTests (8 tests, [Category("Golden")]: every
   frame byte for byte, every sample bit for bit) and NetVoiceTests (21 tests: _process with a fake microphone and
   players, the ring, the resampler; seven save the settings through GameState.SaveSettings and one asks
-  GameState.IsBlocked, which wait for the foundation and data lanes' code on this branch and run by themselves once
-  merged)
+  GameState.IsBlocked, the foundation and data lanes' code, merged: a stub of it again fails them)
 tests/voice_unit.gd 19eeff1 faf0b6b
   Every case (STEP 3d), by its name: _grant, _deny, _deny_for_good, _no_input, _resample, _system_calls,
   _saved_mode: Tests/Net.Protocol/Relay/NetVoiceTests.cs Grant, Deny, DenyForGood, NoInput, Resample,
