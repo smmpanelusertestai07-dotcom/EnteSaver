@@ -3,7 +3,8 @@ extends RefCounted
 ## checks), PROTOCOL 4: the pairing code; the discovery packets (a host's beacon checked field by
 ## field, its key of the one form this game writes; a JOIN's question with a random number made for
 ## each search, never the player id; a host of another protocol listed as UPDATE NEEDED and never
-## joined; a JOIN of another protocol noticed by the host, not answered); everything read from the
+## joined; a JOIN of another protocol noticed by the host, not answered; the beacon broadcast on the
+## private networks' /24s only, a seek to 255.255.255.255 too); everything read from the
 ## network without a sound (junk prints nothing; the escape \u0000, which the engine prints a line
 ## for each time it reads one, is dropped before the parse, quickly, and an escaped backslash before
 ## u0000 still reads) and in one pass (a frame whose string never closes costs no more than its
@@ -38,6 +39,7 @@ static func run(runner: Node) -> void:
 	var guest_key := c.generate_rsa(2048)
 	var third_key := c.generate_rsa(2048)
 	me._discovery(host_key, guest_key)
+	me._beacon_to(host_key)
 	me._quiet(host_key)
 	me._unclosed()
 	me._nul_flood()
@@ -248,6 +250,73 @@ func _discovery(key: CryptoKey, guest_key: CryptoKey) -> void:
 	h._udp = null
 	h.free()
 	g.free()
+
+
+## MI-2: the HOST's beacon (its id, name and key) stays on the local networks: it goes to each private
+## network's /24 broadcast, and to 255.255.255.255 (which leaves on the network of the phone's default
+## route: its mobile data) only when there is none. A JOIN's seek (a random number and the version)
+## goes to 255.255.255.255 too, so a Wi-Fi that is no /24 still finds its hosts (seek, then the answer
+## straight back). Automated runs add 127.0.0.1 to both (two copies on one machine).
+func _beacon_to(key: CryptoKey) -> void:
+	var wifi := PackedStringArray(["10.94.7.20"])
+	var phone := PackedStringArray(["127.0.0.1", "fe80::1%wlan0", "100.64.6.2", "192.168.43.1", "192.168.43.7", "172.20.1.9", "172.32.1.9",
+		"10.94.7.20"])
+	Game.autotest = ""                        # (no 127.0.0.1)
+	var to := {"beacon": Lan.broadcast_addresses(wifi, false), "none": Lan.broadcast_addresses(PackedStringArray(), false),
+		"public": Lan.broadcast_addresses(PackedStringArray(["100.64.6.2", "203.0.113.5", "fe80::1"]), false),
+		"seek": Lan.broadcast_addresses(wifi), "phone": Lan.broadcast_addresses(phone, false), "phone_seek": Lan.broadcast_addresses(phone)}
+	Game.autotest = "unit"
+	_check(to.beacon == PackedStringArray(["10.94.7.255"]) and to.none == PackedStringArray(["255.255.255.255"])
+		and to.public == PackedStringArray(["255.255.255.255"]),
+		"the host's beacon goes to the Wi-Fi's /24 broadcast only, to 255.255.255.255 only with no private network (%s)" % str(to))
+	_check(to.seek == PackedStringArray(["255.255.255.255", "10.94.7.255"]),
+		"a JOIN's seek still goes to 255.255.255.255 and the /24 broadcast (%s)" % str(to.seek))
+	_check(to.phone == PackedStringArray(["192.168.43.255", "172.20.1.255", "10.94.7.255"])
+		and to.phone_seek == PackedStringArray(["255.255.255.255", "192.168.43.255", "172.20.1.255", "10.94.7.255"]),
+		"each private network's /24 once; loopback, IPv6, 100.64 and 172.32 are no private network (%s, %s)" % [str(to.phone), str(to.phone_seek)])
+	_check(Lan.broadcast_addresses(wifi, false) == PackedStringArray(["10.94.7.255", "127.0.0.1"])
+		and Lan.broadcast_addresses(PackedStringArray(), false) == PackedStringArray(["255.255.255.255", "127.0.0.1"])
+		and Lan.broadcast_addresses(wifi) == PackedStringArray(["255.255.255.255", "10.94.7.255", "127.0.0.1"])
+		and Lan.broadcast_addresses() == Lan.broadcast_addresses(IP.get_local_addresses()),
+		"automated runs add 127.0.0.1 (two copies on one machine); by default this phone's own addresses")
+	# Which addresses each datagram takes (SendSpy notes the sends): the beacon not the limited broadcast;
+	# the seek, and the answer to one straight to the asker, as before.
+	var h := SendSpy.new()
+	h._use_key(key)
+	h.role = "host"
+	h._server_port = Lan.GAME_PORT
+	h._new_code()
+	h._udp = PacketPeerUDP.new()
+	var asker := PacketPeerUDP.new()
+	var bound := h._udp.bind(0, "127.0.0.1") == OK and asker.bind(0, "127.0.0.1") == OK
+	h._poll_udp(0.0, 5000)
+	asker.set_dest_address("127.0.0.1", h._udp.get_local_port())
+	asker.put_packet(JSON.stringify({"lw": Lan.PROTOCOL, "t": "seek", "n": "0123456789abcdef", "v": Lan.app_version()}).to_utf8_buffer())
+	_settle(func() -> bool: return h._udp.get_available_packet_count() > 0, func() -> void: pass)
+	h._poll_udp(0.0, 5100)
+	var g := SendSpy.new()
+	g.role = "join"
+	g._seek_n = "fedcbafedcbafedc"
+	g._udp = PacketPeerUDP.new()
+	bound = bound and g._udp.bind(0, "127.0.0.1") == OK
+	g._poll_udp(0.0, 5000)
+	_check(bound and h.sent == [["host", "", 0, false], ["host", "127.0.0.1", asker.get_local_port(), true]] and g.sent == [["seek", "", 0, true]],
+		"the beacon goes out without the limited broadcast, the seek with it, the answer to the asker (%s, %s)" % [str(h.sent), str(g.sent)])
+	asker.close()
+	h._udp.close()
+	g._udp.close()
+	h._udp = null
+	g._udp = null
+	h.free()
+	g.free()
+
+
+## A Lan that notes each datagram it would send ([its "t", ip, port, limited]) and sends none.
+class SendSpy extends Lan:
+	var sent := []
+
+	func _send_datagram(d: Dictionary, ip := "", port := 0, limited := true) -> void:
+		sent.append([String(d.get("t", "")), ip, port, limited])
 
 
 ## Counts what the engine reports (error and warning lines) while it is added (OS.add_logger).
