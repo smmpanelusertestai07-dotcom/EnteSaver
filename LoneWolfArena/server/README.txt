@@ -511,8 +511,9 @@ notes, OFF by default; deployed only on the owner's go)
   own FROM and WHERE, so it exists exactly when the move does; a refused or repeated move writes
   none. Messages to everybody (note_casts) are for the panel's NOTIFY page, which is not built
   yet: nothing writes them.
-  The switch: notes (SETTINGS, INBOX MESSAGES). Off: no batch touches the INBOX's tables (every
-  coin move is exactly as before), GET /v1/lobby has no `inbox`, and GET /v1/notes and POST
+  The switch: notes (SETTINGS, INBOX MESSAGES). Off: no coin move's batch touches the INBOX's
+  tables (every coin move is exactly as before; only the notes cron and a DELETE's own cleanup,
+  after the delete, still do), GET /v1/lobby has no `inbox`, and GET /v1/notes and POST
   /v1/notes/read answer 404 "off". wa-admin refuses to turn it on (409 notes_table) until
   migration 0018 is applied. On a money error, turn it off: wa-api follows within 30 s.
   Which moves write one (kind: to whom), each as the move's ledger statement has it:
