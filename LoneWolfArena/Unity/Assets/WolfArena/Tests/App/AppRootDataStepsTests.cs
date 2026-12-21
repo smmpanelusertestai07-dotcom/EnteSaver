@@ -28,7 +28,7 @@ namespace WolfArena.App.Tests
         /// make_save.gd's TEST_ID: Godot signed the golden profiles for it with "dev".
         const string TestId = "test-device-0001";
         /// The snapshot folder of an app whose versionCode is BuildInfo.UnityVersionCode (every start off a phone).
-        const string Snapshot = "godot_snapshot_1001";
+        static readonly string Snapshot = FileStore.SNAPSHOT_PREFIX + BuildInfo.UnityVersionCode.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         string folder;
         int frameRate;
