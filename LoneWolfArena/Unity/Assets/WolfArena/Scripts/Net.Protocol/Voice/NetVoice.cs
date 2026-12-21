@@ -31,7 +31,8 @@
 // UNITY ONLY (lan21: MI-1, VC-RISK-01; Tools/ported_from/unity_only.txt): PLAY WITHOUT INTERNET's mic check (StartMicCheck,
 // on HOST or JOIN: the microphone runs MIC_CHECK_MS before any pairing, and only zeros hold MIC OFF for that LAN match with
 // MIC_OFF_NOTE), and AskMic in a LOCAL match, which asks nothing (LOBBY_FIRST_NOTE); MicNote carries both notes
-// (NetVoiceMicCheckTests).
+// (NetVoiceMicCheckTests). [lan21: VC-RISK-04, GAP-F3] NO_INPUT_NOTE says why the microphone gives nothing
+// (Godot's text is its head, NO_INPUT_MARK: NetVoiceGoldenTests' NOT_AS_GODOT), and MicNote says it for the match HUD.
 // Held to Godot by NetVoiceTests (Goldens/Relay/voice.txt, make_voice.gd: the consts, the codec, the gate, the tables,
 // the capture's cut, the tone; and the cases of tests/voice_unit.gd, by name).
 using System;
@@ -124,7 +125,11 @@ namespace WolfArena.Net.Protocol
         public const double TONE_OFF_S = 1.5;                              // (longer than the gate's hang: it closes between words)
         public const string ME = "";                                       // this phone in `speaking` and the MIC TEST's player
         public const string REFUSED_NOTE = "MICROPHONE NOT ALLOWED - ALLOW IT FOR WOLF ARENA IN ANDROID SETTINGS";
-        public const string NO_INPUT_NOTE = "NO MIC INPUT";
+        /// [lan21: VC-RISK-04, GAP-F3; Godot's is NO_INPUT_MARK alone] Why: Quick Settings' microphone access off
+        /// (Android then gives the app silence), or a call holding the microphone.
+        public const string NO_INPUT_NOTE = "NO MIC INPUT - MIC ACCESS OFF? (QUICK SETTINGS) / A CALL?";
+        /// [lan21] Godot's NO_INPUT_NOTE, NO_INPUT_NOTE's head: the short mark under the match's mic.
+        public const string NO_INPUT_MARK = "NO MIC INPUT";
         public const long NO_INPUT_MS = 2000;                              // capturing with no frames (or only zeros) this long: no input
         /// [Unity only, lan21] PLAY WITHOUT INTERNET's mic check (StartMicCheck): the microphone runs this long on HOST or
         /// JOIN, before any pairing; only exact zeros hold MIC OFF for the LAN match, with MIC_OFF_NOTE.
@@ -161,7 +166,7 @@ namespace WolfArena.Net.Protocol
         /// signal mic_refused: Android refused the microphone: the mic is OFF again (REFUSED_NOTE).
         public event Action MicRefused;
         /// [Unity only, lan21] A note about the microphone for the screen that shows it (the match HUD): LOBBY_FIRST_NOTE
-        /// (AskMic in a LOCAL match), MIC_OFF_NOTE (the mic check heard only zeros).
+        /// (AskMic in a LOCAL match), MIC_OFF_NOTE (the mic check heard only zeros), NO_INPUT_NOTE (CheckInput).
         public event Action<string> MicNote;
 
         /// (static var _hub) The one NetVoice. [C#: App's Net step makes it (NetHost.VoiceService) and sets it here.]
@@ -1321,6 +1326,7 @@ namespace WolfArena.Net.Protocol
             NoInput = true;
             log?.Print("voice: no input");
             Changed?.Invoke();
+            MicNote?.Invoke(NO_INPUT_NOTE);       // [lan21] (the match HUD says why, longer and bigger than its mark)
             if (!InputRetry)
             {
                 InputRetry = true;

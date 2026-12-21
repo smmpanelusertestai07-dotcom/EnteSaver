@@ -125,7 +125,13 @@ namespace WolfArena.UI.Hud.Tests
             game.Settings["speaker_mode"] = HudNetRules.SpeakerMode(game) == HudNetRules.OFF ? (long)HudNetRules.ALL : (long)HudNetRules.OFF;
         }
 
-        public bool AskMic() => MicAllowed;
+        public Action Asking;                    // [lan21] what the voice says while it is asked (a refusal, a note)
+
+        public bool AskMic()
+        {
+            Asking?.Invoke();
+            return MicAllowed;
+        }
 
         public void SetMicMode(int m)
         {
@@ -301,6 +307,17 @@ namespace WolfArena.UI.Hud.Tests
                 if (c.Op == "draw_string")
                     texts.Add((string)c["text"]);
             return texts;
+        }
+
+        /// [lan21] The font size `text` is drawn in now (0: not drawn).
+        int SizeOf(string text)
+        {
+            var canvas = new RecordingCanvas(new HalfEm());
+            Net.DrawOn(canvas);
+            foreach (CanvasCall c in canvas.Calls)
+                if (c.Op == "draw_string" && (string)c["text"] == text)
+                    return (int)c["font_size"];
+            return 0;
         }
 
         T Find<T>(string name) where T : VisualElement => Net.Host.Q<T>(name);
@@ -565,6 +582,67 @@ namespace WolfArena.UI.Hud.Tests
             arena.OnlineNow = false;
             Bind(player, arena);
             Assert.That(voice.NoteListeners, Is.EqualTo(0), "offline: no note heard");
+        }
+
+        [Test]
+        public void TheMicsNotesStayLongerInABiggerFont()
+        {
+            // [lan21, Unity only: VC-RISK-10] Godot's _say shows every note 1.6 s in 15; the microphone's (the refusal,
+            // the voice's MicNote: no input, a LOCAL match's, the mic check's) stay 3.5 s in 18, read in a fight
+            Assert.That(HudNet.MIC_NOTE_S, Is.InRange(3.0, 4.0));
+            Assert.That(HudNet.MIC_NOTE_FONT, Is.GreaterThan(HudNet.NOTE_FONT));
+            Tap(At("mute"));
+            Assert.That(SizeOf("CHAT MUTED"), Is.EqualTo(15), "a note of the chat: Godot's size");
+            Net.Tick(1.5);
+            Assert.That(Net.Note, Is.EqualTo("CHAT MUTED"));
+            Net.Tick(0.1);
+            Assert.That(Net.Note, Is.Empty, "and Godot's 1.6 s");
+            const string refused = "MICROPHONE NOT ALLOWED: SEE YOUR PHONE'S SETTINGS";
+            voice.Refuse();
+            Assert.That(SizeOf(refused), Is.EqualTo(18), "the refusal: bigger");
+            Net.Tick(3.4);
+            Assert.That(Net.Note, Is.EqualTo(refused), "and still there after 3.4 s");
+            Net.Tick(0.2);
+            Assert.That(Net.Note, Is.Empty, "gone after 3.5 s");
+            voice.Note(HudNetRules.NO_INPUT_NOTE);
+            Assert.That(Net.Note, Is.EqualTo("NO MIC INPUT - MIC ACCESS OFF? (QUICK SETTINGS) / A CALL?"));
+            Assert.That(SizeOf(HudNetRules.NO_INPUT_NOTE), Is.EqualTo(18), "no input and why: as big");
+            Net.Tick(3.4);
+            Assert.That(Net.Note, Is.EqualTo(HudNetRules.NO_INPUT_NOTE), "and as long");
+            Tap(At("mute"));
+            Assert.That(SizeOf("CHAT ON"), Is.EqualTo(15), "a later note of the chat takes its place, in Godot's size");
+        }
+
+        [Test]
+        public void TalksOwnNoteLeavesTheMicNoteOfItsTap()
+        {
+            // [lan21, Unity only] set_talk's ALLOW THE MICROPHONE TO TALK came over the note its AskMic made: the
+            // refusal's (in Godot too), a LOCAL match's
+            game.Settings["push_to_talk"] = true;
+            game.Settings["mic_mode"] = (long)HudNetRules.ALL;
+            voice.MicAllowed = false;
+            voice.Asking = voice.Refuse;
+            Tap(At("talk"));
+            Assert.That(Net.Note, Is.EqualTo("MICROPHONE NOT ALLOWED: SEE YOUR PHONE'S SETTINGS"), "the refusal stays");
+            voice.Asking = () => voice.Note("ALLOW THE MIC IN THE LOBBY FIRST");
+            Tap(At("talk"));
+            Assert.That(Net.Note, Is.EqualTo("ALLOW THE MIC IN THE LOBBY FIRST"), "a LOCAL match's note stays");
+            voice.Asking = null;
+            Tap(At("talk"));
+            Assert.That(Net.Note, Is.EqualTo("ALLOW THE MICROPHONE TO TALK"), "no note of the voice's: TALK's own");
+            Assert.That(voice.PttHeld, Is.False);
+        }
+
+        [Test]
+        public void NoMicInputMarksTheMicInGodotsWordsAndSize()
+        {
+            // [lan21] the mark under the mic stays Godot's (its NO_INPUT_NOTE, in 11); why is the voice's note
+            voice.Capturing = true;
+            Assert.That(SizeOf(HudNetRules.NO_INPUT_MARK), Is.EqualTo(0), "the microphone heard: no mark");
+            voice.NoInput = true;
+            Assert.That(HudNetRules.NO_INPUT_MARK, Is.EqualTo("NO MIC INPUT"));
+            Assert.That(SizeOf(HudNetRules.NO_INPUT_MARK), Is.EqualTo(11), "no input: Godot's mark under the mic");
+            Assert.That(Texts(Net.DrawOn), Does.Not.Contain(HudNetRules.NO_INPUT_NOTE), "the long note is not the mark");
         }
 
         [Test]

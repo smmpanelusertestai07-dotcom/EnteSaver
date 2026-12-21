@@ -20,6 +20,8 @@
 // weapon pick and the scoreboard; the panels are its children. The HUD editor attaches it as a preview
 // (HUD.AttachNetPreview): every button at its place, no touches, no service. Per frame nothing is allocated (the texts
 // are made once, the lists kept).
+// [lan21, Unity only: VC-RISK-10] The microphone's notes (refused, no input, NetVoice.MicNote's) show MIC_NOTE_S in
+// MIC_NOTE_FONT (Godot's _say: NOTE_S in NOTE_FONT, as every other note here); the mark under the mic stays Godot's.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -48,6 +50,12 @@ namespace WolfArena.UI.Hud
         public const string OLD_TEAM_NOTE = "TEAMMATE CANNOT READ TEAM LINES - USE ALL";
         /// The kind of the fingers it takes (the router's claim; Godot's _touch: index -> button id).
         public const string KIND = "net";
+        /// _say's note under the buttons: how long it shows (s) and its font size.
+        public const double NOTE_S = 1.6;
+        public const int NOTE_FONT = 15;
+        /// [Unity only, lan21: VC-RISK-10] The microphone's notes (SayMic): longer and bigger, read in a match.
+        public const double MIC_NOTE_S = 3.5;
+        public const int MIC_NOTE_FONT = 18;
 
         static readonly Vector2 NoSize = new Vector2(1560f, 720f);
         static readonly string WaitNote = "ONE MESSAGE EVERY " + ((long)HudNetRules.RATE_S).ToString(CultureInfo.InvariantCulture) + " SECONDS";
@@ -92,6 +100,8 @@ namespace WolfArena.UI.Hud
         bool feedMuted;
         string note = "";
         double noteT, time;
+        int noteFont = NOTE_FONT;               // [lan21] the note's size (SayMic's: MIC_NOTE_FONT)
+        long micNotes;                          // [lan21] SayMic's notes so far
         /// The chat's channel in a DUO / SQUAD with human teammates (TeamTabs): "team" or "all"; a 1 vs 1 has only "all".
         /// It starts on ALL and goes to TEAM by itself once every teammate takes TEAM lines, unless the player picked a
         /// tab first.
@@ -498,24 +508,37 @@ namespace WolfArena.UI.Hud
         {
             if (voice == null)
                 return;
+            long said = micNotes;
             if (on && !voice.AskMic())
             {
-                Say("ALLOW THE MICROPHONE TO TALK");
+                if (micNotes == said)           // [lan21] (a mic note of this tap stays: the refusal's, a LOCAL match's)
+                    Say("ALLOW THE MICROPHONE TO TALK");
                 return;
             }
             voice.PttHeld = on;
         }
 
-        void OnMicRefused() => Say("MICROPHONE NOT ALLOWED: SEE YOUR PHONE'S SETTINGS");
+        void OnMicRefused() => SayMic("MICROPHONE NOT ALLOWED: SEE YOUR PHONE'S SETTINGS");
 
         /// [Unity only, lan21] NetVoice.MicNote: a note the voice decided on (a LOCAL match's MIC tap without the
-        /// permission: NetVoice.LOBBY_FIRST_NOTE; PLAY WITHOUT INTERNET's mic check: MIC_OFF_NOTE).
-        void OnMicNote(string text) => Say(text);
+        /// permission: NetVoice.LOBBY_FIRST_NOTE; PLAY WITHOUT INTERNET's mic check: MIC_OFF_NOTE; no input:
+        /// NO_INPUT_NOTE).
+        void OnMicNote(string text) => SayMic(text);
 
         void Say(string text)
         {
             note = text;
-            noteT = 1.6;
+            noteT = NOTE_S;
+            noteFont = NOTE_FONT;
+        }
+
+        /// [Unity only, lan21: VC-RISK-10] A note about the microphone: MIC_NOTE_S in MIC_NOTE_FONT.
+        void SayMic(string text)
+        {
+            note = text;
+            noteT = MIC_NOTE_S;
+            noteFont = MIC_NOTE_FONT;
+            micNotes += 1;
         }
 
         // ------------------------------------------------------------------ chat
@@ -826,7 +849,7 @@ namespace WolfArena.UI.Hud
             if (noteT > 0.0 && centers.Count > 0)
             {
                 Vector2 first = centers[0].C;
-                HudDraw.Text(ci, note, new Vector2(first.x - R, centers.Count > 2 ? first.y + R * 2f + 56f : first.y + R + 30f), 15,
+                HudDraw.Text(ci, note, new Vector2(first.x - R, centers.Count > 2 ? first.y + R * 2f + 56f : first.y + R + 30f), noteFont,
                     A(UiKit.ACCENT, Math.Min(noteT * 2.0, 1.0)), 0, 3);
             }
         }
@@ -961,8 +984,8 @@ namespace WolfArena.UI.Hud
                 ci.DrawLine(c + new Vector2(-r * 0.55f, -r * 0.55f), c + new Vector2(r * 0.55f, r * 0.55f), new Color(0f, 0f, 0f, 0.7f * o), 5f, true);
                 ci.DrawLine(c + new Vector2(-r * 0.55f, -r * 0.55f), c + new Vector2(r * 0.55f, r * 0.55f), A(UiKit.BAD, o), 3f, true);
             }
-            if (id == "mic" && voice != null && voice.Capturing && voice.NoInput)
-                HudDraw.Text(ci, HudNetRules.NO_INPUT_NOTE, c + new Vector2(0f, R + 10f), 11, UiKit.BAD, 1, 3, "bold");
+            if (id == "mic" && voice != null && voice.Capturing && voice.NoInput)   // [lan21] the mark: Godot's text
+                HudDraw.Text(ci, HudNetRules.NO_INPUT_MARK, c + new Vector2(0f, R + 10f), 11, UiKit.BAD, 1, 3, "bold");
         }
 
         /// The quick-chat bubble (a round X in the ON ink while its panel is open) and the marker (the reference's

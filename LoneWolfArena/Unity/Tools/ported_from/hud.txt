@@ -186,6 +186,11 @@ scripts/hud_net.gd 041233d 5015257
   ping and CHAT (its panel says CHAT IS OFF), no voice and no ADD FRIEND. Tests/UI.Hud/HudNetTests.cs, with
   tests/run_tests.gd _test_hud_net_buttons, anim_check.gd _check_net_layer_taps (scripted fingers; the panels'
   own taps are UI Toolkit's) and net_feature_check.gd's wrap_words.
+  lan21 (Not as Godot, VC-RISK-10): the microphone's notes (_on_mic_refused's, NetVoice.MicNote's) show MIC_NOTE_S
+  3.5 s in MIC_NOTE_FONT 18, every other note _say's 1.6 s in 15 (NOTE_S, NOTE_FONT); set_talk's ALLOW THE
+  MICROPHONE TO TALK no longer covers a mic note its own tap made; the mark under the mic stays Godot's (its
+  NO_INPUT_NOTE in 11: HudNetRules.NO_INPUT_MARK). HudNetTests TheMicsNotesStayLongerInABiggerFont,
+  TalksOwnNoteLeavesTheMicNoteOfItsTap, NoMicInputMarksTheMicInGodotsWordsAndSize
 scripts/voice_buttons.gd 041233d c9d17ea
   open_popup's in-match half (MIC MODE: _item, PUSH TO TALK as a toggle button with a drawn tick box in place of
   Godot's CheckBox, _mute_row, SpeakingMark), channel_players, draw_mic, draw_speaker, _people, _slash:
