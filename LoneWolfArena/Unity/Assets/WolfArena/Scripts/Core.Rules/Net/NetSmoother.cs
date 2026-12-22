@@ -4,6 +4,7 @@
 // the other phone's fighter with this (Game/Fighters/RemoteFighter.cs).
 // Goldens: Goldens/Duel/remote.json "smoother" (Goldens/Duel/make_remote.gd) and Goldens/Duel/ahead.json (Goldens/Duel/
 // make_opponent.gd), both made by net_smoother.gd itself.
+using System;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
 
@@ -17,12 +18,18 @@ namespace WolfArena.Core.Rules.Net
         public double Pitch;
         public double Turn;
 
+        /// <summary>UNITY ONLY: Pos is carried on past the newest state, whose own place is From (NetPuppet.StopAtWalls).</summary>
+        public bool CarriedOn;
+        public GVec3 From;
+
         public NetPose(GVec3 pos, double yaw, double pitch, double turn)
         {
             Pos = pos;
             Yaw = yaw;
             Pitch = pitch;
             Turn = turn;
+            CarriedOn = false;
+            From = pos;
         }
     }
 
@@ -62,6 +69,31 @@ namespace WolfArena.Core.Rules.Net
             e.SteppedFrame = 0;                 // (as one that has stepped: the engine's view is its own, for good)
             e.EnginePos = OffEveryMask;
             e.EnginePrev = OffEveryMask;
+        }
+
+        /// <summary>m: how high over its floor a carried-on body is swept (its last two places are on the floor within mm).</summary>
+        const float SWEEP_LIFT = 0.05f;
+
+        /// <summary>m: a sweep that ends this close to the carried-on place has got there.</summary>
+        const float SWEEP_REACHED = 0.002f;
+
+        /// <summary>
+        /// UNITY ONLY (net_smoother.gd carries the last movement on wherever it leads): how far the body of `s` gets on the
+        /// straight way from the newest state's place to the one it is carried on to (NetPose.CarriedOn): the map and the
+        /// shield walls stop it, so a fighter whose states are late is never drawn through a wall it ran up to, nor in the
+        /// foot of a ramp. Nothing in the way: `to` itself, the Godot game's place.
+        /// </summary>
+        public static GVec3 StopAtWalls(in FighterMotionState s, GVec3 from, GVec3 to, MotionWorld world)
+        {
+            GVec3 way = to - from;
+            float length = way.Length();
+            if (length < SWEEP_REACHED)
+                return to;
+            FighterMotionState at = s;
+            at.Position = from + GVec3.UP * SWEEP_LIFT;
+            V3 start = V3.From(at.Position);
+            float gone = (world.Body.ScriptMoveAndCollide(at, V3.From(way)) - start).Dot(V3.From(way / length));
+            return gone >= length - SWEEP_REACHED ? to : from + way * (MathF.Max(gone, 0f) / length);
         }
     }
 
@@ -207,6 +239,7 @@ namespace WolfArena.Core.Rules.Net
                 Entry prev = At(count - 2);
                 double dt = last.T - prev.T;
                 GVec3 pos = last.Pos;
+                bool carried = dt > 1.0 && rt > last.T;
                 if (dt > 1.0)
                 {
                     GVec3 vel = (last.Pos - prev.Pos) / (float)dt;
@@ -214,7 +247,7 @@ namespace WolfArena.Core.Rules.Net
                     pos = last.Pos + vel * (float)GMath.Minf(rt - last.T, EXTRAP_MS);
                     pos.y = (float)GMath.Maxf(pos.y, GMath.Minf(prev.Pos.y, last.Pos.y));
                 }
-                pose = new NetPose(pos, last.Yaw, last.Pitch, last.Turn);
+                pose = new NetPose(pos, last.Yaw, last.Pitch, last.Turn) { CarriedOn = carried, From = last.Pos };
                 return true;
             }
             for (int i = 0; i < count - 1; i++)

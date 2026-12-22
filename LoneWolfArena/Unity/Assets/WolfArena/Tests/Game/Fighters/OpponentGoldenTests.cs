@@ -1,6 +1,7 @@
 // The other phone's player in PLAY WITHOUT INTERNET (EditMode): the real RemoteFighter fed the states of the Godot
 // game's own runs (Goldens/Duel, made by remote_fighter.gd itself: make_opponent.gd) must do what Godot's did, tick for
 // tick and frame for frame. push.json: beside a fighter run here (FighterMotion), both bodies after every tick.
+// stream.json: states late, bunched, doubled and lost, after every frame at 30, 60, 90 and 120 frames a second.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -9,6 +10,7 @@ using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Core.Rules.Net;
 using static WolfArena.Game.Tests.Golden;
@@ -41,8 +43,15 @@ namespace WolfArena.Game.Tests
             Services.Reset();
             parent = new GameObject("OpponentGoldenTests");
             keepClock = FighterBase.Clock;
-            // (this phone's clock in the goldens is in whole ms; a quarter more, so none is lost on the way through seconds)
-            FighterBase.Clock = () => (clockMs + 0.25) / 1000.0;
+            FighterBase.Clock = () => Seconds(clockMs);
+        }
+
+        // this phone's clock in the goldens is in whole ms, _now() that / 1000.0: the same double here, or the next one
+        // where the way back to whole ms (FighterBase.Clock is in seconds) would lose one
+        static double Seconds(double ms)
+        {
+            double s = ms / 1000.0;
+            return (long)(s * 1000.0) < (long)ms ? BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(s) + 1) : s;
         }
 
         [TearDown]
@@ -208,6 +217,149 @@ namespace WolfArena.Game.Tests
             if (itWorst > Same || aheadWorst > Same)
                 report.Append("the other phone's parted from Godot's by " + N(itWorst * 1000.0) + " mm, ahead by " + N(aheadWorst * 1000.0) + "\n");
             Assert.That(report.ToString(), Is.Empty, name);
+        }
+
+        // ------------------------------------------------------------------ stream.json
+
+        /// <summary>
+        /// 6.4 s of the other phone's player as its states come here late, bunched, doubled and lost: it stands, runs with
+        /// its body turned, sprints, jumps, walks aiming, crouches, changes its weapon, heals, lies turning on a slope, is
+        /// put elsewhere, shoots. At 30, 60, 90 and 120 frames a second (60 physics ticks a second) its place, speed,
+        /// stance, aim, body turn, lean (as it lies and as it is drawn) and where its phone has it now are Godot's after
+        /// every frame; at 60 its character was told the same too (its run, its stance's blends, its jump, its heal, its aim).
+        /// </summary>
+        [TestCase(30)]
+        [TestCase(60)]
+        [TestCase(90)]
+        [TestCase(120)]
+        public void EveryFrameItIsWhereGodotsIs(int fps)
+        {
+            GDict g = File("stream.json"), pass = null;
+            foreach (object p in List(g["fps"]))
+                if ((int)D(Obj(p)["fps"]) == fps)
+                    pass = Obj(p);
+            Assert.That(pass, Is.Not.Null, "no pass at " + fps);
+            var world = new MotionWorld();
+            StreamBox(world, List(g["floor"]), 0.0);
+            StreamBox(world, List(g["ramp"]), Bits(List(g["ramp"])[6]));
+            Physics.SyncTransforms();
+            RemoteFighter it = RemoteFighter.Create(parent.transform, world);
+            Assert.That(it.Model, Is.Not.Null, "drawn as the character model");
+            List<object> start = List(g["start"]), states = List(g["states"]), shots = List(g["shots"]), rows = List(pass["rows"]);
+            double t0 = Bits(g["clock"]);
+            clockMs = t0;
+            it.TripMs = Bits(g["trip"]);
+            it.ResetForRound(GodotSpace.ToUnity(new GVec3((float)Bits(start[0]), (float)Bits(start[1]), (float)Bits(start[2]))), Bits(start[3]));
+            bool healing = false;
+            int jumps = 0, landed = 0;
+            it.ModelHealing += on => healing = on;
+            it.ModelJumped += () => jumps++;
+            var report = new StringBuilder();
+            var worst = new double[Columns.Length];
+            string row = "";
+            int ticks = 0, next = 0, shot = 0;
+            bool air = false;
+            for (int k = 0; k < rows.Count && report.Length < 1500; k++)
+            {
+                clockMs = Math.Floor(t0 + k * 1000.0 / fps);
+                int due = (int)Math.Floor(k * 60.0 / fps + 1e-9) + 1;
+                for (; ticks < due; ticks++)
+                    it.NetTick(FighterMotion.Dt);
+                for (; next < states.Count && D(List(states[next])[0]) <= clockMs; next++)
+                    it.ApplyState(State(S(List(states[next])[2])), (long)D(List(states[next])[1]));
+                for (; shot < shots.Count && D(List(shots[shot])[0]) <= clockMs; shot++)
+                {
+                    float[] s = State(S(List(shots[shot])[1]));
+                    it.RemoteShot(new GVec3(s[0], s[1], s[2]), new GVec3(s[3], s[4], s[5]));
+                }
+                it.DrawBody(1f / fps);
+                if (S(rows[k]) != "=")
+                    row = S(rows[k]);
+                string[] parts = row.Split(new[] { " | " }, StringSplitOptions.None);
+                string[] a = parts[0].Split(' '), b = parts[1].Split(' '), c = parts[2].Split(' '), d = parts[3].Split(' ');
+                FighterMotionState m = it.Motion;
+                string say = ticks + " " + (int)m.Stance + " " + (m.Sprinting ? 1 : 0) + " " + (m.Ads ? 1 : 0) + " " + a[4] + " " + (healing ? 1 : 0) + " " + it.Current;
+                if (say != parts[0])
+                    report.Append("frame " + k + ": " + say + ", Godot " + parts[0] + "\n");
+                if (air && a[4] == "1")
+                    landed++;
+                air = a[4] == "0";
+                Far(worst, 0, m.Position.DistanceTo(Vec(b, 0)));
+                Far(worst, 1, m.Velocity.DistanceTo(Vec(b, 3)));
+                Far(worst, 2, Math.Max(Off(it.AimYaw, F32(c[0])), Math.Abs(it.AimPitch - F32(c[1]))));
+                Far(worst, 3, Math.Max(Off(it.BodyTurn, F32(c[2])), Off(m.ProneYaw, F32(c[3]))));
+                Far(worst, 4, m.ProneTilt.DistanceTo(new GVec3(F32(d[0]), 0f, F32(d[1]))));
+                Far(worst, 5, Apart(it.Body.localRotation, Quaternion.Euler(-F32(d[2]) * Mathf.Rad2Deg, GodotSpace.YawToUnityDeg(F32(c[2])), F32(d[3]) * Mathf.Rad2Deg)));
+                bool on = it.AheadMotion(out NetAhead ahead);
+                if (on != (parts[4] != "-"))
+                    report.Append("frame " + k + ": where its phone has it now: " + on + ", Godot " + parts[4] + "\n");
+                else if (on)
+                    Far(worst, 6, AheadOff(ahead, parts[4].Split(' ')));
+                if (parts.Length > 5)
+                    ModelTold(it.Model, parts[5].Split(' '), worst, "frame " + k, report);
+            }
+            var line = new StringBuilder("at " + fps + ": " + ticks + " ticks; off Godot's by at most");
+            for (int i = 0; i < worst.Length; i++)
+            {
+                line.Append((i == 0 ? " " : ", ") + Columns[i] + " " + GStr.Num(worst[i], 7));
+                if (worst[i] > Most[i])
+                    report.Append(Columns[i] + " off Godot's by " + GStr.Num(worst[i], 7) + "\n");
+            }
+            TestContext.WriteLine(line.ToString());
+            Assert.That(report.ToString(), Is.Empty);
+            Assert.That(next, Is.GreaterThanOrEqualTo(states.Count - 2), "the states read (the last ones come after the last frame)");
+            Assert.That(shot, Is.EqualTo(shots.Count), "every shot shown");
+            Assert.That(jumps, Is.EqualTo(landed).And.GreaterThan(0), "its jump: one take-off for each landing");
+        }
+
+        // what a frame is held to, and how far off it may be (m, m/s, rad, s: the engine keeps places, turns and normals in
+        // single precision; a speed is a place's difference over a tick)
+        static readonly string[] Columns = { "place", "speed", "aim", "body turn", "lean", "drawn lean", "ahead", "run", "blends", "model's aim" };
+        static readonly double[] Most = { 2e-5, 2e-3, 1e-5, 1e-5, 2e-5, 2e-5, 2e-5, 2e-3, 1e-5, 2e-5 };
+
+        static void Far(double[] worst, int column, double off) => worst[column] = Math.Max(worst[column], double.IsNaN(off) ? 1e9 : off);
+
+        static double AheadOff(in NetAhead ahead, string[] row) => Math.Max(Math.Abs(ahead.Age - F32(row[2])),
+            Math.Max(Math.Abs(ahead.Vel.x - F32(row[0])), Math.Max(Math.Abs(ahead.Vel.z - F32(row[1])), Math.Abs(ahead.Vel.y))));
+
+        // how far two turns are apart (the difference of their quaternions, about half the angle between them)
+        static double Apart(Quaternion a, Quaternion b)
+        {
+            float sign = Quaternion.Dot(a, b) < 0f ? -1f : 1f;
+            return new Vector4(a.x - sign * b.x, a.y - sign * b.y, a.z - sign * b.z, a.w - sign * b.w).magnitude;
+        }
+
+        // what its model was told: sprint, aiming, _speed, _loco x y, _crouch_amt, _prone_amt, _air, _heal_amt, the aim's
+        // pitch, twist and direction
+        static void ModelTold(CharacterModel m, string[] row, double[] worst, string when, StringBuilder report)
+        {
+            var l = m.Locomotion;
+            if ((l.Sprint ? "1" : "0") != row[0] || (l.Aiming ? "1" : "0") != row[1])
+                report.Append(when + ": its model's sprint " + l.Sprint + ", aiming " + l.Aiming + ", Godot " + row[0] + ", " + row[1] + "\n");
+            Far(worst, 7, Math.Max(Math.Abs(l.Speed - F32(row[2])), Math.Max(Math.Abs(l.Tree.LocoPosition.x - F32(row[3])), Math.Abs(l.Tree.LocoPosition.y - F32(row[4])))));
+            Far(worst, 8, Math.Max(Math.Max(Math.Abs(l.CrouchAmount - F32(row[5])), Math.Abs(l.ProneAmount - F32(row[6]))),
+                Math.Max(Math.Abs((double)Air.GetValue(l) - F32(row[7])), Math.Abs(l.HealAmount - F32(row[8])))));
+            var dir = GodotSpace.ToGodot((Vector3)AimDir.GetValue(m));
+            Far(worst, 9, Math.Max(Math.Max(Math.Abs(m.AimPitch - F32(row[9])), Math.Abs(m.Twist - F32(row[10]))), dir.DistanceTo(Vec(row, 11))));
+        }
+
+        // (_aim_dir, the way the model's gun points, and _air, which a take-off sets before the tree is told: their own alone)
+        const System.Reflection.BindingFlags Own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        static readonly System.Reflection.FieldInfo AimDir = typeof(CharacterModel).GetField("aimDir", Own);
+        static readonly System.Reflection.FieldInfo Air = typeof(CharacterLocomotion).GetField("air", Own);
+
+        // a box [centre, size] turned `up` radians about +X, for the bodies (MotionWorld) and for the rays (Layers.World)
+        void StreamBox(MotionWorld world, List<object> b, double up)
+        {
+            var centre = new GVec3((float)Bits(b[0]), (float)Bits(b[1]), (float)Bits(b[2]));
+            var size = new GVec3((float)Bits(b[3]), (float)Bits(b[4]), (float)Bits(b[5]));
+            float c = (float)Math.Cos(up), s = (float)Math.Sin(up);
+            world.AddBox(centre, size * 0.5f, new GVec3(1f, 0f, 0f), new GVec3(0f, c, s), new GVec3(0f, -s, c), MotionWorld.LayerWorld);
+            var box = new GameObject("box", typeof(BoxCollider)) { layer = Layers.World };
+            box.transform.SetParent(parent.transform, false);
+            box.transform.localPosition = GodotSpace.ToUnity(centre);
+            box.transform.localRotation = Quaternion.Euler(-(float)up * Mathf.Rad2Deg, 0f, 0f);
+            box.GetComponent<BoxCollider>().size = new Vector3(size.x, size.y, size.z);
         }
 
         static string N(double v) => GStr.Num(v, 5);

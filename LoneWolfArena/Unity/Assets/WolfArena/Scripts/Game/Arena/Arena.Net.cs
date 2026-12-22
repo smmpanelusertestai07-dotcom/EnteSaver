@@ -420,6 +420,7 @@ namespace WolfArena.Game
                         double yaw = GV.IsNum(data[3]) ? GV.Float(data[3]) : double.NaN;
                         if (double.IsFinite(yaw) && RemoteSpawnAllowed("wall", pos))
                         {
+                            remote.ShowToss();
                             var fwd = new GVec3((float)-Math.Sin(yaw), 0f, (float)-Math.Cos(yaw));
                             knownWalls.Add(ShieldWall.Place(transform, World, GodotSpace.ToUnity(pos), GodotSpace.ToUnity(fwd)));
                         }

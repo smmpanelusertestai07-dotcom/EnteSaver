@@ -1,14 +1,17 @@
-// duelnet lane (STEP 1): scripts/remote_fighter.gd on main (b2353d6; the file's last commit 0058b05): the other phone's
+// duelnet lane (STEP 1): scripts/remote_fighter.gd on main (a404eb58; the file's last commit 4d28e5f3): the other phone's
 // player in a 1 vs 1 over the phone-to-phone session, which in Unity is PLAY WITHOUT INTERNET (the LAN; the online 1 vs
 // 1 plays on the match server, where MatchOthers draws the others). Its state is Core.Rules/Net/RemotePack.cs, its
-// smoothing Core.Rules/Net/NetSmoother.cs; fighter.gd's held_recently and net_arms are FighterBase.Net.cs. The arena's
-// session code (arena.gd: _on_net_state, _on_net_event, _on_peer_away, net_hit ...) is STEP 2's Arena.Net.cs. The
+// smoothing and its body among the others' Core.Rules/Net/NetSmoother.cs, its drawn body Bot.Net.cs; fighter.gd's
+// held_recently and net_arms are FighterBase.Net.cs. The arena's session code (arena.gd: _on_net_state, _on_net_event,
+// _on_peer_away, net_hit ...) is STEP 2's Arena.Net.cs. Goldens: Goldens/Duel/push.json and stream.json (make_opponent.gd),
+// made by remote_fighter.gd itself. What it does beyond the Godot game is in Tools/ported_from/gap_lan_motion.txt. The
 // DUO / SQUAD parts (knocked, the knock HP, the bleed while away, hits from the host's bots) serve the team matches
 // over a session (TeamArenaNet), which the match server plays in Unity: they are marked TODO(squad) where the team
 // modes' knock is needed, and never happen in the 1 vs 1 (team -1 never knocks).
 using System;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Core.Rules.Net;
@@ -36,6 +39,13 @@ namespace WolfArena.Game
         public const double RESYNC_S = RemotePack.RESYNC_S;
         public const int HELD_GRACE_MS = RemotePack.HELD_GRACE_MS;
 
+        /// <summary>
+        /// UNITY ONLY: two more flags of a state (RemotePack's, past the body's facing: a Godot phone reads them as nothing):
+        /// its player reloads, and throws a grenade (from the throw to the grenade leaving the hand). The match server tells
+        /// them of every fighter; the Godot game's phone-to-phone states do not, so its opponent never reloads.
+        /// </summary>
+        public const long RELOADING = 1 << 17, THROWING = 1 << 18;
+
         const long NotHeld = -1000000;          // _held_ms.get(index, -1000000)
 
         GVec3 netPos = GVec3.INF;               // _net_pos (Godot space)
@@ -45,7 +55,7 @@ namespace WolfArena.Game
         double shotAt = -99.0;                  // when its last shot showed (_now)
         bool netFloor = true;
         double netY = double.PositiveInfinity;  // the height in the last state (a rise off the floor is a jump)
-        bool netHeal;
+        bool netHeal, netReload, netThrow;
         double hpReported = FighterRules.MAX_HP;
         double hitSentAt = -99.0;
         readonly NetSmoother smooth = new NetSmoother();
@@ -94,7 +104,7 @@ namespace WolfArena.Game
 
         /// <summary>
         /// The walk the character model plays (model.update_locomotion's first argument: the velocity in the drawn body's
-        /// frame, x right, y forward). TODO(chars): the character model reads it, with sprint, aiming and the aim.
+        /// frame, x right, y forward).
         /// </summary>
         public Vector2 Locomotion { get; private set; }
 
@@ -105,13 +115,13 @@ namespace WolfArena.Game
         /// </summary>
         public event Action<RemoteFighter, FighterBase, double, string, Vector3> HitSent;
 
-        /// <summary>model.on_jump(): off the floor going up (the take-off, not the fall). TODO(chars): the character model plays it.</summary>
+        /// <summary>model.on_jump(): off the floor going up (the take-off, not the fall).</summary>
         public event Action ModelJumped;
 
-        /// <summary>model.play_heal(on): it heals (or revives) on its phone. TODO(chars): the character model plays it.</summary>
+        /// <summary>model.play_heal(on): it heals (or revives) on its phone.</summary>
         public event Action<bool> ModelHealing;
 
-        /// <summary>model.on_fire(): its shot or punch. TODO(chars): the character model plays it.</summary>
+        /// <summary>model.on_fire(): its shot or punch.</summary>
         public event Action ModelFired;
 
         /// <summary>
@@ -123,9 +133,20 @@ namespace WolfArena.Game
             string gunModel = CharacterModel.FallbackGunModel)
         {
             var made = CreateAs<RemoteFighter>(parent, world, bundle, gunModel);
+            made.motion.BodyFacesLie = true;    // (not is_player: its drawn body leans with its slope, each frame: DrawBody)
             made.JoinBodies();
             made.BePuppet();
             return made;
+        }
+
+        // `if model:` (null once Unity destroyed it, so `?.` is safe on it)
+        CharacterModel Drawn
+        {
+            get
+            {
+                CharacterModel m = Model;
+                return m != null ? m : null;
+            }
         }
 
         // setup_fighter's `collision_layer = LAYER_PUPPET; collision_mask = 0`, and _placed_by_net(): put where its states
@@ -186,15 +207,15 @@ namespace WolfArena.Game
         /// <summary>reset_for_round(pos, yaw): the bot's, then its net state anew (the HP as its round starts).</summary>
         public override void ResetForRound(Vector3 pos, double yaw)
         {
+            if (netHeal)
+                Drawn?.PlayHeal(false);         // UNITY ONLY: a heal the round's end cut short (Godot's hero heals on till its next one)
             base.ResetForRound(pos, yaw);
-            if (Body != null)
-                Body.localRotation = Quaternion.identity;
             netPos = GodotSpace.ToGodot(pos);
             netYaw = yaw;
             netPitch = 0.0;
             netTurn = 0.0;
             shotAt = -99.0;
-            netHeal = false;
+            netHeal = netReload = netThrow = false;
             HpLeft = HpValue;
             hpReported = HpValue;
             HpCap = -1.0;
@@ -229,19 +250,32 @@ namespace WolfArena.Game
             if (onFloor && !netFloor)
                 PlayAt("land", ArenaPoint(pos), -9.0);          // back on its feet after a jump or a drop
             else if (netFloor && !onFloor && pos.y > netY + 0.02)
-                ModelJumped?.Invoke();                          // off the floor going up: the take-off, not the fall
+            {
+                Drawn?.OnJump();                                // off the floor going up: the take-off, not the fall
+                ModelJumped?.Invoke();
+            }
             netFloor = onFloor;
             netY = pos.y;
             bool heal = (flags & RemotePack.HEALING) != 0 || (flags & RemotePack.REVIVING) != 0;     // (a revive plays the healing motion)
             if (heal != netHeal)
             {
                 netHeal = heal;
+                Drawn?.PlayHeal(heal);
                 ModelHealing?.Invoke(heal);
             }
             int wi = (int)GMath.Clampi(RemotePack.Int(s[RemotePack.WEAPON]), 0, WeaponCount - 1);
             heldMs[wi] = now;
-            if (wi != Current)
+            bool drew = wi != Current;
+            if (drew)
                 SwitchWeapon(wi);
+            // UNITY ONLY: its reload and its throw, as they begin (as the online match shows them)
+            bool reload = (flags & RELOADING) != 0, thrown = (flags & THROWING) != 0;
+            if (reload && (drew || !netReload))
+                Drawn?.PlayReload((float)Weapon().Def.Reload);
+            if (thrown && !netThrow)
+                PlayThrow();
+            netReload = reload;
+            netThrow = thrown;
             if ((flags & RemotePack.KNOCKED) != 0)
             {
                 // Knocked on its phone: the number is its knock HP (shown once the referee's word knocked it here too);
@@ -275,9 +309,9 @@ namespace WolfArena.Game
         /// <summary>
         /// One physics tick (remote_fighter.gd _physics_process): away, it stands still; else it is drawn where the smoother
         /// puts it (a quick blend takes the edge off a correction; more than 4 m behind, a jump), turned to its aim, its
-        /// body where its phone draws it (the aim for SHOT_FACE_S after a shot of its own), its weapon's timers run. Its
-        /// body among the others' (BodyRoster) stands there, and where its phone has it now (_ahead: ahead_motion()):
-        /// the fighters run here keep out of both.
+        /// body where its phone draws it (the aim for SHOT_FACE_S after a shot of its own), its weapon's timers run, and its
+        /// character walks, crouches, lies and aims as it does there. Its body among the others' (BodyRoster) stands there,
+        /// and where its phone has it now (_ahead: ahead_motion()): the fighters run here keep out of both.
         /// </summary>
         public void NetTick(double delta)
         {
@@ -288,7 +322,8 @@ namespace WolfArena.Game
             {
                 motion.Velocity = GVec3.ZERO;   // frozen where it was (its phone sends nothing)
                 ShowAhead(false);
-                Locomotion = Vector2.zero;      // model.update_locomotion(Vector2.ZERO, stance, _net_floor, delta)
+                Locomotion = Vector2.zero;
+                StandModel(netFloor, delta);    // model.update_locomotion(Vector2.ZERO, stance, _net_floor, delta)
                 // TODO(squad): knocked and away, decided here, it bleeds out here as a fighter run here does (knock_hp down
                 // by KNOCK_HP / BLEED_S a second, then knock_finished, "bleed"): the team matches only.
                 return;
@@ -301,7 +336,7 @@ namespace WolfArena.Game
             long now = TicksMsec();
             if (smooth.Sample(now, out NetPose at))
             {
-                netPos = at.Pos;
+                netPos = at.CarriedOn ? NetPuppet.StopAtWalls(motion, at.From, at.Pos, world) : at.Pos;
                 netYaw = at.Yaw;
                 netPitch = at.Pitch;
                 netTurn = at.Turn;
@@ -326,8 +361,7 @@ namespace WolfArena.Game
             double turn = Now() - shotAt < SHOT_FACE_S && motion.Stance != MotionStance.Prone ? 0.0 : netTurn;
             motion.BodyTurn = GMath.Wrapf(GMath.LerpAngle(motion.BodyTurn, turn, 1.0 - Math.Exp(-30.0 * delta)), -Math.PI, Math.PI);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
-            ShowBodyNow();                      // rotation.y = aim_yaw; the stance's shape
-            Body.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)motion.BodyTurn), 0f);     // model.rotation.y = body_turn
+            ShowBodyNow();                      // rotation.y = aim_yaw, model.rotation.y = body_turn
             motion.ProneYaw = GMath.Wrapf(DrawnYaw(), -Math.PI, Math.PI);      // (lying, its pads lie the way it is drawn)
             LeanOnFloor(delta);
             world.Bodies.PosePads(motion);
@@ -335,12 +369,9 @@ namespace WolfArena.Game
             PlaceHitZones(motion.BodyTurn);
             Weapon().Tick(delta);               // (its phone plays the reload's sounds: no pump here)
             // local_v = Basis(UP, drawn_yaw()).inverse() * velocity: the walk in the drawn body's frame
-            double yaw = DrawnYaw();
-            double c = Math.Cos(yaw), sn = Math.Sin(yaw);
-            GVec3 v = motion.Velocity;
-            Locomotion = new Vector2((float)(v.x * c - v.z * sn), (float)-(v.x * sn + v.z * c));
-            // TODO(chars): model.sprint, model.aiming, model.update_locomotion(Locomotion, stance, net floor, delta) and
-            // _set_model_aim() once the character model is in.
+            GVec2 v = CharacterGait.LocalVelocity(motion.Velocity, DrawnYaw());
+            Locomotion = new Vector2(v.x, v.y);
+            DriveModel(v, netFloor, delta);     // model.sprint, model.aiming, update_locomotion, then _set_model_aim()
             // Its steps as loud as a bot's (a run carries, a walk or a crouch only close by) and its footprints on the
             // minimap: the other phone sends no steps, they follow its movement here (_footsteps: FighterBase.Steps.cs).
             Footsteps(delta, netFloor);
@@ -436,15 +467,27 @@ namespace WolfArena.Game
             dir = dir.Normalized();
             WeaponDef d = Weapon().Def;
             shotAt = Now();
-            if (Math.Abs(motion.BodyTurn) > 0.01 && motion.Stance != MotionStance.Prone)
+            if (motion.Stance == MotionStance.Prone)
+            {
+                // lying, its phone shoots only with the body within PRONE_FIRE_CONE of the aim: the chest and the gun
+                // turned to it
+                AimModelForShot();
+            }
+            else if (Math.Abs(motion.BodyTurn) > 0.01)
             {
                 motion.BodyTurn = 0.0;          // (its phone turned it to the crosshair for the shot; lying, it turns over slowly)
-                Body.localRotation = Quaternion.identity;
-                PlaceHitZones(0.0);             // (TODO(chars): model.set_aim and model.place_gun)
+                ShowBodyNow();
+                PlaceHitZones(0.0);
+                AimModelForShot();
             }
             Vector3 muzzle = MuzzlePosition();
+            bool punch = Weapons.IsMelee(d);
+            if (punch)
+                Drawn?.OnPunch();               // UNITY ONLY: the jab the bot's punch shows (Godot: on_fire(), no jab)
+            else
+                Drawn?.OnFire();
             ModelFired?.Invoke();
-            if (Weapons.IsMelee(d))
+            if (punch)
                 return;
             Vector3 from = ArenaPoint(origin);
             Vector3 along = ArenaDir(dir);
@@ -471,6 +514,16 @@ namespace WolfArena.Game
             Effects.MuzzleFlash(this, muzzle, AimForward(), d.Pellets > 1);
             PlayAt(d.Sound, muzzle, 2.0, d.Pitch * rng.RandfRange(0.95, 1.05), 120.0);
             NetGunshot();
+        }
+
+        /// <summary>
+        /// UNITY ONLY: the toss of the wall its player put up (Player.QuickWall's; the session's "wall" event: a state tells of
+        /// a grenade's alone, THROWING).
+        /// </summary>
+        public void ShowToss()
+        {
+            if (motion.Alive)
+                PlayThrow();
         }
 
         // Time.get_ticks_msec(): the fighters' clock (FighterBase.Clock, which tests hold) in whole ms.
