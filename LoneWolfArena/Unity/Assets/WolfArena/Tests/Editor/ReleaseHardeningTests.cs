@@ -71,8 +71,10 @@ namespace WolfArena.EditorTools.Tests
             EditorUserBuildSettings.connectProfiler = true;
             EditorUserBuildSettings.buildWithDeepProfilingSupport = true;
             EditorUserBuildSettings.waitForManagedDebugger = true;
+            Assert.That(ReleaseHardening.InForce, Is.False, "the project's own settings");
             string what = ReleaseHardening.Prepare(saved, false, false, false);
             Assert.That(saved.IsChanged, Is.True);
+            Assert.That(ReleaseHardening.InForce, Is.True, "the steps inside the build see a hardened one");
             Assert.That(PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.Android), Is.EqualTo(ManagedStrippingLevel.High));
             Assert.That(PlayerSettings.GetIl2CppCompilerConfiguration(NamedBuildTarget.Android), Is.EqualTo(Il2CppCompilerConfiguration.Master));
             Assert.That(PlayerSettings.GetIl2CppStacktraceInformation(NamedBuildTarget.Android), Is.EqualTo(Il2CppStacktraceInformation.MethodOnly),
@@ -100,6 +102,7 @@ namespace WolfArena.EditorTools.Tests
             ReleaseHardening.Prepare(saved, false, false, false);
             ReleaseHardening.Restore(saved);
             Assert.That(saved.IsChanged, Is.False);
+            Assert.That(ReleaseHardening.InForce, Is.False);
             Assert.That(PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.Android), Is.EqualTo(ManagedStrippingLevel.Minimal));
             Assert.That(PlayerSettings.GetIl2CppCompilerConfiguration(NamedBuildTarget.Android), Is.EqualTo(Il2CppCompilerConfiguration.Release));
             Assert.That(PlayerSettings.GetIl2CppStacktraceInformation(NamedBuildTarget.Android), Is.EqualTo(Il2CppStacktraceInformation.MethodFileLineNumber));

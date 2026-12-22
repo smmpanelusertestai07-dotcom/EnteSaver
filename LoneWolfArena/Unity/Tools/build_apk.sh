@@ -6,7 +6,9 @@
 # have, and with the Godot build's own two checks (LoneWolfArena/tools/qa: check_manifest.py, check_libs.py) no
 # file of the game in a backup or a transfer to another phone, no clear text, no part of the app but the launcher
 # open to other apps, 16 KB pages inside every 64-bit library; and that every Java package and native library in
-# the APK is named in Assets/WolfArena/Licences.txt.
+# the APK is named in Assets/WolfArena/Licences.txt. The app's first line in the phone's log must name the commit it
+# was built from and its build number (a release: a commit, with no change beside it), and a release, like a test APK
+# built with WA_HARDEN=1, must log nothing of what a player types (check_java_log).
 #
 #   Tools/build_apk.sh <worktree> <out.apk>                                                       a test build
 #   Tools/build_apk.sh --release --version-code <n> --version-name <x.y.z> <worktree> <out.apk>   the release
@@ -609,6 +611,75 @@ print("launcher entry: %s -> %s" % (ALIAS, target))
 PY
 }
 
+# What the app's Java side writes into the phone's log, read from the APK's dex files (dexdump -d):
+#   - the app's first line names the commit it was built from and the APK's own build number (BuildStampSetup; the commit is
+#     uwrun's): a phone's log says which code it ran. A release is built from a commit, with no change beside it.
+#   - in a hardened APK (a release, or WA_HARDEN=1) Google's text input library has no Log.v, Log.d, Log.i or println: with
+#     them what a player types would be in the log (QuietTextInputSetup). A library that is not there under the name the step
+#     looks for is refused too.
+check_java_log() {  # <apk> <scratch folder> <hardened: 1|0> <release: 1|0>
+  local badging
+  badging="$("$BT/aapt" dump badging "$1" | grep '^package:')"
+  python3 -I - "$1" "$BT/dexdump" "$2" "$3" "$4" "$badging" <<'PY'
+import os, re, subprocess, sys, zipfile
+
+apk, dexdump, scratch, hardened, release, badging = sys.argv[1:7]
+STAMP = "com/lonewolf/arena/build/StampedApplication"
+TEXT = "com/google/androidgamesdk/gametextinput/"
+SHA = "[0-9a-f]{7,16}"
+
+
+def fail(why):
+    sys.exit("build_apk: ERROR: " + why)
+
+
+stamps, calls, library, name = [], {}, set(), ""
+with zipfile.ZipFile(apk) as z:
+    for dex in sorted(n for n in z.namelist() if re.fullmatch(r"classes\d*\.dex", n)):
+        path = os.path.join(scratch, dex)
+        try:
+            with open(path, "wb") as out:
+                out.write(z.read(dex))
+            run = subprocess.Popen([dexdump, "-d", path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   encoding="utf-8", errors="replace")
+            for line in run.stdout:
+                if line.startswith("  Class descriptor"):
+                    name = line.split("'L", 1)[-1].rstrip().rstrip("';")
+                    if name.startswith(TEXT):
+                        library.add(name)
+                elif name == STAMP and "const-string" in line:
+                    stamps += re.findall(r'"(WolfArena: [^"]*)"', line)
+                elif "Landroid/util/Log;." in line and name.startswith(TEXT):
+                    call = re.search(r"Landroid/util/Log;\.(v|d|i|println):", line)
+                    if call:
+                        key = name.rsplit("/", 1)[-1] + " calls Log." + call.group(1)
+                        calls[key] = calls.get(key, 0) + 1
+            if run.wait() != 0:
+                fail("dexdump could not read %s" % dex)
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
+if len(stamps) != 1:
+    fail("the app writes no first line that says which code it was built from (BuildStampSetup)")
+m = re.fullmatch(r"WolfArena: built from (.+), build (\d+) \(([^)]*)\)", stamps[0])
+version = re.search(r" versionCode='(\d+)' versionName='([^']*)'", badging)
+if not m or not version or m.groups()[1:] != version.groups():
+    fail("the app's first log line, '%s', does not name the APK's own build number (%s)" % (stamps[0], badging))
+print("build_apk: first log line: " + stamps[0])
+if release == "1" and not re.fullmatch(SHA, m.group(1)):
+    fail("a release is built from a commit and nothing else, and this APK from %s: commit the project's files first (and "
+         "when nobody named a commit, this machine's uwrun is an older one: Tools/install_uwrun.sh)" % m.group(1))
+if hardened == "1":
+    if TEXT + "InputConnection" not in library:
+        fail("Google's text input library is not in the APK under the name QuietTextInputSetup looks for (%s): find out what it "
+             "is called now, or what players type may be in the phone's log" % TEXT.replace("/", "."))
+    if calls:
+        fail("the text input library writes what a player types into the phone's log (QuietTextInputSetup): "
+             + ", ".join("%s %d times" % c for c in sorted(calls.items())))
+    print("build_apk: typed text: the text input library (%d classes) logs nothing below a warning" % len(library))
+PY
+}
+
 # Every Java class (from the APK's dex files) and every native library must belong to a part that
 # Licences.txt names on an "In the APK:" line (Java packages as name.*, libraries as libname.so): a new
 # library slipped in by a package or Unity's Android template fails the build until its licence is listed.
@@ -668,7 +739,7 @@ PY
 
 main() {
   local release=0 worktree out project package licences work cand signer="" keystore pass_file key_alias
-  local secret="" signers_text code="" name="" live=0 accounts="" why world=0 address=""
+  local secret="" signers_text code="" name="" live=0 accounts="" why world=0 address="" hard=0
   local -a signers=() launch=()
   # THE TEST-WORLD BUILD: --test-world <file with the address> first, and never with --release or --live-test
   if [ "${1:-}" = "--test-world" ]; then
@@ -810,6 +881,8 @@ main() {
       exit 2
       ;;
   esac
+  # (a hardened APK, BuildTools' ReleaseHardening: every release, and a test APK with WA_HARDEN=1)
+  if [ "$release" = 1 ] || [ "${WA_HARDEN:-}" = 1 ]; then hard=1; fi
   setup_tools || exit 3
   project="$(find_project "$worktree")" || { say "no Unity project in '$worktree'"; exit 3; }
   licences="$project/Assets/WolfArena/Licences.txt"
@@ -907,6 +980,7 @@ main() {
   fi
   check_signature "$cand" "$signer" || exit 1
   check_apk "$cand" "$package" || exit 1
+  check_java_log "$cand" "$work" "$hard" "$release" || exit 1
   check_live_test_marker "$cand" "$live" || exit 1   # [sp-release]
   printf '%s' "$address" | check_test_world "$cand" "$world" || exit 1
   check_contents "$cand" "$licences" "$work" || exit 1

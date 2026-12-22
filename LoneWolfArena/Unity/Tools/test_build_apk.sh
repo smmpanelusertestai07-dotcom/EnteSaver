@@ -150,6 +150,49 @@ expect 0 "(an APK with a library for 4 KB pages alone is made)" changed_apk "$WO
 expect fail "an APK with a library that 16 KB pages cannot load is refused" check_apk "$WORK/libs.apk" com.lonewolf.arena.unity
 said "  ... saying which" "libgame.so"
 rm -f "$WORK/libs.apk"
+# What the app's Java side writes into the phone's log (dexdump -d): the first line with the commit and the APK's build
+# number, in every kind of APK; and in a hardened one nothing of what a player types (the text input library's own lines).
+expect 0 "the APK's first log line names the code it was built from and its build number" check_java_log "$APK" "$WORK" 0 0
+said "  ... as the APK is stamped" ", build ${DEBUG_VERSION%% *} (${DEBUG_VERSION#* })"
+# (made-up APKs from here on: dexdump's and aapt's text as the real tools print it)
+mkdir -p "$WORK/stub"
+printf '#!/bin/sh\ncat "%s"\n' "$WORK/dex.txt" > "$WORK/stub/dexdump"
+printf '#!/bin/sh\necho "package: name='"'com.lonewolf.arena.unity' versionCode='1002' versionName='1.14.1-unity.2'"' platformBuildVersionName=16"\n' > "$WORK/stub/aapt"
+chmod +x "$WORK/stub/dexdump" "$WORK/stub/aapt"
+python3 -c 'import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("classes.dex", "dex")' "$WORK/java.apk"
+java_log() {  # <hardened> <release> <what the first line says, or none> <Log's method> [the class that calls it]
+  {
+    printf "Class #0            -\n  Class descriptor  : 'Lcom/google/androidgamesdk/gametextinput/%s;'\n" "${LIBRARY:-InputConnection}"
+    printf "Class #1            -\n  Class descriptor  : 'L%s;'\n" "${5:-com/google/androidgamesdk/gametextinput/InputConnection}"
+    printf '0f0cea: 7120 a008 0300                         |0045: invoke-static {v3, v0}, Landroid/util/Log;.%s:(Ljava/lang/String;Ljava/lang/String;)I // method@08a0\n' "$4"
+    [ "$3" = none ] || printf "Class #2            -\n  Class descriptor  : 'Lcom/lonewolf/arena/build/StampedApplication;'\n0f0d10: 1a00 0100                              |0003: const-string v0, \"WolfArena: %s\" // string@0001\n" "$3"
+  } > "$WORK/dex.txt"
+  (BT="$WORK/stub" && check_java_log "$WORK/java.apk" "$WORK" "$1" "$2")
+}
+CLEAN="built from 1a2b3c4d, build 1002 (1.14.1-unity.2)"
+DIRTY="built from 1a2b3c4d and changes that are in no commit, build 1002 (1.14.1-unity.2)"
+NAMELESS="built from a commit nobody named, build 1002 (1.14.1-unity.2)"
+expect 0 "a hardened APK whose text input library logs only warnings passes" java_log 1 1 "$CLEAN" w
+said "  ... and says its first log line" "WolfArena: $CLEAN"
+for level in v d i println; do
+  expect fail "  ... one that still has Log.$level there is refused" java_log 1 0 "$CLEAN" "$level"
+  said "  ... saying where" "InputConnection calls Log.$level 1 times"
+done
+expect 0 "  ... another class's Log.d is its own" java_log 1 0 "$CLEAN" d com/unity3d/player/UnityPlayer
+LIBRARY=Other expect fail "  ... and one whose library is not found under its name is refused" java_log 1 0 "$CLEAN" w com/unity3d/player/UnityPlayer
+said "  ... saying so" "is not in the APK under the name QuietTextInputSetup looks for"
+expect 0 "a test APK keeps the library's lines" java_log 0 0 "$CLEAN" d
+expect fail "an APK that does not say which code it was built from is refused" java_log 0 0 none w
+expect fail "  ... and one that names another build number" java_log 0 0 "built from 1a2b3c4d, build 1001 (1.14.1-unity.2)" w
+expect 0 "a test APK may be built from a changed tree and says so" java_log 0 0 "$DIRTY" w
+said "  ... in its first log line" "$DIRTY"
+expect fail "  ... a release may not" java_log 1 1 "$DIRTY" w
+said "  ... saying why" "a release is built from a commit and nothing else"
+expect 0 "a test APK whose commit nobody named passes" java_log 0 0 "$NAMELESS" w
+expect fail "  ... a release does not" java_log 1 1 "$NAMELESS" w
+said "  ... saying what to do" "Tools/install_uwrun.sh"
 # [sp-release] The update keeps the Godot game's home-screen icons (LauncherAliasSetup): the one launcher entry is its
 # alias, read from the manifest's tree as aapt prints it (changed here as a manifest without the step would be).
 "$BT/aapt" dump xmltree "$APK" AndroidManifest.xml > "$WORK/tree.txt"
