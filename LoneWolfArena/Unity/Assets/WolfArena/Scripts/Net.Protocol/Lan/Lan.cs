@@ -35,9 +35,10 @@ using WolfArena.Save;
 namespace WolfArena.Net.Protocol
 {
     /// PLAY WITHOUT INTERNET: LONE WOLF 1 vs 1 between two phones on the same Wi-Fi, or on one phone's hotspot that the
-    /// other joins (with its mobile data off: LanTexts.GUIDE). Nothing leaves the local network and there is no server:
-    /// the HOST phone listens, the JOIN phone connects to it. Lives under Game (Game.lan_service()), so the session
-    /// outlives the scene change into the arena.
+    /// other joins (with its mobile data off: LanTexts.GUIDE). Nothing of who plays leaves the local network as far as
+    /// this phone's addresses tell (the HOST's beacon goes to its private networks' broadcasts; BroadcastAddresses says
+    /// where that guess fails) and there is no server: the HOST phone listens, the JOIN phone connects to it. Lives under
+    /// Game (Game.lan_service()), so the session outlives the scene change into the arena.
     ///
     /// It is a Cloud whose room runs over the local network instead of the relay: the arena reaches it as Game.session,
     /// and everything a match does (state 20 a second, events, the room ping, chat, voice, the limits on what the other
@@ -52,12 +53,16 @@ namespace WolfArena.Net.Protocol
     /// Pairing: the host shows a PAIRING CODE (CODE_DIGITS digits). The guest picks the host, types the code and
     /// connects: its "pair" message carries a fresh 32-byte secret encrypted with the host's public key (RSA), its own
     /// public key and a signature with it (its id is the hash of that key, as online), and an HMAC tag with a key
-    /// stretched from the code (pairing_key). The host refuses a wrong code (after MAX_TRIES wrong ones it shows a new
-    /// code), a bad signature or id, an old nonce and a blocked player, then decrypts the secret. Both make the room's
-    /// AES-256 and HMAC keys from the secret and the code (room_keys): from then on every message is a Cloud room
-    /// message (AES-256-CBC + HMAC-SHA256, a counter against replays), one frame on the TCP connection (2-byte length,
-    /// then the bytes; TCP keeps them in order, as the relay does). Others on the same Wi-Fi see the hosts' names and
-    /// outfits, never a match.
+    /// stretched from the code (pairing_key). The host checks one try a second (WRONG_GAP_MS) and refuses a wrong code
+    /// (after MAX_TRIES wrong ones it shows a new code and checks no try for LOCK_MS), a bad signature, key or id, an old
+    /// nonce and a blocked player. A pairing that checks out is not let in yet: it takes the host's one asking slot, the
+    /// guest is told to wait ("wait") and the host's player sees who asks, with ACCEPT and NO (AnswerGuest; NO by itself
+    /// after ACCEPT_WAIT_MS), so nobody plays without the host's OK. On ACCEPT ("ok") both use the room's AES-256 and HMAC
+    /// keys made from the secret and the code (room_keys): from then on every message is a Cloud room message (AES-256-CBC
+    /// + HMAC-SHA256, a counter against replays), one frame on the TCP connection (2-byte length, then the bytes; TCP keeps
+    /// them in order, as the relay does). Frames go out without ever holding the game (a queue sent with put_partial_data;
+    /// more than MAX_QUEUE waiting: the other phone stopped taking them, connection lost). Others on the same Wi-Fi see the
+    /// hosts' names and outfits, never a match.
     /// A phone whose Wi-Fi address went away in a match ends it as "connection lost" (it is the one that dropped out);
     /// a closed connection is the other phone leaving.
     public sealed partial class Lan
