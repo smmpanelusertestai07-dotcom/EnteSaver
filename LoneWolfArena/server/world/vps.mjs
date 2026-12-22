@@ -547,6 +547,8 @@ export async function run(argv, {
     if (o.repo !== undefined && !/^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9_./-]+$/.test(o.repo)) throw new Usage('--repo needs an https address without a name or a key in it');
     if (o.host !== undefined && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(o.host)) throw new Usage('--host needs a name');
     world = readWorld(o);
+    // (the tools for other providers keep their world's address in the same place, and say whose it is)
+    if (world.provider) throw new Stop(`the kept file is about a world at another provider (${world.provider}): it is left as it is. Give this one a file of its own with --file, or move that one away when its world is gone`);
     hide(world.gate, '<gate>', true);
     hide(world.host, '<machine\'s name>');
     return (await commands[o.command]()) === false ? 1 : 0;

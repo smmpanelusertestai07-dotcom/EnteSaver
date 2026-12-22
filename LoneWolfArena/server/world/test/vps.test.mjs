@@ -4,7 +4,7 @@
 // changes anything leaves.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -296,6 +296,21 @@ test('an address that is not kept here any more is read back from the machine, n
   assert.equal(next.code, 0);
   assert.notEqual(next.kept.gate, first.kept.gate);
   assert.match(next.text, /NOTE {8}the address of the world that runs is not known here: it gets a new one, and the test app has to be built again/);
+});
+
+test('a kept file about a world at another provider is not taken for this one\'s', async (t) => {
+  const d = await desk(t);
+  const text = `${JSON.stringify({ provider: 'azure', host: 'a.example', gate: 'z'.repeat(32), url: `https://a.example/${'z'.repeat(32)}` })}\n`;
+  mkdirSync(join(d.dir, 'kept'));
+  writeFileSync(d.file, text);
+  for (const argv of [['up', 'main', '--go'], ['update', 'main', '--go'], ['down', '--go'], ['health'], ['status']]) {
+    const r = await d.tool(...argv);
+    assert.equal(r.code, 1);
+    assert.match(r.text, /^STOPPED {5}the kept file is about a world at another provider \(azure\).*--file/, argv[0]);
+  }
+  assert.equal(d.calls.length, 0);
+  assert.equal(readFileSync(d.file, 'utf8'), text);
+  assert.deepEqual(readdirSync(join(d.dir, 'kept')), ['world.json']);
 });
 
 test('two machines: it asks which one, takes it, and keeps to it', async (t) => {
