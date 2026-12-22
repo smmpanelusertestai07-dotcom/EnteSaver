@@ -1420,6 +1420,43 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 "an automated run says it on 127.0.0.1 too");
         }
 
+        // Tools/ported_from/gap_lan_page.txt, A HOST ON NO NETWORK SAYS NOTHING. The phone's list of addresses was read and
+        // names no network (no Wi-Fi, no hotspot; LanAddresses left mobile data's and a VPN's out; 192.0.0.x is the phone's
+        // own end of an IPv6-only mobile network): what goes to 255.255.255.255 then leaves over mobile data.
+        [TestCase("127.0.0.1")]
+        [TestCase("192.0.0.4 fe80:0:0:0:0:0:0:1 127.0.0.1 0:0:0:0:0:0:0:1")]
+        public void AHostOnNoNetworkKeepsItsBeaconToItself(string addresses)
+        {
+            TwoPhones();
+            string[] wifi = hostNet.Addresses;
+            hostNet.Addresses = addresses.Split(' ');
+            Assert.That(host.Host(), Is.True);
+            Run(3.0, host);
+            Assert.That(net.Datagrams, Is.Empty, "the player's name, ID and key stay in the phone");
+            // a list that names a network, or none that could be read: as ever
+            string to = HostIp + ":47790 -> ";
+            foreach ((string[] list, string broadcast) in new[]
+            {
+                (new[] { "127.0.0.1", "141.20.5.6" }, "255.255.255.255:47790"),      // (a Wi-Fi with public addresses)
+                (new string[0], "255.255.255.255:47790"),
+                (wifi, "192.168.1.255:47790"),                                       // (the Wi-Fi or the hotspot is on)
+            })
+            {
+                hostNet.Addresses = list;
+                net.Datagrams.Clear();
+                Run(1.1, host);
+                Assert.That(net.Datagrams, Is.Not.Empty.And.All.EqualTo(to + broadcast), string.Join(" ", list));
+            }
+            // JOIN's question names nobody: it goes out on any phone
+            guestNet.Addresses = addresses.Split(' ');
+            Assert.That(guest.Seek(), Is.True);
+            net.Datagrams.Clear();
+            Frame(guest);
+            Assert.That(net.Datagrams, Is.EqualTo(new[] { GuestIp + ":47790 -> 255.255.255.255:47790" }));
+            Frame(host);
+            Assert.That(net.Datagrams[1], Is.EqualTo(to + GuestIp + ":47790"), "and is answered to its sender alone");
+        }
+
         [Test]
         public void ASeekIsAnsweredStraightBackWithTheBeacon()
         {

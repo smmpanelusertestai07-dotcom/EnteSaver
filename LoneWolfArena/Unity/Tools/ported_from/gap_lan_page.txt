@@ -45,6 +45,14 @@ Where this port differs, and why:
     shows a hint of WHAT STANDS IN THE WAY; never in a match whose networks stay as they are.
     Tests: Tests/Net.Protocol/Lan/LanAddressesTests.cs, LanPlayTests.cs HostAndJoinLookAtThePhonesNetworksAnew,
     Tests/App/LanHooksTests.cs OffAPhoneThereIsNoListOfNetworksAndAPhoneWithoutOneSaysWhyOnceARun.
+  A HOST ON NO NETWORK SAYS NOTHING   Godot's HOST without a private address says its beacon (name, player ID, key) to
+    255.255.255.255 once a second, which leaves over mobile data on a phone whose Wi-Fi and hotspot are off: the privacy
+    notice says that these games never leave the local network. The list above tells such a phone: with nothing on it but
+    the phone's own addresses (127.x; 192.0.0.x, its end of a mobile network that has IPv6 only) the beacon goes to nobody
+    (Lan.BroadcastAddresses). The page says NOT ON WI-FI meanwhile, and the beacon is out within a second of the hotspot or
+    the Wi-Fi. As Godot's: a list the system could not read and a Wi-Fi with public addresses (255.255.255.255), the answer
+    to a phone that asks (to its address alone), and JOIN's question, which names nobody. Test: LanPlayTests.cs
+    AHostOnNoNetworkKeepsItsBeaconToItself.
   ONE EMPTY LIST IS NO ANSWER   Godot ends a match as CONNECTION LOST at the first look at the list without this phone's
     address, an empty list too. A list that is empty, or has not even the phone's own 127.0.0.1 (what Android alone tells: not
     a hotspot's own address), is one the system could not read, so here it counts only once it has stayed so for

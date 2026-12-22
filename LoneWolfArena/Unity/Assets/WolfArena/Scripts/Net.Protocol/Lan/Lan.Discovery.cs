@@ -241,8 +241,29 @@ namespace WolfArena.Net.Protocol
         /// address that mobile data or a VPN gave (some carriers and VPN apps use 10.x) passes for a local network too, so
         /// its /24 would get the beacon as well: the game's ILanNet leaves those out of LocalAddresses as Android's own
         /// list of networks names them (Unity only: LanAddresses). A HOST with no private address at all beacons to
-        /// 255.255.255.255.
-        public List<string> BroadcastAddresses(bool beacon = false) => BroadcastAddresses(net.LocalAddresses(), Autotest, beacon);
+        /// 255.255.255.255; [Unity only: gap_lan_page.txt, A HOST ON NO NETWORK SAYS NOTHING] one on no network at all
+        /// (OnNoNetwork) to nobody.
+        public List<string> BroadcastAddresses(bool beacon = false)
+        {
+            string[] mine = net.LocalAddresses();
+            return beacon && Autotest == "" && OnNoNetwork(mine) ? new List<string>() : BroadcastAddresses(mine, Autotest, beacon);
+        }
+
+        /// [Unity only] The system gave these addresses (127.0.0.1, every phone's own, is among them) and no other phone can
+        /// be on any of them: no Wi-Fi, no hotspot. 192.0.0.x is the phone's own end of a network that has IPv6 only
+        /// (RFC 7335; many carriers' mobile data): no network either.
+        static bool OnNoNetwork(string[] addresses)
+        {
+            bool given = false;
+            foreach (string a in addresses)
+            {
+                if (a.StartsWith("127.", StringComparison.Ordinal))
+                    given = true;
+                else if (a.IndexOf(':') < 0 && !a.StartsWith("192.0.0.", StringComparison.Ordinal))
+                    return false;
+            }
+            return given;
+        }
 
         /// broadcast_addresses over these addresses (IP.get_local_addresses()) and Game.autotest.
         public static List<string> BroadcastAddresses(IReadOnlyList<string> addresses, string autotest, bool beacon = false)

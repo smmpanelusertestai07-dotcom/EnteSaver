@@ -52,10 +52,10 @@ namespace WolfArena.Net.Protocol
     /// code. Only finding the other phone, pairing and the transport are here.
     ///
     /// Finding: HOST opens a TCP port and says so on UDP port DISCOVERY_PORT once a second (broadcast on its private
-    /// networks' /24, else the limited broadcast: {lw, t "host", id, name, outfit, public key, port, nonce, version,
-    /// optional features}); JOIN listens there, asks too ("seek" with a random number for each JOIN and the version, never
-    /// the player id, which a host answers straight back) and lists the hosts it hears (read_beacon checks each). What
-    /// comes from the network is read quietly (ReadJson).
+    /// networks' /24, else the limited broadcast, on no network to nobody: {lw, t "host", id, name, outfit, public key,
+    /// port, nonce, version, optional features}); JOIN listens there, asks too ("seek" with a random number for each JOIN
+    /// and the version, never the player id, which a host answers straight back) and lists the hosts it hears (read_beacon
+    /// checks each). What comes from the network is read quietly (ReadJson).
     /// Versions: "lw" is the wire contract's number (PROTOCOL). A host of another number is listed as UPDATE NEEDED and
     /// never joined, a JOIN of another number is noticed (OtherVersionLooking), and a pairing message of another number is
     /// refused by that reason: the Godot game's phones (4 and below) and this game's (100 and up) are two such versions.
