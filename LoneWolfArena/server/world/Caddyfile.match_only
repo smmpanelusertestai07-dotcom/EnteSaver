@@ -1,0 +1,30 @@
+# THE FRONT of a match host of the LIVE game (match_only.yaml: never without the owner's yes). Only
+# the match server is behind it:
+#
+#   wss://HOST/v1/match/<room>      a WebSocket           a room's socket (each needs a signed ticket)
+#   https://HOST/v1/mm              POST                  wa-api's ask for a seat (signed: match/src/host/sign.js)
+#   anything else, port 80 too      404 with an empty body, the same for all
+import Caddyfile.common
+
+https://{$HOST} {
+	import quiet
+
+	import match
+
+	@matchmaker {
+		method POST
+		path_regexp ^/v1/mm$
+	}
+	handle @matchmaker {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy match:8080 {
+			import behind
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}
