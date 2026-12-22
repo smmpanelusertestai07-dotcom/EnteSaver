@@ -197,8 +197,14 @@ namespace WolfArena.UI
         public static bool TeamAgainOffered(GDict r, GDict tm, GameState game)
         {
             if (GV.Truthy(tm.Get("multi", false))) return false;
-            if (OtherPlayer(tm, game) == null || GV.Truthy(r.Get("opponent_left", false)) || GV.Truthy(r.Get("ended", false))
-                || GV.Truthy(r.Get("left", false)) || GV.Truthy(r.Get("invalid", false)))
+            return OtherPlayer(tm, game) != null && AllStayed(r);
+        }
+
+        /// <summary>team_again_offered's test of the result: no forfeit, nobody LEFT, a match that did not end by itself and that counts.</summary>
+        public static bool AllStayed(GDict r)
+        {
+            if (GV.Truthy(r.Get("opponent_left", false)) || GV.Truthy(r.Get("ended", false)) || GV.Truthy(r.Get("left", false))
+                || GV.Truthy(r.Get("invalid", false)))
                 return false;
             if (r.Get("rows") is List<object> rows)
                 foreach (var o in rows)

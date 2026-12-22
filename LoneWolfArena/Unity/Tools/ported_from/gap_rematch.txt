@@ -1,0 +1,30 @@
+# The rematch and results lane's ported Godot files (22 Dec, lane E): what the results of an online match still lacked,
+# "<path> <pin> <the file's last commit at the pin>", then what of it is ported here and where. The pin is main when the lane
+# began. The rest of each file is its own lane's (ui.txt, arena.txt, relay.txt, lobby.txt). When the pin moves: port what changed
+# in these functions here.
+scripts/results_screen.gd 8aef59f c3824e5   _build_online and what it calls, after a 1 vs 1 on the match server (REMATCH in PLAY AGAIN's place, "<NAME> WANTS A REMATCH", ACCEPT, the one challenge that both screens agree on): Scripts/UI/Screens/Results/ResultsScreen.Online.cs with Game/Online/OnlineRematch.cs as arena.rematch and RematchLobby.cs for the match; team_again_offered's "everyone stayed" for a group's PLAY AGAIN TOGETHER (ResultsRules.AllStayed).
+scripts/arena.gd 8aef59f 6e8fb98   ask_rematch, rematch_asked, rematch_wanted, rematch_they_take, leave_session, hosted and _on_net_event's "rm" for a match on the match server: Scripts/Game/Online/OnlineRematch.cs.
+scripts/cloud.gd 8aef59f 2e3ed58   send_event's "rm", _multi_take's "ev", _on_room's "bye" after a match, grace_ms and self_grace_ms for it, in a match's talk room: Scripts/Net.Protocol/Cloud/Cloud.MatchTalk.Rematch.cs.
+
+Where this port differs, and why:
+  WHERE REMATCH IS ASKED   Godot's two phones kept their match's session and asked over it. The match server's match has no
+    session between the phones but its talk room (Cloud.MatchTalk.cs: sealed with keys made from the server's room id, each
+    seat claimed by its player's id), so "rm" goes there, in Godot's own form. An ask is said again every 2 s while it waits and
+    answered with the keep-alive "ka" (a talk room is quiet: Godot's session was not), so that one said before the other phone's
+    RESULT, or lost, still counts and a player who is there is never taken for gone. A Godot phone does nothing with either.
+  WHO HOSTS   the match server's room has no host: the player on team 0 is the "old host" of results_screen.gd _agree (whose
+    challenge goes out when each takes the other's), and the 1 vs 1's side that takes the first name.
+  THE REMATCH'S MATCH   the fresh challenge is Godot's own; once it is taken its match is made on the match server, as a
+    challenge from the lobby is (LobbyOnline.ChallengeTaken: the room, its code to the other phone, both seats). The results stay
+    on the screen for it, as in Godot: RematchLobby.cs stands in for the lobby the search side serves. Its popups are said in
+    the results' own line: COULD NOT REACH <NAME> when nobody came, else COULD NOT START THE REMATCH; a ban shows its notice too.
+  BLOCKED            the REPORT sheet over the results (Unity only) can block the player asked: this phone then leaves the
+    session, its REMATCH goes off with no line, and nothing tells the other phone but its challenge not being answered.
+  LOBBY              the results leave the rematch before the way to the lobby begins (Unity loads the scene a moment later): no
+    challenge goes out behind a player who asked and left. Godot's results left the tree before the session ended.
+  PLAY AGAIN         stays where nobody can be asked: a DUO / SQUAD with strangers (Godot: only LOBBY after an all-human match),
+    a 1 vs 1 whose other phone was never heard in the talk room. A group's DUO / SQUAD has PLAY AGAIN TOGETHER (unity/sp-start),
+    now only as team_again_offered has it: everyone stayed, the match did not end by itself.
+
+Tests: Net.Protocol CloudMatchRematchTests (two phones in a talk room); UI.Tests ResultsRematchTests (two phones' results, frame by
+frame) and ResultsServerAgainTests; App.Tests NetarenaHooksTests (the wiring).

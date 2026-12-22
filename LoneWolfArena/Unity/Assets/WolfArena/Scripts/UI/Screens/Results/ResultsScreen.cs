@@ -140,6 +140,11 @@ namespace WolfArena.UI
             online = GV.Str(result.Get("mode_id", "")) == "lonewolf" && !(result.Get("local", false) is bool lb && lb) && game != null && game.IsPlayerId(enemyId);
             peerId = enemyId;
             peerName = GV.Str(result.Get("enemy", "THE OPPONENT"));
+            if (Server != null && Server.CanAsk)
+            {
+                serverMatch = Server;
+                serverLobby = new RematchLobby(this, SearchSide);
+            }
             team = GV.Truthy(result.Get("team", false));
             var tm = game != null ? game.TeamMatch : new GDict();
             if (team)
@@ -702,7 +707,7 @@ namespace WolfArena.UI
             var lobby = UiKit.Button(roomMatch ? "BACK TO ROOM" : "LOBBY", roomMatch ? 22 : 26, "light", new Vector2(0f, 46f));
             lobby.name = roomMatch ? "BackToRoom" : "Lobby";
             Place(lobby, 0.836f, 0.992f);
-            lobby.Pressed += () => GoLobby();
+            lobby.Pressed += ToLobby;
             Add(lobby);
             lobbyButton = lobby;
             var go = UiKit.Button("CONTINUE", 26, "light", new Vector2(0f, 46f));
@@ -743,17 +748,17 @@ namespace WolfArena.UI
             // phone's own or LAN) is paired again in the lobby
             if (game != null && game.Online && !serverAgain)
             {
-                GoLobby();           // (a match without internet: the next one is paired in the lobby)
+                ToLobby();           // (a match without internet: the next one is paired in the lobby)
                 return;
             }
             StartMatch();
         }
 
-        /// <summary>Android back: an open REPORT sheet closes; page 2 back to page 1; page 1 LOBBY, except while PLAY AGAIN's (or a
-        /// rematch's) match loads.</summary>
+        /// <summary>Android back: an open REPORT sheet, or a ban's notice over the results, closes; page 2 back to page 1; page 1 LOBBY, except
+        /// while PLAY AGAIN's (or a rematch's) match loads.</summary>
         public void GoBack()
         {
-            if (ReportHooks.Back()) return;       // an open REPORT sheet closes first
+            if (ReportHooks.Back() || BanNotice.Back()) return;       // an open REPORT sheet closes first
             if (!built) return;
             if (Page == 2)
             {
@@ -761,7 +766,7 @@ namespace WolfArena.UI
                 return;
             }
             if ((again != null && again.Disabled) || loading) return;
-            GoLobby();
+            ToLobby();
         }
 
         // ---------------------------------------------------------------------------------------------- paid challenge

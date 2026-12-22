@@ -136,6 +136,7 @@ namespace WolfArena.App
             screens.Leave = () => Out(end, false);
             screens.Scoreboard = arena.ScoreboardRows;
             screens.Rematch = rematch;
+            screens.StartRematch = () => Out(end, true);   // (the search side handed the new seat: the scene plays it)
             screens.PlayAgain = () =>
             {
                 bool together = rematch.Together;
@@ -156,6 +157,7 @@ namespace WolfArena.App
             talk.Net = Net;
             talk.ServerRoom = () => SeatRoom(match);
             arena.PlayerIdOf = talk.IdOf;
+            rematch.IdOf = talk.IdOf;
             Net.Talk = talk;
             go.AddComponent<OnlineFighters>().Arena = arena;
             IHud hud = (NewHud ?? ArenaEntry.NewHud)?.Invoke(entry.transform);
@@ -226,10 +228,12 @@ namespace WolfArena.App
         public Action Leave;
         /// The results' tables (OnlineArenaView.ScoreboardRows).
         public Func<IReadOnlyList<GDict>> Scoreboard;
-        /// The results' PLAY AGAIN (OnlineRematch), its group's caption (PLAY AGAIN TOGETHER: OnlineRematch.Together) and its
-        /// way (the next match's search); none: the results' own.
+        /// The results' REMATCH and PLAY AGAIN (OnlineRematch), its group's caption (PLAY AGAIN TOGETHER:
+        /// OnlineRematch.Together) and its way (the next match's search); none: the results' own.
         public IMatchRematch Rematch;
         public Action PlayAgain;
+        /// The way into a rematch's match once its seat is there (ResultsScreen.StartRematch).
+        public Action StartRematch;
         /// The results' LOBBY (and Android back on their first page); none: the results' own (the scene flow's lobby).
         public Action GoLobby;
         /// The match's HUD (OnlineArenaView.Hud), which the pause menu hides while it is open and the results for good
@@ -307,6 +311,8 @@ namespace WolfArena.App
             if (GoLobby != null)
                 screen.GoLobby = GoLobby;
             screen.MatchHud = Hud?.Invoke();
+            screen.Server = Rematch as IServerRematch;
+            screen.StartRematch = StartRematch;
             results = screen;
             Root().Add(screen);
             screen.Setup(result, arena, Canvas());
@@ -314,9 +320,11 @@ namespace WolfArena.App
                 screen.TakeServerRematch(Rematch, Rematch is OnlineRematch r && r.Together, PlayAgain);
         }
 
-        /// Each frame, the menu's and the results' timers (unscaled time, as flow's MatchScreens).
+        /// Each frame, the menu's and the results' timers (unscaled time, as flow's MatchScreens), and before them the
+        /// match's side of the rematch (OnlineRematch.Step: the other player's "rm" and "bye" from the RESULT on).
         public void Process(double delta)
         {
+            (Rematch as OnlineRematch)?.Step();
             menu?.Process(delta);
             results?.Process(delta);
         }
@@ -329,6 +337,8 @@ namespace WolfArena.App
                 results.GoBack();
             Process(Time.unscaledDeltaTime);
         }
+
+        void OnDestroy() => (Rematch as OnlineRematch)?.Close();
     }
 
     /// <summary>
