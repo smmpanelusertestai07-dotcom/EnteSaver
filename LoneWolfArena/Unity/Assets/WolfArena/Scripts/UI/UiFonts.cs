@@ -69,7 +69,7 @@ namespace WolfArena.UI
 
         /// <summary>What Godot's Label puts between the lines of a text besides the font's own height: 3 px (its theme's
         /// line_spacing), and about one more, because it rounds a line's ascent and descent up. A FontAsset has one line height
-        /// for every size, so this is right at LINE_ROOM_SIZE, in the middle of the sizes the game wraps texts in (14 to 22), and
+        /// for every size, so this is right at LINE_ROOM_SIZE, in the middle of the sizes the game wraps texts in (13 to 22), and
         /// within a pixel and a half at the others.</summary>
         const float LINE_ROOM = 4f, LINE_ROOM_SIZE = 18f;
 
