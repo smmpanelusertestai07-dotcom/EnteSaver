@@ -167,8 +167,9 @@ namespace WolfArena.App.Tests
             p.Say(msg);
         }
 
-        // the room lets the socket in: open (HELLO goes), then WELCOME, ROSTER and the ROUND as it stands
-        void Join(ScriptedPeer p, MatchPhase phase, int round, uint start, uint endTick, uint fightStart = 0)
+        // the room lets the socket in: open (HELLO goes), then WELCOME, ROSTER and the ROUND as it stands (and `more`, in the
+        // same frame)
+        void Join(ScriptedPeer p, MatchPhase phase, int round, uint start, uint endTick, uint fightStart = 0, Action more = null)
         {
             p.Open();
             Frame();
@@ -196,6 +197,7 @@ namespace WolfArena.App.Tests
                     };
             });
             Round(p, phase, round, start, endTick, fightStart);
+            more?.Invoke();
             talk = p;
             pingAt = now;
             Frame();
@@ -464,7 +466,7 @@ namespace WolfArena.App.Tests
             net.RefuseNew = true;
             Close(first, 1006);
             Run(20000);
-            Counted(28, 11, "THE MATCH WAITS FOR YOU");
+            Counted(28, 11, "YOUR PLACE IN THE MATCH IS KEPT");      // (the fight goes on meanwhile: nobody waits)
             Assert.That(match.RejoinLeft, Is.EqualTo(11));
             net.RefuseNew = false;                  // the next socket gets in, and is told that the host starts again
             Run(1100);
@@ -481,6 +483,33 @@ namespace WolfArena.App.Tests
             Counted(89, 3, "THE SERVER IS STARTING AGAIN: THE MATCH WAITS FOR YOU");
             Run(3000);
             Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Lost));
+        }
+
+        [Test]
+        public void WhatTheRoomSaysWithTheWayBackKeepsItsPlaceOnTheScreen()
+        {
+            // The others leave while the line is lost: the room's WELCOME and its RESULT are read in one frame.
+            ScriptedPeer first = InRoundOnesFight();
+            net.RefuseNew = true;
+            Close(first, 1006);
+            Run(5000);
+            Assert.That(hud.Words[hud.Words.Count - 1], Does.EndWith("|YOUR PLACE IN THE MATCH IS KEPT"), "the count is on the screen");
+            net.RefuseNew = false;
+            Run(1100);
+            ScriptedPeer back = net.Last;
+            Join(back, MatchPhase.Fight, 1, 600, 600 + 110 * 60, 600, () => Say(back, m =>
+            {
+                m.Type = RoomMsg.Result;
+                m.Result.Winner = 0;
+                m.Result.Reason = (byte)ResultReason.OtherSideLeft;
+                m.Result.Tick = 1000;
+            }));
+            Run(500);
+            Assert.That(match.Rejoining, Is.False);
+            Assert.That(match.RejoinLeft, Is.EqualTo(0));
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Result));
+            Assert.That(hud.Words, Has.Member("ShowCenter |"), "the count is taken away ...");
+            Assert.That(hud.Words[hud.Words.Count - 1], Is.EqualTo("ShowCenter OPPONENT LEFT|YOU WIN"), "... before the end's words, not after them");
         }
 
         [Test]

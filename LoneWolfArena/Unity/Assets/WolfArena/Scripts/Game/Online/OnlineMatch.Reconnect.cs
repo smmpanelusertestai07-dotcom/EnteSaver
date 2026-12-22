@@ -61,8 +61,9 @@ namespace WolfArena.Game.Online
         public const int REJOIN_RESTARTS = 3;
         /// The seconds left are counted on the screen from here on: a line that is back sooner says nothing over the fight.
         public const double REJOIN_COUNT_AFTER_MS = 2000;
-        /// The words under the count, and after the word 'restart'.
-        public const string REJOIN_WAITS = "THE MATCH WAITS FOR YOU";
+        /// The words under the count (the fight goes on without the player, the room keeps his place), and after the word
+        /// 'restart' (it plays the round again once the server is back).
+        public const string REJOIN_WAITS = "YOUR PLACE IN THE MATCH IS KEPT";
         public const string REJOIN_WAITS_RESTART = "THE SERVER IS STARTING AGAIN: THE MATCH WAITS FOR YOU";
         /// A new socket after one that ended without its WELCOME, this long after (the socket's own ConnectWaitMs bounds
         /// one that never opens).
@@ -76,6 +77,7 @@ namespace WolfArena.Game.Online
         double lostAt, retryAt, rejoinUntil;
         int restartsRead;               // the words 'restart' read in this lost line
         int countShown;                 // the seconds on the screen now (0: none)
+        MatchView heard;                // the view whose WELCOME takes them away (TakeCountAway)
 
         /// The line is lost and the way back is open (a new socket being made, or waiting for the next): the HUD's
         /// RECONNECTING... (see the file's head).
@@ -191,6 +193,11 @@ namespace WolfArena.Game.Online
             MatchClient c = Session != null ? Session.Client : null;
             if (c == null || Search == null)
                 return;
+            if (heard != c.View)            // (once a match)
+            {
+                heard = c.View;
+                heard.Welcomed += TakeCountAway;
+            }
             MatchSocket s = c.Socket;
             bool ended = false;             // a socket's end is read in this frame
             if (rejoinSocket)
@@ -302,6 +309,10 @@ namespace WolfArena.Game.Online
             rejoining = false;
             rejoinSocket = false;
         }
+
+        // back in: the count goes with the WELCOME itself, not at the frame's end. What the room says right after it, read in
+        // the same frame (who left meanwhile; the RESULT: OPPONENT LEFT, YOU WIN), has the same place on the screen and stays.
+        void TakeCountAway(in MatchWelcomed w) => CountRejoin(0);
 
         // the seconds left in the middle of the screen, told once a second to the HUD of the match's view (OnlineEnd has
         // both; no HUD: nobody to tell); 0 takes them away (the end's own words, if it is one, come after it)

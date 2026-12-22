@@ -34,8 +34,9 @@ Where this port differs, and why:
     phone that gave up after 30 s lost a match the room still held for it. Here that word opens the way back for 90 s
     (REJOIN_RESTART_MS), at most three times in one lost line, as often as the room itself goes on; every other end keeps the
     30 s. Under Godot's RECONNECTING... the seconds left are counted down in the middle of the screen from the third second on
-    (CountRejoin: THE MATCH WAITS FOR YOU, or THE SERVER IS STARTING AGAIN: THE MATCH WAITS FOR YOU), so that nobody closes the
-    game while his match still waits.
+    (CountRejoin: YOUR PLACE IN THE MATCH IS KEPT, as the fight goes on without him, or THE SERVER IS STARTING AGAIN: THE MATCH
+    WAITS FOR YOU), so that nobody closes the game while he can still come back. The count goes with the room's WELCOME, before
+    what the room says after it in the same place (who left, OPPONENT LEFT).
   A SECOND TAP ON LOBBY   Unity's scene load takes some frames, in which the old page still takes taps: SceneFlow.Load leaves a
     scene alone that is being loaded already. (Godot's change_scene_to_file swaps at the end of the frame.)
   TWO HELP SENTENCES   say what the rules do: the WREN 9 sidearm has 17 rounds and two spare magazines (weapons.gd: mag 17,
