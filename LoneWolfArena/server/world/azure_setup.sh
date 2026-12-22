@@ -14,7 +14,8 @@
 #   4. THE LIMITS    rules on that group which the key can not change: small sizes only, Central India only,
 #                    one machine with plain Ubuntu (no image whose licence costs), one small disk, one address
 #   5. THE MAILS     a budget: Azure writes to the owner at 50, 80 and 100 percent of it. It only writes (it
-#                    stops nothing), and its numbers can be up to three days old
+#                    stops nothing), and its numbers can be up to three days old. So there is an alarm too, by
+#                    mail within minutes, for the one thing that no limit holds: data that leaves the machine
 #   6. A LOOK        whether the wanted size may be made here. When a paid account may only have too few cores,
 #                    Azure is asked for two more (free); a free account is never told to upgrade by itself
 #   7. THE KEY       an application with one role of its own on that one group, a second one with which it can only
@@ -36,6 +37,10 @@ setup() (
     Microsoft.Network/virtualNetworks=world-network
     Microsoft.Network/publicIPAddresses=world-address
     Microsoft.Network/networkInterfaces=world-card
+  )
+  MAILERS=(                                       # two more that this text makes itself: the key can not touch them
+    Microsoft.Insights/actionGroups=world-mail
+    Microsoft.Insights/metricAlerts=world-alarm
   )
   RIGHTS=(                                        # what azure.mjs does, and not one more
     Microsoft.Resources/subscriptions/resourceGroups/read
@@ -114,7 +119,8 @@ setup() (
   # (three of Azure's own rules, by their ids)
   limit() { az policy assignment create --name "$1" --display-name "$2" --policy "$3" --scope "$SCOPE" --params "$4" -o none; ok "$2"; }
   limit world-sizes 'world: only small sizes' cccc23c7-8427-4f53-ad12-b6a63eb452b3 "{\"listOfAllowedSKUs\":{\"value\":$(words "${SIZES[@]}")}}"
-  limit world-things 'world: only what one machine needs' a08ec900-254a-4555-9bf5-e42af04b5c5c "{\"listOfResourceTypesAllowed\":{\"value\":$(words "${THINGS[@]%=*}")}}"
+  ALL=("${THINGS[@]}" "${MAILERS[@]}")
+  limit world-things 'world: only what one machine needs' a08ec900-254a-4555-9bf5-e42af04b5c5c "{\"listOfResourceTypesAllowed\":{\"value\":$(words "${ALL[@]%=*}")}}"
   limit world-place 'world: only in Central India' e56962a6-4747-49cd-b67b-bf8b01975c4c "{\"listOfAllowedLocations\":{\"value\":$(words "$REGION")}}"
   # (and some of our own: a name is there once in a group, so a list of names is a limit on how many)
   LIMITS=yes
@@ -127,7 +133,7 @@ setup() (
       note "Azure did not take this limit: $2. The others hold. Tell Claude: $(head -c 300 "$ERR" | tr '\n' ' ')"
     fi
   }
-  ONE=$(for T in "${THINGS[@]}"; do printf '{"allOf":[{"field":"type","equals":"%s"},{"field":"name","equals":"%s"}]},' "${T%=*}" "${T#*=}"; done)
+  ONE=$(for T in "${ALL[@]}"; do printf '{"allOf":[{"field":"type","equals":"%s"},{"field":"name","equals":"%s"}]},' "${T%=*}" "${T#*=}"; done)
   own world-one 'world: one of each thing' "{\"not\":{\"anyOf\":[${ONE%,}]}}"
   DISK=Microsoft.Compute/disks
   VM=Microsoft.Compute/virtualMachines
@@ -157,29 +163,46 @@ setup() (
   UNIT=${UNIT#None}
   # (6000 rupees; in dollars or euros that many would be no warning at all, and 70 are about the same)
   usual() { if [ "${UNIT:-INR}" = INR ]; then echo 6000; else echo 70; fi; }
+  TO=${MAIL:-$(az ad signed-in-user show --query mail -o tsv 2>/dev/null)} || TO=
+  [ -n "$TO" ] || TO=$(az account show --query user.name -o tsv)
+  TO=${TO#live.com#}
+  [[ $TO =~ ^[^[:space:]\"\\#]+@[^[:space:]\"\\#]+$ ]] || TO=
   if [ -n "$OLD" ] && [ -z "${BUDGET:-}" ] && { [ "${WAS%.0}" != 6000 ] || [ "$(usual)" = 6000 ]; }; then
-    MAILS=yes
+    MAILS=late
     ok "they are set already: at 50, 80 and 100 percent of ${WAS%.0}${UNIT:+ $UNIT} a month"
+  elif [ -z "$TO" ]; then
+    note 'your e-mail address was not found, so no mails yet. Paste the line again with  MAIL=your@address  in front of it'
   else
-    TO=${MAIL:-$(az ad signed-in-user show --query mail -o tsv 2>/dev/null)} || TO=
-    [ -n "$TO" ] || TO=$(az account show --query user.name -o tsv)
-    TO=${TO#live.com#}
-    if ! [[ $TO =~ ^[^[:space:]\"\\#]+@[^[:space:]\"\\#]+$ ]]; then
-      note 'your e-mail address was not found, so no mails yet. Paste the line again with  MAIL=your@address  in front of it'
+    at() { printf '"at%s":{"enabled":true,"operator":"GreaterThanOrEqualTo","threshold":%s,"thresholdType":"Actual","contactEmails":["%s"],"contactRoles":["Owner"]}' "$1" "$1" "$TO"; }
+    budget() { # <amount>, in the account's own money; Azure's answer says which that is
+      BODY="{\"properties\":{\"category\":\"Cost\",\"amount\":$1,\"timeGrain\":\"Monthly\",\"timePeriod\":{\"startDate\":\"${START:-$(date -u +%Y-%m-01T00:00:00Z)}\"},\"notifications\":{$(at 50),$(at 80),$(at 100)}}}"
+      AMOUNT=$1
+      UNIT=$(az rest --method put --url "$MONEY" --body "$BODY" --query properties.currentSpend.unit -o tsv 2>"$ERR") && UNIT=${UNIT#None}
+    }
+    if budget "${BUDGET:-$(usual)}" && { [ "$AMOUNT" = "${BUDGET:-$(usual)}" ] || budget "$(usual)"; }; then
+      MAILS=late
+      ok "Azure writes to you at 50, 80 and 100 percent of $AMOUNT${UNIT:+ $UNIT} a month"
+      [ -n "$UNIT${BUDGET:-}" ] || note 'Azure did not say in which money it counts: when that is not rupees, paste the line again with  BUDGET=70  in front of it'
     else
-      at() { printf '"at%s":{"enabled":true,"operator":"GreaterThanOrEqualTo","threshold":%s,"thresholdType":"Actual","contactEmails":["%s"],"contactRoles":["Owner"]}' "$1" "$1" "$TO"; }
-      budget() { # <amount>, in the account's own money; Azure's answer says which that is
-        BODY="{\"properties\":{\"category\":\"Cost\",\"amount\":$1,\"timeGrain\":\"Monthly\",\"timePeriod\":{\"startDate\":\"${START:-$(date -u +%Y-%m-01T00:00:00Z)}\"},\"notifications\":{$(at 50),$(at 80),$(at 100)}}}"
-        AMOUNT=$1
-        UNIT=$(az rest --method put --url "$MONEY" --body "$BODY" --query properties.currentSpend.unit -o tsv 2>"$ERR") && UNIT=${UNIT#None}
-      }
-      if budget "${BUDGET:-$(usual)}" && { [ "$AMOUNT" = "${BUDGET:-$(usual)}" ] || budget "$(usual)"; }; then
-        MAILS=yes
-        ok "Azure writes to you at 50, 80 and 100 percent of $AMOUNT${UNIT:+ $UNIT} a month"
-        [ -n "$UNIT${BUDGET:-}" ] || note 'Azure did not say in which money it counts: when that is not rupees, paste the line again with  BUDGET=70  in front of it'
-      else
-        note 'Azure takes no budget yet; in a new account that can last two days. Paste the same line again the day after tomorrow'
-      fi
+      note 'Azure takes no budget yet; in a new account that can last two days. Paste the same line again the day after tomorrow'
+    fi
+  fi
+  # (the numbers of a budget are a day or more old. What leaves the machine is the one thing here that nothing
+  # limits, and Azure counts it by the minute: so a mail of its own when that is more than 5 GB in an hour)
+  if [ -n "$TO" ]; then
+    WATCH=$SCOPE/providers/Microsoft.Insights
+    if again az rest --method put --url "$WATCH/actionGroups/world-mail?api-version=2023-01-01" -o none --body "{\"location\":\"global\",\"properties\":{
+        \"groupShortName\":\"world\",\"enabled\":true,\"emailReceivers\":[{\"name\":\"owner\",\"emailAddress\":\"$TO\",\"useCommonAlertSchema\":true}]}}" 2>/dev/null &&
+      again az rest --method put --url "$WATCH/metricAlerts/world-alarm?api-version=2018-03-01" -o none --body "{\"location\":\"global\",\"properties\":{
+        \"description\":\"More than 5 GB have left the test world's machine within an hour. That can cost money. Tell Claude, or take the resource group $GROUP away\",
+        \"severity\":1,\"enabled\":true,\"scopes\":[\"$SCOPE\"],\"targetResourceType\":\"$VM\",\"targetResourceRegion\":\"$REGION\",\"evaluationFrequency\":\"PT5M\",\"windowSize\":\"PT1H\",
+        \"criteria\":{\"odata.type\":\"Microsoft.Azure.Monitor.MultipleResourceMultipleMetricCriteria\",\"allOf\":[{\"criterionType\":\"StaticThresholdCriterion\",\"name\":\"out\",
+          \"metricNamespace\":\"$VM\",\"metricName\":\"Network Out Total\",\"timeAggregation\":\"Total\",\"operator\":\"GreaterThan\",\"threshold\":5000000000,\"skipMetricValidation\":true}]},
+        \"actions\":[{\"actionGroupId\":\"$WATCH/actionGroups/world-mail\"}]}}" 2>/dev/null; then
+      [ "$MAILS" = no ] || MAILS=yes
+      ok 'and within minutes when more than 5 GB leave the machine in an hour'
+    else
+      note "Azure did not take the quick mail about data that leaves the machine. Tell Claude: $(head -c 300 "$ERR" | tr '\n' ' ')"
     fi
   fi
 

@@ -50,7 +50,7 @@ test('the text: bash takes it, it asks nothing, deletes nothing, and runs only w
   execFileSync('bash', ['-n', SETUP]);
   assert.match(TEXT, /\n\)\nsetup\n$/);
   assert.equal(TEXT.match(/^\S/gm).filter((c) => c !== '#').length, 3, 'setup() (  and  )  and  setup');
-  assert.doesNotMatch(TEXT, /\bdelete\b(?![,}])|--yes|read -[a-z]*p|sudo|curl|wget|eval/);
+  assert.doesNotMatch(TEXT, /\bdelete\b(?![,}])|--yes|read -[a-z]*p|sudo|curl|wget|eval(?!uationFrequency)/);
   // cut off anywhere, as a bad line of a phone may do, it does nothing at all
   for (const part of [0.2, 0.5, 0.8, 0.99]) {
     const r = spawnSync('/bin/bash', ['-c', TEXT.slice(0, Math.floor(TEXT.length * part))], { env: { PATH: '/nowhere' }, encoding: 'utf8' });
@@ -76,6 +76,8 @@ test('a new account: the group, its limits, the mails, and a key that reaches no
   assert.deepEqual(valueOf(rules, 'world-place'), [REGION]);
   const p = placesOf(SUB, GROUP);
   const own = ['vm', 'disk', 'wall', 'net', 'address', 'card'].map((k) => /\/providers\/([^?]+)\/([^/?]+)\?/.exec(p[k]).slice(1));
+  // (and two that only the owner can make or change, for the mail that comes within minutes)
+  own.push(['Microsoft.Insights/actionGroups', 'world-mail'], ['Microsoft.Insights/metricAlerts', 'world-alarm']);
   assert.deepEqual([...valueOf(rules, 'world-things')].sort(), own.map(([kind]) => kind).sort());
   const one = h.rules['world-one'];
   assert.equal(one.mode, 'Indexed');
@@ -114,6 +116,17 @@ test('a new account: the group, its limits, the mails, and a key that reaches no
   assert.deepEqual([b.amount, b.category, b.timeGrain], [6000, 'Cost', 'Monthly']);
   assert.match(b.timePeriod.startDate, /^\d{4}-\d\d-01T00:00:00Z$/);
   assert.deepEqual(Object.values(b.notifications).map((n) => [n.threshold, n.contactRoles, n.contactEmails, n.enabled]), [50, 80, 100].map((x) => [x, ['Owner'], ['owner@example.test'], true]));
+
+  // and one that does not wait for the bill: what leaves the machine is the one thing here that nothing limits
+  const { 'world-mail': who, 'world-alarm': when } = h.groups[GROUP].watch;
+  assert.deepEqual([who.location, who.properties.enabled, who.properties.emailReceivers.map((x) => x.emailAddress)], ['global', true, ['owner@example.test']]);
+  assert.ok(who.properties.groupShortName.length <= 12);
+  const w = when.properties;
+  assert.deepEqual([when.location, w.enabled, w.scopes, w.targetResourceType, w.targetResourceRegion], ['global', true, [SCOPE], 'Microsoft.Compute/virtualMachines', REGION]);
+  assert.deepEqual([w.evaluationFrequency, w.windowSize, w.actions], ['PT5M', 'PT1H', [{ actionGroupId: `${SCOPE}/providers/Microsoft.Insights/actionGroups/world-mail` }]]);
+  assert.equal(w.criteria['odata.type'], 'Microsoft.Azure.Monitor.MultipleResourceMultipleMetricCriteria');
+  assert.deepEqual(w.criteria.allOf.map((c) => [c.criterionType, c.metricNamespace, c.metricName, c.timeAggregation, c.operator, c.threshold]), [['StaticThresholdCriterion', 'Microsoft.Compute/virtualMachines', 'Network Out Total', 'Total', 'GreaterThan', 5e9]]);
+  assert.ok(role.Actions.every((x) => !/^Microsoft\.Insights\/(?!Metrics\/Read$)/i.test(x)), 'the key can not touch them');
 
   // the key: 60 days, shown once, in no other place; the limits were there before it
   const word = wordOf(r.out);
@@ -169,6 +182,7 @@ test('the limits as Azure reads them: what azure.mjs makes gets through, and not
   sent['world-disk'] = () => ({ type: 'Microsoft.Compute/disks', name: 'world-disk', location: REGION, tags: {}, sku: { name: 'StandardSSD_LRS' }, properties: { diskSizeGB: 32, creationData: { createOption: 'FromImage' } } });
   assert.deepEqual(Object.keys(sent).sort(), ['world-address', 'world-card', 'world-disk', 'world-firewall', 'world-machine', 'world-network']);
   for (const [name, make] of Object.entries(sent)) assert.equal(refused(make()), '', `our own ${name} gets through`);
+  for (const x of Object.values(a.holds.groups[GROUP].watch)) assert.equal(refused(x), '', `and ${x.name}`);
   for (const size of Object.keys(SIZES)) {
     const x = sent['world-machine']();
     x.properties.hardwareProfile.vmSize = size;
@@ -306,8 +320,19 @@ test('what Azure is slow with is asked again; what it does not take is said, and
   young.holds.young = false;
   assert.match(lineOf((await young.run()).out), / mails=yes /);
   assert.deepEqual(young.holds.budgets['world-budget'].notifications.at50.contactEmails, ['owner@example.test']);
-  const nobody = await (await account(t, { mail: '', user: 'owner_example.test#EXT#@x.example.test' })).run();
-  assert.match(nobody.out, /address was not found[^]* mails=no /);
+  const nobody = await account(t, { mail: '', user: 'owner_example.test#EXT#@x.example.test' });
+  assert.match((await nobody.run()).out, /address was not found[^]* mails=no /);
+  assert.equal(nobody.holds.groups[GROUP].watch, undefined);
+  // the mails of the budget alone come a day or more late, and the line says so
+  for (const quiet of ['actionGroups', 'metricAlerts']) {
+    const late = await account(t, { quiet });
+    const l = await late.run();
+    assert.equal(l.code, 0, l.all);
+    assert.match(l.out, new RegExp(`NOTE .*${quiet} are not for this account`));
+    assert.match(lineOf(l.out), / limits=yes mails=late /);
+    late.holds.quiet = '';
+    assert.match(lineOf((await late.run()).out), / mails=yes /);
+  }
 });
 
 test('an account that counts in another money: 6000 of them would be no warning at all', async (t) => {

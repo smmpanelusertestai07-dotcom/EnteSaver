@@ -125,6 +125,18 @@ function answer(a, argv, calls) {
         a.asked = [name.value, limit.value];
         if (a.no) fail('Bad Request({"error":{"code":"ContactSupport","message":"Request failed, please contact support."}})');
         if (!a.silent) a.sizes[/v\d/.exec(name.value)[0]] = limit.value;
+      } else if (path.startsWith(SCOPE) && o['--method'] === 'put') {
+        // (the mail that comes within minutes: who gets it, and when. Its service may still be on its way)
+        const [, group, kind, name] = /^([^/]+)\/providers\/Microsoft\.Insights\/(actionGroups|metricAlerts)\/([a-z-]+)$/.exec(path.slice(SCOPE.length)) ?? fail(`Not Found: ${path}`);
+        if (version !== { actionGroups: '2023-01-01', metricAlerts: '2018-03-01' }[kind]) fail(`Bad Request: no api-version ${version} of ${kind}`);
+        if (a.services['Microsoft.Insights'] !== 'Registered') {
+          a.services['Microsoft.Insights'] = 'Registered';
+          fail('Conflict(MissingSubscriptionRegistration)');
+        }
+        if (a.quiet === kind) fail(`Bad Request({"error":{"code":"BadRequest","message":"${kind} are not for this account."}})`);
+        const body = JSON.parse(o['--body']);
+        for (const x of body.properties.actions ?? []) if (!a.groups[group].watch?.[x.actionGroupId.split('/').at(-1)]) fail('Bad Request: no such action group');
+        (a.groups[group].watch ??= {})[name] = { type: `Microsoft.Insights/${kind}`, name, ...body };
       } else fail(`Not Found: ${path}`);
       break;
     }
