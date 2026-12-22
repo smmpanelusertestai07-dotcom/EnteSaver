@@ -118,7 +118,8 @@ put /etc/docker/daemon.json <<'E'
 }
 E
 
-if ! docker compose version >/dev/null 2>&1; then
+# (its program answers a little before all of it is there, and a restart may come just then: so both are asked)
+if ! docker compose version >/dev/null 2>&1 || [ "$(dpkg-query -W -f '\${db:Status-Status}' docker-ce 2>/dev/null)" != installed ]; then
   step '3 Docker, its key first'
   K=/etc/apt/keyrings/docker.asc
   mkdir -p "$R/etc/apt/keyrings"
@@ -135,9 +136,9 @@ Components: stable
 Signed-By: $K
 E
   step '3 Docker, its packages'
-  dpkg --configure -a # (an install that a restart cut off)
+  dpkg --force-confold --configure -a # (an install that a restart cut off)
   apt-get -q -o Acquire::Retries=5 update
-  apt-get -q -y -o Acquire::Retries=5 -o DPkg::Lock::Timeout=600 --no-install-recommends install \\
+  apt-get -q -y -o Acquire::Retries=5 -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold --no-install-recommends install \\
     docker-ce docker-ce-cli containerd.io docker-compose-plugin chrony unattended-upgrades${linode ? ' git' : ''}
 fi
 if [ -e "$W/new" ]; then

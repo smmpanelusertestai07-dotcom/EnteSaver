@@ -48,7 +48,8 @@ export function machineOf(text, { memory = 4000000, key = DOCKER_KEY, docker = f
     chmodSync(join(bin, name), 0o755);
   };
   stub('systemctl', '');
-  stub('apt-get', `case "$*" in *install*) touch '${root}/docker.there';; esac`);
+  stub('apt-get', `case "$*" in *install*) touch '${root}/docker.there'; rm -f '${root}/docker.half';; esac`);
+  stub('dpkg-query', `[ -e '${root}/docker.there' ] || exit 1\n[ -e '${root}/docker.half' ] && printf unpacked || printf installed`);
   stub('curl', `while [ $# -gt 0 ]; do [ "$1" != -o ] || echo a key >"$2"; shift; done\ncat '${root}/answer' 2>/dev/null || true`);
   stub('gpg', `for k in ${key}; do printf 'pub:-:4096:1:8D81803C0EBFCD88:1487788586:::-:::scESCA::::::23::0:\\nfpr:::::::::%s:\\nsub:-:4096:1:7EA0A9C3F273FCD8:1487788586::::::s::::::23:\\nfpr:::::::::D3306A018370199E527AE7997EA0A9C3F273FCD8:\\n' $k; done`);
   stub('docker', `[ -e '${root}/docker.there' ]`);

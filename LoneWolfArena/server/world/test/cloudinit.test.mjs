@@ -167,6 +167,18 @@ test('a step that fails leaves its name in the state, and the next run goes on',
   assert.ok(r.calls.includes('systemctl enable --now chrony unattended-upgrades docker world-sent.timer'));
 });
 
+test('an install that was cut off in the middle, where its program answers already, is finished; and none asks anything', () => {
+  const m = machineOf(startUp(AZURE), { docker: true });
+  writeFileSync(join(m.root, 'docker.half'), '');
+  const r = m.run();
+  assert.equal(r.code, 0, r.said);
+  const [mend, install] = [/^dpkg .*--configure -a/, /^apt-get .*install/].map((re) => r.calls.findIndex((c) => re.test(c)));
+  assert.ok(mend >= 0 && install > mend, r.calls.join('\n'));
+  // (nobody is there to say which of two settings files stays: the one that is there does)
+  for (const c of [r.calls[mend], r.calls[install]]) assert.match(c, /--force-confold/);
+  assert.deepEqual(m.run().calls.filter((c) => /^(?:apt-get|dpkg) /.test(c)), []);
+});
+
 test('a swap file that was begun is made again, and only then written down', () => {
   const m = machineOf(startUp(AZURE), { memory: 1900000 });
   writeFileSync(join(m.root, 'bin/mkswap'), '#!/bin/bash\nexit 1\n');
