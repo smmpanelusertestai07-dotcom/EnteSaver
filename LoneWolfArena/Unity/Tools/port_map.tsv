@@ -819,10 +819,10 @@ scripts/lobby_dialogs.gd	set_rooms_count	PORTED	UI/Screens/Lobby/LobbyDialogs.cs
 scripts/lobby_friends.gd	_ago	PORTED	UI/Screens/Social/SocialTexts.cs:62
 scripts/lobby_friends.gd	_ask_block_challenger	PORTED	UI/Screens/Social/SocialFriends.cs:681
 scripts/lobby_friends.gd	_ask_block_group_inviter	PORTED	UI/Screens/Social/SocialGroup.cs:169
-scripts/lobby_friends.gd	_ask_leave_group	PORTED	UI/Screens/Rooms/RoomsScreen.cs:452; Server/RoomTexts.cs:643
-scripts/lobby_friends.gd	_ask_room_pin	PORTED	UI/Screens/Rooms/RoomsScreen.cs:414
+scripts/lobby_friends.gd	_ask_leave_group	PORTED	UI/Screens/Rooms/RoomsScreen.cs:453; Server/RoomTexts.cs:643
+scripts/lobby_friends.gd	_ask_room_pin	PORTED	UI/Screens/Rooms/RoomsScreen.cs:415
 scripts/lobby_friends.gd	_build_friends_tab	PORTED	UI/Screens/Social/SocialFriends.cs:141
-scripts/lobby_friends.gd	_build_room_tab	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:158; Server/RoomTexts.cs:338; UI/Screens/Rooms/RoomsScreen.Create.cs:28
+scripts/lobby_friends.gd	_build_room_tab	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:159; Server/RoomTexts.cs:338; UI/Screens/Rooms/RoomsScreen.Create.cs:28
 scripts/lobby_friends.gd	_connect_net	PORTED	UI/Screens/Social/SocialFriends.cs:510; UI/Screens/Social/SocialGroup.cs:66; App/MatchmakeHooks.cs:125; UI/Screens/Rooms/RoomsHost.cs:302
 scripts/lobby_friends.gd	_create_paid	PORTED	UI/Screens/Rooms/RoomsFlow.cs:352
 scripts/lobby_friends.gd	_disconnect_net	PORTED	UI/Screens/Social/SocialFriends.cs:524; UI/Screens/Social/SocialGroup.cs:75; App/MatchmakeHooks.cs:183; UI/Screens/Rooms/RoomsHost.cs:316
@@ -833,20 +833,20 @@ scripts/lobby_friends.gd	_id_matches	PORTED	UI/Screens/Social/SocialTexts.cs:85
 scripts/lobby_friends.gd	_in_this_room	PORTED	UI/Screens/Rooms/RoomsScreen.Invite.cs:60
 scripts/lobby_friends.gd	_look_holds	PORTED	UI/Screens/Rooms/RoomsFlow.cs:163
 scripts/lobby_friends.gd	_offline_players	PORTED	UI/Screens/Social/SocialTexts.cs:528
-scripts/lobby_friends.gd	_on_config_changed	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:554
+scripts/lobby_friends.gd	_on_config_changed	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:555
 scripts/lobby_friends.gd	_on_net_answered	PORTED	UI/Screens/Social/SocialFriends.cs:815
 scripts/lobby_friends.gd	_on_net_ended	PORTED	App/NetarenaHooks.cs:520; UI/Screens/Search/LobbyOnline.Codes.cs:112
 scripts/lobby_friends.gd	_on_net_invite_cancelled	PORTED	UI/Screens/Social/SocialFriends.cs:795
 scripts/lobby_friends.gd	_on_net_invite_failed	PORTED	UI/Screens/Social/SocialFriends.cs:803
 scripts/lobby_friends.gd	_on_net_invited	PORTED	UI/Screens/Social/SocialFriends.cs:584
-scripts/lobby_friends.gd	_on_net_session	PART	UI/Screens/Search/LobbyOnline.cs:633; UI/Screens/Search/RoomTickets.cs:482
-scripts/lobby_friends.gd	_on_open_changed	PORTED	UI/Screens/Rooms/RoomsScreen.cs:92
+scripts/lobby_friends.gd	_on_net_session	PORTED	UI/Screens/Search/LobbyOnline.cs:637; UI/Screens/Search/RoomTickets.cs:512; UI/Screens/Search/LobbyOnline.Codes.cs:81
+scripts/lobby_friends.gd	_on_open_changed	PORTED	UI/Screens/Rooms/RoomsScreen.cs:93
 scripts/lobby_friends.gd	_on_room_group_changed	PORTED	UI/Screens/Rooms/RoomsHost.cs:204
-scripts/lobby_friends.gd	_on_rooms_changed	PORTED	UI/Screens/Rooms/RoomsScreen.cs:90; UI/Screens/Rooms/RoomsHost.cs:199
-scripts/lobby_friends.gd	_other_version	PART	Net.Protocol/Cloud/Cloud.MatchRoom.cs:57; Server/RoomTexts.cs:355
-scripts/lobby_friends.gd	_paid_form_open	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:554
+scripts/lobby_friends.gd	_on_rooms_changed	PORTED	UI/Screens/Rooms/RoomsScreen.cs:91; UI/Screens/Rooms/RoomsHost.cs:199
+scripts/lobby_friends.gd	_other_version	PART	UI/Screens/Search/LobbyOnline.Codes.cs:148
+scripts/lobby_friends.gd	_paid_form_open	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:555
 scripts/lobby_friends.gd	_player_row	PORTED	UI/Screens/Social/SocialFriends.cs:280
-scripts/lobby_friends.gd	_refresh_friends	PORTED	UI/Screens/Social/SocialFriends.cs:193; UI/Screens/Rooms/RoomsScreen.List.cs:270; UI/Screens/Rooms/RoomsScreen.cs:290
+scripts/lobby_friends.gd	_refresh_friends	PORTED	UI/Screens/Social/SocialFriends.cs:193; UI/Screens/Rooms/RoomsScreen.List.cs:270; UI/Screens/Rooms/RoomsScreen.cs:291
 scripts/lobby_friends.gd	_say_welcome_back	PORTED	UI/Screens/Social/SocialLobby.cs:109
 scripts/lobby_friends.gd	_search_row	PORTED	UI/Screens/Social/SocialFriends.cs:328
 scripts/lobby_friends.gd	_show_challenge	PORTED	UI/Screens/Social/SocialFriends.cs:637
@@ -860,18 +860,18 @@ scripts/lobby_friends.gd	invite_team	PORTED	UI/Screens/Social/SocialFriends.cs:6
 scripts/lobby_friends.gd	join_by_id	PORTED	UI/Screens/Rooms/RoomsFlow.cs:83; Server/RoomTexts.cs:292
 scripts/lobby_friends.gd	join_public	PORTED	UI/Screens/Rooms/RoomsFlow.cs:124
 scripts/lobby_friends.gd	on_lobby_ready	PORTED	UI/Screens/Social/SocialFriends.cs:510; UI/Screens/Social/SocialGroup.cs:66; App/MatchmakeHooks.cs:125; App/NetarenaHooks.cs:384; App/RoomsIntegration.cs:121
-scripts/lobby_friends.gd	open	PORTED	UI/Screens/Rooms/RoomsHost.cs:63; UI/Screens/Rooms/RoomsScreen.cs:160; UI/Screens/Social/SocialFriends.cs:93
+scripts/lobby_friends.gd	open	PORTED	UI/Screens/Rooms/RoomsHost.cs:63; UI/Screens/Rooms/RoomsScreen.cs:161; UI/Screens/Social/SocialFriends.cs:93
 scripts/lobby_friends.gd	part2_text	PORTED	UI/Screens/Social/SocialTexts.cs:89
 scripts/lobby_friends.gd	pay_in_room	PORTED	UI/Screens/Rooms/RoomsFlow.cs:270
 scripts/lobby_friends.gd	plain_row	PORTED	UI/Screens/Social/SocialKit.cs:250
 scripts/lobby_friends.gd	quick_join	PORTED	UI/Screens/Rooms/RoomsFlow.cs:105
 scripts/lobby_friends.gd	redraw_local	PORTED	UI/Screens/Lan/LanPage.cs:132
 scripts/lobby_friends.gd	redraw_room	PORTED	UI/Screens/Rooms/RoomsScreen.Create.cs:92
-scripts/lobby_friends.gd	room_entries	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:607
+scripts/lobby_friends.gd	room_entries	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:608
 scripts/lobby_friends.gd	room_help	PORTED	UI/Screens/Rooms/RoomsScreen.Create.cs:107
 scripts/lobby_friends.gd	room_inside	PORTED	UI/Screens/Rooms/RoomsHost.cs:124
 scripts/lobby_friends.gd	room_invite	PORTED	UI/Screens/Rooms/RoomsScreen.Invite.cs:24
-scripts/lobby_friends.gd	room_ready	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:127; Server/RoomTexts.cs:662
+scripts/lobby_friends.gd	room_ready	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:128; Server/RoomTexts.cs:662
 scripts/lobby_friends.gd	room_share_text	PORTED	Server/RoomTexts.cs:708
 scripts/lobby_friends.gd	room_tapped	PORTED	UI/Screens/Rooms/RoomsFlow.cs:62; Server/RoomTexts.cs:270
 scripts/lobby_friends.gd	session_team_match	PORTED	Game/Online/Searches.cs:92
@@ -1245,8 +1245,8 @@ scripts/room_details.gd	_put_color	PORTED	UI/Screens/Rooms/RoomsScreen.Details.c
 scripts/room_details.gd	_put_text	PORTED	UI/Screens/Rooms/RoomsScreen.Details.cs:420
 scripts/room_details.gd	_show	PORTED	UI/Screens/Rooms/RoomsScreen.Details.cs:433
 scripts/room_details.gd	_tick	PORTED	UI/Screens/Rooms/RoomsScreen.Details.cs:358
-scripts/room_details.gd	_wrapped	PORTED	UI/Screens/Rooms/RoomsScreen.cs:351
-scripts/room_details.gd	close	PORTED	UI/Screens/Rooms/RoomsScreen.cs:338
+scripts/room_details.gd	_wrapped	PORTED	UI/Screens/Rooms/RoomsScreen.cs:352
+scripts/room_details.gd	close	PORTED	UI/Screens/Rooms/RoomsScreen.cs:339
 scripts/room_details.gd	host_of	PORTED	Server/RoomTexts.cs:544
 scripts/room_details.gd	left_ms	PORTED	Server/RoomTexts.cs:473
 scripts/room_details.gd	open_free	PORTED	UI/Screens/Rooms/RoomsScreen.Details.cs:56
@@ -1276,38 +1276,38 @@ scripts/room_list.gd	paid_row	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:553
 scripts/room_list.gd	row	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:420
 scripts/room_list.gd	rules_line	PORTED	Server/RoomTexts.cs:257
 scripts/room_list.gd	shown	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:385
-scripts/room_page.gd	_action_row	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:448
+scripts/room_page.gd	_action_row	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:449
 scripts/room_page.gd	_bb	PORTED	UI/Screens/Rooms/RoomsScreen.Chat.cs:174
 scripts/room_page.gd	_chat_box	PORTED	UI/Screens/Rooms/RoomsScreen.Chat.cs:35
-scripts/room_page.gd	_corner	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:491
+scripts/room_page.gd	_corner	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:492
 scripts/room_page.gd	_draw_bubble	PORTED	UI/Screens/Rooms/RoomsScreen.Chat.cs:215
-scripts/room_page.gd	_drop	SKIP	UI/Screens/Rooms/RoomsScreen.cs:338
-scripts/room_page.gd	_glyph_button	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:370
-scripts/room_page.gd	_info_panel	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:238
-scripts/room_page.gd	_paid_parts	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:502
-scripts/room_page.gd	_panel	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:228
-scripts/room_page.gd	_players_panel	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:408
-scripts/room_page.gd	_toggle_rules	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:351
+scripts/room_page.gd	_drop	SKIP	UI/Screens/Rooms/RoomsScreen.cs:339
+scripts/room_page.gd	_glyph_button	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:371
+scripts/room_page.gd	_info_panel	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:239
+scripts/room_page.gd	_paid_parts	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:503
+scripts/room_page.gd	_panel	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:229
+scripts/room_page.gd	_players_panel	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:409
+scripts/room_page.gd	_toggle_rules	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:352
 scripts/room_page.gd	_voice_glyph	PORTED	UI/Screens/Rooms/RoomsScreen.Voice.cs:74
-scripts/room_page.gd	ask	PORTED	UI/Screens/Rooms/RoomsScreen.cs:362
-scripts/room_page.gd	ask_leave	PORTED	UI/Screens/Rooms/RoomsScreen.cs:456
-scripts/room_page.gd	ask_place	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:769
+scripts/room_page.gd	ask	PORTED	UI/Screens/Rooms/RoomsScreen.cs:363
+scripts/room_page.gd	ask_leave	PORTED	UI/Screens/Rooms/RoomsScreen.cs:457
+scripts/room_page.gd	ask_place	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:771
 scripts/room_page.gd	asking	PORTED	UI/Screens/Rooms/RoomsScreen.cs:43
-scripts/room_page.gd	card	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:786
+scripts/room_page.gd	card	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:788
 scripts/room_page.gd	fill_chat	PORTED	UI/Screens/Rooms/RoomsScreen.Chat.cs:91
-scripts/room_page.gd	follow_status	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:554
+scripts/room_page.gd	follow_status	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:555
 scripts/room_page.gd	mode_line	PORTED	Server/RoomTexts.cs:658
-scripts/room_page.gd	over	PORTED	UI/Screens/Rooms/RoomsScreen.cs:305
-scripts/room_page.gd	own_strip	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:214
+scripts/room_page.gd	over	PORTED	UI/Screens/Rooms/RoomsScreen.cs:306
+scripts/room_page.gd	own_strip	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:215
 scripts/room_page.gd	paid_start_first	SKIP	UI/Screens/Rooms/RoomsFlow.cs:399
 scripts/room_page.gd	refill	PORTED	UI/Screens/Rooms/RoomsScreen.Chat.cs:78
-scripts/room_page.gd	rule_grid	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:330
-scripts/room_page.gd	shut	PORTED	UI/Screens/Rooms/RoomsScreen.cs:338
-scripts/room_page.gd	start_back	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:757
+scripts/room_page.gd	rule_grid	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:331
+scripts/room_page.gd	shut	PORTED	UI/Screens/Rooms/RoomsScreen.cs:339
+scripts/room_page.gd	start_back	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:758
 scripts/room_page.gd	start_coins_text	PORTED	Server/RoomTexts.cs:730
 scripts/room_page.gd	start_free_room	PORTED	UI/Screens/Rooms/RoomsFlow.cs:403; UI/Screens/Search/RoomTickets.cs:398; UI/Screens/Search/LobbyOnline.Codes.cs:192
 scripts/room_page.gd	start_paid	PART	UI/Screens/Rooms/RoomsFlow.cs:399
-scripts/room_page.gd	tell	PORTED	UI/Screens/Rooms/RoomsScreen.cs:395
+scripts/room_page.gd	tell	PORTED	UI/Screens/Rooms/RoomsScreen.cs:396
 scripts/room_rules.gd	_choice	PORTED	Core.Rules/RoomRules.cs:163
 scripts/room_rules.gd	active	PORTED	Core.Rules/RoomRules.cs:98
 scripts/room_rules.gd	aim_assist	PORTED	Core.Rules/RoomRules.cs:252
