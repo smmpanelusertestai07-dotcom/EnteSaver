@@ -7,6 +7,8 @@
 //                                            server and the front may take then, never less than they had
 //   envOf({ commit, compose, procs, cores }) all that goes into world.env for it (cloudinit.mjs)
 //   saidOf(numbers, cores)                   the same for the one who reads what a tool prints
+//   loadOf({ commit, cores })                what goes into world.env for load.yaml, a machine that is there
+//                                            for the load test only: all of it for the test
 //   merged(text, numbers, over)              the overlay (many.yaml) laid into the compose text itself, for
 //                                            the provider that takes one text only (vps.mjs)
 
@@ -56,6 +58,8 @@ export function saidOf(numbers, cores) {
 }
 
 export const envOf = ({ commit, compose, procs, cores }) => ({ OVER: 'many.yaml', BASE: commit, ...numbersOf({ procs, cores, compose }) });
+
+export const loadOf = ({ commit, cores }) => ({ OVER: 'load.yaml', BASE: commit, MATCH_CPUS: String(cores), MATCH_MEM: `${1536 * cores}m`, MATCH_PIDS: '512', FRONT_CPUS: String(cores) });
 
 export function merged(text, numbers, over) {
   const lines = text.split('\n');

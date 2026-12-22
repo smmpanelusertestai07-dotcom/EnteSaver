@@ -5,7 +5,7 @@
 //                everything else refused before it leaves
 //   desk()       one run of a tool: its words, what is never said, what is only said without --go
 //   the kept file (world.json, world.url), git, the check from outside, a key nobody has
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -21,6 +21,8 @@ export class Usage extends Error {}
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const MINUTE = 60000;
 const TRIES = 5;
+/** What is said beside a change whose answer never came. */
+export const LOST = 'it may have been done all the same: look with status before you try again';
 
 // ------------------------------------------------------------ what may leave
 
@@ -76,7 +78,7 @@ export function clientOf({ api, calls, headers, tell = () => {}, leaks = () => '
       }
       const again = res?.status === 429 || (method === 'GET' && (!res || res.status >= 500));
       if (!again || n >= TRIES) {
-        if (!res) throw new Stop(`${method} ${path}: no answer (${why})${method === 'GET' ? '' : ' (it may have been done all the same: look with status before you try again)'}`);
+        if (!res) throw Object.assign(new Stop(`${method} ${path}: no answer (${why})${method === 'GET' ? '' : ` (${LOST})`}`), { lost: method !== 'GET' });
         throw wrong(res.status, answer, method, path) ?? new Stop(`${method} ${path}: HTTP ${res.status}`);
       }
       const after = res?.headers.get('retry-after');
@@ -135,11 +137,11 @@ export function desk({ say, sleep, now, names = [] }) {
     for (const l of lines) d.tell(`            ${l}`);
     return d.go ? send(method, path, body) : null;
   };
-  d.until = async (what, limit, look, every = 5000) => {
+  d.until = async (what, limit, look, every = 5000, then = '; nothing was undone: look with status') => {
     for (const end = now() + limit; ;) {
       const r = await look();
       if (r) return r;
-      if (now() > end) throw new Stop(`${what}: not done after ${Math.round(limit / MINUTE)} minutes; nothing was undone: look with status`);
+      if (now() > end) throw new Stop(`${what}: not done after ${Math.round(limit / MINUTE)} minutes${then}`);
       await sleep(every);
     }
   };
@@ -170,8 +172,8 @@ export function gitOf(args) {
 
 /**
  * A commit by any name git knows, with the kit's compose text as that commit has it. One that is not pushed
- * is refused with --go before anything is sent (unpushed: all the same): a world that runs would go down for
- * it, and stay down until the commit is there.
+ * is refused with --go before anything is sent (unpushed: all the same; null: that is not offered): a world
+ * that runs would go down for it, and stay down until the commit is there.
  */
 export function commitOf(git, word, tell, { go = false, unpushed = false } = {}) {
   if (!word) throw new Usage('which commit?');
@@ -179,7 +181,7 @@ export function commitOf(git, word, tell, { go = false, unpushed = false } = {})
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Stop(`git knows no commit "${word}"`);
   if (!git(['branch', '-r', '--contains', commit]).trim()) {
     const why = 'no branch of origin has this commit as far as git here knows, and the machine can only fetch what is pushed';
-    if (go && !unpushed) throw new Stop(`${why}. Push it (or git fetch, if it is there already); --unpushed sends it all the same, and a world that runs then stays down until the commit is there`);
+    if (go && !unpushed) throw new Stop(`${why}. Push it (or git fetch, if it is there already)${unpushed === null ? '' : '; --unpushed sends it all the same, and a world that runs then stays down until the commit is there'}`);
     tell(`NOTE        ${why}`);
   }
   const compose = git(['show', `${commit}:LoneWolfArena/server/world/compose.yaml`]);
@@ -266,12 +268,18 @@ export function keyOfNobody() {
   return `ssh-rsa ${Buffer.concat([part(Buffer.from('ssh-rsa')), part(Buffer.from(e, 'base64url')), part(Buffer.from(n, 'base64url'))]).toString('base64')}`;
 }
 
+/** What ends a program from outside: Ctrl+C, its window that is closed, a computer that is switched off. */
+export const ENDS = { SIGINT: 'Ctrl+C', SIGHUP: 'this window was closed', SIGTERM: 'this program was told to end' };
+
 /** For the last line of a tool: runs it when the file itself was called (Node's fetch looks at HTTPS_PROXY only when told so at its start). */
 export async function started(url, run) {
   if (!process.argv[1] || fileURLToPath(url) !== process.argv[1]) return;
   if ((process.env.HTTPS_PROXY ?? process.env.https_proxy) && process.env.NODE_USE_ENV_PROXY !== '1') {
-    const r = spawnSync(process.execPath, ['--disable-warning=UNDICI-EHPA', ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1' } });
-    process.exit(r.status ?? 1);
+    const child = spawn(process.execPath, ['--disable-warning=UNDICI-EHPA', ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1' } });
+    // (this one waits: the one that works may have something to put away first. What ends this one goes on to
+    // it; on Windows the console tells both by itself, and a kill there would not let it finish)
+    for (const s of Object.keys(ENDS)) process.on(s, () => process.platform !== 'win32' && child.kill(s));
+    process.exit(await new Promise((r) => child.on('error', () => r(1)).on('exit', (code) => r(code ?? 1))));
   }
   process.exit(await run(process.argv.slice(2)));
 }

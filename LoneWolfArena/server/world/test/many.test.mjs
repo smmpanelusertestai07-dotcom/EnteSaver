@@ -1,9 +1,11 @@
 // The match server on all cores of a machine: the kit's one setting (--procs N) from the tool's command to
 // the files on the machine, the way through the front to what the match server says of its processes
 // (GET /state), and what the check makes of it. Without --procs everything is as it was, byte for byte.
+// And the load test on a machine of its own (linode.mjs load): whatever comes in between, the machine goes.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -15,8 +17,8 @@ import * as azureTool from '../azure.mjs';
 import { addressOf, check, seatsOf, wrongWays } from '../check.mjs';
 import { LIMITS, STATE, setupText, startUp } from '../cloudinit.mjs';
 import * as linodeTool from '../linode.mjs';
-import { clientOf } from '../machine.mjs';
-import { envOf, merged, numbersOf, rightFor, wrongN } from '../procs.mjs';
+import { clientOf, misfit } from '../machine.mjs';
+import { envOf, loadOf, merged, numbersOf, rightFor, wrongN } from '../procs.mjs';
 import * as vpsTool from '../vps.mjs';
 import { SERVER, clean, configOf, startWorld } from '../world.mjs';
 import { APP, SUB, TENANT, WORD, azure } from './azure-provider.mjs';
@@ -54,7 +56,7 @@ async function desk(t, { tool: { run }, at, env, files, ...more }) {
   const tool = async (...argv) => {
     const lines = [];
     const code = await run([...argv, '--file', file], {
-      api: p.api, env, say: (l) => lines.push(l), sleep: p.clock.sleep, now: p.clock.now, git: gitOf(files), ...more.also?.(p),
+      api: p.api, env, say: (l) => lines.push(l) && more.heard?.(l, p), sleep: p.clock.sleep, now: p.clock.now, git: gitOf(files), ...more.also?.(p),
       outside: async (f, o) => {
         asked.push(o);
         return true;
@@ -236,8 +238,8 @@ function servicesOf(yaml) {
   let name = '';
   for (const line of yaml.slice(yaml.indexOf('services:\n') + 10).split('\n')) {
     if (/^\S/.test(line)) break;
-    const m = /^ {2}([a-z]+):$/.exec(line);
-    if (m) out[name = m[1]] = [];
+    const m = /^ {2}([a-z]+):(?: \{ (.*) \})?$/.exec(line);
+    if (m) out[name = m[1]] = m[2] ? [m[2]] : [];
     else if (line.trim() && !/^ *#/.test(line)) out[name].push(line.slice(4));
   }
   return out;
@@ -560,6 +562,294 @@ test('the list of calls: the bigger sizes only in a run that was asked for one',
   await assert.rejects(send({ more: { type: MORE_TYPES[4] } })('POST', '/linode/instances', good), /no answer \(Error\)/, 'let through');
   for (const type of ['g7-dedicated-16-8', 'g7-dedicated-4-2', 'g6-dedicated-56']) await assert.rejects(send({ more: { type: MORE_TYPES[4] } })('POST', '/linode/instances', { ...good, type }), /refused here/, type);
   await assert.rejects(send({ more: { type: MORE_TYPES[4] } })('GET', '/linode/types/g7-dedicated-16-8'), /refused here/);
+});
+
+// ------------------------------------------------------------ the load test on a machine of its own
+
+const LOAD = text('load.yaml');
+
+test('the overlay of the load test: only the test itself, the front and the commit, on the whole machine', () => {
+  assert.ok(/^[\x20-\x7e\n]*$/.test(LOAD) && LOAD.length < 2048, `${LOAD.length} plain characters`);
+  const [own, all] = [servicesOf(LOAD), Object.keys(servicesOf(COMPOSE))];
+  assert.deepEqual(all.filter((s) => own[s]?.join() !== 'profiles: ["no"]'), ['code', 'match', 'front'], 'nothing else of the world starts');
+  assert.deepEqual(own, {
+    npm: ['profiles: ["no"]'], world: ['profiles: ["no"]'], check: ['profiles: ["no"]'],
+    match: [
+      'cpus: ${MATCH_CPUS:?}', 'mem_limit: ${MATCH_MEM:?}', 'pids_limit: ${MATCH_PIDS:?}', 'environment: { MATCH_API_URL: "", FRONT: "${HOST:?}" }',
+      'command: ["until [ -d $$AT ]; do sleep 1; done; cd $$AT; exec node --disable-warning=ExperimentalWarning match/load/many.mjs --serve 8080"]',
+    ],
+    front: ['cpus: ${FRONT_CPUS:?}', 'mem_limit: 512m', 'ulimits: { nofile: 16384 }', 'networks: { in: { aliases: ["${HOST:?}"] }, out: {} }'],
+  });
+  for (const cores of [4, 8]) {
+    const vars = loadOf({ commit: COMMIT, cores });
+    assert.deepEqual(vars, { OVER: 'load.yaml', BASE: COMMIT, MATCH_CPUS: `${cores}`, MATCH_MEM: `${1536 * cores}m`, MATCH_PIDS: '512', FRONT_CPUS: `${cores}` });
+    for (const [, name] of LOAD.replace(/^#.*$/gm, '').matchAll(/\$\{([A-Z_]+):\?\}/g)) assert.ok(name === 'HOST' || vars[name], name);
+    assert.ok(startUp({ provider: 'linode', compose: COMPOSE, over: LOAD, vars: { GATE, COMMIT, REPO, ...vars } }).length < LIMITS.linode);
+  }
+});
+
+test('the list of calls of a load test: names and a size of its own, and no way to change a machine', () => {
+  const calls = linodeTool.callsOf({ id: 7, wall: 8, more: { type: 'g7-dedicated-16-8', load: true } });
+  const world = linodeTool.callsOf({ id: 7, wall: 8 });
+  const may = (list, method, path, body) => list.some((c) => c[0] === method && c[1].test(path) && (body === undefined ? c[2] === undefined : c[2] && !misfit(body, c[2])));
+  const machine = {
+    label: 'world-load', region: 'in-bom-2', type: 'g7-dedicated-16-8', tags: ['world-linode', `commit-${COMMIT}`], backups_enabled: false, image: 'linode/ubuntu24.04', booted: true,
+    authorized_keys: ['ssh-rsa AAAA'], metadata: { user_data: 'A'.repeat(200) }, interface_generation: 'legacy_config', firewall_id: 8,
+  };
+  assert.ok(may(calls, 'POST', '/linode/instances', machine));
+  for (const more of [{ label: 'world-machine' }, { type: 'g7-dedicated-8-4' }, { type: 'g7-dedicated-4-2' }, { firewall_id: 9 }]) assert.ok(!may(calls, 'POST', '/linode/instances', { ...machine, ...more }), JSON.stringify(more));
+  const wall = { label: 'world-load', tags: ['world-linode'], rules: linodeTool.RULES };
+  assert.ok(may(calls, 'POST', '/networking/firewalls', wall) && !may(calls, 'POST', '/networking/firewalls', { ...wall, label: 'world-firewall' }));
+  assert.ok(!may(world, 'POST', '/linode/instances', machine) && !may(world, 'POST', '/networking/firewalls', wall), 'and a world has no load test\'s names');
+  assert.ok(may(calls, 'DELETE', '/linode/instances/7') && !may(calls, 'DELETE', '/linode/instances/9') && !may(calls, 'DELETE', '/networking/firewalls/9'));
+  assert.deepEqual(calls.filter((c) => c[0] !== 'GET').map((c) => c[0]).sort(), ['DELETE', 'DELETE', 'POST', 'POST', 'POST', 'PUT'], 'one PUT: the rules of its firewall');
+  assert.ok(!may(calls, 'PUT', '/linode/instances/7', { tags: ['world-linode', `commit-${COMMIT}`] }));
+});
+
+const TABLE = ['THE MATCH SERVER ON A MACHINE WITH 8 CORES: it runs on 0,1,2,3, the phones on 4,5,6,7', ' mode   N  rooms', ' solo   1     10', ' solo   3     28', 'PASS        solo: 3 processes held 56 players in time, 2.80 times those of one (2.6 is needed)'];
+const RESULT = { v: 1, good: true, rows: [{ mode: 'solo', procs: 1 }], lines: TABLE.slice(-1) };
+
+/**
+ * linode.mjs at its stand-in, with a load test on the machine that says one line more at every look. at(k, p): what is
+ * another at look k (null: no answer); on: [a line of the tool, what happens when it says it]; signal(name): Ctrl+C and the like.
+ */
+async function loading(t, { faults = {}, at = () => ({}), on = [], files = { 'compose.yaml': COMPOSE, 'load.yaml': LOAD, 'many.yaml': MANY } } = {}) {
+  const signals = new EventEmitter();
+  const urls = new Set();
+  let looks = 0;
+  const signal = (name = 'SIGINT') => assert.ok(signals.emit(name), `${name}: nobody listens`);
+  const d = await desk(t, {
+    tool: linodeTool, at: linode({ faults }), env: { LINODE_TOKEN: 'the-word-of-nobody' }, files,
+    heard: (line, p) => {
+      for (const [what, then] of on) if (what.test(line)) then({ signal, p });
+    },
+    also: (p) => ({
+      there: p.there, signals,
+      look: async (url) => {
+        urls.add(url);
+        if (!await p.there(new URL(url).hostname)) return null;
+        const k = ++looks;
+        const more = at(k, { signal, signals, p });
+        const done = k > TABLE.length;
+        return more && { v: 1, load: { began: 5, at: `solo, 1 process: ${k} rooms`, done, failed: '', lines: TABLE.slice(0, k), result: done ? RESULT : null, ...more } };
+      },
+    }),
+  });
+  const left = () => [d.machines, d.walls].map((l) => l.map((x) => x.label));
+  return { ...d, urls, left, signals };
+}
+
+test('load without --go: what it costs comes first, then what it makes and what it deletes; nothing is sent', async (t) => {
+  const d = await loading(t);
+  const r = await d.tool('load', 'main');
+  assert.equal(r.code, 0, r.text);
+  assert.equal(r.text, `PRICE       0.26 dollars an hour, and every hour that is begun counts. With 18 % GST about 28.58 rupees an hour (a dollar taken as 93.16)
+            It takes about an hour, so most likely 2 hours are counted: about 57 rupees. After 3 hours it is ended, whatever it does
+LOAD TEST   how many players one machine holds in time, with commit c0ffee000000
+            1. a machine of its own is made in Mumbai: world-load, 8 cores, half of them for the match server, half for the phones that
+               play on it. A world that runs is not touched, and no player notices anything
+            2. the test runs there by itself, and its table is printed here line by line
+            3. the machine, its disk and its firewall are deleted: at the end, after an error, after Ctrl+C
+            This computer has to stay on, with this window open, until 3 is done. If it goes away before that, the machine stays and
+            costs money until this is run:  node world/linode.mjs load --away --go
+WOULD SEND  POST /networking/firewalls
+            TCP 80 and 443 from anywhere, everything else is refused
+WOULD SEND  POST /linode/instances
+            g7-dedicated-16-8 in in-bom-2, linode/ubuntu24.04, commit c0ffee000000
+            the firewall on it from its first moment; the start-up text, which nobody can read back
+            the machine's only key is of nobody: its private half is thrown away at once; no password is set
+WOULD SEND  DELETE /linode/instances
+            the machine and its disk
+WOULD SEND  DELETE /networking/firewalls
+            its firewall
+nothing was sent that changes anything (--go sends it)`);
+  assert.deepEqual([d.changes(), r.kept, d.signals.eventNames()], [[], null, []]);
+});
+
+test('load: beside a world that runs, from its machine to its table, and everything of it is gone', async (t) => {
+  // (this computer sleeps for twenty minutes in the middle, and the line is not there at once after it)
+  const d = await loading(t, { at: (k, { p }) => (k === 3 ? (p.clock.at += 1200000, {}) : k === 4 || k === 5 ? null : {}) });
+  const world = await d.tool('up', 'main', '--go');
+  assert.equal(world.code, 0, world.text);
+  const [ids, gate] = [[d.machines[0].id, d.walls[0].id].map(String), world.kept.gate];
+  d.calls.length = 0;
+  const json = `${d.file}.numbers`;
+  const r = await d.tool('load', 'next', '--go', '--json', json);
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /^PRICE {7}0\.26 dollars an hour/, 'the price first');
+  for (const l of TABLE) assert.equal(r.text.split('\n').filter((x) => x === l).length, 1, l);
+  assert.match(r.text, /\nSEND {2}DELETE \/linode\/instances\n {12}the machine and its disk\nOK {10}the machine and its disk: gone\nSEND {2}DELETE \/networking\/firewalls\n {12}its firewall\nOK {10}its firewall: gone\nTHE COST {4}1 hour is begun: 0\.26 dollars, with 18 % GST about 29 rupees\nNOTHING OF THE LOAD TEST RUNS OR COSTS ANY MORE$/);
+  assert.deepEqual(d.left(), [['world-machine'], ['world-firewall']], 'the world is there as before');
+  assert.deepEqual(r.kept, world.kept, 'and so is what is kept about it');
+  assert.deepEqual(JSON.parse(readFileSync(json, 'utf8')), RESULT);
+  assert.deepEqual(d.changes(), ['POST /networking/firewalls', 'POST /linode/instances', 'DELETE /linode/instances/N', 'DELETE /networking/firewalls/N']);
+  assert.ok(d.calls.every((c) => !ids.some((id) => c.path.split('/').includes(id))), 'no call to anything of the world');
+  // the machine has the test on it, a gate of its own, and nobody's key
+  const { body } = d.calls.find((c) => c.method === 'POST' && c.path === '/linode/instances');
+  assert.deepEqual([body.label, body.type, body.tags], ['world-load', 'g7-dedicated-16-8', ['world-linode', `commit-${NEXT}`]]);
+  const on = filesOf(Buffer.from(body.metadata.user_data, 'base64').toString());
+  const [env, over] = ['world.env', 'over.yaml'].map((f) => on[`/opt/world/${f}`].content);
+  assert.equal(over.trim(), LOAD.trim());
+  const own = /^GATE=([a-z0-9]{32})$/m.exec(env)[1];
+  assert.notEqual(own, gate);
+  assert.equal(env.replace(own, '<gate>').trim(), ['GATE=<gate>', `COMMIT=${NEXT}`, `REPO=${REPO}`, 'OVER=load.yaml', `BASE=${NEXT}`, 'MATCH_CPUS=8', 'MATCH_MEM=12288m', 'MATCH_PIDS=512', 'FRONT_CPUS=8'].join('\n'));
+  assert.deepEqual([...d.urls], [`https://192-0-2-78.ip.linodeusercontent.com/${own}/match`]);
+  assert.ok(!r.text.includes(own) && !/192[.-]0[.-]2/.test(r.text), 'no gate and no address in what it says');
+  assert.deepEqual(d.signals.eventNames(), [], 'Ctrl+C is as it was');
+});
+
+test('load: whatever comes in between, the machine is deleted', { timeout: 300000 }, async (t) => {
+  const [POST_WALL, POST, DELETE] = [/^SEND {2}POST \/networking/, /^SEND {2}POST \/linode/, /^SEND {2}DELETE \/linode/];
+  const MINUTE = 60000;
+  for (const [what, o, said] of [
+    ['the answer to its making is lost', { faults: { lost: /^POST \/linode\/instances$/ } }, /^NOT DONE {4}POST \/linode\/instances: no answer \([A-Z_]+\)$[^]*^THE COST {4}1 hour is begun: /m],
+    ['and it is made only two minutes after that', { faults: { lost: /^POST \/linode\/instances$/, late: 2 * MINUTE } }, /^NOT DONE {4}POST \/linode\/instances: no answer[^]*^ {3}no machine is there\. An answer was lost, so it is looked for 5 minutes more$[^]*^SEND {2}DELETE \/linode\/instances$[^]*^THE COST/m],
+    ['the answer to its firewall is lost', { faults: { lost: /^POST \/networking\/firewalls$/ } }, /^NOT DONE {4}POST \/networking\/firewalls: no answer/m],
+    ['it never starts', { faults: { slow: true } }, /^NOT DONE {4}the machine's first start: not done after 15 minutes$/m],
+    ['the test never answers', { faults: { dark: true } }, /^NOT DONE {4}the load test gave no answer in 25 minutes: the machine could not set itself up, or this network does not let its name through$/m],
+    ['no answers any more in the middle', { at: (k) => (k > 3 ? null : {}) }, /^NOT DONE {4}the load test gave no answer any more, for 10 minutes$/m],
+    ['answers that are none', { at: (k) => (k > 3 ? { lines: 7 } : {}) }, /^NOT DONE {4}the load test gave no answer any more/m],
+    ['the test cannot go on', { at: (k) => (k > 3 ? { done: true, failed: 'Error: many: the server ended (1)\n    at x', result: null } : {}) }, /^NOT DONE {4}the load test could not go on: Error: many: the server ended \(1\)$/m],
+    ['the test fell over and began again', { at: (k) => (k > 3 ? { began: 6 } : {}) }, /^NOT DONE {4}the load test fell over on the machine and began again$/m],
+    ['it never comes to an end', { at: () => ({ done: false }) }, /^NOT DONE {4}the load test has not come to its end in 3 hours$/m],
+    ['this account may not make such a machine', { faults: { limit: true } }, /^NOT DONE {4}POST \/linode\/instances: the account may not make this yet: [^\n]*; one with 4 cores it may have all the same: load next --cores 4 --go$/m],
+    ['deleting is refused at first', { faults: { busy: 3 }, at: (k) => (k > 3 ? null : {}) }, /^NOTE {8}not deleted yet: DELETE \/linode\/instances: Linode says no, HTTP 400 \(Linode busy\.\); it is tried again and again$/m],
+    ['the line is down for ten minutes when it is deleted', { at: (k, { p }) => (k > 3 ? (p.faults.down ??= p.clock.at + 20 * MINUTE, null) : {}) }, /^NOTE {8}not deleted yet: GET \/linode\/instances[^\n]*: no answer/m],
+    ['Ctrl+C before the machine is made', { on: [[POST_WALL, ({ signal }) => signal()]] }, /^STOP {8}Ctrl\+C: /m],
+    ['Ctrl+C while it is made', { on: [[POST, ({ signal }) => signal()]] }, /^STOP {8}Ctrl\+C: /m],
+    ['Ctrl+C while its answer is lost', { faults: { lost: /^POST \/linode\/instances$/, late: MINUTE }, on: [[POST, ({ signal }) => signal()]] }, /^STOP {8}Ctrl\+C: /m],
+    ['Ctrl+C while the test is waited for', { on: [[/^the machine sets itself up/, ({ signal }) => signal()]] }, /^STOP {8}Ctrl\+C: /m],
+    ['Ctrl+C in the middle, and again and again', { at: (k, { signal }) => (k === 3 ? signal() : {}), on: [[DELETE, ({ signal, p }) => {
+      signal();
+      p.clock.at += MINUTE;
+      signal('SIGTERM');
+    }]] }, /^STOP {8}Ctrl\+C: [^]*^SEND {2}DELETE \/linode\/instances$[^]*^ {12}it is being deleted: a moment, please$/m],
+    ['the window is closed', { at: (k, { signal }) => (k === 3 ? signal('SIGHUP') : {}) }, /^STOP {8}this window was closed: /m],
+    ['this computer is switched off', { at: (k, { signal }) => (k === 3 ? signal('SIGTERM') : {}) }, /^STOP {8}this program was told to end: /m],
+  ]) {
+    const d = await loading(t, o);
+    const r = await d.tool('load', 'next', '--go');
+    assert.equal(r.code, 1, `${what}\n${r.text}`);
+    assert.match(r.text, said, what);
+    assert.match(r.text, /\nNOTHING OF THE LOAD TEST RUNS OR COSTS ANY MORE$/, what);
+    assert.deepEqual(d.left(), [[], []], `${what}: nothing is left\n${r.text}`);
+    if (/before the machine/.test(what)) assert.ok(!d.changes().includes('POST /linode/instances'), 'and none was made');
+    assert.equal(r.kept, null);
+    d.stop();
+  }
+  // a fault of the tool itself, wherever it comes up: the same, and only then it is said as one
+  for (const o of [
+    { at: (k, { signals }) => (k === 3 ? signals.emit('uncaughtException', new TypeError('a fault of its own')) : {}) },
+    { on: [[/^the machine sets itself up/, () => {
+      throw new TypeError('a fault of its own');
+    }]] },
+  ]) {
+    const d = await loading(t, o);
+    await assert.rejects(d.tool('load', 'next', '--go'), /^TypeError: a fault of its own$/);
+    assert.deepEqual(d.left(), [[], []]);
+    assert.deepEqual(d.signals.eventNames(), []);
+  }
+});
+
+test('load: Ctrl+C, a closed window and the end of the computer, for real: the program that works gets it and puts everything away', { timeout: 200000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wa-world-load-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // the tool as it is started by hand, but at the stand-in, and with a load test that never says anything
+  const program = join(dir, 'tool.mjs');
+  const from = (file) => JSON.stringify(new URL(file, import.meta.url).href);
+  writeFileSync(program, `import { writeFileSync } from 'node:fs';
+import { run } from ${from('../linode.mjs')};
+import { started } from ${from('../machine.mjs')};
+import { linode } from ${from('./linode-provider.mjs')};
+await started(import.meta.url, async ([end]) => {
+  const p = await linode();
+  const git = ([what, arg]) => ({ 'rev-parse': '${COMMIT}', branch: 'origin/main', show: 'services: {}', remote: '${REPO}' })[what];
+  const code = await run(['load', 'main', '--go'], { api: p.api, env: { LINODE_TOKEN: p.bearer }, sleep: p.clock.sleep, now: p.clock.now, git, there: p.there, look: () => new Promise((r) => setTimeout(r, 1e9)) });
+  writeFileSync(end, JSON.stringify([code, p.machines.length, p.walls.length, process.env.NODE_USE_ENV_PROXY ?? 'itself', p.changes().length]));
+  return code;
+});
+`);
+  const plainEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/proxy/i.test(k)));
+  for (const [signal, proxy, closed] of [['SIGINT', false], ['SIGTERM', true], ['SIGHUP', true, true], ['SIGINT', true]]) {
+    const end = join(dir, `${signal}-${proxy}`);
+    const child = spawn(process.execPath, [program, end], { env: { ...plainEnv, ...(proxy ? { HTTPS_PROXY: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1' } : {}) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let said = '';
+    const gone = new Promise((ok) => child.on('exit', ok));
+    const waits = new Promise((ok) => {
+      for (const s of [child.stdout, child.stderr]) {
+        s.on('data', (x) => {
+          said += x;
+          if (/sets itself up/.test(said)) ok();
+        });
+      }
+    });
+    await Promise.race([waits, gone]);
+    if (closed) for (const s of [child.stdout, child.stderr]) s.destroy();      // (nobody reads any more)
+    child.kill(signal);
+    assert.equal(await gone, 1, `${signal}\n${said}`);
+    assert.deepEqual(JSON.parse(readFileSync(end, 'utf8')), [1, 0, 0, proxy ? '1' : 'itself', 4], `${signal}: made and deleted\n${said}`);
+    if (!closed) assert.match(said, /\nSTOP {8}[^\n]+: the machine is deleted now\. A moment, please\n[^]*\nNOTHING OF THE LOAD TEST RUNS OR COSTS ANY MORE\n$/);
+  }
+});
+
+test('load: a line that stays down for an hour is said loudly, and load --away deletes it later', async (t) => {
+  const HOUR = 3600000;
+  const d = await loading(t, { at: (k, { p }) => (k > 3 ? (p.faults.down ??= p.clock.at + 2 * HOUR, null) : {}) });
+  const r = await d.tool('load', 'next', '--go');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /\nTHE MACHINE IS STILL THERE AND COSTS MONEY, 0\.26 dollars an hour\. As soon as this computer is online again:\n {12}node world\/linode\.mjs load --away --go\nor by hand in Cloud Manager: Linodes, world-load, Delete$/);
+  assert.deepEqual(d.left(), [['world-load'], ['world-load']]);
+  d.clock.at += 2 * HOUR;
+  // it is in nobody's way: a world comes up beside it, and each command says that it is there
+  const NOTE = /^NOTE {8}a machine of a load test is there too, and costs money\. When no load test runs at the moment: load --away --go deletes it$/m;
+  const up = await d.tool('up', 'main', '--go');
+  assert.equal(up.code, 0, up.text);
+  for (const r2 of [up, await d.tool('status'), await d.tool('plan', 'next')]) assert.match(r2.text, NOTE);
+  const again = await d.tool('load', 'next', '--go');
+  assert.deepEqual([again.code, /STOPPED {5}a machine of a load test is there already, and costs money\. When no load test runs at the moment: load --away --go deletes it$/.test(again.text)], [1, true], again.text);
+  const down = await d.tool('down', '--go');
+  assert.match(down.text, /\nTHE WORLD IS GONE, but the machine of a load test is still there and costs money: load --away --go deletes it\n/);
+  assert.doesNotMatch(down.text, /NOTHING OF THE WORLD/);
+  d.calls.length = 0;
+  const look = await d.tool('load', '--away');
+  assert.equal(look.text, `WOULD SEND  DELETE /linode/instances
+            the machine and its disk
+WOULD SEND  DELETE /networking/firewalls
+            its firewall
+nothing was sent that changes anything (--go sends it)`);
+  assert.deepEqual(d.changes(), []);
+  const away = await d.tool('load', '--away', '--go');
+  assert.equal(away.code, 0, away.text);
+  assert.match(away.text, /\nNOTHING OF THE LOAD TEST RUNS OR COSTS ANY MORE$/);
+  assert.deepEqual(d.left(), [[], []]);
+  assert.deepEqual((await d.tool('load', '--away', '--go')).text, 'OK          nothing of a load test is there');
+});
+
+test('load: which machine it takes, and what it does not take', async (t) => {
+  const four = await loading(t, { faults: { full: 'g7-dedicated-16-8' } });
+  const r = await four.tool('load', 'main', '--go');
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /^NOTE {8}Mumbai has no free machine with 8 cores at the moment: one with 4 is taken, which tries one process and two\nPRICE {7}0\.129 dollars an hour/);
+  assert.equal(four.calls.find((c) => c.method === 'POST' && c.path === '/linode/instances').body.type, 'g7-dedicated-8-4');
+  const no = await four.tool('load', 'main', '--cores', '8', '--go');
+  assert.match(no.text, /^STOPPED {5}Mumbai has no free g7-dedicated-16-8 at the moment: again later, or with --cores 4$/);
+  const other = await loading(t, { files: { 'compose.yaml': COMPOSE } });
+  assert.match((await other.tool('load', 'main', '--go')).text, /^STOPPED {5}that commit has no world\/load\.yaml: a newer one$/);
+  for (const [argv, why] of [
+    [['load'], /^which commit\?/], [['load', 'main', '--unpushed'], /^--unpushed does not go with load/], [['load', 'main', '--procs', '3'], /^--procs does not go with load/], [['load', 'main', '--cheap'], /^--cheap does not go with load/],
+    [['load', 'main', '--fresh'], /^--fresh does not go with load/], [['load', 'main', '--cores', '2'], /^--cores is 4 or 8/], [['up', 'main', '--away'], /^--away goes with load only/], [['up', 'main', '--json', 'x'], /^--json goes with load only/],
+    [['load', 'main', '--go', '--json', join(other.file, 'no', 'folder.json')], /^the folder of --json is not there, or not to be written into/],
+  ]) {
+    const x = await other.tool(...argv);
+    assert.deepEqual([x.code, why.test(x.text)], [2, true], `${argv}\n${x.text}`);
+  }
+  // somebody else's machine: as with up, this tool is not for that account; and nobody's name is taken
+  const mixed = await loading(t);
+  mixed.machines.push({ id: 5, label: 'web', tags: [], status: 'running', at: { start: 0, gone: null, up: 0, away: null } });
+  assert.match((await mixed.tool('load', 'main', '--go')).text, /^STOPPED {5}this account has another machine, which this tool did not make/);
+  mixed.machines[0].label = 'world-load';
+  for (const argv of [['load', 'main', '--go'], ['load', '--away', '--go']]) assert.match((await mixed.tool(...argv)).text, /^STOPPED {5}the machine: something of this name is there that this tool did not make\. It is left alone$/);
+  assert.deepEqual([other.changes(), mixed.changes()], [[], []]);
 });
 
 // ------------------------------------------------------------ the check, and the processes

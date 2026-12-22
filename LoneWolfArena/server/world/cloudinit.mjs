@@ -10,10 +10,10 @@
 // nobody. Azure's own page says to put no secret into its text, so there the machine makes its gate, and
 // azure.mjs asks for it later, sealed.
 //
-// over: an overlay for the compose text (many.yaml, when the machine shall use all its cores), and with it
-// the variables OVER (its name), BASE and the overlay's own (envOf in procs.mjs). Without it nothing of
-// that is in the text. BASE is the commit the machine's lasting parts were started on; nothing reads it yet,
-// and here it always goes along with COMMIT.
+// over: an overlay for the compose text (many.yaml, when the machine shall use all its cores; load.yaml, when
+// it is there for the load test only), and with it the variables OVER (its name), BASE and the overlay's own
+// (envOf and loadOf in procs.mjs). Without it nothing of that is in the text. BASE is the commit the
+// machine's lasting parts were started on; nothing reads it yet, and here it always goes along with COMMIT.
 //
 // What the machine keeps is in one folder (HOME), for root only: compose.yaml (and over.yaml) and world.env
 // (the variables) and setup.sh, which runs at every start and again after an update and leaves alone what is
@@ -46,7 +46,7 @@ const FORM = {
   COMMIT: /^[0-9a-f]{40}$/,
   REPO: /^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9_./-]+$/,
   MAIL: /^[A-Za-z0-9][A-Za-z0-9._+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/,
-  OVER: /^many\.yaml$/,
+  OVER: /^(?:many|load)\.yaml$/,
   BASE: /^[0-9a-f]{40}$/,
   MATCH_PROCS: /^(?:[1-9]|[12]\d|3[0-2])$/,
   MATCH_CPUS: /^\d{1,2}(?:\.\d{1,2})?$/,

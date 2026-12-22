@@ -1,0 +1,20 @@
+# THE LOAD TEST ON A MACHINE OF ITS OWN (README.txt in this folder, HOW MANY PLAYERS A MACHINE HOLDS), laid
+# over compose.yaml by  linode.mjs load. No world runs there: match/load/many.mjs fills the match server with
+# phones, each side on half of the cores, and says at /GATE/match how far it is and at the end its table. The
+# front is there for that and for the last part of the test, the same phones through it: they call it by the
+# machine's own name, which leads to it on the inside too.
+services:
+  npm: { profiles: ["no"] }
+  world: { profiles: ["no"] }
+  check: { profiles: ["no"] }
+  match:
+    cpus: ${MATCH_CPUS:?}
+    mem_limit: ${MATCH_MEM:?}
+    pids_limit: ${MATCH_PIDS:?}
+    environment: { MATCH_API_URL: "", FRONT: "${HOST:?}" }
+    command: ["until [ -d $$AT ]; do sleep 1; done; cd $$AT; exec node --disable-warning=ExperimentalWarning match/load/many.mjs --serve 8080"]
+  front:
+    cpus: ${FRONT_CPUS:?}
+    mem_limit: 512m
+    ulimits: { nofile: 16384 }
+    networks: { in: { aliases: ["${HOST:?}"] }, out: {} }
