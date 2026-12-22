@@ -178,7 +178,10 @@ namespace WolfArena.UI
         public Func<long> UnixMs = () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         /// <summary>Game.profile.name.</summary>
         public Func<string> PlayerName = () => "PLAYER";
-        // (Game.is_friend et al. are not here: friends, chat, voice and profile cards are the social lane's.)
+        /// <summary>The social screens of the lobby in view (SocialHooks: friends, player cards, chats, over the same online
+        /// service): what the room's page does with them (PROFILE and ADD FRIEND on a seat, INVITE, the chat box). Null: no
+        /// lobby, and the page shows none of it.</summary>
+        public Func<SocialLobby> Social = () => SocialHooks.Current;
         /// <summary>The page's X: back to the lobby.</summary>
         public Action Close = () => { };
         /// <summary>lobby_friends.gd _page_id is this page's: the page is the lobby's page now (not closed with X or back, not

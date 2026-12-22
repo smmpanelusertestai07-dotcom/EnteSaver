@@ -70,7 +70,7 @@ namespace WolfArena.UI.Tests
             Assert.That(host.Q<Label>("RoomCount").text, Is.EqualTo("2/4"));
             room.Join(c, 3);
             room.Run(0.5);
-            (int t, int i) = PlaceOf(host, "THIRDC");
+            (int t, int i) = RoomPhones.PlaceOf(host, "THIRDC");
             AssertSeat(host, t, i, "THIRDC", false, false, "claw_mark", "scope", 3, "the one who came, on the host's page");
             AssertSeat(player, t, i, "THIRDC", false, false, "claw_mark", "scope", 3, "... and on a player's");
             AssertSeat(player, 0, 0, "LEADA", true, false, "howler", "aurora", 12, "the host keeps its mark");
@@ -117,16 +117,6 @@ namespace WolfArena.UI.Tests
             room.Run(0.5);
             AssertSeat(s, 0, 0, "LEADA", true, true, "toxic", "champion", 40, "the host's own seat, its new picture");
             AssertSeat(s, 1, 0, "JOINB", false, false, "visor", "hive", 7, "the other player's");
-        }
-
-        static (int, int) PlaceOf(RoomsScreen s, string name)
-        {
-            for (int t = 0; t < 2; t++)
-                for (int i = 0; i < 2; i++)
-                    if (RoomPhones.Seat(s, t, i)?.NameLabel.text == name)
-                        return (t, i);
-            Assert.Fail(name + " sits nowhere");
-            return (0, 0);
         }
     }
 }

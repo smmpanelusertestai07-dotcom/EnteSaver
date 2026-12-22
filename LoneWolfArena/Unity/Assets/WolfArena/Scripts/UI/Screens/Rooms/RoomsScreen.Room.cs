@@ -3,13 +3,12 @@
 // line with its padlock, PUBLIC / PRIVATE, the rule table); the PLAYERS panel (n / max, ONE status line from RoomTexts.Status:
 // the rule that also enables START, the join state, the seats of the SlotPanel); a PAID room's ENTRY chip (PRIZE UP TO and ENTRY,
 // PAID or TAP TO PAY) and the host's INVITE ALL ONLINE; START of the host (dimmed with the status line when it cannot go; a tap
-// on it says why) or the status in START's place for a player. Chat, voice and the friends' cards are the social lane's: not here.
-// New in Unity (REPORT A PLAYER, no Godot source: OWNER CHANGE 15 Dec): a tap on another player's seat opens their menu (PlayerMenu:
-// REPORT for everyone, KICK for the host) where the Godot page asked KICK at once. A join that ended has its own "room" page
-// (lobby_friends.gd _build_room_tab: BuildJoinEnded).
+// on it says why) or the status in START's place for a player. A tap on another player's seat opens their card (PlayerMenu, room_page.gd
+// card): their banner, PROFILE, ADD FRIEND, MUTE and the host's KICK; new in Unity (REPORT A PLAYER, no Godot source: OWNER CHANGE 15
+// Dec) REPORT under them. A join that ended has its own "room" page (lobby_friends.gd _build_room_tab: BuildJoinEnded).
 // Node names: RoomHead, RoomId, RoomCopyId, RoomArena, RoomMode, RoomClass, RoomRuleTable, RoomPlayers, RoomCount, RoomStatus, RoomNote,
-// SlotPanel (its own names), RoomPaid, RoomInviteAll, RoomFeeWhen, RoomStart (RoomStartWhy), RoomWait; PlayerMenu (SeatReport,
-// SeatKick, ConfirmCancel); a join that ended: JoinState, JoinBack, JoinRetry.
+// SlotPanel (its own names), RoomPaid, RoomInviteAll, RoomFeeWhen, RoomStart (RoomStartWhy), RoomWait; PlayerMenu (RoomPlayerCard,
+// CardProfile, CardAddFriend, CardMute, SeatKick, SeatReport, ConfirmCancel); a join that ended: JoinState, JoinBack, JoinRetry.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -435,14 +434,15 @@ namespace WolfArena.UI
         }
 
         /// <summary>What the seats are drawn from: who sits where, and all a seat shows of its player (the name, the host's mark, the
-        /// own row, the picture, banner and level): one that comes or changes later draws the seats again.</summary>
+        /// own row, the picture, banner and level, muted here or not): one that comes or changes later draws the seats again.</summary>
         static string SeatsDrawnNow(long size, List<GDict> entries)
         {
             var sb = new System.Text.StringBuilder().Append(GV.Str(size));
             foreach (GDict e in entries)
             {
                 sb.Append('|').Append(GV.Str(e["id"])).Append(':').Append(GV.Str(e["team"])).Append(':').Append(GV.Str(e["slot"]))
-                    .Append(GV.Truthy(e["host"]) ? ":host" : "").Append(GV.Truthy(e["me"]) ? ":me" : "").Append(':').Append(GV.Str(e["name"]));
+                    .Append(GV.Truthy(e["host"]) ? ":host" : "").Append(GV.Truthy(e["me"]) ? ":me" : "")
+                    .Append(VoiceButtons.Voice.IsMuted(GV.Str(e["id"])) ? ":muted" : "").Append(':').Append(GV.Str(e["name"]));
                 if (e["lk"] is List<object> look)
                     foreach (object part in look)
                         sb.Append(':').Append(GV.Str(part));
@@ -537,17 +537,20 @@ namespace WolfArena.UI
         void AskPlace(int team, int slot)
         {
             long per = NetGroup.Places(link.GroupSize(), true);
-            UiBox v = OpenPopup("CHANGE PLACE?", 620f, null);
-            v.AddChild(Wrapped(RoomTexts.PlaceText(team, slot, per), 20, UiKit.TEXT, "semi", 560f, "ConfirmText"));
-            v.AddChild(ButtonRow("CANCEL", Back, "CHANGE", "ConfirmOk", () =>
+            Ask("CHANGE PLACE?", RoomTexts.PlaceText(team, slot, per), "CONFIRM", () =>
             {
                 if (!link.RoomTake(team, slot))
                     Note(link.Starting() ? TeamSearch.STARTING_TEXT : RoomTexts.PLACE_TAKEN);
-            }));
+            });
         }
 
-        /// <summary>A tap on another player's seat: their menu (REPORT, and KICK for the host); a player who cannot be reported
-        /// (no account id): the host's KICK question at once, as before; your own seat: nothing.</summary>
+        /// <summary>
+        /// room_page.gd card, a tap on another player's seat (your own: nothing): their banner (RoomPlayerCard), PROFILE, ADD FRIEND
+        /// (or that a request went: REQUEST SENT only once it did, TRY AGAIN when it could not go), MUTE / UNMUTE (NetVoice's own
+        /// mute of this session, the one of a match) and, for the host, KICK (asked first). PROFILE and ADD FRIEND are the
+        /// lobby's social screens' (RoomsEnv.Social: none without a lobby). Under them, only in Unity: REPORT, and CANCEL. An id
+        /// that is no player's account: the host's KICK question at once.
+        /// </summary>
         public void SeatTapped(string id)
         {
             if (id == link.MyId)
@@ -559,40 +562,89 @@ namespace WolfArena.UI
                     AskKick(id);
                 return;
             }
-            string who = SeatName(id);
-            UiBox v = OpenPopup(who != "" ? who : ReportRules.A_PLAYER, 600f, null);
+            GDict m = MemberOf(id);
+            string who = m != null ? GV.Str(m.Get("name", "")) : "";
+            UiBox v = OpenPopup(m != null ? "PLAYER" : ReportRules.A_PLAYER, CARD_W, null);
             popup.name = "PlayerMenu";
-            var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
-            row.Separation = 12;
-            var cancel = UiKit.Button("CANCEL", 20, "light", new Vector2(160f, UiKit.TOUCH_MIN));
-            cancel.name = "ConfirmCancel";
-            cancel.Pressed += Back;
-            row.AddChild(cancel);
-            if (host)
+            if (m != null)
             {
-                var kick = UiKit.Button("KICK", 22, "danger", new Vector2(160f, UiKit.TOUCH_MIN));
-                kick.name = "SeatKick";
-                kick.Pressed += () => AskKick(id);
-                row.AddChild(kick);
+                GDict info = PlayerBanner.FromMember(m);
+                info["style"] = "strip";
+                PlayerBanner ban = PlayerBanner.Make(info, CARD_W - 52f, 72f);
+                ban.name = "RoomPlayerCard";
+                v.AddChild(ban);
             }
-            var report = UiKit.Button(ReportRules.REPORT, 22, "dark", new Vector2(180f, UiKit.TOUCH_MIN));
-            report.name = "SeatReport";
-            report.Pressed += () =>
+            UiBox row = HBox(10);
+            v.AddChild(row);
+            SocialLobby social = env.Social?.Invoke();
+            if (social != null)
+            {
+                row.AddChild(CardButton("CardProfile", "PROFILE", "dark", 150f, () =>
+                {
+                    ClosePopup();
+                    social.Profile.OpenPlayer(id, "room");
+                }));
+                if (!social.Game.IsFriend(id))
+                    row.AddChild(CardAddFriend(social, id));
+            }
+            UiButton mute = null;
+            mute = CardButton("CardMute", VoiceButtons.Voice.IsMuted(id) ? "UNMUTE" : "MUTE", "dark", 140f, () =>
+            {
+                VoiceButtons.Voice.SetMuted(id, !VoiceButtons.Voice.IsMuted(id));
+                UiKit.SetCaption(mute, VoiceButtons.Voice.IsMuted(id) ? "UNMUTE" : "MUTE");
+                RefreshRoomPage();              // (their seat's muted speaker, under the card)
+            });
+            mute.Disabled = social != null && social.Game.IsBlocked(id);        // (always muted: the voice's own list has its switch off too)
+            row.AddChild(mute);
+            if (host)
+                row.AddChild(CardButton("SeatKick", "KICK", "danger", 130f, () => AskKick(id)));
+            UiBox foot = HBox(10);
+            v.AddChild(foot);
+            foot.AddChild(CardButton("SeatReport", ReportRules.REPORT, "dark", 150f, () =>
             {
                 ClosePopup();
                 ReportHooks.Open(new ReportTarget { Id = id, Name = who, Ctx = ReportRules.CTX_ROOM, CtxId = ReportRoomId() }, this);
-            };
-            row.AddChild(report);
-            v.AddChild(row);
+            }));
+            foot.AddChild(Gap());
+            foot.AddChild(CardButton("ConfirmCancel", "CANCEL", "light", 160f, Back));
         }
 
-        /// <summary>A member's name ("" when the group does not name them).</summary>
-        string SeatName(string id)
+        /// <summary>The card's width: room_page.gd's 700, which its row of four buttons stretches to 702.</summary>
+        const float CARD_W = 702f;
+
+        static UiButton CardButton(string nodeName, string word, string style, float w, Action tap)
+        {
+            UiButton b = UiKit.Button(word, 18, style, new Vector2(w, UiKit.TOUCH_MIN));
+            b.name = nodeName;
+            b.Pressed += tap;
+            return b;
+        }
+
+        /// <summary>The card's ADD FRIEND. A player the FRIENDS search found by the start of an ID only is asked about first (IS IT
+        /// YOUR FRIEND?, in the page's place): either answer leads back to the room's page.</summary>
+        UiButton CardAddFriend(SocialLobby social, string id)
+        {
+            bool asked = social.Link.FriendAsked(id);
+            UiButton add = null;
+            add = CardButton("CardAddFriend", asked ? "REQUEST SENT" : "ADD FRIEND", asked ? "dark" : "light", 200f, () =>
+            {
+                if (!social.Friends.AddFriend(id, () => OpenPage("room")))
+                    return;                     // (asked first: nothing went yet)
+                bool sent = social.Link.FriendAsked(id);
+                add.Disabled = sent;
+                UiKit.SetCaption(add, sent ? "REQUEST SENT" : "TRY AGAIN");
+            });
+            add.Disabled = asked;
+            return add;
+        }
+
+        /// <summary>The room's player `id` as the group says them (null: not in it).</summary>
+        GDict MemberOf(string id)
         {
             foreach (GDict m in link.Members())
                 if (GV.Str(m.Get("id", "")) == id)
-                    return GV.Str(m.Get("name", ""));
-            return "";
+                    return m;
+            return null;
         }
 
         /// <summary>The room's id for a report: its paid challenge's tid (the challenge this phone is in, else the card it can
@@ -606,15 +658,11 @@ namespace WolfArena.UI
             return ReportRules.CtxIdOf(tid);
         }
 
+        /// <summary>The host's KICK, asked first: the room lets a kicked player in no more (Cloud.KickFromGroup).</summary>
         void AskKick(string id)
         {
-            string who = "PLAYER";
-            foreach (GDict m in link.Members())
-                if (GV.Str(m.Get("id", "")) == id)
-                    who = GV.Str(m.Get("name", "PLAYER"));
-            UiBox v = OpenPopup("KICK " + GStr.ToUpper(who) + "?", 620f, null);
-            v.AddChild(Wrapped("They leave the room and can join it again.", 20, UiKit.TEXT, "semi", 560f, "ConfirmText"));
-            v.AddChild(ButtonRow("CANCEL", Back, "KICK", "ConfirmOk", () => link.KickFromGroup(id)));
+            string who = GV.Str((MemberOf(id) ?? new GDict()).Get("name", "PLAYER"));
+            Ask("KICK PLAYER?", GStr.Format("Put %s out of the room? They cannot come back into it.", who), "KICK", () => link.KickFromGroup(id), true);
         }
     }
 }

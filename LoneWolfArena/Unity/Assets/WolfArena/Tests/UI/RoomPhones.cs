@@ -2,7 +2,9 @@
 // Phones in one CUSTOM ROOM as they are in the game: each a whole Cloud on the relay in memory (Net.Protocol's MemRelay
 // through ChallengePhones) with its own GameState, and the room screens (RoomsScreen) over that Cloud's REAL link
 // (SocialRooms.Link: CloudRoomsLink), not over a fake that says what the real one would. A ("LEADA") hosts, B ("JOINB")
-// joins by the room's ID, a third phone ("THIRDC") when a test asks for it. Nothing here talks to a network.
+// joins by the room's ID, a third phone ("THIRDC") when a test asks for it. A phone's PhoneLobby is its lobby as far as the
+// room pages need it: the popup layer with the page in it, and the social screens (friends, player cards, chats) over the
+// phone's real link too. Nothing here talks to a network.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -90,6 +92,9 @@ namespace WolfArena.UI.Tests
             return s;
         }
 
+        /// A phone's lobby with the room's page open in it.
+        internal PhoneLobby LobbyOf(MemRelay.Phone p) => new PhoneLobby(this, p);
+
         /// Frames for `seconds` (the Clouds and the relay between them), then every page follows its room as RoomsHost has
         /// it do every REFRESH_S.
         public void Run(double seconds)
@@ -124,5 +129,54 @@ namespace WolfArena.UI.Tests
             Assert.That(b, Is.Not.Null, "the page has the place " + team + "_" + place);
             return b.Q<PlayerBanner>("PlayerBanner");
         }
+
+        /// Where a player of a DUO room sits (team, place) on a page.
+        public static (int, int) PlaceOf(RoomsScreen s, string name)
+        {
+            for (int t = 0; t < 2; t++)
+                for (int i = 0; i < 2; i++)
+                    if (Seat(s, t, i)?.NameLabel.text == name)
+                        return (t, i);
+            Assert.Fail(name + " sits nowhere");
+            return (0, 0);
+        }
+    }
+
+    /// A phone's lobby as far as the room pages need it: its popup layer, its social screens over the phone's real link, and
+    /// the room screens shown in that layer as RoomsHost shows them (its Shown, Reopen and way back).
+    sealed class PhoneLobby
+    {
+        public readonly SocialDialogs Dialogs = new SocialDialogs(new VisualElement { name = "LobbyUi" });
+        public readonly SocialLobby Social;
+        public readonly RoomsScreen Rooms;
+        /// What the pages put on the clipboard.
+        public readonly List<string> Copied = new List<string>();
+
+        internal PhoneLobby(RoomPhones room, MemRelay.Phone p)
+        {
+            Social = new SocialLobby(p.Game, new CloudSocialLink(p.C), Dialogs, new SocialEnv { OpenOther = Open, ClipboardSet = Copied.Add });
+            var env = new RoomsEnv { Social = () => Social, Reopen = Open, Close = Dialogs.CloseModal, ClipboardSet = Copied.Add };
+            env.Shown = () => Dialogs.Modal != null && Rooms.parent == Dialogs.Modal;
+            Rooms = room.Page(p, env);
+            Dialogs.Host(Rooms, Rooms.Back);
+        }
+
+        /// lobby_friends.gd open(kind) for the room pages (RoomsHost.Open).
+        public void Open(string which)
+        {
+            Dialogs.Host(Rooms, Rooms.Back);
+            Rooms.Open(which);
+        }
+
+        /// A tap on the button `name` of what is open now (it must be there, and live).
+        public void Tap(string name)
+        {
+            var b = Dialogs.Root.Q<UiButton>(name);
+            Assert.That(b, Is.Not.Null, name + " is there");
+            Assert.That(b.Disabled, Is.False, name + " can be tapped");
+            b.EmitPressed();
+        }
+
+        public T Find<T>(string name) where T : VisualElement => Dialogs.Root.Q<T>(name);
     }
 }

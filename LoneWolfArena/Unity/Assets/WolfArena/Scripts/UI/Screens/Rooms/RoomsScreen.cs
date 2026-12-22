@@ -292,8 +292,18 @@ namespace WolfArena.UI
             return t;
         }
 
-        /// <summary>A CANCEL / OK row (CANCEL light, OK primary).</summary>
-        UiBox ButtonRow(string cancelText, Action cancel, string okText, string okName, Action ok, float okW = 230f)
+        /// <summary>room_page.gd ask: a question over the page: CANCEL (it closes) or `okText` (a red one when `danger`): closed,
+        /// then `ok`.</summary>
+        void Ask(string head, string text, string okText, Action ok, bool danger = false)
+        {
+            UiBox v = OpenPopup(head, 680f, null);
+            v.AddChild(Wrapped(text, 20, UiKit.TEXT, "semi", 600f, "ConfirmText"));
+            v.AddChild(UiKit.Spacer(4f));
+            v.AddChild(ButtonRow("CANCEL", Back, okText, "ConfirmOk", ok, 210f, danger ? "danger" : "primary"));
+        }
+
+        /// <summary>A CANCEL / OK row (CANCEL light, OK primary, or `okStyle`).</summary>
+        UiBox ButtonRow(string cancelText, Action cancel, string okText, string okName, Action ok, float okW = 230f, string okStyle = "primary")
         {
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
             row.Separation = 12;
@@ -303,7 +313,7 @@ namespace WolfArena.UI
             row.AddChild(c);
             if (okText != null)
             {
-                var b = UiKit.Button(okText, 22, "primary", new Vector2(okW, UiKit.TOUCH_MIN));
+                var b = UiKit.Button(okText, 22, okStyle, new Vector2(okW, UiKit.TOUCH_MIN));
                 b.name = okName;
                 b.Pressed += () =>
                 {
@@ -394,9 +404,7 @@ namespace WolfArena.UI
         void AskLeave()
         {
             bool host = link.RoomCode != "";
-            UiBox v = OpenPopup(host ? RoomTexts.LEAVE_HOST_TITLE : RoomTexts.LEAVE_PLAYER_TITLE, 680f, null);
-            v.AddChild(Wrapped(host ? RoomTexts.LEAVE_HOST_TEXT : RoomTexts.LEAVE_PLAYER_TEXT, 20, UiKit.TEXT, "semi", 620f, "ConfirmText"));
-            v.AddChild(ButtonRow("STAY", Back, host ? "CLOSE ROOM" : "LEAVE", "ConfirmOk", () =>
+            Ask(host ? RoomTexts.LEAVE_HOST_TITLE : RoomTexts.LEAVE_PLAYER_TITLE, host ? RoomTexts.LEAVE_HOST_TEXT : RoomTexts.LEAVE_PLAYER_TEXT, "OK", () =>
             {
                 if (host)
                     link.CloseRoom();
@@ -404,7 +412,7 @@ namespace WolfArena.UI
                     link.LeaveJoin();
                 Flow.Page = "rooms";
                 Show("rooms");
-            }));
+            });
         }
 
         // ---------------------------------------------------------------- small builders

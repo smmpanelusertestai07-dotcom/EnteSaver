@@ -1293,7 +1293,7 @@ scripts/room_page.gd	ask	PORTED	UI/Screens/Rooms/RoomsScreen.cs:269
 scripts/room_page.gd	ask_leave	PORTED	UI/Screens/Rooms/RoomsScreen.cs:367
 scripts/room_page.gd	ask_place	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:518
 scripts/room_page.gd	asking	PORTED	UI/Screens/Rooms/RoomsScreen.cs:37
-scripts/room_page.gd	card	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:532
+scripts/room_page.gd	card	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:552
 scripts/room_page.gd	fill_chat	NOT	-
 scripts/room_page.gd	follow_status	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:330
 scripts/room_page.gd	mode_line	PORTED	Server/RoomTexts.cs:658
