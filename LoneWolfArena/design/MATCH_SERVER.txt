@@ -325,14 +325,38 @@ TIMING
   ahead of the room's clock are early, ticks behind it are late.
 - Each tick the room steps each player once with the input numbered next_seq, then adds 1:
   * on time (in the queue): used.
-  * missing (not arrived): the last input is used again with its held values (stick, look, FIRE,
-    ADS, SPRINT, REVIVE, hand, stance) and no presses; counted.
-  * late (seq below next_seq when it arrives): its stick and look are dropped; its presses (JUMP,
-    RELOAD, HEAL, THROW, WALL) are kept for the next step when it is at most 30 ticks late and
-    newer than every late tick kept before; otherwise it is dropped. Counted.
+  * missing (not arrived): the newest input the room has of the phone, stepped in time or come
+    late, is used again with its held values (stick, look, FIRE, ADS, SPRINT, REVIVE, hand, stance)
+    and no presses; counted.
+  * late (seq below next_seq when it arrives): no tick of the past is stepped again and none is
+    stepped twice, but a late tick newer than all the room has of the phone is the one that stands in
+    for the ticks still missing (LATE TICKS below). Its presses (JUMP, RELOAD, HEAL, THROW, WALL) are
+    kept for the next step when it is at most 30 ticks late and newer than every late tick kept
+    before; otherwise they are dropped. Counted.
   * duplicate (a seq that already came: queued, stepped or late): dropped; counted.
   * early (seq 12 or more past next_seq, or the queue already 12 ticks long): dropped; counted.
     So a phone that sends faster than 60 ticks a second does not move faster.
+- LATE TICKS (room.js _stand, _take; test/late_inputs.test.mjs). A line that turns slower for good
+  by more than the queue holds makes EVERY tick late until the phone's clock has caught up. The
+  fighter then does what its player does, so many ticks later, never something the player has long
+  stopped doing:
+  * The newest late tick takes the place of the last input from the next step on. Its first step is
+    the tick itself, late: its stick, look, held buttons, ASSIST, hand and stance, its shot traced at
+    its own view tick (LAG COMPENSATION: what the player saw when it fired). The steps after that
+    hold it, each with the view one tick on, until a newer one comes. A tick in the queue always goes
+    before it; an older late tick changes nothing.
+  * However late it is, it counts: it is nearer to what the player does now than the older one the
+    room would use again instead, so a limit could only make the fighter obey less (with one of 30
+    ticks a way that is 600 ms longer would leave it running by its old stick). What bounds it: one
+    step a tick, so nobody gains time or distance; newer than all the room has; of this socket (never
+    below its WELCOME's next_seq). Nothing of it is saved: a room made again from its save holds the
+    fighters as its round begins, and the first WELCOME says which ticks are new.
+  * FIRE let go in a late tick stops the fire from the next step on. FIRE going down in one is never
+    lost, though it be let go in the next (a tap): that tick is stepped before a newer one that came
+    with it, along its own look and view, then the newest; so is a WALL kept from one. A tap more than
+    30 ticks behind the newest tick is dropped (a stall's leftovers), of several that come at once the
+    newest is done, and when the next tick is in time FIRE goes with that one, along its look.
+  * hand and stance are what the newest tick asks for: acted on when they change, as ever.
 - The phone's input clock runs ahead of the room's: the input for seq s must arrive before tick
   s + D. Its lead is half the round trip plus 2 ticks: it sends seq tick_now + lead - D, and keeps
   the room's queue near 2 (deeper on a line that swings: below) by running its 60 Hz clock up to
@@ -344,7 +368,7 @@ TIMING
 - A line whose delay swings (a busy mobile network): with the queue near 2, an INPUT that waits on
   the way more than the lead's 2 ticks comes late (the Unity client's simulation, 1 v 1 at 150 ms
   each way: up to 80 ms more, 3 % of the ticks late; up to 150 ms more, 16 %). A late tick costs
-  little (its presses are kept, the last input stands in for its stick and look, the phone's
+  little (it is stepped a little later than the phone thought, or a newer one is; the phone's
   prediction shows a small correction). Still, the phone may hold the queue deeper on such a line,
   and only there: by the swing it measures (half of how far its smoothed round trip is over the
   lowest of its last 8), as long as its newest tick stays clear of the window (the queue it aims
@@ -355,7 +379,8 @@ TIMING
 - After a stall (the app paused, a network freeze, a reconnect) the phone does NOT send the ticks
   it missed: it goes on with the seq for the room's tick now plus its lead, and its prediction
   starts again from the next YOUR STATE (the room played the missed ticks with the last input).
-  Ticks it sends anyway arrive late and are dropped: honest, and never punished (ANTI-CHEAT).
+  Ticks it sends anyway arrive late: the newest of them is what the room goes on with (LATE TICKS);
+  honest, and never punished (ANTI-CHEAT).
 - Clock: PONG 0x85 gives the room's tick; the phone keeps tick_now = that tick + half the round
   trip, smoothed. The phone sends a PING every 2 s (4 in its first second, for a quick start). The
   room measures each socket's round trip from its own PINGs (one a second; smoothed: each answer
@@ -604,12 +629,14 @@ COMBAT (all on the room)
 LAG COMPENSATION
 - The room keeps every fighter's last 26 ticks (433 ms) of position, yaw and stance (combat.js
   HISTORY: the deepest rewind, the tick after it to interpolate toward, and room to spare).
-- A shot made with input tick seq is traced against the others where the shooter saw them:
-  at view = view_tick + view_frac / 256 + i (INPUT), interpolated between the two kept ticks around
-  it. The rewind (now - view) is limited to the room's own measure of that shooter's delay (round
-  trip + interpolation delay of 3 x snap_every + its queue + 2 ticks: room.js rewindOf) and never
-  more than 333 ms (20 ticks, LIMITS.REWIND); a view in the future counts as now. The map and the
-  shield walls are not rewound.
+- A shot made with input tick seq is traced against the others where the shooter saw them: at view =
+  view_tick + view_frac / 256 + i (INPUT), interpolated between the two kept ticks around it. On a
+  tick whose input is missing it is the view of the input that stands in for it, one tick on for
+  each step it was used again; a late tick's first step has its own (TIMING). The rewind (now -
+  view) is limited to the room's own measure of that shooter's delay (round trip + interpolation
+  delay of 3 x snap_every + its queue + 2 ticks: room.js rewindOf) and never more than 333 ms (20
+  ticks, LIMITS.REWIND); a view in the future counts as now. The map and the shield walls are not
+  rewound.
 - How far that reaches (lag_allowance.test: an honest phone at the far end of a line, delayed both
   ways, drawing the others 3 intervals behind): up to 8 players (30 snapshots a second) every view
   is believed up to a round trip of about 200 ms (at 150 ms the deepest view is 17.5 ticks), and
@@ -747,11 +774,12 @@ AIM ASSIST
   phone sent is at least 2 over the last pitch16 the room got from it, less the part of the room's
   kicks since then that the phone keeps in its aim (RECOIL_KEEP x each kick, summed in pitch16
   units, degrees x 32767 / 90, then rounded), so a still thumb under fire does not rise. A tick
-  whose input is missing (held) does not rise; a new round starts with a fresh flick. YOUR STATE +71
-  bit 1 says the flick is spent. On the phone a quick stroke down also ends a flick (player.gd: down
-  by half the drag's dead zone); the room does not count that (a program could stroke down and up on
-  every shot), so online the next drag headshot needs the pause: the online client asks for ASSIST
-  only when its own copy of this rule (and bit 1) says the flick is fresh.
+  whose input is missing (held) does not rise, a late one's first step may (TIMING); a new round
+  starts with a fresh flick. YOUR STATE +71 bit 1 says the flick is spent. On the phone a quick
+  stroke down also ends a flick (player.gd: down by half the drag's dead zone); the room does not
+  count that (a program could stroke down and up on every shot), so online the next drag headshot
+  needs the pause: the online client asks for ASSIST only when its own copy of this rule (and bit 1)
+  says the flick is fresh.
 
 ROOM LIFECYCLE
 1. Made by the matchmaker (MATCHMAKING) with its config: mode, rules, NUMBERS, map, the expected
@@ -781,11 +809,11 @@ ROOM LIFECYCLE
 
 RECONNECT
 - A socket that drops (or sends nothing for 10 s: KICK IDLE) keeps its fighter in the match for
-  30 s: it stands still (the missing-input rule with the stick at rest and no buttons) and can be
-  shot. A new socket with the SAME ticket within those 30 s takes the slot back: WELCOME (next_seq
-  continues, D is the same), ROSTER, ROUND, a full snapshot. After 30 s the slot counts as left
-  (out for the rest of the match; in 1 v 1 the other side wins); a socket for it then gets KICK
-  LEFT, as after a LEAVE.
+  30 s: it stands still (the missing-input rule with the stick at rest and no buttons; after its
+  return too, until its own first tick has come) and can be shot. A new socket with the SAME ticket
+  within those 30 s takes the slot back: WELCOME (next_seq continues, D is the same), ROSTER, ROUND,
+  a full snapshot. After 30 s the slot counts as left (out for the rest of the match; in 1 v 1 the
+  other side wins); a socket for it then gets KICK LEFT, as after a LEAVE.
 - The phone keeps the room's url, its ticket and its q on disk until RESULT, so that an app the
   phone's system closed (a call, low memory) or that crashed comes back to its match when it opens
   again within those 30 s: with the same ticket, or with a fresh one wa-api gives for the same q
@@ -1176,8 +1204,9 @@ b. Proven tampering closes the socket at once (KICK) and bans the account, when 
      IMPOSSIBLE   more than 240 early or duplicate input ticks within 10 s (ticks sent 40 % faster
                   than real time, or the same ticks again: an honest phone keeps to the room's pace
                   through byte 9 and TCP never repeats a message; its stalls and bad networks only
-                  make LATE ticks, which never count), or more than 30 input ticks with impossible
-                  values in a match (LIMITS: the official client sends none)
+                  make LATE ticks, which never count here), or more than 30 input ticks with impossible
+                  values in a match (LIMITS: the official client sends none; a late tick that stands in
+                  for a missing one is read as strictly: TIMING)
    Refused but never banned: anything before a valid HELLO (NO_HELLO, a malformed or oversized
    HELLO, BAD_VERSION, BAD_NUMBERS) and every ticket refusal (BAD_TICKET, TICKET_EXPIRED,
    TICKET_USED, ROOM_FULL, ROOM_CLOSED). The owner asked for forged, expired and replayed tickets
@@ -1204,7 +1233,8 @@ c. Aim help (an aimbot, a trigger bot): the look is the phone's own and no singl
    a standing enemy count (finishing a knocked one proves nothing), and R and S read only ticks
    with the phone's own input: on a tick whose input was missing the room held the last one
    (TIMING), so a stalled phone's look stands still and then jumps, and a shot there is the
-   room's held trigger. The four measures of a match:
+   room's held trigger. (A late tick's first step is the phone's own input too: a program that
+   sends all it does late does not hide from R by it.) The four measures of a match:
      R reaction. An ENCOUNTER is an enemy coming into the player's sight (INTEREST) after more
        than 1 s out of it, with no hit of the player's on it in that second, while the player's
        aim is more than 10 degrees off its body (the angle to its chest less half a body's
@@ -1284,9 +1314,10 @@ WHAT AN ATTACKER CAN STILL DO
 - Know where a hidden enemy stood when it threw a frag (the frag is sent to everyone from the hand,
   and its flight leads back there) or put up a shield wall (every wall is sent to everyone: it
   stops movement and shots; it stands 0.9 to 3.4 m ahead of whoever put it up): that moment only.
-- Leave out its INPUT on the tick before each snap (or send it late): the room holds the last
-  input there, and R and S do not read held ticks (an honest phone on a bad network makes them
-  too). The missing ticks are counted; R still sees its reactions on the ticks it does send.
+- Leave out its INPUT on the tick before each snap, or send all of them late: the room holds the
+  last input on the steps between, and S reads no turn that has a held tick in the 6 before it (an
+  honest phone on a bad network makes them too). The missing and the late ticks are counted; R still
+  sees its reactions, on the ticks it does send and on the first step of each late one.
 - Ask for the drag headshot on every shot: the room honours one per flick as it sees flicks (AIM
   ASSIST), so at most one in 7 ticks (6 still ticks, then a rise), what a quick thumb gets from the
   game itself; the rest are ordinary shots. Asked, honoured and spent are counted per player.

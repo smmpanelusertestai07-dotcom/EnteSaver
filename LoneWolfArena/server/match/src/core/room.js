@@ -36,7 +36,7 @@ export const LIMITS = {
   BAD_TICKS: 240,           // early or duplicate input ticks within WINDOW_S: KICK IMPOSSIBLE
   BAD_VALUES: 30,           // input ticks with impossible values in a match: KICK IMPOSSIBLE
   QUEUE: 12,                // input ticks a player may have waiting (early beyond)
-  LATE_KEEP: 30,            // a late tick's presses are kept up to this many ticks late
+  LATE_KEEP: 30,            // a late tick's presses are kept up to this many ticks late (a FIRE tap: behind the newest)
   CATCH_UP: 6,              // ticks stepped at most per wake (a longer stall is skipped)
   REWIND: 20,               // ticks a shot may be traced back at most (333 ms)
   LINGER: 30,               // ticks an enemy stays sent after its last clear line (0.5 s)
@@ -74,6 +74,15 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const u8 = (v) => clamp(Math.round(v), 0, 255);
 const u16 = (v) => clamp(Math.round(v), 0, 65535);
 const round2 = (m) => q.pos16(Math.round(m / 2) * 2);
+
+/** An input tick as the room keeps it (_clean); view: the tick its next step's shot is traced at. */
+const restTick = () => ({ mx: 0, my: 0, yaw: 0, pitch: 0, p16: 0, buttons: 0, hand: C.GUN, stance: 0, view: -1 });
+
+/** Tick t's values into o. */
+function put(o, t) {
+  o.mx = t.mx; o.my = t.my; o.yaw = t.yaw; o.pitch = t.pitch; o.p16 = t.p16;
+  o.buttons = t.buttons; o.hand = t.hand; o.stance = t.stance; o.view = t.view;
+}
 
 /** Counts within the last n seconds (one bucket a second). */
 class Window {
@@ -140,10 +149,15 @@ class Player {
     this.lateKept = -1;
     this.presses = 0;            // presses of late ticks for the next step
     this.nonces = [];            // the nonces of the tickets this slot came in with, oldest first
-    this.last = { mx: 0, my: 0, yaw: 0, pitch: 0, p16: 0, buttons: 0, hand: C.GUN, stance: 0 };
-    this.lastView = -1;
-    // held: the room used the last input again (missing: no input of the phone's on this tick)
-    this.inp = { mx: 0, my: 0, yaw: 0, pitch: 0, p16: 0, buttons: 0, hand: C.GUN, stance: 0, view: -1, held: false };
+    // the newest tick the room has of the phone, stepped in time or come late: it stands in for the
+    // missing ones (TIMING); lastSeq: its seq (only a newer one replaces it); lastNew: late, not stepped yet
+    this.last = restTick();
+    this.lastSeq = -1;
+    this.lastNew = false;
+    this.tap = restTick();       // a late tick that is stepped itself before the newest (_stand) ...
+    this.tapSeq = -1;            // ... and its seq (-1: none waits)
+    // held: the room used an input again (missing: no input of the phone's on this tick)
+    this.inp = { ...restTick(), held: false };
     this.qflags = 0;
     this.queueAvg = 0;
     this.rtt = -1;               // ms, smoothed
@@ -683,6 +697,7 @@ export class MatchRoom {
       this.saveTick = this.tick;                 // saved at the next wake (its seqs and ticket)
       Object.assign(p.last, { mx: 0, my: 0, yaw: f.m.yaw, pitch: 0, p16: 0, buttons: 0, hand: f.wantHand, stance: f.wantStance });
     }
+    p.lastSeq = p.nextSeq - 1;                   // a tick from before this WELCOME never stands in (_stand)
     if (this.firstJoin < 0) this.firstJoin = now;
     c.pingAt = now - LIMITS.PING_MS;             // a PING with the first wake: a quick round trip
     const m = this.match, r = m.rules;
@@ -708,6 +723,10 @@ export class MatchRoom {
     p.awaySince = now;
     for (const s of p.queue.keys()) p.recv[s % RING] = -1;   // never stepped: a new socket may send them
     p.queue.clear();
+    // it stands still from the next step on, and after its return until its own first tick
+    p.last.mx = 0; p.last.my = 0; p.last.buttons = 0;
+    p.lastNew = false;
+    p.tapSeq = -1;
     p.events.length = 0;
     if (!p.left) this.rosterChanged = true;
   }
@@ -760,6 +779,7 @@ export class MatchRoom {
           p.presses |= t.buttons & BTN_PRESSES;
           p.lateKept = s;
         }
+        if (s > p.lastSeq) this._stand(p, s, this._clean(p, t, view0 + i));
         continue;
       }
       if (rel >= LIMITS.QUEUE || p.queue.size >= LIMITS.QUEUE) {
@@ -771,6 +791,27 @@ export class MatchRoom {
       p.recv[k] = s;
       p.queue.set(s, this._clean(p, t, view0 + i));
     }
+  }
+
+  /**
+   * A late tick newer than every tick the room has of this phone: from the next step on it stands in
+   * for the ones still missing (TIMING), however late it is: it is nearer to what the player does now
+   * than the older one it replaces. FIRE going down in it, or a WALL kept from it: it is stepped
+   * itself before a newer one, so that the shot and the wall go where the player looked, also when it
+   * let go or turned away in a tick that came with it (of several such ticks the newest).
+   */
+  _stand(p, s, t) {
+    if (!p.conn) return;                         // (kicked for this very tick)
+    const down = (t.buttons & BTN.FIRE) !== 0 && (p.last.buttons & BTN.FIRE) === 0;
+    if (down || (p.presses & t.buttons & BTN.WALL)) {
+      const fire = p.tapSeq >= 0 ? p.tap.buttons & BTN.FIRE : 0;
+      put(p.tap, t);
+      p.tap.buttons |= fire;
+      p.tapSeq = s;
+    }
+    put(p.last, t);
+    p.lastSeq = s;
+    p.lastNew = true;
   }
 
   /** Early and duplicate ticks: more than BAD_TICKS within WINDOW_S is no honest phone. */
@@ -805,29 +846,33 @@ export class MatchRoom {
     const seq = p.nextSeq++;
     const t = p.queue.get(seq);
     const inp = p.inp, last = p.last;
+    const tap = p.tapSeq >= 0 && p.lastSeq - p.tapSeq <= LIMITS.LATE_KEEP;
     if (t !== undefined) {
       p.queue.delete(seq);
-      inp.mx = t.mx; inp.my = t.my; inp.yaw = t.yaw; inp.pitch = t.pitch; inp.p16 = t.p16;
-      inp.buttons = t.buttons; inp.hand = t.hand; inp.stance = t.stance; inp.view = t.view;
+      put(inp, t);
       inp.held = false;
-      last.mx = t.mx; last.my = t.my; last.yaw = t.yaw; last.pitch = t.pitch; last.p16 = t.p16;
-      last.buttons = t.buttons; last.hand = t.hand; last.stance = t.stance;
+      if (tap) inp.buttons |= p.tap.buttons & (BTN.FIRE | BTN.ASSIST);   // (this tick's own look: the player's newest)
+      put(last, t);
+      last.view++;
+      p.lastSeq = seq;
+      p.lastNew = false;
     } else {
-      // missing: the last input's held values, no presses; away: standing still, no buttons
-      const away = !p.conn;
-      if (!away) p.counts.missing++;
-      inp.mx = away ? 0 : last.mx; inp.my = away ? 0 : last.my;
-      inp.yaw = last.yaw; inp.pitch = last.pitch; inp.p16 = last.p16;
-      inp.held = true;
-      inp.buttons = away ? 0 : last.buttons & HELD;
-      inp.hand = last.hand; inp.stance = last.stance;
-      inp.view = p.lastView >= 0 ? p.lastView + 1 : -1;
+      // missing: the newest one the room has stands in. A late one's first step is the phone's own
+      // input, so many ticks late; after that it is held. (Away: at rest, _away.)
+      if (p.conn) p.counts.missing++;
+      put(inp, tap ? p.tap : last);
+      inp.held = !tap && !p.lastNew;
+      inp.buttons &= inp.held ? HELD : HELD | BTN.ASSIST;
+      if (!tap || p.tapSeq === p.lastSeq) {
+        p.lastNew = false;
+        if (last.view >= 0) last.view++;
+      }
     }
+    p.tapSeq = -1;
     if (p.presses) {
       inp.buttons |= p.presses;
       p.presses = 0;
     }
-    p.lastView = inp.view;
     p.queueAvg += (p.queue.size - p.queueAvg) / 30;
     inp.view = this._clampView(p, inp.view, n);
     return inp;

@@ -1,0 +1,320 @@
+// TIMING's late inputs through the room (src/core/room.js _inputs, _take): what an input tick that came
+// after its step is still worth. The newest one's values stand in for the ticks that are still missing,
+// so a line that turned slower means a fighter that obeys late, never one that does not obey: one step a
+// tick all the same, a tick in time always first, never an older value for a newer one, over a save and a
+// restart too; the shots, the taps, the hand and the stance asked in one; what an away player gets of it.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { LIMITS } from '../src/core/room.js';
+import { C as CT, S, KICK, PHASE, EV, BTN, q } from '../src/core/codec.js';
+import { FIGHTER } from '../src/core/gen/weapons.js';
+import { Phone, play, makeRoom, join, restart, tickOf } from './room_harness.mjs';
+
+const CROUCH = 1;
+const evs = (ph, kind) => ph.all(S.SNAPSHOT).flatMap((s) => s.events).filter((e) => e.kind === kind);
+
+/** A 1 v 1 in the fight, both phones honest so far; slot 0's fighter in the open middle of the hall. */
+function fighting({ pick = 0 } = {}) {
+  const { host, room } = makeRoom();
+  const [a, b] = join(room, 2);
+  for (const p of [a, b]) p.send({ type: CT.READY, ready: 1 });
+  a.send({ type: CT.PICK, gun: pick });
+  while (room.match.phase !== PHASE.FIGHT) play(host, room, [a, b], 1);
+  const p = room.players[0], f = room.match.fighters[0];
+  while (p.queue.size > 0) play(host, room, [b], 1);       // (what a sent so far is stepped)
+  f.m.body.place(0, 0, -1.5);
+  f.m.body.vx = 0; f.m.body.vz = 0;
+  return { host, room, a, b, p, f, step: (n = 1) => play(host, room, [b], n) };
+}
+
+/** Slot 0's ticks from seq `from` on in one INPUT, view ticks as they were. */
+const send = (a, from, ticks, view = 0) => a.input(from, ticks.map((t) => tickOf(t, a)), view);
+/** The yaw the room has, on the wire's scale (what the phone sent). */
+const yawOf = (f) => q.yaw16(f.m.yaw);
+const at = (r) => q.yaw16(r);
+
+test('a line that turned slower for good: the fighter does what the player does, so many ticks later, and nothing else', () => {
+  // the same player twice: with every tick in time, and with every tick 14 ticks after its step
+  const what = (i) => {
+    const t = i / 60;
+    return {
+      mx: 0.7 * Math.cos(3 * t), my: 0.7 * Math.sin(2 * t), yaw: 1 + Math.sin(2 * t), pitch: 0.2 * Math.sin(t),
+      buttons: i % 50 < 20 ? BTN.FIRE : i % 50 > 40 ? BTN.SPRINT : i % 50 === 30 ? BTN.JUMP : 0,
+      stance: i % 200 > 150 ? CROUCH : 0,
+    };
+  };
+  const path = (late) => {
+    const { host, room, a, b, p, f } = fighting();
+    const from = p.nextSeq, was = { ...p.counts }, out = [], N = 240;
+    for (let i = 0; i < N + late; i++) {
+      const k = i - late;                                   // the tick that comes before this step
+      if (k >= 0) send(a, from + k, [what(k)], room.tick);
+      play(host, room, [b], 1);
+      const m = f.m.body;
+      if (k >= 0) out.push([m.x, m.y, m.z, yawOf(f), f.pitch, f.m.stance, f.stats.shots, f.m.sprinting]);
+    }
+    assert.equal(p.counts.late - was.late, late ? N : 0);
+    assert.equal(p.counts.early + p.counts.duplicate + p.counts.impossible, 0);
+    return { out, missing: p.counts.missing - was.missing };
+  };
+  const inTime = path(0), slow = path(14);
+  assert.deepEqual(slow.out, inTime.out, 'the same steps to the bit');
+  assert.deepEqual([inTime.missing, slow.missing], [0, 240 + 14], 'each of those ticks is still a missing one');
+});
+
+test('the newest late tick stands in, for as long as none comes; an older one never does; a tick in time goes first', () => {
+  const { a, p, f, step } = fighting();
+  step(20);
+  const n = p.nextSeq, late0 = p.counts.late;
+  send(a, n - 9, [{ yaw: 1, mx: 1 }, { yaw: 1.1, mx: -1 }]);
+  step();
+  assert.deepEqual([yawOf(f), p.inp.mx], [at(1.1), -1], 'the newer of the two');
+  step(5);
+  assert.deepEqual([yawOf(f), p.inp.mx], [at(1.1), -1], 'and it goes on');
+  send(a, n - 12, [{ yaw: 2, mx: 0.5 }]);                    // (held up longer than the ones after it)
+  step();
+  assert.deepEqual([yawOf(f), p.inp.mx], [at(1.1), -1], 'an older one changes nothing');
+  // a tick in time, and a late one that comes with it
+  const s = p.nextSeq;
+  send(a, s, [{ yaw: 3, mx: 0.25 }]);
+  send(a, s - 1, [{ yaw: 2.5, mx: 0.75 }]);
+  step();
+  assert.deepEqual([yawOf(f), p.inp.held], [at(3), false], 'the tick in time is stepped');
+  step();
+  assert.deepEqual([yawOf(f), p.inp.held], [at(3), true], 'and is newer than the late one, so it is what is held');
+  assert.equal(p.counts.late - late0, 4);
+});
+
+test('one step a tick: a phone whose every tick is late runs no further than one in time', () => {
+  const { a, p, f, step } = fighting();
+  f.m.body.place(0, 0, -5);
+  step(30);
+  const z0 = f.m.body.z, from = p.nextSeq;
+  for (let i = 0; i < 60; i++) {
+    // three late ticks before every step: three times real time
+    send(a, from - 20 + 3 * i > p.nextSeq - 1 ? p.nextSeq - 1 : from - 20 + 3 * i, [{ my: 1, yaw: Math.PI }]);
+    step();
+  }
+  const ran = f.m.body.z - z0;
+  assert.ok(ran > FIGHTER.RUN_SPEED * 0.8 && ran <= FIGHTER.RUN_SPEED + 0.05, `ran ${ran} m in 1 s`);
+});
+
+test('however late: a tick newer than what the room holds counts, 3 s old too', () => {
+  const { a, p, f, step } = fighting();
+  send(a, p.nextSeq, [{ my: 1, yaw: 1 }]);
+  step(200);                                                // the line stands still for 3 s
+  assert.equal(yawOf(f), at(1));
+  send(a, p.nextSeq - 180, [{ my: 0.5, yaw: 2 }]);           // what it kept begins to come, slowly
+  step();
+  assert.deepEqual([yawOf(f), p.inp.my], [at(2), q.stickOf8(q.stick8(0.5))]);
+  send(a, p.nextSeq - 100, [{ yaw: 2.5 }]);
+  step();
+  assert.deepEqual([yawOf(f), p.inp.my], [at(2.5), 0]);
+});
+
+test('FIRE let go in a late tick: the fire stops with the step after it came', () => {
+  const { a, p, f, step } = fighting();
+  send(a, p.nextSeq, [{ buttons: BTN.FIRE, pitch: -0.5 }]);
+  step(40);
+  const n = f.stats.shots;
+  assert.ok(n >= 6, `held: ${n} shots`);
+  send(a, p.nextSeq - 12, [{ pitch: -0.5 }]);
+  step(60);
+  assert.equal(f.stats.shots, n);
+});
+
+test('a tap wholly in late ticks is one shot, along its own look and at its own view; then the newest tick goes on', () => {
+  const { room, a, p, f, step } = fighting();
+  room.players[0].rtt = 200;
+  step(30);
+  const n0 = f.stats.shots;
+  // 8 ticks at once: the look turns on after the tap
+  const s = p.nextSeq - 14, view = room.tick - 14;
+  send(a, s, [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ yaw: 1 + i / 10, pitch: -0.5, buttons: i === 3 ? BTN.FIRE : 0 })), view);
+  step();
+  assert.equal(f.stats.shots - n0, 1, 'the shot');
+  assert.deepEqual([yawOf(f), f.view], [at(1.3), view + 3], 'where the player looked, at what it saw then');
+  step();
+  assert.deepEqual([yawOf(f), f.stats.shots - n0], [at(1.7), 1], 'then the newest');
+  step(30);
+  assert.equal(f.stats.shots - n0, 1);
+  // the first tick of a pair (the ticks of an INPUT come together), then the second
+  send(a, p.nextSeq - 14, [{ yaw: 2, pitch: -0.5, buttons: BTN.FIRE }, { yaw: 2.1, pitch: -0.5 }], room.tick - 14);
+  step();
+  assert.deepEqual([yawOf(f), f.stats.shots - n0], [at(2), 2]);
+  step(20);
+  assert.deepEqual([yawOf(f), f.stats.shots - n0], [at(2.1), 2]);
+  // a burst that began in late ticks and goes on: its first shot along the look it began with
+  send(a, p.nextSeq - 14, [0, 1, 2, 3].map((i) => ({ yaw: 3 + i / 10, pitch: -0.5, buttons: i > 0 ? BTN.FIRE : 0 })), room.tick - 14);
+  step();
+  assert.deepEqual([yawOf(f), f.stats.shots - n0], [at(3.1), 3]);
+  step(14);
+  assert.deepEqual([yawOf(f), f.stats.shots - n0], [at(3.3), 5], 'held on: the gun\'s own interval');
+});
+
+test('a tap far behind the newest tick is no longer meant: none after half a second of what the line kept', () => {
+  const { a, p, f, step } = fighting();
+  step(130);
+  const n0 = f.stats.shots, s = p.nextSeq - 100;
+  // 100 ticks in one go; a tap at the first, none since
+  for (let i = 0; i < 96; i += 8) send(a, s + i, [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ buttons: i + k === 2 ? BTN.FIRE : 0, pitch: -0.5 })));
+  step(20);
+  assert.equal(f.stats.shots, n0);
+  // all of a phone's ticks 40 late (more than LATE_KEEP): a tap is a tap all the same, as late as all it does
+  for (let i = 0; i < 40; i += 2) {
+    send(a, p.nextSeq - 40, [{ pitch: -0.5, buttons: i === 20 ? BTN.FIRE : 0 }, { pitch: -0.5 }]);
+    step(2);
+  }
+  assert.equal(f.stats.shots, n0 + 1);
+});
+
+test('a tap in late ticks when the next tick is in time: the shot goes with that one, along its look', () => {
+  const { a, p, f, step } = fighting();
+  step(30);
+  const n0 = f.stats.shots, n = p.nextSeq;
+  send(a, n - 4, [{ yaw: 1, pitch: -0.5, buttons: BTN.FIRE }, { yaw: 1.1, pitch: -0.5 }, { yaw: 1.2, pitch: -0.5 }, { yaw: 1.3, pitch: -0.5 },
+    { yaw: 1.4, pitch: -0.5 }, { yaw: 1.5, pitch: -0.5 }]);
+  step();
+  assert.deepEqual([yawOf(f), p.inp.held, f.stats.shots - n0], [at(1.4), false, 1]);
+  step();
+  assert.deepEqual([yawOf(f), p.inp.held, f.stats.shots - n0], [at(1.5), false, 1]);
+});
+
+test('hand and stance asked in late ticks are done; in the order the player asked: the shot, then the other weapon', () => {
+  const { a, p, f, step } = fighting();
+  step(30);
+  send(a, p.nextSeq - 14, [{ stance: CROUCH }, { stance: CROUCH, hand: 1 }]);
+  step();
+  assert.deepEqual([f.m.stance, f.current], [CROUCH, 1]);
+  send(a, p.nextSeq - 10, [{ hand: 0 }, { hand: 1, stance: CROUCH }]);
+  step(3);
+  assert.deepEqual([f.m.stance, f.current], [CROUCH, 1], 'asked and taken back on the way: nothing');
+  send(a, p.nextSeq - 6, [{ hand: 0 }]);
+  step(40);
+  assert.deepEqual([f.m.stance, f.current], [0, 0]);
+  const n0 = f.stats.shots;
+  send(a, p.nextSeq - 14, [{ buttons: BTN.FIRE, pitch: -0.5 }, { pitch: -0.5 }, { hand: 1, pitch: -0.5 }]);
+  step(2);
+  assert.deepEqual([f.stats.shots - n0, f.current], [1, 1]);
+});
+
+test('the view of a stand-in is the late tick\'s own, one tick on each time it stands in again; the bounds of LAG COMPENSATION as ever', () => {
+  const { room, a, p, f, step } = fighting();
+  p.rtt = 100;                                              // (believed: 6 + 6 + the queue + 2 ticks)
+  step(60);
+  const v = room.tick - 9;
+  a.send({ type: CT.INPUT, count: 1, seq: p.nextSeq - 8, viewTick: v, viewFrac: 128, ticks: [tickOf({ yaw: 1 }, a)] });
+  step();
+  assert.equal(f.view, v + 0.5);
+  step();
+  assert.equal(f.view, v + 1.5);
+  step(3);
+  assert.equal(f.view, v + 4.5);
+  // older than the room believes of this phone: its bound; newer than now: now
+  send(a, p.nextSeq - 4, [{ yaw: 1 }], room.tick - 200);
+  step();
+  assert.equal(f.view, room.tick - 1 - room.rewindOf(p));
+  send(a, p.nextSeq - 1, [{ yaw: 1 }], room.tick + 200);
+  step();
+  assert.equal(f.view, room.tick - 1);
+});
+
+test('presses in late ticks: once, at most 30 ticks late, as ever; a wall goes up where its own tick looked', () => {
+  const { room, a, p, f, step } = fighting();
+  step(60);
+  f.walls = 3;
+  const s = p.nextSeq - 12;
+  send(a, s, [{ yaw: 1 }, { yaw: 1.2, buttons: BTN.WALL }, { yaw: 1.4 }, { yaw: 1.6 }]);
+  step();
+  const w = room.match.walls.filter((x) => x.on);
+  assert.equal(w.length, 1);
+  assert.equal(q.yaw16(w[0].yaw), at(1.2));
+  step();
+  assert.equal(yawOf(f), at(1.6));
+  send(a, p.nextSeq - 31, [{ buttons: BTN.JUMP }]);
+  step(2);
+  assert.ok(f.m.body.floor, 'none from a tick 31 late');
+  send(a, p.nextSeq - 8, [{ buttons: BTN.JUMP }, {}]);
+  step(2);
+  assert.ok(f.m.body.vy > 0, 'a JUMP 8 late');
+  step(60);
+  assert.ok(f.m.body.floor, 'once');
+});
+
+test('a late tick\'s first step is the phone\'s own input, late; after that it is held; missing all the same, its values as strict', () => {
+  const { room, a, p, f, step } = fighting();
+  step(20);
+  const before = { ...p.counts };
+  assert.ok(room.measures._heldNow(0), 'nothing came: held');
+  send(a, p.nextSeq - 4, [{ yaw: 1, pitch: 0.3, buttons: BTN.ADS | BTN.ASSIST }]);
+  step();
+  // its look rises (the drag headshot's flick) and R and S read it: a program that sends all it does
+  // a tick late hides nothing
+  assert.deepEqual([p.inp.held, room.measures._heldNow(0), f.flickP16], [false, false, q.pitch16(0.3)]);
+  assert.equal(p.inp.buttons, BTN.ADS | BTN.ASSIST);
+  step(2);
+  assert.deepEqual([p.inp.held, room.measures._heldNow(0)], [true, true]);
+  assert.equal(p.inp.buttons, BTN.ADS, 'what is held is held on; ASSIST is said of one tick\'s FIRE only');
+  assert.deepEqual([p.counts.missing - before.missing, p.counts.late - before.late], [3, 1]);
+  // impossible values: clamped, and counted as in a tick in time
+  const crazy = { mx: 127, my: 127, yaw: 0, pitch: 32767, buttons: 0xfc00, hand: 7, stance: 9 };
+  for (let i = 0; i < 30; i++) {
+    a.input(p.nextSeq - 1, [crazy], room.tick);
+    step();
+  }
+  assert.equal(p.counts.impossible, 30);
+  assert.ok(f.pitch <= (62 * Math.PI) / 180 + 1e-9);
+  assert.deepEqual([p.last.hand, p.last.stance, p.last.buttons & 0xfc00], [2, 2, 0]);
+  assert.equal(a.code, null);
+  a.input(p.nextSeq - 1, [crazy], room.tick);
+  assert.equal(a.code, 4000 + KICK.IMPOSSIBLE);
+});
+
+test('away: standing still; back on a new socket: still until its own first tick, late or not', () => {
+  const { host, room, a, b, p, f, step } = fighting();
+  step(5);
+  send(a, p.nextSeq - 1, [{ my: 1, yaw: 1, buttons: BTN.FIRE }]);
+  step(10);
+  assert.ok(Math.hypot(f.m.body.vx, f.m.body.vz) > 3);
+  room.closed(a);
+  step(20);
+  const shots = f.stats.shots, yaw = yawOf(f);
+  assert.ok(Math.hypot(f.m.body.vx, f.m.body.vz) < 0.05);
+  const a2 = new Phone(room);
+  a2.hello('t0');
+  step(20);
+  assert.ok(Math.hypot(f.m.body.vx, f.m.body.vz) < 0.05, 'back, nothing heard yet: the old stick is let go');
+  assert.deepEqual([f.stats.shots, yawOf(f)], [shots, yaw], 'and the trigger; the look stays');
+  // a tick from before this WELCOME (no honest phone sends one) is nothing
+  a2.input(a2.welcome.nextSeq - 3, [tickOf({ my: 1, yaw: 2 }, a2)], room.tick);
+  step();
+  assert.deepEqual([yawOf(f), p.inp.my], [yaw, 0]);
+  a2.input(a2.welcome.nextSeq + 5, [tickOf({ my: 1, yaw: 2.5 }, a2)], room.tick);
+  step();
+  assert.deepEqual([yawOf(f), p.inp.my], [at(2.5), 1], 'its own late tick stands in');
+  assert.equal(b.code, null);
+  assert.equal(host.tampered.length, 0);
+});
+
+test('a room made again from its save: what stood in before is gone, a tick from before its WELCOME never stands in, a later one does', () => {
+  const { host, room, a, p, step } = fighting();
+  send(a, p.nextSeq - 2, [{ my: 1, yaw: 1 }]);
+  step(5);
+  room.saveNow();
+  const { host: h2, room: r2 } = restart(host);
+  const p2 = r2.players[0], f2 = r2.match.fighters[0], yaw = yawOf(f2);
+  assert.equal(p2.nextSeq, p.nextSeq);
+  play(h2, r2, [], 10);
+  const back = new Phone(r2);
+  back.hello('t0');
+  play(h2, r2, [], 5);
+  assert.deepEqual([p2.inp.my, yawOf(f2)], [0, yaw], 'as the round placed it');
+  back.input(back.welcome.nextSeq - 1, [tickOf({ my: 1, yaw: 1 }, back)], 0);
+  play(h2, r2, [], 1);
+  assert.deepEqual([p2.inp.my, yawOf(f2)], [0, yaw]);
+  back.input(back.welcome.nextSeq + 1, [tickOf({ my: 1, yaw: 2 }, back)], 0);
+  play(h2, r2, [], 1);
+  assert.deepEqual([p2.inp.my, yawOf(f2)], [1, at(2)]);
+  assert.equal(evs(back, EV.SHOT).length, 0);
+  assert.equal(LIMITS.LATE_KEEP, 30);
+});
