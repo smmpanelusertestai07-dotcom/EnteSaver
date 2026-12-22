@@ -203,6 +203,15 @@ namespace WolfArena.Net.Protocol
         /// (_ready) The node enters the tree (Game.lan_service()): offline until a pairing connects.
         public void Ready() => Cloud.Status = "offline";
 
+        /// (Game.lan.stop(), Game.lan.forget_me(): settings_account.gd forget_everything) DELETE MY DATA: HOST and JOIN stop, a
+        /// match or a pairing ends for the other phone too, and the Lan's own copy of this player's key and id is forgotten:
+        /// the next HOST or JOIN takes the next player's (Identity).
+        public void ForgetMe()
+        {
+            Stop();
+            Cloud.ForgetMe();
+        }
+
         /// (_identity) The player id and key are the ones the online mode uses (made once, kept on the phone).
         internal bool Identity()
         {

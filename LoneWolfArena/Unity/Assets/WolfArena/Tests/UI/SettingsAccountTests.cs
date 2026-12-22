@@ -774,6 +774,48 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void PlayWithoutInternetsMatchAndItsCopyOfThePlayerGoToo()
+        {
+            // settings_account.gd forget_everything: Game.lan.stop() and Game.lan.forget_me(). Before, the next HOST still said the
+            // deleted player's ID and key to everyone on the Wi-Fi, until the app was started again.
+            var lan = new Lan(new NoLanNet(), clock, files, game, null, log, null);
+            lan.Ready();
+            lan.Role = "host";
+            lan.Code = "0427";
+            lan.Cloud.MyId = ME;
+            lan.Cloud.InSession = true;
+            var ended = new List<string>();
+            lan.Cloud.SessionEnded += ended.Add;
+            try
+            {
+                NetVoice.GameLan = () => lan.Cloud;          // (Game.lan, as App's LanHooks gives it)
+                Assert.That(SettingsAccount.ForgetEverything(), Is.False, "no relay was told");
+                Assert.That(lan.Role, Is.EqualTo(""), "stop(): HOST and JOIN are over");
+                Assert.That(lan.Code, Is.EqualTo(""));
+                Assert.That(ended, Is.EqualTo(new[] { "left" }), "the match without internet ends for the other phone too");
+                Assert.That(lan.Cloud.InSession, Is.False);
+                Assert.That(lan.Cloud.MyId, Is.EqualTo(""), "forget_me(): its copy of the player ID and key");
+                NetVoice.GameLan = () => null;               // (nobody opened the page: no Lan)
+                Assert.That(() => SettingsAccount.ForgetEverything(), Throws.Nothing);
+            }
+            finally
+            {
+                NetVoice.GameLan = null;
+            }
+            Assert.That(() => SettingsAccount.ForgetEverything(), Throws.Nothing);
+        }
+
+        /// <summary>A phone on no network: nothing opens.</summary>
+        sealed class NoLanNet : ILanNet
+        {
+            public IUdpPeer NewUdp() => null;
+            public ITcpPeer NewTcp() => null;
+            public ITcpServer NewTcpServer() => null;
+            public string[] LocalAddresses() => new[] { "127.0.0.1" };
+            public IMulticastLock AcquireMulticastLock() => null;
+        }
+
+        [Test]
         public void AConnectingRelayAndTheServersAnswerAreWaitedForAtMostRelayWaitS()
         {
             FillPhone();

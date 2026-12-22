@@ -41,11 +41,12 @@ namespace WolfArena.UI
     /// SceneTree does. The files are the game's IFileStore's, and after erase_files the data lane's
     /// carry-over steps run in the order its rules ask (Tools/ported_from/data.txt, rules 2 and 3): the quarantine copies
     /// (CarryOver.EraseCopies), GameState.AfterDeleteMyData, and last the snapshot of the Godot files the Unity app made
-    /// at its first start (CarryOver.EraseSnapshot). Not ported: Game.lan.stop() and forget_me() (the LAN lane's Lan is
-    /// ported, Net.Protocol/Lan, hidden behind LobbyRules.LAN_SHOWN; DELETE MY DATA does not stop it yet), Game.session
-    /// and Game.match_notice (no port holds them; DELETE MY DATA runs in the lobby, where they are empty), Game.autotest's
-    /// skip of erase_files (the tests' stores are their own). The port's own: the notice says Godot's "Everything Wolf
-    /// Arena kept on this phone is deleted" only when none of what the erase deletes is left (Left); otherwise LEFT_TEXT
+    /// at its first start (CarryOver.EraseSnapshot). Game.lan is the Lan of the Cloud the voice hub is given for it
+    /// (NetVoice.GameLan, App's LanHooks; none before the page PLAY WITHOUT INTERNET was used): Lan.ForgetMe is its stop()
+    /// and forget_me(). Not ported: Game.session and Game.match_notice (Arena.GameSession, Arena.MatchNotice: DELETE MY
+    /// DATA runs in the lobby, where they are empty), Game.autotest's skip of erase_files (the tests' stores are their
+    /// own). The port's own: the notice says Godot's "Everything Wolf Arena kept on this phone is deleted" only when none
+    /// of what the erase deletes is left (Left); otherwise LEFT_TEXT
     /// says that some files are still there (a run whose files folder lets nothing be written or removed:
     /// FileStore.ClosedWhy). And the crash reports (Unity only:
     /// ICrashReports, App's CrashLog; SettingsCrash): ForgetEverything empties their log and deletes the reports not
@@ -350,6 +351,7 @@ namespace WolfArena.UI
             Cloud cloud = CloudOrNull();
             if (cloud != null)
                 told = cloud.ForgetMe();
+            Lan.Of(NetVoice.GameLan?.Invoke())?.ForgetMe();
             if (Services.TryGet(out GameState game))
             {
                 game.Profile = GameState.DefaultProfile();

@@ -881,7 +881,8 @@ namespace WolfArena.Save
 
         /// The end of a counted fight: wins, kills and XP, in the totals and in the numbers of the result's mode
         /// ("mode_id", see ResultsScreen); the profile page's CAREER counters (COUNTER_MAX at most, hits never above
-        /// shots, headshots never above hits), a HISTORY entry and, online, the opponent among the recent players.
+        /// shots, headshots never above hits), a HISTORY entry and, online (not after a match without internet: "local"),
+        /// the opponent among the recent players.
         /// "left": the match was quit before its end (HISTORY says LEFT; no win, whatever "won" says). "ended": a team
         /// match that could not go on (the host left a TEAM INVITE match: HISTORY says ENDED, no win). A team match
         /// ("team": true, "team_size", "bots") keeps its size, its bots and the friend on this player's team (from
@@ -926,7 +927,9 @@ namespace WolfArena.Save
             if (history.Count > MAX_HISTORY)
                 history.RemoveRange(MAX_HISTORY, history.Count - MAX_HISTORY);
             var id = (string)entry["id"];
-            if (id != "")
+            // (a match without internet stays in HISTORY only: RECENT lists online players, whom a tap can challenge or add
+            // as a friend online)
+            if (id != "" && !GV.Truthy(entry.Get("local", false)))
             {
                 var recent = new List<object>();
                 IList before = ArrayOf(p.Get("recent"));

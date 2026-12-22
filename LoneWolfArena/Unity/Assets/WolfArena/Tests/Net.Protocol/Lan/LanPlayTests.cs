@@ -655,6 +655,52 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         }
 
         [Test]
+        public void ForgettingThisPlayerEndsTheMatchOnBothPhonesAndTheLansCopyOfTheKey()
+        {
+            // settings_account.gd forget_everything: Game.lan.stop(), Game.lan.forget_me()
+            TwoPhones();
+            Paired();
+            string old = host.Cloud.MyId;
+            Assert.That(old, Is.Not.EqualTo(""));
+            host.ForgetMe();
+            Assert.That(hostEnded, Is.EqualTo(new[] { "left" }));
+            Assert.That(host.Role, Is.EqualTo(""), "HOST is over");
+            Assert.That(host.Udp, Is.Null);
+            Assert.That(host.Tcp, Is.Null);
+            Assert.That(host.Cloud.Key, Is.Null);
+            Assert.That(host.Cloud.MyId, Is.EqualTo(""));
+            Assert.That(host.Cloud.PkPem, Is.EqualTo(""));
+            Run(0.1);
+            Assert.That(guestEnded, Is.EqualTo(new[] { "left" }), "the other phone is told");
+            // The next HOST is the next player: before, it still said the deleted player's ID and key to the whole Wi-Fi.
+            Assert.That(host.Host(), Is.True);
+            Assert.That(host.GettingReady(), Is.True, "no key yet: HOST waits for the new one");
+            Assert.That(host.Role, Is.EqualTo(""));
+            host.Cloud.UseKey(LanGolden.Key("key2_private"));
+            Assert.That(host.Host(), Is.True);
+            Assert.That(host.Beacon().Get("id"), Is.Not.EqualTo(old));
+        }
+
+        [Test]
+        public void ForgettingWhileAGuestAsksOrAPairingIsOnTheWayLeavesNothingOpen()
+        {
+            TwoPhones();
+            Assert.That(host.Host(), Is.True);
+            Assert.That(guest.Seek(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId), 3.0), Is.True);
+            Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
+            Assert.That(Until(() => host.Asking != null && guest.WaitingAccept, 5.0), Is.True);
+            guest.ForgetMe();
+            Assert.That(guest.Tcp, Is.Null);
+            Assert.That(guest.Cloud.Room, Is.EqualTo(""));
+            Run(0.1);
+            Assert.That(host.Asking, Is.Null, "its question is gone from the host's screen");
+            host.ForgetMe();
+            Assert.That(host.Server, Is.Null);
+            Assert.That(hostStarted.Count + guestStarted.Count + hostEnded.Count + guestEnded.Count, Is.EqualTo(0));
+        }
+
+        [Test]
         public void AClosedConnectionIsTheOtherPhoneLeaving()
         {
             TwoPhones();
