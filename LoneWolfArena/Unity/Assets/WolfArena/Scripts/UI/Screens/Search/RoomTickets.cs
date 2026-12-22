@@ -446,7 +446,10 @@ namespace WolfArena.UI
             }
             bool solo = size <= 1;
             int expected = solo ? 2 : Members(c).Count;
-            return OwnRoom("room", c.RoomRules, solo ? 0 : MyTeam(c), expected, (int)size, solo ? GV.Str(c.RoomGuest.Get("name", "")) : "");
+            string other = OnlyOther(c, out int others);     // (it may leave the room for the match first)
+            if (others == 0)
+                other = GV.Str(c.RoomGuest.Get("name", ""));  // (a SOLO room's player on its way in)
+            return OwnRoom("room", c.RoomRules, solo ? 0 : MyTeam(c), expected, (int)size, other);
         }
 
         /// RoomTickets.Join: a room player's ticket (a running one for another code gives way, but not a paid challenge's: its
@@ -665,8 +668,15 @@ namespace WolfArena.UI
                 return t.Other;
             if (c == null)
                 return "";
+            string name = OnlyOther(c, out int others);
+            return others == 0 ? GV.Str(c.RoomClosedForMatch(ticketRoom).Get("host", "")) : name;
+        }
+
+        // the name of the only other player in the room or group ("": none, or more than one), and how many others there are
+        static string OnlyOther(Cloud c, out int others)
+        {
             string name = "";
-            int others = 0;
+            others = 0;
             foreach (object o in Members(c))
             {
                 if (!(o is GDict m) || string.Equals(m.Get("id") as string, c.MyId, StringComparison.Ordinal))
@@ -674,7 +684,7 @@ namespace WolfArena.UI
                 others++;
                 name = GV.Str(m.Get("name", ""));
             }
-            return others == 1 ? name : others == 0 ? GV.Str(c.RoomClosedForMatch(ticketRoom).Get("host", "")) : "";
+            return others == 1 ? name : "";
         }
 
         static string OtherName(RoomTicket t) => t.Other.Length != 0 ? t.Other : "PLAYER";

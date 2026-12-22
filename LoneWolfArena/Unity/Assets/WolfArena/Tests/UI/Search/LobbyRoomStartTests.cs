@@ -52,6 +52,9 @@ namespace WolfArena.UI.Tests
             public string Code = "";
             /// The phone whose asks wait for their answers ("" none): a slow line.
             public string Held = "";
+            /// The owner's START is taken, but its answer waits (a slow line): the players have their seats first.
+            public bool StartHeld;
+            Ask started;
             /// The paid challenge whose roster has its seats ("" none).
             public string Paid = "";
             /// Every ask as "<who> <what>": "A new", "B 100001", "A start", "B leave".
@@ -67,6 +70,12 @@ namespace WolfArena.UI.Tests
                 foreach (string who in new List<string>(members.Keys))
                     if (now - heard[who] > SILENT_S)
                         Out(who);
+                if (started != null && !StartHeld)
+                {
+                    Ask s = started;
+                    started = null;
+                    Seat(s);
+                }
                 Ask[] mine = asks.ToArray();
                 asks.Clear();
                 foreach (Ask a in mine)
@@ -133,7 +142,10 @@ namespace WolfArena.UI.Tests
                     owner = "";
                     Code = "";
                     seats.Remove(a.Who);
-                    Seat(a);
+                    if (StartHeld)
+                        started = a;
+                    else
+                        Seat(a);
                     return;
                 }
                 var list = new List<object>();
@@ -359,6 +371,28 @@ namespace WolfArena.UI.Tests
             Assert.That(GV.Str(game.TeamMatch.Get("vs", "")), Is.EqualTo("LEADA"));
             Assert.That(GV.Int(b.C.RoomAgain.Get("team", -1L)), Is.EqualTo(1), "ORANGE, as the room's page said");
             Assert.That(GV.Str(b.C.RoomAgain.Get("code", "")), Is.EqualTo(id), "and BACK TO ROOM");
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        public void ThePlayersSeatComesFirst_TheHostsMatchStillNamesIt(long size)
+        {
+            // One player a side: the match card's VS is the other player's name, also on a host whose line is slow (its player
+            // has left the room for the match by then), which goes into the match as well.
+            Room(size);
+            Start();
+            BIn();
+            desk.StartHeld = true;
+            Until(() => lobbyB.Loads.Count > 0, "B's lobby loads the match");
+            Run(1.0);
+            Assert.That(a.C.Group.Get("members") is List<object> m ? m.Count : 0, Is.EqualTo(1), "B left A's room for it");
+            NobodyReadsAnything();
+            var game = Services.Get<GameState>();
+            game.TeamMatch = new GDict();                       // (this test's two phones share one GameState)
+            desk.StartHeld = false;
+            Until(() => lobbyA.Loads.Count > 0, "A's lobby loads the match");
+            Assert.That(GV.Str(game.TeamMatch.Get("vs", "")), Is.EqualTo("JOINB"));
+            NobodyReadsAnything();
         }
 
         [Test]
