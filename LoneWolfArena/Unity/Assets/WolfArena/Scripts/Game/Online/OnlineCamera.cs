@@ -167,6 +167,21 @@ namespace WolfArena.Game.Online
             return true;
         }
 
+        /// The line the room shot along on an input tick of the phone's own (MatchPrediction.ShotAt; Unity space): from where
+        /// the camera hung for it (this view's arm and sight as they are now), along its aim with the recoil that was on it.
+        /// False like AimLine.
+        public bool ShotLine(in MatchShotLine s, out Vector3 camera, out Vector3 forward)
+        {
+            camera = forward = default;
+            if (rig == null || cut)
+                return false;
+            rig.PitchAdd = s.RecoilPitchDeg * Deg;
+            rig.SyncAim(s.Yaw + s.RecoilYawDeg * Deg, s.Pitch);
+            rig.CameraRay(out camera, out forward);
+            camera += GodotSpace.ToUnity(s.At) + Vector3.up * (float)rig.CamY - rig.RigPosition;
+            return true;
+        }
+
         // ------------------------------------------------------------------ the shake
 
         /// player.gd's shake: `amount` more of it, `most` at most (the own shots': MatchControls.OwnShot; a blast's).

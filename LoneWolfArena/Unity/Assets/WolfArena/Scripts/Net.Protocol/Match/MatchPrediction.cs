@@ -26,6 +26,9 @@
 // are that part after the newest tick: YOUR STATE's, settled through the ticks after it, with the kick up of every shot
 // this phone's own ticks fire. The kick to the side is the room's own random number: YOUR STATE alone brings it.
 // Goldens/Match/recoil_vectors.json holds this to the room's (Tests/Net.Protocol/Match/MatchRecoilGoldenTests.cs).
+// THE SHOTS' LINES (ShotAt): what a shot of the phone's own ticks was aimed with (combat.js aimRig: the place before that
+// tick's move, the tick's aim, the recoil before the shot's own kick), kept with its tick: the room's word of the shot (a
+// SHOT) comes a round trip later, when the fighter stands and looks elsewhere.
 //
 // NOT HERE YET: the body rules (design BODIES, bodies.js, which the sp-body lane ports to Core.Rules): the room keeps
 // fighters apart and out of the map around its step (a stance's room, the lying body's pads, the pushes). Here a stance
@@ -83,6 +86,14 @@ namespace WolfArena.Net.Protocol.Match
         };
     }
 
+    /// What a shot of the phone's own was aimed with (MatchPrediction, THE SHOTS' LINES).
+    public struct MatchShotLine
+    {
+        public GVec3 At;                                // the feet
+        public double Yaw, Pitch;                       // the aim, radians
+        public double RecoilPitchDeg, RecoilYawDeg;     // the room's part of the recoil on it
+    }
+
     /// The phone's own fighter stepped ahead of the room (see the file's head).
     public sealed class MatchPrediction
     {
@@ -132,6 +143,8 @@ namespace WolfArena.Net.Protocol.Match
         readonly double[] coolOfAt = new double[Kept * 3];  // the three weapons' cooldowns, by kit index
         readonly int[] quietOfAt = new int[Kept * 3];       // and the ticks since each one's own last shot
         readonly double[] bodyYawAt = new double[Kept];
+        readonly bool[] firedAt = new bool[Kept];
+        readonly MatchShotLine[] shotAt = new MatchShotLine[Kept];
         bool anySent;
         uint newest;
 
@@ -239,6 +252,14 @@ namespace WolfArena.Net.Protocol.Match
         public double ReloadLeft => reloadLeft;
         public int Mag => Infinite ? -1 : magOf[hand];
         public bool Healing => m.Healing;
+        /// What the shot of input tick `seq` was aimed with (the head's THE SHOTS' LINES); false when none went on it here, or
+        /// it is not kept any more.
+        public bool ShotAt(uint seq, out MatchShotLine line)
+        {
+            bool fired = Has(seq, out int i) && firedAt[i];
+            line = fired ? shotAt[i] : default;
+            return fired;
+        }
         /// The newest input tick sent (Sent), and whether any was.
         public bool AnySent => anySent;
         public uint NewestSeq => newest;
@@ -300,6 +321,7 @@ namespace WolfArena.Net.Protocol.Match
             seqAt[i] = seq;
             sentAt[i] = true;
             madeAt[i] = false;
+            firedAt[i] = false;
             newest = seq;
             anySent = true;
             if (predicting && seq == unchecked(at + 1) && unchecked(seq - baseAck) <= MostAhead)
@@ -526,6 +548,8 @@ namespace WolfArena.Net.Protocol.Match
             // 2. the stance change's lock (combat.js beginStep: FighterMotion.Step counts it down the same way), the
             // trigger (combat.js tryFire's gates), the weapon's timers
             double lockNow = Math.Max(m.StanceLock - dt, 0.0);
+            bool fired = false;
+            MatchShotLine line = default;
             since++;
             quiet++;
             if (m.Alive && !frozen)
@@ -539,6 +563,12 @@ namespace WolfArena.Net.Protocol.Match
                             && !(lyingAway && m.Stance == Stance.Prone))
                         {
                             m.Sprinting = false;
+                            fired = true;
+                            line.At = m.Position;
+                            line.Yaw = m.AimYaw;
+                            line.Pitch = MatchQuant.PitchOf16(t.Pitch);
+                            line.RecoilPitchDeg = recoilPitch;
+                            line.RecoilYawDeg = recoilYaw;
                             OnFire();
                             since = 0;
                             quiet = 0;
@@ -566,6 +596,8 @@ namespace WolfArena.Net.Protocol.Match
                 reloadingAt[i] = reloading;
                 handAt[i] = hand;
                 bodyYawAt[i] = bodyYaw;
+                firedAt[i] = fired;
+                shotAt[i] = line;
                 int c = i * 3;
                 coolOfAt[c] = coolOf[0];
                 coolOfAt[c + 1] = coolOf[1];

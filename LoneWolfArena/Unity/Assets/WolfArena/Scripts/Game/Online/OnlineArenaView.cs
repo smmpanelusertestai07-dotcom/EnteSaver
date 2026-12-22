@@ -62,7 +62,8 @@
 //            a head's in yellow (its HITs come just before it), the shield's hit on a wall, the impact on the map, the
 //            flash, the sound at -1 dB) and MatchControls.OwnShot (the recoil kept, the HUD's noise clock); the fists:
 //            _melee's spark, swish and hit. A shotgun's other pellets, which the SHOT does not tell, are drawn in this
-//            phone's own cone round the aim (OtherPellets): a picture, the hits stay the HITs'
+//            phone's own cone round the line of the shot's own input tick (OtherPellets, ShotLine): a picture, the hits
+//            stay the HITs'
 //   HIT      yours: hit_landed for the hit marker, the numbers and the kill's confirmation (MatchControls.TellHit: a
 //            shot's head part and body part, the kill with the last), the model's flinch (remote_fighter.gd
 //            take_damage); a wall's hit is the shield's own
@@ -1071,19 +1072,11 @@ namespace WolfArena.Game.Online
         }
 
         // perform_shot's other pellets: a SHOT tells the first one's end alone, so your shotgun's others are drawn where
-        // this phone's own cone round your aim lands them (every third's tracer, each one's mark). A picture only: whom they
-        // hit and for how much is the room's (HIT). A fighter this shot's HITs name stops those that pass through it.
+        // this phone's own cone round the shot's line lands them (every third's tracer, each one's mark). A picture only: whom
+        // they hit and for how much is the room's (HIT). A fighter this shot's HITs name stops those that pass through it.
         void OtherPellets(in MatchShot e, OnlineGun d, OnlineFighterView me, Vector3 muzzle, Vector3 aim, double spread)
         {
-            // (the shot's start: on the view's line, level with the eye, as the room's aimRig has it: what stands between
-            // the camera and the player stops nothing)
-            Camera view = Controls != null ? Controls.ViewCamera : null;
-            Vector3 eye = me.Position + Vector3.up * me.EyeHeight;
-            if (view != null)
-            {
-                Vector3 cam = view.transform.position;
-                eye = cam + aim * Mathf.Max(Vector3.Dot(eye - cam, aim), 0f);
-            }
+            Vector3 eye = ShotLine(in e, me, ref aim);
             OnlineFighterView f = headTick == e.Tick || bodyTick == e.Tick ? FighterAt(hitSlot) : null;
             GVec3 cone = GodotSpace.ToGodot(aim);
             float reach = (float)(Weapons.Def(d.Id).Range * 1.6);
@@ -1112,6 +1105,33 @@ namespace WolfArena.Game.Online
                 else if (met)
                     Effects.Impact(this, end, at.normal);
             }
+        }
+
+        // The line your shot went along in the room (combat.js aimRig): its start, on the view's line level with the eye
+        // (what stands between the camera and the player stops nothing), and its direction, `aim`. It is the line of the
+        // shot's own input tick (MatchPrediction.ShotAt): the room's word of the shot comes a round trip later, and since
+        // then you turned, walked on and the recoil is another. Without that tick: along the aim and the view of now.
+        Vector3 ShotLine(in MatchShot e, OnlineFighterView me, ref Vector3 aim)
+        {
+            Vector3 at = me.Position, cam = default;
+            bool seen = false;
+            MatchClient client = Session != null ? Session.Client : null;
+            OnlineCamera view = Controls != null ? Controls.Eye : null;
+            if (client != null && client.Own.Prediction != null && view != null
+                && client.Own.Prediction.ShotAt((uint)(e.Tick - client.Clock.D), out MatchShotLine s)
+                && view.ShotLine(in s, out cam, out Vector3 along))
+            {
+                seen = true;
+                aim = along;
+                at = GodotSpace.ToUnity(s.At);
+            }
+            else if (Controls != null && Controls.ViewCamera != null)
+            {
+                seen = true;
+                cam = Controls.ViewCamera.transform.position;
+            }
+            at += Vector3.up * me.EyeHeight;
+            return seen ? cam + aim * Mathf.Max(Vector3.Dot(at - cam, aim), 0f) : at;
         }
 
         // Whether the line from `from` to `end` meets fighter `f` as it is drawn (BODY_M round its axis, feet to head; the

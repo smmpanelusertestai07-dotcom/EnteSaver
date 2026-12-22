@@ -5,7 +5,8 @@
 // YOUR STATE while its own newest tick is some ticks on (the way there and back): the recoil it predicts for that tick
 // must be what the room then says of it, to YOUR STATE's hundredth of a degree: up always, to the side (the room's own
 // random number) where no shot came in between. And the own fighter shows it: a shot's kick with the shot's own tick, a
-// correction without a jump.
+// correction without a jump. And the line of each shot the room fired (MatchPrediction.ShotAt) is kept with its input tick:
+// from where the room had the fighter just before it, along that tick's aim with the recoil that was on it.
 // [Category("Golden")]: it reads the goldens.
 using System;
 using System.Collections.Generic;
@@ -103,6 +104,150 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(shotIn, Is.GreaterThan(20), all);
             Assert.That(worstTold, Is.GreaterThan(10 * Most), "the prediction is what the view needs: " + all);
             Assert.That(stances, Is.EqualTo(7), "standing, crouched and lying");
+        }
+
+        /// Every shot the room fired in the ticks the phone is ahead by has its line kept with its own input tick, and no
+        /// other tick has one: the place and the recoil YOUR STATE told for the tick just before it, and the tick's own aim.
+        /// It is still there when the room has stepped the tick (its word of the shot comes with that).
+        [TestCase("ak")]
+        [TestCase("pistol")]
+        [TestCase("sg")]
+        [TestCase("sniper")]
+        public void EachShotsLineIsKeptWithItsInputTick(string gun)
+        {
+            Dictionary<string, object> run = null;
+            foreach (object r in MatchVectors.Arr(Root["runs"]))
+                if ((string)MatchVectors.Obj(r)["gun"] == gun) run = MatchVectors.Obj(r);
+            Assert.That(run, Is.Not.Null, "no run " + gun);
+            var fields = new Dictionary<string, int>(StringComparer.Ordinal);
+            List<object> names = MatchVectors.Arr(Root["me_fields"]);
+            for (int i = 0; i < names.Count; i++) fields[(string)names[i]] = 4 + i;
+            uint first = (uint)MatchVectors.L(run["first_seq"]);
+            List<object> ticks = MatchVectors.Arr(run["ticks"]);
+            var snaps = new List<List<object>>();
+            var told = new Dictionary<uint, MatchSelf>();       // YOUR STATE after each input tick that has one
+            var fired = new HashSet<uint>();                    // the input ticks the room's shots went on
+            foreach (object o in MatchVectors.Arr(run["snapshots"]))
+            {
+                List<object> s = MatchVectors.Arr(o);
+                snaps.Add(s);
+                MatchSelf me = SelfOf(s, fields);
+                uint ack = (uint)MatchVectors.L(s[2]);
+                told[ack] = me;
+                if (!double.IsNaN(me.SinceShotS)) fired.Add(ack - (uint)Math.Round(me.SinceShotS * 60));
+            }
+            var welcome = new MatchWelcome { Map = MatchProtocol.MapCargoCage, Speed = 100, Jump = 100, Hp = 200 };
+            var p = MatchPrediction.OnMap();
+            p.OnWelcome(in welcome);
+            var kept = new HashSet<uint>();
+            uint fed = first;
+            int lines = 0, held = 0, sideways = 0, later = 0;
+            double place = 0, up = 0, side = 0;
+            for (int k = 0; k + Ahead < snaps.Count; k++)
+            {
+                List<object> a = snaps[k], b = snaps[k + Ahead];
+                if (MatchVectors.L(a[1]) != (long)MatchPhase.Fight || MatchVectors.L(b[1]) != (long)MatchPhase.Fight) continue;
+                uint ackA = (uint)MatchVectors.L(a[2]), ackB = (uint)MatchVectors.L(b[2]);
+                for (; fed <= ackB; fed++) p.Sent(fed, TickOf((List<object>)ticks[(int)(fed - first)]));
+                MatchSelf me = told[ackA];
+                if (me.MovedByRoom || !me.Alive || ackB == ackA) continue;
+                p.OnSnapshot(in me, ackA, MatchPhase.Fight);
+                for (uint seq = Math.Max(first, ackA - 30); seq <= ackA; seq++)
+                {
+                    if (!kept.Contains(seq)) continue;
+                    later++;
+                    Assert.That(p.ShotAt(seq, out _), Is.True, "input tick " + seq + ", stepped by the room at " + ackA);
+                }
+                bool shot = false;
+                for (uint seq = ackA + 1; seq <= ackB; seq++)
+                {
+                    bool has = p.ShotAt(seq, out MatchShotLine line);
+                    Assert.That(has, Is.EqualTo(fired.Contains(seq)), "input tick " + seq + " after " + ackA);
+                    if (!has) continue;
+                    lines++;
+                    kept.Add(seq);
+                    MatchInputTick t = TickOf((List<object>)ticks[(int)(seq - first)]);
+                    Assert.That(line.Yaw, Is.EqualTo(MatchQuant.YawOf16(t.Yaw)));
+                    Assert.That(line.Pitch, Is.EqualTo(MatchQuant.PitchOf16(t.Pitch)));
+                    if (told.TryGetValue(seq - 1, out MatchSelf was))
+                    {
+                        held++;
+                        place = Math.Max(place, Math.Max(Math.Abs(line.At.x - was.X), Math.Max(Math.Abs(line.At.y - was.Y), Math.Abs(line.At.z - was.Z))));
+                        up = Math.Max(up, Math.Abs(line.RecoilPitchDeg - was.RecoilPitchDeg));
+                        if (!shot)
+                        {
+                            sideways++;
+                            side = Math.Max(side, Math.Abs(line.RecoilYawDeg - was.RecoilYawDeg));
+                        }
+                    }
+                    shot = true;
+                }
+            }
+            string all = string.Format(CultureInfo.InvariantCulture, "{0}: {1} lines of {2} shots, {3} against YOUR STATE before them: at most "
+                + "{4:0.0000} m, {5:0.0000} degrees up and {6:0.0000} to the side ({7} without a shot between) off", gun, lines, fired.Count, held, place, up, side, sideways);
+            TestContext.WriteLine(all);
+            Assert.That(lines, Is.GreaterThan(60), all);
+            Assert.That(held, Is.GreaterThanOrEqualTo(10), all);
+            Assert.That(sideways, Is.GreaterThanOrEqualTo(10), all);
+            Assert.That(later, Is.GreaterThan(60), all);
+            Assert.That(place, Is.LessThan(0.002), all);
+            Assert.That(up, Is.LessThan(Most), all);
+            Assert.That(side, Is.LessThan(Most), all);
+        }
+
+        /// A shot's line goes with its input tick: laid anew from where YOUR STATE puts the fighter, gone when the room lets no
+        /// shot go, when the ring gives the tick's place to a later one, and with a WELCOME.
+        [Test]
+        public void AShotsLineGoesWithItsInputTick()
+        {
+            var welcome = new MatchWelcome { Map = MatchProtocol.MapCargoCage, Speed = 100, Jump = 100, Hp = 200 };
+            var p = MatchPrediction.OnMap();
+            p.OnWelcome(in welcome);
+            var me = new MatchSelf {
+                X = -10, Y = 0.001, Z = 0, FloorNy = 1, Flags = (byte)(MeFlags.Alive | MeFlags.OnFloor), Hp = 200, SinceShotS = double.NaN,
+                Hand = MatchKit.Gun, Gun = 6, GunMag = 30, GunReserve = -1, SideMag = 12, SideReserve = -1, Partner = MatchProtocol.None,
+                RecoilPitchDeg = 1.5, RecoilYawDeg = -0.5,
+            };
+            var rest = new MatchInputTick { Hand = (byte)MatchKit.Gun };
+            var fire = new MatchInputTick { Hand = (byte)MatchKit.Gun, Buttons = MatchButtons.Fire, Yaw = 16384, Pitch = 3277 };
+            p.Sent(1, in rest);
+            Assert.That(p.OnSnapshot(in me, 1, MatchPhase.Fight), Is.True);
+            p.Sent(2, in fire);
+            p.Sent(3, in rest);
+            Assert.That(p.ShotAt(2, out MatchShotLine line), Is.True);
+            Assert.That(line.At.x, Is.EqualTo(-10f));
+            Assert.That(line.Yaw, Is.EqualTo(Math.PI / 2).Within(1e-9));
+            Assert.That(line.Pitch, Is.EqualTo(3277 * (Math.PI / 2) / 32767).Within(1e-9));
+            Assert.That(line.RecoilPitchDeg, Is.EqualTo(1.5), "before the shot's own kick");
+            Assert.That(line.RecoilYawDeg, Is.EqualTo(-0.5));
+            Assert.That(p.ShotAt(1, out _), Is.False);
+            Assert.That(p.ShotAt(3, out _), Is.False, "nothing went on that one");
+            Assert.That(p.ShotAt(4, out _), Is.False, "never sent");
+
+            me.X = -9;
+            p.OnSnapshot(in me, 1, MatchPhase.Fight);
+            Assert.That(p.ShotAt(2, out line), Is.True);
+            Assert.That(line.At.x, Is.EqualTo(-9f), "from where the room has him");
+            MatchSelf held = me;
+            held.Flags |= (byte)MeFlags.HoldFire;
+            p.OnSnapshot(in held, 1, MatchPhase.Fight);
+            Assert.That(p.ShotAt(2, out _), Is.False, "the room lets no shot go");
+            p.OnSnapshot(in me, 1, MatchPhase.Fight);
+            Assert.That(p.ShotAt(2, out _), Is.True);
+
+            for (uint seq = 4; seq < 2 + MatchPrediction.Kept; seq++) p.Sent(seq, in rest);
+            Assert.That(p.ShotAt(2, out _), Is.True, "the ring still has the tick");
+            p.Sent(2 + MatchPrediction.Kept, in rest);
+            Assert.That(p.ShotAt(2, out _), Is.False);
+            Assert.That(p.ShotAt(2 + MatchPrediction.Kept, out _), Is.False);
+
+            p.OnWelcome(in welcome);
+            p.Sent(1, in rest);
+            p.OnSnapshot(in me, 1, MatchPhase.Fight);
+            p.Sent(2, in fire);
+            Assert.That(p.ShotAt(2, out _), Is.True);
+            p.OnWelcome(in welcome);
+            Assert.That(p.ShotAt(2, out _), Is.False, "another socket's ticks");
         }
 
         /// The own fighter's recoil on the screen: a shot kicks with its own input tick, before the room can say so; what the
