@@ -109,7 +109,7 @@ namespace WolfArena.Game
 
         /// The graphics level and the VISUAL EFFECTS setting (full): lights on muzzle flashes and explosions from HIGH up
         /// and only with the effects on; particle bursts at half on LOW and at half again with the effects off (a burst
-        /// keeps 2 particles at least, so hits still spark).
+        /// keeps 2 particles at least, so hits still spark). Every match calls it (ArenaSetup.Apply).
         public static void Configure(int level, bool full)
         {
             LightsEnabled = level >= 2 && full;

@@ -15,7 +15,7 @@ namespace WolfArena.Game
     /// Begin: apply_graphics once, then on every Game.settings_changed, the menu's music out and the hall's sound in
     /// (Audio.stop_music, Audio.play_ambience("match_ambience", -16)). Apply is apply_graphics itself. Leave (the match's
     /// OnDestroy) takes it all back: the hall's sound out, the settings followed no more, the frame-rate governor gone, the
-    /// 3D scale the scene before drew with (each scene then sets its own as it opens).
+    /// 3D scale the scene before drew with (each scene then sets its own as it opens), the effects as they were.
     /// </summary>
     public sealed class ArenaSetup
     {
@@ -30,6 +30,7 @@ namespace WolfArena.Game
         GameState watched;                          // whose settings_changed the match follows
         (int level, bool effects)? on;              // _graphics_on: the graphics level and the visual effects last set up
         float scaleBefore = float.NaN;              // the 3D scale of the scene before (NaN: not changed yet)
+        (bool lights, double share)? effectsBefore; // Effects' lights and share of particles before the match
         bool begun;
 
         /// <summary>
@@ -76,9 +77,11 @@ namespace WolfArena.Game
         /// shadow map, the shadow atlas Godot sizes with directional_shadow_atlas_set_size), the level's 3D scale
         /// (Arena.LEVEL_SCALE_3D as the viewport's float, GraphicsLevels.Scale3D) handed to PerfGovernor.Attach, the sun's
         /// shadows from MEDIUM up (sun.shadow_enabled = g >= 1: soft, as the map makes them), `onLevel` (the outfits' glow:
-        /// set_glow(g >= 1)), then the map's quality (map.apply_quality: its look's level, the minor decoration, the small
-        /// props' shadows). The environment's glow (glow_enabled from MEDIUM up) is not drawn (MapLook: it needs a post
-        /// pass; deferred), nor a body's far LOD bias (update_detail: CharacterModel.Look.cs says why).
+        /// set_glow(g >= 1)), the effects (Effects.configure: lights on shots and blasts from HIGH up with VISUAL EFFECTS
+        /// on, half the sparks on LOW and half again with VISUAL EFFECTS off), then the map's quality (map.apply_quality:
+        /// its look's level, the minor decoration, the small props' shadows). The environment's glow (glow_enabled from
+        /// MEDIUM up) is not drawn (MapLook: it needs a post pass; deferred), nor a body's far LOD bias (update_detail:
+        /// CharacterModel.Look.cs says why).
         /// </summary>
         public void Apply()
         {
@@ -106,6 +109,8 @@ namespace WolfArena.Game
             if (map.Sun != null)
                 map.Sun.shadows = g >= 1 ? LightShadows.Soft : LightShadows.None;
             onLevel?.Invoke(g);
+            effectsBefore ??= (Effects.LightsEnabled, Effects.ParticleShare);
+            Effects.Configure(g, effects);
             map.ApplyQuality(g);
         }
 
@@ -129,6 +134,9 @@ namespace WolfArena.Game
             if (!float.IsNaN(scaleBefore))
                 GraphicsLevels.Scale3D = scaleBefore;
             scaleBefore = float.NaN;
+            if (effectsBefore.HasValue)
+                (Effects.LightsEnabled, Effects.ParticleShare) = effectsBefore.Value;
+            effectsBefore = null;
             on = null;
         }
 

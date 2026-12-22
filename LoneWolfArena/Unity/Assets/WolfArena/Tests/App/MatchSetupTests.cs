@@ -26,6 +26,8 @@ namespace WolfArena.App.Tests
         MatchSession session;
         int keepQuality;
         float keepScale;
+        bool keepLights;
+        double keepShare;
         Action<Component> keepWarmUp;
 
         [SetUp]
@@ -34,6 +36,10 @@ namespace WolfArena.App.Tests
             Services.Reset();
             keepQuality = QualitySettings.GetQualityLevel();
             keepScale = GraphicsLevels.Scale3D;
+            keepLights = Effects.LightsEnabled;
+            keepShare = Effects.ParticleShare;
+            Effects.LightsEnabled = true;                   // Effects' own start: every light, every particle
+            Effects.ParticleShare = 1.0;
             keepWarmUp = Arena.WarmUpEffects;
             Arena.WarmUpEffects = null;
             game = new GameState(new NetarenaHooksTests.MemoryStore(), new NetarenaHooksTests.StillClock(), null,
@@ -58,6 +64,8 @@ namespace WolfArena.App.Tests
                 UnityEngine.Object.DestroyImmediate(root);
             Arena.WarmUpEffects = keepWarmUp;
             Services.Reset();
+            Effects.LightsEnabled = keepLights;
+            Effects.ParticleShare = keepShare;
             GraphicsLevels.Scale3D = keepScale;
             if (QualitySettings.GetQualityLevel() != keepQuality)
                 QualitySettings.SetQualityLevel(keepQuality, true);
@@ -147,6 +155,29 @@ namespace WolfArena.App.Tests
                 lowest = Mathf.Min(lowest, GraphicsLevels.Scale3D);
             }
             Assert.That(lowest, Is.LessThan(0.85f), "fewer pixels on a slow phone");
+        }
+
+        [Test]
+        public void TheVisualEffectsSwitchAndLowsFewerSparksCountInTheMatch([Values] bool online)
+        {
+            GameObject match = Open(online);
+            Assert.That(Effects.LightsEnabled, Is.True, "HIGH with VISUAL EFFECTS on: lights on shots");
+            Assert.That(Effects.ParticleShare, Is.EqualTo(1.0), "every spark");
+            foreach ((long level, bool on, bool lights, double share) in new[]
+            {
+                (2L, false, false, 0.5), (3L, true, true, 1.0), (1L, true, false, 1.0), (0L, true, false, 0.5), (0L, false, false, 0.25),
+            })
+            {
+                game.Settings["graphics"] = level;
+                game.Settings["visual_effects"] = on;
+                game.EmitSettingsChanged();
+                string what = "graphics " + level.ToString(CultureInfo.InvariantCulture) + (on ? " with" : " without") + " VISUAL EFFECTS";
+                Assert.That(Effects.LightsEnabled, Is.EqualTo(lights), what + ": lights on shots");
+                Assert.That(Effects.ParticleShare, Is.EqualTo(share), what + ": the share of sparks");
+            }
+            UnityEngine.Object.DestroyImmediate(match);
+            Assert.That(Effects.LightsEnabled, Is.True, "left: as before the match");
+            Assert.That(Effects.ParticleShare, Is.EqualTo(1.0));
         }
 
         [Test]
