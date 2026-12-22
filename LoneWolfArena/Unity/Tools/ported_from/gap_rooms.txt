@@ -28,6 +28,9 @@ Where this port differs, and why:
     opens the room again. A SOLO room's player counts once it is in the room, not from the host's YES on (room_guest): its first
     word there says whether it plays this game or the Godot one, which has no way into a match server's match; a paid room's
     START moves no fee before (LobbyOnline.OtherApp).
+  WHO LEAVES AFTER START   a player who left, or was kicked, while the host's START waits for its players is waited for no more
+    (_multi_member_left: LEFT, "no wait for one that will not come"): the others' match starts once they are in, and with
+    nobody left on one side the START is over at once, with the words JOIN_TIMEOUT_MS brought before.
   THE HOST CLOSED ROOM   the host's phone closes its room as its own seat comes, often before the other phones have theirs:
     a player's phone holds that notice while its ticket runs, drops it as the match loads and says it only when none came.
     It asks for its seat at once then, and keeps the closed room's rules, its host's name and its own side for the match

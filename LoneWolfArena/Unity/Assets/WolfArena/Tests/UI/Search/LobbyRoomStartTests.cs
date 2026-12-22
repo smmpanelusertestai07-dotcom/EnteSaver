@@ -158,10 +158,10 @@ namespace WolfArena.UI.Tests
         }
 
         MemRelay relay;
-        MemRelay.Phone a, b;
+        MemRelay.Phone a, b, c;                              // (c: Third's, else null)
         RoomDesk desk;
-        FakeLobby lobbyA, lobbyB;
-        LobbyOnline onlineA, onlineB;
+        FakeLobby lobbyA, lobbyB, lobbyC;
+        LobbyOnline onlineA, onlineB, onlineC;
         UiFonts fonts;
         string id = "";                                      // the custom room's ID
         readonly List<string> ended = new List<string>();    // RoomTickets.Ended
@@ -185,14 +185,18 @@ namespace WolfArena.UI.Tests
             onlineB = new LobbyOnline(() => desk.NewSearch("B"), () => b.C);
             onlineA.Attach(lobbyA);
             onlineB.Attach(lobbyB);
+            c = null;
+            onlineC = null;
             CodeRelay.ResetForTests();
-            CodeRelay.ChallengeTaken += (c, who, name) => Assert.Fail("a room's START is no challenge");
-            CodeRelay.CodeHeard += (c, kind, code, from) =>
+            CodeRelay.ChallengeTaken += (cloud, who, name) => Assert.Fail("a room's START is no challenge");
+            CodeRelay.CodeHeard += (cloud, kind, code, from) =>
             {
                 if (!a.Stopped)
-                    onlineA.CodeHeard(c, kind, code, from);
+                    onlineA.CodeHeard(cloud, kind, code, from);
                 if (!b.Stopped)
-                    onlineB.CodeHeard(c, kind, code, from);
+                    onlineB.CodeHeard(cloud, kind, code, from);
+                if (c != null && !c.Stopped)
+                    onlineC.CodeHeard(cloud, kind, code, from);
             };
             ended.Clear();
             RoomTickets.Ended += (kind, why) => ended.Add(kind + ": " + why);
@@ -216,6 +220,8 @@ namespace WolfArena.UI.Tests
                 onlineA.Process(dt);
             if (!b.Stopped)
                 onlineB.Process(dt);
+            if (c != null && !c.Stopped)
+                onlineC.Process(dt);
             desk.Step(dt);
         }
 
@@ -245,6 +251,20 @@ namespace WolfArena.UI.Tests
             Until(() => b.C.JoinState == "in" && b.C.InRoom() && a.C.RoomStartWhy() == "" && b.C.Group.Get("members") is List<object> m && m.Count == 2,
                 "B in A's room", 12.0);
         }
+
+        /// THIRDC (C) comes into A's room too, on A's side (BLUE: B sits on the other one).
+        void Third()
+        {
+            MemRelay.Phone p = ChallengePhones.Third(relay, a, b);
+            lobbyC = new FakeLobby();
+            onlineC = new LobbyOnline(() => desk.NewSearch("C"), () => p.C);
+            onlineC.Attach(lobbyC);
+            c = p;
+            c.C.JoinRoom(id, "4321");
+            Until(() => c.C.JoinState == "in" && c.C.InRoom() && Members(a) == 3 && Members(c) == 3, "C in A's room", 12.0);
+        }
+
+        static int Members(MemRelay.Phone p) => p.C.Group.Get("members") is List<object> m ? m.Count : 0;
 
         void Start() => Assert.That(a.C.RoomStartWith(onlineA.TicketStart), Is.EqualTo(""), "the host's START");
 
@@ -389,7 +409,8 @@ namespace WolfArena.UI.Tests
             Frame();
             Assert.That(onlineB.RoomBusy(), Is.False);
             Run(0.1);
-            Assert.That(desk.Said[desk.Said.Count - 1], Is.EqualTo("B leave"), "its place on the match server is given up");
+            Assert.That(desk.Said.FindAll(s => s.EndsWith("leave", StringComparison.Ordinal)), Is.EqualTo(new[] { "B leave", "A leave" }),
+                "its place on the match server is given up, then the host's room: nobody else is there");
             Until(() => lobbyA.Dialogs.Modal != null || lobbyA.Loads.Count > 0, "the host hears that nobody is there", RoomTicket.JOIN_S + 5.0);
             Assert.That(Notice(lobbyA), Is.EqualTo("CANNOT START: BOTH TEAMS NEED A PLAYER"));
             Run(4.0);
@@ -397,6 +418,94 @@ namespace WolfArena.UI.Tests
             Assert.That(Notice(lobbyB) + b.C.RoomNotice, Is.EqualTo(""), "it left by itself: nothing to say");
             Assert.That(a.C.RoomStarting(), Is.False);
             Assert.That(a.C.InRoom(), Is.True, "the room is still open");
+        }
+
+        [TestCase(1, false)]
+        [TestCase(1, true)]
+        [TestCase(2, false)]
+        [TestCase(2, true)]
+        public void TheOnlyOtherPlayerIsGoneAfterTheStart_TheHostHearsItAtOnce(long size, bool kicked)
+        {
+            // (_multi_member_left with everyone gone: the match is over then, not JOIN_TIMEOUT_MS later)
+            Room(size);
+            Start();
+            BIn();
+            if (kicked)
+                a.C.KickFromGroup(b.Id);
+            else
+                b.C.LeaveJoin();
+            Until(() => lobbyA.Dialogs.Modal != null, "the host hears that nobody is there", 1.0);
+            string why = size == 1 ? "JOINB could not be reached: the duel did not start." : "BOTH TEAMS NEED A PLAYER";
+            Assert.That(Notice(lobbyA), Is.EqualTo((size == 1 ? "DUEL CANCELLED: " : "CANNOT START: ") + why));
+            Assert.That(ended, Does.Contain("room: " + why), "START is given back");
+            Run(4.0);
+            Assert.That(lobbyA.Loads.Count + lobbyB.Loads.Count, Is.EqualTo(0));
+            Assert.That(a.C.RoomStarting(), Is.False);
+            Assert.That(a.C.InRoom(), Is.True, "the room is still open");
+        }
+
+        [Test]
+        public void OneSideIsLeftAfterTheStart_TheHostHearsItAtOnce()
+        {
+            Room(2);
+            Third();
+            Start();
+            BIn();
+            b.C.LeaveJoin();
+            Until(() => lobbyA.Dialogs.Modal != null, "nobody is left to play against", 1.0);
+            Assert.That(Notice(lobbyA), Is.EqualTo("CANNOT START: BOTH TEAMS NEED A PLAYER"));
+            Until(() => !onlineC.RoomBusy(), "C's ticket ends with the owner's room");
+            Assert.That(c.C.RoomStarting(), Is.False, "C waits for the host's next START");
+            Assert.That(Notice(lobbyC) + c.C.RoomNotice, Is.EqualTo(""));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OneOfThreeIsGoneAfterTheStart_TheOthersMatchDoesNotWaitForIt(bool kicked)
+        {
+            // (_multi_member_left: "no wait for one that will not come")
+            Room(2);
+            Third();
+            Start();
+            BIn();
+            if (kicked)
+                a.C.KickFromGroup(c.Id);
+            else
+                c.C.LeaveJoin();
+            Until(() => lobbyA.Loads.Count > 0 && lobbyB.Loads.Count > 0, "the match of the two who stayed", 8.0);
+            Run(2.0);
+            Assert.That(lobbyC.Loads, Is.Empty);
+            NobodyReadsAnything();
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        public void AFrameOfTheHostsWaitForItsPlayersAllocatesNothing(long size)
+        {
+            Room(size);
+            b.Stopped = true;                                   // (B asks for nothing meanwhile)
+            Start();
+            Until(() => onlineA.Room.Code.Length != 0, "the match server's room");
+            Run(0.2);
+            QuietFrame.AllocatesNothing(() => onlineA.Process(0.0), "the host's wait");
+            Assert.That(onlineA.RoomBusy(), Is.True, "it still waits");
+        }
+
+        [Test]
+        public void OneOfThreeIsGoneAndAnotherIsAway_TheMatchWaitsForTheOneAway()
+        {
+            Room(2);
+            Third();
+            b.Stopped = true;                                   // (the app in the background: none of its frames run)
+            Start();
+            Until(() => onlineC.RoomBusy(), "the room's code reaches C");
+            c.C.LeaveJoin();
+            Run(9.0);
+            Assert.That(lobbyA.Loads, Is.Empty, "the host waits for B (JOIN_S)");
+            Assert.That(Notice(lobbyA), Is.EqualTo(""));
+            b.Stopped = false;
+            Until(() => lobbyA.Loads.Count > 0 && lobbyB.Loads.Count > 0, "both load the match");
+            Assert.That(lobbyC.Loads, Is.Empty);
         }
 
         [Test]

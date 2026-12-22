@@ -259,6 +259,32 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void APlayerWhoLeftTheRoomIsNeitherWaitedForNorCounted()
+        {
+            cloud = NewCloud();
+            Group(cloud, "a", 2, 0, 0, 1, 1);
+            cloud.RoomCode = "777777";
+            online.Attach(lobby);
+            Assert.That(online.TicketStart(), Is.EqualTo(""));
+            RoomAnswer(CODE, true, 0);
+            online.Process(0.0);
+            Run(1, CODE, 0, 0, 1);
+            online.Process(0.1);
+            RoomTicket t = online.Room;
+            Assert.That((t.Present, t.Expected), Is.EqualTo((3, 4)));
+            t.Await(1, 2);                          // one of the three that are in leaves; the match server has it a moment longer
+            Assert.That(t.Expected, Is.EqualTo(3));
+            online.Process(0.1);
+            Assert.That(StartAsked(), Is.False, "three there, but one of them left: the fourth is still waited for");
+            Run(8, CODE, 0, 1);
+            Assert.That(StartAsked(), Is.False);
+            t.Await(1, 2);                          // (each frame says the same)
+            Run(1, CODE, 0, 1, 1);
+            online.Process(0.1);
+            Assert.That(StartAsked(), Is.True, "all who stayed are in");
+        }
+
+        [Test]
         public void ARoomWithASideEmptyAtJoinSCannotStart()
         {
             cloud = NewCloud();
