@@ -56,6 +56,8 @@ export async function provider({ bearer = 'the-word-of-nobody', machines = [mach
 
   // which parts wait for which (compose.yaml: each waits for what it needs by itself)
   const NEEDS = { code: [], npm: ['code'], world: ['code', 'npm'], match: ['code', 'npm'], front: ['code'], check: ['code', 'npm', 'world', 'match', 'front'] };
+  // what Node writes when a program ends at its start: the reason, then where it was
+  const NODE_ENDS = (name) => [`${name}: a file of this commit does not load`, ...Array.from({ length: 9 }, (_, i) => `    at step${i} (node:internal/modules/x:${i}:1)`), '', 'Node.js v22.24.0'];
   // the containers of our compose text, some seconds after the deploy
   const containersOf = (p) => everyOf(p).filter((c) => !(faults.hides && c.state === 'exited'));
   const everyOf = (p) => (faults.empty ? [] : [['code', 20], ['npm', 60], ['world', 75], ['match', 70], ['front', 15], ['check', faults.late ?? 110]].map(([service, s], i) => {
@@ -77,8 +79,8 @@ export async function provider({ bearer = 'the-word-of-nobody', machines = [mach
     const lines = {
       code: [faults.stuck === 'code' ? 'fatal: remote error: upload-pack: not our ref' : 'code: the commit is in place'],
       npm: [faults.stuck === 'npm' ? 'npm error network request to the registry failed' : 'npm: the packages are in place'],
-      world: [faults.stuck === 'world' ? 'world: a file of this commit does not load' : `world: ready: money off, database of ${p.born} UTC (20 migrations, 0 new), ${p.accounts} accounts, 3 matches`],
-      match: faults.stuck === 'match' ? ['match: a file of this commit does not load'] : [],
+      world: [...faults.stuck === 'world' ? NODE_ENDS('world') : [`world: ready: money off, database of ${p.born} UTC (20 migrations, 0 new), ${p.accounts} accounts, 3 matches`]],
+      match: faults.stuck === 'match' ? NODE_ENDS('match') : [],
       // (a program that says too much: the tool still shows none of it)
       front: [`an error about ${m.hostname} at 192.0.2.15 and ${gate}`],
       // (its last line comes when it ends)

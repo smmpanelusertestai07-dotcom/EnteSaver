@@ -441,7 +441,7 @@ export async function run(argv, {
         if (!x || good(x)) failing.delete(p);
         else if ((x.state === 'restarting' || endedWith(x) > 0) && !failing.has(p)) failing.set(p, now());
         if (now() - failing.get(p) > STUCK_MS) {
-          printLog(await logsOf(m), p, 5);
+          printLog(await logsOf(m), p, 20);         // (what Node says when it ends is a dozen lines, the reason first)
           throw new Stop(`${p} ${STUCK[p]} The machine goes on trying by itself (status shows it)${back}`);
         }
       }
