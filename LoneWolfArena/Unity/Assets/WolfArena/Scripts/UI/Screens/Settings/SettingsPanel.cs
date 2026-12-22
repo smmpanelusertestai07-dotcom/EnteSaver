@@ -918,7 +918,7 @@ namespace WolfArena.UI
             float x = w <= size.x ? Mathf.Floor((size.x - w) / 2f) : 0f;
             float ppp = b.scaledPixelsPerPoint > 0f ? b.scaledPixelsPerPoint : 1f;
             var top = new Vector2(x, tile.y + 21f - UiKit.Ascent("semi", fs));
-            mgc.DrawText(Canvas2D.Escape(caption), top, Mathf.Round(fs * ppp), b.ButtonPressed ? UiKit.ACCENT : UiKit.TEXT, font);
+            Canvas2D.DrawText(mgc, Canvas2D.Escape(caption), top, Mathf.Round(fs * ppp), b.ButtonPressed ? UiKit.ACCENT : UiKit.TEXT, font);
         }
 
         // ---------------------------------------------------------------- DISPLAY
