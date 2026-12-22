@@ -25,7 +25,7 @@ const guid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 export const SUB = guid(1);
 export const TENANT = guid(2);
 export const APP = guid(3);
-export const SECRET = 'not~a.real_secret-1';
+export const WORD = 'not~a.real_secret-1';
 export const IP = '192.0.2.44';
 
 const CODES = {
@@ -250,7 +250,7 @@ esac`);
     if (u.pathname === `/${TENANT}/oauth2/v2.0/token`) {
       const form = Object.fromEntries(new URLSearchParams(text));
       calls.push({ method: 'LOGIN', path: u.pathname, authorization, form });
-      const known = authorization === `Basic ${Buffer.from(`${encodeURIComponent(APP)}:${encodeURIComponent(SECRET)}`).toString('base64')}` || proxy;
+      const known = authorization === `Basic ${Buffer.from(`${encodeURIComponent(APP)}:${encodeURIComponent(WORD)}`).toString('base64')}` || proxy;
       const code = faults.login ?? (known ? null : 7000215);
       if (code) return say({ status: 401, body: { error: 'invalid_client', error_description: `AADSTS${code}: words with an id in them, '${APP}'. Trace ID: ${guid(9)}`, error_codes: [code], trace_id: guid(9), correlation_id: guid(8) } });
       const token = `eyJ0.${Buffer.from(`token ${n += 1}`).toString('base64url')}.sig`;

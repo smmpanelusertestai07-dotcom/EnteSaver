@@ -13,7 +13,7 @@ import { gunzipSync } from 'node:zlib';
 import { FIRST, SCRIPTS, SIZES, callsOf, placesOf, run, stateOf, wrongOf } from '../azure.mjs';
 import { setupText } from '../cloudinit.mjs';
 import { clientOf, misfit } from '../machine.mjs';
-import { APP, IP, SECRET, SUB, TENANT, azure } from './azure-provider.mjs';
+import { APP, IP, WORD, SUB, TENANT, azure } from './azure-provider.mjs';
 
 const COMPOSE = readFileSync(fileURLToPath(new URL('../compose.yaml', import.meta.url)), 'utf8');
 const COMMIT = 'c0ffee'.padEnd(40, '0');
@@ -30,7 +30,7 @@ const git = (args) => {
 };
 
 /** The tool at a stand-in: tool(argv) runs it once and gives {code, text, kept}. */
-async function desk(t, options = {}, { outside = () => true, env = { AZURE_CLIENT_ID: APP, AZURE_CLIENT_SECRET: SECRET } } = {}) {
+async function desk(t, options = {}, { outside = () => true, env = { AZURE_CLIENT_ID: APP, AZURE_CLIENT_SECRET: WORD } } = {}) {
   const p = await azure(options);
   const dir = mkdtempSync(join(tmpdir(), 'wa-world-azure-'));
   t.after(() => {
@@ -58,7 +58,7 @@ async function desk(t, options = {}, { outside = () => true, env = { AZURE_CLIEN
     // whatever happens: never a token, the secret or the gate, neither shown nor sent
     const gate = p.vm()?.machine ? p.env('GATE') : undefined;
     const sent = JSON.stringify(p.calls.map((c) => [c.path, c.query, c.body]));
-    for (const s of [SECRET, ...p.tokens.keys(), kept?.gate, gate, 'his-own-key'].filter((x) => typeof x === 'string')) {
+    for (const s of [WORD, ...p.tokens.keys(), kept?.gate, gate, 'his-own-key'].filter((x) => typeof x === 'string')) {
       assert.ok(!text.includes(s), text);
       assert.ok(!sent.includes(s), 'sent');
     }
@@ -214,7 +214,7 @@ test('up: the firewall first, the machine as it should be, its own gate, and the
   assert.match(r.text, /THE WORLD IS UP/);
   // the login is a Basic header and not a word in the text (only the application's id is)
   const login = d.calls.find((c) => c.method === 'LOGIN');
-  assert.equal(login.authorization, `Basic ${Buffer.from(`${APP}:${encodeURIComponent(SECRET)}`).toString('base64')}`);
+  assert.equal(login.authorization, `Basic ${Buffer.from(`${APP}:${encodeURIComponent(WORD)}`).toString('base64')}`);
   assert.deepEqual(login.form, { grant_type: 'client_credentials', scope: 'https://management.azure.com/.default', client_id: APP });
   // the machine made its gate, and it came here sealed: into a file for this user only
   assert.match(d.env('GATE'), /^[a-z0-9]{32}$/);
@@ -390,7 +390,7 @@ test('only where its own machine is the only one, in its own region, in a group 
   for (const [subscriptions, words] of [[[], /sees no subscription/], [[s(SUB, 'Disabled')], /subscription is "Disabled"/], [[s(SUB), s(TENANT)], /sees 2 subscriptions/]]) {
     assert.match((await (await desk(t, { subscriptions })).tool('status')).text, words);
   }
-  const two = await desk(t, { subscriptions: [s(TENANT), s(SUB)] }, { env: { AZURE_CLIENT_ID: APP, AZURE_CLIENT_SECRET: SECRET, AZURE_SUBSCRIPTION_ID: SUB } });
+  const two = await desk(t, { subscriptions: [s(TENANT), s(SUB)] }, { env: { AZURE_CLIENT_ID: APP, AZURE_CLIENT_SECRET: WORD, AZURE_SUBSCRIPTION_ID: SUB } });
   assert.equal((await two.tool('plan', 'main')).code, 0);
 });
 

@@ -49,9 +49,9 @@ export function misfit(value, shape, at = 'body') {
  */
 export function clientOf({ api, calls, headers, tell = () => {}, leaks = () => '', sleep, now = Date.now, wrong = () => null }) {
   return async (method, path, body) => {
-    const call = calls.find((c) => c[0] === method && c[1].test(path));
-    if (!call) throw new Stop(`refused here, nothing was sent: ${method} ${path} is not one of the calls this tool may make`);
-    const no = call[2] === undefined ? (body === undefined ? '' : 'body') : misfit(body, call[2]);
+    const fit = calls.filter((c) => c[0] === method && c[1].test(path)).map((c) => (c[2] === undefined ? (body === undefined ? '' : 'body') : misfit(body, c[2])));
+    if (!fit.length) throw new Stop(`refused here, nothing was sent: ${method} ${path} is not one of the calls this tool may make`);
+    const no = fit.includes('') ? '' : fit[0];
     if (no) throw new Stop(`refused here, nothing was sent: ${method} ${path} with something at ${no} that this tool may not send`);
     const text = body === undefined ? undefined : JSON.stringify(body);
     if (text && leaks(text)) throw new Stop(`refused here, nothing was sent: ${method} ${path} with ${leaks(text)} in it`);
