@@ -3,13 +3,13 @@
 // how they were called. No network, no Docker, nothing outside that folder.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { after, test } from 'node:test';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { DOCKER_KEY, LIMITS, packed, startUp } from '../cloudinit.mjs';
+import { DOCKER_KEY, LIMITS, STATE, packed, setupText, startUp } from '../cloudinit.mjs';
+import { filesOf, folder, machineOf } from './folder.mjs';
 
 const COMPOSE = readFileSync(fileURLToPath(new URL('../compose.yaml', import.meta.url)), 'utf8');
 const COMMIT = 'a'.repeat(40);
@@ -17,73 +17,6 @@ const GATE = 'gate0'.repeat(6);
 const REPO = 'https://github.com/someone/something.git';
 const AZURE = { provider: 'azure', compose: COMPOSE, vars: { HOST: 'machine.example.test', COMMIT, REPO } };
 const LINODE = { provider: 'linode', compose: COMPOSE, vars: { GATE, COMMIT, REPO } };
-
-const dirs = [];
-after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const folder = () => {
-  dirs.push(mkdtempSync(join(tmpdir(), 'startup-')));
-  return dirs.at(-1);
-};
-
-/** The files of a start-up text, read as cloud-init reads this one shape of it. */
-function filesOf(text) {
-  const files = {};
-  for (const block of text.slice(text.indexOf('write_files:')).split(/^- path: /m).slice(1)) {
-    const lines = block.split('\n');
-    const f = { mode: /^ {2}permissions: "(\d+)"$/m.exec(block)?.[1] };
-    const one = /^ {2}content: ([A-Za-z0-9+/=]{20,})$/m.exec(block);
-    if (one) f.content = /^ {2}encoding: gz\+b64$/m.test(block) ? gunzipSync(Buffer.from(one[1], 'base64')).toString() : null;
-    else {
-      const from = lines.indexOf('  content: |') + 1;
-      const rest = lines.slice(from);
-      const to = rest.findIndex((l) => l !== '' && !l.startsWith('    '));
-      f.content = `${rest.slice(0, to < 0 ? undefined : to).map((l) => l.slice(4)).join('\n').replace(/\n+$/, '')}\n`;
-    }
-    files[lines[0].trim()] = f;
-  }
-  return files;
-}
-
-/** A machine that is a folder: the text's files in it, and programs that only write down what they were asked. */
-function machineOf(text, { memory = 4000000, key = DOCKER_KEY, docker = false } = {}) {
-  const root = folder();
-  const bin = join(root, 'bin');
-  mkdirSync(bin);
-  const calls = join(root, 'calls');
-  writeFileSync(calls, '');
-  const stub = (name, body) => {
-    writeFileSync(join(bin, name), `#!/bin/bash\necho "${name} $*" >>'${calls}'\n${body}\n`);
-    chmodSync(join(bin, name), 0o755);
-  };
-  stub('systemctl', '');
-  stub('apt-get', `case "$*" in *install*) touch '${root}/docker.there';; esac`);
-  stub('curl', `while [ $# -gt 0 ]; do [ "$1" != -o ] || echo a key >"$2"; shift; done\ncat '${root}/answer' 2>/dev/null || true`);
-  stub('gpg', `for k in ${key}; do printf 'pub:-:4096:1:8D81803C0EBFCD88:1487788586:::-:::scESCA::::::23::0:\\nfpr:::::::::%s:\\nsub:-:4096:1:7EA0A9C3F273FCD8:1487788586::::::s::::::23:\\nfpr:::::::::D3306A018370199E527AE7997EA0A9C3F273FCD8:\\n' $k; done`);
-  stub('docker', `[ -e '${root}/docker.there' ]`);
-  stub('iptables', `[ "$1" != -C ] || grep -qxF -- "\${*:2}" '${root}/rules' 2>/dev/null || exit 1\n[ "$1" != -I ] || echo "\${*:2}" >>'${root}/rules'`);
-  for (const name of ['fallocate', 'mkswap', 'swapon', 'swapoff', 'sysctl']) stub(name, name === 'fallocate' ? 'touch "${@: -1}"' : '');
-  if (docker) writeFileSync(join(root, 'docker.there'), '');
-  mkdirSync(join(root, 'proc'));
-  mkdirSync(join(root, 'etc'));
-  writeFileSync(join(root, 'etc/fstab'), 'LABEL=cloudimg-rootfs / ext4 defaults 0 1\n');
-  writeFileSync(join(root, 'proc/meminfo'), `MemTotal:       ${memory} kB\n`);
-  const files = filesOf(text);
-  for (const [path, f] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), f.content);
-    chmodSync(join(root, path), parseInt(f.mode, 8));
-  }
-  return {
-    root,
-    read: (path) => readFileSync(join(root, path), 'utf8'),
-    mode: (path) => (statSync(join(root, path)).mode & 0o777).toString(8),
-    run: (path = '/opt/world/setup.sh', env = {}) => {
-      writeFileSync(calls, '');
-      const r = spawnSync('bash', [join(root, path)], { encoding: 'utf8', env: { PATH: `${bin}:/usr/bin:/bin`, ROOT: root, ...env } });
-      return { code: r.status, said: `${r.stdout}${r.stderr}`, calls: readFileSync(calls, 'utf8').split('\n').filter(Boolean).map((l) => l.replaceAll(root, '')) };
-    },
-  };
-}
 
 test('both providers\' limits hold, and nothing secret is in the text of Azure', () => {
   for (const o of [AZURE, LINODE]) {
@@ -111,6 +44,7 @@ test('the files: the kit\'s own compose text, and the variables for root only', 
   assert.equal(files['/opt/world/world.env'].content, `HOST=machine.example.test\nCOMMIT=${COMMIT}\nREPO=${REPO}\n`);
   assert.equal(files['/opt/world/world.env'].mode, '0600');
   assert.equal(files['/opt/world/setup.sh'].mode, '0700');
+  assert.equal(files['/opt/world/setup.sh'].content, setupText('azure'), 'the text an update brings is the same one');
   assert.match(files['/etc/systemd/system/world.service'].content, /Restart=on-failure/);
   assert.equal(files['/opt/world/follow.sh'], undefined);
   const mail = filesOf(startUp({ ...AZURE, vars: { ...AZURE.vars, MAIL: 'someone@example.test' } }));
@@ -136,7 +70,7 @@ test('the first start: Docker with its key looked at, updates at night, the gate
   const m = machineOf(startUp(AZURE));
   const r = m.run();
   assert.equal(r.code, 0, r.said);
-  assert.equal(m.read('/opt/world/state'), `done ${COMMIT}\n`);
+  assert.equal(m.read(STATE), `done ${COMMIT}\n`);
   const at = (re) => r.calls.findIndex((c) => re.test(c));
   assert.ok(at(/^gpg .*--show-keys/) >= 0 && at(/^gpg/) < at(/^apt-get .*install/), 'the key first');
   assert.match(r.calls[at(/^apt-get .*install/)], /docker-ce .*docker-compose-plugin.*chrony.*unattended-upgrades/);
@@ -150,6 +84,8 @@ test('the first start: Docker with its key looked at, updates at night, the gate
   for (const t of ['apt-daily', 'apt-daily-upgrade']) assert.match(m.read(`/etc/systemd/system/${t}.timer.d/world.conf`), /^OnCalendar=\nOnCalendar=\*-\*-\* 2[01]:\d\d:00 UTC$/m);
   const env = m.read('/opt/world/world.env');
   assert.match(env, /^GATE=[a-z0-9]{32}$/m);
+  assert.equal(m.read('/opt/world/near.yaml'), 'services: { check: { extra_hosts: ["machine.example.test:host-gateway"] } }\n');
+  assert.ok(r.calls.some((c) => / -f compose\.yaml -f near\.yaml up -d /.test(c)));
   assert.equal(m.mode('/opt/world/world.env'), '600');
   assert.equal(m.mode('/opt/world'), '700');
   assert.ok(!r.said.includes(/^GATE=(.*)$/m.exec(env)[1]), 'the gate is never said');
@@ -161,7 +97,7 @@ test('the first start: Docker with its key looked at, updates at night, the gate
 test('again: nothing is installed, made or changed a second time', () => {
   const m = machineOf(startUp(AZURE));
   m.run();
-  const files = ['/opt/world/world.env', '/etc/docker/daemon.json', '/etc/apt/apt.conf.d/52world', '/rules', '/opt/world/state'];
+  const files = ['/opt/world/world.env', '/etc/docker/daemon.json', '/etc/apt/apt.conf.d/52world', '/rules', STATE];
   const before = files.map((f) => m.read(f));
   const r = m.run();
   assert.equal(r.code, 0, r.said);
@@ -177,7 +113,7 @@ test('another key than Docker\'s, or one more beside it: nothing is installed, a
     const r = m.run();
     assert.notEqual(r.code, 0);
     assert.ok(!r.calls.some((c) => c.startsWith('apt-get')), r.calls.join('\n'));
-    assert.match(m.read('/opt/world/state'), /^FAILED at: .*key/);
+    assert.match(m.read(STATE), /^FAILED at: .*key/);
     assert.ok(!existsSync(join(m.root, 'etc/apt/keyrings/docker.asc')), 'and it does not stay');
   }
 });
@@ -196,11 +132,11 @@ test('a step that fails leaves its name in the state, and the next run goes on',
   const m = machineOf(startUp(AZURE));
   writeFileSync(join(m.root, 'bin/apt-get'), '#!/bin/bash\nexit 100\n');
   assert.notEqual(m.run().code, 0);
-  assert.match(m.read('/opt/world/state'), /^FAILED at: .*Docker/);
+  assert.match(m.read(STATE), /^FAILED at: .*Docker/);
   writeFileSync(join(m.root, 'bin/apt-get'), `#!/bin/bash\ntouch '${m.root}/docker.there'\n`);
   const r = m.run();
   assert.equal(r.code, 0);
-  assert.match(m.read('/opt/world/state'), /^done /);
+  assert.match(m.read(STATE), /^done /);
   assert.ok(r.calls.includes('systemctl restart apt-daily.timer apt-daily-upgrade.timer'), 'what the first run wrote is taken up now');
   assert.ok(r.calls.includes('systemctl enable --now chrony unattended-upgrades docker'));
 });
@@ -209,7 +145,7 @@ test('a swap file that was begun is made again, and only then written down', () 
   const m = machineOf(startUp(AZURE), { memory: 1900000 });
   writeFileSync(join(m.root, 'bin/mkswap'), '#!/bin/bash\nexit 1\n');
   assert.notEqual(m.run().code, 0);
-  assert.match(m.read('/opt/world/state'), /^FAILED at: 4 /);
+  assert.match(m.read(STATE), /^FAILED at: 4 /);
   assert.doesNotMatch(m.read('/etc/fstab'), /swapfile/);
   writeFileSync(join(m.root, 'bin/mkswap'), '#!/bin/bash\n');
   assert.equal(m.run().code, 0);

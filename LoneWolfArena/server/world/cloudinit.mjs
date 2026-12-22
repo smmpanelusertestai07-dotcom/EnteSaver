@@ -11,9 +11,10 @@
 // azure.mjs asks for it later, sealed.
 //
 // What the machine keeps is in one folder (HOME), for root only: compose.yaml and world.env (the
-// variables), setup.sh, which runs at every start and again after an update and leaves alone what is as
-// it should be, and state, one line that says where setup.sh is: "3 Docker ...", "done <commit>" or
-// "FAILED at: 3 Docker ..." (systemd then tries again after half a minute).
+// variables) and setup.sh, which runs at every start and again after an update and leaves alone what is
+// as it should be. The file STATE, one line, says where setup.sh is: "3 Docker ...", "done <commit>" or
+// "FAILED at: 3 Docker ..." (systemd then tries again after half a minute). It is gone after a restart,
+// so an old "done" is never taken for a new one.
 //
 // Docker comes from Docker's own archive and not from Ubuntu's: Ubuntu keeps its docker.io in "universe",
 // which its promise of security updates leaves out without a subscription (22 Dec 2026: seven months old,
@@ -24,6 +25,7 @@
 import { gzipSync } from 'node:zlib';
 
 export const HOME = '/opt/world';
+export const STATE = '/run/world.state';
 /** How many bytes a provider takes, before base64 (Azure's customData; Linode's metadata.user_data). */
 export const LIMITS = { azure: 65535, linode: 16384 };
 /** The fingerprint of Docker's signing key for its packages (docs.docker.com/engine/install/ubuntu). */
@@ -57,6 +59,15 @@ if ! grep -q '^HOST=' world.env; then
   echo "HOST=$(echo "$A" | tr . -).ip.linodeusercontent.com" >>world.env
 fi`;
 
+// Azure turns the public address into a private one outside of the machine, and whether a machine reaches
+// itself that way is written nowhere. So its own check asks for the public name, with the certificate and
+// all, but at the machine's own door. (That the name leads here from outside, the authority has looked at
+// before it gave the certificate, and the check from outside looks again.)
+const NEAR = `
+printf 'services: { check: { extra_hosts: ["%s:host-gateway"] } }\\n' "$(sed -n 's/^HOST=//p' world.env)" >near.yaml`;
+
+/** setup.sh for one provider, whole. */
+export const setupText = (provider) => setup(provider === 'linode');
 const setup = (linode) => `#!/bin/bash
 # THE MACHINE of a test world (made by world/cloudinit.mjs). Safe to run again at any time.
 set -euo pipefail
@@ -64,8 +75,9 @@ umask 022
 R=\${ROOT:-} # (a test's own folder; nothing on a machine)
 W=$R${HOME}
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
-step() { echo "$*" >"$W/state"; }
-trap 'c=$?; [ $c = 0 ] || step "FAILED at: $(cat "$W/state")"' EXIT
+S=$R${STATE}
+step() { echo "$*" >"$S"; }
+trap 'c=$?; [ $c = 0 ] || step "FAILED at: $(cat "$S")"' EXIT
 put() { # <file>: takes what comes in, if it is not there already (the file new: something was)
   local text; text=$(cat)
   [ "$(cat "$R$1" 2>/dev/null)" != "$text" ] || return 0
@@ -122,6 +134,7 @@ Components: stable
 Signed-By: $K
 E
   step '3 Docker, its packages'
+  dpkg --configure -a # (an install that a restart cut off)
   apt-get -q -o Acquire::Retries=5 update
   apt-get -q -y -o Acquire::Retries=5 -o DPkg::Lock::Timeout=600 --no-install-recommends install \\
     docker-ce docker-ce-cli containerd.io docker-compose-plugin chrony unattended-upgrades${linode ? ' git' : ''}
@@ -157,10 +170,10 @@ chmod 600 world.env
 if ! grep -q '^GATE=' world.env; then
   step '6 the gate'
   echo "GATE=$(head -c 4096 /dev/urandom | LC_ALL=C tr -dc a-z0-9 | head -c 32)" >>world.env
-fi${linode ? OWN_NAME : ''}
+fi${linode ? OWN_NAME : NEAR}
 
 step '7 the images'
-world() { docker compose -p wolf-world --env-file world.env -f compose.yaml "$@"; }
+world() { docker compose -p wolf-world --env-file world.env -f compose.yaml${linode ? '' : ' -f near.yaml'} "$@"; }
 world pull -q --policy missing
 step '8 the world'
 world up -d --remove-orphans
