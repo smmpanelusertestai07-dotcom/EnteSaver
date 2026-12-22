@@ -29,6 +29,7 @@ namespace WolfArena.UI.Tests
 
         readonly UiFonts fonts = new UiFonts();
         readonly List<RoomsScreen> pages = new List<RoomsScreen>();
+        readonly List<GodotWindow> windows = new List<GodotWindow>();
 
         public RoomPhones()
         {
@@ -39,13 +40,18 @@ namespace WolfArena.UI.Tests
             Services.Register<IUiFonts>(fonts);
             Services.Register<IAudio>(new FakeAudio());
             Services.Register<IClock>(Relay.Clock);
+            Services.Register<IFileStore>(new FakeFiles());         // (the chats: NetChat keeps one store for the whole process)
             Services.Register(A.Game);
+            NetChat.ResetForTest();
         }
 
         public void Dispose()
         {
             foreach (RoomsScreen s in pages)
                 s.Drop();
+            foreach (GodotWindow w in windows)
+                w.Dispose();
+            NetChat.ResetForTest();
             ChallengePhones.Forget();
             RoomsHooks.ResetForTests();
             Services.Reset();
@@ -63,12 +69,34 @@ namespace WolfArena.UI.Tests
             p.Game.Profile["xp"] = (level - 1) * GameState.XP_PER_LEVEL;
         }
 
-        /// A opens a PRIVATE room of `size` with a password and B joins it by its ID.
-        public void OpenRoom(long size)
+        /// A opens a PRIVATE room of `size` with a password; nobody has joined it.
+        public void OpenAlone(long size)
         {
             Code = A.C.OpenRoom(PIN, new GDict(), "", size, false);
             Run(0.2);
+        }
+
+        /// A opens a PRIVATE room of `size` with a password and B joins it by its ID.
+        public void OpenRoom(long size)
+        {
+            OpenAlone(size);
             Join(B, 2);
+        }
+
+        /// Two phones that are each other's friends.
+        internal static void Friends(MemRelay.Phone p, MemRelay.Phone q)
+        {
+            p.Game.AddFriend(q.Id, GV.Str(q.Game.Profile["name"]));
+            q.Game.AddFriend(p.Id, GV.Str(p.Game.Profile["name"]));
+        }
+
+        /// A window of `w` x `h` (a phone's screen on the game's canvas) with `e` over the whole of it, laid out.
+        public GodotWindow Window(VisualElement e, int w = UiRoot.VIEWPORT_WIDTH, int h = UiRoot.VIEWPORT_HEIGHT)
+        {
+            var win = new GodotWindow(fonts, w, h);
+            windows.Add(win);
+            win.Show(e);
+            return win;
         }
 
         /// `p` joins A's room by its ID; `players` sit in it then, on both sides' phones.
@@ -178,5 +206,16 @@ namespace WolfArena.UI.Tests
         }
 
         public T Find<T>(string name) where T : VisualElement => Dialogs.Root.Q<T>(name);
+
+        /// The word on a button of what is open now.
+        public string Word(string name)
+        {
+            var b = Find<UiButton>(name);
+            Assert.That(b, Is.Not.Null, name + " is there");
+            return b.text;
+        }
+
+        /// The title of the popup over the room page.
+        public string Title => Rooms.Q("Frame").Q<Label>("Title").text;
     }
 }

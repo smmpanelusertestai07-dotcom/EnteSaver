@@ -1,11 +1,14 @@
 // The CUSTOM ROOM screens (the lobby's "rooms" and "room" pages), ported from scripts/lobby_friends.gd's room pages, room_list.gd,
 // room_create.gd, room_details.gd and room_page.gd: this file is the shell (the page open, the status line, the popups: ROOM
 // PASSWORD, LEAVE YOUR GROUP?, notices), RoomsScreen.List.cs the free and PAID lists, RoomsScreen.Create.cs the create form,
-// RoomsScreen.Details.cs VIEW DETAILS and RoomsScreen.Room.cs the room's page. Every decision and every money text is RoomsFlow's /
+// RoomsScreen.Details.cs VIEW DETAILS and RoomsScreen.Room.cs the room's page. The page stands as
+// lobby_dialogs.gd open_page makes one: the dark ramp over the whole screen, the rest clear of the camera's cutout, the X box and the
+// title at the top right, the side tabs' column and the page's own. Every decision and every money text is RoomsFlow's /
 // Server/RoomTexts.cs's; this builds the elements. The lobby hosts it (RoomsEnv: Close is its X; the ENTRY FEE question, NOT
 // ENOUGH COINS and NOT AVAILABLE RIGHT NOW are the coins lane's, in the lobby's frame) and builds the real IRoomsLink /
 // IRoomsServer (RoomsAdapters.cs).
-// Node names: RoomsScreen, RoomsHead, RoomsTitle, RoomsClose, RoomsNote, RoomsBody, and the pages' own (see each file).
+// Node names: RoomsScreen, PageBg, PageInner, RoomsBody, RoomsTitle, RoomsClose, RoomsNote, PageHead (PageMe), PageTabs, PageBody, and
+// the pages' own (see each file).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -25,12 +28,13 @@ namespace WolfArena.UI
 
         Label title;
         Label noteLabel;
-        VisualElement body;
+        VisualElement body;         // what the page open shows
         VisualElement popup;
         Action popupBack;
         bool popupOfPage;           // VIEW DETAILS: a sheet of the page itself (room_details.gd), not a popup in its place
         string page = "";
         string pageNote = "";       // lobby_friends.gd _net_note
+        static readonly PolyCanvas pageCanvas = new PolyCanvas();   // the page's ramp (drawn when the page is)
         string signature = "";
 
         /// <summary>The page open: "rooms" (the list), "room" (the create form, or the room this phone is in).</summary>
@@ -47,27 +51,30 @@ namespace WolfArena.UI
             Flow = new RoomsFlow(link, server, this.env, this);
             name = "RoomsScreen";
             UiKit.FullRect(this);
-            style.backgroundColor = new Color(0.05f, 0.04f, 0.06f, 1f);
-            var head = new UiBox(false) { name = "RoomsHead" };
-            head.Separation = 12;
-            UiKit.Anchor(head, 0f, 0f, 1f, 0f, 18f, 8f, -18f, 66f);
-            title = UiKit.Label("CUSTOM ROOM", 30, UiKit.TEXT, "heavy");
-            title.name = "RoomsTitle";
-            UiLayout.SetSizeFlagsHorizontal(title, UiLayout.SIZE_EXPAND_FILL);
-            head.AddChild(title);
-            var close = UiKit.CloseButton(52f);
+            var bg = new VisualElement { name = "PageBg", pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(bg);
+            bg.generateVisualContent += mgc =>
+            {
+                pageCanvas.Clear();
+                UiKit.DrawPageBg(pageCanvas, bg.layout.size);
+                pageCanvas.Paint(mgc);
+            };
+            Add(bg);
+            var inner = new VisualElement { name = "PageInner", pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(inner);
+            Add(inner);
+            UiKit.KeepClearOfCutout(inner);
+            body = new VisualElement { name = "RoomsBody", pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(body);
+            inner.Add(body);
+            UiButton close;
+            (close, title) = SocialDialogs.PageCorner(inner, "CUSTOM ROOM", OnClose);     // (over the body: the X is hit first)
             close.name = "RoomsClose";
-            close.Pressed += OnClose;
-            head.AddChild(close);
-            Add(head);
-            body = new VisualElement { name = "RoomsBody" };
-            UiKit.Anchor(body, 0f, 0f, 1f, 1f, 18f, 72f, -18f, -40f);
-            Add(body);
-            noteLabel = UiKit.Label("", 16, UiKit.ACCENT, "bold");
+            title.name = "RoomsTitle";
+            UiKit.Ellipsis(title);
+            noteLabel = UiKit.Label("", 20, UiKit.ACCENT, "bold");
             noteLabel.name = "RoomsNote";
-            UiKit.Anchor(noteLabel, 0f, 1f, 1f, 1f, 18f, -36f, -18f, -6f);
-            noteLabel.style.unityTextAlign = TextAnchor.MiddleLeft;
-            Add(noteLabel);
+            noteLabel.style.whiteSpace = WhiteSpace.Normal;         // (a room option's help is a sentence)
             Hear();
             RegisterCallback<AttachToPanelEvent>(_ => Hear());       // (the lobby hosts the same screen again: RoomsHost)
             RegisterCallback<DetachFromPanelEvent>(_ => Detach());
@@ -160,6 +167,7 @@ namespace WolfArena.UI
                 bool inRoom = link.RoomCode != "" || link.JoinState == "asking" || link.JoinState == "in" || link.InRoom();
                 // (lobby_friends.gd open: the create form only with no room and no join; a join that ended has its own page)
                 bool ended = !inRoom && !string.IsNullOrEmpty(link.JoinState);
+                PlaceTitle(inRoom ? 600f : 420f);
                 title.text = inRoom ? GStr.ToUpper(RoomTexts.PageTitle(link.RoomCode != "" ? link.RoomRules : link.JoinedRules))
                     : ended ? "CUSTOM ROOM" : RoomTexts.CreateTitle(Flow.Draft.Paid);
                 if (inRoom)
@@ -171,10 +179,44 @@ namespace WolfArena.UI
             }
             else
             {
+                PlaceTitle(420f);
                 title.text = "CUSTOM ROOM";
                 BuildList();
             }
             ShowStatusLine();
+        }
+
+        /// <summary>ui.gd page_corner's title, at the left of the X: `w` px from the page's right end (a room's own name has more room:
+        /// room_page.gd build).</summary>
+        void PlaceTitle(float w) => UiKit.Anchor(title, 1f, 0f, 1f, 0f, -w, 4f, -84f, 64f);
+
+        /// <summary>lobby_dialogs.gd open_page's columns: the page's own (PageBody) and, for a page with side tabs, theirs at its left
+        /// (PageTabs: `side`, null without); this phone's banner strip over them in the top bar (lobby_friends.gd open).</summary>
+        UiBox PageColumn(bool sideTabs, out UiBox side)
+        {
+            OwnStrip(body, "PageHead", "PageMe");
+            side = null;
+            if (sideTabs)
+            {
+                side = VBox(6);
+                side.name = "PageTabs";
+                UiKit.Anchor(side, 0f, 0f, LobbyDialogs.PAGE_TAB_W, 0f, 8f, 92f, -6f, 92f);
+                side.style.bottom = StyleKeyword.Auto;              // (as tall as its tabs)
+                side.style.marginBottom = StyleKeyword.Null;
+                body.Add(side);
+            }
+            UiBox col = VBox(10);
+            col.name = "PageBody";
+            UiKit.Anchor(col, sideTabs ? LobbyDialogs.PAGE_TAB_W : 0f, 0f, 1f, 1f, sideTabs ? 18f : 22f, 76f, -22f, -14f);
+            body.Add(col);
+            return col;
+        }
+
+        /// <summary>The page's status line (lobby_friends.gd _net_status) in the column `col`, `size` px.</summary>
+        void PlaceNote(UiBox col, int size)
+        {
+            noteLabel.style.fontSize = size;
+            col.AddChild(noteLabel);
         }
 
         /// <summary>lobby_friends.gd open(kind) from a step of the flow: the page built again where it is or, when a popup of the
@@ -227,12 +269,17 @@ namespace WolfArena.UI
         }
 
         /// <summary>_refresh_friends' _net_status: while the phone is offline what it waits for (cloud.gd offline_line), else the
-        /// page's note. Two pages say the offline line in their own place: the free list (its EmptyState) and the room's page
-        /// (its RoomNote, Godot's status line there: RefreshRoomPage).</summary>
+        /// page's note; hidden while it says nothing. Two pages say the offline line in their own place: the free list (its
+        /// EmptyState) and the room's page (its RoomNote, Godot's status line there: RefreshRoomPage), which shows one line at a
+        /// time: offline before the page's note before what the room itself says.</summary>
         void ShowStatusLine()
         {
             bool ownPlace = (page == "rooms" && !Flow.RoomsPaid) || rNote != null;
             noteLabel.text = link.Online || ownPlace ? pageNote : link.OfflineLine;
+            bool shown = noteLabel.text != "" && (rNote == null || link.Online);
+            UiLayout.SetVisible(noteLabel, shown);
+            if (rNote != null)
+                UiLayout.SetVisible(rNote, rNote.text != "" && !shown);
         }
 
         // ---------------------------------------------------------------- popups

@@ -25,15 +25,11 @@ namespace WolfArena.UI
             RoomDraft d = Flow.Draft;
             if (!d.Public)
                 d.EnsurePin(env.Random);                     // (a PRIVATE room gets a made-up password to start from)
-            var col = HBox(12);
-            UiKit.FullRect(col);
-            body.Add(col);
-            var side = VBox(6);
-            UiLayout.SetCustomMinimumSize(side, new Vector2(200f, 0f));
+            UiBox main = PageColumn(true, out UiBox side);
             foreach (string[] t in new[] { new[] { "room", "ROOM" }, new[] { "game", "GAME" } })
             {
                 string key = t[0];
-                UiButton b = UiKit.SideTab(t[1], d.Page == key, 19, new Vector2(200f, 64f));
+                UiButton b = UiKit.SideTab(t[1], d.Page == key, 19, new Vector2(0f, 64f));
                 b.name = "RoomPage_" + key;
                 b.Pressed += () =>
                 {
@@ -45,10 +41,7 @@ namespace WolfArena.UI
                 };
                 side.AddChild(b);
             }
-            col.AddChild(side);
-            var main = VBox(8);
-            UiLayout.SetSizeFlagsHorizontal(main, UiLayout.SIZE_EXPAND_FILL);
-            UiLayout.SetSizeFlagsVertical(main, UiLayout.SIZE_EXPAND_FILL);
+            PlaceNote(main, 20);
             var scroll = new UiScroll { name = "RoomCreateScroll" };
             UiKit.StyleScroll(scroll);
             UiLayout.SetSizeFlagsHorizontal(scroll, UiLayout.SIZE_EXPAND_FILL);
@@ -70,7 +63,6 @@ namespace WolfArena.UI
             make.Pressed += () => Flow.CreateRoom();
             bar.AddChild(make);
             main.AddChild(bar);
-            col.AddChild(main);
         }
 
         /// <summary>redraw_room: the page again, the draft kept (and the scroll).</summary>

@@ -33,16 +33,6 @@ namespace WolfArena.UI.Tests
             NetVoice.ResetForTests();
         }
 
-        static string Title(PhoneLobby l) => l.Rooms.Q("RoomsBody").parent.Q("Frame").Q<Label>("Title").text;
-
-        /// The word on a button of what is open now.
-        static string Word(PhoneLobby l, string name)
-        {
-            var b = l.Find<UiButton>(name);
-            Assert.That(b, Is.Not.Null, name);
-            return b.text;
-        }
-
         static bool IsStyle(UiButton b, string kind)
         {
             var want = (StyleBoxFlat)UiKit.Button("X", 18, kind, new Vector2(100f, 56f)).GetThemeStylebox("normal");
@@ -56,16 +46,16 @@ namespace WolfArena.UI.Tests
             PhoneLobby a = room.LobbyOf(room.A);
             a.Tap("Slot_1_0");
             Assert.That(a.Rooms.PopupOpen, Is.True);
-            Assert.That(Title(a), Is.EqualTo("PLAYER"));
+            Assert.That(a.Title, Is.EqualTo("PLAYER"));
             VisualElement menu = a.Find<VisualElement>("PlayerMenu");
             var card = menu.Q<PlayerBanner>("RoomPlayerCard");
             Assert.That(card, Is.Not.Null, "whose menu it is");
             Assert.That((card.NameLabel.text, card.Look.Avatar, card.Look.Banner, card.Look.Level, card.Seat), Is.EqualTo(("JOINB", "visor", "hive", 7L, false)));
-            Assert.That(Word(a, "CardProfile"), Is.EqualTo("PROFILE"));
-            Assert.That(Word(a, "CardAddFriend"), Is.EqualTo("ADD FRIEND"));
-            Assert.That(Word(a, "CardMute"), Is.EqualTo("MUTE"));
-            Assert.That(Word(a, "SeatKick"), Is.EqualTo("KICK"));
-            Assert.That(Word(a, "SeatReport"), Is.EqualTo("REPORT"));
+            Assert.That(a.Word("CardProfile"), Is.EqualTo("PROFILE"));
+            Assert.That(a.Word("CardAddFriend"), Is.EqualTo("ADD FRIEND"));
+            Assert.That(a.Word("CardMute"), Is.EqualTo("MUTE"));
+            Assert.That(a.Word("SeatKick"), Is.EqualTo("KICK"));
+            Assert.That(a.Word("SeatReport"), Is.EqualTo("REPORT"));
             a.Tap("ConfirmCancel");
             Assert.That(a.Rooms.PopupOpen, Is.False);
 
@@ -88,9 +78,9 @@ namespace WolfArena.UI.Tests
             PhoneLobby a = room.LobbyOf(room.A);
             a.Tap("Slot_1_0");
             a.Tap("SeatKick");
-            Assert.That(Title(a), Is.EqualTo("KICK PLAYER?"));
+            Assert.That(a.Title, Is.EqualTo("KICK PLAYER?"));
             Assert.That(a.Find<Label>("ConfirmText").text, Is.EqualTo("Put JOINB out of the room? They cannot come back into it."));
-            Assert.That((Word(a, "ConfirmCancel"), Word(a, "ConfirmOk")), Is.EqualTo(("CANCEL", "KICK")));
+            Assert.That((a.Word("ConfirmCancel"), a.Word("ConfirmOk")), Is.EqualTo(("CANCEL", "KICK")));
             Assert.That(IsStyle(a.Find<UiButton>("ConfirmOk"), "danger"), Is.True, "a red KICK");
             a.Tap("ConfirmCancel");
             room.Run(1.0);
@@ -115,13 +105,13 @@ namespace WolfArena.UI.Tests
             a.Tap("Slot_1_0");
             Assert.That(IsStyle(a.Find<UiButton>("CardAddFriend"), "light"), Is.True);
             a.Tap("CardAddFriend");
-            Assert.That(Word(a, "CardAddFriend"), Is.EqualTo("REQUEST SENT"));
+            Assert.That(a.Word("CardAddFriend"), Is.EqualTo("REQUEST SENT"));
             Assert.That(a.Find<UiButton>("CardAddFriend").Disabled, Is.True, "once");
             Assert.That(a.Rooms.PopupOpen, Is.True, "the card stays open");
             room.Until(() => room.B.C.FriendRequests.Has(room.A.Id), "the request reaches the other phone");
             a.Tap("ConfirmCancel");
             a.Tap("Slot_1_0");
-            Assert.That(Word(a, "CardAddFriend"), Is.EqualTo("REQUEST SENT"), "opened again: it waits for its answer");
+            Assert.That(a.Word("CardAddFriend"), Is.EqualTo("REQUEST SENT"), "opened again: it waits for its answer");
             Assert.That(a.Find<UiButton>("CardAddFriend").Disabled, Is.True);
             Assert.That(IsStyle(a.Find<UiButton>("CardAddFriend"), "dark"), Is.True);
             a.Tap("ConfirmCancel");
@@ -144,7 +134,7 @@ namespace WolfArena.UI.Tests
             room.Relay.Frame();
             Assert.That(room.A.C.Status, Is.Not.EqualTo("online"));
             a.Tap("CardAddFriend");
-            Assert.That(Word(a, "CardAddFriend"), Is.EqualTo("TRY AGAIN"));
+            Assert.That(a.Word("CardAddFriend"), Is.EqualTo("TRY AGAIN"));
             Assert.That(a.Find<UiButton>("CardAddFriend").Disabled, Is.False);
             Assert.That(room.A.C.FriendAsked(room.B.Id), Is.False);
         }
@@ -160,15 +150,15 @@ namespace WolfArena.UI.Tests
             a.Tap("Slot_1_0");
             a.Tap("CardMute");
             Assert.That(HudNetRules.IsMuted(room.B.Id, room.A.Game), Is.True, "what the match's HUD asks");
-            Assert.That(Word(a, "CardMute"), Is.EqualTo("UNMUTE"));
+            Assert.That(a.Word("CardMute"), Is.EqualTo("UNMUTE"));
             Assert.That(a.Rooms.PopupOpen, Is.True, "the card stays open");
             Assert.That(RoomPhones.Seat(a.Rooms, 1, 0).Q<SpeakingMark>(), Is.Null, "the seat has the muted speaker in its place, at once");
             a.Tap("ConfirmCancel");
             a.Tap("Slot_1_0");
-            Assert.That(Word(a, "CardMute"), Is.EqualTo("UNMUTE"), "opened again");
+            Assert.That(a.Word("CardMute"), Is.EqualTo("UNMUTE"), "opened again");
             a.Tap("CardMute");
             Assert.That(HudNetRules.IsMuted(room.B.Id, room.A.Game), Is.False);
-            Assert.That(Word(a, "CardMute"), Is.EqualTo("MUTE"));
+            Assert.That(a.Word("CardMute"), Is.EqualTo("MUTE"));
             Assert.That(RoomPhones.Seat(a.Rooms, 1, 0).Q<SpeakingMark>(), Is.Not.Null);
 
             // muted somewhere else (the voice popup), or blocked: the seat follows
@@ -189,11 +179,11 @@ namespace WolfArena.UI.Tests
             (int t, int i) = RoomPhones.PlaceOf(b.Rooms, "THIRDC");
             Assert.That(RoomPhones.Seat(b.Rooms, t, i).Q<SpeakingMark>(), Is.Null, "the muted speaker on their seat");
             b.Tap("Slot_" + t + "_" + i);
-            Assert.That(Word(b, "CardMute"), Is.EqualTo("UNMUTE"));
+            Assert.That(b.Word("CardMute"), Is.EqualTo("UNMUTE"));
             Assert.That(b.Find<UiButton>("CardMute").Disabled, Is.True);
             b.Tap("ConfirmCancel");
             b.Tap("Slot_0_0");
-            Assert.That(Word(b, "CardMute"), Is.EqualTo("MUTE"), "another player's is as ever");
+            Assert.That(b.Word("CardMute"), Is.EqualTo("MUTE"), "another player's is as ever");
             Assert.That(b.Find<UiButton>("CardMute").Disabled, Is.False);
         }
 
@@ -235,24 +225,24 @@ namespace WolfArena.UI.Tests
             room.OpenRoom(2);
             PhoneLobby a = room.LobbyOf(room.A), b = room.LobbyOf(room.B);
             a.Tap("Slot_0_1");
-            Assert.That(Title(a), Is.EqualTo("CHANGE PLACE?"));
+            Assert.That(a.Title, Is.EqualTo("CHANGE PLACE?"));
             Assert.That(a.Find<Label>("ConfirmText").text, Is.EqualTo("Move to place 2 (BLUE)?"));
-            Assert.That((Word(a, "ConfirmCancel"), Word(a, "ConfirmOk")), Is.EqualTo(("CANCEL", "CONFIRM")));
+            Assert.That((a.Word("ConfirmCancel"), a.Word("ConfirmOk")), Is.EqualTo(("CANCEL", "CONFIRM")));
             a.Tap("ConfirmOk");
             room.Run(0.5);
             Assert.That(RoomPhones.Seat(a.Rooms, 0, 1).NameLabel.text, Is.EqualTo("LEADA"));
 
             b.Tap("RoomsClose");
-            Assert.That(Title(b), Is.EqualTo("LEAVE THIS ROOM?"));
+            Assert.That(b.Title, Is.EqualTo("LEAVE THIS ROOM?"));
             Assert.That(b.Find<Label>("ConfirmText").text, Is.EqualTo("You leave the room. You can join it again while it is open."));
-            Assert.That((Word(b, "ConfirmCancel"), Word(b, "ConfirmOk")), Is.EqualTo(("CANCEL", "OK")));
+            Assert.That((b.Word("ConfirmCancel"), b.Word("ConfirmOk")), Is.EqualTo(("CANCEL", "OK")));
             b.Tap("ConfirmCancel");
             Assert.That(room.B.C.InRoom(), Is.True);
 
             a.Tap("RoomsClose");
-            Assert.That(Title(a), Is.EqualTo("CLOSE THIS ROOM?"));
+            Assert.That(a.Title, Is.EqualTo("CLOSE THIS ROOM?"));
             Assert.That(a.Find<Label>("ConfirmText").text, Is.EqualTo("The room closes for everyone in it: they go back to the lobby."));
-            Assert.That((Word(a, "ConfirmCancel"), Word(a, "ConfirmOk")), Is.EqualTo(("CANCEL", "OK")));
+            Assert.That((a.Word("ConfirmCancel"), a.Word("ConfirmOk")), Is.EqualTo(("CANCEL", "OK")));
         }
     }
 }

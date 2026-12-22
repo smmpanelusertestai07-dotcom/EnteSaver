@@ -155,7 +155,7 @@ namespace WolfArena.UI.Tests
             view.OpenFriends("rooms");
             RoomsScreen s = Shown(view);
             Assert.That(s.Page, Is.EqualTo("room"));
-            Assert.That(s.Q<Label>("RoomId").text, Is.EqualTo("ID 123456"));
+            Assert.That(s.Q<Label>("RoomId").text, Is.EqualTo("ID  123456"));
             Assert.That(s.Q<UiButton>("RoomStart"), Is.Not.Null, "the host's START");
             Assert.That(server.Calls, Does.Not.Contain("fetch_open:False"), "a host's own page reads no PAID rooms");
             Assert.That(link.Calls, Does.Contain("lobby"));
@@ -865,7 +865,7 @@ namespace WolfArena.UI.Tests
             Assert.That(s.Q<Label>("RoomsTitle").text, Is.EqualTo("CUSTOM ROOM"), "no rules yet");
             Assert.That(s.Q<Label>("RoomMode").text, Is.EqualTo("LONE WOLF  ·  SOLO  ·  CLASSIC"));
             Assert.That(s.Q<Label>("RuleValue_rounds").text, Is.EqualTo("5"));
-            Assert.That(s.Q<Label>("RoomId").text, Is.EqualTo("ID 246810"));
+            Assert.That(s.Q<Label>("RoomId").text, Is.EqualTo("ID  246810"));
 
             link.JoinState = "in";
             link.InRoomNow = true;

@@ -1,0 +1,17 @@
+# The room-pages lane's ported Godot files (22 Dec: what the CUSTOM ROOM pages still lacked: who is who in a room, a
+# seat's menu, INVITE, the chat box, the voice marks, the pages' places and pictures): "<path> <pin> <the file's last
+# commit at the pin>", then what of it is ported here and where. The pin is main when the lane began. The rest of each
+# file is its own lane's (rooms.txt, social.txt, gap_rooms.txt).
+scripts/room_page.gd 8aef59f c3824e5   The page in its places: build, own_strip, _panel, _info_panel, _toggle_rules, _players_panel, _action_row, _corner, _glyph_button (Scripts/UI/Screens/Rooms/RoomsScreen.Room.cs); card, a seat's menu with PROFILE, ADD FRIEND, MUTE and KICK (SeatTapped).
+scripts/lobby_dialogs.gd 8aef59f e7f9b22   open_page's frame for the list, the create form and a join that ended: the ramp, clear of the cutout, X and title, the side tabs' column, the page's own (RoomsScreen.cs).
+
+Where this port differs, and why:
+  WHO IS WHO        the group's players come to the page as Cloud.GroupMembers tells them (host's mark, own row, picture, banner,
+    level), as in Godot; the page had asked the bare roster, which has none of them.
+  REPORT            a second row in a seat's menu (REPORT, CANCEL) under Godot's own one: REPORT A PLAYER is new in Unity (the owner,
+    15 Dec). A player the group does not name any more is "A PLAYER" there, so that they can still be reported.
+  MUTE              is off for a blocked player: a blocked player is not heard anyway, as in the voice's own list.
+  SHARE             beside COPY in the INFO panel (NOTES 11.05): the phone's share sheet; not in Godot.
+  WHY NO START      RoomStartWhy lies beside the dimmed START, not in it: UI Toolkit gives a disabled button's children no tap.
+  A PAGE KEPT       Godot builds the room's page again at each change in the room; here the page follows the room and is built
+    again only when what it is changed (its role, ID, team size, rules, password). While a popup is open it waits.

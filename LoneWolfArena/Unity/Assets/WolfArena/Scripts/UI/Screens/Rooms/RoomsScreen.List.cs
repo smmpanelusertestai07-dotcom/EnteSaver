@@ -42,9 +42,7 @@ namespace WolfArena.UI
         {
             link.StartLobby();
             server.FetchOpen(false);
-            var col = VBox(8);
-            UiKit.FullRect(col);
-            body.Add(col);
+            UiBox col = PageColumn(true, out UiBox side);
             // Not as Godot (W03: a money part switched off is hidden, not greyed; room_list.gd shows both tabs always): no PAID
             // CUSTOM tab while the paid rooms are hidden (IRoomsServer.PaidShown), and the free list's guide does not name it
             listPaidShown = server.PaidShown();
@@ -68,15 +66,12 @@ namespace WolfArena.UI
             };
             head.AddChild(only);
             col.AddChild(head);
-            var mid = HBox(12);
-            UiLayout.SetSizeFlagsVertical(mid, UiLayout.SIZE_EXPAND_FILL);
-            var side = VBox(6);
-            UiLayout.SetCustomMinimumSize(side, new Vector2(200f, 0f));
+            PlaceNote(col, 20);
             tabs.Clear();
             foreach (KeyValuePair<long, string> t in RoomTexts.SIZE_TABS)
             {
                 long n = t.Key;
-                UiButton b = UiKit.SideTab(t.Value, Flow.RoomsSize == n, 19, new Vector2(200f, 64f));
+                UiButton b = UiKit.SideTab(t.Value, Flow.RoomsSize == n, 19, new Vector2(0f, 64f));
                 b.name = "RoomsTab_" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 UiLayout.SetMeta(b, "word", t.Value);
                 b.Pressed += () =>
@@ -90,7 +85,6 @@ namespace WolfArena.UI
                 side.AddChild(b);
                 tabs[n] = b;
             }
-            mid.AddChild(side);
             listScroll = new UiScroll { name = "RoomsScroll" };
             UiKit.StyleScroll(listScroll);
             UiLayout.SetSizeFlagsHorizontal(listScroll, UiLayout.SIZE_EXPAND_FILL);
@@ -99,8 +93,7 @@ namespace WolfArena.UI
             list.name = "RoomsList";
             UiLayout.SetSizeFlagsHorizontal(list, UiLayout.SIZE_EXPAND_FILL);
             listScroll.Add(list);
-            mid.AddChild(listScroll);
-            col.AddChild(mid);
+            col.AddChild(listScroll);
             BuildBar(col);
             FillList();
         }

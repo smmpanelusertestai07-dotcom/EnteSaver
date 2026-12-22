@@ -58,15 +58,33 @@ namespace WolfArena.UI
             Texture2D people = UiKit.IconTexture("v_player");
             var art = new Canvas2D { name = "RowArt" };
             art.Draw += ci => DrawRow(ci, ci.Size, e, map, people, paid, main.IsPressed() || joinMark.IsPressed());
-            foreach (UiButton b in new[] { main, joinMark })
-            {
-                b.RegisterCallback<PointerDownEvent>(_ => art.QueueRedraw());
-                b.RegisterCallback<PointerUpEvent>(_ => art.QueueRedraw());
-                b.RegisterCallback<PointerCancelEvent>(_ => art.QueueRedraw());
-                b.RegisterCallback<PointerCaptureOutEvent>(_ => art.QueueRedraw());
-            }
+            RedrawOnPress(main, art);
+            RedrawOnPress(joinMark, art);
             row.Add(art);
             return art;
+        }
+
+        /// <summary>Godot's button_down and button_up connected to queue_redraw: what `art` draws of `b` pressed or not.</summary>
+        static void RedrawOnPress(UiButton b, Canvas2D art)
+        {
+            b.RegisterCallback<PointerDownEvent>(_ => art.QueueRedraw());
+            b.RegisterCallback<PointerUpEvent>(_ => art.QueueRedraw());
+            b.RegisterCallback<PointerCancelEvent>(_ => art.QueueRedraw());
+            b.RegisterCallback<PointerCaptureOutEvent>(_ => art.QueueRedraw());
+        }
+
+        /// <summary>LobbyProfile.draw_cover for the map's picture: filling `r`, cut evenly at the sides that are too long; the dark
+        /// tile when there is none.</summary>
+        static void DrawMap(ICanvas2D ci, Texture map, Rect r)
+        {
+            if (map == null)
+            {
+                ci.DrawRect(r, new Color(0.1f, 0.1f, 0.12f));
+                return;
+            }
+            float want = r.width / Mathf.Max(r.height, 1f), w = map.width, h = map.height;
+            Rect src = w / h > want ? new Rect((w - h * want) * 0.5f, 0f, h * want, h) : new Rect(0f, (h - w / want) * 0.5f, w, w / want);
+            ci.DrawTextureRectRegion(map, r, src, Color.white);
         }
 
         static Vector2 V(double x, double y) => new Vector2((float)x, (float)y);
