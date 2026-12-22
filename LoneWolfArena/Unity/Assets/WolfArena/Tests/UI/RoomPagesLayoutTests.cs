@@ -206,6 +206,26 @@ namespace WolfArena.UI.Tests
             AssertTaps(root, w, h);
         }
 
+        /// ROOM PASSWORD, typed in, stands at the top of the screen (lobby_friends.gd _ask_room_pin): the phone's keyboard comes up over
+        /// the lower half, the field and JOIN stay in sight. Its X and back lead to the list, as the page the flow is on too.
+        [TestCaseSource(nameof(SCREENS))]
+        public void TheRoomPasswordIsAskedOverThePhonesKeyboard(int w, int h, float left, float right)
+        {
+            PhoneLobby a = room.LobbyOf(room.A);
+            (VisualElement root, _, _) = Show(a, w, h, left, right);
+            a.Open("rooms");
+            a.Rooms.AskPin("483920", "WOLF DEN", true, new GDict(), new GDict());       // (with every line it can have)
+            ScreenTree.LayOut(root);
+            Assert.That(a.Title, Is.EqualTo("ROOM PASSWORD"));
+            At(root, "Frame", w * 0.5f - 310f, 18f, w * 0.5f + 310f, root.Q("Frame").worldBound.yMax);
+            foreach (string part in new[] { "RoomPinAsk", "RoomPinJoin" })
+                Assert.That(root.Q(part).worldBound.yMax, Is.LessThan(h * 0.5f), part + " over the keyboard");
+            Assert.That(root.Q("RoomPinAsk").worldBound.width, Is.EqualTo(620f - 2f * 26f).Within(NEAR));
+            a.Rooms.Flow.Page = "room";
+            a.Tap("Close");
+            Assert.That((a.Rooms.PopupOpen, a.Rooms.Page, a.Rooms.Flow.Page), Is.EqualTo((false, "rooms", "rooms")));
+        }
+
         /// A join that ended (WRONG PASSWORD, FULL ...) has the whole width: no side tabs.
         [Test]
         public void AJoinThatEndedHasThePagesWholeWidth()

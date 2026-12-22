@@ -300,10 +300,9 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- popups
 
-        /// <summary>A popup in the normal frame, `w` wide, over the page, the page dimmed behind it; `back` runs when it is closed with X
-        /// or back. `ofPage`: VIEW DETAILS, which room_details.gd adds to the page's own modal: the page stays the one open under it
-        /// (_page_id), so its look-up under way and its note go on, and stay when it closes.</summary>
-        UiBox OpenPopup(string head, float w, Action back, bool ofPage = false)
+        /// <summary>A popup in the normal frame, `w` wide, over the page, the page dimmed behind it; `back` runs when it is closed with X or back.
+        /// In the middle of the screen or, for one that is typed in, at its `top`: over the phone's keyboard (lobby_dialogs.gd open_modal).</summary>
+        UiBox OpenPopup(string head, float w, Action back, bool top = false)
         {
             ClosePopup();
             popupBack = back;
@@ -316,10 +315,12 @@ namespace WolfArena.UI
             popup.Add(UiKit.FullRect(UiKit.BlurShade(0.72f)));
             var frame = new UiBox(true) { name = "Frame" };
             frame.Separation = 0;
-            UiKit.Anchor(frame, 0.5f, 0.5f, 0.5f, 0.5f, -w * 0.5f, 0f, w * 0.5f, 0f);
+            float a = top ? 0f : 0.5f, y = top ? 18f : 0f;
+            UiKit.Anchor(frame, 0.5f, a, 0.5f, a, -w * 0.5f, y, w * 0.5f, y);
             frame.style.bottom = StyleKeyword.Auto;
             frame.style.marginBottom = StyleKeyword.Null;
-            frame.style.translate = new Translate(0f, Length.Percent(-50f));
+            if (!top)
+                frame.style.translate = new Translate(0f, Length.Percent(-50f));
             popup.Add(frame);
             var header = UiKit.PopupHeader(head, 26, 56f);
             ((UiButton)UiKit.Child(header, "Close")).Pressed += Back;
@@ -410,7 +411,7 @@ namespace WolfArena.UI
         /// <summary>ROOM PASSWORD: JOIN goes with 4 or more digits (an empty one when the room is not listed).</summary>
         public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc)
         {
-            UiBox v = OpenPopup("ROOM PASSWORD", 620f, () => Show("rooms"));
+            UiBox v = OpenPopup("ROOM PASSWORD", 620f, () => Open("rooms"), true);
             v.AddChild(UiKit.Label(RoomTexts.PinHead(roomName, code), 20, UiKit.TEXT, "heavy"));
             if (maybe)
                 v.AddChild(Wrapped(RoomTexts.PIN_MAYBE, 16, UiKit.TEXT_DIM, "semi", 560f, "PinMaybe"));
