@@ -20,6 +20,21 @@ namespace WolfArena.UI.Hud.Tests
             public float Descent(string fontKind, int fontSize) => 0.25f * fontSize;
         }
 
+        /// The bold font's widest letter as wide as it is (0.807 em), every other half an em.
+        sealed class WideW : ITextMetrics
+        {
+            public float StringWidth(string fontKind, string text, int fontSize)
+            {
+                float w = 0f;
+                foreach (char c in text)
+                    w += fontSize * (c == 'W' ? 0.807f : 0.5f);
+                return w;
+            }
+
+            public float Ascent(string fontKind, int fontSize) => 0.75f * fontSize;
+            public float Descent(string fontKind, int fontSize) => 0.25f * fontSize;
+        }
+
         static readonly CanvasSpace Space = new CanvasSpace(1f, 720f);
 
         ScriptedTouchSource source;
@@ -273,6 +288,75 @@ namespace WolfArena.UI.Hud.Tests
             slots[3].RevivingNow = slots[0];
             texts = Texts(hud.Team.DrawOn);
             Assert.That(texts, Does.Contain("BEING REVIVED").And.Contain("BY P3"), "revived: by whom");
+        }
+
+        /// The names of the list are written smaller where a word (KNOCKED, OUT, LEFT) follows them, but not under 8 px;
+        /// one that is still too wide then ends in "\u2026" before the word.
+        [Test]
+        public void ANameEndsBeforeTheWordThatFollowsIt([Values("KNOCKED", "OUT", "LEFT")] string word, [Values(false, true)] bool leader,
+            [Values("WWWWWWWWWWWWWW", "WWWWWWWWWWWWW1", "SHADOWHUNTER99", "ACE")] string name)
+        {
+            var metrics = new WideW();
+            hud.Team.Metrics = new RecordingCanvas(metrics);
+            FakeTeamFighter who = slots[word == "KNOCKED" ? 1 : word == "OUT" ? 2 : 3];
+            who.Name = name;
+            arena.Leader = leader ? who : null;
+            var canvas = new RecordingCanvas(metrics);
+            hud.Team.DrawOn(canvas);
+            CanvasCall named = null, tag = null;
+            foreach (CanvasCall c in canvas.Calls)
+            {
+                if (c.Op != "draw_string")
+                    continue;
+                string t = (string)c["text"];
+                if (named == null && t.Length > 1 && name.StartsWith(t.TrimEnd('\u2026'), System.StringComparison.Ordinal))
+                    named = c;
+                else if (named != null && tag == null && t == word)
+                    tag = c;
+            }
+            Assert.That(named, Is.Not.Null, "the name");
+            Assert.That(tag, Is.Not.Null, "and its word after it");
+            string shown = (string)named["text"];
+            int size = (int)named["font_size"];
+            float end = ((Vector2)named["pos"]).x + metrics.StringWidth("bold", shown, size);
+            float start = ((Vector2)tag["pos"]).x;
+            Assert.That(end, Is.LessThanOrEqualTo(start), shown + " at " + size + " px ends before " + word);
+            if (shown != name)
+            {
+                Assert.That(size, Is.EqualTo(8), "cut only where the smallest size is still too wide");
+                Assert.That(shown.Length, Is.GreaterThan(6), "most of it is there");
+                string more = name.Substring(0, shown.Length) + "\u2026";
+                Assert.That(end + metrics.StringWidth("bold", more, size) - metrics.StringWidth("bold", shown, size),
+                    Is.GreaterThan(start - 0.008f * 720f), "no letter less than fits");
+            }
+            if (name == "ACE" || name == "SHADOWHUNTER99")
+                Assert.That(shown, Is.EqualTo(name), "an ordinary name is whole");
+            if (name == "WWWWWWWWWWWWWW" && leader && word == "KNOCKED")
+                Assert.That(shown, Does.EndWith("\u2026"));
+        }
+
+        [Test]
+        public void ANameThatIsCutCostsNothingInTheNextFrame()
+        {
+            var metrics = new WideW();
+            hud.Team.Metrics = new RecordingCanvas(metrics);
+            slots[1].Name = "WWWWWWWWWWWWWW";
+            arena.Leader = slots[1];
+            string first = null;
+            for (int k = 0; k < 2; k++)
+            {
+                var canvas = new RecordingCanvas(metrics);
+                hud.Team.DrawOn(canvas);
+                string shown = null;
+                foreach (CanvasCall c in canvas.Calls)
+                    if (c.Op == "draw_string" && ((string)c["text"]).StartsWith("WW", System.StringComparison.Ordinal))
+                        shown ??= (string)c["text"];
+                Assert.That(shown, Does.EndWith("\u2026"));
+                if (k == 0)
+                    first = shown;
+                else
+                    Assert.That(shown, Is.SameAs(first), "the same string: nothing is made again");
+            }
         }
 
         [Test]

@@ -602,3 +602,7 @@ DIFFERENT FROM GODOT (results_screen.gd _stat_row, _team_cells): the row of a pl
   row's numbers stand up to 18 px (SOLO) or 27 px (DUO, SQUAD) beside their headings. Here the mark takes its room from the
   name, which ends in "..." sooner. Every other row shares its width as Godot's HBoxContainer does. Test:
   Tests/UI/ResultsTableTests.cs.
+DIFFERENT FROM GODOT (hud_team.gd _draw_panel): the widest name in the team's list ends before the word behind it
+  Godot writes a name that is too long for its place smaller, but not under 8 px, and draws it whole: fourteen wide letters
+  still run under KNOCKED, OUT or LEFT at that size, more so beside the leader's flag. Here such a name ends in "..." (one
+  character) before the word (HudTeam.CutText). Test: Tests/UI.Hud/HudTeamTests.cs (ANameEndsBeforeTheWordThatFollowsIt).
