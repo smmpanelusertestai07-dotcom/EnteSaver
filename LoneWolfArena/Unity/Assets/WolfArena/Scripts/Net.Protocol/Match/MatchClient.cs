@@ -53,6 +53,11 @@
 // of the ticks still to come at once, and the player's own input (the engine's side owns the aim and the controls)
 // through TakeRoundReset. (The design's +71 names only the look: a gap reported to the matchsrv lane.) The map's yaws
 // are map_builder.gd's (CARGO CAGE at the pin 19eeff1) until the session is given the built map's.
+// The first YOUR STATE of every socket has the bit as well, whatever the fighter did meanwhile (room.js _admitted: draw it
+// there at once). On a way back (RECONNECT) it is a new round's place only when a round began since the YOUR STATE before
+// it: ROUND has another number, or the same round is in an earlier phase, or in the same one begun again (a restarted room
+// plays its round from the start). Else the fight goes on where it was: the look, what is held, the stance and the hand
+// stay the player's.
 //
 // HAND AND STANCE WHILE THE ROOM TAKES NONE. The room acts on an input's hand or stance when it is another one than it
 // wants already (rules.js _input: wantHand, wantStance). It takes neither while the fighter is out, held still (the
@@ -96,6 +101,11 @@ namespace WolfArena.Net.Protocol.Match
         bool readySent;             // the value it sent
         int closedTold = -1;        // the socket (MatchSocket.Connects) whose end the clock heard
         int movedSeen;
+        bool freshSocket;           // a WELCOME came, and no YOUR STATE since
+        bool placed;                // a YOUR STATE of this room's was taken; the round it was in:
+        int placedRound;
+        MatchPhase placedPhase;
+        uint placedPhaseStart;
         bool roundReset;
         double roundResetYaw;
 
@@ -160,6 +170,8 @@ namespace WolfArena.Net.Protocol.Match
             readySent = false;
             closedTold = -1;
             movedSeen = 0;
+            freshSocket = false;
+            placed = false;
             roundReset = false;
             roundResetYaw = 0;
             Frames = 0;
@@ -263,8 +275,11 @@ namespace WolfArena.Net.Protocol.Match
                         Socket.Close();
                         return;
                     }
+                    int restarts = Others.Restarts;
                     View.OnMessage(m, nowMs);
                     Own.OnWelcome(in m.Welcome);
+                    freshSocket = true;
+                    if (Others.Restarts != restarts) placed = false;    // (the room started again from its save)
                     break;
                 case RoomMsg.Pong:
                     Clock.OnPong(m.Time, m.Tick, nowMs);
@@ -276,10 +291,16 @@ namespace WolfArena.Net.Protocol.Match
                     if (View.OnMessage(m, nowMs) && View.HasMe && View.Me.Tick == m.Snapshot.Tick)
                     {
                         Own.OnSnapshot(in View.Me, m.Snapshot.AckSeq, View.Phase, nowMs);
+                        bool again = freshSocket && placed && !RoundBeganSince();
+                        freshSocket = false;
+                        placed = true;
+                        placedRound = View.Round.Round;
+                        placedPhase = View.Round.Phase;
+                        placedPhaseStart = View.Round.PhaseStart;
                         if (Own.MovedByRoom != movedSeen)
                         {
                             movedSeen = Own.MovedByRoom;
-                            NewRound();
+                            if (!again) NewRound();             // (MOVED BY THE ROOM: a way back into the same round is none)
                         }
                     }
                     break;
@@ -300,6 +321,13 @@ namespace WolfArena.Net.Protocol.Match
             readySocket = Socket.Connects;
             readySent = wantReady;
             ReadiesSent++;
+        }
+
+        // A round began (its place for the fighter) since the last YOUR STATE taken: MOVED BY THE ROOM.
+        bool RoundBeganSince()
+        {
+            ref readonly MatchRoundInfo r = ref View.Round;
+            return r.Round != placedRound || r.Phase < placedPhase || (r.Phase == placedPhase && r.PhaseStart != placedPhaseStart);
         }
 
         // the room moved the fighter (a new round's spawn): the input resets for the round, its look to the side's

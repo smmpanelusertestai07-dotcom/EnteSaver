@@ -23,7 +23,10 @@
 //   (closed): the player away (_away), its queued seqs, never stepped, free for its next socket.
 // The windows (FLOOD's drops, the bad ticks) are an exact 10 s: room.js's one-second buckets never count more. Not here:
 // _clean's impossible values (BAD_VALUES), HOLD_MS, the lobby and the match itself.
-// The tests drive the rest: Kick(reason), Restart() (the host's 1012), End() (RESULT, then the close with 1000 10 s later),
+// FreshMoves: the first SNAPSHOT of every socket says "moved by the room", as room.js _admitted's does (off: only a round's
+// start says so).
+// The tests drive the rest: Kick(reason), Restart() (the host's 1012), RestartFromSave(back) (and the room goes on from its
+// save, the round from its start), End() (RESULT, then the close with 1000 10 s later),
 // Silent (nothing more from the room reaches the phone, its close neither: the line down dead), Hold (the phone's frames,
 // and its close, wait on the line: a freeze, then all at once), and a link's Dead (that line dead both ways).
 // For the session's tests (STEP 3b: MatchClientLoopbackTests, and MatchSessionTests in the engine's loop), a stand-in of
@@ -137,6 +140,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         // the tests' controls
         public MatchKick Refuse;            // the ticket check says this KICK (None: let in)
+        public bool FreshMoves;             // the first SNAPSHOT of every socket has the moved bit (the file's head)
         public bool Silent;                 // the room sends nothing more (its loop goes on)
         public bool Hold;                   // the phone's frames wait on the line (taken all at once when it ends)
 
@@ -210,6 +214,21 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public void Restart()
         {
             foreach (Conn c in conns.ToArray()) CloseConn(c, 1012);
+        }
+
+        /// The host restarts and the room goes on from its save of `back` ticks ago (room.js _resume): the tick and next_seq as
+        /// they were then (D the same), nothing in the queue, the round that was going again from its start.
+        public void RestartFromSave(long back)
+        {
+            Restart();
+            back = Math.Min(back, NextSeq);
+            Tick -= back;
+            NextSeq -= back;
+            t0 = Now - Tick * TickMs;
+            for (int i = 0; i < Ring; i++) recv[i] = tookSeq[i] = -1;
+            if (round == 0) return;
+            round--;
+            StartRound();
         }
 
         /// The match ends: RESULT now, the sockets closed with 1000 10 s later (room.js END_S); later sockets get KICK
@@ -371,6 +390,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             rm.Roster.Players[1] = new MatchRosterPlayer { Slot = 1, Team = 1, Flags = 1, Name = "Other", Outfit = "default" };
             Down(c, rm);
             SendRound(c);
+            if (FreshMoves) movedNext = true;
             Snapshot(c);
         }
 

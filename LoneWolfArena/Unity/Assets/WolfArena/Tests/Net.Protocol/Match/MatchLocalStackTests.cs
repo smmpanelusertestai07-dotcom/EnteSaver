@@ -577,7 +577,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Frames(clock, () => clock.Elapsed.TotalMilliseconds >= playUntil, Circle, "1.5 s of INPUTs");
             Assert.That(first.Own.Predicted, Is.True, "predicted in the round");
             uint before = first.Packer.LastSeq;
-            int welcomes = first.View.Welcomes, connects = first.Socket.Connects, cuts = first.Own.Cuts;
+            int welcomes = first.View.Welcomes, connects = first.Socket.Connects, cuts = first.Own.Cuts, resets = first.RoundResets;
 
             // the line dies: the socket ends Dropped, the fighter stays drawn, the room holds the slot
             nets[0].Last.Drop();
@@ -595,6 +595,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(first.View.Welcomes, Is.EqualTo(welcomes + 1), "the room's WELCOME on the new socket");
             Assert.That(first.Socket.Connects, Is.EqualTo(connects + 1), "the same client's next socket");
             Assert.That(first.Own.Cuts, Is.GreaterThan(cuts), "the new socket's first YOUR STATE: a cut");
+            Assert.That(first.RoundResets, Is.EqualTo(resets), "and no new round: the look and what is held stay the player's");
             Assert.That(first.View.Phase == MatchPhase.Prep || first.View.Phase == MatchPhase.Fight, Is.True,
                 "the same match's round: " + first.View.Phase);
 
