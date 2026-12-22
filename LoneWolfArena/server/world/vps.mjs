@@ -406,14 +406,21 @@ export async function run(argv, {
     let old = [];
     if (o.go) {
       await free(m.id);
-      // (the machine's Docker answers a little later than the machine itself)
+      // (the machine's Docker answers a little later than the machine itself. A run before this one may have been
+      // cut off just then: so what counts is the system that is on it, not whether this run set it up)
+      const has = m.fresh || /\bdocker\b/i.test(m.template?.name ?? '');
       let misses = 0;
       const there = await until('Docker on the machine', 10 * MINUTE, async () => {
         try {
           return await get(`${VM}/${m.id}/docker`);
         } catch (e) {
           if (!(e instanceof Stop) || /401/.test(e.message)) throw e;
-          if (++misses > (m.fresh ? 20 : 1)) throw new Stop(`the machine does not say what runs in its Docker (${e.message}). Its system has to be "Ubuntu 24.04 with Docker"; another one is chosen in the provider's panel, and that empties the machine`);
+          if (++misses === 1 && has) tell('   the machine runs, its Docker does not answer yet: waiting for it');
+          if (misses > (has ? 72 : 1)) {
+            throw new Stop(has
+              ? `the machine's Docker does not answer (${e.message}), and its system has one: the same command again in some minutes, and if it stays so the provider's support chat`
+              : `the machine does not say what runs in its Docker (${e.message}). Its system has to be "Ubuntu 24.04 with Docker"; another one is chosen in the provider's panel, and that empties the machine`);
+          }
           return false;
         }
       });

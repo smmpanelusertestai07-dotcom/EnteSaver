@@ -443,11 +443,21 @@ test('no machine yet, a machine the provider stopped, one without Docker, one wi
     assert.match(r.text, says);
     assert.deepEqual(d.changes(), []);
   }
-  const plain = await desk(t, { faults: { docker: false } });
+  const plain = await desk(t, { machines: [machineOf({ template: { id: 1000, name: 'Ubuntu 24.04 LTS' } })], faults: { docker: false } });
   const r = await plain.tool('up', 'main', '--go');
   assert.equal(r.code, 1);
   assert.match(r.text, /has to be "Ubuntu 24\.04 with Docker"/);
   assert.equal(r.kept, null);
+  // the right system, but its Docker is silent: waited for, and no word about another system
+  const silent = await desk(t, { faults: { docker: false } });
+  const from = silent.clock.at;
+  const s = await silent.tool('up', 'main', '--go');
+  assert.equal(s.code, 1);
+  assert.match(s.text, /its Docker does not answer yet/);
+  assert.match(s.text, /^STOPPED {5}.*its system has one.*the same command again/m);
+  assert.ok(!/empties/.test(s.text), s.text);
+  assert.ok(silent.clock.at - from > 5 * 60000);
+  assert.equal(s.kept, null);
 });
 
 test('status, logs, health, metrics, firewall: what they say, and the exit code for a script', async (t) => {
