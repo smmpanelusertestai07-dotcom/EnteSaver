@@ -31,6 +31,8 @@ namespace WolfArena.App
             + "Nothing is lost: all you had is as it was. Free some space on this phone, then close the game and start it again.";
 
         bool notCopiedSaid;
+        AsyncOperation loading;             // the last load asked for, and its scene
+        string loadingScene;
 
         /// <summary>The scene on the screen (one of SceneNames).</summary>
         public string Current => SceneManager.GetActiveScene().name;
@@ -84,12 +86,18 @@ namespace WolfArena.App
         /// <summary>Whether a scene's content is in this build: its entry is registered (SceneEntry).</summary>
         static bool HasEntry(string scene) => SceneEntry.EntryFor(scene) != null;
 
+        /// <summary>The way to a scene. A scene that is on its way already is not loaded a second time: a second tap on LOBBY
+        /// (or on START) built the whole screen, dropped it and built it again. (Godot's change_scene_to_file takes effect
+        /// at the frame's end, so its second tap finds no button.)</summary>
         void Load(string scene)
         {
+            if (loading != null && !loading.isDone && loadingScene == scene)
+                return;
             Time.timeScale = 1f;
             if (scene == SceneNames.Lobby)
                 SayNotCopied();
-            SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
+            loadingScene = scene;
+            loading = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
         }
 
         /// <summary>A start that could not copy the old game's files saves nothing (FileStore): the first lobby says it in a

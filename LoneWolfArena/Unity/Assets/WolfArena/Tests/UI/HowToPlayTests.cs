@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
@@ -107,6 +108,10 @@ namespace WolfArena.UI.Tests
             Assert.That(items["item_grenade"].Title, Does.EndWith("x1"));
             Assert.That(items["item_grenade"].Text.ToLowerInvariant(), Does.Contain("up to 130 damage"));
             Assert.That(items["item_grenade"].Text, Does.Contain("vest stops a quarter"));
+            // the sidearm's rounds as the rules have them (weapons.gd "sidearm": mag 17, reserve 34; the text said 12)
+            WeaponDef sidearm = Weapons.Def("sidearm");
+            Assert.That(sidearm.Reserve, Is.EqualTo(2 * sidearm.Mag), "two spare magazines");
+            Assert.That(items["weapon_sidearm"].Text, Does.Contain("WREN 9 sidearm (" + SmalluiGolden.N(sidearm.Mag) + " rounds, two spare magazines"));
         }
 
         /// <summary>run_tests.gd: "HOW TO PLAY under the tabs: a page with both modes on top; back closes it, not the

@@ -62,11 +62,12 @@ namespace WolfArena.UI
         });
 
         /// <summary>The match card's tips (one under its progress line, in capitals), as on main (two changed since
-        /// the goldens' pin: the headshot and the frag numbers).</summary>
+        /// the goldens' pin: the headshot and the frag numbers), but for the legs: main's "legs take less" is not so since
+        /// the guns' new numbers (Weapons: LimbMult is 1 on every gun; Tools/ported_from/gap_keep.txt).</summary>
         public static readonly ReadOnlyCollection<string> TIPS = Array.AsReadOnly(new[]
         {
             "Hold FIRE and drag to keep aiming while you shoot.",
-            "Headshots hit 2 to 2.6 times harder, legs take less. Aim for the head.",
+            "Headshots hit 2 to 2.6 times harder, legs count as the body. Aim for the head.",
             "A medkit heals 75 HP over 4 seconds. Firing cancels it.",
             "One tap on WALL puts up a shield wall. Tap the frag, then FIRE to throw it.",
             "Put up a shield wall, then heal behind it.",

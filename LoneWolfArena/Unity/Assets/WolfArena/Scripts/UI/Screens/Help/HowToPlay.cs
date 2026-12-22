@@ -67,7 +67,7 @@ namespace WolfArena.UI
                 new Item("item_grenade", "FRAG GRENADE  x1", "Tap it, then FIRE to throw along the arc. Up to 130 damage (a vest stops a quarter), 3 s fuse.")),
             new Group("THE MATCH",
                 new Item("v_player", "FIRST TO {rounds} ROUNDS", "1 vs 1, 200 HP each, Lv2 helmet and vest. Win {rounds} rounds to win the match."),
-                new Item("weapon_sidearm", "THE KIT", "Every round, in every mode: the picked gun, the WREN 9 sidearm (12 rounds, two spare magazines, the quickest draw, light hits) and your fists. The sidearm comes with the gun once it is picked."),
+                new Item("weapon_sidearm", "THE KIT", "Every round, in every mode: the picked gun, the WREN 9 sidearm (17 rounds, two spare magazines, the quickest draw, light hits) and your fists. The sidearm comes with the gun once it is picked."),
                 new Item("v_timer", "PICK THE GUN", "Every 2 rounds one side picks the gun you both use in the 15 s prep (12 guns, fixed attachments; the pick shows the chosen one's stats); the pick takes turns. A gun picked rests for the 4 rounds after."),
                 new Item("v_zone", "SAFE ZONE", "A round has two stages on the clock: 20 s with the zone over the whole hall, then 90 s (SQUAD 120 s) while it closes to a spot. Outside it you lose HP; at time-out more HP wins.")),
         });
