@@ -17,20 +17,20 @@
 			"seed": "-8049385198975388452"
 		},
 		{
-			"id": "q-fedcba9876543210fedcba98",
+			"id": "q-fedcba98765432fedcba9876",
 			"lines": {
-				"defeat": "EVERY WOLF FALLS ONCE",
-				"draw": "NEITHER SIDE BACKED DOWN",
+				"defeat": "THE NEXT ROUND IS YOURS",
+				"draw": "DEAD EVEN",
 				"invalid": "THIS MATCH DOES NOT COUNT",
-				"victory": "CLEAN WORK, WOLF"
+				"victory": "THE PACK FOLLOWS YOU"
 			},
-			"mac": "481169dbbe5eb7e40acc0d85e8593b9d565cb7c581623f31961639ae601ad876",
+			"mac": "10e5aaf46fc5a0aef8e61e0c129be472d0c952132ab5cb44cca1bc50855f5c39",
 			"names": [
 				"DUSK PANTHERS",
-				"THUNDER MAWS"
+				"ASH RAVENS"
 			],
-			"room": "a5247966a79b1fa4bd86187f83e37d75",
-			"seed": "2665596470709869646"
+			"room": "d317f27552c65f0cef53fd176143ea71",
+			"seed": "-2916189584161753087"
 		},
 		{
 			"id": "m-7f3a9c5e1b2d4f60718293a4",
