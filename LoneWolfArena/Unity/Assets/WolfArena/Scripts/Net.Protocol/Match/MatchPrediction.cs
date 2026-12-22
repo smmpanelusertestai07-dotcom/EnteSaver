@@ -146,7 +146,7 @@ namespace WolfArena.Net.Protocol.Match
 
         // the fighter after tick `at`
         FighterMotionState m;
-        GVec3 before;               // where it was before that tick
+        GVec3 before, beforeThat;   // where it was before that tick, and before the one before it
         bool predicting;
         uint at;
         double bodyYaw;
@@ -202,6 +202,8 @@ namespace WolfArena.Net.Protocol.Match
         /// Where it was before input tick Seq (State's place where no tick of this phone's was stepped yet): the picture
         /// between two ticks goes from here to State's place (MatchOwnFighter).
         public ref readonly GVec3 Before => ref before;
+        /// And where it was a tick earlier still (before the ack's own tick: by YOUR STATE's velocity).
+        public ref readonly GVec3 BeforeThat => ref beforeThat;
         /// The part of the recoil the room adds to the aim (degrees up, and to the left as the yaw counts) after input
         /// tick Seq, and before it: the head's THE RECOIL.
         public double RecoilPitchDeg => recoilPitch;
@@ -363,10 +365,17 @@ namespace WolfArena.Net.Protocol.Match
             Replays++;
             From(in tickAt[ia], baseAck);
             MatchInputTick last = tickAt[ia];
-            if (span == 0 && (!stands || baseMe.MovedByRoom)) Mark();
+            if (span > 0 || !stands || baseMe.MovedByRoom)
+            {
+                Mark();
+                if (!baseMe.MovedByRoom)
+                    before = new GVec3((float)(before.x - m.Velocity.x * FighterMotion.Dt), (float)(before.y - m.Velocity.y * FighterMotion.Dt),
+                        (float)(before.z - m.Velocity.z * FighterMotion.Dt));
+                if (span == 0) Mark();
+            }
             for (uint k = 1; k <= span; k++)
             {
-                if (k == span) Mark();
+                if (k + 1 >= span) Mark();
                 uint seq = unchecked(baseAck + k);
                 if (Has(seq, out int i)) last = tickAt[i];
                 else last.Buttons &= MatchButtons.Held;     // never given: the room repeats the held buttons (TIMING)
@@ -379,6 +388,7 @@ namespace WolfArena.Net.Protocol.Match
         // where the fighter and its recoil are before the newest tick
         void Mark()
         {
+            beforeThat = before;
             before = m.Position;
             recoilPitchBefore = recoilPitch;
             recoilYawBefore = recoilYaw;

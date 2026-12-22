@@ -1,7 +1,7 @@
 // Tests only: Assets/WolfArena/Tests/Net.Protocol/Match/MatchOwnFighterBetweenTicksTests.cs. The own fighter drawn
 // BETWEEN TWO TICKS (MatchOwnFighter.Advance with MatchClock.Fraction): the prediction moves in whole 1/60 s ticks, the
 // screen at 30, 45, 60, 90 or 120 Hz, or at 60 with frames of uneven length, and the picture must move by the time that
-// passed in every frame. A running fighter through the client's own clock, packer, prediction and own fighter (in
+// passed in every frame: a screen shows its frames evenly, however late in each the phone reads its clock. A running fighter through the client's own clock, packer, prediction and own fighter (in
 // MatchClient.Frame's order) against a small honest room (the same movement step at 60 Hz, a snapshot every 2 ticks, a
 // steady line): without the blend a 120 Hz screen shows it standing still in half of its frames and jumping 7.7 cm in
 // the others. And the blend's rules one by one: from the place before the newest tick to the one after it, never past
@@ -76,7 +76,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             public MatchInputTick Tick;
         }
 
-        // What the screen showed from 5 s on: per frame, how far the fighter moved less how far it runs in that time.
+        // What the screen showed from 5 s on: per frame, how far the fighter moved less how far it runs in a frame's time.
         struct Shown
         {
             public int Frames, Still, Back, Past;
@@ -86,8 +86,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 Frames, Worst * 100, Still, Back, Past);
         }
 
-        // The stick forward for `seconds` on a screen of `hz`, each frame read up to `uneven` ms late, a round trip of 60 ms.
-        static Shown Play(double hz, double uneven, bool blend, double seconds = 15)
+        // The stick forward for `seconds` on a screen of `hz` (from 8 s on of `later`), each frame read up to `uneven` ms
+        // late, every `leftOut`th one left out, a round trip of 60 ms.
+        static Shown Play(double hz, double uneven, bool blend, double seconds = 15, double later = 0, int leftOut = 0)
         {
             var random = new Random(5);
             const double half = 30, room0 = -37.3;
@@ -109,12 +110,14 @@ namespace WolfArena.Net.Protocol.Tests.Match
             MatchInputTick last = default;
             uint stepped = 0, done = RoomTick(0);
             var stick = new MatchInputSample { MoveY = 1 };
-            double z = double.NaN, then = 0;
+            double z = double.NaN, then = 0, even = half;
             double speed = FighterMotion.RUN_SPEED * st.MoveMult;
             var shown = new Shown();
             for (int frame = 1; ; frame++)
             {
-                double now = half + frame * 1000 / hz + random.NextDouble() * uneven;
+                even += 1000 / (later > 0 && even > 8000 ? later : hz);
+                if (leftOut > 0 && frame % leftOut == 0) continue;
+                double now = even + random.NextDouble() * uneven;
                 if (now > seconds * 1000) break;
                 for (uint t = done + 1; t <= RoomTick(now); t++)
                 {
@@ -169,14 +172,16 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     {
                         double moved = z - own.Z;       // (forward is Godot's -Z)
                         shown.Frames++;
-                        shown.Worst = Math.Max(shown.Worst, Math.Abs(moved - speed * (now - then) / 1000));
+                        // (another rate is known after some frames of it)
+                        if (later == 0 || even < 8000 || even > 9000)
+                            shown.Worst = Math.Max(shown.Worst, Math.Abs(moved - speed * (even - then) / 1000));
                         if (moved < 1e-6) shown.Still++;
                         if (moved < -1e-6) shown.Back++;
                     }
                     if (own.Z < own.TruthZ - 1e-6) shown.Past++;
                     z = own.Z;
                 }
-                then = now;
+                then = even;
             }
             return shown;
         }
@@ -196,9 +201,29 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(between.Still, Is.EqualTo(0), between.ToString());
             Assert.That(between.Back, Is.EqualTo(0), between.ToString());
             Assert.That(between.Past, Is.EqualTo(0), "never ahead of the newest input tick");
-            // (the clock's own trim: 2 % at most of a frame's way)
-            Assert.That(between.Worst, Is.LessThan(0.02 * FighterMotion.RUN_SPEED / hz + 0.001), between.ToString());
+            // (the clock's own trim: 2 % at most of a frame's way; and a tenth of a late reading: MatchClock's SteadyPull)
+            Assert.That(between.Worst, Is.LessThan(0.02 * FighterMotion.RUN_SPEED / hz + 0.1 * FighterMotion.RUN_SPEED * uneven / 1000 + 0.001),
+                between.ToString());
             if (hz > 60) Assert.That(whole.Still, Is.GreaterThan(whole.Frames / 4), "what the blend is for: " + whole);
+        }
+
+        // The screen goes from one rate to another (a warm phone's, the setting), or leaves a frame out now and then: the
+        // picture still moves by the time between the frames shown.
+        [TestCase(90, 60, 0)]
+        [TestCase(60, 90, 0)]
+        [TestCase(120, 72, 0)]
+        [TestCase(60, 30, 0)]
+        [TestCase(90, 90, 7)]
+        [TestCase(60, 60, 3)]
+        public void AScreenOfAnotherRateAndFramesLeftOutAreFollowed(double hz, double later, int leftOut)
+        {
+            Shown s = Play(hz, 1.5, true, 15, later, leftOut);
+            TestContext.WriteLine(hz + " then " + later + " Hz, every " + leftOut + "th left out: " + s);
+            Assert.That(s.Still, Is.EqualTo(0), s.ToString());
+            Assert.That(s.Back, Is.EqualTo(0), s.ToString());
+            Assert.That(s.Past, Is.EqualTo(0), s.ToString());
+            // (frames left out: the clock samples up to a sixth of a tick more or less ahead: THE FRAME'S SWING)
+            Assert.That(s.Worst, Is.LessThan(0.02 * FighterMotion.RUN_SPEED / Math.Min(hz, later) + (leftOut > 0 ? 0.012 : 0.002)), s.ToString());
         }
 
         // ------------------------------------------------------------------ the rules
@@ -237,8 +262,12 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(own.Z, Is.EqualTo(after), "to the bit");
             own.Advance(0, 1.7);
             Assert.That(own.Z, Is.EqualTo(after), "never past it");
-            own.Advance(0, -1);
-            Assert.That(own.Z, Is.EqualTo(before).Within(1e-9));
+            double earlier = p.BeforeThat.z;
+            Assert.That(earlier - before, Is.InRange(0.05, 0.09), "and the tick before");
+            own.Advance(0, -0.25);
+            Assert.That(own.Z, Is.EqualTo(before + (earlier - before) * 0.25).Within(1e-9), "a little before that tick");
+            own.Advance(0, -3);
+            Assert.That(own.Z, Is.EqualTo(earlier).Within(1e-9));
             Assert.That(own.OffsetNow, Is.EqualTo(0), "no correction in it");
             // the next tick: from there on
             MatchInputTick t = Forward;
@@ -251,7 +280,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public void AnHonestSnapshotMovesNothingAtAnyMomentBetweenTwoTicks()
         {
             // the room steps the same ticks: YOUR STATE after tick 12, 14, 16 (the newest) is the prediction's own place
-            foreach (double fraction in new[] { 0.0, 0.3, 0.8, 1.0 })
+            foreach (double fraction in new[] { -0.6, -0.1, 0.0, 0.3, 0.8, 1.0 })
             {
                 MatchOwnFighter own = Running(16, out MatchPrediction p, out MatchSelf me);
                 var room = new MatchPrediction(Floor());

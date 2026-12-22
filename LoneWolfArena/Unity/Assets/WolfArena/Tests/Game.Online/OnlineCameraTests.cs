@@ -208,7 +208,8 @@ namespace WolfArena.Game.Online.Tests
             AtRest(cam, own, 1.60, 0.7 + round, -0.2 + down);
             Assert.That(session.Wish.Yaw, Is.EqualTo(0.7), "the aim stays");
             controls.EndFreeLook();
-            for (int i = 0; i < 3000 && Mathf.Abs(controls.FreeYaw) > 1e-5f; i++)
+            float until = Time.realtimeSinceStartup + 20f;      // (it eases by the frames' real time, and a frame here may be of any length)
+            while (Mathf.Abs(controls.FreeYaw) > 1e-5f && Time.realtimeSinceStartup < until)
                 yield return null;
             yield return null;
             AtRest(cam, own, 1.60, 0.7, -0.2);
