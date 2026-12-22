@@ -4,7 +4,7 @@
 // changes anything leaves.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -128,6 +128,47 @@ test('a machine that is bought and still "initial": set up, shut, the world on i
   assert.match(r.text, /code ended 0, npm ended 0, world healthy, match healthy, front healthy, check ended 0/);
   assert.match(r.text, /THE WORLD IS GOOD/);
   assert.match(r.text, /THE WORLD IS UP/);
+});
+
+test('a machine that still has to set itself up: its address is kept before that, so that the test app can be built meanwhile', async (t) => {
+  const d = await desk(t, { machines: [boughtOf()] });
+  const url = d.file.replace('.json', '.url');
+  const { sleep } = d.clock;
+  const seen = [];
+  d.clock.sleep = (ms) => {
+    seen.push([d.machines[0].state, existsSync(url) ? readFileSync(url, 'utf8') : null]);
+    return sleep(ms);
+  };
+  const r = await d.tool('up', 'main', '--go');
+  assert.equal(r.code, 0, r.text);
+  const early = seen.filter(([state]) => state !== 'running').map(([, text]) => text);
+  assert.ok(early.length > 1, 'the machine took its time');
+  assert.deepEqual([...new Set(early)], [`${r.kept.url}\n`], 'the address that the world has in the end');
+  assert.equal(r.text.match(/the address is kept/g).length, 1);
+  assert.ok(r.text.indexOf('the address is kept') < r.text.indexOf('the machine: '), r.text);
+  assert.ok(!r.text.includes('gets another address'), r.text);
+
+  // the set-up ends badly: the address is there all the same, and the next up takes it again
+  const e = await desk(t, { machines: [boughtOf()], faults: { sets: 'suspended' } });
+  const bad = await e.tool('up', 'main', '--go');
+  assert.equal(bad.code, 1);
+  assert.match(bad.text, /^STOPPED {5}the machine is now "suspended"/m);
+  assert.deepEqual(Object.keys(bad.kept), ['host', 'gate', 'url', 'machine']);
+  delete e.faults.sets;
+  // (it runs by then, but its Docker does not answer yet)
+  const good = await e.tool('up', 'main', '--go');
+  assert.equal(good.code, 0, good.text);
+  assert.equal(good.text.match(/its Docker does not answer yet/g).length, 1);
+  assert.equal(good.kept.url, bad.kept.url);
+
+  // an address of a machine that is gone: the new one gets its own name, the gate stays, and it is said
+  const f = await desk(t, { machines: [boughtOf()] });
+  mkdirSync(join(f.dir, 'kept'));
+  writeFileSync(f.file, JSON.stringify({ host: 'srv11.hstgr.cloud', gate: 'g'.repeat(32), url: `https://srv11.hstgr.cloud/${'g'.repeat(32)}`, machine: 11, commit: 'a'.repeat(40), good: 'a'.repeat(40) }));
+  const other = await f.tool('up', 'main', '--go');
+  assert.equal(other.code, 0, other.text);
+  assert.deepEqual([other.kept.host, other.kept.gate, other.kept.good], ['srv17923.hstgr.cloud', 'g'.repeat(32), COMMIT]);
+  assert.equal(other.text.match(/gets another address/g).length, 1);
 });
 
 test('without --go nothing that changes anything leaves: up and plan say what they would send', async (t) => {

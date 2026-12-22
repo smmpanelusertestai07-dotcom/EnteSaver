@@ -56,8 +56,9 @@ THE DAY THE MACHINE IS THERE (with vps.mjs)
     node world/vps.mjs status                  each part, and what is in the database
   It ends with THE WORLD IS UP, or with what is wrong. The same command again is always safe: what is
   as it should be is left alone. (Where a proxy passes no WebSocket, the check from here leaves the relay
-  and the match out and says so: the machine's own check has them.) Then the test app is built with
-  world.url, and two phones can play.
+  and the match out and says so: the machine's own check has them.) The test app is built with world.url,
+  and two phones can play. That file is there before the world is: on a machine that still has to set
+  itself up from the first moment, so the build need not wait for THE WORLD IS UP.
   Should the check wait on while the three parts are well, the certificate is not there yet: the tool then
   shows the front's own lines, which hold the authority's reason (the name not known yet, port 80 not
   reached, no more for this name this week). The front goes on asking by itself.

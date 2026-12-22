@@ -387,19 +387,25 @@ export async function run(argv, {
     return { commit, own };
   };
 
-  const deploy = async (m, { commit, own }) => {
-    const text = o.mirror ? mirrored(own) : own;
+  // the world's address on this machine: its name (known from its number, long before it runs) and the gate
+  const addressOn = (m) => {
     const host = o.host ?? (/^srv\d+\.hstgr\.cloud$/.test(m.hostname) ? m.hostname : `srv${m.id}.hstgr.cloud`);
     const gate = world.gate ?? newGate();
     hide(host, '<machine\'s name>');
     hide(gate, '<gate>', true);
     if (world.host && world.host !== host) tell('NOTE        the world gets another address than the one that is kept: the test app has to be built again');
+    return { host, gate, url: `https://${host}/${gate}` };
+  };
+
+  const deploy = async (m, { commit, own }) => {
+    const text = o.mirror ? mirrored(own) : own;
+    const { host, gate, url } = addressOn(m);
     const vars = { HOST: host, GATE: gate, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])) };
     const content = o.inline ? filled(text, vars) : text;
     const environment = o.inline ? null : envText(vars);
     for (const [name, t] of [['the compose text', content], ['the variables', environment ?? '']]) if (t.length > TEXT_LIMIT) throw new Stop(`${name}: ${t.length} characters, the provider takes ${TEXT_LIMIT}`);
 
-    const kept = { host, gate, url: `https://${host}/${gate}`, machine: m.id, commit, good: world.good };
+    const kept = { host, gate, url, machine: m.id, commit, good: world.good };
     const back = world.good && world.good !== commit ? `; update ${world.good.slice(0, 12)} --go brings back what ran before` : '';
     let before = null;
     let said = null;                                // the check's last word about the run before
@@ -517,6 +523,11 @@ export async function run(argv, {
       let m = await theMachine();
       tell(about(m));
       if (BROKEN.includes(m.state) || m.state === 'stopped') throw new Stop(`the machine is "${m.state}": the provider's panel says why`);
+      if (o.go && m.state === 'initial') {          // (no world was ever on it: nothing to read back, no way back)
+        world = { ...addressOn(m), machine: m.id };
+        saveWorld(o, world);
+        tell('OK          the address is kept: the test app can be built with it while the machine sets itself up');
+      }
       m = await setUp(m);
       await wall(m);
       await recall(m);

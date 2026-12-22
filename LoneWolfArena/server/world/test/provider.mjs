@@ -10,7 +10,7 @@
 // an error and is started again, for ever), silent (the variables of a project are not given back),
 // held (the provider holds the processor back), hides (a container that ended is not listed), garbled
 // (this many calls are answered 200 with a page instead of JSON; done all the same), says (a path -> what
-// it answers instead).
+// it answers instead), sets (the state a machine is in once its setup has had its time: "running").
 import http from 'node:http';
 
 export function clockOf(start = Date.UTC(2026, 11, 22, 9)) {
@@ -106,7 +106,7 @@ export async function provider({ bearer = 'the-word-of-nobody', machines = [mach
       const c = CENTERS.find((x) => x.id === body.data_center_id);
       if (!t || !c) return { error: [422, { message: 'The given data was invalid.', errors: { template_id: ['unknown'] }, correlation_id: 'x' }] };
       const at = clock.at;
-      Object.defineProperty(m, 'state', { enumerable: true, get: () => (clock.at - at < 4 * 60000 ? 'creating' : 'running') });
+      Object.defineProperty(m, 'state', { enumerable: true, get: () => (clock.at - at < 4 * 60000 ? 'creating' : faults.sets ?? 'running') });
       Object.defineProperty(m, 'actions_lock', { enumerable: true, get: () => (clock.at - at < 5 * 60000 ? 'locked' : 'unlocked') });
       Object.assign(m, { template: t, data_center_id: c.id, ipv4: machineOf().ipv4 });
       setUp.set(m.id, at);
