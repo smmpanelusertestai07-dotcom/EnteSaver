@@ -227,7 +227,7 @@ export async function run(argv, {
     for (const a of [...(m.ipv4 ?? []), ...(m.ipv6 ?? [])]) hide(a.address, '<address>');
     return m;
   };
-  let world = {};                                   // what is kept: host, gate, url, machine, commit
+  let world = {};                                   // what is kept: host, gate, url, machine, commit, good (the last one that was)
   const machines = async () => (await get(VM)).filter((m) => m.state !== 'destroyed' && m.state !== 'destroying').map(known);
   const theMachine = async () => {
     const list = await machines();
@@ -399,6 +399,7 @@ export async function run(argv, {
     let last = '';
     let empty = 0;
     const failing = new Map();                      // code or npm -> since when it ends in an error
+    let up = null;                                  // since when the three are well
     const list = await until('the world\'s start', 15 * MINUTE, async () => {
       const c = (await containersOf(m)).filter((x) => !old.includes(x.id));
       if (c.length === 0 && ++empty > 24) throw new Stop(`the deploy left no new container: it failed on the machine (${ANOTHER_WAY})`);
@@ -413,7 +414,14 @@ export async function run(argv, {
           throw new Stop(`${p} does not get through: ${STUCK[p]} The machine goes on trying by itself (status shows it)${world.good && world.good !== commit ? `; update ${world.good.slice(0, 12)} --go brings back what ran before` : ''}`);
         }
       }
-      return c.find((x) => partOf(x) === 'check')?.state === 'exited' && c;
+      const check = c.find((x) => partOf(x) === 'check');
+      if (up === null && LASTING.every((p) => c.some((x) => partOf(x) === p && good(x)))) up = now();
+      if (up !== null && now() - up > STUCK_MS && check?.state !== 'exited') {
+        up = Infinity;                              // (said once)
+        tell('   the check still waits for the world to answer under its name (a certificate can take a while); the front says:');
+        printLog(await logsOf(m), 'front', 5);
+      }
+      return check?.state === 'exited' && c;
     });
     const logs = await logsOf(m);
     tell('its check, on the machine itself:');
@@ -426,7 +434,8 @@ export async function run(argv, {
     const bad = PARTS.filter((p) => !list.some((c) => partOf(c) === p && good(c)));
     if (bad.length) {
       tell(`NOT GOOD    ${bad.join(', ')}`);
-      for (const p of bad.filter((x) => x !== 'check')) printLog(logs, p, 15);
+      // (the check says what it saw; why, the three parts may say: a front without a certificate is healthy)
+      for (const p of new Set([...bad.filter((x) => x !== 'check'), ...(bad.includes('check') ? LASTING : [])])) printLog(logs, p, 15);
     }
     if (bad.length === 0) saveWorld(o, { ...kept, good: commit });
     tell('its check, from here:');
@@ -513,8 +522,11 @@ export async function run(argv, {
     firewall: async () => wall(await theMachine()),
     down: async () => {
       const m = await theMachine();
+      await recall(m);
       const a = await change('DELETE', `${VM}/${m.id}/docker/${PROJECT}/down`, undefined, ['the world and all it keeps: accounts, matches, keys, the certificate', '(the machine stays, and so does its cost; the address that is kept here stays too, so the next up has the same one)']);
-      if (a) await ended(m.id, a, 'the removal');
+      if (!a) return;
+      await ended(m.id, a, 'the removal');
+      if (world.gate) saveWorld(o, { ...world, commit: undefined, good: undefined });
     },
   };
 

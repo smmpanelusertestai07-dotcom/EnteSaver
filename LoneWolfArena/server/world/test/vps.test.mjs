@@ -195,8 +195,17 @@ test('a deploy that leaves no container, or a part that does not start, is said 
     const w = await bad.tool('up', 'main', '--go');
     assert.equal(w.code, 1, part);
     assert.match(w.text, new RegExp(`NOT GOOD {4}${part}`));
-    if (part === 'front') assert.match(w.text, /an error about <machine's name> at <address> and <gate>/, 'a part\'s own lines are shown, without what they must not say');
+    // (a part's own lines are shown, without what they must not say. A check that fails: the front's as
+    // well, which is healthy without a certificate and says there why it has none)
+    if (part === 'front' || part === 'check') assert.match(w.text, /front {2}an error about <machine's name> at <address> and <gate>/, part);
   }
+  // the three are up and the check waits on, for a certificate most of all: said once, with the front's own lines
+  const late = await desk(t, { faults: { late: 400 } });
+  const l = await late.tool('up', 'main', '--go');
+  assert.equal(l.code, 0);
+  assert.match(l.text, /the check still waits[^\n]*\n {3}front {2}an error about <machine's name>/);
+  assert.equal(l.text.split('still waits').length, 2);
+  assert.ok(!(await (await desk(t)).tool('up', 'main', '--go')).text.includes('still waits'));
   const out = await desk(t, {}, { outside: () => false });
   const o = await out.tool('up', 'main', '--go');
   assert.equal(o.code, 1, 'good inside is not good enough');
@@ -349,6 +358,12 @@ test('status, logs, health, metrics, firewall: what they say, and the exit code 
   assert.equal(down.code, 0);
   assert.equal(d.changes().at(-1), `DELETE ${VM}/17923/docker/${PROJECT}/down`);
   assert.ok(down.kept.gate, 'the address stays, for the next up');
+  // (nothing of it is on the machine any more: the next up names no way back to it)
+  assert.deepEqual([down.kept.commit, down.kept.good], [undefined, undefined]);
+  d.faults.stuck = 'code';
+  const stuck = await d.tool('up', 'next', '--go');
+  assert.match(stuck.text, /STOPPED {5}code does not get through/);
+  assert.doesNotMatch(stuck.text, /brings back/);
   assert.equal((await d.tool('status')).code, 1);
 });
 

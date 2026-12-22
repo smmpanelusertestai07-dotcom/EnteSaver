@@ -6,9 +6,9 @@
 // faults: rate (this many first calls get 429 with Retry-After), action ("error": the next deploy ends
 // so), slow (minutes an action takes), broken (calls answered 500 first, for GET), lost (a deploy
 // loses the volumes), empty (a deploy leaves no container), docker (false: a system without Docker),
-// bad (a part that does not come up), stuck (a part that ends in an error and is started again, for
-// ever), silent (the variables of a project are not given back), held (the provider holds the
-// processor back).
+// bad (a part that does not come up), late (seconds until the check ends), stuck (a part that ends in
+// an error and is started again, for ever), silent (the variables of a project are not given back),
+// held (the provider holds the processor back).
 import http from 'node:http';
 
 export function clockOf(start = Date.UTC(2026, 11, 22, 9)) {
@@ -53,7 +53,7 @@ export async function provider({ bearer = 'the-word-of-nobody', machines = [mach
   const page = (list) => ({ data: list, meta: { current_page: 1, per_page: 15, total: list.length } });
 
   // the containers of our compose text, some seconds after the deploy
-  const containersOf = (p) => (faults.empty ? [] : [['code', 20], ['npm', 60], ['world', 75], ['match', 70], ['front', 15], ['check', 110]].map(([service, s], i) => {
+  const containersOf = (p) => (faults.empty ? [] : [['code', 20], ['npm', 60], ['world', 75], ['match', 70], ['front', 15], ['check', faults.late ?? 110]].map(([service, s], i) => {
     const age = (clock.at - p.at) / 1000;
     const lasts = ['world', 'match', 'front'].includes(service);
     // (what waits for a part that is stuck does not come up)
