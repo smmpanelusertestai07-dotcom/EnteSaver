@@ -33,10 +33,11 @@ namespace WolfArena.UI.Tests
         readonly PropertyInfo ready;
         readonly MethodInfo updateProvider, updateEvents, focusChanged;
         readonly bool readyBefore;
+        readonly Func<bool> takenBefore;
         readonly int[] touchIds = new int[10];         // a finger that is down -> the phone's number for this touch
         readonly Vector2[] places = new Vector2[10];   // where it is (the panel's pixels)
         int touches;
-        bool over;
+        bool over, taken;
         Mouse mouse;
 
         /// <summary>What else the app does in a frame (a list's physics tick).</summary>
@@ -74,6 +75,8 @@ namespace WolfArena.UI.Tests
             ui.GetType("UnityEngine.UIElements.PointerDeviceState", true).GetMethod("Reset", ANY).Invoke(null, null);
             typeof(PointerCaptureHelper).GetMethod("ResetPointerDispatchState", ANY).Invoke(null, new object[] { page.panel });
             ready.SetValue(events, true);
+            takenBefore = UiButton.TouchesTaken;
+            UiButton.TouchesTaken = () => taken;
             ScreenTree.LayOut(page);
         }
 
@@ -82,6 +85,7 @@ namespace WolfArena.UI.Tests
             if (over)
                 return;
             over = true;
+            UiButton.TouchesTaken = takenBefore;
             // a test that failed half-way has its fingers down: the app's panel would wait for their end
             for (int i = 0; i < touchIds.Length && page.panel != null; i++)
                 if (touchIds[i] != 0)
@@ -151,12 +155,17 @@ namespace WolfArena.UI.Tests
             Frame();
         }
 
-        /// <summary>The phone takes the touch away (a gesture of the system's), and a frame.</summary>
-        public void Cancel(int finger = 0)
+        /// <summary>The phone takes the touch away (a gesture of the system's), and a frame. (`frame` off: another one goes
+        /// in the same one.) The old Input Manager, which no test can feed, says so on a phone: here UiButton.TouchesTaken.</summary>
+        public void Cancel(int finger = 0, bool frame = true)
         {
             input.CancelTouch(touchIds[finger], ScreenOf(places[finger]), queueEventOnly: true);
             touchIds[finger] = 0;
+            if (!frame)
+                return;
+            taken = true;
             Frame();
+            taken = false;
         }
 
         /// <summary>A tap at `at`: down, `held` frames, up, and a frame more.</summary>

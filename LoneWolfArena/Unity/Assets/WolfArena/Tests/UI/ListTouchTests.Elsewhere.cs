@@ -354,6 +354,35 @@ namespace WolfArena.UI.Tests
             Assert.That(log, Is.EqualTo(new[] { "ROW 2" }), "and it takes the next tap");
         }
 
+        /// <summary>WhatAPhoneSendsForATouch: it comes to the UI as a release. In Godot it is none (InputEvent.is_released is
+        /// false for it), and a button presses nothing.</summary>
+        [Test]
+        public void ATouchThePhoneTakesAwayPressesNoButton()
+        {
+            var rows = Buttons(14);
+            var sc = List(PLACE, rows);
+            root.Add(sc);
+            Show(sc);
+            phone.TapOn(rows[0]);
+            log.Clear();
+            phone.Down(PhoneTouch.On(rows[2]));
+            phone.Cancel();
+            Assert.That(log, Is.Empty, "the phone's own swipe began on it");
+            Assert.That(sc.Dragging, Is.False, "the list has no finger");
+            AssertDark(rows, "after it");
+            phone.TapOn(rows[2]);
+            Assert.That(log, Is.EqualTo(new[] { "ROW 2" }), "the next tap");
+            log.Clear();
+            phone.Down(PhoneTouch.On(rows[1]), 0);
+            phone.Down(PhoneTouch.On(rows[4]), 1);
+            phone.Cancel(0, frame: false);
+            phone.Cancel(1);
+            Assert.That(log, Is.Empty, "two fingers of a gesture with three");
+            AssertDark(rows, "after them");
+            phone.TapOn(rows[4]);
+            Assert.That(log, Is.EqualTo(new[] { "ROW 4" }));
+        }
+
         [Test]
         public void AButtonThatHidesItselfIsNotLitWhenItComesBack()
         {

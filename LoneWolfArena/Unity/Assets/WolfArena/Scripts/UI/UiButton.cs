@@ -476,6 +476,16 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------ the pointer
 
+        /// <summary>Whether the phone took the touches away in this frame: its own swipe from the edge, a screenshot with three
+        /// fingers (Android's ACTION_CANCEL). The Input System hands that to the UI as a release like any other; the old Input
+        /// Manager, which is on as well, keeps the two apart. (A test gives its own phone's.)</summary>
+        public static Func<bool> TouchesTaken = () =>
+        {
+            for (int i = Input.touchCount - 1; i >= 0; i--)
+                if (Input.GetTouch(i).phase == TouchPhase.Canceled) return true;
+            return false;
+        };
+
         void OnPointerDown(PointerDownEvent e)
         {
             if (disabled || e.button != 0) return;
@@ -506,7 +516,7 @@ namespace WolfArena.UI
         {
             if (e.pointerId == pressPointer)
             {
-                releasedInside = pressAttempt && pressingInside && InSight();
+                releasedInside = pressAttempt && pressingInside && InSight() && !TouchesTaken();
                 EndPress();
             }
             else if (Held) e.StopImmediatePropagation();   // another finger's end is not the press's

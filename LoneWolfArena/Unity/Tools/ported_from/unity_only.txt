@@ -578,7 +578,10 @@ NEW IN UNITY, no Godot source (Unity's Input System and UI Toolkit, seen on a ph
   groove moved two pages, a tap in a text field marked the word there. That second press goes nowhere, on the whole panel
   (FingerWatch.OnePressPerFinger, Scripts/UI/UiScroll.cs: every button, list and text field asks for it). A release comes
   with the place of the finger that moved last, so a button and a line of UiKit.OnTap go by where their own finger was
-  last seen, as Godot's do (BaseButton's pressing_inside). Tests: Tests/UI/ListTouchTests.Elsewhere.cs.
+  last seen, as Godot's do (BaseButton's pressing_inside). A touch the phone takes away (its own swipe from the edge, a
+  screenshot with three fingers) comes as a release as well: a button asks the old Input Manager, which is on too and tells
+  the two apart (UiButton.TouchesTaken), and presses nothing, as Godot's does (InputEventScreenTouch.canceled). Tests:
+  Tests/UI/ListTouchTests.Elsewhere.cs.
 DIFFERENT FROM GODOT (keyboard_lift.gd keyboard_height: DisplayServer.virtual_keyboard_get_height): who is asked, and how often
   Godot's Android code is told the keyboard's height with every change of the window's insets and has it at hand in every
   frame. Unity's TouchScreenKeyboard.area is 0, 0, 0, 0 on Android, whatever the activity, so OsCalls asks Android itself:
