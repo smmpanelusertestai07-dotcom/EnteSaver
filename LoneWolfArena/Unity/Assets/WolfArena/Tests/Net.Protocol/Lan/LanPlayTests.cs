@@ -1133,10 +1133,13 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         }
 
         /// A beacon of a host the test makes up: a beacon carries no signature, its id is the hash of the key text it
-        /// carries (all ReadBeacon checks), so any text stands in for the key.
-        static byte[] MadeUpBeacon(string name)
+        /// carries (all ReadBeacon checks, with the text's form: Cloud.KeyTextOk), so the guest's key text with one of its
+        /// lines changed stands in for the key.
+        byte[] MadeUpBeacon(string name)
         {
-            string pk = "a made-up host key: " + name;
+            string[] lines = guest.Cloud.PkPem.Split('\n');
+            lines[2] = GStr.Sha256Text("a made-up host key: " + name);      // (64 characters, all of base64's, as in every full line)
+            string pk = string.Join("\n", lines);
             return LanGolden.Bytes(new GDict
             {
                 ["lw"] = Lan.PROTOCOL, ["t"] = "host", ["id"] = GStr.Left(GStr.Sha256Text(pk), 32), ["name"] = name, ["bundle"] = "",

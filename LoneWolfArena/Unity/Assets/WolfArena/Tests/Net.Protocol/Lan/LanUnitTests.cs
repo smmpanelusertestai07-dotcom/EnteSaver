@@ -113,8 +113,10 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             {
                 ["another id than its key's"] = new KeyValuePair<string, object>("id", "0123456789abcdef0123456789abcdef"),
                 ["another protocol"] = new KeyValuePair<string, object>("lw", Lan.PROTOCOL + 1),
+                ["a protocol that is no whole number"] = new KeyValuePair<string, object>("lw", Lan.PROTOCOL + 0.5),
                 ["a port that is no game port"] = new KeyValuePair<string, object>("port", 80L),
                 ["a port that is text"] = new KeyValuePair<string, object>("port", "47791"),
+                ["a port that is no whole number"] = new KeyValuePair<string, object>("port", 47791.5),
                 ["a short nonce"] = new KeyValuePair<string, object>("nonce", "abc"),
                 ["a key too long"] = new KeyValuePair<string, object>("pk", new string('X', 1300)),
                 ["not a beacon"] = new KeyValuePair<string, object>("t", "seek"),
@@ -125,6 +127,38 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 d[what.Value.Key] = what.Value.Value;
                 Assert.That(Lan.ReadBeacon(Bytes(d), game).Count, Is.EqualTo(0), "a beacon with " + what.Key + " is dropped");
             }
+        }
+
+        /// The key text `pem` in other texts that the engine loads as the same key.
+        static string[] OtherTexts(string pem) => new[] { pem + "\n", "\n" + pem, pem.Replace("\n", "\r\n") };
+
+        [Test]
+        public void OneKeyIsOnePlayerHoweverItsTextIsWritten()
+        {
+            // (main's read_beacon and check_pair, key_text_ok: a player id is the hash of the key's TEXT, so a player this
+            // phone blocked could host, or ask to join, under another id for each way to write its key)
+            Lan h = Host();
+            GDict beacon = h.Beacon();
+            foreach (string odd in OtherTexts(h.Cloud.PkPem))
+            {
+                Assert.That(new CryptoKey().LoadFromString(odd, true), Is.EqualTo(CryptoKey.OK), "the same key");
+                GDict d = beacon.Duplicate();
+                d["pk"] = odd;
+                d["id"] = GStr.Left(GStr.Sha256Text(odd), 32);
+                Assert.That(d["id"], Is.Not.EqualTo(h.Cloud.MyId));
+                Assert.That(Lan.ReadBeacon(Bytes(d), game).Count, Is.EqualTo(0), "its HOST under another id");
+            }
+            Lan g = Guest();
+            GDict asks = Msg(g.PairMessage(Listed(h), Wrong(h.Code)));
+            foreach (string odd in OtherTexts(g.Cloud.PkPem))
+            {
+                GDict d = asks.Duplicate();
+                d["pk"] = odd;
+                d["id"] = GStr.Left(GStr.Sha256Text(odd), 32);
+                Assert.That(h.CheckPair(d).Get("why"), Is.EqualTo("bad"), "its JOIN under another id");
+            }
+            Assert.That(h.Tries, Is.EqualTo(0), "no try of the code");
+            Assert.That(h.CheckPair(asks).Get("why"), Is.EqualTo("code"), "the player's own text is read as before");
         }
 
         [Test]

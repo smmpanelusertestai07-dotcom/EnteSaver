@@ -97,7 +97,8 @@ namespace WolfArena.Net.Protocol
                     return Refused("bad");
             }
             string id = (string)d["id"];
-            if (!Number(d.Get("lw")) || GV.Int(d["lw"]) != Proto || !(d.Get("t") is string t) || t != "pair" || id == Cloud.MyId
+            // (KeyTextOk: one key, one id, so a player this phone blocked does not ask under another)
+            if (ProtocolOf(d) != Proto || Kind(d) != "pair" || id == Cloud.MyId || !Cloud.KeyTextOk((string)d["pk"])
                 || id != GStr.Left(GStr.Sha256Text((string)d["pk"]), 32))
                 return Refused("bad");
             if (Role != "host" || Cloud.Room != "" || Cloud.InSession || Asking != null)

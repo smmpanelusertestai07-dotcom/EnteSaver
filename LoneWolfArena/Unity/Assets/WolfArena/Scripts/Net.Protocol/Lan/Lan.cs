@@ -243,16 +243,17 @@ namespace WolfArena.Net.Protocol
         };
 
         /// A host's beacon from the network, checked: {} unless every field is right (the id is the hash of the key it
-        /// carries, the name is cleaned, the outfit known, the port a real one), of this phone's protocol (`mine`: the
-        /// Lan's Proto). Read quietly (ReadJson: the 21 Dec LAN fixes, main's read_json).
+        /// carries, a key of the one form this game writes (Cloud.KeyTextOk: one key, one id), the name is cleaned, the
+        /// outfit known, the port a real one), of this phone's protocol (`mine`: the Lan's Proto). Read quietly (ReadJson:
+        /// the 21 Dec LAN fixes, main's read_json). A beacon of another protocol is {} too: main lists it as UPDATE
+        /// NEEDED, not here yet.
         /// [C#: static in Godot, reading the Game autoload: here `game` cleans the name.]
         public static GDict ReadBeacon(byte[] pkt, GameState game, long mine = PROTOCOL)
         {
             if (pkt == null || pkt.Length > MAX_DATAGRAM || pkt.Length == 0 || pkt[0] != 0x7B)
                 return new GDict();
             GDict d = ReadJson(pkt);
-            // (a "t" that is no String and not null: Godot's != is a script error there; the beacon is not taken)
-            if (!Number(d.Get("lw")) || GV.Int(d["lw"]) != mine || !(d.Get("t") is string t) || t != "host")
+            if (ProtocolOf(d) != mine || Kind(d) != "host")
                 return new GDict();
             foreach (string k in BeaconTexts)
             {
@@ -260,9 +261,8 @@ namespace WolfArena.Net.Protocol
                     return new GDict();
             }
             string pk = (string)d["pk"];
-            if (GStr.Length(pk) > 1200 || (string)d["id"] != GStr.Left(GStr.Sha256Text(pk), 32) || GStr.Length((string)d["nonce"]) != 32)
-                return new GDict();
-            if (!Number(d.Get("port")) || GV.Int(d["port"]) < 1024 || GV.Int(d["port"]) > 65535)
+            if (!Cloud.KeyTextOk(pk) || (string)d["id"] != GStr.Left(GStr.Sha256Text(pk), 32) || GStr.Length((string)d["nonce"]) != 32
+                || !Whole(d.Get("port"), 1024.0, 65535.0))
                 return new GDict();
             string who = game.CleanName(GStr.Left((string)d["name"], 64));
             return new GDict
