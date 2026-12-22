@@ -124,9 +124,11 @@ const plain = (name) => text(name).split('\n').filter((l) => !/^\s*#/.test(l)).j
 test('the front: exactly the contract\'s ways in, limits, and nothing written about a caller', () => {
   const common = plain('Caddyfile.common');
   for (const line of ['admin off', 'persist_config off', 'auto_https disable_redirects', 'protocols h1 h2', 'max_header_size 8KB', 'read_header 10s', 'read_body 15s',
-    'idle 2m', 'level WARN', 'exclude http', '-Server', '-Via', 'header_up -MF-*', '(?i)^websocket$', 'path_regexp ^/v1/match/[A-Za-z0-9_-]{1,64}$']) {
+    'idle 2m', 'level WARN', 'exclude http', '-Server', '-Via', 'header_up -MF-*', '(?i)^websocket$', 'header Sec-WebSocket-Version 13', 'header Sec-WebSocket-Key *', 'dial_timeout 3s', 'response_header_timeout 20s', 'path_regexp ^/v1/match/[A-Za-z0-9_-]{1,64}$']) {
     assert.ok(common.includes(line), line);
   }
+  // the caller's address is the socket's, whatever a header says; an error says nothing more than its number
+  for (const line of ['header_up CF-Connecting-IP {remote_host}', 'header_up -Forwarded', 'header_up -X-Real-IP', 'handle_errors {', 'respond "" {err.status_code}']) assert.ok(common.includes(line), line);
   // everybody else, port 80 too: the same empty 404
   assert.match(common, /\nhttps:\/\/, http:\/\/ \{\n\timport quiet\n\trespond 404\n\}\n/);
   const world = plain('Caddyfile');

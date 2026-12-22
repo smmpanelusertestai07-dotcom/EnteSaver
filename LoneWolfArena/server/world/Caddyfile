@@ -26,7 +26,6 @@ https://{$HOST} {
 		uri strip_prefix /{$GATE}
 		reverse_proxy world:8787 {
 			import behind
-			header_up CF-Connecting-IP {remote_host}
 			header_up -X-Forwarded-*
 		}
 	}

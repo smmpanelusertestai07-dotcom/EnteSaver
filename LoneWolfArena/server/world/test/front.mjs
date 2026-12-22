@@ -19,6 +19,10 @@ export async function standIn({ gate, faults = {} }) {
       none(res);
       return;
     }
+    if (Number(req.headers['content-length'] ?? 0) > 64000) {
+      res.writeHead(413, { 'content-length': 0, connection: 'close' }).end();
+      return;
+    }
     const up = http.request({ ...at(to.api), path: m[1], method: req.method, headers: { ...req.headers, 'cf-connecting-ip': '203.0.113.9' } }, (r) => {
       res.writeHead(r.statusCode, r.headers);
       r.pipe(res);
@@ -29,7 +33,7 @@ export async function standIn({ gate, faults = {} }) {
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});
     const relay = req.url === `/${gate}/mqtt`;
-    if (!relay && !/^\/v1\/match\/[A-Za-z0-9_-]{1,64}$/.test(req.url)) {
+    if ((!relay && !/^\/v1\/match\/[A-Za-z0-9_-]{1,64}$/.test(req.url)) || req.headers['sec-websocket-version'] !== '13') {
       socket.end('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n');
       return;
     }

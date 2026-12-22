@@ -34,7 +34,7 @@ test('addressOf takes https://<host>/<gate>, alone in a file or in world.json, a
 test('the wrong ways never hold the right gate followed by a way that is open', () => {
   for (const [what, method, path, o] of wrongWays(GATE)) {
     const open = (path.startsWith(`/${GATE}/v1/`) && (method === 'GET' || method === 'POST'))
-      || (o?.headers && method === 'GET' && (path === `/${GATE}/mqtt` || /^\/v1\/match\/[A-Za-z0-9_-]{1,64}$/.test(path)));
+      || (o?.headers?.['sec-websocket-key'] && method === 'GET' && (path === `/${GATE}/mqtt` || /^\/v1\/match\/[A-Za-z0-9_-]{1,64}$/.test(path)));
     assert.ok(!open, what);
   }
   assert.ok(wrongWays(GATE).length >= 25);

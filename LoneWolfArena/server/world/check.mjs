@@ -125,6 +125,7 @@ export function wrongWays(gate) {
     ['the relay without the gate', 'GET', '/mqtt', { headers: UPGRADE() }],
     ['a match behind the gate\'s place', 'GET', `/${turned}/v1/match/x`, { headers: UPGRADE() }],
     ['a match without a socket', 'GET', '/v1/match/x'],
+    ['a match, half an upgrade', 'GET', '/v1/match/x', { headers: { connection: 'Upgrade', upgrade: 'websocket' } }],
     ['a match, POST', 'POST', '/v1/match/x', { body: '{}' }],
     ['a match, more path', 'GET', '/v1/match/x/y', { headers: UPGRADE() }],
     ['a match without a room', 'GET', '/v1/match/', { headers: UPGRADE() }],
@@ -445,8 +446,10 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
       good.push(await ask(w, 'GET', `/${w.gate}/mqtt`, { headers: { ...UPGRADE(), 'sec-websocket-protocol': 'mqtt' } }));
       good.push(await ask(w, 'GET', '/v1/match/nobody', { headers: UPGRADE() }));
     }
+    const big = await ask(w, 'POST', `/${w.gate}/v1/hello`, { body: Buffer.alloc(70000, 32), headers: { 'content-type': 'application/json' } });
+    step('a body of more than 64 KB is refused', big.status === 413 && big.body.length === 0, `HTTP ${big.status}`);
     step('the right ways in are open', good.map((r) => r.status).join() === (proxied ? '200' : '200,101,101'), good.map((r) => r.status).join(', '));
-    step('no answer says what gave it', mute(want) && good.every(mute), `headers ${[...new Set([want, ...good].flatMap((r) => Object.keys(r.headers)))].join(', ')}`);
+    step('no answer says what gave it', [want, big, ...good].every(mute), `headers ${[...new Set([want, big, ...good].flatMap((r) => Object.keys(r.headers)))].join(', ')}`);
   });
   if (!w.tls) skip('HTTP/2 and the certificate', 'this address has no TLS');
   else if (proxied) skip('HTTP/2, the certificate and port 80', 'this network\'s proxy is in between');

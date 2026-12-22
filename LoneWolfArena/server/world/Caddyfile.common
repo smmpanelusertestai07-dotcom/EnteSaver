@@ -31,11 +31,13 @@
 	}
 }
 
-# a WebSocket upgrade, however its two headers are written
+# a whole WebSocket upgrade, however its two words are written
 (socket) {
 	method GET
 	header_regexp Connection (?i)\bupgrade\b
 	header_regexp Upgrade (?i)^websocket$
+	header Sec-WebSocket-Version 13
+	header Sec-WebSocket-Key *
 }
 
 # one match room's socket: the match server counts sockets by X-Forwarded-For, which Caddy sets to
@@ -52,19 +54,32 @@
 	}
 }
 
-# what every program behind the front is asked with: no header that speaks to the runtime itself (MF-...)
+# what every program behind the front is asked with: the caller's own address where Cloudflare would
+# put it, whatever the caller wrote there, and no header that speaks to the runtime itself (MF-...)
 (behind) {
+	header_up CF-Connecting-IP {remote_host}
+	header_up -Forwarded
+	header_up -X-Real-IP
 	header_up -MF-*
 	transport http {
 		dial_timeout 3s
+		response_header_timeout 20s
 	}
 }
 
-# no answer says what gave it
+# no answer says what gave it, also when something goes wrong (a body that is too big: 413; the
+# program behind is not there: 502)
 (quiet) {
 	header {
 		-Server
 		-Via
+	}
+	handle_errors {
+		header {
+			-Server
+			-Via
+		}
+		respond "" {err.status_code}
 	}
 }
 
