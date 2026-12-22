@@ -311,6 +311,7 @@ namespace WolfArena.UI
             ServerApi api = Api;
             var p = new UiPanel { name = gem ? "CoinsWallet_diamonds" : "CoinsWallet_coins" };
             UiLayout.SetSizeFlagsHorizontal(p, UiLayout.SIZE_EXPAND_FILL);
+            p.style.flexBasis = 0f;             // (Godot shares the row equally, not what the texts leave of it)
             bool lit = gem && PageFocus == "win";
             Color hue = gem ? CoinsDraw.GEM_BLUE : UiKit.ACCENT;
             StyleBoxFlat st = UiKit.Chamfer(gem ? CoinsDraw.GEM_PLATE : CoinsDraw.COIN_PLATE, 12, lit ? 3 : 2, UiColor.WithAlpha(hue, lit ? 1f : 0.55f), 18f, BR);

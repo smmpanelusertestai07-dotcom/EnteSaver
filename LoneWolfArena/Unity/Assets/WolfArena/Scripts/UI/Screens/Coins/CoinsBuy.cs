@@ -172,11 +172,13 @@ namespace WolfArena.UI
             UiButton back = UiKit.Button("BACK", 20, "dark", new Vector2(0f, UiKit.TOUCH_MIN));
             back.name = "PayBack";
             UiLayout.SetSizeFlagsHorizontal(back, UiLayout.SIZE_EXPAND_FILL);
+            back.style.flexBasis = 0f;                       // (the two share the row equally)
             back.Pressed += () => AskLeave(frame, order);
             row.AddChild(back);
             UiButton cancel = UiKit.Button("CANCEL", 20, "dark", new Vector2(0f, UiKit.TOUCH_MIN));
             cancel.name = "PayCancel";
             UiLayout.SetSizeFlagsHorizontal(cancel, UiLayout.SIZE_EXPAND_FILL);
+            cancel.style.flexBasis = 0f;
             cancel.Pressed += () => AskLeave(frame, order, true);
             row.AddChild(cancel);
             var note = UiKit.Label(CoinsTexts.WAITING, 17, UiKit.ACCENT, "bold");
