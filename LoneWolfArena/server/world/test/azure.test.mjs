@@ -264,8 +264,8 @@ test('up again: nothing is made twice, whatever is missing is made, and a world 
   assert.equal(again.kept.host.split('.')[0], name);
 });
 
-test('v7 refused (not for this account, or no quota): v6, and it says which and why', async (t) => {
-  for (const [why, words] of [['size', /Standard_D2als_v7: this account can not have this size/], ['quota', /Standard_D2als_v7: the account's limit .* is too low: "standardDalsv7Family", limit 0, wanted 2\./]]) {
+test('v7 refused (not for this account, not in this region, or no quota): v6, and it says which and why', async (t) => {
+  for (const [why, words] of [['size', /Standard_D2als_v7: this account can not have this size/], ['absent', /Standard_D2als_v7: Central India has no machines of this size \(InvalidParameter\)/], ['quota', /Standard_D2als_v7: the account's limit .* is too low: "standardDalsv7Family", limit 0, wanted 2\./]]) {
     const d = await desk(t, { faults: { refuse: { [V7]: why } } });
     const r = await d.tool('up', 'main', '--go');
     assert.equal(r.code, 0, r.text);
@@ -372,6 +372,10 @@ test('what Azure refuses, in plain words, and nothing more is tried', async (t) 
   for (const [answer, kind, words] of [
     [{ error: { code: 'MissingSubscriptionRegistration', message: 'x' } }, 'setup', /not switched on/], [{ error: { code: 'QuotaExceeded', message: 'Maximum allowed: 4, Current in use: 4, Additional requested: 2.' } }, 'quota', /limit 4/],
     [{ error: { code: 'ReadOnlyDisabledSubscription', message: 'x' } }, 'account', /switched off/], [{ error: { code: 'DeploymentFailed', details: [{ code: 'SkuNotAvailable', message: 'x' }] } }, 'size', /SkuNotAvailable/], [null, 'other', /says no/],
+    // (the page of the error codes writes this one with a big C, the others with a small one)
+    [{ error: { code: 'OverConstrainedAllocationRequest', message: 'x' } }, 'size', /no free machine/], [{ error: { code: 'OverconstrainedZonalAllocationRequest', message: 'x' } }, 'size', /no free machine/],
+    [{ error: { code: 'InvalidParameter', target: 'vmSize', message: 'The value Standard_D2als_v7 provided for the VM size is not valid. The valid sizes in the current region are: Standard_B2als_v2.' } }, 'size', /no machines of this size/],
+    [{ error: { code: 'InvalidParameter', message: 'Required parameter \'osProfile\' is missing (null).' } }, 'other', /osProfile/],
   ]) {
     const w = wrongOf(400, answer);
     assert.equal(w.kind, kind);

@@ -265,7 +265,9 @@ export function wrongOf(status, answer, free = false) {
     return as('quota', `the account's limit for this kind of machine is too low${what ? `: "${what}"` : ''}${n(LIMIT) ? `, limit ${n(LIMIT)}, wanted ${n(/New Limit Required: ?(\d+)/i) ?? 'more'}` : ''}. ${free ? 'This is still the free account, and for a free one Azure does not raise it' : `The owner asks for more there, free, mostly answered in minutes: ${QUOTA_PAGE}, that row, New Quota Request`}`);
   }
   if (is(/SkuNotAvailable|NotAvailableForSubscription/)) return as('size', `this account${free ? ', still the free one,' : ''} can not have this size in Central India at the moment`);
-  if (is(/AllocationFailed|OverconstrainedAllocation|OverconstrainedZonal/)) return as('size', 'the region has no free machine of this size at the moment');
+  // (a size that the whole region does not have comes under a code for everything that is wrong: its words tell it)
+  if (is(/InvalidParameter/) && /\bVM size\b[^.]* is not (?:available|valid)\b/i.test(said)) return as('size', 'Central India has no machines of this size');
+  if (is(/AllocationFailed|OverconstrainedAllocation|OverconstrainedZonal/i)) return as('size', 'the region has no free machine of this size at the moment');
   if (is(/RequestDisallowedByAzure|RegionDoesNotAllowProvisioning|LocationNotAvailable|RegionNotAvailable/)) return as('region', free ? `Central India takes nothing new from the free account. ${UPGRADE}` : 'Central India takes nothing new from this account. The owner asks for the region there, free: portal.azure.com, Help + support, Create a support request, "Service and subscription limits (quotas)"');
   if (is(/RequestDisallowedByPolicy/)) return as('fence', 'the fence that azure_setup.sh put round the resource group does not allow it');
   if (is(/MissingSubscriptionRegistration|SubscriptionNotRegistered|NoRegisteredProviderFound|MissingRegistrationForLocation/)) return as('setup', 'a part of Azure is not switched on for this account yet: the owner pastes the setup text once more, and it can take ten minutes');

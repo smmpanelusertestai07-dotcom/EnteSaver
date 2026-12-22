@@ -7,8 +7,8 @@
 // setup.sh really runs, and what comes by Run Command really runs there too, through sh, with its output
 // cut to the last 4,096 characters as the real one does.
 //
-// faults: login (an AADSTS number), rate (this many first calls get 429), refuse ({size: 'size' | 'quota' |
-// 'allocation' | 'policy' | 'region'}), denied (a pattern of calls answered 403), slow (seconds an
+// faults: login (an AADSTS number), rate (this many first calls get 429), refuse ({size: 'size' | 'absent' |
+// 'quota' | 'allocation' | 'policy' | 'region'}), denied (a pattern of calls answered 403), slow (seconds an
 // operation takes), stuck (a pattern: its operation never ends), fail (a pattern: its operation ends
 // "Failed"), busy (this many first Run Commands get 409), mute (this many first Run Commands fail), setup
 // (this many first runs of setup.sh fail), never (the start-up text does not begin), bad (a part that does
@@ -30,6 +30,7 @@ export const IP = '192.0.2.44';
 
 const CODES = {
   size: [409, 'SkuNotAvailable', (size) => `The requested VM size for resource 'Following SKUs have failed for Capacity Restrictions: ${size}' is currently not available in location 'centralindia'. Please try another size or deploy to a different location or different zone. See https://aka.ms/azureskunotavailable for details.`],
+  absent: [400, 'InvalidParameter', (size) => `The requested VM size ${size} is not available in the current region. The sizes available in the current region are: Standard_B2als_v2, Standard_D2als_v6. Find out more on the available VM sizes in each region at https://aka.ms/azure-regions.`],
   quota: [409, 'OperationNotAllowed', (size) => `Operation could not be completed as it results in exceeding approved ${size.replace(/_D\d+als_/, 'Dals').replace(/^S/, 's')}Family Cores quota. Additional details - Deployment Model: Resource Manager, Location: centralindia, Current Limit: 0, Current Usage: 0, Additional Required: 2, (Minimum) New Limit Required: 2. Submit a request for Quota increase at https://aka.ms/ProdportalCRP/ by specifying parameters listed in the 'Details' section for deployment to succeed.`],
   policy: [403, 'RequestDisallowedByPolicy', () => 'Resource \'world-machine\' was disallowed by policy.'],
   region: [403, 'RequestDisallowedByAzure', () => 'Resource \'world-machine\' was disallowed by Azure: The selected region is currently not accepting new customers.'],
