@@ -4,6 +4,21 @@
 import http from 'node:http';
 import net from 'node:net';
 
+/**
+ * A port for a program that has to be told its port before it starts. It is below the range the
+ * system hands out by itself (32768 and up), so that nothing else on this machine gets it in between.
+ */
+export async function freePort() {
+  for (;;) {
+    const port = 20000 + Math.floor(Math.random() * 12000);
+    const s = net.createServer();
+    const free = await new Promise((ok) => s.once('error', () => ok(false)).listen(port, '127.0.0.1', () => ok(true)));
+    if (!free) continue;
+    await new Promise((ok) => s.close(ok));
+    return port;
+  }
+}
+
 export async function standIn({ gate, faults = {} }) {
   const to = { api: '', relay: '', match: '' };       // the programs behind it, set once they run
   const at = (url) => ({ host: new URL(url).hostname, port: Number(new URL(url).port) });

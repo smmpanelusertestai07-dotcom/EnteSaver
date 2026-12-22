@@ -5,12 +5,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { FEATURES } from '../../src/settings.js';
 import { NEW_ACCOUNTS, NO_MONEY, SERVER, authoritiesFor, bindingsOf, clean, configOf, cronDue, keysOf, modulesOf, originOf, startWorld, wranglerOf } from '../world.mjs';
+import { freePort } from './front.mjs';
 
 const folder = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'wa-world-'));
@@ -224,12 +224,7 @@ test('the two Workers run in workerd with the real migrations; accounts, keys an
 
 test('asked without a pause from its very first moment, wa-api never says that money is on', { timeout: 60000 }, async (t) => {
   const dir = folder(t);
-  const port = await new Promise((ok) => {
-    const s = createServer().listen(0, '127.0.0.1', () => {
-      const at = s.address().port;
-      s.close(() => ok(at));
-    });
-  });
+  const port = await freePort();
   const config = configOf({ ORIGIN: 'https://world.example', DATA: join(dir, 'data'), KEYS: join(dir, 'keys'), API_PORT: String(port), RELAY_PORT: '0', STATUS_PORT: '0' });
   const heard = [];
   let done = false;

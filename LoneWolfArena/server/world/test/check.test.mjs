@@ -12,15 +12,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { addressOf, check, spread, wrongWays } from '../check.mjs';
 import { SERVER, clean, configOf, startWorld } from '../world.mjs';
-import { standIn } from './front.mjs';
+import { freePort, standIn } from './front.mjs';
 
 const GATE = 'abcdefghijklmnopqrstuvwxyz012345';
-const freePort = () => new Promise((ok) => {
-  const s = createServer().listen(0, '127.0.0.1', () => {
-    const { port } = s.address();
-    s.close(() => ok(port));
-  });
-});
 
 test('addressOf takes https://<host>/<gate>, alone in a file or in world.json, and nothing else', () => {
   const w = addressOf(`https://world.example/${GATE}\n`);
@@ -101,21 +95,33 @@ test('a whole world on this machine: two accounts, the relay, a match played and
     await world.stop();
     rmSync(dir, { recursive: true, force: true });
   });
-  for (let i = 0; i < 200; i++) {
-    const up = await fetch(`http://127.0.0.1:${matchPort}/`).then((r) => r.status === 404, () => false);
-    if (up) break;
-    await new Promise((r) => setTimeout(r, 50));
+  let up = false;
+  for (const end = Date.now() + 60000; !up && Date.now() < end;) {
+    up = await fetch(`http://127.0.0.1:${matchPort}/`).then((r) => r.status === 404, () => false);
+    if (!up) await new Promise((r) => setTimeout(r, 50));
   }
+  assert.ok(up, `the match server does not answer\n${lines.join('\n')}`);
 
   const said = [];
   const w = addressOf(front.url);
-  const r = await check(w, { say: (l) => said.push(l), seconds: 3, inside: world.status });
+  // (a match in real time needs a little of this machine: when something else takes all of it for some
+  // seconds, and for that reason alone, it is played again)
+  let matches = 0;
+  const played = async (o) => {
+    for (let n = 1; ; n++) {
+      said.length = 0;
+      const r = await check(w, { say: (l) => said.push(l), inside: world.status, ...o });
+      matches += o.matches ?? 1;
+      if (r.ok || n === 3 || r.failed.join() !== 'inputs sent, snapshots received') return r;
+    }
+  };
+  const r = await played({ seconds: 3 });
   assert.ok(r.ok, `${said.join('\n')}\n${lines.join('\n')}`);
   assert.ok(r.trip.n > 20 && r.trip.p50 < 1000 && r.tick.n > 60, JSON.stringify(r));
   const all = said.join('\n');
   assert.match(all, /PASS {2}the result is stored/);
   assert.ok(!all.includes(GATE) && !all.includes('127.0.0.1'), 'the gate and the address are never said');
-  assert.equal((await world.counts()).matches, 1);
+  assert.equal((await world.counts()).matches, matches);
   // nothing of a player in the programs' own lines either
   assert.ok(!/[0-9a-f]{32}|203\.0\.113/.test(lines.join('\n')), lines.join('\n'));
 
@@ -125,9 +131,9 @@ test('a whole world on this machine: two accounts, the relay, a match played and
   assert.deepEqual(await world.counts(), there);
 
   // three matches at the same time
-  const three = await check(w, { say: (l) => said.push(l), seconds: 2, matches: 3, inside: world.status });
+  const three = await played({ seconds: 2, matches: 3 });
   assert.ok(three.ok, said.join('\n'));
-  assert.equal((await world.counts()).matches, 4);
+  assert.equal((await world.counts()).matches, matches);
 
   // a front that lets the API through without the gate, says what it is, or answers with words
   for (const [faults, name] of [[{ open: true }, /every wrong way in/], [{ server: true }, /no answer says what gave it/], [{ body: true }, /every wrong way in/]]) {

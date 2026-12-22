@@ -569,7 +569,7 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
   else if (before) {
     await ways('the result is stored', async () => {
       let now = null;
-      const end = Date.now() + 15000;
+      const end = Date.now() + 45000;                // (a report that did not get through goes again after 30 s: match/src/host/report.js)
       do {
         now = await get(`${inside}/counts`);
         if (now.matches >= before.matches + matches) break;
