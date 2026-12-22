@@ -28,12 +28,21 @@
 //                   (team_arena.gd is_enemy: another team; the 1 vs 1's: anyone but the player). TODO(brain): the brain
 //                   lane's ApplyOutlines / IsEnemy is the rule; this follows it until there is one to call.
 //   the glow        arena.gd apply_graphics: set_glow from MEDIUM up (graphics >= 1), again when the settings change.
-// THE MODEL is NewModel's (the game's: CharacterModel.Create), made the first time a slot is drawn, wearing the ROSTER's
-// outfit (team_arena.gd _spawn_fighters: an empty one is BundleBody.pick_bot_bundle's, drawn once for the slot), under the
-// slot's own place (never under MatchSession's capsule, which is scaled to the body); while a slot has a model its capsule
-// is not drawn. Gait sets the model's sprint and aiming before update_locomotion (fighter.gd: model.sprint = sprinting,
-// model.aiming = ads; the game's: CharacterModel.Locomotion). Without a model (NewModel null, or the character's GLB
-// missing) MatchSession's capsules stay the bodies.
+// THE MODEL is NewModel's (the game's: CharacterModel.Create), wearing the ROSTER's outfit (team_arena.gd _spawn_fighters:
+// an empty one is BundleBody.pick_bot_bundle's, drawn once for the slot), under the slot's own place (never under
+// MatchSession's capsule, which is scaled to the body); while a slot has a model its capsule is not drawn. Gait sets the
+// model's sprint and aiming before update_locomotion (fighter.gd: model.sprint = sprinting, model.aiming = ads; the game's:
+// CharacterModel.Locomotion). Without a model (NewModel null, or the character's GLB missing) MatchSession's capsules stay
+// the bodies.
+// MADE BEFORE THE FIGHT (Make). Godot's arena has every fighter's model from its _ready; the room shows an enemy only once
+// he is in sight, and his model made in that very frame (the whole character copied, his outfit baked or his body's pictures
+// read, a graph of some fifty clips) stopped the picture of a weak phone just as he stepped round a corner. So every player
+// of the ROSTER gets his model as soon as it names him: in the lobby and the PREP, at most one a frame, the player's own
+// first, then who is in sight, then the rest; who joins later the same way. A model nobody sees yet is made whole (its glow
+// and outline as it will be drawn), lies under the map for the one frame in which its animator starts, and is off then until
+// the room shows its fighter; who is in sight before his turn is drawn with his model, a few frames later, never as a capsule.
+// Once all are made, one a frame again: each gun's file read (a hidden model holds it for a moment; in a team match nobody
+// is told an unseen one's gun) and the round's gun in the hands of those out of sight.
 // THE PLAYER'S OWN FIGHTER is a model too (player.gd's own, fighter.gd setup_fighter in the ROSTER's outfit, which the
 // room has from the player's ticket): at MatchOwnFighter's place (YOUR STATE as the screen shows it), driven by YOUR STATE
 // as fighter.gd drives the player's model:
@@ -59,7 +68,7 @@
 // never outlined (the player is nobody's enemy on its own phone); its capsule (MatchSession.Me) not drawn under it.
 // THE ORDER: after MatchSession (the client's frame, the capsules) and OnlineArenaView, before the models' own frame
 // (CharacterModel animates at order 100); Fade after the frame's view (OnlineCamera's LateUpdate, order 5). Nothing is
-// allocated per frame: a slot's place and model are made once.
+// allocated per frame: a slot's place and model are made once, before the fight.
 using System;
 using System.Globalization;
 using UnityEngine;
@@ -135,6 +144,9 @@ namespace WolfArena.Game.Online
 
         const int Ids = 256;
 
+        /// Where a model lies in the frame it is made in, with nobody to see it (Effects.WarmUp's place, under the map).
+        public static readonly Vector3 OutOfSight = new Vector3(0f, -50f, 0f);
+
         // one slot's model and what it last showed (remote_fighter.gd's _net_* state)
         sealed class Puppet
         {
@@ -145,6 +157,8 @@ namespace WolfArena.Game.Online
             public MeshRenderer Capsule;        // MatchSession's, not drawn while the model is
             public int Drawn;
             public bool Shown;
+            public int Waking;                  // the frame (stamp) it was made in, out of sight; 0: off or shown since
+            public int Held = -1;               // the gun put in its hands out of sight (-1: what Weapon says)
             public bool Dead;
             public int Round = -1;
             public int Weapon = -1;             // the weapon index in its hands (-1: none yet)
@@ -161,6 +175,7 @@ namespace WolfArena.Game.Online
         }
 
         readonly Puppet[] puppets = new Puppet[Ids];
+        int gunsRead;                           // the guns a hidden model has held (their files are read)
 
         // one slot's steps (fighter.gd _step_timer, and where it was drawn last), kept with or without a model
         struct Pace
@@ -263,6 +278,8 @@ namespace WolfArena.Game.Online
                 MatchView view = client.View;
                 int round = view.HasRound ? view.Round.Round : 0;
                 MatchOthers drawn = client.Others;
+                if (NewModel != null)
+                    Make(view, drawn, round);
                 for (int i = 0; i < drawn.Count; i++)
                 {
                     ref readonly MatchShownFighter f = ref drawn[i];
@@ -281,9 +298,98 @@ namespace WolfArena.Game.Online
                 if (paces[s].Drawn != stamp)
                     paces[s].Has = false;
                 Puppet p = puppets[s];
-                if (p != null && p.Shown && p.Drawn != stamp)
+                if (p == null)
+                    continue;
+                if (p.Shown && p.Drawn != stamp)
                     PutAway(p);
+                else if (p.Waking != 0 && p.Waking != stamp)
+                    Sleep(p);
             }
+        }
+
+        // ------------------------------------------------------------------ before the fight
+
+        // one piece of a frame's work ahead of the fight (MADE BEFORE THE FIGHT): a missing model, or a new outfit on one;
+        // when none is missing a gun's file, then the round's gun in the hands of a fighter out of sight
+        void Make(MatchView view, MatchOthers drawn, int round)
+        {
+            int me = view.Slot;
+            if ((uint)me < Ids && Lacks(view, me))
+            {
+                Dress(view, me);
+                return;
+            }
+            for (int i = 0; i < drawn.Count; i++)
+            {
+                int slot = drawn[i].Slot;
+                if (slot != me && Lacks(view, slot))
+                {
+                    Dress(view, slot);
+                    return;
+                }
+            }
+            Puppet hidden = null, unarmed = null;
+            int gun = view.HasRound ? view.Round.Gun : MatchProtocol.None;
+            for (int i = 0; i < view.RosterCount; i++)
+            {
+                ref readonly MatchRosterPlayer r = ref view.Player(i);
+                int slot = r.Slot;
+                if ((r.Flags & RosterFlags.Left) != 0)
+                    continue;
+                if (Lacks(view, slot))
+                {
+                    Dress(view, slot);
+                    return;
+                }
+                Puppet p = puppets[slot];
+                if (slot == me || p.Model == null || p.Shown || p.Drawn == stamp)
+                    continue;
+                hidden ??= p;
+                if (IsGun(gun) && p.Held != gun && p.Gun != gun)
+                    unarmed ??= p;
+            }
+            if (hidden == null)
+                return;
+            for (int w = 0; w <= OnlineGuns.SidearmIndex; w++)
+            {
+                if ((gunsRead & (1 << w)) != 0)
+                    continue;
+                gunsRead |= 1 << w;
+                Hold(hidden, w, round);
+                return;
+            }
+            if (unarmed != null)
+                Hold(unarmed, gun, round);
+        }
+
+        // whether a slot has no model yet, or one in another outfit than the ROSTER's
+        bool Lacks(MatchView view, int slot)
+        {
+            Puppet p = puppets[slot];
+            return p == null || !string.Equals(BundleOf(view, slot), p.Bundle, StringComparison.Ordinal);
+        }
+
+        // gun `w` in the hands of a model out of sight; what it held before is forgotten (Hands takes it from here when he is
+        // seen), and in a new round it is on its feet again first (reset_for_round)
+        static void Hold(Puppet p, int w, int round)
+        {
+            if (p.Round >= 0 && p.Round != round)
+            {
+                p.Round = round;
+                Revive(p);
+            }
+            Equip(p.Model, OnlineGuns.Of(w).Model);
+            p.Held = w;
+            p.Weapon = -1;
+            p.Gun = -1;
+        }
+
+        // the frame it was made in is over and nobody has seen it: off until the room shows its fighter
+        static void Sleep(Puppet p)
+        {
+            p.Waking = 0;
+            if (!p.Shown)
+                p.Place.gameObject.SetActive(false);
         }
 
         // _update_shadow_cut (ShadowCut) over the other fighters' models, from the match's camera
@@ -319,12 +425,9 @@ namespace WolfArena.Game.Online
                 p = puppets[slot] = new Puppet();
             }
             p.Drawn = stamp;
-            string bundle = BundleOf(view, slot);
-            if (!string.Equals(bundle, p.Bundle, StringComparison.Ordinal))
-                Dress(p, slot, bundle);
             ICharacterModel m = p.Model;
-            if (m == null)
-                return;
+            if (m == null && p.NoModel)
+                return;                         // (the character's GLB missing: the same)
             if (p.Capsule == null)
             {
                 Transform capsule = session.OtherOf(slot);
@@ -333,22 +436,13 @@ namespace WolfArena.Game.Online
             }
             if (p.Capsule != null && p.Capsule.enabled)
                 p.Capsule.enabled = false;
-            if (!p.Shown)
-            {
-                p.Place.gameObject.SetActive(true);
-                p.Shown = true;
-            }
+            if (m == null)
+                return;                         // (his model is made in one of the next frames, and he is drawn with it: Make)
+            Show(p, slot);
             Vector3 feet = GodotSpace.ToUnity(new GVec3((float)f.X, (float)f.Y, (float)f.Z));
             p.Place.SetPositionAndRotation(feet, Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)f.Yaw), 0f));
 
-            // apply_outlines: an enemy's outline (every fighter, the dead too)
-            bool enemy = view.TeamMode ? view.TeamOf(slot) != view.Team : slot != view.Slot;
-            if (!p.OutlineSet || p.Outlined != enemy)
-            {
-                m.SetOutline(enemy);
-                p.Outlined = enemy;
-                p.OutlineSet = true;
-            }
+            Outline(view, p, slot);
 
             // a new round (reset_for_round), out (die), back alive
             bool dead = f.Dead;
@@ -428,6 +522,7 @@ namespace WolfArena.Game.Online
         // the hand of a fighter drawn now (fighter.gd set_loadout, await_pick, switch_weapon): a new gun of the round or a
         // pick in the hands at once, the round's first hand of fists as empty_hands, a switch as play_swap over the
         // weapon's equip time with "weapon_draw" at `drawDb` (never while knocked: once it is up)
+        // (a model given its gun out of sight has it already: Hold)
         static void Hands(Puppet p, ICharacterModel m, int w, bool knocked, Vector3 feet, double drawDb)
         {
             if (w == p.Weapon)
@@ -437,7 +532,9 @@ namespace WolfArena.Game.Online
                 p.Weapon = w;
             else if (IsGun(w) && w != p.Gun)
             {
-                Equip(m, gun.Model);
+                if (w != p.Held)
+                    Equip(m, gun.Model);
+                p.Held = -1;
                 p.Gun = w;
                 p.Weapon = w;
             }
@@ -445,8 +542,9 @@ namespace WolfArena.Game.Online
             {
                 if (gun.Melee)
                     m.EmptyHands();
-                else
+                else if (w != p.Held)
                     Equip(m, gun.Model);
+                p.Held = -1;
                 p.Weapon = w;
             }
             else if (!knocked)
@@ -475,33 +573,15 @@ namespace WolfArena.Game.Online
                 ownStepTimer = 0;
             }
             Puppet p = puppets[slot];
-            if (p == null)
-            {
-                if (NewModel == null)
-                    return;
-                p = puppets[slot] = new Puppet();
-            }
-            p.Drawn = stamp;
-            string bundle = BundleOf(view, slot);
-            if (!string.Equals(bundle, p.Bundle, StringComparison.Ordinal))
-                Dress(p, slot, bundle);
-            ICharacterModel m = p.Model;
+            ICharacterModel m = p?.Model;
             if (m == null)
-                return;
+                return;                         // (none: its capsule is the body; the player's own is the first made)
+            p.Drawn = stamp;
             HideOwnCapsule(session);
-            if (!p.Shown)
-            {
-                p.Place.gameObject.SetActive(true);
-                p.Shown = true;
-            }
+            Show(p, slot);
             ref readonly MatchSelf me = ref own.Me;
             Vector3 feet = GodotSpace.ToUnity(new GVec3((float)own.X, (float)own.Y, (float)own.Z));
-            if (!p.OutlineSet || p.Outlined)
-            {
-                m.SetOutline(false);            // (apply_outlines: the player is nobody's enemy here)
-                p.Outlined = false;
-                p.OutlineSet = true;
-            }
+            Outline(view, p, slot);
             double aimYaw = session.Wish.Yaw, aimPitch = session.Wish.Pitch;
 
             // a new round (reset_for_round: revive(), face_aim, the victory pose over), out (die), back alive
@@ -827,10 +907,12 @@ namespace WolfArena.Game.Online
             p.HasLast = false;
         }
 
-        // a slot's model in its outfit: made the first time (NewModel), the outfit changed on it after (apply_bundle)
-        void Dress(Puppet p, int slot, string bundle)
+        // a slot's model in its outfit (Make): made the first time (NewModel), out of sight and whole, the outfit changed on it
+        // after (apply_bundle)
+        void Dress(MatchView view, int slot)
         {
-            p.Bundle = bundle;
+            Puppet p = puppets[slot] ??= new Puppet();
+            string bundle = p.Bundle = BundleOf(view, slot);
             if (p.Model != null)
             {
                 p.Model.ApplyBundle(bundle);
@@ -841,16 +923,46 @@ namespace WolfArena.Game.Online
                 var go = new GameObject("Fighter " + slot.ToString(CultureInfo.InvariantCulture)) { layer = Layers.Actors };
                 go.transform.SetParent(transform, false);
                 go.SetActive(false);
+                go.transform.position = OutOfSight;
                 p.Place = go.transform;
             }
             p.Model = NewModel?.Invoke(p.Place, bundle);
             p.NoModel = p.Model == null;
             if (p.Model == null)
+            {
+                if (p.Capsule != null)
+                    p.Capsule.enabled = true;   // (it waited for the model)
                 return;
+            }
             p.Model.SetGlow(GlowWanted());
+            Outline(view, p, slot);
+            p.Place.gameObject.SetActive(true);     // (its animator starts in this frame, wherever it is: Sleep)
+            p.Waking = stamp;
+        }
+
+        // a fighter drawn now after he was not: his model on, and from now on the one his places are taken from (his head's and
+        // chest's hit boxes, his muzzle: OnlineFighterView.Model)
+        void Show(Puppet p, int slot)
+        {
+            if (p.Shown)
+                return;
+            p.Shown = true;
+            p.Waking = 0;
+            p.Place.gameObject.SetActive(true);
             OnlineFighterView view = Arena != null ? Arena.FighterAt(slot) : null;
             if (view != null)
                 view.Model = p.Model;
+        }
+
+        // apply_outlines: an enemy's outline (every fighter, the dead too), never a teammate's or the player's own
+        static void Outline(MatchView view, Puppet p, int slot)
+        {
+            bool enemy = slot != view.Slot && (!view.TeamMode || view.TeamOf(slot) != view.Team);
+            if (p.OutlineSet && p.Outlined == enemy)
+                return;
+            p.Model.SetOutline(enemy);
+            p.Outlined = enemy;
+            p.OutlineSet = true;
         }
 
         // the ROSTER's outfit for a slot; an empty one is BundleBody.pick_bot_bundle's (team_arena.gd _spawn_fighters),
