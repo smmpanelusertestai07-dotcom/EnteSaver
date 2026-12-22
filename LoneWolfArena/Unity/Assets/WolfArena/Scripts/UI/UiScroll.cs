@@ -130,7 +130,8 @@ namespace WolfArena.UI
         {
             float height = layout.height, content = ContentHeight();
             if (float.IsNaN(height)) height = 0f;
-            bool shown = verticalMode == ScrollMode.ShowAlways || (verticalMode == ScrollMode.Auto && content > height);
+            bool shown = verticalMode == ScrollMode.ShowAlways
+                || ((verticalMode == ScrollMode.Auto || verticalMode == ScrollMode.Reserve) && content > height);
             var display = shown ? DisplayStyle.Flex : DisplayStyle.None;
             if (vbar.style.display.keyword != StyleKeyword.Undefined || vbar.style.display.value != display) vbar.style.display = display;
             float barWidth = vbar.GetCombinedMinimumSize().x;

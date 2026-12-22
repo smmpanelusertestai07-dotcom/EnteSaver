@@ -236,6 +236,72 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<UiBox>("TxList").Q<VisualElement>("TxError"), Is.Not.Null, "no answer this time: the rows kept, and why");
         }
 
+        static GDict TxOf(int rows)
+        {
+            var list = new List<object>();
+            for (int i = 0; i < rows; i++)
+                list.Add(new GDict { ["at"] = 2000L + i, ["d"] = -20L, ["w"] = 0L, ["kind"] = "fee", ["reason"] = "entry fee 777777" });
+            return new GDict { ["ok"] = true, ["rows"] = list, ["orders"] = new List<object>() };
+        }
+
+        /// <summary>The page's list is a ScrollContainer in SCROLL_MODE_RESERVE: the bar's lane is kept, and the bar is in it
+        /// once there is more than the page holds (scroll_container.cpp update_scrollbars). Nothing moves when it
+        /// comes.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TheScrollBarShowsOnceThereIsMoreThanThePageHolds(bool coins)
+        {
+            var go = new GameObject("CoinsPages");
+            try
+            {
+                host.style.position = Position.Absolute;
+                host.style.width = 1280f;
+                host.style.height = 720f;
+                UiRoot.Create(go.transform, fonts).rootVisualElement.Add(host);
+                var widths = new List<float>();
+                foreach (bool more in new[] { false, true })
+                {
+                    UiScroll sc;
+                    VisualElement content;
+                    if (coins)
+                    {
+                        CoinsPage.Open(frame);
+                        sc = Find<UiScroll>("CoinsScroll");
+                        content = Find<UiBox>("CoinsPage");
+                        content.style.maxHeight = more ? StyleKeyword.None : new StyleLength(200f);   // (a page shorter than the screen)
+                        content.style.minHeight = more ? 1200f : 0f;
+                    }
+                    else
+                    {
+                        http.Answer(200, TxOf(more ? 12 : 1));
+                        CoinsTx.Open(frame);
+                        Find<UiButton>("TxFilter_all").EmitPressed();    // the rows that came, now (the page fills itself in the next frame)
+                        sc = Find<UiScroll>("TxScroll");
+                        content = Find<UiBox>("TxList");
+                        Assert.That(content.childCount, Is.EqualTo(more ? 12 : 1));
+                    }
+                    ScreenTree.LayOut(host);
+                    sc.UpdateScrollbars();
+                    ScreenTree.LayOut(host);
+                    Assert.That(content.layout.height > sc.layout.height, Is.EqualTo(more), "the content " + content.layout.height + ", the page " + sc.layout.height);
+                    var bar = sc.GetVScrollBar();
+                    Assert.That(bar.resolvedStyle.display, Is.EqualTo(more ? DisplayStyle.Flex : DisplayStyle.None), more ? "more than fits: the bar" : "all of it is there: no bar");
+                    if (more)
+                    {
+                        Assert.That(bar.worldBound.xMax, Is.EqualTo(sc.worldBound.xMax).Within(0.01f), "at the right edge");
+                        Assert.That(bar.worldBound.xMin, Is.GreaterThanOrEqualTo(content.worldBound.xMax), "beside the rows");
+                        Assert.That(bar.layout.width, Is.EqualTo(8f).Within(0.01f));
+                    }
+                    widths.Add(content.layout.width);
+                }
+                Assert.That(widths[1], Is.EqualTo(widths[0]).Within(0.01f), "the rows as wide as without it");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         [Test]
         public void TransactionsSayLoadingEmptyOrWhy()
         {
