@@ -72,7 +72,7 @@
 //            out banner at the round's end the player won, arena.gd _end_round, whichever of the two the room's word
 //            brings last), Effects.eliminated, ELIMINATED BY (the 1 vs 1)
 //   REVIVED  the feed's REVIVED (team_arena.gd _apply_revive)
-//   FRAG     fighter.gd's throw sound where it left the hand
+//   FRAG     fighter.gd's throw sound where it left the hand; its first bounce is heard off its way (OnlineFragSounds)
 //   BOOM     grenade.gd _explode (0.25 m up: Effects.explosion, the explosion's sound at 4 dB heard to 140 m)
 //   WALL*    shield_wall.gd's wall (ShieldWall, its boxes in the map's MotionWorld): up, worn to the room's HP (its
 //            flash; at 0 it breaks), down; a new round's or an expired one goes quietly
@@ -180,6 +180,7 @@ namespace WolfArena.Game.Online
         bool noWallWorld;
         ZoneWall zoneWall;
         ArenaSetup setup;               // the match's set-up (SetUp), the offline match's own
+        readonly OnlineFragSounds fragSounds = new OnlineFragSounds();      // grenade.gd's first bounce, heard
 
         // the room's view the handlers are on
         MatchView bound;
@@ -291,6 +292,8 @@ namespace WolfArena.Game.Online
                 ((OnlineFighterView)fighters[i]).Refresh();
             StepTeam(delta);
             MatchView v = View;
+            if (v != null)
+                fragSounds.Step(v.Others);
             if (v != null && v.HasRound)
             {
                 double tick = RoomTick();

@@ -185,6 +185,12 @@ namespace WolfArena.Game.Online
         MeshRenderer ownCapsule;
         Transform ownCapsuleOf;
 
+        // fighter.gd's sounds of the player's own reload and med kit, off YOUR STATE
+        readonly OnlineOwnSounds ownSounds = new OnlineOwnSounds();
+
+        /// Whether the player's own med kit's loop plays (fighter.gd: is_instance_valid(_heal_sound)).
+        public bool HealSoundPlaying => ownSounds.HealSoundPlaying;
+
         // team_arena.gd _update_shadow_cut: the far fighters' shadows at LOW and MEDIUM (the offline team match's own)
         readonly ShadowCut shadowCut = new ShadowCut(Ids);
 
@@ -230,9 +236,12 @@ namespace WolfArena.Game.Online
                     Drive(view, session, in f, round, delta);
                 }
                 DriveOwn(view, session, round, delta);
+                ownSounds.Step(client, round);
                 if (view.TeamMode)
                     CutShadows(view.Slot, delta);
             }
+            else
+                ownSounds.Quiet();
             for (int s = 0; s < Ids; s++)
             {
                 if (paces[s].Drawn != stamp)
@@ -798,6 +807,7 @@ namespace WolfArena.Game.Online
             if (watched != null && onSettings != null)
                 watched.SettingsChanged -= onSettings;
             watched = null;
+            ownSounds.Quiet();
             for (int s = 0; s < Ids; s++)
             {
                 Puppet p = puppets[s];
