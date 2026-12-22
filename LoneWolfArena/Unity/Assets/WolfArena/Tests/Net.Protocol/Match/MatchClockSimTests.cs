@@ -8,8 +8,9 @@
 // line and a reconnect send no catch-up and are on time again within a second; a reconnect keeps D; the round trip
 // stepping up and down; a way up that slows a little (THE LATE HOLD: on time again within a second); a room that
 // stalls and skips ticks; a way up that slows down and drains (and one slow for longer than the line at its best is
-// remembered: one burst early, once); the phone's clock passing 2^32 ms; the line's jitter, the contract's limit. An
-// honest phone is never near KICK IMPOSSIBLE. Each test prints its numbers (the lane's report quotes them).
+// remembered: one burst early, once); a line that stays slower (on time again within seconds, itself again at any moment
+// and again and again); the phone's clock passing 2^32 ms; the line's jitter, the contract's limit. An honest phone is
+// never near KICK IMPOSSIBLE. Each test prints its numbers (the lane's report quotes them).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -805,6 +806,132 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     }
                 }
             }
+        }
+
+        /// The line turns slower at 20 s and stays so for 45 s (a busier cell, an upload behind the same router), the way up
+        /// alone or both ways, in a 1v1 and in a 50-player room (INPUTs of 4 ticks); then it is itself again at once
+        /// (seeds 1 to 3; A LINE THAT STAYS SLOWER). The ticks are in time again within a few seconds and stay so, and
+        /// what comes early as the line is itself again is one burst, far from KICK IMPOSSIBLE. (Before, the line at its
+        /// best held the clock where no tick came in time for 33 to 45 s: all that while the room moved the player by the
+        /// last stick and look that had.)
+        [TestCase(2, 60.0, 160.0, 0.0, 3.5)]
+        [TestCase(2, 60.0, 200.0, 0.0, 3.5)]
+        [TestCase(2, 60.0, 300.0, 0.0, 4.0)]
+        [TestCase(2, 60.0, 400.0, 0.0, 17.0)]
+        [TestCase(2, 60.0, 200.0, 200.0, 4.0)]
+        [TestCase(2, 60.0, 300.0, 300.0, 5.0)]
+        [TestCase(2, 30.0, 200.0, 0.0, 3.5)]
+        [TestCase(2, 10.0, 200.0, 0.0, 4.5)]
+        [TestCase(50, 60.0, 130.0, 0.0, 3.5)]
+        [TestCase(50, 60.0, 200.0, 0.0, 3.5)]
+        [TestCase(50, 30.0, 200.0, 200.0, 4.5)]
+        public void ALineThatStaysSlowerIsOnTimeAgainWithinSeconds(int players, double fps, double upMs, double downMs, double withinS)
+        {
+            for (ulong seed = 1; seed <= 3; seed++)
+            {
+                var m = new SimMatch(seed, players, 40, 40, 10);
+                m.Phone.FrameMs = 1000 / fps;
+                m.Phone.FrameJitterMs = fps >= 60 ? 2 : 20;
+                SlowerBy(m, 20000, upMs, downMs);
+                SlowerBy(m, 65000, 0, 0);
+                m.RunUntil(80000);
+                string name = S(players) + " players at " + F(fps, "0") + " FPS, the line " + F(upMs, "0") + "/" + F(downMs, "0")
+                    + " ms slower from 20 s to 65 s, seed " + S((long)seed);
+                Window slower = Look(m, 20000 + withinS * 1000, 65000), back = Look(m, 67000, 80000);
+                Print(name, m, Look(m, 20000, 20000 + withinS * 1000));
+                Print(name, m, slower);
+                Print(name, m, back);
+                MatchClock c = m.Phone.Clock;
+                double least = fps >= 30 ? 0.99 : 0.95;
+                Assert.That(slower.OnTimeShare, Is.AtLeast(least), name + ": on time again, and on");
+                Assert.That(c.SlowerLines, Is.AtLeast(1), name);
+                Assert.That(back.OnTimeShare, Is.AtLeast(fps >= 30 ? 0.99 : 0.9), name + ": on time once the line is itself again");
+                Assert.That(back.QueueMean, Is.EqualTo(c.QueueTarget).Within(1), name + ": with the queue back near where it is steered");
+                Assert.That(m.Room.Early, Is.AtMost(26), name + ": one burst");
+                Assert.That(m.Room.MostBadIn10s, Is.AtMost(30), name + ": far from KICK IMPOSSIBLE");
+                Assert.That(m.Room.Kicks, Is.EqualTo(0));
+                Assert.That(c.DMismatches, Is.EqualTo(0));
+                Assert.That(c.PongsRefused, Is.EqualTo(0));
+            }
+        }
+
+        /// The line is itself again just as the clock goes on to the slower one, or at any moment round it: the way up
+        /// slower from 10 s for 2 to 4 s, every 100 ms of it (A LINE THAT STAYS SLOWER). The room's early bit then comes
+        /// in snapshots from before the new run's first seq, and is the new run's all the same: taken for the run before's,
+        /// it would leave the clock where every tick comes early until the room's clock has come up to it.
+        [TestCase(2, 60.0, 300.0)]
+        [TestCase(2, 10.0, 200.0)]
+        [TestCase(50, 60.0, 300.0)]
+        public void ALineItselfAgainAsTheClockGoesOnToTheSlowerOneSendsLittleEarly(int players, double fps, double slowerMs)
+        {
+            int went = 0;
+            long most = 0;
+            for (double forMs = 2000; forMs <= 4000; forMs += 100)
+            {
+                for (ulong seed = 1; seed <= 2; seed++)
+                {
+                    var m = new SimMatch(seed, players, 40, 40, 10);
+                    m.Phone.FrameMs = 1000 / fps;
+                    m.Phone.FrameJitterMs = fps >= 60 ? 2 : 20;
+                    SlowerBy(m, 10000, slowerMs, 0);
+                    SlowerBy(m, 10000 + forMs, 0, 0);
+                    m.RunUntil(10000 + forMs + 8000);
+                    string name = S(players) + " players at " + F(fps, "0") + " FPS, the way up " + F(slowerMs, "0")
+                        + " ms slower for " + F(forMs, "0") + " ms, seed " + S((long)seed);
+                    MatchClock c = m.Phone.Clock;
+                    if (c.SlowerLines > 0) went++;
+                    most = Math.Max(most, m.Room.Early);
+                    Assert.That(m.Room.Early, Is.AtMost(24), name);
+                    Assert.That(m.Room.MostBadIn10s, Is.AtMost(26), name + ": far from KICK IMPOSSIBLE");
+                    Assert.That(Look(m, 10000 + forMs + 3000, 10000 + forMs + 8000).OnTimeShare, Is.AtLeast(fps >= 30 ? 0.99 : 0.9), name + ": on time again");
+                }
+            }
+            TestContext.WriteLine(S(players) + " players at " + F(fps, "0") + " FPS: went on to the slower line in " + S(went) + " of 42 matches, at most " + S(most) + " early");
+            Assert.That(went, Is.AtLeast(15), "the clock went on to the slower line in enough of them");
+        }
+
+        /// The way up swings between its own 40 ms and 200 or 340, every 3, 5 or 8 s, for a minute and a half: at each slow
+        /// phase the clock may go on to the slower line, and each time the line is itself again some ticks come early (A
+        /// LINE THAT STAYS SLOWER). Never near KICK IMPOSSIBLE (240 in 10 s; a room may be set to 60), and the longer the
+        /// phases the more is in time (5 s and more: 65 % and up; 46 to 60 % before, only the ticks of the fast phases).
+        [TestCase(2, 60.0)]
+        [TestCase(2, 10.0)]
+        [TestCase(50, 60.0)]
+        public void ALineThatSwingsIsNeverNearTheKick(int players, double fps)
+        {
+            foreach (double slowerMs in new[] { 160.0, 300.0 })
+            {
+                foreach (double everyMs in new[] { 3000.0, 5000.0, 8000.0 })
+                {
+                    var m = new SimMatch(1, players, 40, 40, 10);
+                    m.Phone.FrameMs = 1000 / fps;
+                    m.Phone.FrameJitterMs = fps >= 60 ? 2 : 20;
+                    int n = 0;
+                    for (double at = 10000; at < 90000; at += everyMs) SlowerBy(m, at, n++ % 2 == 0 ? slowerMs : 0, 0);
+                    m.RunUntil(90000);
+                    string name = S(players) + " players at " + F(fps, "0") + " FPS, the way up " + F(slowerMs, "0")
+                        + " ms slower every other " + F(everyMs / 1000, "0") + " s";
+                    Window w = Look(m, 10000, 90000);
+                    Print(name, m, w);
+                    Assert.That(m.Room.MostBadIn10s, Is.AtMost(48), name);
+                    Assert.That(m.Room.Kicks, Is.EqualTo(0));
+                    if (fps >= 60 && everyMs >= 5000) Assert.That(w.OnTimeShare, Is.AtLeast(0.62), name);
+                }
+            }
+        }
+
+        // From `at` on the line is this much slower than the match's (on the phone's socket and on any it makes).
+        static void SlowerBy(SimMatch m, double at, double upMs, double downMs)
+        {
+            double up = m.Phone.BaseUpMs + upMs, down = m.Phone.BaseDownMs + downMs;
+            m.Loop.At(at, () =>
+            {
+                m.Phone.BaseUpMs = up;
+                m.Phone.BaseDownMs = down;
+                if (m.Phone.Socket == null) return;
+                m.Phone.Socket.Up.BaseMs = up;
+                m.Phone.Socket.Down.BaseMs = down;
+            });
         }
 
         // The way up's delay: 40 ms, then from 10 s up to upMs over rampMs, upMs for holdMs, back to 40 within drainMs
