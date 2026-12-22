@@ -88,12 +88,16 @@ export class Phone {
     this.next = 0;            // the next seq it makes
     this.pending = [];
     this.sent = 0;            // INPUT messages
+    this.answers = false;     // the room's PINGs, at once, as the real phone does
+    this.deaf = false;        // nothing comes down its line any more (what it sends still arrives)
     room.open(this);
   }
 
   receive(bytes) {
+    if (this.deaf) return;
     const m = decodeServer(bytes);
     this.rx.push(m);
+    if (m.type === S.PING && this.answers) this.send({ type: CT.PONG, time: m.time });
     if (m.type === S.WELCOME) {
       this.welcome = m;
       this.next = m.nextSeq;

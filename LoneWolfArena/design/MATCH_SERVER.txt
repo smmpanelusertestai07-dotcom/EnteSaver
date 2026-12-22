@@ -850,7 +850,9 @@ RECONNECT
     WALL_GONE  every wall of this round that went (for a phone that keeps those it knew).
     DOWN, REVIVED  this round's, in their order, since the tick the phone last said it was showing
                (INPUT's view_tick; on a first join all of the round): who is knocked and who is out,
-               the kill feed, the counts.
+               the kill feed, the counts. When only the way down is dead the phone shows on by its own
+               clock, and its INPUTs still come: a view more than 1.5 s past the last PING it answered
+               counts for nothing, and they are told since that PING.
     others     also every enemy out of the round, seen or not (nobody takes it out a second time):
                an app that knows nothing any more shows who is still in.
   The rest is whole at every join: the own fighter's HP, ammo, items, zone time and revive and the

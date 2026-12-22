@@ -94,6 +94,7 @@ const standing = (m) => m.walls.filter((w) => w.on).map((w) => ({
 function fighting(perTeam = 1) {
   const { host, room } = makeRoom({ perTeam });
   const phones = join(room, perTeam * 2);
+  for (const p of phones) p.answers = true;
   ready(phones);
   to(host, room, phones, PHASE.FIGHT);
   const knows = phones.map((p) => new Known().hear(p));
@@ -124,6 +125,7 @@ const drop = (room, phones, i) => room.closed(phones[i]);
 /** It comes back with its ticket on a new socket. */
 function back(room, phones, i) {
   phones[i] = new Phone(room);
+  phones[i].answers = true;
   phones[i].hello(`t${i}`);
   assert.equal(phones[i].code, null, 'let in');
 }
@@ -250,6 +252,28 @@ test('what was sent down a line that was dead already is told again on the next 
   assert.deepEqual([...knows[0].walls.keys()], [id]);
   assert.deepEqual(knows[0].feed, ['0 knocked 3']);
   assert.deepEqual(knows[0].all().how, knows[2].all().how);
+});
+
+test('the way down is dead, what it sends still arrives: its view runs on by itself, what it never got is told again', () => {
+  const { host, room, m, phones, knows } = fighting(3);
+  hurt(m, 1, 0);
+  play(host, room, phones, 120);
+  knows[4].hear(phones[4]);
+  assert.deepEqual(knows[4].feed, ['0 knocked 1']);
+  phones[4].deaf = true;
+  play(host, room, phones, 60);
+  hurt(m, 3, 0);
+  play(host, room, phones, 120);
+  const id = wall(m, 2, 0, -1.5);
+  hurt(m, 1, 2);
+  play(host, room, phones, 120);                                  // (the phone gives a silent line up after 5 s)
+  assert.deepEqual(knows[4].hear(phones[4]).feed, ['0 knocked 1'], 'nothing of it came');
+  assert.equal(phones[4].code, null, 'the room has not noticed');
+  back(room, phones, 4);
+  play(host, room, phones, 10);
+  assert.deepEqual([...knows[4].hear(phones[4]).walls.keys()], [id]);
+  assert.deepEqual(knows[4].feed, ['0 knocked 1', '0 knocked 3', '2 out 1'], 'once each');
+  assert.deepEqual(knows[4].all().how, knows[2].hear(phones[2]).all().how);
 });
 
 test('one that joins for the first time in the middle of a fight knows the walls and the round so far', () => {

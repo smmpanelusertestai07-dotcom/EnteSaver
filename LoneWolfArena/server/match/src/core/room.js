@@ -40,6 +40,7 @@ export const LIMITS = {
   CATCH_UP: 6,              // ticks stepped at most per wake (a longer stall is skipped)
   REWIND: 20,               // ticks a shot may be traced back at most (333 ms)
   LINGER: 30,               // ticks an enemy stays sent after its last clear line (0.5 s)
+  DEAF: 90,                 // ticks a phone may show past the last PING it answered (one a second): past that nothing reaches it
   SIGHT_M: 300,
   AHEAD_S: 0.1,             // the sight test also looks this far ahead along a run
   SIDE_M: 0.4,              // ... and this far either side of the chest
@@ -146,6 +147,7 @@ class Player {
     this.joined = false;         // took the slot at least once (its seqs run from then on)
     this.awaySince = -1;         // ms; -1: here (or not held yet)
     this.shown = -1;             // the newest tick its phone said it was showing (INPUT's view)
+    this.heard = -1;             // the tick up to which its phone surely got everything (the PINGs it answered)
     this.nextSeq = 0;
     this.queue = new Map();      // seq -> a cleaned input tick
     this.recv = new Float64Array(RING).fill(-1);
@@ -739,13 +741,15 @@ export class MatchRoom {
    * RECONNECT: the events p's first full snapshot takes with it, so that its phone knows what still lasts
    * of the round: every wall that stands, with its HP (also those it was told of: an app closed in between
    * knows none), the walls that went, and the DOWNs and REVIVEDs since the tick it last showed (all of
-   * them on a first join).
+   * them on a first join). A phone shows on by its own clock when nothing comes any more, and gives such a
+   * line up after 5 s: then since the last PING it answered.
    */
   _missed(p) {
     p.events.length = 0;
     for (const w of this.match.walls) if (w.on) this._push(p, wallEvent(w));
     for (const id of this.wallsGone) this._push(p, { kind: EV.WALL_GONE, id });
-    for (const d of this.downs) if (d.at > p.shown) this._push(p, d.e);
+    const had = p.shown - p.heard > LIMITS.DEAF ? p.heard : p.shown;
+    for (const d of this.downs) if (d.at > had) this._push(p, d.e);
   }
 
   _away(p, now) {
@@ -932,6 +936,7 @@ export class MatchRoom {
     if (rtt < 0) rtt += U32;
     if (rtt > 30000) return;                     // not one of ours
     p.rtt = p.rtt < 0 ? rtt : p.rtt + (rtt - p.rtt) / 8;
+    p.heard = Math.max(p.heard, this.tick - Math.ceil((rtt * TICK_HZ) / 1000) - 1);
     if (p.conn && ++p.conn.pongs === NET.SETTLE_PONGS) this._netSample(p.conn, KIND.ROOM, p.rtt);
   }
 
