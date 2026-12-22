@@ -100,6 +100,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public MatchKit MeHand;
         /// The med kit's time left that YOUR STATE says, in ms (0: none goes on).
         public ushort MeHealMs;
+        /// What the next SNAPSHOT tells besides (its EVENTS, once).
+        public readonly List<MatchEvent> Events = new List<MatchEvent>();
         /// Hand and stance are the room's own to keep (the file's head); StartOnReady's round 1 has a pick with PickFirst.
         public bool OwnHands, PickFirst;
         /// The fighter's state for them (OwnHands): eliminated, knocked, waiting for the pick with the fists.
@@ -612,6 +614,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     Yaw = MatchQuant.Yaw16(Math.PI * 0.5), Flags = (ushort)(OtherFlags.Seen | OtherFlags.OnFloor | (byte)OtherStance), Weapon = 0, Hp = 200,
                 };
             }
+            foreach (MatchEvent e in Events) rm.Snapshot.Events[rm.Snapshot.EventCount++] = e;
+            Events.Clear();
             if (FragShown)
             {
                 FragAt(Tick, out double fx, out double fy, out double fz);

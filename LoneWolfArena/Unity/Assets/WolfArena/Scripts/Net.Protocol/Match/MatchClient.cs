@@ -116,6 +116,10 @@ namespace WolfArena.Net.Protocol.Match
             Socket = new MatchSocket(net);
             Packer = new MatchInputPacker(Clock, Socket);
             Own = new MatchOwnFighter(prediction);
+            if (prediction == null) return;
+            // (the shield walls the fighter runs against: told as their snapshot is read, before its YOUR STATE is taken)
+            View.WallUp += (in MatchWall w) => prediction.WallUp(w.Id, w.X, w.Y, w.Z, w.Yaw);
+            View.WallGone += (in MatchWallGone w) => prediction.WallGone(w.Id);
         }
 
         // ------------------------------------------------------------------------------------- the parts

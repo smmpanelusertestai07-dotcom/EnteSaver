@@ -37,10 +37,14 @@
 // (BodiesOn false: motion.js stepMove, which leaves the lying body as it lies; their state at FighterMotion.Spawn's
 // neutral values), and nothing pushes: where the room's body rules move the fighter (bodies.js counts each push:
 // a touch of another fighter, a pad against a wall, a stance with no room) the next snapshot corrects it, smoothed
-// (MatchOwnFighter). Nor what a press starts that the room alone can place or time (WALL's wall is a box in the room's
-// world; THROW; a revive; a heal's end): YOUR STATE brings those. Goldens/Match/predict_vectors.json (made by the room's
-// own code: predict_vectors.mjs) holds this step to the room's within 1 mm and 1 cm/s
-// (Tests/Net.Protocol/Match/MatchPredictionGoldenTests.cs).
+// (MatchOwnFighter). Nor what a press starts that the room alone can place or time (WALL, THROW, a revive, a heal's end):
+// YOUR STATE brings those. Goldens/Match/predict_vectors.json (made by the room's own code: predict_vectors.mjs) holds
+// this step to the room's within 1 mm and 1 cm/s (Tests/Net.Protocol/Match/MatchPredictionGoldenTests.cs).
+//
+// THE SHIELD WALLS standing are boxes in the room's world (world.js addWall), which its step meets: so they stand in this
+// world too, from the room's WALL to its WALL_GONE (WallUp, WallGone: MatchClient passes on what MatchView tells; where the
+// wire has them, at most 8 mm off along each axis). Without them a run against one goes on through it on the phone alone:
+// the fighter and the camera up to a metre past where the room has them and shoots from.
 //
 // THE WEAPONS' NUMBERS (what the weapon in hand does to the run and the trigger: move_mult, fire_move, equip, interval,
 // the magazine and the reload) are weapons.gd's as Core.Rules has them (Weapons), the game's own. HELLO tells the room
@@ -130,6 +134,9 @@ namespace WolfArena.Net.Protocol.Match
         bool barriersOn;
         bool onMap = true;          // the room plays the map the world is (WELCOME's map: CARGO CAGE's for MapWorld's)
 
+        // the shield walls standing: each one's boxes in the world, by its id (-1: none)
+        readonly int[] wallBoxes = new int[256 * ShieldWallBoxes.SHAPES];
+
         // the ticks sent, at seq % Kept, and what the step made of each
         readonly MatchInputTick[] tickAt = new MatchInputTick[Kept];
         readonly uint[] seqAt = new uint[Kept];
@@ -194,6 +201,7 @@ namespace WolfArena.Net.Protocol.Match
             barriersOn = cargo && MapWorld.BarriersOn(world);
             for (int i = 0; i < numbers.Length; i++) numbers[i] = MatchGunNumbers.Of(Weapons.Def(MatchProtocol.WeaponIds[i]));
             BodyRulesOff(ref m);
+            Array.Fill(wallBoxes, -1);
             Reset();
         }
 
@@ -285,6 +293,7 @@ namespace WolfArena.Net.Protocol.Match
             Replays = 0;
             Steps = 0;
             WallSteps = 0;
+            for (int id = 0; id < 256; id++) WallGone((byte)id);
         }
 
         /// A WELCOME (a socket's first message): the room's speed and jump rules (rules.js: speed / 100, sqrt(jump /
@@ -302,6 +311,30 @@ namespace WolfArena.Net.Protocol.Match
 
         /// The room plays the map this prediction's world is (WELCOME's map).
         public bool OnTheMap => onMap;
+
+        /// A shield wall stands at (x, y, z), facing along `yaw` (the room's WALL): the next steps meet it.
+        public void WallUp(byte id, double x, double y, double z, double yaw)
+        {
+            WallGone(id);
+            var at = new GVec3((float)x, (float)y, (float)z);
+            var along = new GVec3((float)-Math.Sin(yaw), 0f, (float)-Math.Cos(yaw));
+            for (int k = 0; k < ShieldWallBoxes.SHAPES; k++)
+            {
+                ShieldWallBoxes.BoxOf(k, at, along, out GVec3 center, out GVec3 half, out GVec3 ax, out GVec3 ay, out GVec3 az);
+                wallBoxes[id * ShieldWallBoxes.SHAPES + k] = world.AddBox(center, half, ax, ay, az, MotionWorld.LayerShield);
+            }
+        }
+
+        /// Wall `id` stands no more (WALL_GONE, a new round); nothing without it.
+        public void WallGone(byte id)
+        {
+            for (int k = 0; k < ShieldWallBoxes.SHAPES; k++)
+            {
+                ref int box = ref wallBoxes[id * ShieldWallBoxes.SHAPES + k];
+                if (box >= 0) world.RemoveBox(box);
+                box = -1;
+            }
+        }
 
         void Forget()
         {
