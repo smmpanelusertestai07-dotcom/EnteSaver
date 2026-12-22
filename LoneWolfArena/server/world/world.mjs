@@ -18,6 +18,14 @@
 //             Nothing else is loosened.
 //   outside   the Workers reach one address only: the match server's matchmaker beside them. Every
 //             other call is refused here, before a connection is made.
+//   numbers   the optional secrets that replace the limits and rules in the code (API_LIMITS,
+//             AC_RULES, REPORT_RULES, RELAY_LIMITS) are not known here: the code's own values count.
+//   matches   every match goes to the Node host. Where a Cloudflare host is deployed too, that one
+//             takes every mode but BR (src/match.js hostFor).
+//   runtime   Cloudflare's limits on one request (processor time, queries, calls) are not counted
+//             here, and the database is a file beside the program: what is too slow or too much for
+//             the deployed Workers can still pass here.
+//   missing   the other Workers of this folder's parent (admin, pay, dl, diag, backup).
 //
 // Settings (the environment): configOf. Started by main.mjs.
 import { randomBytes } from 'node:crypto';
