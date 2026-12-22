@@ -179,6 +179,63 @@ test('the list: nothing dear, nothing that opens a way in, and nothing outside i
   assert.equal(sent.length, 0);
 });
 
+test('the list, letter by letter: what each thing has to be, and how far a path, a text or a key may go', () => {
+  const calls = [...FIRST, ...callsOf(SUB, 'wolf-world')];
+  const p = placesOf(SUB, 'wolf-world');
+  const shapeOf = (method, path) => calls.find((c) => c[0] === method && c[1].test(path))?.[2];
+  const RG = `/subscriptions/${SUB}/resourceGroups/wolf-world`;
+  const net = (kind, name) => `${RG}/providers/Microsoft.Network/${kind}/${name}`;
+  const of = (properties, more = {}) => ({ location: 'centralindia', tags: { 'made-by': 'world-azure' }, ...more, properties });
+  const rule = (name, priority, access, protocol, port) => ({ name, properties: { priority, access, protocol, direction: 'Inbound', sourceAddressPrefix: '*', sourcePortRange: '*', destinationAddressPrefix: '*', destinationPortRange: port } });
+  // a body that is written out here fits, so no word of the list has changed, gone or come to it
+  const wants = {
+    wall: of({ securityRules: [rule('http', 100, 'Allow', 'Tcp', '80'), rule('https', 110, 'Allow', 'Tcp', '443'), rule('nothing-else', 4096, 'Deny', '*', '*')] }),
+    net: of({ addressSpace: { addressPrefixes: ['10.20.0.0/24'] }, subnets: [{ name: 'world', properties: { addressPrefix: '10.20.0.0/24' } }] }),
+    address: of({ publicIPAllocationMethod: 'Static', publicIPAddressVersion: 'IPv4', dnsSettings: { domainNameLabel: 'w0123456789abc' } }, { sku: { name: 'Standard' } }),
+    card: of({
+      enableAcceleratedNetworking: true, networkSecurityGroup: { id: net('networkSecurityGroups', 'world-firewall') },
+      ipConfigurations: [{ name: 'world', properties: { subnet: { id: `${net('virtualNetworks', 'world-network')}/subnets/world` }, publicIPAddress: { id: net('publicIPAddresses', 'world-address') } } }],
+    }),
+  };
+  for (const [k, body] of Object.entries(wants)) assert.equal(misfit(body, shapeOf('PUT', p[k])), '', k);
+
+  // what may differ, and how far: the first part of the name, the start-up text, the key of nobody
+  const vm = shapeOf('PUT', p.vm).properties.osProfile;
+  for (const [what, shape, good, bad] of [
+    ['a name', shapeOf('PUT', p.address).properties.dnsSettings.domainNameLabel, ['a0123456789abc', 'zzzzzzzzzzzzzz'], ['', 'a', '0123456789abcd', 'a0123456789ab', 'a0123456789abcd', '-a0123456789abc', 'A0123456789abc', 'a0123456789ab.', 'a0123456789abc\n']],
+    ['a start-up text', vm.customData, ['A'.repeat(100), `${'A'.repeat(98)}==`.padStart(200, 'B'), 'A'.repeat(87380)], ['', 'A'.repeat(99), 'A'.repeat(87383), `#${'A'.repeat(200)}`, `${'A'.repeat(200)}#`, `${'A'.repeat(200)}\n`, `${'A'.repeat(100)} ${'A'.repeat(100)}`]],
+    ['a key', vm.linuxConfiguration.ssh.publicKeys[0].keyData, ['ssh-rsa AAAA', 'ssh-rsa AAA='], ['', 'ssh-rsa ', 'ssh-ed25519 AAAA', 'command="id" ssh-rsa AAAA', 'ssh-rsa AAAA me@home', 'ssh-rsa AAAA\nssh-rsa AAAA']],
+    ['a script', shapeOf('POST', p.run).script, Object.keys(SCRIPTS).map((k) => ['#!/bin/bash', `# world/azure.mjs: ${k}`, 'x']), [
+      [], ['#!/bin/bash'], ['#!/bin/sh', '# world/azure.mjs: state'], ['', '# world/azure.mjs: state'], ['#!/bin/bash', '# world/azure.mjs: state; id'], ['#!/bin/bash', 'id # world/azure.mjs: state'],
+      ['#!/bin/bash', '# world/azure.mjs: x'], ['#!/bin/bash', '# world/azure.mjs: state', 5], { 0: '#!/bin/bash', 1: '# world/azure.mjs: state', every: () => true }, '#!/bin/bash',
+    ]],
+  ]) {
+    for (const x of good) assert.equal(misfit(x, shape), '', `${what}: ${JSON.stringify(x).slice(0, 60)}`);
+    for (const x of bad) assert.notEqual(misfit(x, shape), '', `${what}, wrong: ${JSON.stringify(x)?.slice(0, 60)}`);
+  }
+
+  // what is only read: these, whole, and nothing that begins, ends or is spelled a little otherwise
+  const reads = (path) => calls.some((c) => c[0] === 'GET' && c[1].test(path));
+  const metrics = `${p.metrics}&metricnames=Percentage%20CPU,A%20B&aggregation=average,total&interval=PT1H&timespan=2026-12-01T00:00:00Z/2026-12-02T00:00:00Z`;
+  const operation = `/subscriptions/${SUB}/providers/Microsoft.Compute/locations/centralindia/operations/a-b?p=c&api-version=2025-04-01`;
+  const first = '/subscriptions?api-version=2022-12-01';
+  const good = [first, metrics, operation, operation.replace('Compute', 'Network').replace('operations/', 'operationResults/'), ...['group', 'vms', 'vm', 'look', 'disk', 'wall', 'net', 'address', 'card'].map((k) => p[k])];
+  for (const path of good) {
+    assert.ok(reads(path), path);
+    // (the end of an operation's address is Azure's own, so only its characters are looked at)
+    const more = path.includes('/locations/') ? [] : [`${path}&x=1`, path.replace('api-version=20', 'api-version=19')];
+    for (const wrong of [`https://world.example${path}`, `x${path}`, `${path}\n`, `${path} x`, ...more]) assert.ok(!reads(wrong), wrong);
+  }
+  assert.equal(calls.filter((c) => c[0] === 'GET').length, 12);
+  for (const path of [
+    p.run, p.off, p.on, p.metrics, p.vm.replace('Microsoft.Compute', 'MicrosoftxCompute'), metrics.replace('Percentage%20CPU', 'a;b'), metrics.replace('average,total', 'average&$filter=a'), metrics.replace('PT1H', 'PT1H;'),
+    operation.replace('/operations/', '/vmSizes/'), operation.replace('/operations/', '/operations'), operation.replace('centralindia', 'eastus'), operation.replace('a-b', 'a..b'), operation.replace('a-b', 'a%2E%2Eb'), `${operation.replace(/\?.*/, '')}?${'a'.repeat(8000)}`,
+  ]) assert.ok(!reads(path), path);
+  // and another group is another list
+  assert.ok(!callsOf(SUB, 'other').some((c) => c[1].test(p.vm)));
+  assert.ok(callsOf(SUB, 'other').some((c) => c[1].test(placesOf(SUB, 'other').vm)));
+});
+
 test('a body with a secret in it is refused before it leaves', async () => {
   const calls = [['POST', /^\/a$/, { x: /./ }]];
   const send = clientOf({ api: 'http://127.0.0.1:9', calls, headers: async () => assert.fail('it left'), sleep: async () => {}, leaks: (text) => (text.includes('the-gate') ? '<gate>' : '') });
