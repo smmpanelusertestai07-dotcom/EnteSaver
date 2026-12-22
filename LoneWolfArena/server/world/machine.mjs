@@ -191,7 +191,7 @@ export function filesOf(o) {
   return { json, url: json.replace(/(\.json)?$/, '.url') };
 }
 
-/** What is kept here about the world: { provider, host, gate, url, commit }, or {}. */
+/** What is kept here about the world: { provider, host, gate, url, commit } (and good: the last commit that was well), or {}. */
 export function readWorld(o) {
   let text = '';
   try {

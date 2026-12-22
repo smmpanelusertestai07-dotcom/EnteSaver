@@ -10,10 +10,13 @@
 // faults: login (an AADSTS number), rate (this many first calls get 429), refuse ({size: 'size' | 'absent' |
 // 'quota' | 'allocation' | 'policy' | 'region'}), denied (a pattern of calls answered 403), slow (seconds an
 // operation takes), stuck (a pattern: its operation never ends), fail (a pattern: its operation ends
-// "Failed"), busy (this many first Run Commands get 409), mute (this many first Run Commands fail), setup
-// (this many first runs of setup.sh fail), never (the start-up text does not begin), bad (a part that does
-// not come up), empty (the update loses the database), taken (this many first names are somebody's), keeps
-// (a machine that goes leaves its disk behind), odd (a pattern of calls answered with a page that is no JSON).
+// "Failed"), busy (this many first Run Commands get 409), mute (this many first Run Commands fail, or all of
+// one name), setup (this many first runs of setup.sh fail), never (the start-up text does not begin), bad (a
+// part that does not come up), ends (a part that ends in an error after each start, and what waits for it
+// waits), mends (seconds after which that part gets through all the same), empty (the update loses the
+// database), taken (this many first names are somebody's), keeps (a machine that goes leaves its disk behind),
+// waits (seconds until the check ends: a certificate that is long in coming), odd (a pattern of calls answered
+// with a page that is no JSON).
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -93,11 +96,16 @@ esac`);
     const v = (k) => new RegExp(`^${k}=(.*)$`, 'm').exec(env)?.[1] ?? '';
     const put = (name, text) => writeFileSync(join(m.root, 'docker', name), text);
     const up = m.up === null ? -1 : (clock.at - m.up) / 1000;
-    const parts = up < 0 ? [] : [['code', 5], ['npm', 20], ['world', 35], ['match', 30], ['front', 10], ['check', 60]];
+    const parts = up < 0 ? [] : [['code', 5], ['npm', 20], ['world', 35], ['match', 30], ['front', 10], ['check', faults.ends && !faults.mends ? 600 : faults.waits ?? (faults.mends ?? 0) + 60]];
+    // (the code comes first, then its packages, and until both are there the others, the check too, only wait)
+    const ends = up >= (faults.mends ?? Infinity) ? undefined : faults.ends;
+    const waits = (name) => ends === 'code' || (ends === 'npm' && name !== 'code');
     put('id', parts.length ? 'c0ffee\n' : '');
     put('ps', parts.map(([name, s]) => {
       const lasts = ['world', 'match', 'front'].includes(name);
-      const failed = faults.bad === name || (faults.bad && name === 'check');
+      const failed = faults.bad === name || ((faults.bad ?? ends) && name === 'check');
+      if (ends === name) return `part ${name}|restarting|Restarting (1) 5 seconds ago\n`;
+      if (waits(name)) return `part ${name}|running|Up ${Math.round(up)} seconds${lasts ? ' (health: starting)' : ''}\n`;
       if (lasts && existsSync(join(m.root, 'docker/stopped'))) return `part ${name}|exited|Exited (0) 2 seconds ago\n`;
       if (!lasts) return `part ${name}|${up >= s ? 'exited' : 'running'}|${up >= s ? `Exited (${failed ? 1 : 0}) 2 seconds ago` : 'Up 3 seconds'}\n`;
       return `part ${name}|running|Up ${Math.round(up)} seconds (${failed ? 'unhealthy' : up >= s ? 'healthy' : 'health: starting'})\n`;
@@ -108,6 +116,7 @@ esac`);
     put('log.match', 'match: up\n');
     // (a program that says too much: the tool still shows none of it)
     put('log.front', `an error about ${v('HOST')} at ${IP} and ${v('GATE')}\n`);
+    if (ends) put(`log.${ends}`, `${Array.from({ length: 9 }, (_, i) => `an older line ${i}\n`).join('')}this is why, ${v('GATE')}\n`);
     put('log.check', `PASS  the world answers  (after 4 s)\n${faults.bad ? 'NOT GOOD: the world is not there' : 'THE WORLD IS GOOD in 20 s'}\n`);
   };
   const run = (m, script) => {
@@ -192,8 +201,8 @@ esac`);
         faults.busy -= 1;
         return problem(409, 'Conflict', 'Run command extension execution is in progress. Please wait for completion before invoking a run command.');
       }
-      const mute = faults.mute > 0;
-      if (mute) faults.mute -= 1;
+      const mute = typeof faults.mute === 'string' ? body.script[1].endsWith(`: ${faults.mute}`) : faults.mute > 0;
+      if (mute && faults.mute > 0) faults.mute -= 1;
       return begin(path, 'Compute', 20, { end: () => run(vm.machine, body.script), error: mute ? { code: 'VMAgentStatusCommunicationError', message: 'VM has not reported status for VM agent or extensions.' } : null });
     }
     if (method === 'GET') return at(path) ? { status: 200, body: { ...at(path), machine: undefined } } : problem(404, 'ResourceNotFound', 'The Resource was not found. For more details please go to https://aka.ms/ARMResourceNotFoundFix');

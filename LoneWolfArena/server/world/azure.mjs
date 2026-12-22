@@ -64,6 +64,12 @@ const LIVE = ['Enabled', 'PastDue'];               // the states of a subscripti
 const NAMES = { wall: 'world-firewall', net: 'world-network', address: 'world-address', card: 'world-card', vm: 'world-machine', disk: 'world-disk' };
 const LASTING = ['world', 'match', 'front'];        // run all the time; the others end by themselves
 const PARTS = ['code', 'npm', ...LASTING, 'check'];
+// what stands in the way when one of these ends in an error again and again
+const STUCK = {
+  code: 'does not get through: is the commit pushed, and does the machine reach the repository?', npm: 'does not get through: does the machine reach the package registry?',
+  ...Object.fromEntries(LASTING.map((n) => [n, 'ends again after each start: its own last lines are above.'])),
+};
+const PATIENCE = (n) => (LASTING.includes(n) ? 1.5 : 4) * MINUTE;       // (what fetches may get through at a later try)
 const COMPUTE = '2025-04-01';
 const NETWORK = '2026-03-01';
 const DUMMY = 'put-in-by-the-proxy';
@@ -501,7 +507,7 @@ export async function run(argv, {
   };
   const keep = ({ host, gate, commit }) => {
     if (world.host && world.host !== host) tell('NOTE        the world has another address than the one that was kept here: the test app has to be built again');
-    world = { provider: 'azure', host, gate, url: `https://${host}/${gate}`, commit };
+    world = { provider: 'azure', host, gate, url: `https://${host}/${gate}`, commit, ...(world.good ? { good: world.good } : {}) };
     saveWorld(o, world);
   };
   // before anything is shown that the machine's programs say: its name and its gate have to be known here,
@@ -657,7 +663,19 @@ export async function run(argv, {
     let last = '';
     let failed = 0;
     let silent = 0;
+    const failing = new Map();                      // a part -> since when it ends in an error (and is started again)
     const begun = now();
+    const says = async (n, lines) => {
+      try {
+        await known();
+        for (const l of (await ask('logs', n)).trim().split('\n').slice(-lines)) tell(`   ${l}`);
+      } catch (e) {
+        if (!(e instanceof Stop)) throw e;
+        tell(`   (no answer this time: ${e.message})`);
+      }
+    };
+    let up = null;                                  // since when the three are well
+    const back = () => (world.good && world.good !== commit ? `; update ${world.good.slice(0, 12)} --go brings back what ran before` : '');
     const trouble = (x, text) => {
       for (const l of x.trouble) tell(`   ${l}`);
       throw new Stop(text);
@@ -680,6 +698,21 @@ export async function run(argv, {
       if (STOPPED.test(x.setup)) throw new Stop(`the world has stopped itself (see above). To have it all the same: up ${commit.slice(0, 12)} --go`);
       if (/^FAILED/.test(x.setup) && ++failed >= 6) trouble(x, 'the machine can not set itself up: see above. It tries again by itself every half minute; status says how it stands');
       if (x.setup === 'not begun' && now() - begun > 12 * MINUTE) trouble(x, 'the machine is on, but its start-up text has not begun: see above. A new machine: down --go, and up again');
+      for (const n of done ? Object.keys(STUCK) : []) {
+        const part = x.parts[n];
+        if (!part || good(n, part)) failing.delete(n);
+        else if ((part.state === 'restarting' || part.code > 0) && !failing.has(n)) failing.set(n, now());
+        if (now() - failing.get(n) > PATIENCE(n)) {
+          await says(n, 20);                        // (what Node says when it ends is a dozen lines, the reason first)
+          throw new Stop(`${n} ${STUCK[n]} The machine goes on trying by itself for some minutes (status shows it), and the same command begins anew${back()}`);
+        }
+      }
+      if (up === null && done && badOf(x, LASTING).length === 0) up = now();
+      if (up !== null && now() - up > PATIENCE('front') && x.parts.check?.state !== 'exited') {
+        up = Infinity;                              // (said once)
+        tell('   the check still waits for the world to answer under its name (a certificate can take a while); the front says:');
+        await says('front', 5);
+      }
       return done && x.parts.check?.state === 'exited' && x;
     }, 15000);
     keep(await theAddress());
@@ -693,12 +726,18 @@ export async function run(argv, {
     const bad = badOf(s);
     if (bad.length) {
       tell(`NOT GOOD    ${bad.join(', ')}`);
-      if (bad.includes('front') || bad.includes('check')) tell(`            (no certificate? logs front says why. The way out: update ${commit.slice(0, 12)} --name sslip --go)`);
+      if (bad.includes('front') || bad.includes('check')) tell(`            (no certificate? The front says why. The way out: update ${commit.slice(0, 12)} --name sslip --go)`);
+      // (the check says what it saw; why, the three may say: a front without a certificate is healthy)
+      for (const n of new Set([...bad.filter((b) => b !== 'check'), ...(bad.includes('check') ? LASTING : [])])) {
+        tell(`            ${n} says:`);
+        await says(n, 15);
+      }
     }
     if (host && host !== world.host) tell('NOTE        the machine has kept another name than the one it was asked to take');
+    if (bad.length === 0) saveWorld(o, world = { ...world, good: commit });
     tell('its check, from here:');
     const from = await outside(filesOf(o).url, { env, say: tell });
-    if (bad.length) throw new Stop('the world is not good yet: see above');
+    if (bad.length) throw new Stop(`the world is not good yet: see above${back()}`);
     if (!from) throw new Stop('the world is good on the machine itself, but not from here: see above. The firewall is between (the command firewall looks at it), and this network, which may not let that name through: a phone on mobile data tells them apart');
     tell(`THE WORLD IS UP. Its address is in ${o.file ?? 'world.json and world.url in the folder .lonewolf of your home folder'}`);
     return true;

@@ -243,9 +243,13 @@ export async function run(argv, {
   };
   const settled = async () => {
     tell('the machine sets itself up. All that can be seen from here is whether it answers: some 5 to 12 minutes the first time');
-    await until('the world\'s first answer (this network may not let that name through: a phone on mobile data tells; else --fresh)', 25 * MINUTE, () => there(world.host), 15000);
+    const back = world.good && world.good !== world.commit ? `; update ${world.good.slice(0, 12)} --go brings back what ran before` : '';
+    await until('the world\'s first answer (this network may not let that name through: a phone on mobile data tells; else --fresh)', 25 * MINUTE, () => there(world.host), 15000).catch((e) => {
+      throw e instanceof Stop ? new Stop(`${e.message}${back}`) : e;
+    });
     tell('it answers. Its check, from here:');
-    if (!await outside(filesOf(o).url, { env, say: tell })) throw new Stop('the world is not good: see above. Again in a minute with health; update <commit> --fresh --go makes its disk new');
+    if (!await outside(filesOf(o).url, { env, say: tell })) throw new Stop(`the world is not good: see above. Again in a minute with health; update <commit> --fresh --go makes its disk new${back}`);
+    keep({ ...world, good: world.commit });
     tell(`THE WORLD IS UP. Its address is in ${o.file ?? 'world.json and world.url in the folder .lonewolf of your home folder'}`);
     return true;
   };

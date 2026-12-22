@@ -216,6 +216,19 @@ test('update: told by its tag, seen to go away and come back; one that does not 
   for (const w of words) assert.ok(/^[A-Za-z0-9_-]{43}$/.test(w) && !fresh.text.includes(w) && !JSON.stringify(fresh.kept).includes(w));
 });
 
+test('a commit whose world never answers: the way back is said', async (t) => {
+  const d = await up(t);
+  assert.equal(JSON.parse(readFileSync(d.file, 'utf8')).good, COMMIT);
+  d.faults.dark = true;
+  const r = await d.tool('update', 'next', '--go');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /STOPPED {5}the world's first answer[^\n]*update c0ffee000000 --go brings back what ran before\n?$/);
+  assert.deepEqual([r.kept.commit, r.kept.good], [NEXT, COMMIT]);
+  d.faults.dark = false;
+  assert.equal((await d.tool('update', 'main', '--go')).code, 0);
+  assert.ok(d.machines[0].tags.includes(`commit-${COMMIT}`));
+});
+
 test('a lost file: nobody has the gate, so a new one goes on a new disk, and only when asked for', async (t) => {
   const d = await up(t);
   const old = JSON.parse(readFileSync(d.file, 'utf8'));
@@ -313,12 +326,6 @@ test('a commit that is not pushed is refused before anything is sent', async (t)
   assert.equal((await d.tool('up', 'main', '--go', '--unpushed')).code, 0);
 });
 
-test('called in a way it does not know: how, and nothing sent', async (t) => {
-  const d = await desk(t);
-  for (const argv of [[], ['sleep'], ['up'], ['up', 'main', '--mail', 'x y'], ['up', 'main', '--repo', 'http://a/b'], ['status', '--loud']]) assert.equal((await d.tool(...argv)).code, 2, `${argv}`);
-  assert.equal(d.calls.length, 0);
-  await assert.rejects(run(['status'], { api: 'https://world.example' }), /to the provider only/);
-});
 test('an answer that is no JSON ends in one plain line', async (t) => {
   const d = await desk(t, { faults: { odd: /^GET \/linode\/instances$/ } });
   const odd = await d.tool('up', 'main', '--go');
@@ -326,3 +333,9 @@ test('an answer that is no JSON ends in one plain line', async (t) => {
   assert.match(odd.text, /STOPPED {5}GET [^\n]*: an answer that does not read[^\n]*$/);
 });
 
+test('called in a way it does not know: how, and nothing sent', async (t) => {
+  const d = await desk(t);
+  for (const argv of [[], ['sleep'], ['up'], ['up', 'main', '--mail', 'x y'], ['up', 'main', '--repo', 'http://a/b'], ['status', '--loud']]) assert.equal((await d.tool(...argv)).code, 2, `${argv}`);
+  assert.equal(d.calls.length, 0);
+  await assert.rejects(run(['status'], { api: 'https://world.example' }), /to the provider only/);
+});

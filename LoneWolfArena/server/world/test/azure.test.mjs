@@ -612,12 +612,50 @@ test('a part that does not come up, and a world that is good there but not from 
   const d = await desk(t, { faults: { bad: 'front' } });
   const r = await d.tool('up', 'main', '--go');
   assert.equal(r.code, 1);
-  assert.match(r.text, /NOT GOOD {4}front, check\n.*update c0ffee000000 --name sslip --go/);
+  assert.match(r.text, /NOT GOOD {4}front, check\n.*update c0ffee000000 --name sslip --go\)\n {12}front says:\n {3}an error about <machine's name> at <address> and <gate>\n {12}world says:/);
   assert.equal(r.kept.gate, d.env('GATE'), 'the address is kept all the same');
+  // (when the machine does not even give its last lines, what is not well is said all the same)
+  const m = await desk(t, { faults: { bad: 'front', mute: 'logs' } });
+  assert.match((await m.tool('up', 'main', '--go')).text, /front says:\n {3}\(no answer this time: [^\n]*\)\n[^]*STOPPED {5}the world is not good yet/);
   const e = await desk(t, {}, { outside: () => false });
   const f = await e.tool('up', 'main', '--go');
   assert.equal(f.code, 1);
   assert.match(f.text, /good on the machine itself, but not from here/);
+  assert.doesNotMatch(f.text, /says:/);
+});
+
+test('a certificate that is long in coming: what the front says about it is shown while one waits', async (t) => {
+  const d = await desk(t, { faults: { waits: 400 } });
+  const r = await d.tool('up', 'main', '--go');
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /world healthy, match healthy, front healthy, check running\n {3}the check still waits[^\n]*certificate[^\n]*front says:\n {3}an error about/);
+  assert.equal(r.text.split('still waits').length, 2, 'once');
+});
+
+test('a part that ends again after each start: said within minutes, with its own last lines and the way back', async (t) => {
+  for (const [part, why] of [['npm', /npm does not get through: does the machine reach the package registry/], ['front', /front ends again after each start/], ['code', /code does not get through: is the commit pushed/]]) {
+    const d = await desk(t, { faults: { ends: part } });
+    const from = d.clock.now();
+    const r = await d.tool('up', 'main', '--go');
+    assert.equal(r.code, 1, part);
+    assert.match(r.text, /\n {3}an older line 0\n(?: {3}an older line \d\n){8} {3}this is why, <gate>\nSTOPPED/, 'the reason is first in what Node says when it ends');
+    assert.match(r.text, why);
+    assert.doesNotMatch(r.text, /brings back/);
+    assert.ok(d.clock.now() - from < 10 * 60000, `${part}: not half an hour of waiting`);
+    assert.equal(r.kept.gate, d.env('GATE'));
+    if (part !== 'code') continue;
+    // it may mend itself, or the same command begins anew
+    d.faults.ends = undefined;
+    assert.equal((await d.tool('up', 'main', '--go')).code, 0);
+  }
+  // what fetches may get through late, at its second or third try
+  for (const part of ['code', 'npm']) assert.equal((await (await desk(t, { faults: { ends: part, mends: 200 } })).tool('up', 'main', '--go')).code, 0, part);
+  const d = await up(t);
+  d.faults.ends = 'world';
+  assert.match((await d.tool('update', 'next', '--go')).text, /STOPPED {5}world ends again[^\n]*update c0ffee000000 --go brings back what ran before/);
+  d.faults.ends = undefined;
+  assert.equal((await d.tool('update', 'main', '--go')).code, 0);
+  assert.equal(d.env('COMMIT'), COMMIT);
 });
 
 test('a commit that is not pushed is refused before anything is sent, unless it is asked for', async (t) => {
@@ -730,7 +768,9 @@ test('status, logs, health, metrics', async (t) => {
 
 test('a lost file: the machine is asked for its address, sealed; and nothing it says is shown before', async (t) => {
   const d = await up(t);
-  const kept = readFileSync(d.file, 'utf8');
+  const { good, ...known } = JSON.parse(readFileSync(d.file, 'utf8'));
+  assert.equal(good, COMMIT);
+  const kept = `${JSON.stringify(known, null, 1)}\n`;      // (which commit was well, only the file knows)
   rmSync(d.file);
   const l = await d.tool('logs', 'front');
   assert.match(l.text, /<machine's name> at <address> and <gate>/);
