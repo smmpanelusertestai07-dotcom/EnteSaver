@@ -69,8 +69,9 @@ FILES
                              databases, DIAG and BACKUP; no secret in it); src/ the
                              router and the API (app.js, http.js: the private link, the headers,
                              CSRF; session.js, password.js, totp.js: logging in; db.js: the
-                             guarded change; mint.js, collusion.js: the mint limit and the review
-                             marks (MONEY V3 STEP 2 below);
+                             guarded change; twice.js: the same coins a second time; mint.js,
+                             collusion.js: the mint limit and the review marks (MONEY V3 STEP 2
+                             below);
                              home.js, withdrawals.js, users.js, books.js, rooms.js, runtime.js,
                              log.js, reports.js, crashes.js, gifts.js: the pages); ui/ the page
                              itself (index.html, panel.css, panel.js, icon.svg, served by the
@@ -713,7 +714,7 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
            -> {count, total}
       POST /<ADMIN_PATH>/api/bonus {"amount": 10, "wallet": "deposit", "reason": "Welcome bonus",
            "once": true, "expect": <count>, "op": "<16 to 64 of A-Z a-z 0-9 _ ->"}
-           -> {again, count, total}
+           -> {again, count, total} (the panel sends "seen" too: SECURITY below)
       Both with the header X-WA-Admin: 1; the POST also with Origin:
       https://wa-admin.wolfarena.workers.dev and Content-Type: application/json. 409 "count"
       {count}: the number changed since the preview (send it again with that expect). The same op
@@ -749,6 +750,15 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     - Every change writes its audit row (who, when, what, before and after, the reason) in the same
       D1 batch as the change; a money change runs only where its audit row was written, once per op
       token, so a double tap or two admins pay or refund once. Nothing in the panel deletes the log.
+    - A press whose answer got lost on the way was done all the same. Pressed again in the same
+      sheet, nothing is done twice. After the page was loaded again (or from another phone) the
+      panel cannot know it: before ADD, MINUS and BONUS TO ALL it looks into the audit log, and when
+      the same amount was added, taken or given in the last 12 hours, the review says when, by whom
+      and with which reason, and YES reads ONCE MORE. It sends the number of the newest such row
+      ("seen"; 0: none): one that came in since is refused (409 "twice" {n, at, by, reason};
+      admin/src/twice.js) and asked about too. A change that only sets how something is (BLOCK, a
+      setting, RESET, the gift switches) starts anew with each sheet, so what somebody changed since
+      is really changed again. admin/test/retry_page.test.mjs loses the answers and presses again.
     - Nothing secret is answered or logged: no password, hash, salt, session token, IP, restore blob
       or order secret.
 

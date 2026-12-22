@@ -2,6 +2,7 @@
 import { HttpError, ok } from './http.js';
 import { GATED, NEW_OP, amountOf, bad, change, newTok, opOf, stmt, textOf } from './db.js';
 import { mintLimit, mintOk, mintUsedSql, overMint } from './mint.js';
+import { notTwice, seenOf, twiceBefore } from './twice.js';
 import { settings } from '../../src/settings.js';
 import { ADMIN_WAIT_MS, noteRows } from '../../src/notify.js';
 import { DAY, IST_OFFSET, MINUTE } from '../../src/config.js';
@@ -192,12 +193,13 @@ export async function bonusPreview(cx) {
   return ok({ count: r.n, total: r.n * o.amount, ...o, mint_left: limit ? Math.max(0, limit - r.used) : null });
 }
 
-// POST bonus {amount, wallet, reason, once, expect, op} -> {again, count, total}: ONE batch for every
+// POST bonus {amount, wallet, reason, once, expect, op, seen?} -> {again, count, total}: ONE batch for every
 // account it goes to: the audit row (the gate: the count must still be `expect`, the number the
 // confirm showed), every balance, and a ledger row each (kind 'admin_bonus', note = the reason, ref
 // "L<n>" = the audit row), which the player reads as "Bonus: <reason>". 409 "count" {count}: the
 // number changed since the confirm (show it again). Its total counts toward the panel's daily limit
-// of added COINS (mint.js): 409 "mint" {why, limit, used, left} past it, nothing paid.
+// of added COINS (mint.js): 409 "mint" {why, limit, used, left} past it, nothing paid. seen: as of
+// ADD (twice.js): 409 "twice" when the same bonus was given since the admin looked.
 export async function bonusAll(cx) {
   const b = cx.body;
   const o = bonusOf(b);
@@ -207,14 +209,17 @@ export async function bonusAll(cx) {
   const db = cx.env.DB;
   const w = o.wallet === 'winning' ? o.amount : 0;
   const limit = mintLimit(cx.env);
-  // ?5 reason, ?6 once, ?7 amount, ?8 w, ?9 expect, ?10 wallet, ?11 the mint limit (0: none)
-  const P = [op, tok, cx.now, cx.session.user, o.reason, o.once, o.amount, w, b.expect, o.wallet, limit];
+  // ?5 reason, ?6 once, ?7 amount, ?8 w, ?9 expect, ?10 wallet, ?11 the mint limit (0: none), ?12 seen
+  const P = [op, tok, cx.now, cx.session.user, o.reason, o.once, o.amount, w, b.expect, o.wallet, limit, seenOf(b)];
+  // (with once, a bonus of the same reason is no second one: its players are left out)
+  const same = { of: "action = 'bonus_all' AND NOT (?6 = 1 AND reason = ?5 COLLATE NOCASE)", wallet: '?10', amount: '?7', seen: '?12' };
   const res = await change(
     db,
     [
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
         SELECT ?3, ?4, 'bonus_all', '', json_object('wallet', ?10, 'amount', ?7, 'once', ?6, 'accounts', c.n, 'total', c.n * ?7), ?5, ?1, ?2
-        FROM (SELECT COUNT(*) AS n FROM accounts WHERE ${ELIGIBLE}) c WHERE c.n = ?9 AND ${mintOk('?11', 'c.n * ?7')} AND ${NEW_OP}`, P),
+        FROM (SELECT COUNT(*) AS n FROM accounts WHERE ${ELIGIBLE}) c WHERE c.n = ?9 AND ${mintOk('?11', 'c.n * ?7')}
+          AND ${notTwice(same)} AND ${NEW_OP}`, P),
       stmt(db, `UPDATE accounts SET coins = coins + ?7, win_coins = win_coins + ?8, op = ?2 WHERE ${ELIGIBLE} AND ${GATED}`, P),
       stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
         SELECT id, ?7, ?8, 'admin_bonus', 'L' || (SELECT n FROM admin_log WHERE op = ?1), ?3, coins, ?5 FROM accounts
@@ -236,6 +241,8 @@ export async function bonusAll(cx) {
   );
   const row = await db.prepare('SELECT detail FROM admin_log WHERE op = ?1').bind(op).first();
   if (res.state === 'no') {
+    const twice = await twiceBefore(db, same, P);
+    if (twice) throw twice;
     const n = await stmt(db, `SELECT COUNT(*) AS n FROM accounts WHERE ${ELIGIBLE}`, P).first();
     const over = n.n === b.expect ? await overMint(db, cx.now, limit, n.n * o.amount) : null;
     if (over) throw over;

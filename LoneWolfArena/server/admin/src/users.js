@@ -3,6 +3,7 @@
 import { HttpError, ok } from './http.js';
 import { GATED, HEX_RE, HOME, ID_RE, NEW_OP, PAGE, UPI_SHOWN, amountOf, bad, change, cursorOf, idRange, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { mintLimit, mintOk, overMint } from './mint.js';
+import { notTwice, seenOf, twiceBefore } from './twice.js';
 import { Where, ledgerPage, likeOf, ordersPage, searchOf } from './books.js';
 import { courseOf } from './withdrawals.js';
 import { waitsForAnswer, watchEnd } from '../../src/pay.js';
@@ -200,6 +201,10 @@ const openOf = (rows) => ({ count: rows.length, until: rows.reduce((m, o) => Mat
 
 const answered = (res, extra) => ok({ again: res.state === 'again', ...extra });
 
+// What a BLOCK or an UNBLOCK answers as the player's state: the one it made, or for a retry of an old
+// one (which did nothing: somebody may have done the opposite since) how the player stands now.
+const stateNow = async (res, db, id, made) => (res.state === 'again' ? stateOf(await whyNot(db, id)) : made);
+
 export const confirmOf = (b) => {
   if (typeof b.confirm !== 'string' || b.confirm.length > 80 || b.confirm.trim() === '') {
     throw bad('confirm', "Type the player's name or the first 8 characters of the id.");
@@ -209,7 +214,7 @@ export const confirmOf = (b) => {
 // the typed name (any case) or the first 8 characters of the id, checked in the gate itself
 const CONFIRMED = '(a.name = ?6 COLLATE NOCASE OR substr(a.id, 1, 8) = lower(?6))';
 
-// POST user/coins {id, action: add | minus, wallet: deposit | winning, amount, reason, op}
+// POST user/coins {id, action: add | minus, wallet: deposit | winning, amount, reason, op, seen?}
 //   -> {again, deposit, winning}. A ledger row (kind 'admin', note = the reason) the player reads as
 //   "Added by admin: <reason>" / "Removed by admin: <reason>". Never below zero in either wallet;
 //   not on an account a recovery closed (409 "moved"); 409 "low" {have}: not that many to take.
@@ -217,7 +222,9 @@ const CONFIRMED = '(a.name = ?6 COLLATE NOCASE OR substr(a.id, 1, 8) = lower(?6)
 //   rupees) comes only from prizes, so ADD to WINNING is refused, 400 "bad" {field: "wallet", why:
 //   "diamonds"}: a withdrawal's diamonds go back with its REJECT, a room's fees with FORCE REFUND.
 //   MINUS takes from either. An ADD counts toward the panel's daily limit of added COINS (mint.js:
-//   409 "mint" {why, limit, used, left} past it; MINUS never does).
+//   409 "mint" {why, limit, used, left} past it; MINUS never does). seen (the panel sends it): the
+//   newest row of the audit log with the same change that the admin was shown (0: none); one made
+//   since refuses this one, 409 "twice" {n, at, by, reason} (twice.js).
 export async function coins(cx) {
   const b = cx.body;
   const id = idOf(b.id);
@@ -232,10 +239,13 @@ export async function coins(cx) {
   const action = b.action === 'add' ? 'coins_add' : 'coins_minus';
   const made = b.action === 'add' ? amount : 0; // (the coins this change creates)
   const limit = made ? mintLimit(cx.env) : 0;
+  const seen = seenOf(b);
   const tok = newTok();
   const db = cx.env.DB;
-  // ?5 id, ?6 d, ?7 w, ?8 reason, ?9 wallet, ?10 action, ?11 the mint limit (0: none), ?12 made
-  const P = [op, tok, cx.now, cx.session.user, id, d, w, reason, b.wallet, action, limit, made];
+  // ?5 id, ?6 d, ?7 w, ?8 reason, ?9 wallet, ?10 action, ?11 the mint limit (0: none), ?12 made,
+  // ?13 seen
+  const P = [op, tok, cx.now, cx.session.user, id, d, w, reason, b.wallet, action, limit, made, seen];
+  const same = { of: 'target = ?5 AND +action = ?10', wallet: '?9', amount: 'abs(?6)', seen: '?13' };
   const res = await change(
     db,
     [
@@ -244,7 +254,8 @@ export async function coins(cx) {
             'deposit', json_object('before', a.coins - a.win_coins, 'after', a.coins - a.win_coins + ?6 - ?7),
             'winning', json_object('before', a.win_coins, 'after', a.win_coins + ?7)), ?8, ?1, ?2
         FROM accounts a WHERE a.id = ?5 AND (a.closed = 0 OR a.blocked = 1)
-          AND a.win_coins + ?7 >= 0 AND (a.coins + ?6) - (a.win_coins + ?7) >= 0 AND ${mintOk('?11', '?12')} AND ${NEW_OP}`, P),
+          AND a.win_coins + ?7 >= 0 AND (a.coins + ?6) - (a.win_coins + ?7) >= 0 AND ${mintOk('?11', '?12')}
+          AND ${notTwice(same)} AND ${NEW_OP}`, P),
       stmt(db, `UPDATE accounts SET coins = coins + ?6, win_coins = win_coins + ?7 WHERE id = ?5 AND ${GATED}`, P),
       stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
         SELECT id, ?6, ?7, 'admin', 'L' || (SELECT n FROM admin_log WHERE op = ?1), ?3, coins, ?8 FROM accounts WHERE id = ?5 AND ${GATED}`, P),
@@ -266,8 +277,8 @@ export async function coins(cx) {
   const a = await whyNot(db, id);
   if (res.state === 'no') {
     if (a.closed && !a.blocked) throw new HttpError(409, 'moved', { msg: 'This player moved to a new phone: change the coins on the new account.' });
-    const over = await overMint(db, cx.now, limit, made);
-    if (over) throw over;
+    const refused = (await twiceBefore(db, same, P)) ?? (await overMint(db, cx.now, limit, made));
+    if (refused) throw refused;
     const have = b.wallet === 'winning' ? a.win_coins : a.coins - a.win_coins;
     throw new HttpError(409, 'low', { have, msg: `This player has only ${have} ${b.wallet === 'winning' ? 'DIAMONDS' : 'COINS'}.` });
   }
@@ -304,7 +315,7 @@ export async function block(cx) {
     if (a.closed) throw new HttpError(409, 'state', { msg: a.blocked ? 'This player is blocked already.' : 'This player moved to a new phone: block the new account.' });
     throw bad('confirm', "That is not this player's name or the first 8 characters of the id.");
   }
-  return answered(res, { state: 'blocked' });
+  return answered(res, { state: await stateNow(res, db, id, 'blocked') });
 }
 
 // POST user/unblock {id, reason?, op}: opens a blocked account again (never one a recovery closed).
@@ -330,7 +341,7 @@ export async function unblock(cx) {
     const a = await whyNot(db, id);
     throw new HttpError(409, 'state', { msg: a.closed ? 'This player moved to a new phone: this account cannot be opened again.' : 'This player is not blocked.' });
   }
-  return answered(res, { state: 'open' });
+  return answered(res, { state: await stateNow(res, db, id, 'open') });
 }
 
 // POST user/delete {id, reason, confirm, op}: removes the account so its phone can start again as a

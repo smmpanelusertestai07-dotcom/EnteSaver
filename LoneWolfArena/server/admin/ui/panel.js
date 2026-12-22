@@ -284,6 +284,21 @@
   }
   const opDone = (key) => ops.delete(key);
 
+  // The same ADD, MINUS or BONUS TO ALL of the last 12 hours, from the audit log: its newest row,
+  // or null. A press whose answer got lost was done all the same, and a page that was loaded again
+  // knows nothing of it. So the review tells of it (sameNote) and its YES says ONCE MORE; the row's
+  // number goes with the change (seen), so that one that comes in meanwhile is asked about too (409
+  // "twice", src/twice.js).
+  const TWICE_MS = 12 * 3600 * 1000;
+  async function sameBefore(action, target, isSame) {
+    const r = await api('GET', 'log', { action, target });
+    return r.list.find((l) => l.at > Date.now() - TWICE_MS && isSame(l)) || null;
+  }
+  const sameNote = (x, what, more) =>
+    h('div.msg.msg-bad', null, icon('alert'), h('span', { text: `The same ${what} ${ago(x.at)} by ${x.user}: “${x.reason}”. It is done: YES ${more} once more.` }));
+  // a 409 "twice" as such a row, or null
+  const twiceIn = (e) => (e instanceof ApiError && e.status === 409 && e.body.err === 'twice' ? { n: e.body.n, at: e.body.at, user: e.body.by, reason: e.body.reason } : null);
+
   // ---------------------------------------------------------------- small parts
   const badge = (text, tone) => h('span.badge', { cls: tone ? `b-${tone}` : '', text });
   const PLAYER_STATE = { open: ['OPEN', 'good'], blocked: ['BLOCKED', 'bad'], moved: ['MOVED', 'info'], deleted: ['DELETED', 'bad'] };
@@ -656,8 +671,9 @@
   }
 
   // A sheet: {body, foot, form (around body and foot: Enter in a box presses the submit button),
-  // close(force), setBusy(on, button)}. It closes with its X, Esc, the phone's back gesture or a
-  // tap beside it, never while it is busy (force: the page changes, it closes all the same).
+  // close(force), setBusy(on, button), left (what to do when its user closed it)}. It closes with
+  // its X, Esc, the phone's back gesture or a tap beside it, never while it is busy (force: the page
+  // changes, it closes all the same).
   function openSheet(title, o = {}) {
     closeSheets();
     const titleId = uid('sh');
@@ -679,6 +695,7 @@
       dlg.remove();
       if (!sheets.size) root.classList.remove('modal-open');
       if (moved) place(); // (the message stays: on the page now)
+      if (!force && s.left) s.left();
       if (!force && opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
       else if (force) {
         // (after a change: once the page shows it, see focusBack)
@@ -727,13 +744,24 @@
   // A change made in a sheet. Step 1: the form (o.top, o.fields, o.submit). With a review (two
   // steps), REVIEW shows what will happen and YES does it; o.oneStep: the sheet itself says what
   // will happen and its button does it.
-  //   o.key: the op's key; o.check(): {payload, sig, review, yes, danger} (may ask the server; a
-  //   Problem names the field it is about); o.run(payload, op): the API call; o.done(result,
-  //   payload): the toast's text; o.fieldOf: the server's field names -> their fields; o.again(e,
-  //   change): a refusal that asks again ({review, note}); o.conflict(e, sheet): true when it
-  //   handled a refusal itself.
+  //   o.key: the op's key; o.fresh: a change that only sets how something is (BLOCK, a setting):
+  //   each sheet starts with a new op, so it is never taken for an older one whose answer got lost
+  //   (what was changed since is changed again); every other change keeps its op until the server
+  //   answered. o.check(): {payload, sig, review, yes, danger} (may ask the server; a Problem names
+  //   the field it is about); o.run(payload, op): the API call; o.done(result, payload): the
+  //   toast's text; o.fieldOf: the server's field names -> their fields; o.again(e, change): a
+  //   refusal that asks again ({review, note}); o.conflict(e, sheet): true when it handled a
+  //   refusal itself.
+  // After a lost answer nobody knows what the page still shows rightly: closing the sheet then
+  // loads the page again.
   function changeSheet(o) {
     const s = openSheet(o.title, { danger: o.danger });
+    if (o.fresh) opDone(o.key);
+    let sent = false;
+    let lost = false;
+    s.left = () => {
+      if (lost) route(true);
+    };
     const msg = msgBox();
     const cancel = h('button.btn.btn-ghost', { type: 'button', text: 'CANCEL' });
     cancel.addEventListener('click', () => s.close());
@@ -809,6 +837,7 @@
       const btn = ev.submitter instanceof HTMLButtonElement ? ev.submitter : s.foot.querySelector('button[type=submit]');
       msg.clear();
       s.setBusy(true, btn);
+      sent = false;
       try {
         if (step === 1) {
           for (const f of s.body.querySelectorAll('.field')) if (f.setErr) f.setErr('');
@@ -819,6 +848,7 @@
             return;
           }
         }
+        sent = true;
         const r = await o.run(c.payload, opFor(o.key, c.sig));
         opDone(o.key);
         s.setBusy(false, btn);
@@ -827,6 +857,7 @@
         if (text) toast(text);
       } catch (e) {
         if (isAuthEnd(e)) return;
+        if (sent && isNet(e)) lost = true;
         s.setBusy(false, btn);
         if (s.closed) {
           toast(errText(e), 'bad');
@@ -1503,6 +1534,17 @@
       ),
       h('p.help', { text: 'Blocked and moved accounts get nothing.' }),
     ];
+    // what YES sends, and the review before it. same: the same bonus given before (sameBefore), or null
+    const asked = (p, count, total, same) => {
+      const { expect, ...sig } = p;
+      return {
+        payload: p,
+        same,
+        sig: JSON.stringify(sig),
+        review: [...review(p, count, total), same ? sameNote(same, 'bonus was given', 'gives it') : null].filter(Boolean),
+        yes: same ? 'YES, GIVE IT ONCE MORE' : 'YES, GIVE IT',
+      };
+    };
     changeSheet({
       title: 'BONUS TO ALL',
       key: 'bonus',
@@ -1521,13 +1563,20 @@
         if (p.mint_left !== null && p.mint_left !== undefined && p.total > p.mint_left) {
           throw new Problem(`Over the daily limit of added COINS: ${num(p.mint_left)} left in these 24 hours.`);
         }
-        return { payload: { ...ask, expect: p.count }, sig: JSON.stringify(ask), review: review(ask, p.count, p.total), yes: 'YES, GIVE IT' };
+        // (with ONLY PLAYERS WHO NEVER GOT IT, a bonus of the same reason is no second one)
+        const same = await sameBefore('bonus_all', '', (l) => l.detail.amount === a && l.detail.wallet === ask.wallet && !(ask.once && l.reason.toLowerCase() === r.toLowerCase()));
+        return asked({ ...ask, expect: p.count, seen: same ? same.n : 0 }, p.count, p.total, same);
       },
       run: (p, op) => api('POST', 'bonus', { ...p, op }),
       again(e, c) {
+        const same = twiceIn(e);
+        if (same) {
+          Object.assign(c, asked({ ...c.payload, seen: same.n }, c.payload.expect, c.payload.expect * c.payload.amount, same));
+          return { review: c.review, note: '' };
+        }
         if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'count' || !(e.body.count > 0)) return null;
-        c.payload.expect = e.body.count;
-        return { review: review(c.payload, e.body.count, e.body.total), note: `Now ${plural(e.body.count, 'player', 'players')} would get it. Check, then press YES again.` };
+        Object.assign(c, asked({ ...c.payload, expect: e.body.count }, e.body.count, e.body.total, c.same));
+        return { review: c.review, note: `Now ${plural(e.body.count, 'player', 'players')} would get it. Check, then press YES again.` };
       },
       fieldOf: { amount: fAmount, reason: fReason },
       done(r, p) {
@@ -2160,6 +2209,37 @@
     const fAmount = field('AMOUNT', amount, { hint: `A whole number from 1 to ${num(100000)}.` });
     const reason = textInput({ maxLength: 120, enterKeyHint: 'done' });
     const fReason = field('REASON (THE PLAYER READS IT)', reason);
+    // what YES sends, and the review before it. have: what the wallet has; same: the same change made
+    // before (sameBefore), or null
+    const asked = (p, have, same) => {
+      const add = p.action === 'add';
+      const gem = p.wallet === 'winning';
+      const word = gem ? 'DIAMONDS' : 'COINS';
+      const yes = add ? 'YES, ADD' : 'YES, MINUS';
+      return {
+        payload: p,
+        sig: JSON.stringify(p),
+        yes: same ? `${yes} ONCE MORE` : yes,
+        danger: !add,
+        review: [
+          playerChip(a),
+          h(
+            'div.receipt',
+            null,
+            h('div.receipt-big', { cls: add ? 'plus' : 'minus' }, icon(gem ? 'gem' : 'coin'), `${add ? '+' : '−'}${num(p.amount)}`, h('small', { text: `${word} (${gem ? 'WINNING' : 'DEPOSIT'})` })),
+            h(
+              'dl',
+              null,
+              h('dt', { text: word }),
+              h('dd', null, `${num(have)} → `, h('b', { text: num(add ? have + p.amount : have - p.amount) })),
+              h('dt', { text: 'PLAYER READS' }),
+              h('dd', { text: `${add ? 'Added' : 'Removed'} by admin: ${p.reason}` }),
+            ),
+          ),
+          same ? sameNote(same, add ? 'ADD was made' : 'MINUS was made', add ? 'adds it' : 'takes it') : null,
+        ].filter(Boolean),
+      };
+    };
     changeSheet({
       title: 'ADD OR MINUS',
       key: `coins:${a.id}`,
@@ -2167,7 +2247,7 @@
       fields: [what.el, wallet.el, fAmount, fReason],
       submit: 'REVIEW',
       focus: amount,
-      check() {
+      async check() {
         const n = intOf(amount.value, 1, 100000);
         if (n === null) throw new Problem(rangeErr(amount.value, 1, 100000), fAmount);
         const r = reason.value.trim();
@@ -2178,30 +2258,17 @@
         // (money v3 B5: the server refuses it too)
         if (add && gem) throw new Problem('ADD gives COINS only: DIAMONDS come from prizes. REJECT, BOUNCED or FORCE REFUND gives them back.', wallet.el);
         const have = gem ? a.winning : a.deposit;
-        const word = gem ? 'DIAMONDS' : 'COINS';
-        if (!add && n > have) throw new Problem(`This player has only ${num(have)} ${word}.`, fAmount);
-        return {
-          payload: p,
-          sig: JSON.stringify(p),
-          yes: add ? 'YES, ADD' : 'YES, MINUS',
-          danger: !add,
-          review: [
-            playerChip(a),
-            h(
-              'div.receipt',
-              null,
-              h('div.receipt-big', { cls: add ? 'plus' : 'minus' }, icon(gem ? 'gem' : 'coin'), `${add ? '+' : '−'}${num(n)}`, h('small', { text: `${word} (${gem ? 'WINNING' : 'DEPOSIT'})` })),
-              h(
-                'dl',
-                null,
-                h('dt', { text: word }),
-                h('dd', null, `${num(have)} → `, h('b', { text: num(add ? have + n : have - n) })),
-                h('dt', { text: 'PLAYER READS' }),
-                h('dd', { text: `${add ? 'Added' : 'Removed'} by admin: ${r}` }),
-              ),
-            ),
-          ],
-        };
+        if (!add && n > have) throw new Problem(`This player has only ${num(have)} ${gem ? 'DIAMONDS' : 'COINS'}.`, fAmount);
+        const same = await sameBefore(add ? 'coins_add' : 'coins_minus', a.id, (l) => l.detail.amount === n && l.detail.wallet === p.wallet);
+        return asked({ ...p, seen: same ? same.n : 0 }, have, same);
+      },
+      again(e, c) {
+        const same = twiceIn(e);
+        if (!same) return null;
+        // (what the wallet has now: that change is in it)
+        const { amount: n, action, wallet: w } = c.payload;
+        Object.assign(c, asked({ ...c.payload, seen: same.n }, (w === 'winning' ? a.winning : a.deposit) + (action === 'add' ? n : -n), same));
+        return { review: c.review, note: '' };
       },
       run: (p, op) => api('POST', 'user/coins', { ...p, op }),
       fieldOf: { amount: fAmount, reason: fReason },
@@ -2221,6 +2288,7 @@
       danger: true,
       oneStep: true,
       key: `block:${a.id}`,
+      fresh: true,
       // (the API refuses a blocked account at once; the relay drops a game already online at its
       // re-check, within about 5 minutes, and at the latest at its hourly run; games 1.13.0 and
       // older play online through other servers)
@@ -2247,6 +2315,7 @@
       fieldOf: { reason: fReason, confirm: fTyped },
       done(r) {
         reload();
+        if (r.again && r.state !== 'blocked') return 'The BLOCK was done, then somebody pressed UNBLOCK: the player is not blocked now.';
         return r.again ? 'Blocked already: nothing more changed.' : `Blocked: ${a.name || 'the player'}. Coin actions refused now, online play within an hour.`;
       },
     });
@@ -2259,6 +2328,7 @@
       title: 'UNBLOCK THIS PLAYER',
       oneStep: true,
       key: `unblock:${a.id}`,
+      fresh: true,
       // (a blocked game asks again every 10 minutes while its lobby shows, and when it starts)
       top: [
         playerChip(a),
@@ -2276,6 +2346,7 @@
       fieldOf: { reason: fReason },
       done(r) {
         reload();
+        if (r.again && r.state === 'blocked') return 'The UNBLOCK was done, then somebody pressed BLOCK: the player is blocked now.';
         return r.again ? 'Unblocked already: nothing more changed.' : 'Unblocked: the player is back online within 10 minutes, or at once after a restart.';
       },
     });
@@ -3353,6 +3424,7 @@
     changeSheet({
       title: m.title,
       key: `set:${s.key}`,
+      fresh: true,
       top: [h('p.help', { text: m.what }), h('div.diff', null, now(s.value)), m.old && oldLine(m)],
       fields: [ed.field, fNote, reset ? h('div.btns', null, reset) : null],
       submit: 'REVIEW',
@@ -3375,6 +3447,7 @@
       fieldOf: { value: ed.field, reason: fNote },
       done(r) {
         route(true);
+        if (r.other) return `${m.title} was saved, and changed since: look at its value now.`;
         return r.again ? 'Saved already: nothing more changed.' : `${m.title} saved. Phones follow within 5 minutes.`;
       },
     });
@@ -3386,12 +3459,14 @@
       title: `RESET ${m.title}`,
       oneStep: true,
       key: `reset:${s.key}`,
+      fresh: true,
       top: [h('div.diff', null, h('div', null, h('span.lbl', { text: 'NOW' }), settingView(s.key, s.value, m)), h('div.new', null, h('span.lbl', { text: 'DEFAULT' }), settingView(s.key, s.def, m)))],
       submit: 'YES, RESET',
       check: () => ({ payload: { key: s.key }, sig: '' }),
       run: (p, op) => api('POST', 'settings/reset', { ...p, op }),
-      done() {
+      done(r) {
         route(true);
+        if (r.other) return `${m.title} was reset, and changed since: look at its value now.`;
         return `${m.title} is back to its default.`;
       },
     });
@@ -3475,6 +3550,7 @@
       danger: true,
       oneStep: true,
       key: 'logout_all',
+      fresh: true,
       top: [h('p.help', { text: 'Logs you out on every phone and computer, this one too.' })],
       submit: 'YES, LOG OUT EVERYWHERE',
       check: () => ({ payload: {}, sig: '' }),
@@ -4211,6 +4287,7 @@
       title: 'NO VIOLATION',
       oneStep: true,
       key: `clear:${d.target}`,
+      fresh: true,
       top: [
         chipOf(),
         h(
@@ -4289,7 +4366,7 @@
       fieldOf: { note: fNote },
       done(r) {
         reload();
-        if (r.again) return 'Banned already: nothing more changed.';
+        if (r.again) return r.lifted ? 'That ban was given, and lifted since: press BAN again to ban once more.' : 'Banned already: nothing more changed.';
         const told = r.reports ? ` ${plural(r.reports, 'report reads', 'reports read')} ACTION TAKEN now.` : '';
         return `Banned ${r.until ? `until ${when(r.until * 1000)}` : 'for good'}.${told}`;
       },
@@ -4338,6 +4415,8 @@
       fieldOf: { note: fNote },
       conflict: decidedMeanwhile,
       done(r) {
+        // (the same BAN again is a new one now)
+        opDone(`ban:${d.target}`);
         reload();
         if (r.again) return 'Lifted already: nothing more changed.';
         return r.told ? `Lifted. ${plural(r.told, 'report reads', 'reports read')} NO VIOLATION FOUND now.` : 'Lifted.';
@@ -4538,6 +4617,7 @@
       title: 'CRASH STATE',
       oneStep: true,
       key: `crash:${g.hash}`,
+      fresh: true,
       top: [h('p.help', { text: crashName(g) })],
       fields: [state.el, fCode, fNote],
       submit: 'SAVE',
@@ -4679,7 +4759,8 @@
         if (!r) throw new Problem('Write the reason: both players read it.', fReason);
         if (!nameMatches(p.from, typed.value)) throw new Problem("That is not this player's name or the first 8 characters of the id.", fTyped);
         const x = { pid: g.pid, gop: g.op, amount: n, reason: r, confirm: typed.value.trim() };
-        return { payload: x, sig: JSON.stringify(x) };
+        // (what was left goes in too: the same part once more, after it went down, is a new change)
+        return { payload: x, sig: JSON.stringify([x, p.left]) };
       },
       run: (x, op) => api('POST', 'gifts/back', { ...x, op }),
       fieldOf: { amount: fAmount, reason: fReason, confirm: fTyped },
@@ -4708,6 +4789,7 @@
       title: 'GIFT SWITCHES',
       oneStep: true,
       key: `gift_block:${a.id}`,
+      fresh: true,
       top: [playerChip(a), h('ul.note-list', null, h('li', { text: 'RESTORE COINS takes them to the new account.' }))],
       fields: [group('GIFTS', [send.el, receive.el]), fReason],
       submit: 'SAVE',
