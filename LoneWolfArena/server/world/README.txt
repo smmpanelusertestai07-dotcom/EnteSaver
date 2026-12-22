@@ -1,0 +1,141 @@
+WOLF ARENA TEST WORLD (server/world)
+====================================
+The whole online side of the game on one machine of our own, for test phones: wa-api, wa-relay and
+the match server's Node host (the files of this repository, not a copy of their rules), with an empty
+database, keys made on the spot and no money. A test build of the game talks to it and to nothing
+else. The deployed Workers, their database, their keys and their players have no part in it: this
+world holds none of their keys, and neither its Workers nor its match server can call anything outside
+the machine.
+
+FILES
+  compose.yaml           the whole world as one text of at most 8,192 characters (the provider's
+                         limit): code (fetches one commit, once), npm (the packages of the lock file,
+                         once), world, match, front (these three stay), check (once after every start)
+  world.mjs, main.mjs    the two Workers in workerd, the runtime Cloudflare runs them in, on one local
+                         database (the head of world.mjs: what differs from the deployed ones, all of it)
+  loopback.mjs           the match server's way to wa-api beside it
+  Caddyfile, Caddyfile.common, front.sh
+                         the front: Caddy, the only program with a way in from outside
+  npm.sh, alive.sh       npm ci into a folder of the volume; a health check without curl
+  vps.mjs                THE TOOL: puts the world on a machine through the provider's own API (Hostinger)
+  check.mjs              THE CHECK: plays the world from outside as two phones would
+  match_only.yaml, Caddyfile.match_only
+                         for later: a match host of the live game (A MATCH HOST OF THE LIVE GAME below)
+  test/                  node --test world/test/*.test.mjs: offline, about a minute, after npm install
+
+THE ADDRESS
+  https://<host>/<gate>, nothing after it. <gate> is 32 random characters. The names of machines with
+  a certificate are public, so the gate is what keeps strangers out: treat it as a password. It never
+  goes into the repository, a chat, a log, a screenshot or a commit.
+    https://<host>/<gate>/v1/...      wa-api (it sees, and the phone signs, the path without the gate)
+    wss://<host>/<gate>/mqtt          the relay
+    wss://<host>/v1/match/<room>      a match (without the gate: each needs its own signed ticket)
+    anything else                     404 with an empty body, always the same
+  vps.mjs makes the gate at the first up and keeps the address on this computer, in the folder .lonewolf
+  of the home folder, readable by its owner only: world.json (what the tool needs) and world.url (the
+  address alone, one line: what check.mjs and the build of the test app read; Unity/Tools/AGENTS.txt).
+  Lost? The next up makes a new gate, and the test app has to be built again.
+
+THE DAY THE MACHINE IS THERE
+  What it takes: a KVM machine of the provider with "Ubuntu 24.04 with Docker" (or one that is bought
+  and not set up yet: the tool chooses that system then), Node 22.13 or newer (behind a proxy 22.21) and
+  git here, the commit pushed (the machine fetches it itself), and the API token in HOSTINGER_API_TOKEN
+  (where a proxy puts it into the requests, nothing: the tool sends a dummy).
+    cd LoneWolfArena/server
+    node world/vps.mjs machines                the machine as the provider sees it
+    node world/vps.mjs plan <commit>           everything up would send, and nothing sent
+    node world/vps.mjs up <commit> --go        the whole way: the machine set up if it is new, the
+                                               firewall (80 and 443 open, all else shut), the world,
+                                               its check on the machine and its check from here
+    node world/vps.mjs status                  each part, and what is in the database
+  It ends with THE WORLD IS UP, or with what is wrong. The same command again is always safe: what is
+  as it should be is left alone. (Where a proxy passes no WebSocket, the check from here leaves the relay
+  and the match out and says so: the machine's own check has them.) Then the test app is built with
+  world.url, and two phones can play.
+  Should the deploy end in an error or leave no container, the variables may not have reached the
+  machine: again with --inline.
+
+AFTERWARDS
+    node world/vps.mjs health                  the three parts, and whether it answers from outside
+    node world/vps.mjs logs [service]          the last lines (they hold no address, key or name)
+    node world/vps.mjs metrics [daily|weekly|monthly|6months]
+                                               processor, memory, disk; says so when the provider held
+                                               the processor back
+    node world/vps.mjs update <commit> --go    the same world on another commit: the address and the
+                                               database stay (the tool compares, and says so if not)
+    node world/vps.mjs firewall [--go]         looks at the firewall (--go: puts it right)
+    node world/vps.mjs down --go               the world away with all it keeps. The machine stays, and
+                                               so does its cost
+  A restart of the machine or of a part needs nobody: accounts and results stay, and a match that was
+  running goes on when the match server is back within a minute (its phones rejoin by themselves). A
+  certificate is asked for once and kept; only down throws it away, and the authority gives a name five
+  in a week: down and up again at most a few times a week (update costs none).
+
+THE TOKEN
+  It can do everything in the owner's account, also spend money. So vps.mjs holds the whole list of the
+  calls it may make (ALLOWED), and refuses anything else before it leaves this computer: no order, no
+  payment, no renewal, no upgrade; no machine made again, restored or renamed; no backup or snapshot
+  deleted; no password, no recovery mode; no domain, no DNS. It goes to the provider's address only and
+  is never printed. The owner makes it with a short life and deletes it when the test is over.
+  There is no SSH in any of this: port 22 stays shut. For an emergency the provider's panel has a
+  console in the browser.
+
+GOOD TO KNOW
+  - Money: buying, paid rooms, withdrawing and gifts are off through the server's own settings, set at
+    every start before anything answers; there is no payment gateway, no admin panel, no download site
+    and no crash server here. Everything else is as this repository has it, but one number: how many
+    accounts one address may make in a day, and this world in all (world.mjs NEW_ACCOUNTS), because test
+    phones share an address.
+  - Every check on the machine leaves two accounts and one match in the database.
+  - The front cannot count connections by address (standard Caddy has nothing for it): the gate, its
+    timeouts and the limits of its container stand there, and the match server counts its own sockets.
+    A caller over IPv6 comes in through Docker's own proxy, so all of them count as one address.
+  - A new commit's folder joins the old ones on the volume (2 to 3 MB each); down empties it.
+  - Measured in a container of 4 shared processors (22 Dec 2026), each match two phones of check.mjs:
+      with                nobody     1 match     5 matches     10 matches
+      processor           1 %        9 %         20 %          30 %        (of one processor)
+      memory              220 MB     229 MB      242 MB        263 MB
+    From nothing to healthy: 39 s, and before that about 165 MB of images; again: about 13 s.
+    compose.yaml keeps the three parts together at 1.9 processors and 2 GB at most.
+
+TRYING IT HERE
+  Without Docker: the tests (check.test.mjs plays a real match on a whole world, with a stand-in for the
+  front). With Docker, the real thing with a certificate of its own making; a file world.env:
+    HOST=world.test
+    GATE=<24 to 40 random characters of a-z 0-9>
+    COMMIT=<all 40 characters of a pushed commit>
+    REPO=https://github.com/<owner>/<repository>.git
+    CERTS=local_certs
+  a file here.yaml, for the check: where that name is, and whom to trust:
+    services:
+      check:
+        extra_hosts: ["world.test:host-gateway"]
+        volumes: ["front:/front:ro"]
+        environment: { NODE_EXTRA_CA_CERTS: /front/caddy/pki/authorities/local/root.crt }
+        entrypoint: [sh, -euc, "until [ -e $$NODE_EXTRA_CA_CERTS ]; do sleep 1; done; exec sh -euc \"$$0\""]
+  and then:
+    docker compose -p wolf-world -f world/compose.yaml -f here.yaml --env-file world.env up -d
+    docker compose -p wolf-world -f world/compose.yaml -f here.yaml --env-file world.env logs -f check
+  (80 or 443 taken? HTTP_PORT and HTTPS_PORT in world.env; the address is then
+  https://world.test:<HTTPS_PORT>/<gate>.)
+
+  ANOTHER PROVIDER. Only vps.mjs knows this one. Any machine with Docker, a name of its own and ports 80
+  and 443 open runs the same compose.yaml with the first four variables (no CERTS, no here.yaml): the
+  certificate is then a real one. The images are there for x86 and for Arm (tried on x86 only).
+  Then, from here: node world/check.mjs <a file with the address>.
+
+A MATCH HOST OF THE LIVE GAME (match_only.yaml: for later, and never without the owner's yes)
+  The match server's Node host (design/MATCH_SERVER.txt HOSTS AND STORAGE) behind the same kind of front,
+  and nothing else: accounts, coins and the relay stay where they are. vps.mjs does not know this file on
+  purpose. Tried with a stand-in for the live wa-api (a wa-api and a database of its own): a ticket, a
+  match on this host, its result back at the stand-in. The order, once there is a yes:
+    1. A machine of its own (not the test world's) with a name; 80 and 443 open, all else shut.
+    2. The keys: ../README.txt MATCH SERVER, THE KEYS. MATCH_TICKET_KEY is the one wa-api signs with;
+       MATCH_SERVER_KEY_NODE is new and random, the same on wa-api and here. They go into the machine's
+       variables and into Worker secrets, never into a file of the repository or a chat.
+    3. match_only.yaml with HOST, COMMIT, REPO, MATCH_API_URL and the two keys. CHECK: https://<host>/
+       answers 404, and a POST to /v1/mm that is not signed 401.
+    4. wa-api: MATCH_NODE_URL = https://<host> in its [vars], and deployed. From then on it asks this
+       host for the rooms that belong on it.
+    THE WAY BACK: MATCH_NODE_URL out again and wa-api deployed; the rooms that run play to their end,
+    then the machine can stop.

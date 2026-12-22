@@ -97,6 +97,8 @@ FILES
                              retention (backup/README.txt)
   qa/                        Worker "wa-qa": the QA download link, the download site's test slot
                              alone, with a KV namespace and a secret of its own (qa/README.txt)
+  world/                     no Worker: wa-api, wa-relay and the match server together on one machine
+                             of our own, for test phones (TEST WORLD below; world/README.txt)
   test/*.test.mjs            wa-api's tests (a D1 stand-in on node:sqlite, real RSA keys)
   relay/test/*.test.mjs      the relay's tests (stand-ins for the Durable Object's storage, sockets
                              and alarm; the game's own packets)
@@ -215,6 +217,17 @@ RUN LOCALLY (nothing here touches the deployed Workers or their database)
     node dl/tools/check_local.mjs
   With --serve it then stays up and prints the address of the page, to look at in a browser on this
   computer (the test build is 3 MB of random bytes, not a real APK; Ctrl-C ends it).
+
+TEST WORLD (world/; all of it: world/README.txt)
+  The same code on one machine of our own, so that test phones play real online matches: wa-api and
+  wa-relay in workerd, the match server's Node host, and a front with a certificate, on an empty
+  database, with keys made on the spot, no money and a secret address. It has no part of the deployed
+  Workers and touches none of them. One tool puts it on the machine through the provider's own API; it
+  prints what it would send, sends only with --go, and cannot make a call that spends money:
+    node world/vps.mjs plan <commit>
+    node world/vps.mjs up <commit> --go
+    node world/vps.mjs status        (also health, logs, metrics; update <commit> --go; down --go)
+  Its tests (offline, about a minute; not part of npm test): node --test world/test/*.test.mjs
 
 DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
   The order matters: the database first, then wa-api, then wa-relay, then wa-admin, then wa-dl.
