@@ -595,6 +595,47 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(room.MeStance, Is.EqualTo(MatchStance.Crouch));
         }
 
+        // A jump does nothing while a med kit goes on or in the air (fighter.gd: no jump, and no word about it): a fighter that
+        // stays crouched then has been refused nothing
+        [UnityTest]
+        public IEnumerator AJumpFromACrouchThatAMedKitKeepsDownIsNoRefusal()
+        {
+            double now = 0;
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true, MeStance = MatchStance.Crouch };
+            session.enabled = true;
+            session.Clock = () => now;
+            session.AllowLocalWs = true;
+            session.Predict = false;
+            var told = new List<int>();
+            controls.StanceRefused += told.Add;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            session.Ready(true);
+            IEnumerator Go(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    now += 1000.0 / 60;
+                    room.Pump(now);
+                    yield return null;
+                }
+            }
+            yield return Go(120);
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch));
+            // HEAL, and JUMP before the room's word on it is back
+            controls.DoJump();
+            room.MeHealMs = 4000;
+            yield return Go(60);
+            Assert.That(controls.Healing, Is.True);
+            Assert.That(told, Is.Empty, "the room took no jump: a med kit goes on");
+
+            room.MeHealMs = 0;
+            yield return Go(60);
+            controls.DoJump();
+            yield return Go(60);
+            Assert.That(told, Is.EqualTo(new[] { (int)MatchStance.Stand }), "a jump that found no room to stand up says so");
+        }
+
         [Test]
         public void TheStanceAskedWaitsForTheRoomThenFollowsYourState()
         {

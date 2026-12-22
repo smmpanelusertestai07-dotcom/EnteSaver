@@ -270,7 +270,8 @@ namespace WolfArena.Game.Online
             }
             if (jumpAsk >= 0 && (Answered(jumpAsk) || AskDone(jumpAsk, jumpAskS, me)))
             {
-                if (me.Stance != MatchStance.Stand && Answered(jumpAsk))
+                // (a med kit or the air takes no jump, and fighter.gd says nothing of it: no room was asked for)
+                if (me.Stance != MatchStance.Stand && me.OnFloor && !me.Healing && Answered(jumpAsk))
                     TellRefused(MatchStance.Stand, me);
                 jumpAsk = -1;
             }

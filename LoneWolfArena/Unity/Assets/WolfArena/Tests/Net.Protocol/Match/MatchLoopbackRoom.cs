@@ -98,6 +98,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public MatchStance MeStance, OtherStance;
         /// What YOUR STATE says is in the phone's fighter's hand.
         public MatchKit MeHand;
+        /// The med kit's time left that YOUR STATE says, in ms (0: none goes on).
+        public ushort MeHealMs;
         /// Hand and stance are the room's own to keep (the file's head); StartOnReady's round 1 has a pick with PickFirst.
         public bool OwnHands, PickFirst;
         /// The fighter's state for them (OwnHands): eliminated, knocked, waiting for the pick with the fists.
@@ -594,6 +596,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             rm.Snapshot.Me.Z = (float)MeZ;
             rm.Snapshot.Me.Stance = (byte)MeStance;
             rm.Snapshot.Me.Hand = (byte)MeHand;
+            rm.Snapshot.Me.Heal = MeHealMs;
             if (movedNext)
             {
                 rm.Snapshot.Me.Extra = MeFlags.ExtraMovedByRoom;
