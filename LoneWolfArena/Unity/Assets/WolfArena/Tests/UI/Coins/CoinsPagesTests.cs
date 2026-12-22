@@ -5,6 +5,7 @@
 // stand-in in the test (LW_SERVER_URL: a local test server's address; nothing leaves the test).
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
@@ -352,6 +353,33 @@ namespace WolfArena.UI.Tests
             Assert.That(HudDraw.TextWidth(canvas, big, CoinsWithdraw.FitPx(canvas, big, 30, 18, chipW - 50f, "number"), "number"), Is.LessThanOrEqualTo(chipW - 50f));
             Assert.That(HudDraw.TextWidth(canvas, needBig, CoinsWithdraw.FitPx(canvas, needBig, 16, 11, chipW - 14f, "heavy"), "heavy"), Is.LessThanOrEqualTo(chipW - 14f));
             Assert.That(CoinsWithdraw.FitPx(canvas, "100", 30, 18, chipW - 50f, "number"), Is.EqualTo(30));
+        }
+
+        /// <summary>More amounts than a row: 4 columns share the form's width (Godot's own places); a row of up to 3 keeps
+        /// its 200 px chips.</summary>
+        [Test]
+        public void TheAmountsShareTheFormsWidth()
+        {
+            using var window = new GodotWindow(fonts);
+            window.Show(host);
+            Wallets(1010, 250);
+            api.SetCfg(ServerApi.CleanCfg(new GDict { ["withdraw_amounts"] = new List<object> { 100L, 200L, 300L, 400L, 500L } }));
+            CoinsWithdraw.Open(frame);
+            window.LayOut();
+            Assert.That(Places("WithdrawAmounts"), Is.EqualTo("0,0 151x80 | 163,0 151x80 | 326,0 151x80 | 489,0 151x80 | 0,92 151x80"));
+            api.SetCfg(ServerApi.CleanCfg(new GDict { ["withdraw_amounts"] = new List<object> { 100L, 200L, 500L } }));
+            CoinsWithdraw.Open(frame);
+            window.LayOut();
+            Assert.That(Places("WithdrawAmounts"), Is.EqualTo("0,0 200x80 | 212,0 200x80 | 424,0 200x80"));
+        }
+
+        /// <summary>A grid's children as they are laid out: "x,y WIDTHxHEIGHT".</summary>
+        string Places(string gridName)
+        {
+            var places = new List<string>();
+            foreach (VisualElement c in Find<UiGrid>(gridName).Children())
+                places.Add(string.Format(CultureInfo.InvariantCulture, "{0},{1} {2}x{3}", c.layout.x, c.layout.y, c.layout.width, c.layout.height));
+            return string.Join(" | ", places);
         }
 
         [Test]

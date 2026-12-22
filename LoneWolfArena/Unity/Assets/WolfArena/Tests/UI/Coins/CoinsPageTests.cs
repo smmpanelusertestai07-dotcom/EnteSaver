@@ -115,6 +115,26 @@ namespace WolfArena.UI.Tests
             Assert.That(Text("CoinsCheckNote"), Is.EqualTo(CoinsTexts.PAY_NOTE));
         }
 
+        /// <summary>A row of packs is as wide as the page, its cards equal (GridContainer's expanding columns).</summary>
+        [Test]
+        public void ThePacksShareThePagesWidth()
+        {
+            using var window = new GodotWindow(fonts);
+            window.Show(host);
+            CoinsPage.Open(host);
+            window.LayOut();
+            var grid = Find<UiGrid>("CoinsPacks");
+            Assert.That(grid.childCount, Is.EqualTo(4), "the built-in packs");
+            Assert.That(grid.layout.width, Is.GreaterThan(1200f), "at 1280 x 720 (Godot's 1220)");
+            float card = (grid.layout.width - 3f * 12f) / 4f;
+            for (int i = 0; i < 4; i++)
+            {
+                Assert.That(grid[i].layout.x, Is.EqualTo(i * (card + 12f)).Within(1f), grid[i].name);
+                Assert.That(grid[i].layout.width, Is.EqualTo(card).Within(1f), grid[i].name);
+                Assert.That(grid[i].layout.height, Is.EqualTo(236f), grid[i].name);
+            }
+        }
+
         [Test]
         public void TheDiamondsSideShowsHowToWinThem()
         {
