@@ -700,10 +700,10 @@ scripts/loading.gd	_zone	PORTED	UI/Screens/Loading/Loading.cs:979
 scripts/loading.gd	boot_step	PORTED	UI/Screens/Loading/Loading.cs:623
 scripts/loading.gd	collect	PORTED	UI/Screens/Loading/BootLoads.cs:212
 scripts/loading.gd	draw_line_bar	PORTED	UI/Screens/Loading/Loading.cs:560
-scripts/loading.gd	gradient_text_material	PART	UI/Screens/Results/ResultsScreen.cs:261
+scripts/loading.gd	gradient_text_material	PORTED	UI/Screens/Results/GradientText.cs:16
 scripts/loading.gd	make_logo	PORTED	UI/Screens/Loading/Loading.cs:352
 scripts/loading.gd	pct_text	PORTED	UI/Screens/Loading/Loading.cs:607
-scripts/loading.gd	start_match	PART	UI/Screens/Loading/Loading.cs:204
+scripts/loading.gd	start_match	PORTED	UI/Screens/Loading/Loading.cs:204; UI/Screens/Lobby/Lobby.cs:735; UI/Screens/Results/ResultsScreen.cs:772
 scripts/loading.gd	step_progress	PORTED	UI/Screens/Loading/Loading.cs:614
 scripts/loading.gd	team_info	PORTED	UI/Screens/Loading/Loading.cs:702
 scripts/lobby.gd	_add_member	PORTED	App/Scenes/LobbyStage.Lineup.cs:327; UI/Screens/Lobby/Lobby.Lineup.cs:162
@@ -1178,9 +1178,9 @@ scripts/remote_fighter.gd	remote_shot	PART	Game/Fighters/RemoteFighter.cs:345
 scripts/remote_fighter.gd	setup_fighter	PART	Game/Fighters/Bot.Net.cs:20
 scripts/results_screen.gd	_agree	PORTED	UI/Screens/Results/ResultsScreen.Online.cs:233
 scripts/results_screen.gd	_am_host	PORTED	UI/Screens/Results/ResultsScreen.cs:191
-scripts/results_screen.gd	_build	PART	UI/Screens/Results/ResultsScreen.cs:220
+scripts/results_screen.gd	_build	PORTED	UI/Screens/Results/ResultsScreen.cs:242
 scripts/results_screen.gd	_build_footer	PORTED	UI/Screens/Results/ResultsScreen.cs:615
-scripts/results_screen.gd	_build_online	PART	UI/Screens/Results/ResultsScreen.Online.cs:65; UI/Screens/Results/ResultsScreen.Online.cs:487; Game/Online/OnlineRematch.cs:58
+scripts/results_screen.gd	_build_online	PORTED	UI/Screens/Results/ResultsScreen.Online.cs:80; UI/Screens/Results/RematchLobby.cs:25; Game/Online/OnlineRematch.cs:66
 scripts/results_screen.gd	_build_team_tables	PORTED	UI/Screens/Results/ResultsScreen.cs:542
 scripts/results_screen.gd	_challenge_now	PORTED	UI/Screens/Results/ResultsScreen.Online.cs:268
 scripts/results_screen.gd	_column_head	PORTED	UI/Screens/Results/ResultsScreen.cs:452
@@ -1198,7 +1198,7 @@ scripts/results_screen.gd	_on_rematch	PORTED	UI/Screens/Results/ResultsScreen.On
 scripts/results_screen.gd	_on_session	PORTED	UI/Screens/Results/ResultsScreen.Online.cs:372
 scripts/results_screen.gd	_on_session_ended	PORTED	UI/Screens/Results/ResultsScreen.Online.cs:410
 scripts/results_screen.gd	_pick_sides	PORTED	UI/Screens/Results/ResultsScreen.cs:198
-scripts/results_screen.gd	_seed	PART	UI/Screens/Results/ResultsScreen.cs:189
+scripts/results_screen.gd	_seed	PORTED	UI/Screens/Results/ResultsScreen.cs:206; UI/Screens/Results/ResultsRules.cs:235
 scripts/results_screen.gd	_send_challenge	PORTED	UI/Screens/Results/ResultsScreen.Online.cs:278
 scripts/results_screen.gd	_set_rematch	PORTED	UI/Screens/Results/ResultsScreen.Online.cs:185
 scripts/results_screen.gd	_side_head	PORTED	UI/Screens/Results/ResultsScreen.cs:438
