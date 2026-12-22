@@ -1,7 +1,7 @@
 // WolfArena.Core.Crypto, not Godot's: the seam for a system that makes the game's RSA keys faster than its own code does
 // (GCrypto.KeyMaker, used by GCrypto.GenerateRsa). Godot's keys come from mbedtls in C, about 0.1 s for 2048 bits; the
-// game's own code searches the two primes with big numbers in C#, about 1 s in the Editor's Mono and 48 and 68 s on the
-// phone of the 21 Dec test, while the login shows CREATING... An Android phone's system has a native generator
+// game's own code searches the two primes with big numbers in C#, about 1 s in the Editor's Mono and about a minute on
+// the phone of the 21 Dec test, while the login shows CREATING... An Android phone's system has a native generator
 // (WolfArena.Net's AndroidRsa over java.security.KeyPairGenerator); the Editor, a desktop and dotnet have none here and
 // go on as before.
 // The key is the same kind of key either way, and a player's account like any other: GenerateRsa reads the maker's answer

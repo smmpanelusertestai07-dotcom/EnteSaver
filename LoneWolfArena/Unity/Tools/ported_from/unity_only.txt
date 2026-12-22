@@ -169,7 +169,7 @@ NEW IN UNITY, no Godot source (the phone test of 21 Dec: the login said CREATING
   Tests (dotnet): Tests/Net.Protocol/Relay/CloudIdentityTests.cs TheLogSaysHowLongTheNewKeyTookAndNothingOfIt,
   Tests/Server/RestoreRunTests.cs TheLogSaysHowLongTheFirstLookUpTook, RestoreUnitTests.Phones.cs Quiet.
   An Android phone's own system makes the key: the Godot game's comes from mbedtls in C, the Unity game's own code
-  searches the primes in C# (about 1 s in the Editor's Mono, 48 and 68 s on that phone). Scripts/Core.Crypto/KeyMaker.cs
+  searches the primes in C# (about 1 s in the Editor's Mono, about a minute on that phone). Scripts/Core.Crypto/KeyMaker.cs
   (IRsaKeyMaker, GCrypto.KeyMaker) is the seam: GCrypto.GenerateRsa asks the maker first and takes only a key that
   passes the checks of its own keys (size, e 65537, the CRT numbers, d) and signs; none, a wrong one or an exception:
   the game's own code makes it, as before. Scripts/Net/AndroidRsa.cs is the phone's: java.security.KeyPairGenerator
