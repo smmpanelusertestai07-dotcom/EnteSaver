@@ -334,6 +334,26 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(LanTexts.PairFailed("version", "NORTH WOLF"), Is.EqualTo("UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME"));
         }
 
+        // Tools/ported_from/gap_lan_page.txt, ONE EMPTY LIST IS NO ANSWER: the page tells a player to turn the hotspot on only
+        // when the phone's own list says that it is off.
+        [Test]
+        public void AListOfAddressesThatCouldNotBeReadIsNotTakenForNoWifi()
+        {
+            var phone = new FakeLanNet(net, HostIp);
+            var files = new MemoryFileStore();
+            var lan = new Lan(phone, clock, files, new GameState(files, clock, null, log), null, log, null);
+            Assert.That(LanTab.NotOnWifi(lan), Is.False, "on Wi-Fi");
+            phone.Addresses = new[] { "127.0.0.1", "192.0.0.4", "fe80:0:0:0:0:0:0:1" };
+            Assert.That(LanTab.NotOnWifi(lan), Is.True, "neither Wi-Fi nor hotspot");
+            phone.Addresses = new string[0];
+            Assert.That(LanTab.NotOnWifi(lan), Is.False, "the system gave no list: its own hotspot may be on");
+            phone.Addresses = new[] { "192.168.1.10" };
+            Assert.That(LanTab.NotOnWifi(lan), Is.False, "Android alone tells of a Wi-Fi");
+            phone.Addresses = new[] { "127.0.0.1" };
+            lan.Autotest = "lan";
+            Assert.That(LanTab.NotOnWifi(lan), Is.False, "an automated run plays on 127.0.0.1");
+        }
+
         [Test]
         public void TwoVersionsOfTheGameSayWhyOnBothPages()
         {

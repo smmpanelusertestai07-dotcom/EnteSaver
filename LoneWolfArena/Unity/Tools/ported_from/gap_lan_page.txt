@@ -61,8 +61,10 @@ Where this port differs, and why:
     address, an empty list too. A list that is empty, or has not even the phone's own 127.0.0.1 (what Android alone tells: not
     a hotspot's own address), is one the system could not read, so here it counts only once it has stayed so for
     Lan.NO_LIST_MS (4 s by the clock, whatever the frames do; the other phone waits SILENCE_MS). A list the system did give,
-    without the address, ends the match at once, as Godot's does (_dropped_out: Lan.DroppedOut). Test:
-    LanPlayTests.cs OneListOfAddressesThatCouldNotBeReadDoesNotEndTheMatchOneThatStaysAwayDoes.
+    without the address, ends the match at once, as Godot's does (_dropped_out: Lan.DroppedOut). The page's NOT ON WI-FI
+    waits for a list too (LanTab.NotOnWifi): Godot says it for an empty one, which told a phone whose own hotspot is on to
+    turn it on. Tests: LanPlayTests.cs OneListOfAddressesThatCouldNotBeReadDoesNotEndTheMatchOneThatStaysAwayDoes,
+    LanTabTests.cs AListOfAddressesThatCouldNotBeReadIsNotTakenForNoWifi.
   WHAT STANDS IN THE WAY   the page's head says it when a VPN carries this app's connections, or when mobile data does
     although a Wi-Fi is joined (a hotspot or Wi-Fi without internet: Android keeps mobile data for the apps, and nothing sent
     there reaches the other phone): LanTexts.VPN_ON and MOBILE_IN_USE, in NOT ON WI-FI's form (label LanNetHint). Godot's page

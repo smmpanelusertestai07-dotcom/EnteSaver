@@ -226,6 +226,14 @@ namespace WolfArena.Net.Protocol
             return "";
         }
 
+        /// [Unity only: gap_lan_page.txt, ONE EMPTY LIST IS NO ANSWER] Neither Wi-Fi nor hotspot: the system gave this phone's
+        /// addresses (127.0.0.1 is among them) and none is a local network's.
+        public bool OffTheLocalNetwork()
+        {
+            string[] mine = net.LocalAddresses();
+            return LocalAddress(mine) == "" && Array.IndexOf(mine, "127.0.0.1") >= 0;
+        }
+
         /// (_private_172) 172.16.0.0/12.
         static bool Private172(string a)
         {

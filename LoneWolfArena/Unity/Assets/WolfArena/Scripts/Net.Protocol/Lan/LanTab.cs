@@ -233,7 +233,7 @@ namespace WolfArena.Net.Protocol
         // ---------------------------------------------------------------- what the head and the list show
 
         /// <summary>build: NOT ON WI-FI shows (no local address, and not an automated run: Game.autotest).</summary>
-        public static bool NotOnWifi(Lan lan) => lan.LocalAddress() == "" && lan.Autotest == "";
+        public static bool NotOnWifi(Lan lan) => lan.Autotest == "" && lan.OffTheLocalNetwork();
 
         /// <summary>build: HOST and JOIN show (this phone neither hosts nor looks, nor is getting ready to).</summary>
         public static bool Choosing(Lan lan) => lan.Role == "" && !lan.GettingReady();

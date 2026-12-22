@@ -660,8 +660,8 @@ scripts/lan.gd	_frame_to	PORTED	Net.Protocol/Lan/LanPairing.cs:187
 scripts/lan.gd	_leave_room	PORTED	Net.Protocol/Lan/Lan.Connection.cs:423
 scripts/lan.gd	_new_code	PORTED	Net.Protocol/Lan/Lan.cs:235
 scripts/lan.gd	_open_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:191
-scripts/lan.gd	_poll_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:318
-scripts/lan.gd	_private_172	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:230
+scripts/lan.gd	_poll_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:326
+scripts/lan.gd	_private_172	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:238
 scripts/lan.gd	_queue_clear	PORTED	Net.Protocol/Lan/Lan.Connection.cs:286
 scripts/lan.gd	address_towards	PORTED	Net.Protocol/Lan/Lan.Connection.cs:493
 scripts/lan.gd	answer_guest	PORTED	Net.Protocol/Lan/Lan.Connection.cs:217
