@@ -8,7 +8,7 @@
 #   BUDGET=4000 bash azure_setup.sh        mails at 4000 a month instead of 6000 (in the account's own money)
 #
 #   1. THE ACCOUNT   which subscription this is, and whether it is still the free one
-#   2. THE GROUP     one empty resource group in Central India (Pune); the key reaches this and nothing else
+#   2. THE GROUP     one empty resource group in Central India (Pune); only in this can the key change anything
 #   3. THE SERVICES  the parts of Azure that a machine needs are switched on (they are off in a new account)
 #   4. THE LIMITS    rules on that group which the key can not change: small sizes only, Central India only,
 #                    one machine with plain Ubuntu (no image whose licence costs), one small disk, one address
@@ -16,7 +16,8 @@
 #                    stops nothing), and its numbers can be up to three days old
 #   6. A LOOK        whether the wanted size may be made here. When a paid account may only have too few cores,
 #                    Azure is asked for two more (free); a free account is never told to upgrade by itself
-#   7. THE KEY       an application with one role of its own on that one group, and its password for 60 days
+#   7. THE KEY       an application with one role of its own on that one group, a second one with which it can only
+#                    see that the account is in use, and its password for 60 days
 #
 # At the end it shows two values for the form in which Claude takes keys, and one line for the chat.
 setup() (
@@ -48,8 +49,12 @@ setup() (
     Microsoft.Network/locations/{operations,operationResults}/read
     Microsoft.Insights/Metrics/Read
   )
+  LOOKS=(                                         # what it asks above the group; it can only be looked at
+    Microsoft.Resources/subscriptions/read
+    Microsoft.Compute/locations/operations/read
+    Microsoft.Network/locations/{operations,operationResults}/read
+  )
   APP_NAME=world-azure
-  ROLE="World keeper of $GROUP"
   DAYS=60
 
   AT='the start'
@@ -239,17 +244,24 @@ setup() (
   [ -n "$APP" ] || APP=$(az ad app create --display-name "$APP_NAME" --sign-in-audience AzureADMyOrg --query appId -o tsv)
   SP=$(az ad sp list --filter "appId eq '$APP'" --query '[0].id' -o tsv)
   [ -n "$SP" ] || SP=$(again az ad sp create --id "$APP" --query id -o tsv)
-  INFO=$(az role definition list --custom-role-only true --scope "$SCOPE" --query "[?roleName=='$ROLE'].[id, join(' ', sort(permissions[0].actions))]" -o tsv)
-  read -r ID HAS <<<"$INFO" || true
-  SAYS="\"Description\":\"What world/azure.mjs does in the one resource group $GROUP.\",\"Actions\":$(words "${RIGHTS[@]}"),\"AssignableScopes\":[\"$SCOPE\"]"
-  if [ -z "$ID" ]; then
-    az role definition create --role-definition "{\"Name\":\"$ROLE\",$SAYS}" -o none
-  elif [ "$HAS" != "$(printf '%s\n' "${RIGHTS[@]}" | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')" ]; then
-    az role definition update --role-definition "{\"roleName\":\"$ROLE\",\"id\":\"$ID\",\"roleType\":\"CustomRole\",\"type\":\"Microsoft.Authorization/roleDefinitions\",$SAYS}" -o none
-  fi
-  HAS=$(az role assignment list --scope "$SCOPE" --query "[?principalId=='$SP'].roleDefinitionName | [0]" -o tsv)
-  [ "$HAS" = "$ROLE" ] || again az role assignment create --assignee-object-id "$SP" --assignee-principal-type ServicePrincipal --role "$ROLE" --scope "$SCOPE" -o none
-  ok "the application $APP_NAME may do its work in $GROUP, and nothing anywhere else"
+  # (a role of our own: made, or put right, and given to the application at one place)
+  role() {
+    local name=$1 says=$2 place=$3 id has
+    shift 3
+    INFO=$(az role definition list --custom-role-only true --scope "$place" --query "[?roleName=='$name'].[id, join(' ', sort(permissions[0].actions))]" -o tsv)
+    read -r id has <<<"$INFO" || true
+    says="\"Description\":\"$says\",\"Actions\":$(words "$@"),\"AssignableScopes\":[\"$place\"]"
+    if [ -z "$id" ]; then
+      az role definition create --role-definition "{\"Name\":\"$name\",$says}" -o none
+    elif [ "$has" != "$(printf '%s\n' "$@" | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')" ]; then
+      az role definition update --role-definition "{\"roleName\":\"$name\",\"id\":\"$id\",\"roleType\":\"CustomRole\",\"type\":\"Microsoft.Authorization/roleDefinitions\",$says}" -o none
+    fi
+    has=$(az role assignment list --scope "$place" --query "[?principalId=='$SP'].roleDefinitionName | [0]" -o tsv)
+    [ "$has" = "$name" ] || again az role assignment create --assignee-object-id "$SP" --assignee-principal-type ServicePrincipal --role "$name" --scope "$place" -o none
+  }
+  role "World keeper of $GROUP" "What world/azure.mjs does in the one resource group $GROUP." "$SCOPE" "${RIGHTS[@]}"
+  role "World looker of $GROUP" "What world/azure.mjs sees above that group: the subscription's name and state, and how an operation stands." "/subscriptions/$SUB" "${LOOKS[@]}"
+  ok "the application $APP_NAME may do its work in $GROUP, and elsewhere only see that the account is in use"
 
   UNTIL=$(az ad app credential list --id "$APP" --query 'max([].endDateTime)' -o tsv)
   KEY=

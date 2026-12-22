@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { GROUP, REGION, SIZES, callsOf, placesOf } from '../azure.mjs';
+import { FIRST, GROUP, REGION, SIZES, callsOf, placesOf } from '../azure.mjs';
 import { ALIASES, az } from './az.mjs';
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -88,17 +88,25 @@ test('a new account: the group, its limits, the mails, and a key that reaches no
   assert.deepEqual(role.AssignableScopes, [SCOPE]);
   assert.ok(role.Actions.every((x) => /^Microsoft\.(Compute|Network|Insights|Resources)\/[A-Za-z/]+$/.test(x)), role.Actions.join(' '));
   const needs = new Set(['Microsoft.Compute/disks/write', 'Microsoft.Compute/disks/delete']);          // (the machine's disk is made and deleted with it)
-  for (const [method, path] of callsOf(SUB, GROUP)) {
+  const outside = new Set();                         // (what is asked above the group: no right in the group is sure to reach it)
+  for (const [method, path] of [...FIRST, ...callsOf(SUB, GROUP)]) {
     const said = path.source.replaceAll('\\', '');
     const kind = /providers\/(Microsoft\.\w+\/\w+)\/world-[a-z]+(?:\/(\w+))?\?/.exec(said) ?? /providers\/(Microsoft\.\w+\/virtualMachines)\?/.exec(said);
-    if (/metrics/.test(said)) needs.add('Microsoft.Insights/Metrics/Read');
-    else if (/\/locations\//.test(said)) for (const x of ['Microsoft.Compute/locations/operations/read', 'Microsoft.Network/locations/operations/read', 'Microsoft.Network/locations/operationResults/read']) needs.add(x);
+    if (/^\^\/subscriptions\?/.test(said)) outside.add('Microsoft.Resources/subscriptions/read');
+    else if (/metrics/.test(said)) needs.add('Microsoft.Insights/Metrics/Read');
+    else if (/\/locations\//.test(said)) for (const x of ['Microsoft.Compute/locations/operations/read', 'Microsoft.Network/locations/operations/read', 'Microsoft.Network/locations/operationResults/read']) needs.add(x) && outside.add(x);
     else if (!kind) needs.add('Microsoft.Resources/subscriptions/resourceGroups/read');
     else needs.add(`${kind[1]}/${kind[2] && method === 'POST' ? `${kind[2]}/action` : { GET: 'read', PUT: 'write', DELETE: 'delete' }[method]}`);
   }
   for (const x of needs) assert.ok(role.Actions.includes(x), `the tool needs ${x}`);
   assert.deepEqual(role.Actions.filter((x) => !needs.has(x) && !/\/join\/action$|\/subnets\/|instanceView/.test(x)), [], 'and nothing that it does not need');
   assert.deepEqual(h.groups[GROUP].roles, [{ sp: h.sp, kind: 'ServicePrincipal', role: `World keeper of ${GROUP}` }]);
+  // and a second one, for the account as a whole, with which it can only look
+  const sees = h.roles[`World looker of ${GROUP}`];
+  assert.deepEqual(sees?.AssignableScopes, [`/subscriptions/${SUB}`]);
+  assert.deepEqual([...sees.Actions].sort(), [...outside].sort());
+  assert.ok(sees.Actions.every((x) => x.endsWith('/read')));
+  assert.deepEqual(h.whole.roles, [{ sp: h.sp, kind: 'ServicePrincipal', role: `World looker of ${GROUP}` }]);
   assert.equal(h.app.who, 'AzureADMyOrg');
 
   // the mails

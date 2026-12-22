@@ -98,6 +98,9 @@ function answer(a, argv, calls) {
     return name;
   };
 
+  // (where a role is given: in the whole subscription, or in one group)
+  const place = () => (o['--scope'] === `/subscriptions/${a.sub}` ? (a.whole ??= { roles: [] }) : a.groups[scope()]);
+
   let out;
   switch (command) {
     case 'account show': out = q({ '[[id, tenantId, state]]': row(a.sub, a.tenant, a.state ?? 'Enabled'), 'user.name': a.user }); break;
@@ -171,12 +174,13 @@ function answer(a, argv, calls) {
     }
     case 'role assignment list': {
       const sp = /^\[\?principalId=='([^']+)'\]\.roleDefinitionName \| \[0\]$/.exec(o['--query'])?.[1] ?? fail('argument --query: another one');
-      out = a.groups[scope()].roles.find((r) => r.sp === sp)?.role ?? '';
+      out = place().roles.find((r) => r.sp === sp)?.role ?? '';
       break;
     }
     case 'role assignment create':
       if (!a.roles[o['--role']]) fail(`Role '${o['--role']}' doesn't exist.`);
-      a.groups[scope()].roles.push({ sp: o['--assignee-object-id'], kind: o['--assignee-principal-type'], role: o['--role'] });
+      if (!a.roles[o['--role']].AssignableScopes.includes(o['--scope'])) fail(`(InvalidRoleAssignment) the role can not be given at ${o['--scope']}`);
+      place().roles.push({ sp: o['--assignee-object-id'], kind: o['--assignee-principal-type'], role: o['--role'] });
       break;
     case 'vm list-skus': {
       if (a.services['Microsoft.Compute'] !== 'Registered') fail('the service is not switched on');

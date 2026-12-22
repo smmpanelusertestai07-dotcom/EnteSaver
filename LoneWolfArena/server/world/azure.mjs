@@ -31,8 +31,8 @@
 //   --repo <https address>  instead of what git calls origin
 //
 // The login: AZURE_TENANT_ID (azure_setup.sh prints it), and AZURE_CLIENT_ID and AZURE_CLIENT_SECRET, or a
-// dummy for these two where a proxy puts the real ones in. The key has rights in one resource group only
-// (azure_setup.sh makes it so), and this file holds the list of the calls it may make with the exact shape
+// dummy for these two where a proxy puts the real ones in. The key can change things in one resource group
+// only (azure_setup.sh makes it so), and this file holds the list of the calls it may make with the exact shape
 // of what each may carry (callsOf): one machine of a size from SIZES, one 32 GB disk, no spot price, no
 // marketplace plan, no extension, no rights for anybody, no other group. Anything else is refused here,
 // before it leaves.
