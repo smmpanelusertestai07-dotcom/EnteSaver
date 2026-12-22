@@ -293,6 +293,32 @@ namespace WolfArena.UI.Tests
             Assert.That(s.ShownRows, Is.EqualTo(new[] { "111111" }), "a page that is not open is not followed");
         }
 
+        /// <summary>The empty list of a phone that is not online says what the phone waits for (IRoomsLink.OfflineLine), each time from
+        /// the next refresh on: CONNECTING... while it really connects, no internet, a test build (not as Godot, whose list says
+        /// CONNECTING... all the time); online again, the rooms' own words.</summary>
+        [Test]
+        public void TheEmptyListSaysWhyThePhoneIsOffline()
+        {
+            link.Online = false;
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            Label Line() => s.Q("RoomsEmpty").Q<Label>("EmptyText");
+            Assert.That(Line().text, Is.EqualTo("CONNECTING..."), "it really connects");
+            foreach (string why in new[] { "NO INTERNET: RETRYING... TRAINING STILL WORKS", "CONNECTING...", LiveRelayGate.TEST_BUILD_LINE })
+            {
+                link.OfflineLine = why;
+                RoomsHost.Process(view, RoomsHost.REFRESH_S * 1.1);
+                Assert.That(Line().text, Is.EqualTo(why));
+                Assert.That(Line().style.whiteSpace.value, Is.EqualTo(WhiteSpace.Normal), "a long line wraps");
+                Assert.That(s.Q("RoomsEmptyCreate"), Is.Null, "no CREATE ROOM under it: nobody would see the room");
+            }
+            link.Online = true;
+            RoomsHost.Process(view, RoomsHost.REFRESH_S * 1.1);
+            Assert.That(Line().text, Is.EqualTo("NO OPEN ROOMS RIGHT NOW"), "online: never the offline line");
+            Assert.That(s.Q<UiButton>("RoomsEmptyCreate"), Is.Not.Null, "CREATE ROOM");
+        }
+
         [Test]
         public void SelectModeCountsTheOpenRoomsOnItsFirstFrameAndFollowsThem()
         {

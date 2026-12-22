@@ -30,7 +30,8 @@
 //     wherever it runs): LiveRelayGate, at the end of this file, is the INetFactory App gives Cloud (RegisterNet,
 //     relay STEP 2e) with ServerConfig.LiveWrites; while that is off only a test relay (its IsTestRelay) is opened, and
 //     connect_to_url refuses RELAY_URL before anything leaves the phone, which _connect takes as a link that could
-//     not open (Godot's own path: _link_failed). Cloud itself is unchanged by it.
+//     not open (Godot's own path: _link_failed). Cloud's one change for it: offline_line says that such a build has no
+//     online play (LiveRelayGate.TEST_BUILD_LINE), where NO INTERNET would send its tester looking for a network.
 //   The calls into what the OWNER CHANGE of 5 Dec 22:40 takes off the phones (online matches go to the match
 //     server: the direct paths _tick_direct / _tick_pairs, the all-human match _check_members / _mk_tick /
 //     _multi_start / _multi_abort, gseek's _tick_mm, the match resume _save_resume, the match room's own traffic
@@ -286,9 +287,12 @@ namespace WolfArena.Net.Protocol
 
         /// The ONLINE window's line while this phone is not online: what it waits for, in the player's words. Not as
         /// Godot (OWNER CHANGE 15 Dec): PLAY WITHOUT INTERNET is hidden (UI's LobbyRules.LAN_SHOWN), so these lines say
-        /// TRAINING, the lobby's own word, where Godot's say PLAY WITHOUT INTERNET.
+        /// TRAINING, the lobby's own word, where Godot's say PLAY WITHOUT INTERNET. And a test build says that it never
+        /// goes online, whatever it is doing (GateShut: never a release build's line).
         public string OfflineLine()
         {
+            if (GateShut())
+                return LiveRelayGate.TEST_BUILD_LINE;
             if (Status == "preparing")
                 return "GETTING READY...";
             if (Status == "connecting")
@@ -307,6 +311,10 @@ namespace WolfArena.Net.Protocol
             }
             return "NO INTERNET: RETRYING... TRAINING STILL WORKS";
         }
+
+        /// Whether THE LIVE RELAY GATE keeps this build off the relay it would log in to: a test build's (ServerConfig.
+        /// LiveWrites false) and the live relay. Never a release build's: its gate opens every relay.
+        bool GateShut() => net is LiveRelayGate gate && !gate.MayOpen(RelayUrl());
 
         /// (_reconnect) Drops a link that went dead without closing and connects again (_link_failed); a match
         /// going on goes on (its room is subscribed again on the CONNACK, keys and counters kept): this phone is
@@ -765,13 +773,16 @@ namespace WolfArena.Net.Protocol
     /// While it is off, a WebSocket's connect_to_url goes through only to a test relay (IsTestRelay: LW_MQTT_URL's,
     /// read outside a release build); to RELAY_URL, or anywhere else, it answers ERR_UNAUTHORIZED before the socket
     /// under it is asked to connect, which _connect takes as a link that could not open (_link_failed: offline, the
-    /// lobby's NO INTERNET line, the next try after retry_delay), as ServerApi answers a call it may not send "net".
+    /// next try after retry_delay), as ServerApi answers a call it may not send "net"; the lobby then says TEST_BUILD_LINE.
     /// The first refusal says so in the log, once. UDP sockets (the direct path and LAN: never the relay) pass as they
     /// are.
     public sealed class LiveRelayGate : INetFactory
     {
         /// Godot's ERR_UNAUTHORIZED: what connect_to_url answers for a relay this build may not log in to.
         public const int ERR_UNAUTHORIZED = 4;
+
+        /// What a build says that this gate keeps offline (Cloud.OfflineLine; the port's own words).
+        public const string TEST_BUILD_LINE = "ONLINE IS OFF IN THIS TEST BUILD: TRAINING STILL WORKS.";
 
         readonly INetFactory inner;
         readonly bool liveWrites;

@@ -222,6 +222,7 @@ namespace WolfArena.UI
                 return;
             }
             bool online = link.Online;
+            string offline = online ? "" : link.OfflineLine;
             long ticks = env.Ticks();
             var all = new List<GDict>();
             var rooms = new List<GDict>();
@@ -253,7 +254,7 @@ namespace WolfArena.UI
             }
             countLabel.text = RoomTexts.CountText(all);
             bool look = online && ticks - link.RoomsListenMs < RoomTexts.LOOK_MS;
-            var sig = new System.Text.StringBuilder("rooms|" + online + "|" + look + "|" + more + "|" + hidden);
+            var sig = new System.Text.StringBuilder("rooms|" + online + "|" + offline + "|" + look + "|" + more + "|" + hidden);
             var ids = new List<string>();
             foreach (GDict e in rooms)
             {
@@ -283,7 +284,7 @@ namespace WolfArena.UI
                 shownRows.Add(GV.Str(e.Get("code", "")));
             }
             if (rooms.Count == 0)
-                list.Add(EmptyState(online, all.Count > 0, look));
+                list.Add(EmptyState(online, offline, all.Count > 0, look));
             if (more > 0)
             {
                 Label l = UiKit.Label(RoomTexts.MoreText(more), 16, UiKit.TEXT_DIM, "bold");
@@ -306,19 +307,24 @@ namespace WolfArena.UI
                 + ":" + GV.Int(e.Get("sv", 1L)) + ":" + GV.Int(e.Get("size", 1L));
         }
 
-        VisualElement EmptyState(bool online, bool filtered, bool look)
+        /// <summary>RoomList.empty (RoomsEmpty): ui.gd empty_state, 300 high: its mark over the line that says why no room is listed
+        /// (RoomTexts.EmptyText; centred and wrapped: `offline` can be long), and once the list was heard CREATE ROOM under it. Not
+        /// as Godot: while the phone is offline that line is the page's offline line (cloud.gd offline_line), which Godot shows
+        /// above a list that says CONNECTING... all the time.</summary>
+        VisualElement EmptyState(bool online, string offline, bool filtered, bool look)
         {
-            string text = RoomTexts.EmptyText(online, look, filtered, Flow.RoomsSize, Flow.RoomsOpenOnly, out string sub);
-            var box = VBox(12);
+            string text = RoomTexts.EmptyText(online, look, filtered, Flow.RoomsSize, Flow.RoomsOpenOnly, out string sub, offline);
+            UiBox box = SocialKit.EmptyState(text);
             box.name = "RoomsEmpty";
             UiLayout.SetCustomMinimumSize(box, new Vector2(0f, 300f));
-            box.Alignment = UiBox.AlignmentMode.Center;
-            box.AddChild(UiKit.Label(text, 28, UiKit.TEXT, "heavy"));
             if (sub != "")
             {
-                box.AddChild(UiKit.Label(sub, 17, UiKit.TEXT_DIM, "semi"));
+                Label more = UiKit.Label(sub, 17, UiKit.TEXT_DIM, "semi");
+                more.style.unityTextAlign = TextAnchor.UpperCenter;
+                box.AddChild(more);
                 var make = UiKit.HeroButton("CREATE ROOM", 30, new Vector2(340f, 72f));
                 make.name = "RoomsEmptyCreate";
+                UiLayout.SetSizeFlagsHorizontal(make, UiLayout.SIZE_SHRINK_CENTER);
                 make.Pressed += () => Flow.CreatePage(false);
                 box.AddChild(make);
             }

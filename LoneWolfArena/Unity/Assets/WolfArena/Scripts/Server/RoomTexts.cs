@@ -195,11 +195,13 @@ namespace WolfArena.Server
         /// <summary>A paid card with every place paid for.</summary>
         public static bool PaidFull(GDict c) => GV.Int(c.Get("paid", 0L)) >= GV.Int(c.Get("total", 2L));
 
-        /// <summary>RoomList.empty: the free list's empty state. `sub` is the line under it ("" for none: CONNECTING, LOOKING).</summary>
-        public static string EmptyText(bool online, bool look, bool filtered, long size, bool openOnly, out string sub)
+        /// <summary>RoomList.empty: the free list's empty state. `sub` is the line under it ("" for none: CONNECTING, LOOKING).
+        /// Not as Godot, whose list says CONNECTING... for as long as the phone is offline: here it says `offline`, what the phone
+        /// waits for (Cloud.OfflineLine: CONNECTING... while it really connects, then why it cannot).</summary>
+        public static string EmptyText(bool online, bool look, bool filtered, long size, bool openOnly, out string sub, string offline = "CONNECTING...")
         {
             string word = size == 0 ? "ROOMS" : SizeWord(size) + " ROOMS";
-            string text = !online ? "CONNECTING..." : "NO " + (openOnly || !filtered ? "OPEN " : "") + word + " RIGHT NOW";
+            string text = !online ? offline : "NO " + (openOnly || !filtered ? "OPEN " : "") + word + " RIGHT NOW";
             if (online && look)
                 text = "LOOKING FOR ROOMS...";
             sub = "";

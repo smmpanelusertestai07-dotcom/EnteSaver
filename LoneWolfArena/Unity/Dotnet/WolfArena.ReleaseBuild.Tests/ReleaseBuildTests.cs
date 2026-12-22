@@ -6,6 +6,7 @@
 using System;
 using NUnit.Framework;
 using WolfArena.Core;
+using WolfArena.Net.Protocol;
 using WolfArena.Server;
 
 namespace WolfArena.ReleaseBuild.Tests
@@ -48,6 +49,29 @@ namespace WolfArena.ReleaseBuild.Tests
             {
                 Environment.SetEnvironmentVariable("LW_SERVER_URL", was);
             }
+        }
+
+        /// <summary>
+        /// The words of a build that its gate keeps off the live relay (LiveRelayGate.TEST_BUILD_LINE) never show in the
+        /// release, whatever the phone is doing and whatever the relay answered: the same gate, made as NetHost.MakeCloud
+        /// makes it, opens the live relay here. WolfArena.PlayerBuild.Tests holds the other side: a test APK says it.
+        /// </summary>
+        [Test]
+        public void TheReleaseNeverSaysThatOnlineIsOffInATestBuild()
+        {
+            var gate = new LiveRelayGate(null, ServerConfig.LiveWrites, null);
+            Assert.That(Cloud.RelayUrl(), Is.EqualTo(Cloud.RELAY_URL), "the live relay");
+            Assert.That(gate.MayOpen(Cloud.RelayUrl()), Is.True, "open to the release");
+            var cloud = new Cloud(gate, null, null, null, null, null);
+            foreach (string status in new[] { "", "preparing", "connecting", "online", "offline" })
+                foreach (string refused in new[] { "", "full", "closed", "blocked", "hello", "refused" })
+                {
+                    cloud.Status = status;
+                    cloud.RelayRefused = refused;
+                    Assert.That(cloud.OfflineLine(), Does.Not.Contain("TEST BUILD"), status + "|" + refused);
+                }
+            cloud.RelayRefused = "";
+            Assert.That(cloud.OfflineLine(), Is.EqualTo("NO INTERNET: RETRYING... TRAINING STILL WORKS"), "offline: the network");
         }
     }
 }

@@ -10,6 +10,7 @@ namespace WolfArena.UI.Tests
     sealed class FakeRoomsLink : IRoomsLink
     {
         public bool Online { get; set; } = true;
+        public string OfflineLine { get; set; } = "CONNECTING...";
         public string MyId { get; set; } = "me";
         public long RoomsListenMs { get; set; } = -100000;
         public List<GDict> Listed = new List<GDict>();

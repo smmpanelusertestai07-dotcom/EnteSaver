@@ -57,6 +57,10 @@ namespace WolfArena.UI.Tests
             CloudRoomsLink link = SocialRooms.Link(cloud);
             cloud.Status = "connecting";
             Assert.That(link.Online, Is.False, "the list says CONNECTING...");
+            Assert.That(link.OfflineLine, Is.EqualTo("CONNECTING..."), "... (Cloud's offline line)");
+            cloud.Status = "offline";
+            Assert.That(link.OfflineLine, Is.EqualTo("NO INTERNET: RETRYING... TRAINING STILL WORKS"), "then why it cannot");
+            Assert.That(link.OfflineLine, Is.EqualTo(new CloudSocialLink(cloud).OfflineLine()), "the ONLINE window's own line");
             cloud.Status = "online";
             Assert.That(link.Online, Is.True, "the relay is up: the room operations are there");
             Assert.That(new CloudRoomsLink(cloud, null).Online, Is.False, "(no operations: never online)");

@@ -99,5 +99,22 @@ namespace WolfArena.PlayerBuild.Tests
                 Environment.SetEnvironmentVariable("LW_MQTT_URL", was);
             }
         }
+
+        /// <summary>
+        /// A test APK's relay is the live one and its gate (LiveRelayGate with ServerConfig.LiveWrites, as NetHost.MakeCloud
+        /// makes it) never opens it, so the lobby and the room list say that this build has no online play, not NO INTERNET
+        /// and not CONNECTING... for ever. Dotnet/WolfArena.ReleaseBuild.Tests holds the other side: a release never says it.
+        /// </summary>
+        [Test]
+        public void ATestApkSaysThatOnlineIsOffInIt()
+        {
+            Assert.That(ServerConfig.LiveWrites, Is.False, "no release define");
+            var cloud = new Cloud(new LiveRelayGate(null, ServerConfig.LiveWrites, null), null, null, null, null, null);
+            foreach (string status in new[] { "", "preparing", "connecting", "offline" })
+            {
+                cloud.Status = status;
+                Assert.That(cloud.OfflineLine(), Is.EqualTo("ONLINE IS OFF IN THIS TEST BUILD: TRAINING STILL WORKS."), status);
+            }
+        }
     }
 }

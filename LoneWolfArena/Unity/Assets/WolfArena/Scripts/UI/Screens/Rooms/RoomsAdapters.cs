@@ -2,7 +2,7 @@
 // relay's Cloud (its room list, hub and group). The relay's room PROTOCOL (open, join, start, close, take, kick, reserve a code:
 // cloud.gd's custom rooms) is the social lane's (Net.Protocol/Cloud/Cloud.Rooms.cs): those operations come from RoomOps, which the
 // social lane fills in with its Cloud calls (UI/Screens/Social/SocialRooms.cs: SocialRooms.Ops, SocialRooms.Link); without them
-// Online is false (the list says CONNECTING...) and START says why not.
+// Online is false and START says why not.
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -99,6 +99,7 @@ namespace WolfArena.UI
 
         /// <summary>The relay is up and its room operations are there.</summary>
         public bool Online => cloud.Status == "online" && ops != null && ops.OpenRoom != null;
+        public string OfflineLine => cloud.OfflineLine();
         public string MyId => cloud.MyId;
         public long RoomsListenMs => listenMs;
 
