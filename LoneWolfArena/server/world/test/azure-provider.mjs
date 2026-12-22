@@ -64,6 +64,8 @@ case "$*" in
   'logs --since '*) cat log.check ;;
   'stats '*) echo 'world 1.50%, 180MiB / 3.8GiB' ;;
   *' logs '*) for s in code npm world match front check; do case "$*" in *" $s") cat log.$s; exit ;; esac; done; cat log.* ;;
+  *' stop') : >stopped ;;
+  *' up -d '*) rm -f stopped ;;
 esac`);
     stub('journalctl', 'echo "E: Could not get lock /var/lib/dpkg/lock-frontend"');
     stub('cloud-init', 'echo "status: error"');
@@ -93,6 +95,7 @@ esac`);
     put('ps', parts.map(([name, s]) => {
       const lasts = ['world', 'match', 'front'].includes(name);
       const failed = faults.bad === name || (faults.bad && name === 'check');
+      if (lasts && existsSync(join(m.root, 'docker/stopped'))) return `part ${name}|exited|Exited (0) 2 seconds ago\n`;
       if (!lasts) return `part ${name}|${up >= s ? 'exited' : 'running'}|${up >= s ? `Exited (${failed ? 1 : 0}) 2 seconds ago` : 'Up 3 seconds'}\n`;
       return `part ${name}|running|Up ${Math.round(up)} seconds (${failed ? 'unhealthy' : up >= s ? 'healthy' : 'health: starting'})\n`;
     }).join(''));
@@ -150,6 +153,10 @@ esac`);
   const answer = (method, path, query, body) => {
     const key = path.toLowerCase();
     if (path === '/subscriptions') return { status: 200, body: { value: subscriptions } };
+    // (Microsoft's page of the states: in these two everything can be done, else only looking and deleting)
+    if (!/^(?:GET|DELETE)$/.test(method) && !['Enabled', 'PastDue'].includes(subscriptions.find((s) => s.subscriptionId === SUB)?.state)) {
+      return problem(409, 'ReadOnlyDisabledSubscription', `The subscription '${SUB}' is disabled and therefore marked as read only. You cannot perform any write actions on this subscription until it is re-enabled.`);
+    }
     const op = /\/locations\/centralindia\/operations\/([0-9a-f-]+)$/.exec(path);
     if (op) return seen(op[1], query.get('monitor') === 'true');
     if (!key.startsWith(RG.toLowerCase())) return /\/resourcegroups\//.test(key) ? problem(404, 'ResourceGroupNotFound', 'Resource group could not be found.') : problem(404, 'NotFound', 'nothing of this name');

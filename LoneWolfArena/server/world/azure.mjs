@@ -58,6 +58,7 @@ export const SIZES = {
 const USUAL = ['Standard_D2als_v7', 'Standard_D2als_v6'];
 const REST = 584;                                   // rupees a month, asleep too: disk 245, address 339
 const TAGS = { 'made-by': 'world-azure' };
+const LIVE = ['Enabled', 'PastDue'];               // the states of a subscription in which everything can be done
 const NAMES = { wall: 'world-firewall', net: 'world-network', address: 'world-address', card: 'world-card', vm: 'world-machine', disk: 'world-disk' };
 const LASTING = ['world', 'match', 'front'];        // run all the time; the others end by themselves
 const PARTS = ['code', 'npm', ...LASTING, 'check'];
@@ -237,6 +238,7 @@ export function stateOf(text) {
   }
   return s;
 }
+const STOPPED = /^STOPPED/;                         // (by itself, before its outgoing data costs money: sent.sh in cloudinit.mjs)
 const good = (name, p) => Boolean(p) && (LASTING.includes(name) ? p.state === 'running' && p.health === 'healthy' : p.code === 0);
 const badOf = (s, names = PARTS) => names.filter((n) => !good(n, s.parts[n]));
 const ofWorld = (s) => [{ service: 'world', entries: s.world.map((line) => ({ line })) }];   // (as readyOf of vps.mjs reads it)
@@ -405,21 +407,32 @@ export async function run(argv, {
   const account = () => tell(`ACCOUNT     ${free
     ? 'still the free one: this comes out of the free credit, and the card is not charged. When the credit or its 30 days are over, Azure stops the machine'
     : 'pay as you go: what is used is paid for (out of the free credit first, while there is some)'}`);
-  const begin = async () => {
+  // shut: the command has a use on a subscription that Azure has switched off too, where one can still look
+  // and delete, and nothing else (in LIVE, and only there, everything can be done, a late payment or not)
+  const begin = async ({ shut = false } = {}) => {
     const list = (await get('/subscriptions?api-version=2022-12-01')).value ?? [];
+    if (!list.length) throw new Stop('the login works, but it sees no subscription: a right that is new needs some minutes; else the owner pastes the setup text once more');
     const wanted = (env.AZURE_SUBSCRIPTION_ID ?? '').trim();
-    const fit = list.filter((s) => (wanted ? s.subscriptionId === wanted : s.state === 'Enabled' || s.state === 'Warned'));
-    if (fit.length === 0 && list.some(isFree)) throw new Stop(`the free credit or its 30 days are over: Azure has stopped everything, and nothing was charged. ${UPGRADE}`);
-    if (fit.length === 0) throw new Stop(list.length ? `the subscription is "${list[0].state}": the owner looks at Subscriptions in the portal` : 'the login works, but it sees no subscription: a right that is new needs some minutes; else the owner pastes the setup text once more');
+    const seen = wanted ? list.filter((s) => s.subscriptionId === wanted) : list;
+    if (!seen.length) throw new Stop('this login does not see the subscription that AZURE_SUBSCRIPTION_ID names');
+    const live = seen.filter((s) => LIVE.includes(s.state));
+    const fit = live.length ? live : seen;
     if (fit.length > 1) throw new Stop(`this login sees ${fit.length} subscriptions: say which one in AZURE_SUBSCRIPTION_ID`);
     const sub = fit[0].subscriptionId;
     if (!GUID.test(sub)) throw new Stop('Azure\'s answer has no subscription id');
     hide(sub, '<subscription>');
     free = isFree(fit[0]);
+    if (!live.length) {
+      const why = free ? 'the free credit or its 30 days are over: Azure has stopped everything, and nothing was charged' : `the subscription is "${fit[0].state}": Azure has stopped everything there, and the owner looks at Subscriptions in the portal`;
+      const ways = `down --go still works, and it comes before anything else: once the subscription is good again, what is still there runs again by itself and is paid for.${free ? ` ${UPGRADE}` : ''}`;
+      if (!shut) throw new Stop(`${why}. ${ways}`);
+      tell(`ATTENTION   ${why}. ${ways}`);
+    }
     p = placesOf(sub, o.group ?? GROUP);
     calls.push(...callsOf(sub, o.group ?? GROUP));
     const g = await get(p.group);
     if (g.location !== REGION) throw new Stop(`the resource group is in ${g.location}, and this tool works in ${REGION} only`);
+    return live.length > 0;
   };
   const powerOf = (vm) => vm.properties?.instanceView?.statuses?.map((s) => /^PowerState\/(\w+)$/.exec(s.code)?.[1]).find(Boolean) ?? 'unknown';
   const theMachine = async () => {
@@ -642,6 +655,7 @@ export async function run(argv, {
       const done = Boolean(commit) && x.setup === `done ${commit}`;
       const line = done ? PARTS.map((n) => `${n} ${!x.parts[n] ? '-' : x.parts[n].state === 'exited' ? `ended ${x.parts[n].code}` : x.parts[n].health ?? x.parts[n].state}`).join(', ') : x.setup;
       if (line !== last) tell(`   ${last = line}`);
+      if (STOPPED.test(x.setup)) throw new Stop(`the world has stopped itself (see above). To have it all the same: up ${commit.slice(0, 12)} --go`);
       if (/^FAILED/.test(x.setup) && ++failed >= 6) trouble(x, 'the machine can not set itself up: see above. It tries again by itself every half minute; status says how it stands');
       if (x.setup === 'not begun' && now() - begun > 12 * MINUTE) trouble(x, 'the machine is on, but its start-up text has not begun: see above. A new machine: down --go, and up again');
       return done && x.parts.check?.state === 'exited' && x;
@@ -669,13 +683,15 @@ export async function run(argv, {
   };
   const refresh = async ({ commit, compose }) => {
     const s = await theState();
-    if (!s.setup.startsWith('done ') && (s.commit === commit || !/^FAILED/.test(s.setup))) {
+    const stopped = STOPPED.test(s.setup);
+    if (stopped) tell(`   ${s.setup}\n   this command starts it again (and so does a restart of the machine)`);
+    else if (!s.setup.startsWith('done ') && (s.commit === commit || !/^FAILED/.test(s.setup))) {
       if (s.commit && s.commit !== commit) throw new Stop('the machine is still setting itself up on another commit: look with status, and again when it is done');
       if (d.go) return settled({ commit });
       return tell(`   ${s.setup}\nthe machine is still setting itself up on this commit: up --go waits for it`);
     }
     const host = o.name ? nameOf(await get(p.address)) : null;
-    if (s.commit === commit && !host && !o.mail && badOf(s).length === 0) {
+    if (s.commit === commit && !host && !o.mail && !stopped && badOf(s).length === 0) {
       tell(`OK          the world runs on ${commit.slice(0, 12)} already`);
       return d.go ? settled({ commit }) : true;
     }
@@ -729,7 +745,11 @@ export async function run(argv, {
       if (!d.go) tell('nothing was sent that changes anything (--go sends it)');
     },
     status: async () => {
-      await begin();
+      if (!await begin({ shut: true })) {
+        const vm = await theMachine();
+        tell(vm ? about(vm) : 'there is no machine');
+        return false;
+      }
       const vm = await needed();
       account();
       tell(about(vm));
@@ -741,6 +761,7 @@ export async function run(argv, {
       if (s.trouble.length) await known();
       tell(`   setup  ${s.setup}`);
       for (const l of s.trouble) tell(`          ${l}`);
+      if (STOPPED.test(s.setup)) tell(`          up ${s.commit.slice(0, 12)} --go starts it again`);
       for (const n of PARTS.filter((x) => s.parts[x])) tell(`   ${n.padEnd(6)} ${s.parts[n].state.padEnd(10)} ${(s.parts[n].health ?? '-').padEnd(10)} ${s.parts[n].status}`);
       const r = readyOf(ofWorld(s));
       if (r) tell(`   the database: from ${r.born} UTC; at the last start ${r.accounts} accounts, ${r.matches} matches`);
@@ -813,7 +834,7 @@ export async function run(argv, {
       if (d.go) await settled();
     },
     down: async () => {
-      await begin();
+      await begin({ shut: true });
       await theMachine();
       if (!d.go) tell('the world and all it keeps: accounts, matches, keys, the certificate. The next up has another address');
       await remove('vm', 'the machine and its disk');

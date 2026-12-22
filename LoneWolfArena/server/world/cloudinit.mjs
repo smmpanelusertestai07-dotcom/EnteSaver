@@ -15,7 +15,7 @@
 // as it should be. The file STATE, one line, says where setup.sh is: "3 Docker ...", "done <commit>" or
 // "FAILED at: 3 Docker ..." (systemd then tries again after half a minute). It is gone after a restart,
 // so an old "done" is never taken for a new one. At Azure there is sent.sh beside it, which stops the world
-// before its outgoing data costs money.
+// before its outgoing data costs money, and writes "STOPPED: ..." there.
 //
 // Docker comes from Docker's own archive and not from Ubuntu's: Ubuntu keeps its docker.io in "universe",
 // which its promise of security updates leaves out without a subscription (22 Dec 2026: seven months old,
@@ -238,7 +238,7 @@ gb=$((sum / 1000000000))
 if [ "$gb" -ge "$stop" ]; then
   stop=$((gb + 20))
   docker compose -p wolf-world stop
-  echo "FAILED at: $gb GB have left the machine in this month, so it stopped the world before that costs money" >"$R${STATE}"
+  echo "STOPPED: $gb GB have left this machine in this month, and after 100 each one costs money. Started again, the world stops once more at $stop" >"$R${STATE}"
 fi
 echo "$month $sum $now $stop" >sent.new
 mv sent.new sent

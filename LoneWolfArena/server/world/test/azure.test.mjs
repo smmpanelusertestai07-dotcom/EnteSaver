@@ -324,6 +324,39 @@ test('the free account: it says that the card is not charged, and when it is too
   assert.match((await paid.tool('plan', 'main')).text, /ACCOUNT {5}pay as you go: what is used is paid for/);
 });
 
+test('a subscription that Azure has switched off: it can be looked at and taken away, and nothing else', async (t) => {
+  const subscriptions = [{ subscriptionId: SUB, state: 'Enabled', subscriptionPolicies: { spendingLimit: 'On' } }];
+  const d = await up(t, { subscriptions });
+  // a payment is late: everything goes on there, the price too, so all of it can be done
+  subscriptions[0].state = 'PastDue';
+  assert.equal((await d.tool('sleep', '--go')).code, 0);
+  assert.equal((await d.tool('wake', '--go')).code, 0);
+  d.calls.length = 0;
+  // the credit or its 30 days are over
+  for (const state of ['Disabled', 'Warned']) {
+    subscriptions[0].state = state;
+    for (const argv of [['up', 'main', '--go'], ['update', 'next', '--go'], ['wake', '--go'], ['sleep', '--go'], ['logs'], ['health'], ['metrics'], ['firewall', '--go']]) {
+      const r = await d.tool(...argv);
+      assert.equal(r.code, 1);
+      assert.match(r.text, /STOPPED .*free credit or its 30 days are over.*nothing was charged.*down --go.*"Upgrade subscription"/is);
+    }
+  }
+  assert.deepEqual(d.calls.filter((c) => !['LOGIN', 'GET'].includes(c.method)), []);
+  const s = await d.tool('status');
+  assert.equal(s.code, 1);
+  assert.match(s.text, /ATTENTION .*free credit or its 30 days are over[^]*Standard_D2als_v7, centralindia/i);
+  const r = await d.tool('down', '--go');
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /NOTHING OF THE WORLD IS LEFT/);
+  assert.equal(d.vm(), undefined);
+  // one that pays: other words, and the same way out
+  const paid = [{ subscriptionId: SUB, state: 'Enabled', subscriptionPolicies: { spendingLimit: 'Off' } }];
+  const p = await up(t, { subscriptions: paid });
+  paid[0].state = 'Disabled';
+  assert.match((await p.tool('update', 'next', '--go')).text, /STOPPED .*the subscription is "Disabled".*down --go/);
+  assert.equal((await p.tool('down', '--go')).code, 0);
+});
+
 test('what Azure refuses, in plain words, and nothing more is tried', async (t) => {
   for (const [fault, words] of [['region', /Central India takes nothing new from this account.*Help \+ support/], ['policy', /the fence that azure_setup\.sh put round/]]) {
     const d = await desk(t, { faults: { refuse: { [V7]: fault } } });
@@ -414,6 +447,9 @@ test('only where its own machine is the only one, in its own region, in a group 
   for (const [subscriptions, words] of [[[], /sees no subscription/], [[s(SUB, 'Disabled')], /subscription is "Disabled"/], [[s(SUB), s(TENANT)], /sees 2 subscriptions/]]) {
     assert.match((await (await desk(t, { subscriptions })).tool('status')).text, words);
   }
+  // (and one that is wanted by its id but not seen is not "switched off")
+  const wrong = await desk(t, { free: true }, { env: { AZURE_CLIENT_ID: APP, AZURE_CLIENT_SECRET: WORD, AZURE_SUBSCRIPTION_ID: TENANT } });
+  assert.match((await wrong.tool('status')).text, /STOPPED .*does not see the subscription .*AZURE_SUBSCRIPTION_ID/);
   const two = await desk(t, { subscriptions: [s(TENANT), s(SUB)] }, { env: { AZURE_CLIENT_ID: APP, AZURE_CLIENT_SECRET: WORD, AZURE_SUBSCRIPTION_ID: SUB } });
   assert.equal((await two.tool('plan', 'main')).code, 0);
 });
@@ -573,6 +609,39 @@ test('the firewall: looked at, and put right only with --go', async (t) => {
   assert.deepEqual(d.changes(), ['PUT world-firewall']);
   d.things.get(`${d.RG}/providers/Microsoft.Network/networkInterfaces/world-card`.toLowerCase()).properties.networkSecurityGroup = undefined;
   assert.match((await d.tool('firewall', '--go')).text, /network card has not this firewall/);
+});
+
+test('a world that has stopped itself because of its outgoing data: said, and up or update starts it again', async (t) => {
+  const d = await up(t);
+  const m = d.vm().machine;
+  const card = join(m.root, 'sys/class/net/eth0/statistics');
+  mkdirSync(card, { recursive: true });
+  const sent = (gb) => {
+    writeFileSync(join(card, 'tx_bytes'), `${gb * 1e9}\n`);
+    assert.equal(m.run('/opt/world/sent.sh').code, 0);
+  };
+  sent(81);
+  const s = await d.tool('status');
+  assert.equal(s.code, 1);
+  assert.match(s.text, /setup {2}STOPPED: 81 GB have left this machine in this month.*\n.*up c0ffee000000 --go starts it again/);
+  // the machine is on, the world is not: said at once, not waited for
+  const at = d.clock.now();
+  const w = await d.tool('wake', '--go');
+  assert.equal(w.code, 1);
+  assert.match(w.text, /STOPPED {5}the world has stopped itself.*up c0ffee000000 --go/);
+  assert.ok(d.clock.now() - at < 120000);
+  assert.match((await d.tool('up', 'main')).text, /81 GB have left[^]*WOULD SEND {2}POST wolf-world\/virtualMachines\/world-machine\/runCommand/);
+  assert.equal((await d.tool('status')).code, 1);
+  // the same commit is enough, and the world is the same one
+  const again = await d.tool('up', 'main', '--go');
+  assert.equal(again.code, 0, again.text);
+  assert.match(again.text, /81 GB have left[^]*the database is the one from before[^]*THE WORLD IS UP/);
+  sent(90);
+  assert.equal((await d.tool('status')).code, 0);
+  sent(101);
+  const next = await d.tool('update', 'next', '--go');
+  assert.equal(next.code, 0, next.text);
+  assert.match(next.text, /101 GB have left[^]*THE WORLD IS UP/);
 });
 
 test('sleep and wake: the price stops, the world is the same one', async (t) => {

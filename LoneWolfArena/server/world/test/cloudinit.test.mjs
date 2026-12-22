@@ -125,7 +125,7 @@ test('Azure: before the outgoing data of a month costs money, the world is stopp
   assert.deepEqual([look(20 * GB).sent[1], look(29 * GB).stopped], [70 * GB, false]);
   assert.equal(m.read(STATE), `done ${COMMIT}\n`);
   assert.equal(look(31 * GB).stopped, true);
-  assert.match(m.read(STATE), /^FAILED at: 81 GB have left the machine in this month/);
+  assert.match(m.read(STATE), /^STOPPED: 81 GB have left this machine in this month\b.*\bat 101$/m);
   assert.deepEqual([look(32 * GB).stopped, look(52 * GB).stopped, look(52 * GB).stopped], [false, true, false]);
   // another month begins at nothing
   writeFileSync(join(m.root, 'opt/world/sent'), `2026-01 ${900 * GB} ${52 * GB} 920\n`);
