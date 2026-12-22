@@ -106,6 +106,8 @@ Shader "WolfArena/World Map"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            // the lobby stage's light (WorldStage.hlsl), on while its look draws (StageLight)
+            #pragma multi_compile_fragment _ _WORLD_STAGE
             // [sp-lineup] the lobby's key light casts its shadow from MEDIUM up (lobby.gd _apply_quality; URP draws it
             // once the level's pipeline asset has additional-light shadows: the integrator's)
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS

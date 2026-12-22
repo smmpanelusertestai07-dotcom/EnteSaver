@@ -109,6 +109,8 @@ Shader "WolfArena/Character"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            // the lobby stage's light (WorldStage.hlsl), on while its look draws (StageLight)
+            #pragma multi_compile_fragment _ _WORLD_STAGE
             // [sp-lineup] the lobby's key light casts its shadow from MEDIUM up (lobby.gd _apply_quality; URP draws it
             // once the level's pipeline asset has additional-light shadows: the integrator's)
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -173,16 +175,24 @@ Shader "WolfArena/Character"
                 // a two-sided surface is lit on the side it is seen from (Godot flips the back face's normal)
                 normalWS = IS_FRONT_VFACE(frontFace, normalWS, -normalWS);
 
-                half3 sunLight;
-                half3 baseLight = WorldLit(albedo.rgb, 1.0h, metallic, _Specular, roughness, normalWS, input.positionWS,
-                    1.0h, 1.0h, sunLight);
+                half3 rimFactor = 0.0h;
                 if (_Rim > 0.0h)
                 {
                     float3 viewWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                     float cNdotV = max(dot((float3)normalWS, viewWS), 1e-4);
                     float rimLight = pow(max(1e-4, 1.0 - cNdotV), max(0.0, (1.0 - (float)roughness) * 16.0));
-                    half3 rimFactor = (half3)(rimLight * _Rim * PI) * lerp((half3)1.0h, albedo.rgb, _RimTint)
+                    rimFactor = (half3)(rimLight * _Rim * PI) * lerp((half3)1.0h, albedo.rgb, _RimTint)
                         * albedo.rgb * (1.0h - metallic);
+                }
+#if defined(_WORLD_STAGE)
+                WorldStageRim = rimFactor;       // (the stage's lamps add it with their own light)
+#endif
+                half3 sunLight;
+                half3 baseLight = WorldLit(albedo.rgb, 1.0h, metallic, _Specular, roughness, normalWS, input.positionWS,
+                    1.0h, 1.0h, sunLight);
+#if !defined(_WORLD_STAGE)
+                if (_Rim > 0.0h)
+                {
                     // [sp-lineup] each rim goes with its light's pass: with a light of a pass of its own (WorldLit's
                     // _WorldOwnLight, the lobby's key) the sun is in the base pass
                     half3 sunRim = CharacterRim(rimFactor, GetMainLight());
@@ -202,6 +212,7 @@ Shader "WolfArena/Character"
                     }
 #endif
                 }
+#endif
                 half3 glow = LinearToSRGB(SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, input.uv).rgb) * _EmissionEnergy;
                 baseLight += WorldSrgbToLinear(glow);
                 return half4(WorldOutputLit(baseLight, sunLight, input.positionWS), 1.0h);

@@ -2,10 +2,11 @@
 // with its edge length (how far it is off the mesh, in metres), and the renderer draws the coarsest one that is off by
 // no more than one pixel of the window at the fighter's distance; scripts/bundle_body.gd lets a fighter's body be off
 // by more than that on LOW and MEDIUM (FAR_LOD_BIAS). Here the meshes are made at import (BodyLods, MeshDetail) and
-// CharacterModel picks one each frame by the same numbers. The pick: ported from the Godot Engine 4.7.2
-// (drivers/gles3/rasterizer_scene_gles3.cpp _fill_render_list, mesh_storage.h mesh_surface_get_lod), MIT: Copyright (c)
-// 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The
-// notice ships with the game (Assets/WolfArena/Licences.txt, "Godot Engine"). Altered from the original: C#.
+// CharacterModel picks one each frame by the same numbers.
+// Ported from the Godot Engine 4.7.2 (the pick: drivers/gles3/rasterizer_scene_gles3.cpp _fill_render_list,
+// mesh_storage.h mesh_surface_get_lod), MIT: Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md);
+// Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt,
+// "Godot Engine"). Altered from the original: C#.
 // Godot looks at each frame alone, so a fighter at a border may change its mesh every frame; here a level taken is kept
 // until the fighter is a tenth nearer than the border (HOLD).
 using System;

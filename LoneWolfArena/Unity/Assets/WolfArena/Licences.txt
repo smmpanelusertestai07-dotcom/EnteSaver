@@ -232,6 +232,14 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   - Shaders/WorldLighting.hlsl and Shaders/Resources/WorldMap.shader: the dielectric reflectance F0 and
     the diffuse of light_compute, the albedo's conversion, the normal map's depth
     (drivers/gles3/shaders/scene.glsl)
+  - Shaders/WorldStage.hlsl: light_compute, get_omni_spot_attenuation, light_process_spot and the reflected sky of
+    the fragment (drivers/gles3/shaders/scene.glsl)
+  - Scripts/Editor/Import/StageSkyBake.cs (run in the Editor; the file it makes, Resources/Art/Sky/lobby_sky.bytes,
+    ships): the ProceduralSkyMaterial's sky (scene/resources/3d/sky_material.cpp) and the radiance map's filter
+    (drivers/gles3/effects/cubemap_filter.cpp, drivers/gles3/shaders/effects/cubemap_filter.glsl)
+  - Scripts/Core.Rules/GlowRules.cs and Shaders/Resources/Glow.shader: the glow's sizes (Glow::Level) and its steps, and
+    what the post pass does with it (drivers/gles3/effects/glow.cpp, drivers/gles3/shaders/effects/glow.glsl, post.glsl,
+    drivers/gles3/storage/render_scene_buffers_gles3.cpp, scene/resources/environment.h)
   - Scripts/Game/Effects/EffectBurst.cs: CPUParticles3D::_particles_process, a one-shot burst's emission,
     motion and align_y (scene/3d/cpu_particles_3d.cpp)
   - Scripts/Game/Effects/Effects.cs: Color::to_html (core/math/color.cpp), Image::set_pixel's 8-bit
@@ -266,6 +274,12 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   - Shaders/Resources/Character.shader and Shaders/Resources/CharacterOutline.shader: light_compute's rim, the
     albedo's and the emission's conversion, an unshaded colour's, the normal map's depth
     (drivers/gles3/shaders/scene.glsl) and BaseMaterial3D's grow (scene/resources/material.cpp)
+  - Scripts/Core.Rules/Character/FarDetail.cs: the renderer's pick of a mesh's level of detail, _fill_render_list
+    (drivers/gles3/rasterizer_scene_gles3.cpp), mesh_surface_get_lod (drivers/gles3/storage/mesh_storage.h) and
+    Projection::get_lod_multiplier (core/math/projection.cpp)
+  - Scripts/Editor/Import/MeshDetail.cs (run in the Editor; the meshes it makes ship): a mesh's levels of detail
+    (scene/resources/3d/importer_mesh.cpp), with the simplifier they use, meshoptimizer's as the engine carries it
+    (MIT, Copyright (c) 2016-2026 Arseny Kapoulkine; its licence is in the file)
 
 Scripts/Core.Rules/Motion/ (GodotBody.cs, GodotCollision.cs, GodotVector.cs, MotionWorld.cs's box tests) - parts of
 the Godot Engine 4.7.2 ported to C# so the player moves exactly as in the Godot game: CharacterBody3D's

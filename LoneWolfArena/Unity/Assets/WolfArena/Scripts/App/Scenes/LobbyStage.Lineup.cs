@@ -439,7 +439,6 @@ namespace WolfArena.App
                 var godotPos = new Vector3(fp.x, fp.y, fp.z);
                 fill.transform.localPosition = GodotVec.ToUnity(godotPos);
                 fill.range = LineupRules.FILL_RANGE[k];
-                fill.intensity = UrpIntensity(FILL_ENERGY, 1f, Vector3.Distance(godotPos, new Vector3(0f, CAM_LOOK_Y, 0f)));
             }
             if (LineUp == null)
                 return;

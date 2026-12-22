@@ -4,7 +4,8 @@
 // the lobby's (Core.Rules LobbyLookRules holds them): the Filmic tone map (exposure 0.95, white 4), the adjustment
 // (contrast 1.1, saturation 1.18), the exponential fog (fog_light_color (0.86, 0.58, 0.5) at density 0.0045; not on the
 // sky: fog_sky_affect 0; nor on the surfaces with disable_fog: MapMaterialDef.DisableFog), the ambient colour (the same
-// from every side: ambient_light_source COLOR) and the lights' light_specular (Godot's default 0.5).
+// from every side: ambient_light_source COLOR) and the lights' light_specular (Godot's default 0.5). How the stage's lamps
+// and its sky light the surfaces is StageLight.cs's and WorldStage.hlsl's.
 // _apply_quality's part (SetLevel): without its glow (LOW) the 3D buffer is 8-bit and clips at 1.0; from MEDIUM up the
 // key light casts its shadow, and Godot's Compatibility renderer draws a light that casts shadows in an additive pass of
 // its own, whose light it encodes apart from the rest (much brighter than the same light in the base pass: a 0.15 base
@@ -15,8 +16,7 @@
 // other one, still on, draws again (MapLook.LobbyTurnedOn / LobbyTurnedOff: the shader warm-up's map can outlive the
 // boot screen into the lobby, and an arena's map can be built before the lobby's scene has gone).
 // The glow (glow_intensity 0.55, glow_bloom 0.06, glow_hdr_threshold 1.0 from MEDIUM up) is GlowPass.cs, which asks here
-// whether the lobby's look draws and on which level. NOT DRAWN: the face light's own light_specular 0.3 (every light gets
-// 0.5). _apply_quality's MSAA steps are LobbyEntry's (GraphicsLevels.Msaa).
+// whether the lobby's look draws and on which level. _apply_quality's MSAA steps are LobbyEntry's (GraphicsLevels.Msaa).
 // Ported from the Godot Engine (fog_process's exponential fog and the additive light passes: drivers/gles3/shaders/
 // scene.glsl; the post pass's order and adjustments: drivers/gles3/shaders/effects/post.glsl), MIT: Copyright (c)
 // 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The
@@ -95,6 +95,7 @@ namespace WolfArena.Game.World
             Shader.SetGlobalVector(MapLook.PassesId, new Vector4(own ? 1f : 0f, LobbyLookRules.BufferClips(Level) ? 1f : 0f, 0f, 0f));
             Shader.SetGlobalVector(OwnLightId, own ? new Vector4(KeyLight.x, KeyLight.y, KeyLight.z, 1f) : Vector4.zero);
             Shader.SetGlobalFloat(MapLook.LookOnId, 1f);
+            StageLight.Write();
         }
 
         // ---------------------------------------------------------------- the maths (WorldLook.hlsl's twin, the lobby's values)

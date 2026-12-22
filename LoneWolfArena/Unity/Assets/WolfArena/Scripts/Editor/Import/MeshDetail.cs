@@ -5,7 +5,7 @@
 // preferred). A level is a list of the mesh's own vertices: nothing moves, so skin weights, texture places and normals
 // stay what they are. Only the Editor runs this (BodyLods); it needs no engine and gives the same levels every time.
 //
-// Levels: ported from the Godot Engine 4.7.2 (scene/resources/3d/importer_mesh.cpp), MIT: Copyright (c) 2014-present
+// Levels. Ported from the Godot Engine 4.7.2 (scene/resources/3d/importer_mesh.cpp), MIT: Copyright (c) 2014-present
 // Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships
 // with the game (Assets/WolfArena/Licences.txt, "Godot Engine"). Altered from the original: C#.
 // Simplify: ported from meshoptimizer (src/simplifier.cpp, as Godot 4.7.2 carries it); altered from the original: C#,

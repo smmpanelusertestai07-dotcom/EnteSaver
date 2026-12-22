@@ -293,10 +293,15 @@ namespace WolfArena.App.Tests
             Assert.That(key.range, Is.EqualTo(LobbyStage.KEY_RANGE));
             Vector3 aim = Game.World.GodotVec.ToUnity(LobbyStage.KEY_AT) - Game.World.GodotVec.ToUnity(LobbyStage.KEY_POS);
             Assert.That(Vector3.Angle(key.transform.forward, aim), Is.LessThan(0.01f), "look_at(Vector3(0, 1, 0))");
-            Assert.That(key.intensity, Is.EqualTo(LobbyStage.UrpIntensity(LobbyStage.KEY_ENERGY, LobbyStage.KEY_ATTENUATION,
-                aim.magnitude)).Within(1e-4f));
-            Assert.That(LobbyStage.UrpIntensity(2f, 1f, 3f), Is.EqualTo(6f).Within(1e-5f), "energy x distance at attenuation 1");
-            Assert.That(LobbyStage.UrpIntensity(2f, 2f, 3f), Is.EqualTo(2f).Within(1e-5f), "inverse square: the same energy");
+            float[] energies = { LobbyStage.KEY_ENERGY, LobbyStage.RIM_ENERGY, LobbyStage.RIM2_ENERGY, LobbyStage.FILL_ENERGY,
+                LobbyStage.FACE_LIGHT_ENERGY };
+            for (int i = 0; i < names.Length; i++)
+            {
+                Assert.That(stage.Lights[i].intensity, Is.EqualTo(energies[i]), names[i] + ": light_energy (WorldStage.hlsl)");
+                if (stage.Lights[i].type == LightType.Spot)
+                    Assert.That(stage.Lights[i].innerSpotAngle, Is.EqualTo(0f), names[i] + ": it fades from its middle on");
+            }
+            Assert.That(Shader.IsKeywordEnabled(Game.World.StageLight.KEYWORD), Is.True, "the stage's own light");
 
             // the motes: on at the default graphics level (MEDIUM) with VISUAL EFFECTS, off on LOW or without effects
             var motes = stage.Motes;

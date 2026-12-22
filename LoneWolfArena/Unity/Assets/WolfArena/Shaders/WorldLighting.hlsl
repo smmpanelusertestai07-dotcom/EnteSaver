@@ -8,7 +8,9 @@
 // disabled: no reflections). sunLit 0 is a wall: map_builder.gd's sun and fill light leave LAYER_WALLS out of their cull
 // masks. The fog and the tone are WorldLook.hlsl's (WorldOutputLit, at the end of each fragment), which needs the sun's
 // light apart from the rest: Godot draws the sun in a pass of its own when it casts shadows. The fill's specular is
-// map_builder.gd's light_specular 0.2 (_WorldFillSpecular; the map's only additional light is its fill).
+// map_builder.gd's light_specular 0.2 (_WorldFillSpecular; the map's only additional light is its fill), which the
+// renderer counts twice for a lamp (light_data.specular_amount = light_specular x 2.0; the sun's once).
+// The lobby's stage has its own sums (WorldStage.hlsl), in the variants with _WORLD_STAGE.
 // Ported from the Godot Engine (the dielectric reflectance F0 and the diffuse of light_compute:
 // drivers/gles3/shaders/scene.glsl), MIT: Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md);
 // Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt,
@@ -63,6 +65,10 @@ half3 WorldAmbient(half3 normalWS)
     return (half3)max(_WorldAmbientHorizon.rgb + slope * y, 0.0);
 }
 
+#if defined(_WORLD_STAGE)
+#include "Assets/WolfArena/Shaders/WorldStage.hlsl"
+#endif
+
 // The lit colour of a surface without its emission: albedo linear, normalWS unit (facing the viewer on a two-sided
 // surface), receiveShadows 0 or 1 (disable_receive_shadows), sunLit 0 or 1. Returns the light of Godot's base pass (the
 // ambient, the fill); sunLight is the sun's, shadowed (WorldOutputLit puts the two together as Godot does). [sp-lineup]
@@ -70,6 +76,9 @@ half3 WorldAmbient(half3 normalWS)
 half3 WorldLit(half3 albedo, half alpha, half metallic, half specular, half roughness, half3 normalWS, float3 positionWS,
     half receiveShadows, half sunLit, out half3 sunLight)
 {
+#if defined(_WORLD_STAGE)
+    return WorldStageLit(albedo, metallic, specular, roughness, normalWS, positionWS, receiveShadows, sunLit, sunLight);
+#else
     half3 f0 = lerp((0.16h * specular * specular).xxx, albedo, metallic);
     half reflectivity = max(f0.r, max(f0.g, f0.b));
     BRDFData brdf;
@@ -83,7 +92,7 @@ half3 WorldLit(half3 albedo, half alpha, half metallic, half specular, half roug
     half3 direct = 0.0h;
     half3 own = 0.0h;                // [sp-lineup] _WorldOwnLight's
 #if defined(_ADDITIONAL_LIGHTS)
-    half fillSpecular = _WorldLookOn > 0.5 ? (half)_WorldFillSpecular : 1.0h;
+    half fillSpecular = _WorldLookOn > 0.5 ? 2.0h * (half)_WorldFillSpecular : 1.0h;
     uint count = GetAdditionalLightsCount();
     for (uint i = 0u; i < count; ++i)
     {
@@ -108,6 +117,7 @@ half3 WorldLit(half3 albedo, half alpha, half metallic, half specular, half roug
         sunLight = own * sunLit;
     }
     return baseLight;
+#endif
 }
 
 #endif
