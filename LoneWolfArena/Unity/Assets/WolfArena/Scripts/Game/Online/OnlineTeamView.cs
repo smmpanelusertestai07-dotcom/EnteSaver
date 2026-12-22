@@ -8,8 +8,10 @@
 //                        WELCOME the mode the lobby asked for (ModeId: game.gd's team_match), as Godot's team_size is known
 //                        before the match, so the HUD bound at the start gets its team layer
 //   Members(t)           the ROSTER's fighters of team t in slot order (the player too, and a player who left)
-//   TeamLeader(t)        null, no flag: team_leader flags the group leader who hosts, and nobody hosts on the match server
-//                        (team_leader's own all-human rule: a team without the host has no leader this phone knows)
+//   TeamLeader(t)        the lobby group's leader on the player's team, as team_leader flags the group's leader, who hosts
+//                        there (GroupLeader: the Cloud's group; on its seat by the id the talk heard on it, PlayerIdOf, else
+//                        by its name on the ROSTER); null, no flag, for a team without one: players the server put
+//                        together, and the other team (team_leader's own all-human rule: no leader this phone knows)
 //   StatusOf(f)          "left" (the ROSTER's left), "out", "knocked", "up"
 //   ReviveCandidate(f)   in the FIGHT, the knocked teammate nearest `f` within REVIVE_RANGE that no other teammate revives
 //   ReviveProgress(t)    the player's revive of t, or a teammate's of the knocked player: YOUR STATE's revive time left
@@ -41,6 +43,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Net.Protocol;
 using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Game.Online
@@ -100,7 +103,71 @@ namespace WolfArena.Game.Online
         public IReadOnlyList<IFighterView> Members(int team) =>
             teamMembers.TryGetValue(team, out List<IFighterView> list) ? list : NoMembers;
 
-        public IFighterView TeamLeader(int team) => null;
+        public IFighterView TeamLeader(int team)
+        {
+            if (!TeamMode || team != MyTeam)
+                return null;
+            // looked up with each ROSTER, and once a second while nobody is found (an id heard later)
+            float now = Time.unscaledTime;
+            if (leaderRoster != RosterVersion || (leader == null && now >= leaderNext))
+            {
+                leaderRoster = RosterVersion;
+                leaderNext = now + 1f;
+                leader = FindLeader();
+            }
+            return leader;
+        }
+
+        OnlineFighterView leader;
+        int leaderRoster = -1;
+        float leaderNext;
+
+        /// The leader of the group this phone is in: its id, its name and whether it is this phone's player (all empty: in
+        /// no group). The Cloud's; tests put their own.
+        public Func<(string id, string name, bool me)> GroupLeader = CloudLeader;
+
+        static (string id, string name, bool me) CloudLeader()
+        {
+            if (!Services.TryGet(out Cloud c) || c == null || !c.InGroup())
+                return default;
+            string id = GV.Str(c.Group.Get("leader", ""));
+            if (id.Length == 0 || c.IsGroupLeader())
+                return (id, "", id.Length > 0);
+            if (c.Group.Get("members") is List<object> members)
+            {
+                foreach (object o in members)
+                {
+                    if (o is GDict m && GV.Str(m.Get("id", "")) == id)
+                        return (id, GV.Str(m.Get("name", "")), false);
+                }
+            }
+            return (id, "", false);
+        }
+
+        OnlineFighterView FindLeader()
+        {
+            (string id, string name, bool me) = GroupLeader != null ? GroupLeader() : default;
+            if (me)
+                return player;
+            if (string.IsNullOrEmpty(id))
+                return null;
+            OnlineFighterView named = null;
+            int sameName = 0;
+            IReadOnlyList<IFighterView> mates = Members(MyTeam);
+            for (int i = 0; i < mates.Count; i++)
+            {
+                if (!(mates[i] is OnlineFighterView o) || o.IsPlayer)
+                    continue;
+                if (PlayerIdOf != null && string.Equals(PlayerIdOf(o.Slot), id, StringComparison.Ordinal))
+                    return o;
+                if (!string.IsNullOrEmpty(name) && string.Equals(o.DisplayName, name, StringComparison.Ordinal))
+                {
+                    named = o;
+                    sameName++;
+                }
+            }
+            return sameName == 1 ? named : null;
+        }
 
         public string StatusOf(IFighterView f)
         {

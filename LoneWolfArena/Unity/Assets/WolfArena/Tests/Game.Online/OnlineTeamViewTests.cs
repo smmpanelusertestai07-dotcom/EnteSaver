@@ -272,6 +272,40 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
+        public void TheLeaderIsTheLobbyGroupsOnThePlayersTeam()
+        {
+            Welcome(MatchMode.Squad, you: 1, team: 1);
+            var group = (id: "", name: "", me: false);
+            int asked = 0;
+            arena.GroupLeader = () =>
+            {
+                asked++;
+                return group;
+            };
+            group = ("id-mate", "MATE", false);
+            RosterOf((0, 0, "FOE1", On), (1, 1, "WOLF", On), (2, 1, "MATE", On), (3, 0, "MATE", On), (4, 1, "OTHER", On));
+            Assert.That(arena.TeamLeader(1), Is.SameAs(arena.FighterAt(2)), "team_leader: the group's leader, by its name on the ROSTER");
+            Assert.That(arena.TeamLeader(0), Is.Null, "the other team's: no leader this phone knows");
+            int before = asked;
+            arena.TeamLeader(1);
+            Assert.That(asked, Is.EqualTo(before), "looked up once a ROSTER");
+
+            group = ("id-other", "MATE", false);
+            arena.PlayerIdOf = slot => slot == 4 ? "id-other" : "";
+            RosterOf((0, 0, "FOE1", On), (1, 1, "WOLF", On), (2, 1, "MATE", On), (4, 1, "OTHER", On));
+            Assert.That(arena.TeamLeader(1), Is.SameAs(arena.FighterAt(4)), "the id the talk heard on a seat first");
+            arena.PlayerIdOf = null;
+
+            group = ("id-me", "", true);
+            RosterOf((0, 0, "FOE1", On), (1, 1, "WOLF", On), (2, 1, "MATE", On));
+            Assert.That(arena.TeamLeader(1), Is.SameAs(arena.Player), "the player leads the group");
+
+            group = ("id-mate", "MATE", false);
+            RosterOf((0, 0, "FOE1", On), (1, 1, "WOLF", On), (2, 1, "MATE", On), (4, 1, "MATE", On));
+            Assert.That(arena.TeamLeader(1), Is.Null, "two of that name: no flag on a guess");
+        }
+
+        [Test]
         public void TheVoiceIdsAreTheIdsTheTalkHeardOnTheSeats()
         {
             Duo();
