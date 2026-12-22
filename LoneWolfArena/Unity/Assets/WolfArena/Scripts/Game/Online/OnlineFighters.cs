@@ -63,6 +63,7 @@ using System.Globalization;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Character;
+using WolfArena.Core.Rules.Motion;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
 
@@ -182,6 +183,11 @@ namespace WolfArena.Game.Online
         // its steps' pace (_step_timer) and the slot it plays (a new one starts them again)
         int ownSlot = -1;
         double bodyTurn, turnAim = double.PositiveInfinity, sinceAim = 99.0, twist, ownStepTimer;
+        // the player's own lying body (fighter.gd): prone_yaw, the way it lies (NaN: on its feet); _floor_n, the floor under
+        // it, smoothed (Godot space); _prone_tilt and _tilt_drawn, its lean on a slope and the lean as drawn (x and z)
+        double lieYaw = double.NaN;
+        Vector3 floorN = Vector3.up;
+        Vector2 lean, leanDrawn;
         MeshRenderer ownCapsule;
         Transform ownCapsuleOf;
 
@@ -199,6 +205,8 @@ namespace WolfArena.Game.Online
 
         /// player.gd body_turn of the player's own model now (the drawn yaw is the aim's plus this, Godot radians).
         public double OwnBodyTurn => bodyTurn;
+        /// The player's own lying body's lean on a slope as drawn (fighter.gd _tilt_drawn), radians.
+        public Vector2 OwnLean => leanDrawn;
 
         /// player.gd's aim_mod.twist of the player's own model now (the held body's head toward the camera, radians).
         public double OwnTwist => twist;
@@ -534,9 +542,11 @@ namespace WolfArena.Game.Online
 
             // the facing, the body drawn at the aim's yaw and body_turn, the steps, the run, the aim
             bool victory = Arena != null && Arena.VictoryCam;
+            Lie(own, aimYaw, delta);
             UpdateBodyTurn(delta, aimYaw, me.Knocked, victory, m);
             double drawnYaw = aimYaw + bodyTurn;
-            p.Place.SetPositionAndRotation(feet, Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)drawnYaw), 0f));
+            p.Place.SetPositionAndRotation(feet, Quaternion.Euler(-leanDrawn.x * Mathf.Rad2Deg,      // (FighterBase.DrawnBodyRotation)
+                GodotSpace.YawToUnityDeg((float)drawnYaw), leanDrawn.y * Mathf.Rad2Deg));
             OwnSteps(own, feet, delta);
             Gait?.Invoke(m, own.Sprinting, own.Ads);
             m.UpdateLocomotion(LocalVelocity(own.Vx, own.Vz, drawnYaw), (int)own.Stance, onFloor, delta);
@@ -593,7 +603,66 @@ namespace WolfArena.Game.Online
             bodyTurn = 0.0;
             turnAim = double.PositiveInfinity;
             twist = 0.0;
+            lieYaw = double.NaN;
+            lean = leanDrawn = Vector2.zero;
         }
+
+        /// The way the player's own lying body lies after `delta` s, from the way it lay (`lay`; NaN: it lies down now, along
+        /// its aim, as the room lays it): the prediction's (MatchPrediction.BodyYaw, the room's bodies.js turnProne) while
+        /// it runs, else turned to the aim at PRONE_TURN_RATE here.
+        public static double LieYaw(double lay, double aimYaw, bool predicted, double bodyYaw, double delta)
+        {
+            if (predicted)
+                return bodyYaw;
+            if (double.IsNaN(lay))
+                return aimYaw;
+            double most = FighterBodies.PRONE_TURN_RATE * delta;
+            return GMath.Wrapf(lay + GMath.Clampf(GMath.Wrapf(aimYaw - lay, -Math.PI, Math.PI), -most, most), -Math.PI, Math.PI);
+        }
+
+        // the player's own lying body: the way it lies (LieYaw: the room turns it at PRONE_TURN_RATE and shoots at it so),
+        // and fighter.gd _update_lean and _draw_offsets, its lean on the floor under it, eased in and out
+        void Lie(MatchOwnFighter own, double aimYaw, float delta)
+        {
+            bool prone = own.Stance == MatchStance.Prone;
+            bool predicted = own.Predicted;
+            lieYaw = prone ? LieYaw(lieYaw, aimYaw, predicted, predicted ? own.Prediction.BodyYaw : 0.0, delta) : double.NaN;
+            Vector3 n = Vector3.up;
+            if (own.OnFloor)
+            {
+                if (predicted)
+                {
+                    GVec3 f = own.Prediction.State.FloorNormal;
+                    n = new Vector3(f.x, f.y, f.z);
+                }
+                else
+                {
+                    ref readonly MatchSelf me = ref own.Me;
+                    n = new Vector3((float)me.FloorNx, (float)me.FloorNy, (float)me.FloorNz);
+                }
+                if (n.sqrMagnitude < 0.25f)
+                    n = Vector3.up;             // (none told)
+            }
+            floorN = Vector3.LerpUnclamped(floorN, n, (float)(1.0 - Math.Exp(-12.0 * delta))).normalized;
+            Vector2 want = Vector2.zero;
+            if (prone)
+            {
+                GVec3 t = FighterBodies.TiltFor(lieYaw, new GVec3(floorN.x, floorN.y, floorN.z));
+                want = new Vector2(t.x, t.z);
+                if (Vector2.Distance(want, lean) >= 0.002f)
+                    lean = Vector2.MoveTowards(lean, want, 2f * delta);
+                want = lean;
+            }
+            else
+                lean = Vector2.zero;
+            if (want != leanDrawn)
+                leanDrawn = Vector2.Distance(leanDrawn, want) > 0.001f
+                    ? Vector2.LerpUnclamped(leanDrawn, want, (float)(1.0 - Math.Exp(-8.0 * delta))) : want;
+        }
+
+        // fighter.gd prone_twist(): lying, how far the chest and the gun turn off the body toward the aim
+        double ProneTwist() => double.IsNaN(lieYaw) ? 0.0
+            : GMath.Clampf(-bodyTurn, -FighterBodies.PRONE_FIRE_CONE, FighterBodies.PRONE_FIRE_CONE);
 
         /// player.gd facing_mode() for the player's own fighter: "" out, "aim" knocked, in the victory pose, acting along
         /// the aim or moving within FACE_RUN_DELAY s of it, "run" moving, else "hold".
@@ -623,7 +692,10 @@ namespace WolfArena.Game.Online
             string mode = FacingMode(true, knocked, victory, acts, stick, sinceAim);
             OwnFacing = mode;
             sinceAim = acts ? 0.0 : sinceAim + delta;
-            if (mode == "hold")
+            bool lies = !double.IsNaN(lieYaw);
+            if (lies)
+                bodyTurn = GMath.Wrapf(lieYaw - aimYaw, -Math.PI, Math.PI);     // (it faces the way it lies: Lie)
+            else if (mode == "hold")
                 bodyTurn = GMath.Wrapf(bodyTurn - d, -Math.PI, Math.PI);
             else
             {
@@ -635,22 +707,26 @@ namespace WolfArena.Game.Online
                     bodyTurn = goal;
             }
             double want = mode == "hold" && Math.Abs(bodyTurn) < 1.9 ? GMath.Clampf(-bodyTurn, -Player.HEAD_FOLLOW, Player.HEAD_FOLLOW) : 0.0;
+            if (lies)
+                want = ProneTwist();            // (the chest toward the aim, as far as it turns, the gun with it)
             twist = GMath.Lerp(twist, want, 1.0 - Math.Exp(-6.0 * delta));
             if (m is CharacterModel cm)
                 cm.Twist = twist;
         }
 
         // fighter.gd _set_model_aim for the player's own model: along the aim; a body turned off it points its gun the
-        // way it faces, the chest's bend after the pitch fading out with the turn
+        // way it faces, the chest's bend after the pitch fading out with the turn; lying, the chest and the gun turn toward
+        // the aim as far as PRONE_FIRE_CONE (within it the gun is along the aim)
         void OwnAim(ICharacterModel m, double aimYaw, double aimPitch)
         {
-            if (Math.Abs(bodyTurn) <= 0.01)
+            double off = bodyTurn + ProneTwist();
+            if (Math.Abs(off) <= 0.01)
             {
                 m.SetAim((float)aimPitch, AimForward(aimYaw, aimPitch));
                 return;
             }
-            double pitch = aimPitch * Math.Max(Math.Cos(bodyTurn), 0.0);
-            m.SetAim((float)pitch, AimForward(aimYaw + bodyTurn, pitch));
+            double pitch = aimPitch * Math.Max(Math.Cos(off), 0.0);
+            m.SetAim((float)pitch, AimForward(aimYaw + off, pitch));
         }
 
         // fighter.gd _footsteps for the player's own fighter (its speed as drawn): soft, never shown to anyone

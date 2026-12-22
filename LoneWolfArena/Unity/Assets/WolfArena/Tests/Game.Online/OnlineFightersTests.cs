@@ -737,6 +737,64 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
+        public void ThePlayersOwnLyingBodyTurnsOverAtItsRateAndItsGunFollowsTheAimInTheCone()
+        {
+            DuoFighting();
+            session.Wish.Yaw = 1.0;
+            me.Stance = (byte)MatchStance.Prone;
+            Frame();
+            Transform place = fighters.PlaceOf(0);
+            FakeModel own = Model(0);
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(1.0)), Is.LessThan(0.01f), "it lies down along its aim");
+
+            // a quarter turn of the look: the body turns over at 3.5 rad/s, not with the look
+            session.Wish.Yaw = 2.5;
+            Frame(0.1f);
+            Assert.That(fighters.OwnBodyTurn, Is.EqualTo(-1.15).Within(1e-6), "PRONE_TURN_RATE x 0.1 s of the 1.5 rad");
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(1.35)), Is.LessThan(0.01f));
+            // the chest and the gun turn off the body as far as PRONE_FIRE_CONE: 0.6 rad of the 1.15
+            float gunYaw = Mathf.Atan2(-own.LastAimDir.x, -GodotSpace.ToGodot(own.LastAimDir).z);
+            Assert.That(gunYaw, Is.EqualTo(1.95f).Within(1e-3f), "_set_model_aim: the body's way and prone_twist");
+            Frame(0.2f);                                // 0.45 rad left: within the cone
+            gunYaw = Mathf.Atan2(-own.LastAimDir.x, -GodotSpace.ToGodot(own.LastAimDir).z);
+            Assert.That(gunYaw, Is.EqualTo(2.5f).Within(1e-3f), "along the aim: a lying body shoots now");
+            for (int i = 0; i < 10; i++)
+                Frame();
+            Assert.That(fighters.OwnBodyTurn, Is.EqualTo(0.0).Within(1e-9), "turned over");
+
+            Assert.That(OnlineFighters.LieYaw(0.2, 3.0, true, 0.9, 0.1), Is.EqualTo(0.9),
+                "predicted: the way the prediction has it (MatchPrediction.BodyYaw, the room's own)");
+            Assert.That(OnlineFighters.LieYaw(3.0, -3.0, false, 0.0, 0.01), Is.EqualTo(3.035).Within(1e-9), "the short way round");
+        }
+
+        [Test]
+        public void ThePlayersOwnLyingBodyLiesAlongARampAndUprightAgain()
+        {
+            DuoFighting();
+            me.Stance = (byte)MatchStance.Prone;
+            Frame();
+            Transform place = fighters.PlaceOf(0);
+            Assert.That(fighters.OwnLean, Is.EqualTo(Vector2.zero), "level on a level floor");
+            // a floor rising ahead of it (Godot -Z) by 20 degrees
+            float rise = 20f * Mathf.Deg2Rad;
+            me.Fnx = 0;
+            me.Fny = MatchQuant.N16(Mathf.Cos(rise));
+            me.Fnz = MatchQuant.N16(Mathf.Sin(rise));
+            Frame();
+            Assert.That(fighters.OwnLean.x, Is.GreaterThan(0f).And.LessThan(rise * 0.5f), "eased in");
+            for (int i = 0; i < 60; i++)
+                Frame();
+            Assert.That(fighters.OwnLean.x, Is.EqualTo(rise).Within(2e-3f), "_tilt_for: the body on the slope");
+            Vector3 ahead = place.rotation * Vector3.forward;
+            Assert.That(ahead.y, Is.EqualTo(Mathf.Sin(rise)).Within(3e-3f), "its head up the ramp");
+            Assert.That(() => fighters.Step(0.016f), Is.Not.AllocatingGCMemory());
+            me.Stance = (byte)MatchStance.Stand;
+            for (int i = 0; i < 60; i++)
+                Frame();
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(0.0)), Is.LessThan(0.01f), "on its feet: upright");
+        }
+
+        [Test]
         public void ThePlayersOwnModelFlinchesWhenItIsHitAndStaysUp()
         {
             DuoFighting();
