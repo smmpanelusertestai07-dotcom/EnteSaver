@@ -83,6 +83,16 @@ namespace WolfArena.Game
         /// </summary>
         public double PitchAdd;
 
+        /// <summary>
+        /// An online match's view (Game/Online/OnlineCamera.cs): pulled in as the match server's own rig is
+        /// (server/match combat.js aimRig, the truth for what a shot hits there): a ray along the step to the pivot and
+        /// along the spring arm, CAM_RADIUS (the arm: and ROOM_MARGIN) short of what it meets. The step to the pivot
+        /// moves the crosshair's line, so it is the room's exactly; the arm only slides along that line and keeps the
+        /// sphere's sweep too (it stops at an edge beside the line). Off: Godot's sweeps, as offline.
+        /// </summary>
+        public bool RoomRig;
+        public const float ROOM_MARGIN = 0.08f;    // combat.js SPRING_MARGIN
+
         public PlayerCamera(Camera camera)
         {
             Camera = camera;
@@ -194,7 +204,8 @@ namespace WolfArena.Game
             bool walled = false;
             if (want != Vector3.zero)
             {
-                float safe = CastMotion(rigPosition, view * Unity(want));
+                Vector3 step = view * Unity(want);
+                float safe = RoomRig ? RoomShare(rigPosition, step, CAM_RADIUS) : CastMotion(rigPosition, step);
                 if (safe < 1f)
                 {
                     want *= safe;
@@ -248,10 +259,26 @@ namespace WolfArena.Game
         {
             if (!placed)
                 return;
-            hitLength = springLength * CastMotion(springOrigin, springBack * springLength);
+            Vector3 arm = springBack * springLength;
+            float share = CastMotion(springOrigin, arm);
+            if (RoomRig)
+                share = Mathf.Min(share, RoomShare(springOrigin, arm, CAM_RADIUS + ROOM_MARGIN));
+            hitLength = springLength * share;
             swept = true;
             sweptYaw = armYaw;
             sweptPitch = armPitch;
+        }
+
+        /// <summary>
+        /// The spring arm swept from where this frame's Follow left it, and the camera hung there: for a view with no
+        /// physics tick of its own (online), after each Follow. Nothing before the first Follow.
+        /// </summary>
+        public void SweepNow()
+        {
+            if (!placed)
+                return;
+            ProcessSpring();
+            Camera.transform.position = springOrigin + springBack * hitLength;
         }
 
         /// <summary>
@@ -289,6 +316,18 @@ namespace WolfArena.Game
                     contact = hit.distance;
             }
             return contact > length ? 1f : SafeFraction(contact / length);
+        }
+
+        /// <summary>
+        /// combat.js aimRig's pull-in: how much (0..1) of `motion` (Unity space) from `from` stays `clear` metres short
+        /// of the first thing on it, by one ray that reaches `clear` past its end (1: nothing there).
+        /// </summary>
+        static float RoomShare(Vector3 from, Vector3 motion, float clear)
+        {
+            float length = motion.magnitude;
+            if (length < 1e-6f || !Physics.Raycast(from, motion / length, out RaycastHit hit, length + clear, Layers.CamMask))
+                return 1f;
+            return Mathf.Clamp01((hit.distance - clear) / length);
         }
 
         /// <summary>

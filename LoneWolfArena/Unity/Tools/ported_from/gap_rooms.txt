@@ -1,0 +1,45 @@
+# The rooms-search lane's ported Godot files (22 Dec: what the custom room's START, the searches and the lobby still
+# lacked): "<path> <pin> <the file's last commit at the pin>", then what of it is ported here and where. The pin is main
+# when the lane began. The rest of each file is its own lane's (relay.txt, social.txt, rooms.txt, matchmake.txt,
+# lobby.txt). An online match is the match server's (server/match: a room of its own with a 6-digit code): where the
+# Godot game's phones made their match among themselves, what the player reads is ported and the difference is below.
+scripts/cloud.gd e4031f0 2e3ed58   A custom room's START: room_start, start_room_match and _group_launch / _group_launch_with as the host's "gstart" (Cloud.Rooms.cs RoomStartWith; Cloud.Groups.cs GroupLaunchWith; SOLO: Cloud.MatchCodes.cs RoomSoloStart), _on_gstart OnGstart (RoomStartCame, IsRoomSoloStart), _room_gone RoomGone (HeldRoomNotice, SayRoomNotice). numbers_clash, _other_numbers and _numbers_member between two phones of an online match: Cloud.MatchCodes.cs (OtherMatchVersion, OnGroupOther, CodeRelay.OtherVersion). waiting_for_id, answer_waiting: asked by the lobby below.
+scripts/lobby_friends.gd e4031f0 c3824e5   _on_net_session (a custom room's match, taken with the room's code: LobbyOnline.Codes.cs CodeHeard "room", RoomTickets.cs FollowRoomEnd), _other_version (LobbyOnline.Codes.cs OtherVersion, its words byte for byte).
+scripts/room_page.gd e4031f0 c3824e5   start_free_room: RoomTickets.cs TicketStart and ProcessCodes (the code to the room's players), START given back by RoomTickets.Ended.
+scripts/net_match.gd e4031f0 1aea481   _on_seeker's "nobody while a challenge or an invite waits": QuickSearch.AnswerWaiting (Scripts/Game/Online/Searches.cs), from LobbyOnline.Process.
+scripts/loading.gd e4031f0 f706aaf   _build_match's card of an online 1 vs 1 (Loading.cs: a match server seat of size 1 is match_info's duel, no team match; Searches.SeatMatch "vs").
+scripts/lobby.gd e4031f0 c3824e5   start_practice (a sent challenge first), close_layers (PROFILE), _input / _modal_open (PROFILE over the hero).
+
+Where this port differs, and why:
+  THE ROOM'S CODE   the host's phone makes the match server's room and says its 6-digit code to the players in the custom
+    room: the group message "gcode", kind "room", sealed with the room's keys and signed as the host's own words are
+    (ROOM_SIGNED: gid, host's key, counter), every second while the room waits. A phone takes it only from its room's host,
+    only with that proof, only while it sits in that room, once a code. A Godot phone (1.12, 1.13, 1.14.1) in the same room
+    knows no "gcode" and drops it unread; it cannot play a match server's match anyway.
+  A SOLO ROOM       starts with the host's "gstart" of size 1 (a Godot phone drops it: its smallest is 2), not with the
+    challenge "rc" that start_room_match sent: the 1 vs 1 is the match server's room too, and a challenge that no phone's
+    session follows ended in DUEL CANCELLED / OPPONENT LEFT on both phones after JOIN_TIMEOUT_MS, a paid room's as well.
+  STARTED OR NOT    a phone that was away as START came hears it from the code or from the roster's "in_match"; the roster's
+    "idle" says that a START did not go. Godot's "started" stayed on the join after a START that failed, and the next CLOSE
+    ROOM then said nothing.
+  THE HOST CLOSED ROOM   the host's phone closes its room as its own seat comes, often before the other phones have theirs:
+    a player's phone holds that notice while its ticket runs, drops it as the match loads and says it only when none came.
+    It asks for its seat at once then, and keeps the closed room's rules, its host's name and its own side for the match
+    card and the results (Cloud.RoomClosedForMatch; Godot's phones kept the rules as START came).
+    Godot said nothing while the match that START began went on.
+  A HOST WHO LEAVES AFTER START   closing the free room stops its match: the players' next ask hears that the room is gone.
+    Godot's match had begun on the phones by then and went on. A player who left, or was kicked, stops asking. A PAID room's
+    ticket goes on: its fees are in the match, the server seats its roster.
+  ROUNDS ON THE CARD   a custom room's DUO / SQUAD card says the room's own number of rounds, as its match is played; Godot's
+    card said FIRST TO 4 for each.
+  BLOCKED, FRIENDS   Godot's phones kept a blocked player and, with DUEL CHALLENGES FROM = FRIENDS, a stranger apart by
+    themselves (allowed, _on_seeker). The match server pairs here, so each search says the blocked ids (the last 50) and,
+    only with FRIENDS, the friends' ids (50): Scripts/Server/MatchMeeting.cs. Ids alone, for that search alone; not for a
+    paid room (its roster is fixed); an older server reads none of it. 403 "nobody" is DUEL CHALLENGES FROM = NOBODY.
+  A CHALLENGE WHILE SEARCHING   QUICK MATCH leaves the match server's queue while a friend's challenge or a group invite
+    waits for an answer, or an accepted one's match is on its way, and asks anew after it (a new ticket); its tab and time go
+    on. Godot stayed in the lobby's search and paired with nobody meanwhile.
+  ANOTHER VERSION   the code says its phone's gun numbers and match protocol ("wv", "pv"). A phone with others does not ask
+    with it (the match server refuses it) and says so in the same room; both read Godot's notice. The match starts without
+    that player when two sides are left. A build from before says no version: its own phone reads UPDATE NEEDED (the server's
+    "version"), the other one waits as before.

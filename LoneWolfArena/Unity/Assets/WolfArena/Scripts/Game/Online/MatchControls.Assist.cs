@@ -19,8 +19,14 @@
 //     rise; a rise is FLICK_RISE pitch16 over the last, less the kept part of the room's kicks) copied on the pitch the
 //     phone sends, and YOUR STATE's FlickSpent. The copy spends the flick when the room tells the shot asked for (or
 //     the gun's interval after the first asked tick with the trigger down: the shot went or the room said no).
-//   - The recoil: online the room keeps the kicks; OwnShot puts RECOIL_KEEP of each in the aim only while the assist
-//     holds no target (player.gd _apply_recoil), so there is no climb of the phone's to take in here.
+//   - The recoil: online the room keeps the climb (all of a kick but RECOIL_KEEP, which OwnShot puts in the aim while the
+//     assist holds no target, player.gd _apply_recoil), adds it to the aim it shoots along, and the view shows it
+//     (OnlineCamera). So the angles the aim needs for a point are the camera's less the recoil (_aim_angles_for), and
+//     firing on a target the hold takes in all of the climb but RECOIL_SHOW of it, and never more than up to the top
+//     (_climb_top), as _apply_recoil does: here out of the aim (climbTaken), given back as the recoil settles. Counted
+//     with the recoil the room will have at the gun's NEXT shot (MatchOwnFighter.NextShotRecoil): between two shots the
+//     aim then stands still, where following the settling recoil it would rise on every tick, which the room's flick rule
+//     takes for the thumb.
 // Allocates nothing per frame.
 using System;
 using System.Collections.Generic;
@@ -54,6 +60,9 @@ namespace WolfArena.Game.Online
         double sinceVMove = 99.0, sinceUp = 99.0;
         bool vMoved, onColumn, flickSpent, pressDrag;
         double chestP, headLo, headHi, lipHi, colYaw, colTol, headYaw;
+        double spreadScale = 1.0;       // _spread_scale: the target's distance from where the shots start over its distance from the camera
+        double recoilP, recoilY;        // the room's recoil on the aim at the next shot, radians (recoil_pitch, recoil_yaw)
+        double climbTaken;              // what the hold has taken of recoilP out of the aim, radians
         Vector3 trackDir;               // Godot space
         double shotWait = -1.0;         // _shot_wait: s since the press while the first shot waits (-1: none)
         // the room's flick rule (combat.js flickStep), as the phone can keep it
@@ -92,6 +101,9 @@ namespace WolfArena.Game.Online
 
         /// _assist_engaged(): firing with the assist on a target, not dragged over its head.
         public bool AssistEngaged() => firing && assistTarget != null && anchor != "over" && AssistActive() && AssistStrength() > 0.0;
+
+        /// The recoil that shows over the hold, radians: the room's at the next shot less what the hold took in.
+        public double ClimbShown => recoilP - climbTaken;
 
         /// forget_aim_hold(): the aim was set directly (not dragged): firing decides afresh what to hold.
         public void ForgetAimHold()
@@ -208,6 +220,7 @@ namespace WolfArena.Game.Online
         void ResetAssist()
         {
             vDrag = xDrag = vTravel = holdF = upRun = dragHeadLeft = 0.0;
+            recoilP = recoilY = climbTaken = 0.0;
             vMoved = false;
             anchor = "";
             flickSpent = false;
@@ -237,18 +250,68 @@ namespace WolfArena.Game.Online
             set => Session.Wish.Pitch = value;
         }
 
-        // _aim_angles_for(p): the yaw and pitch (Godot's radians) the aim needs to put the camera's crosshair on `p`.
-        static void AimAnglesFor(Vector3 p, Vector3 camera, out double yaw, out double pitch)
+        // _aim_angles_for(p): the yaw and pitch (Godot's radians) the aim needs to put the camera's crosshair, with the
+        // recoil on it, on `p`.
+        void AimAnglesFor(Vector3 p, Vector3 camera, out double yaw, out double pitch)
         {
             Vector3 d = (p - camera).normalized;
-            yaw = Math.Atan2(-d.x, d.z);
-            pitch = Math.Asin(GMath.Clampf(d.y, -1.0, 1.0));
+            yaw = Math.Atan2(-d.x, d.z) - recoilY;
+            pitch = Math.Asin(GMath.Clampf(d.y, -1.0, 1.0)) - recoilP;
         }
 
-        static double AimPitchFor(Vector3 p, Vector3 camera)
+        double AimPitchFor(Vector3 p, Vector3 camera)
         {
             AimAnglesFor(p, camera, out _, out double pitch);
             return pitch;
+        }
+
+        // the room's recoil at the gun's next shot (the prediction's; a test's YOUR STATE as it is)
+        void ReadRecoil()
+        {
+            MatchClient client = Session.Client;
+            double yaw, pitch;
+            if (client != null && client.Own.Has && !StateOverride.HasValue)
+                pitch = client.Own.NextShotRecoil(out yaw);
+            else
+            {
+                pitch = HasMe ? Me.RecoilPitchDeg : 0.0;
+                yaw = HasMe ? Me.RecoilYawDeg : 0.0;
+            }
+            recoilP = pitch * Deg;
+            recoilY = yaw * Deg;
+        }
+
+        // _climb_top(): AimAssist.ClimbTop with the spread now.
+        double ClimbTop() => AimAssist.ClimbTop(chestP, headLo, headHi, GMath.DegToRad(CurrentSpread()), spreadScale);
+
+        // _apply_recoil's part of a climb `r` the hold takes in: all but RECOIL_SHOW, and on the body (not while a drag
+        // headshot holds the head) all over the top less the hold
+        double ClimbTakenOf(double r)
+        {
+            double shown = Math.Max(r, 0.0) * AimAssist.RECOIL_SHOW;
+            if (anchor != "head")
+                shown = Math.Min(shown, Math.Max(ClimbTop() - Math.Max(holdF, 0.0) * Math.Max(headLo - chestP, 0.0), 0.0));
+            return Math.Max(r, 0.0) - shown;
+        }
+
+        // The climb the hold takes in, out of the aim: a kick's part with the kick (`was`: the recoil a frame before), what it
+        // took too much or too little as the pull eases (`step`); given back with the recoil as it settles once nothing holds.
+        void HoldClimb(double was, bool held, double step)
+        {
+            double r = Math.Max(recoilP, 0.0), before = Math.Max(was, 0.0), taken = climbTaken;
+            if (held)
+            {
+                double now = ClimbTakenOf(r);
+                taken += now - ClimbTakenOf(before);
+                taken += (now - taken) * step;
+            }
+            else if (r < before)
+                taken *= r / before;
+            taken = GMath.Clampf(taken, 0.0, r);
+            if (taken == climbTaken)
+                return;
+            AimPitch = GMath.Clampf(AimPitch - (taken - climbTaken), GMath.DegToRad(PlayerCamera.PITCH_MIN), GMath.DegToRad(PlayerCamera.PITCH_MAX));
+            climbTaken = taken;
         }
 
         static float AngleTo(Vector3 a, Vector3 b) => Mathf.Atan2(Vector3.Cross(a, b).magnitude, Vector3.Dot(a, b));
@@ -304,15 +367,23 @@ namespace WolfArena.Game.Online
             onTarget = false;
             aimZone = "";
             onColumn = false;
+            double climbWas = recoilP;
+            ReadRecoil();
             Camera cam = ViewCamera;
             IReadOnlyList<IFighterView> list = AssistFighters ?? (Arena != null ? Arena.Fighters : null);
             if (cam == null || list == null || !Alive || Knocked)
             {
                 trackTarget = null;
                 anchor = "";
+                HoldClimb(climbWas, false, 0.0);
                 return;
             }
-            Vector3 camera = cam.transform.position, fwd = cam.transform.forward;
+            // (_sync_aim_rig: the crosshair's line from the aim of this moment; without the online view the camera as it is)
+            if (Eye == null || !Eye.AimLine(out Vector3 camera, out Vector3 fwd))
+            {
+                camera = cam.transform.position;
+                fwd = cam.transform.forward;
+            }
             bool scoped = IsScoped();
             double maxRange = scoped ? AimAssist.RANGE_SCOPE : AimAssist.RANGE_HIP;
             double bestScore = double.PositiveInfinity, bestMiss = Math.PI;
@@ -352,6 +423,7 @@ namespace WolfArena.Game.Online
             {
                 trackTarget = null;
                 anchor = "";
+                HoldClimb(climbWas, false, 0.0);
                 return;
             }
             double strength = AssistStrength();
@@ -363,6 +435,8 @@ namespace WolfArena.Game.Online
             headHi = AimPitchFor(head + Vector3.up * band, camera);
             lipHi = AimPitchFor(head + Vector3.up * (band + (float)AimAssist.LIP), camera);
             float d = Vector3.Distance(camera, head);
+            // (the shots start level with the eyes on the crosshair's ray: nearer the target than the camera)
+            spreadScale = GMath.Clampf(1.0 - Math.Max(Vector3.Dot(EyeUnity() - camera, fwd), 0f) / Math.Max(d, 0.5), 0.0, 1.0);
             colYaw = chestYaw;
             AimAnglesFor(head, camera, out headYaw, out _);
             colTol = Math.Atan(0.35 / Math.Max(d, 0.5)) + GMath.DegToRad(AimAssist.BUBBLE_DEG + 1.5);
@@ -397,7 +471,7 @@ namespace WolfArena.Game.Online
                 else
                 {
                     anchor = "body";
-                    holdF = dragged ? GMath.Clampf((AimPitch - chestP) / neck, AimAssist.HOLD_F_MIN, AimAssist.HEAD_AFTER_F) : 0.0;
+                    holdF = dragged ? GMath.Clampf((AimPitch - chestP - ClimbShown) / neck, AimAssist.HOLD_F_MIN, AimAssist.HEAD_AFTER_F) : 0.0;
                 }
             }
             bool dragLive = dragHeadLeft > 0.0 || pressDrag;
@@ -406,14 +480,16 @@ namespace WolfArena.Game.Online
                 anchor = "body";
                 holdF = AimAssist.HEAD_AFTER_F;
             }
+            HoldClimb(climbWas, AssistEngaged(), 1.0 - Math.Exp(-AimAssist.PULL_RATE * strength * delta));
             // Pull while firing: sideways onto the body always; the height only while the thumb is still.
             if (firing && strength > 0.0)
             {
                 AimAnglesFor(head, camera, out double wantX, out double wantY);
                 if (anchor != "head")
                 {
-                    wantX = chestYaw;
-                    wantY = chestP + holdF * neck;
+                    // (over the hold the climb that shows, and its share to the side)
+                    wantX = chestYaw + recoilY * AimAssist.RECOIL_SHOW;
+                    wantY = chestP + holdF * neck + ClimbShown;
                 }
                 double errX = GMath.Wrapf(wantX - AimYaw, -Math.PI, Math.PI);
                 double errY = wantY - AimPitch;
@@ -496,7 +572,8 @@ namespace WolfArena.Game.Online
             double dy = -GMath.DegToRad(rel.y * pitchPerPx);
             if (onColumn && assistTarget != null && active)
             {
-                double restLift = firing ? Math.Max(holdF, 0.0) * Math.Max(headLo - chestP, 0.0) : 0.0;
+                double restLift = Math.Max(ClimbShown, 0.0)     // _rest_lift(): the climb, and while firing the hold's height
+                    + (firing ? Math.Max(holdF, 0.0) * Math.Max(headLo - chestP, 0.0) : 0.0);
                 AimPitch = AimAssist.SlowedPitch(AimPitch, dy, GMath.DegToRad(pitchPerPx * vh), strength, chestP, restLift, headLo, headHi, lipHi);
             }
             else

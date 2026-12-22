@@ -6,6 +6,7 @@ using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game.World;
 using WolfArena.Net.Protocol;
+using WolfArena.Net.Protocol.Tests.Social;
 using WolfArena.Save;
 using WolfArena.Server;
 
@@ -367,6 +368,36 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Match, Is.Not.Null, "and TRAINING loads");
             Assert.That(Caption(view.StartButton), Is.EqualTo("LOADING"));
             Assert.That(game.Online, Is.False);
+        }
+
+        [Test]
+        public void TrainingWaitsForASentChallengesAnswer()
+        {
+            // lobby.gd start_practice: "duel_waiting() or Game.cloud_service().waiting_for_id() != """: the leader's DUEL, and
+            // any challenge this phone sent (its match may start any moment)
+            ChallengePhones.Fresh();
+            try
+            {
+                (MemRelay relay, MemRelay.Phone a, MemRelay.Phone b) = ChallengePhones.TwoPhones();
+                Services.Register(a.C);
+                var view = Make();
+                ChallengePhones.Challenge(relay, a, b);
+                Assert.That(a.C.WaitingForId(), Is.EqualTo(b.C.MyId));
+                view.StartPractice();
+                Assert.That(OpenTitle(view), Is.EqualTo("TRAINING"));
+                Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("WAIT FOR THE DUEL'S ANSWER FIRST"));
+                Assert.That(game.Practice, Is.False);
+                Assert.That(view.Match, Is.Null, "no match loads");
+                view.Dialogs.CloseModal();
+                a.C.CancelInvite(true);
+                view.StartPractice();
+                Assert.That(game.Practice, Is.True, "called off (or answered): the target dummy");
+                Assert.That(view.Match, Is.Not.Null);
+            }
+            finally
+            {
+                ChallengePhones.Forget();
+            }
         }
 
         [Test]

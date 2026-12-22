@@ -17,9 +17,9 @@ namespace WolfArena.App
     /// team_arena_net.gd played it over the Cloud relay: the world lane's CARGO CAGE (MapBuilder, the map every room of
     /// protocol 1 plays), an OnlineMatch (Game/Online: the seat from wa-api through the game's ServerApi, then the match
     /// on it, MatchSession's capsules) of the mode game.gd's team_match asks for (size 2 DUO, 4 SQUAD: OnlineMatch.ModeFor),
-    /// the player's controls (OnlineControls, until the HUD's), and the third-person camera behind the player's own
-    /// fighter at the arena camera's numbers (PlayerCamera: the eyes' height, the shoulder, the distance, the hip FOV;
-    /// without its sweeps against the map), over the map's sky. The map's spawn barriers stand while the room's round is
+    /// the player's controls (OnlineControls, until the HUD's), and the player's own view (OnlineCamera: player.gd's
+    /// camera on the own fighter as the phone predicts it, pulled in as the room's own is, so that a shot goes where the
+    /// crosshair is), over the map's sky. The map's spawn barriers stand while the room's round is
     /// in its PREP (the room's own barriers then). BACK (Escape) is NetarenaHooks.Back: the pause menu in the match (its
     /// QUIT MATCH asks first), out of the search before it (OnlineMatch.Quit). Once the match is
     /// over (the room ended it, a KICK, the line lost, or no seat) the scene goes back after OVER_S: game.gd's
@@ -41,13 +41,12 @@ namespace WolfArena.App
         public const float OVER_S = 3f;
 
         Camera view;
+        OnlineCamera eye;           // the player's own view
         MapBuilder map;
         bool barriers = true;
         bool over;                  // the match is over: the scene goes back at backAt
         float backAt;
         OnlineArenaView arena;      // the match's view (NetarenaHooks.Attach's)
-        float viewYaw;              // the camera's turn as last placed (held while the victory pose plays)
-        double viewPitch;
 
         /// <summary>The match this scene plays (null without the services it needs).</summary>
         public OnlineMatch Match { get; private set; }
@@ -65,11 +64,14 @@ namespace WolfArena.App
             if (view == null)
                 view = new GameObject("Main Camera", typeof(Camera)) { tag = "MainCamera" }.GetComponent<Camera>();
             view.clearFlags = CameraClearFlags.Skybox;       // map_builder.gd _build_environment: the map's sky
-            view.fieldOfView = PlayerCamera.FOV_HIP;
             map = new MapBuilder();
             map.Build(transform);
             map.SetBarriers(true);
-            PlaceView(GodotSpace.ToGodot(map.SpawnA), map.SpawnAYaw, 0.0);
+            eye = gameObject.AddComponent<OnlineCamera>();
+            eye.ViewCamera = view;
+            Physics.SyncTransforms();                        // (the map just built, for the view's sweeps)
+            eye.Show(GodotSpace.ToGodot(map.SpawnA), MatchStance.Stand, map.SpawnAYaw, 0.0, 0.0, 0.0, false, null, 0f);
+            eye.Cut();
 
             if (!Services.TryGet(out ServerApi api) || !Services.TryGet(out INetFactory net))
             {
@@ -91,6 +93,9 @@ namespace WolfArena.App
             Controls = go.AddComponent<OnlineControls>();
             Controls.Session = Match.Session;
             arena = NetarenaHooks.Attach(this, Match, Controls, view, map);     // netarena: the HUD's controls, the match's view, the pause
+            eye.Session = Match.Session;
+            eye.Arena = arena;
+            eye.Controls = arena != null ? arena.Controls : null;
         }
 
         // sp-net: the match a closed app was in, as the lobby found it again (NetarenaRejoin: the seated search and the saved
@@ -136,30 +141,6 @@ namespace WolfArena.App
                 over = false;
                 GoBack();
             }
-        }
-
-        void LateUpdate()
-        {
-            MatchClient client = Match != null ? Match.Session.Client : null;
-            if (client == null || !client.Own.Has)
-                return;
-            // player.gd victory_cam: the view stays as it was (the rig goes with the body, its turn holds)
-            if (arena == null || !arena.VictoryCam)
-            {
-                MatchInputSample wish = Match.Session.Wish;
-                viewYaw = (float)wish.Yaw;
-                viewPitch = wish.Pitch;
-            }
-            PlaceView(new GVec3((float)client.Own.X, (float)client.Own.Y, (float)client.Own.Z), viewYaw, viewPitch);
-        }
-
-        // the camera behind feet (Godot space) looking along yaw and pitch (Godot radians): PlayerCamera's rig
-        void PlaceView(GVec3 feet, float yaw, double pitch)
-        {
-            Quaternion turn = Quaternion.Euler(-(float)(pitch * Mathf.Rad2Deg), GodotSpace.YawToUnityDeg(yaw), 0f);
-            Vector3 pivot = GodotSpace.ToUnity(feet) + Vector3.up * (PlayerCamera.CAM_HEIGHT + PlayerCamera.CAM_RAISE)
-                + turn * Vector3.right * PlayerCamera.CAM_SHOULDER;
-            view.transform.SetPositionAndRotation(pivot - turn * Vector3.forward * PlayerCamera.CAM_DIST, turn);
         }
 
         // game.gd: team_match cleared when a lobby opens or a 1 vs 1 starts; then the lobby, or the TRAINING GROUND while

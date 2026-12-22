@@ -887,6 +887,87 @@ namespace WolfArena.Game.Online.Tests
             }
         }
 
+        // The room's word of a shot comes a round trip after it: by then the player has turned and walked on, and the recoil on
+        // his view is another. The shell's marks lie round the line the room shot along: the aim and the place of the shot's
+        // own input tick, with the recoil that was left on it before the shot's own kick.
+        [Test]
+        public void AnOwnShellsMarksLieRoundTheLineOfItsOwnInputTick([Values(0.0, 0.4)] double turned)
+        {
+            const double Deg = Math.PI / 180.0;
+            const uint Shot = 2;
+            var others = new OtherColliders();
+            others.PutAside();
+            var wall = new GameObject("OnlineArenaViewTests wall") { layer = Layers.World };
+            try
+            {
+                Duo();
+                ToRoundOnesFight();
+                wall.transform.position = new Vector3(0f, 0f, 12.5f);       // its face 12 m ahead (Godot -Z)
+                wall.AddComponent<BoxCollider>().size = new Vector3(80f, 80f, 1f);
+                Physics.SyncTransforms();
+                OnlineCamera view = session.gameObject.AddComponent<OnlineCamera>();
+                view.enabled = false;
+                var eye = new GameObject("eye (test)", typeof(Camera));
+                eye.transform.SetParent(session.transform, false);
+                view.ViewCamera = controls.ViewCamera = eye.GetComponent<Camera>();
+                view.Session = session;
+                view.Controls = controls;
+
+                // a shell with 5 degrees up and 2 to the left still on the line from the shots before it
+                int sg = OnlineGuns.IndexOf("sg");
+                MatchOwnFighter own = session.Client.Own;
+                var me = new MatchSelf
+                {
+                    X = -10, Y = 0.001, FloorNy = 1, Flags = (byte)(MeFlags.Alive | MeFlags.OnFloor), Hp = 200, SinceShotS = 0.4,
+                    Hand = MatchKit.Gun, Gun = (byte)sg, GunMag = 4, GunReserve = 20, SideMag = 12, SideReserve = -1,
+                    Partner = MatchProtocol.None, RecoilPitchDeg = 5, RecoilYawDeg = 2,
+                };
+                controls.StateOverride = me;            // (the gun in hand and its cone)
+                var t = new MatchInputTick { Hand = (byte)MatchKit.Gun };
+                own.Sent(1, in t, now);
+                own.OnSnapshot(in me, 1, MatchPhase.Fight, now);
+                t.Buttons = MatchButtons.Fire;
+                own.Sent(Shot, in t, now);
+                Assert.That(own.Prediction.Mag, Is.EqualTo(3), "the shell went with that input tick");
+                // the line the room shot along (OnlineCameraTests hold this rig to the room's own), level with his eye
+                view.Show(new GVec3(-10f, 0.001f, 0f), MatchStance.Stand, 0, 0, 2 * Deg, 5 * Deg, false, OnlineGuns.Of(sg), 1f / 60);
+                Vector3 along = eye.transform.forward, from = eye.transform.position;
+                from += along * Vector3.Dot(new Vector3(-10f, 1.6f, 0f) - from, along);
+
+                // ... and what the phone shows when the room's word of it comes
+                session.Wish.Yaw = turned;
+                t.Buttons = 0;
+                t.MoveY = 127;
+                for (uint seq = Shot + 1; seq <= Shot + 10; seq++)
+                    own.Sent(seq, in t, now);
+                own.Advance(now, 1);
+                view.Step(1f / 60);
+                Assert.That(own.Z, Is.LessThan(-0.3), "he ran on");
+                Assert.That(Math.Abs(own.RecoilPitchDeg - 5), Is.GreaterThan(1), "another recoil on the view by now");
+                double cone = controls.CurrentSpread();
+                Assert.That(cone, Is.InRange(1.5, 3.5));
+                Assert.That(Vector3.Angle(((OnlineFighterView)arena.Player).AimForward, along), Is.GreaterThan(1.5 * cone), "his aim now is another line");
+                arena.TellShot(new MatchShot
+                {
+                    Tick = (uint)(Shot + session.Client.Clock.D), Shooter = 0, Weapon = (byte)sg, X = -10, Y = 1.2, Z = -12,
+                    What = ShotWhat.Map, Mine = true,
+                });
+                EffectsRunner r = Drawn();
+                Assert.That(r.NextHole, Is.EqualTo(8));
+                for (int i = 1; i < 8; i++)
+                {
+                    Vector3 at = r.HoleSlot(i).GetColumn(3);
+                    Assert.That(at.z, Is.EqualTo(12f).Within(0.05f), "on the wall");
+                    Assert.That(Vector3.Angle(at - from, along), Is.LessThan(cone + 0.1), "pellet " + i + " at " + at.ToString("F2"));
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(wall);
+                others.PutBack();
+            }
+        }
+
         // ------------------------------------------------------------------ the mode, a frame
 
         [Test]

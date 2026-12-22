@@ -338,6 +338,7 @@ namespace WolfArena.Net.Protocol.Match
         double posAt;                                   // the phone's time of pos
         long next;                                      // the next seq to give
         long lastGiven = -1;                            // the last seq given (-1: none on this socket)
+        long givenFrom;                                 // every seq from this one to the last was given
         long runStart;
         long newestSent;
         double rate = 1;
@@ -474,7 +475,17 @@ namespace WolfArena.Net.Protocol.Match
         public double StallMs => Math.Max(StallTicks / perMs, StallFrames * (frameMean + 2 * frameDev));
         /// The next seq the clock will give, and the first seq of the run it is in.
         public long NextSeq => next;
+        /// How far the picture of this frame is, at the last Advance, from the last input tick but one the clock gave to
+        /// the last (1: at the last; under 0, to -1: before the last but one): what a picture between two ticks blends by
+        /// (MatchOwnFighter), so that it moves by a frame's time in every frame (THE FRAME'S OWN TIME: Steady) and is
+        /// never past the newest tick the room will step. It never goes back (the ahead may shrink, the line may hold the
+        /// clock). 1 with no run: the newest place as it is.
+        public double Fraction { get; private set; } = 1;
         public long RunStart => runStart;
+        /// The newest seq the room has surely stepped with the tick this phone sent for it, -1 before the first. ack_seq alone
+        /// does not say it: the room steps a tick that never came, or came late, with the last one it has. A snapshot that
+        /// shows later ticks waiting and none come late does: they come in order, so all the run's before them were there.
+        public long TookSeq { get; private set; } = -1;
         /// The newest seq of an INPUT sent in this run (NoteSent), RunStart - 1 before the first.
         public long NewestSent => newestSent;
 
@@ -603,7 +614,8 @@ namespace WolfArena.Net.Protocol.Match
             pos = 0;
             posAt = 0;
             next = 0;
-            lastGiven = -1;
+            lastGiven = TookSeq = -1;
+            givenFrom = 0;
             runStart = 0;
             newestSent = -1;
             rate = 1;
@@ -619,6 +631,10 @@ namespace WolfArena.Net.Protocol.Match
             stallAt = double.NegativeInfinity;
             framed = false;
             frameAt = 0;
+            steadyRead = double.NaN;
+            steadyAt = steadyStep = steadyOff = 0;
+            steadyCount = steadyOdd = 0;
+            Fraction = 1;
             frameSamples = 0;
             frameMean = 1000.0 / tickHz;
             frameDev = 0;
@@ -969,6 +985,7 @@ namespace WolfArena.Net.Protocol.Match
                 StaleSnapshots++;
                 return;
             }
+            if (q > 0 && ack >= givenFrom && (queue & (QueueFlags.Late | QueueFlags.Early)) == 0) TookSeq = Math.Max(TookSeq, ack);
             if ((queue & QueueFlags.Late) != 0 && ack >= newestSent)
             {
                 // Behind: the room has stepped every seq the phone sent. The next seq it steps is ack + 1; an INPUT
@@ -1092,7 +1109,11 @@ namespace WolfArena.Net.Protocol.Match
             newRun = false;
             Seen(nowMs);
             Frame(nowMs);
-            if (!running) return 0;
+            if (!running)
+            {
+                Fraction = 1;
+                return 0;
+            }
             CheckHold(nowMs);
             double dt = nowMs - posAt;
             if (dt > 0)
@@ -1108,8 +1129,16 @@ namespace WolfArena.Net.Protocol.Match
                 pos = best;
                 BestLineHolds++;
             }
-            long last = (long)Math.Floor(pos + ahead + Whole);
-            if (last < next) return 0;
+            double at = pos + ahead + Whole;
+            long last = (long)Math.Floor(at);
+            double shown = at + (Steady(nowMs) - nowMs) * perMs * rate;     // the picture's own place on the clock
+            if (last < next)
+            {
+                Fraction = Math.Max(Fraction, Math.Min(shown - (next - 1), 1));
+                return 0;
+            }
+            Fraction = lastGiven >= 0 ? Math.Max(shown - last, lastGiven + Fraction - last) : shown - last;
+            Fraction = Math.Max(-1, Math.Min(Fraction, 1));
             // A frame gives at most a stall's ticks, one INPUT and the ahead (never a flood: a stall started a new run
             // already, and a run starts with at most input_batch ticks and the ahead due). A longer frame that is no
             // stall skips its oldest ticks: they would come late, and the room steps a tick that never came with the
@@ -1124,12 +1153,80 @@ namespace WolfArena.Net.Protocol.Match
             }
             firstSeq = (uint)next;
             newRun = lastGiven < 0 || next != lastGiven + 1;
+            if (newRun) givenFrom = next;
             int n = (int)(last - next + 1);
             next = last + 1;
             lastGiven = last;
             TicksGiven += n;
             return n;
         }
+
+        /// THE FRAME'S OWN TIME. The screen shows the frames evenly (vsync), but the phone reads its clock in each a little
+        /// sooner or later, a millisecond or two: a picture placed by the time as read would tremble by that much of its way
+        /// (4.6 m/s: half a centimetre a millisecond). So the time of a frame is where the frames before say it is: a frame's
+        /// length (FrameLength: what the last SteadyFrames say) on from the last, or several (frames left out), drawn by
+        /// SteadyPull of the way toward the time as read, less SteadyDev deviations, so that the ticks due by then were given;
+        /// never past the time as read. A reading farther off than SteadyFar of a frame is passed over, the third in a row
+        /// counts. The time as read before SteadyFrames, and from a pause on.
+        double Steady(double nowMs)
+        {
+            double gap = nowMs - steadyRead;
+            if (gap <= 0) return Math.Min(steadyAt - SteadyDev * steadyOff, nowMs);
+            steadyRead = nowMs;
+            if (!(gap <= FrameCeilingMs)) steadyCount = 0;
+            else steadyGaps[steadyCount++ % SteadyFrames] = gap;
+            if (steadyCount < SteadyFrames)
+            {
+                steadyStep = 0;
+                steadyOdd = 0;
+                steadyAt = nowMs;
+                return nowMs;
+            }
+            double step = FrameLength();
+            if (Math.Abs(step - steadyStep) <= SteadyOther * steadyStep) steadyStep += (step - steadyStep) * SteadyPull;
+            else steadyStep = step;             // (the screen's rate changed)
+            double p = steadyAt + steadyStep * Math.Max(1, Math.Round((nowMs - steadyAt) / steadyStep)), e = nowMs - p;
+            steadyAt = p;
+            if (Math.Abs(e) <= SteadyFar * steadyStep)
+            {
+                steadyOdd = 0;
+                steadyAt += SteadyPull * e;
+                steadyOff += (Math.Abs(e) - steadyOff) * SteadyPull / 2;
+            }
+            else if (++steadyOdd == 3)
+            {
+                steadyOdd = 0;
+                steadyAt = nowMs;
+            }
+            return Math.Min(steadyAt - SteadyDev * steadyOff, nowMs);
+        }
+
+        // The length of a frame: the last SteadyFrames gaps over the frames in them, a gap being as many as it has of the
+        // middle one's length (of a short one's, where the middle one is a frame and one left out).
+        double FrameLength()
+        {
+            for (int i = 0; i < SteadyFrames; i++)
+            {
+                double g = steadyGaps[i];
+                int k = i;
+                for (; k > 0 && steadySorted[k - 1] > g; k--) steadySorted[k] = steadySorted[k - 1];
+                steadySorted[k] = g;
+            }
+            double one = steadySorted[SteadyFrames / 2], few = steadySorted[SteadyFrames / 4], sum = 0, n = 0;
+            if (one > few * 1.35) one = few;
+            for (int i = 0; i < SteadyFrames; i++)
+            {
+                sum += steadyGaps[i];
+                n += Math.Max(1, Math.Round(steadyGaps[i] / one));
+            }
+            return sum / n;
+        }
+
+        const int SteadyFrames = 16;
+        const double SteadyPull = 0.1, SteadyFar = 0.4, SteadyOther = 0.06, SteadyDev = 2;
+        readonly double[] steadyGaps = new double[SteadyFrames], steadySorted = new double[SteadyFrames];
+        double steadyRead = double.NaN, steadyAt, steadyStep, steadyOff;
+        int steadyCount, steadyOdd;
 
         /// One more frame (Advance's call): its gap goes into the frame estimate unless it is no frame
         /// (FrameCeilingMs). The first 8 are averaged, then each moves the estimate 1/8 of the way, as the round trip's

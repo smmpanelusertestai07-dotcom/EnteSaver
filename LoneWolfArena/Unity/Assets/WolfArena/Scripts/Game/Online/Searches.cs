@@ -88,14 +88,18 @@ namespace WolfArena.Game.Online
 
         /// game.gd team_match for a seat (the online match the lobby loads, LobbyFriends._on_net_session): {size, online,
         /// mode_id}, so the scene flow opens the TeamArenaNet scene (GameScenes.ArenaScene), the 1 vs 1 too (the match
-        /// server's room plays it there; the Godot game played its phone-to-phone 1 vs 1 in the arena).
-        public static GDict SeatMatch(MatchSeat seat)
+        /// server's room plays it there; the Godot game played its phone-to-phone 1 vs 1 in the arena). `other`: a 1 vs
+        /// 1's other player's name where the lobby knows it (a challenge's, a DUEL's, a SOLO room's): "vs", for the match
+        /// card's VS <NAME> (Loading).
+        public static GDict SeatMatch(MatchSeat seat, string other = "")
         {
             int size = SizeOf(seat != null ? seat.Mode : (int)MatchMode.Solo);
             var tm = new GDict();
             tm["size"] = (long)size;
             tm["online"] = true;
             tm["mode_id"] = size >= 4 ? "squad" : size == 2 ? "duo" : "solo";
+            if (size == 1 && !string.IsNullOrEmpty(other))
+                tm["vs"] = other;
             return tm;
         }
 
@@ -107,7 +111,8 @@ namespace WolfArena.Game.Online
 
         /// What a search that ended on `err` says (not "version": UPDATE NEEDED; not "banned": BannedText): no answer
         /// SERVER NOT REACHABLE, no match host NOT AVAILABLE RIGHT NOW, the matchmaker full SERVER IS FULL, a room of the
-        /// other game OTHER_APP_TEXT, the rest as the server's errors read (ServerApi.ErrText).
+        /// other game OTHER_APP_TEXT, "nobody" (403: DUEL CHALLENGES FROM is NOBODY, as MatchMeeting said it) QUICK MATCH's own
+        /// words for it, the rest as the server's errors read (ServerApi.ErrText).
         public static string FailText(string err)
         {
             switch (err)
@@ -120,6 +125,8 @@ namespace WolfArena.Game.Online
                     return ServerApi.CLOSED_TEXT;
                 case "full":
                     return ServerApi.ERR_TEXT["server_full"];
+                case "nobody":
+                    return QuickSearch.NOBODY_TEXT;
                 default:
                     return ServerApi.ErrText(err);
             }
@@ -188,6 +195,8 @@ namespace WolfArena.Game.Online
         public bool Searching { get; private set; }
         /// elapsed: the seconds searched (the search tab shows them).
         public double Elapsed { get; private set; }
+        /// The search waits for this player's answer to a friend's challenge or invite (AnswerWaiting).
+        public bool Held { get; private set; }
 
         /// A seat came: the lobby loads the match (the seat is kept: nothing is left on the server).
         public event Action<QuickSearch> Found;
@@ -206,6 +215,7 @@ namespace WolfArena.Game.Online
             if (Searching)
                 return "";
             Searching = true;
+            Held = false;
             Elapsed = 0.0;
             Search.Quick((int)MatchMode.Solo, MatchProtocol.Proto, MatchProtocol.Numbers, null, Searches.Outfit(game));
             return "";
@@ -217,9 +227,25 @@ namespace WolfArena.Game.Online
         /// stop: out of the match server's queue ({leave: true}).
         public void Stop()
         {
-            if (Searching)
+            if (Searching && !Held)
                 Search.Leave();
             Searching = false;
+            Held = false;
+        }
+
+        /// _on_seeker's "cloud.waiting_for() != "" or cloud.answer_waiting()": while a friend's challenge or a group invite
+        /// waits for an answer nobody is paired with this phone. The match server pairs here, so the search leaves its queue
+        /// meanwhile and asks again (a new q) once the answer is given or the invite is gone; the search tab and its time go
+        /// on, CANCEL ends it as ever.
+        public void AnswerWaiting(bool waiting)
+        {
+            if (!Searching || waiting == Held)
+                return;
+            Held = waiting;
+            if (waiting)
+                Search.Leave();
+            else
+                Search.Start(Search.Fields);
         }
 
         /// _exit_tree: the lobby went, a search still running stops.
@@ -240,7 +266,7 @@ namespace WolfArena.Game.Online
 
         /// status_line: CONNECTING... while the match server has not answered the search, else "" (the tab's estimate
         /// / STILL SEARCHING...).
-        public string StatusLine() => Searching && Searches.Connecting(Search) ? CONNECTING : "";
+        public string StatusLine() => Searching && !Held && Searches.Connecting(Search) ? CONNECTING : "";
 
         void OnSeated(MatchSeat seat)
         {

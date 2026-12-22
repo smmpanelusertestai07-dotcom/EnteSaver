@@ -59,20 +59,20 @@ scripts/arena.gd	_end_round	PORTED	Game/Arena/Arena.Round.cs:240
 scripts/arena.gd	_final_result	PORTED	Game/Arena/Arena.Round.cs:436
 scripts/arena.gd	_follow_host_clock	PORTED	Game/Arena/Arena.Net.cs:976
 scripts/arena.gd	_max_remote_hit	PORTED	Core.Rules/Net/DuelNet.cs:75
-scripts/arena.gd	_nav_ready	PART	Game/Arena/Arena.cs:959
+scripts/arena.gd	_nav_ready	PORTED	Game/Arena/Arena.cs:941
 scripts/arena.gd	_net_rate_ok	PORTED	Core.Rules/Net/DuelNet.cs:187
 scripts/arena.gd	_net_vec	PORTED	Core.Rules/Net/DuelNet.cs:37
 scripts/arena.gd	_net_wall_at	PART	Game/Arena/Arena.Net.cs:416
 scripts/arena.gd	_next_round	PORTED	Game/Arena/Arena.Round.cs:346
 scripts/arena.gd	_on_fighter_died	PORTED	Game/Arena/Arena.Round.cs:155
 scripts/arena.gd	_on_nav_map_changed	SKIP	Game/Arena/Arena.cs:959
-scripts/arena.gd	_ready	PART	App/Scenes/TeamArenaNetEntry.cs:62
+scripts/arena.gd	_ready	PORTED	Game/Arena/Arena.cs:277; Game/Arena/ArenaSetup.cs:57; Game/Online/OnlineArenaView.cs:318
 scripts/arena.gd	_refill_practice_ammo	PORTED	Game/Arena/Arena.cs:636
 scripts/arena.gd	_rejoined_quietly	PORTED	Game/Arena/Arena.Net.cs:679
 scripts/arena.gd	_remote_arms	PORTED	Game/Arena/Arena.Net.cs:749
 scripts/arena.gd	_remote_hit_allowed	PORTED	Game/Arena/Arena.Net.cs:764
 scripts/arena.gd	_remote_shot_allowed	PORTED	Game/Arena/Arena.Net.cs:771
-scripts/arena.gd	_render_minimap	PART	Game/Online/OnlineArenaView.cs:1975
+scripts/arena.gd	_render_minimap	PORTED	Game/Arena/ArenaMinimap.cs:31; Game/Online/OnlineArenaView.cs:2134
 scripts/arena.gd	_resume_from_note	PORTED	Game/Arena/Arena.Net.cs:689
 scripts/arena.gd	_resume_into	PORTED	Game/Arena/Arena.Net.cs:626
 scripts/arena.gd	_rules_to_fighters	PORTED	Game/Arena/Arena.Net.cs:814
@@ -81,7 +81,7 @@ scripts/arena.gd	_spawn_fighters	PORTED	Game/Arena/Arena.cs:408
 scripts/arena.gd	_update_zone_mesh	PORTED	Game/Arena/Arena.cs:493
 scripts/arena.gd	ahead_trip	NOT	-
 scripts/arena.gd	ahead_trip_for	NOT	-
-scripts/arena.gd	apply_graphics	PART	Game/Arena/Arena.cs:1084
+scripts/arena.gd	apply_graphics	PART	Game/Arena/ArenaSetup.cs:109; Game/World/MapLook.cs:17
 scripts/arena.gd	close_pause	PORTED	Game/Arena/Arena.Round.cs:529
 scripts/arena.gd	dummy_spot	PORTED	Game/Arena/Arena.cs:886
 scripts/arena.gd	is_enemy	PORTED	Game/Arena/Arena.Senses.cs:160
@@ -95,7 +95,7 @@ scripts/arena.gd	preselected_pick	PORTED	Game/Arena/Arena.cs:1226
 scripts/arena.gd	results_delay	PORTED	Game/Arena/Arena.Round.cs:123
 scripts/arena.gd	round_time	PORTED	Game/Arena/Arena.cs:735
 scripts/arena.gd	scoreboard_rows	PORTED	Game/Arena/Arena.Round.cs:374
-scripts/arena.gd	shake_camera	PART	Game/Fighters/Player.Items.cs:192
+scripts/arena.gd	shake_camera	PORTED	Game/Fighters/Player.Items.cs:197; Game/Online/OnlineCamera.cs:207
 scripts/arena.gd	spawn_cap	PORTED	Game/Arena/Arena.Net.cs:801
 scripts/arena.gd	stage2_time	PORTED	Game/Arena/Arena.cs:732
 scripts/arena.gd	zone_final_for	PORTED	Game/Arena/Arena.cs:762
@@ -202,8 +202,8 @@ scripts/cloud.gd	_direct_end	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
 scripts/cloud.gd	_enter_room	PORTED	Net.Protocol/Cloud/Cloud.QuickMatch.cs:393
 scripts/cloud.gd	_group_create	PORTED	Net.Protocol/Cloud/Cloud.Groups.cs:165
 scripts/cloud.gd	_group_drop	PORTED	Net.Protocol/Cloud/Cloud.Groups.cs:527
-scripts/cloud.gd	_group_launch	PART	Net.Protocol/Cloud/Cloud.Groups.cs:970
-scripts/cloud.gd	_group_launch_with	PART	Net.Protocol/Cloud/Cloud.Groups.cs:978
+scripts/cloud.gd	_group_launch	PORTED	Net.Protocol/Cloud/Cloud.Groups.cs:973; Net.Protocol/Cloud/Cloud.MatchCodes.cs:187; UI/Screens/Search/LobbyOnline.Codes.cs:192
+scripts/cloud.gd	_group_launch_with	PORTED	Net.Protocol/Cloud/Cloud.Groups.cs:981; Net.Protocol/Cloud/Cloud.MatchCodes.cs:187
 scripts/cloud.gd	_group_seq0	PORTED	Net.Protocol/Cloud/Cloud.Groups.cs:162
 scripts/cloud.gd	_gv_tag	PORTED	Net.Protocol/Cloud/Cloud.GroupVoice.cs:626
 scripts/cloud.gd	_gvk_pk	PORTED	Net.Protocol/Cloud/Cloud.GroupVoice.cs:525
@@ -236,14 +236,14 @@ scripts/cloud.gd	_multi_member_left	SKIP	Net.Protocol/Cloud/Cloud.MatchTalk.cs:1
 scripts/cloud.gd	_multi_reset	PORTED	Net.Protocol/Cloud/Cloud.MatchTalk.cs:277
 scripts/cloud.gd	_multi_start	PORTED	Net.Protocol/Cloud/Cloud.MatchTalk.cs:134
 scripts/cloud.gd	_notification	PORTED	Net.Protocol/Cloud/Cloud.Connection.cs:489
-scripts/cloud.gd	_numbers_member	SKIP	Game/Online/OnlineEnd.cs:225
+scripts/cloud.gd	_numbers_member	PORTED	Net.Protocol/Cloud/Cloud.MatchCodes.cs:363; UI/Screens/Search/RoomTickets.cs:152
 scripts/cloud.gd	_on_bye	PORTED	Net.Protocol/Cloud/Cloud.Lobby.cs:282
 scripts/cloud.gd	_on_gjoin	PORTED	Net.Protocol/Cloud/Cloud.Groups.cs:730
 scripts/cloud.gd	_on_gmatch	SKIP	Net.Protocol/Cloud/Cloud.Lobby.cs:699
 scripts/cloud.gd	_on_group	PORTED	Net.Protocol/Cloud/Cloud.Groups.cs:552
 scripts/cloud.gd	_on_gseek	SKIP	Net.Protocol/Cloud/Cloud.Lobby.cs:696
 scripts/cloud.gd	_on_gslot	PORTED	Net.Protocol/Cloud/Cloud.Groups.cs:715
-scripts/cloud.gd	_on_gstart	PART	Net.Protocol/Cloud/Cloud.Groups.cs:1001
+scripts/cloud.gd	_on_gstart	PORTED	Net.Protocol/Cloud/Cloud.Groups.cs:1004; Net.Protocol/Cloud/Cloud.MatchCodes.cs:330
 scripts/cloud.gd	_on_multi_state	SKIP	Net.Protocol/Cloud/Cloud.MatchTalk.cs:14
 scripts/cloud.gd	_on_multi_voice	PORTED	Net.Protocol/Cloud/Cloud.MatchTalk.cs:645
 scripts/cloud.gd	_on_publish	PORTED	Net.Protocol/Cloud/Cloud.Mqtt.cs:580
@@ -347,7 +347,7 @@ scripts/cloud.gd	mk_text	PORTED	Net.Protocol/Cloud/Cloud.MatchTalk.cs:686
 scripts/cloud.gd	multi_from_file	PORTED	Net.Protocol/Cloud/Cloud.SessionFile.cs:142
 scripts/cloud.gd	my_card	PORTED	Net.Protocol/Cloud/Cloud.Cards.cs:82
 scripts/cloud.gd	my_look	PORTED	Net.Protocol/Cloud/Cloud.Groups.cs:454
-scripts/cloud.gd	numbers_clash	PART	Net.Protocol/Cloud/Cloud.MatchRoom.cs:22
+scripts/cloud.gd	numbers_clash	PORTED	Net.Protocol/Cloud/Cloud.MatchCodes.cs:86; UI/Screens/Search/LobbyOnline.Codes.cs:148
 scripts/cloud.gd	paid_match	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
 scripts/cloud.gd	pair_up	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
 scripts/cloud.gd	pairs	SKIP	Net.Protocol/Cloud/Cloud.MatchRoom.cs:1
@@ -365,7 +365,7 @@ scripts/cloud.gd	room_held	PORTED	Net.Protocol/Cloud/Cloud.Rooms.cs:473
 scripts/cloud.gd	room_keep	PORTED	Net.Protocol/Cloud/Cloud.Rooms.cs:370
 scripts/cloud.gd	room_looks	PORTED	Net.Protocol/Cloud/Cloud.Groups.cs:488
 scripts/cloud.gd	room_resume	PORTED	Net.Protocol/Cloud/Cloud.Rooms.cs:430
-scripts/cloud.gd	room_start	PART	Net.Protocol/Cloud/Cloud.Rooms.cs:311
+scripts/cloud.gd	room_start	PORTED	Net.Protocol/Cloud/Cloud.Rooms.cs:311; UI/Screens/Search/RoomTickets.cs:398
 scripts/cloud.gd	room_started_code	PORTED	Net.Protocol/Cloud/Cloud.Rooms.cs:1064
 scripts/cloud.gd	room_waiting_host	PORTED	Net.Protocol/Cloud/Cloud.Rooms.cs:468
 scripts/cloud.gd	room_yes	PORTED	Net.Protocol/Cloud/Cloud.Rooms.cs:1006
@@ -377,7 +377,7 @@ scripts/cloud.gd	seek_text	SKIP	Net.Protocol/Cloud/Cloud.QuickMatch.cs:8
 scripts/cloud.gd	send_chat	PART	Core.Rules/Net/TalkReach.cs:25
 scripts/cloud.gd	send_seek	SKIP	Net.Protocol/Cloud/Cloud.QuickMatch.cs:8
 scripts/cloud.gd	start_directory	PORTED	Net.Protocol/Cloud/Cloud.Cards.cs:46
-scripts/cloud.gd	start_room_match	PART	Net.Protocol/Cloud/Cloud.Rooms.cs:348
+scripts/cloud.gd	start_room_match	PORTED	Net.Protocol/Cloud/Cloud.Rooms.cs:350; Net.Protocol/Cloud/Cloud.MatchCodes.cs:383
 scripts/cloud.gd	start_rooms	PORTED	Net.Protocol/Cloud/Cloud.Rooms.cs:52
 scripts/cloud.gd	stop_lobby	PORTED	Net.Protocol/Cloud/Cloud.Connection.cs:112
 scripts/cloud.gd	team_from_byte	PORTED	Net.Protocol/Cloud/Cloud.Teams.cs:81
@@ -414,10 +414,10 @@ scripts/device_restore.gd	sum_of	PORTED	Server/DeviceRestore.cs:346
 scripts/device_restore.gd	take_copy	PORTED	Server/DeviceRestore.Run.cs:326
 scripts/effects.gd	_free_after	PORTED	Game/Effects/EffectsRunner.cs:124
 scripts/effects.gd	_mat	PORTED	Game/Effects/Effects.cs:123
-scripts/effects.gd	configure	PART	Game/Effects/Effects.cs:113
+scripts/effects.gd	configure	PORTED	Game/Effects/Effects.cs:113; Game/Arena/ArenaSetup.cs:136
 scripts/effects.gd	eliminated	PORTED	Game/Effects/Effects.cs:850
 scripts/effects.gd	explosion	PORTED	Game/Effects/Effects.cs:887
-scripts/effects.gd	hit_spark	PART	Game/Effects/Effects.cs:695
+scripts/effects.gd	hit_spark	PORTED	Game/Effects/Effects.cs:700; Game/Online/OnlineArenaView.cs:1027
 scripts/effects.gd	hit_splash	PORTED	Game/Effects/Effects.cs:714
 scripts/effects.gd	impact	PORTED	Game/Effects/Effects.cs:405
 scripts/effects.gd	load_textures	PORTED	Game/Effects/Effects.cs:278
@@ -438,16 +438,16 @@ scripts/fighter.gd	_keep_out_of_room	PORTED	Core.Rules/Motion/FighterBodies.cs:7
 scripts/fighter.gd	_keep_side	PORTED	Core.Rules/Motion/FighterBodies.cs:334
 scripts/fighter.gd	_lie_facing	PORTED	Core.Rules/Motion/FighterBodies.cs:753
 scripts/fighter.gd	_map_depth	PORTED	Core.Rules/Motion/FighterBodies.cs:413
-scripts/fighter.gd	_on_reload_done	PART	Game/Fighters/FighterBase.cs:451
+scripts/fighter.gd	_on_reload_done	PORTED	Game/Fighters/FighterBase.cs:451; Game/Online/OnlineOwnSounds.cs:52
 scripts/fighter.gd	_other_bodies	PORTED	Core.Rules/Motion/FighterBodies.cs:229
 scripts/fighter.gd	_placed_by_net	PORTED	Core.Rules/Motion/BodyRoster.cs:209
 scripts/fighter.gd	_probe_shape	PORTED	Core.Rules/Motion/MotionWorld.cs:199
-scripts/fighter.gd	_process	PART	Game/Online/OnlineFighters.cs:501
+scripts/fighter.gd	_process	PART	Game/Online/OnlineFighters.cs:309
 scripts/fighter.gd	_put_back	PORTED	Core.Rules/Motion/FighterBodies.cs:684
 scripts/fighter.gd	_set_model_aim	PORTED	Game/Fighters/Player.cs:287
 scripts/fighter.gd	_stop_heal_sound	PORTED	Game/Fighters/FighterBase.cs:653
 scripts/fighter.gd	_turn_prone	PORTED	Core.Rules/Motion/FighterBodies.cs:849
-scripts/fighter.gd	_update_heal	PART	Game/Fighters/FighterBase.cs:661
+scripts/fighter.gd	_update_heal	PORTED	Game/Fighters/FighterBase.cs:661; Game/Online/OnlineOwnSounds.cs:52
 scripts/fighter.gd	_update_hitboxes	PORTED	Game/Fighters/FighterBase.cs:959
 scripts/fighter.gd	_wall_along	PORTED	Core.Rules/Motion/ShieldWallBoxes.cs:42
 scripts/fighter.gd	_way_clear	PORTED	Core.Rules/Motion/FighterBodies.cs:424
@@ -461,19 +461,19 @@ scripts/fighter.gd	horizontal_speed	PORTED	Core.Rules/Combat/FighterRules.cs:147
 scripts/fighter.gd	land_hits	SKIP	-
 scripts/fighter.gd	net_arms	PORTED	Game/Fighters/FighterBase.Net.cs:33
 scripts/fighter.gd	new_tally	PORTED	Game/Fighters/FighterBase.cs:41
-scripts/fighter.gd	perform_shot	PART	Game/Fighters/FighterBase.cs:1136
+scripts/fighter.gd	perform_shot	PORTED	Game/Fighters/FighterBase.cs:1136; Game/Online/OnlineArenaView.cs:1027; Game/Online/OnlineArenaView.cs:1077
 scripts/fighter.gd	prone_basis	PORTED	Core.Rules/Motion/FighterBodies.cs:79
 scripts/fighter.gd	room_depth	PORTED	Core.Rules/Motion/FighterBodies.cs:405
 scripts/fighter.gd	set_crouch	PORTED	Game/Fighters/Bot.Brain.cs:662
 scripts/fighter.gd	setup_fighter	PORTED	Game/Fighters/FighterBase.cs:186
 scripts/fighter.gd	sidearm	PORTED	Game/Fighters/FighterBase.cs:224
 scripts/fighter.gd	stance_plan	PORTED	Core.Rules/Motion/FighterBodies.cs:764
-scripts/fighter.gd	stance_refused	PART	Game/Online/MatchControls.cs:554
-scripts/fighter.gd	start_heal	PART	Game/Fighters/FighterBase.cs:609
-scripts/fighter.gd	start_reload	PART	Game/Fighters/FighterBase.cs:438
-scripts/fighter.gd	take_damage	PART	Game/Fighters/FighterBase.cs:500; Game/Online/OnlineArenaView.cs:1115
+scripts/fighter.gd	stance_refused	PORTED	Game/Fighters/FighterBase.cs:309; Game/Online/MatchControls.cs:286; UI.Hud/HUD.Hits.cs:107
+scripts/fighter.gd	start_heal	PORTED	Game/Fighters/FighterBase.cs:609; Game/Online/OnlineOwnSounds.cs:52
+scripts/fighter.gd	start_reload	PORTED	Game/Fighters/FighterBase.cs:438; Game/Online/OnlineOwnSounds.cs:52
+scripts/fighter.gd	take_damage	PORTED	Game/Fighters/FighterBase.cs:483; Game/Online/OnlineArenaView.cs:1270
 scripts/fighter.gd	whiz_point	PORTED	Core.Rules/Combat/FighterRules.cs:171
-scripts/grenade.gd	_ready	PART	Game/Fighters/Grenade.cs:236; Game/Online/MatchSession.cs:235
+scripts/grenade.gd	_ready	PART	Game/Fighters/Grenade.cs:237; Game/Online/MatchSession.cs:310; Game/Online/OnlineFragSounds.cs:39
 scripts/gun_hold_ik.gd	_process_modification_with_delta	PORTED	Game/Fighters/CharacterModel.Hands.cs:345
 scripts/gun_hold_ik.gd	_reach	PORTED	Game/Fighters/CharacterModel.Hands.cs:406
 scripts/gun_hold_ik.gd	_turn	PORTED	Game/Fighters/CharacterModel.Hands.cs:435
@@ -516,7 +516,7 @@ scripts/hud.gd	_fist_tile	PORTED	UI.Hud/HUD.Draw.cs:783
 scripts/hud.gd	_fit_fs	PORTED	UI.Hud/HUD.Bands.cs:319
 scripts/hud.gd	_glyph	PORTED	UI.Hud/HUD.Draw.cs:328
 scripts/hud.gd	_joy_radius	PORTED	UI.Hud/HUD.Touch.cs:409
-scripts/hud.gd	_last_round	PART	UI.Hud/HUD.cs:614
+scripts/hud.gd	_last_round	PORTED	UI.Hud/HUD.cs:614; Game/Arena/Arena.cs:785; Game/Online/OnlineArenaView.cs:889
 scripts/hud.gd	_make_lens_texture	PORTED	UI.Hud/HUD.Info.cs:140
 scripts/hud.gd	_no_room	PORTED	UI.Hud/HUD.Touch.cs:454
 scripts/hud.gd	_on_hit_landed	PORTED	UI.Hud/HUD.Hits.cs:134
@@ -646,7 +646,7 @@ scripts/hud_team.gd	bar_rect	PORTED	UI.Hud/HudTeam.cs:878
 scripts/hud_team.gd	blocked_rects	PORTED	UI.Hud/HudTeam.cs:362
 scripts/hud_team.gd	edge_point	PORTED	UI.Hud/HudTeam.cs:301
 scripts/hud_team.gd	free_spot	PORTED	UI.Hud/HudTeam.cs:325
-scripts/hud_team.gd	leader	PART	Game/Online/OnlineTeamView.cs:103
+scripts/hud_team.gd	leader	PORTED	UI.Hud/HudTeam.cs:178; Game/Online/OnlineTeamView.cs:106
 scripts/hud_team.gd	next_shown	PORTED	UI.Hud/HudTeam.cs:528
 scripts/hud_team.gd	revive_center	PORTED	UI.Hud/HudTeam.cs:478
 scripts/hud_team.gd	revive_radius	PORTED	UI.Hud/HudTeam.cs:505
@@ -685,7 +685,7 @@ scripts/lan.gd	shared_caps	NOT	-
 scripts/lan.gd	version_text	NOT	-
 scripts/loading.gd	_build_boot	PORTED	UI/Screens/Loading/Loading.cs:382
 scripts/loading.gd	_build_line	PORTED	UI/Screens/Loading/Loading.cs:542
-scripts/loading.gd	_build_match	PART	UI/Screens/Loading/Loading.cs:430
+scripts/loading.gd	_build_match	PART	UI/Screens/Loading/Loading.cs:430; Game/Online/Searches.cs:94
 scripts/loading.gd	_callout	PORTED	UI/Screens/Loading/Loading.cs:964
 scripts/loading.gd	_content_layer	PORTED	UI/Screens/Loading/Loading.cs:395
 scripts/loading.gd	_finish_boot	PORTED	UI/Screens/Loading/Loading.cs:850
@@ -724,7 +724,7 @@ scripts/lobby.gd	_build_top_bar	PORTED	UI/Screens/Lobby/Lobby.Bars.cs:42
 scripts/lobby.gd	_build_ui	PORTED	UI/Screens/Lobby/Lobby.cs:167; UI/Screens/Social/SocialLobby.cs:83
 scripts/lobby.gd	_close_wardrobe	PORTED	UI/Screens/Lobby/Lobby.cs:922
 scripts/lobby.gd	_dress_stage	PORTED	App/Scenes/LobbyStage.Wardrobe.cs:169
-scripts/lobby.gd	_input	PART	UI/Screens/Lobby/Lobby.cs:1021; UI/Screens/Wardrobe/HeroDrag.cs:42
+scripts/lobby.gd	_input	PORTED	UI/Screens/Lobby/Lobby.cs:1024; UI/Screens/Wardrobe/HeroDrag.cs:42
 scripts/lobby.gd	_main_view	PORTED	App/Scenes/LobbyStage.Wardrobe.cs:64; Core.Rules/LineupRules.cs:179
 scripts/lobby.gd	_mark_start	PORTED	UI/Screens/Lobby/Lobby.cs:162
 scripts/lobby.gd	_move_camera	PORTED	App/Scenes/LobbyStage.Wardrobe.cs:91
@@ -732,7 +732,7 @@ scripts/lobby.gd	_on_add	PORTED	UI/Screens/Lobby/Lobby.Chat.cs:239; Core.Rules/L
 scripts/lobby.gd	_on_viewport_resized	PORTED	App/Scenes/LobbyStage.Wardrobe.cs:123; App/Scenes/LobbyEntry.cs:86
 scripts/lobby.gd	_ward_view	PORTED	App/Scenes/LobbyStage.Wardrobe.cs:74
 scripts/lobby.gd	add_invites	PORTED	UI/Screens/Lobby/Lobby.Chat.cs:269
-scripts/lobby.gd	close_layers	PART	UI/Screens/Lobby/Lobby.cs:916
+scripts/lobby.gd	close_layers	PORTED	UI/Screens/Lobby/Lobby.cs:917
 scripts/lobby.gd	draw_mode_art	PORTED	UI/Screens/Lobby/Lobby.cs:496
 scripts/lobby.gd	face_light	PART	App/Scenes/LobbyStage.cs:693
 scripts/lobby.gd	fill_needed	PORTED	UI/Screens/Lobby/LobbyRules.cs:90
@@ -741,7 +741,7 @@ scripts/lobby.gd	invite_for_duel	PORTED	UI/Screens/Lobby/Lobby.cs:633; UI/Screen
 scripts/lobby.gd	load_match	PART	UI/Screens/Lobby/Lobby.cs:697; Server/ServerApi.Paid.cs:325
 scripts/lobby.gd	member_slots	PORTED	Core.Rules/LineupRules.cs:139
 scripts/lobby.gd	open_room_page	PORTED	UI/Screens/Lobby/Lobby.cs:908
-scripts/lobby.gd	start_practice	PART	UI/Screens/Lobby/Lobby.cs:654; UI/Screens/Search/LobbyOnline.cs:343
+scripts/lobby.gd	start_practice	PORTED	UI/Screens/Lobby/Lobby.cs:654; UI/Screens/Search/LobbyOnline.cs:343
 scripts/lobby_aura.gd	_make_embers	PORTED	Game/World/LobbyAura.cs:305
 scripts/lobby_aura.gd	_make_foot_glow	PORTED	Game/World/LobbyAura.cs:271
 scripts/lobby_aura.gd	_on_clip	PORTED	Game/World/LobbyAura.cs:403
@@ -839,11 +839,11 @@ scripts/lobby_friends.gd	_on_net_ended	PORTED	App/NetarenaHooks.cs:520; UI/Scree
 scripts/lobby_friends.gd	_on_net_invite_cancelled	PORTED	UI/Screens/Social/SocialFriends.cs:795
 scripts/lobby_friends.gd	_on_net_invite_failed	PORTED	UI/Screens/Social/SocialFriends.cs:803
 scripts/lobby_friends.gd	_on_net_invited	PORTED	UI/Screens/Social/SocialFriends.cs:584
-scripts/lobby_friends.gd	_on_net_session	PART	UI/Screens/Search/LobbyOnline.cs:633; UI/Screens/Search/RoomTickets.cs:482
+scripts/lobby_friends.gd	_on_net_session	PORTED	UI/Screens/Search/LobbyOnline.cs:637; UI/Screens/Search/RoomTickets.cs:512; UI/Screens/Search/LobbyOnline.Codes.cs:81
 scripts/lobby_friends.gd	_on_open_changed	PORTED	UI/Screens/Rooms/RoomsScreen.cs:82
 scripts/lobby_friends.gd	_on_room_group_changed	PORTED	UI/Screens/Rooms/RoomsHost.cs:204
 scripts/lobby_friends.gd	_on_rooms_changed	PORTED	UI/Screens/Rooms/RoomsScreen.cs:80; UI/Screens/Rooms/RoomsHost.cs:199
-scripts/lobby_friends.gd	_other_version	PART	Net.Protocol/Cloud/Cloud.MatchRoom.cs:57; Server/RoomTexts.cs:355
+scripts/lobby_friends.gd	_other_version	PART	UI/Screens/Search/LobbyOnline.Codes.cs:148
 scripts/lobby_friends.gd	_paid_form_open	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:336
 scripts/lobby_friends.gd	_player_row	PORTED	UI/Screens/Social/SocialFriends.cs:280
 scripts/lobby_friends.gd	_refresh_friends	PART	UI/Screens/Social/SocialFriends.cs:193; UI/Screens/Rooms/RoomsScreen.List.cs:210; UI/Screens/Rooms/RoomsScreen.Room.cs:330
@@ -1082,7 +1082,7 @@ scripts/net_group.gd	pack_roster	PORTED	Net.Protocol/Group/NetGroup.cs:294
 scripts/net_group.gd	pick_units	PORTED	Net.Protocol/Group/NetGroup.cs:368
 scripts/net_group.gd	roster_from	PORTED	Net.Protocol/Group/NetGroup.cs:307
 scripts/net_group.gd	unit_from	PORTED	Net.Protocol/Group/NetGroup.cs:411
-scripts/net_match.gd	_on_seeker	PART	UI/Screens/Search/LobbyOnline.cs:526
+scripts/net_match.gd	_on_seeker	PART	UI/Screens/Search/LobbyOnline.cs:543; Server/MatchMeeting.cs:31
 scripts/net_match.gd	_saw	SKIP	Server/MatchSearch.cs:1
 scripts/net_match.gd	open	PORTED	UI/Screens/Search/LobbyOnline.cs:173
 scripts/net_match.gd	skip_ms	SKIP	Server/MatchSearch.cs:1
@@ -1123,34 +1123,34 @@ scripts/pause_menu.gd	_quit_now	PORTED	UI/Screens/Pause/PauseMenu.cs:166
 scripts/pause_menu.gd	_quit_text	PORTED	UI/Screens/Pause/PauseMenu.cs:130
 scripts/pause_menu.gd	_restore_match_hud	PORTED	UI/Screens/Pause/PauseMenu.HudEditor.cs:101
 scripts/pause_menu.gd	quit_question	PORTED	UI/Screens/Pause/PauseMenu.cs:83
-scripts/perf_governor.gd	_process	PART	Game/World/PerfGovernor.cs:162
+scripts/perf_governor.gd	_process	PORTED	Game/World/PerfGovernor.cs:173; Game/Arena/ArenaSetup.cs:131
 scripts/perf_governor.gd	_set_scale	PORTED	Game/World/PerfGovernor.cs:278
 scripts/perf_governor.gd	attach	PORTED	Game/World/PerfGovernor.cs:121
 scripts/perf_governor.gd	device_level	PORTED	Game/World/PerfGovernor.cs:415
 scripts/perf_governor.gd	gpu_tier	PORTED	Game/World/PerfGovernor.cs:442
 scripts/perf_governor.gd	refine_level	PORTED	Game/World/PerfGovernor.cs:375
-scripts/player.gd	_apply_recoil	PART	Core.Rules/Combat/PlayerRecoil.cs:64
+scripts/player.gd	_apply_recoil	PORTED	Core.Rules/Combat/PlayerRecoil.cs:64; Net.Protocol/Match/MatchPrediction.cs:719; Game/Online/MatchControls.cs:374
 scripts/player.gd	_assist_active	PORTED	Game/Fighters/Player.Assist.cs:76
 scripts/player.gd	_build_camera	PORTED	Game/Fighters/PlayerCamera.cs:86
 scripts/player.gd	_climb_top	PORTED	Core.Rules/Combat/AimAssist.cs:122
 scripts/player.gd	_column_yaw	PORTED	Core.Rules/Combat/AimAssist.cs:65
 scripts/player.gd	_fire_once	PORTED	Game/Fighters/Player.cs:981
 scripts/player.gd	_keyboard_fallback	PORTED	Game/Arena/TempTouchDriver.cs:243
-scripts/player.gd	_process	PART	App/Scenes/TeamArenaNetEntry.cs:157
+scripts/player.gd	_process	PORTED	Game/Fighters/Player.cs:318; Game/Fighters/PlayerCamera.cs:188; Game/Online/OnlineCamera.cs:125; Game/Online/OnlineTeamView.cs:316
 scripts/player.gd	_rest_lift	PORTED	Game/Fighters/Player.Assist.cs:92
 scripts/player.gd	_shot_ray	PORTED	Game/Fighters/Player.cs:1209
 scripts/player.gd	_slowed_pitch	PORTED	Core.Rules/Combat/AimAssist.cs:79
-scripts/player.gd	_sweep	PART	Game/Fighters/PlayerCamera.cs:275
+scripts/player.gd	_sweep	PORTED	Game/Fighters/PlayerCamera.cs:302; Game/Fighters/PlayerCamera.cs:325
 scripts/player.gd	_sync_aim_rig	PORTED	Game/Fighters/Player.cs:1219
 scripts/player.gd	_try_fire	PORTED	Game/Fighters/Player.cs:1144
-scripts/player.gd	_update_fade	PORTED	Game/Fighters/PlayerCamera.cs:261
-scripts/player.gd	_update_item_preview	PART	Game/Fighters/Player.Items.cs:164
+scripts/player.gd	_update_fade	PORTED	Game/Fighters/PlayerCamera.cs:288; Game/Online/OnlineFighters.cs:234
+scripts/player.gd	_update_item_preview	PORTED	Game/Fighters/Player.Items.cs:164; Game/Online/OnlineWallGhost.cs:29
 scripts/player.gd	_use_ready_item	PORTED	Game/Fighters/Player.Items.cs:109
-scripts/player.gd	add_shake	PART	Game/Fighters/Player.Items.cs:201
-scripts/player.gd	air_look_allowed	PART	Game/Fighters/Player.cs:678
+scripts/player.gd	add_shake	PORTED	Game/Fighters/Player.Items.cs:201; Game/Online/OnlineCamera.cs:188
+scripts/player.gd	air_look_allowed	PORTED	Game/Fighters/Player.cs:691; Game/Online/MatchControls.cs:854
 scripts/player.gd	assist_allowed	PORTED	Core.Rules/Combat/AimAssist.cs:59
 scripts/player.gd	die	PORTED	Game/Fighters/Player.cs:1086
-scripts/player.gd	drawn_position	PART	Net.Protocol/Match/MatchOwnFighter.cs:223
+scripts/player.gd	drawn_position	PORTED	Game/Fighters/Player.cs:369; Net.Protocol/Match/MatchOwnFighter.cs:334
 scripts/player.gd	look_deg_per_px	PORTED	Game/Fighters/Player.cs:601
 scripts/player.gd	look_travel	PORTED	Game/Fighters/Player.cs:620
 scripts/player.gd	run_turn	PORTED	Game/Fighters/Player.cs:440
@@ -1305,7 +1305,7 @@ scripts/room_page.gd	rule_grid	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:231
 scripts/room_page.gd	shut	PORTED	UI/Screens/Rooms/RoomsScreen.cs:249
 scripts/room_page.gd	start_back	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:481
 scripts/room_page.gd	start_coins_text	PORTED	Server/RoomTexts.cs:730
-scripts/room_page.gd	start_free_room	NOT	UI/Screens/Search/RoomTickets.cs:20
+scripts/room_page.gd	start_free_room	PORTED	UI/Screens/Rooms/RoomsFlow.cs:403; UI/Screens/Search/RoomTickets.cs:398; UI/Screens/Search/LobbyOnline.Codes.cs:192
 scripts/room_page.gd	start_paid	PART	UI/Screens/Rooms/RoomsFlow.cs:399
 scripts/room_page.gd	tell	PORTED	UI/Screens/Rooms/RoomsScreen.cs:293
 scripts/room_rules.gd	_choice	PORTED	Core.Rules/RoomRules.cs:163
@@ -1477,7 +1477,7 @@ scripts/team_arena.gd	_final_result	PORTED	Game/Arena/Arena.TeamRounds.cs:526
 scripts/team_arena.gd	_nav_ready	PORTED	Game/Arena/Arena.Team.cs:346
 scripts/team_arena.gd	_net_tick	SKIP	Game/Arena/Arena.Team.cs:742
 scripts/team_arena.gd	_next_round	PORTED	Game/Arena/Arena.TeamRounds.cs:80
-scripts/team_arena.gd	_physics_process	PART	Game/Arena/Arena.Team.cs:680
+scripts/team_arena.gd	_physics_process	PORTED	Game/Arena/Arena.Team.cs:601; Game/Online/OnlineFighters.cs:290
 scripts/team_arena.gd	_report_down	PORTED	Game/Arena/Arena.TeamRounds.cs:290
 scripts/team_arena.gd	_report_revive	PORTED	Game/Arena/Arena.TeamRounds.cs:297
 scripts/team_arena.gd	_spawn_fighters	PORTED	Game/Arena/Arena.Team.cs:224

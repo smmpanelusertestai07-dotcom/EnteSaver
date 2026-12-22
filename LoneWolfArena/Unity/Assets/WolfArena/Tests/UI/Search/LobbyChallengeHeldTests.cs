@@ -95,6 +95,11 @@ namespace WolfArena.UI.Tests
                 onlineA.ChallengeLeft(c, matchRoom, name);
                 onlineB.ChallengeLeft(c, matchRoom, name);
             };
+            CodeRelay.OtherVersion += (c, kind, code, id, name) =>
+            {
+                onlineA.OtherVersion(c, kind, code, id, name);
+                onlineB.OtherVersion(c, kind, code, id, name);
+            };
         }
 
         /// One frame as the app runs it: the services' steps (each phone's Cloud, and the relay between them), then
@@ -173,6 +178,57 @@ namespace WolfArena.UI.Tests
         static string NoticeTitle(FakeLobby l) => l.Dialogs.Modal?.Q<Label>("Title")?.text;
 
         static string NoticeText(FakeLobby l) => l.Find("NoticeText")?.text;
+
+        // ------------------------------------------------------------------------------------- a challenge while B searches
+
+        [Test]
+        public void AFriendsChallengeHoldsBsQuickMatchUntilItIsAnswered()
+        {
+            Assert.That(onlineB.Start(lobbyB, "quick", 1), Is.EqualTo(""));
+            deskB.Wait(1);
+            Run(0.3);
+            Assert.That(onlineB.SearchKind(), Is.EqualTo("quick"));
+            Assert.That(deskB.Leaves, Is.EqualTo(0));
+            ChallengePhones.Challenge(relay, a, b);
+            Frame();
+            Assert.That(b.C.AnswerWaiting(), Is.True, "B's popup is up");
+            Assert.That(deskB.Leaves, Is.EqualTo(1), "nobody is paired with B meanwhile");
+            int asks = deskB.Asks.Count;
+            Run(5.0);
+            Assert.That(deskB.Asks.Count, Is.EqualTo(asks));
+            Assert.That(onlineB.SearchKind(), Is.EqualTo("quick"), "the search tab stays");
+            b.C.Answer(false);
+            Frame();
+            Assert.That(deskB.Asks.Count, Is.EqualTo(asks + 1), "DECLINE: the search goes on");
+            Assert.That(deskB.Last["mode"], Is.EqualTo((long)MatchMode.Solo));
+        }
+
+        [Test]
+        public void AnAcceptedChallengeEndsBothSearches_AndNobodyElseIsPairedMeanwhile()
+        {
+            onlineA.Start(lobbyA, "quick", 1);
+            onlineB.Start(lobbyB, "quick", 1);
+            deskA.Wait(2);
+            deskB.Wait(2);
+            ChallengePhones.Challenge(relay, a, b);
+            Run(1.0);
+            Assert.That(deskA.Leaves, Is.EqualTo(1), "A waits for its own challenge's answer");
+            Assert.That(deskB.Leaves, Is.EqualTo(1));
+            int asksB = deskB.Asks.Count;
+            deskA.Asks.Clear();
+            b.C.Answer(true);
+            Until(() => deskA.Asks.Count > 0, "A's lobby hears the acc");
+            Assert.That(deskA.Asks[0]["code"], Is.EqualTo("new"), "the challenge's room, no quick match in between");
+            Assert.That(onlineA.SearchKind(), Is.EqualTo(""));
+            Run(1.0);
+            Assert.That(deskB.Asks.Count, Is.EqualTo(asksB), "B, its match on the way, searches for nobody else");
+            RoomWait(false);
+            Until(() => deskB.Asks.Count > asksB, "B's lobby asks with the code");
+            Assert.That(deskB.Last["code"], Is.EqualTo(CODE));
+            Assert.That(onlineB.SearchKind(), Is.EqualTo(""));
+            Assert.That(deskA.Leaves, Is.EqualTo(0));
+            Assert.That(deskB.Leaves, Is.EqualTo(1), "each search left once");
+        }
 
         // ------------------------------------------------------------------------------------- held
 
@@ -357,6 +413,52 @@ namespace WolfArena.UI.Tests
             Assert.That(NoticeTitle(lobbyA), Is.EqualTo(RoomTickets.DUEL_CANCELLED), "A's own notice says why");
             Assert.That(NoticeText(lobbyA), Is.EqualTo(ServerApi.CLOSED_TEXT));
             Assert.That(NoticeTitle(lobbyB), Is.EqualTo(OnlineEnd.OPPONENT_LEFT));
+            Run(20.0, 0.1);
+            Assert.That(failedB, Is.Empty);
+            Assert.That(ChallengePhones.Cans(a, b), Is.EqualTo(0));
+        }
+
+        // ------------------------------------------------------------------------------------- another version of the game
+
+        /// `old`'s build has the gun numbers before this one's (cloud.gd numbers_clash).
+        static void OlderGame(MemRelay.Phone old) =>
+            CodeRelay.NumbersForTest = c => ReferenceEquals(c, old.C) ? Cloud.NumbersV() - 1 : Cloud.NumbersV();
+
+        static string AnotherVersion(string name) =>
+            name + " plays another version of the game: the match did not start. Both players need the latest update.";
+
+        [Test]
+        public void AChallengeWithAnOlderGame_IsAnotherVersionOnBothPhones_AndNothingElse()
+        {
+            OlderGame(b);
+            Accepted();
+            RoomWait(false);
+            Until(() => lobbyA.Dialogs.Modal != null && lobbyB.Dialogs.Modal != null, "both phones say it at once");
+            Assert.That(NoticeTitle(lobbyA), Is.EqualTo("ANOTHER VERSION"), "lobby_friends.gd _other_version");
+            Assert.That(NoticeText(lobbyA), Is.EqualTo(AnotherVersion("JOINB")));
+            Assert.That(NoticeTitle(lobbyB), Is.EqualTo("ANOTHER VERSION"));
+            Assert.That(NoticeText(lobbyB), Is.EqualTo(AnotherVersion("LEADA")));
+            Assert.That(deskB.Asks, Is.Empty, "B does not ask the match server");
+            Assert.That(deskA.Leaves, Is.EqualTo(1), "A's room is let go");
+            Assert.That(onlineA.RoomBusy(), Is.False);
+            Assert.That(ChallengePhones.RoomOf(a.C) + ChallengePhones.RoomOf(b.C) + a.C.WaitingForId(), Is.EqualTo(""));
+            lobbyA.Dialogs.CloseModal();
+            lobbyB.Dialogs.CloseModal();
+            Run(20.0, 0.1);
+            Assert.That(failedB, Is.Empty, "no DUEL CANCELLED");
+            Assert.That(lobbyA.Dialogs.Modal ?? lobbyB.Dialogs.Modal, Is.Null, "and nothing else later");
+        }
+
+        [Test]
+        public void AChallengerWithTheOlderGame_ReadsUpdateNeeded_AndTheOtherPhoneAnotherVersion()
+        {
+            OlderGame(a);
+            Accepted();
+            deskA.Fail("version");
+            Until(() => lobbyB.Dialogs.Modal != null, "B hears it at once");
+            Assert.That(NoticeTitle(lobbyB), Is.EqualTo("ANOTHER VERSION"));
+            Assert.That(NoticeText(lobbyB), Is.EqualTo(AnotherVersion("LEADA")));
+            Assert.That(lobbyA.Texts(), Does.Contain("UPDATE NEEDED"));
             Run(20.0, 0.1);
             Assert.That(failedB, Is.Empty);
             Assert.That(ChallengePhones.Cans(a, b), Is.EqualTo(0));

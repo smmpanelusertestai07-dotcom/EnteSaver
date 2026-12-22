@@ -88,6 +88,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public bool FragShown;
         /// The stances the snapshots give the phone's fighter (YOUR STATE +30) and the other (its flags' bits 0-1).
         public MatchStance MeStance, OtherStance;
+        /// What YOUR STATE says is in the phone's fighter's hand.
+        public MatchKit MeHand;
         public const byte FragId = 7;
         public double MeX, MeY, MeZ;                // YOUR STATE's feet
         public long RoundsSent, MovedSent;
@@ -486,6 +488,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             rm.Snapshot.Me.Y = (float)MeY;
             rm.Snapshot.Me.Z = (float)MeZ;
             rm.Snapshot.Me.Stance = (byte)MeStance;
+            rm.Snapshot.Me.Hand = (byte)MeHand;
             if (movedNext)
             {
                 rm.Snapshot.Me.Extra = MeFlags.ExtraMovedByRoom;

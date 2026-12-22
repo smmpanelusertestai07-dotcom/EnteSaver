@@ -8,6 +8,7 @@
 // one); Again gives the same seat with a fresh ticket; Leave gives the seat up, and a new search of the same phone is a
 // new seat. WA1 as wa-api itself verifies it: every call the game signs is taken (a refused signature would be a 401
 // "sig", and the search would fail).
+// ABlockedPlayerIsNeverSeatedWithThisOne (rooms-search lane): whom a player blocked is never its opponent (MatchMeeting.cs).
 // Ignored where node is not on the PATH, or where the server's code is neither beside this Unity project nor named by
 // LW_SERVER_CODE (a Unity slot mirrors only the project: `uwrun test` names the worktree's; ServerCode) [sp-release].
 using System;
@@ -257,6 +258,49 @@ namespace WolfArena.Server.Tests
                 slots.Add(GV.Int(seat.Get("slot")));
             }
             Assert.That(slots, Is.EquivalentTo(new long[] { 0, 1, 2, 3 }), "the four slots");
+        }
+
+        [Test]
+        public void ABlockedPlayerIsNeverSeatedWithThisOne()
+        {
+            // MatchMeeting: the asks carry the player's BLOCKED list, which wa-api's matchmaker keeps apart. (One GameState for
+            // the phones of this test: every ask names the blocked one, its own too.)
+            string api = StartStack();
+            using var env = new ServerUrlEnv(api);
+            Services.Reset();
+            try
+            {
+                var game = new WolfArena.Save.GameState(new MemoryFiles(), new TestClock(), null, new TestLog());
+                Services.Register(game);
+                var http = new ThreadHttp();
+                var phones = new[] { new Phone(), new Phone(), new Phone() };
+                foreach (Phone p in phones)
+                {
+                    p.Api = Api(http, p.Cloud);
+                    p.Search = new MatchSearch(p.Api);
+                    p.Search.Seated += p.Seats.Add;
+                    p.Search.Failed += p.Failures.Add;
+                }
+                Phone rude = phones[1];
+                game.Block(rude.Cloud.MyId, "RUDE ONE");
+                phones[0].Search.Quick(1, Proto, Numbers);
+                rude.Search.Quick(1, Proto, Numbers);
+                Run(http, phones, () => phones[0].Search.Asks >= 3 && rude.Search.Asks >= 3
+                    && phones[0].Search.State == MatchSearchState.Waiting && rude.Search.State == MatchSearchState.Waiting, "both wait");
+                Assert.That(phones[0].Seats.Count + rude.Seats.Count + phones[0].Failures.Count + rude.Failures.Count, Is.EqualTo(0),
+                    "neither seated, neither ask refused: " + string.Join(", ", phones[0].Failures) + stackErr);
+                // a third player comes: one of the two gets its match, the other waits on
+                phones[2].Search.Quick(1, Proto, Numbers);
+                Run(http, phones, () => phones[2].Seats.Count > 0 && phones[0].Seats.Count + rude.Seats.Count > 0, "the third seated with one of them");
+                Assert.That(phones[0].Seats.Count + rude.Seats.Count, Is.EqualTo(1));
+                foreach (Phone p in phones)
+                    p.Search.Leave();
+                Run(http, phones, () => Array.TrueForAll(phones, p => Idle(p.Api)), "the leaves sent");
+            }
+            finally
+            {
+                Services.Reset();
+            }
         }
 
         [Test]

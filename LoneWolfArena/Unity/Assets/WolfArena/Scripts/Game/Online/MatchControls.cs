@@ -20,7 +20,8 @@
 //     (toggle_crouch, toggle_prone), each refused where player.gd refuses it;
 //   - the room acts on the hand and the stance when the asked value CHANGES: an ask the room has had time to take
 //     (ASK_TICKS past the tick it reached the room) leaves Wish following YOUR STATE again, so the next ask is a change
-//     (a stand-up refused under a roof, a jump from a crouch that stood up);
+//     (a stand-up refused under a roof, a jump from a crouch that stood up); refused, StanceRefused tells it (the HUD's
+//     NO ROOM: a stance button's, and a jump's from a crouch or prone), once the room surely had the ask (Answered);
 //   - a new round's reset (MatchSession.RoundReset), a knock and the end of the fighter drop what player.gd drops then.
 // The recoil the phone keeps (RECOIL_KEEP of each kick of its own shots, OnlineGuns) goes into Wish's pitch when the
 // room tells the shot (OwnShot): the room counts that share as the phone's (the drag headshot's flick, AIM ASSIST).
@@ -34,6 +35,7 @@ using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Net.Protocol.Match;
+using AimAssist = WolfArena.Core.Rules.Combat.AimAssist;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 
 namespace WolfArena.Game.Online
@@ -44,6 +46,8 @@ namespace WolfArena.Game.Online
     {
         /// Ticks past the tick an ask of hand or stance reached the room after which the wish follows YOUR STATE again.
         public const long ASK_TICKS = 12;
+        /// The same while nothing says the room had the ask's tick (a line that holds the phone's messages for a moment).
+        public const long ASK_LATE_TICKS = 60;
         /// Seconds an ask waits when the room's clock is not known (no seqs to count).
         public const double ASK_WAIT_S = 1.0;
         /// The kit's size (Weapons.GUN, FISTS, SIDE).
@@ -74,6 +78,9 @@ namespace WolfArena.Game.Online
         public OnlineArenaView Arena;
         /// The camera the player looks through (IPlayerControls.Camera; the look's zoom, the arc, CanSee).
         public Camera ViewCamera;
+        /// The online view (OnlineCamera sets it on its Controls; null: the camera as it stands): the crosshair's line of this
+        /// moment for the assist, and the shake of the own shots.
+        public OnlineCamera Eye;
         /// The pause menu is open: the controls take nothing (hud.release_all let go of everything first).
         public bool Deaf;
         /// YOUR STATE as a test gives it (null: the room's).
@@ -84,12 +91,16 @@ namespace WolfArena.Game.Online
         // player.gd's own state
         bool ads, firing, scopeHold, itemHeld, adsUntilTap;
         string readyItem = "";
+        readonly OnlineWallGhost wallGhost = new OnlineWallGhost();
         bool freeLook, lookHeld, airLook, freeAir, lookSprint;
         Vector2 free;
         readonly Vector2[] stroke = new Vector2[2];
         readonly bool[] strokePlain = new bool[2];
         long stanceAsk = -1, handAsk = -1;          // the seq an ask went at (-1: none)
         double stanceAskS, handAskS;                // and the real time (no clock)
+        long jumpAsk = -1;                          // a jump's from a crouch or prone: the room stands the fighter up
+        double jumpAskS;
+        bool stanceAskQuiet;                        // the jump's answer is the one told
         // what the controls saw last
         bool wasAlive = true, wasKnocked;
         int burst;
@@ -174,6 +185,17 @@ namespace WolfArena.Game.Online
             Step(Time.deltaTime);
         }
 
+        // _update_item_preview: the wall in hand shows where it would stand (the own fighter is where this frame draws it:
+        // OnlineCamera's Update came before)
+        void LateUpdate()
+        {
+            if (Session != null)
+                wallGhost.Show(readyItem == "wall", Session.Client, Session.Wish.Yaw, Session.Wish.Pitch, transform);
+        }
+
+        /// The see-through wall of a wall in hand.
+        public OnlineWallGhost WallGhost => wallGhost;
+
         /// One frame of `delta` seconds (Update's; the tests may call it): what YOUR STATE changed, the asks of hand and
         /// stance, the free look's way back, the aim assist (MatchControls.Assist.cs), the held buttons into Wish.
         public void Step(float delta)
@@ -232,30 +254,60 @@ namespace WolfArena.Game.Online
             SetHeld(ref w, MatchButtons.Ads, ads || adsUntilTap);
         }
 
-        // The hand and the stance follow YOUR STATE once no ask waits (the room took it, refused it or changed it since).
+        // The hand and the stance follow YOUR STATE once no ask waits (the room took it, refused it or changed it since). A YOUR
+        // STATE from before the ask answers nothing, also where it has what was asked: of two asks shortly after one another
+        // (a crouch and up again) the first one's word would come next, the wish follow it, and the room the wish, on and on
         void FollowAsks(ref MatchInputSample w, in MatchSelf me)
         {
             if (!me.Alive)
                 return;
-            if (stanceAsk >= 0 && (me.Stance == (MatchStance)w.Stance || AskDone(stanceAsk, stanceAskS, me)))
+            bool took = me.Stance == (MatchStance)w.Stance;
+            if (stanceAsk >= 0 && ((took && stanceAsk == 0) || Answered(stanceAsk) || AskDone(stanceAsk, stanceAskS, me)))
+            {
+                if (!took && !stanceAskQuiet && Answered(stanceAsk))
+                    TellRefused((MatchStance)w.Stance, me);
                 stanceAsk = -1;
+            }
+            if (jumpAsk >= 0 && (Answered(jumpAsk) || AskDone(jumpAsk, jumpAskS, me)))
+            {
+                if (me.Stance != MatchStance.Stand && Answered(jumpAsk))
+                    TellRefused(MatchStance.Stand, me);
+                jumpAsk = -1;
+            }
             if (stanceAsk < 0)
                 w.Stance = (byte)me.Stance;
-            if (handAsk >= 0 && (me.Hand == (MatchKit)w.Hand || AskDone(handAsk, handAskS, me)))
+            if (handAsk >= 0 && ((me.Hand == (MatchKit)w.Hand && (handAsk == 0 || Answered(handAsk))) || AskDone(handAsk, handAskS, me)))
                 handAsk = -1;
             if (handAsk < 0)
                 w.Hand = (byte)me.Hand;
         }
 
+        // no room there for the stance (the knocked and the held still take none anyway)
+        void TellRefused(MatchStance s, in MatchSelf me)
+        {
+            if (!me.Knocked && !me.Frozen)
+                StanceRefused?.Invoke((int)s);
+        }
+
+        // YOUR STATE has the ask's own tick in it, and the one after (each tick carries the stance). The ack alone does not say
+        // so: it goes on while the line holds the phone's ticks (MatchClock.TookSeq)
+        bool Answered(long seq)
+        {
+            MatchClient client = Session.Client;
+            return seq > 0 && client != null && client.Own.Has && client.Clock.TookSeq > seq;
+        }
+
+        // An ask waits no longer: ASK_TICKS from its tick when the room had it, ASK_LATE_TICKS when nothing says it had (a line
+        // that holds, a new run, a reconnect: the ticks that come through still carry it)
         bool AskDone(long seq, double atS, in MatchSelf me)
         {
             MatchClient client = Session.Client;
             if (seq > 0 && client != null && client.Clock.Welcomed)
-                return me.Tick >= seq + client.Clock.D + ASK_TICKS;
+                return me.Tick >= seq + client.Clock.D + (Answered(seq) ? ASK_TICKS : ASK_LATE_TICKS);
             return Time.realtimeSinceStartupAsDouble - atS > ASK_WAIT_S;
         }
 
-        // the seq the next INPUT tick takes (0: no clock)
+        // the seq the next INPUT tick takes (0: no clock, so that nothing says what YOUR STATE has in it)
         long NextSeq()
         {
             MatchClient client = Session.Client;
@@ -272,7 +324,7 @@ namespace WolfArena.Game.Online
         // reset_for_round drops the rest.
         void OnRoundReset()
         {
-            stanceAsk = handAsk = -1;
+            stanceAsk = handAsk = jumpAsk = -1;
             ads = firing = scopeHold = itemHeld = adsUntilTap = false;
             readyItem = "";
             freeLook = airLook = freeAir = lookSprint = false;
@@ -312,8 +364,12 @@ namespace WolfArena.Game.Online
 
         // ------------------------------------------------------------------ the room's shots and hits (OnlineArenaView)
 
+        // player.gd _apply_recoil: the shots' shake adds up to this
+        const double SHOT_SHAKE_MOST = 0.7;
+
         /// The room told a shot of the player's own (SHOT, Mine) with weapon index `weapon`: the time of it (the HUD's noise
-        /// cue), player.gd _apply_recoil's share of the kick kept in the aim (not while the assist holds a target), the
+        /// cue), player.gd _apply_recoil's share of the kick kept in the aim (not while the assist holds a target; the
+        /// climb is the room's: OnlineCamera shows it), its shake and a shotgun's or a sniper's buzz, the
         /// flick it spends when it was asked as a drag headshot, and the bolt action's scope down.
         public void OwnShot(int weapon, double nowS)
         {
@@ -336,6 +392,10 @@ namespace WolfArena.Game.Online
             if (!AssistEngaged())               // (the assist holding a target keeps it in the hold instead)
                 Session.Wish.Pitch = GMath.Clampf(Session.Wish.Pitch + kick * OnlineGuns.RECOIL_KEEP * Deg,
                     PlayerCamera.PITCH_MIN * Deg, PlayerCamera.PITCH_MAX * Deg);
+            if (Eye != null)
+                Eye.AddShake(d.Pellets > 1 ? 0.35 : 0.1, SHOT_SHAKE_MOST);
+            if (d.Pellets > 1 || d.Class == "SNIPER")
+                Player.Vibrate(25, "shooting");
             ShotSpends();                       // a shot asked as a drag headshot spends the flick
             if (d.Scope == "sniper" && ads && !scopeHold && !adsUntilTap)
                 ads = false;            // bolt action: the scope drops after each shot
@@ -527,12 +587,21 @@ namespace WolfArena.Game.Online
         /// do_jump(): want_jump unless knocked (from a crouch or prone the room stands the fighter up).
         public void DoJump()
         {
-            if (On && !Knocked)
-                Press(MatchButtons.Jump);
+            if (!On || Knocked)
+                return;
+            MatchSelf me = Me;
+            if (me.Alive && me.OnFloor && !me.Healing
+                && (me.Stance != MatchStance.Stand || (MatchStance)Session.Wish.Stance != MatchStance.Stand))
+            {
+                jumpAsk = NextSeq();
+                jumpAskS = Time.realtimeSinceStartupAsDouble;
+                stanceAskQuiet = true;
+            }
+            Press(MatchButtons.Jump);
         }
 
         /// toggle_crouch(): stand from a crouch, else crouch (from prone too). Always true here: the match server's
-        /// body rules take or refuse the stance (its state says which).
+        /// body rules take or refuse the stance (StanceRefused tells a refusal).
         public bool ToggleCrouch()
         {
             if (!On)
@@ -550,12 +619,9 @@ namespace WolfArena.Game.Online
             return true;
         }
 
-        /// stance_refused: not told here (the match server's refusal comes in its state).
-        public event Action<int> StanceRefused
-        {
-            add { }
-            remove { }
-        }
+        /// stance_refused (the HUD's NO ROOM): the room took this fighter's stance button, or its jump from a crouch or
+        /// prone, and YOUR STATE still has it in another stance: no room there (a ceiling, a wall, a fighter in the way).
+        public event Action<int> StanceRefused;
 
         // set_stance(s): refused out and knocked; a stance other than standing ends the sprint
         void AskStance(MatchStance s)
@@ -565,6 +631,8 @@ namespace WolfArena.Game.Online
             Session.Wish.Stance = (byte)s;
             stanceAsk = NextSeq();
             stanceAskS = Time.realtimeSinceStartupAsDouble;
+            stanceAskQuiet = false;
+            jumpAsk = -1;
             if (s != MatchStance.Stand)
                 SetHeld(ref Session.Wish, MatchButtons.Sprint, false);
         }
@@ -889,7 +957,7 @@ namespace WolfArena.Game.Online
         public bool CrosshairOnTarget => onTarget;
 
         /// current_spread(): the sight's or the hip's, the run's share of the move's, the air's, the stance's, the
-        /// bloom (the room's), and half for a first bullet after a pause.
+        /// bloom (the room's), on the target a quarter of it and a narrower cone, and half for a first bullet after a pause.
         public float CurrentSpread()
         {
             OnlineGun d = Gun;
@@ -904,6 +972,8 @@ namespace WolfArena.Game.Online
             else if (me.Stance == MatchStance.Prone)
                 s *= 0.6;
             s += me.BloomDeg;
+            if (onTarget && RoomAssist)     // (the room's red crosshair: combat.js currentSpread)
+                s = (s - me.BloomDeg * 0.75) * GMath.Lerp(1.0, AimAssist.ON_TARGET_SPREAD, AssistStrength());
             if (d.Pellets == 1 && (double.IsNaN(me.SinceShotS) || me.SinceShotS > 0.35))
                 s *= 0.5;
             return (float)s;

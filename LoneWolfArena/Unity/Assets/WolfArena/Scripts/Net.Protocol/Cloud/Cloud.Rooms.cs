@@ -22,9 +22,9 @@
 // - room_start is split in two: RoomStartWhy says why the START cannot go now (its checks, nothing done) and
 //   RoomStart does what Godot's does. The room screens' START (UI/Screens/Social/SocialRooms.cs) asks RoomStartWhy,
 //   then the online lane's ticket client (RoomsHooks.StartMatch), then RoomStart: the room's players hear the START
-//   as Godot's do (SOLO: the room's challenge, start_room_match; DUO / SQUAD: "gstart"). The match itself is the
-//   match server's (OWNER CHANGE 5 Dec 22:40): the relay matches that followed (the 1 vs 1 handshake, _multi_enter)
-//   are not ported.
+//   as Godot's do ("gstart" from the host; a SOLO room's too, in place of the room's challenge "rc", start_room_match:
+//   Cloud.MatchCodes.cs's head). The match itself is the match server's (OWNER CHANGE 5 Dec 22:40): the relay matches
+//   that followed (the 1 vs 1 handshake, _multi_enter) are not ported.
 // - _room_key and _room_tag are static (Godot's use its Crypto object, the port's GCrypto is static).
 // - Godot's signals are C# events, Time.get_ticks_msec() is the IClock's TicksMs, Time.get_unix_time_from_system()
 //   its UnixTime, NetRooms.hub() NetRooms.Hub().
@@ -299,15 +299,15 @@ namespace WolfArena.Net.Protocol
         }
 
         /// [C#: room_page.gd status's test, for the room screens (UI's CloudRoomsLink.Starting)] A match of this
-        /// phone's is starting or running: a session, a session of more players, a challenge out (a SOLO room's START
-        /// waits for its answer) or the group "in_match".
+        /// phone's is starting or running: a session, a session of more players, a challenge out or the group "in_match"
+        /// (the room's START).
         public bool RoomStarting() => InSession || SessionMulti || !Outgoing.IsEmpty() || GV.Str(Group.Get("status", "")) == "in_match";
 
         /// cloud.gd room_start: the room host's START (only the host's works). SOLO: the 1 vs 1 with the room's rules
-        /// (start_room_match). DUO / SQUAD: the all-human match of the players in their places (_group_launch:
-        /// "gstart" to every player), uneven teams allowed, empty places staying empty. "" when it goes, else the
-        /// notice to show. [C#: its checks are RoomStartWhy's; the match that follows on the relay is not ported (the
-        /// top).]
+        /// ([C#] RoomSoloStart: "gstart" to its player, no challenge). DUO / SQUAD: the all-human match of the players in
+        /// their places (_group_launch: "gstart" to every player), uneven teams allowed, empty places staying empty. ""
+        /// when it goes, else the notice to show. [C#: its checks are RoomStartWhy's; the match that follows on the relay
+        /// is not ported (the top).]
         public string RoomStart()
         {
             string why = RoomStartWhy();
@@ -315,8 +315,9 @@ namespace WolfArena.Net.Protocol
                 return why;
             long size = GV.Int(Group.Get("size", 1L));
             if (size == 1)
-                return StartRoomMatch() ? "" : "WAITING FOR A PLAYER";
-            GroupLaunch(size);
+                RoomSoloStart();
+            else
+                GroupLaunch(size);
             return "";
         }
 
@@ -344,7 +345,8 @@ namespace WolfArena.Net.Protocol
         }
 
         /// cloud.gd start_room_match: starts the hosted room's match with the player who joined it (the room's
-        /// challenge: its tag "rc" and its rules, "rr" tagged "rrt" with the password's key).
+        /// challenge: its tag "rc" and its rules, "rr" tagged "rrt" with the password's key). [C#: a SOLO room's START no
+        /// longer goes this way (RoomSoloStart); kept with what reads it, OnChallenge's "rc", as cloud.gd has them.]
         public bool StartRoomMatch()
         {
             if (RoomGuest.IsEmpty())
@@ -394,19 +396,21 @@ namespace WolfArena.Net.Protocol
             }
             RoomAwayEnd(was);                    // (another match than the room's: the room it waited for will not open again)
             GDict j = Join;
+            long side = RoomTeam();
             bool ok = HostReopens && JoinState == "in";
             GDict leftJ = LeftRoom.Get("j") as GDict;
             if (j.IsEmpty() && leftJ != null && GV.Truthy(leftJ.Get("started")) && clock.TicksMs - GV.Int(LeftRoom.Get("ms", 0L)) < 10000)
             {
                 j = leftJ;                       // (the host's "room closed" came after the room's START, before this phone's match start)
                 ok = GV.Truthy(LeftRoom.Get("ok"));
+                side = GV.Int(LeftRoom.Get("team", -1L));     // [C#: Godot's -1, which this order was rare for]
             }
             if (ok && !j.IsEmpty())
             {
                 RoomAgain = new GDict
                 {
                     { "host", false }, { "code", GV.Str(j.Get("code", "")) }, { "key", j.Get("key") }, { "hid", GV.Str(j.Get("host", "")) },
-                    { "pk", GV.Str(j.Get("pk", "")) }, { "pw", GV.Truthy(j.Get("pw")) }, { "team", RoomTeam() },
+                    { "pk", GV.Str(j.Get("pk", "")) }, { "pw", GV.Truthy(j.Get("pw")) }, { "team", side },
                 };
             }
         }
@@ -867,23 +871,33 @@ namespace WolfArena.Net.Protocol
 
         /// cloud.gd _room_gone: this phone is out of the room it joined (KICK, the host closed it, the host gone): the
         /// join ends and the lobby says why once (room_notice with room_changed). A match that started from the room
-        /// says nothing (the room closes then).
+        /// says nothing (the room closes then) [C#: a close after the room's START, with that match still on its way from
+        /// the match server, is held for the lobby: HeldRoomNotice].
         internal void RoomGone(string why)
         {
             string code = GV.Str(Group.Get("room", ""));
+            bool closed = why.IndexOf("CLOSED", StringComparison.Ordinal) >= 0;
             // (room_keep: a room its host CLOSED after the room's START came (_join.started) and a moment before this
             // phone's match start is the room of that match; a plain CLOSE ROOM, a KICK or a host that left never
             // brings a player back, whatever match starts next)
             LeftRoom = new GDict
             {
-                { "j", Join.Duplicate() }, { "ok", HostReopens && JoinState == "in" && why.IndexOf("CLOSED", StringComparison.Ordinal) >= 0 },
+                { "j", Join.Duplicate() }, { "ok", HostReopens && JoinState == "in" && closed },
                 { "ms", clock.TicksMs },
             };
+            bool forItsMatch = closed && GV.Truthy(Join.Get("started", false));
+            if (forItsMatch)
+                KeepForItsMatch();               // [C#: Cloud.MatchCodes.cs]
             GroupClose(false);
             Join = new GDict();
             JoinState = "";
             if (!InSession && !SessionMulti)
-                RoomNotice = GStr.Format(why, code);
+            {
+                if (forItsMatch)
+                    LeftRoom["say"] = GStr.Format(why, code);
+                else
+                    RoomNotice = GStr.Format(why, code);
+            }
             RoomChanged?.Invoke();
             GroupChanged?.Invoke();
         }

@@ -9,13 +9,16 @@
 // look and the free look, the revive let go by FIRE, the kit, the reload and heal rings, current_spread, the state before
 // YOUR STATE, the online aim assist (the red crosshair, the friction, the first shot's wait, the drag headshot's ASSIST
 // once per flick) and the HUD's per-frame calls allocating nothing. A new round's reset needs a room: not here.
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
+using WolfArena.Net.Protocol.Tests.Match;
 using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.Game.Online.Tests
@@ -31,10 +34,13 @@ namespace WolfArena.Game.Online.Tests
         HeardSounds audio;
         readonly List<ushort> presses = new List<ushort>();
 
+        readonly OtherColliders others = new OtherColliders();
+
         [SetUp]
         public void TheControlsOnASessionWithNoRoom()
         {
             Services.Reset();      // no GameState: a new install's settings
+            others.PutAside();
             audio = new HeardSounds();
             Services.Register<IAudio>(audio);
             var go = new GameObject("Match controls (test)");
@@ -50,6 +56,7 @@ namespace WolfArena.Game.Online.Tests
         public void NothingLeft()
         {
             if (session != null) Object.DestroyImmediate(session.gameObject);
+            others.PutBack();
             Services.Reset();
         }
 
@@ -239,6 +246,188 @@ namespace WolfArena.Game.Online.Tests
         }
 
         // ------------------------------------------------------------------ the stance and the hand
+
+        /// NO ROOM (hud.gd _no_room on Fighter.stance_refused and a stance button's false): the room took the ask's tick and
+        /// the fighter is in another stance than asked: told once, as soon as YOUR STATE says so; a stance taken, a jump
+        /// that stood up, one while standing and one asked while knocked tell nothing.
+        [UnityTest]
+        public IEnumerator AStanceTheRoomRefusesIsToldOnceSoonAndATakenOneIsNot()
+        {
+            double now = 0;
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true };
+            session.enabled = true;
+            session.Clock = () => now;
+            session.AllowLocalWs = true;
+            session.Predict = false;
+            var told = new List<int>();
+            controls.StanceRefused += told.Add;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            session.Ready(true);
+            IEnumerator Go(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    now += 1000.0 / 60;
+                    room.Pump(now);
+                    yield return null;
+                }
+            }
+            yield return Go(90);
+            Assert.That(controls.HasMe && controls.Alive, Is.True);
+
+            controls.ToggleCrouch();            // (the loopback room's fighter keeps the stance the test gives it)
+            yield return Go(4);
+            room.MeStance = MatchStance.Crouch;
+            yield return Go(40);
+            Assert.That(told, Is.Empty, "taken");
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch));
+
+            controls.ToggleCrouch();            // under a roof
+            int frames = 0;
+            while (told.Count == 0 && frames++ < 60)
+                yield return Go(1);
+            Assert.That(told, Is.EqualTo(new[] { (int)MatchStance.Stand }), "no room to stand up");
+            Assert.That(frames, Is.LessThan(12), "with the first word after the room took it");
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch), "the wish follows YOUR STATE again");
+            yield return Go(60);
+            Assert.That(told.Count, Is.EqualTo(1), "once");
+
+            controls.DoJump();                  // a jump there
+            yield return Go(60);
+            Assert.That(told, Is.EqualTo(new[] { (int)MatchStance.Stand, (int)MatchStance.Stand }), "the jump's stand-up too");
+
+            controls.DoJump();                  // a jump in the open
+            room.MeStance = MatchStance.Stand;
+            yield return Go(60);
+            controls.DoJump();
+            yield return Go(60);
+            Assert.That(told.Count, Is.EqualTo(2), "it stood up, and jumped");
+
+            controls.ToggleProne();             // lying down, then a jump at once: the room lies it down and stands it up
+            yield return Go(1);
+            controls.DoJump();
+            yield return Go(60);
+            Assert.That(told.Count, Is.EqualTo(2), "both taken");
+            controls.ToggleProne();
+            yield return Go(60);
+            Assert.That(told, Is.EqualTo(new[] { 0, 0, (int)MatchStance.Prone }), "no room to lie down");
+        }
+
+        /// On a line that holds the phone's messages for a moment the room's ack goes on without them (it steps a missing tick
+        /// with the last one it has: design TIMING), so an ack past the ask is no answer to it: the crouch is not called
+        /// refused, stays asked, and is taken once the line runs again.
+        [UnityTest]
+        public IEnumerator AStanceAskedWhileTheLineHoldsIsNotCalledRefused()
+        {
+            double now = 0;
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true };
+            session.enabled = true;
+            session.Clock = () => now;
+            session.AllowLocalWs = true;
+            session.Predict = false;
+            var told = new List<int>();
+            controls.StanceRefused += told.Add;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            session.Ready(true);
+            IEnumerator Go(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    now += 1000.0 / 60;
+                    room.Pump(now);
+                    room.MeStance = (MatchStance)room.Stepped.Stance;      // (there is room for every stance)
+                    yield return null;
+                }
+            }
+            yield return Go(120);
+            Assert.That(controls.HasMe && controls.Alive, Is.True);
+            Assert.That(room.Late, Is.EqualTo(0));
+
+            room.Hold = true;
+            controls.ToggleCrouch();
+            yield return Go(9);                 // (150 ms: a swing of a mobile line)
+            Assert.That(told, Is.Empty, "the room has not heard of it yet");
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch), "still asked");
+            room.Hold = false;
+            yield return Go(40);
+            Assert.That(room.Late, Is.GreaterThan(4), "the ask's own tick came late");
+            Assert.That(told, Is.Empty);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Crouch), "the room took it");
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch));
+
+            room.Hold = true;                   // (longer than ASK_TICKS: a worse one)
+            controls.ToggleCrouch();
+            yield return Go(25);
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Stand), "still asked");
+            room.Hold = false;
+            yield return Go(60);
+            Assert.That(told, Is.Empty);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Stand), "it stood up all the same");
+        }
+
+        /// CROUCH tapped twice before the first one's word is back (a round trip and the lead): YOUR STATE, still from before
+        /// both, is no answer to the second, or the wish would follow the first one's crouch as it comes back, the room that
+        /// wish, and the fighter would bob up and down by itself.
+        [UnityTest]
+        public IEnumerator TwoQuickTapsEndWhereTheSecondLeavesIt()
+        {
+            double now = 0;
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true };
+            session.enabled = true;
+            session.Clock = () => now;
+            session.AllowLocalWs = true;
+            session.Predict = false;
+            var told = new List<int>();
+            controls.StanceRefused += told.Add;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            session.Ready(true);
+            int crouched = 0, asked = 0;
+            IEnumerator Go(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    now += 1000.0 / 60;
+                    room.Pump(now);
+                    room.MeStance = (MatchStance)room.Stepped.Stance;
+                    room.MeHand = (MatchKit)room.Stepped.Hand;
+                    yield return null;
+                    if (room.MeStance == MatchStance.Crouch)
+                        crouched++;
+                    if (controls.Stance == (int)MatchStance.Crouch)
+                        asked++;
+                }
+            }
+            yield return Go(120);
+            Assert.That(controls.HasMe && controls.Alive, Is.True);
+
+            controls.ToggleCrouch();
+            yield return Go(2);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Stand), "its word is not back yet");
+            controls.ToggleCrouch();
+            crouched = asked = 0;
+            yield return Go(120);
+            Assert.That(crouched, Is.InRange(1, 4), "down and up once");
+            Assert.That(asked, Is.EqualTo(0), "the stand asked last stays asked");
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Stand));
+            Assert.That(told, Is.Empty);
+
+            // the fists and back to the gun, as quickly
+            controls.SelectWeapon(OnlineGuns.FISTS);
+            yield return Go(2);
+            controls.SelectWeapon(0);
+            int fists = 0;
+            for (int i = 0; i < 120; i++)
+            {
+                yield return Go(1);
+                if (room.MeHand != MatchKit.Gun)
+                    fists++;
+                Assert.That(session.Wish.Hand, Is.EqualTo((byte)MatchKit.Gun), "the gun asked last stays asked");
+            }
+            Assert.That(fists, Is.InRange(1, 4), "out and back once");
+        }
 
         [Test]
         public void TheStanceAskedWaitsForTheRoomThenFollowsYourState()
@@ -848,6 +1037,97 @@ namespace WolfArena.Game.Online.Tests
                 controls.Step(Frame);
             Assert.That(presses, Is.EqualTo(new[] { MatchButtons.Fire }), "the shot left");
             Assert.That(Held(MatchButtons.Assist), Is.False, "YOUR STATE +71 bit 1");
+        }
+
+        // the crosshair's height over the enemy's chest, degrees: the aim with the room's recoil on it, seen from the camera
+        double OverTheChest()
+        {
+            Vector3 d = (foe.ChestPosition - eye.transform.position).normalized;
+            return (session.Wish.Pitch - System.Math.Asin(d.y)) / Deg + controls.Me.RecoilPitchDeg;
+        }
+
+        // YOUR STATE with the room's recoil at `pitch` degrees, a frame on
+        void Kicked(double pitch)
+        {
+            MatchSelf me = Up();
+            me.RecoilPitchDeg = pitch;
+            me.SinceShotS = 0.05;
+            controls.StateOverride = me;
+            Recoiled(pitch);
+            controls.Step(Frame);
+            Recoiled(pitch);
+        }
+
+        void Recoiled(double pitch)
+        {
+            session.Wish.Pitch += pitch * Deg;
+            Turn();
+            session.Wish.Pitch -= pitch * Deg;
+        }
+
+        /// Firing on a target the hold takes the room's recoil out of the aim as player.gd's _apply_recoil does the gun's climb
+        /// (all but RECOIL_SHOW, never over the climb's top): the crosshair stays on the body, where the room shoots; between
+        /// two shots the aim does not rise (the room's flick rule would take it for the thumb); after the burst it comes back
+        /// to the hold with the recoil and does not sink under it.
+        [Test]
+        public void TheHoldOnATargetTakesTheRoomsRecoilOutOfTheAimAndGivesItBack()
+        {
+            AssistMatch(15f);
+            AimAt(foe.ChestPosition);
+            controls.Step(Frame);
+            controls.SetFiring(true);
+            for (int i = 0; i < 12; i++)
+                Kicked(0.0);
+            Assert.That(presses.Count, Is.EqualTo(1), "the first shot left");
+            Assert.That(OverTheChest(), Is.EqualTo(0.0).Within(0.01), "held on the chest");
+            double neck = (System.Math.Asin((foe.HeadPosition - Vector3.up * 0.13f - eye.transform.position).normalized.y)
+                - System.Math.Asin((foe.ChestPosition - eye.transform.position).normalized.y)) / Deg;
+
+            // a burst's recoil growing shot by shot: at each the crosshair is still on the body
+            double highest = 0.0;
+            for (int shot = 1; shot <= 10; shot++)
+            {
+                double recoil = 0.22 * shot;
+                for (int i = 0; i < 6; i++)
+                {
+                    double pitch = session.Wish.Pitch;
+                    Kicked(recoil);
+                    highest = System.Math.Max(highest, OverTheChest());
+                    if (i > 0)
+                        Assert.That(session.Wish.Pitch, Is.LessThanOrEqualTo(pitch + 1e-5), "shot " + shot + ": the aim rises between two shots");
+                }
+                Assert.That(OverTheChest(), Is.LessThanOrEqualTo(0.6 * recoil + 0.02), "at most RECOIL_SHOW of it shows");
+                Assert.That(controls.CrosshairOnTarget, Is.True, "shot " + shot);
+            }
+            TestContext.WriteLine("2.2 degrees of recoil, the crosshair at most " + highest + " over the chest; the head band " + neck + " over it");
+            Assert.That(highest, Is.InRange(0.1, 0.8 * neck + 0.05), "it climbs, and not over the climb's top");
+
+            controls.SetFiring(false);
+            double lowest = 0.0, last = 0.0;
+            for (double recoil = 2.2; recoil > 1e-4; recoil *= System.Math.Exp(-9.0 / 60.0))
+            {
+                Kicked(recoil);
+                lowest = System.Math.Min(lowest, OverTheChest());
+                last = OverTheChest();
+            }
+            Assert.That(lowest, Is.GreaterThan(-0.1), "it settles onto the hold and not under it");
+            Assert.That(last, Is.EqualTo(0.0).Within(0.1));
+        }
+
+        /// With no target the room's climb shows whole, and nothing is taken out of the aim.
+        [Test]
+        public void WithNoTargetTheAimIsLeftToTheThumbUnderTheRoomsRecoil()
+        {
+            AssistMatch(15f);
+            foe.Up = false;
+            AimAt(foe.ChestPosition);
+            double pitch = session.Wish.Pitch;
+            controls.Step(Frame);
+            controls.SetFiring(true);
+            foreach (double recoil in new[] { 0.5, 1.0, 1.5, 1.2, 0.6, 0.0 })
+                Kicked(recoil);
+            Assert.That(session.Wish.Pitch, Is.EqualTo(pitch));
+            Assert.That(controls.ClimbShown, Is.EqualTo(0.0));
         }
 
         /// A shown fighter for the assist: its feet, the head and chest at a standing fighter's heights.

@@ -440,11 +440,23 @@ namespace WolfArena.UI
             bool online = game != null && game.Online && session != null;
             string opponent = online ? session.Value.opponent ?? "" : "";
             long difficulty = game != null ? GV.Int(game.Settings.Get("difficulty", 1L)) : 1L;
-            long rounds = game != null ? game.RoundsToWin(online) : GameState.ROUNDS_TO_WIN;
-            bool team = game != null && game.TeamMatch != null && !game.TeamMatch.IsEmpty();
-            var info = team ? TeamInfo(game.TeamMatch, TeamRoundsToWin())
-                : MatchInfo(online, opponent.Length != 0 ? opponent : "PLAYER", game != null && game.Practice && !online,
-                    difficulty, rounds, online && session.Value.local);
+            var tm = game != null ? game.TeamMatch : null;
+            bool team = tm != null && !tm.IsEmpty();
+            // (a seat of the match server, Searches.SeatMatch: Game.team_match holds the 1 vs 1's too, {size 1, online}; the
+            // Godot game's 1 vs 1 is no team_match, its card the duel's)
+            bool seat = team && GV.Truthy(tm.Get("online", false));
+            bool duel = seat && GV.Int(tm.Get("size", 2L)) == 1;
+            long rounds = game != null ? game.RoundsToWin(online || duel) : GameState.ROUNDS_TO_WIN;
+            if (duel)
+            {
+                team = false;
+                opponent = GV.Str(tm.Get("vs", ""));         // (the other player's name where the lobby knows it)
+            }
+            else if (team)
+                rounds = seat && game.RoomRules.Count > 0 ? game.RoundsToWin(true) : TeamRoundsToWin();   // (a room's own number)
+            var info = team ? TeamInfo(tm, rounds)
+                : MatchInfo(online || duel, opponent.Length != 0 ? opponent : "PLAYER", game != null && game.Practice && !online && !duel,
+                    difficulty, rounds, !duel && online && session.Value.local);
             topic = TOPICS.ContainsKey(TopicForTest ?? "") ? TopicForTest : TOPIC_KEYS[UnityEngine.Random.Range(0, TOPIC_KEYS.Count)];
             // The topic's title and line, top left.
             var head = new UiBox(true) { name = "TeachHead", pickingMode = PickingMode.Ignore };
@@ -512,7 +524,7 @@ namespace WolfArena.UI
             if (lg != null)
                 content.Add(lg);
             // The diagram in the middle.
-            var teach = TeachCard.New(topic, team ? TeamRoundsToWin() : (int)rounds);
+            var teach = TeachCard.New(topic, (int)rounds);
             UiKit.Anchor(teach, 0.33f, 0.2f, 0.75f, 0.8f);
             content.Add(teach);
             // The foot: the status centred over the line on a soft dark band, the percent right of the line's end, one

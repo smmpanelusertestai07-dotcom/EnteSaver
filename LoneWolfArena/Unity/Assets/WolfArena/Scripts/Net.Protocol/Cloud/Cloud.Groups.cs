@@ -671,7 +671,9 @@ namespace WolfArena.Net.Protocol
                     break;
                 case CodeRelay.GROUP_KIND:      // (sp-start: the leader's match server room code, Cloud.MatchCodes.cs)
                     if (f == leader && leader != MyId)
-                        OnGroupCode(d);
+                        OnGroupCode(d, proven);
+                    else if (leader == MyId)
+                        OnGroupOther(f, d);
                     break;
                 case "gslot":
                     if (leader == MyId && InRoom())
@@ -834,6 +836,7 @@ namespace WolfArena.Net.Protocol
             }
             Group["members"] = list;
             Group["status"] = gStatus;
+            RoomStatusCame(gStatus);             // [C#: Cloud.MatchCodes.cs]
             Group["mode"] = mode;
             Group["size"] = size;
             object dl = d.Get("dl");
@@ -1000,6 +1003,11 @@ namespace WolfArena.Net.Protocol
         /// started (RoomStartedCode) and the group "in_match", for the online lane's match.]
         void OnGstart(GDict d)
         {
+            if (IsRoomSoloStart(d))
+            {
+                RoomStartCame();                 // [C#: a SOLO room's START, Cloud.MatchCodes.cs]
+                return;
+            }
             if (InSession || SessionMulti || !(d.Get("room") is string room) || !(d.Get("aes") is string aesText)
                 || !(d.Get("mac") is string macText) || !GV.IsNum(d.Get("size")))
                 return;
@@ -1026,16 +1034,9 @@ namespace WolfArena.Net.Protocol
                 if (!ids.Contains(GV.Str(m.Get("id", ""))))
                     return;
             }
-            SeekStop();
-            MmStop();
-            SearchNeeded = 0;
-            SearchFound = 0;
-            Group["status"] = "in_match";
-            if (InRoom() && !Join.IsEmpty())
-                Join["started"] = true;          // (the room's START: room_keep knows its close from a plain CLOSE ROOM)
+            RoomStartCame();
             // (_multi_enter(room, aes, mac, size, roster, host): the all-human match on the relay is not ported, OWNER
             // CHANGE)
-            GroupChanged?.Invoke();
         }
 
         // ---------------------------------------------------------------- the search's two calls
@@ -1105,9 +1106,11 @@ namespace WolfArena.Net.Protocol
         /// int(d.get(key, def)) of a tick time (ms), without boxing the default (TickGroup: every frame).
         static long Ms(GDict d, string key, long def) => d.TryGetValue(key, out object v) && v != null ? GV.Int(v) : def;
 
-        /// `k in ROOM_SIGNED`.
+        /// `k in ROOM_SIGNED`, and the room's match server code [C#: CodeRelay.GROUP_KIND, no kind of cloud.gd's].
         static bool IsRoomSigned(string k)
         {
+            if (k == CodeRelay.GROUP_KIND)
+                return true;
             foreach (string s in ROOM_SIGNED)
             {
                 if (s == k)

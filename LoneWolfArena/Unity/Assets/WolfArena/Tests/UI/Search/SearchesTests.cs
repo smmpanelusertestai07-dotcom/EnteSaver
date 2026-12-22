@@ -61,6 +61,49 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void QuickMatchWaitsWhileAnInviteWaitsForTheAnswer()
+        {
+            // net_match.gd _on_seeker: "if not searching or ... or cloud.answer_waiting(): return" (nobody is paired with
+            // this phone while a popup waits for its player)
+            var q = new QuickSearch(desk.NewSearch());
+            q.AnswerWaiting(true);
+            Assert.That(desk.Asks, Is.Empty, "no search: nothing to hold");
+            Assert.That(q.Held, Is.False);
+            q.Start(SearchGame.Make());
+            desk.Wait(1);
+            q.Process(0.25);
+            q.AnswerWaiting(false);
+            Assert.That(desk.Asks.Count, Is.EqualTo(1));
+            q.AnswerWaiting(true);
+            q.AnswerWaiting(true);
+            Assert.That(desk.Leaves, Is.EqualTo(1), "out of the match server's queue, said once");
+            for (int i = 0; i < 40; i++)
+                q.Process(0.25);
+            Assert.That(desk.Asks.Count, Is.EqualTo(2), "nothing is asked meanwhile");
+            Assert.That(q.Searching, Is.True, "the search tab stays");
+            Assert.That(q.Elapsed, Is.EqualTo(10.25), "and its time goes on");
+            Assert.That(q.StatusLine(), Is.EqualTo(""));
+            q.AnswerWaiting(false);
+            Assert.That(desk.Searches, Is.EqualTo(2), "answered: it searches again at once");
+            Assert.That(desk.Last["mode"], Is.EqualTo((long)MatchMode.Solo));
+            Assert.That(desk.Last["q"], Is.Not.EqualTo(desk.Asks[0]["q"]), "a new place in the queue");
+            QuickSearch found = null;
+            q.Found += s => found = s;
+            desk.Seat((int)MatchMode.Solo);
+            Assert.That(found, Is.SameAs(q));
+
+            // CANCEL while it waits: over, nothing more to leave
+            q = new QuickSearch(desk.NewSearch());
+            q.Start(SearchGame.Make());
+            q.AnswerWaiting(true);
+            int asks = desk.Asks.Count;
+            q.Cancel();
+            q.AnswerWaiting(false);
+            Assert.That(q.Searching || q.Held, Is.False);
+            Assert.That(desk.Asks.Count, Is.EqualTo(asks));
+        }
+
+        [Test]
         public void QuickMatchWithChallengesFromNobodyDoesNotSearch()
         {
             var game = SearchGame.Make();
@@ -250,6 +293,7 @@ namespace WolfArena.UI.Tests
             Assert.That(Searches.FailText("net"), Is.EqualTo(ServerApi.NO_ANSWER));
             Assert.That(Searches.FailText("match_off"), Is.EqualTo(ServerApi.CLOSED_TEXT));
             Assert.That(Searches.FailText("full"), Is.EqualTo(ServerApi.ERR_TEXT["server_full"]));
+            Assert.That(Searches.FailText("nobody"), Is.EqualTo(QuickSearch.NOBODY_TEXT));
             Assert.That(Searches.FailText("bad"), Is.EqualTo(ServerApi.ErrText("bad")));
             Assert.That(Searches.BannedText(0), Is.EqualTo("YOUR ACCOUNT CANNOT PLAY ONLINE MATCHES ANY MORE."));
             const long until = 1796000000L;
@@ -271,6 +315,9 @@ namespace WolfArena.UI.Tests
             Assert.That(solo.Get("size"), Is.EqualTo(1L));
             Assert.That(solo.Get("mode_id"), Is.EqualTo("solo"));
             Assert.That(GameScenes.ArenaScene(solo), Is.EqualTo(SceneNames.TeamArenaNet), "the match server's room plays it");
+            Assert.That(solo.Has("vs"), Is.False);
+            Assert.That(Searches.SeatMatch(new MatchSeat { Mode = (int)MatchMode.Solo }, "RIVAL").Get("vs"), Is.EqualTo("RIVAL"), "the match card's VS <NAME>");
+            Assert.That(Searches.SeatMatch(new MatchSeat { Mode = (int)MatchMode.Duo }, "RIVAL").Has("vs"), Is.False, "a team's names are the match's");
             Assert.That(Searches.ModeOf(1), Is.EqualTo((int)MatchMode.Solo));
             Assert.That(Searches.ModeOf(2), Is.EqualTo((int)MatchMode.Duo));
             Assert.That(Searches.ModeOf(4), Is.EqualTo((int)MatchMode.Squad));

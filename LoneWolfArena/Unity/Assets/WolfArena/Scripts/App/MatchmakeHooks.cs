@@ -47,6 +47,7 @@ namespace WolfArena.App
         static readonly Action<Cloud, string, string> taken = OnChallengeTaken;
         static readonly Action<Cloud, string, string, string> codeHeard = OnCodeHeard;
         static readonly Action<Cloud, string, string> challengeLeft = OnChallengeLeft;
+        static readonly Action<Cloud, string, string, string, string> otherVersion = OnOtherVersion;
 
         static Lobby waiting;           // a lobby in its Ready (BackInLobby): served once its controls are built
         static Lobby served;            // the lobby served, hearing the Cloud's group_changed
@@ -79,6 +80,8 @@ namespace WolfArena.App
             CodeRelay.CodeHeard += codeHeard;
             CodeRelay.ChallengeLeft -= challengeLeft;
             CodeRelay.ChallengeLeft += challengeLeft;
+            CodeRelay.OtherVersion -= otherVersion;
+            CodeRelay.OtherVersion += otherVersion;
             OnlineRematch.GroupMatch = GroupsMatch;
             again = false;
         }
@@ -100,6 +103,9 @@ namespace WolfArena.App
         static void OnChallengeTaken(Cloud c, string id, string name) => Online?.ChallengeTaken(c, id, name);
 
         static void OnCodeHeard(Cloud c, string kind, string code, string from) => Online?.CodeHeard(c, kind, code, from);
+
+        static void OnOtherVersion(Cloud c, string kind, string code, string id, string name) =>
+            Online?.OtherVersion(c, kind, code, id, name);
 
         static void OnChallengeLeft(Cloud c, string room, string name) => Online?.ChallengeLeft(c, room, name);
 
@@ -200,6 +206,7 @@ namespace WolfArena.App
             CodeRelay.ChallengeTaken -= taken;
             CodeRelay.CodeHeard -= codeHeard;
             CodeRelay.ChallengeLeft -= challengeLeft;
+            CodeRelay.OtherVersion -= otherVersion;
             OnlineRematch.GroupMatch = null;
             again = false;
             if (ReferenceEquals(LobbyHooks.Online, Online))

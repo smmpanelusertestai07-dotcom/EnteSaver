@@ -34,6 +34,8 @@
 // numbers: an update is needed), 400 "bad" / "group", 403 "player" / "owner", 404 "none" / "code", 409 "state" /
 // "sides", and ServerApi's own "closed", "blocked" and "server_full" (this phone's account cannot ask).
 //
+// WHOM IT MAY MEET: every ask says the player's block list and, for a quick match, DUEL CHALLENGES FROM (MatchMeeting.cs).
+//
 // THE TICKET is a secret for its 120 s (MatchSocket.cs's head): it is kept in Seat only, for MatchSocket's HELLO (and a
 // reconnect), and nothing here logs, prints or writes it (MatchSeat.ToString leaves it out).
 using System;
@@ -271,6 +273,9 @@ namespace WolfArena.Server
             GDict body = ask.Duplicate();
             body["q"] = Q;
             body[APP_KEY] = APP;                // [sp-e2e] this port's players apart from the Godot game's (APP_KEY)
+            // whom this player may meet: its BLOCKED list, DUEL CHALLENGES FROM and, for FRIENDS, its friends, as they are now
+            // (MatchMeeting.cs); never in the search's own fields (MatchResume saves those)
+            MatchMeeting.Add(body, Services.TryGet(out WolfArena.Save.GameState game) ? game : null);
             // sp-secure: a release build's integrity signals with each ticket ask, for the server to weigh for this match
             // without keeping them, once their switch is on (IntegrityReport.SEND_SIGNALS: off until the owner approves
             // the Privacy Notice's words for them); none in the Editor, the tests and test builds (Diag/IntegritySignals.cs).
