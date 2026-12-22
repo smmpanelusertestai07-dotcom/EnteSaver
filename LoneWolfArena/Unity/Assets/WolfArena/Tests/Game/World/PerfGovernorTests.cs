@@ -386,12 +386,15 @@ namespace WolfArena.Game.Tests.World
     }
 
     /// sp-fixnow (R6-2, weak phones): GraphicsLevels.Scale3D is the render scale of the URP asset that draws (Godot's
-    /// root viewport scaling_3d_scale), and each asset gets the project's own value back as play ends. Two stand-in
+    /// root viewport scaling_3d_scale), and each asset gets the project's own value back as play ends. fix22 (the lobby's
+    /// edges): so is GraphicsLevels.Msaa its MSAA (msaa_3d), and the screen's own buffer follows. Two stand-in
     /// assets (the quality levels' own, LOW's 0.8 as ProjectSetup makes it), never the project's.
     public class GraphicsLevelsTests
     {
         UniversalRenderPipelineAsset low, high;
         Func<UniversalRenderPipelineAsset> gamePipeline;
+        Action<int> gameScreenSamples;
+        readonly List<int> screen = new List<int>();        // the samples asked for the screen's own buffer
         float scale3D;
 
         [OneTimeSetUp]
@@ -415,12 +418,19 @@ namespace WolfArena.Game.Tests.World
             scale3D = GraphicsLevels.Scale3D;
             low.renderScale = 0.8f;
             high.renderScale = 1f;
+            low.msaaSampleCount = 1;
+            high.msaaSampleCount = 2;
             GraphicsLevels.Pipeline = () => low;
+            gameScreenSamples = GraphicsLevels.ScreenSamples;
+            screen.Clear();
+            GraphicsLevels.ScreenSamples = screen.Add;
         }
 
         [TearDown]
         public void TearDown()
         {
+            GraphicsLevels.Msaa = 0;
+            GraphicsLevels.ScreenSamples = gameScreenSamples;
             GraphicsLevels.RestoreRenderScales();
             GraphicsLevels.Pipeline = gamePipeline;
             GraphicsLevels.Scale3D = scale3D;
@@ -471,6 +481,53 @@ namespace WolfArena.Game.Tests.World
             GraphicsLevels.Scale3D = 0.5f;
             Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(0.5f), "the scale is kept without a URP asset");
             Assert.That(low.renderScale, Is.EqualTo(UniversalRenderPipeline.minRenderScale));
+        }
+
+        /// lobby.gd _apply_quality and _exit_tree: the stage's own MSAA steps on the asset that draws, each asset's own
+        /// (the arena's: none below HIGH) again as the lobby goes.
+        [Test]
+        public void TheLobbysAntiAliasingIsTheAssetsThatDrawsAndEachGetsItsOwnBack()
+        {
+            Assert.That(GraphicsLevels.Msaa, Is.EqualTo(0), "the levels' own, as the game starts");
+            GraphicsLevels.Msaa = 4;
+            Assert.That(low.msaaSampleCount, Is.EqualTo(4), "the asset that draws");
+            Assert.That(high.msaaSampleCount, Is.EqualTo(2), "another level's asset is left alone");
+            GraphicsLevels.Pipeline = () => high;                  // a level picked in the lobby
+            GraphicsLevels.Msaa = 4;
+            Assert.That(high.msaaSampleCount, Is.EqualTo(4), "the new level's asset, the same value too");
+            GraphicsLevels.Msaa = 1;                               // a second write keeps the first one's original
+            Assert.That(high.msaaSampleCount, Is.EqualTo(1));
+            GraphicsLevels.Msaa = 0;
+            Assert.That(low.msaaSampleCount, Is.EqualTo(1), "a match draws with the level's own: none");
+            Assert.That(high.msaaSampleCount, Is.EqualTo(2), "... and 2x from HIGH up");
+            GraphicsLevels.Pipeline = () => null;
+            GraphicsLevels.Msaa = 4;
+            Assert.That(GraphicsLevels.Msaa, Is.EqualTo(4), "kept without a URP asset");
+            Assert.That(high.msaaSampleCount, Is.EqualTo(2));
+        }
+
+        /// A full-size view is drawn straight into the screen's own buffer, whose samples URP does not change with the
+        /// asset's: they follow at full size, and after a smaller view (for which URP takes them down to 1).
+        [Test]
+        public void TheScreensSamplesFollowTheAssetsWhileTheViewIsAtFullSize()
+        {
+            GraphicsLevels.Pipeline = () => high;
+            GraphicsLevels.Scale3D = 1f;
+            Assert.That(screen, Is.EqualTo(new[] { 2 }), "HIGH in a match");
+            GraphicsLevels.Msaa = 4;
+            Assert.That(screen, Is.EqualTo(new[] { 2, 4 }), "EXTREME in the lobby");
+            GraphicsLevels.Msaa = 0;
+            Assert.That(screen, Is.EqualTo(new[] { 2, 4, 2 }), "the lobby gone");
+            GraphicsLevels.Scale3D = 0.95f;                        // the dynamic resolution: a step down ...
+            GraphicsLevels.Scale3D = 0.9f;
+            GraphicsLevels.Msaa = 2;
+            Assert.That(screen, Is.EqualTo(new[] { 2, 4, 2 }), "a smaller view has its samples in a texture of its own");
+            GraphicsLevels.Scale3D = 1f;                           // ... and back
+            Assert.That(screen, Is.EqualTo(new[] { 2, 4, 2, 2 }), "full size again: the samples again");
+            low.renderScale = 0.7f;
+            GraphicsLevels.Pipeline = () => low;
+            GraphicsLevels.Msaa = 1;
+            Assert.That(screen, Has.Count.EqualTo(4), "LOW is never at full size");
         }
 
         [Test]

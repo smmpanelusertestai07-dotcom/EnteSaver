@@ -24,8 +24,8 @@ namespace WolfArena.App
     /// LobbyStage.Lineup.cs, the wardrobe's camera and the aura LobbyStage.Wardrobe.cs. [sp-lineup] The environment's
     /// fog (exponential, not on the sky nor on what has disable_fog), tone map and adjustments and the key light's pass
     /// of its own: LobbyLook (the world shaders draw them, as a map's look), on while the stage is built; the key light's
-    /// shadow follows the graphics level (SetQuality). Not here: the glow (a post pass) and the stage's MSAA steps and
-    /// FXAA (LobbyEntry.StageCamera): the integrator's URP side.
+    /// shadow follows the graphics level (SetQuality). Not here: the glow (a post pass: LobbyLookRules.Glow says what each
+    /// level wants). The stage's MSAA steps are LobbyEntry's (ApplyQuality).
     /// </summary>
     public sealed partial class LobbyStage
     {
