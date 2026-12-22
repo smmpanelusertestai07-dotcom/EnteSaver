@@ -466,6 +466,43 @@ namespace WolfArena.Net.Protocol.Tests.Match
             }
         }
 
+        // The room's ack goes on whether a tick came or not, so only a snapshot that holds later ticks of the run and saw
+        // none come late says that the ticks up to its ack came in time (one line, in order).
+        [Test]
+        public void ATickIsSurelyTakenOnlyWhenLaterOnesWaitInTheRoomAndNoneCameLate()
+        {
+            MatchClock c = Started();
+            Assert.That(c.TookSeq, Is.EqualTo(-1), "nothing given yet");
+            long first = FirstTicks(c, 1096, out double at);
+            c.NoteSent((uint)(c.NextSeq - 1));
+            void Snap(long ack, byte queue) => c.OnSnapshot((uint)(ack + c.D), (uint)ack, queue, at);
+            Snap(first - 1, 2);
+            Assert.That(c.TookSeq, Is.EqualTo(-1), "made before the run");
+            Snap(first + 1, 0);
+            Assert.That(c.TookSeq, Is.EqualTo(-1), "none waits: the tick may still be on the line");
+            Frames(c, at, at + 160);
+            at += 160;
+            c.NoteSent((uint)(c.NextSeq - 1));
+            Snap(first + 3, (byte)(2 | QueueFlags.Late));
+            Assert.That(c.TookSeq, Is.EqualTo(-1), "one came late: it may be this one");
+            Snap(first + 5, 1);
+            Assert.That(c.TookSeq, Is.EqualTo(first + 5));
+            Snap(first + 7, 0);
+            Assert.That(c.TookSeq, Is.EqualTo(first + 5), "what was taken stays taken");
+
+            // a stall: the seqs it goes past were never sent, so the room stepped them with the last input
+            long before = c.NextSeq;
+            Assert.That(FirstTicks(c, at + 1000, out at), Is.GreaterThan(before + 20));
+            c.NoteSent((uint)(c.NextSeq - 1));
+            Snap(c.FirstSeq - 2, 2);
+            Assert.That(c.TookSeq, Is.EqualTo(first + 5), "a seq in the gap");
+            Snap(c.FirstSeq, 1);
+            Assert.That(c.TookSeq, Is.EqualTo(c.FirstSeq));
+
+            c.Reset();
+            Assert.That(c.TookSeq, Is.EqualTo(-1), "a new match");
+        }
+
         [Test]
         public void TheLateJumpComesOnlyWhenTheRoomSteppedEverySeqSent()
         {

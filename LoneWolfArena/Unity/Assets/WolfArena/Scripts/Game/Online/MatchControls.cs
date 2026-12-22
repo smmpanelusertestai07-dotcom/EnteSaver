@@ -21,7 +21,7 @@
 //   - the room acts on the hand and the stance when the asked value CHANGES: an ask the room has had time to take
 //     (ASK_TICKS past the tick it reached the room) leaves Wish following YOUR STATE again, so the next ask is a change
 //     (a stand-up refused under a roof, a jump from a crouch that stood up); refused, StanceRefused tells it (the HUD's
-//     NO ROOM: a stance button's, and a jump's from a crouch or prone);
+//     NO ROOM: a stance button's, and a jump's from a crouch or prone), once the room surely had the ask (Answered);
 //   - a new round's reset (MatchSession.RoundReset), a knock and the end of the fighter drop what player.gd drops then.
 // The recoil the phone keeps (RECOIL_KEEP of each kick of its own shots, OnlineGuns) goes into Wish's pitch when the
 // room tells the shot (OwnShot): the room counts that share as the phone's (the drag headshot's flick, AIM ASSIST).
@@ -46,6 +46,8 @@ namespace WolfArena.Game.Online
     {
         /// Ticks past the tick an ask of hand or stance reached the room after which the wish follows YOUR STATE again.
         public const long ASK_TICKS = 12;
+        /// The same while nothing says the room had the ask's tick (a line that holds the phone's messages for a moment).
+        public const long ASK_LATE_TICKS = 60;
         /// Seconds an ask waits when the room's clock is not known (no seqs to count).
         public const double ASK_WAIT_S = 1.0;
         /// The kit's size (Weapons.GUN, FISTS, SIDE).
@@ -252,27 +254,29 @@ namespace WolfArena.Game.Online
             SetHeld(ref w, MatchButtons.Ads, ads || adsUntilTap);
         }
 
-        // The hand and the stance follow YOUR STATE once no ask waits (the room took it, refused it or changed it since).
+        // The hand and the stance follow YOUR STATE once no ask waits (the room took it, refused it or changed it since). A YOUR
+        // STATE from before the ask answers nothing, also where it has what was asked: of two asks shortly after one another
+        // (a crouch and up again) the first one's word would come next, the wish follow it, and the room the wish, on and on
         void FollowAsks(ref MatchInputSample w, in MatchSelf me)
         {
             if (!me.Alive)
                 return;
             bool took = me.Stance == (MatchStance)w.Stance;
-            if (stanceAsk >= 0 && (took || Answered(stanceAsk) || AskDone(stanceAsk, stanceAskS, me)))
+            if (stanceAsk >= 0 && ((took && stanceAsk == 0) || Answered(stanceAsk) || AskDone(stanceAsk, stanceAskS, me)))
             {
-                stanceAsk = -1;
-                if (!took && !stanceAskQuiet)
+                if (!took && !stanceAskQuiet && Answered(stanceAsk))
                     TellRefused((MatchStance)w.Stance, me);
+                stanceAsk = -1;
             }
             if (jumpAsk >= 0 && (Answered(jumpAsk) || AskDone(jumpAsk, jumpAskS, me)))
             {
-                jumpAsk = -1;
-                if (me.Stance != MatchStance.Stand)
+                if (me.Stance != MatchStance.Stand && Answered(jumpAsk))
                     TellRefused(MatchStance.Stand, me);
+                jumpAsk = -1;
             }
             if (stanceAsk < 0)
                 w.Stance = (byte)me.Stance;
-            if (handAsk >= 0 && (me.Hand == (MatchKit)w.Hand || AskDone(handAsk, handAskS, me)))
+            if (handAsk >= 0 && ((me.Hand == (MatchKit)w.Hand && (handAsk == 0 || Answered(handAsk))) || AskDone(handAsk, handAskS, me)))
                 handAsk = -1;
             if (handAsk < 0)
                 w.Hand = (byte)me.Hand;
@@ -285,22 +289,25 @@ namespace WolfArena.Game.Online
                 StanceRefused?.Invoke((int)s);
         }
 
-        // YOUR STATE has the ask's own tick in it, and the one after (each tick carries the stance)
+        // YOUR STATE has the ask's own tick in it, and the one after (each tick carries the stance). The ack alone does not say
+        // so: it goes on while the line holds the phone's ticks (MatchClock.TookSeq)
         bool Answered(long seq)
         {
             MatchClient client = Session.Client;
-            return seq > 0 && client != null && client.Own.Has && client.Own.AckSeq != MatchProtocol.NoSeq && client.Own.AckSeq > seq;
+            return seq > 0 && client != null && client.Own.Has && client.Clock.TookSeq > seq;
         }
 
+        // An ask waits no longer: ASK_TICKS from its tick when the room had it, ASK_LATE_TICKS when nothing says it had (a line
+        // that holds, a new run, a reconnect: the ticks that come through still carry it)
         bool AskDone(long seq, double atS, in MatchSelf me)
         {
             MatchClient client = Session.Client;
             if (seq > 0 && client != null && client.Clock.Welcomed)
-                return me.Tick >= seq + client.Clock.D + ASK_TICKS;
+                return me.Tick >= seq + client.Clock.D + (Answered(seq) ? ASK_TICKS : ASK_LATE_TICKS);
             return Time.realtimeSinceStartupAsDouble - atS > ASK_WAIT_S;
         }
 
-        // the seq the next INPUT tick takes (0: no clock)
+        // the seq the next INPUT tick takes (0: no clock, so that nothing says what YOUR STATE has in it)
         long NextSeq()
         {
             MatchClient client = Session.Client;

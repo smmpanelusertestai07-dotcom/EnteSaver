@@ -338,6 +338,7 @@ namespace WolfArena.Net.Protocol.Match
         double posAt;                                   // the phone's time of pos
         long next;                                      // the next seq to give
         long lastGiven = -1;                            // the last seq given (-1: none on this socket)
+        long givenFrom;                                 // every seq from this one to the last was given
         long runStart;
         long newestSent;
         double rate = 1;
@@ -481,6 +482,10 @@ namespace WolfArena.Net.Protocol.Match
         /// clock). 1 with no run: the newest place as it is.
         public double Fraction { get; private set; } = 1;
         public long RunStart => runStart;
+        /// The newest seq the room has surely stepped with the tick this phone sent for it, -1 before the first. ack_seq alone
+        /// does not say it: the room steps a tick that never came, or came late, with the last one it has. A snapshot that
+        /// shows later ticks waiting and none come late does: they come in order, so all the run's before them were there.
+        public long TookSeq { get; private set; } = -1;
         /// The newest seq of an INPUT sent in this run (NoteSent), RunStart - 1 before the first.
         public long NewestSent => newestSent;
 
@@ -609,7 +614,8 @@ namespace WolfArena.Net.Protocol.Match
             pos = 0;
             posAt = 0;
             next = 0;
-            lastGiven = -1;
+            lastGiven = TookSeq = -1;
+            givenFrom = 0;
             runStart = 0;
             newestSent = -1;
             rate = 1;
@@ -979,6 +985,7 @@ namespace WolfArena.Net.Protocol.Match
                 StaleSnapshots++;
                 return;
             }
+            if (q > 0 && ack >= givenFrom && (queue & (QueueFlags.Late | QueueFlags.Early)) == 0) TookSeq = Math.Max(TookSeq, ack);
             if ((queue & QueueFlags.Late) != 0 && ack >= newestSent)
             {
                 // Behind: the room has stepped every seq the phone sent. The next seq it steps is ack + 1; an INPUT
@@ -1146,6 +1153,7 @@ namespace WolfArena.Net.Protocol.Match
             }
             firstSeq = (uint)next;
             newRun = lastGiven < 0 || next != lastGiven + 1;
+            if (newRun) givenFrom = next;
             int n = (int)(last - next + 1);
             next = last + 1;
             lastGiven = last;

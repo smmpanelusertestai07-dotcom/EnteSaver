@@ -314,6 +314,121 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(told, Is.EqualTo(new[] { 0, 0, (int)MatchStance.Prone }), "no room to lie down");
         }
 
+        /// On a line that holds the phone's messages for a moment the room's ack goes on without them (it steps a missing tick
+        /// with the last one it has: design TIMING), so an ack past the ask is no answer to it: the crouch is not called
+        /// refused, stays asked, and is taken once the line runs again.
+        [UnityTest]
+        public IEnumerator AStanceAskedWhileTheLineHoldsIsNotCalledRefused()
+        {
+            double now = 0;
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true };
+            session.enabled = true;
+            session.Clock = () => now;
+            session.AllowLocalWs = true;
+            session.Predict = false;
+            var told = new List<int>();
+            controls.StanceRefused += told.Add;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            session.Ready(true);
+            IEnumerator Go(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    now += 1000.0 / 60;
+                    room.Pump(now);
+                    room.MeStance = (MatchStance)room.Stepped.Stance;      // (there is room for every stance)
+                    yield return null;
+                }
+            }
+            yield return Go(120);
+            Assert.That(controls.HasMe && controls.Alive, Is.True);
+            Assert.That(room.Late, Is.EqualTo(0));
+
+            room.Hold = true;
+            controls.ToggleCrouch();
+            yield return Go(9);                 // (150 ms: a swing of a mobile line)
+            Assert.That(told, Is.Empty, "the room has not heard of it yet");
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch), "still asked");
+            room.Hold = false;
+            yield return Go(40);
+            Assert.That(room.Late, Is.GreaterThan(4), "the ask's own tick came late");
+            Assert.That(told, Is.Empty);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Crouch), "the room took it");
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch));
+
+            room.Hold = true;                   // (longer than ASK_TICKS: a worse one)
+            controls.ToggleCrouch();
+            yield return Go(25);
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Stand), "still asked");
+            room.Hold = false;
+            yield return Go(60);
+            Assert.That(told, Is.Empty);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Stand), "it stood up all the same");
+        }
+
+        /// CROUCH tapped twice before the first one's word is back (a round trip and the lead): YOUR STATE, still from before
+        /// both, is no answer to the second, or the wish would follow the first one's crouch as it comes back, the room that
+        /// wish, and the fighter would bob up and down by itself.
+        [UnityTest]
+        public IEnumerator TwoQuickTapsEndWhereTheSecondLeavesIt()
+        {
+            double now = 0;
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true };
+            session.enabled = true;
+            session.Clock = () => now;
+            session.AllowLocalWs = true;
+            session.Predict = false;
+            var told = new List<int>();
+            controls.StanceRefused += told.Add;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            session.Ready(true);
+            int crouched = 0, asked = 0;
+            IEnumerator Go(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    now += 1000.0 / 60;
+                    room.Pump(now);
+                    room.MeStance = (MatchStance)room.Stepped.Stance;
+                    room.MeHand = (MatchKit)room.Stepped.Hand;
+                    yield return null;
+                    if (room.MeStance == MatchStance.Crouch)
+                        crouched++;
+                    if (controls.Stance == (int)MatchStance.Crouch)
+                        asked++;
+                }
+            }
+            yield return Go(120);
+            Assert.That(controls.HasMe && controls.Alive, Is.True);
+
+            controls.ToggleCrouch();
+            yield return Go(2);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Stand), "its word is not back yet");
+            controls.ToggleCrouch();
+            crouched = asked = 0;
+            yield return Go(120);
+            Assert.That(crouched, Is.InRange(1, 4), "down and up once");
+            Assert.That(asked, Is.EqualTo(0), "the stand asked last stays asked");
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Stand));
+            Assert.That(told, Is.Empty);
+
+            // the fists and back to the gun, as quickly
+            controls.SelectWeapon(OnlineGuns.FISTS);
+            yield return Go(2);
+            controls.SelectWeapon(0);
+            int fists = 0;
+            for (int i = 0; i < 120; i++)
+            {
+                yield return Go(1);
+                if (room.MeHand != MatchKit.Gun)
+                    fists++;
+                Assert.That(session.Wish.Hand, Is.EqualTo((byte)MatchKit.Gun), "the gun asked last stays asked");
+            }
+            Assert.That(fists, Is.InRange(1, 4), "out and back once");
+        }
+
         [Test]
         public void TheStanceAskedWaitsForTheRoomThenFollowsYourState()
         {
