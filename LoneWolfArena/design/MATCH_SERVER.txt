@@ -271,7 +271,8 @@ ROUND 0x86 (34 + teams bytes): the match's state; sent on join and on every chan
 
 KICK 0x87 (2): u8 0x87, u8 reason; the room then closes the socket with code 4000 + reason.
   1 BAD_VERSION  2 BAD_NUMBERS  3 BAD_TICKET  4 TICKET_EXPIRED  5 TICKET_USED  6 ROOM_FULL
-  7 ROOM_CLOSED (over, void, or not made)  8 NO_HELLO  9 BAD_MESSAGE  10 TOO_BIG  11 FLOOD
+  7 ROOM_CLOSED (over: but RECONNECT, the last 10 s; void, or not made)  8 NO_HELLO  9 BAD_MESSAGE
+  10 TOO_BIG  11 FLOOD
   12 REPLACED (the same player joined on another socket)  13 IDLE (nothing for 10 s)
   14 RESTARTED (the room restarted and could not resume)
   15 LEFT (your LEAVE, done; or your slot is out of the match for good: RECONNECT)
@@ -306,7 +307,8 @@ EVENTS (inside SNAPSHOT; who gets which is in INTEREST)
   5 REVIVED   2: u8 slot, u8 by
   6 FRAG     14: u8 id, u8 thrower (255 when you cannot see it), pos16 x, y, z, vel16 x, y, z
   7 BOOM      7: u8 frag id, pos16 x, y, z
-  8 WALL     12: u8 id, u8 team, pos16 x, y, z (the wall's foot, centre), yaw16, u16 hp
+  8 WALL     12: u8 id, u8 team, pos16 x, y, z (the wall's foot, centre), yaw16, u16 hp (as it goes
+                 up; after a WELCOME one for each that stands, with the HP it has left: RECONNECT)
   9 WALL_HP   3: u8 id, u16 hp
   10 WALL_GONE 1: u8 id
   11 NOISE    7: u8 what (0 a gunshot, 1 footsteps), pos16 x, y, z rounded to 2 m (someone you
@@ -740,7 +742,8 @@ INTEREST (what each phone is sent; nothing about a hidden enemy)
   eye or from your camera (player.gd's rig: the pivot and CAM_DIST behind it) to the enemy's head,
   chest, feet or either side of its chest (0.4 m), or to the same points 0.1 s ahead along its run
   (so nobody pops out of a corner late). Once seen it stays sent for 0.5 s after the last clear
-  line. No field of view test (the camera can turn in one frame), but a range of 300 m.
+  line. No field of view test (the camera can turn in one frame), but a range of 300 m. The first
+  snapshot after a WELCOME also has every enemy that is out of the round (RECONNECT).
 - A dead player (or one spectating) gets what its living teammates see.
 - Events go to: SHOT the shooter and those who see the shooter (others hear a NOISE); HIT the
   shooter; HURT the victim; DOWN, REVIVED, FRAG, BOOM, WALL, WALL_HP, WALL_GONE everyone (a FRAG's
@@ -822,6 +825,33 @@ RECONNECT
   within those 30 s takes the slot back: WELCOME (next_seq continues, D is the same), ROSTER, ROUND,
   a full snapshot. After 30 s the slot counts as left (out for the rest of the match; in 1 v 1 the
   other side wins); a socket for it then gets KICK LEFT, as after a LEAVE.
+- What still lasts of the round is told with that first full snapshot, to that phone alone, in the
+  events there are (room.js _missed, _shows; test/comeback.test.mjs); a first join in the middle of a
+  round gets the same:
+    WALL       every shield wall that stands, with the HP it has left: all of them, also those the
+               phone was told of before (an app closed in between knows none), and no other. None
+               told: none stands. So a phone may drop every wall it knew at the WELCOME.
+    WALL_GONE  every wall of this round that went (for a phone that keeps those it knew).
+    DOWN, REVIVED  this round's, in their order, since the tick the phone last said it was showing
+               (INPUT's view_tick; on a first join all of the round): who is knocked and who is out,
+               the kill feed, the counts.
+    others     also every enemy out of the round, seen or not (nobody takes it out a second time):
+               an app that knows nothing any more shows who is still in.
+  The rest is whole at every join: the own fighter's HP, ammo, items, zone time and revive and the
+  frags in the air in the snapshot, who is here, ready or has left in ROSTER, the phase, the clocks,
+  scores, barriers, gun, pick and zone in ROUND. What lasts a moment only is not told again (SHOT,
+  HIT, HURT, BOOM, NOISE). A room made again from its save (PERSISTENCE) plays the round from its
+  start: no wall stands, nobody is out, and the ROUND says so.
+- A phone that comes back in the 10 s between the end and the closing of the sockets gets the RESULT
+  behind its snapshot, as those that stayed had it (a slot that left or never came: KICK
+  ROOM_CLOSED). After that only wa-api can say how the match ended.
+- What the wire cannot say (fields for the next PROTO, nothing breaks without them): how long a wall
+  still stands and that it stood already (WALL: u16 ticks left; a phone draws one it is told of as
+  going up, and takes it away without the fade when its WALL_GONE comes); who is knocked, for an app
+  that knows nothing any more and does not see him (ROSTER flags); the kills and deaths of rounds it
+  missed (ROSTER: u8 each; RESULT has them at the end); the guns picked in earlier rounds (ROUND); the
+  newest snapshot the phone has, or that it knows nothing (HELLO: the room could tell what is missing
+  exactly; now a DOWN of the last 0.2 s before the line went may be told twice).
 - The phone keeps the room's url, its ticket and its q on disk until RESULT, so that an app the
   phone's system closed (a call, low memory) or that crashed comes back to its match when it opens
   again within those 30 s: with the same ticket, or with a fresh one wa-api gives for the same q

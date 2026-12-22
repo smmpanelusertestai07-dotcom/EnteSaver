@@ -74,6 +74,8 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const u8 = (v) => clamp(Math.round(v), 0, 255);
 const u16 = (v) => clamp(Math.round(v), 0, 65535);
 const round2 = (m) => q.pos16(Math.round(m / 2) * 2);
+/** The WALL event of a wall as it stands (or of rules.js's event of one put up: the same fields). */
+const wallEvent = (w) => ({ kind: EV.WALL, id: w.id, team: w.team, x: q.pos16(w.x), y: q.pos16(w.y), z: q.pos16(w.z), yaw: q.yaw16(w.yaw), hp: u16(w.hp) });
 
 /** An input tick as the room keeps it (_clean); view: the tick its next step's shot is traced at. */
 const restTick = () => ({ mx: 0, my: 0, yaw: 0, pitch: 0, p16: 0, buttons: 0, hand: C.GUN, stance: 0, view: -1 });
@@ -143,6 +145,7 @@ class Player {
     this.left = false;
     this.joined = false;         // took the slot at least once (its seqs run from then on)
     this.awaySince = -1;         // ms; -1: here (or not held yet)
+    this.shown = -1;             // the newest tick its phone said it was showing (INPUT's view)
     this.nextSeq = 0;
     this.queue = new Map();      // seq -> a cleaned input tick
     this.recv = new Float64Array(RING).fill(-1);
@@ -204,6 +207,9 @@ export class MatchRoom {
     this.resultSent = false;
     this.finished = false;          // over, its sockets closed (closed() is the host's call)
     this.rosterChanged = false;
+    // RECONNECT: what a phone that was not there missed of the round going on (_route, _missed)
+    this.downs = [];                // its DOWNs and REVIVEDs, in order: {at: the snapshot's tick, e}
+    this.wallsGone = new Set();     // the ids of its walls that went
     this.passes = 0;
     const N = this.maxPlayers;
     this.seenUntil = new Float64Array(N * N).fill(-1);
@@ -409,9 +415,13 @@ export class MatchRoom {
     for (const p of this.slots) this._in[p.slot] = p.joined && !p.left ? this._take(p, n) : null;
     const m = this.match;
     m.step(n, this._input);
-    this._roundBegan();
+    const began = this._roundBegan();
     this.measures.look(n);
     this._route(n);
+    if (began) {                                    // (this tick's events were the last round's)
+      this.downs.length = 0;
+      this.wallsGone.clear();
+    }
     this._flush(now, true);
     if (n % this.snapEvery === 0) this._snapshots(n);
   }
@@ -508,13 +518,14 @@ export class MatchRoom {
 
   // ------------------------------------------------------------ persistence (PERSISTENCE)
 
-  /** After each step: a round began (Match._saveRound)? A restart goes on from there; saved at this wake. */
+  /** After each step: whether a round began (Match._saveRound). A restart goes on from there; saved at this wake. */
   _roundBegan() {
     const m = this.match;
-    if (m.roundSaveTick === this.roundTick) return;
+    if (m.roundSaveTick === this.roundTick) return false;
     this.roundTick = m.roundSaveTick;
     this.roundMeasures = this.measures.save();
     this.saveTick = this.tick;
+    return true;
   }
 
   /**
@@ -642,7 +653,7 @@ export class MatchRoom {
 
   _hello(c, msg) {
     if (msg.numbers !== this.numbers) return this._kick(c, KICK.BAD_NUMBERS, `numbers ${msg.numbers}`);
-    if (this._over()) return this._kick(c, this.closedKick, '');
+    if (this._over() && !this._ending()) return this._kick(c, this.closedKick, '');
     let who;
     try {
       who = this.host.admit(msg.ticket, this.id);
@@ -659,6 +670,11 @@ export class MatchRoom {
 
   _over() {
     return this.finished || this.match.phase === PHASE.END || this.match.phase === PHASE.VOID;
+  }
+
+  /** Decided, its RESULT told, its sockets still open (END_S): one of the match may come back for it. */
+  _ending() {
+    return !this.finished && this.match.phase === PHASE.END && this.resultSent;
   }
 
   /**
@@ -678,7 +694,7 @@ export class MatchRoom {
     const owner = this.nonces.get(who.nonce);
     if (owner !== undefined && owner !== p.slot) return this._kick(c, KICK.TICKET_USED, '');
     if (owner === undefined && !(who.expires * 1000 > now)) return this._kick(c, KICK.TICKET_EXPIRED, '');
-    if (this._over()) return this._kick(c, this.closedKick, '');
+    if (this._over() && !(this._ending() && p.joined && !p.left)) return this._kick(c, this.closedKick, '');
     if (p.left) return this._kick(c, KICK.LEFT, '');
     if (this._lineHeld(c, p, who, now)) return;    // ROUND TRIPS: a paid room's first join is measured first
     if (owner === undefined) this._keepNonce(p, who.nonce);
@@ -711,11 +727,25 @@ export class MatchRoom {
     this._send(c, this._rosterMsg());            // its own at once; everyone's with the next wake
     this.rosterChanged = true;
     this._send(c, this._roundMsg());
-    p.events.length = 0;
+    this._missed(p);
     this.snap.prepare(m);
     this._sendBytes(c, this._snapshotBytes(p, this.tick, true));
+    if (this._ending()) this._send(c, this._resultMsg());
     this._lobby(now);
     this._flush(now);
+  }
+
+  /**
+   * RECONNECT: the events p's first full snapshot takes with it, so that its phone knows what still lasts
+   * of the round: every wall that stands, with its HP (also those it was told of: an app closed in between
+   * knows none), the walls that went, and the DOWNs and REVIVEDs since the tick it last showed (all of
+   * them on a first join).
+   */
+  _missed(p) {
+    p.events.length = 0;
+    for (const w of this.match.walls) if (w.on) this._push(p, wallEvent(w));
+    for (const id of this.wallsGone) this._push(p, { kind: EV.WALL_GONE, id });
+    for (const d of this.downs) if (d.at > p.shown) this._push(p, d.e);
   }
 
   _away(p, now) {
@@ -762,6 +792,7 @@ export class MatchRoom {
 
   _inputs(p, msg, now) {
     const view0 = msg.viewTick + msg.viewFrac / 256;
+    p.shown = Math.max(p.shown, Math.min(msg.viewTick + msg.count - 1, this.tick));
     for (let i = 0; i < msg.count; i++) {
       if (!p.conn) return;                       // kicked on the way
       const s = msg.seq + i, t = msg.ticks[i], k = s % RING;
@@ -1121,10 +1152,10 @@ export class MatchRoom {
           break;
         }
         case EV.DOWN:
-          this._all({ kind: EV.DOWN, victim: e.victim, by: e.by, weapon: e.weapon, flags: e.flags });
+          this._allDown(n, { kind: EV.DOWN, victim: e.victim, by: e.by, weapon: e.weapon, flags: e.flags });
           break;
         case EV.REVIVED:
-          this._all({ kind: EV.REVIVED, slot: e.slot, by: e.by });
+          this._allDown(n, { kind: EV.REVIVED, slot: e.slot, by: e.by });
           break;
         case EV.FRAG: {
           const base = {
@@ -1139,13 +1170,15 @@ export class MatchRoom {
           this._all({ kind: EV.BOOM, id: e.id, x: q.pos16(e.x), y: q.pos16(e.y), z: q.pos16(e.z) });
           break;
         case EV.WALL:
-          this._all({ kind: EV.WALL, id: e.id, team: e.team, x: q.pos16(e.x), y: q.pos16(e.y), z: q.pos16(e.z), yaw: q.yaw16(e.yaw), hp: u16(e.hp) });
+          this._all(wallEvent(e));
+          this.wallsGone.delete(e.id);                 // (the ids go round)
           break;
         case EV.WALL_HP:
           this._all({ kind: EV.WALL_HP, id: e.id, hp: u16(Math.max(e.hp, 0)) });
           break;
         case EV.WALL_GONE:
           this._all({ kind: EV.WALL_GONE, id: e.id });
+          this.wallsGone.add(e.id);
           break;
         case 'step': {
           const rb = fs[e.slot].m.body;
@@ -1171,6 +1204,12 @@ export class MatchRoom {
     for (const p of this.slots) if (p.conn) this._push(p, e);
   }
 
+  /** A DOWN or REVIVED of tick n, to everyone; kept for who is not there now (_missed), with the snapshot that takes it. */
+  _allDown(n, e) {
+    this._all(e);
+    this.downs.push({ at: Math.ceil(n / this.snapEvery) * this.snapEvery, e });
+  }
+
   // ------------------------------------------------------------ messages
 
   _snapshots(n) {
@@ -1192,12 +1231,21 @@ export class MatchRoom {
     return { events, queue, ackSeq: p.joined && p.nextSeq > 0 ? p.nextSeq - 1 : NO_SEQ };
   }
 
+  /**
+   * Whether p's snapshot carries fighter o: one it sees (INTEREST); in the first full one after a join also
+   * every enemy out of the round, wherever it lies: its phone may have nothing in mind (_missed), and nobody
+   * takes one out twice.
+   */
+  _shows(p, o, n, fresh) {
+    return this.sees(p.slot, o.slot, n) || (fresh && !o.alive);
+  }
+
   /** p's SNAPSHOT as a message (the reference: _snapshotBytes gives its encodeServer bytes). */
   _snapshotMsg(p, n, fresh, head = this._snapHead(p)) {
     const m = this.match, fs = m.fighters, f = fs[p.slot], N = this.maxPlayers;
     const others = [];
     for (const o of fs) {
-      if (!o || o === f || !this.sees(p.slot, o.slot, n)) continue;
+      if (!o || o === f || !this._shows(p, o, n, fresh)) continue;
       const seen = o.team !== f.team || this.losNow[p.slot * N + o.slot] === 1;
       others.push(otherOf(o, seen));
     }
@@ -1214,7 +1262,7 @@ export class MatchRoom {
     const m = this.match, fs = m.fighters, f = fs[p.slot], N = this.maxPlayers, sw = this.snap;
     sw.begin(n, head.ackSeq, head.queue, m.phase, meOf(m, f, fresh));
     for (const o of fs) {
-      if (!o || o === f || !this.sees(p.slot, o.slot, n)) continue;
+      if (!o || o === f || !this._shows(p, o, n, fresh)) continue;
       sw.other(o.slot, o.team !== f.team || this.losNow[p.slot * N + o.slot] === 1);
     }
     return sw.end(head.events);
