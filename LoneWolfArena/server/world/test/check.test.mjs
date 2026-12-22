@@ -88,6 +88,11 @@ test('a whole world on this machine: two accounts, the relay, a match played and
   // nothing of a player in the programs' own lines either
   assert.ok(!/[0-9a-f]{32}|203\.0\.113/.test(lines.join('\n')), lines.join('\n'));
 
+  // a look every now and then makes no accounts and no match
+  const there = await world.counts();
+  assert.ok((await check(w, { say: (l) => said.push(l), look: true })).ok, said.join('\n'));
+  assert.deepEqual(await world.counts(), there);
+
   // three matches at the same time
   const three = await check(w, { say: (l) => said.push(l), seconds: 2, matches: 3, inside: world.status });
   assert.ok(three.ok, said.join('\n'));

@@ -1,0 +1,334 @@
+// The tool for the machine (../vps.mjs) against a stand-in for the provider's API (provider.mjs): no
+// network, no waiting, no account. The two things that matter most come first: it can not make a call
+// that is not on its list (nothing that spends, nothing that destroys), and without --go nothing that
+// changes anything leaves.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ALLOWED, FIREWALL, PROJECT, TEXT_LIMIT, allowed, clientOf, filled, newGate, readyOf, repoOf, run } from '../vps.mjs';
+import { boughtOf, clockOf, machineOf, provider } from './provider.mjs';
+
+const COMPOSE = readFileSync(fileURLToPath(new URL('../compose.yaml', import.meta.url)), 'utf8');
+const COMMIT = 'c0ffee'.padEnd(40, '0');
+const NEXT = 'beef'.padEnd(40, '0');
+const VM = '/api/vps/v1/virtual-machines';
+
+// git as the tool asks it, with a key in origin's address that must go nowhere
+const git = (compose = COMPOSE) => (args) => {
+  if (args[0] === 'rev-parse') return { [`main^{commit}`]: COMMIT, [`next^{commit}`]: NEXT }[args.at(-1)] ?? '';
+  if (args[0] === 'branch') return '  origin/main\n';
+  if (args[0] === 'show') return compose;
+  if (args[0] === 'remote') return 'https://someone:his-own-key@github.com/an-owner/a-game.git\n';
+  throw new Error(`git ${args}`);
+};
+
+/** The tool at a stand-in: say(argv) runs it once and gives {code, text}. */
+async function desk(t, options = {}, { outside = () => true, compose } = {}) {
+  const p = await provider(options);
+  const dir = mkdtempSync(join(tmpdir(), 'wa-world-vps-'));
+  t.after(() => {
+    p.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const file = join(dir, 'kept', 'world.json');
+  const asked = [];
+  const tool = async (...argv) => {
+    const lines = [];
+    const code = await run([...argv, '--file', file], {
+      api: p.api, env: { HOSTINGER_API_TOKEN: options.wrong ?? p.token }, say: (l) => lines.push(l), sleep: p.clock.sleep, now: p.clock.now, git: git(compose),
+      outside: async (f, o) => {
+        asked.push({ url: readFileSync(f, 'utf8').trim(), look: o.look === true });
+        return outside();
+      },
+    });
+    const text = lines.join('\n');
+    // whatever happens: never the token, never the gate
+    assert.ok(!text.includes(p.token), text);
+    let kept = null;
+    try {
+      kept = JSON.parse(readFileSync(file, 'utf8'));
+    } catch {
+      // (nothing is kept yet)
+    }
+    if (kept) assert.ok(!text.includes(kept.gate), text);
+    if (!argv.includes('--show')) assert.ok(!/srv\d+|17923|192\.0\.2\.|2001:db8/.test(text), text);
+    return { code, text, kept };
+  };
+  return { ...p, tool, asked, file, dir };
+}
+
+test('the list: what the tool may ask, and that nothing which spends, destroys or opens is on it', async () => {
+  const id = '17923';
+  for (const [method, path] of [
+    // money: the whole of /billing, and the order of a machine
+    ['GET', '/api/billing/v1/catalog'], ['POST', '/api/billing/v1/orders'], ['GET', '/api/billing/v1/payment-methods'], ['POST', '/api/billing/v1/payment-methods/1'],
+    ['DELETE', '/api/billing/v1/payment-methods/1'], ['GET', '/api/billing/v1/subscriptions'], ['DELETE', '/api/billing/v1/subscriptions/a/auto-renewal/disable'],
+    ['PATCH', '/api/billing/v1/subscriptions/a/auto-renewal/enable'], ['POST', '/api/billing/v1/subscriptions/a/renew'], ['POST', '/api/billing/v1/subscriptions/a/upgrade'],
+    ['POST', '/api/billing/v1/promotions/a/claim'], ['POST', VM],
+    // what empties or replaces a machine, or its copies
+    ['POST', `${VM}/${id}/recreate`], ['POST', `${VM}/${id}/backups/1/restore`], ['DELETE', `${VM}/${id}/backups/1`], ['POST', `${VM}/${id}/snapshot`],
+    ['DELETE', `${VM}/${id}/snapshot`], ['POST', `${VM}/${id}/snapshot/restore`], ['POST', `${VM}/${id}/recovery`], ['DELETE', `${VM}/${id}/recovery`],
+    ['POST', `${VM}/${id}/stop`], ['POST', `${VM}/${id}/restart`],
+    // ways in, names
+    ['PUT', `${VM}/${id}/root-password`], ['PUT', `${VM}/${id}/panel-password`], ['POST', `${VM}/${id}/ssh-keys`], ['GET', '/api/vps/v1/public-keys'], ['POST', '/api/vps/v1/public-keys'],
+    ['POST', '/api/vps/v1/post-install-scripts'], ['PUT', `${VM}/${id}/hostname`], ['PUT', `${VM}/${id}/nameservers`], ['POST', `${VM}/${id}/ptr/1`],
+    ['DELETE', '/api/vps/v1/firewall/1'], ['POST', `/api/vps/v1/firewall/1/deactivate/${id}`], ['POST', '/api/vps/v1/firewall/1/rules'],
+    ['GET', '/api/domains/v1/portfolio'], ['POST', '/api/domains/v1/portfolio'], ['PUT', '/api/dns/v1/zones/a.example'], ['GET', '/api/hosting/v1/websites'],
+    // another project, the text that holds the gate, and ways around the list
+    ['DELETE', `${VM}/${id}/docker/other/down`], ['GET', `${VM}/${id}/docker/${PROJECT}`], ['POST', `${VM}/${id}/docker/${PROJECT}/update`],
+    ['GET', `${VM}/`], ['GET', `${VM}/${id}/docker/../../../../../billing/v1/orders`], ['POST', `${VM}?x=${id}/setup`], ['POST', `${VM}/${id}/setup/`], ['GET', `${VM}/0`],
+    ['GET', `${VM}/${id}\n`], ['get', VM], ['HEAD', VM], ['GET', `https://world.example${VM}`], ['GET', `//world.example${VM}`], ['GET', '/api/vps/v1/firewall?page=1&x=2'],
+  ]) assert.equal(allowed(method, path), false, `${method} ${path}`);
+  assert.deepEqual(ALLOWED.filter((a) => a.method !== 'GET').map((a) => a.method).sort(), ['DELETE', 'POST', 'POST', 'POST', 'POST', 'POST', 'PUT']);
+});
+
+test('a call that is not on the list is refused before it leaves, and the token goes to the provider only', async (t) => {
+  const p = await provider();
+  t.after(() => p.stop());
+  const send = clientOf({ api: p.api, token: p.token, sleep: p.clock.sleep, now: p.clock.now });
+  for (const [method, path] of [['POST', VM], ['POST', '/api/billing/v1/orders'], ['POST', `${VM}/17923/recreate`]]) {
+    await assert.rejects(send(method, path, { item: 'x' }), /refused here, nothing was sent/);
+  }
+  assert.equal(p.calls.length, 0);
+  assert.equal((await send('GET', VM)).length, 1);
+  for (const api of ['http://world.example', 'https://developers.hostinger.com.world.example', 'http://127.0.0.1:80@world.example']) {
+    assert.throws(() => clientOf({ api, token: 'x' }), /provider only/);
+  }
+});
+
+test('a machine that is bought and still "initial": set up, shut, the world on it, checked, its address kept', async (t) => {
+  const d = await desk(t, { machines: [boughtOf()] });
+  const r = await d.tool('up', 'main', '--go');
+  assert.equal(r.code, 0, r.text);
+  const fw = d.firewalls[0].id;
+  assert.deepEqual(d.changes(), [
+    `POST ${VM}/17923/setup`, 'POST /api/vps/v1/firewall', `PUT /api/vps/v1/firewall/${fw}/rules`, `POST /api/vps/v1/firewall/${fw}/activate/17923`,
+    `POST /api/vps/v1/firewall/${fw}/sync`, `POST ${VM}/17923/docker`,
+  ]);
+  const sent = (path) => d.calls.find((c) => c.method !== 'GET' && c.path.endsWith(path)).body;
+  assert.deepEqual(sent('/setup'), { template_id: 1121, data_center_id: 19, enable_backups: false, install_monarx: false });
+  assert.deepEqual(d.firewalls[0].rules.map((x) => [x.action, x.protocol, x.port, x.source]), [['accept', 'TCP', '80', 'any'], ['accept', 'TCP', '443', 'any']]);
+  assert.equal(d.firewalls[0].name, FIREWALL);
+  const { project_name: name, content, environment } = sent('/docker');
+  assert.deepEqual([name, content], [PROJECT, COMPOSE]);
+  assert.match(r.kept.gate, /^[a-z0-9]{32}$/);
+  assert.equal(environment, `HOST=srv17923.hstgr.cloud\nGATE=${r.kept.gate}\nCOMMIT=${COMMIT}\nREPO=https://github.com/an-owner/a-game.git`);
+  assert.deepEqual(r.kept, { host: 'srv17923.hstgr.cloud', gate: r.kept.gate, url: `https://srv17923.hstgr.cloud/${r.kept.gate}`, machine: 17923, commit: COMMIT });
+  // for this user only, and the same address alone for the test app's build
+  assert.equal(statSync(d.file).mode & 0o777, 0o600);
+  assert.equal(statSync(join(d.dir, 'kept')).mode & 0o777, 0o700);
+  assert.equal(statSync(d.file.replace('.json', '.url')).mode & 0o777, 0o600);
+  assert.equal(readFileSync(d.file.replace('.json', '.url'), 'utf8'), `${r.kept.url}\n`);
+  assert.deepEqual(readdirSync(join(d.dir, 'kept')).sort(), ['world.json', 'world.url']);
+  assert.deepEqual(d.asked, [{ url: r.kept.url, look: false }]);
+  assert.match(r.text, /code ended 0, npm ended 0, world healthy, match healthy, front healthy, check ended 0/);
+  assert.match(r.text, /THE WORLD IS GOOD/);
+  assert.match(r.text, /THE WORLD IS UP/);
+});
+
+test('without --go nothing that changes anything leaves: up and plan say what they would send', async (t) => {
+  for (const machine of [boughtOf(), machineOf()]) {
+    const d = await desk(t, { machines: [machine] });
+    for (const argv of [['up', 'main'], ['plan', 'main'], ['plan', 'main', '--go']]) {
+      const r = await d.tool(...argv);
+      assert.equal(r.code, 0, r.text);
+      assert.deepEqual(d.calls.filter((c) => c.method !== 'GET'), []);
+      assert.equal(r.kept, null, 'no address is kept for a world that is not there');
+      assert.equal(r.text.includes('/setup'), machine.state === 'initial');
+      assert.match(r.text, /WOULD SEND {2}POST \/api\/vps\/v1\/virtual-machines\/<machine>\/docker/);
+      assert.match(r.text, /accept TCP 80 and TCP 443/);
+      assert.match(r.text, /HOST, GATE, COMMIT, REPO \(their values are not shown\)/);
+      assert.ok(!/^SEND/m.test(r.text));
+      assert.equal(d.asked.length, 0);
+    }
+    for (const argv of [['down'], ['firewall']]) {
+      await d.tool(...argv);
+      assert.deepEqual(d.calls.filter((c) => c.method !== 'GET'), []);
+    }
+  }
+});
+
+test('update: the same address on another commit, and whether the database is still the one from before', async (t) => {
+  const d = await desk(t);
+  const none = await d.tool('update', 'next', '--go');
+  assert.equal(none.code, 1);
+  assert.match(none.text, /no world on this machine yet/);
+  assert.equal(none.kept, null);
+  const first = await d.tool('up', 'main', '--go');
+  assert.equal(first.code, 0, first.text);
+  const n = d.changes().length;
+  const second = await d.tool('update', 'next', '--go');
+  assert.equal(second.code, 0, second.text);
+  assert.deepEqual(d.changes().slice(n), [`POST ${VM}/17923/docker`], 'the firewall is as it should be: nothing is sent for it');
+  assert.match(second.text, /OK {10}the firewall/);
+  assert.match(second.text, /the database is the one from before \(2 accounts\)/);
+  assert.deepEqual([second.kept.url, second.kept.commit], [first.kept.url, NEXT]);
+  d.faults.lost = true;
+  assert.match((await d.tool('update', 'main', '--go')).text, /ATTENTION {3}the database is a NEW one/);
+});
+
+test('a slow action is waited for; one that never ends, or ends in an error, stops the tool', async (t) => {
+  const slow = await desk(t, { faults: { slow: 9 } });
+  assert.equal((await slow.tool('up', 'main', '--go')).code, 0);
+  const never = await desk(t, { faults: { slow: 60 } });
+  const r = await never.tool('up', 'main', '--go');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /STOPPED {5}the firewall: not done after 15 minutes/);
+  assert.ok(never.changes().every((c) => !c.endsWith('/docker')), 'nothing is put behind a firewall that is not there');
+  const bad = await desk(t, { faults: { action: 'error' } });
+  const e = await bad.tool('up', 'main', '--go');
+  assert.equal(e.code, 1);
+  assert.match(e.text, /STOPPED {5}the deploy: the provider's action ended in "error"/);
+  assert.equal(bad.asked.length, 0);
+});
+
+test('a deploy that leaves no container, or a part that does not start, is said and is no success', async (t) => {
+  const empty = await desk(t, { faults: { empty: true } });
+  const r = await empty.tool('up', 'main', '--go');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /left no new container.*--inline/);
+  for (const part of ['world', 'front', 'npm', 'check']) {
+    const bad = await desk(t, { faults: { bad: part } });
+    const w = await bad.tool('up', 'main', '--go');
+    assert.equal(w.code, 1, part);
+    assert.match(w.text, new RegExp(`NOT GOOD {4}${part}`));
+    if (part === 'front') assert.match(w.text, /an error about <machine's name> at <address> and <gate>/, 'a part\'s own lines are shown, without what they must not say');
+  }
+  const out = await desk(t, {}, { outside: () => false });
+  assert.equal((await out.tool('up', 'main', '--go')).code, 1, 'good inside is not good enough');
+});
+
+test('a wrong or old token: said once, asked once', async (t) => {
+  const d = await desk(t, { wrong: 'an-old-token-of-his' });
+  const r = await d.tool('machines');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /does not take the token \(HTTP 401\)/);
+  assert.ok(!r.text.includes('an-old-token-of-his'));
+  assert.equal(d.calls.length, 1);
+});
+
+test('429: the pause the provider names is kept, then the same call again; a server\'s error is asked again only when it reads', async (t) => {
+  const d = await desk(t, { faults: { rate: 2 } });
+  const r = await d.tool('machines');
+  assert.equal(r.code, 0, r.text);
+  assert.deepEqual(d.clock.slept, [17000, 17000]);
+  assert.deepEqual(d.calls.map((c) => c.status), [429, 429, 200]);
+  const send = clientOf({ api: d.api, token: d.token, sleep: d.clock.sleep, now: d.clock.now });
+  d.faults.rate = 1;
+  assert.equal((await send('POST', '/api/vps/v1/firewall', { name: 'x' })).name, 'x', 'a change that was turned away with 429 was not done: once more');
+  d.faults.rate = 100;
+  await assert.rejects(send('GET', VM), /HTTP 429/);
+  d.faults.rate = 0;
+  d.faults.broken = 2;
+  assert.equal((await send('GET', VM)).length, 1);
+  const before = d.calls.length;
+  await assert.rejects(send('POST', `${VM}/17923/docker`, { project_name: 'x' }), /HTTP 422, The given data was invalid\., \{"content":\["too long"\]\}/);
+  assert.equal(d.calls.length, before + 1);
+  d.stop();
+  await assert.rejects(send('POST', '/api/vps/v1/firewall', { name: 'y' }), /no answer.*it may have been done all the same/);
+});
+
+test('two machines: it asks which one, takes it, and keeps to it', async (t) => {
+  const d = await desk(t, { machines: [machineOf({ id: 17924, hostname: 'srv17924.hstgr.cloud', plan: 'KVM 1' }), machineOf()] });
+  const r = await d.tool('up', 'main', '--go');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /there are 2 machines: say which one with --machine/);
+  assert.deepEqual(d.changes(), []);
+  assert.match((await d.tool('machines', '--show')).text, /17924 {2}srv17924\.hstgr\.cloud/);
+  assert.equal((await d.tool('up', 'main', '--go', '--machine', '99')).code, 1);
+  assert.equal((await d.tool('up', 'main', '--go', '--machine', '17923')).code, 0);
+  assert.ok(d.changes().every((c) => !c.includes('17924')));
+  const s = await d.tool('status');
+  assert.equal(s.code, 0, s.text);
+  assert.match(s.text, /^KVM 2/);
+});
+
+test('no machine yet, a machine the provider stopped, one without Docker, one with another firewall: said, nothing sent', async (t) => {
+  for (const [options, says] of [
+    [{ machines: [] }, /no machine in this account yet/],
+    [{ machines: [machineOf({ state: 'suspended' })] }, /the machine is "suspended"/],
+    [{ machines: [machineOf({ firewall_group_id: 5 })], firewalls: [{ id: 5, name: 'mine', is_synced: true, rules: [] }] }, /another firewall is on this machine/],
+  ]) {
+    const d = await desk(t, options);
+    const r = await d.tool('up', 'main', '--go');
+    assert.equal(r.code, 1);
+    assert.match(r.text, says);
+    assert.deepEqual(d.changes(), []);
+  }
+  const plain = await desk(t, { faults: { docker: false } });
+  const r = await plain.tool('up', 'main', '--go');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /has to be "Ubuntu 24\.04 with Docker"/);
+  assert.equal(r.kept, null);
+});
+
+test('status, logs, health, metrics, firewall: what they say, and the exit code for a script', async (t) => {
+  const d = await desk(t);
+  assert.equal((await d.tool('firewall')).code, 1, 'not as it should be yet');
+  await d.tool('up', 'main', '--go');
+  assert.equal((await d.tool('firewall')).code, 0);
+  const s = await d.tool('status');
+  assert.equal(s.code, 0);
+  assert.match(s.text, /world +running +healthy/);
+  assert.match(s.text, /the database: from .* UTC; at the last start 0 accounts, 3 matches/);
+  const logs = await d.tool('logs');
+  assert.match(logs.text, /front {2}an error about <machine's name> at <address> and <gate>/, 'whatever a program writes');
+  assert.ok(!(await d.tool('logs', 'world')).text.includes('front'));
+  assert.equal((await d.tool('logs', 'nothing')).code, 2);
+  assert.match((await d.tool('metrics', 'weekly')).text, /processor: 5\.5 % on average, 41\.0 % at most[\s\S]*memory: 1\.0 GB on average, 2\.0 GB at most, of 8\.0 GB/);
+  assert.ok(!(await d.tool('metrics')).text.includes('ATTENTION'));
+  d.faults.held = 12.5;
+  assert.match((await d.tool('metrics')).text, /ATTENTION: the provider held the processor back \(12\.5 % at most; limited to 50 %\)/);
+  assert.equal((await d.tool('metrics', 'yearly')).code, 2);
+  const h = await d.tool('health');
+  assert.equal(h.code, 0);
+  assert.equal(d.asked.at(-1).look, true, 'a look makes no accounts');
+  assert.match((await d.tool('templates')).text, /Ubuntu 24\.04 with Docker\n[\s\S]*data centres: .*Mumbai \(bom\)/);
+  const down = await d.tool('down', '--go');
+  assert.equal(down.code, 0);
+  assert.equal(d.changes().at(-1), `DELETE ${VM}/17923/docker/${PROJECT}/down`);
+  assert.ok(down.kept.gate, 'the address stays, for the next up');
+  assert.equal((await d.tool('status')).code, 1);
+});
+
+test('a compose text that is too long is not sent; --inline writes the variables into it', async (t) => {
+  const long = await desk(t, {}, { compose: COMPOSE + '#'.repeat(TEXT_LIMIT) });
+  const r = await long.tool('up', 'main', '--go');
+  assert.match(r.text, /characters, the provider takes 8192/);
+  assert.ok(long.changes().every((c) => !c.endsWith('/docker')));
+  const d = await desk(t);
+  assert.equal((await d.tool('up', 'main', '--go', '--inline')).code, 0);
+  const { body } = d.calls.find((c) => c.method === 'POST' && c.path.endsWith('/docker'));
+  assert.equal(body.environment, null);
+  assert.ok(body.content.includes('ORIGIN: https://srv17923.hstgr.cloud:443\n') && body.content.length <= TEXT_LIMIT);
+  assert.ok(!/(?<!\$)\$\{/.test(body.content) && body.content.includes('$${#COMMIT}'), 'only compose\'s own variables, not the shell\'s');
+});
+
+test('the small things: a gate, the repository\'s address, the world\'s start line, a kept file that does not read', async (t) => {
+  const gates = new Set(Array.from({ length: 50 }, newGate));
+  assert.equal(gates.size, 50);
+  for (const g of gates) assert.match(g, /^[a-z0-9]{32}$/);
+  for (const from of ['https://github.com/an-owner/a-game', 'git@github.com:an-owner/a-game.git', 'https://x:y@github.com/an-owner/a-game.git', 'http://proxy@127.0.0.1:1234/git/an-owner/a-game']) {
+    assert.equal(repoOf(from), 'https://github.com/an-owner/a-game.git', from);
+  }
+  assert.throws(() => repoOf(''), /--repo/);
+  assert.equal(filled('a ${A:?} ${B:-7} $${A} $$C', { A: 'x' }), 'a x 7 $${A} $$C');
+  assert.throws(() => filled('${A:?}', {}), /asks for A/);
+  assert.equal(readyOf([{ service: 'match', entries: [{ line: 'ready: money off, database of 1 UTC (2 migrations, 0 new), 3 accounts, 4 matches' }] }]), null);
+  assert.deepEqual(readyOf([{ service: 'wolf-world-world-1', entries: ['1', '2'].map((b) => ({ line: `world: ready: money off, database of ${b} UTC (2 migrations, 0 new), 1 accounts, 4 matches` })) }]), { born: '2', accounts: 1, matches: 4 });
+  const d = await desk(t);
+  await d.tool('up', 'main', '--go');
+  for (const text of ['{"gate":"x"}', 'https://world.example/secret', 'null']) {
+    writeFileSync(d.file, text);
+    const r = await d.tool('up', 'main', '--go');
+    assert.equal(r.code, 1);
+    assert.match(r.text, /^STOPPED {5}the file with the world's address does not read: it is left as it is$/);
+    assert.equal(readFileSync(d.file, 'utf8'), text);
+  }
+  const e = await desk(t);
+  for (const argv of [[], ['buy'], ['up'], ['status', '--now'], ['up', 'main', '--machine', 'x'], ['up', 'main', '--repo', 'https://a:b@x/y'], ['constructor']]) assert.equal((await e.tool(...argv)).code, 2, argv.join(' '));
+  assert.deepEqual(e.changes(), []);
+});

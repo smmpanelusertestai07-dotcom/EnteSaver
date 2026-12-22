@@ -2,7 +2,7 @@
 // THE CHECK of a test world (README.txt in this folder), as two phones see it, from outside:
 //
 //   node world/check.mjs <file with the world's address> [--wait <s>] [--seconds <s>] [--matches <n>]
-//                        [--inside http://<name>:<port>] [--http <port>]
+//                        [--inside http://<name>:<port>] [--http <port>] [--look]
 //
 // The file holds https://<host>/<gate> on its first line (or is the world.json of vps.mjs). The
 // address never stands in the command, and neither the host nor the gate is ever printed.
@@ -19,8 +19,9 @@
 //               world's own status can be asked)
 //
 // --wait: how long the world may take to answer first (a new certificate). --matches: that many
-// matches at the same time (the load; the measures are of all of them). Exit 0 when nothing failed.
-// It leaves two accounts a match behind and touches no other player.
+// matches at the same time (the load; the measures are of all of them). --look: only the ways in and
+// what the world says about money, for a look every now and then. Exit 0 when nothing failed. It
+// leaves two accounts a match behind (none with --look) and touches no other player.
 //
 // Behind a proxy (HTTPS_PROXY) the calls go through it; what a proxy does not carry (the sockets,
 // another host name) is then left out and said: the machine runs this same check on itself after
@@ -376,9 +377,9 @@ export async function playMatch(seats, seconds, seed = 1) {
 
 /**
  * The whole check of the world at w (addressOf). say(line); options: wait, seconds, matches, inside,
- * httpPort. Resolves to {ok, failed, left, trip, tick, ...}.
+ * httpPort, look. Resolves to {ok, failed, left, trip, tick, ...}.
  */
-export async function check(w, { say = console.log, wait = 0, seconds = 12, matches = 1, inside = '', httpPort = 80, proxied = false } = {}) {
+export async function check(w, { say = console.log, wait = 0, seconds = 12, matches = 1, inside = '', httpPort = 80, proxied = false, look = false } = {}) {
   w = { ...w, proxied };
   const out = { ok: false, failed: [], left: [], trip: null, tick: null };
   // (whatever an error says: never the host, the gate, an address)
@@ -463,7 +464,13 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
     });
   }
 
-  // ---- accounts and money
+  // ---- money and accounts
+  const f = st.cfg?.features ?? {};
+  step('money is off, and so is the test mode', st.test_mode === false && ['buy', 'withdraw', 'gift', 'paid'].every((k) => f[k] === false), `features ${Object.keys(f).filter((k) => f[k]).join(', ') || 'none'} on`);
+  if (look) {
+    out.ok = out.failed.length === 0;
+    return out;
+  }
   const pairs = [];
   await ways('two new accounts say hello', async () => {
     const answers = [];
@@ -478,8 +485,6 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
   });
   if (pairs.length === 0) return out;
   const [A, B] = pairs[0];
-  const f = st.cfg?.features ?? {};
-  step('money is off, and so is the test mode', st.test_mode === false && ['buy', 'withdraw', 'gift', 'paid'].every((k) => f[k] === false), `features ${Object.keys(f).filter((k) => f[k]).join(', ') || 'none'} on`);
   await ways('buying, withdrawing, a gift and a paid room are refused', async () => {
     const r = [];
     for (const [path, what] of [['/v1/buy', 'buy'], ['/v1/withdraw', 'withdraw'], ['/v1/gift', 'gift'], ['/v1/t/create', 'paid']]) {
@@ -570,7 +575,7 @@ async function main() {
   const o = {};
   let file = '';
   const usage = (why) => {
-    console.log(`${why}\nusage: node world/check.mjs <file with the world's address> [--wait <s>] [--seconds <s>] [--matches <n>] [--inside <address>] [--http <port>]`);
+    console.log(`${why}\nusage: node world/check.mjs <file with the world's address> [--wait <s>] [--seconds <s>] [--matches <n>] [--inside <address>] [--http <port>] [--look]`);
     process.exit(2);
   };
   for (let i = 0; i < args.length; i++) {
@@ -578,7 +583,8 @@ async function main() {
     if (n) {
       o[n] = Number(args[++i]);
       if (!Number.isInteger(o[n]) || o[n] < 0 || o[n] > 65535) usage(`${args[i - 1]} needs a whole number`);
-    } else if (args[i] === '--inside') o.inside = args[++i] ?? usage('--inside needs an address');
+    } else if (args[i] === '--look') o.look = true;
+    else if (args[i] === '--inside') o.inside = args[++i] ?? usage('--inside needs an address');
     else if (args[i].startsWith('--') || file) usage(`what is ${args[i].startsWith('--') ? args[i] : 'the second file'}?`);
     else file = args[i];
   }
@@ -588,7 +594,7 @@ async function main() {
   // Node's fetch looks at HTTPS_PROXY only when it is told to at its start
   const proxied = w.tls && Boolean(process.env.HTTPS_PROXY ?? process.env.https_proxy);
   if (proxied && process.env.NODE_USE_ENV_PROXY !== '1') {
-    const r = spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1' } });
+    const r = spawnSync(process.execPath, ['--disable-warning=UNDICI-EHPA', ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1' } });
     process.exit(r.status ?? 1);
   }
   const t0 = Date.now();

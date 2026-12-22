@@ -1,0 +1,557 @@
+#!/usr/bin/env node
+// THE TOOL for a test world's machine (README.txt in this folder): it speaks to the provider's own
+// API (developers.hostinger.com) and to nothing else, so no SSH, no password and no open port 22.
+//
+//   node world/vps.mjs machines | templates             what is there
+//   node world/vps.mjs plan <commit>                    what up would send, and nothing sent
+//   node world/vps.mjs up <commit> --go                 the whole way: a new machine set up, the
+//                                                       firewall, the world, its check from inside
+//                                                       and from outside
+//   node world/vps.mjs update <commit> --go             the same world on another commit
+//   node world/vps.mjs status | logs [service] | health | metrics [daily|weekly|monthly|6months]
+//   node world/vps.mjs firewall [--go]                  whether it is as it should be (--go: made so)
+//   node world/vps.mjs down --go                        the world away, its database with it
+//
+//   --go             without it nothing that changes anything is sent: it is only printed. (What
+//                    reads is always sent.)
+//   --machine <id>   which machine, when there is more than one (machines --show has the ids)
+//   --show           the machine's id, name and address too (never the gate, never the token)
+//   --file <path>    where the world's address is kept (world.json in the folder .lonewolf of the
+//                    home folder; the same address alone, one line, beside it in world.url)
+//   --inline         the variables written into the compose text itself, should the provider not
+//                    fill them in from its field for them
+//   --template <name>, --city <name>, --repo <https address>, --host <name>   instead of what it finds
+//
+// The token: HOSTINGER_API_TOKEN, or a dummy where a proxy puts the real one in. It is never printed.
+// It can do everything in the owner's account, also spend money, so this file holds the list of the
+// calls it may make (ALLOWED), and anything else is refused here, before it leaves: no order, no
+// payment, no renewal, no upgrade, no machine made again or restored, no backup or snapshot deleted,
+// no password, no recovery mode, no domain, no DNS.
+import { spawnSync } from 'node:child_process';
+import { createHash, randomInt } from 'node:crypto';
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const API = 'https://developers.hostinger.com';
+const HERE = dirname(fileURLToPath(import.meta.url));
+export const PROJECT = 'wolf-world';                // the one project of the machine this tool touches
+export const FIREWALL = 'wolf-world';               // and the one firewall
+export const TEXT_LIMIT = 8192;                     // characters, of the compose text and of the variables
+const RULES = [{ protocol: 'TCP', port: '80', source: 'any', source_detail: 'any' }, { protocol: 'TCP', port: '443', source: 'any', source_detail: 'any' }];
+const LASTING = ['world', 'match', 'front'];        // run all the time; the others end by themselves
+const PARTS = ['code', 'npm', ...LASTING, 'check'];
+const BROKEN = ['error', 'suspending', 'suspended', 'destroying', 'destroyed', 'stopping', 'recovery', 'stopping_recovery'];
+const MINUTE = 60000;
+const POLL_MS = 5000;
+const TRIES = 5;
+
+const VM = '/api/vps/v1/virtual-machines';
+const ID = '[1-9]\\d{0,11}';
+/** Every call this tool may make: method and path, whole. */
+export const ALLOWED = [
+  ['GET', VM],
+  ['GET', `${VM}/${ID}`],
+  ['GET', `${VM}/${ID}/actions/${ID}`],
+  ['GET', `${VM}/${ID}/ongoing-action`],
+  ['GET', `${VM}/${ID}/docker`],
+  ['GET', `${VM}/${ID}/docker/${PROJECT}/containers`],
+  ['GET', `${VM}/${ID}/docker/${PROJECT}/logs`],
+  ['GET', `/api/vps/v2/virtual-machines/${ID}/metrics\\?period=(?:daily|weekly|monthly|6months)`],
+  ['GET', '/api/vps/v1/templates'],
+  ['GET', '/api/vps/v1/data-centers'],
+  ['GET', `/api/vps/v1/firewall\\?page=${ID}`],
+  ['POST', `${VM}/${ID}/setup`],                    // (a machine that is bought and still "initial")
+  ['POST', `${VM}/${ID}/docker`],
+  ['DELETE', `${VM}/${ID}/docker/${PROJECT}/down`],
+  ['POST', '/api/vps/v1/firewall'],
+  ['PUT', `/api/vps/v1/firewall/${ID}/rules`],
+  ['POST', `/api/vps/v1/firewall/${ID}/activate/${ID}`],
+  ['POST', `/api/vps/v1/firewall/${ID}/sync`],
+].map(([method, path]) => ({ method, path: new RegExp(`^${path}$`) }));
+
+/** What the tool says and ends with, without a stack. */
+export class Stop extends Error {}
+
+export const allowed = (method, path) => ALLOWED.some((a) => a.method === method && a.path.test(path));
+
+// ------------------------------------------------------------ small things
+
+/** A gate: 32 random characters of a-z 0-9 (165 bits). */
+export const newGate = () => Array.from({ length: 32 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[randomInt(36)]).join('');
+
+/** The public https address of a repository from what git calls origin (whatever form, never with a name or key in it). */
+export function repoOf(origin) {
+  const m = /[/:]([A-Za-z0-9_-][A-Za-z0-9_.-]*)\/([A-Za-z0-9_-][A-Za-z0-9_.-]*?)(?:\.git)?\/?\s*$/.exec(String(origin ?? ''));
+  if (!m) throw new Stop('the public address of the repository is not clear: --repo https://<host>/<owner>/<name>');
+  return `https://github.com/${m[1]}/${m[2]}.git`;
+}
+
+/** A compose text with its variables filled in (--inline). */
+export const filled = (text, vars) => text.replace(/(?<!\$)\$\{([A-Z_]+)(?::([?-])([^}]*))?\}/g, (_, name, op, other) => {
+  if (vars[name]) return vars[name];
+  if (op === '-') return other;
+  throw new Stop(`the compose text asks for ${name}`);
+});
+
+const envText = (vars) => Object.entries(vars).map(([k, v]) => `${k}=${v}`).join('\n');
+const sameRules = (rules) => rules.length === RULES.length && RULES.every((w) => rules.some((r) => r.action !== 'drop'
+  && r.protocol.toUpperCase() === w.protocol && String(r.port) === w.port && r.source === 'any'));
+const partOf = (container) => PARTS.find((p) => new RegExp(`(?:^|[-_])${p}(?:[-_]\\d+)?$`).test(container.name ?? '')) ?? null;
+const endedWith = (c) => (c.state === 'exited' ? Number(/\((\d+)\)/.exec(c.status ?? '')?.[1] ?? NaN) : null);
+const good = (c) => (LASTING.includes(partOf(c)) ? c.state === 'running' && c.health === 'healthy' : endedWith(c) === 0);
+
+/** The world's own start line: when its database was made, its accounts and matches. */
+export function readyOf(logs) {
+  const lines = (logs ?? []).filter((s) => s.service === 'world' || /world(?:[-_]\d+)?$/.test(s.service ?? '')).flatMap((s) => s.entries ?? []).map((e) => e.line);
+  const m = lines.map((l) => /ready: money off, database of (.+?) UTC .*?(\d+) accounts?, (\d+) match/.exec(l)).filter(Boolean).at(-1);
+  return m ? { born: m[1], accounts: Number(m[2]), matches: Number(m[3]) } : null;
+}
+
+// ------------------------------------------------------------ the one way out
+
+/**
+ * The function every request goes through: send(method, path, body). What is not in ALLOWED is
+ * refused before anything leaves; a pause the provider asks for (429) is kept.
+ */
+export function clientOf({ api = API, token, tell = () => {}, sleep, now = Date.now }) {
+  if (api !== API && !/^http:\/\/127\.0\.0\.1:\d+$/.test(api)) throw new Stop('the token goes to the provider only');
+  return async (method, path, body) => {
+    if (!allowed(method, path)) throw new Stop(`refused here, nothing was sent: ${method} ${path} is not one of the calls this tool may make`);
+    for (let n = 1; ; n++) {
+      let res = null;
+      let why = '';
+      try {
+        res = await fetch(api + path, {
+          method, redirect: 'error', signal: AbortSignal.timeout(MINUTE), body: body === undefined ? undefined : JSON.stringify(body),
+          headers: { authorization: `Bearer ${token}`, accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+        });
+      } catch (e) {
+        why = e.cause?.code ?? e.name;
+      }
+      const answer = res && await res.json().catch(() => null);
+      if (res?.ok) return answer;
+      if (res?.status === 401) throw new Stop('the provider does not take the token (HTTP 401): is it there, and not yet out of date?');
+      // (429: it was not done, whatever it was. Anything else is asked again only when it just reads.)
+      const again = res?.status === 429 || (method === 'GET' && (!res || res.status >= 500));
+      if (!again || n >= TRIES) {
+        const text = res ? [`HTTP ${res.status}`, answer?.message, answer?.errors && JSON.stringify(answer.errors)].filter(Boolean).join(', ') : `no answer (${why})`;
+        throw new Stop(`${method} ${path}: ${text}${!res && method !== 'GET' ? ' (it may have been done all the same: look with status before you try again)' : ''}`);
+      }
+      const after = res?.headers.get('retry-after');
+      const wait = res?.status === 429 ? Number(after) || (Date.parse(after) - now()) / 1000 || 30 : 2 ** n;
+      if (res?.status === 429) tell(`   the provider asks for a pause: ${Math.ceil(wait)} s`);
+      await sleep(Math.min(Math.max(wait, 1), 300) * 1000);
+    }
+  };
+}
+
+// ------------------------------------------------------------ the tool
+
+/**
+ * One run: argv without node and the file's name. Everything outside is handed in (a test's own API,
+ * clock and git); resolves to the exit code.
+ */
+export async function run(argv, {
+  api = API, env = process.env, say = console.log, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, git = gitOf, outside = checkOutside,
+} = {}) {
+  const o = { words: [], go: false, show: false, inline: false };
+  const secrets = new Map();                        // what is never said -> what is said for it
+  const veil = (text) => {
+    let s = String(text);
+    for (const [k, v] of secrets) s = s.replaceAll(k, v);
+    return s.replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, (a) => (o.show || a === '127.0.0.1' ? a : '<address>'));
+  };
+  const tell = (line = '') => say(veil(line));
+  const hide = (value, as, always = false) => {
+    if (value && (always || !o.show)) secrets.set(String(value), as);
+  };
+  const token = (env.HOSTINGER_API_TOKEN ?? '').trim() || 'put-in-by-the-proxy';
+  hide(token, '<token>', true);
+
+  const send = clientOf({ api, token, tell, sleep, now });
+  const get = (path) => send('GET', path);
+  // a call that changes something: always said, sent only with --go (else null)
+  const change = async (method, path, body, lines) => {
+    if (!o.go && !allowed(method, path.replace('<firewall>', '1'))) throw new Stop('refused here: not one of the calls this tool may make');
+    tell(`${o.go ? 'SEND' : 'WOULD SEND'}  ${method} ${path}`);
+    for (const l of lines) tell(`            ${l}`);
+    return o.go ? send(method, path, body) : null;
+  };
+  const until = async (what, limit, look) => {
+    for (const end = now() + limit; ;) {
+      const r = await look();
+      if (r) return r;
+      if (now() > end) throw new Stop(`${what}: not done after ${Math.round(limit / MINUTE)} minutes; nothing was undone: look with status and logs`);
+      await sleep(POLL_MS);
+    }
+  };
+  const ended = (vm, action, what, limit = 15 * MINUTE) => {
+    let a = action;
+    let first = true;
+    let state = '';
+    return until(what, limit, async () => {
+      if (!first) a = await get(`${VM}/${vm}/actions/${action.id}`);
+      first = false;
+      if (a.state !== state) tell(`   ${what}: ${state = a.state}`);
+      if (a.state === 'error' || a.state === 'cancelled') throw new Stop(`${what}: the provider's action ended in "${a.state}"`);
+      return a.state === 'success' && a;
+    });
+  };
+  const free = (vm) => until('the machine is busy with another action', 15 * MINUTE, async () => (await get(`${VM}/${vm}/ongoing-action`)).actions_lock === 'unlocked');
+
+  // ---- the machine
+  const known = (m) => {
+    hide(m.hostname, '<machine\'s name>');
+    hide(`srv${m.id}.hstgr.cloud`, '<machine\'s name>');
+    hide(m.id, '<machine>');
+    for (const a of [...(m.ipv4 ?? []), ...(m.ipv6 ?? [])]) hide(a.address, '<address>');
+    return m;
+  };
+  let world = {};                                   // what is kept: host, gate, url, machine, commit
+  const machines = async () => (await get(VM)).filter((m) => m.state !== 'destroyed' && m.state !== 'destroying').map(known);
+  const theMachine = async () => {
+    const list = await machines();
+    if (list.length === 0) throw new Stop('there is no machine in this account yet (after a payment by UPI it can take some hours)');
+    const id = Number(o.machine ?? (list.some((m) => m.id === world.machine) ? world.machine : NaN));
+    const m = o.machine === undefined && list.length === 1 ? list[0] : list.find((x) => x.id === id);
+    if (!m) throw new Stop(o.machine === undefined ? `there are ${list.length} machines: say which one with --machine <id> (machines --show has the ids)` : 'there is no machine with that id');
+    return m;
+  };
+  const about = (m) => `${m.plan ?? 'a machine'}, ${m.cpus} processors, ${Math.round(m.memory / 1024)} GB, ${m.template?.name ?? 'no system yet'}, ${m.state}${m.actions_lock === 'locked' ? ', busy' : ''}`;
+  const pages = async (path) => {
+    const all = [];
+    for (let p = 1; p <= 20; p++) {
+      const r = await get(`${path}?page=${p}`);
+      all.push(...r.data);
+      if (r.data.length === 0 || all.length >= (r.meta?.total ?? 0)) break;
+    }
+    return all;
+  };
+  const oneOf = (list, wants, what, flag) => {
+    for (const w of wants) {
+      const hit = list.filter((x) => (w instanceof RegExp ? w.test(x) : x.toLowerCase() === w.toLowerCase()));
+      if (hit.length === 1) return hit[0];
+    }
+    throw new Stop(`which ${what}? Say it with ${flag} "<name>": ${list.join('; ')}`);
+  };
+
+  // ---- the steps of up
+  const setUp = async (m) => {
+    const fresh = m.state === 'initial';
+    if (fresh) {
+      const templates = await get('/api/vps/v1/templates');
+      const name = oneOf(templates.map((t) => t.name), o.template ? [o.template] : ['Ubuntu 24.04 with Docker', /^ubuntu 24\.04\b(?!.*(traefik|coolify|panel)).*\bdocker\b/i], 'system', '--template');
+      const city = o.city ?? 'Mumbai';
+      const centers = (await get('/api/vps/v1/data-centers')).filter((c) => (c.city ?? '').toLowerCase() === city.toLowerCase());
+      const center = centers.find((c) => c.id === m.data_center_id) ?? centers[0];
+      if (!center) throw new Stop(`the provider names no data centre in ${city}: say another with --city`);
+      await change('POST', `${VM}/${m.id}/setup`, {
+        template_id: templates.find((t) => t.name === name).id, data_center_id: center.id, enable_backups: false, install_monarx: false,
+      }, [`system ${name}; ${center.city} (${center.name}); no backups, no scanner`, 'no password is sent: the provider makes a random one and shows it to nobody']);
+    }
+    if (!o.go || m.state === 'running') return { ...m, fresh };
+    let state = m.state;
+    const done = await until('the machine', 40 * MINUTE, async () => {
+      const x = known(await get(`${VM}/${m.id}`));
+      if (x.state !== state) tell(`   the machine: ${state = x.state}`);
+      if (BROKEN.includes(x.state)) throw new Stop(`the machine is now "${x.state}": the provider's support chat has to look at it`);
+      return x.state === 'running' && x.actions_lock === 'unlocked' && x;
+    });
+    return { ...done, fresh: true };
+  };
+
+  // the firewall lets in what a rule accepts and nothing else: 80 and 443. (22 stays shut: for an
+  // emergency there is the browser console in the provider's panel.)
+  const wall = async (m) => {
+    const all = await pages('/api/vps/v1/firewall');
+    let f = all.find((x) => x.name === FIREWALL);
+    for (const x of all) hide(x.id, '<firewall>');
+    const other = m.firewall_group_id && m.firewall_group_id !== f?.id;
+    if (other) throw new Stop('another firewall is on this machine: take it off in the provider\'s panel first (VPS > Security > Firewall), then again');
+    if (f && m.firewall_group_id === f.id && f.is_synced && sameRules(f.rules)) {
+      tell('OK          the firewall: 80 and 443 are open, everything else is shut');
+      return true;
+    }
+    if (!f) {
+      f = await change('POST', '/api/vps/v1/firewall', { name: FIREWALL }, [`name ${FIREWALL}`]) ?? { id: '<firewall>', rules: [] };
+      hide(f.id, '<firewall>');
+    }
+    if (!sameRules(f.rules ?? [])) {
+      await change('PUT', `/api/vps/v1/firewall/${f.id}/rules`, { rules: RULES, sync: false }, ['accept TCP 80 and TCP 443 from anywhere, and nothing else']);
+    }
+    if (m.firewall_group_id !== f.id) {
+      if (o.go) await free(m.id);
+      const a = await change('POST', `/api/vps/v1/firewall/${f.id}/activate/${m.id}`, undefined, ['on this machine']);
+      if (a) await ended(m.id, a, 'the firewall');
+    }
+    if (o.go) {
+      let asked = -Infinity;
+      await until('the firewall reaches the machine', 5 * MINUTE, async () => {
+        const x = (await pages('/api/vps/v1/firewall')).find((y) => y.id === f.id);
+        if (x?.is_synced && sameRules(x.rules)) return true;
+        if (now() - asked > MINUTE) {
+          asked = now();
+          await change('POST', `/api/vps/v1/firewall/${f.id}/sync`, undefined, ['the rules to the machine']);
+        }
+        return false;
+      });
+      tell('OK          the firewall: 80 and 443 are open, everything else is shut');
+    }
+    return o.go;
+  };
+
+  const containersOf = async (m) => get(`${VM}/${m.id}/docker/${PROJECT}/containers`);
+  const logsOf = (m) => get(`${VM}/${m.id}/docker/${PROJECT}/logs`);
+  const printLog = (logs, service, most = 60) => {
+    for (const s of logs.filter((x) => !service || partOf({ name: x.service }) === service)) {
+      for (const e of s.entries.slice(-most)) tell(`   ${(partOf({ name: s.service }) ?? s.service).padEnd(6)} ${e.line}`);
+    }
+  };
+
+  const deploy = async (m, word) => {
+    const commit = git(['rev-parse', '--verify', '--quiet', `${word}^{commit}`]).trim();
+    if (!/^[0-9a-f]{40}$/.test(commit)) throw new Stop(`git knows no commit "${word}"`);
+    if (!git(['branch', '-r', '--contains', commit]).trim()) tell('NOTE        no branch of origin has this commit as far as git here knows: the machine can only fetch what is pushed');
+    const text = git(['show', `${commit}:LoneWolfArena/server/world/compose.yaml`]);
+    if (!text) throw new Stop('that commit has no world/compose.yaml');
+    const host = o.host ?? (/^srv\d+\.hstgr\.cloud$/.test(m.hostname) ? m.hostname : `srv${m.id}.hstgr.cloud`);
+    const gate = world.gate ?? newGate();
+    hide(host, '<machine\'s name>');
+    hide(gate, '<gate>', true);
+    if (world.host && world.host !== host) tell('NOTE        the world gets another address than the one that is kept: the test app has to be built again');
+    const vars = { HOST: host, GATE: gate, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])) };
+    const content = o.inline ? filled(text, vars) : text;
+    const environment = o.inline ? null : envText(vars);
+    for (const [name, t] of [['the compose text', content], ['the variables', environment ?? '']]) if (t.length > TEXT_LIMIT) throw new Stop(`${name}: ${t.length} characters, the provider takes ${TEXT_LIMIT}`);
+
+    let before = null;
+    let old = [];
+    if (o.go) {
+      await free(m.id);
+      // (the machine's Docker answers a little later than the machine itself)
+      let misses = 0;
+      const there = await until('Docker on the machine', 10 * MINUTE, async () => {
+        try {
+          return await get(`${VM}/${m.id}/docker`);
+        } catch (e) {
+          if (!(e instanceof Stop) || /401/.test(e.message)) throw e;
+          if (++misses > (m.fresh ? 20 : 1)) throw new Stop(`the machine does not say what runs in its Docker (${e.message}). Its system has to be "Ubuntu 24.04 with Docker"; another one is chosen in the provider's panel, and that empties the machine`);
+          return false;
+        }
+      });
+      for (const p of there.filter((x) => x.name !== PROJECT)) tell(`NOTE        another project is on this machine: ${p.name}, ${p.state}. If it holds 80 or 443, the front cannot start`);
+      if (there.some((x) => x.name === PROJECT)) {
+        before = readyOf(await logsOf(m));
+        if (world.commit !== commit) old = (await containersOf(m)).map((c) => c.id);
+      } else if (o.command === 'update') throw new Stop('there is no world on this machine yet: up <commit>');
+      // the address is kept before anything is sent: a gate that is in use is never lost
+      saveWorld(o, { host, gate, url: `https://${host}/${gate}`, machine: m.id, commit });
+    }
+    const a = await change('POST', `${VM}/${m.id}/docker`, { project_name: PROJECT, content, environment }, [
+      `project ${PROJECT}, commit ${commit.slice(0, 12)}`,
+      `compose.yaml of that commit, ${content.length} of ${TEXT_LIMIT} characters, sha256 ${createHash('sha256').update(content).digest('hex').slice(0, 16)}`,
+      o.inline ? 'the variables are written into the text' : `the variables ${Object.keys(vars).join(', ')} (their values are not shown)`,
+    ]);
+    if (!a) return null;
+    await ended(m.id, a, 'the deploy');
+
+    // each part as it comes up
+    let last = '';
+    let empty = 0;
+    const list = await until('the world\'s start', 15 * MINUTE, async () => {
+      const c = (await containersOf(m)).filter((x) => !old.includes(x.id));
+      if (c.length === 0 && ++empty > 24) throw new Stop('the deploy left no new container: it failed on the machine (should a variable be missing there: again with --inline)');
+      const line = PARTS.map((p) => [p, c.find((x) => partOf(x) === p)]).map(([p, x]) => `${p} ${!x ? '-' : x.state === 'exited' ? `ended ${endedWith(x)}` : LASTING.includes(p) && x.health ? x.health : x.state}`).join(', ');
+      if (line !== last) tell(`   ${last = line}`);
+      return c.find((x) => partOf(x) === 'check')?.state === 'exited' && c;
+    });
+    const logs = await logsOf(m);
+    tell('its check, on the machine itself:');
+    printLog(logs, 'check');
+    const after = readyOf(logs);
+    if (before && after) {
+      if (before.born === after.born && after.accounts >= before.accounts) tell(`OK          the database is the one from before (${after.accounts} accounts)`);
+      else tell('ATTENTION   the database is a NEW one: the provider did not keep the volumes. The test accounts are gone; each phone makes a new one by itself');
+    }
+    const bad = PARTS.filter((p) => !list.some((c) => partOf(c) === p && good(c)));
+    if (bad.length) {
+      tell(`NOT GOOD    ${bad.join(', ')}`);
+      for (const p of bad.filter((x) => x !== 'check')) printLog(logs, p, 15);
+    }
+    tell('its check, from here:');
+    const from = await outside(filesOf(o).url, { env, say: tell });
+    if (bad.length || !from) throw new Stop('the world is not good yet: see above');
+    tell(`THE WORLD IS UP. Its address is in ${o.file ?? 'world.json and world.url in the folder .lonewolf of your home folder'}`);
+    return true;
+  };
+
+  // ---- the commands
+  const commands = {
+    machines: async () => {
+      const list = await machines();
+      if (list.length === 0) tell('no machine in this account yet');
+      for (const m of list) tell(`${o.show ? `${m.id}  ${m.hostname}  ${(m.ipv4 ?? []).map((a) => a.address).join(' ')}  ` : ''}${about(m)}`);
+    },
+    templates: async () => {
+      for (const t of await get('/api/vps/v1/templates')) tell(t.name);
+      tell(`data centres: ${(await get('/api/vps/v1/data-centers')).map((c) => `${c.city} (${c.name})`).join('; ')}`);
+    },
+    plan: async () => {
+      o.go = false;
+      await commands.up();
+    },
+    up: async () => {
+      if (!o.words[0]) throw new Usage('which commit?');
+      let m = await theMachine();
+      tell(about(m));
+      if (BROKEN.includes(m.state) || m.state === 'stopped') throw new Stop(`the machine is "${m.state}": the provider's panel says why`);
+      m = await setUp(m);
+      await wall(m);
+      await deploy(m, o.words[0]);
+      if (!o.go) tell('nothing was sent that changes anything (--go sends it)');
+    },
+    update: async () => commands.up(),
+    status: async () => {
+      const m = await theMachine();
+      tell(about(m));
+      const p = (await get(`${VM}/${m.id}/docker`)).find((x) => x.name === PROJECT);
+      if (!p) throw new Stop('there is no world on this machine');
+      const c = await containersOf(m);
+      for (const x of c) tell(`   ${(partOf(x) ?? x.name).padEnd(6)} ${x.state.padEnd(10)} ${(x.health || '-').padEnd(10)} ${x.status}`);
+      const r = readyOf(await logsOf(m));
+      if (r) tell(`   the database: from ${r.born} UTC; at the last start ${r.accounts} accounts, ${r.matches} matches`);
+      return PARTS.every((q) => c.some((x) => partOf(x) === q && good(x)));
+    },
+    logs: async () => {
+      if (o.words[0] && !PARTS.includes(o.words[0])) throw new Usage(`logs of what? ${PARTS.join(', ')}`);
+      printLog(await logsOf(await theMachine()), o.words[0], 300);
+    },
+    health: async () => {
+      const m = await theMachine();
+      const c = await containersOf(m);
+      const bad = LASTING.filter((p) => !c.some((x) => partOf(x) === p && good(x)));
+      tell(bad.length ? `NOT GOOD    ${bad.join(', ')}` : `OK          ${LASTING.join(', ')}`);
+      if (!world.url) throw new Stop('the world\'s address is not kept here: only the machine\'s side was looked at');
+      const from = await outside(filesOf(o).url, { env, say: tell, look: true });
+      tell(from ? 'OK          it answers from outside' : 'NOT GOOD    it does not answer from outside');
+      return bad.length === 0 && from;
+    },
+    metrics: async () => {
+      const period = o.words[0] ?? 'daily';
+      if (!['daily', 'weekly', 'monthly', '6months'].includes(period)) throw new Usage('metrics of daily, weekly, monthly or 6months');
+      const m = await theMachine();
+      const { points } = await get(`/api/vps/v2/virtual-machines/${m.id}/metrics?period=${period}`);
+      // (any value of a point may be missing)
+      const of = (f) => points.map(f).filter((v) => typeof v === 'number');
+      const top = (f) => Math.max(0, ...of(f));
+      const mean = (f) => of(f).reduce((x, v) => x + v, 0) / (of(f).length || 1);
+      const gb = (v) => `${(v / 2 ** 30).toFixed(1)} GB`;
+      const held = top((p) => p.cpu_usage_throttled?.max);
+      const limits = of((p) => p.cpu_limit);
+      tell(`${period}, ${points.length} points`);
+      tell(`   processor: ${mean((p) => p.cpu_usage?.avg).toFixed(1)} % on average, ${top((p) => p.cpu_usage?.max).toFixed(1)} % at most`);
+      if (held > 0 || limits.length) tell(`   ATTENTION: the provider held the processor back (${held.toFixed(1)} % at most${limits.length ? `; limited to ${Math.min(...limits)} %` : ''})`);
+      tell(`   memory: ${gb(mean((p) => p.memory?.used_avg))} on average, ${gb(top((p) => p.memory?.used_max))} at most, of ${gb(top((p) => p.memory?.total))}`);
+      tell(`   disk: ${gb(top((p) => p.disk?.used_max))} at most`);
+      for (const x of await containersOf(m)) if (x.stats) tell(`   ${(partOf(x) ?? x.name).padEnd(6)} now ${x.stats.cpu_percentage} % processor, ${Math.round(x.stats.memory_used / 2 ** 20)} MB`);
+    },
+    firewall: async () => wall(await theMachine()),
+    down: async () => {
+      const m = await theMachine();
+      const a = await change('DELETE', `${VM}/${m.id}/docker/${PROJECT}/down`, undefined, ['the world and all it keeps: accounts, matches, keys, the certificate', '(the machine stays, and so does its cost; the address that is kept here stays too, so the next up has the same one)']);
+      if (a) await ended(m.id, a, 'the removal');
+    },
+  };
+
+  try {
+    const takes = { '--machine': 'machine', '--file': 'file', '--template': 'template', '--city': 'city', '--repo': 'repo', '--host': 'host' };
+    for (let i = 0; i < argv.length; i++) {
+      const a = argv[i];
+      if (['--go', '--show', '--inline'].includes(a)) o[a.slice(2)] = true;
+      else if (takes[a]) {
+        if (argv[i + 1] === undefined) throw new Usage(`${a} needs a value`);
+        o[takes[a]] = argv[++i];
+      } else if (a.startsWith('--')) throw new Usage(`what is ${a}?`);
+      else if (o.command === undefined) o.command = a;
+      else o.words.push(a);
+    }
+    if (!Object.hasOwn(commands, o.command ?? '')) throw new Usage(o.command ? `what is ${o.command}?` : 'what shall it do?');
+    if (o.machine !== undefined && !new RegExp(`^${ID}$`).test(o.machine)) throw new Usage('--machine needs the id of a machine');
+    if (o.repo !== undefined && !/^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9_./-]+$/.test(o.repo)) throw new Usage('--repo needs an https address without a name or a key in it');
+    if (o.host !== undefined && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(o.host)) throw new Usage('--host needs a name');
+    world = readWorld(o);
+    hide(world.gate, '<gate>', true);
+    hide(world.host, '<machine\'s name>');
+    return (await commands[o.command]()) === false ? 1 : 0;
+  } catch (e) {
+    if (e instanceof Usage) {
+      say(`${e.message}\nusage: node world/vps.mjs ${Object.keys(commands).join(' | ')} (the head of this file says what each does)`);
+      return 2;
+    }
+    if (!(e instanceof Stop)) throw e;
+    tell(`STOPPED     ${e.message}`);
+    return 1;
+  }
+}
+
+class Usage extends Error {}
+
+// ------------------------------------------------------------ what is kept, and what is outside
+
+function filesOf(o) {
+  const json = o.file ?? join(homedir(), '.lonewolf', 'world.json');
+  return { json, url: json.replace(/(\.json)?$/, '.url') };
+}
+
+function readWorld(o) {
+  let text = '';
+  try {
+    text = readFileSync(filesOf(o).json, 'utf8');
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    return {};
+  }
+  let w = null;
+  try {
+    w = JSON.parse(text);
+  } catch {
+    // (what the parser says would show a piece of the file)
+  }
+  if (!/^[a-z0-9]{24,40}$/.test(w?.gate ?? '')) throw new Stop('the file with the world\'s address does not read: it is left as it is');
+  return w;
+}
+
+function saveWorld(o, world) {
+  const f = filesOf(o);
+  mkdirSync(dirname(f.json), { recursive: true, mode: 0o700 });
+  for (const [path, text] of [[f.json, `${JSON.stringify(world, null, 1)}\n`], [f.url, `${world.url}\n`]]) {
+    writeFileSync(`${path}.part`, text, { mode: 0o600 });
+    chmodSync(`${path}.part`, 0o600);
+    renameSync(`${path}.part`, path);
+  }
+}
+
+function gitOf(args) {
+  const r = spawnSync('git', ['-C', HERE, ...args], { encoding: 'utf8', maxBuffer: 1 << 24 });
+  return r.status === 0 ? r.stdout : '';
+}
+
+// the check, as a program of its own (check.mjs looks at the proxy itself); look: without an account or a match
+function checkOutside(file, { env, say, look = false }) {
+  const r = spawnSync(process.execPath, [join(HERE, 'check.mjs'), file, ...(look ? ['--look'] : ['--wait', '120'])], {
+    encoding: 'utf8', env: { ...env, HOSTINGER_API_TOKEN: '' }, timeout: 5 * MINUTE,
+  });
+  for (const l of `${r.stdout ?? ''}${r.stderr ?? ''}`.split('\n').filter(Boolean)) say(`   ${l}`);
+  return r.status === 0;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  // Node's fetch looks at HTTPS_PROXY only when it is told to at its start
+  if ((process.env.HTTPS_PROXY ?? process.env.https_proxy) && process.env.NODE_USE_ENV_PROXY !== '1') {
+    const r = spawnSync(process.execPath, ['--disable-warning=UNDICI-EHPA', ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1' } });
+    process.exit(r.status ?? 1);
+  }
+  process.exit(await run(process.argv.slice(2)));
+}
