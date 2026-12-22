@@ -8,12 +8,14 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using WolfArena.App;
 using WolfArena.Core;
+using WolfArena.Game.World;
 
 namespace WolfArena.App.Tests
 {
     /// <summary>
     /// PlayMode: the log's frame-rate line (FrameRateLog): when it is due, what it says, and that the overlay writes it at
-    /// the app's first frame and after a change of the FPS setting.
+    /// the app's first frame and after a change of the FPS setting; and that a scene's PerfGovernor aims at the phone's own
+    /// rate while it runs (its rules: Tests/Game/World/PerfGovernorTests.cs).
     /// </summary>
     public class FrameRateLogTests
     {
@@ -132,6 +134,32 @@ namespace WolfArena.App.Tests
                     Services.Register(before);
                 else
                     Services.Reset();   // (none was in before: the tests' reset, PLAN 2.2)
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ARunningGovernorAimsAtThePhonesOwnRate()
+        {
+            bool had = Services.TryGet(out IPlatform before);
+            // 48: a rate that no test machine's screen has, so a target taken from Unity's reading is another one
+            Services.Register<IPlatform>(new Platform(new PlatformTests.FakeOs { DisplayHz = 48.0 }, null));
+            Application.targetFrameRate = 60;
+            var scene = new GameObject("FrameRateLogTests.Scene");
+            try
+            {
+                PerfGovernor governor = PerfGovernor.Attach(scene, 1.0, false);
+                governor.Auto = null;   // (whatever ran before this test: no automated run, nothing to measure)
+                for (int i = 0; i < 3; i++)
+                    yield return null;   // the first frame starts its clock, the next one sets the target
+                Assert.That(governor.TargetS, Is.EqualTo(1.0 / 48.0), "60 FPS asked for on a 48 Hz phone");
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(scene);
+                if (had)
+                    Services.Register(before);
+                else
+                    Services.Reset();   // (as above)
             }
         }
 

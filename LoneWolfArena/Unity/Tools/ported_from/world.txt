@@ -17,10 +17,12 @@ scripts/perf_governor.gd 19eeff1 48db2df   all of it (STEP 3): Scripts/Game/Worl
 scripts/perf_governor.gd 524c5cd 48db2df   sp-fixnow (R6-2, weak phones): the 3D scale reaches the picture: GraphicsLevels.Scale3D (what _process's want, arena.gd apply_graphics and lobby.gd _apply_quality write to the root viewport's scaling_3d_scale) is the render scale of the URP asset the quality level draws with, every set (a new level's asset too), each asset's own value given back as play ends: GraphicsLevels.ApplyRenderScale, RestoreRenderScales, Pipeline (Scripts/Game/World/GraphicsLevels.cs; the Game assembly references URP's runtime). URP's Auto upscaling is bilinear at every scale the levels and the governor use (FLOOR 0.6 and up), as SCALING_3D_MODE_BILINEAR. Tests: Tests/Game/World/PerfGovernorTests.cs (GraphicsLevelsTests). The frame times _probe_frame reads (the viewport's measured render time: FrameTimingManager) in every build: PlayerSettings.enableFrameTimingStats in ProjectSetup.ApplyPlayer and Check (Tests/Editor/ProjectSetupTests.cs; `uwrun setup` writes it into ProjectSettings).
   fix22 (B-01, the phone test of 21 Dec): DisplayServer.screen_get_refresh_rate() is the phone's own rate too
   (IPlatform.ScreenRefreshRate; PerfGovernor.ScreenRate), asked at a level's first frame and every 2 s (RefreshRate;
-  Godot: every frame), and Unity's reading only where there is no phone to ask: Android's frame pacing takes that one to
-  30 on a 60 Hz phone whose frames run long, and AUTO and the dynamic resolution then took 30 FPS for on time. Tests:
-  PerfGovernorTests.cs (ThePhonesOwnScreenRateSetsTheTargetNotTheRateItsFramesArePacedTo,
-  TheScreensRateIsAskedEveryTwoSecondsAndAgainForANewLevel)
+  Godot: every frame), and Unity's reading only where there is no phone to ask: with Android's frame pacing on that one
+  was about 30 on a phone that says 60 (why is not proven yet: FrameRateLog's line is there to tell), and AUTO and the
+  dynamic resolution then took 30 FPS for on time. Tests: PerfGovernorTests.cs
+  (ThePhonesOwnScreenRateSetsTheTargetNotTheRateItsFramesArePacedTo,
+  TheScreensRateIsAskedEveryTwoSecondsAndAgainForANewLevel), Tests/App/FrameRateLogTests.cs
+  (ARunningGovernorAimsAtThePhonesOwnRate)
   fix22 (B-04, the phone test of 21 Dec): each pick of AUTO is one line in the log, which Godot's game does not write
   (PerfGovernor.PickLine: the level picked and the one measured, the median frame and busy time, the target and both
   readings of the screen's rate). A release build writes no plain line to the phone's log (App's ReleaseLog). Tests:

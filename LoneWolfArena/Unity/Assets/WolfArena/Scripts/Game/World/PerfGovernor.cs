@@ -9,7 +9,7 @@
 //    steps a level up;
 //  - the screen's refresh rate is the phone's own (IPlatform.ScreenRefreshRate: what Godot's screen_get_refresh_rate
 //    gives), asked every REFRESH_EVERY s, not every frame (a call into Java); Unity's own reading only where there is no
-//    phone to ask: Android's frame pacing changes that one (ScreenRate);
+//    phone to ask: with Android's frame pacing on, that one can be half the screen's (ScreenRate);
 //  - each pick of AUTO is one line in the log (PickLine): on a phone nothing else says which level is on, and why;
 //  - Game.autotest, Game.auto_graphics_pending, Game.settings.graphics, auto_graphics_first_pass() and
 //    finish_auto_graphics() are AutoGraphics' (game.gd's AUTO graphics block), the service AppRoot registers;
@@ -195,9 +195,10 @@ namespace WolfArena.Game.World
         }
 
         /// The screen's refresh rate out of the phone's own reading (1 or less, or NaN: it does not tell) and Unity's. The
-        /// phone's goes first: Android's frame pacing takes Unity's down to the rate the frames are paced to, 30 on a 60 Hz
-        /// phone once its frames run long. A target taken from that calls 30 FPS on time: AUTO then keeps a level too heavy
-        /// for 60, the dynamic resolution never lowers, and the phone stays at 30.
+        /// phone's goes first: with Android's frame pacing on, Unity's can be the rate the frames are paced to. In the phone
+        /// test of 21 Dec it was about 30 on a phone that says 60 (AUTO took 33 ms a frame for on time); the cause is not
+        /// proven yet (App's FrameRateLog logs both readings). A target taken from that calls 30 FPS on time: AUTO then keeps
+        /// a level too heavy for 60, the dynamic resolution never lowers, and the phone stays at 30.
         public static double ScreenRate(double phoneHz, double unityHz) => phoneHz > 1.0 ? phoneHz : unityHz;
 
         /// Engine.max_fps (0: no cap): Application.targetFrameRate, which Bootstrap and the settings' frame rate set. Unity's
