@@ -9,6 +9,7 @@ using System.Text;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Profiling;
 using WolfArena.Core;
 using WolfArena.Game;
 
@@ -71,8 +72,9 @@ namespace WolfArena.EditorTools.Tests
         }
 
         /// Their settings are the bodies' maps' (CharacterLookTests) but ASTC on the phone: the head's picture is 453 wide, which
-        /// the project's default there (ETC2: multiples of four) would leave uncompressed. And they are small in memory: the
-        /// size of what an outfit shows, with its mipmaps.
+        /// the project's default there (ETC2: multiples of four) would leave uncompressed. What counts is what the import made of
+        /// them: with its settings alone Unity leaves a picture with mipmaps as it is when a side is no power of two (the head's was
+        /// 2.4 MB of an outfit's 4.5). And they are small in memory: the size of what an outfit shows, with its mipmaps.
         [Test]
         public void ThePicturesAreCompressedForThePhone()
         {
@@ -99,6 +101,13 @@ namespace WolfArena.EditorTools.Tests
                     before += w * h * 4.0;
                     if (w == 1 && h == 1)
                         break;
+                }
+                if (EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android)       // (uwrun's: the files as the app gets them)
+                {
+                    var t = AssetDatabase.LoadAssetAtPath<Texture2D>(file);
+                    Assert.That(t.format, Is.EqualTo(TextureFormat.ASTC_6x6), file + ": compressed");
+                    Assert.That(t.mipmapCount, Is.EqualTo(1 + (int)Math.Log(Math.Max(width, height), 2.0)), file + ": every mipmap");
+                    Assert.That(Profiler.GetRuntimeMemorySizeLong(t), Is.EqualTo(bytes).Within(4096.0), file + ": its size by Unity's own count");
                 }
                 size[CharacterModel.PicturePrefix + name] = bytes;
                 all += bytes;
