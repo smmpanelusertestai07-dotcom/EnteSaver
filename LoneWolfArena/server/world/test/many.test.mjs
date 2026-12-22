@@ -2,7 +2,7 @@
 // the files on the machine, the way through the front to what the match server says of its processes
 // (GET /state), and what the check makes of it. Without --procs everything is as it was, byte for byte.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -12,15 +12,16 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import * as azureTool from '../azure.mjs';
-import { wrongWays } from '../check.mjs';
+import { addressOf, check, wrongWays } from '../check.mjs';
 import { LIMITS, STATE, setupText, startUp } from '../cloudinit.mjs';
 import * as linodeTool from '../linode.mjs';
 import { clientOf } from '../machine.mjs';
 import { envOf, merged, numbersOf, rightFor, wrongN } from '../procs.mjs';
 import * as vpsTool from '../vps.mjs';
+import { SERVER, clean, configOf, startWorld } from '../world.mjs';
 import { APP, SUB, TENANT, WORD, azure } from './azure-provider.mjs';
 import { filesOf, folder, machineOf } from './folder.mjs';
-import { standIn } from './front.mjs';
+import { freePort, standIn } from './front.mjs';
 import { linode } from './linode-provider.mjs';
 import { provider } from './provider.mjs';
 
@@ -472,4 +473,110 @@ test('the list of calls: the bigger sizes only in a run that was asked for one',
   await assert.rejects(send({ more: { type: MORE_TYPES[4] } })('POST', '/linode/instances', good), /no answer \(Error\)/, 'let through');
   for (const type of ['g7-dedicated-16-8', 'g7-dedicated-4-2', 'g6-dedicated-56']) await assert.rejects(send({ more: { type: MORE_TYPES[4] } })('POST', '/linode/instances', { ...good, type }), /refused here/, type);
   await assert.rejects(send({ more: { type: MORE_TYPES[4] } })('GET', '/linode/types/g7-dedicated-16-8'), /refused here/);
+});
+
+// ------------------------------------------------------------ the check, and the processes
+
+/** A whole world on this machine (check.test.mjs), its match server with these settings. */
+async function wholeWorld(t, settings = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'wa-world-procs-'));
+  const lines = [];
+  const front = await standIn({ gate: GATE });
+  const [matchPort, loopPort] = [await freePort(), await freePort()];
+  const world = await startWorld(configOf({
+    ORIGIN: front.origin, DATA: join(dir, 'data'), KEYS: join(dir, 'keys'), MATCH_INSIDE: `http://127.0.0.1:${matchPort}`, API_PORT: '0', RELAY_PORT: '0', STATUS_PORT: '0',
+  }), { log: (l) => lines.push(clean(l)), onDead: () => {} });
+  Object.assign(front.to, { api: world.api, relay: world.relay, match: `http://127.0.0.1:${matchPort}` });
+  const match = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', `--env-file=${join(dir, 'keys', 'match.env')}`, '--import', './world/loopback.mjs', 'match/src/node/main.js'], {
+    cwd: SERVER, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { PATH: process.env.PATH, PORT: String(matchPort), MATCH_DB: join(dir, 'match.db'), MATCH_API_URL: `http://127.0.0.1:${loopPort}`, LOOPBACK: `${loopPort}:127.0.0.1:${new URL(world.api).port}`, ...settings },
+  });
+  for (const s of [match.stdout, match.stderr]) s.on('data', (d) => lines.push(String(d)));
+  t.after(async () => {
+    const gone = new Promise((ok) => match.on('close', ok));
+    match.kill('SIGTERM');                          // (its own processes end with it)
+    await Promise.race([gone, new Promise((ok) => setTimeout(ok, 10000))]);
+    match.kill('SIGKILL');
+    front.stop();
+    await world.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  let up = false;
+  for (const end = Date.now() + 60000; !up && Date.now() < end; await new Promise((ok) => setTimeout(ok, 50))) up = await fetch(`http://127.0.0.1:${matchPort}/`).then((r) => r.status === 404, () => false);
+  assert.ok(up, `the match server does not answer\n${lines.join('\n')}`);
+  const w = addressOf(front.url);
+  // one check: what it says and what came of it. (Matches in real time need a little of this machine: when something
+  // else takes all of it for some seconds, and for that reason alone, they are played again)
+  const play = async (o) => {
+    for (let n = 1; ; n++) {
+      const said = [];
+      o.first?.();
+      const r = await check(w, { say: (l) => said.push(l), inside: world.status, seconds: 1, ...o });
+      if (r.ok || n === 3 || r.failed.join() !== 'inputs sent, snapshots received') return { ...r, text: said.join('\n') };
+    }
+  };
+  const file = join(dir, 'world.url');
+  writeFileSync(file, `${front.url}\n`);
+  return { front, w, file, counts: () => world.counts(), lines, play, match };
+}
+
+test('check.mjs names the process that took no room', { timeout: 300000 }, async (t) => {
+  const d = await wholeWorld(t);
+  // The match server here runs in one process. What it would say with two of them is made up: until the third look
+  // no room is there, and from then on each look finds one more, on the next of the processes that take any.
+  let looks = 0;
+  let takes = [];
+  const last = { v: 1, commit: NEXT, up_s: 9, full_at: 70, waiting: {}, codes: 0, seats: 0 };
+  const says = http.createServer((req, res) => {
+    const rooms = [0, 0];
+    for (let i = 0; i < Math.min(looks - 2, 4); i++) rooms[takes[i % takes.length]]++;
+    looks++;
+    const procs = rooms.map((r, n) => ({ n, commit: NEXT, ver: '1.2', state: 'on', rooms: r, players: 2 * r, busy: 1 + 4 * r, late: 0, worst: 2, skipped: 0, mb: 80, outbox: 0, up_s: 9, deaths: 0 }));
+    res.writeHead(req.url === '/state' ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify({ ...last, procs }));
+  });
+  await new Promise((ok) => says.listen(0, '127.0.0.1', ok));
+  t.after(() => {
+    says.close();
+    says.closeAllConnections();
+  });
+  d.front.to.state = `http://127.0.0.1:${says.address().port}`;
+  const first = () => (looks = 0);
+
+  takes = [0, 1];
+  const before = (await d.counts()).matches;
+  const good = await d.play({ first });
+  assert.ok(good.ok, `${good.text}\n${d.lines.join('\n')}`);
+  assert.match(good.text, /\n {6}2 processes hold the rooms; one that is 70 % busy counts as full\n/);
+  assert.match(good.text, /\n {6}before the matches:\n {6}process 0: 0 rooms, 0 players, busy 1 %, late 0 %, commit beef00000000\n {6}process 1: 0 rooms, 0 players, busy 1 %, late 0 %, commit beef00000000\n/);
+  assert.match(good.text, /\n {6}while the 4 matches are played:\n {6}process 0: 2 rooms, 4 players, busy 9 %, late 0 %, commit beef00000000\n {6}process 1: 2 rooms, 4 players, [^\n]*\nPASS {2}every process of the match server took a room {2}\(4 matches on 2\)\n/);
+  assert.equal(((await d.counts()).matches - before) % 4, 0, 'two matches for each process');
+
+  takes = [1];
+  const bad = await d.play({ first, matches: 2 });
+  assert.deepEqual(bad.failed, ['process 0 of the match server took no room'], bad.text);
+  assert.match(bad.text, /\nFAIL {2}process 0 of the match server took no room {2}\(2 matches went to the others\)\n/);
+  // fewer matches than processes prove nothing of it, and another number of processes than the one that was asked for does
+  const few = await d.play({ first, matches: 1 });
+  assert.deepEqual([few.ok, few.left.at(-1)], [true, 'every process of the match server took a room'], few.text);
+  first();
+  const look = await d.play({ look: true, procs: 3 });
+  assert.deepEqual(look.failed, ['the match server runs in 3 processes'], look.text);
+  assert.match(look.text, /FAIL {2}the match server runs in 3 processes {2}\(it says 2\)\n[^]*\n {6}process 1: 0 rooms/);
+  assert.deepEqual((await d.play({ look: true, procs: 2 })).failed, []);
+  // and as the tools call it, a program of its own with the number they keep
+  for (const [procs, code] of [[3, 1], [2, 0]]) {
+    const p = spawn(process.execPath, ['--input-type=module', '-e', `import { checkOutside } from './world/machine.mjs';
+      process.exit(checkOutside(process.argv[1], { env: process.env, say: console.log, look: true, procs: ${procs} }) ? 0 : 1);`, d.file], { cwd: SERVER, env: { PATH: process.env.PATH } });
+    let out = '';
+    for (const s of [p.stdout, p.stderr]) s.on('data', (b) => (out += b));
+    assert.equal(await new Promise((ok) => p.on('close', ok)), code, out);
+    assert.ok(out.includes(`   ${code ? 'FAIL' : 'PASS'}  the match server runs in ${procs} processes  (it says 2)\n`), out);
+  }
+
+  // the server as it really is, in one process: not a word of all this, but when somebody asks for several
+  d.front.to.state = '';
+  const one = await d.play({ look: true });
+  assert.ok(one.ok && !/process/.test(one.text), one.text);
+  assert.deepEqual((await d.play({ look: true, procs: 1 })).failed, ['the match server runs in 1 process']);
+  assert.ok(![good, bad, look].some((r) => r.text.includes(GATE) || r.text.includes('127.0.0.1')));
 });

@@ -14,8 +14,9 @@
 //             setting (features, SETTINGS in the admin panel) at every start, the test mode is off,
 //             and there is no payment gateway: this program does not start with money on.
 //   limits    one address may make NEW_ACCOUNTS accounts a day (a handful of test phones behind one
-//             address, the check's two new accounts at each run) and this world holds as many.
-//             Nothing else is loosened.
+//             address, the check's two new accounts for each match: with three processes twelve, inside
+//             and once more from outside, at every update) and this world holds as many. Nothing else is
+//             loosened.
 //   outside   the Workers reach one address only: the match server's matchmaker beside them. Every
 //             other call is refused here, before a connection is made.
 //   numbers   the optional secrets that replace the limits and rules in the code (API_LIMITS,
@@ -37,7 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { FEATURES } from '../src/settings.js';
 
 export const SERVER = resolve(fileURLToPath(new URL('..', import.meta.url)));
-export const NEW_ACCOUNTS = 1000;                  // new accounts of one address a day, and of this world in all
+export const NEW_ACCOUNTS = 10000;                 // new accounts of one address a day, and of this world in all
 const MM_PATH = '/v1/mm';
 const MM_TIMEOUT_MS = 5000;
 const PROBE_MS = 15000;                            // how often this program asks both Workers whether they are up

@@ -20,7 +20,7 @@ export async function freePort() {
 }
 
 export async function standIn({ gate, faults = {} }) {
-  const to = { api: '', relay: '', match: '' };       // the programs behind it, set once they run
+  const to = { api: '', relay: '', match: '', state: '' };   // the programs behind it, set once they run (state: another one than match for what it says of its processes)
   const at = (url) => ({ host: new URL(url).hostname, port: Number(new URL(url).port) });
   const none = (res) => {
     res.writeHead(404, { 'content-length': faults.body ? 2 : 0, ...(faults.server ? { server: 'stand-in' } : {}) });
@@ -40,7 +40,7 @@ export async function standIn({ gate, faults = {} }) {
       res.writeHead(413, { 'content-length': 0, connection: 'close' }).end();
       return;
     }
-    const up = http.request({ ...at(state ? to.match : to.api), path: state ? '/state' : m[1], method: req.method, headers: { ...req.headers, 'cf-connecting-ip': '203.0.113.9' } }, (r) => {
+    const up = http.request({ ...at(state ? to.state || to.match : to.api), path: state ? '/state' : m[1], method: req.method, headers: { ...req.headers, 'cf-connecting-ip': '203.0.113.9' } }, (r) => {
       res.writeHead(r.statusCode, r.headers);
       r.pipe(res);
     });

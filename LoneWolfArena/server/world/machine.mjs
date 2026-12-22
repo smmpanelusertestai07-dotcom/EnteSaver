@@ -247,10 +247,10 @@ export function saveWorld(o, world) {
   }
 }
 
-/** The check as a program of its own (check.mjs); look: without an account or a match. It gets none of the keys. */
-export function checkOutside(file, { env, say, look = false }) {
+/** The check as a program of its own (check.mjs); look: without an account or a match; procs: how many processes the match server has to have. It gets none of the keys. */
+export function checkOutside(file, { env, say, look = false, procs }) {
   const clean = Object.fromEntries(Object.entries(env).filter(([k]) => !/^(?:AZURE|LINODE|HOSTINGER)_/.test(k)));
-  const r = spawnSync(process.execPath, [join(HERE, 'check.mjs'), file, ...(look ? ['--look'] : ['--wait', '120'])], { encoding: 'utf8', env: clean, timeout: 5 * MINUTE });
+  const r = spawnSync(process.execPath, [join(HERE, 'check.mjs'), file, ...(look ? ['--look'] : ['--wait', '120']), ...(procs ? ['--procs', String(procs)] : [])], { encoding: 'utf8', env: clean, timeout: 5 * MINUTE });
   for (const l of `${r.stdout ?? ''}${r.stderr ?? ''}`.split('\n').filter(Boolean)) say(`   ${l}`);
   return r.status === 0;
 }
