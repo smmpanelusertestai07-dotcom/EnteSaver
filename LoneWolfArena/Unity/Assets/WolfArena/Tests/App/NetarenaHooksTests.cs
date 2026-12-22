@@ -849,6 +849,36 @@ namespace WolfArena.App.Tests
             }
         }
 
+        /// results_screen.gd _hide_match_hud over a match on the match server, which has no Arena behind the results: the HUD
+        /// OnlineScreens holds goes away under them (the app's own hook, on the game's HUD).
+        [Test]
+        public void TheResultsHideTheHudOfAnOnlineMatch()
+        {
+            var fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
+            var heroes = ResultsScreen.HeroFactory;
+            var showHud = PauseMenu.ShowHud;
+            ResultsScreen.HeroFactory = () => null;
+            PauseMenu.ShowHud = (h, on) => ((WolfArena.UI.Hud.HUD)h).Visible = on;       // (as SmalluiHooks.Install sets it)
+            try
+            {
+                var real = WolfArena.UI.Hud.HUD.Create(matchGo.transform, new ScriptedTouchSource(), false);
+                var screens = matchGo.AddComponent<OnlineScreens>();
+                screens.Hud = () => real;
+                Assert.That(real.Visible, Is.True);
+                screens.ShowResults(new GDict { { "won", true }, { "mode_id", "lonewolf" } }, null);
+                Assert.That(screens.ResultsView.Page, Is.EqualTo(1));
+                Assert.That(real.Visible, Is.False, "neither the HUD nor the end's banner under the results");
+                Assert.That(real.MatchOver, Is.True);
+            }
+            finally
+            {
+                PauseMenu.ShowHud = showHud;
+                ResultsScreen.HeroFactory = heroes;
+                fonts.Dispose();
+            }
+        }
+
         // ------------------------------------------------------------------ the fakes
 
         /// The results' way to the next match on the match server (OnlineRematch's part ResultsScreen calls): LeaveSession

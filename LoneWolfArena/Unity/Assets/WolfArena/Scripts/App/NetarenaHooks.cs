@@ -232,8 +232,9 @@ namespace WolfArena.App
         public Action PlayAgain;
         /// The results' LOBBY (and Android back on their first page); none: the results' own (the scene flow's lobby).
         public Action GoLobby;
-        /// The match's HUD (OnlineArenaView.Hud), which the pause menu hides while it is open (pause_menu.gd
-        /// _hide_match_hud: PauseMenu.MatchHud); none: nothing to hide.
+        /// The match's HUD (OnlineArenaView.Hud), which the pause menu hides while it is open and the results for good
+        /// (_hide_match_hud in pause_menu.gd and results_screen.gd: PauseMenu.MatchHud, ResultsScreen.MatchHud); none:
+        /// nothing to hide.
         public Func<IHud> Hud;
 
         UIDocument document;
@@ -305,6 +306,7 @@ namespace WolfArena.App
                 screen.Scoreboard = Scoreboard;
             if (GoLobby != null)
                 screen.GoLobby = GoLobby;
+            screen.MatchHud = Hud?.Invoke();
             results = screen;
             Root().Add(screen);
             screen.Setup(result, arena, Canvas());

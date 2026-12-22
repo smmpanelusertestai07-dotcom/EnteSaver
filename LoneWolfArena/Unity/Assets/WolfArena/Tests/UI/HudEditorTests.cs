@@ -826,7 +826,7 @@ namespace WolfArena.UI.Tests
 
         /// <summary>The match's HUD as the editor and the menu use it (IHud): the layout it shows, the selected widget,
         /// the panel's rect, the reloads; the rest does nothing.</summary>
-        sealed class EditorHud : IHud
+        internal sealed class EditorHud : IHud
         {
             public int Reloads;
             readonly GDict layout = new GDict();

@@ -112,7 +112,7 @@ namespace WolfArena.UI
                 editor.GoBack();
         }
 
-        // is_instance_valid: a HUD that is a destroyed Unity object is gone.
-        static bool Alive(IHud h) => h != null && !(h is UnityEngine.Object o && o == null);
+        // is_instance_valid: a HUD that is a destroyed Unity object is gone (the results' _hide_match_hud asks it too).
+        internal static bool Alive(IHud h) => h != null && !(h is UnityEngine.Object o && o == null);
     }
 }
