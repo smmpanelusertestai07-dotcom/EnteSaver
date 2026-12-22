@@ -107,6 +107,38 @@ namespace WolfArena.UI.Tests
             return list;
         }
 
+        /// A side tab, the filter and PAID CUSTOM open the list again (room_list.gd: open): the look-up of a room tapped before ends with
+        /// its line, its answer joins nothing; the list itself is not looked for anew.
+        [TestCase("RoomsTab_2")]
+        [TestCase("RoomsOpenOnly")]
+        [TestCase("RoomsKind_paid")]
+        public void ATabOpensTheListAgainAndEndsARoomsLookUp(string tab)
+        {
+            server.HoldCodes = true;
+            Open(Room("111111", "h1"));
+            Assert.That(link.Calls, Is.EqualTo(new[] { "lobby" }), "the list opened: the relay's lobby asked for");
+            link.Calls.Clear();
+            page.Flow.JoinPublic("444444", "", new GDict(), new GDict());
+            Assert.That(page.NoteText, Is.EqualTo(RoomTexts.LookingAt("444444")));
+            page.Q<UiButton>(tab).EmitPressed();
+            Assert.That(page.NoteText, Is.EqualTo(""), "its line ended");
+            server.CodeAsks[0](true, new List<object>());
+            Assert.That(link.Calls, Is.Empty, "and joins nothing; the list is not looked for anew");
+            Assert.That(page.Page, Is.EqualTo("rooms"));
+        }
+
+        /// The page closed and opened again looks for the rooms again.
+        [Test]
+        public void TheListOpenedAgainLooksForRoomsAgain()
+        {
+            Open();
+            page.RemoveFromHierarchy();                                 // (the lobby closed it)
+            link.Calls.Clear();
+            window.Show(page);
+            page.Open("rooms");
+            Assert.That(link.Calls, Is.EqualTo(new[] { "lobby" }));
+        }
+
         [Test]
         public void ARowStaysWhileOtherRoomsComeGoAndChange()
         {

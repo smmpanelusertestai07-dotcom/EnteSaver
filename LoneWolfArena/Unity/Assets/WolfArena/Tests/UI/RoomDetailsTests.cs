@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
 {
@@ -122,6 +123,29 @@ namespace WolfArena.UI.Tests
             page.Back();
             Assert.That(page.Q("RoomDetails"), Is.Null);
             Assert.That(page.Page, Is.EqualTo("rooms"), "the list stands");
+        }
+
+        /// VIEW DETAILS is a sheet of the page (room_details.gd adds it to the page's own modal), not a page or a popup in its place: the
+        /// page's line stays under it and after it, and the look-up of a room tapped before goes on: its answer joins the room, with
+        /// the sheet still open too.
+        [Test]
+        public void ItEndsNeitherThePagesLineNorARoomsLookUp([Values] bool open)
+        {
+            server.HoldCodes = true;
+            Open(Room(1, 1));
+            page.Back();
+            string line = RoomTexts.LookingAt("444444");
+            page.Flow.JoinPublic("444444", "", new GDict(), new GDict());
+            page.Q<UiButton>("PublicRoomOpen_483920").EmitPressed();
+            Assert.That(page.Q("RoomDetails"), Is.Not.Null);
+            Assert.That(page.NoteText, Is.EqualTo(line), "under the sheet");
+            if (!open)
+                page.Back();
+            Assert.That(page.NoteText, Is.EqualTo(line));
+            server.CodeAsks[0](true, new List<object>());
+            Assert.That(link.Calls, Does.Contain("join:444444::-"));
+            Assert.That(page.Q("RoomDetails"), Is.Null, "the room's page in its place");
+            Assert.That(page.Page, Is.EqualTo("room"));
         }
 
         static readonly object[] SCREENS = { new object[] { 1280, 720 }, new object[] { 1600, 720 }, new object[] { 1280, 960 } };

@@ -56,8 +56,8 @@ namespace WolfArena.UI
         void OpenDetails(GDict room, bool paid)
         {
             ClosePopup();                                    // (an older sheet)
+            popupOfPage = true;                              // (in the page's own modal: the page stays the one open, so its line and a room's look-up go on)
             UiKit.Play("ui_click", -4.0);
-            Flow.PageId++;
             dRoom = (GDict)GV.Deep(room);
             dPaid = paid;
             dPage = new GDict();

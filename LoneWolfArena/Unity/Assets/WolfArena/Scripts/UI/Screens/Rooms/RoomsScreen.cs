@@ -81,6 +81,7 @@ namespace WolfArena.UI
         }
 
         bool hearing;           // the page listens to the room, the list, the open list, the fees and the wallets
+        bool asked;             // the relay's lobby was asked for since the page came up (Open)
 
         void Hear()
         {
@@ -96,6 +97,7 @@ namespace WolfArena.UI
 
         void Detach()
         {
+            asked = false;
             if (!hearing)
                 return;
             hearing = false;
@@ -235,12 +237,14 @@ namespace WolfArena.UI
         }
 
         /// <summary>lobby_friends.gd open(kind), its page, for the lobby (RoomsHost.Open): the flow is on that page now (a join's
-        /// answer for the page left is dropped: _look_holds), then the page is built. The list wants the relay's lobby once, as it
-        /// opens: a side tab only builds it again, and does not begin to look for rooms anew.</summary>
+        /// answer for the page left is dropped: _look_holds), then the page is built. The relay's lobby is asked for once, as the
+        /// pages come up, whichever of them is the first: a tab opens the list again, but does not begin to look for rooms anew
+        /// (cloud.gd start_rooms: they are heard already).</summary>
         public void Open(string which)
         {
-            if (which == "rooms")
+            if (!asked)
                 link.StartLobby();
+            asked = true;
             Flow.Page = which;
             Flow.PageId++;
             Show(which);
@@ -303,9 +307,8 @@ namespace WolfArena.UI
         {
             ClosePopup();
             popupBack = back;
-            popupOfPage = ofPage;
-            if (!ofPage)
-                Flow.PageId++;
+            popupOfPage = false;
+            Flow.PageId++;
             popup = new VisualElement { name = "Modal" };
             UiKit.FullRect(popup);
             UiLayout.SetMouseFilter(popup, UiLayout.MOUSE_FILTER_STOP);
