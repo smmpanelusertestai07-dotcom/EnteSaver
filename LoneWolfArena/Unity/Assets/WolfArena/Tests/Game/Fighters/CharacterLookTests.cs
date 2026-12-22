@@ -113,6 +113,38 @@ namespace WolfArena.Game.Tests
             Assert.That(shoes.GetFloat("_Metallic"), Is.EqualTo(0.6f).Within(1e-6f));
         }
 
+        /// Each surface shows the picture of its GLB material, a file of its own, and WornFiles (what the boot loads) names
+        /// exactly those.
+        [Test]
+        public void AnOutfitShowsItsOwnPicturesAndNoOthers()
+        {
+            // the materials that Godot's character.glb gives a colour and no picture
+            string[] plain = { "M_default_Top", "M_desert_Cap" };
+            foreach (string bundle in new[] { "default", "desert", "neon", "shadow", "royal" })
+            {
+                var shown = new List<string>();
+                foreach (Material m in Make(bundle).BodyRenderer.sharedMaterials)
+                {
+                    Texture t = m.GetTexture("_BaseMap");
+                    if (Array.IndexOf(plain, m.name) >= 0)
+                    {
+                        Assert.That(t, Is.Null, m.name + " has only a colour");
+                        continue;
+                    }
+                    Assert.That(t, Is.Not.Null, bundle + ": " + m.name + "'s picture");
+                    Assert.That(t.name, Is.EqualTo("character_" + m.name.Substring(2)).IgnoreCase);
+                    shown.Add("Art/character/" + t.name);
+                }
+                Assert.That(CharacterModel.WornFiles(bundle, 1), Is.EquivalentTo(shown), bundle);
+            }
+            Assert.That(CharacterModel.WornFiles("default", 0), Is.EquivalentTo(new[]
+            {
+                "Art/character/character_skin_body", "Art/character/character_skin_head", "Art/character/character_eyebrows",
+                "Art/character/character_eyelashes", "Art/character/character_eyes", "Art/character/character_hair",
+                "Art/character/character_default_Shorts", "Art/character/character_default_Shoes",
+            }), "ROOKIE");
+        }
+
         [Test]
         public void TheHullIsTheSkinAndOutfitsTriangles()
         {

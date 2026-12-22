@@ -66,8 +66,9 @@ namespace WolfArena.UI
         /// _start_boot_loads's files, in its order, as Resources.Load names with their weights: the character (8 for
         /// character.glb, 2 for each animation GLB), the props then every gun's own model (PROPS + Weapons.models(),
         /// 1 each: as on main, loading.gd 65f9cbc; the guns' GLBs are Resources/Art/weapons', CharacterModel.WeaponsPath),
-        /// the body of the player's outfit when it has one of its own, which the lobby wears at once (3, shared by its
-        /// files: Godot's one GLB is a GLB and its maps here), every sound (0.25). Godot also loads
+        /// what the player's outfit needs beside it, which the lobby wears at once (3, shared by its files): a body of its own
+        /// (Godot's one GLB is a GLB and its maps here), or the pictures of its pieces, which Godot has inside character.glb
+        /// (so character.glb is 5 then), every sound (0.25). Godot also loads
         /// res://scenes/lobby.tscn (0.5); a Unity scene is loaded when it is opened (SceneFlow), so it is not here.
         /// </summary>
         public static List<(string path, double weight)> Files()
@@ -81,15 +82,16 @@ namespace WolfArena.UI
         public static List<(string path, double weight)> Files(string bundle, int graphics)
         {
             var files = new List<(string, double)>();
+            var worn = CharacterModel.WornFiles(bundle, graphics);
+            bool pictures = worn.Count > 0 && worn[0].StartsWith(CharacterModel.PicturePrefix, StringComparison.Ordinal);
             foreach (var p in CHARACTER)
-                files.Add((p, p.EndsWith("/character", StringComparison.Ordinal) ? 8.0 : 2.0));
+                files.Add((p, !p.EndsWith("/character", StringComparison.Ordinal) ? 2.0 : pictures ? 5.0 : 8.0));
             foreach (var n in Loading.PROPS)
                 files.Add(("Art/props/" + n, 1.0));
             foreach (var m in Weapons.Models())
                 files.Add((CharacterModel.WeaponsPath + m, 1.0));
-            var body = CharacterModel.BodyFiles(bundle, graphics);
-            foreach (var b in body)
-                files.Add((b, 3.0 / body.Count));
+            foreach (var w in worn)
+                files.Add((w, 3.0 / worn.Count));
             foreach (var s in SOUNDS)
                 files.Add(("Audio/" + s, 0.25));
             return files;

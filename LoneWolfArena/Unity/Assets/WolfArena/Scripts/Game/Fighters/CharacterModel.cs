@@ -60,6 +60,7 @@ namespace WolfArena.Game
         static bool glbLoaded;
         static Dictionary<string, AnimationClip> clips;
         static Dictionary<string, BundleDef> bundleDefs;
+        static readonly List<string> pieces = new List<string>(), pictures = new List<string>();    // the manifest's meshes and textures, by name
         static AvatarMask[] masks;
 
         sealed class BundleDef
@@ -336,6 +337,8 @@ namespace WolfArena.Game
                 return defs;
             if (!(GodotJson.ParseString(text.text) is GDict man) || !(man.Get("bundles") is List<object> list))
                 return defs;
+            Names("meshes", pieces);
+            Names("textures", pictures);
             foreach (object o in list)
             {
                 if (!(o is GDict b))
@@ -350,6 +353,15 @@ namespace WolfArena.Game
                 defs[GV.Str(b.Get("id", ""))] = d;
             }
             return defs;
+
+            void Names(string key, List<string> to)
+            {
+                to.Clear();
+                if (man.Get(key) is List<object> entries)
+                    foreach (object o in entries)
+                        if (o is GDict e)
+                            to.Add(GV.Str(e.Get("name", "")));
+            }
         }
 
         // ------------------------------------------------------------------ the per-tick API (fighter.gd's calls)

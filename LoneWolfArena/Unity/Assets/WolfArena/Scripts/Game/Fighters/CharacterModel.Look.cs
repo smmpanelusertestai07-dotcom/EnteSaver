@@ -1,9 +1,10 @@
 // Chars lane: what a fighter looks like (scripts/character_model.gd: apply_bundle's meshes, _fix_materials, the ENEMY
 // OUTLINE, set_glow; scripts/bundle_body.gd: a bundle's own body). One SkinnedMeshRenderer per model ("Body", on the
 // rig): a bundle of character.glb wears its shown pieces baked into one mesh on the GLB's one skin (Look: made once per
-// bundle and shared by every model wearing it; one submesh per material, then the enemy outline's hull), a bundle with
-// a body of its own wears that body's mesh (assets/character/meshy, BundleBody: loaded once, shared, let go with the last
-// model wearing it). The surfaces' materials (Character.shader) are _fix_materials' (rim 0.25 / tint 0.6, a roughness
+// bundle and shared by every model wearing it; one submesh per material, then the enemy outline's hull) and shows the
+// pictures of those pieces (PicturePrefix: loaded when they are first worn), a bundle with a body of its own wears that
+// body's mesh (assets/character/meshy, BundleBody: loaded once, shared, let go with the last model wearing it). The
+// surfaces' materials (Character.shader) are _fix_materials' (rim 0.25 / tint 0.6, a roughness
 // under 0.35 made 0.55, the hair's HAIR_SPECULAR, the ROOKIE tee's TEE_GROW_M; MASK and BLEND made alpha scissor 0.45
 // and two-sided) or the body's own (no rim; its ORM, normal and glow maps), one set per look and state (outlined, glow)
 // shared by every model in it. Outlined (set_outline), every surface writes OUTLINE_STENCIL and the skin and outfit
@@ -42,6 +43,12 @@ namespace WolfArena.Game
         public const string BodyPrefix = "Char_";
         /// <summary>BundleBody.DIR: the bodies, their maps and their manifest (Resources).</summary>
         public const string BodyDir = "Art/character/meshy/";
+        /// <summary>
+        /// The pictures of character.glb's materials (Resources), files of their own as Godot's import writes them: the
+        /// material M_Skin_Body shows character_skin_body. The GLB here has none inside (Editor/Import/CharacterPictures.cs),
+        /// so only what somebody wears is in memory.
+        /// </summary>
+        public const string PicturePrefix = "Art/character/character_";
 
         /// <summary>
         /// BundleBody.enabled: false, every outfit wears its pieces of character.glb, one with a body of its own
@@ -272,7 +279,7 @@ namespace WolfArena.Game
                 // glTFast stores the glTF factor's sRGB (baseColorLinear.gamma): Godot's albedo_color (linear_to_srgb)
                 if (src.HasProperty("baseColorFactor"))
                     color = src.GetVector("baseColorFactor");
-                if (src.HasProperty("baseColorTexture") && src.GetTexture("baseColorTexture") is Texture2D albedo)
+                if (Picture(src) is Texture2D albedo)
                     m.SetTexture("_BaseMap", albedo);
                 if (src.HasProperty("normalTexture"))
                     normal = src.GetTexture("normalTexture") as Texture2D;
@@ -308,6 +315,10 @@ namespace WolfArena.Game
             m.SetFloat("_Cull", (float)(scissor || twoSided ? CullMode.Off : CullMode.Back));
             return m;
         }
+
+        // the picture of a material of character.glb, null for one that has only a colour (Resources takes a name in any case)
+        static Texture2D Picture(Material src) => src.name.StartsWith("M_", StringComparison.Ordinal)
+            ? Resources.Load<Texture2D>(PicturePrefix + src.name.Substring(2)) : null;
 
         // a body's material: its GLB's as Godot imports it (no _fix_materials), the glow map lit or not
         static Material BodyMaterial(Look l, bool outlined, bool lit)
@@ -571,15 +582,33 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// What wearing a bundle's own body loads, as Resources names: its GLB (BundleBody.glb_path), then the maps that
-        /// Godot's GLB holds, and its glow map from MEDIUM up (GlowWanted). Empty for a bundle without one.
+        /// What wearing a bundle loads beside character.glb, as Resources names. A bundle with a body of its own: the body's
+        /// GLB (BundleBody.glb_path), then the maps that Godot's GLB holds, and its glow map from MEDIUM up (GlowWanted). One
+        /// of character.glb's outfits: the pictures of the pieces it shows. Nothing for no bundle ("").
         /// </summary>
-        public static List<string> BodyFiles(string bundleId, int graphics)
+        public static List<string> WornFiles(string bundleId, int graphics)
         {
             var files = new List<string>();
+            if (bundleId.Length == 0)
+                return files;
+            bundleId = BundleId(bundleId);
             GDict e = BodyEntry(BodyOf(bundleId));
             if (e == null || GV.Str(e.Get("file", "")).Length == 0)
+            {
+                BundleDef def = Def(bundleId) ?? Def(BundleIds[0]);
+                foreach (string piece in pieces)
+                {
+                    if (!Shown(piece, def))
+                        continue;
+                    // the skin has two pictures and the hair one; every other piece's is named after it
+                    if (piece == "Body_Head")
+                        AddPicture("skin_head");
+                    AddPicture(piece.StartsWith("Body_", StringComparison.Ordinal) ? "skin_body"
+                        : piece.StartsWith("Hair_", StringComparison.Ordinal) ? "hair"
+                        : piece.StartsWith("Outfit_", StringComparison.Ordinal) ? piece.Substring("Outfit_".Length) : GStr.ToLower(piece));
+                }
                 return files;
+            }
             Add(e, "file");
             if (e.Get("textures") is GDict maps)
             {
@@ -590,6 +619,12 @@ namespace WolfArena.Game
             if (graphics >= 1 && e.Get("glow") is GDict g)
                 Add(g, "file");
             return files;
+
+            void AddPicture(string name)
+            {
+                if (pictures.Contains(name) && !files.Contains(PicturePrefix + name))
+                    files.Add(PicturePrefix + name);
+            }
 
             void Add(GDict from, string key)
             {
