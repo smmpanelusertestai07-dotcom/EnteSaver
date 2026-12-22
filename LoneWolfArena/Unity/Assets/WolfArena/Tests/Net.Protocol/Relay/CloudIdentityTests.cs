@@ -600,7 +600,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         [Test]
         public void OnceTheWindowHasEndedAKeyFileThatDoesNotLoadIsKeptUnderAnotherNameFirst()
         {
-            byte[] bad = Encoding.ASCII.GetBytes("-----BEGIN RSA PRIVATE KEY-----\nbm90IGEga2V5\n-----END RSA PRIVATE KEY-----\n");
+            byte[] bad = Encoding.ASCII.GetBytes("a key file that was cut short\n");
             foreach (bool copied in new[] { true, false })
             {
                 Fresh();
