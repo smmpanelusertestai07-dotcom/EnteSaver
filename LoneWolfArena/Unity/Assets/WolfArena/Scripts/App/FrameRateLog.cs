@@ -12,6 +12,7 @@ using System;
 using System.Globalization;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Game.World;
 
 namespace WolfArena.App
 {
@@ -101,20 +102,13 @@ namespace WolfArena.App
 
         /// <summary>
         /// The line: "WolfArena: frame rate at the first frame: targetFrameRate 60, vSyncCount 0, screen 60.00 Hz
-        /// (Android), 30.00 Hz (Unity), frame pacing on" ("unknown" for a rate that is not above 0).
+        /// (Android), 30.00 Hz (Unity), frame pacing on" (the screen as in AUTO graphics' line: PerfGovernor.ScreenText).
         /// </summary>
         public static string Line(string when, int targetFps, int vSyncCount, double androidHz, double unityHz, bool framePacing)
         {
             return "WolfArena: frame rate " + when + ": targetFrameRate " + targetFps.ToString(CultureInfo.InvariantCulture)
                 + ", vSyncCount " + vSyncCount.ToString(CultureInfo.InvariantCulture)
-                + ", screen " + Hz(androidHz) + " (Android), " + Hz(unityHz) + " (Unity), frame pacing "
-                + (framePacing ? "on" : "off");
-        }
-
-        /// <summary>"60.00 Hz", or "unknown" for a rate that is not a number above 0.</summary>
-        public static string Hz(double hz)
-        {
-            return Known(hz) > 0.0 ? hz.ToString("0.00", CultureInfo.InvariantCulture) + " Hz" : "unknown";
+                + ", screen " + PerfGovernor.ScreenText(androidHz, unityHz) + ", frame pacing " + (framePacing ? "on" : "off");
         }
 
         // (Unity's ratio is not a number, or endless, where its denominator is 0)

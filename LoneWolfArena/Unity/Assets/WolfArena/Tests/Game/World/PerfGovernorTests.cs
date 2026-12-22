@@ -8,9 +8,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Threading;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.TestTools;
 using WolfArena.Core;
 using WolfArena.Game.World;
 using WolfArena.Save;
@@ -296,6 +298,70 @@ namespace WolfArena.Game.Tests.World
             Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(0), "far too slow: two levels down");
             Assert.That(slow - 1 - PerfGovernor.PROBE_SETTLE_FRAMES, Is.InRange(15, 16), "9 s of 0.6 s frames (15 of them, not PROBE_MIN)");
             Assert.That(auto.AutoGraphicsPending, Is.True, "a lowered level is measured once more");
+        }
+
+        /// Every pick of AUTO is one line in the log, with what it went by: the phone test of 21 Dec could not tell which
+        /// level was on, nor why HIGH stayed at 30 FPS.
+        [Test]
+        public void EachPickOfAutoIsOneLineInTheLog()
+        {
+            var lines = new List<string>();
+            void Hear(string text, string stack, LogType type)
+            {
+                if (text.StartsWith("WolfArena: AUTO graphics", StringComparison.Ordinal))
+                    lines.Add(text);
+            }
+
+            var auto = new AutoGraphics(AutoGraphicsTests.NewGame(), () => { }, () => 2);
+            Services.Register<IPlatform>(new ScreenPhone { Hz = 60f });
+            PerfGovernor g = NewGovernor();
+            g.Auto = auto;
+            auto.StartAutoGraphics();
+            g.ResetLevel(1.0);
+            double hz = g.RefreshRate(0.0);
+            string screen = ", target 16.7 ms, screen " + PerfGovernor.ScreenText(60.0, Screen.currentResolution.refreshRateRatio.value);
+            LogAssert.Expect(LogType.Log, "WolfArena: AUTO graphics picked LOW (measured at HIGH): median frame 33.3 ms, busy 12.0 ms"
+                + screen);
+            LogAssert.Expect(LogType.Log, "WolfArena: AUTO graphics picked LOW (measured at LOW): median frame 16.7 ms, busy unknown"
+                + screen);
+            Application.logMessageReceived += Hear;
+            try
+            {
+                g.Process(1.0 / 30.0, -1, 60, hz);                                  // (sets the target; starts the window)
+                for (int i = 0; auto.AutoGraphicsFirstPass() && i < 2000; i++)
+                    g.ProbeFrame(1.0 / 30.0, 12.0, 11.0);
+                Assert.That(lines, Has.Count.EqualTo(1), "the first pick");
+                for (int i = 0; auto.AutoGraphicsPending && i < 2000; i++)
+                    g.ProbeFrame(1.0 / 60.0, 5.0, 0.0);
+                Assert.That(auto.AutoGraphicsPending, Is.False);
+                Assert.That(lines, Has.Count.EqualTo(2), "a lowered level is measured once more: a line of its own");
+                for (int i = 0; i < 300; i++)
+                    g.Process(1.0 / 60.0, -1, 60, hz);
+                Assert.That(lines, Has.Count.EqualTo(2), "nothing between two picks");
+            }
+            finally
+            {
+                Application.logMessageReceived -= Hear;
+            }
+        }
+
+        [Test]
+        public void AutosLineReadsTheSameInEveryLanguage()
+        {
+            CultureInfo before = Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");     // a decimal comma
+                Assert.That(PerfGovernor.PickLine(2, 1, 1000.0 / 30.0, 12.06, 1000.0 / 60.0, 60.000004, 29.97), Is.EqualTo(
+                    "WolfArena: AUTO graphics picked MEDIUM (measured at HIGH): median frame 33.3 ms, busy 12.1 ms, target 16.7 ms, "
+                    + "screen 60.00 Hz (Android), 29.97 Hz (Unity)"));
+                Assert.That(PerfGovernor.ScreenText(-1.0, double.NaN), Is.EqualTo("unknown (Android), unknown (Unity)"));
+                Assert.That(PerfGovernor.ScreenText(0.0, double.PositiveInfinity), Is.EqualTo("unknown (Android), unknown (Unity)"));
+            }
+            finally
+            {
+                Thread.CurrentThread.CurrentCulture = before;
+            }
         }
 
         // ---------------------------------------------------------------- helpers
