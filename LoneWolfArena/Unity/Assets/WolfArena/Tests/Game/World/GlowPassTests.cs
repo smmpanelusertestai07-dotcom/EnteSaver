@@ -1,5 +1,5 @@
 // Looks lane, tests only: when the glow draws (Scripts/Game/World/GlowPass.cs: from MEDIUM up in the lobby and on a map,
-// one switch, only the camera that fills the screen and the warm-up's), with which values, that its shader compiles for
+// one switch, only the camera that fills the screen and the warm-ups'), with which values, that its shader compiles for
 // the phone, and that every shader the 3D world is drawn with writes into Godot's 3D buffer while the glow is on (one that
 // did not would shine four times too bright). What it draws: Tests/Core.Rules/GlowRulesTests.cs compares the same sums
 // with Godot's frames; the Editor of the tests has no renderer.
@@ -135,6 +135,32 @@ namespace WolfArena.Game.Tests.World
             warmCamera.targetTexture = picture;
             Assert.That(GlowPass.Wanted(warmCamera), Is.True, "a phone's program belongs to the kind of target it draws into");
             warmCamera.targetTexture = null;
+        }
+
+        [Test]
+        public void TheEffectsWarmUpDrawsIntoTheMatchsTarget()
+        {
+            // Effects.WarmUp (a match's prep phase): every effect once before a camera of its own, into a small texture
+            MapLook.Apply();
+            var ctx = Made(new GameObject("GlowPassTests ctx"));
+            EffectsRunner effects = Effects.Scene(ctx.transform);
+            try
+            {
+                Effects.WarmUp(ctx.transform);
+                var warm = effects.GetComponentInChildren<Camera>();
+                Assert.That(warm != null && warm.targetTexture != null, Is.True, "the warm-up's camera and its texture");
+                Made(warm.targetTexture);
+                for (int g = 0; g < 4; g++)
+                {
+                    MapLook.SetLevel(g);
+                    Assert.That(GlowPass.Wanted(warm), Is.EqualTo(GlowPass.Wanted(camera)), "as the match's camera, level " + g);
+                }
+            }
+            finally
+            {
+                effects.Release();
+                Object.DestroyImmediate(effects.gameObject);        // (before its texture: TearDown)
+            }
         }
 
         [Test]

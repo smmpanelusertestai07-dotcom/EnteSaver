@@ -8,9 +8,11 @@
 //    itself without the glow is done once a pixel, and URP's own last copy to the screen falls away.
 // ONE SWITCH: Enabled. False, or a level without the glow (LOW), and nothing of this runs: no pass, no texture, the
 // shaders tone each fragment as before. Not on for a camera that draws into a texture (the minimap, the results' hero)
-// either, but for the shader warm-up's: a phone's Vulkan makes a program for each kind of target, so the warm-up must draw
-// into the match's (ShaderWarmup.cs). A phone that cannot draw into such a texture does without the glow. To compare a
-// phone's frame rate with and without it: a test build started with `am start ... --ez wa_glow false` (LaunchExtra).
+// either, but for the two warm-ups': a phone's Vulkan makes a program for each kind of target, so they must draw into the
+// match's (ShaderWarmup.cs at the boot, Effects.WarmUp in a match's prep phase: without it the first shot and the first
+// frag would stop the game for their programs). A phone that cannot draw into such a texture does without the glow. To
+// compare a phone's frame rate with and without it: a test build started with `am start ... --ez wa_glow false`
+// (LaunchExtra).
 // Nothing is allocated from frame to frame.
 using System;
 using UnityEngine;
@@ -74,9 +76,12 @@ namespace WolfArena.Game.World
         {
             if (!Enabled || !(MapLook.LobbyDraws ? LobbyLookRules.Glow(LobbyLook.Level) : MapLook.IsOn && ArenaLookRules.Glow(MapLook.Level)))
                 return false;
-            return camera.cameraType == CameraType.Game
-                && (camera.targetTexture == null || camera.GetComponentInParent<ShaderWarmup>() != null);
+            return camera.cameraType == CameraType.Game && (camera.targetTexture == null || WarmsUp(camera));
         }
+
+        // a warm-up's camera: each sits under what it warms (the boot's stage, the scene's effects)
+        static bool WarmsUp(Camera camera) =>
+            camera.GetComponentInParent<ShaderWarmup>() != null || camera.GetComponentInParent<EffectsRunner>() != null;
 
         /// The values of the look that draws, as Glow.shader's _GlowValues.
         public static Vector4 Values => MapLook.LobbyDraws
