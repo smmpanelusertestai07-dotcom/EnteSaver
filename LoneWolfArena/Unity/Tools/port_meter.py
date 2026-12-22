@@ -21,6 +21,11 @@ How a Godot function counts as ported (first hit wins, strongest first):
   trkw  only the tracker names it, no same-name member: counts 0.25
   glob  PascalCase(name) is declared somewhere in the C# scripts, the name is distinctive (2+ words or 9+ letters)
         and no other Godot file has a function of that name
+Names say little about a port that gave its members other names: Tools/port_map.tsv holds a reader's verdict on every
+function these rules could not find (22 Dec: both sides opened, and checked again by others), and its verdict wins:
+  PORTED  under another name, or merged   PART  a part is missing: counts 0.5   NOT  missing
+  SKIP    needs no port (left out of the counts)
+  Whoever ports one of its functions changes its row in the same commit. --by-name counts without it.
 Godot engine callbacks are "lifecycle": lines counted, no same-name match required.
 Lines still to port = lines of unmatched non-lifecycle functions
   + lifecycle lines (x --lifecycle-share) when the file has no C# counterpart at all
@@ -29,12 +34,13 @@ Lines still to port = lines of unmatched non-lifecycle functions
 import argparse, fnmatch, os, re, subprocess, sys
 from collections import defaultdict
 
-WEIGHT = {"cite": 0.5, "trkw": 0.25}  # cited / named in the tracker but no same-name member: part credit (a tracker also names what is NOT ported)
+WEIGHT = {"cite": 0.5, "trkw": 0.25, "part": 0.5}  # cited / named in the tracker but no same-name member: part credit (a tracker also names what is NOT ported)
 LIFECYCLE = {"_ready", "_process", "_physics_process", "_input", "_unhandled_input", "_unhandled_key_input",
              "_notification", "_draw", "_init", "_enter_tree", "_exit_tree", "_gui_input", "_shortcut_input"}
 GODOT_DIRS = ("LoneWolfArena/scripts/", "LoneWolfArena/autoload/")
 UNITY_ROOT = "LoneWolfArena/Unity/Assets/"
 TRACKER_DIR = "LoneWolfArena/Unity/Tools/ported_from/"
+MAP_FILE = "LoneWolfArena/Unity/Tools/port_map.tsv"
 
 
 def git(repo, *args, raw=False, inp=None):
@@ -210,6 +216,18 @@ def parse_trackers(files):
     return res
 
 
+def parse_map(text):
+    """port_map.tsv -> {godot path: {function: PORTED | PART | NOT | SKIP}}"""
+    res = defaultdict(dict)
+    for line in text.split("\n")[1:]:
+        cells = line.split("\t")
+        if len(cells) >= 3:
+            if cells[2] not in ("PORTED", "PART", "NOT", "SKIP"):
+                sys.exit("port_map.tsv: no such verdict: " + line)
+            res[cells[0]][cells[1]] = cells[2]
+    return res
+
+
 STATUS = (("all of it", "ALL"), ("so far", "PART"), ("not yet", "NOT"))
 
 
@@ -223,7 +241,7 @@ def tracker_status(txt):
     return "/".join(found)
 
 
-def match_file(g, uni, ambiguity, explain=None):
+def match_file(g, uni, ambiguity, verdicts):
     """-> {func index: reason}"""
     stem = g["stem"]
     cps = uni.counterparts(stem)
@@ -234,6 +252,11 @@ def match_file(g, uni, ambiguity, explain=None):
     trk = uni.trackers.get(g["path"], "")
     out = {}
     for idx, (name, _first, _n) in enumerate(g["funcs"]):
+        verdict = verdicts.get(name)
+        if verdict:
+            if verdict != "NOT":
+                out[idx] = "part" if verdict == "PART" else "map"
+            continue
         if name in LIFECYCLE:
             continue
         bare = name.lstrip("_")
@@ -286,6 +309,7 @@ def main():
     ap.add_argument("--top", type=int, default=0, help="only print the N biggest files by lines still to port")
     ap.add_argument("--explain", help="print every function of this .gd with its match reason")
     ap.add_argument("--skip", default="", help="space separated <file>.gd:<func> that are NOT to be ported (owner decisions); left out of the counts")
+    ap.add_argument("--by-name", action="store_true", help="count by names alone, without port_map.tsv")
     ap.add_argument("--out")
     a = ap.parse_args()
     repo = a.repo
@@ -294,6 +318,13 @@ def main():
         sys.exit("no refs")
     gref = a.godot_ref or refs[0]
     skip = set(a.skip.split())
+    maps = {r: parse_map("" if a.by_name else read_blobs(repo, r, [MAP_FILE], (".tsv",)).get(MAP_FILE, "")) for r in refs}
+    judged = defaultdict(set)       # godot path -> the functions a map calls missing or in part: they count, callbacks too
+    for m in maps.values():
+        for path, rows in m.items():
+            stem = os.path.basename(path)[:-3]
+            skip |= {"%s.gd:%s" % (stem, f) for f, v in rows.items() if v == "SKIP"}
+            judged[path] |= {f for f, v in rows.items() if v in ("PART", "NOT")}
 
     gfiles = read_blobs(repo, gref, [d.rstrip("/") for d in GODOT_DIRS], (".gd",))
     gfiles = {p: t for p, t in gfiles.items() if "/tests/" not in p}
@@ -317,7 +348,7 @@ def main():
         uni = Unity(cs, trk)
         res = {}
         for g in godot:
-            res[g["path"]] = match_file(g, uni, ambiguity)
+            res[g["path"]] = match_file(g, uni, ambiguity, maps[r].get(g["path"], {}))
         per_ref.append((r, uni, res))
 
     def combine(sel):
@@ -326,7 +357,8 @@ def main():
             m = {}
             for _, _, res in sel:
                 for k, v in res[g["path"]].items():
-                    m.setdefault(k, v)
+                    if WEIGHT.get(v, 1.0) > WEIGHT.get(m.get(k), 1.0 if k in m else -1.0):
+                        m[k] = v
             comb[g["path"]] = m
         return comb
 
@@ -340,10 +372,12 @@ def main():
         for g in godot:
             m = comb[g["path"]]
             fl = sum(f[2] for f in g["funcs"])
-            life = sum(f[2] for f in g["funcs"] if f[0] in LIFECYCLE)
-            req = [(i, f) for i, f in enumerate(g["funcs"]) if f[0] not in LIFECYCLE]
+            free = LIFECYCLE - judged[g["path"]]
+            life = sum(f[2] for f in g["funcs"] if f[0] in free)
+            req = [(i, f) for i, f in enumerate(g["funcs"]) if f[0] not in free]
             claimed = sel[0][1].trackers.get(g["path"], "")
-            wt = {} if tracker_status(claimed) == "ALL" else weight  # "all of it" in the tracker: half credits are full
+            # ("all of it" in the tracker: half credits are full, but not a reader's "in part")
+            wt = {"part": weight["part"]} if tracker_status(claimed) == "ALL" else weight
             unm = sum(f[2] * (1.0 - wt.get(m.get(i), 1.0)) if i in m else f[2] for i, f in req)
             reql = sum(f[2] for _, f in req)
             cp = has_cp(sel, g)
@@ -369,7 +403,7 @@ def main():
     bounds = {}
     for title, sel in (("main", main_sel), ("union", per_ref)):
         bounds[title] = [sum(r["still"] for r in measure(sel, w)[0].values())
-                         for w in ({"cite": 1.0, "trkw": 1.0}, {"cite": 0.0, "trkw": 0.0})]
+                         for w in ({"cite": 1.0, "trkw": 1.0, "part": 1.0}, {"cite": 0.0, "trkw": 0.0, "part": 0.0})]
 
     def owner(g):
         base = os.path.basename(g["path"])
@@ -386,7 +420,7 @@ def main():
             sum(r["matched"] for r in rows.values()), sum(r["nreq"] for r in rows.values())))
     for title in ("main", "union"):
         lo, hi = bounds[title]
-        P("%-6s margin from the unsure matches (cited/tracker-only, no same-name member) none counted .. all counted: ported %.1f%% .. %.1f%%"
+        P("%-6s margin: the unsure matches (in part, or cited / in a tracker without a same-name member) none .. all counted: ported %.1f%% .. %.1f%%"
           % (title, 100.0 * (tot - hi) / tot, 100.0 * (tot - lo) / tot))
     P("C# lines (scripts, no tests): main %d, union of refs %d" % (per_ref[0][1].cs_lines,
                                                                     max(u.cs_lines for _, u, _ in per_ref)))
