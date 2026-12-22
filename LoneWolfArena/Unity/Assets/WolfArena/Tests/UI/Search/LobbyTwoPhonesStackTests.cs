@@ -21,7 +21,8 @@
 //             its ID, A's START (SocialRooms.Start); the match server's code of the room reaches B in the room's own
 //             group message, B's lobby asks for its place with it: both seated in one match on the two sides, and no
 //             notice on either phone, not when the room closes for the match either; the match is played by the room's
-//             rounds, and the player's phone knows them and its side after its host closed the room
+//             rounds, and the player's phone knows them and its side after its host closed the room. With a third phone in the
+//             DUO room that leaves it after the START: the two who stayed are seated without it, before the host's JOIN_S is over
 //   PAID SOLO the same with a PAID CUSTOM ROOM of one player a side: its players ask with the challenge's tid
 //   PAID      a PAID CUSTOM ROOM with coins nobody paid for (POST /local/coins: a coin order's balance and ledger row), as
 //             the room screens drive it (RoomsFlow: CREATE with a fee, JOIN's ENTRY FEE, START), never shown (money stays
@@ -111,6 +112,7 @@ namespace WolfArena.UI.Tests
         MemRelay relay;
         MemRelay.Phone a, b;
         Side sideA, sideB;
+        Side sideC;                      // a third phone's (null: none)
         UiFonts fonts;
         UnityHttp stackHttp;
         string api = "";
@@ -179,7 +181,7 @@ namespace WolfArena.UI.Tests
             net = null;
             apiPerPhone = false;
             RoomsHooks.ResetForTests();
-            foreach (Side s in new[] { sideA, sideB })
+            foreach (Side s in new[] { sideA, sideB, sideC })
             {
                 if (s == null)
                     continue;
@@ -188,7 +190,7 @@ namespace WolfArena.UI.Tests
                 s.Http.AbortAll();
             }
             stackHttp?.AbortAll();
-            sideA = sideB = null;
+            sideA = sideB = sideC = null;
             ChallengePhones.Forget();
             RoomTickets.ResetForTests();
             Searches.ResetForTests();
@@ -225,6 +227,7 @@ namespace WolfArena.UI.Tests
             {
                 sideA.Online.CodeHeard(c, kind, code, from);
                 sideB.Online.CodeHeard(c, kind, code, from);
+                sideC?.Online.CodeHeard(c, kind, code, from);
             };
             CodeRelay.ChallengeLeft += (c, matchRoom, name) =>
             {
@@ -243,8 +246,10 @@ namespace WolfArena.UI.Tests
             double dt = Math.Min(Math.Max(now - lastS, 0.001), 0.1);
             lastS = now;
             relay.Frame(dt);
-            foreach (Side s in new[] { sideA, sideB })
+            foreach (Side s in new[] { sideA, sideB, sideC })
             {
+                if (s == null || s.P.Stopped)       // (Stopped: the app is away)
+                    continue;
                 if (apiPerPhone)
                     Services.Register(s.Api);
                 s.Api.Process(dt);
@@ -470,6 +475,41 @@ namespace WolfArena.UI.Tests
             Assert.That(clientB.View.Welcome.Rounds, Is.EqualTo(3));
             clientB.Leave();
             clientA.Leave();
+            sideA.Seated().Leave();
+            sideB.Seated().Leave();
+            yield return For(0.5);
+        }
+
+        [UnityTest]
+        [Timeout(120000)]
+        public IEnumerator OneOfThreeLeavesTheRoomAfterItsStart_TheOthersAreSeatedWithoutIt()
+        {
+            apiPerPhone = true;
+            RoomsHooks.TicketStart = sideA.Online.TicketStart;     // (App/MatchmakeHooks.cs: THE ONE TICKET HOOK)
+            MemRelay.Phone c = ChallengePhones.Third(relay, a, b);
+            sideC = NewSide(c);
+            string code = a.C.OpenRoom("4321", new GDict(), "", 2, false);
+            yield return For(0.3);
+            b.C.JoinRoom(code, "4321");
+            yield return InTheRoom();
+            c.C.JoinRoom(code, "4321");
+            yield return Until(() => c.C.InRoom() && Members(a.C) == 3 && Members(b.C) == 3 && Members(c.C) == 3,
+                () => "C in A's room too (members " + Members(a.C) + " / " + Members(b.C) + " / " + Members(c.C) + ")");
+            b.Stopped = true;                                      // (away for a moment: the match waits for it)
+            Assert.That(SocialRooms.Start(a.C, sideA.Api), Is.EqualTo(""), "the host's START");
+            RoomTicket start = sideA.Online.Room;
+            yield return Until(() => start.Present == 2, () => "C in the match server's room (" + Searching() + ")", RoomTicket.JOIN_S);
+            c.C.LeaveJoin();
+            yield return For(0.5);
+            Assert.That(sideC.Online.RoomBusy(), Is.False, "C asks for its place no more");
+            b.Stopped = false;
+            yield return SeatedWithoutANotice();
+            Assert.That(start.Waited, Is.LessThan(RoomTicket.JOIN_S - 1.0), "not the whole wait, for one who left");
+            Dictionary<string, long> players = null;
+            yield return RoomPlayers(sideA.Seat.Room, p => players = p);
+            Assert.That(players.Keys, Is.EquivalentTo(new[] { a.Id, b.Id }), "the match server's room holds the two who stayed");
+            Assert.That(sideC.Lobby.Loads, Is.Empty);
+            Assert.That((sideC.Lobby.Find("NoticeText")?.text ?? "") + c.C.RoomNotice, Is.EqualTo(""), "C left by itself: nothing to say");
             sideA.Seated().Leave();
             sideB.Seated().Leave();
             yield return For(0.5);

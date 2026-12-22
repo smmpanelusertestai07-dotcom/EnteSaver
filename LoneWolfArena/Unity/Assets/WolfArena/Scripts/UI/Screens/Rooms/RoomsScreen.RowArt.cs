@@ -1,8 +1,7 @@
 // room_list.gd draw_row, fit and draw_lock, and lobby_team.gd draw_flag (smallui lane): a free room's row as the Godot
-// game draws it, over the rooms lane's row (FreeRow calls RowArt: one line). Godot's row is one Button that draws all of
-// it (a tap on its last JOIN_W px joins); the port's row keeps the rooms lane's two buttons (PublicRoomOpen_<code>,
-// PublicJoin_<code>) for the taps, made flat (Godot's StyleBoxEmpty in every state), the join mark's word and the
-// labels of the other taken out, and one Canvas2D over the whole row (taking no touch) draws what draw_row draws:
+// game draws it (RoomsScreen.List.cs RoomRow). Godot's row is one Button that draws all of it (a tap on its last JOIN_W px
+// joins); the port's row has two buttons (PublicRoomOpen_<code>, PublicJoin_<code>) for the taps, flat (Godot's
+// StyleBoxEmpty in every state), and one Canvas2D over the whole row (taking no touch) draws what draw_row draws:
 //   the plate         a ramp from the picture to the right end (PLATE_A .. PLATE_B), its bottom-right corner cut, three
 //                     slanted white bands over its right half cut to it (Geometry2D.intersect_polygons), a hazard edge
 //                     along its foot and an accent tick at its top right
@@ -41,32 +40,43 @@ namespace WolfArena.UI
         static readonly Vector2[] rowPlate = new Vector2[5], rowSlant = new Vector2[4], rowWhole = new Vector2[5], rowFlag = new Vector2[5];
         static readonly List<Vector2> rowClipped = new List<Vector2>(8), rowScratch = new List<Vector2>(8);
 
-        /// <summary>room_list.gd row(): the row's look, drawn over its buttons (FreeRow's last step). `inner`: the
-        /// labels the art replaces. Its PAID card: Server.card_for(code, id) ({} for a free room).</summary>
-        void RowArt(VisualElement row, UiButton main, VisualElement inner, UiButton joinMark, GDict e)
-            => ArtOver(row, main, inner, joinMark, e, server.CardFor(GV.Str(e.Get("code", "")), GV.Str(e.Get("id", ""))));
-
-        /// <summary>RowArt's work: the buttons flat, the join mark's word and the labels `inner` taken out, the canvas
-        /// that draws draw_row (card `e`, PAID card `paid`) added over the row, last; returned.</summary>
-        public static Canvas2D ArtOver(VisualElement row, UiButton main, VisualElement inner, UiButton joinMark, GDict e, GDict paid)
+        /// <summary>room_list.gd row()'s look: the two buttons flat and the canvas that draws draw_row over the row, last; returned. `card`,
+        /// `paid`: the room and its PAID card ({} for a free one) as they are when the row is drawn.</summary>
+        public static Canvas2D ArtOver(VisualElement row, UiButton main, UiButton joinMark, Func<GDict> card, Func<GDict> paid)
         {
             main.Flat = true;
             joinMark.Flat = true;
-            joinMark.text = "";
-            UiLayout.SetVisible(inner, false);
             Texture2D map = UiKit.Texture("mode_lonewolf.jpg");
             Texture2D people = UiKit.IconTexture("v_player");
             var art = new Canvas2D { name = "RowArt" };
-            art.Draw += ci => DrawRow(ci, ci.Size, e, map, people, paid, main.IsPressed() || joinMark.IsPressed());
-            foreach (UiButton b in new[] { main, joinMark })
-            {
-                b.RegisterCallback<PointerDownEvent>(_ => art.QueueRedraw());
-                b.RegisterCallback<PointerUpEvent>(_ => art.QueueRedraw());
-                b.RegisterCallback<PointerCancelEvent>(_ => art.QueueRedraw());
-                b.RegisterCallback<PointerCaptureOutEvent>(_ => art.QueueRedraw());
-            }
+            art.Draw += ci => DrawRow(ci, ci.Size, card(), map, people, paid(), main.IsPressed() || joinMark.IsPressed());
+            RedrawOnPress(main, art);
+            RedrawOnPress(joinMark, art);
             row.Add(art);
             return art;
+        }
+
+        /// <summary>Godot's button_down and button_up connected to queue_redraw: what `art` draws of `b` pressed or not.</summary>
+        static void RedrawOnPress(UiButton b, Canvas2D art)
+        {
+            b.RegisterCallback<PointerDownEvent>(_ => art.QueueRedraw());
+            b.RegisterCallback<PointerUpEvent>(_ => art.QueueRedraw());
+            b.RegisterCallback<PointerCancelEvent>(_ => art.QueueRedraw());
+            b.RegisterCallback<PointerCaptureOutEvent>(_ => art.QueueRedraw());
+        }
+
+        /// <summary>LobbyProfile.draw_cover for the map's picture: filling `r`, cut evenly at the sides that are too long; the dark
+        /// tile when there is none.</summary>
+        static void DrawMap(ICanvas2D ci, Texture map, Rect r)
+        {
+            if (map == null)
+            {
+                ci.DrawRect(r, new Color(0.1f, 0.1f, 0.12f));
+                return;
+            }
+            float want = r.width / Mathf.Max(r.height, 1f), w = map.width, h = map.height;
+            Rect src = w / h > want ? new Rect((w - h * want) * 0.5f, 0f, h * want, h) : new Rect(0f, (h - w / want) * 0.5f, w, w / want);
+            ci.DrawTextureRectRegion(map, r, src, Color.white);
         }
 
         static Vector2 V(double x, double y) => new Vector2((float)x, (float)y);

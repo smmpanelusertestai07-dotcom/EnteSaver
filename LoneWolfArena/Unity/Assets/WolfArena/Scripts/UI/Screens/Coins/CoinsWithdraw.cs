@@ -72,6 +72,7 @@ namespace WolfArena.UI
             var form = new UiBox(true) { name = "WithdrawForm" };
             form.Separation = 10;
             UiLayout.SetCustomMinimumSize(form, new Vector2(CoinsTexts.WITHDRAW_FORM_W, 0f));
+            form.style.width = CoinsTexts.WITHDRAW_FORM_W;       // (a long UPI ID in its field does not widen it, as in Godot)
             cols.AddChild(form);
             var side = new UiBox(true) { name = "WithdrawSide" };
             side.Separation = 12;
@@ -327,7 +328,9 @@ namespace WolfArena.UI
             frame.OnBack = () => CoinsPage.Open(frame, "win");
             var p = new UiPanel { name = "WithdrawDone" };
             UiLayout.SetSizeFlagsHorizontal(p, UiLayout.SIZE_SHRINK_CENTER);
-            UiLayout.SetSizeFlagsVertical(p, UiLayout.SIZE_EXPAND | UiLayout.SIZE_SHRINK_CENTER);
+            // (Godot's SIZE_EXPAND | SIZE_SHRINK_CENTER of the page's one child: as high as it is, in the middle of the page)
+            UiLayout.SetSizeFlagsVertical(p, UiLayout.SIZE_SHRINK_CENTER);
+            body.Alignment = UiBox.AlignmentMode.Center;
             p.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.PANEL, 14, 2, CoinsDraw.GEM_BLUE, 28f, new[] { "tl", "br" }));
             body.AddChild(p);
             var v = new UiBox(true);
@@ -363,6 +366,7 @@ namespace WolfArena.UI
             t.name = "WithdrawNext";
             t.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(t, new Vector2(560f, 0f));
+            t.style.maxWidth = 560f;                                    // (UI Toolkit would make the panel as wide as the text on one line)
             v.AddChild(t);
             var buttons = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
             buttons.Separation = 12;

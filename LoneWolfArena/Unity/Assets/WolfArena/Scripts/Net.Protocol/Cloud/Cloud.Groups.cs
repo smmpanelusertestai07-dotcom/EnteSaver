@@ -718,7 +718,7 @@ namespace WolfArena.Net.Protocol
         {
             object t = d.Get("t");
             object s = d.Get("s");
-            if (!NetGroup.Whole(t) || !NetGroup.Whole(s) || Math.Abs(GV.Float(t)) > 8.0 || Math.Abs(GV.Float(s)) > 64.0)
+            if (RoomStarted() || !NetGroup.Whole(t) || !NetGroup.Whole(s) || Math.Abs(GV.Float(t)) > 8.0 || Math.Abs(GV.Float(s)) > 64.0)
                 return;
             if (NetGroup.TakeEmpty(GroupList(), f, GV.Int(t), GV.Int(s), GV.Int(Group.Get("size", 2L))))
             {
@@ -736,7 +736,9 @@ namespace WolfArena.Net.Protocol
             long size = GV.Int(Group.Get("size", 2L));
             if (!GroupHas(f))
             {
-                if (members.Count >= NetGroup.Cap(size, room) || InSession || SessionMulti)
+                // (RoomStarted: a DUO / SQUAD room's START is for the players in it then. A SOLO room's one player may still be
+                // on its way in: START needs its ask alone, and nobody else has a place there)
+                if (members.Count >= NetGroup.Cap(size, room) || InSession || SessionMulti || (size > 1 && RoomStarted()))
                     return;
                 GrpTable("invited").Erase(f);
                 string who = d.Get("name") is string name && game != null ? game.CleanName(name) : "";

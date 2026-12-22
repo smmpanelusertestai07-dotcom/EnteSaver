@@ -4,7 +4,8 @@
 //   - each mesh command of GeometryCanvas (Godot's own points, corners and antialiasing feathers, measured against
 //     Godot 4.7.2) as one MeshGenerationContext.Allocate: vertex colours as tints, a texture (icons) sampled by the
 //     command's UVs. Painter2D is not used: its tessellation and antialiasing are not Godot's.
-//   - each text run as MeshGenerationContext.DrawText with IUiFonts' FontAsset, its baseline where Godot's is.
+//   - each text run as MeshGenerationContext.DrawText with IUiFonts' FontAsset, its baseline where Godot's is, in the
+//     colour that comes out as the one asked for (TextTint).
 // The design space is the panel's (PanelSettings: reference 1280 x 720, Expand, as Godot's canvas_items stretch with
 // aspect expand), so one canvas unit is one panel point: the element fills its parent and its local space IS the
 // Godot canvas of a full-screen Control. Per frame nothing is allocated once the buffers have grown (text that
@@ -256,6 +257,44 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------------------------- UI Toolkit
 
+        /// TextTint's channels: for each level the one that TextCore turns into it.
+        static readonly byte[] BeforeLinear = MakeBeforeLinear();
+
+        /// The colour MeshGenerationContext.DrawText has to get for a text that shall be seen in `color`. UI Toolkit hands its
+        /// own labels to TextCore with colours that stay as they are, but not a DrawText: there TextCore takes red, green and
+        /// blue from sRGB to linear light (TextGenerationSettings.shouldConvertToLinearSpace, on unless it is told), and what
+        /// draws the panel takes the result for sRGB as every other colour. White and black come through, the yellow
+        /// (255, 213, 54) was an orange, (255, 169, 9). So the way there is gone back first: within 1 of 255 a channel; the
+        /// alpha is not touched on either way.
+        public static Color TextTint(Color color)
+        {
+            Color32 c = color;
+            return new Color32(BeforeLinear[c.r], BeforeLinear[c.g], BeforeLinear[c.b], c.a);
+        }
+
+        /// MeshGenerationContext.DrawText in the colour that is asked for: every text that is not a label's goes through here.
+        public static void DrawText(MeshGenerationContext context, string text, Vector2 top, float size, Color color, FontAsset font)
+            => context.DrawText(text, top, size, TextTint(color), font);
+
+        /// TextGeneratorUtilities.GammaToLinear, a level of 255 (cut to a whole one, not rounded), turned round: the levels
+        /// rise with each other, so the one that comes nearest to each is found in one go.
+        static byte[] MakeBeforeLinear()
+        {
+            static int Linear(int level)
+            {
+                double v = level / 255.0;
+                return level == 255 ? 255 : (int)((v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4)) * 255.0);
+            }
+            var before = new byte[256];
+            for (int wanted = 1, from = 0; wanted < 256; wanted++)
+            {
+                while (from < 255 && Math.Abs(Linear(from + 1) - wanted) <= Math.Abs(Linear(from) - wanted))
+                    from++;
+                before[wanted] = (byte)from;
+            }
+            return before;
+        }
+
         /// A geometry-layer vertex as UI Toolkit takes it: flat (Vertex.nearZ), the colour as its tint.
         public static Vertex ToVertex(Vector2 position, Color color, Vector2 uv)
         {
@@ -302,7 +341,7 @@ namespace WolfArena.UI
 
             public void Text(string text, Vector2 position, float fontSize, Color color, FontAsset font)
             {
-                Context.DrawText(text, position, fontSize, color, font);
+                DrawText(Context, text, position, fontSize, color, font);
             }
         }
 

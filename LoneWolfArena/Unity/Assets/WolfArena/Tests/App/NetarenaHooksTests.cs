@@ -824,6 +824,163 @@ namespace WolfArena.App.Tests
             }
         }
 
+        // RESULT 0x89 of the match's room: `winner`'s side, why
+        void RoomResult(MatchView v, int winner, ResultReason reason)
+        {
+            msg.Clear();
+            msg.Type = RoomMsg.Result;
+            msg.Result.Winner = (byte)winner;
+            msg.Result.Reason = (byte)reason;
+            msg.Result.Tick = (uint)tick;
+            Assert.That(v.OnMessage(msg, 0), Is.True);
+        }
+
+        /// REMATCH over a match on the match server as Attach wires it: asked of the player the match's talk room heard on the
+        /// other seat, once the room decided the 1 vs 1; the results have it in PLAY AGAIN's place, and the rematch's match
+        /// (its seat handed over by the search side) is the match scene again. (The two phones' whole way there:
+        /// UI.Tests' ResultsRematchTests and RematchStackTests.)
+        [Test]
+        public void AOneVsOneDecidedInItsRoomOffersRematch_AndItsMatchIsTheMatchSceneAgain()
+        {
+            var flow = new ArenaFlow();
+            Services.Register<ISceneFlow>(flow);
+            game.TeamMatch = SoloMatch.Duplicate();
+            OnlineArenaView arena = Counted(true, slot => slot == 1 ? RivalId : "");
+            var screens = (OnlineScreens)arena.Screens;
+            var rematch = (OnlineRematch)screens.Rematch;
+            Assert.That(rematch.IdOf.Target, Is.SameAs(matchGo.GetComponent<OnlineTalk>()), "the ids the match's talk room hears");
+            rematch.IdOf = slot => slot == 1 ? RivalId : "";
+            Assert.That(rematch.Hosted(), Is.True, "team 0");
+            Assert.That(rematch.CanAsk, Is.False, "not before the RESULT");
+            RoomResult(arena.View, 0, ResultReason.RoundsWon);
+            Assert.That(rematch.CanAsk, Is.True);
+            var fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
+            var heroes = ResultsScreen.HeroFactory;
+            ResultsScreen.HeroFactory = () => null;
+            try
+            {
+                screens.ShowResults(arena.MatchResult(true, 160L, 120L), null);
+                ResultsScreen s = screens.ResultsView;
+                Assert.That(s.RematchButton, Is.Not.Null, "_build_online");
+                Assert.That(s.RematchButton.name, Is.EqualTo("Rematch"));
+                Assert.That(s.PlayAgainButton, Is.Null, "REMATCH in PLAY AGAIN's place");
+                Assert.That(s.StatusLabel.text, Is.EqualTo(""));
+                screens.Process(0.016);                     // (no Cloud here: nothing to hear)
+                game.TeamMatch["vs"] = "RIVAL";             // (Searches.SeatMatch, as the search side leaves it)
+                s.LoadRematch();
+                Assert.That(match.Left, Is.True, "the old match left");
+                TheCardThenTheArena(screens, flow, "VS RIVAL");
+                Assert.That(game.TeamMatch.Get("size"), Is.EqualTo(1L), "game.gd's team_match kept");
+            }
+            finally
+            {
+                ResultsScreen.HeroFactory = heroes;
+                fonts.Dispose();
+            }
+        }
+
+        /// results_screen.gd _seed and sides_for on the match server: the number of the match from its seat's room id (as Godot's
+        /// match_seed makes it: Goldens/UI/results_sides.json), the player's side from its seat.
+        [Test]
+        public void TheResultsKnowTheMatchsNumberAndTheirSideFromTheSeat()
+        {
+            game.TeamMatch = SoloMatch.Duplicate();
+            NetarenaHooks.NewHud = _ => hud;
+            var go = new GameObject("Online match (sides test)");
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = new MemoryStore();
+                m.UnixMs = () => 5000000L;
+                Assert.That(m.BeginSeated(SeatedSearch((int)MatchMode.Solo, Room), new ConnectingNet(), false), Is.True);
+                OnlineArenaView arena = NetarenaHooks.Attach(entryGo.transform, m, null, null, null);
+                var server = (IServerRematch)((OnlineScreens)arena.Screens).Rematch;
+                Assert.That(server.MatchSeed("sides"), Is.EqualTo(-8049385198975388452L));
+                Assert.That(server.Side, Is.EqualTo(-1), "no WELCOME yet");
+                SoloRoom(m.Session.Client.View);
+                Assert.That(server.Side, Is.EqualTo(0));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        // the match card over the results (Loading.start_match) with the chip `vs`, up for its time, then the match scene, once
+        static void TheCardThenTheArena(OnlineScreens screens, ArenaFlow flow, string vs)
+        {
+            ResultsScreen s = screens.ResultsView;
+            Assert.That(s.Find("MatchLoading"), Is.Not.Null, "the match card");
+            var chips = new List<string>();
+            UnityEngine.UIElements.UQueryExtensions.Query<UnityEngine.UIElements.Label>(s.Find("MatchChips")).ForEach(l => chips.Add(l.text));
+            Assert.That(chips, Has.Member("1 VS 1 ONLINE"));
+            Assert.That(chips, Has.Member(vs));
+            for (int i = 0; i < 11; i++)
+                screens.Process(0.1);
+            Assert.That(flow.Arenas, Is.EqualTo(0), "the card is up MATCH_MIN_S");
+            for (int i = 0; i < 5; i++)
+                screens.Process(0.1);
+            Assert.That(flow.Arenas, Is.EqualTo(1), "then the match scene");
+            Assert.That(flow.Lobbies, Is.EqualTo(0));
+        }
+
+        /// PLAY AGAIN with nobody to ask (the other phone never heard in the talk room): the old room left, the match card of a new
+        /// search (the player of the last match is not its opponent), then the match scene.
+        [Test]
+        public void PlayAgainShowsTheMatchCardOfANewSearch()
+        {
+            var flow = new ArenaFlow();
+            Services.Register<ISceneFlow>(flow);
+            game.TeamMatch = SoloMatch.Duplicate();
+            game.TeamMatch["vs"] = "RIVAL";
+            OnlineArenaView arena = Counted(true, slot => "");
+            var screens = (OnlineScreens)arena.Screens;
+            RoomResult(arena.View, 0, ResultReason.RoundsWon);
+            var fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
+            var heroes = ResultsScreen.HeroFactory;
+            ResultsScreen.HeroFactory = () => null;
+            try
+            {
+                screens.ShowResults(arena.MatchResult(true, 160L, 120L), null);
+                screens.ResultsView.PlayAgainButton.EmitPressed();
+                Assert.That(match.Left, Is.True, "the old room left at once");
+                TheCardThenTheArena(screens, flow, "VS PLAYER");
+                Assert.That(game.TeamMatch.Get("size"), Is.EqualTo(1L), "a 1 vs 1 again");
+            }
+            finally
+            {
+                ResultsScreen.HeroFactory = heroes;
+                fonts.Dispose();
+            }
+        }
+
+        [Test]
+        public void AVoidMatchATeamMatchAndAnUnknownPlayerHaveNobodyToAsk()
+        {
+            game.TeamMatch = SoloMatch.Duplicate();
+            OnlineArenaView arena = Counted(true, slot => "");
+            var rematch = (OnlineRematch)((OnlineScreens)arena.Screens).Rematch;
+            RoomResult(arena.View, MatchProtocol.None, ResultReason.Void);
+            rematch.IdOf = slot => slot == 1 ? RivalId : "";
+            Assert.That(rematch.CanAsk, Is.False, "called off: no result");
+            RoomResult(arena.View, 0, ResultReason.RoundsWon);
+            Assert.That(new OnlineRematch(null) { ViewOf = () => arena.View, IdOf = slot => "" }.CanAsk, Is.False, "no id on the other seat");
+        }
+
+        [Test]
+        public void ATeamMatchHasNobodyToAskForARematch()
+        {
+            game.TeamMatch = DuoMatch.Duplicate();
+            OnlineArenaView arena = Counted(false, slot => slot == 3 ? Foe2Id : "");
+            RoomResult(arena.View, 0, ResultReason.RoundsWon);
+            var rematch = (OnlineRematch)((OnlineScreens)arena.Screens).Rematch;
+            rematch.IdOf = slot => slot == 3 ? Foe2Id : "";
+            Assert.That(rematch.CanAsk, Is.False);
+            Assert.That(rematch.AskRematch(true), Is.False);
+        }
+
         [Test]
         public void ATeamMatchsResultsOnTheServerOfferAddFriendForTheOtherTeamsPlayer()
         {

@@ -973,5 +973,135 @@ class LiveTestSwitch(unittest.TestCase):
         self.assertTrue(any("WolfArena.LiveTestBuild.Tests.csproj: sets WA_LIVE_WRITES" in line
                             for line in cp.release_switch_problems(self.root)))
 
+
+class TestWorldSwitch(unittest.TestCase):
+    """THE TEST-WORLD BUILD: ServerConfig.TestWorld and RelayConfig.TestWorld are the define's, nothing in the project sets
+    the define (the release mode alone does, for the one test-world build) but that build's own dotnet tests, and its
+    world's address is never in the project."""
+
+    SWITCH = ("#if WA_TEST_WORLD\n        public const bool TestWorld = true;\n#else\n"
+              "        public const bool TestWorld = false;\n#endif\n")
+    CONFIG = ("namespace WolfArena.Server\n{\n    public static class ServerConfig\n    {\n" + SWITCH
+              + "        public static bool MayOpenPage => !TestWorld;\n    }\n}\n")
+    RELAY = ("namespace WolfArena.Net.Protocol\n{\n    public static class RelayConfig\n    {\n" + SWITCH
+             + "        static bool W() { bool world = TestWorld; return world; }\n    }\n}\n")
+    INFO = ("namespace WolfArena.Core\n{\n    public static class BuildInfo\n    {\n"
+            '        public const string TestWorldDefine = "WA_TEST_WORLD";\n    }\n}\n')
+    SETTINGS = "PlayerSettings:\n  scriptingDefineSymbols: {}\n"
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="wa-check-test-")
+        self.write(cp.SERVER_CONFIG, self.CONFIG)
+        self.write(cp.RELAY_CONFIG, self.RELAY)
+        self.write(cp.BUILD_INFO, self.INFO)
+        self.write("ProjectSettings/ProjectSettings.asset", self.SETTINGS)
+        self.write(cp.TEST_WORLD_TESTS, "<Project><PropertyGroup><DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;"
+                                        "WA_TEST_WORLD</DefineConstants></PropertyGroup></Project>\n")
+        self.write("Dotnet/WolfArena.Server/WolfArena.Server.csproj", "<Project></Project>\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def write(self, rel, text):
+        path = os.path.join(self.root, *rel.replace(os.sep, "/").split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def found(self):
+        return cp.test_world_switch_problems(self.root)
+
+    def test_the_switches_as_they_should_be_pass(self):
+        self.assertEqual(self.found(), [])
+
+    def test_this_worktree_passes(self):
+        self.assertEqual(cp.test_world_switch_problems(cp.ROOT), [])
+        for path in (cp.SERVER_CONFIG, cp.RELAY_CONFIG, cp.BUILD_INFO, cp.TEST_WORLD_TESTS):
+            self.assertTrue(os.path.isfile(os.path.join(cp.ROOT, path)), path)
+
+    def test_a_switch_that_is_not_the_defines_fails(self):
+        for path, good, name in ((cp.SERVER_CONFIG, self.CONFIG, "ServerConfig"), (cp.RELAY_CONFIG, self.RELAY, "RelayConfig")):
+            for text in (good.replace("#if WA_TEST_WORLD", "#if WA_SOMETHING"),
+                         good.replace("TestWorld = false;", "TestWorld = true;"),
+                         good.replace("#endif\n", "#endif\n        static bool X => TestWorld = true;\n"),
+                         good.replace(self.SWITCH, "        public const bool TestWorld = true;\n"),
+                         good.replace(self.SWITCH, "")):
+                self.write(path, text)
+                found = self.found()
+                self.assertEqual(len(found), 1, (text, found))
+                self.assertIn(name + ".TestWorld must be exactly", found[0])
+            self.write(path, good)
+
+    def test_the_define_name_is_needed(self):
+        self.write(cp.BUILD_INFO, self.INFO.replace('"WA_TEST_WORLD"', '"WA_WORLD"'))
+        found = self.found()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("no `const string TestWorldDefine = \"WA_TEST_WORLD\"`", found[0])
+
+    def test_the_project_never_holds_it(self):
+        self.write("ProjectSettings/ProjectSettings.asset",
+                   self.SETTINGS.replace("scriptingDefineSymbols: {}", "scriptingDefineSymbols:\n    Android: A;WA_TEST_WORLD"))
+        found = self.found()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("holds WA_TEST_WORLD", found[0])
+        self.write("ProjectSettings/ProjectSettings.asset",
+                   self.SETTINGS.replace("scriptingDefineSymbols: {}", "scriptingDefineSymbols:\n    Android: WA_TEST_WORLDS"))
+        self.assertEqual(self.found(), [], "another name that starts with it is another define")
+
+    def test_the_define_is_set_nowhere_else(self):
+        self.write("Assets/csc.rsp", "-define:WA_TEST_WORLD\n")
+        self.write("Assets/WolfArena/Scripts/Game/WolfArena.Game.asmdef",
+                   '{"name": "WolfArena.Game", "versionDefines": [{"name": "x", "expression": "1", "define": "WA_TEST_WORLD"}]}\n')
+        self.write("Assets/WolfArena/Scripts/Game/World.cs", "#define WA_TEST_WORLD\nclass W { }\n")
+        self.write("Assets/WolfArena/Scripts/Editor/Sneak.cs",
+                   'class S {\n  // "WA_TEST_WORLD" in a comment is fine\n  string[] d = { "A", "WA_TEST_WORLD" };\n}\n')
+        self.write("Assets/WolfArena/Tests/Editor/SneakTests.cs", 'class T { string d = "WA_TEST_WORLD"; }\n')
+        self.write("Dotnet/WolfArena.Server.Tests/WolfArena.Server.Tests.csproj",
+                   "<Project><PropertyGroup><DefineConstants>WA_TEST_WORLD</DefineConstants></PropertyGroup></Project>\n")
+        found = self.found()
+        where = sorted(line.split(": ")[0] for line in found)
+        self.assertEqual(where, sorted([
+            "Assets" + os.sep + "csc.rsp",
+            os.path.join("Assets", "WolfArena", "Scripts", "Game", "WolfArena.Game.asmdef"),
+            os.path.join("Assets", "WolfArena", "Scripts", "Game", "World.cs") + ":1",
+            os.path.join("Assets", "WolfArena", "Scripts", "Editor", "Sneak.cs") + ":3",
+            os.path.join("Dotnet", "WolfArena.Server.Tests", "WolfArena.Server.Tests.csproj"),
+        ]), found)
+
+    def test_the_worlds_address_is_never_in_the_project_and_never_in_the_message(self):
+        address = "https://world.invalid/0123456789abcdefghijklmn\n"
+        self.write("Assets/WolfArena/Resources/TestWorldAddress.txt", address)
+        self.write("Assets/WolfArena/Resources/TestWorldAddress.txt.meta", "fileFormatVersion: 2\n")
+        self.write("Assets/WolfArena/Data/TestWorldAddress.json", "[]\n")
+        self.write("Assets/WolfArena/Resources/TestWorldAddressOld.txt", "a name that only starts with it\n")
+        found = self.found()
+        where = sorted(line.split(": ")[0] for line in found)
+        self.assertEqual(where, sorted([
+            os.path.join("Assets", "WolfArena", "Resources", "TestWorldAddress.txt"),
+            os.path.join("Assets", "WolfArena", "Resources", "TestWorldAddress.txt.meta"),
+            os.path.join("Assets", "WolfArena", "Data", "TestWorldAddress.json"),
+        ]), found)
+        self.assertIn("never in the project", found[0])
+        self.assertNotIn("world.invalid", "\n".join(found))
+
+    def test_the_test_world_builds_own_tests_are_needed(self):
+        os.remove(os.path.join(self.root, cp.TEST_WORLD_TESTS))
+        found = self.found()
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("WolfArena.TestWorldBuild.Tests.csproj is missing", found[0])
+
+    def test_each_builds_tests_set_their_own_define_alone(self):
+        for path, define in ((cp.LIVE_WRITES_TESTS, "WA_LIVE_WRITES"), (cp.LIVE_TEST_TESTS, "WA_LIVE_TEST")):
+            self.write(path, "<Project><PropertyGroup><DefineConstants>%s;WA_TEST_WORLD</DefineConstants></PropertyGroup></Project>\n" % define)
+            found = self.found()
+            self.assertEqual(len(found), 1, found)
+            self.assertIn(path + ": sets WA_TEST_WORLD", found[0])
+            self.write(path, "<Project><PropertyGroup><DefineConstants>%s</DefineConstants></PropertyGroup></Project>\n" % define)
+        self.write(cp.TEST_WORLD_TESTS, "<Project><PropertyGroup><DefineConstants>WA_TEST_WORLD;WA_LIVE_WRITES;WA_LIVE_TEST"
+                                        "</DefineConstants></PropertyGroup></Project>\n")
+        for problems, define in ((cp.release_switch_problems, "WA_LIVE_WRITES"), (cp.live_test_switch_problems, "WA_LIVE_TEST")):
+            self.assertTrue(any("WolfArena.TestWorldBuild.Tests.csproj: sets " + define in line for line in problems(self.root)), define)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

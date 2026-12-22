@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Game;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -58,6 +59,10 @@ namespace WolfArena.UI
                 default: return "INVALID";
             }
         }
+
+        /// <summary>The title's fade (gradient_text_material's height), and where its 80 px letters are in its 96 px line: the capitals'
+        /// top edge and the baseline.</summary>
+        public const float TITLE_FADE = 118f, TITLE_TOP = 16f, TITLE_BASE = 72f;
 
         /// <summary>_palette: [title top, title bottom, medal light, medal dark].</summary>
         public static Color[] Palette(string kind)
@@ -140,6 +145,10 @@ namespace WolfArena.UI
             return swap ? new[] { pair[1], pair[0] } : new[] { pair[0], pair[1] };
         }
 
+        /// <summary>sides_for on the match server, where the seat says the player's team in every mode: [the name of side `side`, the
+        /// other's] of the match's `pair`.</summary>
+        public static string[] OwnFirst(string[] pair, int side) => new[] { pair[side], pair[1 - side] };
+
         /// <summary>room_sides(team, team_match, swap): a custom room's match names its sides BLUE and ORANGE.</summary>
         public static string[] RoomSides(long team, GDict teamMatch, bool swap)
         {
@@ -197,8 +206,14 @@ namespace WolfArena.UI
         public static bool TeamAgainOffered(GDict r, GDict tm, GameState game)
         {
             if (GV.Truthy(tm.Get("multi", false))) return false;
-            if (OtherPlayer(tm, game) == null || GV.Truthy(r.Get("opponent_left", false)) || GV.Truthy(r.Get("ended", false))
-                || GV.Truthy(r.Get("left", false)) || GV.Truthy(r.Get("invalid", false)))
+            return OtherPlayer(tm, game) != null && AllStayed(r);
+        }
+
+        /// <summary>team_again_offered's test of the result: no forfeit, nobody LEFT, a match that did not end by itself and that counts.</summary>
+        public static bool AllStayed(GDict r)
+        {
+            if (GV.Truthy(r.Get("opponent_left", false)) || GV.Truthy(r.Get("ended", false)) || GV.Truthy(r.Get("left", false))
+                || GV.Truthy(r.Get("invalid", false)))
                 return false;
             if (r.Get("rows") is List<object> rows)
                 foreach (var o in rows)
@@ -217,8 +232,10 @@ namespace WolfArena.UI
             return GV.Equal(team, wantedTeam);
         }
 
-        /// <summary>session.match_seed("sides"): an online match's seed, the same on both phones (the online lane sets it; null offline).</summary>
-        public static System.Func<long?> SessionSeed;
+        /// <summary>_seed: Game.session's match_seed("sides") while Game.online, the same on both phones of a match over a session (a match
+        /// without internet); null for none. A match on the match server has its own: IServerRematch.MatchSeed.</summary>
+        public static long? SessionSeed(GameState game) =>
+            game != null && game.Online && Arena.GameSession != null ? Arena.GameSession.MatchSeed("sides") : (long?)null;
 
         /// <summary>The seed a match's side names and tagline come from when there is no online session's: one made from the result.</summary>
         public static long SeedOf(GDict r)

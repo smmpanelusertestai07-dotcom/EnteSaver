@@ -609,6 +609,8 @@ namespace WolfArena.UI
             b.focusable = false;
             b.text = TABS[page];
             UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);
+            // (Godot shares the row equally; from a basis of 0 the open tab would have its style's margins more than the others)
+            b.style.flexBasis = Length.Percent(100f / MENU[MenuOf(page)].pages.Count);
             b.CustomMinimumSize = new Vector2(0f, UiKit.TOUCH_MIN);
             b.AddThemeFontOverride("bold");
             b.AddThemeFontSizeOverride(19);
@@ -810,6 +812,8 @@ namespace WolfArena.UI
                 v[v.childCount - 1].style.width = StyleKeyword.Null;  // the note fills the column
                 if (!UiLayout.HasMeta(control, "slider"))
                     UiLayout.SetSizeFlagsHorizontal(control, UiLayout.SIZE_SHRINK_END);
+                else
+                    control.style.flexBasis = 0f;                     // (it and the title's column: half of the row each)
             }
             return row;
         }
@@ -918,7 +922,7 @@ namespace WolfArena.UI
             float x = w <= size.x ? Mathf.Floor((size.x - w) / 2f) : 0f;
             float ppp = b.scaledPixelsPerPoint > 0f ? b.scaledPixelsPerPoint : 1f;
             var top = new Vector2(x, tile.y + 21f - UiKit.Ascent("semi", fs));
-            mgc.DrawText(Canvas2D.Escape(caption), top, Mathf.Round(fs * ppp), b.ButtonPressed ? UiKit.ACCENT : UiKit.TEXT, font);
+            Canvas2D.DrawText(mgc, Canvas2D.Escape(caption), top, Mathf.Round(fs * ppp), b.ButtonPressed ? UiKit.ACCENT : UiKit.TEXT, font);
         }
 
         // ---------------------------------------------------------------- DISPLAY

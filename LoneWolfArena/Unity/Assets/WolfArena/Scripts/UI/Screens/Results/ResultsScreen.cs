@@ -57,7 +57,8 @@ namespace WolfArena.UI
 
         // The screen's own calls, made by the app (ISceneFlow): tests put theirs in.
         public Action GoLobby = () => { if (Services.TryGet<ISceneFlow>(out var f)) f.GotoLobby(); };
-        public Action StartMatch = () => { if (Services.TryGet<ISceneFlow>(out var f)) f.GotoArena(); };
+        /// <summary>PLAY AGAIN's way (and a rematch's over a session): the match card (LoadMatch) unless another is put in.</summary>
+        public Action StartMatch;
 
         /// <summary>The scoreboard's rows (Arena.ScoreboardRows: the opponent's row, a team match's tables); a test's own go here.</summary>
         public Func<IReadOnlyList<GDict>> Scoreboard;
@@ -69,6 +70,7 @@ namespace WolfArena.UI
         string kind = "victory";
         bool built;
         Vector2 viewport = new Vector2(1280f, 720f);
+        UI.Loading card;                        // the match card over these results once the next match loads (LoadMatch)
         GameState game;
         Arena arena;
         readonly UiTweens tweens = new UiTweens();
@@ -94,6 +96,8 @@ namespace WolfArena.UI
         VisualElement paidGem;
         Canvas2D paidFx;                // [sp-coins] F13: the trophy's canvas (PaidTrophy), drawn again every frame
         double paidAge, paidWonAt = -100.0;
+
+        public ResultsScreen() => StartMatch = LoadMatch;
 
         public int Page { get; private set; } = 1;
         public string Kind => kind;
@@ -140,6 +144,11 @@ namespace WolfArena.UI
             online = GV.Str(result.Get("mode_id", "")) == "lonewolf" && !(result.Get("local", false) is bool lb && lb) && game != null && game.IsPlayerId(enemyId);
             peerId = enemyId;
             peerName = GV.Str(result.Get("enemy", "THE OPPONENT"));
+            if (Server != null && Server.CanAsk)
+            {
+                serverMatch = Server;
+                serverLobby = new RematchLobby(this, SearchSide);
+            }
             team = GV.Truthy(result.Get("team", false));
             var tm = game != null ? game.TeamMatch : new GDict();
             if (team)
@@ -194,10 +203,12 @@ namespace WolfArena.UI
         /// <summary>room_match(): this match was started from a custom room (Cloud.room_keep remembered the room).</summary>
         static bool RoomMatch() => Services.TryGet<Cloud>(out var c) && c != null && !c.RoomAgain.IsEmpty();
 
-        long SeedValue() => ResultsRules.SessionSeed?.Invoke() ?? ResultsRules.SeedOf(result);
+        /// <summary>_seed: what the side names and the tagline come from, the same on every phone of an online match.</summary>
+        long SeedValue() => Server?.MatchSeed("sides") ?? ResultsRules.SessionSeed(game) ?? ResultsRules.SeedOf(result);
 
         bool AmHost()
         {
+            if (Server != null) return Server.Hosted();
             if (team && game != null) return GV.Truthy(game.TeamMatch.Get("host", true));
             if (arena != null && arena.Rematch != null) return arena.Rematch.Hosted();
             return true;
@@ -207,12 +218,15 @@ namespace WolfArena.UI
         {
             var tm = team && game != null ? game.TeamMatch : new GDict();
             bool swap = game != null && game.Online && !AmHost();
+            int side = Server != null ? Server.Side : -1;      // (the match server's seat: its team_match has no roster)
             if (roomMatch)
             {
+                if (team && side >= 0) return ResultsRules.OwnFirst(ResultsRules.TEAM_NAMES, side);
                 long mine = Services.TryGet<Cloud>(out var c) && c != null ? GV.Int(c.RoomAgain.Get("team", -1L)) : -1L;
                 return ResultsRules.RoomSides(mine, tm, swap);
             }
-            return ResultsRules.SidesFor(ResultsRules.SideNames(SeedValue()), tm, swap);
+            var pair = ResultsRules.SideNames(SeedValue());
+            return side >= 0 ? ResultsRules.OwnFirst(pair, side) : ResultsRules.SidesFor(pair, tm, swap);
         }
 
         // ---------------------------------------------------------------------------------------------- build
@@ -266,11 +280,11 @@ namespace WolfArena.UI
             medal.OnDraw = DrawMedal;
             if (kind == "defeat") Desaturate(medal);       // _medal.material = _desaturate(): ResultsScreen.Fit.cs
             page1.Add(medal);
-            var tc = Color.Lerp(pal[0], pal[1], 0.45f);       // (the gradient text: one blend of its two colours)
-            title = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(ResultsRules.TitleText(kind), 80, tc, "italic"), 11, new Color(0.06f, 0.04f, 0.02f, 0.95f)), new Vector2(0f, 6f), new Color(0, 0, 0, 0.45f));
+            title = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(ResultsRules.TitleText(kind), 80, Color.white, "italic"), 11, new Color(0.06f, 0.04f, 0.02f, 0.95f)), new Vector2(0f, 6f), new Color(0, 0, 0, 0.45f));
             title.name = "Title";
             UiKit.Anchor(title, 0.25f, 0f, 0.75f, 0f, 0f, 52f, 0f, 148f);
             title.style.unityTextAlign = TextAnchor.MiddleCenter;
+            GradientText.Set(title, pal[0], pal[1], ResultsRules.TITLE_FADE, ResultsRules.TITLE_TOP, ResultsRules.TITLE_BASE);
             UiKit.CenterItalic(title, 80);
             page1.Add(title);
             Tagline = ResultsRules.Tagline(kind, SeedValue());
@@ -702,7 +716,7 @@ namespace WolfArena.UI
             var lobby = UiKit.Button(roomMatch ? "BACK TO ROOM" : "LOBBY", roomMatch ? 22 : 26, "light", new Vector2(0f, 46f));
             lobby.name = roomMatch ? "BackToRoom" : "Lobby";
             Place(lobby, 0.836f, 0.992f);
-            lobby.Pressed += () => GoLobby();
+            lobby.Pressed += ToLobby;
             Add(lobby);
             lobbyButton = lobby;
             var go = UiKit.Button("CONTINUE", 26, "light", new Vector2(0f, 46f));
@@ -743,17 +757,29 @@ namespace WolfArena.UI
             // phone's own or LAN) is paired again in the lobby
             if (game != null && game.Online && !serverAgain)
             {
-                GoLobby();           // (a match without internet: the next one is paired in the lobby)
+                ToLobby();           // (a match without internet: the next one is paired in the lobby)
                 return;
             }
             StartMatch();
         }
 
-        /// <summary>Android back: an open REPORT sheet closes; page 2 back to page 1; page 1 LOBBY, except while PLAY AGAIN's (or a
-        /// rematch's) match loads.</summary>
+        /// <summary>Loading.start_match(get_tree().current_scene): the next match loads, its card (the mode, the chips, a tip, the progress line)
+        /// on top of these results and run by their frame; the card goes on to the arena's scene itself. Godot's is a CanvasLayer over
+        /// the whole screen: here it reaches under a camera cutout with the shades (ResultsScreen.Fit.cs).</summary>
+        public void LoadMatch()
+        {
+            if (card != null) return;
+            card = UI.Loading.StartMatch(this, viewport);
+            Array.Resize(ref shades, shades.Length + 1);
+            shades[shades.Length - 1] = card;
+            ApplyCutout();
+        }
+
+        /// <summary>Android back: an open REPORT sheet, or a ban's notice over the results, closes; page 2 back to page 1; page 1 LOBBY, except
+        /// while PLAY AGAIN's (or a rematch's) match loads.</summary>
         public void GoBack()
         {
-            if (ReportHooks.Back()) return;       // an open REPORT sheet closes first
+            if (ReportHooks.Back() || BanNotice.Back()) return;       // an open REPORT sheet closes first
             if (!built) return;
             if (Page == 2)
             {
@@ -761,7 +787,7 @@ namespace WolfArena.UI
                 return;
             }
             if ((again != null && again.Disabled) || loading) return;
-            GoLobby();
+            ToLobby();
         }
 
         // ---------------------------------------------------------------------------------------------- paid challenge
@@ -1001,6 +1027,7 @@ namespace WolfArena.UI
             StepRematch();
             if (medal != null && (kind == "victory" || kind == "draw")) medal.MarkDirtyRepaint();
             again?.MarkDirtyRepaint();
+            card?.Process(delta);
         }
     }
 }

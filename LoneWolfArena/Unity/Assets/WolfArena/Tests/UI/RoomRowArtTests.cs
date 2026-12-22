@@ -10,8 +10,8 @@ namespace WolfArena.UI.Tests
     /// smallui STEP 2: room_list.gd draw_row, fit and draw_lock (main b2353d6), with lobby_team.gd's draw_flag and
     /// lobby_coins.gd's draw_coin and draw_gem, against Goldens/UI/smallui_help.json's room_row (make_smallui.gd: Godot
     /// 4.7.2 ran the game's own draw_row for rooms open, pressed, full, of an older version, playing, with a password and
-    /// long texts, of each team size, PAID and with the map, and fit() on given texts), and the art over the rooms lane's
-    /// row (RoomsScreen.ArtOver: its two buttons flat, the join mark's word and the labels taken out, one canvas on top).
+    /// long texts, of each team size, PAID and with the map, and fit() on given texts), and the art over the row's two
+    /// buttons (RoomsScreen.ArtOver: both flat, one canvas on top; the list's own row: RoomListTests).
     /// </summary>
     public sealed class RoomRowArtTests
     {
@@ -131,22 +131,19 @@ namespace WolfArena.UI.Tests
             return list;
         }
 
-        /// <summary>The rooms lane's row keeps its two buttons for the taps (a tap on the join mark joins, elsewhere the
-        /// rules), drawn as nothing (Godot's StyleBoxEmpty); the art over them takes no touch.</summary>
+        /// <summary>The row has two buttons for the taps (a tap on the join mark joins, elsewhere the details), drawn as nothing
+        /// (Godot's StyleBoxEmpty); the art over them takes no touch.</summary>
         [Test]
         public void TheArtGoesOverTheRowsButtons()
         {
             var row = new VisualElement();
             var main = new UiButton { name = "PublicRoomOpen_483920" };
-            var inner = new VisualElement();
-            main.Add(inner);
             row.Add(main);
-            var joinMark = new UiButton { name = "PublicJoin_483920", text = "JOIN" };
+            var joinMark = new UiButton { name = "PublicJoin_483920" };
             row.Add(joinMark);
-            Canvas2D art = RoomsScreen.ArtOver(row, main, inner, joinMark, Room(), new GDict());
+            GDict card = Room();
+            Canvas2D art = RoomsScreen.ArtOver(row, main, joinMark, () => card, () => new GDict());
             Assert.That(main.Flat && joinMark.Flat, Is.True, "both buttons flat");
-            Assert.That(joinMark.text, Is.EqualTo(""), "the join mark is drawn, not written");
-            Assert.That(UiLayout.IsVisible(inner), Is.False, "the labels the art replaces are hidden");
             Assert.That(row.IndexOf(art), Is.EqualTo(row.childCount - 1), "the art is the row's last child: over both buttons");
             Assert.That(art.name, Is.EqualTo("RowArt"));
             Assert.That(art.pickingMode, Is.EqualTo(PickingMode.Ignore), "the taps go to the buttons under it");
@@ -155,6 +152,9 @@ namespace WolfArena.UI.Tests
             art.Rebuild();
             Assert.That(Texts(art), Is.EqualTo(new[] { "CARGO CAGE", "NEO WOLF DEN", "ID:483920", "HOST NEO WOLF 7", "LONE WOLF",
                 "NO GRENADES", "SOLO", "1 / 2" }), "draw_row's texts, in its order");
+            card = Room(true);
+            art.Rebuild();
+            Assert.That(Texts(art), Does.Contain("2 / 2"), "drawn again: the room as it is then");
         }
 
         /// <summary>While a finger holds either button the row is drawn a little lighter (draw_row's is_pressed); a full
@@ -167,10 +167,10 @@ namespace WolfArena.UI.Tests
                 var row = new VisualElement();
                 var main = new UiButton();
                 var joinMark = new UiButton();
-                var inner = new VisualElement();
                 row.Add(main);
                 row.Add(joinMark);
-                Canvas2D art = RoomsScreen.ArtOver(row, main, inner, joinMark, Room(full), new GDict());
+                GDict card = Room(full), paid = new GDict();
+                Canvas2D art = RoomsScreen.ArtOver(row, main, joinMark, () => card, () => paid);
                 art.Size = new Vector2(1000f, RoomsScreen.ROW_H);
                 art.Rebuild();
                 int free = art.Geometry.VertexCount;

@@ -113,7 +113,8 @@ tests/menus_unit.gd 19eeff1 723a866   Tests/Save/MenusUnitTests: _history_left_b
 # App/Platform/Platform.cs and OsCalls.cs (IPlatform; Tests/App/PlatformTests): the OS, Engine, DisplayServer and Input
 # calls of the game's files (game.gd, guard.gd, cloud.gd, device_restore.gd, net_voice.gd, ui.gd, keyboard_lift.gd,
 # perf_governor.gd, the lobby screens' clipboard, vibration and links), answered as Godot 4.7.2 does: on a phone as its
-# Android Java code (org.godotengine.godot: GodotIO's ANDROID_ID read once at start, getModel, getScreenRefreshRate,
+# Android Java code (org.godotengine.godot: GodotIO's ANDROID_ID read once at start, getModel, getScreenRefreshRate
+# (IScreenRateNow; ScreenRefreshRate is the screen's fastest rate here: unity_only.txt),
 # getDisplaySafeArea in immersive mode, openURI; Godot's clipboard and onRequestPermissionsResult;
 # GodotNativeBridge.vibrate's milliseconds, VibrationEffect.createOneShot(ms, DEFAULT_AMPLITUDE) and its
 # SecurityException warning; utils.PermissionsUtil), and OS::has_feature and OS_Android's feature tags with a release

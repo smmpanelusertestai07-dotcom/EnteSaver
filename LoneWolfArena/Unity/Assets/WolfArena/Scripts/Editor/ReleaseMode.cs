@@ -22,6 +22,15 @@
 // turns ServerConfig.LiveTest on), its version name ends in BuildInfo.LiveTestSuffix (the marker wa-dl's pack step refuses),
 // and it carries its test accounts (AccountsAsset, written for that build and taken away after). Never with the release keys
 // or a release version, never the goldens APK or a fast test APK, never the live-writes define [sp-release].
+// THE TEST-WORLD BUILD (WolfArena.Server.TestWorldBuild has its rules): the one test APK whose servers are a private test
+// world of ours and nothing else. Only when Tools/build_apk.sh --test-world <file> asked for it (WA_TEST_WORLD_FILE, the
+// file with the world's address, which uwrun apk passes on for that build alone: TestWorldVariable) it gets the scripting
+// define BuildInfo.TestWorldDefine (WA_TEST_WORLD, the only thing that turns ServerConfig.TestWorld on), is an app of its
+// own (BuildInfo.TestWorldPackage, on the phone BuildInfo.TestWorldLabel), its version name ends in
+// BuildInfo.TestWorldSuffix, and it carries its world's address (AddressAsset, written for that build and taken away
+// after). The address is a secret: it is in no line of a log, a message or a plan here, and the variable names a file
+// because Unity and Gradle print environment values when a build fails. Never with anything of the release or the
+// live-test build, never the goldens APK, a fast test APK or one without frame pacing.
 // Tests: Tests/Editor/ReleaseModeTests.cs (Unity), Tests/Core/BuildInfoTests.cs and Dotnet/WolfArena.PlayerBuild.Tests,
 // Dotnet/WolfArena.ReleaseBuild.Tests (dotnet); Tools/test_build_apk.sh, test_uwrun.sh and test_release_fence.sh (the fence).
 using System;
@@ -56,6 +65,21 @@ namespace WolfArena.EditorTools
         /// </summary>
         public const string AccountsAsset = "Assets/WolfArena/Resources/" + BuildInfo.LiveTestAccountsResource + ".txt";
 
+        /// <summary>
+        /// The file with the test world's address, from Tools/build_apk.sh --test-world (through uwrun apk, for that build
+        /// alone): set, the build is the test-world build (the file's head). A path, never the address itself.
+        /// </summary>
+        public const string TestWorldVariable = "WA_TEST_WORLD_FILE";
+
+        /// <summary>
+        /// The text the test-world build carries (BuildInfo.TestWorldResource under a Resources folder): its world's
+        /// address, one line. As AccountsAsset: written by Apply for that build, taken away by Restore, never in the project.
+        /// </summary>
+        public const string AddressAsset = "Assets/WolfArena/Resources/" + BuildInfo.TestWorldResource + ".txt";
+
+        /// <summary>A file with an address is no longer than this (bytes).</summary>
+        public const long AddressFileMost = 4096;
+
         /// <summary>What one build is stamped with (Decide).</summary>
         public sealed class Plan
         {
@@ -77,7 +101,17 @@ namespace WolfArena.EditorTools
             /// <summary>The live-test build's test accounts, joined by "," (null for every other build) [sp-release].</summary>
             public readonly string Accounts;
 
-            internal Plan(bool release, string package, string versionName, int versionCode, bool liveTest = false, string accounts = null)
+            /// <summary>The test-world build (an app of its own with the test-world define and its world's address).</summary>
+            public readonly bool TestWorld;
+
+            /// <summary>The test-world build's address, one line (null for every other build). A secret: in no text of the plan.</summary>
+            internal readonly string Address;
+
+            /// <summary>The app's name on the phone: the test-world build's own, null for the project's (every other build).</summary>
+            public string Label => TestWorld ? BuildInfo.TestWorldLabel : null;
+
+            internal Plan(bool release, string package, string versionName, int versionCode, bool liveTest = false, string accounts = null,
+                string address = null)
             {
                 Release = release;
                 Package = package;
@@ -85,6 +119,8 @@ namespace WolfArena.EditorTools
                 VersionCode = versionCode;
                 LiveTest = liveTest;
                 Accounts = accounts;
+                TestWorld = address != null;
+                Address = address;
             }
 
             /// <summary>One line for the build's summary.</summary>
@@ -94,7 +130,9 @@ namespace WolfArena.EditorTools
                     + VersionCode.ToString(CultureInfo.InvariantCulture) + ")"
                     + (Release ? ", live writes on (" + BuildInfo.LiveWritesDefine + ")" : ", live writes off")
                     + (LiveTest ? ", live-test build (" + BuildInfo.LiveTestDefine + "): " + BuildInfo.LiveTestBanner + ", "
-                        + Accounts.Split(',').Length.ToString(CultureInfo.InvariantCulture) + " test account(s)" : "");
+                        + Accounts.Split(',').Length.ToString(CultureInfo.InvariantCulture) + " test account(s)" : "")
+                    + (TestWorld ? ", test-world build (" + BuildInfo.TestWorldDefine + "): " + BuildInfo.TestWorldBanner + ", named "
+                        + Label + ", its only server https://<host hidden>" : "");
             }
         }
 
@@ -102,12 +140,15 @@ namespace WolfArena.EditorTools
         /// The plan of one build: `keysInProject` the release keys' file is in the project (the slot), `goldens` the goldens
         /// APK, `fast` a fast test APK, `development` a development build, `codeText` and `name` the values of CodeVariable
         /// and NameVariable (null or "" when not set), `liveTestAccounts` LiveTestVariable's (null when not set: set, even
-        /// empty, it asks for the live-test build). Throws, with what to do, for every build the file's head refuses.
+        /// empty, it asks for the live-test build), `testWorld` the text of TestWorldVariable's file (TestWorldText: null when
+        /// not set, else it asks for the test-world build). Throws, with what to do, for every build the file's head refuses.
         /// </summary>
         public static Plan Decide(bool keysInProject, bool goldens, bool fast, bool development, string codeText, string name,
-            string liveTestAccounts = null)
+            string liveTestAccounts = null, string testWorld = null)
         {
             bool asked = !string.IsNullOrEmpty(codeText) || !string.IsNullOrEmpty(name);
+            if (testWorld != null)
+                return TestWorldPlan(keysInProject, goldens, fast, asked, liveTestAccounts != null, testWorld);
             if (liveTestAccounts != null)
                 return LiveTestPlan(keysInProject, goldens, fast, asked, liveTestAccounts);
             if (!keysInProject)
@@ -167,22 +208,69 @@ namespace WolfArena.EditorTools
                 true, string.Join(",", ids));
         }
 
+        // THE TEST-WORLD BUILD: an app of its own, the test builds' code, the version name with its marker, its world's address
+        static Plan TestWorldPlan(bool keysInProject, bool goldens, bool fast, bool releaseAsked, bool liveTestAsked, string address)
+        {
+            string world = "a test world (" + TestWorldVariable + ")";
+            if (keysInProject)
+                throw new InvalidOperationException("the release keys are in the project, and a test-world build is never a release: nothing built");
+            if (releaseAsked)
+            {
+                throw new InvalidOperationException("a release version (" + CodeVariable + ", " + NameVariable + ") with " + world
+                    + ": a test-world build is never a release: nothing built");
+            }
+            if (liveTestAsked)
+            {
+                throw new InvalidOperationException("test accounts (" + LiveTestVariable + ") with " + world
+                    + ": a test-world build is never the live-test build: nothing built");
+            }
+            if (goldens)
+                throw new InvalidOperationException(world + " for the goldens APK, which is never a test-world build: nothing built");
+            if (fast)
+                throw new InvalidOperationException(world + " for a fast test APK, which is never a test-world build: nothing built");
+            string why = TestWorldUrl.Problem(address, out string host, out string gate);   // (never with the address in it)
+            if (why != null)
+            {
+                throw new InvalidOperationException(TestWorldVariable + ": " + why + " (only Tools/build_apk.sh --test-world <file> "
+                    + "makes a test-world build): nothing built");
+            }
+            return new Plan(false, BuildInfo.TestWorldPackage, BuildInfo.UnityVersionName + BuildInfo.TestWorldSuffix, BuildInfo.UnityVersionCode,
+                address: "https://" + host + "/" + gate);
+        }
+
+        /// <summary>
+        /// The text of the file `path` (TestWorldVariable's value) names; null when it is null (not set: every build but the
+        /// test-world build). Throws when there is no such file or it is no address's (longer than AddressFileMost).
+        /// </summary>
+        public static string TestWorldText(string path)
+        {
+            if (path == null)
+                return null;
+            if (path.Length == 0 || !File.Exists(path))
+                throw new InvalidOperationException(TestWorldVariable + " names no file (only Tools/build_apk.sh --test-world <file> sets it): nothing built");
+            if (new FileInfo(path).Length > AddressFileMost)
+                throw new InvalidOperationException(TestWorldVariable + " names a file that is longer than an address: nothing built");
+            return File.ReadAllText(path);
+        }
+
         /// <summary>What Apply changed, for Restore.</summary>
         public sealed class Saved
         {
             internal string Identifier;
+            internal string Label;
             internal string VersionName;
             internal int VersionCode;
             internal bool Changed;
-            internal bool AccountsWritten;   // the live-test build's AccountsAsset [sp-release]
+            internal string Carried;   // the text the build carries, when Apply wrote it: AccountsAsset or AddressAsset (null: none)
 
             /// <summary>Whether Apply changed the settings (and Restore has not put them back yet).</summary>
             public bool IsChanged => Changed;
         }
 
         /// <summary>
-        /// Stamps the build's package, version name and versionCode, and for the live-test build writes its accounts
-        /// (AccountsAsset); Restore puts it all back. Says what it set. Any other build is refused while AccountsAsset is there.
+        /// Stamps the build's package, version name and versionCode, for the live-test build writes its accounts
+        /// (AccountsAsset), and gives the test-world build its name on the phone and its world's address (AddressAsset);
+        /// Restore puts it all back. Says what it set. Any other build is refused while one of the two is there.
         /// </summary>
         public static string Apply(Plan plan, Saved saved)
         {
@@ -190,34 +278,47 @@ namespace WolfArena.EditorTools
                 throw new ArgumentNullException(nameof(plan));
             if (saved == null)
                 throw new ArgumentNullException(nameof(saved));
+            TakeAway(saved);   // (an earlier Apply with this Saved)
             if (!plan.LiveTest)
-            {
-                TakeAccountsAway(saved);   // (an earlier Apply of the live-test build with this Saved)
-                if (File.Exists(AccountsAsset))
-                {
-                    throw new InvalidOperationException(AccountsAsset + " is in the project, and only the live-test build carries it "
-                        + "(the release mode writes it for that build and takes it away after): nothing built");
-                }
-            }
+                RefuseCarried(AccountsAsset, "live-test");
+            if (!plan.TestWorld)
+                RefuseCarried(AddressAsset, "test-world");
             if (!saved.Changed)
             {
                 saved.Identifier = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+                saved.Label = PlayerSettings.productName;
                 saved.VersionName = PlayerSettings.bundleVersion;
                 saved.VersionCode = PlayerSettings.Android.bundleVersionCode;
                 saved.Changed = true;
             }
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, plan.Package);
+            PlayerSettings.productName = plan.Label ?? saved.Label;   // (Android's name of the app)
             PlayerSettings.bundleVersion = plan.VersionName;
             PlayerSettings.Android.bundleVersionCode = plan.VersionCode;
             if (plan.LiveTest)
-            {
-                // (one line, no BOM: what the build reads at its start, BuildInfo.LiveTestAccountsResource)
-                saved.AccountsWritten = true;
-                Directory.CreateDirectory(Path.GetDirectoryName(AccountsAsset));
-                File.WriteAllText(AccountsAsset, plan.Accounts + "\n", new UTF8Encoding(false));
-                AssetDatabase.ImportAsset(AccountsAsset, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
-            }
+                Carry(AccountsAsset, plan.Accounts, saved);
+            if (plan.TestWorld)
+                Carry(AddressAsset, plan.Address, saved);
             return plan.ToString();
+        }
+
+        // the text the build carries (one line, no BOM: what it reads at its start, BuildInfo's two Resources names)
+        static void Carry(string asset, string text, Saved saved)
+        {
+            saved.Carried = asset;
+            Directory.CreateDirectory(Path.GetDirectoryName(asset));
+            File.WriteAllText(asset, text + "\n", new UTF8Encoding(false));
+            AssetDatabase.ImportAsset(asset, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+        }
+
+        // a text that came into the project some other way: every build but its own is refused
+        static void RefuseCarried(string asset, string build)
+        {
+            if (File.Exists(asset))
+            {
+                throw new InvalidOperationException(asset + " is in the project, and only the " + build + " build carries it "
+                    + "(the release mode writes it for that build and takes it away after): nothing built");
+            }
         }
 
         /// <summary>Puts back what Apply changed (the slot's settings are the worktree's again). Twice is harmless.</summary>
@@ -225,24 +326,26 @@ namespace WolfArena.EditorTools
         {
             if (saved == null)
                 return;
-            TakeAccountsAway(saved);
+            TakeAway(saved);
             if (!saved.Changed)
                 return;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, saved.Identifier);
+            PlayerSettings.productName = saved.Label;
             PlayerSettings.bundleVersion = saved.VersionName;
             PlayerSettings.Android.bundleVersionCode = saved.VersionCode;
             saved.Changed = false;
         }
 
-        // the live-test build's accounts go with it (AccountsAsset, when Apply wrote it): no later build of the slot finds them
-        static void TakeAccountsAway(Saved saved)
+        // the text a build carried goes with it (when Apply wrote it): no later build of the slot finds it
+        static void TakeAway(Saved saved)
         {
-            if (!saved.AccountsWritten)
+            string asset = saved.Carried;
+            if (asset == null)
                 return;
-            saved.AccountsWritten = false;
-            if (AssetDatabase.DeleteAsset(AccountsAsset))
+            saved.Carried = null;
+            if (AssetDatabase.DeleteAsset(asset))
                 return;
-            foreach (string path in new[] { AccountsAsset, AccountsAsset + ".meta" })
+            foreach (string path in new[] { asset, asset + ".meta" })
             {
                 if (File.Exists(path))
                     File.Delete(path);
@@ -251,26 +354,30 @@ namespace WolfArena.EditorTools
 
         /// <summary>
         /// The build's scripting defines (`defines` may be null) with the live-writes define added for a release (once), the
-        /// live-test define for the live-test build (once), and as they are for any other test build. A test build whose
-        /// defines already hold the live-writes define, or a build but the live-test build whose defines hold the live-test
-        /// define, is refused (no other code adds them).
+        /// live-test define for the live-test build, the test-world define for the test-world build (once), and as they are
+        /// for any other test build. A test build whose defines already hold the live-writes define, or a build whose defines
+        /// hold the live-test or the test-world define of another, is refused (no other code adds them).
         /// </summary>
         public static string[] WithDefines(string[] defines, Plan plan)
         {
             if (plan == null)
                 throw new ArgumentNullException(nameof(plan));
-            bool has = defines != null && Array.IndexOf(defines, BuildInfo.LiveWritesDefine) >= 0;
-            bool hasTest = defines != null && Array.IndexOf(defines, BuildInfo.LiveTestDefine) >= 0;
-            if (hasTest && !plan.LiveTest)
+            bool has = Has(defines, BuildInfo.LiveWritesDefine);
+            if (Has(defines, BuildInfo.LiveTestDefine) && !plan.LiveTest)
                 throw new InvalidOperationException("the build's scripting defines hold " + BuildInfo.LiveTestDefine + " (only the live-test build has it): nothing built");
+            if (Has(defines, BuildInfo.TestWorldDefine) && !plan.TestWorld)
+                throw new InvalidOperationException("the build's scripting defines hold " + BuildInfo.TestWorldDefine + " (only the test-world build has it): nothing built");
             if (!plan.Release)
             {
                 if (has)
                     throw new InvalidOperationException("a test build's scripting defines hold " + BuildInfo.LiveWritesDefine + " (only a release has it): nothing built");
-                return plan.LiveTest && !hasTest ? Added(defines, BuildInfo.LiveTestDefine) : defines;
+                string own = plan.LiveTest ? BuildInfo.LiveTestDefine : plan.TestWorld ? BuildInfo.TestWorldDefine : null;
+                return own != null && !Has(defines, own) ? Added(defines, own) : defines;
             }
             return has ? defines : Added(defines, BuildInfo.LiveWritesDefine);
         }
+
+        static bool Has(string[] defines, string define) => defines != null && Array.IndexOf(defines, define) >= 0;
 
         /// <summary>The build's scripting defines (`defines` may be null) with `define` after them.</summary>
         internal static string[] Added(string[] defines, string define)
@@ -288,7 +395,7 @@ namespace WolfArena.EditorTools
 
         /// <summary>
         /// Whether a project's scripting define symbols hold `define` (exactly: ordinal, whole names); ProjectSetup.Check
-        /// asks it for the live-writes and the live-test defines, which no project holds.
+        /// asks it for the live-writes, the live-test and the test-world defines, which no project holds.
         /// </summary>
         public static bool HoldsDefine(string symbols, string define)
         {

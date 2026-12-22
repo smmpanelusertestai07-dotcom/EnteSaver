@@ -391,6 +391,12 @@ namespace WolfArena.Net.Protocol
             GroupChanged?.Invoke();
         }
 
+        /// Whether this room's START went, its match not here yet: the group says "in_match", which stands for the session_multi
+        /// that _multi_enter set as the START went (never set here). The match is the one of the players and places START had:
+        /// nobody new comes into a DUO / SQUAD room (OnGjoin, as in _on_gjoin) and no place changes (OnGslot, RoomTake: Godot's
+        /// match kept the roster of its "gstart"; here each phone asks for its side as the room shows it).
+        bool RoomStarted() => InRoom() && GV.Str(Group.Get("status", "")) == "in_match";
+
         /// Whether the host's "gstart" is this SOLO room's START (RoomSoloStart's): OnGstart.
         bool IsRoomSoloStart(GDict d) =>
             InRoom() && !Join.IsEmpty() && !InSession && !SessionMulti && GV.IsNum(d.Get("size")) && GV.Int(d["size"]) == 1

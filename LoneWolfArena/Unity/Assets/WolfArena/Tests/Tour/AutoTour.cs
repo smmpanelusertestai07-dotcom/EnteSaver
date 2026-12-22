@@ -321,7 +321,7 @@ namespace WolfArena.Tour.Tests
 
         /// <summary>An empty scene of its own as the only one loaded (the test runner's objects live on in
         /// DontDestroyOnLoad, as with any single load: KeepRunner).</summary>
-        static IEnumerator ClearStage(string name)
+        internal static IEnumerator ClearStage(string name)
         {
             stages += 1;
             Scene stage = SceneManager.CreateScene(name + " " + stages.ToString(System.Globalization.CultureInfo.InvariantCulture));

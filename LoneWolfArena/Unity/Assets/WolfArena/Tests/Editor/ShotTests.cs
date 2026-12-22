@@ -180,6 +180,18 @@ namespace WolfArena.EditorTools.Tests
         }
 
         [Test]
+        public void TheTestWorldBannerIsDrawnOnlyWhenItIsAsked()
+        {
+            Assert.That(Parse(Asked()).TestWorldBanner, Is.False, "not asked: the game as every other build shows it");
+            var env = Asked();
+            env[Shot.TestWorldVar] = "";
+            Assert.That(Parse(env).TestWorldBanner, Is.False);
+            env[Shot.TestWorldVar] = "1";
+            Assert.That(Parse(env).TestWorldBanner, Is.True);
+            StringAssert.Contains("WA_SHOT_TEST_WORLD=1", Refusal(Shot.TestWorldVar, "yes"));
+        }
+
+        [Test]
         public void ThePictureWaitsForTheSceneItsTimeAndItsShaders()
         {
             double wait = 2.0;

@@ -2092,7 +2092,7 @@ namespace WolfArena.UI.Tests
             for (int i = 1; i < 4; i++)
                 Assert.That(side[i].worldBound.xMax, Is.LessThanOrEqualTo(p.Body.worldBound.xMax + 0.5f), ((Label)side[i]).text);
             Assert.That(((Label)side[3]).text, Does.EndWith("and in this one at once."));
-            Assert.That(side[3].layout.height, Is.EqualTo(2f * side[1].layout.height).Within(2f), "on two lines");
+            Assert.That(side[3].layout.height, Is.EqualTo(2f * side[1].layout.height + 3f).Within(2f), "on two lines, 3 px (Label's line_spacing) between them");
         }
 
         /// <summary>settings_panel.gd _process: "The HUD page's picture follows a layout saved while it shows (the editor

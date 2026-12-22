@@ -5,7 +5,9 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using WolfArena.Core;
+using WolfArena.Game.Online;
 using WolfArena.Net;
+using WolfArena.Net.Protocol.Match;
 using WolfArena.Server;
 using WolfArena.UI;
 
@@ -15,16 +17,17 @@ namespace WolfArena.App
     /// The port's debug overlay (PLAN 2.3; the Godot game has none: its HUD's own "show FPS" setting is the hud
     /// lane's): the frame rate and the mean frame time ("60 FPS  16.7 ms") and the live server's status
     /// (StatusProbe's GET /v1/status, kept short: "server OK 85 ms", "server not reachable", "server error:
-    /// HTTP 503"; under it "writes off" in a build that sends the live server nothing else, WritesOff) in a small
-    /// plate in the top-right corner of the safe area, above every scene. Bootstrap makes
+    /// HTTP 503"; after it "writes off" in a build that sends the live server nothing else, WritesOff) on one low
+    /// line at the bottom right of the safe area, above every scene. Bootstrap makes
     /// it once (Ensure), before the first scene of the game: it lives as long as the app (DontDestroyOnLoad)
     /// and draws above every canvas and UI Toolkit overlay panel (Unity sorts the two kinds together by sorting
     /// order, and this one has the highest a canvas can have). It never takes a touch (its canvas has no
     /// raycaster). The log (logcat) gets the FPS line every 5 s, of every frame in them and with the slowest (Measure),
     /// each server answer in full and what the game asks of the frame rate and the screen answers (FrameRateLog).
-    /// THE PLATE COVERS A CORNER where the Godot screens have controls (the lobby's FRIENDS, gear and ping, the
-    /// HUD's weapon panel, the login and loading logo): a launch with the boolean extra wa_overlay false
-    /// (LaunchExtra) does not draw it, for side-by-side screenshots against the Godot game; the log goes on.
+    /// THE PLATE'S PLACE is the one strip no screen of the game uses: the lowest 10 units (of the canvas's 720) right of
+    /// the middle, under START and every page's last line (left of it the chat and the login's links go lower;
+    /// Tests/Tour/TestPlateTests.cs walks over the screens). A launch with the boolean extra wa_overlay false (LaunchExtra)
+    /// does not draw it, for side-by-side screenshots against the Godot game; the log goes on.
     /// THE SERVER CALL is this test tool's own, not the Godot game's cadence (server_api.gd asks GET /v1/status
     /// only while the lobby shows): once at start, then StatusRefreshS after an answer (StatusRetryS after
     /// none), counted only while the app has the focus and no match scene is on (server_api.gd sends nothing in
@@ -32,6 +35,9 @@ namespace WolfArena.App
     /// itself (fetch_config), the overlay should show that answer instead of asking a second time. It asks the
     /// server ServerApi talks to (StatusProbe.Url): the live one in a player build; in the Editor LW_SERVER_URL's,
     /// and without one a port of this machine where nothing listens ("server not reachable").
+    /// AN ONLINE MATCH'S NETWORK NUMBERS (NetNumbers: the test-world build, for a test with two phones): while a match on
+    /// the match server is on, the plate has them (MatchNetMeter: the ping, the server's tick, snapshots a second, lost and
+    /// late ones) in the place of the server's answer, and the log gets one line with the whole match's when it is over.
     /// OFF in a release build (BuildInfo.ReleasePackage): there Ensure makes nothing.
     /// </summary>
     public sealed class DebugOverlay : MonoBehaviour
@@ -44,6 +50,12 @@ namespace WolfArena.App
         /// when the overlay asks without a live server call.
         /// </summary>
         public static Func<Action<StatusResult>, IEnumerator> Probe = StatusProbe.Run;
+
+        /// <summary>
+        /// Whether an online match's network numbers are shown and logged: in the test-world build alone
+        /// (ServerConfig.TestWorld). Tests turn it on.
+        /// </summary>
+        public static bool NetNumbers = ServerConfig.TestWorld;
 
         /// <summary>
         /// The launch intent's boolean extra that hides the plate when false, e.g.
@@ -67,14 +79,16 @@ namespace WolfArena.App
         const string ObjectName = "WolfArena.DebugOverlay";
         const float RefWidth = 1280f;      // project.godot window/size/viewport_width
         const float RefHeight = 720f;      // project.godot window/size/viewport_height
-        const int FpsSize = 24;            // text sizes in that 1280 x 720 space
-        const int ServerSize = 18;
-        const float Inset = 12f;           // from the top and right edges of the safe area
+        const int FpsSize = 13;            // text sizes in that 1280 x 720 space
+        const int ServerSize = 12;
+        const float FpsLine = 14.5f;       // the FPS line's height: with its font's own its text would stand higher than the server's
+        const float Right = 64f;           // from the right edge of the safe area: clear of a screen's round corner
         static readonly Color PlateColor = new Color(Palette.Panel.r, Palette.Panel.g, Palette.Panel.b, 0.6f);
 
         readonly FrameMeter meter = new FrameMeter(0.5);            // the plate's: half a second
         readonly FrameMeter logMeter = new FrameMeter(LogEveryS);   // the log line's
         readonly FrameRateLog rate = new FrameRateLog();
+        readonly MatchNetMeter net = new MatchNetMeter();
         RectTransform safeArea;
         Rect appliedSafeArea;
         int appliedWidth;
@@ -87,10 +101,11 @@ namespace WolfArena.App
         /// <summary>The overlay of this app, or null (not made yet, or a release build).</summary>
         public static DebugOverlay Instance { get; private set; }
 
-        /// <summary>The overlay's canvas, the FPS line and the server line (tests read them).</summary>
+        /// <summary>The overlay's canvas, the FPS line, the server line and an online match's lines (tests read them).</summary>
         public Canvas Canvas { get; private set; }
         public Text FpsLabel { get; private set; }
         public Text ServerLabel { get; private set; }
+        public Text NetLabel { get; private set; }
 
         /// <summary>Seconds until the next GET /v1/status (it counts down only while CountsDown says so).</summary>
         public float NextProbeIn => nextProbeIn;
@@ -166,20 +181,45 @@ namespace WolfArena.App
         }
 
         /// <summary>
-        /// Whether this build sends the live server nothing but the overlay's own GET /v1/status
-        /// (ServerConfig.LiveWrites off): every test build but the marked live-test one, which may make the calls on
-        /// its list (LiveTestBuild). Its other calls are answered "net" before they leave, so the coins page says
-        /// SERVER NOT REACHABLE beside a plate that says "server OK": the plate then adds "writes off".
+        /// One frame of an online match's network numbers (NetNumbers), at the phone's `nowMs`: the plate's lines when they
+        /// are new (in the server line's place while the match is on). Returns the log's line of a match that is over, once,
+        /// else null.
         /// </summary>
-        public const bool WritesOff = !ServerConfig.LiveWrites && !ServerConfig.LiveTest;
+        public string MeasureNet(in MatchNetReading match, double nowMs)
+        {
+            if (net.Step(in match, nowMs))
+            {
+                bool on = net.Text.Length > 0;
+                NetLabel.text = net.Text;
+                NetLabel.gameObject.SetActive(on);
+                ServerLabel.gameObject.SetActive(!on);
+            }
+            return net.TakeSummary();
+        }
+
+        /// <summary>The numbers of the online match on this phone now (none: no match on the match server).</summary>
+        static MatchNetReading MatchNow()
+        {
+            OnlineArenaView arena = NetarenaHooks.Net != null ? NetarenaHooks.Net.Arena : null;
+            return MatchNetReading.Of(arena != null && arena.Session != null ? arena.Session.Client : null);
+        }
 
         /// <summary>
-        /// The plate's server text: the answer (AnswerLine) and, with writes off, "writes off" on a line of its own
-        /// (beside the answer it would cover one more button of the screens' top bar).
+        /// Whether this build sends the live server nothing but the overlay's own GET /v1/status
+        /// (ServerConfig.LiveWrites off): every test build but the marked live-test one, which may make the calls on
+        /// its list (LiveTestBuild), and the test-world one, whose server is its own private world (TestWorldBuild).
+        /// Its other calls are answered "net" before they leave, so the coins page says
+        /// SERVER NOT REACHABLE beside a plate that says "server OK": the plate then adds "writes off".
+        /// </summary>
+        public const bool WritesOff = !ServerConfig.LiveWrites && !ServerConfig.LiveTest && !ServerConfig.TestWorld;
+
+        /// <summary>
+        /// The plate's server text: the answer (AnswerLine) and, with writes off, "writes off" after it (the plate is
+        /// one line high).
         /// </summary>
         public static string PlateLine(StatusResult result, bool writesOff)
         {
-            return AnswerLine(result) + (writesOff ? "\nwrites off" : "");
+            return AnswerLine(result) + (writesOff ? "  writes off" : "");
         }
 
         /// <summary>
@@ -297,6 +337,12 @@ namespace WolfArena.App
             string line = Measure(dt);
             if (line != null)
                 Debug.Log(line);
+            if (NetNumbers)
+            {
+                string over = MeasureNet(MatchNow(), Time.realtimeSinceStartupAsDouble * 1000.0);
+                if (over != null)
+                    Debug.Log(over);
+            }
             if (CheckServer && !probing && CountsDown(focused, inMatch))
             {
                 nextProbeIn -= dt;
@@ -366,29 +412,32 @@ namespace WolfArena.App
             safeArea.offsetMax = Vector2.zero;
             FitSafeArea();
 
-            var plate = new GameObject("Plate", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            var plate = new GameObject("Plate", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(ContentSizeFitter));
             plate.transform.SetParent(safeArea, false);
             var plateRect = (RectTransform)plate.transform;
-            plateRect.anchorMin = plateRect.anchorMax = new Vector2(1f, 1f);
-            plateRect.pivot = new Vector2(1f, 1f);
-            plateRect.anchoredPosition = new Vector2(-Inset, -Inset);
+            plateRect.anchorMin = plateRect.anchorMax = new Vector2(1f, 0f);
+            plateRect.pivot = new Vector2(1f, 0f);
+            plateRect.anchoredPosition = new Vector2(-Right, 0f);
             var image = plate.GetComponent<Image>();
             image.color = PlateColor;
             image.raycastTarget = false;
-            var column = plate.GetComponent<VerticalLayoutGroup>();
-            column.padding = new RectOffset(10, 10, 4, 5);
-            column.spacing = 0f;
-            column.childAlignment = TextAnchor.UpperRight;
-            column.childControlWidth = true;
-            column.childControlHeight = true;
-            column.childForceExpandWidth = false;
-            column.childForceExpandHeight = false;
+            var row = plate.GetComponent<HorizontalLayoutGroup>();
+            row.padding = new RectOffset(6, 6, -3, -3);      // (without a line's own room over its capitals and under its letters)
+            row.spacing = 10f;
+            row.childAlignment = TextAnchor.LowerLeft;       // (a text of two lines grows up)
+            row.childControlWidth = true;
+            row.childControlHeight = true;
+            row.childForceExpandWidth = false;
+            row.childForceExpandHeight = false;
             var fit = plate.GetComponent<ContentSizeFitter>();
             fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             FpsLabel = AddLine(plateRect, "Fps", "-- FPS", "Fonts/number", FpsSize, Palette.Text);
+            FpsLabel.gameObject.AddComponent<LayoutElement>().preferredHeight = FpsLine;
             ServerLabel = AddLine(plateRect, "Server", "", "Fonts/ui_semibold", ServerSize, Palette.TextDim);
+            NetLabel = AddLine(plateRect, "Net", "", "Fonts/ui_semibold", ServerSize, Palette.Text);
+            NetLabel.gameObject.SetActive(false);   // (no online match yet)
         }
 
         static Text AddLine(Transform parent, string name, string text, string fontPath, int size, Color color)
@@ -400,7 +449,7 @@ namespace WolfArena.App
             label.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             label.fontSize = size;
             label.color = color;
-            label.alignment = TextAnchor.UpperRight;
+            label.alignment = TextAnchor.MiddleLeft;
             label.horizontalOverflow = HorizontalWrapMode.Overflow;
             label.verticalOverflow = VerticalWrapMode.Overflow;
             label.raycastTarget = false;

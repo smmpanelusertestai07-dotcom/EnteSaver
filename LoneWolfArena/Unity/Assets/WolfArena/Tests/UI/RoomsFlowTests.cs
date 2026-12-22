@@ -11,6 +11,8 @@ namespace WolfArena.UI.Tests
     {
         public bool Online { get; set; } = true;
         public string OfflineLine { get; set; } = "CONNECTING...";
+        public string Waiting = "";
+        public string WaitingFor() => Waiting;
         public string MyId { get; set; } = "me";
         public long RoomsListenMs { get; set; } = -100000;
         public List<GDict> Listed = new List<GDict>();
@@ -52,7 +54,8 @@ namespace WolfArena.UI.Tests
         public List<GDict> MembersNow = new List<GDict> { new GDict { ["id"] = "me", ["team"] = 0L, ["slot"] = 0L }, new GDict { ["id"] = "you", ["team"] = 1L, ["slot"] = 2L } };
         public List<GDict> Members() => new List<GDict>(MembersNow);
         public long MemberCount() => MembersNow.Count;
-        public bool Starting() => false;
+        public bool StartingNow;
+        public bool Starting() => StartingNow;
         public bool GuestThere() => true;
         public string Plan() => "match";
         public long RoomListed() => 1;
@@ -68,7 +71,13 @@ namespace WolfArena.UI.Tests
             Joining = "";
         }
         public void CloseRoom() => Calls.Add("close");
-        public bool RoomTake(long team, long slot) => true;
+        /// <summary>What RoomTake answers: false for a place that cannot be taken.</summary>
+        public bool TakeAnswer = true;
+        public bool RoomTake(long team, long slot)
+        {
+            Calls.Add("take:" + team + ":" + slot);
+            return TakeAnswer;
+        }
         public void KickFromGroup(string id) => Calls.Add("kick:" + id);
         public string RoomStart()
         {

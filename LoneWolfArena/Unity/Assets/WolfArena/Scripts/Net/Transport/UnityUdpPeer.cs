@@ -28,6 +28,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using WolfArena.Core;
+using WolfArena.Server;
 
 [assembly: InternalsVisibleTo("WolfArena.Net.Tests")]      // (UnityUdpPeerTests: a resolver of their own)
 
@@ -58,9 +59,13 @@ namespace WolfArena.Net
         int packetPort;
 
         /// <summary>A peer that looks names up with the system's resolver (Godot's IP.resolve_hostname).</summary>
-        public UnityUdpPeer() : this(Dns.GetHostAddresses)
+        public UnityUdpPeer() : this(LookUp)
         {
         }
+
+        /// <summary>The system's look-up of a name for the raw sockets (UnityTcpPeer's too); none in a build that looks no
+        /// name up (ServerConfig.MayLookUp: a test-world build), where only an address is reached.</summary>
+        internal static IPAddress[] LookUp(string host) => ServerConfig.MayLookUp ? Dns.GetHostAddresses(host) : new IPAddress[0];
 
         /// <summary>A peer that looks names up with `resolve` (tests: no look-up leaves the machine).</summary>
         internal UnityUdpPeer(Func<string, IPAddress[]> resolve) => this.resolve = resolve;

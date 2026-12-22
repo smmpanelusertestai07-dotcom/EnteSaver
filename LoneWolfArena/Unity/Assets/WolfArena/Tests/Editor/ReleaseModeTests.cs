@@ -15,10 +15,13 @@ namespace WolfArena.EditorTools.Tests
     /// The settings are the Editor's (the slot's); each test puts them back. The whole fence: Tools/test_release_fence.sh.
     /// THE LIVE-TEST BUILD (plan S28): a test build with its define, its marker and its accounts, never with anything of the
     /// release; its accounts are in the project for that build alone [sp-release].
+    /// THE TEST-WORLD BUILD: an app of its own (package, name on the phone) with its define, its marker and its world's
+    /// address, which is in the project for that build alone and in no message; never with anything of the release or the
+    /// live-test build.
     /// </summary>
     public class ReleaseModeTests
     {
-        string identifier, versionName;
+        string identifier, label, versionName;
         int versionCode;
         ReleaseMode.Saved saved;
 
@@ -26,6 +29,7 @@ namespace WolfArena.EditorTools.Tests
         public void Remember()
         {
             identifier = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+            label = PlayerSettings.productName;
             versionName = PlayerSettings.bundleVersion;
             versionCode = PlayerSettings.Android.bundleVersionCode;
             saved = new ReleaseMode.Saved();
@@ -36,6 +40,7 @@ namespace WolfArena.EditorTools.Tests
         {
             ReleaseMode.Restore(saved);
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, identifier);
+            PlayerSettings.productName = label;
             PlayerSettings.bundleVersion = versionName;
             PlayerSettings.Android.bundleVersionCode = versionCode;
         }
@@ -49,11 +54,19 @@ namespace WolfArena.EditorTools.Tests
 
         static ReleaseMode.Plan LiveTest(string accounts = A + "," + B) => ReleaseMode.Decide(false, false, false, false, null, null, accounts);
 
+        // (made up: no such host exists, RFC 2606)
+        const string WorldHost = "world.invalid";
+        const string Gate = "a1b2c3d4e5f6g7h8i9j0k1l2";
+        const string World = "https://" + WorldHost + "/" + Gate;
+
+        static ReleaseMode.Plan TestWorld(string address = World + "\n") => ReleaseMode.Decide(false, false, false, false, null, null, null, address);
+
         static void Refused(Func<ReleaseMode.Plan> decide, string why)
         {
             var e = Assert.Throws<InvalidOperationException>(() => decide());
             Assert.That(e.Message, Does.Contain(why));
             Assert.That(e.Message, Does.Contain("nothing built"));
+            Assert.That(e.Message, Does.Not.Contain(Gate).And.Not.Contain(WorldHost), "never a test world's address");
         }
 
         [Test]
@@ -160,6 +173,9 @@ namespace WolfArena.EditorTools.Tests
             Assert.That(ReleaseMode.HoldsDefine("A;WA_LIVE_TEST", BuildInfo.LiveTestDefine), Is.True);
             Assert.That(ReleaseMode.HoldsDefine("WA_LIVE_TESTS;WA_LIVE_WRITES", BuildInfo.LiveTestDefine), Is.False);
             Assert.That(ReleaseMode.HoldsDefine("WA_LIVE_TEST", null), Is.False);
+            // (nor the test-world build's)
+            Assert.That(ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Android), BuildInfo.TestWorldDefine), Is.False);
+            Assert.That(ReleaseMode.HoldsDefine(PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Standalone), BuildInfo.TestWorldDefine), Is.False);
 #if WA_LIVE_WRITES
             const bool live = true;
 #else
@@ -266,6 +282,146 @@ namespace WolfArena.EditorTools.Tests
                     if (File.Exists(path))
                         File.Delete(path);
                 }
+            }
+        }
+
+        [Test]
+        public void TheTestWorldBuildIsAnAppOfItsOwnWithItsDefineAndItsMarker()
+        {
+            var plan = TestWorld();
+            Assert.That(plan.Release, Is.False);
+            Assert.That(plan.LiveTest, Is.False);
+            Assert.That(plan.TestWorld, Is.True);
+            Assert.That(plan.Package, Is.EqualTo("com.lonewolf.arena.world"), "beside the test app and the game (and Unity's debug key: BuildTools)");
+            Assert.That(plan.Label, Is.EqualTo("WOLF WORLD TEST"));
+            Assert.That(plan.VersionName, Is.EqualTo(BuildInfo.UnityVersionName + "-TESTWORLD"));
+            Assert.That(plan.VersionCode, Is.EqualTo(BuildInfo.UnityVersionCode));
+            Assert.That(plan.Accounts, Is.Null);
+            Assert.That(ReleaseMode.WithDefines(null, plan), Is.EqualTo(new[] { "WA_TEST_WORLD" }));
+            Assert.That(ReleaseMode.WithDefines(new[] { ReleaseHardening.Define }, plan), Is.EqualTo(new[] { ReleaseHardening.Define, "WA_TEST_WORLD" }));
+            Assert.That(ReleaseMode.WithDefines(new[] { "WA_TEST_WORLD" }, plan), Is.EqualTo(new[] { "WA_TEST_WORLD" }), "once");
+            foreach (string never in new[] { BuildInfo.LiveWritesDefine, BuildInfo.LiveTestDefine })
+                Assert.Throws<InvalidOperationException>(() => ReleaseMode.WithDefines(new[] { never }, plan), "never " + never);
+            Assert.That(plan.ToString(), Does.Contain("live writes off"));
+            Assert.That(plan.ToString(), Does.EndWith("test-world build (WA_TEST_WORLD): TEST WORLD - NOT FOR PLAYERS, named WOLF WORLD TEST, "
+                + "its only server https://<host hidden>"));
+            Assert.That(plan.ToString(), Does.Not.Contain(Gate).And.Not.Contain(WorldHost));
+            Assert.That(ReleaseMode.Decide(false, false, false, true, null, null, null, World).TestWorld, Is.True, "a development build may be one");
+
+            // no other build has the define, the name or a world
+            foreach (var other in new[] { Test(), Release(), LiveTest(), ReleaseMode.Decide(false, true, false, true, null, null) })
+            {
+                Assert.That(other.TestWorld, Is.False);
+                Assert.That(other.Label, Is.Null);
+                Assert.Throws<InvalidOperationException>(() => ReleaseMode.WithDefines(new[] { "WA_TEST_WORLD" }, other), other.ToString());
+                Assert.That(other.ToString(), Does.Not.Contain("test-world"));
+            }
+            Assert.That(ReleaseMode.TestWorldVariable, Is.EqualTo("WA_TEST_WORLD_FILE"), "what uwrun apk passes on (Tools/uwrun.sh): a file, never the address");
+        }
+
+        [Test]
+        public void TheTestWorldBuildIsRefusedWithAnythingElseOrABadAddress()
+        {
+            Refused(() => ReleaseMode.Decide(true, false, false, false, null, null, null, World), "a test-world build is never a release");
+            Refused(() => ReleaseMode.Decide(true, false, false, false, "33", "1.15.0", null, World), "a test-world build is never a release");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, "33", null, null, World), "a test-world build is never a release");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, null, "1.15.0", null, World), "a test-world build is never a release");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, null, null, A, World), "a test-world build is never the live-test build");
+            Refused(() => ReleaseMode.Decide(false, false, false, false, null, null, "", World), "a test-world build is never the live-test build");
+            Refused(() => ReleaseMode.Decide(false, true, false, true, null, null, null, World), "the goldens APK, which is never a test-world build");
+            Refused(() => ReleaseMode.Decide(false, false, true, false, null, null, null, World), "a fast test APK, which is never a test-world build");
+            // (the rule whole: Tests/Core/TestWorldUrlTests)
+            Refused(() => TestWorld(""), "WA_TEST_WORLD_FILE: there is no address");
+            Refused(() => TestWorld(World + "\n" + World + "\n"), "more than one line");
+            Refused(() => TestWorld("http://" + WorldHost + "/" + Gate), "does not start with https://");
+            Refused(() => TestWorld(World + "/v1"), "more than one part after its host");
+            Refused(() => TestWorld("https://" + TestWorldUrl.LIVE_HOSTS[0] + "/" + Gate), "a live server's");
+        }
+
+        [Test]
+        public void TheTestWorldBuildCarriesItsAddressAndItsNameForThatBuildAlone()
+        {
+            Assert.That(File.Exists(ReleaseMode.AddressAsset), Is.False, "never in the project (Tools/check_project.py)");
+            Assert.That(ReleaseMode.AddressAsset, Is.EqualTo("Assets/WolfArena/Resources/TestWorldAddress.txt"));
+            string said = ReleaseMode.Apply(TestWorld(), saved);
+            Assert.That(said, Does.StartWith("test build com.lonewolf.arena.world " + BuildInfo.UnityVersionName + "-TESTWORLD (versionCode "
+                + BuildInfo.UnityVersionCode.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")"));
+            Assert.That(said, Does.Not.Contain(Gate).And.Not.Contain(WorldHost));
+            Assert.That(PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android), Is.EqualTo("com.lonewolf.arena.world"));
+            Assert.That(PlayerSettings.productName, Is.EqualTo("WOLF WORLD TEST"));
+            Assert.That(PlayerSettings.bundleVersion, Is.EqualTo(BuildInfo.UnityVersionName + "-TESTWORLD"));
+            Assert.That(PlayerSettings.Android.bundleVersionCode, Is.EqualTo(BuildInfo.UnityVersionCode));
+            Assert.That(File.ReadAllText(ReleaseMode.AddressAsset), Is.EqualTo(World + "\n"));
+            var carried = Resources.Load<TextAsset>(BuildInfo.TestWorldResource);
+            Assert.That(carried, Is.Not.Null, "what the build reads at its start (App's TestWorldStart)");
+            Assert.That(TestWorldUrl.Problem(carried.text, out string host, out string gate), Is.Null);
+            Assert.That(host + " " + gate, Is.EqualTo(WorldHost + " " + Gate));
+            ReleaseMode.Restore(saved);
+            Assert.That(File.Exists(ReleaseMode.AddressAsset), Is.False, "taken away after the build");
+            Assert.That(File.Exists(ReleaseMode.AddressAsset + ".meta"), Is.False);
+            Assert.That(PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android), Is.EqualTo(identifier));
+            Assert.That(PlayerSettings.productName, Is.EqualTo(label));
+            Assert.That(PlayerSettings.bundleVersion, Is.EqualTo(versionName));
+            ReleaseMode.Restore(saved);   // (twice: harmless)
+
+            // the test-world build, then another one with the same Saved: its address and its name go first
+            foreach (var next in new[] { Test(), LiveTest() })
+            {
+                ReleaseMode.Apply(TestWorld(), saved);
+                Assert.That(File.Exists(ReleaseMode.AddressAsset), Is.True);
+                ReleaseMode.Apply(next, saved);
+                Assert.That(File.Exists(ReleaseMode.AddressAsset), Is.False, next + " never carries it");
+                Assert.That(PlayerSettings.productName, Is.EqualTo(label), next.ToString());
+                Assert.That(PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android), Is.EqualTo(ProjectSetup.AndroidId));
+                ReleaseMode.Restore(saved);
+                Assert.That(File.Exists(ReleaseMode.AccountsAsset), Is.False);
+            }
+
+            // an address put in the project some other way: every other build is refused, nothing stamped
+            File.WriteAllText(ReleaseMode.AddressAsset, World + "\n");
+            try
+            {
+                foreach (var other in new[] { Test(), Release(), LiveTest() })
+                {
+                    var e = Assert.Throws<InvalidOperationException>(() => ReleaseMode.Apply(other, saved), other.ToString());
+                    Assert.That(e.Message, Does.Contain("only the test-world build carries it").And.EndWith("nothing built"));
+                    Assert.That(e.Message, Does.Not.Contain(Gate).And.Not.Contain(WorldHost));
+                    Assert.That(saved.IsChanged, Is.False);
+                    Assert.That(PlayerSettings.productName, Is.EqualTo(label));
+                }
+            }
+            finally
+            {
+                foreach (string path in new[] { ReleaseMode.AddressAsset, ReleaseMode.AddressAsset + ".meta" })
+                {
+                    if (File.Exists(path))
+                        File.Delete(path);
+                }
+            }
+        }
+
+        [Test]
+        public void TheWorldsAddressComesFromAFileAndNothingElse()
+        {
+            string file = Path.GetTempFileName();
+            try
+            {
+                Assert.That(ReleaseMode.TestWorldText(null), Is.Null, "not set: every other build");
+                File.WriteAllText(file, World + "\n");
+                Assert.That(ReleaseMode.TestWorldText(file), Is.EqualTo(World + "\n"));
+                File.WriteAllText(file, "");
+                Assert.That(ReleaseMode.TestWorldText(file), Is.EqualTo(""), "asked for, without an address: Decide refuses it");
+                File.WriteAllText(file, new string('a', (int)ReleaseMode.AddressFileMost + 1));
+                foreach (string bad in new[] { file, "", World, file + ".gone" })
+                {
+                    var e = Assert.Throws<InvalidOperationException>(() => ReleaseMode.TestWorldText(bad));
+                    Assert.That(e.Message, Does.StartWith("WA_TEST_WORLD_FILE names").And.EndWith("nothing built"));
+                    Assert.That(e.Message, Does.Not.Contain(Gate).And.Not.Contain(WorldHost));
+                }
+            }
+            finally
+            {
+                File.Delete(file);
             }
         }
     }

@@ -1,0 +1,48 @@
+# The rematch and results lane's ported Godot files (22 Dec, lane E): what the results of an online match still lacked,
+# "<path> <pin> <the file's last commit at the pin>", then what of it is ported here and where. The pin is main when the lane
+# began. The rest of each file is its own lane's (ui.txt, arena.txt, relay.txt, lobby.txt). When the pin moves: port what changed
+# in these functions here.
+scripts/results_screen.gd 8aef59f c3824e5   _build_online and what it calls, after a 1 vs 1 on the match server (REMATCH in PLAY AGAIN's place, "<NAME> WANTS A REMATCH", ACCEPT, the one challenge that both screens agree on): Scripts/UI/Screens/Results/ResultsScreen.Online.cs with Game/Online/OnlineRematch.cs as arena.rematch and RematchLobby.cs for the match; team_again_offered's "everyone stayed" for a group's PLAY AGAIN TOGETHER (ResultsRules.AllStayed). _seed, _pick_sides and _am_host online: the match's number from its seat's room, the player's side from its seat (OnlineRematch.MatchSeed, Side, Hosted), and of a match without internet from its session (ResultsRules.SessionSeed). _play_again's and _on_session's way into the next match: the match card over the results (ResultsScreen.LoadMatch).
+scripts/arena.gd 8aef59f 6e8fb98   ask_rematch, rematch_asked, rematch_wanted, rematch_they_take, leave_session, hosted and _on_net_event's "rm" for a match on the match server: Scripts/Game/Online/OnlineRematch.cs.
+scripts/cloud.gd 8aef59f 2e3ed58   send_event's "rm", _multi_take's "ev", _on_room's "bye" after a match, grace_ms and self_grace_ms for it, in a match's talk room: Scripts/Net.Protocol/Cloud/Cloud.MatchTalk.Rematch.cs. match_seed of a match on the match server: OnlineRematch.MatchSeed.
+scripts/loading.gd 8aef59f f706aaf   start_match at PLAY AGAIN and at the rematch (the card itself is lobby.txt's STEP 1): the match card on top of the results, run by their frame, before the arena or the match scene. gradient_text_material: the big title's two-colour fade (Scripts/UI/Screens/Results/GradientText.cs).
+
+Where this port differs, and why:
+  WHERE REMATCH IS ASKED   Godot's two phones kept their match's session and asked over it. The match server's match has no
+    session between the phones but its talk room (Cloud.MatchTalk.cs: sealed with keys made from the server's room id, each
+    seat claimed by its player's id), so "rm" goes there, in Godot's own form. An ask is said again every 2 s while it waits and
+    answered with the keep-alive "ka" (a talk room is quiet: Godot's session was not), so that one said before the other phone's
+    RESULT, or lost, still counts and a player who is there is never taken for gone. A Godot phone does nothing with either.
+  WHO HOSTS   the match server's room has no host: the player on team 0 is the "old host" of results_screen.gd _agree (whose
+    challenge goes out when each takes the other's), and the 1 vs 1's side that takes the first name.
+  THE SIDES' NAMES   the number both phones make them from is Godot's match_seed("sides") of the talk room's keys, which every phone
+    makes from the server's room id: the same names on every phone of a DUO and a SQUAD too, whatever each one's numbers say. A
+    player's side is its seat's team (Godot read a DUO's from the roster in team_match, which a server's seat does not have), so
+    team 0's side has the first name; a custom room's DUO / SQUAD is BLUE and ORANGE by the same team, its SOLO by the player's
+    place in the room as in Godot. Goldens/UI/results_sides.json: the live game's own functions (make_results_sides.gd).
+  THE REMATCH'S MATCH   the fresh challenge is Godot's own; once it is taken its match is made on the match server, as a
+    challenge from the lobby is (LobbyOnline.ChallengeTaken: the room, its code to the other phone, both seats). The results stay
+    on the screen for it, as in Godot: RematchLobby.cs stands in for the lobby the search side serves. Its popups are said in
+    the results' own line: COULD NOT REACH <NAME> when nobody came, else COULD NOT START THE REMATCH; a ban shows its notice too.
+  BLOCKED            the REPORT sheet over the results (Unity only) can block the player asked: this phone then leaves the
+    session, its REMATCH goes off with no line, and nothing tells the other phone but its challenge not being answered.
+    A challenge of his that was taken here already is given back as at LOBBY: he reads COULD NOT REACH <NAME>, as for a match
+    that did not come.
+  LOBBY              the results leave the rematch before the way to the lobby begins (Unity loads the scene a moment later): no
+    challenge goes out behind a player who asked and left. Godot's results left the tree before the session ended.
+    One who took the other's challenge and leaves before its match is there gives it back (Cloud.RefuseChallengeCode): the other
+    reads COULD NOT REACH <NAME> and nobody's lobby is pulled into a match he left. Godot's session came within a second; a room on
+    the match server takes a few.
+  THE MATCH CARD     PLAY AGAIN on the match server is a new search (Godot's was the same match again), so its card names nobody:
+    VS PLAYER, not the player of the match before (team_match's "vs" goes); a rematch's card names the opponent. The old match's
+    room is left first, then the card is up for its time, then the match scene.
+  THE TITLE'S FADE   Godot's shader colours every pixel of VICTORY / DEFEAT / DRAW / INVALID; UI Toolkit colours a letter's four
+    corners and blends between them. The corners get the straight ramp nearest to the shader's curve: the picture's letters are
+    within 23 of 255 of the live game's formula at their edges, about 10 over a letter.
+  PLAY AGAIN         stays where nobody can be asked: a DUO / SQUAD with strangers (Godot: only LOBBY after an all-human match),
+    a 1 vs 1 whose other phone was never heard in the talk room. A group's DUO / SQUAD has PLAY AGAIN TOGETHER (unity/sp-start),
+    now only as team_again_offered has it: everyone stayed, the match did not end by itself.
+
+Tests: Net.Protocol CloudMatchRematchTests (two phones in a talk room); UI.Tests ResultsRematchTests (two phones' results, frame by
+frame), ResultsScreenTests, ResultsServerAgainTests, ResultsSidesTests, GradientTextTests, RematchStackTests (two phones, a whole match and
+its rematch on the local match servers); App.Tests NetarenaHooksTests (the wiring), TeamArenaNetEndTests.

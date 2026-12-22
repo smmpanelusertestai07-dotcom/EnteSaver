@@ -78,6 +78,10 @@
   there): only the release mode does, for the one build Tools/build_apk.sh --live-test asks for. Nor is the text with
   that build's test accounts (LiveTestAccounts.*, BuildInfo.LiveTestAccountsResource) anywhere under Assets: the
   release mode writes it for that one build and takes it away after.
+- THE TEST-WORLD BUILD (test_world_switch_problems): the same for its define WA_TEST_WORLD (BuildInfo.TestWorldDefine,
+  Dotnet/WolfArena.TestWorldBuild.Tests, Tools/build_apk.sh --test-world), which has two switches, one for each side that
+  never sees the other: ServerConfig.TestWorld and RelayConfig.TestWorld; and the text with its world's address
+  (TestWorldAddress.*, BuildInfo.TestWorldResource: a secret) is never anywhere under Assets.
 - Packages: only from Unity (built in, or the registry https://packages.unity.com): no scopedRegistries,
   every manifest dependency a plain version (no git URL, file: path or tarball), every packages-lock.json
   entry built in or from that registry; no Unity service, analytics, cloud or AI package at any depth
@@ -86,6 +90,7 @@
 Exit code 0: all good; 1: problems (each printed as one line).
 """
 import bisect
+import collections
 import json
 import os
 import re
@@ -436,22 +441,54 @@ def release_switch_problems(root):
     return out
 
 
+# THE TWO TEST BUILDS THAT TALK TO A REAL SERVER, each with a define of its own that only BuildTools' release mode sets, for
+# the one build Tools/build_apk.sh is asked for: a define's switch (or switches) in the code, the text the build carries and
+# its own dotnet tests (one_build_problems looks at all of it).
+OneBuild = collections.namedtuple("OneBuild", "define, constant, switches, reads, tests, tests_what, asset, asset_what, build")
+
+
+def one_build_switch(name, define):
+    """The one form of a build's switch `name`: true under the define, else false."""
+    return re.compile(r"^#if %s[ \t]*\n[ \t]*public const bool %s = true;[ \t]*\n#else[ \t]*\n"
+                      r"[ \t]*public const bool %s = false;[ \t]*\n#endif[ \t]*$" % (define, name, name), re.M)
+
+
 # THE LIVE-TEST BUILD (sp-release; plan S28): ServerConfig.LiveTest is true only where the define
 # BuildInfo.LiveTestDefine is set, and only BuildTools' release mode sets it, for the one build Tools/build_apk.sh
 # --live-test asks for (WolfArena.Server.LiveTestBuild: what such a build may send to the live server).
 LIVE_TEST_DEFINE = "WA_LIVE_TEST"
-LIVE_TEST_NAME = re.compile(r"\bWA_LIVE_TEST\b")
-LIVE_TEST_SWITCH = re.compile(r"^#if WA_LIVE_TEST[ \t]*\n[ \t]*public const bool LiveTest = true;[ \t]*\n#else[ \t]*\n"
-                              r"[ \t]*public const bool LiveTest = false;[ \t]*\n#endif[ \t]*$", re.M)
 LIVE_TEST_TESTS = os.path.join("Dotnet", "WolfArena.LiveTestBuild.Tests", "WolfArena.LiveTestBuild.Tests.csproj")
 LIVE_TEST_ACCOUNTS = "LiveTestAccounts"   # BuildInfo.LiveTestAccountsResource: the live-test build's accounts (ReleaseMode)
+LIVE_TEST_BUILD = OneBuild(
+    LIVE_TEST_DEFINE, "LiveTestDefine",
+    ((SERVER_CONFIG, "ServerConfig", "LiveTest", "only the live-test build talks to the live server within LiveTestBuild's rules: "
+      "ReleaseMode"),),
+    "ServerConfig reads", LIVE_TEST_TESTS, "the live-test build's gate tests", LIVE_TEST_ACCOUNTS,
+    "the live-test build's test accounts are never in the project (the release mode writes them for that one build and takes "
+    "them away after)", "the one live-test build")
+
+# THE TEST-WORLD BUILD: ServerConfig.TestWorld and RelayConfig.TestWorld (two switches: Server and Net.Protocol never see
+# each other) are true only where the define BuildInfo.TestWorldDefine is set, for the one build Tools/build_apk.sh
+# --test-world asks for (WolfArena.Server.TestWorldBuild: a build whose servers are a private test world of ours).
+TEST_WORLD_DEFINE = "WA_TEST_WORLD"
+TEST_WORLD_TESTS = os.path.join("Dotnet", "WolfArena.TestWorldBuild.Tests", "WolfArena.TestWorldBuild.Tests.csproj")
+TEST_WORLD_ADDRESS = "TestWorldAddress"   # BuildInfo.TestWorldResource: the world's address, a secret (ReleaseMode)
+RELAY_CONFIG = os.path.join("Assets", "WolfArena", "Scripts", "Net.Protocol", "Cloud", "Cloud.Connection.cs")
+TEST_WORLD_BUILD = OneBuild(
+    TEST_WORLD_DEFINE, "TestWorldDefine",
+    ((SERVER_CONFIG, "ServerConfig", "TestWorld", "only the test-world build talks to a private test world: TestWorldBuild, ReleaseMode"),
+     (RELAY_CONFIG, "RelayConfig", "TestWorld", "the relay's side of ServerConfig.TestWorld, the same define: TestWorldBuild, ReleaseMode")),
+    "ServerConfig and RelayConfig read", TEST_WORLD_TESTS, "the test-world build's own tests", TEST_WORLD_ADDRESS,
+    "the test world's address is a secret and never in the project (the release mode writes it for the one test-world build "
+    "and takes it away after)", "the one test-world build")
 
 
-def live_test_switch_problems(root):
-    """The live-test define is ServerConfig.LiveTest's one switch and set by nothing in the project (the release mode
-    alone sets it, for the one live-test build): the same places release_switch_problems looks at for the live-writes
-    define."""
+def one_build_problems(root, build):
+    """The build's define is what its switches read, and set by nothing in the project (the release mode alone sets it, for
+    the one build): the same places release_switch_problems looks at for the live-writes define. Nor is the text the build
+    carries in the project."""
     out = []
+    named = re.compile(r"\b%s\b" % build.define)
 
     def read(rel_path):
         try:
@@ -460,62 +497,71 @@ def live_test_switch_problems(root):
         except OSError:
             return None
 
-    config = read(SERVER_CONFIG)
-    if config is not None:
-        if LIVE_TEST_SWITCH.search(config) is None or len(re.findall(r"\bLiveTest\s*=", config)) != 2:
-            out.append("%s: ServerConfig.LiveTest must be exactly `#if %s` / `public const bool LiveTest = true;` / "
-                       "`#else` / `public const bool LiveTest = false;` / `#endif` (only the live-test build talks to the "
-                       "live server within LiveTestBuild's rules: ReleaseMode)" % (SERVER_CONFIG, LIVE_TEST_DEFINE))
+    for path, holder, name, why in build.switches:
+        config = read(path)
+        if config is not None:
+            if one_build_switch(name, build.define).search(config) is None or len(re.findall(r"\b%s\s*=" % name, config)) != 2:
+                out.append("%s: %s.%s must be exactly `#if %s` / `public const bool %s = true;` / "
+                           "`#else` / `public const bool %s = false;` / `#endif` (%s)"
+                           % (path, holder, name, build.define, name, name, why))
     info = read(BUILD_INFO)
-    if info is not None and not re.search(r'\bconst\s+string\s+LiveTestDefine\s*=\s*"%s"\s*;' % LIVE_TEST_DEFINE, info):
-        out.append('%s: no `const string LiveTestDefine = "%s"` (the define ReleaseMode sets and ServerConfig reads)'
-                   % (BUILD_INFO, LIVE_TEST_DEFINE))
+    if info is not None and not re.search(r'\bconst\s+string\s+%s\s*=\s*"%s"\s*;' % (build.constant, build.define), info):
+        out.append('%s: no `const string %s = "%s"` (the define ReleaseMode sets and %s)'
+                   % (BUILD_INFO, build.constant, build.define, build.reads))
     settings = read(os.path.join("ProjectSettings", "ProjectSettings.asset"))
-    if settings is not None and LIVE_TEST_NAME.search(settings):
+    if settings is not None and named.search(settings):
         out.append("ProjectSettings/ProjectSettings.asset: holds %s (a project's defines never do: only the release mode "
-                   "sets it, for the one live-test build)" % LIVE_TEST_DEFINE)
+                   "sets it, for %s)" % (build.define, build.build))
     assets = os.path.join(root, "Assets")
     scripts = os.path.join(assets, "WolfArena", "Scripts")
     for base, dirs, files in walk(assets):
         for name in sorted(files):
             path = os.path.join(base, name)
-            if name.split(".", 1)[0] == LIVE_TEST_ACCOUNTS:
-                out.append("%s: the live-test build's test accounts are never in the project (the release mode writes them "
-                           "for that one build and takes them away after)" % os.path.relpath(path, root))
+            if name.split(".", 1)[0] == build.asset:
+                out.append("%s: %s" % (os.path.relpath(path, root), build.asset_what))
                 continue
             if not name.endswith((".rsp", ".asmdef", ".cs")):
                 continue
             with open(path, encoding="utf-8-sig", errors="replace") as f:
                 text = f.read()
-            if not LIVE_TEST_NAME.search(text):
+            if not named.search(text):
                 continue
             shown = os.path.relpath(path, root)
             if name.endswith((".rsp", ".asmdef")):
-                out.append("%s: names %s (only the release mode sets it, for the one live-test build)" % (shown, LIVE_TEST_DEFINE))
+                out.append("%s: names %s (only the release mode sets it, for %s)" % (shown, build.define, build.build))
                 continue
             for number, line in enumerate(text.split("\n"), 1):
-                if re.match(r"\s*#\s*define\s+%s\b" % LIVE_TEST_DEFINE, line):
-                    out.append("%s:%d: #define %s (only the release mode sets it, for the one live-test build)"
-                               % (shown, number, LIVE_TEST_DEFINE))
+                if re.match(r"\s*#\s*define\s+%s\b" % build.define, line):
+                    out.append("%s:%d: #define %s (only the release mode sets it, for %s)"
+                               % (shown, number, build.define, build.build))
             if os.path.commonpath([path, scripts]) == scripts and shown != BUILD_INFO:
                 # (a string literal of the code: blank_csharp keeps its quotes and offsets, blanks comments whole)
                 for literal in re.finditer(r'"[^"\n]*"', blank_csharp(text)):
-                    if LIVE_TEST_NAME.search(text[literal.start():literal.end()]):
-                        out.append('%s:%d: a string names %s: use BuildInfo.LiveTestDefine (the one place the name '
-                                   'is written)' % (shown, text.count("\n", 0, literal.start()) + 1, LIVE_TEST_DEFINE))
+                    if named.search(text[literal.start():literal.end()]):
+                        out.append('%s:%d: a string names %s: use BuildInfo.%s (the one place the name '
+                                   'is written)' % (shown, text.count("\n", 0, literal.start()) + 1, build.define, build.constant))
     dotnet = os.path.join(root, "Dotnet")
     for base, dirs, files in walk(dotnet):
         for name in sorted(files):
             path = os.path.join(base, name)
             shown = os.path.relpath(path, root)
-            if name.endswith((".csproj", ".props", ".targets", ".rsp")) and shown != LIVE_TEST_TESTS:
+            if name.endswith((".csproj", ".props", ".targets", ".rsp")) and shown != build.tests:
                 with open(path, encoding="utf-8-sig", errors="replace") as f:
-                    if LIVE_TEST_NAME.search(f.read()):
-                        out.append("%s: sets %s (only %s does: the live-test build's own tests)"
-                                   % (shown, LIVE_TEST_DEFINE, LIVE_TEST_TESTS))
-    if os.path.isdir(dotnet) and not os.path.isfile(os.path.join(root, LIVE_TEST_TESTS)):
-        out.append("%s is missing (the live-test build's gate tests, built with %s)" % (LIVE_TEST_TESTS, LIVE_TEST_DEFINE))
+                    if named.search(f.read()):
+                        out.append("%s: sets %s (only %s does: %s)" % (shown, build.define, build.tests, build.tests_what))
+    if os.path.isdir(dotnet) and not os.path.isfile(os.path.join(root, build.tests)):
+        out.append("%s is missing (%s, built with %s)" % (build.tests, build.tests_what, build.define))
     return out
+
+
+def live_test_switch_problems(root):
+    """The live-test build's define, its one switch ServerConfig.LiveTest and its test accounts."""
+    return one_build_problems(root, LIVE_TEST_BUILD)
+
+
+def test_world_switch_problems(root):
+    """The test-world build's define, its two switches (the server's and the relay's) and its world's address."""
+    return one_build_problems(root, TEST_WORLD_BUILD)
 
 
 def shipped_versions(text, field):
@@ -1192,7 +1238,7 @@ def main():
     for line in release_keys_problems(ROOT):
         problem(line)
     for check in (json_types_problems, manifest_value_problems, url_problems, hardening_problems, release_switch_problems,
-                  live_test_switch_problems):
+                  live_test_switch_problems, test_world_switch_problems):
         for line in check(ROOT):
             problem(line)
     for line in godot_version_problems(ROOT) + release_table_problems(ROOT):

@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game;
+using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -17,7 +18,9 @@ namespace WolfArena.UI
     /// once. With the session gone a tap sends the fresh challenge itself (the old guest first waits GUEST_GRACE_MS for the
     /// host's). DUO / SQUAD between two phones works alike with the other phone's player (PLAY AGAIN TOGETHER after a co-op
     /// match, REMATCH after one against them; the fresh invite is a team invite of the same size and coop). After a forfeit
-    /// REMATCH is off. New in Unity (REPORT A PLAYER, no Godot source: OWNER CHANGE 15 Dec): REPORT, a small dark button left
+    /// REMATCH is off. A 1 vs 1 on the match server works the same with Server, the match's talk room as its session
+    /// (Game/Online/OnlineRematch.cs), and the challenge's match is made on the match server (RematchLobby.cs) where Godot's began
+    /// in the challenge's own session (_on_session). New in Unity (REPORT A PLAYER, no Godot source: OWNER CHANGE 15 Dec): REPORT, a small dark button left
     /// of ADD FRIEND's place, for the other real player (friends and blocked players too), opens the REPORT sheet.
     /// </summary>
     public sealed partial class ResultsScreen
@@ -32,9 +35,21 @@ namespace WolfArena.UI
         UiButton rematch, friend, reportButton;
         long reportT;
         Label status;
-        bool want, theyWant, theyTake = true, starting, loading;
-        long inviteMs, awaitMs, greyAtMs;
+        bool want, theyWant, theyTake = true, starting, loading, rematchOver;
+        long inviteMs, awaitMs, greyAtMs, blockLookMs;
         Cloud subscribed;
+        IMatchRematch serverMatch;      // Server, once Setup found that a rematch can be asked for over it
+        RematchLobby serverLobby;       // ... and where its match is made
+
+        /// <summary>The match's side of a match on the match server, which has no Arena behind it (App's OnlineScreens; set before Setup):
+        /// REMATCH is asked over it when it can be (IServerRematch.CanAsk), else the screen has PLAY AGAIN (TakeServerRematch).</summary>
+        public IServerRematch Server;
+
+        /// <summary>The search side such a match's rematch is made by (the app's; a test's own goes here before Setup).</summary>
+        public Func<LobbyOnline> SearchSide = () => RoomTickets.Online;
+
+        /// <summary>The way into the rematch's match once its seat is there (App's OnlineScreens: out of the old match, then LoadMatch).</summary>
+        public Action StartRematch;
 
         static Cloud Cl() => Services.TryGet<Cloud>(out var c) ? c : null;
 
@@ -44,7 +59,7 @@ namespace WolfArena.UI
         string What => CoopAgain ? "THE NEXT MATCH" : "THE REMATCH";
         string Wants => CoopAgain ? "WANTS TO PLAY AGAIN" : "WANTS A REMATCH";
         string PeerName => GStr.ToUpper(peerName);
-        IMatchRematch Match => arena?.Rematch;
+        IMatchRematch Match => serverMatch ?? arena?.Rematch;
         GDict WantedTeam => teamAgain ? againTeam : new GDict();
 
         public bool Loading => loading;
@@ -192,13 +207,14 @@ namespace WolfArena.UI
 
         void OnRematch()
         {
-            if (starting || rematch.Disabled) return;
+            if (starting || rematch.Disabled || rematchOver) return;
             var cl = Cl();
             if (cl != null && cl.HasInvite() && ResultsRules.IsRematchInvite(cl.InviteFrom(), peerId, WantedTeam))
             {
                 TakeChallenge();           // their fresh challenge is here already: this tap takes it
                 return;
             }
+            if (Blocked()) return;
             want = true;
             if (teamAgain && cl != null)
                 cl.PlayAgain = new GDict { { "id", peerId }, { "size", GV.Int(againTeam.Get("size", 0L)) }, { "coop", GV.Truthy(againTeam.Get("coop", false)) } };
@@ -289,8 +305,13 @@ namespace WolfArena.UI
                 return;
             }
             if (cl.WaitingFor() != "" && GV.Str(cl.Opponent.Get("id", "")) == peerId) return;     // (already sent)
-            if (!cl.Peers.Has(peerId)) GiveUp(PeerName + " IS NOT ONLINE NOW");
-            else if (!(teamAgain ? cl.TeamInvite(peerId, GV.Int(againTeam.Get("size", 0L)), GV.Truthy(againTeam.Get("coop", false))) : cl.Invite(peerId)))
+            if (!cl.Peers.Has(peerId))
+            {
+                GiveUp(PeerName + " IS NOT ONLINE NOW");
+                return;
+            }
+            serverLobby?.Open();
+            if (!(teamAgain ? cl.TeamInvite(peerId, GV.Int(againTeam.Get("size", 0L)), GV.Truthy(againTeam.Get("coop", false))) : cl.Invite(peerId)))
                 GiveUp("COULD NOT SEND THE CHALLENGE: TAP " + Caption + " AGAIN");
             else Say(Word + ": WAITING FOR " + PeerName + "...", UiKit.ACCENT);
         }
@@ -302,6 +323,7 @@ namespace WolfArena.UI
             inviteMs = 0;
             awaitMs = 0;
             Match?.LeaveSession();
+            serverLobby?.Open();
             Cl()?.Answer(true);
             SetRematch("STARTING", false);
             Say("STARTING " + What + "...", UiKit.ACCENT);
@@ -313,8 +335,48 @@ namespace WolfArena.UI
             want = false;
             inviteMs = 0;
             awaitMs = 0;
+            serverLobby?.Close();
             Say(why, UiKit.BAD);               // (Cloud.PlayAgain stays: their next invite still comes here)
             SetRematch(Caption, true);
+        }
+
+        /// <summary>The other player was blocked here since (the REPORT sheet over these results: new in Unity, as REPORT is): no rematch with
+        /// him, whatever was under way (his challenge taken here is given back, as on the way out). True when he is.</summary>
+        bool Blocked()
+        {
+            if (game == null || !game.IsBlocked(peerId)) return false;
+            bool taken = starting && serverMatch != null;
+            starting = false;
+            inviteMs = 0;
+            awaitMs = 0;
+            StopWanting();
+            serverLobby?.Close();
+            if (taken) Cl()?.RefuseChallengeCode();
+            Say("");
+            SetRematch(Caption, false);
+            return true;
+        }
+
+        /// <summary>The rematch's match on the match server is there for both (RematchLobby: this phone's seat came, as _on_session's session
+        /// was up): it loads.</summary>
+        public void LoadRematch()
+        {
+            if (loading) return;
+            starting = true;
+            loading = true;
+            inviteMs = 0;
+            awaitMs = 0;
+            if (game != null) game.Online = true;
+            SetRematch("LOADING", false);
+            if (friend != null) friend.Disabled = true;
+            Say("LOADING " + What + "...", UiKit.ACCENT);
+            (StartRematch ?? LoadMatch)();
+        }
+
+        /// <summary>The rematch's match on the match server did not start (RematchLobby): `gone`, the other phone never came to it.</summary>
+        public void RematchFailed(bool gone)
+        {
+            if (starting && !loading) GiveUp(gone ? "COULD NOT REACH " + PeerName : "COULD NOT START " + What);
         }
 
         void StopWanting()
@@ -409,7 +471,7 @@ namespace WolfArena.UI
         /// <summary>The match's session ended: the other player went back to the lobby. One that wanted the rematch gets a fresh challenge there.</summary>
         void OnSessionEnded(string reason)
         {
-            if (want && !starting && !loading) ChallengeNow();
+            if (want && !starting && !loading && !Blocked()) ChallengeNow();
         }
 
         void OnAddFriend()
@@ -426,6 +488,7 @@ namespace WolfArena.UI
 
         void StepRematch()
         {
+            if (rematchOver) return;
             long now = UiTime.TicksMs;
             if (greyAtMs > 0 && now >= greyAtMs)
             {
@@ -448,14 +511,37 @@ namespace WolfArena.UI
                 awaitMs = 0;
                 if (!loading) GiveUp("NO CHALLENGE CAME FROM " + PeerName);       // (a team match's play-again stops here too)
             }
+            if (starting && !loading && now >= blockLookMs)
+            {
+                blockLookMs = now + 1000;      // (blocked while a challenge is on its way: the Cloud took it back, no answer comes)
+                if (Blocked()) return;
+            }
+            serverLobby?.Process();
         }
 
-        /// <summary>_exit_tree: leaving (LOBBY, back) declines the old opponent's challenge waiting here, calls off the fresh challenge or
-        /// team invite this screen sent and nobody took yet, and Cloud no longer takes a team invite for this screen.</summary>
         void ExitTree()
         {
             hero?.Dispose();
             hero = null;
+            LeaveRematch();
+        }
+
+        /// <summary>LOBBY and Android back: the rematch's part of the screen leaves first, as Godot's left the tree before its match's session
+        /// ended (_exit_tree; the scene goes a moment later here): a rematch asked for sends no challenge on the way out.</summary>
+        void ToLobby()
+        {
+            LeaveRematch();
+            GoLobby();
+        }
+
+        /// <summary>_exit_tree: leaving (LOBBY, back) declines the old opponent's challenge waiting here, calls off the fresh challenge or
+        /// team invite this screen sent and nobody took yet, and Cloud no longer takes a team invite for this screen. Unity only: a
+        /// challenge taken here whose match is not there yet is given back (the match server's room takes longer than Godot's session
+        /// did): the one who sent it hears it at once, and this player's lobby is not pulled into a match he left.</summary>
+        void LeaveRematch()
+        {
+            if (rematchOver) return;
+            rematchOver = true;
             var cl = subscribed ?? Cl();
             if (subscribed != null)
             {
@@ -470,9 +556,11 @@ namespace WolfArena.UI
             if (Match != null) Match.RematchAsked -= OnTheyWant;
             if (!(online || teamAgain) || cl == null) return;
             ForgetPlayAgain();
+            serverLobby?.Close();              // (a rematch that loads has its seat already: only the search side lets these results go)
             if (loading) return;
             if (cl.HasInvite() && GV.Str(cl.InviteFrom().Get("id", "")) == peerId) cl.Answer(false);
             if (starting && !cl.InSession && cl.WaitingForId() == peerId && peerId != "") cl.CancelInvite();
+            if (starting && serverMatch != null) cl.RefuseChallengeCode();     // (nothing unless a challenge taken here waits for its room)
         }
 
         // [sp-e2e] TakeServerRematch took PLAY AGAIN: StartMatch, never the lobby's pairing of a match over a session
@@ -480,15 +568,18 @@ namespace WolfArena.UI
 
         /// <summary>netarena: a match on the match server, with no Arena behind it (so no arena.Rematch): `server`'s PLAY AGAIN on a new ticket.
         /// After Setup: StartMatch leaves the old room (IMatchRematch.LeaveSession), then `playAgain` (the next match's search); PLAY AGAIN (PLAY
-        /// AGAIN TOGETHER for a group, `together`) goes in its place when the screen made none (a DUO / SQUAD's online band has none without the
-        /// other phone's player). The online band of a 1 vs 1 against a known player id (online) or of a team match between two phones
-        /// (teamAgain) goes first: its REMATCH asks the other phone over a session the server match does not have, so only its ADD FRIEND
-        /// stays (with the status line it answers on), and PLAY AGAIN takes REMATCH's place.</summary>
+        /// AGAIN TOGETHER for a group, `together`: not after a forfeit, a player who LEFT or a match that ended, as team_again_offered has it) goes
+        /// in its place when the screen made none (a DUO / SQUAD's online band has none without the other phone's player). A 1 vs 1 whose
+        /// rematch is asked over Server keeps its band: REMATCH in PLAY AGAIN's place (results_screen.gd _build_online). Any other online band (a
+        /// 1 vs 1 against a known player id with nobody to ask, a team match between two phones: teamAgain) goes first: its REMATCH asks over
+        /// a session the server match does not have, so only its ADD FRIEND stays (with the status line it answers on), and PLAY AGAIN
+        /// takes REMATCH's place.</summary>
         public void TakeServerRematch(IMatchRematch server, bool together, Action playAgain)
         {
             if (!built || server == null || playAgain == null) return;
             StartMatch = () => { server.LeaveSession(); playAgain(); };
             serverAgain = true;                 // [sp-e2e] PLAY AGAIN is the server's even after the lobby's online load
+            if (online && serverMatch != null) return;
             if (online || teamAgain)
             {
                 if (subscribed != null)
@@ -514,7 +605,7 @@ namespace WolfArena.UI
                 online = false;
                 teamAgain = false;
             }
-            if (again != null || roomMatch) return;
+            if (again != null || roomMatch || (together && !ResultsRules.AllStayed(result))) return;
             var ag = UiKit.HeroButton(together ? "PLAY AGAIN TOGETHER" : "PLAY AGAIN", together ? 22 : 30, new Vector2(0f, 46f));
             ag.name = together ? "PlayAgainTogether" : "PlayAgain";
             Place(ag, together ? 0.56f : 0.661f, 0.819f);

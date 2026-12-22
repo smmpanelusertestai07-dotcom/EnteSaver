@@ -45,6 +45,7 @@ using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
 using WolfArena.Core;
+using WolfArena.Server;
 
 namespace WolfArena.Net
 {
@@ -53,6 +54,10 @@ namespace WolfArena.Net
     {
         /// <summary>Godot's Error codes this class answers.</summary>
         public const int OK = 0, FAILED = 1, ERR_OUT_OF_MEMORY = 6, ERR_ALREADY_IN_USE = 22, ERR_INVALID_PARAMETER = 31;
+
+        /// <summary>Godot's ERR_UNAUTHORIZED: what a test-world build's socket answers for an address that is not its own
+        /// world's (ServerConfig.MayOpen; the port's own: the relay's and the match's links both go through here).</summary>
+        public const int ERR_UNAUTHORIZED = 4;
 
         /// <summary>RFC 6455's "message too big": the close a message longer than InboundBufferSize gets.</summary>
         public const int CLOSE_MESSAGE_TOO_BIG = 1009;
@@ -78,6 +83,8 @@ namespace WolfArena.Net
         {
             if (string.IsNullOrEmpty(url))
                 return ERR_INVALID_PARAMETER;
+            if (!ServerConfig.MayOpen(url))
+                return ERR_UNAUTHORIZED;
             if (state != WsState.Closed && state != WsState.Closing)
                 return ERR_ALREADY_IN_USE;
             if (ParseUrl(url, out string scheme, out string host, out int port, out string path) != OK)

@@ -216,6 +216,108 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.SendMatchCode("room", Code), Is.False, "out of the room");
         }
 
+        // ---------------------------------------------------------------- who the START is for
+
+        /// C's phone comes online and asks for a place in A's room.
+        static MemRelay.Phone Late(MemRelay r, MemRelay.Phone a)
+        {
+            MemRelay.Phone c = r.Add("C", 3, "THIRDC");
+            c.C.StartLobby();
+            c.Ws.State = WsState.Open;
+            r.Until(() => c.C.Connected, 0.016, 60);
+            r.Run(0.3);
+            c.C.JoinRoom(a.C.RoomCode, Pin);
+            return c;
+        }
+
+        [Test]
+        public void APlayerWhoComesAfterTheStart_IsNotInItsMatch()
+        {
+            // _on_gjoin while session_multi: the match is the players' START was for, and waits for those alone
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, _) = Room(2);
+            Start(r, a, b);
+            MemRelay.Phone c = Late(r, a);
+            r.Run(3.0);
+            Assert.That(Members(a), Is.EqualTo(2), "the room as START had it");
+            Assert.That(Seated(c), Is.False);
+            Assert.That(a.C.SendMatchCode("room", Code), Is.True);
+            r.Run(0.3);
+            Assert.That(heard, Is.EqualTo(new[] { (b.C, "room", Code, "HOSTA") }), "the code is not for the one who came late");
+
+            // that START did not go: its place in the room is there now, and the next START is for it too
+            a.C.Group["status"] = "idle";
+            a.C.SendGroupRoster();
+            r.Until(() => Seated(c) && Members(a) == 3, 0.016, 200);
+            Start(r, a, c);
+            Assert.That(a.C.SendMatchCode("room", "135792"), Is.True);
+            r.Run(0.3);
+            Assert.That(heard, Does.Contain((c.C, "room", "135792", "HOSTA")));
+        }
+
+        [Test]
+        public void APlayerWhoComesAfterTheStart_ReadsThatTheRoomClosed()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, _) = Room(2);
+            string id = a.C.RoomCode;
+            Start(r, a, b);
+            MemRelay.Phone c = Late(r, a);
+            r.Run(1.5);
+            a.C.RoomKeep();
+            a.C.CloseRoom();                    // (the host's seat came: LobbyOnline.OnRoomFound)
+            r.Until(() => c.C.RoomNotice != "", 0.016, 200);
+            Assert.That(c.C.RoomNotice, Is.EqualTo("THE HOST CLOSED ROOM " + id), "at once: no match of its own is on the way");
+            Assert.That(c.C.HeldRoomNotice(), Is.EqualTo(""));
+        }
+
+        [Test]
+        public void ASoloRoomsPlayerStillOnItsWayInAsStartGoes_IsLetIn()
+        {
+            // SOLO's START needs its player's ask alone (room_guest), a moment before that player is in the room's group
+            var r = new MemRelay();
+            MemRelay.Phone a = r.Add("A", 1, "HOSTA");
+            MemRelay.Phone b = r.Add("B", 2, "JOINB");
+            r.Online();
+            b.C.JoinRoom(a.C.OpenRoom(Pin, new GDict(), "", 1, false), Pin);
+            r.Until(() => a.C.RoomStartWhy() == "", 0.016, 600);
+            Assert.That(Members(a), Is.EqualTo(1), "its ask came, not yet its place");
+            Assert.That(a.C.RoomStartWith(() => ""), Is.EqualTo(""));
+            r.Until(() => Seated(b) && Members(a) == 2, 0.016, 200);
+            Assert.That(a.C.SendMatchCode("room", Code), Is.True);
+            r.Run(0.3);
+            Assert.That(heard, Is.EqualTo(new[] { (b.C, "room", Code, "HOSTA") }));
+        }
+
+        [Test]
+        public void ThePlacesStayAsStartHadThem()
+        {
+            // the match's sides are those of the START (_group_launch's roster); a CHANGE PLACE? answered a moment later is not in it
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, _) = Room(2);
+            Assert.That(SideOf(a, b) + ", " + SideOf(b, b), Is.EqualTo("1, 1"));
+            Assert.That(b.C.RoomTake(0, 1), Is.True, "asked before the START reached this phone");
+            Assert.That(a.C.RoomStartWith(() => ""), Is.EqualTo(""));
+            r.Until(() => b.C.RoomStartedCode() != "", 0.016, 200);
+            r.Run(0.3);
+            Assert.That(SideOf(a, b) + ", " + SideOf(b, b), Is.EqualTo("1, 1"), "on its side of the START");
+            Assert.That(b.C.RoomTake(0, 1), Is.False, "and once it knows of the START it asks no more");
+            Assert.That(a.C.RoomTake(1, 1), Is.False, "nor does the host move");
+            Assert.That(SideOf(a, a) + ", " + SideOf(b, a), Is.EqualTo("0, 0"));
+
+            a.C.Group["status"] = "idle";       // (that START did not go)
+            a.C.SendGroupRoster();
+            r.Until(() => Status(b) == "idle", 0.016, 200);
+            Assert.That(b.C.RoomTake(0, 1), Is.True);
+            r.Until(() => SideOf(a, b) == 0 && SideOf(b, b) == 0, 0.016, 200);
+        }
+
+        /// The side `who` has in its room as `at`'s phone shows it (-1 none).
+        static long SideOf(MemRelay.Phone at, MemRelay.Phone who)
+        {
+            foreach (object o in (List<object>)at.C.Group["members"])
+                if (o is GDict m && GV.Str(m.Get("id", "")) == who.Id)
+                    return GV.Int(m.Get("team", -1L));
+            return -1;
+        }
+
         // ---------------------------------------------------------------- the room's end once it started
 
         [Test]

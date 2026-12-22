@@ -108,6 +108,26 @@ namespace WolfArena.UI.Tests
             Assert.That(Px(s.style.left) == 0f && Px(s.style.right) == 0f && Px(s[0].style.left) == 0f, Is.True, "no cutout: no offsets");
         }
 
+        /// PLAY AGAIN's match card is over the whole screen (the live game's is a CanvasLayer of the scene), the strips beside the cutout
+        /// too, and stays so when the phone is turned round while it is up.
+        [Test]
+        public void TheMatchCardReachesUnderTheCutoutAsWell()
+        {
+            var s = Shown(Result(true));
+            UiKit.MarginsForTest = new Vector2(64f, 12f);
+            s.ApplyCutout();
+            s.PlayAgainButton.EmitPressed();
+            VisualElement card = s.Find("MatchLoading");
+            Assert.That(card, Is.Not.Null);
+            Assert.That(Px(card.style.left), Is.EqualTo(-64f));
+            Assert.That(Px(card.style.right), Is.EqualTo(-12f));
+            UiKit.MarginsForTest = new Vector2(12f, 64f);
+            s.ApplyCutout();
+            Assert.That(Px(card.style.left), Is.EqualTo(-12f));
+            Assert.That(Px(card.style.right), Is.EqualTo(-64f));
+            Assert.That(Px(s[0].style.left), Is.EqualTo(-12f), "the shades as before");
+        }
+
         [Test]
         public void AScreenNotShownIsLeftAsItIs()
         {

@@ -73,9 +73,12 @@ namespace WolfArena.App
         void VibrateOneShot(long ms, int amplitude);
         /// vibrator.vibrate(ms) (before Android 8); a missing VIBRATE permission throws SecurityException.
         void VibrateLegacy(long ms);
-        /// The display's getRefreshRate(): activity.getWindowManager().getDefaultDisplay(), else (Android 11+)
-        /// context.getDisplay(); null when there is no display.
+        /// The display's getRefreshRate(), the rate it runs at now: activity.getWindowManager().getDefaultDisplay(), else
+        /// (Android 11+) context.getDisplay(); null when there is no display.
         double? DisplayRefreshRate();
+        /// The fastest of the same display's getSupportedRefreshRates() (its rates without another resolution); null when
+        /// there is no display or it tells none.
+        double? DisplayTopRate();
 
         // ---------------------------------------------------------------- Unity and the desktop
         /// Linux: /etc/machine-id's first line that is not empty after strip_edges(), "" when it cannot be read.
@@ -100,7 +103,7 @@ namespace WolfArena.App
         void ShareText(string text, string title);
     }
 
-    public sealed class Platform : IPlatform, IShareSheet
+    public sealed class Platform : IPlatform, IShareSheet, IScreenRateNow
     {
         /// net_voice.gd MIC_PERMISSION.
         public const string MIC_PERMISSION = "android.permission.RECORD_AUDIO";
@@ -411,10 +414,35 @@ namespace WolfArena.App
             }
         }
 
-        /// DisplayServer.screen_get_refresh_rate(). On a phone GodotIO.getScreenRefreshRate: the display's
-        /// getRefreshRate() (SCREEN_REFRESH_RATE_FALLBACK, -1, when there is no display or the call fails); on a desktop
-        /// the screen's rate (-1 when Unity cannot tell, as Godot where its display server cannot).
+        /// DisplayServer.screen_get_refresh_rate(), for the frame rates the settings offer. DIFFERENT FROM GODOT on a phone,
+        /// whose GodotIO.getScreenRefreshRate is the rate of now (ScreenRateNow): Godot's game asks the screen for nothing,
+        /// so there that is the screen's own. Here Android's frame pacing asks for a screen that fits the game's frame rate:
+        /// at 60 FPS a 120 Hz phone goes to 60 Hz, and the settings would offer no 90 and 120 any more. So it is the fastest
+        /// rate the display has (or the one of now, where it tells no others).
         public float ScreenRefreshRate
+        {
+            get
+            {
+                float now = ScreenRateNow;
+                if (!OnAndroid)
+                    return now;
+                double top;
+                try
+                {
+                    top = os.DisplayTopRate() ?? SCREEN_REFRESH_RATE_FALLBACK;
+                }
+                catch (Exception)
+                {
+                    top = SCREEN_REFRESH_RATE_FALLBACK;
+                }
+                return Math.Max(Rate(top), now);
+            }
+        }
+
+        /// The rate the screen runs at now. On a phone GodotIO.getScreenRefreshRate: the display's getRefreshRate()
+        /// (SCREEN_REFRESH_RATE_FALLBACK, -1, when there is no display or the call fails); on a desktop the screen's rate
+        /// (-1 when Unity cannot tell, as Godot where its display server cannot).
+        public float ScreenRateNow
         {
             get
             {
@@ -427,9 +455,12 @@ namespace WolfArena.App
                 {
                     hz = SCREEN_REFRESH_RATE_FALLBACK;
                 }
-                return hz > 0.0 && !double.IsNaN(hz) && !double.IsInfinity(hz) ? (float)hz : SCREEN_REFRESH_RATE_FALLBACK;
+                return Rate(hz);
             }
         }
+
+        static float Rate(double hz) =>
+            hz > 0.0 && !double.IsNaN(hz) && !double.IsInfinity(hz) ? (float)hz : SCREEN_REFRESH_RATE_FALLBACK;
 
         /// DisplayServer.get_display_safe_area() as insets: left, top, right, bottom in screen pixels (the sides a
         /// camera cutout covers; ui.gd safe_margins). GodotIO.getDisplaySafeArea in immersive mode (export_presets.cfg

@@ -394,8 +394,14 @@ namespace WolfArena.Server
         /// `env` says; any other run's is `env` (its LW_SERVER_URL), else DEAD_BASE_URL; without one trailing "/".
         public static string BaseUrlFor(bool exported, string env) => ServerConfig.BaseUrlFrom(env, exported);
 
-        /// The path part of the base URL ("" for a bare host): it starts every signed path.
-        public static string BasePath() => ServerConfig.BasePath(BaseUrl());
+        /// The path part of the base URL ("" for a bare host): it starts every signed path. In a test-world build "": its
+        /// world's front takes the gate off the path before the server sees the call (TestWorldBuild), so the phone signs
+        /// the path from /v1 on.
+        public static string BasePath()
+        {
+            bool world = ServerConfig.TestWorld;
+            return world ? "" : ServerConfig.BasePath(BaseUrl());
+        }
 
         /// The text a request's signature covers (LF line ends, no LF at the end).
         public static string SignedText(string method, string path, long ts, string body) => Wa1.SignedText(method, path, ts, body);

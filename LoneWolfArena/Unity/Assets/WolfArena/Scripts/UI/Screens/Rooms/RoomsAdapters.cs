@@ -100,6 +100,7 @@ namespace WolfArena.UI
         /// <summary>The relay is up and its room operations are there.</summary>
         public bool Online => cloud.Status == "online" && ops != null && ops.OpenRoom != null;
         public string OfflineLine => cloud.OfflineLine();
+        public string WaitingFor() => cloud.WaitingFor();
         public string MyId => cloud.MyId;
         public long RoomsListenMs => listenMs;
 
@@ -149,13 +150,14 @@ namespace WolfArena.UI
         public string GroupLeader() => GV.Str(cloud.Group.Get("leader", ""));
         public string GroupRoom() => GV.Str(cloud.Group.Get("room", ""));
 
+        /// <summary>cloud.gd group_members (the host first, then in join order), not the group's own list: only it says who the
+        /// host is ("leader") and which row is this phone's ("me"), and gives the own row its picture, banner and level.</summary>
         public List<GDict> Members()
         {
             var list = new List<GDict>();
-            if (cloud.Group.Get("members") is List<object> m)
-                foreach (object o in m)
-                    if (o is GDict d)
-                        list.Add(d);
+            foreach (object o in cloud.GroupMembers())
+                if (o is GDict d)
+                    list.Add(d);
             return list;
         }
 

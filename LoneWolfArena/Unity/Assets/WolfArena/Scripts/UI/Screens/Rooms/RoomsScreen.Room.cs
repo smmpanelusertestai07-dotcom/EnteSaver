@@ -1,32 +1,48 @@
-// The room's own page (the "room" page while this phone hosts a room or sits in one), ported from scripts/room_page.gd: the room's
-// name as the title and X (asked first: CLOSE THIS ROOM? / LEAVE THIS ROOM?); the INFO column (ID with COPY, the arena, the MODE
-// line with its padlock, PUBLIC / PRIVATE, the rule table); the PLAYERS panel (n / max, ONE status line from RoomTexts.Status:
-// the rule that also enables START, the join state, the seats of the SlotPanel); a PAID room's ENTRY chip (PRIZE UP TO and ENTRY,
-// PAID or TAP TO PAY) and the host's INVITE ALL ONLINE; START of the host (dimmed with the status line when it cannot go; a tap
-// on it says why) or the status in START's place for a player. Chat, voice and the friends' cards are the social lane's: not here.
-// New in Unity (REPORT A PLAYER, no Godot source: OWNER CHANGE 15 Dec): a tap on another player's seat opens their menu (PlayerMenu:
-// REPORT for everyone, KICK for the host) where the Godot page asked KICK at once. A join that ended has its own "room" page
-// (lobby_friends.gd _build_room_tab: BuildJoinEnded).
-// Node names: RoomHead, RoomId, RoomCopyId, RoomArena, RoomMode, RoomClass, RoomRuleTable, RoomPlayers, RoomCount, RoomStatus, RoomNote,
-// SlotPanel (its own names), RoomPaid, RoomInviteAll, RoomFeeWhen, RoomStart (RoomStartWhy), RoomWait; PlayerMenu (SeatReport,
-// SeatKick, ConfirmCancel); a join that ended: JoinState, JoinBack, JoinRetry.
+// The room's own page (the "room" page while this phone hosts a room or sits in one), ported from scripts/room_page.gd, in its places
+// (its numbers below; the page's own top bar over them): this phone's banner strip at the top left, the room's name as the title and X
+// (asked first: CLOSE THIS ROOM? / LEAVE THIS ROOM?); the INFO panel (ID with its COPY mark, the arena's picture, the MODE line with a
+// padlock when the room has a password, PUBLIC / PRIVATE, the rule table: four values, a chevron unfolds the rest over what is below)
+// and the room's chat box under it (RoomsScreen.Chat.cs); the PLAYERS panel (n / max, ONE status line from RoomTexts.Status: the rule
+// that also enables START, one line under it: RoomNote, or the page's passing note, the seats of the SlotPanel) and the speaker and the
+// mic at the left under it (RoomsScreen.Voice.cs); INVITE above START, the host's START in the bottom right corner (dimmed when it
+// cannot go: a tap on it then says why) or the status in START's place for a player; a PAID room's ENTRY chip (PRIZE UP TO and ENTRY,
+// PAID or TAP TO PAY) in the top bar and the host's INVITE ALL ONLINE. A tap on another player's seat opens their card (PlayerMenu,
+// room_page.gd card): their banner, PROFILE, ADD FRIEND, MUTE and the host's KICK; new in Unity (REPORT A PLAYER, no Godot source: OWNER
+// CHANGE 15 Dec) REPORT under them. A join that ended has its own "room" page (lobby_friends.gd _build_room_tab: BuildJoinEnded).
+// Node names: RoomHead (RoomMe), RoomInfo, RoomId, RoomCopyId, RoomShare, RoomArena, RoomMode (RoomModeLock), RoomClass, RoomRuleTable,
+// RoomRulesMore, RoomRulesAll, RoomPlayers, RoomCount, RoomStatus, RoomNote, SlotPanel (its own names), RoomInvite, RoomStart,
+// RoomStartWhy, RoomWait, RoomPaid, RoomInviteAll, RoomFeeWhen; PlayerMenu (RoomPlayerCard, CardProfile, CardAddFriend, CardMute,
+// SeatKick, SeatReport, ConfirmCancel); a join that ended: JoinState, JoinBack, JoinRetry.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
+using WolfArena.Save;
 using WolfArena.Server;
 
 namespace WolfArena.UI
 {
     public sealed partial class RoomsScreen
     {
+        const float INFO_W = 0.35f;              // the INFO column's share of the page's width
+        const float TOP = 72f;                   // the panels start under the top bar
+        const float INFO_BOTTOM = 502f;          // the INFO panel's foot; the chat box below it
+        const float PLAYERS_BOTTOM = 562f;       // the PLAYERS panel's foot; INVITE and START below it
+        const float PAGE_BOTTOM = 712f;          // the chat box's foot (and the unfolded rules')
+        const float PIC_H = 176f;                // the arena's picture (the list rows' thumbnail, larger)
+        const int RULES_FOLDED = 4;              // the values the folded rule table shows
+        static readonly Color DIM_START = new Color(0.44f, 0.34f, 0.03f);          // START dimmed: dark yellow
+        static readonly Color PANEL_BG = new Color(0.07f, 0.06f, 0.075f, 0.86f);
+
         // The parts of the room's page now on screen (null: not built; a host's page has no rWait, a player's no rStart or
         // rFeeWhen). ForgetRoomPage lets them go whenever a page is shown, so a refresh never reaches a page built before.
         Label rCount, rStatus, rNote, rWait, rFeeWhen;
-        UiButton rStart, rInviteAll, rPaid;
+        UiButton rStart, rStartWhy, rInvite, rInviteAll, rPaid;
+        VisualElement rRulesAll;        // the unfolded rules (null: folded)
         SlotPanel rSeats;
         Label rPaidPrize, rPaidEntry, rPaidState;
         bool rStarting;
@@ -53,10 +69,13 @@ namespace WolfArena.UI
             rDrawn = "";
             joinEnded = false;
             rCount = rStatus = rNote = rWait = rFeeWhen = null;
-            rStart = rInviteAll = rPaid = null;
+            rStart = rStartWhy = rInvite = rInviteAll = rPaid = null;
+            rRulesAll = null;
             rSeats = null;
             rPaidPrize = rPaidEntry = rPaidState = null;
             rSig = "";
+            ForgetChat();
+            CloseVoicePopup();
         }
 
         /// <summary>RoomRules of the room this phone is in (the hosted room's, else the joined room's).</summary>
@@ -142,12 +161,9 @@ namespace WolfArena.UI
             joinEnded = true;
             string join = link.JoinState ?? "";
             string code = link.JoiningCode();
-            var col = VBox(10);
-            UiKit.FullRect(col);
-            body.Add(col);
-            UiBox head = UiKit.Section("YOUR ROOM", 21);
-            head.AddChild(UiKit.HelpButton(RoomTexts.CREATE_HELP));
-            col.AddChild(head);
+            UiBox col = PageColumn(false, out _);
+            col.AddChild(SectionHead("JoinHead", "YOUR ROOM"));
+            PlaceNote(col, 20);
             Label st = UiKit.Label(RoomTexts.JoinStateText(join, code, false, false), 24, UiKit.TEXT, "heavy");
             st.name = "JoinState";
             col.AddChild(st);
@@ -180,21 +196,61 @@ namespace WolfArena.UI
             bool host = link.RoomCode != "";
             GDict rules = RoomRulesNow;
             long size = PageSize(host);
-            var root = new VisualElement { name = "RoomPageRoot" };
+            var root = new VisualElement { name = "RoomPageRoot", pickingMode = PickingMode.Ignore };
             UiKit.FullRect(root);
             body.Add(root);
-            // INFO column (left)
-            var info = VBox(8);
-            info.name = "RoomInfo";
-            UiKit.Anchor(info, 0f, 0f, 0.35f, 0f, 0f, 0f, -10f, 0f);
-            info.style.bottom = 70f;
+            OwnStrip(root, "RoomHead", "RoomMe");
+            InfoPanel(root, host, rules, size);
+            ChatBox(root);
+            PlayersPanel(root);
+            ActionRow(root, host);
+            PaidParts(root, host);
+            rBuiltAs = host ? "host" : "player";
+            rDrawn = RoomDrawnNow();
+            RefreshRoomPage();
+        }
+
+        /// <summary>room_page.gd own_strip: this phone's banner strip in a page's top bar, at its left (`headName`: its place, `meName`: the
+        /// strip); nothing in it where no game runs (tests of a page alone).</summary>
+        void OwnStrip(VisualElement parent, string headName, string meName)
+        {
+            var head = new VisualElement { name = headName, pickingMode = PickingMode.Ignore };
+            UiKit.Anchor(head, 0f, 0f, 0f, 0f, 8f, 6f, 348f, 66f);
+            parent.Add(head);
+            GameState game = env.Social?.Invoke()?.Game ?? (Services.TryGet(out GameState g) ? g : null);
+            if (game == null)
+                return;
+            PlayerBanner me = PlayerBanner.Make(PlayerBanner.Mine(game), 340f, 60f, game);
+            me.name = meName;
+            head.Add(me);
+        }
+
+        /// <summary>room_page.gd _panel: a dark panel with a thin light edge and a short yellow bar on its top edge.</summary>
+        static VisualElement PagePanel(string nodeName, Color bg)
+        {
+            var p = new UiPanelBox { name = nodeName, pickingMode = PickingMode.Ignore, Panel = UiKit.Box(bg, 0, 1, new Color(1f, 1f, 1f, 0.08f), 0f) };
+            var bar = new UiColorRect { name = "PanelBar", Color = UiKit.ACCENT, pickingMode = PickingMode.Ignore };
+            UiKit.Anchor(bar, 0f, 0f, 0f, 0f, 0f, 0f, 56f, 3f);
+            p.Add(bar);
+            return p;
+        }
+
+        /// <summary>room_page.gd _info_panel: ID and COPY, the arena, the mode line, PUBLIC / PRIVATE and the rule table.</summary>
+        void InfoPanel(VisualElement root, bool host, GDict rules, long size)
+        {
+            VisualElement p = PagePanel("RoomInfo", PANEL_BG);
+            UiKit.Anchor(p, 0f, 0f, INFO_W, 0f, 8f, TOP, -6f, INFO_BOTTOM);
+            root.Add(p);
+            UiBox v = VBox(4);
+            UiKit.Anchor(v, 0f, 0f, 1f, 1f, 14f, 6f, -14f, -6f);
+            p.Add(v);
             string code = host ? link.RoomCode : link.JoiningCode();
-            var idRow = HBox(10);
-            Label idl = UiKit.Label("ID " + code, 24, UiKit.TEXT, "heavy");
+            UiBox idRow = HBox(2);
+            Label idl = UiKit.Label("ID  " + code, 25, UiKit.TEXT, "heavy");
             idl.name = "RoomId";
+            idl.style.unityTextAlign = TextAnchor.MiddleLeft;
             idRow.AddChild(idl);
-            var copy = UiKit.Button("COPY", 16, "dark", new Vector2(100f, 44f));
-            copy.name = "RoomCopyId";
+            UiButton copy = DrawnButton("RoomCopyId", new Vector2(UiKit.TOUCH_MIN, UiKit.TOUCH_MIN), DrawCopy);
             copy.Pressed += () =>
             {
                 env.ClipboardSet(RoomTexts.ShareRoom(code, host, link.RoomPin));
@@ -205,7 +261,8 @@ namespace WolfArena.UI
             {
                 // not in the Godot game (NOTES 11.05): the phone's share sheet with the invite and the download page; when
                 // it does not open, the invite goes to the clipboard as COPY puts it there
-                var share = UiKit.Button(RoomTexts.SHARE, 16, "dark", new Vector2(100f, 44f));
+                idRow.AddChild(Gap());
+                UiButton share = UiKit.Button(RoomTexts.SHARE, 16, "dark", new Vector2(100f, UiKit.TOUCH_MIN));
                 share.name = "RoomShare";
                 share.Pressed += () =>
                 {
@@ -218,61 +275,236 @@ namespace WolfArena.UI
                 };
                 idRow.AddChild(share);
             }
-            info.AddChild(idRow);
-            Label arena = UiKit.Label(RoomTexts.MAP_NAME, 20, UiKit.TEXT, "heavy");
-            arena.name = "RoomArena";
-            info.AddChild(arena);
-            Label mode = UiKit.Label(RoomTexts.ModeLine(rules, size) + (link.RoomLocked() || (host && link.RoomPin != "") ? "  ·  PASSWORD" : ""), 17, UiKit.ACCENT, "heavy");
-            mode.name = "RoomMode";
-            info.AddChild(mode);
-            Label cls = UiKit.Label(RoomTexts.ClassLine(link.RoomListed(), host, link.RoomPin), 16, UiKit.TEXT, "bold");
-            cls.name = "RoomClass";
-            info.AddChild(cls);
-            var table = new UiGrid { name = "RoomRuleTable", Columns = 2 };
-            foreach (RoomRules.TableRow row in RoomRules.Table(rules, size > 1))
+            v.AddChild(idRow);
+            // the arena, as a wide banner with its name on a dark strip
+            var pic = new VisualElement { name = "RoomArena", pickingMode = PickingMode.Ignore };
+            UiLayout.SetCustomMinimumSize(pic, new Vector2(0f, PIC_H));
+            pic.style.overflow = Overflow.Hidden;
+            Texture2D map = UiKit.Texture("mode_lonewolf.jpg");
+            var art = new Canvas2D { name = "RoomArenaArt" };
+            art.Draw += ci =>
             {
-                Label k = UiKit.Label(row.Label, 14, UiKit.TEXT_DIM, "heavy");
-                k.name = "RuleKey_" + row.Key;
-                UiLayout.SetCustomMinimumSize(k, new Vector2(190f, 28f));
-                Label val = UiKit.Label(row.Value, 15, row.Differs ? UiKit.ACCENT : UiKit.TEXT, "heavy");
-                val.name = "RuleValue_" + row.Key;
-                table.Add(k);
-                table.Add(val);
+                var r = new Rect(Vector2.zero, ci.Size);
+                DrawMap(ci, map, r);
+                ci.DrawRect(new Rect(0f, r.height - 30f, r.width, 30f), new Color(0f, 0f, 0f, 0.62f));
+                HudDraw.Text(ci, RoomTexts.MAP_NAME, new Vector2(r.width * 0.5f, r.height - 15f), 18, UiKit.TEXT, 1, 0, "heavy");
+                ci.DrawRect(r, new Color(0f, 0f, 0f, 0.6f), false, 1f);
+            };
+            pic.Add(art);
+            v.AddChild(pic);
+            // the mode line, with a padlock at its right end when the room has a password
+            UiBox line = HBox(0);
+            UiLayout.SetCustomMinimumSize(line, new Vector2(0f, 32f));
+            Label mode = UiKit.Ellipsis(UiKit.Label(RoomTexts.ModeLine(rules, size), 19, UiKit.ACCENT, "heavy"));
+            mode.name = "RoomMode";
+            mode.style.unityTextAlign = TextAnchor.MiddleLeft;
+            UiLayout.SetSizeFlagsHorizontal(mode, UiLayout.SIZE_EXPAND_FILL);
+            line.AddChild(mode);
+            if (link.RoomLocked() || (host && link.RoomPin != ""))
+            {
+                var holder = new VisualElement { name = "RoomModeLock", pickingMode = PickingMode.Ignore };
+                UiLayout.SetCustomMinimumSize(holder, new Vector2(30f, 32f));
+                var padlock = new Canvas2D { name = "Padlock" };
+                padlock.Draw += ci => DrawLock(ci, new Vector2(ci.Size.x - 11f, ci.Size.y * 0.5f - 2f), UiKit.TEXT_DIM);
+                holder.Add(padlock);
+                line.AddChild(holder);
             }
-            info.AddChild(table);
-            root.Add(info);
-            // PLAYERS panel (right)
-            var players = VBox(8);
-            players.name = "RoomPlayers";
-            UiKit.Anchor(players, 0.35f, 0f, 1f, 0f, 0f, 0f, 0f, 0f);
-            players.style.bottom = 70f;
-            var head = HBox(14);
-            rCount = UiKit.Label("", 22, UiKit.TEXT, "number");
+            v.AddChild(line);
+            Label cls = UiKit.Ellipsis(UiKit.Label(RoomTexts.ClassLine(link.RoomListed(), host, link.RoomPin), 19, UiKit.TEXT, "bold"));
+            cls.name = "RoomClass";
+            v.AddChild(cls);
+            // the rule table: four values folded; the chevron unfolds the rest under them
+            UiGrid table = RuleGrid(rules, size > 1, 0, RULES_FOLDED);
+            table.name = "RoomRuleTable";
+            v.AddChild(table);
+            UiButton more = DrawnButton("RoomRulesMore", new Vector2(0f, UiKit.TOUCH_MIN), (ci, _) => DrawChevron(ci, rRulesAll != null));
+            more.Pressed += () =>
+            {
+                ToggleRules(root, rules, size > 1);
+                more.Q<Canvas2D>("Glyph").QueueRedraw();
+            };
+            v.AddChild(more);
+        }
+
+        /// <summary>room_page.gd rule_grid: two columns of label (grey caps) and value (white, right-aligned; yellow when it differs from
+        /// CLASSIC), the rows `from` .. `to` (without it) of RoomRules.Table.</summary>
+        static UiGrid RuleGrid(GDict rules, bool team, int from, int to)
+        {
+            var g = new UiGrid { Columns = 4, HSeparation = 10, VSeparation = 2 };
+            List<RoomRules.TableRow> list = RoomRules.Table(rules, team);
+            for (int i = from; i < Math.Min(list.Count, to); i++)
+            {
+                RoomRules.TableRow row = list[i];
+                Label k = UiKit.Ellipsis(UiKit.Label(row.Label, 16, UiKit.TEXT_DIM, "bold"));
+                k.name = "RuleKey_" + row.Key;
+                UiLayout.SetSizeFlagsHorizontal(k, UiLayout.SIZE_EXPAND_FILL);
+                g.Add(k);
+                Label val = UiKit.Label(row.Value, 17, row.Differs ? UiKit.ACCENT : UiKit.TEXT, "heavy");
+                val.name = "RuleValue_" + row.Key;
+                val.style.unityTextAlign = TextAnchor.UpperRight;
+                g.Add(val);
+            }
+            return g;
+        }
+
+        /// <summary>room_page.gd _toggle_rules: the rows after the four of the folded table over the chat box (RoomRulesAll: one table, read
+        /// on), or folded again.</summary>
+        void ToggleRules(VisualElement root, GDict rules, bool team)
+        {
+            if (rRulesAll != null)
+            {
+                rRulesAll.RemoveFromHierarchy();
+                rRulesAll = null;
+                return;
+            }
+            rRulesAll = PagePanel("RoomRulesAll", new Color(0.06f, 0.05f, 0.065f, 0.99f));
+            UiLayout.SetMouseFilter(rRulesAll, UiLayout.MOUSE_FILTER_STOP);
+            UiKit.Anchor(rRulesAll, 0f, 0f, INFO_W, 0f, 8f, INFO_BOTTOM - 6f, -6f, PAGE_BOTTOM);
+            root.Add(rRulesAll);
+            UiGrid g = RuleGrid(rules, team, RULES_FOLDED, int.MaxValue);
+            UiKit.Anchor(g, 0f, 0f, 1f, 1f, 14f, 12f, -14f, 0f);
+            rRulesAll.Add(g);
+        }
+
+        /// <summary>A button that is only its drawing (Godot's StyleBoxEmpty in every state): `draw` gets the canvas and whether a finger
+        /// holds it; a tap plays "ui_click" at `db` (null: its own sound; room_page.gd _glyph_button).</summary>
+        static UiButton DrawnButton(string nodeName, Vector2 size, Action<ICanvas2D, bool> draw, double? db = -6.0)
+        {
+            var b = new UiButton { name = nodeName, focusable = false, Flat = true };
+            b.CustomMinimumSize = size;
+            var art = new Canvas2D { name = "Glyph" };
+            art.Draw += ci => draw(ci, b.IsPressed());
+            b.Add(art);
+            RedrawOnPress(b, art);
+            if (db.HasValue)
+                b.Pressed += () => UiKit.Play("ui_click", db.Value);
+            return b;
+        }
+
+        /// <summary>_glyph_button's "copy": two sheets.</summary>
+        static void DrawCopy(ICanvas2D ci, bool pressed)
+        {
+            Vector2 c = ci.Size * 0.5f;
+            Color ink = pressed ? UiKit.ACCENT : UiKit.TEXT;
+            ci.DrawRect(new Rect(c.x - 9f, c.y - 12f, 15f, 19f), ink, false, 2f);
+            var front = new Rect(c.x - 4f, c.y - 6f, 15f, 19f);
+            ci.DrawRect(front, new Color(0.07f, 0.06f, 0.075f));
+            ci.DrawRect(front, ink, false, 2f);
+        }
+
+        static readonly Vector2[] chevron = new Vector2[3];
+
+        /// <summary>_glyph_button's "chevron": down, or up while what it unfolds is open.</summary>
+        static void DrawChevron(ICanvas2D ci, bool open)
+        {
+            Vector2 c = ci.Size * 0.5f;
+            float d = open ? -1f : 1f;
+            chevron[0] = c + new Vector2(-11f, -4f * d);
+            chevron[1] = c + new Vector2(0f, 5f * d);
+            chevron[2] = c + new Vector2(11f, -4f * d);
+            ci.DrawPolyline(chevron, UiKit.ACCENT, 3f, true);
+        }
+
+        /// <summary>room_page.gd _players_panel: the head (people mark, n / max, the status line), one line under it and the seats.</summary>
+        void PlayersPanel(VisualElement root)
+        {
+            VisualElement p = PagePanel("RoomPlayers", PANEL_BG);
+            UiKit.Anchor(p, INFO_W, 0f, 1f, 0f, 10f, TOP, -8f, PLAYERS_BOTTOM);
+            root.Add(p);
+            UiBox v = VBox(8);
+            UiKit.Anchor(v, 0f, 0f, 1f, 1f, 16f, 8f, -16f, -10f);
+            p.Add(v);
+            UiBox head = HBox(10);
+            UiLayout.SetCustomMinimumSize(head, new Vector2(0f, 40f));
+            UiTextureRect people = UiKit.Icon("v_player", 26f, Color.white);
+            UiLayout.SetSizeFlagsVertical(people, UiLayout.SIZE_SHRINK_CENTER);
+            head.AddChild(people);
+            rCount = UiKit.Label("", 21, UiKit.TEXT, "heavy");
             rCount.name = "RoomCount";
+            rCount.style.unityTextAlign = TextAnchor.MiddleLeft;
             head.AddChild(rCount);
-            rStatus = UiKit.Label("", 17, UiKit.TEXT_DIM, "bold");
+            rStatus = UiKit.Ellipsis(UiKit.Label("", 18, UiKit.TEXT_DIM, "bold"));
             rStatus.name = "RoomStatus";
+            rStatus.style.unityTextAlign = TextAnchor.MiddleLeft;
+            UiLayout.SetSizeFlagsHorizontal(rStatus, UiLayout.SIZE_EXPAND_FILL);
             head.AddChild(rStatus);
-            players.AddChild(head);
-            rNote = UiKit.Label("", 15, UiKit.ACCENT, "semi");
+            v.AddChild(head);
+            var rule = new UiColorRect { Color = new Color(1f, 1f, 1f, 0.12f), pickingMode = PickingMode.Ignore };
+            UiLayout.SetCustomMinimumSize(rule, new Vector2(0f, 1f));
+            v.AddChild(rule);
+            rNote = UiKit.Label("", 17, UiKit.ACCENT, "bold");
             rNote.name = "RoomNote";
             rNote.style.whiteSpace = WhiteSpace.Normal;
-            players.AddChild(rNote);
+            v.AddChild(rNote);
+            PlaceNote(v, 17);
             rSeats = new SlotPanel { Seats = true };
             rSeats.TakeEmpty = true;
             rSeats.SlotTapped += AskPlace;
             rSeats.PlayerTapped += SeatTapped;
-            players.AddChild(rSeats);
-            root.Add(players);
-            // the action row
-            var actions = HBox(12);
-            UiKit.Anchor(actions, 0f, 1f, 1f, 1f, 0f, -70f, 0f, 0f);
-            actions.Alignment = UiBox.AlignmentMode.End;
-            actions.name = "RoomActions";
-            // a PAID room: the ENTRY chip (PRIZE UP TO, ENTRY, PAID / TAP TO PAY)
+            v.AddChild(rSeats);
+        }
+
+        /// <summary>room_page.gd _action_row: the voice's marks, INVITE above START in the bottom right corner (or, for a player, the status
+        /// there).</summary>
+        void ActionRow(VisualElement root, bool host)
+        {
+            VoiceRow(root);
+            var br = new[] { "br" };
+            rInvite = UiKit.Button("INVITE", 18, "light", new Vector2(210f, UiKit.TOUCH_MIN));
+            rInvite.name = "RoomInvite";
+            rInvite.Icon = UiKit.IconTexture("v_friend_add");
+            rInvite.AddThemeConstantOverride("icon_max_width", 26);
+            foreach (string c in new[] { "icon_normal_color", "icon_pressed_color", "icon_hover_color" })
+                rInvite.AddThemeColorOverride(c, UiKit.INK);
+            UiKit.Anchor(rInvite, 1f, 0f, 1f, 0f, -218f, PLAYERS_BOTTOM + 8f, -8f, PLAYERS_BOTTOM + 8f + UiKit.TOUCH_MIN);
+            rInvite.Pressed += OpenInvite;
+            root.Add(rInvite);
+            if (!host)
+            {
+                rWait = UiKit.Label("", 18, UiKit.ACCENT, "heavy");
+                rWait.name = "RoomWait";
+                rWait.style.unityTextAlign = TextAnchor.MiddleCenter;
+                rWait.style.whiteSpace = WhiteSpace.Normal;
+                UiKit.SetLabelStyle(rWait, UiKit.Chamfer(new Color(0.05f, 0.045f, 0.055f, 0.9f), 10, 1, UiColor.WithAlpha(UiKit.ACCENT, 0.5f), 10f, br));
+                Corner(rWait);
+                root.Add(rWait);
+                return;
+            }
+            rStart = UiKit.Button("START", 34, "primary", new Vector2(300f, 78f));
+            rStart.name = "RoomStart";
+            StyleBoxFlat dim = UiKit.Chamfer(DIM_START, 11, 0, Color.clear, 12f, br);
+            dim.BorderWidthBottom = 3;
+            dim.BorderColor = UiColor.Darkened(DIM_START, 0.3f);
+            rStart.AddThemeStyleboxOverride("disabled", dim);
+            rStart.AddThemeColorOverride("font_disabled_color", new Color(0f, 0f, 0f, 0.55f));
+            rStart.Pressed += OnStart;
+            Corner(rStart);
+            root.Add(rStart);
+            // dimmed, a tap says why (the same line as the PLAYERS panel's head); beside START, not in it: UI Toolkit gives a disabled
+            // button's children no tap either
+            rStartWhy = new UiButton { name = "RoomStartWhy", focusable = false, Flat = true };
+            rStartWhy.Pressed += SayWhyNoStart;
+            Corner(rStartWhy);
+            root.Add(rStartWhy);
+        }
+
+        /// <summary>room_page.gd _corner: in the page's bottom right corner, START's size.</summary>
+        static void Corner(VisualElement c) => UiKit.Anchor(c, 1f, 1f, 1f, 1f, -308f, -86f, -8f, -8f);
+
+        /// <summary>START live or dimmed; dimmed, RoomStartWhy takes its taps.</summary>
+        void DimStart(bool dim)
+        {
+            rStart.Disabled = dim;
+            UiLayout.SetVisible(rStartWhy, dim);
+        }
+
+        /// <summary>room_page.gd _paid_parts' places: a PAID room's ENTRY chip (PRIZE UP TO, ENTRY, PAID / TAP TO PAY) in the top bar beside
+        /// this phone's strip, the host's INVITE ALL ONLINE at the left of INVITE, when its fee is taken at the left of START.</summary>
+        void PaidParts(VisualElement root, bool host)
+        {
             rPaid = new UiButton { name = "RoomPaid" };
             rPaid.focusable = false;
-            rPaid.CustomMinimumSize = new Vector2(300f, 60f);
+            UiKit.Anchor(rPaid, 0f, 0f, 0f, 0f, 360f, 6f, 660f, 66f);
             StyleBox chip = UiKit.Chamfer(new Color(0.06f, 0.045f, 0.02f, 0.9f), 10, 1, UiColor.WithAlpha(UiKit.ACCENT, 0.85f), 0f, new[] { "br" });
             foreach (string s in UiButton.STYLE_NAMES)
                 if (s != "focus")
@@ -291,29 +523,21 @@ namespace WolfArena.UI
             chipBox.AddChild(line2);
             rPaid.Add(chipBox);
             rPaid.Pressed += OnPaidChip;
-            actions.AddChild(rPaid);
-            if (host)
-            {
-                rInviteAll = UiKit.Button("INVITE ALL ONLINE", 16, "dark", new Vector2(250f, UiKit.TOUCH_MIN));
-                rInviteAll.name = "RoomInviteAll";
-                rInviteAll.Pressed += OnInviteAll;
-                actions.AddChild(rInviteAll);
-                rFeeWhen = Wrapped(RoomTexts.HOST_FEE_LINE, 14, UiKit.ACCENT, "bold", 340f, "RoomFeeWhen");
-                actions.AddChild(rFeeWhen);
-                rStart = UiKit.Button("START", 34, "primary", new Vector2(300f, 78f));
-                rStart.name = "RoomStart";
-                rStart.Pressed += OnStart;
-                actions.AddChild(rStart);
-            }
-            else
-            {
-                rWait = Wrapped("", 18, UiKit.ACCENT, "heavy", 300f, "RoomWait");
-                actions.AddChild(rWait);
-            }
-            root.Add(actions);
-            rBuiltAs = host ? "host" : "player";
-            rDrawn = RoomDrawnNow();
-            RefreshRoomPage();
+            root.Add(rPaid);
+            if (!host)
+                return;
+            rInviteAll = UiKit.Button("INVITE ALL ONLINE", 16, "dark", new Vector2(250f, UiKit.TOUCH_MIN));
+            rInviteAll.name = "RoomInviteAll";
+            rInviteAll.Pressed += OnInviteAll;
+            UiKit.Anchor(rInviteAll, 1f, 0f, 1f, 0f, -480f, PLAYERS_BOTTOM + 8f, -230f, PLAYERS_BOTTOM + 8f + UiKit.TOUCH_MIN);
+            root.Add(rInviteAll);
+            rFeeWhen = UiKit.Label(RoomTexts.HOST_FEE_LINE.Replace(". ", ".\n"), 14, UiKit.ACCENT, "bold");      // (a sentence a line)
+            rFeeWhen.name = "RoomFeeWhen";
+            rFeeWhen.pickingMode = PickingMode.Ignore;
+            rFeeWhen.style.whiteSpace = WhiteSpace.Normal;
+            rFeeWhen.style.unityTextAlign = TextAnchor.MiddleRight;
+            UiKit.Anchor(rFeeWhen, INFO_W, 1f, 1f, 1f, 168f, -86f, -322f, -8f);
+            root.Add(rFeeWhen);
         }
 
         /// <summary>
@@ -397,13 +621,15 @@ namespace WolfArena.UI
                     ["lk"] = m.Get("lk", new List<object>()),
                 });
             }
-            string sig = size + "|" + string.Join(";", entries.ConvertAll(e => GV.Str(e["id"]) + ":" + GV.Int(e["team"]) + ":" + GV.Int(e["slot"])));
+            string sig = SeatsDrawnNow(size, entries);
             if (sig != rSig)
             {
                 rSig = sig;
                 rSeats.HostWord = "HOST";
                 rSeats.ShowSlots((int)per, entries);
             }
+            UiLayout.SetVisible(rSeats, link.InRoom());     // (_players_panel: no places on the way into a room)
+            rInvite.Disabled = !link.InRoom();
             GDict ps = PaidStateNow();
             bool paid = !ps.IsEmpty();
             rPaid.style.display = paid ? DisplayStyle.Flex : DisplayStyle.None;
@@ -425,12 +651,31 @@ namespace WolfArena.UI
                 rInviteAll.Disabled = done;
                 UiKit.SetCaption(rInviteAll, done ? "INVITED" : "INVITE ALL ONLINE");
                 rFeeWhen.style.display = paid && GV.Truthy(ps["host"]) ? DisplayStyle.Flex : DisplayStyle.None;
-                rStart.Disabled = !st.Ok || rStarting;
+                DimStart(!st.Ok || rStarting);
                 if (!rStarting)
                     UiKit.SetCaption(rStart, "START");
             }
             if (rWait != null)
                 rWait.text = st.Text;           // (a player's page: the status in START's place)
+            FillChat();
+            ShowStatusLine();                   // (one line at a time under the head: RoomNote or the page's note)
+        }
+
+        /// <summary>What the seats are drawn from: who sits where, and all a seat shows of its player (the name, the host's mark, the
+        /// own row, the picture, banner and level, muted here or not): one that comes or changes later draws the seats again.</summary>
+        static string SeatsDrawnNow(long size, List<GDict> entries)
+        {
+            var sb = new System.Text.StringBuilder().Append(GV.Str(size));
+            foreach (GDict e in entries)
+            {
+                sb.Append('|').Append(GV.Str(e["id"])).Append(':').Append(GV.Str(e["team"])).Append(':').Append(GV.Str(e["slot"]))
+                    .Append(GV.Truthy(e["host"]) ? ":host" : "").Append(GV.Truthy(e["me"]) ? ":me" : "")
+                    .Append(VoiceButtons.Voice.IsMuted(GV.Str(e["id"])) ? ":muted" : "").Append(':').Append(GV.Str(e["name"]));
+                if (e["lk"] is List<object> look)
+                    foreach (object part in look)
+                        sb.Append(':').Append(GV.Str(part));
+            }
+            return sb.ToString();
         }
 
         // ---------------------------------------------------------------- the actions
@@ -470,13 +715,19 @@ namespace WolfArena.UI
             });
         }
 
-        /// <summary>START: dimmed it says why (the status line) on a tap; a PAID room sends its seated players and sides to the server first.</summary>
+        /// <summary>RoomStartWhy: the dimmed START says why it cannot go (the status line).</summary>
+        void SayWhyNoStart()
+        {
+            UiKit.Play("ui_click", -6.0);
+            Notice("NOT YET", StatusNow().Text);
+        }
+
+        /// <summary>START (dimmed: why not); a PAID room sends its seated players and sides to the server first.</summary>
         void OnStart()
         {
             if (rStart.Disabled)
             {
-                UiKit.Play("ui_click", -6.0);
-                Notice("NOT YET", StatusNow().Text);
+                SayWhyNoStart();
                 return;
             }
             Flow.Start(starting =>
@@ -486,13 +737,13 @@ namespace WolfArena.UI
                     return;                     // (the page went while the server answered: the next room page follows rStarting)
                 if (starting)
                 {
-                    rStart.Disabled = true;
+                    DimStart(true);
                     UiKit.SetCaption(rStart, "STARTING");
                     rStatus.text = "STARTING...";
                 }
                 else
                 {
-                    rStart.Disabled = false;
+                    DimStart(false);
                     UiKit.SetCaption(rStart, "START");
                 }
             });
@@ -515,21 +766,25 @@ namespace WolfArena.UI
         /// <summary>The host's START went and its match is not seated yet (tests).</summary>
         public bool StartGoing => rStarting;
 
-        /// <summary>A tap on an empty place: CHANGE PLACE?; a place taken meanwhile says so.</summary>
+        /// <summary>A tap on an empty place: CHANGE PLACE?; a place taken meanwhile says so, a START that went meanwhile too (the
+        /// match keeps the places START had: Cloud.RoomTake).</summary>
         void AskPlace(int team, int slot)
         {
             long per = NetGroup.Places(link.GroupSize(), true);
-            UiBox v = OpenPopup("CHANGE PLACE?", 620f, null);
-            v.AddChild(Wrapped(RoomTexts.PlaceText(team, slot, per), 20, UiKit.TEXT, "semi", 560f, "ConfirmText"));
-            v.AddChild(ButtonRow("CANCEL", Back, "CHANGE", "ConfirmOk", () =>
+            Ask("CHANGE PLACE?", RoomTexts.PlaceText(team, slot, per), "CONFIRM", () =>
             {
                 if (!link.RoomTake(team, slot))
-                    Note(RoomTexts.PLACE_TAKEN);
-            }));
+                    Note(link.Starting() ? TeamSearch.STARTING_TEXT : RoomTexts.PLACE_TAKEN);
+            });
         }
 
-        /// <summary>A tap on another player's seat: their menu (REPORT, and KICK for the host); a player who cannot be reported
-        /// (no account id): the host's KICK question at once, as before; your own seat: nothing.</summary>
+        /// <summary>
+        /// room_page.gd card, a tap on another player's seat (your own: nothing): their banner (RoomPlayerCard), PROFILE, ADD FRIEND
+        /// (or that a request went: REQUEST SENT only once it did, TRY AGAIN when it could not go), MUTE / UNMUTE (NetVoice's own
+        /// mute of this session, the one of a match) and, for the host, KICK (asked first). PROFILE and ADD FRIEND are the
+        /// lobby's social screens' (RoomsEnv.Social: none without a lobby). Under them, only in Unity: REPORT, and CANCEL. An id
+        /// that is no player's account: the host's KICK question at once.
+        /// </summary>
         public void SeatTapped(string id)
         {
             if (id == link.MyId)
@@ -541,40 +796,89 @@ namespace WolfArena.UI
                     AskKick(id);
                 return;
             }
-            string who = SeatName(id);
-            UiBox v = OpenPopup(who != "" ? who : ReportRules.A_PLAYER, 600f, null);
+            GDict m = MemberOf(id);
+            string who = m != null ? GV.Str(m.Get("name", "")) : "";
+            UiBox v = OpenPopup(m != null ? "PLAYER" : ReportRules.A_PLAYER, CARD_W, null);
             popup.name = "PlayerMenu";
-            var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
-            row.Separation = 12;
-            var cancel = UiKit.Button("CANCEL", 20, "light", new Vector2(160f, UiKit.TOUCH_MIN));
-            cancel.name = "ConfirmCancel";
-            cancel.Pressed += Back;
-            row.AddChild(cancel);
-            if (host)
+            if (m != null)
             {
-                var kick = UiKit.Button("KICK", 22, "danger", new Vector2(160f, UiKit.TOUCH_MIN));
-                kick.name = "SeatKick";
-                kick.Pressed += () => AskKick(id);
-                row.AddChild(kick);
+                GDict info = PlayerBanner.FromMember(m);
+                info["style"] = "strip";
+                PlayerBanner ban = PlayerBanner.Make(info, CARD_W - 52f, 72f);
+                ban.name = "RoomPlayerCard";
+                v.AddChild(ban);
             }
-            var report = UiKit.Button(ReportRules.REPORT, 22, "dark", new Vector2(180f, UiKit.TOUCH_MIN));
-            report.name = "SeatReport";
-            report.Pressed += () =>
+            UiBox row = HBox(10);
+            v.AddChild(row);
+            SocialLobby social = env.Social?.Invoke();
+            if (social != null)
+            {
+                row.AddChild(CardButton("CardProfile", "PROFILE", "dark", 150f, () =>
+                {
+                    ClosePopup();
+                    social.Profile.OpenPlayer(id, "room");
+                }));
+                if (!social.Game.IsFriend(id))
+                    row.AddChild(CardAddFriend(social, id));
+            }
+            UiButton mute = null;
+            mute = CardButton("CardMute", VoiceButtons.Voice.IsMuted(id) ? "UNMUTE" : "MUTE", "dark", 140f, () =>
+            {
+                VoiceButtons.Voice.SetMuted(id, !VoiceButtons.Voice.IsMuted(id));
+                UiKit.SetCaption(mute, VoiceButtons.Voice.IsMuted(id) ? "UNMUTE" : "MUTE");
+                RefreshRoomPage();              // (their seat's muted speaker, under the card)
+            });
+            mute.Disabled = social != null && social.Game.IsBlocked(id);        // (always muted: the voice's own list has its switch off too)
+            row.AddChild(mute);
+            if (host)
+                row.AddChild(CardButton("SeatKick", "KICK", "danger", 130f, () => AskKick(id)));
+            UiBox foot = HBox(10);
+            v.AddChild(foot);
+            foot.AddChild(CardButton("SeatReport", ReportRules.REPORT, "dark", 150f, () =>
             {
                 ClosePopup();
                 ReportHooks.Open(new ReportTarget { Id = id, Name = who, Ctx = ReportRules.CTX_ROOM, CtxId = ReportRoomId() }, this);
-            };
-            row.AddChild(report);
-            v.AddChild(row);
+            }));
+            foot.AddChild(Gap());
+            foot.AddChild(CardButton("ConfirmCancel", "CANCEL", "light", 160f, Back));
         }
 
-        /// <summary>A member's name ("" when the group does not name them).</summary>
-        string SeatName(string id)
+        /// <summary>The card's width: room_page.gd's 700, which its row of four buttons stretches to 702.</summary>
+        const float CARD_W = 702f;
+
+        static UiButton CardButton(string nodeName, string word, string style, float w, Action tap)
+        {
+            UiButton b = UiKit.Button(word, 18, style, new Vector2(w, UiKit.TOUCH_MIN));
+            b.name = nodeName;
+            b.Pressed += tap;
+            return b;
+        }
+
+        /// <summary>The card's ADD FRIEND. A player the FRIENDS search found by the start of an ID only is asked about first (IS IT
+        /// YOUR FRIEND?, in the page's place): either answer leads back to the room's page.</summary>
+        UiButton CardAddFriend(SocialLobby social, string id)
+        {
+            bool asked = social.Link.FriendAsked(id);
+            UiButton add = null;
+            add = CardButton("CardAddFriend", asked ? "REQUEST SENT" : "ADD FRIEND", asked ? "dark" : "light", 200f, () =>
+            {
+                if (!social.Friends.AddFriend(id, () => OpenPage("room")))
+                    return;                     // (asked first: nothing went yet)
+                bool sent = social.Link.FriendAsked(id);
+                add.Disabled = sent;
+                UiKit.SetCaption(add, sent ? "REQUEST SENT" : "TRY AGAIN");
+            });
+            add.Disabled = asked;
+            return add;
+        }
+
+        /// <summary>The room's player `id` as the group says them (null: not in it).</summary>
+        GDict MemberOf(string id)
         {
             foreach (GDict m in link.Members())
                 if (GV.Str(m.Get("id", "")) == id)
-                    return GV.Str(m.Get("name", ""));
-            return "";
+                    return m;
+            return null;
         }
 
         /// <summary>The room's id for a report: its paid challenge's tid (the challenge this phone is in, else the card it can
@@ -588,15 +892,11 @@ namespace WolfArena.UI
             return ReportRules.CtxIdOf(tid);
         }
 
+        /// <summary>The host's KICK, asked first: the room lets a kicked player in no more (Cloud.KickFromGroup).</summary>
         void AskKick(string id)
         {
-            string who = "PLAYER";
-            foreach (GDict m in link.Members())
-                if (GV.Str(m.Get("id", "")) == id)
-                    who = GV.Str(m.Get("name", "PLAYER"));
-            UiBox v = OpenPopup("KICK " + GStr.ToUpper(who) + "?", 620f, null);
-            v.AddChild(Wrapped("They leave the room and can join it again.", 20, UiKit.TEXT, "semi", 560f, "ConfirmText"));
-            v.AddChild(ButtonRow("CANCEL", Back, "KICK", "ConfirmOk", () => link.KickFromGroup(id)));
+            string who = GV.Str((MemberOf(id) ?? new GDict()).Get("name", "PLAYER"));
+            Ask("KICK PLAYER?", GStr.Format("Put %s out of the room? They cannot come back into it.", who), "KICK", () => link.KickFromGroup(id), true);
         }
     }
 }

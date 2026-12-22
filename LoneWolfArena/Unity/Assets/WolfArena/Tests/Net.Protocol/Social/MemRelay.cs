@@ -25,6 +25,9 @@ namespace WolfArena.Net.Protocol.Tests.Social
         readonly Dictionary<string, byte[]> kept = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         readonly long ticks0;
         readonly long unix0;
+        /// Called before each phone's frame (null: nothing): a test whose phones have screens of their own makes that
+        /// phone's services the game's here (one process, one game's services, more than one phone).
+        internal Action<Phone> Turn;
 
         internal MemRelay()
         {
@@ -119,6 +122,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             {
                 if (p.Stopped)
                     continue;
+                Turn?.Invoke(p);
                 p.C.Process(delta);
                 Carry(p);
             }

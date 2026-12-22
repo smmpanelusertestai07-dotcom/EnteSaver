@@ -86,6 +86,40 @@ namespace WolfArena.Core
         /// </summary>
         public const string LiveTestAccountsResource = "LiveTestAccounts";
 
+        /// <summary>
+        /// The scripting define that turns WolfArena.Server.ServerConfig.TestWorld on (its #if, and RelayConfig's for the
+        /// relay): THE TEST-WORLD BUILD (WolfArena.Server.TestWorldBuild), one marked test APK whose servers are the private
+        /// test world its build names (TestWorldUrl) and nothing else, never a live server. Only the release mode sets it,
+        /// for the one build Tools/build_apk.sh --test-world asks for, never with the release keys, the live-writes or the
+        /// live-test define; Tools/check_project.py refuses it anywhere else (as LiveTestDefine: the project's defines, a
+        /// .rsp file, an asmdef, a #define, a Dotnet project but WolfArena.TestWorldBuild.Tests).
+        /// </summary>
+        public const string TestWorldDefine = "WA_TEST_WORLD";
+
+        /// <summary>The end of a test-world build's version name (its marker on the APK and in the log).</summary>
+        public const string TestWorldSuffix = "-TESTWORLD";
+
+        /// <summary>
+        /// What a banner on every screen of a test-world build says, and the start of the line its start writes to the log
+        /// (WolfArena.Server.TestWorldBuild.Banner).
+        /// </summary>
+        public const string TestWorldBanner = "TEST WORLD - NOT FOR PLAYERS";
+
+        /// <summary>
+        /// The test-world build's own Android package and its name on the phone: an app of its own beside the test app and
+        /// the game, so neither can read the other's saves, keys or accounts.
+        /// </summary>
+        public const string TestWorldPackage = "com.lonewolf.arena.world";
+        public const string TestWorldLabel = "WOLF WORLD TEST";
+
+        /// <summary>
+        /// The Resources name of the text a test-world build carries: its world's address (TestWorldUrl), as the file
+        /// Tools/build_apk.sh --test-world was given holds it. The release mode (WolfArena.EditorTools.ReleaseMode) writes
+        /// it for that one build and takes it away after; no other build has it, and the test-world build reads it at its
+        /// start (App's TestWorldStart). It is a secret: never in the project, a log or a report.
+        /// </summary>
+        public const string TestWorldResource = "TestWorldAddress";
+
         /// <summary>Whether `id` is an account id: 32 lower-case hex digits (the server's ID_RE, /^[0-9a-f]{32}$/) [sp-release].</summary>
         public static bool IsAccountId(string id)
         {

@@ -123,6 +123,43 @@ namespace WolfArena.UI.Tests
             Assert.That(flow.Count("goto_lobby"), Is.EqualTo(0));
         }
 
+        // a group's DUO (OnlineRematch.Together) whose result `r` says how it ended
+        ResultsScreen GroupsResults(GDict r)
+        {
+            var s = new ResultsScreen();
+            new VisualElement().Add(s);
+            s.Setup(r, null, VIEW);
+            s.TakeServerRematch(new LeavingRematch(), true, () => { });
+            return s;
+        }
+
+        /// results_screen.gd team_again_offered: PLAY AGAIN TOGETHER never after a forfeit, a player who LEFT, or a match that ended by
+        /// itself or was left: LOBBY only.
+        [TestCase("", true)]
+        [TestCase("opponent_left", false)]
+        [TestCase("ended", false)]
+        [TestCase("left", false)]
+        [TestCase("invalid", false)]
+        [TestCase("a row left", false)]
+        public void AGroupPlaysAgainTogetherOnlyAfterAMatchEveryoneStayedIn(string how, bool offered)
+        {
+            GDict r = DuoWon();
+            r["team"] = true;
+            r["online"] = true;
+            r["rows"] = new List<object>
+            {
+                new GDict { { "slot", 0L }, { "name", "NEO" }, { "me", true }, { "ally", true }, { "status", "" } },
+                new GDict { { "slot", 2L }, { "name", "FOE" }, { "me", false }, { "ally", false }, { "status", how == "a row left" ? "left" : "" } },
+            };
+            if (how.Length != 0 && how != "a row left")
+                r[how] = true;
+            ResultsScreen s = GroupsResults(r);
+            Assert.That(s.PlayAgainButton != null, Is.EqualTo(offered));
+            if (offered)
+                Assert.That(s.PlayAgainButton.name, Is.EqualTo("PlayAgainTogether"));
+            Assert.That(s.LobbyButton, Is.Not.Null);
+        }
+
         /// The match server's side of the results (OnlineRematch's part the screen calls): LeaveSession counted.
         sealed class LeavingRematch : IMatchRematch
         {

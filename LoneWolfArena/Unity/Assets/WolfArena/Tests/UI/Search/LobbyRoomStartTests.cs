@@ -52,6 +52,9 @@ namespace WolfArena.UI.Tests
             public string Code = "";
             /// The phone whose asks wait for their answers ("" none): a slow line.
             public string Held = "";
+            /// The owner's START is taken, but its answer waits (a slow line): the players have their seats first.
+            public bool StartHeld;
+            Ask started;
             /// The paid challenge whose roster has its seats ("" none).
             public string Paid = "";
             /// Every ask as "<who> <what>": "A new", "B 100001", "A start", "B leave".
@@ -67,6 +70,12 @@ namespace WolfArena.UI.Tests
                 foreach (string who in new List<string>(members.Keys))
                     if (now - heard[who] > SILENT_S)
                         Out(who);
+                if (started != null && !StartHeld)
+                {
+                    Ask s = started;
+                    started = null;
+                    Seat(s);
+                }
                 Ask[] mine = asks.ToArray();
                 asks.Clear();
                 foreach (Ask a in mine)
@@ -133,7 +142,10 @@ namespace WolfArena.UI.Tests
                     owner = "";
                     Code = "";
                     seats.Remove(a.Who);
-                    Seat(a);
+                    if (StartHeld)
+                        started = a;
+                    else
+                        Seat(a);
                     return;
                 }
                 var list = new List<object>();
@@ -158,10 +170,10 @@ namespace WolfArena.UI.Tests
         }
 
         MemRelay relay;
-        MemRelay.Phone a, b;
+        MemRelay.Phone a, b, c;                              // (c: Third's, else null)
         RoomDesk desk;
-        FakeLobby lobbyA, lobbyB;
-        LobbyOnline onlineA, onlineB;
+        FakeLobby lobbyA, lobbyB, lobbyC;
+        LobbyOnline onlineA, onlineB, onlineC;
         UiFonts fonts;
         string id = "";                                      // the custom room's ID
         readonly List<string> ended = new List<string>();    // RoomTickets.Ended
@@ -185,14 +197,18 @@ namespace WolfArena.UI.Tests
             onlineB = new LobbyOnline(() => desk.NewSearch("B"), () => b.C);
             onlineA.Attach(lobbyA);
             onlineB.Attach(lobbyB);
+            c = null;
+            onlineC = null;
             CodeRelay.ResetForTests();
-            CodeRelay.ChallengeTaken += (c, who, name) => Assert.Fail("a room's START is no challenge");
-            CodeRelay.CodeHeard += (c, kind, code, from) =>
+            CodeRelay.ChallengeTaken += (cloud, who, name) => Assert.Fail("a room's START is no challenge");
+            CodeRelay.CodeHeard += (cloud, kind, code, from) =>
             {
                 if (!a.Stopped)
-                    onlineA.CodeHeard(c, kind, code, from);
+                    onlineA.CodeHeard(cloud, kind, code, from);
                 if (!b.Stopped)
-                    onlineB.CodeHeard(c, kind, code, from);
+                    onlineB.CodeHeard(cloud, kind, code, from);
+                if (c != null && !c.Stopped)
+                    onlineC.CodeHeard(cloud, kind, code, from);
             };
             ended.Clear();
             RoomTickets.Ended += (kind, why) => ended.Add(kind + ": " + why);
@@ -216,6 +232,8 @@ namespace WolfArena.UI.Tests
                 onlineA.Process(dt);
             if (!b.Stopped)
                 onlineB.Process(dt);
+            if (c != null && !c.Stopped)
+                onlineC.Process(dt);
             desk.Step(dt);
         }
 
@@ -245,6 +263,20 @@ namespace WolfArena.UI.Tests
             Until(() => b.C.JoinState == "in" && b.C.InRoom() && a.C.RoomStartWhy() == "" && b.C.Group.Get("members") is List<object> m && m.Count == 2,
                 "B in A's room", 12.0);
         }
+
+        /// THIRDC (C) comes into A's room too, on A's side (BLUE: B sits on the other one).
+        void Third()
+        {
+            MemRelay.Phone p = ChallengePhones.Third(relay, a, b);
+            lobbyC = new FakeLobby();
+            onlineC = new LobbyOnline(() => desk.NewSearch("C"), () => p.C);
+            onlineC.Attach(lobbyC);
+            c = p;
+            c.C.JoinRoom(id, "4321");
+            Until(() => c.C.JoinState == "in" && c.C.InRoom() && Members(a) == 3 && Members(c) == 3, "C in A's room", 12.0);
+        }
+
+        static int Members(MemRelay.Phone p) => p.C.Group.Get("members") is List<object> m ? m.Count : 0;
 
         void Start() => Assert.That(a.C.RoomStartWith(onlineA.TicketStart), Is.EqualTo(""), "the host's START");
 
@@ -341,6 +373,28 @@ namespace WolfArena.UI.Tests
             Assert.That(GV.Str(b.C.RoomAgain.Get("code", "")), Is.EqualTo(id), "and BACK TO ROOM");
         }
 
+        [TestCase(1)]
+        [TestCase(2)]
+        public void ThePlayersSeatComesFirst_TheHostsMatchStillNamesIt(long size)
+        {
+            // One player a side: the match card's VS is the other player's name, also on a host whose line is slow (its player
+            // has left the room for the match by then), which goes into the match as well.
+            Room(size);
+            Start();
+            BIn();
+            desk.StartHeld = true;
+            Until(() => lobbyB.Loads.Count > 0, "B's lobby loads the match");
+            Run(1.0);
+            Assert.That(a.C.Group.Get("members") is List<object> m ? m.Count : 0, Is.EqualTo(1), "B left A's room for it");
+            NobodyReadsAnything();
+            var game = Services.Get<GameState>();
+            game.TeamMatch = new GDict();                       // (this test's two phones share one GameState)
+            desk.StartHeld = false;
+            Until(() => lobbyA.Loads.Count > 0, "A's lobby loads the match");
+            Assert.That(GV.Str(game.TeamMatch.Get("vs", "")), Is.EqualTo("JOINB"));
+            NobodyReadsAnything();
+        }
+
         [Test]
         public void ASecondStartAfterOneNobodyAnsweredSeatsBoth()
         {
@@ -389,7 +443,8 @@ namespace WolfArena.UI.Tests
             Frame();
             Assert.That(onlineB.RoomBusy(), Is.False);
             Run(0.1);
-            Assert.That(desk.Said[desk.Said.Count - 1], Is.EqualTo("B leave"), "its place on the match server is given up");
+            Assert.That(desk.Said.FindAll(s => s.EndsWith("leave", StringComparison.Ordinal)), Is.EqualTo(new[] { "B leave", "A leave" }),
+                "its place on the match server is given up, then the host's room: nobody else is there");
             Until(() => lobbyA.Dialogs.Modal != null || lobbyA.Loads.Count > 0, "the host hears that nobody is there", RoomTicket.JOIN_S + 5.0);
             Assert.That(Notice(lobbyA), Is.EqualTo("CANNOT START: BOTH TEAMS NEED A PLAYER"));
             Run(4.0);
@@ -397,6 +452,94 @@ namespace WolfArena.UI.Tests
             Assert.That(Notice(lobbyB) + b.C.RoomNotice, Is.EqualTo(""), "it left by itself: nothing to say");
             Assert.That(a.C.RoomStarting(), Is.False);
             Assert.That(a.C.InRoom(), Is.True, "the room is still open");
+        }
+
+        [TestCase(1, false)]
+        [TestCase(1, true)]
+        [TestCase(2, false)]
+        [TestCase(2, true)]
+        public void TheOnlyOtherPlayerIsGoneAfterTheStart_TheHostHearsItAtOnce(long size, bool kicked)
+        {
+            // (_multi_member_left with everyone gone: the match is over then, not JOIN_TIMEOUT_MS later)
+            Room(size);
+            Start();
+            BIn();
+            if (kicked)
+                a.C.KickFromGroup(b.Id);
+            else
+                b.C.LeaveJoin();
+            Until(() => lobbyA.Dialogs.Modal != null, "the host hears that nobody is there", 1.0);
+            string why = size == 1 ? "JOINB could not be reached: the duel did not start." : "BOTH TEAMS NEED A PLAYER";
+            Assert.That(Notice(lobbyA), Is.EqualTo((size == 1 ? "DUEL CANCELLED: " : "CANNOT START: ") + why));
+            Assert.That(ended, Does.Contain("room: " + why), "START is given back");
+            Run(4.0);
+            Assert.That(lobbyA.Loads.Count + lobbyB.Loads.Count, Is.EqualTo(0));
+            Assert.That(a.C.RoomStarting(), Is.False);
+            Assert.That(a.C.InRoom(), Is.True, "the room is still open");
+        }
+
+        [Test]
+        public void OneSideIsLeftAfterTheStart_TheHostHearsItAtOnce()
+        {
+            Room(2);
+            Third();
+            Start();
+            BIn();
+            b.C.LeaveJoin();
+            Until(() => lobbyA.Dialogs.Modal != null, "nobody is left to play against", 1.0);
+            Assert.That(Notice(lobbyA), Is.EqualTo("CANNOT START: BOTH TEAMS NEED A PLAYER"));
+            Until(() => !onlineC.RoomBusy(), "C's ticket ends with the owner's room");
+            Assert.That(c.C.RoomStarting(), Is.False, "C waits for the host's next START");
+            Assert.That(Notice(lobbyC) + c.C.RoomNotice, Is.EqualTo(""));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OneOfThreeIsGoneAfterTheStart_TheOthersMatchDoesNotWaitForIt(bool kicked)
+        {
+            // (_multi_member_left: "no wait for one that will not come")
+            Room(2);
+            Third();
+            Start();
+            BIn();
+            if (kicked)
+                a.C.KickFromGroup(c.Id);
+            else
+                c.C.LeaveJoin();
+            Until(() => lobbyA.Loads.Count > 0 && lobbyB.Loads.Count > 0, "the match of the two who stayed", 8.0);
+            Run(2.0);
+            Assert.That(lobbyC.Loads, Is.Empty);
+            NobodyReadsAnything();
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        public void AFrameOfTheHostsWaitForItsPlayersAllocatesNothing(long size)
+        {
+            Room(size);
+            b.Stopped = true;                                   // (B asks for nothing meanwhile)
+            Start();
+            Until(() => onlineA.Room.Code.Length != 0, "the match server's room");
+            Run(0.2);
+            QuietFrame.AllocatesNothing(() => onlineA.Process(0.0), "the host's wait");
+            Assert.That(onlineA.RoomBusy(), Is.True, "it still waits");
+        }
+
+        [Test]
+        public void OneOfThreeIsGoneAndAnotherIsAway_TheMatchWaitsForTheOneAway()
+        {
+            Room(2);
+            Third();
+            b.Stopped = true;                                   // (the app in the background: none of its frames run)
+            Start();
+            Until(() => onlineC.RoomBusy(), "the room's code reaches C");
+            c.C.LeaveJoin();
+            Run(9.0);
+            Assert.That(lobbyA.Loads, Is.Empty, "the host waits for B (JOIN_S)");
+            Assert.That(Notice(lobbyA), Is.EqualTo(""));
+            b.Stopped = false;
+            Until(() => lobbyA.Loads.Count > 0 && lobbyB.Loads.Count > 0, "both load the match");
+            Assert.That(lobbyC.Loads, Is.Empty);
         }
 
         [Test]
@@ -487,12 +630,72 @@ namespace WolfArena.UI.Tests
             Frame();
             a.C.CloseRoom();                                    // (its seat came with its first ask: LobbyOnline.OnRoomFound)
             Until(() => lobbyB.Loads.Count > 0, "B's phone asks with the challenge and loads its match");
+            Assert.That(api.PaidMatchNow() && GV.Truthy(api.Paid.Get("started")), Is.True, "the challenge's match");
             var game = Services.Get<GameState>();
             Assert.That(GV.Int(game.RoomRules.Get("rounds", 0L)), Is.EqualTo(7), "FIRST TO 7");
             Assert.That(GV.Str(game.TeamMatch.Get("vs", "")), Is.EqualTo("LEADA"));
             Assert.That(GV.Int(b.C.RoomAgain.Get("team", -1L)), Is.EqualTo(1));
             Run(2.0);
             NobodyReadsAnything();
+        }
+
+        /// B paid the room's fee: the challenge its phone is in, this room's (ServerApi.Paid as the server's JOIN left it).
+        ServerApi PaidPlayer(long size)
+        {
+            var api = new ServerApi(null, new FakeClock(), new FakeFiles(), null, new FakeLog());
+            typeof(ServerApi).GetProperty("Paid").GetSetMethod(true).Invoke(api, new object[]
+                { new GDict { { "tid", "t1" }, { "role", "player" }, { "code", id }, { "fee", 20L }, { "size", size } } });
+            Services.Register(api);
+            return api;
+        }
+
+        [TestCase("with the START")]
+        [TestCase("while it asks")]
+        [TestCase("after a refusal")]
+        public void APaidRoomsPlayerAsksWithItsChallengeAlone(string when)
+        {
+            // A paid room's match is its challenge's: the server's roster, its sides, its fees. A free match's code said in that
+            // room (this game's hosts say none there) is not taken, least of all in place of the challenge's own ask.
+            Room(2);
+            PaidPlayer(2);
+            if (when == "while it asks")
+                desk.Held = "B";
+            Assert.That(a.C.RoomStartWith(() => ""), Is.EqualTo(""), "the host's START (its own ticket is not this test's)");
+            if (when == "while it asks")
+            {
+                Until(() => onlineB.RoomBusy(), "B's phone asks with the challenge");
+                Assert.That(onlineB.JoinRoom("challenge", "654321", 1, "LEADA"), Is.EqualTo(TeamSearch.STARTING_TEXT), "one match at a time");
+            }
+            else if (when == "after a refusal")
+                Until(() => desk.Said.Contains("B t1") && !onlineB.RoomBusy(), "B's phone asked with the challenge");
+            Assert.That(a.C.SendMatchCode("room", "100001"), Is.True);
+            Run(1.0);
+            desk.Held = "";
+            Run(1.0);
+            Assert.That(desk.Said.FindAll(s => s != "B leave"), Is.EqualTo(new[] { "B t1" }), "(refused here: this desk has no such challenge)");
+            NobodyReadsAnything();
+        }
+
+        [Test]
+        public void AFriendsMatchTakenInAPaidRoomIsNotThePaidOne()
+        {
+            // The challenge is not started by it: the fee comes back as the phone leaves the room (ServerApi.FollowPaid), and
+            // nothing that match decides is the challenge's.
+            Room(1);
+            ServerApi api = PaidPlayer(1);
+            var friend = new LobbyOnline(() => desk.NewSearch("F"), () => null);     // (not in the room, nor on this test's relay)
+            friend.Attach(new FakeLobby());
+            Assert.That(friend.StartChallenge("JOINB"), Is.EqualTo(""));
+            void With(Func<bool> done, string what) => Until(() =>
+            {
+                friend.Process(0.02);
+                return done();
+            }, what);
+            With(() => desk.Code.Length != 0, "the friend's 1 VS 1 on the match server");
+            Assert.That(onlineB.JoinRoom("challenge", desk.Code, 1, "FRIEND"), Is.EqualTo(""));
+            With(() => lobbyB.Loads.Count > 0, "B's lobby loads it");
+            Assert.That(api.PaidMatchNow() || GV.Truthy(api.Paid.Get("started")), Is.False);
+            Assert.That(b.C.InRoom(), Is.False, "out of the paid room, before its START");
         }
 
         /// The host's lobby after a START that did not go (LobbyOnline.GroupMatchOver).

@@ -1,11 +1,14 @@
 // The CUSTOM ROOM screens (the lobby's "rooms" and "room" pages), ported from scripts/lobby_friends.gd's room pages, room_list.gd,
 // room_create.gd, room_details.gd and room_page.gd: this file is the shell (the page open, the status line, the popups: ROOM
 // PASSWORD, LEAVE YOUR GROUP?, notices), RoomsScreen.List.cs the free and PAID lists, RoomsScreen.Create.cs the create form,
-// RoomsScreen.Details.cs VIEW DETAILS and RoomsScreen.Room.cs the room's page. Every decision and every money text is RoomsFlow's /
-// Server/RoomTexts.cs's; this builds the elements. The lobby hosts it (RoomsEnv: Close is its X; the ENTRY FEE question, NOT
-// ENOUGH COINS and NOT AVAILABLE RIGHT NOW are the coins lane's, in the lobby's frame) and builds the real IRoomsLink /
-// IRoomsServer (RoomsAdapters.cs).
-// Node names: RoomsScreen, RoomsHead, RoomsTitle, RoomsClose, RoomsNote, RoomsBody, and the pages' own (see each file).
+// RoomsScreen.Details.cs VIEW DETAILS, RoomsScreen.Room.cs the room's page, RoomsScreen.Chat.cs its chat box, RoomsScreen.Voice.cs its
+// voice and RoomsScreen.Invite.cs its INVITE. The page stands as lobby_dialogs.gd open_page makes one: the dark ramp over the whole
+// screen, the rest clear of the camera's cutout, the X box and the title at the top right, the side tabs' column and the page's own.
+// Every decision and every money text is RoomsFlow's / Server/RoomTexts.cs's; this builds the elements. The lobby hosts it (RoomsEnv:
+// Close is its X; the ENTRY FEE question, NOT ENOUGH COINS and NOT AVAILABLE RIGHT NOW are the coins lane's, in the lobby's frame) and
+// builds the real IRoomsLink / IRoomsServer (RoomsAdapters.cs).
+// Node names: RoomsScreen, PageBg, PageInner, RoomsBody, RoomsTitle, RoomsClose, RoomsNote, PageHead (PageMe), PageTabs, PageBody, and
+// the pages' own (see each file).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -25,12 +28,13 @@ namespace WolfArena.UI
 
         Label title;
         Label noteLabel;
-        VisualElement body;
+        VisualElement body;         // what the page open shows
         VisualElement popup;
         Action popupBack;
         bool popupOfPage;           // VIEW DETAILS: a sheet of the page itself (room_details.gd), not a popup in its place
         string page = "";
         string pageNote = "";       // lobby_friends.gd _net_note
+        static readonly PolyCanvas pageCanvas = new PolyCanvas();   // the scratch of what the pages draw themselves (their ramp, an option's mark)
         string signature = "";
 
         /// <summary>The page open: "rooms" (the list), "room" (the create form, or the room this phone is in).</summary>
@@ -47,33 +51,37 @@ namespace WolfArena.UI
             Flow = new RoomsFlow(link, server, this.env, this);
             name = "RoomsScreen";
             UiKit.FullRect(this);
-            style.backgroundColor = new Color(0.05f, 0.04f, 0.06f, 1f);
-            var head = new UiBox(false) { name = "RoomsHead" };
-            head.Separation = 12;
-            UiKit.Anchor(head, 0f, 0f, 1f, 0f, 18f, 8f, -18f, 66f);
-            title = UiKit.Label("CUSTOM ROOM", 30, UiKit.TEXT, "heavy");
-            title.name = "RoomsTitle";
-            UiLayout.SetSizeFlagsHorizontal(title, UiLayout.SIZE_EXPAND_FILL);
-            head.AddChild(title);
-            var close = UiKit.CloseButton(52f);
+            var bg = new VisualElement { name = "PageBg", pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(bg);
+            bg.generateVisualContent += mgc =>
+            {
+                pageCanvas.Clear();
+                UiKit.DrawPageBg(pageCanvas, bg.layout.size);
+                pageCanvas.Paint(mgc);
+            };
+            Add(bg);
+            var inner = new VisualElement { name = "PageInner", pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(inner);
+            Add(inner);
+            UiKit.KeepClearOfCutout(inner);
+            body = new VisualElement { name = "RoomsBody", pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(body);
+            inner.Add(body);
+            UiButton close;
+            (close, title) = SocialDialogs.PageCorner(inner, "CUSTOM ROOM", OnClose);     // (over the body: the X is hit first)
             close.name = "RoomsClose";
-            close.Pressed += OnClose;
-            head.AddChild(close);
-            Add(head);
-            body = new VisualElement { name = "RoomsBody" };
-            UiKit.Anchor(body, 0f, 0f, 1f, 1f, 18f, 72f, -18f, -40f);
-            Add(body);
-            noteLabel = UiKit.Label("", 16, UiKit.ACCENT, "bold");
+            title.name = "RoomsTitle";
+            UiKit.Ellipsis(title);
+            noteLabel = UiKit.Label("", 20, UiKit.ACCENT, "bold");
             noteLabel.name = "RoomsNote";
-            UiKit.Anchor(noteLabel, 0f, 1f, 1f, 1f, 18f, -36f, -18f, -6f);
-            noteLabel.style.unityTextAlign = TextAnchor.MiddleLeft;
-            Add(noteLabel);
+            noteLabel.style.whiteSpace = WhiteSpace.Normal;         // (a room option's help is a sentence)
             Hear();
             RegisterCallback<AttachToPanelEvent>(_ => Hear());       // (the lobby hosts the same screen again: RoomsHost)
             RegisterCallback<DetachFromPanelEvent>(_ => Detach());
         }
 
         bool hearing;           // the page listens to the room, the list, the open list, the fees and the wallets
+        bool asked;             // the relay's lobby was asked for since the page came up (Open)
 
         void Hear()
         {
@@ -89,6 +97,7 @@ namespace WolfArena.UI
 
         void Detach()
         {
+            asked = false;
             if (!hearing)
                 return;
             hearing = false;
@@ -97,6 +106,8 @@ namespace WolfArena.UI
             server.OpenChanged -= OnRoomsChanged;
             server.ConfigChanged -= OnRoomsChanged;
             server.CoinsChanged -= OnRoomsChanged;
+            HearChat(null);
+            CloseVoicePopup();
         }
 
         /// <summary>The screen is let go (its lobby left, or another link or server came): it stops listening.</summary>
@@ -128,10 +139,10 @@ namespace WolfArena.UI
             env.Close();                        // (the list's X, and a join that ended's: its page sets no on_back, X closes it)
         }
 
-        /// <summary>Android back and X: an open REPORT sheet closes; the open popup's own back, else the page's X.</summary>
+        /// <summary>Android back and X: an open REPORT sheet closes, the voice's modes do; the open popup's own back, else the page's X.</summary>
         public void Back()
         {
-            if (ReportHooks.Back())
+            if (ReportHooks.Back() || CloseVoicePopup())
                 return;
             if (popup == null)
             {
@@ -160,6 +171,7 @@ namespace WolfArena.UI
                 bool inRoom = link.RoomCode != "" || link.JoinState == "asking" || link.JoinState == "in" || link.InRoom();
                 // (lobby_friends.gd open: the create form only with no room and no join; a join that ended has its own page)
                 bool ended = !inRoom && !string.IsNullOrEmpty(link.JoinState);
+                PlaceTitle(inRoom ? 600f : 420f);
                 title.text = inRoom ? GStr.ToUpper(RoomTexts.PageTitle(link.RoomCode != "" ? link.RoomRules : link.JoinedRules))
                     : ended ? "CUSTOM ROOM" : RoomTexts.CreateTitle(Flow.Draft.Paid);
                 if (inRoom)
@@ -171,10 +183,44 @@ namespace WolfArena.UI
             }
             else
             {
+                PlaceTitle(420f);
                 title.text = "CUSTOM ROOM";
                 BuildList();
             }
             ShowStatusLine();
+        }
+
+        /// <summary>ui.gd page_corner's title, at the left of the X: `w` px from the page's right end (a room's own name has more room:
+        /// room_page.gd build).</summary>
+        void PlaceTitle(float w) => UiKit.Anchor(title, 1f, 0f, 1f, 0f, -w, 4f, -84f, 64f);
+
+        /// <summary>lobby_dialogs.gd open_page's columns: the page's own (PageBody) and, for a page with side tabs, theirs at its left
+        /// (PageTabs: `side`, null without); this phone's banner strip over them in the top bar (lobby_friends.gd open).</summary>
+        UiBox PageColumn(bool sideTabs, out UiBox side)
+        {
+            OwnStrip(body, "PageHead", "PageMe");
+            side = null;
+            if (sideTabs)
+            {
+                side = VBox(6);
+                side.name = "PageTabs";
+                UiKit.Anchor(side, 0f, 0f, LobbyDialogs.PAGE_TAB_W, 0f, 8f, 92f, -6f, 92f);
+                side.style.bottom = StyleKeyword.Auto;              // (as tall as its tabs)
+                side.style.marginBottom = StyleKeyword.Null;
+                body.Add(side);
+            }
+            UiBox col = VBox(10);
+            col.name = "PageBody";
+            UiKit.Anchor(col, sideTabs ? LobbyDialogs.PAGE_TAB_W : 0f, 0f, 1f, 1f, sideTabs ? 18f : 22f, 76f, -22f, -14f);
+            body.Add(col);
+            return col;
+        }
+
+        /// <summary>The page's status line (lobby_friends.gd _net_status) in the column `col`, `size` px.</summary>
+        void PlaceNote(UiBox col, int size)
+        {
+            noteLabel.style.fontSize = size;
+            col.AddChild(noteLabel);
         }
 
         /// <summary>lobby_friends.gd open(kind) from a step of the flow: the page built again where it is or, when a popup of the
@@ -191,9 +237,14 @@ namespace WolfArena.UI
         }
 
         /// <summary>lobby_friends.gd open(kind), its page, for the lobby (RoomsHost.Open): the flow is on that page now (a join's
-        /// answer for the page left is dropped: _look_holds), then the page is built.</summary>
+        /// answer for the page left is dropped: _look_holds), then the page is built. The relay's lobby is asked for once, as the
+        /// pages come up, whichever of them is the first: a tab opens the list again, but does not begin to look for rooms anew
+        /// (cloud.gd start_rooms: they are heard already).</summary>
         public void Open(string which)
         {
+            if (!asked)
+                link.StartLobby();
+            asked = true;
             Flow.Page = which;
             Flow.PageId++;
             Show(which);
@@ -201,15 +252,22 @@ namespace WolfArena.UI
 
         /// <summary>lobby_friends.gd process's refresh of the open page (every RoomsHost.REFRESH_S): the list follows the live
         /// rooms (_refresh_friends: RoomList.fill, its LOOKING FOR ROOMS ends on its own) and the room's page what changes with no
-        /// signal (room_page.gd follow_status, its RoomLive timer: the relay lost or back, a match starting or not).</summary>
+        /// signal (room_page.gd follow_status, its RoomLive timer: the relay lost or back, a match starting or not); REFRESH
+        /// counts on (room_list.gd count_down).</summary>
         public void Tick() => OnRoomsChanged();
 
         void OnRoomsChanged()
         {
             if (page == "rooms")
+            {
+                CountDown();
                 FillList();
+            }
             else if (page == "room")
+            {
+                FollowCreate();
                 RefreshRoomPage();
+            }
             ShowStatusLine();
         }
 
@@ -226,38 +284,45 @@ namespace WolfArena.UI
             ShowStatusLine();
         }
 
-        /// <summary>_refresh_friends' _net_status: while the phone is offline what it waits for (cloud.gd offline_line), else the
-        /// page's note. Two pages say the offline line in their own place: the free list (its EmptyState) and the room's page
-        /// (its RoomNote, Godot's status line there: RefreshRoomPage).</summary>
+        /// <summary>_refresh_friends' _net_status, one line at a time (SocialTexts.NetStatus, the ONLINE window's): while the phone is
+        /// offline what it waits for (cloud.gd offline_line), else whose answer its challenge waits for, else the page's note, else
+        /// what the room itself says (the room's page: its RoomNote, RefreshRoomPage); hidden while it says nothing. Two pages say
+        /// the offline line in their own place: the free list (its EmptyState) and the room's page (its RoomNote).</summary>
         void ShowStatusLine()
         {
             bool ownPlace = (page == "rooms" && !Flow.RoomsPaid) || rNote != null;
-            noteLabel.text = link.Online || ownPlace ? pageNote : link.OfflineLine;
+            noteLabel.text = SocialTexts.NetStatus(link.Online ? "online" : "", ownPlace ? pageNote : link.OfflineLine, link.WaitingFor(), pageNote, "friends", 0);
+            bool shown = noteLabel.text != "" && (rNote == null || link.Online);
+            UiLayout.SetVisible(noteLabel, shown);
+            if (rNote != null)
+                UiLayout.SetVisible(rNote, rNote.text != "" && !shown);
         }
 
         // ---------------------------------------------------------------- popups
 
-        /// <summary>A popup in the normal frame, `w` wide, over the page, the page dimmed behind it; `back` runs when it is closed with X
-        /// or back. `ofPage`: VIEW DETAILS, which room_details.gd adds to the page's own modal: the page stays the one open under it
-        /// (_page_id), so its look-up under way and its note go on, and stay when it closes.</summary>
-        UiBox OpenPopup(string head, float w, Action back, bool ofPage = false)
+        /// <summary>A popup in the normal frame, `w` wide, over the page, the page dimmed behind it; `back` runs when it is closed with X or back.
+        /// In the middle of the screen or, for one that is typed in, at its `top`: over the phone's keyboard (lobby_dialogs.gd open_modal). Over the
+        /// room's page the room is dimmed behind it, not gone (room_page.gd over).</summary>
+        UiBox OpenPopup(string head, float w, Action back, bool top = false)
         {
+            bool overRoom = rNote != null;
             ClosePopup();
             popupBack = back;
-            popupOfPage = ofPage;
-            if (!ofPage)
-                Flow.PageId++;
+            popupOfPage = false;
+            Flow.PageId++;
             popup = new VisualElement { name = "Modal" };
             UiKit.FullRect(popup);
             UiLayout.SetMouseFilter(popup, UiLayout.MOUSE_FILTER_STOP);
             Add(popup);
-            popup.Add(UiKit.FullRect(UiKit.BlurShade(0.72f)));
+            popup.Add(UiKit.FullRect(UiKit.BlurShade(overRoom ? 0.6f : 0.72f)));
             var frame = new UiBox(true) { name = "Frame" };
             frame.Separation = 0;
-            UiKit.Anchor(frame, 0.5f, 0.5f, 0.5f, 0.5f, -w * 0.5f, 0f, w * 0.5f, 0f);
+            float a = top ? 0f : 0.5f, y = top ? 18f : 0f;
+            UiKit.Anchor(frame, 0.5f, a, 0.5f, a, -w * 0.5f, y, w * 0.5f, y);
             frame.style.bottom = StyleKeyword.Auto;
             frame.style.marginBottom = StyleKeyword.Null;
-            frame.style.translate = new Translate(0f, Length.Percent(-50f));
+            if (!top)
+                frame.style.translate = new Translate(0f, Length.Percent(-50f));
             popup.Add(frame);
             var header = UiKit.PopupHeader(head, 26, 56f);
             ((UiButton)UiKit.Child(header, "Close")).Pressed += Back;
@@ -267,6 +332,7 @@ namespace WolfArena.UI
             var v = new UiBox(true);
             v.Separation = 12;
             panel.AddChild(v);
+            UiKit.FadeIn(popup, overRoom ? 0.12f : LobbyDialogs.MODAL_FADE_S);
             return v;
         }
 
@@ -292,8 +358,18 @@ namespace WolfArena.UI
             return t;
         }
 
-        /// <summary>A CANCEL / OK row (CANCEL light, OK primary).</summary>
-        UiBox ButtonRow(string cancelText, Action cancel, string okText, string okName, Action ok, float okW = 230f)
+        /// <summary>room_page.gd ask: a question over the page: CANCEL (it closes, then `back`) or `okText` (a red one when `danger`): closed,
+        /// then `ok`.</summary>
+        void Ask(string head, string text, string okText, Action ok, bool danger = false, Action back = null)
+        {
+            UiBox v = OpenPopup(head, 680f, back);
+            v.AddChild(Wrapped(text, 20, UiKit.TEXT, "semi", 600f, "ConfirmText"));
+            v.AddChild(UiKit.Spacer(4f));
+            v.AddChild(ButtonRow("CANCEL", Back, okText, "ConfirmOk", ok, 210f, danger ? "danger" : "primary"));
+        }
+
+        /// <summary>A CANCEL / OK row (CANCEL light).</summary>
+        UiBox ButtonRow(string cancelText, Action cancel, string okText, string okName, Action ok, float okW, string okStyle)
         {
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
             row.Separation = 12;
@@ -303,7 +379,7 @@ namespace WolfArena.UI
             row.AddChild(c);
             if (okText != null)
             {
-                var b = UiKit.Button(okText, 22, "primary", new Vector2(okW, UiKit.TOUCH_MIN));
+                var b = UiKit.Button(okText, 22, okStyle, new Vector2(okW, UiKit.TOUCH_MIN));
                 b.name = okName;
                 b.Pressed += () =>
                 {
@@ -326,7 +402,7 @@ namespace WolfArena.UI
             }
             UiBox v = OpenPopup(head, 680f, null);
             popup.name = "Notice";
-            v.AddChild(Wrapped(text, 20, UiKit.TEXT, "semi", 620f, "NoticeText"));
+            v.AddChild(Wrapped(text, 21, UiKit.TEXT, "semi", 600f, "NoticeText"));
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
             var ok = UiKit.Button("OK", 22, "primary", new Vector2(190f, UiKit.TOUCH_MIN));
             ok.name = "NoticeOk";
@@ -338,21 +414,12 @@ namespace WolfArena.UI
         /// <summary>ROOM PASSWORD: JOIN goes with 4 or more digits (an empty one when the room is not listed).</summary>
         public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc)
         {
-            UiBox v = OpenPopup("ROOM PASSWORD", 620f, () => Show("rooms"));
+            UiBox v = OpenPopup("ROOM PASSWORD", 620f, () => Open("rooms"), true);
             v.AddChild(UiKit.Label(RoomTexts.PinHead(roomName, code), 20, UiKit.TEXT, "heavy"));
             if (maybe)
                 v.AddChild(Wrapped(RoomTexts.PIN_MAYBE, 16, UiKit.TEXT_DIM, "semi", 560f, "PinMaybe"));
-            var pin = new UiLineEdit { name = "RoomPinAsk" };
-            pin.PlaceholderText = "PASSWORD";
-            pin.MaxLength = 6;
-            UiLayout.SetCustomMinimumSize(pin, new Vector2(0f, UiKit.TOUCH_MIN));
-            StyleField(pin, 22);
-            pin.TextChanged += s =>
-            {
-                string d = RoomTexts.Digits(s);
-                if (d != s)
-                    pin.Text = d;
-            };
+            UiLineEdit pin = SocialKit.TextField("PASSWORD", 6, digitsOnly: true);
+            pin.name = "RoomPinAsk";
             v.AddChild(pin);
             var go = UiKit.Button("JOIN", 22, "primary", new Vector2(200f, 56f));
             go.name = "RoomPinJoin";
@@ -383,20 +450,14 @@ namespace WolfArena.UI
         public void ClosedNotice(Action back) => env.ClosedNotice(back);
 
         /// <summary>_ask_leave_group: LEAVE YOUR GROUP? before a room is joined or created from a group.</summary>
-        public void AskLeaveGroup(bool leads, Action then, Action back)
-        {
-            UiBox v = OpenPopup(RoomTexts.LEAVE_GROUP_TITLE, 680f, back);
-            v.AddChild(Wrapped(RoomTexts.LeaveGroupText(leads), 20, UiKit.TEXT, "semi", 620f, "ConfirmText"));
-            v.AddChild(ButtonRow("CANCEL", Back, "LEAVE GROUP", "ConfirmOk", then));
-        }
+        public void AskLeaveGroup(bool leads, Action then, Action back) =>
+            Ask(RoomTexts.LEAVE_GROUP_TITLE, RoomTexts.LeaveGroupText(leads), "LEAVE GROUP", then, back: back);
 
         /// <summary>RoomPage.ask_leave: the host CLOSE THIS ROOM?, a player LEAVE THIS ROOM?; leaving closes or leaves the room and goes back to the list.</summary>
         void AskLeave()
         {
             bool host = link.RoomCode != "";
-            UiBox v = OpenPopup(host ? RoomTexts.LEAVE_HOST_TITLE : RoomTexts.LEAVE_PLAYER_TITLE, 680f, null);
-            v.AddChild(Wrapped(host ? RoomTexts.LEAVE_HOST_TEXT : RoomTexts.LEAVE_PLAYER_TEXT, 20, UiKit.TEXT, "semi", 620f, "ConfirmText"));
-            v.AddChild(ButtonRow("STAY", Back, host ? "CLOSE ROOM" : "LEAVE", "ConfirmOk", () =>
+            Ask(host ? RoomTexts.LEAVE_HOST_TITLE : RoomTexts.LEAVE_PLAYER_TITLE, host ? RoomTexts.LEAVE_HOST_TEXT : RoomTexts.LEAVE_PLAYER_TEXT, "OK", () =>
             {
                 if (host)
                     link.CloseRoom();
@@ -404,22 +465,10 @@ namespace WolfArena.UI
                     link.LeaveJoin();
                 Flow.Page = "rooms";
                 Show("rooms");
-            }));
+            });
         }
 
         // ---------------------------------------------------------------- small builders
-
-        static void StyleField(UiLineEdit le, int size)
-        {
-            var br = new[] { "br" };
-            le.AddThemeFontOverride("bold");
-            le.AddThemeFontSizeOverride(size);
-            le.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 1, new Color(1f, 1f, 1f, 0.25f), 14f, br));
-            le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 2, UiKit.ACCENT, 14f, br));
-            le.AddThemeColorOverride("font_color", UiKit.TEXT);
-            le.AddThemeColorOverride("font_placeholder_color", new Color(1f, 1f, 1f, 0.35f));
-            le.AddThemeColorOverride("caret_color", UiKit.ACCENT);
-        }
 
         static Label Dim(string text, int size = 15) => UiKit.Label(text, size, UiKit.TEXT_DIM, "semi");
 

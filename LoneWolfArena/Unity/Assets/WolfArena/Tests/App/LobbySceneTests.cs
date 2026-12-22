@@ -171,12 +171,16 @@ namespace WolfArena.App.Tests
         }
 
         /// <summary>lobby.gd STAGE_QUALITY's MSAA at each level, not the arena's (MEDIUM, what AUTO picks on most phones: 2x
-        /// here, none in a match), and the levels' own again once the lobby has gone (_exit_tree).</summary>
+        /// here, none in a match), and the levels' own again once the lobby has gone (_exit_tree). A GPU without 2x (many
+        /// Mali: Vulkan promises 1 and 4 only) draws 4x where 2x is asked, never none.</summary>
         [UnityTest]
-        public IEnumerator TheStageHasItsOwnAntiAliasingAndAMatchHasTheLevelsOwnAfterIt()
+        public IEnumerator TheStageHasItsOwnAntiAliasingAndAMatchHasTheLevelsOwnAfterIt([Values] bool gpuHasTwo)
         {
             int[] match = { 1, 1, 2, 2 }, lobby = { 1, 2, 2, 4 };
+            int two = gpuHasTwo ? 2 : 4;
             int before = QualitySettings.GetQualityLevel();
+            Func<RenderTextureDescriptor, int> gpu = Game.World.GraphicsLevels.GpuSamples;
+            Game.World.GraphicsLevels.GpuSamples = target => target.msaaSamples == 2 && !gpuHasTwo ? 1 : target.msaaSamples;
             try
             {
                 var game = new GameState(new NetarenaHooksTests.MemoryStore(), null, null, null);
@@ -184,13 +188,13 @@ namespace WolfArena.App.Tests
                 Services.Register(game);
                 yield return LoadTheLobby();
                 Assert.That(QualitySettings.GetQualityLevel(), Is.EqualTo(1), "a new install: MEDIUM");
-                Assert.That(DrawnMsaa(), Is.EqualTo(2), "MEDIUM: smooth edges in the lobby");
+                Assert.That(DrawnMsaa(), Is.EqualTo(two), "MEDIUM: smooth edges in the lobby");
                 foreach (int g in new[] { 3, 0, 2, 1 })
                 {
                     game.Settings["graphics"] = (long)g;
                     game.EmitSettingsChanged();
                     Assert.That(QualitySettings.GetQualityLevel(), Is.EqualTo(g));
-                    Assert.That(DrawnMsaa(), Is.EqualTo(lobby[g]), "the lobby at level " + g);
+                    Assert.That(DrawnMsaa(), Is.EqualTo(lobby[g] == 2 ? two : lobby[g]), "the lobby at level " + g);
                     yield return null;
                 }
                 SceneManager.SetActiveScene(SceneManager.CreateScene("LobbySceneTests.AMatch"));
@@ -198,11 +202,15 @@ namespace WolfArena.App.Tests
                 for (int g = 0; g < match.Length; g++)
                 {
                     QualitySettings.SetQualityLevel(g, true);
-                    Assert.That(DrawnMsaa(), Is.EqualTo(match[g]), "a match at level " + g);
+                    Assert.That(DrawnMsaa(), Is.EqualTo(match[g]), "level " + g + "'s own again");
+                    Game.World.GraphicsLevels.Scale3D = Core.Rules.ArenaLookRules.Scale3D(g);     // (ArenaSetup.Apply)
+                    Assert.That(DrawnMsaa(), Is.EqualTo(match[g] == 2 ? two : match[g]), "a match at level " + g);
                 }
             }
             finally
             {
+                Game.World.GraphicsLevels.GpuSamples = gpu;
+                Game.World.GraphicsLevels.Msaa = 0;
                 QualitySettings.SetQualityLevel(before, true);
             }
         }

@@ -126,24 +126,30 @@ namespace WolfArena.App
             var end = go.AddComponent<OnlineEnd>();
             end.Match = match;
             end.Arena = arena;
-            end.Back = () => Out(end, false);
+            end.Back = () => Out(end);
             match.HoldEnd();                     // (OnlineEnd tells the end: the scene stays for the results)
             var rematch = new OnlineRematch(match);
             var screens = go.AddComponent<OnlineScreens>();
             screens.Entry = entry;
             screens.State = () => new PauseMenu.QuitState(arena.Mode, arena.Online, arena.Practice, arena.Counted);
             screens.RecordLeft = arena.RecordLeft;
-            screens.Leave = () => Out(end, false);
+            screens.Leave = () => Out(end);
             screens.Scoreboard = arena.ScoreboardRows;
             screens.Rematch = rematch;
+            screens.StartRematch = () => Next(end, screens);   // (the search side handed the new seat: the scene plays it)
             screens.PlayAgain = () =>
             {
-                bool together = rematch.Together;
-                if (together)
+                if (rematch.Together)
+                {
                     MatchmakeHooks.AgainTogether();    // (unity/sp-start: the group back to its lobby, its leader's START again)
-                Out(end, !together);
+                    Out(end);
+                    return;
+                }
+                if (Services.TryGet(out GameState kept))
+                    kept.TeamMatch.Erase("vs");        // (a new search: nobody is found yet, the card's VS PLAYER)
+                Next(end, screens);
             };
-            screens.GoLobby = () => Out(end, false);
+            screens.GoLobby = () => Out(end);
             screens.Hud = () => arena.Hud;
             arena.Screens = screens;
             Net ??= new OnlineNetView();
@@ -156,6 +162,8 @@ namespace WolfArena.App
             talk.Net = Net;
             talk.ServerRoom = () => SeatRoom(match);
             arena.PlayerIdOf = talk.IdOf;
+            rematch.IdOf = talk.IdOf;
+            rematch.RoomId = () => SeatRoom(match);
             Net.Talk = talk;
             go.AddComponent<OnlineFighters>().Arena = arena;
             IHud hud = (NewHud ?? ArenaEntry.NewHud)?.Invoke(entry.transform);
@@ -170,10 +178,31 @@ namespace WolfArena.App
             return arena;
         }
 
-        // the way out of the match's scene (QUIT MATCH, a match called off, the results' LOBBY; `again`: PLAY AGAIN): the
-        // room left, then game.gd goto_lobby (team_match cleared as a lobby opens) or, again, goto_arena with team_match
-        // kept (the next match of the same kind, a new ticket)
-        static void Out(OnlineEnd end, bool again)
+        // the way out of the match's scene (QUIT MATCH, a match called off, the results' LOBBY): the room left, then game.gd
+        // goto_lobby (team_match cleared as a lobby opens)
+        static void Out(OnlineEnd end)
+        {
+            LeaveMatch(end);
+            if (!Services.TryGet(out ISceneFlow flow))
+                return;
+            if (Services.TryGet(out GameState game))
+                game.TeamMatch = new GDict();
+            if (SceneEntry.EntryFor(SceneNames.Lobby) != null)
+                flow.GotoLobby();
+            else
+                flow.GotoArena();
+        }
+
+        // the way on to the next match (PLAY AGAIN's new search, a rematch's seat), team_match kept: the room left, then the
+        // match card over the results, which goes on to goto_arena (Loading.start_match)
+        static void Next(OnlineEnd end, OnlineScreens screens)
+        {
+            LeaveMatch(end);
+            screens.LoadMatch();
+        }
+
+        // out of the match for good: its talk room, its room on the match server
+        static void LeaveMatch(OnlineEnd end)
         {
             OnlineMatch match = end != null ? end.Match : null;
             if (end != null)
@@ -183,19 +212,6 @@ namespace WolfArena.App
                 talk.Leave();                    // (arena.gd leave_session: out of the talk room for good)
             if (match != null)
                 match.Quit();
-            if (!Services.TryGet(out ISceneFlow flow))
-                return;
-            if (again)
-            {
-                flow.GotoArena();
-                return;
-            }
-            if (Services.TryGet(out GameState game))
-                game.TeamMatch = new GDict();
-            if (SceneEntry.EntryFor(SceneNames.Lobby) != null)
-                flow.GotoLobby();
-            else
-                flow.GotoArena();
         }
 
         // the server match's room id, the seat's ("" no seat yet): the talk room's key (OnlineTalk)
@@ -226,10 +242,12 @@ namespace WolfArena.App
         public Action Leave;
         /// The results' tables (OnlineArenaView.ScoreboardRows).
         public Func<IReadOnlyList<GDict>> Scoreboard;
-        /// The results' PLAY AGAIN (OnlineRematch), its group's caption (PLAY AGAIN TOGETHER: OnlineRematch.Together) and its
-        /// way (the next match's search); none: the results' own.
+        /// The results' REMATCH and PLAY AGAIN (OnlineRematch), its group's caption (PLAY AGAIN TOGETHER:
+        /// OnlineRematch.Together) and its way (the next match's search); none: the results' own.
         public IMatchRematch Rematch;
         public Action PlayAgain;
+        /// The way into a rematch's match once its seat is there (ResultsScreen.StartRematch).
+        public Action StartRematch;
         /// The results' LOBBY (and Android back on their first page); none: the results' own (the scene flow's lobby).
         public Action GoLobby;
         /// The match's HUD (OnlineArenaView.Hud), which the pause menu hides while it is open and the results for good
@@ -307,6 +325,8 @@ namespace WolfArena.App
             if (GoLobby != null)
                 screen.GoLobby = GoLobby;
             screen.MatchHud = Hud?.Invoke();
+            screen.Server = Rematch as IServerRematch;
+            screen.StartRematch = StartRematch;
             results = screen;
             Root().Add(screen);
             screen.Setup(result, arena, Canvas());
@@ -314,9 +334,21 @@ namespace WolfArena.App
                 screen.TakeServerRematch(Rematch, Rematch is OnlineRematch r && r.Together, PlayAgain);
         }
 
-        /// Each frame, the menu's and the results' timers (unscaled time, as flow's MatchScreens).
+        /// The next match loads: its card over the results (ResultsScreen.LoadMatch), which goes on to its scene; with no
+        /// results open the scene at once.
+        public void LoadMatch()
+        {
+            if (results != null)
+                results.LoadMatch();
+            else if (Services.TryGet(out ISceneFlow flow))
+                flow.GotoArena();
+        }
+
+        /// Each frame, the menu's and the results' timers (unscaled time, as flow's MatchScreens), and before them the
+        /// match's side of the rematch (OnlineRematch.Step: the other player's "rm" and "bye" from the RESULT on).
         public void Process(double delta)
         {
+            (Rematch as OnlineRematch)?.Step();
             menu?.Process(delta);
             results?.Process(delta);
         }
@@ -329,6 +361,8 @@ namespace WolfArena.App
                 results.GoBack();
             Process(Time.unscaledDeltaTime);
         }
+
+        void OnDestroy() => (Rematch as OnlineRematch)?.Close();
     }
 
     /// <summary>

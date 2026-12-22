@@ -1,12 +1,16 @@
-// VIEW DETAILS, ported from scripts/room_details.gd: everything about a CUSTOM ROOM seen from outside, without joining it. A PAID card
-// shows its ENTRY FEE (coins), its PRIZE POOL (diamonds: UP TO the fees of every place before START, the server's pot after), how
-// the winners share it, that every fee comes back when the match does not start or no result is agreed, the places with their
-// players, the time left, every rule the host set and this player's coins and diamonds, and JOIN with the fee on it. LIVE: every
-// second it looks at the room again (the open list for a paid room, its card in the hub for a free one) and a paid room's page is
-// asked every POLL_S (and at once when its players changed). The states, words and notes are RoomTexts's.
-// Node names: RoomDetails, DetailsName, DetailsIdHost, DetailsStateChip, DetailsClose, DetailsMode, DetailsSize, DetailsPassword,
-// DetailsEntry, DetailsPoolHead, DetailsPool, DetailsShare, DetailsRefund (DetailsFree), DetailsPlayers, DetailsSlot_<i>,
-// DetailsRules (RuleKey_<key> / RuleValue_<key>) or DetailsRulesText, DetailsRulesHint, DetailsWallet, DetailsNote, DetailsJoin.
+// VIEW DETAILS, ported from scripts/room_details.gd: everything about a CUSTOM ROOM seen from outside, without joining it: a sheet over
+// the CUSTOM ROOM page (the live list goes on under it), closed with a tap outside it, its X and Android back. Its head (the room's
+// name, its ID and host, the state chip, X), three columns (the map with MODE, TEAM SIZE and PASSWORD; FREE, or a PAID card's money: its
+// ENTRY FEE in coins, its PRIZE POOL in diamonds, UP TO the fees of every place before START, the server's pot after, how the winners
+// share it and that every fee comes back when the match does not start or no result is agreed; the places with their players), every
+// rule the host set (what is off CLASSIC in yellow) and its foot (a PAID card: this player's coins and diamonds; the note; JOIN).
+// LIVE: every second it looks at the room again (the open list for a paid room, its card in the hub for a free one) and a paid room's
+// page is asked every POLL_S (and at once when its players changed). The states, words and notes are RoomTexts's.
+// Node names: RoomDetails (DetailsOutside: the dimmed page round the sheet), DetailsPanel, DetailsName, DetailsIdHost, DetailsStateChip
+// (DetailsState), DetailsClose, DetailsMap, DetailsMapName, DetailsMode, DetailsSize, DetailsPassword, DetailsEntry, DetailsPoolHead,
+// DetailsPool, DetailsShare, DetailsRefund (a free room: DetailsFree, DetailsFreeNote), DetailsPlayers, DetailsCount, DetailsSlot_<i>
+// (its Name and Host), DetailsRules (RuleKey_<key> / RuleValue_<key>) or DetailsRulesText, DetailsRulesHint, DetailsWallet (DetailsCoins,
+// DetailsGems), DetailsNote, DetailsJoin (its JoinFace: JoinWord, JoinFee); a PAID card also has DetailsMark.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -19,6 +23,10 @@ namespace WolfArena.UI
 {
     public sealed partial class RoomsScreen
     {
+        /// <summary>room_details.gd's numbers: the sheet's most width and the page left at its sides, its columns, a place's height.</summary>
+        public const float SHEET_W = 1180f, SHEET_SIDE = 32f, MAP_W = 260f, MAP_H = 128f, MONEY_W = 320f, KEY_W = 104f, SLOT_H = 38f;
+        public static readonly Color OPEN_GREEN = new Color(0.38f, 0.86f, 0.44f);
+
         GDict dRoom;
         GDict dPage = new GDict();
         bool dPaid;
@@ -27,16 +35,29 @@ namespace WolfArena.UI
         bool dAsking;
         long dPollAt;
         string dState = "";
-        Label dChip, dCount, dPoolHead, dPool, dShare, dCoins, dGems, dNote;
+        UiPanel dChipBox;
+        Label dChip, dCount, dPoolHead, dPool, dShare, dCoins, dGems, dNote, dJoinWord;
         UiButton dJoin;
-        readonly List<Label> dSlots = new List<Label>();
+        UiBox dJoinFace;
+        VisualElement[] dJoinMoney = new VisualElement[0];           // (the coin and the fee on JOIN)
+        readonly List<PlaceRow> dSlots = new List<PlaceRow>();
         IVisualElementScheduledItem dTimer;
+
+        /// <summary>A place on the sheet: its player's name (HOST on the host's) or OPEN.</summary>
+        struct PlaceRow
+        {
+            public Label Name, Host;
+            public UiTextureRect Icon;
+        }
 
         /// <summary>The sheet's state now (the tests read it): open, full, started, playing, closed, update, mine, shut.</summary>
         public string DetailsState => dState;
 
         void OpenDetails(GDict room, bool paid)
         {
+            ClosePopup();                                    // (an older sheet)
+            popupOfPage = true;                              // (in the page's own modal: the page stays the one open, so its line and a room's look-up go on)
+            UiKit.Play("ui_click", -4.0);
             dRoom = (GDict)GV.Deep(room);
             dPaid = paid;
             dPage = new GDict();
@@ -44,112 +65,293 @@ namespace WolfArena.UI
             dGone = false;
             dAsking = false;
             dPollAt = 0;
-            UiBox v = OpenPopup(RoomTexts.RoomTitle(dRoom, paid), 1000f, null, true);
-            popup.name = "RoomDetails";
-            Label idHost = UiKit.Label("ID " + GV.Str(dRoom.Get("code", "")) + "  ·  HOST " + RoomTexts.HostOf(dRoom, paid), 17, UiKit.TEXT_DIM, "bold");
-            idHost.name = "DetailsIdHost";
-            v.AddChild(idHost);
-            dChip = UiKit.Label("", 18, PaidArt.GOLD_HI, "heavy");
-            dChip.name = "DetailsStateChip";
-            v.AddChild(dChip);
-            long per = GV.Int(dRoom.Get("size", 1L));
-            var info = HBox(40);
-            info.AddChild(UiKit.Label(RoomTexts.MAP_NAME + "  ·  " + RoomTexts.MODE_NAME, 18, UiKit.TEXT, "heavy"));
-            Label size = UiKit.Label(RoomTexts.SizeLine(per), 18, UiKit.TEXT, "heavy");
-            size.name = "DetailsSize";
-            info.AddChild(size);
-            bool pw = GV.Truthy(dRoom.Get("pw", false));
-            Label pwl = UiKit.Label(pw ? "PASSWORD: YES" : "PASSWORD: NO", 18, UiKit.TEXT, "heavy");
-            pwl.name = "DetailsPassword";
-            info.AddChild(pwl);
-            v.AddChild(info);
-            if (paid)
+            dState = "";
+            popup = new VisualElement { name = "RoomDetails", pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(popup);
+            Add(popup);
+            popupBack = () => UiKit.Play("ui_click", -6.0);
+            var outside = new UiButton { name = "DetailsOutside", focusable = false };
+            StyleBox dim = UiKit.Box(new Color(0f, 0f, 0f, 0.62f), 0, 0, null, 0f);
+            foreach (string s in UiButton.STYLE_NAMES)
+                outside.AddThemeStyleboxOverride(s, dim);
+            UiKit.FullRect(outside);
+            outside.Pressed += Back;
+            popup.Add(outside);
+            var middle = new VisualElement { pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(middle);
+            middle.style.alignItems = Align.Center;
+            middle.style.justifyContent = Justify.Center;
+            middle.style.paddingLeft = SHEET_SIDE;
+            middle.style.paddingRight = SHEET_SIDE;
+            popup.Add(middle);
+            var sheet = new UiPanel { name = "DetailsPanel", pickingMode = PickingMode.Position };    // (a tap on the sheet itself does not close it)
+            sheet.Panel = UiKit.Chamfer(paid ? GOLD_DARK : new Color(0.07f, 0.06f, 0.075f, 0.98f), 14, paid ? 2 : 1,
+                paid ? PaidArt.GOLD_HI : new Color(1f, 1f, 1f, 0.16f), 22f, new[] { "br" });
+            sheet.Draw += mgc =>
             {
-                long fee = GV.Int(dRoom.Get("fee", 0L));
-                var money = HBox(40);
-                Label entry = UiKit.Label(GStr.Format("ENTRY FEE %d COINS", fee), 24, UiKit.ACCENT, "heavy");
-                entry.name = "DetailsEntry";
-                money.AddChild(entry);
-                var pcol = VBox(2);
-                dPoolHead = UiKit.Label("", 15, PaidArt.GEM_BLUE, "heavy");
-                dPoolHead.name = "DetailsPoolHead";
-                dPool = UiKit.Label("", 24, PaidArt.GEM_BLUE, "heavy");
-                dPool.name = "DetailsPool";
-                pcol.AddChild(dPoolHead);
-                pcol.AddChild(dPool);
-                money.AddChild(pcol);
-                v.AddChild(money);
-                dShare = Wrapped("", 16, UiKit.TEXT, "semi", 900f, "DetailsShare");
-                v.AddChild(dShare);
-                v.AddChild(Wrapped(RoomTexts.REFUND_NOTE, 16, UiKit.TEXT_DIM, "semi", 900f, "DetailsRefund"));
+                pageCanvas.DrawRect(new Rect(0f, 0f, 84f, 3f), UiKit.ACCENT);
+                pageCanvas.Paint(mgc);
+            };
+            sheet.style.width = Length.Percent(100f);
+            sheet.style.maxWidth = SHEET_W;
+            middle.Add(sheet);
+            var v = VBox(12);
+            sheet.AddChild(v);
+            v.AddChild(SheetHead());
+            var columns = HBox(26);
+            columns.AddChild(MapColumn());
+            columns.AddChild(MoneyColumn());
+            columns.AddChild(PlacesColumn());
+            v.AddChild(columns);
+            SheetRules(v);
+            v.AddChild(SheetFoot());
+            dTimer?.Pause();
+            dTimer = popup.schedule.Execute(DetailsTick).Every(1000);
+            DetailsTick();
+        }
+
+        /// <summary>room_details.gd _build_head: a PAID card's mark, the name, ROOM ID and HOST, the state chip and X.</summary>
+        UiBox SheetHead()
+        {
+            var head = HBox(14);
+            if (dPaid)
+                head.AddChild(CoinsDraw.Drawn(60f, (ci, size) => PaidArt.DrawPaidIcon(ci, size * 0.5f, 52f), "DetailsMark"));
+            var names = VBox(0);
+            names.Alignment = UiBox.AlignmentMode.Center;
+            UiLayout.SetSizeFlagsHorizontal(names, UiLayout.SIZE_EXPAND_FILL);
+            Label nm = UiKit.Ellipsis(UiKit.Label(RoomTexts.RoomTitle(dRoom, dPaid), 28, UiKit.TEXT, "heavy"));
+            nm.name = "DetailsName";
+            names.AddChild(nm);
+            Label who = UiKit.Ellipsis(UiKit.Label("ROOM ID " + GV.Str(dRoom.Get("code", "")) + "   ·   HOST " + RoomTexts.HostOf(dRoom, dPaid), 17, new Color(1f, 1f, 1f, 0.78f), "bold"));
+            who.name = "DetailsIdHost";
+            names.AddChild(who);
+            head.AddChild(names);
+            dChipBox = new UiPanel { name = "DetailsStateChip", pickingMode = PickingMode.Ignore };
+            UiLayout.SetSizeFlagsVertical(dChipBox, UiLayout.SIZE_SHRINK_CENTER);
+            dChip = UiKit.Label("", 19, PaidArt.GOLD_HI, "heavy");
+            dChip.name = "DetailsState";
+            dChipBox.AddChild(dChip);
+            head.AddChild(dChipBox);
+            UiButton x = UiKit.CloseButton(UiKit.TOUCH_MIN);
+            x.name = "DetailsClose";
+            UiLayout.SetSizeFlagsVertical(x, UiLayout.SIZE_SHRINK_CENTER);
+            x.Pressed += ClosePopup;                         // (X has its own sound)
+            head.AddChild(x);
+            return head;
+        }
+
+        /// <summary>_map_column: the map's picture with its name, then MODE, TEAM SIZE and PASSWORD.</summary>
+        UiBox MapColumn()
+        {
+            var col = VBox(4);
+            UiLayout.SetCustomMinimumSize(col, new Vector2(MAP_W, 0f));
+            col.style.width = MAP_W;
+            var pic = new VisualElement { name = "DetailsMap", pickingMode = PickingMode.Ignore };
+            UiLayout.SetCustomMinimumSize(pic, new Vector2(MAP_W, MAP_H));
+            Texture2D map = UiKit.Texture("mode_lonewolf.jpg");
+            var art = new Canvas2D { name = "MapArt" };
+            art.Draw += ci =>
+            {
+                DrawMap(ci, map, new Rect(Vector2.zero, ci.Size));
+                ci.DrawRect(new Rect(0f, ci.Size.y - 28f, ci.Size.x, 28f), new Color(0f, 0f, 0f, 0.66f));
+            };
+            pic.Add(art);
+            Label mapName = UiKit.Label(RoomTexts.MAP_NAME, 16, UiKit.TEXT, "heavy");
+            mapName.name = "DetailsMapName";
+            mapName.style.unityTextAlign = TextAnchor.MiddleCenter;
+            UiKit.Anchor(mapName, 0f, 1f, 1f, 1f, 0f, -28f, 0f, 0f);
+            pic.Add(mapName);
+            col.AddChild(pic);
+            col.AddChild(InfoRow("MODE", RoomTexts.MODE_NAME, "DetailsMode"));
+            col.AddChild(InfoRow("TEAM SIZE", RoomTexts.SizeLine(GV.Int(dRoom.Get("size", 1L))), "DetailsSize"));
+            bool pw = GV.Truthy(dRoom.Get("pw", false));
+            UiBox password = InfoRow("PASSWORD", pw ? "YES" : "NO", "DetailsPassword");
+            if (pw)
+            {
+                var lockBox = new VisualElement { name = "DetailsLock", pickingMode = PickingMode.Ignore };
+                UiLayout.SetCustomMinimumSize(lockBox, new Vector2(24f, 24f));
+                UiLayout.SetSizeFlagsVertical(lockBox, UiLayout.SIZE_SHRINK_CENTER);
+                var lockArt = new Canvas2D();
+                lockArt.Draw += ci => DrawLock(ci, ci.Size * 0.5f + new Vector2(0f, 1f), UiKit.TEXT);
+                lockBox.Add(lockArt);
+                password.Insert(1, lockBox);
+                password.Sort();
             }
-            else
-                v.AddChild(Wrapped(RoomTexts.FREE_NOTE, 16, UiKit.TEXT_DIM, "semi", 900f, "DetailsFree"));
-            // the places
-            dCount = UiKit.Label("", 18, UiKit.TEXT, "heavy");
-            dCount.name = "DetailsPlayers";
-            v.AddChild(dCount);
-            var slots = new UiGrid { Columns = per > 1 ? 2 : 1 };
+            col.AddChild(password);
+            return col;
+        }
+
+        /// <summary>_info_row: a row of the map's column: its key, dim, and its value.</summary>
+        static UiBox InfoRow(string key, string value, string nodeName)
+        {
+            var row = HBox(8);
+            row.pickingMode = PickingMode.Ignore;
+            Label k = UiKit.Label(key, 15, UiKit.TEXT_DIM, "heavy");
+            UiLayout.SetCustomMinimumSize(k, new Vector2(KEY_W, 0f));
+            k.style.unityTextAlign = TextAnchor.MiddleLeft;
+            row.AddChild(k);
+            Label val = UiKit.Ellipsis(UiKit.Label(value, 18, UiKit.TEXT, "heavy"));
+            val.name = nodeName;
+            val.style.unityTextAlign = TextAnchor.MiddleLeft;
+            UiLayout.SetSizeFlagsHorizontal(val, UiLayout.SIZE_EXPAND_FILL);
+            row.AddChild(val);
+            return row;
+        }
+
+        /// <summary>_money_column: a free room's FREE; a PAID card's ENTRY FEE, PRIZE POOL, how the winners share it and the refund.</summary>
+        UiBox MoneyColumn()
+        {
+            var col = VBox(2);
+            UiLayout.SetCustomMinimumSize(col, new Vector2(MONEY_W, 0f));
+            col.style.width = MONEY_W;
+            col.AddChild(UiKit.Label("ENTRY FEE", 15, UiKit.TEXT_DIM, "heavy"));
+            if (!dPaid)
+            {
+                Label free = UiKit.Label("FREE", 30, UiKit.TEXT, "heavy");
+                free.name = "DetailsFree";
+                col.AddChild(free);
+                col.AddChild(Wrapped(RoomTexts.FREE_NOTE, 16, UiKit.TEXT_DIM, "semi", MONEY_W, "DetailsFreeNote"));
+                return col;
+            }
+            col.AddChild(CoinsDraw.CoinLine(N(GV.Int(dRoom.Get("fee", 0L))) + " COINS", 30, UiKit.TEXT, "DetailsEntry"));
+            col.AddChild(UiKit.Spacer(6f));
+            dPoolHead = UiKit.Label("", 15, PaidArt.GEM_BLUE, "heavy");
+            dPoolHead.name = "DetailsPoolHead";
+            col.AddChild(dPoolHead);
+            UiBox pool = CoinsDraw.GemLine("", 30, PaidArt.GEM_BLUE, "DetailsPool");
+            dPool = pool.Q<Label>("Text");
+            col.AddChild(pool);
+            col.AddChild(UiKit.Spacer(6f));
+            dShare = Wrapped("", 16, UiKit.TEXT, "semi", MONEY_W, "DetailsShare");
+            col.AddChild(dShare);
+            col.AddChild(Wrapped(RoomTexts.REFUND_NOTE, 15, UiKit.TEXT_DIM, "semi", MONEY_W, "DetailsRefund"));
+            return col;
+        }
+
+        /// <summary>_players_column: PLAYERS n / all and a place for each: its player's name (HOST on the host's) or OPEN.</summary>
+        UiBox PlacesColumn()
+        {
+            var col = VBox(8);
+            col.name = "DetailsPlayers";
+            UiLayout.SetSizeFlagsHorizontal(col, UiLayout.SIZE_EXPAND_FILL);
+            var top = HBox(12);
+            Label k = UiKit.Label("PLAYERS", 15, UiKit.TEXT_DIM, "heavy");
+            k.style.unityTextAlign = TextAnchor.MiddleLeft;
+            top.AddChild(k);
+            dCount = UiKit.Label("", 24, UiKit.TEXT, "number");
+            dCount.name = "DetailsCount";
+            top.AddChild(dCount);
+            col.AddChild(top);
+            var grid = new UiGrid { Columns = 2, HSeparation = 10, VSeparation = 6 };
+            col.AddChild(grid);
             dSlots.Clear();
             long total = GV.Int(dRoom.Get("total", 2L));
             for (int i = 0; i < total; i++)
             {
-                Label l = UiKit.Label("", 17, UiKit.TEXT, "bold");
-                l.name = "DetailsSlot_" + i;
-                UiLayout.SetCustomMinimumSize(l, new Vector2(300f, 34f));
-                slots.Add(l);
-                dSlots.Add(l);
+                var slot = new UiPanel { name = "DetailsSlot_" + N(i), pickingMode = PickingMode.Ignore };
+                UiLayout.SetCustomMinimumSize(slot, new Vector2(0f, SLOT_H));
+                UiLayout.SetSizeFlagsHorizontal(slot, UiLayout.SIZE_EXPAND_FILL);
+                slot.Panel = UiKit.Chamfer(new Color(0f, 0f, 0f, 0.38f), 6, 1, new Color(1f, 1f, 1f, 0.1f), 10f, new[] { "br" });
+                var row = HBox(8);
+                row.pickingMode = PickingMode.Ignore;
+                slot.AddChild(row);
+                var p = new PlaceRow { Icon = UiKit.Icon("v_player", 18f, UiKit.TEXT), Name = UiKit.Ellipsis(UiKit.Label("", 17, UiKit.TEXT, "heavy")), Host = UiKit.Label("HOST", 14, PaidArt.GOLD_HI, "heavy") };
+                UiLayout.SetSizeFlagsVertical(p.Icon, UiLayout.SIZE_SHRINK_CENTER);
+                row.AddChild(p.Icon);
+                p.Name.name = "Name";
+                p.Name.style.unityTextAlign = TextAnchor.MiddleLeft;
+                UiLayout.SetSizeFlagsHorizontal(p.Name, UiLayout.SIZE_EXPAND_FILL);
+                row.AddChild(p.Name);
+                p.Host.name = "Host";
+                p.Host.style.unityTextAlign = TextAnchor.MiddleLeft;
+                UiLayout.SetVisible(p.Host, false);
+                row.AddChild(p.Host);
+                grid.AddChild(slot);
+                dSlots.Add(p);
             }
-            v.AddChild(slots);
-            // the rules
-            GDict rules = RoomTexts.RulesOf(dRoom, paid);
-            bool team = per > 1;
-            v.AddChild(UiKit.Label("RULES   " + RoomTexts.RulesHint(!rules.IsEmpty(), !rules.IsEmpty() && RoomRules.IsClassic(rules, team)), 16, UiKit.TEXT_DIM, "heavy"));
-            if (!rules.IsEmpty())
+            return col;
+        }
+
+        /// <summary>_build_rules: RULES: the whole rule table (off CLASSIC in yellow), or the rules as text when there is no table.</summary>
+        void SheetRules(UiBox v)
+        {
+            GDict rules = RoomTexts.RulesOf(dRoom, dPaid);
+            bool team = GV.Int(dRoom.Get("size", 1L)) > 1, table = !rules.IsEmpty();
+            var top = HBox(12);
+            UiBox head = UiKit.Section("RULES", 18);
+            UiLayout.SetSizeFlagsHorizontal(head, UiLayout.SIZE_EXPAND_FILL);
+            top.AddChild(head);
+            Label hint = UiKit.Label(RoomTexts.RulesHint(table, table && RoomRules.IsClassic(rules, team)), 15, UiKit.TEXT_DIM, "semi");
+            hint.name = "DetailsRulesHint";
+            hint.style.unityTextAlign = TextAnchor.MiddleLeft;
+            top.AddChild(hint);
+            v.AddChild(top);
+            if (!table)
             {
-                var grid = new UiGrid { name = "DetailsRules", Columns = 4 };
-                foreach (RoomRules.TableRow row in RoomRules.Table(rules, team))
-                {
-                    Label k = UiKit.Label(row.Label, 14, UiKit.TEXT_DIM, "heavy");
-                    k.name = "RuleKey_" + row.Key;
-                    UiLayout.SetCustomMinimumSize(k, new Vector2(150f, 30f));
-                    Label val = UiKit.Label(row.Value, 15, row.Differs ? UiKit.ACCENT : UiKit.TEXT, "heavy");
-                    val.name = "RuleValue_" + row.Key;
-                    UiLayout.SetCustomMinimumSize(val, new Vector2(110f, 30f));
-                    grid.Add(k);
-                    grid.Add(val);
-                }
-                v.AddChild(grid);
+                v.AddChild(Wrapped(RoomTexts.RulesText(dRoom), 18, UiKit.TEXT, "bold", 600f, "DetailsRulesText"));
+                return;
             }
-            else
-                v.AddChild(Wrapped(RoomTexts.RulesText(dRoom), 16, UiKit.TEXT, "semi", 900f, "DetailsRulesText"));
-            if (paid)
+            UiGrid grid = RuleGrid(rules, team, 0, int.MaxValue);
+            grid.name = "DetailsRules";
+            grid.HSeparation = 18;
+            v.AddChild(grid);
+        }
+
+        /// <summary>_build_foot: a PAID card's wallet, the note, JOIN.</summary>
+        UiBox SheetFoot()
+        {
+            var foot = HBox(18);
+            var left = VBox(2);
+            left.Alignment = UiBox.AlignmentMode.Center;
+            UiLayout.SetSizeFlagsHorizontal(left, UiLayout.SIZE_EXPAND_FILL);
+            if (dPaid)
             {
-                var wallet = HBox(26);
+                var wallet = HBox(18);
                 wallet.name = "DetailsWallet";
-                wallet.AddChild(UiKit.Label("YOU HAVE", 16, UiKit.TEXT_DIM, "heavy"));
-                dCoins = UiKit.Label("", 18, UiKit.TEXT, "heavy");
-                dGems = UiKit.Label("", 18, PaidArt.GEM_BLUE, "heavy");
-                wallet.AddChild(dCoins);
-                wallet.AddChild(dGems);
-                v.AddChild(wallet);
+                Label have = UiKit.Label("YOU HAVE", 15, UiKit.TEXT_DIM, "heavy");
+                have.style.unityTextAlign = TextAnchor.MiddleLeft;
+                wallet.AddChild(have);
+                UiBox coins = CoinsDraw.CoinLine("", 22, UiKit.TEXT, "DetailsCoins"), gems = CoinsDraw.GemLine("", 22, PaidArt.GEM_BLUE, "DetailsGems");
+                dCoins = coins.Q<Label>("Text");
+                dGems = gems.Q<Label>("Text");
+                wallet.AddChild(coins);
+                wallet.AddChild(gems);
+                left.AddChild(wallet);
             }
-            dNote = Wrapped("", 16, UiKit.TEXT_DIM, "semi", 900f, "DetailsNote");
-            v.AddChild(dNote);
-            var foot = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
-            foot.Separation = 12;
-            var close = UiKit.Button("CLOSE", 20, "light", new Vector2(190f, UiKit.TOUCH_MIN));
-            close.name = "DetailsClose";
-            close.Pressed += Back;
-            foot.AddChild(close);
-            dJoin = UiKit.Button("JOIN", 24, "primary", new Vector2(300f, 60f));
+            dNote = Wrapped("", 16, UiKit.TEXT_DIM, "semi", 420f, "DetailsNote");
+            left.AddChild(dNote);
+            foot.AddChild(left);
+            dJoin = UiKit.Button("", 24, "primary", new Vector2(330f, 64f));
             dJoin.name = "DetailsJoin";
+            UiLayout.SetSizeFlagsVertical(dJoin, UiLayout.SIZE_SHRINK_CENTER);
+            dJoin.AddThemeColorOverride("font_disabled_color", new Color(1f, 1f, 1f, 0.78f));       // (ROOM FULL ... readable on the greyed button)
             dJoin.Pressed += DetailsJoinPressed;
             foot.AddChild(dJoin);
-            v.AddChild(foot);
-            dTimer?.Pause();
-            dTimer = popup.schedule.Execute(DetailsTick).Every(1000);
-            DetailsTick();
+            // what it says while it can be pressed: JOIN, or JOIN FOR, our coin and the fee
+            dJoinFace = HBox(10);
+            dJoinFace.name = "JoinFace";
+            dJoinFace.Alignment = UiBox.AlignmentMode.Center;
+            dJoinFace.pickingMode = PickingMode.Ignore;
+            UiKit.FullRect(dJoinFace);
+            dJoin.Add(dJoinFace);
+            dJoinWord = FaceWord("JoinWord", "", 28);
+            dJoinFace.AddChild(dJoinWord);
+            dJoinMoney = new VisualElement[0];
+            if (dPaid)
+            {
+                dJoinMoney = new[] { CoinsDraw.CoinIcon(30f), FaceWord("JoinFee", N(GV.Int(dRoom.Get("fee", 0L))), 30) };
+                foreach (VisualElement m in dJoinMoney)
+                    dJoinFace.AddChild(m);
+            }
+            return foot;
+        }
+
+        static Label FaceWord(string nodeName, string text, int size)
+        {
+            Label l = UiKit.Label(text, size, UiKit.INK, "heavy");
+            l.name = nodeName;
+            l.style.unityTextAlign = TextAnchor.MiddleLeft;
+            return l;
         }
 
         /// <summary>_tick: look at the room again; a paid room's page every POLL_S (at once when its players changed).</summary>
@@ -221,6 +423,12 @@ namespace WolfArena.UI
                 l.text = t;
         }
 
+        static void Put(Label l, Color c)
+        {
+            if (l.style.color.keyword != StyleKeyword.Undefined || l.style.color.value != c)
+                l.style.color = c;
+        }
+
         /// <summary>_show: every part that changes, from the room, its page and the state now.</summary>
         void ShowDetails()
         {
@@ -230,6 +438,7 @@ namespace WolfArena.UI
             long nowMs = env.UnixMs() + server.ServerOffset;
             string shut = server.ClosedWhy("paid");
             bool paidIn = dPaid && GV.Str(dRoom.Get("tid", "")) != "" && GV.Str(server.Paid.Get("tid", "")) == GV.Str(dRoom.Get("tid", ""));
+            string was = dState;
             dState = dPaid ? RoomTexts.PaidState(dRoom, dPage, dListed, nowMs, shut, me) : RoomTexts.FreeState(dGone ? new GDict() : dRoom);
             string chip = RoomTexts.STATE_WORDS.TryGetValue(dState, out string w) ? w : "";
             if (dState == "open")
@@ -239,6 +448,12 @@ namespace WolfArena.UI
                     chip = "OPEN";
             }
             Put(dChip, chip);
+            if (was != dState)
+            {
+                Color col = ChipColor(dState, dPaid);
+                Put(dChip, col);
+                dChipBox.Panel = UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 6, 1, UiColor.WithAlpha(col, 0.7f), 14f, new[] { "br" });
+            }
             long total = GV.Int(dRoom.Get("total", 2L));
             long n = Math.Max(0, Math.Min(PlacesTaken(), total));
             Put(dCount, GStr.Format("%d / %d", n, total));
@@ -248,7 +463,11 @@ namespace WolfArena.UI
             for (int i = 0; i < places.Count && i < dSlots.Count; i++)
             {
                 string who = places[i].Name;
-                Put(dSlots[i], who != "" ? (places[i].Host ? who + "  (HOST)" : who) : freeWord);
+                PlaceRow row = dSlots[i];
+                Put(row.Name, who != "" ? who : freeWord);
+                Put(row.Name, who != "" ? UiKit.TEXT : new Color(1f, 1f, 1f, 0.38f));
+                UiLayout.SetVisible(row.Host, places[i].Host);
+                row.Icon.style.opacity = who != "" ? 1f : 0.3f;
             }
             long fee = GV.Int(dRoom.Get("fee", 0L));
             if (dPaid)
@@ -265,10 +484,32 @@ namespace WolfArena.UI
             string note = RoomTexts.SheetNote(dState, dPaid, shut, fee, paidIn, isShort, server.TotalCoins(), split, GV.Truthy(dRoom.Get("pw", false)));
             Put(dNote, note);
             bool can = dState == "open";
+            Put(dNote, can && dPaid && !paidIn && isShort ? UiColor.Lightened(UiKit.BAD, 0.3f) : UiKit.TEXT_DIM);
             dJoin.Disabled = !can;
-            string word = can ? (paidIn || !dPaid ? "JOIN" : GStr.Format("JOIN FOR %d", fee)) : (RoomTexts.STATE_WORDS.TryGetValue(dState, out string sw) ? sw : "JOIN");
+            UiLayout.SetVisible(dJoinFace, can);
+            foreach (VisualElement m in dJoinMoney)
+                UiLayout.SetVisible(m, !paidIn);             // (the fee is paid already: JOIN alone)
+            Put(dJoinWord, paidIn || !dPaid ? "JOIN" : "JOIN FOR");
+            string word = !can && RoomTexts.STATE_WORDS.TryGetValue(dState, out string sw) ? sw : "";
             if (dJoin.text != word)
                 UiKit.SetCaption(dJoin, word);
+        }
+
+        /// <summary>The state chip's colour: green while a free room is open (gold: a PAID card), red once it is full or closed, gold while it
+        /// plays, dim for a room that is not joined from here.</summary>
+        static Color ChipColor(string state, bool paid)
+        {
+            switch (state)
+            {
+                case "full":
+                case "closed":
+                case "shut": return UiColor.Lightened(UiKit.BAD, 0.3f);
+                case "started":
+                case "playing": return PLAYING_GOLD;
+                case "update":
+                case "mine": return UiKit.TEXT_DIM;
+                default: return paid ? PaidArt.GOLD_HI : OPEN_GREEN;
+            }
         }
 
         /// <summary>JOIN: the sheet closes, then the room is joined as its card's JOIN does (a paid room: the fee asked first; a free room: room_tapped from the sheet).</summary>

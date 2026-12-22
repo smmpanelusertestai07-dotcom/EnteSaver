@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.Online;
 using WolfArena.Game.World;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -154,7 +155,7 @@ namespace WolfArena.UI.Tests
             view.OpenFriends("rooms");
             RoomsScreen s = Shown(view);
             Assert.That(s.Page, Is.EqualTo("room"));
-            Assert.That(s.Q<Label>("RoomId").text, Is.EqualTo("ID 123456"));
+            Assert.That(s.Q<Label>("RoomId").text, Is.EqualTo("ID  123456"));
             Assert.That(s.Q<UiButton>("RoomStart"), Is.Not.Null, "the host's START");
             Assert.That(server.Calls, Does.Not.Contain("fetch_open:False"), "a host's own page reads no PAID rooms");
             Assert.That(link.Calls, Does.Contain("lobby"));
@@ -786,6 +787,31 @@ namespace WolfArena.UI.Tests
             Assert.That(s.Q("Slot_1_0"), Is.Not.Null);
         }
 
+        /// <summary>CHANGE PLACE? answered once the room's START went: the match keeps the places START had (Cloud.RoomTake refuses),
+        /// so the page says that a match is starting, not that the place it shows empty is taken.</summary>
+        [Test]
+        public void APlaceAskedForOnceTheStartWentSaysThatTheMatchIsStarting()
+        {
+            link.JoinState = "in";
+            link.InRoomNow = true;
+            link.Size = 2;
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            s.Q<SlotPanel>().OnSlot(1, 1);
+            Assert.That(s.PopupOpen, Is.True, "(CHANGE PLACE? over the page)");
+            link.StartingNow = true;                    // (the host's START came while the question was open)
+            link.TakeAnswer = false;
+            s.Q<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(link.Calls, Does.Contain("take:1:1"));
+            Assert.That(s.NoteText, Is.EqualTo(TeamSearch.STARTING_TEXT));
+
+            link.StartingNow = false;                   // (no START: somebody else took it meanwhile)
+            s.Q<SlotPanel>().OnSlot(1, 1);
+            s.Q<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.PLACE_TAKEN));
+        }
+
         /// <summary>A player's page becomes the host's when this phone hosts the room now (the room's ID came to it: a host's
         /// room_changed), and a host's the player's (lobby_friends.gd _on_room_changed: open("room") again); a question over
         /// the page keeps it until it is answered (RoomPage.asking).</summary>
@@ -839,7 +865,7 @@ namespace WolfArena.UI.Tests
             Assert.That(s.Q<Label>("RoomsTitle").text, Is.EqualTo("CUSTOM ROOM"), "no rules yet");
             Assert.That(s.Q<Label>("RoomMode").text, Is.EqualTo("LONE WOLF  ·  SOLO  ·  CLASSIC"));
             Assert.That(s.Q<Label>("RuleValue_rounds").text, Is.EqualTo("5"));
-            Assert.That(s.Q<Label>("RoomId").text, Is.EqualTo("ID 246810"));
+            Assert.That(s.Q<Label>("RoomId").text, Is.EqualTo("ID  246810"));
 
             link.JoinState = "in";
             link.InRoomNow = true;
@@ -1047,8 +1073,7 @@ namespace WolfArena.UI.Tests
             var tab = new RoomTab(null);
             Assert.That(tab.Follow(rooms, true), Is.True, "(shown)");
             Assert.That(tab.text, Is.EqualTo("IN ROOM 1/4"), "this phone alone in its DUO room");
-            Assert.That(() => { for (int i = 0; i < 1000; i++) tab.Follow(rooms, true); },
-                UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "1000 frames in the room");
+            QuietFrame.AllocatesNothing(() => { for (int i = 0; i < 1000; i++) tab.Follow(rooms, true); }, "1000 frames in the room");
             cloud.Group = new GDict { ["room"] = cloud.RoomCode };
             Assert.That(rooms.GroupSize(), Is.EqualTo(1L), "a group with no size: 1");
         }

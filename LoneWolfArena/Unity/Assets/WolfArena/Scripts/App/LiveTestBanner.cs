@@ -4,7 +4,10 @@
 // test accounts (LiveTestBuild.BannerText, asked again every REFRESH_S seconds: the account comes once the relay identity
 // is ready). It is the app's, above every scene and the UI: the debug overlay's order, one above the UI's compositor and
 // the phone's notice; at the bottom centre of the safe area (the camera hole), a red plate with white text, and it never
-// takes a touch (no raycaster: the screen under it works as before). No other build makes it.
+// takes a touch (no raycaster: the screen under it works as before). The test-world build (WolfArena.Server.TestWorldBuild)
+// shows its own words so (ShowWords: TestWorldStart), alone on a small plate at the very edge: whole matches are played in
+// it, and nothing a player reads or taps is that low (the login's Terms and Privacy line and a match's HP line are the
+// lowest). No other build makes it.
 // Not in Godot (Tools/ported_from/unity_only.txt). Tests: Tests/App/LiveTestBannerTests.cs.
 using System;
 using UnityEngine;
@@ -19,7 +22,7 @@ namespace WolfArena.App
     {
         /// <summary>
         /// Over every canvas and panel a lane draws, the UI's compositor and the phone's notice (short.MaxValue - 1)
-        /// included: the debug overlay's own order (it sits in a top corner, the banner at the bottom centre).
+        /// included: the debug overlay's own order (it sits at the bottom right, the banner at the bottom centre).
         /// </summary>
         public const int SortingOrder = DebugOverlay.SortingOrder;
 
@@ -31,6 +34,13 @@ namespace WolfArena.App
 
         /// <summary>The plate's distance from the safe area's bottom edge.</summary>
         public const float BOTTOM = 4f;
+
+        /// <summary>The small plate, for ShowWords' words when they are one line: its size, its distance from the edge and
+        /// its text's size.</summary>
+        public const float SMALL_WIDTH = 200f;
+        public const float SMALL_HEIGHT = 18f;
+        public const float SMALL_BOTTOM = 1f;
+        public const int SMALL_TEXT_SIZE = 13;
 
         /// <summary>Its text: the game's text font, white; a long account line wraps, then shrinks to fit.</summary>
         public const int TEXT_SIZE = 18;
@@ -51,6 +61,7 @@ namespace WolfArena.App
         RectTransform plate;
         Text label;
         Func<string> account;
+        string words;                 // (ShowWords: these instead of the live-test build's)
         string loggedAccount = "";
         float sinceRefresh;
         Rect appliedSafeArea;
@@ -65,11 +76,23 @@ namespace WolfArena.App
         /// <summary>The plate's size now (tests).</summary>
         public static Vector2 PlateSize => instance != null ? instance.plate.sizeDelta : Vector2.zero;
 
+        /// <summary>How far the plate's top is from the safe area's bottom edge now (tests).</summary>
+        public static float PlateTop => instance != null ? instance.plate.anchoredPosition.y + instance.plate.sizeDelta.y : 0f;
+
         /// <summary>
         /// Puts the banner up (once: it stays for the app's life). `accountId` gives the phone's account id ("" none yet);
         /// it is asked now and every REFRESH_S seconds after. Only LiveTestStart calls it, in the live-test build.
         /// </summary>
-        public static void Show(Func<string> accountId)
+        public static void Show(Func<string> accountId) => PutUp(accountId, null);
+
+        /// <summary>
+        /// Puts the banner up with `text` for the app's life, whatever the phone's account is: the test-world build's words
+        /// (TestWorldBuild.BannerText), on one line (the small plate), or on two when it says why nothing is sent (the wide
+        /// one). Only TestWorldStart calls it, in that build (and the Editor's shot of a screen that is asked to show it).
+        /// </summary>
+        public static void ShowWords(string text) => PutUp(null, text ?? "");
+
+        static void PutUp(Func<string> accountId, string text)
         {
             if (instance == null)
             {
@@ -80,6 +103,7 @@ namespace WolfArena.App
                 instance.Build();
             }
             instance.account = accountId;
+            instance.words = text;
             instance.canvas.enabled = true;
             Refresh();
         }
@@ -93,12 +117,11 @@ namespace WolfArena.App
             if (instance == null)
                 return null;
             string id = instance.account != null ? instance.account() ?? "" : "";
-            string text = LiveTestBuild.BannerText(id);
+            string text = instance.words ?? LiveTestBuild.BannerText(id);
             if (!string.Equals(text, instance.label.text, StringComparison.Ordinal))
             {
                 instance.label.text = text;
-                bool wide = !string.Equals(text, LiveTestBuild.Banner, StringComparison.Ordinal);
-                instance.plate.sizeDelta = wide ? new Vector2(WIDE_WIDTH, WIDE_HEIGHT) : new Vector2(WIDTH, HEIGHT);
+                instance.FitPlate(text.IndexOf('\n') >= 0);       // (the banner alone, or with plain words under it)
             }
             if (id.Length != 0 && !string.Equals(id, instance.loggedAccount, StringComparison.Ordinal))
             {
@@ -132,6 +155,20 @@ namespace WolfArena.App
         {
             if (instance == this)
                 instance = null;
+        }
+
+        void FitPlate(bool wide)
+        {
+            bool small = words != null && !wide;
+            plate.sizeDelta = wide ? new Vector2(WIDE_WIDTH, WIDE_HEIGHT)
+                : small ? new Vector2(SMALL_WIDTH, SMALL_HEIGHT) : new Vector2(WIDTH, HEIGHT);
+            plate.anchoredPosition = new Vector2(0f, small ? SMALL_BOTTOM : BOTTOM);
+            int size = small ? SMALL_TEXT_SIZE : TEXT_SIZE;
+            label.fontSize = size;
+            label.resizeTextMaxSize = size;
+            var room = label.rectTransform;
+            room.offsetMin = small ? new Vector2(6f, 0f) : new Vector2(10f, 2f);
+            room.offsetMax = small ? new Vector2(-6f, 0f) : new Vector2(-10f, -2f);
         }
 
         void FitSafeArea()
@@ -176,8 +213,6 @@ namespace WolfArena.App
             plate = (RectTransform)back.transform;
             plate.anchorMin = plate.anchorMax = new Vector2(0.5f, 0f);
             plate.pivot = new Vector2(0.5f, 0f);
-            plate.anchoredPosition = new Vector2(0f, BOTTOM);
-            plate.sizeDelta = new Vector2(WIDTH, HEIGHT);
             var image = back.GetComponent<Image>();
             image.color = PlateColor;
             image.raycastTarget = false;
@@ -187,21 +222,18 @@ namespace WolfArena.App
             var textRect = (RectTransform)text.transform;
             textRect.anchorMin = Vector2.zero;
             textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(10f, 2f);
-            textRect.offsetMax = new Vector2(-10f, -2f);
             label = text.GetComponent<Text>();
             var font = Resources.Load<Font>("Fonts/ui_semibold");   // the Godot game's TTF under Resources
             label.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            label.fontSize = TEXT_SIZE;
             label.resizeTextForBestFit = true;
             label.resizeTextMinSize = TEXT_MIN_SIZE;
-            label.resizeTextMaxSize = TEXT_SIZE;
             label.color = Color.white;
             label.alignment = TextAnchor.MiddleCenter;
             label.horizontalOverflow = HorizontalWrapMode.Wrap;
             label.verticalOverflow = VerticalWrapMode.Truncate;
             label.raycastTarget = false;
             label.text = "";
+            FitPlate(false);
         }
     }
 }

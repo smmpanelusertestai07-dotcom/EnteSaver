@@ -13,8 +13,9 @@
 // THE OWNER'S TICKET (RoomTicket.Own): "new" (the owner on team 0, the room's rules sent once), then every ask with the
 // code and the owner's team (an owner asking "new" again would drop the room); its START once every player expected is in
 // with both sides holding one, or after JOIN_S (Cloud.JOIN_TIMEOUT_MS: an all-human match's host starts with those who
-// joined) with both sides holding one; else it gives up ("nobody"). A player's ticket asks with the code and its team
-// until the owner's START seats it (the matchmaker answers the seat to its next ask).
+// joined) with both sides holding one; else it gives up ("nobody"). A player who left its custom room meanwhile is not
+// waited for (RoomTicket.Await), and with a side empty then it gives up at once. A player's ticket asks with the code and
+// its team until the owner's START seats it (the matchmaker answers the seat to its next ask).
 // THE CODE TO THE PLAYERS: an accepted challenge's, the group's DUEL's, the group's own match's and a free custom room's go
 // from the owner's phone in the Cloud's messages (Net.Protocol Cloud.MatchCodes.cs, UI LobbyOnline.Codes.cs), and the
 // players' phones call Join with it; a paid room's players ask with the challenge's tid (FollowPaidStart).
@@ -46,7 +47,11 @@ namespace WolfArena.UI
         /// The owner's room had nobody on a side when it had to start (a new err: no wa-api answer says it).
         public const string NOBODY = "nobody";
         const double EPS_S = 1e-6;
+        // a player who left the room is out of the match server's too by an ask sent this long after (it gives its place up
+        // at once; an owner's asks are 2 s apart): the answers until then may still count it
+        const double LEFT_S = 3.0;
 
+        double sureT;                        // Waited from which Present is without the one who left
         GDict seen;                          // the wait answer counted last
         GDict rules = new GDict();
         string outfit = "", err = "";
@@ -141,6 +146,7 @@ namespace WolfArena.UI
             others = Array.Empty<string>();
             OtherVersionName = "";
             Waited = 0;
+            sureT = 0;
             Starting = false;
             Running = true;
             seen = null;
@@ -158,6 +164,27 @@ namespace WolfArena.UI
             OtherVersionName = name;
             Expected = Math.Max(1, Expected - 1);
             return Expected < 2;
+        }
+
+        /// Whether OtherVersion said that the player `id` does not come.
+        public bool IsOther(string id) => Array.IndexOf(others, id) >= 0;
+
+        /// The players who may still play, on each side of the owner's custom room (those with another version not counted):
+        /// one who left after the START is not waited for (cloud.gd _multi_member_left: the others start once they are in,
+        /// "no wait for one that will not come"); with a side empty nobody can play, and it is over at once (NOBODY).
+        public void Await(int blue, int orange)
+        {
+            if (!Running || !Owner || Starting)
+                return;
+            if (blue == 0 || orange == 0)
+            {
+                GiveUp();
+                return;
+            }
+            if (blue + orange >= Expected)
+                return;
+            Expected = blue + orange;
+            sureT = Waited + LEFT_S;
         }
 
         /// Given up: out of the room ({leave: true}; an owner's room goes with it).
@@ -186,7 +213,7 @@ namespace WolfArena.UI
             {
                 Waited += delta;
                 bool sides = Blue > 0 && Orange > 0;
-                if (sides && (Present >= Expected || Waited >= JOIN_S - EPS_S))
+                if (sides && ((Present >= Expected && Waited >= sureT - EPS_S) || Waited >= JOIN_S - EPS_S))
                     StartNow();
                 else if (Waited >= JOIN_S - EPS_S)
                 {
@@ -419,11 +446,14 @@ namespace WolfArena.UI
             }
             bool solo = size <= 1;
             int expected = solo ? 2 : Members(c).Count;
-            return OwnRoom("room", c.RoomRules, solo ? 0 : MyTeam(c), expected, (int)size, solo ? GV.Str(c.RoomGuest.Get("name", "")) : "");
+            string other = OnlyOther(c, out int others);     // (it may leave the room for the match first)
+            if (others == 0)
+                other = GV.Str(c.RoomGuest.Get("name", ""));  // (a SOLO room's player on its way in)
+            return OwnRoom("room", c.RoomRules, solo ? 0 : MyTeam(c), expected, (int)size, other);
         }
 
-        /// RoomTickets.Join: a room player's ticket (a running one for another code gives way; the searches stop:
-        /// NewRoomTicket).
+        /// RoomTickets.Join: a room player's ticket (a running one for another code gives way, but not a paid challenge's: its
+        /// fees are in that match; the searches stop: NewRoomTicket).
         public string JoinRoom(string kind, string code, int team, string other)
         {
             if (!RoomTicket.IsCode(code))
@@ -432,6 +462,8 @@ namespace WolfArena.UI
             {
                 if (string.Equals(room.Code, code, StringComparison.Ordinal))
                     return "";
+                if (room.Kind == "paid")
+                    return TeamSearch.STARTING_TEXT;
                 room.Stop();
             }
             Cloud c = cloudOf();
@@ -527,8 +559,8 @@ namespace WolfArena.UI
                 game.RoomRules = t.Owner && t.Kind == "room" ? t.Rules.Duplicate()
                     : t.Kind == "room" || t.Kind == "paid" ? RoomRulesNow(c, ticketRoom) : new GDict();
             }
-            if (Services.TryGet(out ServerApi api))
-                api.MatchStarting(c);
+            if (t.Kind == "paid" && Services.TryGet(out ServerApi api))
+                api.MatchStarting(c);            // (the challenge's own ticket alone: a friend's 1 vs 1 taken in its room is not its match)
             if (c != null)
             {
                 c.SayRoomNotice(false);          // (the host closed the room for this match: nothing to say)
@@ -636,8 +668,15 @@ namespace WolfArena.UI
                 return t.Other;
             if (c == null)
                 return "";
+            string name = OnlyOther(c, out int others);
+            return others == 0 ? GV.Str(c.RoomClosedForMatch(ticketRoom).Get("host", "")) : name;
+        }
+
+        // the name of the only other player in the room or group ("": none, or more than one), and how many others there are
+        static string OnlyOther(Cloud c, out int others)
+        {
             string name = "";
-            int others = 0;
+            others = 0;
             foreach (object o in Members(c))
             {
                 if (!(o is GDict m) || string.Equals(m.Get("id") as string, c.MyId, StringComparison.Ordinal))
@@ -645,7 +684,7 @@ namespace WolfArena.UI
                 others++;
                 name = GV.Str(m.Get("name", ""));
             }
-            return others == 1 ? name : others == 0 ? GV.Str(c.RoomClosedForMatch(ticketRoom).Get("host", "")) : "";
+            return others == 1 ? name : "";
         }
 
         static string OtherName(RoomTicket t) => t.Other.Length != 0 ? t.Other : "PLAYER";
@@ -673,22 +712,24 @@ namespace WolfArena.UI
         /// The custom room and its match on the way. Out of the room of a free match's ticket: a player whose host closed it
         /// goes on asking (the host closes its room as its own seat comes; this phone's comes with its next ask, which goes at
         /// once then, or "code" when there was none), any other way out (LEAVE, a KICK; the host's own CLOSE ROOM, whose
-        /// players' tickets then end) ends the ticket too, quietly: nobody is taken into a match of a room it left. A paid
-        /// room's ticket goes on (its fees are in the match: the server seats the roster). THE HOST CLOSED ROOM after the
-        /// START (Cloud.HeldRoomNotice) is dropped with a match loading here, and said once no ticket has run for ROOM_END_S.
-        /// Allocates nothing.
+        /// players' tickets then end) ends the ticket too, quietly: nobody is taken into a match of a room it left. The host's
+        /// waits for the players still in the room (AwaitPlayers). A paid room's ticket goes on (its fees are in the match: the
+        /// server seats the roster). THE HOST CLOSED ROOM after the START (Cloud.HeldRoomNotice) is dropped with a match
+        /// loading here, and said once no ticket has run for ROOM_END_S. Allocates nothing.
         void FollowRoomEnd(Cloud c, double delta)
         {
             RoomTicket t = room;
             bool held = c.HeldRoomNotice().Length != 0;
-            if (t != null && t.Running && ticketRoom.Length != 0 && string.Equals(t.Kind, CodeRelay.ROOM, StringComparison.Ordinal)
-                && !(c.InRoom() && string.Equals(GV.Str(c.Group.Get("room", "")), ticketRoom, StringComparison.Ordinal))
-                && (t.Owner || !held))
+            bool free = t != null && t.Running && ticketRoom.Length != 0 && string.Equals(t.Kind, CodeRelay.ROOM, StringComparison.Ordinal);
+            bool inIt = free && c.InRoom() && string.Equals(GV.Str(c.Group.Get("room", "")), ticketRoom, StringComparison.Ordinal);
+            if (free && !inIt && (t.Owner || !held))
             {
                 t.Stop();
                 ForgetRoom();
                 RoomTickets.TellEnded(CodeRelay.ROOM, "");
             }
+            else if (inIt && t.Owner)
+                AwaitPlayers(c, t);
             else if (held && !askedAtClose && t != null && t.Running && !t.Owner && t.Search.State == MatchSearchState.Waiting)
             {
                 askedAtClose = true;
@@ -704,6 +745,29 @@ namespace WolfArena.UI
                 return;
             roomEndT = 0;
             c.SayRoomNotice(!matchLoading);
+        }
+
+        // the players in the host's room now, on their sides, for its ticket's wait (RoomTicket.Await; until its START went
+        // nobody new comes in and no place changes: Cloud's RoomStarted). SOLO: the host and its player, in the room or on its
+        // way in (Cloud.RoomGuest). Allocates nothing.
+        static void AwaitPlayers(Cloud c, RoomTicket t)
+        {
+            int blue = 0, orange = 0;
+            foreach (object o in Members(c))
+            {
+                if (!(o is GDict m) || t.IsOther(m.Get("id") as string))
+                    continue;
+                if (RoomTicket.WholeOf(m.Get("team")) >= 1)
+                    orange++;
+                else
+                    blue++;
+            }
+            if (t.Size <= 1)
+            {
+                orange = blue + orange > 1 || !c.RoomGuest.IsEmpty() ? 1 : 0;
+                blue = 1;
+            }
+            t.Await(blue, orange);
         }
 
         /// A paid room's player: its room's START came (Cloud.RoomStartedCode is the challenge's room): the challenge's

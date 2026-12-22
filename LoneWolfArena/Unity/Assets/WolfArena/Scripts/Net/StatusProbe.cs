@@ -86,9 +86,18 @@ namespace WolfArena.Net
 
         public static IEnumerator Run(Action<StatusResult> done)
         {
-            var watch = Stopwatch.StartNew();
-            using (var request = UnityWebRequest.Get(Url()))
+            string url = Url();
+            if (!ServerConfig.MayOpen(url))
             {
+                // (a test-world build without its world asks nobody: TestWorldBuild)
+                done?.Invoke(StatusResult.From(0, "", "no test world", 0));
+                yield break;
+            }
+            var watch = Stopwatch.StartNew();
+            using (var request = UnityWebRequest.Get(url))
+            {
+                if (!ServerConfig.MayRedirect)
+                    request.redirectLimit = 0;
                 request.timeout = (int)Math.Ceiling(ServerConfig.HttpTimeoutS);
                 yield return request.SendWebRequest();
                 watch.Stop();

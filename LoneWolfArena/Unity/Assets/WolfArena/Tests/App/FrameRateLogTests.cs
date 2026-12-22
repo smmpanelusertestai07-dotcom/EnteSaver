@@ -122,7 +122,7 @@ namespace WolfArena.App.Tests
         public void TheAndroidRateIsThePhonesOwn()
         {
             bool had = Services.TryGet(out IPlatform before);
-            Services.Register<IPlatform>(new Platform(new PlatformTests.FakeOs { DisplayHz = 59.94, UnityHz = 30.0 }, null));
+            Services.Register<IPlatform>(new Platform(new PlatformTests.FakeOs { DisplayHz = 59.94, TopHz = 120.0, UnityHz = 30.0 }, null));
             try
             {
                 LogAssert.Expect(LogType.Log, new Regex("^WolfArena: frame rate at the first frame: .*, screen 59\\.94 Hz \\(Android\\), "));
@@ -142,7 +142,7 @@ namespace WolfArena.App.Tests
         {
             bool had = Services.TryGet(out IPlatform before);
             // 48: a rate that no test machine's screen has, so a target taken from Unity's reading is another one
-            Services.Register<IPlatform>(new Platform(new PlatformTests.FakeOs { DisplayHz = 48.0 }, null));
+            Services.Register<IPlatform>(new Platform(new PlatformTests.FakeOs { DisplayHz = 48.0, TopHz = 120.0 }, null));
             Application.targetFrameRate = 60;
             var scene = new GameObject("FrameRateLogTests.Scene");
             try
