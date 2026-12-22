@@ -61,6 +61,49 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void QuickMatchWaitsWhileAnInviteWaitsForTheAnswer()
+        {
+            // net_match.gd _on_seeker: "if not searching or ... or cloud.answer_waiting(): return" (nobody is paired with
+            // this phone while a popup waits for its player)
+            var q = new QuickSearch(desk.NewSearch());
+            q.AnswerWaiting(true);
+            Assert.That(desk.Asks, Is.Empty, "no search: nothing to hold");
+            Assert.That(q.Held, Is.False);
+            q.Start(SearchGame.Make());
+            desk.Wait(1);
+            q.Process(0.25);
+            q.AnswerWaiting(false);
+            Assert.That(desk.Asks.Count, Is.EqualTo(1));
+            q.AnswerWaiting(true);
+            q.AnswerWaiting(true);
+            Assert.That(desk.Leaves, Is.EqualTo(1), "out of the match server's queue, said once");
+            for (int i = 0; i < 40; i++)
+                q.Process(0.25);
+            Assert.That(desk.Asks.Count, Is.EqualTo(2), "nothing is asked meanwhile");
+            Assert.That(q.Searching, Is.True, "the search tab stays");
+            Assert.That(q.Elapsed, Is.EqualTo(10.25), "and its time goes on");
+            Assert.That(q.StatusLine(), Is.EqualTo(""));
+            q.AnswerWaiting(false);
+            Assert.That(desk.Searches, Is.EqualTo(2), "answered: it searches again at once");
+            Assert.That(desk.Last["mode"], Is.EqualTo((long)MatchMode.Solo));
+            Assert.That(desk.Last["q"], Is.Not.EqualTo(desk.Asks[0]["q"]), "a new place in the queue");
+            QuickSearch found = null;
+            q.Found += s => found = s;
+            desk.Seat((int)MatchMode.Solo);
+            Assert.That(found, Is.SameAs(q));
+
+            // CANCEL while it waits: over, nothing more to leave
+            q = new QuickSearch(desk.NewSearch());
+            q.Start(SearchGame.Make());
+            q.AnswerWaiting(true);
+            int asks = desk.Asks.Count;
+            q.Cancel();
+            q.AnswerWaiting(false);
+            Assert.That(q.Searching || q.Held, Is.False);
+            Assert.That(desk.Asks.Count, Is.EqualTo(asks));
+        }
+
+        [Test]
         public void QuickMatchWithChallengesFromNobodyDoesNotSearch()
         {
             var game = SearchGame.Make();

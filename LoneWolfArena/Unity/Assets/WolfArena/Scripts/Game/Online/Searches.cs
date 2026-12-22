@@ -195,6 +195,8 @@ namespace WolfArena.Game.Online
         public bool Searching { get; private set; }
         /// elapsed: the seconds searched (the search tab shows them).
         public double Elapsed { get; private set; }
+        /// The search waits for this player's answer to a friend's challenge or invite (AnswerWaiting).
+        public bool Held { get; private set; }
 
         /// A seat came: the lobby loads the match (the seat is kept: nothing is left on the server).
         public event Action<QuickSearch> Found;
@@ -213,6 +215,7 @@ namespace WolfArena.Game.Online
             if (Searching)
                 return "";
             Searching = true;
+            Held = false;
             Elapsed = 0.0;
             Search.Quick((int)MatchMode.Solo, MatchProtocol.Proto, MatchProtocol.Numbers, null, Searches.Outfit(game));
             return "";
@@ -224,9 +227,25 @@ namespace WolfArena.Game.Online
         /// stop: out of the match server's queue ({leave: true}).
         public void Stop()
         {
-            if (Searching)
+            if (Searching && !Held)
                 Search.Leave();
             Searching = false;
+            Held = false;
+        }
+
+        /// _on_seeker's "cloud.waiting_for() != "" or cloud.answer_waiting()": while a friend's challenge or a group invite
+        /// waits for an answer nobody is paired with this phone. The match server pairs here, so the search leaves its queue
+        /// meanwhile and asks again (a new q) once the answer is given or the invite is gone; the search tab and its time go
+        /// on, CANCEL ends it as ever.
+        public void AnswerWaiting(bool waiting)
+        {
+            if (!Searching || waiting == Held)
+                return;
+            Held = waiting;
+            if (waiting)
+                Search.Leave();
+            else
+                Search.Start(Search.Fields);
         }
 
         /// _exit_tree: the lobby went, a search still running stops.
@@ -247,7 +266,7 @@ namespace WolfArena.Game.Online
 
         /// status_line: CONNECTING... while the match server has not answered the search, else "" (the tab's estimate
         /// / STILL SEARCHING...).
-        public string StatusLine() => Searching && Searches.Connecting(Search) ? CONNECTING : "";
+        public string StatusLine() => Searching && !Held && Searches.Connecting(Search) ? CONNECTING : "";
 
         void OnSeated(MatchSeat seat)
         {

@@ -174,6 +174,57 @@ namespace WolfArena.UI.Tests
 
         static string NoticeText(FakeLobby l) => l.Find("NoticeText")?.text;
 
+        // ------------------------------------------------------------------------------------- a challenge while B searches
+
+        [Test]
+        public void AFriendsChallengeHoldsBsQuickMatchUntilItIsAnswered()
+        {
+            Assert.That(onlineB.Start(lobbyB, "quick", 1), Is.EqualTo(""));
+            deskB.Wait(1);
+            Run(0.3);
+            Assert.That(onlineB.SearchKind(), Is.EqualTo("quick"));
+            Assert.That(deskB.Leaves, Is.EqualTo(0));
+            ChallengePhones.Challenge(relay, a, b);
+            Frame();
+            Assert.That(b.C.AnswerWaiting(), Is.True, "B's popup is up");
+            Assert.That(deskB.Leaves, Is.EqualTo(1), "nobody is paired with B meanwhile");
+            int asks = deskB.Asks.Count;
+            Run(5.0);
+            Assert.That(deskB.Asks.Count, Is.EqualTo(asks));
+            Assert.That(onlineB.SearchKind(), Is.EqualTo("quick"), "the search tab stays");
+            b.C.Answer(false);
+            Frame();
+            Assert.That(deskB.Asks.Count, Is.EqualTo(asks + 1), "DECLINE: the search goes on");
+            Assert.That(deskB.Last["mode"], Is.EqualTo((long)MatchMode.Solo));
+        }
+
+        [Test]
+        public void AnAcceptedChallengeEndsBothSearches_AndNobodyElseIsPairedMeanwhile()
+        {
+            onlineA.Start(lobbyA, "quick", 1);
+            onlineB.Start(lobbyB, "quick", 1);
+            deskA.Wait(2);
+            deskB.Wait(2);
+            ChallengePhones.Challenge(relay, a, b);
+            Run(1.0);
+            Assert.That(deskA.Leaves, Is.EqualTo(1), "A waits for its own challenge's answer");
+            Assert.That(deskB.Leaves, Is.EqualTo(1));
+            int asksB = deskB.Asks.Count;
+            deskA.Asks.Clear();
+            b.C.Answer(true);
+            Until(() => deskA.Asks.Count > 0, "A's lobby hears the acc");
+            Assert.That(deskA.Asks[0]["code"], Is.EqualTo("new"), "the challenge's room, no quick match in between");
+            Assert.That(onlineA.SearchKind(), Is.EqualTo(""));
+            Run(1.0);
+            Assert.That(deskB.Asks.Count, Is.EqualTo(asksB), "B, its match on the way, searches for nobody else");
+            RoomWait(false);
+            Until(() => deskB.Asks.Count > asksB, "B's lobby asks with the code");
+            Assert.That(deskB.Last["code"], Is.EqualTo(CODE));
+            Assert.That(onlineB.SearchKind(), Is.EqualTo(""));
+            Assert.That(deskA.Leaves, Is.EqualTo(0));
+            Assert.That(deskB.Leaves, Is.EqualTo(1), "each search left once");
+        }
+
         // ------------------------------------------------------------------------------------- held
 
         [Test]

@@ -520,8 +520,9 @@ namespace WolfArena.UI
         // ------------------------------------------------------------------------------------- every frame
 
         /// Every frame (App's Pump): the searches' asks (NetMatch._process: a QUICK MATCH stops when a match started
-        /// another way or the player joined a group), the leader's PLAYERS n for its roster, a member's phone following
-        /// its leader's search, the room tickets, the DUO / SQUAD popup, the paid invites; the lobby gone, a search still
+        /// another way or the player joined a group; it waits, as _on_seeker paired nobody then, while a friend's challenge or
+        /// invite waits for this player's answer, while its own waits for theirs and while an accepted one's match is on its
+        /// way), the leader's PLAYERS n for its roster, a member's phone following its leader's search, the room tickets, the DUO / SQUAD popup, the paid invites; the lobby gone, a search still
         /// running stops. Allocates nothing but for the asks it starts and the roster a new PLAYERS n sends.
         public void Process(double delta)
         {
@@ -538,7 +539,10 @@ namespace WolfArena.UI
                 if ((c != null && (c.InSession || c.InGroup())) || RoomBusy())
                     quick.Stop();
                 else
+                {
+                    quick.AnswerWaiting(c != null && (c.AnswerWaiting() || c.WaitingForId().Length != 0 || c.ChallengeRoomName().Length != 0));
                     quick.Process(delta);
+                }
             }
             if (team != null && team.Searching)
             {
