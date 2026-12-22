@@ -181,7 +181,7 @@ test('a slow action is waited for; one that never ends, or ends in an error, sto
   const bad = await desk(t, { faults: { action: 'error' } });
   const e = await bad.tool('up', 'main', '--go');
   assert.equal(e.code, 1);
-  assert.match(e.text, /STOPPED {5}the deploy: the provider's action ended in "error"/);
+  assert.match(e.text, /STOPPED {5}the deploy: the provider's action ended in "error" \(.*--inline/);
   assert.equal(bad.asked.length, 0);
 });
 
@@ -198,7 +198,10 @@ test('a deploy that leaves no container, or a part that does not start, is said 
     if (part === 'front') assert.match(w.text, /an error about <machine's name> at <address> and <gate>/, 'a part\'s own lines are shown, without what they must not say');
   }
   const out = await desk(t, {}, { outside: () => false });
-  assert.equal((await out.tool('up', 'main', '--go')).code, 1, 'good inside is not good enough');
+  const o = await out.tool('up', 'main', '--go');
+  assert.equal(o.code, 1, 'good inside is not good enough');
+  assert.match(o.text, /STOPPED {5}the world is good on the machine itself, but not from here/);
+  assert.ok(!o.text.includes('NOT GOOD'), o.text);
 });
 
 test('a wrong or old token: said once, asked once', async (t) => {

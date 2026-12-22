@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,6 +43,37 @@ test('the wrong ways never hold the right gate followed by a way that is open', 
 test('spread: the median and the 95th percentile', () => {
   assert.deepEqual(spread(Array.from({ length: 100 }, (_, i) => 100 - i)), { n: 100, p50: 51, p95: 96 });
   assert.equal(spread([]).n, 0);
+});
+
+test('a network that does not let the world\'s name through is said as that, not as a world that is down', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wa-world-proxy-'));
+  const asked = [];
+  let says = '403 Forbidden';
+  const proxy = createServer((s) => {
+    s.on('error', () => {});
+    s.once('data', (d) => {
+      asked.push(String(d).split(' ', 1)[0]);
+      s.end(`HTTP/1.1 ${says}\r\ncontent-length: 0\r\n\r\n`);
+    });
+  });
+  await new Promise((ok) => proxy.listen(0, '127.0.0.1', ok));
+  t.after(() => {
+    proxy.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const file = join(dir, 'world.url');
+  writeFileSync(file, `https://world.example/${GATE}\n`);
+  const at = `http://127.0.0.1:${proxy.address().port}`;
+  for (const [answer, line] of [['403 Forbidden', 'does not let the name through: HTTP 403'], ['502 Bad Gateway', 'does not reach it: HTTP 502']]) {
+    says = answer;
+    const p = spawn(process.execPath, ['world/check.mjs', file, '--look'], { cwd: SERVER, env: { PATH: process.env.PATH, HTTPS_PROXY: at, https_proxy: at, NO_PROXY: '', no_proxy: '' } });
+    let text = '';
+    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => (text += d));
+    assert.equal(await new Promise((ok) => p.on('close', ok)), 1);
+    assert.ok(text.includes(`FAIL  the world answers  (this network's proxy ${line})\n`), text);
+    assert.ok(!text.includes(GATE) && !text.includes('world.example'), text);
+  }
+  assert.ok(asked.length > 0 && asked.every((m) => m === 'CONNECT'), 'the proxy is asked for a tunnel only: it never sees the gate');
 });
 
 test('a whole world on this machine: two accounts, the relay, a match played and stored; and a front with a fault is caught', { timeout: 180000 }, async (t) => {

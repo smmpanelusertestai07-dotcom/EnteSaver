@@ -187,15 +187,15 @@ export async function run(argv, {
       await sleep(POLL_MS);
     }
   };
-  const ended = (vm, action, what, limit = 15 * MINUTE) => {
+  const ended = (vm, action, what, hint = '') => {
     let a = action;
     let first = true;
     let state = '';
-    return until(what, limit, async () => {
+    return until(what, 15 * MINUTE, async () => {
       if (!first) a = await get(`${VM}/${vm}/actions/${action.id}`);
       first = false;
       if (a.state !== state) tell(`   ${what}: ${state = a.state}`);
-      if (a.state === 'error' || a.state === 'cancelled') throw new Stop(`${what}: the provider's action ended in "${a.state}"`);
+      if (a.state === 'error' || a.state === 'cancelled') throw new Stop(`${what}: the provider's action ended in "${a.state}"${hint}`);
       return a.state === 'success' && a;
     });
   };
@@ -355,7 +355,7 @@ export async function run(argv, {
       o.inline ? 'the variables are written into the text' : `the variables ${Object.keys(vars).join(', ')} (their values are not shown)`,
     ]);
     if (!a) return null;
-    await ended(m.id, a, 'the deploy');
+    await ended(m.id, a, 'the deploy', ' (logs may say more; should a variable be missing there: again with --inline)');
 
     // each part as it comes up
     let last = '';
@@ -382,7 +382,8 @@ export async function run(argv, {
     }
     tell('its check, from here:');
     const from = await outside(filesOf(o).url, { env, say: tell });
-    if (bad.length || !from) throw new Stop('the world is not good yet: see above');
+    if (bad.length) throw new Stop('the world is not good yet: see above');
+    if (!from) throw new Stop('the world is good on the machine itself, but not from here: see above. The provider\'s firewall is between (the command firewall looks at it), and this network, which may not let that name through: a phone on mobile data tells the two apart');
     tell(`THE WORLD IS UP. Its address is in ${o.file ?? 'world.json and world.url in the folder .lonewolf of your home folder'}`);
     return true;
   };

@@ -309,6 +309,17 @@ export class Player extends Phone {
   }
 }
 
+/** Why a call did not come through, in a word: what lies deepest under the error. */
+function whyOf(e) {
+  let code = '';
+  for (let x = e; x; x = x.cause) {
+    const no = /Proxy response \((\d+)\)/.exec(x.message);
+    if (no) return `this network's proxy ${no[1] < 500 ? 'does not let the name through' : 'does not reach it'}: HTTP ${no[1]}`;
+    if (typeof x.code === 'string') code = x.code;
+  }
+  return code || e.message;
+}
+
 async function until(cond, ms) {
   const end = performance.now() + ms;
   while (!cond()) {
@@ -399,7 +410,7 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
     try {
       return await fn();
     } catch (e) {
-      step(name, false, e.cause?.code ?? e.code ?? e.message);
+      step(name, false, whyOf(e));
       return null;
     }
   };
@@ -418,7 +429,7 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
       if (inside) await get(`${inside}/alive`);
       st = await get(`${w.url}/v1/status`);
     } catch (e) {
-      last = e.cause?.code ?? e.message;
+      last = whyOf(e);
     }
     if (st || Date.now() - t0 > wait * 1000) break;
     await sleep(2000);
