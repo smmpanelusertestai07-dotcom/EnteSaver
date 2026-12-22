@@ -18,11 +18,18 @@
 //    reaches the physics world (the game's raycasts, the bots) or a navigation mesh (its own is never baked).
 //  - drawn by request: Godot's viewport draws each frame (UPDATE_ALWAYS); the camera here is off (the screen's frames
 //    do not draw it) and is drawn once a frame after the frame's Update (LateUpdate: Draw, RenderPipeline's
-//    SubmitRenderRequest) into a 160 x 90 target of the formats the game's cameras draw with (URP's LDR colour, the
-//    device's depth-stencil, QualitySettings.antiAliasing samples: URP sets it from the level's pipeline asset), so the
-//    pipelines it makes on Vulkan are the arena's. Godot draws the frame its _ready runs in and each frame _process counts
-//    until finish() at the twelfth count (that frame is not drawn): Start is _ready (Ready), Update is _process (Process;
-//    not in Start's frame), LateUpdate draws.
+//    SubmitRenderRequest). Godot draws the frame its _ready runs in and each frame _process counts until finish() at the
+//    twelfth count (that frame is not drawn): Start is _ready (Ready), Update is _process (Process; not in Start's frame),
+//    LateUpdate draws.
+//  - as the arena will draw: a GPU program is made for a quality level's shader variants and, on Vulkan, for the formats
+//    and samples of what it draws into; one made for others is of no use in the match. So the warm-up puts the level of the
+//    settings on first (ArenaLookRules.Level, as ArenaSetup.Apply; Unity starts on the last run's) and draws into a 160 x 90
+//    target with the arena camera's formats and samples at that level (Target: GraphicsLevels.ViewTarget). It never asks for
+//    samples the GPU has not: URP begins its pass with the count a texture was asked with, not the one it got
+//    (UniversalRendererRenderGraph.cs ImportBackBuffers: targetTexture.antiAliasing), and on a phone without 2 samples every
+//    draw of the warm-up failed so ("Attachment 0 was created with 1 samples but 2 samples were requested").
+//  - it says when it did not work: the errors reported while it draws are counted (Draw), and with one of them the mark is
+//    not Godot's "46 materials in 1.0 s".
 //  - the look: MapBuilder.Build turns the map's look on (MapLook, Godot's WorldEnvironment of the viewport's world) until
 //    the stage is freed; the camera shows the map's sky (its Skybox, which the scene's own skybox cannot replace once the
 //    boot screen's scene has gone), and its draws keep URP's fog off as the arena does (MapLook), whatever the scene of
@@ -48,9 +55,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Save;
 
 namespace WolfArena.Game.World
@@ -90,6 +97,8 @@ namespace WolfArena.Game.World
         long t0;
         int readyFrame = -1;
         bool ready, finished;
+        int draws, failedDraws;
+        string error, firstError;        // what the draw of the moment reported, and the first of all
 
         /// The map it draws (null before Ready and once the stage is freed).
         public MapBuilder Map => map;
@@ -131,8 +140,9 @@ namespace WolfArena.Game.World
         /// Destroyed before it finished (the app quits): the stage goes, nothing is kept.
         void OnDestroy() => Free();
 
-        /// _ready: the stage (the map built inactive, its colliders and lights off, the camera with its target), then the
-        /// camera at spawn A, 1.6 m up, looking at 1 m above the zone's centre. A stage that cannot be built (a world
+        /// _ready: the settings' graphics level on, the stage (the map built inactive, its colliders and lights off, the
+        /// camera with its target), then the camera at spawn A, 1.6 m up, looking at 1 m above the zone's centre. A stage
+        /// that cannot be built (a world
         /// shader missing from the build) must not break the boot: one error, what was built freed, the warm-up gone
         /// (nothing kept, no mark).
         public void Ready()
@@ -157,6 +167,9 @@ namespace WolfArena.Game.World
         void BuildStage()
         {
             t0 = TicksMsec();
+            int level = ArenaLookRules.Level(GV.Int(Arena.Setting("graphics")));
+            if (QualitySettings.GetQualityLevel() != level)
+                QualitySettings.SetQualityLevel(level, true);
             var stageGo = new GameObject("Stage");
             stageGo.SetActive(false);
             stage = stageGo.transform;
@@ -180,7 +193,7 @@ namespace WolfArena.Game.World
             cam.cullingMask = ~0;                  // cull_mask 0xFFFFF: every one of Godot's 20 visual layers
             cam.clearFlags = CameraClearFlags.Skybox;
             camGo.AddComponent<Skybox>().material = MapLook.SkyMaterial;
-            target = MakeTarget();
+            target = new RenderTexture(TargetAt(level)) { name = "ShaderWarmup" };
             cam.targetTexture = target;
             stageGo.SetActive(true);
             Look(map.SpawnA);
@@ -203,7 +216,8 @@ namespace WolfArena.Game.World
         }
 
         /// The viewport's frame: the camera drawn with the stage's lights on, its Sun as URP's main light and URP's fog
-        /// off, then the scene's own put back.
+        /// off, then the scene's own put back. An error reported meanwhile (Unity's own too, which throw nothing) means the
+        /// draw made no program the match can use: Finish says so.
         public void Draw()
         {
             if (!ready || finished)
@@ -215,12 +229,26 @@ namespace WolfArena.Game.World
                     l.enabled = true;
             RenderSettings.sun = map.Sun;
             RenderSettings.fog = false;
+            error = null;
+            Application.logMessageReceived += Hear;
             try
             {
                 Render(cam, target);
             }
+            catch (Exception e)
+            {
+                error ??= e.Message;
+                throw;
+            }
             finally
             {
+                Application.logMessageReceived -= Hear;
+                draws++;
+                if (error != null)
+                {
+                    failedDraws++;
+                    firstError ??= error;
+                }
                 RenderSettings.sun = sun;
                 RenderSettings.fog = fog;
                 foreach (Light l in lights)
@@ -229,8 +257,15 @@ namespace WolfArena.Game.World
             }
         }
 
+        void Hear(string text, string stack, LogType type)
+        {
+            if (type != LogType.Log && type != LogType.Warning)
+                error ??= text;
+        }
+
         /// finish(): every material drawn kept (Kept: their shaders stay compiled), the stage freed, the mark
-        /// "shader warm-up: <n> materials in <s> s", and the warm-up itself gone (set_process(false), queue_free()).
+        /// "shader warm-up: <n> materials in <s> s", or in plain words that it did not work, and the warm-up itself gone
+        /// (set_process(false), queue_free()).
         public void Finish()
         {
             if (!ready || finished)
@@ -240,7 +275,10 @@ namespace WolfArena.Game.World
             Free();
             enabled = false;
             Kill(gameObject);
-            Mark(GStr.Format("shader warm-up: %d materials in %.1f s", (long)Kept.Count, (now - t0) / 1000.0));
+            Mark(failedDraws == 0
+                ? GStr.Format("shader warm-up: %d materials in %.1f s", (long)Kept.Count, (now - t0) / 1000.0)
+                : GStr.Format("shader warm-up DID NOT WORK, the first match will stutter: %d of %d draws reported an error, first \"%s\"",
+                    (long)failedDraws, (long)draws, firstError));
         }
 
         /// The stage freed (the map's meshes and the materials not kept, its look, the camera, the target); nothing
@@ -296,25 +334,10 @@ namespace WolfArena.Game.World
         void Place(GodotXform xf) =>
             cam.transform.SetLocalPositionAndRotation(GodotVec.ToUnity(xf.Origin), xf.Basis.ToUnity());
 
-        /// The viewport's target: SIZE, in the formats and with the samples a camera of the game draws with (URP's
-        /// colour target without HDR, the device's depth-stencil, the level's MSAA).
-        static RenderTexture MakeTarget()
-        {
-            GraphicsFormat color = SystemInfo.GetGraphicsFormat(DefaultFormat.LDR);
-            if (color == GraphicsFormat.None)
-                color = QualitySettings.activeColorSpace == ColorSpace.Linear ? GraphicsFormat.R8G8B8A8_SRGB
-                    : GraphicsFormat.R8G8B8A8_UNorm;
-            GraphicsFormat depth = SystemInfo.GetGraphicsFormat(DefaultFormat.DepthStencil);
-            if (depth == GraphicsFormat.None)
-                depth = GraphicsFormat.D24_UNorm_S8_UInt;
-            var desc = new RenderTextureDescriptor(SIZE.x, SIZE.y)
-            {
-                graphicsFormat = color,
-                depthStencilFormat = depth,
-                msaaSamples = Mathf.Max(1, QualitySettings.antiAliasing),
-            };
-            return new RenderTexture(desc) { name = "ShaderWarmup" };
-        }
+        /// The viewport's target for a match at graphics level `level`: SIZE, in the formats and with the samples the arena's
+        /// camera draws with there (arena.gd apply_graphics: 2 from HIGH up, as this GPU has them).
+        public static RenderTextureDescriptor TargetAt(int level) =>
+            GraphicsLevels.ViewTarget(SIZE.x, SIZE.y, ArenaLookRules.Msaa(level));
 
         static void DefaultRender(Camera camera, RenderTexture rt)
         {

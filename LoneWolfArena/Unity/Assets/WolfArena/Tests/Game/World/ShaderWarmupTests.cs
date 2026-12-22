@@ -6,11 +6,14 @@
 // a graphics device), so they run Godot's frames themselves (Ready, then Process and Draw a frame, as Start, Update and
 // LateUpdate do) with the draw seam (ShaderWarmup.Render) recording what each frame would draw, and check what the
 // stage does to the rest of the game (no collider, no light, nothing a camera of the game can see) and what finish()
-// leaves. Not checked here: the fighters and NIGHT ALPHA's skins (STEP 2; with them tests/bundle_unit.gd _warmup) and
+// leaves. What it draws into is held to what the arena scene's own camera draws into (URP's own function for it), at every
+// graphics level and for a GPU with and without 2 samples a pixel: a GPU program made for another target is of no use in
+// the match. Not checked here: the fighters and NIGHT ALPHA's skins (STEP 2; with them tests/bundle_unit.gd _warmup) and
 // what a GPU compiles (a phone's first match: the integrator's APK runs).
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using System.Text.RegularExpressions;
 using UnityEditor;
@@ -18,11 +21,13 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game.World;
-using Guard = WolfArena.Save.Guard;
+using WolfArena.Save;
 // (UnityEngine.Experimental.Rendering has a ShaderWarmup of its own: Unity's experimental shader prewarm API)
 using ShaderWarmup = WolfArena.Game.World.ShaderWarmup;
 using static WolfArena.Game.Tests.World.GodotChecks;
@@ -61,6 +66,10 @@ namespace WolfArena.Game.Tests.World
         Material keepSkybox;
         bool keepFog, lookBefore;
         Light keepSun;
+        int keepLevel, keepMsaa;
+        float keepScale;
+        Func<UniversalRenderPipelineAsset> keepPipeline;
+        Func<RenderTextureDescriptor, int> keepGpu;
         GameObject sceneSunGo;
         Light sceneSun;
         ShaderWarmup warm;
@@ -78,6 +87,11 @@ namespace WolfArena.Game.Tests.World
             keepFog = RenderSettings.fog;
             keepSun = RenderSettings.sun;
             lookBefore = MapLook.IsOn;
+            keepLevel = QualitySettings.GetQualityLevel();
+            keepMsaa = GraphicsLevels.Msaa;
+            keepScale = GraphicsLevels.Scale3D;
+            keepPipeline = GraphicsLevels.Pipeline;
+            keepGpu = GraphicsLevels.GpuSamples;
             drawn.Clear();
             marks.Clear();
             now = 5000;
@@ -113,6 +127,14 @@ namespace WolfArena.Game.Tests.World
             RenderSettings.skybox = keepSkybox;
             RenderSettings.fog = keepFog;
             RenderSettings.sun = keepSun;
+            GraphicsLevels.RestoreRenderScales();
+            GraphicsLevels.RestoreMsaa();
+            GraphicsLevels.GpuSamples = keepGpu;
+            GraphicsLevels.Pipeline = keepPipeline;
+            GraphicsLevels.Msaa = keepMsaa;
+            GraphicsLevels.Scale3D = keepScale;
+            if (QualitySettings.GetQualityLevel() != keepLevel)
+                QualitySettings.SetQualityLevel(keepLevel, true);
         }
 
         void Record(Camera cam, RenderTexture rt)
@@ -190,7 +212,7 @@ namespace WolfArena.Game.Tests.World
         /// FRAMES, the SubViewport (160 x 90, a world of its own, drawn every frame) and its Camera3D (perspective, a
         /// vertical fov of 75, Godot's near and far planes, every visual layer), as the stage's camera and target have
         /// them; the target has the formats and samples of the game's cameras (URP's LDR colour, the device's
-        /// depth-stencil, the level's MSAA).
+        /// depth-stencil, the settings' level's MSAA: TheTargetIsWhatTheArenasCameraDrawsInto).
         [Test]
         public void ViewportAndCamera_AreGodots()
         {
@@ -236,8 +258,166 @@ namespace WolfArena.Game.Tests.World
                 depth = GraphicsFormat.D24_UNorm_S8_UInt;
             Assert.AreEqual(color, rt.graphicsFormat, "URP's colour target without HDR");
             Assert.AreEqual(depth, rt.depthStencilFormat, "the device's depth-stencil");
-            Assert.AreEqual(Mathf.Max(1, QualitySettings.antiAliasing), rt.antiAliasing, "the level's MSAA");
+            Assert.AreEqual(GraphicsLevels.Samples(ArenaLookRules.Msaa(1)), rt.antiAliasing,
+                "the arena's MSAA at the settings' level (a new install's: MEDIUM)");
             Assert.IsFalse(rt.useMipMap);
+        }
+
+        // ---------------------------------------------------------------- what it draws into
+
+        /// A GPU as Unity tells of it: the count asked for where it has it, else the next lower one (its "MSAA Fallback").
+        static Func<RenderTextureDescriptor, int> Gpu(bool hasTwo) => d => d.msaaSamples == 2 && !hasTwo ? 1 : d.msaaSamples;
+
+        /// What URP has a camera of the game that draws to the screen draw into, with `urp` as the asset of its level: its
+        /// own function (UniversalRenderPipelineCore.cs CreateRenderTextureDescriptor), called as CreateCameraData does
+        /// (UniversalRenderPipeline.cs). `samples`: the count it asks for (this Editor's Null device answers 1 to every one).
+        static RenderTextureDescriptor UrpTarget(Camera cam, UniversalRenderPipelineAsset urp, out int samples)
+        {
+            Assert.That(cam.targetTexture, Is.Null, "the camera draws to the screen");
+            samples = cam.allowMSAA && urp.msaaSampleCount > 1 ? urp.msaaSampleCount : 1;
+            MethodInfo create = typeof(UniversalRenderPipeline).GetMethod("CreateRenderTextureDescriptor",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(create, Is.Not.Null, "URP's own function: look for its new name, and at what it does now");
+            var data = new UniversalCameraData { scaledWidth = 1280, scaledHeight = 720 };
+            return (RenderTextureDescriptor)create.Invoke(null, new object[]
+            {
+                cam, data, cam.allowHDR && urp.supportsHDR, urp.hdrColorBufferPrecision, samples,
+                Graphics.preserveFramebufferAlpha, urp.supportsCameraOpaqueTexture,
+            });
+        }
+
+        /// A GPU program is made for the formats and samples it draws into (Vulkan), so at every level, on a GPU that has 2
+        /// samples a pixel and on one that has not, the warm-up's target is what the arena scene's own camera draws into with
+        /// the level's own URP asset as the arena leaves it (ArenaSetup.Apply); and the texture is asked for with a count the
+        /// GPU has. (The phone test of 22 Dec: it asked for 2 where the GPU has none, got 1, and URP began its pass with 2:
+        /// all 12 draws of every start at HIGH failed.)
+        [Test]
+        public void TheTargetIsWhatTheArenasCameraDrawsInto([Values] bool gpuHasTwo, [Values(0, 1, 2, 3)] int level)
+        {
+            Func<RenderTextureDescriptor, int> gpu = Gpu(gpuHasTwo);
+            GraphicsLevels.GpuSamples = gpu;
+            var urp = UnityEngine.Object.Instantiate((UniversalRenderPipelineAsset)QualitySettings.GetRenderPipelineAssetAt(level));
+            Scene boot = SceneManager.GetActiveScene();
+            Scene arena = EditorSceneManager.OpenScene(ArenaScenePath, OpenSceneMode.Additive);
+            RenderTexture rt = null;
+            try
+            {
+                GraphicsLevels.Pipeline = () => urp;
+                GraphicsLevels.Msaa = 0;                                        // (the lobby has gone)
+                GraphicsLevels.Scale3D = ArenaLookRules.Scale3D(level);         // as the arena puts the level on
+                Camera cam = arena.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<Camera>(true)).Single();
+                RenderTextureDescriptor match = UrpTarget(cam, urp, out int samples);
+                RenderTextureDescriptor warmUp = ShaderWarmup.TargetAt(level);
+                Assert.AreEqual(match.graphicsFormat, warmUp.graphicsFormat, "the colour format");
+                Assert.AreEqual(match.depthStencilFormat, warmUp.depthStencilFormat, "the depth-stencil format");
+                Assert.AreEqual(match.sRGB, warmUp.sRGB, "sRGB");
+                Assert.AreEqual(samples, warmUp.msaaSamples, "the samples a pixel");
+                Assert.AreEqual(warmUp.msaaSamples, gpu(warmUp), "a count this GPU has: the texture gets what it asks for");
+                Assert.AreEqual(level < 2 ? 1 : gpuHasTwo ? 2 : 4, warmUp.msaaSamples, "smooth edges from HIGH up");
+                rt = new RenderTexture(warmUp);
+                // URP's pass takes the target's own count while its asset has MSAA, else 1 (CreateCameraData, ImportBackBuffers)
+                Assert.AreEqual(warmUp.msaaSamples, urp.msaaSampleCount > 1 ? rt.antiAliasing : 1, "the pass URP begins for it");
+            }
+            finally
+            {
+                if (rt != null)
+                    UnityEngine.Object.DestroyImmediate(rt);
+                SceneManager.SetActiveScene(boot);
+                EditorSceneManager.CloseScene(arena, true);      // (unsaved: the scene file stays as it is)
+                GraphicsLevels.RestoreRenderScales();
+                GraphicsLevels.RestoreMsaa();
+                GraphicsLevels.Pipeline = keepPipeline;
+                UnityEngine.Object.DestroyImmediate(urp);
+            }
+        }
+
+        /// The first match draws at the settings' level (ArenaSetup.Apply), and Unity starts on the last run's: the warm-up
+        /// puts it on before anything is built or drawn, and its target is that level's.
+        [Test]
+        public void TheSettingsLevelIsOnBeforeAnythingIsDrawn([Values(0, 1, 2, 3)] int level)
+        {
+            GraphicsLevels.GpuSamples = Gpu(false);
+            GameState game = AutoGraphicsTests.NewGame();
+            game.Settings["graphics"] = (long)level;
+            Services.Reset();
+            try
+            {
+                Services.Register(game);
+                QualitySettings.SetQualityLevel(level == 0 ? 3 : 0, true);       // the last run's
+                var at = new List<int>();
+                RunFrames(beforeDraw: () => at.Add(QualitySettings.GetQualityLevel() * 10 + warm.Target.antiAliasing));
+                Assert.AreEqual(3 * ShaderWarmup.FRAMES, at.Count, "the frames drawn");
+                Assert.That(at.Distinct(), Is.EqualTo(new[] { level * 10 + (level < 2 ? 1 : 4) }), "the level and the target's samples");
+            }
+            finally
+            {
+                Services.Reset();
+            }
+        }
+
+        // ---------------------------------------------------------------- a draw that failed
+
+        /// Unity reports a draw that failed as an error in the log and throws nothing (the phone test of 22 Dec: 24 error lines,
+        /// and Godot's "46 materials in 1.0 s" after them). The mark then says in plain words that the warm-up did not work,
+        /// with the draws that failed and the first error; an error between two draws is not the warm-up's.
+        [Test]
+        public void ADrawThatReportsAnErrorIsSaidInPlainWords()
+        {
+            var mesh = new Mesh();
+            try
+            {
+                ShaderWarmup.Render = (cam, rt) =>
+                {
+                    Record(cam, rt);
+                    if (drawn.Count == 2)
+                        mesh.triangles = new[] { 0, 1, 2 };         // Unity's own code reports it, as it does a failed pass
+                    if (drawn.Count == 5)
+                        Debug.LogError("ShaderWarmupTests: the fifth draw");
+                };
+                LogAssert.Expect(LogType.Error, new Regex("out of bounds"));
+                LogAssert.Expect(LogType.Error, "ShaderWarmupTests: the fifth draw");
+                LogAssert.Expect(LogType.Error, "ShaderWarmupTests: another part of the game");
+                RunFrames(between: () =>
+                {
+                    if (drawn.Count == 7)
+                        Debug.LogError("ShaderWarmupTests: another part of the game");
+                });
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+            Assert.AreEqual(12, drawn.Count, "it goes on drawing: the others may help");
+            Assert.AreEqual(1, marks.Count);
+            Assert.That(marks[0], Does.Match(
+                "^shader warm-up DID NOT WORK, the first match will stutter: 2 of 12 draws reported an error, first \".*out of bounds.*\"$"));
+        }
+
+        /// A draw that throws (Unity logs it and goes on with the next frame) counts too.
+        [Test]
+        public void ADrawThatThrowsIsSaidInPlainWords()
+        {
+            warm = ShaderWarmup.Create();
+            warm.Ready();
+            ShaderWarmup.Render = (cam, rt) => throw new InvalidOperationException("ShaderWarmupTests: no device");
+            Assert.Throws<InvalidOperationException>(warm.Draw);
+            Assert.That(StageLights().Any(l => l.enabled), Is.False, "the stage's lights are off again");
+            Assert.That(RenderSettings.sun, Is.SameAs(sceneSun), "and the scene's sun back");
+            warm.Finish();
+            Assert.AreEqual(new[] { "shader warm-up DID NOT WORK, the first match will stutter: 1 of 1 draws reported an error, "
+                + "first \"ShaderWarmupTests: no device\"" }, marks);
+        }
+
+        /// A warning is no error: Godot's line.
+        [Test]
+        public void ADrawThatOnlyWarnsWorked()
+        {
+            warm = ShaderWarmup.Create();
+            warm.Ready();
+            ShaderWarmup.Render = (cam, rt) => Debug.LogWarning("ShaderWarmupTests: a warning");
+            warm.Draw();
+            warm.Finish();
+            Assert.AreEqual(new[] { "shader warm-up: " + ShaderWarmup.Kept.Count + " materials in 0.0 s" }, marks);
         }
 
         // ---------------------------------------------------------------- the frames
