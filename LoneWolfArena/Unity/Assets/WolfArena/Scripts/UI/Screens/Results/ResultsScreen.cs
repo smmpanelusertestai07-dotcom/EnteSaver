@@ -199,10 +199,12 @@ namespace WolfArena.UI
         /// <summary>room_match(): this match was started from a custom room (Cloud.room_keep remembered the room).</summary>
         static bool RoomMatch() => Services.TryGet<Cloud>(out var c) && c != null && !c.RoomAgain.IsEmpty();
 
-        long SeedValue() => ResultsRules.SessionSeed?.Invoke() ?? ResultsRules.SeedOf(result);
+        /// <summary>_seed: what the side names and the tagline come from, the same on every phone of an online match.</summary>
+        long SeedValue() => Server?.MatchSeed("sides") ?? ResultsRules.SessionSeed(game) ?? ResultsRules.SeedOf(result);
 
         bool AmHost()
         {
+            if (Server != null) return Server.Hosted();
             if (team && game != null) return GV.Truthy(game.TeamMatch.Get("host", true));
             if (arena != null && arena.Rematch != null) return arena.Rematch.Hosted();
             return true;
@@ -212,12 +214,15 @@ namespace WolfArena.UI
         {
             var tm = team && game != null ? game.TeamMatch : new GDict();
             bool swap = game != null && game.Online && !AmHost();
+            int side = Server != null ? Server.Side : -1;      // (the match server's seat: its team_match has no roster)
             if (roomMatch)
             {
+                if (team && side >= 0) return ResultsRules.OwnFirst(ResultsRules.TEAM_NAMES, side);
                 long mine = Services.TryGet<Cloud>(out var c) && c != null ? GV.Int(c.RoomAgain.Get("team", -1L)) : -1L;
                 return ResultsRules.RoomSides(mine, tm, swap);
             }
-            return ResultsRules.SidesFor(ResultsRules.SideNames(SeedValue()), tm, swap);
+            var pair = ResultsRules.SideNames(SeedValue());
+            return side >= 0 ? ResultsRules.OwnFirst(pair, side) : ResultsRules.SidesFor(pair, tm, swap);
         }
 
         // ---------------------------------------------------------------------------------------------- build

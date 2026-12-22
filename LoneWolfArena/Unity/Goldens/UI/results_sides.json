@@ -1,0 +1,363 @@
+{
+	"matches": [
+		{
+			"id": "q-0123456789abcdef01234567",
+			"lines": {
+				"defeat": "SHAKE IT OFF AND HUNT AGAIN",
+				"draw": "DEAD EVEN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "THE ARENA IS YOURS"
+			},
+			"mac": "9f71ad780b9aad42311638748b238621d20b686ce01338e82da47b11ff0adbb2",
+			"names": [
+				"RED FANGS",
+				"GHOST PACK"
+			],
+			"room": "69a3110d6e319431fac8750a5a710400",
+			"seed": "-8049385198975388452"
+		},
+		{
+			"id": "q-fedcba9876543210fedcba98",
+			"lines": {
+				"defeat": "EVERY WOLF FALLS ONCE",
+				"draw": "NEITHER SIDE BACKED DOWN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "CLEAN WORK, WOLF"
+			},
+			"mac": "481169dbbe5eb7e40acc0d85e8593b9d565cb7c581623f31961639ae601ad876",
+			"names": [
+				"DUSK PANTHERS",
+				"THUNDER MAWS"
+			],
+			"room": "a5247966a79b1fa4bd86187f83e37d75",
+			"seed": "2665596470709869646"
+		},
+		{
+			"id": "m-7f3a9c5e1b2d4f60718293a4",
+			"lines": {
+				"defeat": "EVERY WOLF FALLS ONCE",
+				"draw": "DEAD EVEN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "CLEAN WORK, WOLF"
+			},
+			"mac": "784267fe035fe1d0ea6c8ce024fed18bfe71577cf462fb81b46c06b3e673dd13",
+			"names": [
+				"THUNDER MAWS",
+				"GRIM COYOTES"
+			],
+			"room": "98a18aa6b4429961a33812dc4065af8b",
+			"seed": "4105649064663992326"
+		},
+		{
+			"id": "c-00000000",
+			"lines": {
+				"defeat": "THIS ONE GOT AWAY",
+				"draw": "NEITHER SIDE BACKED DOWN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "LAST ONE STANDING"
+			},
+			"mac": "21bf94e12f22658b389a1abd146a52af0d751f9f09598d6dbdc79ec3f19daa73",
+			"names": [
+				"VOLT SHARKS",
+				"RED FANGS"
+			],
+			"room": "575e7ea161e7e8539d848f274df781ce",
+			"seed": "-7584542223870319005"
+		},
+		{
+			"id": "t-42-1",
+			"lines": {
+				"defeat": "THE NEXT ROUND IS YOURS",
+				"draw": "DEAD EVEN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "THE PACK FOLLOWS YOU"
+			},
+			"mac": "802db473395b01e18b4fe7bd4dff13234b2b454e550ab8206d1a8c866a706ba2",
+			"names": [
+				"RUST VIPERS",
+				"JADE SCORPIONS"
+			],
+			"room": "70687e9e650542d40727868e28d65e08",
+			"seed": "4411613228817573139"
+		},
+		{
+			"id": "ROOM",
+			"lines": {
+				"defeat": "THE NEXT ROUND IS YOURS",
+				"draw": "NEITHER SIDE BACKED DOWN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "THE PACK FOLLOWS YOU"
+			},
+			"mac": "40dcd0ee81224e52676d388f9e10defe94602412fc5ef5354aaac35c2122db1f",
+			"names": [
+				"CRIMSON OWLS",
+				"CINDER BEARS"
+			],
+			"room": "c5ed62fc0c6df3e61693ce309c1f6b23",
+			"seed": "560487354422442699"
+		}
+	],
+	"names": [
+		{
+			"lines": {
+				"defeat": "SHAKE IT OFF AND HUNT AGAIN",
+				"draw": "NEITHER SIDE BACKED DOWN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "THE ARENA IS YOURS"
+			},
+			"names": [
+				"MIDNIGHT FOXES",
+				"SAND HAWKS"
+			],
+			"seed": "0"
+		},
+		{
+			"lines": {
+				"defeat": "THIS ONE GOT AWAY",
+				"draw": "DEAD EVEN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "LAST ONE STANDING"
+			},
+			"names": [
+				"DUSK PANTHERS",
+				"GRIM COYOTES"
+			],
+			"seed": "1"
+		},
+		{
+			"lines": {
+				"defeat": "EVERY WOLF FALLS ONCE",
+				"draw": "A STANDOFF TO REMEMBER",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "CLEAN WORK, WOLF"
+			},
+			"names": [
+				"THUNDER MAWS",
+				"EMBER CLAWS"
+			],
+			"seed": "2"
+		},
+		{
+			"lines": {
+				"defeat": "THE NEXT ROUND IS YOURS",
+				"draw": "NEITHER SIDE BACKED DOWN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "THE PACK FOLLOWS YOU"
+			},
+			"names": [
+				"STEEL JACKALS",
+				"SILENT TALONS"
+			],
+			"seed": "3"
+		},
+		{
+			"lines": {
+				"defeat": "THE NEXT ROUND IS YOURS",
+				"draw": "DEAD EVEN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "THE PACK FOLLOWS YOU"
+			},
+			"names": [
+				"MIDNIGHT FOXES",
+				"ASH RAVENS"
+			],
+			"seed": "7"
+		},
+		{
+			"lines": {
+				"defeat": "THE NEXT ROUND IS YOURS",
+				"draw": "DEAD EVEN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "THE PACK FOLLOWS YOU"
+			},
+			"names": [
+				"FROST HOUNDS",
+				"IRON WOLVES"
+			],
+			"seed": "19"
+		},
+		{
+			"lines": {
+				"defeat": "SHAKE IT OFF AND HUNT AGAIN",
+				"draw": "A STANDOFF TO REMEMBER",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "THE ARENA IS YOURS"
+			},
+			"names": [
+				"SAND HAWKS",
+				"CRIMSON OWLS"
+			],
+			"seed": "20"
+		},
+		{
+			"lines": {
+				"defeat": "THIS ONE GOT AWAY",
+				"draw": "NEITHER SIDE BACKED DOWN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "LAST ONE STANDING"
+			},
+			"names": [
+				"ASH RAVENS",
+				"SAND HAWKS"
+			],
+			"seed": "21"
+		},
+		{
+			"lines": {
+				"defeat": "EVERY WOLF FALLS ONCE",
+				"draw": "NEITHER SIDE BACKED DOWN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "CLEAN WORK, WOLF"
+			},
+			"names": [
+				"DUSK PANTHERS",
+				"IRON WOLVES"
+			],
+			"seed": "42"
+		},
+		{
+			"lines": {
+				"defeat": "THIS ONE GOT AWAY",
+				"draw": "NEITHER SIDE BACKED DOWN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "LAST ONE STANDING"
+			},
+			"names": [
+				"VOLT SHARKS",
+				"FROST HOUNDS"
+			],
+			"seed": "12345"
+		},
+		{
+			"lines": {
+				"defeat": "THE NEXT ROUND IS YOURS",
+				"draw": "NEITHER SIDE BACKED DOWN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "THE PACK FOLLOWS YOU"
+			},
+			"names": [
+				"JADE SCORPIONS",
+				"STEEL JACKALS"
+			],
+			"seed": "4294967295"
+		},
+		{
+			"lines": {
+				"defeat": "SHAKE IT OFF AND HUNT AGAIN",
+				"draw": "DEAD EVEN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "THE ARENA IS YOURS"
+			},
+			"names": [
+				"MIDNIGHT FOXES",
+				"NEON LYNX"
+			],
+			"seed": "4294967296"
+		},
+		{
+			"lines": {
+				"defeat": "THIS ONE GOT AWAY",
+				"draw": "DEAD EVEN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "LAST ONE STANDING"
+			},
+			"names": [
+				"EMBER CLAWS",
+				"GRIM COYOTES"
+			],
+			"seed": "-1"
+		},
+		{
+			"lines": {
+				"defeat": "EVERY WOLF FALLS ONCE",
+				"draw": "A STANDOFF TO REMEMBER",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "CLEAN WORK, WOLF"
+			},
+			"names": [
+				"STORM RIDERS",
+				"CINDER BEARS"
+			],
+			"seed": "-2"
+		},
+		{
+			"lines": {
+				"defeat": "SHAKE IT OFF AND HUNT AGAIN",
+				"draw": "A STANDOFF TO REMEMBER",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "THE ARENA IS YOURS"
+			},
+			"names": [
+				"RED FANGS",
+				"ASH RAVENS"
+			],
+			"seed": "-20"
+		},
+		{
+			"lines": {
+				"defeat": "THIS ONE GOT AWAY",
+				"draw": "A STANDOFF TO REMEMBER",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "LAST ONE STANDING"
+			},
+			"names": [
+				"GRIM COYOTES",
+				"DUSK PANTHERS"
+			],
+			"seed": "-4294967297"
+		},
+		{
+			"lines": {
+				"defeat": "THE NEXT ROUND IS YOURS",
+				"draw": "DEAD EVEN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "THE PACK FOLLOWS YOU"
+			},
+			"names": [
+				"FROST HOUNDS",
+				"SILENT TALONS"
+			],
+			"seed": "9223372036854775807"
+		},
+		{
+			"lines": {
+				"defeat": "THE NEXT ROUND IS YOURS",
+				"draw": "DEAD EVEN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "THE PACK FOLLOWS YOU"
+			},
+			"names": [
+				"CRIMSON OWLS",
+				"DUSK PANTHERS"
+			],
+			"seed": "-9223372036854775807"
+		},
+		{
+			"lines": {
+				"defeat": "THIS ONE GOT AWAY",
+				"draw": "A STANDOFF TO REMEMBER",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "LAST ONE STANDING"
+			},
+			"names": [
+				"GRIM COYOTES",
+				"FROST HOUNDS"
+			],
+			"seed": "6148914691236517205"
+		},
+		{
+			"lines": {
+				"defeat": "EVERY WOLF FALLS ONCE",
+				"draw": "NEITHER SIDE BACKED DOWN",
+				"invalid": "THIS MATCH DOES NOT COUNT",
+				"victory": "CLEAN WORK, WOLF"
+			},
+			"names": [
+				"RUST VIPERS",
+				"RED FANGS"
+			],
+			"seed": "-6148914691236517206"
+		}
+	],
+	"pin": "8aef59f"
+}

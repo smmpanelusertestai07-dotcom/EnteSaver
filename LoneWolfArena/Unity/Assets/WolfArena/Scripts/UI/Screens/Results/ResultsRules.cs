@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Game;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -140,6 +141,10 @@ namespace WolfArena.UI
             return swap ? new[] { pair[1], pair[0] } : new[] { pair[0], pair[1] };
         }
 
+        /// <summary>sides_for on the match server, where the seat says the player's team in every mode: [the name of side `side`, the
+        /// other's] of the match's `pair`.</summary>
+        public static string[] OwnFirst(string[] pair, int side) => new[] { pair[side], pair[1 - side] };
+
         /// <summary>room_sides(team, team_match, swap): a custom room's match names its sides BLUE and ORANGE.</summary>
         public static string[] RoomSides(long team, GDict teamMatch, bool swap)
         {
@@ -223,8 +228,10 @@ namespace WolfArena.UI
             return GV.Equal(team, wantedTeam);
         }
 
-        /// <summary>session.match_seed("sides"): an online match's seed, the same on both phones (the online lane sets it; null offline).</summary>
-        public static System.Func<long?> SessionSeed;
+        /// <summary>_seed: Game.session's match_seed("sides") while Game.online, the same on both phones of a match over a session (a match
+        /// without internet); null for none. A match on the match server has its own: IServerRematch.MatchSeed.</summary>
+        public static long? SessionSeed(GameState game) =>
+            game != null && game.Online && Arena.GameSession != null ? Arena.GameSession.MatchSeed("sides") : (long?)null;
 
         /// <summary>The seed a match's side names and tagline come from when there is no online session's: one made from the result.</summary>
         public static long SeedOf(GDict r)

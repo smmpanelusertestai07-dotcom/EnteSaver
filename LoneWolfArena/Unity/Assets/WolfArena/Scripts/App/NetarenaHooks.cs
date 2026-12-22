@@ -158,6 +158,7 @@ namespace WolfArena.App
             talk.ServerRoom = () => SeatRoom(match);
             arena.PlayerIdOf = talk.IdOf;
             rematch.IdOf = talk.IdOf;
+            rematch.RoomId = () => SeatRoom(match);
             Net.Talk = talk;
             go.AddComponent<OnlineFighters>().Arena = arena;
             IHud hud = (NewHud ?? ArenaEntry.NewHud)?.Invoke(entry.transform);

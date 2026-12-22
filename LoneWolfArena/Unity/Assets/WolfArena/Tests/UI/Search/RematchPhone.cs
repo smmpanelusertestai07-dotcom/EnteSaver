@@ -13,6 +13,7 @@ using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Social;
+using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
 {
@@ -23,6 +24,8 @@ namespace WolfArena.UI.Tests
         /// Its seat in the match (0 or 1, the team too) and the other phone's.
         public readonly int Slot;
         public MatchView View = new MatchView();
+        /// The match itself, on a real seat (RematchStackTests; null: only its view).
+        public OnlineMatch Match;
         public OnlineRematch Rematch;
         public ResultsScreen Screen;
         /// The match scene's UI document (the results go into it, and leave it with the scene).
@@ -31,6 +34,10 @@ namespace WolfArena.UI.Tests
         public int Starts, Lobbies, Agains;
         /// Whether StartRematch, LOBBY and PLAY AGAIN take the match's scene away, as the scene flow does.
         public bool SceneGoes = true;
+        /// The seat the rematch's match scene took as it loaded (TeamArenaNetEntry: Searches.TakeSeated).
+        public MatchSearch Took;
+        /// The match server's room it is in (EnterTalk's).
+        public string Room = "";
 
         public RematchPhone(MemRelay.Phone p, LobbyOnline online, int slot, UiFonts fonts)
         {
@@ -80,13 +87,14 @@ namespace WolfArena.UI.Tests
 
         public void EnterTalk(string room)
         {
+            Room = room;
             var seats = new List<object>();
             for (int i = 0; i < View.RosterCount; i++)
             {
                 MatchRosterPlayer q = View.Player(i);
                 seats.Add(new GDict
                 {
-                    { "slot", (long)q.Slot }, { "id", q.Slot == Slot ? P.Id : "" }, { "name", q.Name }, { "bundle", q.Outfit }, { "team", (long)q.Team },
+                    { "slot", (long)q.Slot }, { "id", q.Slot == View.Slot ? P.Id : "" }, { "name", q.Name }, { "bundle", q.Outfit }, { "team", (long)q.Team },
                     { "left", false },
                 });
             }
@@ -111,8 +119,8 @@ namespace WolfArena.UI.Tests
         {
             Use();
             bool won = View.HasEnded && View.End.Won;
-            string id = P.C.MatchTalkIdOf(1 - Slot);
-            Rematch = new OnlineRematch(null) { ViewOf = () => View, IdOf = slot => P.C.MatchTalkIdOf(slot) };
+            string id = P.C.MatchTalkIdOf(1 - View.Slot);
+            Rematch = new OnlineRematch(Match) { ViewOf = () => View, IdOf = slot => P.C.MatchTalkIdOf(slot), RoomId = () => Room };
             var s = new ResultsScreen
             {
                 Server = Rematch,
@@ -121,6 +129,7 @@ namespace WolfArena.UI.Tests
                 {
                     Starts++;
                     Gone();
+                    Took = Searches.TakeSeated();
                 },
                 GoLobby = () =>
                 {

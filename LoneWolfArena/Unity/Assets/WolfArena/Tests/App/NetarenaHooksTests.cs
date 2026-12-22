@@ -880,6 +880,33 @@ namespace WolfArena.App.Tests
             }
         }
 
+        /// results_screen.gd _seed and sides_for on the match server: the number of the match from its seat's room id (as Godot's
+        /// match_seed makes it: Goldens/UI/results_sides.json), the player's side from its seat.
+        [Test]
+        public void TheResultsKnowTheMatchsNumberAndTheirSideFromTheSeat()
+        {
+            game.TeamMatch = SoloMatch.Duplicate();
+            NetarenaHooks.NewHud = _ => hud;
+            var go = new GameObject("Online match (sides test)");
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = new MemoryStore();
+                m.UnixMs = () => 5000000L;
+                Assert.That(m.BeginSeated(SeatedSearch((int)MatchMode.Solo, Room), new ConnectingNet(), false), Is.True);
+                OnlineArenaView arena = NetarenaHooks.Attach(entryGo.transform, m, null, null, null);
+                var server = (IServerRematch)((OnlineScreens)arena.Screens).Rematch;
+                Assert.That(server.MatchSeed("sides"), Is.EqualTo(-8049385198975388452L));
+                Assert.That(server.Side, Is.EqualTo(-1), "no WELCOME yet");
+                SoloRoom(m.Session.Client.View);
+                Assert.That(server.Side, Is.EqualTo(0));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         [Test]
         public void AVoidMatchATeamMatchAndAnUnknownPlayerHaveNobodyToAsk()
         {

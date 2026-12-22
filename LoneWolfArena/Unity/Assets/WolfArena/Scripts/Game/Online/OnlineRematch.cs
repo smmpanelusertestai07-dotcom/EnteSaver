@@ -18,6 +18,11 @@
 //                       as session_ended: one that wants the rematch sends the fresh challenge (_on_session_ended)
 //   LeaveSession()      both want it, or a fresh challenge goes out or is taken: out of the talk room and of the match
 //                       server's room, once. The seats' ids stay with OnlineTalk (the results read them) until the scene goes
+// THE SAME ON EVERY PHONE of any match (the results' two side names and the line under their title):
+//   Side                the player's own side, its team in the room: team 0's takes the first of the two names. The seat of a
+//                       match on the match server has no roster in game.gd's team_match to read it from
+//   MatchSeed(what)     cloud.gd match_seed, an HMAC of `what` with the room's key: of the talk room made from the seat's
+//                       room id (MatchTalkKeys), so it needs no talk room up and outlives the match
 // ANY OTHER MATCH (a DUO / SQUAD, no id on the other seat, a match the room called off or put this phone out of): nobody to
 // ask. PLAY AGAIN is the next match of the same kind on a NEW ticket (a new search: game.gd's team_match kept, the TeamArenaNet
 // scene again, whose OnlineMatch asks wa-api for a seat as the first one did), the old room left first (LeaveSession).
@@ -37,7 +42,9 @@
 // it (PLAY AGAIN): App/NetarenaHooks.cs OnlineScreens, which also runs Step every frame and closes it with the scene.
 // Step allocates nothing but once a second (the look for a block) and as an ask goes out.
 using System;
+using System.Buffers.Binary;
 using WolfArena.Core;
+using WolfArena.Core.Crypto;
 using WolfArena.Net.Protocol;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
@@ -49,6 +56,10 @@ namespace WolfArena.Game.Online
     {
         /// REMATCH can be asked for: a 1 vs 1 decided in its room, whose other player's id is known.
         bool CanAsk { get; }
+        /// The player's side of the match, 0 or 1 (-1: no seat's team known).
+        int Side { get; }
+        /// cloud.gd match_seed(what): one number on every phone of the match (null: no seat's room known).
+        long? MatchSeed(string what);
     }
 
     /// REMATCH and PLAY AGAIN after a match on the match server (see the file's head).
@@ -84,6 +95,9 @@ namespace WolfArena.Game.Online
 
         /// The match's view (unset: the match's own).
         public Func<MatchView> ViewOf;
+
+        /// The match server's id of the match's room, its seat's ("" or null: none known).
+        public Func<string> RoomId;
 
         bool? together;
 
@@ -135,6 +149,24 @@ namespace WolfArena.Game.Online
         {
             MatchView v = View();
             return v == null || v.Team <= 0;
+        }
+
+        public int Side
+        {
+            get
+            {
+                MatchView v = View();
+                return v != null && v.HasWelcome && (v.Team == 0 || v.Team == 1) ? v.Team : -1;
+            }
+        }
+
+        public long? MatchSeed(string what)
+        {
+            string room = RoomId?.Invoke();
+            if (string.IsNullOrEmpty(room))
+                return null;
+            byte[] d = GCrypto.HmacDigest(HashType.Sha256, MatchTalkKeys.Mac(room), GStr.Utf8(MatchTalkKeys.Room(room) + "/" + what));
+            return BinaryPrimitives.ReadInt64LittleEndian(d);
         }
 
         public bool AskRematch(bool takes)
