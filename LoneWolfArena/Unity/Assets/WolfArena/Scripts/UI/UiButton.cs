@@ -31,6 +31,7 @@ namespace WolfArena.UI
         Vector2 customMinimumSize;
         bool disabled, buttonPressed, hovering, pressAttempt, pressingInside, clipText, flat, expandIcon;
         int pressPointer = PointerId.invalidPointerId;
+        readonly Click click;
         UiButtonGroup group;
         Texture2D icon;
         HorizontalAlignment iconAlignment = HorizontalAlignment.Left;
@@ -104,7 +105,8 @@ namespace WolfArena.UI
             generateVisualContent = PaintStyleBox;    // the StyleBox first, under the text,
             if (text != null) generateVisualContent += text;
             generateVisualContent += PaintDrawSignal; // then the draw signal over both (Godot's order)
-            clicked += EmitPressed;
+            click = new Click(EmitPressed);
+            clickable = click;
             // BaseButton's status from the pointer (trickling down: the Clickable on this element stops the events)
             RegisterCallback<PointerEnterEvent>(_ => { hovering = true; Refresh(); });
             RegisterCallback<PointerLeaveEvent>(_ => { hovering = false; Refresh(); });
@@ -115,7 +117,17 @@ namespace WolfArena.UI
             // a scrolling list took the finger over (UiScroll past its dead zone): the press is dropped, as Godot's
             // BaseButton does on NOTIFICATION_SCROLL_BEGIN
             RegisterCallback<PointerCaptureOutEvent>(_ => EndPress());
+            RegisterCallback<DetachFromPanelEvent>(_ => LeavePage());
             Refresh();   // the default theme's normal look until overrides come
+        }
+
+        /// <summary>UI Toolkit's click (a press and its release on the button), which can be told that its finger is
+        /// gone.</summary>
+        sealed class Click : Clickable
+        {
+            public Click(Action pressed) : base(pressed) { }
+
+            public void Drop() => active = false;
         }
 
         /// <summary>A tap: BaseButton.on_action_event's release inside the button. A toggle_mode button flips its
@@ -454,6 +466,9 @@ namespace WolfArena.UI
         void OnPointerDown(PointerDownEvent e)
         {
             if (disabled || e.button != 0) return;
+            // no press: the Input System reports a finger as pressed once more when it begins to move, and one finger
+            // presses a button (BaseButton's touch_index)
+            if (pressAttempt && pressPointer != PointerId.invalidPointerId) return;
             pressAttempt = true;
             pressingInside = true;
             pressPointer = e.pointerId;
@@ -472,6 +487,20 @@ namespace WolfArena.UI
         void OnPointerUp(PointerUpEvent e)
         {
             if (e.pointerId == pressPointer) EndPress();
+        }
+
+        /// <summary>BaseButton's NOTIFICATION_EXIT_TREE: off its page a button is neither pressed nor hovered. (An
+        /// element that leaves its panel under the finger, a page closed by its button or by a clock, hears neither
+        /// that the pointer left it nor that it has it no more: it would come back lit, and take no press.)</summary>
+        void LeavePage()
+        {
+            click.Drop();
+            if (!pressAttempt && !hovering) return;
+            hovering = false;
+            pressAttempt = false;
+            pressingInside = false;
+            pressPointer = PointerId.invalidPointerId;
+            Refresh();
         }
 
         void EndPress()

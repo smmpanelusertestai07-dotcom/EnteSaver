@@ -566,3 +566,9 @@ DIFFERENT FROM GODOT (settings_panel.gd's frame rates, game.gd fps_options_for):
   the fastest rate the display has at its resolution (Display.getSupportedRefreshRates), and the rate of now (Godot's
   value) is IScreenRateNow.ScreenRateNow, which PerfGovernor (its target) and FrameRateLog go by (PerfGovernor.PhoneRate).
   Test: Tests/App/PlatformTests.cs (AScreenSlowedForTheGameStillOffersItsFasterFrameRates), FrameRateLogTests.cs.
+DIFFERENT FROM GODOT (viewport.cpp _drop_mouse_focus: the app loses the focus while a finger is down): nothing is pressed
+  Godot hands the pressed control a release then, so a button under the finger is still pressed as the app goes to the
+  background. Here every finger that is down ends as a touch the phone takes away does (a PointerCancelEvent to what has
+  it: FingerWatch.OnAppFocus, Scripts/UI/UiScroll.cs): a button presses nothing, a slider keeps the value it has, a list
+  stays where it is. Unity tells the UI nothing of these fingers, and UI Toolkit then handed the next touch to what had
+  the last one. Tests: Tests/UI/ListTouchTests.cs (AFingerThatIsDownWhenTheAppGoesAwayIsGone).
