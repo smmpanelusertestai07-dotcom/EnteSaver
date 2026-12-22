@@ -85,6 +85,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
         /// The line is dead both ways from now on (a phone gone from Wi-Fi to mobile data): what the host sends or closes
         /// never reaches the phone, and what the phone sent or closes never reaches the host.
         public bool Dead;
+        /// The line to the phone stands still (one packet lost: TCP holds back all that came after it): what the host sends
+        /// waits, and the phone reads all of it at once when the line goes on.
+        public bool Stands;
 
         /// The phone's close as the host hears it: its close frame, or a cut's FIN (never on a dead line).
         public bool CloseHeard => !Dead && (PhoneClosed || PhoneCut);
@@ -217,7 +220,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         {
             LoopbackLink l = link;
             if (l == null) return;
-            while (l.ToPhone.Count > 0)
+            while (!l.Stands && l.ToPhone.Count > 0)
             {
                 LoopbackLink.News n = l.ToPhone.Dequeue();
                 switch (n.Kind)

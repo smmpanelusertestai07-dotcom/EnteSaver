@@ -22,7 +22,8 @@
 //   2. every room message waiting, oldest first (the room's PING is answered by the socket at once): WELCOME to the
 //      clock, the view and the own fighter (a new socket: its first YOUR STATE is a cut); PONG to the clock; SNAPSHOT
 //      to the clock (ack_seq, byte 9's queue), then the view (YOUR STATE, the others, the events), then the own fighter
-//      when its YOUR STATE is the newest; ROSTER, ROUND, KICK, ERROR and RESULT to the view;
+//      when its YOUR STATE is the newest, the frame's last one alone (SNAPSHOTS IN A BUNCH); ROSTER, ROUND, KICK, ERROR
+//      and RESULT to the view;
 //   3. a socket that ended: the clock hears it once (no tick due, no PING, until the next WELCOME);
 //   4. while the room may be sent to (open, HELLO sent, no KICK read): READY when it is owed (below), and the clock's
 //      PING (4 in a socket's first second, then every 2 s);
@@ -74,6 +75,12 @@
 // its ack_seq with the room's own step (each SNAPSHOT), and on through each input tick added (step 6); without, YOUR
 // STATE as it is; a correction smoothed over 100 ms either way.
 //
+// SNAPSHOTS IN A BUNCH. A line that stood still (one packet lost: TCP holds back all that came after it) gives all it
+// kept at once, 30 snapshots for each second, and each of them alone would send the prediction through every tick in
+// flight again: 1000 ticks and more in one frame, a frame of a tenth of a second and more on a weak phone just as the
+// fight goes on. The screen shows the last one's fighter: so the own fighter takes the last one the frame reads, and before
+// it only one that moved the fighter (a round's place: a cut, and what is replayed after it starts there).
+//
 // Zero allocations per frame and per message: every part allocates nothing once made (their heads), and nothing here
 // does either.
 using System;
@@ -101,6 +108,9 @@ namespace WolfArena.Net.Protocol.Match
         bool readySent;             // the value it sent
         int closedTold = -1;        // the socket (MatchSocket.Connects) whose end the clock heard
         int movedSeen;
+        bool ownWaits;              // a YOUR STATE read in this frame that the own fighter has not taken (SNAPSHOTS IN A
+        uint ownAck;                // BUNCH), its ack_seq and its phase
+        MatchPhase ownPhase;
         bool freshSocket;           // a WELCOME came, and no YOUR STATE since
         bool placed;                // a YOUR STATE of this room's was taken; the round it was in:
         int placedRound;
@@ -174,6 +184,7 @@ namespace WolfArena.Net.Protocol.Match
             readySent = false;
             closedTold = -1;
             movedSeen = 0;
+            ownWaits = false;
             freshSocket = false;
             placed = false;
             roundReset = false;
@@ -234,6 +245,7 @@ namespace WolfArena.Net.Protocol.Match
             bool armed = still || (View.HasMe && View.Me.AwaitingPick);
             Socket.Poll(nowMs);
             while (Socket.Read()) Take(Socket.Message, nowMs);
+            if (ownWaits) TakeOwn(nowMs);
             if (Socket.End != MatchSocketEnd.None && closedTold != Socket.Connects)
             {
                 closedTold = Socket.Connects;
@@ -282,6 +294,7 @@ namespace WolfArena.Net.Protocol.Match
                     int restarts = Others.Restarts;
                     View.OnMessage(m, nowMs);
                     Own.OnWelcome(in m.Welcome);
+                    ownWaits = false;
                     freshSocket = true;
                     if (Others.Restarts != restarts) placed = false;    // (the room started again from its save)
                     break;
@@ -294,7 +307,10 @@ namespace WolfArena.Net.Protocol.Match
                     Clock.OnSnapshot(m.Snapshot, nowMs);
                     if (View.OnMessage(m, nowMs) && View.HasMe && View.Me.Tick == m.Snapshot.Tick)
                     {
-                        Own.OnSnapshot(in View.Me, m.Snapshot.AckSeq, View.Phase, nowMs);
+                        ownWaits = true;
+                        ownAck = m.Snapshot.AckSeq;
+                        ownPhase = View.Phase;
+                        if (View.Me.MovedByRoom) TakeOwn(nowMs);
                         bool again = freshSocket && placed && !RoundBeganSince();
                         freshSocket = false;
                         placed = true;
@@ -312,6 +328,13 @@ namespace WolfArena.Net.Protocol.Match
                     View.OnMessage(m, nowMs);           // ROSTER, ROUND, KICK, ERROR, RESULT
                     break;
             }
+        }
+
+        // the newest YOUR STATE read is the own fighter's (SNAPSHOTS IN A BUNCH)
+        void TakeOwn(double nowMs)
+        {
+            ownWaits = false;
+            Own.OnSnapshot(in View.Me, ownAck, ownPhase, nowMs);
         }
 
         void SendReadyIfOwed()

@@ -9,8 +9,9 @@
 // crouch show at once; lying, the step's lying body is the prediction's own, with FighterMotion's body rules off and
 // their state neutral, a replay YOUR STATE's alone; against the loopback room the client keeps the prediction on its
 // newest tick, and after a lost line and the way back on the same client (RECONNECT) predicts again from the new
-// socket's own ticks; a shield wall stops the fighter where the room's own stops it, from the room's WALL to its
-// WALL_GONE; nothing allocated.
+// socket's own ticks; of the snapshots one frame reads (a line that stood still) only the last is replayed, but for a
+// round's place; a shield wall stops the fighter where the room's own stops it, from the room's WALL to its WALL_GONE;
+// nothing allocated.
 // Where the prediction and the room's own code agree is MatchPredictionGoldenTests'.
 using System;
 using System.Globalization;
@@ -628,6 +629,63 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(room.Early + room.Duplicates + room.Dropped, Is.EqualTo(0), "no tick early or twice on the way back");
             Assert.That(room.Kicks, Is.EqualTo(new[] { MatchKick.Replaced }), "the dead socket's only (it never reached the phone)");
             Assert.That(c.Socket.End, Is.EqualTo(MatchSocketEnd.None), "the new socket plays on");
+        }
+
+        [Test]
+        public void OfTheSnapshotsAFrameReadsOnlyTheLastIsReplayedAndTheOneThatMovedTheFighter()
+        {
+            // a line to the phone that stood still for a second gives 30 snapshots at once, every one of them with the
+            // ticks the phone sent meanwhile in flight behind it; the screen shows the last one's fighter
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true };
+            var p = new MatchPrediction(Floor());
+            var c = new MatchClient(net, p) { AllowLocalWs = true };
+            Assert.That(c.Begin(LoopbackRoom.Url, LoopbackRoom.Ticket, 0), Is.EqualTo(MatchConnect.Ok));
+            c.Ready(true);
+            double now = 0;
+            void Frames(int n)
+            {
+                for (; n > 0; n--, now += FrameMs)
+                {
+                    room.Pump(now);
+                    c.TakeRoundReset(out _);
+                    c.Input.MoveY = 1;
+                    c.Frame(now);
+                }
+            }
+            Frames(90);
+            Assert.That(c.Own.Predicted, Is.True, "predicted in the round");
+
+            net.Last.Stands = true;
+            Frames(60);
+            Assert.That(c.Own.Predicted, Is.True, "the fighter runs on meanwhile");
+            net.Last.Stands = false;
+            long read = c.MessagesRead, steps = p.Steps;
+            int replays = p.Replays;
+            uint ack = c.Own.AckSeq;
+            Frames(1);
+            TestContext.WriteLine("the line goes on: " + (c.MessagesRead - read) + " messages in one frame, " + (p.Replays - replays) + " replays, "
+                + (p.Steps - steps) + " ticks stepped");
+            Assert.That(c.MessagesRead - read, Is.GreaterThan(25), "a second's snapshots in one frame");
+            Assert.That(p.Replays - replays, Is.EqualTo(1), "one replay");
+            Assert.That(p.Steps - steps, Is.LessThan(20), "through the ticks in flight now");
+            Assert.That(c.Own.AckSeq, Is.GreaterThan(ack + 50), "from the last of them");
+            Assert.That(c.Own.Me.Tick, Is.EqualTo(c.View.Me.Tick));
+            Assert.That(p.Seq, Is.EqualTo(c.Packer.LastSeq), "on the newest tick");
+
+            // a round's place among them is no smoothing, whatever was read after it
+            net.Last.Stands = true;
+            Frames(20);
+            room.StartRound();
+            Frames(20);
+            net.Last.Stands = false;
+            int moved = c.Own.MovedByRoom, resets = c.RoundResets;
+            Frames(1);
+            Assert.That(c.Own.MovedByRoom, Is.EqualTo(moved + 1), "moved by the room");
+            Assert.That(c.RoundResets, Is.EqualTo(resets + 1), "and the round's input with it");
+            Assert.That(c.Own.Me.MovedByRoom, Is.False, "though the last one read says nothing of it");
+            Assert.That(c.Own.TruthX - room.SpawnX, Is.InRange(0, 3), "at the round's place and on from there");
+            Assert.That(room.Early + room.Duplicates + room.Dropped, Is.EqualTo(0));
         }
 
         static long Allocated(Action body, int times)
