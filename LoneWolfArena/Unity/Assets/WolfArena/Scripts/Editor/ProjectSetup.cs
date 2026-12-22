@@ -14,6 +14,7 @@ using UnityEngine.Rendering.Universal;
 using WolfArena.App;
 using WolfArena.Core;
 using WolfArena.Game;
+using WolfArena.Game.World;
 using WolfArena.UI;
 
 namespace WolfArena.EditorTools
@@ -276,9 +277,75 @@ namespace WolfArena.EditorTools
             UnityEditor.CrashReporting.CrashReportingSettings.enabled = false;
         }
 
+        /// <summary>The URP asset of the graphics level `i`.</summary>
+        static string LevelAsset(int i) => SettingsDir + "/WolfArena_" + QualityNames[i] + ".asset";
+
         /// <summary>
-        /// URP for low and mid Android phones: one forward renderer, one pipeline asset per graphics level.
-        /// HDR off everywhere, MSAA off (LOW, MEDIUM) or 2x (HIGH, EXTREME), modest shadows.
+        /// The lobby's one shadow besides the sun's, its key light's: 1024 texels each way, what the Godot game gives it on a
+        /// computer (a quarter of its 4096 atlas; on a phone 512, unfiltered).
+        /// </summary>
+        public const int KeyShadowTexels = 1024;
+
+        /// <summary>
+        /// What the URP asset of the graphics level `i` holds: ApplyRendering writes it, Check() holds the asset to it. HDR off
+        /// everywhere, MSAA off (LOW, MEDIUM) or 2x (HIGH, EXTREME). The shadows are the Godot game's, from MEDIUM up:
+        /// map_builder.gd's sun (48 m in two splits, the first to 0.22 of them, gone from 0.8 on), arena.gd apply_graphics'
+        /// shadow map (2048, 4096 on EXTREME; URP lays its two splits side by side in half of it), soft on each level
+        /// (map_builder.gd apply_quality: the finer filter on EXTREME; Game/World/SunShadow.cs gives it to the sun itself), and
+        /// the shadow of the lobby's key light (lobby.gd _apply_quality). An object takes five lights besides the sun: four of a
+        /// kind as in the Godot game (project.godot max_lights_per_object) and the one of the other kind beside them (the
+        /// lobby's fill light, the map's); with fewer the lobby's hero loses his face light and his fill light.
+        /// </summary>
+        static (string field, object value)[] LevelValues(int i)
+        {
+            bool shadows = i > 0;
+            int filter = (int)(i == 3 ? SoftShadowQuality.Medium : SoftShadowQuality.Low);
+            return new (string, object)[]
+            {
+                ("m_SupportsHDR", false),
+                ("m_MSAA", i >= 2 ? 2 : 1),
+                ("m_RenderScale", i == 0 ? 0.8f : 1f),
+                ("m_MainLightShadowsSupported", shadows),
+                ("m_MainLightShadowmapResolution", i == 3 ? 4096 : 2048),
+                ("m_SoftShadowsSupported", shadows),
+                ("m_SoftShadowQuality", filter),
+                ("m_ShadowDistance", MapBuilder.SUN_SHADOW_MAX_DISTANCE),
+                ("m_ShadowCascadeCount", MapBuilder.SUN_SHADOW_SPLITS),
+                ("m_Cascade2Split", MapBuilder.SUN_SHADOW_SPLIT_1),
+                ("m_CascadeBorder", (float)Math.Round(1.0 - MapBuilder.SUN_SHADOW_FADE_START, 3)),      // (the part that fades)
+                ("m_AdditionalLightsPerObjectLimit", 5),
+                ("m_AdditionalLightShadowsSupported", shadows),
+                ("m_AdditionalLightsShadowmapResolution", KeyShadowTexels),
+                ("m_AdditionalLightsShadowResolutionTierHigh", KeyShadowTexels),      // (what a light asks for by default)
+                ("m_RequireDepthTexture", false),
+                ("m_RequireOpaqueTexture", false),
+                ("m_UseSRPBatcher", true),
+                ("m_UseAdaptivePerformance", false),
+            };
+        }
+
+        /// <summary>What a graphics level's URP asset holds otherwise than LevelValues: empty when all is well.</summary>
+        static IEnumerable<string> LevelProblems(int i)
+        {
+            string path = LevelAsset(i);
+            var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(path);
+            if (asset == null)
+            {
+                yield return "no " + path + " (`uwrun setup` makes it)";
+                yield break;
+            }
+            var so = new SerializedObject(asset);
+            foreach (var (field, value) in LevelValues(i))
+            {
+                var property = so.FindProperty(field);
+                if (property == null || !Holds(property, value))
+                    yield return QualityNames[i] + "'s URP asset: " + field + " must be "
+                        + Convert.ToString(value, CultureInfo.InvariantCulture) + " (`uwrun setup` writes it)";
+            }
+        }
+
+        /// <summary>
+        /// URP for low and mid Android phones: one forward renderer, one pipeline asset per graphics level (LevelValues).
         /// </summary>
         static UniversalRenderPipelineAsset[] ApplyRendering()
         {
@@ -301,7 +368,7 @@ namespace WolfArena.EditorTools
             var levels = new UniversalRenderPipelineAsset[QualityNames.Length];
             for (int i = 0; i < levels.Length; i++)
             {
-                string path = SettingsDir + "/WolfArena_" + QualityNames[i] + ".asset";
+                string path = LevelAsset(i);
                 var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(path);
                 if (asset == null)
                 {
@@ -309,20 +376,8 @@ namespace WolfArena.EditorTools
                     AssetDatabase.CreateAsset(asset, path);
                 }
                 var so = new SerializedObject(asset);
-                Set(so, "m_SupportsHDR", false);
-                Set(so, "m_MSAA", i >= 2 ? 2 : 1);
-                Set(so, "m_RenderScale", i == 0 ? 0.8f : 1f);
-                Set(so, "m_MainLightShadowsSupported", i > 0);
-                Set(so, "m_MainLightShadowmapResolution", i >= 2 ? 2048 : 1024);
-                Set(so, "m_SoftShadowsSupported", i >= 2);
-                Set(so, "m_ShadowDistance", new[] { 20f, 30f, 40f, 50f }[i]);
-                Set(so, "m_ShadowCascadeCount", i == 3 ? 2 : 1);
-                Set(so, "m_AdditionalLightsPerObjectLimit", i == 0 ? 2 : 4);
-                Set(so, "m_AdditionalLightShadowsSupported", false);
-                Set(so, "m_RequireDepthTexture", false);
-                Set(so, "m_RequireOpaqueTexture", false);
-                Set(so, "m_UseSRPBatcher", true);
-                Set(so, "m_UseAdaptivePerformance", false);
+                foreach (var (field, value) in LevelValues(i))
+                    Set(so, field, value);
                 so.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(asset);
                 levels[i] = asset;
@@ -727,6 +782,8 @@ namespace WolfArena.EditorTools
                 Expect(clearProblem == null, clearProblem);
             }
             Expect(GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset, "the render pipeline must be URP");
+            for (int i = 0; i < QualityNames.Length; i++)
+                problems.AddRange(LevelProblems(i));
 
             string project = ReadProjectFile("ProjectSettings/ProjectSettings.asset");
             Expect(!Regex.IsMatch(project, @"^\s*cloudProjectId:[ \t]*\S", RegexOptions.Multiline),
@@ -856,6 +913,26 @@ namespace WolfArena.EditorTools
             if (property == null)
                 throw new InvalidOperationException("quality level has no field " + path);
             Assign(property, value);
+        }
+
+        /// <summary>Whether `property` holds what Assign(property, value) writes (a bool, an int or a float).</summary>
+        static bool Holds(SerializedProperty property, object value)
+        {
+            switch (value)
+            {
+                case bool b when property.propertyType == SerializedPropertyType.Boolean:
+                    return property.boolValue == b;
+                case bool b:
+                    return property.intValue == (b ? 1 : 0);
+                case int n when property.propertyType == SerializedPropertyType.Float:
+                    return property.floatValue == n;
+                case int n:
+                    return property.intValue == n;
+                case float f:
+                    return property.floatValue == f;
+                default:
+                    throw new InvalidOperationException("cannot compare " + property.propertyPath + " with " + value);
+            }
         }
 
         static void Assign(SerializedProperty property, object value)

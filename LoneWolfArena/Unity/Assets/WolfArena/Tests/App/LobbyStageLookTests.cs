@@ -127,6 +127,18 @@ namespace WolfArena.App.Tests
             AssertLevel(0, "built on LOW");
         }
 
+        [Test]
+        public void TheKeyLightsShadowIsTheHerosAndThePodiums()
+        {
+            Build(1);
+            Transform root = stage.Root.transform;
+            Assert.That(root.Find("HexPodium/Podium").GetComponent<MeshRenderer>().shadowCastingMode, Is.EqualTo(ShadowCastingMode.On),
+                "the podium stands on the floor in the key light");
+            foreach (string flat in new[] { "Floor", "HexPodium/PodiumPool", "Backdrop/Skyline", "Motes" })
+                Assert.That(root.Find(flat).GetComponent<Renderer>().shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), flat);
+            Assert.That(root.Find("Hero").GetComponentInChildren<Renderer>().shadowCastingMode, Is.EqualTo(ShadowCastingMode.On), "the hero");
+        }
+
         static float NoFog(Renderer r) => r.sharedMaterial.GetFloat("_NoFog");
 
         [Test]

@@ -7,6 +7,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using WolfArena.App;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game;
 
 namespace WolfArena.EditorTools.Tests
@@ -211,6 +212,71 @@ namespace WolfArena.EditorTools.Tests
             StringAssert.Contains("one camera expected", ProjectSetup.SceneClearColorProblem(Lobby, "", GodotClearColor));
             StringAssert.Contains("unreadable",
                 ProjectSetup.SceneClearColorProblem(Lobby, Scene("2", "{r: x, g: 0.02, b: 0.03, a: 1}"), GodotClearColor));
+        }
+
+        // A field of a graphics level's URP asset, as the asset holds it (this assembly does not know URP).
+        static SerializedProperty Field(int level, string name)
+        {
+            var property = new SerializedObject(QualitySettings.GetRenderPipelineAssetAt(level)).FindProperty(name);
+            Assert.That(property, Is.Not.Null, name);
+            return property;
+        }
+
+        [Test]
+        public void TheShadowsAndLightsOfEachLevelAreGodots()
+        {
+            for (int g = 0; g < 4; g++)
+            {
+                string what = QualitySettings.names[g] + ": ";
+                bool shadows = g >= 1;
+                // arena.gd apply_graphics: sun.shadow_enabled = g >= 1; the atlas 4096 if g >= 3 else 2048
+                Assert.That(ArenaLookRules.SunShadow(g), Is.EqualTo(shadows));
+                Assert.That(Field(g, "m_MainLightShadowsSupported").boolValue, Is.EqualTo(shadows), what + "the sun's shadow");
+                Assert.That(Field(g, "m_MainLightShadowmapResolution").intValue, Is.EqualTo(ArenaLookRules.ShadowAtlas(g)), what + "its map");
+                // map_builder.gd: two splits over 48 m, the first to 0.22 of them, fading from 0.8 (Godot's default) on
+                Assert.That(Field(g, "m_ShadowDistance").floatValue, Is.EqualTo(48f), what + "its reach");
+                Assert.That(Field(g, "m_ShadowCascadeCount").intValue, Is.EqualTo(2), what + "its splits");
+                Assert.That(Field(g, "m_Cascade2Split").floatValue, Is.EqualTo(0.22f), what + "the first split");
+                Assert.That(Field(g, "m_CascadeBorder").floatValue, Is.EqualTo(0.2f).Within(1e-6f), what + "its fading end");
+                // apply_quality: soft on every level that has it, the finer filter (URP's Medium, 2) on EXTREME
+                Assert.That(Field(g, "m_SoftShadowsSupported").boolValue, Is.EqualTo(shadows), what + "soft");
+                Assert.That(Field(g, "m_SoftShadowQuality").intValue,
+                    Is.EqualTo(ArenaLookRules.SunSoftFilter(g) == ArenaLookRules.SoftFilter.SoftMedium ? 2 : 1), what + "the filter");
+                // lobby.gd _apply_quality: key_light.shadow_enabled = g >= 1
+                Assert.That(LobbyLookRules.KeyShadow(g), Is.EqualTo(shadows));
+                Assert.That(Field(g, "m_AdditionalLightShadowsSupported").boolValue, Is.EqualTo(shadows), what + "the lobby's key light");
+                Assert.That(Field(g, "m_AdditionalLightsShadowmapResolution").intValue,
+                    Is.EqualTo(Field(g, "m_AdditionalLightsShadowResolutionTierHigh").intValue), what + "its one shadow fits its map");
+                // the lobby's hero stands in five lights besides the sun (key, two rims, fill, face), on LOW too
+                Assert.That(Field(g, "m_AdditionalLightsPerObjectLimit").intValue, Is.GreaterThanOrEqualTo(5), what + "lights an object takes");
+            }
+        }
+
+        [Test]
+        public void TheCheckSaysWhichFieldOfALevelsAssetIsWrong()
+        {
+            var distance = Field(1, "m_ShadowDistance");
+            var soft = Field(2, "m_SoftShadowsSupported");
+            float was = distance.floatValue;
+            try
+            {
+                distance.floatValue = was + 1f;
+                distance.serializedObject.ApplyModifiedPropertiesWithoutUndo();
+                soft.boolValue = false;
+                soft.serializedObject.ApplyModifiedPropertiesWithoutUndo();
+                var problems = ProjectSetup.Check();
+                Assert.That(problems, Has.Count.EqualTo(2));
+                Assert.That(problems[0], Does.StartWith("MEDIUM").And.Contain("m_ShadowDistance must be 48"));
+                Assert.That(problems[1], Does.StartWith("HIGH").And.Contain("m_SoftShadowsSupported must be True"));
+            }
+            finally
+            {
+                distance.floatValue = was;
+                distance.serializedObject.ApplyModifiedPropertiesWithoutUndo();
+                soft.boolValue = true;
+                soft.serializedObject.ApplyModifiedPropertiesWithoutUndo();
+            }
+            Assert.That(ProjectSetup.Check(), Is.Empty);
         }
 
         [Test]

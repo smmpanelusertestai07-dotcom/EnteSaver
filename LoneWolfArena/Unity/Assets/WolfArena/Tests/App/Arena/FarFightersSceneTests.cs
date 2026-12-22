@@ -108,6 +108,11 @@ namespace WolfArena.App.Tests
             }
             yield return Frames(20);
             AssertOwnShaders("the match");
+            // the map's sun got the filter of its shadow from SunShadow, which the game's start put in place (map_builder.gd
+            // apply_quality; URP's component by name: this assembly does not know URP)
+            Component sun = arena.Map.Sun.GetComponent("UniversalAdditionalLightData");
+            Assert.That(sun, Is.Not.Null, "the sun's shadow has a filter of its own");
+            Assert.That(sun.GetType().GetProperty("softShadowQuality").GetValue(sun).ToString(), Is.EqualTo("Low"), "the filter on MEDIUM");
             bool drawn = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
             foreach ((int w, int h) in Windows)
             {

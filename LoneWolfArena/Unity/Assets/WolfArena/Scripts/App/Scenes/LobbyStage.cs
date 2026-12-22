@@ -183,7 +183,7 @@ namespace WolfArena.App
         /// ("CPU-simulated: LOW and VISUAL EFFECTS off drop them"); the line-up's members' glow and lights (SetLineupQuality:
         /// "set_glow(g >= 1)" on every member too, _sync_member_lights). [sp-lineup] And the look's (LobbyLook.SetLevel:
         /// the 8-bit buffer on LOW, the key light's pass of its own from MEDIUM up) and the key light's shadow
-        /// (key_light.shadow_enabled = g >= 1, soft: drawn once the level's URP asset has additional-light shadows).</summary>
+        /// (key_light.shadow_enabled = g >= 1, soft: ProjectSetup's URP assets draw it from MEDIUM up).</summary>
         public void SetQuality(int graphics, bool effects)
         {
             Hero?.SetGlow(graphics >= 1);
@@ -371,7 +371,10 @@ namespace WolfArena.App
             var plate = HexMesh("PodiumMesh", 1f, 1.1f, PODIUM_TOP, true);
             var metal = Std("PodiumPlate", PLATE, 0.38f, 0.75f, Tex("diamond_plate"), Tex("diamond_plate_n"));
             plateMat = metal;               // (_plate_mat: "Its metal also tops the line-up's round platforms")
-            Part("Podium", hex.transform, plate, metal, new Vector3(0f, PODIUM_TOP * 0.5f, 0f), Vector3.one);
+            var body = Part("Podium", hex.transform, plate, metal, new Vector3(0f, PODIUM_TOP * 0.5f, 0f), Vector3.one);
+            // the key light's shadow of the podium on the floor (the hero's is his model's; nothing else of the stage that casts
+            // one in Godot stands within the light's 12 m, and the edge's falls inside the podium's)
+            body.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.On;
             var edge = HexMesh("PodiumEdgeMesh", 1.035f, 1.035f, 0.04f, false);
             Part("PodiumEdge", hex.transform, edge, Unshaded("PodiumEdge", PODIUM_EDGE), new Vector3(0f, PODIUM_TOP - 0.03f, 0f),
                 Vector3.one);
