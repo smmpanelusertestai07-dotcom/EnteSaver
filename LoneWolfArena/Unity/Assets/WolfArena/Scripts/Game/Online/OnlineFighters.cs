@@ -244,7 +244,7 @@ namespace WolfArena.Game.Online
                     Drive(view, session, in f, round, delta);
                 }
                 DriveOwn(view, session, round, delta);
-                ownSounds.Step(client, round);
+                ownSounds.Step(client, round, delta);
                 if (view.TeamMode)
                     CutShadows(view.Slot, delta);
             }

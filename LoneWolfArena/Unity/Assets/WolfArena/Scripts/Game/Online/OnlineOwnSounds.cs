@@ -8,11 +8,12 @@
 //   (_stop_heal_sound: "The heal sound loops, so it never finishes on its own"); it ends by itself, its time over or the
 //   HP full (_update_heal): "heal_done" at -4 dB, none for one given up.
 // Each once, on the YOUR STATE that says it: the state is kept as it was last heard, so a frame, another snapshot of the
-// same reload or a ROUND of the same round plays nothing. The first YOUR STATE of a match and of a connection (a new
-// MatchClient after a lost one) is only taken in: a reload already under way then makes no second start, a med kit's loop
-// goes on. A new round starts from nothing (reset_for_round: the magazine full, the heal over, neither heard). Another
-// fighter's reload and med kit are not heard online (OnlineFighters: remote_fighter.gd plays the model only). Allocates
-// nothing.
+// same reload or a ROUND of the same round plays nothing. The first YOUR STATE of a match and of a connection (the way
+// back after a lost line is a new socket of the same MatchClient: OnlineMatch.Reconnect.cs) is only taken in: a reload
+// already under way then makes no second start and one that ended meanwhile no pump, a med kit's loop goes on. While
+// nothing is heard from the room (the line lost, or its words late) the loop ends with the time the med kit had left. A
+// new round starts from nothing (reset_for_round: the magazine full, the heal over, neither heard). Another fighter's
+// reload and med kit are not heard online (OnlineFighters: remote_fighter.gd plays the model only). Allocates nothing.
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
 
@@ -23,15 +24,20 @@ namespace WolfArena.Game.Online
     {
         /// fighter.gd: start_reload for the player, _on_reload_done, start_heal and _update_heal, dB.
         public const double RELOAD_DB = -4.0, PUMP_DB = -5.0, HEAL_DB = -6.0, HEAL_DONE_DB = -4.0;
-        /// A heal whose time left was no more than this in the YOUR STATE before (s) has run out, not been given up: a
-        /// snapshot's interval and a little.
-        const double RUN_OUT_S = 0.06;
+        /// A heal whose time left in the YOUR STATE before is over by the next one's tick, but for this (s: a tick and a
+        /// little), has run out, not been given up; the room's words often come two or more in one frame.
+        const double RUN_OUT_S = 0.025;
+        /// The med kit's loop goes on this long past the time it had left while no word comes (s: the line's jitter).
+        const double LATE_S = 0.25;
         /// _update_heal ends at the full HP; YOUR STATE's comes in tenths.
         const double FULL_HP = 0.051;
 
-        MatchClient of;                 // the connection the kept state is of (null: none kept)
+        MatchClient of;                 // whose YOUR STATE is kept (null: none kept),
+        int socket;                     // and on which of its sockets it came (MatchSocket.Connects)
         int round;
+        uint roundFrom;                 // the tick the new round began on: a YOUR STATE before it is the old round's
         uint tick;
+        double sinceState;              // s since the kept state came
         bool reloading;
         MatchKit hand;
         int mag;
@@ -42,8 +48,8 @@ namespace WolfArena.Game.Online
         /// Whether the heal's loop plays (fighter.gd: is_instance_valid(_heal_sound)).
         public bool HealSoundPlaying => healSound.Valid;
 
-        /// One frame of the match on `client` in round `round`: its newest YOUR STATE heard.
-        public void Step(MatchClient client, int round)
+        /// One frame of `delta` s of the match on `client` in round `round`: its newest YOUR STATE heard.
+        public void Step(MatchClient client, int round, float delta)
         {
             MatchOwnFighter own = client.Own;
             if (!own.Has)
@@ -58,15 +64,22 @@ namespace WolfArena.Game.Online
                 StopHealSound();
                 reloading = false;
                 healing = false;
+                roundFrom = client.View.HasRound ? client.View.Round.PhaseStart : 0;
             }
             this.round = round;
-            if (same && me.Tick == tick)
+            sinceState += delta;
+            if (same && (me.Tick == tick || me.Tick < roundFrom))
+            {
+                if (healSound.Valid && sinceState > healLeft + LATE_S)
+                    StopHealSound();
                 return;
+            }
+            bool heard = same && client.Socket.Connects == socket;      // (else the first of a match or of a way back)
             bool reset = me.MovedByRoom;                    // (a round's spawn, reset_for_round: nothing ended by itself)
             bool up = me.Alive && !me.Knocked;
             bool reload = up && me.Reloading, heal = up && me.Healing;
             int inMag = me.Hand == MatchKit.Side ? me.SideMag : me.GunMag;
-            if (same)
+            if (heard)
             {
                 if (reload && !reloading)
                 {
@@ -80,14 +93,18 @@ namespace WolfArena.Game.Online
                     if (gun != null && gun.Pellets > 1)
                         PlayAt("pump", own, PUMP_DB);
                 }
-                if (healing && !heal && up && !reset && (healLeft <= RUN_OUT_S || me.Hp >= HpMax(client.View) - FULL_HP))
+                double passed = me.Tick > tick ? (me.Tick - tick) / (double)MatchProtocol.TickHz : 0.0;
+                if (healing && !heal && up && !reset
+                    && (healLeft - passed <= RUN_OUT_S || me.Hp >= HpMax(client.View) - FULL_HP))
                     PlayAt("heal_done", own, HEAL_DONE_DB);
             }
             if (!heal)
                 StopHealSound();
-            else if (!healing || !same)
+            else if (!healing || (!heard && !healSound.Valid))
                 StartHealSound(own);
             of = client;
+            socket = client.Socket.Connects;
+            sinceState = 0.0;
             tick = me.Tick;
             reloading = reload;
             hand = me.Hand;
@@ -101,6 +118,7 @@ namespace WolfArena.Game.Online
         {
             StopHealSound();
             of = null;
+            roundFrom = 0;
             healing = false;
             reloading = false;
         }

@@ -1229,6 +1229,147 @@ namespace WolfArena.Game.Online.Tests
             }
         }
 
+        // the way back after a lost line as the game goes it (OnlineMatch.Reconnect.cs, never MatchSession.Begin): a new
+        // socket of the same client, whose WELCOME, ROSTER, ROUND and first SNAPSHOT the room sends together, so one frame
+        // reads them all and draws no moment without YOUR STATE
+        void BackOnANewSocket()
+        {
+            MatchSocket socket = session.Client.Socket;
+            int before = socket.Connects;
+            socket.Close();
+            Assert.That(socket.Connect("wss://match.invalid/v1/match/r-1", "TEST TICKET ONLY", now), Is.EqualTo(MatchConnect.Ok));
+            Assert.That(socket.Connects, Is.EqualTo(before + 1));
+            Welcome(MatchMode.Duo);
+            session.Client.Own.OnWelcome();
+            DuoRoster();
+        }
+
+        [Test]
+        public void TheWayBackOnANewSocketRepeatsAndInventsNoSound()
+        {
+            DuoFighting();
+            BackOnANewSocket();                         // (the match's own socket)
+            me.Gun = (byte)Shotgun();
+            me.GunMag = 2;
+            Frame();
+            me.Reload = 900;
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+
+            // the line lost and back while the room went on: that reload is long done
+            audio.Calls.Clear();
+            snapTick += 300;
+            tick += 300;
+            BackOnANewSocket();
+            me.Reload = 0;
+            me.GunMag = 7;
+            Frame();
+            Assert.That(OwnHands(), Is.Empty, "_on_reload_done was seconds ago: no pump now");
+
+            // and one that began meanwhile (an empty magazine): under way already
+            BackOnANewSocket();
+            me.GunMag = 0;
+            me.Reload = 600;
+            Frame();
+            Assert.That(OwnHands(), Is.Empty, "no late start");
+            me.Reload = 0;
+            me.GunMag = 7;
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt pump -5" }), "its end is heard");
+
+            // a med kit that ended meanwhile
+            me.Hp = MatchQuant.Hp10(80);
+            me.Heal = 3000;
+            Frame();
+            audio.Calls.Clear();
+            snapTick += 300;
+            tick += 300;
+            BackOnANewSocket();
+            me.Heal = 0;
+            me.Hp = MatchQuant.Hp10(155);
+            Frame();
+            Assert.That(OwnHands(), Is.Empty, "no heal_done seconds after it");
+        }
+
+        [Test]
+        public void TheMedKitsLoopEndsWithItsTimeWhileTheLineIsLost()
+        {
+            Audio sounds = Audio.CreateForTests();
+            try
+            {
+                Services.Register<IAudio>(sounds);
+                DuoFighting();
+                me.Hp = MatchQuant.Hp10(80);
+                me.Heal = 2000;
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.True);
+                for (int i = 0; i < 20; i++)
+                    fighters.Step(0.1f);                // no word from the room: RECONNECTING... for up to 30 s
+                Assert.That(fighters.HealSoundPlaying, Is.True, "as long as the med kit had left");
+                for (int i = 0; i < 4; i++)
+                    fighters.Step(0.1f);
+                Assert.That(fighters.HealSoundPlaying, Is.False, "over by now, whatever the room said meanwhile");
+
+                me.Heal = 3000;
+                snapTick += 300;
+                tick += 300;
+                BackOnANewSocket();
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.True, "back in the middle of one: it is heard");
+                BackOnANewSocket();
+                me.Heal = 2500;
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.True, "a short loss: the loop goes on");
+                me.Heal = 0;
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.False);
+            }
+            finally
+            {
+                sounds.Shutdown();
+                UnityEngine.Object.DestroyImmediate(sounds.gameObject);
+            }
+        }
+
+        [Test]
+        public void AMedKitsEndIsHeardWhenTheRoomsWordsComeTogether()
+        {
+            DuoFighting();
+            me.Hp = MatchQuant.Hp10(80);
+            me.Heal = 150;                              // (a frame here is ten ticks: 0.167 s of the room's words at once)
+            Frame();
+            me.Heal = 0;
+            me.Hp = MatchQuant.Hp10(155);
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt heal -6", "PlayAt heal_done -4" }), "its time was over by then");
+        }
+
+        [Test]
+        public void TheOldRoundsLastWordStartsNoReloadInTheNewOne()
+        {
+            DuoFighting();
+            me.GunMag = 1;
+            Frame();
+            me.Reload = 900;
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_mag -4" }));
+            // the round's last YOUR STATE (still reloading) and the next ROUND, read in one frame
+            for (int i = 0; i < SnapsAFrame; i++)
+                Snap();
+            Round(MatchPhase.Prep, 2, snapTick + 1, snapTick + 601);
+            session.Draw();
+            arena.Step(0.05f);
+            fighters.Step(0.05f);
+            me.Reload = 0;
+            me.GunMag = 30;
+            Frame();
+            Assert.That(OwnHands().Count, Is.EqualTo(1), "heard once");
+            me.GunMag = 12;
+            me.Reload = 900;
+            Frame();
+            Assert.That(OwnHands().Count, Is.EqualTo(2), "the new round's own is");
+        }
+
         // one frag's flight as the room flies it (gravity, a bounce at a third off the floor), a snapshot a frame
         void Fly(byte id, double y, double vy, double vz, int snaps, List<int> heardAt = null)
         {
