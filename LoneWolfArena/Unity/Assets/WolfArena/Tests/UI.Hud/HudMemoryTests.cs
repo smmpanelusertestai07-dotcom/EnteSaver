@@ -1,6 +1,7 @@
-// less-memory lane, tests only (EditMode, WolfArena.UI.Hud.Tests): what the match's HUD holds in memory. The minimap's
-// picture is there once: the arena's own, adjusted in its own pixels as Godot's adjust_bcs does, with mipmaps, sent to the
-// GPU and then given up by the CPU (before: the arena's picture and the HUD's copy of it, each on the CPU too).
+// less-memory lane, tests only (EditMode, WolfArena.UI.Hud.Tests): what the match's HUD holds in memory and what a frame of it
+// makes. The minimap's picture is there once: the arena's own, adjusted in its own pixels as Godot's adjust_bcs does, with
+// mipmaps, sent to the GPU and then given up by the CPU (before: the arena's picture and the HUD's copy of it, each on the
+// CPU too). A frame of the HUD in a fight allocates nothing, the opacity of every widget included.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -8,15 +9,19 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Profiling;
+using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Game;
 using WolfArena.Save;
+using Is = UnityEngine.TestTools.Constraints.Is;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.UI.Hud.Tests
 {
     public sealed class HudMemoryTests
     {
+        const float FRAME = 1f / 60f;
+
         /// The arena's minimap picture on CARGO CAGE: 512 px high, as wide as the map's 55.2 x 31.2 m ask for.
         const int WIDE = 906, HIGH = ArenaMinimap.HEIGHT;
 
@@ -32,6 +37,31 @@ namespace WolfArena.UI.Hud.Tests
         {
             public Texture Picture;
             Texture IArenaView.MinimapTexture => Picture;
+        }
+
+        /// A canvas that keeps nothing: what a frame of the drawing itself costs (a RecordingCanvas allocates its records).
+        sealed class NullCanvas : ICanvas2D
+        {
+            public Vector2 Size { get; set; } = new Vector2(1280f, 720f);
+            public void DrawRect(Rect rect, Color color, bool filled = true, float width = -1f, bool antialiased = false) { }
+            public void DrawCircle(Vector2 center, float radius, Color color, bool filled = true, float width = -1f, bool antialiased = false) { }
+            public void DrawArc(Vector2 center, float radius, float startAngle, float endAngle, int pointCount, Color color, float width = -1f, bool antialiased = false) { }
+            public void DrawLine(Vector2 from, Vector2 to, Color color, float width = -1f, bool antialiased = false) { }
+            public void DrawPolyline(IReadOnlyList<Vector2> points, Color color, float width = -1f, bool antialiased = false) { }
+            public void DrawMultiline(IReadOnlyList<Vector2> points, Color color, float width = -1f, bool antialiased = false) { }
+            public void DrawColoredPolygon(IReadOnlyList<Vector2> points, Color color) { }
+            public void DrawPolygon(IReadOnlyList<Vector2> points, IReadOnlyList<Color> colors) { }
+            public void DrawString(string fontKind, Vector2 pos, string text, HAlign align, float width, int fontSize, Color color) { }
+            public void DrawStringOutline(string fontKind, Vector2 pos, string text, HAlign align, float width, int fontSize, int outlineSize, Color color) { }
+            public float StringWidth(string fontKind, string text, int fontSize) => 0.5f * fontSize * (text?.Length ?? 0);
+            public float FontAscent(string fontKind, int fontSize) => 0.75f * fontSize;
+            public float FontDescent(string fontKind, int fontSize) => 0.25f * fontSize;
+            public void DrawTextureRect(Texture texture, Rect rect, Color modulate) { }
+            public void DrawTextureRectRegion(Texture texture, Rect rect, Rect srcRect, Color modulate) { }
+            public void DrawSetTransform(Vector2 position, float rotation, Vector2 scale) { }
+            public void DrawSetTransform(Vector2 position, float rotation = 0f) { }
+            public void DrawSetTransformMatrix(Transform2D transform) { }
+            public void ResetTransform() { }
         }
 
         HUD hud;
@@ -152,6 +182,35 @@ namespace WolfArena.UI.Hud.Tests
             arena.Picture = null;
             Assert.That(Drawn(map), Is.Null);
             map.Dispose();
+        }
+
+        // ------------------------------------------------------------------ a frame
+
+        [Test]
+        public void AFrameOfTheHudInAFightAllocatesNothing()
+        {
+            var player = new FakeKitControls();
+            var arena = new FakeArena { PhaseNow = 1, ScorePlayerNow = 1, ScoreBotNow = 2, BotNow = new FakeFighter() };
+            hud.Bind(player, arena);
+            // a half see-through FIRE, and a button without a word on it (solid): both kinds of entry are read
+            GDict fire = ((GDict)hud.Layout["fire_r"]).Duplicate(), jump = ((GDict)hud.Layout["jump"]).Duplicate();
+            fire["o"] = 0.5;
+            jump.Erase("o");
+            hud.Layout["fire_r"] = fire;
+            hud.Layout["jump"] = jump;
+            var canvas = new NullCanvas();
+            void Frames(int n)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    hud.Process(FRAME);
+                    hud.DrawOn(canvas);
+                    hud.Net.Tick(FRAME);
+                    hud.Net.DrawOn(canvas);
+                }
+            }
+            Frames(10);                 // (the first frames make each text and icon once)
+            Assert.That(() => Frames(60), Is.Not.AllocatingGCMemory(), "60 frames of the fight's HUD: the step, the drawing of every widget");
         }
     }
 }
