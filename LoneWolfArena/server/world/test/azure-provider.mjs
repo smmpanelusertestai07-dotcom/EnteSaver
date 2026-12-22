@@ -39,6 +39,7 @@ const CODES = {
 
 export async function azure({ clock = clockOf(), faults = {}, free = false, subscriptions = [{ subscriptionId: SUB, state: 'Enabled', subscriptionPolicies: { spendingLimit: free ? 'On' : 'Off' } }], group = 'wolf-world', region = 'centralindia', proxy = false, accounts = 2 } = {}) {
   const calls = [];
+  const said = [];                                    // what the scripts of Run Command said
   const things = new Map();                           // the path in small letters -> the thing
   const operations = new Map();
   const tokens = new Map();                           // token -> when it ends
@@ -118,6 +119,7 @@ esac`);
     if (readFileSync(join(m.root, 'calls'), 'utf8').includes('systemctl restart --no-block world.service')) {
       Object.assign(m, { begun: clock.at, again: true, up: null, ...(faults.empty ? { born: '2026-12-22 11:11' } : {}) });
     }
+    said.push(r.stdout);
     return { value: [{ code: 'ProvisioningState/succeeded', level: 'Info', displayStatus: 'Provisioning succeeded', message: `Enable succeeded: \n[stdout]\n${r.stdout.slice(-4096)}\n[stderr]\n${r.stderr.slice(-4096)}` }] };
   };
 
@@ -286,7 +288,7 @@ esac`);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const api = `http://127.0.0.1:${server.address().port}`;
   return {
-    api, clock, calls, things, faults, RG, tokens,
+    api, clock, calls, said, things, faults, RG, tokens,
     stop: () => {
       server.closeAllConnections();
       server.close();

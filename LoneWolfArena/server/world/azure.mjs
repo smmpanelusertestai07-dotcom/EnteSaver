@@ -163,6 +163,7 @@ export function callsOf(sub, group) {
 
 // Azure hands back the last 4,096 characters of what a script says, so an answer is packed, and cut (at its
 // end, or with "tail" at its beginning) until it fits; what goes wrong inside is said in it or not at all.
+// Azure and the machine keep it for a while, so the gate is taken out of it before it leaves.
 const script = (name, body) => `#!/bin/bash
 # world/azure.mjs: ${name}
 [ -n "$BASH_VERSION" ] || exec bash "$0"
@@ -170,8 +171,9 @@ exec 2>/dev/null
 cd "\${ROOT:-}${HOME}" || cd /
 S=\${ROOT:-}${STATE}
 world() { docker compose -p wolf-world --env-file world.env -f compose.yaml "$@"; }
+G=$(sed -n 's/^GATE=//p' world.env)
 answer() {
-  local t o; t=$(cat)
+  local t o; t=$(cat); [ -z "$G" ] || t=\${t//"$G"/<gate>}
   while o=$(gzip -9 <<<"$t" | base64 -w 0); [ \${#o} -gt 3800 ]; do t=$(\${1:-head} -n $(($(wc -l <<<"$t") * 4 / 5)) <<<"$t"); done
   printf 'WORLD:%s:\\n' "$o"
 }

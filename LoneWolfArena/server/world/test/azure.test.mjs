@@ -562,6 +562,9 @@ test('status, logs, health, metrics', async (t) => {
   const l = await d.tool('logs', 'front');
   assert.equal(l.code, 0, l.text);
   assert.match(l.text, /an error about <machine's name> at <address> and <gate>/);
+  // (and it was hidden on the machine already: Azure keeps for a while what Run Command says)
+  assert.ok(d.said.length > 2);
+  for (const a of d.said) assert.ok(!gunzipSync(Buffer.from(/WORLD:([^:]*):/.exec(a)[1], 'base64')).includes(d.env('GATE')));
   assert.match((await d.tool('logs')).text, /the commit is in place/);
   assert.match((await d.tool('logs', 'setup')).text, /Could not get lock/);
   assert.equal((await d.tool('logs', 'passwords')).code, 2);
