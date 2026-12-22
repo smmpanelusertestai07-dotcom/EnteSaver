@@ -199,10 +199,9 @@ namespace WolfArena.App
 
         static Cloud SessionCloud() => session?.Lan.Cloud;
 
-        /// <summary>server_api.gd local_match_why() for the registered game server: why no match without internet may start
-        /// now, "" when one may.</summary>
-        public static string LocalMatchWhy()
-            => Services.TryGet(out ServerApi server) ? LocalMatchWhy(server.Paid, server.PaidBound, server.Cloud) : "";
+        /// <summary>server_api.gd local_match_why() of the registered game server: why no match without internet may start
+        /// now, "" when one may. ServerApi's own once it has one, else PaidGuard's.</summary>
+        public static string LocalMatchWhy() => Services.TryGet(out ServerApi server) ? server.LocalMatchWhy() : "";
 
         /// <summary>
         /// server_api.gd local_match_why() (G1) over the paid challenge `paid` (ServerApi.Paid; `bound`: its match is this
@@ -341,6 +340,16 @@ namespace WolfArena.App
             NetVoice.GameLan = null;
             NetVoice.GameSession = null;
         }
+    }
+
+    /// <summary>
+    /// server_api.gd local_match_why() for a ServerApi without it (LanHooks.LocalMatchWhy's rule). An extension on purpose: C#
+    /// takes a class's own method before one of these, so a ServerApi that has it (the paid rooms' lane, which also holds a
+    /// challenge while its seat on the match server is asked for, whatever its room shows) is asked itself from then on.
+    /// </summary>
+    static class PaidGuard
+    {
+        public static string LocalMatchWhy(this ServerApi server) => LanHooks.LocalMatchWhy(server.Paid, server.PaidBound, server.Cloud);
     }
 
     /// <summary>The Game autoload as the LAN tab reaches it (LanTab's ILanGame): Game.lan and lan_service() (LanHooks),
