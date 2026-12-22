@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { RULES, callsOf, run, wrongOf } from '../linode.mjs';
-import { clientOf } from '../machine.mjs';
+import { RULES, TYPES, callsOf, run, wrongOf } from '../linode.mjs';
+import { clientOf, misfit } from '../machine.mjs';
 import { filesOf } from './folder.mjs';
 import { linode } from './linode-provider.mjs';
 
@@ -100,6 +100,45 @@ test('the list: one machine and one firewall, and nothing else of the account', 
   for (const more of [{ root_pass: undefined }, { root_pass: 'hello' }, { type: 'g6-dedicated-56' }, { authorized_users: ['a'] }, { image: 'linode/debian13' }]) await refused('POST', '/linode/instances/7/rebuild', { ...disk, ...more });
   // before its own things are known, nothing can be deleted or changed at all
   assert.deepEqual(callsOf().filter((c) => c[0] !== 'GET').map((c) => c[0]), ['POST']);
+});
+
+test('the list, letter by letter: what each thing has to be, and how far a path, a text or a key may go', () => {
+  assert.deepEqual(TYPES, ['g7-dedicated-4-2', 'g6-standard-2'], 'two sizes, and none that is dearer');
+  const calls = callsOf({ id: 7, wall: 8 });
+  const [text, key, word] = ['A'.repeat(200), 'ssh-rsa AAAA', 'x'.repeat(43)];
+  const rules = { inbound_policy: 'DROP', outbound_policy: 'ACCEPT', outbound: [], inbound: [{ label: 'web', action: 'ACCEPT', protocol: 'TCP', ports: '80,443', addresses: { ipv4: ['0.0.0.0/0'], ipv6: ['::/0'] } }] };
+  const disk = { image: 'linode/ubuntu24.04', booted: true, authorized_keys: [key], metadata: { user_data: text } };
+  const machine = { label: 'world-machine', region: 'in-bom-2', type: 'g6-standard-2', tags: ['world-linode', `commit-${COMMIT}`], backups_enabled: false, ...disk };
+  // every call with a body that is written out here (none: it has none): so no word of the list has changed, gone or come to it
+  const wants = [
+    ['GET', '/linode/instances?page_size=100'], ['GET', '/networking/firewalls?page_size=100'], ['GET', '/linode/types/g7-dedicated-4-2'], ['GET', '/regions/in-bom-2/availability'], ['GET', '/account/events?page_size=25'],
+    ['POST', '/networking/firewalls', { label: 'world-firewall', tags: ['world-linode'], rules }],
+    ['PUT', '/networking/firewalls/8/rules', rules], ['DELETE', '/networking/firewalls/8'],
+    ['POST', '/linode/instances', { ...machine, interface_generation: 'linode', interfaces: [{ firewall_id: 8, default_route: { ipv4: true }, public: {} }] }],
+    ['POST', '/linode/instances', { ...machine, interface_generation: 'legacy_config', firewall_id: 8 }],
+    ['GET', '/linode/instances/7'], ['GET', '/linode/instances/7/stats'], ['PUT', '/linode/instances/7', { tags: ['world-linode', `commit-${COMMIT}`] }],
+    ['POST', '/linode/instances/7/rebuild', { ...disk, root_pass: word }], ['DELETE', '/linode/instances/7'],
+  ];
+  assert.equal(calls.length, wants.length);
+  wants.forEach(([method, path, body], i) => {
+    const [m, pattern, shape] = calls[i];
+    assert.ok(m === method && pattern.test(path), `${method} ${path}`);
+    if (body === undefined) assert.equal(shape, undefined, `${method} ${path}`);
+    else {
+      assert.equal(misfit(body, shape), '', `${method} ${path}`);
+      assert.equal(misfit({ ...body, more: 1 }, shape), 'body.more', `${method} ${path}`);
+    }
+    for (const wrong of [`x${path}`, `//world.example${path}`, `${path}/x`, `${path}x`, `${path}&x=1`, `${path}\n`]) assert.ok(!pattern.test(wrong), wrong);
+  });
+  // what may differ, and how far: the commit in the tag, the start-up text, the key and the password of nobody
+  const [, , rebuild] = calls.find((c) => c[0] === 'POST' && c[1].test('/linode/instances/7/rebuild'));
+  const [, , tag] = calls.find((c) => c[0] === 'PUT' && c[1].test('/linode/instances/7'));
+  for (const [what, shape, bad] of [
+    ['a tag', tag.tags[1], ['', 'commit-', `commit-${COMMIT.slice(1)}`, `commit-${COMMIT}0`, `x commit-${COMMIT}`, `commit-${COMMIT}\n`, 'commit-main', `COMMIT-${COMMIT}`]],
+    ['a start-up text', rebuild.metadata.user_data, ['', 'A'.repeat(99), 'A'.repeat(21851), `#${text}`, `${text}#`, `${text}\n`]],
+    ['a key', rebuild.authorized_keys[0], ['', 'ssh-rsa ', 'ssh-ed25519 AAAA', 'command="id" ssh-rsa AAAA', 'ssh-rsa AAAA me@home', 'ssh-rsa AAAA\nssh-rsa AAAA']],
+    ['a password', rebuild.root_pass, ['', 'x'.repeat(42), 'x'.repeat(44), `${'x'.repeat(42)}!`, `${word}\n`]],
+  ]) for (const x of bad) assert.notEqual(misfit(x, shape), '', `${what}, wrong: ${JSON.stringify(x).slice(0, 60)}`);
 });
 
 test('plan: the price of today, and nothing sent', async (t) => {

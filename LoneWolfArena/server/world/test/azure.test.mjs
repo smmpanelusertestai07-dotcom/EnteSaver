@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -197,7 +198,10 @@ test('the list, letter by letter: what each thing has to be, and how far a path,
       ipConfigurations: [{ name: 'world', properties: { subnet: { id: `${net('virtualNetworks', 'world-network')}/subnets/world` }, publicIPAddress: { id: net('publicIPAddresses', 'world-address') } } }],
     }),
   };
-  for (const [k, body] of Object.entries(wants)) assert.equal(misfit(body, shapeOf('PUT', p[k])), '', k);
+  for (const [k, body] of Object.entries(wants)) {
+    assert.equal(misfit(body, shapeOf('PUT', p[k])), '', k);
+    assert.equal(misfit({ ...body, more: 1 }, shapeOf('PUT', p[k])), 'body.more', k);
+  }
 
   // what may differ, and how far: the first part of the name, the start-up text, the key of nobody
   const vm = shapeOf('PUT', p.vm).properties.osProfile;
@@ -234,6 +238,66 @@ test('the list, letter by letter: what each thing has to be, and how far a path,
   // and another group is another list
   assert.ok(!callsOf(SUB, 'other').some((c) => c[1].test(p.vm)));
   assert.ok(callsOf(SUB, 'other').some((c) => c[1].test(placesOf(SUB, 'other').vm)));
+});
+
+test('a shape is exactly a shape: nothing more, nothing less, and nothing that only looks like it', () => {
+  const shape = { a: /^x+$/, b: [1, { c: true }], d: null, e: (v) => v === 'yes', f: 'text' };
+  const good = () => ({ a: 'xx', b: [1, { c: true }], d: null, e: 'yes', f: 'text' });
+  assert.equal(misfit(good(), shape), '');
+  for (const [at, change] of [
+    ['body.a', (v) => (v.a = ['xx'])], ['body.a', (v) => (v.a = 'y')], ['body.a', (v) => delete v.a], ['body.b', (v) => (v.b = { 0: 1, 1: { c: true } })], ['body.b.0', (v) => (v.b[0] = '1')], ['body.b.1.c', (v) => (v.b[1].c = 1)], ['body.b.1.x', (v) => (v.b[1].x = undefined)],
+    ['body.b.2', (v) => v.b.push(1)], ['body.b.1', (v) => v.b.pop()], ['body.b.1', (v) => (v.b[1] = null)], ['body.d', (v) => (v.d = 0)], ['body.d', (v) => delete v.d], ['body.e', (v) => (v.e = 'no')], ['body.f', (v) => (v.f = ['text'])], ['body.g', (v) => (v.g = 1)],
+    ['body.toString', (v) => (v.toString = 'text')],
+  ]) {
+    const v = good();
+    change(v);
+    assert.equal(misfit(v, shape), at, at);
+  }
+  for (const v of [undefined, null, 'text', [], 5]) assert.notEqual(misfit(v, shape), '');
+  assert.equal(misfit([1], { 0: 1 }), 'body');
+});
+
+test('the one way out: what is asked again and what never, and no answer leads to another place', async (t) => {
+  const seen = [];
+  const slept = [];
+  let answers = [];
+  const server = createServer((req, res) => {
+    seen.push(`${req.method} ${req.url} ${req.headers.authorization}`);
+    res.writeHead(...(answers.shift() ?? [200])).end('{}');
+  });
+  await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+  t.after(() => server.close());
+  const api = `http://127.0.0.1:${server.address().port}`;
+  const send = clientOf({ api, calls: [['GET', /^\/a$/], ['PUT', /^\/a$/, { x: 1 }], ['DELETE', /^\/a$/]], headers: async (asked) => ({ authorization: `login-${asked}` }), sleep: async (ms) => slept.push(ms), now: () => 0 });
+  const go = async (method, ...list) => {
+    seen.length = 0;
+    slept.length = 0;
+    answers = list;
+    return send(method, '/a', method === 'PUT' ? { x: 1 } : undefined).then((r) => r.status, (e) => e.message);
+  };
+  // what only reads: again when the provider has trouble, five times and no more
+  assert.equal(await go('GET', [500], [503], [200]), 200);
+  assert.deepEqual(slept, [2000, 4000]);
+  assert.match(await go('GET', [500], [500], [500], [500], [500], [200]), /HTTP 500/);
+  assert.equal(seen.length, 5);
+  // what changes something: once, whatever comes back (it may have been done); a pause is another thing
+  for (const method of ['PUT', 'DELETE']) {
+    assert.match(await go(method, [500], [200]), /HTTP 500/);
+    assert.equal(seen.length, 1);
+    assert.equal(await go(method, [429, { 'retry-after': '7' }], [429], [429, { 'retry-after': '99999' }], [200]), 200);
+    assert.deepEqual(slept, [7000, 30000, 300000]);
+  }
+  // a login that ran out: one more, with a new one
+  assert.equal(await go('GET', [401], [200]), 200);
+  assert.deepEqual(seen, ['GET /a login-0', 'GET /a login-1']);
+  assert.match(await go('PUT', [401], [401], [200]), /HTTP 401/);
+  assert.equal(seen.length, 2);
+  // the login goes to no address that an answer names
+  for (const method of ['GET', 'PUT']) {
+    assert.match(await go(method, ...Array(5).fill([307, { location: `${api}/elsewhere` }])), /no answer/);
+    assert.ok(!seen.some((s) => s.includes('elsewhere')), seen.join());
+  }
+  assert.equal(seen.length, 1);
 });
 
 test('a body with a secret in it is refused before it leaves', async () => {
