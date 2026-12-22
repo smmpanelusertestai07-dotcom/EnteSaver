@@ -359,6 +359,22 @@ TIMING
     30 ticks behind the newest tick is dropped (a stall's leftovers), of several that come at once the
     newest is done, and when the next tick is in time FIRE goes with that one, along its look.
   * hand and stance are what the newest tick asks for: acted on when they change, as ever.
+  * Measured with the Unity client's own net code against this room: 40 ms a way, then slower for good
+    from one moment on, the way up alone or both ways, with a swing of 0, 25 and 60 ms, at 60 and 20
+    FPS (from the best to the worst of these 12). "Obeys": the room steps a stick the player held no
+    longer ago than the way, its swing and 100 ms. "Off": how far the phone draws its own fighter from
+    the room's, 95 % of the first 10 s. Before: only what had come in time was held.
+      slower by   obeys again after           shots lost              off
+                  before          now         before        now       before        now
+      100 ms      0.6 to 1.1 s    at once     2-6 of 64     none      25-176 cm     5-26 cm
+      160 ms      1.7 to 3.3 s    at once     5-9 of 64     none      91-260 cm     38-83 cm
+      200 ms      2.7 to 3.9 s    at once     7-10 of 64    none      92-280 cm     51-113 cm
+      300 ms      3 to 16 s       at once     8-40 of 64    0-1       99-376 cm     91-198 cm
+      400 ms      15 to 25 s      at once     39-64 of 64   0-2       158-424 cm    167-283 cm
+      600 ms      never (50 s)    at once     125 of 125    0-1       158-504 cm    210-411 cm
+    What is left of the last column is the phone's own guess: it steps its fighter as if its ticks were
+    in time (PREDICTION). By how much they are late it can tell from a PONG: the room answers a PING
+    after every INPUT sent before it, so those are in by the tick the PONG names.
 - The phone's input clock runs ahead of the room's: the input for seq s must arrive before tick
   s + D. Its lead is half the round trip plus 2 ticks: it sends seq tick_now + lead - D, and keeps
   the room's queue near 2 (deeper on a line that swings: below) by running its 60 Hz clock up to
