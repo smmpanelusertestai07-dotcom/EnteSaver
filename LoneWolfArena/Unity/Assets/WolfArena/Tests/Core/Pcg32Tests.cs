@@ -215,6 +215,16 @@ namespace WolfArena.Core.Tests
             Assert.That(Pcg32.U64ToDouble(0UL), Is.EqualTo(0.0));
         }
 
+        /// A value of a global function. randfn's is a double out of the C library's cos and log, whose last digit is that
+        /// library's own (LibraryDigits); every other one asks no library and is exact everywhere.
+        internal static void CheckGlobal(Mismatches bad, string label, string field, string call, object golden, object got, LibraryDigits library)
+        {
+            if (call == "randfn" && golden is double g && got is double x)
+                bad.FromLibrary(label, field, g, x, library.CosDiffers || library.LogDiffers);
+            else
+                bad.Value(label, field, golden, got);
+        }
+
         [Test]
         public void GlobalFunctionsMatchGodot()
         {
@@ -229,7 +239,8 @@ namespace WolfArena.Core.Tests
                 var values = (List<object>)row["values"];
                 for (int i = 0; i < values.Count; i++)
                 {
-                    bad.Value(label, "value " + i.ToString(CultureInfo.InvariantCulture), Expected(values[i]), Call(Pcg32.Global, call, args));
+                    CheckGlobal(bad, label, "value " + i.ToString(CultureInfo.InvariantCulture), call, Expected(values[i]),
+                        Call(Pcg32.Global, call, args), LibraryDigits.Here);
                     count++;
                 }
                 bad.Value(label, "next randi", (long)row["next_randi"], (long)Pcg32.Global.Randi());

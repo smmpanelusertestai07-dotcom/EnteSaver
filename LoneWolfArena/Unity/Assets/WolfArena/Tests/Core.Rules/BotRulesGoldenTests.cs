@@ -133,26 +133,40 @@ namespace WolfArena.Core.Rules.Tests
             m.AssertNone(n, rows.Count);
         }
 
+        /// One axis of an aim that _face_point turned from `from` by at most `rate` (`turned` false: the point is on the
+        /// eye, nothing was asked). An aim that arrived is the C library's atan2 or asin, whose last digit is that
+        /// library's own (`differs`: LibraryDigits); one that its rate cut short never saw it, and is exact everywhere.
+        internal static void CheckAim(RulesMismatches m, string label, string field, double golden, double got, double from,
+                                      double rate, bool turned, bool differs)
+        {
+            bool cut = RulesGolden.Same(golden, from + rate) || RulesGolden.Same(golden, from - rate);
+            m.FromLibrary(label, field, golden, got, differs && turned && !cut);
+        }
+
         [Test]
         public void TheAimTurnsAsGodotsDoes()
         {
             var m = new RulesMismatches(FILE);
             int n = 0;
             var rows = RulesGolden.Rows(FILE, "face_point");
+            LibraryDigits library = LibraryDigits.Here;
             foreach (List<object> row in rows)
             {
                 var eye = (GVec3)RulesGolden.Value(row[0]);
                 var point = (GVec3)RulesGolden.Value(row[1]);
                 double turn = (double)RulesGolden.Value(row[2]), speedMult = (double)RulesGolden.Value(row[3]);
                 double delta = (double)RulesGolden.Value(row[4]);
-                double yaw = (double)RulesGolden.Value(row[5]), pitch = (double)RulesGolden.Value(row[6]);
+                double yaw0 = (double)RulesGolden.Value(row[5]), pitch0 = (double)RulesGolden.Value(row[6]);
+                double yaw = yaw0, pitch = pitch0;
                 string label = "_face_point(" + RulesGolden.Show(point) + ", " + RulesGolden.Show(delta) + ", " +
                                RulesGolden.Show(speedMult) + ") from " + RulesGolden.Show(eye) + " turn " + RulesGolden.Show(turn) +
                                " aim " + RulesGolden.Show(yaw) + " / " + RulesGolden.Show(pitch);
                 bool got = BotRules.FacePoint(eye, point, turn, speedMult, delta, ref yaw, ref pitch);
                 m.Value(label, "out", RulesGolden.Value(row[7]), got);
-                m.Value(label, "aim_yaw", RulesGolden.Value(row[8]), yaw);
-                m.Value(label, "aim_pitch", RulesGolden.Value(row[9]), pitch);
+                double rate = GMath.DegToRad(turn * speedMult) * delta;
+                bool turned = !((point - eye).Length() < BotRules.FACE_NEAR_M);
+                CheckAim(m, label, "aim_yaw", (double)RulesGolden.Value(row[8]), yaw, yaw0, rate, turned, library.Atan2Differs);
+                CheckAim(m, label, "aim_pitch", (double)RulesGolden.Value(row[9]), pitch, pitch0, rate, turned, library.AsinDiffers);
                 // (a point that is not finite: GVec3.Normalized's warning, as Godot's)
                 m.Log(label, RulesGolden.Log(row[10], SCRIPT), log.Take());
                 n++;
