@@ -1,0 +1,236 @@
+// Tests only: Assets/WolfArena/Tests/Game.Online/OnlineCameraTests.cs, assembly WolfArena.Game.Online.Tests (PlayMode).
+// OnlineCamera, the living player's own view in an online match: the middle of the picture (the crosshair) lies on the
+// line the room shoots along. The room's line is Goldens/Match/aim_rig.json, made by the match server's own aimRig
+// (Goldens/Match/aim_rig.mjs), for standing, crouched and lying x the hip, a sight and the sniper's scope x the pitch x
+// the recoil, in the open, with a wall close behind, at the right shoulder and under a low roof.
+// THE EXPECTED DIFFERENCE. The camera's place ALONG that line may differ and changes no shot: behind the pivot the room
+// casts one ray and stops CAM_RADIUS + 0.08 m short of the wall, the phone also sweeps the camera's ball (player.gd's
+// SpringArm3D, in steps of 1/256 of the arm), which a wall or a floor met at a slant stops sooner. So the phone's camera
+// is never behind the room's, and with nothing near, and at a wall met squarely, it is in the same place.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.TestTools.Constraints;
+using WolfArena.Core;
+using WolfArena.Net.Protocol.Match;
+using WolfArena.Net.Protocol.Tests.Match;
+using Is = UnityEngine.TestTools.Constraints.Is;
+using Object = UnityEngine.Object;
+
+namespace WolfArena.Game.Online.Tests
+{
+    public class OnlineCameraTests
+    {
+        const double Deg = Math.PI / 180.0;
+        const float Frame = 1f / 60f;
+
+        GameObject scene;
+        OnlineCamera eye;
+
+        [SetUp]
+        public void ACameraOfItsOwn()
+        {
+            Services.Reset();
+            scene = new GameObject("Online camera (test)");
+            eye = scene.AddComponent<OnlineCamera>();
+            eye.enabled = false;                    // (the tests step it)
+            var view = new GameObject("view (test)", typeof(Camera));
+            view.transform.SetParent(scene.transform, false);
+            eye.ViewCamera = view.GetComponent<Camera>();
+        }
+
+        [TearDown]
+        public void NothingLeft()
+        {
+            Object.DestroyImmediate(scene);
+            Services.Reset();
+        }
+
+        // ------------------------------------------------------------------ the room's line
+
+        static double D(object o) => Convert.ToDouble(o, CultureInfo.InvariantCulture);
+
+        // the golden's columns
+        static class Col
+        {
+            public const int World = 0, Stance = 1, Gun = 2, Ads = 3, X = 4, Yaw = 7, Pitch = 8, RecoilPitch = 9, RecoilYaw = 10,
+                Camera = 11, Dir = 17, Scoped = 20;
+        }
+
+        // the golden's boxes of world `w` as the map's colliders (Godot's space to Unity's: Z mirrored)
+        GameObject Build(Dictionary<string, object> world)
+        {
+            var root = new GameObject((string)world["name"]);
+            root.transform.SetParent(scene.transform, false);
+            foreach (object b in MatchVectors.Arr(world["boxes"]))
+            {
+                var v = MatchVectors.Arr(b);
+                var box = new GameObject("box", typeof(BoxCollider)) { layer = Layers.World };
+                box.transform.SetParent(root.transform, false);
+                box.transform.position = new Vector3((float)D(v[0]), (float)D(v[1]), -(float)D(v[2]));
+                box.GetComponent<BoxCollider>().size = new Vector3((float)D(v[3]), (float)D(v[4]), (float)D(v[5])) * 2f;
+            }
+            Physics.SyncTransforms();
+            return root;
+        }
+
+        [Test]
+        public void TheCrosshairLiesOnTheLineTheRoomShootsAlong()
+        {
+            var golden = MatchVectors.Obj(MatchVectors.Load("aim_rig.json"));
+            var worlds = MatchVectors.Arr(golden["worlds"]);
+            Assert.That(PlayerCamera.PITCH_MIN, Is.EqualTo((float)D(golden["pitch_min"])));
+            Assert.That(PlayerCamera.PITCH_MAX, Is.EqualTo((float)D(golden["pitch_max"])));
+            GameObject built = null;
+            int at = -1, rows = 0, nearer = 0;
+            double worstOff = 0, worstTurn = 0;
+            foreach (object o in MatchVectors.Arr(golden["rows"]))
+            {
+                var r = MatchVectors.Arr(o);
+                int world = (int)D(r[Col.World]);
+                if (world != at)
+                {
+                    if (built != null) Object.DestroyImmediate(built);
+                    built = Build(MatchVectors.Obj(worlds[world]));
+                    at = world;
+                }
+                var stance = (MatchStance)(int)D(r[Col.Stance]);
+                OnlineGun gun = OnlineGuns.Of((int)D(r[Col.Gun]));
+                bool ads = D(r[Col.Ads]) > 0;
+                string what = (string)MatchVectors.Obj(worlds[world])["name"] + ", " + stance + ", " + gun.Name + (ads ? " aiming" : " from the hip")
+                    + ", yaw " + D(r[Col.Yaw]).ToString(CultureInfo.InvariantCulture) + ", pitch " + D(r[Col.Pitch]).ToString(CultureInfo.InvariantCulture)
+                    + ", recoil " + D(r[Col.RecoilPitch]).ToString(CultureInfo.InvariantCulture);
+                eye.Cut();
+                eye.Show(new GVec3((float)D(r[Col.X]), (float)D(r[Col.X + 1]), (float)D(r[Col.X + 2])), stance, D(r[Col.Yaw]) * Deg, D(r[Col.Pitch]) * Deg,
+                    D(r[Col.RecoilYaw]) * Deg, D(r[Col.RecoilPitch]) * Deg, ads, gun, Frame);
+                Transform cam = eye.ViewCamera.transform;
+                var room = new Vector3((float)D(r[Col.Camera]), (float)D(r[Col.Camera + 1]), -(float)D(r[Col.Camera + 2]));
+                var line = new Vector3((float)D(r[Col.Dir]), (float)D(r[Col.Dir + 1]), -(float)D(r[Col.Dir + 2]));
+                // the crosshair's line passes where the room's does (1 mm), along it (0.2 mrad: 1 cm at 50 m)
+                Vector3 d = cam.position - room;
+                float ahead = Vector3.Dot(d, line);
+                double off = (d - line * ahead).magnitude, turn = Vector3.Cross(cam.forward, line).magnitude;
+                worstOff = Math.Max(worstOff, off);
+                worstTurn = Math.Max(worstTurn, turn);
+                Assert.That(off, Is.LessThan(0.001), what + ": the crosshair's line passes " + off + " m beside the room's");
+                Assert.That(turn, Is.LessThan(2e-4), what + ": the view's turn");
+                Assert.That(Vector3.Dot(cam.forward, line), Is.GreaterThan(0f), what);
+                // never behind the room's camera; the same place in the open and at a wall met squarely
+                Assert.That(ahead, Is.GreaterThan(-0.001f), what + ": behind the room's camera");
+                if (ahead > 0.02f)
+                    nearer++;
+                bool square = D(r[Col.Yaw]) == 0 && D(r[Col.Pitch]) == 0 && D(r[Col.RecoilPitch]) == 0;
+                if (square)
+                    Assert.That(ahead, Is.LessThan(0.02f), what + ": the same place");
+                Assert.That(eye.Rig.Scoped, Is.EqualTo(D(r[Col.Scoped]) > 0), what);
+                Assert.That(eye.ViewCamera.fieldOfView, Is.EqualTo(ads ? (float)gun.AdsFov : PlayerCamera.FOV_HIP).Within(1e-3f), what + ": the zoom");
+                rows++;
+            }
+            Assert.That(rows, Is.EqualTo(2160));
+            TestContext.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                "{0} cases: at most {1:0.0000} m beside the room's line and {2:0.000000} rad off it; {3} with the camera nearer (a slanted wall or floor)",
+                rows, worstOff, worstTurn, nearer));
+        }
+
+        // ------------------------------------------------------------------ the frame
+
+        [Test]
+        public void AStanceAndASightEaseInAndACutStandsThereAtOnce()
+        {
+            GVec3 feet = new GVec3(3f, 0f, -4f);
+            OnlineGun sniper = OnlineGuns.Of("sniper");
+            eye.Show(feet, MatchStance.Stand, 0, 0, 0, 0, false, sniper, Frame);
+            Transform cam = eye.ViewCamera.transform;
+            Assert.That(cam.position.y, Is.EqualTo(1.82f).Within(1e-4f), "the first frame: at rest at once");
+            eye.Show(feet, MatchStance.Crouch, 0, 0, 0, 0, false, sniper, Frame);
+            Assert.That(cam.position.y, Is.InRange(1.6f, 1.81f), "the crouch lowers the view smoothly");
+            for (int i = 0; i < 60; i++)
+                eye.Show(feet, MatchStance.Crouch, 0, 0, 0, 0, true, sniper, Frame);
+            Assert.That(cam.position.y, Is.EqualTo(1.14f).Within(1e-3f), "the crouched eye, through the scope");
+            Assert.That(eye.ViewCamera.fieldOfView, Is.EqualTo(14f).Within(0.01f), "zoomed in");
+            Assert.That(Vector3.Distance(cam.position, new Vector3(3f, 1.14f, 4f)), Is.LessThan(0.06f), "first person");
+            eye.Show(feet, MatchStance.Stand, 0, 0, 0, 0, false, sniper, Frame);
+            Assert.That(eye.ViewCamera.fieldOfView, Is.InRange(15f, 40f), "and out again smoothly");
+            eye.Cut();
+            eye.Show(new GVec3(10f, 0f, 0f), MatchStance.Stand, 0, 0, 0, 0, false, sniper, Frame);
+            Assert.That(Vector3.Distance(cam.position, new Vector3(10.55f, 1.82f, -3.25f)), Is.LessThan(1e-3f), "a cut: at once");
+            Assert.That(eye.ViewCamera.fieldOfView, Is.EqualTo(68f).Within(1e-3f));
+        }
+
+        // A match on the loopback room (MatchSessionTests): the view follows the session's own fighter, the wish's aim,
+        // YOUR STATE's stance and the controls' sight.
+        [UnityTest]
+        public IEnumerator TheViewFollowsTheOwnFighterItsStanceAndItsSight()
+        {
+            double now = 0;
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true };
+            var session = scene.AddComponent<MatchSession>();
+            session.Clock = () => now;
+            session.AllowLocalWs = true;
+            session.Predict = false;
+            var controls = scene.AddComponent<MatchControls>();
+            controls.Session = session;
+            controls.ViewCamera = eye.ViewCamera;
+            eye.Session = session;
+            eye.Controls = controls;
+            eye.enabled = true;
+            Transform cam = eye.ViewCamera.transform;
+            cam.position = new Vector3(0f, 50f, 0f);
+            yield return null;
+            Assert.That(cam.position.y, Is.EqualTo(50f), "nothing before YOUR STATE");
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            session.Ready(true);
+            for (int i = 0; i < 120; i++)
+            {
+                now += 1000.0 / 60;
+                room.Pump(now);
+                yield return null;
+            }
+            MatchOwnFighter own = session.Client.Own;
+            Assert.That(own.Has, Is.True);
+            session.Wish.Yaw = 0.7;
+            session.Wish.Pitch = -0.2;
+            yield return null;
+            AtRest(cam, own, 1.60, 0.7, -0.2);
+
+            room.MeStance = MatchStance.Crouch;
+            for (int i = 0; i < 90; i++)
+            {
+                now += 1000.0 / 60;
+                room.Pump(now);
+                yield return null;
+            }
+            Assert.That(own.Stance, Is.EqualTo(MatchStance.Crouch));
+            eye.Step(10f);
+            AtRest(cam, own, 1.12, 0.7, -0.2);
+        }
+
+        // the hip's view at rest: over the fighter's feet, `eyes` up, 0.55 to the right, 0.2 up and 3.25 back
+        static void AtRest(Transform cam, MatchOwnFighter own, double eyes, double yaw, double pitch)
+        {
+            double sy = Math.Sin(yaw), cy = Math.Cos(yaw), sp = Math.Sin(pitch), cp = Math.Cos(pitch);
+            var forward = new Vector3((float)(-sy * cp), (float)sp, (float)(cy * cp));
+            var right = new Vector3((float)cy, 0f, (float)sy);
+            Vector3 up = Vector3.Cross(forward, right);
+            Vector3 want = new Vector3((float)own.X, (float)(own.Y + eyes + 0.02), -(float)own.Z) + right * 0.55f + up * 0.2f - forward * 3.25f;
+            Assert.That(Vector3.Distance(cam.position, want), Is.LessThan(0.002f), cam.position.ToString("F4") + ", not " + want.ToString("F4"));
+            Assert.That(Vector3.Angle(cam.forward, forward), Is.LessThan(0.02f));
+        }
+
+        [Test]
+        public void AFrameAllocatesNothing()
+        {
+            Build(MatchVectors.Obj(MatchVectors.Arr(MatchVectors.Obj(MatchVectors.Load("aim_rig.json"))["worlds"])[1]));
+            OnlineGun gun = OnlineGuns.Of("ar");
+            for (int i = 0; i < 3; i++)
+                eye.Show(new GVec3(0f, 0f, 0f), MatchStance.Stand, 0.1, 0.1, 0, 0, true, gun, Frame);
+            Assert.That(() => eye.Show(new GVec3(0.1f, 0f, 0f), MatchStance.Crouch, 0.2, 0.1, 0.01, 0.02, false, gun, Frame),
+                Is.Not.AllocatingGCMemory());
+        }
+    }
+}

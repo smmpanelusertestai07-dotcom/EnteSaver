@@ -1,0 +1,6 @@
+# The online camera and aim (lane gap_camera): player.gd's own view and what a shot does to it, in a match on the match
+# server. One line per file: "<path> <pin> <the file's last commit at the pin>", then what of it is ported and where.
+# The pin is main's (the Godot game as it is now). What a shot hits online the room decides (server/match combat.js);
+# where the two differ the room is the truth, so that a shot goes where the crosshair is. UNITY ONLY marks what differs
+# from the Godot game on purpose. When the pin moves: port what changed in these files, run the tests, update the lines.
+scripts/player.gd 5821b3ee 8246fdb1   _process's camera for the living player ONLINE (the stance's eyes, the pivot and the distance of the hip, the sight and the scope, the gun's zoom, the eases, the pull-in at walls): Scripts/Game/Online/OnlineCamera.cs driving PlayerCamera (RoomRig), placed by it after each frame of the match (App/Scenes/TeamArenaNetEntry.cs). UNITY ONLY: online the step to the pivot is pulled in by the room's own rule (one ray, 0.18 m short: combat.js aimRig), not by player.gd's sphere, because it moves the line a shot goes along; the arm behind the pivot keeps both. Tests: Tests/Game.Online/OnlineCameraTests.cs against Goldens/Match/aim_rig.json (made by the server's aimRig).
