@@ -307,10 +307,14 @@ namespace WolfArena.Game
         /// </summary>
         public void EnterScene(string scene)
         {
-            inMatch = scene == SceneNames.Arena || scene == SceneNames.TeamArena || scene == SceneNames.TeamArenaNet;
+            inMatch = MatchScene(scene);
             if (inMatch)
                 ReadyForMatch();
         }
+
+        /// <summary>Whether a match is played in `scene`.</summary>
+        public static bool MatchScene(string scene) =>
+            scene == SceneNames.Arena || scene == SceneNames.TeamArena || scene == SceneNames.TeamArenaNet;
 
         bool inMatch;       // the scene that is up is a match's
 
@@ -340,9 +344,47 @@ namespace WolfArena.Game
             return loudestDb == IN_WORLD ? DbToLinear(MAX_DB) * bus > 1.0 : DbToLinear(loudestDb) * bus / UNITY_MONO_CENTRE > 1.0;
         }
 
-        /// <summary>Whether a source is playing the clip (a sound from before the match still ringing out).</summary>
+        /// <summary>
+        /// The low-memory step's part (PhoneHost): the sounds that the scene that is up does not play give up their data, at once and without a
+        /// sweep: in a match the lobby's music and the other menus' (the music alone is 4.6 MB unpacked), elsewhere a match's
+        /// sounds, their stereo copies and its ambience. One that is still sounding stays, and so do the menus' clicks, which the
+        /// pause menu makes too. A sound given up loads again at its next play, a match's as the next match loads
+        /// (ReadyForMatch). Returns how many went.
+        /// </summary>
+        public int LetGo()
+        {
+            var names = new List<string>();
+            foreach (var kept in cache)
+                if (kept.Value != null && OfAMatch(kept.Key) != inMatch && !kept.Key.StartsWith("ui_", StringComparison.Ordinal))
+                    names.Add(kept.Key);
+            int n = 0;
+            foreach (string name in names)
+            {
+                AudioClip clip = cache[name], copy = CopyOf(name);
+                if (Ringing(clip) || (copy != null && Ringing(copy)))
+                    continue;
+                clip.UnloadAudioData();
+                Free(copy);
+                stereoCopies.Remove(name);
+                cache.Remove(name);
+                n++;
+            }
+            return n;
+        }
+
+        static bool OfAMatch(string soundName)
+        {
+            foreach ((string name, double _) in MATCH_SOUNDS)
+                if (name == soundName)
+                    return true;
+            return soundName == "match_ambience";
+        }
+
+        /// <summary>Whether a source is playing the clip (a sound still ringing out), or the music or the ambience goes on with it.</summary>
         bool Ringing(AudioClip clip)
         {
+            if ((musicWanted && music.clip == clip) || (ambienceWanted && ambience.clip == clip))
+                return true;
             foreach (var p in players)
                 if (p != null && p.clip == clip && IsPlaying(p))
                     return true;

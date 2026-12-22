@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
@@ -88,6 +89,8 @@ namespace WolfArena.App.Tests
         Func<bool> touching;
         Func<bool> lobbyWaits;
         Func<bool> lobbyLoading;
+        Func<bool> fighting;
+        Func<int> memoryMb;
         Func<NetworkReachability> reachability;
         Func<string, string, string, bool> lobbyToast;
         string folder;
@@ -103,6 +106,12 @@ namespace WolfArena.App.Tests
             lobbyWaits = PhoneHost.LobbyWaits;
             lobbyLoading = PhoneHost.LobbyLoading;
             lobbyToast = PhoneHost.LobbyToast;
+            fighting = PhoneHost.Fighting;
+            memoryMb = PhoneHost.MemoryMb;
+            PhoneHost.MemoryMb = () => 5600;                         // a "6 GB" phone
+            UiKit.NewScene();
+            UiKit.ForgetPictures();
+            CharacterModel.ForgetOutfits();
             touch = false;
             waiting = false;
             loading = false;
@@ -129,6 +138,9 @@ namespace WolfArena.App.Tests
             PhoneHost.LobbyWaits = lobbyWaits;
             PhoneHost.LobbyLoading = lobbyLoading;
             PhoneHost.LobbyToast = lobbyToast;
+            PhoneHost.Fighting = fighting;
+            PhoneHost.MemoryMb = memoryMb;
+            onTheScreen = null;
             AudioListener.pause = false;
             Services.Reset();
             if (folder != null)
@@ -548,6 +560,244 @@ namespace WolfArena.App.Tests
             host.Step(MemoryTrim.GAP_S);
             host.Life.MemoryLow();
             Assert.That(Said("memory low: unused assets freed"), Is.EqualTo(2));
+        }
+
+        /// <summary>Whether a picture of this name is in memory (asking loads nothing).</summary>
+        static bool InMemory(string name) => Resources.FindObjectsOfTypeAll<Texture2D>().Any(t => t.name == name);
+
+        static IEnumerator UntilSwept(string name)
+        {
+            float until = Time.realtimeSinceStartup + 10f;
+            while (InMemory(name) && Time.realtimeSinceStartup < until)
+                yield return null;
+        }
+
+        /// <summary>What a screen holds (as the game's panels do: a field is a root for the sweep, a local is not).</summary>
+        static VisualElement onTheScreen;
+
+        /// <summary>Low memory: what the scene that is up does not use goes: in a match the lobby's pictures and its music,
+        /// in the lobby the HUD's icons, a match's sounds and the pictures of the pages that are closed; what it uses stays,
+        /// and what went comes back when it is asked for.</summary>
+        [UnityTest]
+        public IEnumerator LowMemoryLetsGoOfWhatTheSceneThatIsUpDoesNotUse()
+        {
+            Audio audio = Audio.CreateForTests();
+            Services.Register(audio);
+            try
+            {
+                host.EnterScene(SceneNames.Lobby);
+                audio.EnterScene(SceneNames.Lobby);
+                UiKit.Texture("banners/banner_3.png");
+                HudDraw.Tex("v_skull");
+                audio.PlayMusic("lobby_music");
+                AudioClip music = audio.MusicPlayer.clip;
+                host.EnterScene(SceneNames.Arena);
+                audio.EnterScene(SceneNames.Arena);
+                audio.StopMusic();
+                int ready = audio.StereoCopies;
+                Assert.That(ready, Is.GreaterThan(0));
+                HudDraw.Tex("v_skull");                         // (the match's HUD has it too)
+                host.Life.MemoryLow();
+                Assert.That(Said("memory low: let go of 1 pictures, 1 sounds and 0 outfits not in use"), Is.EqualTo(1));
+                Assert.That(Said("memory low: unused assets freed"), Is.EqualTo(1));
+                yield return UntilSwept("banner_3");
+                Assert.That(InMemory("banner_3"), Is.False, "the lobby's picture");
+                Assert.That(InMemory("v_skull"), Is.True, "the HUD's icon stays");
+                Assert.That(music.loadState, Is.EqualTo(AudioDataLoadState.Unloaded), "the lobby's music");
+                Assert.That(audio.StereoCopies, Is.EqualTo(ready), "the match's sounds stay");
+
+                host.EnterScene(SceneNames.Lobby);
+                audio.EnterScene(SceneNames.Lobby);
+                Assert.That(UiKit.Texture("banners/banner_3.png") != null, Is.True, "there again as the lobby asks for it");
+                audio.PlayMusic("lobby_music");
+                Assert.That(music.loadState, Is.EqualTo(AudioDataLoadState.Loaded), "and the music");
+                yield return null;
+                HudDraw.Tex("v_skull");
+                host.EnterScene(SceneNames.Lobby);
+                onTheScreen = new VisualElement();
+                onTheScreen.style.backgroundImage = UiKit.Texture("banners/banner_3.png");
+                UiKit.Texture("banners/banner_5.png");          // (a page that has closed again)
+                host.Step(MemoryTrim.GAP_S);
+                host.Life.MemoryLow();
+                Assert.That(audio.StereoCopies, Is.Zero, "in the lobby the match's sounds go ...");
+                Assert.That(music.loadState, Is.EqualTo(AudioDataLoadState.Loaded), "... and its music stays");
+                yield return UntilSwept("banner_5");
+                Assert.That(InMemory("v_skull"), Is.False, "with the HUD's icons");
+                Assert.That(InMemory("banner_5"), Is.False, "and the pictures of a page that is closed");
+                Assert.That(InMemory("banner_3"), Is.True, "what is on the screen stays");
+                Assert.That(UiKit.Texture("banners/banner_3.png"), Is.SameAs(onTheScreen.style.backgroundImage.value.texture));
+            }
+            finally
+            {
+                Audio.ResetForTests();
+            }
+        }
+
+        /// <summary>A full sweep holds a weak phone's picture still for a moment: never in a fight.</summary>
+        [Test]
+        public void TheSweepWaitsForTheFightsEnd()
+        {
+            bool fight = true;
+            int asked = 0;
+            PhoneHost.Fighting = () =>
+            {
+                asked++;
+                return fight;
+            };
+            host.EnterScene(SceneNames.Arena);
+            for (int i = 0; i < 60; i++)
+                host.Step(1.0 / 60.0);
+            Assert.That(asked, Is.Zero, "nothing waits: nobody looks");
+            host.Life.MemoryLow();
+            for (int i = 0; i < 600; i++)
+                host.Step(1.0 / 60.0);
+            Assert.That(Said("memory low: unused assets freed"), Is.Zero, "10 s of a fight");
+            Assert.That(asked, Is.InRange(19, 22), "looked at twice a second");
+            fight = false;
+            host.Step(PhoneHost.SWEEP_CHECK_S);
+            Assert.That(Said("memory low: unused assets freed"), Is.EqualTo(1), "the round is over");
+            host.Step(PhoneHost.SWEEP_CHECK_S);
+            Assert.That(Said("memory low: unused assets freed"), Is.EqualTo(1), "once");
+
+            // a match left in the middle of a fight: the sweep in the next scene's first frame is this one too
+            fight = true;
+            host.Step(MemoryTrim.GAP_S);
+            host.Life.MemoryLow();
+            host.EnterScene(SceneNames.Lobby);
+            fight = false;
+            host.Step(PhoneHost.SWEEP_CHECK_S);
+            Assert.That(Said("memory low: unused assets freed"), Is.EqualTo(1));
+        }
+
+        /// <summary>A lobby that has closed goes with all that it shows: the popups its COINS page opened in do not keep it.</summary>
+        [Test]
+        public void ALobbyThatClosedIsNotKeptByItsPopups()
+        {
+            IPopupFrame lobbys = CoinsFrame.For(new VisualElement());
+            Assert.That(CoinsFrame.Current, Is.SameAs(lobbys));
+            host.EnterScene(SceneNames.Arena);
+            Assert.That(CoinsFrame.Current, Is.Not.SameAs(lobbys));
+            Assert.That(CoinsPage.Back(), Is.False, "no popup is open");
+        }
+
+        [Test]
+        public void AFightIsARoundWhoseTimeGoesOn()
+        {
+            float scale3D = GraphicsLevels.Scale3D;
+            GameWithGraphics(1);
+            var root = new GameObject("PhoneHostTests arena");
+            var camera = new GameObject("PhoneHostTests camera", typeof(Camera)).GetComponent<Camera>();
+            try
+            {
+                Arena arena = Arena.Create(root.transform, new GreyboxMap(), camera);
+                arena.Screens = new CountingScreens();
+                host.EnterScene(SceneNames.Arena);
+                Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Prep));
+                Assert.That(PhoneHost.Fighting(), Is.False, "the preparation");
+                arena.PrepLeft = 0.0;
+                arena.Tick(1.0 / 60.0);
+                Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight));
+                Assert.That(PhoneHost.Fighting(), Is.True, "the round");
+                arena.OpenPause();
+                Assert.That(arena.Paused, Is.True);
+                Assert.That(PhoneHost.Fighting(), Is.False, "behind the pause menu the time stands still");
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                    Object.DestroyImmediate(r.sharedMaterial);
+                Object.DestroyImmediate(root);
+                Object.DestroyImmediate(camera.gameObject);
+                GraphicsLevels.Scale3D = scale3D;
+            }
+        }
+
+        /// <summary>A phone with 3 GB or less, or any that was short of memory once, does not keep a scene's pictures into
+        /// the next: they are gone from memory with its first frame; one with more keeps them, as the Godot game's caches do.</summary>
+        [UnityTest]
+        public IEnumerator APhoneShortOfMemoryLetsGoOfEachScenesPictures([Values(1850, 2800, 3700)] int mb)
+        {
+            PhoneHost.MemoryMb = () => mb;
+            bool small = mb <= PhoneHost.SMALL_PHONE_MB;
+            host.EnterScene(SceneNames.Lobby);
+            UiKit.Texture("banners/banner_3.png");
+            host.Step(1.0 / 60.0);
+            yield return null;
+            yield return null;
+            Assert.That(InMemory("banner_3"), Is.True, "the scene's own stays through its first frame");
+            host.EnterScene(SceneNames.Arena);
+            HudDraw.Tex("v_skull");                             // (the scene's start)
+            host.Step(1.0 / 60.0);
+            if (small)
+                yield return UntilSwept("banner_3");
+            else
+                yield return null;
+            Assert.That(InMemory("banner_3"), Is.EqualTo(!small), mb + " MB: the lobby's picture in a match");
+            Assert.That(UiKit.ForgetPictures(), Is.EqualTo(small ? 0 : 1), "what is left to let go of");
+            Assert.That(InMemory("v_skull"), Is.True, "the match's own");
+
+            host.Life.MemoryLow();                              // (from here on every phone)
+            HudDraw.Tex("v_skull");
+            host.EnterScene(SceneNames.Lobby);
+            host.Step(1.0 / 60.0);
+            yield return UntilSwept("v_skull");
+            Assert.That(InMemory("v_skull"), Is.False, "the match's picture in the lobby");
+        }
+
+        /// <summary>The outfits that nobody wears in the next scene as well, and its sounds a moment later.</summary>
+        [Test]
+        public void APhoneShortOfMemoryLetsGoOfEachScenesSoundsAndOutfits([Values(2800, 3700)] int mb)
+        {
+            PhoneHost.MemoryMb = () => mb;
+            bool small = mb <= PhoneHost.SMALL_PHONE_MB;
+            Audio audio = Audio.CreateForTests();
+            Services.Register(audio);
+            var stage = new GameObject("PhoneHostTests stage");
+            LoadingCache boot = LoadingCache.Holder();
+            try
+            {
+                // what the boot loaded ahead and keeps for the game's life (BootLoads.Files): a sound for all of them, the outfit's pictures
+                boot.Kept.Add(Resources.Load<Object>("Audio/ui_click"));
+                foreach (string file in CharacterModel.WornFiles("neon", 1))
+                    boot.Kept.Add(Resources.Load<Object>(file));
+                int kept = boot.Kept.Count;
+                Assert.That(kept, Is.GreaterThan(8));
+                CharacterModel hero = CharacterModel.Create(stage.transform, "neon");
+                host.EnterScene(SceneNames.Lobby);
+                audio.EnterScene(SceneNames.Lobby);
+                audio.PlayMusic("lobby_music");
+                AudioClip music = audio.MusicPlayer.clip;
+                Assert.That(music.loadState, Is.EqualTo(AudioDataLoadState.Loaded));
+                host.EnterScene(SceneNames.TeamArena);
+                audio.EnterScene(SceneNames.TeamArena);
+                audio.StopMusic();                              // (ArenaSetup.Begin)
+                hero.ApplyBundle("desert");                     // (the match's fighters: nobody wears the lobby's outfit)
+                Mesh desert = hero.BodyRenderer.sharedMesh;
+                int ready = audio.StereoCopies;
+                Assert.That(ready, Is.GreaterThan(0));
+                Assert.That(CharacterModel.Outfits, Is.EqualTo(2));
+                Assert.That(boot.Kept, Has.Count.EqualTo(kept));
+                host.Step(0.1);
+                Assert.That(boot.Kept, Has.Count.EqualTo(small ? 1 : kept), mb + " MB: the boot's hold on the pictures of the outfit worn at the start");
+                Assert.That(CharacterModel.Outfits, Is.EqualTo(small ? 1 : 2), mb + " MB: the lobby's outfit in a match");
+                Assert.That(hero.BodyRenderer.sharedMesh, Is.SameAs(desert), "the one that is worn stays");
+                host.Step(PhoneHost.SOUNDS_S - 0.2);
+                Assert.That(music.loadState, Is.EqualTo(AudioDataLoadState.Loaded), "the music not at once");
+                host.Step(0.2);
+                Assert.That(music.loadState, Is.EqualTo(small ? AudioDataLoadState.Unloaded : AudioDataLoadState.Loaded), mb + " MB: the lobby's music in a match");
+                Assert.That(audio.StereoCopies, Is.EqualTo(ready), "the match's sounds are the scene's own");
+                host.EnterScene(SceneNames.Lobby);
+                audio.EnterScene(SceneNames.Lobby);
+                host.Step(PhoneHost.SOUNDS_S + 0.1);
+                Assert.That(audio.StereoCopies, Is.EqualTo(small ? 0 : ready), mb + " MB: a match's sounds in the lobby");
+            }
+            finally
+            {
+                Object.DestroyImmediate(stage);
+                Object.DestroyImmediate(boot.gameObject);
+                Audio.ResetForTests();
+            }
         }
 
         /// <summary>The reviewer's case (Audio.RouteChanged had no test): Unity starts its audio again on a new device

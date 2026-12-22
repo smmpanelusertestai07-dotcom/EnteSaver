@@ -145,6 +145,46 @@ namespace WolfArena.Game.Tests
             }), "ROOKIE");
         }
 
+        /// The low-memory step (App's PhoneHost): an outfit that no model wears any more goes, its mesh and materials at once,
+        /// its pictures with Unity's sweep; one that a model wears stays, a hidden model's too; and one that went is there again,
+        /// whole, as it is worn again.
+        [Test]
+        public void AnOutfitThatNobodyWearsGoes()
+        {
+            CharacterModel.ForgetOutfits();
+            CharacterModel a = Make("neon"), b = Make("desert");
+            Mesh neon = a.BodyRenderer.sharedMesh, desert = b.BodyRenderer.sharedMesh;
+            Material jacket = Named(a.BodyRenderer.sharedMaterials, "M_neon_Jacket");
+            a.SetOutline(true);
+            a.gameObject.SetActive(false);
+            Assert.That(CharacterModel.ForgetOutfits(), Is.Zero, "each is worn, one by a hidden model");
+            a.gameObject.SetActive(true);
+            a.ApplyBundle("desert");
+            Assert.That(a.BodyRenderer.sharedMesh, Is.SameAs(desert));
+            Assert.That(CharacterModel.ForgetOutfits(), Is.EqualTo(1), "nobody wears NEON now");
+            Assert.That(CharacterModel.Outfits, Is.EqualTo(1));
+            Assert.That(neon == null && jacket == null, Is.True, "its mesh and its materials");
+            EditorUtility.UnloadUnusedAssetsImmediate(true);
+            Assert.That(PictureInMemory("character_neon_Jacket"), Is.False, "and its pictures");
+            foreach (CharacterModel m in new[] { a, b })
+            {
+                Assert.That(m.BodyRenderer.sharedMesh, Is.SameAs(desert), "DESERT stays");
+                Assert.That(m.BodyRenderer.sharedMaterials, Has.None.Null);
+            }
+            Assert.That(Named(b.BodyRenderer.sharedMaterials, "M_desert_Shirt").GetTexture("_BaseMap") != null, Is.True);
+            Assert.That(PictureInMemory("character_desert_Shirt"), Is.True);
+            a.ApplyBundle("neon");
+            Assert.That(Named(a.BodyRenderer.sharedMaterials, "M_neon_Jacket (outlined)").GetTexture("_BaseMap") != null, Is.True, "worn again");
+        }
+
+        static bool PictureInMemory(string name)
+        {
+            foreach (Texture2D t in Resources.FindObjectsOfTypeAll<Texture2D>())
+                if (string.Equals(t.name, name, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
+        }
+
         [Test]
         public void TheHullIsTheSkinAndOutfitsTriangles()
         {

@@ -104,8 +104,8 @@ namespace WolfArena.UI
         const double PI = Math.PI;
         const double TAU = Math.PI * 2.0;
 
-        /// _tex: icon name -> its texture, or null for a name that failed (asked once).
-        static readonly Dictionary<string, Texture2D> TexCache = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+        /// _tex: icon name -> its picture in UiKit's cache, one for the HUD and the screens (null for no name).
+        static readonly Dictionary<string, UiKit.Picture> TexCache = new Dictionary<string, UiKit.Picture>(StringComparer.Ordinal);
         static readonly List<Vector2> Ticks = new List<Vector2>(8);
         static readonly List<Vector2> Dots = new List<Vector2>(112);
         static readonly Vector2[] Five = new Vector2[5];
@@ -122,30 +122,10 @@ namespace WolfArena.UI
         {
             iconName ??= "";
             fallback ??= "";
-            if (TexCache.TryGetValue(iconName, out var t))
-            {
-                if (t == null && fallback.Length != 0)
-                    return Tex(fallback);
-                return t;
-            }
-            Texture2D found = iconName.Length != 0 ? LoadIcon(iconName) : null;
-            TexCache[iconName] = found;
-            if (found == null && fallback.Length != 0)
-                return Tex(fallback);
-            return found;
-        }
-
-        /// ICON_DIR + name + ".png" as Unity has it: the hud lane's copy, else the ui lane's.
-        static Texture2D LoadIcon(string name)
-        {
-            var t = Resources.Load<Texture2D>(ICON_RESOURCES + name);
-            if (t == null)
-            {
-                string ui = UiKit.ResourcePathOf(ICON_DIR + name + ".png");
-                if (ui != null)
-                    t = Resources.Load<Texture2D>(ui);
-            }
-            return t != null ? t : null;
+            if (!TexCache.TryGetValue(iconName, out var p))
+                TexCache[iconName] = p = iconName.Length != 0 ? UiKit.PictureOf(ICON_DIR + iconName + ".png") : null;
+            Texture2D t = p?.Get();
+            return t == null && fallback.Length != 0 ? Tex(fallback) : t;
         }
 
         /// Loads every listed icon now (avoids a hitch the first time a widget shows up mid-match).
