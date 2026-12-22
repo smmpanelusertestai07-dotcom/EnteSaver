@@ -791,6 +791,43 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void AnOnlineSeatsCardIsTheDuelsForASeatOfOneAndSaysTheRoomsOwnRounds()
+        {
+            // (the match server's seats: Searches.SeatMatch's {size, online, mode_id}; the 1 vs 1's card is loading.gd's
+            // match_info, never a DUO's; a custom room plays to its own number of rounds, any other seat to 5 or 4)
+            var game = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            game.AfterDeleteMyData();
+            Services.Register<GameState>(game);
+            GDict Seat(long size, string id) => new GDict { { "size", size }, { "online", true }, { "mode_id", id } };
+            game.TeamMatch = Seat(1, "solo");
+            Assert.That(CardWords(), Is.EqualTo("LONE WOLF | 1 VS 1 | FIRST TO 5, 1 VS 1 ONLINE, VS PLAYER | Win the duel before the zone closes in."));
+            game.Practice = true;                       // (left over from a TRAINING: an online seat is no practice)
+            game.TeamMatch["vs"] = "RIVAL";
+            Assert.That(CardWords(), Is.EqualTo("LONE WOLF | 1 VS 1 | FIRST TO 5, 1 VS 1 ONLINE, VS RIVAL | Win the duel before the zone closes in."));
+            game.Practice = false;
+            game.RoomRules = new GDict { { "rounds", 3L } };
+            Assert.That(CardWords(), Does.Contain("| 1 VS 1 | FIRST TO 3, 1 VS 1 ONLINE,"), "a room's: its number");
+            game.TeamMatch = Seat(2, "duo");
+            Assert.That(CardWords(), Is.EqualTo("LONE WOLF | DUO | FIRST TO 3, 2 VS 2, VS PLAYER | Knock the other team down, revive your teammates, win the round together."));
+            game.RoomRules = new GDict();
+            Assert.That(CardWords(), Does.Contain("| DUO | FIRST TO 4, 2 VS 2,"));
+            game.TeamMatch = Seat(4, "squad");
+            Assert.That(CardWords(), Does.Contain("| SQUAD | FIRST TO 4, 4 VS 4,"));
+        }
+
+        // the match card's mode, badge, chips and line, as the player reads them
+        static string CardWords()
+        {
+            var card = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
+            var chips = new List<string>();
+            card.Q("MatchChips").Query<Label>().ForEach(l => chips.Add(l.text));
+            string words = card.Q<Label>("MatchMode").text + " | " + card.Q<Label>("MatchBadge").text.Trim() + " | " + string.Join(", ", chips)
+                + " | " + card.Q<Label>("MatchDesc").text;
+            card.RemoveFromHierarchy();
+            return words;
+        }
+
+        [Test]
         public void TheLogoSitsInTheTopRightCornerAsMakeLogoPutsIt()
         {
             var cases = Golden.List(L()["make_logo"]);

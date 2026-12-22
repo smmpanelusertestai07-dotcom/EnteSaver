@@ -271,6 +271,9 @@ namespace WolfArena.UI.Tests
             Assert.That(solo.Get("size"), Is.EqualTo(1L));
             Assert.That(solo.Get("mode_id"), Is.EqualTo("solo"));
             Assert.That(GameScenes.ArenaScene(solo), Is.EqualTo(SceneNames.TeamArenaNet), "the match server's room plays it");
+            Assert.That(solo.Has("vs"), Is.False);
+            Assert.That(Searches.SeatMatch(new MatchSeat { Mode = (int)MatchMode.Solo }, "RIVAL").Get("vs"), Is.EqualTo("RIVAL"), "the match card's VS <NAME>");
+            Assert.That(Searches.SeatMatch(new MatchSeat { Mode = (int)MatchMode.Duo }, "RIVAL").Has("vs"), Is.False, "a team's names are the match's");
             Assert.That(Searches.ModeOf(1), Is.EqualTo((int)MatchMode.Solo));
             Assert.That(Searches.ModeOf(2), Is.EqualTo((int)MatchMode.Duo));
             Assert.That(Searches.ModeOf(4), Is.EqualTo((int)MatchMode.Squad));

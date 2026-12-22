@@ -88,14 +88,18 @@ namespace WolfArena.Game.Online
 
         /// game.gd team_match for a seat (the online match the lobby loads, LobbyFriends._on_net_session): {size, online,
         /// mode_id}, so the scene flow opens the TeamArenaNet scene (GameScenes.ArenaScene), the 1 vs 1 too (the match
-        /// server's room plays it there; the Godot game played its phone-to-phone 1 vs 1 in the arena).
-        public static GDict SeatMatch(MatchSeat seat)
+        /// server's room plays it there; the Godot game played its phone-to-phone 1 vs 1 in the arena). `other`: a 1 vs
+        /// 1's other player's name where the lobby knows it (a challenge's, a DUEL's, a SOLO room's): "vs", for the match
+        /// card's VS <NAME> (Loading).
+        public static GDict SeatMatch(MatchSeat seat, string other = "")
         {
             int size = SizeOf(seat != null ? seat.Mode : (int)MatchMode.Solo);
             var tm = new GDict();
             tm["size"] = (long)size;
             tm["online"] = true;
             tm["mode_id"] = size >= 4 ? "squad" : size == 2 ? "duo" : "solo";
+            if (size == 1 && !string.IsNullOrEmpty(other))
+                tm["vs"] = other;
             return tm;
         }
 
