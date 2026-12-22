@@ -489,4 +489,5 @@ NEW IN UNITY, no Godot source (the review of the 21 Dec LAN fixes): what the 200
   with it. It also walks what it read by an index and cuts it once. A phone that keeps to the game's messages sees no
   difference: what a long stall left waiting is read within a few frames, as before.
   Tests: Tests/Net.Protocol/Lan/LanPlayTests.cs (AFloodOfTinyMessagesWaitsInItsConnectionNotInThisPhone,
-  MessagesCutAnywhereBetweenTwoReadsAllArriveInOrder, AMessageIsReadOnceEvenWhenWhatHearsItThrows).
+  MessagesCutAnywhereBetweenTwoReadsAllArriveInOrder, AMessageIsReadOnceEvenWhenWhatHearsItThrows,
+  WhatCameAfterARefusalIsNotReadAsTheNextConnections).

@@ -954,6 +954,28 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         }
 
         [Test]
+        public void WhatCameAfterARefusalIsNotReadAsTheNextConnections()
+        {
+            // (a listener of pair_failed that joins again at once, over a new connection: the old one's bytes went with it)
+            Asked();
+            string hostId = host.Cloud.MyId;
+            var theirs = (FakeTcp)host.Asking.Tcp;
+            ITcpPeer first = guest.Tcp;
+            guest.PairFailed += why =>
+            {
+                if (why == "declined")
+                    Assert.That(guest.Join(hostId, host.Code), Is.True);
+            };
+            theirs.Write(Framed(new GDict { ["t"] = "no", ["why"] = "declined" }));
+            theirs.Write(Framed(new GDict { ["t"] = "wait" }));      // (the host said this for the connection that is gone)
+            Frame(guest);
+            Assert.That(guestFailed, Is.EqualTo(new[] { "declined" }));
+            Assert.That(guest.Tcp, Is.Not.Null.And.Not.SameAs(first), "it joined again");
+            Assert.That(guest.WaitingAccept, Is.False, "nothing said on the old connection counts for the new one");
+            Assert.That(guest.Rxb, Is.SameAs(Array.Empty<byte>()), "nor waits for it");
+        }
+
+        [Test]
         public void AHostThatSaysOkAgainAndAgainCannotKeepTheGuestWaiting()
         {
             // lan_unit_check.gd _ok_once (main a685a805): only the first "ok" counts (as only the first "wait"), so the
