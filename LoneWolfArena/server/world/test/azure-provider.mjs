@@ -16,7 +16,8 @@
 // waits), mends (seconds after which that part gets through all the same), empty (the update loses the
 // database), taken (this many first names are somebody's), keeps (a machine that goes leaves its disk behind),
 // waits (seconds until the check ends: a certificate that is long in coming), odd (a pattern of calls answered
-// with a page that is no JSON).
+// with a page that is no JSON), played (how many matches there are by now: the world writes that down when it
+// changed).
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -112,7 +113,7 @@ esac`);
     }).join(''));
     put('log.code', 'code: the commit is in place\n');
     put('log.npm', 'npm: done\n');
-    put('log.world', up >= 35 ? `world: ready: money off, database of ${m.born} UTC (20 migrations, 0 new), ${accounts} accounts, 3 matches\n` : 'world: starting\n');
+    put('log.world', up >= 35 ? `world: ready: money off, database of ${m.born} UTC (20 migrations, 0 new), ${accounts} accounts, 3 matches\n${faults.played ? `world: now: database of ${m.born} UTC, ${accounts} accounts, ${faults.played} matches\n` : ''}` : 'world: starting\n');
     put('log.match', 'match: up\n');
     // (a program that says too much: the tool still shows none of it)
     put('log.front', `an error about ${v('HOST')} at ${IP} and ${v('GATE')}\n`);

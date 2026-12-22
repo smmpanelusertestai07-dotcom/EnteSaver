@@ -46,7 +46,7 @@ import { constants, generateKeyPairSync, privateDecrypt, randomInt } from 'node:
 import { gunzipSync } from 'node:zlib';
 import { HOME, STATE, envFile, packed, setupText, startUp } from './cloudinit.mjs';
 import { MINUTE, Stop, Usage, answered, checkOutside, clientOf, commitOf, desk, filesOf, gitOf, keyOfNobody, readWorld, saveWorld, started, wordsOf } from './machine.mjs';
-import { readyOf, repoOf } from './vps.mjs';
+import { repoOf } from './vps.mjs';
 
 const LOGIN = 'https://login.microsoftonline.com';
 const API = 'https://management.azure.com';
@@ -192,7 +192,7 @@ export const SCRIPTS = {
   echo "setup $(cat "$S" || echo 'not begun')"
   echo "commit $(sed -n 's/^COMMIT=//p' world.env)"
   docker ps -a --filter label=com.docker.compose.project=wolf-world --format 'part {{.Label "com.docker.compose.service"}}|{{.State}}|{{.Status}}'
-  docker compose -p wolf-world logs --no-log-prefix --no-color world | grep 'ready: money off' | tail -n 1 | sed 's/^/world /'
+  docker compose -p wolf-world logs --no-log-prefix --no-color world | grep -E 'ready: money off|now: database of' | tail -n 1 | sed 's/^/world /'
   C=$(docker ps -aq --filter label=com.docker.compose.project=wolf-world --filter label=com.docker.compose.service=check | head -n 1)
   [ -z "$C" ] || docker logs --since "$(docker inspect -f '{{.State.StartedAt}}' "$C")" "$C" 2>&1 | tail -n 30 | cut -c 1-200 | sed 's/^/check /'
   case "$(cat "$S")" in
@@ -251,7 +251,11 @@ export function stateOf(text) {
 const STOPPED = /^STOPPED/;                         // (by itself, before its outgoing data costs money: sent.sh in cloudinit.mjs)
 const good = (name, p) => Boolean(p) && (LASTING.includes(name) ? p.state === 'running' && p.health === 'healthy' : p.code === 0);
 const badOf = (s, names = PARTS) => names.filter((n) => !good(n, s.parts[n]));
-const ofWorld = (s) => [{ service: 'world', entries: s.world.map((line) => ({ line })) }];   // (as readyOf of vps.mjs reads it)
+/** What the world said last of its database: since when it is there, its accounts and matches; now: from a later line than that of its start. */
+const countsOf = (s) => {
+  const m = /(ready: money off,|now:) database of (.+?) UTC.*?(\d+) accounts?, (\d+) match/.exec(s.world.at(-1) ?? '');
+  return m && { born: m[2], accounts: Number(m[3]), matches: Number(m[4]), now: m[1] === 'now:' };
+};
 
 // ------------------------------------------------------------ what went wrong, in plain words
 
@@ -718,7 +722,7 @@ export async function run(argv, {
     keep(await theAddress());
     tell('its check, on the machine itself:');
     for (const l of s.check) tell(`   ${l}`);
-    const after = readyOf(ofWorld(s));
+    const after = countsOf(s);
     if (before && after) {
       if (before.born === after.born && after.accounts >= before.accounts) tell(`OK          the database is the one from before (${after.accounts} accounts)`);
       else tell('ATTENTION   the database is a NEW one. The test accounts are gone; each phone makes a new one by itself');
@@ -765,7 +769,7 @@ export async function run(argv, {
       tell(`   ${said.slice(-400)}`);
       throw new Stop('the machine did not take the update; it runs on as before');
     }
-    return settled({ commit, host, before: readyOf(ofWorld(s)) });
+    return settled({ commit, host, before: countsOf(s) });
   };
 
   // ---- the commands
@@ -825,8 +829,8 @@ export async function run(argv, {
       for (const l of s.trouble) tell(`          ${l}`);
       if (STOPPED.test(s.setup)) tell(`          up ${s.commit.slice(0, 12)} --go starts it again`);
       for (const n of PARTS.filter((x) => s.parts[x])) tell(`   ${n.padEnd(6)} ${s.parts[n].state.padEnd(10)} ${(s.parts[n].health ?? '-').padEnd(10)} ${s.parts[n].status}`);
-      const r = readyOf(ofWorld(s));
-      if (r) tell(`   the database: from ${r.born} UTC; at the last start ${r.accounts} accounts, ${r.matches} matches`);
+      const r = countsOf(s);
+      if (r) tell(`   the database: from ${r.born} UTC; ${r.now ? 'now' : 'at the last start'} ${r.accounts} accounts, ${r.matches} matches`);
       return badOf(s).length === 0;
     },
     logs: async () => {

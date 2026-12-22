@@ -745,6 +745,9 @@ test('status, logs, health, metrics', async (t) => {
   assert.equal(s.code, 0, s.text);
   assert.match(s.text, /Standard_D2als_v7, centralindia, running\n {3}setup {2}done c0ffee0+\n[^]*world +running +healthy/);
   assert.match(s.text, /the database: from 2026-12-22 09:10 UTC; at the last start 2 accounts, 3 matches/);
+  // (the world writes the counts down again when they changed)
+  d.faults.played = 4;
+  assert.match((await d.tool('status')).text, /the database: from 2026-12-22 09:10 UTC; now 2 accounts, 4 matches/);
   const l = await d.tool('logs', 'front');
   assert.equal(l.code, 0, l.text);
   assert.match(l.text, /an error about <machine's name> at <address> and <gate>/);
