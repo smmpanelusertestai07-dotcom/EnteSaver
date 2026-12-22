@@ -1,0 +1,233 @@
+// THE START-UP TEXT of a test world's machine (README.txt in this folder): what cloud-init, which every
+// provider's Ubuntu 24.04 has on board, runs at the first boot. A machine that is made with it needs no
+// hand and no SSH: it installs Docker, keeps itself up to date at night and starts the world.
+//
+//   startUp({ provider: 'azure' | 'linode', compose, vars })    the text; azure.mjs and linode.mjs send it
+//
+// vars: COMMIT and REPO always; HOST, the machine's name (Linode: the machine finds it by itself); MAIL,
+// an e-mail address, only when the front shall have a second certificate authority (Caddy asks ZeroSSL,
+// which wants one, when Let's Encrypt refuses); GATE only for Linode, whose API gives this text back to
+// nobody. Azure's own page says to put no secret into its text, so there the machine makes its gate, and
+// azure.mjs asks for it later, sealed.
+//
+// What the machine keeps is in one folder (HOME), for root only: compose.yaml and world.env (the
+// variables), setup.sh, which runs at every start and again after an update and leaves alone what is as
+// it should be, and state, one line that says where setup.sh is: "3 Docker ...", "done <commit>" or
+// "FAILED at: 3 Docker ..." (systemd then tries again after half a minute).
+//
+// Docker comes from Docker's own archive and not from Ubuntu's: Ubuntu keeps its docker.io in "universe",
+// which its promise of security updates leaves out without a subscription (22 Dec 2026: seven months old,
+// twenty known holes waiting), and Docker makes packages for 24.04 for as long as Ubuntu looks after it.
+// Its signing key is compared with DOCKER_KEY before apt may use it. The images are named by their hash,
+// so it does not matter who hands them out: a public mirror is asked first, because Docker Hub counts
+// what one address takes and a new machine's address may have had other owners.
+import { gzipSync } from 'node:zlib';
+
+export const HOME = '/opt/world';
+/** How many bytes a provider takes, before base64 (Azure's customData; Linode's metadata.user_data). */
+export const LIMITS = { azure: 65535, linode: 16384 };
+/** The fingerprint of Docker's signing key for its packages (docs.docker.com/engine/install/ubuntu). */
+export const DOCKER_KEY = '9DC858229FC7DD38854AE2D88D81803C0EBFCD88';
+
+/** A text as cloud-init and a shell can unpack it (base64 -d | gunzip). */
+export const packed = (text) => gzipSync(text, { level: 9 }).toString('base64');
+
+const FORM = {
+  HOST: /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/,
+  GATE: /^[a-z0-9]{24,40}$/,
+  COMMIT: /^[0-9a-f]{40}$/,
+  REPO: /^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9_./-]+$/,
+  MAIL: /^[A-Za-z0-9][A-Za-z0-9._+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/,
+};
+
+/** The variables as compose's file for them, each looked at: this file is read by a shell that is root. */
+export function envFile(vars) {
+  for (const [k, v] of Object.entries(vars)) if (!Object.hasOwn(FORM, k) || !FORM[k].test(v)) throw new Error(`${k} has not the form it should have`);
+  const { MAIL, ...rest } = vars;
+  return Object.entries(MAIL ? { ...rest, CERTS: `email ${MAIL}` } : rest).map(([k, v]) => `${k}=${v}\n`).join('');
+}
+
+// Linode names a machine after its address, which is only known when it is there
+const OWN_NAME = `
+if ! grep -q '^HOST=' world.env; then
+  step '6 its own name'
+  T=$(curl -fsS -m 10 -X PUT -H 'Metadata-Token-Expiry-Seconds: 300' http://169.254.169.254/v1/token)
+  A=$(curl -fsS -m 10 -H "Metadata-Token: $T" http://169.254.169.254/v1/network | sed -nE 's/^ipv4\\.public: ([0-9.]+).*/\\1/p' | head -n 1)
+  [ -n "$A" ]
+  echo "HOST=$(echo "$A" | tr . -).ip.linodeusercontent.com" >>world.env
+fi`;
+
+const setup = (linode) => `#!/bin/bash
+# THE MACHINE of a test world (made by world/cloudinit.mjs). Safe to run again at any time.
+set -euo pipefail
+umask 022
+R=\${ROOT:-} # (a test's own folder; nothing on a machine)
+W=$R${HOME}
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+step() { echo "$*" >"$W/state"; }
+trap 'c=$?; [ $c = 0 ] || step "FAILED at: $(cat "$W/state")"' EXIT
+put() { # <file>: takes what comes in, if it is not there already (the file new: something was)
+  local text; text=$(cat)
+  [ "$(cat "$R$1" 2>/dev/null)" != "$text" ] || return 0
+  mkdir -p "$(dirname "$R$1")"
+  echo "$text" >"$R$1"
+  : >"$W/new"
+}
+chmod 700 "$W"
+
+step '1 no way in but 80 and 443'
+systemctl disable --now ssh.socket ssh.service 2>/dev/null || true
+systemctl mask ssh.socket ssh.service 2>/dev/null || true
+
+step '2 security updates at 2 to 4 in the night in India'
+put /etc/apt/apt.conf.d/52world <<'E'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+Unattended-Upgrade::Allowed-Origins { "Docker:noble"; };
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "22:00";
+E
+for t in 'apt-daily 20:30' 'apt-daily-upgrade 21:00'; do
+  put "/etc/systemd/system/\${t% *}.timer.d/world.conf" <<E
+[Timer]
+OnCalendar=
+OnCalendar=*-*-* \${t#* }:00 UTC
+RandomizedDelaySec=10m
+E
+done
+put /etc/docker/daemon.json <<'E'
+{
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "2m", "max-file": "2" },
+  "live-restore": true,
+  "registry-mirrors": ["https://mirror.gcr.io"]
+}
+E
+
+if ! docker compose version >/dev/null 2>&1; then
+  step '3 Docker, its key first'
+  K=/etc/apt/keyrings/docker.asc
+  mkdir -p "$R/etc/apt/keyrings"
+  curl -fsSL -m 60 --retry 5 --retry-all-errors -o "$R$K" https://download.docker.com/linux/ubuntu/gpg
+  if [ "$(gpg --batch --show-keys --with-colons "$R$K" | awk -F: '$1=="pub"{p=1} $1=="fpr"&&p{print $10;p=0}')" != ${DOCKER_KEY} ]; then
+    rm -f "$R$K"
+    exit 1
+  fi
+  put /etc/apt/sources.list.d/docker.sources <<E
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: noble
+Components: stable
+Signed-By: $K
+E
+  step '3 Docker, its packages'
+  apt-get -q -o Acquire::Retries=5 update
+  apt-get -q -y -o Acquire::Retries=5 -o DPkg::Lock::Timeout=600 --no-install-recommends install \\
+    docker-ce docker-ce-cli containerd.io docker-compose-plugin chrony unattended-upgrades${linode ? ' git' : ''}
+fi
+if [ -e "$W/new" ]; then
+  systemctl daemon-reload
+  systemctl restart apt-daily.timer apt-daily-upgrade.timer
+  systemctl enable --now chrony unattended-upgrades docker${linode ? ' world-follow.timer' : ''}
+  rm "$W/new"
+fi
+
+# (4 GB have room to spare: the whole world takes less than one. With 2 GB it helps while it installs)
+if [ "$(awk '/^MemTotal/{print $2}' "$R/proc/meminfo")" -lt 3000000 ] && ! grep -q '^/swapfile ' "$R/etc/fstab"; then
+  step '4 a swap file'
+  swapoff "$R/swapfile" 2>/dev/null || true
+  rm -f "$R/swapfile"
+  fallocate -l 1G "$R/swapfile"
+  chmod 600 "$R/swapfile"
+  mkswap "$R/swapfile" >/dev/null
+  swapon "$R/swapfile"
+  put /etc/sysctl.d/60-world.conf <<<'vm.swappiness = 10'
+  sysctl -q -p "$R/etc/sysctl.d/60-world.conf"
+  echo '/swapfile none swap sw 0 0' >>"$R/etc/fstab" # (last: it says that all of it is done)
+fi
+
+step '5 no container reaches the addresses where a provider tells a machine about itself'
+shut() { iptables -C DOCKER-USER "$@" 2>/dev/null || iptables -I DOCKER-USER "$@"; }
+shut -d 169.254.169.254 -j DROP
+shut -d 168.63.129.16 -p tcp -m multiport --dports 80,32526 -j DROP
+
+cd "$W"
+chmod 600 world.env
+if ! grep -q '^GATE=' world.env; then
+  step '6 the gate'
+  echo "GATE=$(head -c 4096 /dev/urandom | LC_ALL=C tr -dc a-z0-9 | head -c 32)" >>world.env
+fi${linode ? OWN_NAME : ''}
+
+step '7 the images'
+world() { docker compose -p wolf-world --env-file world.env -f compose.yaml "$@"; }
+world pull -q --policy missing
+step '8 the world'
+world up -d --remove-orphans
+step "done $(sed -n 's/^COMMIT=//p' world.env)"
+`;
+
+const UNIT = `[Unit]
+Description=The test world
+Wants=network-online.target
+After=network-online.target docker.service
+StartLimitIntervalSec=0
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=${HOME}/setup.sh
+Restart=on-failure
+RestartSec=30
+[Install]
+WantedBy=multi-user.target
+`;
+
+const FOLLOW = `#!/bin/bash
+# The way to another commit where a provider has no way to run a command on a machine: the machine reads
+# its own tags (only the account's owner sets them) and takes the one commit-<40 characters> it finds there.
+# git compares what it gets with that hash, so nobody on the way can put in anything else.
+set -euo pipefail
+cd "\${ROOT:-}${HOME}"
+T=$(curl -fsS -m 10 -X PUT -H 'Metadata-Token-Expiry-Seconds: 60' http://169.254.169.254/v1/token)
+want=$(curl -fsS -m 10 -H "Metadata-Token: $T" -H 'Accept: application/json' http://169.254.169.254/v1/instance | grep -oE '"commit-[0-9a-f]{40}"' | tr -d '"' | cut -c 8- | sort -u || true)
+[ \${#want} = 40 ] || exit 0
+[ "$want" != "$(sed -n 's/^COMMIT=//p' world.env)" ] || exit 0
+rm -rf next
+git init -q next
+git -C next remote add origin "$(sed -n 's/^REPO=//p' world.env)"
+git -C next fetch -q --depth 1 --filter=blob:none origin "$want"
+[ "$(git -C next rev-parse FETCH_HEAD)" = "$want" ]
+git -C next show FETCH_HEAD:LoneWolfArena/server/world/compose.yaml >compose.new
+umask 077
+sed "s/^COMMIT=.*/COMMIT=$want/" world.env >env.new
+mv compose.new compose.yaml
+mv env.new world.env
+systemctl restart --no-block world.service
+`;
+
+/** The whole text. It throws when a value has not its form, or the text is longer than the provider takes. */
+export function startUp({ provider, compose, vars }) {
+  const limit = LIMITS[provider];
+  if (!limit) throw new Error(`no start-up text for ${provider}`);
+  const linode = provider === 'linode';
+  if (linode !== Object.hasOwn(vars, 'GATE')) throw new Error(linode ? 'GATE is missing' : 'no secret goes into this text: the machine makes its GATE itself');
+  for (const k of ['COMMIT', 'REPO', ...(linode ? [] : ['HOST'])]) if (!vars[k]) throw new Error(`${k} is missing`);
+  const file = (path, mode, content) => `- path: ${path}\n  permissions: "${mode}"\n  content: |\n${content.replace(/\n+$/, '').split('\n').map((l) => (l ? `    ${l}` : '')).join('\n')}\n`;
+  const text = `#cloud-config
+# THE START-UP TEXT of a test world's machine (made by world/cloudinit.mjs, which says what it does)
+timezone: Etc/UTC
+ssh_pwauth: false
+disable_root: true
+write_files:
+${file(`${HOME}/world.env`, '0600', envFile(vars))}- path: ${HOME}/compose.yaml
+  permissions: "0600"
+  encoding: gz+b64
+  content: ${packed(compose)}
+${file(`${HOME}/setup.sh`, '0700', setup(linode))}${file('/etc/systemd/system/world.service', '0644', UNIT)}${linode ? `${file(`${HOME}/follow.sh`, '0700', FOLLOW)}${file('/etc/systemd/system/world-follow.service', '0644', `[Service]\nType=oneshot\nExecStart=${HOME}/follow.sh\n`)}${file('/etc/systemd/system/world-follow.timer', '0644', '[Timer]\nOnBootSec=5m\nOnUnitInactiveSec=1m\n[Install]\nWantedBy=timers.target\n')}` : ''}runcmd:
+- [systemctl, daemon-reload]
+- [systemctl, enable, --now, --no-block, world.service]
+`;
+  const size = Buffer.byteLength(text);
+  if (size > limit) throw new Error(`the start-up text has ${size} bytes, and the provider takes ${limit}`);
+  return text;
+}
