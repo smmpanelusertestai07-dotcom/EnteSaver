@@ -8,7 +8,9 @@
 // the run and its account is made by ServerApi's own hello. Nothing leaves the machine (the fake gateway refuses any
 // other outbound call) and ServerConfig.LiveWrites stays false: 127.0.0.1 is a test server (ServerConfig.IsTestServer).
 // No referee here (no match host: POST /v1/match/ticket would answer 503 "match_off"): the paid match is settled by the
-// phones' votes (PhoneVotes, Godot's way). The money screens stay hidden for players (W03): this drives ServerApi only.
+// phones' votes (PhoneVotes, Godot's way), in a room made as the Godot game makes it (AsGodot: no "app"; a room of this
+// game is the match server's to decide: Tests/UI/Search/LobbyTwoPhonesStackTests.cs plays one). The money screens stay
+// hidden for players (W03): this drives ServerApi only.
 // Runs only when LW_LOCAL_MONEY names the port to run the server on (a lane's own port), for example
 //   LW_LOCAL_MONEY=47896 Tools/dotnet_test.sh "FullyQualifiedName~LocalMoneyTests"
 // (wrangler takes about half a minute to start: the suite does not start it on its own). Ignored without it, where the
@@ -96,9 +98,12 @@ namespace WolfArena.Server.Tests
             public readonly HttpClient Client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
             readonly ConcurrentQueue<KeyValuePair<Action<HttpResp>, HttpResp>> answered = new ConcurrentQueue<KeyValuePair<Action<HttpResp>, HttpResp>>();
             public readonly List<HttpReq> Sent = new List<HttpReq>();
+            /// A call as it goes out (null: as the game made it).
+            public Func<HttpReq, HttpReq> Edit;
 
             public void Send(HttpReq req, Action<HttpResp> done)
             {
+                req = Edit != null ? Edit(req) : req;
                 Sent.Add(req);
                 var msg = new HttpRequestMessage(req.Method == "POST" ? HttpMethod.Post : HttpMethod.Get, req.Url);
                 string type = null;
@@ -334,6 +339,19 @@ namespace WolfArena.Server.Tests
             return state;
         }
 
+        // the order's state after the gateway's word on it, asked for as the PAY page does (every BUY_POLL_S while it is pending)
+        string StateNow(IList<Phone> phones, Phone p, string oid)
+        {
+            string state = State(phones, p, oid);
+            for (int i = 0; i < 3 && state == "pending"; i++)
+            {
+                var gap = Stopwatch.StartNew();
+                Run(phones, () => gap.Elapsed.TotalSeconds >= ServerApi.BUY_POLL_S, "the PAY page's next look");
+                state = State(phones, p, oid);
+            }
+            return state;
+        }
+
         // a pack bought and paid, as the PAY page sees it
         void BuyPaid(IList<Phone> phones, Phone p, string pack, long coins, string inr)
         {
@@ -341,7 +359,7 @@ namespace WolfArena.Server.Tests
             string oid = GV.Str(Buy(phones, p, pack, coins, inr)["oid"]);
             Assert.That(State(phones, p, oid), Is.EqualTo("pending"), "nobody paid yet");
             GatewaySays(oid, "SUCCESS");
-            Assert.That(State(phones, p, oid), Is.EqualTo("paid"));
+            Assert.That(StateNow(phones, p, oid), Is.EqualTo("paid"));
             Assert.That(p.Api.Coins, Is.EqualTo(before + coins), "the coins credited (the answer's balance)");
         }
 
@@ -387,9 +405,30 @@ namespace WolfArena.Server.Tests
 
         static GDict Member(Phone p, long team, long slot) => new GDict { ["id"] = p.MyId, ["team"] = team, ["slot"] = slot, ["name"] = "P" + slot.ToString(CultureInfo.InvariantCulture) };
 
-        // a paid CUSTOM ROOM made by `host` (fee, 1 v 1) and joined by `player` (its fee taken): the challenge's tid
-        string PaidRoom(IList<Phone> phones, Phone host, Phone player, long fee, out string code)
+        // the calls that make and join a paid room as the Godot game sends them: no "app", signed again by the phone they come from
+        static HttpReq AsGodot(HttpReq req, IList<Phone> phones)
         {
+            string path = new Uri(req.Url).AbsolutePath;
+            if (path != "/v1/t/create" && !(path.StartsWith("/v1/t/", StringComparison.Ordinal) && path.EndsWith("/join", StringComparison.Ordinal)))
+                return req;
+            var body = (GDict)GodotJson.ParseString(req.Body);
+            Assert.That(body.Erase("app"), Is.True, path + ": which game it comes from");
+            foreach (Phone p in phones)
+            {
+                if (Array.IndexOf(req.Headers, "X-WA-Id: " + p.MyId) < 0)
+                    continue;
+                string text = GodotJson.Stringify(body);
+                return new HttpReq { Method = req.Method, Url = req.Url, Body = text, TimeoutS = req.TimeoutS, Headers = ServerApi.SignedHeaders(p, req.Method, path, text, p.Api.LastTs()) };
+            }
+            Assert.Fail(path + ": no phone of the test signed it");
+            return req;
+        }
+
+        // a paid CUSTOM ROOM made by `host` (fee, 1 v 1) and joined by `player` (its fee taken): the challenge's tid. asGodot: a room
+        // of the Godot game, whose match the phones' votes decide
+        string PaidRoom(IList<Phone> phones, Phone host, Phone player, long fee, out string code, bool asGodot = false)
+        {
+            http.Edit = asGodot ? r => AsGodot(r, phones) : (Func<HttpReq, HttpReq>)null;
             code = NewCode();
             string c = code;
             long hostCoins = host.Api.Coins, playerCoins = player.Api.Coins;
@@ -415,6 +454,7 @@ namespace WolfArena.Server.Tests
                 }
                 done(r);
             }), "/v1/t/<tid>/join");
+            http.Edit = null;
             Assert.That(joined.Ok, Is.True, "/v1/t/<tid>/join: " + joined.Err + " " + joined.Code);
             Assert.That(player.Api.Coins, Is.EqualTo(playerCoins - fee), "the player's fee is taken at JOIN");
             return tid;
@@ -438,7 +478,7 @@ namespace WolfArena.Server.Tests
             // a payment that failed: no coins, the order finished as failed
             string failed = GV.Str(Buy(phones, a, "p50", 50, "50.00")["oid"]);
             GatewaySays(failed, "FAILURE");
-            Assert.That(State(phones, a, failed), Is.EqualTo("failed"));
+            Assert.That(StateNow(phones, a, failed), Is.EqualTo("failed"));
             Assert.That(a.Api.Coins, Is.EqualTo(Bonus + 10), "a failed payment brings nothing");
 
             // paid while the phone was not watching (BACK on the PAY page, the app closed): the order checks find it
@@ -482,7 +522,7 @@ namespace WolfArena.Server.Tests
             BuyPaid(phones, b, "p10", 10, "10.00");
 
             // a paid CUSTOM ROOM, 1 v 1: B's fee at JOIN, A's at START, the pot both fees
-            string tid = PaidRoom(phones, a, b, Fee, out string code);
+            string tid = PaidRoom(phones, a, b, Fee, out string code, asGodot: true);
             var members = new List<object> { Member(a, 0, 0), Member(b, 1, 1) };
             a.Group = new GDict { ["members"] = members };
             b.Group = new GDict { ["members"] = members };
@@ -539,7 +579,7 @@ namespace WolfArena.Server.Tests
             string third = PaidRoom(phones, b, a, 5, out _);
             Assert.That(a.Api.Coins, Is.EqualTo(aNow - 5));
             b.RoomTid = "";                          // (FollowPaid: the host's room is gone, DropPaid /cancel)
-            Run(phones, () => b.Api.Paid.IsEmpty(), "B's /cancel of " + third);
+            Run(phones, () => b.Api.Paid.IsEmpty() && !b.Api.CallingOff, "B's /cancel of " + third);
             Call(phones, done => a.Api.FetchMe(done), "A's /v1/me");
             Assert.That((a.Api.Coins, b.Api.Coins), Is.EqualTo((aNow, bNow)), "every fee of the two rooms called off came back");
 
