@@ -8,6 +8,7 @@ using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
 using WolfArena.Core.Rules.Net;
 
 namespace WolfArena.Game.Tests
@@ -62,6 +63,77 @@ namespace WolfArena.Game.Tests
             Assert.That(link.Guest.Rejoining(), Is.False);
             Assert.That(h.Phase, Is.EqualTo(ArenaPhase.Fight));
         }
+
+        /// <summary>
+        /// arena.gd ahead_trip(): half the round trip to the other phone (at most 1 s), at least 0.3 s before it is measured:
+        /// what the opponent's body is carried on by for where its phone has it now (remote_fighter.gd _trip_ms).
+        /// </summary>
+        [Test]
+        public void TheOpponentIsCarriedOnByTheSessionsTrip()
+        {
+            link.DelayMs = 60;
+            Arena h = Load(host, 2);
+            Arena g = Load(guest, 2);
+            Assert.That(link.Host.PeerRtt, Is.EqualTo(120), "the loopback's measured round trip");
+            Assert.That(h.AheadTrip(), Is.EqualTo(0.06).Within(1e-12));
+            Assert.That(g.AheadTrip(), Is.EqualTo(0.06).Within(1e-12));
+            Assert.That(RunUntil(() => BothFighting(1), 40.0), "round 1 never began its fight");
+            Run(0.5);
+            Assert.That(guest.Remote.TripMs, Is.LessThan(0.0), "asked of the arena each tick");
+            Assert.That(guest.Remote.AheadMotion(out NetAhead ahead), Is.True);
+            // its newest state's age by its own clock (at most a state's interval and a frame here), the trip and the margin
+            double least = 0.06 + NetSmoother.AHEAD_MARGIN_MS / 1000.0;
+            Assert.That(ahead.Age, Is.InRange(least - 0.001, least + 0.05 + 2.0 * Dt + 0.001));
+            Assert.That(ahead.Pos.DistanceTo(host.Player.Motion.Position), Is.LessThan(1e-4f), "where its phone has it");
+        }
+
+        /// <summary>
+        /// Two players running at each other over the link's trip stop where they touch, on both phones: never through each
+        /// other, neither deeper than ShowMax into the other (really, or as drawn on either phone), and they end up within
+        /// MeetMax of touching (they walked through each other: the opponent had no body). The limits are the Godot game's
+        /// own for its two phones (tests/collide_check.gd _head_on: SHOW_MAX, MEET_MAX).
+        /// </summary>
+        [Test]
+        public void TwoPlayersRunningAtEachOtherNeverMeetInOnePlace()
+        {
+            const float ShowMax = 0.12f, MeetMax = 0.15f;
+            link.DelayMs = 20;
+            Load(host, 2);
+            Load(guest, 2);
+            TickPlayers = true;
+            Assert.That(RunUntil(() => BothFighting(1), 40.0), "round 1 never began its fight");
+            float reach = (float)(2.0 * FighterMotion.StanceRadius(Stance.Stand));
+            // both on the lane between the spawns, 6 m apart, facing each other
+            GVec3 mid = (host.Player.Motion.Position + guest.Player.Motion.Position) * 0.5f;
+            GVec3 way = (guest.Player.Motion.Position - host.Player.Motion.Position).Normalized();
+            Assert.That(way.y, Is.EqualTo(0f).Within(0.01f));
+            host.Player.NetPlace(GodotSpace.ToUnity(mid - way * 3f));
+            guest.Player.NetPlace(GodotSpace.ToUnity(mid + way * 3f));
+            host.Player.AimYaw = System.Math.Atan2(-way.x, -way.z);
+            guest.Player.AimYaw = System.Math.Atan2(way.x, way.z);
+            Run(0.5);
+            // (as the Godot game's check has them: one straight on, the other to where it sees the first)
+            host.Player.MoveDir = guest.Player.MoveDir = new Vector2(0f, 1f);
+            float nearest = float.PositiveInfinity, drawn = float.PositiveInfinity, apart = 0f;
+            for (int t = 0; t < 240; t++)
+            {
+                GVec3 to = guest.Remote.Motion.Position - guest.Player.Motion.Position;
+                guest.Player.AimYaw = System.Math.Atan2(-to.x, -to.z);
+                Step();
+                GVec3 h = host.Player.Motion.Position, g = guest.Player.Motion.Position;
+                apart = Flat(h, g);
+                nearest = Mathf.Min(nearest, apart);
+                Assert.That((g - h).Dot(way), Is.GreaterThan(0f), "tick " + t + ": through each other");
+                foreach (Phone p in new[] { host, guest })
+                    drawn = Mathf.Min(drawn, Flat(p.Player.Motion.Position, p.Remote.Motion.Position));
+            }
+            TestContext.WriteLine("nearest " + nearest + " m, drawn " + drawn + " m, at the end " + apart + " m; touching is " + reach);
+            Assert.That(nearest, Is.GreaterThanOrEqualTo(reach - ShowMax), "the two players in one place");
+            Assert.That(drawn, Is.GreaterThanOrEqualTo(reach - ShowMax), "the opponent drawn inside a phone's player");
+            Assert.That(apart, Is.LessThanOrEqualTo(reach + MeetMax), "they came up to each other");
+        }
+
+        static float Flat(GVec3 a, GVec3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
 
         /// <summary>
         /// _max_remote_hit: a reported hit counts for no more than one bullet (pellet), punch or frag of what that phone

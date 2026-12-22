@@ -49,7 +49,8 @@ namespace WolfArena.Game
         double hpReported = FighterRules.MAX_HP;
         double hitSentAt = -99.0;
         readonly NetSmoother smooth = new NetSmoother();
-        double bodyTurn;                        // fighter.gd body_turn: the drawn body's yaw off the aim
+        NetAhead ahead;                         // _ahead: its newest state and how to carry it on (NetSmoother.Ahead)
+        bool hasAhead;                          // (_ahead is not empty)
         // _held_ms: the kit index each of its states reported, with when (this phone's clock, ms)
         readonly long[] heldMs = { NotHeld, NotHeld, NotHeld };
         // knock_hp as its states report it while knocked (DUO / SQUAD only). TODO(squad): FighterBase's knock HP once the
@@ -80,7 +81,16 @@ namespace WolfArena.Game
         public double HpCap { get; private set; } = -1.0;
 
         /// <summary>body_turn: the drawn body's yaw off the aim (radians): where its phone draws it.</summary>
-        public double BodyTurn => bodyTurn;
+        public double BodyTurn => motion.BodyTurn;
+
+        /// <summary>
+        /// trip_ms: the trip its states take to this phone (ms) beyond what the smoother's clock offset holds (NetSmoother.
+        /// Ahead adds its margin); below 0: AheadTrip, asked each tick.
+        /// </summary>
+        public double TripMs { get; set; } = -1.0;
+
+        /// <summary>arena.ahead_trip(): the session's trip (s) for a TripMs below 0 (the arena sets it; none: 0).</summary>
+        public Func<double> AheadTrip { get; set; }
 
         /// <summary>
         /// The walk the character model plays (model.update_locomotion's first argument: the velocity in the drawn body's
@@ -110,8 +120,25 @@ namespace WolfArena.Game
         /// (setup_fighter(bot_bundle, pick): Bot.CreateAs).
         /// </summary>
         public static new RemoteFighter Create(Transform parent, MotionWorld world, string bundle = "default",
-            string gunModel = CharacterModel.FallbackGunModel) =>
-            CreateAs<RemoteFighter>(parent, world, bundle, gunModel);
+            string gunModel = CharacterModel.FallbackGunModel)
+        {
+            var made = CreateAs<RemoteFighter>(parent, world, bundle, gunModel);
+            made.JoinBodies();
+            made.BePuppet();
+            return made;
+        }
+
+        // setup_fighter's `collision_layer = LAYER_PUPPET; collision_mask = 0`, and _placed_by_net(): put where its states
+        // say, never moved by physics here, colliding with nothing (the fighters run here keep clear of it themselves:
+        // FighterBodies.KeepApart). reset_for_round sets the layer again after the bot's; here the body keeps it.
+        void BePuppet() => NetPuppet.Make(world.Bodies, motion.BodyId);
+
+        protected override void OnEnable()
+        {
+            base.OnEnable();
+            if (world != null)
+                BePuppet();                     // (back in the tree with a new body: the other phone's again)
+        }
 
         /// <summary>pack(f, round_index): `f`'s state into `state` (STATE_SIZE floats): FighterBase.PackState.</summary>
         public static void Pack(FighterBase f, float[] state, long roundIndex = 1)
@@ -128,7 +155,7 @@ namespace WolfArena.Game
         public static double FacingFrom(long flags) => RemotePack.FacingFrom(flags);
 
         /// <summary>drawn_yaw(): aim_yaw + body_turn (where its body faces).</summary>
-        public double DrawnYaw() => motion.AimYaw + bodyTurn;
+        public double DrawnYaw() => motion.AimYaw + motion.BodyTurn;
 
         /// <summary>fighter.gd drawn_yaw() for the HUD and the minimap (Godot radians).</summary>
         public new float DrawnYawGodot => (float)DrawnYaw();
@@ -147,6 +174,7 @@ namespace WolfArena.Game
             netPos = motion.Position;
             if (!on && motion.Alive)
                 HpCap = HpValue;
+            ShowAhead(false);
         }
 
         /// <summary>
@@ -159,7 +187,6 @@ namespace WolfArena.Game
         public override void ResetForRound(Vector3 pos, double yaw)
         {
             base.ResetForRound(pos, yaw);
-            bodyTurn = 0.0;                     // (fighter.gd reset_for_round's)
             if (Body != null)
                 Body.localRotation = Quaternion.identity;
             netPos = GodotSpace.ToGodot(pos);
@@ -174,6 +201,7 @@ namespace WolfArena.Game
             for (int i = 0; i < heldMs.Length; i++)
                 heldMs[i] = NotHeld;
             smooth.Clear();
+            ShowAhead(false);
         }
 
         /// <summary>
@@ -194,7 +222,7 @@ namespace WolfArena.Game
                 RemotePack.FacingFrom(flags));
             int st = (int)GMath.Clampi(RemotePack.Int(s[RemotePack.STANCE]), 0, 2);
             if (st != (int)motion.Stance)
-                FighterMotion.SetStance(ref motion, (MotionStance)st, world, true);
+                FighterMotion.SetStance(ref motion, (MotionStance)st, world, true, true);
             motion.Sprinting = (flags & RemotePack.SPRINT) != 0;
             motion.Ads = (flags & RemotePack.ADS) != 0;
             bool onFloor = (flags & RemotePack.ON_FLOOR) != 0;
@@ -247,15 +275,19 @@ namespace WolfArena.Game
         /// <summary>
         /// One physics tick (remote_fighter.gd _physics_process): away, it stands still; else it is drawn where the smoother
         /// puts it (a quick blend takes the edge off a correction; more than 4 m behind, a jump), turned to its aim, its
-        /// body where its phone draws it (the aim for SHOT_FACE_S after a shot of its own), its weapon's timers run.
+        /// body where its phone draws it (the aim for SHOT_FACE_S after a shot of its own), its weapon's timers run. Its
+        /// body among the others' (BodyRoster) stands there, and where its phone has it now (_ahead: ahead_motion()):
+        /// the fighters run here keep out of both.
         /// </summary>
         public void NetTick(double delta)
         {
+            BodiesFrame();                      // (the physics tick, as the bot's)
             if (!motion.Alive)
                 return;
             if (Away)
             {
                 motion.Velocity = GVec3.ZERO;   // frozen where it was (its phone sends nothing)
+                ShowAhead(false);
                 Locomotion = Vector2.zero;      // model.update_locomotion(Vector2.ZERO, stance, _net_floor, delta)
                 // TODO(squad): knocked and away, decided here, it bleeds out here as a fighter run here does (knock_hp down
                 // by KNOCK_HP / BLEED_S a second, then knock_finished, "bleed"): the team matches only.
@@ -266,7 +298,8 @@ namespace WolfArena.Game
                 netPos = motion.Position;
                 netYaw = motion.AimYaw;
             }
-            if (smooth.Sample(TicksMsec(), out NetPose at))
+            long now = TicksMsec();
+            if (smooth.Sample(now, out NetPose at))
             {
                 netPos = at.Pos;
                 netYaw = at.Yaw;
@@ -285,16 +318,21 @@ namespace WolfArena.Game
                 motion.Position = motion.Position.Lerp(netPos, (float)(1.0 - Math.Exp(-30.0 * delta)));
             }
             motion.Velocity = (motion.Position - prev) / (float)GMath.Maxf(delta, 0.0001);
+            ShowAhead(smooth.Ahead(now, TripNow(), out ahead));
             motion.AimYaw = GMath.LerpAngle(motion.AimYaw, netYaw, 1.0 - Math.Exp(-30.0 * delta));
             AimPitch = GMath.Lerp(AimPitch, netPitch, 1.0 - Math.Exp(-30.0 * delta));
             // Its body faces where its phone draws it: where it runs, or still while its camera goes round (a shot of its
-            // own: the aim, for a moment).
-            double turn = Now() - shotAt < SHOT_FACE_S ? 0.0 : netTurn;
-            bodyTurn = GMath.Wrapf(GMath.LerpAngle(bodyTurn, turn, 1.0 - Math.Exp(-30.0 * delta)), -Math.PI, Math.PI);
+            // own: the aim, for a moment; lying it turns over slowly, as its phone has it).
+            double turn = Now() - shotAt < SHOT_FACE_S && motion.Stance != MotionStance.Prone ? 0.0 : netTurn;
+            motion.BodyTurn = GMath.Wrapf(GMath.LerpAngle(motion.BodyTurn, turn, 1.0 - Math.Exp(-30.0 * delta)), -Math.PI, Math.PI);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             ShowBodyNow();                      // rotation.y = aim_yaw; the stance's shape
-            Body.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)bodyTurn), 0f);     // model.rotation.y = body_turn
-            PlaceHitZones(bodyTurn);
+            Body.localRotation = Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)motion.BodyTurn), 0f);     // model.rotation.y = body_turn
+            motion.ProneYaw = GMath.Wrapf(DrawnYaw(), -Math.PI, Math.PI);      // (lying, its pads lie the way it is drawn)
+            LeanOnFloor(delta);
+            world.Bodies.PosePads(motion);
+            world.Bodies.Publish(motion);
+            PlaceHitZones(motion.BodyTurn);
             Weapon().Tick(delta);               // (its phone plays the reload's sounds: no pump here)
             // local_v = Basis(UP, drawn_yaw()).inverse() * velocity: the walk in the drawn body's frame
             double yaw = DrawnYaw();
@@ -306,6 +344,55 @@ namespace WolfArena.Game
             // Its steps as loud as a bot's (a run carries, a walk or a crouch only close by) and its footprints on the
             // minimap: the other phone sends no steps, they follow its movement here (_footsteps: FighterBase.Steps.cs).
             Footsteps(delta, netFloor);
+        }
+
+        /// <summary>
+        /// ahead_motion(): where its phone has it now, to be carried on from (the fighters run here keep out of it there
+        /// too: FighterBodies.KeepApart): its newest state's feet, its movement (m/s, flat), for how long (s); still, no
+        /// movement (the newest state's age tells how soon a step of it would show); false while away or before its first
+        /// state.
+        /// </summary>
+        public bool AheadMotion(out NetAhead motionAhead)
+        {
+            motionAhead = ahead;
+            return hasAhead;
+        }
+
+        // _ahead as `on` says, for the others' bodies too (BodyRoster: what they read of ahead_motion())
+        void ShowAhead(bool on)
+        {
+            hasAhead = on;
+            if (on)
+            {
+                world.Bodies.SetAhead(motion.BodyId, ahead.Pos, ahead.Vel, ahead.Age);
+                return;
+            }
+            ahead = default;
+            world.Bodies.ClearAhead(motion.BodyId);
+        }
+
+        // _trip_ms()
+        double TripNow() => TripMs >= 0.0 ? TripMs : AheadTrip != null ? AheadTrip() * 1000.0 : 0.0;
+
+        /// <summary>
+        /// _lean_on_floor(delta): lying on a slope it leans with it as its phone has it (FighterBodies.UpdateLean, a fighter
+        /// run here): its pads lie on the floor, not in it nor above it (the fighters run here keep clear of them). Its
+        /// phone sends no lean: the floor's normal comes from a short ray down at its feet (on the floor as its state
+        /// says), and it takes the lean wherever its states put it (no room check: it is put where they say).
+        /// </summary>
+        void LeanOnFloor(double delta)
+        {
+            GVec3 n = GVec3.UP;
+            if (netFloor && Trace(transform.position + transform.up * 0.4f, -transform.up, 0.8f, 1 << Layers.World, out RaycastHit hit))
+            {
+                Transform arena = transform.parent;
+                GVec3 up = GodotSpace.ToGodot(arena != null ? arena.InverseTransformDirection(hit.normal) : hit.normal);
+                if (up.y > 0.1f)
+                    n = up;
+            }
+            motion.FloorN = motion.FloorN.Lerp(n, (float)(1.0 - Math.Exp(-12.0 * delta))).Normalized();
+            if (motion.Stance == MotionStance.Prone)
+                motion.ProneTilt = motion.ProneTilt.MoveToward(FighterBodies.TiltFor(motion.ProneYaw, motion.FloorN), (float)(2.0 * delta));
         }
 
         /// <summary>
@@ -349,9 +436,9 @@ namespace WolfArena.Game
             dir = dir.Normalized();
             WeaponDef d = Weapon().Def;
             shotAt = Now();
-            if (Math.Abs(bodyTurn) > 0.01)
+            if (Math.Abs(motion.BodyTurn) > 0.01 && motion.Stance != MotionStance.Prone)
             {
-                bodyTurn = 0.0;                 // (its phone turned it to the crosshair for the shot)
+                motion.BodyTurn = 0.0;          // (its phone turned it to the crosshair for the shot; lying, it turns over slowly)
                 Body.localRotation = Quaternion.identity;
                 PlaceHitZones(0.0);             // (TODO(chars): model.set_aim and model.place_gun)
             }

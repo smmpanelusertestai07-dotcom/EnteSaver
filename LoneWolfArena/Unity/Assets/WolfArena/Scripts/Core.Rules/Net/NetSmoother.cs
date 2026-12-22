@@ -5,6 +5,7 @@
 // Goldens: Goldens/Duel/remote.json "smoother" (Goldens/Duel/make_remote.gd) and Goldens/Duel/ahead.json (Goldens/Duel/
 // make_opponent.gd), both made by net_smoother.gd itself.
 using WolfArena.Core;
+using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Core.Rules.Net
 {
@@ -36,6 +37,32 @@ namespace WolfArena.Core.Rules.Net
 
         /// <summary>"age": how long (s) that movement is carried on.</summary>
         public double Age;
+    }
+
+    /// <summary>
+    /// The other phone's fighter among the bodies of the fighters run here (BodyRoster): remote_fighter.gd setup_fighter
+    /// and _placed_by_net. It is put where its phone's states say, never moved by physics, on a layer of its own
+    /// (fighter.gd LAYER_PUPPET) that is in no fighter's collision_mask: the engine would shove a body it overlaps out in
+    /// one tick (a jerk), so the fighters run here keep clear of it themselves (FighterBodies.KeepApart), where it is and
+    /// where its phone has it now (BodyRoster.SetAhead).
+    /// </summary>
+    public static class NetPuppet
+    {
+        // where the engine's step has it (BodyRoster.EngineAt) in place of its layer: far under everything
+        static readonly V3 OffEveryMask = new V3(0f, -100000f, 0f);
+
+        /// <summary>Body `id` of `bodies` (joined and published once) is the other phone's from now on.</summary>
+        public static void Make(BodyRoster bodies, int id)
+        {
+            BodyEntry e = bodies.Entry(id);
+            if (e == null)
+                return;
+            e.PlacedByNet = true;
+            e.HasEngine = true;
+            e.SteppedFrame = 0;                 // (as one that has stepped: the engine's view is its own, for good)
+            e.EnginePos = OffEveryMask;
+            e.EnginePrev = OffEveryMask;
+        }
     }
 
     /// <summary>

@@ -292,6 +292,154 @@ namespace WolfArena.Game.Tests
             Assert.That(remote.Locomotion, Is.EqualTo(Vector2.zero));
         }
 
+        static float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
+
+        // Two standing bodies' sides just touching (m between their middles).
+        static readonly float Reach = (float)(2.0 * FighterMotion.StanceRadius(Stance.Stand));
+
+        // One tick of both: the player's, then the other phone's fighter's (their order in play mode), the clock on.
+        void TickBoth(Player p)
+        {
+            p.Tick();
+            remote.NetTick(Dt);
+            now += Dt;
+        }
+
+        // The other phone's fighter standing at `at` (Unity space), as its states have it, the player at rest at spawn A.
+        Player PlayerAtSpawnAAndItAt(Vector3 at)
+        {
+            Player p = arena.Player;
+            remote.TripMs = 10.0;
+            for (int t = 0; t < 12; t++)
+            {
+                if (t % 3 == 0)
+                    remote.ApplyState(State(at), 5000 + t / 3 * 50);
+                TickBoth(p);
+            }
+            Assert.That(remote.transform.localPosition, Is.EqualTo(at));
+            return p;
+        }
+
+        [Test]
+        public void ThePlayerWalkingIntoItStopsAtItsSide()
+        {
+            Vector3 at = map.SpawnA + Vector3.right * 2f;       // 2 m ahead of spawn A, in the alcove's mouth
+            Player p = PlayerAtSpawnAAndItAt(at);
+            p.MoveDir = new Vector2(0f, 1f);                    // forward: +X, at it
+            for (int t = 0; t < 90; t++)
+            {
+                TickBoth(p);
+                Assert.That(Flat(p.transform.position, remote.transform.position), Is.GreaterThanOrEqualTo(Reach - 0.003f),
+                    "tick " + t + ": never inside the other player");
+                Assert.That(remote.transform.localPosition, Is.EqualTo(at), "tick " + t + ": it is never moved here");
+            }
+            Assert.That(p.transform.position.x, Is.LessThan(remote.transform.position.x), "never through it");
+            Assert.That(Flat(p.transform.position, remote.transform.position), Is.LessThan(Reach + 0.05f), "walked up to its side");
+        }
+
+        [Test]
+        public void WalkingIntoThePlayerItPushesItSoftlyAside()
+        {
+            Player p = PlayerAtSpawnAAndItAt(map.SpawnA + Vector3.right * 2f + Vector3.forward * 0.1f);
+            Vector3 stood = p.transform.position;
+            float most = 0f;
+            Vector3 last = stood;
+            for (int t = 0; t < 90; t++)
+            {
+                // it walks through where the player stands, at a run's 4.6 m/s
+                if (t % 3 == 0)
+                    remote.ApplyState(State(map.SpawnA + Vector3.right * Mathf.Max(2f - 4.6f * t / 60f, 0f) + Vector3.forward * 0.1f), 5200 + t / 3 * 50);
+                TickBoth(p);
+                most = Mathf.Max(most, Vector3.Distance(p.transform.position, last));
+                last = p.transform.position;
+            }
+            Assert.That(Flat(p.transform.position, stood), Is.GreaterThan(0.3f), "pushed off where it walked in");
+            Assert.That(most, Is.LessThanOrEqualTo((float)FighterBodies.SOFT_PUSH + 0.001f), "a light push, never a jerk");
+            Assert.That(Flat(p.transform.position, remote.transform.position), Is.GreaterThanOrEqualTo(Reach - 0.05f), "out of it");
+        }
+
+        [Test]
+        public void ThePlayerStopsWhereItsPhoneHasItNowNotOnlyWhereItIsDrawn()
+        {
+            // it runs at the player, a trip of 200 ms late: drawn further off than its phone has it
+            Player p = PlayerAtSpawnAAndItAt(map.SpawnA + Vector3.right * 6f);
+            remote.TripMs = 200.0;
+            p.MoveDir = new Vector2(0f, 1f);
+            float nearest = float.PositiveInfinity;
+            for (int t = 0; t < 40; t++)
+            {
+                if (t % 3 == 0)
+                    remote.ApplyState(State(map.SpawnA + Vector3.right * (6f - 4.6f * t / 60f)), 5200 + t / 3 * 50);
+                TickBoth(p);
+                Assert.That(remote.AheadMotion(out NetAhead ahead), Is.True);
+                if (t > 6)
+                {
+                    Assert.That(ahead.Vel.Length(), Is.EqualTo(4.6f).Within(0.02f), "carried on at its run");
+                    Assert.That(ahead.Age, Is.GreaterThanOrEqualTo((200.0 + NetSmoother.AHEAD_MARGIN_MS) / 1000.0 - 1e-9), "its trip and the margin on");
+                }
+                nearest = Mathf.Min(nearest, Flat(p.transform.position, remote.transform.position));
+            }
+            Assert.That(nearest, Is.GreaterThan(Reach + 0.3f), "held short of the drawn body: its phone has it nearer by then");
+            remote.SetAway(true, true);
+            Assert.That(remote.AheadMotion(out _), Is.False, "away: it is where it stands");
+        }
+
+        [Test]
+        public void OutOfTheSceneAndBackItIsTheOtherPhonesAgain()
+        {
+            Vector3 at = map.SpawnA + Vector3.right * 2f;
+            remote.gameObject.SetActive(false);
+            EditModeCalls("OnDisable");
+            Player p = arena.Player;
+            p.MoveDir = new Vector2(0f, 1f);
+            for (int t = 0; t < 60; t++)
+                p.Tick();
+            Assert.That(p.transform.position.x, Is.GreaterThan(at.x), "nothing there: the player walks on");
+            p.MoveDir = Vector2.zero;
+            p.ResetForRound(map.SpawnA, p.AimYaw);
+            remote.gameObject.SetActive(true);
+            EditModeCalls("OnEnable");
+            ThePlayerWalkingIntoItStopsAtItsSide();
+        }
+
+        // (edit mode calls neither OnEnable nor OnDisable: as the engine does in play)
+        void EditModeCalls(string message) =>
+            typeof(RemoteFighter).GetMethod(message, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(remote, null);
+
+        [Test]
+        public void LyingOnASlopeItLeansWithItAsItsPhoneHasIt()
+        {
+            // a ramp up along +X at spawn B, its top 30 cm over B's floor there
+            const float Rise = 0.3f;                            // radians
+            Vector3 on = map.SpawnB + Vector3.up * 0.3f;
+            var ramp = new GameObject("ramp", typeof(BoxCollider)) { layer = Layers.World };
+            ramp.transform.SetParent(arena.transform, false);
+            ramp.transform.localRotation = Quaternion.Euler(0f, 0f, Rise * Mathf.Rad2Deg);
+            ramp.transform.localPosition = on - ramp.transform.up * 0.5f;
+            ramp.transform.localScale = new Vector3(6f, 1f, 4f);
+            Physics.SyncTransforms();
+            for (int t = 0; t < 120; t++)
+            {
+                if (t % 3 == 0)
+                    remote.ApplyState(State(on, -Math.PI * 0.5, stance: 2), 5000 + t / 3 * 50);       // facing +X: up the ramp
+                remote.NetTick(Dt);
+                now += Dt;
+            }
+            GVec3 tilt = remote.Motion.ProneTilt;
+            Assert.That(tilt.x, Is.EqualTo(Rise).Within(0.002), "nose up the slope");
+            Assert.That(tilt.z, Is.EqualTo(0.0).Within(0.002));
+            Assert.That(GMath.Wrapf(FighterBodies.DrawnYaw(remote.Motion) - remote.Motion.ProneYaw, -Math.PI, Math.PI), Is.EqualTo(0.0).Within(1e-9),
+                "its pads lie the way it is drawn");
+            for (int t = 0; t < 120; t++)
+            {
+                if (t % 3 == 0)
+                    remote.ApplyState(State(on + Vector3.up, -Math.PI * 0.5, stance: 2, flags: 0), 7000 + t / 3 * 50);   // off the floor
+                remote.NetTick(Dt);
+                now += Dt;
+            }
+            Assert.That(remote.Motion.ProneTilt.Length(), Is.LessThan(0.002f), "level in the air");
+        }
+
         [Test]
         public void ItsBodyFacesWhereItsPhoneDrawsItAndTheAimForAMomentAfterAShot()
         {

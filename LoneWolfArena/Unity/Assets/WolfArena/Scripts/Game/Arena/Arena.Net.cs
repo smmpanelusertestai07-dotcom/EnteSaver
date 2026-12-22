@@ -971,6 +971,14 @@ namespace WolfArena.Game
         // _one_way(): the time a message takes from one phone to the other (DuelNet.OneWay of the session's round trips).
         double OneWay() => DuelNet.OneWay(Session.PeerRtt, Session.RelayRtt);
 
+        /// <summary>
+        /// ahead_trip(): the trip (s) the other phone's states are taken to take, for where its fighter is now
+        /// (RemoteFighter.AheadMotion: the fighters run here hold back from it), which errs long: half the round trip to
+        /// that phone once it is measured, as long as it is up to 1 s (not OneWay's 0.5: a trip taken shorter than it is
+        /// lets two players pass through each other), before that at least 0.3 s (NetSmoother.AheadTripFor).
+        /// </summary>
+        public double AheadTrip() => NetSmoother.AheadTripFor(Session.PeerRtt, Session.RelayRtt);
+
         // _follow_host_clock: the guest's prep starts when the host's "begin" / "round" arrives, the one-way trip late: it
         // is shortened by that, so both fights (and their zones) start about together, on the host's clock.
         void FollowHostClock()
@@ -1183,7 +1191,9 @@ namespace WolfArena.Game
             GDict opponent = Session.Opponent ?? new GDict();
             Bot.DisplayName = GV.Str(opponent.Get("name", "PLAYER"));
             enemyId = GV.Str(opponent.Get("id", ""));
-            ((RemoteFighter)Bot).HitSent += NetHitSent;
+            var remote = (RemoteFighter)Bot;
+            remote.HitSent += NetHitSent;
+            remote.AheadTrip = AheadTrip;
             Player.Fired += NetFired;
         }
 

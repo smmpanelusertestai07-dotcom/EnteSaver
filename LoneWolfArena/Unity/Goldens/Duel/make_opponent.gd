@@ -9,6 +9,11 @@ extends SceneTree
 ##                physics ticks: walked and sprinted into, walking into it and through it, both running at each other
 ##                (they meet halfway), passing by, lying, stood on, in a corner, dying, gone away. Both fighters after
 ##                every tick, and where its phone has the other now (ahead_motion).
+##   stream.json  6.4 s of a player on the other phone (it stands, runs with its body turned, sprints, jumps, walks
+##                aiming, crouches, runs on, changes its weapon, heals, lies turning on a slope, stands up, is put
+##                elsewhere twice, shoots) as its states come here late, bunched, doubled, some lost: remote_fighter.gd
+##                after every frame at 30, 60, 90 and 120 frames a second (60 physics ticks a second, the states read
+##                after a frame's ticks, then its _process), with what its model was told in the 60 one.
 ## Godot space throughout: right-handed, -Z forward, Y up, radians. Every number but a whole one (an int, a flag, a
 ## size) is written as its double's 64 bits, 16 hex digits (make_remote.gd: exactly what Godot had).
 ## Run from LoneWolfArena/ (imported once with --import), with the lane's own user folder:
@@ -100,6 +105,12 @@ const PUSH := [
 		"inputs": [[24, "away"], [30, "move", 0.0, 1.0]]},
 ]
 
+## stream.json: the ramp its player lies on: its top goes through RAMP_AT, rising toward -Z at RAMP rad.
+const RAMP := 0.3
+const RAMP_AT := Vector3(8.0, 0.0, 106.0)      # (a place of its own: the push runs' floors stay)
+const STREAM_FPS := [30, 60, 90, 120]
+const STREAM_S := 6.4
+
 var smoother_gd
 var arena_gd
 var fighter_gd
@@ -170,6 +181,7 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	_write(out, "ahead.json", _ahead_file())
 	_write(out, "push.json", await _push_file())
+	_write(out, "stream.json", await _stream_file())
 	quit(1 if _failed else 0)
 
 
@@ -406,7 +418,7 @@ func _push_run(r: Dictionary) -> Dictionary:
 	out["me"] = _v3(at + (r.me[0] as Vector3)) + [_d(float(r.me[1]))]
 	out["it"] = _v3(at + (r.it[0] as Vector3)) + [_d(float(r.it[1])), int(r.it[2])]
 	out["trip"] = _d(float(r.trip))
-	out["settle"] = settle
+	out["settle"] = settle + 1              # (and the tick that ends in "first")
 	out["clock"] = _d(_clock_at(0))
 	out["inputs"] = r.inputs if not (r.inputs as Array).is_empty() else []
 	out["states"] = sent
@@ -488,7 +500,7 @@ func _column(parts: PackedStringArray, who: String, column: String, at: Vector3)
 	return v - (at[i] if i < 3 else 0.0)
 
 
-## A box collider on LAYER_WORLD: [centre, size, yaw about Y].
+## A box collider on LAYER_WORLD: [centre, size, yaw about Y, then a turn about X (0 without it)].
 func _box(b: Array) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = int(fighter_gd.LAYER_WORLD)
@@ -498,8 +510,222 @@ func _box(b: Array) -> void:
 	bs.size = b[1]
 	cs.shape = bs
 	body.add_child(cs)
-	body.transform = Transform3D(Basis(Vector3.UP, float(b[2])), b[0])
+	var turned := Basis(Vector3.UP, float(b[2]))
+	body.transform = Transform3D(turned * Basis(Vector3.RIGHT, float(b[3])) if b.size() > 3 else turned, b[0])
 	_stage.add_child(body)
+
+
+# ---------------------------------------------------------------- stream.json
+
+func _stream_file() -> Dictionary:
+	var g := _head(["scripts/remote_fighter.gd", "scripts/net_smoother.gd", "scripts/fighter.gd", "scripts/character_model.gd"])
+	g["constants"] = {"SHOT_FACE_S": _d(remote_held.SHOT_FACE_S), "STATE_SIZE": remote_held.STATE_SIZE}
+	var floor_box := [Vector3(0.0, -1.0, 100.0), Vector3(12.0, 2.0, 24.0), 0.0]
+	var n := Vector3(0.0, cos(RAMP), sin(RAMP))
+	var ramp_box := [RAMP_AT - n * 0.5, Vector3(4.0, 1.0, 12.0), 0.0, RAMP]
+	_box(floor_box)
+	_box(ramp_box)
+	await physics_frame
+	await physics_frame
+	var sent := _stream_states()
+	var came := _stream_arrivals(sent)
+	var shots := _stream_shots(sent)
+	g["note"] = "floor and ramp: boxes on LAYER_WORLD [centre, size, turn about +Y, then about +X]; start: feet and aim_yaw (reset_for_round), trip: trip_ms; states: [here_ms, sent_ms, state (float32 bits)] and shots: [here_ms, origin and dir (float32 bits)] (remote_shot) in the order they are read; fps: a pass each. Frame k of a pass at f frames a second: this phone's clock is floor(clock + k * 1000 / f) ms (Time.get_ticks_msec()); first the physics ticks due (floor(k * 60 / f + 1e-9) + 1 since the start, 1/60 s each), then the states and shots that are here by then, then _process(1 / f)"
+	g["row_note"] = "after frame k, one text (= when it is the row before's again): ticks so far, stance, sprinting, ads, on the floor, healing, current | feet x y z velocity x y z | aim_yaw aim_pitch body_turn prone_yaw | lean x z, drawn lean x z | ahead_motion movement x z, for s, or - for none (each a float32's bits); at 60 also: | model: sprint, aiming, _speed, _loco x y, _crouch_amt, _prone_amt, _air, _heal_amt, aim pitch, twist, aim direction x y z"
+	g["floor"] = _v3(floor_box[0]) + _v3(floor_box[1])
+	g["ramp"] = _v3(ramp_box[0]) + _v3(ramp_box[1]) + [_d(RAMP)]
+	g["start"] = _v3(sent[0][1]) + [_d(float(sent[0][2]))]
+	g["trip"] = _d(11.0)
+	g["clock"] = _d(T0)
+	g["states"] = came
+	g["shots"] = shots
+	var passes := []
+	for f: int in STREAM_FPS:
+		passes.append(_stream_pass(f, sent, came, shots))
+	g["fps"] = passes
+	return g
+
+
+## Where the player is and what it does `t` s in: [feet, aim_yaw, aim_pitch, body_turn, stance, flags, weapon, hp].
+func _stream_at(t: float) -> Array:
+	var yaw := 0.3 + 0.0 * t
+	var pitch := -0.05
+	var turn := 0.0
+	var stance := 0
+	var flags := 0
+	var weapon := 0
+	var hp := 200.0
+	var up := 0.0
+	var feet := Vector3(0.0, 0.0, 105.0)
+	# the ways it goes, each [from s, to s, m/s x, m/s z]
+	for w: Array in [[0.4, 1.1, 1.2, -4.4], [1.1, 1.6, -3.0, -4.6], [1.6, 2.3, -1.0, -4.3], [2.3, 2.8, 1.8, 0.4],
+			[2.8, 3.2, 0.9, 1.3], [3.2, 3.9, 0.6, 4.5]]:
+		var d := clampf(t, float(w[0]), float(w[1])) - float(w[0])
+		feet += Vector3(float(w[2]), 0.0, float(w[3])) * d
+	if t >= 0.4 and t < 1.1:
+		turn = 0.6
+	elif t >= 1.1 and t < 1.6:
+		flags |= 1
+		yaw += (t - 1.1) * 1.8
+	elif t >= 1.6 and t < 2.3:
+		yaw += 0.9
+		turn = -0.4
+		up = maxf(7.6 * (t - 1.6) - 11.0 * (t - 1.6) * (t - 1.6), 0.0)
+	elif t >= 2.3 and t < 2.8:
+		yaw = wrapf(2.7 + (t - 2.3) * 2.0, -PI, PI)      # (through PI)
+		pitch = -0.2 - (t - 2.3) * 0.5
+		flags |= 2
+	elif t >= 2.8 and t < 3.2:
+		yaw = -2.5
+		pitch = 0.3
+		stance = 1
+	elif t >= 3.2 and t < 3.9:
+		yaw = -2.2
+		turn = -0.9
+	elif t >= 3.9 and t < 4.4:
+		yaw = -2.2 + (t - 3.9)
+		weapon = 2 if t < 4.1 else (1 if t < 4.3 else 0)
+		flags |= 4 if t >= 4.0 else 0
+		hp = 120.0 + clampf(t - 4.1, 0.0, 0.3) * 100.0
+	elif t >= 4.4 and t < 6.0:
+		# on the ramp: lying till 5.5, crawling up and turning; then crouched, then standing, walking up
+		var on := RAMP_AT + Vector3(-0.5, 0.0, 1.0)
+		var way := minf(t - 4.4, 1.1) * 0.7 + maxf(t - 5.5, 0.0) * 1.6
+		on.z -= way * cos(RAMP)
+		on.y = (RAMP_AT.z - on.z) * tan(RAMP)
+		feet = on
+		yaw = clampf(t - 4.6, 0.0, 0.7) * 1.7
+		turn = clampf(t - 4.7, 0.0, 0.5) * -1.0
+		stance = 2 if t < 5.5 else (1 if t < 5.75 else 0)
+		hp = 150.0
+	else:
+		if t >= 6.0:
+			feet = Vector3(2.0, 0.0, 98.0)
+			yaw = 1.0
+			hp = 150.0
+	feet.y += up
+	if up <= 0.0:
+		flags |= 8
+	return [feet, yaw, pitch, turn, stance, flags, weapon, hp]
+
+
+## Every state it sends (20 a second): [s, feet, aim_yaw, state].
+func _stream_states() -> Array:
+	var out := []
+	for k in int(STREAM_S * 20.0) + 1:
+		var t := k * 0.05
+		var a := _stream_at(t)
+		var at: Vector3 = a[0]
+		var flags: int = int(a[5]) | int(remote_held.facing_bits(float(a[3])))
+		out.append([t, at, float(a[1]), PackedFloat32Array([at.x, at.y, at.z, float(a[1]), float(a[2]), float(a[4]), float(flags),
+			float(a[6]), float(a[7]), 1.0])])
+	return out
+
+
+## The states as this phone reads them, [here_ms, sent_ms, state bits], in that order: a trip of 22 ms; from the 14th on
+## up to 70 ms more, each its own; 34 to 36 lost; 42 to 53 come three at a time; 60 comes twice; 66 to 73 lost; 80 to 84
+## held up to 250 ms, all at once.
+func _stream_arrivals(sent: Array) -> Array:
+	var out := []
+	for k in sent.size():
+		if (k >= 34 and k <= 36) or (k >= 66 and k <= 73):
+			continue
+		var sent_ms := 50 * k
+		var here := sent_ms + 22
+		if k >= 14 and k <= 30:
+			here += (k * 37 + 11) % 71
+		elif k >= 42 and k <= 53:
+			here += 50 * (2 - (k - 42) % 3)
+		elif k >= 80 and k <= 84:
+			here = 50 * 84 + 22 + 50
+		out.append([int(T0) + here, int(S0) + sent_ms, _floats(sent[k][3])])
+		if k == 60:
+			out.append([int(T0) + here + 17, int(S0) + sent_ms, _floats(sent[k][3])])
+	var order := range(out.size())
+	order.sort_custom(func(a: int, b: int) -> bool: return out[a][0] < out[b][0] or (out[a][0] == out[b][0] and a < b))
+	var sorted := []
+	for i: int in order:
+		sorted.append(out[i])
+	return sorted
+
+
+## Its shots, [here_ms, origin and direction bits]: turned in its run, in its sprint, crouched, a punch, lying (twice).
+func _stream_shots(_sent: Array) -> Array:
+	var out := []
+	for t: float in [0.853, 1.35, 3.01, 4.2, 4.93, 5.27]:
+		var a := _stream_at(t)
+		var at: Vector3 = a[0]
+		var stance := int(a[4])
+		var from := at + Vector3.UP * (1.5 if stance == 0 else (1.05 if stance == 1 else 0.35))
+		var dir := -(Basis(Vector3.UP, float(a[1])) * Basis(Vector3.RIGHT, float(a[2]))).z
+		out.append([int(T0 + t * 1000.0) + 22, _floats(PackedFloat32Array([from.x, from.y, from.z, dir.x, dir.y, dir.z]))])
+	return out
+
+
+func _stream_pass(f: int, sent: Array, came: Array, shots: Array) -> Dictionary:
+	var it: Variant = remote_held.new()
+	it.name = "Bot"
+	_stage.add_child(it)
+	it.setup_fighter("default", weapons_gd.DEFAULT_PICK)
+	it.trip_ms = 11.0
+	it.clock = T0
+	it.reset_for_round(sent[0][1], float(sent[0][2]))
+	it.set_physics_process(false)
+	it.set_process(false)
+	var rows := []
+	var ticks := 0
+	var next := 0
+	var next_shot := 0
+	var last := ""
+	var frames := int(STREAM_S * f)
+	var seen := {}
+	for k in frames:
+		it.clock = floorf(T0 + k * 1000.0 / f)
+		var due := int(floorf(k * 60.0 / f + 1e-9)) + 1
+		while ticks < due:
+			it._physics_process(1.0 / 60.0)
+			ticks += 1
+		while next < came.size() and float(came[next][0]) <= it.clock:
+			var s := PackedFloat32Array()
+			for h: String in String(came[next][2]).split(" "):
+				s.append(_from_f(h))
+			it.apply_state(s, int(came[next][1]))
+			next += 1
+		while next_shot < shots.size() and float(shots[next_shot][0]) <= it.clock:
+			var h := String(shots[next_shot][1]).split(" ")
+			it.remote_shot(Vector3(_from_f(h[0]), _from_f(h[1]), _from_f(h[2])), Vector3(_from_f(h[3]), _from_f(h[4]), _from_f(h[5])))
+			next_shot += 1
+		it._process(1.0 / f)
+		var row := _stream_row(it, ticks, f == 60)
+		rows.append("=" if row == last else row)
+		last = row
+		seen[int(it.stance)] = true
+		if it._prone_tilt.length() > 0.2:
+			seen["lean"] = true
+		if it.global_position.y > 0.6 and it.global_position.x < 4.0:
+			seen["air"] = true
+	if seen.size() != 5:
+		_fail("stream at %d frames a second: not every stance, lean and jump was seen: %s" % [f, str(seen)])
+	print("make_opponent stream at %d: %d frames, %d ticks, ends at %s" % [f, frames, ticks, str(it.global_position)])
+	it.queue_free()
+	return {"fps": f, "rows": rows}
+
+
+func _stream_row(it: Variant, ticks: int, with_model: bool) -> String:
+	var p: Vector3 = it.global_position
+	var v: Vector3 = it.velocity
+	var row := "%d %d %d %d %d %d %d" % [ticks, int(it.stance), int(it.sprinting), int(it.ads), int(it._net_floor), int(it._net_heal), it.current]
+	row += " | " + " ".join([_f(p.x), _f(p.y), _f(p.z), _f(v.x), _f(v.y), _f(v.z)])
+	row += " | " + " ".join([_f(it.aim_yaw), _f(it.aim_pitch), _f(it.body_turn), _f(it.prone_yaw)])
+	row += " | " + " ".join([_f(it._prone_tilt.x), _f(it._prone_tilt.z), _f(it._tilt_drawn.x), _f(it._tilt_drawn.y)])
+	var a: Array = it.ahead_motion()
+	row += " | " + ("-" if a.is_empty() else " ".join([_f((a[1] as Vector3).x), _f((a[1] as Vector3).z), _f(float(a[2]))]))
+	if with_model:
+		var m: Variant = it.model
+		row += " | %d %d " % [int(m.sprint), int(m.aiming)]
+		row += " ".join([_f(m._speed), _f(m._loco.x), _f(m._loco.y), _f(m._crouch_amt), _f(m._prone_amt), _f(m._air), _f(m._heal_amt),
+			_f(m.aim_mod.pitch), _f(m.aim_mod.twist), _f(m._aim_dir.x), _f(m._aim_dir.y), _f(m._aim_dir.z)])
+	return row
 
 
 # ---------------------------------------------------------------- the file's form
