@@ -11,14 +11,20 @@ scripts/player.gd c75d998 8246fdb1   the camera's shake: its offsets change only
 scripts/effects.gd c75d998 16bbdcae   warm_up: the texture it draws into has the formats and the samples of the match's view (a phone's Vulkan makes a program for each). Scripts/Game/Effects/Effects.cs WarmUp. Tests: GlowPassTests TheEffectsWarmUpsTextureHasTheMatchsFormatsAndSamples
 assets/character/character_skin_head.jpg c75d998 321f1aa0   the picture of the older outfits' head, 453 pixels wide: compressed on the phone at its own size (Scripts/Editor/Import/CharacterImport.cs). Tests: CharacterPicturesTests
 
-What the scenes hold, by Unity's own count in the Editor: pictures + meshes + sounds, in MB, before -> now (MemoryScenesTests: DESERT worn, twelve name cards and six outfit cards looked at in the lobby and closed again, then SQUAD matches in TRAINING GROUND, whose bots' outfits are drawn by lot). 29 MB of each line are the Editor's own pictures and meshes:
-  a phone with 3 GB or less
-    the lobby as the game starts      40.9 +  8.9 +  4.6 =  54.5  ->  39.9 +  8.9 + 4.6 =  53.4
-    a SQUAD match                     71.8 + 41.1 + 13.8 = 126.8  ->  57.9 + 46.3 + 9.2 = 113.4   (the next one 101.6: fewer outfits)
-    the lobby after it                66.0 + 29.7 + 13.8 = 109.5  ->  42.2 + 13.4 + 4.7 =  60.3   (after the next one 112.2 -> 61.3)
-  one with more, after it warned (before that it holds what it held)
-    a SQUAD match                     75.1 + 36.9 + 13.8 = 125.8  ->  60.4 + 36.7 + 9.2 = 106.3
-    the lobby after it                59.8 + 32.4 + 13.8 = 106.0  ->  46.3 + 15.3 + 4.7 =  66.2
+What the scenes hold, by Unity's own count in the Editor: pictures + meshes + sounds, in MB (MemoryScenesTests' way through the scenes, each time in an Editor just started: DESERT worn, twelve name cards and six outfit cards looked at in the lobby and closed again, then two SQUAD matches in TRAINING GROUND). The bots' outfits are drawn by lot, so the meshes of two matches differ by some MB; 29 MB of each line are the Editor's own pictures and meshes.
+  before, on every phone; a warning gave nothing back, in a match or in the lobby
+    the lobby as the game starts   42.0 +  8.9 +  4.6 =  55.5
+    the two matches                72.9 + 40.5 +  6.9 = 120.4   and   73.7 + 46.4 +  6.9 = 127.0   (sounds: up to 13.8 as the fight goes on, each loud one's copy at its first play)
+    the lobby after each           70.8 + 27.0 +  6.9 = 104.7   and   71.6 + 32.8 +  6.9 = 111.4
+  now, a phone with 3 GB or less
+    the lobby as the game starts   39.9 +  8.9 +  4.6 =  53.4
+    the two matches                57.9 + 46.3 +  9.2 = 113.4   and   55.5 + 36.9 +  9.2 = 101.6
+    the lobby after each           42.2 + 13.4 +  4.7 =  60.3   and   42.3 + 14.4 +  4.7 =  61.3
+  now, one with more memory, which warned in the first match
+    the lobby as the game starts   39.9 +  8.9 +  4.6 =  53.4
+    the first match                70.6 + 43.0 + 13.8 = 127.4   and after the warning   57.1 + 42.9 + 9.2 = 109.3
+    the second                     57.2 + 42.5 +  9.2 = 108.8
+    the lobby after each           42.2 + 14.7 +  4.7 =  61.6   and   42.3 + 15.2 +  4.7 =  62.1
   The character's 40 animations (9.7 MB) are in memory at all times, as before. In the whole app, walked through from its start with every page of the lobby opened, nothing holds a lobby or a match that is over; but the text field the player touched last keeps its lobby (1.6 MB of pictures) until he touches the next one: the engine's focus holds it.
 
 What went, one by one (HudMemoryTests, UiPicturesTests, AudioTests, CharacterPicturesTests):
