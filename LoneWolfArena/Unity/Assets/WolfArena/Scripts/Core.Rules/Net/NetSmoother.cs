@@ -71,29 +71,63 @@ namespace WolfArena.Core.Rules.Net
             e.EnginePrev = OffEveryMask;
         }
 
-        /// <summary>m: how high over its floor a carried-on body is swept (its last two places are on the floor within mm).</summary>
-        const float SWEEP_LIFT = 0.05f;
+        /// <summary>m: a carried-on body goes this far at a time: well under half its width, so that no wall lets it out on its far side.</summary>
+        const float CARRY_STEP = 0.25f;
 
-        /// <summary>m: a sweep that ends this close to the carried-on place has got there.</summary>
-        const float SWEEP_REACHED = 0.002f;
+        /// <summary>How often a step is put right (enough for any corner; in a wedge each time takes off less).</summary>
+        const int CARRY_TRIES = 8;
+
+        /// <summary>m: how much deeper in something than at its newest state it may be (the engine's bodies touch within this).</summary>
+        const double CARRY_TOUCH = 0.001;
 
         /// <summary>
-        /// UNITY ONLY (net_smoother.gd carries the last movement on wherever it leads): how far the body of `s` gets on the
-        /// straight way from the newest state's place to the one it is carried on to (NetPose.CarriedOn): the map and the
-        /// shield walls stop it, so a fighter whose states are late is never drawn through a wall it ran up to, nor in the
-        /// foot of a ramp. Nothing in the way: `to` itself, the Godot game's place.
+        /// m: a state's place is to the centimetre, so its body may be this deep in what it touches; one that is deeper has
+        /// something stand in it here alone (a shield wall, which each phone keeps clear of its own player).
+        /// </summary>
+        const double CARRY_INSIDE = 0.02;
+
+        /// <summary>
+        /// UNITY ONLY (net_smoother.gd carries the last movement on wherever it leads): where the body of `s` gets to on the
+        /// straight way from the newest state's place to the one it is carried on to (NetPose.CarriedOn; at most MAX_SPEED
+        /// for EXTRAP_MS away): the map and the shield walls turn it along them or stop it, so a fighter whose states are
+        /// late is never drawn through a wall it ran up to, nor in the foot of a ramp, and one that runs along a wall runs
+        /// on. Nothing in its way, or something that stands in it here alone: `to` itself, the Godot game's place.
         /// </summary>
         public static GVec3 StopAtWalls(in FighterMotionState s, GVec3 from, GVec3 to, MotionWorld world)
         {
+            OverlapList met = world.Scratch.Room;
+            V3 tilt = V3.From(s.ProneTilt), held = V3.From(from), aside = V3.Zero;
+            FighterBodies.Overlaps(world, s, s.Stance, held, s.ProneYaw, tilt, false, false, met);
+            double was = met.DeepestDepth();
+            if (was > CARRY_INSIDE)
+                return to;
             GVec3 way = to - from;
             float length = way.Length();
-            if (length < SWEEP_REACHED)
-                return to;
-            FighterMotionState at = s;
-            at.Position = from + GVec3.UP * SWEEP_LIFT;
-            V3 start = V3.From(at.Position);
-            float gone = (world.Body.ScriptMoveAndCollide(at, V3.From(way)) - start).Dot(V3.From(way / length));
-            return gone >= length - SWEEP_REACHED ? to : from + way * (MathF.Max(gone, 0f) / length);
+            for (float gone = 0f; gone < length;)
+            {
+                gone += CARRY_STEP;
+                V3 at = V3.From(gone < length ? from + way * (gone / length) : to);
+                for (int i = 0; ; i++)
+                {
+                    FighterBodies.Overlaps(world, s, s.Stance, at + aside, s.ProneYaw, tilt, false, false, met);
+                    double deep = met.DeepestDepth();
+                    if (deep - was <= CARRY_TOUCH || i == CARRY_TRIES && deep <= CARRY_INSIDE)
+                        break;
+                    if (i == CARRY_TRIES)
+                        return held.ToG();      // no room for it there: between two walls closer than it is wide
+                    // out of all this step brought it into, as far as it goes in (FighterBodies.KeepOutOfRoom)
+                    V3 push = V3.Zero;
+                    for (int k = 0; k < met.Count; k++)
+                    {
+                        double depth = met.Depth[k] - was - met.Out[k].Dot(push);
+                        if (depth > 0.0)
+                            push += met.Out[k] * (float)depth;
+                    }
+                    aside += push;
+                }
+                held = at + aside;
+            }
+            return aside.Same(V3.Zero) ? to : held.ToG();
         }
     }
 
