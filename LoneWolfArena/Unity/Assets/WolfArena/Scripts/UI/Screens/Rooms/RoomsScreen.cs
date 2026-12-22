@@ -28,6 +28,7 @@ namespace WolfArena.UI
         VisualElement body;
         VisualElement popup;
         Action popupBack;
+        bool popupOfPage;           // VIEW DETAILS: a sheet of the page itself (room_details.gd), not a popup in its place
         string page = "";
         string pageNote = "";       // lobby_friends.gd _net_note
         string signature = "";
@@ -217,7 +218,7 @@ namespace WolfArena.UI
         void OnRoomChanged() => OnRoomsChanged();
 
         /// <summary>LobbyFriends.note: a line on the status line, kept until the next one or until the page opens again (Show, and
-        /// ClosePopup: Godot opens the page again after each popup).</summary>
+        /// ClosePopup: Godot opens the page again after a popup over it; not after VIEW DETAILS, a sheet of the page).</summary>
         public void Note(string text)
         {
             pageNote = text ?? "";
@@ -235,12 +236,16 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- popups
 
-        /// <summary>A popup in the normal frame, `w` wide, over the page, the page dimmed behind it; `back` runs when it is closed with X or back.</summary>
-        UiBox OpenPopup(string head, float w, Action back)
+        /// <summary>A popup in the normal frame, `w` wide, over the page, the page dimmed behind it; `back` runs when it is closed with X
+        /// or back. `ofPage`: VIEW DETAILS, which room_details.gd adds to the page's own modal: the page stays the one open under it
+        /// (_page_id), so its look-up under way and its note go on, and stay when it closes.</summary>
+        UiBox OpenPopup(string head, float w, Action back, bool ofPage = false)
         {
             ClosePopup();
             popupBack = back;
-            Flow.PageId++;
+            popupOfPage = ofPage;
+            if (!ofPage)
+                Flow.PageId++;
             popup = new VisualElement { name = "Modal" };
             UiKit.FullRect(popup);
             UiLayout.SetMouseFilter(popup, UiLayout.MOUSE_FILTER_STOP);
@@ -271,6 +276,8 @@ namespace WolfArena.UI
             popup.RemoveFromHierarchy();
             popup = null;
             popupBack = null;
+            if (popupOfPage)
+                return;
             Flow.PageId++;
             Note("");               // (else a LOOKING AT ROOM... would stay for ever: its answer is dropped, LookHolds)
         }

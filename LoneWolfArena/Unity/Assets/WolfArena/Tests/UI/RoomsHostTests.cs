@@ -399,10 +399,60 @@ namespace WolfArena.UI.Tests
             Assert.That(s.NoteText, Is.EqualTo(RoomTexts.LookingAt("444444")), "under the popup");
             s.Q("Notice").Q<UiButton>("NoticeOk").EmitPressed();
             Assert.That(s.NoteText, Is.EqualTo(""), "the popup closed");
+            LookAtARoom();
+            s.Q<UiButton>("RoomsTab_2").EmitPressed();
+            Assert.That(s.NoteText, Is.EqualTo(""), "a tab opens the list again (room_list.gd: open)");
             foreach (var answer in server.CodeAsks)
                 answer(true, new List<object>());
             Assert.That(s.NoteText, Is.EqualTo(""));
-            Assert.That(link.Calls, Has.None.StartsWith("join:"), "both answers dropped");
+            Assert.That(link.Calls, Has.None.StartsWith("join:"), "every answer dropped");
+        }
+
+        /// <summary>room_details.gd: VIEW DETAILS is a sheet in the page's own modal, not a page or popup in its place (_page_id stays): the
+        /// page's note goes on under it and after it (PAYING THE ENTRY FEE... while the server answers), and so does a room's look-up
+        /// (LOOKING AT ROOM...), whose answer joins the room, with the sheet open too.</summary>
+        [Test]
+        public void ViewDetailsEndsNeitherThePagesNoteNorItsLookUp()
+        {
+            server.HoldCodes = true;
+            link.Listed.Add(Room("111111"));
+            var view = Make();
+            CoinsServer();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            void Details(string note)
+            {
+                s.Q<UiButton>("PublicRoomOpen_111111").EmitPressed();
+                Assert.That(s.Q("RoomDetails"), Is.Not.Null);
+                Assert.That(s.NoteText, Is.EqualTo(note), "under the sheet");
+            }
+            void CloseDetails(string note)
+            {
+                s.Q<UiButton>("DetailsClose").EmitPressed();
+                Assert.That(s.PopupOpen, Is.False);
+                Assert.That(s.NoteText, Is.EqualTo(note), "the sheet closed");
+            }
+            string looking = RoomTexts.LookingAt("444444");
+            s.Flow.JoinPublic("444444", "", new GDict(), new GDict());
+            Details(looking);
+            CloseDetails(looking);
+            server.CodeAsks[0](true, new List<object>());
+            Assert.That(link.Calls, Does.Contain("join:444444::-"), "the answer after the sheet");
+            link.Calls.Clear();
+            s.Open("rooms");
+            s.Flow.JoinPublic("444444", "", new GDict(), new GDict());
+            Details(looking);
+            server.CodeAsks[1](true, new List<object>());
+            Assert.That(link.Calls, Does.Contain("join:444444::-"), "the answer under the sheet");
+            Assert.That(s.PopupOpen, Is.False, "the room's page in its place");
+            Assert.That(s.Page, Is.EqualTo("room"));
+
+            s.Open("rooms");
+            server.Defer = true;
+            s.Flow.JoinPaid(PaidCard("555555", 20));
+            view.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
+            Details(RoomTexts.PAYING);
+            CloseDetails(RoomTexts.PAYING);
         }
 
         [Test]

@@ -64,7 +64,7 @@ namespace WolfArena.UI
             only.Pressed += () =>
             {
                 Flow.RoomsOpenOnly = !Flow.RoomsOpenOnly;
-                Show("rooms");
+                Open("rooms");
             };
             head.AddChild(only);
             col.AddChild(head);
@@ -84,7 +84,7 @@ namespace WolfArena.UI
                     if (Flow.RoomsSize != n)
                     {
                         Flow.RoomsSize = n;
-                        Show("rooms");
+                        Open("rooms");
                     }
                 };
                 side.AddChild(b);
@@ -125,7 +125,7 @@ namespace WolfArena.UI
                 {
                     UiKit.Play("ui_select", -6.0);
                     Flow.RoomsPaid = paid;
-                    Show("rooms");
+                    Open("rooms");
                 }
             };
             return b;

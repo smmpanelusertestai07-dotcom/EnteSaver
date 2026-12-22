@@ -44,7 +44,7 @@ namespace WolfArena.UI
             dGone = false;
             dAsking = false;
             dPollAt = 0;
-            UiBox v = OpenPopup(RoomTexts.RoomTitle(dRoom, paid), 1000f, null);
+            UiBox v = OpenPopup(RoomTexts.RoomTitle(dRoom, paid), 1000f, null, true);
             popup.name = "RoomDetails";
             Label idHost = UiKit.Label("ID " + GV.Str(dRoom.Get("code", "")) + "  ·  HOST " + RoomTexts.HostOf(dRoom, paid), 17, UiKit.TEXT_DIM, "bold");
             idHost.name = "DetailsIdHost";
