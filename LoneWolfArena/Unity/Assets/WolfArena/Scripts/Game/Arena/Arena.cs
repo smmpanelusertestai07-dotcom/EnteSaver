@@ -1,10 +1,8 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Character;
@@ -65,7 +63,7 @@ namespace WolfArena.Game
     /// own space (Unity's; the map stands at its origin).
     /// </summary>
     [DefaultExecutionOrder(-1)]
-    public sealed partial class Arena : MonoBehaviour, IArenaView
+    public sealed partial class Arena : MonoBehaviour, IArenaView, ILastRound
     {
         /// <summary>The prep of a round that opens a pick pair (the pick panel closes a second before it ends).</summary>
         public const double PREP_TIME = 15.0;
@@ -148,15 +146,10 @@ namespace WolfArena.Game
         /// </summary>
         public const float NAV_REACH = 64f;
 
-        /// <summary>_render_minimap: the image's height in pixels (its width keeps the map rect's aspect).</summary>
-        public const int MINIMAP_HEIGHT = 512;
-
         int lastCount = 99;             // _last_count: the prep's last beep (the HUD draws the countdown)
         bool worldBarriers;             // the movement's world holds the map's spawn barriers (MapWorld): they switch with the phases
         bool barriersWanted;            // set_barriers' last state: the movement's world takes it at the next tick's start
-        (int level, bool effects)? graphicsOn;      // _graphics_on: what apply_graphics last set up (none yet)
-        GameState watched;              // the GameState whose settings_changed this arena follows (AppRoot's)
-        Texture2D minimap;
+        ArenaSetup setup;               // the match's set-up (the graphics, the sound, the minimap), the online match's too
         readonly double[] outside = new double[TeamRules.MAX_FIGHTERS];     // _outside: their seconds outside the zone, in fighters' order
         long warnedSeconds;             // the seconds ZoneWarning's text names
 
@@ -322,20 +315,11 @@ namespace WolfArena.Game
                 hud.PausePressed += arena.OpenPause;          // hud.pause_pressed.connect(open_pause)
             }
             arena.BakeNavigation();
-            arena.ApplyGraphics();
-            if (game != null)
-            {
-                arena.watched = game;
-                game.SettingsChanged += arena.ApplyGraphics;      // Game.settings_changed.connect(apply_graphics)
-            }
-            if (Services.TryGet<IAudio>(out var audio))
-            {
-                audio.StopMusic();
-                audio.PlayAmbience("match_ambience", -16.0);
-            }
+            // apply_graphics(), now and on Game.settings_changed; Audio.stop_music(), Audio.play_ambience(...);
+            // _render_minimap.call_deferred()
+            arena.setup = new ArenaSetup(arena, map, arena.OnApplyGraphics, arena.OnGraphicsLevel);
+            arena.setup.Begin();
             WarmUpEffects?.Invoke(arena);                           // Effects.warm_up(self)
-            if (Application.isPlaying)
-                arena.StartCoroutine(arena.RenderMinimap());       // _render_minimap.call_deferred()
             if (arena.NetReady())
                 return arena;               // online: _net_setup (the first prep starts on both phones together)
             arena.StartPrep();
@@ -376,22 +360,15 @@ namespace WolfArena.Game
         {
             // _exit_tree: the ambience off; then the map goes with the arena (Godot frees it with its node tree; Unity
             // keeps its meshes, materials, look and navigation until MapBuilder.Dispose), and with it the minimap
-            if (Services.TryGet<IAudio>(out var audio))
-                audio.StopAmbience();
+            setup?.Leave();
             if (Hud != null)
                 Hud.PausePressed -= OpenPause;
             if (Paused)
                 Time.timeScale = 1f;
-            if (watched != null)
-                watched.SettingsChanged -= ApplyGraphics;
-            watched = null;
             if (Nav != null)
                 Nav.BakeFinished -= OnNavBaked;
             if (Map is IDisposable disposable)
                 disposable.Dispose();
-            if (minimap != null)
-                Destroy(minimap);
-            minimap = null;
             ZoneWall?.Dispose();                // (its mesh and material are the arena's own)
             ZoneWall = null;
             NetExit();                          // _exit_tree's session part (leave_session)
@@ -874,7 +851,10 @@ namespace WolfArena.Game
             Bot.Place(DummySpot());
             GVec3 d = GodotSpace.ToGodot(Player.transform.localPosition) - GodotSpace.ToGodot(Bot.transform.localPosition);
             Bot.AimYaw = Math.Atan2(-d.x, -d.z);
+            dummyEarly = NavReady ? (Vector3?)null : Bot.transform.localPosition;      // (OnNavBaked places it again)
         }
+
+        Vector3? dummyEarly;            // _dummy_early: where the target dummy was placed before the navigation was ready
 
         /// <summary>
         /// arena.gd dummy_spot(): where the target dummy stands (Unity space, the arena's own): the first clear spot ahead
@@ -955,7 +935,9 @@ namespace WolfArena.Game
             nav.Bake(true);
         }
 
-        // _on_nav_baked: the navigation is ready, for closest_nav_point() and the bot (bot.nav_ready).
+        // _nav_ready: the navigation is ready, for closest_nav_point() and the bot (bot.nav_ready); a target dummy that a
+        // fight placed before (on the spawn's floor in sight, without the mesh's word on room to stand) and that still
+        // stands there is placed again by the full rule.
         void OnNavBaked()
         {
             if (TeamNavBaked()) return;                 // DUO / SQUAD: Arena.Team.cs
@@ -963,7 +945,13 @@ namespace WolfArena.Game
                 return;
             NavReady = true;
             if (Bot != null)
+            {
                 Bot.NavReady = true;
+                if (Practice && Phase == ArenaPhase.Fight && dummyEarly is Vector3 early
+                    && Vector3.Distance(Bot.transform.localPosition, early) < 0.1f)
+                    PlaceDummy();
+            }
+            dummyEarly = null;
         }
 
         // space.intersect_ray(from -> to, MASK_SIGHT, exclude `skip`) in the arena's space (Godot's): the nearest hit's
@@ -1016,103 +1004,30 @@ namespace WolfArena.Game
                 audio.Play(sound, volumeDb, pitch);
         }
 
-        // ------------------------------------------------------------------ the minimap (arena.gd _render_minimap)
-
-        // _render_minimap: the arena drawn once from straight above into the minimap's image, a frame after the arena is
-        // ready (await process_frame): an orthographic camera over the map rect's centre, 30 m up, looking down with the
-        // north (Godot's -Z) at the image's top, the map rect's height in view (Godot's size is the whole height, Unity's
-        // orthographicSize half of it), near 0.5, far 60, seeing Layers.MinimapMask alone (Godot's cull_mask 1: the roof,
-        // ceiling, trusses and lamps, the walls, the characters, weapons, effects, barrier glow and zone wall are on other
-        // layers), over the map's background (transparent_bg off: its sky). It draws into a texture for one frame
-        // (UPDATE_ONCE; await frame_post_draw), which is read back into the image (get_image, ImageTexture). Without
-        // graphics (a batch run with -nographics) nothing is drawn: the minimap stays null, as Godot's empty image leaves it.
-        IEnumerator RenderMinimap()
-        {
-            yield return null;
-            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
-                yield break;
-            Rect r = MapRect;
-            float aspect = r.width / Mathf.Max(r.height, 0.01f);
-            int w = Mathf.RoundToInt(MINIMAP_HEIGHT * aspect), h = MINIMAP_HEIGHT;
-            var target = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { name = "Minimap" };
-            var go = new GameObject("MinimapCamera");
-            go.transform.SetParent(transform, false);
-            Vector2 c = r.center;
-            go.transform.localPosition = GodotSpace.ToUnity(new GVec3(c.x, 30f, c.y));
-            go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);       // Basis(Vector3.RIGHT, -PI * 0.5): straight down
-            var cam = go.AddComponent<Camera>();
-            cam.orthographic = true;
-            cam.orthographicSize = r.height * 0.5f;
-            cam.cullingMask = Layers.MinimapMask;
-            cam.nearClipPlane = 0.5f;
-            cam.farClipPlane = 60f;
-            cam.clearFlags = CameraClearFlags.Skybox;
-            cam.targetTexture = target;
-            yield return new WaitForEndOfFrame();
-            RenderTexture before = RenderTexture.active;
-            RenderTexture.active = target;
-            var image = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "Minimap", wrapMode = TextureWrapMode.Clamp };
-            image.ReadPixels(new Rect(0f, 0f, w, h), 0, 0, false);
-            image.Apply(false, false);
-            RenderTexture.active = before;
-            cam.targetTexture = null;
-            Destroy(go);
-            target.Release();
-            Destroy(target);
-            if (minimap != null)
-                Destroy(minimap);
-            minimap = image;
-        }
-
         // ------------------------------------------------------------------ settings (arena.gd apply_graphics)
 
         /// <summary>
         /// arena.gd apply_graphics(): the graphics level and the visual effects on the match, as it starts and on
-        /// Game.settings_changed. Every time the HUD's layout again and the outlines (apply_outlines); the rest only when
-        /// the level or the visual effects changed, so any other save (the gun
-        /// pick's last_pick, the pause menu's sensitivity) leaves the frame-rate governor's lowered scale and its
-        /// measurements alone: the level's Unity quality level (QualitySettings: LOW, MEDIUM, HIGH, EXTREME, each with its
-        /// URP asset, which holds the level's MSAA, 2x from HIGH up as vp.msaa_3d, and its main light's shadow map, the
-        /// shadow atlas Godot sizes with directional_shadow_atlas_set_size), the level's 3D scale (LEVEL_SCALE_3D as the
-        /// viewport's float, GraphicsLevels.Scale3D) handed to PerfGovernor.Attach, the sun's shadows from MEDIUM up
-        /// (sun.shadow_enabled = g >= 1: soft, as the map makes them), the outfits' glow on each fighter's character model
-        /// (set_glow(g >= 1): a body's glow map, off on LOW), then the map's quality (map.apply_quality: its look's level,
-        /// the minor decoration, the small props' shadows). The environment's glow (glow_enabled from MEDIUM up) is not
-        /// drawn (MapLook: it needs a post pass; deferred), nor a body's far LOD bias (update_detail: CharacterModel.Look.cs
-        /// says why), and Effects.configure comes with the effects.
+        /// Game.settings_changed: ArenaSetup.Apply, which the online match runs too. Every time the HUD's layout again and
+        /// the outlines (apply_outlines); with another level or other visual effects also the outfits' glow on each
+        /// fighter's character model (set_glow(g >= 1): a body's glow map, off on LOW).
         /// </summary>
-        public void ApplyGraphics()
+        public void ApplyGraphics() => setup?.Apply();
+
+        void OnApplyGraphics()
         {
-            if (this == null)
-            {
-                // an arena destroyed in the Editor's edit mode, which sends no OnDestroy: it follows the settings no more
-                if (watched != null)
-                    watched.SettingsChanged -= ApplyGraphics;
-                watched = null;
-                return;
-            }
-            int g = (int)GV.Int(Setting("graphics"));
             Hud?.ReloadLayout();
             ApplyOutlines();                        // apply_outlines() (Arena.Senses.cs)
-            bool effects = GV.Truthy(Setting("visual_effects"));
-            if (graphicsOn.HasValue && graphicsOn.Value.level == g && graphicsOn.Value.effects == effects)
-                return;
-            graphicsOn = (g, effects);
-            // first: the level's URP asset (its MSAA, its shadow map) draws the match, and the switch undoes nothing
-            // set below
-            QualitySettings.SetQualityLevel(Mathf.Clamp(g, 0, 3), true);
-            float scale = (float)LEVEL_SCALE_3D[Mathf.Clamp(g, 0, 3)];
-            GraphicsLevels.Scale3D = scale;
-            PerfGovernor.Attach(gameObject, scale);       // lowers it while frames run long (and AUTO measures)
-            if (Map.Sun != null)
-                Map.Sun.shadows = g >= 1 ? LightShadows.Soft : LightShadows.None;
+        }
+
+        void OnGraphicsLevel(int g)
+        {
             foreach (IFighterView f in Fighters)
             {
                 CharacterModel model = ModelOf(f);
                 if (model != null)
                     model.SetGlow(g >= 1);        // an outfit's emission (CharacterModel.GlowWanted): off on LOW
             }
-            Map.ApplyQuality(g);
         }
 
         // f.model: a fighter's character model (null while it is drawn as a capsule): the glow here, the enemy outline
@@ -1309,7 +1224,7 @@ namespace WolfArena.Game
         public IReadOnlyList<Rect> Obstacles => Map.Obstacles;
 
         /// <summary>minimap_texture: _render_minimap's image of the floor plan; null until it is drawn (and without graphics).</summary>
-        public Texture MinimapTexture => minimap;
+        public Texture MinimapTexture => setup?.Minimap;
 
         float IArenaView.StageLeft() => (float)StageLeft();
         float IArenaView.ZoneNext() => (float)ZoneNext();

@@ -292,6 +292,33 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<Label>("Career_time_played").text, Is.EqualTo("0M"));
         }
 
+        /// <summary>The two columns share the page's width (GridContainer's expanding columns), each number at its plate's
+        /// right end after its caption; laid out once, as on the page's first frame.</summary>
+        [Test]
+        public void Career_TheTotalsFillThePageInTwoColumns()
+        {
+            Profile["matches"] = 10L;
+            Profile["damage"] = 2505L;
+            using var window = new GodotWindow(kit.Fonts);
+            window.Show(root);
+            social.Profile.Open("career");
+            window.LayOut();
+            var grid = Find<UiGrid>("Career");
+            float column = (grid.layout.width - 12f) / 2f;
+            Assert.That(column, Is.GreaterThan(280f), "at 1280 x 720 (Godot's plates are 287 px)");
+            Assert.That(grid.childCount, Is.EqualTo(14));
+            for (int i = 0; i < grid.childCount; i++)
+            {
+                VisualElement plate = grid[i];
+                Assert.That(plate.layout.x, Is.EqualTo(i % 2 == 0 ? 0f : column + 12f).Within(1f), "plate " + i);
+                Assert.That(plate.layout.width, Is.EqualTo(column).Within(1f), "plate " + i);
+                var texts = plate.Query<Label>().ToList();
+                Assert.That(texts[0].worldBound.xMin, Is.EqualTo(plate.worldBound.xMin + 14f).Within(1f), texts[0].text);
+                Assert.That(texts[1].worldBound.xMax, Is.EqualTo(plate.worldBound.xMax - 14f).Within(1f), texts[1].text);
+                Assert.That(texts[1].worldBound.xMin, Is.GreaterThan(texts[0].worldBound.xMin + 100f), texts[1].text + " clear of " + texts[0].text);
+            }
+        }
+
         // ---------------------------------------------------------------- HISTORY
 
         [Test]

@@ -293,6 +293,168 @@ namespace WolfArena.UI.Tests
             Assert.That(s.ShownRows, Is.EqualTo(new[] { "111111" }), "a page that is not open is not followed");
         }
 
+        /// <summary>The empty list of a phone that is not online says what the phone waits for (IRoomsLink.OfflineLine), each time from
+        /// the next refresh on: CONNECTING... while it really connects, no internet, a test build (not as Godot, whose list says
+        /// CONNECTING... all the time); online again, the rooms' own words.</summary>
+        [Test]
+        public void TheEmptyListSaysWhyThePhoneIsOffline()
+        {
+            link.Online = false;
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            Label Line() => s.Q("RoomsEmpty").Q<Label>("EmptyText");
+            Assert.That(Line().text, Is.EqualTo("CONNECTING..."), "it really connects");
+            foreach (string why in new[] { "NO INTERNET: RETRYING... TRAINING STILL WORKS", "CONNECTING...", LiveRelayGate.TEST_BUILD_LINE })
+            {
+                link.OfflineLine = why;
+                RoomsHost.Process(view, RoomsHost.REFRESH_S * 1.1);
+                Assert.That(Line().text, Is.EqualTo(why));
+                Assert.That(Line().style.whiteSpace.value, Is.EqualTo(WhiteSpace.Normal), "a long line wraps");
+                Assert.That(s.Q("RoomsEmptyCreate"), Is.Null, "no CREATE ROOM under it: nobody would see the room");
+            }
+            link.Online = true;
+            RoomsHost.Process(view, RoomsHost.REFRESH_S * 1.1);
+            Assert.That(Line().text, Is.EqualTo("NO OPEN ROOMS RIGHT NOW"), "online: never the offline line");
+            Assert.That(s.Q<UiButton>("RoomsEmptyCreate"), Is.Not.Null, "CREATE ROOM");
+        }
+
+        /// <summary>lobby_friends.gd _refresh_friends' status line on the other room pages: while the phone is offline it says what
+        /// the phone waits for (cloud.gd offline_line), over the page's note, which shows again once the phone is online: the create
+        /// form, the PAID list and a join that ended on the page's status line, the room's page on its RoomNote (Godot's status
+        /// line there). A join asked without internet waits for as long as there is none: that line says why.</summary>
+        [Test]
+        public void EveryOtherRoomPageSaysWhyThePhoneIsOffline()
+        {
+            const string WHY = "NO INTERNET: RETRYING... TRAINING STILL WORKS";
+            link.OfflineLine = WHY;
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            void Online(bool yes)
+            {
+                link.Online = yes;
+                RoomsHost.Process(view, RoomsHost.REFRESH_S * 1.1);
+            }
+            void StatusLineSaysIt(string what)
+            {
+                Assert.That(s.NoteText, Is.EqualTo(""), what);
+                Online(false);
+                Assert.That(s.NoteText, Is.EqualTo(WHY), what);
+                s.Note("A NOTE");
+                Assert.That(s.NoteText, Is.EqualTo(WHY), what + ": over a note");
+                Online(true);
+                Assert.That(s.NoteText, Is.EqualTo("A NOTE"), what + ": online again");
+            }
+            s.Flow.CreatePage(false);
+            StatusLineSaysIt("the create form");
+            s.Flow.RoomsPaid = true;
+            s.Open("rooms");
+            StatusLineSaysIt("the paid list");
+            link.JoinState = "full";
+            s.Open("room");
+            Assert.That(s.JoinEndedShown, Is.True);
+            StatusLineSaysIt("a join that ended");
+
+            link.Online = false;
+            link.JoinState = "asking";
+            link.Joining = "444444";
+            s.Open("room");
+            Label Of(string label) => s.Q<Label>(label);
+            Assert.That(Of("RoomStatus").text, Is.EqualTo("JOINING ROOM 444444..."), "a join under way");
+            Assert.That(Of("RoomNote").text, Is.EqualTo(WHY), "from its first frame");
+            Assert.That(Of("RoomNote").style.whiteSpace.value, Is.EqualTo(WhiteSpace.Normal), "a long line wraps");
+            Assert.That(s.NoteText, Is.EqualTo(""), "said once");
+            Online(true);
+            Assert.That(Of("RoomNote").text, Is.EqualTo(""), "online: only the join");
+
+            s.Flow.RoomsPaid = false;
+            link.JoinState = "";
+            s.Open("rooms");
+            Online(false);
+            Assert.That(s.Q("RoomsEmpty").Q<Label>("EmptyText").text, Is.EqualTo(WHY));
+            Assert.That(s.NoteText, Is.EqualTo(""), "the free list says it itself, once");
+        }
+
+        /// <summary>lobby_friends.gd open: a page that opens again starts with no note (_net_note), after a popup over it too (Godot
+        /// opens the page again then), so a LOOKING AT ROOM... whose answer is dropped (_look_holds) does not stay for ever.</summary>
+        [Test]
+        public void APagesNoteEndsWhenThePageOpensAgainOrAPopupOverItCloses()
+        {
+            server.HoldCodes = true;
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            void LookAtARoom()
+            {
+                s.Flow.JoinPublic("444444", "", new GDict(), new GDict());
+                Assert.That(s.NoteText, Is.EqualTo(RoomTexts.LookingAt("444444")));
+            }
+            LookAtARoom();
+            s.Flow.CreatePage(false);
+            Assert.That(s.NoteText, Is.EqualTo(""), "another page");
+            s.Open("rooms");
+            LookAtARoom();
+            s.Notice("A POPUP", "OVER THE PAGE");
+            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.LookingAt("444444")), "under the popup");
+            s.Q("Notice").Q<UiButton>("NoticeOk").EmitPressed();
+            Assert.That(s.NoteText, Is.EqualTo(""), "the popup closed");
+            LookAtARoom();
+            s.Q<UiButton>("RoomsTab_2").EmitPressed();
+            Assert.That(s.NoteText, Is.EqualTo(""), "a tab opens the list again (room_list.gd: open)");
+            foreach (var answer in server.CodeAsks)
+                answer(true, new List<object>());
+            Assert.That(s.NoteText, Is.EqualTo(""));
+            Assert.That(link.Calls, Has.None.StartsWith("join:"), "every answer dropped");
+        }
+
+        /// <summary>room_details.gd: VIEW DETAILS is a sheet in the page's own modal, not a page or popup in its place (_page_id stays): the
+        /// page's note goes on under it and after it (PAYING THE ENTRY FEE... while the server answers), and so does a room's look-up
+        /// (LOOKING AT ROOM...), whose answer joins the room, with the sheet open too.</summary>
+        [Test]
+        public void ViewDetailsEndsNeitherThePagesNoteNorItsLookUp()
+        {
+            server.HoldCodes = true;
+            link.Listed.Add(Room("111111"));
+            var view = Make();
+            CoinsServer();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            void Details(string note)
+            {
+                s.Q<UiButton>("PublicRoomOpen_111111").EmitPressed();
+                Assert.That(s.Q("RoomDetails"), Is.Not.Null);
+                Assert.That(s.NoteText, Is.EqualTo(note), "under the sheet");
+            }
+            void CloseDetails(string note)
+            {
+                s.Q<UiButton>("DetailsClose").EmitPressed();
+                Assert.That(s.PopupOpen, Is.False);
+                Assert.That(s.NoteText, Is.EqualTo(note), "the sheet closed");
+            }
+            string looking = RoomTexts.LookingAt("444444");
+            s.Flow.JoinPublic("444444", "", new GDict(), new GDict());
+            Details(looking);
+            CloseDetails(looking);
+            server.CodeAsks[0](true, new List<object>());
+            Assert.That(link.Calls, Does.Contain("join:444444::-"), "the answer after the sheet");
+            link.Calls.Clear();
+            s.Open("rooms");
+            s.Flow.JoinPublic("444444", "", new GDict(), new GDict());
+            Details(looking);
+            server.CodeAsks[1](true, new List<object>());
+            Assert.That(link.Calls, Does.Contain("join:444444::-"), "the answer under the sheet");
+            Assert.That(s.PopupOpen, Is.False, "the room's page in its place");
+            Assert.That(s.Page, Is.EqualTo("room"));
+
+            s.Open("rooms");
+            server.Defer = true;
+            s.Flow.JoinPaid(PaidCard("555555", 20));
+            view.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
+            Details(RoomTexts.PAYING);
+            CloseDetails(RoomTexts.PAYING);
+        }
+
         [Test]
         public void SelectModeCountsTheOpenRoomsOnItsFirstFrameAndFollowsThem()
         {
@@ -1192,6 +1354,44 @@ namespace WolfArena.UI.Tests
             Assert.That(view.Dialogs.Modal.Q<Label>("Title").text, Is.EqualTo("PAID CHALLENGE"));
             Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(ServerApi.ErrText("busy")));
             Assert.That(link.Calls, Has.None.StartsWith("join:"), "no room joined");
+        }
+
+        /// <summary>lobby_friends.gd _paid_error and room_details.gd: the server's no to an entry fee that comes while a popup is over the
+        /// page (ROOM PASSWORD of another room tapped meanwhile) is a PAID CHALLENGE notice (a line on the status line would go
+        /// with the popup, never read); under VIEW DETAILS, a sheet of the page, it is that line, which stays after it.</summary>
+        [Test]
+        public void AFeeRefusedUnderAPopupIsANoticeAndUnderViewDetailsItsLineStays()
+        {
+            var view = Make();
+            CoinsServer();
+            string why = ServerApi.ErrText("busy");
+            server.NextJoin = new ServerReply { Ok = false, Err = "busy" };
+            server.Defer = true;
+            link.Listed.Add(Room("111111"));
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            void Pay()
+            {
+                s.Flow.JoinPaid(PaidCard("444444", 20));
+                view.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
+                Assert.That(s.NoteText, Is.EqualTo(RoomTexts.PAYING));
+            }
+            Pay();
+            s.AskPin("222222", "LOCKED", false, new GDict(), new GDict());
+            Assert.That(s.Asking, Is.True);
+            server.Pending[0](null);
+            Assert.That(s.Q("Notice")?.Q<Label>("NoticeText").text, Is.EqualTo(why));
+            s.Q("Notice").Q<UiButton>("NoticeOk").EmitPressed();
+            Assert.That(s.Asking, Is.False);
+
+            Pay();
+            s.Q<UiButton>("PublicRoomOpen_111111").EmitPressed();
+            Assert.That(s.PopupOpen && !s.Asking, Is.True, "VIEW DETAILS");
+            server.Pending[1](null);
+            Assert.That(s.Q("Notice"), Is.Null);
+            Assert.That(s.NoteText, Is.EqualTo(why), "under the sheet");
+            s.Q<UiButton>("DetailsClose").EmitPressed();
+            Assert.That(s.NoteText, Is.EqualTo(why), "and once it closed");
         }
 
         /// <summary>[sp-coins] The paid rooms across apps (not in Godot): a paid room of the other version of the game refused by the

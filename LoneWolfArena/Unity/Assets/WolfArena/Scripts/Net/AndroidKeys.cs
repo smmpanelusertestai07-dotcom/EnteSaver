@@ -575,7 +575,7 @@ namespace WolfArena.Net
             }
         }
 
-        // ---------------------------------------------------------------- JNI by exact signatures
+        // ---------------------------------------------------------------- JNI by exact signatures (AndroidRsa's too)
 
         /// <summary>The method `method` with JNI's `signature` of the public class or interface `owner` (a slash-separated
         /// name). Its id stays good after the class's reference goes (a class of the system is never unloaded).</summary>
@@ -595,14 +595,14 @@ namespace WolfArena.Net
             }
         }
 
-        static void CallVoid(IntPtr target, string owner, string method, string signature, params jvalue[] args)
+        internal static void CallVoid(IntPtr target, string owner, string method, string signature, params jvalue[] args)
         {
             AndroidJNI.CallVoidMethod(target, MethodOf(owner, method, signature), args);
             Thrown(owner + "." + method);
         }
 
         /// <summary>The object the call gives: a local reference the caller deletes (IntPtr.Zero for null).</summary>
-        static IntPtr CallObject(IntPtr target, string owner, string method, string signature, params jvalue[] args)
+        internal static IntPtr CallObject(IntPtr target, string owner, string method, string signature, params jvalue[] args)
         {
             IntPtr got = AndroidJNI.CallObjectMethod(target, MethodOf(owner, method, signature), args);
             Thrown(owner + "." + method);
@@ -624,7 +624,7 @@ namespace WolfArena.Net
         }
 
         /// <summary>What Java threw in the call before, as an exception here (cleared in Java), with Java's words.</summary>
-        static void Thrown(string where)
+        internal static void Thrown(string where)
         {
             IntPtr thrown = AndroidJNI.ExceptionOccurred();
             if (thrown == IntPtr.Zero)

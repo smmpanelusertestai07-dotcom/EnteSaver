@@ -198,6 +198,8 @@ namespace WolfArena.EditorTools
             // PerfGovernor measures a phone for AUTO graphics and its dynamic resolution with them (perf_governor.gd
             // reads the viewport's measured render time); without them AUTO never steps a level up (sp-fixnow).
             PlayerSettings.enableFrameTimingStats = true;
+            foreach (LogType type in LogTypes)
+                PlayerSettings.SetStackTraceLogType(type, StackTraceAfter(type));
             PlayerSettings.Android.startInFullscreen = true;         // export_presets.cfg screen/immersive_mode
             PlayerSettings.Android.androidTVCompatibility = false;   // package/show_in_android_tv=false
 #pragma warning disable CS0618 // (its successor, appCategory, takes a type 6.3 does not make public)
@@ -613,6 +615,16 @@ namespace WolfArena.EditorTools
                 EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(BootstrapScene, true) };
         }
 
+        static readonly LogType[] LogTypes = { LogType.Error, LogType.Assert, LogType.Warning, LogType.Log, LogType.Exception };
+
+        /// <summary>
+        /// The stack trace the log has after a line of `type`: none after a plain one (Debug.Log), as Godot's print() has
+        /// none; in the phone test of 21 Dec every FPS line brought its own (B-11). A warning, an error, an assert and an
+        /// exception keep Unity's default, the scripts' frames.
+        /// </summary>
+        public static StackTraceLogType StackTraceAfter(LogType type) =>
+            type == LogType.Log ? StackTraceLogType.None : StackTraceLogType.ScriptOnly;
+
         /// <summary>What must hold before any build: empty when all is well.</summary>
         public static List<string> Check()
         {
@@ -662,8 +674,14 @@ namespace WolfArena.EditorTools
                 "Android install location must be auto (as the Godot game)");
             Expect(!PlayerSettings.SplashScreen.show, "the splash screen must be off");
             Expect(PlayerSettings.Android.forceInternetPermission, "Android must ask for INTERNET (the game's server)");
+            Expect(PlayerSettings.Android.optimizedFramePacing,
+                "Android frame pacing must be on (steady 60 FPS; App's FrameRateLog tells the log so)");
             Expect(PlayerSettings.enableFrameTimingStats,
                 "frame timing stats must be on (PerfGovernor's CPU and GPU frame times: AUTO graphics and dynamic resolution)");
+            foreach (LogType type in LogTypes)
+                Expect(PlayerSettings.GetStackTraceLogType(type) == StackTraceAfter(type),
+                    "the log's stack trace after " + type + " must be " + StackTraceAfter(type) + " (none after a plain line, the "
+                    + "scripts' frames after the others)");
             Expect(PlayerSettings.Android.preferredDataLocation == AndroidPreferredDataLocation.ForceInternal,
                 "Android data location must be ForceInternal (internal storage, as the Godot game's user://): "
                 + "the account key and the signed save never go where other apps can read them");

@@ -192,7 +192,7 @@ namespace WolfArena.Core
         {
             while (rest < dist && delta - rest >= tenK && (rest + tenK < dist || dist - rest > rest + tenK - dist))
             {
-                buf[len - 1]--;
+                buf[len - 1] = (char)(buf[len - 1] - 1);     // (never buf[..]--: GodotNumbers.FormatFixed tells why)
                 rest += tenK;
             }
         }

@@ -130,5 +130,46 @@ namespace WolfArena.UI.Tests
             Assert.That(p.Sheet, Is.Null, "back closes HOW TO PLAY first");
             Assert.That(p.hierarchy.parent, Is.SameAs(lobby), "not the settings");
         }
+
+        /// <summary>Both modes and both columns share the page's width in halves (BoxContainer's EXPAND children) and every
+        /// text wraps on its own plate: no line runs out of the page.</summary>
+        [Test]
+        public void TheModesAndColumnsShareThePagesWidthAndTheTextsWrap()
+        {
+            using var window = new GodotWindow(services.Fonts);
+            var p = new SettingsPanel();
+            p.Ready(VIEW);
+            window.Show(p);
+            p.OpenHelp();
+            window.LayOut();
+            var body = p.Sheet.Q("HowToScroll").Q<UiBox>();
+            var modes = p.Sheet.Q("HowToModes");
+            VisualElement columns = body[body.childCount - 1];
+            foreach (VisualElement row in new[] { modes, columns })
+            {
+                Assert.That(row.childCount, Is.EqualTo(2));
+                float half = (body.layout.width - 24f) / 2f;
+                Assert.That(half, Is.GreaterThan(480f), "in the settings' 1060 px sheet (Godot's halves are 489 px)");
+                for (int i = 0; i < 2; i++)
+                {
+                    Assert.That(row[i].layout.x, Is.EqualTo(i * (half + 24f)).Within(1f), row.name + " " + i);
+                    Assert.That(row[i].layout.width, Is.EqualTo(half).Within(1f), row.name + " " + i);
+                }
+            }
+            int texts = 0;
+            body.Query<UiPanel>().ForEach(plate =>
+            {
+                if (!(plate.childCount == 1 && plate[0] is UiBox line && line.childCount == 2))
+                    return;                     // (an icon's plate)
+                var text = (Label)line[1][1];
+                texts++;
+                Assert.That(text.worldBound.xMax, Is.LessThanOrEqualTo(plate.worldBound.xMax - 9f), text.text);
+                Assert.That(text.worldBound.width, Is.GreaterThanOrEqualTo(380f), text.text);
+                Assert.That(plate.worldBound.xMax, Is.LessThanOrEqualTo(body.worldBound.xMax + 1f), text.text);
+            });
+            Assert.That(texts, Is.EqualTo(16), "2 modes, 7 lines of MOVE & LOOK, 3 of ITEMS, 4 of THE MATCH");
+            var training = (Label)modes[0][0][1][1];
+            Assert.That(training.layout.height, Is.GreaterThan(5f * training.resolvedStyle.fontSize), "TRAINING GROUND's text on its 6 lines");
+        }
     }
 }

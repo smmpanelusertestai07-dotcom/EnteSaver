@@ -119,6 +119,10 @@ namespace WolfArena.UI
         /// results tour asks it for the character model (tests/shots_results.gd: HeroModel is a CharacterModel).</summary>
         public IHeroView Hero => hero;
 
+        /// <summary>The match's HUD (the scene's `hud`), hidden by Setup: the arena's, or the one set before Setup where there
+        /// is no Arena behind (a match on the match server: App's OnlineScreens).</summary>
+        public IHud MatchHud { get; set; }
+
         /// <summary>setup(result): builds the screen. `arena` is the match behind (its scoreboard and rematch calls), or null.</summary>
         public void Setup(GDict r, Arena arenaBehind, Vector2 canvas)
         {
@@ -165,10 +169,14 @@ namespace WolfArena.UI
             RegisterCallback<DetachFromPanelEvent>(_ => ExitTree());
         }
 
-        /// <summary>The in-match HUD goes away under the results (its MatchOver).</summary>
+        /// <summary>_hide_match_hud: the match's HUD goes away under the results, its banners and what hangs on it with it
+        /// (PauseMenu.ShowHud, set by App: a hidden HUD draws nothing and takes no finger).</summary>
         void HideMatchHud()
         {
-            if (arena != null && arena.Hud != null) arena.Hud.MatchOver = true;
+            IHud hud = MatchHud ?? (arena != null ? arena.Hud : null);
+            if (!PauseMenu.Alive(hud)) return;
+            hud.MatchOver = true;
+            PauseMenu.ShowHud?.Invoke(hud, false);
         }
 
         /// <summary>_enemy_row: the opponent's row of the arena's scoreboard (not the player's), null without one.</summary>

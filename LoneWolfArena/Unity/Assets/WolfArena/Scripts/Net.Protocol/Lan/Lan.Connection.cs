@@ -22,6 +22,8 @@
 //     slice is the one empty array, Array.Empty: nothing writes into these arrays).
 //   - asking is a LanAsking (null: none; Godot's {} is empty), last_ask a GDict as Godot's.
 //   - _drain's put_partial_data takes the offset of the bytes still to send (Godot sends a slice: a new array).
+//   - _poll_tcp reads on only once less than a whole message waits, and walks what it read by an index (Tools/ported_from/
+//     unity_only.txt). A phone that keeps to the game's messages sees no difference.
 // PER FRAME: _poll_server walks its pending connections only while there are some (Godot makes `keep` every frame);
 // _poll_tcp allocates only for bytes that came (as Godot's arrays do: a frame that empties the buffer leaves the one
 // empty array); _drain makes nothing (a frame sent in parts goes on from its offset); _process allocates nothing else.
@@ -307,28 +309,43 @@ namespace WolfArena.Net.Protocol
             }
             Cloud.Status = "online";
             Drain();
-            int avail = Tcp.GetAvailableBytes();
+            // (Unity only: Tools/ported_from/unity_only.txt) Read on only once less than a whole message waits here: what the
+            // 200 taken a frame leave waits in the connection.
+            int avail = Rxb.Length < Cloud.MAX_MESSAGE + 2 ? Tcp.GetAvailableBytes() : 0;
             if (avail > 0)
                 Rxb = Appended(Rxb, Tcp.GetData(Math.Min(avail, 1 << 16)));
-            int n = 0;
-            while (Rxb.Length >= 2 && n < 200 && Tcp != null)
+            ITcpPeer tcp = Tcp;
+            byte[] rx = Rxb;
+            int n = 0, at = 0;                       // (rx is read from `at` and cut once at the end, not for each message)
+            try
             {
-                n += 1;
-                int size = Rxb[0] << 8 | Rxb[1];
-                if (size == 0 || size > Cloud.MAX_MESSAGE)
+                while (rx.Length - at >= 2 && n < 200 && ReferenceEquals(Tcp, tcp))
                 {
-                    Rxb = Array.Empty<byte>();
-                    if (Cloud.InSession)
-                        Cloud.EndSession("left");
-                    else
-                        LeaveRoom();
-                    return;
+                    n += 1;
+                    int size = rx[at] << 8 | rx[at + 1];
+                    if (size == 0 || size > Cloud.MAX_MESSAGE)
+                    {
+                        Rxb = Array.Empty<byte>();
+                        at = 0;
+                        if (Cloud.InSession)
+                            Cloud.EndSession("left");
+                        else
+                            LeaveRoom();
+                        return;
+                    }
+                    if (rx.Length - at < 2 + size)
+                        break;
+                    byte[] f = Slice(rx, at + 2, at + 2 + size);
+                    at += 2 + size;
+                    OnFrame(f);
                 }
-                if (Rxb.Length < 2 + size)
-                    break;
-                byte[] f = Slice(Rxb, 2, 2 + size);
-                Rxb = Slice(Rxb, 2 + size, Rxb.Length);
-                OnFrame(f);
+            }
+            finally
+            {
+                // (also when what hears a message throws: what was read is not read again. A message that ended this
+                // connection took its bytes with it)
+                if (at > 0 && ReferenceEquals(Tcp, tcp))
+                    Rxb = Slice(rx, at, rx.Length);
             }
         }
 

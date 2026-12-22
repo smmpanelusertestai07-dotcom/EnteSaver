@@ -10,6 +10,7 @@ namespace WolfArena.UI.Tests
     sealed class FakeRoomsLink : IRoomsLink
     {
         public bool Online { get; set; } = true;
+        public string OfflineLine { get; set; } = "CONNECTING...";
         public string MyId { get; set; } = "me";
         public long RoomsListenMs { get; set; } = -100000;
         public List<GDict> Listed = new List<GDict>();
@@ -191,6 +192,7 @@ namespace WolfArena.UI.Tests
         public Action LastOk, LastCancel, LastThen, LastBack;
         public GDict LastPc;
         public void Note(string text) => Log.Add("note:" + text);
+        public bool Asking { get; set; }
         public void OpenPage(string page) => Log.Add("page:" + page);
         public void AskPin(string code, string roomName, bool maybe, GDict card, GDict pc) => Log.Add("pin:" + code + ":" + roomName + ":" + maybe);
         public void ConfirmFee(GDict pc, Action ok, Action cancel)
@@ -421,6 +423,21 @@ namespace WolfArena.UI.Tests
             view.Log.Clear();
             flow.PaidError(ServerApi.OTHER_APP, "room");         // (asked from the other page: the notice alone)
             Assert.That(view.Log, Is.EqualTo(new[] { "notice:PAID CHALLENGE:" + ServerApi.OTHER_APP_TEXT }));
+        }
+
+        /// <summary>lobby_friends.gd _paid_error ("and not RoomPage.asking(self)"): while the page asks something (LEAVE THIS ROOM?, ROOM
+        /// PASSWORD) its status line is under the popup and its words end with it: the server's no to a fee is a PAID CHALLENGE
+        /// notice then.</summary>
+        [Test]
+        public void A_Fee_Refused_While_The_Page_Asks_Something_Is_A_Notice()
+        {
+            view.Asking = true;
+            flow.PaidError("busy", flow.Page);
+            Assert.That(view.Log, Is.EqualTo(new[] { "notice:PAID CHALLENGE:" + ServerApi.ErrText("busy") }));
+            view.Log.Clear();
+            view.Asking = false;
+            flow.PaidError("busy", flow.Page);
+            Assert.That(view.Log, Is.EqualTo(new[] { "note:" + ServerApi.ErrText("busy") }), "nothing asked: its status line");
         }
 
         /// <summary>Review round 3, R3 (lobby_friends.gd _create_paid and _pay_entry: "if not is_instance_valid(lobby) or not

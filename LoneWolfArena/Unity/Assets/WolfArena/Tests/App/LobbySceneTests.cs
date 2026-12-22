@@ -163,6 +163,50 @@ namespace WolfArena.App.Tests
             yield return null;
         }
 
+        // The samples of the URP asset that draws now (this assembly has no URP reference: msaaSampleCount by name).
+        static int DrawnMsaa()
+        {
+            object asset = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+            return (int)asset.GetType().GetProperty("msaaSampleCount").GetValue(asset);
+        }
+
+        /// <summary>lobby.gd STAGE_QUALITY's MSAA at each level, not the arena's (MEDIUM, what AUTO picks on most phones: 2x
+        /// here, none in a match), and the levels' own again once the lobby has gone (_exit_tree).</summary>
+        [UnityTest]
+        public IEnumerator TheStageHasItsOwnAntiAliasingAndAMatchHasTheLevelsOwnAfterIt()
+        {
+            int[] match = { 1, 1, 2, 2 }, lobby = { 1, 2, 2, 4 };
+            int before = QualitySettings.GetQualityLevel();
+            try
+            {
+                var game = new GameState(new NetarenaHooksTests.MemoryStore(), null, null, null);
+                game.ResetSettings();
+                Services.Register(game);
+                yield return LoadTheLobby();
+                Assert.That(QualitySettings.GetQualityLevel(), Is.EqualTo(1), "a new install: MEDIUM");
+                Assert.That(DrawnMsaa(), Is.EqualTo(2), "MEDIUM: smooth edges in the lobby");
+                foreach (int g in new[] { 3, 0, 2, 1 })
+                {
+                    game.Settings["graphics"] = (long)g;
+                    game.EmitSettingsChanged();
+                    Assert.That(QualitySettings.GetQualityLevel(), Is.EqualTo(g));
+                    Assert.That(DrawnMsaa(), Is.EqualTo(lobby[g]), "the lobby at level " + g);
+                    yield return null;
+                }
+                SceneManager.SetActiveScene(SceneManager.CreateScene("LobbySceneTests.AMatch"));
+                yield return SceneManager.UnloadSceneAsync(SceneNames.Lobby);
+                for (int g = 0; g < match.Length; g++)
+                {
+                    QualitySettings.SetQualityLevel(g, true);
+                    Assert.That(DrawnMsaa(), Is.EqualTo(match[g]), "a match at level " + g);
+                }
+            }
+            finally
+            {
+                QualitySettings.SetQualityLevel(before, true);
+            }
+        }
+
         static Transform Child(Transform parent, string name)
         {
             var t = parent.Find(name);

@@ -11,6 +11,7 @@
 // carry-over code, for core's IL2CPP golden runner (PLAN 3.6).
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
@@ -282,6 +283,105 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             c.TickIdentity(0.016);
             Assert.That(c.Keygen, Is.Null, "the key exists: nothing more is made");
             Assert.That(files.Ops, Is.EqualTo(KeySaved), "nor saved again");
+        }
+
+        [Test]
+        public void TheLogSaysHowLongTheNewKeyTookAndNothingOfIt()
+        {
+            // [Unity only] the login shows CREATING... while the key is made: its seconds are in the log (CryptoKey.MadeHow)
+            Cloud c = NewCloud(restore);
+            c.PrepareIdentity();
+            WaitForTheNewKey(c);
+            Assert.That(log.Starting("[LoneWolf] player key made "), Is.Empty, "said by the frame that takes the key, on the main thread");
+            for (int i = 0; i < 3; i++)
+                c.TickIdentity(0.016);
+            Assert.That(c.HasIdentity(), Is.True);
+            List<string> said = log.Starting("[LoneWolf] player key made ");
+            Assert.That(said.Count, Is.EqualTo(1), "said once");
+            Assert.That(said[0], Does.Match("^print: \\[LoneWolf\\] player key made in [0-9]+\\.[0-9][0-9] s by (the game's own code|the phone's system)$"));
+            foreach (string line in log.Lines)
+            {
+                Assert.That(line, Does.Not.Contain(c.MyId.Substring(0, 8)), "no player ID in the log");
+                Assert.That(line, Does.Not.Contain("KEY-----"), "nor a key");
+            }
+
+            // the next run loads the key file: nothing was made
+            log.Lines.Clear();
+            Cloud next = NewCloud(restore);
+            next.PrepareIdentity();
+            next.TickIdentity(0.016);
+            Assert.That(next.MyId, Is.EqualTo(c.MyId));
+            Assert.That(log.Starting("[LoneWolf] player key made "), Is.Empty);
+        }
+
+        /// A phone's system that makes the RSA key (GCrypto.KeyMaker): golden key n, as Java gives one: PrivateKeyInfo's DER
+        /// { 0, { rsaEncryption, NULL }, OCTET STRING { the key file's RSAPrivateKey } }.
+        sealed class GoldenMaker : IRsaKeyMaker
+        {
+            readonly int n;
+            public byte[] Given;
+
+            public GoldenMaker(int n)
+            {
+                this.n = n;
+            }
+
+            public byte[] MakePkcs8(int bits)
+            {
+                string pem = RelayGolden.KeyText("key" + RelayGolden.Number(n) + "_private");
+                string body = pem.Substring(pem.IndexOf('\n') + 1);
+                byte[] key = Convert.FromBase64String(body.Substring(0, body.IndexOf('-')).Replace("\n", ""));
+                byte[] head = RelayGolden.Hex("020100" + "300d06092a864886f70d0101010500" + "0482" + key.Length.ToString("x4", CultureInfo.InvariantCulture));
+                var all = new List<byte>(RelayGolden.Hex("3082" + (head.Length + key.Length).ToString("x4", CultureInfo.InvariantCulture)));
+                all.AddRange(head);
+                all.AddRange(key);
+                return Given = all.ToArray();
+            }
+        }
+
+        [Test]
+        public void AFirstRunWhoseKeyThePhonesSystemMadeIsAnAccountLikeEveryOther()
+        {
+            // [Unity only: an Android phone's KeyPairGenerator] with Godot's own test keys: the key file is the one Godot's
+            // CryptoKey.save writes for that key, the player id and the signatures are Godot's, the next run loads it
+            IRsaKeyMaker was = GCrypto.KeyMaker;
+            try
+            {
+                foreach (int n in new[] { 1, 2, 3 })
+                {
+                    Fresh();
+                    var maker = new GoldenMaker(n);
+                    GCrypto.KeyMaker = maker;
+                    string key = "key " + RelayGolden.Number(n);
+                    Cloud c = NewCloud(restore);
+                    c.PrepareIdentity();
+                    WaitForTheNewKey(c);
+                    c.TickIdentity(0.016);
+                    Assert.That(c.HasIdentity(), Is.True, key);
+                    Assert.That(c.MyId, Is.EqualTo(Id(n)), key + ": the player id Godot gives this key");
+                    Assert.That(files.Ops, Is.EqualTo(KeySaved), key);
+                    Assert.That(files.Files[KeyPath], Is.EqualTo(RelayGolden.SavedKeyFile(n)), key + ": the key file as Godot saves it");
+                    Assert.That(files.PathsStarting(""), Is.EqualTo(new[] { KeyPath }), key + ": and it is nowhere else");
+                    Assert.That(Array.TrueForAll(maker.Given, b => b == 0), Is.True, key + ": the bytes that brought it are overwritten");
+                    foreach (GoldenLine s in RelayGolden.CryptoCases("sign"))
+                    {
+                        if (s.Get("key") == RelayGolden.Number(n))
+                            Assert.That(c.SignText(RelayGolden.TextOf(s, "text_hex")), Is.EqualTo(s.Get("sig_b64")), key + ", " + s);
+                    }
+                    List<string> said = log.Starting("[LoneWolf] player key made ");
+                    Assert.That(said.Count, Is.EqualTo(1), key);
+                    Assert.That(said[0], Does.Match("^print: \\[LoneWolf\\] player key made in [0-9]+\\.[0-9][0-9] s by the phone's system$"), key);
+
+                    GCrypto.KeyMaker = null;
+                    Cloud next = NewCloud(restore);
+                    next.PrepareIdentity();
+                    Assert.That(next.MyId, Is.EqualTo(Id(n)), key + ": the next run is the same account");
+                }
+            }
+            finally
+            {
+                GCrypto.KeyMaker = was;
+            }
         }
 
         [Test]

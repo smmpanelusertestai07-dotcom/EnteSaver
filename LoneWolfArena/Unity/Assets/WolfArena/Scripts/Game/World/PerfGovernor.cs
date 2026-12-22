@@ -7,6 +7,10 @@
 //    the process and physics times; ProjectSetup turns its player setting on); where it tells nothing (the setting off,
 //    a driver without GPU timers) the busy time is 0, as Godot's where the driver does not tell, and AUTO then never
 //    steps a level up;
+//  - the screen's refresh rate is the phone's own (IPlatform.ScreenRefreshRate: what Godot's screen_get_refresh_rate
+//    gives), asked every REFRESH_EVERY s, not every frame (a call into Java); Unity's own reading only where there is no
+//    phone to ask: with Android's frame pacing on, that one can be half the screen's (ScreenRate);
+//  - each pick of AUTO is one line in the log (PickLine): on a phone nothing else says which level is on, and why;
 //  - Game.autotest, Game.auto_graphics_pending, Game.settings.graphics, auto_graphics_first_pass() and
 //    finish_auto_graphics() are AutoGraphics' (game.gd's AUTO graphics block), the service AppRoot registers;
 //  - reset() is ResetLevel (Reset is a message name of Unity's own) and _process's body after the clock is Process.
@@ -16,10 +20,12 @@
 // (run_tests.gd _test_auto_graphics).
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Save;
 
 namespace WolfArena.Game.World
 {
@@ -73,6 +79,7 @@ namespace WolfArena.Game.World
         public const int PROBE_MIN = 20;
         public const int REFINE_MIN = 5;               // frames refine_level() needs to tell anything
         public const int AUTO_MAX = SaveTables.AUTO_MAX;   // AUTO picks LOW..HIGH, never EXTREME (2; the settings' table)
+        public const double REFRESH_EVERY = 2.0;       // s between two questions for the screen's refresh rate (Unity's own)
         /// Arena phases that start a round (Arena.Phase.PREP and FIGHT).
         public static readonly IReadOnlyList<int> ROUND_PHASES = Array.AsReadOnly(new[] { 0, 1 });
 
@@ -100,6 +107,9 @@ namespace WolfArena.Game.World
         double roundT = double.PositiveInfinity;   // s since the round began
         int phase = -1;
         double lastS;                    // Godot's _last_us: the clock at the last frame (0: none yet)
+        double refreshHz;                // the screen's refresh rate as last asked (ScreenRate) ...
+        double phoneHz, unityHz;         // ... out of these two readings, the phone's and Unity's (0: not asked yet) ...
+        double refreshT;                 // ... and s until it is asked again
         bool probing;
         double probeWait;
         int probeSkip;
@@ -151,6 +161,7 @@ namespace WolfArena.Game.World
             stepAvg = 0.0;
             blockT = 0.0;
             blockLen = BLOCK;
+            refreshT = 0.0;
             StopProbe();
         }
 
@@ -166,8 +177,29 @@ namespace WolfArena.Game.World
             double now = Time.realtimeSinceStartupAsDouble;
             double frame = lastS > 0.0 ? now - lastS : 0.0;
             lastS = now;
-            Process(frame, view != null ? view.Phase : -1, FrameCap(), Screen.currentResolution.refreshRateRatio.value);
+            Process(frame, view != null ? view.Phase : -1, FrameCap(), RefreshRate(frame));
         }
+
+        /// DisplayServer.screen_get_refresh_rate(): the screen's refresh rate for a frame of `frame` s (Hz; 0 or less, or
+        /// NaN: unknown), asked at the first frame after ResetLevel and then every REFRESH_EVERY s.
+        public double RefreshRate(double frame)
+        {
+            refreshT -= frame;
+            if (refreshT > 0.0)
+                return refreshHz;
+            refreshT = REFRESH_EVERY;
+            phoneHz = Services.TryGet<IPlatform>(out IPlatform platform) ? platform.ScreenRefreshRate : 0.0;
+            unityHz = Screen.currentResolution.refreshRateRatio.value;
+            refreshHz = ScreenRate(phoneHz, unityHz);
+            return refreshHz;
+        }
+
+        /// The screen's refresh rate out of the phone's own reading (1 or less, or NaN: it does not tell) and Unity's. The
+        /// phone's goes first: with Android's frame pacing on, Unity's can be the rate the frames are paced to. In the phone
+        /// test of 21 Dec it was about 30 on a phone that says 60 (AUTO took 33 ms a frame for on time); the cause is not
+        /// proven yet (App's FrameRateLog logs both readings). A target taken from that calls 30 FPS on time: AUTO then keeps
+        /// a level too heavy for 60, the dynamic resolution never lowers, and the phone stays at 30.
+        public static double ScreenRate(double phoneHz, double unityHz) => phoneHz > 1.0 ? phoneHz : unityHz;
 
         /// Engine.max_fps (0: no cap): Application.targetFrameRate, which Bootstrap and the settings' frame rate set. Unity's
         /// own default (-1) is the platform's rate: no cap on a desktop, 30 FPS on a phone (vSyncCount is 0 at every quality
@@ -333,13 +365,48 @@ namespace WolfArena.Game.World
             probeBusy.Add((float)(gpuMs > 0.0 ? Math.Max(cpuMs, gpuMs) : 0.0));
             if ((probeT < PROBE_TIME || probeMs.Count < PROBE_MIN) && probeT < PROBE_TIME * 3.0)
                 return;
-            float[] busy = probeBusy.ToArray();
-            Array.Sort(busy);                  // floats: any sort gives Godot's order (equal values are the same value)
-            int level = RefineLevel(Auto != null ? Auto.Graphics : 1, probeMs, busy[busy.Length / 2], TargetS * 1000.0,
-                Auto == null || Auto.AutoGraphicsFirstPass());
+            double busyMs = Median(probeBusy);
+            int was = Auto != null ? Auto.Graphics : 1;
+            int level = RefineLevel(was, probeMs, busyMs, TargetS * 1000.0, Auto == null || Auto.AutoGraphicsFirstPass());
             StopProbe();
-            Auto?.FinishAutoGraphics(level);
+            if (Auto == null)
+                return;
+            Debug.Log(PickLine(was, level, Median(probeMs), busyMs, TargetS * 1000.0, phoneHz, unityHz));
+            Auto.FinishAutoGraphics(level);
         }
+
+        static float[] Sorted(IReadOnlyList<float> values)
+        {
+            var s = new float[values.Count];
+            for (int i = 0; i < s.Length; i++)
+                s[i] = values[i];
+            Array.Sort(s);                     // floats: any sort gives Godot's order (equal values are the same value)
+            return s;
+        }
+
+        static double Median(IReadOnlyList<float> values) => Sorted(values)[values.Count / 2];
+
+        /// The log's line for AUTO's answer, everything RefineLevel went by but the slow tenth of the frames: "WolfArena:
+        /// AUTO graphics picked MEDIUM (measured at HIGH): median frame 33.3 ms, busy 12.1 ms, target 16.7 ms, screen
+        /// 60.00 Hz (Android), 30.00 Hz (Unity)" (busy "unknown" where the driver does not tell).
+        public static string PickLine(int measuredAt, int picked, double frameMs, double busyMs, double targetMs, double phoneHz,
+            double unityHz)
+        {
+            return "WolfArena: AUTO graphics picked " + LevelName(picked) + " (measured at " + LevelName(measuredAt)
+                + "): median frame " + Ms(frameMs) + ", busy " + (busyMs > 0.0 ? Ms(busyMs) : "unknown") + ", target "
+                + Ms(targetMs) + ", screen " + ScreenText(phoneHz, unityHz);
+        }
+
+        static string LevelName(int level) => GameState.GRAPHICS_NAMES[Clampi(level, 0, GameState.GRAPHICS_NAMES.Count - 1)];
+
+        static string Ms(double ms) => ms.ToString("0.0", CultureInfo.InvariantCulture) + " ms";
+
+        /// The screen's rate in a line of the log, as the phone says it and as Unity does: "60.00 Hz (Android), 30.00 Hz
+        /// (Unity)"; "unknown" for a reading that is not a number above 0 (also in the frame-rate line: App's FrameRateLog).
+        public static string ScreenText(double phoneHz, double unityHz) => Hz(phoneHz) + " (Android), " + Hz(unityHz) + " (Unity)";
+
+        static string Hz(double hz) =>
+            hz > 0.0 && !double.IsInfinity(hz) ? hz.ToString("0.00", CultureInfo.InvariantCulture) + " Hz" : "unknown";
 
         void StopProbe()
         {
@@ -377,10 +444,7 @@ namespace WolfArena.Game.World
             int lv = Clampi(level, 0, AUTO_MAX);
             if (frameMs.Count < REFINE_MIN || targetMs <= 0.0)
                 return lv;
-            var s = new float[frameMs.Count];
-            for (int i = 0; i < s.Length; i++)
-                s[i] = frameMs[i];
-            Array.Sort(s);                     // (floats: as Godot's PackedFloat32Array.sort())
+            float[] s = Sorted(frameMs);       // (as Godot's PackedFloat32Array.sort())
             double median = s[s.Length / 2];
             double p90 = s[Math.Min((int)(s.Length * 0.9), s.Length - 1)];
             if (median > targetMs * 1.6)

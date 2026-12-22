@@ -272,7 +272,8 @@ namespace WolfArena.EditorTools
             return has ? defines : Added(defines, BuildInfo.LiveWritesDefine);
         }
 
-        static string[] Added(string[] defines, string define)
+        /// <summary>The build's scripting defines (`defines` may be null) with `define` after them.</summary>
+        internal static string[] Added(string[] defines, string define)
         {
             if (defines == null || defines.Length == 0)
                 return new[] { define };

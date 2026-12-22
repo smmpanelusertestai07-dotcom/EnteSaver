@@ -58,9 +58,11 @@
 //   SHOT     another's: remote_fighter.gd remote_shot (its model's kick, the tracer from the muzzle to where the room's
 //            bullet stopped, the impact and its sound on the map or a wall, the whiz past the player's head, the muzzle
 //            flash, the shot's sound there at 2 dB heard to 120 m, on_gunshot's reveal and shot mark for an enemy);
-//            yours: fighter.gd perform_shot's drawing (the tracer, the spark on a fighter, the shield's hit on a wall,
-//            the impact on the map, the flash, the sound at -1 dB) and MatchControls.OwnShot (the recoil kept, the
-//            HUD's noise clock); the fists: _melee's swish and hit
+//            yours: fighter.gd perform_shot's drawing (the tracer, the spark on a fighter with the player's red splash,
+//            a head's in yellow (its HITs come just before it), the shield's hit on a wall, the impact on the map, the
+//            flash, the sound at -1 dB) and MatchControls.OwnShot (the recoil kept, the HUD's noise clock); the fists:
+//            _melee's spark, swish and hit. A shotgun's other pellets, which the SHOT does not tell, are drawn in this
+//            phone's own cone round the aim (OtherPellets): a picture, the hits stay the HITs'
 //   HIT      yours: hit_landed for the hit marker, the numbers and the kill's confirmation (MatchControls.TellHit: a
 //            shot's head part and body part, the kill with the last), the model's flinch (remote_fighter.gd
 //            take_damage); a wall's hit is the shield's own
@@ -71,7 +73,7 @@
 //            out banner at the round's end the player won, arena.gd _end_round, whichever of the two the room's word
 //            brings last), Effects.eliminated, ELIMINATED BY (the 1 vs 1)
 //   REVIVED  the feed's REVIVED (team_arena.gd _apply_revive)
-//   FRAG     fighter.gd's throw sound where it left the hand
+//   FRAG     fighter.gd's throw sound where it left the hand; its first bounce is heard off its way (OnlineFragSounds)
 //   BOOM     grenade.gd _explode (0.25 m up: Effects.explosion, the explosion's sound at 4 dB heard to 140 m)
 //   WALL*    shield_wall.gd's wall (ShieldWall, its boxes in the map's MotionWorld): up, worn to the room's HP (its
 //            flash; at 0 it breaks), down; a new round's or an expired one goes quietly
@@ -86,6 +88,10 @@
 // its result, with what was played so far), then the app's screens leave (NetarenaHooks: OnlineMatch.Leave, the lobby).
 // Godot's pause menu hides the match's HUD while it is open (_hide_match_hud): the app's OnlineScreens gives flow's
 // PauseMenu this view's Hud (PauseMenu.MatchHud), hidden and shown again through PauseMenu.HudShown / ShowHud.
+// THE SET-UP (arena.gd _ready, which team_arena_net.gd keeps): ArenaSetup, the offline match's own step, on the match's
+// map as the view is bound the first time: the lobby's music out, the hall's sound in, the graphics level (now and on
+// Game.settings_changed), the frame-rate governor, the minimap's picture; undone as the match's view goes. A match without
+// a Map (tests) has none.
 // THE TEAM LAYER, SPECTATING AND THE ROSTER'S MARKS: OnlineTeamView.cs (this class's other half: ITeamArenaView).
 // WATCHED_PLAYER_ID (arena.gd, for the HUD's ADD FRIEND while the 1 vs 1's player spectates): the account id behind the
 // opponent watched, through PlayerIdOf; the room never says whose account plays a slot (ROSTER: names and outfits only),
@@ -96,8 +102,7 @@
 // THE VICTORY (arena.gd / team_arena.gd _conclude): the match won (a forfeit too) sets VictoryCam, a team's only with the
 // player up (alive, not knocked): OnlineFighters plays the player's model's victory pose (play_victory), and the scene's
 // camera holds its turn (player.gd victory_cam: the view stays as it was).
-// Not here: the minimap's picture (null: the HUD draws without it), the camera's shake on a blast (PlayerCamera has none
-// yet).
+// Not here: the camera's shake on a blast (PlayerCamera has none yet).
 // Allocates nothing per frame: the fighters, the walls and the texts change only when the room's word does.
 using System;
 using System.Collections.Generic;
@@ -109,12 +114,13 @@ using WolfArena.Game.World;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
 using WolfArena.Server;
+using Weapons = WolfArena.Core.Rules.Combat.Weapons;
 
 namespace WolfArena.Game.Online
 {
     /// The online match for the HUD, the pause menu and the effects (see the file's head).
     [DefaultExecutionOrder(10)]
-    public sealed partial class OnlineArenaView : MonoBehaviour, IArenaView
+    public sealed partial class OnlineArenaView : MonoBehaviour, IArenaView, ILastRound
     {
         /// team_arena.gd ENEMY_TEAM_NAME: the other side in a team match's results.
         public const string ENEMY_TEAM_NAME = "ORANGE TEAM";
@@ -130,6 +136,14 @@ namespace WolfArena.Game.Online
         /// arena.gd's shot reveal and footstep reveal, seconds (on_gunshot, on_footstep).
         public const float SHOT_REVEAL_S = 2.5f;
         public const float STEP_REVEAL_S = 1.0f;
+
+        /// How far under a head's middle its hit zone reaches (fighter.gd's sphere and the neck), metres (MarkIsHead).
+        const float HEAD_MARK_M = 0.2f;
+        /// A fighter's body round its axis for the pellets only this phone draws (OtherPellets), metres, looked at in
+        /// BODY_STEPS places from the feet to the head.
+        const float BODY_M = 0.3f;
+        const int BODY_STEPS = 6;
+        readonly Pcg32 pelletRng = new Pcg32();
 
         const int Ids = 256;
         const int UnseenCount = 8;
@@ -172,6 +186,8 @@ namespace WolfArena.Game.Online
         MotionWorld wallWorld;
         bool noWallWorld;
         ZoneWall zoneWall;
+        ArenaSetup setup;               // the match's set-up (SetUp), the offline match's own
+        readonly OnlineFragSounds fragSounds = new OnlineFragSounds();      // grenade.gd's first bounce, heard
 
         // the room's view the handlers are on
         MatchView bound;
@@ -227,6 +243,8 @@ namespace WolfArena.Game.Online
         bool wasOver;
         double matchTimeDone;
         int shots, shotHits, headshots;
+        long headTick = -1, bodyTick = -1;      // the ticks of your last HITs on a head and on a body (MarkIsHead)
+        int hitSlot;                            // whose
         readonly int[] knocksOf = new int[Ids];
         readonly int[] revivesOf = new int[Ids];
         double taken;
@@ -281,6 +299,8 @@ namespace WolfArena.Game.Online
                 ((OnlineFighterView)fighters[i]).Refresh();
             StepTeam(delta);
             MatchView v = View;
+            if (v != null)
+                fragSounds.Step(v.Others);
             if (v != null && v.HasRound)
             {
                 double tick = RoomTick();
@@ -291,9 +311,21 @@ namespace WolfArena.Game.Online
             PauseRule();
         }
 
+        // arena.gd _ready's set-up, once, as soon as the match has its map: before the room's first word (the search over,
+        // the seat not yet taken), as Godot's scene sets itself up as it opens; a match that connects again keeps it. The
+        // outfits' glow and the outlines are OnlineFighters', on the same settings.
+        void SetUp()
+        {
+            if (setup != null || Map == null)
+                return;
+            setup = new ArenaSetup(this, Map, () => Hud?.ReloadLayout());
+            setup.Begin();
+        }
+
         /// The handlers on the session's view (a new client: moved over), its fighters and its round as they stand.
         public void Bind()
         {
+            SetUp();
             MatchView v = View;
             if (ReferenceEquals(v, bound))
                 return;
@@ -381,6 +413,8 @@ namespace WolfArena.Game.Online
             if (bound != null)
                 Unsubscribe(bound);
             bound = null;
+            setup?.Leave();
+            setup = null;
             zoneWall?.Dispose();
             zoneWall = null;
         }
@@ -994,16 +1028,20 @@ namespace WolfArena.Game.Online
             shots++;
             if (e.What == ShotWhat.Fighter)
                 shotHits++;
-            Controls?.OwnShot(e.Weapon, AppSeconds());
             OnlineFighterView me = player ?? FighterAt(View != null ? View.Slot : -1);
+            me?.Refresh();
+            Vector3 aim = me != null ? me.AimForward : Vector3.forward;     // (before this shot's own kick)
+            double spread = Controls != null ? Controls.CurrentSpread() : 0.0;
+            Controls?.OwnShot(e.Weapon, AppSeconds());
             if (me == null)
                 return;
             me.Refresh();
             Vector3 feet = me.Position;
+            bool head = e.What == ShotWhat.Fighter && MarkIsHead(e.Tick, end);
             if (d.Melee)
             {
                 if (e.What == ShotWhat.Fighter)
-                    Effects.HitSpark(this, end, (me.HeadPosition - end).normalized, false);
+                    Effects.HitSpark(this, end, (me.HeadPosition - end).normalized, head, true);
                 PlayAt("punch_swish", feet, -8.0, UnityEngine.Random.Range(0.95f, 1.08f));
                 if (e.What == ShotWhat.Fighter)
                     PlayAt("punch_hit", end, -4.0, UnityEngine.Random.Range(0.95f, 1.05f));
@@ -1015,7 +1053,7 @@ namespace WolfArena.Game.Online
             switch (e.What)
             {
                 case ShotWhat.Fighter:
-                    Effects.HitSpark(this, end, back, false);
+                    Effects.HitSpark(this, end, back, head, true);
                     break;
                 case ShotWhat.Wall:
                     Effects.ShieldHit(this, end, back);
@@ -1026,8 +1064,99 @@ namespace WolfArena.Game.Online
                     Effects.ImpactSound(this, end, col);
                     break;
             }
+            if (d.Pellets > 1)
+                OtherPellets(in e, d, me, muzzle, aim, spread);
             Effects.MuzzleFlash(this, muzzle, me.AimForward, d.Pellets > 1);
             Play(d.Sound, -1.0, d.Pitch * UnityEngine.Random.Range(0.96f, 1.04f));
+        }
+
+        // perform_shot's other pellets: a SHOT tells the first one's end alone, so your shotgun's others are drawn where
+        // this phone's own cone round your aim lands them (every third's tracer, each one's mark). A picture only: whom they
+        // hit and for how much is the room's (HIT). A fighter this shot's HITs name stops those that pass through it.
+        void OtherPellets(in MatchShot e, OnlineGun d, OnlineFighterView me, Vector3 muzzle, Vector3 aim, double spread)
+        {
+            // (the shot's start: on the view's line, level with the eye, as the room's aimRig has it: what stands between
+            // the camera and the player stops nothing)
+            Camera view = Controls != null ? Controls.ViewCamera : null;
+            Vector3 eye = me.Position + Vector3.up * me.EyeHeight;
+            if (view != null)
+            {
+                Vector3 cam = view.transform.position;
+                eye = cam + aim * Mathf.Max(Vector3.Dot(eye - cam, aim), 0f);
+            }
+            OnlineFighterView f = headTick == e.Tick || bodyTick == e.Tick ? FighterAt(hitSlot) : null;
+            GVec3 cone = GodotSpace.ToGodot(aim);
+            float reach = (float)(Weapons.Def(d.Id).Range * 1.6);
+            for (int i = 1; i < d.Pellets; i++)
+            {
+                Vector3 dir = GodotSpace.ToUnity(Weapons.SpreadDir(cone, spread, pelletRng));
+                bool met = Physics.Raycast(eye, dir, out RaycastHit at, reach, Layers.CamMask, QueryTriggerInteraction.Ignore);
+                Vector3 end = met ? at.point : eye + dir * reach;
+                Vector3 toEnd = end - muzzle;
+                float md = toEnd.magnitude;
+                // (cover between the gun and that point stops the shot)
+                if (met && md > 0.3f && Physics.Raycast(muzzle, toEnd / md, out RaycastHit cover, md - 0.12f, Layers.CamMask,
+                    QueryTriggerInteraction.Ignore) && cover.collider != at.collider)
+                {
+                    at = cover;
+                    end = cover.point;
+                }
+                bool head = false;
+                bool body = f != null && OnBody(f, muzzle, ref end, out head);
+                if (i % 3 == 0)
+                    Effects.Tracer(this, muzzle, end);
+                if (body)
+                    Effects.HitSpark(this, end, -dir, head && headTick == e.Tick, true);
+                else if (met && at.collider.GetComponentInParent<ShieldWall>() != null)
+                    Effects.ShieldHit(this, end, at.normal);
+                else if (met)
+                    Effects.Impact(this, end, at.normal);
+            }
+        }
+
+        // Whether the line from `from` to `end` meets fighter `f` as it is drawn (BODY_M round its axis, feet to head; the
+        // head HEAD_MARK_M round its middle): then `end` is where, and `head` whether at the head.
+        static bool OnBody(OnlineFighterView f, Vector3 from, ref Vector3 end, out bool head)
+        {
+            head = false;
+            Vector3 line = end - from;
+            float len = line.magnitude;
+            if (len < 0.01f)
+                return false;
+            line /= len;
+            Vector3 top = f.HeadPosition, foot = f.FeetMiddle;
+            float best = float.PositiveInfinity;
+            Vector3 at = end;
+            for (int k = BODY_STEPS; k >= 0; k--)
+            {
+                Vector3 p = Vector3.LerpUnclamped(foot, top, (float)k / BODY_STEPS);
+                float along = Vector3.Dot(p - from, line);
+                if (along <= 0f || along > len)
+                    continue;                // (behind the gun, or behind what the pellet met)
+                float off = Vector3.Distance(from + line * along, p);
+                if (off >= best || off > (k == BODY_STEPS ? HEAD_MARK_M : BODY_M))
+                    continue;
+                best = off;
+                at = from + line * Mathf.Max(along - HEAD_MARK_M, 0f);
+                head = k == BODY_STEPS;
+            }
+            if (float.IsPositiveInfinity(best))
+                return false;
+            end = at;
+            return true;
+        }
+
+        // hit_spark's zone == "head" for the point your shot met a fighter at: the SHOT says only that it met one, its HITs
+        // are told just before it, on the same tick, the head's part and the body's apart (a hit that took nothing has
+        // none: a body's mark). A shell with both: by the height its first pellet, the one the SHOT tells, came in at.
+        bool MarkIsHead(uint tick, Vector3 end)
+        {
+            if (headTick != tick)
+                return false;
+            if (bodyTick != tick)
+                return true;
+            OnlineFighterView f = FighterAt(hitSlot);
+            return f != null && end.y >= f.HeadPosition.y - HEAD_MARK_M;
         }
 
         // fighter.gd _near_miss / whiz_point: a shot whose line passes the player's head 0.25 .. 1.5 m away, 2 m or more
@@ -1100,7 +1229,13 @@ namespace WolfArena.Game.Online
             if (e.Wall)
                 return;                      // (a wall's: the shield's own flash, from its WALL_HP)
             if (e.Headshot)
+            {
                 headshots++;
+                headTick = e.Tick;
+            }
+            else
+                bodyTick = e.Tick;
+            hitSlot = e.Victim;
             OnlineFighterView f = FighterAt(e.Victim);
             if (f == null)
                 return;
@@ -1124,6 +1259,10 @@ namespace WolfArena.Game.Online
             }
             if (e.From != MatchProtocol.None)
                 takenFrom[e.From] += e.Damage;
+            // fighter.gd take_damage's flinch: still up after it (YOUR STATE came with it; a knocked one's has none)
+            MatchView v = View;
+            if (e.Damage > 0.0 && v != null && v.HasMe && v.Me.Alive && !v.Me.Knocked)
+                me?.Model?.PlayHit();
             OnlineFighterView by = FighterAt(e.From);
             Vector3 from;
             if (by != null && by.Shown && e.Cause != HurtCause.Frag)
@@ -1971,8 +2110,8 @@ namespace WolfArena.Game.Online
         public string MapName => Map != null ? Map.MapName : "";
         public Rect MapRect => Map != null ? Map.MapRect : default;
 
-        /// The minimap's picture: not drawn here yet (the HUD draws without it).
-        public Texture MinimapTexture => null;
+        /// minimap_texture: the floor plan's picture (ArenaSetup); null until it is drawn (and without graphics).
+        public Texture MinimapTexture => setup?.Minimap;
 
         public IReadOnlyList<Rect> Obstacles => Map != null ? Map.Obstacles : (IReadOnlyList<Rect>)Array.Empty<Rect>();
 

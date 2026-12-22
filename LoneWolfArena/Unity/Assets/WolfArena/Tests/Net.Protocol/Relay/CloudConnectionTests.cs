@@ -510,8 +510,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
 
         /// A dev or test build (ServerConfig.LiveWrites off: its server answers no hello) never opens a link to the live
         /// relay: not after HELLO_WAIT_MS, not on any try after, not with a hello answered either. Each try is a link
-        /// that could not open (offline, the lobby's NO INTERNET line, the next try after retry_delay), and the log says
-        /// why once.
+        /// that could not open (offline, the next try after retry_delay), the lobby says that online is off in this build,
+        /// and the log says why once.
         [Test]
         public void ADevBuildNeverOpensTheLiveRelay()
         {
@@ -525,7 +525,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             Assert.That(r.Ws.Url, Is.Null);
             Assert.That(r.C.Status, Is.EqualTo("offline"));
             Assert.That(r.C.RelayRefused, Is.EqualTo(""));
-            Assert.That(r.C.OfflineLine(), Is.EqualTo("NO INTERNET: RETRYING... TRAINING STILL WORKS"), "(OWNER CHANGE 15 Dec: Godot's says OR TAP PLAY WITHOUT INTERNET)");
+            Assert.That(r.C.OfflineLine(), Is.EqualTo("ONLINE IS OFF IN THIS TEST BUILD: TRAINING STILL WORKS."), "the reason: this build, not the network");
             Assert.That(r.C.RetryT, Is.EqualTo(Cloud.RETRY_MIN_S), "as a link that could not open: retry_delay");
             for (int k = 0; k < 1200; k++)
                 r.Frame(0.5);                         // 10 minutes of the lobby
@@ -540,7 +540,39 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
             Assert.That(r.C.SentConnect, Is.False, "no CONNECT: no login");
             Assert.That(r.Log.Starting("[LoneWolf] relay: live writes off in this build").Count, Is.EqualTo(1), "said once");
-            Assert.That(r.Log.Lines.Count, Is.EqualTo(1), string.Join("\n", r.Log.Lines));
+            Assert.That(r.Log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] relay: live writes off in this build: no login to the live relay (" + Cloud.RELAY_URL
+                + "), so online play stays off; only a test relay is opened (LW_MQTT_URL, which an APK never reads)" }), "the whole log");
+        }
+
+        /// The port's own line, LiveRelayGate.TEST_BUILD_LINE: a build its gate keeps offline says it whatever it is doing
+        /// (its key being made, the wait for the server's hello, after a try), in the ONLINE window and in the room list. A
+        /// build with live writes on, a test relay and a Cloud without the gate never say it: Godot's lines.
+        [Test]
+        public void OnlyABuildItsGateKeepsOfflineSaysThatOnlineIsOff()
+        {
+            const string LINE = "ONLINE IS OFF IN THIS TEST BUILD: TRAINING STILL WORKS.";
+            Cloud shut = new RelayRig(1, liveWrites: false).C, open = new RelayRig(1, liveWrites: true).C, none = new RelayRig(1).C;
+            void Each(Action<string> check)
+            {
+                foreach (string status in new[] { "", "preparing", "connecting", "offline" })
+                    foreach (string refused in new[] { "", "full", "closed", "blocked", "hello", "refused" })
+                    {
+                        foreach (Cloud c in new[] { shut, open, none })
+                        {
+                            c.Status = status;
+                            c.RelayRefused = refused;
+                        }
+                        check(status + "|" + refused);
+                    }
+            }
+            Each(what =>
+            {
+                Assert.That(shut.OfflineLine(), Is.EqualTo(LINE), what);
+                Assert.That(none.OfflineLine(), Does.Not.Contain("TEST BUILD"), what);
+                Assert.That(open.OfflineLine(), Is.EqualTo(none.OfflineLine()), "live writes on: Godot's line: " + what);
+            });
+            Environment.SetEnvironmentVariable("LW_MQTT_URL", "ws://127.0.0.1:47821");
+            Each(what => Assert.That(shut.OfflineLine(), Is.EqualTo(none.OfflineLine()), "a test relay is opened: Godot's line: " + what));
         }
 
         /// The same gate in a build with live writes on (the switch-over's release) lets Godot's login through.

@@ -228,6 +228,7 @@ namespace WolfArena.UI
             var convM = new UiPanel { name = "ChatConv" };
             convM.Panel = new StyleBoxEmpty { ContentMarginLeft = 12f, ContentMarginRight = 12f, ContentMarginTop = 8f, ContentMarginBottom = 8f };
             UiLayout.SetSizeFlagsHorizontal(convM, UiLayout.SIZE_EXPAND_FILL);
+            convM.style.flexBasis = 0f;         // WrapsInItsShare (LobbyWallets): the room right of the friends
             body.AddChild(convM);
             var conv = SocialKit.VBox(8);
             convM.AddChild(conv);
@@ -237,6 +238,7 @@ namespace WolfArena.UI
                 22, UiKit.TEXT, "heavy"));
             nameL.name = "ChatWith";
             UiLayout.SetSizeFlagsHorizontal(nameL, UiLayout.SIZE_EXPAND_FILL);
+            nameL.style.flexBasis = 0f;         // (an ellipsis label's minimum width is 0 in Godot: a wide name is cut, REPORT stays)
             head.AddChild(nameL);
             status = UiKit.Label("", 16, UiKit.TEXT_DIM, "bold");
             status.name = "ChatStatus";
@@ -529,6 +531,7 @@ namespace WolfArena.UI
                 row.AddChild(gap);
                 var nm = UiKit.Ellipsis(UiKit.Label(GV.Str(m.Get("name", "PLAYER")), 16, GV.Truthy(m.Get("me", false)) ? UiKit.ACCENT : UiKit.TEXT, "bold"));
                 UiLayout.SetSizeFlagsHorizontal(nm, UiLayout.SIZE_EXPAND_FILL);
+                nm.style.flexBasis = 0f;        // (a wide name is cut, as ChatWith)
                 nm.style.unityTextAlign = TextAnchor.MiddleLeft;
                 row.AddChild(nm);
                 if (GV.Truthy(m.Get("leader", false)))
@@ -677,7 +680,10 @@ namespace WolfArena.UI
             p.Panel = UiKit.Box(UiKit.BUBBLE, 0, 1, new Color(1f, 1f, 1f, 0.22f), 12f);
             var l = UiKit.Label(text, 18, UiKit.TEXT, "semi");
             l.style.whiteSpace = WhiteSpace.Normal;
-            UiLayout.SetCustomMinimumSize(l, new Vector2(Mathf.Min(UiKit.StringWidth("semi", text, 18) + 4f, 330f), 0f));
+            const float MOST = 330f;
+            UiLayout.SetCustomMinimumSize(l, new Vector2(Mathf.Min(UiKit.StringWidth("semi", text, 18) + 4f, MOST), 0f));
+            l.style.maxWidth = MOST;            // (a SHRINK panel is its minimum size in Godot: a long text wraps at 330 px. Never
+                                                //  the width measured here: Hindi and emojis count 0 in it until they are drawn)
             p.AddChild(l);
             col.AddChild(p);
             return row;

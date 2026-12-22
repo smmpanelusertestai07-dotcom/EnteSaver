@@ -115,6 +115,26 @@ namespace WolfArena.UI.Tests
             Assert.That(Text("CoinsCheckNote"), Is.EqualTo(CoinsTexts.PAY_NOTE));
         }
 
+        /// <summary>A row of packs is as wide as the page, its cards equal (GridContainer's expanding columns).</summary>
+        [Test]
+        public void ThePacksShareThePagesWidth()
+        {
+            using var window = new GodotWindow(fonts);
+            window.Show(host);
+            CoinsPage.Open(host);
+            window.LayOut();
+            var grid = Find<UiGrid>("CoinsPacks");
+            Assert.That(grid.childCount, Is.EqualTo(4), "the built-in packs");
+            Assert.That(grid.layout.width, Is.GreaterThan(1200f), "at 1280 x 720 (Godot's 1220)");
+            float card = (grid.layout.width - 3f * 12f) / 4f;
+            for (int i = 0; i < 4; i++)
+            {
+                Assert.That(grid[i].layout.x, Is.EqualTo(i * (card + 12f)).Within(1f), grid[i].name);
+                Assert.That(grid[i].layout.width, Is.EqualTo(card).Within(1f), grid[i].name);
+                Assert.That(grid[i].layout.height, Is.EqualTo(236f), grid[i].name);
+            }
+        }
+
         [Test]
         public void TheDiamondsSideShowsHowToWinThem()
         {
@@ -186,6 +206,31 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<UiButton>("UpdateGo"), Is.Null);
             Find<UiButton>("UpdateLater").EmitPressed();
             Assert.That(frame.Modal, Is.Null);
+        }
+
+        /// <summary>The two popups' texts wrap right of their icon, as wide as Godot's, and a closed page's strip wraps the
+        /// server's longest text: no line runs out of its plate.</summary>
+        [Test]
+        public void TheClosedAndUpdateTextsWrapInsideTheirPlates()
+        {
+            using var window = new GodotWindow(fonts);
+            window.Show(host);
+            ((GDict)api.Cfg["features"])["buy"] = false;
+            CoinsPage.ClosedNotice(frame, "buy");
+            window.LayOut();
+            Assert.That(Find<Label>("NoticeText").layout.width, Is.EqualTo(554f).Within(1f), "in the 680 px popup");
+            CoinsPage.UpdatePanel(frame);
+            window.LayOut();
+            foreach (string text in new[] { "UpdateText", "UpdateOffline" })
+                Assert.That(Find<Label>(text).layout.width, Is.EqualTo(576f).Within(1f), text + " in the 720 px popup");
+            api.Cfg["maintenance"] = new System.Text.StringBuilder().Insert(0, "THE SERVER IS BEING MOVED. ", 6).ToString(0, (int)ServerApi.CFG_TEXT_MAX);
+            CoinsPage.Open(host);
+            window.LayOut();
+            var strip = Find<VisualElement>("CoinsClosed");
+            var why = strip.Q<Label>("ClosedWhy");
+            Assert.That(strip.worldBound.xMax, Is.LessThanOrEqualTo(window.Root.worldBound.xMax));
+            Assert.That(why.worldBound.xMax, Is.LessThanOrEqualTo(strip.worldBound.xMax - 13f), "inside the strip");
+            Assert.That(why.layout.height, Is.GreaterThan(1.8f * why.resolvedStyle.fontSize), "on two lines");
         }
 
         [Test]

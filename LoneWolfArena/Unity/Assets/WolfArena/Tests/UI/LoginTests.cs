@@ -633,6 +633,29 @@ namespace WolfArena.UI.Tests
             Assert.That(audio.Played, Is.Empty, "no sound");
         }
 
+        /// <summary>The consent line reads as one sentence: its words keep the space at their end, so a link starts a space
+        /// after the word before it (Godot's Label is as wide as its whole text, spaces included).</summary>
+        [Test]
+        public void TheConsentLineKeepsTheSpaceBeforeEachLink()
+        {
+            using var window = new GodotWindow(fonts);
+            var consent = window.Show(Make(CanvasOf("1280x720"))).Q("Consent");
+            string line = "";
+            foreach (VisualElement part in consent.Children())
+                line += ((TextElement)part).text;
+            Assert.That(line, Is.EqualTo("By playing you accept the Terms of Use and the Privacy Notice"));
+            Assert.That(consent.childCount, Is.EqualTo(4));
+            float space = UiKit.StringWidth("semi", " ", 18);
+            Assert.That(space, Is.GreaterThan(3f));
+            for (int i = 0; i < 4; i += 2)
+            {
+                var words = (Label)consent[i];
+                float upToTheSpace = UiKit.StringWidth("semi", words.text.Substring(0, words.text.Length - 1), 18);
+                Assert.That(words.layout.width, Is.EqualTo(upToTheSpace + space).Within(1f), words.text);
+                Assert.That(consent[i + 1].layout.xMin, Is.EqualTo(words.layout.xMax).Within(0.6f), "the link right after it");
+            }
+        }
+
         /// <summary>
         /// The golden screen with PLAY AS GUEST's glyph and caption where the port puts them. _guest_button centres
         /// the glyph and the caption as one from the caption's width, and each engine measures that in its own text

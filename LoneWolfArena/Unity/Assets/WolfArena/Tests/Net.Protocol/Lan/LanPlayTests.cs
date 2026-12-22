@@ -716,6 +716,120 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(guestFailed, Is.Empty);
         }
 
+        /// HOST on the host, JOIN on the guest with the right code: the host's player is asked, the guest waits. Gives the
+        /// host's end of the guest's connection.
+        FakeTcp Asked()
+        {
+            TwoPhones();
+            Assert.That(host.Host(), Is.True);
+            Assert.That(guest.Seek(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId), 3.0), Is.True, "the host was found");
+            Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
+            Assert.That(guest.RefusedBy, Is.EqualTo(""));
+            Assert.That(Until(() => host.Asking != null && guest.WaitingAccept, 5.0), Is.True, "the host's player is asked");
+            return (FakeTcp)host.Asking.Tcp;
+        }
+
+        [Test]
+        public void AHostThatStopsWhileAGuestAsksTellsItSo()
+        {
+            // (stop: CANCEL, or the page closed, with the ACCEPT prompt on it)
+            FakeTcp theirs = Asked();
+            host.Stop();
+            Assert.That(host.Asking, Is.Null);
+            Assert.That(host.LastAsk.Get("why"), Is.EqualTo("busy"));
+            Assert.That(theirs.GetStatus(), Is.EqualTo(TcpStatus.None), "its connection is closed");
+            Run(0.1, guest);
+            Assert.That(guestFailed, Is.EqualTo(new[] { "busy" }), "the guest is told at once, not left waiting");
+            Assert.That(guest.RefusedBy, Is.EqualTo("NORTH WOLF"));
+            Assert.That(guest.Tcp, Is.Null);
+            // (and a new JOIN starts with no name of who refused the last one)
+            Assert.That(host.Host(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId) && GV.Str(((GDict)guest.Hosts[host.Cloud.MyId])["nonce"]) == host.Nonce, 3.0), Is.True);
+            Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
+            Assert.That(guest.RefusedBy, Is.EqualTo(""));
+        }
+
+        [Test]
+        public void AGuestBlockedWhileItAsksIsNotLetIn()
+        {
+            Asked();
+            hostGame.Block(guest.Cloud.MyId, "SOUTH WOLF");
+            host.AnswerGuest(true);
+            Assert.That(host.Asking, Is.Null);
+            Assert.That(host.Cloud.Room, Is.EqualTo(""), "no match with a player blocked meanwhile");
+            Assert.That(host.Tcp, Is.Null);
+            Run(0.1);
+            Assert.That(guestFailed, Is.EqualTo(new[] { "busy" }));
+        }
+
+        [Test]
+        public void AGuestThatKeepsTalkingBeforeItIsLetInIsRefused()
+        {
+            // (a guest says nothing until it is let in: no more than one message's bytes are kept for it)
+            FakeTcp theirs = Asked();
+            var bytes = new byte[Cloud.MAX_MESSAGE + 2];
+            ((FakeTcp)guest.Tcp).Write(bytes);
+            Run(0.1, host);
+            Assert.That(host.Asking, Is.Not.Null, "one message's bytes are kept");
+            Assert.That(host.Asking.Rx.Length, Is.EqualTo(bytes.Length));
+            ((FakeTcp)guest.Tcp).Write(new byte[1]);
+            Frame(host);
+            Assert.That(host.Asking, Is.Null, "one byte more ends the ask");
+            Assert.That(host.LastAsk.Get("why"), Is.EqualTo("busy"));
+            Assert.That(theirs.GetStatus(), Is.EqualTo(TcpStatus.None));
+            Assert.That(host.Cloud.Room, Is.EqualTo(""));
+        }
+
+        [Test]
+        public void WhatAGuestSaidWhileItWaitedIsReadOnceItIsLetIn()
+        {
+            Asked();
+            // (its first room message, on the connection before the host's player answers)
+            ((FakeTcp)guest.Tcp).Write(Lan.Frame(guest.Cloud.RoomPacket(new GDict { ["k"] = "join", ["wv"] = 2L })));
+            Frame(host);
+            Assert.That(host.Asking.Rx, Is.Not.Empty, "it waits with the ask");
+            Assert.That(hostStarted, Is.Empty);
+            host.AnswerGuest(true);
+            host.PollTcp();
+            Assert.That(hostStarted, Is.EqualTo(new[] { true }), "read as the match room's first message");
+        }
+
+        [Test]
+        public void ARefusedGuestsBytesAreReadBeforeItsConnectionCloses()
+        {
+            // (_poll_server and _end_ask: unread bytes would make the close a reset, and the answer may never arrive)
+            FakeTcp theirs = Asked();
+            ((FakeTcp)guest.Tcp).Write(new byte[10]);
+            host.AnswerGuest(false);                       // (in the same frame, before the host's Lan read them)
+            Assert.That(theirs.UnreadAtClose, Is.EqualTo(0), "NO");
+            Run(0.1, guest);
+            Assert.That(guestFailed, Is.EqualTo(new[] { "declined" }));
+
+            var third = (FakeTcp)new FakeLanNet(net, "192.168.1.30").NewTcp();
+            Assert.That(third.ConnectToHost(HostIp, (int)Lan.GAME_PORT), Is.EqualTo(0));
+            third.Poll();
+            third.Write(Framed(new GDict { ["t"] = "pair" }));
+            third.Write(new byte[3 * Cloud.MAX_MESSAGE]);
+            FakeTcp its = third.Other;
+            Frame(host);
+            Assert.That(its.UnreadAtClose, Is.EqualTo(0), "a pairing message that is refused");
+            Assert.That(third.GetData(third.GetAvailableBytes()), Is.EqualTo(Framed(new GDict { ["t"] = "no", ["why"] = "bad" })));
+        }
+
+        [Test]
+        public void AHostsPlainAnswerInAMatchChangesNothing()
+        {
+            TwoPhones();
+            Paired();
+            foreach (string said in new[] { "{\"t\":\"no\",\"why\":\"busy\"}", "{\"t\":\"wait\"}", "{\"t\":\"ok\"}" })
+                ((FakeTcp)host.Tcp).Write(Lan.Frame(GStr.Utf8(said)));
+            Run(0.5);
+            Assert.That(guest.Cloud.InSession && host.Cloud.InSession, Is.True, "the match goes on");
+            Assert.That(guestFailed, Is.Empty);
+            Assert.That(guest.WaitingAccept, Is.False);
+        }
+
         [Test]
         public void APhoneThatTakesNothingNeverHoldsThisOneAndTheMatchEndsAsConnectionLost()
         {
@@ -744,6 +858,121 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(host.OutQ, Is.Empty);
             Run(0.1, guest);
             Assert.That(guestEnded, Is.EqualTo(new[] { "left" }), "the other phone finds its connection closed");
+        }
+
+        [Test]
+        public void AFloodOfTinyMessagesWaitsInItsConnectionNotInThisPhone()
+        {
+            // (Unity only: Tools/ported_from/unity_only.txt) An other phone, let in by ACCEPT, sends messages of one byte as
+            // fast as its connection takes them. 200 messages are taken a frame; the rest stays in the connection, whose
+            // sender then waits, and never piles up in this phone's memory (each message cut from the pile a copy of it).
+            TwoPhones();
+            Paired();
+            var flood = new byte[3 * 21000];                  // (about the 64 KB a frame reads)
+            for (int i = 0; i < flood.Length; i += 3)
+                flood[i + 1] = 1;                             // (one byte long, that byte 0: no message of this game)
+            const int frames = 120;                           // (two seconds)
+            int most = 0;
+            for (int i = 0; i < frames; i++)
+            {
+                ((FakeTcp)guest.Tcp).Write(flood);
+                Frame(host);
+                most = Math.Max(most, host.Rxb.Length);
+            }
+            Assert.That(most, Is.LessThan((1 << 16) + Cloud.MAX_MESSAGE + 2), "the most that waited in this phone");
+            Assert.That(host.Rxb.Length + host.Tcp.GetAvailableBytes(), Is.EqualTo(frames * (flood.Length - 200 * 3)),
+                "200 messages taken a frame, none lost");
+            Assert.That(host.Cloud.InSession, Is.True, "the match goes on");
+            Assert.That(hostEnded, Is.Empty);
+        }
+
+        [Test]
+        public void MessagesCutAnywhereBetweenTwoReadsAllArriveInOrder()
+        {
+            TwoPhones();
+            Paired();
+            var got = new List<string>();
+            host.Cloud.EventReceived += (k, d) => got.Add(k + GodotJson.Stringify(d));
+            var theirs = (FakeTcp)guest.Tcp;
+            int round = 0;
+            // Three messages' bytes, held back by a connection that takes nothing, then given in two parts.
+            byte[] Three()
+            {
+                theirs.Takes = 0;
+                for (int i = 0; i < 3; i++)
+                    guest.Cloud.SendEvent("hit", new List<object> { "m" + GV.Str(round * 10L + i) });
+                var all = new List<byte>();
+                foreach (byte[] f in guest.OutQ)
+                    all.AddRange(f);
+                Assert.That(guest.OutQ.Count, Is.EqualTo(3));
+                guest.QueueClear();
+                theirs.Takes = int.MaxValue;
+                return all.ToArray();
+            }
+            int first = (Three().Length + 2) / 3;             // (about one message's length; these three are never given)
+            var cuts = new List<int> { 0, 1, 2, 3 };
+            for (int c = first - 6; c <= first + 8; c++)
+                cuts.Add(c);
+            foreach (int cut in cuts)
+            {
+                round++;
+                byte[] all = Three();
+                got.Clear();
+                clock.TicksUs += 500_000;                     // (well inside what a phone may say in a second)
+                theirs.Write(all[..cut]);
+                Frame(host);
+                theirs.Write(all[cut..]);
+                Frame(host);
+                string m = "hit[\"m" + GV.Str((long)round);
+                Assert.That(got, Is.EqualTo(new[] { m + "0\"]", m + "1\"]", m + "2\"]" }), "cut after " + cut + " bytes of " + all.Length);
+                Assert.That(host.Rxb, Is.SameAs(Array.Empty<byte>()));
+            }
+            Assert.That(host.Cloud.InSession, Is.True);
+        }
+
+        [Test]
+        public void AMessageIsReadOnceEvenWhenWhatHearsItThrows()
+        {
+            // (Godot's function that failed ends alone, and its caller goes on; here the frame ends with the exception)
+            TwoPhones();
+            Paired();
+            var got = new List<string>();
+            host.Cloud.EventReceived += (k, d) =>
+            {
+                got.Add(k);
+                if (k == "second")
+                    throw new InvalidOperationException("the arena's own error");
+            };
+            foreach (string k in new[] { "first", "second", "third" })
+                guest.Cloud.SendEvent(k, new List<object>());
+            Assert.Throws<InvalidOperationException>(() => host.Process(1.0 / 60.0));
+            Assert.That(host.Rxb, Is.EqualTo(((FakeTcp)guest.Tcp).Sent[^1]), "the messages read are gone, the next one waits");
+            Frame(host);
+            Assert.That(got, Is.EqualTo(new[] { "first", "second", "third" }));
+            Assert.That(host.Rxb, Is.SameAs(Array.Empty<byte>()));
+            Assert.That(host.Cloud.InSession, Is.True);
+        }
+
+        [Test]
+        public void WhatCameAfterARefusalIsNotReadAsTheNextConnections()
+        {
+            // (a listener of pair_failed that joins again at once, over a new connection: the old one's bytes went with it)
+            Asked();
+            string hostId = host.Cloud.MyId;
+            var theirs = (FakeTcp)host.Asking.Tcp;
+            ITcpPeer first = guest.Tcp;
+            guest.PairFailed += why =>
+            {
+                if (why == "declined")
+                    Assert.That(guest.Join(hostId, host.Code), Is.True);
+            };
+            theirs.Write(Framed(new GDict { ["t"] = "no", ["why"] = "declined" }));
+            theirs.Write(Framed(new GDict { ["t"] = "wait" }));      // (the host said this for the connection that is gone)
+            Frame(guest);
+            Assert.That(guestFailed, Is.EqualTo(new[] { "declined" }));
+            Assert.That(guest.Tcp, Is.Not.Null.And.Not.SameAs(first), "it joined again");
+            Assert.That(guest.WaitingAccept, Is.False, "nothing said on the old connection counts for the new one");
+            Assert.That(guest.Rxb, Is.SameAs(Array.Empty<byte>()), "nor waits for it");
         }
 
         [Test]
@@ -926,10 +1155,13 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         }
 
         /// A beacon of a host the test makes up: a beacon carries no signature, its id is the hash of the key text it
-        /// carries (all ReadBeacon checks), so any text stands in for the key.
-        static byte[] MadeUpBeacon(string name)
+        /// carries (all ReadBeacon checks, with the text's form: Cloud.KeyTextOk), so the guest's key text with one of its
+        /// lines changed stands in for the key.
+        byte[] MadeUpBeacon(string name)
         {
-            string pk = "a made-up host key: " + name;
+            string[] lines = guest.Cloud.PkPem.Split('\n');
+            lines[2] = GStr.Sha256Text("a made-up host key: " + name);      // (64 characters, all of base64's, as in every full line)
+            string pk = string.Join("\n", lines);
             return LanGolden.Bytes(new GDict
             {
                 ["lw"] = Lan.PROTOCOL, ["t"] = "host", ["id"] = GStr.Left(GStr.Sha256Text(pk), 32), ["name"] = name, ["bundle"] = "",

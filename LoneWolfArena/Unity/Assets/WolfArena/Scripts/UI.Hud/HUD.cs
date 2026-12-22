@@ -613,7 +613,7 @@ namespace WolfArena.UI.Hud
         /// an arena without last_round).
         int LastRound()
         {
-            if (arena == null || arena.Practice || !(arena is Arena a))
+            if (arena == null || arena.Practice || !(arena is ILastRound a))
                 return 0;
             return a.LastRound();
         }

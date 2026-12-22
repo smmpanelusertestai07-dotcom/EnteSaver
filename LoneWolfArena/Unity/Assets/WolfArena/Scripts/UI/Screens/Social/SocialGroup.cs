@@ -373,6 +373,7 @@ namespace WolfArena.UI
             l.name = "AskText";
             l.style.unityTextAlign = TextAnchor.MiddleLeft;
             UiLayout.SetSizeFlagsHorizontal(l, UiLayout.SIZE_EXPAND_FILL);
+            l.style.flexBasis = 0f;             // (a long text is cut, the buttons keep their place: SocialKit.Toast)
             row.AddChild(l);
             var ask = new Ask { Panel = p, Slot = slot, Left = seconds, Accept = onAccept, Decline = onDecline };
             var acc = UiKit.Button("ACCEPT", 16, "primary", new Vector2(120f, 56f));

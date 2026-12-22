@@ -12,6 +12,8 @@
 // net_rooms.gd, net_group.gd, net_chat.gd and net_match.gd read of Game); ResetForTests takes them back.
 // The usec lane: Register also registers the phone's key store for the account key (AndroidKeys.Register: on an Android
 // phone only; IdentityKeys' switch decides whether a new account uses it).
+// Register also lets an Android phone's own system make a new account's RSA key (AndroidRsa.Register: GCrypto.KeyMaker;
+// the game's own code makes it everywhere else, and when the phone's system does not).
 using System;
 using UnityEngine;
 using WolfArena.Core;
@@ -70,6 +72,7 @@ namespace WolfArena.Net
             Services.Register<INetFactory>(new NetFactory());
             NetHost.pumpAdd = pumpAdd;
             AndroidKeys.Register();                       // (the usec lane: an Android phone's key store, IIdentityKeystore)
+            AndroidRsa.Register();                        // (an Android phone's RSA key generator: a new player's ID in no time)
         }
 
         /// <summary>

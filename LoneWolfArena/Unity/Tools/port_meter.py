@@ -319,6 +319,8 @@ def main():
     gref = a.godot_ref or refs[0]
     skip = set(a.skip.split())
     maps = {r: parse_map("" if a.by_name else read_blobs(repo, r, [MAP_FILE], (".tsv",)).get(MAP_FILE, "")) for r in refs}
+    newest = next((m for m in reversed(list(maps.values())) if m), {})
+    maps = {r: m or newest for r, m in maps.items()}        # (a ref from before the map: names would call its half ones whole)
     judged = defaultdict(set)       # godot path -> the functions a map calls missing or in part: they count, callbacks too
     for m in maps.values():
         for path, rows in m.items():

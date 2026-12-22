@@ -89,7 +89,8 @@ namespace WolfArena.EditorTools
         /// and Gradle compiles them into its shared caches. Tools/build_apk.sh --release signs the finished
         /// APK with apksigner instead, and Check refuses a build while PlayerSettings hold a keystore.
         /// WA_DEVELOPMENT=1 makes a development build; WA_FAST=1 (uwrun apk &lt;worktree&gt; &lt;out.apk&gt; fast) a fast
-        /// test APK (PrepareFast). WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB) is Gradle's heap for the build. Every
+        /// test APK (PrepareFast); WA_NO_PACING=1 (uwrun apk &lt;worktree&gt; &lt;out.apk&gt; nopacing) a test APK without
+        /// Android's frame pacing (FramePacingOff). WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB) is Gradle's heap for the build. Every
         /// release build is hardened, and a test APK with WA_HARDEN=1 (ReleaseHardening: never a development build). Every
         /// build's package, version name and versionCode are stamped by ReleaseMode: the test app's, or the real game's for the
         /// one release build Tools/build_apk.sh --release makes (its keys in the slot and its version given).
@@ -117,6 +118,7 @@ namespace WolfArena.EditorTools
             var saved = goldens ? new GoldenBuild.Saved() : null;
             // (never the goldens APK: uwrun refuses that, and it is ARM64 alone already)
             var fast = !goldens && Environment.GetEnvironmentVariable("WA_FAST") == "1" ? new FastSaved() : null;
+            FramePacingOff.Saved pacing = null;
             ReleaseHardening.Saved harden = null;
             var stamp = new ReleaseMode.Saved();   // (every build's package and version: ReleaseMode, the sp-release lane)
             try
@@ -142,6 +144,8 @@ namespace WolfArena.EditorTools
                     File.Exists(ReleaseKeysFile));
                 if (ReleaseHardening.Wanted(release, Environment.GetEnvironmentVariable(ReleaseHardening.Ask)))
                     harden = new ReleaseHardening.Saved();
+                if (FramePacingOff.Wanted(Environment.GetEnvironmentVariable(FramePacingOff.Ask)))
+                    pacing = new FramePacingOff.Saved();
                 var options = new BuildPlayerOptions
                 {
                     scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
@@ -169,6 +173,11 @@ namespace WolfArena.EditorTools
                 }
                 if (fast != null)
                     what += ", " + PrepareFast(fast);
+                if (pacing != null)
+                {
+                    what += ", " + FramePacingOff.Prepare(pacing, File.Exists(ReleaseKeysFile), goldens, fast != null, plan.LiveTest);
+                    options.extraScriptingDefines = FramePacingOff.WithDefine(options.extraScriptingDefines);
+                }
                 if (harden != null)
                 {
                     what += ", " + ReleaseHardening.Prepare(harden, development, fast != null, goldens);
@@ -218,6 +227,18 @@ namespace WolfArena.EditorTools
                     try
                     {
                         RestoreFast(fast);
+                    }
+                    catch (Exception e)
+                    {
+                        // (as above)
+                        Debug.LogException(e);
+                    }
+                }
+                if (pacing != null)
+                {
+                    try
+                    {
+                        FramePacingOff.Restore(pacing);
                     }
                     catch (Exception e)
                     {

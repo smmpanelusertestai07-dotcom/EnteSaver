@@ -1465,6 +1465,7 @@ namespace WolfArena.UI
             var side = new UiBox(true);
             side.Separation = 10;
             UiLayout.SetSizeFlagsHorizontal(side, UiLayout.SIZE_EXPAND_FILL);
+            side.style.flexBasis = 0f;          // WrapsInItsShare (LobbyWallets): the room right of the picture
             side.AddChild(UiKit.Section("CUSTOM HUD"));
             foreach (var t in new[]
             {

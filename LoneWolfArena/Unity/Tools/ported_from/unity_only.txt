@@ -158,6 +158,31 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   which Login.PrivacySections' match server section shows exactly while it is on; while it is off nothing is probed or
   sent). Tests: Tests/Server/IntegritySignalsTests.cs (dotnet), Tests/UI/LoginTests.cs
   TheNoticeSaysWhatATicketAskCarriesExactlyWhileItCarriesIt.
+NEW IN UNITY, no Godot source (the phone test of 21 Dec: the login said CREATING... for about a minute): a new player's ID
+  As in the Godot game, Cloud makes a new account's RSA-2048 key on a worker thread and takes it into use once
+  DeviceRestore's first look-up for this phone's copy is over; until then the login shows CREATING... as the PLAYER ID.
+  The log says where that time went, in two lines the Godot game does not have: "[LoneWolf] player key made in <s> s by
+  <who>" (Scripts/Net.Protocol/Cloud/Cloud.Identity.cs TickIdentity, from Core.Crypto's CryptoKey.MadeHow) and
+  "[LoneWolf] restore look-up over in <s> s (keys <s> s, the server <s> s): <answer>" (Scripts/Server/
+  DeviceRestore.Run.cs LookupLine; no line for a look-up that asks nothing: the restore off, a forget owed, live writes
+  off). Neither holds an id, a key or anything of a copy; a release build keeps both out of logcat (ReleaseLog).
+  Tests (dotnet): Tests/Net.Protocol/Relay/CloudIdentityTests.cs TheLogSaysHowLongTheNewKeyTookAndNothingOfIt,
+  Tests/Server/RestoreRunTests.cs TheLogSaysHowLongTheFirstLookUpTook, RestoreUnitTests.Phones.cs Quiet.
+  An Android phone's own system makes the key: the Godot game's comes from mbedtls in C, the Unity game's own code
+  searches the primes in C# (about 1 s in the Editor's Mono, about a minute on that phone). Scripts/Core.Crypto/KeyMaker.cs
+  (IRsaKeyMaker, GCrypto.KeyMaker) is the seam: GCrypto.GenerateRsa asks the maker first and takes only a key that
+  passes the checks of its own keys (size, e 65537, the CRT numbers, d) and signs; none, a wrong one or an exception:
+  the game's own code makes it, as before. Scripts/Net/AndroidRsa.cs is the phone's: java.security.KeyPairGenerator
+  over JNI, on Cloud's worker thread attached to Java for the call; its PKCS#8 bytes are read by the codec that reads
+  the key file, and every array that held them is overwritten. NetHost.Register sets it on an Android phone alone;
+  the Editor, a desktop and dotnet have no maker. The key's kind, file, player ID, signatures and use are the same.
+  Tests: Tests/Core.Crypto/KeyMakerTests.cs (Godot's golden keys through the seam, the wrong answers),
+  CloudIdentityTests.cs AFirstRunWhoseKeyThePhonesSystemMadeIsAnAccountLikeEveryOther, Tests/Net/AndroidRsaTests.cs
+  (the Editor's side; what Java gives is seen on a phone only, by the first log line above).
+  The restore look-up's keys (PBKDF2, 100,000 rounds: the new ID waits for that look-up too, in a build whose calls leave
+  the phone) take a quarter of the time and leave no garbage, with the same bytes: Scripts/Core.Crypto/Pbkdf2.cs keeps the
+  HMAC key's two states between the rounds. The phone's own PBKDF2 is not used: it takes a password of characters, not the
+  restore's 32 raw bytes. Tests: Tests/Core.Crypto/Pbkdf2Tests.cs, Tests/Server/ServerRestoreGoldenTests.cs.
 NEW IN UNITY, no Godot source (the sp-lineup lane's brief, 17 Dec): a tap on a name plate of the group's line-up
   opens the TEAM panel
   Scripts/UI/Screens/Lobby/LobbyPlate.cs Tap: lobby_plate.gd takes no tap but its leave glyph's (EXIT GROUP /
@@ -483,3 +508,23 @@ NEW IN UNITY, no Godot source (the 21 Dec LAN fixes; the Godot game says THAT GA
   HostThatCannotOpenWhenTheKeyCameSaysItsPortDidNotOpen, JoinThatCannotOpenWhenTheKeyCameSaysItsPortDidNotOpen),
   LanTabTests.cs (TheTextsAreLobbyLansOwn, TooManyWrongCodesTellTheHostsPlayerWhyTheCodeChanged,
   ATapThatWaitedForTheKeyAndCouldNotOpenGetsThatTapsNote).
+NEW IN UNITY, no Godot source (the review of the 21 Dec LAN fixes): what the 200 messages a frame leave waits in the connection
+  Lane lan. This game takes 200 messages a frame, as the Godot game does, but reads on only once less than a whole message
+  waits here (Lan.PollTcp, Scripts/Net.Protocol/Lan/Lan.Connection.cs): the rest waits in the connection, and its sender
+  with it. It also walks what it read by an index and cuts it once. A phone that keeps to the game's messages sees no
+  difference: what a long stall left waiting is read within a few frames, as before.
+  Tests: Tests/Net.Protocol/Lan/LanPlayTests.cs (AFloodOfTinyMessagesWaitsInItsConnectionNotInThisPhone,
+  MessagesCutAnywhereBetweenTwoReadsAllArriveInOrder, AMessageIsReadOnceEvenWhenWhatHearsItThrows,
+  WhatCameAfterARefusalIsNotReadAsTheNextConnections).
+NEW IN UNITY, no Godot source (B-01, the phone test of 21 Dec: 30 FPS on a 60 Hz phone): the log's frame-rate line
+  Scripts/App/FrameRateLog.cs: one line with Application.targetFrameRate, QualitySettings.vSyncCount, the screen's rate
+  as Android says it (IPlatform.ScreenRefreshRate) and as Unity does (Screen.currentResolution.refreshRateRatio, which
+  Android's frame pacing can change) and whether frame pacing is on, at the first frame and 2 s after the start, a new FPS
+  setting or a new rate. App's DebugOverlay ticks it, so a test build has it and a release build has not. ProjectSetup.Check
+  holds frame pacing on for every build but one, the test APK without it for an A/B run on a phone: `uwrun apk ...
+  nopacing` or WA_NO_PACING=1 (Scripts/Editor/FramePacingOff.cs; its scripting define WA_PACING_OFF has the line say
+  "frame pacing off"; Tools/AGENTS.txt). Frame pacing is itself a difference: the Godot game has none. Godot 4.7.2 has the
+  pacing library (Swappy) in its Vulkan driver alone, and the game draws with OpenGL (gl_compatibility). With it on, a
+  frame takes a whole number of the screen's refreshes (16.7 or 33.3 ms at 60 Hz), so the one step down that PerfGovernor
+  tries seldom makes the frames shorter (worked out from its rule, not yet seen on a phone). Tests:
+  Tests/App/FrameRateLogTests.cs, Tests/Editor/ProjectSetupTests.cs, FramePacingOffTests.cs, Tools/test_uwrun.sh.

@@ -53,6 +53,45 @@ namespace WolfArena.UI.Hud.Tests
             HudLayout.Inset = GVec2.ZERO;
         }
 
+        sealed class RoundsArena : FakeArena, ILastRound
+        {
+            public int LastRound() => 5;
+        }
+
+        string PickHeader()
+        {
+            string all = "";
+            foreach (TextPart p in hud.Panels.Header)
+                all += p.Text;
+            return all;
+        }
+
+        [Test]
+        public void ThePicksHeaderNamesItsRoundsForAnyArenaThatHasALastRound()
+        {
+            var guns = new[] { "ar", "smg" };
+            hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
+            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR WEAPON"), "_last_round: an arena without last_round");
+            hud.CloseWeaponPick();
+
+            var rounds = new RoundsArena { RoundNow = 1 };          // (as the online match's: no Arena)
+            hud.Bind(player, rounds);
+            hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
+            Assert.That(PickHeader(), Is.EqualTo("PICK FOR ROUNDS 1-2"));
+            hud.CloseWeaponPick();
+            rounds.RoundNow = 3;
+            hud.WatchWeaponPick(guns, 10f, "Mate");
+            Assert.That(PickHeader(), Is.EqualTo("WAITING FOR MATE TO PICK FOR ROUNDS 3-4"));
+            hud.CloseWeaponPick();
+            rounds.RoundNow = 5;
+            hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
+            Assert.That(PickHeader(), Is.EqualTo("PICK FOR ROUND 5"), "a pair cut short by the last round");
+            hud.CloseWeaponPick();
+            rounds.PracticeNow = true;
+            hud.OpenWeaponPick(guns, "ar", 10f, _ => { });
+            Assert.That(PickHeader(), Is.EqualTo("PICK YOUR WEAPON"), "the target dummy");
+        }
+
         List<string> Texts()
         {
             var canvas = new RecordingCanvas(new HalfEm());

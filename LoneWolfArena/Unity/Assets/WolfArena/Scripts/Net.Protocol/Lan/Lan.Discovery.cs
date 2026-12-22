@@ -175,7 +175,11 @@ namespace WolfArena.Net.Protocol
         /// (broadcast_addresses) The limited broadcast plus each private network's /24 broadcast (a phone's hotspot does
         /// not route 255.255.255.255 on every Android version). `beacon` (the HOST's beacon, which carries its name,
         /// player ID and public key; the 21 Dec LAN fixes): no limited broadcast once a private network's /24 one is
-        /// there, which the phone sends on that network only; the JOIN's seek keeps it.
+        /// there (255.255.255.255 leaves on the network of the phone's default route: its mobile data on a hotspot phone
+        /// that shares it, or when the Wi-Fi has no internet); the JOIN's seek keeps it. Where the guess fails: a private
+        /// address that mobile data or a VPN gave (some carriers and VPN apps use 10.x) passes for a local network too, so
+        /// its /24 gets the beacon as well, and a HOST with no private address at all beacons to 255.255.255.255; only
+        /// Android's own list of networks tells a Wi-Fi or hotspot from the rest.
         public List<string> BroadcastAddresses(bool beacon = false) => BroadcastAddresses(net.LocalAddresses(), Autotest, beacon);
 
         /// broadcast_addresses over these addresses (IP.get_local_addresses()) and Game.autotest.

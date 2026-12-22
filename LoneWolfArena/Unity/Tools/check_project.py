@@ -41,6 +41,9 @@
   declares (string, string[], List<string>, Dictionary<string, ...>, a method that returns one), so it misses
   some; numbers' ToString and $"{x}" are left to the de-DE test run and the IL2CPP golden runner (PLAN 3.6).
   A line that really means a culture carries `// culture-ok: <why>` (each one is reviewed at the merge).
+- No element of a char[] is changed in place (r[i]++, r[i] += 1, ref r[i]) in Assets/WolfArena/Scripts/**: on the phone
+  other elements may then be read before the change is stored (char_in_place_problems tells why; no test on this machine
+  can see it).
 - ProjectSettings: companyName "Wolf Arena", no Unity Cloud project or organization id, every Unity
   service and data opt-in off; the Android saves in internal storage (AndroidPreferredDataLocation 2,
   ForceInternal, as the Godot game's user://; ForceSDCardPermission 0, write access internal); no
@@ -1056,8 +1059,40 @@ def culture_problems(text):
     return sorted(found)
 
 
+# ---- A character changed in place -------------------------------------------------------------------------------
+CHAR_IN_PLACE_WHY = ("%s[...] is a char[]'s element changed in place (or handed on by reference): the phone's compiler may "
+                     "read another element before the change is stored; write %s[i] = (char)(%s[i] + 1), as "
+                     "GodotNumbers.FormatFixed does")
+_CHAR_ARRAY_HINT = re.compile(r"\bchar\s*\[|\bToCharArray\b")
+_CHAR_ARRAY = re.compile(r"\bchar\s*\[\s*\]\s*\??\s*(@?[A-Za-z_]\w*)|"
+                         r"\b(@?[A-Za-z_]\w*)\s*=\s*(?:new\s+char\s*\[|[^;={}]*\bToCharArray\s*\()")
+_CHANGED_AFTER = re.compile(r"\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)=)")
+_CHANGED_BEFORE = re.compile(r"(?:\+\+|--|\b(?:ref|out)\s)\s*(?:this\s*\.\s*)?$")
+
+
+def char_in_place_problems(text):
+    """r[i]++ (or r[i] += 1, ref r[i]) on a char[] in one C# file: [(line, why)] in line order.
+
+    IL2CPP reads and writes such an element through its address, as a uint16_t and an int16_t, and everywhere else in
+    the method as a char16_t. Unity compiles the Android build with -fstrict-aliasing, so clang takes the two for
+    different memory: on 22 Dec 2026 the phone read r[0] before the raised digit was stored and wrote 9.97 and 0.96 with
+    one decimal as "0.0", while every test on Mono and .NET was right. The other element types are written as
+    themselves or as their signed twin, which C++ allows. A name is a char[] when the same file declares it so."""
+    if _CHAR_ARRAY_HINT.search(text) is None:
+        return []
+    code = blank_csharp(text)
+    found = set()
+    for name in {(a or b).lstrip("@") for a, b in _CHAR_ARRAY.findall(code)}:
+        for m in re.finditer(r"\b%s\s*(?=\[)" % re.escape(name), code):
+            end = m.end() + len(_call_args(code, m.end())) + 2
+            if _CHANGED_AFTER.match(code, end) or _CHANGED_BEFORE.search(code, max(0, m.start() - 40), m.start()):
+                found.add((code.count("\n", 0, m.start()) + 1, CHAR_IN_PLACE_WHY % (name, name, name)))
+    return sorted(found)
+
+
 def culture_scan(root):
-    """The culture rule over every .cs file under root's Assets/WolfArena/Scripts: one line per finding."""
+    """The rules that read code (the culture rule, a char[] changed in place) over every .cs file under root's
+    Assets/WolfArena/Scripts: one line per finding."""
     out = []
     for base, dirs, files in walk(os.path.join(root, CULTURE_SCOPE)):
         dirs.sort()
@@ -1066,7 +1101,7 @@ def culture_scan(root):
                 path = os.path.join(base, name)
                 with open(path, encoding="utf-8-sig", errors="replace") as f:
                     text = f.read()
-                for line, why in culture_problems(text):
+                for line, why in culture_problems(text) + char_in_place_problems(text):
                     out.append("%s:%d: %s" % (os.path.relpath(path, root), line, why))
     return out
 

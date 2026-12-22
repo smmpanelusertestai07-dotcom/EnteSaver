@@ -757,6 +757,46 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// <summary>_hide_match_hud: the match's HUD, the end's banner with it, is hidden under the results. A menu open as the
+        /// match ends is closed first (arena.gd _show_results), which shows the HUD again: the results still hide it.</summary>
+        [Test]
+        public void TheResultsHideTheMatchsHud()
+        {
+            Func<IHud, bool> shownWas = PauseMenu.HudShown;
+            Action<IHud, bool> showWas = PauseMenu.ShowHud;
+            var root = new GameObject("results over a match");
+            var camera = new GameObject("results over a match camera", typeof(Camera)).GetComponent<Camera>();
+            try
+            {
+                var hud = new HudEditorTests.EditorHud();
+                bool visible = true;
+                PauseMenu.HudShown = h => ReferenceEquals(h, hud) && visible;
+                PauseMenu.ShowHud = (h, on) =>
+                {
+                    Assert.That(h, Is.SameAs(hud), "the match's HUD");
+                    visible = on;
+                };
+                Arena arena = Arena.Create(root.transform, new GreyboxMap(), GreyboxMap.NewMotionWorld(), camera, hud, false);
+                var screens = new MatchScreens(root.AddComponent<ResultsHost>());
+                screens.OpenPause(arena, null);
+                Assert.That(visible, Is.False, "under the menu");
+                screens.ClosePause();
+                Assert.That(visible, Is.True, "back as the menu closes");
+                screens.ShowResults(Result(true), arena);
+                Assert.That(visible, Is.False, "gone under the results");
+                Assert.That(hud.MatchOver, Is.True);
+            }
+            finally
+            {
+                PauseMenu.HudShown = shownWas;
+                PauseMenu.ShowHud = showWas;
+                foreach (Renderer r in root.GetComponentsInChildren<Renderer>())
+                    UnityEngine.Object.DestroyImmediate(r.sharedMaterial);
+                UnityEngine.Object.DestroyImmediate(root);
+                UnityEngine.Object.DestroyImmediate(camera.gameObject);
+            }
+        }
+
         sealed class ResultsHost : MonoBehaviour { }
     }
 }

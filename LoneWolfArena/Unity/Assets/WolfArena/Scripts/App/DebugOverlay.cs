@@ -6,6 +6,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using WolfArena.Core;
 using WolfArena.Net;
+using WolfArena.Server;
 using WolfArena.UI;
 
 namespace WolfArena.App
@@ -14,11 +15,13 @@ namespace WolfArena.App
     /// The port's debug overlay (PLAN 2.3; the Godot game has none: its HUD's own "show FPS" setting is the hud
     /// lane's): the frame rate and the mean frame time ("60 FPS  16.7 ms") and the live server's status
     /// (StatusProbe's GET /v1/status, kept short: "server OK 85 ms", "server not reachable", "server error:
-    /// HTTP 503") in a small plate in the top-right corner of the safe area, above every scene. Bootstrap makes
+    /// HTTP 503"; under it "writes off" in a build that sends the live server nothing else, WritesOff) in a small
+    /// plate in the top-right corner of the safe area, above every scene. Bootstrap makes
     /// it once (Ensure), before the first scene of the game: it lives as long as the app (DontDestroyOnLoad)
     /// and draws above every canvas and UI Toolkit overlay panel (Unity sorts the two kinds together by sorting
     /// order, and this one has the highest a canvas can have). It never takes a touch (its canvas has no
-    /// raycaster). The log (logcat) gets the FPS line every 5 s and each server answer in full.
+    /// raycaster). The log (logcat) gets the FPS line every 5 s, of every frame in them and with the slowest (Measure),
+    /// each server answer in full and what the game asks of the frame rate and the screen answers (FrameRateLog).
     /// THE PLATE COVERS A CORNER where the Godot screens have controls (the lobby's FRIENDS, gear and ping, the
     /// HUD's weapon panel, the login and loading logo): a launch with the boolean extra wa_overlay false
     /// (LaunchExtra) does not draw it, for side-by-side screenshots against the Godot game; the log goes on.
@@ -58,7 +61,7 @@ namespace WolfArena.App
         /// <summary>... and this long after a call that did not get one (server_api.gd's CFG_RETRY_S).</summary>
         public const float StatusRetryS = 60f;
 
-        /// <summary>The FPS line also goes to the log (logcat) this often.</summary>
+        /// <summary>The log (logcat) gets an FPS line this often, of every frame since the last one.</summary>
         public const float LogEveryS = 5f;
 
         const string ObjectName = "WolfArena.DebugOverlay";
@@ -69,12 +72,13 @@ namespace WolfArena.App
         const float Inset = 12f;           // from the top and right edges of the safe area
         static readonly Color PlateColor = new Color(Palette.Panel.r, Palette.Panel.g, Palette.Panel.b, 0.6f);
 
-        readonly FrameMeter meter = new FrameMeter(0.5);
+        readonly FrameMeter meter = new FrameMeter(0.5);            // the plate's: half a second
+        readonly FrameMeter logMeter = new FrameMeter(LogEveryS);   // the log line's
+        readonly FrameRateLog rate = new FrameRateLog();
         RectTransform safeArea;
         Rect appliedSafeArea;
         int appliedWidth;
         int appliedHeight;
-        float logTimer;
         float nextProbeIn;
         bool probing;
         bool focused = true;   // as server_api.gd's _focused: the app starts with the focus
@@ -147,10 +151,42 @@ namespace WolfArena.App
         }
 
         /// <summary>
-        /// The plate's server line, kept short: "server OK 85 ms", "server not reachable" (nothing answered),
+        /// One frame of `delta` s: the plate's numbers once half a second is full; returns the log's line once
+        /// LogEveryS are ("WolfArena: 60 FPS  16.7 ms (worst 18.2 ms)": every frame of them counts, the worst is the
+        /// slowest), else null.
+        /// </summary>
+        public string Measure(double delta)
+        {
+            if (meter.Add(delta))
+                FpsLabel.text = FpsText(meter.Fps, meter.FrameMs);
+            if (!logMeter.Add(delta))
+                return null;
+            return "WolfArena: " + FpsText(logMeter.Fps, logMeter.FrameMs) + " (worst "
+                + logMeter.WorstMs.ToString("0.0", CultureInfo.InvariantCulture) + " ms)";
+        }
+
+        /// <summary>
+        /// Whether this build sends the live server nothing but the overlay's own GET /v1/status
+        /// (ServerConfig.LiveWrites off): every test build but the marked live-test one, which may make the calls on
+        /// its list (LiveTestBuild). Its other calls are answered "net" before they leave, so the coins page says
+        /// SERVER NOT REACHABLE beside a plate that says "server OK": the plate then adds "writes off".
+        /// </summary>
+        public const bool WritesOff = !ServerConfig.LiveWrites && !ServerConfig.LiveTest;
+
+        /// <summary>
+        /// The plate's server text: the answer (AnswerLine) and, with writes off, "writes off" on a line of its own
+        /// (beside the answer it would cover one more button of the screens' top bar).
+        /// </summary>
+        public static string PlateLine(StatusResult result, bool writesOff)
+        {
+            return AnswerLine(result) + (writesOff ? "\nwrites off" : "");
+        }
+
+        /// <summary>
+        /// The server's answer, kept short: "server OK 85 ms", "server not reachable" (nothing answered),
         /// "server error: HTTP 503" (an answer that is not OK). The log gets StatusResult.Line, with the reason.
         /// </summary>
-        public static string PlateLine(StatusResult result)
+        static string AnswerLine(StatusResult result)
         {
             if (result.Ok)
                 return "server OK " + result.LatencyMs.ToString(CultureInfo.InvariantCulture) + " ms";
@@ -199,7 +235,7 @@ namespace WolfArena.App
         {
             probing = false;
             nextProbeIn = SecondsToNextProbe(result.Ok);
-            ServerLabel.text = PlateLine(result);
+            ServerLabel.text = PlateLine(result, WritesOff);
             ServerLabel.color = result.Ok ? Palette.TextDim : Palette.Bad;
             Debug.Log("WolfArena: " + result.Line);
         }
@@ -257,15 +293,10 @@ namespace WolfArena.App
         void Update()
         {
             float dt = Time.unscaledDeltaTime;
-            if (meter.Add(dt))
-                FpsLabel.text = FpsText(meter.Fps, meter.FrameMs);
-            logTimer += dt;
-            if (logTimer >= LogEveryS && meter.Fps > 0)
-            {
-                logTimer = 0f;
-                Debug.Log("WolfArena: " + FpsText(meter.Fps, meter.FrameMs) + " (worst "
-                    + meter.WorstMs.ToString("0.0", CultureInfo.InvariantCulture) + " ms)");
-            }
+            rate.Tick(dt);
+            string line = Measure(dt);
+            if (line != null)
+                Debug.Log(line);
             if (CheckServer && !probing && CountsDown(focused, inMatch))
             {
                 nextProbeIn -= dt;

@@ -494,6 +494,43 @@ class CultureRule(unittest.TestCase):
         self.bad("// culture-ok: only its own line counts\nname.ToUpper();", "ToUpper", line=2)
 
 
+class CharInPlace(unittest.TestCase):
+    """A char[]'s element is never changed in place: the phone's compiler (strict aliasing) may read another element
+    before the change is stored, and no test on this machine can see it."""
+
+    def test_every_form_is_found_on_its_line(self):
+        for change in ("r[i]++;", "r[i]--;", "r [ i ] ++;", "++r[i];", "--this.r[i];", "r[i] += (char)1;", "r[i] -= x;",
+                       "r[i] |= x;", "r[i] ^= x;", "r[i] <<= 1;", "r[at[i] + f(2)]++;", "r[n - 1]--;", "Raise(ref r[i]);",
+                       "Get(out r[0]);", "x = r[i]++ == '9' ? 1 : 0;"):
+            for made in ("char[] r = Make();", "char[] r;", "char [ ] r;", "var r = new char[8];", "r = new char[n + 1];",
+                         "var r = s.ToCharArray();", "void M(char[] r, int i) {", "void M(int i, char[] r) {"):
+                text = made + "\n" + change + "\n"
+                found = cp.char_in_place_problems(text)
+                self.assertEqual([line for line, _ in found], [2], text)
+                self.assertIn("r[i] = (char)(r[i] + 1)", found[0][1])
+
+    def test_everything_else_passes(self):
+        for text in ("char[] r = Make();\nr[i] = (char)(r[i] + 1);", "char[] r;\nif (r[i] == '9' && r[i] >= '0') i++;",
+                     "char[] r;\nwhile (r[i] <= '9') { r[i] = '0'; i--; }", "int[] r = new int[4];\nr[i]++;",
+                     "float[] r;\nr[i] += 1f;", "char[] r;\n// r[i]++ is not allowed\n", "char[] r;\nLog(\"r[i]++\");",
+                     "char[] r;\nint[] pr = P();\npr[i]++;", "char[] r;\nint n = r[i] - '0';\nn++;",
+                     "char c = s[i];\nc++;", "char[] r;\nr[i] = r[i + 1]; ++i;"):
+            self.assertEqual(cp.char_in_place_problems(text), [], text)
+
+    def test_the_scan_reports_it(self):
+        root = tempfile.mkdtemp(prefix="wa-check-test-")
+        try:
+            path = os.path.join(root, "Assets", "WolfArena", "Scripts", "Core", "Bad.cs")
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("class A\n{\n    void M(char[] r) { r[0]++; }\n}\n")
+            found = cp.culture_scan(root)
+            self.assertEqual(len(found), 1, found)
+            self.assertIn(os.path.join("Core", "Bad.cs") + ":3: r[...] is a char[]'s element changed in place", found[0])
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
 class CultureScan(unittest.TestCase):
     """check_project.py scans Assets/WolfArena/Scripts/** (the code that ships and the Editor's), not Tests."""
 

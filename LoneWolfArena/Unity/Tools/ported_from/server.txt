@@ -215,8 +215,8 @@ scripts/server_api.gd 2e3ed58 2e3ed58
   server_unit.gd's _result_resend, with the same messages.
 scripts/device_restore.gd 19eeff1 93d2704
   STEP 3a, Scripts/Server/DeviceRestore.cs: every const (27: Goldens/Server/restore.json "consts"; game.gd's
-  COUNTER_MAX, which clean_fields and _count read, as DeviceRestore.COUNTER_MAX), pbkdf2_sha256 (Pbkdf2Sha256: each
-  round GCrypto.HmacDigest, the relay lane's Core.Crypto), derive (Derive: a RestoreKeys), fields_of, sum_of, seal
+  COUNTER_MAX, which clean_fields and _count read, as DeviceRestore.COUNTER_MAX), pbkdf2_sha256 (Pbkdf2Sha256: Core.
+  Crypto's Pbkdf2, the bytes of an HMAC each round), derive (Derive: a RestoreKeys), fields_of, sum_of, seal
   (Seal; internal Seal with the IV given, for the goldens), open_blob (OpenBlob: AesContext, ConstantTimeCompare),
   clean_fields, _count, _is_num (GV.IsNum), _b64_rx (Base64Text); the keys on a worker thread: _need's add_task
   (BeginDerive: Task.Run), _derive_job (DeriveJob), tick's first lines (TakeDerived), reset's first lines (DropDerive).
@@ -250,10 +250,10 @@ scripts/device_restore.gd 19eeff1 93d2704
   reads through this restore's SaveFiles.
   DeviceRestore.COUNTER_MAX is the data lane's GameState.COUNTER_MAX; RestoreUnitTests' profiles start from the data
   lane's GameState.DefaultProfile() (Game.DEFAULT_PROFILE).
-  The cost (dotnet 8 Release on this machine): Derive with ROUNDS 240-330 ms and 45 MiB of garbage, a new
-  HMACSHA256 each round (Core.Crypto has no HMAC that keeps its key between messages); with one HMAC kept 55-60 ms
-  and 0.5 KiB; .NET's own Rfc2898DeriveBytes.Pbkdf2 31 ms (Godot: about 0.1 s). In the Editor's Mono about 0.65 s
-  (RestoreUnitTests). On the worker thread either way.
+  The cost of the keys, on the worker thread: 100,000 rounds took 0.5-1.3 s in the Editor's Mono and left 45 MiB of
+  garbage while each round made a new HMACSHA256 (Godot: about 0.1 s); since 22 Dec Core.Crypto's Pbkdf2 keeps the two
+  key pads' SHA-256 states: 0.1-0.25 s there, no garbage, the same bytes (Tests/Core.Crypto/Pbkdf2Tests.cs, and
+  ServerRestoreGoldenTests as before). Why not the system's or the phone's own PBKDF2: Pbkdf2.cs's header.
   STEP 3c, the game's restore: cloud.gd's `var restore := DeviceRestore.new()` (Cloud's own in Godot, the Server
   autoload its server) is made by ServerHost.StartRestore (Scripts/Net/Http/ServerHost.cs, from ServerHost.Start:
   Scripts/App/RegisterServer.cs) on the game's ServerApi, GameState, user:// folder, clock and log, and Services'

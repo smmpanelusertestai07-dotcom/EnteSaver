@@ -543,6 +543,7 @@ namespace WolfArena.UI
             var v = new UiBox(true);
             v.Separation = 0;
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
+            v.style.flexBasis = 0f;             // WrapsInItsShare (LobbyWallets)
             UiLayout.SetMouseFilter(v, UiLayout.MOUSE_FILTER_IGNORE);
             h.AddChild(v);
             v.AddChild(UiKit.Label(ServerApi.CLOSED_TEXT, 20, UiKit.ACCENT, "heavy"));
@@ -571,6 +572,7 @@ namespace WolfArena.UI
             t.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(t, new Vector2(540f, 0f));
             UiLayout.SetSizeFlagsHorizontal(t, UiLayout.SIZE_EXPAND_FILL);
+            t.style.flexBasis = 0f;             // WrapsInItsShare: the room right of the icon
             h.AddChild(t);
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
             v.AddChild(row);
@@ -594,6 +596,7 @@ namespace WolfArena.UI
             var tv = new UiBox(true);
             tv.Separation = 8;
             UiLayout.SetSizeFlagsHorizontal(tv, UiLayout.SIZE_EXPAND_FILL);
+            tv.style.flexBasis = 0f;            // WrapsInItsShare
             h.AddChild(tv);
             var t = UiKit.Label(ServerApi.UPDATE_TEXT, 20, UiKit.TEXT, "semi");
             t.name = "UpdateText";

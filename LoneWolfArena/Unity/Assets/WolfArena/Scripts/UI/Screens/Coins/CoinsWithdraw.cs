@@ -76,6 +76,7 @@ namespace WolfArena.UI
             var side = new UiBox(true) { name = "WithdrawSide" };
             side.Separation = 12;
             UiLayout.SetSizeFlagsHorizontal(side, UiLayout.SIZE_EXPAND_FILL);
+            side.style.flexBasis = 0f;          // WrapsInItsShare (LobbyWallets): the room right of the form
             cols.AddChild(side);
             // the form
             form.AddChild(UiKit.Section("UPI ID"));

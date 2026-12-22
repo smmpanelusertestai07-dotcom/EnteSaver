@@ -33,12 +33,16 @@
 //   head bone, the chest between spine2 and spine3; a standing body's without a model), and the aim assist's body line
 //   from between the feet bones to over the head along its up (player.gd _body_miss_angle, on a body lying across the
 //   view: the red crosshair by its feet, the head's zone on its head);
+// - the player's own reload, a shotgun's pump, the med kit's loop and its end (fighter.gd), a frag's first bounce
+//   (grenade.gd): each once, none again after a reconnect or for a new round;
+// - a team match's far fighters at MEDIUM: no shadow past 15 m of the camera (team_arena.gd _update_shadow_cut);
 // - a frame allocating nothing.
 // Nothing here leaves the machine (no socket: the room's word is the test's).
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
@@ -72,6 +76,7 @@ namespace WolfArena.Game.Online.Tests
         OnlineArenaViewTests.HeardAudio audio;
         readonly List<FakeModel> made = new List<FakeModel>();
         readonly List<MatchOther> others = new List<MatchOther>();
+        readonly List<MatchFrag> frags = new List<MatchFrag>();
         readonly MatchRoomMessage msg = new MatchRoomMessage();
         readonly MatchSnapshot snap = new MatchSnapshot();
 
@@ -86,6 +91,7 @@ namespace WolfArena.Game.Online.Tests
             snapTick = 0;
             made.Clear();
             others.Clear();
+            frags.Clear();
             OnlineFighters.NewModel = (parent, bundle) =>
             {
                 var m = new FakeModel(parent, bundle);
@@ -219,6 +225,9 @@ namespace WolfArena.Game.Online.Tests
             snap.OtherCount = others.Count;
             for (int i = 0; i < others.Count; i++)
                 snap.Others[i] = others[i];
+            snap.FragCount = frags.Count;
+            for (int i = 0; i < frags.Count; i++)
+                snap.Frags[i] = frags[i];
             Assert.That(View.OnSnapshot(snap, now), Is.True);
             session.Client.Own.OnSnapshot(in View.Me, now);
             View.Advance(now);
@@ -728,6 +737,85 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
+        public void ThePlayersOwnLyingBodyTurnsOverAtItsRateAndItsGunFollowsTheAimInTheCone()
+        {
+            DuoFighting();
+            session.Wish.Yaw = 1.0;
+            me.Stance = (byte)MatchStance.Prone;
+            Frame();
+            Transform place = fighters.PlaceOf(0);
+            FakeModel own = Model(0);
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(1.0)), Is.LessThan(0.01f), "it lies down along its aim");
+
+            // a quarter turn of the look: the body turns over at 3.5 rad/s, not with the look
+            session.Wish.Yaw = 2.5;
+            Frame(0.1f);
+            Assert.That(fighters.OwnBodyTurn, Is.EqualTo(-1.15).Within(1e-6), "PRONE_TURN_RATE x 0.1 s of the 1.5 rad");
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(1.35)), Is.LessThan(0.01f));
+            // the chest and the gun turn off the body as far as PRONE_FIRE_CONE: 0.6 rad of the 1.15
+            float gunYaw = Mathf.Atan2(-own.LastAimDir.x, -GodotSpace.ToGodot(own.LastAimDir).z);
+            Assert.That(gunYaw, Is.EqualTo(1.95f).Within(1e-3f), "_set_model_aim: the body's way and prone_twist");
+            Frame(0.2f);                                // 0.45 rad left: within the cone
+            gunYaw = Mathf.Atan2(-own.LastAimDir.x, -GodotSpace.ToGodot(own.LastAimDir).z);
+            Assert.That(gunYaw, Is.EqualTo(2.5f).Within(1e-3f), "along the aim: a lying body shoots now");
+            for (int i = 0; i < 10; i++)
+                Frame();
+            Assert.That(fighters.OwnBodyTurn, Is.EqualTo(0.0).Within(1e-9), "turned over");
+
+            Assert.That(OnlineFighters.LieYaw(0.2, 3.0, true, 0.9, 0.1), Is.EqualTo(0.9),
+                "predicted: the way the prediction has it (MatchPrediction.BodyYaw, the room's own)");
+            Assert.That(OnlineFighters.LieYaw(3.0, -3.0, false, 0.0, 0.01), Is.EqualTo(3.035).Within(1e-9), "the short way round");
+        }
+
+        [Test]
+        public void ThePlayersOwnLyingBodyLiesAlongARampAndUprightAgain()
+        {
+            DuoFighting();
+            me.Stance = (byte)MatchStance.Prone;
+            Frame();
+            Transform place = fighters.PlaceOf(0);
+            Assert.That(fighters.OwnLean, Is.EqualTo(Vector2.zero), "level on a level floor");
+            // a floor rising ahead of it (Godot -Z) by 20 degrees
+            float rise = 20f * Mathf.Deg2Rad;
+            me.Fnx = 0;
+            me.Fny = MatchQuant.N16(Mathf.Cos(rise));
+            me.Fnz = MatchQuant.N16(Mathf.Sin(rise));
+            Frame();
+            Assert.That(fighters.OwnLean.x, Is.GreaterThan(0f).And.LessThan(rise * 0.5f), "eased in");
+            for (int i = 0; i < 60; i++)
+                Frame();
+            Assert.That(fighters.OwnLean.x, Is.EqualTo(rise).Within(2e-3f), "_tilt_for: the body on the slope");
+            Vector3 ahead = place.rotation * Vector3.forward;
+            Assert.That(ahead.y, Is.EqualTo(Mathf.Sin(rise)).Within(3e-3f), "its head up the ramp");
+            Assert.That(() => fighters.Step(0.016f), Is.Not.AllocatingGCMemory());
+            me.Stance = (byte)MatchStance.Stand;
+            for (int i = 0; i < 60; i++)
+                Frame();
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(0.0)), Is.LessThan(0.01f), "on its feet: upright");
+        }
+
+        [Test]
+        public void ThePlayersOwnModelFlinchesWhenItIsHitAndStaysUp()
+        {
+            DuoFighting();
+            Frame();
+            FakeModel own = Model(0);
+            own.Calls.Clear();
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 30, Zone = HitZone.Body, From = 2 });
+            Assert.That(own.Calls, Is.EqualTo(new[] { "PlayHit" }), "take_damage: model.play_hit()");
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Zone, Damage = 3, Zone = HitZone.Storm, From = MatchProtocol.None });
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 0, Zone = HitZone.Body, From = 2 });
+            Assert.That(own.Calls.Count, Is.EqualTo(1), "nobody's hit (the zone) and one that took nothing: no flinch");
+            me.Flags = MeFlags.Alive | MeFlags.OnFloor | MeFlags.Knocked;
+            Snap();
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 30, Zone = HitZone.Body, From = 2 });
+            me.Flags = MeFlags.OnFloor;
+            Snap();
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 30, Zone = HitZone.Body, From = 2 });
+            Assert.That(own.Calls.Count, Is.EqualTo(1), "the hit that knocks or kills: down, no flinch");
+        }
+
+        [Test]
         public void ThePlayersOwnModelPlaysItsEdgesItsStepsItsDeathAndANewRoundsRevive()
         {
             DuoFighting();
@@ -927,6 +1015,478 @@ namespace WolfArena.Game.Online.Tests
             Model(1).Quiet = true;
             Model(2).Quiet = true;
             Assert.That(() => fighters.Step(0.05f), Is.Not.AllocatingGCMemory());
+        }
+
+        // ------------------------------------------------------------------ the player's own reload, med kit and frags heard
+
+        static int Shotgun()
+        {
+            for (int i = 0; i < OnlineGuns.SidearmIndex; i++)
+            {
+                if (OnlineGuns.Of(i).Pellets > 1)
+                    return i;
+            }
+            throw new InvalidOperationException("WolfArena: no shotgun among the round's guns");
+        }
+
+        List<string> Heard(params string[] sounds)
+        {
+            var heard = new List<string>();
+            foreach (string c in audio.Calls)
+            {
+                foreach (string s in sounds)
+                {
+                    if (c.StartsWith("PlayAt " + s + " ", StringComparison.Ordinal))
+                        heard.Add(c);
+                }
+            }
+            return heard;
+        }
+
+        List<string> OwnHands() => Heard("reload_mag", "reload_shell", "pump", "heal", "heal_done");
+
+        [Test]
+        public void TheOwnReloadIsHeardOnceAndAShotgunsPumpAsItIsDone()
+        {
+            DuoFighting();
+            me.GunMag = 12;
+            Frame();
+            for (int left = 1500; left > 0; left -= 500)
+            {
+                me.Reload = (ushort)left;
+                Frame();
+                fighters.Step(0.05f);                   // (a frame with no new YOUR STATE)
+            }
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_mag -4" }), "start_reload, once for the whole reload");
+            me.Reload = 0;
+            me.GunMag = 30;
+            Frame();
+            Assert.That(OwnHands().Count, Is.EqualTo(1), "a magazine's end is silent");
+
+            // the shotgun: its shells, then the pump as the magazine is full
+            audio.Calls.Clear();
+            me.Gun = (byte)Shotgun();
+            me.GunMag = 2;
+            Frame();
+            me.Reload = 900;
+            Frame();
+            me.Reload = 400;
+            Frame();
+            me.Reload = 0;
+            me.GunMag = 7;
+            Frame();
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4", "PlayAt pump -5" }), "_on_reload_done");
+
+            // put somewhere by the room on the tick it starts: heard all the same
+            audio.Calls.Clear();
+            me.GunMag = 3;
+            me.Reload = 900;
+            me.Extra = MeFlags.ExtraMovedByRoom;
+            Frame();
+            me.Extra = 0;
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+            me.Reload = 0;
+            me.GunMag = 7;
+            Frame();
+
+            // given up for the sidearm, then for a knock: no pump
+            audio.Calls.Clear();
+            me.GunMag = 3;
+            me.Reload = 900;
+            Frame();
+            me.Reload = 0;
+            me.Hand = (byte)MatchKit.Side;
+            me.SideMag = 12;
+            Frame();
+            me.Hand = (byte)MatchKit.Gun;
+            Frame();
+            me.Reload = 900;
+            Frame();
+            me.Reload = 0;
+            me.Flags = MeFlags.Alive | MeFlags.OnFloor | MeFlags.Knocked;
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4", "PlayAt reload_shell -4" }), "given up: no pump");
+        }
+
+        [Test]
+        public void TheOwnMedKitIsHeardUntilItEndsAndItsEndOnlyWhenItRanOut()
+        {
+            DuoFighting();
+            me.Hp = MatchQuant.Hp10(80);
+            Frame();
+            for (int left = 4000; left > 0; left -= 1000)
+            {
+                me.Heal = (ushort)left;
+                me.Hp = MatchQuant.Hp10(80 + (4000 - left) / 100);
+                Frame();
+            }
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt heal -6" }), "start_heal: one loop for the whole heal");
+            me.Heal = 30;                               // the last YOUR STATE of it, then the next one
+            Frame();
+            me.Heal = 0;
+            me.Hp = MatchQuant.Hp10(155);
+            Frame();
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt heal -6", "PlayAt heal_done -4" }), "_update_heal: its time over");
+
+            audio.Calls.Clear();
+            me.Heal = 2000;
+            Frame();
+            me.Heal = 0;                                // MEDKIT again, a jump or a hit: given up
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt heal -6" }), "cancel_heal: no heal_done");
+
+            audio.Calls.Clear();
+            me.Heal = 2000;
+            Frame();
+            me.Heal = 0;
+            me.Hp = MatchQuant.Hp10(200);
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt heal -6", "PlayAt heal_done -4" }), "_update_heal: the HP full before its time");
+        }
+
+        [Test]
+        public void AReconnectAndANewRoundRepeatNoneOfThem()
+        {
+            DuoFighting();
+            me.Gun = (byte)Shotgun();
+            me.GunMag = 2;
+            Frame();
+            me.Reload = 900;
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+
+            // the connection lost and back in the middle of it: the same reload goes on
+            audio.Calls.Clear();
+            Assert.That(session.Begin(new LoopbackNet(), "", ""), Is.EqualTo(MatchConnect.BadUrl));
+            arena.Step(0.05f);
+            fighters.Step(0.05f);
+            snapTick = 0;
+            DuoFighting();
+            me.Reload = 500;
+            Frame();
+            Assert.That(OwnHands(), Is.Empty, "a reload under way is no new one");
+            me.Reload = 0;
+            me.GunMag = 7;
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt pump -5" }), "its end is heard");
+
+            // a round's end in the middle of a reload and of a med kit: the next round starts with full hands, unheard
+            audio.Calls.Clear();
+            me.GunMag = 1;
+            me.Reload = 900;
+            Frame();
+            Round(MatchPhase.Prep, 2, 7200, 7800);
+            fighters.Step(0.05f);                       // (ROUND comes before the first YOUR STATE of it)
+            me.Reload = 0;
+            me.GunMag = 7;
+            Frame();
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }), "reset_for_round is no reload done");
+        }
+
+        [Test]
+        public void TheMedKitsLoopStopsHoweverItEnds()
+        {
+            Audio sounds = Audio.CreateForTests();
+            try
+            {
+                Services.Register<IAudio>(sounds);
+                DuoFighting();
+                me.Hp = MatchQuant.Hp10(80);
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.False);
+                me.Heal = 3000;
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.True, "it loops as long as the heal goes on");
+                me.Heal = 0;
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.False, "given up");
+                me.Heal = 3000;
+                Frame();
+                me.Flags = MeFlags.OnFloor;
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.False, "out");
+                me.Flags = MeFlags.Alive | MeFlags.OnFloor;
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.True);
+                Assert.That(session.Begin(new LoopbackNet(), "", ""), Is.EqualTo(MatchConnect.BadUrl));
+                fighters.Step(0.05f);
+                Assert.That(fighters.HealSoundPlaying, Is.False, "the connection lost: nothing known of it");
+                snapTick = 0;
+                DuoFighting();
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.True, "back: it still goes on");
+                UnityEngine.Object.DestroyImmediate(fighters);
+                Assert.That(sounds.GetComponentsInChildren<AudioSource>(), Has.None.Matches<AudioSource>(
+                    s => s.isPlaying && s.clip != null && s.clip.name == "heal"), "the match left");
+            }
+            finally
+            {
+                sounds.Shutdown();
+                UnityEngine.Object.DestroyImmediate(sounds.gameObject);
+            }
+        }
+
+        // the way back after a lost line as the game goes it (OnlineMatch.Reconnect.cs, never MatchSession.Begin): a new
+        // socket of the same client, whose WELCOME, ROSTER, ROUND and first SNAPSHOT the room sends together, so one frame
+        // reads them all and draws no moment without YOUR STATE
+        void BackOnANewSocket()
+        {
+            MatchSocket socket = session.Client.Socket;
+            int before = socket.Connects;
+            socket.Close();
+            Assert.That(socket.Connect("wss://match.invalid/v1/match/r-1", "TEST TICKET ONLY", now), Is.EqualTo(MatchConnect.Ok));
+            Assert.That(socket.Connects, Is.EqualTo(before + 1));
+            Welcome(MatchMode.Duo);
+            session.Client.Own.OnWelcome();
+            DuoRoster();
+        }
+
+        [Test]
+        public void TheWayBackOnANewSocketRepeatsAndInventsNoSound()
+        {
+            DuoFighting();
+            BackOnANewSocket();                         // (the match's own socket)
+            me.Gun = (byte)Shotgun();
+            me.GunMag = 2;
+            Frame();
+            me.Reload = 900;
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+
+            // the line lost and back while the room went on: that reload is long done
+            audio.Calls.Clear();
+            snapTick += 300;
+            tick += 300;
+            BackOnANewSocket();
+            me.Reload = 0;
+            me.GunMag = 7;
+            Frame();
+            Assert.That(OwnHands(), Is.Empty, "_on_reload_done was seconds ago: no pump now");
+
+            // and one that began meanwhile (an empty magazine): under way already
+            BackOnANewSocket();
+            me.GunMag = 0;
+            me.Reload = 600;
+            Frame();
+            Assert.That(OwnHands(), Is.Empty, "no late start");
+            me.Reload = 0;
+            me.GunMag = 7;
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt pump -5" }), "its end is heard");
+
+            // a med kit that ended meanwhile
+            me.Hp = MatchQuant.Hp10(80);
+            me.Heal = 3000;
+            Frame();
+            audio.Calls.Clear();
+            snapTick += 300;
+            tick += 300;
+            BackOnANewSocket();
+            me.Heal = 0;
+            me.Hp = MatchQuant.Hp10(155);
+            Frame();
+            Assert.That(OwnHands(), Is.Empty, "no heal_done seconds after it");
+        }
+
+        [Test]
+        public void TheMedKitsLoopEndsWithItsTimeWhileTheLineIsLost()
+        {
+            Audio sounds = Audio.CreateForTests();
+            try
+            {
+                Services.Register<IAudio>(sounds);
+                DuoFighting();
+                me.Hp = MatchQuant.Hp10(80);
+                me.Heal = 2000;
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.True);
+                for (int i = 0; i < 20; i++)
+                    fighters.Step(0.1f);                // no word from the room: RECONNECTING... for up to 30 s
+                Assert.That(fighters.HealSoundPlaying, Is.True, "as long as the med kit had left");
+                for (int i = 0; i < 4; i++)
+                    fighters.Step(0.1f);
+                Assert.That(fighters.HealSoundPlaying, Is.False, "over by now, whatever the room said meanwhile");
+
+                me.Heal = 3000;
+                snapTick += 300;
+                tick += 300;
+                BackOnANewSocket();
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.True, "back in the middle of one: it is heard");
+                BackOnANewSocket();
+                me.Heal = 2500;
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.True, "a short loss: the loop goes on");
+                me.Heal = 0;
+                Frame();
+                Assert.That(fighters.HealSoundPlaying, Is.False);
+            }
+            finally
+            {
+                sounds.Shutdown();
+                UnityEngine.Object.DestroyImmediate(sounds.gameObject);
+            }
+        }
+
+        [Test]
+        public void AMedKitsEndIsHeardWhenTheRoomsWordsComeTogether()
+        {
+            DuoFighting();
+            me.Hp = MatchQuant.Hp10(80);
+            me.Heal = 150;                              // (a frame here is ten ticks: 0.167 s of the room's words at once)
+            Frame();
+            me.Heal = 0;
+            me.Hp = MatchQuant.Hp10(155);
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt heal -6", "PlayAt heal_done -4" }), "its time was over by then");
+        }
+
+        [Test]
+        public void TheOldRoundsLastWordStartsNoReloadInTheNewOne()
+        {
+            DuoFighting();
+            me.GunMag = 1;
+            Frame();
+            me.Reload = 900;
+            Frame();
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_mag -4" }));
+            // the round's last YOUR STATE (still reloading) and the next ROUND, read in one frame
+            for (int i = 0; i < SnapsAFrame; i++)
+                Snap();
+            Round(MatchPhase.Prep, 2, snapTick + 1, snapTick + 601);
+            session.Draw();
+            arena.Step(0.05f);
+            fighters.Step(0.05f);
+            me.Reload = 0;
+            me.GunMag = 30;
+            Frame();
+            Assert.That(OwnHands().Count, Is.EqualTo(1), "heard once");
+            me.GunMag = 12;
+            me.Reload = 900;
+            Frame();
+            Assert.That(OwnHands().Count, Is.EqualTo(2), "the new round's own is");
+        }
+
+        // one frag's flight as the room flies it (gravity, a bounce at a third off the floor), a snapshot a frame
+        void Fly(byte id, double y, double vy, double vz, int snaps, List<int> heardAt = null)
+        {
+            const double Dt = 1.0 / MatchProtocol.TickHz;
+            double z = 0;
+            for (int i = 0; i < snaps; i++)
+            {
+                frags.Clear();
+                frags.Add(new MatchFrag { Id = id, X = MatchQuant.Pos16(1), Y = MatchQuant.Pos16(y), Z = MatchQuant.Pos16(z) });
+                Snap();
+                session.Draw();
+                int before = Heard("land").Count;
+                arena.Step(0.033f);
+                if (Heard("land").Count > before)
+                    heardAt?.Add(i);
+                for (int k = 0; k < 2; k++)
+                {
+                    vy -= 9.8 * Dt;
+                    y += vy * Dt;
+                    z += vz * Dt;
+                    if (y < 0.07)
+                    {
+                        y = 0.07;
+                        vy *= -0.35;
+                        vz *= 0.6;
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void AFragsFirstBounceIsHeardOnceWhereItLands()
+        {
+            DuoFighting();
+            Frame();
+            audio.Calls.Clear();
+            // thrown up at 4 m/s from 1.5 m: down after 1.09 s, the 33rd snapshot (drawn three behind)
+            var at = new List<int>();
+            Fly(7, 1.5, 4, -12, 80, at);
+            Assert.That(Heard("land"), Is.EqualTo(new[] { "PlayAt land -14" }), "body_entered: the first touch alone, of all its bounces");
+            Assert.That(at[0], Is.InRange(33, 38), "as it is drawn touching the floor");
+            Fly(8, 1.5, 4, -12, 80);
+            Assert.That(Heard("land").Count, Is.EqualTo(2), "the next frag's own");
+            Assert.That(() => arena.Step(0.033f), Is.Not.AllocatingGCMemory());
+
+            // the connection lost and back while it still bounces: heard already
+            Assert.That(session.Begin(new LoopbackNet(), "", ""), Is.EqualTo(MatchConnect.BadUrl));
+            arena.Step(0.033f);
+            snapTick = 0;
+            DuoFighting();
+            Fly(8, 1.0, 2, -4, 60);
+            Assert.That(Heard("land").Count, Is.EqualTo(2), "no second first bounce");
+        }
+
+        [Test]
+        public void ALateLineIsNoBounce()
+        {
+            DuoFighting();
+            Frame();
+            audio.Calls.Clear();
+            Fly(9, 1.5, 4, -12, 12);
+            for (int i = 0; i < 20; i++)
+            {
+                now += 25;                              // nothing comes: carried on, then held where it was
+                View.Advance(now);
+                session.Draw();
+                arena.Step(0.025f);
+            }
+            Assert.That(Heard("land"), Is.Empty);
+        }
+
+        // ------------------------------------------------------------------ the far fighters' shadows
+
+        static MeshRenderer Part(FakeModel m, ShadowCastingMode mode)
+        {
+            var go = new GameObject("Part (test)");
+            go.transform.SetParent(m.Root.transform, false);
+            var r = go.AddComponent<MeshRenderer>();
+            r.shadowCastingMode = mode;
+            return r;
+        }
+
+        [Test]
+        public void FarFightersOfATeamMatchCastNoShadowAtMedium()
+        {
+            DuoFighting();                          // (a new install's graphics 1: MEDIUM)
+            others.Add(O(1, 2, 0));
+            others.Add(O(2, -4, 14));               // 14.6 m from the player (no camera here: from where he stands)
+            others.Add(O(3, -20, 5));
+            Frame();
+            MeshRenderer mate = Part(Model(1), ShadowCastingMode.On), near = Part(Model(2), ShadowCastingMode.On);
+            MeshRenderer far = Part(Model(3), ShadowCastingMode.On), glass = Part(Model(3), ShadowCastingMode.Off);
+            Frame(0.25f);
+            Assert.That(fighters.ShadowCutOf(3), Is.True, "past SHADOW_CUT_M");
+            Assert.That(far.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), "no shadow drawn for it");
+            Assert.That(fighters.ShadowCutOf(1) || fighters.ShadowCutOf(2) || fighters.ShadowCutOf(0), Is.False);
+            Assert.That(mate.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On));
+            Assert.That(near.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On));
+            MeshRenderer gun = Part(Model(3), ShadowCastingMode.On);
+            Frame(0.05f);
+            Assert.That(gun.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On), "looked at SHADOW_CUT_S apart");
+            Frame(0.25f);
+            Assert.That(gun.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), "a gun taken later too");
+            Model(1).Quiet = Model(2).Quiet = Model(3).Quiet = Model(0).Quiet = true;
+            Assert.That(() => fighters.Step(0.25f), Is.Not.AllocatingGCMemory());
+
+            // the match's camera next to it: its shadow back, only where there was one
+            var eye = new GameObject("eye (test)").AddComponent<Camera>();
+            eye.transform.SetParent(session.transform, false);
+            eye.transform.position = GodotSpace.ToUnity(new GVec3(-18f, 1.5f, 5f));
+            arena.Controls.ViewCamera = eye;
+            Frame(0.25f);
+            Assert.That(fighters.ShadowCutOf(3), Is.False);
+            Assert.That(far.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On));
+            Assert.That(gun.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On));
+            Assert.That(glass.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), "never cast one");
+            Assert.That(fighters.ShadowCutOf(1), Is.True, "the camera away from the others: theirs cut");
         }
 
         // ------------------------------------------------------------------ the model's stand-in

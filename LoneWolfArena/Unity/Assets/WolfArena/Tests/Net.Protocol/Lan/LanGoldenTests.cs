@@ -1,14 +1,16 @@
 // The lan lane, STEP 1: the port's PLAY WITHOUT INTERNET protocol (Scripts/Net.Protocol/Lan: Lan.cs, LanPairing.cs)
-// against Godot's own answers (Goldens/Lan/lan.json, make_lan.gd at main b2353d6), so a Unity phone and a Godot phone
-// find and pair with each other: the constants, what the local match changes of Cloud, the pairing keys, the texts the
-// pairing signs, the room keys, the frames, the host's beacons byte for byte, every datagram read_beacon and is_seek
-// were given, and Godot's host's answer (with its room keys) to every pairing message of Godot's guest.
+// against Godot's own answers (Goldens/Lan/lan.json, make_lan.gd at main b2353d6), under the golden's protocol number
+// (the Unity game has its own, so a Unity phone and a Godot phone never pair): the constants, what the local match
+// changes of Cloud, the pairing keys, the texts the pairing signs, the room keys, the frames, the host's beacons byte
+// for byte, every datagram read_beacon and is_seek were given, and Godot's host's answer (with its room keys) to every
+// pairing message of Godot's guest.
 // The outfits main added after SaveTables' first table (blaze, phantom, strike: SaveTables has them since the wardrobe
 // save fix) are in every row and have a test of their own.
 // The 21 Dec LAN fixes: what the port took from main a685a805 (Goldens/Lan/lan_main.json, make_lan_main.gd) against
 // Godot's answers there: read_json for every datagram and message above and a stranger's junk (each read without a log
 // line), _numbers_tame, and is_seek of main's seek (a random number, never the player id). Where main's reader drops
-// what that main read (bytes that are not ASCII), the rows above expect main's answer. The one constant the port does
+// what that main read (bytes that are not ASCII; since then a protocol or a port that is no whole number, a key text
+// not of the one form the game writes, a tag in capitals), the rows above expect main's answer. The one constant the port does
 // not take from lan.gd is PROTOCOL (the Unity game's own: TheProtocolIsTheUnityGamesOwnAboveEveryGodotOne); the
 // golden's phones speak Godot's (Proto).
 using System;
@@ -249,12 +251,17 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             }
         }
 
+        /// The rows that main's read_beacon answers {} (asked of main a685a805's lan.gd), which the pin's took: a protocol or a
+        /// port that is no whole number, a key text that is not of the one form the game writes (key_text_ok).
+        static readonly List<string> NotOnMain = new List<string> { "lw_float", "port_float", "key_1200" };
+
         [Test]
         public void ReadBeaconGivesWhatGodotGave()
         {
             var rows = LanGolden.Rows("read_beacon");
             Assert.That(rows.Count, Is.EqualTo(53));
             var failures = new List<string>();
+            var stricter = new List<string>();
             var dropped = new List<string>();      // (read at the pin, dropped by main's read_json: their bytes are not ASCII)
             foreach (List<object> r in rows)
             {
@@ -267,12 +274,18 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                     if (!NotAscii(pkt))
                         failures.Add(name + ": main dropped bytes that are ASCII");
                 }
+                else if (NotOnMain.Contains(name) && want != "{}")
+                {
+                    stricter.Add(name);
+                    want = "{}";
+                }
                 string got = GodotJson.Stringify(Lan.ReadBeacon(pkt, game, GodotProto));
                 if (got != want)
                     failures.Add(name + ": " + got + " (Godot: " + want + ")");
             }
             Assert.That(failures, Is.Empty);
             Assert.That(dropped.Count, Is.EqualTo(4), "the beacons whose names or nonce are not ASCII: " + string.Join(", ", dropped));
+            Assert.That(stricter, Is.EquivalentTo(NotOnMain), "read at the pin, not on main");
         }
 
         [Test]
@@ -364,7 +377,8 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
 
         /// One check_pair case on the host (key1) in the case's state, its message read as _poll_server reads the frame
         /// (main's read_json: CheckPairFrame); "" when the port answered as Godot. Where main's read_json reads nothing of
-        /// the message (lan_main.json: bytes that are not ASCII), Godot's host there answers "bad" and counts no try.
+        /// the message (lan_main.json: bytes that are not ASCII), Godot's host there answers "bad" and counts no try; the
+        /// tag in capitals, which the pin's host took, is a wrong code there (main's _hex_ok: lower-case hex only).
         string CheckPairCase(Lan host, GDict c)
         {
             string name = GV.Str(c["name"]);
@@ -402,9 +416,12 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 host.Cloud.InSession = false;
             }
             var why = new List<string>();
-            string got = Answer(r), want = unread ? GodotJson.Stringify(new GDict { ["ok"] = false, ["why"] = "bad" }) : GodotJson.Stringify(c["answer"]);
-            long wantTries = unread ? GV.Int(s["tries"]) : GV.Int(c["tries"]);
-            bool wantChanged = !unread && (bool)c["code_changed"];
+            // (where main's host refuses what the pin's took: a protocol that is no whole number, a tag in capitals)
+            string mainWhy = unread || name == "protocol_float" ? "bad" : name == "tag_capitals" ? "code" : "";
+            string got = Answer(r);
+            string want = GodotJson.Stringify(mainWhy != "" ? new GDict { ["ok"] = false, ["why"] = mainWhy } : c["answer"]);
+            long wantTries = mainWhy == "bad" ? GV.Int(s["tries"]) : mainWhy == "code" ? GV.Int(s["tries"]) + 1 : GV.Int(c["tries"]);
+            bool wantChanged = mainWhy == "" && (bool)c["code_changed"];
             if (unread && !NotAscii(message))
                 why.Add("main read nothing of a message that is ASCII");
             if (got != want)

@@ -99,7 +99,7 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       the machine's three Editors. While the machine has less than UW_WARM_RUN_MB MB of memory free
       (default 2000) a run waits; after a minute it closes the open Editor, and starts it again when
       there is room (uwrun's rules: THE MACHINE).
-  uwrun apk <worktree> <out.apk> [goldens|fast]
+  uwrun apk <worktree> <out.apk> [goldens|fast|nopacing]
       A debug-key APK, through the Unity CLI's build command: one to two minutes with a warm slot; a
       slot's first build compiles IL2CPP for both ABIs (about 8 minutes). Gradle's downloads (the
       Android Gradle plugin, AndroidX) are cached in the Gradle home the slots share.
@@ -111,6 +111,14 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       the goldens APK. uwrun's last line then says "fast test APK: ARM64 only, IL2CPP C++ Debug"; a
       worktree whose BuildTools.cs makes no fast build yet gets the full APK, with a note (merge main).
       A slot's first fast build compiles IL2CPP once more, for Debug.
+      nopacing (or WA_NO_PACING=1): a TEST APK WITHOUT FRAME PACING, the game's debug-key APK in all but
+      one setting: for this build only (in the slot, as a fast build's settings), Unity's Optimized Frame
+      Pacing (Android's Swappy) is off, and the log's frame-rate line says so (App/FrameRateLog.cs). It is
+      for an A/B run beside the usual APK on a phone that shows fewer frames than the game asks for, both
+      built from the same commit; never for players and never a release build (refused as a fast build is;
+      build_apk.sh refuses WA_NO_PACING), never the goldens APK, the live-test build or a fast build.
+      uwrun delivers it only when it holds no libswappywrapper.so; its last line then says "test APK
+      without frame pacing".
       goldens: the GOLDENS APK instead (PLAN 3.6), com.lonewolf.arena.unity.goldens, ARM64 only, a
       development build: the golden runner's test app, which runs the golden suites of the engine-free
       test assemblies on a phone, under IL2CPP and in German (CODE AND TESTS: GOLDEN SUITES). For that
@@ -170,8 +178,9 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
     Tools/build_apk.sh --live-test --accounts <id>[,<id>...] <worktree> <out>-LIVETEST.apk
                                      the integrator's build and its checks (signer, package, ABIs,
                                      alignment, permissions, manifest, every Java package and native
-                                     library named in Licences.txt; never a fast test APK: WA_FAST is
-                                     refused); the APK lands at <out.apk> only when
+                                     library named in Licences.txt; never a fast test APK or one
+                                     without frame pacing: WA_FAST and WA_NO_PACING are refused);
+                                     the APK lands at <out.apk> only when
                                      all pass, and never in a git work tree unless git ignores it there
                                      (an APK is no file of the repository: your scratch folder). It works
                                      in a folder of its own under TMPDIR (outside every repository),
@@ -346,13 +355,19 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
     DebugOverlay (App/DebugOverlay.cs: FPS, mean frame time and the server's GET /v1/status in a plate at
     the top right, above every scene and canvas, for the app's whole life; touches go through it; none in
     a release build, the com.lonewolf.arena package). The server is asked once at start, then every 300 s
-    (60 s after no answer) while the app has the focus and no match scene is on. The plate covers the
-    corner where the Godot screens have controls: for side-by-side screenshots (`uwrun shot` never
-    draws it) launch with it off
+    (60 s after no answer) while the app has the focus and no match scene is on; under its answer the
+    plate says "writes off" in a build that sends the live server nothing else (ServerConfig.LiveWrites:
+    every test build but the live-test one), whose screens then say SERVER NOT REACHABLE. The plate
+    covers the corner where the Godot screens have controls: for side-by-side screenshots (`uwrun shot`
+    never draws it) launch with it off
         am start -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
             --ez wa_overlay false com.lonewolf.arena.unity
     (the integrator's cloud phones: vsphone.py sh '<that line>'); the FPS line still goes to logcat every
-    5 s ("WolfArena: 60 FPS  16.7 ms (worst 18.2 ms)"), and each server answer in full. The bootstrap's
+    5 s, of every frame in them and with the slowest ("WolfArena: 60 FPS  16.7 ms (worst 18.2 ms)"), each
+    server answer in full, and what the game asks of the frame rate beside what the screen answers
+    (App/FrameRateLog.cs: at the first frame, and 2 s after the start, a new FPS setting or a new rate:
+    "WolfArena: frame rate at the first frame: targetFrameRate 60, vSyncCount 0, screen 60.00 Hz
+    (Android), 60.00 Hz (Unity), frame pacing on"). The bootstrap's
     own screen is the Godot game's boot splash (project.godot application/boot_splash:
     Resources/Boot/boot_splash.png at its own pixel size, centred on bg_color; no text: the version goes
     to the log). After its first two frames it HANDS OVER: to the Loading scene (loading.gd, which goes

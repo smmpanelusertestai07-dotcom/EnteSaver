@@ -493,6 +493,7 @@ namespace WolfArena.UI
             l.name = "ToastText";
             l.style.unityTextAlign = TextAnchor.MiddleLeft;
             UiLayout.SetSizeFlagsHorizontal(l, UiLayout.SIZE_EXPAND_FILL);
+            l.style.flexBasis = 0f;                // (an ellipsis label's minimum width is 0 in Godot: a long text is cut)
             UiLayout.SetSizeFlagsVertical(l, UiLayout.SIZE_FILL);
             row.AddChild(l);
             var cap = UiKit.Label(caption, 14, UiKit.ACCENT, "bold");

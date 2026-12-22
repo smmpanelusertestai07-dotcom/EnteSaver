@@ -54,6 +54,19 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.EmptyText(true, false, true, 4, true, out sub), Is.EqualTo("NO OPEN SQUAD ROOMS RIGHT NOW"));
         }
 
+        /// <summary>Not as Godot (its list says CONNECTING... all the time): the list of a phone that is offline says what the
+        /// phone waits for (Cloud.OfflineLine); a list that is heard never does.</summary>
+        [Test]
+        public void Empty_Text_Of_An_Offline_Phone_Is_Its_Offline_Line()
+        {
+            const string OFFLINE = "NO INTERNET: RETRYING... TRAINING STILL WORKS";
+            Assert.That(RoomTexts.EmptyText(false, false, true, 2, true, out string sub, OFFLINE), Is.EqualTo(OFFLINE));
+            Assert.That(sub, Is.EqualTo(""), "no CREATE ROOM under it");
+            Assert.That(RoomTexts.EmptyText(true, true, false, 0, false, out sub, OFFLINE), Is.EqualTo("LOOKING FOR ROOMS..."), "online: never");
+            Assert.That(RoomTexts.EmptyText(true, false, false, 0, false, out sub, OFFLINE), Is.EqualTo("NO OPEN ROOMS RIGHT NOW"));
+            Assert.That(sub, Is.EqualTo("CREATE ONE: IT IS LISTED HERE FOR EVERY PLAYER ONLINE"));
+        }
+
         [Test]
         public void Paid_Empty_Texts()
         {

@@ -48,6 +48,26 @@ namespace WolfArena.EditorTools.Tests
         }
 
         [Test]
+        public void OnlyAPlainLogLineHasNoStackTrace()
+        {
+            Assert.That(PlayerSettings.GetStackTraceLogType(LogType.Log), Is.EqualTo(StackTraceLogType.None));
+            foreach (LogType type in new[] { LogType.Warning, LogType.Error, LogType.Assert, LogType.Exception })
+                Assert.That(PlayerSettings.GetStackTraceLogType(type), Is.EqualTo(StackTraceLogType.ScriptOnly), type.ToString());
+            // the check before every APK says when one is not so
+            try
+            {
+                PlayerSettings.SetStackTraceLogType(LogType.Log, StackTraceLogType.ScriptOnly);
+                PlayerSettings.SetStackTraceLogType(LogType.Exception, StackTraceLogType.None);
+                Assert.That(ProjectSetup.Check().Where(p => p.Contains("stack trace after")).ToArray(), Has.Length.EqualTo(2));
+            }
+            finally
+            {
+                PlayerSettings.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
+                PlayerSettings.SetStackTraceLogType(LogType.Exception, StackTraceLogType.ScriptOnly);
+            }
+        }
+
+        [Test]
         public void PhysicsTicksAsGodots()
         {
             // project.godot: 60 physics ticks a second, at most 6 a frame.

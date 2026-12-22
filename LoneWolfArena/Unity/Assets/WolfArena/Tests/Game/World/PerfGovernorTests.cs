@@ -2,14 +2,17 @@
 // 19eeff1, every check of it with Godot's words: the frame target, and the dynamic resolution driven with modelled frame
 // times (no viewport) through advance(). Then what the port adds around advance(): attach() (one governor per scene, a
 // level's own scale), the frame as _process takes it (automated runs and the first frame skipped, the round's first
-// second held, the wanted scale written to the 3D view), and AUTO's measurement (_probe_frame: the settle, the window,
-// refine_level's answer handed to finish_auto_graphics).
+// second held, the wanted scale written to the 3D view), the screen's refresh rate (the phone's own, not the rate its
+// frames are paced to), and AUTO's measurement (_probe_frame: the settle, the window, refine_level's answer handed to
+// finish_auto_graphics).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Threading;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.TestTools;
 using WolfArena.Core;
 using WolfArena.Game.World;
 using WolfArena.Save;
@@ -166,6 +169,52 @@ namespace WolfArena.Game.Tests.World
             Assert.That(g.Scale, Is.EqualTo(0.95).Within(1e-9), "measuring only (the lobby): no dynamic resolution");
         }
 
+        /// The target is the phone's own screen rate (Godot's screen_get_refresh_rate), not Unity's reading, which
+        /// Android's frame pacing takes down to 30 on a 60 Hz phone whose frames run long: 33 ms frames there are far over
+        /// the target, so AUTO goes down until 60 fits. The paced rate would call them on time and keep the heavy level.
+        [Test]
+        public void ThePhonesOwnScreenRateSetsTheTargetNotTheRateItsFramesArePacedTo()
+        {
+            Assert.That(PerfGovernor.ScreenRate(60.0, 30.0), Is.EqualTo(60.0), "a 60 Hz phone, its frames paced to 30");
+            Assert.That(PerfGovernor.ScreenRate(30.0, 60.0), Is.EqualTo(30.0), "a screen that runs at 30 itself");
+            Assert.That(PerfGovernor.ScreenRate(-1.0, 144.0), Is.EqualTo(144.0), "no phone to ask: Unity's reading");
+            Assert.That(PerfGovernor.ScreenRate(double.NaN, 75.0), Is.EqualTo(75.0));
+            Assert.That(PerfGovernor.TargetFps(60, PerfGovernor.ScreenRate(-1.0, 0.0)), Is.EqualTo(60.0), "nobody tells: 60");
+
+            var at30 = new List<float>();
+            for (int i = 0; i < 90; i++)
+                at30.Add(1000f / 30f);
+            double phone = 1000.0 / PerfGovernor.TargetFps(60, PerfGovernor.ScreenRate(60.0, 30.0));
+            Assert.That(PerfGovernor.RefineLevel(2, at30, 12.0, phone), Is.EqualTo(0), "30 FPS at HIGH on a 60 Hz phone: LOW");
+            Assert.That(PerfGovernor.RefineLevel(2, at30, 12.0, 1000.0 / PerfGovernor.TargetFps(60, 30.0)), Is.EqualTo(2),
+                "(what the paced rate made of it: HIGH stays, at 30)");
+        }
+
+        /// ... and it is asked at the first frame of a level and then every REFRESH_EVERY s, not every frame (on a phone it
+        /// is a call into Java, which makes garbage).
+        [Test]
+        public void TheScreensRateIsAskedEveryTwoSecondsAndAgainForANewLevel()
+        {
+            var phone = new ScreenPhone { Hz = 60f };
+            Services.Register<IPlatform>(phone);
+            PerfGovernor g = NewGovernor();
+            g.ResetLevel(1.0);
+            Assert.That(g.RefreshRate(0.0), Is.EqualTo(60.0), "the first frame asks");
+            phone.Hz = 90f;
+            for (int i = 0; i < 19; i++)
+                Assert.That(g.RefreshRate(0.1), Is.EqualTo(60.0));
+            Assert.That(phone.Asked, Is.EqualTo(1), "nothing asked for 1.9 s");
+            Assert.That(g.RefreshRate(0.2), Is.EqualTo(90.0), "2 s on: asked again");
+            Assert.That(phone.Asked, Is.EqualTo(2));
+            phone.Hz = 48f;
+            g.ResetLevel(1.0);
+            Assert.That(g.RefreshRate(0.01), Is.EqualTo(48.0), "a new level asks at once");
+
+            Services.Reset();
+            g.ResetLevel(1.0);
+            Assert.That(g.RefreshRate(0.01), Is.EqualTo(Screen.currentResolution.refreshRateRatio.value), "no phone: Unity's reading");
+        }
+
         /// _probe_frame (AUTO graphics): a settle of PROBE_SETTLE s and PROBE_SETTLE_FRAMES frames, then PROBE_TIME s of
         /// frames (PROBE_MIN at least) and refine_level's answer for them hands to finish_auto_graphics; the dynamic
         /// resolution holds meanwhile. A second, lowered measurement may only go down.
@@ -251,6 +300,70 @@ namespace WolfArena.Game.Tests.World
             Assert.That(auto.AutoGraphicsPending, Is.True, "a lowered level is measured once more");
         }
 
+        /// Every pick of AUTO is one line in the log, with what it went by: the phone test of 21 Dec could not tell which
+        /// level was on, nor why HIGH stayed at 30 FPS.
+        [Test]
+        public void EachPickOfAutoIsOneLineInTheLog()
+        {
+            var lines = new List<string>();
+            void Hear(string text, string stack, LogType type)
+            {
+                if (text.StartsWith("WolfArena: AUTO graphics", StringComparison.Ordinal))
+                    lines.Add(text);
+            }
+
+            var auto = new AutoGraphics(AutoGraphicsTests.NewGame(), () => { }, () => 2);
+            Services.Register<IPlatform>(new ScreenPhone { Hz = 60f });
+            PerfGovernor g = NewGovernor();
+            g.Auto = auto;
+            auto.StartAutoGraphics();
+            g.ResetLevel(1.0);
+            double hz = g.RefreshRate(0.0);
+            string screen = ", target 16.7 ms, screen " + PerfGovernor.ScreenText(60.0, Screen.currentResolution.refreshRateRatio.value);
+            LogAssert.Expect(LogType.Log, "WolfArena: AUTO graphics picked LOW (measured at HIGH): median frame 33.3 ms, busy 12.0 ms"
+                + screen);
+            LogAssert.Expect(LogType.Log, "WolfArena: AUTO graphics picked LOW (measured at LOW): median frame 16.7 ms, busy unknown"
+                + screen);
+            Application.logMessageReceived += Hear;
+            try
+            {
+                g.Process(1.0 / 30.0, -1, 60, hz);                                  // (sets the target; starts the window)
+                for (int i = 0; auto.AutoGraphicsFirstPass() && i < 2000; i++)
+                    g.ProbeFrame(1.0 / 30.0, 12.0, 11.0);
+                Assert.That(lines, Has.Count.EqualTo(1), "the first pick");
+                for (int i = 0; auto.AutoGraphicsPending && i < 2000; i++)
+                    g.ProbeFrame(1.0 / 60.0, 5.0, 0.0);
+                Assert.That(auto.AutoGraphicsPending, Is.False);
+                Assert.That(lines, Has.Count.EqualTo(2), "a lowered level is measured once more: a line of its own");
+                for (int i = 0; i < 300; i++)
+                    g.Process(1.0 / 60.0, -1, 60, hz);
+                Assert.That(lines, Has.Count.EqualTo(2), "nothing between two picks");
+            }
+            finally
+            {
+                Application.logMessageReceived -= Hear;
+            }
+        }
+
+        [Test]
+        public void AutosLineReadsTheSameInEveryLanguage()
+        {
+            CultureInfo before = Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");     // a decimal comma
+                Assert.That(PerfGovernor.PickLine(2, 1, 1000.0 / 30.0, 12.06, 1000.0 / 60.0, 60.000004, 29.97), Is.EqualTo(
+                    "WolfArena: AUTO graphics picked MEDIUM (measured at HIGH): median frame 33.3 ms, busy 12.1 ms, target 16.7 ms, "
+                    + "screen 60.00 Hz (Android), 29.97 Hz (Unity)"));
+                Assert.That(PerfGovernor.ScreenText(-1.0, double.NaN), Is.EqualTo("unknown (Android), unknown (Unity)"));
+                Assert.That(PerfGovernor.ScreenText(0.0, double.PositiveInfinity), Is.EqualTo("unknown (Android), unknown (Unity)"));
+            }
+            finally
+            {
+                Thread.CurrentThread.CurrentCulture = before;
+            }
+        }
+
         // ---------------------------------------------------------------- helpers
 
         PerfGovernor NewGovernor()
@@ -258,6 +371,38 @@ namespace WolfArena.Game.Tests.World
             var go = new GameObject("PerfGovernorTests");
             made.Add(go);
             return go.AddComponent<PerfGovernor>();
+        }
+
+        /// A phone whose screen runs at Hz.
+        sealed class ScreenPhone : IPlatform
+        {
+            public float Hz;
+            public int Asked;
+
+            public float ScreenRefreshRate
+            {
+                get
+                {
+                    Asked++;
+                    return Hz;
+                }
+            }
+
+            public string OsName => "Android";
+            public string UniqueId => "";
+            public string Model => "";
+            public bool HasFeature(string tag) => false;
+            public void Vibrate(int ms) { }
+            public int VirtualKeyboardHeight => 0;
+            public string ClipboardGet() => "";
+            public void ClipboardSet(string text) { }
+            public void OpenUrl(string url) { }
+            public float[] SafeAreaInsets => new float[4];
+            public bool MicGranted => false;
+            public void RequestMic(Action<bool> done) => done?.Invoke(false);
+            public string SigningCheck(IList<byte[]> acceptedCertSha256) => "ok";
+            public string ArchitectureName => "arm64";
+            public bool PerAppIds() => false;
         }
 
         sealed class Run
@@ -307,12 +452,15 @@ namespace WolfArena.Game.Tests.World
     }
 
     /// sp-fixnow (R6-2, weak phones): GraphicsLevels.Scale3D is the render scale of the URP asset that draws (Godot's
-    /// root viewport scaling_3d_scale), and each asset gets the project's own value back as play ends. Two stand-in
+    /// root viewport scaling_3d_scale), and each asset gets the project's own value back as play ends. fix22 (the lobby's
+    /// edges): so is GraphicsLevels.Msaa its MSAA (msaa_3d), and the screen's own buffer follows. Two stand-in
     /// assets (the quality levels' own, LOW's 0.8 as ProjectSetup makes it), never the project's.
     public class GraphicsLevelsTests
     {
         UniversalRenderPipelineAsset low, high;
         Func<UniversalRenderPipelineAsset> gamePipeline;
+        Action<int> gameScreenSamples;
+        readonly List<int> screen = new List<int>();        // the samples asked for the screen's own buffer
         float scale3D;
 
         [OneTimeSetUp]
@@ -336,12 +484,19 @@ namespace WolfArena.Game.Tests.World
             scale3D = GraphicsLevels.Scale3D;
             low.renderScale = 0.8f;
             high.renderScale = 1f;
+            low.msaaSampleCount = 1;
+            high.msaaSampleCount = 2;
             GraphicsLevels.Pipeline = () => low;
+            gameScreenSamples = GraphicsLevels.ScreenSamples;
+            screen.Clear();
+            GraphicsLevels.ScreenSamples = screen.Add;
         }
 
         [TearDown]
         public void TearDown()
         {
+            GraphicsLevels.Msaa = 0;
+            GraphicsLevels.ScreenSamples = gameScreenSamples;
             GraphicsLevels.RestoreRenderScales();
             GraphicsLevels.Pipeline = gamePipeline;
             GraphicsLevels.Scale3D = scale3D;
@@ -392,6 +547,53 @@ namespace WolfArena.Game.Tests.World
             GraphicsLevels.Scale3D = 0.5f;
             Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(0.5f), "the scale is kept without a URP asset");
             Assert.That(low.renderScale, Is.EqualTo(UniversalRenderPipeline.minRenderScale));
+        }
+
+        /// lobby.gd _apply_quality and _exit_tree: the stage's own MSAA steps on the asset that draws, each asset's own
+        /// (the arena's: none below HIGH) again as the lobby goes.
+        [Test]
+        public void TheLobbysAntiAliasingIsTheAssetsThatDrawsAndEachGetsItsOwnBack()
+        {
+            Assert.That(GraphicsLevels.Msaa, Is.EqualTo(0), "the levels' own, as the game starts");
+            GraphicsLevels.Msaa = 4;
+            Assert.That(low.msaaSampleCount, Is.EqualTo(4), "the asset that draws");
+            Assert.That(high.msaaSampleCount, Is.EqualTo(2), "another level's asset is left alone");
+            GraphicsLevels.Pipeline = () => high;                  // a level picked in the lobby
+            GraphicsLevels.Msaa = 4;
+            Assert.That(high.msaaSampleCount, Is.EqualTo(4), "the new level's asset, the same value too");
+            GraphicsLevels.Msaa = 1;                               // a second write keeps the first one's original
+            Assert.That(high.msaaSampleCount, Is.EqualTo(1));
+            GraphicsLevels.Msaa = 0;
+            Assert.That(low.msaaSampleCount, Is.EqualTo(1), "a match draws with the level's own: none");
+            Assert.That(high.msaaSampleCount, Is.EqualTo(2), "... and 2x from HIGH up");
+            GraphicsLevels.Pipeline = () => null;
+            GraphicsLevels.Msaa = 4;
+            Assert.That(GraphicsLevels.Msaa, Is.EqualTo(4), "kept without a URP asset");
+            Assert.That(high.msaaSampleCount, Is.EqualTo(2));
+        }
+
+        /// A full-size view is drawn straight into the screen's own buffer, whose samples URP does not change with the
+        /// asset's: they follow at full size, and after a smaller view (for which URP takes them down to 1).
+        [Test]
+        public void TheScreensSamplesFollowTheAssetsWhileTheViewIsAtFullSize()
+        {
+            GraphicsLevels.Pipeline = () => high;
+            GraphicsLevels.Scale3D = 1f;
+            Assert.That(screen, Is.EqualTo(new[] { 2 }), "HIGH in a match");
+            GraphicsLevels.Msaa = 4;
+            Assert.That(screen, Is.EqualTo(new[] { 2, 4 }), "EXTREME in the lobby");
+            GraphicsLevels.Msaa = 0;
+            Assert.That(screen, Is.EqualTo(new[] { 2, 4, 2 }), "the lobby gone");
+            GraphicsLevels.Scale3D = 0.95f;                        // the dynamic resolution: a step down ...
+            GraphicsLevels.Scale3D = 0.9f;
+            GraphicsLevels.Msaa = 2;
+            Assert.That(screen, Is.EqualTo(new[] { 2, 4, 2 }), "a smaller view has its samples in a texture of its own");
+            GraphicsLevels.Scale3D = 1f;                           // ... and back
+            Assert.That(screen, Is.EqualTo(new[] { 2, 4, 2, 2 }), "full size again: the samples again");
+            low.renderScale = 0.7f;
+            GraphicsLevels.Pipeline = () => low;
+            GraphicsLevels.Msaa = 1;
+            Assert.That(screen, Has.Count.EqualTo(4), "LOW is never at full size");
         }
 
         [Test]

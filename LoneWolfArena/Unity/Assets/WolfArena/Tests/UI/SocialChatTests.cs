@@ -108,6 +108,91 @@ namespace WolfArena.UI.Tests
             Assert.That(InChat<Label>("ChatStatus").text, Is.EqualTo("YOU ARE OFFLINE"));
         }
 
+        /// <summary>The conversation takes the room right of the friends (Godot's 499 and 668 px): SEND and the note end in
+        /// the window, and a long message wraps at 330 px on every screen.</summary>
+        [TestCase(1280, 499f)]
+        [TestCase(1600, 668f)]
+        public void TheConversationKeepsToTheWindow_ALongMessageWraps(int screen, float width)
+        {
+            using var window = new GodotWindow(kit.Fonts, screen, 720);
+            window.Show(root);
+            const string LONG = "The other phone has an older version of the game. Both phones need the same one to play together ok.";
+            Assert.That(LONG.Length, Is.EqualTo(NetChat.FRIEND_MAX), "the longest a friend can send");
+            kit.Link.Chats[ann] = new List<object> { Msg(1, false, LONG), Msg(2, true, LONG), Msg(3, false, "READY?") };
+            social.Chat.Open(ann, "ANN", "");
+            window.LayOut();
+            var conv = InChat<VisualElement>("ChatConv");
+            Assert.That(conv.layout.width, Is.EqualTo(width).Within(1f));
+            float end = InChat<VisualElement>("Frame").worldBound.xMax;
+            foreach (string part in new[] { "ChatConv", "ChatSend", "ChatNote", "ChatStatus" })
+                Assert.That(InChat<VisualElement>(part).worldBound.xMax, Is.LessThanOrEqualTo(end + 0.5f), part);
+            foreach (string row in new[] { "ChatTheirs_0", "ChatMine_1" })
+            {
+                Label text = InChat<VisualElement>(row).Query<Label>().ToList().Find(l => l.text == LONG);
+                Assert.That(text.layout.width, Is.EqualTo(330f).Within(1f), row);
+                Assert.That(text.layout.height, Is.GreaterThan(3f * text.resolvedStyle.fontSize), row + ": on 3 lines");
+            }
+            Label ready = InChat<VisualElement>("ChatTheirs_2").Query<Label>().ToList().Find(l => l.text == "READY?");
+            Assert.That(ready.layout.width, Is.EqualTo(60f).Within(2f), "a short one is as wide as its words");
+        }
+
+        /// <summary>A short message stays on one line in every script: the letters the game's own font lacks (Hindi, emojis: a
+        /// fallback font draws them) count 0 in UiKit.StringWidth until they were drawn, so it never limits the message.
+        /// (NetChat.Clean lets none of those letters through today: a guard for the day it does.)</summary>
+        [TestCase("\u092d\u093e\u0908 \u0915\u094d\u092f\u093e \u0939\u093e\u0932 \u0939\u0948", TestName = "AShortMessageStaysOnOneLine_Hindi")]
+        [TestCase("GG \U0001F600\U0001F525 \U0001F44D", TestName = "AShortMessageStaysOnOneLine_Emojis")]
+        [TestCase("SURE, AFTER 9. BRING THE SNIPER", TestName = "AShortMessageStaysOnOneLine_Latin")]
+        public void AShortMessageStaysOnOneLine(string words)
+        {
+            using var window = new GodotWindow(kit.Fonts);
+            window.Show(root);
+            kit.Link.Chats[ann] = new List<object> { Msg(1, false, words) };
+            social.Chat.Open(ann, "ANN", "");
+            window.LayOut();
+            Label text = InChat<VisualElement>("ChatTheirs_0").Query<Label>().ToList().Find(l => l.text == words);
+            Vector2 line = text.MeasureTextSize(words, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined);
+            Assert.That(line.x, Is.GreaterThan(20f).And.LessThan(330f), "(it fits one line)");
+            Assert.That(text.layout.width, Is.GreaterThanOrEqualTo(line.x - 0.5f), "as wide as its words");
+            Assert.That(text.layout.height, Is.LessThan(line.y * 1.5f), "one line");
+        }
+
+        /// <summary>The widest name there can be is cut with "..." in its row (ui.gd ellipsis: such a label's minimum width is
+        /// 0), so what stands right of it keeps its place: REPORT, LEAD, a notice's caption and an ask's buttons.</summary>
+        [Test]
+        public void AVeryWideNameLeavesTheRestOfItsRowInPlace()
+        {
+            string wide = new string('W', GameState.NAME_MAX);
+            using var window = new GodotWindow(kit.Fonts);
+            window.Show(root);
+            try
+            {
+                ReportHooks.ResetForTests();
+                ReportHooks.Link = new FakeReportLink { MyId = Me };
+                kit.Link.Status = "offline";                                    // (YOU ARE OFFLINE: the longest status)
+                social.Chat.Open(ann, wide, "");
+                window.LayOut();
+                float end = InChat<UiButton>("ChatSend").worldBound.xMax;       // (the column's right edge)
+                Assert.That(InChat<UiButton>("ChatReport").worldBound.xMax, Is.EqualTo(end).Within(1f), "REPORT");
+                kit.Link.Status = "online";
+                kit.Link.SetGroup("g7", (Me, wide), (ann, wide));
+                social.Chat.OpenGroup();
+                window.LayOut();
+                var member = InChat<VisualElement>("ChatMember_0");
+                Assert.That(member[member.childCount - 1], Is.InstanceOf<Label>().With.Property("text").EqualTo("LEAD"));
+                Assert.That(member[member.childCount - 1].worldBound.xMax, Is.LessThanOrEqualTo(member.worldBound.xMax + 0.5f), "LEAD");
+                dialogs.CloseModal();
+                UiButton toast = social.Toast(wide + " COULD NOT BE REACHED", "INVITE AGAIN WHEN THEY ARE ONLINE", null);
+                window.LayOut();
+                Assert.That(toast.Q<Label>("ToastCaption").worldBound.xMax, Is.EqualTo(toast.worldBound.xMax - 18f).Within(1f), "the caption");
+                Assert.That(toast.Q<Label>("ToastText").layout.width, Is.EqualTo(358f).Within(4f), "Godot's room for the text");
+                UiPanel ask = social.Group.AskToast(wide + wide + " WANTS TO JOIN", 30.0, () => { }, () => { });
+                window.LayOut();
+                Assert.That(ask.Q<UiButton>("AskDecline").worldBound.xMax, Is.EqualTo(ask.worldBound.xMax - 14f).Within(1f), "DECLINE");
+                Assert.That(ask.Q<Label>("AskText").layout.width, Is.EqualTo(372f).Within(1f), "Godot's room for the ask");
+            }
+            finally { ReportHooks.ResetForTests(); }
+        }
+
         [Test]
         public void Field_KeepsToTheLimit()
         {

@@ -92,6 +92,7 @@ namespace WolfArena.UI
             {
                 var item = MakeItem(it.Icon, RoundsText(it.Title), RoundsText(it.Text));
                 UiLayout.SetSizeFlagsHorizontal(item, UiLayout.SIZE_EXPAND_FILL);
+                item.style.flexBasis = 0f;      // WrapsInItsShare (LobbyWallets): the two modes half the width each
                 modes.AddChild(item);
             }
             body.AddChild(UiKit.Spacer(6f));
@@ -104,6 +105,7 @@ namespace WolfArena.UI
             foreach (var col in new[] { left, right })
             {
                 UiLayout.SetSizeFlagsHorizontal(col, UiLayout.SIZE_EXPAND_FILL);
+                col.style.flexBasis = 0f;       // WrapsInItsShare
                 col.Separation = 6;
                 cols.AddChild(col);
             }
@@ -150,6 +152,7 @@ namespace WolfArena.UI
             var v = new UiBox(true);
             v.Separation = -3;
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
+            v.style.flexBasis = 0f;             // WrapsInItsShare: the room right of the icon
             v.AddChild(UiKit.Label(title, 17, UiKit.ACCENT, "bold"));
             var t = UiKit.Label(text, 15, UiKit.TEXT, "semi");
             t.style.whiteSpace = WhiteSpace.Normal;                  // autowrap_mode WORD_SMART

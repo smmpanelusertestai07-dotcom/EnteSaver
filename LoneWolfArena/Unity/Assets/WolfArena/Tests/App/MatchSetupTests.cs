@@ -1,0 +1,311 @@
+// setup lane, tests only: Assets/WolfArena/Tests/App/MatchSetupTests.cs (PlayMode, WolfArena.App.Tests).
+// What arena.gd's _ready does to the game around a match, and _exit_tree undoes, is one step (ArenaSetup) for the offline
+// match (Arena) and the online one (OnlineArenaView): every test here runs on both, on the greybox (no session, no room:
+// the set-up comes with the match's map, before the room's first word).
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using WolfArena.Core;
+using WolfArena.Game;
+using WolfArena.Game.Online;
+using WolfArena.Game.World;
+using WolfArena.Save;
+
+namespace WolfArena.App.Tests
+{
+    public sealed class MatchSetupTests
+    {
+        GameObject root;
+        Camera view;
+        GameState game;
+        SoundsAround audio;
+        StepMap map;
+        OnlineArenaView netView;
+        MatchSession session;
+        int keepQuality;
+        float keepScale;
+        bool keepLights;
+        double keepShare;
+        Action<Component> keepWarmUp;
+
+        [SetUp]
+        public void ALobbysGame()
+        {
+            Services.Reset();
+            keepQuality = QualitySettings.GetQualityLevel();
+            keepScale = GraphicsLevels.Scale3D;
+            keepLights = Effects.LightsEnabled;
+            keepShare = Effects.ParticleShare;
+            Effects.LightsEnabled = true;                   // Effects' own start: every light, every particle
+            Effects.ParticleShare = 1.0;
+            keepWarmUp = Arena.WarmUpEffects;
+            Arena.WarmUpEffects = null;
+            game = new GameState(new NetarenaHooksTests.MemoryStore(), new NetarenaHooksTests.StillClock(), null,
+                new NetarenaHooksTests.LinesLog());
+            game.LoadAll();
+            game.Settings["graphics"] = 2L;
+            game.Settings["visual_effects"] = true;
+            Services.Register<GameState>(game);
+            audio = new SoundsAround();
+            Services.Register<IAudio>(audio);
+            root = new GameObject("Match set-up (test)");
+            view = new GameObject("Match set-up camera (test)", typeof(Camera)).GetComponent<Camera>();
+            view.transform.SetParent(root.transform, false);
+            map = new StepMap();
+            GraphicsLevels.Scale3D = 0.92f;                 // whatever the scene before drew with
+        }
+
+        [TearDown]
+        public void NothingLeft()
+        {
+            if (root != null)
+                UnityEngine.Object.DestroyImmediate(root);
+            Arena.WarmUpEffects = keepWarmUp;
+            ArenaMinimap.Draw = ArenaMinimap.Photograph;
+            Services.Reset();
+            Effects.LightsEnabled = keepLights;
+            Effects.ParticleShare = keepShare;
+            GraphicsLevels.Scale3D = keepScale;
+            if (QualitySettings.GetQualityLevel() != keepQuality)
+                QualitySettings.SetQualityLevel(keepQuality, true);
+        }
+
+        // The match's scene as it opens: arena.gd offline; online the view NetarenaHooks makes on the session, bound.
+        GameObject Open(bool online)
+        {
+            if (!online)
+                return Arena.Create(root.transform, map, GreyboxMap.NewMotionWorld(), view).gameObject;
+            map.Build(root.transform);
+            var go = new GameObject("Online match (test)");
+            go.transform.SetParent(root.transform, false);
+            session = go.AddComponent<MatchSession>();
+            session.enabled = false;
+            netView = go.AddComponent<OnlineArenaView>();
+            netView.enabled = false;
+            netView.Session = session;
+            netView.Map = map;
+            netView.Bind();
+            return go;
+        }
+
+        static PerfGovernor[] Governors(GameObject match) => match.GetComponentsInChildren<PerfGovernor>(true);
+
+        [Test]
+        public void TheHallsSoundPlaysInsteadOfTheLobbysMusicUntilTheMatchIsLeft([Values] bool online)
+        {
+            GameObject match = Open(online);
+            Assert.That(audio.Calls, Is.EqualTo(new[] { "StopMusic", "PlayAmbience match_ambience -16" }), "arena.gd _ready");
+            game.EmitSettingsChanged();
+            if (online)
+            {
+                // the room's view comes, and another one after a lost connection: the match is the same one
+                for (int i = 0; i < 2; i++)
+                {
+                    session.Begin(new NoSockets(), "", "");
+                    netView.Step();
+                    netView.Step();
+                }
+            }
+            Assert.That(audio.Calls.Count, Is.EqualTo(2), "once per match: " + string.Join(", ", audio.Calls));
+            UnityEngine.Object.DestroyImmediate(match);
+            Assert.That(audio.Calls.Count, Is.EqualTo(3));
+            Assert.That(audio.Calls[2], Is.EqualTo("StopAmbience"), "_exit_tree");
+        }
+
+        [Test]
+        public void TheGraphicsLevelIsSetUpAsTheMatchOpensAndOnEachChange([Values] bool online)
+        {
+            GameObject match = Open(online);
+            AssertLevel(match, 2, 1f, LightShadows.Soft, "HIGH");
+            Assert.That(map.Qualities, Is.EqualTo(new[] { 2 }), "map.apply_quality(g)");
+            PerfGovernor governor = Governors(match)[0];
+
+            GraphicsLevels.Scale3D = 0.75f;                 // a slow phone's governor lowered it
+            game.Settings["sens_general"] = 120L;           // another setting saved in the pause menu
+            game.EmitSettingsChanged();
+            Assert.That(map.Qualities, Is.EqualTo(new[] { 2 }), "the same level and effects: set up once");
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(0.75f), "the governor's scale stays");
+
+            game.Settings["graphics"] = 0L;
+            game.EmitSettingsChanged();
+            AssertLevel(match, 0, 0.7f, LightShadows.None, "LOW");
+            game.Settings["graphics"] = 1L;
+            game.EmitSettingsChanged();
+            AssertLevel(match, 1, 0.85f, LightShadows.Soft, "MEDIUM");
+            game.Settings["graphics"] = 3L;
+            game.EmitSettingsChanged();
+            AssertLevel(match, 3, 1f, LightShadows.Soft, "EXTREME");
+            game.Settings["visual_effects"] = false;
+            game.EmitSettingsChanged();
+            Assert.That(map.Qualities, Is.EqualTo(new[] { 2, 0, 1, 3, 3 }), "the visual effects changed: set up again");
+            Assert.That(Governors(match), Is.EqualTo(new[] { governor }), "one governor all through");
+        }
+
+        [Test]
+        public void TheGovernorHoldsThroughTheMatchAndLowersItsScale([Values] bool online)
+        {
+            game.Settings["graphics"] = 1L;
+            PerfGovernor governor = Governors(Open(online))[0];
+            Assert.That(governor.Dynamic, Is.True, "a match's: dynamic resolution");
+            float lowest = GraphicsLevels.Scale3D;
+            for (int i = 0; i < 200; i++)
+            {
+                governor.Process(0.05, (int)ArenaPhase.Fight, 60, 60.0);     // 20 FPS for ten seconds
+                lowest = Mathf.Min(lowest, GraphicsLevels.Scale3D);
+            }
+            Assert.That(lowest, Is.LessThan(0.85f), "fewer pixels on a slow phone");
+        }
+
+        [Test]
+        public void TheVisualEffectsSwitchAndLowsFewerSparksCountInTheMatch([Values] bool online)
+        {
+            GameObject match = Open(online);
+            Assert.That(Effects.LightsEnabled, Is.True, "HIGH with VISUAL EFFECTS on: lights on shots");
+            Assert.That(Effects.ParticleShare, Is.EqualTo(1.0), "every spark");
+            foreach ((long level, bool on, bool lights, double share) in new[]
+            {
+                (2L, false, false, 0.5), (3L, true, true, 1.0), (1L, true, false, 1.0), (0L, true, false, 0.5), (0L, false, false, 0.25),
+            })
+            {
+                game.Settings["graphics"] = level;
+                game.Settings["visual_effects"] = on;
+                game.EmitSettingsChanged();
+                string what = "graphics " + level.ToString(CultureInfo.InvariantCulture) + (on ? " with" : " without") + " VISUAL EFFECTS";
+                Assert.That(Effects.LightsEnabled, Is.EqualTo(lights), what + ": lights on shots");
+                Assert.That(Effects.ParticleShare, Is.EqualTo(share), what + ": the share of sparks");
+            }
+            UnityEngine.Object.DestroyImmediate(match);
+            Assert.That(Effects.LightsEnabled, Is.True, "left: as before the match");
+            Assert.That(Effects.ParticleShare, Is.EqualTo(1.0));
+        }
+
+        // (no graphics in a batch run: the picture itself is a graphics run's; here that each match has it drawn, once)
+        [UnityTest]
+        public IEnumerator TheMinimapsPictureIsDrawnOnceForTheMatch([Values] bool online)
+        {
+            var asked = new List<(Transform ground, Rect rect)>();
+            Texture2D picture = null;
+            IEnumerator Drawn(Transform ground, Rect rect, Action<Texture2D> done)
+            {
+                asked.Add((ground, rect));
+                yield return null;
+                picture = new Texture2D(4, 2);
+                done(picture);
+            }
+            ArenaMinimap.Draw = Drawn;
+            GameObject match = Open(online);
+            var arena = match.GetComponent<IArenaView>();
+            Assert.That(arena.MinimapTexture, Is.Null, "null for the first frames");
+            for (int i = 0; i < 3; i++)
+                yield return null;
+            Assert.That(picture != null, Is.True);
+            Assert.That(arena.MinimapTexture, Is.SameAs(picture), "minimap_texture: the HUD's minimap");
+            Assert.That(asked.Count, Is.EqualTo(1));
+            Assert.That(asked[0].ground, Is.SameAs(map.Root.transform), "the map drawn");
+            Assert.That(asked[0].rect, Is.EqualTo(map.MapRect));
+            game.Settings["graphics"] = 0L;
+            game.EmitSettingsChanged();
+            yield return null;
+            Assert.That(asked.Count, Is.EqualTo(1), "once a match");
+            UnityEngine.Object.DestroyImmediate(match);
+            yield return null;
+            Assert.That(picture == null, Is.True, "freed with the match");
+        }
+
+        [Test]
+        public void LeavingTheMatchPutsBackWhatItSetUp([Values] bool online)
+        {
+            GameObject match = Open(online);
+            game.Settings["graphics"] = 0L;
+            game.EmitSettingsChanged();
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(0.7f));
+            UnityEngine.Object.DestroyImmediate(match);
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(0.92f), "the 3D scale of the scene before");
+            Assert.That(root.GetComponentsInChildren<PerfGovernor>(true), Is.Empty, "no governor left behind");
+            int n = map.Qualities.Count;
+            game.Settings["graphics"] = 3L;
+            game.EmitSettingsChanged();
+            Assert.That(map.Qualities.Count, Is.EqualTo(n), "the settings followed no more");
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(0.92f));
+            Assert.That(QualitySettings.GetQualityLevel(), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void AnOnlineMatchWithoutItsMapSetsNothingUp()
+        {
+            var go = new GameObject("Online match without a map (test)");
+            go.transform.SetParent(root.transform, false);
+            netView = go.AddComponent<OnlineArenaView>();
+            netView.enabled = false;
+            netView.Session = go.AddComponent<MatchSession>();
+            netView.Bind();
+            Assert.That(audio.Calls, Is.Empty);
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(0.92f));
+            UnityEngine.Object.DestroyImmediate(go);
+            Assert.That(audio.Calls, Is.Empty, "and takes nothing back");
+        }
+
+        void AssertLevel(GameObject match, int level, float scale, LightShadows shadows, string what)
+        {
+            Assert.That(QualitySettings.GetQualityLevel(), Is.EqualTo(level), what + ": the quality level (its MSAA, its shadow map)");
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(scale), what + ": the 3D scale");
+            Assert.That(map.Sun.shadows, Is.EqualTo(shadows), what + ": the sun's shadows");
+            Assert.That(map.Qualities[map.Qualities.Count - 1], Is.EqualTo(level), what + ": the map's quality");
+            PerfGovernor[] governors = Governors(match);
+            Assert.That(governors.Length, Is.EqualTo(1), what + ": the match's governor");
+            Assert.That(governors[0].Ceiling, Is.EqualTo((double)scale), what + ": the governor's ceiling");
+        }
+
+        /// <summary>The greybox, recording map.apply_quality's levels.</summary>
+        sealed class StepMap : IMapBuilder
+        {
+            readonly GreyboxMap inner = new GreyboxMap();
+            public readonly List<int> Qualities = new List<int>();
+
+            public void Build(Transform p) => inner.Build(p);
+            public GameObject Root => inner.Root;
+            public Light Sun => inner.Sun;
+            public string MapName => inner.MapName;
+            public Rect MapRect => inner.MapRect;
+            public Vector3 SpawnA => inner.SpawnA;
+            public float SpawnAYaw => inner.SpawnAYaw;
+            public Vector3 SpawnB => inner.SpawnB;
+            public float SpawnBYaw => inner.SpawnBYaw;
+            public Vector3 ZoneCenter => inner.ZoneCenter;
+            public float ZoneStartRadius => inner.ZoneStartRadius;
+            public IReadOnlyList<Rect> Obstacles => inner.Obstacles;
+            public IReadOnlyList<Vector3> CoverPoints => inner.CoverPoints;
+            public void SetBarriers(bool on) => inner.SetBarriers(on);
+            public IReadOnlyList<Collider> BarrierBodies() => inner.BarrierBodies();
+            public void ApplyQuality(int g) => Qualities.Add(g);
+        }
+
+        /// <summary>autoload/audio.gd's music and ambience as a match calls them (its other sounds are not this test's).</summary>
+        sealed class SoundsAround : IAudio
+        {
+            public readonly List<string> Calls = new List<string>();
+
+            public void Play(string soundName, double volumeDb = 0.0, double pitch = 1.0) { }
+            public void PlayAt(string soundName, GVec3 godotPos, double volumeDb = 0.0, double pitch = 1.0, double maxDistance = 90.0) { }
+            public void PlayMusic(string soundName, double volumeDb = -3.0) => Calls.Add("PlayMusic " + soundName);
+            public void StopMusic() => Calls.Add("StopMusic");
+            public void DuckMusic(double db) { }
+
+            public void PlayAmbience(string soundName, double volumeDb = -10.0) =>
+                Calls.Add("PlayAmbience " + soundName + " " + volumeDb.ToString(CultureInfo.InvariantCulture));
+
+            public void StopAmbience() => Calls.Add("StopAmbience");
+        }
+
+        /// <summary>No sockets: the session's client is made with a url no socket is opened for.</summary>
+        sealed class NoSockets : INetFactory
+        {
+            public IWebSocketPeer NewWebSocket() => throw new InvalidOperationException("WolfArena: no sockets in this test");
+            public IUdpPeer NewUdp() => throw new InvalidOperationException("WolfArena: no sockets in this test");
+        }
+    }
+}

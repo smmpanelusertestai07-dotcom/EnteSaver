@@ -15,7 +15,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using UnityEngine;
-using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Character;
@@ -33,9 +32,6 @@ namespace WolfArena.Game
         static readonly ReadOnlyCollection<FighterBase> NoFighters = Array.AsReadOnly(new FighterBase[0]);
         static readonly ReadOnlyCollection<IFighterView> NoViews = Array.AsReadOnly(new IFighterView[0]);
 
-        // _update_shadow_cut's find_children (one list for every arena: the main thread's, emptied after each fighter)
-        static readonly List<Renderer> ShadowScan = new List<Renderer>();
-
         [ThreadStatic] static GDict pendingTeamMatch;      // CreateTeam's match, until Create's SpawnFighters takes it
 
         readonly List<object> roster = new List<object>();
@@ -49,9 +45,7 @@ namespace WolfArena.Game
         readonly List<int> pickOrder = new List<int>();         // _pick_at's slots in the order they were set
         double[] pickAt = new double[0];                        // _pick_at: bot slot -> s until it picks (prep)
         bool[] pickWaits = new bool[0];                         // (the slot is in _pick_at)
-        bool[] shadowCut = new bool[0];                         // _shadow_cut: slot -> its shadow is cut (SHADOW_CUT_M)
-        readonly HashSet<Renderer> shadowCutRenderers = new HashSet<Renderer>();   // the meshes' "lw_shadow_cut" meta
-        double shadowT;                                         // _shadow_t
+        ShadowCut shadowCut = new ShadowCut(0);                 // _shadow_cut: the far fighters' shadows (the online match's too)
         double teamSettleT = -1.0;                              // _settle_t: a team is down; the round is decided at 0
 
         /// <summary>The arena is a TeamArena (Arena.CreateTeam: DUO / SQUAD), not the 1 vs 1.</summary>
@@ -311,7 +305,7 @@ namespace WolfArena.Game
             viewsRead = new[] { teamViews[0].AsReadOnly(), teamViews[1].AsReadOnly() };
             pickAt = new double[teamSlots.Count];
             pickWaits = new bool[teamSlots.Count];
-            shadowCut = new bool[teamSlots.Count];
+            shadowCut = new ShadowCut(teamSlots.Count);
             var views = new IFighterView[teamFighters.Count];
             for (int i = 0; i < teamFighters.Count; i++)
             {
@@ -673,49 +667,25 @@ namespace WolfArena.Game
             return true;
         }
 
-        // _update_shadow_cut: at LOW and MEDIUM (graphics 0 / 1) the other fighters farther than SHADOW_CUT_M from the
-        // camera cast no shadow, checked every SHADOW_CUT_S; a cut fighter's meshes are looked at again at each check (a gun
-        // picked later brings new ones), and only the meshes it cut get their shadows back. fighter.gd's model is the drawn
-        // body here (Player.Body, Bot.Body: the character model, or the capsule standing in for it).
+        // _update_shadow_cut (ShadowCut) over this arena's fighters: fighter.gd's model is the drawn body here (Player.Body,
+        // Bot.Body: the character model, or the capsule standing in for it)
         void UpdateShadowCut(double delta)
         {
-            shadowT -= delta;
-            if (shadowT > 0.0 || Player == null)
+            if (Player == null || !shadowCut.Due(delta))
                 return;
-            shadowT = TeamRules.SHADOW_CUT_S;
-            bool cutOn = GV.Int(Setting("graphics")) <= 1;
+            bool wanted = Game.ShadowCut.Wanted;
             Camera eyeCam = Player.Rig != null ? Player.Rig.Camera : null;
             Vector3 eye = eyeCam != null ? eyeCam.transform.position : Player.transform.position;
             for (int i = 0; i < teamFighters.Count; i++)
             {
                 FighterBase f = teamFighters[i];
-                Transform body = DrawnBody(f);
-                if (f == Player || body == null)
-                    continue;
-                bool cut = cutOn && Vector3.Distance(f.transform.position, eye) > TeamRules.SHADOW_CUT_M;
-                if (!cut && !shadowCut[f.Slot])
-                    continue;
-                shadowCut[f.Slot] = cut;
-                body.GetComponentsInChildren(true, ShadowScan);
-                for (int k = 0; k < ShadowScan.Count; k++)
-                {
-                    Renderer r = ShadowScan[k];
-                    if (cut && r.shadowCastingMode == ShadowCastingMode.On)
-                    {
-                        r.shadowCastingMode = ShadowCastingMode.Off;
-                        shadowCutRenderers.Add(r);
-                    }
-                    else if (!cut && shadowCutRenderers.Remove(r))
-                    {
-                        r.shadowCastingMode = ShadowCastingMode.On;
-                    }
-                }
-                ShadowScan.Clear();
+                if (f != Player)
+                    shadowCut.Look(f.Slot, DrawnBody(f), f.transform.position, eye, wanted);
             }
         }
 
         /// <summary>Whether the shadow of the fighter in `slot` is cut now (_shadow_cut).</summary>
-        public bool ShadowCut(int slot) => slot >= 0 && slot < shadowCut.Length && shadowCut[slot];
+        public bool ShadowCut(int slot) => shadowCut.IsCut(slot);
 
         // fighter.gd's model as the shadows' cut sees it: the drawn body
         static Transform DrawnBody(FighterBase f) => f is Player p ? p.Body : (f is Bot b ? b.Body : null);

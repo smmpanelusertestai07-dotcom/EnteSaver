@@ -28,13 +28,16 @@ namespace WolfArena.UI
         VisualElement body;
         VisualElement popup;
         Action popupBack;
+        bool popupOfPage;           // VIEW DETAILS: a sheet of the page itself (room_details.gd), not a popup in its place
         string page = "";
+        string pageNote = "";       // lobby_friends.gd _net_note
         string signature = "";
 
         /// <summary>The page open: "rooms" (the list), "room" (the create form, or the room this phone is in).</summary>
         public string Page => page;
         public string NoteText => noteLabel != null ? noteLabel.text : "";
         public bool PopupOpen => popup != null;
+        public bool Asking => popup != null && !popupOfPage;
 
         public RoomsScreen(IRoomsLink link, IRoomsServer server, RoomsEnv env)
         {
@@ -148,6 +151,7 @@ namespace WolfArena.UI
         {
             ClosePopup();
             page = which;
+            pageNote = "";
             signature = "";
             body.Clear();
             ForgetRoomPage();
@@ -170,6 +174,7 @@ namespace WolfArena.UI
                 title.text = "CUSTOM ROOM";
                 BuildList();
             }
+            ShowStatusLine();
         }
 
         /// <summary>lobby_friends.gd open(kind) from a step of the flow: the page built again where it is or, when a popup of the
@@ -205,6 +210,7 @@ namespace WolfArena.UI
                 FillList();
             else if (page == "room")
                 RefreshRoomPage();
+            ShowStatusLine();
         }
 
         /// <summary>lobby_friends.gd _on_room_changed, the page's part (the notice of a room gone is the lobby's: RoomsHost): the
@@ -212,17 +218,35 @@ namespace WolfArena.UI
         /// follows too (_refresh_friends).</summary>
         void OnRoomChanged() => OnRoomsChanged();
 
-        /// <summary>LobbyFriends.note: a line on the status line (kept until the next one or the page changes).</summary>
-        public void Note(string text) => noteLabel.text = text ?? "";
+        /// <summary>LobbyFriends.note: a line on the status line, kept until the next one or until the page opens again (Show, and
+        /// ClosePopup: Godot opens the page again after a popup over it; not after VIEW DETAILS, a sheet of the page).</summary>
+        public void Note(string text)
+        {
+            pageNote = text ?? "";
+            ShowStatusLine();
+        }
+
+        /// <summary>_refresh_friends' _net_status: while the phone is offline what it waits for (cloud.gd offline_line), else the
+        /// page's note. Two pages say the offline line in their own place: the free list (its EmptyState) and the room's page
+        /// (its RoomNote, Godot's status line there: RefreshRoomPage).</summary>
+        void ShowStatusLine()
+        {
+            bool ownPlace = (page == "rooms" && !Flow.RoomsPaid) || rNote != null;
+            noteLabel.text = link.Online || ownPlace ? pageNote : link.OfflineLine;
+        }
 
         // ---------------------------------------------------------------- popups
 
-        /// <summary>A popup in the normal frame, `w` wide, over the page, the page dimmed behind it; `back` runs when it is closed with X or back.</summary>
-        UiBox OpenPopup(string head, float w, Action back)
+        /// <summary>A popup in the normal frame, `w` wide, over the page, the page dimmed behind it; `back` runs when it is closed with X
+        /// or back. `ofPage`: VIEW DETAILS, which room_details.gd adds to the page's own modal: the page stays the one open under it
+        /// (_page_id), so its look-up under way and its note go on, and stay when it closes.</summary>
+        UiBox OpenPopup(string head, float w, Action back, bool ofPage = false)
         {
             ClosePopup();
             popupBack = back;
-            Flow.PageId++;
+            popupOfPage = ofPage;
+            if (!ofPage)
+                Flow.PageId++;
             popup = new VisualElement { name = "Modal" };
             UiKit.FullRect(popup);
             UiLayout.SetMouseFilter(popup, UiLayout.MOUSE_FILTER_STOP);
@@ -253,7 +277,10 @@ namespace WolfArena.UI
             popup.RemoveFromHierarchy();
             popup = null;
             popupBack = null;
+            if (popupOfPage)
+                return;
             Flow.PageId++;
+            Note("");               // (else a LOOKING AT ROOM... would stay for ever: its answer is dropped, LookHolds)
         }
 
         static Label Wrapped(string text, int size, Color color, string kind, float w, string nodeName)

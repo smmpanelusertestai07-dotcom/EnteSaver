@@ -1,10 +1,11 @@
-// World lane (lanes/world.txt STEP 3): the graphics levels' 3D render scale, what Godot keeps in the root viewport's
-// scaling_3d_scale. PerfGovernor writes it (Scripts/Game/World/PerfGovernor.cs); the levels' own values (arena.gd
-// apply_graphics, lobby.gd _apply_quality) join here with the levels themselves.
+// World lane (lanes/world.txt STEP 3): the graphics levels' 3D render scale and MSAA, what Godot keeps in the root
+// viewport's scaling_3d_scale and msaa_3d. PerfGovernor writes the scale (Scripts/Game/World/PerfGovernor.cs); the levels'
+// own values (arena.gd apply_graphics, lobby.gd _apply_quality) join here with the levels themselves.
 // sp-fixnow (R6-2, weak phones): the scale reaches URP. It is the render scale of the URP asset the quality level
 // draws with (GraphicsSettings.currentRenderPipeline), which is what Godot's scaling_3d_scale does to the root viewport;
 // each asset the game writes gets its own value back as play ends (Application.quitting), so the Editor's project keeps
 // the files as ProjectSetup makes them.
+// fix22 (the lobby's edges): so does the MSAA, for the lobby, whose steps are not the arena's (Msaa).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -62,6 +63,7 @@ namespace WolfArena.Game.World
                 }
             }
             urp.renderScale = float.IsNaN(scale3D) || float.IsInfinity(scale3D) ? 1f : scale3D;
+            ApplyScreenSamples(urp);
         }
 
         /// Every asset the game wrote gets its own render scale back (play ends; tests). Scale3D stays as it is.
@@ -73,6 +75,79 @@ namespace WolfArena.Game.World
                     entry.Key.renderScale = entry.Value;
             }
             shipped.Clear();
+        }
+
+        static int msaa;
+        // each URP asset's MSAA as the project ships it (ProjectSetup: 1, 1, 2, 2, the arena's), kept the first time the
+        // game writes that asset
+        static readonly Dictionary<UniversalRenderPipelineAsset, int> shippedMsaa =
+            new Dictionary<UniversalRenderPipelineAsset, int>();
+        static bool msaaRestoreHooked;
+        /// A render scale this close to 1 is full size (URP's kRenderScaleThreshold, UniversalRenderPipeline.cs).
+        const float FULL_SIZE = 0.05f;
+
+        /// The 3D view's MSAA in samples a pixel (1: none, 2, 4): Godot's root viewport msaa_3d. 0, as the game starts: each
+        /// level's own, what its URP asset ships with, which is the arena's (arena.gd apply_graphics: 2 from HIGH up;
+        /// ArenaLookRules.Msaa). The lobby sets its stage's (lobby.gd STAGE_QUALITY: LobbyLookRules.Msaa) right after the
+        /// level's QualitySettings and 0 as it goes (_exit_tree). Every set reaches URP, the same value too: a new quality
+        /// level draws with its own asset.
+        public static int Msaa
+        {
+            get => msaa;
+            set
+            {
+                msaa = Mathf.Max(value, 0);
+                ApplyMsaa();
+            }
+        }
+
+        /// Gives the screen's own buffer `samples` samples a pixel. Only a player on a phone has a buffer that can take more
+        /// than one (never the Editor). Tests put theirs in.
+        public static Action<int> ScreenSamples = samples =>
+        {
+            if (SystemInfo.supportsMultisampledBackBuffer && Screen.msaaSamples != samples)
+                Screen.SetMSAASamples(samples);
+        };
+
+        static void ApplyMsaa()
+        {
+            if (msaa == 0)
+            {
+                foreach (KeyValuePair<UniversalRenderPipelineAsset, int> entry in shippedMsaa)
+                {
+                    if (entry.Key != null)
+                        entry.Key.msaaSampleCount = entry.Value;
+                }
+                shippedMsaa.Clear();
+            }
+            UniversalRenderPipelineAsset urp = Pipeline?.Invoke();
+            if (urp == null)
+                return;
+            if (msaa > 0)
+            {
+                if (!shippedMsaa.ContainsKey(urp))
+                {
+                    shippedMsaa.Add(urp, urp.msaaSampleCount);
+                    if (!msaaRestoreHooked)
+                    {
+                        msaaRestoreHooked = true;
+                        Application.quitting += () => Msaa = 0;      // the Editor sends it as play mode ends
+                    }
+                }
+                urp.msaaSampleCount = msaa;
+            }
+            ApplyScreenSamples(urp);
+        }
+
+        /// The screen's buffer gets the asset's samples while the 3D view is drawn at full size: URP then draws it straight
+        /// into that buffer, whose samples the asset's value alone does not change. URP itself sets them only as it makes
+        /// a level's pipeline, and takes them down to 1 for good once a smaller view (a texture of its own first, the
+        /// arena's below HIGH) is drawn: without this the lobby after a match, and the arena back at full size after the
+        /// dynamic resolution, would draw without MSAA. A smaller view is URP's to handle.
+        static void ApplyScreenSamples(UniversalRenderPipelineAsset urp)
+        {
+            if (Mathf.Abs(1f - urp.renderScale) < FULL_SIZE)
+                ScreenSamples?.Invoke(Mathf.Max(urp.msaaSampleCount, 1));
         }
     }
 }

@@ -17,6 +17,9 @@ namespace WolfArena.UI
     {
         /// <summary>cloud.status == "online".</summary>
         bool Online { get; }
+        /// <summary>cloud.offline_line(): what the phone waits for while it is not online (CONNECTING..., no internet, a full
+        /// server, ...).</summary>
+        string OfflineLine { get; }
         string MyId { get; }
 
         /// <summary>The ticks (ms) the live room list started listening (Cloud._rooms_sub_ms): an empty list says LOOKING FOR ROOMS for LOOK_MS after it.</summary>
