@@ -503,6 +503,39 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(c.TookSeq, Is.EqualTo(-1), "a new match");
         }
 
+        // A room that restarted goes on from its save, up to 5 s before: it steps seqs again that the room before had stepped.
+        // What was taken then says nothing of the ticks the new socket sends for them.
+        [Test]
+        public void WhatTheRoomTookOnTheSocketBeforeIsNotTakenOnTheNextOne()
+        {
+            MatchClock c = Started();
+            long first = FirstTicks(c, 1096, out double at);
+            Frames(c, at, at + 3000);
+            at += 3000;
+            c.NoteSent((uint)(c.NextSeq - 1));
+            void Snap(long ack, byte queue) => c.OnSnapshot((uint)(ack + c.D), (uint)ack, queue, at);
+            Snap(first + 170, 2);
+            Assert.That(c.TookSeq, Is.EqualTo(first + 170));
+
+            long save = first + 20, d = c.D;
+            c.OnClosed(at);
+            Assert.That(c.OnWelcome(Welcome((uint)(save + d - 1), (uint)save), at), Is.True, "the room restarted: 150 ticks back");
+            Assert.That(c.D, Is.EqualTo(d));
+            Assert.That(c.NextSeq, Is.EqualTo(save));
+            Assert.That(c.TookSeq, Is.EqualTo(-1), "it has none of this socket's ticks yet");
+            uint ping = Ping(c, at);
+            Frames(c, at, at + 80);
+            at += 80;
+            Assert.That(c.OnPong(ping, (uint)(save + d + 2), at), Is.True);
+            long again = FirstTicks(c, at, out at);
+            Assert.That(again, Is.InRange(save, save + 20), "the seqs the room steps again");
+            Frames(c, at, at + 100);
+            at += 100;
+            c.NoteSent((uint)(c.NextSeq - 1));
+            Snap(again + 1, 2);
+            Assert.That(c.TookSeq, Is.EqualTo(again + 1), "and what it surely has is this socket's");
+        }
+
         [Test]
         public void TheLateJumpComesOnlyWhenTheRoomSteppedEverySeqSent()
         {

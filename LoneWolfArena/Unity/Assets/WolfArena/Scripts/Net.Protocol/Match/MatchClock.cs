@@ -482,7 +482,7 @@ namespace WolfArena.Net.Protocol.Match
         /// clock). 1 with no run: the newest place as it is.
         public double Fraction { get; private set; } = 1;
         public long RunStart => runStart;
-        /// The newest seq the room has surely stepped with the tick this phone sent for it, -1 before the first. ack_seq alone
+        /// The newest seq the room has surely stepped with the tick this socket sent for it, -1 before the first. ack_seq alone
         /// does not say it: the room steps a tick that never came, or came late, with the last one it has. A snapshot that
         /// shows later ticks waiting and none come late does: they come in order, so all the run's before them were there.
         public long TookSeq { get; private set; } = -1;
@@ -670,6 +670,8 @@ namespace WolfArena.Net.Protocol.Match
             floorSeq = w.NextSeq;
             next = w.NextSeq;
             lastGiven = -1;
+            // (a room that restarted steps seqs again: what it had for them before tells nothing of this socket's)
+            TookSeq = -1;
             if (!tickKnown || tickGuessed)
             {
                 // Before any round trip: the tick WELCOME gives, as if it took no time on the way (the first PONG

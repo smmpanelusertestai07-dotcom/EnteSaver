@@ -497,6 +497,52 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(room.Kicks, Is.Empty);
         }
 
+        // A room whose host restarted goes on from its save, some seconds back: what the room before had taken by then answers
+        // no ask of the new socket's
+        [UnityTest]
+        public IEnumerator AStanceAskedOnceTheRoomRestartedIsWaitedForAndNotCalledRefused()
+        {
+            double now = 0;
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true, OwnHands = true };
+            session.enabled = true;
+            session.Clock = () => now;
+            session.AllowLocalWs = true;
+            session.Predict = false;
+            var told = new List<int>();
+            controls.StanceRefused += told.Add;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            session.Ready(true);
+            IEnumerator Go(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    now += 1000.0 / 60;
+                    room.Pump(now);
+                    yield return null;
+                }
+            }
+            yield return Go(300);
+            Assert.That(controls.HasMe && controls.Alive, Is.True);
+            long took = session.Client.Clock.TookSeq;
+
+            room.RestartFromSave(200);
+            yield return Go(10);
+            Assert.That(session.Client.Socket.End, Is.EqualTo(MatchSocketEnd.Restart));
+            Assert.That(session.Client.Socket.Connect(LoopbackRoom.Url, LoopbackRoom.Ticket, now), Is.EqualTo(MatchConnect.Ok));
+            yield return Go(60);
+            Assert.That(session.Client.Clock.Running, Is.True);
+            Assert.That(room.NextSeq, Is.LessThan(took - 60), "the room steps seqs again that it stepped before");
+
+            controls.ToggleCrouch();
+            yield return Go(3);
+            Assert.That(session.Wish.Stance, Is.EqualTo((byte)MatchStance.Crouch), "the ask waits for this room's word");
+            yield return Go(60);
+            Assert.That(told, Is.Empty, "no NO ROOM");
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Crouch), "and the room took it");
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch));
+        }
+
         [Test]
         public void TheStanceAskedWaitsForTheRoomThenFollowsYourState()
         {
