@@ -20,6 +20,8 @@ namespace WolfArena.Server
         public const double KICK_GAP_S = 3.0;
         public const string REMOVED_FMT = "THE HOST REMOVED YOU FROM ROOM %s. YOUR ENTRY FEE IS BACK.";
         public const string ROOM_OFF_FMT = "ROOM %s IS CLOSED. YOUR ENTRY FEE IS BACK.";
+        /// .. to its host, whose own fee is taken at his START only.
+        public const string MY_ROOM_OFF_FMT = "ROOM %s IS CLOSED. EVERY ENTRY FEE IS BACK.";
 
         /// One KICK until its answer is in.
         sealed class KickOut
@@ -140,9 +142,10 @@ namespace WolfArena.Server
                 if (TextAt(me, "st") != "refunded" || (state != "open" && state != "refunded"))
                     return;
                 string code = TextAt(Paid, "code") ?? "";
+                string closedFmt = TextAt(Paid, "role") == "host" ? MY_ROOM_OFF_FMT : ROOM_OFF_FMT;
                 Paid = new GDict();
                 PaidChanged?.Invoke();
-                PutOut?.Invoke(code, GStr.Format(state == "open" ? REMOVED_FMT : ROOM_OFF_FMT, code));
+                PutOut?.Invoke(code, GStr.Format(state == "open" ? REMOVED_FMT : closedFmt, code));
             });
         }
     }

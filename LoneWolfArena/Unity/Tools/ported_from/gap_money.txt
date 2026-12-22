@@ -60,7 +60,8 @@ Where this port differs, and why:
     be KICKed from there (RoomsScreen.Absent.cs; asked every RoomTexts.POLL_S: ServerApi.FetchRoll); the relay's room then stays
     closed to them too (Cloud.KickFromGroup takes one who is not in it). The one put out reads that the host removed him and that
     the fee is back: from the relay's KICK (RoomsHost.OutOfPaid), or from the server when the lobby's poll names no paid room any
-    more (ServerApi.PutOut, RoomsHost.OnPutOut: also for a room the server closed).
+    more (ServerApi.PutOut, RoomsHost.OnPutOut: also for a room the server closed, whose host reads that every fee is back: his
+    own is taken at START only).
     Tests: Tests/Server/ServerKickTests.cs, Tests/UI/RoomAbsentTests.cs, Tests/UI/Search/PaidKickTests.cs, Tests/UI/RoomsHostTests.cs
     AKickOutOfAPaidRoomSaysThatTheFeeIsBack and the two after it, Tests/UI/RoomPopupsTextTests.cs EveryPopupOfAPaidRoomIsReadable.
   ASKED TWICE   Money whose answer was lost. Godot sends WITHDRAW again as a new request; here each request the player confirmed

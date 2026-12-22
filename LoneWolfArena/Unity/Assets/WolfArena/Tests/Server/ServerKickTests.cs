@@ -354,6 +354,20 @@ namespace WolfArena.Server.Tests
             Assert.That(api.Paid.IsEmpty() && api.Coins == 100, Is.True);
         }
 
+        /// A host's own fee is taken at his START only: nothing of his comes back when the room closes before it.
+        [Test]
+        public void AHostWhoseRoomTheServerClosedReadsThatEveryFeeIsBack()
+        {
+            Host();
+            long had = api.Coins;
+            desk.State = "refunded";                          // (its time was over before its START)
+            foreach (string id in desk.Ids)
+                desk.St[id] = "refunded";
+            Run(ServerApi.POLL_S + 1.0);
+            Assert.That(said, Is.EqualTo(new[] { "123456: ROOM 123456 IS CLOSED. EVERY ENTRY FEE IS BACK." }));
+            Assert.That(api.Paid.IsEmpty() && api.Coins == had, Is.True);
+        }
+
         [Test]
         public void ALobbyAnswerAloneEndsNothing()
         {

@@ -1111,9 +1111,9 @@ namespace WolfArena.UI.Tests
             link.InRoomNow = true;
             var view = Make();
             RoomsHost.LobbyReady(view, false);
-            server.TellPutOut("123456", "ROOM 123456 IS CLOSED. YOUR ENTRY FEE IS BACK.");
+            server.TellPutOut("123456", "ROOM 123456 IS CLOSED. EVERY ENTRY FEE IS BACK.");
             Assert.That(link.Calls, Has.Member("close"));
-            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("ROOM 123456 IS CLOSED. YOUR ENTRY FEE IS BACK."));
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("ROOM 123456 IS CLOSED. EVERY ENTRY FEE IS BACK."));
         }
 
         /// <summary>_on_room_changed's notice over the room's own page: said by the lobby (not the page), and its OK and Android
