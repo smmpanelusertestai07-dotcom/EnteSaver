@@ -663,7 +663,8 @@ namespace WolfArena.UI
                 Dialogs.Notice(LobbyRules.PRACTICE_TITLE, LobbyRules.CANCEL_SEARCH_FIRST);
                 return;
             }
-            if (LobbyHooks.Online != null && LobbyHooks.Online.DuelWaiting())
+            if ((LobbyHooks.Online != null && LobbyHooks.Online.DuelWaiting())
+                || (Services.TryGet(out Cloud cloud) && cloud.WaitingForId().Length != 0))
             {
                 Dialogs.Notice(LobbyRules.PRACTICE_TITLE, LobbyRules.WAIT_DUEL_FIRST);   // (a challenge out: its match may start any moment)
                 return;
