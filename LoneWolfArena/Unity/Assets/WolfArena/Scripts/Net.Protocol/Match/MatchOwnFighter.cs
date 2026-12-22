@@ -24,8 +24,15 @@
 // YOUR STATE of a socket, one over CutMetres away and one the room moved are cuts: the screen goes to the truth at once.
 // The prediction's step on an input tick moves the truth and not the difference under way: it is the fighter's own move.
 //
+// BETWEEN TWO TICKS. The prediction moves in whole input ticks (1/60 s), and a phone draws at 90 or 120 Hz, or at 60 with
+// frames of uneven length: drawn as it is, the fighter stands still in one frame and jumps two ticks in another, and the
+// picture trembles. Advance with a fraction (MatchClock.Fraction: how far the clock is from the last tick but one to the
+// last) shows it that far between its places before and after the newest tick, as player.gd's drawn_position does between
+// two physics ticks: a blend, up to one tick behind the truth and never past it. Without a fraction (1) it is the truth.
+//
 // Zero allocations: numbers only (the prediction's too).
 using System;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Net.Protocol.Match
@@ -35,15 +42,21 @@ namespace WolfArena.Net.Protocol.Match
     {
         /// A small difference is smoothed out on screen over this (the design's 100 ms).
         public const double SmoothMs = 100;
+        /// The recoil's (RecoilPitchDeg): half as long, for the shots of a burst go along it.
+        public const double RecoilSmoothMs = 50;
         /// A difference over this is a cut, not a slide (the design's 2 m).
         public const double CutMetres = 2;
 
         MatchSelf me;
         bool has;
         double tx, ty, tz;          // the truth
+        double fx, fy, fz;          // the truth before the newest input tick (itself without one: BETWEEN TWO TICKS)
+        double fraction = 1;        // how far from there to the truth the screen shows it
         double ox, oy, oz;          // the offset smoothed out (shown less truth, when the correction came)
         double offsetAt;            // when it came (the phone's ms)
         bool offsetOn;
+        // the recoil the room adds to the aim, degrees: after the newest tick, before it, and its own offset
+        double rp, ry, rpBefore, ryBefore, rpOff, ryOff, recoilAt;
         readonly MatchPrediction prediction;
 
         /// The room's YOUR STATE as the truth (no prediction).
@@ -72,12 +85,33 @@ namespace WolfArena.Net.Protocol.Match
         public double Y { get; private set; }
         public double Z { get; private set; }
 
+        /// The part of the recoil the room adds to the aim, as the screen shows it now (Advance), degrees up and to the left:
+        /// a shot goes along the aim turned by it. The prediction's (this phone's own shots kick with their input tick) or
+        /// YOUR STATE's, between two ticks as the place, a correction (the kick to the side, which the room alone knows)
+        /// smoothed over RecoilSmoothMs.
+        public double RecoilPitchDeg { get; private set; }
+        public double RecoilYawDeg { get; private set; }
+
+        /// The room's part of the recoil when the gun's next shot can go, degrees (up; `yaw` to the left): the truth's now,
+        /// settled over the shot's cooldown (MatchPrediction.RecoilLeftAtNextShot). Between two shots it stands still.
+        public double NextShotRecoil(out double yaw)
+        {
+            if (!Predicted)
+            {
+                yaw = me.RecoilYawDeg;
+                return me.RecoilPitchDeg;
+            }
+            double left = prediction.RecoilLeftAtNextShot;
+            yaw = prediction.RecoilYawDeg * left;
+            return prediction.RecoilPitchDeg * left;
+        }
+
         /// The truth the screen goes toward (see the file's head).
         public double TruthX => tx;
         public double TruthY => ty;
         public double TruthZ => tz;
 
-        /// What the screen shows now differs from the truth by this (0 once the smoothing is done).
+        /// What the screen shows now differs from where it goes toward by this (0 once the smoothing is done).
         public double OffsetNow { get; private set; }
 
         /// The fighter's stance, floor, velocity (m/s, Godot's space), run and sight as the screen draws them: the
@@ -109,6 +143,8 @@ namespace WolfArena.Net.Protocol.Match
             me = default;
             has = false;
             tx = ty = tz = 0;
+            fx = fy = fz = 0;
+            fraction = 1;
             ox = oy = oz = 0;
             offsetAt = 0;
             offsetOn = false;
@@ -116,6 +152,8 @@ namespace WolfArena.Net.Protocol.Match
             OffsetNow = 0;
             Corrections = Cuts = MovedByRoom = 0;
             LargestSmoothed = 0;
+            rp = ry = rpBefore = ryBefore = rpOff = ryOff = recoilAt = 0;
+            RecoilPitchDeg = RecoilYawDeg = 0;
             Predicted = false;
             prediction?.Reset();
         }
@@ -140,7 +178,8 @@ namespace WolfArena.Net.Protocol.Match
         public void OnSnapshot(in MatchSelf s, double nowMs)
         {
             Predicted = false;
-            Take(in s, s.X, s.Y, s.Z, nowMs);
+            TakeRecoil(in s, s.RecoilPitchDeg, s.RecoilYawDeg, s.RecoilPitchDeg, s.RecoilYawDeg, nowMs);
+            Take(in s, s.X, s.Y, s.Z, s.X, s.Y, s.Z, nowMs);
         }
 
         /// YOUR STATE of a snapshot with its ack_seq and phase: the truth is the prediction from it when one runs
@@ -154,7 +193,10 @@ namespace WolfArena.Net.Protocol.Match
             }
             Predicted = true;
             ref readonly FighterMotionState p = ref prediction.State;
-            Take(in s, p.Position.x, p.Position.y, p.Position.z, nowMs);
+            ref readonly GVec3 b = ref prediction.Before;
+            TakeRecoil(in s, prediction.RecoilPitchDeg, prediction.RecoilYawDeg, prediction.RecoilPitchBeforeDeg,
+                prediction.RecoilYawBeforeDeg, nowMs);
+            Take(in s, p.Position.x, p.Position.y, p.Position.z, b.x, b.y, b.z, nowMs);
         }
 
         /// The input tick `seq` went to the room as `t` (MatchInputPacker.Add's answer), at nowMs: the prediction steps
@@ -175,10 +217,50 @@ namespace WolfArena.Net.Protocol.Match
             tx = p.Position.x;
             ty = p.Position.y;
             tz = p.Position.z;
+            ref readonly GVec3 b = ref prediction.Before;
+            fx = b.x;
+            fy = b.y;
+            fz = b.z;
+            rp = prediction.RecoilPitchDeg;
+            ry = prediction.RecoilYawDeg;
+            rpBefore = prediction.RecoilPitchBeforeDeg;
+            ryBefore = prediction.RecoilYawBeforeDeg;
             Advance(nowMs);
         }
 
-        void Take(in MatchSelf s, double nx, double ny, double nz, double nowMs)
+        // the recoil's truth is (p, y) now, (pb, yb) before its newest input tick: what the screen shows of it goes on from
+        // where it is, and there within RecoilSmoothMs
+        void TakeRecoil(in MatchSelf s, double p, double y, double pb, double yb, double nowMs)
+        {
+            double k = RecoilKept(nowMs);
+            double wasP = rp - (rp - rpBefore) * (1 - fraction), wasY = ry - (ry - ryBefore) * (1 - fraction);
+            rp = p;
+            ry = y;
+            rpBefore = pb;
+            ryBefore = yb;
+            if (!has || s.MovedByRoom)
+            {
+                rpOff = ryOff = 0;
+                return;
+            }
+            double dp = wasP - (rp - (rp - rpBefore) * (1 - fraction)), dy = wasY - (ry - (ry - ryBefore) * (1 - fraction));
+            // (the same truth but for YOUR STATE's hundredths of a degree: a smoothing under way runs on)
+            if (Math.Abs(dp) <= RecoilSame && Math.Abs(dy) <= RecoilSame) return;
+            rpOff = rpOff * k + dp;
+            ryOff = ryOff * k + dy;
+            recoilAt = nowMs;
+        }
+
+        const double RecoilSame = 0.011;
+
+        double RecoilKept(double nowMs)
+        {
+            double k = 1 - (nowMs - recoilAt) / RecoilSmoothMs;
+            return k > 0 ? Math.Min(k, 1) : 0;
+        }
+
+        // the truth is (nx, ny, nz) now, (px, py, pz) before its newest input tick
+        void Take(in MatchSelf s, double nx, double ny, double nz, double px, double py, double pz, double nowMs)
         {
             bool first = !has;
             if (!first && !s.MovedByRoom && nx == tx && ny == ty && nz == tz)
@@ -186,6 +268,9 @@ namespace WolfArena.Net.Protocol.Match
                 // the truth where it was (a fighter standing still): no difference, no correction; a smoothing under way
                 // runs on to its end (the file's head)
                 me = s;
+                fx = px;
+                fy = py;
+                fz = pz;
                 Advance(nowMs);
                 return;
             }
@@ -197,7 +282,12 @@ namespace WolfArena.Net.Protocol.Match
             tx = nx;
             ty = ny;
             tz = nz;
-            double dx = sx - tx, dy = sy - ty, dz = sz - tz;
+            fx = px;
+            fy = py;
+            fz = pz;
+            // (against the same moment between the ticks as the screen last showed)
+            Base(out double bx, out double by, out double bz);
+            double dx = sx - bx, dy = sy - by, dz = sz - bz;
             double d = Math.Sqrt(dx * dx + dy * dy + dz * dz);
             if (first || s.MovedByRoom || !(d <= CutMetres))
             {
@@ -219,6 +309,14 @@ namespace WolfArena.Net.Protocol.Match
             Advance(nowMs);
         }
 
+        /// The fighter as the screen shows it at nowMs, `between` (0..1, MatchClock.Fraction) of the way from its place
+        /// before the newest input tick to the one after it (each frame; kept until the next call: BETWEEN TWO TICKS).
+        public void Advance(double nowMs, double between)
+        {
+            fraction = between > 0 ? Math.Min(between, 1) : 0;
+            Advance(nowMs);
+        }
+
         /// The fighter as the screen shows it at nowMs (each frame).
         public void Advance(double nowMs)
         {
@@ -231,8 +329,21 @@ namespace WolfArena.Net.Protocol.Match
             X = x;
             Y = y;
             Z = z;
-            double dx = x - tx, dy = y - ty, dz = z - tz;
+            double kept = RecoilKept(nowMs);
+            RecoilPitchDeg = rp - (rp - rpBefore) * (1 - fraction) + rpOff * kept;
+            RecoilYawDeg = ry - (ry - ryBefore) * (1 - fraction) + ryOff * kept;
+            Base(out double bx, out double by, out double bz);
+            double dx = x - bx, dy = y - by, dz = z - bz;
             OffsetNow = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        // where the screen goes toward: `fraction` of the way through the newest tick (1: the truth to the bit)
+        void Base(out double x, out double y, out double z)
+        {
+            double back = 1 - fraction;
+            x = tx - (tx - fx) * back;
+            y = ty - (ty - fy) * back;
+            z = tz - (tz - fz) * back;
         }
 
         void Shown(double nowMs, out double x, out double y, out double z)
@@ -248,9 +359,10 @@ namespace WolfArena.Net.Protocol.Match
                 }
                 else if (k > 1) k = 1;
             }
-            x = tx + ox * k;
-            y = ty + oy * k;
-            z = tz + oz * k;
+            Base(out x, out y, out z);
+            x += ox * k;
+            y += oy * k;
+            z += oz * k;
         }
     }
 }

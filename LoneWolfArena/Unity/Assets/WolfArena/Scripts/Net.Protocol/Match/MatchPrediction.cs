@@ -21,6 +21,12 @@
 // the room last saw wanted, and the look), and no more than MostAhead ticks behind the newest sent. Otherwise the
 // fighter is where YOUR STATE says (MatchOwnFighter).
 //
+// THE RECOIL (design RECOIL): the room adds the kick of each shot to the aim it shoots along, all but the RECOIL_KEEP the
+// phone adds to its own aim, and lets it settle (combat.js applyRecoil, decayRecoil). RecoilPitchDeg and RecoilYawDeg
+// are that part after the newest tick: YOUR STATE's, settled through the ticks after it, with the kick up of every shot
+// this phone's own ticks fire. The kick to the side is the room's own random number: YOUR STATE alone brings it.
+// Goldens/Match/recoil_vectors.json holds this to the room's (Tests/Net.Protocol/Match/MatchRecoilGoldenTests.cs).
+//
 // NOT HERE YET: the body rules (design BODIES, bodies.js, which the sp-body lane ports to Core.Rules): the room keeps
 // fighters apart and out of the map around its step (a stance's room, the lying body's pads, the pushes). Here a stance
 // change needs only the head-room ray, a lying body lies along the aim and turns toward it unblocked (bodies.js
@@ -60,6 +66,8 @@ namespace WolfArena.Net.Protocol.Match
         public double Reload;       // s
         public int Mag;             // -1: no magazine (the fists)
         public bool Melee;          // no sight
+        public double RecoilV;      // recoil_v: degrees a shot kicks up
+        public double RecoilRamp;   // recoil_ramp: more of it for each shot of the burst
 
         /// A weapon of Core.Rules' Weapons (weapons.gd).
         public static MatchGunNumbers Of(WeaponDef d) => new MatchGunNumbers {
@@ -70,6 +78,8 @@ namespace WolfArena.Net.Protocol.Match
             Reload = d.Reload,
             Mag = d.Mag,
             Melee = d.Melee,
+            RecoilV = d.RecoilV,
+            RecoilRamp = d.RecoilRamp,
         };
     }
 
@@ -88,6 +98,19 @@ namespace WolfArena.Net.Protocol.Match
         public const double ProneTurnRate = 3.5;
         /// bodies.js PRONE_FIRE_CONE (combat.js proneFaces): lying, a shot goes once the body is within this of the aim.
         public const double ProneFireCone = 0.6;
+        /// codec.js RECOIL_KEEP: the share of a kick the phone adds to its own aim (MatchControls.OwnShot); the room adds the
+        /// rest to the line it shoots along.
+        public const double RecoilKeep = 0.2;
+        // combat.js applyRecoil: the sight's, the crouch's and the lying body's share of a kick, and the shots of a burst
+        // the ramp counts at most; decayRecoil: how it settles, once the gun is quiet and while it fires
+        const double KickAds = 0.8, KickCrouch = 0.75, KickProne = 0.6;
+        const int KickRampMost = 14;
+        // (what one tick leaves of it: 9 a second, and 3.5)
+        static readonly double LeftQuiet = Math.Exp(-9 * FighterMotion.Dt), LeftFiring = Math.Exp(-3.5 * FighterMotion.Dt);
+        // the weapon's since_shot after n + 1 ticks (weapon_state.gd tick: summed tick by tick as the room sums it): the ticks
+        // from a shot's own (0) on which it still counts as firing (since_shot <= 0.08), and from which the burst is over
+        // (since_shot > 0.3)
+        static readonly int FiringTicks = TicksUntil(0.08), BurstTicks = TicksUntil(0.3);
         // YOUR STATE's "long ago" (65535 ms) in ticks, as predict.test.mjs counts it: round(65535 x 60 / 1000)
         const int SinceLongAgo = 3932;
 
@@ -107,6 +130,7 @@ namespace WolfArena.Net.Protocol.Match
         readonly bool[] reloadingAt = new bool[Kept];
         readonly byte[] handAt = new byte[Kept];
         readonly double[] coolOfAt = new double[Kept * 3];  // the three weapons' cooldowns, by kit index
+        readonly int[] quietOfAt = new int[Kept * 3];       // and the ticks since each one's own last shot
         readonly double[] bodyYawAt = new double[Kept];
         bool anySent;
         uint newest;
@@ -122,10 +146,12 @@ namespace WolfArena.Net.Protocol.Match
 
         // the fighter after tick `at`
         FighterMotionState m;
+        GVec3 before;               // where it was before that tick
         bool predicting;
         uint at;
         double bodyYaw;
         bool frozen, holdFire, awaitingPick, wasFiring, firing;
+        bool lyingAway;             // lying, the room does not fire though all else is ready (LiesAway)
         byte wantStance, wantHand;
         int since;
         double hp;
@@ -140,6 +166,11 @@ namespace WolfArena.Net.Protocol.Match
         readonly int[] magOf = new int[3];
         readonly int[] reserveOf = new int[3];      // -1: endless
         readonly double[] coolOf = new double[3];
+        readonly int[] quietOf = new int[3];        // the ticks since its own last shot (weapon_state.gd since_shot: it stands still put away)
+        int quiet;                                  // the weapon in hand's
+        // the room's part of the recoil after tick `at` and before it, degrees; the shots of the burst
+        double recoilPitch, recoilYaw, recoilPitchBefore, recoilYawBefore;
+        int burst;
 
         /// A prediction on `world`: the match's map (OnMap: `cargoCage`, MapWorld.Build's, whose spawn barriers stand
         /// until the fight), or a world of a test's own (no barriers).
@@ -168,6 +199,34 @@ namespace WolfArena.Net.Protocol.Match
         public bool Predicting => predicting;
         public uint Seq => at;
         public ref readonly FighterMotionState State => ref m;
+        /// Where it was before input tick Seq (State's place where no tick of this phone's was stepped yet): the picture
+        /// between two ticks goes from here to State's place (MatchOwnFighter).
+        public ref readonly GVec3 Before => ref before;
+        /// The part of the recoil the room adds to the aim (degrees up, and to the left as the yaw counts) after input
+        /// tick Seq, and before it: the head's THE RECOIL.
+        public double RecoilPitchDeg => recoilPitch;
+        public double RecoilYawDeg => recoilYaw;
+        public double RecoilPitchBeforeDeg => recoilPitchBefore;
+        public double RecoilYawBeforeDeg => recoilYawBefore;
+        /// The shots of the burst going on (0: none).
+        public int Burst => burst;
+
+        /// The share of the recoil now that is left when the weapon in hand can fire next, the trigger held (1: with the
+        /// next tick): what it settles by in between (MatchControls' aim assist).
+        public double RecoilLeftAtNextShot
+        {
+            get
+            {
+                if (!predicting) return 1;
+                double left = 1, wait = cooldown;
+                for (int n = quiet + 1; wait > 1e-9 && left > 0.001; n++)
+                {
+                    left *= n < FiringTicks ? LeftFiring : LeftQuiet;
+                    wait -= FighterMotion.Dt;
+                }
+                return left;
+            }
+        }
         /// The way the lying body lies (radians, Godot's yaw), as the prediction turned it (State.ProneYaw is the same).
         public double BodyYaw => bodyYaw;
         /// The weapon in hand after Seq as the prediction has it (combat.js WeaponState): its kit index (MatchKit), its
@@ -243,6 +302,7 @@ namespace WolfArena.Net.Protocol.Match
             anySent = true;
             if (predicting && seq == unchecked(at + 1) && unchecked(seq - baseAck) <= MostAhead)
             {
+                Mark();
                 Step(in t, seq);
                 at = seq;
             }
@@ -253,6 +313,7 @@ namespace WolfArena.Net.Protocol.Match
         /// every tick sent after the ack. True when it is predicted (Predicting).
         public bool OnSnapshot(in MatchSelf me, uint ackSeq, MatchPhase phase)
         {
+            lyingAway = LiesAway(in me, ackSeq);
             baseMe = me;
             baseAck = ackSeq;
             basePhase = phase;
@@ -260,6 +321,24 @@ namespace WolfArena.Net.Protocol.Match
             Replay();
             return predicting;
         }
+
+        // A lying body the map keeps from turning to the aim fires nothing in the room (combat.js proneFaces after bodies.js
+        // turnProne), and YOUR STATE does not say how it lies: FIRE held, everything else ready on the YOUR STATE before
+        // (`baseMe`) and this one, and no shot say it. No shot is predicted lying down then (its kick would come and go with
+        // every snapshot).
+        bool LiesAway(in MatchSelf me, uint ackSeq)
+        {
+            uint ticks = unchecked(ackSeq - baseAck);
+            if (!hasBase || ticks < 2 || ticks > MostAhead || !LiesReady(in baseMe) || !LiesReady(in me) || me.Hand != baseMe.Hand) return false;
+            if (!double.IsNaN(me.SinceShotS) && me.SinceShotS * 60 < ticks) return false;
+            for (uint k = 0; k < 2; k++)
+                if (!Has(unchecked(ackSeq - k), out int i) || (tickAt[i].Buttons & MatchButtons.Fire) == 0) return false;
+            return true;
+        }
+
+        static bool LiesReady(in MatchSelf me) => me.Stance == MatchStance.Prone && me.Alive && !me.Knocked && !me.HoldFire && !me.Frozen
+            && !me.Healing && !me.Reloading && !(me.ReviveS > 0) && !(me.CooldownS > 0) && !(me.StanceLockS > 0)
+            && (me.Hand == MatchKit.Gun ? me.GunMag > 0 : me.Hand != MatchKit.Side || me.SideMag > 0);
 
         static int Slot(uint seq) => (int)(seq % Kept);
 
@@ -273,6 +352,7 @@ namespace WolfArena.Net.Protocol.Match
 
         void Replay()
         {
+            bool stands = predicting && at == newest;   // (`before` is the newest tick's)
             predicting = false;
             if (!onMap || !hasBase || !anySent || baseAck == MatchProtocol.NoSeq) return;
             if (basePhase != MatchPhase.Prep && basePhase != MatchPhase.Fight) return;
@@ -283,8 +363,10 @@ namespace WolfArena.Net.Protocol.Match
             Replays++;
             From(in tickAt[ia], baseAck);
             MatchInputTick last = tickAt[ia];
+            if (span == 0 && (!stands || baseMe.MovedByRoom)) Mark();
             for (uint k = 1; k <= span; k++)
             {
+                if (k == span) Mark();
                 uint seq = unchecked(baseAck + k);
                 if (Has(seq, out int i)) last = tickAt[i];
                 else last.Buttons &= MatchButtons.Held;     // never given: the room repeats the held buttons (TIMING)
@@ -292,6 +374,22 @@ namespace WolfArena.Net.Protocol.Match
             }
             at = newest;
             predicting = true;
+        }
+
+        // where the fighter and its recoil are before the newest tick
+        void Mark()
+        {
+            before = m.Position;
+            recoilPitchBefore = recoilPitch;
+            recoilYawBefore = recoilYaw;
+        }
+
+        // the ticks of a weapon's since_shot, the shot's own first, until it is over `s`
+        static int TicksUntil(double s)
+        {
+            int n = 0;
+            for (double sum = FighterMotion.Dt; sum <= s; sum += FighterMotion.Dt) n++;
+            return n;
         }
 
         // predict.test.mjs Prediction.from: the fighter where YOUR STATE puts it (the barriers stand until the fight);
@@ -352,6 +450,19 @@ namespace WolfArena.Net.Protocol.Match
             firing = false;
             wasFiring = (want.Buttons & MatchButtons.Fire) != 0;
             since = double.IsNaN(me.SinceShotS) ? SinceLongAgo : (int)MatchQuant.JsRound(Ms(me.SinceShotS) * 60 / 1000.0);
+            // YOUR STATE's shot is the fighter's last: the weapon in hand's own, unless this phone fired another one then
+            quiet = since;
+            bool kept = made && !me.MovedByRoom;
+            bool another = false;
+            for (int k = 0; k < 3; k++)
+            {
+                quietOf[k] = kept ? quietOfAt[i * 3 + k] : SinceLongAgo;
+                if (k != hand && quietOf[k] <= since + 1) another = true;
+            }
+            if (another && quietOf[hand] > since) quiet = quietOf[hand];
+            recoilPitch = me.RecoilPitchDeg;
+            recoilYaw = me.RecoilYawDeg;
+            burst = me.Burst;
             SetBarriers(basePhase != MatchPhase.Fight);
             // a new round's place (moved by the room): the room wants the standing stance and the hand it gave
             // (rules.js _place: wantHand = current, wantStance = STAND)
@@ -406,6 +517,7 @@ namespace WolfArena.Net.Protocol.Match
             // trigger (combat.js tryFire's gates), the weapon's timers
             double lockNow = Math.Max(m.StanceLock - dt, 0.0);
             since++;
+            quiet++;
             if (m.Alive && !frozen)
             {
                 if (firing)
@@ -413,17 +525,20 @@ namespace WolfArena.Net.Protocol.Match
                     if (!(reloading || cooldown > 0 || lockNow > 0))
                     {
                         if (!Infinite && magOf[hand] <= 0) StartReload();
-                        else if (CanFire && !m.Healing && !holdFire && !m.Knocked && !m.Reviving && ProneFaces())
+                        else if (CanFire && !m.Healing && !holdFire && !m.Knocked && !m.Reviving && ProneFaces()
+                            && !(lyingAway && m.Stance == Stance.Prone))
                         {
                             m.Sprinting = false;
                             OnFire();
                             since = 0;
+                            quiet = 0;
                         }
                     }
                 }
                 else if (!Infinite && magOf[hand] <= 0 && !reloading) StartReload();
             }
             TickWeapon(dt);
+            Settle();
             // 3. the movement (bodies.js moveBody without the body rules: the file's head); the step's lying body lies
             // the way this one turned it (FighterMotion leaves it as it lies without BodiesOn)
             m.FiringRecently = since < FireMoveTicks;
@@ -446,6 +561,10 @@ namespace WolfArena.Net.Protocol.Match
                 coolOfAt[c + 1] = coolOf[1];
                 coolOfAt[c + 2] = coolOf[2];
                 coolOfAt[c + hand] = cooldown;
+                quietOfAt[c] = quietOf[0];
+                quietOfAt[c + 1] = quietOf[1];
+                quietOfAt[c + 2] = quietOf[2];
+                quietOfAt[c + hand] = quiet;
             }
         }
 
@@ -504,7 +623,10 @@ namespace WolfArena.Net.Protocol.Match
             if (index != (byte)MatchKit.Fists && gun == MatchProtocol.None) return;
             reloading = false;
             coolOf[hand] = cooldown;
+            quietOf[hand] = quiet;
             Hold(index);
+            quiet = quietOf[index];
+            burst = 0;      // (the drawn one's own burst ends before it may fire: its equip time)
             cooldown = Math.Max(coolOf[index], def.Equip);
             m.Ads = false;
         }
@@ -556,6 +678,21 @@ namespace WolfArena.Net.Protocol.Match
         {
             if (!Infinite) magOf[hand]--;
             cooldown = def.Interval;
+            burst++;
+            if (def.Melee) return;
+            double k = m.Ads ? KickAds : 1.0;
+            if (m.Stance == Stance.Crouch) k *= KickCrouch;
+            else if (m.Stance == Stance.Prone) k *= KickProne;
+            recoilPitch += def.RecoilV * (1 + def.RecoilRamp * Math.Min(burst, KickRampMost)) * k * (1 - RecoilKeep);
+        }
+
+        // the burst over, the kick settling (weapon_state.gd tick, combat.js decayRecoil): once a tick, after the trigger
+        void Settle()
+        {
+            if (quiet >= BurstTicks) burst = 0;
+            double left = quiet < FiringTicks ? LeftFiring : LeftQuiet;
+            recoilPitch *= left;
+            recoilYaw *= left;
         }
 
         void TickWeapon(double dt)

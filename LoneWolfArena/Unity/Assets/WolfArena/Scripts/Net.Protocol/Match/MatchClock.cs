@@ -474,6 +474,11 @@ namespace WolfArena.Net.Protocol.Match
         public double StallMs => Math.Max(StallTicks / perMs, StallFrames * (frameMean + 2 * frameDev));
         /// The next seq the clock will give, and the first seq of the run it is in.
         public long NextSeq => next;
+        /// How far the clock is, at the last Advance, from the last input tick but one it gave to the last (0..1): what
+        /// a picture between two ticks blends by (MatchOwnFighter), so that it moves by the time that passed in every
+        /// frame and is never past the newest tick the room will step. It never goes back between two ticks (the ahead
+        /// may shrink, the line may hold the clock). 1 with no run: the newest place as it is.
+        public double Fraction { get; private set; } = 1;
         public long RunStart => runStart;
         /// The newest seq of an INPUT sent in this run (NoteSent), RunStart - 1 before the first.
         public long NewestSent => newestSent;
@@ -1092,7 +1097,11 @@ namespace WolfArena.Net.Protocol.Match
             newRun = false;
             Seen(nowMs);
             Frame(nowMs);
-            if (!running) return 0;
+            if (!running)
+            {
+                Fraction = 1;
+                return 0;
+            }
             CheckHold(nowMs);
             double dt = nowMs - posAt;
             if (dt > 0)
@@ -1108,8 +1117,14 @@ namespace WolfArena.Net.Protocol.Match
                 pos = best;
                 BestLineHolds++;
             }
-            long last = (long)Math.Floor(pos + ahead + Whole);
-            if (last < next) return 0;
+            double at = pos + ahead + Whole;
+            long last = (long)Math.Floor(at);
+            if (last < next)
+            {
+                Fraction = Math.Max(Fraction, at - (next - 1));
+                return 0;
+            }
+            Fraction = at - last;
             // A frame gives at most a stall's ticks, one INPUT and the ahead (never a flood: a stall started a new run
             // already, and a run starts with at most input_batch ticks and the ahead due). A longer frame that is no
             // stall skips its oldest ticks: they would come late, and the room steps a tick that never came with the
