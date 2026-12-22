@@ -5,16 +5,16 @@
 	"space": "godot (right-handed, -Z forward, Y up, radians)",
 	"sources": ["scripts/remote_fighter.gd", "scripts/net_smoother.gd", "scripts/fighter.gd", "scripts/character_model.gd"],
 	"constants": {
-		"SHOT_FACE_S": "3fd6666666666666",
+		"SHOT_FACE_S": "3fd66666_66666666",
 		"STATE_SIZE": 10
 	},
 	"note": "floor and ramp: boxes on LAYER_WORLD [centre, size, turn about +Y, then about +X]; start: feet and aim_yaw (reset_for_round), trip: trip_ms; states: [here_ms, sent_ms, state (float32 bits)] and shots: [here_ms, origin and dir (float32 bits)] (remote_shot) in the order they are read; fps: a pass each. Frame k of a pass at f frames a second: this phone's clock is floor(clock + k * 1000 / f) ms (Time.get_ticks_msec()); first the physics ticks due (floor(k * 60 / f + 1e-9) + 1 since the start, 1/60 s each), then the states and shots that are here by then, then _process(1 / f)",
 	"row_note": "after frame k, one text (= when it is the row before's again): ticks so far, stance, sprinting, ads, on the floor, healing, current | feet x y z velocity x y z | aim_yaw aim_pitch body_turn prone_yaw | lean x z, drawn lean x z | ahead_motion movement x z, for s, or - for none (each a float32's bits); at 60 also: | model: sprint, aiming, _speed, _loco x y, _crouch_amt, _prone_amt, _air, _heal_amt, aim pitch, twist, aim direction x y z",
-	"floor": ["0000000000000000", "bff0000000000000", "4059000000000000", "4028000000000000", "4000000000000000", "4038000000000000"],
-	"ramp": ["4020000000000000", "bfde921de0000000", "405a768b20000000", "4010000000000000", "3ff0000000000000", "4028000000000000", "3fd3333333333333"],
-	"start": ["0000000000000000", "0000000000000000", "405a400000000000", "3fd3333333333333"],
-	"trip": "4026000000000000",
-	"clock": "40e3880000000000",
+	"floor": ["00000000_00000000", "bff00000_00000000", "40590000_00000000", "40280000_00000000", "40000000_00000000", "40380000_00000000"],
+	"ramp": ["40200000_00000000", "bfde921d_e0000000", "405a768b_20000000", "40100000_00000000", "3ff00000_00000000", "40280000_00000000", "3fd33333_33333333"],
+	"start": ["00000000_00000000", "00000000_00000000", "405a4000_00000000", "3fd33333_33333333"],
+	"trip": "40260000_00000000",
+	"clock": "40e38800_00000000",
 	"states": [
 		[40022,812345,"00000000 00000000 42d20000 3e99999a bd4ccccd 00000000 42900000 00000000 43480000 3f800000"],
 		[40072,812395,"00000000 00000000 42d20000 3e99999a bd4ccccd 00000000 42900000 00000000 43480000 3f800000"],

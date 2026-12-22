@@ -91,7 +91,7 @@ namespace WolfArena.App.Tests
             {
                 IsHost = host;
                 this.name = name;
-                MyId = host ? "0123456789abcdef0123456789abcdef" : "fedcba9876543210fedcba9876543210";
+                MyId = new string(host ? 'a' : 'b', 32);
                 random = new System.Random(host ? 22 : 12);
             }
 

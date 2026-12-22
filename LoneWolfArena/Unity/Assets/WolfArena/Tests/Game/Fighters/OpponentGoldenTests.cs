@@ -82,12 +82,14 @@ namespace WolfArena.Game.Tests
             return g;
         }
 
-        // the rows' numbers: a float32's bits (8 hex digits), a double's (16)
+        // the rows' numbers: a float32's bits (8 hex digits), a double's (16, a "_" between their halves)
         static float F32(string bits) =>
             BitConverter.Int32BitsToSingle(unchecked((int)uint.Parse(bits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)));
 
         static double F64(string bits) =>
-            BitConverter.Int64BitsToDouble(unchecked((long)ulong.Parse(bits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)));
+            BitConverter.Int64BitsToDouble(unchecked((long)ulong.Parse(bits.Replace("_", ""), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)));
+
+        static double Bits(object o) => F64((string)o);
 
         static GVec3 Vec(string[] row, int at) => new GVec3(F32(row[at]), F32(row[at + 1]), F32(row[at + 2]));
 

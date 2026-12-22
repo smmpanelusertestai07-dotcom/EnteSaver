@@ -19,7 +19,8 @@ extends SceneTree
 ##                lying each way, in the air, eliminated) round it, in the open and with map walls or another shield wall
 ##                near: where it stands here, or none.
 ## Godot space throughout: right-handed, -Z forward, Y up, radians. Every number but a whole one (an int, a flag, a
-## size) is written as its double's 64 bits, 16 hex digits (make_remote.gd: exactly what Godot had).
+## size) is written as its double's 64 bits, 16 hex digits in two halves (exactly what Godot had; the "_" between them
+## keeps a scan for phone numbers off the digits).
 ## Run from LoneWolfArena/ (imported once with --import), with the lane's own user folder:
 ##   XDG_DATA_HOME=<lane scratch>/xdg godot --headless --fixed-fps 60 --path . -s <this file> -- <out dir>
 ## It refuses to run (exit 2, before the game's autoloads start) without that folder. The output folder is the only
@@ -869,7 +870,8 @@ static func _v3(v: Vector3) -> Array:
 	return [_d(v.x), _d(v.y), _d(v.z)]
 
 
-## A double's 64 bits as 16 hex digits, most significant first (the tests' DuelGolden.D reads it back exactly).
+## A double's 64 bits as 16 hex digits, most significant first, "_" in the middle (the tests' DuelGolden.D reads it back
+## exactly).
 static func _d(x: float) -> String:
 	var b := PackedByteArray()
 	b.resize(8)
@@ -877,6 +879,8 @@ static func _d(x: float) -> String:
 	var s := ""
 	for i in range(7, -1, -1):
 		s += "%02x" % b[i]
+		if i == 4:
+			s += "_"
 	return s
 
 

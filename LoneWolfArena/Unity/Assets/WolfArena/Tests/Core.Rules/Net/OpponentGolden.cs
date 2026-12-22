@@ -36,9 +36,8 @@ namespace WolfArena.Core.Rules.Tests
         public static float F32(string bits) =>
             BitConverter.Int32BitsToSingle(unchecked((int)uint.Parse(bits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)));
 
-        /// <summary>A double as the rows' texts have it: its bits, 16 hex digits.</summary>
-        public static double F64(string bits) =>
-            BitConverter.Int64BitsToDouble(unchecked((long)ulong.Parse(bits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)));
+        /// <summary>A double as the rows' texts have it: its bits, 16 hex digits with a "_" between their halves.</summary>
+        public static double F64(string bits) => DuelGolden.D(bits);
 
         /// <summary>Three float32s of a row from column `at` on.</summary>
         public static GVec3 Vec(string[] row, int at) => new GVec3(F32(row[at]), F32(row[at + 1]), F32(row[at + 2]));
