@@ -2,7 +2,7 @@
 // The living player's own view in an online match: player.gd's camera (PlayerCamera: the eyes of the stance, the
 // shoulder, the distance of the hip, the sight and the scope, the gun's zoom, the pull-in at walls), driven by what the
 // phone knows of its own fighter (MatchClient.Own: the predicted place and stance, so a crouch lowers the view at once)
-// and by the controls (MatchControls: the aim in Wish, the sight, the gun in hand).
+// and by the controls (MatchControls: the aim in Wish, the free look round it, the sight, the gun in hand).
 // THE CROSSHAIR IS WHERE THE ROOM SHOOTS. The match server decides every shot from its own copy of that camera
 // (server/match/src/core/combat.js aimRig: "player.gd's rig at rest"; design/MATCH_SERVER.txt COMBAT), so the line
 // through the middle of this picture must be that line: PlayerCamera.RoomRig pulls the pivot in as the room does, and
@@ -88,8 +88,9 @@ namespace WolfArena.Game.Online
             // player.gd victory_cam: the view stays as it was (the rig goes with the body, its turn holds)
             if (Arena == null || !Arena.VictoryCam)
             {
-                heldYaw = session.Wish.Yaw;
-                heldPitch = session.Wish.Pitch;
+                // (the eye button's and the run's free look turn only this view: the aim stays, and FIRE takes it up)
+                heldYaw = session.Wish.Yaw + (Controls != null ? Controls.FreeYaw : 0.0);
+                heldPitch = session.Wish.Pitch + (Controls != null ? Controls.FreePitch : 0.0);
             }
             bool sees = Controls != null;
             Show(new GVec3((float)own.X, (float)own.Y, (float)own.Z), own.Stance, heldYaw, heldPitch, 0.0, 0.0,

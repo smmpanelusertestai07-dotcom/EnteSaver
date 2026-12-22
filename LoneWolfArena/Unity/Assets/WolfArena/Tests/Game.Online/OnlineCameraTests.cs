@@ -161,10 +161,10 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(eye.ViewCamera.fieldOfView, Is.EqualTo(68f).Within(1e-3f));
         }
 
-        // A match on the loopback room (MatchSessionTests): the view follows the session's own fighter, the wish's aim,
-        // YOUR STATE's stance and the controls' sight.
+        // A match on the loopback room (MatchSessionTests): the view follows the session's own fighter, the wish's aim, the
+        // free look round it and YOUR STATE's stance.
         [UnityTest]
-        public IEnumerator TheViewFollowsTheOwnFighterItsStanceAndItsSight()
+        public IEnumerator TheViewFollowsTheOwnFighterTheAimTheFreeLookAndTheStance()
         {
             double now = 0;
             var net = new LoopbackNet();
@@ -195,6 +195,21 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(own.Has, Is.True);
             session.Wish.Yaw = 0.7;
             session.Wish.Pitch = -0.2;
+            yield return null;
+            AtRest(cam, own, 1.60, 0.7, -0.2);
+
+            // the eye button's free look turns this view and not the aim, and eases back once it is let go
+            controls.StartFreeLook();
+            controls.AddFreeLook(new Vector2(-300f, 60f), 1080f);
+            float round = controls.FreeYaw, down = controls.FreePitch;
+            Assert.That(round, Is.GreaterThan(0.3f));
+            Assert.That(down, Is.LessThan(-0.02f));
+            yield return null;
+            AtRest(cam, own, 1.60, 0.7 + round, -0.2 + down);
+            Assert.That(session.Wish.Yaw, Is.EqualTo(0.7), "the aim stays");
+            controls.EndFreeLook();
+            for (int i = 0; i < 3000 && Mathf.Abs(controls.FreeYaw) > 1e-5f; i++)
+                yield return null;
             yield return null;
             AtRest(cam, own, 1.60, 0.7, -0.2);
 

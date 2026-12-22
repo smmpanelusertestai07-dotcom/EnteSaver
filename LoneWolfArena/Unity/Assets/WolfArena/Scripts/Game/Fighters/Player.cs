@@ -23,7 +23,7 @@ namespace WolfArena.Game
     /// hangs the camera inside a wall; the capsule is hidden with the camera at the head). STEP 1e: the look in full: a
     /// look drag turns at LOOK's rate along LOOK.curve (the finger's distance from where it went down), at the
     /// settings' sensitivities (General, the sight's own while aiming with the zoom, Fire Button Drag, Free Look),
-    /// within PITCH_MIN..PITCH_MAX; the free look (the eye button) and a jump's free look turn only the camera and ease
+    /// within PITCH_MIN..PITCH_MAX; the free look (the eye button) and the run's free look (sprinting or in the air) turn only the camera and ease
     /// back. Its input is player.gd's API through IPlayerControls (the HUD's; until the HUD merges, the
     /// TempTouchDriver's): the stick, the look drag, sprint, jump, crouch and prone, the free look. Touches are handed
     /// over in the frame's input phase (InputPhase: before the physics steps, as Godot's _input comes before its tick),
@@ -54,7 +54,7 @@ namespace WolfArena.Game
         public const double SENS_GENERAL_DEFAULT = 65.0;
         public const double SENS_FIRE_DEFAULT = 100.0;
         public const float MOVE_FACE_MIN = 0.12f;      // stick deflection from which the body counts as moving (the HUD's dead zone)
-        public const float AIR_LOOK_RETURN = 10f;      // 1/s: the camera's way back behind the run after a jump's free look
+        public const float AIR_LOOK_RETURN = 10f;      // 1/s: the camera's way back behind the run after the run's free look
         public const double FREE_PITCH_MIN = -55.0;    // degrees: how far the free look turns the camera down and up
         public const double FREE_PITCH_MAX = 35.0;
 
@@ -95,8 +95,9 @@ namespace WolfArena.Game
         readonly bool[] strokePlain = new bool[2];     // look stroke, FIRE's drag; _stroke_plain: that one at the full rate
         bool freeLook;                 // free_look: the eye button held: the camera turns round, the aim stays
         Vector2 free;                  // _free: the free look's camera yaw / pitch offset (radians)
-        bool airLook;                  // _air_look: the look stroke going on is a jump's free look
-        bool freeAir;                  // _free_air: _free comes from a jump's free look (not the eye button)
+        bool airLook;                  // _air_look: the look stroke going on is the run's free look
+        bool freeAir;                  // _free_air: _free comes from the run's free look (not the eye button)
+        bool lookSprint;               // _look_sprint: the run's free look going on has seen a sprint (it ends with it)
         double turnAim = double.PositiveInfinity;      // _turn_aim: aim_yaw when body_turn was last updated
         double sinceAim = 99.0;        // _since_aim: s since the body last had to face the crosshair (facing_mode)
         MeshRenderer bodyRenderer;     // the capsule's, without the character model
@@ -202,6 +203,7 @@ namespace WolfArena.Game
             free = Vector2.zero;
             airLook = false;
             freeAir = false;
+            lookSprint = false;
             lookHeld = false;
             ResetAssist();
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
@@ -508,10 +510,21 @@ namespace WolfArena.Game
             }
         }
 
-        // _process: once the eye button is let go (and no jump's free look goes on), the free look's offset eases back to
-        // nothing (12/s; AIR_LOOK_RETURN after a jump's free look, which ends once it is nearly back).
+        // _process: a sprint's free look lasts while the sprint does (a jump's until the finger is up). Once the eye
+        // button is let go (and no run's free look goes on), the free look's offset eases back to nothing (12/s;
+        // AIR_LOOK_RETURN after the run's free look, which ends once it is nearly back).
         void EaseFreeLook(float delta)
         {
+            if (airLook)
+            {
+                if (motion.Sprinting)
+                    lookSprint = true;
+                else if (lookSprint)
+                {
+                    airLook = false;
+                    lookSprint = false;
+                }
+            }
             if (freeLook || airLook)
                 return;
             var wrapped = new Vector2((float)GMath.Wrapf(free.x, -Math.PI, Math.PI), free.y);
@@ -671,12 +684,12 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// player.gd air_look_allowed(): whether a look stroke that starts to move now is a jump's free look: run mode TAP
-        /// or DRAG (not MIXED), alive, running (the stick) and in the air, with nothing that faces the crosshair and not the
-        /// eye button's free look (nor the victory pose: with the rounds, STEP 2b).
+        /// player.gd air_look_allowed(): whether a look stroke that starts to move now is the run's free look: run mode TAP
+        /// or DRAG (not MIXED), alive, running (the stick) and sprinting or in the air, with nothing that faces the crosshair
+        /// and not the eye button's free look (nor the victory pose).
         /// </summary>
         public bool AirLookAllowed() => (long)Setting("run_mode", 2.0) != 2 && motion.Alive && !motion.Knocked && StickMoves()
-            && !motion.OnFloor && !ActsAlongAim() && !freeLook && !VictoryCam;
+            && (motion.Sprinting || !motion.OnFloor) && !ActsAlongAim() && !freeLook && !VictoryCam;
 
         /// <summary>
         /// player.gd acts_along_aim(): what makes the body face the crosshair: firing, aiming down a sight (or the held
@@ -707,8 +720,8 @@ namespace WolfArena.Game
         /// <summary>
         /// player.gd add_look(): a look drag of `rel` pixels (y down) on a view `viewHeight` pixels high. Its rate follows
         /// the finger's distance from where it went down (LOOK.curve); a drag on FIRE turns at Fire Button Drag percent of
-        /// the view's own (sens_fire); a look-area stroke that starts to move in a jump while running (air_look_allowed)
-        /// turns only the camera, the jump's free look, until it ends. On a target the aim assist's friction, column and
+        /// the view's own (sens_fire); a look-area stroke that starts to move in a sprint, or in a jump while running
+        /// (air_look_allowed), turns only the camera, the run's free look, until it ends. On a target the aim assist's friction, column and
         /// drag regions turn it (AssistedLook).
         /// </summary>
         public void AddLook(Vector2 rel, bool fromFireButton, float viewHeight)
@@ -719,9 +732,10 @@ namespace WolfArena.Game
             double degPerPx = LookDegPerPx(viewHeight);
             if (!fromFireButton && lookHeld && (airLook || AirLookAllowed()))
             {
-                // A jump's free look: the camera goes round, the aim (the run) stays.
+                // The run's free look: the camera goes round, the aim (the run) stays.
                 airLook = true;
                 freeAir = true;
+                lookSprint = lookSprint || motion.Sprinting;
                 double r = StrokeRate(0, rel / vh);
                 free.x = (float)(free.x - rel.x * degPerPx * r * DegToRad);
                 free.y = ClampFreePitch(free.y - rel.y * degPerPx * LOOK_PITCH * r * DegToRad);
@@ -749,14 +763,16 @@ namespace WolfArena.Game
             {
                 lookHeld = true;
                 airLook = false;
+                lookSprint = false;
             }
         }
 
-        /// <summary>player.gd look_end(): the look area's finger is up: a jump's free look ends (the camera eases back).</summary>
+        /// <summary>player.gd look_end(): the look area's finger is up: the run's free look ends (the camera eases back).</summary>
         public void LookEnd()
         {
             lookHeld = false;
             airLook = false;
+            lookSprint = false;
         }
 
         /// <summary>
@@ -770,6 +786,7 @@ namespace WolfArena.Game
             {
                 airLook = false;
                 freeAir = false;
+                lookSprint = false;
             }
         }
 
@@ -955,6 +972,7 @@ namespace WolfArena.Game
                     AimPitch = Math.Min(Math.Max(AimPitch + free.y, PlayerCamera.PITCH_MIN * DegToRad), PlayerCamera.PITCH_MAX * DegToRad);
                     airLook = false;
                     freeAir = false;
+                    lookSprint = false;
                 }
                 freeLook = false;                       // shots go where you aim: the camera snaps back first
                 free = Vector2.zero;

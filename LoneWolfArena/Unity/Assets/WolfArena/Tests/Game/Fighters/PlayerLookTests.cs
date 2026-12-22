@@ -251,6 +251,44 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void ASprintsLookTurnsOnlyTheCameraUntilTheSprintEnds()
+        {
+            var game = new GameState(new NoFiles(), null, null, null);
+            game.Settings["run_mode"] = 0L;        // TAP: the sprint button
+            Services.Register(game);
+            player.ResetForRound(Vector3.zero, 0f);
+            for (int tick = 0; tick < 10; tick++)
+                player.Tick();
+            IPlayerControls controls = player;
+            controls.MoveDir = new Vector2(0f, 1f);
+            Assert.That(player.Motion.OnFloor, Is.True, "on the floor");
+            Assert.That(player.AirLookAllowed(), Is.False, "a run at the stick's own pace turns with the look");
+            controls.SetSprint(true);
+            Assert.That(player.AirLookAllowed(), Is.True, "player.gd: sprinting or in the air");
+            player.LookBegin();
+            player.AddLook(new Vector2(100f, -40f), false, viewHeight);
+            Assert.That(player.AimYaw, Is.EqualTo(0.0), "the sprint keeps its way");
+            Assert.That(player.AimPitch, Is.EqualTo(0.0));
+            Assert.That(player.FreeOffset.x, Is.LessThan(0f), "the camera goes round");
+            Assert.That(player.IsFreeLooking(), Is.True);
+            // held: the camera stays round while the sprint goes on
+            Vector2 round = player.FreeOffset;
+            player.Draw(1f, Dt);
+            Assert.That(player.FreeOffset, Is.EqualTo(round));
+            // the sprint over with the finger still down: back behind the run, and the finger turns the aim again
+            controls.SetSprint(false);
+            player.Draw(1f, Dt);
+            float k = (float)(1.0 - Math.Exp(-Player.AIR_LOOK_RETURN * Dt));
+            Assert.That((player.FreeOffset - round * (1f - k)).magnitude, Is.LessThan(1e-6f), "one frame of the way back");
+            player.AddLook(new Vector2(10f, 0f), false, viewHeight);
+            Assert.That(player.AimYaw, Is.LessThan(0.0), "the stroke's rest turns the aim");
+            player.LookEnd();
+            for (int frame = 0; frame < 60; frame++)
+                player.Draw(1f, Dt);
+            Assert.That(player.FreeOffset, Is.EqualTo(Vector2.zero));
+        }
+
+        [Test]
         public void InRunModeMixedAJumpsLookTurnsTheAim()
         {
             // MIXED (2), a new install's and Godot's run: the look in the air turns the aim as on the floor
