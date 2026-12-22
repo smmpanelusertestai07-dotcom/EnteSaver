@@ -226,6 +226,50 @@ namespace WolfArena.UI.Tests
             Assert.That((a.Rooms.PopupOpen, a.Rooms.Page, a.Rooms.Flow.Page), Is.EqualTo((false, "rooms", "rooms")));
         }
 
+        /// What is asked and said over the pages opens and looks as in the game (lobby_dialogs.gd open_modal, confirm, notice; over the room's
+        /// page room_page.gd over, ask, tell: the room dimmed behind, not gone).
+        [Test]
+        public void WhatIsAskedOverThePagesOpensAsInTheGame()
+        {
+            PhoneLobby a = room.LobbyOf(room.A);
+            a.Open("rooms");
+            a.Rooms.AskPin("483920", "", false, new GDict(), new GDict());
+            AssertOpens(a, "ROOM PASSWORD", 0.72f, 0.15f);
+            int left = 0, back = 0;
+            a.Rooms.AskLeaveGroup(true, () => left++, () => back++);
+            AssertOpens(a, "LEAVE YOUR GROUP?", 0.72f, 0.15f);
+            Assert.That(a.Find<Label>("ConfirmText").style.fontSize.value.value, Is.EqualTo(20f));
+            Assert.That(a.Find<UiButton>("ConfirmOk").CustomMinimumSize, Is.EqualTo(new Vector2(210f, 56f)));
+            a.Tap("ConfirmCancel");
+            Assert.That((left, back), Is.EqualTo((0, 1)));
+            a.Rooms.AskLeaveGroup(true, () => left++, () => back++);
+            a.Tap("ConfirmOk");
+            Assert.That((left, back), Is.EqualTo((1, 1)));
+            a.Rooms.Notice("PAID CHALLENGE", "WORDS");
+            AssertOpens(a, "PAID CHALLENGE", 0.72f, 0.15f);
+            Assert.That(a.Find<Label>("NoticeText").style.fontSize.value.value, Is.EqualTo(21f));
+            a.Tap("NoticeOk");
+
+            room.OpenAlone(2);
+            a.Open("room");
+            a.Tap("RoomStartWhy");
+            AssertOpens(a, "NOT YET", 0.6f, 0.12f);
+            Assert.That(a.Find<Label>("NoticeText").style.fontSize.value.value, Is.EqualTo(21f));
+            a.Tap("NoticeOk");
+            a.Tap("RoomsClose");
+            AssertOpens(a, "CLOSE THIS ROOM?", 0.6f, 0.12f);
+        }
+
+        /// The popup that is open now: its title, how dark the page is behind it, how long it fades in.
+        static void AssertOpens(PhoneLobby l, string title, float dim, float seconds)
+        {
+            Assert.That(l.Title, Is.EqualTo(title));
+            VisualElement popup = l.Find<VisualElement>("Frame").parent;
+            Assert.That(((UiBlurShade)popup[0]).Keep, Is.EqualTo(((UiBlurShade)UiKit.BlurShade(dim)).Keep), title + ": the page behind it");
+            Assert.That(popup.style.opacity.value, Is.EqualTo(0f), title + " fades in");
+            Assert.That(popup.style.transitionDuration.value, Is.EqualTo(new List<TimeValue> { new TimeValue(seconds, TimeUnit.Second) }), title);
+        }
+
         /// A join that ended (WRONG PASSWORD, FULL ...) has the whole width: no side tabs.
         [Test]
         public void AJoinThatEndedHasThePagesWholeWidth()

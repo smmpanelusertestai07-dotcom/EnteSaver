@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Save;
 using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
@@ -150,8 +151,8 @@ namespace WolfArena.UI.Tests
 
         static readonly object[] SCREENS = { new object[] { 1280, 720 }, new object[] { 1600, 720 }, new object[] { 1280, 960 } };
 
-        /// A full SQUAD room with rules of its own, the most a free room's sheet shows: in the middle, all of it on the screen and
-        /// inside the sheet, nothing over anything else.
+        /// A full SQUAD room with rules of its own and the widest names, the most a free room's sheet shows: in the middle, all of it on
+        /// the screen and inside the sheet, nothing over anything else.
         [TestCaseSource(nameof(SCREENS))]
         public void TheSheetStandsAsInTheGame(int w, int h)
         {
@@ -160,6 +161,7 @@ namespace WolfArena.UI.Tests
             GDict e = Room(4, 8, rules);
             e["pw"] = true;
             e["name"] = "THE LONGEST NAME OF A ROOM A PLAYER CAN TYPE HERE";
+            e["host"] = new string('W', GameState.NAME_MAX);
             Open(e, w, h);
             Rect p = Sheet.worldBound;
             Assert.That(p.width, Is.EqualTo(Mathf.Min(1180f, w - 64f)).Within(NEAR));
@@ -204,6 +206,8 @@ namespace WolfArena.UI.Tests
             Assert.That(x.width >= 56f - NEAR && x.height >= 56f - NEAR, Is.True, "X is big enough for a finger");
             for (int i = 0; i < 8; i++)
                 Assert.That(page.Q("DetailsSlot_" + i).worldBound.height, Is.EqualTo(38f).Within(NEAR));
+            VisualElement first = page.Q("DetailsSlot_0");
+            Assert.That(first.Q("Host").worldBound.xMax, Is.EqualTo(first.worldBound.xMax - 10f).Within(NEAR), "the host's mark at the end of its place, the name cut before it");
         }
 
         /// Every part of a free room, in Godot's words and colours.

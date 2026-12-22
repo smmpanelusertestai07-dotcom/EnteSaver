@@ -301,9 +301,11 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- popups
 
         /// <summary>A popup in the normal frame, `w` wide, over the page, the page dimmed behind it; `back` runs when it is closed with X or back.
-        /// In the middle of the screen or, for one that is typed in, at its `top`: over the phone's keyboard (lobby_dialogs.gd open_modal).</summary>
+        /// In the middle of the screen or, for one that is typed in, at its `top`: over the phone's keyboard (lobby_dialogs.gd open_modal). Over the
+        /// room's page the room is dimmed behind it, not gone (room_page.gd over).</summary>
         UiBox OpenPopup(string head, float w, Action back, bool top = false)
         {
+            bool overRoom = rNote != null;
             ClosePopup();
             popupBack = back;
             popupOfPage = false;
@@ -312,7 +314,7 @@ namespace WolfArena.UI
             UiKit.FullRect(popup);
             UiLayout.SetMouseFilter(popup, UiLayout.MOUSE_FILTER_STOP);
             Add(popup);
-            popup.Add(UiKit.FullRect(UiKit.BlurShade(0.72f)));
+            popup.Add(UiKit.FullRect(UiKit.BlurShade(overRoom ? 0.6f : 0.72f)));
             var frame = new UiBox(true) { name = "Frame" };
             frame.Separation = 0;
             float a = top ? 0f : 0.5f, y = top ? 18f : 0f;
@@ -330,6 +332,7 @@ namespace WolfArena.UI
             var v = new UiBox(true);
             v.Separation = 12;
             panel.AddChild(v);
+            UiKit.FadeIn(popup, overRoom ? 0.12f : LobbyDialogs.MODAL_FADE_S);
             return v;
         }
 
@@ -355,18 +358,18 @@ namespace WolfArena.UI
             return t;
         }
 
-        /// <summary>room_page.gd ask: a question over the page: CANCEL (it closes) or `okText` (a red one when `danger`): closed,
+        /// <summary>room_page.gd ask: a question over the page: CANCEL (it closes, then `back`) or `okText` (a red one when `danger`): closed,
         /// then `ok`.</summary>
-        void Ask(string head, string text, string okText, Action ok, bool danger = false)
+        void Ask(string head, string text, string okText, Action ok, bool danger = false, Action back = null)
         {
-            UiBox v = OpenPopup(head, 680f, null);
+            UiBox v = OpenPopup(head, 680f, back);
             v.AddChild(Wrapped(text, 20, UiKit.TEXT, "semi", 600f, "ConfirmText"));
             v.AddChild(UiKit.Spacer(4f));
             v.AddChild(ButtonRow("CANCEL", Back, okText, "ConfirmOk", ok, 210f, danger ? "danger" : "primary"));
         }
 
-        /// <summary>A CANCEL / OK row (CANCEL light, OK primary, or `okStyle`).</summary>
-        UiBox ButtonRow(string cancelText, Action cancel, string okText, string okName, Action ok, float okW = 230f, string okStyle = "primary")
+        /// <summary>A CANCEL / OK row (CANCEL light).</summary>
+        UiBox ButtonRow(string cancelText, Action cancel, string okText, string okName, Action ok, float okW, string okStyle)
         {
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
             row.Separation = 12;
@@ -399,7 +402,7 @@ namespace WolfArena.UI
             }
             UiBox v = OpenPopup(head, 680f, null);
             popup.name = "Notice";
-            v.AddChild(Wrapped(text, 20, UiKit.TEXT, "semi", 620f, "NoticeText"));
+            v.AddChild(Wrapped(text, 21, UiKit.TEXT, "semi", 600f, "NoticeText"));
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.End };
             var ok = UiKit.Button("OK", 22, "primary", new Vector2(190f, UiKit.TOUCH_MIN));
             ok.name = "NoticeOk";
@@ -447,12 +450,8 @@ namespace WolfArena.UI
         public void ClosedNotice(Action back) => env.ClosedNotice(back);
 
         /// <summary>_ask_leave_group: LEAVE YOUR GROUP? before a room is joined or created from a group.</summary>
-        public void AskLeaveGroup(bool leads, Action then, Action back)
-        {
-            UiBox v = OpenPopup(RoomTexts.LEAVE_GROUP_TITLE, 680f, back);
-            v.AddChild(Wrapped(RoomTexts.LeaveGroupText(leads), 20, UiKit.TEXT, "semi", 620f, "ConfirmText"));
-            v.AddChild(ButtonRow("CANCEL", Back, "LEAVE GROUP", "ConfirmOk", then));
-        }
+        public void AskLeaveGroup(bool leads, Action then, Action back) =>
+            Ask(RoomTexts.LEAVE_GROUP_TITLE, RoomTexts.LeaveGroupText(leads), "LEAVE GROUP", then, back: back);
 
         /// <summary>RoomPage.ask_leave: the host CLOSE THIS ROOM?, a player LEAVE THIS ROOM?; leaving closes or leaves the room and goes back to the list.</summary>
         void AskLeave()
