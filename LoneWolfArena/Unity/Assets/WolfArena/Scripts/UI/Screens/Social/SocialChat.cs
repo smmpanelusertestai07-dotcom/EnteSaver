@@ -228,6 +228,7 @@ namespace WolfArena.UI
             var convM = new UiPanel { name = "ChatConv" };
             convM.Panel = new StyleBoxEmpty { ContentMarginLeft = 12f, ContentMarginRight = 12f, ContentMarginTop = 8f, ContentMarginBottom = 8f };
             UiLayout.SetSizeFlagsHorizontal(convM, UiLayout.SIZE_EXPAND_FILL);
+            convM.style.flexBasis = 0f;         // WrapsInItsShare (LobbyWallets): the room right of the friends
             body.AddChild(convM);
             var conv = SocialKit.VBox(8);
             convM.AddChild(conv);
@@ -677,7 +678,9 @@ namespace WolfArena.UI
             p.Panel = UiKit.Box(UiKit.BUBBLE, 0, 1, new Color(1f, 1f, 1f, 0.22f), 12f);
             var l = UiKit.Label(text, 18, UiKit.TEXT, "semi");
             l.style.whiteSpace = WhiteSpace.Normal;
-            UiLayout.SetCustomMinimumSize(l, new Vector2(Mathf.Min(UiKit.StringWidth("semi", text, 18) + 4f, 330f), 0f));
+            float width = Mathf.Min(UiKit.StringWidth("semi", text, 18) + 4f, 330f);
+            UiLayout.SetCustomMinimumSize(l, new Vector2(width, 0f));
+            l.style.maxWidth = width;           // (a SHRINK panel is its minimum size in Godot: a long text wraps at 330 px)
             p.AddChild(l);
             col.AddChild(p);
             return row;

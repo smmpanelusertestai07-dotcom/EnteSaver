@@ -108,6 +108,34 @@ namespace WolfArena.UI.Tests
             Assert.That(InChat<Label>("ChatStatus").text, Is.EqualTo("YOU ARE OFFLINE"));
         }
 
+        /// <summary>The conversation takes the room right of the friends (Godot's 499 and 668 px): SEND and the note end in
+        /// the window, and a long message wraps at 330 px on every screen.</summary>
+        [TestCase(1280, 499f)]
+        [TestCase(1600, 668f)]
+        public void TheConversationKeepsToTheWindow_ALongMessageWraps(int screen, float width)
+        {
+            using var window = new GodotWindow(kit.Fonts, screen, 720);
+            window.Show(root);
+            const string LONG = "The other phone has an older version of the game. Both phones need the same one to play together ok.";
+            Assert.That(LONG.Length, Is.EqualTo(NetChat.FRIEND_MAX), "the longest a friend can send");
+            kit.Link.Chats[ann] = new List<object> { Msg(1, false, LONG), Msg(2, true, LONG), Msg(3, false, "READY?") };
+            social.Chat.Open(ann, "ANN", "");
+            window.LayOut();
+            var conv = InChat<VisualElement>("ChatConv");
+            Assert.That(conv.layout.width, Is.EqualTo(width).Within(1f));
+            float end = InChat<VisualElement>("Frame").worldBound.xMax;
+            foreach (string part in new[] { "ChatConv", "ChatSend", "ChatNote", "ChatStatus" })
+                Assert.That(InChat<VisualElement>(part).worldBound.xMax, Is.LessThanOrEqualTo(end + 0.5f), part);
+            foreach (string row in new[] { "ChatTheirs_0", "ChatMine_1" })
+            {
+                Label text = InChat<VisualElement>(row).Query<Label>().ToList().Find(l => l.text == LONG);
+                Assert.That(text.layout.width, Is.EqualTo(330f).Within(1f), row);
+                Assert.That(text.layout.height, Is.GreaterThan(3f * text.resolvedStyle.fontSize), row + ": on 3 lines");
+            }
+            Label ready = InChat<VisualElement>("ChatTheirs_2").Query<Label>().ToList().Find(l => l.text == "READY?");
+            Assert.That(ready.layout.width, Is.EqualTo(60f).Within(2f), "a short one is as wide as its words");
+        }
+
         [Test]
         public void Field_KeepsToTheLimit()
         {
