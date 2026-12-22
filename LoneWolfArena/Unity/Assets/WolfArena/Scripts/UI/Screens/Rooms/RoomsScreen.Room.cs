@@ -1,7 +1,8 @@
 // The room's own page (the "room" page while this phone hosts a room or sits in one), ported from scripts/room_page.gd, in its places
 // (its numbers below; the page's own top bar over them): this phone's banner strip at the top left, the room's name as the title and X
 // (asked first: CLOSE THIS ROOM? / LEAVE THIS ROOM?); the INFO panel (ID with its COPY mark, the arena's picture, the MODE line with a
-// padlock when the room has a password, PUBLIC / PRIVATE, the rule table: four values, a chevron unfolds the rest over what is below);
+// padlock when the room has a password, PUBLIC / PRIVATE, the rule table: four values, a chevron unfolds the rest over what is below)
+// and the room's chat box under it (RoomsScreen.Chat.cs);
 // the PLAYERS panel (n / max, ONE status line from RoomTexts.Status: the rule that also enables START, one line under it: RoomNote, or
 // the page's passing note, the seats of the SlotPanel); INVITE above START, the host's START in the bottom right corner (dimmed when it
 // cannot go: a tap on it then says why) or the status in START's place for a player; a PAID room's ENTRY chip (PRIZE UP TO and ENTRY,
@@ -73,6 +74,7 @@ namespace WolfArena.UI
             rSeats = null;
             rPaidPrize = rPaidEntry = rPaidState = null;
             rSig = "";
+            ForgetChat();
         }
 
         /// <summary>RoomRules of the room this phone is in (the hosted room's, else the joined room's).</summary>
@@ -200,6 +202,7 @@ namespace WolfArena.UI
             body.Add(root);
             OwnStrip(root, "RoomHead", "RoomMe");
             InfoPanel(root, host, rules, size);
+            ChatBox(root);
             PlayersPanel(root);
             ActionRow(root, host);
             PaidParts(root, host);
@@ -365,8 +368,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>A button that is only its drawing (Godot's StyleBoxEmpty in every state): `draw` gets the canvas and whether a finger
-        /// holds it; a tap plays "ui_click" (room_page.gd _glyph_button).</summary>
-        static UiButton DrawnButton(string nodeName, Vector2 size, Action<ICanvas2D, bool> draw)
+        /// holds it; a tap plays "ui_click" at `db` (room_page.gd _glyph_button).</summary>
+        static UiButton DrawnButton(string nodeName, Vector2 size, Action<ICanvas2D, bool> draw, double db = -6.0)
         {
             var b = new UiButton { name = nodeName, focusable = false, Flat = true };
             b.CustomMinimumSize = size;
@@ -374,7 +377,7 @@ namespace WolfArena.UI
             art.Draw += ci => draw(ci, b.IsPressed());
             b.Add(art);
             RedrawOnPress(b, art);
-            b.Pressed += () => UiKit.Play("ui_click", -6.0);
+            b.Pressed += () => UiKit.Play("ui_click", db);
             return b;
         }
 
@@ -652,6 +655,7 @@ namespace WolfArena.UI
             }
             if (rWait != null)
                 rWait.text = st.Text;           // (a player's page: the status in START's place)
+            FillChat();
             ShowStatusLine();                   // (one line at a time under the head: RoomNote or the page's note)
         }
 

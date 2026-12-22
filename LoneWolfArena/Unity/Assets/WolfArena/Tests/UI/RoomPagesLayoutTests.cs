@@ -105,6 +105,8 @@ namespace WolfArena.UI.Tests
             {
                 AssertTopBar(a, "RoomHead", x, pw, 600f);
                 At(a, "RoomInfo", x + 8f, 72f, mid - 6f, 502f);
+                At(a, "RoomChatBox", x + 8f, 510f, mid - 6f, 712f);
+                At(a, "RoomChat", x + 8f, 656f, mid - 6f, 712f);
                 At(a, "RoomPlayers", mid + 10f, 72f, x + pw - 8f, 562f);
                 At(a, "RoomInvite", x + pw - 218f, 570f, x + pw - 8f, 626f);
                 At(a, "RoomStart", x + pw - 308f, h - 86f, x + pw - 8f, h - 8f);
@@ -137,6 +139,27 @@ namespace WolfArena.UI.Tests
                 Assert.That(r.xMin >= p.xMin - NEAR && r.xMax <= p.xMax + NEAR && r.yMin >= p.yMin - NEAR && r.yMax <= p.yMax + NEAR, Is.True,
                     panel + " " + p + " holds \"" + l.text + "\" " + r);
             });
+        }
+
+        /// The arrow under the four rules unfolds the others over the chat box: every one of them readable, no tap through them.
+        [TestCaseSource(nameof(SCREENS))]
+        public void TheUnfoldedRulesLieOverTheChatBox(int w, int h, float left, float right)
+        {
+            room.OpenRoom(4);
+            PhoneLobby a = room.LobbyOf(room.A);
+            (VisualElement root, float x, float pw) = Show(a, w, h, left, right);
+            var values = new List<string>();
+            root.Query<Label>().Where(l => l.name.StartsWith("RuleValue_", System.StringComparison.Ordinal)).ForEach(l => values.Add(l.name));
+            Assert.That(values, Is.EqualTo(new[] { "RuleValue_rounds", "RuleValue_hp", "RuleValue_speed", "RuleValue_jump" }));
+            a.Tap("RoomRulesMore");
+            ScreenTree.LayOut(root);
+            At(root, "RoomRulesAll", x + 8f, 496f, x + pw * 0.35f - 6f, 712f);
+            AssertInside(root, "RoomRulesAll");
+            Assert.That(root.Query<Label>().Where(l => l.name.StartsWith("RuleValue_", System.StringComparison.Ordinal)).ToList().Count, Is.EqualTo(11));
+            VisualElement hit = Press.Picked(root, root.Q("RoomChat").worldBound.center);
+            Assert.That(hit == root.Q("RoomRulesAll") || root.Q("RoomRulesAll").Contains(hit), Is.True, "over the reply bar");
+            a.Tap("RoomRulesMore");
+            Assert.That(root.Q("RoomRulesAll"), Is.Null);
         }
 
         /// The list and the create page: the side tabs' column and the page's own (lobby_dialogs.gd open_page's numbers).
