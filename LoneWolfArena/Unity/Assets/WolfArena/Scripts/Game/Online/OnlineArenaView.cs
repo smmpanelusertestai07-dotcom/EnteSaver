@@ -61,7 +61,8 @@
 //            yours: fighter.gd perform_shot's drawing (the tracer, the spark on a fighter with the player's red splash,
 //            a head's in yellow (its HITs come just before it), the shield's hit on a wall, the impact on the map, the
 //            flash, the sound at -1 dB) and MatchControls.OwnShot (the recoil kept, the HUD's noise clock); the fists:
-//            _melee's spark, swish and hit
+//            _melee's spark, swish and hit. A shotgun's other pellets, which the SHOT does not tell, are drawn in this
+//            phone's own cone round the aim (OtherPellets): a picture, the hits stay the HITs'
 //   HIT      yours: hit_landed for the hit marker, the numbers and the kill's confirmation (MatchControls.TellHit: a
 //            shot's head part and body part, the kill with the last), the model's flinch (remote_fighter.gd
 //            take_damage); a wall's hit is the shield's own
@@ -113,6 +114,7 @@ using WolfArena.Game.World;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
 using WolfArena.Server;
+using Weapons = WolfArena.Core.Rules.Combat.Weapons;
 
 namespace WolfArena.Game.Online
 {
@@ -137,6 +139,11 @@ namespace WolfArena.Game.Online
 
         /// How far under a head's middle its hit zone reaches (fighter.gd's sphere and the neck), metres (MarkIsHead).
         const float HEAD_MARK_M = 0.2f;
+        /// A fighter's body round its axis for the pellets only this phone draws (OtherPellets), metres, looked at in
+        /// BODY_STEPS places from the feet to the head.
+        const float BODY_M = 0.3f;
+        const int BODY_STEPS = 6;
+        readonly Pcg32 pelletRng = new Pcg32();
 
         const int Ids = 256;
         const int UnseenCount = 8;
@@ -1021,8 +1028,11 @@ namespace WolfArena.Game.Online
             shots++;
             if (e.What == ShotWhat.Fighter)
                 shotHits++;
-            Controls?.OwnShot(e.Weapon, AppSeconds());
             OnlineFighterView me = player ?? FighterAt(View != null ? View.Slot : -1);
+            me?.Refresh();
+            Vector3 aim = me != null ? me.AimForward : Vector3.forward;     // (before this shot's own kick)
+            double spread = Controls != null ? Controls.CurrentSpread() : 0.0;
+            Controls?.OwnShot(e.Weapon, AppSeconds());
             if (me == null)
                 return;
             me.Refresh();
@@ -1054,8 +1064,79 @@ namespace WolfArena.Game.Online
                     Effects.ImpactSound(this, end, col);
                     break;
             }
+            if (d.Pellets > 1)
+                OtherPellets(in e, d, me, muzzle, aim, spread);
             Effects.MuzzleFlash(this, muzzle, me.AimForward, d.Pellets > 1);
             Play(d.Sound, -1.0, d.Pitch * UnityEngine.Random.Range(0.96f, 1.04f));
+        }
+
+        // perform_shot's other pellets: a SHOT tells the first one's end alone, so your shotgun's others are drawn where
+        // this phone's own cone round your aim lands them (every third's tracer, each one's mark). A picture only: whom they
+        // hit and for how much is the room's (HIT). A fighter this shot's HITs name stops those that pass through it.
+        void OtherPellets(in MatchShot e, OnlineGun d, OnlineFighterView me, Vector3 muzzle, Vector3 aim, double spread)
+        {
+            Camera view = Controls != null ? Controls.ViewCamera : null;
+            Vector3 eye = view != null ? view.transform.position : me.HeadPosition;
+            OnlineFighterView f = headTick == e.Tick || bodyTick == e.Tick ? FighterAt(hitSlot) : null;
+            GVec3 cone = GodotSpace.ToGodot(aim);
+            float reach = (float)(Weapons.Def(d.Id).Range * 1.6);
+            for (int i = 1; i < d.Pellets; i++)
+            {
+                Vector3 dir = GodotSpace.ToUnity(Weapons.SpreadDir(cone, spread, pelletRng));
+                bool met = Physics.Raycast(eye, dir, out RaycastHit at, reach, Layers.CamMask, QueryTriggerInteraction.Ignore);
+                Vector3 end = met ? at.point : eye + dir * reach;
+                Vector3 toEnd = end - muzzle;
+                float md = toEnd.magnitude;
+                // (cover between the gun and that point stops the shot)
+                if (met && md > 0.3f && Physics.Raycast(muzzle, toEnd / md, out RaycastHit cover, md - 0.12f, Layers.CamMask,
+                    QueryTriggerInteraction.Ignore) && cover.collider != at.collider)
+                {
+                    at = cover;
+                    end = cover.point;
+                }
+                bool head = false;
+                bool body = f != null && OnBody(f, muzzle, ref end, out head);
+                if (i % 3 == 0)
+                    Effects.Tracer(this, muzzle, end);
+                if (body)
+                    Effects.HitSpark(this, end, -dir, head && headTick == e.Tick, true);
+                else if (met && at.collider.GetComponentInParent<ShieldWall>() != null)
+                    Effects.ShieldHit(this, end, at.normal);
+                else if (met)
+                    Effects.Impact(this, end, at.normal);
+            }
+        }
+
+        // Whether the line from `from` to `end` meets fighter `f` as it is drawn (BODY_M round its axis, feet to head; the
+        // head HEAD_MARK_M round its middle): then `end` is where, and `head` whether at the head.
+        static bool OnBody(OnlineFighterView f, Vector3 from, ref Vector3 end, out bool head)
+        {
+            head = false;
+            Vector3 line = end - from;
+            float len = line.magnitude;
+            if (len < 0.01f)
+                return false;
+            line /= len;
+            Vector3 top = f.HeadPosition, foot = f.FeetMiddle;
+            float best = float.PositiveInfinity;
+            Vector3 at = end;
+            for (int k = BODY_STEPS; k >= 0; k--)
+            {
+                Vector3 p = Vector3.LerpUnclamped(foot, top, (float)k / BODY_STEPS);
+                float along = Vector3.Dot(p - from, line);
+                if (along <= 0f || along > len)
+                    continue;                // (behind the gun, or behind what the pellet met)
+                float off = Vector3.Distance(from + line * along, p);
+                if (off >= best || off > (k == BODY_STEPS ? HEAD_MARK_M : BODY_M))
+                    continue;
+                best = off;
+                at = from + line * Mathf.Max(along - HEAD_MARK_M, 0f);
+                head = k == BODY_STEPS;
+            }
+            if (float.IsPositiveInfinity(best))
+                return false;
+            end = at;
+            return true;
         }
 
         // hit_spark's zone == "head" for the point your shot met a fighter at: the SHOT says only that it met one, its HITs

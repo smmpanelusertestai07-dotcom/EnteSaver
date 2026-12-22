@@ -827,6 +827,51 @@ namespace WolfArena.Game.Online.Tests
             }
         }
 
+        static int Tracers(EffectsRunner r)
+        {
+            int n = 0;
+            foreach (Transform t in r.transform)
+                n += t.name == "Tracer" ? 1 : 0;
+            return n;
+        }
+
+        [Test]
+        public void TheOwnShotgunDrawsEveryPellet()
+        {
+            var wall = new GameObject("OnlineArenaViewTests wall") { layer = Layers.World };
+            try
+            {
+                Duo();
+                ToRoundOnesFight();
+                wall.transform.position = new Vector3(0f, 0f, 12.5f);       // its face 12 m ahead (Godot -Z)
+                wall.AddComponent<BoxCollider>().size = new Vector3(60f, 60f, 1f);
+                Physics.SyncTransforms();
+                int sg = OnlineGuns.IndexOf("sg");
+                arena.TellShot(new MatchShot { Tick = 700, Shooter = 0, Weapon = (byte)sg, X = 0, Y = 1.2, Z = -12, What = ShotWhat.Map, Mine = true });
+                EffectsRunner r = Drawn();
+                Assert.That(OnlineGuns.Of(sg).Pellets, Is.EqualTo(8));
+                Assert.That(r.NextHole, Is.EqualTo(8), "perform_shot: each pellet's impact where it landed");
+                Assert.That(Tracers(r), Is.EqualTo(3), "the first's tracer and every third's");
+                Assert.That(Count(audio.Calls, "Play sg_shot -1"), Is.EqualTo(1), "one shot's sound");
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 at = r.HoleSlot(i).GetColumn(3);
+                    Assert.That(Mathf.Abs(at.z), Is.EqualTo(12f).Within(0.05f), "on the wall");
+                    Assert.That(new Vector2(at.x, at.y - 1.2f).magnitude, Is.LessThan(1.5f), "in the cone round the aim");
+                }
+
+                // a rifle's one bullet is the room's alone; another's shotgun shows its first pellet (remote_shot)
+                arena.TellShot(new MatchShot { Tick = 710, Shooter = 0, Weapon = 0, X = 0, Y = 1.2, Z = -12, What = ShotWhat.Map, Mine = true });
+                Assert.That(r.NextHole, Is.EqualTo(9));
+                arena.TellShot(new MatchShot { Tick = 720, Shooter = 2, Weapon = (byte)sg, X = 0, Y = 1.2, Z = -12, What = ShotWhat.Map });
+                Assert.That(r.NextHole, Is.EqualTo(10));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(wall);
+            }
+        }
+
         // ------------------------------------------------------------------ the mode, a frame
 
         [Test]
