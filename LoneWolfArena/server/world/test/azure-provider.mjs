@@ -282,16 +282,16 @@ esac`);
     }
     const ends = tokens.get(authorization.replace(/^Bearer /, ''));
     if (!ends || clock.at >= ends) return say(problem(401, ends ? 'ExpiredAuthenticationToken' : 'InvalidAuthenticationToken', 'The access token is not good.'));
+    if (faults.odd?.test(`${req.method} ${u.pathname}`)) {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      return res.end('<html>Please sign in to this network</html>');
+    }
     if (faults.denied?.test(`${req.method} ${u.pathname}`)) return say(problem(403, 'AuthorizationFailed', `The client '${APP}' with object id '${guid(7)}' does not have authorization to perform action 'Microsoft.Network/networkSecurityGroups/write' over scope '${u.pathname}' or the scope is invalid. If access was recently granted, please refresh your credentials.`));
     return say(answer(req.method, u.pathname, u.searchParams, body));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const api = `http://127.0.0.1:${server.address().port}`;
   return {
-    if (faults.odd?.test(`${req.method} ${u.pathname}`)) {
-      res.writeHead(200, { 'content-type': 'text/html' });
-      return res.end('<html>Please sign in to this network</html>');
-    }
     api, clock, calls, said, things, faults, RG, tokens,
     stop: () => {
       server.closeAllConnections();
