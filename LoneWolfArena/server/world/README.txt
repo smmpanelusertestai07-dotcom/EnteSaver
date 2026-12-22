@@ -149,6 +149,9 @@ AT ANOTHER PROVIDER (azure.mjs, linode.mjs)
   It says which kind of account it is. The free one charges no card, and Azure stops everything when its
   credit or its 30 days are over; it may be too small for the machine, and the tool says that too. After 80 GB
   out in a month the machine stops the world by itself (100 GB are free there).
+  status then says STOPPED, and up <commit> --go starts it again, for 20 GB more. When Azure has switched the
+  subscription off (the free credit is over, a payment is missing), status and down still work: down comes
+  first then, because what is still there runs again, and is paid for, once the subscription is good again.
   No secret goes to Azure: the machine makes its gate itself, and the tool reads it sealed.
   The name is the one Azure gives. Let's Encrypt counts the certificates of all names under azure.com
   together, so on some day it may refuse. Then --mail <address> lets Caddy ask a second authority by itself,
