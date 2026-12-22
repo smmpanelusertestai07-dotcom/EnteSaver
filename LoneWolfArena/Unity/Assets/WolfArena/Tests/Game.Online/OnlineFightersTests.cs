@@ -1078,6 +1078,18 @@ namespace WolfArena.Game.Online.Tests
             Frame();
             Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4", "PlayAt pump -5" }), "_on_reload_done");
 
+            // put somewhere by the room on the tick it starts: heard all the same
+            audio.Calls.Clear();
+            me.GunMag = 3;
+            me.Reload = 900;
+            me.Extra = MeFlags.ExtraMovedByRoom;
+            Frame();
+            me.Extra = 0;
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+            me.Reload = 0;
+            me.GunMag = 7;
+            Frame();
+
             // given up for the sidearm, then for a knock: no pump
             audio.Calls.Clear();
             me.GunMag = 3;

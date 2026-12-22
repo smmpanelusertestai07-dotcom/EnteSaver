@@ -62,11 +62,11 @@ namespace WolfArena.Game.Online
             this.round = round;
             if (same && me.Tick == tick)
                 return;
-            bool known = same && !me.MovedByRoom;           // (a round's spawn: reset_for_round)
+            bool reset = me.MovedByRoom;                    // (a round's spawn, reset_for_round: nothing ended by itself)
             bool up = me.Alive && !me.Knocked;
             bool reload = up && me.Reloading, heal = up && me.Healing;
             int inMag = me.Hand == MatchKit.Side ? me.SideMag : me.GunMag;
-            if (known)
+            if (same)
             {
                 if (reload && !reloading)
                 {
@@ -74,13 +74,13 @@ namespace WolfArena.Game.Online
                     if (gun != null && !gun.Infinite)
                         PlayAt(gun.Pellets == 1 ? "reload_mag" : "reload_shell", own, RELOAD_DB);
                 }
-                else if (reloading && !reload && up && me.Hand == hand && inMag > mag)
+                else if (reloading && !reload && up && !reset && me.Hand == hand && inMag > mag)
                 {
                     OnlineGun gun = InHand(in me);
                     if (gun != null && gun.Pellets > 1)
                         PlayAt("pump", own, PUMP_DB);
                 }
-                if (healing && !heal && up && (healLeft <= RUN_OUT_S || me.Hp >= HpMax(client.View) - FULL_HP))
+                if (healing && !heal && up && !reset && (healLeft <= RUN_OUT_S || me.Hp >= HpMax(client.View) - FULL_HP))
                     PlayAt("heal_done", own, HEAL_DONE_DB);
             }
             if (!heal)
