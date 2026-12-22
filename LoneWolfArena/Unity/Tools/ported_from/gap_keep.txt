@@ -56,4 +56,4 @@ Where this port differs, and why:
     (POST /v1/recovery/saved), again at every start until its 200, and always before another new one is asked for. An answer
     that never came is said as it is (the code written down before may stop working after 24 hours); a code that turns out not
     to be the newest leaves the page, which offers a new one; a server without the two calls: no button for the rest of the
-    run, and the line says TRY AGAIN LATER.
+    run, and the line says TRY AGAIN LATER; a closed account (its coins are on another phone) is offered none.

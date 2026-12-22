@@ -41,15 +41,16 @@ namespace WolfArena.Server
         /// Under a new code (CoinsTexts.RECOVERY_WHY says of the first one that it is never sent anywhere).
         public const string WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. The code you had before stops working. Show your code to nobody.";
 
-        /// ACCOUNT's line while no code is kept: usually, once an answer never came, once the last code turned out to be an
-        /// old one, and on a server that has no such call.
+        /// ACCOUNT's line while no code is kept: usually, once a new one was made (or may have been) and is not here, once the
+        /// last code turned out to be an old one, and on a server that has no such call.
         public const string LINE = "Recovery code lost, or never written down? Get a new one here.";
-        public const string LINE_ASKED = "A new code was asked for, but no answer came: get it here. The code you wrote down before may stop working after 24 hours.";
+        public const string LINE_ASKED = "A new code was asked for, but it is not on this phone: get it here. The code you wrote down before may stop working after 24 hours.";
         public const string LINE_OLD = "The last code shown here is not the newest any more: get a new one here.";
         public const string LINE_OFF = "NEW RECOVERY CODES ARE NOT READY YET: TRY AGAIN LATER";
 
         public const string NO_ROOM_TEXT = StorageGate.FULL + ", THEN TRY AGAIN. NO NEW CODE WAS MADE.";
-        public const string NOT_KEPT_TEXT = StorageGate.FULL + ", THEN TRY AGAIN. THE CODE YOU WROTE DOWN BEFORE WORKS FOR 24 HOURS.";
+        /// (at most: an earlier answer that was lost more than a day ago ended that code already)
+        public const string NOT_KEPT_TEXT = StorageGate.FULL + ", THEN TRY AGAIN. THE CODE YOU WROTE DOWN BEFORE WORKS FOR 24 HOURS AT MOST.";
         public const string ASKED_TEXT = ". TRY AGAIN SOON: THE CODE YOU WROTE DOWN BEFORE MAY STOP WORKING AFTER 24 HOURS.";
     }
 
@@ -423,12 +424,13 @@ namespace WolfArena.Server
         /// The new code whose word went out in this run (CodeShown: once, however often the page draws it).
         string shownCode = "";
 
-        /// Whether ACCOUNT offers a new recovery code: the server knows this account (this run's hello) and none is kept here.
+        /// Whether ACCOUNT offers a new recovery code: the server knows this account (this run's hello), it is not closed (its
+        /// coins on another phone, or blocked: the server refuses it) and no code is kept here.
         public bool OffersNewCode()
         {
             ICloudLink cloud = Cloud;
             string id = cloud != null ? cloud.MyId ?? "" : "";
-            return HelloOk && id != "" && KeptRecovery(id, RecoveryPath) == "";
+            return HelloOk && !Closed && id != "" && KeptRecovery(id, RecoveryPath) == "";
         }
 
         /// ACCOUNT's line beside GET A NEW CODE (NewRecoveryCode).
@@ -568,7 +570,7 @@ namespace WolfArena.Server
                         DropRecovery(RecoveryPath);                    // (a full phone: an old code must not stay on the page)
                     AccountChanged?.Invoke();
                 }
-                else if (r.Code == 404 && r.Err != "code")
+                else if (r.Code == 404 && r.Err != "code" && r.Err != "net")       // ("net": a page that is not the server's)
                 {
                     NewCodeOff = true;                                 // (no such call any more: owed until a later start)
                     AccountChanged?.Invoke();

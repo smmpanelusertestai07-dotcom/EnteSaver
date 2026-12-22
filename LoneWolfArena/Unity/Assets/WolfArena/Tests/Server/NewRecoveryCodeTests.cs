@@ -220,7 +220,7 @@ namespace WolfArena.Server.Tests
             Assert.That(api.NewCodeWhy("net"), Is.EqualTo("SERVER NOT REACHABLE. TRY AGAIN SOON: THE CODE YOU WROTE DOWN BEFORE MAY STOP WORKING AFTER 24 HOURS."));
             Start();
             Assert.That(api.OffersNewCode(), Is.True);
-            Assert.That(api.NewCodeLine(), Is.EqualTo("A new code was asked for, but no answer came: get it here. The code you wrote down before may stop working after 24 hours."));
+            Assert.That(api.NewCodeLine(), Is.EqualTo("A new code was asked for, but it is not on this phone: get it here. The code you wrote down before may stop working after 24 hours."));
             Assert.That(Calls(), Is.Empty, "no word of a code nobody has");
             http.Answer(200, Ok("nothing", 1L));
             Ask();
@@ -278,6 +278,26 @@ namespace WolfArena.Server.Tests
             Assert.That(api.NewCodeLine(), Is.EqualTo(NewRecoveryCode.LINE));
         }
 
+        /// A sign-in page of a public Wi-Fi (or a proxy's own) that answers 404 in the server's place is no answer of the server.
+        [Test]
+        public void AStrangersPageNotFoundDoesNotTakeTheButtonAway()
+        {
+            http.Answer(404, "<html><body>404 Not Found</body></html>");
+            Ask();
+            Assert.That(said, Is.EqualTo(new[] { "net" }));
+            Assert.That(api.NewCodeOff, Is.False, "to the question");
+            http.Answer(200, Ok("recovery", NEW));
+            Ask();
+            http.Answer(404, "<html><body>404 Not Found</body></html>");
+            Show();
+            Assert.That(Calls().Last(), Is.EqualTo("/v1/recovery/saved"));
+            Assert.That(api.NewCodeOff, Is.False, "to the word: it is only owed");
+            Assert.That(Kept(), Is.EqualTo(NEW));
+            http.Answer(200, Ok("saved", true));
+            Start();
+            Assert.That(LastWord(), Is.EqualTo(NEW));
+        }
+
         [Test]
         public void AFullPhoneAsksForNoCodeItCouldNotKeep()
         {
@@ -295,8 +315,9 @@ namespace WolfArena.Server.Tests
             http.Release();
             Assert.That(said.Last(), Is.EqualTo("notkept"));
             Assert.That(Kept(), Is.EqualTo(""), "a code that is not on the disk is never shown");
-            Assert.That(api.NewCodeWhy("notkept"), Is.EqualTo("STORAGE IS FULL: FREE SOME SPACE, THEN TRY AGAIN. THE CODE YOU WROTE DOWN BEFORE WORKS FOR 24 HOURS."));
-            Assert.That(api.NewCodeLine(), Is.EqualTo(NewRecoveryCode.LINE_ASKED));
+            Assert.That(api.NewCodeWhy("notkept"), Is.EqualTo("STORAGE IS FULL: FREE SOME SPACE, THEN TRY AGAIN. THE CODE YOU WROTE DOWN BEFORE WORKS FOR 24 HOURS AT MOST."),
+                "at most: when an earlier answer was lost more than a day ago, that code is over already");
+            Assert.That(api.NewCodeLine(), Is.EqualTo(NewRecoveryCode.LINE_ASKED), "its words are true for an answer that came, too");
             Show();
             Assert.That(Calls(), Is.EqualTo(new[] { "/v1/recovery/new" }), "no word for it");
         }
@@ -350,6 +371,300 @@ namespace WolfArena.Server.Tests
             Ask();
             Assert.That(said.Last(), Is.EqualTo("net"));
             Assert.That(Calls(), Is.Empty);
+        }
+
+        [Test]
+        public void AnAccountWhoseCoinsMovedToAnotherPhoneIsOfferedNoCodeForThem()
+        {
+            Assert.That(api.OffersNewCode(), Is.True);
+            http.Answer(403, No("closed"));
+            api.PollLobby();
+            Assert.That(api.Closed, Is.True);
+            Assert.That(api.OffersNewCode(), Is.False, "a button that can only fail, for coins that are not here any more");
+            Ask();
+            Assert.That(said.Last(), Is.EqualTo("closed"));
+            Assert.That(Calls(), Is.Empty);
+            Assert.That(files.Exists(REC), Is.False);
+        }
+
+        // ------------------------------------------------------------------ closed, cut off or full at any step
+
+        /// What goes wrong at one step (a write, a rename or a remove of the kept code's file, or a call to the server).
+        enum Trouble
+        {
+            None,
+            Closed,                  // the app is closed before it
+            ClosedAfterwards,        // a call: the server does it, the app is closed before its answer
+            CallLost,                // a call: it never leaves
+            AnswerLost,              // a call: the server does it, its answer never comes
+            NoCallLeaves,            // that call and every later one
+            NoAnswerComes,           // that answer and every later one
+            Full                     // from here on the phone has no room left
+        }
+
+        /// <summary>
+        /// A phone and its account on the server, with one Trouble at one step: the disk (what a next start finds of it) and
+        /// the server's two calls as it does them (server/src/accounts.js recoveryNew and recoverySaved: the newest code, and
+        /// the one it replaced for a day after the newest question, or until the phone says that it has the newest).
+        /// </summary>
+        sealed class Phone : IHttp, IFileStore, ICloudLink
+        {
+            public const string PAPER = "PAPR-PAPR-PAPR";
+            const long DAY = 86400000L;
+
+            readonly TestClock clock;
+            MemoryFiles disk = new MemoryFiles();
+            SortedDictionary<string, byte[]> left;       // the disk when the app was closed
+            public string Newest = PAPER;
+            string old = "";
+            long oldUntil;
+            int made;
+
+            public int Steps;
+            public int At;
+            public Trouble What;
+            public bool Dead => left != null;
+            bool full, deaf, mute;
+
+            public Phone(TestClock clock) => this.clock = clock;
+
+            /// The game started again on what is on the disk, the phone with room and a line again.
+            public void Start(int at = 0, Trouble what = Trouble.None)
+            {
+                var next = new MemoryFiles();
+                foreach (KeyValuePair<string, byte[]> e in left ?? disk.Snapshot())
+                    next.Files[e.Key] = e.Value;
+                disk = next;
+                left = null;
+                full = deaf = mute = false;
+                Steps = 0;
+                At = at;
+                What = what;
+            }
+
+            public bool Restores(string code) => code != "" && (code == Newest || (code == old && oldUntil > clock.UnixMs));
+
+            /// The code's own file as a next start would read it (its .bak when it is not there).
+            public bool OnTheDisk(string code) =>
+                ((disk.ReadText(REC) ?? disk.ReadText(REC + ".bak")) ?? "").Contains(code);
+
+            /// One step more; whether it is the one (a closed app's later steps are nobody's).
+            bool Step()
+            {
+                if (Dead || ++Steps != At)
+                    return false;
+                if (What == Trouble.Closed)
+                    left = disk.Snapshot();
+                full |= What == Trouble.Full;
+                mute |= What == Trouble.NoCallLeaves;
+                deaf |= What == Trouble.NoAnswerComes;
+                return true;
+            }
+
+            bool Room()
+            {
+                Step();
+                return !full;
+            }
+
+            public void Send(HttpReq req, Action<HttpResp> done)
+            {
+                string path = FakeHttp.PathOf(req);
+                bool now = path.StartsWith("/v1/recovery", StringComparison.Ordinal) && Step();
+                if (Dead)
+                    return;
+                if (mute || (now && What == Trouble.CallLost))
+                {
+                    done(new HttpResp { Result = 2, Code = 0 });
+                    return;
+                }
+                int code = 200;
+                GDict body = Ok("coins", 200L);
+                if (path == "/v1/recovery/new")
+                {
+                    old = oldUntil > clock.UnixMs ? old : Newest;
+                    oldUntil = clock.UnixMs + DAY;
+                    Newest = "NEW" + "ABCDEFGH"[made++] + "-WXYZ-WXYZ";
+                    body = Ok("recovery", Newest);
+                }
+                else if (path == "/v1/recovery/saved")
+                {
+                    if ((((GDict)GodotJson.ParseString(req.Body)).Get("code") as string) == Newest)
+                    {
+                        old = "";
+                        oldUntil = 0;
+                        body = Ok("saved", true);
+                    }
+                    else
+                    {
+                        code = 404;
+                        body = No("code");
+                    }
+                }
+                if (now && What == Trouble.ClosedAfterwards)
+                {
+                    left = disk.Snapshot();
+                    return;
+                }
+                if (deaf || (now && What == Trouble.AnswerLost))
+                {
+                    done(new HttpResp { Result = 13, Code = 0 });
+                    return;
+                }
+                done(new HttpResp { Result = 0, Code = code, Body = System.Text.Encoding.UTF8.GetBytes(GodotJson.Stringify(body)) });
+            }
+
+            public string Root => disk.Root;
+            public string Abs(string userPath) => disk.Abs(userPath);
+            public bool Exists(string userPath) => disk.Exists(userPath);
+            public string ReadText(string userPath) => disk.ReadText(userPath);
+            public byte[] ReadBytes(string userPath) => disk.ReadBytes(userPath);
+            public string[] List(string userDirPath) => disk.List(userDirPath);
+            public bool WriteText(string userPath, string text) => Room() && disk.WriteText(userPath, text);
+            public bool WriteBytes(string userPath, byte[] data) => Room() && disk.WriteBytes(userPath, data);
+            public bool Rename(string from, string to) { Step(); return disk.Rename(from, to); }
+            public bool Remove(string userPath) { Step(); return disk.Remove(userPath); }
+
+            public string MyId => "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0";
+            public bool HasIdentity() => true;
+            public bool InMatchNow() => false;
+            public void ProgressBack() { }
+            public string PublicKeyPem() => "a test's";
+            public string SignText(string text) => "a test's";
+            public string RoomTid => "";
+            public string JoinState => "";
+            public string JoiningCode() => "";
+            public string RoomStartedCode() => "";
+            public bool InSession() => false;
+            public bool SessionMulti => false;
+            public GDict Group => null;
+        }
+
+        /// The player in ACCOUNT on that phone: what he sees, and what he has on paper.
+        sealed class Player
+        {
+            readonly Phone phone;
+            readonly TestClock clock;
+            readonly string where;
+            ServerApi api;
+            public string Paper = Phone.PAPER;
+
+            public Player(Phone phone, TestClock clock, string where)
+            {
+                this.phone = phone;
+                this.clock = clock;
+                this.where = where;
+            }
+
+            public void Start(int at = 0, Trouble what = Trouble.None)
+            {
+                phone.Start(at, what);
+                api = new ServerApi(phone, clock, phone, null, new TestLog()) { Cloud = phone, InTree = false, OrdersChecked = true };
+                api.ShownForTests = () => false;
+                api.Hello();
+            }
+
+            string Kept() => api.KeptRecovery(phone.MyId, REC);
+
+            /// ACCOUNT drawn: a code on it is on the disk, whatever happens next.
+            void Look()
+            {
+                string code = Kept();
+                if (code == "" || phone.Dead)
+                    return;
+                Assert.That(phone.OnTheDisk(code), Is.True, where + ": a code on the screen that is not on the disk");
+                api.CodeShown();
+                api.Process(0.0);
+            }
+
+            void AskAndLook()
+            {
+                if (phone.Dead || !api.OffersNewCode())
+                    return;
+                api.NewRecovery();
+                Look();
+            }
+
+            /// A code asked for, written down and put away, and one more.
+            public void Play()
+            {
+                Look();
+                AskAndLook();
+                if (!phone.Dead && Kept() != "")
+                {
+                    string code = Kept();
+                    Paper = code;                                      // (he taps I SAVED IT once he wrote it down)
+                    api.CodeWrittenDown();
+                }
+                AskAndLook();
+            }
+
+            /// Whatever happened: a code that restores the account is on his paper or on this phone, for the next day at
+            /// least; and the page never says less than what became of the one on paper.
+            public void Check()
+            {
+                string kept = Kept();
+                Assert.That(phone.Restores(Paper) || phone.Restores(kept), Is.True, where + ": no code restores the account");
+                if (kept == "" && api.NewCodeLine() == NewRecoveryCode.LINE)
+                    Assert.That(phone.Newest, Is.EqualTo(Paper), where + ": the page keeps quiet about a code on paper that is replaced");
+            }
+
+            /// Two days later, with the server there: the page leads to a code that restores the account for good.
+            public void CheckLater()
+            {
+                clock.UnixMs += 2 * 86400000L;
+                Start();
+                if (Kept() == "" && api.NewCodeLine() == NewRecoveryCode.LINE)
+                {
+                    Assert.That(phone.Newest, Is.EqualTo(Paper), where + ": two days later the page says nothing");
+                    return;
+                }
+                Look();
+                if (Kept() == "")
+                    AskAndLook();
+                Assert.That(Kept(), Is.EqualTo(phone.Newest), where + ": two days later");
+                clock.UnixMs += 2 * 86400000L;
+                Assert.That(phone.Restores(Kept()), Is.True, where + ": and it stays so");
+            }
+        }
+
+        /// The app closed, a call or an answer lost (that one or all from it on), or the phone full, at every step of two new
+        /// codes; and after a run whose calls did not leave, one whose answers do not come. (Every pair of troubles, 27,931
+        /// runs, was tried once on 22 Dec 2026: this is what each of the flow's rules is needed for.)
+        [Test]
+        public void WhereverItIsCutOffACodeThatRestoresTheAccountIsOnPaperOrOnThePhone()
+        {
+            void Run(int at, Trouble what, int at2, Trouble what2, out int steps, out int steps2)
+            {
+                string where = "step " + at + " " + what + (what2 != Trouble.None ? ", then step " + at2 + " " + what2 : "");
+                clock.UnixMs = T0;
+                var phone = new Phone(clock);
+                var player = new Player(phone, clock, where);
+                player.Start(at, what);
+                player.Play();
+                steps = phone.Steps;
+                clock.UnixMs += 3600000L;
+                player.Start();
+                player.Check();
+                player.Start(at2, what2);
+                player.Play();
+                steps2 = phone.Steps;
+                clock.UnixMs += 3600000L;
+                player.Start();
+                player.Check();
+                player.CheckLater();
+            }
+            Run(0, Trouble.None, 0, Trouble.None, out int all, out _);
+            Assert.That(all, Is.GreaterThan(20), "two codes asked for, kept, shown and told");
+            foreach (Trouble what in Enum.GetValues(typeof(Trouble)))
+            {
+                for (int at = 1; at <= all && what != Trouble.None; at++)
+                {
+                    Run(at, what, 0, Trouble.None, out _, out int then);
+                    for (int at2 = 1; at2 <= then && what == Trouble.NoCallLeaves; at2++)
+                        Run(at, what, at2, Trouble.NoAnswerComes, out _, out _);
+                }
+            }
         }
     }
 }
