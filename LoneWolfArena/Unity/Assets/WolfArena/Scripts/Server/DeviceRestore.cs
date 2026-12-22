@@ -247,57 +247,13 @@ namespace WolfArena.Server
         // ------------------------------------------------------------------ keys and the copy
 
         /// <summary>
-        /// PBKDF2-HMAC-SHA256 with a 32-byte result (RFC 8018), the XOR of the rounds kept in four 64-bit words, as
-        /// device_restore.gd's own: each round is Crypto.hmac_digest (GCrypto.HmacDigest), so a password HMAC refuses
-        /// (an empty one; derive's is a SHA-256) gives what Godot gives: decode_u64 of nothing is 0, 32 zero bytes. Fewer
-        /// than 1 round is 1 (`for i in iters - 1` runs no round). Slow on purpose (ROUNDS): the worker thread runs it.
+        /// PBKDF2-HMAC-SHA256 with a 32-byte result (RFC 8018): the bytes of device_restore.gd's own, whose every round is
+        /// Crypto.hmac_digest. [C#: Core.Crypto's Pbkdf2: the same rounds without a new HMAC object for each, a quarter of
+        /// the time and no garbage; its header says why neither .NET's class nor the phone's.] A password HMAC refuses (an empty
+        /// one; derive's is a SHA-256) gives what Godot gives: 32 zero bytes. Fewer than 1 round is 1 (`for i in iters - 1`
+        /// runs no round). Slow on purpose (ROUNDS): the worker thread runs it.
         /// </summary>
-        public static byte[] Pbkdf2Sha256(byte[] pw, byte[] salt, long iters)
-        {
-            pw = pw ?? new byte[0];
-            salt = salt ?? new byte[0];
-            var block = new byte[salt.Length + 4];
-            Buffer.BlockCopy(salt, 0, block, 0, salt.Length);
-            block[block.Length - 1] = 1;                        // (INT(1), big-endian: the first and only block)
-            byte[] u = GCrypto.HmacDigest(HashType.Sha256, pw, block);
-            ulong t0 = DecodeU64(u, 0), t1 = DecodeU64(u, 8), t2 = DecodeU64(u, 16), t3 = DecodeU64(u, 24);
-            for (long i = 0; i < iters - 1; i++)
-            {
-                u = GCrypto.HmacDigest(HashType.Sha256, pw, u);
-                t0 ^= DecodeU64(u, 0);
-                t1 ^= DecodeU64(u, 8);
-                t2 ^= DecodeU64(u, 16);
-                t3 ^= DecodeU64(u, 24);
-            }
-            var output = new byte[32];
-            EncodeU64(output, 0, t0);
-            EncodeU64(output, 8, t1);
-            EncodeU64(output, 16, t2);
-            EncodeU64(output, 24, t3);
-            return output;
-        }
-
-        /// PackedByteArray.decode_u64(at): the 8 bytes from `at`, little-endian; 0 where there are not 8 (Godot: an error
-        /// line, then 0; only an HMAC that failed is that short, and derive's never does).
-        static ulong DecodeU64(byte[] b, int at)
-        {
-            if (b == null || at < 0 || at > b.Length - 8)
-                return 0;
-            ulong v = 0;
-            for (int i = 7; i >= 0; i--)
-                v = (v << 8) | b[at + i];
-            return v;
-        }
-
-        /// PackedByteArray.encode_u64(at, v): little-endian.
-        static void EncodeU64(byte[] b, int at, ulong v)
-        {
-            for (int i = 0; i < 8; i++)
-            {
-                b[at + i] = (byte)v;
-                v >>= 8;
-            }
-        }
+        public static byte[] Pbkdf2Sha256(byte[] pw, byte[] salt, long iters) => Pbkdf2.HmacSha256(pw, salt, iters);
 
         /// <summary>
         /// The look-up id and the two keys this phone's copy is filed, encrypted and signed with (derive): the root is

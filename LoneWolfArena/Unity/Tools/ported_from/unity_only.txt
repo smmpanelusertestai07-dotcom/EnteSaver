@@ -179,6 +179,10 @@ NEW IN UNITY, no Godot source (the phone test of 21 Dec: the login said CREATING
   Tests: Tests/Core.Crypto/KeyMakerTests.cs (Godot's golden keys through the seam, the wrong answers),
   CloudIdentityTests.cs AFirstRunWhoseKeyThePhonesSystemMadeIsAnAccountLikeEveryOther, Tests/Net/AndroidRsaTests.cs
   (the Editor's side; what Java gives is seen on a phone only, by the first log line above).
+  The restore look-up's keys (PBKDF2, 100,000 rounds: the new ID waits for that look-up too, in a build whose calls leave
+  the phone) take a quarter of the time and leave no garbage, with the same bytes: Scripts/Core.Crypto/Pbkdf2.cs keeps the
+  HMAC key's two states between the rounds. The phone's own PBKDF2 is not used: it takes a password of characters, not the
+  restore's 32 raw bytes. Tests: Tests/Core.Crypto/Pbkdf2Tests.cs, Tests/Server/ServerRestoreGoldenTests.cs.
 NEW IN UNITY, no Godot source (the sp-lineup lane's brief, 17 Dec): a tap on a name plate of the group's line-up
   opens the TEAM panel
   Scripts/UI/Screens/Lobby/LobbyPlate.cs Tap: lobby_plate.gd takes no tap but its leave glyph's (EXIT GROUP /
