@@ -57,8 +57,7 @@ namespace WolfArena.UI
             countLabel.name = "RoomsCount";
             head.AddChild(countLabel);
             head.AddChild(Gap());
-            var only = UiKit.Button(Flow.RoomsOpenOnly ? "OPEN ONLY" : "ALL ROOMS", 18, "dark", new Vector2(230f, UiKit.TOUCH_MIN));
-            only.name = "RoomsOpenOnly";
+            UiButton only = Field(Flow.RoomsOpenOnly ? "OPEN ONLY" : "ALL ROOMS", true, "RoomsOpenOnly", 230f, UiKit.TOUCH_MIN);
             only.Pressed += () =>
             {
                 Flow.RoomsOpenOnly = !Flow.RoomsOpenOnly;
@@ -99,20 +98,12 @@ namespace WolfArena.UI
             FillList();
         }
 
+        /// <summary>room_list.gd kind_tab: CUSTOM ROOM (the free rooms) or PAID CUSTOM over the list.</summary>
         UiButton KindTab(bool paid)
         {
             bool on = Flow.RoomsPaid == paid;
-            var b = UiKit.Button(paid ? "PAID CUSTOM" : "CUSTOM ROOM", 21, "dark", new Vector2(paid ? 250f : 220f, UiKit.TOUCH_MIN));
-            b.name = paid ? "RoomsKind_paid" : "RoomsKind_free";
+            UiButton b = DrawnButton(paid ? "RoomsKind_paid" : "RoomsKind_free", new Vector2(paid ? 250f : 220f, UiKit.TOUCH_MIN), (ci, _) => DrawKindTab(ci, paid, on), null);
             UiLayout.SetMeta(b, "on", on);
-            Color bg = on ? (paid ? PaidArt.GOLD_HI : UiKit.ACCENT) : (paid ? new Color(0.16f, 0.11f, 0.03f, 0.97f) : UiKit.TAB_DARK);
-            StyleBox box = UiKit.Chamfer(bg, 10, on ? 0 : 1, paid ? UiColor.WithAlpha(UiKit.ACCENT, 0.7f) : new Color(1f, 1f, 1f, 0.2f), 14f, new[] { "br" });
-            foreach (string s in UiButton.STYLE_NAMES)
-                if (s != "focus")
-                    b.AddThemeStyleboxOverride(s, box);
-            Color ink = on ? UiKit.INK : (paid ? PaidArt.GOLD_HI : UiKit.TEXT);
-            foreach (string c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
-                b.AddThemeColorOverride(c, ink);
             b.Pressed += () =>
             {
                 if (Flow.RoomsPaid != paid)
@@ -123,6 +114,28 @@ namespace WolfArena.UI
                 }
             };
             return b;
+        }
+
+        /// <summary>kind_tab's drawing: a plate with its lower right corner cut, yellow with a darker foot while its list is shown, else
+        /// dark with a fine edge; PAID CUSTOM in gold, its mark before its word (it does not glint).</summary>
+        public static void DrawKindTab(ICanvas2D ci, bool paid, bool on)
+        {
+            Vector2 s = ci.Size;
+            Vector2[] plate = UiKit.ChamferPoints(new Rect(Vector2.zero, s), 10f, new[] { "br" });
+            ci.DrawColoredPolygon(plate, on ? (paid ? PaidArt.GOLD_HI : UiKit.ACCENT) : paid ? GOLD_DARK : UiKit.TAB_DARK);
+            if (on)
+                ci.DrawRect(new Rect(0f, s.y - 3f, s.x - 10f, 3f), UiKit.ACCENT_EDGE);
+            else
+            {
+                var edge = new Vector2[plate.Length + 1];
+                plate.CopyTo(edge, 0);
+                edge[plate.Length] = plate[0];
+                ci.DrawPolyline(edge, paid ? UiColor.WithAlpha(UiKit.ACCENT, 0.7f) : new Color(1f, 1f, 1f, 0.2f), 1.5f);
+            }
+            if (paid)
+                PaidArt.DrawPaidIcon(ci, new Vector2(32f, s.y * 0.5f), 34f);
+            HudDraw.Text(ci, paid ? "PAID CUSTOM" : "CUSTOM ROOM", new Vector2(paid ? 56f : 16f, s.y * 0.5f), 21,
+                on ? UiKit.INK : paid ? PaidArt.GOLD_HI : UiKit.TEXT, 0, 0, "heavy");
         }
 
         void BuildBar(UiBox col)

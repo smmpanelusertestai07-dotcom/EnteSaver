@@ -2,7 +2,8 @@
 // The CUSTOM ROOM list under a finger (room_list.gd fill, row, build_bar, count_down): a room's row stays the same one while
 // the other rooms come, go and change; a tap that began on it still joins it; a row that moved, or shows its host's next
 // room, is not trusted at once; a finger drags the list from its rows; REFRESH counts to its end on whatever page it stands;
-// the ID field takes numbers only. The page is laid out for real, on a panel, and pressed with real presses.
+// the ID field takes numbers only; the head's plates (kind_tab). The page is laid out for real, on a panel, and pressed with
+// real presses.
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
@@ -18,6 +19,7 @@ namespace WolfArena.UI.Tests
 
         FakeRoomsLink link;
         FakeRoomsServer server;
+        FakeAudio audio;
         UiFonts fonts;
         GodotWindow window;
         RoomsScreen page;
@@ -30,7 +32,8 @@ namespace WolfArena.UI.Tests
             RoomsHooks.ResetForTests();
             fonts = new UiFonts();
             Services.Register<IUiFonts>(fonts);
-            Services.Register<IAudio>(new FakeAudio());
+            audio = new FakeAudio();
+            Services.Register<IAudio>(audio);
             clock += 1_000_000;
             link = new FakeRoomsLink();
             server = new FakeRoomsServer();
@@ -309,6 +312,55 @@ namespace WolfArena.UI.Tests
             page.Flow.CreatePage(false);
             AssertNumber(page.Q<UiLineEdit>("RoomPin"), "the own room's password");
             Assert.That(page.Flow.Draft.Pin, Is.EqualTo("1234"), "the draft has it");
+        }
+
+        /// A plate over the list: its word at `x` in `ink`, on `plate`.
+        void AssertPlate(string name, string word, float w, float x, Color ink, Color plate, bool on)
+        {
+            var b = page.Q<UiButton>(name);
+            Assert.That(b.worldBound.size, Is.EqualTo(new Vector2(w, 56f)), name);
+            Assert.That(b.text, Is.EqualTo(""), name + " draws its word");
+            Assert.That(UiLayout.GetMeta(b, "on"), Is.EqualTo(on), name);
+            var art = b.Q<Canvas2D>("Glyph");
+            Assert.That(art, Is.Not.Null, name + " is drawn");
+            art.Size = art.contentRect.size;
+            art.Rebuild();
+            Assert.That(art.Geometry.Texts.Count, Is.EqualTo(1), name);
+            var t = art.Geometry.Texts[0];
+            Assert.That((t.Text, t.Color, t.FontSize, t.FontKind, t.Position.x), Is.EqualTo((word, ink, 21, "heavy", x)), name);
+            Assert.That(art.Geometry.Colors[0], Is.EqualTo(plate), name);
+            bool foot = false;
+            for (int i = 0; i < art.Geometry.VertexCount; i++)
+                foot |= art.Geometry.Colors[i] == UiKit.ACCENT_EDGE && art.Geometry.Positions[i] == new Vector2(0f, 56f);
+            Assert.That(foot, Is.EqualTo(on), name + ": its darker foot while its list is shown");
+        }
+
+        /// The head over the list (room_list.gd build_head, kind_tab): CUSTOM ROOM and PAID CUSTOM as plates, the one whose list is shown
+        /// filled over a darker foot, PAID CUSTOM in gold behind its mark; the count beside them; ALL ROOMS as a field with its caret.
+        [Test]
+        public void TheHeadLooksAsInTheGame()
+        {
+            Open(Room("111111", "h1"));
+            AssertPlate("RoomsKind_free", "CUSTOM ROOM", 220f, 16f, UiKit.INK, UiKit.ACCENT, true);
+            AssertPlate("RoomsKind_paid", "PAID CUSTOM", 250f, 56f, PaidArt.GOLD_HI, RoomsScreen.GOLD_DARK, false);
+            var count = page.Q<Label>("RoomsCount");
+            Assert.That(count.text, Is.EqualTo("1 OPEN"));
+            Assert.That(count.worldBound.center.y, Is.EqualTo(page.Q("RoomsKind_free").worldBound.center.y).Within(1f), "in the middle of the row, as the plates' words");
+            var only = page.Q<UiButton>("RoomsOpenOnly");
+            Assert.That(only.text, Is.EqualTo("ALL ROOMS"));
+            Assert.That(only.worldBound.size, Is.EqualTo(new Vector2(230f, 56f)));
+            Assert.That(only.style.unityTextAlign.value, Is.EqualTo(TextAnchor.MiddleLeft), "a field: its caret at its right end");
+            only.EmitPressed();
+            Assert.That(page.Q<UiButton>("RoomsOpenOnly").text, Is.EqualTo("OPEN ONLY"));
+
+            audio.Played.Clear();
+            page.Q<UiButton>("RoomsKind_free").EmitPressed();
+            Assert.That(audio.Played, Is.Empty, "its list is shown already");
+            page.Q<UiButton>("RoomsKind_paid").EmitPressed();
+            window.LayOut();
+            Assert.That(audio.Played, Is.EqualTo(new[] { ("ui_select", -6.0) }));
+            AssertPlate("RoomsKind_free", "CUSTOM ROOM", 220f, 16f, UiKit.TEXT, UiKit.TAB_DARK, false);
+            AssertPlate("RoomsKind_paid", "PAID CUSTOM", 250f, 56f, UiKit.INK, PaidArt.GOLD_HI, true);
         }
 
         /// A row is its two buttons and one drawing: nothing under the drawing that nobody sees (60 rows can be listed).

@@ -860,7 +860,7 @@ scripts/lobby_friends.gd	invite_team	PORTED	UI/Screens/Social/SocialFriends.cs:6
 scripts/lobby_friends.gd	join_by_id	PORTED	UI/Screens/Rooms/RoomsFlow.cs:83; Server/RoomTexts.cs:292
 scripts/lobby_friends.gd	join_public	PORTED	UI/Screens/Rooms/RoomsFlow.cs:124
 scripts/lobby_friends.gd	on_lobby_ready	PORTED	UI/Screens/Social/SocialFriends.cs:510; UI/Screens/Social/SocialGroup.cs:66; App/MatchmakeHooks.cs:125; App/NetarenaHooks.cs:384; App/RoomsIntegration.cs:121
-scripts/lobby_friends.gd	open	PART	UI/Screens/Rooms/RoomsHost.cs:63; UI/Screens/Rooms/RoomsScreen.Create.cs:23; UI/Screens/Social/SocialFriends.cs:93
+scripts/lobby_friends.gd	open	PORTED	UI/Screens/Rooms/RoomsHost.cs:63; UI/Screens/Rooms/RoomsScreen.cs:157; UI/Screens/Social/SocialFriends.cs:93
 scripts/lobby_friends.gd	part2_text	PORTED	UI/Screens/Social/SocialTexts.cs:89
 scripts/lobby_friends.gd	pay_in_room	PORTED	UI/Screens/Rooms/RoomsFlow.cs:270
 scripts/lobby_friends.gd	plain_row	PORTED	UI/Screens/Social/SocialKit.cs:230
@@ -1262,12 +1262,12 @@ scripts/room_list.gd	digits	PORTED	Server/RoomTexts.cs:242
 scripts/room_list.gd	draw_lock	PORTED	UI/Screens/Rooms/RoomsScreen.RowArt.cs:206
 scripts/room_list.gd	draw_paid_row	PART	UI/Screens/Rooms/RoomsScreen.List.cs:490
 scripts/room_list.gd	draw_row	PORTED	UI/Screens/Rooms/RoomsScreen.RowArt.cs:79
-scripts/room_list.gd	empty	PART	UI/Screens/Rooms/RoomsScreen.List.cs:309
+scripts/room_list.gd	empty	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:397
 scripts/room_list.gd	fill	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:204
 scripts/room_list.gd	fill_paid	PART	UI/Screens/Rooms/RoomsScreen.List.cs:409
 scripts/room_list.gd	fit_words	PORTED	UI/UiKit.cs:252
 scripts/room_list.gd	icon_button	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:207
-scripts/room_list.gd	kind_tab	PART	UI/Screens/Rooms/RoomsScreen.List.cs:108
+scripts/room_list.gd	kind_tab	PART	UI/Screens/Rooms/RoomsScreen.List.cs:102
 scripts/room_list.gd	looking	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:255
 scripts/room_list.gd	paid_actions	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:542
 scripts/room_list.gd	paid_closed	PART	UI/Screens/Rooms/RoomsScreen.List.cs:459

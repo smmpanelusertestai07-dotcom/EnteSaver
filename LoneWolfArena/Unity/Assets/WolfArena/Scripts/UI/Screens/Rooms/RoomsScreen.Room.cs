@@ -162,9 +162,7 @@ namespace WolfArena.UI
             string join = link.JoinState ?? "";
             string code = link.JoiningCode();
             UiBox col = PageColumn(false, out _);
-            UiBox head = UiKit.Section("YOUR ROOM", 21);
-            head.AddChild(UiKit.HelpButton(RoomTexts.CREATE_HELP));
-            col.AddChild(head);
+            col.AddChild(SectionHead("JoinHead", "YOUR ROOM"));
             PlaceNote(col, 20);
             Label st = UiKit.Label(RoomTexts.JoinStateText(join, code, false, false), 24, UiKit.TEXT, "heavy");
             st.name = "JoinState";
@@ -369,8 +367,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>A button that is only its drawing (Godot's StyleBoxEmpty in every state): `draw` gets the canvas and whether a finger
-        /// holds it; a tap plays "ui_click" at `db` (room_page.gd _glyph_button).</summary>
-        static UiButton DrawnButton(string nodeName, Vector2 size, Action<ICanvas2D, bool> draw, double db = -6.0)
+        /// holds it; a tap plays "ui_click" at `db` (null: its own sound; room_page.gd _glyph_button).</summary>
+        static UiButton DrawnButton(string nodeName, Vector2 size, Action<ICanvas2D, bool> draw, double? db = -6.0)
         {
             var b = new UiButton { name = nodeName, focusable = false, Flat = true };
             b.CustomMinimumSize = size;
@@ -378,7 +376,8 @@ namespace WolfArena.UI
             art.Draw += ci => draw(ci, b.IsPressed());
             b.Add(art);
             RedrawOnPress(b, art);
-            b.Pressed += () => UiKit.Play("ui_click", db);
+            if (db.HasValue)
+                b.Pressed += () => UiKit.Play("ui_click", db.Value);
             return b;
         }
 
