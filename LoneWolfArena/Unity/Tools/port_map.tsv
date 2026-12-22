@@ -81,7 +81,7 @@ scripts/arena.gd	_spawn_fighters	PORTED	Game/Arena/Arena.cs:408
 scripts/arena.gd	_update_zone_mesh	PORTED	Game/Arena/Arena.cs:493
 scripts/arena.gd	ahead_trip	NOT	-
 scripts/arena.gd	ahead_trip_for	NOT	-
-scripts/arena.gd	apply_graphics	PART	Game/Arena/ArenaSetup.cs:109; Game/World/MapLook.cs:17
+scripts/arena.gd	apply_graphics	PORTED	Game/Arena/ArenaSetup.cs:109; Game/World/MapLook.cs:17
 scripts/arena.gd	close_pause	PORTED	Game/Arena/Arena.Round.cs:529
 scripts/arena.gd	dummy_spot	PORTED	Game/Arena/Arena.cs:886
 scripts/arena.gd	is_enemy	PORTED	Game/Arena/Arena.Senses.cs:160
@@ -139,13 +139,13 @@ scripts/bundle_body.gd	drop_maps	PORTED	Game/World/ShaderWarmup.Fighters.cs:106
 scripts/bundle_body.gd	entry	PORTED	Game/Fighters/CharacterModel.Look.cs:575
 scripts/bundle_body.gd	key_of	PORTED	Game/Fighters/CharacterModel.Look.cs:55
 scripts/bundle_body.gd	load_data	PORTED	Game/Fighters/CharacterModel.Look.cs:587
-scripts/bundle_body.gd	lod_bias_for	NOT	-
+scripts/bundle_body.gd	lod_bias_for	PORTED	Core.Rules/Character/FarDetail.cs:39; Game/Fighters/CharacterModel.Detail.cs:62
 scripts/bundle_body.gd	manifest	PORTED	Game/Fighters/CharacterModel.Look.cs:562
 scripts/bundle_body.gd	mesh_instance	PORTED	Game/Fighters/CharacterModel.Look.cs:109
 scripts/bundle_body.gd	pick_bot_bundle	PORTED	Core.Rules/Character/CharacterBundles.cs:43
 scripts/bundle_body.gd	set_glow	PORTED	Game/Fighters/CharacterModel.Look.cs:167
 scripts/bundle_body.gd	take_off	PORTED	Game/Fighters/CharacterModel.Look.cs:523
-scripts/bundle_body.gd	update_detail	NOT	-
+scripts/bundle_body.gd	update_detail	PORTED	Game/Fighters/CharacterModel.Detail.cs:98
 scripts/cache_cleaner.gd	_collect	PORTED	UI/Screens/Settings/CacheCleaner.cs:92
 scripts/cache_cleaner.gd	scan	PORTED	UI/Screens/Settings/CacheCleaner.cs:41
 scripts/character_model.gd	_add_part	SKIP	Game/Fighters/CharacterModel.cs:31
@@ -694,7 +694,7 @@ scripts/loading.gd	_process_boot	PORTED	UI/Screens/Loading/Loading.cs:805
 scripts/loading.gd	_process_match	PORTED	UI/Screens/Loading/Loading.cs:780
 scripts/loading.gd	_rounds	PORTED	UI/Screens/Loading/Loading.cs:1049
 scripts/loading.gd	_small_caps	PORTED	UI/Screens/Loading/Loading.cs:408
-scripts/loading.gd	_start_boot_loads	PART	UI/Screens/Loading/BootLoads.cs:70
+scripts/loading.gd	_start_boot_loads	PORTED	UI/Screens/Loading/BootLoads.cs:70
 scripts/loading.gd	_wall	PORTED	UI/Screens/Loading/Loading.cs:1013
 scripts/loading.gd	_zone	PORTED	UI/Screens/Loading/Loading.cs:979
 scripts/loading.gd	boot_step	PORTED	UI/Screens/Loading/Loading.cs:623
@@ -707,7 +707,7 @@ scripts/loading.gd	start_match	PORTED	UI/Screens/Loading/Loading.cs:204; UI/Scre
 scripts/loading.gd	step_progress	PORTED	UI/Screens/Loading/Loading.cs:614
 scripts/loading.gd	team_info	PORTED	UI/Screens/Loading/Loading.cs:702
 scripts/lobby.gd	_add_member	PORTED	App/Scenes/LobbyStage.Lineup.cs:327; UI/Screens/Lobby/Lobby.Lineup.cs:162
-scripts/lobby.gd	_apply_quality	PART	App/Scenes/LobbyEntry.cs:122; App/Scenes/LobbyStage.cs:187
+scripts/lobby.gd	_apply_quality	PORTED	App/Scenes/LobbyEntry.cs:122; App/Scenes/LobbyStage.cs:187
 scripts/lobby.gd	_build_add_button	PORTED	UI/Screens/Lobby/Lobby.Chat.cs:207
 scripts/lobby.gd	_build_bottom_bar	PORTED	UI/Screens/Lobby/Lobby.Bars.cs:230
 scripts/lobby.gd	_build_chat_strip	PORTED	UI/Screens/Lobby/Lobby.Chat.cs:46
@@ -719,7 +719,7 @@ scripts/lobby.gd	_build_right_column	PORTED	UI/Screens/Lobby/Lobby.cs:265
 scripts/lobby.gd	_build_room_tab	PORTED	UI/Screens/Rooms/RoomTab.cs:29
 scripts/lobby.gd	_build_size_box_button	PORTED	UI/Screens/Lobby/Lobby.cs:359
 scripts/lobby.gd	_build_skyline	PORTED	App/Scenes/LobbyStage.cs:574
-scripts/lobby.gd	_build_stage	PART	App/Scenes/LobbyStage.cs:157; Game/World/LobbyLook.cs:19
+scripts/lobby.gd	_build_stage	PORTED	App/Scenes/LobbyStage.cs:157; Game/World/LobbyLook.cs:19
 scripts/lobby.gd	_build_top_bar	PORTED	UI/Screens/Lobby/Lobby.Bars.cs:42
 scripts/lobby.gd	_build_ui	PORTED	UI/Screens/Lobby/Lobby.cs:167; UI/Screens/Social/SocialLobby.cs:83
 scripts/lobby.gd	_close_wardrobe	PORTED	UI/Screens/Lobby/Lobby.cs:922
@@ -734,7 +734,7 @@ scripts/lobby.gd	_ward_view	PORTED	App/Scenes/LobbyStage.Wardrobe.cs:74
 scripts/lobby.gd	add_invites	PORTED	UI/Screens/Lobby/Lobby.Chat.cs:269
 scripts/lobby.gd	close_layers	PORTED	UI/Screens/Lobby/Lobby.cs:917
 scripts/lobby.gd	draw_mode_art	PORTED	UI/Screens/Lobby/Lobby.cs:496
-scripts/lobby.gd	face_light	PART	App/Scenes/LobbyStage.cs:693
+scripts/lobby.gd	face_light	PORTED	App/Scenes/LobbyStage.cs:693
 scripts/lobby.gd	fill_needed	PORTED	UI/Screens/Lobby/LobbyRules.cs:90
 scripts/lobby.gd	in_room_now	PORTED	UI/Screens/Rooms/RoomTab.cs:52
 scripts/lobby.gd	invite_for_duel	PORTED	UI/Screens/Lobby/Lobby.cs:633; UI/Screens/Social/SocialLobby.cs:220
@@ -995,7 +995,7 @@ scripts/map_builder.gd	_ao	PORTED	Game/World/MapBuilder.cs:582
 scripts/map_builder.gd	_ao_strip	PORTED	Game/World/MapBuilder.cs:607
 scripts/map_builder.gd	_barrier_half	PORTED	Game/World/MapBuilder.cs:814
 scripts/map_builder.gd	_bollard	PORTED	Game/World/MapBuilder.cs:1000
-scripts/map_builder.gd	_build_environment	PART	Game/World/MapBuilder.cs:259
+scripts/map_builder.gd	_build_environment	PORTED	Game/World/MapBuilder.cs:259
 scripts/map_builder.gd	_collider	PORTED	Game/World/MapBuilder.cs:383
 scripts/map_builder.gd	_column	PORTED	Game/World/MapBuilder.cs:660
 scripts/map_builder.gd	_configure_sets	PORTED	Game/World/MapBuilder.cs:428
@@ -1010,7 +1010,7 @@ scripts/map_builder.gd	_stain	PORTED	Game/World/MapBuilder.cs:616
 scripts/map_builder.gd	_wall_details	PORTED	Game/World/MapBuilder.cs:731
 scripts/map_builder.gd	_wall_prop	PORTED	Game/World/MapBuilder.cs:772
 scripts/map_builder.gd	_wall_run	PORTED	Game/World/MapBuilder.cs:635
-scripts/map_builder.gd	apply_quality	PART	Game/World/MapBuilder.cs:328
+scripts/map_builder.gd	apply_quality	PORTED	Game/World/MapBuilder.cs:328
 scripts/map_kit.gd	_container_material	PORTED	Game/World/MapMaterials.cs:284
 scripts/map_kit.gd	_emissive	PORTED	Game/World/MapMaterials.cs:267
 scripts/map_kit.gd	_fallback_mesh	PORTED	Game/World/MapKit.cs:558

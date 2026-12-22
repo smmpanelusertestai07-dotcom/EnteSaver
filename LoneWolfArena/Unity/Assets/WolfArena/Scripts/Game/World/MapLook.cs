@@ -14,12 +14,13 @@
 //  - the sky: with its fog on, the Compatibility renderer draws the environment's procedural sky behind everything
 //    instead of background_color (a quirk of that renderer, ported as it shows), so the background is that sky as a
 //    Unity skybox (Shaders/Resources/WorldSky.shader; a camera shows it with clearFlags Skybox).
-// NOT DRAWN: the glow (glow_enabled, intensity 0.55, glow_hdr_threshold 1.05, soft light: the Compatibility renderer
-// always blends it as "screen"). It blurs the frame, which needs a post pass. It adds light only around what passes 1.05
-// in a channel (the lamps, the barriers, sunlit white): 1 to 3 bytes on the golden's patches from v = 2 up, a halo a few
-// pixels wide around the brightest. The renderer keeps the scene above 1.0 because the glow is on, so the tone map here
-// sees values above 1.0 as Godot's does. [sp-lineup] Each level's glow and its values: Core.Rules ArenaLookRules (the
-// map's), LobbyLookRules (the lobby's); both from MEDIUM up.
+// THE GLOW (glow_enabled, intensity 0.55, glow_hdr_threshold 1.05, soft light: the Compatibility renderer always blends it
+// as "screen") blurs the frame, so it is a post pass of its own, GlowPass.cs, from MEDIUM up; while it is on for a camera
+// the frame is toned there, once a pixel, and not here. It adds light only around what passes 1.05 in a channel (the
+// lamps, the barriers, sunlit white): 1 to 3 bytes on the golden's patches from v = 2 up, a halo a few pixels wide around
+// the brightest. The renderer keeps the scene above 1.0 because the glow is on, so the tone map here sees values above 1.0
+// as Godot's does. [sp-lineup] Each level's glow and its values: Core.Rules ArenaLookRules (the map's), LobbyLookRules (the
+// lobby's); both from MEDIUM up.
 // HOW A PIXEL IS PUT TOGETHER (Goldens/World/blend_dump.json, Goldens/World/make_blend_dump.gd; MapBlendTests): Godot's
 // scene shader writes linear_to_srgb(fogged colour x exposure) into its 3D buffer (Encode) and the post pass tones the
 // buffer (Post). The sun, when it casts shadows (MEDIUM up), is drawn in an additive pass of its own that adds
@@ -63,7 +64,7 @@ namespace WolfArena.Game.World
         public const float ADJUSTMENT_BRIGHTNESS = 1f;
         public const float ADJUSTMENT_CONTRAST = 1.06f;
         public const float ADJUSTMENT_SATURATION = 1.18f;
-        public const float GLOW_INTENSITY = 0.55f;      // not drawn (above)
+        public const float GLOW_INTENSITY = 0.55f;      // drawn by GlowPass (above)
         public const float GLOW_HDR_THRESHOLD = 1.05f;
         /// "light indoor haze on long views only: it starts beyond 38 m, so the top-down minimap render (camera 30 m above
         /// the floor) stays crisp" (FOG_MODE_DEPTH; fog_sky_affect 0, the fog's other values Godot's defaults).

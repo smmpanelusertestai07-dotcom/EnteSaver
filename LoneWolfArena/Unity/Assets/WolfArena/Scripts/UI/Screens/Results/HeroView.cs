@@ -28,8 +28,8 @@ namespace WolfArena.UI
     /// a RenderTexture with a clear background, shown in the box. Godot's numbers, placed through GodotSpace / GodotVec as
     /// LobbyStage places its hero. Godot's SubViewport has a world of its own; here the stage stands far from the arena
     /// (HOME), its lights are spot and point lights whose range ends long before the arena (Godot's key is a
-    /// DirectionalLight3D: a spot here, matched at the hero; the rims' OmniLight3D matched at the hero's middle as
-    /// LobbyStage.UrpIntensity does), and the environment's ambient colour is the scene's (Unity has one per scene).
+    /// DirectionalLight3D: a spot here, matched at the hero; the rims' OmniLight3D matched at the hero's middle), and the
+    /// environment's ambient colour is the scene's (Unity has one per scene).
     /// Without the character's GLB the capsule stands in (CapsuleHeroView's body); without a graphics device nothing is
     /// made.
     /// </summary>
@@ -95,7 +95,7 @@ namespace WolfArena.UI
             foreach (var (at, color, name) in new[] { (RIM_BLUE, RIM_BLUE_COLOR, "RimBlue"), (RIM_ORANGE, RIM_ORANGE_COLOR, "RimOrange") })
             {
                 Light rim = StageLight(name, GodotVec.ToUnity(at), LightType.Point, color, RIM_RANGE);
-                // LobbyStage.UrpIntensity(energy, 1, d): Godot's 1 / d as URP's 1 / d^2, the same at the hero's middle
+                // Godot's 1 / d as URP's 1 / d^2, the same at the hero's middle
                 rim.intensity = RIM_ENERGY * Vector3.Distance(GodotVec.ToUnity(at), middle);
             }
             camera = CapsuleHeroView.Film(root, out target);

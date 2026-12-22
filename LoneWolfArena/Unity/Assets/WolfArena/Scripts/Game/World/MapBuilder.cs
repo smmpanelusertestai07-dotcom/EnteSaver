@@ -313,16 +313,11 @@ namespace WolfArena.Game.World
         /// fire cabinets - and the thin bollards never do: their shadows are hardly visible but cost two draw calls per
         /// part)." The minor decoration: the batches signs, roof_detail, wall_detail; the small props: the sets crate,
         /// barrel, pallet, forklift, tank.
-        /// NOT PORTED YET (open; the integrator's list): Godot's apply_quality also sets the sun's soft-shadow filter
-        /// (directional_soft_shadow_filter_set_quality: SOFT_LOW, the Compatibility renderer's 5-tap PCF, below
-        /// EXTREME; SOFT_MEDIUM, 13 taps, on EXTREME), and arena.gd turns the sun's shadows on from MEDIUM up. In URP
-        /// the filter is the level's URP asset (core's ProjectSetup: soft shadows only on HIGH and EXTREME, so MEDIUM
-        /// draws hard edges) and the light's UniversalAdditionalLightData.softShadowQuality, which this assembly cannot
-        /// set yet (WolfArena.Game does not reference URP's runtime); a light without that component gets URP's Low
-        /// filter (4 taps), so HIGH and EXTREME draw the same one. Wanted: soft shadows from MEDIUM up, URP's Low below
-        /// EXTREME and a higher filter on EXTREME, checked against Godot with a screenshot pair (STEP 1f).
-        /// [sp-lineup] Each level's choice is Core.Rules ArenaLookRules (SunShadow, SunSoftFilter, ShadowAtlas), and
-        /// ApplyQuality hands the sun and the level to SunShadowQuality, the integrator's URP side.
+        /// Godot's apply_quality also sets the sun's soft-shadow filter (directional_soft_shadow_filter_set_quality:
+        /// SOFT_LOW, the Compatibility renderer's 5-tap PCF, below EXTREME; SOFT_MEDIUM, 13 taps, on EXTREME), and arena.gd
+        /// turns the sun's shadows on from MEDIUM up: soft from there up in the levels' URP assets (ProjectSetup), and the
+        /// filter with the light, SunShadow.cs, to which SunShadowQuality hands the sun and the level.
+        /// [sp-lineup] Each level's choice is Core.Rules ArenaLookRules (SunShadow, SunSoftFilter, ShadowAtlas).
         /// The look follows the level too (MapLook.SetLevel): arena.gd's apply_graphics turns the sun's shadows on from
         /// MEDIUM up (Godot then draws the sun in a pass of its own) and the glow off on LOW (its 3D buffer clips at 1.0).
         public void ApplyQuality(int g)
