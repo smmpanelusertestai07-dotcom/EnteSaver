@@ -29,6 +29,25 @@ Where this port differs, and why:
     it holds, and stops with it (Godot's note stays after the paid room is left). A started challenge whose match never
     began and whose room this phone left holds nothing (Godot forgets it there: _forget_unplayed; the port's ServerApi
     keeps it until the next lobby, so LanHooks.LocalMatchWhy looks at the room).
+  THE PHONE'S OWN ADDRESSES   Godot reads the system's list of its interfaces (IP.get_local_addresses) and takes the first
+    private address in it for the local network's. Here Android's own list of the phone's networks puts that list right
+    (ConnectivityManager: Scripts/App/Platform/AndroidNetworks.cs, read by Net.Protocol/Lan/LanAddresses.cs behind Net's
+    UnityLanNet): the addresses of mobile data and of a VPN are left out (they can be 10.x too: a hotspot phone's beacon, with
+    its name, player ID and key, went to its carrier's /24 as well, and NOT ON WI-FI did not show with the Wi-Fi off), a
+    Wi-Fi's that the system does not list is added, and where the system gives no list Android's stands in. A phone's own
+    hotspot is on no list of Android's: its address is the system's. No answer of Android's: the system's list alone, as
+    Godot, and one line in the log. It needs ACCESS_NETWORK_STATE, which the manifest has. WHAT IT COSTS: Android is asked when
+    the system's list changed (and 2 s and 8 s after it: a network is registered a moment after its address shows), when the
+    page opens, at HOST, JOIN and the app's return, every 3 s while the system gives no list, and every 3 s while the page
+    shows a hint of WHAT STANDS IN THE WAY; never in a match whose networks stay as they are.
+    Tests: Tests/Net.Protocol/Lan/LanAddressesTests.cs, LanPlayTests.cs HostAndJoinLookAtThePhonesNetworksAnew,
+    Tests/App/LanHooksTests.cs OffAPhoneThereIsNoListOfNetworksAndAPhoneWithoutOneSaysWhyOnceARun.
+  ONE EMPTY LIST IS NO ANSWER   Godot ends a match as CONNECTION LOST at the first look at the list without this phone's
+    address, an empty list too. A list that is empty, or has not even the phone's own 127.0.0.1 (what Android alone tells: not
+    a hotspot's own address), is one the system could not read, so here it counts only once it has stayed so for
+    Lan.NO_LIST_MS (4 s by the clock, whatever the frames do; the other phone waits SILENCE_MS). A list the system did give,
+    without the address, ends the match at once, as Godot's does (_dropped_out: Lan.DroppedOut). Test:
+    LanPlayTests.cs OneListOfAddressesThatCouldNotBeReadDoesNotEndTheMatchOneThatStaysAwayDoes.
   THE VERSION SHOWN is the installed app's (Application.version, what the phone's own list of apps says: 1.14.1-unity.2 for
     a test build), not the number the game reports to its server (BuildInfo.Version, held at the Godot game's 1.14.1).
 

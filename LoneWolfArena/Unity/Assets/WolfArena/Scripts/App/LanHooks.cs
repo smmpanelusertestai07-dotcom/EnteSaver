@@ -5,8 +5,9 @@
 // the next), and the app's pause and resume reach its Cloud (cloud.gd _notification, which a Lan inherits; Godot sends
 // them on Android and iOS only) from its object. Its sockets are the game's (Net's UnityLanNet: UnityUdpPeer,
 // UnityTcpPeer, UnityTcpServer and this phone's addresses) with Android's Wi-Fi multicast lock (App/Platform/
-// MulticastLock.cs); its key is the online mode's, from Game.cloud_service() (Net's NetHost.CloudService, behind THE
-// LIVE RELAY GATE as always), asked only while the Lan has none (lan.gd _identity).
+// MulticastLock.cs) and Android's list of the phone's networks (App/Platform/AndroidNetworks.cs); its key is the online
+// mode's, from Game.cloud_service() (Net's NetHost.CloudService, behind THE LIVE RELAY GATE as always), asked only while
+// the Lan has none (lan.gd _identity).
 // STEP 3: the LAN tab's side of Game (TabGame: Game.lan, lan_service(), the GameState, Game.session = lan),
 // Game.session as the tab sets it (SetSession: a LanArenaSession, the arena's ISession over the Lan, put in
 // Arena.GameSession with the match HUD's SessionHudLink over it), and the page PLAY WITHOUT INTERNET over a lobby
@@ -128,7 +129,8 @@ namespace WolfArena.App
         {
             if (lan != null)
                 return lan;
-            Lan made = MakeLan(new UnityLanNet(MulticastLock.Acquire), Services.Get<IClock>(), Services.Get<IFileStore>(),
+            var clock = Services.Get<IClock>();
+            Lan made = MakeLan(new UnityLanNet(MulticastLock.Acquire, AndroidNetworks.List, clock), clock, Services.Get<IFileStore>(),
                 Services.Get<GameState>(), Services.Get<IServerLink>(), Services.Get<ILog>());
             lan = made;
             made.Version = VersionFor(Application.version);
@@ -261,6 +263,7 @@ namespace WolfArena.App
                 Pump.Add(pageStep);
                 HearScenes();
             }
+            lan?.Look();                 // (this phone's networks as they are now)
             page.Open();
             return page;
         }

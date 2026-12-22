@@ -656,29 +656,29 @@ scripts/hud_team.gd	slot_color	PORTED	UI.Hud/HudTeam.cs:175
 scripts/hud_team.gd	spectate_rects	PORTED	UI.Hud/HudTeam.cs:509
 scripts/hud_team.gd	team_hp	PORTED	UI.Hud/HudTeam.cs:267
 scripts/hud_team.gd	team_rows	PORTED	UI.Hud/HudTeam.cs:196
-scripts/lan.gd	_frame_to	PORTED	Net.Protocol/Lan/LanPairing.cs:163
-scripts/lan.gd	_leave_room	PORTED	Net.Protocol/Lan/Lan.Connection.cs:393
-scripts/lan.gd	_new_code	PORTED	Net.Protocol/Lan/Lan.cs:192
-scripts/lan.gd	_open_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:137
-scripts/lan.gd	_poll_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:235
-scripts/lan.gd	_private_172	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:169
-scripts/lan.gd	_queue_clear	PORTED	Net.Protocol/Lan/Lan.Connection.cs:271
-scripts/lan.gd	address_towards	PORTED	Net.Protocol/Lan/Lan.Connection.cs:461
-scripts/lan.gd	answer_guest	PORTED	Net.Protocol/Lan/Lan.Connection.cs:214
+scripts/lan.gd	_frame_to	PORTED	Net.Protocol/Lan/LanPairing.cs:187
+scripts/lan.gd	_leave_room	PORTED	Net.Protocol/Lan/Lan.Connection.cs:423
+scripts/lan.gd	_new_code	PORTED	Net.Protocol/Lan/Lan.cs:226
+scripts/lan.gd	_open_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:139
+scripts/lan.gd	_poll_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:245
+scripts/lan.gd	_private_172	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:178
+scripts/lan.gd	_queue_clear	PORTED	Net.Protocol/Lan/Lan.Connection.cs:286
+scripts/lan.gd	address_towards	PORTED	Net.Protocol/Lan/Lan.Connection.cs:493
+scripts/lan.gd	answer_guest	PORTED	Net.Protocol/Lan/Lan.Connection.cs:217
 scripts/lan.gd	app_version	PORTED	Net.Protocol/Lan/Lan.cs:365
-scripts/lan.gd	ask_left_s	PORTED	Net.Protocol/Lan/Lan.cs:226
+scripts/lan.gd	ask_left_s	PORTED	Net.Protocol/Lan/Lan.cs:258
 scripts/lan.gd	beacon	PORTED	Net.Protocol/Lan/Lan.cs:273
 scripts/lan.gd	caps_of	PORTED	Net.Protocol/Lan/Lan.cs:405
 scripts/lan.gd	caps_ok	PORTED	Net.Protocol/Lan/Lan.cs:387
 scripts/lan.gd	check_pair	PORTED	Net.Protocol/Lan/LanPairing.cs:85
-scripts/lan.gd	lock_left_s	PORTED	Net.Protocol/Lan/Lan.cs:231
-scripts/lan.gd	my_tag	PORTED	Net.Protocol/Lan/Lan.cs:221
-scripts/lan.gd	new_code	PORTED	Net.Protocol/Lan/Lan.cs:201
+scripts/lan.gd	lock_left_s	PORTED	Net.Protocol/Lan/Lan.cs:263
+scripts/lan.gd	my_tag	PORTED	Net.Protocol/Lan/Lan.cs:255
+scripts/lan.gd	new_code	PORTED	Net.Protocol/Lan/Lan.cs:235
 scripts/lan.gd	other_seek	PORTED	Net.Protocol/Lan/Lan.cs:344
 scripts/lan.gd	other_version_looking	PORTED	Net.Protocol/Lan/Lan.cs:382
-scripts/lan.gd	pair_message	PORTED	Net.Protocol/Lan/LanPairing.cs:57
+scripts/lan.gd	pair_message	PORTED	Net.Protocol/Lan/LanPairing.cs:60
 scripts/lan.gd	pair_text	PORTED	Net.Protocol/Lan/LanPairing.cs:35
-scripts/lan.gd	pairing_key	PORTED	Net.Protocol/Lan/LanPairing.cs:23
+scripts/lan.gd	pairing_key	PORTED	Net.Protocol/Lan/LanPairing.cs:24
 scripts/lan.gd	read_beacon	PORTED	Net.Protocol/Lan/Lan.cs:287
 scripts/lan.gd	seek_msg	PORTED	Net.Protocol/Lan/Lan.cs:332
 scripts/lan.gd	shared_caps	PORTED	Net.Protocol/Lan/Lan.cs:417
@@ -875,15 +875,15 @@ scripts/lobby_friends.gd	room_ready	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:
 scripts/lobby_friends.gd	room_share_text	PORTED	Server/RoomTexts.cs:708
 scripts/lobby_friends.gd	room_tapped	PORTED	UI/Screens/Rooms/RoomsFlow.cs:62; Server/RoomTexts.cs:270
 scripts/lobby_friends.gd	session_team_match	PORTED	Game/Online/Searches.cs:92
-scripts/lobby_lan.gd	_connect_to	PORTED	Net.Protocol/Lan/LanTab.cs:211
-scripts/lobby_lan.gd	_on_invite_failed	PORTED	Net.Protocol/Lan/LanTab.cs:317
-scripts/lobby_lan.gd	_on_session	PORTED	Net.Protocol/Lan/LanTab.cs:345; App/LanHooks.cs:93
-scripts/lobby_lan.gd	_redraw	PORTED	Net.Protocol/Lan/LanTab.cs:284
+scripts/lobby_lan.gd	_connect_to	PORTED	Net.Protocol/Lan/LanTab.cs:221
+scripts/lobby_lan.gd	_on_invite_failed	PORTED	Net.Protocol/Lan/LanTab.cs:332
+scripts/lobby_lan.gd	_on_session	PORTED	Net.Protocol/Lan/LanTab.cs:345; App/LanHooks.cs:94
+scripts/lobby_lan.gd	_redraw	PORTED	Net.Protocol/Lan/LanTab.cs:296
 scripts/lobby_lan.gd	build	PORTED	UI/Screens/Lan/LobbyLan.cs:43; Net.Protocol/Lan/LanTab.cs:173
 scripts/lobby_lan.gd	fill	PORTED	UI/Screens/Lan/LobbyLan.cs:148
 scripts/lobby_lan.gd	line_for	PORTED	Net.Protocol/Lan/LanTab.cs:252; Net.Protocol/Lan/LanTexts.cs:149
-scripts/lobby_lan.gd	pair_failed_note	PORTED	Net.Protocol/Lan/LanTexts.cs:99
-scripts/lobby_lan.gd	unreachable_note	PORTED	Net.Protocol/Lan/LanTexts.cs:136
+scripts/lobby_lan.gd	pair_failed_note	PORTED	Net.Protocol/Lan/LanTexts.cs:134
+scripts/lobby_lan.gd	unreachable_note	PORTED	Net.Protocol/Lan/LanTexts.cs:172
 scripts/lobby_lan.gd	update_text	PORTED	Net.Protocol/Lan/LanTexts.cs:115
 scripts/lobby_net.gd	_drop_quick	PORTED	UI/Screens/Social/SocialChat.cs:340
 scripts/lobby_net.gd	_fill_people	PORTED	UI/Screens/Social/SocialChat.cs:438
@@ -1381,7 +1381,7 @@ scripts/server_api.gd	kept_orders	PORTED	Server/ServerApi.Shop.cs:170
 scripts/server_api.gd	kept_recovery	PORTED	Server/ServerApi.Saves.cs:122
 scripts/server_api.gd	last_order	PORTED	Server/ServerApi.Shop.cs:254
 scripts/server_api.gd	ledger_word	PORTED	Server/ServerApi.Account.cs:374
-scripts/server_api.gd	local_match_why	PART	App/LanHooks.cs:202; UI/Screens/Lobby/Lobby.cs:698
+scripts/server_api.gd	local_match_why	PART	App/LanHooks.cs:204; UI/Screens/Lobby/Lobby.cs:698
 scripts/server_api.gd	maintenance	PORTED	Server/ServerApi.Config.cs:314
 scripts/server_api.gd	mark_order	PORTED	Server/ServerApi.Shop.cs:273
 scripts/server_api.gd	match_is_paid	PORTED	Server/ServerApi.Paid.cs:310

@@ -72,6 +72,7 @@ namespace WolfArena.App.Tests
         {
             LanHooks.ResetForTests();
             MulticastLock.ResetForTests();
+            AndroidNetworks.ResetForTests();
             NetHost.ResetForTests();
             Services.Reset();
             Pump.ResetForTests();
@@ -531,6 +532,20 @@ namespace WolfArena.App.Tests
             Assert.That(MulticastLock.Acquire(), Is.Null, "the Editor (Godot: OS.get_name() != \"Android\")");
             Assert.That(MulticastLock.TAG, Is.EqualTo("lonewolf"), "lan.gd's tag");
             Assert.That(log.Lines, Has.None.Contains(MulticastLock.NO_LOCK), "no lock off a phone is no news: no line");
+        }
+
+        [Test]
+        public void OffAPhoneThereIsNoListOfNetworksAndAPhoneWithoutOneSaysWhyOnceARun()
+        {
+            Assert.That(AndroidNetworks.List(), Is.Null, "the Editor: the system's list of addresses alone");
+            Assert.That(log.Lines, Has.None.Contains(AndroidNetworks.NO_LIST));
+            AndroidNetworks.NoList("AndroidJavaException: java.lang.SecurityException: ACCESS_NETWORK_STATE");
+            AndroidNetworks.NoList("no connectivity service");
+            Assert.That(log.Lines.FindAll(l => l.Contains(AndroidNetworks.NO_LIST)), Is.EqualTo(new[]
+            {
+                "warn: WolfArena: PLAY WITHOUT INTERNET runs without Android's list of networks (AndroidJavaException: " +
+                "java.lang.SecurityException: ACCESS_NETWORK_STATE): it cannot tell a Wi-Fi's address from one of mobile data or a VPN",
+            }), "one warning a run, with why");
         }
 
         [Test]

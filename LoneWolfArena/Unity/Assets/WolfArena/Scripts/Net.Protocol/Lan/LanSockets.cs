@@ -71,6 +71,16 @@ namespace WolfArena.Net.Protocol
         IMulticastLock AcquireMulticastLock();
     }
 
+    /// [Unity only: Tools/ported_from/gap_lan_page.txt, THE PHONE'S OWN ADDRESSES] What the phone itself says of its
+    /// networks, for an ILanNet that can ask it (the game's: Net's UnityLanNet over LanAddresses).
+    public interface ILanPhone
+    {
+        /// The player looks (the page opened, HOST or JOIN tapped, back in the app): the next question asks the phone too.
+        void Look();
+        /// Why this phone may not reach the other one: LanAddresses.HINT_VPN, HINT_MOBILE, "" (nothing the phone tells).
+        string Hint();
+    }
+
     /// One connection the HOST took that has not paired yet (lan.gd _pending's {"tcp", "rx", "t"}).
     internal sealed class LanPending
     {

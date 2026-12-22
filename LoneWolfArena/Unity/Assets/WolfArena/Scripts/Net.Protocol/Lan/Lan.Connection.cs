@@ -24,6 +24,9 @@
 //   - _drain's put_partial_data takes the offset of the bytes still to send (Godot sends a slice: a new array).
 //   - _poll_tcp reads on only once less than a whole message waits, and walks what it read by an index (Tools/ported_from/
 //     unity_only.txt). A phone that keeps to the game's messages sees no difference.
+//   - _dropped_out is asked twice: once a second in a match (DroppedOut: a list of addresses that could not be read is no
+//     answer until it has stayed away for NO_LIST_MS; Unity only: gap_lan_page.txt) and when the connection closed
+//     (AddressGone, Godot's own question).
 // PER FRAME: _poll_server walks its pending connections only while there are some (Godot makes `keep` every frame);
 // _poll_tcp allocates only for bytes that came (as Godot's arrays do: a frame that empties the buffer leaves the one
 // empty array); _drain makes nothing (a frame sent in parts goes on from its offset); _process allocates nothing else.
@@ -309,7 +312,7 @@ namespace WolfArena.Net.Protocol
                 QueueClear();
                 Cloud.Status = "offline";
                 if (Cloud.InSession)
-                    Cloud.EndSession(choked || DroppedOut() ? "connection lost" : "left");     // else the other phone closed it
+                    Cloud.EndSession(choked || AddressGone() ? "connection lost" : "left");     // else the other phone closed it
                 else if (Cloud.Room != "")
                 {
                     LeaveRoom();
@@ -430,6 +433,7 @@ namespace WolfArena.Net.Protocol
             Rxb = Array.Empty<byte>();
             QueueClear();
             MyIp = "";
+            noListMs = -1;
             Ok = false;
             WaitingAccept = false;
             SessionCaps = new List<string>();
@@ -478,7 +482,7 @@ namespace WolfArena.Net.Protocol
                     IpT = 1.0;
                     if (MyIp == "")
                         MyIp = Autotest == "" ? AddressTowards(PeerIp) : "127.0.0.1";
-                    else if (DroppedOut())
+                    else if (DroppedOut(now))
                         Cloud.EndSession("connection lost");
                 }
             }
@@ -501,8 +505,40 @@ namespace WolfArena.Net.Protocol
             return LocalAddress(addresses);
         }
 
-        /// (_dropped_out) The address this phone had in the match is gone: its Wi-Fi or hotspot went away.
-        internal bool DroppedOut() => MyIp != "" && Autotest == "" && Array.IndexOf(net.LocalAddresses(), MyIp) < 0;
+        /// [Unity only: gap_lan_page.txt] A list of addresses that is empty, or has not even the phone's own 127.0.0.1, is one
+        /// the system could not read: this phone dropped out only when that lasts this long (ms). Below SILENCE_MS, so that it
+        /// says so itself before the other phone's silence does.
+        public const long NO_LIST_MS = 4000;
+
+        long noListMs = -1;   // since when the system's list of addresses is missing (ticks ms; -1: it is there)
+
+        /// (_dropped_out) The address this phone had in the match is gone: its Wi-Fi or hotspot went away. (Unity only: a list
+        /// that could not be read is no answer until NO_LIST_MS went by.)
+        internal bool DroppedOut(long now)
+        {
+            if (MyIp == "" || Autotest != "")
+                return false;
+            string[] mine = net.LocalAddresses();
+            bool here = Array.IndexOf(mine, MyIp) >= 0;
+            if (here || Array.IndexOf(mine, "127.0.0.1") >= 0)
+            {
+                noListMs = -1;
+                return !here;
+            }
+            if (noListMs < 0)
+                noListMs = now;
+            return now - noListMs >= NO_LIST_MS;
+        }
+
+        /// (_dropped_out) The connection closed: this phone's address went with it (no list at all counts as that), so it is
+        /// the one that dropped out.
+        bool AddressGone()
+        {
+            if (MyIp == "" || Autotest != "")
+                return false;
+            Look();                                  // (its networks as they are now)
+            return Array.IndexOf(net.LocalAddresses(), MyIp) < 0;
+        }
 
         // ---------------------------------------------------------------- bytes
 

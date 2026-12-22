@@ -460,6 +460,71 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(hostEnded, Is.EqualTo(new[] { "left" }), "the other phone: left");
         }
 
+        // (Unity only: gap_lan_page.txt, ONE EMPTY LIST IS NO ANSWER) 16 ms, 100 ms and 400 ms a frame: measured in time. The
+        // list is empty, or it is what Android alone tells (a hotspot phone that is on a Wi-Fi too: not its hotspot's address).
+        [TestCase(16, "")]
+        [TestCase(100, "")]
+        [TestCase(400, "")]
+        [TestCase(16, "192.168.77.5")]
+        public void OneListOfAddressesThatCouldNotBeReadDoesNotEndTheMatchOneThatStaysAwayDoes(int frameMs, string told)
+        {
+            string[] unread = told == "" ? new string[0] : new[] { told };
+            TwoPhones();
+            Paired();
+            void Go(double seconds)
+            {
+                for (int i = 0; i < (int)Math.Ceiling(seconds * 1000 / frameMs); i++)
+                {
+                    clock.TicksUs += frameMs * 1000L;
+                    host.Process(frameMs / 1000.0);
+                    guest.Process(frameMs / 1000.0);
+                }
+            }
+            Go(2.0);
+            Assert.That(guest.MyIp, Is.EqualTo(GuestIp));
+            string[] mine = guestNet.Addresses;
+            guestNet.Addresses = unread;
+            Go(1.2);
+            guestNet.Addresses = mine;
+            Go(12.0);
+            Assert.That(guestEnded.Count + hostEnded.Count, Is.EqualTo(0), "one empty list is no answer: this phone never left the Wi-Fi");
+            for (int i = 0; i < 5; i++)
+            {
+                guestNet.Addresses = unread;
+                Go(2.4);
+                guestNet.Addresses = mine;
+                Go(1.6);
+            }
+            Assert.That(guestEnded.Count + hostEnded.Count, Is.EqualTo(0), "each time there was a list again before NO_LIST_MS");
+            Assert.That(host.Cloud.InSession && guest.Cloud.InSession, Is.True);
+            guestNet.Addresses = unread;
+            long from = clock.TicksMs;
+            while (guestEnded.Count == 0 && clock.TicksMs - from < 20_000)
+                Go(frameMs / 1000.0);
+            Assert.That(guestEnded, Is.EqualTo(new[] { "connection lost" }), "a list that stays away: this phone dropped out");
+            Assert.That(clock.TicksMs - from, Is.InRange(Lan.NO_LIST_MS, Lan.NO_LIST_MS + 2000 + 2 * frameMs));
+            Assert.That(Lan.NO_LIST_MS + 2000, Is.LessThan(Cloud.SILENCE_MS), "before the other phone calls it silent");
+            Go(0.5);
+            Assert.That(hostEnded, Is.EqualTo(new[] { "left" }));
+        }
+
+        [Test]
+        public void HostAndJoinLookAtThePhonesNetworksAnew()
+        {
+            TwoPhones();
+            Assert.That(hostNet.Looks + guestNet.Looks, Is.EqualTo(0));
+            Assert.That(host.Host(), Is.True);
+            Assert.That(guest.Seek(), Is.True);
+            Assert.That(hostNet.Looks, Is.EqualTo(1), "HOST");
+            Assert.That(guestNet.Looks, Is.EqualTo(1), "JOIN");
+            Run(60.0);
+            Assert.That(hostNet.Looks + guestNet.Looks, Is.EqualTo(2), "never by itself");
+            guestNet.Hinted = LanAddresses.HINT_VPN;
+            Assert.That(guest.NetHint(), Is.EqualTo(LanAddresses.HINT_VPN));
+            guest.Autotest = "lan";
+            Assert.That(guest.NetHint(), Is.EqualTo(""), "two copies on one machine need no hint");
+        }
+
         [Test]
         public void AClosedConnectionIsTheOtherPhoneLeaving()
         {

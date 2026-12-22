@@ -48,7 +48,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
     }
 
     /// One phone on the network: what its Lan makes and asks of it.
-    internal sealed class FakeLanNet : ILanNet
+    internal sealed class FakeLanNet : ILanNet, ILanPhone
     {
         internal readonly FakeNetwork Net;
         internal readonly string Ip;
@@ -82,6 +82,12 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         public ITcpServer NewTcpServer() => new FakeTcpServer(Net, Ip);
 
         public string[] LocalAddresses() => Addresses;
+
+        /// Android's own list of networks (ILanPhone): how often the player's looks came, and the hint it gives.
+        internal int Looks;
+        internal string Hinted = "";
+        public void Look() => Looks++;
+        public string Hint() => Hinted;
 
         public IMulticastLock AcquireMulticastLock()
         {
