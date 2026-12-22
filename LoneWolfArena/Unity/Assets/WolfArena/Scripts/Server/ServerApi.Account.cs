@@ -48,7 +48,7 @@ namespace WolfArena.Server
         public const string LINE_OLD = "The last code shown here is not the newest any more: get a new one here.";
         public const string LINE_OFF = "NEW RECOVERY CODES ARE NOT READY YET: TRY AGAIN LATER";
 
-        public const string NO_ROOM_TEXT = StorageGate.FULL + ", THEN TRY AGAIN. NO NEW CODE WAS MADE.";
+        public const string NO_ROOM_TEXT = StorageGate.FULL + ", THEN TRY AGAIN" + NONE_MADE, NONE_MADE = ". NO NEW CODE WAS MADE.";
         /// (at most: an earlier answer that was lost more than a day ago ended that code already)
         public const string NOT_KEPT_TEXT = StorageGate.FULL + ", THEN TRY AGAIN. THE CODE YOU WROTE DOWN BEFORE WORKS FOR 24 HOURS AT MOST.";
         public const string ASKED_TEXT = ". TRY AGAIN SOON: THE CODE YOU WROTE DOWN BEFORE MAY STOP WORKING AFTER 24 HOURS.";
@@ -448,8 +448,8 @@ namespace WolfArena.Server
         /// what an answer that never came means for the code the player has on paper.
         public string NewCodeWhy(string err)
         {
-            if (err == NewRecoveryCode.NO_ROOM)
-                return NewRecoveryCode.NO_ROOM_TEXT;
+            if (err == NewRecoveryCode.NO_ROOM)            // (a run that writes nothing: a start of the game helps, not another try)
+                return StorageGate.Copy == "" ? NewRecoveryCode.NO_ROOM_TEXT : StorageGate.Copy + NewRecoveryCode.NONE_MADE;
             if (err == NewRecoveryCode.NOT_KEPT)
                 return NewRecoveryCode.NOT_KEPT_TEXT;
             if (NewCodeOff)

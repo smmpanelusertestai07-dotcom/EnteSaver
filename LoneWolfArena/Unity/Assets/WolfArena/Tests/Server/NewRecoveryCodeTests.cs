@@ -306,6 +306,10 @@ namespace WolfArena.Server.Tests
             Assert.That(said, Is.EqualTo(new[] { "noroom" }));
             Assert.That(Calls(), Is.Empty, "the server is not asked: the code he has stays as it is");
             Assert.That(api.NewCodeWhy("noroom"), Is.EqualTo("STORAGE IS FULL: FREE SOME SPACE, THEN TRY AGAIN. NO NEW CODE WAS MADE."));
+            // (in a run whose first copy of the old game's files could not be made nothing is written, room or not)
+            StorageGate.SetCopy(StorageGate.NOT_COPIED);
+            Assert.That(api.NewCodeWhy("noroom"), Is.EqualTo("NOTHING IS SAVED NOW: FREE SOME SPACE, THEN START THE GAME AGAIN. NO NEW CODE WAS MADE."));
+            StorageGate.SetCopy("");
             // full in the moment between the question and its answer
             files.FailWrite.Clear();
             http.Hold = true;
