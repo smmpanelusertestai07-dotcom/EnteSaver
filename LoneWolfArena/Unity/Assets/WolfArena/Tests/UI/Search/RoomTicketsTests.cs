@@ -281,10 +281,9 @@ namespace WolfArena.UI.Tests
         public void ASoloRoomsGuestWhoNeverCameCancelsTheDuel()
         {
             cloud = NewCloud();
-            Group(cloud, "a", 1, 0);
+            Group(cloud, "a", 1, 0, 1);
             cloud.RoomCode = "777777";
-            var guest = new GDict();
-            guest["id"] = "b";
+            var guest = (GDict)((List<object>)cloud.Group["members"])[1];
             guest["name"] = "NIGHTFOX";
             cloud.RoomGuest = guest;
             online.Attach(lobby);

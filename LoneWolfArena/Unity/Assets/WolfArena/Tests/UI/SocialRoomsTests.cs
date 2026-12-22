@@ -152,6 +152,32 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        [Test]
+        public void StartWhy_ASoloRoomsPlayerCountsOnceItIsInTheRoom_APaidStartMovesNoFeeBefore()
+        {
+            // the host's YES lets the player in (room_guest: room_start's checks pass); its first word in the room, which says
+            // the game it plays, comes a moment later
+            ChallengePhones.Fresh();
+            try
+            {
+                (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = ChallengePhones.TwoPhones();
+                string code = a.C.OpenRoom("4321", new GDict(), "", 1, false);
+                r.Run(0.2);
+                b.C.JoinRoom(code, "4321");
+                r.Until(() => !a.C.RoomGuest.IsEmpty(), 0.016, 600);
+                Assert.That(Members(a.C), Is.EqualTo(1), "let in, not in the room yet");
+                Assert.That(a.C.RoomStartWhy(), Is.EqualTo(""));
+                CloudRoomsLink link = SocialRooms.Link(a.C);
+                Assert.That(link.RoomStartWhy(), Is.EqualTo("WAITING FOR A PLAYER"));
+                r.Until(() => Members(a.C) == 2, 0.016, 600);
+                Assert.That(link.RoomStartWhy(), Is.EqualTo(""), "in the room, its game this port's");
+            }
+            finally
+            {
+                ChallengePhones.Forget();
+            }
+        }
+
         static int Members(Cloud c) => c.Group.Get("members") is List<object> m ? m.Count : 0;
 
         [Test]

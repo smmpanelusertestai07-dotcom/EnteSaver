@@ -144,6 +144,43 @@ namespace WolfArena.UI.Tests
             Assert.That(desk.Asks.Count, Is.EqualTo(1));
         }
 
+        [TestCase(true, false)]
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        public void ASoloRoomsPlayerNotInItYet_StartWaitsForItsFirstWordInTheRoom(bool unity, bool wasInIt)
+        {
+            // The host's YES lets a SOLO room's player in (Cloud.RoomGuest); which game it plays comes with its first word in the
+            // room, a moment later. A START in that moment went for a player of the Godot game too, who never asks for its place.
+            cloud = GroupCloud(1, 0);
+            cloud.RoomCode = "777777";
+            cloud.RoomGuest = new GDict { { "id", "b" }, { "name", "PLAYER B" } };
+            if (wasInIt)
+                cloud.HeardApp("b", unity);                 // (it left the room and comes back)
+            online.Attach(lobby);
+            Assert.That(online.TicketStart(), Is.EqualTo("WAITING FOR A PLAYER"), "room_start's words for a room without its player");
+            Assert.That(desk.Asks, Is.Empty, "nothing asked of the match server");
+            ((List<object>)cloud.Group["members"]).Add(new GDict
+            {
+                { "id", "b" }, { "name", "PLAYER B" }, { "bundle", "default" }, { "team", 1L }, { "slot", 2L },
+            });
+            cloud.HeardApp("b", unity);
+            Assert.That(online.TicketStart(), Is.EqualTo(unity ? "" : Refusal("PLAYER B")));
+            Assert.That(desk.Asks.Count, Is.EqualTo(unity ? 1 : 0));
+        }
+
+        [Test]
+        public void ASoloRoomWhoseFirstPlayerNeverCame_StartsForTheOneWhoDid()
+        {
+            // (the place kept for the first goes to the next one after INVITE_TIMEOUT_MS; Cloud.RoomGuest is the first one still)
+            cloud = GroupCloud(1, 0, 1);
+            cloud.RoomCode = "777777";
+            cloud.RoomGuest = new GDict { { "id", "x" }, { "name", "PLAYER X" } };
+            cloud.HeardApp("b", true);
+            online.Attach(lobby);
+            Assert.That(online.TicketStart(), Is.EqualTo(""));
+            Assert.That(desk.Asks.Count, Is.EqualTo(1));
+        }
+
         [Test]
         public void AMemberThatLeftAGodotLeader_HearsWhyOnceInTheLobby()
         {
