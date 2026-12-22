@@ -1652,9 +1652,11 @@ LOAD TEST (measured 10 Dec 2026 on a shared development machine; never against C
       node world/linode.mjs load <commit> --go
     (world/README.txt, HOW MANY PLAYERS A MACHINE HOLDS; without --go it only says what it costs
     and what it does).
-  * No numbers yet: on the shared development machine it says NOT VALID, as it should. Until the
-    command has run, what a room costs its thread (above) is all that is known, and 2.6 times is
-    what is asked for, not what was seen.
+  * No numbers of it yet: on the shared development machine it says NOT VALID, as it should. Until
+    the command has run, 2.6 times is what is asked for, not what was seen. Known are what a room
+    costs its thread (above) and, as CPU time from the same shared machine, what an ask costs the
+    parent: a whole signed one 0.44 ms; of the matchmaker alone, 0.3 ms with 100 to 300 players
+    waiting, 0.6 with 1,000 and 6.8 with 4,900.
 - THE PLAN FOR 100 PLAYERS: BR rooms run on the Node host (above). On Cloudflare a 100-player room
   would need its sending cut and spread, none of it built: snapshots spread over the snap_every
   ticks (a third of the phones on each tick: the same rate for every phone, the heaviest tick a
