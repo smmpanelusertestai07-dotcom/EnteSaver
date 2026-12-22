@@ -3,7 +3,7 @@
 // how they were called. No network, no Docker, nothing outside that folder.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +28,7 @@ test('both providers\' limits hold, and nothing secret is in the text of Azure',
   assert.deepEqual(LIMITS, { azure: 65535, linode: 16384 });
   assert.throws(() => startUp({ ...AZURE, vars: { ...AZURE.vars, GATE } }), /no secret/);
   assert.throws(() => startUp({ ...LINODE, vars: { COMMIT, REPO } }), /GATE/);
+  for (const k of ['HOST', 'COMMIT', 'REPO']) assert.throws(() => startUp({ ...AZURE, vars: { ...AZURE.vars, [k]: undefined } }), new RegExp(`^Error: ${k} is missing`));
   assert.throws(() => startUp({ ...LINODE, compose: Array.from({ length: 20000 }, (_, i) => Math.imul(i, 2654435761) >>> 0).join(' ') }), /bytes, .* takes 16384/);
 });
 
@@ -35,7 +36,52 @@ test('a value that could be more than a value is refused', () => {
   for (const [name, bad] of [
     ['HOST', 'a.b\nGATE=x'], ['HOST', 'machine'], ['HOST', '$(id).test'], ['COMMIT', 'main'], ['REPO', 'https://user:word@host/a/b'], ['REPO', 'https://h/a b'],
     ['MAIL', 'a@b.test }'], ['MAIL', 'nobody'], ['OTHER', 'x'],
+    ['HOST', 'a.test b'], ['COMMIT', 'abc1234'], ['COMMIT', 'a'.repeat(41)], ['COMMIT', 'A'.repeat(40)], ['REPO', 'http://h/a/b'], ['REPO', 'file:///a/b'], ['REPO', 'https://h/a;id'], ['MAIL', 'a@b.test\nGATE=x'],
   ]) assert.throws(() => startUp({ ...AZURE, vars: { ...AZURE.vars, [name]: bad } }), new RegExp(name), `${name} ${bad}`);
+  for (const bad of ['g'.repeat(23), 'g'.repeat(41), 'G'.repeat(32), `${GATE}\nX=y`]) assert.throws(() => startUp({ ...LINODE, vars: { ...LINODE.vars, GATE: bad } }), /^Error: GATE has not the form/, bad);
+});
+
+test('letter by letter: what keeps the machine shut, up to date at night, small, and up again', () => {
+  assert.equal(DOCKER_KEY, '9DC858229FC7DD38854AE2D88D81803C0EBFCD88', 'as Docker\'s own page prints it');
+  const unit = '[Unit]\nDescription=The test world\nWants=network-online.target\nAfter=network-online.target docker.service\nStartLimitIntervalSec=0\n'
+    + '[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/opt/world/setup.sh\nRestart=on-failure\nRestartSec=30\n[Install]\nWantedBy=multi-user.target\n';
+  for (const [o, name, first, then] of [[AZURE, 'sent', '3m', '2m'], [LINODE, 'follow', '5m', '1m']]) {
+    const text = startUp(o);
+    assert.match(text, /\ntimezone: Etc\/UTC\nssh_pwauth: false\ndisable_root: true\nwrite_files:\n/);
+    assert.ok(text.endsWith('\nruncmd:\n- [systemctl, daemon-reload]\n- [systemctl, enable, --now, --no-block, world.service]\n'));
+    const files = filesOf(text);
+    assert.deepEqual(Object.entries(files).map(([path, f]) => `${f.mode} ${path}`), [
+      '0600 /opt/world/world.env', '0600 /opt/world/compose.yaml', '0700 /opt/world/setup.sh', '0644 /etc/systemd/system/world.service',
+      `0700 /opt/world/${name}.sh`, `0644 /etc/systemd/system/world-${name}.service`, `0644 /etc/systemd/system/world-${name}.timer`,
+    ]);
+    assert.equal(files['/etc/systemd/system/world.service'].content, unit);
+    assert.equal(files[`/etc/systemd/system/world-${name}.service`].content, `[Service]\nType=oneshot\nExecStart=/opt/world/${name}.sh\n`);
+    assert.equal(files[`/etc/systemd/system/world-${name}.timer`].content, `[Timer]\nOnBootSec=${first}\nOnUnitInactiveSec=${then}\n[Install]\nWantedBy=timers.target\n`);
+  }
+  const m = machineOf(startUp(AZURE));
+  const r = m.run();
+  for (const c of ['systemctl disable --now ssh.socket ssh.service', 'systemctl mask ssh.socket ssh.service']) assert.ok(r.calls.includes(c), c);
+  assert.equal(m.read('/etc/apt/apt.conf.d/52world'), 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\nUnattended-Upgrade::Allowed-Origins { "Docker:noble"; };\n'
+    + 'Unattended-Upgrade::Automatic-Reboot "true";\nUnattended-Upgrade::Automatic-Reboot-WithUsers "true";\nUnattended-Upgrade::Automatic-Reboot-Time "22:00";\n');
+  for (const [timer, time] of [['apt-daily', '20:30'], ['apt-daily-upgrade', '21:00']]) {
+    assert.equal(m.read(`/etc/systemd/system/${timer}.timer.d/world.conf`), `[Timer]\nOnCalendar=\nOnCalendar=*-*-* ${time}:00 UTC\nRandomizedDelaySec=10m\n`);
+  }
+  assert.deepEqual(JSON.parse(m.read('/etc/docker/daemon.json')), {
+    'log-driver': 'json-file', 'log-opts': { 'max-size': '2m', 'max-file': '2' }, 'live-restore': true, 'registry-mirrors': ['https://mirror.gcr.io'],
+  });
+  // no container reaches the two addresses where a provider tells a machine about itself (the second one is also its name server)
+  assert.deepEqual(m.read('/rules').trim().split('\n').sort(), ['DOCKER-USER -d 168.63.129.16 -p tcp -m multiport --dports 80,32526 -j DROP', 'DOCKER-USER -d 169.254.169.254 -j DROP']);
+  // (Docker's archive, or Ubuntu's own first updates, may be in the way at that very moment: both are waited for)
+  assert.deepEqual(r.calls.filter((c) => /^(?:curl|apt-get) /.test(c)), [
+    'curl -fsSL -m 60 --retry 5 --retry-all-errors -o /etc/apt/keyrings/docker.asc https://download.docker.com/linux/ubuntu/gpg',
+    'apt-get -q -o Acquire::Retries=5 update',
+    'apt-get -q -y -o Acquire::Retries=5 -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold --no-install-recommends install docker-ce docker-ce-cli containerd.io docker-compose-plugin chrony unattended-upgrades',
+  ]);
+  const kit = 'docker compose -p wolf-world --env-file world.env -f compose.yaml -f near.yaml';
+  assert.deepEqual(r.calls.filter((c) => /^docker compose (?!version)/.test(c)), [`${kit} pull -q --policy missing`, `${kit} up -d --remove-orphans`]);
+  const l = machineOf(startUp(LINODE), { docker: true });
+  writeFileSync(join(l.root, 'answer'), 'ipv4.public: 192.0.2.17/24\n');
+  assert.deepEqual(l.run().calls.filter((c) => /^docker compose (?!version)/.test(c)), [`${kit.replace(' -f near.yaml', '')} pull -q --policy missing`, `${kit.replace(' -f near.yaml', '')} up -d --remove-orphans`]);
 });
 
 test('the files: the kit\'s own compose text, and the variables for root only', () => {
@@ -105,6 +151,11 @@ test('again: nothing is installed, made or changed a second time', () => {
   assert.deepEqual(r.calls.filter((c) => /^(apt-get|gpg|curl|fallocate)/.test(c)), []);
   assert.equal(r.calls.filter((c) => /^docker compose .*up -d/.test(c)).length, 1);
   assert.equal(r.calls.filter((c) => /timer/.test(c)).length, 0, 'the timers are left alone');
+  // (what an update brought may be readable for others: not for long)
+  chmodSync(join(m.root, 'opt/world/world.env'), 0o644);
+  chmodSync(join(m.root, 'opt/world'), 0o755);
+  m.run();
+  assert.deepEqual([m.mode('/opt/world/world.env'), m.mode('/opt/world')], ['600', '700']);
 });
 
 test('Azure: before the outgoing data of a month costs money, the world is stopped; started again, it may send a little more', () => {
@@ -234,6 +285,10 @@ test('Linode: the machine follows its own tag to another commit, and only to a r
     assert.ok(!r.calls.some((c) => c.startsWith('systemctl')));
   }
   assert.notEqual(follow([`commit-${'b'.repeat(40)}`]).code, 0, 'a commit that is not there');
+  // (git looks at what it gets by itself; should it ever not, the machine does)
+  writeFileSync(join(m.root, 'bin/git'), `#!/bin/bash\ncase "$*" in *'rev-parse FETCH_HEAD') echo ${'c'.repeat(40)} ;; *) exec /usr/bin/git "$@" ;; esac\n`, { mode: 0o755 });
+  assert.notEqual(follow([`commit-${next}`]).code, 0, 'something else came');
+  rmSync(join(m.root, 'bin/git'));
   assert.equal(m.read('/opt/world/world.env'), env);
   assert.equal(m.read('/opt/world/compose.yaml'), COMPOSE);
 
