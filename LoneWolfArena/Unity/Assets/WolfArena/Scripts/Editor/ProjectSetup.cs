@@ -662,6 +662,8 @@ namespace WolfArena.EditorTools
                 "Android install location must be auto (as the Godot game)");
             Expect(!PlayerSettings.SplashScreen.show, "the splash screen must be off");
             Expect(PlayerSettings.Android.forceInternetPermission, "Android must ask for INTERNET (the game's server)");
+            Expect(PlayerSettings.Android.optimizedFramePacing,
+                "Android frame pacing must be on (steady 60 FPS; App's FrameRateLog tells the log so)");
             Expect(PlayerSettings.enableFrameTimingStats,
                 "frame timing stats must be on (PerfGovernor's CPU and GPU frame times: AUTO graphics and dynamic resolution)");
             Expect(PlayerSettings.Android.preferredDataLocation == AndroidPreferredDataLocation.ForceInternal,

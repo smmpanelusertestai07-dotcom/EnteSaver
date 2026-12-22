@@ -18,7 +18,8 @@ namespace WolfArena.App
     /// it once (Ensure), before the first scene of the game: it lives as long as the app (DontDestroyOnLoad)
     /// and draws above every canvas and UI Toolkit overlay panel (Unity sorts the two kinds together by sorting
     /// order, and this one has the highest a canvas can have). It never takes a touch (its canvas has no
-    /// raycaster). The log (logcat) gets the FPS line every 5 s and each server answer in full.
+    /// raycaster). The log (logcat) gets the FPS line every 5 s, each server answer in full and what the game asks of
+    /// the frame rate and the screen answers (FrameRateLog).
     /// THE PLATE COVERS A CORNER where the Godot screens have controls (the lobby's FRIENDS, gear and ping, the
     /// HUD's weapon panel, the login and loading logo): a launch with the boolean extra wa_overlay false
     /// (LaunchExtra) does not draw it, for side-by-side screenshots against the Godot game; the log goes on.
@@ -70,6 +71,7 @@ namespace WolfArena.App
         static readonly Color PlateColor = new Color(Palette.Panel.r, Palette.Panel.g, Palette.Panel.b, 0.6f);
 
         readonly FrameMeter meter = new FrameMeter(0.5);
+        readonly FrameRateLog rate = new FrameRateLog();
         RectTransform safeArea;
         Rect appliedSafeArea;
         int appliedWidth;
@@ -257,6 +259,7 @@ namespace WolfArena.App
         void Update()
         {
             float dt = Time.unscaledDeltaTime;
+            rate.Tick(dt);
             if (meter.Add(dt))
                 FpsLabel.text = FpsText(meter.Fps, meter.FrameMs);
             logTimer += dt;

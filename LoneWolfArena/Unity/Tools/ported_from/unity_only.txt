@@ -516,3 +516,9 @@ NEW IN UNITY, no Godot source (the review of the 21 Dec LAN fixes): what the 200
   Tests: Tests/Net.Protocol/Lan/LanPlayTests.cs (AFloodOfTinyMessagesWaitsInItsConnectionNotInThisPhone,
   MessagesCutAnywhereBetweenTwoReadsAllArriveInOrder, AMessageIsReadOnceEvenWhenWhatHearsItThrows,
   WhatCameAfterARefusalIsNotReadAsTheNextConnections).
+NEW IN UNITY, no Godot source (B-01, the phone test of 21 Dec: 30 FPS on a 60 Hz phone): the log's frame-rate line
+  Scripts/App/FrameRateLog.cs: one line with Application.targetFrameRate, QualitySettings.vSyncCount, the screen's rate
+  as Android says it (IPlatform.ScreenRefreshRate) and as Unity does (Screen.currentResolution.refreshRateRatio, which
+  Android's frame pacing changes) and whether frame pacing is on, at the first frame and 2 s after the start, a new FPS
+  setting or a new rate. App's DebugOverlay ticks it, so a test build has it and a release build has not. ProjectSetup.Check
+  holds frame pacing on for every build. Tests: Tests/App/FrameRateLogTests.cs, Tests/Editor/ProjectSetupTests.cs.
