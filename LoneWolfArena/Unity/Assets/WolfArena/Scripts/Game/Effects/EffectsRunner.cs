@@ -14,6 +14,12 @@
 // order (ORDER), in that order: the bursts, the holes' Timer (Timer::_notification), the timers, the tweens
 // (Tween::step, PropertyTweener::start, PropertyTweener::step). Goldens/World/fx_frames_60.json and
 // fx_frames_30.json hold Godot's frames (make_fx_frames.gd); Tests/Game/World/EffectFramesTests.cs replays them.
+// KEPT FOR THE NEXT SHOT (Keep). Godot makes every effect's nodes when it shows and frees them after (queue_free), and so does
+// a runner nobody told to keep them. In a match that was a hitch on a cheap phone at every blast: some twenty objects and
+// sixteen meshes made in one frame, the same number destroyed half a second later, their managed halves garbage. So a match's
+// runner (Effects.WarmUp, while the match loads) has as many of each kind ready as a hard fight shows at once, switches one on
+// for an effect and off again when its time is over: the same node in the same frames as before, by the same timers. More than
+// that are made when they are needed, and kept too.
 // Ported from the Godot Engine (main/main.cpp, scene/main/scene_tree.cpp, scene/main/timer.cpp,
 // scene/animation/tween.cpp), MIT: Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c)
 // 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game (Assets/WolfArena/Licences.txt, "Godot
@@ -34,8 +40,8 @@ namespace WolfArena.Game
         public const int ORDER = 10000;
 
         /// A node freed after a time (_free_after's SceneTreeTimer: time_left counted down by each frame's delta in
-        /// doubles, timeout at <= 0), and what else goes with it (Then), or null.
-        sealed class Timed
+        /// doubles, timeout at <= 0), and what else goes with it (Then), or null; or no node, and only what is done then.
+        struct Timed
         {
             public GameObject Node;
             public double Left;
@@ -54,17 +60,48 @@ namespace WolfArena.Game
             public Action Start;                  // the start values, or null
             public Action<float> Apply;           // k: the linear progress 0 .. 1
             public Action Done;                   // the callback after the tweeners, or null
+            public float To;                      // the end value of one that runs again and again (Effects.NewSplash)
             public bool Finished;
             internal bool Started, TweenersDone;
-
-            /// Tween.kill(): it steps no more and its callback never runs (process_tweens drops it).
-            public void Kill() => Finished = true;
         }
+
+        /// The kinds of nodes an effect shows for a moment (the bursts aside: EffectBurst).
+        internal enum Kind
+        {
+            Tracer, Flash, MuzzleLight, Fireball, ExplosionLight,
+        }
+
+        /// One of them: its node, what an effect sets on it, and its tween (the explosion's ball and light).
+        internal sealed class Piece
+        {
+            public GameObject Node;
+            public Transform At;
+            public Transform Box;               // a tracer's box, under its node
+            public MeshFilter Filter;
+            public Light Light;
+            public Tween Tween;
+            public Action Rest;                 // its time is over: switched off and kept for the next one, or freed
+        }
+
+        /// The bursts kept: up to so many particles, and how many of each (an impact's two of 7 and 4, a hit's 6 or 10, a
+        /// wall's 8 .. 46, an explosion's 18 .. 40: whatever the graphics level leaves of them, so a level changed in a fight
+        /// makes nothing new). An impact's two are there for 0.42 and 0.65 s: a shotgun fired as fast as it goes has some 40 of
+        /// them on the wall at once, a rifle a dozen.
+        static readonly int[] BurstRoom = { 8, 16, 48 };
+        static readonly int[] BurstsReady = { 96, 10, 4 };
+        /// How many of each Kind are ready.
+        static readonly int[] PiecesReady = { 16, 8, 8, 1, 1 };
 
         readonly List<Timed> timed = new List<Timed>();
         readonly List<EffectBurst> bursts = new List<EffectBurst>();
         readonly List<Tween> tweens = new List<Tween>();
         double processDelta;
+
+        // what waits for the next effect (KEPT FOR THE NEXT SHOT): by Kind, and the bursts by their room
+        readonly List<Piece>[] resting = NewLists<Piece>(5);
+        readonly List<EffectBurst>[] restingBursts = NewLists<EffectBurst>(3);
+        /// impact_sound()'s sound by what was hit (a collider's name is a new string each time it is asked for).
+        internal readonly Dictionary<int, string> ImpactNames = new Dictionary<int, string>();
 
         // the bullet holes of this scene (effects.gd's static _hole_mmi, _hole_born, _hole_next: one layer per scene)
         internal GameObject HoleNode;
@@ -81,6 +118,9 @@ namespace WolfArena.Game
         internal readonly List<GameObject> Splash = new List<GameObject>();
         internal readonly Dictionary<GameObject, Tween> SplashTweens = new Dictionary<GameObject, Tween>();
         internal int SplashNext;
+
+        /// Whether it keeps its effects' nodes for the next ones (Keep).
+        public bool Keeps { get; private set; }
 
         /// The nodes it frees after a time, the bursts and tweens it steps (tests).
         public int TimedCount => timed.Count;
@@ -115,6 +155,12 @@ namespace WolfArena.Game
             for (int i = 0; i < bursts.Count; i++)
                 bursts[i].Dispose();
             bursts.Clear();
+            foreach (List<EffectBurst> kept in restingBursts)
+            {
+                for (int i = 0; i < kept.Count; i++)
+                    kept[i].Dispose();
+                kept.Clear();
+            }
             if (HoleMesh != null)
                 Effects.Free(HoleMesh);
             HoleMesh = null;
@@ -124,12 +170,132 @@ namespace WolfArena.Game
         internal void FreeAfter(GameObject node, double seconds, Action then = null) =>
             timed.Add(new Timed { Node = node, Left = seconds, Then = then });
 
+        /// `then` in `seconds`, as a node is freed (a Piece's or a burst's Rest).
+        internal void After(double seconds, Action then) => timed.Add(new Timed { Left = seconds, Then = then });
+
         internal void Add(EffectBurst b) => bursts.Add(b);
 
-        internal Tween Add(Tween t)
+        /// Runs a tween from its start, as one made now (the newest). One that still runs is dropped first (Tween.kill(): it
+        /// writes nothing more and its callback never runs).
+        internal void Run(Tween t)
         {
+            tweens.Remove(t);
+            t.Elapsed = 0.0;
+            t.Finished = t.Started = t.TweenersDone = false;
             tweens.Add(t);
-            return t;
+        }
+
+        // ------------------------------------------------------------------ kept for the next shot
+
+        /// From now on every node of an effect waits here for the next one when its time is over; a match's worth of each kind
+        /// is made at once, switched off (Effects.WarmUp: while the match loads).
+        public void Keep()
+        {
+            if (Keeps)
+                return;
+            Keeps = true;
+            Effects.LoadTextures();
+            timed.Capacity = Math.Max(timed.Capacity, 256);
+            bursts.Capacity = Math.Max(bursts.Capacity, 192);
+            tweens.Capacity = Math.Max(tweens.Capacity, 16);
+            for (int k = 0; k < PiecesReady.Length; k++)
+            {
+                resting[k].Capacity = PiecesReady[k] * 2;
+                for (int i = 0; i < PiecesReady[k]; i++)
+                    PutBy((Kind)k, Effects.NewPiece(this, (Kind)k));
+            }
+            for (int k = 0; k < BurstRoom.Length; k++)
+            {
+                restingBursts[k].Capacity = BurstsReady[k] * 2;
+                for (int i = 0; i < BurstsReady[k]; i++)
+                    PutBy(k, NewBurst(k));
+            }
+            while (Splash.Count < Effects.SPLASH_POOL && Effects.SplashTex != null)
+                Effects.NewSplash(this);
+        }
+
+        /// A node of a kind to show now, on the default layer (its time over: After its Rest).
+        internal Piece Take(Kind kind)
+        {
+            List<Piece> kept = resting[(int)kind];
+            while (kept.Count > 0)
+            {
+                Piece p = kept[kept.Count - 1];
+                kept.RemoveAt(kept.Count - 1);
+                if (p.Node == null)
+                    continue;
+                if (p.Node.layer != Layers.World)
+                    Effects.SetLayers(p.At, Layers.World);      // (Effects.WarmUp put it on the actors')
+                p.Node.SetActive(true);
+                return p;
+            }
+            return Effects.NewPiece(this, kind);
+        }
+
+        /// A piece's time is over.
+        internal void PutBy(Kind kind, Piece p)
+        {
+            if (p.Node == null)
+                return;
+            if (!Keeps)
+            {
+                Effects.Free(p.Node);
+                return;
+            }
+            p.Node.SetActive(false);
+            resting[(int)kind].Add(p);
+        }
+
+        /// A kept burst for `amount` particles, or null when this runner keeps none of that size (its settings: Again).
+        internal EffectBurst TakeBurst(int amount)
+        {
+            if (!Keeps)
+                return null;
+            int k = 0;
+            while (k < BurstRoom.Length && BurstRoom[k] < amount)
+                k++;
+            if (k == BurstRoom.Length)
+                return null;
+            List<EffectBurst> kept = restingBursts[k];
+            while (kept.Count > 0)
+            {
+                EffectBurst b = kept[kept.Count - 1];
+                kept.RemoveAt(kept.Count - 1);
+                if (b.Node == null)
+                    continue;
+                if (b.Node.layer != Layers.World)
+                    b.Node.layer = Layers.World;
+                b.Node.SetActive(true);
+                return b;
+            }
+            return NewBurst(k);
+        }
+
+        EffectBurst NewBurst(int size)
+        {
+            var b = new EffectBurst(transform, BurstRoom[size]);
+            b.Rest = () => PutBy(size, b);
+            return b;
+        }
+
+        void PutBy(int size, EffectBurst b)
+        {
+            bursts.Remove(b);
+            if (b.Node == null)
+            {
+                b.Dispose();
+                return;
+            }
+            b.Node.SetActive(false);
+            restingBursts[size].Add(b);
+        }
+
+        static List<T>[] NewLists<T>(int n)
+        {
+            var all = new List<T>[n];
+            for (int i = 0; i < n; i++)
+                all[i] = new List<T>();
+            return all;
         }
 
         /// One frame of `delta` seconds of game time (0 while paused: nothing moves): Godot's process of the scene's

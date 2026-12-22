@@ -23,7 +23,7 @@
 // - another's shot heard and an enemy's revealed (never an ally's), NOISE's sound and marks, a frag's throw and blast;
 //   the player's own shot (the kick's kept share in the aim, perform_shot's sound, _melee's swish and hit);
 // - the match result's keys (team_arena.gd's in a team match), the mode's name;
-// - a frame allocating nothing;
+// - a frame allocating nothing; after the LOADING's warm-up a shot making no object and allocating nothing;
 // - and on the loopback room (Tests/Net.Protocol/Match), with the session's own frames: the view moved over to a new
 //   client, round 1 followed from the lobby, a PICK reaching the room, the pause over a match that never stands still.
 // Nothing here leaves the machine (the loopback is in memory).
@@ -887,6 +887,73 @@ namespace WolfArena.Game.Online.Tests
             }
         }
 
+        static int[] Things() => new[]
+        {
+            Resources.FindObjectsOfTypeAll<Transform>().Length, Resources.FindObjectsOfTypeAll<Mesh>().Length,
+            Resources.FindObjectsOfTypeAll<Material>().Length, Resources.FindObjectsOfTypeAll<Component>().Length,
+        };
+
+        // Effects.WarmUp while LOADING (App/NetarenaHooks) keeps a match's effects ready: from then on the player's shell into a
+        // wall, one that meets a fighter and another's shell make no object, no mesh, no material and nothing on the heap.
+        // (The sounds and the HUD aside: these two fakes write down what they are told.)
+        [Test]
+        public void AfterTheLoadingAShellMakesNothingAndAllocatesNothing()
+        {
+            var wall = new GameObject("OnlineArenaViewTests wall") { layer = Layers.World };
+            try
+            {
+                Services.Reset();
+                Services.Register<IAudio>(new SilentAudio());
+                arena.BindHud(null);
+                Duo();
+                ToRoundOnesFight();
+                wall.transform.position = new Vector3(0f, 0f, 12.5f);
+                wall.AddComponent<BoxCollider>().size = new Vector3(60f, 60f, 1f);
+                Physics.SyncTransforms();
+                Effects.WarmUp(arena);
+                EffectsRunner r = Drawn();
+                byte sg = (byte)OnlineGuns.IndexOf("sg");
+                uint at = 700;
+                TestDelegate shells = () =>
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        at += 20;
+                        var e = new MatchShot { Tick = at, Shooter = 0, Weapon = sg, X = 0, Y = 1.2, Z = -12, What = ShotWhat.Map, Mine = true };
+                        arena.TellShot(e);
+                        arena.TellHit(new MatchHit { Tick = at + 1, Victim = 2, Zone = HitZone.Body, Damage = 30 });
+                        e.Tick = at + 1;
+                        e.What = ShotWhat.Fighter;
+                        arena.TellShot(e);
+                        e.Tick = at + 2;
+                        e.Shooter = 2;
+                        e.What = ShotWhat.Map;
+                        e.Mine = false;
+                        arena.TellShot(e);
+                        for (int f = 0; f < 18; f++)
+                            r.Tick(1.0 / 60);
+                    }
+                };
+                TestDelegate settled = () =>
+                {
+                    for (int f = 0; f < 150; f++)
+                        r.Tick(1.0 / 60);
+                };
+                settled();                              // (the warm-up's own are over)
+                int[] before = Things();
+                shells();
+                Assert.That(Things(), Is.EqualTo(before), "while they are in the air");
+                settled();
+                Assert.That(Things(), Is.EqualTo(before), "and after them");
+                Assert.That(r.NextHole, Is.GreaterThan(0), "(they were drawn)");
+                QuietFrame.AllocatesNothing(shells, "three shells, three that met a fighter and three of another's");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(wall);
+            }
+        }
+
         // The room's word of a shot comes a round trip after it: by then the player has turned and walked on, and the recoil on
         // his view is another. The shell's marks lie round the line the room shot along: the aim and the place of the shot's
         // own input tick, with the recoil that was left on it before the shot's own kick.
@@ -1260,6 +1327,18 @@ namespace WolfArena.Game.Online.Tests
 
             public void AppPaused() => AppPauses++;
             public void Back() => Backs++;
+        }
+
+        // hears nothing (a call allocates nothing of its own)
+        sealed class SilentAudio : IAudio
+        {
+            public void Play(string soundName, double volumeDb = 0.0, double pitch = 1.0) { }
+            public void PlayAt(string soundName, GVec3 godotPos, double volumeDb = 0.0, double pitch = 1.0, double maxDistance = 90.0) { }
+            public void PlayMusic(string soundName, double volumeDb = -3.0) { }
+            public void StopMusic() { }
+            public void DuckMusic(double db) { }
+            public void PlayAmbience(string soundName, double volumeDb = -10.0) { }
+            public void StopAmbience() { }
         }
 
         /// autoload/audio.gd as the view calls it: "Play name db" and "PlayAt name db".

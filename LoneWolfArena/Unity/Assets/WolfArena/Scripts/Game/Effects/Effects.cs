@@ -27,6 +27,10 @@
 // cannot draw (the ui lane's fonts are in WolfArena.UI, above Game): Eliminated calls EliminatedTag, which App's
 // SmalluiHooks.Install sets to the UI's EliminatedTags.Show (UI/Screens/Pause/EliminatedTags.cs). warm_up()'s shield
 // wall (ShieldWall.warm_up_node: shield_wall.gd, the arena lane's) is added by WarmUpExtra (SmalluiHooks: WarmUpWall).
+// MADE BEFORE THE FIRST SHOT: a match's scene has the nodes of its effects ready (WarmUp: EffectsRunner.Keep, while the match
+// loads) and shows the same ones again and again; from then on a shot makes no object, no mesh, no material and no string
+// (one shotgun blast at a wall made 20 objects and 16 meshes). What shows, where, how long and how much of it at each
+// graphics level is Godot's as before. Unity only (Tools/ported_from/gap_fight.txt).
 // Goldens/World/fx_dump.json (make_fx_dump.gd: the game's own effects.gd run by Godot, and a frame of its renderer) holds
 // what each function makes; Tests/Game/World/EffectsTests.cs checks this port against it.
 // Goldens/World/fx_frames_60.json and fx_frames_30.json (make_fx_frames.gd) hold when each shows, frame by frame, made
@@ -97,6 +101,8 @@ namespace WolfArena.Game
         static long DefaultTicks() => (long)(Time.realtimeSinceStartupAsDouble * 1000.0);
 
         static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>(StringComparer.Ordinal);
+        // the same materials by what a call of Mat gives (its key text is new strings: made once a material, not at each spark)
+        static readonly Dictionary<Look, Material> looks = new Dictionary<Look, Material>();
         static readonly Dictionary<Vector3, Mesh> boxes = new Dictionary<Vector3, Mesh>();
         static readonly Dictionary<Vector2, Mesh> quads = new Dictionary<Vector2, Mesh>();
         static readonly List<EffectsRunner> runners = new List<EffectsRunner>();
@@ -106,6 +112,7 @@ namespace WolfArena.Game
         static Mesh ballMesh, splashQuad;
         static long impactMs;
         static MaterialPropertyBlock block;
+        static readonly int ModulateId = UnityEngine.Shader.PropertyToID("_Modulate");
 
         /// The graphics level and the VISUAL EFFECTS setting (full): lights on muzzle flashes and explosions from HIGH up
         /// and only with the effects on; particle bursts at half on LOW and at half again with the effects off (a burst
@@ -118,9 +125,41 @@ namespace WolfArena.Game
 
         // ------------------------------------------------------------------ materials and meshes
 
+        // what a call of Mat gives
+        readonly struct Look : IEquatable<Look>
+        {
+            readonly Color color;
+            readonly bool additive, billboard;
+            readonly Texture2D tex;
+
+            public Look(Color color, bool additive, Texture2D tex, bool billboard)
+            {
+                this.color = color;
+                this.additive = additive;
+                this.tex = tex;
+                this.billboard = billboard;
+            }
+
+            public bool Equals(Look o) => color.Equals(o.color) && additive == o.additive && billboard == o.billboard
+                && ReferenceEquals(tex, o.tex);
+
+            public override bool Equals(object o) => o is Look look && Equals(look);
+
+            public override int GetHashCode() => color.GetHashCode() * 4 + (additive ? 2 : 0) + (billboard ? 1 : 0);
+        }
+
         /// _mat(): an unshaded, transparent, two-sided material, added or mixed, with a texture and a billboard;
         /// one per key (Godot's key text: "<colour.to_html()>|<additive>|<texture's res:// path>|<billboard>").
         public static Material Mat(Color color, bool additive = true, Texture2D tex = null, bool billboard = false)
+        {
+            var look = new Look(color, additive, tex, billboard);
+            if (looks.TryGetValue(look, out Material m) && m != null)
+                return m;
+            looks[look] = m = KeyMaterial(color, additive, tex, billboard);
+            return m;
+        }
+
+        static Material KeyMaterial(Color color, bool additive, Texture2D tex, bool billboard)
         {
             string key = MatKey(color, additive, tex, billboard);
             if (mats.TryGetValue(key, out Material m) && m != null)
@@ -300,6 +339,59 @@ namespace WolfArena.Game
             return go;
         }
 
+        /// A node of an effect that shows for a moment (EffectsRunner.Take: made, or one that waited), with all of it that is
+        /// the same every time; the effect itself puts it in its place.
+        internal static EffectsRunner.Piece NewPiece(EffectsRunner parent, EffectsRunner.Kind kind)
+        {
+            var p = new EffectsRunner.Piece();
+            switch (kind)
+            {
+                case EffectsRunner.Kind.Tracer:
+                    p.Node = new GameObject("Tracer") { layer = Layers.World };
+                    p.Node.transform.SetParent(parent.transform, false);
+                    p.Box = MeshNode(parent, "Box", Box(new Vector3(0.022f, 0.022f, 1.0f)),
+                        Mat(new Color(1.0f, 0.82f, 0.42f, 0.85f)), out _).transform;
+                    p.Box.SetParent(p.Node.transform, false);
+                    break;
+                case EffectsRunner.Kind.Flash:
+                    LoadTextures();
+                    p.Node = MeshNode(parent, "MuzzleFlash", null, MuzzleTex != null
+                        ? Mat(new Color(1f, 0.9f, 0.7f, 1f), true, MuzzleTex, true)
+                        : Mat(new Color(1.0f, 0.75f, 0.3f, 0.9f), true, null, true), out _);
+                    p.Filter = p.Node.GetComponent<MeshFilter>();
+                    break;
+                case EffectsRunner.Kind.MuzzleLight:
+                    p.Node = PointLight(parent, "MuzzleLight", new Color(1.0f, 0.75f, 0.4f), 4.0f, out p.Light);
+                    break;
+                case EffectsRunner.Kind.Fireball:
+                    GameObject ball = p.Node = MeshNode(parent, "Fireball", Ball(), Mat(new Color(1.0f, 0.7f, 0.3f, 0.7f)), out _);
+                    p.Tween = new EffectsRunner.Tween
+                    {
+                        Node = ball, Length = 0.25,
+                        Apply = t =>
+                        {
+                            ball.transform.localScale = Vector3.one * (1f + 6f * t);
+                            SetModulate(ball, new Color(1f, 1f, 1f, 1f - t));      // the alpha 0.7 x (1 - t)
+                        },
+                    };
+                    break;
+                case EffectsRunner.Kind.ExplosionLight:
+                    p.Node = PointLight(parent, "ExplosionLight", new Color(1.0f, 0.65f, 0.3f), 12.0f, out Light light);
+                    p.Light = light;
+                    p.Tween = new EffectsRunner.Tween
+                    {
+                        Node = p.Node, Length = 0.4,
+                        Apply = t => light.intensity = 6.0f * (1f - t),
+                    };
+                    break;
+            }
+            p.At = p.Node.transform;
+            p.Rest = () => parent.PutBy(kind, p);
+            if (p.Tween != null)
+                p.Tween.Done = p.Rest;
+            return p;
+        }
+
         // ------------------------------------------------------------------ the effects
 
         /// tracer(): a thin yellow box from the muzzle toward the hit, 45 ms. Godot's maths kept: the box looks along
@@ -320,15 +412,11 @@ namespace WolfArena.Game
             Vector3 up = Mathf.Abs(dir.y) < 0.98f ? Vector3.up : Vector3.right;
             GodotBasis look = GodotBasis.LookingAt(dir, up);
             Vector3 origin = Vector3.LerpUnclamped(gf, gt, 0.55f);
-            var node = new GameObject("Tracer") { layer = Layers.World };
-            node.transform.SetParent(parent.transform, false);
-            node.transform.localPosition = GodotVec.ToUnity(origin);
-            node.transform.localScale = new Vector3(1f, 1f, dist * 0.85f);      // diag(1, 1, k): the same in both spaces
-            GameObject box = MeshNode(parent, "Box", Box(new Vector3(0.022f, 0.022f, 1.0f)),
-                Mat(new Color(1.0f, 0.82f, 0.42f, 0.85f)), out _);
-            box.transform.SetParent(node.transform, false);
-            box.transform.localRotation = look.ToUnity();
-            parent.FreeAfter(node, 0.045);
+            EffectsRunner.Piece node = parent.Take(EffectsRunner.Kind.Tracer);
+            node.At.localPosition = GodotVec.ToUnity(origin);
+            node.At.localScale = new Vector3(1f, 1f, dist * 0.85f);     // diag(1, 1, k): the same in both spaces
+            node.Box.localRotation = look.ToUnity();
+            parent.After(0.045, node.Rest);
         }
 
         /// muzzle_flash(): the flash sprite (a billboard quad, 0.36 m, 0.55 m for a shotgun), 50 ms, 8 cm out along
@@ -339,32 +427,30 @@ namespace WolfArena.Game
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            LoadTextures();
             float s = big ? 0.55f : 0.36f;
-            Material mat = MuzzleTex != null ? Mat(new Color(1f, 0.9f, 0.7f, 1f), true, MuzzleTex, true)
-                : Mat(new Color(1.0f, 0.75f, 0.3f, 0.9f), true, null, true);
-            GameObject mi = MeshNode(parent, "MuzzleFlash", Quad(new Vector2(s, s)), mat, out _);
-            mi.transform.localPosition = pos + dir * 0.08f;
+            EffectsRunner.Piece mi = parent.Take(EffectsRunner.Kind.Flash);
+            mi.Filter.sharedMesh = Quad(new Vector2(s, s));
+            mi.At.localPosition = pos + dir * 0.08f;
             // rotate_object_local(Vector3.FORWARD, randf() * TAU): a turn about Godot's -Z, Unity's +Z
-            mi.transform.localRotation = GodotBasis.FromAxisAngle(new Vector3(0f, 0f, -1f), Randf() * Mathf.PI * 2f).ToUnity();
-            parent.FreeAfter(mi, 0.05);
+            mi.At.localRotation = GodotBasis.FromAxisAngle(new Vector3(0f, 0f, -1f), Randf() * Mathf.PI * 2f).ToUnity();
+            parent.After(0.05, mi.Rest);
             if (LightsEnabled)
             {
-                GameObject l = PointLight(parent, "MuzzleLight", new Color(1.0f, 0.75f, 0.4f), big ? 2.2f : 1.4f, 4.0f);
-                l.transform.localPosition = pos;
-                parent.FreeAfter(l, 0.05);
+                EffectsRunner.Piece l = parent.Take(EffectsRunner.Kind.MuzzleLight);
+                l.Light.intensity = big ? 2.2f : 1.4f;
+                l.At.localPosition = pos;
+                parent.After(0.05, l.Rest);
             }
         }
 
-        /// An OmniLight3D: no shadows (shadow_enabled false), Godot's colour, energy and range.
-        static GameObject PointLight(EffectsRunner parent, string name, Color color, float energy, float range)
+        /// An OmniLight3D: no shadows (shadow_enabled false), Godot's colour and range (its energy: the effect's, each time).
+        static GameObject PointLight(EffectsRunner parent, string name, Color color, float range, out Light l)
         {
             var go = new GameObject(name) { layer = Layers.World };
             go.transform.SetParent(parent.transform, false);
-            Light l = go.AddComponent<Light>();
+            l = go.AddComponent<Light>();
             l.type = LightType.Point;
             l.color = color;
-            l.intensity = energy;
             l.range = range;
             l.shadows = LightShadows.None;
             l.renderMode = LightRenderMode.ForcePixel;
@@ -378,8 +464,12 @@ namespace WolfArena.Game
             float speed, float size, double life, float gravity = -9.0f)
         {
             int n = Math.Max((int)Math.Round(amount * ParticleShare, MidpointRounding.AwayFromZero), 2);
-            var b = new EffectBurst(parent.transform, GodotVec.ToGodot(pos), GodotVec.ToGodot(normal), Mat(color), n,
-                speed * 0.5f, speed, new Vector3(size, size, size * 3.0f), life, gravity, GodotVec.ToGodot(pos));
+            Vector3 at = GodotVec.ToGodot(pos), dir = GodotVec.ToGodot(normal), box = new Vector3(size, size, size * 3.0f);
+            EffectBurst b = parent.TakeBurst(n);
+            if (b != null)
+                b.Again(at, dir, Mat(color), n, speed * 0.5f, speed, box, life, gravity, at);
+            else
+                b = new EffectBurst(parent.transform, at, dir, Mat(color), n, speed * 0.5f, speed, box, life, gravity, at);
             AddBurst(parent, b);
             return b;
         }
@@ -398,7 +488,10 @@ namespace WolfArena.Game
             bool physics = InPhysics();
             b.Step(physics || !Application.isPlaying ? parent.ProcessDelta : Time.deltaTime, Randf);
             b.SkipTick = !physics;
-            parent.FreeAfter(b.Node, b.Lifetime + 0.2);
+            if (b.Rest != null)
+                parent.After(b.Lifetime + 0.2, b.Rest);
+            else
+                parent.FreeAfter(b.Node, b.Lifetime + 0.2);
         }
 
         /// impact(): sparks and dust off the surface, and a bullet hole in the scene's ring of MAX_HOLES.
@@ -456,14 +549,23 @@ namespace WolfArena.Game
             if (ctx == null || !ctx.gameObject.scene.IsValid() || !ctx.gameObject.scene.isLoaded)
                 return;
             long now = TicksMsec();
-            if (now - impactMs < IMPACT_GAP_MS)
+            if (now >= impactMs && now - impactMs < IMPACT_GAP_MS)     // (a clock behind the last impact is another one: a test's)
                 return;
             impactMs = now;
             if (Services.TryGet(out IAudio audio))
             {
                 Vector3 g = GodotVec.ToGodot(pos);
-                audio.PlayAt("impact_" + ImpactKind(col), new GVec3(g.x, g.y, g.z), -8.0, 0.92 + 0.16 * Randf(), 40.0);
+                audio.PlayAt(ImpactName(Scene(ctx), col), new GVec3(g.x, g.y, g.z), -8.0, 0.92 + 0.16 * Randf(), 40.0);
             }
+        }
+
+        // "impact_<kind>": asked for once a collider in its scene (a name, and its lower case, are new strings each time)
+        static string ImpactName(EffectsRunner parent, UnityEngine.Object col)
+        {
+            int id = col != null ? col.GetInstanceID() : 0;
+            if (!parent.ImpactNames.TryGetValue(id, out string name))
+                parent.ImpactNames[id] = name = "impact_" + ImpactKind(col);
+            return name;
         }
 
         // ------------------------------------------------------------------ the bullet holes
@@ -714,8 +816,8 @@ namespace WolfArena.Game
         /// ("modulate:a"). A splash on a sprite whose tween still runs (more than SPLASH_POOL splashes within
         /// SPLASH_LIFE: the pellets of a blast) first kills that tween (effects.gd hit_splash, cba9c5a and 16bbdca: "A
         /// reused splash's last tween may still run: killed, or the two fight over its scale and alpha and the old one's
-        /// end hides the new splash early"; its "splash_tween" meta is EffectsRunner.SplashTweens): the old one writes
-        /// nothing more and its hide() never runs. Goldens/World/fx_frames_*.json "splash".
+        /// end hides the new splash early"; its "splash_tween" meta is EffectsRunner.SplashTweens; EffectsRunner.Run): the
+        /// old one writes nothing more and its hide() never runs. Goldens/World/fx_frames_*.json "splash".
         public static void HitSplash(Component ctx, Vector3 pos, bool headshot = false)
         {
             EffectsRunner parent = Scene(ctx);
@@ -727,17 +829,12 @@ namespace WolfArena.Game
             parent.Splash.RemoveAll(s => s == null);
             GameObject sp;
             if (parent.Splash.Count < SPLASH_POOL)
-            {
-                sp = MeshNode(parent, "HitSplash", SplashQuad(), SplashMaterial(), out _);
-                parent.Splash.Add(sp);
-            }
+                sp = NewSplash(parent);
             else
             {
                 sp = parent.Splash[parent.SplashNext % parent.Splash.Count];
                 parent.SplashNext++;
             }
-            if (parent.SplashTweens.TryGetValue(sp, out EffectsRunner.Tween old))
-                old.Kill();
             sp.transform.localPosition = pos;
             // rotation.z = randf() * TAU (the billboard draws no roll)
             sp.transform.localRotation = Quaternion.AngleAxis(-Randf() * 360f, Vector3.forward);
@@ -745,25 +842,35 @@ namespace WolfArena.Game
             float k = headshot ? 1.25f : 1f;
             sp.transform.localScale = Vector3.one * (0.5f * k);
             SetModulate(sp, headshot ? new Color(1.0f, 0.12f, 0.08f, 0.95f) : new Color(0.92f, 0.1f, 0.08f, 0.9f));
-            float s0 = 0f, a0 = 0f, s1 = 1.15f * k;
-            parent.SplashTweens[sp] = parent.Add(new EffectsRunner.Tween
+            EffectsRunner.Tween grow = parent.SplashTweens[sp];
+            grow.To = 1.15f * k;
+            parent.Run(grow);
+        }
+
+        /// A sprite of the pool, off, and its tween (one, run again for every splash on it).
+        internal static GameObject NewSplash(EffectsRunner parent)
+        {
+            GameObject sp = MeshNode(parent, "HitSplash", SplashQuad(), SplashMaterial(), out _);
+            sp.SetActive(false);
+            float s0 = 0f, a0 = 0f;
+            var grow = new EffectsRunner.Tween { Node = sp, Length = SPLASH_LIFE };
+            grow.Start = () =>
             {
-                Node = sp, Length = SPLASH_LIFE,
-                Start = () =>
-                {
-                    s0 = sp.transform.localScale.x;
-                    a0 = Modulate(sp).a;
-                },
-                Apply = t =>
-                {
-                    // scale: TRANS_QUAD, EASE_OUT; alpha: linear (EASE_IN of TRANS_LINEAR), the colour as it is
-                    sp.transform.localScale = Vector3.one * (s0 + (s1 - s0) * (t * (2f - t)));
-                    Color c = Modulate(sp);
-                    c.a = a0 + (0f - a0) * t;
-                    SetModulate(sp, c);
-                },
-                Done = () => sp.SetActive(false),
-            });
+                s0 = sp.transform.localScale.x;
+                a0 = Modulate(sp).a;
+            };
+            grow.Apply = t =>
+            {
+                // scale: TRANS_QUAD, EASE_OUT; alpha: linear (EASE_IN of TRANS_LINEAR), the colour as it is
+                sp.transform.localScale = Vector3.one * (s0 + (grow.To - s0) * (t * (2f - t)));
+                Color c = Modulate(sp);
+                c.a = a0 + (0f - a0) * t;
+                SetModulate(sp, c);
+            };
+            grow.Done = () => sp.SetActive(false);
+            parent.Splash.Add(sp);
+            parent.SplashTweens[sp] = grow;
+            return sp;
         }
 
         static Mesh SplashQuad()
@@ -800,7 +907,7 @@ namespace WolfArena.Game
             if (block == null)
                 block = new MaterialPropertyBlock();
             mr.GetPropertyBlock(block);
-            block.SetVector("_Modulate", new Vector4(c.r, c.g, c.b, c.a));
+            block.SetVector(ModulateId, new Vector4(c.r, c.g, c.b, c.a));
             mr.SetPropertyBlock(block);
         }
 
@@ -813,7 +920,7 @@ namespace WolfArena.Game
             if (block == null)
                 block = new MaterialPropertyBlock();
             mr.GetPropertyBlock(block);
-            Vector4 v = block.GetVector("_Modulate");
+            Vector4 v = block.GetVector(ModulateId);
             return new Color(v.x, v.y, v.z, v.w);
         }
 
@@ -897,29 +1004,17 @@ namespace WolfArena.Game
             Burst(parent, pos, Vector3.up, new Color(1.0f, 0.6f, 0.15f, 1f), 40, 11.0f, 0.12f, 0.55, -4.0f);
             Burst(parent, pos, Vector3.up, new Color(1.0f, 0.85f, 0.4f, 1f), 20, 6.0f, 0.25f, 0.3, 0.0f);
             Burst(parent, pos + Vector3.up * 0.3f, Vector3.up, new Color(0.25f, 0.23f, 0.22f, 0.6f), 18, 2.5f, 0.6f, 1.6, 1.0f);
-            GameObject ball = MeshNode(parent, "Fireball", Ball(), Mat(new Color(1.0f, 0.7f, 0.3f, 0.7f)), out _);
-            ball.transform.localPosition = pos;
-            parent.Add(new EffectsRunner.Tween
-            {
-                Node = ball, Length = 0.25,
-                Apply = t =>
-                {
-                    ball.transform.localScale = Vector3.one * (1f + 6f * t);
-                    SetModulate(ball, new Color(1f, 1f, 1f, 1f - t));      // the alpha 0.7 x (1 - t)
-                },
-                Done = () => Free(ball),
-            });
+            EffectsRunner.Piece ball = parent.Take(EffectsRunner.Kind.Fireball);
+            ball.At.localPosition = pos;
+            ball.At.localScale = Vector3.one;
+            SetModulate(ball.Node, Color.white);
+            parent.Run(ball.Tween);
             if (LightsEnabled)
             {
-                GameObject l = PointLight(parent, "ExplosionLight", new Color(1.0f, 0.65f, 0.3f), 6.0f, 12.0f);
-                l.transform.localPosition = pos + Vector3.up;
-                Light light = l.GetComponent<Light>();
-                parent.Add(new EffectsRunner.Tween
-                {
-                    Node = l, Length = 0.4,
-                    Apply = t => light.intensity = 6.0f * (1f - t),
-                    Done = () => Free(l),
-                });
+                EffectsRunner.Piece l = parent.Take(EffectsRunner.Kind.ExplosionLight);
+                l.At.localPosition = pos + Vector3.up;
+                l.Light.intensity = 6.0f;
+                parent.Run(l.Tween);
             }
         }
 
@@ -950,13 +1045,18 @@ namespace WolfArena.Game
         /// warm_up(): every effect once far below the floor (0, -50, 0), shown to a 64 x 64 camera of its own for
         /// 0.6 s, so their shaders compile during the prep phase instead of stuttering on the first shot or explosion.
         /// They sit on the actors' layer (Layers.Actors), which the minimap's top-down render skips.
+        /// Before them the match's own nodes are made (EffectsRunner.Keep: the warm-up shows some of those) and what a bullet
+        /// sounds like on each collider of the scene is found (ImpactName).
         public static void WarmUp(Component ctx)
         {
             LoadTextures();
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            int first = parent.transform.childCount;
+            parent.Keep();
+            foreach (Collider c in UnityEngine.Object.FindObjectsByType<Collider>(FindObjectsSortMode.None))
+                if (c.gameObject.scene == parent.gameObject.scene)
+                    ImpactName(parent, c);
             Vector3 p = GodotVec.ToUnity(new Vector3(0f, -50f, 0f));
             Tracer(ctx, p, p + GodotVec.ToUnity(new Vector3(0f, 0f, -5f)));
             Vector3 forward = GodotVec.ToUnity(new Vector3(0f, 0f, -1f));
@@ -980,8 +1080,9 @@ namespace WolfArena.Game
                     parent.FreeAfter(wall, 0.6);
                 }
             }
-            for (int i = first; i < parent.transform.childCount; i++)
-                SetLayers(parent.transform.GetChild(i), Layers.Actors);
+            for (int i = 0; i < parent.transform.childCount; i++)
+                if (parent.transform.GetChild(i).gameObject.activeSelf)
+                    SetLayers(parent.transform.GetChild(i), Layers.Actors);
             var camGo = new GameObject("WarmUpCamera") { layer = Layers.Actors };
             camGo.transform.SetParent(parent.transform, false);
             Camera cam = camGo.AddComponent<Camera>();
@@ -1000,7 +1101,7 @@ namespace WolfArena.Game
         }
 
         /// _set_layers(): a node and everything under it on one layer.
-        static void SetLayers(Transform t, int layer)
+        internal static void SetLayers(Transform t, int layer)
         {
             t.gameObject.layer = layer;
             for (int i = 0; i < t.childCount; i++)
