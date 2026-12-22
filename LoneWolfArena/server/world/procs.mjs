@@ -5,6 +5,7 @@
 //                                            player's data goes through, and the system need the rest
 //   numbersOf({ procs, cores, compose })     the variables of many.yaml: how much of the machine the match
 //                                            server and the front may take then, never less than they had
+//   envOf({ commit, compose, procs, cores }) all that goes into world.env for it (cloudinit.mjs)
 //   merged(text, numbers, over)              the overlay (many.yaml) laid into the compose text itself, for
 //                                            the provider that takes one text only (vps.mjs)
 
@@ -46,6 +47,8 @@ export function numbersOf({ procs, cores, compose }) {
     FRONT_CPUS: most(Math.max(ownOf(compose, 'front', 'cpus'), 0.35 * procs)),
   };
 }
+
+export const envOf = ({ commit, compose, procs, cores }) => ({ OVER: 'many.yaml', BASE: commit, ...numbersOf({ procs, cores, compose }) });
 
 export function merged(text, numbers, over) {
   const lines = text.split('\n');

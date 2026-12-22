@@ -2,8 +2,9 @@
 // the files on the machine, the way through the front to what the match server says of its processes
 // (GET /state), and what the check makes of it. Without --procs everything is as it was, byte for byte.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,12 +13,13 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import * as azureTool from '../azure.mjs';
 import { wrongWays } from '../check.mjs';
-import { setupText, startUp } from '../cloudinit.mjs';
+import { LIMITS, STATE, setupText, startUp } from '../cloudinit.mjs';
 import * as linodeTool from '../linode.mjs';
-import { merged, numbersOf, rightFor, wrongN } from '../procs.mjs';
+import { clientOf } from '../machine.mjs';
+import { envOf, merged, numbersOf, rightFor, wrongN } from '../procs.mjs';
 import * as vpsTool from '../vps.mjs';
 import { APP, SUB, TENANT, WORD, azure } from './azure-provider.mjs';
-import { filesOf } from './folder.mjs';
+import { filesOf, folder, machineOf } from './folder.mjs';
 import { standIn } from './front.mjs';
 import { linode } from './linode-provider.mjs';
 import { provider } from './provider.mjs';
@@ -286,4 +288,188 @@ test('the same overlay in one text, for the provider that takes only one', () =>
   const n = numbersOf({ procs: 1, cores: 2, compose: text('compose.yaml') });
   assert.throws(() => merged('services:\n  match:\n    cpus: 1\n', n, text('many.yaml')), /no environment of its own lines for match/);
   assert.throws(() => merged('services:\n  match:\n    environment:\n      A: b\n', n, text('many.yaml')), /has no service front/);
+});
+
+// ------------------------------------------------------------ on the machine
+
+const REPO = 'https://github.com/an-owner/a-game.git';
+const [COMPOSE, MANY] = [text('compose.yaml'), text('many.yaml')];
+const started = (provider, procs, cores) => startUp({
+  provider, compose: COMPOSE, over: MANY,
+  vars: { ...(provider === 'azure' ? { HOST: 'machine.example.test' } : { GATE }), COMMIT, REPO, ...envOf({ commit: COMMIT, compose: COMPOSE, procs, cores }) },
+});
+
+test('the start-up text with the overlay: one file and its variables more, and compose is asked with both', () => {
+  for (const provider of ['azure', 'linode']) {
+    for (const cores of [2, 4, 8]) {
+      const whole = started(provider, rightFor(cores), cores);
+      assert.ok(Buffer.byteLength(whole) < LIMITS[provider] - 1024, `${provider}: ${Buffer.byteLength(whole)} bytes`);
+      const files = filesOf(whole);
+      assert.deepEqual(Object.keys(files).slice(0, 3), ['/opt/world/world.env', '/opt/world/compose.yaml', '/opt/world/over.yaml']);
+      assert.deepEqual([files['/opt/world/over.yaml'].mode, files['/opt/world/over.yaml'].content, files['/opt/world/compose.yaml'].content], ['0600', MANY, COMPOSE]);
+      const env = files['/opt/world/world.env'].content;
+      for (const [k, v] of Object.entries({ OVER: 'many.yaml', BASE: COMMIT, COMMIT, ...numbersOf({ procs: rightFor(cores), cores, compose: COMPOSE }) })) assert.equal(env.split(`\n${k}=${v}\n`).length, 2, `${k}=${v} in ${env}`);
+    }
+    // it really runs, in a folder
+    const m = machineOf(started(provider, 3, 4), { docker: true });
+    writeFileSync(join(m.root, 'answer'), 'ipv4.public: 192.0.2.17/24\n');
+    const r = m.run();
+    assert.equal(r.code, 0, r.said);
+    assert.equal(m.read(STATE), `done ${COMMIT}\n`);
+    const kit = `docker compose -p wolf-world --env-file world.env -f compose.yaml -f over.yaml${provider === 'azure' ? ' -f near.yaml' : ''}`;
+    assert.deepEqual(r.calls.filter((c) => /^docker compose (?!version)/.test(c)), [`${kit} pull -q --policy missing`, `${kit} up -d --remove-orphans`]);
+  }
+  // the two belong together, and no variable may be more than a value
+  const vars = { GATE, COMMIT, REPO };
+  assert.throws(() => startUp({ provider: 'linode', compose: COMPOSE, over: MANY, vars }), /the overlay and its variables go together/);
+  assert.throws(() => startUp({ provider: 'linode', compose: COMPOSE, vars: { ...vars, OVER: 'many.yaml' } }), /the overlay and its variables go together/);
+  const good = envOf({ commit: COMMIT, compose: COMPOSE, procs: 3, cores: 4 });
+  for (const [k, bad] of [
+    ['OVER', '../../etc/x'], ['OVER', 'compose.yaml'], ['BASE', 'main'], ['MATCH_PROCS', '0'], ['MATCH_PROCS', '33'], ['MATCH_PROCS', 'auto'], ['MATCH_PROCS', '3\nGATE=x'],
+    ['MATCH_CPUS', '3,5'], ['MATCH_CPUS', '$(id)'], ['MATCH_MEM', '1404'], ['MATCH_MEM', '1g; id'], ['MATCH_PIDS', '-1'], ['FRONT_CPUS', '1.05\nX=y'], ['MATCH_FULL_AT', '70'],
+  ]) assert.throws(() => startUp({ provider: 'linode', compose: COMPOSE, over: MANY, vars: { ...vars, ...good, [k]: bad } }), new RegExp(`^Error: ${k} has not the form`), `${k} ${bad}`);
+});
+
+test('Linode: the machine that follows its tag takes the overlay of the new commit too, or nothing', () => {
+  const repo = folder();
+  const git = (...a) => {
+    const r = spawnSync('git', ['-C', repo, '-c', 'user.name=a', '-c', 'user.email=a@example.test', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  git('init', '-q');
+  for (const [k, v] of [['uploadpack.allowAnySHA1InWant', 'true'], ['uploadpack.allowFilter', 'true']]) git('config', k, v);
+  const world = join(repo, 'LoneWolfArena/server/world');
+  mkdirSync(world, { recursive: true });
+  const commit = (files) => {
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(world, name), content);
+    git('add', '.');
+    git('commit', '-q', '-m', 'one');
+    return git('rev-parse', 'HEAD');
+  };
+  const old = commit({ 'compose.yaml': 'services: { old: {} }\n' });
+  const next = commit({ 'compose.yaml': 'services: { other: {} }\n', 'many.yaml': 'services: { more: {} }\n' });
+
+  const m = machineOf(started('linode', 3, 4), { docker: true });
+  const env = m.read('/opt/world/world.env').replace(/^REPO=.*$/m, `REPO=file://${repo}`);
+  writeFileSync(join(m.root, 'opt/world/world.env'), env);
+  const follow = (commitOf) => {
+    writeFileSync(join(m.root, 'answer'), JSON.stringify({ id: 1, tags: [`commit-${commitOf}`] }));
+    return m.run('/opt/world/follow.sh', { HOME: m.root });
+  };
+  // a commit from before the overlay: the world that runs stays as it is
+  const no = follow(old);
+  assert.notEqual(no.code, 0);
+  assert.ok(!no.calls.some((c) => c.startsWith('systemctl')));
+  assert.deepEqual([m.read('/opt/world/world.env'), m.read('/opt/world/compose.yaml'), m.read('/opt/world/over.yaml')], [env, COMPOSE, MANY]);
+  const yes = follow(next);
+  assert.equal(yes.code, 0, yes.said);
+  assert.equal(m.read('/opt/world/world.env'), env.replaceAll(COMMIT, next));
+  assert.equal(env.split(COMMIT).length, 3, '(COMMIT and BASE)');
+  assert.deepEqual([m.read('/opt/world/compose.yaml'), m.read('/opt/world/over.yaml')], ['services: { other: {} }\n', 'services: { more: {} }\n']);
+  assert.deepEqual([m.mode('/opt/world/world.env'), m.mode('/opt/world/over.yaml')], ['600', '600']);
+  assert.ok(yes.calls.includes('systemctl restart --no-block world.service'));
+});
+
+// ------------------------------------------------------------ the tools with --procs
+
+const FILES = { 'compose.yaml': COMPOSE, 'many.yaml': MANY };
+const envIn = (content) => Object.fromEntries(content.trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+
+test('Linode: --cores is a machine with more cores that uses them, and only that run may make one', async (t) => {
+  const d = await TOOLS.linode(t, FILES);
+  const plan = await d.tool('plan', 'main', '--cores', '4');
+  assert.equal(plan.code, 0, plan.text);
+  assert.match(plan.text, /PRICE {7}0\.129 dollars an hour, at most 86 a month, [^\n]* 18 % GST[^\n]* 14\.18 rupees an hour, at most 9,454 a month/);
+  assert.match(plan.text, /PROCESSES {3}3 hold the rooms, on 4 cores: the match server may take 3\.5 of them and 1404 MB, the front 1\.05\n/);
+  assert.match(plan.text, /g7-dedicated-8-4 in in-bom-2/);
+  assert.match((await d.tool('plan', 'main', '--cores', '8')).text, /PRICE {7}0\.26 dollars an hour, at most 173 a month[^]*PROCESSES {3}6 hold the rooms, on 8 cores/);
+  assert.deepEqual([d.changes(), plan.kept], [[], null]);
+
+  const up = await d.tool('up', 'main', '--cores', '4', '--go');
+  assert.equal(up.code, 0, up.text);
+  const body = d.calls.findLast((c) => c.path === '/linode/instances' && c.method === 'POST').body;
+  assert.equal(body.type, 'g7-dedicated-8-4');
+  const files = filesOf(Buffer.from(body.metadata.user_data, 'base64').toString());
+  assert.equal(files['/opt/world/over.yaml'].content, MANY);
+  assert.deepEqual(envIn(files['/opt/world/world.env'].content), {
+    GATE: up.kept.gate, COMMIT, REPO, OVER: 'many.yaml', BASE: COMMIT, MATCH_PROCS: '3', MATCH_CPUS: '3.5', MATCH_MEM: '1404m', MATCH_PIDS: '172', FRONT_CPUS: '1.05',
+  });
+  assert.deepEqual([up.kept.procs, up.kept.base, d.asked.at(-1).procs], [3, COMMIT, 3]);
+
+  // the next commit goes by the tag, as ever, and the machine keeps its processes
+  d.calls.length = 0;
+  const next = await d.tool('update', 'next', '--go');
+  assert.equal(next.code, 0, next.text);
+  assert.deepEqual(d.changes(), ['PUT /linode/instances/N']);
+  assert.deepEqual([next.kept.procs, next.kept.base, next.kept.commit, d.asked.at(-1).procs], [3, NEXT, NEXT, 3]);
+  assert.equal((await d.tool('health')).code, 0);
+  assert.equal(d.asked.at(-1).procs, 3);
+  // another number stands in the machine's first text, so it wants a new disk
+  d.calls.length = 0;
+  const no = await d.tool('update', 'main', '--procs', '2', '--go');
+  assert.equal(no.code, 2);
+  assert.match(no.text, /^--procs 2 [^\n]*with --fresh/m);
+  assert.deepEqual(d.changes(), []);
+  assert.equal((await d.tool('update', 'main', '--procs', '3')).code, 0, 'the number it has is no other one');
+  const fresh = await d.tool('update', 'main', '--procs', '2', '--fresh', '--go');
+  assert.equal(fresh.code, 0, fresh.text);
+  assert.deepEqual(d.changes(), ['PUT /linode/instances/N', 'POST /linode/instances/N/rebuild']);
+  assert.match(filesOf(Buffer.from(d.machines[0].at.text, 'base64').toString())['/opt/world/world.env'].content, /^MATCH_PROCS=2\nMATCH_CPUS=2\.5\n/m);
+  assert.deepEqual([fresh.kept.procs, d.asked.at(-1).procs], [2, 2]);
+  // a machine keeps its size
+  assert.match((await d.tool('up', 'main', '--cores', '8', '--go')).text, /STOPPED {5}the machine has 4 cores, [^\n]*down --go/);
+  assert.equal((await d.tool('up', 'main', '--cores', '4')).code, 0);
+});
+
+test('Linode: --procs on the usual machine, and what makes no sense is said before anything is sent', async (t) => {
+  const d = await TOOLS.linode(t, FILES);
+  for (const [argv, why] of [
+    [['--procs', '3'], /^--procs 3 is too much for a machine with 2 cores: 1 is right for it/m], [['--procs', '0'], /^--procs needs a whole number from 1 to 32/m], [['--procs', 'all'], /^--procs needs a whole number/m],
+    [['--cores', '3'], /^--cores is 4 or 8/m], [['--cores', '16'], /^--cores is 4 or 8/m], [['--cores', '4', '--cheap'], /^--cheap and --cores/m], [['--cores', '4', '--procs', '5'], /too much for a machine with 4 cores: 3 is right/],
+  ]) {
+    const r = await d.tool('up', 'main', '--go', ...argv);
+    assert.equal(r.code, 2, `${argv}: ${r.text}`);
+    assert.match(r.text, why);
+  }
+  assert.deepEqual(d.changes(), []);
+  const up = await d.tool('up', 'main', '--procs', '1', '--go');
+  assert.equal(up.code, 0, up.text);
+  assert.equal(d.machines[0].type, 'g7-dedicated-4-2');
+  assert.deepEqual([up.kept.procs, d.asked.at(-1).procs], [1, 1]);
+  // after down, a machine that is made without the word is today's again
+  await d.tool('down', '--go');
+  const plain2 = await d.tool('up', 'main', '--go');
+  assert.equal(plain2.code, 0, plain2.text);
+  assert.deepEqual([plain2.kept.procs, plain2.kept.base, d.asked.at(-1).procs], [undefined, undefined, undefined]);
+  assert.doesNotMatch(Buffer.from(d.machines[0].at.text, 'base64').toString(), /OVER|over\.yaml/);
+  assert.match((await d.tool('update', 'next', '--procs', '1')).text, /--procs 1 [^\n]*with --fresh/);
+});
+
+test('a commit without the overlay is refused before anything is sent', async (t) => {
+  const files = { 'compose.yaml': COMPOSE };
+  for (const [name, argv] of [['linode', ['--cores', '4']]]) {
+    const d = await TOOLS[name](t, files);
+    const r = await d.tool('up', 'main', ...argv, '--go');
+    assert.equal(r.code, 1, r.text);
+    assert.match(r.text, /STOPPED {5}that commit has no world\/many\.yaml/);
+    assert.deepEqual(d.changes?.() ?? sent(d), []);
+  }
+});
+
+test('the list of calls: the bigger sizes only in a run that was asked for one', async () => {
+  const good = {
+    label: 'world-machine', region: 'in-bom-2', type: 'g7-dedicated-8-4', tags: ['world-linode', `commit-${COMMIT}`], backups_enabled: false, image: 'linode/ubuntu24.04', booted: true,
+    authorized_keys: ['ssh-rsa AAAA'], metadata: { user_data: 'A'.repeat(200) }, interface_generation: 'legacy_config', firewall_id: 8,
+  };
+  const send = (more) => clientOf({ api: 'http://127.0.0.1:9', calls: linodeTool.callsOf({ wall: 8, ...more }), headers: async () => {
+    throw new Error('it leaves');
+  }, sleep: async () => {} });
+  const { MORE_TYPES } = linodeTool;
+  assert.deepEqual(MORE_TYPES, { 4: 'g7-dedicated-8-4', 8: 'g7-dedicated-16-8' });
+  await assert.rejects(send()('POST', '/linode/instances', good), /refused here, nothing was sent/);
+  await assert.rejects(send()('GET', '/linode/types/g7-dedicated-8-4'), /refused here/);
+  await assert.rejects(send({ more: { type: MORE_TYPES[4] } })('POST', '/linode/instances', good), /no answer \(Error\)/, 'let through');
+  for (const type of ['g7-dedicated-16-8', 'g7-dedicated-4-2', 'g6-dedicated-56']) await assert.rejects(send({ more: { type: MORE_TYPES[4] } })('POST', '/linode/instances', { ...good, type }), /refused here/, type);
+  await assert.rejects(send({ more: { type: MORE_TYPES[4] } })('GET', '/linode/types/g7-dedicated-16-8'), /refused here/);
 });

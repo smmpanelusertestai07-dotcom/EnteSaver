@@ -14,6 +14,10 @@
 //
 //   --go             without it nothing that changes anything is sent: it is only printed
 //   --cheap          g6-standard-2 (cores shared with others) in the place of g7-dedicated-4-2
+//   --cores 4 | 8    with up: a machine with so many cores in the place of 2, and a match server that uses
+//                    them (it costs twice and four times as much: plan says the price)
+//   --procs N        how many processes hold the rooms. --cores sets it by itself (three quarters of the
+//                    cores); by hand for another number, on a machine that is there only with --fresh
 //   --fresh          with up or update: the machine's disk made new, with that commit on it for sure; the
 //                    test accounts are gone then, and so is the certificate (Let's Encrypt gives five a week)
 //   --mail <address> an e-mail address for the front, so that Caddy may ask a second authority by itself
@@ -21,8 +25,9 @@
 //
 // The token: LINODE_TOKEN, or a dummy where a proxy puts the real one in. It wants the rights Linodes and
 // Firewalls (read and write) and Events (read), and no other. A token of Linode reaches the whole account,
-// so what this tool may do is only in the list below (callsOf): one machine of two sizes in Mumbai, one
-// firewall, and nothing of what it did not make itself. Anything else is refused here, before it leaves.
+// so what this tool may do is only in the list below (callsOf): one machine of two sizes in Mumbai (of a
+// bigger one only in a run with --cores), one firewall, and nothing of what it did not make itself. Anything
+// else is refused here, before it leaves.
 //
 // WHAT CAN NOT BE DONE HERE, because Linode has no way to run anything on a machine but SSH, which stays
 // shut: no logs, and no look from inside. What there is instead:
@@ -34,12 +39,15 @@
 //            When the file is lost, up <commit> --fresh --go makes a new one
 import { randomBytes } from 'node:crypto';
 import { envFile, startUp } from './cloudinit.mjs';
-import { MINUTE, Stop, Usage, answered, checkOutside, clientOf, commitOf, desk, filesOf, gitOf, keyOfNobody, readWorld, saveWorld, started, wordsOf } from './machine.mjs';
+import { MINUTE, Stop, Usage, answered, checkOutside, clientOf, commitOf, countOf, desk, filesOf, gitOf, keyOfNobody, manyOf, readWorld, saveWorld, started, wordsOf } from './machine.mjs';
+import { rightFor } from './procs.mjs';
 import { newGate, repoOf } from './vps.mjs';
 
 const API = 'https://api.linode.com/v4';
 export const REGION = 'in-bom-2';                   // Mumbai 2
 export const TYPES = ['g7-dedicated-4-2', 'g6-standard-2'];
+/** The same machine with more cores (--cores). */
+export const MORE_TYPES = { 4: 'g7-dedicated-8-4', 8: 'g7-dedicated-16-8' };
 const IMAGE = 'linode/ubuntu24.04';
 const TAG = 'world-linode';
 const [MACHINE, WALL] = ['world-machine', 'world-firewall'];
@@ -63,13 +71,17 @@ const WORD = /^[A-Za-z0-9_-]{43}$/;
 const cardOf = { linode: (wall) => ({ interface_generation: 'linode', interfaces: [{ firewall_id: wall, default_route: { ipv4: true }, public: {} }] }), legacy_config: (wall) => ({ interface_generation: 'legacy_config', firewall_id: wall }) };
 const machineOf = ({ kind, wall, type, tag, key, text }) => ({ label: MACHINE, region: REGION, type, tags: [TAG, tag], backups_enabled: false, ...diskOf({ key, text }), ...cardOf[kind](wall) });
 
-/** The calls this tool may make; id and wall: those of its own machine and firewall, once they are known. */
-export function callsOf({ id = null, wall = null } = {}) {
-  const type = (t) => TYPES.includes(t);
+/**
+ * The calls this tool may make; id and wall: those of its own machine and firewall, once they are known.
+ * more: { type }, one of MORE_TYPES, in a run that was asked for it with --cores, and then no other size.
+ */
+export function callsOf({ id = null, wall = null, more = null } = {}) {
+  const types = more ? [more.type] : TYPES;
+  const type = (t) => types.includes(t);
   const calls = [
     ['GET', /^\/linode\/instances\?page_size=100$/],
     ['GET', /^\/networking\/firewalls\?page_size=100$/],
-    ['GET', /^\/linode\/types\/(?:g7-dedicated-4-2|g6-standard-2)$/],
+    ['GET', new RegExp(`^/linode/types/(?:${types.join('|')})$`)],
     ['GET', new RegExp(`^/regions/${REGION}/availability$`)],
     ['GET', /^\/account\/events\?page_size=25$/],
     ['POST', /^\/networking\/firewalls$/, { label: WALL, tags: [TAG], rules: RULES }],
@@ -103,6 +115,10 @@ export function wrongOf(status, answer) {
 }
 
 // ------------------------------------------------------------ the tool
+
+// a price in dollars as a card in India pays it: 18 % GST comes on top; the bank's rate of the day decides
+const RUPEES = 93.16;
+const inRupees = (dollars, digits = 0) => (dollars * 1.18 * RUPEES).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 const answers = async (host) => {
   try {
@@ -140,6 +156,7 @@ export async function run(argv, {
   const change = (method, path, body, lines) => d.change(send, method, path, body, lines);
   let o = { words: [] };
   let world = {};
+  const more = () => (o.cores ? { type: MORE_TYPES[o.cores] } : null);
 
   // ---- what is there
   const mine = (x) => (x.tags ?? []).includes(TAG);
@@ -160,7 +177,7 @@ export async function run(argv, {
   const know = (m, w) => {
     for (const x of [m, w]) if (x && !Number.isSafeInteger(x.id)) throw new Stop('Linode\'s answer has no number for it');
     if (m) hide(m.id, '<machine>');
-    calls.splice(0, calls.length, ...callsOf({ id: m?.id, wall: w?.id }));
+    calls.splice(0, calls.length, ...callsOf({ id: m?.id, wall: w?.id, more: more() }));
   };
   const needed = async () => {
     const x = await begin();
@@ -168,6 +185,17 @@ export async function run(argv, {
     return x;
   };
   const about = (m) => `${m.type}, ${m.region}, ${m.status}`;
+  const coresOf = (m) => m.specs?.vcpus ?? Number(Object.keys(MORE_TYPES).find((n) => MORE_TYPES[n] === m.type) ?? 2);
+  // the commit as a machine takes it: with several processes when this run says so, or when it was made with them
+  const laid = (what, m) => {
+    const cores = m ? coresOf(m) : o.cores ?? 2;
+    if (o.cores && o.cores !== cores) throw new Stop(`the machine has ${cores} cores, and a machine keeps its size: down --go, and up with --cores ${o.cores}, make another one, with another address`);
+    if (m && !o.fresh && o.procs && o.procs !== world.procs) throw new Usage(`--procs ${o.procs} works for a new disk only: with --fresh (its test accounts are gone then)`);
+    const procs = o.procs ?? (m ? world.procs : o.cores && rightFor(cores));
+    if (!procs && cores > 2) tell(`NOTE        the match server uses one of the ${cores} cores of this machine: --procs ${rightFor(cores)} --fresh makes it use them`);
+    return manyOf(git, what, { procs, cores });
+  };
+  const kept = (what) => ({ commit: what.commit, ...(what.procs ? { procs: what.procs, base: what.commit } : {}) });
   const hostOf = (m) => {
     const ip = (m.ipv4 ?? []).find((a) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(a) && !/^(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\./.test(a));
     if (!ip) throw new Stop('the machine has no public address yet: again in a minute');
@@ -204,8 +232,8 @@ export async function run(argv, {
   };
 
   // ---- the machine
-  const textOf = ({ commit, compose }, gate) => Buffer.from(startUp({
-    provider: 'linode', compose, vars: { GATE: gate, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])), ...(o.mail ? { MAIL: o.mail } : {}) },
+  const textOf = ({ commit, compose, over, vars }, gate) => Buffer.from(startUp({
+    provider: 'linode', compose, over, vars: { GATE: gate, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])), ...(o.mail ? { MAIL: o.mail } : {}), ...vars },
   })).toString('base64');
   const NOBODY = 'the machine\'s only key is of nobody: its private half is thrown away at once; no password is set';
   const running = async (id, what) => {
@@ -214,15 +242,16 @@ export async function run(argv, {
     return m;
   };
   const create = async (what, wall) => {
-    const type = TYPES[o.cheap ? 1 : 0];
+    const type = more()?.type ?? TYPES[o.cheap ? 1 : 0];
     const free = (await get(`/regions/${REGION}/availability`)) ?? [];
-    if ((free.data ?? free).some((x) => x.plan === type && x.available === false)) throw new Stop(`Mumbai has no free ${type} at the moment: again later${o.cheap ? '' : ', or --cheap'}`);
+    if ((free.data ?? free).some((x) => x.plan === type && x.available === false)) throw new Stop(`Mumbai has no free ${type} at the moment: again later${o.cheap ? '' : o.cores ? ', or without --cores' : ', or --cheap'}`);
     const { price, region_prices: other = [] } = await get(`/linode/types/${type}`);
     const cost = other.find((r) => r.id === REGION) ?? price;
-    tell(`PRICE       ${cost.hourly} dollars an hour, at most ${cost.monthly} a month, and the same while it is switched off; tax comes on top`);
+    tell(`PRICE       ${cost.hourly} dollars an hour, at most ${cost.monthly} a month, and the same while it is switched off. With 18 % GST about ${inRupees(cost.hourly, 2)} rupees an hour, at most ${inRupees(cost.monthly)} a month (a dollar taken as ${RUPEES})`);
+    if (what.line) tell(what.line);
     const gate = newGate();
     d.secret(gate, '<gate>');
-    if (d.go) keep({ gate, commit: what.commit });    // (before anything is sent: a gate in use is never lost)
+    if (d.go) keep({ gate, ...kept(what) });          // (before anything is sent: a gate in use is never lost)
     let made = null;
     for (const kind of Object.keys(cardOf)) {
       try {
@@ -238,7 +267,7 @@ export async function run(argv, {
     const m = await running(made.body.id, 'the machine\'s first start');
     tell(`OK          the machine: ${about(m)}`);
     const host = hostOf(m);
-    keep({ host, gate, url: `https://${host}/${gate}`, commit: what.commit });
+    keep({ host, gate, url: `https://${host}/${gate}`, ...kept(what) });
     return m;
   };
   const settled = async () => {
@@ -248,7 +277,7 @@ export async function run(argv, {
       throw e instanceof Stop ? new Stop(`${e.message}${back}`) : e;
     });
     tell('it answers. Its check, from here:');
-    if (!await outside(filesOf(o).url, { env, say: tell })) throw new Stop(`the world is not good: see above. Again in a minute with health; update <commit> --fresh --go makes its disk new${back}`);
+    if (!await outside(filesOf(o).url, { env, say: tell, procs: world.procs })) throw new Stop(`the world is not good: see above. Again in a minute with health; update <commit> --fresh --go makes its disk new${back}`);
     keep({ ...world, good: world.commit });
     tell(`THE WORLD IS UP. Its address is in ${o.file ?? 'world.json and world.url in the folder .lonewolf of your home folder'}`);
     return true;
@@ -257,7 +286,8 @@ export async function run(argv, {
     const gate = world.gate ?? newGate();
     d.secret(gate, '<gate>');
     const host = hostOf(m);
-    if (d.go) keep({ host, gate, url: `https://${host}/${gate}`, commit: what.commit });
+    if (d.go) keep({ host, gate, url: `https://${host}/${gate}`, ...kept(what) });
+    if (what.line) tell(what.line);
     await change('PUT', `/linode/instances/${m.id}`, { tags: [TAG, `commit-${what.commit}`] }, [`its tag: commit ${what.commit.slice(0, 12)}`]);
     const word = randomBytes(32).toString('base64url');
     hide(word, '<password>', true);
@@ -279,7 +309,7 @@ export async function run(argv, {
     if (o.mail) throw new Usage('--mail works for a new disk only: with --fresh');
     const r = await change('PUT', `/linode/instances/${m.id}`, { tags: [TAG, `commit-${what.commit}`] }, [`its tag: commit ${what.commit.slice(0, 12)} in the place of ${wanted(m).slice(0, 12)}; it looks at its tags every minute`]);
     if (!r) return null;
-    keep({ ...world, commit: what.commit });
+    keep({ ...world, ...kept(what) });
     try {
       await until('gone', 8 * MINUTE, async () => !await there(world.host) && !await there(world.host), 1000);
     } catch (e) {
@@ -301,22 +331,24 @@ export async function run(argv, {
       const x = await begin();
       if (x.others) throw new Stop('this account has another machine, which this tool did not make. It works only in an account where its own is the only one');
       if (x.machine) tell(about(x.machine));
+      const it = laid(what, x.machine);
       const wall = await firewall(x);
-      if (x.machine) await refresh(x.machine, what);
-      else if (await create(what, wall)) await settled();
+      if (x.machine) await refresh(x.machine, it);
+      else if (await create(it, wall)) await settled();
       if (!d.go) tell('nothing was sent that changes anything (--go sends it)');
     },
     update: async () => {
       const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed });
       const { machine } = await needed();
       tell(about(machine));
-      await refresh(machine, what);
+      await refresh(machine, laid(what, machine));
       if (!d.go) tell('nothing was sent that changes anything (--go sends it)');
     },
     status: async () => {
       const { machine: m, wall } = await needed();
       tell(about(m));
       tell(`   told: commit ${wanted(m).slice(0, 12) || '(none)'}; made ${m.created} UTC`);
+      if (world.procs) tell(`   its match server: ${world.procs} process${world.procs === 1 ? '' : 'es'} for the rooms`);
       tell(`   the firewall ${wall && same(wall.rules) ? 'is as it should be' : 'is NOT as it should be: the command firewall'}`);
       const events = (await get('/account/events?page_size=25').catch(() => null))?.data ?? [];
       for (const e of events.filter((v) => v.entity?.id === m.id).slice(0, 5)) tell(`   ${e.created} UTC  ${e.action} ${e.status}`);
@@ -331,7 +363,7 @@ export async function run(argv, {
     health: async () => {
       await needed();
       if (!world.gate || !world.host) throw lost();
-      const from = await outside(filesOf(o).url, { env, say: tell, look: true });
+      const from = await outside(filesOf(o).url, { env, say: tell, look: true, procs: world.procs });
       tell(from ? 'OK          it answers from outside' : 'NOT GOOD    it does not answer from outside');
       return from;
     },
@@ -363,11 +395,15 @@ export async function run(argv, {
   };
 
   return answered('linode.mjs', commands, d, say, async () => {
-    o = wordsOf(argv, ['go', 'show', 'cheap', 'fresh', 'unpushed'], ['mail', 'file', 'repo']);
+    o = wordsOf(argv, ['go', 'show', 'cheap', 'fresh', 'unpushed'], ['mail', 'file', 'repo', 'procs', 'cores']);
     d.go = o.go;
     d.show = o.show;
     if (!Object.hasOwn(commands, o.command ?? '')) throw new Usage(o.command ? `what is ${o.command}?` : 'what shall it do?');
     if (o.repo !== undefined && !/^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9_./-]+$/.test(o.repo)) throw new Usage('--repo needs an https address without a name or a key in it');
+    countOf(o);
+    if (o.cores !== undefined && !Object.hasOwn(MORE_TYPES, o.cores)) throw new Usage('--cores is 4 or 8; without it the machine has 2');
+    if (o.cores !== undefined && o.cheap) throw new Usage('--cheap and --cores are two different machines: one of them');
+    if (o.cores !== undefined) o.cores = Number(o.cores);
     hide(o.mail, '<mail>', true);
     if (o.mail !== undefined) {
       try {

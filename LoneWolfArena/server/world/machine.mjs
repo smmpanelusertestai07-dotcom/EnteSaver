@@ -11,6 +11,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'n
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { envOf, rightFor, wrongN } from './procs.mjs';
 import { Stop } from './vps.mjs';
 
 export { Stop };
@@ -186,12 +187,38 @@ export function commitOf(git, word, tell, { go = false, unpushed = false } = {})
   return { commit, compose };
 }
 
+/**
+ * The same commit for a machine whose match server runs in several processes (--procs N; procs.mjs): with
+ * the overlay as that commit has it, the variables that go with it, and a line that says so. Without an N it
+ * is left as it is.
+ */
+export function manyOf(git, what, { procs, cores }) {
+  if (!procs) return what;
+  const no = wrongN(procs, cores);
+  if (no) throw new Usage(no);
+  const over = git(['show', `${what.commit}:LoneWolfArena/server/world/many.yaml`]);
+  if (!over) throw new Stop('that commit has no world/many.yaml: its match server can run in one process only. A newer commit, or a machine without --procs');
+  const vars = envOf({ ...what, procs, cores });
+  const line = `PROCESSES   ${procs} hold${procs === 1 ? 's' : ''} the rooms, on ${cores} core${cores === 1 ? '' : 's'}: the match server may take ${vars.MATCH_CPUS} of them and ${parseInt(vars.MATCH_MEM, 10)} MB, the front ${vars.FRONT_CPUS}`;
+  return { ...what, procs, over, vars, line: procs > rightFor(cores) ? `${line}\nNOTE        the front and the system need the last quarter of the cores: ${rightFor(cores)} is right for ${cores}` : line };
+}
+
+/** The value of --procs as a number; what is none is said at once. */
+export function countOf(o) {
+  if (o.procs === undefined) return;
+  o.procs = Number(o.procs || NaN);
+  if (wrongN(o.procs, 32)) throw new Usage(wrongN(o.procs, 32));
+}
+
 export function filesOf(o) {
   const json = o.file ?? join(homedir(), '.lonewolf', 'world.json');
   return { json, url: json.replace(/(\.json)?$/, '.url') };
 }
 
-/** What is kept here about the world: { provider, host, gate, url, commit } (and good: the last commit that was well), or {}. */
+/**
+ * What is kept here about the world: { provider, host, gate, url, commit } (and good: the last commit that was
+ * well; with --procs N also procs and base, the commit its lasting parts were started on), or {}.
+ */
 export function readWorld(o) {
   let text = '';
   try {

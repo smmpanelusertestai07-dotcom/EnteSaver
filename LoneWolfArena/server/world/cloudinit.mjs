@@ -2,7 +2,7 @@
 // provider's Ubuntu 24.04 has on board, runs at the first boot. A machine that is made with it needs no
 // hand and no SSH: it installs Docker, keeps itself up to date at night and starts the world.
 //
-//   startUp({ provider: 'azure' | 'linode', compose, vars })    the text; azure.mjs and linode.mjs send it
+//   startUp({ provider: 'azure' | 'linode', compose, over, vars })    the text; azure.mjs and linode.mjs send it
 //
 // vars: COMMIT and REPO always; HOST, the machine's name (Linode: the machine finds it by itself); MAIL,
 // an e-mail address, only when the front shall have a second certificate authority (Caddy asks ZeroSSL,
@@ -10,8 +10,13 @@
 // nobody. Azure's own page says to put no secret into its text, so there the machine makes its gate, and
 // azure.mjs asks for it later, sealed.
 //
-// What the machine keeps is in one folder (HOME), for root only: compose.yaml and world.env (the
-// variables) and setup.sh, which runs at every start and again after an update and leaves alone what is
+// over: an overlay for the compose text (many.yaml, when the machine shall use all its cores), and with it
+// the variables OVER (its name), BASE and the overlay's own (envOf in procs.mjs). Without it nothing of
+// that is in the text. BASE is the commit the machine's lasting parts were started on; nothing reads it yet,
+// and here it always goes along with COMMIT.
+//
+// What the machine keeps is in one folder (HOME), for root only: compose.yaml (and over.yaml) and world.env
+// (the variables) and setup.sh, which runs at every start and again after an update and leaves alone what is
 // as it should be. The file STATE, one line, says where setup.sh is: "3 Docker ...", "done <commit>" or
 // "FAILED at: 3 Docker ..." (systemd then tries again after half a minute). It is gone after a restart,
 // so an old "done" is never taken for a new one. At Azure there is sent.sh beside it, which stops the world
@@ -41,6 +46,13 @@ const FORM = {
   COMMIT: /^[0-9a-f]{40}$/,
   REPO: /^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9_./-]+$/,
   MAIL: /^[A-Za-z0-9][A-Za-z0-9._+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/,
+  OVER: /^many\.yaml$/,
+  BASE: /^[0-9a-f]{40}$/,
+  MATCH_PROCS: /^(?:[1-9]|[12]\d|3[0-2])$/,
+  MATCH_CPUS: /^\d{1,2}(?:\.\d{1,2})?$/,
+  MATCH_MEM: /^\d{3,5}m$/,
+  MATCH_PIDS: /^\d{2,4}$/,
+  FRONT_CPUS: /^\d{1,2}(?:\.\d{1,2})?$/,
 };
 
 /** The variables as compose's file for them, each looked at: this file is read by a shell that is root. */
@@ -75,9 +87,9 @@ if [ -e stopped ]; then
   exit 0
 fi`;
 
-/** setup.sh for one provider, whole. */
-export const setupText = (provider) => setup(provider === 'linode');
-const setup = (linode) => `#!/bin/bash
+/** setup.sh for one provider, whole; over: with an overlay. */
+export const setupText = (provider, over = false) => setup(provider === 'linode', over);
+const setup = (linode, over) => `#!/bin/bash
 # THE MACHINE of a test world (made by world/cloudinit.mjs). Safe to run again at any time.
 set -euo pipefail
 umask 022
@@ -183,7 +195,7 @@ if ! grep -q '^GATE=' world.env; then
 fi${linode ? OWN_NAME : NEAR + STILL}
 
 step '7 the images'
-world() { docker compose -p wolf-world --env-file world.env -f compose.yaml${linode ? '' : ' -f near.yaml'} "$@"; }
+world() { docker compose -p wolf-world --env-file world.env -f compose.yaml${over ? ' -f over.yaml' : ''}${linode ? '' : ' -f near.yaml'} "$@"; }
 world pull -q --policy missing
 step '8 the world'
 world up -d --remove-orphans
@@ -205,7 +217,7 @@ RestartSec=30
 WantedBy=multi-user.target
 `;
 
-const FOLLOW = `#!/bin/bash
+const follow = (over) => `#!/bin/bash
 # The way to another commit where a provider has no way to run a command on a machine: the machine reads
 # its own tags (only the account's owner sets them) and takes the one commit-<40 characters> it finds there.
 # git compares what it gets with that hash, so nobody on the way can put in anything else.
@@ -222,7 +234,9 @@ git -C next fetch -q --depth 1 --filter=blob:none origin "$want"
 [ "$(git -C next rev-parse FETCH_HEAD)" = "$want" ]
 git -C next show FETCH_HEAD:LoneWolfArena/server/world/compose.yaml >compose.new
 umask 077
-sed "s/^COMMIT=.*/COMMIT=$want/" world.env >env.new
+${over ? `git -C next show "FETCH_HEAD:LoneWolfArena/server/world/$(sed -n 's/^OVER=//p' world.env)" >over.new
+sed -E "s/^(COMMIT|BASE)=.*/\\1=$want/" world.env >env.new
+mv over.new over.yaml` : 'sed "s/^COMMIT=.*/COMMIT=$want/" world.env >env.new'}
 mv compose.new compose.yaml
 mv env.new world.env
 systemctl restart --no-block world.service
@@ -255,13 +269,15 @@ mv sent.new sent
 `;
 
 /** The whole text. It throws when a value has not its form, or the text is longer than the provider takes. */
-export function startUp({ provider, compose, vars }) {
+export function startUp({ provider, compose, over, vars }) {
   const limit = LIMITS[provider];
   if (!limit) throw new Error(`no start-up text for ${provider}`);
   const linode = provider === 'linode';
   if (linode !== Object.hasOwn(vars, 'GATE')) throw new Error(linode ? 'GATE is missing' : 'no secret goes into this text: the machine makes its GATE itself');
   for (const k of ['COMMIT', 'REPO', ...(linode ? [] : ['HOST'])]) if (!vars[k]) throw new Error(`${k} is missing`);
+  if (Boolean(over) !== Object.hasOwn(vars, 'OVER')) throw new Error('the overlay and its variables go together');
   const file = (path, mode, content) => `- path: ${path}\n  permissions: "${mode}"\n  content: |\n${content.replace(/\n+$/, '').split('\n').map((l) => (l ? `    ${l}` : '')).join('\n')}\n`;
+  const zipped = (name, content) => `- path: ${HOME}/${name}\n  permissions: "0600"\n  encoding: gz+b64\n  content: ${packed(content)}\n`;
   const often = (name, content, first, then) => file(`${HOME}/${name}.sh`, '0700', content)
     + file(`/etc/systemd/system/world-${name}.service`, '0644', `[Service]\nType=oneshot\nExecStart=${HOME}/${name}.sh\n`)
     + file(`/etc/systemd/system/world-${name}.timer`, '0644', `[Timer]\nOnBootSec=${first}\nOnUnitInactiveSec=${then}\n[Install]\nWantedBy=timers.target\n`);
@@ -271,11 +287,7 @@ timezone: Etc/UTC
 ssh_pwauth: false
 disable_root: true
 write_files:
-${file(`${HOME}/world.env`, '0600', envFile(vars))}- path: ${HOME}/compose.yaml
-  permissions: "0600"
-  encoding: gz+b64
-  content: ${packed(compose)}
-${file(`${HOME}/setup.sh`, '0700', setup(linode))}${file('/etc/systemd/system/world.service', '0644', UNIT)}${linode ? often('follow', FOLLOW, '5m', '1m') : often('sent', SENT, '3m', '2m')}runcmd:
+${file(`${HOME}/world.env`, '0600', envFile(vars))}${zipped('compose.yaml', compose)}${over ? zipped('over.yaml', over) : ''}${file(`${HOME}/setup.sh`, '0700', setup(linode, Boolean(over)))}${file('/etc/systemd/system/world.service', '0644', UNIT)}${linode ? often('follow', follow(Boolean(over)), '5m', '1m') : often('sent', SENT, '3m', '2m')}runcmd:
 - [systemctl, daemon-reload]
 - [systemctl, enable, --now, --no-block, world.service]
 `;

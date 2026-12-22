@@ -45,9 +45,11 @@ export async function linode({ clock = clockOf(), faults = {}, bearer = 'the-wor
       case 'GET /linode/instances': return page(machines.map(seen));
       case 'GET /networking/firewalls': return page(walls);
       case 'GET /account/events': return page(events);
-      case 'GET /regions/in-bom-2/availability': return { status: 200, body: ['g7-dedicated-4-2', 'g6-standard-2'].map((plan) => ({ region: 'in-bom-2', plan, available: faults.full !== plan })) };
+      case 'GET /regions/in-bom-2/availability': return { status: 200, body: ['g7-dedicated-4-2', 'g6-standard-2', 'g7-dedicated-8-4', 'g7-dedicated-16-8'].map((plan) => ({ region: 'in-bom-2', plan, available: faults.full !== plan })) };
       case 'GET /linode/types/g7-dedicated-4-2': return { status: 200, body: { id: 'g7-dedicated-4-2', price: { hourly: 0.0645, monthly: 43 }, region_prices: [{ id: 'br-gru', hourly: 0.09, monthly: 60 }] } };
       case 'GET /linode/types/g6-standard-2': return { status: 200, body: { id: 'g6-standard-2', price: { hourly: 0.036, monthly: 24 }, region_prices: [] } };
+      case 'GET /linode/types/g7-dedicated-8-4': return { status: 200, body: { id: 'g7-dedicated-8-4', price: { hourly: 0.129, monthly: 86 }, region_prices: [] } };
+      case 'GET /linode/types/g7-dedicated-16-8': return { status: 200, body: { id: 'g7-dedicated-16-8', price: { hourly: 0.26, monthly: 173 }, region_prices: [] } };
       case 'POST /networking/firewalls': {
         const x = { id: n += 7, status: 'enabled', created: iso(clock.at), entities: [], ...structuredClone(body) };
         Object.assign(x.rules, { version: 1, fingerprint: '997dd135', effective_rule_count: 1 });
@@ -67,7 +69,7 @@ export async function linode({ clock = clockOf(), faults = {}, bearer = 'the-wor
         if (machines.some((x) => x.label === body.label)) return no(400, 'Label must be unique among your linodes', 'label');
         const on = body.firewall_id ?? body.interfaces[0].firewall_id;
         const x = {
-          id: n += 7, label: body.label, type: body.type, region: body.region, tags: body.tags, status: 'provisioning', created: iso(clock.at), has_user_data: true, ipv4: ['192.0.2.77'], ipv6: '2001:db8::77/128',
+          id: n += 7, label: body.label, type: body.type, region: body.region, tags: body.tags, status: 'provisioning', created: iso(clock.at), has_user_data: true, specs: { vcpus: Number(body.type.split('-').at(-1)) }, ipv4: ['192.0.2.77'], ipv6: '2001:db8::77/128',
           interface_generation: body.interface_generation, at: { start: 0, gone: null, text: body.metadata.user_data },
         };
         start(x, 'provisioning');
