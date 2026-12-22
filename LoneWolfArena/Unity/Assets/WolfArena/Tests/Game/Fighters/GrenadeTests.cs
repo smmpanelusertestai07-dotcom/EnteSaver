@@ -17,7 +17,7 @@ namespace WolfArena.Game.Tests
     /// floor: Grenade.PhysicsTick before PhysX's step) up to its first bounce, bounces off the floor as Godot's (PhysX's
     /// contact on the ball's surface) without going through it, rolls on and goes off on the tick 181 (its fuse in
     /// doubles) where Godot's does; the player's grenade_arc() (its points and where it lands) for each of the golden's
-    /// aims.
+    /// aims; its model's materials, Godot's own (Goldens/World/glb_dump.json) on the world's shader.
     /// </summary>
     [Category("Golden")]
     public class GrenadeTests
@@ -33,15 +33,20 @@ namespace WolfArena.Game.Tests
         {
             if (golden != null)
                 return golden;
-            string dir = Directory.GetCurrentDirectory();
-            while (dir != null && !File.Exists(Path.Combine(dir, "Goldens", "Combat", "grenade.json")))
-                dir = Path.GetDirectoryName(dir);
-            Assert.That(dir, Is.Not.Null, "Goldens/Combat/grenade.json above " + Directory.GetCurrentDirectory());
-            string text = File.ReadAllText(Path.Combine(dir, "Goldens", "Combat", "grenade.json"), Encoding.UTF8);
-            Assert.That(GodotJson.TryParse(text, out object data, out int line, out string error), Is.True, "line " + line + ": " + error);
-            golden = (GDict)data;
+            golden = Read("Combat", "grenade.json");
             Assert.That(golden["main"], Is.EqualTo("041233d"));
             return golden;
+        }
+
+        static GDict Read(string folder, string file)
+        {
+            string dir = Directory.GetCurrentDirectory();
+            while (dir != null && !File.Exists(Path.Combine(dir, "Goldens", folder, file)))
+                dir = Path.GetDirectoryName(dir);
+            Assert.That(dir, Is.Not.Null, "Goldens/" + folder + "/" + file + " above " + Directory.GetCurrentDirectory());
+            string text = File.ReadAllText(Path.Combine(dir, "Goldens", folder, file), Encoding.UTF8);
+            Assert.That(GodotJson.TryParse(text, out object data, out int line, out string error), Is.True, "line " + line + ": " + error);
+            return (GDict)data;
         }
 
         static List<object> L(object o) => (List<object>)o;
@@ -145,6 +150,35 @@ namespace WolfArena.Game.Tests
             Assert.That(g.Exploded, Is.True, "the tick " + (rows.Count + 1));
             Assert.That(g == null, Is.True, "gone");
             Assert.That(rows.Count + 1, Is.EqualTo((int)(double)flight["gone_at_tick"]));
+        }
+
+        /// The GLB's own materials know nothing of the map's look: with the glow on they would show the frag far too bright.
+        [Test]
+        public void ItsModelHasGodotsMaterialsOnTheWorldsShader()
+        {
+            var want = new Dictionary<string, GDict>();
+            foreach (object o in L(Read("World", "glb_dump.json")["materials"]))
+                if ((string)((GDict)o)["file"] == "grenade.glb")
+                    want.Add((string)((GDict)o)["name"], (GDict)o);
+            Assert.That(want.Keys, Is.EquivalentTo(new[] { "GrenadeBody", "Metal" }));
+            Grenade g = Grenade.Spawn(root.transform, null, Vector3.up, Vector3.zero);
+            var seen = new List<string>();
+            foreach (Renderer r in g.GetComponentsInChildren<Renderer>(true))
+                foreach (Material m in r.sharedMaterials)
+                {
+                    seen.Add(m.name);
+                    Assert.That(m.shader.name, Is.EqualTo("WolfArena/World Map"), m.name);
+                    GDict w = want[m.name];
+                    Vector4 colour = m.GetVector("_BaseColor");
+                    List<object> albedo = L(w["albedo_color"]);
+                    for (int k = 0; k < 4; k++)
+                        Assert.That(colour[k], Is.EqualTo(F(albedo[k])).Within(1e-3f), m.name + ": albedo_color, channel " + k);
+                    Assert.That(m.GetFloat("_Metallic"), Is.EqualTo(F(w["metallic"])).Within(1e-5f), m.name + ": metallic");
+                    Assert.That(m.GetFloat("_Roughness"), Is.EqualTo(F(w["roughness"])).Within(1e-5f), m.name + ": roughness");
+                    Assert.That(m.GetFloat("_Cull"), Is.EqualTo((float)UnityEngine.Rendering.CullMode.Off), m.name + ": cull_mode disabled");
+                    Assert.That((double)w["cull_mode"], Is.EqualTo(2.0));
+                }
+            Assert.That(seen, Is.EquivalentTo(want.Keys));
         }
 
         [Test]

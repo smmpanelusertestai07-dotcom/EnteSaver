@@ -240,9 +240,23 @@ namespace WolfArena.Game
         /// <summary>A bone of the rig by its name (character_model.gd's skeleton.find_bone), or null.</summary>
         public Transform Bone(string boneName) => bones.TryGetValue(boneName, out Transform t) ? t : null;
 
-        // ------------------------------------------------------------------ a GLB's material (the guns, the kit)
+        // ------------------------------------------------------------------ a GLB's material (the guns, the kit, a frag)
 
-        // A GLB's material as Godot imports it (a gun's, the holster's, the medkit's: the map's shader,
+        /// <summary>
+        /// The materials of a GLB's model that stands in the world as it is (a gun, the holster, the kit, a thrown frag) on
+        /// the world's own shader, as Godot imports them. The GLB's own, glTFast's, know nothing of the map's look, and from
+        /// MEDIUM up they would write their colours as they are into the glow's buffer, which shows them far too bright
+        /// (WorldLook.hlsl, WorldWrite).
+        /// </summary>
+        public static void OwnMaterials(Renderer r)
+        {
+            Material[] own = r.sharedMaterials;
+            for (int i = 0; i < own.Length; i++)
+                own[i] = GlbMaterial(own[i]);
+            r.sharedMaterials = own;
+        }
+
+        // A GLB's material as Godot imports it (a gun's, the holster's, the medkit's, a frag's: the map's shader,
         // MapMaterials.Standard): albedo colour sRGB, its texture, normal map, roughness, metallic, two-sided as the glTF
         // says; MASK and BLEND become alpha scissor 0.45 and two-sided.
         static Material CharacterMaterial(Material src, string mesh)
