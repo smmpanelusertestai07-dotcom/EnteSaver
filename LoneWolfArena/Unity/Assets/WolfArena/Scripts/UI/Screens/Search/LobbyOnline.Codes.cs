@@ -27,6 +27,7 @@ using System;
 using WolfArena.Core;
 using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -75,9 +76,10 @@ namespace WolfArena.UI
         /// of the player whose phone sent it): this phone asks for its place (RoomTickets.Join), once a code. Not with no
         /// lobby here or a match loading on it, nor a 1 vs 1 while START is greyed (_on_net_session's refusals: the seat
         /// would be given back): the owner's phone says a group's and a room's again, so a lobby that is back takes it then.
-        /// A custom room's only while this phone sits in one (the Cloud has checked which: OnGroupCode). A challenge's code
-        /// is answered: taken once asked for (the wait over), else refused (the challenger hears it at once, as
-        /// end_session("left") told it). "" when it asks (or had asked), else why not (a notice when the lobby is up).
+        /// A custom room's only while this phone sits in one (the Cloud has checked which: OnGroupCode), never in the room of
+        /// its paid challenge (InPaidRoom). A challenge's code is answered: taken once asked for (the wait over), else refused
+        /// (the challenger hears it at once, as end_session("left") told it). "" when it asks (or had asked), else why not (a
+        /// notice when the lobby is up).
         public string CodeHeard(Cloud c, string kind, string code, string from)
         {
             if (c == null || !ReferenceEquals(c, cloudOf()) || !CodeRelay.Carries(kind))
@@ -87,7 +89,7 @@ namespace WolfArena.UI
             bool challenge = string.Equals(kind, "challenge", StringComparison.Ordinal);
             bool group = string.Equals(kind, "group", StringComparison.Ordinal);
             bool ofRoom = string.Equals(kind, CodeRelay.ROOM, StringComparison.Ordinal);
-            if (ofRoom && !c.InRoom())
+            if (ofRoom && (!c.InRoom() || InPaidRoom(c)))
                 return "";
             int size = c.Group.IsEmpty() ? 1 : (int)GV.Int(c.Group.Get("size", 1L));
             if (lobby == null || matchLoading || (lobby.StartDisabled && !group && !(ofRoom && size > 1)))
@@ -109,6 +111,16 @@ namespace WolfArena.UI
             if (why.Length != 0 && l.Dialogs != null && !l.StartDisabled)
                 l.Dialogs.Notice(group ? TeamTitle(size) : ofRoom ? RoomTickets.CUSTOM_ROOM : RoomTickets.DUEL_CANCELLED, why);
             return why;
+        }
+
+        // the room this phone is in is its paid challenge's: its match comes with the challenge's own ask alone ({tid}:
+        // FollowPaidStart), whatever code is said there (this game's hosts say none: CodeRelay.Carries)
+        static bool InPaidRoom(Cloud c)
+        {
+            if (!Services.TryGet(out ServerApi api) || api.Paid.IsEmpty())
+                return false;
+            string code = c.JoiningCode();
+            return code.Length != 0 && string.Equals(api.Paid.Get("code") as string, code, StringComparison.Ordinal);
         }
 
         /// CodeRelay.ChallengeLeft: the other phone of a challenge left before its match began, its "bye" in the

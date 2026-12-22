@@ -34,6 +34,10 @@ Where this port differs, and why:
   A HOST WHO LEAVES AFTER START   closing the free room stops its match: the players' next ask hears that the room is gone.
     Godot's match had begun on the phones by then and went on. A player who left, or was kicked, stops asking. A PAID room's
     ticket goes on: its fees are in the match, the server seats its roster.
+  A PAID ROOM'S MATCH   its players ask for it with their challenge alone (the server's roster, its sides, its fees): a player in
+    its paid challenge's room takes no free match's code (this game's hosts say none there), the challenge's ask gives way to
+    no other match, and only the seat it brings starts the challenge on the phone (ServerApi.MatchStarting): a friend's 1 VS 1
+    taken while the phone waited in that room does not.
   ROUNDS ON THE CARD   a custom room's DUO / SQUAD card says the room's own number of rounds, as its match is played; Godot's
     card said FIRST TO 4 for each.
   BLOCKED, FRIENDS   Godot's phones kept a blocked player and, with DUEL CHALLENGES FROM = FRIENDS, a stranger apart by

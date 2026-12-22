@@ -422,8 +422,8 @@ namespace WolfArena.UI
             return OwnRoom("room", c.RoomRules, solo ? 0 : MyTeam(c), expected, (int)size, solo ? GV.Str(c.RoomGuest.Get("name", "")) : "");
         }
 
-        /// RoomTickets.Join: a room player's ticket (a running one for another code gives way; the searches stop:
-        /// NewRoomTicket).
+        /// RoomTickets.Join: a room player's ticket (a running one for another code gives way, but not a paid challenge's: its
+        /// fees are in that match; the searches stop: NewRoomTicket).
         public string JoinRoom(string kind, string code, int team, string other)
         {
             if (!RoomTicket.IsCode(code))
@@ -432,6 +432,8 @@ namespace WolfArena.UI
             {
                 if (string.Equals(room.Code, code, StringComparison.Ordinal))
                     return "";
+                if (room.Kind == "paid")
+                    return TeamSearch.STARTING_TEXT;
                 room.Stop();
             }
             Cloud c = cloudOf();
@@ -527,8 +529,8 @@ namespace WolfArena.UI
                 game.RoomRules = t.Owner && t.Kind == "room" ? t.Rules.Duplicate()
                     : t.Kind == "room" || t.Kind == "paid" ? RoomRulesNow(c, ticketRoom) : new GDict();
             }
-            if (Services.TryGet(out ServerApi api))
-                api.MatchStarting(c);
+            if (t.Kind == "paid" && Services.TryGet(out ServerApi api))
+                api.MatchStarting(c);            // (the challenge's own ticket alone: a friend's 1 vs 1 taken in its room is not its match)
             if (c != null)
             {
                 c.SayRoomNotice(false);          // (the host closed the room for this match: nothing to say)

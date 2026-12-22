@@ -487,12 +487,72 @@ namespace WolfArena.UI.Tests
             Frame();
             a.C.CloseRoom();                                    // (its seat came with its first ask: LobbyOnline.OnRoomFound)
             Until(() => lobbyB.Loads.Count > 0, "B's phone asks with the challenge and loads its match");
+            Assert.That(api.PaidMatchNow() && GV.Truthy(api.Paid.Get("started")), Is.True, "the challenge's match");
             var game = Services.Get<GameState>();
             Assert.That(GV.Int(game.RoomRules.Get("rounds", 0L)), Is.EqualTo(7), "FIRST TO 7");
             Assert.That(GV.Str(game.TeamMatch.Get("vs", "")), Is.EqualTo("LEADA"));
             Assert.That(GV.Int(b.C.RoomAgain.Get("team", -1L)), Is.EqualTo(1));
             Run(2.0);
             NobodyReadsAnything();
+        }
+
+        /// B paid the room's fee: the challenge its phone is in, this room's (ServerApi.Paid as the server's JOIN left it).
+        ServerApi PaidPlayer(long size)
+        {
+            var api = new ServerApi(null, new FakeClock(), new FakeFiles(), null, new FakeLog());
+            typeof(ServerApi).GetProperty("Paid").GetSetMethod(true).Invoke(api, new object[]
+                { new GDict { { "tid", "t1" }, { "role", "player" }, { "code", id }, { "fee", 20L }, { "size", size } } });
+            Services.Register(api);
+            return api;
+        }
+
+        [TestCase("with the START")]
+        [TestCase("while it asks")]
+        [TestCase("after a refusal")]
+        public void APaidRoomsPlayerAsksWithItsChallengeAlone(string when)
+        {
+            // A paid room's match is its challenge's: the server's roster, its sides, its fees. A free match's code said in that
+            // room (this game's hosts say none there) is not taken, least of all in place of the challenge's own ask.
+            Room(2);
+            PaidPlayer(2);
+            if (when == "while it asks")
+                desk.Held = "B";
+            Assert.That(a.C.RoomStartWith(() => ""), Is.EqualTo(""), "the host's START (its own ticket is not this test's)");
+            if (when == "while it asks")
+            {
+                Until(() => onlineB.RoomBusy(), "B's phone asks with the challenge");
+                Assert.That(onlineB.JoinRoom("challenge", "654321", 1, "LEADA"), Is.EqualTo(TeamSearch.STARTING_TEXT), "one match at a time");
+            }
+            else if (when == "after a refusal")
+                Until(() => desk.Said.Contains("B t1") && !onlineB.RoomBusy(), "B's phone asked with the challenge");
+            Assert.That(a.C.SendMatchCode("room", "100001"), Is.True);
+            Run(1.0);
+            desk.Held = "";
+            Run(1.0);
+            Assert.That(desk.Said.FindAll(s => s != "B leave"), Is.EqualTo(new[] { "B t1" }), "(refused here: this desk has no such challenge)");
+            NobodyReadsAnything();
+        }
+
+        [Test]
+        public void AFriendsMatchTakenInAPaidRoomIsNotThePaidOne()
+        {
+            // The challenge is not started by it: the fee comes back as the phone leaves the room (ServerApi.FollowPaid), and
+            // nothing that match decides is the challenge's.
+            Room(1);
+            ServerApi api = PaidPlayer(1);
+            var friend = new LobbyOnline(() => desk.NewSearch("F"), () => null);     // (not in the room, nor on this test's relay)
+            friend.Attach(new FakeLobby());
+            Assert.That(friend.StartChallenge("JOINB"), Is.EqualTo(""));
+            void With(Func<bool> done, string what) => Until(() =>
+            {
+                friend.Process(0.02);
+                return done();
+            }, what);
+            With(() => desk.Code.Length != 0, "the friend's 1 VS 1 on the match server");
+            Assert.That(onlineB.JoinRoom("challenge", desk.Code, 1, "FRIEND"), Is.EqualTo(""));
+            With(() => lobbyB.Loads.Count > 0, "B's lobby loads it");
+            Assert.That(api.PaidMatchNow() || GV.Truthy(api.Paid.Get("started")), Is.False);
+            Assert.That(b.C.InRoom(), Is.False, "out of the paid room, before its START");
         }
 
         /// The host's lobby after a START that did not go (LobbyOnline.GroupMatchOver).
