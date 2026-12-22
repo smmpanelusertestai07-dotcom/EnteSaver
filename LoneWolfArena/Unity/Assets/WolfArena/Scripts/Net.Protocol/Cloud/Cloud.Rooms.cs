@@ -323,10 +323,10 @@ namespace WolfArena.Net.Protocol
 
         /// cloud.gd room_take: a tap on an empty place of the room (team 0 BLUE / 1 ORANGE, place 0..): the host takes
         /// it at once; a player asks the host ("gslot") and its roster then shows the move. False outside a room (or
-        /// still joining it) or when the place is not a free one.
+        /// still joining it), once its START went ([C#] RoomStarted) or when the place is not a free one.
         public bool RoomTake(long team, long place)
         {
-            if (!InRoom() || GV.Truthy(Grp.Get("joining")) || place < 0)
+            if (!InRoom() || GV.Truthy(Grp.Get("joining")) || place < 0 || RoomStarted())
                 return false;
             long size = GV.Int(Group.Get("size", 1L));
             long slot = team * NetGroup.PerTeam(size) + place;

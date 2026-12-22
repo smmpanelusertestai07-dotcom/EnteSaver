@@ -16,6 +16,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 using WolfArena.Server;
 
@@ -515,7 +516,8 @@ namespace WolfArena.UI
         /// <summary>The host's START went and its match is not seated yet (tests).</summary>
         public bool StartGoing => rStarting;
 
-        /// <summary>A tap on an empty place: CHANGE PLACE?; a place taken meanwhile says so.</summary>
+        /// <summary>A tap on an empty place: CHANGE PLACE?; a place taken meanwhile says so, a START that went meanwhile too (the
+        /// match keeps the places START had: Cloud.RoomTake).</summary>
         void AskPlace(int team, int slot)
         {
             long per = NetGroup.Places(link.GroupSize(), true);
@@ -524,7 +526,7 @@ namespace WolfArena.UI
             v.AddChild(ButtonRow("CANCEL", Back, "CHANGE", "ConfirmOk", () =>
             {
                 if (!link.RoomTake(team, slot))
-                    Note(RoomTexts.PLACE_TAKEN);
+                    Note(link.Starting() ? TeamSearch.STARTING_TEXT : RoomTexts.PLACE_TAKEN);
             }));
         }
 

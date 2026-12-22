@@ -22,6 +22,10 @@ Where this port differs, and why:
   STARTED OR NOT    a phone that was away as START came hears it from the code or from the roster's "in_match"; the roster's
     "idle" says that a START did not go. Godot's "started" stayed on the join after a START that failed, and the next CLOSE
     ROOM then said nothing.
+  WHO A START IS FOR   the players in the room as its host STARTs, in the places they have then: until its match, nobody new
+    comes into a DUO / SQUAD room (_on_gjoin while session_multi; "in_match" stands for it here) and no place changes (Godot's
+    match kept the roster of its "gstart"; here each phone asks for its side as the room shows it). A START that did not go
+    opens the room again.
   THE HOST CLOSED ROOM   the host's phone closes its room as its own seat comes, often before the other phones have theirs:
     a player's phone holds that notice while its ticket runs, drops it as the match loads and says it only when none came.
     It asks for its seat at once then, and keeps the closed room's rules, its host's name and its own side for the match

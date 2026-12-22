@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.Online;
 using WolfArena.Game.World;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -784,6 +785,31 @@ namespace WolfArena.UI.Tests
             RoomsScreen s = Shown(view);
             Assert.That(s.Q("Slot_0_0"), Is.Not.Null, "built again: its places again");
             Assert.That(s.Q("Slot_1_0"), Is.Not.Null);
+        }
+
+        /// <summary>CHANGE PLACE? answered once the room's START went: the match keeps the places START had (Cloud.RoomTake refuses),
+        /// so the page says that a match is starting, not that the place it shows empty is taken.</summary>
+        [Test]
+        public void APlaceAskedForOnceTheStartWentSaysThatTheMatchIsStarting()
+        {
+            link.JoinState = "in";
+            link.InRoomNow = true;
+            link.Size = 2;
+            var view = Make();
+            view.OpenRoomPage();
+            RoomsScreen s = Shown(view);
+            s.Q<SlotPanel>().OnSlot(1, 1);
+            Assert.That(s.PopupOpen, Is.True, "(CHANGE PLACE? over the page)");
+            link.StartingNow = true;                    // (the host's START came while the question was open)
+            link.TakeAnswer = false;
+            s.Q<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(link.Calls, Does.Contain("take:1:1"));
+            Assert.That(s.NoteText, Is.EqualTo(TeamSearch.STARTING_TEXT));
+
+            link.StartingNow = false;                   // (no START: somebody else took it meanwhile)
+            s.Q<SlotPanel>().OnSlot(1, 1);
+            s.Q<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.PLACE_TAKEN));
         }
 
         /// <summary>A player's page becomes the host's when this phone hosts the room now (the room's ID came to it: a host's
