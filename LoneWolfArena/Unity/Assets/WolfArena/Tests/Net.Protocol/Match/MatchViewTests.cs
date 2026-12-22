@@ -6,8 +6,9 @@
 // room's order; the shield walls up, hit, down, taken down by a new round and dropped when their life passed without a
 // word; kills and deaths from the DOWNs told; the top clock and the zone from ROUND's numbers through the prep, both
 // stages, the break and the end; ROSTER, RESULT, KICK and ERROR; a reconnect keeps everything, a restarted room tells
-// what waited at once and takes its YOUR STATE; a burst past the queue's room; a snapshot before a WELCOME; Reset; and
-// nothing allocated per snapshot or frame. MatchViewSimTests plays whole matches.
+// what waited at once and takes its YOUR STATE; a burst past the queue's room; a snapshot before a WELCOME, and one whose
+// place or speed is no number of the room's; Reset; and nothing allocated per snapshot or frame. MatchViewSimTests plays
+// whole matches.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -799,6 +800,52 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(v.HasWelcome, Is.False);
             Assert.That(v.RefusedMessages, Is.EqualTo(2));
             Assert.That(t.Take(), Is.Empty);
+        }
+
+        [Test]
+        public void ASnapshotWhosePlaceOrSpeedIsNoNumberOfTheRoomsIsNotTaken()
+        {
+            var v = new MatchView();
+            var t = new Told(v);
+            v.OnWelcome(Welcome(0), 0);
+            MatchSnapshot At(uint tick, float x)
+            {
+                MatchSnapshot s = Snap(tick, new[] { O(1, x) }, Hit(1, HitZone.Head, 10));
+                s.Me.X = x;
+                return s;
+            }
+            Assert.That(v.OnSnapshot(At(10, 1.5f), 100), Is.True);
+            t.Take();
+            uint at = 10;
+            int refused = 0;
+            foreach (float bad in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity, 1e30f, -600f })
+                for (int field = 0; field < 6; field++)
+                {
+                    at += 2;
+                    MatchSnapshot s = At(at, 2);
+                    ref MatchMe me = ref s.Me;
+                    if (field == 0) me.X = bad;
+                    else if (field == 1) me.Y = bad;
+                    else if (field == 2) me.Z = bad;
+                    else if (field == 3) me.Vx = bad;
+                    else if (field == 4) me.Vy = bad;
+                    else me.Vz = bad;
+                    string what = S(bad) + " in field " + I(field);
+                    Assert.That(v.OnSnapshot(s, 100 + at), Is.False, what);
+                    Assert.That(v.RefusedMessages, Is.EqualTo(++refused), what);
+                    Assert.That(v.Me.Tick, Is.EqualTo(10), what + ": YOUR STATE stays the last good one");
+                    Assert.That(v.Me.X, Is.EqualTo(1.5), what);
+                    Assert.That(v.Others.KeptCount, Is.EqualTo(1), what + ": nothing of it is drawn");
+                    Assert.That(t.Take(), Is.Empty, what + ": and nothing told");
+                }
+            // the next good one goes on as ever
+            Assert.That(v.OnSnapshot(At(at + 2, 3), 200 + at), Is.True);
+            Assert.That(v.Me.X, Is.EqualTo(3));
+            Assert.That(t.Take(), Has.Length.EqualTo(1));
+            // the edge of what a place on the wire can be
+            MatchSnapshot far = At(at + 4, 512);
+            far.Me.Vy = -512;
+            Assert.That(v.OnSnapshot(far, 300 + at), Is.True);
         }
 
         [Test]
