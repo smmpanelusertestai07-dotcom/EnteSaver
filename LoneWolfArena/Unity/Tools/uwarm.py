@@ -460,7 +460,7 @@ def start(m, project, runner, stamp):
     with turn:
         sync(m, project, stamp)         # (again: the worktree may have changed while this waited)
         settings = settings_of(m.dir)   # (what the Editor opens)
-        token = "%d.%s.%d" % (os.getpid(), start_of(os.getpid()), time.time_ns())
+        token = ".".join(str(n) for n in (os.getpid(), start_of(os.getpid()), time.time_ns()))
         with open(os.path.join(m.dir, "Logs", "warm.out"), "w", encoding="utf-8") as out:
             p = subprocess.Popen([m.unity, "-batchmode", "-nographics", "-silent-crashes", "-job-worker-count", str(number("UW_JOB_WORKERS", 2)),
                                   "-projectPath", m.dir, "-buildTarget", "Android", "-logFile", m.log],
