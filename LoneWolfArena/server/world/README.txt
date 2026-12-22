@@ -57,8 +57,9 @@ THE DAY THE MACHINE IS THERE (with vps.mjs)
   It ends with THE WORLD IS UP, or with what is wrong. The same command again is always safe: what is
   as it should be is left alone. (Where a proxy passes no WebSocket, the check from here leaves the relay
   and the match out and says so: the machine's own check has them.) The test app is built with world.url,
-  and two phones can play. That file is there before the world is: on a machine that still has to set
-  itself up from the first moment, so the build need not wait for THE WORLD IS UP.
+  and two phones can play. That file is there before the world is (at Azure: with THE WORLD IS UP): on a
+  machine that still has to set itself up from the first moment, so the build need not wait for THE WORLD
+  IS UP.
   Should the check wait on while the three parts are well, the certificate is not there yet: the tool then
   shows the front's own lines, which hold the authority's reason (the name not known yet, port 80 not
   reached, no more for this name this week). The front goes on asking by itself.
@@ -142,9 +143,10 @@ AT ANOTHER PROVIDER (azure.mjs, linode.mjs)
   Docker's own archive, updates by night, the world, and the world again after every restart.
 
   MICROSOFT AZURE, Central India. Once, the owner runs azure_setup.sh in Azure's Cloud Shell (its head says
-  what it does: an empty resource group with limits on it, mails about the cost, a key for 60 days that
-  reaches this group and nothing else). Then, here, with the directory's id in AZURE_TENANT_ID and the key in
-  AZURE_CLIENT_ID and AZURE_CLIENT_SECRET (where a proxy puts them into the login, neither of the two):
+  what it does: an empty resource group with limits on it, mails about the cost, an alarm by mail within
+  minutes when much data leaves the machine, a key for 60 days that can change this group and nothing else).
+  Then, here, with the directory's id in AZURE_TENANT_ID and the key in AZURE_CLIENT_ID and
+  AZURE_CLIENT_SECRET (where a proxy puts them into the login, neither of the two):
     node world/azure.mjs plan <commit>            what up would send, and the price
     node world/azure.mjs up <commit> --go         the whole way, until THE WORLD IS UP
     node world/azure.mjs update <commit> --go     another commit, the same address and database
@@ -153,7 +155,9 @@ AT ANOTHER PROVIDER (azure.mjs, linode.mjs)
     node world/azure.mjs down --go                all of it away, and nothing costs any more
   It says which kind of account it is. The free one charges no card, and Azure stops everything when its
   credit or its 30 days are over; it may be too small for the machine, and the tool says that too. After 80 GB
-  out in a month the machine stops the world by itself (100 GB are free there).
+  out in a month the machine stops the world by itself (100 GB are free there). No limit at Azure holds what
+  a machine sends out, so an account that pays must never be without that alarm: the last line of
+  azure_setup.sh says limits=yes mails=yes when all of it is there.
   status then says STOPPED, and up <commit> --go starts it again, for 20 GB more. When Azure has switched the
   subscription off (the free credit is over, a payment is missing), status and down still work: down comes
   first then, because what is still there runs again, and is paid for, once the subscription is good again.

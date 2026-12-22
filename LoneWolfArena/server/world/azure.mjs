@@ -55,6 +55,7 @@ export const REGION = 'centralindia';               // Pune
 /** The sizes this tool may make (the same list as in azure_setup.sh), rupees an hour before tax (public list, 22 Dec 2026). */
 export const SIZES = {
   Standard_D2als_v7: 4.83, Standard_D2als_v6: 4.83, Standard_F1als_v7: 3.63, Standard_F2als_v7: 7.27, Standard_F2als_v6: 7.27, Standard_D4als_v7: 9.66, Standard_D4als_v6: 9.66,
+  Standard_D2as_v5: 5.17,                             // a step older, 8 GB: for an account that may have neither v7 nor v6
 };
 const USUAL = ['Standard_D2als_v7', 'Standard_D2als_v6'];
 const REST = 584;                                   // rupees a month, asleep too: disk 245, address 339

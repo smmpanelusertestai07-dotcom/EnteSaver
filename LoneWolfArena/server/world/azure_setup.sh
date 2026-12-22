@@ -29,7 +29,7 @@ setup() (
 
   GROUP=${GROUP:-wolf-world}                      # the names, the place and the sizes are those of azure.mjs
   REGION=centralindia
-  SIZES=(Standard_D2als_v7 Standard_D2als_v6 Standard_F1als_v7 Standard_F2als_v7 Standard_F2als_v6 Standard_D4als_v7 Standard_D4als_v6)
+  SIZES=(Standard_D2als_v7 Standard_D2als_v6 Standard_F1als_v7 Standard_F2als_v7 Standard_F2als_v6 Standard_D4als_v7 Standard_D4als_v6 Standard_D2as_v5)
   THINGS=(
     Microsoft.Compute/virtualMachines=world-machine
     Microsoft.Compute/disks=world-disk
@@ -262,7 +262,7 @@ setup() (
       fi
     fi
     if [ -z "$FOUND" ]; then
-      # (what else of 2 cores and 4 or 8 GB there would be at once. Only named here: the limits above do not let it in)
+      # (what else of 2 cores and 4 or 8 GB there would be at once. Only named here: of these the limits above let in the first alone)
       for S in "${OTHERS[@]}"; do
         look "$S"
         if [ "$IS" = open ] && enough "$FAMILY"; then ALSO="${ALSO:- also=}${ALSO:+,}${S#Standard_}"; fi
