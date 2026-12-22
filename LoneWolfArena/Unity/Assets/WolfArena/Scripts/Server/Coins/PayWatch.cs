@@ -11,7 +11,7 @@ namespace WolfArena.Server
     {
         static readonly object ZERO = 0L;          // (order.get("until_ms", 0)'s default, boxed once)
         readonly GDict order;
-        readonly Action<string, Action<bool, string, string>> buyState;
+        readonly Action<string, Action<bool, string, string, long>> buyState;
         double poll = ServerApi.BUY_POLL_S;
         bool asking;
         long shownS = long.MinValue;               // the whole second the clock's text is of
@@ -23,11 +23,12 @@ namespace WolfArena.Server
         /// <summary>is_inside_tree(): false once the page is gone (an answer that comes later shows nothing).</summary>
         public bool InTree { get; set; } = true;
 
-        /// <summary>_end: an end to show (show_end), "paid" also with its click.</summary>
+        /// <summary>_end: an end to show (show_end), "paid" also with its click (the order's coins are then those the payment
+        /// brought, as the answer says them: PAYMENT RECEIVED +N).</summary>
         public event Action<string> Ends;
 
-        /// <summary>`order`: ServerApi.CleanOrder's (oid, until_ms); `buyState`: ServerApi.BuyState.</summary>
-        public PayWatch(GDict order, Action<string, Action<bool, string, string>> buyState)
+        /// <summary>`order`: ServerApi.CleanOrder's (oid, until_ms, coins); `buyState`: ServerApi.BuyState.</summary>
+        public PayWatch(GDict order, Action<string, Action<bool, string, string, long>> buyState)
         {
             this.order = order ?? new GDict();
             this.buyState = buyState;
@@ -57,9 +58,11 @@ namespace WolfArena.Server
             {
                 poll = ServerApi.BUY_POLL_S;
                 asking = true;
-                buyState?.Invoke(GV.Str(order.Get("oid", "")), (ok, state, err) =>
+                buyState?.Invoke(GV.Str(order.Get("oid", "")), (ok, state, err, coins) =>
                 {
                     asking = false;
+                    if (ok && state == "paid" && coins >= 0)
+                        order["coins"] = coins;
                     if (ok && InTree && (state == "paid" || state == "failed" || state == "expired"))
                         End(state);
                 });

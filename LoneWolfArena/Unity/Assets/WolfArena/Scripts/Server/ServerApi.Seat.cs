@@ -126,6 +126,9 @@ namespace WolfArena.Server
 
         // ------------------------------------------------------------------ a call-off without its answer
 
+        /// Whether a /cancel or /leave of this phone's paid challenge has no answer yet (it goes out, or goes again).
+        public bool CallingOff => off != null;
+
         /// Sends the /cancel (its host's: every fee back) or /leave (a player's: its own) of the challenge `was`, ahead of the calls
         /// waiting; done() with its first answer. A challenge called off before and still without an answer is left to the lobby's
         /// poll (the server says whether this account is still in it).

@@ -126,7 +126,12 @@ namespace WolfArena.Server
         /// when the answer said none). The coins follow its answer ("balance"; paid_coins too, which stays 0). A
         /// finished order is kept so (MarkOrder: CheckOrders asks it no more); a paid one has the COINS page read its
         /// rows again (FetchMe).
-        public void BuyState(string oid, Action<bool, string, string> done)
+        public void BuyState(string oid, Action<bool, string, string> done) =>
+            BuyState(oid, (ok, state, err, _) => done?.Invoke(ok, state, err));
+
+        /// BuyState with the coins the answer says of a paid order (what the payment brought; -1: it says none). Godot shows the
+        /// order's own number: Tools/ported_from/gap_money.txt ASKED TWICE.
+        public void BuyState(string oid, Action<bool, string, string, long> done)
         {
             Request("GET", "/v1/buy/" + GStr.UriEncode(oid ?? ""), null, r =>
             {
@@ -145,7 +150,8 @@ namespace WolfArena.Server
                     if (before != PaidCoins || state == "paid")
                         AccountChanged?.Invoke();
                 }
-                done?.Invoke(r.Ok && state != "", state, r.Err);
+                object coins = r.Data.Get("coins");
+                done?.Invoke(r.Ok && state != "", state, r.Err, state == "paid" && IsNum(coins) ? Math.Max(GV.Int(coins), -1) : -1);
             });
         }
 
@@ -298,7 +304,7 @@ namespace WolfArena.Server
 
         /// Asks the server about every kept order not finished (one GET /v1/buy/<oid> each, CHECK_GAP_S apart; one
         /// run at a time; none on a closed account): a finished one is kept so (MarkOrder); a paid one raises
-        /// CoinsAdded(its coins) (the coin burst and "+N COINS ADDED"). done(paid_n) after the last (never when a run
+        /// CoinsAdded(the coins it brought) (the coin burst and "+N COINS ADDED"). done(paid_n) after the last (never when a run
         /// is already asking, or the account is closed).
         public void CheckOrders(Action<long> done = null)
         {
@@ -326,7 +332,7 @@ namespace WolfArena.Server
             var o = (GDict)todo[0];
             todo.RemoveAt(0);
             string oid = (string)o["oid"];
-            BuyState(oid, (ok, state, _) =>
+            BuyState(oid, (ok, state, _, coins) =>
             {
                 long n = paidN;
                 if (ok && Has(ORDER_DONE, state))
@@ -335,7 +341,7 @@ namespace WolfArena.Server
                     if (state == "paid")
                     {
                         n += 1;
-                        CoinsAdded?.Invoke(GV.Int(o["coins"]));
+                        CoinsAdded?.Invoke(coins >= 0 ? coins : GV.Int(o["coins"]));
                     }
                 }
                 if (todo.Count == 0 || !InTree)
@@ -413,10 +419,20 @@ namespace WolfArena.Server
         /// TRANSACTIONS). done(reply): its Data {wid, amount, state, note, coins, win_coins}; both wallets follow the
         /// answer. 402 "win": not enough diamonds (the coins would cover it, but coins are never withdrawn); 402
         /// "coins": not enough at all; 402 "buy" {need, bought}: no coins bought yet, or not for `need` rupees in all
-        /// (the server's rule; WithdrawErr(err, data)).
+        /// (the server's rule; WithdrawErr(err, data)). Not in Godot (Tools/ported_from/gap_money.txt ASKED TWICE): each request
+        /// the player confirmed has its own ID ("op"), and the same one (this UPI ID, this amount) confirmed again before an answer
+        /// to it came carries the same ID: the server answers with the request it made. Without an answer nothing here
+        /// sends it again by itself; both wallets are read, which show whether it went.
         public void Withdraw(string upi, long amount, Action<ServerReply> done = null)
         {
-            Request("POST", "/v1/withdraw", new GDict { ["upi"] = upi, ["amount"] = amount }, r =>
+            if (wdOp == "" || wdUpi != upi || wdAmount != amount)
+            {
+                wdOp = MatchSearch.NewQ();
+                wdUpi = upi;
+                wdAmount = amount;
+            }
+            string op = wdOp;
+            Request("POST", "/v1/withdraw", new GDict { ["upi"] = upi, ["amount"] = amount, ["op"] = op }, r =>
             {
                 if (r.Ok)
                 {
@@ -424,9 +440,18 @@ namespace WolfArena.Server
                     TxMs = -1;
                     AccountChanged?.Invoke();
                 }
+                bool unknown = !r.Ok && Unheard(r) && !SaysClosed(r.Err, r.Data);
+                if (!unknown && wdOp == op)
+                    wdOp = "";                       // (answered: the next one is another request)
                 done?.Invoke(r);
+                if (unknown)
+                    FetchMe();
             });
         }
+
+        string wdOp = "";                            // the withdrawal confirmed last whose answer is not in: its ID ("" none)
+        string wdUpi = "";                           // .. its UPI ID
+        long wdAmount;                               // .. its amount
 
         // ------------------------------------------------------------------ TRANSACTIONS
 

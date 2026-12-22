@@ -48,7 +48,9 @@ namespace WolfArena.UI
     /// own). The port's own: the notice says Godot's "Everything Wolf Arena kept on this phone is deleted" only when none
     /// of what the erase deletes is left (Left); otherwise LEFT_TEXT
     /// says that some files are still there (a run whose files folder lets nothing be written or removed:
-    /// FileStore.ClosedWhy). And the crash reports (Unity only:
+    /// FileStore.ClosedWhy). A PAID CUSTOM room not started yet is called off as the waiting screen opens and its answer waited
+    /// for, CALL_OFF_WAIT_S at most (Tools/ported_from/gap_money.txt ASKED TWICE): Godot calls it off as it forgets the account,
+    /// and a call that only waited its turn then never goes. And the crash reports (Unity only:
     /// ICrashReports, App's CrashLog; SettingsCrash): ForgetEverything empties their log and deletes the reports not
     /// sent yet, and EraseAll has a player's OFF and this run's marker written again a frame later.
     /// </summary>
@@ -56,6 +58,11 @@ namespace WolfArena.UI
     {
         public const double RELAY_WAIT_S = 6.0;
         public const double FLUSH_S = 1.2;
+
+        /// <summary>The port's own: how long the /cancel (or /leave) of a paid room not started yet is waited for, at most,
+        /// seconds; and what the waiting screen says meanwhile.</summary>
+        public const double CALL_OFF_WAIT_S = 2.0;
+        public const string CALL_OFF_TEXT = "Leaving your paid room: its entry fees go back first...";
 
         /// <summary>"What a save, its .bak / .tmp or a key is kept in at the top of user:// (erase_files)" (bin: the
         /// session file a match is rejoined from, Cloud.resume_path).</summary>
@@ -481,6 +488,7 @@ namespace WolfArena.UI
             Label text;
             UiButton ok;
             Cloud cloud;
+            ServerApi server;                     // whose paid room is called off first (null: no server's client)
             bool relayWait;
             bool copyAnswered;                    // copy[0]: the server answered (or there was nothing to ask)
             bool copyTold = true;                 // copy[1]: it confirmed
@@ -511,6 +519,10 @@ namespace WolfArena.UI
                 panel.Busy = true;
                 ErasingScreen(panel, out text, out ok);
                 cloud = CloudOrNull();
+                // The port's own: the paid room first (its /cancel or /leave goes before the restore's call), while the key that
+                // signs it is still here.
+                if (Services.TryGet(out server))
+                    server.DropPaid();
                 // First the restore stops (no save of this account may follow) and the game's server deletes this phone's
                 // restore copy, so the progress does not come back after a reinstall: signed now, while the key is still
                 // here (kept and sent again later while not confirmed: DeviceRestore.forget).
@@ -537,6 +549,8 @@ namespace WolfArena.UI
                     Game.Settings["friend_requests"] = false;
                     text.text = "Reaching the relay to delete your player card...";
                 }
+                else if (CallingOff())
+                    text.text = CALL_OFF_TEXT;
                 waited = 0.0;
                 if (Waits())
                     timeLeft = WAIT_STEP_S;
@@ -544,7 +558,10 @@ namespace WolfArena.UI
                     Delete();
             }
 
-            bool Waits() => waited < RELAY_WAIT_S && ((relayWait && cloud.Status != "online") || !copyAnswered);
+            bool Waits() => (waited < RELAY_WAIT_S && ((relayWait && cloud.Status != "online") || !copyAnswered)) || (waited < CALL_OFF_WAIT_S && CallingOff());
+
+            /// <summary>The /cancel or /leave of a paid room has no answer yet.</summary>
+            bool CallingOff() => server != null && server.CallingOff;
 
             /// <summary>One frame of `delta` seconds; false once the run is over.</summary>
             public bool Step(double delta)

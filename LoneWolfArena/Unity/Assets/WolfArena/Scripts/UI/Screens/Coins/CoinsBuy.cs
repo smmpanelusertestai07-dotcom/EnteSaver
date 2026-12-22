@@ -189,7 +189,7 @@ namespace WolfArena.UI
             col.AddChild(note);
             save.Pressed += () => SaveQr(white, order, ok => note.text = ok ? CoinsTexts.SAVED : CoinsTexts.SCREENSHOT);
             // PayWatch: the clock every frame and the order's state every BUY_POLL_S; it goes with the page
-            var watch = new PayWatch(order, api != null ? api.BuyState : (Action<string, Action<bool, string, string>>)null);
+            var watch = new PayWatch(order, api != null ? api.BuyState : (Action<string, Action<bool, string, string, long>>)null);
             watch.Ends += state =>
             {
                 if (state == "paid")

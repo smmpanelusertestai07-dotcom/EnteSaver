@@ -30,6 +30,7 @@ namespace WolfArena.Server
             public bool ClockAgain;                  // a 409 "clock" sent it again once (not in Godot: gap_money.txt)
             public bool Reopen;                      // (reopen) a blocked account's hello: sent although it is closed
             public string[] Pre;                     // (pre) headers signed beforehand (request_signed)
+            public bool First;                       // asked for with `front`: not even such a call goes before it
         }
 
         List<Job> queue = new List<Job>();
@@ -225,7 +226,7 @@ namespace WolfArena.Server
         /// status and the restore look-up (a phone with no key yet asks it: DeviceRestore).
         public void Request(string method, string path, object body, Action<ServerReply> done = null, bool front = false)
         {
-            var job = new Job { Method = method, Path = path, Body = body, Done = done, Auth = path != STATUS_PATH && path != RESTORE_FIND_PATH };
+            var job = new Job { Method = method, Path = path, Body = body, Done = done, Auth = path != STATUS_PATH && path != RESTORE_FIND_PATH, First = front };
             if (Closed && job.Auth)
             {
                 Answer(job, false, new GDict(), ShutErr());       // (the account is closed: nothing is sent)
@@ -246,10 +247,14 @@ namespace WolfArena.Server
         /// Queues a POST with an empty body signed beforehand (SignedHeaders): DeviceRestore's forget, whose key is
         /// deleted right after, or long before a later run sends it again. It goes ahead of the calls waiting, as it
         /// was signed: never signed again (no hello first, no newer time) and its answer changes nothing here (a
-        /// "closed" is the deleted account's, not this phone's). done as Request's.
+        /// "closed" is the deleted account's, not this phone's). done as Request's. Not in Godot: a paid room called off
+        /// goes before it (DELETE MY DATA: the entry fees first; this call is kept and sent again when it was not heard).
         public void RequestSigned(string path, string[] headers, Action<ServerReply> done)
         {
-            queue.Insert(0, new Job { Method = "POST", Path = path, Body = new GDict(), Done = done, Auth = true, Pre = headers ?? new string[0] });
+            int at = 0;
+            while (at < queue.Count && queue[at].First)
+                at++;
+            queue.Insert(at, new Job { Method = "POST", Path = path, Body = new GDict(), Done = done, Auth = true, Pre = headers ?? new string[0] });
             Pump();
         }
 

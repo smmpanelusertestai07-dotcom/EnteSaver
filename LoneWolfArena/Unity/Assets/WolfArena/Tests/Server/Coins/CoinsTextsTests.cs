@@ -325,11 +325,12 @@ namespace WolfArena.Server.Tests
         {
             public readonly List<string> Oids = new List<string>();
             public readonly List<Action<bool, string, string>> Answers = new List<Action<bool, string, string>>();
+            public long Coins = -1;                  // (the answers' coins; -1: they say none)
 
-            public void Ask(string oid, Action<bool, string, string> done)
+            public void Ask(string oid, Action<bool, string, string, long> done)
             {
                 Oids.Add(oid);
-                Answers.Add(done);
+                Answers.Add((ok, state, err) => done(ok, state, err, Coins));
             }
         }
 
@@ -392,6 +393,24 @@ namespace WolfArena.Server.Tests
             Assert.That(asked.Oids.Count, Is.EqualTo(2));
             late.Step(until + 59_999, 10.0, out _);
             Assert.That(asked.Oids.Count, Is.EqualTo(3), "within BUY_LATE_S: asked");
+        }
+
+        /// PAYMENT RECEIVED says the coins the payment brought (the answer's), not the pack's of the order; an answer that does not
+        /// say them: the order's.
+        [Test]
+        public void ThePaymentsOwnCoinsAreSaid()
+        {
+            foreach ((long coins, string text) in new[] { (120L, "PAYMENT RECEIVED  +120 COINS"), (-1L, "PAYMENT RECEIVED  +100 COINS") })
+            {
+                var asked = new Asked { Coins = coins };
+                var order = new GDict { ["oid"] = OID, ["coins"] = 100L, ["until_ms"] = 100_000L };
+                var watch = new PayWatch(order, asked.Ask);
+                string said = null;
+                watch.Ends += state => said = CoinsTexts.EndText(state, order);
+                watch.Step(0, 3.0, out _);
+                asked.Answers[0](true, "paid", "");
+                Assert.That(said, Is.EqualTo(text));
+            }
         }
 
         [Test]

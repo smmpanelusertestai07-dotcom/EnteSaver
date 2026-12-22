@@ -523,19 +523,24 @@ namespace WolfArena.UI.Tests
             http.Hold = true;
             Find<UiButton>("ConfirmOk").EmitPressed();
             Assert.That(http.LastPath, Is.EqualTo("/v1/withdraw"));
-            Assert.That(http.Sent[http.Sent.Count - 1].Body, Is.EqualTo(GodotJson.Stringify(new GDict { ["upi"] = "name@bank", ["amount"] = 100L })));
+            var body = (GDict)GodotJson.ParseString(http.Sent[http.Sent.Count - 1].Body);
+            string op = GV.Str(body.Get("op", ""));
+            Assert.That(op, Is.Not.Empty, "the request's own ID (not in Godot: gap_money.txt ASKED TWICE)");
+            Assert.That(http.Sent[http.Sent.Count - 1].Body, Is.EqualTo(GodotJson.Stringify(new GDict { ["upi"] = "name@bank", ["amount"] = 100L, ["op"] = op })));
             Assert.That(Text("WithdrawNote"), Is.EqualTo("SENDING..."));
             Assert.That(Find<Label>("WithdrawNote").style.color.value, Is.EqualTo(UiKit.ACCENT));
             Assert.That(Find<UiButton>("WithdrawGo").Disabled, Is.True);
             api.SetCfg(ServerApi.CleanCfg(new GDict { ["notice"] = "X" }));   // (a change meanwhile: still greyed)
             Assert.That(Find<UiButton>("WithdrawGo").Disabled, Is.True);
-            http.Release();                                    // /v1/withdraw: no answer
+            http.Release();                                    // /v1/withdraw: no answer (the wallets are read again)
+            Assert.That(http.LastPath, Is.EqualTo("/v1/me"));
             Assert.That(Find<UiButton>("WithdrawGo").Disabled, Is.False);
             Assert.That(Text("WithdrawNote"), Is.EqualTo("SERVER NOT REACHABLE"));
             // again: 402 buy {need, bought}
             Find<UiButton>("WithdrawGo").EmitPressed();
             http.Answer(402, new GDict { ["ok"] = false, ["err"] = "buy", ["need"] = 10L, ["bought"] = 0L });
             Find<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(GV.Str(((GDict)GodotJson.ParseString(http.Sent[http.Sent.Count - 1].Body)).Get("op", "")), Is.EqualTo(op), "confirmed again after no answer: the same request");
             Assert.That(Text("WithdrawNote"), Is.EqualTo("BUY COINS FOR AT LEAST ₹10 FIRST, THEN WITHDRAW"));
             Assert.That(Find<Label>("WithdrawNote").style.color.value, Is.EqualTo(UiColor.Lightened(UiKit.BAD, 0.2f)));
             // and taken

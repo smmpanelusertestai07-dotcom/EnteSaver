@@ -1,0 +1,148 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using WolfArena.Core;
+
+namespace WolfArena.Server.Tests
+{
+    /// <summary>Money whose answer was lost (not in Godot's tests: Tools/ported_from/gap_money.txt ASKED TWICE): one ID (op) for one
+    /// confirmed withdrawal, however often it is sent; the coins a payment brought as its answer says them; a /cancel that goes out
+    /// before the account does.</summary>
+    public partial class ServerUnitTests
+    {
+        static GDict BodyOf(HttpReq r) => (GDict)GodotJson.ParseString(r.Body);
+
+        static List<string> Ops(FakeHttp http)
+        {
+            var ops = new List<string>();
+            foreach (HttpReq r in http.Sent)
+            {
+                if (FakeHttp.PathOf(r) == "/v1/withdraw")
+                    ops.Add(GV.Str(BodyOf(r).Get("op", "")));
+            }
+            return ops;
+        }
+
+        [Test]
+        public void AWithdrawalIsSentAgainWithItsOwnOpUntilItIsAnswered()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            var said = new List<string>();
+            void Ask(string upi = "name@bank", long n = 100) => api.Withdraw(upi, n, r => said.Add(r.Ok ? GV.Str(r.Data.Get("wid", "")) : r.Err));
+            GDict taken = Dict("ok", true, "wid", "W1", "amount", 100L, "state", "requested", "note", "", "coins", 20L, "win_coins", 0L);
+            Ask();                                       // (no answer at all)
+            http.Answer(502, "<html>bad gateway</html>");
+            Ask();
+            http.Answer(500, Dict("ok", false, "err", "server"));
+            Ask();
+            http.Answer(200, taken);
+            Ask();
+            List<string> ops = Ops(http);
+            Assert.That(ops.Count, Is.EqualTo(4));
+            Assert.That(ops[0], Does.Match("^[A-Za-z0-9_-]{16,64}$"), "the ID as the server takes it");
+            Assert.That(ops, Is.All.EqualTo(ops[0]), "the same confirmed request each time");
+            Assert.That(said[3], Is.EqualTo("W1"), "and the request it made");
+            Assert.That(BodyOf(http.Sent[0]).Get("upi"), Is.EqualTo("name@bank"));
+            Assert.That(BodyOf(http.Sent[0]).Get("amount"), Is.EqualTo(100L));
+            http.Answer(402, Dict("ok", false, "err", "win"));
+            Ask();
+            Ask();
+            Ask("name@bank", 200);
+            Ask("other@bank", 200);
+            ops = Ops(http);
+            Assert.That(new HashSet<string>(ops).Count, Is.EqualTo(5), "answered (taken, then refused), or another amount or UPI ID: another request");
+            Assert.That(ops[5], Is.Not.EqualTo(ops[4]), "refused: over");
+        }
+
+        [Test]
+        public void TwoTapsWhileTheFirstIsOnItsWayAreOneWithdrawal()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            http.Hold = true;
+            api.Withdraw("name@bank", 100);
+            api.Withdraw("name@bank", 100);
+            GDict taken = Dict("ok", true, "wid", "W1", "amount", 100L, "state", "requested", "note", "", "coins", 20L, "win_coins", 0L);
+            http.Answer(200, taken);
+            http.Answer(200, taken);
+            http.Release();
+            List<string> ops = Ops(http);
+            Assert.That(ops.Count, Is.EqualTo(2));
+            Assert.That(ops[1], Is.EqualTo(ops[0]));
+            api.Withdraw("name@bank", 100);
+            Assert.That(Ops(http)[2], Is.Not.EqualTo(ops[0]), "a third one, after its answer, is a new request");
+        }
+
+        [Test]
+        public void AWithdrawalWithoutAnAnswerReadsTheWalletsAgain_AndDeleteMyDataForgetsIt()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            http.Answer(200, Dict("ok", true, "coins", 120L, "win_coins", 100L, "ledger", List()));
+            api.FetchMe();
+            http.Clear();
+            http.Answer(0, "");
+            http.Answer(200, Dict("ok", true, "coins", 20L, "win_coins", 0L, "ledger", List()));
+            string err = null;
+            api.Withdraw("name@bank", 100, r => err = r.Err);
+            Assert.That(err, Is.EqualTo("net"));
+            Assert.That(http.Sent.ConvertAll(FakeHttp.PathOf), Is.EqualTo(new[] { "/v1/withdraw", "/v1/me" }));
+            Assert.That(api.WinCoins, Is.EqualTo(0), "the page shows that it went");
+            string op = Ops(http)[0];
+            api.Forget();
+            api.Withdraw("name@bank", 100);
+            Assert.That(Ops(http)[1], Is.Not.EqualTo(op), "the new account's own request");
+        }
+
+        [Test]
+        public void APaymentSaysTheCoinsItsAnswerSays()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            foreach ((object coins, long shownCoins) in new (object, long)[] { (120L, 120), (null, 100), ("x", 100), (-3L, 100) })
+            {
+                ServerApi api = Api();
+                api.OrderPath = ORDER_TEST;
+                api.KeepOrder(Dict("oid", OID, "coins", 100L, "inr", "100.00", "pack", "p100"));
+                var added = new List<long>();
+                api.CoinsAdded += added.Add;
+                GDict answer = Dict("ok", true, "oid", OID, "state", "paid", "balance", 130L, "win_coins", 0L);
+                if (coins != null)
+                    answer["coins"] = coins;
+                http.Answer(200, answer);
+                api.CheckOrders();
+                Assert.That(added, Is.EqualTo(new[] { shownCoins }), "the answer's coins: " + (coins ?? "not said"));
+            }
+        }
+
+        /// DELETE MY DATA (UI: SettingsAccount) waits for a /cancel still under way: CallingOff.
+        [Test]
+        public void ACallOffIsUnderWayUntilItsAnswer()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            Assert.That(api.CallingOff, Is.False);
+            api.Paid = Dict("tid", "t1", "role", "host", "fee", 20L, "code", "123456", "size", 1L, "started", false);
+            http.Hold = true;
+            api.FetchTx();                               // (a call on its way: the /cancel waits its turn)
+            api.DropPaid();
+            Assert.That(api.CallingOff, Is.True);
+            Assert.That(http.Sent.ConvertAll(FakeHttp.PathOf), Is.EqualTo(new[] { "/v1/tx" }));
+            http.Answer(200, Dict("ok", true, "rows", List(), "orders", List()));
+            http.Answer(200, Dict("ok", true, "coins", 40L));
+            http.Release();
+            Assert.That(http.Sent.ConvertAll(FakeHttp.PathOf), Is.EqualTo(new[] { "/v1/tx", "/v1/t/t1/cancel" }));
+            Assert.That(api.CallingOff, Is.False);
+            // forgotten with the account: the new one calls nothing off
+            api.Paid = Dict("tid", "t2", "role", "host", "fee", 20L, "code", "123456", "size", 1L, "started", false);
+            api.DropPaid();
+            Assert.That(api.CallingOff, Is.True, "no answer: it goes again");
+            api.Forget();
+            Assert.That(api.CallingOff, Is.False);
+            int sent = http.Sent.Count;
+            for (int i = 0; i < 60; i++)
+                api.Process(1.0);
+            Assert.That(http.Sent.FindAll(r => FakeHttp.PathOf(r).Contains("/v1/t/")).Count, Is.EqualTo(2), "nothing of it after that");
+            Assert.That(http.Sent.Count, Is.GreaterThanOrEqualTo(sent));
+        }
+    }
+}
