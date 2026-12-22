@@ -15,7 +15,7 @@
 // as it should be. The file STATE, one line, says where setup.sh is: "3 Docker ...", "done <commit>" or
 // "FAILED at: 3 Docker ..." (systemd then tries again after half a minute). It is gone after a restart,
 // so an old "done" is never taken for a new one. At Azure there is sent.sh beside it, which stops the world
-// before its outgoing data costs money, and writes "STOPPED: ..." there.
+// before its outgoing data costs money, and writes "STOPPED: ..." there; it then stays so over a restart.
 //
 // Docker comes from Docker's own archive and not from Ubuntu's: Ubuntu keeps its docker.io in "universe",
 // which its promise of security updates leaves out without a subscription (22 Dec 2026: seven months old,
@@ -66,6 +66,14 @@ fi`;
 // before it gave the certificate, and the check from outside looks again.)
 const NEAR = `
 printf 'services: { check: { extra_hosts: ["%s:host-gateway"] } }\\n' "$(sed -n 's/^HOST=//p' world.env)" >near.yaml`;
+
+// (sent.sh has stopped the world: a restart of the machine at night, or after a sleep, is no reason to begin
+// again. azure.mjs takes the file away when somebody says up or update)
+const STILL = `
+if [ -e stopped ]; then
+  step "$(cat stopped)"
+  exit 0
+fi`;
 
 /** setup.sh for one provider, whole. */
 export const setupText = (provider) => setup(provider === 'linode');
@@ -172,7 +180,7 @@ chmod 600 world.env
 if ! grep -q '^GATE=' world.env; then
   step '6 the gate'
   echo "GATE=$(head -c 4096 /dev/urandom | LC_ALL=C tr -dc a-z0-9 | head -c 32)" >>world.env
-fi${linode ? OWN_NAME : NEAR}
+fi${linode ? OWN_NAME : NEAR + STILL}
 
 step '7 the images'
 world() { docker compose -p wolf-world --env-file world.env -f compose.yaml${linode ? '' : ' -f near.yaml'} "$@"; }
@@ -239,7 +247,8 @@ gb=$((sum / 1000000000))
 if [ "$gb" -ge "$stop" ]; then
   stop=$((gb + 20))
   docker compose -p wolf-world stop
-  echo "STOPPED: $gb GB have left this machine in this month, and after 100 each one costs money. Started again, the world stops once more at $stop" >"$R${STATE}"
+  echo "STOPPED: $gb GB have left this machine in this month, and after 100 each one costs money. Started again, the world stops once more at $stop" >stopped
+  cat stopped >"$R${STATE}"
 fi
 echo "$month $sum $now $stop" >sent.new
 mv sent.new sent

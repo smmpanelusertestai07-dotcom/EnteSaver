@@ -178,6 +178,15 @@ test('Azure: before the outgoing data of a month costs money, the world is stopp
   assert.equal(look(31 * GB).stopped, true);
   assert.match(m.read(STATE), /^STOPPED: 81 GB have left this machine in this month\b.*\bat 101$/m);
   assert.deepEqual([look(32 * GB).stopped, look(52 * GB).stopped, look(52 * GB).stopped], [false, true, false]);
+  // the machine may begin again at night (updates): the world does not, until the tool's update takes that word away
+  const up = (r) => r.calls.some((c) => /^docker compose .* (?:pull|up)\b/.test(c));
+  rmSync(join(m.root, STATE));
+  const night = m.run();
+  assert.deepEqual([night.code, up(night)], [0, false], night.said);
+  assert.match(m.read(STATE), /^STOPPED: 102 GB have left this machine in this month\b.*\bat 122$/m);
+  rmSync(join(m.root, 'opt/world/stopped'));
+  assert.equal(up(m.run()), true);
+  assert.equal(m.read(STATE), `done ${COMMIT}\n`);
   // another month begins at nothing
   writeFileSync(join(m.root, 'opt/world/sent'), `2026-01 ${900 * GB} ${52 * GB} 920\n`);
   assert.deepEqual(look(53 * GB), { stopped: false, sent: [NaN, GB, 53 * GB, 80] });

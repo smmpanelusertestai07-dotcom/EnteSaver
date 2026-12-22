@@ -830,6 +830,10 @@ test('a world that has stopped itself because of its outgoing data: said, and up
   assert.ok(d.clock.now() - at < 120000);
   assert.match((await d.tool('up', 'main')).text, /81 GB have left[^]*WOULD SEND {2}POST wolf-world\/virtualMachines\/world-machine\/runCommand/);
   assert.equal((await d.tool('status')).code, 1);
+  // nor does a restart of the machine start it: it would send, and cost, a little more each time
+  assert.equal((await d.tool('sleep', '--go')).code, 0);
+  assert.match((await d.tool('wake', '--go')).text, /STOPPED {5}the world has stopped itself.*up c0ffee000000 --go/);
+  assert.match((await d.tool('status')).text, /setup {2}STOPPED: 81 GB have left/);
   // the same commit is enough, and the world is the same one
   const again = await d.tool('up', 'main', '--go');
   assert.equal(again.code, 0, again.text);

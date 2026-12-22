@@ -229,6 +229,7 @@ rm -f "$K"`),
   mv compose.new compose.yaml
   mv setup.new setup.sh
   mv env.new world.env
+  rm -f stopped
   systemctl restart --no-block world.service
   echo taken
 } | answer`),
@@ -749,7 +750,7 @@ export async function run(argv, {
   const refresh = async ({ commit, compose }) => {
     const s = await theState();
     const stopped = STOPPED.test(s.setup);
-    if (stopped) tell(`   ${s.setup}\n   this command starts it again (and so does a restart of the machine)`);
+    if (stopped) tell(`   ${s.setup}\n   this command starts it again (a restart of the machine does not)`);
     else if (!s.setup.startsWith('done ') && (s.commit === commit || !/^FAILED/.test(s.setup))) {
       if (s.commit && s.commit !== commit) throw new Stop('the machine is still setting itself up on another commit: look with status, and again when it is done');
       if (d.go) return settled({ commit });
