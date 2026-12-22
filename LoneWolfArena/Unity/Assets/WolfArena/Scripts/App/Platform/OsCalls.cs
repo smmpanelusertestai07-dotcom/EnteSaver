@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using UnityEngine;
 using UnityEngine.Scripting;
+using WolfArena.Server;
 #if UNITY_ANDROID && !UNITY_EDITOR
 using System.Collections.Generic;
 using UnityEngine.Android;
@@ -108,7 +109,11 @@ namespace WolfArena.App
         public int ScreenWidth => Screen.width;
         public int ScreenHeight => Screen.height;
         public double UnityRefreshRate => Screen.currentResolution.refreshRateRatio.value;
-        public void OpenUrl(string url) => Application.OpenURL(url);
+        public void OpenUrl(string url)
+        {
+            if (ServerConfig.MayOpenPage)        // (a test-world build opens no page: TestWorldBuild)
+                Application.OpenURL(url);
+        }
 
         /// The share sheet (IOsCalls.ShareText): Unity's activity starts Android's chooser for a plain-text
         /// Intent.ACTION_SEND. Off a phone there is none (Platform asks only on Android).

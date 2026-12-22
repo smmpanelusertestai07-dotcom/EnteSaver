@@ -63,7 +63,7 @@ namespace WolfArena.Net
         readonly ArraySegment<byte>[] one = new ArraySegment<byte>[1];   // (put_partial_data's one send)
 
         /// <summary>A connection that looks names up with the system's resolver and times its connect with a Stopwatch.</summary>
-        public UnityTcpPeer() : this(Dns.GetHostAddresses, StopwatchMs)
+        public UnityTcpPeer() : this(UnityUdpPeer.LookUp, StopwatchMs)
         {
         }
 
@@ -78,7 +78,7 @@ namespace WolfArena.Net
         /// accept_socket: non-blocking, Connected, the other end's address and port).</summary>
         internal static UnityTcpPeer Accepted(Socket s, Func<long> ticksMs = null)
         {
-            var peer = new UnityTcpPeer(Dns.GetHostAddresses, ticksMs ?? StopwatchMs);
+            var peer = new UnityTcpPeer(UnityUdpPeer.LookUp, ticksMs ?? StopwatchMs);
             peer.sock = s;
             try
             {

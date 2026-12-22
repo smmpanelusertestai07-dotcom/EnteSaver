@@ -6,6 +6,7 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
 using WolfArena.Core;
+using WolfArena.Server;
 
 namespace WolfArena.Net
 {
@@ -23,7 +24,8 @@ namespace WolfArena.Net
     /// RESULT_TLS_HANDSHAKE_ERROR (5), RESULT_BODY_DECOMPRESS_FAILED (8: an answer whose body could not be read),
     /// RESULT_REDIRECT_LIMIT_REACHED (12), with code 0 and no body. A call that cannot start (a URL that is not http://
     /// or https://, a request the stack refuses) ends RESULT_CANT_CONNECT, as server_api.gd answers a request() that
-    /// fails (done.call_deferred(0, "")).
+    /// fails (done.call_deferred(0, "")). So does every call of a test-world build that is not for its own world, and
+    /// that build follows no redirect (ServerConfig.MayOpen, MayRedirect; the port's own).
     /// THE MAIN THREAD (PLAN 2.2): `done` runs once, from Process (App's Pump, every frame, before the scenes'
     /// scripts), on the thread that runs it; never from inside Send, as Godot's request_completed comes in a later
     /// frame. A call sent from a done waits for the next Process. Per frame Process allocates nothing.
@@ -142,6 +144,8 @@ namespace WolfArena.Net
             string url = req.Url ?? "";
             if (!url.StartsWith("http://", StringComparison.Ordinal) && !url.StartsWith("https://", StringComparison.Ordinal))
                 return null;      // (HTTPRequest: "Invalid URL scheme": request() fails, nothing is sent)
+            if (!ServerConfig.MayOpen(url))
+                return null;      // (a test-world build opens its own world's addresses only: TestWorldBuild)
             UnityWebRequest r = null;
             try
             {
@@ -150,7 +154,7 @@ namespace WolfArena.Net
                 string body = req.Body ?? "";
                 if (body.Length > 0)
                     r.uploadHandler = new UploadHandlerRaw(Utf8.GetBytes(body));
-                r.redirectLimit = MAX_REDIRECTS;
+                r.redirectLimit = ServerConfig.MayRedirect ? MAX_REDIRECTS : 0;
                 r.useHttpContinue = false;
                 r.timeout = req.TimeoutS > 0.0 ? (int)Math.Ceiling(req.TimeoutS) + BACKSTOP_S : 0;
                 foreach (string line in req.Headers ?? NoLines)
