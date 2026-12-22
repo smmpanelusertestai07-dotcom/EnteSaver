@@ -3,6 +3,7 @@
 # from the environment, and front.sh looks at their form before Caddy starts.
 #
 #   https://HOST/GATE/v1/...        GET and POST          wa-api, which sees /v1/...
+#   https://HOST/GATE/match         GET                   what the match server says of its processes, numbers only
 #   wss://HOST/GATE/mqtt            a WebSocket           wa-relay, which sees /mqtt
 #   wss://HOST/v1/match/<room>      a WebSocket           the match server (each needs a signed ticket)
 #   anything else, port 80 too      404 with an empty body, the same for all
@@ -43,6 +44,7 @@ https://{$HOST} {
 	}
 
 	import match
+	import gated
 
 	handle {
 		respond 404

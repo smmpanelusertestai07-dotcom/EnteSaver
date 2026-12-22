@@ -30,7 +30,9 @@ export async function standIn({ gate, faults = {} }) {
     const open = faults.open ? /^(?:\/[a-z0-9]*)?(\/v1\/.*)$/ : new RegExp(`^/${gate}(/v1/.*)$`);
     const m = open.exec(req.url);
     const host = `127.0.0.1:${server.address().port}`;
-    if (!m || (req.method !== 'GET' && req.method !== 'POST') || req.headers.host !== host) {
+    // (what the match server says of its processes: the snippet "gated" of ../Caddyfile.common)
+    const state = req.method === 'GET' && req.url === `/${gate}/match` && to.match !== '';
+    if ((!m && !state) || (req.method !== 'GET' && req.method !== 'POST') || req.headers.host !== host) {
       none(res);
       return;
     }
@@ -38,7 +40,7 @@ export async function standIn({ gate, faults = {} }) {
       res.writeHead(413, { 'content-length': 0, connection: 'close' }).end();
       return;
     }
-    const up = http.request({ ...at(to.api), path: m[1], method: req.method, headers: { ...req.headers, 'cf-connecting-ip': '203.0.113.9' } }, (r) => {
+    const up = http.request({ ...at(state ? to.match : to.api), path: state ? '/state' : m[1], method: req.method, headers: { ...req.headers, 'cf-connecting-ip': '203.0.113.9' } }, (r) => {
       res.writeHead(r.statusCode, r.headers);
       r.pipe(res);
     });

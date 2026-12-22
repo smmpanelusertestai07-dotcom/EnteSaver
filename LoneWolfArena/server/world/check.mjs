@@ -131,6 +131,13 @@ export function wrongWays(gate) {
     ['a match without a room', 'GET', '/v1/match/', { headers: UPGRADE() }],
     ['the matchmaker', 'POST', '/v1/mm', { body: '{}' }],
     ['a report of a match', 'POST', '/v1/match/report', { body: '{}' }],
+    ['the processes without the gate', 'GET', '/match'],
+    ['the processes under their inner name', 'GET', '/state'],
+    ['the processes, a wrong gate', 'GET', `/${turned}/match`],
+    ['the processes, the gate and the inner name', 'GET', `/${gate}/state`],
+    ['the processes, POST', 'POST', `/${gate}/match`, { body: '{}' }],
+    ['the processes, HEAD', 'HEAD', `/${gate}/match`],
+    ['the processes, more path', 'GET', `/${gate}/match/x`],
   ].filter(([what]) => what !== 'the gate in capitals' || /[a-z]/.test(gate));
 }
 
