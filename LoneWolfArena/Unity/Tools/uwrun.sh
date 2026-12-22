@@ -4,9 +4,11 @@
 #   uwrun compile <worktree>                          compile check: every assembly in the Editor, then the
 #                                                     Android player scripts; errors and warnings as file:line
 #   uwrun test <worktree> [editmode|playmode] [filter]  Unity Test Framework run: the counts and every failure
-#   uwrun apk <worktree> <out.apk> [goldens|fast]     Android APK (debug key) through the Unity CLI's build command;
+#   uwrun apk <worktree> <out.apk> [goldens|fast|nopacing]
+#                                                     Android APK (debug key) through the Unity CLI's build command;
 #                                                     goldens: the golden runner's test app instead (PLAN 3.6);
-#                                                     fast: a fast test APK (ARM64 only, IL2CPP C++ Debug)
+#                                                     fast: a fast test APK (ARM64 only, IL2CPP C++ Debug);
+#                                                     nopacing: a test APK without Android's frame pacing
 #   uwrun shot <worktree> <scene> <out.png> [w h]     one scene as the player sees it, in a PNG (default 1280 720,
 #                                                     the Godot game's viewport); out.png outside the repository
 #   uwrun status                                      the slots and who holds them, the Unity Editors running, the
@@ -57,6 +59,12 @@
 # Never a release build: refused with UW_RELEASE_KEYS_FD and for a project that builds com.lonewolf.arena (and
 # Tools/build_apk.sh refuses WA_FAST); never the goldens APK. An APK with more than ARM64 code (a worktree whose
 # BuildTools makes no fast build yet) is delivered with a note that it is no fast test APK.
+# A TEST APK WITHOUT FRAME PACING (uwrun apk <worktree> <out.apk> nopacing, or WA_NO_PACING=1) is the game's debug-key
+# APK in all but one setting, to run beside the usual one on a phone that shows fewer frames than the game asks for: for
+# that build only, in the slot (after ProjectSetup.Check; put back after the build), WolfArena.EditorTools.FramePacingOff
+# turns Unity's Optimized Frame Pacing (Swappy) off. Never a release build: refused as a fast test APK is (and
+# Tools/build_apk.sh refuses WA_NO_PACING); never the goldens APK, the live-test build or a fast test APK (slower code,
+# and this one is for comparing frame rates). It is delivered only when it holds no frame pacing library (PACING_LIB).
 # A SHOT (uwrun shot) is the one run with graphics: the Editor in batch mode with OpenGL core (-force-glcore)
 # on Mesa's llvmpipe, under xvfb-run (a private X display without TCP; its auth file in the slot; Mesa's
 # shader cache off). WolfArena.EditorTools.Shot plays the app's start (Bootstrap) and then the scene, waits
@@ -173,7 +181,7 @@ set -uo pipefail
 
 say() { printf 'uwrun: %s\n' "$*"; }
 fail_setup() { say "$*" >&2; exit 3; }
-usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 [ -n "${UW_ENV:-}" ] && [ -f "${UW_ENV}" ] || fail_setup "UW_ENV is not set to this machine's env.sh: run uwrun through its launcher (Tools/AGENTS.txt)"
 # THE MACHINE'S SETTINGS: env.sh's alone (a caller's would skip the memory check or the APK turn, or jump the line);
@@ -235,14 +243,17 @@ KEYS_NAME="${KEYS_FILE##*/}"   # (no file of this name, nor its .meta, in a work
 RELEASE_TEXT=""   # (a release build's keys, read from build_apk.sh's pipe; written only into the slot)
 RELEASE_VALUES=""   # (their values, one per line, for REDACT)
 RELEASE_MARK="uwrun-release.wipe"   # (in a slot: a release build's files are there until it is gone)
+PACING_LIB="libswappywrapper.so"    # (Unity's frame pacing library: in every APK whose frames are paced)
+PACING_NOT_FAST="a test APK without frame pacing is never a fast one (IL2CPP C++ Debug is slower code, and it is for comparing frame rates)"
 
 CMD="${1:-}"
 [ $# -gt 0 ] && shift
-# (what uwrun gives an APK build's Editor itself: never a caller's; WA_FAST=1 asks for a fast test APK, which
-# BuildTools makes when uwrun passes it on: for that build only)
+# (what uwrun gives an APK build's Editor itself: never a caller's; WA_FAST=1 asks for a fast test APK and
+# WA_NO_PACING=1 for one without frame pacing, which BuildTools makes when uwrun passes it on: for that build only)
 unset WA_GRADLE_HEAP_MB
 FAST="${WA_FAST:-}"
-unset WA_FAST
+NO_PACING="${WA_NO_PACING:-}"
+unset WA_FAST WA_NO_PACING
 
 # A process's start time (clock ticks after boot): with its PID it names the process, even after the PID
 # is reused.
@@ -685,7 +696,7 @@ SHOT_CONFIG=""   # (Unity's per-user config folder: the game's files of a shot a
 SHOT_SIZES=""    # (Unity's per-user file of the game view's sizes, which a shot's Editor writes)
 SHOT_TURN=0      # (1 while this run holds the shot lock: shot_turn)
 RELEASE_RUN=0    # (1 once a release build's keys may be in the slot: THE RELEASE FENCE)
-KIND=""          # (an APK build's kind: game, goldens, fast, release or livetest; in the run log)
+KIND=""          # (an APK build's kind: game, goldens, fast, nopacing, release or livetest; in the run log)
 START_EDITORS="" # (the Unity Editors running, the other slots' runs (those still starting), the memory available
 START_OTHERS=""  # and the seconds waited (for its turn too) as the run took its slot; the memory available as its
 START_YOUNG=""   # command ended: the run log)
@@ -1332,6 +1343,20 @@ print(", ".join(sorted({n.split("/")[1] for n in names if n.startswith("lib/") a
 ' "$1" 2> /dev/null
 }
 
+# Whether an APK holds native code, but no library of this name for any ABI (no: it does, or it cannot be read).
+apk_is_without() {
+  python3 -c '
+import sys
+import zipfile
+try:
+    names = zipfile.ZipFile(sys.argv[1]).namelist()
+except (OSError, zipfile.BadZipFile):
+    sys.exit(1)
+libs = {n.rsplit("/", 1)[1] for n in names if n.startswith("lib/")}
+sys.exit(0 if libs and sys.argv[2] not in libs else 1)
+' "$1" "$2" 2> /dev/null
+}
+
 # What a shot leaves outside the slot, and its X auth file: the game's own folders, named in the list the
 # Editor writes before the game starts. Only <base>/<company>/<this slot's shot product name> is deleted, the
 # base being Unity's config folder (persistentDataPath) or a temporary folder ($TMPDIR or /tmp: Unity's
@@ -1810,16 +1835,28 @@ PY
     exit $rc
     ;;
   apk)
-    { [ $# -eq 2 ] || { [ $# -eq 3 ] && { [ "$3" = goldens ] || [ "$3" = fast ]; }; }; } || usage
+    { [ $# -eq 2 ] || { [ $# -eq 3 ] && { [ "$3" = goldens ] || [ "$3" = fast ] || [ "$3" = nopacing ]; }; }; } || usage
     out="$2"
     kind="${3:-game}"
     case "$FAST" in
       "" | 0) ;;
       1)
         [ "$kind" != goldens ] || { say "WA_FAST=1 asks for a fast test APK of the game, never the goldens APK"; exit 2; }
+        [ "$kind" != nopacing ] || { say "$PACING_NOT_FAST: leave WA_FAST out"; exit 2; }
         kind=fast
         ;;
       *) say "WA_FAST must be 1 (a fast test APK: ARM64 only, IL2CPP C++ Debug) or 0, not '$FAST'"; exit 2 ;;
+    esac
+    case "$NO_PACING" in
+      "" | 0) ;;
+      1)
+        case "$kind" in
+          goldens) say "WA_NO_PACING=1 asks for a test APK of the game without frame pacing, never the goldens APK"; exit 2 ;;
+          fast) say "$PACING_NOT_FAST: WA_NO_PACING=1 or a fast one, not both"; exit 2 ;;
+        esac
+        kind=nopacing
+        ;;
+      *) say "WA_NO_PACING must be 1 (a test APK without Android's frame pacing) or 0, not '$NO_PACING'"; exit 2 ;;
     esac
     KIND="$kind"
     case "$out" in *.apk) ;; *) say "the output must end in .apk"; exit 2 ;; esac
@@ -1833,6 +1870,7 @@ PY
       case "$kind" in
         goldens) say "UW_LIVE_TEST_ACCOUNTS is for the game's live-test build only, never the goldens APK"; exit 2 ;;
         fast) say "UW_LIVE_TEST_ACCOUNTS is for the game's full live-test build only, never a fast test APK"; exit 2 ;;
+        nopacing) say "UW_LIVE_TEST_ACCOUNTS is for the game's live-test build only, never a test APK without frame pacing"; exit 2 ;;
       esac
       if [ -n "$RELEASE_FD" ]; then
         say "UW_LIVE_TEST_ACCOUNTS: a live-test build is never a release (UW_RELEASE_KEYS_FD): nothing built"
@@ -1850,6 +1888,7 @@ PY
       case "$kind" in
         goldens) say "UW_RELEASE_KEYS_FD is for the game's release build only, never the goldens APK"; exit 2 ;;
         fast) say "UW_RELEASE_KEYS_FD is for the game's release build only, never a fast test APK (a release build is never a fast build)"; exit 2 ;;
+        nopacing) say "UW_RELEASE_KEYS_FD is for the game's release build only, never a test APK without frame pacing"; exit 2 ;;
       esac
       read_release_keys || exit 2
       mapfile -t REDACT < <(printf '%s\n' "$RELEASE_VALUES")
@@ -1873,6 +1912,10 @@ PY
     fi
     if [ "$kind" = fast ] && [ "$(project_package "$PROJECT")" = "$RELEASE_PACKAGE" ]; then
       say "a fast test APK is never a release build, and $PROJECT builds $RELEASE_PACKAGE (the real game's package): nothing built"
+      exit 2
+    fi
+    if [ "$kind" = nopacing ] && [ "$(project_package "$PROJECT")" = "$RELEASE_PACKAGE" ]; then
+      say "a test APK without frame pacing is never a release build, and $PROJECT builds $RELEASE_PACKAGE (the real game's package): nothing built"
       exit 2
     fi
     apk_turn   # (THE MACHINE'S MEMORY: UW_APK_MAX builds at once; before the slot)
@@ -1915,6 +1958,8 @@ PY
     [ "$GRADLE_HEAP_MB" != 0 ] || WA_GRADLE_HEAP_MB=4096
     # (a fast test APK: BuildTools sets its settings in the slot for this build only)
     [ "$kind" != fast ] || export WA_FAST=1
+    # (a test APK without frame pacing: FramePacingOff turns the one setting off, alike)
+    [ "$kind" != nopacing ] || export WA_NO_PACING=1
     # (the live-test build's accounts, to this build's Editor alone: BuildTools' ReleaseMode makes it the live-test
     # build and writes them into the slot for this build only) [sp-release]
     [ -z "$LIVE_TEST_GIVEN" ] || export WA_LIVE_TEST_ACCOUNTS="$LIVE_TEST_ACCOUNTS"
@@ -1960,6 +2005,15 @@ PY
       else
         say "note: no fast test APK: it holds native code for ${abis:-no ABI}, not ARM64 alone (this worktree's BuildTools.cs makes no fast build yet: merge main)"
       fi
+    fi
+    if [ "$kind" = nopacing ]; then
+      # (an APK that still paces its frames, delivered as one that does not, would answer the phone's question wrong)
+      if ! apk_is_without "$built" "$PACING_LIB"; then
+        rm -f "$built"
+        say "apk FAILED: this APK is not one without frame pacing: it holds $PACING_LIB, or cannot be read (a worktree whose BuildTools.cs makes no such build yet: merge main) (${secs}s); log: $KEPT"
+        exit 1
+      fi
+      fastnote=", test APK without frame pacing (no $PACING_LIB in it)"
     fi
     cp -p "$built" "$out" || fail_setup "could not write $out"
     rm -f "$built"   # (the APK is <out.apk>'s now: no copy stays in the slot, on a disk every lane shares)

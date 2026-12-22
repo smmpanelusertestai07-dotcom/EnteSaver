@@ -334,14 +334,22 @@ BUILD_TMP="$WORK/tmp"
 WA_FAST=1 script fail "build_apk.sh refuses WA_FAST (it is the full build)" "$here/.." "$WORK/out/fast.apk"
 said "  ... saying where a fast test APK comes from" "a fast test APK is \`uwrun apk <worktree> <out.apk> fast\`"
 [ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
+# A test APK without frame pacing (WA_NO_PACING) is uwrun's alone too: every build made here paces its frames.
+: > "$STUB_LOG"
+WA_NO_PACING=1 script fail "build_apk.sh refuses WA_NO_PACING (its builds always pace their frames)" "$here/.." "$WORK/out/nopacing.apk"
+said "  ... saying where a test APK without frame pacing comes from" "a test APK without frame pacing is \`uwrun apk <worktree> <out.apk> nopacing\`"
+[ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
 # The release: --release with the release's version (above every code the game went out with), all checked
 # before the key folder is read or anything is built; a version from the environment is refused.
 REL=(--release --version-code 33 --version-name 1.15.0)
 WA_FAST=1 script fail "build_apk.sh --release refuses WA_FAST" "${REL[@]}" "$here/.." "$WORK/out/rel.apk"
 said "  ... saying why" "a release build is never a fast build"
 [ ! -s "$STUB_LOG" ] && echo "ok:   ... before the key folder is read or anything is built" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
-WA_FAST=0 script 0 "build_apk.sh with WA_FAST=0 builds as without it" "$here/.." "$WORK/out/game.apk"
-grep -q "^apk " "$STUB_LOG" && ! grep -q " fast$" "$STUB_LOG" && echo "ok:   ... a full build" || { echo "FAILED: $(head -1 "$STUB_LOG")"; FAILS=$((FAILS + 1)); }
+WA_NO_PACING=1 script fail "build_apk.sh --release refuses WA_NO_PACING" "${REL[@]}" "$here/.." "$WORK/out/rel.apk"
+said "  ... saying why" "a release build is never one without frame pacing"
+[ ! -s "$STUB_LOG" ] && echo "ok:   ... before the key folder is read or anything is built" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
+WA_FAST=0 WA_NO_PACING=0 script 0 "build_apk.sh with WA_FAST=0 and WA_NO_PACING=0 builds as without them" "$here/.." "$WORK/out/game.apk"
+grep -q "^apk " "$STUB_LOG" && ! grep -qE " (fast|nopacing)$" "$STUB_LOG" && echo "ok:   ... a full build" || { echo "FAILED: $(head -1 "$STUB_LOG")"; FAILS=$((FAILS + 1)); }
 : > "$STUB_LOG"
 script fail "build_apk.sh --release needs the release's version code and name" --release "$here/.." "$WORK/out/rel.apk"
 said "  ... saying which" "--release needs --version-code <n> and --version-name <x.y.z>"

@@ -521,4 +521,7 @@ NEW IN UNITY, no Godot source (B-01, the phone test of 21 Dec: 30 FPS on a 60 Hz
   as Android says it (IPlatform.ScreenRefreshRate) and as Unity does (Screen.currentResolution.refreshRateRatio, which
   Android's frame pacing changes) and whether frame pacing is on, at the first frame and 2 s after the start, a new FPS
   setting or a new rate. App's DebugOverlay ticks it, so a test build has it and a release build has not. ProjectSetup.Check
-  holds frame pacing on for every build. Tests: Tests/App/FrameRateLogTests.cs, Tests/Editor/ProjectSetupTests.cs.
+  holds frame pacing on for every build but one, the test APK without it for an A/B run on a phone: `uwrun apk ...
+  nopacing` or WA_NO_PACING=1 (Scripts/Editor/FramePacingOff.cs; its scripting define WA_PACING_OFF has the line say
+  "frame pacing off"; Tools/AGENTS.txt). Tests: Tests/App/FrameRateLogTests.cs, Tests/Editor/ProjectSetupTests.cs,
+  FramePacingOffTests.cs, Tools/test_uwrun.sh.

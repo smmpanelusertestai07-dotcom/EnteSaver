@@ -20,9 +20,14 @@ namespace WolfArena.App
     {
         /// <summary>
         /// Whether this player paces its frames with Android's frame pacing (no Unity call says so at run time):
-        /// ProjectSetup turns it on and its Check, which runs before every APK, holds it.
+        /// ProjectSetup turns it on and its Check, which runs before every APK, holds it; only the test APK built to run
+        /// beside the usual one turns it off, with this define (FramePacingOff: uwrun apk ... nopacing).
         /// </summary>
+#if WA_PACING_OFF
+        public const bool FramePacing = false;
+#else
         public const bool FramePacing = true;
+#endif
 
         /// <summary>A line about a change waits this long (s): the screen takes its new rate within a second or two.</summary>
         public const double SettleS = 2.0;

@@ -54,7 +54,7 @@ run() {  # <env...> -- <build_apk.sh arguments...>: its output in $T/out.txt, it
   while [ "$1" != -- ]; do envs+=("$1"); shift; done
   shift
   # (the machine's own Android tools never count: an accepted command line stops where they are looked for)
-  env -u UW_LIVE_TEST_ACCOUNTS -u WA_LIVE_TEST_ACCOUNTS -u WA_RELEASE_VERSION_CODE -u WA_RELEASE_VERSION_NAME -u WA_FAST \
+  env -u UW_LIVE_TEST_ACCOUNTS -u WA_LIVE_TEST_ACCOUNTS -u WA_RELEASE_VERSION_CODE -u WA_RELEASE_VERSION_NAME -u WA_FAST -u WA_NO_PACING \
     -u ANDROID_BUILD_TOOLS -u ANDROID_JDK \
     UW_ENV="$T/env.sh" ${envs[@]+"${envs[@]}"} bash "$here/build_apk.sh" "$@" > "$T/out.txt" 2>&1
 }
@@ -95,6 +95,11 @@ printf 'export UW_LIVE_TEST_ACCOUNTS=%s\n' "$A1" > "$T/env-live.sh"
 expect "  and in env.sh" 2 "UW_LIVE_TEST_ACCOUNTS or WA_LIVE_TEST_ACCOUNTS is set" \
   UW_ENV="$T/env-live.sh" -- --live-test --accounts "$A1" "$T/wt" "$LIVE_APK"
 expect "a live-test build is never a fast build" 2 "WA_FAST" WA_FAST=1 -- --live-test --accounts "$A1" "$T/wt" "$LIVE_APK"
+expect "nor one without frame pacing" 2 "WA_NO_PACING: this build always paces its frames" \
+  WA_NO_PACING=1 -- --live-test --accounts "$A1" "$T/wt" "$LIVE_APK"
+expect "nor is a test build" 2 "uwrun apk <worktree> <out.apk> nopacing" WA_NO_PACING=1 -- "$T/wt" "$T/x.apk"
+expect "nor the release" 2 "a release build is never one without frame pacing" \
+  WA_NO_PACING=1 -- --release --version-code 33 --version-name 1.15.0 "$T/wt" "$T/x.apk"
 expect "a test build's command line goes on to the build's tools as before" 1 "set ANDROID_BUILD_TOOLS in env.sh" \
   -- "$T/wt" "$T/x.apk"
 expect "the release's options still come first" 2 "is only for the release" -- --version-code 33 "$T/wt" "$T/x.apk"

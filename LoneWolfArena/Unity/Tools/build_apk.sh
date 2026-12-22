@@ -18,7 +18,9 @@
 # (ReleaseMode: THE ONE RELEASE SWITCH). Test builds: com.lonewolf.arena.unity with BuildInfo.UnityVersionCode
 # (1000 + n), Unity's debug key (no --release); the key folder is never read. WA_FAST (a fast test APK: ARM64
 # alone, IL2CPP's C++ Debug) is refused: this is the full build, whose checks want both ARM libraries (a fast test
-# APK is `uwrun apk <worktree> <out.apk> fast`), and a release build is never a fast build.
+# APK is `uwrun apk <worktree> <out.apk> fast`), and a release build is never a fast build. WA_NO_PACING (a test APK
+# without Android's frame pacing: `uwrun apk <worktree> <out.apk> nopacing`) is refused alike: every build made here
+# paces its frames.
 # --release (THE RELEASE FENCE, PLAN 2.11; Tools/AGENTS.txt: RELEASE BUILD): the real game, com.lonewolf.arena (the
 # carry-over rehearsal and the switch-over), with the Android versionCode and version name given here (never from
 # the environment): the code above every code the game went out with and at most 1000, the name 2 to 4 plain
@@ -579,6 +581,17 @@ main() {
         say "WA_FAST: a release build is never a fast build: unset WA_FAST"
       else
         say "WA_FAST: this is the full build (both ARM libraries, checked); a fast test APK is \`uwrun apk <worktree> <out.apk> fast\`"
+      fi
+      exit 2
+      ;;
+  esac
+  case "${WA_NO_PACING:-}" in
+    "" | 0) ;;
+    *)
+      if [ "$release" = 1 ]; then
+        say "WA_NO_PACING: a release build is never one without frame pacing: unset WA_NO_PACING"
+      else
+        say "WA_NO_PACING: this build always paces its frames; a test APK without frame pacing is \`uwrun apk <worktree> <out.apk> nopacing\`"
       fi
       exit 2
       ;;

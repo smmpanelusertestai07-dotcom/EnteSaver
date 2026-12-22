@@ -57,6 +57,9 @@
 #  - a FAST TEST APK (uwrun apk ... fast, or WA_FAST=1): BuildTools gets WA_FAST=1 for that build only; it is
 #    delivered as one only when it holds ARM64 code alone (else with a note); never a release build (the keys'
 #    pipe, the release package), never the goldens APK; another WA_FAST than 1 or 0 is a usage error;
+#  - a TEST APK WITHOUT FRAME PACING (uwrun apk ... nopacing, or WA_NO_PACING=1): BuildTools gets WA_NO_PACING=1 for
+#    that build only; it is delivered only when it holds no frame pacing library (else exit 1, no APK); never a
+#    release build, the goldens APK, the live-test build or a fast test APK; another value than 1 or 0 is a usage error;
 #  - THE QUEUE: the runs waiting for a slot take it in turn, a priority lane's (UW_PRIORITY_LANES, by the
 #    worktree's branch ulane/<lane>) before one that came first, a run that has waited UW_PRIORITY_AGE_S before
 #    both; the APK builds waiting for their turn and the shots alike, and a run that holds its turn goes first for
@@ -161,8 +164,8 @@ env_set() {
 # for 5 s while it runs), take (an Editor taking its memory late: makes FAKE_MARK, takes 3000 of the stand-in
 # machine's 7000 MB after 5 s, gives them back and ends once FAKE_HOLD is gone) or vbcs (starts a stand-in C#
 # compiler server on FAKE_PIPE, which adds its pid to FAKE_VBCS_PIDS, then ends; with FAKE_HOLD, once that is
-# gone). With FAKE_ARGS_SEEN it adds its arguments and Gradle's heap from uwrun to that file (and WA_FAST, on a
-# line of its own).
+# gone). With FAKE_ARGS_SEEN it adds its arguments and Gradle's heap from uwrun to that file (and WA_FAST and
+# WA_NO_PACING, each on a line of its own).
 cat > "$T/fake/Unity" << 'EOF'
 #!/bin/bash
 # (FAKE_MODE session: the head of a session of its own, as the real Editor makes itself; writes its session's share of the
@@ -184,7 +187,8 @@ done
 [ -n "${FAKE_CODE_SEEN:-}" ] && echo "code=${LW_SERVER_CODE-unset}" > "$FAKE_CODE_SEEN"
 # (with FAKE_LIVE_SEEN: the live-test build's accounts this Editor is given, "unset" for none) [sp-release]
 [ -n "${FAKE_LIVE_SEEN:-}" ] && echo "livetest=${WA_LIVE_TEST_ACCOUNTS-unset}" > "$FAKE_LIVE_SEEN"
-[ -n "${FAKE_ARGS_SEEN:-}" ] && printf 'args: %s heap=%s\nfast=%s\n' "$all" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" >> "$FAKE_ARGS_SEEN"
+[ -n "${FAKE_ARGS_SEEN:-}" ] && printf 'args: %s heap=%s\nfast=%s\nnopacing=%s\n' "$all" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" \
+  "${WA_NO_PACING:-none}" >> "$FAKE_ARGS_SEEN"
 {
   echo "stand-in editor for $proj"
   [ -f "$proj/Goldens/Core/probe.json" ] && echo "GOLDENS VISIBLE"
@@ -281,8 +285,10 @@ while time.time() < end:
 EOF
 # The Unity CLI stand-in: `build <project> ... --execute-method <method> --output <apk> --log-file <log>`
 # (with FAKE_CLI_ARGS_SEEN it records the Editor's arguments it was given, --args, and Gradle's heap from uwrun,
-# and WA_FAST on a line of its own; with WA_FAST=1 BuildApk writes an APK (a zip) with ARM64 code alone, as the
-# fast test APK's settings make it: FAKE_MODE oldfast, a BuildTools that knows no fast build, both ABIs);
+# and WA_FAST and WA_NO_PACING on lines of their own; with WA_FAST=1 BuildApk writes an APK (a zip) with ARM64 code
+# alone, as the fast test APK's settings make it: FAKE_MODE oldfast, a BuildTools that knows no fast build, both ABIs;
+# with WA_NO_PACING=1 one without Unity's frame pacing library: FAKE_MODE oldpacing, a BuildTools that knows no such
+# build, with it, nozip a file that is no APK);
 # FAKE_MODE leak also writes Bee's input data with a keystore password, as Unity does for a build signed with
 # a custom keystore. With FAKE_CLI_SEEN it records the method and the slot's test assemblies' platforms as
 # the build saw them ("<name> all" or "<name> Editor"). BuildGoldensApk writes a goldens APK (a zip): the
@@ -302,8 +308,8 @@ done
 [ -n "${FAKE_ENV_SEEN:-}" ] && echo "server=${LW_SERVER_URL-unset} relay=${LW_MQTT_URL-unset}" > "$FAKE_ENV_SEEN"
 [ -n "${FAKE_CODE_SEEN:-}" ] && echo "code=${LW_SERVER_CODE-unset}" > "$FAKE_CODE_SEEN"
 [ -n "${FAKE_LIVE_SEEN:-}" ] && echo "livetest=${WA_LIVE_TEST_ACCOUNTS-unset}" > "$FAKE_LIVE_SEEN"
-[ -n "${FAKE_CLI_ARGS_SEEN:-}" ] && printf 'args=%s heap=%s\nfast=%s\n' "$cliargs" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" \
-  > "$FAKE_CLI_ARGS_SEEN"
+[ -n "${FAKE_CLI_ARGS_SEEN:-}" ] && printf 'args=%s heap=%s\nfast=%s\nnopacing=%s\n' "$cliargs" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" \
+  "${WA_NO_PACING:-none}" > "$FAKE_CLI_ARGS_SEEN"
 # (as the real Editor logs the command line the CLI gave it: an argument a line, the access token among them)
 [ -n "${FAKE_TOKEN:-}" ] && printf -- '-hubSessionId\nsession\n-accessToken\n%s\nCOMMAND LINE: -accessToken %s -x\n' \
   "$FAKE_TOKEN" "$FAKE_TOKEN" >> "$log"
@@ -376,6 +382,15 @@ with zipfile.ZipFile(sys.argv[1], "w") as apk:
     apk.writestr("lib/arm64-v8a/libil2cpp.so", "code")
     if sys.argv[2] == "oldfast":
         apk.writestr("lib/armeabi-v7a/libil2cpp.so", "code")
+' "$out" "${FAKE_MODE:-ok}"
+    elif [ "${WA_NO_PACING:-}" = 1 ] && [ "${FAKE_MODE:-ok}" != nozip ]; then
+      python3 -c '
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as apk:
+    for abi in ("arm64-v8a", "armeabi-v7a"):
+        apk.writestr("lib/%s/libil2cpp.so" % abi, "code")
+        if sys.argv[2] == "oldpacing":
+            apk.writestr("lib/%s/libswappywrapper.so" % abi, "code")
 ' "$out" "${FAKE_MODE:-ok}"
     else
       echo "apk" > "$out"
@@ -807,7 +822,8 @@ mv "$T/runner.away" "$A/Tests/GoldenRunner"
 out="$(bash "$UWRUN" apk "$T/wt" "$T/out/x.apk" gold 2>&1)"
 rc=$?
 check "an unknown kind of APK is a usage error (exit 2)" test "$rc" = 2
-check "the usage names the goldens APK (and the fast test APK)" grep -qF "uwrun apk <worktree> <out.apk> [goldens|fast]" <<< "$out"
+check "the usage names the goldens APK (and the two other test APKs)" grep -qF "uwrun apk <worktree> <out.apk> [goldens|fast|nopacing]" <<< "$out"
+check "  and every other command (its last: status)" grep -qF "  uwrun status " <<< "$out"
 check "nothing of the goldens runs is left" none_left
 check "the slot is free after them" lock_free
 
@@ -1466,7 +1482,7 @@ for v in yes 2 true " 1"; do
   check "WA_FAST='$v' is a usage error, before any build" refused_fast "WA_FAST must be 1 (a fast test APK" "WA_FAST=$v" -- apk "$T/wt" "$T/out/x.apk"
 done
 check "WA_FAST=1 never makes the goldens APK" refused_fast "never the goldens APK" WA_FAST=1 -- apk "$T/wt" "$T/out/x.apk" goldens
-check "nor does 'goldens fast'" refused_fast "uwrun apk <worktree> <out.apk> [goldens|fast]" -- apk "$T/wt" "$T/out/x.apk" goldens fast
+check "nor does 'goldens fast'" refused_fast "uwrun apk <worktree> <out.apk> [goldens|fast|nopacing]" -- apk "$T/wt" "$T/out/x.apk" goldens fast
 for how in "fast" "WA_FAST=1"; do
   rm -f "$T/cli.args"
   if [ "$how" = fast ]; then
@@ -1485,6 +1501,62 @@ check "a project that builds the release package makes no fast test APK" \
 check "  WA_FAST=1 alike" refused_fast "a fast test APK is never a release build" WA_FAST=1 -- apk "$T/wt" "$T/out/x.apk"
 package_is com.lonewolf.arena.unity
 check "nothing of the fast builds is left" none_left
+check "the slot is free after them" lock_free
+
+# 15b. A TEST APK WITHOUT FRAME PACING (uwrun apk <worktree> <out.apk> nopacing, or WA_NO_PACING=1). BuildTools gets
+#      WA_NO_PACING=1 for that build only (FramePacingOff turns the one setting off in the slot); uwrun delivers the APK
+#      only when it holds no frame pacing library. Refused as a fast test APK is, and never both; every refusal comes
+#      before any build.
+rm -f "$T/cli.args" "$T/out/nopacing.apk" "$RUNLOG"
+out="$(FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/nopacing.apk" nopacing 2>&1)"
+rc=$?
+check "uwrun apk ... nopacing builds a test APK without frame pacing" bash -c '[ "$0" = 0 ] && test -s "$1"' "$rc" "$T/out/nopacing.apk"
+check "  BuildTools got WA_NO_PACING=1 for it, and no WA_FAST" \
+  bash -c 'grep -qxF "nopacing=1" "$0" && grep -qxF "fast=none" "$0"' "$T/cli.args"
+check "  and says it is one" grep -qF ", test APK without frame pacing (no libswappywrapper.so in it)); log: " <<< "$out"
+check "  its kind in the run log" grep -qE " start pid=[0-9]+ cmd=apk kind=nopacing slot=1 " "$RUNLOG"
+rm -f "$T/cli.args" "$T/out/nopacing.apk"
+out="$(WA_NO_PACING=1 FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/nopacing.apk" 2>&1)"
+check "WA_NO_PACING=1 asks for one too" \
+  bash -c 'grep -qxF "nopacing=1" "$0" && grep -qF ", test APK without frame pacing (" <<< "$1"' "$T/cli.args" "$out"
+for v in "" 0; do
+  out="$(WA_NO_PACING="$v" FAKE_CLI_ARGS_SEEN="$T/cli.args" bash "$UWRUN" apk "$T/wt" "$T/out/game.apk" 2>&1)"
+  check "WA_NO_PACING='$v': the usual build (no WA_NO_PACING)" \
+    bash -c 'grep -qxF "nopacing=none" "$0" && grep -q "apk OK" <<< "$1" && ! grep -q "without frame pacing" <<< "$1"' "$T/cli.args" "$out"
+done
+rm -f "$T/args.seen"
+out="$(WA_NO_PACING=1 FAKE_ARGS_SEEN="$T/args.seen" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "a caller's WA_NO_PACING reaches no Editor of another command" \
+  bash -c 'grep -q "compile OK" <<< "$0" && grep -qxF "nopacing=none" "$1"' "$out" "$T/args.seen"
+for mode in oldpacing nozip; do
+  rm -f "$T/out/old.apk"
+  out="$(FAKE_MODE=$mode bash "$UWRUN" apk "$T/wt" "$T/out/old.apk" nopacing 2>&1)"
+  rc=$?
+  check "an APK that still paces its frames, or cannot be read, is not delivered ($mode)" \
+    bash -c '[ "$0" = 1 ] && grep -qF "apk FAILED: this APK is not one without frame pacing" <<< "$1" && [ ! -e "$2" ] && [ ! -e "$3/Builds/WolfArena.apk" ]' \
+    "$rc" "$out" "$T/out/old.apk" "$SLOT"
+done
+for v in yes 2 true " 1"; do
+  check "WA_NO_PACING='$v' is a usage error, before any build" \
+    refused_fast "WA_NO_PACING must be 1 (a test APK without" "WA_NO_PACING=$v" -- apk "$T/wt" "$T/out/x.apk"
+done
+check "WA_NO_PACING=1 never makes the goldens APK" refused_fast "never the goldens APK" WA_NO_PACING=1 -- apk "$T/wt" "$T/out/x.apk" goldens
+check "nor a fast test APK" refused_fast "is never a fast one" WA_NO_PACING=1 -- apk "$T/wt" "$T/out/x.apk" fast
+check "  WA_FAST=1 with nopacing alike" refused_fast "is never a fast one" WA_FAST=1 -- apk "$T/wt" "$T/out/x.apk" nopacing
+check "  and the two variables" refused_fast "is never a fast one" WA_FAST=1 WA_NO_PACING=1 -- apk "$T/wt" "$T/out/x.apk"
+check "nor the live-test build" refused_fast "never a test APK without frame pacing" \
+  UW_LIVE_TEST_ACCOUNTS=0123456789abcdef0123456789abcdef -- apk "$T/wt" "$T/out/x.apk" nopacing
+rm -f "$T/cli.args"
+out="$(FAKE_CLI_ARGS_SEEN="$T/cli.args" release apk "$T/wt" "$T/out/x.apk" nopacing 2>&1)"
+rc=$?
+check "the release keys never go into one: refused before any build" \
+  bash -c '[ "$0" = 2 ] && grep -qF "never a test APK without frame pacing" <<< "$1" && [ ! -e "$2" ]' "$rc" "$out" "$T/cli.args"
+package_is com.lonewolf.arena
+check "a project that builds the release package makes none" \
+  refused_fast "a test APK without frame pacing is never a release build, and $P builds com.lonewolf.arena" -- apk "$T/wt" "$T/out/x.apk" nopacing
+check "  WA_NO_PACING=1 alike" refused_fast "is never a release build" WA_NO_PACING=1 -- apk "$T/wt" "$T/out/x.apk"
+package_is com.lonewolf.arena.unity
+check "nothing of the builds without frame pacing is left" none_left
 check "the slot is free after them" lock_free
 
 # 16. THE QUEUE. The runs waiting for a slot take it in turn: a priority lane's (UW_PRIORITY_LANES; a run's lane
