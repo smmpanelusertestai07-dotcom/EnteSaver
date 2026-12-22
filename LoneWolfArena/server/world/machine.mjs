@@ -11,7 +11,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'n
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { envOf, rightFor, wrongN } from './procs.mjs';
+import { envOf, saidOf, wrongN } from './procs.mjs';
 import { Stop } from './vps.mjs';
 
 export { Stop };
@@ -199,8 +199,7 @@ export function manyOf(git, what, { procs, cores }) {
   const over = git(['show', `${what.commit}:LoneWolfArena/server/world/many.yaml`]);
   if (!over) throw new Stop('that commit has no world/many.yaml: its match server can run in one process only. A newer commit, or a machine without --procs');
   const vars = envOf({ ...what, procs, cores });
-  const line = `PROCESSES   ${procs} hold${procs === 1 ? 's' : ''} the rooms, on ${cores} core${cores === 1 ? '' : 's'}: the match server may take ${vars.MATCH_CPUS} of them and ${parseInt(vars.MATCH_MEM, 10)} MB, the front ${vars.FRONT_CPUS}`;
-  return { ...what, procs, over, vars, line: procs > rightFor(cores) ? `${line}\nNOTE        the front and the system need the last quarter of the cores: ${rightFor(cores)} is right for ${cores}` : line };
+  return { ...what, procs, over, vars, line: saidOf(vars, cores) };
 }
 
 /** The value of --procs as a number; what is none is said at once. */

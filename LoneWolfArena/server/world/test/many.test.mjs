@@ -23,7 +23,7 @@ import { APP, SUB, TENANT, WORD, azure } from './azure-provider.mjs';
 import { filesOf, folder, machineOf } from './folder.mjs';
 import { freePort, standIn } from './front.mjs';
 import { linode } from './linode-provider.mjs';
-import { provider } from './provider.mjs';
+import { provider, machineOf as rented } from './provider.mjs';
 
 const WORLD = fileURLToPath(new URL('..', import.meta.url));
 const text = (name) => readFileSync(join(WORLD, name), 'utf8');
@@ -449,13 +449,100 @@ test('Linode: --procs on the usual machine, and what makes no sense is said befo
 
 test('a commit without the overlay is refused before anything is sent', async (t) => {
   const files = { 'compose.yaml': COMPOSE };
-  for (const [name, argv] of [['linode', ['--cores', '4']]]) {
-    const d = await TOOLS[name](t, files);
+  for (const [name, argv, options] of [['linode', ['--cores', '4']], ['azure', ['--procs', '1']], ['vps', ['--procs', '3'], { machines: [rented({ cpus: 4 })] }]]) {
+    const d = await TOOLS[name](t, files, options);
     const r = await d.tool('up', 'main', ...argv, '--go');
     assert.equal(r.code, 1, r.text);
     assert.match(r.text, /STOPPED {5}that commit has no world\/many\.yaml/);
     assert.deepEqual(d.changes?.() ?? sent(d), []);
   }
+});
+
+test('Azure: --procs goes into the first text and into an update, another number too, and the machine keeps it', async (t) => {
+  const d = await TOOLS.azure(t, FILES);
+  const no = await d.tool('up', 'main', '--procs', '3', '--go');
+  assert.equal(no.code, 2);
+  assert.match(no.text, /^--procs 3 is too much for a machine with 2 cores/m);
+  const plan = await d.tool('plan', 'main', '--size', 'Standard_D4als_v7', '--procs', '3');
+  assert.equal(plan.code, 0, plan.text);
+  assert.match(plan.text, /\nPROCESSES {3}3 hold the rooms, on 4 cores: the match server may take 3\.5 of them and 1404 MB, the front 1\.05\n/);
+  assert.deepEqual(d.changes(), []);
+
+  const up = await d.tool('up', 'main', '--size', 'Standard_D4als_v7', '--procs', '3', '--go');
+  assert.equal(up.code, 0, up.text);
+  const env = () => envIn(d.vm().machine.read('/opt/world/world.env'));
+  const gate = env().GATE;
+  const many = (procs, cores = 4) => numbersOf({ procs, cores, compose: COMPOSE });
+  assert.deepEqual(env(), { HOST: up.kept.host, COMMIT, REPO, OVER: 'many.yaml', BASE: COMMIT, ...many(3), GATE: gate });
+  assert.deepEqual([up.kept.procs, up.kept.base, d.asked.at(-1).procs], [3, COMMIT, 3]);
+
+  // an update brings the overlay of its commit, and the machine asks compose with both files
+  const next = await d.tool('update', 'next', '--go');
+  assert.equal(next.code, 0, next.text);
+  assert.deepEqual(env(), { HOST: up.kept.host, COMMIT: NEXT, REPO, GATE: gate, OVER: 'many.yaml', BASE: NEXT, ...many(3) });
+  assert.equal(d.vm().machine.read('/opt/world/over.yaml'), MANY);
+  assert.match(d.vm().machine.read('/opt/world/setup.sh'), / -f compose\.yaml -f over\.yaml -f near\.yaml "\$@"/);
+  assert.deepEqual([d.vm().machine.mode('/opt/world/over.yaml'), next.kept.base, d.asked.at(-1).procs], ['600', NEXT, 3]);
+  // another number needs no new disk here; the same one again is nothing to do
+  assert.match((await d.tool('update', 'next')).text, /the world runs on beef00000000 already/);
+  const two = await d.tool('update', 'next', '--procs', '2', '--go');
+  assert.equal(two.code, 0, two.text);
+  assert.deepEqual([env().MATCH_PROCS, env().MATCH_CPUS, two.kept.procs, d.asked.at(-1).procs], ['2', '2.5', 2, 2]);
+  assert.match((await d.tool('update', 'next', '--procs', '2')).text, /the world runs on beef00000000 already/);
+  // the kept file is lost: the machine's own check has said how many there are
+  rmSync(d.file);
+  const docker = join(d.vm().machine.root, 'bin/docker');
+  writeFileSync(docker, readFileSync(docker, 'utf8').replace('cat log.check ;;', "cat log.check; echo '      2 processes hold the rooms; one that is 70 % busy counts as full' ;;"));
+  const lost = await d.tool('update', 'main', '--go');
+  assert.equal(lost.code, 0, lost.text);
+  assert.deepEqual([env().MATCH_PROCS, env().COMMIT, env().BASE, lost.kept.procs, lost.kept.gate], ['2', COMMIT, COMMIT, 2, gate]);
+
+  // a machine that was made without the word gets it by an update, and one that is made anew is today's again
+  await d.tool('down', '--go');
+  const plain2 = await d.tool('up', 'main', '--go');
+  assert.equal(plain2.code, 0, plain2.text);
+  assert.deepEqual([plain2.kept.procs, plain2.kept.base, env().OVER, d.asked.at(-1).procs], [undefined, undefined, undefined, undefined]);
+  const later = await d.tool('update', 'next', '--procs', '1', '--go');
+  assert.equal(later.code, 0, later.text);
+  assert.deepEqual([env().MATCH_PROCS, env().MATCH_CPUS, d.vm().machine.read('/opt/world/over.yaml'), later.kept.procs], ['1', '1.5', MANY, 1]);
+});
+
+test('the provider that takes one text: --procs is laid into it, stays, and is read back from the machine', async (t) => {
+  const d = await TOOLS.vps(t, FILES, { machines: [rented({ cpus: 4 })] });
+  const last = () => d.calls.findLast((c) => c.method === 'POST' && c.path.endsWith('/docker')).body;
+  const one = merged(COMPOSE, numbersOf({ procs: 3, cores: 4, compose: COMPOSE }), MANY);
+  const no = await d.tool('up', 'main', '--procs', '5', '--go');
+  assert.equal(no.code, 2);
+  assert.match(no.text, /^--procs 5 is too much for a machine with 4 cores: 3 is right/m);
+  assert.deepEqual(d.changes(), [], 'nothing was sent');
+  const up = await d.tool('up', 'main', '--procs', '3', '--go');
+  assert.equal(up.code, 0, up.text);
+  assert.equal(last().content, one);
+  assert.deepEqual(Object.keys(envIn(last().environment)), ['HOST', 'GATE', 'COMMIT', 'REPO']);
+  assert.match(up.text, /\nPROCESSES {3}3 hold the rooms, on 4 cores: /);
+  assert.deepEqual([up.kept.procs, d.asked.at(-1).procs], [3, 3]);
+  const next = await d.tool('update', 'next', '--go');
+  assert.equal(next.code, 0, next.text);
+  assert.deepEqual([last().content, next.kept.procs, d.asked.at(-1).procs], [one, 3, 3]);
+  assert.equal((await d.tool('health')).code, 0);
+  assert.equal(d.asked.at(-1).procs, 3);
+  // the kept file is lost: the text on the machine says it
+  rmSync(d.file);
+  const lost = await d.tool('update', 'main', '--go', '--inline');
+  assert.equal(lost.code, 0, lost.text);
+  assert.deepEqual([lost.kept.procs, last().environment, /^ {6}MATCH_PROCS: "3"$/m.test(last().content), /\$\{/.test(last().content.replaceAll('$${', ''))], [3, null, true, false]);
+  const two = await d.tool('update', 'main', '--procs', '2', '--go');
+  assert.equal(two.code, 0, two.text);
+  assert.equal(last().content, merged(COMPOSE, numbersOf({ procs: 2, cores: 4, compose: COMPOSE }), MANY));
+  // a world that is made anew is today's again
+  assert.equal((await d.tool('down', '--go')).kept.procs, undefined);
+  assert.equal((await d.tool('up', 'main', '--go')).code, 0);
+  assert.deepEqual([last().content, d.asked.at(-1).procs], [COMPOSE, undefined]);
+  // a machine without the word gets today's text
+  const plain2 = await TOOLS.vps(t, FILES, { machines: [rented({ cpus: 4 })] });
+  const r = await plain2.tool('up', 'main', '--go');
+  assert.equal(r.code, 0, r.text);
+  assert.deepEqual([plain2.calls.findLast((c) => c.path.endsWith('/docker') && c.method === 'POST').body.content, r.kept.procs, plain2.asked.at(-1).procs], [COMPOSE, undefined, undefined]);
 });
 
 test('the list of calls: the bigger sizes only in a run that was asked for one', async () => {

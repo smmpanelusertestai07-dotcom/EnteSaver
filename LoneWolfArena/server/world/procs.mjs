@@ -6,6 +6,7 @@
 //   numbersOf({ procs, cores, compose })     the variables of many.yaml: how much of the machine the match
 //                                            server and the front may take then, never less than they had
 //   envOf({ commit, compose, procs, cores }) all that goes into world.env for it (cloudinit.mjs)
+//   saidOf(numbers, cores)                   the same for the one who reads what a tool prints
 //   merged(text, numbers, over)              the overlay (many.yaml) laid into the compose text itself, for
 //                                            the provider that takes one text only (vps.mjs)
 
@@ -46,6 +47,12 @@ export function numbersOf({ procs, cores, compose }) {
     MATCH_PIDS: String(64 + 36 * procs),
     FRONT_CPUS: most(Math.max(ownOf(compose, 'front', 'cpus'), 0.35 * procs)),
   };
+}
+
+export function saidOf(numbers, cores) {
+  const n = Number(numbers.MATCH_PROCS);
+  const line = `PROCESSES   ${n} hold${n === 1 ? 's' : ''} the rooms, on ${cores} core${cores === 1 ? '' : 's'}: the match server may take ${numbers.MATCH_CPUS} of them and ${parseInt(numbers.MATCH_MEM, 10)} MB, the front ${numbers.FRONT_CPUS}`;
+  return n > rightFor(cores) ? `${line}\nNOTE        the front and the system need the last quarter of the cores: ${rightFor(cores)} is right for ${cores}` : line;
 }
 
 export const envOf = ({ commit, compose, procs, cores }) => ({ OVER: 'many.yaml', BASE: commit, ...numbersOf({ procs, cores, compose }) });

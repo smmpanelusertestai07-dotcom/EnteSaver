@@ -23,6 +23,8 @@
 //                    fill them in from its field for them
 //   --mirror         the images from Google's copy of Docker Hub instead (the same ones: a digest names
 //                    their bytes), should Docker Hub have no more for the machine's address today
+//   --procs N        a machine with more cores: N processes hold the match server's rooms (three quarters
+//                    of the cores are right). It stays so with every update, until another N is said
 //   --unpushed       a commit that no branch of origin has, as far as git here knows, all the same (git
 //                    fetch first: the machine can only fetch what is there, and a world that runs
 //                    stays down until it can)
@@ -39,6 +41,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'n
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { merged, numbersOf, saidOf, wrongN } from './procs.mjs';
 
 const API = 'https://developers.hostinger.com';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -151,7 +154,8 @@ export function addressIn(project) {
   const text = `${project?.environment ?? ''}\n${project?.content ?? ''}`;
   const of = (name, form) => new RegExp(`(?:^|[\\s{,])${name}(?:=|: *"?)(${form})(?=["\\s,}]|$)`, 'm').exec(text)?.[1];
   const [host, gate, commit] = [of('HOST', '[a-z0-9.-]+'), of('GATE', '[a-z0-9]{24,40}'), of('COMMIT', '[0-9a-f]{40}')];
-  return host && gate ? { host, gate, url: `https://${host}/${gate}`, commit } : null;
+  const procs = Number(of('MATCH_PROCS', '\\d{1,2}'));   // (only a text with several processes has it: --procs)
+  return host && gate ? { host, gate, url: `https://${host}/${gate}`, commit, ...(procs ? { procs } : {}) } : null;
 }
 
 // ------------------------------------------------------------ the one way out
@@ -387,6 +391,17 @@ export async function run(argv, {
     return { commit, own };
   };
 
+  // the compose text for this machine: that commit's own, or with several processes laid into it (--procs, or as it was)
+  const laid = (m, { commit, own }) => {
+    const procs = o.procs ?? world.procs;
+    if (!procs) return { text: own };
+    if (wrongN(procs, m.cpus)) throw new Usage(wrongN(procs, m.cpus));
+    const over = git(['show', `${commit}:LoneWolfArena/server/world/many.yaml`]);
+    if (!over) throw new Stop('that commit has no world/many.yaml: its match server can run in one process only. A newer commit is needed for --procs');
+    const numbers = numbersOf({ procs, cores: m.cpus, compose: own });
+    return { text: merged(own, numbers, over), procs, line: saidOf(numbers, m.cpus) };
+  };
+
   // the world's address on this machine: its name (known from its number, long before it runs) and the gate
   const addressOn = (m) => {
     const host = o.host ?? (/^srv\d+\.hstgr\.cloud$/.test(m.hostname) ? m.hostname : `srv${m.id}.hstgr.cloud`);
@@ -398,14 +413,16 @@ export async function run(argv, {
   };
 
   const deploy = async (m, { commit, own }) => {
-    const text = o.mirror ? mirrored(own) : own;
+    const it = laid(m, { commit, own });
+    const text = o.mirror ? mirrored(it.text) : it.text;
+    if (it.line) tell(it.line);
     const { host, gate, url } = addressOn(m);
     const vars = { HOST: host, GATE: gate, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])) };
     const content = o.inline ? filled(text, vars) : text;
     const environment = o.inline ? null : envText(vars);
     for (const [name, t] of [['the compose text', content], ['the variables', environment ?? '']]) if (t.length > TEXT_LIMIT) throw new Stop(`${name}: ${t.length} characters, the provider takes ${TEXT_LIMIT}`);
 
-    const kept = { host, gate, url, machine: m.id, commit, good: world.good };
+    const kept = { host, gate, url, machine: m.id, commit, good: world.good, ...(it.procs ? { procs: it.procs } : {}) };
     const back = world.good && world.good !== commit ? `; update ${world.good.slice(0, 12)} --go brings back what ran before` : '';
     let before = null;
     let said = null;                                // the check's last word about the run before
@@ -495,7 +512,7 @@ export async function run(argv, {
     }
     if (bad.length === 0) saveWorld(o, { ...kept, good: commit });
     tell('its check, from here:');
-    const from = await outside(filesOf(o).url, { env, say: tell });
+    const from = await outside(filesOf(o).url, { env, say: tell, procs: it.procs });
     if (bad.length) throw new Stop(`the world is not good yet: see above${back}`);
     if (!from) throw new Stop('the world is good on the machine itself, but not from here: see above. The provider\'s firewall is between (the command firewall looks at it), and this network, which may not let that name through: a phone on mobile data tells the two apart');
     tell(`THE WORLD IS UP. Its address is in ${o.file ?? 'world.json and world.url in the folder .lonewolf of your home folder'}`);
@@ -523,6 +540,7 @@ export async function run(argv, {
       let m = await theMachine();
       tell(about(m));
       if (BROKEN.includes(m.state) || m.state === 'stopped') throw new Stop(`the machine is "${m.state}": the provider's panel says why`);
+      laid(m, commit);                              // (a number that is wrong is said before anything is sent)
       if (o.go && m.state === 'initial') {          // (no world was ever on it: nothing to read back, no way back)
         world = { ...addressOn(m), machine: m.id };
         saveWorld(o, world);
@@ -559,7 +577,7 @@ export async function run(argv, {
       const bad = LASTING.filter((p) => !c.some((x) => partOf(x) === p && good(x)));
       tell(bad.length ? `NOT GOOD    ${bad.join(', ')}` : `OK          ${LASTING.join(', ')}`);
       if (!world.url) throw new Stop('the world\'s address is not kept here: only the machine\'s side was looked at');
-      const from = await outside(filesOf(o).url, { env, say: tell, look: true });
+      const from = await outside(filesOf(o).url, { env, say: tell, look: true, procs: world.procs });
       tell(from ? 'OK          it answers from outside' : 'NOT GOOD    it does not answer from outside');
       return bad.length === 0 && from;
     },
@@ -589,12 +607,12 @@ export async function run(argv, {
       const a = await change('DELETE', `${VM}/${m.id}/docker/${PROJECT}/down`, undefined, ['the world and all it keeps: accounts, matches, keys, the certificate', '(the machine stays, and so does its cost; the address that is kept here stays too, so the next up has the same one)']);
       if (!a) return;
       await ended(m.id, a, 'the removal');
-      if (world.gate) saveWorld(o, { ...world, commit: undefined, good: undefined });
+      if (world.gate) saveWorld(o, { ...world, commit: undefined, good: undefined, procs: undefined });
     },
   };
 
   try {
-    const takes = { '--machine': 'machine', '--file': 'file', '--template': 'template', '--city': 'city', '--repo': 'repo', '--host': 'host' };
+    const takes = { '--machine': 'machine', '--file': 'file', '--template': 'template', '--city': 'city', '--repo': 'repo', '--host': 'host', '--procs': 'procs' };
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
       if (['--go', '--show', '--inline', '--mirror', '--unpushed'].includes(a)) o[a.slice(2)] = true;
@@ -609,6 +627,7 @@ export async function run(argv, {
     if (o.machine !== undefined && !new RegExp(`^${ID}$`).test(o.machine)) throw new Usage('--machine needs the id of a machine');
     if (o.repo !== undefined && !/^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9_./-]+$/.test(o.repo)) throw new Usage('--repo needs an https address without a name or a key in it');
     if (o.host !== undefined && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(o.host)) throw new Usage('--host needs a name');
+    if (o.procs !== undefined && wrongN(o.procs = Number(o.procs || NaN), 32)) throw new Usage(wrongN(o.procs, 32));
     world = readWorld(o);
     // (the tools for other providers keep their world's address in the same place, and say whose it is)
     if (world.provider) throw new Stop(`the kept file is about a world at another provider (${world.provider}): it is left as it is. Give this one a file of its own with --file, or move that one away when its world is gone`);
@@ -669,8 +688,8 @@ function gitOf(args) {
 }
 
 // the check, as a program of its own (check.mjs looks at the proxy itself); look: without an account or a match
-function checkOutside(file, { env, say, look = false }) {
-  const r = spawnSync(process.execPath, [join(HERE, 'check.mjs'), file, ...(look ? ['--look'] : ['--wait', '120'])], {
+function checkOutside(file, { env, say, look = false, procs }) {
+  const r = spawnSync(process.execPath, [join(HERE, 'check.mjs'), file, ...(look ? ['--look'] : ['--wait', '120']), ...(procs ? ['--procs', String(procs)] : [])], {
     encoding: 'utf8', env: { ...env, HOSTINGER_API_TOKEN: '' }, timeout: 5 * MINUTE,
   });
   for (const l of `${r.stdout ?? ''}${r.stderr ?? ''}`.split('\n').filter(Boolean)) say(`   ${l}`);
