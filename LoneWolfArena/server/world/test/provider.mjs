@@ -6,7 +6,8 @@
 // faults: rate (this many first calls get 429 with Retry-After), action ("error": the next deploy ends
 // so), slow (minutes an action takes), broken (calls answered 500 first, for GET), lost (a deploy
 // loses the volumes), empty (a deploy leaves no container), docker (false: a system without Docker),
-// bad (a part that does not come up), held (the provider holds the processor back).
+// bad (a part that does not come up), stuck (a part that ends in an error and is started again, for
+// ever), held (the provider holds the processor back).
 import http from 'node:http';
 
 export function clockOf(start = Date.UTC(2026, 11, 22, 9)) {
@@ -54,19 +55,23 @@ export async function provider({ bearer = 'the-word-of-nobody', machines = [mach
   const containersOf = (p) => (faults.empty ? [] : [['code', 20], ['npm', 60], ['world', 75], ['match', 70], ['front', 15], ['check', 110]].map(([service, s], i) => {
     const age = (clock.at - p.at) / 1000;
     const lasts = ['world', 'match', 'front'].includes(service);
-    const up = age >= s;
+    // (what waits for a part that is stuck does not come up)
+    const up = age >= s && !(faults.stuck && service !== faults.stuck && !(faults.stuck === 'npm' && service === 'code'));
     const failed = faults.bad === service;
+    let [state, status] = !lasts && up ? ['exited', `Exited (${failed ? 1 : 0}) 2 seconds ago`] : ['running', `Up ${Math.round(age)} seconds`];
+    // (Docker starts it again and again; most of the time it waits for the next start)
+    if (faults.stuck === service && age > 2) [state, status] = Math.floor(age / 5) % 4 ? ['restarting', 'Restarting (128) 4 seconds ago'] : ['running', 'Up Less than a second'];
     return {
-      id: `${p.n}c${i}`.padEnd(12, '0'), name: `wolf-world-${service}-1`, image: `${service}@sha256:0`, command: 'sh -euc …',
-      status: !lasts && up ? `Exited (${failed ? 1 : 0}) 2 seconds ago` : `Up ${Math.round(age)} seconds`,
-      state: !lasts && up ? 'exited' : 'running', health: !lasts ? '' : failed ? 'unhealthy' : up ? 'healthy' : 'starting', ports: [],
+      id: `${p.n}c${i}`.padEnd(12, '0'), name: `wolf-world-${service}-1`, image: `${service}@sha256:0`, command: 'sh -euc …', status, state,
+      health: !lasts ? '' : failed ? 'unhealthy' : up ? 'healthy' : 'starting', ports: [],
       stats: up && lasts ? { cpu_percentage: 1.5, memory_percentage: 2.1, memory_used: 180 * 2 ** 20, memory_total: 8 * 2 ** 30, net_in: 10, net_out: 20 } : null,
     };
   }));
   const logsOf = (p, m) => {
     const gate = /GATE=(\w+)/.exec(p.environment ?? '')?.[1] ?? '';
     const lines = {
-      code: ['code: the commit is in place'],
+      code: [faults.stuck === 'code' ? 'fatal: remote error: upload-pack: not our ref' : 'code: the commit is in place'],
+      npm: [faults.stuck === 'npm' ? 'npm error network request to the registry failed' : 'npm: the packages are in place'],
       world: [`world: ready: money off, database of ${p.born} UTC (20 migrations, 0 new), ${p.accounts} accounts, 3 matches`],
       // (a program that says too much: the tool still shows none of it)
       front: [`an error about ${m.hostname} at 192.0.2.15 and ${gate}`],

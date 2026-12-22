@@ -116,7 +116,7 @@ test('a machine that is bought and still "initial": set up, shut, the world on i
   assert.deepEqual([name, content], [PROJECT, COMPOSE]);
   assert.match(r.kept.gate, /^[a-z0-9]{32}$/);
   assert.equal(environment, `HOST=srv17923.hstgr.cloud\nGATE=${r.kept.gate}\nCOMMIT=${COMMIT}\nREPO=https://github.com/an-owner/a-game.git`);
-  assert.deepEqual(r.kept, { host: 'srv17923.hstgr.cloud', gate: r.kept.gate, url: `https://srv17923.hstgr.cloud/${r.kept.gate}`, machine: 17923, commit: COMMIT });
+  assert.deepEqual(r.kept, { host: 'srv17923.hstgr.cloud', gate: r.kept.gate, url: `https://srv17923.hstgr.cloud/${r.kept.gate}`, machine: 17923, commit: COMMIT, good: COMMIT });
   // for this user only, and the same address alone for the test app's build
   assert.equal(statSync(d.file).mode & 0o777, 0o600);
   assert.equal(statSync(join(d.dir, 'kept')).mode & 0o777, 0o700);
@@ -202,6 +202,27 @@ test('a deploy that leaves no container, or a part that does not start, is said 
   assert.equal(o.code, 1, 'good inside is not good enough');
   assert.match(o.text, /STOPPED {5}the world is good on the machine itself, but not from here/);
   assert.ok(!o.text.includes('NOT GOOD'), o.text);
+});
+
+test('a part that ends in an error again and again is said soon, with its own words and the way back', async (t) => {
+  for (const [part, words, why] of [['code', /fatal: remote error/, /is the commit pushed/], ['npm', /npm error network/, /package registry/]]) {
+    const d = await desk(t);
+    assert.equal((await d.tool('up', 'main', '--go')).code, 0);
+    d.faults.stuck = part;
+    const at = d.clock.now();
+    const r = await d.tool('update', 'next', '--go');
+    assert.equal(r.code, 1);
+    assert.match(r.text, words);
+    assert.match(r.text, new RegExp(`STOPPED {5}${part} does not get through`));
+    assert.match(r.text, why);
+    assert.ok(r.text.includes(`update ${COMMIT.slice(0, 12)} --go`), 'the commit from before is named');
+    assert.ok(d.clock.now() - at < 5 * 60000, `${(d.clock.now() - at) / 1000} s`);
+    // (said again when it is tried again; once the machine gets through, the same command is all it takes)
+    assert.ok((await d.tool('update', 'next', '--go')).text.includes(`update ${COMMIT.slice(0, 12)} --go`));
+    d.faults.stuck = '';
+    const good = await d.tool('update', 'next', '--go');
+    assert.deepEqual([good.code, good.kept.good], [0, NEXT]);
+  }
 });
 
 test('a wrong or old token: said once, asked once', async (t) => {

@@ -44,6 +44,9 @@ export const TEXT_LIMIT = 8192;                     // characters, of the compos
 const RULES = [{ protocol: 'TCP', port: '80', source: 'any', source_detail: 'any' }, { protocol: 'TCP', port: '443', source: 'any', source_detail: 'any' }];
 const LASTING = ['world', 'match', 'front'];        // run all the time; the others end by themselves
 const PARTS = ['code', 'npm', ...LASTING, 'check'];
+// what stands in the way when one of these ends in an error again and again
+const STUCK = { code: 'is the commit pushed, and does the machine reach the repository?', npm: 'does the machine reach the package registry?' };
+const STUCK_MS = 90000;
 const BROKEN = ['error', 'suspending', 'suspended', 'destroying', 'destroyed', 'stopping', 'recovery', 'stopping_recovery'];
 const ANOTHER_WAY = 'again with --inline should a variable be missing there, with --mirror should Docker Hub have refused an image';
 const MINUTE = 60000;
@@ -332,6 +335,7 @@ export async function run(argv, {
     const environment = o.inline ? null : envText(vars);
     for (const [name, t] of [['the compose text', content], ['the variables', environment ?? '']]) if (t.length > TEXT_LIMIT) throw new Stop(`${name}: ${t.length} characters, the provider takes ${TEXT_LIMIT}`);
 
+    const kept = { host, gate, url: `https://${host}/${gate}`, machine: m.id, commit, good: world.good };
     let before = null;
     let old = [];
     if (o.go) {
@@ -353,7 +357,7 @@ export async function run(argv, {
         if (world.commit !== commit) old = (await containersOf(m)).map((c) => c.id);
       } else if (o.command === 'update') throw new Stop('there is no world on this machine yet: up <commit>');
       // the address is kept before anything is sent: a gate that is in use is never lost
-      saveWorld(o, { host, gate, url: `https://${host}/${gate}`, machine: m.id, commit });
+      saveWorld(o, kept);
     }
     const a = await change('POST', `${VM}/${m.id}/docker`, { project_name: PROJECT, content, environment }, [
       `project ${PROJECT}, commit ${commit.slice(0, 12)}`,
@@ -366,11 +370,21 @@ export async function run(argv, {
     // each part as it comes up
     let last = '';
     let empty = 0;
+    const failing = new Map();                      // code or npm -> since when it ends in an error
     const list = await until('the world\'s start', 15 * MINUTE, async () => {
       const c = (await containersOf(m)).filter((x) => !old.includes(x.id));
       if (c.length === 0 && ++empty > 24) throw new Stop(`the deploy left no new container: it failed on the machine (${ANOTHER_WAY})`);
       const line = PARTS.map((p) => [p, c.find((x) => partOf(x) === p)]).map(([p, x]) => `${p} ${!x ? '-' : x.state === 'exited' ? `ended ${endedWith(x)}` : LASTING.includes(p) && x.health ? x.health : x.state}`).join(', ');
       if (line !== last) tell(`   ${last = line}`);
+      for (const p of Object.keys(STUCK)) {
+        const x = c.find((y) => partOf(y) === p);
+        if (!x || endedWith(x) === 0) failing.delete(p);
+        else if ((x.state === 'restarting' || endedWith(x) > 0) && !failing.has(p)) failing.set(p, now());
+        if (now() - failing.get(p) > STUCK_MS) {
+          printLog(await logsOf(m), p, 5);
+          throw new Stop(`${p} does not get through: ${STUCK[p]} The machine goes on trying by itself (status shows it)${world.good && world.good !== commit ? `; update ${world.good.slice(0, 12)} --go brings back what ran before` : ''}`);
+        }
+      }
       return c.find((x) => partOf(x) === 'check')?.state === 'exited' && c;
     });
     const logs = await logsOf(m);
@@ -386,6 +400,7 @@ export async function run(argv, {
       tell(`NOT GOOD    ${bad.join(', ')}`);
       for (const p of bad.filter((x) => x !== 'check')) printLog(logs, p, 15);
     }
+    if (bad.length === 0) saveWorld(o, { ...kept, good: commit });
     tell('its check, from here:');
     const from = await outside(filesOf(o).url, { env, say: tell });
     if (bad.length) throw new Stop('the world is not good yet: see above');
