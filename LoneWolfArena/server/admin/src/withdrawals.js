@@ -279,7 +279,7 @@ export async function answer(cx) {
     if (b.action === 'paid' && w.auto_return === 1 && !(w.claimed_at > 0 && w.claimed_by === me)) {
       throw new HttpError(409, 'claim', {
         until: untilOf(w),
-        msg: `Press CLAIM before you pay this request, then pay it, then press PAID: until it is claimed its player can cancel it, and it comes back by itself at ${istTime(untilOf(w))}.`,
+        msg: `Press I AM PAYING THIS NOW before you pay this request, then pay it, then press PAID: until then its player can cancel it, and it comes back by itself at ${istTime(untilOf(w))}.`,
       });
     }
     throw new HttpError(409, 'gone', { msg: "The player's account is gone, so the diamonds cannot go back: mark it PAID if you paid it, or leave it." });
