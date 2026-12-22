@@ -3,6 +3,7 @@
 // tests drive its engine (GoldenRun) in the Editor as the runner drives it there, on the sample suites of
 // GoldenRunnerSamples.cs and on core's own golden suites, and check what the build packs and what run.txt says.
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -10,6 +11,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 using NUnit.Framework;
+using UnityEngine.TestTools;
 using WolfArena.Core;
 using WolfArena.EditorTools.Tests.GoldenRunnerSamples;
 using WolfArena.Goldens;
@@ -289,6 +291,105 @@ namespace WolfArena.EditorTools.Tests
             GoldenFile first = run.Files[0];
             Assert.Throws<IOException>(() => GoldenRunFile.Unpack(work, first, new byte[first.Bytes - 1]));
             Assert.Throws<IOException>(() => GoldenRunFile.Unpack(work, first, null));
+        }
+
+        /// <summary>Runs <paramref name="run"/> as the player runs the runner's coroutine: what it yields (a web request, a
+        /// coroutine of its own) is waited for, one Editor update at a time.</summary>
+        static IEnumerator AsTheRunnerRunsIt(IEnumerator run)
+        {
+            while (run.MoveNext())
+            {
+                if (run.Current is IEnumerator inner)
+                {
+                    IEnumerator part = AsTheRunnerRunsIt(inner);
+                    while (part.MoveNext())
+                        yield return null;
+                }
+                else if (run.Current is UnityEngine.AsyncOperation asked)
+                {
+                    while (!asked.isDone)
+                        yield return null;
+                }
+                else
+                {
+                    yield return null;
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AnEmptyFileIsAFileOnThePhoneToo()
+        {
+            // The packed files come out of the APK through UnityWebRequest, which answers null, not an empty array, for a
+            // file of 0 bytes (Goldens/Save/profile/empty.json: a save file that a full disk left empty). A file:// URL
+            // goes the same way here.
+            string root = Temp();
+            string goldens = Path.Combine(root, "Goldens");
+            foreach (var (path, text) in new[] { ("Core/a.json", "[1]"), ("Save/profile/empty.json", ""), ("Save/z.json", "{}") })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(goldens, path)));
+                File.WriteAllText(Path.Combine(goldens, path), text, new UTF8Encoding(false));
+            }
+            string packed = Path.Combine(root, "Packed"), work = Path.Combine(root, "Work");
+            GoldenRunFile run = GoldenRunFile.Parse(GoldenBuild.RunText(new[] { "WolfArena.Core.Tests" }, GoldenBuild.Pack(goldens, packed)));
+            Assert.That(run.Files.ConvertAll(f => f.Path + " " + f.Bytes.ToString(CultureInfo.InvariantCulture)),
+                Is.EqualTo(new[] { "Core/a.json 3", "Save/profile/empty.json 0", "Save/z.json 2" }));
+
+            var done = new List<GoldenFile>();
+            string failed = null;
+            yield return AsTheRunnerRunsIt(GoldenRunner.UnpackAll(new Uri(packed).AbsoluteUri, work, run.Files, GoldenRunner.Read, done, e => failed = e));
+            Assert.That(failed, Is.Null);
+            Assert.That(done.ConvertAll(f => f.Path), Is.EqualTo(run.Files.ConvertAll(f => f.Path)));
+            foreach (GoldenFile file in run.Files)
+            {
+                string there = Path.Combine(work, GoldenRunFile.GoldensFolder, file.Path);
+                Assert.That(File.Exists(there), Is.True, file.Path);
+                Assert.That(File.ReadAllBytes(there), Is.EqualTo(File.ReadAllBytes(Path.Combine(goldens, file.Path))), file.Path);
+            }
+            Assert.That(GoldenRunFile.OnDisk(work), Is.EqualTo("3 golden files (5 bytes)"));
+
+            // The runner's line counts the disk, not the list: with one file gone it says so.
+            File.Delete(Path.Combine(work, GoldenRunFile.GoldensFolder, "Save/profile/empty.json"));
+            Assert.That(GoldenRunFile.OnDisk(work), Is.EqualTo("2 golden files (5 bytes)"));
+        }
+
+        [Test]
+        public void AFileThatCouldNotBeReadFailsTheRunWithItsName()
+        {
+            var files = new List<GoldenFile> { new GoldenFile("Core/a.json", 3), new GoldenFile("Save/b.json", 2), new GoldenFile("Save/c.json", 1) };
+            // How the read of the second file ends, and what the run says of it.
+            foreach (var (how, end, says) in new (string, Action<Action<byte[]>, Action<string>>, string)[]
+            {
+                ("the APK does not have it", (got, failed) => failed("404 Not Found"), "404 Not Found"),
+                ("an error without a text", (got, failed) => failed(null), "nothing read, the build packed 2"),
+                ("no bytes", (got, failed) => got(null), "nothing read, the build packed 2"),
+                ("no answer at all", (got, failed) => { }, "nothing read, the build packed 2"),
+                ("an empty answer for a file that is not empty", (got, failed) => got(new byte[0]), "0 bytes read, the build packed 2"),
+                ("half of it", (got, failed) => got(new byte[1]), "1 bytes read, the build packed 2"),
+            })
+            {
+                string work = Path.Combine(Temp(), "Work");
+                IEnumerator Read(string path, Action<byte[]> got, Action<string> failed)
+                {
+                    if (path == "packed/Goldens/Save/b.json")
+                        end(got, failed);
+                    else
+                        got(new byte[path == "packed/Goldens/Core/a.json" ? 3 : 1]);
+                    yield break;
+                }
+                var done = new List<GoldenFile>();
+                var heard = new List<string>();
+                IEnumerator run = AsTheRunnerRunsIt(GoldenRunner.UnpackAll("packed", work, files, Read, done, heard.Add));
+                while (run.MoveNext())
+                {
+                }
+                Assert.That(heard.Count, Is.EqualTo(1), how);
+                Assert.That(heard[0], Does.StartWith("cannot unpack Goldens/Save/b.json: "), how);
+                Assert.That(heard[0], Does.Contain(says), how);
+                Assert.That(done.ConvertAll(f => f.Path), Is.EqualTo(new[] { "Core/a.json" }), how + ": neither it nor what comes after it counts");
+                Assert.That(GoldenRunFile.OnDisk(work), Is.EqualTo("1 golden file (3 bytes)"), how);
+                Directory.Delete(temp, true);
+            }
         }
 
         [Test]
