@@ -2073,6 +2073,28 @@ namespace WolfArena.UI.Tests
             Assert.That(b.contentRect.xMin, Is.GreaterThanOrEqualTo(b.IconRect(b.layout.size, UiButton.DrawMode.Normal).xMax), "beside the icon");
         }
 
+        /// <summary>The HUD page in a match: its texts keep to the room right of the picture (Godot's 356 px at
+        /// 1280 x 720), the longer SAVE line of a match on two lines: nothing runs off the screen.</summary>
+        [Test]
+        public void InAMatchTheHudPagesTextsWrapRightOfThePicture()
+        {
+            using var window = new GodotWindow(fonts);
+            var root = new VisualElement { name = "Match" };
+            var p = new SettingsPanel { EditHud = () => { } };
+            p.Ready(VIEW, true);
+            root.Add(p);
+            window.Show(root);
+            VisualElement side = p.HudTile.parent[1];
+            Assert.That(p.HudTile.layout.width, Is.EqualTo(618f).Within(1f), "the picture");
+            Assert.That(side.layout.x, Is.EqualTo(640f).Within(1f));
+            Assert.That(side.layout.width, Is.EqualTo(356f).Within(1f));
+            Assert.That(side.childCount, Is.EqualTo(4), "CUSTOM HUD and the three texts");
+            for (int i = 1; i < 4; i++)
+                Assert.That(side[i].worldBound.xMax, Is.LessThanOrEqualTo(p.Body.worldBound.xMax + 0.5f), ((Label)side[i]).text);
+            Assert.That(((Label)side[3]).text, Does.EndWith("and in this one at once."));
+            Assert.That(side[3].layout.height, Is.EqualTo(2f * side[1].layout.height).Within(2f), "on two lines");
+        }
+
         /// <summary>settings_panel.gd _process: "The HUD page's picture follows a layout saved while it shows (the editor
         /// over a match)": a Game.hud_layout that is not the one it was drawn with (is_same: the HUD editor's save, DELETE
         /// MY DATA's {}) draws it again, once; with no picture nothing is drawn.</summary>
