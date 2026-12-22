@@ -17,7 +17,7 @@
 //   --fresh          with up or update: the machine's disk made new, with that commit on it for sure; the
 //                    test accounts are gone then, and so is the certificate (Let's Encrypt gives five a week)
 //   --mail <address> an e-mail address for the front, so that Caddy may ask a second authority by itself
-//   --show --file --repo    as in azure.mjs
+//   --show --file --repo --unpushed    as in azure.mjs
 //
 // The token: LINODE_TOKEN, or a dummy where a proxy puts the real one in. It wants the rights Linodes and
 // Firewalls (read and write) and Events (read), and no other. A token of Linode reaches the whole account,
@@ -289,7 +289,7 @@ export async function run(argv, {
       await commands.up();
     },
     up: async () => {
-      const what = commitOf(git, o.words[0], tell);
+      const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed });
       const x = await begin();
       if (x.others) throw new Stop('this account has another machine, which this tool did not make. It works only in an account where its own is the only one');
       if (x.machine) tell(about(x.machine));
@@ -299,7 +299,7 @@ export async function run(argv, {
       if (!d.go) tell('nothing was sent that changes anything (--go sends it)');
     },
     update: async () => {
-      const what = commitOf(git, o.words[0], tell);
+      const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed });
       const { machine } = await needed();
       tell(about(machine));
       await refresh(machine, what);
@@ -355,7 +355,7 @@ export async function run(argv, {
   };
 
   return answered('linode.mjs', commands, d, say, async () => {
-    o = wordsOf(argv, ['go', 'show', 'cheap', 'fresh'], ['mail', 'file', 'repo']);
+    o = wordsOf(argv, ['go', 'show', 'cheap', 'fresh', 'unpushed'], ['mail', 'file', 'repo']);
     d.go = o.go;
     d.show = o.show;
     if (!Object.hasOwn(commands, o.command ?? '')) throw new Usage(o.command ? `what is ${o.command}?` : 'what shall it do?');

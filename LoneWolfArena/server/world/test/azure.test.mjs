@@ -31,7 +31,7 @@ const git = (args) => {
 };
 
 /** The tool at a stand-in: tool(argv) runs it once and gives {code, text, kept}. */
-async function desk(t, options = {}, { outside = () => true, env = { AZURE_CLIENT_ID: APP, AZURE_CLIENT_SECRET: WORD } } = {}) {
+async function desk(t, options = {}, { outside = () => true, env = { AZURE_CLIENT_ID: APP, AZURE_CLIENT_SECRET: WORD }, repository = git } = {}) {
   const p = await azure(options);
   const dir = mkdtempSync(join(tmpdir(), 'wa-world-azure-'));
   t.after(() => {
@@ -43,7 +43,7 @@ async function desk(t, options = {}, { outside = () => true, env = { AZURE_CLIEN
   const tool = async (...argv) => {
     const lines = [];
     const code = await run([...argv, '--file', file], {
-      api: p.api, login: p.api, env: { AZURE_TENANT_ID: TENANT, ...env }, say: (l) => lines.push(l), sleep: p.clock.sleep, now: p.clock.now, git,
+      api: p.api, login: p.api, env: { AZURE_TENANT_ID: TENANT, ...env }, say: (l) => lines.push(l), sleep: p.clock.sleep, now: p.clock.now, git: repository,
       outside: async (f, o) => {
         asked.push({ url: readFileSync(f, 'utf8').trim(), look: o.look === true });
         return outside();
@@ -618,6 +618,21 @@ test('a part that does not come up, and a world that is good there but not from 
   const f = await e.tool('up', 'main', '--go');
   assert.equal(f.code, 1);
   assert.match(f.text, /good on the machine itself, but not from here/);
+});
+
+test('a commit that is not pushed is refused before anything is sent, unless it is asked for', async (t) => {
+  const repository = (args) => (args[0] === 'branch' ? '' : git(args));
+  const d = await desk(t, {}, { repository });
+  const r = await d.tool('up', 'main', '--go');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /no branch of origin has this commit[^\n]*Push it[^\n]*--unpushed/);
+  assert.equal(r.count, 0, 'not even a login');
+  const p = await d.tool('plan', 'main');
+  assert.equal(p.code, 0, p.text);
+  assert.match(p.text, /NOTE {8}no branch of origin has this commit/);
+  assert.equal((await d.tool('up', 'main', '--go', '--unpushed')).code, 0);
+  assert.equal((await d.tool('update', 'next', '--go')).code, 1);
+  assert.equal(d.env('COMMIT'), COMMIT, 'the world that runs is left as it is');
 });
 
 test('update: the new commit with its compose text and its setup, the gate and the accounts as they were', async (t) => {

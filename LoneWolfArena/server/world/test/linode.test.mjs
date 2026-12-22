@@ -23,7 +23,7 @@ const git = (args) => {
   throw new Error(`git ${args}`);
 };
 
-async function desk(t, options = {}, { outside = () => true, env } = {}) {
+async function desk(t, options = {}, { outside = () => true, env, repository = git } = {}) {
   const p = await linode(options);
   const dir = mkdtempSync(join(tmpdir(), 'wa-world-linode-'));
   t.after(() => {
@@ -35,7 +35,7 @@ async function desk(t, options = {}, { outside = () => true, env } = {}) {
   const tool = async (...argv) => {
     const lines = [];
     const code = await run([...argv, '--file', file], {
-      api: p.api, env: env ?? { LINODE_TOKEN: p.bearer }, say: (l) => lines.push(l), sleep: p.clock.sleep, now: p.clock.now, git, there: p.there,
+      api: p.api, env: env ?? { LINODE_TOKEN: p.bearer }, say: (l) => lines.push(l), sleep: p.clock.sleep, now: p.clock.now, git: repository, there: p.there,
       outside: async (f, o) => {
         asked.push({ url: readFileSync(f, 'utf8').trim(), look: o.look === true });
         return outside();
@@ -301,6 +301,16 @@ test('what Linode refuses, in plain words; a pause is kept; a proxy may hold the
   assert.equal(r.code, 1);
   assert.match(r.text, /not done after 25 minutes/);
   assert.equal(wrongOf(500, null).kind, 'other');
+});
+
+test('a commit that is not pushed is refused before anything is sent', async (t) => {
+  const d = await desk(t, {}, { repository: (args) => (args[0] === 'branch' ? '' : git(args)) });
+  const r = await d.tool('up', 'main', '--go');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /no branch of origin has this commit[^\n]*--unpushed/);
+  assert.equal(d.calls.length, 0);
+  assert.match((await d.tool('plan', 'main')).text, /NOTE {8}no branch of origin has this commit/);
+  assert.equal((await d.tool('up', 'main', '--go', '--unpushed')).code, 0);
 });
 
 test('called in a way it does not know: how, and nothing sent', async (t) => {

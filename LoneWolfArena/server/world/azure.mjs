@@ -29,6 +29,7 @@
 //   --file <path>    where the world's address is kept (world.json in the folder .lonewolf of the home
 //                    folder; the same address alone, one line, beside it in world.url)
 //   --repo <https address>  instead of what git calls origin
+//   --unpushed       a commit that no branch of origin has, as far as git here knows, all the same
 //
 // The login: AZURE_TENANT_ID (azure_setup.sh prints it), and AZURE_CLIENT_ID and AZURE_CLIENT_SECRET, or a
 // dummy for these two where a proxy puts the real ones in. The key can change things in one resource group
@@ -731,7 +732,7 @@ export async function run(argv, {
       await commands.up();
     },
     up: async () => {
-      const what = commitOf(git, o.words[0], tell);
+      const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed });
       await begin();
       let vm = await theMachine();
       if (/^(?:Creating|Updating)$/.test(vm?.properties.provisioningState)) {
@@ -756,7 +757,7 @@ export async function run(argv, {
       if (!d.go) tell('nothing was sent that changes anything (--go sends it)');
     },
     update: async () => {
-      const what = commitOf(git, o.words[0], tell);
+      const what = commitOf(git, o.words[0], tell, { go: d.go, unpushed: o.unpushed });
       await begin();
       tell(about(await awake()));
       await refresh(what);
@@ -867,7 +868,7 @@ export async function run(argv, {
   };
 
   return answered('azure.mjs', commands, d, say, async () => {
-    o = wordsOf(argv, ['go', 'show'], ['size', 'name', 'mail', 'group', 'file', 'repo']);
+    o = wordsOf(argv, ['go', 'show', 'unpushed'], ['size', 'name', 'mail', 'group', 'file', 'repo']);
     d.go = o.go;
     d.show = o.show;
     if (!Object.hasOwn(commands, o.command ?? '')) throw new Usage(o.command ? `what is ${o.command}?` : 'what shall it do?');

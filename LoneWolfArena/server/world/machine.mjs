@@ -167,12 +167,20 @@ export function gitOf(args) {
   return r.status === 0 ? r.stdout : '';
 }
 
-/** A commit by any name git knows, with the kit's compose text as that commit has it. */
-export function commitOf(git, word, tell) {
+/**
+ * A commit by any name git knows, with the kit's compose text as that commit has it. One that is not pushed
+ * is refused with --go before anything is sent (unpushed: all the same): a world that runs would go down for
+ * it, and stay down until the commit is there.
+ */
+export function commitOf(git, word, tell, { go = false, unpushed = false } = {}) {
   if (!word) throw new Usage('which commit?');
   const commit = git(['rev-parse', '--verify', '--quiet', `${word}^{commit}`]).trim();
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Stop(`git knows no commit "${word}"`);
-  if (!git(['branch', '-r', '--contains', commit]).trim()) tell('NOTE        no branch of origin has this commit as far as git here knows: the machine can only fetch what is pushed');
+  if (!git(['branch', '-r', '--contains', commit]).trim()) {
+    const why = 'no branch of origin has this commit as far as git here knows, and the machine can only fetch what is pushed';
+    if (go && !unpushed) throw new Stop(`${why}. Push it (or git fetch, if it is there already); --unpushed sends it all the same, and a world that runs then stays down until the commit is there`);
+    tell(`NOTE        ${why}`);
+  }
   const compose = git(['show', `${commit}:LoneWolfArena/server/world/compose.yaml`]);
   if (!compose) throw new Stop('that commit has no world/compose.yaml');
   return { commit, compose };
