@@ -18,6 +18,7 @@ using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
 using WolfArena.Core.Rules.Net;
 using WolfArena.Game.World;
 using WolfArena.Save;
@@ -421,8 +422,7 @@ namespace WolfArena.Game
                         if (double.IsFinite(yaw) && RemoteSpawnAllowed("wall", pos))
                         {
                             remote.ShowToss();
-                            var fwd = new GVec3((float)-Math.Sin(yaw), 0f, (float)-Math.Cos(yaw));
-                            knownWalls.Add(ShieldWall.Place(transform, World, GodotSpace.ToUnity(pos), GodotSpace.ToUnity(fwd)));
+                            NetWallAt(pos, yaw);
                         }
                     }
                     break;
@@ -792,6 +792,15 @@ namespace WolfArena.Game
             else
                 fragsThem++;
             return true;
+        }
+
+        // _net_wall_at(pos, yaw): the other phone's wall: where that phone put it down, or as near as stands clear of the
+        // fighters run here (ShieldWallBoxes.ClearSpot), else none (still one of its walls: wallsThem took it).
+        void NetWallAt(GVec3 pos, double yaw)
+        {
+            var fwd = new GVec3((float)-Math.Sin(yaw), 0f, (float)-Math.Cos(yaw));
+            if (ShieldWallBoxes.ClearSpot(World, pos, fwd, out GVec3 at))
+                knownWalls.Add(ShieldWall.Place(transform, World, GodotSpace.ToUnity(at), GodotSpace.ToUnity(fwd)));
         }
 
         /// <summary>

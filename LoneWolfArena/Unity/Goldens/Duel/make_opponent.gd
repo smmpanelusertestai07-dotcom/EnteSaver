@@ -14,6 +14,10 @@ extends SceneTree
 ##                elsewhere twice, shoots) as its states come here late, bunched, doubled, some lost: remote_fighter.gd
 ##                after every frame at 30, 60, 90 and 120 frames a second (60 physics ticks a second, the states read
 ##                after a frame's ticks, then its _process), with what its model was told in the 60 one.
+##   wall_spot.json  shield_wall.gd clear_spot(pos, fwd, fighters, space) as arena.gd _net_wall_at asks it for the wall the
+##                other phone put down: seeded places of fighters run here and of the other phone's (standing, crouched,
+##                lying each way, in the air, eliminated) round it, in the open and with map walls or another shield wall
+##                near: where it stands here, or none.
 ## Godot space throughout: right-handed, -Z forward, Y up, radians. Every number but a whole one (an int, a flag, a
 ## size) is written as its double's 64 bits, 16 hex digits (make_remote.gd: exactly what Godot had).
 ## Run from LoneWolfArena/ (imported once with --import), with the lane's own user folder:
@@ -111,10 +115,23 @@ const RAMP_AT := Vector3(8.0, 0.0, 106.0)      # (a place of its own: the push r
 const STREAM_FPS := [30, 60, 90, 120]
 const STREAM_S := 6.4
 
+## wall_spot.json: how many places are asked, and the boxes round each stage's middle ([centre, size, yaw, layer]).
+const WALL_CASES := 480
+const WALL_AT := Vector3(0.0, 0.0, 300.0)
+const WALL_STAGES := [
+	[],
+	[[Vector3(0.0, 1.5, 0.75), Vector3(8.0, 3.0, 0.4), 0.0, 1]],                   # a map wall behind, on the side of the one who put it down
+	[[Vector3(0.0, 1.5, -0.8), Vector3(8.0, 3.0, 0.4), 0.0, 1]],                   # one ahead
+	[[Vector3(0.0, 1.5, 0.7), Vector3(8.0, 3.0, 0.4), 0.0, 1], [Vector3(0.0, 1.5, -0.7), Vector3(8.0, 3.0, 0.4), 0.0, 1]],
+	[[Vector3(0.0, 1.0, 0.8), Vector3(1.23, 2.0, 0.36), 0.0, 8]],                  # another shield wall behind
+	[[Vector3(0.6, 1.5, 0.5), Vector3(0.4, 3.0, 0.4), 0.0, 1], [Vector3(0.0, 0.4, -0.5), Vector3(8.0, 0.8, 0.4), 0.0, 1]],    # a post off the middle, a low box: none of them in the ray's way
+]
+
 var smoother_gd
 var arena_gd
 var fighter_gd
 var weapons_gd
+var wall_gd
 var remote_held                          # remote_fighter.gd with HELD_CLOCK
 var _stage: Node3D
 var _failed := false
@@ -168,7 +185,8 @@ func _run() -> void:
 	if held.reload() != OK:
 		_fail("remote_fighter.gd with a held clock did not compile")
 	remote_held = held
-	for s: Variant in [smoother_gd, arena_gd, fighter_gd, weapons_gd, remote_held]:
+	wall_gd = load("res://scripts/shield_wall.gd")
+	for s: Variant in [smoother_gd, arena_gd, fighter_gd, weapons_gd, remote_held, wall_gd]:
 		if not s is GDScript or not (s as GDScript).can_instantiate():
 			_fail("a game script did not load")
 			quit(1)
@@ -182,6 +200,7 @@ func _run() -> void:
 	_write(out, "ahead.json", _ahead_file())
 	_write(out, "push.json", await _push_file())
 	_write(out, "stream.json", await _stream_file())
+	_write(out, "wall_spot.json", await _wall_file())
 	quit(1 if _failed else 0)
 
 
@@ -501,9 +520,9 @@ func _column(parts: PackedStringArray, who: String, column: String, at: Vector3)
 
 
 ## A box collider on LAYER_WORLD: [centre, size, yaw about Y, then a turn about X (0 without it)].
-func _box(b: Array) -> void:
+func _box(b: Array, layer := 0) -> void:
 	var body := StaticBody3D.new()
-	body.collision_layer = int(fighter_gd.LAYER_WORLD)
+	body.collision_layer = layer if layer != 0 else int(fighter_gd.LAYER_WORLD)
 	body.collision_mask = 0
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -726,6 +745,100 @@ func _stream_row(it: Variant, ticks: int, with_model: bool) -> String:
 		row += " ".join([_f(m._speed), _f(m._loco.x), _f(m._loco.y), _f(m._crouch_amt), _f(m._prone_amt), _f(m._air), _f(m._heal_amt),
 			_f(m.aim_mod.pitch), _f(m.aim_mod.twist), _f(m._aim_dir.x), _f(m._aim_dir.y), _f(m._aim_dir.z)])
 	return row
+
+
+# ---------------------------------------------------------------- wall_spot.json
+
+func _wall_file() -> Dictionary:
+	var g := _head(["scripts/shield_wall.gd", "scripts/arena.gd", "scripts/fighter.gd"])
+	g["constants"] = {"SHIFT_MAX": _d(wall_gd.SHIFT_MAX), "BEND": _d(wall_gd.BEND), "THICK": _d(wall_gd.THICK), "SIZE": _v3(wall_gd.SIZE),
+		"LAYER_WORLD": fighter_gd.LAYER_WORLD, "LAYER_SHIELD": fighter_gd.LAYER_SHIELD}
+	g["note"] = "stages: each one's boxes [centre, size, turn about +Y, collision layer], stage k's middle at k * 40 m along +X from WALL_AT"
+	g["case_note"] = "stage | the wall as the other phone sent it: x y z (float32 bits) yaw (float64 bits) | the fighters: each 'stance alive puppet x y z (feet) prone_yaw (float64) lean_x lean_z' (puppet: the other phone's, _placed_by_net), ';' between | where it stands here: x y z, or none"
+	var stages := []
+	for k in WALL_STAGES.size():
+		var boxes := []
+		for b: Array in WALL_STAGES[k]:
+			var c: Vector3 = _wall_stage(k) + (b[0] as Vector3)
+			_box([c, b[1], b[2]], int(b[3]))
+			boxes.append(_v3(c) + _v3(b[1]) + [_d(float(b[2])), int(b[3])])
+		stages.append(boxes)
+	g["stages"] = stages
+	await physics_frame
+	await physics_frame
+	var pool := []
+	for k in 5:
+		var f: Variant = remote_held.new() if k >= 3 else fighter_gd.new()
+		f.name = "Wall%d" % k
+		_stage.add_child(f)
+		f.setup_fighter("default", weapons_gd.DEFAULT_PICK)
+		f.set_physics_process(false)
+		f.set_process(false)
+		pool.append(f)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED
+	var space := _stage.get_world_3d().direct_space_state
+	var cases := []
+	var seen := {"as sent": 0, "as sent in a puppet": 0, "back": 0, "ahead": 0, "none": 0, "a wall in the way": 0}
+	for i in WALL_CASES:
+		var stage := 0 if rng.randf() < 0.45 else rng.randi_range(1, WALL_STAGES.size() - 1)
+		var yaw := rng.randf_range(-PI, PI) if stage == 0 else rng.randf_range(-0.25, 0.25)
+		var pos: Vector3 = _wall_stage(stage) + Vector3(rng.randf_range(-0.15, 0.15), rng.randf_range(-0.05, 0.3) if rng.randf() < 0.3 else 0.0, rng.randf_range(-0.15, 0.15))
+		var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+		var right := Vector3(-fwd.z, 0.0, fwd.x)
+		var around := []
+		var told := []
+		for k in rng.randi_range(1, 4):
+			var at_puppet := rng.randf() < 0.4
+			var f: Variant = null
+			for c: Variant in pool:
+				if not c in around and (c._placed_by_net()) == at_puppet:
+					f = c
+					break
+			if f == null:
+				continue
+			var close := rng.randf() < 0.7
+			var at: Vector3 = pos + fwd * rng.randf_range(-0.6 if close else -1.7, 0.6 if close else 1.7) + right * rng.randf_range(-2.3, 2.3)
+			at.y = pos.y + (rng.randf_range(-2.0, 2.6) if rng.randf() < 0.2 else 0.0)
+			f.global_position = at
+			f.stance = [0, 0, 0, 1, 1, 2, 2, 2][rng.randi_range(0, 7)]
+			f.alive = rng.randf() > 0.08
+			f.prone_yaw = rng.randf_range(-PI, PI)
+			f._prone_tilt = Vector3(rng.randf_range(-0.4, 0.4), 0.0, rng.randf_range(-0.4, 0.4)) if rng.randf() < 0.3 else Vector3.ZERO
+			around.append(f)
+			var p: Vector3 = f.global_position
+			told.append("%d %d %d %s %s %s %s" % [int(f.stance), int(f.alive), int(f._placed_by_net()), " ".join([_f(p.x), _f(p.y), _f(p.z)]),
+				_d(f.prone_yaw), _f(f._prone_tilt.x), _f(f._prone_tilt.z)])
+		var spot: Vector3 = wall_gd.clear_spot(pos, fwd, around, space)
+		var open: Vector3 = wall_gd.clear_spot(pos, fwd, around, null)
+		if not spot.is_finite():
+			seen["none"] += 1
+		elif spot == pos:
+			seen["as sent"] += 1
+			for f: Variant in around:
+				if f.alive and f._placed_by_net() and absf(f.global_position.y - pos.y) < 0.1 \
+						and absf((f.global_position - pos).dot(fwd)) < 0.3 and absf((f.global_position - pos).dot(right)) < 0.6:
+					seen["as sent in a puppet"] += 1
+		elif (spot - pos).dot(fwd) < 0.0:
+			seen["back"] += 1
+		else:
+			seen["ahead"] += 1
+		if open != spot:
+			seen["a wall in the way"] += 1
+		cases.append("%d | %s %s | %s | %s" % [stage, " ".join([_f(pos.x), _f(pos.y), _f(pos.z)]), _d(yaw), "; ".join(PackedStringArray(told)),
+			" ".join([_f(spot.x), _f(spot.y), _f(spot.z)]) if spot.is_finite() else "none"])
+	print("make_opponent walls: ", seen)
+	for k: String in seen:
+		if int(seen[k]) < 5:
+			_fail("wall_spot: only %d cases of '%s'" % [int(seen[k]), k])
+	for f: Variant in pool:
+		f.queue_free()
+	g["cases"] = cases
+	return g
+
+
+func _wall_stage(k: int) -> Vector3:
+	return WALL_AT + Vector3(40.0 * k, 0.0, 0.0)
 
 
 # ---------------------------------------------------------------- the file's form
