@@ -191,7 +191,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.InSession && a.C.InMatchTalk(), Is.True, "what this phone does then is the match's to say");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AByeBeforeThisPhonesResultIsKeptUntilThen()
         {
             b.C.LeaveMatchTalk();
@@ -282,7 +282,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(left, Is.EqualTo(new[] { "A:B" }));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ALeftPlayerWithoutAByeIsGoneSoon()
         {
             Over(a, b);
@@ -296,7 +296,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(left, Is.EqualTo(new[] { "A:B" }));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ALeftPlayersTalkStaysOut()
         {
             Over(a, b);
@@ -307,7 +307,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(GV.Int(((GDict)a.C.Multi["seq"])[b.Id]), Is.EqualTo(seq), "only its rematch words are heard");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void NobodyButAPlayerOfTheMatchIsHeard()
         {
             MemRelay.Phone x = r.Add("X", 3, "XRAY");
@@ -344,7 +344,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(asked.Count, Is.EqualTo(1), "a packet counts once");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ABlockedPlayerIsNotHeard()
         {
             Over(a, b);

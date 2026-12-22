@@ -450,7 +450,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
         /// my_card: what login_check.gd checks against the Privacy Notice (its 3 card checks: what the card texts sign, the
         /// keys, career_summary's CAREER_KEYS) and shots_profile.gd's "the public card follows the picks"; read from
         /// GameState.ProfileToShare() (THE RULE, Tools/ported_from/data.txt): a profile that did not verify shows a new
-        /// install's card with the player's name, level 1, whatever it holds.
+        /// install's card with the player's name, level 1, whatever it holds. (That CardChanged reads that card in every
+        /// frame without allocating: the next test, which the goldens app leaves out.)
         [Test]
         public void MyCardIsThePublicPartOfTheProfileItMayShare()
         {
@@ -477,10 +478,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             game.Profile["xp"] = 10000000L;
             Assert.That(GV.Int(cl.MyCard()["level"]), Is.EqualTo(Cloud.CARD_LEVEL_MAX), "the level is shown as 1..CARD_LEVEL_MAX");
             // A profile.json whose signature fails (an edited file): the player still sees it; nobody else does.
-            files.Files[GameState.PROFILE_PATH] = GStr.Utf8("{\"name\": \"OLD TIMER\", \"xp\": 999999, \"banner\": \"hive\", \"kills\": 50, "
-                + "\"signature\": \"EDITED\", \"profile_version\": 3, \"_sig\": \"0000\"}");
-            game.LoadAll();
-            Assert.That(game.ProfileVerified, Is.False, "(the edited file did not verify)");
+            LoadAnEditedProfile(files, game);
             Assert.That(game.Level(), Is.GreaterThan(1), "(the player sees what the file holds)");
             Assert.That(GodotJson.Stringify(cl.MyCard(), "", false), Is.EqualTo("{\"name\":\"OLD TIMER\",\"bundle\":\"default\",\"avatar\":\"emblem\","
                 + "\"banner\":\"default\",\"level\":1,\"signature\":\"\",\"career\":{\"matches\":0,\"wins\":0,\"kills\":0,\"kd\":-1,\"hs\":-1}}"),
@@ -491,7 +489,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(GV.Str(cl.WaitingMsg("fra", "0123456789abcdef0123456789abcdef").Get("name")), Is.EqualTo("OLD TIMER"),
                 "... ProfileToShare()'s name, never the profile's own");
             game.Profile["name"] = "OLD TIMER";
-            // [C#] CardChanged (every frame) reads that card too, and allocates nothing for it either.
+            // [C#] CardChanged (every frame) reads that card too.
             foreach (bool show in new[] { true, false })
             {
                 game.Settings["show_career"] = show;
@@ -503,10 +501,34 @@ namespace WolfArena.Net.Protocol.Tests.Social
                     Assert.That(cl.CardChanged(), Is.EqualTo(sig != key), "CardChanged of an unverified profile, _card_sig \"" + sig + "\"");
                 }
             }
-            cl.CardSig = Cloud.CardKey(cl.MyCard());
-            bool any = false;
-            NothingAllocated(() => any |= cl.CardChanged(), "frames' CardChanged() of an unverified profile");
-            Assert.That(any, Is.False, "(the card did not change)");
+        }
+
+        static void LoadAnEditedProfile(MemoryFileStore files, GameState game)
+        {
+            files.Files[GameState.PROFILE_PATH] = GStr.Utf8("{\"name\": \"OLD TIMER\", \"xp\": 999999, \"banner\": \"hive\", \"kills\": 50, "
+                + "\"signature\": \"EDITED\", \"profile_version\": 3, \"_sig\": \"0000\"}");
+            game.LoadAll();
+            Assert.That(game.ProfileVerified, Is.False, "(the edited file did not verify)");
+        }
+
+        /// [C#] CardChanged (every frame) allocates nothing for the card of a profile that did not verify either.
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
+        public void TheCardOfAProfileThatDidNotVerifyIsReadEveryFrameWithoutAllocating()
+        {
+            FakeClock clock = NewClock();
+            var files = new MemoryFileStore();
+            var log = new RecordingLog();
+            var game = new GameState(files, clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            var cl = new Cloud(new FakeNetFactory(), clock, files, game, new FakeServerLink(), log);
+            LoadAnEditedProfile(files, game);
+            foreach (bool show in new[] { true, false })
+            {
+                game.Settings["show_career"] = show;
+                cl.CardSig = Cloud.CardKey(cl.MyCard());
+                bool any = false;
+                NothingAllocated(() => any |= cl.CardChanged(), "frames' CardChanged() of an unverified profile");
+                Assert.That(any, Is.False, "(the card did not change)");
+            }
         }
 
         // ---------------------------------------------------------------- not in the Godot tests

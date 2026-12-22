@@ -247,7 +247,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(failed, Is.Empty);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AHeldChallengeStaysTheChallengersOneChallengeUntilItsRoomTicketEnds()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -631,7 +631,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.Room, Is.EqualTo(""));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AMemberOfAnotherVersionTellsItsLeader_AndABuildFromBeforeSaysNone()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();

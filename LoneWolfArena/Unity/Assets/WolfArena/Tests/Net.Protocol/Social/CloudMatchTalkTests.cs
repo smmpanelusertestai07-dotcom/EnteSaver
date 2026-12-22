@@ -136,7 +136,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             return NetVoice.Encode(samples);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void EachPhoneLearnsTheOthersIdsOnTheirSeats()
         {
             Match m = Enter(false);
@@ -361,7 +361,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             return seats;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ATeammatePutOutCannotOpenTheTeamsTalkAnyMore()
         {
             var m = new Match { R = new MemRelay() };
@@ -566,7 +566,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L), "1000 frames (" + sum + ")");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AStrangerInTheMatchKeepsTalkToEveryoneOff()
         {
             Match m = Phones();
@@ -604,7 +604,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(n.A.C.SendChat("HI ALL"), Is.EqualTo("OFF"));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AOneVsOneKeepsTalkToEveryoneOffWithAGroupMate()
         {
             Match m = Phones();

@@ -1122,7 +1122,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void StartLobbyLoadsTheKeyOrMakesItThenLogsIn()
         {
             var r = new RelayRig(0);

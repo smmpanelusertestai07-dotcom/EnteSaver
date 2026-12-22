@@ -200,7 +200,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
         // ---------------------------------------------------------------- CLOSE, KICK, the host gone
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void Close_EveryPlayerHearsTheRoomIsClosed()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -301,7 +301,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
         // ---------------------------------------------------------------- the answers a join can get
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void WrongPassword_IsAnsweredWrongOnceTheAnswerWaitIsOver()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -352,7 +352,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(c.C.InRoom(), Is.False);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void OtherGunNumbers_HostRefusesAndPlayerReadsAnotherVersion()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -430,7 +430,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.Said.FindAll(s => s.topic.StartsWith(R + "/c/", StringComparison.Ordinal)), Is.Empty);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void SeatedPlayer_AsksNoMore_ItsGroupsBeatsTellTheRoomIsThere()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();

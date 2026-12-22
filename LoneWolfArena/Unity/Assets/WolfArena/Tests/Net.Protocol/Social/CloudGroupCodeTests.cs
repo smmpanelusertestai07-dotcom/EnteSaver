@@ -77,7 +77,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
         // ---------------------------------------------------------------- JOIN BY CODE on
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void JoinByCode_TheLeadersSwitchOn_LetsTheJoinerIn()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -282,7 +282,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(GV.Str(no["rt"]), Is.EqualTo(Cloud.CodeTag(a.C.CodeKey(code), "gno" + a.Id)));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ALeaderTheJoinerBlocked_IsRefused()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -339,7 +339,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
                 GCrypto.HmacDigest(HashType.Sha256, k, GStr.Utf8("gask" + a.Id)))));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void SetCodeJoin_TheRosterCarriesIt()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -377,7 +377,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             r.Until(() => InGroupOf(b, a) && Members(a) == 2, 0.016, 400);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void InviteJoinDuel_TheMembersPhoneTakesTheLeadersDuelAtOnce()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -414,7 +414,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.InGroup() && b.C.InGroup(), Is.True, "the group stays");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void GroupDuel_TheRefusals()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -428,7 +428,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.GroupDuel(), Is.EqualTo("JOINB CANNOT BE REACHED RIGHT NOW"));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ADuelWithoutTheGroupsTag_IsNotTakenAtOnce()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -532,7 +532,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         static GDict Member(string id, string name, long slot) =>
             new GDict { { "id", id }, { "name", name }, { "bundle", "default" }, { "team", 0L }, { "slot", slot } };
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void CodeAsks_GroupLobbyUnit()
         {
             var s = new Solos();

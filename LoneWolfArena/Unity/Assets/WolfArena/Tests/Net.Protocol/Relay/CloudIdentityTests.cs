@@ -676,7 +676,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ATmpLeftByARunStoppedWhileItSavedIsNoKeyFile()
         {
             // a .tmp cut short (the app killed while it saved) and no key file: a first run, nothing quarantined;

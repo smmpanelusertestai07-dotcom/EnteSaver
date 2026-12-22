@@ -83,7 +83,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             b.C.AnswerGroupInvite(true);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void TwoPhonesOfThisPort_EveryMessageSaysTheApp_AndNobodyIsRefused()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -102,7 +102,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.AppsHeard.Notice, Is.EqualTo(""));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AMemberOfTheGodotGame_TheLeaderNamesIt_AndThatMemberStays()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();

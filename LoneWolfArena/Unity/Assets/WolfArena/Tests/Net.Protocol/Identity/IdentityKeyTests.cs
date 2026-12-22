@@ -437,7 +437,7 @@ namespace WolfArena.Net.Protocol.Tests.Identity
                 "the match-resume keys of its private text, as Godot's");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void WithTheSwitchOnAFirstRunKeepsItsKeyInTheStoreAndTheNextRunFindsItByItsNote()
         {
             Services.Register<IIdentityKeystore>(store);
