@@ -89,6 +89,10 @@ namespace WolfArena.Net.Protocol
             Subscribe(ROOT + "/rm/+");
         }
 
+        /// When the room cards were last asked for (_rooms_sub_ms): the relay's list comes after it, from nothing (the lobby's first look,
+        /// REFRESH, and each time the relay is back).
+        public long RoomsAskedMs => RoomsSubMs;
+
         /// cloud.gd _on_room_card: a message on a room card topic "/rm/<id>". Another host's: into NetRooms' queue
         /// (nothing is checked here: `_pump_rooms` does a few a frame). This phone's own: anything but the card it sent
         /// (an empty message, other bytes, an older card of its own sent again) clears or covers its card (on the relay

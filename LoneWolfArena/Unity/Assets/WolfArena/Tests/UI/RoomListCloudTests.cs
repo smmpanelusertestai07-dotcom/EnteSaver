@@ -85,6 +85,37 @@ namespace WolfArena.UI.Tests
             Assert.That(b.Find<VisualElement>("RoomsEmpty"), Is.Not.Null);
         }
 
+        string Empty()
+        {
+            var l = b.Find<Label>("EmptyText");
+            Assert.That(l, Is.Not.Null, "the list is empty and says why");
+            return l.text;
+        }
+
+        /// The relay was away and is back: its rooms come anew, from nothing, so the empty list says that it looks for them again, and only
+        /// then that there are none (it said at once that there were none).
+        [Test]
+        public void OnceTheRelayIsBackTheRoomsAreLookedForAgain()
+        {
+            Cards(2.5);
+            Assert.That(Empty(), Is.EqualTo("NO OPEN ROOMS RIGHT NOW"));
+            room.Relay.Cut(room.B);
+            Cards(0.2);
+            Assert.That(room.B.C.Status, Is.Not.EqualTo("online"));
+            Assert.That(Empty(), Is.EqualTo(room.B.C.OfflineLine()));
+            for (int i = 0; i < 1200 && room.B.C.Status != "online"; i++)
+            {
+                if (room.B.Ws.State == WsState.Connecting)
+                    room.B.Ws.State = WsState.Open;
+                room.Relay.Frame(0.05);
+            }
+            Assert.That(room.B.C.Status, Is.EqualTo("online"), "the relay is back");
+            room.Follow();
+            Assert.That(Empty(), Is.EqualTo("LOOKING FOR ROOMS..."));
+            Cards(2.5);
+            Assert.That(Empty(), Is.EqualTo("NO OPEN ROOMS RIGHT NOW"));
+        }
+
         [Test]
         public void ATapOnItsRowJoinsIt()
         {

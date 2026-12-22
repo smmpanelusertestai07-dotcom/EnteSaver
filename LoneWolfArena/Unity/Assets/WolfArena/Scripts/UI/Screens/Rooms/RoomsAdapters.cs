@@ -91,14 +91,13 @@ namespace WolfArena.UI
     {
         readonly Cloud cloud;
         readonly RoomOps ops;
-        readonly Func<long> ticks;
-        long listenMs = -100000;
 
+        /// <summary>`ticks`: not needed any more (the Cloud's own clock says when its room cards were asked for); SocialRooms.Link hands it
+        /// over still.</summary>
         public CloudRoomsLink(Cloud cloud, RoomOps ops, Func<long> ticks = null)
         {
             this.cloud = cloud;
             this.ops = ops;
-            this.ticks = ticks ?? (() => UiTime.TicksMs);
         }
 
         NetRooms Hub => NetRooms.Hub();
@@ -108,19 +107,9 @@ namespace WolfArena.UI
         public string OfflineLine => cloud.OfflineLine();
         public string WaitingFor() => cloud.WaitingFor();
         public string MyId => cloud.MyId;
-        public long RoomsListenMs => listenMs;
-
-        public void StartLobby()
-        {
-            listenMs = ticks();
-            cloud.StartLobby();
-        }
-
-        public void RefreshRooms()
-        {
-            listenMs = ticks();
-            ops?.RefreshRooms?.Invoke();
-        }
+        public long RoomsListenMs => cloud.RoomsAskedMs;
+        public void StartLobby() => cloud.StartLobby();
+        public void RefreshRooms() => ops?.RefreshRooms?.Invoke();
 
         public List<GDict> Rooms(long t, long size, bool openOnly) => Hub.List(t, size, openOnly);
         public long HiddenForTime(long t) => Hub.HiddenForTime(t);
