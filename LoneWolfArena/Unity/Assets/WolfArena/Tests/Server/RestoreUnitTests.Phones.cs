@@ -763,7 +763,8 @@ namespace WolfArena.Server.Tests
         }
 
         /// Nothing secret is printed: the restore's only log lines are fixed markers (Godot's four prints; here also the
-        /// line of the live-writes gate, PLAN 2.6, and the worker's failure, which names the exception's type only). The
+        /// line of the live-writes gate, PLAN 2.6, how long the first look-up took and how it ended (LookupLine: seconds and
+        /// the answer's word), and the worker's failure, which names the exception's type only). The
         /// texts: FIELDS and the copy's age. (The Privacy Notice, the Terms of Use and DELETE MY DATA's texts _quiet also
         /// reads are Login's and SettingsAccount's: the ui lane's.)
         [Test]
@@ -774,6 +775,7 @@ namespace WolfArena.Server.Tests
             {
                 "log?.Print(\"[LoneWolf] restore \" + (Device != \"\" ? \"on\" : \"off\"));",
                 "log?.Print(LiveOffLine);",
+                "log?.Print(LookupLine(answer, lookupKeysMs - lookupMs, Ticks() - lookupKeysMs));",
                 "log?.Print(\"[LoneWolf] restore found\");",
                 "log?.Print(\"[LoneWolf] restore found\");",
                 "log?.Print(\"[LoneWolf] restore shared\");",

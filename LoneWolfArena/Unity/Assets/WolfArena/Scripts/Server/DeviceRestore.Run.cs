@@ -39,6 +39,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
 using WolfArena.Core.Rules;
@@ -100,6 +101,7 @@ namespace WolfArena.Server
         bool busy;                              // (_busy) a find or a save is out
         bool owedBusy;                          // (_owed_busy)
         bool looking;                           // (_looking) this run's first look-up is not over
+        long lookupMs, lookupKeysMs;            // [Unity only] when it began and when its keys were there (ticks ms: LookupOver)
         GDict found = new GDict();              // (_found) the copy that look-up opened (its fields)
         GDict state = new GDict();              // (_state) what this phone keeps about its copy (StatePath), for state.id
         bool isChecked;                         // (_checked) this run's look before the first save is done ..
@@ -316,8 +318,25 @@ namespace WolfArena.Server
             }
             Answer = "";
             looking = true;
+            lookupMs = lookupKeysMs = Ticks();
             Need("find");
         }
+
+        /// [Unity only] This run's first look-up is over with `answer`; the log says how long it took (LookupLine).
+        void LookupOver(string answer)
+        {
+            looking = false;
+            Answer = answer;
+            log?.Print(LookupLine(answer, lookupKeysMs - lookupMs, Ticks() - lookupKeysMs));
+        }
+
+        /// [Unity only] The log's line of a first look-up that ended with `answer`: the seconds its keys (PBKDF2 on the
+        /// worker) and the server took, which a new player's ID waited for (Cloud settles the new key after it). Nothing
+        /// else: no id, no key, nothing of a copy.
+        internal static string LookupLine(string answer, long keysMs, long serverMs) => "[LoneWolf] restore look-up over in "
+            + Seconds(keysMs + serverMs) + " s (keys " + Seconds(keysMs) + " s, the server " + Seconds(serverMs) + " s): " + answer;
+
+        static string Seconds(long ms) => (ms / 1000.0).ToString("0.00", CultureInfo.InvariantCulture);
 
         /// (busy) Whether this run's first look-up is still going (Cloud waits for it before it uses the new key).
         public bool Busy() => looking;
@@ -398,8 +417,8 @@ namespace WolfArena.Server
             want = "";
             if (looking)
             {
-                looking = false;
-                Answer = "error";
+                lookupKeysMs = Ticks();
+                LookupOver("error");
                 found = new GDict();
                 return;
             }
@@ -458,6 +477,8 @@ namespace WolfArena.Server
                 case "check":
                 case "mark":
                     busy = true;
+                    if (looking)
+                        lookupKeysMs = Ticks();
                     int asked = gen;
                     server.Request("POST", FIND_PATH, new GDict { ["dev"] = keys.Dev }, r => OnFind(r.Ok, r.Data, r.Err, what, asked));
                     break;
@@ -482,8 +503,7 @@ namespace WolfArena.Server
             var fields = (GDict)got["fields"];
             if (looking)
             {
-                looking = false;
-                Answer = said;
+                LookupOver(said);
                 found = said == "found" ? fields : new GDict();
                 return;
             }

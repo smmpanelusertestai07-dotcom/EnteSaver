@@ -12,6 +12,8 @@
 // 2007-2014 Juan Linietsky, Ariel Manzur) and, for CBC's chaining, Mbed TLS 3.6's aes.c (Apache License 2.0,
 // Copyright The Mbed TLS Contributors), changed: rewritten in C#. Their notices: Assets/WolfArena/Licences.txt.
 using System;
+using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 
 namespace WolfArena.Core.Crypto
@@ -48,6 +50,11 @@ namespace WolfArena.Core.Crypto
             key = made;
             publicOnly = false;
         }
+
+        /// <summary>Not Godot's: how GCrypto.GenerateRsa made this key, for the log ("in 1.03 s by the game's own
+        /// code"): the seconds a new player waits for the player ID. Nothing of the key itself; "" for a key that was
+        /// loaded or is held.</summary>
+        public string MadeHow { get; internal set; } = "";
 
         /// <summary>Not Godot's (HeldKey.cs): a key whose private part `keeper` keeps (the phone's key store), with its
         /// public key: a SubjectPublicKeyInfo's DER (what a key store gives) or Godot's "PUBLIC KEY" text (UTF-8, as
@@ -196,6 +203,7 @@ namespace WolfArena.Core.Crypto
         {
             if (bits < 1024 || bits > KeyCodec.MpiMaxSize * 8 || bits % 2 != 0)
                 return null;
+            var watch = Stopwatch.StartNew();
             RsaKeyData made = Backend.Generate(bits);
             if (made == null || made.E.Length != 3 || made.E[0] != 1 || made.E[1] != 0 || made.E[2] != 1)
                 return null;
@@ -203,8 +211,12 @@ namespace WolfArena.Core.Crypto
                 return null;
             if (KeyCodec.ParsePrivate(KeyCodec.TextBuffer(KeyCodec.PrivatePem(made)), out _) == null || Rsa.CrtKey(made) == null)
                 return null;
-            return new CryptoKey(made);
+            return new CryptoKey(made) { MadeHow = MadeIn(watch, "the game's own code") };
         }
+
+        /// <summary>CryptoKey.MadeHow's words.</summary>
+        static string MadeIn(Stopwatch watch, string who) =>
+            "in " + watch.Elapsed.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture) + " s by " + who;
 
         /// <summary>sign(hash type, digest, key): the PKCS#1 v1.5 signature of a digest of the hash type's size,
         /// with a key that is not public only; mbedtls checks it with the public key before it gives it (and so

@@ -158,6 +158,16 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   which Login.PrivacySections' match server section shows exactly while it is on; while it is off nothing is probed or
   sent). Tests: Tests/Server/IntegritySignalsTests.cs (dotnet), Tests/UI/LoginTests.cs
   TheNoticeSaysWhatATicketAskCarriesExactlyWhileItCarriesIt.
+NEW IN UNITY, no Godot source (the phone test of 21 Dec: the login said CREATING... for about a minute): a new player's ID
+  As in the Godot game, Cloud makes a new account's RSA-2048 key on a worker thread and takes it into use once
+  DeviceRestore's first look-up for this phone's copy is over; until then the login shows CREATING... as the PLAYER ID.
+  The log says where that time went, in two lines the Godot game does not have: "[LoneWolf] player key made in <s> s by
+  <who>" (Scripts/Net.Protocol/Cloud/Cloud.Identity.cs TickIdentity, from Core.Crypto's CryptoKey.MadeHow) and
+  "[LoneWolf] restore look-up over in <s> s (keys <s> s, the server <s> s): <answer>" (Scripts/Server/
+  DeviceRestore.Run.cs LookupLine; no line for a look-up that asks nothing: the restore off, a forget owed, live writes
+  off). Neither holds an id, a key or anything of a copy; a release build keeps both out of logcat (ReleaseLog).
+  Tests (dotnet): Tests/Net.Protocol/Relay/CloudIdentityTests.cs TheLogSaysHowLongTheNewKeyTookAndNothingOfIt,
+  Tests/Server/RestoreRunTests.cs TheLogSaysHowLongTheFirstLookUpTook, RestoreUnitTests.Phones.cs Quiet.
 NEW IN UNITY, no Godot source (the sp-lineup lane's brief, 17 Dec): a tap on a name plate of the group's line-up
   opens the TEAM panel
   Scripts/UI/Screens/Lobby/LobbyPlate.cs Tap: lobby_plate.gd takes no tap but its leave glyph's (EXIT GROUP /

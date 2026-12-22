@@ -260,7 +260,9 @@ namespace WolfArena.Net.Protocol
         /// (_tick_identity) Each frame: a key made on the worker thread, the restore look-up and saves
         /// (DeviceRestore.tick), and the first run's key settled once both are over.
         /// [C#: a worker that ended without appending a key (an exception from the system's RSA) is taken as a key
-        /// that could not be made: logged, and the next ask begins again.]
+        /// that could not be made: logged, and the next ask begins again. The log also says how long a new key took and
+        /// who made it (CryptoKey.MadeHow: no key, no id): with DeviceRestore's line about its look-up, why the login
+        /// showed CREATING... as long as it did.]
         internal void TickIdentity(double delta)
         {
             if (Keygen != null && (!KeygenOut.IsEmpty || Keygen.IsCompleted))
@@ -275,7 +277,11 @@ namespace WolfArena.Net.Protocol
                 }
                 Keygen = null;
                 if (KeygenOut.TryDequeue(out CryptoKey made) && Key == null)
+                {
                     Made = made;       // (used once the restore look-up is over: _settle_identity)
+                    if (made != null && made.MadeHow != "")
+                        log?.Print("[LoneWolf] player key made " + made.MadeHow);
+                }
                 while (KeygenOut.TryDequeue(out _))
                 {
                 }

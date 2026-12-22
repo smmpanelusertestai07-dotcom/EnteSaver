@@ -189,6 +189,7 @@ namespace WolfArena.Server.Tests
             Assert.That(r.Answer == "net" && !r.Busy() && !r.Restored && r.Keys == null && !r.Deriving, Is.True,
                 "the look-up ends at once with nothing found (\"net\": the server was not asked), and no keys are made for it");
             Assert.That(Count(w.Log.Lines, DeviceRestore.LiveOffLine), Is.EqualTo(1), "the log says so");
+            Assert.That(Starting(w.Log.Lines, "[LoneWolf] restore look-up"), Is.EqualTo(0), "no look-up was made: no seconds to say");
             GDict st = Golden.Input(w.Files.Text(STATE), false) as GDict;
             Assert.That(st != null && GV.Str(st["id"]) == w.Phone.MyId && GV.Str(st["was"]) == "net", Is.True,
                 "the key's state keeps that its first look-up could not see what is filed (judge: \"take\" later, never \"shared\")");
@@ -224,6 +225,40 @@ namespace WolfArena.Server.Tests
         }
 
         // ------------------------------------------------------------------ the run, through a test server
+
+        /// [Unity only] A new player's ID waits for the first look-up (Cloud settles the new key after it), so the log says
+        /// how long it took, its keys and the server's answer apart; the looks later in the run are not timed.
+        [Test]
+        public void TheLogSaysHowLongTheFirstLookUpTook()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            var w = new World();
+            w.Server.Hold = true;
+            DeviceRestore r = w.Run();
+            r.BeginLookup(w.Phone);
+            w.Clock.TicksMs += 310;                                  // (the worker makes the keys meanwhile)
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (w.Server.Held.Count == 0 && waited.ElapsedMilliseconds < 30000)
+            {
+                System.Threading.Thread.Sleep(2);
+                r.Tick(0.01, w.Phone);
+            }
+            Assert.That(w.Server.Held.Count == 1 && r.Busy(), Is.True, "the look-up waits for the server");
+            Assert.That(Starting(w.Log.Lines, "[LoneWolf] restore look-up"), Is.EqualTo(0), "nothing said before it is over");
+            w.Clock.TicksMs += 1250;
+            w.Server.Release();
+            Assert.That(!r.Busy() && r.Answer == "none", Is.True, "over: no copy there");
+            Assert.That(Count(w.Log.Lines, "[LoneWolf] restore look-up over in 1.56 s (keys 0.31 s, the server 1.25 s): none"), Is.EqualTo(1),
+                string.Join("\n", w.Log.Lines));
+
+            w.Phone.MyId = TestPhone.RandId();
+            r.Settled(w.Phone.MyId, r.TakeCopy());
+            w.Server.Hold = false;
+            w.Api.HelloOk = true;
+            w.Phone.Lobby(r, 3);
+            Assert.That(w.Server.Paths(DeviceRestore.FIND_PATH), Is.EqualTo(2), "the look before the first save");
+            Assert.That(Starting(w.Log.Lines, "[LoneWolf] restore look-up"), Is.EqualTo(1), "only the look-up the player's ID waited for");
+        }
 
         [Test]
         public void AReinstallTakesItsCopyBackThroughATestServer()

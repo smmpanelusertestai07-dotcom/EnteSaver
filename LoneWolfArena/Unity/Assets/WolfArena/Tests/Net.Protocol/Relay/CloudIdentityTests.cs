@@ -285,6 +285,35 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         }
 
         [Test]
+        public void TheLogSaysHowLongTheNewKeyTookAndNothingOfIt()
+        {
+            // [Unity only] the login shows CREATING... while the key is made: its seconds are in the log (CryptoKey.MadeHow)
+            Cloud c = NewCloud(restore);
+            c.PrepareIdentity();
+            WaitForTheNewKey(c);
+            Assert.That(log.Starting("[LoneWolf] player key made "), Is.Empty, "said by the frame that takes the key, on the main thread");
+            for (int i = 0; i < 3; i++)
+                c.TickIdentity(0.016);
+            Assert.That(c.HasIdentity(), Is.True);
+            List<string> said = log.Starting("[LoneWolf] player key made ");
+            Assert.That(said.Count, Is.EqualTo(1), "said once");
+            Assert.That(said[0], Does.Match("^print: \\[LoneWolf\\] player key made in [0-9]+\\.[0-9][0-9] s by the game's own code$"));
+            foreach (string line in log.Lines)
+            {
+                Assert.That(line, Does.Not.Contain(c.MyId.Substring(0, 8)), "no player ID in the log");
+                Assert.That(line, Does.Not.Contain("KEY-----"), "nor a key");
+            }
+
+            // the next run loads the key file: nothing was made
+            log.Lines.Clear();
+            Cloud next = NewCloud(restore);
+            next.PrepareIdentity();
+            next.TickIdentity(0.016);
+            Assert.That(next.MyId, Is.EqualTo(c.MyId));
+            Assert.That(log.Starting("[LoneWolf] player key made "), Is.Empty);
+        }
+
+        [Test]
         public void ALookUpStillRunningHoldsBackTheFirstKey()
         {
             // _begin_identity: nothing begins while DeviceRestore is busy (a look-up of an earlier begin still
