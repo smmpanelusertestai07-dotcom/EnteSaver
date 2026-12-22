@@ -229,9 +229,9 @@ namespace WolfArena.Net.Protocol
             }
         }
 
-        /// (_poll_udp) What came on the discovery socket (the HOST answers seeks with its beacon, the JOIN lists the
-        /// hosts it hears), the beacon or the seek once a second, and the JOIN list without the hosts not heard for
-        /// HOST_TIMEOUT_MS.
+        /// (_poll_udp) What came on the discovery socket (the HOST answers seeks with its beacon and notices another
+        /// version's, the JOIN lists the hosts it hears), the beacon or the seek once a second, and the JOIN list without
+        /// the hosts not heard for HOST_TIMEOUT_MS.
         internal void PollUdp(double delta, long now)
         {
             if (Udp == null)
@@ -245,8 +245,20 @@ namespace WolfArena.Net.Protocol
                 int port = Udp.GetPacketPort();
                 if (Role == "host")
                 {
-                    if (IsSeek(pkt) && Beaconing())
-                        SendDatagram(Beacon(), ip, port);
+                    GDict seek = ReadSeek(pkt);      // (read once: is_seek and other_seek both read it)
+                    if (IsSeek(seek))
+                    {
+                        if (Beaconing())
+                            SendDatagram(Beacon(), ip, port);
+                    }
+                    else if (OtherSeek(seek) > 0)
+                    {
+                        OtherSeekMs = now;           // (a phone of another version looks for games: OtherVersionLooking)
+                        // (Unity only: gap_lan_page.txt) Its player is told as well: it lists this phone as UPDATE NEEDED,
+                        // also where the beacon's broadcast does not reach it.
+                        if (Beaconing())
+                            SendDatagram(Beacon(), ip, port);
+                    }
                 }
                 else if (Role == "join")
                 {
@@ -256,8 +268,14 @@ namespace WolfArena.Net.Protocol
                     string id = (string)b["id"];
                     if (!Hosts.Has(id) && Hosts.Count >= MAX_HOSTS)
                         continue;
-                    bool known = Hosts.Get(id) is GDict h && GV.Str(h["name"]) == (string)b["name"] && GV.Str(h["ip"]) == ip
-                                 && GV.Str(h["nonce"]) == (string)b["nonce"];
+                    var h = Hosts.Get(id) as GDict;
+                    bool update = NeedsUpdate(b);
+                    // (Unity only: gap_lan_page.txt) A game this phone can join keeps its place while it is heard: another
+                    // version's beacon in its name (a stranger's: the id and the key are public) does not take it away.
+                    if (update && h != null && !NeedsUpdate(h))
+                        continue;
+                    bool known = h != null && GV.Str(h["name"]) == (string)b["name"] && GV.Str(h["ip"]) == ip
+                                 && GV.Str(h.Get("nonce", "")) == GV.Str(b.Get("nonce", "")) && NeedsUpdate(h) == update;
                     b["ip"] = ip;
                     b["seen"] = now;
                     Hosts[id] = b;

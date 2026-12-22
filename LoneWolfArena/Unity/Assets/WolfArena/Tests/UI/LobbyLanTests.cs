@@ -4,7 +4,8 @@
 // loopback LanLoopbackTests'): Godot's node names, texts, sizes and styles, what a tap on each does, the code field's
 // digits, the status line and the list kept current (every 0.4 s, and drawn again when what it shows changed), HOST /
 // JOIN stopped once the page is gone, and the match start going to the arena. The 21 Dec LAN fixes: the host's ask row
-// (main a685a805's lobby_lan.gd: LanAsk, LanAccept, LanDecline) and what its two buttons do.
+// (main a685a805's lobby_lan.gd: LanAsk, LanAccept, LanDecline) and what its two buttons do. Main a404eb58's: the rows of
+// games of another version (UPDATE NEEDED, LanUpdate_<n>) and the host's line about one.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -237,7 +238,7 @@ namespace WolfArena.UI.Tests
             var tcp = new AskingTcp();
             var keys = new List<object> { new byte[32], new byte[32] };
             TheLan.Asking = new LanAsking(tcp, Array.Empty<byte>(), new GDict { ["id"] = OTHER_ID, ["name"] = "SOUTH WOLF", ["bundle"] = "default" },
-                keys, clock.TicksMs);
+                keys, null, clock.TicksMs);
             return tcp;
         }
 
@@ -365,6 +366,69 @@ namespace WolfArena.UI.Tests
             Assert.That(Find<UiLineEdit>("LanCodeField").Text, Is.EqualTo("1a2"), "built again with the draft");
             Find<UiLineEdit>("LanCodeField").EmitTextSubmitted();
             Assert.That(page.Lan.Tab.Note, Is.EqualTo("THE CODE HAS 4 DIGITS"), "ENTER is CONNECT");
+        }
+
+        [Test]
+        public void AGameOfAnotherVersionIsListedAsUpdateNeededAndCannotBePicked()
+        {
+            // main's lobby_lan.gd fill and update_text (E8): the row says which phone needs the update; before, the JOIN page
+            // waited for ever and said to look at the hotspot
+            Joining(HOST_ID, "NORTH WOLF");
+            TheLan.Hosts[OTHER_ID] = new GDict { ["name"] = "OLD WOLF", ["v"] = "1.14.1", ["proto"] = 4L, ["update"] = true, ["ip"] = "192.168.1.11" };
+            page.Open();
+            Assert.That(page.Status.text, Is.EqualTo("TAP A GAME, THEN TYPE ITS CODE"), "one of them can be joined");
+            Assert.That(page.List.childCount, Is.EqualTo(2));
+            var row = (UiBox)page.List[1];
+            Assert.That(row.Separation, Is.EqualTo(14));
+            var col = (UiBox)row[0];
+            Assert.That(col.Vertical, Is.True, "a VBoxContainer: the name, then why");
+            Assert.That(UiLayout.GetSizeFlagsHorizontal(col), Is.EqualTo(UiLayout.SIZE_EXPAND_FILL));
+            var name = col[0].Q<Label>();
+            Assert.That(name.text, Is.EqualTo("OLD WOLF   #F0E1D2C3"));
+            Assert.That(name.style.color.value, Is.EqualTo(UiKit.TEXT_DIM));
+            var why = Find<Label>("LanUpdate_1");
+            Assert.That(why, Is.Not.Null);
+            Assert.That(why.text, Is.EqualTo("OLDER GAME (1.14.1): UPDATE THAT PHONE"));
+            Assert.That(why.style.fontSize.value.value, Is.EqualTo(16f));
+            Assert.That(why.style.whiteSpace.value, Is.EqualTo(WhiteSpace.Normal), "autowrap WORD_SMART");
+            Assert.That(why.style.color.value, Is.EqualTo(UiKit.TEXT_DIM));
+            var update = Find<UiButton>("LanHost_1");
+            Assert.That(Caption(update), Is.EqualTo("UPDATE NEEDED"));
+            Assert.That(update.Disabled, Is.True);
+            Assert.That(update.CustomMinimumSize, Is.EqualTo(new Vector2(210f, 56f)));
+            Assert.That(update.style.fontSize.value.value, Is.EqualTo(17f));
+            update.EmitPressed();
+            Assert.That(page.Lan.Tab.Picked, Is.EqualTo(""), "a tap picks nothing");
+            // the other row is as before, with no such line
+            Assert.That(((UiBox)page.List[0])[0].Q<Label>().style.color.value, Is.EqualTo(UiKit.TEXT));
+            Assert.That(Find<Label>("LanUpdate_0"), Is.Null);
+            Assert.That(Caption(Find<UiButton>("LanHost_0")), Is.EqualTo("JOIN"));
+            Assert.That(Find<UiButton>("LanHost_0").Disabled, Is.False);
+            // a picked game whose phone comes back as another version loses its code field with the next drawing
+            Find<UiButton>("LanHost_0").EmitPressed();
+            Assert.That(Find<UiLineEdit>("LanCodeField"), Is.Not.Null);
+            TheLan.Hosts[HOST_ID] = new GDict { ["name"] = "NORTH WOLF", ["v"] = "", ["proto"] = Lan.PROTOCOL + 1, ["update"] = true };
+            page.Process(0.5);
+            Assert.That(Caption(Find<UiButton>("LanHost_0")), Is.EqualTo("UPDATE NEEDED"), "the list is built again");
+            Assert.That(Find<Label>("LanUpdate_0").text, Is.EqualTo("NEWER GAME: UPDATE THIS PHONE"));
+            Assert.That(page.Status.text, Is.EqualTo("UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME"));
+            page.RedrawLocal();
+            Assert.That(Find<UiLineEdit>("LanCodeField"), Is.Null);
+        }
+
+        [Test]
+        public void TheHostsLineSaysThatAPhoneOfAnotherVersionLooks()
+        {
+            TheLan.Role = "host";
+            TheLan.Code = "0427";
+            page.Open();
+            Assert.That(page.Status.text, Is.EqualTo("WAITING FOR THE OTHER PHONE..."));
+            TheLan.OtherSeekMs = clock.TicksMs;
+            page.Process(0.5);
+            Assert.That(page.Status.text, Is.EqualTo("A PHONE WITH ANOTHER VERSION IS LOOKING: BOTH PHONES NEED THE SAME UPDATE."));
+            clock.Us += (Lan.HOST_TIMEOUT_MS + 1) * 1000;
+            page.Process(0.5);
+            Assert.That(page.Status.text, Is.EqualTo("WAITING FOR THE OTHER PHONE..."), "it no longer looks");
         }
 
         [Test]

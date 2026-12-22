@@ -109,6 +109,21 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void TheOtherPhoneIsToldTheInstalledAppsVersion()
+        {
+            // lan.gd app_version(): the version the other phone shows beside UPDATE NEEDED, so the one a player reads in the
+            // phone's own list of apps (Application.version: a build's version name), not what the game reports to the server.
+            Assert.That(Lan.VersionText(BuildInfo.UnityVersionName), Is.EqualTo(BuildInfo.UnityVersionName), "a test build's name has the form a beacon takes");
+            Assert.That(LanHooks.VersionFor(BuildInfo.UnityVersionName), Is.EqualTo(BuildInfo.UnityVersionName));
+            Assert.That(LanHooks.VersionFor("1.16.0"), Is.EqualTo("1.16.0"));
+            Assert.That(LanHooks.VersionFor("one point two"), Is.EqualTo(BuildInfo.Version), "a name no beacon takes: the game's own version");
+            Assert.That(LanHooks.VersionFor(null), Is.EqualTo(BuildInfo.Version));
+            Lan lan = LanHooks.LanService();
+            Assert.That(lan.Version, Is.EqualTo(LanHooks.VersionFor(Application.version)));
+            Assert.That(lan.AppVersion(), Is.Not.EqualTo(""), "never without a version");
+        }
+
+        [Test]
         public void TheAppsPauseReachesTheLanOnAPhoneOnly()
         {
             Lan lan = LanHooks.LanService();

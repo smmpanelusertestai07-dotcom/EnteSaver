@@ -228,8 +228,9 @@ namespace WolfArena.Net.Protocol
         /// <summary>build: HOST and JOIN show (this phone neither hosts nor looks, nor is getting ready to).</summary>
         public static bool Choosing(Lan lan) => lan.Role == "" && !lan.GettingReady();
 
-        /// <summary>build: the picked host's code field and CONNECT show.</summary>
-        public bool CodeFieldShown(Lan lan) => lan.Role == "join" && Picked != "" && lan.Hosts.Has(Picked);
+        /// <summary>build: the picked host's code field and CONNECT show (never a host of another version).</summary>
+        public bool CodeFieldShown(Lan lan) =>
+            lan.Role == "join" && Picked != "" && lan.Hosts.Has(Picked) && !Lan.NeedsUpdate(lan.Hosts[Picked] as GDict);
 
         /// <summary>A listed host's name.</summary>
         public static string HostName(Lan lan, string id) => lan.Hosts.Get(id) is GDict h ? GV.Str(h.Get("name", "")) : "";
@@ -260,10 +261,10 @@ namespace WolfArena.Net.Protocol
             if (lan.GettingReady())
                 return LanTexts.GETTING_READY;
             if (lan.Role == "host")
-                return LanTexts.WAITING;
+                return lan.OtherVersionLooking() ? LanTexts.OTHER_VERSION_LOOKING : LanTexts.WAITING;
             if (lan.Role == "join")
-                return !lan.Hosts.IsEmpty() ? LanTexts.TAP_A_GAME
-                    : lan.NothingFoundMs() >= NOTHING_FOUND_MS ? LanTexts.NOTHING_FOUND : LanTexts.LOOKING;
+                return lan.Hosts.IsEmpty() ? (lan.NothingFoundMs() >= NOTHING_FOUND_MS ? LanTexts.NOTHING_FOUND : LanTexts.LOOKING)
+                    : lan.OnlyOtherVersions() ? LanTexts.ALL_NEED_UPDATE : LanTexts.TAP_A_GAME;
             return LanTexts.TITLE;
         }
 
@@ -275,7 +276,7 @@ namespace WolfArena.Net.Protocol
                 return "none";
             var s = new StringBuilder(GStr.Format("%s|%s|%s|%s|%s", lan.Role, lan.Code, Picked, lan.PairedWith(), lan.GettingReady()));
             foreach (string id in lan.Hosts.Keys())
-                s.Append(GStr.Format("|%s:%s", id, HostName(lan, id)));
+                s.Append(GStr.Format("|%s:%s:%s", id, HostName(lan, id), Lan.NeedsUpdate(lan.Hosts[id] as GDict)));
             return s.ToString();
         }
 
@@ -284,11 +285,14 @@ namespace WolfArena.Net.Protocol
         void Redraw() => Window?.RedrawLocal();
 
         /// <summary>_on_pair_failed(why): the host refused this phone's JOIN (its name when it said NO or did not answer in
-        /// time: Lan.RefusedBy, else THE HOST), or a HOST or JOIN that waited for the key could not open ("port").</summary>
+        /// time: Lan.RefusedBy, else THE HOST), or a HOST or JOIN that waited for the key could not open ("port"). A host of
+        /// another version ("version") that told its version: which phone needs the update.</summary>
         public void OnPairFailed(string why)
         {
             Lan lan = game.Lan;
             Note = why == "port" && joinTapped ? LanTexts.COULD_NOT_SEEK
+                : why == "version" && lan != null && lan.RefusedProto > 0 && lan.RefusedProto != lan.Proto
+                    ? LanTexts.UpdateText(lan.RefusedProto, lan.RefusedVersion, lan.Proto)
                 : LanTexts.PairFailed(why, lan != null && lan.RefusedBy != "" ? lan.RefusedBy : LanTexts.THE_HOST);
             CodeDraft = "";
             Redraw();

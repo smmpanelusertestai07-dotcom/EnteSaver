@@ -1,0 +1,54 @@
+# The lan-page lane's ported Godot files (22 Dec: what PLAY WITHOUT INTERNET still lacked before it can be shown): "<path>
+# <pin> <the file's last commit at the pin>", then what of it is ported here and where. The pin is main when the lane
+# began. The rest of each file is in lan.txt (the lan lane's, with the older pins) and its own lanes' trackers.
+# Goldens: Goldens/Lan/lan.json and lan_main.json, both made by the Godot game itself (headless, Goldens/Lan/make_lan.gd
+# and make_lan_main.gd) at this pin; how: the head of each maker.
+scripts/lan.gd a404eb5 c75d998   Two versions of the game: app_version (AppVersion: Version, the installed app's, given by App's LanHooks.VersionFor), version_text (VersionText), CAPS, CAPS_MAX, session_caps (SessionCaps), caps_of (CapsOf), caps_ok (CapsOk), shared_caps (SharedCaps), the "v" and "caps" of beacon (Beacon) and the "v" of seek_msg (SeekMsg), read_beacon's row of a host of another version ({id, name, v, proto, update}: ReadBeacon), other_seek (OtherSeek), _other_seek_ms (OtherSeekMs), other_version_looking (OtherVersionLooking): Scripts/Net.Protocol/Lan/Lan.cs; what _poll_udp does with them: Lan.Discovery.cs PollUdp; join's refusal of a host of another version, answer_guest's session_caps: Lan.Connection.cs; pair_text's and pair_message's caps, check_pair's: LanPairing.cs. The comment on broadcast_addresses (which private address is a local network is not known): THE PHONE'S OWN ADDRESSES below.
+scripts/lobby_lan.gd a404eb5 99d8750   line_for's two lines about another version (LanTab.StatusText), update_text (LanTexts.UpdateText), signature's update flag (LanTab.Signature), the code field only for a game this phone can join (LanTab.CodeFieldShown), fill's UPDATE NEEDED rows (LanUpdate_<n>, the greyed button: Scripts/UI/Screens/Lan/LobbyLan.cs Fill).
+tests/lan_unit_check.gd a404eb5 3c6a4cf   its checks of the parts above (_discovery's other versions, _caps): Tests/Net.Protocol/Lan/LanUnitTests.cs, LanGoldenTests.cs, LanPlayTests.cs, LanTabTests.cs; the page's rows: Tests/UI/LobbyLanTests.cs.
+tests/lan_check.gd a404eb5 8aaa7af   its "proto" case (two phones of two versions: UPDATE NEEDED on the guest's page, the host's line): LanTabTests.cs TwoVersionsOfTheGameSayWhyOnBothPages.
+
+Where this port differs, and why:
+  A REFUSAL THAT NAMES THE REASON   a host answers a pairing message of another version with the reason "version" and its own
+    number and version ({"t":"no","why":"version","lw":..,"v":..}), its player reads the line about another version, and
+    the guest's reads which phone needs the update (LanTexts.UpdateText; the bare reason alone: UPDATE NEEDED: BOTH PHONES
+    NEED THE SAME VERSION OF THE GAME). Godot answers "bad", which its guest shows as THAT GAME IS BUSY. Between today's
+    builds no pairing gets that far (the row cannot be picked): it is for a later build that lists its game to this one.
+    A reason a phone does not know still reads as THAT GAME IS BUSY (Lan.OnFrame), as Godot's.
+  ANOTHER VERSION'S QUESTION IS ANSWERED   a host answers the "who is hosting?" of a phone with another version with its
+    beacon, as it answers its own kind's, so the guest's page says UPDATE NEEDED also where the host's own broadcast does
+    not reach that phone (a guest that is itself the hotspot; a phone that drops broadcasts). Godot only notes it for its
+    own player. The answer is the beacon every phone on the network gets once a second anyway, under the limits its own
+    kind's questions have (64 datagrams a frame are read, none while a guest asks or a match runs).
+  AN UPDATE NEEDED ROW NEVER TAKES A GAME'S PLACE   a beacon of another version with the id of a game that is listed and can
+    be joined changes nothing while that game is there (HOST_TIMEOUT_MS): an id is no secret, so a stranger on the Wi-Fi
+    could otherwise grey out a game with one datagram a second. Godot's listing has that hole.
+  THE VERSION SHOWN is the installed app's (Application.version, what the phone's own list of apps says: 1.14.1-unity.2 for
+    a test build), not the number the game reports to its server (BuildInfo.Version, held at the Godot game's 1.14.1).
+
+What a later build must keep, so that this one can still tell its player why (hosts and guests already installed can not be
+changed any more; this is why it is in the FIRST build that shows the page):
+  THE SHAPE OF THE FIRST WORDS   UDP port 47790; a HOST's beacon: one JSON object of at most 1400 bytes, ASCII, with "lw" (a
+    whole number above 0), "t": "host", "id" (the first 32 hex digits of the SHA-256 of "pk"), "name", "pk" (text of at
+    most 1200, a key of any kind) and "v" (at most 16 of A-Z a-z 0-9 . - +); a JOIN's question: one of at most 256 bytes
+    with "lw", "t": "seek" and "v". Everything else in them may change with "lw": a phone of another number reads only
+    these. New fields, new caps and new kinds of message are ignored by every build so far.
+  THE PAIRING MESSAGE   the first frame on the TCP connection (two bytes of length, high byte first, then at most
+    Cloud.MAX_MESSAGE bytes) with "lw" and "t": "pair", answered {"t":"no","why":"version","lw":..,"v":..} by a host that
+    does not speak it.
+  A NEW NUMBER (Lan.PROTOCOL: the next one above 100) for every change that makes a match between the two builds wrong: the
+    beacon's or the pairing's fields, the keys, the match room's messages, and also what both phones compute alone: the
+    guns' numbers (Weapons.NUMBERS_V: LanUnitTests ANewSetOfGunNumbersTakesANewProtocolNumber holds the two together; the
+    room's own check of them ends in COULD NOT BE REACHED, which says nothing of an update), the map, how a fighter moves,
+    the rounds. Numbers below 100 are the Godot game's.
+  A CAP (Lan.CAPS, at most 16 words of a-z 0-9 _, 16 letters each) for a feature a match can do without: both phones say
+    theirs, signed with the pairing, and use it only when Lan.SessionCaps holds it. No new number: old and new builds
+    still play. So a new game mode, a new message or a better codec starts as a cap.
+  TO PLAY WITH AN OLDER BUILD AFTER A NEW NUMBER   the newer phone can host for both: it sends this build's beacon and the
+    new one (two datagrams a second), or this build's number in "lw" and its others in a new field, and pairs by the
+    number the guest's pairing message has. This build needs nothing for that.
+  THE VERSION NAME of a public build must go up with each release, or the page says UPDATE THIS PHONE with the version it
+    already has.
+  THE PRIVACY NOTICE (Scripts/UI/Screens/Login/Login.cs, "Play without internet") does not say yet that a HOST's beacon and
+    a JOIN's question carry which version of the game the phone has. The page is not shown (LobbyRules.LAN_SHOWN); with it
+    the notice takes main's login.gd words, or LoginTests' TheTextsSayWhatLoginCheckChecks fails.

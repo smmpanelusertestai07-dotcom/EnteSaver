@@ -21,8 +21,8 @@ namespace WolfArena.UI
     /// The ONLINE window's tab PLAY WITHOUT INTERNET (Tab_local): HOST shows a pairing code and waits; JOIN lists the
     /// hosts it finds, a tap on one asks for its code (CONNECT). A good code asks the host first: "&lt;NAME&gt; #&lt;TAG&gt;
     /// WANTS TO PLAY" with ACCEPT and NO (the 21 Dec LAN fixes, main's lobby_lan.gd). Node names: LanHost, LanJoin,
-    /// LanStop, LanCode, LanAsk (who asks), LanAccept, LanDecline, LanHost_&lt;n&gt; (a found host's row), LanCodeField,
-    /// LanConnect, LanAddress.
+    /// LanStop, LanCode, LanAsk (who asks), LanAccept, LanDecline, LanHost_&lt;n&gt; (a found host's row), LanUpdate_&lt;n&gt;
+    /// (which phone needs the update, for a host of another version), LanCodeField, LanConnect, LanAddress.
     /// </summary>
     public sealed class LobbyLan
     {
@@ -135,7 +135,8 @@ namespace WolfArena.UI
         /// <summary>signature(): what the list shows (it is built again when this changes).</summary>
         public string Signature() => Tab.Signature();
 
-        /// <summary>fill(list): JOIN's list: every host found, a tap picks it (its code is typed above).</summary>
+        /// <summary>fill(list): JOIN's list: every host found, a tap picks it (its code is typed above). A host of another
+        /// version of the game is listed too, as UPDATE NEEDED (it cannot be picked), with which phone needs it.</summary>
         public void Fill(UiBox list)
         {
             Lan lan = Tab.Game.Lan;
@@ -144,15 +145,29 @@ namespace WolfArena.UI
             int i = 0;
             foreach (string id in lan.Hosts.Keys())
             {
+                var h = lan.Hosts[id] as GDict;
+                bool old = Lan.NeedsUpdate(h);
                 var row = new UiBox(false);
                 row.Separation = 14;
-                var t = UiKit.Label(LanTexts.HostRow(LanTab.HostName(lan, id), id), 22, UiKit.TEXT, "bold");
-                UiLayout.SetSizeFlagsHorizontal(t, UiLayout.SIZE_EXPAND_FILL);
-                row.AddChild(t);
-                bool picked = id == Tab.Picked;
-                var b = UiKit.Button(picked ? LanTexts.PICKED : LanTexts.JOIN, 19, picked ? "dark" : "primary", new Vector2(170f, 56f));
+                var col = new UiBox(true);
+                UiLayout.SetSizeFlagsHorizontal(col, UiLayout.SIZE_EXPAND_FILL);
+                col.AddChild(UiKit.Label(LanTexts.HostRow(LanTab.HostName(lan, id), id), 22, old ? UiKit.TEXT_DIM : UiKit.TEXT, "bold"));
+                if (old)
+                {
+                    var why = UiKit.Label(LanTexts.UpdateText(h, lan.Proto), 16, UiKit.TEXT_DIM, "semi");
+                    why.name = GStr.Format("LanUpdate_%d", i);
+                    why.style.whiteSpace = WhiteSpace.Normal;
+                    col.AddChild(why);
+                }
+                row.AddChild(col);
+                bool picked = !old && id == Tab.Picked;
+                var b = old ? UiKit.Button(LanTexts.UPDATE_NEEDED, 17, "dark", new Vector2(210f, 56f))
+                    : UiKit.Button(picked ? LanTexts.PICKED : LanTexts.JOIN, 19, picked ? "dark" : "primary", new Vector2(170f, 56f));
                 b.name = GStr.Format("LanHost_%d", i);
-                b.Pressed += () => Tab.Pick(id);
+                if (old)
+                    b.Disabled = true;
+                else
+                    b.Pressed += () => Tab.Pick(id);
                 row.AddChild(b);
                 list.AddChild(row);
                 i += 1;

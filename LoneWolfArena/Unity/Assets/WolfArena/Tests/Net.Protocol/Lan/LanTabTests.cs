@@ -7,7 +7,8 @@
 // CONNECT and the Lan's signals leave, CANCEL, the tab closing, the lobby leaving, a match against the bot already
 // loading, and the end of the session. The 21 Dec LAN fixes, from main a685a805's lobby_lan.gd: the host's ACCEPT on
 // the way to every match, the lines of a waiting guest, an asking host and the wrong-code lock, and the notes of each
-// way an ask ends. The controls and the page: LobbyLanTests (Tests/UI, EditMode).
+// way an ask ends. Main a404eb58's: two versions of the game (UPDATE NEEDED, the host's line about another version, a
+// refusal that names it). The controls and the page: LobbyLanTests (Tests/UI, EditMode).
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -186,7 +187,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True, "the host was found");
             Assert.That(guest.Window.Redraws, Is.GreaterThan(redraws), "hosts_changed draws the list again");
             Assert.That(guest.Tab.StatusText(), Is.EqualTo("TAP A GAME, THEN TYPE ITS CODE"));
-            Assert.That(guest.Tab.Signature(), Is.EqualTo("join||||false|" + hostId + ":NORTH WOLF"));
+            Assert.That(guest.Tab.Signature(), Is.EqualTo("join||||false|" + hostId + ":NORTH WOLF:false"));
             Assert.That(LanTexts.HostRow(LanTab.HostName(guest.Lan, hostId), hostId),
                 Is.EqualTo("NORTH WOLF   #" + GStr.ToUpper(GStr.Left(hostId, 8))));
             Assert.That(guest.Tab.CodeFieldShown(guest.Lan), Is.False, "no host picked yet");
@@ -195,7 +196,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(guest.Tab.Picked, Is.EqualTo(hostId));
             Assert.That(guest.Tab.CodeFieldShown(guest.Lan), Is.True, "its code field and CONNECT");
             Assert.That(LanTexts.CodeHint(LanTab.HostName(guest.Lan, hostId)), Is.EqualTo("NORTH WOLF'S CODE"));
-            Assert.That(guest.Tab.Signature(), Is.EqualTo("join||" + hostId + "||false|" + hostId + ":NORTH WOLF"));
+            Assert.That(guest.Tab.Signature(), Is.EqualTo("join||" + hostId + "||false|" + hostId + ":NORTH WOLF:false"));
 
             // A wrong code: refused by the host (pair_failed "code"), the draft cleared.
             guest.Tab.TypeCode(Wrong(host.Lan.Code));
@@ -289,6 +290,72 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(LanTexts.LockedOut(), Is.EqualTo("TOO MANY WRONG CODES: WAIT 30 S, ASK FOR THE NEW CODE"));
             Assert.That(LanTexts.PairFailed("locked", "NORTH WOLF"), Is.EqualTo(LanTexts.LockedOut()));
             Assert.That(LanTexts.PairFailed("port"), Is.EqualTo("COULD NOT OPEN THE GAME HERE: TRY AGAIN"));
+            // Another version of the game (main's; the words themselves: LanGoldenTests, asked of the real game).
+            Assert.That(LanTexts.UPDATE_NEEDED, Is.EqualTo("UPDATE NEEDED"));
+            Assert.That(LanTexts.UpdateText(4, "1.14.1", 100), Is.EqualTo("OLDER GAME (1.14.1): UPDATE THAT PHONE"));
+            Assert.That(LanTexts.UpdateText(101, "", 100), Is.EqualTo("NEWER GAME: UPDATE THIS PHONE"));
+            Assert.That(LanTexts.UpdateText(101, null, 100), Is.EqualTo("NEWER GAME: UPDATE THIS PHONE"));
+            Assert.That(LanTexts.PairFailed("version", "NORTH WOLF"), Is.EqualTo("UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME"));
+        }
+
+        [Test]
+        public void TwoVersionsOfTheGameSayWhyOnBothPages()
+        {
+            // Main's lobby_lan.gd (E8), a Godot phone (protocol 4, version 1.14.1) and this game's: before, both pages waited
+            // for ever and the JOIN's said to look at the hotspot.
+            TwoPhones();
+            host.Lan.Proto = 4;
+            host.Lan.Version = "1.14.1";
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId) && host.Lan.OtherVersionLooking(), 3.0), Is.True);
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME"));
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("A PHONE WITH ANOTHER VERSION IS LOOKING: BOTH PHONES NEED THE SAME UPDATE."));
+            Assert.That(guest.Tab.Signature(), Is.EqualTo("join||||false|" + hostId + ":NORTH WOLF:true"));
+            Assert.That(LanTexts.UpdateText((GDict)guest.Lan.Hosts[hostId], guest.Lan.Proto), Is.EqualTo("OLDER GAME (1.14.1): UPDATE THAT PHONE"));
+            for (int i = 0; i < (int)(LanTab.NOTHING_FOUND_MS / 16) + 60; i++)
+                Frame();
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME"), "not the hotspot hint, however long");
+            // It has no code field, whoever picks it (a game that was this version's when it was picked).
+            guest.Tab.Pick(hostId);
+            Assert.That(guest.Tab.CodeFieldShown(guest.Lan), Is.False);
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Assert.That(guest.Lan.Cloud.Room, Is.EqualTo(""), "nothing connects");
+            guest.Tab.Note = "";
+            // A game this phone can join beside it: the line is about that one.
+            Phone third = MakePhone("192.168.1.30", "key3_private", "EAST WOLF");
+            third.Tab.PressHost();
+            Assert.That(Until(() => { third.Lan.Process(0.016); return guest.Lan.Hosts.Count == 2; }, 3.0), Is.True);
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("TAP A GAME, THEN TYPE ITS CODE"));
+            // A note comes before the host's line; the line goes once nobody of another version looks any more.
+            host.Tab.Note = "THAT GAME IS BUSY";
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("THAT GAME IS BUSY"));
+            host.Tab.Note = "";
+            guest.Tab.PressCancel();
+            Assert.That(Until(() => host.Tab.StatusText() == "WAITING FOR THE OTHER PHONE...", (Lan.HOST_TIMEOUT_MS + 1000) / 1000.0), Is.True);
+            third.Lan.Stop();
+        }
+
+        [Test]
+        public void ARefusalForAnotherVersionSaysWhichPhoneNeedsTheUpdate()
+        {
+            TwoPhones();
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
+            host.Lan.Proto = Lan.PROTOCOL + 1;           // (a later build that lists itself under this one's number refuses this one)
+            host.Lan.Version = "1.16.0";
+            guest.Tab.Pick(hostId);
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Assert.That(Until(() => guest.Tab.Note != "", 3.0), Is.True);
+            Assert.That(guest.Tab.Note, Is.EqualTo("NEWER GAME (1.16.0): UPDATE THIS PHONE"));
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("A PHONE WITH ANOTHER VERSION IS LOOKING: BOTH PHONES NEED THE SAME UPDATE."));
+            // A host that gives the reason alone.
+            guest.Lan.RefusedProto = -1;
+            guest.Tab.OnPairFailed("version");
+            Assert.That(guest.Tab.Note, Is.EqualTo("UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME"));
         }
 
         [Test]
@@ -661,7 +728,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             int redraws = host.Window.Redraws;
             Assert.That(host.Lan.Host(), Is.True);
             Assert.That(host.Window.Redraws, Is.EqualTo(redraws), "code_changed is not heard");
-            host.Lan.Asking = new LanAsking(new FakeTcp(net, "192.168.1.30"), null, new GDict { ["name"] = "THIRD" }, null, 0);
+            host.Lan.Asking = new LanAsking(new FakeTcp(net, "192.168.1.30"), null, new GDict { ["name"] = "THIRD" }, null, null, 0);
             host.Lan.EndAsk("");
             Assert.That(host.Window.Redraws, Is.EqualTo(redraws), "ask_changed is not heard");
             host.Lan.Stop();

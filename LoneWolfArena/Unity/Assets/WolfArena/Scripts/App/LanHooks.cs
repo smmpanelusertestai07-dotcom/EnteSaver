@@ -118,6 +118,7 @@ namespace WolfArena.App
             Lan made = MakeLan(new UnityLanNet(MulticastLock.Acquire), Services.Get<IClock>(), Services.Get<IFileStore>(),
                 Services.Get<GameState>(), Services.Get<IServerLink>(), Services.Get<ILog>());
             lan = made;
+            made.Version = VersionFor(Application.version);
             HookVoice();
             made.Ready();
             step = made.Process;
@@ -131,6 +132,15 @@ namespace WolfArena.App
             }
             events.Lan = made;
             return made;
+        }
+
+        /// <summary>lan.gd app_version() for this phone's app: `installed` (Application.version, the version name a player
+        /// reads in the phone's list of apps) as the other phone shows it beside UPDATE NEEDED; one that no beacon takes
+        /// (Lan.VersionText) gives the game's own (BuildInfo.Version).</summary>
+        public static string VersionFor(string installed)
+        {
+            string v = Lan.VersionText(installed);
+            return v != "" ? v : BuildInfo.Version;
         }
 
         /// <summary>Lan.new() as the game makes it: on `net`, its key the online mode's (Game.cloud_service()).</summary>

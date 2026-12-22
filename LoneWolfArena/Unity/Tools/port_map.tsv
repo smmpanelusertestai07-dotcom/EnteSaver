@@ -660,29 +660,29 @@ scripts/lan.gd	_frame_to	PORTED	Net.Protocol/Lan/LanPairing.cs:163
 scripts/lan.gd	_leave_room	PORTED	Net.Protocol/Lan/Lan.Connection.cs:393
 scripts/lan.gd	_new_code	PORTED	Net.Protocol/Lan/Lan.cs:192
 scripts/lan.gd	_open_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:137
-scripts/lan.gd	_poll_udp	PART	Net.Protocol/Lan/Lan.Discovery.cs:231
+scripts/lan.gd	_poll_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:235
 scripts/lan.gd	_private_172	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:169
 scripts/lan.gd	_queue_clear	PORTED	Net.Protocol/Lan/Lan.Connection.cs:271
 scripts/lan.gd	address_towards	PORTED	Net.Protocol/Lan/Lan.Connection.cs:461
-scripts/lan.gd	answer_guest	PART	Net.Protocol/Lan/Lan.Connection.cs:203
-scripts/lan.gd	app_version	NOT	-
+scripts/lan.gd	answer_guest	PORTED	Net.Protocol/Lan/Lan.Connection.cs:214
+scripts/lan.gd	app_version	PORTED	Net.Protocol/Lan/Lan.cs:365
 scripts/lan.gd	ask_left_s	PORTED	Net.Protocol/Lan/Lan.cs:226
-scripts/lan.gd	beacon	PART	Net.Protocol/Lan/Lan.cs:239
-scripts/lan.gd	caps_of	NOT	-
-scripts/lan.gd	caps_ok	NOT	-
-scripts/lan.gd	check_pair	PART	Net.Protocol/Lan/LanPairing.cs:91
+scripts/lan.gd	beacon	PORTED	Net.Protocol/Lan/Lan.cs:273
+scripts/lan.gd	caps_of	PORTED	Net.Protocol/Lan/Lan.cs:405
+scripts/lan.gd	caps_ok	PORTED	Net.Protocol/Lan/Lan.cs:387
+scripts/lan.gd	check_pair	PORTED	Net.Protocol/Lan/LanPairing.cs:85
 scripts/lan.gd	lock_left_s	PORTED	Net.Protocol/Lan/Lan.cs:231
 scripts/lan.gd	my_tag	PORTED	Net.Protocol/Lan/Lan.cs:221
 scripts/lan.gd	new_code	PORTED	Net.Protocol/Lan/Lan.cs:201
-scripts/lan.gd	other_seek	NOT	-
-scripts/lan.gd	other_version_looking	NOT	-
+scripts/lan.gd	other_seek	PORTED	Net.Protocol/Lan/Lan.cs:344
+scripts/lan.gd	other_version_looking	PORTED	Net.Protocol/Lan/Lan.cs:382
 scripts/lan.gd	pair_message	PORTED	Net.Protocol/Lan/LanPairing.cs:57
-scripts/lan.gd	pair_text	PART	Net.Protocol/Lan/LanPairing.cs:34
+scripts/lan.gd	pair_text	PORTED	Net.Protocol/Lan/LanPairing.cs:35
 scripts/lan.gd	pairing_key	PORTED	Net.Protocol/Lan/LanPairing.cs:23
-scripts/lan.gd	read_beacon	PART	Net.Protocol/Lan/Lan.cs:249
-scripts/lan.gd	seek_msg	PART	Net.Protocol/Lan/Lan.cs:280
-scripts/lan.gd	shared_caps	NOT	-
-scripts/lan.gd	version_text	NOT	-
+scripts/lan.gd	read_beacon	PORTED	Net.Protocol/Lan/Lan.cs:287
+scripts/lan.gd	seek_msg	PORTED	Net.Protocol/Lan/Lan.cs:332
+scripts/lan.gd	shared_caps	PORTED	Net.Protocol/Lan/Lan.cs:417
+scripts/lan.gd	version_text	PORTED	Net.Protocol/Lan/Lan.cs:368
 scripts/loading.gd	_build_boot	PORTED	UI/Screens/Loading/Loading.cs:382
 scripts/loading.gd	_build_line	PORTED	UI/Screens/Loading/Loading.cs:542
 scripts/loading.gd	_build_match	PART	UI/Screens/Loading/Loading.cs:430; Game/Online/Searches.cs:94
@@ -880,11 +880,11 @@ scripts/lobby_lan.gd	_on_invite_failed	PORTED	Net.Protocol/Lan/LanTab.cs:317
 scripts/lobby_lan.gd	_on_session	PART	Net.Protocol/Lan/LanTab.cs:329
 scripts/lobby_lan.gd	_redraw	PORTED	Net.Protocol/Lan/LanTab.cs:284
 scripts/lobby_lan.gd	build	PART	UI/Screens/Lan/LobbyLan.cs:42; Net.Protocol/Lan/LanTab.cs:168
-scripts/lobby_lan.gd	fill	PART	UI/Screens/Lan/LobbyLan.cs:139
+scripts/lobby_lan.gd	fill	PORTED	UI/Screens/Lan/LobbyLan.cs:140
 scripts/lobby_lan.gd	line_for	PART	Net.Protocol/Lan/LanTab.cs:241; Net.Protocol/Lan/LanTexts.cs:120
 scripts/lobby_lan.gd	pair_failed_note	PORTED	Net.Protocol/Lan/LanTexts.cs:99
 scripts/lobby_lan.gd	unreachable_note	PORTED	Net.Protocol/Lan/LanTexts.cs:136
-scripts/lobby_lan.gd	update_text	NOT	-
+scripts/lobby_lan.gd	update_text	PORTED	Net.Protocol/Lan/LanTexts.cs:100
 scripts/lobby_net.gd	_drop_quick	PORTED	UI/Screens/Social/SocialChat.cs:340
 scripts/lobby_net.gd	_fill_people	PORTED	UI/Screens/Social/SocialChat.cs:438
 scripts/lobby_net.gd	_on_group_message	PORTED	UI/Screens/Social/SocialChat.cs:546

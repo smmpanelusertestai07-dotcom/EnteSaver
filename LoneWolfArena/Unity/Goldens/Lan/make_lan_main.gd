@@ -1,10 +1,9 @@
 extends SceneTree
-## unity/lan, the 21 Dec LAN fixes: THE LAN GOLDEN OF MAIN'S QUIET READER AND SEEK (LoneWolfArena/Unity/Goldens/Lan/
-## lan_main.json, read by the lan lane's LanGoldenTests beside lan.json): what scripts/lan.gd at main a685a805 gives for
-## the parts of it the port took from main (read_json and _numbers_tame, the seek's random number and is_seek), made by
-## the real Godot game (the worktree's own LoneWolfArena, which must be main's for these files). lan.json stays the
-## golden of the rest (make_lan.gd at main b2353d6); this one says where main reads what that main read otherwise. One
-## JSON file:
+## unity/lan: THE LAN GOLDEN OF THE QUIET READER AND THE SEEK (LoneWolfArena/Unity/Goldens/Lan/lan_main.json, read by the
+## lan lane's LanGoldenTests beside lan.json): what scripts/lan.gd on main gives for what comes from the network
+## (read_json and _numbers_tame, the seek's random number and is_seek), made by the real Godot game (the worktree's own
+## LoneWolfArena, which must be main's for these files). lan.json is the golden of the rest (make_lan.gd, the same main:
+## run that one first, its datagrams and messages are read here). One JSON file:
 ##   main, godot    main's commit and the Godot version that made it
 ##   sources        lan.gd's and lan_unit_check.gd's last commits at main
 ##   constants      lan.gd's PROTOCOL at main (the Godot game's numbers stay below 100: the Unity game's start at 100)
@@ -16,8 +15,8 @@ extends SceneTree
 ##                  lan_unit_check.gd's junk (_quiet, _unclosed, _nul_flood) and a stranger's datagrams
 ##   numbers_tame   [text, _numbers_tame's answer]: lan_unit_check.gd's answers and a few more
 ##   is_seek        [name, datagram (hex), is_seek's answer], asked of a host Lan with seek's protocol and own_n: each
-##                  is_seek datagram of lan.json ("golden/<name>", the old shape: a player id, no number) and seeks of
-##                  main's shape ({"lw", "t": "seek", "n": 16 lower-case hex digits}, each with one thing changed)
+##                  is_seek datagram of lan.json ("golden/<name>") and seeks of main's shape ({"lw", "t": "seek", "n": 16
+##                  lower-case hex digits}, each with one thing changed)
 ## Run from LoneWolfArena/ (imported once with --import), with the lane's own user folder, as make_lan.gd:
 ##   XDG_DATA_HOME=<lane scratch>/xdg godot --headless --path . -s Unity/Goldens/Lan/make_lan_main.gd -- <out dir>
 ## <out dir> is LoneWolfArena/Unity/Goldens/Lan (the only argument: no machine path is written into a committed file;
@@ -26,7 +25,7 @@ extends SceneTree
 ## Nothing goes online and no socket is opened: the Lan is never in the tree, and only its static functions and
 ## is_seek run. Exit code: 0 written; 1 a Godot result failed this script's own checks; 2 usage.
 
-const MAIN := "a685a805"
+const MAIN := "a404eb58"
 const SOURCES := ["scripts/lan.gd", "tests/lan_unit_check.gd"]
 const OWN_N := "a1b2c3d4e5f60789"       # the host's own last JOIN's number (is_seek: not answered)
 const N := "0123456789abcdef"           # another phone's
@@ -80,8 +79,8 @@ func _run() -> void:
 			quit(1)
 			return
 	var old = JSON.parse_string(FileAccess.get_file_as_string(out.path_join("lan.json")))
-	if not old is Dictionary or String(old.get("main", "")) != "b2353d6":
-		printerr("make_lan_main: no lan.json of main b2353d6 in the out folder (it must be Goldens/Lan)")
+	if not old is Dictionary or String(old.get("main", "")) != MAIN:
+		printerr("make_lan_main: no lan.json of main %s in the out folder (it must be Goldens/Lan; make_lan.gd first)" % MAIN)
 		quit(2)
 		return
 	lan_gd = load("res://scripts/lan.gd")
@@ -259,7 +258,8 @@ func _is_seek(old: Dictionary, proto: int) -> Array:
 		rows.append([c[0], (c[1] as PackedByteArray).hex_encode(), host.is_seek(c[1])])
 	host.free()
 	for r: Array in rows:
-		var want: bool = String(r[0]) in ["seek", "with_a_version", "with_an_id_too", "protocol_whole_float", "size_256"]
+		var want: bool = String(r[0]) in ["seek", "with_a_version", "with_an_id_too", "protocol_4", "protocol_whole_float", "size_256",
+			"golden/seek", "golden/version_missing", "golden/version_odd", "golden/size_256"]
 		if bool(r[2]) != want:
 			_fail("is_seek(%s) gave %s" % [r[0], r[2]])
 		if String(r[0]).begins_with("size_") and _unhex(String(r[1])).size() != int(String(r[0]).trim_prefix("size_")):
