@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -397,8 +398,10 @@ namespace WolfArena.UI
     /// Godot's RichTextLabel as settings_panel.gd's PreviewText makes it: BBCode on (BbcodeEnabled; the one tag
     /// the game writes, [color=#rrggbb]...[/color], becomes UI Toolkit's rich text; any other text is shown as it
     /// is), no scroll bar (scroll_active false: what does not fit is cut at its edge), wrapped between words
-    /// (RichTextLabel's default autowrap), its theme's normal_font, normal_font_size and default_color as
-    /// overrides (NormalFont, NormalFontSize, DefaultColor). Text is the BBCode as set; text is what is shown.
+    /// (RichTextLabel's default autowrap), its lines one under the other with nothing between them (its theme's
+    /// line_separation is 0; the 3 px of a Label are in the fonts' line height: UiFonts.LINE_ROOM), its theme's
+    /// normal_font, normal_font_size and default_color as overrides (NormalFont, NormalFontSize, DefaultColor).
+    /// Text is the BBCode as set; text is what is shown.
     /// </summary>
     public class UiRichText : Label
     {
@@ -432,6 +435,7 @@ namespace WolfArena.UI
         {
             NormalFont = kind;
             UiKit.SetFont(this, kind);
+            Text = bbcode;                                    // (its lines are as high as this font's)
         }
 
         /// <summary>add_theme_font_size_override("normal_font_size", size).</summary>
@@ -455,8 +459,15 @@ namespace WolfArena.UI
             set
             {
                 bbcode = value ?? "";
-                text = BbcodeEnabled ? Markup(bbcode) : Escape(bbcode);
+                text = bbcode.Length == 0 ? "" : LineHeight(NormalFont) + (BbcodeEnabled ? Markup(bbcode) : Escape(bbcode));
             }
+        }
+
+        /// <summary>The tag that makes a font's lines as high as its ascent and descent.</summary>
+        static string LineHeight(string kind)
+        {
+            var face = UiKit.Fonts.FontAsset(kind ?? "bold").faceInfo;
+            return "<line-height=" + ((face.ascentLine - face.descentLine) / face.pointSize).ToString("0.####", CultureInfo.InvariantCulture) + "em>";
         }
 
         /// <summary>The BBCode as UI Toolkit's rich text: [color=#rrggbb] and [/color] become its colour tags;

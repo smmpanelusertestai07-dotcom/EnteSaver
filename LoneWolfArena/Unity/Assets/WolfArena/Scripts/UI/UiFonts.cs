@@ -67,6 +67,12 @@ namespace WolfArena.UI
         public const int ATLAS_SIZE = 1024;
         public const GlyphRenderMode RENDER_MODE = GlyphRenderMode.SDFAA;
 
+        /// <summary>What Godot's Label puts between the lines of a text besides the font's own height: 3 px (its theme's
+        /// line_spacing), and about one more, because it rounds a line's ascent and descent up. A FontAsset has one line height
+        /// for every size, so this is right at LINE_ROOM_SIZE, in the middle of the sizes the game wraps texts in (14 to 22), and
+        /// within a pixel and a half at the others.</summary>
+        const float LINE_ROOM = 4f, LINE_ROOM_SIZE = 18f;
+
         /// <summary>ui.gd's fallback when even the bold file is missing (Godot: ThemeDB.fallback_font).</summary>
         const string ENGINE_FONT = "LegacyRuntime.ttf";
 
@@ -144,10 +150,19 @@ namespace WolfArena.UI
             asset.name = file;
             // Made at run time and kept for the app's life (a scene change unloads unused assets).
             Keep(asset);
+            SpreadLines(asset);
             ApplyVariations(asset, file);
             assets[file] = asset;
             made.Add(asset);
             return asset;
+        }
+
+        /// <summary>The lines of a wrapped text as far apart as Godot's (LINE_ROOM); a text of one line stays as high as it is.</summary>
+        static void SpreadLines(TFontAsset asset)
+        {
+            var face = asset.faceInfo;
+            face.lineHeight = face.ascentLine - face.descentLine + LINE_ROOM * face.pointSize / LINE_ROOM_SIZE;
+            asset.faceInfo = face;
         }
 
         /// <summary>
