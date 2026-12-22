@@ -5,7 +5,9 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using WolfArena.Core;
+using WolfArena.Game.Online;
 using WolfArena.Net;
+using WolfArena.Net.Protocol.Match;
 using WolfArena.Server;
 using WolfArena.UI;
 
@@ -32,6 +34,9 @@ namespace WolfArena.App
     /// itself (fetch_config), the overlay should show that answer instead of asking a second time. It asks the
     /// server ServerApi talks to (StatusProbe.Url): the live one in a player build; in the Editor LW_SERVER_URL's,
     /// and without one a port of this machine where nothing listens ("server not reachable").
+    /// AN ONLINE MATCH'S NETWORK NUMBERS (NetNumbers: the test-world build, for a test with two phones): while a match on
+    /// the match server is on, the plate has them (MatchNetMeter: the ping, the server's tick, snapshots a second, lost and
+    /// late ones) in the place of the server's answer, and the log gets one line with the whole match's when it is over.
     /// OFF in a release build (BuildInfo.ReleasePackage): there Ensure makes nothing.
     /// </summary>
     public sealed class DebugOverlay : MonoBehaviour
@@ -44,6 +49,12 @@ namespace WolfArena.App
         /// when the overlay asks without a live server call.
         /// </summary>
         public static Func<Action<StatusResult>, IEnumerator> Probe = StatusProbe.Run;
+
+        /// <summary>
+        /// Whether an online match's network numbers are shown and logged: in the test-world build alone
+        /// (ServerConfig.TestWorld). Tests turn it on.
+        /// </summary>
+        public static bool NetNumbers = ServerConfig.TestWorld;
 
         /// <summary>
         /// The launch intent's boolean extra that hides the plate when false, e.g.
@@ -75,6 +86,7 @@ namespace WolfArena.App
         readonly FrameMeter meter = new FrameMeter(0.5);            // the plate's: half a second
         readonly FrameMeter logMeter = new FrameMeter(LogEveryS);   // the log line's
         readonly FrameRateLog rate = new FrameRateLog();
+        readonly MatchNetMeter net = new MatchNetMeter();
         RectTransform safeArea;
         Rect appliedSafeArea;
         int appliedWidth;
@@ -87,10 +99,11 @@ namespace WolfArena.App
         /// <summary>The overlay of this app, or null (not made yet, or a release build).</summary>
         public static DebugOverlay Instance { get; private set; }
 
-        /// <summary>The overlay's canvas, the FPS line and the server line (tests read them).</summary>
+        /// <summary>The overlay's canvas, the FPS line, the server line and an online match's lines (tests read them).</summary>
         public Canvas Canvas { get; private set; }
         public Text FpsLabel { get; private set; }
         public Text ServerLabel { get; private set; }
+        public Text NetLabel { get; private set; }
 
         /// <summary>Seconds until the next GET /v1/status (it counts down only while CountsDown says so).</summary>
         public float NextProbeIn => nextProbeIn;
@@ -166,12 +179,37 @@ namespace WolfArena.App
         }
 
         /// <summary>
+        /// One frame of an online match's network numbers (NetNumbers), at the phone's `nowMs`: the plate's lines when they
+        /// are new (in the server line's place while the match is on). Returns the log's line of a match that is over, once,
+        /// else null.
+        /// </summary>
+        public string MeasureNet(in MatchNetReading match, double nowMs)
+        {
+            if (net.Step(in match, nowMs))
+            {
+                bool on = net.Text.Length > 0;
+                NetLabel.text = net.Text;
+                NetLabel.gameObject.SetActive(on);
+                ServerLabel.gameObject.SetActive(!on);
+            }
+            return net.TakeSummary();
+        }
+
+        /// <summary>The numbers of the online match on this phone now (none: no match on the match server).</summary>
+        static MatchNetReading MatchNow()
+        {
+            OnlineArenaView arena = NetarenaHooks.Net != null ? NetarenaHooks.Net.Arena : null;
+            return MatchNetReading.Of(arena != null && arena.Session != null ? arena.Session.Client : null);
+        }
+
+        /// <summary>
         /// Whether this build sends the live server nothing but the overlay's own GET /v1/status
         /// (ServerConfig.LiveWrites off): every test build but the marked live-test one, which may make the calls on
-        /// its list (LiveTestBuild). Its other calls are answered "net" before they leave, so the coins page says
+        /// its list (LiveTestBuild), and the test-world one, whose server is its own private world (TestWorldBuild).
+        /// Its other calls are answered "net" before they leave, so the coins page says
         /// SERVER NOT REACHABLE beside a plate that says "server OK": the plate then adds "writes off".
         /// </summary>
-        public const bool WritesOff = !ServerConfig.LiveWrites && !ServerConfig.LiveTest;
+        public const bool WritesOff = !ServerConfig.LiveWrites && !ServerConfig.LiveTest && !ServerConfig.TestWorld;
 
         /// <summary>
         /// The plate's server text: the answer (AnswerLine) and, with writes off, "writes off" on a line of its own
@@ -297,6 +335,12 @@ namespace WolfArena.App
             string line = Measure(dt);
             if (line != null)
                 Debug.Log(line);
+            if (NetNumbers)
+            {
+                string over = MeasureNet(MatchNow(), Time.realtimeSinceStartupAsDouble * 1000.0);
+                if (over != null)
+                    Debug.Log(over);
+            }
             if (CheckServer && !probing && CountsDown(focused, inMatch))
             {
                 nextProbeIn -= dt;
@@ -389,6 +433,8 @@ namespace WolfArena.App
 
             FpsLabel = AddLine(plateRect, "Fps", "-- FPS", "Fonts/number", FpsSize, Palette.Text);
             ServerLabel = AddLine(plateRect, "Server", "", "Fonts/ui_semibold", ServerSize, Palette.TextDim);
+            NetLabel = AddLine(plateRect, "Net", "", "Fonts/ui_semibold", ServerSize, Palette.Text);
+            NetLabel.gameObject.SetActive(false);   // (no online match yet)
         }
 
         static Text AddLine(Transform parent, string name, string text, string fontPath, int size, Color color)
