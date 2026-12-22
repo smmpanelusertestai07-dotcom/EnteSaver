@@ -680,9 +680,10 @@ namespace WolfArena.UI
             p.Panel = UiKit.Box(UiKit.BUBBLE, 0, 1, new Color(1f, 1f, 1f, 0.22f), 12f);
             var l = UiKit.Label(text, 18, UiKit.TEXT, "semi");
             l.style.whiteSpace = WhiteSpace.Normal;
-            float width = Mathf.Min(UiKit.StringWidth("semi", text, 18) + 4f, 330f);
-            UiLayout.SetCustomMinimumSize(l, new Vector2(width, 0f));
-            l.style.maxWidth = width;           // (a SHRINK panel is its minimum size in Godot: a long text wraps at 330 px)
+            const float MOST = 330f;
+            UiLayout.SetCustomMinimumSize(l, new Vector2(Mathf.Min(UiKit.StringWidth("semi", text, 18) + 4f, MOST), 0f));
+            l.style.maxWidth = MOST;            // (a SHRINK panel is its minimum size in Godot: a long text wraps at 330 px. Never
+                                                //  the width measured here: Hindi and emojis count 0 in it until they are drawn)
             p.AddChild(l);
             col.AddChild(p);
             return row;

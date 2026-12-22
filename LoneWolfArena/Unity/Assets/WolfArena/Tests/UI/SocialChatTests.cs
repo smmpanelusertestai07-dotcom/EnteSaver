@@ -136,6 +136,26 @@ namespace WolfArena.UI.Tests
             Assert.That(ready.layout.width, Is.EqualTo(60f).Within(2f), "a short one is as wide as its words");
         }
 
+        /// <summary>A short message stays on one line in every script: the letters the game's own font lacks (Hindi, emojis: a
+        /// fallback font draws them) count 0 in UiKit.StringWidth until they were drawn, so it never limits the message.
+        /// (NetChat.Clean lets none of those letters through today: a guard for the day it does.)</summary>
+        [TestCase("\u092d\u093e\u0908 \u0915\u094d\u092f\u093e \u0939\u093e\u0932 \u0939\u0948", TestName = "AShortMessageStaysOnOneLine_Hindi")]
+        [TestCase("GG \U0001F600\U0001F525 \U0001F44D", TestName = "AShortMessageStaysOnOneLine_Emojis")]
+        [TestCase("SURE, AFTER 9. BRING THE SNIPER", TestName = "AShortMessageStaysOnOneLine_Latin")]
+        public void AShortMessageStaysOnOneLine(string words)
+        {
+            using var window = new GodotWindow(kit.Fonts);
+            window.Show(root);
+            kit.Link.Chats[ann] = new List<object> { Msg(1, false, words) };
+            social.Chat.Open(ann, "ANN", "");
+            window.LayOut();
+            Label text = InChat<VisualElement>("ChatTheirs_0").Query<Label>().ToList().Find(l => l.text == words);
+            Vector2 line = text.MeasureTextSize(words, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined);
+            Assert.That(line.x, Is.GreaterThan(20f).And.LessThan(330f), "(it fits one line)");
+            Assert.That(text.layout.width, Is.GreaterThanOrEqualTo(line.x - 0.5f), "as wide as its words");
+            Assert.That(text.layout.height, Is.LessThan(line.y * 1.5f), "one line");
+        }
+
         /// <summary>The widest name there can be is cut with "..." in its row (ui.gd ellipsis: such a label's minimum width is
         /// 0), so what stands right of it keeps its place: REPORT, LEAD, a notice's caption and an ask's buttons.</summary>
         [Test]
