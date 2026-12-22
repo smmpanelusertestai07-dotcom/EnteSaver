@@ -139,9 +139,10 @@ MONEY SAFETY); this file is the list and the order.
   notice, maintenance, update_url and chat_keep_h.
   Each later change is the owner's own decision, one at a time:
     recovery_keyed on          after REC_KEY is set.
-    paid_min_version 1.14.1    in the same hour in which 1.14.1 is published, not days later: from then
-                               on paid rooms take only games of that version or newer. The value is
-                               the version's NAME, "1.14.1"; its code (32) is refused.
+    paid_min_version 1.14.1    in the same hour in which the game that reports 1.14.1 is published (the
+                               Godot 1.14.1, or the Unity game, which reports it too), not days later:
+                               from then on paid rooms take only games of that version or newer. The
+                               value is the version's NAME, "1.14.1"; its code (32) is refused.
     adult_only on              only after the games ask "18 or older" and send it (POST /v1/adult).
     reserved_names on          once the games show the refusal and let the player pick a name.
     buy_day_max_inr, gift_hold_h, gift_min_age_d, gift_restore_wait_h, gift_receive_max
@@ -245,4 +246,4 @@ MONEY SAFETY); this file is the list and the order.
   - REC_KEY in this deploy (recommended), and when recovery_keyed goes on.
   - TRANZUPI_HOOK_TOKEN now or later.
   - Later, each on its own: buy_day_max_inr, the gift rules' figures, paid_min_version with the
-    release of 1.14.1 (section 5), adult_only and reserved_names once the games are ready.
+    release that reports 1.14.1 (section 5), adult_only and reserved_names once the games are ready.

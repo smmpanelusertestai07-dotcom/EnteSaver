@@ -21,8 +21,8 @@ const sha = (b) => createHash('sha256').update(b).digest('hex');
 const CERT = /^export const SIGNING_CERT_SHA256 = '([0-9a-f]{64})';$/m.exec(readFileSync(new URL('../src/page.js', import.meta.url), 'utf8'))[1];
 let dir;
 // PATH directories (beside dir, whose files a test reads): a stand-in apksigner, a stand-in keytool
-// (its v1 output), and only the tools pack.sh runs besides those two (no real apksigner or keytool,
-// wherever the tests run)
+// (its v1 output), a stand-in aapt2, and only the tools pack.sh runs besides those (no real one of
+// them, wherever the tests run)
 const bin = {};
 
 before(() => {
@@ -52,6 +52,22 @@ before(() => {
       '[ "$1" = -printcert ] && [ "$2" = -jarfile ] || exit 2',
       '[ -n "$STUB_CERT" ] || { echo "Not a signed jar file"; exit 0; }',
       'printf "Signer #1:\\n\\nCertificate #1:\\nCertificate fingerprints:\\n\\t SHA1: 01:23\\n\\t SHA256: %s\\n" "$(echo "$STUB_CERT" | tr a-f A-F | sed "s/../&:/g; s/:$//")"',
+      '',
+    ].join('\n'),
+  });
+  // what an APK says about itself, as aapt2 dump badging prints it: PK=...;VC=...;VN=...;DBG; right
+  // after the stand-in's zip header, else STUB_PKG, STUB_CODE and STUB_NAME (the game's own package,
+  // the typed version and a code that rises with it: pack() below); BROKEN there: no manifest
+  bin.aapt = make('stub-aapt2', {
+    aapt2: [
+      '#!/bin/bash',
+      '[ "$1" = dump ] && [ "$2" = badging ] || exit 2',
+      'own="$(head -c 200 "$3" | tr -dc "[:print:]")"',
+      'field() { local re="$1=([^;]*);"; if [[ "$own" =~ $re ]]; then echo "${BASH_REMATCH[1]}"; else echo "$2"; fi; }',
+      '[[ "$own" != *BROKEN* ]] || { echo "error: no manifest" >&2; exit 1; }',
+      `echo "package: name='$(field PK "$STUB_PKG")' versionCode='$(field VC "$STUB_CODE")' versionName='$(field VN "$STUB_NAME")' platformBuildVersionName='16' compileSdkVersion='36'"`,
+      `echo "minSdkVersion:'24'"`,
+      'if [[ "$own" == *"DBG;"* ]]; then echo application-debuggable; fi',
       '',
     ].join('\n'),
   });
@@ -150,11 +166,15 @@ async function fakeApi(o = {}) {
 
 // pack.sh with only what it needs in its environment: {code, out, err}. input: what the person types
 // (publishing asks for a yes before it stores anything). Its apksigner is the stand-in, which says
-// the APK is signed with the page's certificate unless env says otherwise.
+// the APK is signed with the page's certificate unless env says otherwise, and its aapt2 says that
+// the APK is the game, of the version typed, unless the APK or env says otherwise.
+const PKG = 'com.lonewolf.arena';
+const codeOf = (version) => version.split(/[.-]/).slice(0, 3).reduce((n, x) => n * 100 + (Number(x) || 0), 0);
 function pack(api, args, env = {}, input = 'yes\n') {
+  const version = args.length === 3 && !args[0].startsWith('-') ? args[1] : '1.0.0';
   return new Promise((resolve) => {
     const child = spawn('bash', [PACK, ...args], {
-      env: { PATH: `${bin.apksigner}:${process.env.PATH}`, STUB_CERT: CERT, HOME: dir, CLOUDFLARE_API_TOKEN: API_TOKEN, WA_DL_API: api, WA_DL_PART_BYTES: '1000', WA_DL_RETRY_WAIT: '0', WA_DL_READBACK_WAIT: '0', NO_PROXY: '*', ...env },
+      env: { PATH: `${bin.apksigner}:${bin.aapt}:${process.env.PATH}`, STUB_CERT: CERT, STUB_PKG: PKG, STUB_NAME: version, STUB_CODE: String(codeOf(version)), HOME: dir, CLOUDFLARE_API_TOKEN: API_TOKEN, WA_DL_API: api, WA_DL_PART_BYTES: '1000', WA_DL_RETRY_WAIT: '0', WA_DL_READBACK_WAIT: '0', NO_PROXY: '*', ...env },
     });
     let out = '';
     let err = '';
@@ -204,7 +224,7 @@ describe('publishing', () => {
       assert.equal(r.code, 0, r.err);
       assert.deepEqual(partsOf(f, a.id), [`${a.id}:000`, `${a.id}:001`, `${a.id}:002`]);
       const m = manifestOf(f);
-      assert.deepEqual({ ...m, date: 0 }, { id: a.id, name: 'WolfArena-1.14.0.apk', size: 2500, parts: 3, psize: 1000, sha256: a.sha256, version: '1.14.0', date: 0, notes: ['New arena lights', 'Smoother aim'], prev: null });
+      assert.deepEqual({ ...m, date: 0 }, { id: a.id, name: 'WolfArena-1.14.0.apk', size: 2500, parts: 3, psize: 1000, sha256: a.sha256, version: '1.14.0', code: 11400, date: 0, notes: ['New arena lights', 'Smoother aim'], prev: null });
       assert.ok(Math.abs(m.date - Date.now()) < 60_000);
       const lastPart = Math.max(...f.calls.map((c, i) => (/^(?:PUT|GET) \/ns\/values\/[0-9a-f]{12}:/.test(c) ? i : -1)));
       assert.ok(f.calls.indexOf('PUT /ns/values/m') > lastPart, 'the manifest is written after every part is stored and read back');
@@ -258,7 +278,7 @@ describe('publishing', () => {
   test('the live manifest of the first pack.sh becomes the previous build, its parts kept', async () => {
     const f = await fakeApi();
     try {
-      const old = apk(1500, 'old.apk');
+      const old = apk(1500, 'old.apk', 'VC=30;');
       f.kv.set(`${old.id}:000`, old.bytes);
       f.kv.set('m', Buffer.from(JSON.stringify({ id: old.id, name: 'WolfArena-1.13.0-trial.apk', size: 1500, parts: 1, sha256: old.sha256 })));
       const a = apk(2500, 'a2.apk');
@@ -395,9 +415,9 @@ describe('what pack.sh refuses (and then writes nothing)', () => {
         [{ STUB_CERT: other }, new RegExp(`is signed with another certificate: found SHA-256 ${other}, expected ${CERT} \\(dl/src/page\\.js SIGNING_CERT_SHA256\\)`)],
         [{ STUB_CERT: '' }, new RegExp(`no signer certificate found \\(expected SHA-256 ${CERT}`)],
         [{ STUB_FAIL: '1' }, /apksigner does not verify .*DOES NOT VERIFY/],
-        [{ PATH: `${bin.keytool}:${bin.tools}`, STUB_CERT: other }, new RegExp(`found SHA-256 ${other}, expected ${CERT}`)],
-        [{ PATH: `${bin.keytool}:${bin.tools}`, STUB_CERT: '' }, /no signer certificate found/],
-        [{ PATH: bin.tools }, /needs apksigner \(Android build-tools\) or keytool/],
+        [{ PATH: `${bin.keytool}:${bin.aapt}:${bin.tools}`, STUB_CERT: other }, new RegExp(`found SHA-256 ${other}, expected ${CERT}`)],
+        [{ PATH: `${bin.keytool}:${bin.aapt}:${bin.tools}`, STUB_CERT: '' }, /no signer certificate found/],
+        [{ PATH: `${bin.aapt}:${bin.tools}` }, /needs apksigner \(Android build-tools\) or keytool/],
       ];
       for (const [env, why] of refused) {
         const r = await pack(f.api, [a.path, '1.14.0', n], env);
@@ -407,7 +427,7 @@ describe('what pack.sh refuses (and then writes nothing)', () => {
       }
       assert.deepEqual([f.calls, f.kv.size], [[], 0], 'nothing asked of KV or stored');
       // keytool (v1 signatures) when there is no apksigner; apksigner found in ANDROID_HOME's newest build-tools
-      let r = await pack(f.api, [a.path, '1.14.0', n], { PATH: `${bin.keytool}:${bin.tools}` });
+      let r = await pack(f.api, [a.path, '1.14.0', n], { PATH: `${bin.keytool}:${bin.aapt}:${bin.tools}` });
       assert.equal(r.code, 0, r.err);
       assert.match(r.out, new RegExp(`signed with the release certificate \\(SHA-256 ${CERT}\\)`));
       const sdk = join(bin.root, 'sdk');
@@ -416,12 +436,141 @@ describe('what pack.sh refuses (and then writes nothing)', () => {
         writeFileSync(join(sdk, 'build-tools', v, 'apksigner'), readFileSync(join(bin.apksigner, 'apksigner'), 'utf8').replace('$STUB_CERT', v === '35.0.0' ? '$STUB_CERT' : other), { mode: 0o755 });
       }
       const b = apk(1200, 'signed2.apk');
-      r = await pack(f.api, [b.path, '1.14.1', n], { PATH: bin.tools, ANDROID_HOME: sdk });
+      r = await pack(f.api, [b.path, '1.14.1', n], { PATH: `${bin.aapt}:${bin.tools}`, ANDROID_HOME: sdk });
       assert.equal(r.code, 0, r.err);
       assert.equal(manifestOf(f).name, 'WolfArena-1.14.1.apk');
       // --test serves no page: it does not check the signer
       r = await pack(f.api, ['--test', a.path], { STUB_CERT: other });
       assert.equal(r.code, 0, r.err);
+    } finally {
+      await f.close();
+    }
+  });
+
+  test('the APK itself says what it is: only the game, with the version typed, never a test build; read before anything is asked or stored', async () => {
+    const f = await fakeApi();
+    try {
+      const n = notes('itself.txt', ['Faster aim']);
+      const game = apk(1500, 'game.apk');
+      const refused = [
+        // an app that is not the game: the Unity test app, the goldens app, the test world's
+        [apk(900, 'unity.apk', 'PK=com.lonewolf.arena.unity;VC=1002;'), '1.15.0', /is com\.lonewolf\.arena\.unity, not the game \(com\.lonewolf\.arena\)/],
+        [apk(900, 'goldens.apk', 'PK=com.lonewolf.arena.unity.goldens;VC=1002;'), '1.15.0', /is com\.lonewolf\.arena\.unity\.goldens, not the game/],
+        [apk(900, 'world.apk', 'PK=com.lonewolf.arena.world;VC=1002;'), '1.15.0', /is com\.lonewolf\.arena\.world, not the game/],
+        [apk(900, 'other.apk', 'PK=com.example.app;'), '1.15.0', /is com\.example\.app, not the game/],
+        // another version than the one typed: an old file under a new name
+        [apk(900, 'wrong.apk', 'VC=33;VN=1.15.0;'), '1.15.1', /is version 1\.15\.0 \(code 33\), not the 1\.15\.1 typed/],
+        // a marked test build, whatever its package
+        [game, '1.14.1-LIVETEST', /1\.14\.1-LIVETEST".*test build, never for players/],
+        [game, '1.14.1-TESTWORLD', /1\.14\.1-TESTWORLD".*test build, never for players/],
+        [game, '1.14.1-livetest.2', /test build, never for players/],
+        [apk(900, 'debug.apk', 'DBG;'), '1.15.0', /is a debuggable build/],
+        [apk(900, 'broken.apk', 'BROKEN'), '1.15.0', /cannot read .*error: no manifest/],
+        [apk(900, 'nocode.apk', 'VC=;'), '1.15.0', /cannot read/],
+      ];
+      for (const [a, version, why] of refused) {
+        const r = await pack(f.api, [a.path, version, n]);
+        assert.equal(r.code, 1, String(why));
+        assert.match(r.err, why);
+        assert.ok(!r.err.includes('Type yes'), 'refused before the question');
+      }
+      const none = await pack(f.api, [game.path, '1.15.0', n], { PATH: `${bin.apksigner}:${bin.tools}` });
+      assert.match(none.err, /needs aapt2 or aapt \(Android build-tools\)/);
+      assert.deepEqual([f.calls, f.kv.size], [[], 0], 'nothing asked of KV or stored');
+      // aapt2, or aapt, of the newest build-tools
+      const sdk = join(bin.root, 'sdk-aapt');
+      for (const [v, tool] of [['9.0.0', 'aapt2'], ['35.0.0', 'aapt']]) {
+        mkdirSync(join(sdk, 'build-tools', v), { recursive: true });
+        writeFileSync(join(sdk, 'build-tools', v, tool), v === '9.0.0' ? '#!/bin/sh\nexit 1\n' : readFileSync(join(bin.aapt, 'aapt2')), { mode: 0o755 });
+      }
+      const ok = await pack(f.api, [game.path, '1.15.0', n], { PATH: `${bin.apksigner}:${bin.tools}`, ANDROID_SDK_ROOT: sdk });
+      assert.equal(ok.code, 0, ok.err);
+      assert.match(ok.out, /the APK is com\.lonewolf\.arena 1\.15\.0 \(code 11500\)/);
+      // (the game's package, as its Android presets have it)
+      const presets = readFileSync(new URL('../../../export_presets.cfg', import.meta.url), 'utf8');
+      assert.deepEqual([...new Set([...presets.matchAll(/^package\/unique_name="([^"]*)"$/gm)].map((m) => m[1]))], [PKG]);
+      assert.equal(/^GAME="([^"]*)"$/m.exec(readFileSync(PACK, 'utf8'))[1], PKG);
+    } finally {
+      await f.close();
+    }
+  });
+
+  test("a build's version code must be above every code the site has offered: Android installs no lower one over a higher", async () => {
+    const f = await fakeApi();
+    try {
+      const n = notes('codes.txt', ['Faster aim']);
+      const at = (code, name) => apk(1500, name, `VC=${code};`);
+      const a = at(31, 'c31.apk');
+      const b = at(32, 'c32.apk');
+      assert.equal((await pack(f.api, [a.path, '1.14.0', n])).code, 0);
+      const writes = () => f.calls.filter((x) => !x.startsWith('GET')).length;
+      let before = writes();
+      for (const code of [31, 30, 1]) {
+        const r = await pack(f.api, [at(code, `low${code}.apk`).path, '1.14.1', n]);
+        assert.equal(r.code, 1, String(code));
+        assert.match(r.err, new RegExp(`version code ${code} is not above 31 \\(WolfArena-1\\.14\\.0\\.apk`));
+        assert.ok(!r.err.includes('Type yes'), 'refused before the question');
+      }
+      assert.equal(writes(), before, 'nothing written');
+      assert.equal((await pack(f.api, [b.path, '1.14.1', n])).code, 0);
+      assert.deepEqual([manifestOf(f).code, manifestOf(f).prev.code], [32, 31]);
+      // the same APK again (new notes) is no new build; the one before it goes back with --rollback alone
+      assert.equal((await pack(f.api, [b.path, '1.14.1', notes('codes2.txt', ['Better said'])])).code, 0);
+      const old = await pack(f.api, [a.path, '1.14.0', n]);
+      assert.equal(old.code, 1);
+      assert.match(old.err, /version code 31 is not above 32 .*--rollback/s);
+      // --rollback says whom it does not help; the next build must be above the one that was taken back too
+      const r = await pack(f.api, ['--rollback']);
+      assert.equal(r.code, 0, r.err);
+      assert.match(r.out, /a phone that has 1\.14\.1 \(code 32\) already is not helped.*a new build with a code above 32/s);
+      assert.deepEqual([manifestOf(f).code, manifestOf(f).prev.code], [31, 32]);
+      before = writes();
+      const same = await pack(f.api, [at(32, 'fix32.apk').path, '1.14.2', n]);
+      assert.equal(same.code, 1);
+      assert.match(same.err, /version code 32 is not above 32 \(WolfArena-1\.14\.1\.apk/);
+      assert.equal(writes(), before, 'nothing written');
+      assert.equal((await pack(f.api, [at(33, 'fix33.apk').path, '1.14.2', n])).code, 0);
+      // going forward again (a second --rollback) puts the higher code back: nothing to say
+      const g = await fakeApi();
+      try {
+        assert.equal((await pack(g.api, [a.path, '1.14.0', n])).code, 0);
+        assert.equal((await pack(g.api, [b.path, '1.14.1', n])).code, 0);
+        assert.equal((await pack(g.api, ['--rollback'])).code, 0);
+        assert.doesNotMatch((await pack(g.api, ['--rollback'])).out, /is not helped/);
+      } finally {
+        await g.close();
+      }
+    } finally {
+      await f.close();
+    }
+  });
+
+  test('a build that an older pack.sh stored (no code in its manifest) is read back from KV for it; when that cannot be done, the code is asked for', async () => {
+    const f = await fakeApi();
+    try {
+      const n = notes('older.txt', ['Faster aim']);
+      const old = apk(2500, 'older.apk', 'VC=30;');
+      const store = () => {
+        for (let i = 0; i < 3; i++) f.kv.set(`${old.id}:00${i}`, old.bytes.subarray(i * 1000, (i + 1) * 1000));
+        f.kv.set('m', Buffer.from(JSON.stringify({ id: old.id, name: 'WolfArena-1.13.0.apk', size: 2500, parts: 3, psize: 1000, sha256: old.sha256, version: '1.13.0' })));
+      };
+      store();
+      const low = await pack(f.api, [apk(900, 'n30.apk', 'VC=30;').path, '1.14.0', n]);
+      assert.equal(low.code, 1);
+      assert.match(low.err, /version code 30 is not above 30 \(WolfArena-1\.13\.0\.apk/);
+      const next = apk(900, 'n31.apk', 'VC=31;');
+      f.kv.delete(`${old.id}:001`);
+      const gone = await pack(f.api, [next.path, '1.14.0', n]);
+      assert.equal(gone.code, 1);
+      assert.match(gone.err, /cannot read the version code of WolfArena-1\.13\.0\.apk.*WA_DL_SITE_CODE/s);
+      assert.equal(manifestOf(f).id, old.id);
+      const said = await pack(f.api, [next.path, '1.14.0', n], { WA_DL_SITE_CODE: '31' });
+      assert.match(said.err, /version code 31 is not above 31 \(WA_DL_SITE_CODE\)/);
+      assert.match((await pack(f.api, [next.path, '1.14.0', n], { WA_DL_SITE_CODE: 'x' })).err, /WA_DL_SITE_CODE: a version code/);
+      assert.equal((await pack(f.api, [next.path, '1.14.0', n], { WA_DL_SITE_CODE: '30' })).code, 0);
+      store();
+      assert.equal((await pack(f.api, [next.path, '1.14.0', n])).code, 0);
+      assert.equal(manifestOf(f).code, 31);
     } finally {
       await f.close();
     }

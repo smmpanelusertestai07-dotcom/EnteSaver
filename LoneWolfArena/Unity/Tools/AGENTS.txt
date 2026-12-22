@@ -621,8 +621,8 @@ LIVE-TEST BUILD (plan S28: the integrator's alone, for the first online test on 
   ends in -LIVETEST (and no other build's holds LIVETEST). At its start the build writes one line to the
   log ("WolfArena: TEST BUILD - NOT FOR PLAYERS (<version>): ..."; App/LiveTestStart.cs), shows the banner
   TEST BUILD - NOT FOR PLAYERS on every screen (App/LiveTestBanner.cs), and the login's version label ends
-  in -LIVETEST. Never give such an APK to a player or put it on the download site (wa-dl's pack step should
-  refuse a version name that ends in -LIVETEST): install it over the Unity test app on the test phones
+  in -LIVETEST. Never give such an APK to a player or put it on the download site (wa-dl's pack step refuses
+  its package and a version name with LIVETEST): install it over the Unity test app on the test phones
   only (their accounts stay), and delete it after the test.
 
 TEST-WORLD BUILD (the integrator's alone: online matches of two test phones on a private test world of ours)
@@ -667,7 +667,7 @@ TEST-WORLD BUILD (the integrator's alone: online matches of two test phones on a
   Scripts/Net.Protocol/Match/MatchNetMeter.cs says what each counts) in the place of the server's answer, and the
   log gets one line a match when it is over ("WolfArena: online match over: 100 s, ping 41 ms (30 to 90), ...").
   Whoever has such an APK can read the address in it: our own test phones only, never the download site (its pack
-  step should refuse a version name that ends in -TESTWORLD as it should -LIVETEST), and delete it with its world.
+  step refuses com.lonewolf.arena.world and a version name with TESTWORLD), and delete it with its world.
   A new address needs a new APK, and both phones the same one.
 
 RULES IN SHORT

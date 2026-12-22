@@ -886,6 +886,12 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
       ~/Android/Sdk; without apksigner keytool -printcert -jarfile, v1 signatures only) must name
       the page's SIGNING CERTIFICATE SHA-256 (dl/src/page.js SIGNING_CERT_SHA256): another
       certificate, none, or no tool to read it is refused, with the expected and the found value.
+      Then it reads the APK itself (aapt2 or aapt dump badging, found the same way): it must be the
+      game (com.lonewolf.arena, never the Unity test app, the goldens app or the test world's app),
+      of exactly the version typed, no debuggable and no marked test build (LIVETEST, TESTWORLD), and
+      its version code above every code the site has offered (the current and the previous build's;
+      kept in the manifest, and for a build an older pack.sh stored read back from KV once: if that
+      fails, say the highest code the players may have in WA_DL_SITE_CODE).
       It shows what the site offers now, then the build and its notes exactly as the page will
       show them, and asks: type yes (anything else, or no answer, changes nothing; to script it,
       echo yes | dl/tools/pack.sh ..., once you have read the lines). A version names one APK for
@@ -899,6 +905,12 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
     dl/tools/pack.sh --show        what the site offers now, and the previous build
     dl/tools/pack.sh --rollback    the previous build again (only when all its parts are there):
                                    the two swap places, so a second --rollback goes forward again
+    A ROLLBACK HELPS ONLY PHONES THAT DO NOT HAVE THE NEW BUILD YET. Android installs no lower
+    version code over a higher one ("App not installed"), and a player who uninstalls the bad build to
+    go back loses his key (account and coins come back with the recovery code alone). Those phones
+    are helped by one thing: a new build with a higher code. So before a release is published, make
+    sure that the next one can be built the same day: the key folder, the save secret's check and the
+    build tools tried with a whole release build of the same tree one code higher (never published).
     An old link (WolfArena-1.13.0.apk after 1.14.0 is out, or DOWNLOAD on a page left open since
     before a publish or a rollback) is sent to the current build's file, so the phone saves the
     current APK under its own name; a download manager resuming the old file gets 404. A resume of
