@@ -1,7 +1,8 @@
 // tests only: Assets/WolfArena/Tests/UI/PageTexts.cs (EditMode, WolfArena.UI.Tests).
 // What a player can read on a laid-out page: every text it shows (a label's, a button's, a field's, a canvas's) with the place
 // of its letters, and what is wrong with them: two that lie on each other, one that goes under a plate or is hidden by it, one
-// that leaves its plate, one that is cut (by the screen, a list's sides, its own box) with no "..." to say so.
+// that leaves its plate, one that is cut (by the screen, a list's sides, its own box) with no "..." to say so. (A field scrolls
+// what is typed in it; an empty one shows its placeholder.)
 // What is over the page is read by itself: a popup, a sheet or a side panel (an element as large as the page that takes every
 // touch) ends the page under it, and a notice (UiLayout.MarkCanvasLayer) may stand on what it comes over, as in Godot.
 using System;
@@ -137,7 +138,14 @@ namespace WolfArena.UI.Tests
             if (box != null || hides > 0f) plate = e;
             if (e is TextElement text)
             {
-                if (Letters(text, out Rect letters)) Add(text.text, e.LocalToWorld(letters), e, seen, Clips(e) ? Meet(room, bound) : room, list, plate);
+                var field = e.GetFirstAncestorOfType<UiLineEdit>();
+                bool typed = field != null && field.Text != "";
+                string words = field != null && !typed ? field.PlaceholderText : text.text;
+                if (Letters(text, words, out Rect letters))
+                {
+                    Rect at = e.LocalToWorld(letters);
+                    Add(words, typed ? Meet(at, e.hierarchy.parent.worldBound) : at, e, seen, Clips(e) ? Meet(room, bound) : room, list, plate);
+                }
             }
             else if (e is Canvas2D canvas) Drawn(canvas, seen, room, list, plate);
             if (Clips(e))
@@ -179,16 +187,16 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        /// Where a label's, a button's or a field's letters are in it (false: it shows none), as UI Toolkit places them; a text
-        /// that ends in "..." is as wide as its room.
-        static bool Letters(TextElement e, out Rect letters)
+        /// Where a label's, a button's or a field's letters (`text`) are in it (false: it shows none), as UI Toolkit places them; a
+        /// text that ends in "..." is as wide as its room.
+        static bool Letters(TextElement e, string text, out Rect letters)
         {
             letters = default;
             FontAsset font = e.resolvedStyle.unityFontDefinition.fontAsset;
-            if (string.IsNullOrWhiteSpace(e.text) || font == null || e.resolvedStyle.color.a < 0.05f) return false;
+            if (string.IsNullOrWhiteSpace(text) || font == null || e.resolvedStyle.color.a < 0.05f) return false;
             Rect room = e.contentRect;
             bool wraps = e.resolvedStyle.whiteSpace == WhiteSpace.Normal || e.resolvedStyle.whiteSpace == WhiteSpace.PreWrap;
-            Vector2 size = e.MeasureTextSize(e.text, wraps ? room.width : 0f, wraps ? VisualElement.MeasureMode.AtMost : VisualElement.MeasureMode.Undefined,
+            Vector2 size = e.MeasureTextSize(text, wraps ? room.width : 0f, wraps ? VisualElement.MeasureMode.AtMost : VisualElement.MeasureMode.Undefined,
                 0f, VisualElement.MeasureMode.Undefined);
             if (!wraps && Clips(e) && e.resolvedStyle.textOverflow == TextOverflow.Ellipsis) size.x = Mathf.Min(size.x, room.width);
             TextAnchor align = e.resolvedStyle.unityTextAlign;
@@ -196,7 +204,7 @@ namespace WolfArena.UI.Tests
                 : align == TextAnchor.UpperRight || align == TextAnchor.MiddleRight || align == TextAnchor.LowerRight ? room.xMax - size.x : room.center.x - size.x * 0.5f;
             float y = align == TextAnchor.UpperLeft || align == TextAnchor.UpperCenter || align == TextAnchor.UpperRight ? room.y
                 : align == TextAnchor.LowerLeft || align == TextAnchor.LowerCenter || align == TextAnchor.LowerRight ? room.yMax - size.y : room.center.y - size.y * 0.5f;
-            letters = Letters(new Rect(x, y, size.x, size.y), e.text, font, e.resolvedStyle.fontSize);
+            letters = Letters(new Rect(x, y, size.x, size.y), text, font, e.resolvedStyle.fontSize);
             return true;
         }
 

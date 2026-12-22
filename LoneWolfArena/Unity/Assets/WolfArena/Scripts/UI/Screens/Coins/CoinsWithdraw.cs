@@ -72,6 +72,7 @@ namespace WolfArena.UI
             var form = new UiBox(true) { name = "WithdrawForm" };
             form.Separation = 10;
             UiLayout.SetCustomMinimumSize(form, new Vector2(CoinsTexts.WITHDRAW_FORM_W, 0f));
+            form.style.width = CoinsTexts.WITHDRAW_FORM_W;       // (a long UPI ID in its field does not widen it, as in Godot)
             cols.AddChild(form);
             var side = new UiBox(true) { name = "WithdrawSide" };
             side.Separation = 12;

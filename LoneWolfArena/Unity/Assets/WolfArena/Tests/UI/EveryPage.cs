@@ -33,22 +33,23 @@ namespace WolfArena.UI.Tests
 
         /// A laid-out page: the containers sort and the scrolls follow as they do in each frame of the game (a test's panel runs
         /// no scheduler), until nothing moves any more.
-        public static void Settle(GodotWindow window, VisualElement under)
+        public static void Settle(VisualElement under)
         {
+            VisualElement window = under.panel.visualTree;
             for (int pass = 0; pass < 3; pass++)
             {
                 under.Query<VisualElement>().ForEach(e => (e as ISortsChildren)?.Sort());
-                window.LayOut();
+                ScreenTree.LayOut(window);
                 under.Query<UiScroll>().ForEach(s => s.UpdateScrollbars());
             }
-            window.LayOut();
+            ScreenTree.LayOut(window);
         }
 
         static void Page(string page, GodotWindow window, Look look, Func<VisualElement> open)
         {
             VisualElement root = open();
             Assert.That(root, Is.Not.Null, page + " opens");
-            Settle(window, root);
+            Settle(root);
             look(page, root);
         }
 

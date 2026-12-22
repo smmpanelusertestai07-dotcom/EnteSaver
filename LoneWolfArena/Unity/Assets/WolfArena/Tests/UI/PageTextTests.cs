@@ -2,8 +2,8 @@
 // A player must be able to read what he agrees to. The four pages that tell him: an invite to a paid room (its entry fee and
 // its prize, before JOIN), a withdrawal that was sent, the rules a room is made with and the rules of the room he is in, each
 // line in its own place. Then every page of the app (EveryPage) on a 16:9, a 4:3 and a 22:9 screen: no two texts lie on each
-// other, none goes under a plate, leaves the plate it stands on or is cut without a "..." (PageTexts reads them). A page that
-// has such a fault for a known reason is named in KNOWN, with the reason.
+// other, none goes under a plate, leaves the plate it stands on or is cut without a "..." (PageTexts reads them), and what is
+// typed in a field moves nothing. A page that has such a fault for a known reason is named in KNOWN, with the reason.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -163,7 +163,36 @@ namespace WolfArena.UI.Tests
         {
             ("ROOM DETAILS", "(Title:", "with eight places and every rule the sheet is higher than a screen of 720 and the top 6 px of its title's line are "
                 + "outside: the sheet has not its place and measures of the game yet (room_details.gd)"),
+            ("CHAT", "\"MESSAGE (100 CHARACTERS)\"", CHAT_HINT), ("GROUP CHAT", "\"MESSAGE (100 CHARACTERS)\"", CHAT_HINT),
         };
+
+        const string CHAT_HINT = "the hint of the chat's field is 279 px long in a room of 255 in Godot too (lobby_net.gd)";
+
+        /// Godot's LineEdit is as wide as its place whatever is typed: the longest text a field takes moves nothing on its page.
+        static void Type(string page, VisualElement root, List<string> faults)
+        {
+            List<VisualElement> others = root.Query<VisualElement>().Where(e => e.GetFirstAncestorOfType<UiLineEdit>() == null).ToList();
+            foreach (UiLineEdit field in root.Query<UiLineEdit>().ToList())
+            {
+                if (!(field.worldBound.width > 0f)) continue;           // (it is not shown)
+                List<Rect> With(string typed)
+                {
+                    field.Text = typed;
+                    EveryPage.Settle(root);
+                    return others.ConvertAll(e => e.worldBound);
+                }
+                string was = field.Text;
+                List<Rect> empty = With(""), full = With(new string('W', field.MaxLength > 0 ? field.MaxLength : 200));
+                for (int i = 0; i < others.Count; i++)
+                {
+                    Rect a = empty[i], b = full[i];
+                    if (!(Mathf.Max(Mathf.Abs(a.x - b.x), Mathf.Abs(a.y - b.y), Mathf.Abs(a.width - b.width), Mathf.Abs(a.height - b.height)) > 0.6f)) continue;
+                    faults.Add(page + ": typing in " + field.name + " moves " + others[i].name + " " + others[i].GetType().Name + " from " + a + " to " + b);
+                    break;
+                }
+                With(was);
+            }
+        }
 
         static void Read(Action<int, int, EveryPage.Look> all, string screen)
         {
@@ -179,6 +208,7 @@ namespace WolfArena.UI.Tests
                 foreach (string f in read.Faults())
                     if (!Array.Exists(KNOWN, k => page.StartsWith(k.page, StringComparison.Ordinal) && f.Contains(k.fault)))
                         faults.Add(page + ": " + f);
+                if (screen == SCREENS[0]) Type(page, root, faults);
             });
             Assert.That(texts, Is.GreaterThan(4 * pages), "the pages' texts were read");
             Assert.That(faults, Is.Empty, screen + ": " + faults.Count + " faults on " + pages + " pages\n" + string.Join("\n", faults) + "\n");
@@ -225,6 +255,16 @@ namespace WolfArena.UI.Tests
             l.style.top = y;
             on.Add(l);
             return l;
+        }
+
+        static void Field(VisualElement on, string typed, string placeholder, float x = 0f)
+        {
+            var f = new UiLineEdit { name = "Field", Text = typed, PlaceholderText = placeholder };
+            f.style.position = Position.Absolute;
+            f.style.left = x;
+            f.style.width = 100f;
+            f.style.height = 40f;
+            on.Add(f);
         }
 
         static UiPanel Plate(VisualElement on, string name, float x, float y, float w, float h)
@@ -290,6 +330,15 @@ namespace WolfArena.UI.Tests
                     l.style.overflow = Overflow.Hidden;
                 }), Has.Count.EqualTo(1).And.Some.Contains("is cut"), "a text cut by its own box");
                 Assert.That(Faults(p => UiKit.Ellipsis(At(p, "A LONG WORD", 10, 10)).style.width = 60f), Is.Empty, "a text that ends in ...");
+                Assert.That(Faults(p =>
+                {
+                    UiPanel popup = Plate(p, "Popup", 10, 10, 220, 60);
+                    Field(popup, "WHAT A PLAYER TYPES", "");
+                    At(popup, "SEND", 110, 10);
+                }), Is.Empty, "a field scrolls what is typed in it");
+                Assert.That(Faults(p => Field(Plate(p, "Popup", 10, 10, 220, 60), "WHAT A PLAYER TYPES", "", 180f)), Has.Count.EqualTo(1).And.Some.Contains("leaves its plate"), "a field too far right");
+                Assert.That(Faults(p => Field(p, "", "YOUR NAME")), Is.Empty, "a placeholder that fits");
+                Assert.That(Faults(p => Field(p, "", "WHAT A PLAYER MAY TYPE")), Has.Count.EqualTo(1).And.Some.Contains("is cut"), "a placeholder too long for its field");
                 Assert.That(Faults(p =>
                 {
                     At(p, "UNDER", 10, 10);
