@@ -8,7 +8,9 @@ namespace WolfArena.Game
 {
     /// <summary>
     /// The minimap's picture (arena.gd _render_minimap), drawn once for a match, offline and online alike (ArenaSetup, whose
-    /// Minimap it is): the map from straight above, its floor plan alone.
+    /// Minimap it is): the map from straight above, its floor plan alone. One picture for the arena and the HUD (hud_minimap.gd
+    /// makes a second one of it, for its colours and its mipmaps): it is handed over with its pixels on the CPU alone, and the
+    /// HUD's minimap, which draws it (HudMinimap.MapTexture), adjusts them there, sends them to the GPU and gives them up.
     /// </summary>
     public static class ArenaMinimap
     {
@@ -52,9 +54,8 @@ namespace WolfArena.Game
             yield return new WaitForEndOfFrame();
             RenderTexture before = RenderTexture.active;
             RenderTexture.active = target;
-            var image = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "Minimap", wrapMode = TextureWrapMode.Clamp };
-            image.ReadPixels(new Rect(0f, 0f, w, h), 0, 0, false);
-            image.Apply(false, false);
+            Texture2D image = NewImage(w, h);
+            image.ReadPixels(new Rect(0f, 0f, w, h), 0, 0, false);      // (not sent to the GPU yet: the class's summary)
             RenderTexture.active = before;
             cam.targetTexture = null;
             UnityEngine.Object.Destroy(go);
@@ -62,5 +63,9 @@ namespace WolfArena.Game
             UnityEngine.Object.Destroy(target);
             done(image);
         }
+
+        /// <summary>The picture's texture, `w` by `h`: RGBA8 as Godot's image, with room for the mipmaps the HUD makes.</summary>
+        public static Texture2D NewImage(int w, int h) =>
+            new Texture2D(w, h, TextureFormat.RGBA32, true) { name = "Minimap", wrapMode = TextureWrapMode.Clamp };
     }
 }
