@@ -307,6 +307,8 @@ namespace WolfArena.Net.Protocol.Match
                     Clock.OnSnapshot(m.Snapshot, nowMs);
                     if (View.OnMessage(m, nowMs) && View.HasMe && View.Me.Tick == m.Snapshot.Tick)
                     {
+                        // (whom the own fighter meets: the others where this one has them, before its YOUR STATE is stepped on)
+                        Own.Prediction?.See(m.Snapshot.Others, m.Snapshot.OtherCount);
                         ownWaits = true;
                         ownAck = m.Snapshot.AckSeq;
                         ownPhase = View.Phase;

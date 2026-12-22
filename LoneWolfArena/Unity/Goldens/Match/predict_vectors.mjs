@@ -8,8 +8,8 @@
 //   - with the body rules (bodies.js fitStance and moveBody, the others where the last snapshot showed them), as that
 //     test proves the room is predicted: it lands where the next snapshot says unless a push moved the fighter; and
 //   - without them ("plain"): motion.js's step alone (no stance fit, no pads, no pushes; the lying body turns toward
-//     the aim unblocked), which is what the Unity client's MatchPrediction steps (FighterMotion is motion.js's step;
-//     the body rules come with the Unity port of bodies.js).
+//     the aim unblocked), which is what the Unity client's MatchPrediction steps with its BodyRules off (FighterMotion
+//     is motion.js's step); with them on: THE SECOND FILE, below.
 // Four DUEL rooms (the lobby, the prep behind the barriers, the fight), phone 0 recorded in each: "move" (the stick,
 // the look, jumps, crouch, prone, sprint, ADS, the side arm), "shoot" (the same, FIRE held half of every 3 s), "corner"
 // (the stick forward into the spawn room's corner, the look swaying, a jump every 100 ticks and a crouch in every 150:
@@ -41,12 +41,31 @@
 //               "plain"'s move_and_slide ended a tick of them on a wall or under a ceiling (where two ports of Godot's
 //               single-precision touch test may tip a touch differently: the design's MOVEMENT)
 // No randomness but the room's own (its seed) and the inputs' (a seeded generator): the same file every run.
-import { C as CT, S, BTN, PHASE, q } from '../../../server/match/src/core/codec.js';
+//
+// THE SECOND FILE: the body rules in the prediction (Tests/Net.Protocol/Match/MatchPredictionBodiesGoldenTests.cs).
+//
+//   node LoneWolfArena/Unity/Goldens/Match/predict_vectors.mjs bodies > LoneWolfArena/Unity/Goldens/Match/predict_bodies.json
+//
+// Six more DUEL rooms, in each fight phone 0's fighter put at new spots of the map (found by the seeded generator) and
+// lying down, crawling, turning, crouching, standing up and jumping there: "wall", "corner", "gap" (two walls opposite each
+// other, a body's width and a little apart), "ramp", "shield" (its own quick walls before it) and "bodies" (the other fighter
+// doing the same half a metre to a metre and a half away). weapons[] as above; runs[]: {name, welcome, first_seq, ticks (as
+// above), walls, stretches}:
+//   walls       what the snapshots told of shield walls: [tick, up 1 or gone 0, id, x, y, z, yaw] (wire)
+//   stretches   {at, guess, others, end, room}: from a snapshot (at: tick, phase, ack_seq, queue, YOUR STATE) through the
+//               phone's own inputs up to the ack_seq of the snapshot STRETCH later, 21 ticks (a round trip of a third of a
+//               second), with the walls told until then and the others as that snapshot has them ([slot, x, y, z, yaw, flags],
+//               wire); end: the seq and where the prediction with the body rules (the server's own bodies.js) has the fighter
+//               after it: x, y, z, vx, vy, vz, stance, floor, sprint, the lying body's yaw; room: where the room itself had
+//               it; guess 1: the snapshot cannot be true as the wire tells it (nobody says how a body lies: the own one's
+//               pads in a wall, or a lying pair in each other), where the phone does not follow bodies.js' answer to it
+//               (MatchBodies.Begin)
+import { C as CT, S, BTN, PHASE, EV, q } from '../../../server/match/src/core/codec.js';
 import { World } from '../../../server/match/src/core/world.js';
 import { Mover, MoveState, setStance, setSprint, doJump, stepMove, DT } from '../../../server/match/src/core/motion.js';
-import { PRONE_TURN_RATE, initBody, fitStance, moveBody, wrapAngle } from '../../../server/match/src/core/bodies.js';
+import { PRONE_TURN_RATE, initBody, fitStance, moveBody, wrapAngle, depthInRoom, depthAmong } from '../../../server/match/src/core/bodies.js';
 import * as C from '../../../server/match/src/core/combat.js';
-import { WEAPONS } from '../../../server/match/src/core/gen/weapons.js';
+import { WEAPONS, SHIELD } from '../../../server/match/src/core/gen/weapons.js';
 import MAP from '../../../server/match/src/core/gen/map_cargo.js';
 import { makeRoom, join, play } from '../../../server/match/test/room_harness.mjs';
 
@@ -66,9 +85,9 @@ export const ME_FIELDS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'fnx', 'fny', 'fnz', 
  * the lying body turns toward the aim at PRONE_TURN_RATE unblocked (bodies.js turnProne's first try).
  */
 class Prediction {
-  constructor(welcome, bodies) {
+  constructor(welcome, bodies, walls = 8) {
     this.bodies = bodies;
-    this.world = new World(MAP, 8);
+    this.world = new World(MAP, walls);
     this.mover = new Mover(this.world);
     this.m = initBody(new MoveState(), welcome.you);
     this.m.ruleSpeed = welcome.speed / 100;
@@ -453,13 +472,198 @@ function run(name, seed, shooting, { seconds = RUN_S, rules = {}, script = null 
   };
 }
 
+// ------------------------------------------------------------ the body rules' vectors: predict_bodies.json
+
+const STRETCH = 7;              // the snapshots a stretch goes over: 21 ticks, a round trip of a third of a second
+const EVERY = 5;                // a stretch begins at every fifth snapshot
+const SCENE = 180;              // ticks a scene lasts at its spot of the map
+const _hit = { t: 0, nx: 0, ny: 0, nz: 0, box: -1 };
+/** A single-precision number in as few digits as say it. */
+const short = (v) => (Number.isInteger(v) ? v : Number(v.toPrecision(9)));
+
+/** Spots of the map with room for a standing body and, `kind`: "wall" one side of it within reach of a lying body, "corner" two sides at a right angle, "gap" two opposite ones, "ramp" a slope under it, "open" nothing near. */
+function spots(r, kind, n) {
+  const w = new World(MAP, 8), m = initBody(new MoveState(), 0), b = m.body;
+  const near = (x, y, z, a) => w.raycast(x, y + 0.35, z, Math.cos(a), 0, Math.sin(a), kind === 'gap' ? 0.8 : 1.0, 1, _hit);
+  const got = [];
+  for (let guard = 0; got.length < n && guard < 400000; guard++) {
+    const x = r.range(-26, 26), z = r.range(-14.5, 14.5);
+    if (!w.raycast(x, kind === 'ramp' ? 3.9 : 0.5, z, 0, -1, 0, 4, 1, _hit)) continue;
+    const y = (kind === 'ramp' ? 3.9 : 0.5) - _hit.t, slope = _hit.ny < 0.97 && _hit.ny > 0.7;
+    if (slope !== (kind === 'ramp')) continue;
+    b.place(x, y + (slope ? 0.1 : 0.002), z);
+    b.r = N.radii[0]; b.h = N.heights[0]; m.stance = 0;
+    if (depthInRoom(w, m) > 0.001) continue;
+    if (kind !== 'ramp') {
+      const side = [];
+      for (let k = 0; k < 8; k++) side.push(near(x, y, z, k * Math.PI / 4));
+      const flat = [side[0], side[2], side[4], side[6]];
+      const across = (flat[0] && flat[2]) || (flat[1] && flat[3]);
+      const square = (flat[0] || flat[2]) && (flat[1] || flat[3]);
+      if (kind === 'open' ? side.some((v) => v) : kind === 'gap' ? !across : kind === 'corner' ? !square || across : square || across || !flat.some((v) => v)) continue;
+    }
+    got.push([Math.fround(x), Math.fround(b.y), Math.fround(z)]);
+  }
+  return got;
+}
+
+/** A scene's fighter: stands at its spot, then lies down, crouches, stands and jumps, crawls or runs any way and looks about, most of it lying. */
+function dweller(r, lying) {
+  let dir = 0, push = 1, yaw = 0, goal = 0, stance = 0, sprint = false;
+  return (t) => {
+    if (t === 0) { yaw = goal = r.range(-Math.PI, Math.PI); stance = 0; push = 0; }
+    if (t % 40 === 8) {
+      dir = r.range(-Math.PI, Math.PI);
+      push = [0, 0.4, 1, 1, 1][r.int(5)];
+      sprint = r.next() < 0.3;
+    }
+    if (t % 50 === 20) goal = r.range(-Math.PI, Math.PI);
+    if (t === 12 || t % 80 === 40) stance = r.next() < lying ? 2 : r.int(2);
+    const turn = wrapAngle(goal - yaw);
+    yaw = wrapAngle(yaw + Math.max(-0.12, Math.min(0.12, turn)));
+    const buttons = (sprint ? BTN.SPRINT : 0) | (r.next() < 0.006 ? BTN.JUMP : 0);
+    return { mx: Math.sin(dir) * push, my: Math.cos(dir) * push, yaw, pitch: -0.2, buttons, stance, hand: C.GUN };
+  };
+}
+
+/** Whether a snapshot cannot be true as the phone has it: the own pads in a wall, a lying pair deeper in each other than the wire rounds. */
+function untrue(p) {
+  const m = p.m;
+  if (m.stance === PRONE && depthInRoom(p.world, m) > 0.0035) return true;
+  return p.solids.some((o) => o !== m && (m.stance === PRONE || o.stance === PRONE) && depthAmong([m, o], m) > 0.0115);
+}
+
+/**
+ * One DUEL room for the body rules: in its fight phone 0's fighter is put at a new spot of `kind` every SCENE ticks (the other one far off,
+ * or for "bodies" beside it) and does as a dweller does. The stretches: from every EVERY-th snapshot the phone's own
+ * prediction with the body rules (the room's bodies.js, the others and the shield walls as the wire told them) through the
+ * ticks to STRETCH snapshots later, nothing of the room's in between.
+ */
+function bodyRun(name, seed, kind, scenes) {
+  const { host, room } = makeRoom({ perTeam: 1, rules: { rounds: 3, zone: false } });
+  const phones = join(room, 2);
+  const ph = phones[0], r = rng(seed);
+  const sent = new Map();
+  const input = ph.input.bind(ph);
+  ph.input = (seq, ticks, view) => {
+    ticks.forEach((t, k) => sent.set(seq + k, t));
+    input(seq, ticks, view);
+  };
+  phones.forEach((p) => p.send({ type: CT.READY, ready: 1 }));
+  for (let s = 0; s < 60 && room.match.phase !== PHASE.FIGHT; s++) play(host, room, phones, 20, () => ({ hand: C.GUN }));
+  const two = name === 'bodies';
+  const places = spots(r, kind, scenes);
+  const own = dweller(r, 0.6), other = dweller(r, 0.4);
+  const [fa, fb] = room.match.fighters;
+  const moved = [];                               // the ticks the script put the fighters somewhere
+  for (const at of places) {
+    let bx = at[0] < 0 ? 24 : -24, bz = 0;
+    if (two) {
+      const a = r.range(-Math.PI, Math.PI), d = r.range(0.8, 1.6);
+      bx = at[0] + Math.cos(a) * d; bz = at[2] + Math.sin(a) * d;
+    }
+    moved.push(room.tick);
+    for (const [f, x, y, z] of [[fa, ...at], [fb, bx, two ? at[1] : 0.002, bz]]) {
+      f.m.body.place(x, y, z);
+      f.m.body.vx = 0; f.m.body.vy = 0; f.m.body.vz = 0;
+      f.hp = f.hpMax;
+      f.walls = 2;
+    }
+    let t = -1, seqWas = -1;
+    play(host, room, phones, SCENE, (p, seq) => {
+      if (p === ph) {
+        if (seq !== seqWas) { t++; seqWas = seq; }
+        const v = own(t);
+        if (kind === 'open' && !two && (t === 4 || t === 100)) v.buttons |= BTN.WALL;
+        return v;
+      }
+      return two ? other(t < 0 ? 0 : t) : { hand: C.GUN };
+    });
+  }
+  const snaps = ph.all(S.SNAPSHOT).filter((s) => s.phase === PHASE.FIGHT && s.tick > moved[0]);
+  const p = new Prediction(ph.welcome, true, 64), plain = new Prediction(ph.welcome, false, 64);
+  const slotOf = new Map();                       // a wall's id -> its slot in the phone's world
+  const walls = [];
+  const stretches = [];
+  const beside = { plain: [], bodies: [] };
+  for (let k = 0; k < snaps.length; k++) {
+    const a = snaps[k], b = snaps[k + STRETCH];
+    for (const e of a.events) {
+      if (e.kind === EV.WALL) {
+        slotOf.set(e.id, [p, plain].map((x) => x.world.addWall(q.posOf16(e.x), q.posOf16(e.y), q.posOf16(e.z), q.yawOf16(e.yaw), SHIELD)));
+        walls.push([a.tick, 1, e.id, e.x, e.y, e.z, e.yaw]);
+      } else if (e.kind === EV.WALL_GONE && slotOf.has(e.id)) {
+        slotOf.get(e.id).forEach((slot, i) => [p, plain][i].world.removeWall(slot));
+        slotOf.delete(e.id);
+        walls.push([a.tick, 0, e.id, 0, 0, 0, 0]);
+      }
+    }
+    if (k % EVERY !== 0 || !b) continue;
+    if (moved.some((t) => t + 6 > a.tick && t <= b.tick)) continue;      // (put somewhere on the way)
+    if (a.ackSeq === 0xffffffff || b.ackSeq <= a.ackSeq || (b.queue & 0x60) !== 0 || (b.me.extra & 1) !== 0) continue;
+    if (((a.me.flags ^ b.me.flags) & (8 | 16 | 32)) !== 0 || (a.me.flags & 8) === 0) continue;
+    let whole = true;
+    for (let seq = a.ackSeq; seq <= b.ackSeq; seq++) if (!sent.has(seq)) whole = false;
+    if (!whole) continue;
+    let guess = 0;
+    for (const x of [p, plain]) {
+      x.see(a);
+      x.from(a.me, a.phase, { ...sent.get(a.ackSeq), seq: a.ackSeq });
+      if (x === p && untrue(p)) guess = 1;
+      for (let seq = a.ackSeq + 1; seq <= b.ackSeq; seq++) x.step(sent.get(seq), seq);
+      const e = x.m.body;
+      beside[x === p ? 'bodies' : 'plain'].push(Math.hypot(e.x - b.me.x, e.y - b.me.y, e.z - b.me.z));
+    }
+    stretches.push({
+      at: [a.tick, a.phase, a.ackSeq, a.queue, ...ME_FIELDS.map((f) => short(a.me[f]))],
+      guess,
+      others: a.others.map((o) => [o.slot, o.x, o.y, o.z, o.yaw, o.flags]),
+      end: [b.ackSeq, ...p.result.map(short), short(p.m.bodyYaw)],
+      room: [short(b.me.x), short(b.me.y), short(b.me.z)],
+    });
+  }
+  const show = (v) => {
+    const c = [...v].sort((x, y) => x - y), at = (f) => (c[Math.min(c.length - 1, Math.floor(c.length * f))] * 100).toFixed(1);
+    return `over 1 cm ${v.filter((d) => d > 0.01).length}, 90 % ${at(0.9)} cm, 99 % ${at(0.99)}, worst ${at(1)}`;
+  };
+  process.stderr.write(`${name}: ${places.length} scenes, ${stretches.length} stretches; beside the room without the body rules: ${show(beside.plain)}; with them: ${show(beside.bodies)}\n`);
+  const firstSeq = Math.min(...stretches.map((x) => x.at[2])), lastSeq = Math.max(...stretches.map((x) => x.end[0]));
+  const ticks = [];
+  for (let seq = firstSeq; seq <= lastSeq; seq++) {
+    const t = sent.get(seq);
+    ticks.push(t ? [t.mx, t.my, t.yaw, t.pitch, t.buttons, t.hand, t.stance] : null);
+  }
+  return {
+    name,
+    welcome: { you: ph.welcome.you, map: ph.welcome.map, speed: ph.welcome.speed, jump: ph.welcome.jump },
+    first_seq: firstSeq, ticks, walls, stretches,
+  };
+}
+
+const weapons = WEAPONS.map((d) => [C.moveMult(d), d.fire_move, d.equip, d.interval, d.reload, d.mag, d.melee ? 1 : 0]);
+
+if (process.argv[2] === 'bodies') {
+  process.stdout.write(JSON.stringify({
+    what: 'the room\'s body rules in the own fighter\'s prediction: 21 ticks from YOUR STATE through the phone\'s own inputs (design BODIES, PREDICTION AND RECONCILIATION)',
+    made: 'node LoneWolfArena/Unity/Goldens/Match/predict_vectors.mjs bodies (server/match: test/room_harness.mjs, src/core/motion.js, bodies.js)',
+    at_fields: ['tick', 'phase', 'ack_seq', 'queue', ...ME_FIELDS],
+    other_fields: ['slot', 'x', 'y', 'z', 'yaw', 'flags'],
+    end_fields: ['seq', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'stance', 'floor', 'sprint', 'body_yaw'],
+    wall_fields: ['tick', 'up', 'id', 'x', 'y', 'z', 'yaw'],
+    weapons,
+    runs: [bodyRun('wall', 31, 'wall', 10), bodyRun('corner', 32, 'corner', 10), bodyRun('gap', 33, 'gap', 8),
+      bodyRun('ramp', 34, 'ramp', 8), bodyRun('shield', 35, 'open', 6), bodyRun('bodies', 36, 'open', 12)],
+  }) + '\n');
+  process.exit(0);
+}
+
 const out = {
   what: 'the own fighter\'s prediction from YOUR STATE through the phone\'s own inputs (design PREDICTION AND RECONCILIATION)',
   made: 'node LoneWolfArena/Unity/Goldens/Match/predict_vectors.mjs (server/match: test/room_harness.mjs, src/core/motion.js, bodies.js, combat.js)',
   me_fields: ME_FIELDS,
   pair_fields: ['k', 'pushed', 'touched', 'timed', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'stance', 'floor', 'sprint'],
   weapon_fields: ['move_mult', 'fire_move', 'equip', 'interval', 'reload', 'mag', 'melee'],
-  weapons: WEAPONS.map((d) => [C.moveMult(d), d.fire_move, d.equip, d.interval, d.reload, d.mag, d.melee ? 1 : 0]),
+  weapons,
   runs: [run('move', 21, false), run('shoot', 22, true), run('corner', 23, false),
     run('kit', 24, false, { seconds: 42, rules: { gun: 'fixed', gun_id: 'sniper' }, script: kitScript })],
 };

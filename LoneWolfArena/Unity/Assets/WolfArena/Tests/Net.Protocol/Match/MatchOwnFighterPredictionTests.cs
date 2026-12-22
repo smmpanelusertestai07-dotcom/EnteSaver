@@ -11,8 +11,8 @@
 // newest tick, and after a lost line and the way back on the same client (RECONNECT) predicts again from the new
 // socket's own ticks; of the snapshots one frame reads (a line that stood still) only the last is replayed, but for a
 // round's place; a shield wall stops the fighter where the room's own stops it, from the room's WALL to its WALL_GONE;
-// nothing allocated.
-// Where the prediction and the room's own code agree is MatchPredictionGoldenTests'.
+// another fighter stands in its way where the last snapshot saw him, and no longer than that; nothing allocated.
+// Where the prediction and the room's own code agree is MatchPredictionGoldenTests' and MatchPredictionBodiesGoldenTests'.
 using System;
 using System.Globalization;
 using NUnit.Framework;
@@ -338,6 +338,70 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(Stands(w, 10, 0), Is.True);
             Assert.That(c.Begin(LoopbackRoom.Url, LoopbackRoom.Ticket, now), Is.EqualTo(MatchConnect.Ok));
             Assert.That(Stands(w, 10, 0), Is.False, "a new match");
+        }
+
+        static MatchOther Other(double x, double z, MatchStance stance = MatchStance.Stand, ushort flags = 0) => new MatchOther {
+            Slot = 1, X = MatchQuant.Pos16(x), Z = MatchQuant.Pos16(z), Flags = (ushort)(OtherFlags.Seen | OtherFlags.OnFloor | flags | (int)stance), Hp = 200,
+        };
+
+        [Test]
+        public void AnotherStandsInTheWayWhereTheLastSnapshotSawHimAndNoLonger()
+        {
+            // 40 ticks of a run toward -Z, from 2 m short of where he stands
+            double Run(MatchOwnFighter own)
+            {
+                for (uint seq = 10; seq < 50; seq++) own.Sent(seq, Tick(0, Full), 1);
+                return own.TruthZ;
+            }
+            double sides = 2 * FighterMotion.StanceRadius(Stance.Stand);        // two standing bodies side by side
+            MatchOther[] him = { Other(0, -2) }, eliminated = { Other(0, -2, flags: OtherFlags.Dead) };
+            MatchOwnFighter one = Predicting(Floor(), out MatchPrediction p);
+            p.See(him, 1);
+            Assert.That(Run(one), Is.EqualTo(-2 + sides).Within(0.02), "up to him and no further");
+            Assert.That(p.Pushes, Is.GreaterThan(0));
+
+            one = Predicting(Floor(), out p);
+            p.See(him, 1);
+            p.See(eliminated, 1);
+            Assert.That(Run(one), Is.LessThan(-2.4), "nobody stands there any more");
+            Assert.That(p.Pushes, Is.Zero);
+
+            one = Predicting(Floor(), out p);
+            p.See(him, 1);
+            p.See(him, 0);
+            Assert.That(Run(one), Is.LessThan(-2.4), "gone out of sight: the room says nothing of him, nor does the phone guess");
+
+            // a new match knows nobody
+            one = Predicting(Floor(), out p);
+            p.See(him, 1);
+            one.OnWelcome(Welcome());
+            for (uint seq = 0; seq < 10; seq++) one.Sent(seq, Tick(0, 0), 0);
+            one.OnSnapshot(Me(0, 0), 5, MatchPhase.Fight, 0);
+            Assert.That(Run(one), Is.LessThan(-2.4));
+        }
+
+        [Test]
+        public void TheClientHandsTheOthersOfEachSnapshotToThePrediction([Values] bool shown)
+        {
+            // (the loopback room's other walks up and down before (8, 0, -4), and the fighter is put 3 m short of him)
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true, SpawnX = 3, SpawnZ = -4, OtherShown = shown };
+            var p = new MatchPrediction(Floor());
+            var c = new MatchClient(net, p) { AllowLocalWs = true };
+            Assert.That(c.Begin(LoopbackRoom.Url, LoopbackRoom.Ticket, 0), Is.EqualTo(MatchConnect.Ok));
+            c.Ready(true);
+            for (double now = 0; now < 3000; now += FrameMs)
+            {
+                room.Pump(now);
+                c.TakeRoundReset(out _);
+                c.Input.MoveY = 1;
+                c.Frame(now);
+            }
+            Assert.That(c.Own.Predicted, Is.True);
+            Assert.That(c.Own.TruthX, Is.GreaterThan(10), "it ran on (the loopback room knows no bodies)");
+            TestContext.WriteLine("pushed " + p.Pushes + " times on the way past him");
+            if (shown) Assert.That(p.Pushes, Is.GreaterThan(5));
+            else Assert.That(p.Pushes, Is.Zero);
         }
 
         [Test]
@@ -700,7 +764,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public void NothingIsAllocated()
         {
             MotionWorld w = Floor();
-            MatchOwnFighter own = Predicting(w, out _);
+            MatchOwnFighter own = Predicting(w, out MatchPrediction p);
+            // (the last three thousand frames beside another and at a shield wall, lying down, crouching and standing up)
+            MatchOther[] beside = { Other(0.6, 0.3, MatchStance.Prone), Other(-0.8, 0.1) };
             uint seq = 10;
             double now = 0;
             MatchSelf me = Me(0, 0);
@@ -708,10 +774,16 @@ namespace WolfArena.Net.Protocol.Tests.Match
             {
                 // a frame: an input tick with a turn and the stick, a snapshot every other one acking 6 ticks behind
                 now += FrameMs;
-                own.Sent(seq, Tick((sbyte)(seq % 50), Full, 0, MatchStance.Stand, 0.001 * (seq % 600)), now);
+                bool close = seq > 7000;
+                MatchStance stance = close ? (MatchStance)(seq / 40 % 3) : MatchStance.Stand;
+                own.Sent(seq, Tick((sbyte)(seq % 50), close ? (sbyte)40 : Full, 0, stance, 0.001 * (seq % 600)), now);
                 if (seq % 2 == 0)
                 {
-                    me.X = (seq % 1000) * 0.01;
+                    me.X = close ? 0 : (seq % 1000) * 0.01;
+                    me.Stance = close ? (MatchStance)((seq - 6) / 40 % 3) : MatchStance.Stand;
+                    if (seq % 500 == 0) p.WallUp(3, 0.3, 0, -0.9, 0.2);
+                    if (seq % 500 == 250) p.WallGone(3);
+                    p.See(beside, close ? 2 : 0);
                     own.OnSnapshot(in me, seq - 6, MatchPhase.Fight, now);
                 }
                 own.Advance(now);
