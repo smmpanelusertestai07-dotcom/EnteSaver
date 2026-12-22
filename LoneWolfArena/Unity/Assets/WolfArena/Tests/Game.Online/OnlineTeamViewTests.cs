@@ -50,6 +50,7 @@ namespace WolfArena.Game.Online.Tests
         OnlineArenaViewTests.ArenaHud hud;
         OnlineArenaViewTests.HeardAudio audio;
         MatchMe me;
+        readonly OtherColliders walls = new OtherColliders();
         readonly List<MatchOther> others = new List<MatchOther>();
         readonly MatchRoomMessage msg = new MatchRoomMessage();
         readonly MatchSnapshot snap = new MatchSnapshot();
@@ -90,6 +91,7 @@ namespace WolfArena.Game.Online.Tests
         {
             if (session != null)
                 UnityEngine.Object.DestroyImmediate(session.gameObject);
+            walls.PutBack();
             foreach (EffectsRunner r in UnityEngine.Object.FindObjectsByType<EffectsRunner>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 r.Release();
@@ -727,6 +729,7 @@ namespace WolfArena.Game.Online.Tests
         [Test]
         public void TheEliminatedViewIsTheOwnBodyThenCutToTheOneWatched()
         {
+            walls.PutAside();                       // (this view stops at walls: nothing solid of another test's scene here)
             Duo();
             ToRoundOnesFight();
             others.Add(O(1, 4, 2, yaw: 1.0, pitch: 0.3));
@@ -764,6 +767,154 @@ namespace WolfArena.Game.Online.Tests
             {
                 UnityEngine.Object.DestroyImmediate(cam.gameObject);
             }
+        }
+
+        // the scene's camera with the player's own view on it (OnlineCamera, as TeamArenaNetEntry puts it there), and nothing
+        // solid in the world but what the test builds
+        OnlineCamera AnEye()
+        {
+            walls.PutAside();
+            var eye = session.gameObject.AddComponent<OnlineCamera>();
+            eye.enabled = false;
+            var view = new GameObject("view (test)", typeof(Camera));
+            view.transform.SetParent(session.transform, false);
+            eye.ViewCamera = view.GetComponent<Camera>();
+            eye.Session = session;
+            eye.Arena = arena;
+            eye.Controls = controls;
+            return eye;
+        }
+
+        // a box of the map (Unity space), under the match's object: gone with it
+        GameObject Wall(Vector3 at, Vector3 size)
+        {
+            var box = new GameObject("wall (test)", typeof(BoxCollider)) { layer = Layers.World };
+            box.transform.SetParent(session.transform, false);
+            box.transform.position = at;
+            box.GetComponent<BoxCollider>().size = size;
+            Physics.SyncTransforms();
+            return box;
+        }
+
+        // the view of a frame while out: the own view's LateUpdate (order 5), then the eliminated one's (10)
+        void DrawOut(OnlineCamera eye, float delta = 0.05f)
+        {
+            eye.Step(delta);
+            arena.PlaceDeadView(eye.ViewCamera, delta);
+        }
+
+        void PlayerOut()
+        {
+            arena.TellDown(new MatchDown { Victim = 0, By = 2, Weapon = 0, Flags = DownFlags.Out });
+            me = Gone();
+            Show(0.1f);
+            Assert.That(arena.Player.Alive, Is.False);
+            Assert.That(arena.Spectated(), Is.Null, "the own fall first");
+        }
+
+        [Test]
+        public void AWallBehindTheFighterStopsTheEliminatedView()
+        {
+            Duo();
+            ToRoundOnesFight();
+            others.Add(O(1, 8, 0));                 // MATE, looking along Unity's +Z as the player does
+            others.Add(O(2, -8, 20));
+            Show();
+            OnlineCamera eye = AnEye();
+            Transform cam = eye.ViewCamera.transform;
+            GameObject wall = Wall(new Vector3(4f, 3f, -1.5f), new Vector3(40f, 8f, 1f));      // its face 1 m behind them both
+            eye.Step(0.05f);
+            Assert.That(cam.position.z, Is.InRange(-1f, -0.6f), "up: the own view stops at the wall");
+            PlayerOut();
+            for (int i = 0; i < 60; i++)
+            {
+                DrawOut(eye);
+                Assert.That(cam.position.z, Is.GreaterThan(-1f), "frame " + i + ": the own fall is seen from this side of the wall");
+            }
+            Assert.That(cam.position.z, Is.LessThan(-0.6f), "as far back as the wall lets it");
+            arena.Step(1f);
+            OnlineFighterView mate = arena.FighterAt(1);
+            Assert.That(arena.Spectated(), Is.SameAs(mate));
+            for (int i = 0; i < 60; i++)
+            {
+                DrawOut(eye);
+                Assert.That(cam.position.z, Is.GreaterThan(-1f), "frame " + i + ": the teammate watched too");
+                Assert.That(Physics.Linecast(mate.Position + Vector3.up * mate.EyeHeight, cam.position, Layers.CamMask), Is.False,
+                    "frame " + i + ": nothing between the camera and the one watched");
+            }
+            Assert.That(cam.position.z, Is.LessThan(-0.6f));
+            // the wall gone: the whole arm again
+            UnityEngine.Object.DestroyImmediate(wall);
+            Physics.SyncTransforms();
+            for (int i = 0; i < 60; i++)
+                DrawOut(eye);
+            Quaternion view = PlayerCamera.ViewRotation(mate.AimYawGodot, (float)(-6.0 * Deg));
+            Vector3 at = PlayerCamera.CameraPosition(mate.Position + Vector3.up * (float)(mate.EyeHeight + 0.02), view, PlayerCamera.CAM_DIST);
+            Assert.That(Vector3.Distance(cam.position, at), Is.LessThan(0.01f), cam.position + " not " + at);
+        }
+
+        [Test]
+        public void TheEliminatedViewBeginsWhereTheOwnViewWasAndANewRoundsStandsAtRest()
+        {
+            Duo();
+            ToRoundOnesFight();
+            me.Gun = 5;                             // the sniper
+            others.Add(O(1, 8, 0));
+            others.Add(O(2, -8, 20));
+            Show();
+            OnlineCamera eye = AnEye();
+            Camera view = eye.ViewCamera;
+            controls.ToggleAds();
+            Assert.That(controls.IsScoped(), Is.True);
+            for (int i = 0; i < 60; i++)
+                eye.Step(0.05f);
+            Assert.That(eye.Rig.SpringLength, Is.EqualTo(PlayerCamera.SCOPE_DIST).Within(1e-3f));
+            float zoomed = view.fieldOfView;
+            Assert.That(zoomed, Is.LessThan(30f), "in the scope");
+            Vector3 was = view.transform.position;
+            PlayerOut();
+            controls.Step(1f / 60f);
+            Assert.That(controls.IsScoped(), Is.False, "fighter.gd die: the sight is down");
+            DrawOut(eye, 1f / 60f);
+            Assert.That(Vector3.Distance(view.transform.position, was), Is.InRange(0.3f, 1.2f), "player.gd: the arm eases out of the scope");
+            Assert.That(view.fieldOfView, Is.InRange(zoomed, 45f), "the zoom too");
+            for (int i = 0; i < 100; i++)
+                DrawOut(eye);
+            Assert.That(view.fieldOfView, Is.EqualTo(PlayerCamera.FOV_HIP).Within(0.01f));
+            Assert.That(Vector3.Distance(view.transform.position, arena.Player.Position + Vector3.up * 0.6f),
+                Is.EqualTo(Mathf.Sqrt(OnlineArenaView.DEAD_VIEW_DIST * OnlineArenaView.DEAD_VIEW_DIST + PlayerCamera.HIP_PIVOT.sqrMagnitude)).Within(0.01f));
+
+            // the next round: up at its spawn, the own view there at once
+            Round(MatchPhase.Prep, 2, 7200, 7800);
+            me = Alive(12f, -9f);
+            Show();
+            eye.Step(1f / 60f);
+            Quaternion turn = PlayerCamera.ViewRotation(session.Wish.Yaw, session.Wish.Pitch);
+            Vector3 at = PlayerCamera.CameraPosition(arena.Player.Position + Vector3.up * PlayerCamera.CAM_HEIGHT, turn, PlayerCamera.CAM_DIST);
+            Assert.That(Vector3.Distance(view.transform.position, at), Is.LessThan(0.03f), view.transform.position + " not " + at);
+            // and out again there: from the own view as it is now, not from the last round's fall
+            PlayerOut();
+            Quaternion before = view.transform.rotation;
+            DrawOut(eye, 1f / 60f);
+            Assert.That(Quaternion.Angle(view.transform.rotation, before), Is.LessThan(3f), "the turn eases from the own view's");
+        }
+
+        [Test]
+        public void AMatchComeBackToWhileOutShowsTheOwnFallAlongTheAimAtOnce()
+        {
+            Duo();
+            ToRoundOnesFight();
+            others.Add(O(1, 8, 0));
+            others.Add(O(2, -8, 20));
+            Show();
+            session.Wish.Yaw = 2.0;
+            PlayerOut();
+            OnlineCamera eye = AnEye();             // (a new scene's: no frame of the own view was ever drawn on it)
+            Transform cam = eye.ViewCamera.transform;
+            DrawOut(eye, 1f / 60f);
+            Assert.That(Quaternion.Angle(cam.rotation, PlayerCamera.ViewRotation(2.0, 0.0)), Is.LessThan(3f), "along the aim, turning down");
+            Assert.That(Vector3.Distance(cam.position, arena.Player.Position + Vector3.up * PlayerCamera.CAM_HEIGHT),
+                Is.InRange(PlayerCamera.CAM_DIST - 0.2f, OnlineArenaView.DEAD_VIEW_DIST), "behind the own body");
         }
 
         // ------------------------------------------------------------------ a frame

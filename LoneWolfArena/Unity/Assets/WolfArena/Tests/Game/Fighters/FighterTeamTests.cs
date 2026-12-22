@@ -334,6 +334,22 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void TheFirstEliminatedViewBeginsWhereTheLastShotsRecoilHeldTheView()
+        {
+            Player p = NewPlayer(-1, new Vector3(0f, 0f, 0f));
+            p.Draw(1f, Frame);
+            p.Recoil.Pitch = 6.0;
+            p.Draw(1f, Frame);
+            Assert.That(p.Recoil.Pitch, Is.GreaterThan(3.0), "the climb is on the view");
+            Vector3 living = camera.transform.forward;
+            p.Die(null, false);
+            p.Draw(1f, 1e-4f);                               // (a frame of hardly any time: nothing has turned yet)
+            Assert.That(p.Rig.OutView, Is.True);
+            Assert.That(Vector3.Angle(camera.transform.forward, living), Is.LessThan(0.1f),
+                "player.gd _process: the nodes hold the last living frame's turn, the climb too");
+        }
+
+        [Test]
         public void ASelfEliminationWatchesNobody()
         {
             Player p = NewPlayer(-1, new Vector3(0f, 0f, 0f));

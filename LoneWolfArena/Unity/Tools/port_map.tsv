@@ -95,7 +95,7 @@ scripts/arena.gd	preselected_pick	PORTED	Game/Arena/Arena.cs:1226
 scripts/arena.gd	results_delay	PORTED	Game/Arena/Arena.Round.cs:123
 scripts/arena.gd	round_time	PORTED	Game/Arena/Arena.cs:735
 scripts/arena.gd	scoreboard_rows	PORTED	Game/Arena/Arena.Round.cs:374
-scripts/arena.gd	shake_camera	PORTED	Game/Fighters/Player.Items.cs:197; Game/Online/OnlineCamera.cs:207
+scripts/arena.gd	shake_camera	PORTED	Game/Fighters/Player.Items.cs:197; Game/Online/OnlineCamera.cs:210
 scripts/arena.gd	spawn_cap	PORTED	Game/Arena/Arena.Net.cs:801
 scripts/arena.gd	stage2_time	PORTED	Game/Arena/Arena.cs:732
 scripts/arena.gd	zone_final_for	PORTED	Game/Arena/Arena.cs:762
@@ -646,7 +646,7 @@ scripts/hud_team.gd	bar_rect	PORTED	UI.Hud/HudTeam.cs:878
 scripts/hud_team.gd	blocked_rects	PORTED	UI.Hud/HudTeam.cs:362
 scripts/hud_team.gd	edge_point	PORTED	UI.Hud/HudTeam.cs:301
 scripts/hud_team.gd	free_spot	PORTED	UI.Hud/HudTeam.cs:325
-scripts/hud_team.gd	leader	PORTED	UI.Hud/HudTeam.cs:178; Game/Online/OnlineTeamView.cs:106
+scripts/hud_team.gd	leader	PORTED	UI.Hud/HudTeam.cs:178; Game/Online/OnlineTeamView.cs:104
 scripts/hud_team.gd	next_shown	PORTED	UI.Hud/HudTeam.cs:528
 scripts/hud_team.gd	revive_center	PORTED	UI.Hud/HudTeam.cs:478
 scripts/hud_team.gd	revive_radius	PORTED	UI.Hud/HudTeam.cs:505
@@ -1136,7 +1136,7 @@ scripts/player.gd	_climb_top	PORTED	Core.Rules/Combat/AimAssist.cs:122
 scripts/player.gd	_column_yaw	PORTED	Core.Rules/Combat/AimAssist.cs:65
 scripts/player.gd	_fire_once	PORTED	Game/Fighters/Player.cs:981
 scripts/player.gd	_keyboard_fallback	PORTED	Game/Arena/TempTouchDriver.cs:243
-scripts/player.gd	_process	PORTED	Game/Fighters/Player.cs:318; Game/Fighters/PlayerCamera.cs:188; Game/Online/OnlineCamera.cs:125; Game/Online/OnlineTeamView.cs:316
+scripts/player.gd	_process	PORTED	Game/Fighters/Player.cs:318; Game/Fighters/PlayerCamera.cs:188; Game/Fighters/PlayerCamera.Out.cs:101; Game/Online/OnlineCamera.cs:126; Game/Online/OnlineTeamView.cs:317
 scripts/player.gd	_rest_lift	PORTED	Game/Fighters/Player.Assist.cs:92
 scripts/player.gd	_shot_ray	PORTED	Game/Fighters/Player.cs:1209
 scripts/player.gd	_slowed_pitch	PORTED	Core.Rules/Combat/AimAssist.cs:79
@@ -1146,7 +1146,7 @@ scripts/player.gd	_try_fire	PORTED	Game/Fighters/Player.cs:1144
 scripts/player.gd	_update_fade	PORTED	Game/Fighters/PlayerCamera.cs:288; Game/Online/OnlineFighters.cs:234
 scripts/player.gd	_update_item_preview	PORTED	Game/Fighters/Player.Items.cs:164; Game/Online/OnlineWallGhost.cs:29
 scripts/player.gd	_use_ready_item	PORTED	Game/Fighters/Player.Items.cs:109
-scripts/player.gd	add_shake	PORTED	Game/Fighters/Player.Items.cs:201; Game/Online/OnlineCamera.cs:188
+scripts/player.gd	add_shake	PORTED	Game/Fighters/Player.Items.cs:201; Game/Online/OnlineCamera.cs:191
 scripts/player.gd	air_look_allowed	PORTED	Game/Fighters/Player.cs:691; Game/Online/MatchControls.cs:854
 scripts/player.gd	assist_allowed	PORTED	Core.Rules/Combat/AimAssist.cs:59
 scripts/player.gd	die	PORTED	Game/Fighters/Player.cs:1086
@@ -1509,7 +1509,7 @@ scripts/team_arena_net.gd	_hit_rate_ok	SKIP	-
 scripts/team_arena_net.gd	_net_tick	PORTED	Game/Online/MatchSession.cs:188
 scripts/team_arena_net.gd	_num_ok	SKIP	-
 scripts/team_arena_net.gd	_on_event_from	SKIP	-
-scripts/team_arena_net.gd	_on_member_left	PORTED	Game/Online/OnlineTeamView.cs:400
+scripts/team_arena_net.gd	_on_member_left	PORTED	Game/Online/OnlineTeamView.cs:455
 scripts/team_arena_net.gd	_on_net_event	PORTED	Game/Online/OnlineArenaView.cs:957
 scripts/team_arena_net.gd	_on_net_state	SKIP	-
 scripts/team_arena_net.gd	_on_stand_in_sync	SKIP	-
@@ -1534,7 +1534,7 @@ scripts/team_arena_net.gd	_slot_at	SKIP	-
 scripts/team_arena_net.gd	_spawn_ok	SKIP	-
 scripts/team_arena_net.gd	_stand_in_sync_from_ok	SKIP	-
 scripts/team_arena_net.gd	_stand_in_word	SKIP	-
-scripts/team_arena_net.gd	_stop_shown_revive	PORTED	Game/Online/OnlineTeamView.cs:304
+scripts/team_arena_net.gd	_stop_shown_revive	PORTED	Game/Online/OnlineTeamView.cs:359
 scripts/team_arena_net.gd	_sync_giver_id	SKIP	-
 scripts/team_arena_net.gd	bot_slots	SKIP	-
 scripts/team_arena_net.gd	fin_from	PORTED	Game/Online/OnlineArenaView.cs:1623
