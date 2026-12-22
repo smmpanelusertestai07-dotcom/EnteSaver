@@ -295,6 +295,31 @@ namespace WolfArena.UI.Tests
             Assert.That(log, Is.EqualTo(new[] { "line" }));
         }
 
+        /// <summary>A page that hides under a finger at rest (an answer of the server's, a clock that ran out): UI Toolkit
+        /// leaves the finger with the hidden button and tells it nothing.</summary>
+        [TestCase("the button")]
+        [TestCase("its page")]
+        public void AButtonHiddenUnderAFingerAtRestPressesNothing(string hides)
+        {
+            var rows = Buttons(14);
+            var sc = List(PLACE, rows);
+            root.Add(sc);
+            Show(sc);
+            phone.TapOn(rows[0]);
+            log.Clear();
+            phone.Down(PhoneTouch.On(rows[2]));
+            var gone = hides == "the button" ? rows[2] : sc;
+            UiLayout.SetVisible(gone, false);
+            phone.Frames(2);
+            phone.Up();
+            Assert.That(log, Is.Empty, "nobody sees it: no press (BaseButton's NOTIFICATION_VISIBILITY_CHANGED)");
+            UiLayout.SetVisible(gone, true);
+            Show(sc);
+            AssertDark(rows, "when it is back");
+            phone.TapOn(rows[2]);
+            Assert.That(log, Is.EqualTo(new[] { "ROW 2" }), "and it takes the next tap");
+        }
+
         [Test]
         public void AButtonThatHidesItselfIsNotLitWhenItComesBack()
         {
