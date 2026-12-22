@@ -1,0 +1,149 @@
+# THE TEST WORLD (README.txt in this folder): our servers' real code with a database, keys and a
+# gate of its own, and no money. world/vps.mjs sends this text (8,192 characters at most) with the
+# variables HOST, GATE, COMMIT, REPO; also HTTP_PORT, HTTPS_PORT when not 80 and 443. Only front
+# is open to the outside. The volumes are mounted at folders their first image lets uid 1000 write.
+services:
+  # one commit of the public repository, once; git checks every file against the commit's own hash
+  code:
+    image: docker@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 # 29-cli: official, has git
+    restart: on-failure:20
+    init: true
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 64
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }
+    networks: [out]
+    volumes: ["code:/var/tmp"]
+    environment: { REPO: "${REPO:?}", COMMIT: "${COMMIT:?}", HOME: /var/tmp }
+    entrypoint: [sh, -euc]
+    command:
+      - |
+        cd /var/tmp
+        [ $${#COMMIT} = 40 ]
+        [ ! -d $$COMMIT ] || exit 0
+        new=$$(mktemp -d new.XXXXXX)
+        git init -q $$new
+        cd $$new
+        git remote add origin "$$REPO"
+        git sparse-checkout set $$(printf 'LoneWolfArena/server/%s ' src relay match migrations world)
+        git fetch -q --depth 1 --filter=blob:none origin $$COMMIT
+        git checkout -q FETCH_HEAD
+        [ $$(git rev-parse HEAD) = $$COMMIT ]
+        cd ..
+        mv $$new $$COMMIT
+        echo "code: the commit is in place"
+  npm:
+    image: node@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e # 22-bookworm-slim
+    restart: on-failure:20
+    init: true
+    user: "1000:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 128
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }
+    networks: [out]
+    volumes: ["code:/code"]
+    environment: { AT: "/code/${COMMIT:?}", HOME: /tmp, npm_config_cache: /tmp/npm }
+    entrypoint: [sh, -euc]
+    command: ["until [ -d $$AT ]; do sleep 1; done; exec sh $$AT/LoneWolfArena/server/world/npm.sh /code/packages"]
+  world:
+    image: node@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 0.7
+    pids_limit: 128
+    logging: { driver: json-file, options: { max-size: 2m, max-file: "2" } }
+    networks: [in]
+    volumes: ["code:/code:ro", "world:/home/node", "keys:/var/tmp"]
+    environment:
+      AT: /code/${COMMIT:?}/LoneWolfArena/server
+      ORIGIN: https://${HOST:?}:${HTTPS_PORT:-443}
+      DATA: /home/node/data
+      KEYS: /var/tmp
+      LISTEN: 0.0.0.0
+      MATCH_INSIDE: http://match:8080
+    entrypoint: [sh, -euc]
+    command: ["until [ -e $$AT/packages.ready ]; do sleep 1; done; cd $$AT; exec node world/main.mjs"]
+    healthcheck: { test: [CMD-SHELL, "bash $$AT/world/alive.sh 8789 /alive 200"], interval: 15s, timeout: 10s, retries: 4, start_period: 3m }
+  match:
+    image: node@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    cpus: 0.9
+    pids_limit: 64
+    logging: { driver: json-file, options: { max-size: 2m, max-file: "2" } }
+    networks: [in]
+    volumes: ["code:/code:ro", "match:/home/node", "keys:/var/tmp:ro"]
+    environment:
+      AT: /code/${COMMIT:?}/LoneWolfArena/server
+      PORT: 8080
+      MATCH_HOST: 0.0.0.0
+      MATCH_DB: /home/node/match.db
+      MATCH_API_URL: http://127.0.0.1:8787
+      LOOPBACK: 8787:world:8787
+    entrypoint: [sh, -euc]
+    command: ["until [ -e $$AT/packages.ready -a -e /var/tmp/match.env ]; do sleep 1; done; cd $$AT; exec node --disable-warning=ExperimentalWarning --env-file=/var/tmp/match.env --import ./world/loopback.mjs match/src/node/main.js"]
+    healthcheck: { test: [CMD-SHELL, "bash $$AT/world/alive.sh 8080 / 404"], interval: 15s, timeout: 10s, retries: 4, start_period: 3m }
+  front:
+    image: caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 # 2.11.9-alpine
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    sysctls: { net.ipv4.ip_unprivileged_port_start: 80 } # so uid 1000 needs no capability for 80 and 443
+    ulimits: { nofile: 4096 }
+    mem_limit: 256m
+    cpus: 0.3
+    pids_limit: 64
+    logging: { driver: json-file, options: { max-size: 2m, max-file: "2" } }
+    networks: [in, out]
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    volumes: ["code:/code:ro", "front:/var/tmp"]
+    environment: { AT: "/code/${COMMIT:?}", HOST: "${HOST:?}", GATE: "${GATE:?}", CERTS: "${CERTS:-}", XDG_DATA_HOME: /var/tmp, XDG_CONFIG_HOME: /tmp }
+    entrypoint: [sh, -euc]
+    command: ["until [ -d $$AT ]; do sleep 1; done; exec sh $$AT/LoneWolfArena/server/world/front.sh Caddyfile"]
+    healthcheck: { test: [CMD, wget, -qO, /dev/null, "http://127.0.0.1:2080/"], interval: 15s, timeout: 10s, retries: 4, start_period: 3m }
+  # plays the world once after every start, on its public address, and says in its log how it went
+  check:
+    image: node@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+    restart: "no"
+    init: true
+    user: "1000:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }
+    networks: [in, out]
+    volumes: ["code:/code:ro"]
+    environment: { AT: "/code/${COMMIT:?}/LoneWolfArena/server", URL: "https://${HOST:?}:${HTTPS_PORT:-443}/${GATE:?}" }
+    entrypoint: [sh, -euc]
+    command: ["until [ -e $$AT/packages.ready ]; do sleep 1; done; umask 077; echo $$URL >/tmp/world; exec node $$AT/world/check.mjs /tmp/world --wait 600 --http ${HTTP_PORT:-80} --inside http://world:8789"]
+networks: { in: { internal: true }, out: {} }
+volumes: { code: {}, world: {}, keys: {}, match: {}, front: {} }

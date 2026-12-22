@@ -1,0 +1,81 @@
+# What both fronts of this folder share (Caddyfile: a test world; Caddyfile.match_only: a match host
+# of the live game): how Caddy runs, and what everybody else gets.
+#
+# HOST is the machine's name. A certificate is there for that name only: a scan by address, or under
+# another name, ends in the handshake and never learns it. Nothing here writes an access log, and no
+# line of the log holds an address, a gate, a ticket or a key: what goes wrong with a single request
+# is not logged at all (exclude http), only what goes wrong with Caddy or its certificate.
+{
+	admin off
+	persist_config off
+	skip_install_trust
+	auto_https disable_redirects
+	grace_period 5s
+	# (empty on the machine: a real certificate, asked for by Caddy itself; "local_certs" when the
+	# whole kit runs on a computer without a public name)
+	{$CERTS}
+	log default {
+		output stderr
+		format json
+		level WARN
+		exclude http
+	}
+	servers {
+		protocols h1 h2
+		max_header_size 8KB
+		timeouts {
+			read_header 10s
+			read_body 15s
+			idle 2m
+		}
+	}
+}
+
+# a WebSocket upgrade, however its two headers are written
+(socket) {
+	method GET
+	header_regexp Connection (?i)\bupgrade\b
+	header_regexp Upgrade (?i)^websocket$
+}
+
+# one match room's socket: the match server counts sockets by X-Forwarded-For, which Caddy sets to
+# the caller's own address whatever the caller wrote there
+(match) {
+	@match {
+		import socket
+		path_regexp ^/v1/match/[A-Za-z0-9_-]{1,64}$
+	}
+	handle @match {
+		reverse_proxy match:8080 {
+			import behind
+		}
+	}
+}
+
+# what every program behind the front is asked with: no header that speaks to the runtime itself (MF-...)
+(behind) {
+	header_up -MF-*
+	transport http {
+		dial_timeout 3s
+	}
+}
+
+# no answer says what gave it
+(quiet) {
+	header {
+		-Server
+		-Via
+	}
+}
+
+# every other name, and port 80 (where Caddy also answers for its certificate)
+https://, http:// {
+	import quiet
+	respond 404
+}
+
+# for the health check inside the container only
+http://:2080 {
+	bind 127.0.0.1
+	respond 200
+}

@@ -1,0 +1,51 @@
+# THE FRONT of a test world (README.txt in this folder): Caddy, the only program with a way in from
+# outside. HOST is the machine's name, GATE the one secret path part (24 to 40 of a-z 0-9); both come
+# from the environment, and front.sh looks at their form before Caddy starts.
+#
+#   https://HOST/GATE/v1/...        GET and POST          wa-api, which sees /v1/...
+#   wss://HOST/GATE/mqtt            a WebSocket           wa-relay, which sees /mqtt
+#   wss://HOST/v1/match/<room>      a WebSocket           the match server (each needs a signed ticket)
+#   anything else, port 80 too      404 with an empty body, the same for all
+#
+# Standard Caddy cannot count connections by address. What is open without the gate is a match
+# socket, and the match server counts those itself (match/src/node/server.js NODE); for the rest the
+# timeouts, the file limit and the memory limit of the container hold.
+import Caddyfile.common
+
+https://{$HOST} {
+	import quiet
+
+	@api {
+		method GET POST
+		path_regexp ^/{$GATE}/v1/.
+	}
+	handle @api {
+		request_body {
+			max_size 64KB
+		}
+		uri strip_prefix /{$GATE}
+		reverse_proxy world:8787 {
+			import behind
+			header_up CF-Connecting-IP {remote_host}
+			header_up -X-Forwarded-*
+		}
+	}
+
+	@relay {
+		import socket
+		path_regexp ^/{$GATE}/mqtt$
+	}
+	handle @relay {
+		rewrite * /mqtt
+		reverse_proxy world:8788 {
+			import behind
+			header_up -X-Forwarded-*
+		}
+	}
+
+	import match
+
+	handle {
+		respond 404
+	}
+}
