@@ -93,9 +93,11 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        /// PLAY WITHOUT INTERNET on a phone that is on no Wi-Fi: no socket opens.
-        sealed class NoLan : ILanNet, ILanGame
+        /// PLAY WITHOUT INTERNET on a phone that is on no Wi-Fi: no socket opens. `Says`: what the phone says of its
+        /// networks (LanAddresses.HINT_VPN, HINT_MOBILE).
+        sealed class NoLan : ILanNet, ILanPhone, ILanGame
         {
+            public string Says = "";
             public IUdpPeer NewUdp() => null;
             public ITcpPeer NewTcp() => null;
             public ITcpServer NewTcpServer() => null;
@@ -105,6 +107,9 @@ namespace WolfArena.UI.Tests
             public Lan LanService() => Lan;
             public GameState State { get; set; }
             public void SetSession(Lan lan) { }
+            public string LocalMatchWhy() => "";
+            public void Look() { }
+            public string Hint() => Says;
         }
 
         /// A laid-out page: the containers sort and the scrolls follow as they do in each frame of the game (a test's panel runs
@@ -309,11 +314,17 @@ namespace WolfArena.UI.Tests
                 var lan = game.Lan = new Lan(game, services.Clock, services.Files, services.Game, null, services.Log, null);
                 lan.Ready();
                 var local = new LanPage(frame, new LanTab(null, new LanMatchStart(frame.CloseModal, new FakeSceneFlow()), game));
-                Popup("PLAY WITHOUT INTERNET", local.Open);
+                foreach (string says in new[] { "", LanAddresses.HINT_VPN, LanAddresses.HINT_MOBILE })
+                {
+                    game.Says = says;
+                    Popup("PLAY WITHOUT INTERNET " + says, local.Open);
+                }
                 lan.Role = "host";
                 lan.Code = "0427";
                 Popup("PLAY WITHOUT INTERNET, HOST", local.Open);
-                lan.Asking = new LanAsking(null, null, new GDict { ["id"] = new string('f', 32), ["name"] = WIDE, ["bundle"] = "default" }, null, 0);
+                lan.OtherSeekMs = services.Clock.TicksMs;
+                Popup("PLAY WITHOUT INTERNET, HOST beside a phone of another version", local.Open);
+                lan.Asking = new LanAsking(null, null, new GDict { ["id"] = new string('f', 32), ["name"] = WIDE, ["bundle"] = "default" }, null, null, 0);
                 Popup("PLAY WITHOUT INTERNET, a guest asks", local.Open);
                 lan.Asking = null;
                 lan.Role = "join";
@@ -321,6 +332,11 @@ namespace WolfArena.UI.Tests
                 foreach (string who in new[] { WIDE, NAME })
                     lan.Hosts[new string(who[0], 32)] = new GDict { ["name"] = who, ["ip"] = "192.168.1.10", ["port"] = 47791L };
                 local.Lan.Tab.Picked = new string(WIDE[0], 32);
+                foreach (long proto in new[] { Lan.PROTOCOL - 1, Lan.PROTOCOL + 1 })
+                    lan.Hosts[new string(proto < Lan.PROTOCOL ? 'a' : 'b', 32)] = new GDict
+                    {
+                        ["name"] = WIDE, ["ip"] = "192.168.1.11", ["v"] = new string('W', 16), ["proto"] = proto, ["update"] = true,
+                    };
                 Popup("PLAY WITHOUT INTERNET, a game picked", local.Open);
                 lan.Role = "";
                 lobby.Dialogs.CloseModal();
