@@ -9,6 +9,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -190,8 +191,9 @@ namespace WolfArena.UI
             return b;
         }
 
-        /// <summary>lobby_friends.gd _text_field: a text field (bold 24, the dark chamfered box, yellow when focused).</summary>
-        public static UiLineEdit TextField(string placeholder, int maxLen, int fontSize = 24)
+        /// <summary>lobby_friends.gd _text_field: a text field (bold 24, the dark chamfered box, yellow when focused); `digitsOnly`: for a
+        /// number (DigitsOnly).</summary>
+        public static UiLineEdit TextField(string placeholder, int maxLen, int fontSize = 24, bool digitsOnly = false)
         {
             var le = new UiLineEdit { PlaceholderText = placeholder, MaxLength = maxLen };
             UiLayout.SetSizeFlagsHorizontal(le, UiLayout.SIZE_EXPAND_FILL);
@@ -202,6 +204,24 @@ namespace WolfArena.UI
             le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 2, UiKit.ACCENT, 14f, BR));
             le.AddThemeColorOverride("font_color", UiKit.TEXT);
             le.AddThemeColorOverride("caret_color", UiKit.ACCENT);
+            return digitsOnly ? DigitsOnly(le) : le;
+        }
+
+        /// <summary>_text_field's digits_only (a room's ID, a password): the phone's number keyboard, and of what is typed or pasted only
+        /// 0-9 stays; `changed` hears what stayed.</summary>
+        public static UiLineEdit DigitsOnly(UiLineEdit le, Action<string> changed = null)
+        {
+            le.keyboardType = TouchScreenKeyboardType.NumberPad;
+            le.TextChanged += t =>
+            {
+                string d = RoomTexts.Digits(t);
+                if (d != t)
+                {
+                    le.Text = d;
+                    le.CaretColumn = d.Length;
+                }
+                changed?.Invoke(d);
+            };
             return le;
         }
 

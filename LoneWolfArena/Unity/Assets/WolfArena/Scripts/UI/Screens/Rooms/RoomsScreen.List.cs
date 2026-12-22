@@ -24,6 +24,7 @@ namespace WolfArena.UI
         public static readonly Color GOLD_MID = new Color(0.36f, 0.25f, 0.05f, 0.97f);
 
         static long refreshUntil;                  // (the countdown outlives the page being built again)
+        long refreshLeft;                          // the seconds REFRESH shows (0: its mark)
 
         readonly Dictionary<long, UiButton> tabs = new Dictionary<long, UiButton>();
         Label countLabel;
@@ -129,20 +130,19 @@ namespace WolfArena.UI
         {
             var bar = HBox(8);
             bar.name = "RoomsBar";
-            refreshBtn = UiKit.Button("REFRESH", 16, "dark", new Vector2(UiKit.TOUCH_MIN * 2f, UiKit.TOUCH_MIN));
-            refreshBtn.name = "RoomsRefresh";
+            refreshBtn = IconButton("RoomsRefresh", DrawRefresh);
             refreshBtn.Pressed += OnRefresh;
             bar.AddChild(refreshBtn);
-            UpdateRefreshCaption();
-            idField = new UiLineEdit { name = "RoomsIdField" };
-            idField.PlaceholderText = "TAP TO ENTER A ROOM ID";
-            idField.MaxLength = 6;
+            refreshLeft = 0;
+            CountDown();
+            refreshBtn.schedule.Execute(CountDown).Every(250);      // (as long as it stands: a page built again meanwhile counts on)
+            idField = SocialKit.TextField("TAP TO ENTER A ROOM ID", 6, 20, digitsOnly: true);
+            idField.name = "RoomsIdField";
+            UiLayout.SetSizeFlagsHorizontal(idField, UiLayout.SIZE_FILL);
             UiLayout.SetCustomMinimumSize(idField, new Vector2(330f, UiKit.TOUCH_MIN));
-            StyleField(idField, 20);
             idField.TextSubmitted += t => Flow.JoinById(t);
             bar.AddChild(idField);
-            var paste = UiKit.Button("PASTE", 16, "dark", new Vector2(UiKit.TOUCH_MIN * 1.6f, UiKit.TOUCH_MIN));
-            paste.name = "RoomsPaste";
+            UiButton paste = IconButton("RoomsPaste", DrawPaste);
             paste.Pressed += () =>
             {
                 string d = GStr.Left(RoomTexts.Digits(env.ClipboardGet()), 6);
@@ -155,7 +155,7 @@ namespace WolfArena.UI
                 idField.CaretColumn = d.Length;
             };
             bar.AddChild(paste);
-            var go = UiKit.Button("JOIN BY ID", 16, "dark", new Vector2(UiKit.TOUCH_MIN * 2f, UiKit.TOUCH_MIN));
+            UiButton go = SocialKit.SearchButton(UiKit.TOUCH_MIN);
             go.name = "RoomsJoin";
             go.Pressed += () => Flow.JoinById(idField.Text);
             bar.AddChild(go);
@@ -186,18 +186,72 @@ namespace WolfArena.UI
             if (listScroll != null)
                 listScroll.ScrollVertical = 0f;
             refreshUntil = env.Ticks() + RoomTexts.REFRESH_S * 1000;
-            UpdateRefreshCaption();
-            refreshBtn.schedule.Execute(UpdateRefreshCaption).Every(250).Until(() => env.Ticks() >= refreshUntil);
+            CountDown();
         }
 
-        void UpdateRefreshCaption()
+        /// <summary>room_list.gd count_down: REFRESH after a tap: dimmed, the seconds left where its mark is, itself again at the end.</summary>
+        void CountDown()
         {
             if (refreshBtn == null)
                 return;
-            long left = refreshUntil - env.Ticks();
-            bool counting = left > 0;
-            refreshBtn.Disabled = counting;
-            UiKit.SetCaption(refreshBtn, counting ? ((left + 999) / 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) : "REFRESH");
+            long left = (Math.Max(refreshUntil - env.Ticks(), 0) + 999) / 1000;
+            if (left == refreshLeft)
+                return;
+            refreshLeft = left;
+            refreshBtn.Disabled = left > 0;
+            refreshBtn.Q<Canvas2D>("Glyph").QueueRedraw();
+        }
+
+        /// <summary>room_list.gd icon_button: a square of the bottom bar with our own drawn mark; `draw` gets the canvas and the mark's ink
+        /// (yellow while a finger holds the button).</summary>
+        static UiButton IconButton(string nodeName, Action<ICanvas2D, Color> draw)
+        {
+            UiButton b = DrawnButton(nodeName, new Vector2(UiKit.TOUCH_MIN, UiKit.TOUCH_MIN),
+                (ci, held) => draw(ci, held ? UiKit.ACCENT : UiKit.TEXT), -4.0);
+            b.Flat = false;
+            var br = new[] { "br" };
+            b.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0.2f, 0.19f, 0.21f, 0.95f), 6, 1, new Color(1f, 1f, 1f, 0.22f), 0f, br));
+            b.AddThemeStyleboxOverride("hover", UiKit.Chamfer(new Color(0.27f, 0.26f, 0.28f, 0.95f), 6, 1, new Color(1f, 1f, 1f, 0.35f), 0f, br));
+            b.AddThemeStyleboxOverride("pressed", UiKit.Chamfer(UiColor.WithAlpha(UiKit.ACCENT, 0.35f), 6, 1, UiKit.ACCENT, 0f, br));
+            b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+            b.AddThemeStyleboxOverride("disabled", UiKit.Chamfer(new Color(0.14f, 0.13f, 0.15f, 0.95f), 6, 1, new Color(1f, 1f, 1f, 0.12f), 0f, br));
+            return b;
+        }
+
+        static readonly Vector2[] arrowHead = new Vector2[3];
+
+        /// <summary>icon_button's "refresh": two turning arrows, or the seconds left in their place.</summary>
+        void DrawRefresh(ICanvas2D ci, Color ink)
+        {
+            Vector2 c = ci.Size * 0.5f;
+            if (refreshLeft > 0)
+            {
+                HudDraw.Text(ci, N(refreshLeft), c + new Vector2(0f, 1f), 22, UiKit.TEXT_DIM, 1, 0, "number");
+                return;
+            }
+            float r = ci.Size.y * 0.21f;
+            for (int k = 0; k < 2; k++)
+            {
+                double from = Math.PI * k + 0.5, to = from + Math.PI * 0.72;
+                ci.DrawArc(c, r, (float)from, (float)to, 16, ink, 3f, true);
+                Vector2 tip = c + V(Math.Cos(to), Math.Sin(to)) * r;
+                Vector2 dir = V(Math.Cos(to + Math.PI * 0.5), Math.Sin(to + Math.PI * 0.5)), side = new Vector2(dir.y, -dir.x);
+                arrowHead[0] = tip + dir * 7f;
+                arrowHead[1] = tip + side * 6f;
+                arrowHead[2] = tip - side * 6f;
+                ci.DrawColoredPolygon(arrowHead, ink);
+            }
+        }
+
+        /// <summary>icon_button's "paste": a clipboard.</summary>
+        static void DrawPaste(ICanvas2D ci, Color ink)
+        {
+            Vector2 c = ci.Size * 0.5f;
+            var body = new Rect(c.x - 10f, c.y - 11f, 20f, 25f);
+            ci.DrawRect(body, ink, false, 2.5f);
+            ci.DrawRect(new Rect(c.x - 5f, c.y - 15f, 10f, 7f), ink);
+            for (int i = 0; i < 3; i++)
+                ci.DrawRect(new Rect(body.x + 5f, body.y + 9f + i * 5f, 10f, 1.5f), ink);
         }
 
         /// <summary>The rows of the page, from the live list; made again only when what they show changed.</summary>

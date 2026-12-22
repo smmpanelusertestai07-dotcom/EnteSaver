@@ -245,13 +245,17 @@ namespace WolfArena.UI
 
         /// <summary>lobby_friends.gd process's refresh of the open page (every RoomsHost.REFRESH_S): the list follows the live
         /// rooms (_refresh_friends: RoomList.fill, its LOOKING FOR ROOMS ends on its own) and the room's page what changes with no
-        /// signal (room_page.gd follow_status, its RoomLive timer: the relay lost or back, a match starting or not).</summary>
+        /// signal (room_page.gd follow_status, its RoomLive timer: the relay lost or back, a match starting or not); REFRESH
+        /// counts on (room_list.gd count_down).</summary>
         public void Tick() => OnRoomsChanged();
 
         void OnRoomsChanged()
         {
             if (page == "rooms")
+            {
+                CountDown();
                 FillList();
+            }
             else if (page == "room")
                 RefreshRoomPage();
             ShowStatusLine();
@@ -401,17 +405,8 @@ namespace WolfArena.UI
             v.AddChild(UiKit.Label(RoomTexts.PinHead(roomName, code), 20, UiKit.TEXT, "heavy"));
             if (maybe)
                 v.AddChild(Wrapped(RoomTexts.PIN_MAYBE, 16, UiKit.TEXT_DIM, "semi", 560f, "PinMaybe"));
-            var pin = new UiLineEdit { name = "RoomPinAsk" };
-            pin.PlaceholderText = "PASSWORD";
-            pin.MaxLength = 6;
-            UiLayout.SetCustomMinimumSize(pin, new Vector2(0f, UiKit.TOUCH_MIN));
-            StyleField(pin, 22);
-            pin.TextChanged += s =>
-            {
-                string d = RoomTexts.Digits(s);
-                if (d != s)
-                    pin.Text = d;
-            };
+            UiLineEdit pin = SocialKit.TextField("PASSWORD", 6, digitsOnly: true);
+            pin.name = "RoomPinAsk";
             v.AddChild(pin);
             var go = UiKit.Button("JOIN", 22, "primary", new Vector2(200f, 56f));
             go.name = "RoomPinJoin";

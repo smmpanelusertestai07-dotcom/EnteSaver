@@ -149,13 +149,7 @@ namespace WolfArena.UI
             pin.Text = d.Pin;
             UiLayout.SetCustomMinimumSize(pin, new Vector2(WIDE_W, UiKit.TOUCH_MIN));
             StyleField(pin, 20);
-            pin.TextChanged += s =>
-            {
-                string only = RoomTexts.Digits(s);
-                if (only != s)
-                    pin.Text = only;
-                d.TypePin(only);                     // (a password the player typed is kept)
-            };
+            SocialKit.DigitsOnly(pin, d.TypePin);    // (a password the player typed is kept)
             form.AddChild(FormRow("PASSWORD", pin));
             // ENTRY FEE (a PAID CUSTOM room only): coins every player pays, the server's fees, no FREE; always PUBLIC
             if (d.Paid)

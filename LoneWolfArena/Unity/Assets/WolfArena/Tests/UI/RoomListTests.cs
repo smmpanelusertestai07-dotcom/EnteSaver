@@ -1,8 +1,8 @@
 // room-pages lane, tests only: Assets/WolfArena/Tests/UI/RoomListTests.cs (EditMode, WolfArena.UI.Tests).
-// The CUSTOM ROOM list under a finger (room_list.gd fill, row): a room's row stays the same one while
+// The CUSTOM ROOM list under a finger (room_list.gd fill, row, build_bar, count_down): a room's row stays the same one while
 // the other rooms come, go and change; a tap that began on it still joins it; a row that moved, or shows its host's next
-// room, is not trusted at once; a finger drags the list from its rows. The page is laid out for real, on a panel, and
-// pressed with real presses.
+// room, is not trusted at once; a finger drags the list from its rows; REFRESH counts to its end on whatever page it stands;
+// the ID field takes numbers only. The page is laid out for real, on a panel, and pressed with real presses.
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
@@ -21,6 +21,7 @@ namespace WolfArena.UI.Tests
         UiFonts fonts;
         GodotWindow window;
         RoomsScreen page;
+        string pasted;
 
         [SetUp]
         public void SetUp()
@@ -33,8 +34,9 @@ namespace WolfArena.UI.Tests
             clock += 1_000_000;
             link = new FakeRoomsLink();
             server = new FakeRoomsServer();
+            pasted = "";
             window = new GodotWindow(fonts);
-            page = new RoomsScreen(link, server, new RoomsEnv { Ticks = () => clock });
+            page = new RoomsScreen(link, server, new RoomsEnv { Ticks = () => clock, ClipboardGet = () => pasted });
             window.Show(page);
         }
 
@@ -231,6 +233,82 @@ namespace WolfArena.UI.Tests
             Press.Up(page, page.Q("PublicJoin_200000").worldBound.center + new Vector2(0f, 400f), true);
             Assert.That(link.Calls, Has.None.StartsWith("join:"));
             Assert.That(page.Q("RoomDetails"), Is.Null);
+        }
+
+        /// What REFRESH shows now: "" (its two arrows) or the seconds left.
+        string RefreshShows()
+        {
+            var b = page.Q<UiButton>("RoomsRefresh");
+            var art = b.Q<Canvas2D>("Glyph");
+            Assert.That(art, Is.Not.Null, "REFRESH is its drawn mark, no word");
+            Assert.That(b.text, Is.EqualTo(""));
+            art.Size = art.contentRect.size;
+            art.Rebuild();
+            Assert.That(art.Geometry.VertexCount + art.Geometry.Texts.Count, Is.GreaterThan(0), "its arrows or its seconds");
+            string shown = "";
+            foreach (var t in art.Geometry.Texts)
+                shown += t.Text;
+            Assert.That(b.Disabled, Is.EqualTo(shown != ""), "dimmed while it counts");
+            return shown;
+        }
+
+        /// REFRESH counts its seconds down to the end whatever page stands meanwhile (another tab, the create page and back), and
+        /// refreshes again then (room_list.gd count_down). It stood still for good on a page built after the tap.
+        [Test]
+        public void RefreshCountsToItsEndWhateverPageStands()
+        {
+            Open(Room("111111", "h1"));
+            Assert.That(RefreshShows(), Is.EqualTo(""));
+            page.Q<UiButton>("RoomsRefresh").EmitPressed();
+            Assert.That(link.Calls.FindAll(c => c == "refresh").Count, Is.EqualTo(1));
+            Assert.That(RefreshShows(), Is.EqualTo("10"));
+            Follow(2500);
+            Assert.That(RefreshShows(), Is.EqualTo("8"));
+            page.Q<UiButton>("RoomsTab_2").EmitPressed();
+            window.LayOut();
+            Assert.That(RefreshShows(), Is.EqualTo("8"), "the page of another tab");
+            Follow(5000);
+            Assert.That(RefreshShows(), Is.EqualTo("3"), "counts on there");
+            page.Flow.CreatePage(false);
+            Follow(1000);
+            page.Open("rooms");
+            window.LayOut();
+            Assert.That(RefreshShows(), Is.EqualTo("2"));
+            Follow(1600);
+            Assert.That(RefreshShows(), Is.EqualTo(""), "at its end the arrows again");
+            page.Q<UiButton>("RoomsRefresh").EmitPressed();
+            Assert.That(link.Calls.FindAll(c => c == "refresh").Count, Is.EqualTo(2));
+        }
+
+        static void AssertNumber(UiLineEdit le, string name)
+        {
+            Assert.That(le, Is.Not.Null, name);
+            Assert.That(le.keyboardType, Is.EqualTo(TouchScreenKeyboardType.NumberPad), name + " opens the number keyboard");
+            Assert.That(le.MaxLength, Is.EqualTo(6), name);
+            le.Text = "1a2 34";
+            le.EmitTextChanged();
+            Assert.That(le.Text, Is.EqualTo("1234"), name + " keeps the digits of what is typed or pasted");
+        }
+
+        /// A room's ID and a room's password are numbers: the phone shows the number keyboard for them (it showed the letters), and
+        /// nothing else stays in the field (lobby_friends.gd _text_field's digits_only, room_create.gd's PASSWORD).
+        [Test]
+        public void NumbersAreTypedOnTheNumberKeyboard()
+        {
+            GDict locked = Room("111111", "h1");
+            locked["pw"] = true;
+            Open(locked);
+            AssertNumber(page.Q<UiLineEdit>("RoomsIdField"), "the list's room ID");
+            pasted = "ROOM ID: 48-39-20!";
+            page.Q<UiButton>("RoomsPaste").EmitPressed();
+            Assert.That(page.Q<UiLineEdit>("RoomsIdField").Text, Is.EqualTo("483920"));
+            page.Q<UiButton>("PublicJoin_111111").EmitPressed();
+            AssertNumber(page.Q<UiLineEdit>("RoomPinAsk"), "a locked room's password");
+            page.Q<UiButton>("RoomPinJoin").EmitPressed();
+            Assert.That(link.Calls, Does.Contain("join:111111:1234:card"));
+            page.Flow.CreatePage(false);
+            AssertNumber(page.Q<UiLineEdit>("RoomPin"), "the own room's password");
+            Assert.That(page.Flow.Draft.Pin, Is.EqualTo("1234"), "the draft has it");
         }
 
         /// A row is its two buttons and one drawing: nothing under the drawing that nobody sees (60 rows can be listed).

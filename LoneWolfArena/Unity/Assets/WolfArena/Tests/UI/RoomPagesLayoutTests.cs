@@ -184,7 +184,26 @@ namespace WolfArena.UI.Tests
                 At(root, "PageTabs", x + 8f, 92f, x + pw * 0.16f - 6f, tabs.yMax);
                 Assert.That(tabs.yMax, Is.InRange(150f, h - 14f), page + ": the tabs under each other");
                 At(root, "PageBody", x + pw * 0.16f + 18f, 76f, x + pw - 22f, h - 14f);
+                if (page == "rooms")
+                    AssertList(root, x + pw * 0.16f + 18f, x + pw - 22f, h - 14f, w, h);
+                else
+                    At(root, "RoomCreate", (x + pw * 0.16f + 18f + x + pw - 22f) * 0.5f - 150f, h - 74f, (x + pw * 0.16f + 18f + x + pw - 22f) * 0.5f + 150f, h - 14f);
             }
+        }
+
+        /// The list's head row and its bottom bar between x0 and x1, the bar down to y1 (room_list.gd build_head, build_bar).
+        static void AssertList(VisualElement root, float x0, float x1, float y1, int w, int h)
+        {
+            At(root, "RoomsKind_free", x0, 76f, x0 + 220f, 132f);
+            At(root, "RoomsKind_paid", x0 + 230f, 76f, x0 + 480f, 132f);
+            At(root, "RoomsOpenOnly", x1 - 230f, 76f, x1, 132f);
+            At(root, "RoomsRefresh", x0, y1 - 56f, x0 + 56f, y1);
+            At(root, "RoomsIdField", x0 + 64f, y1 - 56f, x0 + 394f, y1);
+            At(root, "RoomsPaste", x0 + 402f, y1 - 56f, x0 + 458f, y1);
+            At(root, "RoomsJoin", x0 + 466f, y1 - 56f, x0 + 522f, y1);
+            At(root, "RoomsQuick", x1 - 418f, y1 - 56f, x1 - 218f, y1);
+            At(root, "RoomsCreate", x1 - 210f, y1 - 56f, x1, y1);
+            AssertTaps(root, w, h);
         }
 
         /// A join that ended (WRONG PASSWORD, FULL ...) has the whole width: no side tabs.
