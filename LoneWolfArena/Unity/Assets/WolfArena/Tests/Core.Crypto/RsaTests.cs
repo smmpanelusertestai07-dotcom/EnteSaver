@@ -291,7 +291,8 @@ namespace WolfArena.Core.Crypto.Tests
             TestContext.WriteLine("[LoneWolf] golden GenerateRsa(2048) took " + ms.ToString(CultureInfo.InvariantCulture) + " ms");
             TestContext.Progress.WriteLine("GenerateRsa(2048) took " + ms.ToString(CultureInfo.InvariantCulture) + " ms");
             Assert.That(key, Is.Not.Null);
-            Assert.That(key.MadeHow, Does.Match("^in [0-9]+\\.[0-9][0-9] s by the game's own code$"), "for the log's line (not Godot's)");
+            Assert.That(key.MadeHow, Does.Match("^in [0-9]+\\.[0-9][0-9] s by (the game's own code|the phone's system)$"),
+                "for the log's line (not Godot's; the phone's system: only where it set GCrypto.KeyMaker)");
             Assert.That(key.IsPublicOnly() ? "true" : "false", Is.EqualTo(g.Get("public_only")));
             string pk = key.SaveToString(true);
             Assert.That(CryptoGoldens.Number(pk.Length), Is.EqualTo(g.Get("public_len")), "cloud.gd PK_LEN");

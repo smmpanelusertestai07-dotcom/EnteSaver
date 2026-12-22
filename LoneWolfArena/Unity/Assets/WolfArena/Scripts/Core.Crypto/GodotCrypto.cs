@@ -7,7 +7,8 @@
 // PKCS#1 v1.5, AES has no padding (the GDScript pads), errors come back the way Godot returns them.
 // STEP 1c: CryptoKey and GCrypto's RSA (Rsa.cs, SystemRsa.cs); STEP 1d: AES, hashing, HMAC, random bytes, compare
 // (SystemCiphers.cs). Not Godot's: CryptoKey.Held (HeldKey.cs), a key whose private part stays in the phone's key
-// store; GCrypto signs and decrypts with it through its keeper, with the same rules and answers.
+// store; GCrypto signs and decrypts with it through its keeper, with the same rules and answers. And GCrypto.KeyMaker
+// (KeyMaker.cs): the phone's system, asked for a new key before the game's own slow code.
 // Ported from the Godot Engine 4.7.2 (MIT, Copyright (c) 2014-present Godot Engine contributors; Copyright (c)
 // 2007-2014 Juan Linietsky, Ariel Manzur) and, for CBC's chaining, Mbed TLS 3.6's aes.c (Apache License 2.0,
 // Copyright The Mbed TLS Contributors), changed: rewritten in C#. Their notices: Assets/WolfArena/Licences.txt.
@@ -52,8 +53,8 @@ namespace WolfArena.Core.Crypto
         }
 
         /// <summary>Not Godot's: how GCrypto.GenerateRsa made this key, for the log ("in 1.03 s by the game's own
-        /// code"): the seconds a new player waits for the player ID. Nothing of the key itself; "" for a key that was
-        /// loaded or is held.</summary>
+        /// code", "in 0.21 s by the phone's system"): the seconds a new player waits for the player ID. Nothing of the
+        /// key itself; "" for a key that was loaded or is held.</summary>
         public string MadeHow { get; internal set; } = "";
 
         /// <summary>Not Godot's (HeldKey.cs): a key whose private part `keeper` keeps (the phone's key store), with its
@@ -181,6 +182,16 @@ namespace WolfArena.Core.Crypto
         /// <summary>The RSA operations that need the private key, and making keys: the system's.</summary>
         internal static readonly IRsaBackend Backend = new SystemRsa();
 
+        static volatile IRsaKeyMaker keyMaker;
+
+        /// <summary>Not Godot's (KeyMaker.cs): what GenerateRsa asks for a key first: an Android phone's system, set once at
+        /// the app's start (WolfArena.Net's AndroidRsa); null elsewhere: the game's own code makes them.</summary>
+        public static IRsaKeyMaker KeyMaker
+        {
+            get => keyMaker;
+            set => keyMaker = value;
+        }
+
         /// <summary>generate_random_bytes(size): `size` bytes from a cryptographic generator (the system's; Godot's
         /// is mbedtls's CTR_DRBG); an empty array for a negative size.</summary>
         public static byte[] GenerateRandomBytes(int size)
@@ -197,26 +208,67 @@ namespace WolfArena.Core.Crypto
         /// number of bits, fewer than 1024: Goldens/Crypto "generate_size"; and here, more than 8192, which Godot
         /// could neither load nor save). The key is checked as mbedtls checks the keys it makes: e 65537, n of
         /// exactly `bits` bits, its private text loads again, its CRT numbers work. Slow, and slower than Godot's
-        /// (a random prime search: for a 2048-bit key about a second in the Editor's Mono, where mbedtls takes
-        /// about 0.1 s): cloud.gd makes it on a worker thread.</summary>
+        /// (a random prime search: for a 2048-bit key about a second in the Editor's Mono, up to a minute on a slow
+        /// phone, where mbedtls takes about 0.1 s): cloud.gd makes it on a worker thread, and [not Godot's] where the
+        /// phone's system makes keys (KeyMaker), it is asked first.</summary>
         public static CryptoKey GenerateRsa(int bits)
         {
             if (bits < 1024 || bits > KeyCodec.MpiMaxSize * 8 || bits % 2 != 0)
                 return null;
             var watch = Stopwatch.StartNew();
-            RsaKeyData made = Backend.Generate(bits);
-            if (made == null || made.E.Length != 3 || made.E[0] != 1 || made.E[1] != 0 || made.E[2] != 1)
-                return null;
-            if (made.N.Length != (bits + 7) / 8 || (made.N[0] >> ((bits - 1) % 8)) != 1)
-                return null;
-            if (KeyCodec.ParsePrivate(KeyCodec.TextBuffer(KeyCodec.PrivatePem(made)), out _) == null || Rsa.CrtKey(made) == null)
-                return null;
-            return new CryptoKey(made) { MadeHow = MadeIn(watch, "the game's own code") };
+            IRsaKeyMaker maker = KeyMaker;
+            string who = "the phone's system";
+            CryptoKey key = maker != null ? AskMaker(maker, bits) : null;
+            if (key == null)
+            {
+                RsaKeyData made = Backend.Generate(bits);
+                if (!Sound(made, bits))
+                    return null;
+                key = new CryptoKey(made);
+                who = maker == null ? "the game's own code" : "the game's own code (the phone's system made none that works)";
+            }
+            key.MadeHow = "in " + watch.Elapsed.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture) + " s by " + who;
+            return key;
         }
 
-        /// <summary>CryptoKey.MadeHow's words.</summary>
-        static string MadeIn(Stopwatch watch, string who) =>
-            "in " + watch.Elapsed.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture) + " s by " + who;
+        /// <summary>GenerateRsa's checks of a new key: e 65537, n of exactly `bits` bits, its private text loads again,
+        /// its CRT numbers work.</summary>
+        static bool Sound(RsaKeyData made, int bits)
+        {
+            if (made == null || made.E.Length != 3 || made.E[0] != 1 || made.E[1] != 0 || made.E[2] != 1)
+                return false;
+            if (made.N.Length != (bits + 7) / 8 || (made.N[0] >> ((bits - 1) % 8)) != 1)
+                return false;
+            return KeyCodec.ParsePrivate(KeyCodec.TextBuffer(KeyCodec.PrivatePem(made)), out _) != null && Rsa.CrtKey(made) != null;
+        }
+
+        /// <summary>Not Godot's: a key `maker` made, read by the codec that reads the key file. It has to pass the checks
+        /// of the game's own keys (Sound), its d has to belong to its p and q (a load and a signature do not look at d:
+        /// Rsa.CrtKey), and it has to sign (Sign gives only a signature its public key verifies: none when p or q is not
+        /// prime). Null for no key, a wrong one or an exception (its words are not said: they are about a private key).
+        /// The maker's array, a private key, is overwritten whatever came of it.</summary>
+        static CryptoKey AskMaker(IRsaKeyMaker maker, int bits)
+        {
+            byte[] der = null;
+            try
+            {
+                der = maker.MakePkcs8(bits);
+                RsaKeyData made = KeyCodec.ParsePrivate(der, out _);
+                if (!Sound(made, bits) || !Rsa.Same(Rsa.CrtKey(made).D, made.D))
+                    return null;
+                var key = new CryptoKey(made);
+                return Sign(HashType.Sha256, GenerateRandomBytes(32), key).Length > 0 ? key : null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+            finally
+            {
+                if (der != null)
+                    Array.Clear(der, 0, der.Length);
+            }
+        }
 
         /// <summary>sign(hash type, digest, key): the PKCS#1 v1.5 signature of a digest of the hash type's size,
         /// with a key that is not public only; mbedtls checks it with the public key before it gives it (and so
