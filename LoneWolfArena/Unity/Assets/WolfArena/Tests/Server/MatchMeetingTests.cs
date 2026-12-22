@@ -8,8 +8,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using NUnit.Framework;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Save;
 
 namespace WolfArena.Server.Tests
@@ -156,6 +158,33 @@ namespace WolfArena.Server.Tests
         }
 
         [Test]
+        public void TheLargestAskFitsAServerFromBeforeTheListsToo()
+        {
+            // 4,096 bytes a body there (server/src/config.js MAX_BODY; a match ticket's 8 KB, match.js TICKET_MAX, came later):
+            // one byte more and every ask of a player with long lists would be refused
+            const int OLD_MAX = 4096;
+            for (int i = 1; i <= 60; i++)
+            {
+                game.Block(Id(i), "RUDE ONE");
+                game.AddFriend(Id(100 + i), "PAL");
+            }
+            game.Settings["challenges_from"] = GameState.CHALLENGES_FRIENDS;
+            string outfit = "";
+            foreach (string b in SaveTables.BUNDLE_INFO_IDS)
+                outfit = b.Length > outfit.Length ? b : outfit;
+            var search = new MatchSearch((body, done) => asked.Add(body), MatchSearch.NewQ);
+            search.Quick(4, 99, 99, new List<string> { Id(1), Id(2), Id(3), Id(4) }, outfit);
+            GDict ask = asked[asked.Count - 1];
+            Assert.That(((List<object>)ask["blocked"]).Count + ((List<object>)ask["friends"]).Count, Is.EqualTo(100));
+            int integrity = ",\"integrity\":\"\"".Length + 80;       // (IntegrityReport's line at its longest: not sent by a test)
+            Assert.That(Encoding.UTF8.GetByteCount(GodotJson.Stringify(ask)) + integrity, Is.LessThanOrEqualTo(OLD_MAX));
+            search.Start(new GDict { { "code", "new" }, { "rules", new string('\u6f22', 400) }, { "proto", 99L }, { "numbers", 99L }, { "outfit", outfit } });
+            ask = asked[asked.Count - 1];
+            Assert.That(((List<object>)ask["blocked"]).Count, Is.EqualTo(50), "a custom room's: the blocked ids and its rules' text (400 letters)");
+            Assert.That(Encoding.UTF8.GetByteCount(GodotJson.Stringify(ask)) + integrity, Is.LessThanOrEqualTo(OLD_MAX));
+        }
+
+        [Test]
         public void NothingOfItIsLogged()
         {
             game.Block(Id(0xabcdef), "RUDE ONE");
@@ -165,6 +194,55 @@ namespace WolfArena.Server.Tests
             Quick();
             pending[0](new ServerReply { Ok = false, Err = "bad", Data = new GDict() });
             Assert.That(log.Lines, Is.Empty);
+        }
+
+        [Test]
+        public void TheIdsAreInTheAskAlone_NoLogLineAndNoFileOfTheServersClientHoldsThem()
+        {
+            // the game's own client (its queue, its retries, its log), whatever the server says to the ask
+            using var env = new ServerUrlEnv("http://127.0.0.1:47841");         // (FakeHttp: nothing is sent anywhere)
+            game.Block(Id(0xb10c), "RUDE ONE");
+            game.AddFriend(Id(0xf41e), "PAL");
+            game.Settings["challenges_from"] = GameState.CHALLENGES_FRIENDS;
+            var http = new FakeHttp();
+            var files = new MemoryFiles();
+            var said = new TestLog();
+            var api = new ServerApi(http, new TestClock(), files, null, said) { Cloud = new TestCloud(), ShownForTests = () => true };
+            var answers = new (int code, object body)[]
+            {
+                (200, new GDict { { "ok", true }, { "wait", true }, { "retry_ms", 500L } }), (400, new GDict { { "ok", false }, { "err", "bad" } }),
+                (403, new GDict { { "ok", false }, { "err", "nobody" } }), (413, "<html>too large</html>"), (429, new GDict { { "ok", false }, { "err", "rate" } }),
+                (500, "not json"), (503, new GDict { { "ok", false }, { "err", "match_off" } }), (0, null),
+            };
+            int asks = 0;
+            foreach ((int code, object body) in answers)
+            {
+                http.Clear();
+                if (code != 0)
+                    http.Answer(code, body);                                    // (0: no answer at all)
+                var s = new MatchSearch(api);
+                s.Quick(1, 1, 2);
+                for (int i = 0; i < 40; i++)
+                {
+                    api.Process(0.5);
+                    s.Process(0.5);
+                }
+                s.Leave();
+                api.Process(0.5);
+                foreach (HttpReq r in http.Sent)
+                {
+                    bool ask = r.Body.Contains(Id(0xb10c)) && r.Body.Contains(Id(0xf41e));
+                    asks += ask ? 1 : 0;
+                    Assert.That(ask || !(r.Body.Contains(Id(0xb10c)) || r.Body.Contains(Id(0xf41e))), Is.True, "both or none");
+                    Assert.That(!ask || (r.Method == "POST" && FakeHttp.PathOf(r) == "/v1/match/ticket"), Is.True, "in a ticket's ask alone: " + r.Url);
+                    Assert.That(r.Url + string.Join("\n", r.Headers), Does.Not.Contain(Id(0xb10c)).And.Not.Contain(Id(0xf41e)));
+                }
+            }
+            Assert.That(asks, Is.GreaterThanOrEqualTo(answers.Length), "(each search asked)");
+            foreach (string line in said.Lines)
+                Assert.That(line, Does.Not.Contain(Id(0xb10c)).And.Not.Contain(Id(0xf41e)));
+            foreach (string path in files.Files.Keys)
+                Assert.That(files.Text(path), Does.Not.Contain(Id(0xb10c)).And.Not.Contain(Id(0xf41e)), path);
         }
     }
 }
