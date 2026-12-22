@@ -851,7 +851,10 @@ namespace WolfArena.Game
             Bot.Place(DummySpot());
             GVec3 d = GodotSpace.ToGodot(Player.transform.localPosition) - GodotSpace.ToGodot(Bot.transform.localPosition);
             Bot.AimYaw = Math.Atan2(-d.x, -d.z);
+            dummyEarly = NavReady ? (Vector3?)null : Bot.transform.localPosition;      // (OnNavBaked places it again)
         }
+
+        Vector3? dummyEarly;            // _dummy_early: where the target dummy was placed before the navigation was ready
 
         /// <summary>
         /// arena.gd dummy_spot(): where the target dummy stands (Unity space, the arena's own): the first clear spot ahead
@@ -932,7 +935,9 @@ namespace WolfArena.Game
             nav.Bake(true);
         }
 
-        // _on_nav_baked: the navigation is ready, for closest_nav_point() and the bot (bot.nav_ready).
+        // _nav_ready: the navigation is ready, for closest_nav_point() and the bot (bot.nav_ready); a target dummy that a
+        // fight placed before (on the spawn's floor in sight, without the mesh's word on room to stand) and that still
+        // stands there is placed again by the full rule.
         void OnNavBaked()
         {
             if (TeamNavBaked()) return;                 // DUO / SQUAD: Arena.Team.cs
@@ -940,7 +945,13 @@ namespace WolfArena.Game
                 return;
             NavReady = true;
             if (Bot != null)
+            {
                 Bot.NavReady = true;
+                if (Practice && Phase == ArenaPhase.Fight && dummyEarly is Vector3 early
+                    && Vector3.Distance(Bot.transform.localPosition, early) < 0.1f)
+                    PlaceDummy();
+            }
+            dummyEarly = null;
         }
 
         // space.intersect_ray(from -> to, MASK_SIGHT, exclude `skip`) in the arena's space (Godot's): the nearest hit's

@@ -169,6 +169,39 @@ namespace WolfArena.Game.Tests
             Assert.That(Flat(spot, godotSpot), Is.LessThanOrEqualTo(0.35), "near Godot's spot");
         }
 
+        [UnityTest]
+        public IEnumerator ADummyPlacedBeforeTheNavigationIsPlacedAgainByTheFullRule([Values] bool stillThere)
+        {
+            arena = Arena.Create(parent.transform, new MapBuilder(), camera);
+            for (int i = 0; i < 1200 && arena.Phase != ArenaPhase.Fight; i++)
+                arena.Tick(FighterMotion.Dt);
+            Assert.That(arena.Phase, Is.EqualTo(ArenaPhase.Fight), "the fight began");
+            Assert.That(arena.NavReady, Is.False, "before the bake was done (its news comes with a frame)");
+            Vector3 early = arena.Bot.transform.localPosition;
+            // on a crate, as the search without the mesh may leave it: the mesh's word moves it off; or moved since
+            GVec3 godotSpot = Golden.G(((GDict)Spots["map"])["spot"]);
+            arena.Bot.AimYaw = 2.5;
+            Vector3 moved = early + new Vector3(0.5f, 0f, 0f);
+            if (!stillThere)
+                arena.Bot.Place(moved);
+            float until = Time.realtimeSinceStartup + 30f;
+            while (!arena.NavReady && Time.realtimeSinceStartup < until)
+                yield return null;
+            Assert.That(arena.NavReady, Is.True, "_on_nav_baked within 30 s");
+            Vector3 now = arena.Bot.transform.localPosition;
+            if (stillThere)
+            {
+                Assert.That(Vector3.Distance(now, arena.DummySpot()), Is.LessThan(1e-4f), "dummy_spot() with the mesh");
+                Assert.That(Flat(GodotSpace.ToGodot(now), godotSpot), Is.LessThanOrEqualTo(0.35), "near Godot's spot");
+                Assert.That(arena.Bot.AimYaw, Is.Not.EqualTo(2.5), "_place_dummy again: facing the player");
+            }
+            else
+            {
+                Assert.That(Vector3.Distance(now, moved), Is.LessThan(1e-4f), "moved since: left where it is");
+                Assert.That(arena.Bot.AimYaw, Is.EqualTo(2.5));
+            }
+        }
+
         [Test]
         public void ApplyGraphicsSetsTheLevelUpAsTheMatchStartsAndOnEachChange()
         {
