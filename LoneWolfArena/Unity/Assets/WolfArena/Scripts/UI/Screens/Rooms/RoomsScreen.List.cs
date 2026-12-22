@@ -21,7 +21,7 @@ namespace WolfArena.UI
         public const float PAID_ROW_H = 146f;
         public const float JOIN_W = 104f;
         public static readonly Color PLAYING_GOLD = new Color(1f, 0.8f, 0.28f);
-        public static readonly Color GOLD_MID = new Color(0.36f, 0.25f, 0.05f, 0.97f);
+        public static readonly Color GOLD_DARK = new Color(0.16f, 0.11f, 0.03f, 0.97f), GOLD_MID = new Color(0.36f, 0.25f, 0.05f, 0.97f);
 
         static long refreshUntil;                  // (the countdown outlives the page being built again)
         long refreshLeft;                          // the seconds REFRESH shows (0: its mark)

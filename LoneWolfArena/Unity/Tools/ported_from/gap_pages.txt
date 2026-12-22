@@ -8,6 +8,7 @@ scripts/voice_buttons.gd 8aef59f c9d17ea   the marks' drawings and the modes' po
 scripts/lobby_dialogs.gd 8aef59f e7f9b22   open_page's frame for the list, the create form and a join that ended: the ramp, clear of the cutout, X and title, the side tabs' column, the page's own (RoomsScreen.cs).
 scripts/room_list.gd 8aef59f 65f9cbc   fill: a room's row is made once and kept while the room is listed (PlaceRows and RoomRow, RoomsScreen.List.cs); build_bar, icon_button, count_down: the bottom bar's drawn marks and REFRESH's seconds.
 scripts/room_create.gd 8aef59f d25d53c   how the options look: _room, _row, _cell_label, radio, field, help, _style_edit, _map_tile (RoomsScreen.Create.cs).
+scripts/room_details.gd 8aef59f 65f9cbc   the sheet as it looks: _build, close with a tap outside it, _build_head, _map_column, _money_column, _players_column, _build_foot, _show, _put_color (RoomsScreen.Details.cs).
 
 Where this port differs, and why:
   WHO IS WHO        the group's players come to the page as Cloud.GroupMembers tells them (host's mark, own row, picture, banner,
@@ -26,3 +27,4 @@ Where this port differs, and why:
     shows it with its rings, as the lobby's pill does (the owner, 17 Dec: whoever talks shows it).
   A PAGE KEPT       Godot builds the room's page again at each change in the room; here the page follows the room and is built
     again only when what it is changed (its role, ID, team size, rules, password). While a popup is open it waits.
+  A PAID CARD'S MARK  stands still on the sheet: the glint that runs over it in Godot (prize_banner.gd glint_on) is not ported yet.
