@@ -7,8 +7,8 @@
 // do) and the scripting define WA_PACING_OFF has App's FrameRateLog say so in the phone's log; nothing else differs, and
 // the project's setting never changes.
 // For tests on a phone, never for players: never a release build (the release package or the release keys in the project:
-// refused here, by uwrun and by build_apk.sh, as a fast test APK is), never the goldens APK or the live-test build, and
-// never a fast test APK (IL2CPP C++ Debug is slower code: its frame rate says nothing about the game's).
+// refused here, by uwrun and by build_apk.sh, as a fast test APK is), never the goldens APK, the live-test build or the
+// test-world build, and never a fast test APK (IL2CPP C++ Debug is slower code: its frame rate says nothing about the game's).
 // Tests: Tests/Editor/FramePacingOffTests.cs; Tools/test_uwrun.sh, test_build_apk.sh and test_build_apk_args.sh.
 using System;
 using UnityEditor;
@@ -51,9 +51,9 @@ namespace WolfArena.EditorTools
 
         /// <summary>
         /// Turns frame pacing off for this build (Restore puts it back) and says so. Refuses, before it changes anything,
-        /// every build the file's head names: a release, the goldens APK, the live-test build and a fast test APK.
+        /// every build the file's head names: a release, the goldens APK, the live-test and the test-world build, a fast test APK.
         /// </summary>
-        public static string Prepare(Saved saved, bool keysInProject, bool goldens, bool fast, bool liveTest)
+        public static string Prepare(Saved saved, bool keysInProject, bool goldens, bool fast, bool liveTest, bool testWorld = false)
         {
             if (saved == null)
                 throw new ArgumentNullException(nameof(saved));
@@ -66,6 +66,8 @@ namespace WolfArena.EditorTools
                 throw new InvalidOperationException("the goldens APK has no build without frame pacing (it draws no game): nothing built");
             if (liveTest)
                 throw new InvalidOperationException("the live-test build is never built without frame pacing: nothing built");
+            if (testWorld)
+                throw new InvalidOperationException("the test-world build is never built without frame pacing: nothing built");
             if (fast)
                 throw new InvalidOperationException("a test APK without frame pacing is never a fast test APK (IL2CPP C++ Debug is slower code, "
                                                     + "and this APK is for comparing frame rates): nothing built");

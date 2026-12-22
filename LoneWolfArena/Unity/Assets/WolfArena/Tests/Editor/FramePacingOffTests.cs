@@ -72,7 +72,7 @@ namespace WolfArena.EditorTools.Tests
         }
 
         [Test]
-        public void AReleaseTheGoldensAFastAndTheLiveTestBuildAreRefusedBeforeAnythingChanges()
+        public void AReleaseTheGoldensAFastTheLiveTestAndTheTestWorldBuildAreRefusedBeforeAnythingChanges()
         {
             void Refused(Func<string> prepare, string why)
             {
@@ -85,6 +85,7 @@ namespace WolfArena.EditorTools.Tests
             Refused(() => FramePacingOff.Prepare(saved, false, true, false, false), "the goldens APK");
             Refused(() => FramePacingOff.Prepare(saved, false, false, true, false), "never a fast test APK");
             Refused(() => FramePacingOff.Prepare(saved, false, false, false, true), "the live-test build");
+            Refused(() => FramePacingOff.Prepare(saved, false, false, false, false, true), "the test-world build");
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, BuildInfo.ReleasePackage);
             Refused(() => FramePacingOff.Prepare(saved, false, false, false, false), "this project builds com.lonewolf.arena");
         }

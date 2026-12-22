@@ -93,7 +93,8 @@ namespace WolfArena.EditorTools
         /// Android's frame pacing (FramePacingOff). WA_GRADLE_HEAP_MB (uwrun's UW_GRADLE_HEAP_MB) is Gradle's heap for the build. Every
         /// release build is hardened, and a test APK with WA_HARDEN=1 (ReleaseHardening: never a development build). Every
         /// build's package, version name and versionCode are stamped by ReleaseMode: the test app's, or the real game's for the
-        /// one release build Tools/build_apk.sh --release makes (its keys in the slot and its version given).
+        /// one release build Tools/build_apk.sh --release makes (its keys in the slot and its version given), or the test-world
+        /// build's own (Tools/build_apk.sh --test-world).
         /// </summary>
         public static void BuildApk()
         {
@@ -158,10 +159,12 @@ namespace WolfArena.EditorTools
                 // stamped for this build only: the test app's (BuildInfo.UnityVersionCode), or, only with the release keys in
                 // the project and the version Tools/build_apk.sh --release gave, the real game's with the live-writes define.
                 // (before GoldenBuild, which gives the goldens APK its own package) The live-test build's accounts, set only
-                // by Tools/build_apk.sh --live-test through uwrun apk, make it the live-test build (ReleaseMode) [sp-release].
+                // by Tools/build_apk.sh --live-test through uwrun apk, make it the live-test build (ReleaseMode) [sp-release]; the
+                // file with a test world's address, set only by Tools/build_apk.sh --test-world the same way, the test-world build.
                 var plan = ReleaseMode.Decide(File.Exists(ReleaseKeysFile), goldens, fast != null, development,
                     Environment.GetEnvironmentVariable(ReleaseMode.CodeVariable), Environment.GetEnvironmentVariable(ReleaseMode.NameVariable),
-                    Environment.GetEnvironmentVariable(ReleaseMode.LiveTestVariable));
+                    Environment.GetEnvironmentVariable(ReleaseMode.LiveTestVariable),
+                    ReleaseMode.TestWorldText(Environment.GetEnvironmentVariable(ReleaseMode.TestWorldVariable)));
                 string what = ", " + ReleaseMode.Apply(plan, stamp);
                 if (goldens)
                 {
@@ -175,7 +178,7 @@ namespace WolfArena.EditorTools
                     what += ", " + PrepareFast(fast);
                 if (pacing != null)
                 {
-                    what += ", " + FramePacingOff.Prepare(pacing, File.Exists(ReleaseKeysFile), goldens, fast != null, plan.LiveTest);
+                    what += ", " + FramePacingOff.Prepare(pacing, File.Exists(ReleaseKeysFile), goldens, fast != null, plan.LiveTest, plan.TestWorld);
                     options.extraScriptingDefines = FramePacingOff.WithDefine(options.extraScriptingDefines);
                 }
                 if (harden != null)
@@ -184,7 +187,8 @@ namespace WolfArena.EditorTools
                     options.extraScriptingDefines = ReleaseHardening.WithDefine(options.extraScriptingDefines);
                 }
                 // (the release's live writes: ServerConfig.LiveWrites; a test build's defines never hold it. The live-test
-                // build's define, ServerConfig.LiveTest: that build's alone [sp-release])
+                // build's define, ServerConfig.LiveTest, and the test-world build's, ServerConfig.TestWorld: each that build's
+                // alone [sp-release])
                 options.extraScriptingDefines = ReleaseMode.WithDefines(options.extraScriptingDefines, plan);
                 int heap = GradleHeapMb();
                 if (heap > 0)
