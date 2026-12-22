@@ -28,6 +28,7 @@ namespace WolfArena.Game.Online.Tests
         const double Deg = Math.PI / 180.0;
         const float Frame = 1f / 60f;
 
+        readonly OtherColliders others = new OtherColliders();
         GameObject scene;
         OnlineCamera eye;
 
@@ -35,6 +36,7 @@ namespace WolfArena.Game.Online.Tests
         public void ACameraOfItsOwn()
         {
             Services.Reset();
+            others.PutAside();
             scene = new GameObject("Online camera (test)");
             eye = scene.AddComponent<OnlineCamera>();
             eye.enabled = false;                    // (the tests step it)
@@ -47,6 +49,7 @@ namespace WolfArena.Game.Online.Tests
         public void NothingLeft()
         {
             Object.DestroyImmediate(scene);
+            others.PutBack();
             Services.Reset();
         }
 

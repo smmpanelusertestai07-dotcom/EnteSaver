@@ -34,10 +34,13 @@ namespace WolfArena.Game.Online.Tests
         HeardSounds audio;
         readonly List<ushort> presses = new List<ushort>();
 
+        readonly OtherColliders others = new OtherColliders();
+
         [SetUp]
         public void TheControlsOnASessionWithNoRoom()
         {
             Services.Reset();      // no GameState: a new install's settings
+            others.PutAside();
             audio = new HeardSounds();
             Services.Register<IAudio>(audio);
             var go = new GameObject("Match controls (test)");
@@ -53,6 +56,7 @@ namespace WolfArena.Game.Online.Tests
         public void NothingLeft()
         {
             if (session != null) Object.DestroyImmediate(session.gameObject);
+            others.PutBack();
             Services.Reset();
         }
 

@@ -28,10 +28,13 @@ namespace WolfArena.Game.Online.Tests
         MatchSession session;
         MatchControls controls;
 
+        readonly OtherColliders others = new OtherColliders();
+
         [SetUp]
         public void AMatchOnTheLoopbackRoom()
         {
             Services.Reset();
+            others.PutAside();
             now = 0;
             scene = new GameObject("Wall ghost (test)");
             session = scene.AddComponent<MatchSession>();
@@ -45,6 +48,7 @@ namespace WolfArena.Game.Online.Tests
         public void NothingLeft()
         {
             Object.DestroyImmediate(scene);
+            others.PutBack();
             Services.Reset();
         }
 
