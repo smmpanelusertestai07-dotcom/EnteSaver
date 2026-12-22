@@ -39,8 +39,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  android:
+  # The Godot game's job below takes 49 minutes and reads nothing of LoneWolfArena/Unity: it does not run for a pull
+  # request whose files are all in there. (Its checks read the server's code too, so a change of the server runs it.)
+  changes:
     if: github.event_name != 'workflow_dispatch' || inputs.reference_app == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      godot: ${{ steps.look.outputs.godot }}
+    steps:
+      - name: Does this change more than the Unity project?
+        id: look
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          godot=true
+          if [ "$EVENT" = pull_request ]; then
+            # (a moved file counts with its old place too)
+            files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')"
+            count="$(grep -c . <<< "$files" || true)"
+            # (GitHub lists 3,000 files at most: a list that long counts as a change of everything)
+            if [ "$count" -gt 0 ] && [ "$count" -lt 3000 ] && ! grep -qv '^LoneWolfArena/Unity/' <<< "$files"; then godot=false; fi
+            echo "$count files"
+          fi
+          echo "the Godot game's job runs: $godot"
+          echo "godot=$godot" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: changes
+    if: needs.changes.outputs.godot == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -207,6 +240,7 @@ jobs:
   # LoneWolfArena/Unity/Tools/ci_unity_free.sh as on a lane's machine (check_project.py, every
   # engine-free NUnit test twice, as the runner is and under de-DE, and the Unity tools' own tests
   # with stand-ins). EditMode, PlayMode and the Unity APK need a licensed Unity: not here.
+  # In two jobs side by side (3 and 6 minutes instead of 9): the game's tests, and everything else.
   # On Ubuntu 24.04 (glibc 2.39), as the lanes' machines: the port's angles call the C library's
   # atan2f as Godot's do, and Unity/Goldens/Core holds what Godot gives there; ubuntu-26.04's atan2f
   # rounds some of them to the next float (GVecTests' angle, angle_to and signed_angle_to rows).
@@ -215,6 +249,10 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.reference_app == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        steps: ["dotnet_test", "--but dotnet_test"]
     defaults:
       run:
         shell: bash
@@ -246,7 +284,7 @@ jobs:
         run: command -v rsync || { sudo apt-get update -qq && sudo apt-get install -y -qq rsync > /dev/null; }
 
       - name: Unity-free checks (check_project, the dotnet tests in two cultures, the tools' own tests)
-        run: bash LoneWolfArena/Unity/Tools/ci_unity_free.sh
+        run: bash LoneWolfArena/Unity/Tools/ci_unity_free.sh ${{ matrix.steps }}
 
   # Manual runs only: a private look at a reference app on the emulator (screens and log, see
   # LoneWolfArena/tools/ci/reference_probe.sh). The app comes from a public APK mirror through

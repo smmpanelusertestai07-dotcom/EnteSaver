@@ -9,6 +9,7 @@
 #   test_dotnet_test  Tools/test_dotnet_test.sh: that runner's own test (stand-ins for dotnet and python3)
 #   test_fastcheck    Tools/test_fastcheck.sh: fastcheck.py's test (stand-ins for Unity's compiler and slots)
 #   test_uwrun        Tools/test_uwrun.sh: uwrun.sh's test (stand-ins for the Unity Editor and its CLI)
+#   test_uwarm        Tools/test_uwarm.py: uwarm.py's test (a stand-in for the Unity Editor)
 #   test_build_apk_args  Tools/test_build_apk_args.sh: the command lines build_apk.sh takes and refuses (its release
 #                     and live-test options; a stand-in env.sh, nothing built)
 #   test_ci_unity_free  Tools/test_ci_unity_free.sh: this script's own test (stand-ins for the steps)
@@ -17,13 +18,14 @@
 #
 #   Tools/ci_unity_free.sh                 every step
 #   Tools/ci_unity_free.sh <step>...       only those, in the order given (names as above)
+#   Tools/ci_unity_free.sh --but <step>... every step but those (the CI's second job: a new step is in it by itself)
 #
 # Each step may run CI_STEP_TIMEOUT_S seconds (default 1800) before it is stopped and counts as failed.
 # Exit code: 0 every step passed, 1 a step failed (each one named at the end), 2 an unknown step name (nothing ran).
 # Its own test: bash Tools/test_ci_unity_free.sh (stand-ins for the steps), after any change here.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
-STEPS=(dotnet_test test_dotnet_test test_fastcheck test_uwrun test_build_apk_args test_ci_unity_free)
+STEPS=(dotnet_test test_dotnet_test test_fastcheck test_uwrun test_uwarm test_build_apk_args test_ci_unity_free)
 TIMEOUT_S="${CI_STEP_TIMEOUT_S:-1800}"
 say() { echo "ci_unity_free: $*"; }
 
@@ -33,6 +35,7 @@ step_command() {  # <step>: the step's command line, one word per line
     test_dotnet_test) printf '%s\n' bash "$here/test_dotnet_test.sh" ;;
     test_fastcheck) printf '%s\n' bash "$here/test_fastcheck.sh" ;;
     test_uwrun) printf '%s\n' bash "$here/test_uwrun.sh" ;;
+    test_uwarm) printf '%s\n' python3 -I "$here/test_uwarm.py" ;;
     test_build_apk_args) printf '%s\n' bash "$here/test_build_apk_args.sh" ;;
     test_ci_unity_free) printf '%s\n' bash "$here/test_ci_unity_free.sh" ;;
     *) return 1 ;;
@@ -40,11 +43,17 @@ step_command() {  # <step>: the step's command line, one word per line
 }
 
 [[ "$TIMEOUT_S" =~ ^[1-9][0-9]*$ ]] || { say "CI_STEP_TIMEOUT_S must be a whole number of seconds (not '$TIMEOUT_S')"; exit 2; }
+but=()
+[ "${1:-}" != --but ] || { shift; but=("$@"); [ "$#" -gt 0 ] || { say "--but which steps? (${STEPS[*]})"; exit 2; }; set --; }
 wanted=("$@")
-[ "${#wanted[@]}" -gt 0 ] || wanted=("${STEPS[@]}")
-for s in "${wanted[@]}"; do
+for s in ${wanted[@]+"${wanted[@]}"} ${but[@]+"${but[@]}"}; do
   step_command "$s" > /dev/null || { say "no step '$s' (the steps: ${STEPS[*]})"; exit 2; }
 done
+if [ "${#wanted[@]}" = 0 ]; then
+  for s in "${STEPS[@]}"; do
+    [[ " ${but[*]-} " == *" $s "* ]] || wanted+=("$s")
+  done
+fi
 
 failed=()
 for s in "${wanted[@]}"; do
