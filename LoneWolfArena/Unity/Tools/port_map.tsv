@@ -832,7 +832,7 @@ scripts/lobby_friends.gd	_id_matches	PORTED	UI/Screens/Social/SocialTexts.cs:85
 scripts/lobby_friends.gd	_in_this_room	PORTED	UI/Screens/Rooms/RoomsScreen.Invite.cs:60
 scripts/lobby_friends.gd	_look_holds	PORTED	UI/Screens/Rooms/RoomsFlow.cs:163
 scripts/lobby_friends.gd	_offline_players	PORTED	UI/Screens/Social/SocialTexts.cs:528
-scripts/lobby_friends.gd	_on_config_changed	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:555
+scripts/lobby_friends.gd	_on_config_changed	PORTED	UI/Screens/Rooms/RoomsScreen.Create.cs:111
 scripts/lobby_friends.gd	_on_net_answered	PORTED	UI/Screens/Social/SocialFriends.cs:815
 scripts/lobby_friends.gd	_on_net_ended	PORTED	App/NetarenaHooks.cs:520; UI/Screens/Search/LobbyOnline.Codes.cs:112
 scripts/lobby_friends.gd	_on_net_invite_cancelled	PORTED	UI/Screens/Social/SocialFriends.cs:795
@@ -843,7 +843,7 @@ scripts/lobby_friends.gd	_on_open_changed	PORTED	UI/Screens/Rooms/RoomsScreen.cs
 scripts/lobby_friends.gd	_on_room_group_changed	PORTED	UI/Screens/Rooms/RoomsHost.cs:204
 scripts/lobby_friends.gd	_on_rooms_changed	PORTED	UI/Screens/Rooms/RoomsScreen.cs:91; UI/Screens/Rooms/RoomsHost.cs:199
 scripts/lobby_friends.gd	_other_version	PART	UI/Screens/Search/LobbyOnline.Codes.cs:211; UI/Screens/Search/RoomTickets.cs:598
-scripts/lobby_friends.gd	_paid_form_open	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:555
+scripts/lobby_friends.gd	_paid_form_open	PORTED	UI/Screens/Rooms/RoomsScreen.Create.cs:124
 scripts/lobby_friends.gd	_player_row	PORTED	UI/Screens/Social/SocialFriends.cs:280
 scripts/lobby_friends.gd	_refresh_friends	PORTED	UI/Screens/Social/SocialFriends.cs:193; UI/Screens/Rooms/RoomsScreen.List.cs:270; UI/Screens/Rooms/RoomsScreen.cs:291
 scripts/lobby_friends.gd	_say_welcome_back	PORTED	UI/Screens/Social/SocialLobby.cs:109

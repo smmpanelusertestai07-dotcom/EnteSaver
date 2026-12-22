@@ -1,4 +1,8 @@
 using System;
+#if UNITY_ANDROID && !UNITY_EDITOR
+using UnityEngine;
+using UnityEngine.Android;
+#endif
 using WolfArena.Core;
 using WolfArena.Server;
 
@@ -60,7 +64,38 @@ namespace WolfArena.UI
             EndMatch(api);
             if (api.LocalMatch == null)
                 api.LocalMatch = localMatch;
+            api.InstalledCode = InstalledCode();
         }
+
+        /// <summary>The versionCode this app is installed with (the phone's PackageManager; 0 anywhere else or when it does not say),
+        /// which the server's min_version_code is compared with (ServerApi.UpdateNeeded). Asked of the phone once.</summary>
+        static long InstalledCode()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (installed < 0)
+            {
+                installed = 0;
+                try
+                {
+                    AndroidJavaObject context = AndroidApplication.currentContext;     // (Unity's own: never disposed here)
+                    using (AndroidJavaObject packages = context.Call<AndroidJavaObject>("getPackageManager"))
+                    using (AndroidJavaObject info = packages.Call<AndroidJavaObject>("getPackageInfo", context.Call<string>("getPackageName"), 0))
+                        installed = info.Get<int>("versionCode");
+                }
+                catch (Exception)
+                {
+                    // (not known: ServerApi.InstalledCode is this game's own number then)
+                }
+            }
+            return installed;
+#else
+            return 0;
+#endif
+        }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        static long installed = -1;
+#endif
 
         /// <summary>
         /// W03 (the owner's rule, Unity only: a money part switched off is hidden, not greyed): whether the paid rooms show, for the

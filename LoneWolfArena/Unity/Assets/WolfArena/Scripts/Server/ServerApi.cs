@@ -112,9 +112,9 @@ namespace WolfArena.Server
         public const double CFG_SOON_S = 30.0;
         public const double CFG_NOW_S = 2.0;
         public static readonly IReadOnlyList<string> CFG_BAD_PATHS = new[] { "/v1/t/create", "/v1/buy", "/v1/withdraw" };
-        /// server_api.gd VERSION_CODE at the pin (compared with the server's min_version_code: UpdateNeeded): a ported
-        /// constant, never the Unity test app's versionCode (1000 + n); at the switch-over it becomes the release's
-        /// versionCode, as the Godot game keeps the two equal (export_presets.cfg's version/code; BuildInfo.VersionCode).
+        /// server_api.gd VERSION_CODE at the pin (BuildInfo.VersionCode): what this game says it is, in every build, a
+        /// release of the Unity game too. Godot compares the server's min_version_code with it; here the installed
+        /// app's own code is compared (InstalledCode), which a release of this game has above it.
         /// (hello's "ver" is the version NAME, BuildInfo.Version: HelloBody.)
         public const long VERSION_CODE = 32;
         /// What a setting may be (clean_cfg; at least what the server lets the owner set, server/src/settings.js):

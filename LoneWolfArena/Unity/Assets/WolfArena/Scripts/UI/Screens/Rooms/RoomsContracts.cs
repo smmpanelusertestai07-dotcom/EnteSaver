@@ -133,6 +133,10 @@ namespace WolfArena.UI
         List<object> Fees();
         List<object> CreateFees(bool paidTab);
         long PickFee(long fee);
+        /// <summary>The team sizes a paid room may be made for now (ServerApi.PaidSizes), and the draft's kept while it is one of
+        /// them, else the smallest (PickSize).</summary>
+        List<object> PaidSizes();
+        long PickSize(long size);
         string ClosedWhy(string what);
         /// <summary>W03: the paid rooms show (RoomsHooks.PaidShown: the server's paid switch on and this build may make the paid
         /// calls); false: the PAID CUSTOM tab, CREATE PAID, the ENTRY FEE and a room's paid chip are hidden, not greyed.</summary>

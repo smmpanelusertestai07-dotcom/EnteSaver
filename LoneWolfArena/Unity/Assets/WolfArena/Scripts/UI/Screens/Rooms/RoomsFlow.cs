@@ -314,7 +314,22 @@ namespace WolfArena.UI
                 return;
             }
             Draft.ForForm(paid, paid ? server.PickFee(Draft.Fee) : 0);
+            if (paid)
+                FollowOffers();
             Open("room");
+        }
+
+        /// <summary>lobby_friends.gd _on_config_changed, its draft: the ENTRY FEE picked kept while the server still takes it, else the
+        /// one it offers in its place; the team size too (not in Godot: gap_money.txt). What the page says of it ("": nothing was
+        /// taken away).</summary>
+        public string FollowOffers()
+        {
+            long fee = Draft.Fee, size = Draft.Size;
+            Draft.Fee = server.PickFee(fee);
+            long offered = server.PickSize(size);
+            if (offered != size)
+                Draft.SetSize(offered);                 // (CLASSIC follows the mode's rounds)
+            return Draft.Fee != fee ? ServerApi.FEE_GONE_TEXT : offered != size ? ServerApi.SIZE_OFF_TEXT : "";
         }
 
         /// <summary>create_room: CREATE ROOM. A free room opens at once; a paid one is made on the server first.</summary>

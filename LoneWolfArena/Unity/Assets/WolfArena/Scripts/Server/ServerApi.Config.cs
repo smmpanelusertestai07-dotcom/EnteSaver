@@ -10,6 +10,9 @@ namespace WolfArena.Server
 {
     public sealed partial class ServerApi
     {
+        /// The team sizes the game plays (1 VS 1, 2 VS 2, 4 VS 4): cfg.paid_sizes keeps the ones paid rooms are offered in.
+        public static readonly IReadOnlyList<long> PAID_SIZES = new long[] { 1, 2, 4 };
+
         /// (_cfg_wait) GET /v1/status is out or queued: no other one.
         internal bool CfgWait;
 
@@ -102,6 +105,13 @@ namespace WolfArena.Server
             if (n.Count > 0)
                 output["gift_amounts"] = n;
             output["gift_daily_max"] = CleanInt(c.Get("gift_daily_max"), 0, GIFT_MAX, GIFT_DAILY_MAX);
+            var sizes = new List<object>();
+            if (c.Get("paid_sizes") is List<object> said)
+                foreach (long size in PAID_SIZES)
+                    if (said.Exists(v => CleanInt(v, 1, AMOUNT_MAX, 0) == size))
+                        sizes.Add(size);
+            if (sizes.Count > 0)
+                output["paid_sizes"] = sizes;                // (PaidSizes: every size without it)
             return output;
         }
 
@@ -284,6 +294,18 @@ namespace WolfArena.Server
         /// The entry fees a paid room may ask now (the create page's row).
         public List<object> Fees() => (List<object>)Cfg["fees"];
 
+        /// The team sizes a paid room may be made for (cfg.paid_sizes; not in Godot, gap_money.txt), rising: a new list
+        /// each time. A server that does not say: every size the game plays. It is no key of DefaultCfg, whose keys are
+        /// Godot's.
+        public List<object> PaidSizes() => Cfg.Get("paid_sizes") is List<object> sizes ? new List<object>(sizes) : Ints(PAID_SIZES);
+
+        /// The draft's team size kept while the server offers it, else the smallest offered (as PickFee for the fee).
+        public long PickSize(long size)
+        {
+            List<object> sizes = PaidSizes();
+            return sizes.Contains(size) ? size : GV.Int(sizes[0]);
+        }
+
         /// The packs BUY COINS sells now: [{id, coins, inr}].
         public List<object> Packs() => (List<object>)Cfg["packs"];
 
@@ -315,7 +337,18 @@ namespace WolfArena.Server
         public string Maintenance() => GV.Str(Cfg["maintenance"]);
 
         /// Whether this build is too old for the server: the online parts say UPDATE NEEDED.
-        public bool UpdateNeeded() => GV.Int(Cfg["min_version_code"]) > VERSION_CODE;
+        public bool UpdateNeeded() => GV.Int(Cfg["min_version_code"]) > InstalledCode;
+
+        /// The versionCode this app is installed with (RoomsHooks.BackInLobby gives the phone's). VERSION_CODE until it is
+        /// known, and for a test build: its codes are above every release's (BuildInfo.TestCodeBase), so it stands for the
+        /// release it was made from.
+        public long InstalledCode
+        {
+            get => installedCode;
+            set => installedCode = value >= 1 && value <= BuildInfo.TestCodeBase ? value : VERSION_CODE;
+        }
+
+        long installedCode = VERSION_CODE;
 
         /// Where the update is ("" no link; a build that opens no web page has none: ServerConfig.MayOpenPage).
         public string UpdateUrl() => ServerConfig.MayOpenPage ? GV.Str(Cfg["update_url"]) : "";

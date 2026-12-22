@@ -24,11 +24,13 @@ namespace WolfArena.UI
         UiScroll createScroll;
         UiBox createForm;
         float createAt = -1f;                                // where the page built again goes back to (-1: where the player scrolls it)
+        string createOffers = "";                            // the ENTRY FEES and team sizes the PAID form was drawn with (OffersNow)
 
         void BuildCreate()
         {
             RoomDraft d = Flow.Draft;
             createAt = -1f;
+            createOffers = d.Paid ? OffersNow() : "";
             if (!d.Public)
                 d.EnsurePin(env.Random);                     // (a PRIVATE room gets a made-up password to start from)
             UiBox main = PageColumn(true, out UiBox side);
@@ -102,6 +104,28 @@ namespace WolfArena.UI
             if (createAt >= 0f && createForm.layout.height > 0f)
                 createAt = -1f;
         }
+
+        /// <summary>lobby_friends.gd _on_config_changed: the server's settings changed: a PAID room's create page that shows other fees (or
+        /// team sizes, not in Godot) than the server's now is drawn again with them, where it stood, saying so when the one picked is not
+        /// offered any more; the rest of the pages follow as ever.</summary>
+        void OnConfigChanged()
+        {
+            if (PaidFormOpen() && !string.Equals(createOffers, OffersNow(), StringComparison.Ordinal))
+            {
+                string was = pageNote, gone = Flow.FollowOffers();
+                Redraw();
+                Note(gone != "" ? gone : was);
+            }
+            OnRoomsChanged();
+        }
+
+        /// <summary>lobby_friends.gd _paid_form_open: a PAID room's create page is the page on screen (no room, no join, no question over
+        /// it).</summary>
+        bool PaidFormOpen() => page == "room" && Flow.Draft.Paid && createOffers != "" && popup == null && env.Shown()
+            && link.RoomCode == "" && string.IsNullOrEmpty(link.JoinState) && !link.InRoom();
+
+        /// <summary>What the PAID form offers now: the server's fees and the team sizes.</summary>
+        string OffersNow() => GodotJson.Stringify(server.CreateFees(true)) + GodotJson.Stringify(server.PaidSizes());
 
         /// <summary>lobby_friends.gd room_help: a "?" of an option puts its help on the status line.</summary>
         void RoomHelp(string head, string text) => Note(head + ": " + text);
@@ -291,6 +315,8 @@ namespace WolfArena.UI
             return le;
         }
 
+        static readonly List<object> EverySize = new List<object> { 1L, 2L, 4L };      // (a free room: every team size)
+
         void BuildRoom(UiBox form, RoomDraft d)
         {
             // ROOM TYPE (PUBLIC by default): listed for every player online, or joined by its ID only
@@ -339,9 +365,9 @@ namespace WolfArena.UI
             form.AddChild(FormRow("GAME MODE", Field(RoomTexts.MODE_NAME, false, "RoomGameMode", WIDE_W), Help("mode", "GAME MODE", RoomTexts.HELP_MODE)));
             form.AddChild(FormRow("MAP", MapTile()));
             var radios = HBox(26);
-            foreach (long n in new long[] { 1, 2, 4 })
+            foreach (object o in d.Paid ? server.PaidSizes() : EverySize)
             {
-                long size = n;
+                long size = GV.Int(o), n = size;
                 UiButton r = Radio(RoomTexts.SizeWord(size) + " (" + N(n) + " VS " + N(n) + ")", d.Size == size, "RoomMode_" + N(n));
                 r.Pressed += () =>
                 {

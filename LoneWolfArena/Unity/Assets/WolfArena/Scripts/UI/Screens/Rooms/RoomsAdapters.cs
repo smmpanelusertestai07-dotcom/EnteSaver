@@ -68,6 +68,8 @@ namespace WolfArena.UI
         public string WinText() => api.WalletText(api.WinCoins);
         public string RefusedWhy(string err, string what) => api.RefusedWhy(err, what);
         public string ErrWhy(string err, string what, GDict data) => api.ErrWhy(err, what, data);
+        public List<object> PaidSizes() => api.PaidSizes();
+        public long PickSize(long size) => api.PickSize(size);
         public event Action ConfigChanged { add => api.ConfigChanged += value; remove => api.ConfigChanged -= value; }
         public event Action OpenChanged { add => api.OpenChanged += value; remove => api.OpenChanged -= value; }
         public event Action CoinsChanged

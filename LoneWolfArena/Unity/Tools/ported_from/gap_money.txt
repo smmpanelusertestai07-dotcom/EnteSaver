@@ -1,6 +1,7 @@
 # The paid rooms' lane (22 Dec: what a paid room, BUY COINS and WITHDRAW still lacked before they are switched on):
 # "<path> <pin> <the file's last commit at the pin>", then what of it is ported here and where. The pin is main when the
 # lane began. The rest of each file is its own lane's (server.txt, rooms.txt, gap_rooms.txt, lobby.txt).
+scripts/lobby_friends.gd 3ee736e7 c3824e5   _on_config_changed and _paid_form_open: RoomsScreen.Create.cs OnConfigChanged, PaidFormOpen, RoomsFlow.FollowOffers.
 
 Where this port differs, and why:
   EVERY ANSWER HAS ITS WORDS   Godot says SERVER NOT REACHABLE for every code its ERR_TEXT does not have. Here
@@ -21,3 +22,12 @@ Where this port differs, and why:
     hello was refused for it, or for the player's name (ServerApi.HelloWhy, CoinsTexts.OfflineNote). Tests:
     ServerAnswersTests AWrongDateIsSignedWithTheServersTimeOnceMore, ASecondWrongDateIsTheAnswer,
     ARefusedHelloSaysWhyOnTheCoinsPage.
+  THE TEAM SIZES OF THE PAID ROOMS   the server's setting paid_sizes (some of 1, 2, 4; one that does not say it: all) is kept
+    by ServerApi.CleanCfg under that key only when the server says it (DefaultCfg's keys stay Godot's, held by the goldens) and
+    read with PaidSizes; a PAID room's create page shows these sizes alone, and follows new ones as it follows new fees (below).
+    Tests: Tests/Server/ServerOffersTests.cs, Tests/UI/RoomCreatePageTests.cs ThePaidFormFollowsWhatTheServerOffers.
+  UPDATE NEEDED   min_version_code is compared with the versionCode the app is installed with (ServerApi.InstalledCode, given by
+    RoomsHooks.BackInLobby: the phone's PackageManager, the same read as App/Platform's FileStore.InstalledVersionCode), not with
+    VERSION_CODE as in Godot, whose release carries that very number; a release of this game has its own above it. A test build
+    (codes above BuildInfo.TestCodeBase) is compared as VERSION_CODE. Test: ServerOffersTests
+    TheMinimumVersionIsComparedWithTheInstalledOne.

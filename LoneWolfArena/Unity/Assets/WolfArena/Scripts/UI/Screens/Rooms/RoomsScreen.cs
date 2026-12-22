@@ -91,7 +91,7 @@ namespace WolfArena.UI
             link.RoomsChanged += OnRoomsChanged;
             link.RoomChanged += OnRoomChanged;
             server.OpenChanged += OnRoomsChanged;
-            server.ConfigChanged += OnRoomsChanged;
+            server.ConfigChanged += OnConfigChanged;
             server.CoinsChanged += OnRoomsChanged;
         }
 
@@ -104,7 +104,7 @@ namespace WolfArena.UI
             link.RoomsChanged -= OnRoomsChanged;
             link.RoomChanged -= OnRoomChanged;
             server.OpenChanged -= OnRoomsChanged;
-            server.ConfigChanged -= OnRoomsChanged;
+            server.ConfigChanged -= OnConfigChanged;
             server.CoinsChanged -= OnRoomsChanged;
             HearChat(null);
             CloseVoicePopup();

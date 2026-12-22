@@ -124,6 +124,11 @@ namespace WolfArena.UI.Tests
             return 10;
         }
 
+        public List<object> SizeList = new List<object> { 1L, 2L, 4L };
+        public List<object> PaidSizes() => new List<object>(SizeList);
+        public long PickSize(long size) => SizeList.Contains(size) ? size : GV.Int(SizeList[0]);
+        /// <summary>The server's settings changed (Server.config_changed).</summary>
+        public void TellConfig() => ConfigChanged?.Invoke();
         public string ClosedWhy(string what) => Closed;
         /// <summary>W03's switch (RoomsHooks.PaidShown): false hides the paid rooms.</summary>
         public bool PaidOn = true;
@@ -667,6 +672,22 @@ namespace WolfArena.UI.Tests
             Assert.That(flow.Draft.Fee, Is.EqualTo(10L));
             Assert.That(view.Log, Does.Contain("note:THIS ENTRY FEE IS NOT OFFERED RIGHT NOW: PICK ONE AGAIN"));
             Assert.That(server.Calls, Is.Empty);
+        }
+
+        /// <summary>A PAID room's form opens on a team size the server offers (cfg.paid_sizes): the draft's own while it is one, else the
+        /// smallest; a free room's form keeps every size.</summary>
+        [Test]
+        public void The_Paid_Form_Opens_On_A_Size_That_Is_Offered()
+        {
+            flow.Draft.SetSize(4);
+            server.SizeList = new List<object> { 1L, 2L };
+            flow.CreatePage(false);
+            Assert.That(flow.Draft.Size, Is.EqualTo(4), "a free room: as it was");
+            flow.CreatePage(true);
+            Assert.That(flow.Draft.Size, Is.EqualTo(1));
+            flow.Draft.SetSize(2);
+            flow.CreatePage(true);
+            Assert.That(flow.Draft.Size, Is.EqualTo(2), "offered: kept");
         }
 
         [Test]
