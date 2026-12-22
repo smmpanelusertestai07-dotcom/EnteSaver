@@ -1252,6 +1252,10 @@ namespace WolfArena.Game.Online
             }
             if (e.From != MatchProtocol.None)
                 takenFrom[e.From] += e.Damage;
+            // fighter.gd take_damage's flinch: still up after it (YOUR STATE came with it; a knocked one's has none)
+            MatchView v = View;
+            if (e.Damage > 0.0 && v != null && v.HasMe && v.Me.Alive && !v.Me.Knocked)
+                me?.Model?.PlayHit();
             OnlineFighterView by = FighterAt(e.From);
             Vector3 from;
             if (by != null && by.Shown && e.Cause != HurtCause.Frag)

@@ -737,6 +737,27 @@ namespace WolfArena.Game.Online.Tests
         }
 
         [Test]
+        public void ThePlayersOwnModelFlinchesWhenItIsHitAndStaysUp()
+        {
+            DuoFighting();
+            Frame();
+            FakeModel own = Model(0);
+            own.Calls.Clear();
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 30, Zone = HitZone.Body, From = 2 });
+            Assert.That(own.Calls, Is.EqualTo(new[] { "PlayHit" }), "take_damage: model.play_hit()");
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Zone, Damage = 3, Zone = HitZone.Storm, From = MatchProtocol.None });
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 0, Zone = HitZone.Body, From = 2 });
+            Assert.That(own.Calls.Count, Is.EqualTo(1), "nobody's hit (the zone) and one that took nothing: no flinch");
+            me.Flags = MeFlags.Alive | MeFlags.OnFloor | MeFlags.Knocked;
+            Snap();
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 30, Zone = HitZone.Body, From = 2 });
+            me.Flags = MeFlags.OnFloor;
+            Snap();
+            arena.TellHurt(new MatchHurt { Cause = HurtCause.Gun, Damage = 30, Zone = HitZone.Body, From = 2 });
+            Assert.That(own.Calls.Count, Is.EqualTo(1), "the hit that knocks or kills: down, no flinch");
+        }
+
+        [Test]
         public void ThePlayersOwnModelPlaysItsEdgesItsStepsItsDeathAndANewRoundsRevive()
         {
             DuoFighting();
