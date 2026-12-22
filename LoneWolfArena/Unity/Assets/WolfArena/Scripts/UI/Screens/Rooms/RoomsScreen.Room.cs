@@ -256,6 +256,7 @@ namespace WolfArena.UI
             players.AddChild(head);
             rNote = UiKit.Label("", 15, UiKit.ACCENT, "semi");
             rNote.name = "RoomNote";
+            rNote.style.whiteSpace = WhiteSpace.Normal;
             players.AddChild(rNote);
             rSeats = new SlotPanel { Seats = true };
             rSeats.TakeEmpty = true;
@@ -378,7 +379,7 @@ namespace WolfArena.UI
             string note = host && members.Count < 2 ? RoomTexts.HostedLine(link.RoomPublic) : "";
             if (link.ClockSkewed && host && link.RoomPublic)
                 note = RoomTexts.CLOCK_WRONG;
-            rNote.text = note;
+            rNote.text = link.Online ? note : link.OfflineLine;
             // the seats: each player in their team's place (the roster slot, team * per_team + place)
             long baseSlots = NetGroup.PerTeam(size);
             var entries = new List<GDict>();

@@ -319,6 +319,92 @@ namespace WolfArena.UI.Tests
             Assert.That(s.Q<UiButton>("RoomsEmptyCreate"), Is.Not.Null, "CREATE ROOM");
         }
 
+        /// <summary>lobby_friends.gd _refresh_friends' status line on the other room pages: while the phone is offline it says what
+        /// the phone waits for (cloud.gd offline_line), over the page's note, which shows again once the phone is online: the create
+        /// form, the PAID list and a join that ended on the page's status line, the room's page on its RoomNote (Godot's status
+        /// line there). A join asked without internet waits for as long as there is none: that line says why.</summary>
+        [Test]
+        public void EveryOtherRoomPageSaysWhyThePhoneIsOffline()
+        {
+            const string WHY = "NO INTERNET: RETRYING... TRAINING STILL WORKS";
+            link.OfflineLine = WHY;
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            void Online(bool yes)
+            {
+                link.Online = yes;
+                RoomsHost.Process(view, RoomsHost.REFRESH_S * 1.1);
+            }
+            void StatusLineSaysIt(string what)
+            {
+                Assert.That(s.NoteText, Is.EqualTo(""), what);
+                Online(false);
+                Assert.That(s.NoteText, Is.EqualTo(WHY), what);
+                s.Note("A NOTE");
+                Assert.That(s.NoteText, Is.EqualTo(WHY), what + ": over a note");
+                Online(true);
+                Assert.That(s.NoteText, Is.EqualTo("A NOTE"), what + ": online again");
+            }
+            s.Flow.CreatePage(false);
+            StatusLineSaysIt("the create form");
+            s.Flow.RoomsPaid = true;
+            s.Open("rooms");
+            StatusLineSaysIt("the paid list");
+            link.JoinState = "full";
+            s.Open("room");
+            Assert.That(s.JoinEndedShown, Is.True);
+            StatusLineSaysIt("a join that ended");
+
+            link.Online = false;
+            link.JoinState = "asking";
+            link.Joining = "444444";
+            s.Open("room");
+            Label Of(string label) => s.Q<Label>(label);
+            Assert.That(Of("RoomStatus").text, Is.EqualTo("JOINING ROOM 444444..."), "a join under way");
+            Assert.That(Of("RoomNote").text, Is.EqualTo(WHY), "from its first frame");
+            Assert.That(Of("RoomNote").style.whiteSpace.value, Is.EqualTo(WhiteSpace.Normal), "a long line wraps");
+            Assert.That(s.NoteText, Is.EqualTo(""), "said once");
+            Online(true);
+            Assert.That(Of("RoomNote").text, Is.EqualTo(""), "online: only the join");
+
+            s.Flow.RoomsPaid = false;
+            link.JoinState = "";
+            s.Open("rooms");
+            Online(false);
+            Assert.That(s.Q("RoomsEmpty").Q<Label>("EmptyText").text, Is.EqualTo(WHY));
+            Assert.That(s.NoteText, Is.EqualTo(""), "the free list says it itself, once");
+        }
+
+        /// <summary>lobby_friends.gd open: a page that opens again starts with no note (_net_note), after a popup over it too (Godot
+        /// opens the page again then), so a LOOKING AT ROOM... whose answer is dropped (_look_holds) does not stay for ever.</summary>
+        [Test]
+        public void APagesNoteEndsWhenThePageOpensAgainOrAPopupOverItCloses()
+        {
+            server.HoldCodes = true;
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            void LookAtARoom()
+            {
+                s.Flow.JoinPublic("444444", "", new GDict(), new GDict());
+                Assert.That(s.NoteText, Is.EqualTo(RoomTexts.LookingAt("444444")));
+            }
+            LookAtARoom();
+            s.Flow.CreatePage(false);
+            Assert.That(s.NoteText, Is.EqualTo(""), "another page");
+            s.Open("rooms");
+            LookAtARoom();
+            s.Notice("A POPUP", "OVER THE PAGE");
+            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.LookingAt("444444")), "under the popup");
+            s.Q("Notice").Q<UiButton>("NoticeOk").EmitPressed();
+            Assert.That(s.NoteText, Is.EqualTo(""), "the popup closed");
+            foreach (var answer in server.CodeAsks)
+                answer(true, new List<object>());
+            Assert.That(s.NoteText, Is.EqualTo(""));
+            Assert.That(link.Calls, Has.None.StartsWith("join:"), "both answers dropped");
+        }
+
         [Test]
         public void SelectModeCountsTheOpenRoomsOnItsFirstFrameAndFollowsThem()
         {

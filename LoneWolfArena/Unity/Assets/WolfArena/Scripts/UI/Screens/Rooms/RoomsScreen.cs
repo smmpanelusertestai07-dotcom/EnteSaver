@@ -29,6 +29,7 @@ namespace WolfArena.UI
         VisualElement popup;
         Action popupBack;
         string page = "";
+        string pageNote = "";       // lobby_friends.gd _net_note
         string signature = "";
 
         /// <summary>The page open: "rooms" (the list), "room" (the create form, or the room this phone is in).</summary>
@@ -148,6 +149,7 @@ namespace WolfArena.UI
         {
             ClosePopup();
             page = which;
+            pageNote = "";
             signature = "";
             body.Clear();
             ForgetRoomPage();
@@ -170,6 +172,7 @@ namespace WolfArena.UI
                 title.text = "CUSTOM ROOM";
                 BuildList();
             }
+            ShowStatusLine();
         }
 
         /// <summary>lobby_friends.gd open(kind) from a step of the flow: the page built again where it is or, when a popup of the
@@ -205,6 +208,7 @@ namespace WolfArena.UI
                 FillList();
             else if (page == "room")
                 RefreshRoomPage();
+            ShowStatusLine();
         }
 
         /// <summary>lobby_friends.gd _on_room_changed, the page's part (the notice of a room gone is the lobby's: RoomsHost): the
@@ -212,8 +216,22 @@ namespace WolfArena.UI
         /// follows too (_refresh_friends).</summary>
         void OnRoomChanged() => OnRoomsChanged();
 
-        /// <summary>LobbyFriends.note: a line on the status line (kept until the next one or the page changes).</summary>
-        public void Note(string text) => noteLabel.text = text ?? "";
+        /// <summary>LobbyFriends.note: a line on the status line, kept until the next one or until the page opens again (Show, and
+        /// ClosePopup: Godot opens the page again after each popup).</summary>
+        public void Note(string text)
+        {
+            pageNote = text ?? "";
+            ShowStatusLine();
+        }
+
+        /// <summary>_refresh_friends' _net_status: while the phone is offline what it waits for (cloud.gd offline_line), else the
+        /// page's note. Two pages say the offline line in their own place: the free list (its EmptyState) and the room's page
+        /// (its RoomNote, Godot's status line there: RefreshRoomPage).</summary>
+        void ShowStatusLine()
+        {
+            bool ownPlace = (page == "rooms" && !Flow.RoomsPaid) || rNote != null;
+            noteLabel.text = link.Online || ownPlace ? pageNote : link.OfflineLine;
+        }
 
         // ---------------------------------------------------------------- popups
 
@@ -254,6 +272,7 @@ namespace WolfArena.UI
             popup = null;
             popupBack = null;
             Flow.PageId++;
+            Note("");               // (else a LOOKING AT ROOM... would stay for ever: its answer is dropped, LookHolds)
         }
 
         static Label Wrapped(string text, int size, Color color, string kind, float w, string nodeName)
