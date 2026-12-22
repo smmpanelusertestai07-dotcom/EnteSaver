@@ -11,7 +11,7 @@ import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GROUP, REGION, SIZES, callsOf, placesOf } from '../azure.mjs';
-import { az } from './az.mjs';
+import { ALIASES, az } from './az.mjs';
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 const SETUP = at('../azure_setup.sh');
@@ -70,7 +70,7 @@ test('a new account: the group, its limits, the mails, and a key that reaches no
 
   // the limits: the same sizes as the tool's, its six kinds of things, one of each by its name
   const { rules } = h.groups[GROUP];
-  assert.deepEqual(Object.keys(rules).sort(), ['world-disk', 'world-one', 'world-place', 'world-sizes', 'world-things']);
+  assert.deepEqual(Object.keys(rules).sort(), ['world-disk', 'world-image', 'world-one', 'world-place', 'world-sizes', 'world-things']);
   assert.deepEqual([rules['world-sizes'].policy, rules['world-things'].policy, rules['world-place'].policy], ['cccc23c7-8427-4f53-ad12-b6a63eb452b3', 'a08ec900-254a-4555-9bf5-e42af04b5c5c', 'e56962a6-4747-49cd-b67b-bf8b01975c4c']);
   assert.deepEqual([...valueOf(rules, 'world-sizes')].sort(), Object.keys(SIZES).sort());
   assert.deepEqual(valueOf(rules, 'world-place'), [REGION]);
@@ -121,6 +121,80 @@ test('a new account: the group, its limits, the mails, and a key that reaches no
   assert.match(r.out, new RegExp(`user name:\n${h.app.id}\n`));
 });
 
+// Azure's language of rules, as much of it as the script uses (Microsoft's page "policy rule"), on one thing
+// as somebody would send it. (Words are the same in big and small letters, and a field that is not there is
+// not equal to anything, not more than anything, and does not exist.)
+function meets(c, thing) {
+  if (c.allOf) return c.allOf.every((x) => meets(x, thing));
+  if (c.anyOf) return c.anyOf.some((x) => meets(x, thing));
+  if (c.not) return !meets(c.not, thing);
+  const low = (x) => (typeof x === 'string' ? x.toLowerCase() : x);
+  const of = (field) => {
+    if (['type', 'name', 'location'].includes(field)) return thing[field];
+    return field.startsWith(`${thing.type}/`) ? ALIASES[field].split('.').reduce((o, k) => o?.[k], thing) : undefined;
+  };
+  const v = c.count ? (of(c.count.field) ?? []).length : of(c.field);
+  if ('equals' in c) return low(v) === low(c.equals);
+  if ('notEquals' in c) return low(v) !== low(c.notEquals);
+  if ('in' in c) return c.in.map(low).includes(low(v));
+  if ('greater' in c) return typeof v === 'number' && v > c.greater;
+  if ('exists' in c) return (v !== undefined) === (String(c.exists) === 'true');
+  throw new Error(`not in this test's language: ${JSON.stringify(c)}`);
+}
+
+test('the limits as Azure reads them: what azure.mjs makes gets through, and nothing dear does', async (t) => {
+  const a = await account(t);
+  assert.equal((await a.run()).code, 0);
+  const { rules } = a.holds.groups[GROUP];
+  // (the three of Azure's own, as their definitions read)
+  const own = {
+    'world-sizes': (x) => x.type === 'Microsoft.Compute/virtualMachines' && !valueOf(rules, 'world-sizes').includes(x.properties.hardwareProfile.vmSize),
+    'world-things': (x) => !valueOf(rules, 'world-things').includes(x.type),
+    'world-place': (x) => !valueOf(rules, 'world-place').includes(x.location) && x.location !== 'global',
+  };
+  const refused = (x) => Object.entries(rules).filter(([name, r]) => (own[name] ? own[name](x) : meets(a.holds.rules[r.policy].rule.if, x))).map(([name]) => name).join(' ');
+  // every thing that the tool can send, from its own list of calls; and the disk that Azure makes with the machine
+  const sent = Object.fromEntries(callsOf(SUB, GROUP).filter(([method]) => method === 'PUT').map(([, path, shape]) => {
+    const [, type, name] = /\/providers\/(Microsoft\.\w+\/\w+)\/([a-z-]+)\?/.exec(path.source.replaceAll('\\', ''));
+    return [name, () => ({ type, name, ...JSON.parse(JSON.stringify(shape, (k, v) => (k === 'vmSize' ? 'Standard_D2als_v7' : v instanceof RegExp ? 'QUFB' : v))) })];
+  }));
+  sent['world-disk'] = () => ({ type: 'Microsoft.Compute/disks', name: 'world-disk', location: REGION, tags: {}, sku: { name: 'StandardSSD_LRS' }, properties: { diskSizeGB: 32, creationData: { createOption: 'FromImage' } } });
+  assert.deepEqual(Object.keys(sent).sort(), ['world-address', 'world-card', 'world-disk', 'world-firewall', 'world-machine', 'world-network']);
+  for (const [name, make] of Object.entries(sent)) assert.equal(refused(make()), '', `our own ${name} gets through`);
+  for (const size of Object.keys(SIZES)) {
+    const x = sent['world-machine']();
+    x.properties.hardwareProfile.vmSize = size;
+    assert.equal(refused(x), '', size);
+  }
+  // and what a stolen key would send
+  const image = (publisher, offer, sku) => (x) => (x.properties.storageProfile.imageReference = { publisher, offer, sku, version: 'latest' });
+  for (const [name, what, change, by] of [
+    ['world-machine', 'a big machine', (x) => (x.properties.hardwareProfile.vmSize = 'Standard_D96als_v7'), 'world-sizes'],
+    ['world-machine', 'one in another place', (x) => (x.location = 'eastus'), 'world-place'],
+    ['world-machine', 'a second one', (x) => (x.name = 'second'), 'world-one'],
+    ['world-address', 'a second address', (x) => (x.name = 'second'), 'world-one'],
+    ['world-disk', 'a second disk', (x) => (x.name = 'second'), 'world-one'],
+    ['world-network', 'something else that costs', (x) => Object.assign(x, { type: 'Microsoft.Network/natGateways' }), 'world-things world-one'],
+    ['world-machine', 'a big disk', (x) => (x.properties.storageProfile.osDisk.diskSizeGB = 32767), 'world-disk'],
+    ['world-machine', 'a fast disk', (x) => (x.properties.storageProfile.osDisk.managedDisk.storageAccountType = 'Premium_LRS'), 'world-disk'],
+    ['world-machine', 'more disks', (x) => (x.properties.storageProfile.dataDisks = [{ lun: 0, createOption: 'Empty', diskSizeGB: 4 }]), 'world-disk'],
+    ['world-disk', 'a disk made big', (x) => (x.properties.diskSizeGB = 32767), 'world-disk'],
+    ['world-disk', 'a disk made fast', (x) => (x.sku.name = 'UltraSSD_LRS'), 'world-disk'],
+    // an image whose licence is paid by the hour costs twenty times what the machine does
+    ['world-machine', 'BizTalk', image('MicrosoftBizTalkServer', 'BizTalk-Server', '2020-Enterprise'), 'world-image'],
+    ['world-machine', 'SQL Server', image('MicrosoftSQLServer', 'sql2022-ws2022', 'enterprise-gen2'), 'world-image'],
+    ['world-machine', 'Ubuntu Pro', image('Canonical', 'ubuntu-24_04-lts', 'ubuntu-pro'), 'world-image'],
+    ['world-machine', 'another offer of the same maker', image('Canonical', '0001-com-ubuntu-pro-jammy', 'server'), 'world-image'],
+    ['world-machine', 'an image of somebody\'s', (x) => (x.properties.storageProfile.imageReference = { communityGalleryImageId: '/CommunityGalleries/a/Images/b/Versions/latest' }), 'world-image'],
+    ['world-machine', 'a disk in the place of an image', (x) => delete x.properties.storageProfile.imageReference, 'world-image'],
+    ['world-machine', 'a licence put on it', (x) => (x.properties.licenseType = 'UBUNTU_PRO'), 'world-image'],
+  ]) {
+    const x = sent[name]();
+    change(x);
+    assert.equal(refused(x), by, what);
+  }
+});
+
 test('a second time: nothing is made twice, the key goes on working and is not shown', async (t) => {
   const a = await account(t);
   const first = await a.run({ BUDGET: '4000' });
@@ -128,7 +202,7 @@ test('a second time: nothing is made twice, the key goes on working and is not s
   const r = await a.run();
   assert.equal(r.code, 0, r.all);
   assert.deepEqual(a.holds, before);
-  assert.deepEqual(r.commands.filter((c) => /create|reset|update/.test(c)), ['policy assignment create', 'policy assignment create', 'policy assignment create', 'policy definition create', 'policy assignment create', 'policy definition create', 'policy assignment create']);
+  assert.deepEqual(r.commands.filter((c) => /create|reset|update/.test(c)), [...Array(3).fill('policy assignment create'), ...Array(3).fill(['policy definition create', 'policy assignment create']).flat()]);
   assert.ok(!r.all.includes(wordOf(first.out)));
   assert.match(r.out, /the one you have already/);
   assert.match(r.out, /50, 80 and 100 percent of 4000 INR/);

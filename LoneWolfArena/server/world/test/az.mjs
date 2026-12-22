@@ -48,6 +48,23 @@ const LIST = {
   'vm list-usage': ['-l', '--query', '-o'],
 };
 const FLAGS = ['--wait', '--all'];
+/** The fields of a thing by the names that a rule has for them ("aliases", from the public list of what Azure itself says), and where each stands. */
+export const ALIASES = {
+  'Microsoft.Compute/disks/diskSizeGB': 'properties.diskSizeGB',
+  'Microsoft.Compute/disks/sku.name': 'sku.name',
+  'Microsoft.Compute/virtualMachines/sku.name': 'properties.hardwareProfile.vmSize',
+  'Microsoft.Compute/virtualMachines/licenseType': 'properties.licenseType',
+  'Microsoft.Compute/virtualMachines/storageProfile.imageReference.publisher': 'properties.storageProfile.imageReference.publisher',
+  'Microsoft.Compute/virtualMachines/storageProfile.imageReference.offer': 'properties.storageProfile.imageReference.offer',
+  'Microsoft.Compute/virtualMachines/storageProfile.imageReference.sku': 'properties.storageProfile.imageReference.sku',
+  'Microsoft.Compute/virtualMachines/storageProfile.osDisk.diskSizeGB': 'properties.storageProfile.osDisk.diskSizeGB',
+  'Microsoft.Compute/virtualMachines/storageProfile.osDisk.managedDisk.storageAccountType': 'properties.storageProfile.osDisk.managedDisk.storageAccountType',
+  'Microsoft.Compute/virtualMachines/storageProfile.dataDisks[*]': 'properties.storageProfile.dataDisks',
+  'Microsoft.Compute/virtualMachines/additionalCapabilities.ultraSSDEnabled': 'properties.additionalCapabilities.ultraSSDEnabled',
+  'Microsoft.Compute/virtualMachines/networkProfile.networkInterfaceConfigurations[*]': 'properties.networkProfile.networkInterfaceConfigurations',
+  'Microsoft.Network/publicIPAddresses/ddosSettings.protectionMode': 'properties.ddosSettings.protectionMode',
+  'Microsoft.Network/publicIPAddresses/sku.tier': 'sku.tier',
+};
 class Wrong extends Error {}
 const fail = (words, code = 1) => {
   throw Object.assign(new Wrong(`ERROR: ${words}`), { code });
@@ -110,7 +127,11 @@ function answer(a, argv, calls) {
     case 'group show': out = q({ '[[location, tags."made-by"]]': row(a.groups[o['-n']].location, a.groups[o['-n']].tags['made-by']) }); break;
     case 'group create': a.groups[o['-n']] = { location: o['-l'], tags: Object.fromEntries([o['--tags'].split('=')]), rules: {}, roles: [] }; break;
     case 'provider register': a.services[o['--namespace']] = a.services[o['--namespace']] === 'Registered' || o['--wait'] ? 'Registered' : 'Registering'; break;
-    case 'policy definition create': a.rules[o['--name']] = { mode: o['--mode'], rule: JSON.parse(o['--rules']) }; break;
+    case 'policy definition create': {
+      const rule = JSON.parse(o['--rules'], (k, v) => (k !== 'field' || ['type', 'name', 'location'].includes(v) || Object.hasOwn(ALIASES, v) ? v : fail(`(InvalidPolicyAlias) The policy definition is invalid. The field '${v}' is not an alias.`)));
+      a.rules[o['--name']] = { mode: o['--mode'], rule };
+      break;
+    }
     case 'policy assignment create': {
       const own = a.rules[o['--policy']];
       if (!own && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(o['--policy'])) fail('(PolicyDefinitionNotFound) The policy definition could not be found.');

@@ -11,7 +11,7 @@
 #   2. THE GROUP     one empty resource group in Central India (Pune); the key reaches this and nothing else
 #   3. THE SERVICES  the parts of Azure that a machine needs are switched on (they are off in a new account)
 #   4. THE LIMITS    rules on that group which the key can not change: small sizes only, Central India only,
-#                    one machine, one small disk, one address. A stolen key can not make expensive things
+#                    one machine with plain Ubuntu (no image whose licence costs), one small disk, one address
 #   5. THE MAILS     a budget: Azure writes to the owner at 50, 80 and 100 percent of it. It only writes (it
 #                    stops nothing), and its numbers can be up to three days old
 #   6. A LOOK        whether the wanted size may be made here. When a paid account may only have too few cores,
@@ -110,7 +110,7 @@ setup() (
   limit world-sizes 'world: only small sizes' cccc23c7-8427-4f53-ad12-b6a63eb452b3 "{\"listOfAllowedSKUs\":{\"value\":$(words "${SIZES[@]}")}}"
   limit world-things 'world: only what one machine needs' a08ec900-254a-4555-9bf5-e42af04b5c5c "{\"listOfResourceTypesAllowed\":{\"value\":$(words "${THINGS[@]%=*}")}}"
   limit world-place 'world: only in Central India' e56962a6-4747-49cd-b67b-bf8b01975c4c "{\"listOfAllowedLocations\":{\"value\":$(words "$REGION")}}"
-  # (and two of our own: a name is there once in a group, so a list of names is a limit on how many)
+  # (and some of our own: a name is there once in a group, so a list of names is a limit on how many)
   own() {
     if az policy definition create --name "$1" --display-name "$2" --mode Indexed --rules "{\"if\":$3,\"then\":{\"effect\":\"deny\"}}" -o none 2>"$ERR" &&
       again az policy assignment create --name "$1" --display-name "$2" --policy "$1" --scope "$SCOPE" -o none; then
@@ -123,6 +123,12 @@ setup() (
   own world-one 'world: one of each thing' "{\"not\":{\"anyOf\":[${ONE%,}]}}"
   DISK=Microsoft.Compute/disks
   VM=Microsoft.Compute/virtualMachines
+  # (an image can carry a licence that is paid by the hour, of twenty times the machine's own price)
+  own world-image "world: only Ubuntu as it is, without a licence" "{\"allOf\":[{\"field\":\"type\",\"equals\":\"$VM\"},{\"anyOf\":[
+    {\"field\":\"$VM/storageProfile.imageReference.publisher\",\"notEquals\":\"Canonical\"},
+    {\"field\":\"$VM/storageProfile.imageReference.offer\",\"notEquals\":\"ubuntu-24_04-lts\"},
+    {\"field\":\"$VM/storageProfile.imageReference.sku\",\"notEquals\":\"server\"},
+    {\"field\":\"$VM/licenseType\",\"exists\":true}]}]}"
   FAST=$(words Premium_LRS Premium_ZRS PremiumV2_LRS UltraSSD_LRS StandardSSD_ZRS)
   own world-disk "world: no big or fast disk" "{\"anyOf\":[
     {\"allOf\":[{\"field\":\"type\",\"equals\":\"$DISK\"},{\"anyOf\":[{\"field\":\"$DISK/diskSizeGB\",\"greater\":64},{\"field\":\"$DISK/sku.name\",\"in\":$FAST}]}]},
