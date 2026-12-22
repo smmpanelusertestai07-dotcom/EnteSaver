@@ -310,7 +310,7 @@ test('the free account: it says that the card is not charged, and when it is too
     const small = await desk(t, { free: true, faults: { refuse: { [V7]: why, [V6]: why } } });
     const r = await small.tool('up', 'main', '--go');
     assert.equal(r.code, 1);
-    assert.match(r.text, /STOPPED .*no machine: the free account is too small for it.*nothing was charged.*"Upgrade subscription".*ask the owner first.*mails=yes/is);
+    assert.match(r.text, /STOPPED .*no machine: the free account is too small for it.*nothing was charged.*"Upgrade subscription".*ask the owner first.*limits=yes mails=yes/is);
     assert.doesNotMatch(r.text, /New Quota Request|Another one with --size/);
     assert.equal(small.vm(), undefined);
   }

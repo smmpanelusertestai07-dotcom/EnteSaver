@@ -247,7 +247,7 @@ const ofWorld = (s) => [{ service: 'world', entries: s.world.map((line) => ({ li
 
 const LIMIT = /(?:Current Limit|Maximum allowed): ?(\d+)/i;
 const QUOTA_PAGE = 'portal.azure.com, in the search field "Quotas", then Compute, region Central India';
-const UPGRADE = 'What is left is a step of the owner\'s own, "Upgrade subscription" (portal.azure.com, Subscriptions, the subscription). After it what is used is paid for: ask the owner first, and the mails about the cost have to be set before it (the setup text sets them; its last line then says mails=yes)';
+const UPGRADE = 'What is left is a step of the owner\'s own, "Upgrade subscription" (portal.azure.com, Subscriptions, the subscription). After it what is used is paid for: ask the owner first, and the limits on what the key can make and the mails about the cost have to be there before it (the setup text makes both; its last line then says limits=yes mails=yes)';
 /**
  * An answer that says no: { kind, text }. kind says what the tool can do about it: another size, another
  * name, wait. free: the account is still the free one, for which Azure raises no limit.

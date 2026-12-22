@@ -116,7 +116,7 @@ test('a new account: the group, its limits, the mails, and a key that reaches no
   const days = (new Date(h.app.keys[0].until) - Date.now()) / 86400000;
   assert.ok(days > 59 && days < 61, h.app.keys[0].until);
   assert.ok(r.commands.lastIndexOf('policy assignment create') < r.commands.indexOf('ad app create'));
-  assert.match(lineOf(r.out), new RegExp(`^world-azure tenant=${TENANT} size=D2als_v7 account=paid mails=yes until=\\d\\d-[A-Z][a-z]+-\\d{4}$`));
+  assert.match(lineOf(r.out), new RegExp(`^world-azure tenant=${TENANT} size=D2als_v7 account=paid limits=yes mails=yes until=\\d\\d-[A-Z][a-z]+-\\d{4}$`));
   assert.ok(!lineOf(r.out).includes(word));
   assert.match(r.out, new RegExp(`user name:\n${h.app.id}\n`));
 });
@@ -276,8 +276,9 @@ test('what Azure is slow with is asked again; what it does not take is said, and
   assert.equal(r.code, 0, r.all);
   assert.equal(slow.holds.groups[GROUP].roles.length, 1);
   assert.match(r.out, /NOTE {3}Azure did not take this limit: world: one of each thing.*InvalidPolicyAlias/);
+  assert.match(lineOf(r.out), / limits=no /, 'and Claude hears of it');
   assert.match(wordOf(r.out), /^wOrd~number\.3/);                                  // (two with other signs were thrown away)
-  assert.equal((await slow.run()).code, 0);
+  assert.match(lineOf((await slow.run()).out), / limits=yes /);
   assert.ok(slow.holds.groups[GROUP].rules['world-one']);
 
   const young = await account(t, { young: true, mail: '', user: 'live.com#owner@example.test', many: 2 });

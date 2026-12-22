@@ -111,11 +111,13 @@ setup() (
   limit world-things 'world: only what one machine needs' a08ec900-254a-4555-9bf5-e42af04b5c5c "{\"listOfResourceTypesAllowed\":{\"value\":$(words "${THINGS[@]%=*}")}}"
   limit world-place 'world: only in Central India' e56962a6-4747-49cd-b67b-bf8b01975c4c "{\"listOfAllowedLocations\":{\"value\":$(words "$REGION")}}"
   # (and some of our own: a name is there once in a group, so a list of names is a limit on how many)
+  LIMITS=yes
   own() {
     if az policy definition create --name "$1" --display-name "$2" --mode Indexed --rules "{\"if\":$3,\"then\":{\"effect\":\"deny\"}}" -o none 2>"$ERR" &&
       again az policy assignment create --name "$1" --display-name "$2" --policy "$1" --scope "$SCOPE" -o none; then
       ok "$2"
     else
+      LIMITS=no
       note "Azure did not take this limit: $2. The others hold. Tell Claude: $(head -c 300 "$ERR" | tr '\n' ' ')"
     fi
   }
@@ -270,6 +272,6 @@ setup() (
     printf '(the one you have already. Lost it? Paste the line again with  NEW_KEY=yes  in front of it)\n'
   fi
   FOUND=${FOUND#Standard_}
-  printf '\nIn the CHAT, this whole line:\n\nworld-azure tenant=%s size=%s account=%s mails=%s until=%s%s\n%s\n' "$TENANT" "${FOUND:-none}" "$KIND" "$MAILS" "${UNTIL// /-}" "${ALSO:+ also=${ALSO#,}}" "$LINE"
+  printf '\nIn the CHAT, this whole line:\n\nworld-azure tenant=%s size=%s account=%s limits=%s mails=%s until=%s%s\n%s\n' "$TENANT" "${FOUND:-none}" "$KIND" "$LIMITS" "$MAILS" "${UNTIL// /-}" "${ALSO:+ also=${ALSO#,}}" "$LINE"
 )
 setup
