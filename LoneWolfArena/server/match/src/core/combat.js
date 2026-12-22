@@ -15,7 +15,7 @@ import HIT from './gen/hit_shapes.js';
 import { LAYER_WORLD, LAYER_SHIELD, MASK_SIGHT } from './world.js';
 import { MoveState, STAND, CROUCH, PRONE, setStance, fighterNumbers, resetMove } from './motion.js';
 import { partsOf, PRONE_FIRE_CONE } from './bodies.js';
-import { RECOIL_KEEP } from './codec.js';
+import { RECOIL_KEEP, q } from './codec.js';
 
 export const N = fighterNumbers(FIGHTER);
 export const GUN = KIT.GUN, FISTS = KIT.FISTS, SIDE = KIT.SIDE;
@@ -1356,9 +1356,10 @@ export function explodeFrag(match, g) {
  * may point back over its legs: the lying body turns slower than the aim): past its pads, as far
  * as what is in the way lets it, else none (null). Never inside a fighter (solids: the move states
  * of the match, the living ones count): nearer, in front of one in the way; none when one is closer
- * than the nearest spot. Into out {x, y, z, yaw}.
+ * than the nearest spot. Into out {x, y, z, yaw}. This is where the phone shows the ghost of the wall in
+ * hand (MatchWallSpot.cs); the wall itself: wallSpot.
  */
-export function wallSpot(world, f, out, solids = null) {
+export function ghostSpot(world, f, out, solids = null) {
   const b = f.m.body;
   const pitch = clamp(f.pitch, PITCH_MIN, PITCH_MAX);
   const fx = -Math.sin(f.m.yaw), fz = -Math.cos(f.m.yaw);
@@ -1395,6 +1396,62 @@ export function wallSpot(world, f, out, solids = null) {
   out.z = b.z + fz * dist;
   out.yaw = f.m.yaw;
   return out;
+}
+
+/**
+ * Where the wall put up there stands: ghostSpot's spot as the WALL event has it (q: 1/64 m, 1/65536 of
+ * a turn), because the phone's fighter walks against the wall of the event, and a corner 8 mm off is
+ * another corner. The nearest place of that grid where the wall stands in no fighter: the way to the
+ * grid may be longer than the one ghostSpot leaves free next to a body (then a step or two of the grid
+ * farther; the freest should none be free). None where there is no ghost. Into out {x, y, z, yaw}.
+ */
+export function wallSpot(world, f, out, solids = null) {
+  if (!ghostSpot(world, f, out, solids)) return null;
+  const x = out.x, z = out.z, x0 = q.posOf16(q.pos16(x)) + 0, z0 = q.posOf16(q.pos16(z)) + 0;     // (+ 0: never -0)
+  out.x = x0; out.y = q.posOf16(q.pos16(out.y)) + 0; out.z = z0;
+  out.yaw = q.yawOf16(q.yaw16(out.yaw));
+  let most = wallFree(x0, out.y, z0, out.yaw, f, solids), near = Infinity;
+  if (most >= 0) return out;
+  for (let k = 0; k < 25; k++) {
+    const gx = x0 + (k % 5 - 2) * WALL_GRID, gz = z0 + (Math.floor(k / 5) - 2) * WALL_GRID;
+    const off = (gx - x) * (gx - x) + (gz - z) * (gz - z);
+    const free = Math.min(wallFree(gx, out.y, gz, out.yaw, f, solids), 0);
+    if (free < most || (free === most && off >= near)) continue;
+    most = free; near = off;
+    out.x = gx; out.z = gz;
+  }
+  return out;
+}
+const WALL_GRID = q.posOf16(1);
+
+/**
+ * The free way between a wall standing at (x, y, z) facing yaw (world.js addWall's three boxes) and the
+ * bodies it could touch: f's own and the living ones of solids, each with a lying one's pads; flat, under
+ * 0 how deep it would stand in one.
+ */
+function wallFree(x, y, z, yaw, f, solids) {
+  const seg = SHIELD.SIZE[0] / 3, hu = (seg + 0.06) * 0.5, hv = (SHIELD.THICK + 0.06) * 0.5;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  let least = Infinity;
+  for (let j = -1; j < (solids?.length ?? 0); j++) {
+    const o = j < 0 ? f.m : solids[j];
+    if (j >= 0 && (o === f.m || !o.alive)) continue;
+    const n = partsOf(o, _wallParts);
+    for (let k = 0; k < n; k++) {
+      const p = k * 7, r = _wallParts[p + 6];
+      if (Math.min(_wallParts[p + 1], _wallParts[p + 4]) - r > y + SHIELD.SIZE[1]
+        || Math.max(_wallParts[p + 1], _wallParts[p + 4]) + r < y) continue;
+      const dx = _wallParts[p] - x, dz = _wallParts[p + 2] - z;
+      for (let i = -1; i < 2; i++) {
+        const phi = i * seg / SHIELD.BEND, a = yaw - phi, ca = Math.cos(a), sa = Math.sin(a);
+        const lx = SHIELD.BEND * Math.sin(phi), lz = SHIELD.BEND * (1 - Math.cos(phi));
+        const ex = dx - (cy * lx + sy * lz), ez = dz - (cy * lz - sy * lx);
+        const u = Math.max(Math.abs(ex * ca - ez * sa) - hu, 0), v = Math.max(Math.abs(ex * sa + ez * ca) - hv, 0);
+        least = Math.min(least, Math.hypot(u, v) - r);
+      }
+    }
+  }
+  return least;
 }
 
 const _wallParts = new Float64Array(4 * 7);

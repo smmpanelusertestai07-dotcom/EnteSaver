@@ -623,8 +623,16 @@ COMBAT (all on the room)
   45 at the edge through the vest); nothing past RADIUS or behind cover (a ray from 0.25 m above it
   to the chest), and 250 to every shield wall within 6 m.
 - Shield wall: WALL raises one where quick_wall puts it (along the aim, wall_distance() ahead on
-  the floor below): three panels on a bend, MAX_HP 600, gone after 45 s or at 0 HP; it blocks
-  bullets, sight and movement.
+  the floor below: combat.js ghostSpot, where the phone shows the ghost of the wall in hand): three
+  panels on a bend, MAX_HP 600, gone after 45 s or at 0 HP; it blocks bullets, sight and movement.
+  It stands exactly where its WALL event says (wallSpot): the spot goes to the event's grid (1/64 m,
+  1/65536 of a turn) before the wall is put there, and its boxes are worked out in single precision
+  step by step as the engine and the phone do (world.js shieldPanels; Goldens/Match/wall_boxes.json),
+  so the phone's fighter walks against the same box as the room's (what is left is the last place of
+  each machine's own single-precision sine and arc tangent: one number in fourteen, under 2 um). A
+  corner 8 mm off is another corner: a run along one was corrected by up to half a metre.
+  Whether it stands in a fighter is judged there: the nearest place of the grid where it is clear of
+  every body, at most 4 cm from the ghost along an axis (test/wall_wire.test.mjs).
 
 LAG COMPENSATION
 - The room keeps every fighter's last 26 ticks (433 ms) of position, yaw and stance (combat.js

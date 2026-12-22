@@ -1,7 +1,8 @@
 // Unity port, tests only: LoneWolfArena/Unity/Goldens/Match/wall_spot.mjs. WHERE THE ROOM PUTS A SHIELD WALL DOWN (WALL,
-// design/MATCH_SERVER.txt KIT AND ITEMS): the match server's own wallSpot (server/match/src/core/combat.js), read only
+// design/MATCH_SERVER.txt KIT AND ITEMS): the match server's own ghostSpot (server/match/src/core/combat.js), read only
 // and imported by relative path as aim_rig.mjs does, for the ghost of the wall in hand on the phone to stand there
-// (Net.Protocol/Match/MatchWallSpot.cs: Tests/Net.Protocol/Match/MatchWallSpotTests.cs).
+// (Net.Protocol/Match/MatchWallSpot.cs: Tests/Net.Protocol/Match/MatchWallSpotTests.cs). The wall itself stands on the
+// WALL event's grid of 1/64 m beside it (wallSpot; server/match/test/wall_wire.test.mjs holds it to a step of the grid).
 //
 //   node LoneWolfArena/Unity/Goldens/Match/wall_spot.mjs > LoneWolfArena/Unity/Goldens/Match/wall_spot.json
 //
@@ -72,7 +73,7 @@ WORLDS.forEach((w, world) => {
       f.m.yaw = yaw * DEG; f.pitch = pitch * DEG;
       const b = f.m.body;
       const open = at.raycast(b.x, b.y + 1, b.z, -Math.sin(f.m.yaw), 0, -Math.cos(f.m.yaw), OPEN, LAYERS, hit) ? hit.t : OPEN;
-      const spot = C.wallSpot(at, f, out, [f.m, ...solids]);
+      const spot = C.ghostSpot(at, f, out, [f.m, ...solids]);
       rows.push([world, others, stance, b.x, b.y, b.z, f.m.yaw, f.pitch, lies, open,
         ...(spot ? [1, spot.x, spot.y, spot.z, spot.yaw] : [0, 0, 0, 0, 0])].map(num));
     }
@@ -80,7 +81,7 @@ WORLDS.forEach((w, world) => {
 });
 const head = {
   what: 'where the room puts a shield wall down, for the ghost of the wall in hand on the phone to match',
-  made: 'node LoneWolfArena/Unity/Goldens/Match/wall_spot.mjs (server/match/src/core/combat.js wallSpot)',
+  made: 'node LoneWolfArena/Unity/Goldens/Match/wall_spot.mjs (server/match/src/core/combat.js ghostSpot)',
   worlds: WORLDS,
   others: OTHERS,
   row_fields: ['world', 'others', 'stance', 'x', 'y', 'z', 'yaw', 'pitch', 'lies', 'open', 'put', 'px', 'py', 'pz', 'pyaw'],

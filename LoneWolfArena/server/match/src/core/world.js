@@ -20,6 +20,47 @@ const CX = 0, HX = 3, AX = 6, AY = 9, AZ = 12, MIN = 15, MAX = 18, LAYER = 21, O
 const CELL = 4; // m, the grid's cells over x and z
 const MAX_RESULTS = 256;
 
+const F = Math.fround;
+
+/**
+ * The three box shapes of a shield wall at (px, py, pz) facing (fx, 0, fz), all single precision, as
+ * Godot's nodes hold them (shield_wall.gd _ready; Node3D.look_at, whose basis goes through its Euler
+ * angles and back; Transform3D's product), step by step in single precision: the same numbers as the
+ * phone's own (ShieldWallBoxes.cs BoxOf), but for the last place of its machine's own sines. Worked out
+ * in doubles more than half of them were others, by up to 3 um: enough for a run at a wall's corner to
+ * pass on one side here and on the other there.
+ */
+export function shieldPanels(px, py, pz, fx, fz, shield) {
+  // look_at: the way to the target, then Basis::looking_at: z against it, x across
+  const dx = F(F(px + fx) - px), dz = F(F(pz + fz) - pz);
+  let l = F(Math.sqrt(F(F(dx * dx) + F(dz * dz))));
+  let zx = -F(dx / l), zz = -F(dz / l);
+  l = F(Math.sqrt(F(F(zz * zz) + F(zx * zx))));
+  let xx = F(zz / l), xz = F(-zx / l);
+  // the node's scale set again: orthonormalized, its turn as an angle, the basis of that angle
+  l = F(Math.sqrt(F(F(xx * xx) + F(xz * xz))));
+  xx = F(xx / l); xz = F(xz / l);
+  const d = F(F(xx * zx) + F(xz * zz));
+  zx = F(zx - F(xx * d)); zz = F(zz - F(xz * d));
+  l = F(Math.sqrt(F(F(zx * zx) + F(zz * zz))));
+  const turn = F(Math.atan2(F(zx / l), F(zz / l))), c = F(Math.cos(turn)), s = F(Math.sin(turn));
+  const seg = shield.SIZE[0] / 3, panels = [];
+  const h = [F(F(seg + 0.06) * 0.5), F(shield.SIZE[1] * 0.5), F(F(shield.THICK + 0.06) * 0.5)];
+  for (let k = 0; k < 3; k++) {
+    const phi = (k - 1) * seg / shield.BEND;
+    const lx = F(shield.BEND * Math.sin(phi)), lz = F(shield.BEND * (1 - Math.cos(phi)));
+    const own = F(-phi), ck = F(Math.cos(own)), sk = F(Math.sin(own));
+    panels.push({
+      c: [F(F(F(c * lx) + F(s * lz)) + px), F(h[1] + py), F(F(F(-s * lx) + F(c * lz)) + pz)],
+      h,
+      ax: [F(F(ck * c) - F(sk * s)), 0, F(F(ck * -s) - F(sk * c))],
+      ay: [0, 1, 0],
+      az: [F(F(sk * c) + F(ck * s)), 0, F(F(sk * -s) + F(ck * c))],
+    });
+  }
+  return panels;
+}
+
 export class World {
   /**
    * @param {object} map  the generated map (boxes, barriers, map_rect)
@@ -104,25 +145,16 @@ export class World {
 
   /**
    * A shield wall (shield_wall.gd): three panels on a curve of radius bend around the thrower,
-   * standing at (x, y, z) facing yaw (its front, -Z, away from the thrower). Returns its slot or -1.
+   * standing at (x, y, z) facing yaw (its front, -Z, away from the thrower): the boxes the engine and the
+   * phone have of it (shieldPanels). Returns its slot or -1.
    */
   addWall(x, y, z, yaw, shield) {
     let slot = -1;
     for (let s = 0; s < this.wallSlots; s++) if (!this.wallUsed[s]) { slot = s; break; }
     if (slot < 0) return -1;
     this.wallUsed[slot] = 1;
-    const seg = shield.SIZE[0] / 3;
-    const cy = Math.cos(yaw), sy = Math.sin(yaw);
-    for (let k = 0; k < 3; k++) {
-      const phi = (k - 1) * seg / shield.BEND;
-      const lx = shield.BEND * Math.sin(phi), ly = shield.SIZE[1] * 0.5, lz = shield.BEND * (1 - Math.cos(phi));
-      const a = yaw - phi, ca = Math.cos(a), sa = Math.sin(a);
-      this._set(this.wallFirst + slot * 3 + k, {
-        c: [x + cy * lx + sy * lz, y + ly, z - sy * lx + cy * lz],
-        h: [(seg + 0.06) * 0.5, shield.SIZE[1] * 0.5, (shield.THICK + 0.06) * 0.5],
-        ax: [ca, 0, -sa], ay: [0, 1, 0], az: [sa, 0, ca],
-      }, LAYER_SHIELD, true);
-    }
+    const panels = shieldPanels(F(x), F(y), F(z), F(-Math.sin(yaw)), F(-Math.cos(yaw)), shield);
+    for (let k = 0; k < 3; k++) this._set(this.wallFirst + slot * 3 + k, panels[k], LAYER_SHIELD, true);
     // its three boxes join the standing ones, in order
     const first = this.wallFirst + slot * 3, list = this.wallBoxes;
     let at = 0;
@@ -706,7 +738,6 @@ export const BOX = { CX, HX, AX, AY, AZ, MIN, MAX, LAYER, ON };
 // the engine's floats round it: its tolerances (a ray under 1e-4 is touching, a support point
 // within 1 cm of one of the last four ends the search as separated) make the verdict near a touch
 // depend on the last bit, and the halving of the sweep follows the verdicts.
-const F = Math.fround;
 const GJK_MIN_DISTANCE = F(0.0001);
 const GJK_ACCURACY = F(0.0001);
 const GJK_DUPLICATED_EPS = F(0.0001);
