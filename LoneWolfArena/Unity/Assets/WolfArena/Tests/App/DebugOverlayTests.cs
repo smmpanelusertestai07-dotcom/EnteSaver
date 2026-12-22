@@ -126,7 +126,7 @@ namespace WolfArena.App.Tests
         public IEnumerator APlateNotDrawnStillMeasures()
         {
             // For side-by-side screenshots against the Godot game (the launch extra wa_overlay false): nothing
-            // is drawn over the screens' top-right corner, and the overlay goes on measuring (and logging).
+            // is drawn over the screens, and the overlay goes on measuring (and logging).
             Assert.That(DebugOverlay.LaunchExtra, Is.EqualTo("wa_overlay"));
             var overlay = DebugOverlay.Ensure(TestApp);
             overlay.PlateShown = false;
@@ -220,7 +220,7 @@ namespace WolfArena.App.Tests
             yield return null;
             yield return null;
             Assert.That(probes, Is.EqualTo(1), "asked once at start");
-            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server OK 5 ms\nwrites off"));
+            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server OK 5 ms  writes off"));
             float left = overlay.NextProbeIn;
             yield return null;
             Assert.That(overlay.NextProbeIn, Is.LessThan(left), "counting down: the focus, no match");
@@ -254,20 +254,20 @@ namespace WolfArena.App.Tests
             var overlay = DebugOverlay.Ensure(TestApp);
             LogAssert.Expect(LogType.Log, "WolfArena: server OK 85 ms");
             overlay.ShowStatus(new StatusResult(true, 200, 85, ""));
-            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server OK 85 ms\nwrites off"));
+            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server OK 85 ms  writes off"));
             Assert.That(overlay.ServerLabel.color, Is.EqualTo(Palette.TextDim));
             Assert.That(overlay.NextProbeIn, Is.EqualTo(DebugOverlay.StatusRefreshS));
 
-            // The plate keeps it short (it sits over the screens' top-right corner); the log has the reason.
+            // The plate keeps it short (it is one line); the log has the reason.
             LogAssert.Expect(LogType.Log, "WolfArena: server not reachable: Cannot resolve destination host");
             overlay.ShowStatus(new StatusResult(false, 0, 8000, "Cannot resolve destination host"));
-            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server not reachable\nwrites off"));
+            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server not reachable  writes off"));
             Assert.That(overlay.ServerLabel.color, Is.EqualTo(Palette.Bad));
             Assert.That(overlay.NextProbeIn, Is.EqualTo(DebugOverlay.StatusRetryS));
 
             LogAssert.Expect(LogType.Log, "WolfArena: server error: HTTP 503 maintenance");
             overlay.ShowStatus(new StatusResult(false, 503, 120, "maintenance"));
-            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server error: HTTP 503\nwrites off"));
+            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server error: HTTP 503  writes off"));
             Assert.That(overlay.ServerLabel.color, Is.EqualTo(Palette.Bad));
             Assert.That(overlay.NextProbeIn, Is.EqualTo(DebugOverlay.StatusRetryS));
         }
@@ -280,16 +280,60 @@ namespace WolfArena.App.Tests
             Assert.That(ServerConfig.LiveWrites, Is.False, "every test build");
             Assert.That(DebugOverlay.WritesOff, Is.True);
             var ok = new StatusResult(true, 200, 85, "");
-            Assert.That(DebugOverlay.PlateLine(ok, true), Is.EqualTo("server OK 85 ms\nwrites off"));
+            Assert.That(DebugOverlay.PlateLine(ok, true), Is.EqualTo("server OK 85 ms  writes off"));
             Assert.That(DebugOverlay.PlateLine(ok, false), Is.EqualTo("server OK 85 ms"));
             Assert.That(DebugOverlay.PlateLine(new StatusResult(false, 0, 8000, "no answer"), false), Is.EqualTo("server not reachable"));
 
             var overlay = DebugOverlay.Ensure(TestApp);
             overlay.ShowStatus(ok);
-            float two = overlay.ServerLabel.preferredHeight, wide = overlay.ServerLabel.preferredWidth;
+            float both = overlay.ServerLabel.preferredHeight, wide = overlay.ServerLabel.preferredWidth;
             overlay.ServerLabel.text = DebugOverlay.PlateLine(ok, false);
-            Assert.That(two, Is.GreaterThan(overlay.ServerLabel.preferredHeight * 1.5f), "a line of its own ...");
-            Assert.That(wide, Is.EqualTo(overlay.ServerLabel.preferredWidth).Within(0.5f), "... so the plate gets no wider");
+            Assert.That(both, Is.EqualTo(overlay.ServerLabel.preferredHeight), "on the answer's own line ...");
+            Assert.That(wide, Is.GreaterThan(overlay.ServerLabel.preferredWidth), "... after it");
+        }
+
+        /// <summary>The plate is one low line at the bottom right: the lowest things a screen of the game has there end 10
+        /// units over its bottom edge (walked over in Tests/Tour/TestPlateTests.cs). Its ends stay clear of a screen's round
+        /// corner and of the live-test build's banner in the bottom middle, on the narrowest canvas (1280) too. An online
+        /// match's two lines, in the server's place, grow up from the same edge.</summary>
+        [Test]
+        public void ThePlateIsOneLowLineAtTheBottomRight()
+        {
+            var overlay = DebugOverlay.Ensure(TestApp);
+            overlay.ShowStatus(new StatusResult(false, 503, 8000, "maintenance"));      // the longest answer
+            overlay.FpsLabel.text = "120 FPS  1000.0 ms";                               // (a first frame of a second)
+            string one = overlay.ServerLabel.text;
+            var plate = (RectTransform)overlay.FpsLabel.transform.parent;
+            const float roundCorner = 60f, banner = (1280f + LiveTestBanner.WIDTH) / 2f;    // (from the safe area's right edge, from its left)
+            foreach (float k in new[] { 1f, 1.5f, 2f })     // phones of 720, 1080 and 1440 lines: a text is measured in whole pixels
+            {
+                overlay.Canvas.scaleFactor = k;
+                overlay.ServerLabel.text = one;
+                LayoutRebuilder.ForceRebuildLayoutImmediate(plate);
+                Rect at = InTheSafeArea(plate);
+                Assert.That(at.yMin, Is.EqualTo(0f).Within(0.01f), "at the very bottom");
+                Assert.That(at.yMax, Is.LessThanOrEqualTo(10f), "under everything there, at " + k + " pixels a unit");
+                Assert.That(at.xMax, Is.LessThanOrEqualTo(-roundCorner), "clear of a round corner");
+                Assert.That(1280f + at.xMin, Is.GreaterThan(banner), "right of the banner");
+                Rect fps = InTheSafeArea(overlay.FpsLabel.rectTransform), server = InTheSafeArea(overlay.ServerLabel.rectTransform);
+                Assert.That(fps.xMax, Is.LessThan(server.xMin), "one after the other");
+                overlay.ServerLabel.text = "ping 38 ms  tick 12345 60/s\nsnap 30/s  lost 0  late 0";
+                LayoutRebuilder.ForceRebuildLayoutImmediate(plate);
+                at = InTheSafeArea(plate);
+                Assert.That(at.yMin, Is.EqualTo(0f).Within(0.01f));
+                Assert.That(at.yMax, Is.InRange(20f, 28f), "two lines, under a match's lowest buttons");
+                Assert.That(1280f + at.xMin, Is.GreaterThan(banner));
+            }
+        }
+
+        /// <summary>A rectangle of the plate in canvas units from the safe area's bottom right corner.</summary>
+        static Rect InTheSafeArea(RectTransform r)
+        {
+            var area = (RectTransform)r.GetComponentInParent<Image>().transform.parent;
+            var corners = new Vector3[4];
+            r.GetWorldCorners(corners);
+            Vector2 min = area.InverseTransformPoint(corners[0]), max = area.InverseTransformPoint(corners[2]);
+            return new Rect(min - new Vector2(area.rect.xMax, area.rect.yMin), max - min);
         }
 
         [Test]

@@ -22,7 +22,7 @@ namespace WolfArena.App
     {
         /// <summary>
         /// Over every canvas and panel a lane draws, the UI's compositor and the phone's notice (short.MaxValue - 1)
-        /// included: the debug overlay's own order (it sits in a top corner, the banner at the bottom centre).
+        /// included: the debug overlay's own order (it sits at the bottom right, the banner at the bottom centre).
         /// </summary>
         public const int SortingOrder = DebugOverlay.SortingOrder;
 

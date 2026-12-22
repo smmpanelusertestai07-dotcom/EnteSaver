@@ -17,16 +17,17 @@ namespace WolfArena.App
     /// The port's debug overlay (PLAN 2.3; the Godot game has none: its HUD's own "show FPS" setting is the hud
     /// lane's): the frame rate and the mean frame time ("60 FPS  16.7 ms") and the live server's status
     /// (StatusProbe's GET /v1/status, kept short: "server OK 85 ms", "server not reachable", "server error:
-    /// HTTP 503"; under it "writes off" in a build that sends the live server nothing else, WritesOff) in a small
-    /// plate in the top-right corner of the safe area, above every scene. Bootstrap makes
+    /// HTTP 503"; after it "writes off" in a build that sends the live server nothing else, WritesOff) on one low
+    /// line at the bottom right of the safe area, above every scene. Bootstrap makes
     /// it once (Ensure), before the first scene of the game: it lives as long as the app (DontDestroyOnLoad)
     /// and draws above every canvas and UI Toolkit overlay panel (Unity sorts the two kinds together by sorting
     /// order, and this one has the highest a canvas can have). It never takes a touch (its canvas has no
     /// raycaster). The log (logcat) gets the FPS line every 5 s, of every frame in them and with the slowest (Measure),
     /// each server answer in full and what the game asks of the frame rate and the screen answers (FrameRateLog).
-    /// THE PLATE COVERS A CORNER where the Godot screens have controls (the lobby's FRIENDS, gear and ping, the
-    /// HUD's weapon panel, the login and loading logo): a launch with the boolean extra wa_overlay false
-    /// (LaunchExtra) does not draw it, for side-by-side screenshots against the Godot game; the log goes on.
+    /// THE PLATE'S PLACE is the one strip no screen of the game uses: the lowest 10 units (of the canvas's 720) right of
+    /// the middle, under START and every page's last line (left of it the chat and the login's links go lower;
+    /// Tests/Tour/TestPlateTests.cs walks over the screens). A launch with the boolean extra wa_overlay false (LaunchExtra)
+    /// does not draw it, for side-by-side screenshots against the Godot game; the log goes on.
     /// THE SERVER CALL is this test tool's own, not the Godot game's cadence (server_api.gd asks GET /v1/status
     /// only while the lobby shows): once at start, then StatusRefreshS after an answer (StatusRetryS after
     /// none), counted only while the app has the focus and no match scene is on (server_api.gd sends nothing in
@@ -78,9 +79,10 @@ namespace WolfArena.App
         const string ObjectName = "WolfArena.DebugOverlay";
         const float RefWidth = 1280f;      // project.godot window/size/viewport_width
         const float RefHeight = 720f;      // project.godot window/size/viewport_height
-        const int FpsSize = 24;            // text sizes in that 1280 x 720 space
-        const int ServerSize = 18;
-        const float Inset = 12f;           // from the top and right edges of the safe area
+        const int FpsSize = 13;            // text sizes in that 1280 x 720 space
+        const int ServerSize = 12;
+        const float FpsLine = 14.5f;       // the FPS line's height: with its font's own its text would stand higher than the server's
+        const float Right = 64f;           // from the right edge of the safe area: clear of a screen's round corner
         static readonly Color PlateColor = new Color(Palette.Panel.r, Palette.Panel.g, Palette.Panel.b, 0.6f);
 
         readonly FrameMeter meter = new FrameMeter(0.5);            // the plate's: half a second
@@ -212,12 +214,12 @@ namespace WolfArena.App
         public const bool WritesOff = !ServerConfig.LiveWrites && !ServerConfig.LiveTest && !ServerConfig.TestWorld;
 
         /// <summary>
-        /// The plate's server text: the answer (AnswerLine) and, with writes off, "writes off" on a line of its own
-        /// (beside the answer it would cover one more button of the screens' top bar).
+        /// The plate's server text: the answer (AnswerLine) and, with writes off, "writes off" after it (the plate is
+        /// one line high).
         /// </summary>
         public static string PlateLine(StatusResult result, bool writesOff)
         {
-            return AnswerLine(result) + (writesOff ? "\nwrites off" : "");
+            return AnswerLine(result) + (writesOff ? "  writes off" : "");
         }
 
         /// <summary>
@@ -410,28 +412,29 @@ namespace WolfArena.App
             safeArea.offsetMax = Vector2.zero;
             FitSafeArea();
 
-            var plate = new GameObject("Plate", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            var plate = new GameObject("Plate", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(ContentSizeFitter));
             plate.transform.SetParent(safeArea, false);
             var plateRect = (RectTransform)plate.transform;
-            plateRect.anchorMin = plateRect.anchorMax = new Vector2(1f, 1f);
-            plateRect.pivot = new Vector2(1f, 1f);
-            plateRect.anchoredPosition = new Vector2(-Inset, -Inset);
+            plateRect.anchorMin = plateRect.anchorMax = new Vector2(1f, 0f);
+            plateRect.pivot = new Vector2(1f, 0f);
+            plateRect.anchoredPosition = new Vector2(-Right, 0f);
             var image = plate.GetComponent<Image>();
             image.color = PlateColor;
             image.raycastTarget = false;
-            var column = plate.GetComponent<VerticalLayoutGroup>();
-            column.padding = new RectOffset(10, 10, 4, 5);
-            column.spacing = 0f;
-            column.childAlignment = TextAnchor.UpperRight;
-            column.childControlWidth = true;
-            column.childControlHeight = true;
-            column.childForceExpandWidth = false;
-            column.childForceExpandHeight = false;
+            var row = plate.GetComponent<HorizontalLayoutGroup>();
+            row.padding = new RectOffset(6, 6, -3, -3);      // (without a line's own room over its capitals and under its letters)
+            row.spacing = 10f;
+            row.childAlignment = TextAnchor.LowerLeft;       // (a text of two lines grows up)
+            row.childControlWidth = true;
+            row.childControlHeight = true;
+            row.childForceExpandWidth = false;
+            row.childForceExpandHeight = false;
             var fit = plate.GetComponent<ContentSizeFitter>();
             fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             FpsLabel = AddLine(plateRect, "Fps", "-- FPS", "Fonts/number", FpsSize, Palette.Text);
+            FpsLabel.gameObject.AddComponent<LayoutElement>().preferredHeight = FpsLine;
             ServerLabel = AddLine(plateRect, "Server", "", "Fonts/ui_semibold", ServerSize, Palette.TextDim);
             NetLabel = AddLine(plateRect, "Net", "", "Fonts/ui_semibold", ServerSize, Palette.Text);
             NetLabel.gameObject.SetActive(false);   // (no online match yet)
@@ -446,7 +449,7 @@ namespace WolfArena.App
             label.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             label.fontSize = size;
             label.color = color;
-            label.alignment = TextAnchor.UpperRight;
+            label.alignment = TextAnchor.MiddleLeft;
             label.horizontalOverflow = HorizontalWrapMode.Overflow;
             label.verticalOverflow = VerticalWrapMode.Overflow;
             label.raycastTarget = false;
