@@ -864,13 +864,14 @@ RECONNECT
   behind its snapshot, as those that stayed had it (a slot that left or never came: KICK
   ROOM_CLOSED). After that only wa-api can say how the match ended.
 - What the wire cannot say (fields for the next PROTO, nothing breaks without them): how long a wall
-  still stands and that it stood already (WALL: u16 ticks left; a phone draws one it is told of as
-  going up, and takes it away without the fade when its WALL_GONE comes); who is knocked, for an app
-  that knows nothing any more and does not see him (ROSTER flags); the kills and deaths of rounds it
-  missed (ROSTER: u8 each; RESULT has them at the end); the guns picked in earlier rounds (ROUND); the
-  newest snapshot the phone has, or that it knows nothing (HELLO: the room could tell what is missing
-  exactly; now a DOWN of the last 0.2 s before the line went may be told twice, of the last second or
-  so when only the way down had died).
+  still stands (WALL: u16 ticks left; a phone takes it away without the fade when its WALL_GONE
+  comes; that it stood already the phone can tell: its WALL is in the first snapshot after a WELCOME);
+  who is knocked, for an app that knows nothing any more and does not see him (ROSTER flags); the
+  kills and deaths of rounds it missed (ROSTER: u8 each; RESULT has them at the end); the guns picked
+  in earlier rounds (ROUND); the newest snapshot the phone has, or that it knows nothing (HELLO: the
+  room could tell what is missing exactly; now a DOWN of the last 0.2 s before the line went may be
+  told twice, of the last second or so when only the way down had died: in that first snapshot a
+  phone can leave out one whose victim it has down so already).
 - The phone keeps the room's url, its ticket and its q on disk until RESULT, so that an app the
   phone's system closed (a call, low memory) or that crashed comes back to its match when it opens
   again within those 30 s: with the same ticket, or with a fresh one wa-api gives for the same q
