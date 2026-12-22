@@ -13,7 +13,8 @@
 //   run          the run to restore (default: the newest good run in run.json)
 //
 // Nothing is written when the new database's schema is not the run's, or the input does not hold
-// every row of the run. It prints rows per table, never a value of a row.
+// every row of the run. It prints rows per table, and what the run itself does not hold, never a
+// value of a row.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { checkSql, restoreSql, schemaDiff, wranglerRows } from '../src/restore.js';
 
@@ -53,7 +54,10 @@ function main(argv) {
     const ch = got.chains[t];
     console.log(`  ${t.padEnd(16)} ${String(c).padStart(9)} rows  ${ch.length > 1 ? `runs ${ch[0]}-${ch.at(-1)}` : `run ${ch[0]}`}`);
   }
-  if (got.manifest.skipped_size?.length) console.log(`  left out of run ${n} for size: ${got.manifest.skipped_size.join(', ')}`);
+  for (const m of got.missing) {
+    if (m.rows) console.log(`  NOT IN RUN ${n}: the newest ${m.rows} rows of ${m.table} (it was too long for one night)`);
+    else console.log(`  NOT IN RUN ${n}: ${m.only ? `the finished rooms of ${m.table}` : m.table} (${m.whole ? `whole in run ${m.whole}` : 'whole in no run'})`);
+  }
   return 0;
 }
 

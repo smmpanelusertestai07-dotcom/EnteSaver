@@ -1,16 +1,19 @@
 // THE WEEKLY BACKUP's copy (src/snapshot.js, README.txt): every row of every copied table in the
-// run's parts, money first; APPEND tables as increments past their marks; 'too_big' and 'partial';
-// the part size from the longest row; the FULL parts of the newest 8 good runs kept; bad runs
-// pruned after 30 days; rows added during a run; what the run row keeps.
+// run's parts, money first; APPEND tables as increments past their marks; what a run keeps when not
+// everything fits (accounts, payouts, orders and the ledger always, the rooms under way, then the
+// rest) and how a long ledger is copied on over the next nights; the part size from the longest row;
+// the FULL parts kept 8 weeks, and a table's newest whole copy for as long as there is no newer one;
+// bad runs pruned after 30 days; rows added during a run; what the run row keeps.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import {
-  APPEND, BACKUP_MAX_BYTES, KEEP_BAD_DAYS, KEEP_GOOD, MONEY, PART_BYTES, PARTS_MAX, ROW_MAX, SKIP, STEP_MAX, backup, fitOf, kindOf, rangesOf,
-  stepOf,
+  APPEND, BACKUP_MAX_BYTES, CORE, KEEP_BAD_DAYS, KEEP_DAYS, MONEY, PART_BYTES, PARTS_MAX, ROOMS, ROW_MAX, SKIP, STEP_MAX, UNDER_WAY, backup, fitOf,
+  kindOf, planOf, rangesOf, stepOf,
 } from '../src/snapshot.js';
+import { restoreSql } from '../src/restore.js';
 import { D1Shim } from '../../test/helpers.mjs';
-import { backupEnv, cronAt, cronTime, insertRow, partsOf, rowOf, rowsOf, seed, tableRows } from './helpers.mjs';
+import { backupEnv, cronAt, cronTime, insertRow, moneyDb, partsOf, rowOf, rowsOf, seed, tableRows } from './helpers.mjs';
 
 const DAY = 86400000;
 const runRow = (env, run) => rowsOf(env.BACKUP, 'SELECT * FROM backup_runs WHERE run = ?', run)[0];
@@ -38,9 +41,9 @@ describe('the parts', () => {
     const names = Object.keys(m.tables);
     assert.equal(r.state, 'ok');
     assert.equal(r.tables, names.length);
-    // (the 17 copied tables of migrations 0001..0013 and pay/, 0014's player_bans (its reports,
+    // (the 16 copied tables of migrations 0001..0013 and pay/, 0014's player_bans (its reports,
     // report_checks and report_days are left out) and 0015's gift_backs)
-    assert.equal(names.length, 19);
+    assert.equal(names.length, 18);
     for (const t of names) {
       assert.deepEqual(copiedOf(env, 1, t), tableRows(env.DB, t), t);
       assert.equal(m.tables[t].rows, 40, t);
@@ -52,6 +55,7 @@ describe('the parts', () => {
     const order = [...new Set(partsOf(env, 1).map((p) => p.tbl))];
     assert.deepEqual(order.slice(0, MONEY.length), [...MONEY]);
     for (const p of partsOf(env, 1)) assert.equal(p.kind, kindOf(p.tbl) === 'append' ? 'append' : 'full');
+    assert.deepEqual([m.skipped_size, m.behind], [[], {}]);
     for (const t of SKIP) assert.ok(!env.DB.asked.some((a) => a.sql.includes(`"${t}"`)), `${t} was read`);
     // DB: the schema, the columns, the sizes, the bounds, the parts; BACKUP: start, parts and end, size
     assert.deepEqual([env.DB.calls, env.BACKUP.calls], [5, 3]);
@@ -117,71 +121,182 @@ describe('the parts', () => {
   });
 });
 
-describe('too big, partial, the part size', () => {
-  test('"too_big": the money tables alone over the bytes a run may copy: no part kept, the marks unchanged, the reason in the run row', async () => {
+// The database a run gives back (its parts into a new money database), and a table's rows in it.
+function restored(env, run) {
+  const got = restoreSql(rowsOf(env.BACKUP, 'SELECT run, state, manifest FROM backup_runs'), rowsOf(env.BACKUP, 'SELECT * FROM backup_parts'), run);
+  const db = moneyDb();
+  for (const s of got.statements) db.db.exec(s);
+  return { db, chains: got.chains };
+}
+// The rows of the rooms under way in a table of the ROOMS.
+const underWayRows = (db, t) => {
+  const cols = db.db.prepare(`PRAGMA table_info("${t}")`).all().map((c) => `"${c.name}"`);
+  return db.db.prepare(`SELECT json_array(${cols.join(', ')}) AS j FROM "${t}" WHERE ${UNDER_WAY} ORDER BY rowid`).all().map((r) => JSON.parse(r.j));
+};
+// n rooms with two entries each; state of the i-th from `states`
+function rooms(db, from, n, states) {
+  for (let i = from; i < from + n; i++) {
+    const tid = `room-${i}`;
+    insertRow(db, 'challenges', { ...rowOf(db, 'challenges', i), tid, state: states[i % states.length] });
+    for (const k of [0, 1]) insertRow(db, 'entries', { ...rowOf(db, 'entries', 2 * i + k), tid });
+  }
+}
+
+describe('not everything fits: what is left out is named, the rest is kept', () => {
+  test('a long room history never stops the copy: every other table whole, of the rooms those under way', async () => {
+    const env = backupEnv();
+    const others = [...MONEY, 'admin_log', 'match_trust'].filter((t) => !ROOMS.includes(t));
+    seed(env.DB, 0, 20, others);
+    rooms(env.DB, 0, 12, ['open', 'started', 'done', 'refunded']);
+    await cronAt(env, sunday(0));
+    assert.equal(runRow(env, 1).state, 'ok');
+    const max = needOf(env.DB, [...others, ...ROOMS]) + 4000;
+    rooms(env.DB, 12, 400, ['refunded', 'done']);
+    seed(env.DB, 20, 5, ['ledger']);
+    for (let k = 1; k <= 4; k++) {
+      const got = await backup(env, sunday(k), max);
+      const run = k + 1;
+      assert.equal(got.state, 'partial', `week ${k}`);
+      assert.equal(runRow(env, run).state, 'partial');
+      const m = manifestOf(env, run);
+      assert.deepEqual([m.skipped_size, m.behind], [['challenges', 'entries'], {}]);
+      for (const t of others.filter((x) => kindOf(x) === 'full')) assert.deepEqual(copiedOf(env, run, t), tableRows(env.DB, t), t);
+      for (const t of ['challenges', 'entries']) {
+        assert.equal(m.tables[t].only, 'under way', t);
+        assert.deepEqual(copiedOf(env, run, t), underWayRows(env.DB, t), t);
+        assert.ok(m.tables[t].rows >= 6 && m.tables[t].rows < tableRows(env.DB, t).length, `${t}: ${m.tables[t].rows} rows`);
+      }
+      assert.equal(m.tables.accounts.only, undefined);
+      assert.equal(marksOf(env).ledger, 25);
+    }
+    // the ledger is whole over the runs; what a partial run gives back is what it says it holds
+    const { db } = restored(env, 5);
+    assert.deepEqual(tableRows(db, 'ledger'), tableRows(env.DB, 'ledger'));
+    assert.deepEqual(tableRows(db, 'accounts'), tableRows(env.DB, 'accounts'));
+    assert.deepEqual(tableRows(db, 'challenges'), underWayRows(env.DB, 'challenges'));
+    // with room for them the next run has every room again
+    await cronAt(env, sunday(5));
+    assert.equal(runRow(env, 6).state, 'ok');
+    assert.deepEqual(copiedOf(env, 6, 'entries'), tableRows(env.DB, 'entries'));
+    assert.equal(manifestOf(env, 6).tables.challenges.only, undefined);
+  });
+
+  test('the same at the real limit, through the cron (1000 finished rooms with long rules); the log says what is not whole', async () => {
+    const env = backupEnv();
+    seed(env.DB, 0, 5);
+    for (let i = 10; i < 1010; i++) insertRow(env.DB, 'challenges', { ...rowOf(env.DB, 'challenges', i), tid: `r${i}`, state: 'refunded', rules: '\u0905'.repeat(300) });
+    assert.ok(needOf(env.DB, ['challenges']) > BACKUP_MAX_BYTES);
+    const lines = await cronAt(env, sunday(0));
+    assert.ok(lines.includes('log: wa-backup: run 1 partial: not whole: challenges, entries, match_paid, match_seats'), lines.join('\n'));
+    for (const t of CORE) assert.deepEqual(copiedOf(env, 1, t), tableRows(env.DB, t), t);
+    assert.deepEqual(copiedOf(env, 1, 'challenges'), underWayRows(env.DB, 'challenges'));
+  });
+
+  test('a ledger with more new rows than one run may copy: the oldest that fit, then on from there every night until it is whole; no row twice, none missing', async () => {
+    const env = backupEnv();
+    seed(env.DB, 0, 10);
+    await cronAt(env, sunday(0));
+    seed(env.DB, 10, 700, ['ledger']);
+    const max = needOf(env.DB, ['accounts', 'withdrawals', 'pay_orders']) + 30000;
+    const state = [];
+    for (let night = 0; night < 9; night++) {
+      const got = await backup(env, sunday(1) + night * DAY, max);
+      if (!got.due) break;
+      const m = manifestOf(env, got.run);
+      state.push([got.state, m.behind.ledger ?? 0]);
+      assert.ok(runRow(env, got.run).bytes <= max, `run ${got.run}: ${runRow(env, got.run).bytes} bytes`);
+      assert.equal(m.tables.ledger.from, manifestOf(env, got.run - 1).tables.ledger.to);
+      assert.equal(marksOf(env).ledger, m.tables.ledger.to);
+      assert.equal(m.tables.ledger.to + (m.behind.ledger ?? 0), 710, 'the rows to go are counted');
+      for (const t of ['accounts', 'withdrawals', 'pay_orders']) assert.deepEqual(copiedOf(env, got.run, t), tableRows(env.DB, t), t);
+      // what this run gives back: the ledger up to where it came
+      assert.deepEqual(tableRows(restored(env, got.run).db, 'ledger'), tableRows(env.DB, 'ledger').slice(0, m.tables.ledger.to));
+      seed(env.DB, 1000 + night, 1, ['gifts']);
+    }
+    assert.ok(state.length >= 3, JSON.stringify(state));
+    for (const [s, behind] of state.slice(0, -1)) assert.ok(s === 'partial' && behind > 0, JSON.stringify(state));
+    assert.deepEqual(state.at(-1), ['ok', 0], 'the last night ends it');
+    // and then only on Sundays again
+    assert.equal((await backup(env, sunday(1) + state.length * DAY, max)).due, false);
+    assert.deepEqual(tableRows(restored(env, 1 + state.length).db, 'ledger'), tableRows(env.DB, 'ledger'));
+  });
+
+  test('the ledger leaves a quarter for the small tables; the first copy of a long ledger is cut too; a night that fails is tried again', async () => {
+    const env = backupEnv();
+    seed(env.DB, 0, 10);
+    const small = Object.keys(planOf(rowsOf(env.DB, "SELECT type, name, tbl_name AS tbl, sql FROM sqlite_master")).tables).length;
+    const others = ['gifts', 'gift_backs', 'pay_events', 'config', 'admin_log', 'downloads', 'match_trust', 'match_actions', 'match_breaker', 'player_bans'];
+    assert.equal(small, others.length + CORE.length + ROOMS.length, 'every copied table is in one of the three groups');
+    seed(env.DB, 10, 1500, ['ledger']);
+    const max = needOf(env.DB, ['accounts', 'withdrawals', 'pay_orders', ...ROOMS]) + 4 * needOf(env.DB, others);
+    const first = await backup(env, sunday(0), max);
+    const m = manifestOf(env, 1);
+    assert.deepEqual([first.state, Object.keys(first.behind)], ['partial', ['ledger']]);
+    assert.equal(m.tables.ledger.from, 0);
+    assert.ok(m.tables.ledger.rows > 100 && m.tables.ledger.rows < 1500, `${m.tables.ledger.rows} rows`);
+    for (const t of others) assert.deepEqual(copiedOf(env, 1, t), tableRows(env.DB, t), t);
+    // Monday: the money database does not answer; Tuesday goes on where Sunday ended
+    const DB = env.DB;
+    env.DB = new D1Shim();
+    assert.equal((await backup(env, sunday(0) + DAY, max)).state, 'failed');
+    env.DB = DB;
+    assert.equal((await backup(env, sunday(0) + 2 * DAY, max)).due, true);
+    assert.equal(manifestOf(env, 3).tables.ledger.from, m.tables.ledger.to);
+  });
+
+  test('accounts alone over the limit: it is named, and the payouts, the orders and the ledger are kept all the same', async () => {
     const env = backupEnv();
     seed(env.DB, 0, 20);
-    await cronAt(env, sunday(0));
-    const marks = marksOf(env);
-    seed(env.DB, 20, 20);
-    const got = await backup(env, sunday(1), 1000);
-    assert.equal(got.state, 'too_big');
-    const r = runRow(env, 2);
-    assert.equal(r.state, 'too_big');
-    assert.match(r.error, /^the money tables are [\d,]+ bytes, over BACKUP_MAX_BYTES \(1,000\)$/);
-    assert.deepEqual([r.tables, r.rows, r.bytes], [0, 0, 0]);
-    assert.deepEqual(partsOf(env, 2), []);
-    assert.deepEqual(marksOf(env), marks);
-    assert.deepEqual(manifestOf(env, 2).migrations.length > 0, true, 'the manifest still says what was found');
-  });
-
-  test('"partial": the money tables fit and the rest does not: the money tables kept whole, the others named in skipped_size, their marks not moved', async () => {
-    const env = backupEnv();
-    seed(env.DB, 0, 30);
-    const money = needOf(env.DB, MONEY);
-    const got = await backup(env, sunday(0), money + 40);
+    seed(env.DB, 100, 300, ['accounts']);
+    const got = await backup(env, sunday(0), needOf(env.DB, ['accounts']) - 1);
     assert.equal(got.state, 'partial');
-    const m = manifestOf(env, 1);
-    assert.equal(runRow(env, 1).state, 'partial');
-    for (const t of MONEY) assert.deepEqual(copiedOf(env, 1, t), tableRows(env.DB, t), t);
-    assert.ok(m.skipped_size.length > 0);
-    assert.deepEqual(m.skipped_size.filter((t) => MONEY.includes(t)), []);
-    assert.ok(m.skipped_size.includes('admin_log'));
-    for (const t of m.skipped_size) {
-      assert.equal(m.tables[t], undefined, t);
-      assert.deepEqual(copiedOf(env, 1, t), [], t);
-    }
-    assert.equal(marksOf(env).admin_log, undefined);
-    assert.equal(marksOf(env).ledger, 30);
-    // the next run copies admin_log from its first row
-    await cronAt(env, sunday(1));
-    assert.deepEqual(copiedOf(env, 2, 'admin_log'), tableRows(env.DB, 'admin_log'));
-    assert.equal(manifestOf(env, 2).tables.admin_log.from, 0);
+    assert.deepEqual(manifestOf(env, 1).skipped_size, ['accounts']);
+    for (const t of MONEY.filter((x) => x !== 'accounts')) assert.deepEqual(copiedOf(env, 1, t), tableRows(env.DB, t), t);
   });
 
+  test('a row over ROW_MAX: a table copied whole is left out; one that only grows is copied up to it and stays there', async () => {
+    const env = backupEnv();
+    seed(env.DB, 0, 5);
+    const long = 'x'.repeat(ROW_MAX);
+    insertRow(env.DB, 'config', { ...rowOf(env.DB, 'config', 50), v: long });
+    insertRow(env.DB, 'admin_log', { ...rowOf(env.DB, 'admin_log', 50), detail: long });
+    seed(env.DB, 60, 2, ['admin_log']);
+    for (const run of [1, 2]) {
+      const got = await backup(env, sunday(0) + (run - 1) * DAY, 5 * ROW_MAX);
+      const m = manifestOf(env, run);
+      // (a table that is cut gets every byte that is left: of the rooms only those under way)
+      assert.deepEqual([got.state, m.skipped_size, m.behind], ['partial', ['config', ...ROOMS], { admin_log: 3 }], `run ${run}`);
+      assert.equal(m.tables.admin_log.to, 5);
+      assert.deepEqual(copiedOf(env, run, 'admin_log'), run === 1 ? tableRows(env.DB, 'admin_log').slice(0, 5) : []);
+      assert.deepEqual(copiedOf(env, run, 'accounts'), tableRows(env.DB, 'accounts'));
+    }
+  });
+});
+
+describe('the part size', () => {
   test('one long row sets the step of its table: every part holds at most `step` rows and at most PART_BYTES of rows, however sparse the rowids', async () => {
     const env = backupEnv();
     seed(env.DB, 0, 3, ['accounts']);
-    // 40 rows of restores 1000 rowids apart, one of them 300,000 characters long
+    // 40 rows of config 1000 rowids apart, one of them 300,000 characters long
     for (let k = 0; k < 40; k++) {
-      const row = { rowid: 5000 + 1000 * k, ...rowOf(env.DB, 'restores', 100 + k) };
-      if (k === 17) row.blob = 'A'.repeat(300000);
-      insertRow(env.DB, 'restores', row);
+      const row = { rowid: 5000 + 1000 * k, ...rowOf(env.DB, 'config', 100 + k) };
+      if (k === 17) row.v = 'A'.repeat(300000);
+      insertRow(env.DB, 'config', row);
     }
     const got = await backup(env, sunday(0));
     assert.equal(got.state, 'ok');
-    const longest = env.DB.db.prepare('SELECT max(length(CAST(json_array("dev", "pid", "blob", "at") AS BLOB))) AS l FROM restores').get().l;
+    const longest = Math.max(...tableRows(env.DB, 'config').map((r) => Buffer.byteLength(JSON.stringify(r))));
     const step = stepOf(longest);
     assert.equal(step, 2);
-    const parts = partsOf(env, 1).filter((p) => p.tbl === 'restores');
+    const parts = partsOf(env, 1).filter((p) => p.tbl === 'config');
     assert.equal(parts.length, 20);
     for (const p of parts) {
       assert.ok(p.rows <= step, `part ${p.part}: ${p.rows} rows`);
       assert.ok(JSON.stringify(p.data).length <= PART_BYTES + step + 2, `part ${p.part}`);
     }
-    assert.deepEqual(parts.flatMap((p) => p.data), tableRows(env.DB, 'restores'));
+    assert.deepEqual(parts.flatMap((p) => p.data), tableRows(env.DB, 'config'));
     // its statements: one per part and the last one
-    assert.equal(env.DB.asked.filter((a) => a.sql.includes('json_group_array') && a.sql.includes('FROM "restores"')).length, 21);
+    assert.equal(env.DB.asked.filter((a) => a.sql.includes('json_group_array') && a.sql.includes('FROM "config"')).length, 21);
   });
 
   test('stepOf, rangesOf', () => {
@@ -196,47 +311,121 @@ describe('too big, partial, the part size', () => {
     assert.deepEqual(rangesOf([], { n: 0, hi: null }, 7), [[7, null]]);
     // rows gone between Q3 and Q3b: one range over what Q3 saw
     assert.deepEqual(rangesOf([], { n: 3, hi: 9 }, -10), [[-9, 9], [9, null]]);
+    // a cut table: at most so many ranges, nothing after them
+    assert.deepEqual(rangesOf([5, 105, 1005], { n: 250, hi: 2000 }, 0, 9), [[1, 104], [105, 1004], [1005, 2000]]);
+    assert.deepEqual(rangesOf([5, 105, 1005], { n: 250, hi: 2000 }, 0, 2), [[1, 104], [105, 1004]]);
+    assert.deepEqual(rangesOf([5], { n: 2, hi: 9 }, 0, 0), []);
+    assert.deepEqual(rangesOf([], { n: 0, hi: null }, 7, 3), []);
   });
 
-  test('fitOf: money first; a row over ROW_MAX or too many parts: "too_big" for a money table, skipped for another; a later small table still fits', () => {
+  test('fitOf: who gets the bytes first', () => {
     const t = (name) => ({ name, kind: kindOf(name) });
-    const s = (n, bytes, longest) => ({ n, bytes, longest, step: stepOf(longest) });
-    const tables = [t('accounts'), t('ledger'), t('downloads'), t('match_trust')];
-    const ok = { accounts: s(10, 1000, 100), ledger: s(10, 1000, 100), downloads: s(10, 1000, 100), match_trust: s(1, 10, 10) };
-    assert.deepEqual(fitOf(tables, ok), { copy: tables, skippedSize: [] });
-    assert.deepEqual(fitOf(tables, ok, 1000 + 12 + 1000 + 12 + 10 + 3).skippedSize, ['downloads']);
-    assert.match(fitOf(tables, ok, 1500).tooBig, /^the money tables are 2,024 bytes, over BACKUP_MAX_BYTES \(1,500\)$/);
-    assert.match(fitOf(tables, { ...ok, ledger: s(1, ROW_MAX + 1, ROW_MAX + 1) }).tooBig, /^a row of ledger is [\d,]+ bytes as JSON, over ROW_MAX/);
-    assert.deepEqual(fitOf(tables, { ...ok, downloads: s(1, ROW_MAX + 1, ROW_MAX + 1) }).skippedSize, ['downloads']);
-    // parts: a step of 1 and more rows than PARTS_MAX
+    const s = (n, bytes, longest = 100) => ({ n, bytes, longest, step: stepOf(longest) });
+    const need = (x) => x.bytes + x.n + 2;
+    const tables = ['accounts', 'withdrawals', 'pay_orders', 'ledger', 'gifts', 'challenges', 'entries', 'downloads', 'match_trust'].map(t);
+    const sizes = {
+      accounts: s(10, 1000), withdrawals: s(1, 100), pay_orders: s(2, 200), ledger: s(100, 9000), gifts: s(5, 500),
+      challenges: s(20, 4000), entries: s(40, 6000), downloads: s(10, 1000), match_trust: s(1, 10),
+    };
+    const way = { challenges: s(2, 400), entries: s(4, 600) };
+    const how = (max, over = {}, w = way) => {
+      const got = fitOf(tables, { ...sizes, ...over }, w, max);
+      return {
+        left: got.skippedSize,
+        cut: Object.fromEntries(got.copy.filter((x) => x.cut).map((x) => [x.name, x.cut])),
+        where: got.copy.filter((x) => x.where).map((x) => x.name),
+        copied: got.copy.map((x) => x.name),
+      };
+    };
+    const total = Object.values(sizes).reduce((a, x) => a + need(x), 0);
+    const all = tables.map((x) => x.name);
+    assert.deepEqual(fitOf(tables, sizes, way, total), { copy: tables, skippedSize: [] });
+    // one byte short: the finished rooms go, never one of the others
+    assert.deepEqual(how(total - 1), { left: ['challenges', 'entries'], cut: {}, where: ['challenges', 'entries'], copied: all });
+    // a room table with only rooms under way loses nothing by it, so it is not named
+    assert.deepEqual(how(total - 1, { challenges: s(2, 400) }).left, []);
+    assert.deepEqual(how(need(s(10, 1000)) + need(s(1, 100)) + need(s(2, 200)) + need(s(2, 400)) + need(s(4, 600)) + 9000, { challenges: s(2, 400), entries: s(40, 60000) }).where, ['entries']);
+    // the ledger is cut before the money before it is touched; it leaves the small tables their share
+    const core = need(sizes.accounts) + need(sizes.withdrawals) + need(sizes.pay_orders) + need(way.challenges) + need(way.entries);
+    const small = need(sizes.gifts) + need(sizes.downloads) + need(sizes.match_trust);
+    assert.deepEqual(how(core + 8000), {
+      left: ['challenges', 'entries'], cut: { ledger: { bytes: 8000 - small, parts: PARTS_MAX - 6 - 4 - 6 } }, where: ['challenges', 'entries'], copied: all,
+    });
+    // (more than a quarter is not kept for them: downloads does not fit, gifts, which only grows, is cut)
+    assert.deepEqual(how(core + 2000), {
+      left: ['challenges', 'entries', 'downloads'], cut: { ledger: { bytes: 1500, parts: PARTS_MAX - 6 - 4 - 6 }, gifts: { bytes: 500 - need(sizes.match_trust), parts: 4 } },
+      where: ['challenges', 'entries'], copied: all.filter((x) => x !== 'downloads'),
+    });
+    // the money tables first, a smaller one after a bigger one that does not fit; the rooms under way before the ledger
+    assert.deepEqual(how(core - 1).where, []);
+    assert.deepEqual(how(core - 1).left, ['challenges', 'entries', 'downloads']);
+    assert.deepEqual(how(1000).left.slice(0, 1), ['accounts']);
+    assert.ok(how(1000).copied.includes('withdrawals') && how(1000).copied.includes('pay_orders'));
+    // a row over ROW_MAX, and more parts than one run may ask for
+    const big = 100 * ROW_MAX;
+    assert.deepEqual(how(big, { downloads: s(1, ROW_MAX + 1, ROW_MAX + 1) }).left, ['downloads']);
+    assert.deepEqual(how(big, { accounts: s(1, ROW_MAX + 1, ROW_MAX + 1) }).left, ['accounts']);
+    assert.deepEqual(how(big, { entries: s(41, ROW_MAX + 1, ROW_MAX + 1) }).left, ['challenges', 'entries']);
+    assert.deepEqual(Object.keys(how(big, { ledger: s(2, ROW_MAX + 9, ROW_MAX + 1) }).cut), ['ledger']);
     const many = s(PARTS_MAX, PARTS_MAX * 100, PART_BYTES);
-    assert.match(fitOf(tables, { ...ok, accounts: many }).tooBig, /^the money tables need [\d,]+ parts, over PARTS_MAX \(250\)$/);
-    assert.deepEqual(fitOf(tables, { ...ok, downloads: many }), { copy: [tables[0], tables[1], tables[3]], skippedSize: ['downloads'] });
+    assert.deepEqual(how(big, { downloads: many }).left, ['downloads']);
+    assert.deepEqual(how(big, { ledger: many }).cut.ledger.parts, PARTS_MAX - 6 - 4 - 6);
     assert.equal(BACKUP_MAX_BYTES, 1000000);
+    assert.deepEqual(CORE, ['accounts', 'withdrawals', 'pay_orders', 'ledger']);
   });
 });
 
 test('README.txt SIZE lists the constants as they are', () => {
   const readme = readFileSync(new URL('../README.txt', import.meta.url), 'utf8');
-  const sizes = { BACKUP_MAX_BYTES, PART_BYTES, ROW_MAX, STEP_MAX, PARTS_MAX, KEEP_GOOD, KEEP_BAD_DAYS };
+  const sizes = { BACKUP_MAX_BYTES, PART_BYTES, ROW_MAX, STEP_MAX, PARTS_MAX, KEEP_DAYS, KEEP_BAD_DAYS };
   for (const [k, v] of Object.entries(sizes)) assert.match(readme, new RegExp(`^ {4}${k} +${v} {2}`, 'm'), k);
 });
 
 describe('what is kept', () => {
-  test(`the FULL parts of the newest ${KEEP_GOOD} good runs are kept; the ${KEEP_GOOD + 1}th removes the oldest's FULL parts only (its APPEND parts and every run row stay)`, async () => {
+  const fullOf = (env, run, t = null) =>
+    rowsOf(env.BACKUP, `SELECT count(*) AS n FROM backup_parts WHERE run = ? AND kind = 'full'${t ? ` AND tbl = '${t}'` : ''}`, run)[0].n;
+
+  test(`a run keeps its FULL parts ${KEEP_DAYS} days, however many runs come after it; its APPEND parts and every run row stay`, async () => {
     const env = backupEnv();
     seed(env.DB, 0, 5);
-    const fullParts = (run) => rowsOf(env.BACKUP, "SELECT count(*) AS n FROM backup_parts WHERE run = ? AND kind = 'full'", run)[0].n;
-    for (let k = 0; k < KEEP_GOOD + 1; k++) {
+    const weeks = KEEP_DAYS / 7;
+    for (let k = 0; k <= weeks; k++) {
       seed(env.DB, 5 + k, 1, ['ledger']);
       await cronAt(env, sunday(k));
-      if (k === KEEP_GOOD - 1) assert.ok(fullParts(1) > 0, 'run 1 after 8 runs');
+      if (k === weeks - 1) assert.ok(fullOf(env, 1) > 0, `run 1 after ${weeks} runs`);
     }
-    assert.deepEqual(rowsOf(env.BACKUP, 'SELECT run, state FROM backup_runs').map((r) => r.state), Array(KEEP_GOOD + 1).fill('ok'));
-    assert.equal(fullParts(1), 0);
-    for (let run = 2; run <= KEEP_GOOD + 1; run++) assert.ok(fullParts(run) > 0, `run ${run}`);
+    assert.deepEqual(rowsOf(env.BACKUP, 'SELECT run, state FROM backup_runs').map((r) => r.state), Array(weeks + 1).fill('ok'));
+    assert.equal(fullOf(env, 1), 0);
+    for (let run = 2; run <= weeks + 1; run++) assert.ok(fullOf(env, run) > 0, `run ${run}`);
     assert.deepEqual(copiedOf(env, 1, 'ledger').length, 6);
-    for (const t of APPEND) assert.deepEqual(Array.from({ length: KEEP_GOOD + 1 }, (_, i) => copiedOf(env, i + 1, t)).flat(), tableRows(env.DB, t), t);
+    for (const t of APPEND) assert.deepEqual(Array.from({ length: weeks + 1 }, (_, i) => copiedOf(env, i + 1, t)).flat(), tableRows(env.DB, t), t);
+  });
+
+  test('a table\'s newest whole copy is kept for as long as no newer run has it whole (the rooms under way alone do not count); a failed run prunes too', async () => {
+    const env = backupEnv();
+    seed(env.DB, 0, 5, ['accounts', 'ledger', 'config']);
+    rooms(env.DB, 0, 8, ['open', 'done']);
+    await cronAt(env, sunday(0));
+    const max = needOf(env.DB, [...MONEY, 'downloads']) + 200;
+    rooms(env.DB, 8, 100, ['done']);
+    const weeks = KEEP_DAYS / 7;
+    for (let k = 1; k <= weeks + 2; k++) await backup(env, sunday(k), max);
+    assert.deepEqual(manifestOf(env, 2).skipped_size, ['challenges', 'entries']);
+    // runs 1..3 are 8 weeks old: only the rooms of run 1, the last whole ones, are left of them
+    for (const run of [1, 2, 3]) assert.equal(fullOf(env, run, 'accounts'), 0, `run ${run}`);
+    assert.deepEqual([1, 2, 3].map((run) => fullOf(env, run, 'challenges') + fullOf(env, run, 'entries')), [2, 2, 2]);
+    assert.ok(fullOf(env, 4, 'accounts') > 0);
+    // all rooms again in one run: the old ones go 8 weeks after it
+    await cronAt(env, sunday(weeks + 3));
+    assert.equal(manifestOf(env, weeks + 4).tables.challenges.only, undefined);
+    assert.deepEqual([1, 2, 3, 4].map((run) => fullOf(env, run)), [0, 0, 0, 0]);
+    assert.ok(fullOf(env, 5, 'challenges') > 0);
+    // a run that fails prunes too
+    const { DB } = env;
+    env.DB = new D1Shim();
+    assert.equal((await backup(env, sunday(weeks + 4))).state, 'failed');
+    assert.equal(fullOf(env, 5), 0);
+    env.DB = DB;
   });
 
   test('runs that failed, were too big or were killed go after 30 days; good runs stay; the pruning also runs when a run fails', async () => {
@@ -306,7 +495,7 @@ describe('the run row', () => {
     };
     const got = await backup(env, sunday(0));
     const r = runRow(env, 1);
-    assert.deepEqual([r.state, r.tables, r.rows, r.bytes], ['ok', 19, 190, got.bytes]);
+    assert.deepEqual([r.state, r.tables, r.rows, r.bytes], ['ok', 18, 180, got.bytes]);
     assert.ok(Number.isInteger(r.took_ms) && r.took_ms >= 0);
     // the size after the batch that wrote the parts (Q5; Q0 was the first)
     assert.equal(sizes.length, 2);

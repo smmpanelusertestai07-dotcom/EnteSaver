@@ -74,9 +74,10 @@ async function other(name, db, read) {
 export const BACKUP_LATE = 8 * DAY; // HOME turns red when the last good copy is older
 
 // wa-backup's weekly copies of this database (its own database wolf-arena-backup, the binding
-// BACKUP; ../../backup/README.txt), only SELECTs: {last: the newest good run ('ok', or 'partial':
-// some tables left out for size, skipped_size) {run, at, state, tables, rows, bytes, took_ms,
-// size, skipped_size} or null, newest: the newest run of any state {run, at, state, error} or null,
+// BACKUP; ../../backup/README.txt), only SELECTs: {last: the newest good run ('ok', or 'partial': not
+// everything fitted) {run, at, state, tables, rows, bytes, took_ms, size, skipped_size: the tables
+// left out, only: those of them whose rooms under way are in it all the same, behind: {table: rows
+// still to copy}} or null, newest: the newest run of any state {run, at, state, error} or null,
 // db_size: the backup database's bytes after its newest measured run, late: no good copy in
 // BACKUP_LATE}.
 function backupOf(env, now) {
@@ -89,17 +90,19 @@ function backupOf(env, now) {
     ]);
     const g = good.results[0];
     const n = newest.results[0];
-    let skipped = [];
-    if (g) {
-      try {
-        const m = JSON.parse(g.manifest);
-        if (Array.isArray(m.skipped_size)) skipped = m.skipped_size.filter((t) => typeof t === 'string');
-      } catch {
-        skipped = [];
-      }
+    let m = {};
+    try {
+      m = JSON.parse(g ? g.manifest : '{}') ?? {};
+    } catch {
+      m = {};
     }
+    const skipped = (Array.isArray(m.skipped_size) ? m.skipped_size : []).filter((t) => typeof t === 'string');
+    const last = g && {
+      run: g.run, at: g.started, state: g.state, tables: g.tables, rows: g.rows, bytes: g.bytes, took_ms: g.took_ms, size: g.size,
+      skipped_size: skipped, only: skipped.filter((t) => m.tables?.[t]?.only), behind: m.behind ?? {},
+    };
     return {
-      last: g ? { run: g.run, at: g.started, state: g.state, tables: g.tables, rows: g.rows, bytes: g.bytes, took_ms: g.took_ms, size: g.size, skipped_size: skipped } : null,
+      last: last ?? null,
       newest: n ? { run: n.run, at: n.started, state: n.state, error: n.error } : null,
       db_size: size.results[0] ? size.results[0].size : 0,
       late: !g || now - g.started > BACKUP_LATE,

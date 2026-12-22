@@ -1317,22 +1317,40 @@
     return `${Math.max(1, Math.round(b / 1e3))} KB`;
   }
 
-  // the red and amber lines over HOME: the newest run failed, no good copy for more than 8 days, the
-  // newest good copy left tables out for size
+  // the tables of a copy in the owner's words (any other: its own name)
+  const COPY_WORDS = { accounts: 'PLAYERS', withdrawals: 'WITHDRAWALS', pay_orders: 'COIN ORDERS', ledger: 'THE COIN LOG', admin_log: 'THE AUDIT LOG' };
+  const COPY_COINS = ['accounts', 'withdrawals', 'pay_orders']; // (without them a copy gives no coins back)
+  const COPY_ROOMS = ['challenges', 'entries', 'match_paid', 'match_seats'];
+
+  // the red lines over HOME: the newest run failed or was cut off, no good copy for more than 8 days,
+  // the newest good copy does not hold everything (../../backup/README.txt SIZE)
   function backupBanners(bk) {
     if (!bk || bk.err) return [];
-    const banner = (cls, ico, title, text) => h(`div.banner.${cls}`, null, icon(ico), h('div.banner-body', null, h('b', { text: title }), h('p', { text })));
     const out = [];
+    const red = (ico, title, text) => out.push(h('div.banner.banner-bad', null, icon(ico), h('div.banner-body', null, h('b', { text: title }), h('p', { text }))));
     const n = bk.newest;
-    if (n && (n.state === 'failed' || n.state === 'too_big')) {
-      out.push(banner('banner-bad', 'alert', `BACKUP FAILED: ${n.error || n.state}`, `The copy of ${when(n.at)} (run ${n.run}). The next night tries again.`));
+    const cut = n && n.state === 'started' && Date.now() - n.at > 3600000; // (an hour: a run takes seconds)
+    if (cut || (n && (n.state === 'failed' || n.state === 'too_big'))) {
+      red('alert', `BACKUP FAILED: ${cut ? 'THE RUN WAS CUT OFF' : n.error || n.state}`, `The copy of ${when(n.at)} (run ${n.run}). The next night tries again.`);
     }
+    const l = bk.last;
     if (bk.late) {
-      const title = bk.last ? `BACKUP LATE: THE LAST GOOD COPY IS ${plural(Math.floor((Date.now() - bk.last.at) / DAY_MS), 'DAY', 'DAYS')} OLD` : 'BACKUP LATE: NO GOOD COPY YET';
-      out.push(banner('banner-bad', 'clock', title, 'wa-backup copies the money database every Sunday, 2:53 AM India time.'));
+      const title = l ? `BACKUP LATE: THE LAST GOOD COPY IS ${plural(Math.floor((Date.now() - l.at) / DAY_MS), 'DAY', 'DAYS')} OLD` : 'BACKUP LATE: NO GOOD COPY YET';
+      red('clock', title, 'wa-backup copies the money database every Sunday, 2:53 AM India time.');
     }
-    if (bk.last && bk.last.state === 'partial') {
-      out.push(banner('banner-warm', 'info', `BACKUP PARTIAL: ${bk.last.skipped_size.join(', ') || '-'}`, 'Left out of the last copy for size. Every money table was copied.'));
+    if (!l) return out;
+    const nameOf = (t) => (COPY_ROOMS.includes(t) ? (l.only.includes(t) ? 'FINISHED ROOMS' : 'ROOMS') : COPY_WORDS[t] || t);
+    if (l.skipped_size.length) {
+      red(
+        'alert',
+        `BACKUP NOT WHOLE: ${[...new Set(l.skipped_size.map(nameOf))].join(', ')} LEFT OUT`,
+        l.skipped_size.some((t) => COPY_COINS.includes(t))
+          ? 'They did not fit into the last copy. Without them a copy cannot give the coins back: the backup needs a higher limit now (backup/README.txt, SIZE).'
+          : 'They did not fit into the last copy. The players, their coins, the withdrawals and the coin orders are in it.',
+      );
+    }
+    for (const [t, rows] of Object.entries(l.behind)) {
+      red('clock', `BACKUP NOT WHOLE: ${plural(rows, 'ROW', 'ROWS')} OF ${nameOf(t)} TO GO`, 'Too many for one night. The next nights copy the rest.');
     }
     return out;
   }

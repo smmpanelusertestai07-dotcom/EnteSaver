@@ -9,7 +9,8 @@ workers_dev = false
 preview_urls = false
 
 # 21:23 UTC = 02:53 IST, quiet hours and off the busy :00 (cron times are UTC). It runs every night and
-# copies on Sundays (IST), or when the last good copy is 7 or more days old (src/snapshot.js).
+# copies on Sundays (IST), when the last good copy is 7 or more days old, and while a table that only
+# grows is not copied to its end (src/snapshot.js).
 [triggers]
 crons = ["23 21 * * *"]
 

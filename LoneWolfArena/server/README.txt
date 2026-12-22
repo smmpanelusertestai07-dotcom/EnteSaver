@@ -565,8 +565,8 @@ notes, OFF by default; deployed only on the owner's go)
 ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
   at a glance, BONUS TO ALL, LAST BACKUP and NEW CRASHES: red when the last good copy is more than 8
-  days old or the newest run failed), WITHDRAWALS (PAID / REJECT; the gifts a player got and its
-  paid-room wins), PLAYERS (every player; ADD / MINUS coins, BLOCK, UNBLOCK, DELETE, GIFT SWITCHES,
+  days old, the newest run failed or was cut off, or the last copy does not hold everything, with
+  what is missing), WITHDRAWALS (PAID / REJECT; the gifts a player got and its paid-room wins), PLAYERS (every player; ADD / MINUS coins, BLOCK, UNBLOCK, DELETE, GIFT SWITCHES,
   its GIFTS card), TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE REFUND),
   GIFTS (the coins players sent each other, TOP, REVERSE), SETTINGS (the runtime settings, no game
   update: the server obeys within about 30 s, every phone with a game that reads them within about 5
@@ -1061,7 +1061,7 @@ LIMITS TO KEEP IN MIND (free plan)
     writes a build's parts and the manifest: 5 for an 80 MB APK, and deletes the parts of the build
     that drops out).
   - wa-diag: a crash report is 1 request and 2 D1 queries (at most 15 rows written), under its own
-    daily caps (diag/README.txt CAPS); wa-backup: one cron a night (a backup run is 8 queries, the
+    daily caps (diag/README.txt CAPS); wa-backup: one cron a night (a backup run is 8 or 9 queries, the
     crash prune 1), its bytes bounded by the cron's CPU time (backup/README.txt SIZE).
 
 MONEY SAFETY (how it is built)

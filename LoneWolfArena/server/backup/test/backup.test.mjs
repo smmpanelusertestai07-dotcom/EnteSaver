@@ -104,6 +104,26 @@ describe('when a run starts', () => {
     }
   });
 
+  test('while the newest good run is behind (a growing table not copied to its end): every night, also after a night that failed; "partial" alone is no reason', async () => {
+    const cases = [
+      // [the runs before: day, state, the manifest's behind; runs on 17 Dec (a Thursday)?]
+      [[['2026-12-16', 'partial', { ledger: 120 }]], true],
+      [[['2026-12-15', 'partial', { ledger: 120 }], ['2026-12-16', 'failed', {}]], true],
+      [[['2026-12-15', 'partial', { ledger: 120 }], ['2026-12-16', 'started', null]], true],
+      [[['2026-12-15', 'partial', { ledger: 120 }], ['2026-12-16', 'ok', {}]], false],
+      [[['2026-12-16', 'partial', {}]], false], // (the finished rooms left out: every Sunday)
+      [[['2026-12-16', 'ok', null]], false], // (a run of the first version: its manifest has no `behind`)
+      [[['2026-12-17', 'partial', { ledger: 120 }]], false], // (one run a day)
+    ];
+    for (const [before, want] of cases) {
+      const env = { BACKUP: backupDb() };
+      for (const [day, state, behind] of before) {
+        env.BACKUP.db.prepare('INSERT INTO backup_runs (day, started, state, manifest) VALUES (?, 0, ?, ?)').run(day, state, JSON.stringify(behind ? { behind } : {}));
+      }
+      assert.equal((await startOf(env.BACKUP, cronTime(2026, 12, 16))) !== null, want, JSON.stringify(before));
+    }
+  });
+
   test('a run killed while "started" (Sunday) is tried again the next night', async () => {
     const env = { BACKUP: backupDb() };
     pastRun(env, '2026-12-13', 'ok');
