@@ -3,7 +3,8 @@
 // tests). Every message the room sends is decoded on arrival, so each one is also checked
 // against the codec.
 import { MatchRoom } from '../src/core/room.js';
-import { encodeClient, decodeServer, C as CT, S, KICK, MODE, q } from '../src/core/codec.js';
+import { encodeClient, decodeServer, C as CT, S, BTN, KICK, MODE, q } from '../src/core/codec.js';
+import { PITCH_MIN, PITCH_MAX, poseAt } from '../src/core/combat.js';
 import { NUMBERS_V } from '../src/core/gen/weapons.js';
 
 export const TICK_MS = 1000 / 60;
@@ -231,6 +232,62 @@ export function join(room, n, opts) {
     phones.push(ph);
   }
   return phones;
+}
+
+/**
+ * A phone's inputs as a player would make them. Knocked, it waits for a teammate; next to a knocked
+ * teammate it holds REVIVE, still; else it fights the nearest enemy where its screen shows it (two
+ * snapshots back, as the phone draws the others: the room's rewind puts the enemy there too),
+ * closing in from afar, sideways at mid range, backing off up close, shooting, now and then aiming,
+ * jumping, crouching, throwing, putting up a wall, healing, taking the side arm. The stick is never
+ * longer than 1 and the pitch never past its limits (as the game makes them).
+ */
+export function brawler(room, rng) {
+  const seen = { x: 0, y: 0, z: 0, yaw: 0, stance: 0 };
+  return (ph, seq) => {
+    const m = room.match, me = m.fighters[ph.welcome.you];
+    if (!me.alive || me.knocked) return {};
+    const b = me.m.body;
+    const toward = (x, z) => Math.atan2(-(x - b.x), -(z - b.z));
+    let mate = null, md = 20;
+    for (const o of m.fighters) {
+      if (!o || o === me || o.team !== me.team || !o.knocked || (o.revivedBy >= 0 && o.revivedBy !== me.slot)) continue;
+      const d = Math.hypot(o.m.body.x - b.x, o.m.body.z - b.z);
+      if (d < md) { md = d; mate = o; }
+    }
+    if (mate) {
+      const yaw = toward(mate.m.body.x, mate.m.body.z);
+      // near enough from any side of the lying body (solid: its legs keep a reviver up to 1.57 m
+      // off its feet), well within REVIVE_RANGE (2 m), as bot.gd's REVIVE_RANGE - 0.4
+      return md > 1.6 ? { my: 1, yaw } : { yaw, buttons: BTN.REVIVE };
+    }
+    const view = room.tick - 2 * ph.welcome.snapEvery;
+    let best = null, bd = Infinity;
+    for (const o of m.fighters) {
+      if (!o || o.team === me.team || !o.alive) continue;
+      const d = Math.hypot(o.m.body.x - b.x, o.m.body.z - b.z);
+      if (d < bd) { bd = d; best = o; }
+    }
+    const a = rng.range(-0.5, 0.5);
+    const v = { mx: Math.sin(a), my: Math.cos(a), buttons: 0, hand: 0, stance: 0 };
+    if (bd < 6) v.my = -v.my;                                      // too close: back off
+    else if (bd < 14) { v.mx = seq % 240 < 120 ? Math.cos(a) : -Math.cos(a); v.my = Math.sin(a); }   // sideways
+    if (best) {
+      const p = poseAt(best, view, seen);
+      const dy = p.y + 1.2 - (b.y + 1.55);
+      v.yaw = toward(p.x, p.z) + rng.range(-0.03, 0.03);
+      v.pitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, Math.atan2(dy, Math.hypot(p.x - b.x, p.z - b.z)) + rng.range(-0.02, 0.02)));
+      if (rng.next() < 0.8) v.buttons |= BTN.FIRE;
+    }
+    if (rng.next() < 0.2) v.buttons |= BTN.ADS;
+    if (rng.next() < 0.01) v.buttons |= BTN.JUMP;
+    if (rng.next() < 0.004) v.buttons |= BTN.THROW;
+    if (rng.next() < 0.003) v.buttons |= BTN.WALL;
+    if (rng.next() < 0.002) v.buttons |= BTN.HEAL;
+    if (seq % 400 > 380) v.stance = 1;
+    if (seq % 900 > 880) v.hand = 2;
+    return v;
+  };
 }
 
 export { NUMBERS_V };
