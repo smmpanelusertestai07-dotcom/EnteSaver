@@ -28,6 +28,9 @@ Where this port differs, and why:
     session, its REMATCH goes off with no line, and nothing tells the other phone but its challenge not being answered.
   LOBBY              the results leave the rematch before the way to the lobby begins (Unity loads the scene a moment later): no
     challenge goes out behind a player who asked and left. Godot's results left the tree before the session ended.
+    One who took the other's challenge and leaves before its match is there gives it back (Cloud.RefuseChallengeCode): the other
+    reads COULD NOT REACH <NAME> and nobody's lobby is pulled into a match he left. Godot's session came within a second; a room on
+    the match server takes a few.
   THE MATCH CARD     PLAY AGAIN on the match server is a new search (Godot's was the same match again), so its card names nobody:
     VS PLAYER, not the player of the match before (team_match's "vs" goes); a rematch's card names the opponent. The old match's
     room is left first, then the card is up for its time, then the match scene.

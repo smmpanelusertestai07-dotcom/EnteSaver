@@ -533,7 +533,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>_exit_tree: leaving (LOBBY, back) declines the old opponent's challenge waiting here, calls off the fresh challenge or
-        /// team invite this screen sent and nobody took yet, and Cloud no longer takes a team invite for this screen.</summary>
+        /// team invite this screen sent and nobody took yet, and Cloud no longer takes a team invite for this screen. Unity only: a
+        /// challenge taken here whose match is not there yet is given back (the match server's room takes longer than Godot's session
+        /// did): the one who sent it hears it at once, and this player's lobby is not pulled into a match he left.</summary>
         void LeaveRematch()
         {
             if (rematchOver) return;
@@ -556,6 +558,7 @@ namespace WolfArena.UI
             if (loading) return;
             if (cl.HasInvite() && GV.Str(cl.InviteFrom().Get("id", "")) == peerId) cl.Answer(false);
             if (starting && !cl.InSession && cl.WaitingForId() == peerId && peerId != "") cl.CancelInvite();
+            if (starting && serverMatch != null) cl.RefuseChallengeCode();     // (nothing unless a challenge taken here waits for its room)
         }
 
         // [sp-e2e] TakeServerRematch took PLAY AGAIN: StartMatch, never the lobby's pairing of a match over a session

@@ -486,6 +486,46 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void TheOneWhoTookTheChallengeGoesToTheLobbyBeforeItsRoomIsThere_HeIsLeftAlone_AndTheChallengerReadsIt()
+        {
+            Challenged();                              // (B took it: A's room ticket is out, no code yet)
+            b.Use();
+            b.Screen.LobbyButton.EmitPressed();
+            Assert.That(b.Lobbies, Is.EqualTo(1));
+            InTheLobby(b);
+            RoomWait(deskA, "LEADA", "JOINB", false);  // (the room is there a moment later: its code would come now)
+            Until(() => !a.Screen.Starting, "A hears that he left");
+            Assert.That(a.Status, Is.EqualTo("COULD NOT REACH JOINB"));
+            Assert.That(a.Button.Disabled, Is.False);
+            Run(4.0);
+            Assert.That(deskA.Leaves, Is.EqualTo(1), "{leave: true}: no seat waits for A");
+            Assert.That(deskB.Asks, Is.Empty, "B's lobby is not pulled into the match he left");
+            Assert.That(a.Starts + b.Starts, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheOneWhoTookTheChallengeGoesToTheLobbyAsHeAsksForHisPlace_HisTicketStops_AndTheChallengerReadsIt()
+        {
+            Challenged();
+            RoomWait(deskA, "LEADA", "JOINB", false);
+            Until(() => deskB.Open > 0, "B's results ask with the code");
+            b.Use();
+            b.Screen.LobbyButton.EmitPressed();
+            Frame();
+            Assert.That(deskB.Leaves, Is.EqualTo(1), "{leave: true}: his place is free again");
+            InTheLobby(b);
+            Until(() => !a.Screen.Starting, "nobody comes", 60.0, 0.1, () =>
+            {
+                if (deskA.Open > 0 && a.Screen.Starting)
+                    RoomWait(deskA, "LEADA", "JOINB", false);
+            });
+            Assert.That(a.Status, Is.EqualTo("COULD NOT REACH JOINB"));
+            Assert.That(a.Button.Disabled, Is.False);
+            Assert.That(deskB.Searches, Is.EqualTo(1), "B's lobby does not ask with the code again");
+            Assert.That(a.Starts + b.Starts, Is.EqualTo(0));
+        }
+
+        [Test]
         public void TheOtherPhoneNeverComesToTheRoom_TheChallengerReadsIt()
         {
             Challenged();
