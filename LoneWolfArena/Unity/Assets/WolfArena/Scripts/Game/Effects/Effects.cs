@@ -692,14 +692,19 @@ namespace WolfArena.Game
 
         /// hit_spark(): red sparks off a body, yellow off a head; when the player shot (ctx is the Player) also its hit
         /// splash.
-        public static void HitSpark(Component ctx, Vector3 pos, Vector3 normal, bool headshot)
+        public static void HitSpark(Component ctx, Vector3 pos, Vector3 normal, bool headshot) =>
+            HitSpark(ctx, pos, normal, headshot, ctx is Player);
+
+        /// hit_spark() where the player is no Player node (the online match: OnlineArenaView): `byPlayer` says whose hit it
+        /// is, as Godot's `ctx is Player` does (its online player is one).
+        public static void HitSpark(Component ctx, Vector3 pos, Vector3 normal, bool headshot, bool byPlayer)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
             Color c = !headshot ? new Color(1.0f, 0.25f, 0.2f, 1f) : new Color(1.0f, 0.9f, 0.3f, 1f);
             Burst(parent, pos, normal, c, headshot ? 10 : 6, 3.5f, 0.03f, 0.25);
-            if (ctx is Player)
+            if (byPlayer)
                 HitSplash(ctx, pos, headshot);
         }
 

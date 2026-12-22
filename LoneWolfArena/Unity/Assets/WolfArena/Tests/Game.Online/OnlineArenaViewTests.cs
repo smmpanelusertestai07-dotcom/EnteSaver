@@ -760,6 +760,73 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(audio.Calls, Has.Member("PlayAt punch_hit -4"), "and the hit on a fighter");
         }
 
+        static EffectsRunner Drawn()
+        {
+            EffectsRunner[] all = UnityEngine.Object.FindObjectsByType<EffectsRunner>(FindObjectsSortMode.None);
+            return all.Length > 0 ? all[0] : null;
+        }
+
+        static int Splashes(EffectsRunner r)
+        {
+            int n = 0;
+            foreach (GameObject s in r.SplashSprites)
+                n += s != null && s.activeSelf ? 1 : 0;
+            return n;
+        }
+
+        [Test]
+        public void TheOwnHitSplashesRedAndAHeadshotSparksYellow()
+        {
+            double share = Effects.ParticleShare;
+            Effects.ParticleShare = 1.0;                // (hit_spark's own counts: 6 off a body, 10 off a head)
+            try
+            {
+                Duo();
+                ToRoundOnesFight();
+                var at = new MatchShot { Shooter = 0, Weapon = 0, X = 0, Y = 1.2, Z = -10, What = ShotWhat.Fighter, Mine = true };
+
+                // as the room sends them: your HIT, then your SHOT, both of one tick
+                arena.TellHit(new MatchHit { Tick = 700, Victim = 2, Zone = HitZone.Body, Damage = 30 });
+                at.Tick = 700;
+                arena.TellShot(at);
+                EffectsRunner r = Drawn();
+                Assert.That(r, Is.Not.Null);
+                Assert.That(r.Bursts.Count, Is.EqualTo(1));
+                Assert.That(r.Bursts[0].Amount, Is.EqualTo(6), "off a body: hit_spark's 6 red sparks");
+                Assert.That(Splashes(r), Is.EqualTo(1), "and the player's red splash where the bullet landed");
+
+                arena.TellHit(new MatchHit { Tick = 706, Victim = 2, Zone = HitZone.Head, Damage = 90 });
+                at.Tick = 706;
+                at.Y = 1.6;
+                arena.TellShot(at);
+                Assert.That(r.Bursts.Count, Is.EqualTo(2));
+                Assert.That(r.Bursts[1].Amount, Is.EqualTo(10), "off a head: 10 yellow sparks");
+                Assert.That(Splashes(r), Is.EqualTo(2));
+
+                at.Tick = 712;                          // a teammate, or one nothing can hurt now: no HIT
+                arena.TellShot(at);
+                Assert.That(r.Bursts[2].Amount, Is.EqualTo(6), "the head's hit was the shot before");
+                Assert.That(Splashes(r), Is.EqualTo(3));
+
+                // the fists on a head
+                arena.TellHit(new MatchHit { Tick = 720, Victim = 2, Zone = HitZone.Head, Damage = 40 });
+                at.Tick = 720;
+                at.Weapon = OnlineGuns.FistsIndex;
+                at.Z = -1;
+                arena.TellShot(at);
+                Assert.That(r.Bursts[3].Amount, Is.EqualTo(10), "_melee: the head's too");
+                Assert.That(Splashes(r), Is.EqualTo(4));
+
+                // another's hit on somebody, and your own shot into the map: no splash
+                arena.TellShot(new MatchShot { Tick = 730, Shooter = 0, Weapon = 0, X = 0, Y = 1, Z = -20, What = ShotWhat.Map, Mine = true });
+                Assert.That(Splashes(r), Is.EqualTo(4));
+            }
+            finally
+            {
+                Effects.ParticleShare = share;
+            }
+        }
+
         // ------------------------------------------------------------------ the mode, a frame
 
         [Test]

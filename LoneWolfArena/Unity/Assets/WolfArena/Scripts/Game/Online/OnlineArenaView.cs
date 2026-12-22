@@ -58,9 +58,10 @@
 //   SHOT     another's: remote_fighter.gd remote_shot (its model's kick, the tracer from the muzzle to where the room's
 //            bullet stopped, the impact and its sound on the map or a wall, the whiz past the player's head, the muzzle
 //            flash, the shot's sound there at 2 dB heard to 120 m, on_gunshot's reveal and shot mark for an enemy);
-//            yours: fighter.gd perform_shot's drawing (the tracer, the spark on a fighter, the shield's hit on a wall,
-//            the impact on the map, the flash, the sound at -1 dB) and MatchControls.OwnShot (the recoil kept, the
-//            HUD's noise clock); the fists: _melee's swish and hit
+//            yours: fighter.gd perform_shot's drawing (the tracer, the spark on a fighter with the player's red splash,
+//            a head's in yellow (its HITs come just before it), the shield's hit on a wall, the impact on the map, the
+//            flash, the sound at -1 dB) and MatchControls.OwnShot (the recoil kept, the HUD's noise clock); the fists:
+//            _melee's spark, swish and hit
 //   HIT      yours: hit_landed for the hit marker, the numbers and the kill's confirmation (MatchControls.TellHit: a
 //            shot's head part and body part, the kill with the last), the model's flinch (remote_fighter.gd
 //            take_damage); a wall's hit is the shield's own
@@ -133,6 +134,9 @@ namespace WolfArena.Game.Online
         /// arena.gd's shot reveal and footstep reveal, seconds (on_gunshot, on_footstep).
         public const float SHOT_REVEAL_S = 2.5f;
         public const float STEP_REVEAL_S = 1.0f;
+
+        /// How far under a head's middle its hit zone reaches (fighter.gd's sphere and the neck), metres (MarkIsHead).
+        const float HEAD_MARK_M = 0.2f;
 
         const int Ids = 256;
         const int UnseenCount = 8;
@@ -231,6 +235,8 @@ namespace WolfArena.Game.Online
         bool wasOver;
         double matchTimeDone;
         int shots, shotHits, headshots;
+        long headTick = -1, bodyTick = -1;      // the ticks of your last HITs on a head and on a body (MarkIsHead)
+        int hitSlot;                            // whose
         readonly int[] knocksOf = new int[Ids];
         readonly int[] revivesOf = new int[Ids];
         double taken;
@@ -1018,10 +1024,11 @@ namespace WolfArena.Game.Online
                 return;
             me.Refresh();
             Vector3 feet = me.Position;
+            bool head = e.What == ShotWhat.Fighter && MarkIsHead(e.Tick, end);
             if (d.Melee)
             {
                 if (e.What == ShotWhat.Fighter)
-                    Effects.HitSpark(this, end, (me.HeadPosition - end).normalized, false);
+                    Effects.HitSpark(this, end, (me.HeadPosition - end).normalized, head, true);
                 PlayAt("punch_swish", feet, -8.0, UnityEngine.Random.Range(0.95f, 1.08f));
                 if (e.What == ShotWhat.Fighter)
                     PlayAt("punch_hit", end, -4.0, UnityEngine.Random.Range(0.95f, 1.05f));
@@ -1033,7 +1040,7 @@ namespace WolfArena.Game.Online
             switch (e.What)
             {
                 case ShotWhat.Fighter:
-                    Effects.HitSpark(this, end, back, false);
+                    Effects.HitSpark(this, end, back, head, true);
                     break;
                 case ShotWhat.Wall:
                     Effects.ShieldHit(this, end, back);
@@ -1046,6 +1053,19 @@ namespace WolfArena.Game.Online
             }
             Effects.MuzzleFlash(this, muzzle, me.AimForward, d.Pellets > 1);
             Play(d.Sound, -1.0, d.Pitch * UnityEngine.Random.Range(0.96f, 1.04f));
+        }
+
+        // hit_spark's zone == "head" for the point your shot met a fighter at: the SHOT says only that it met one, its HITs
+        // are told just before it, on the same tick, the head's part and the body's apart (a hit that took nothing has
+        // none: a body's mark). A shell with both: by the height its first pellet, the one the SHOT tells, came in at.
+        bool MarkIsHead(uint tick, Vector3 end)
+        {
+            if (headTick != tick)
+                return false;
+            if (bodyTick != tick)
+                return true;
+            OnlineFighterView f = FighterAt(hitSlot);
+            return f != null && end.y >= f.HeadPosition.y - HEAD_MARK_M;
         }
 
         // fighter.gd _near_miss / whiz_point: a shot whose line passes the player's head 0.25 .. 1.5 m away, 2 m or more
@@ -1118,7 +1138,13 @@ namespace WolfArena.Game.Online
             if (e.Wall)
                 return;                      // (a wall's: the shield's own flash, from its WALL_HP)
             if (e.Headshot)
+            {
                 headshots++;
+                headTick = e.Tick;
+            }
+            else
+                bodyTick = e.Tick;
+            hitSlot = e.Victim;
             OnlineFighterView f = FighterAt(e.Victim);
             if (f == null)
                 return;
