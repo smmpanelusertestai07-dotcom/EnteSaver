@@ -483,3 +483,10 @@ NEW IN UNITY, no Godot source (the 21 Dec LAN fixes; the Godot game says THAT GA
   HostThatCannotOpenWhenTheKeyCameSaysItsPortDidNotOpen, JoinThatCannotOpenWhenTheKeyCameSaysItsPortDidNotOpen),
   LanTabTests.cs (TheTextsAreLobbyLansOwn, TooManyWrongCodesTellTheHostsPlayerWhyTheCodeChanged,
   ATapThatWaitedForTheKeyAndCouldNotOpenGetsThatTapsNote).
+NEW IN UNITY, no Godot source (the review of the 21 Dec LAN fixes): what the 200 messages a frame leave waits in the connection
+  Lane lan. This game takes 200 messages a frame, as the Godot game does, but reads on only once less than a whole message
+  waits here (Lan.PollTcp, Scripts/Net.Protocol/Lan/Lan.Connection.cs): the rest waits in the connection, and its sender
+  with it. It also walks what it read by an index and cuts it once. A phone that keeps to the game's messages sees no
+  difference: what a long stall left waiting is read within a few frames, as before.
+  Tests: Tests/Net.Protocol/Lan/LanPlayTests.cs (AFloodOfTinyMessagesWaitsInItsConnectionNotInThisPhone,
+  MessagesCutAnywhereBetweenTwoReadsAllArriveInOrder, AMessageIsReadOnceEvenWhenWhatHearsItThrows).

@@ -747,6 +747,99 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         }
 
         [Test]
+        public void AFloodOfTinyMessagesWaitsInItsConnectionNotInThisPhone()
+        {
+            // (Unity only: Tools/ported_from/unity_only.txt) An other phone, let in by ACCEPT, sends messages of one byte as
+            // fast as its connection takes them. 200 messages are taken a frame; the rest stays in the connection, whose
+            // sender then waits, and never piles up in this phone's memory (each message cut from the pile a copy of it).
+            TwoPhones();
+            Paired();
+            var flood = new byte[3 * 21000];                  // (about the 64 KB a frame reads)
+            for (int i = 0; i < flood.Length; i += 3)
+                flood[i + 1] = 1;                             // (one byte long, that byte 0: no message of this game)
+            const int frames = 120;                           // (two seconds)
+            int most = 0;
+            for (int i = 0; i < frames; i++)
+            {
+                ((FakeTcp)guest.Tcp).Write(flood);
+                Frame(host);
+                most = Math.Max(most, host.Rxb.Length);
+            }
+            Assert.That(most, Is.LessThan((1 << 16) + Cloud.MAX_MESSAGE + 2), "the most that waited in this phone");
+            Assert.That(host.Rxb.Length + host.Tcp.GetAvailableBytes(), Is.EqualTo(frames * (flood.Length - 200 * 3)),
+                "200 messages taken a frame, none lost");
+            Assert.That(host.Cloud.InSession, Is.True, "the match goes on");
+            Assert.That(hostEnded, Is.Empty);
+        }
+
+        [Test]
+        public void MessagesCutAnywhereBetweenTwoReadsAllArriveInOrder()
+        {
+            TwoPhones();
+            Paired();
+            var got = new List<string>();
+            host.Cloud.EventReceived += (k, d) => got.Add(k + GodotJson.Stringify(d));
+            var theirs = (FakeTcp)guest.Tcp;
+            int round = 0;
+            // Three messages' bytes, held back by a connection that takes nothing, then given in two parts.
+            byte[] Three()
+            {
+                theirs.Takes = 0;
+                for (int i = 0; i < 3; i++)
+                    guest.Cloud.SendEvent("hit", new List<object> { "m" + GV.Str(round * 10L + i) });
+                var all = new List<byte>();
+                foreach (byte[] f in guest.OutQ)
+                    all.AddRange(f);
+                Assert.That(guest.OutQ.Count, Is.EqualTo(3));
+                guest.QueueClear();
+                theirs.Takes = int.MaxValue;
+                return all.ToArray();
+            }
+            int first = (Three().Length + 2) / 3;             // (about one message's length; these three are never given)
+            var cuts = new List<int> { 0, 1, 2, 3 };
+            for (int c = first - 6; c <= first + 8; c++)
+                cuts.Add(c);
+            foreach (int cut in cuts)
+            {
+                round++;
+                byte[] all = Three();
+                got.Clear();
+                clock.TicksUs += 500_000;                     // (well inside what a phone may say in a second)
+                theirs.Write(all[..cut]);
+                Frame(host);
+                theirs.Write(all[cut..]);
+                Frame(host);
+                string m = "hit[\"m" + GV.Str((long)round);
+                Assert.That(got, Is.EqualTo(new[] { m + "0\"]", m + "1\"]", m + "2\"]" }), "cut after " + cut + " bytes of " + all.Length);
+                Assert.That(host.Rxb, Is.SameAs(Array.Empty<byte>()));
+            }
+            Assert.That(host.Cloud.InSession, Is.True);
+        }
+
+        [Test]
+        public void AMessageIsReadOnceEvenWhenWhatHearsItThrows()
+        {
+            // (Godot's function that failed ends alone, and its caller goes on; here the frame ends with the exception)
+            TwoPhones();
+            Paired();
+            var got = new List<string>();
+            host.Cloud.EventReceived += (k, d) =>
+            {
+                got.Add(k);
+                if (k == "second")
+                    throw new InvalidOperationException("the arena's own error");
+            };
+            foreach (string k in new[] { "first", "second", "third" })
+                guest.Cloud.SendEvent(k, new List<object>());
+            Assert.Throws<InvalidOperationException>(() => host.Process(1.0 / 60.0));
+            Assert.That(host.Rxb, Is.EqualTo(((FakeTcp)guest.Tcp).Sent[^1]), "the messages read are gone, the next one waits");
+            Frame(host);
+            Assert.That(got, Is.EqualTo(new[] { "first", "second", "third" }));
+            Assert.That(host.Rxb, Is.SameAs(Array.Empty<byte>()));
+            Assert.That(host.Cloud.InSession, Is.True);
+        }
+
+        [Test]
         public void AHostThatSaysOkAgainAndAgainCannotKeepTheGuestWaiting()
         {
             // lan_unit_check.gd _ok_once (main a685a805): only the first "ok" counts (as only the first "wait"), so the
