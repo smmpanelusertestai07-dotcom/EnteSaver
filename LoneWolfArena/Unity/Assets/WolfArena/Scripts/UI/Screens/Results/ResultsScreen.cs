@@ -280,11 +280,11 @@ namespace WolfArena.UI
             medal.OnDraw = DrawMedal;
             if (kind == "defeat") Desaturate(medal);       // _medal.material = _desaturate(): ResultsScreen.Fit.cs
             page1.Add(medal);
-            var tc = Color.Lerp(pal[0], pal[1], 0.45f);       // (the gradient text: one blend of its two colours)
-            title = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(ResultsRules.TitleText(kind), 80, tc, "italic"), 11, new Color(0.06f, 0.04f, 0.02f, 0.95f)), new Vector2(0f, 6f), new Color(0, 0, 0, 0.45f));
+            title = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(ResultsRules.TitleText(kind), 80, Color.white, "italic"), 11, new Color(0.06f, 0.04f, 0.02f, 0.95f)), new Vector2(0f, 6f), new Color(0, 0, 0, 0.45f));
             title.name = "Title";
             UiKit.Anchor(title, 0.25f, 0f, 0.75f, 0f, 0f, 52f, 0f, 148f);
             title.style.unityTextAlign = TextAnchor.MiddleCenter;
+            GradientText.Set(title, pal[0], pal[1], ResultsRules.TITLE_FADE, ResultsRules.TITLE_TOP, ResultsRules.TITLE_BASE);
             UiKit.CenterItalic(title, 80);
             page1.Add(title);
             Tagline = ResultsRules.Tagline(kind, SeedValue());

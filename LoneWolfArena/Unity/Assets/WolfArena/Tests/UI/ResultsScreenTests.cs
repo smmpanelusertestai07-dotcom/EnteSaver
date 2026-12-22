@@ -245,6 +245,26 @@ namespace WolfArena.UI.Tests
             Assert.That(TextOf(s, "LevelLabel"), Is.EqualTo("LV 2"), "it fills over the next level");
         }
 
+        /// The title fades from its kind's first colour to its second (Loading.gradient_text_material), its outline dark.
+        [Test]
+        public void TheTitleFadesFromItsFirstColourToItsSecond()
+        {
+            foreach (GDict r in new[] { Result(true), Result(false), Result(false, true), Result(false, false, true) })
+            {
+                var title = (Label)Open(r).Find("Title");
+                Assert.That(title.PostProcessTextVertices, Is.Not.Null, title.text + ": its letters are coloured as their mesh is made");
+                var fade = title.PostProcessTextVertices.Target as GradientText;
+                Assert.That(fade, Is.Not.Null);
+                Color[] pal = ResultsRules.Palette(title.text.ToLowerInvariant());
+                var want = new GradientText(pal[0], pal[1], 118f, ResultsRules.TITLE_TOP, ResultsRules.TITLE_BASE);
+                Assert.That(fade.At(16f), Is.EqualTo(want.At(16f)), title.text);
+                Assert.That(fade.At(72f), Is.EqualTo(want.At(72f)), title.text);
+                Assert.That(fade.At(16f), Is.Not.EqualTo(fade.At(72f)), "two colours");
+                Assert.That(title.style.color.value, Is.EqualTo(Color.white), "the label's own colour, which the engine multiplies over them");
+                Assert.That(title.style.unityTextOutlineColor.value, Is.EqualTo(new Color(0.06f, 0.04f, 0.02f, 0.95f)));
+            }
+        }
+
         [Test]
         public void ADefeatADrawAndAnInvalidMatchHaveTheirTitlesAndNotes()
         {
