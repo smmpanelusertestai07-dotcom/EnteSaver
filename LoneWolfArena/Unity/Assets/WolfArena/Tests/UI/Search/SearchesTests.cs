@@ -250,6 +250,7 @@ namespace WolfArena.UI.Tests
             Assert.That(Searches.FailText("net"), Is.EqualTo(ServerApi.NO_ANSWER));
             Assert.That(Searches.FailText("match_off"), Is.EqualTo(ServerApi.CLOSED_TEXT));
             Assert.That(Searches.FailText("full"), Is.EqualTo(ServerApi.ERR_TEXT["server_full"]));
+            Assert.That(Searches.FailText("nobody"), Is.EqualTo(QuickSearch.NOBODY_TEXT));
             Assert.That(Searches.FailText("bad"), Is.EqualTo(ServerApi.ErrText("bad")));
             Assert.That(Searches.BannedText(0), Is.EqualTo("YOUR ACCOUNT CANNOT PLAY ONLINE MATCHES ANY MORE."));
             const long until = 1796000000L;

@@ -111,7 +111,8 @@ namespace WolfArena.Game.Online
 
         /// What a search that ended on `err` says (not "version": UPDATE NEEDED; not "banned": BannedText): no answer
         /// SERVER NOT REACHABLE, no match host NOT AVAILABLE RIGHT NOW, the matchmaker full SERVER IS FULL, a room of the
-        /// other game OTHER_APP_TEXT, the rest as the server's errors read (ServerApi.ErrText).
+        /// other game OTHER_APP_TEXT, "nobody" (403: DUEL CHALLENGES FROM is NOBODY, as MatchMeeting said it) QUICK MATCH's own
+        /// words for it, the rest as the server's errors read (ServerApi.ErrText).
         public static string FailText(string err)
         {
             switch (err)
@@ -124,6 +125,8 @@ namespace WolfArena.Game.Online
                     return ServerApi.CLOSED_TEXT;
                 case "full":
                     return ServerApi.ERR_TEXT["server_full"];
+                case "nobody":
+                    return QuickSearch.NOBODY_TEXT;
                 default:
                     return ServerApi.ErrText(err);
             }
