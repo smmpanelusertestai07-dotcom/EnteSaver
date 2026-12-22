@@ -671,6 +671,39 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.IsVisible(s.Q("RoomFeeWhen")), Is.True, "the host's fee line");
         }
 
+        /// <summary>INVITE ALL ONLINE says INVITING... until the server answered, whatever the page shows again meanwhile, then INVITED; after
+        /// a no it can be tapped again.</summary>
+        [Test]
+        public void InviteAllSaysInvitingUntilTheAnswer()
+        {
+            InMyRoom();
+            server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host", ["tid"] = "t1" };
+            server.HoldInvites = true;
+            server.NextInvite = new ServerReply { Ok = false, Err = "net" };
+            var view = Make();
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            UiButton Invite() => s.Q<UiButton>("RoomInviteAll");
+            Assert.That((Invite().text, Invite().Disabled), Is.EqualTo(("INVITE ALL ONLINE", false)));
+            Invite().EmitPressed();
+            for (int i = 0; i < 5; i++)
+            {
+                Assert.That((Invite().text, Invite().Disabled), Is.EqualTo(("INVITING...", true)), "look " + i);
+                RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            }
+            server.Invites[0]();
+            Assert.That((Invite().text, Invite().Disabled), Is.EqualTo(("INVITE ALL ONLINE", false)), "a no: again");
+            server.NextInvite = new ServerReply { Ok = true };
+            Invite().EmitPressed();
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(Invite().text, Is.EqualTo("INVITING..."));
+            server.Invites[1]();
+            Assert.That((Invite().text, Invite().Disabled), Is.EqualTo(("INVITED", true)));
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That((Invite().text, Invite().Disabled), Is.EqualTo(("INVITED", true)), "it stays so");
+            Assert.That(server.Calls.FindAll(c => c == "invite_all").Count, Is.EqualTo(2));
+        }
+
         // ------------------------------------------------------------------ the room's page as this phone is now (review R1)
 
         /// <summary>A first run's restore look-up under way (IRestoreLink.Busy): the Cloud begins no key and no link then, so

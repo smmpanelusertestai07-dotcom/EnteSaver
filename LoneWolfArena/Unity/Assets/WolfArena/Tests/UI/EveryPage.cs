@@ -720,6 +720,33 @@ namespace WolfArena.UI.Tests
                 screen.Back();
                 At("ROOM PASSWORD", () => screen.AskPin("483920", WIDE + " ROOM", true, link.Listed[0], new GDict()));
                 screen.Back();
+                server.Open = new List<object>
+                {
+                    new GDict
+                    {
+                        ["tid"] = "t1", ["code"] = "483920", ["host"] = "h7", ["host_name"] = WIDE, ["name"] = WIDE + " ROOM", ["fee"] = 500L, ["size"] = 4L, ["paid"] = 7L,
+                        ["total"] = 8L, ["pw"] = true, ["rules"] = RoomRules.Text(all), ["created"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    },
+                };
+                At("PAID CUSTOM", () =>
+                {
+                    screen.Flow.RoomsPaid = true;
+                    screen.Open("rooms");
+                });
+                At("PAID CUSTOM, VIEW DETAILS", () => Tap("PaidDetails_483920"));
+                screen.Back();
+                At("PAID CUSTOM closed", () =>
+                {
+                    server.Closed = LONG;
+                    screen.Tick();
+                });
+                server.Closed = "";
+                At("PAID CUSTOM empty", () =>
+                {
+                    server.Open = new List<object>();
+                    screen.Tick();
+                });
+                screen.Flow.RoomsPaid = false;
                 foreach (bool paid in new[] { false, true })
                 {
                     string kind = paid ? " paid" : "";

@@ -44,7 +44,10 @@ namespace WolfArena.UI
         UiButton rStart, rStartWhy, rInvite, rInviteAll, rPaid;
         VisualElement rRulesAll;        // the unfolded rules (null: folded)
         SlotPanel rSeats;
-        Label rPaidPrize, rPaidEntry, rPaidState;
+        Canvas2D rPaidArt;              // the ENTRY chip's drawing, of these three:
+        long rPaidFee, rPaidSize;
+        bool rPaidIs;
+        string rInviting = "";          // the paid room whose INVITE ALL ONLINE waits for its answer ("" none)
         bool rStarting;
         string rSig = "";
         string rBuiltAs = "";           // what the room's page on screen was built for: "host", "player"; "" none (the list, the create form)
@@ -72,7 +75,8 @@ namespace WolfArena.UI
             rStart = rStartWhy = rInvite = rInviteAll = rPaid = rAbsent = null;
             rRulesAll = null;
             rSeats = null;
-            rPaidPrize = rPaidEntry = rPaidState = rAbsentText = null;
+            rPaidArt = null;
+            rAbsentText = null;
             rSig = "";
             ForgetChat();
             CloseVoicePopup();
@@ -504,26 +508,13 @@ namespace WolfArena.UI
         /// this phone's strip, the host's INVITE ALL ONLINE at the left of INVITE, when its fee is taken at the left of START.</summary>
         void PaidParts(VisualElement root, bool host)
         {
-            rPaid = new UiButton { name = "RoomPaid" };
-            rPaid.focusable = false;
+            rPaid = new UiButton { name = "RoomPaid", focusable = false, Flat = true };
             UiKit.Anchor(rPaid, 0f, 0f, 0f, 0f, 360f, 6f, 660f, 66f);
-            StyleBox chip = UiKit.Chamfer(new Color(0.06f, 0.045f, 0.02f, 0.9f), 10, 1, UiColor.WithAlpha(UiKit.ACCENT, 0.85f), 0f, new[] { "br" });
-            foreach (string s in UiButton.STYLE_NAMES)
-                if (s != "focus")
-                    rPaid.AddThemeStyleboxOverride(s, chip);
-            var chipBox = VBox(0);
-            chipBox.pickingMode = PickingMode.Ignore;
-            UiKit.FullRect(chipBox);
-            chipBox.style.paddingLeft = 14f;
-            rPaidPrize = UiKit.Label("", 19, PaidArt.GEM_BLUE, "heavy");
-            rPaidEntry = UiKit.Label("", 16, UiKit.TEXT, "bold");
-            rPaidState = UiKit.Label("", 15, UiKit.TEXT, "heavy");
-            chipBox.AddChild(rPaidPrize);
-            var line2 = HBox(10);
-            line2.AddChild(rPaidEntry);
-            line2.AddChild(rPaidState);
-            chipBox.AddChild(line2);
-            rPaid.Add(chipBox);
+            rPaidFee = -1;
+            rPaidArt = new Canvas2D { name = "PaidChip" };
+            rPaidArt.Draw += ci => DrawPaidChip(ci, ci.Size, rPaidFee, rPaidSize, rPaidIs);
+            rPaid.Add(rPaidArt);
+            rPaid.Add(new PaidMark("PaidMark", 38f).At(28f, 1f));
             rPaid.Pressed += OnPaidChip;
             root.Add(rPaid);
             if (!host)
@@ -639,21 +630,22 @@ namespace WolfArena.UI
             rPaid.style.display = paid ? DisplayStyle.Flex : DisplayStyle.None;
             if (paid)
             {
-                long fee = GV.Int(ps["fee"]);
-                Put(rPaidPrize, RoomTexts.ChipPrize(fee, GV.Int(ps["size"])));
-                Put(rPaidEntry, RoomTexts.ChipEntry(fee));
+                long fee = GV.Int(ps["fee"]), of = GV.Int(ps["size"]);
                 bool isPaid = GV.Truthy(ps["paid"]);
-                Put(rPaidState, isPaid ? "PAID" : "TAP TO PAY");
-                rPaidState.style.color = isPaid ? new Color(0.6f, 0.9f, 0.55f) : UiColor.Lightened(UiKit.BAD, 0.2f);
+                if (fee != rPaidFee || of != rPaidSize || isPaid != rPaidIs)
+                {
+                    rPaidFee = fee;
+                    rPaidSize = of;
+                    rPaidIs = isPaid;
+                    rPaidArt.QueueRedraw();
+                }
             }
             if (rStart != null)
             {
                 // (a host's page: INVITE ALL ONLINE, the fee line and START)
                 GDict p = server.RoomPaid();
-                bool done = p != null && GV.Truthy(p.Get("invited", false));
                 rInviteAll.style.display = paid && link.RoomPublic ? DisplayStyle.Flex : DisplayStyle.None;
-                rInviteAll.Disabled = done;
-                UiKit.SetCaption(rInviteAll, done ? "INVITED" : "INVITE ALL ONLINE");
+                ShowInviteAll(p, false);
                 rFeeWhen.style.display = paid && GV.Truthy(ps["host"]) ? DisplayStyle.Flex : DisplayStyle.None;
                 DimStart(!st.Ok || rStarting);
                 if (!rStarting)
@@ -685,6 +677,24 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- the actions
 
+        /// <summary>_paid_parts' drawing without its mark (PaidMark): the ENTRY chip of a room of `size` a team for `fee` coins: PRIZE UP TO
+        /// behind our gem, ENTRY behind our coin, PAID or TAP TO PAY at its right end.</summary>
+        public static void DrawPaidChip(ICanvas2D ci, Vector2 sz, long fee, long size, bool paid)
+        {
+            Vector2[] plate = UiKit.ChamferPoints(new Rect(Vector2.zero, sz), 10f, new[] { "br" });
+            ci.DrawColoredPolygon(plate, new Color(0.06f, 0.045f, 0.02f, 0.9f));
+            var edge = new Vector2[plate.Length + 1];
+            plate.CopyTo(edge, 0);
+            edge[plate.Length] = plate[0];
+            ci.DrawPolyline(edge, UiColor.WithAlpha(UiKit.ACCENT, 0.85f), 1.5f);
+            PaidArt.DrawGem(ci, new Vector2(61f, 20f), 7.5f);
+            HudDraw.Text(ci, RoomTexts.ChipPrize(fee, size), new Vector2(73f, 20f), 19, PaidArt.GEM_BLUE, 0, 0, "heavy");     // (before START: every place's fee at most)
+            PaidArt.DrawCoin(ci, new Vector2(61f, 43f), 7f);
+            HudDraw.Text(ci, RoomTexts.ChipEntry(fee), new Vector2(73f, 43f), 16, UiKit.TEXT, 0, 0, "bold");
+            HudDraw.Text(ci, paid ? "PAID" : "TAP TO PAY", new Vector2(sz.x - 14f, sz.y * 0.5f), 15,
+                paid ? new Color(0.6f, 0.9f, 0.55f) : UiColor.Lightened(UiKit.BAD, 0.2f), 2, 0, "heavy");
+        }
+
         void OnPaidChip()
         {
             GDict ps = PaidStateNow();
@@ -697,22 +707,35 @@ namespace WolfArena.UI
                 Notice("PAID CHALLENGE", RoomTexts.FeeText(GV.Int(ps["fee"])));
         }
 
+        /// <summary>INVITE ALL ONLINE of the paid room `p` (null: none), INVITING... until the server answered, INVITED once every player online
+        /// has the invite (`done`: this answer said so).</summary>
+        void ShowInviteAll(GDict p, bool done)
+        {
+            done |= p != null && GV.Truthy(p.Get("invited", false));
+            bool waits = !done && rInviting != "" && rInviting == TidOf(p);
+            rInviteAll.Disabled = done || waits;
+            UiKit.SetCaption(rInviteAll, done ? "INVITED" : waits ? "INVITING..." : "INVITE ALL ONLINE");
+        }
+
+        static string TidOf(GDict p) => p == null ? "" : GV.Str(p.Get("tid", ""));
+
         void OnInviteAll()
         {
-            rInviteAll.Disabled = true;
-            UiKit.SetCaption(rInviteAll, "INVITING...");
+            string tid = TidOf(server.RoomPaid());
+            rInviting = tid;
+            ShowInviteAll(server.RoomPaid(), false);
             server.InviteAll(r =>
             {
-                if (rInviteAll == null || page != "room")
+                if (rInviting == tid)
+                    rInviting = "";
+                if (rInviteAll == null || page != "room" || tid != TidOf(server.RoomPaid()))
                     return;
+                ShowInviteAll(server.RoomPaid(), r.Ok || r.Err == "invited");
                 if (r.Ok || r.Err == "invited")
                 {
-                    UiKit.SetCaption(rInviteAll, "INVITED");
                     Note(r.Ok ? "EVERY PLAYER ONLINE GETS YOUR INVITE" : ServerApi.ErrText(r.Err, r.Data));
                     return;
                 }
-                rInviteAll.Disabled = false;
-                UiKit.SetCaption(rInviteAll, "INVITE ALL ONLINE");
                 if (ServerApi.SaysClosed(r.Err, r.Data))
                     Notice(ServerApi.CLOSED_TEXT, server.RefusedWhy(r.Err, "paid"));      // (and why: the server's text)
                 else

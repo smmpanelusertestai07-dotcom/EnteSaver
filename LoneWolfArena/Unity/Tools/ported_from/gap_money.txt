@@ -93,3 +93,11 @@ Where this port differs, and why:
     ROUNDS)), the rule table (7 (MAX 9 ROUNDS)). RoomRules.Summary and Table keep Godot's words (goldens; a free room's card
     carries them to other phones). Tests: RoomRulesTests AGoalThatMayNotBeReachedSaysHowManyRoundsThereAre, RoomTextsTests,
     EveryPage's rooms.
+  THE PAID CARDS   Godot makes every card of PAID CUSTOM again when one of them changed, and draws each again every 0.4 s and through
+    its glint. Here a card is made once for its room (its tid) and kept while that is listed, as the free list's rows are
+    (gap_pages.txt), so a finger that came down on it presses that room whatever the others do; it is drawn again only when what it
+    shows changed, its time left once a second (RoomsScreen.PaidCards.cs). The mark is an element of its own, drawn again only while it
+    glints and on the screen: the tab's, a card's, VIEW DETAILS' and the ENTRY chip's (PaidMark.cs; gap_pages.txt's A PAID MARK is
+    done with it). CREATE PAID stays hidden, not greyed, while paid rooms are closed (rooms.txt W03). The drawings are Godot's own,
+    call by call: Goldens/Money/paid_rooms.json. Tests: Tests/UI/PaidListTests.cs, Tests/UI/PaidCardArtTests.cs,
+    Tests/UI/RoomPopupsTextTests.cs PaidCustomIsReadable, EveryPage's rooms.

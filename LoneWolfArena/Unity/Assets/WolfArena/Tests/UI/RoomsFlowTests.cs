@@ -138,8 +138,10 @@ namespace WolfArena.UI.Tests
         public bool Update;
         public bool UpdateNeeded() => Update;
         public bool Reachable() => Reach;
-        public bool Full => false;
-        public string FullText() => "";
+        /// <summary>The server holds all the accounts it takes: its line ("" while it has room).</summary>
+        public string FullNow = "";
+        public bool Full => FullNow != "";
+        public string FullText() => FullNow;
         public List<object> OpenList => Open;
         public long OpenMs => 1;
         public long ServerOffset => 0;
@@ -153,7 +155,14 @@ namespace WolfArena.UI.Tests
                 done(true, new List<object>());
         }
 
-        public void FetchChallenge(string tid, Action<bool, GDict> done) => done(false, new GDict());
+        /// <summary>The paid rooms whose page was asked for, and what comes back (null: no answer).</summary>
+        public List<string> PageAsks = new List<string>();
+        public GDict PageNow;
+        public void FetchChallenge(string tid, Action<bool, GDict> done)
+        {
+            PageAsks.Add(tid);
+            done(PageNow != null, PageNow ?? new GDict());
+        }
         public GDict CardFor(string code, string hostId) => ServerApi.PaidCard(Open, code, hostId);
         void Answer(ServerReply r, Action<ServerReply> done)
         {
@@ -181,7 +190,26 @@ namespace WolfArena.UI.Tests
             Answer(NextStart, done);
         }
 
-        public void InviteAll(Action<ServerReply> done) => done(new ServerReply { Ok = true });
+        /// <summary>INVITE ALL ONLINE's answer; HoldInvites: it waits in Invites.</summary>
+        public ServerReply NextInvite = new ServerReply { Ok = true };
+        public bool HoldInvites;
+        public List<Action> Invites = new List<Action>();
+        public void InviteAll(Action<ServerReply> done)
+        {
+            Calls.Add("invite_all");
+            ServerReply r = NextInvite;
+            void Say()
+            {
+                if (r.Ok)
+                    RoomPaidNow["invited"] = true;               // (ServerApi.InviteAll)
+                done(r);
+            }
+            if (HoldInvites)
+                Invites.Add(Say);
+            else
+                Say();
+        }
+
         public void KickPaid(string id) => Calls.Add("kick_paid:" + id);
         /// <summary>Who paid for the hosted room, as the server says it (null: no answer).</summary>
         public List<GDict> RollNow = new List<GDict>();
