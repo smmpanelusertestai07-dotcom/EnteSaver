@@ -302,6 +302,7 @@ namespace WolfArena.Game.World
                 if (slowT >= SLOW_HOLD)
                 {
                     slowT = 0.0;
+                    heldCount = UpToTheRelease(heldMs, heldCount, TargetS * 1000.0);
                     if (HeldFromOutside(heldMs, heldBusy, heldCount, TargetS * 1000.0, tickMs))
                         StayHeld();
                     else
@@ -366,6 +367,19 @@ namespace WolfArena.Game.World
             heldMs[heldCount] = (float)(frame * 1000.0);
             heldBusy[heldCount] = cpuMs >= HELD_KNOWN_MS && gpuMs >= HELD_KNOWN_MS ? (float)Math.Max(cpuMs, gpuMs) : 0f;
             heldCount++;
+        }
+
+        /// How many of the window's frames there are up to the moment the phone let go: without the ones on target at its end
+        /// (nine in ten of these, or all but one). Only the average, up to a second behind the frames, still calls those slow;
+        /// counted in, they make the window uneven, and about every second hold would end with a step down for nothing. (Real
+        /// work that ends so is a step down as ever: the frames before the end tell.)
+        static int UpToTheRelease(float[] frameMs, int count, double targetMs)
+        {
+            int end = count, onTarget = 0;
+            for (int i = count - 1; i >= 0; i--)
+                if (frameMs[i] <= targetMs * SLOW && ++onTarget >= (count - i) * HELD_SHARE - 1.0)
+                    end = i;
+            return end;
         }
 
         /// The frames are held from outside: their length says nothing about the scale, nor about the last step down. A test

@@ -148,13 +148,13 @@ namespace WolfArena.Game.Tests.World
 
         static double Second(string step) => double.Parse(step.Substring(0, step.IndexOf(' ')), CultureInfo.InvariantCulture);
 
-        PerfGovernor NewGovernor(double hz = 60.0)
+        PerfGovernor NewGovernor(double hz = 60.0, int fps = 60)
         {
             var go = new GameObject("PerfGovernorHeldTests");
             made.Add(go);
             PerfGovernor g = go.AddComponent<PerfGovernor>();
             PerfGovernor.LatestTiming = NoTimer;
-            g.Process(0.001, -1, 60, hz);                 // (sets the target and the screen's tick)
+            g.Process(0.001, -1, fps, hz);                // (sets the target and the screen's tick)
             g.ResetLevel(1.0);
             return g;
         }
@@ -235,6 +235,100 @@ namespace WolfArena.Game.Tests.World
             Assert.That(steps[1], Does.EndWith("1.00"));
             Assert.That(Second(steps[1]), Is.InRange(FREE + PerfGovernor.RAISE_HOLD, FREE + PerfGovernor.RAISE_HOLD + 2.0),
                 "back up once 60 FPS has held for RAISE_HOLD s");
+        }
+
+        /// The average lags behind the frames for a second: once the phone lets go, the last window of long frames ends on
+        /// frames that are on target. Whenever that is, the end of a hold takes nothing off.
+        [Test]
+        public void TheEndOfAHoldTakesNothingOff()
+        {
+            // the screen, the FPS asked, the frames while the phone holds them, the work, how much the clock is off
+            var holds = new (double hz, int fps, double ms, double busy, double off)[]
+            {
+                (60.0, 60, AT30, 12.2, 0.0), (60.0, 60, AT30, 12.2, 2.0), (60.0, 60, 50.0, 12.2, 1.0),
+                (90.0, 90, AT30, 7.0, 1.0), (90.0, 60, 1000.0 / 45.0, 12.0, 1.0),
+                (120.0, 120, AT30, 5.0, 0.5), (120.0, 120, T60, 5.0, 0.5), (60.0, 30, 1000.0 / 15.0, 20.0, 2.0),
+            };
+            All(() =>
+            {
+                foreach ((double hz, int fps, double ms, double busy, double off) in holds)
+                {
+                    PerfGovernor g = NewGovernor(hz, fps);
+                    var late = new List<string>();
+                    for (double free = 10.0; free < 13.0; free += 0.05)
+                    {
+                        int i = 0;
+                        g.ResetLevel(1.0);
+                        // (one frame in 47 of the free ones is long: a phone that changes its mode is not at rest yet)
+                        List<string> steps = Play(g, 16.0, (t, s) => (off * (i++ % 3 - 1)
+                            + (t < free ? ms : i % 47 == 0 ? 2.0 * g.TargetS * 1000.0 : g.TargetS * 1000.0), 0.6 * busy, busy));
+                        if (steps.Count > 0)
+                            late.Add(Text(free, "0.00") + " s: " + string.Join(", ", steps));
+                    }
+                    Check(late.Count == 0, fps + " FPS on " + hz + " Hz held at " + Text(1000.0 / ms, "0") + ": " + late.Count
+                        + " of 60 ends lower the resolution (" + string.Join("; ", late.Take(3)) + ")");
+                }
+            });
+        }
+
+        /// Real work that ends in the same second: its frames were long for a reason, and the governor steps down as in Godot.
+        [Test]
+        public void TheEndOfRealWorkStepsDownAsInGodot()
+        {
+            PerfGovernor g = NewGovernor();
+            int down = 0;
+            All(() =>
+            {
+                for (double end = 5.0; end < 9.0; end += 0.05)
+                {
+                    var told = new Queue<double>(Enumerable.Repeat(10.0, 4));       // (the timer tells a frame four frames late)
+                    double Work(double t)
+                    {
+                        told.Enqueue(t >= 3.0 && t < end ? 21.0 : 10.0);
+                        return told.Dequeue();
+                    }
+                    double Ms(double t) => t >= 3.0 && t < end ? AT30 : T60;
+                    g.ResetLevel(1.0);
+                    List<string> godot = Play(g, 20.0, (t, s) => (Ms(t), 0.0, 0.0));
+                    g.ResetLevel(1.0);
+                    List<string> here = Play(g, 20.0, (t, s) => (Ms(t), 9.0, Work(t)));
+                    down += godot.Count > 0 ? 1 : 0;
+                    Check(here.SequenceEqual(godot), Text(end - 3.0, "0.00") + " s of it: " + string.Join(", ", here) + ", Godot "
+                        + string.Join(", ", godot));
+                }
+            });
+            Assert.That(down, Is.GreaterThan(40), "most of them are long enough for a step");
+        }
+
+        /// Every screen, every frame rate asked, a weak GPU and a weak CPU, a little and much too slow, its frames paced to whole
+        /// refreshes or not: the same steps at the same times as Godot's rule.
+        [Test]
+        public void EveryPhoneThatIsTooSlowStepsDownAsInGodot()
+        {
+            int phones = 0, stepped = 0;
+            All(() =>
+            {
+                foreach (double hz in new[] { 60.0, 90.0, 120.0, 144.0 })
+                    foreach (int fps in new[] { 30, 60, 90, 120 })
+                        foreach (double much in new[] { 1.02, 1.2, 1.5, 2.0, 3.0 })
+                            for (int kind = 0; kind < 4; kind++)
+                            {
+                                bool weakGpu = kind < 2, paced = kind % 2 == 0;
+                                double target = 1000.0 / PerfGovernor.TargetFps(fps, hz), tick = 1000.0 / hz;
+                                double Work(double s) => target * much * (weakGpu ? s * s : 1.0);
+                                double Ms(double s) => paced ? Math.Ceiling(Math.Max(Work(s), target) / tick - 0.001) * tick : Math.Max(Work(s), target);
+                                PerfGovernor g = NewGovernor(hz, fps);
+                                List<string> godot = Play(g, 40.0, (t, s) => (Ms(s), 0.0, 0.0));
+                                g.ResetLevel(1.0);
+                                List<string> here = Play(g, 40.0, (t, s) => (Ms(s), weakGpu ? 0.5 * target : Work(s), weakGpu ? Work(s) : 0.5 * target));
+                                phones++;
+                                stepped += godot.Count > 0 ? 1 : 0;
+                                Check(here.SequenceEqual(godot), hz + " Hz, " + fps + " FPS, " + Text(target * much, "0.0") + " ms of "
+                                    + (weakGpu ? "GPU" : "CPU") + " work" + (paced ? ", paced" : "") + ": " + string.Join(", ", here)
+                                    + ", Godot " + string.Join(", ", godot));
+                            }
+            });
+            Assert.That(stepped, Is.GreaterThan(phones / 2), stepped + " of " + phones + " phones step down at all");
         }
 
         /// Held at first, then hot: once the work no longer fits the target the governor steps down as in Godot.
