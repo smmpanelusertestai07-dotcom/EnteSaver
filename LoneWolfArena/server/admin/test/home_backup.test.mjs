@@ -207,7 +207,7 @@ describe('HOME: the page', () => {
   // the red lines over the page: [title, text] of every banner-bad
   const redOf = async (env) => {
     const doc = await homeDoc(env);
-    const lines = (cls) => doc.querySelectorAll(`.${cls}`).map((b) => [b.querySelector('b').textContent, b.querySelector('p').textContent]);
+    const lines = (cls) => doc.querySelectorAll(`.${cls}`).map((b) => [b.querySelector('b').textContent, b.querySelectorAll('p').map((p) => p.textContent).join(' ')]);
     assert.deepEqual(lines('banner-warm'), [], 'nothing about the backup is only amber');
     return lines('banner-bad');
   };
@@ -238,10 +238,10 @@ describe('HOME: the page', () => {
     const rooms = Object.fromEntries(['challenges', 'entries', 'match_seats'].map((t) => [t, { kind: 'full', only: 'under way' }]));
     const cases = [
       // [the manifest, the titles, the text of the first]
-      [{ tables: rooms, skipped_size: ['challenges', 'entries', 'match_seats'], behind: {} }, ['BACKUP NOT WHOLE: FINISHED ROOMS LEFT OUT'], /^They did not fit into the last copy\. The players, their coins, the withdrawals and the coin orders are in it\.$/],
+      [{ tables: rooms, skipped_size: ['challenges', 'entries', 'match_seats'], behind: {} }, ['BACKUP NOT WHOLE: FINISHED ROOMS LEFT OUT'], /^They did not fit into the last copy\. The players, their COINS, the withdrawals and the coin orders are in it\.$/],
       [{ tables: {}, skipped_size: ['challenges', 'entries', 'downloads'], behind: {} }, ['BACKUP NOT WHOLE: ROOMS, downloads LEFT OUT'], /are in it\.$/],
-      [{ tables: rooms, skipped_size: ['accounts', 'challenges'], behind: {} }, ['BACKUP NOT WHOLE: PLAYERS, FINISHED ROOMS LEFT OUT'], /^They did not fit into the last copy\. Without them a copy cannot give the coins back: the backup needs a higher limit now/],
-      [{ tables: {}, skipped_size: ['withdrawals', 'pay_orders'], behind: {} }, ['BACKUP NOT WHOLE: WITHDRAWALS, COIN ORDERS LEFT OUT'], /cannot give the coins back/],
+      [{ tables: rooms, skipped_size: ['accounts', 'challenges'], behind: {} }, ['BACKUP NOT WHOLE: PLAYERS, FINISHED ROOMS LEFT OUT'], /^They did not fit into the last copy, and without them it cannot give the COINS back\. The backup needs a higher limit now/],
+      [{ tables: {}, skipped_size: ['withdrawals', 'pay_orders'], behind: {} }, ['BACKUP NOT WHOLE: WITHDRAWALS, COIN ORDERS LEFT OUT'], /cannot give the COINS back/],
       [{ tables: rooms, skipped_size: ['challenges'], behind: { ledger: 1234, admin_log: 1 } }, ['BACKUP NOT WHOLE: FINISHED ROOMS LEFT OUT', 'BACKUP NOT WHOLE: 1,234 ROWS OF THE COIN LOG TO GO', 'BACKUP NOT WHOLE: 1 ROW OF THE AUDIT LOG TO GO'], /are in it\.$/],
       [{ skipped_size: [], behind: { gifts: 5 } }, ['BACKUP NOT WHOLE: 5 ROWS OF gifts TO GO'], /^Too many for one night\. The next nights copy the rest\.$/],
     ];

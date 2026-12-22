@@ -1327,7 +1327,7 @@
   function backupBanners(bk) {
     if (!bk || bk.err) return [];
     const out = [];
-    const red = (ico, title, text) => out.push(h('div.banner.banner-bad', null, icon(ico), h('div.banner-body', null, h('b', { text: title }), h('p', { text }))));
+    const red = (ico, title, ...texts) => out.push(h('div.banner.banner-bad', null, icon(ico), h('div.banner-body', null, h('b', { text: title }), texts.map((text) => h('p', { text })))));
     const n = bk.newest;
     const cut = n && n.state === 'started' && Date.now() - n.at > 3600000; // (an hour: a run takes seconds)
     if (cut || (n && (n.state === 'failed' || n.state === 'too_big'))) {
@@ -1344,9 +1344,9 @@
       red(
         'alert',
         `BACKUP NOT WHOLE: ${[...new Set(l.skipped_size.map(nameOf))].join(', ')} LEFT OUT`,
-        l.skipped_size.some((t) => COPY_COINS.includes(t))
-          ? 'They did not fit into the last copy. Without them a copy cannot give the coins back: the backup needs a higher limit now (backup/README.txt, SIZE).'
-          : 'They did not fit into the last copy. The players, their coins, the withdrawals and the coin orders are in it.',
+        ...(l.skipped_size.some((t) => COPY_COINS.includes(t))
+          ? ['They did not fit into the last copy, and without them it cannot give the COINS back.', 'The backup needs a higher limit now: backup/README.txt, SIZE.']
+          : ['They did not fit into the last copy.', 'The players, their COINS, the withdrawals and the coin orders are in it.']),
       );
     }
     for (const [t, rows] of Object.entries(l.behind)) {
@@ -1565,7 +1565,13 @@
     const lede =
       st === 'requested'
         ? c.requested.n
-          ? h('p.lede', null, h('b', { text: rupees(c.requested.coins) }), ` to pay for ${plural(c.requested.n, 'request', 'requests')}, oldest first. Pay each by UPI, then press PAID.`)
+          ? h(
+              'p.lede',
+              null,
+              h('b', { text: rupees(c.requested.coins) }),
+              ` to pay for ${plural(c.requested.n, 'request', 'requests')}, oldest first. `,
+              first.list.some((w) => w.auto_return === 1) ? 'Press I AM PAYING THIS NOW, pay it by UPI, then press PAID.' : 'Pay each by UPI, then press PAID.',
+            )
           : null
         : h('p.lede', { text: st === 'all' ? 'Every request, newest first.' : 'Newest first.' });
     const ctx = { counts, c };
@@ -1591,6 +1597,31 @@
     return m;
   }
 
+  // How a request that was not paid in the end, so its DIAMONDS went back, reads (the server's
+  // result, admin/src/withdrawals.js resultOf). One that came back by itself, or that its player
+  // took back, was never rejected by anyone.
+  const WD_BACK = {
+    rejected: ['REJECTED', 'bad'],
+    returned: ['NOT PAID IN TIME', ''],
+    cancelled: ['CANCELLED', ''],
+    bounced: ['BOUNCED', 'warm'],
+  };
+  const wdBack = (w) => (Object.hasOwn(WD_BACK, w.result) ? w.result : 'rejected');
+
+  // An answered request's lines: who ended it and when, and what the player reads.
+  function wdDone(w) {
+    const end = w.state === 'paid' ? 'paid' : wdBack(w);
+    const word = h('b', { text: end === 'paid' ? 'PAID' : WD_BACK[end][0] });
+    const by = (name, at) => ` by ${name || '-'}${at ? `, ${when(at)}` : ''}`;
+    const at = w.done_at ? `, ${when(w.done_at)}` : '';
+    if (end === 'returned') return h('div.wd-done', null, word, `${at}: the DIAMONDS went back to the player by themselves.`);
+    if (end === 'cancelled') return h('div.wd-done', null, word, ` by the player${at}: the DIAMONDS went back.`);
+    if (end === 'bounced') {
+      return h('div.wd-done', null, word, `${by(w.bounced_by, w.bounced_at)}: the bank sent the money back, the DIAMONDS went back.`, h('div', { text: `Paid${by(w.by, w.done_at)}` }));
+    }
+    return h('div.wd-done', null, word, by(w.by, w.done_at), w.note ? h('div', null, `${end === 'paid' ? 'Note' : 'Reason'}: `, w.note) : null);
+  }
+
   // One request: the rupees to pay, the player, the UPI id to pay to, PAID / REJECT (or the answer).
   // ctx: the page's counts, kept right after an answer (null on a player's page).
   function wdRow(w, ctx) {
@@ -1603,7 +1634,7 @@
         ? h('span.badge', { cls: age > DAY_MS ? 'b-bad' : 'b-warm', title: 'Waiting for' }, icon('clock', 'ico-sm'), lasted(age))
         : w.state === 'paid'
           ? badge('PAID', 'good')
-          : badge('REJECTED', 'bad');
+          : badge(...WD_BACK[wdBack(w)]);
       // (what the player spent on coins, which BUY BEFORE WITHDRAW asks for; null: the account is gone)
       const bought = w.bought_inr === null || w.bought_inr === undefined ? null : Number(w.bought_inr) > 0 ? `Spent ${rupees(w.bought_inr)} on coins` : 'Never bought coins';
       const person = h(
@@ -1626,70 +1657,104 @@
       );
       let end;
       if (waiting) {
+        // (a claim holds for CLAIM_HOLDS_MS: until then only the admin who made it answers the request)
+        const held = w.claimed_at > 0 && Date.now() - w.claimed_at < CLAIM_HOLDS_MS;
+        const mine = held && w.claimed_by === state.user;
+        const auto = w.auto_return === 1; // (it comes back by itself, and its player may cancel it: claimed before it is paid)
+        const reject = button('REJECT', 'x', 'btn-soft-bad', () => answerSheet(w, 'rejected', update));
+        const claim = (cls) => button('I AM PAYING THIS NOW', 'clock', cls, () => claimSheet(w, update));
         end = h(
-          'div.wd-acts',
+          'div.stack',
           null,
-          button('REJECT', 'x', 'btn-soft-bad', () => answerSheet(w, 'rejected', update)),
-          button('PAID', 'check', 'btn-primary', () => answerSheet(w, 'paid', update)),
+          held
+            ? h(
+                'div.wd-done',
+                null,
+                h('b', { text: mine ? 'You are paying this' : `${w.claimed_by} is paying this` }),
+                ` (since ${when(w.claimed_at)})${mine ? ': pay it, then press PAID.' : ': leave it to them.'}`,
+              )
+            : null,
+          auto && w.until ? h('div.wd-done', { text: `Not paid by ${when(w.until)}: the DIAMONDS go back by themselves.` }) : null,
+          held && !mine
+            ? null
+            : auto && !mine
+              ? h('div.btns', null, reject, claim('btn-primary'))
+              : h('div.wd-acts', null, reject, button('PAID', 'check', 'btn-primary', () => answerSheet(w, 'paid', update)), mine ? null : claim('btn-ghost btn-sm wd-claim')),
         );
       } else {
-        end = h(
-          'div.wd-done',
-          null,
-          h('b', { text: w.state === 'paid' ? 'PAID' : 'REJECTED' }),
-          ` by ${w.by || '-'}${w.done_at ? `, ${when(w.done_at)}` : ''}`,
-          w.note ? h('div', null, `${w.state === 'paid' ? 'Note' : 'Reason'}: `, w.note) : null,
-        );
+        end = h('div.stack', null, wdDone(w), w.state === 'paid' ? h('div.btns', null, button('BOUNCED', 'refund', 'btn-sm', () => bouncedSheet(w, update))) : null);
       }
       el.replaceChildren(
         h('div.wd-top', null, h('div.wd-amount', null, rupees(w.amount), h('small', { text: `${num(w.amount)} DIAMONDS` })), tag),
         person,
-        h('div', null, h('div.lbl', { text: w.state === 'requested' ? 'PAY TO UPI ID' : 'UPI ID' }), copyBox(w.upi, 'the UPI id')),
+        h('div', null, h('div.lbl', { text: w.state === 'requested' ? 'PAY TO UPI ID' : 'UPI ID' }), upiBox(w)),
         end,
       );
     };
-    // after an answer (this panel's, or another admin's found by a refusal)
-    const update = (st, by, note) => {
+    // after a change (this panel's, or another admin's found by a refusal): the row as it is now
+    const update = (now) => {
       const was = w.state;
-      w.state = st;
-      w.by = by;
-      w.note = note;
-      w.done_at = Date.now();
+      Object.assign(w, now);
       draw();
-      if (was !== 'requested' || st === 'requested') return;
-      setWaiting((state.waiting || 1) - 1);
-      if (ctx && ctx.counts.requested) {
-        ctx.c.requested.n = Math.max(0, ctx.c.requested.n - 1);
-        ctx.counts.requested.textContent = num(ctx.c.requested.n);
-        ctx.counts.requested.classList.toggle('warm', ctx.c.requested.n > 0);
-        if (ctx.c[st] && ctx.counts[st]) {
-          ctx.c[st].n += 1;
-          ctx.counts[st].textContent = num(ctx.c[st].n);
-        }
+      if (was === w.state) return; // (a claim: it still waits)
+      if (was === 'requested') setWaiting((state.waiting || 1) - 1);
+      if (!ctx) {
+        route(true); // (a player's page: the DIAMONDS and the history of it moved too)
+        return;
       }
+      for (const [st, by] of [[was, -1], [w.state, 1]]) {
+        if (!ctx.c[st] || !ctx.counts[st]) continue;
+        ctx.c[st].n = Math.max(0, ctx.c[st].n + by);
+        ctx.counts[st].textContent = num(ctx.c[st].n);
+      }
+      ctx.counts.requested.classList.toggle('warm', ctx.c.requested.n > 0);
     };
     draw();
     return el;
+  }
+
+  // Where to pay a request. The server says it only to who is paying it, when the request can still
+  // come back by itself or be cancelled (admin/src/db.js UPI_SHOWN).
+  const upiBox = (w) => (w.upi === null || w.upi === undefined ? h('p.help', { text: 'It shows once you press I AM PAYING THIS NOW.' }) : copyBox(w.upi, 'the UPI id'));
+
+  const wdName = (w) => (w.name === null ? `deleted player ${short(w.pid)}` : w.name || '(no name)');
+
+  // A request at the top of its sheets: the rupees (small: what about them), where to, the player.
+  function wdReceipt(w, small, more) {
+    return h(
+      'div.receipt',
+      null,
+      h('div.receipt-big', null, rupees(w.amount), h('small', { text: small })),
+      h('div.receipt-upi', null, h('span.lbl', { text: 'TO UPI ID' }), upiBox(w)),
+      h('dl', null, h('dt', { text: 'PLAYER' }), h('dd', { text: wdName(w) }), h('dt', { text: 'ASKED' }), h('dd', { text: `${when(w.created)} (${ago(w.created)})` }), more || null),
+    );
+  }
+
+  // A refusal that says the request is not what this page shows any more: answered, returned,
+  // cancelled, or another admin is paying it. The row shows it as it is now; the message is the
+  // server's (it says "Do not pay it" where that matters).
+  function wdConflict(e, sheet, update) {
+    if (!(e instanceof ApiError) || e.status !== 409 || (e.body.err !== 'state' && e.body.err !== 'claimed')) return false;
+    const b = e.body;
+    sheet.close(true);
+    if (b.err === 'state') update({ state: b.state, by: b.by, result: b.result, note: '', done_at: b.done_at, bounced_at: b.bounced_at, bounced_by: b.bounced_by });
+    else if (b.by === state.user) route(true); // (claimed by this admin in another tab: read it again, with its UPI id)
+    else update({ claimed_at: b.at, claimed_by: b.by, until: b.until });
+    toast(errText(e), 'bad');
+    return true;
   }
 
   function answerSheet(w, action, update) {
     const paid = action === 'paid';
     const note = textInput({ maxLength: 120, enterKeyHint: 'done', placeholder: paid ? 'e.g. the UTR of your payment' : '' });
     const fNote = field(paid ? 'NOTE (THE PLAYER READS IT)' : 'REASON (THE PLAYER READS IT)', note, { opt: paid ? 'OPTIONAL' : null });
-    const name = w.name === null ? `deleted player ${short(w.pid)}` : w.name || '(no name)';
     changeSheet({
       title: paid ? 'MARK AS PAID' : 'REJECT THIS REQUEST',
       danger: !paid,
       oneStep: true,
       key: `wd:${w.wid}`,
       top: [
-        h(
-          'div.receipt',
-          null,
-          h('div.receipt-big', null, rupees(w.amount), h('small', { text: paid ? 'paid by you' : 'not paid' })),
-          h('div.receipt-upi', null, h('span.lbl', { text: 'TO UPI ID' }), copyBox(w.upi, 'the UPI id')),
-          h('dl', null, h('dt', { text: 'PLAYER' }), h('dd', { text: name }), h('dt', { text: 'ASKED' }), h('dd', { text: `${when(w.created)} (${ago(w.created)})` })),
-        ),
+        wdReceipt(w, paid ? 'paid by you' : 'not paid'),
         paid
           ? h('div.msg.msg-info', null, icon('info'), h('span', { text: 'Press YES only after you have sent the money.' }))
           : h('div.msg.msg-info', null, icon('info'), h('span', { text: `The ${num(w.amount)} DIAMONDS go back to the player, with your reason.` })),
@@ -1704,19 +1769,66 @@
       },
       run: (p, op) => api('POST', 'withdrawals/answer', { ...p, op }),
       fieldOf: { note: fNote, reason: fNote },
-      conflict(e, s) {
-        if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'state') return false;
-        s.close(true);
-        update(e.body.state || 'paid', e.body.by || '', '');
-        toast(`Answered already${e.body.by ? ` by ${e.body.by}` : ''}: nothing changed.`, 'bad');
-        return true;
-      },
+      conflict: (e, s) => wdConflict(e, s, update),
       done(r, p) {
-        update(r.state, state.user, p.note);
+        update({ state: r.state, result: r.state, by: state.user, note: p.note, done_at: Date.now() });
         if (r.again) return 'Answered already: nothing more changed.';
         if (r.state === 'paid') return `Marked as paid: ${rupees(w.amount)} to ${w.upi}.`;
-        const moved = r.back_to && r.back_to !== w.pid ? ' (their new account)' : '';
-        return `Rejected: ${num(w.amount)} DIAMONDS went back to ${name}${moved}.`;
+        return `Rejected: ${num(w.amount)} DIAMONDS went back to ${wdName(w)}${movedText(r, w)}.`;
+      },
+    });
+  }
+  const movedText = (r, w) => (r.back_to && r.back_to !== w.pid ? ' (their new account)' : '');
+
+  // I AM PAYING THIS NOW (withdrawals/claim), pressed before paying: for a day only this admin can
+  // answer the request, its player cannot cancel it and it does not come back by itself.
+  function claimSheet(w, update) {
+    changeSheet({
+      title: 'I AM PAYING THIS NOW',
+      oneStep: true,
+      key: `claim:${w.wid}`,
+      top: [
+        wdReceipt(w, 'to pay now'),
+        h('div.msg.msg-info', null, icon('info'), h('span', { text: 'Press YES before you pay. Then pay it by UPI, and press PAID.' })),
+        h('ul.note-list', null, h('li', { text: 'For 24 hours only you can answer this request, and the player cannot cancel it.' })),
+      ],
+      submit: 'YES, I AM PAYING IT',
+      check: () => ({ payload: { wid: w.wid }, sig: 'claim' }),
+      run: (p, op) => api('POST', 'withdrawals/claim', { ...p, op }),
+      conflict: (e, s) => wdConflict(e, s, update),
+      done(r) {
+        update({ state: r.state, claimed_at: r.claimed_at, claimed_by: r.claimed_by, until: r.until, upi: r.upi ?? w.upi });
+        return `Now pay ${rupees(w.amount)}${w.upi ? ` to ${w.upi}` : ''}, then press PAID.`;
+      },
+    });
+  }
+
+  // BOUNCED (withdrawals/bounced): the bank sent a paid payout back, so its DIAMONDS go back.
+  function bouncedSheet(w, update) {
+    const note = textInput({ maxLength: 120, enterKeyHint: 'done', placeholder: 'e.g. what the bank said' });
+    const fNote = field('NOTE', note, { opt: 'OPTIONAL', hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'THE BANK SENT IT BACK',
+      oneStep: true,
+      key: `bounced:${w.wid}`,
+      top: [
+        wdReceipt(w, 'sent back to you', [h('dt', { text: 'PAID' }), h('dd', { text: `by ${w.by || '-'}${w.done_at ? `, ${when(w.done_at)}` : ''}` })]),
+        h('div.msg.msg-info', null, icon('info'), h('span', { text: 'Press YES only when the bank has sent this payment back to you.' })),
+        h('ul.note-list', null, h('li', { text: `The ${num(w.amount)} DIAMONDS go back to the player, who can ask again.` })),
+      ],
+      fields: [fNote],
+      submit: 'YES, IT CAME BACK',
+      check() {
+        const n = note.value.trim();
+        return { payload: { wid: w.wid, note: n }, sig: n };
+      },
+      run: (p, op) => api('POST', 'withdrawals/bounced', { ...p, op }),
+      fieldOf: { note: fNote },
+      conflict: (e, s) => wdConflict(e, s, update),
+      done(r) {
+        update({ state: r.state, result: 'bounced', bounced_at: Date.now(), bounced_by: state.user });
+        if (r.again) return 'Done already: nothing more changed.';
+        return `${num(w.amount)} DIAMONDS went back to ${wdName(w)}${movedText(r, w)}.`;
       },
     });
   }
@@ -2064,7 +2176,7 @@
         const add = p.action === 'add';
         const gem = p.wallet === 'winning';
         // (money v3 B5: the server refuses it too)
-        if (add && gem) throw new Problem('ADD gives COINS only: DIAMONDS come only from prizes. REJECT or FORCE REFUND gives them back.', wallet.el);
+        if (add && gem) throw new Problem('ADD gives COINS only: DIAMONDS come from prizes. REJECT, BOUNCED or FORCE REFUND gives them back.', wallet.el);
         const have = gem ? a.winning : a.deposit;
         const word = gem ? 'DIAMONDS' : 'COINS';
         if (!add && n > have) throw new Problem(`This player has only ${num(have)} ${word}.`, fAmount);
@@ -2542,8 +2654,16 @@
     ['failed', 'FAILED'],
     ['expired', 'EXPIRED'],
     ['orphan', 'TO REFUND'],
+    ['upi_refunded', 'REFUNDED'],
   ];
-  const ORDER_LOOK = { paid: ['PAID', 'good'], pending: ['PENDING', 'info'], failed: ['FAILED', 'bad'], expired: ['EXPIRED', ''], orphan: ['TO REFUND', 'warm'] };
+  const ORDER_LOOK = {
+    paid: ['PAID', 'good'],
+    pending: ['PENDING', 'info'],
+    failed: ['FAILED', 'bad'],
+    expired: ['EXPIRED', ''],
+    orphan: ['TO REFUND', 'warm'],
+    upi_refunded: ['REFUNDED', 'good'],
+  };
 
   async function pageOrders(view, params, seg) {
     const f = { state: ORDER_STATES.some(([k]) => k === params.get('state')) ? params.get('state') || '' : '', q: (params.get('q') || '').trim().slice(0, 40) };
@@ -2563,7 +2683,7 @@
         { 'aria-label': 'Order state' },
         ORDER_STATES.map(([k, label]) => h('a.chip', { href: hrefOf('tx', { tab: 'orders', state: k, q: f.q }), cls: k === f.state ? 'on' : '', 'aria-current': k === f.state ? 'true' : null, text: label })),
       ),
-      h('p.lede', { text: f.state === 'orphan' ? 'Paid after the player was deleted: no coins were added. Refund each one by UPI, using its UTR.' : 'Coin orders, newest first.' }),
+      h('p.lede', { text: f.state === 'orphan' ? 'Paid after the player was deleted. Press REFUNDED BY UPI on each one, then send its money back.' : 'Coin orders, newest first.' }),
       list,
       more,
     );
@@ -2577,10 +2697,14 @@
       { cls: orphan ? 'warmrow' : '' },
       h('div', null, h('div.o-amt', { text: rupees(o.inr) }), h('div.meta', null, money(o.coins, 'deposit'), h('span.dotsep', { text: `pack ${o.pack}` }))),
       h('div.cell-r', null, badge(t, tone)),
-      orphan ? h('div.warn-line', null, icon('alert'), h('span', { text: `Paid after the player was deleted: no coins were added. Refund ${rupees(o.inr)} by UPI.` })) : null,
+      orphan ? h('div.warn-line', null, icon('alert'), h('span', { text: `Paid after the player was deleted: no coins were added. Send ${rupees(o.inr)} back by UPI.` })) : null,
       h('div.o-meta.meta', null, who(o.pid, o.name), h('span.dotsep', { text: `made ${when(o.created)}` }), o.paid_at ? h('span.dotsep', { text: `paid ${when(o.paid_at)}` }) : null),
       h('div.o-meta.meta', null, o.utr ? ['UTR ', h('span.mono', { text: o.utr }), h('span.dotsep')] : null, 'Order ', h('span.mono', { text: o.oid })),
       orphan && o.utr ? h('div.o-meta', null, copyBox(o.utr, 'the UTR')) : null,
+      orphan ? h('div.o-meta', null, h('div.btns', null, button('REFUNDED BY UPI', 'refund', 'btn-sm', () => refundedSheet(o)))) : null,
+      o.state === 'upi_refunded'
+        ? h('div.o-meta.meta', null, icon('check'), h('span', { text: `Refunded by UPI by ${o.refunded_by || '-'}${o.refunded_at ? `, ${when(o.refunded_at)}` : ''}: it never adds coins.` }))
+        : null,
       o.credited_by
         ? h('div.o-meta.meta', null, icon('check'), h('span', { text: o.settled ? `Settled with an ADD: closed by ${o.credited_by}` : `Credited by hand by ${o.credited_by}` }))
         : null,
@@ -2603,6 +2727,58 @@
           )
         : null,
     );
+  }
+
+  // REFUNDED BY UPI (orders/upi_refunded), pressed before the money is sent back: from then on the
+  // order can add its coins to nobody, so nobody gets both. The payment service has no refund of its own.
+  function refundedSheet(o) {
+    const note = textInput({ maxLength: 120, placeholder: 'e.g. from my UPI app', enterKeyHint: 'done' });
+    const fNote = field('NOTE', note, { opt: 'OPTIONAL', hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'REFUNDED BY UPI',
+      oneStep: true,
+      key: `refunded:${o.oid}`,
+      top: [
+        h(
+          'div.receipt',
+          null,
+          h('div.receipt-big', null, rupees(o.inr), h('small', { text: 'to send back' })),
+          o.utr ? h('div.receipt-upi', null, h('span.lbl', { text: 'UTR OF THE PAYMENT' }), copyBox(o.utr, 'the UTR')) : null,
+          h('dl', null, h('dt', { text: 'ORDER' }), h('dd', { text: o.oid }), h('dt', { text: 'PLAYER' }), h('dd', null, who(o.pid, o.name)), o.paid_at ? [h('dt', { text: 'PAID' }), h('dd', { text: when(o.paid_at) })] : null),
+        ),
+        h(
+          'div.msg.msg-info',
+          null,
+          icon('info'),
+          h('span', { text: 'Press YES first, then send the money back to the UPI account that paid.' }),
+        ),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: 'After YES this order never adds coins to anyone. It cannot be undone.' }),
+          o.return_credit ? h('li', { text: 'Until then the player gets its COINS when the same phone opens the game again.' }) : null,
+        ),
+      ],
+      fields: [fNote],
+      submit: 'YES, I WILL SEND IT BACK',
+      check() {
+        const n = note.value.trim();
+        return { payload: { oid: o.oid, note: n }, sig: n };
+      },
+      run: (p, op) => api('POST', 'orders/upi_refunded', { ...p, op }),
+      fieldOf: { note: fNote },
+      conflict(e, sheet) {
+        if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'state') return false;
+        sheet.close(true);
+        toast(errText(e), 'bad');
+        route(true);
+        return true;
+      },
+      done(r) {
+        route(true);
+        return r.again ? 'Marked already: nothing more changed.' : `Marked. Now send ${rupees(o.inr)} back by UPI.`;
+      },
+    });
   }
 
   // The coins added to an order's player by hand since it was made (the server's adds: {n, list}):
@@ -4387,6 +4563,7 @@
   // the ones it got, with its totals) and who got and who sent the most (GET gifts/top).
   const TOP_DAYS = 31; // the most days GET gifts/top reads at a time (admin/src/gifts.js)
   const GIFTS_SEEN_D = 30; // the days the gift and win lines of a withdrawal look back (admin/src/withdrawals.js)
+  const CLAIM_HOLDS_MS = DAY_MS; // how long I AM PAYING THIS NOW keeps the others off a request (src/config.js CLAIM_WAIT)
 
   // One side of a gift: a link to the player, and its state when it is not open (a later life of
   // the same id reads as the deleted player the gift was about).

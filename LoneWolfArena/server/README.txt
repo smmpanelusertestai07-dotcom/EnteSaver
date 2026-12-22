@@ -488,7 +488,19 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
     ADD and BONUS TO ALL give COINS (DEPOSIT) only (B5): DIAMONDS (WINNING, what a withdrawal pays
       out) come only from prizes. ADD to WINNING and a BONUS TO ALL in DIAMONDS answer 400 "bad"
       {field: "wallet", why: "diamonds", msg}. MINUS still takes from either wallet. A
-      withdrawal's diamonds go back with its REJECT, a room's fees with FORCE REFUND.
+      withdrawal's diamonds go back with its REJECT, or with BOUNCED once it was PAID; a room's
+      fees with FORCE REFUND.
+    A PAYOUT, STEP BY STEP (WITHDRAWALS and the player's page; admin/src/withdrawals.js):
+      I AM PAYING THIS NOW (POST withdrawals/claim), before the money is sent: for 24 hours no other
+      admin can answer the request, its player cannot cancel it and it does not go back by itself.
+      A request made while the Worker variable WITHDRAW_AUTO_RETURN is "true" shows its UPI ID and
+      its PAID button only after this step. PAID or REJECT (POST withdrawals/answer) ends it.
+      BOUNCED (POST withdrawals/bounced), on a PAID request whose money the bank sent back: the
+      DIAMONDS go back to the player, once. Each ended request says how it ended: PAID, REJECTED,
+      BOUNCED, CANCELLED (by its player) or NOT PAID IN TIME (it went back by itself).
+    REFUNDED BY UPI (ORDERS, TO REFUND; POST orders/upi_refunded): a payment that came after its
+      player was deleted added no coins. It is marked with this button first, then its money is
+      sent back: a marked order never adds coins to anyone, and it leaves HOME's red line.
     THE MINT LIMIT (M12; admin/src/mint.js; the wa-admin secret ADMIN_MINT_DAY_MAX, none = no
       limit, as before): the most COINS the panel may create in any 24 hours, all admins together:
       ADD, BONUS TO ALL (its total) and CREDIT THIS ORDER (its coins), each with its reason (the

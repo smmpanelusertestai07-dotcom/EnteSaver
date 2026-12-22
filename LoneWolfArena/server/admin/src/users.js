@@ -17,7 +17,7 @@ export const COINS_MAX = 100000; // coins one ADD or MINUS may move
 
 // Why an admin cannot add DIAMONDS (money v3 B5; the BONUS TO ALL of home.js says the same).
 export const NO_DIAMONDS =
-  'ADD gives COINS (DEPOSIT) only. DIAMONDS come only from prizes: to give back a withdrawal, REJECT it; to give back a room\'s fees, FORCE REFUND it.';
+  'ADD gives COINS (DEPOSIT) only. DIAMONDS come only from prizes: to give back a withdrawal, REJECT it, or press BOUNCED on it when it was PAID and the bank sent it back; to give back a room\'s fees, FORCE REFUND it.';
 
 const stateOf = (a) => (a.closed ? (a.blocked ? 'blocked' : 'moved') : 'open');
 

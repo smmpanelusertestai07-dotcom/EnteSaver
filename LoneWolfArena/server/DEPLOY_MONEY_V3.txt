@@ -151,6 +151,11 @@ MONEY SAFETY); this file is the list and the order.
                                coin moves then write their messages too (README.txt THE INBOX).
     relay_exact_subs, relay_replay_check
                                only after the new wa-relay is deployed (section 9).
+    WITHDRAW_AUTO_RETURN "true"
+                               (a variable of wa-api, not a setting: a deploy of it) only once this
+                               wa-admin is live: from then on a request must be taken with I AM
+                               PAYING THIS NOW before its UPI ID shows, and one that nobody
+                               pays goes back to its player by itself.
     paid_same_app on           to keep each paid room to one app: a paid room with players of
                                both apps (Godot and Unity) can START, which moves its fees, and
                                then cannot meet (the Unity game refuses a match with the other
@@ -189,6 +194,11 @@ MONEY SAFETY); this file is the list and the order.
   For the owner (wa-admin):
     - ADD and BONUS TO ALL give COINS (DEPOSIT) only: ADD to DIAMONDS (WINNING) is refused.
       DIAMONDS come only from prizes; MINUS still takes from either wallet.
+    - WITHDRAWALS: press I AM PAYING THIS NOW before a payout, then pay it, then PAID. When the bank
+      sends a payout back, press BOUNCED on the PAID request: the DIAMONDS go back to the player
+      (an ADD can no longer give them).
+    - ORDERS, TO REFUND: a payment that came after its player was deleted gets REFUNDED BY UPI first,
+      then its money is sent back. After that the order never adds coins.
     - CREDIT THIS ORDER in ORDERS: an order the owner saw paid, which no automatic check will
       credit, is credited once and closed; a late payment message adds nothing more. Use it, never
       ADD, for such an order. Under each such order the page lists the coins added to that player
