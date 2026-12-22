@@ -342,8 +342,18 @@ async function until(cond, ms) {
   return true;
 }
 
-/** Two accounts' seats in a custom 1 v 1 of their own: [seat a, seat b], or the answer that was wrong. */
-export async function seatsOf(a, b) {
+/**
+ * Two accounts' seats in a custom 1 v 1 of their own: [seat a, seat b], or the answer that was wrong. A
+ * server that is full is asked again for so many ms.
+ */
+export async function seatsOf(a, b, ms = 0) {
+  for (const end = Date.now() + ms; ; await sleep(1000)) {
+    const s = await seatsNow(a, b);
+    if (s.wrong?.err !== 'full' || Date.now() >= end) return s;
+  }
+}
+
+async function seatsNow(a, b) {
   const at = { q: `check-${randomBytes(6).toString('hex')}`, proto: PROTO, numbers: NUMBERS_V };
   const ask = (who, more) => who.call('POST', '/v1/match/ticket', { ...at, ...more });
   const room = await ask(a, { code: 'new', team: 0 });
@@ -600,8 +610,8 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
   };
   if (has) {
     await ways('what the match server says of its processes', async () => {
-      // (one that is just starting takes its rooms a little later)
-      for (const end = Date.now() + 30000; ; await sleep(1000)) {
+      // (one that is just starting, or that a busy machine makes late, takes its rooms a little later)
+      for (const end = Date.now() + 60000; ; await sleep(1000)) {
         await lookAt();
         if (seen0?.procs.filter(lasting).every((p) => p.state === 'on') || Date.now() > end) break;
       }
@@ -614,7 +624,8 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
   await ways('the match', async () => {
     const seats = [];
     for (const [a, b] of pairs) {
-      const s = await seatsOf(a, b);
+      // (a process that came late takes no room for ten seconds: a player tries again too)
+      const s = await seatsOf(a, b, has ? 60000 : 0);
       if (!s.seats) {
         step('a ticket for each of two players', false, show(s.wrong));
         return;

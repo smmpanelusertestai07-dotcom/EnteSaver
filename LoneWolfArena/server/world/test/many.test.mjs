@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import * as azureTool from '../azure.mjs';
-import { addressOf, check, wrongWays } from '../check.mjs';
+import { addressOf, check, seatsOf, wrongWays } from '../check.mjs';
 import { LIMITS, STATE, setupText, startUp } from '../cloudinit.mjs';
 import * as linodeTool from '../linode.mjs';
 import { clientOf } from '../machine.mjs';
@@ -565,7 +565,7 @@ test('the list of calls: the bigger sizes only in a run that was asked for one',
 // ------------------------------------------------------------ the check, and the processes
 
 /** A whole world on this machine (check.test.mjs), its match server with these settings. */
-async function wholeWorld(t, settings = {}) {
+async function wholeWorld(t, settings = {}, main = ['match/src/node/main.js']) {
   const dir = mkdtempSync(join(tmpdir(), 'wa-world-procs-'));
   const lines = [];
   const front = await standIn({ gate: GATE });
@@ -574,7 +574,7 @@ async function wholeWorld(t, settings = {}) {
     ORIGIN: front.origin, DATA: join(dir, 'data'), KEYS: join(dir, 'keys'), MATCH_INSIDE: `http://127.0.0.1:${matchPort}`, API_PORT: '0', RELAY_PORT: '0', STATUS_PORT: '0',
   }), { log: (l) => lines.push(clean(l)), onDead: () => {} });
   Object.assign(front.to, { api: world.api, relay: world.relay, match: `http://127.0.0.1:${matchPort}` });
-  const match = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', `--env-file=${join(dir, 'keys', 'match.env')}`, '--import', './world/loopback.mjs', 'match/src/node/main.js'], {
+  const match = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', `--env-file=${join(dir, 'keys', 'match.env')}`, '--import', './world/loopback.mjs', ...main], {
     cwd: SERVER, stdio: ['ignore', 'pipe', 'pipe'],
     env: { PATH: process.env.PATH, PORT: String(matchPort), MATCH_DB: join(dir, 'match.db'), MATCH_API_URL: `http://127.0.0.1:${loopPort}`, LOOPBACK: `${loopPort}:127.0.0.1:${new URL(world.api).port}`, ...settings },
   });
@@ -606,6 +606,46 @@ async function wholeWorld(t, settings = {}) {
   writeFileSync(file, `${front.url}\n`);
   return { front, w, file, counts: () => world.counts(), lines, play, match };
 }
+
+test('the real match server in two processes: each of them takes a room, and the check says so', { timeout: 300000 }, async (t) => {
+  // (machine_rooms.mjs: what a process measures of this computer is put aside, so that only its rooms decide)
+  const d = await wholeWorld(t, { MATCH_PROCS: '2' }, ['match/test/machine_main.mjs', JSON.stringify({ program: join(SERVER, 'match/test/machine_rooms.mjs'), numbers: { MAKE_MS: 60000 } })]);
+  const before = (await d.counts()).matches;
+  const r = await d.play({ procs: 2 });
+  assert.ok(r.ok, `${r.text}\n${d.lines.join('\n')}`);
+  assert.match(r.text, /\nPASS {2}the match server runs in 2 processes {2}\(it says 2\)\n {6}2 processes hold the rooms; one that is 70 % busy counts as full\nPASS {2}8 new accounts say hello\n/);
+  assert.match(r.text, /\n {6}before the matches:\n {6}process 0: \d+ rooms?, \d+ players?, busy 0 %, late 0 %, commit not known\n {6}process 1: /);
+  assert.match(r.text, /\nPASS {2}every process of the match server took a room {2}\(4 matches on 2\)\n/);
+  assert.equal(((await d.counts()).matches - before) % 4, 0, 'and every result came back');
+  // the gate's holder alone sees it, and by no other way
+  const of = async (path) => {
+    const x = await fetch(`${d.front.origin}${path}`);
+    return [x.status, (await x.text()).length > 0];
+  };
+  assert.deepEqual([await of(`/${GATE}/match`), await of('/state'), await of(`/${GATE}/state`)], [[200, true], [404, false], [404, false]]);
+});
+
+test('a server that is full for a moment only: the check tries again, as a player does', async () => {
+  const says = { new: [], start: [] };
+  const asked = [];
+  const account = (name) => ({
+    call: async (_, path, v) => {
+      const what = v.start ? 'start' : v.code === 'new' ? 'new' : v.team === undefined ? 'seat' : 'join';
+      asked.push(`${name} ${what}`);
+      if (says[what]?.shift()) return { ok: false, status: 503, err: 'full' };
+      if (what === 'new') return { ok: true, code: '123456' };
+      return what === 'join' ? { ok: true, members: [1, 2] } : { ok: true, ticket: 't', room: 'r', slot: name === 'a' ? 0 : 1 };
+    },
+  });
+  const [a, b] = [account('a'), account('b')];
+  Object.assign(says, { new: [true], start: [true] });
+  assert.equal((await seatsOf(a, b, 60000)).seats?.length, 2);
+  assert.deepEqual(asked, ['a new', 'a new', 'b join', 'a start', 'b seat', 'a new', 'b join', 'a start', 'b seat']);
+  says.new = [true];
+  assert.equal((await seatsOf(a, b)).wrong?.err, 'full', 'without that patience it is said at once');
+  a.call = async () => ({ ok: false, status: 409, err: 'version' });
+  assert.equal((await seatsOf(a, b, 60000)).wrong?.err, 'version', 'and what is no such moment too');
+});
 
 test('check.mjs names the process that took no room', { timeout: 300000 }, async (t) => {
   const d = await wholeWorld(t);
