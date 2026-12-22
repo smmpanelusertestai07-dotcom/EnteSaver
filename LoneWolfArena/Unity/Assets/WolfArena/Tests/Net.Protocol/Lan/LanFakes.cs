@@ -256,6 +256,9 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         internal bool NoDelay;
         internal readonly List<byte> Inbox = new List<byte>();
         internal readonly List<byte[]> Sent = new List<byte[]>();
+        /// The bytes that waited unread when this phone closed the connection (-1: not closed). A real connection closed
+        /// with some is reset, and what this phone said last may never arrive.
+        internal int UnreadAtClose = -1;
         string toHost = "";
         int toPort;
         string remote = "";
@@ -343,6 +346,8 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
 
         public void DisconnectFromHost()
         {
+            if (Status == TcpStatus.Connected)
+                UnreadAtClose = Inbox.Count;
             if (Other != null)
                 Other.OtherClosed = true;
             Other = null;

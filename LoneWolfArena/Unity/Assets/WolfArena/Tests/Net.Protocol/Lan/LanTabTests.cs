@@ -661,6 +661,9 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             int redraws = host.Window.Redraws;
             Assert.That(host.Lan.Host(), Is.True);
             Assert.That(host.Window.Redraws, Is.EqualTo(redraws), "code_changed is not heard");
+            host.Lan.Asking = new LanAsking(new FakeTcp(net, "192.168.1.30"), null, new GDict { ["name"] = "THIRD" }, null, 0);
+            host.Lan.EndAsk("");
+            Assert.That(host.Window.Redraws, Is.EqualTo(redraws), "ask_changed is not heard");
             host.Lan.Stop();
             // The next tab opening listens again.
             host.Tab.Service();
