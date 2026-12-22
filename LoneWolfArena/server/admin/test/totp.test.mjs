@@ -10,6 +10,7 @@ import { DIGITS, SETUP_MAX, STEP_S, base32, codeAt, codeOf, matchStep, otpauthUr
 import { FAIL_IP_MAX, LOCK, REAUTH_MAX } from '../src/session.js';
 import { MIN, SEC, T0, clock, q, q1 } from '../../test/helpers.mjs';
 import { Browser, PASSWORD, addAdmin, adminEnv, loggedIn, logRows } from './helpers.mjs';
+import { openPage } from './page.mjs';
 
 before(() => clock.set(T0));
 beforeEach(() => clock.set(T0));
@@ -154,7 +155,7 @@ describe('turning it on', () => {
     assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM admin_fails').n, 1, 'the wrong code stays a failure');
     assert.equal((await b.post('totp/on', { code: 'abc' })).status, 400);
     const r = await b.post('totp/on', { code: totpOf(secret, Date.now()) });
-    assert.deepEqual(r.body, { ok: true, on: true, at: T0 });
+    assert.deepEqual(r.body, { ok: true, on: true, at: T0, ended: 0 });
     assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM admin_fails').n, 0, 'a right code clears the failures, as a right password does');
     assert.deepEqual((await b.get('totp')).body, { ok: true, on: true, at: T0, ready: true, setup: 0 });
     assert.equal(logRows(env, 'totp_on').length, 1);
@@ -170,6 +171,50 @@ describe('turning it on', () => {
     const late = await c.post('totp/on', { code: totpOf(fromBase32(s2.body.key), Date.now()) });
     assert.deepEqual([late.status, late.body.err], [409, 'setup']);
     assert.equal((await c.get('totp')).body.on, false);
+  });
+
+  test("TURN ON ends this admin's other logins, which never gave a code; this one goes on, and so do the other admins'", async () => {
+    const env = adminEnv({ ADMIN_TOTP_KEY: KEY() });
+    const b = await loggedIn(env);
+    const other = new Browser(env, { ip: '203.0.113.8' });
+    const third = new Browser(env, { ip: '203.0.113.9' });
+    for (const x of [other, third]) assert.equal((await x.post('login', { name: 'owner', password: PASSWORD })).status, 200);
+    const helper = await loggedIn(env, 'helper', { ip: '203.0.113.10' });
+    await b.post('password/check', { password: PASSWORD });
+    const s = await b.post('totp/start', {});
+    const secret = fromBase32(s.body.key);
+    assert.equal((await b.post('totp/on', { code: totpOf(secret, Date.now() + 5 * STEP_S * SEC) })).status, 401);
+    for (const x of [other, third]) assert.equal((await x.get('me')).status, 200, 'a wrong code, or a setup alone, ends no login');
+    const on = await b.post('totp/on', { code: totpOf(secret, Date.now()) });
+    assert.deepEqual(on.body, { ok: true, on: true, at: T0, ended: 2 });
+    for (const x of [other, third]) {
+      assert.equal((await x.get('me')).status, 401, 'logged in with the password alone: over');
+      assert.equal((await x.post('user/coins', { id: 'a'.repeat(32), action: 'add', wallet: 'deposit', amount: 1, reason: 'x', op: 'o'.repeat(16) })).status, 401);
+    }
+    assert.equal((await b.get('me')).status, 200, 'the login that turned it on');
+    assert.equal((await helper.get('me')).status, 200, 'another admin');
+    assert.deepEqual((await b.get('sessions')).body.list.map((x) => x.current), [true]);
+  });
+
+  test('in the panel: TURN ON says that the other logins end, and then how many did', async () => {
+    const env = adminEnv({ ADMIN_TOTP_KEY: KEY() });
+    const b = await loggedIn(env);
+    const other = new Browser(env, { ip: '203.0.113.12' });
+    assert.equal((await other.post('login', { name: 'owner', password: PASSWORD })).status, 200);
+    const page = await openPage(env, b, '#/admin');
+    assert.match(page.text(), /LOGINS/);
+    await page.press('TURN ON');
+    page.type('YOUR PASSWORD', PASSWORD);
+    await page.press('NEXT');
+    assert.match(page.text(page.sheet()), /ends your logins on other phones and computers/);
+    const key = page.texts(page.sheet()).find((t) => /^([A-Z2-7]{4} ){7}[A-Z2-7]{4}$/.test(t));
+    assert.ok(key, 'the setup key is shown');
+    page.type('CODE FROM THE APP', totpOf(fromBase32(key), Date.now()));
+    await page.press('TURN ON');
+    assert.ok(!page.sheet(), 'the sheet closes');
+    assert.equal(page.toast(), 'Two-step login is on: every login asks for a code. 1 other login ended.');
+    assert.match(page.text(), /ON since/);
+    assert.equal((await other.get('me')).status, 401);
   });
 
   test('a setup never replaces the secret in use: a start that races TURN ON writes nothing, and a setup left next to it is refused', async () => {
@@ -208,9 +253,12 @@ describe('turning it on', () => {
     const kept = q1(env2, "SELECT totp FROM admin_users WHERE name = 'owner'").totp;
     q(env2, "UPDATE admin_users SET totp_new = ?, totp_new_at = ? WHERE name = 'owner'", sealedOther, Date.now());
     clock.add(STEP_S * SEC);
+    const beside = new Browser(env2, { ip: '203.0.113.11' });
+    assert.equal((await beside.post('login', { name: 'owner', password: PASSWORD, code: totpOf(inUse, Date.now()) })).status, 200);
     await c.post('password/check', { password: PASSWORD });
     const swap = await c.post('totp/on', { code: totpOf(other, Date.now()) });
     assert.deepEqual([swap.status, swap.body.err], [409, 'on']);
+    assert.equal((await beside.get('me')).status, 200, 'a TURN ON that was refused ends no login');
     assert.equal(q1(env2, "SELECT totp FROM admin_users WHERE name = 'owner'").totp, kept, 'the secret in use is not replaced');
     assert.equal(logRows(env2, 'totp_on').length, 1);
     assert.equal((await login(env2, { name: 'owner', password: PASSWORD, code: totpOf(other, Date.now()) })).status, 401);

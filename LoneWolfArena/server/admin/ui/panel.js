@@ -3541,6 +3541,7 @@
             ]),
             h('p.help', { text: 'The key shows only this once: add it to the app now.' }),
             fCode,
+            h('p.help', { text: 'TURN ON also ends your logins on other phones and computers.' }),
             msg.el,
           );
           s.foot.replaceChildren(cancel, next);
@@ -3555,9 +3556,9 @@
       if (!code.value.trim()) return fCode.setErr('Type the code from the app.');
       s.setBusy(true, next);
       try {
-        await api('POST', 'totp/on', { code: code.value.trim() });
+        const r = await api('POST', 'totp/on', { code: code.value.trim() });
         s.close(true);
-        toast('Two-step login is on. Every login now asks for a code.');
+        toast(`Two-step login is on: every login asks for a code.${r.ended > 0 ? ` ${plural(r.ended, 'other login', 'other logins')} ended.` : ''}`);
         route(true);
       } catch (e) {
         code.value = '';

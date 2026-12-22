@@ -652,7 +652,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     (32 letters and digits, and an otpauth:// link for the apps that take one). Add it to an
     authenticator app (any app for time-based codes: RFC 6238, SHA-1, 6 digits, 30 seconds), then
     type the code the app shows (within 10 minutes). From the next login on, the code is asked
-    after a right password. The database keeps the key only sealed (AES-256-GCM under
+    after a right password; this admin's logins on other phones and computers, made without a
+    code, end at the same moment. The database keeps the key only sealed (AES-256-GCM under
     ADMIN_TOTP_KEY, bound to the admin's name); no answer, log or audit row shows it again.
     THE CODE: 6 digits; the code of the 30 seconds before or after works too (a phone's clock a
     little off); each code logs in once (the same code again, even at once from another browser, is
