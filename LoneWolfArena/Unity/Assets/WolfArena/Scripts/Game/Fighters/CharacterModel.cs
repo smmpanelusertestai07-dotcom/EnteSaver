@@ -458,9 +458,11 @@ namespace WolfArena.Game
             layerMixer.SetInputWeight(PlaybackLayer, Playback.Enabled ? 1f : 0f);
         }
 
-        // After the Animator posed the bones (and after the fighters drew the model this frame): the skeleton's update.
+        // After the Animator posed the bones (and after the fighters drew the model this frame): the far fighter's mesh, the
+        // skeleton's update.
         void LateUpdate()
         {
+            UpdateDetail();
             if (graph.IsValid())
                 UpdateSkeleton();
         }

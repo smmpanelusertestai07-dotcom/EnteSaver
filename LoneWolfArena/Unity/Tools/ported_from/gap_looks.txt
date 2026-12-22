@@ -1,0 +1,18 @@
+# The looks and the speed of the fighters, the lobby and the maps (22 Dec, lane F, from 550c40c5): what of these Godot files
+# the first ports (arena.txt, world.txt, lobby.txt) had left out, "<path> <pin> <the file's last commit at the pin>", then
+# what and where. When the pin moves: port what changed in these functions.
+scripts/bundle_body.gd c75d998 f706aafc   FAR_LOD_BIAS, lod_bias_for, update_detail (and what they steer: the levels of detail Godot's import makes, the renderer's pick of one). The rule: Scripts/Core.Rules/Character/FarDetail.cs. The levels, made at import: Scripts/Editor/Import/BodyLods.cs (MeshDetail.cs: the engine's generate_lods and its simplifier; it runs in the Editor only, its MIT notices are in the file) into Scripts/Game/Fighters/CharacterDetail.cs. The model's own tick: Scripts/Game/Fighters/CharacterModel.Detail.cs. Golden: Goldens/Chars/detail.json (make_detail.gd). Tests: FarDetailTests, BodyLodsTests, CharacterDetailTests, FarFightersSceneTests
+
+Far fighters, measured (FarFightersSceneTests: the training arena, seven others placed as in Godot's tests/perf_bodies.gd, 1560 x 720 as that bench; triangles and vertices are the seven fighters' own meshes, once each):
+  the four bodies     LOW, MEDIUM   130,141 -> 46,014 triangles, 105,110 -> 45,491 vertices to skin
+                      HIGH          130,141 -> 92,279            105,110 -> 78,774
+  the older outfits   every level   180,386 -> 58,892            103,087 -> 38,671
+  in a phone's 2400 x 1080: bodies LOW, MEDIUM -> 60,065 / 56,488, HIGH -> 120,141 / 98,119; outfits -> 88,770 / 54,821
+  Draw calls stay what they were: a level has the full mesh's surfaces. (Godot's bench at the pin, whole picture, draw calls / primitives: the bodies LOW 78 / 142,454, MEDIUM 134 / 304,088, HIGH 150 / 505,002; the outfits LOW 199 / 169,900, MEDIUM 379 / 367,094, HIGH 394 / 369,950.)
+
+Where this port differs, and why:
+- No jump in and out: Godot picks a level fresh in every frame, so a fighter who stands on a border flickers between two. Here a level goes up at Godot's border and comes back down only a tenth nearer (FarDetail.HOLD).
+- Compact meshes: Godot's levels are index lists on the full vertices (the graphics chip skins them). Here the processor skins, vertex by vertex, so each level is a mesh of its own with only the vertices it uses, their places, normals, skin weights and bones unchanged. Made once per look, while the match loads.
+- The older outfits go down in four steps: Godot draws an outfit of character.glb as up to 13 pieces, each with its own levels. Here an outfit is one mesh (that is what brought its draw calls down), so its pieces step together, each at its coarsest level within the step: about 14 % more triangles than Godot's over the distances of a match, never a coarser piece than Godot shows.
+- The levels are the engine's own method, run by this project's import: 87 levels compared with Godot's, all within 7 % of its triangles and 12 % of its error; a level may so begin about 2 % nearer or farther.
+- The fighter's box is Godot's, measured in the game from eight sides and from above (detail.json "fighter", FarDetail FRONT to HEIGHT), not this project's renderer box, which is wider on purpose.

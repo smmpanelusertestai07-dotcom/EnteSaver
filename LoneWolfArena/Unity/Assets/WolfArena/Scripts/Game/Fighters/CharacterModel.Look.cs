@@ -10,11 +10,11 @@
 // surfaces (outline_mesh_ok, opaque) are drawn again with the one shared outline material (CharacterOutline.shader,
 // its colour the setting outline_color). The glow (set_glow: graphics MEDIUM and up) lights a body's glow map, loaded
 // the first time it is lit.
+// A far fighter's simpler meshes: CharacterModel.Detail.cs.
 // Not ported: the wolf's skins (_apply_skins: his textures on his pieces of character.glb, only worn when NIGHT ALPHA's
-// body cannot load or while BodiesEnabled is false, which only the tests do); a body's far LOD bias (FAR_LOD_BIAS: the
-// levels of detail Godot's import makes, which Unity's import of the GLB does not have); the see-through of player.gd
-// _update_fade (GeometryInstance3D.transparency, which the game's Compatibility renderer ignores: the Godot game draws
-// its own body opaque).
+// body cannot load or while BodiesEnabled is false, which only the tests do); the see-through of player.gd _update_fade
+// (GeometryInstance3D.transparency, which the game's Compatibility renderer ignores: the Godot game draws its own body
+// opaque).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -90,6 +90,11 @@ namespace WolfArena.Game
             public bool DoubleSided;
             public string GlowMap;                      // its glow map's Resources path, null without one
             public int Wearers;
+            // its simpler meshes for a far fighter (CharacterModel.Detail.cs), and how far off each is (m)
+            public Mesh[] Far;
+            public float[] FarEdges;
+            public string Path;                         // a body's GLB (Resources)
+            public readonly List<Part> Parts = new List<Part>();        // an outfit's pieces in its mesh
         }
 
         // ------------------------------------------------------------------ this model
@@ -140,7 +145,11 @@ namespace WolfArena.Game
             body.bones = bones;
             Transform root = (worn.RootBone != null ? Bone(worn.RootBone) : null) ?? (bones.Length > 0 ? bones[0] : rootScene);
             body.rootBone = root;
-            body.localBounds = PoseBox(root);
+            poseBox = PoseBox(root);
+            body.localBounds = poseBox;
+            Detail = 0;
+            if (DetailEnabled && AnotherFighters() && !HasFar(worn))
+                MakeFar(worn);                                          // (with the model, while the match loads: not at its first far frame)
             ApplyMaterials();
             body.enabled = Visible;
         }
@@ -447,8 +456,10 @@ namespace WolfArena.Game
                     for (int i = 0; i < tri.Count; i++)
                         tri[i] += baseVertex;
                     surfaces[k].AddRange(tri);
-                    if (hullOk && !Scissored(m))
+                    bool inHull = hullOk && !Scissored(m);
+                    if (inHull)
                         hull.AddRange(tri);
+                    l.Parts.Add(new Part { Name = piece.name, Mesh = mesh, Submesh = s, BaseVertex = baseVertex, Surface = k, Hull = inHull });
                 }
             }
             var combined = new Mesh { name = "Character " + bundleId };
@@ -545,6 +556,7 @@ namespace WolfArena.Game
                         DestroyMaterial(m);
                 l.Sets[k] = null;
             }
+            FreeFar(l);
             foreach (Texture2D t in new[] { l.Albedo, l.Normal, l.Orm, l.Glow })
                 if (t != null)
                     Resources.UnloadAsset(t);
@@ -556,6 +568,35 @@ namespace WolfArena.Game
                 Destroy(m);
             else
                 DestroyImmediate(m);
+        }
+
+        /// <summary>
+        /// What wearing a bundle's own body loads, as Resources names: its GLB (BundleBody.glb_path), then the maps that
+        /// Godot's GLB holds, and its glow map from MEDIUM up (GlowWanted). Empty for a bundle without one.
+        /// </summary>
+        public static List<string> BodyFiles(string bundleId, int graphics)
+        {
+            var files = new List<string>();
+            GDict e = BodyEntry(BodyOf(bundleId));
+            if (e == null || GV.Str(e.Get("file", "")).Length == 0)
+                return files;
+            Add(e, "file");
+            if (e.Get("textures") is GDict maps)
+            {
+                Add(maps, "albedo");
+                Add(maps, "normal");
+                Add(maps, "orm");
+            }
+            if (graphics >= 1 && e.Get("glow") is GDict g)
+                Add(g, "file");
+            return files;
+
+            void Add(GDict from, string key)
+            {
+                string f = GV.Str(from.Get(key, ""));
+                if (f.Length > 0)
+                    files.Add(BodyDir + Path.GetFileNameWithoutExtension(f));
+            }
         }
 
         /// <summary>BundleBody.manifest(): the bodies' manifest (null when it is missing or unreadable).</summary>
@@ -599,7 +640,7 @@ namespace WolfArena.Game
             if (meshes.Length != 1 || meshes[0].sharedMesh == null)
                 return null;
             SkinnedMeshRenderer smr = meshes[0];
-            l = new Look { Key = key, IsBody = true, Mesh = smr.sharedMesh, Surfaces = 1, Hull = true };
+            l = new Look { Key = key, IsBody = true, Mesh = smr.sharedMesh, Surfaces = 1, Hull = true, Path = BodyDir + Path.GetFileNameWithoutExtension(file) };
             Transform[] bones = smr.bones;
             l.Bones = new string[bones.Length];
             for (int i = 0; i < bones.Length; i++)
