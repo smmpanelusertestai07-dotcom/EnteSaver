@@ -133,6 +133,13 @@ setup() (
   own world-disk "world: no big or fast disk" "{\"anyOf\":[
     {\"allOf\":[{\"field\":\"type\",\"equals\":\"$DISK\"},{\"anyOf\":[{\"field\":\"$DISK/diskSizeGB\",\"greater\":64},{\"field\":\"$DISK/sku.name\",\"in\":$FAST}]}]},
     {\"allOf\":[{\"field\":\"type\",\"equals\":\"$VM\"},{\"anyOf\":[{\"field\":\"$VM/storageProfile.osDisk.diskSizeGB\",\"greater\":64},{\"field\":\"$VM/storageProfile.osDisk.managedDisk.storageAccountType\",\"in\":$FAST},{\"count\":{\"field\":\"$VM/storageProfile.dataDisks[*]\"},\"greater\":0}]}]}]}"
+  IP=Microsoft.Network/publicIPAddresses
+  # (Azure's guard against floods costs 25 rupees an hour for one address; the others are small things)
+  own world-extras "world: no paid extras" "{\"anyOf\":[
+    {\"field\":\"$IP/ddosSettings.protectionMode\",\"equals\":\"Enabled\"},
+    {\"field\":\"$IP/sku.tier\",\"equals\":\"Global\"},
+    {\"field\":\"$VM/additionalCapabilities.ultraSSDEnabled\",\"equals\":true},
+    {\"count\":{\"field\":\"$VM/networkProfile.networkInterfaceConfigurations[*]\"},\"greater\":0}]}"
 
   step '5. THE MAILS about the cost'
   MONEY="/subscriptions/$SUB/providers/Microsoft.Consumption/budgets/world-budget?api-version=2026-06-01"

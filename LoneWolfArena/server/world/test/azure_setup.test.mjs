@@ -70,7 +70,7 @@ test('a new account: the group, its limits, the mails, and a key that reaches no
 
   // the limits: the same sizes as the tool's, its six kinds of things, one of each by its name
   const { rules } = h.groups[GROUP];
-  assert.deepEqual(Object.keys(rules).sort(), ['world-disk', 'world-image', 'world-one', 'world-place', 'world-sizes', 'world-things']);
+  assert.deepEqual(Object.keys(rules).sort(), ['world-disk', 'world-extras', 'world-image', 'world-one', 'world-place', 'world-sizes', 'world-things']);
   assert.deepEqual([rules['world-sizes'].policy, rules['world-things'].policy, rules['world-place'].policy], ['cccc23c7-8427-4f53-ad12-b6a63eb452b3', 'a08ec900-254a-4555-9bf5-e42af04b5c5c', 'e56962a6-4747-49cd-b67b-bf8b01975c4c']);
   assert.deepEqual([...valueOf(rules, 'world-sizes')].sort(), Object.keys(SIZES).sort());
   assert.deepEqual(valueOf(rules, 'world-place'), [REGION]);
@@ -188,6 +188,11 @@ test('the limits as Azure reads them: what azure.mjs makes gets through, and not
     ['world-machine', 'an image of somebody\'s', (x) => (x.properties.storageProfile.imageReference = { communityGalleryImageId: '/CommunityGalleries/a/Images/b/Versions/latest' }), 'world-image'],
     ['world-machine', 'a disk in the place of an image', (x) => delete x.properties.storageProfile.imageReference, 'world-image'],
     ['world-machine', 'a licence put on it', (x) => (x.properties.licenseType = 'UBUNTU_PRO'), 'world-image'],
+    // and the paid extras
+    ['world-address', 'the paid guard of an address', (x) => (x.properties.ddosSettings = { protectionMode: 'Enabled' }), 'world-extras'],
+    ['world-address', 'an address for the whole world', (x) => (x.sku.tier = 'Global'), 'world-extras'],
+    ['world-machine', 'room kept for the fastest disks', (x) => (x.properties.additionalCapabilities = { ultraSSDEnabled: true }), 'world-extras'],
+    ['world-machine', 'cards and addresses made along with it', (x) => (x.properties.networkProfile = { networkApiVersion: '2022-11-01', networkInterfaceConfigurations: [{ name: 'a', properties: {} }] }), 'world-extras'],
   ]) {
     const x = sent[name]();
     change(x);
@@ -202,7 +207,7 @@ test('a second time: nothing is made twice, the key goes on working and is not s
   const r = await a.run();
   assert.equal(r.code, 0, r.all);
   assert.deepEqual(a.holds, before);
-  assert.deepEqual(r.commands.filter((c) => /create|reset|update/.test(c)), [...Array(3).fill('policy assignment create'), ...Array(3).fill(['policy definition create', 'policy assignment create']).flat()]);
+  assert.deepEqual(r.commands.filter((c) => /create|reset|update/.test(c)), [...Array(3).fill('policy assignment create'), ...Array(4).fill(['policy definition create', 'policy assignment create']).flat()]);
   assert.ok(!r.all.includes(wordOf(first.out)));
   assert.match(r.out, /the one you have already/);
   assert.match(r.out, /50, 80 and 100 percent of 4000 INR/);
