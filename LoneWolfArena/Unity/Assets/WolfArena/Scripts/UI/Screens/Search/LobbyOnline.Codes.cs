@@ -15,12 +15,14 @@
 //                           there), and this lobby's notice says why when it is up.
 //   the group's DUEL and    the leader's room's code goes to the members in the group's room, the same way.
 //   its own match
+//   a free CUSTOM ROOM's    the host's ticket's code goes to the room's players in the room's own group message, the same
+//   match                   way (DUO, SQUAD and SOLO: Cloud.MatchCodes.cs's head); a player asks for its place on its side of
+//                           the room (SOLO: the host on team 0, its player on 1).
 //   a code heard            CodeHeard: RoomTickets.Join with it (a challenge's and a DUEL's other side on team 1, a
 //                           group member on its own team), once a code; one that cannot be asked for is a notice. A
 //                           challenge's code is answered (Cloud.TakeChallengeCode once asked for; RefuseChallengeCode
 //                           when it cannot be: the challenger hears it at once, as _on_net_session's
 //                           end_session("left")).
-// A custom room's code is the rooms lane's (RoomTickets' TODO(social)).
 using System;
 using WolfArena.Core;
 using WolfArena.Game.Online;
@@ -64,12 +66,13 @@ namespace WolfArena.UI
             return why;
         }
 
-        /// CodeRelay.CodeHeard: a match's code for this phone (`kind` "challenge", "duel" or "group", `from` the name of
-        /// the player whose phone sent it): this phone asks for its place (RoomTickets.Join), once a code. Not with no
+        /// CodeRelay.CodeHeard: a match's code for this phone (`kind` "challenge", "duel", "group" or "room", `from` the name
+        /// of the player whose phone sent it): this phone asks for its place (RoomTickets.Join), once a code. Not with no
         /// lobby here or a match loading on it, nor a 1 vs 1 while START is greyed (_on_net_session's refusals: the seat
-        /// would be given back). A challenge's code is answered: taken once asked for (the wait over), else refused (the
-        /// challenger hears it at once, as end_session("left") told it). "" when it asks (or had asked), else why not (a
-        /// notice when the lobby is up).
+        /// would be given back): the owner's phone says a group's and a room's again, so a lobby that is back takes it then.
+        /// A custom room's only while this phone sits in one (the Cloud has checked which: OnGroupCode). A challenge's code
+        /// is answered: taken once asked for (the wait over), else refused (the challenger hears it at once, as
+        /// end_session("left") told it). "" when it asks (or had asked), else why not (a notice when the lobby is up).
         public string CodeHeard(Cloud c, string kind, string code, string from)
         {
             if (c == null || !ReferenceEquals(c, cloudOf()) || !CodeRelay.Carries(kind))
@@ -78,14 +81,18 @@ namespace WolfArena.UI
                 return "";
             bool challenge = string.Equals(kind, "challenge", StringComparison.Ordinal);
             bool group = string.Equals(kind, "group", StringComparison.Ordinal);
-            if (lobby == null || matchLoading || (lobby.StartDisabled && !group))
+            bool ofRoom = string.Equals(kind, CodeRelay.ROOM, StringComparison.Ordinal);
+            if (ofRoom && !c.InRoom())
+                return "";
+            int size = c.Group.IsEmpty() ? 1 : (int)GV.Int(c.Group.Get("size", 1L));
+            if (lobby == null || matchLoading || (lobby.StartDisabled && !group && !(ofRoom && size > 1)))
             {
                 if (challenge)
                     c.RefuseChallengeCode();
                 return RoomTickets.NOT_READY;
             }
             codeTaken = code ?? "";
-            string why = JoinRoom(kind, code, group ? -1 : 1, string.IsNullOrEmpty(from) ? RoomTickets.OTHER_PLAYER : from);
+            string why = JoinRoom(kind, code, group || ofRoom ? -1 : 1, string.IsNullOrEmpty(from) ? RoomTickets.OTHER_PLAYER : from);
             if (challenge)
             {
                 if (why.Length == 0)
@@ -95,10 +102,7 @@ namespace WolfArena.UI
             }
             ISearchLobby l = lobby;
             if (why.Length != 0 && l.Dialogs != null && !l.StartDisabled)
-            {
-                int size = c.Group.IsEmpty() ? 1 : (int)GV.Int(c.Group.Get("size", 1L));
-                l.Dialogs.Notice(group ? TeamTitle(size) : RoomTickets.DUEL_CANCELLED, why);
-            }
+                l.Dialogs.Notice(group ? TeamTitle(size) : ofRoom ? RoomTickets.CUSTOM_ROOM : RoomTickets.DUEL_CANCELLED, why);
             return why;
         }
 
@@ -133,8 +137,8 @@ namespace WolfArena.UI
 
         /// Every frame, after the room ticket's: a challenge called off here while its room ticket runs (CANCEL, BLOCK:
         /// the Cloud no longer holds it) stops that ticket; the code of this phone's room for an accepted challenge, the
-        /// group's DUEL or its own match goes out at once and every AGAIN_S while the room waits for its players; the
-        /// challenge is let go once its ticket ended. Allocates nothing on a frame that sends nothing.
+        /// group's DUEL, its own match or a custom room's goes out at once and every AGAIN_S while the room waits for its
+        /// players; the challenge is let go once its ticket ended. Allocates nothing on a frame that sends nothing.
         void ProcessCodes(Cloud c, double delta)
         {
             RoomTicket t = room;

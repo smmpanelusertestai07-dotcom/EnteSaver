@@ -176,7 +176,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         }
 
         [Test]
-        public void SoloRoom_Start_ChallengesTheGuestWithTheRoomsTag()
+        public void SoloRoom_Start_TellsTheGuestInTheRoomsOwnMessage()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
             string code = Open(r, a, 1);
@@ -187,16 +187,14 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(GV.Str(a.C.RoomGuest["name"]), Is.EqualTo("JOINB"));
             Assert.That(a.C.RoomStartWhy(), Is.EqualTo(""));
 
+            // (the match server's 1 vs 1: "gstart" from the host in place of the relay's challenge "rc", Cloud.MatchCodes.cs;
+            // CloudRoomCodeTests has the rest)
             Assert.That(a.C.RoomStartWith(() => ""), Is.EqualTo(""));
-            Assert.That(a.C.RoomStarting(), Is.True, "the challenge is out");
+            Assert.That(a.C.RoomStarting(), Is.True, "the room page says STARTING...");
             r.Run(0.3);
-            GDict inv = b.HeardOn(R + "/u/" + b.Id).Find(d => GV.Str(d.Get("t", "")) == "inv");
-            Assert.That(inv, Is.Not.Null, "B heard the room's challenge");
-            byte[] key = Cloud.RoomKey(code, Pin);
-            Assert.That(GV.Str(inv["rc"]), Is.EqualTo(Cloud.RoomTag(key, "inv", a.Id)), "tagged as the room's");
-            string rr = Core.Rules.RoomRules.Text(a.C.RoomRules);
-            Assert.That(GV.Str(inv["rr"]), Is.EqualTo(rr));
-            Assert.That(GV.Str(inv["rrt"]), Is.EqualTo(Cloud.RoomTag(key, "rules" + rr, a.Id)), "its rules tagged with the password's key");
+            Assert.That(b.HeardOn(R + "/u/" + b.Id).Find(d => GV.Str(d.Get("t", "")) == "inv"), Is.Null, "no challenge to B");
+            Assert.That(b.C.RoomStartedCode(), Is.EqualTo(code), "B's join knows its room started");
+            Assert.That(b.C.RoomStarting(), Is.True);
             Assert.That(a.C.RoomStartWhy(), Is.EqualTo("A MATCH IS ALREADY STARTING"));
         }
 

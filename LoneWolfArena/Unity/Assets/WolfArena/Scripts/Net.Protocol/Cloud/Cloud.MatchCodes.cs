@@ -24,8 +24,19 @@
 //                           (_group_send: the group's keys, the leader's signature where the group signs); each member
 //                           asks with it (CodeRelay.CodeHeard). group_duel's "gd" challenge is not sent: the DUEL's
 //                           room is the leader's (UI LobbyOnline.GroupDuel).
-// A custom room's code is the rooms lane's (RoomTickets' TODO(social)): nothing here sends it, and a group that is a
-// custom room never takes GROUP_KIND.
+//   a CUSTOM ROOM's match   room_start's match: DUO / SQUAD "gstart" with the relay match room's keys (_group_launch_with),
+//                           SOLO the room's own 1 vs 1 challenge ("rc": start_room_match). Here the code of the host's room on
+//                           the match server goes as GROUP_KIND (kind "room") in the room's own group message, sealed with
+//                           the room's keys and signed by its host as all that only a host may say (ROOM_SIGNED's way:
+//                           IsRoomSigned; bound to this room and to a counter that only goes up), again every AGAIN_S while
+//                           the host's room waits. A player takes it only from its room's host, proven by that signature, only
+//                           while it sits in that room and no match of its runs (OnGroupCode); it is the room's START too, for
+//                           a phone that missed "gstart". SOLO starts the same way (RoomSoloStart: "gstart" of size 1, no
+//                           roster: the room holds two): no challenge between the two phones, so nothing on either can end as
+//                           DUEL CANCELLED or OPPONENT LEFT while the room's match loads. The Godot game (1.12, 1.13, 1.14.1)
+//                           has no such kind: it counts the message as the host's sign of life and does nothing with it, and it
+//                           drops a "gstart" of size 1 (NetGroup.roster_from); no match of the two games together starts
+//                           (Cloud.Apps.cs). THE HOST CLOSED ROOM after the START waits for the lobby (HeldRoomNotice).
 // Cloud.cs's contract stays whole: no signal, const or var that cloud.gd lacks (CloudFieldsTests); the events and kinds
 // are CodeRelay's. The online Cloud's match room still carries nothing else (Cloud.MatchRoom.cs: a Lan's room does).
 using System;
@@ -40,14 +51,17 @@ namespace WolfArena.Net.Protocol
     {
         /// The challenge's match-room message with the code: {k: ROOM_KIND, code}.
         public const string ROOM_KIND = "mcode";
-        /// The leader's group message with its match's code: {k: GROUP_KIND, kind: "group" | "duel", code}.
+        /// The leader's group message with its match's code: {k: GROUP_KIND, kind: "group" | "duel", code}; a custom room's
+        /// host's: kind ROOM ("room"), signed as the host's other words.
         public const string GROUP_KIND = "gcode";
+        /// A custom room's kind: its host's room ticket's, and its code's (RoomTicket.Kind "room").
+        public const string ROOM = "room";
         /// A code goes again this often while its room waits for its players (a phone away for a moment hears it then).
         public const double AGAIN_S = 1.0;
 
         /// An online challenge this phone sent was accepted ("acc"): the Cloud, the player's id, its name.
         public static event Action<Cloud, string, string> ChallengeTaken;
-        /// A match's code came for this phone: the Cloud, the kind ("challenge", "duel", "group"), the code, the name of
+        /// A match's code came for this phone: the Cloud, the kind ("challenge", "duel", "group", "room"), the code, the name of
         /// the player whose phone sent it. A challenge's code waits for the lobby's answer: Cloud.TakeChallengeCode or
         /// Cloud.RefuseChallengeCode (nobody answers: the phone that accepted gives up after JOIN_TIMEOUT_MS, DUEL
         /// CANCELLED there).
@@ -65,10 +79,11 @@ namespace WolfArena.Net.Protocol
 
         public static void TellLeft(Cloud c, string room, string name) => ChallengeLeft?.Invoke(c, room, name);
 
-        /// Whether a room ticket of `kind` has its code sent here: an accepted challenge, the group's DUEL, its own match.
+        /// Whether a room ticket of `kind` has its code sent here: an accepted challenge, the group's DUEL, its own match, a
+        /// free custom room's match (a paid one's players ask with the challenge's tid: no code).
         public static bool Carries(string kind) =>
             string.Equals(kind, "challenge", StringComparison.Ordinal) || string.Equals(kind, "duel", StringComparison.Ordinal)
-            || string.Equals(kind, "group", StringComparison.Ordinal);
+            || string.Equals(kind, "group", StringComparison.Ordinal) || string.Equals(kind, ROOM, StringComparison.Ordinal);
 
         /// A room's code on the match server: 6 digits (the UI's RoomTicket.IsCode, the TICKETS contract).
         public static bool IsCode(string s)
@@ -148,8 +163,8 @@ namespace WolfArena.Net.Protocol
         /// The code of the match server's room this phone made for `kind` goes to its other phones: an accepted
         /// challenge's in its match room (the challenge stays held: Outgoing "sent", the code that went, so its end
         /// calls nothing off: LeaveChallengeRoom), the group's own match's and the group's DUEL's in the group's room
-        /// (its leader only; never a custom room's). False when it did not go out (offline, not this phone's to send,
-        /// no such room).
+        /// (its leader only; never in a custom room), a custom room's in that room (its host only: GroupPacket signs it).
+        /// False when it did not go out (offline, not this phone's to send, no such room).
         public bool SendMatchCode(string kind, string code)
         {
             if (!CodeRelay.IsCode(code) || !Connected || RoomTransport != null)
@@ -163,8 +178,9 @@ namespace WolfArena.Net.Protocol
                     Outgoing["sent"] = code;
                 return true;
             }
-            if ((string.Equals(kind, "group", StringComparison.Ordinal) || string.Equals(kind, "duel", StringComparison.Ordinal))
-                && InGroup() && !InRoom() && GV.Str(Group.Get("leader", "")) == MyId)
+            bool ofRoom = string.Equals(kind, CodeRelay.ROOM, StringComparison.Ordinal);
+            if ((ofRoom || string.Equals(kind, "group", StringComparison.Ordinal) || string.Equals(kind, "duel", StringComparison.Ordinal))
+                && (ofRoom ? InRoom() : InGroup() && !InRoom()) && GV.Str(Group.Get("leader", "")) == MyId)
             {
                 GroupSend(new GDict { { "k", CodeRelay.GROUP_KIND }, { "kind", kind }, { "code", code } });
                 return true;
@@ -261,13 +277,23 @@ namespace WolfArena.Net.Protocol
         }
 
         /// GROUP_KIND from the group's leader (OnGroup: a member's phone): the code of the leader's room for the group's
-        /// own match or its DUEL; the lobby hears it. Not in a custom room (its START is the rooms lane's) nor a match.
-        internal void OnGroupCode(GDict d)
+        /// own match or its DUEL, or for the match of the custom room this phone sits in; the lobby hears it. A room's
+        /// kind counts only in a room, only `proven` (its host's signature over it, with this room's id and the host's
+        /// counter: RoomCtl) and only once this phone's join is through; the group's two never in a room; none in a match.
+        internal void OnGroupCode(GDict d, bool proven)
         {
             string kind = GV.Str(d.Get("kind", ""));
-            if ((kind != "group" && kind != "duel") || !(d.Get("code") is string code) || !CodeRelay.IsCode(code)
-                || InRoom() || InSession || SessionMulti)
+            bool ofRoom = kind == CodeRelay.ROOM;
+            if ((!ofRoom && kind != "group" && kind != "duel") || !(d.Get("code") is string code) || !CodeRelay.IsCode(code)
+                || ofRoom != InRoom() || InSession || SessionMulti)
                 return;
+            if (ofRoom)
+            {
+                if (!proven || JoinState != "in" || GV.Truthy(Grp.Get("joining", false)))
+                    return;
+                if (!GV.Truthy(Join.Get("started", false)) || GV.Str(Group.Get("status", "")) != "in_match")
+                    RoomStartCame();             // (its "gstart" never got here: a phone away for a moment)
+            }
             string leader = GV.Str(Group.Get("leader", ""));
             string name = "";
             foreach (GDict m in GroupList())
@@ -276,6 +302,75 @@ namespace WolfArena.Net.Protocol
                     name = GV.Str(m.Get("name", ""));
             }
             CodeRelay.TellHeard(this, kind, code, name);
+        }
+
+        // ---------------------------------------------------------------- a custom room's START
+
+        /// The host's START of a SOLO room (RoomStart; start_room_match's challenge "rc" in the Godot game, the head): its
+        /// player hears it as a DUO's or SQUAD's players hear theirs, "gstart" from the host, signed, here with the size
+        /// alone, and the roster says "in_match"; the match itself is the match server's (its code: SendMatchCode; a paid
+        /// room's: the challenge's tid).
+        void RoomSoloStart()
+        {
+            MmStop();
+            SearchNeeded = 0;
+            SearchFound = 0;
+            Group["status"] = "in_match";
+            GroupSend(new GDict { { "k", "gstart" }, { "size", 1L } });
+            GroupRoster();
+            GroupChanged?.Invoke();
+        }
+
+        /// Whether the host's "gstart" is this SOLO room's START (RoomSoloStart's): OnGstart.
+        bool IsRoomSoloStart(GDict d) =>
+            InRoom() && !Join.IsEmpty() && !InSession && !SessionMulti && GV.IsNum(d.Get("size")) && GV.Int(d["size"]) == 1
+            && GV.Int(Group.Get("size", 2L)) == 1;
+
+        /// This phone's room started (OnGstart's own work once its checks passed): no search goes on, the group says
+        /// "in_match", the join that START came for (RoomStartedCode, RoomKeep).
+        void RoomStartCame()
+        {
+            SeekStop();
+            MmStop();
+            SearchNeeded = 0;
+            SearchFound = 0;
+            Group["status"] = "in_match";
+            if (InRoom() && !Join.IsEmpty())
+                Join["started"] = true;          // (the room's START: room_keep knows its close from a plain CLOSE ROOM)
+            GroupChanged?.Invoke();
+        }
+
+        /// The host's roster of this room (OnGroster, signed): "in_match" is its START, for a phone that missed "gstart" (a
+        /// paid room sends no code), and "idle" says that START did not go (the host's lobby: GroupMatchOver) or is over:
+        /// the join is a plain one again (Godot's left "started" on the join: the next CLOSE ROOM then said nothing).
+        void RoomStatusCame(string status)
+        {
+            if (!InRoom() || Join.IsEmpty())
+                return;
+            if (status == "in_match")
+                Join["started"] = true;
+            else if (status == "idle")
+                Join.Erase("started");
+        }
+
+        /// THE HOST CLOSED ROOM that came after the room's START (RoomGone; "" none). _room_gone says nothing while the
+        /// match the START began goes on (session_multi, set as the START came); here that match is on its way from the match
+        /// server and the host closes its room as soon as its own seat comes, up to a ticket's next ask before this phone's
+        /// seat: whether the match came, only the lobby knows (LobbyOnline.FollowRoomEnd).
+        public string HeldRoomNotice() => LeftRoom.Get("say") as string ?? "";
+
+        /// The lobby's answer to HeldRoomNotice: `say` (this phone's match did not come) says it as _room_gone does
+        /// (RoomNotice, RoomChanged); else it is forgotten.
+        public void SayRoomNotice(bool say)
+        {
+            string text = HeldRoomNotice();
+            if (text == "")
+                return;
+            LeftRoom.Erase("say");
+            if (!say || InSession || SessionMulti)
+                return;
+            RoomNotice = text;
+            RoomChanged?.Invoke();
         }
     }
 }

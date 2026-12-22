@@ -220,7 +220,7 @@ namespace WolfArena.UI.Tests
             Assert.That(desk.Asks[0].Has("mode"), Is.False, "no mode in a custom room's ask");
             RoomAnswer(CODE, true, 0);
             online.Process(0.1);
-            Assert.That(codes, Is.EqualTo(new[] { "room " + CODE }), "TODO(social): the code for the room's players");
+            Assert.That(codes, Is.EqualTo(new[] { "room " + CODE }), "the code for the room's players (LobbyRoomStartTests: how it reaches them)");
             Keys(desk.Last, "code", "numbers", "outfit", "proto", "q", "team");
             Assert.That(desk.Last["code"], Is.EqualTo(CODE));
             Assert.That(desk.Last["team"], Is.EqualTo(1L), "the host's own team");

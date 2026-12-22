@@ -283,7 +283,7 @@ namespace WolfArena.UI.Tests
             Assert.That(online.CodeHeard(cloud, "challenge", "444444", "LEADA"), Is.EqualTo(RoomTickets.NOT_READY), "START greyed: no 1 vs 1");
             lobby.StartDisabled = false;
             Assert.That(online.CodeHeard(new Cloud(null, null, null, null, null, null), "challenge", "444444", "LEADA"), Is.EqualTo(""));
-            Assert.That(online.CodeHeard(cloud, "room", "444444", "LEADA"), Is.EqualTo(""), "a custom room's is the rooms lane's");
+            Assert.That(online.CodeHeard(cloud, "room", "444444", "LEADA"), Is.EqualTo(""), "a custom room's only inside one (LobbyRoomStartTests)");
             Assert.That(desk.Asks, Is.Empty);
             Assert.That(online.CodeHeard(cloud, "challenge", "444444", "LEADA"), Is.EqualTo(""), "the lobby here now: it asks");
             Assert.That(desk.Searches, Is.EqualTo(1));

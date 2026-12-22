@@ -507,7 +507,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Accepted(r, a, b);
             Assert.That(b.C.SendMatchCode("challenge", "123456"), Is.False, "the one who accepted sends none");
             Assert.That(a.C.SendMatchCode("challenge", "12345a"), Is.False, "6 digits");
-            Assert.That(a.C.SendMatchCode("room", "123456"), Is.False, "a custom room's code is the rooms lane's");
+            Assert.That(a.C.SendMatchCode("room", "123456"), Is.False, "a custom room's code goes in its room alone");
             a.C.Connected = false;
             Assert.That(a.C.SendMatchCode("challenge", "123456"), Is.False, "offline: it goes again later");
             a.C.Connected = true;
@@ -574,7 +574,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
             Assert.That(b.C.SendMatchCode("duel", "777777"), Is.False, "a member sends none");
             Assert.That(a.C.SendMatchCode("challenge", "777777"), Is.False, "no challenge");
-            Assert.That(a.C.SendMatchCode("room", "777777"), Is.False, "a custom room's code is the rooms lane's");
+            Assert.That(a.C.SendMatchCode("room", "777777"), Is.False, "a custom room's code goes in its room alone");
 
             // A member's GROUP_KIND (a made-up one) is nobody's: the leader hears nothing.
             b.C.GroupSend(new GDict { { "k", CodeRelay.GROUP_KIND }, { "kind", "duel" }, { "code", "888888" } });
@@ -582,11 +582,11 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(heard.Count, Is.EqualTo(2));
             Assert.That(heard.TrueForAll(h => !ReferenceEquals(h.c, a.C)), Is.True);
 
-            // In a match a code is not taken; an unknown kind or a bad code neither.
-            b.C.OnGroupCode(new GDict { { "kind", "room" }, { "code", "999999" } });
-            b.C.OnGroupCode(new GDict { { "kind", "group" }, { "code", "99999" } });
+            // In a match a code is not taken; a bad code neither, nor a custom room's kind outside a room (CloudRoomCodeTests).
+            b.C.OnGroupCode(new GDict { { "kind", "room" }, { "code", "999999" } }, true);
+            b.C.OnGroupCode(new GDict { { "kind", "group" }, { "code", "99999" } }, true);
             b.C.InSession = true;
-            b.C.OnGroupCode(new GDict { { "kind", "group" }, { "code", "999999" } });
+            b.C.OnGroupCode(new GDict { { "kind", "group" }, { "code", "999999" } }, true);
             b.C.InSession = false;
             Assert.That(heard.Count, Is.EqualTo(2));
         }
@@ -597,8 +597,8 @@ namespace WolfArena.Net.Protocol.Tests.Social
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
             Assert.That(a.C.SendMatchCode("group", "123456"), Is.False);
             Assert.That(a.C.SendMatchCode("duel", "123456"), Is.False);
-            Assert.That(CodeRelay.Carries("challenge") && CodeRelay.Carries("duel") && CodeRelay.Carries("group"), Is.True);
-            Assert.That(CodeRelay.Carries("room") || CodeRelay.Carries("paid") || CodeRelay.Carries(""), Is.False);
+            Assert.That(CodeRelay.Carries("challenge") && CodeRelay.Carries("duel") && CodeRelay.Carries("group") && CodeRelay.Carries("room"), Is.True);
+            Assert.That(CodeRelay.Carries("paid") || CodeRelay.Carries(""), Is.False);
         }
     }
 }
