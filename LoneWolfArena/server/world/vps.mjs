@@ -49,7 +49,10 @@ const RULES = [{ protocol: 'TCP', port: '80', source: 'any', source_detail: 'any
 const LASTING = ['world', 'match', 'front'];        // run all the time; the others end by themselves
 const PARTS = ['code', 'npm', ...LASTING, 'check'];
 // what stands in the way when one of these ends in an error again and again
-const STUCK = { code: 'is the commit pushed, and does the machine reach the repository?', npm: 'does the machine reach the package registry?' };
+const STUCK = {
+  code: 'does not get through: is the commit pushed, and does the machine reach the repository?', npm: 'does not get through: does the machine reach the package registry?',
+  ...Object.fromEntries(LASTING.map((p) => [p, 'ends again after each start: its own last lines are above.'])),
+};
 const STUCK_MS = 90000;
 const BROKEN = ['error', 'suspending', 'suspended', 'destroying', 'destroyed', 'stopping', 'recovery', 'stopping_recovery'];
 const ANOTHER_WAY = 'again with --inline should a variable be missing there, with --mirror should Docker Hub have refused an image';
@@ -426,7 +429,7 @@ export async function run(argv, {
     // each part as it comes up
     let last = '';
     let empty = 0;
-    const failing = new Map();                      // code or npm -> since when it ends in an error
+    const failing = new Map();                      // a part -> since when it ends in an error (and is started again)
     let up = null;                                  // since when the three are well
     const list = await until('the world\'s start', 15 * MINUTE, async () => {
       const c = (await containersOf(m)).filter((x) => !old.includes(x.id));
@@ -435,11 +438,11 @@ export async function run(argv, {
       if (line !== last) tell(`   ${last = line}`);
       for (const p of Object.keys(STUCK)) {
         const x = c.find((y) => partOf(y) === p);
-        if (!x || endedWith(x) === 0) failing.delete(p);
+        if (!x || good(x)) failing.delete(p);
         else if ((x.state === 'restarting' || endedWith(x) > 0) && !failing.has(p)) failing.set(p, now());
         if (now() - failing.get(p) > STUCK_MS) {
           printLog(await logsOf(m), p, 5);
-          throw new Stop(`${p} does not get through: ${STUCK[p]} The machine goes on trying by itself (status shows it)${back}`);
+          throw new Stop(`${p} ${STUCK[p]} The machine goes on trying by itself (status shows it)${back}`);
         }
       }
       const check = c.find((x) => partOf(x) === 'check');

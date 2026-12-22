@@ -215,7 +215,12 @@ test('a deploy that leaves no container, or a part that does not start, is said 
 });
 
 test('a part that ends in an error again and again is said soon, with its own words and the way back', async (t) => {
-  for (const [part, words, why] of [['code', /fatal: remote error/, /is the commit pushed/], ['npm', /npm error network/, /package registry/]]) {
+  for (const [part, words, why] of [
+    ['code', /fatal: remote error/, /does not get through: is the commit pushed/], ['npm', /npm error network/, /does not get through: .*package registry/],
+    // (a commit whose program ends at its start: the check would wait ten minutes for it)
+    ['world', /world {2}world: a file of this commit does not load/, /ends again after each start/], ['match', /match {2}match: a file of this commit/, /ends again after each start/],
+    ['front', /front {2}an error about/, /ends again after each start/],
+  ]) {
     const d = await desk(t);
     assert.equal((await d.tool('up', 'main', '--go')).code, 0);
     d.faults.stuck = part;
@@ -223,8 +228,7 @@ test('a part that ends in an error again and again is said soon, with its own wo
     const r = await d.tool('update', 'next', '--go');
     assert.equal(r.code, 1);
     assert.match(r.text, words);
-    assert.match(r.text, new RegExp(`STOPPED {5}${part} does not get through`));
-    assert.match(r.text, why);
+    assert.match(r.text, new RegExp(`STOPPED {5}${part} .*${why.source}`));
     assert.ok(r.text.includes(`update ${COMMIT.slice(0, 12)} --go`), 'the commit from before is named');
     assert.ok(d.clock.now() - at < 5 * 60000, `${(d.clock.now() - at) / 1000} s`);
     // (said again when it is tried again; once the machine gets through, the same command is all it takes)
