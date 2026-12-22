@@ -310,6 +310,20 @@ test('a compose text that is too long is not sent; --inline writes the variables
   assert.ok(!/(?<!\$)\$\{/.test(body.content) && body.content.includes('$${#COMMIT}'), 'only compose\'s own variables, not the shell\'s');
 });
 
+test('--mirror: the same images by the same digests from the other place, should Docker Hub refuse', async (t) => {
+  const images = (text) => [...text.matchAll(/^ {4}image: (\S+)/gm)].map((m) => m[1]);
+  const d = await desk(t, { faults: { empty: true } });
+  const refused = await d.tool('up', 'main', '--go');
+  assert.match(refused.text, /left no new container.*--mirror/, 'what may help is said');
+  d.faults.empty = false;
+  assert.equal((await d.tool('up', 'main', '--go', '--mirror')).code, 0);
+  const [plain, other] = d.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/docker')).map((c) => c.body.content);
+  assert.equal(plain, COMPOSE);
+  assert.ok(images(other).length === 6 && images(other).every((i) => /^mirror\.gcr\.io\/library\/[a-z]+@sha256:[0-9a-f]{64}$/.test(i)), images(other).join());
+  assert.equal(other.replaceAll('mirror.gcr.io/library/', ''), COMPOSE, 'nothing else is another');
+  assert.ok(other.length <= TEXT_LIMIT);
+});
+
 test('the small things: a gate, the repository\'s address, the world\'s start line, a kept file that does not read', async (t) => {
   const gates = new Set(Array.from({ length: 50 }, newGate));
   assert.equal(gates.size, 50);

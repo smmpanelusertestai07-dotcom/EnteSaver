@@ -52,8 +52,8 @@ THE DAY THE MACHINE IS THERE
   as it should be is left alone. (Where a proxy passes no WebSocket, the check from here leaves the relay
   and the match out and says so: the machine's own check has them.) Then the test app is built with
   world.url, and two phones can play.
-  Should the deploy end in an error or leave no container, the variables may not have reached the
-  machine: again with --inline.
+  Should the deploy end in an error or leave no container: the variables may not have reached the machine
+  (again with --inline), or Docker Hub had no more images for its address today (again with --mirror).
 
 AFTERWARDS
     node world/vps.mjs health                  the three parts, and whether it answers from outside

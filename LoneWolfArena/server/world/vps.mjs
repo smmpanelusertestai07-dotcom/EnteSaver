@@ -20,6 +20,8 @@
 //                    home folder; the same address alone, one line, beside it in world.url)
 //   --inline         the variables written into the compose text itself, should the provider not
 //                    fill them in from its field for them
+//   --mirror         the images from Google's copy of Docker Hub instead (the same ones: a digest names
+//                    their bytes), should Docker Hub have no more for the machine's address today
 //   --template <name>, --city <name>, --repo <https address>, --host <name>   instead of what it finds
 //
 // The token: HOSTINGER_API_TOKEN, or a dummy where a proxy puts the real one in. It is never printed.
@@ -43,6 +45,7 @@ const RULES = [{ protocol: 'TCP', port: '80', source: 'any', source_detail: 'any
 const LASTING = ['world', 'match', 'front'];        // run all the time; the others end by themselves
 const PARTS = ['code', 'npm', ...LASTING, 'check'];
 const BROKEN = ['error', 'suspending', 'suspended', 'destroying', 'destroyed', 'stopping', 'recovery', 'stopping_recovery'];
+const ANOTHER_WAY = 'again with --inline should a variable be missing there, with --mirror should Docker Hub have refused an image';
 const MINUTE = 60000;
 const POLL_MS = 5000;
 const TRIES = 5;
@@ -94,6 +97,8 @@ export const filled = (text, vars) => text.replace(/(?<!\$)\$\{([A-Z_]+)(?::([?-
   if (op === '-') return other;
   throw new Stop(`the compose text asks for ${name}`);
 });
+
+const mirrored = (text) => text.replace(/^( {4}image: )(?=[a-z]+@sha256:)/gm, '$1mirror.gcr.io/library/');
 
 const envText = (vars) => Object.entries(vars).map(([k, v]) => `${k}=${v}`).join('\n');
 const sameRules = (rules) => rules.length === RULES.length && RULES.every((w) => rules.some((r) => r.action !== 'drop'
@@ -156,7 +161,7 @@ export function clientOf({ api = API, token, tell = () => {}, sleep, now = Date.
 export async function run(argv, {
   api = API, env = process.env, say = console.log, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, git = gitOf, outside = checkOutside,
 } = {}) {
-  const o = { words: [], go: false, show: false, inline: false };
+  const o = { words: [], go: false, show: false, inline: false, mirror: false };
   const secrets = new Map();                        // what is never said -> what is said for it
   const veil = (text) => {
     let s = String(text);
@@ -314,8 +319,9 @@ export async function run(argv, {
     const commit = git(['rev-parse', '--verify', '--quiet', `${word}^{commit}`]).trim();
     if (!/^[0-9a-f]{40}$/.test(commit)) throw new Stop(`git knows no commit "${word}"`);
     if (!git(['branch', '-r', '--contains', commit]).trim()) tell('NOTE        no branch of origin has this commit as far as git here knows: the machine can only fetch what is pushed');
-    const text = git(['show', `${commit}:LoneWolfArena/server/world/compose.yaml`]);
-    if (!text) throw new Stop('that commit has no world/compose.yaml');
+    const own = git(['show', `${commit}:LoneWolfArena/server/world/compose.yaml`]);
+    if (!own) throw new Stop('that commit has no world/compose.yaml');
+    const text = o.mirror ? mirrored(own) : own;
     const host = o.host ?? (/^srv\d+\.hstgr\.cloud$/.test(m.hostname) ? m.hostname : `srv${m.id}.hstgr.cloud`);
     const gate = world.gate ?? newGate();
     hide(host, '<machine\'s name>');
@@ -355,14 +361,14 @@ export async function run(argv, {
       o.inline ? 'the variables are written into the text' : `the variables ${Object.keys(vars).join(', ')} (their values are not shown)`,
     ]);
     if (!a) return null;
-    await ended(m.id, a, 'the deploy', ' (logs may say more; should a variable be missing there: again with --inline)');
+    await ended(m.id, a, 'the deploy', ` (logs may say more; ${ANOTHER_WAY})`);
 
     // each part as it comes up
     let last = '';
     let empty = 0;
     const list = await until('the world\'s start', 15 * MINUTE, async () => {
       const c = (await containersOf(m)).filter((x) => !old.includes(x.id));
-      if (c.length === 0 && ++empty > 24) throw new Stop('the deploy left no new container: it failed on the machine (should a variable be missing there: again with --inline)');
+      if (c.length === 0 && ++empty > 24) throw new Stop(`the deploy left no new container: it failed on the machine (${ANOTHER_WAY})`);
       const line = PARTS.map((p) => [p, c.find((x) => partOf(x) === p)]).map(([p, x]) => `${p} ${!x ? '-' : x.state === 'exited' ? `ended ${endedWith(x)}` : LASTING.includes(p) && x.health ? x.health : x.state}`).join(', ');
       if (line !== last) tell(`   ${last = line}`);
       return c.find((x) => partOf(x) === 'check')?.state === 'exited' && c;
@@ -470,7 +476,7 @@ export async function run(argv, {
     const takes = { '--machine': 'machine', '--file': 'file', '--template': 'template', '--city': 'city', '--repo': 'repo', '--host': 'host' };
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
-      if (['--go', '--show', '--inline'].includes(a)) o[a.slice(2)] = true;
+      if (['--go', '--show', '--inline', '--mirror'].includes(a)) o[a.slice(2)] = true;
       else if (takes[a]) {
         if (argv[i + 1] === undefined) throw new Usage(`${a} needs a value`);
         o[takes[a]] = argv[++i];
