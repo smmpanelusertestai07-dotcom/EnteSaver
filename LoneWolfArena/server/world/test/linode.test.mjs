@@ -92,6 +92,12 @@ test('the list: one machine and one firewall, and nothing else of the account', 
   await refused('PUT', '/networking/firewalls/8/rules', { ...RULES, inbound_policy: 'ACCEPT' });
   await refused('PUT', '/linode/instances/7', { tags: ['world-linode', 'commit-main'] });
   await refused('PUT', '/linode/instances/7', { tags: ['world-linode', `commit-${COMMIT}`], label: 'x' });
+  const disk = { image: 'linode/ubuntu24.04', booted: true, authorized_keys: ['ssh-rsa AAAA'], metadata: { user_data: 'A'.repeat(200) }, root_pass: 'x'.repeat(43) };
+  const own = clientOf({ api: 'http://127.0.0.1:9', calls: callsOf({ id: 7 }), headers: async () => {
+    throw new Error('it leaves');
+  }, sleep: async () => {} });
+  await assert.rejects(own('POST', '/linode/instances/7/rebuild', disk), /no answer \(Error\)/, 'the good one is let through');
+  for (const more of [{ root_pass: undefined }, { root_pass: 'hello' }, { type: 'g6-dedicated-56' }, { authorized_users: ['a'] }, { image: 'linode/debian13' }]) await refused('POST', '/linode/instances/7/rebuild', { ...disk, ...more });
   // before its own things are known, nothing can be deleted or changed at all
   assert.deepEqual(callsOf().filter((c) => c[0] !== 'GET').map((c) => c[0]), ['POST']);
 });
@@ -164,6 +170,11 @@ test('update: told by its tag, seen to go away and come back; one that does not 
   assert.deepEqual(d.changes(), ['PUT /linode/instances/N', 'POST /linode/instances/N/rebuild']);
   assert.match(textOf(d)['/opt/world/world.env'].content, new RegExp(`^GATE=${gate}\nCOMMIT=${COMMIT}\n[^]*^CERTS=email someone@example.test$`, 'm'));
   assert.ok(!fresh.text.includes('someone@'));
+  // the new disk wants a password too: one of chance, another one each time, said and kept nowhere
+  await d.tool('update', 'main', '--fresh', '--go');
+  const words = d.calls.filter((c) => /rebuild$/.test(c.path)).map((c) => c.body.root_pass);
+  assert.equal(new Set(words).size, 2);
+  for (const w of words) assert.ok(/^[A-Za-z0-9_-]{43}$/.test(w) && !fresh.text.includes(w) && !JSON.stringify(fresh.kept).includes(w));
 });
 
 test('a lost file: nobody has the gate, so a new one goes on a new disk, and only when asked for', async (t) => {

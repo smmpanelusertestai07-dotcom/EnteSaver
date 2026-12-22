@@ -83,6 +83,8 @@ export async function linode({ clock = clockOf(), faults = {}, bearer = 'the-wor
         event('linode_update', m);
         return { status: 200, body: seen(m) };
       case 'POST /linode/instances/N/rebuild':
+        // (its reference has root_pass in the list of what must be there, though its words say that a key is enough)
+        if (!/^.{11,128}$/.test(body.root_pass ?? '')) return no(400, 'root_pass is required', 'root_pass');
         m.at.text = body.metadata.user_data;
         start(m, 'rebuilding');
         event('linode_rebuild', m);

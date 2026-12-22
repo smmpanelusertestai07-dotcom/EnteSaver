@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // THE TOOL for a test world's machine at AKAMAI (Linode), the second way when Azure does not work out
-// (README.txt in this folder). It speaks to api.linode.com and to nothing else: no SSH, no password.
+// (README.txt in this folder). It speaks to api.linode.com and to nothing else: no SSH, no password that
+// anybody has.
 //
 //   node world/linode.mjs plan <commit>              what up would send, and nothing sent
 //   node world/linode.mjs up <commit> --go           the whole way: the firewall, the machine (from here on
@@ -31,6 +32,7 @@
 //   sleep    left out: a Linode costs the same switched off. Only down stops the price
 //   gate     this tool makes it, and only the kept file has it: Linode gives a start-up text back to nobody.
 //            When the file is lost, up <commit> --fresh --go makes a new one
+import { randomBytes } from 'node:crypto';
 import { envFile, startUp } from './cloudinit.mjs';
 import { MINUTE, Stop, Usage, answered, checkOutside, clientOf, commitOf, desk, filesOf, gitOf, keyOfNobody, readWorld, saveWorld, started, wordsOf } from './machine.mjs';
 import { newGate, repoOf } from './vps.mjs';
@@ -54,6 +56,9 @@ const COMMIT_TAG = /^commit-[0-9a-f]{40}$/;
 const TEXT = /^[A-Za-z0-9+/]{100,21848}={0,2}$/;     // (16 KB before base64)
 const KEY = /^ssh-rsa [A-Za-z0-9+/]+={0,2}$/;
 const diskOf = ({ key, text }) => ({ image: IMAGE, booted: true, authorized_keys: [key], metadata: { user_data: text } });
+// (for a new disk on an old machine Linode's reference names a password too, whatever else is given)
+const newDiskOf = ({ key, text, word }) => ({ ...diskOf({ key, text }), root_pass: word });
+const WORD = /^[A-Za-z0-9_-]{43}$/;
 // (two kinds of network cards, by the account's own setting: the new one is tried first)
 const cardOf = { linode: (wall) => ({ interface_generation: 'linode', interfaces: [{ firewall_id: wall, default_route: { ipv4: true }, public: {} }] }), legacy_config: (wall) => ({ interface_generation: 'legacy_config', firewall_id: wall }) };
 const machineOf = ({ kind, wall, type, tag, key, text }) => ({ label: MACHINE, region: REGION, type, tags: [TAG, tag], backups_enabled: false, ...diskOf({ key, text }), ...cardOf[kind](wall) });
@@ -77,7 +82,7 @@ export function callsOf({ id = null, wall = null } = {}) {
     calls.push(
       ['GET', new RegExp(`^/linode/instances/${id}$`)], ['GET', new RegExp(`^/linode/instances/${id}/stats$`)],
       ['PUT', new RegExp(`^/linode/instances/${id}$`), { tags: [TAG, COMMIT_TAG] }],
-      ['POST', new RegExp(`^/linode/instances/${id}/rebuild$`), diskOf({ key: KEY, text: TEXT })],
+      ['POST', new RegExp(`^/linode/instances/${id}/rebuild$`), newDiskOf({ key: KEY, text: TEXT, word: WORD })],
       ['DELETE', new RegExp(`^/linode/instances/${id}$`)],
     );
   }
@@ -246,7 +251,9 @@ export async function run(argv, {
     const host = hostOf(m);
     if (d.go) keep({ host, gate, url: `https://${host}/${gate}`, commit: what.commit });
     await change('PUT', `/linode/instances/${m.id}`, { tags: [TAG, `commit-${what.commit}`] }, [`its tag: commit ${what.commit.slice(0, 12)}`]);
-    const r = await change('POST', `/linode/instances/${m.id}/rebuild`, diskOf({ key: keyOfNobody(), text: textOf(what, gate) }), ['its disk made new: the test accounts, the matches and the certificate are gone', 'the address stays', NOBODY]);
+    const word = randomBytes(32).toString('base64url');
+    hide(word, '<password>', true);
+    const r = await change('POST', `/linode/instances/${m.id}/rebuild`, newDiskOf({ key: keyOfNobody(), text: textOf(what, gate), word }), ['its disk made new: the test accounts, the matches and the certificate are gone', 'the address stays', 'its only key and its password are of nobody: both are made for this and thrown away at once']);
     if (!r) return null;
     await running(m.id, 'the machine\'s new disk');
     return settled();
