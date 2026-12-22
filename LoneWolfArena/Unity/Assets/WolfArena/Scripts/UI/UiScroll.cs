@@ -237,6 +237,7 @@ namespace WolfArena.UI
                     // slider does not listen to that (slider.cpp): it keeps the finger, and the list goes along
                     if (dragPointer != PointerId.invalidPointerId && panel != null && !(panel.GetCapturingElement(dragPointer) is UiSlider))
                         this.CapturePointer(dragPointer);
+                    DropOtherPresses();
                     ScrollStarted?.Invoke();
                     beyondDeadzone = true;
                     dragAccum = -motion;   // smooth scrolling once past the dead zone
@@ -247,6 +248,14 @@ namespace WolfArena.UI
                 else dragAccum.y = 0f;
                 timeSinceMotion = 0f;
             }
+        }
+
+        /// <summary>NOTIFICATION_SCROLL_BEGIN goes to all that is in the list: a button there that another finger holds drops
+        /// its press as well.</summary>
+        void DropOtherPresses()
+        {
+            for (int id = 0; id < PointerId.maxPointers && panel != null; id++)
+                if (id != dragPointer && panel.GetCapturingElement(id) is UiButton b && Contains(b)) b.ReleasePointer(id);
         }
 
         /// <summary>The finger came up: the list glides on at its last speed, or stops.</summary>

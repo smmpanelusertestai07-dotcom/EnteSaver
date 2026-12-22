@@ -150,6 +150,40 @@ namespace WolfArena.UI.Tests
             Assert.That(log.Count, Is.EqualTo(2), "the next tap");
         }
 
+        /// <summary>A list that begins to scroll tells everything in it (NOTIFICATION_SCROLL_BEGIN), and every button there drops
+        /// its press, whichever finger has it: a hand that scrolls with one finger presses nothing with another.</summary>
+        [TestCase("in the list")]
+        [TestCase("beside it")]
+        public void AScrollDropsTheOtherFingersPressInItsList(string where)
+        {
+            var rows = Buttons(14);
+            var sc = List(PLACE, rows);
+            root.Add(sc);
+            var beside = Placed(Buttons(1, "BESIDE ")[0], 700f, 100f, 300f, 80f);
+            Show(sc);
+            phone.TapOn(rows[0]);
+            log.Clear();
+            bool counts = where == "beside it";
+            var other = (UiButton)(counts ? beside : rows[1]);
+            var from = PhoneTouch.On(rows[5]);
+            phone.Down(from, 0);
+            phone.Down(PhoneTouch.On(other), 1);
+            phone.Move(from + new Vector2(0f, -8f), 0);
+            Assert.That(other.IsPressed(), Is.True, "8 px are no scroll");
+            phone.Move(from + new Vector2(0f, -30f), 0);
+            Assert.That(sc.ScrollVertical, Is.GreaterThan(0f), "the list follows the first finger");
+            Assert.That(other.IsPressed(), Is.EqualTo(counts), "a press " + where);
+            phone.Up(1);
+            phone.Up(0);
+            Assert.That(log, Is.EqualTo(counts ? new[] { "BESIDE 0" } : new string[0]));
+            AssertDarkAll("after them");
+            log.Clear();
+            float place = sc.ScrollVertical;
+            phone.TapOn(rows[3]);
+            Assert.That(log, Is.EqualTo(new[] { "ROW 3" }), "the next tap");
+            Assert.That(sc.ScrollVertical, Is.EqualTo(place));
+        }
+
         [TestCase("the grip")]
         [TestCase("the groove")]
         public void OneFingerDragsTheBar(string second)
