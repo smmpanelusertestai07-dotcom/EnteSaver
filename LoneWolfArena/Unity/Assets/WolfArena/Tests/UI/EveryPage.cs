@@ -78,6 +78,7 @@ namespace WolfArena.UI.Tests
                     var login = new Login();
                     login.Ready(new Vector2(w, h));
                     window.Show(login);
+                    UiLayout.SetVisible(login.Fade, false);     // (the cut in from black is over)
                     Page("LOGIN", window, look, () => login);
                     foreach (var paper in new (string, List<(string title, string text)>)[] { ("TERMS OF USE", Login.TermsSections()), ("PRIVACY NOTICE", Login.PrivacySections()) })
                         Page("LOGIN " + paper.Item1, window, look, () =>
@@ -445,6 +446,7 @@ namespace WolfArena.UI.Tests
                             });
                         }
                     }
+                IntroSting.AutomatedRun = true;             // (the studio mark over the boot screen is gone)
                 using (var window = new GodotWindow(services.Fonts, w, h))
                 {
                     var load = new Loading();
@@ -455,6 +457,7 @@ namespace WolfArena.UI.Tests
             }
             finally
             {
+                IntroSting.AutomatedRun = false;
                 ResultsScreen.HeroFactory = () => new ModelHeroView();
                 BanNotice.ResetForTests();
                 ReportHooks.ResetForTests();

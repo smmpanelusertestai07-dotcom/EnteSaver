@@ -1,7 +1,7 @@
 // tests only: Assets/WolfArena/Tests/UI/PageTexts.cs (EditMode, WolfArena.UI.Tests).
 // What a player can read on a laid-out page: every text it shows (a label's, a button's, a field's, a canvas's) with the place
-// of its letters, and what is wrong with them: two that lie on each other, one that goes under a plate, one that leaves its
-// plate, one that is cut (by the screen, a list's sides, its own box) with no "..." to say so.
+// of its letters, and what is wrong with them: two that lie on each other, one that goes under a plate or is hidden by it, one
+// that leaves its plate, one that is cut (by the screen, a list's sides, its own box) with no "..." to say so.
 // What is over the page is read by itself: a popup, a sheet or a side panel (an element as large as the page that takes every
 // touch) ends the page under it, and a notice (UiLayout.MarkCanvasLayer) may stand on what it comes over, as in Godot.
 using System;
@@ -25,8 +25,8 @@ namespace WolfArena.UI.Tests
             public Rect Box;
             /// What of them a list's window and the clipping parents leave.
             public Rect Seen;
-            /// The element that draws it, and the list it moves with (null: none).
-            public VisualElement On, List;
+            /// The element that draws it, the list it moves with and the notice it is in (null: none).
+            public VisualElement On, List, Notice;
             public string Fault;
 
             public override string ToString() => string.Format(CultureInfo.InvariantCulture, "\"{0}\" ({1}: {2:0} {3:0} {4:0}x{5:0})",
@@ -46,7 +46,7 @@ namespace WolfArena.UI.Tests
 
         readonly List<Run> runs = new List<Run>();      // what a canvas draws, as Canvas2D hands it over (ICanvasSink)
         readonly Rect screen;
-        bool notice;                                    // (inside a notice)
+        VisualElement notice;                           // (the notice the walk is in; null: the page itself)
 
         public PageTexts(VisualElement page)
         {
@@ -78,13 +78,15 @@ namespace WolfArena.UI.Tests
                 for (int j = 0; j < i; j++)
                 {
                     Shown b = All[j];
-                    // (two texts of one list move together: what the list's window hides of them now it shows then)
-                    bool together = a.List != null && ReferenceEquals(a.List, b.List);
+                    bool together = Together(a.List, b.List);
                     if (On(together ? a.Box : a.Seen, together ? b.Box : b.Seen)) faults.Add(b + " and " + a + " lie on each other");
                 }
             }
             return faults;
         }
+
+        /// Two pieces of one list move together: what the list's window hides of them now it shows then.
+        static bool Together(VisualElement a, VisualElement b) => a != null && ReferenceEquals(a, b);
 
         static bool On(Rect a, Rect b) =>
             Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.x, b.x) > NEAR && Mathf.Min(a.yMax, b.yMax) - Mathf.Max(a.y, b.y) > NEAR;
@@ -126,12 +128,12 @@ namespace WolfArena.UI.Tests
         void Walk(VisualElement e, Rect seen, Rect room, VisualElement list, VisualElement plate)
         {
             if (e.resolvedStyle.display == DisplayStyle.None || e.resolvedStyle.visibility == Visibility.Hidden) return;
-            bool was = notice;
-            notice |= UiLayout.IsCanvasLayer(e);
+            VisualElement was = notice;
+            if (UiLayout.IsCanvasLayer(e)) notice = e;
             Rect bound = e.worldBound;
-            if (!notice && All.Count > 0 && UiLayout.GetMouseFilter(e) == UiLayout.MOUSE_FILTER_STOP && Inside(screen, bound)) All.Clear();
+            if (notice == null && All.Count > 0 && UiLayout.GetMouseFilter(e) == UiLayout.MOUSE_FILTER_STOP && Inside(screen, bound)) All.Clear();
             StyleBox box = BoxOf(e, out float hides);
-            if (hides >= 0.5f) Cover(e, Meet(bound, seen));
+            if (hides >= 0.5f) Cover(e, Meet(bound, seen), list);
             if (box != null || hides > 0f) plate = e;
             if (e is TextElement text)
             {
@@ -156,21 +158,24 @@ namespace WolfArena.UI.Tests
 
         void Add(string text, Rect box, VisualElement on, Rect seen, Rect room, VisualElement list, VisualElement plate)
         {
-            var shown = new Shown { Text = text, Box = box, Seen = Meet(box, seen), On = on, List = list };
+            var shown = new Shown { Text = text, Box = box, Seen = Meet(box, seen), On = on, List = list, Notice = notice };
             if (!Inside(box, room)) shown.Fault = "is cut: its room is " + Places(room);
             else if (plate != null && !Inside(box, plate.worldBound)) shown.Fault = "leaves its plate " + Name(plate) + " (" + Places(plate.worldBound) + ")";
             All.Add(shown);
         }
 
-        /// A plate is drawn over what is there: a text it hides wholly is gone, one it hides in part goes under it (a notice
-        /// comes over the page for a moment: what it hides is not read then).
-        void Cover(VisualElement plate, Rect area)
+        /// A plate is drawn over what is there: a text goes under it, or is hidden by it (a button on another one: its text is
+        /// gone). What a notice comes over for a moment is not read then.
+        void Cover(VisualElement plate, Rect area, VisualElement list)
         {
             for (int i = All.Count - 1; i >= 0; i--)
             {
                 Shown t = All[i];
-                if (Inside(t.Seen, area) || (notice && On(t.Seen, area))) All.RemoveAt(i);
-                else if (t.Fault == null && On(t.Seen, area)) t.Fault = "goes under " + Name(plate) + " (" + Places(plate.worldBound) + ")";
+                bool together = Together(t.List, list);
+                Rect text = together ? t.Box : t.Seen, over = together ? plate.worldBound : area;
+                if (!On(text, over)) continue;
+                if (notice != null && !ReferenceEquals(t.Notice, notice)) All.RemoveAt(i);
+                else if (t.Fault == null) t.Fault = (Inside(text, over) ? "is hidden by " : "goes under ") + Name(plate) + " (" + Places(plate.worldBound) + ")";
             }
         }
 

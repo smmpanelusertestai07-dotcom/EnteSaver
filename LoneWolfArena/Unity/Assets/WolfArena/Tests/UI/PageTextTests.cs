@@ -175,6 +175,7 @@ namespace WolfArena.UI.Tests
                 pages++;
                 var read = new PageTexts(root);
                 texts += read.All.Count;
+                if (read.All.Count == 0) faults.Add(page + ": no text is seen on it");
                 foreach (string f in read.Faults())
                     if (!Array.Exists(KNOWN, k => page.StartsWith(k.page, StringComparison.Ordinal) && f.Contains(k.fault)))
                         faults.Add(page + ": " + f);
@@ -267,7 +268,18 @@ namespace WolfArena.UI.Tests
                 {
                     At(p, "ENTRY 20", 10, 10);
                     Plate(p, "Plate", 0, 0, 200, 60);
-                }), Is.Empty, "a text wholly under a plate is not there");
+                }), Has.Count.EqualTo(1).And.Some.Contains("is hidden by Plate"), "a text wholly under a plate");
+                Assert.That(Faults(p =>
+                {
+                    foreach (string word in new[] { "JOIN", "CLOSE" })
+                    {
+                        UiButton b = UiKit.Button(word, 20, "dark", new Vector2(160f, 56f));
+                        b.name = word;
+                        b.style.position = Position.Absolute;
+                        b.style.top = p.childCount * 18f;
+                        p.Add(b);
+                    }
+                }), Has.Count.EqualTo(1).And.Some.StartsWith("\"JOIN\"").And.Some.Contains("is hidden by CLOSE"), "a button on another one");
                 Assert.That(Faults(p => At(Plate(p, "Plate", 10, 10, 60, 40), "A LONG WORD", 5, 5)),
                     Has.Count.EqualTo(1).And.Some.Contains("leaves its plate Plate"), "a text wider than its plate");
                 Assert.That(Faults(p => At(p, "A LONG WORD", UiRoot.VIEWPORT_WIDTH - 70, 10)), Has.Count.EqualTo(1).And.Some.Contains("is cut"), "a text beyond the screen");
@@ -286,6 +298,22 @@ namespace WolfArena.UI.Tests
                     p.Add(popup);
                     At(popup, "OVER", 10, 10);
                 }), Is.Empty, "a popup is read by itself");
+                Assert.That(Faults(p =>
+                {
+                    At(p, "ENTRY 20", 10, 10);
+                    var notice = new VisualElement();
+                    UiLayout.MarkCanvasLayer(notice);
+                    p.Add(notice);
+                    At(Plate(notice, "Notice", 0, 0, 200, 60), "ANN IS ONLINE", 5, 5);
+                }), Is.Empty, "a notice comes over the page");
+                Assert.That(Faults(p =>
+                {
+                    var notice = new VisualElement();
+                    UiLayout.MarkCanvasLayer(notice);
+                    p.Add(notice);
+                    At(notice, "ANN IS ONLINE", 10, 10);
+                    Plate(notice, "Accept", 0, 0, 200, 60);
+                }), Has.Count.EqualTo(1).And.Some.Contains("is hidden by Accept"), "a notice's own text under its button");
                 Assert.That(Faults(p =>
                 {
                     var c = new Canvas2D(fonts);
