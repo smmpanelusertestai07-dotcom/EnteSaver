@@ -1298,13 +1298,13 @@ scripts/room_page.gd	follow_status	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:5
 scripts/room_page.gd	mode_line	PORTED	Server/RoomTexts.cs:658
 scripts/room_page.gd	over	PORTED	UI/Screens/Rooms/RoomsScreen.cs:306
 scripts/room_page.gd	own_strip	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:215
-scripts/room_page.gd	paid_start_first	SKIP	UI/Screens/Rooms/RoomsFlow.cs:399
+scripts/room_page.gd	paid_start_first	PORTED	UI/Screens/Rooms/RoomsFlow.cs:426
 scripts/room_page.gd	refill	PORTED	UI/Screens/Rooms/RoomsScreen.Chat.cs:78
 scripts/room_page.gd	rule_grid	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:331
 scripts/room_page.gd	shut	PORTED	UI/Screens/Rooms/RoomsScreen.cs:339
 scripts/room_page.gd	start_back	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:758
 scripts/room_page.gd	start_coins_text	PORTED	Server/RoomTexts.cs:730
-scripts/room_page.gd	start_paid	PART	UI/Screens/Rooms/RoomsFlow.cs:399
+scripts/room_page.gd	start_paid	PORTED	UI/Screens/Rooms/RoomsFlow.cs:426
 scripts/room_page.gd	tell	PORTED	UI/Screens/Rooms/RoomsScreen.cs:396
 scripts/room_rules.gd	_choice	PORTED	Core.Rules/RoomRules.cs:163
 scripts/room_rules.gd	active	PORTED	Core.Rules/RoomRules.cs:98
@@ -1330,7 +1330,7 @@ scripts/round_rules.gd	zone_radius_at	PORTED	Core.Rules/RoundRules.cs:85
 scripts/round_rules.gd	zone_t	PORTED	Core.Rules/RoundRules.cs:65
 scripts/server_api.gd	_bonus_gone	PORTED	Server/ServerApi.Saves.cs:100
 scripts/server_api.gd	_closed_now	PORTED	Server/ServerApi.Config.cs:261
-scripts/server_api.gd	_forget_unplayed	NOT	-
+scripts/server_api.gd	_forget_unplayed	PORTED	Server/ServerApi.Seat.cs:60
 scripts/server_api.gd	_lobby_shown	PORTED	Server/ServerApi.Queue.cs:158
 scripts/server_api.gd	_on_reply	PORTED	Server/ServerApi.Queue.cs:404
 scripts/server_api.gd	_set_coins	PORTED	Server/ServerApi.Account.cs:272
@@ -1339,7 +1339,7 @@ scripts/server_api.gd	_start_came	PORTED	Server/ServerApi.Paid.cs:183
 scripts/server_api.gd	_take_coins	PORTED	Server/ServerApi.Account.cs:294
 scripts/server_api.gd	_write_orders	PORTED	Server/ServerApi.Shop.cs:247
 scripts/server_api.gd	base_url_for	PORTED	Server/ServerApi.cs:395
-scripts/server_api.gd	bind_match	PART	Server/ServerApi.Paid.cs:257
+scripts/server_api.gd	bind_match	PORTED	Server/ServerApi.Seat.cs:107
 scripts/server_api.gd	bonus_back_of	PORTED	Server/ServerApi.Account.cs:249
 scripts/server_api.gd	bonus_row	PORTED	Server/ServerApi.Saves.cs:19
 scripts/server_api.gd	bonus_seen	PORTED	Server/ServerApi.Saves.cs:56
@@ -1366,7 +1366,7 @@ scripts/server_api.gd	drop_queued	PORTED	Server/ServerApi.Queue.cs:254
 scripts/server_api.gd	drop_recovery	PORTED	Server/ServerApi.Saves.cs:133
 scripts/server_api.gd	err_why	PORTED	Server/ServerApi.Config.cs:351
 scripts/server_api.gd	fee_choices	PORTED	Server/ServerApi.Shop.cs:349
-scripts/server_api.gd	follow_paid	PART	Server/ServerApi.Paid.cs:157
+scripts/server_api.gd	follow_paid	PORTED	Server/ServerApi.Paid.cs:157
 scripts/server_api.gd	full_text	PORTED	Server/ServerApi.Config.cs:380
 scripts/server_api.gd	headers_for	PORTED	Server/ServerApi.cs:431
 scripts/server_api.gd	hello_body	PORTED	Server/ServerApi.cs:458
@@ -1398,9 +1398,9 @@ scripts/server_api.gd	pool	PORTED	Server/ServerApi.Rooms.cs:212
 scripts/server_api.gd	request_signed	PORTED	Server/ServerApi.Queue.cs:245
 scripts/server_api.gd	restore_pending	PORTED	Server/ServerApi.Account.cs:183
 scripts/server_api.gd	result_due	PORTED	Server/PaidResult.cs:242
-scripts/server_api.gd	room_match_of	PART	Server/ServerApi.Paid.cs:257
+scripts/server_api.gd	room_match_of	SKIP	UI/Screens/Search/RoomTickets.cs:593
 scripts/server_api.gd	room_paid	PORTED	Server/ServerApi.Paid.cs:366
-scripts/server_api.gd	room_paid_again	PART	UI/Screens/Rooms/RoomsFlow.cs:399
+scripts/server_api.gd	room_paid_again	PORTED	Server/ServerApi.Seat.cs:50
 scripts/server_api.gd	roster_from	PORTED	Server/ServerApi.Paid.cs:391
 scripts/server_api.gd	signed_headers	PORTED	Server/ServerApi.cs:440
 scripts/server_api.gd	signed_text	PORTED	Server/ServerApi.cs:401

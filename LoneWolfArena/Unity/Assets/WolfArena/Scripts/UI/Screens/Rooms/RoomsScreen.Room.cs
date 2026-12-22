@@ -569,6 +569,8 @@ namespace WolfArena.UI
             {
                 if (link.RoomNotice != "")
                     return;                     // (the room went: its host closed it, this phone was kicked; the lobby says why)
+                if (link.ClosedForMatch())
+                    return;                     // (its host has its seat, this phone's comes next: STARTING... and who plays stay)
                 if (link.JoinState != "" && link.JoinState != "asking" && link.JoinState != "in")
                 {
                     // (_on_room_changed: open("room"): the join that ended has its page, why with BACK TO THE ROOMS and TRY

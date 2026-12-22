@@ -85,16 +85,17 @@ namespace WolfArena.Server
         /// after every node's _process and the answers that came in it: the calls deferred, then the timers, which
         /// count that frame's time (process_timers: CheckOrders' next GET /v1/buy/<oid> once CHECK_GAP_S has gone by,
         /// the lobby's QUIT once its paid challenge was called off or QUIT_WAIT_S went by, a result read again
-        /// RESULT_GAP_S later). Then _process: the paid challenge follows its room; the runtime settings while the
-        /// lobby shows (unsigned: before any key exists too); hello until it is answered, then the lobby's poll every
-        /// POLL_S; a blocked account's hello every BLOCKED_RETRY_S; the paid match's beats; a paid result the server has
-        /// not answered, again when its time comes (ResendResults).
+        /// RESULT_GAP_S later). Then _process: the paid challenge follows its room (one called off with no answer goes again:
+        /// FollowCallOff); the runtime settings while the lobby shows (unsigned: before any key exists too); hello until it is
+        /// answered, then the lobby's poll every POLL_S; a blocked account's hello every BLOCKED_RETRY_S; the paid match's
+        /// beats; a paid result the server has not answered, again when its time comes (ResendResults).
         public void Process(double delta)
         {
             RunDeferred();
             ProcessTimers(frameDelta);
             frameDelta = delta;
             FollowPaid();
+            FollowCallOff(delta);
             ICloudLink cloud = Cloud;
             bool shown = LobbyShown();
             if (shown && focused)

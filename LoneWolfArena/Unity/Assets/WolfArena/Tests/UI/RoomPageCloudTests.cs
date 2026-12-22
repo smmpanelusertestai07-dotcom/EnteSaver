@@ -107,6 +107,31 @@ namespace WolfArena.UI.Tests
             AssertSeat(player, 1, 0, "JOINB", false, true, "visor", "hive", 7, "the player where it was");
         }
 
+        /// The host is seated in the match first and closes its room for it: a player's page that is open keeps STARTING... and
+        /// who plays until its own seat comes (the lobby then loads the match), and only a match that never comes ends it.
+        [TestCase(1)]
+        [TestCase(2)]
+        public void APlayersPageKeepsTheRoomWhileItsOwnSeatIsStillToCome(long size)
+        {
+            room.OpenRoom(size);
+            RoomsScreen s = room.Page(room.B);
+            string count = GStr.Format("2/%d", 2 * size);
+            Assert.That(room.A.C.RoomStartWith(() => ""), Is.EqualTo(""), "the host's START");
+            room.Until(() => room.B.C.RoomStarting(), "the START reaches B");
+            Assert.That(s.Q<Label>("RoomStatus").text + ", " + s.Q<Label>("RoomWait").text, Is.EqualTo("STARTING..., STARTING..."));
+            room.A.C.CloseRoom();
+            room.Until(() => !room.B.C.InRoom(), "A closed its room for the match");
+            Assert.That(room.B.C.HeldRoomNotice(), Is.Not.EqualTo(""), "nothing is said while the seat may come");
+            room.Run(2.0);
+            Assert.That(s.Q<Label>("RoomStatus").text + ", " + s.Q<Label>("RoomWait").text, Is.EqualTo("STARTING..., STARTING..."));
+            Assert.That(s.Q<Label>("RoomCount").text, Is.EqualTo(count));
+            AssertSeat(s, 0, 0, "LEADA", true, false, "howler", "aurora", 12, "the host's seat");
+            AssertSeat(s, 1, 0, "JOINB", false, true, "visor", "hive", 7, "the own seat");
+            room.B.C.SayRoomNotice(true);                           // (no match came: the lobby says so)
+            room.Follow();
+            Assert.That(room.B.C.RoomNotice, Is.EqualTo("THE HOST CLOSED ROOM " + room.Code));
+        }
+
         /// A player of an older version says no look: its seat has the game's own first picture, and the mark all the same.
         [Test]
         public void ALookThatComesLaterIsDrawnWhenItComes()

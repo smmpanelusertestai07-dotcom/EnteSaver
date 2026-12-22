@@ -115,6 +115,7 @@ namespace WolfArena.Server
             var odd = new List<string>();
             string tid = TextOr(card, "tid", odd);
             SayOdd(ref joinOddSaid, "join_challenge: the card's ", odd);
+            KeepIn(tid);
             Request("POST", "/v1/t/" + tid + "/join", new GDict { ["app"] = APP }, r =>   // [sp-coins] the app
             {
                 r = OtherAppRead(r);                // [sp-coins]
@@ -151,7 +152,9 @@ namespace WolfArena.Server
         /// Every frame (Process): before its match starts, the paid challenge follows its room. A room this phone no
         /// longer hosts (closed, the lobby left, another one opened) is called off; a join that ended (left, refused, the
         /// room gone) gets its fee back (DropPaid). A match starting is the lobby's to mark (MatchStarting); a started
-        /// one is forgotten once a lobby shows again after its match (_forget_played). Allocates nothing once paid's
+        /// one is forgotten once a lobby shows again after its match (_forget_played), or once its room is gone without one
+        /// (ForgetUnplayed). Not in Godot: while its seat on the match server is asked for (SeatLeft) the challenge stays,
+        /// whatever its room shows. Allocates nothing once paid's
         /// team and players are written: they are written when they change. Room members that are not a list (Godot's
         /// `as Array` stops there): none seated, said once.
         public void FollowPaid()
@@ -159,10 +162,11 @@ namespace WolfArena.Server
             if (Paid.IsEmpty() || Flag(Paid, "started"))
             {
                 ForgetPlayed();
+                ForgetUnplayed();
                 return;
             }
             ICloudLink cloud = Cloud;
-            if (cloud == null || cloud.InSession() || cloud.SessionMulti || StartCame(cloud))
+            if (cloud == null || cloud.InSession() || cloud.SessionMulti || StartCame(cloud) || SeatLeft() > 0.0)
                 return;
             if (!PaidAlive(Paid, cloud.RoomTid, cloud.JoiningCode(), cloud.JoinState))
             {
@@ -202,8 +206,8 @@ namespace WolfArena.Server
         }
 
         /// Calls the paid challenge off before its START: /cancel from its host (every fee back), /leave from a player
-        /// (its own). Best effort, ahead of the calls waiting; done() when it is answered (at once with no challenge, or a
-        /// started one).
+        /// (its own), ahead of the calls waiting; done() when it is answered (at once with no challenge, or a started one).
+        /// Godot sends it once; here one without an answer goes again (CallOff: ServerApi.Seat.cs).
         public void DropPaid(Action done = null)
         {
             if (Paid.IsEmpty() || Flag(Paid, "started"))
@@ -211,20 +215,10 @@ namespace WolfArena.Server
                 done?.Invoke();
                 return;
             }
-            string tid = PaidTid();
-            string what = TextAt(Paid, "role") == "host" ? "cancel" : "leave";
+            GDict was = Paid;
             Paid = new GDict();
             PaidChanged?.Invoke();
-            Request("POST", "/v1/t/" + tid + "/" + what, new GDict(), r =>
-            {
-                if (r.Ok)
-                {
-                    TakeCoins(r.Data);
-                    if (ActiveTid == tid)
-                        SetActive("");               // (out of it: RESTORE COINS at once, not a poll later)
-                }
-                done?.Invoke();
-            }, true);
+            CallOff(was, done);
         }
 
         /// The lobby's QUIT: a paid challenge not started yet is called off first (DropPaid), then `quit` runs once: when

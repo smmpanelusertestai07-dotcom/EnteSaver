@@ -418,12 +418,16 @@ namespace WolfArena.UI
         /// START of the host: a PAID room first sends the seated players and their sides to the game's server (start_challenge);
         /// the match starts (IRoomsLink.RoomStart: the online lane's ticket hook) only when the server took them. Anything else says
         /// why over the page. `starting` is called with true while the server answers, then false when START is possible again.
+        /// A PAID room whose START went while its match did not begin sends it again first (ServerApi.RoomPaidAgain): the server
+        /// takes nothing twice, and players who came after the first START cannot play (PAID_AGAIN_TEXT).
         /// [sp-e2e] R2-2: a PAID room asks IRoomsLink.RoomStartWhy first (a player of the Godot game too), so a START that cannot
         /// go moves no fee (Godot's START is dimmed by room_page.gd status, which has no other app).
         /// </summary>
         public void Start(Action<bool> starting)
         {
             GDict paid = server.RoomPaid();
+            if (paid == null || paid.IsEmpty())
+                paid = server.RoomPaidAgain();          // (room_page.gd paid_start_first: its START went, its match did not)
             if (paid == null || paid.IsEmpty())
             {
                 Go(starting);
@@ -454,6 +458,8 @@ namespace WolfArena.UI
                     why = RoomTexts.StartCoinsText(GV.Int(server.Paid.Get("fee", 0L)));
                 if (r.Err == "unpaid")
                     why = RoomTexts.UnpaidText(why, ServerApi.UnpaidNames(r.Data.Get("ids", new List<object>()), list));
+                if (r.Err == "state" && GV.Truthy(server.Paid.Get("started", false)))
+                    why = ServerApi.PAID_AGAIN_TEXT;    // (G1: START again, and the players changed or its time is over)
                 view.Notice("CANNOT START", why);
             });
         }

@@ -44,6 +44,8 @@ namespace WolfArena.UI.Tests
         public bool RoomWaitingHost() => false;
         public bool RoomHeld() => false;
         public string RoomNotice { get; set; } = "";
+        public bool ClosedForMatchNow;
+        public bool ClosedForMatch() => ClosedForMatchNow;
         public bool InGroup() => Group;
         public bool InRoom() => InRoomNow;
         public bool IsGroupLeader() => Leader;
@@ -182,6 +184,8 @@ namespace WolfArena.UI.Tests
         public void InviteAll(Action<ServerReply> done) => done(new ServerReply { Ok = true });
         public GDict Paid => PaidNow;
         public GDict RoomPaid() => RoomPaidNow;
+        public GDict RoomPaidAgainNow = new GDict();
+        public GDict RoomPaidAgain() => RoomPaidAgainNow;
         public long Coins => CoinsNow;
         public long TotalCoins() => Total;
         public long DepositCoins => Total;
@@ -840,11 +844,11 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void Start_Refused_After_The_Paid_Start_Gives_START_Back_And_Tries_Again_Without_A_Second_Start()
+        public void Start_Refused_After_The_Paid_Start_Gives_START_Back_And_Sends_The_Start_Again()
         {
             // G1, the paid guard: /start took the roster but the room's start was refused: START comes back (the room page's
-            // OnStart enables it on starting(false)); the challenge is started now (ServerApi.RoomPaid: none), so START again
-            // goes straight to the room start, whose match ServerApi.MatchStarting then binds
+            // OnStart enables it on starting(false)); the challenge is started now (ServerApi.RoomPaid: none, RoomPaidAgain: this
+            // one), so START again sends /start again as Godot's paid_start_first does: the same players, nothing taken twice
             server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host" };
             server.PaidNow = new GDict { ["fee"] = 20L };
             link.StartAnswer = "A PLAYER IS JOINING";
@@ -853,13 +857,35 @@ namespace WolfArena.UI.Tests
             Assert.That(server.Calls, Is.EqualTo(new[] { "start_challenge:2" }));
             Assert.That(states, Is.EqualTo(new[] { true, false }), "STARTING, then START again");
             Assert.That(view.Log, Does.Contain("notice:CANNOT START:A PLAYER IS JOINING"));
+            server.RoomPaidAgainNow = server.RoomPaidNow;
             server.RoomPaidNow = new GDict();
+            server.PaidNow = new GDict { ["fee"] = 20L, ["started"] = true };
             link.StartAnswer = "";
             states.Clear();
             flow.Start(states.Add);
-            Assert.That(server.Calls, Is.EqualTo(new[] { "start_challenge:2" }), "no second /start");
+            Assert.That(server.Calls, Is.EqualTo(new[] { "start_challenge:2", "start_challenge:2" }), "/start again first");
             Assert.That(link.Calls, Is.EqualTo(new[] { "start", "start" }));
-            Assert.That(states, Is.EqualTo(new[] { true }));
+            Assert.That(states, Is.EqualTo(new[] { true, true }), "STARTING while the server answers, then the match's start");
+        }
+
+        [Test]
+        public void Start_Again_With_Other_Players_Says_Why_They_Cannot_Play()
+        {
+            server.RoomPaidAgainNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host", ["started"] = true };
+            server.PaidNow = server.RoomPaidAgainNow;
+            server.NextStart = new ServerReply { Ok = false, Err = "state", Code = 409 };
+            var states = new List<bool>();
+            flow.Start(states.Add);
+            Assert.That(link.Calls, Is.Empty, "no match with players who have no place in it");
+            Assert.That(states, Is.EqualTo(new[] { true, false }), "START comes back");
+            Assert.That(view.Log, Is.EqualTo(new[] { "notice:CANNOT START:ONLY THE PLAYERS OF THE FIRST START CAN PLAY THIS PAID MATCH, AND ITS TIME MAY BE OVER: "
+                + "LEAVE THE ROOM. IF NOBODY PLAYED IT, EVERY ENTRY FEE COMES BACK BY ITSELF." }));
+            // the first START's own refusal keeps its words
+            view.Log.Clear();
+            server.RoomPaidNow = new GDict { ["fee"] = 20L, ["size"] = 1L, ["role"] = "host" };
+            server.PaidNow = server.RoomPaidNow;
+            flow.Start(_ => { });
+            Assert.That(view.Log, Is.EqualTo(new[] { "notice:CANNOT START:WHY state" }));
         }
 
         [Test]

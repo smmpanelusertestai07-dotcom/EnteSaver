@@ -29,7 +29,8 @@
 // doubles from RETRY_S up to RETRY_MAX_S (never past GIVE_UP_S), and a passing error that comes when no answer has moved
 // the search on (a seat or a wait) for GIVE_UP_S of the frames' time ends the search with that word (the matchmaker has
 // forgotten a phone it has not heard from for 10 s by then; a build whose calls never leave, LiveWrites off and no test
-// server, gives up after GIVE_UP_S with "net", having sent nothing). Every other error ends it at
+// server, gives up after GIVE_UP_S with "net", having sent nothing); both waits are a search's own to set (AskForS,
+// PassingMaxS: a paid room's seat is asked for as long as the match server keeps it). Every other error ends it at
 // once (Failed, Err): 403 "banned" (BanUntil: unix s, 0 for good; BanLevel), 409 "version" (another protocol or
 // numbers: an update is needed), 400 "bad" / "group", 403 "player" / "owner", 404 "none" / "code", 409 "state" /
 // "sides", and ServerApi's own "closed", "blocked" and "server_full" (this phone's account cannot ask).
@@ -114,6 +115,7 @@ namespace WolfArena.Server
         double waitS;                        // Waiting: the time to the next ask
         double backoffS;                     // the next passing error's wait
         double sinceProgressS;               // the frames' time since the last answer that moved the search on (or its start)
+        double sinceStartS;                  // the frames' time since its start (AskForS)
         int search;                          // this search's number: an answer to an earlier one is dropped
 
         /// A search through the game's ServerApi (its signed queue).
@@ -144,6 +146,11 @@ namespace WolfArena.Server
         public string BanReason { get; private set; } = "";
         /// The last wait answer as it came (waiting, or a custom room's code, owner and members), for the screen.
         public GDict Lobby { get; private set; } = new GDict();
+        /// How long this search asks on through passing errors, seconds from its start, whatever answers came between (set before
+        /// its first ask; a paid room's: RoomTicket.Paid). 0: GIVE_UP_S from the last answer that moved it on, as every other's.
+        public double AskForS { get; set; }
+        /// RETRY_MAX_S as this search takes it for its waits after a passing error.
+        public double PassingMaxS { get; set; } = RETRY_MAX_S;
         /// Asks sent in this search.
         public int Asks { get; private set; }
         /// The time to the next ask while Waiting (seconds).
@@ -215,6 +222,7 @@ namespace WolfArena.Server
             Asks = 0;
             backoffS = RETRY_S;
             sinceProgressS = 0;
+            sinceStartS = 0;
             Ask();
         }
 
@@ -237,6 +245,7 @@ namespace WolfArena.Server
             if (State != MatchSearchState.Asking && State != MatchSearchState.Waiting)
                 return;
             sinceProgressS += delta;
+            sinceStartS += delta;
             if (State != MatchSearchState.Waiting)
                 return;
             waitS -= delta;
@@ -332,13 +341,14 @@ namespace WolfArena.Server
                 return;
             }
             Err = err;
-            if (sinceProgressS >= GIVE_UP_S - EPS_S)
+            double leftS = AskForS > 0 ? AskForS - sinceStartS : GIVE_UP_S - sinceProgressS;
+            if (leftS <= EPS_S)
             {
                 Fail(err);
                 return;
             }
-            double wait = Math.Min(backoffS, Math.Max(GIVE_UP_S - sinceProgressS, RETRY_MIN_S));
-            backoffS = Math.Min(backoffS * 2.0, RETRY_MAX_S);
+            double wait = Math.Min(backoffS, Math.Max(leftS, RETRY_MIN_S));
+            backoffS = Math.Min(backoffS * 2.0, PassingMaxS);
             Wait(wait);
         }
 

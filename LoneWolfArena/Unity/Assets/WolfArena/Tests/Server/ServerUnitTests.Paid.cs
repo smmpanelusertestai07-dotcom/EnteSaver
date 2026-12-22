@@ -645,8 +645,7 @@ namespace WolfArena.Server.Tests
             var lines = new List<string>();
             api.ReportResult(0, false, x => lines.Add(x));       // (its results screen)
             Assert.That(http.Sent.Count == 0 && lines.Count == 0 && !api.ResultDue(), Is.True, "G1: TRAINING beats and reports nothing of the challenge");
-            Assert.That(ServerApi.Flag(api.Paid, "started") && !ServerApi.Flag(api.Paid, "reported"), Is.True,
-                "G1: the challenge stays as it is: the server voids it (no roster player in a match)");
+            Assert.That(api.Paid.IsEmpty(), Is.True, "G1: a challenge whose room is gone without its match is let go (Godot's _forget_unplayed): the server gives the fees back");
         }
 
         /// The relay match of the challenge's own room: bound at its start, beats, exactly one /result; reported: unbound.
@@ -692,11 +691,11 @@ namespace WolfArena.Server.Tests
             Assert.That(api.PaidBound, Is.False, "G1: a room hosted under another tid: not bound either");
         }
 
-        /// The host's /start answered, its room start refused, START again: a started challenge's room page goes straight to
-        /// the room start (RoomPaid: none once started, RoomsFlow.Start: no second /start), and the match that then starts
-        /// is bound, the challenge not marked started a second time.
+        /// The host's /start answered, its room start refused, START again: RoomPaid is none once started, RoomPaidAgain the
+        /// challenge (RoomsFlow.Start sends /start again), and the match that then starts is bound, the challenge not marked
+        /// started a second time.
         [Test]
-        public void G1_StartAgainBindsWithoutASecondStart()
+        public void G1_StartAgainBindsTheMatchThatThenStarts()
         {
             using var env = new ServerUrlEnv(TestServer);
             ServerApi api = StartedHost("t9");
@@ -704,7 +703,7 @@ namespace WolfArena.Server.Tests
             api.PaidChanged += () => changed++;
             long startedMs = GV.Int(api.Paid["started_ms"]);
             clock.TicksMs += 5000;
-            Assert.That(api.RoomPaid(cloud).IsEmpty() && api.PaidStartedUnbound(), Is.True, "G1: started, no match yet: START again sends no /start");
+            Assert.That(api.RoomPaid(cloud).IsEmpty() && api.PaidStartedUnbound() && !api.RoomPaidAgain(cloud).IsEmpty(), Is.True, "G1: started, no match yet: START sends /start again");
             api.MatchStarting(cloud);
             Assert.That(api.PaidBound && api.ResultDue() && changed == 0 && GV.Int(api.Paid["started_ms"]) == startedMs && http.Sent.Count == 0, Is.True,
                 "G1: its match starts: bound, started_ms kept (the beats' MATCH_MAX_MS counts from the first START)");

@@ -69,6 +69,9 @@ namespace WolfArena.UI
         bool RoomHeld();
         /// <summary>Cloud.room_notice (set to "" once said): why this phone is out of a room (KICK, closed, its host gone).</summary>
         string RoomNotice { get; set; }
+        /// <summary>The host closed the room for the match its START began, and this phone's own seat is still to come
+        /// (Cloud.HeldRoomNotice): nothing is said yet, and the room's page stays as it was.</summary>
+        bool ClosedForMatch();
 
         // ---- the room's group
         bool InGroup();
@@ -161,6 +164,9 @@ namespace WolfArena.UI
         GDict Paid { get; }
         /// <summary>Server.room_paid(cloud): the challenge of the room this phone sits in ({} for a free room).</summary>
         GDict RoomPaid();
+        /// <summary>Server.room_paid_again(cloud): the paid challenge this room's START went for while its match did not begin
+        /// (empty: none), which START sends again.</summary>
+        GDict RoomPaidAgain();
         /// <summary>Server.coins (-1: not known) and its total (coins plus diamonds).</summary>
         long Coins { get; }
         long TotalCoins();

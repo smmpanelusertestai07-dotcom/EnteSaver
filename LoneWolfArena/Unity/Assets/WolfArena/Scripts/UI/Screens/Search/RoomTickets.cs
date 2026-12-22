@@ -19,6 +19,10 @@
 // THE CODE TO THE PLAYERS: an accepted challenge's, the group's DUEL's, the group's own match's and a free custom room's go
 // from the owner's phone in the Cloud's messages (Net.Protocol Cloud.MatchCodes.cs, UI LobbyOnline.Codes.cs), and the
 // players' phones call Join with it; a paid room's players ask with the challenge's tid (FollowPaidStart).
+// A PAID ROOM'S SEAT (Tools/ported_from/gap_money.txt): its fees are in the match once it has started, so its seat is asked for
+// during ServerApi.SEAT_S after the START whatever the room shows, a few seconds after a passing error again, also by a lobby
+// that shows anew and for a start this phone only heard of from the game's server (ServerApi.SeatLeft); the match its ticket
+// brings is the challenge's (ServerApi.SeatFound).
 // THE ROOM'S END WHILE ITS MATCH STARTS (FollowRoomEnd): the host closes its room as its seat comes, so a player reads THE
 // HOST CLOSED ROOM only when no match came (Cloud.HeldRoomNotice); a player who left the room or was KICKed, and a host who
 // closed it while the match server still waited for its players, are out of that match too.
@@ -50,6 +54,8 @@ namespace WolfArena.UI
         // a player who left the room is out of the match server's too by an ask sent this long after (it gives its place up
         // at once; an owner's asks are 2 s apart): the answers until then may still count it
         const double LEFT_S = 3.0;
+        /// A paid room's next ask comes this long after a passing error at the latest.
+        public const double PAID_RETRY_S = 4.0;
 
         double sureT;                        // Waited from which Present is without the one who left
         GDict seen;                          // the wait answer counted last
@@ -72,6 +78,8 @@ namespace WolfArena.UI
         /// The room's code ("" until the match server made it), the paid challenge's tid.
         public string Code { get; private set; } = "";
         public string Tid { get; private set; } = "";
+        /// The paid challenge as it was when its seat was asked for (ServerApi.Paid's copy; {} another kind of room).
+        public GDict Challenge { get; private set; } = new GDict();
         /// This phone's team in the room, the team size (1 SOLO, 2 DUO, 4 SQUAD) and the players the owner waits for.
         public int Team { get; private set; }
         public int Size { get; private set; } = 1;
@@ -90,7 +98,8 @@ namespace WolfArena.UI
         public bool Starting { get; private set; }
         /// Why it ended (NOBODY, else the search's err).
         public string Err => err.Length != 0 ? err : Search.Err;
-        /// The rules the owner's "new" sent (the room's on the match server; {} none).
+        /// The rules the owner's "new" sent (the room's on the match server; {} none); a paid room's as this phone knew them when
+        /// it asked.
         public GDict Rules => rules;
 
         /// The last player of this room that plays another version ("" none: OtherVersion).
@@ -122,11 +131,17 @@ namespace WolfArena.UI
             Search.Start(CodeBody(Code, team, false, outfit));
         }
 
-        /// A paid room's match: its challenge `tid` (the host's or a player's: the server seats its roster).
-        public void Paid(string tid, int size, string outfitId, bool host)
+        /// A paid room's match: its `challenge` (ServerApi.Paid; the host's or a player's: the server seats its roster), asked for
+        /// during `leftS` seconds (ServerApi.SeatLeft), PAID_RETRY_S after a passing error at the latest; `roomRules`: its room's.
+        public void Paid(GDict challenge, double leftS, GDict roomRules, string outfitId, bool host)
         {
-            Begin("paid", host, 0, size, outfitId, "");
-            Tid = tid ?? "";
+            GDict asked = challenge != null ? challenge.Duplicate() : new GDict();
+            Begin("paid", host, 0, (int)Math.Max(1L, WholeOf(asked.Get("size"))), outfitId, "");
+            Challenge = asked;
+            Tid = asked.Get("tid") as string ?? "";
+            rules = roomRules != null ? roomRules.Duplicate() : new GDict();
+            Search.AskForS = Math.Max(leftS, MatchSearch.RETRY_S);
+            Search.PassingMaxS = PAID_RETRY_S;
             Search.Start(PaidBody(Tid, outfit));
         }
 
@@ -140,6 +155,7 @@ namespace WolfArena.UI
             Other = other ?? "";
             Code = "";
             Tid = "";
+            Challenge = new GDict();
             err = "";
             rules = new GDict();
             Present = Blue = Orange = 0;
@@ -187,13 +203,17 @@ namespace WolfArena.UI
             sureT = Waited + LEFT_S;
         }
 
-        /// Given up: out of the room ({leave: true}; an owner's room goes with it).
+        /// Given up: out of the room ({leave: true}; an owner's room goes with it). A paid room's place stays (its fee is in the
+        /// match: the next lobby asks for it again, ServerApi.SeatLeft).
         public void Stop()
         {
             if (!Running)
                 return;
             Running = false;
-            Search.Leave();
+            if (Kind == "paid")
+                Search.Stop();
+            else
+                Search.Leave();
         }
 
         /// Each frame: the last answer counted, the owner's START when its time came, the next ask. Allocates nothing but
@@ -274,6 +294,8 @@ namespace WolfArena.UI
             if (!Running)
                 return;
             Running = false;
+            Search.AskForS = 0;                  // (the match's own reconnects: as every other match's)
+            Search.PassingMaxS = MatchSearch.RETRY_MAX_S;
             Found?.Invoke(this);
         }
 
@@ -441,7 +463,15 @@ namespace WolfArena.UI
                 if (p == null)
                     return ServerApi.CLOSED_TEXT;
                 ticketRoom = c.RoomCode;
-                p.Paid(c.RoomTid, (int)size, Searches.Outfit(Game), true);
+                var paid = new GDict { ["tid"] = c.RoomTid, ["role"] = "host", ["code"] = c.RoomCode, ["size"] = size };
+                double left = 0;
+                if (Services.TryGet(out ServerApi api) && string.Equals(api.Paid.Get("tid") as string, c.RoomTid, StringComparison.Ordinal))
+                {
+                    api.SeatAsked();
+                    left = api.SeatLeft();
+                    paid = api.Paid;
+                }
+                p.Paid(paid, left > 0 ? left : ServerApi.SEAT_S, RoomRulesNow(c, ticketRoom), Searches.Outfit(Game), true);
                 return "";
             }
             bool solo = size <= 1;
@@ -544,7 +574,7 @@ namespace WolfArena.UI
         void OnRoomFound(RoomTicket t)
         {
             ISearchLobby l = lobby;
-            bool multi = t.Kind == "group" || ((t.Kind == "room" || t.Kind == "paid") && t.Size > 1);
+            bool multi = t.Kind == "group" || t.Kind == "paid" || (t.Kind == "room" && t.Size > 1);   // (a paid seat is never given back: its fee is in the match)
             if (l == null || matchLoading || (l.StartDisabled && !multi))
             {
                 t.Search.Leave();
@@ -557,10 +587,10 @@ namespace WolfArena.UI
             {
                 game.TeamMatch = Searches.SeatMatch(t.Search.Seat, OtherPlayer(t, c));
                 game.RoomRules = t.Owner && t.Kind == "room" ? t.Rules.Duplicate()
-                    : t.Kind == "room" || t.Kind == "paid" ? RoomRulesNow(c, ticketRoom) : new GDict();
+                    : t.Kind == "room" ? RoomRulesNow(c, ticketRoom) : t.Kind == "paid" ? PaidRules(t, c) : new GDict();
             }
             if (t.Kind == "paid" && Services.TryGet(out ServerApi api))
-                api.MatchStarting(c);            // (the challenge's own ticket alone: a friend's 1 vs 1 taken in its room is not its match)
+                api.SeatFound(t.Challenge);      // (the challenge's own ticket alone: a friend's 1 vs 1 taken in its room is not its match)
             if (c != null)
             {
                 c.SayRoomNotice(false);          // (the host closed the room for this match: nothing to say)
@@ -591,7 +621,10 @@ namespace WolfArena.UI
                 heldRoom = "";
             }
             if (t.Kind == "paid" && Services.TryGet(out ServerApi api))
+            {
+                api.SeatOver(true);
                 RoomsHooks.EndMatch(api);
+            }
             string err = t.Err;
             string title = RoomTitle(t);
             string why = string.Equals(err, "banned", StringComparison.Ordinal) ? Searches.BannedText(t.Search.BanUntil) : RoomWhy(t, err);
@@ -773,29 +806,41 @@ namespace WolfArena.UI
         /// A paid room's player: its room's START came (Cloud.RoomStartedCode is the challenge's room): the challenge's
         /// {tid}, settled by the match server (RefereeResult, as RoomsHooks.StartMatch sets it for the host). Once a
         /// START: a refused one is not asked again until the host's lobby said that START is over (its roster "idle") and
-        /// START came again.
+        /// START came again. And a seat still to be had with no ticket on its way (ServerApi.SeatLeft: this lobby shows anew,
+        /// or the game's server said that the room has started: the host's too), whatever the room shows.
         void FollowPaidStart(Cloud c)
         {
-            if (RoomBusy() || lobby == null || !Services.TryGet(out ServerApi api))
+            if (RoomBusy() || matchLoading || lobby == null || !Services.TryGet(out ServerApi api))
                 return;
-            GDict p = api.Paid;
-            if (p.IsEmpty() || GV.Truthy(p.Get("started")) || !string.Equals(p.Get("role") as string, "player", StringComparison.Ordinal))
-                return;
-            string tid = p.Get("tid") as string ?? "";
             string code = c.RoomStartedCode();
             if (code.Length == 0)
                 paidAsked = "";
-            if (tid.Length == 0 || string.Equals(tid, paidAsked, StringComparison.Ordinal))
+            GDict p = api.Paid;
+            string tid = p.Get("tid") as string ?? "";
+            if (tid.Length == 0 || api.PaidBound || c.InSession || c.SessionMulti)
                 return;
-            if (code.Length == 0 || !string.Equals(code, p.Get("code") as string, StringComparison.Ordinal))
+            bool host = string.Equals(p.Get("role") as string, "host", StringComparison.Ordinal);
+            string room = p.Get("code") as string ?? "";
+            if (!host && room.Length != 0 && string.Equals(c.RoomCode, room, StringComparison.Ordinal))
+                return;                              // (a player's challenge is never the room this phone hosts)
+            bool start = !host && code.Length != 0 && string.Equals(code, room, StringComparison.Ordinal)
+                && !string.Equals(tid, paidAsked, StringComparison.Ordinal);
+            if (!start && api.SeatLeft() <= 0.0)
                 return;
             RoomTicket t = NewRoomTicket();
             if (t == null)
                 return;
-            paidAsked = tid;
-            ticketRoom = code;
+            if (start)
+            {
+                paidAsked = tid;
+                api.SeatAsked();
+            }
+            ticketRoom = room;
             api.PaidResult = new RefereeResult();
-            t.Paid(tid, (int)Math.Max(1L, RoomTicket.WholeOf(p.Get("size"))), Searches.Outfit(Game), false);
+            GDict rules = RoomRulesNow(c, room);
+            if (rules.IsEmpty() && p.Get("rules") is string said)
+                rules = RoomRules.Parse(said);       // (the server's: this phone's room is gone)
+            t.Paid(p, api.SeatLeft(), rules, Searches.Outfit(Game), host);
         }
 
         /// lobby_coins.gd busy_for_invites: this phone is not free for an invite (no Cloud, a room hosted or joined, a
@@ -810,13 +855,20 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------------------------- helpers
 
+        // a paid match's rules: its room's, else (the room gone, its host silent) those this phone had when it asked
+        GDict PaidRules(RoomTicket t, Cloud c)
+        {
+            GDict now = RoomRulesNow(c, ticketRoom);
+            return now.IsEmpty() ? t.Rules.Duplicate() : now;
+        }
+
         /// cloud.gd room_rules_now: the room's rules (the host's own, a player's from the host's roster), those of the room
-        /// `code` its host closed for this match too; {} out of a room.
+        /// `code` its host closed for this match too; {} out of that room.
         static GDict RoomRulesNow(Cloud c, string code)
         {
             if (c == null)
                 return new GDict();
-            if (!c.InRoom())
+            if (!c.InRoom() || (code.Length != 0 && !string.Equals(GV.Str(c.Group.Get("room", "")), code, StringComparison.Ordinal)))
                 return (c.RoomClosedForMatch(code).Get("rules") as GDict ?? new GDict()).Duplicate();
             bool host = string.Equals(GV.Str(c.Group.Get("leader", "")), c.MyId, StringComparison.Ordinal);
             return (host ? c.RoomRules : c.JoinedRules).Duplicate();

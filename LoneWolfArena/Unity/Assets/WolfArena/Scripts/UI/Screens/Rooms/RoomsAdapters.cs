@@ -61,6 +61,7 @@ namespace WolfArena.UI
         public void InviteAll(Action<ServerReply> done) => api.InviteAll(done);
         public GDict Paid => api.Paid;
         public GDict RoomPaid() => api.RoomPaid(api.Cloud);
+        public GDict RoomPaidAgain() => api.RoomPaidAgain(api.Cloud);
         public long Coins => api.Coins;
         public long TotalCoins() => api.TotalCoins();
         public long DepositCoins => api.DepositCoins;
@@ -139,6 +140,7 @@ namespace WolfArena.UI
         public bool RoomWaitingHost() => cloud.RoomWaitingHost();
         public bool RoomHeld() => cloud.RoomHeld();
         public string RoomNotice { get => cloud.RoomNotice; set => cloud.RoomNotice = value; }
+        public bool ClosedForMatch() => cloud.HeldRoomNotice().Length != 0;
 
         public bool InGroup() => cloud.InGroup();
         public bool InRoom() => cloud.InRoom();
