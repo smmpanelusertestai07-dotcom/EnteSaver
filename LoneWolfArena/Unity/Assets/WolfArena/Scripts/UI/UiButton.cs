@@ -528,8 +528,9 @@ namespace WolfArena.UI
             else EndPress();
         }
 
-        /// <summary>A finger (or the mouse) has the button.</summary>
-        bool Held => pressAttempt && pressPointer != PointerId.invalidPointerId;
+        /// <summary>A finger (or the mouse) has the button: its click took the pointer. (A press nobody took, a mouse's with Shift
+        /// held, may end without a word to the button.)</summary>
+        bool Held => pressAttempt && pressPointer != PointerId.invalidPointerId && this.HasPointerCapture(pressPointer);
 
         /// <summary>CanvasItem.is_visible_in_tree(), asked when the finger comes up: BaseButton drops a press when the button
         /// or a page around it hides (NOTIFICATION_VISIBILITY_CHANGED), and UI Toolkit tells an element nothing of that; it

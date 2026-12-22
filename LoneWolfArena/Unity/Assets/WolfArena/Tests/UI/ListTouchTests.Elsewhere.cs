@@ -383,6 +383,30 @@ namespace WolfArena.UI.Tests
             Assert.That(log, Is.EqualTo(new[] { "ROW 4" }));
         }
 
+        /// <summary>UI Toolkit's click wants no key held: a mouse press with Shift is nobody's, so its end beside the button is
+        /// not told to the button. The button's next click counts all the same.</summary>
+        [Test]
+        public void APressWhoseEndTheButtonNeverHeardDoesNotCostTheNextClick()
+        {
+            var b = (UiButton)Placed(Buttons(1)[0], 100f, 100f, 400f, 80f);
+            ScreenTree.LayOut(root);
+            var on = PhoneTouch.On(b);
+            Mouse(EventType.MouseDown, on, EventModifiers.Shift);
+            Mouse(EventType.MouseUp, new Vector2(900f, 500f), EventModifiers.Shift);
+            Assert.That(log, Is.Empty, "with Shift");
+            Mouse(EventType.MouseDown, on, EventModifiers.None);
+            Mouse(EventType.MouseUp, on, EventModifiers.None);
+            Assert.That(log, Is.EqualTo(new[] { "ROW 0" }), "the next click");
+            Assert.That(b.IsPressed(), Is.False);
+        }
+
+        void Mouse(EventType type, Vector2 at, EventModifiers keys)
+        {
+            var ev = new Event { type = type, button = 0, mousePosition = at, modifiers = keys };
+            using (EventBase e = type == EventType.MouseDown ? (EventBase)PointerDownEvent.GetPooled(ev) : PointerUpEvent.GetPooled(ev))
+                root.panel.visualTree.SendEvent(e);
+        }
+
         [Test]
         public void AButtonThatHidesItselfIsNotLitWhenItComesBack()
         {
