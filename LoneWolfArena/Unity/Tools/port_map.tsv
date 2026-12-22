@@ -846,7 +846,7 @@ scripts/lobby_friends.gd	_on_rooms_changed	PORTED	UI/Screens/Rooms/RoomsScreen.c
 scripts/lobby_friends.gd	_other_version	PART	UI/Screens/Search/LobbyOnline.Codes.cs:148
 scripts/lobby_friends.gd	_paid_form_open	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:336
 scripts/lobby_friends.gd	_player_row	PORTED	UI/Screens/Social/SocialFriends.cs:280
-scripts/lobby_friends.gd	_refresh_friends	PART	UI/Screens/Social/SocialFriends.cs:193; UI/Screens/Rooms/RoomsScreen.List.cs:210; UI/Screens/Rooms/RoomsScreen.Room.cs:330
+scripts/lobby_friends.gd	_refresh_friends	PORTED	UI/Screens/Social/SocialFriends.cs:193; UI/Screens/Rooms/RoomsScreen.List.cs:257; UI/Screens/Rooms/RoomsScreen.cs:285
 scripts/lobby_friends.gd	_say_welcome_back	PORTED	UI/Screens/Social/SocialLobby.cs:109
 scripts/lobby_friends.gd	_search_row	PORTED	UI/Screens/Social/SocialFriends.cs:328
 scripts/lobby_friends.gd	_show_challenge	PORTED	UI/Screens/Social/SocialFriends.cs:637

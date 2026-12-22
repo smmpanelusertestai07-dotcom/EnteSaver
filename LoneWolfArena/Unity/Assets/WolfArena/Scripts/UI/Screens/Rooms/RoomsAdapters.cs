@@ -100,6 +100,7 @@ namespace WolfArena.UI
         /// <summary>The relay is up and its room operations are there.</summary>
         public bool Online => cloud.Status == "online" && ops != null && ops.OpenRoom != null;
         public string OfflineLine => cloud.OfflineLine();
+        public string WaitingFor() => cloud.WaitingFor();
         public string MyId => cloud.MyId;
         public long RoomsListenMs => listenMs;
 

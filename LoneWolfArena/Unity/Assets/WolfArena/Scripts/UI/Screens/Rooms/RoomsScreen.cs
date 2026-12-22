@@ -235,9 +235,12 @@ namespace WolfArena.UI
         }
 
         /// <summary>lobby_friends.gd open(kind), its page, for the lobby (RoomsHost.Open): the flow is on that page now (a join's
-        /// answer for the page left is dropped: _look_holds), then the page is built.</summary>
+        /// answer for the page left is dropped: _look_holds), then the page is built. The list wants the relay's lobby once, as it
+        /// opens: a side tab only builds it again, and does not begin to look for rooms anew.</summary>
         public void Open(string which)
         {
+            if (which == "rooms")
+                link.StartLobby();
             Flow.Page = which;
             Flow.PageId++;
             Show(which);
@@ -277,14 +280,14 @@ namespace WolfArena.UI
             ShowStatusLine();
         }
 
-        /// <summary>_refresh_friends' _net_status: while the phone is offline what it waits for (cloud.gd offline_line), else the
-        /// page's note; hidden while it says nothing. Two pages say the offline line in their own place: the free list (its
-        /// EmptyState) and the room's page (its RoomNote, Godot's status line there: RefreshRoomPage), which shows one line at a
-        /// time: offline before the page's note before what the room itself says.</summary>
+        /// <summary>_refresh_friends' _net_status, one line at a time (SocialTexts.NetStatus, the ONLINE window's): while the phone is
+        /// offline what it waits for (cloud.gd offline_line), else whose answer its challenge waits for, else the page's note, else
+        /// what the room itself says (the room's page: its RoomNote, RefreshRoomPage); hidden while it says nothing. Two pages say
+        /// the offline line in their own place: the free list (its EmptyState) and the room's page (its RoomNote).</summary>
         void ShowStatusLine()
         {
             bool ownPlace = (page == "rooms" && !Flow.RoomsPaid) || rNote != null;
-            noteLabel.text = link.Online || ownPlace ? pageNote : link.OfflineLine;
+            noteLabel.text = SocialTexts.NetStatus(link.Online ? "online" : "", ownPlace ? pageNote : link.OfflineLine, link.WaitingFor(), pageNote, "friends", 0);
             bool shown = noteLabel.text != "" && (rNote == null || link.Online);
             UiLayout.SetVisible(noteLabel, shown);
             if (rNote != null)

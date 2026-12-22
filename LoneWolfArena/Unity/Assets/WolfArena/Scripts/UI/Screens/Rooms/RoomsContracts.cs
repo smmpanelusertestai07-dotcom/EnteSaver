@@ -20,6 +20,8 @@ namespace WolfArena.UI
         /// <summary>cloud.offline_line(): what the phone waits for while it is not online (CONNECTING..., no internet, a full
         /// server, ...).</summary>
         string OfflineLine { get; }
+        /// <summary>cloud.waiting_for(): the player whose answer this phone's challenge or team invite waits for ("": none).</summary>
+        string WaitingFor();
         string MyId { get; }
 
         /// <summary>The ticks (ms) the live room list started listening (Cloud._rooms_sub_ms): an empty list says LOOKING FOR ROOMS for LOOK_MS after it.</summary>

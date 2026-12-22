@@ -11,6 +11,8 @@ namespace WolfArena.UI.Tests
     {
         public bool Online { get; set; } = true;
         public string OfflineLine { get; set; } = "CONNECTING...";
+        public string Waiting = "";
+        public string WaitingFor() => Waiting;
         public string MyId { get; set; } = "me";
         public long RoomsListenMs { get; set; } = -100000;
         public List<GDict> Listed = new List<GDict>();

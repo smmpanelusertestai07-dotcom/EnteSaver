@@ -41,7 +41,6 @@ namespace WolfArena.UI
 
         void BuildList()
         {
-            link.StartLobby();
             server.FetchOpen(false);
             UiBox col = PageColumn(true, out UiBox side);
             // Not as Godot (W03: a money part switched off is hidden, not greyed; room_list.gd shows both tabs always): no PAID
