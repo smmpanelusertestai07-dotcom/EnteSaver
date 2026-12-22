@@ -129,6 +129,13 @@ test('the front: exactly the contract\'s ways in, limits, and nothing written ab
   }
   // the caller's address is the socket's, whatever a header says; an error says nothing more than its number
   for (const line of ['header_up CF-Connecting-IP {remote_host}', 'header_up -Forwarded', 'header_up -X-Real-IP', 'handle_errors {', 'respond "" {err.status_code}']) assert.ok(common.includes(line), line);
+  // why there is no certificate: the authority's words hold the machine's own name and address, the log does not
+  assert.match(common, /identifier delete\n\s*identifiers delete\n/);
+  const [, mask] = /error regexp "([^"]+)" "#"/.exec(common);
+  const said = (line) => line.replace(new RegExp(mask.replace('{$HOST}', 'machine.example'), 'g'), '#');
+  assert.equal(said('[machine.example] authorization failed: HTTP 400 urn:ietf:params:acme:error:connection - Get "http://machine.example/.well-known/x": dial tcp 192.0.2.7:80: connect: connection refused'),
+    '[#] authorization failed: HTTP 400 urn:ietf:params:acme:error:connection - Get "http://#/.well-known/x": dial tcp #:80: connect: connection refused');
+  assert.equal(said('192.0.2.7: Timeout; [2001:db8:12:abcd::1]:443: no route'), '#: Timeout; [#]:443: no route');
   // everybody else, port 80 too: the same empty 404
   assert.match(common, /\nhttps:\/\/, http:\/\/ \{\n\timport quiet\n\trespond 404\n\}\n/);
   const world = plain('Caddyfile');

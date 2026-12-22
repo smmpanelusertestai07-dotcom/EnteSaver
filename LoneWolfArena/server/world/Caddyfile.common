@@ -16,7 +16,15 @@
 	{$CERTS}
 	log default {
 		output stderr
-		format json
+		# (why there is no certificate: the authority's words, without the machine's name and address)
+		format filter {
+			wrap json
+			fields {
+				identifier delete
+				identifiers delete
+				error regexp "{$HOST}|[0-9]+([.][0-9]+){3}|[0-9a-f]{0,4}(:[0-9a-f]{0,4}){3,7}" "#"
+			}
+		}
 		level WARN
 		exclude http
 	}
