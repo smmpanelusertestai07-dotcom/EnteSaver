@@ -267,6 +267,35 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   project. Tests: Tests/Core/BuildInfoTests.cs, Tests/Server/LiveTestBuildTests.cs, Tests/Editor/ReleaseModeTests.cs,
   Tests/App/LiveTestBannerTests.cs, Dotnet/WolfArena.LiveTestBuild.Tests, Tools/test_build_apk_args.sh (a step of
   Tools/ci_unity_free.sh), Tools/test_uwrun.sh, Tools/test_check_project.py.
+NEW IN UNITY, no Godot source (OWNER CHANGE 22 Dec: online matches of two test phones on a private server of ours): the test-world build
+  THE TEST-WORLD BUILD: one marked test APK whose servers are a private test world (our servers' code on one machine, its
+  own empty database and keys, no money) and nothing else. Tools/AGENTS.txt, TEST-WORLD BUILD, says how it is made.
+  Its rules (engine-free): Scripts/Core/TestWorldUrl.cs (the address https://<host>/<gate>, a secret: its form, never a
+  live server's, no message holds it; the base URL, the relay's and the match rooms' it gives; IsMine),
+  Scripts/Server/TestWorldBuild.cs (the calls it sends: hello, the reads, every match ticket but a paid challenge's,
+  reports, the restore copy; money paths and parts off; nothing without a world; its log line, banner and version mark),
+  ServerConfig.TestWorld (true only under BuildInfo.TestWorldDefine, WA_TEST_WORLD) with MayOpen, MayRedirect, MayLookUp
+  and MayOpenPage, asked where each request, socket, look-up and page is made (Net/Http/UnityHttp.cs, Net/StatusProbe.cs,
+  Net/Transport/UnityWebSocketPeer.cs, UnityUdpPeer.cs and UnityTcpPeer.cs, App/Platform/OsCalls.cs); ServerApi (BaseUrl;
+  BasePath "" in the signature, as the world's front takes the gate off; UpdateUrl ""; Feature), RelayConfig
+  (Net.Protocol/Cloud/Cloud.Connection.cs). Crash reports and the update check are off in it.
+  Its making: Tools/build_apk.sh --test-world <file> (the address from a file alone; test_world_problem, check_test_world),
+  Tools/uwrun.sh (UW_TEST_WORLD_FILE for `uwrun apk` alone, to Unity as WA_TEST_WORLD_FILE), Scripts/Editor/ReleaseMode.cs
+  (an app of its own, com.lonewolf.arena.world, WOLF WORLD TEST; the define; Resources/TestWorldAddress.txt for that build
+  alone), BuildTools; ProjectSetup.Check and Tools/check_project.py refuse the define and the file in the project,
+  FramePacingOff refuses the build without frame pacing.
+  On the phone: Scripts/App/TestWorldStart.cs (the world it carries, one log line), Scripts/App/LiveTestBanner.cs ShowWords
+  (TEST WORLD - NOT FOR PLAYERS on every screen, on a small plate at the bottom edge, or why nothing is sent on the wide
+  one), the login's version label (TestWorldBuild.Label),
+  Editor/Shot.cs WA_SHOT_TEST_WORLD (the banner in an Editor's picture); an online match's network numbers in the debug
+  overlay and one log line a match (App/DebugOverlay.cs NetNumbers, Scripts/Net.Protocol/Match/MatchNetMeter.cs,
+  engine-free: ping, the server's tick, snapshots a second, lost and late ones, from what the match's client counts).
+  Tests: Tests/Core/TestWorldUrlTests.cs, Tests/Server/TestWorldBuildTests.cs, Tests/Server/OpenPlacesTests.cs (the one
+  list of every place that opens something or names an address, over Tests/Server/ScriptSources.cs),
+  Dotnet/WolfArena.TestWorldBuild.Tests (the build's own code, with the define), Tests/App/TestWorldStartTests.cs,
+  Tests/App/MatchNetOverlayTests.cs, Tests/Net.Protocol/Match/MatchNetMeterTests.cs, Tests/Editor/ReleaseModeTests.cs,
+  FramePacingOffTests.cs and ShotTests.cs, Tools/test_build_apk_args.sh, test_build_apk.sh, test_uwrun.sh, test_uwarm.py and
+  test_check_project.py (TestWorldSwitch).
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec: no problem from any phone setting or system service): the phone's life
   Lane sp-mobile. Scripts/Core/Mobile/PhoneLife.cs (engine-free: IPhoneLife, the app paused and back with the time
   away by the phone's clock since boot, the focus, the network as NetSample, a phone call, the heat, a new audio

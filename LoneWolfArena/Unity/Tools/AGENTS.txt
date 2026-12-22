@@ -116,7 +116,7 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       Pacing (Android's Swappy) is off, and the log's frame-rate line says so (App/FrameRateLog.cs). It is
       for an A/B run beside the usual APK on a phone that shows fewer frames than the game asks for, both
       built from the same commit; never for players and never a release build (refused as a fast build is;
-      build_apk.sh refuses WA_NO_PACING), never the goldens APK, the live-test build or a fast build.
+      build_apk.sh refuses WA_NO_PACING), never the goldens APK, the live-test or test-world build or a fast build.
       uwrun delivers it only when it holds no libswappywrapper.so; its last line then says "test APK
       without frame pacing".
       goldens: the GOLDENS APK instead (PLAN 3.6), com.lonewolf.arena.unity.goldens, ARM64 only, a
@@ -176,6 +176,7 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
                                      ProjectSettings and the assets it made back into the worktree
     Tools/build_apk.sh [--release --version-code <n> --version-name <x.y.z>] <worktree> <out.apk>
     Tools/build_apk.sh --live-test --accounts <id>[,<id>...] <worktree> <out>-LIVETEST.apk
+    Tools/build_apk.sh --test-world <file with the address> <worktree> <out>-TESTWORLD.apk
                                      the integrator's build and its checks (signer, package, ABIs,
                                      alignment, permissions, manifest, every Java package and native
                                      library named in Licences.txt; never a fast test APK or one
@@ -189,13 +190,15 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
                                      RELEASE BUILD): the game's keys go into the build slot only, Unity
                                      builds with the debug key, then apksigner re-signs with the game's
                                      key, read at build time from its file (never by Unity or Gradle).
-                                     --live-test makes THE LIVE-TEST BUILD (LIVE-TEST BUILD, below)
+                                     --live-test makes THE LIVE-TEST BUILD (LIVE-TEST BUILD, below),
+                                     --test-world THE TEST-WORLD BUILD (TEST-WORLD BUILD, below)
     UW_ENV=<env.sh> Tools/test_build_apk.sh [debug.apk]
                                      build_apk.sh's tests with a throwaway key on a debug APK from
                                      `uwrun apk` (seconds, no Unity): after any change to build_apk.sh
     bash Tools/test_build_apk_args.sh
-                                     the command lines build_apk.sh takes and refuses (its release and
-                                     live-test options; a second, nothing built): with the one above
+                                     the command lines build_apk.sh takes and refuses (its release,
+                                     live-test and test-world options; seconds, nothing built): with the
+                                     one above
     UW_ENV=<env.sh> bash Tools/test_release_fence.sh
                                      the release fence end to end with stand-in keys (RELEASE BUILD; 10 to
                                      30 minutes, in the background): before the first release build
@@ -357,7 +360,8 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
     a release build, the com.lonewolf.arena package). The server is asked once at start, then every 300 s
     (60 s after no answer) while the app has the focus and no match scene is on; under its answer the
     plate says "writes off" in a build that sends the live server nothing else (ServerConfig.LiveWrites:
-    every test build but the live-test one), whose screens then say SERVER NOT REACHABLE. The plate
+    every test build but the live-test and the test-world one), whose screens then say SERVER NOT
+    REACHABLE. The plate
     covers the corner where the Godot screens have controls: for side-by-side screenshots (`uwrun shot`
     never draws it) launch with it off
         am start -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
@@ -615,6 +619,51 @@ LIVE-TEST BUILD (plan S28: the integrator's alone, for the first online test on 
   in -LIVETEST. Never give such an APK to a player or put it on the download site (wa-dl's pack step should
   refuse a version name that ends in -LIVETEST): install it over the Unity test app on the test phones
   only (their accounts stay), and delete it after the test.
+
+TEST-WORLD BUILD (the integrator's alone: online matches of two test phones on a private test world of ours)
+  One marked TEST APK whose servers are a PRIVATE TEST WORLD and nothing else: our servers' own code on one
+  machine of ours, with its own empty database, its own keys and no money. Only
+      UW_ENV=<env.sh> Tools/build_apk.sh --test-world <file> <worktree> <out>-TESTWORLD.apk
+  makes one. <file> holds the world's address, one line https://<host>/<gate>, the gate 24 to 40 characters a-z
+  and 0-9 (Scripts/Core/TestWorldUrl.cs has the rule and what the world serves: the accounts' server under
+  <address>/v1, the relay at <address>/mqtt, the match rooms at wss://<host>/v1/match without the gate). THE
+  ADDRESS IS A SECRET (a certificate makes the host's name public, so the gate alone keeps strangers out): keep
+  the file outside every repository, never put the address into a command line, a log, a commit, a screenshot
+  or a report; the tools show https://<host hidden> only.
+  Never with --release, --live-test, the goldens APK, a fast APK or one without frame pacing. build_apk.sh gives
+  `uwrun apk` alone a copy of the file (UW_TEST_WORLD_FILE, its path; refused by every other uwrun command and
+  from the environment or env.sh; an installed uwrun from before this build is found out and nothing is built:
+  Tools/install_uwrun.sh), which names it to Unity as WA_TEST_WORLD_FILE for that build; the release mode
+  (Scripts/Editor/ReleaseMode.cs) then makes AN APP OF ITS OWN: com.lonewolf.arena.world, WOLF WORLD TEST on the
+  phone, Unity's debug key, BuildInfo.UnityVersionCode. It installs beside the game and the test app, and none of
+  them can read another's save, keys or account. Its version name is BuildInfo.UnityVersionName + "-TESTWORLD";
+  it gets the define WA_TEST_WORLD (BuildInfo.TestWorldDefine, the only thing that turns ServerConfig.TestWorld
+  on; never with WA_LIVE_WRITES or WA_LIVE_TEST) and the file Assets/WolfArena/Resources/TestWorldAddress.txt,
+  for that build alone (taken away after it, however it ends; git ignores the file and check_project.py refuses
+  it in a worktree). build_apk.sh delivers the APK only when it is that app, its version name ends in -TESTWORLD
+  and the asked address is in it, and it refuses an APK of any other kind that has one of these.
+  WHAT IT DOES (Scripts/Server/TestWorldBuild.cs): every call the game makes but the money's goes to the world
+  (sign-in, the lobby, every match ticket, reports, the restore copy), with the relay (friends, chat, voice,
+  custom rooms) and the match rooms; money parts read as switched off whatever the world says; crash reports,
+  the update check and web pages are off. Nothing opens to any other host, a live server of ours least of all:
+  a request or a socket asks ServerConfig.MayOpen, a page MayOpenPage, a look-up of a name MayLookUp, and
+  Tests/Server/OpenPlacesTests lists EVERY PLACE of the scripts that opens something or names an address: a new
+  one fails that test until it asks and is on the list, with the reason why such a build cannot leave its world
+  through it. A build with a missing or bad address sends nothing at all and says why on its first screen.
+  ITS MARKS: one line in the log at its start ("WolfArena: TEST WORLD - NOT FOR PLAYERS (<version>): ...",
+  App/TestWorldStart.cs), the banner TEST WORLD - NOT FOR PLAYERS on every screen (App/LiveTestBanner.cs: a small
+  plate at the bottom edge, below every text and button) and -TESTWORLD after the login's version. To see the
+  banner on a screen without such a build:
+      WA_SHOT_TEST_WORLD=1 uwrun shot <worktree> Lobby <out.png>
+  THE NETWORK'S NUMBERS for the test with two phones: while an online match is on, the debug overlay's plate shows
+      ping 38 ms  tick 12345 60/s
+      snap 30/s  lost 0  late 0
+  (the round trip to the match server, its tick and ticks a second, snapshots a second, lost ones and late ones:
+  Scripts/Net.Protocol/Match/MatchNetMeter.cs says what each counts) in the place of the server's answer, and the
+  log gets one line a match when it is over ("WolfArena: online match over: 100 s, ping 41 ms (30 to 90), ...").
+  Whoever has such an APK can read the address in it: our own test phones only, never the download site (its pack
+  step should refuse a version name that ends in -TESTWORLD as it should -LIVETEST), and delete it with its world.
+  A new address needs a new APK, and both phones the same one.
 
 RULES IN SHORT
   - Work only in your own worktree and change files only under LoneWolfArena/Unity/. Never push: the
