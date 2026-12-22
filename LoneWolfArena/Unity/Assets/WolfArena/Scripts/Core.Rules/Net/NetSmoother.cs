@@ -1,7 +1,9 @@
-// duelnet lane (STEP 1): scripts/net_smoother.gd on main (b2353d6; the file's last commit 0058b05), all of it,
-// engine-free. The match server's path draws the others with MatchOthers (the unet lane's) in its place; the LAN's
-// 1 vs 1 (the phone-to-phone session) draws the other phone's fighter with this (Game/Fighters/RemoteFighter.cs).
-// Golden: Goldens/Duel/remote.json "smoother" (Goldens/Duel/make_remote.gd runs net_smoother.gd itself).
+// duelnet lane (STEP 1): scripts/net_smoother.gd on main (a404eb58; the file's last commit aa83edd8), all of it,
+// engine-free, and the trip arena.gd takes the other phone's states to take (ahead_trip_for). The match server's path
+// draws the others with MatchOthers (the unet lane's) in its place; the LAN's 1 vs 1 (the phone-to-phone session) draws
+// the other phone's fighter with this (Game/Fighters/RemoteFighter.cs).
+// Goldens: Goldens/Duel/remote.json "smoother" (Goldens/Duel/make_remote.gd) and Goldens/Duel/ahead.json (Goldens/Duel/
+// make_opponent.gd), both made by net_smoother.gd itself.
 using WolfArena.Core;
 
 namespace WolfArena.Core.Rules.Net
@@ -23,6 +25,19 @@ namespace WolfArena.Core.Rules.Net
         }
     }
 
+    /// <summary>NetSmoother.ahead()'s answer: where the fighter's own phone has it now, to be carried on from.</summary>
+    public struct NetAhead
+    {
+        /// <summary>"pos": its newest state's place (Godot space).</summary>
+        public GVec3 Pos;
+
+        /// <summary>"vel": its last movement (m/s, flat, at most AHEAD_SPEED).</summary>
+        public GVec3 Vel;
+
+        /// <summary>"age": how long (s) that movement is carried on.</summary>
+        public double Age;
+    }
+
     /// <summary>
     /// net_smoother.gd: draws the other phone's fighter (RemoteFighter) a little in the past, DELAY_MS, between the
     /// states that phone sent, so it moves smoothly however unevenly the packets arrive. Each state carries the sender's
@@ -42,6 +57,29 @@ namespace WolfArena.Core.Rules.Net
 
         /// <summary>m/s: faster than any fighter runs, so a carried-on jump is capped.</summary>
         public const double MAX_SPEED = 15.0;
+
+        /// <summary>
+        /// Ahead errs on the safe side: the newest state is taken to be this much older (ms) than the trip as measured
+        /// says (one way may take longer than the other, and the round trip may not be measured yet): the fighters run
+        /// here are held back from the other's fighter that much early, and still in time where its states took up to
+        /// about that much longer than taken.
+        /// </summary>
+        public const double AHEAD_MARGIN_MS = 250.0;
+
+        /// <summary>
+        /// Ahead: the newest state carried on at most this long (ms): a trip of 1 s (AHEAD_TRIP_MAX_S), AHEAD_MARGIN_MS
+        /// and a few states lost on the way.
+        /// </summary>
+        public const double AHEAD_MAX_MS = 1400.0;
+
+        /// <summary>m/s: Ahead's carry (no fighter runs faster on the flat).</summary>
+        public const double AHEAD_SPEED = 7.0;
+
+        /// <summary>arena.gd AHEAD_TRIP_S: s, the least trip taken before the round trip to that phone is measured.</summary>
+        public const double AHEAD_TRIP_S = 0.3;
+
+        /// <summary>arena.gd AHEAD_TRIP_MAX_S: s, the longest trip taken.</summary>
+        public const double AHEAD_TRIP_MAX_S = 1.0;
 
         struct Entry
         {
@@ -166,6 +204,51 @@ namespace WolfArena.Core.Rules.Net
             }
             pose = new NetPose(last.Pos, last.Yaw, last.Pitch, last.Turn);
             return true;
+        }
+
+        /// <summary>
+        /// ahead(now, trip_ms): where its phone has the fighter now (Sample draws it DELAY_MS and the trip late), as the
+        /// newest state and how to carry it on: that state's place, the last movement, and how old it is on the sender's
+        /// clock plus `tripMs` (the trip here, which the clock's offset does not hold) plus AHEAD_MARGIN_MS, at most
+        /// AHEAD_MAX_MS; false before the first state (Godot's {}). (A state that came late counts as late by its own
+        /// clock: only the quickest trip, which the offset holds, is a guess.)
+        /// </summary>
+        public bool Ahead(double now, double tripMs, out NetAhead ahead)
+        {
+            ahead = default;
+            if (count == 0)
+                return false;
+            Entry last = At(count - 1);
+            GVec3 vel = GVec3.ZERO;
+            if (count >= 2)
+            {
+                Entry prev = At(count - 2);
+                double dt = last.T - prev.T;
+                if (dt > 1.0)
+                {
+                    vel = (last.Pos - prev.Pos) / (float)dt * 1000f;
+                    vel.y = 0f;
+                    vel = vel.LimitLength((float)AHEAD_SPEED);
+                }
+            }
+            ahead.Pos = last.Pos;
+            ahead.Vel = vel;
+            ahead.Age = GMath.Clampf(now - Offset() - last.T + tripMs + AHEAD_MARGIN_MS, 0.0, AHEAD_MAX_MS) / 1000.0;
+            return true;
+        }
+
+        /// <summary>
+        /// arena.gd ahead_trip_for(peer_rtt, relay_rtt): the trip (s) the other phone's states are taken to take, for
+        /// where its fighter is now, from the round trips (ms; 0 or less: not measured): half the other phone's once it
+        /// is measured, at most AHEAD_TRIP_MAX_S; before that this phone's own to the relay (none: 0.15 s), at least
+        /// AHEAD_TRIP_S. It errs long: a trip taken shorter than it is lets two players pass through each other.
+        /// </summary>
+        public static double AheadTripFor(long peerRtt, long relayRtt)
+        {
+            if (peerRtt > 0)
+                return GMath.Clampf(peerRtt / 2000.0, 0.0, AHEAD_TRIP_MAX_S);
+            double oneWay = relayRtt > 0 ? GMath.Clampf(relayRtt / 1000.0, 0.0, AHEAD_TRIP_MAX_S) : 0.15;
+            return GMath.Maxf(oneWay, AHEAD_TRIP_S);
         }
 
         ref Entry At(int i) => ref ring[(head + i) % MAX_SAMPLES];
