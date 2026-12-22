@@ -3,10 +3,12 @@
 // match (Arena) and the online one (OnlineArenaView): every test here runs on both, on the greybox (no session, no room:
 // the set-up comes with the match's map, before the room's first word).
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 using WolfArena.Core;
 using WolfArena.Game;
 using WolfArena.Game.Online;
@@ -63,6 +65,7 @@ namespace WolfArena.App.Tests
             if (root != null)
                 UnityEngine.Object.DestroyImmediate(root);
             Arena.WarmUpEffects = keepWarmUp;
+            ArenaMinimap.Draw = ArenaMinimap.Photograph;
             Services.Reset();
             Effects.LightsEnabled = keepLights;
             Effects.ParticleShare = keepShare;
@@ -178,6 +181,39 @@ namespace WolfArena.App.Tests
             UnityEngine.Object.DestroyImmediate(match);
             Assert.That(Effects.LightsEnabled, Is.True, "left: as before the match");
             Assert.That(Effects.ParticleShare, Is.EqualTo(1.0));
+        }
+
+        // (no graphics in a batch run: the picture itself is a graphics run's; here that each match has it drawn, once)
+        [UnityTest]
+        public IEnumerator TheMinimapsPictureIsDrawnOnceForTheMatch([Values] bool online)
+        {
+            var asked = new List<(Transform ground, Rect rect)>();
+            Texture2D picture = null;
+            IEnumerator Drawn(Transform ground, Rect rect, Action<Texture2D> done)
+            {
+                asked.Add((ground, rect));
+                yield return null;
+                picture = new Texture2D(4, 2);
+                done(picture);
+            }
+            ArenaMinimap.Draw = Drawn;
+            GameObject match = Open(online);
+            var arena = match.GetComponent<IArenaView>();
+            Assert.That(arena.MinimapTexture, Is.Null, "null for the first frames");
+            for (int i = 0; i < 3; i++)
+                yield return null;
+            Assert.That(picture != null, Is.True);
+            Assert.That(arena.MinimapTexture, Is.SameAs(picture), "minimap_texture: the HUD's minimap");
+            Assert.That(asked.Count, Is.EqualTo(1));
+            Assert.That(asked[0].ground, Is.SameAs(map.Root.transform), "the map drawn");
+            Assert.That(asked[0].rect, Is.EqualTo(map.MapRect));
+            game.Settings["graphics"] = 0L;
+            game.EmitSettingsChanged();
+            yield return null;
+            Assert.That(asked.Count, Is.EqualTo(1), "once a match");
+            UnityEngine.Object.DestroyImmediate(match);
+            yield return null;
+            Assert.That(picture == null, Is.True, "freed with the match");
         }
 
         [Test]

@@ -185,6 +185,12 @@ namespace WolfArena.Game.Online
         MeshRenderer ownCapsule;
         Transform ownCapsuleOf;
 
+        // team_arena.gd _update_shadow_cut: the far fighters' shadows at LOW and MEDIUM (the offline team match's own)
+        readonly ShadowCut shadowCut = new ShadowCut(Ids);
+
+        /// Whether the shadow of the fighter in `slot` is cut now (team_arena.gd _shadow_cut).
+        public bool ShadowCutOf(int slot) => shadowCut.IsCut(slot);
+
         /// player.gd body_turn of the player's own model now (the drawn yaw is the aim's plus this, Godot radians).
         public double OwnBodyTurn => bodyTurn;
 
@@ -224,6 +230,8 @@ namespace WolfArena.Game.Online
                     Drive(view, session, in f, round, delta);
                 }
                 DriveOwn(view, session, round, delta);
+                if (view.TeamMode)
+                    CutShadows(view.Slot, delta);
             }
             for (int s = 0; s < Ids; s++)
             {
@@ -232,6 +240,25 @@ namespace WolfArena.Game.Online
                 Puppet p = puppets[s];
                 if (p != null && p.Shown && p.Drawn != stamp)
                     PutAway(p);
+            }
+        }
+
+        // _update_shadow_cut (ShadowCut) over the other fighters' models, from the match's camera
+        void CutShadows(int me, float delta)
+        {
+            if (!shadowCut.Due(delta))
+                return;
+            Camera view = Arena.Controls != null ? Arena.Controls.ViewCamera : null;
+            OnlineFighterView own = view == null ? Arena.FighterAt(me) : null;
+            if (view == null && own == null)
+                return;
+            Vector3 eye = view != null ? view.transform.position : own.Position;
+            bool wanted = ShadowCut.Wanted;
+            for (int s = 0; s < Ids; s++)
+            {
+                Puppet p = puppets[s];
+                if (p != null && s != me && p.Model != null)
+                    shadowCut.Look(s, p.Place, p.Place.position, eye, wanted);
             }
         }
 

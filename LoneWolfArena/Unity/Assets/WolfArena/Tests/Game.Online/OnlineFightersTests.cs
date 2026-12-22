@@ -33,12 +33,14 @@
 //   head bone, the chest between spine2 and spine3; a standing body's without a model), and the aim assist's body line
 //   from between the feet bones to over the head along its up (player.gd _body_miss_angle, on a body lying across the
 //   view: the red crosshair by its feet, the head's zone on its head);
+// - a team match's far fighters at MEDIUM: no shadow past 15 m of the camera (team_arena.gd _update_shadow_cut);
 // - a frame allocating nothing.
 // Nothing here leaves the machine (no socket: the room's word is the test's).
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
@@ -927,6 +929,54 @@ namespace WolfArena.Game.Online.Tests
             Model(1).Quiet = true;
             Model(2).Quiet = true;
             Assert.That(() => fighters.Step(0.05f), Is.Not.AllocatingGCMemory());
+        }
+
+        // ------------------------------------------------------------------ the far fighters' shadows
+
+        static MeshRenderer Part(FakeModel m, ShadowCastingMode mode)
+        {
+            var go = new GameObject("Part (test)");
+            go.transform.SetParent(m.Root.transform, false);
+            var r = go.AddComponent<MeshRenderer>();
+            r.shadowCastingMode = mode;
+            return r;
+        }
+
+        [Test]
+        public void FarFightersOfATeamMatchCastNoShadowAtMedium()
+        {
+            DuoFighting();                          // (a new install's graphics 1: MEDIUM)
+            others.Add(O(1, 2, 0));
+            others.Add(O(2, -4, 14));               // 14.6 m from the player (no camera here: from where he stands)
+            others.Add(O(3, -20, 5));
+            Frame();
+            MeshRenderer mate = Part(Model(1), ShadowCastingMode.On), near = Part(Model(2), ShadowCastingMode.On);
+            MeshRenderer far = Part(Model(3), ShadowCastingMode.On), glass = Part(Model(3), ShadowCastingMode.Off);
+            Frame(0.25f);
+            Assert.That(fighters.ShadowCutOf(3), Is.True, "past SHADOW_CUT_M");
+            Assert.That(far.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), "no shadow drawn for it");
+            Assert.That(fighters.ShadowCutOf(1) || fighters.ShadowCutOf(2) || fighters.ShadowCutOf(0), Is.False);
+            Assert.That(mate.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On));
+            Assert.That(near.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On));
+            MeshRenderer gun = Part(Model(3), ShadowCastingMode.On);
+            Frame(0.05f);
+            Assert.That(gun.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On), "looked at SHADOW_CUT_S apart");
+            Frame(0.25f);
+            Assert.That(gun.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), "a gun taken later too");
+            Model(1).Quiet = Model(2).Quiet = Model(3).Quiet = Model(0).Quiet = true;
+            Assert.That(() => fighters.Step(0.25f), Is.Not.AllocatingGCMemory());
+
+            // the match's camera next to it: its shadow back, only where there was one
+            var eye = new GameObject("eye (test)").AddComponent<Camera>();
+            eye.transform.SetParent(session.transform, false);
+            eye.transform.position = GodotSpace.ToUnity(new GVec3(-18f, 1.5f, 5f));
+            arena.Controls.ViewCamera = eye;
+            Frame(0.25f);
+            Assert.That(fighters.ShadowCutOf(3), Is.False);
+            Assert.That(far.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On));
+            Assert.That(gun.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On));
+            Assert.That(glass.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), "never cast one");
+            Assert.That(fighters.ShadowCutOf(1), Is.True, "the camera away from the others: theirs cut");
         }
 
         // ------------------------------------------------------------------ the model's stand-in

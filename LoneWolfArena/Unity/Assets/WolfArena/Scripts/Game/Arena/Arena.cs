@@ -1,10 +1,8 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Character;
@@ -148,14 +146,10 @@ namespace WolfArena.Game
         /// </summary>
         public const float NAV_REACH = 64f;
 
-        /// <summary>_render_minimap: the image's height in pixels (its width keeps the map rect's aspect).</summary>
-        public const int MINIMAP_HEIGHT = 512;
-
         int lastCount = 99;             // _last_count: the prep's last beep (the HUD draws the countdown)
         bool worldBarriers;             // the movement's world holds the map's spawn barriers (MapWorld): they switch with the phases
         bool barriersWanted;            // set_barriers' last state: the movement's world takes it at the next tick's start
-        ArenaSetup setup;               // the match's set-up (the graphics, the sound), the online match's too
-        Texture2D minimap;
+        ArenaSetup setup;               // the match's set-up (the graphics, the sound, the minimap), the online match's too
         readonly double[] outside = new double[TeamRules.MAX_FIGHTERS];     // _outside: their seconds outside the zone, in fighters' order
         long warnedSeconds;             // the seconds ZoneWarning's text names
 
@@ -321,12 +315,11 @@ namespace WolfArena.Game
                 hud.PausePressed += arena.OpenPause;          // hud.pause_pressed.connect(open_pause)
             }
             arena.BakeNavigation();
-            // apply_graphics(), now and on Game.settings_changed; Audio.stop_music(), Audio.play_ambience(...)
+            // apply_graphics(), now and on Game.settings_changed; Audio.stop_music(), Audio.play_ambience(...);
+            // _render_minimap.call_deferred()
             arena.setup = new ArenaSetup(arena, map, arena.OnApplyGraphics, arena.OnGraphicsLevel);
             arena.setup.Begin();
             WarmUpEffects?.Invoke(arena);                           // Effects.warm_up(self)
-            if (Application.isPlaying)
-                arena.StartCoroutine(arena.RenderMinimap());       // _render_minimap.call_deferred()
             if (arena.NetReady())
                 return arena;               // online: _net_setup (the first prep starts on both phones together)
             arena.StartPrep();
@@ -376,9 +369,6 @@ namespace WolfArena.Game
                 Nav.BakeFinished -= OnNavBaked;
             if (Map is IDisposable disposable)
                 disposable.Dispose();
-            if (minimap != null)
-                Destroy(minimap);
-            minimap = null;
             ZoneWall?.Dispose();                // (its mesh and material are the arena's own)
             ZoneWall = null;
             NetExit();                          // _exit_tree's session part (leave_session)
@@ -1003,54 +993,6 @@ namespace WolfArena.Game
                 audio.Play(sound, volumeDb, pitch);
         }
 
-        // ------------------------------------------------------------------ the minimap (arena.gd _render_minimap)
-
-        // _render_minimap: the arena drawn once from straight above into the minimap's image, a frame after the arena is
-        // ready (await process_frame): an orthographic camera over the map rect's centre, 30 m up, looking down with the
-        // north (Godot's -Z) at the image's top, the map rect's height in view (Godot's size is the whole height, Unity's
-        // orthographicSize half of it), near 0.5, far 60, seeing Layers.MinimapMask alone (Godot's cull_mask 1: the roof,
-        // ceiling, trusses and lamps, the walls, the characters, weapons, effects, barrier glow and zone wall are on other
-        // layers), over the map's background (transparent_bg off: its sky). It draws into a texture for one frame
-        // (UPDATE_ONCE; await frame_post_draw), which is read back into the image (get_image, ImageTexture). Without
-        // graphics (a batch run with -nographics) nothing is drawn: the minimap stays null, as Godot's empty image leaves it.
-        IEnumerator RenderMinimap()
-        {
-            yield return null;
-            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
-                yield break;
-            Rect r = MapRect;
-            float aspect = r.width / Mathf.Max(r.height, 0.01f);
-            int w = Mathf.RoundToInt(MINIMAP_HEIGHT * aspect), h = MINIMAP_HEIGHT;
-            var target = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { name = "Minimap" };
-            var go = new GameObject("MinimapCamera");
-            go.transform.SetParent(transform, false);
-            Vector2 c = r.center;
-            go.transform.localPosition = GodotSpace.ToUnity(new GVec3(c.x, 30f, c.y));
-            go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);       // Basis(Vector3.RIGHT, -PI * 0.5): straight down
-            var cam = go.AddComponent<Camera>();
-            cam.orthographic = true;
-            cam.orthographicSize = r.height * 0.5f;
-            cam.cullingMask = Layers.MinimapMask;
-            cam.nearClipPlane = 0.5f;
-            cam.farClipPlane = 60f;
-            cam.clearFlags = CameraClearFlags.Skybox;
-            cam.targetTexture = target;
-            yield return new WaitForEndOfFrame();
-            RenderTexture before = RenderTexture.active;
-            RenderTexture.active = target;
-            var image = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "Minimap", wrapMode = TextureWrapMode.Clamp };
-            image.ReadPixels(new Rect(0f, 0f, w, h), 0, 0, false);
-            image.Apply(false, false);
-            RenderTexture.active = before;
-            cam.targetTexture = null;
-            Destroy(go);
-            target.Release();
-            Destroy(target);
-            if (minimap != null)
-                Destroy(minimap);
-            minimap = image;
-        }
-
         // ------------------------------------------------------------------ settings (arena.gd apply_graphics)
 
         /// <summary>
@@ -1271,7 +1213,7 @@ namespace WolfArena.Game
         public IReadOnlyList<Rect> Obstacles => Map.Obstacles;
 
         /// <summary>minimap_texture: _render_minimap's image of the floor plan; null until it is drawn (and without graphics).</summary>
-        public Texture MinimapTexture => minimap;
+        public Texture MinimapTexture => setup?.Minimap;
 
         float IArenaView.StageLeft() => (float)StageLeft();
         float IArenaView.ZoneNext() => (float)ZoneNext();

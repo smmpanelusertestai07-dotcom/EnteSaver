@@ -88,7 +88,8 @@
 // PauseMenu this view's Hud (PauseMenu.MatchHud), hidden and shown again through PauseMenu.HudShown / ShowHud.
 // THE SET-UP (arena.gd _ready, which team_arena_net.gd keeps): ArenaSetup, the offline match's own step, on the match's
 // map as the view is bound the first time: the lobby's music out, the hall's sound in, the graphics level (now and on
-// Game.settings_changed), the frame-rate governor; undone as the match's view goes. A match without a Map (tests) has none.
+// Game.settings_changed), the frame-rate governor, the minimap's picture; undone as the match's view goes. A match without
+// a Map (tests) has none.
 // THE TEAM LAYER, SPECTATING AND THE ROSTER'S MARKS: OnlineTeamView.cs (this class's other half: ITeamArenaView).
 // WATCHED_PLAYER_ID (arena.gd, for the HUD's ADD FRIEND while the 1 vs 1's player spectates): the account id behind the
 // opponent watched, through PlayerIdOf; the room never says whose account plays a slot (ROSTER: names and outfits only),
@@ -99,8 +100,7 @@
 // THE VICTORY (arena.gd / team_arena.gd _conclude): the match won (a forfeit too) sets VictoryCam, a team's only with the
 // player up (alive, not knocked): OnlineFighters plays the player's model's victory pose (play_victory), and the scene's
 // camera holds its turn (player.gd victory_cam: the view stays as it was).
-// Not here: the minimap's picture (null: the HUD draws without it), the camera's shake on a blast (PlayerCamera has none
-// yet).
+// Not here: the camera's shake on a blast (PlayerCamera has none yet).
 // Allocates nothing per frame: the fighters, the walls and the texts change only when the room's word does.
 using System;
 using System.Collections.Generic;
@@ -1989,8 +1989,8 @@ namespace WolfArena.Game.Online
         public string MapName => Map != null ? Map.MapName : "";
         public Rect MapRect => Map != null ? Map.MapRect : default;
 
-        /// The minimap's picture: not drawn here yet (the HUD draws without it).
-        public Texture MinimapTexture => null;
+        /// minimap_texture: the floor plan's picture (ArenaSetup); null until it is drawn (and without graphics).
+        public Texture MinimapTexture => setup?.Minimap;
 
         public IReadOnlyList<Rect> Obstacles => Map != null ? Map.Obstacles : (IReadOnlyList<Rect>)Array.Empty<Rect>();
 

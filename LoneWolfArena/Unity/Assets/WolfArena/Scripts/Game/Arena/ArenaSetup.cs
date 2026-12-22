@@ -13,9 +13,10 @@ namespace WolfArena.Game
     /// Godot both matches run the same lines; here both run this class, so a step added for the one is there for the other.
     ///
     /// Begin: apply_graphics once, then on every Game.settings_changed, the menu's music out and the hall's sound in
-    /// (Audio.stop_music, Audio.play_ambience("match_ambience", -16)). Apply is apply_graphics itself. Leave (the match's
-    /// OnDestroy) takes it all back: the hall's sound out, the settings followed no more, the frame-rate governor gone, the
-    /// 3D scale the scene before drew with (each scene then sets its own as it opens), the effects as they were.
+    /// (Audio.stop_music, Audio.play_ambience("match_ambience", -16)), then the minimap's picture once (ArenaMinimap). Apply
+    /// is apply_graphics itself. Leave (the match's OnDestroy) takes it all back: the hall's sound out, the settings
+    /// followed no more, the frame-rate governor gone, the 3D scale the scene before drew with (each scene then sets its own
+    /// as it opens), the effects as they were, the minimap's picture freed.
     /// </summary>
     public sealed class ArenaSetup
     {
@@ -32,6 +33,7 @@ namespace WolfArena.Game
         float scaleBefore = float.NaN;              // the 3D scale of the scene before (NaN: not changed yet)
         (bool lights, double share)? effectsBefore; // Effects' lights and share of particles before the match
         bool begun;
+        Texture2D minimap;                          // minimap_texture
 
         /// <summary>
         /// The set-up of the match `match` on `map` (built). `always`: what apply_graphics does on every call (the HUD's
@@ -47,6 +49,9 @@ namespace WolfArena.Game
             this.always = always;
             this.onLevel = onLevel;
         }
+
+        /// <summary>minimap_texture: the picture of the floor plan; null until it is drawn (and without graphics).</summary>
+        public Texture Minimap => minimap;
 
         /// <summary>arena.gd _ready, once per match (a second call does nothing: a match that connects again keeps its set-up).</summary>
         public void Begin()
@@ -66,6 +71,24 @@ namespace WolfArena.Game
                 audio.StopMusic();
                 audio.PlayAmbience(AMBIENCE, AMBIENCE_DB);
             }
+            if (Application.isPlaying)                          // _render_minimap.call_deferred()
+                match.StartCoroutine(ArenaMinimap.Draw(map.Root != null ? map.Root.transform : match.transform, map.MapRect, KeepMinimap));
+        }
+
+        void KeepMinimap(Texture2D image)
+        {
+            FreeMinimap();
+            if (begun)
+                minimap = image;
+            else if (image != null)
+                UnityEngine.Object.Destroy(image);              // (left before it was drawn)
+        }
+
+        void FreeMinimap()
+        {
+            if (minimap != null)
+                UnityEngine.Object.Destroy(minimap);
+            minimap = null;
         }
 
         /// <summary>
@@ -138,6 +161,7 @@ namespace WolfArena.Game
                 (Effects.LightsEnabled, Effects.ParticleShare) = effectsBefore.Value;
             effectsBefore = null;
             on = null;
+            FreeMinimap();
         }
 
         // the game ends: the URP assets have their own render scales back by then (GraphicsLevels), nothing to put back
