@@ -107,6 +107,32 @@ test('again: nothing is installed, made or changed a second time', () => {
   assert.equal(r.calls.filter((c) => /timer/.test(c)).length, 0, 'the timers are left alone');
 });
 
+test('Azure: before the outgoing data of a month costs money, the world is stopped; started again, it may send a little more', () => {
+  const m = machineOf(startUp(AZURE));
+  const card = join(m.root, 'sys/class/net/eth0/statistics');
+  mkdirSync(card, { recursive: true });
+  const GB = 1e9;
+  const look = (bytes) => {
+    writeFileSync(join(card, 'tx_bytes'), `${bytes}\n`);
+    const r = m.run('/opt/world/sent.sh');
+    assert.equal(r.code, 0, r.said);
+    return { stopped: r.calls.some((c) => c === 'docker compose -p wolf-world stop'), sent: m.read('/opt/world/sent').trim().split(' ').map(Number) };
+  };
+  m.run();
+  assert.match(m.read('/etc/systemd/system/world-sent.timer'), /^OnBootSec=3m\nOnUnitInactiveSec=2m$/m);
+  assert.deepEqual([look(3 * GB).stopped, look(50 * GB).stopped], [false, false]);
+  // a restart of the machine, after which the card counts from nothing
+  assert.deepEqual([look(20 * GB).sent[1], look(29 * GB).stopped], [70 * GB, false]);
+  assert.equal(m.read(STATE), `done ${COMMIT}\n`);
+  assert.equal(look(31 * GB).stopped, true);
+  assert.match(m.read(STATE), /^FAILED at: 81 GB have left the machine in this month/);
+  assert.deepEqual([look(32 * GB).stopped, look(52 * GB).stopped, look(52 * GB).stopped], [false, true, false]);
+  // another month begins at nothing
+  writeFileSync(join(m.root, 'opt/world/sent'), `2026-01 ${900 * GB} ${52 * GB} 920\n`);
+  assert.deepEqual(look(53 * GB), { stopped: false, sent: [NaN, GB, 53 * GB, 80] });
+  assert.ok(!startUp(LINODE).includes('sent.sh'));
+});
+
 test('another key than Docker\'s, or one more beside it: nothing is installed, and the state says so', () => {
   for (const key of ['0'.repeat(40), `${DOCKER_KEY} ${'0'.repeat(40)}`]) {
     const m = machineOf(startUp(AZURE), { key });
@@ -138,7 +164,7 @@ test('a step that fails leaves its name in the state, and the next run goes on',
   assert.equal(r.code, 0);
   assert.match(m.read(STATE), /^done /);
   assert.ok(r.calls.includes('systemctl restart apt-daily.timer apt-daily-upgrade.timer'), 'what the first run wrote is taken up now');
-  assert.ok(r.calls.includes('systemctl enable --now chrony unattended-upgrades docker'));
+  assert.ok(r.calls.includes('systemctl enable --now chrony unattended-upgrades docker world-sent.timer'));
 });
 
 test('a swap file that was begun is made again, and only then written down', () => {

@@ -197,6 +197,7 @@ rm -f "$K"`),
   now: () => script('now', `{
   free -m | awk '/^Mem/{print "memory " $3 " of " $2 " MB"} /^Swap/{print "swap " $3 " of " $2 " MB"}'
   df -h / | awk 'NR==2{print "disk " $3 " of " $2}'
+  awk '{printf "sent %.1f GB in %s (100 GB a month are free; at %d the world stops itself)\\n", $2 / 1e9, $1, $4}' sent
   uptime | sed 's/.*load average: /load /'
   docker stats --no-stream --format '{{.Label "com.docker.compose.service"}} {{.CPUPerc}} processor, {{.MemUsage}}' || docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} processor, {{.MemUsage}}'
 } | answer`),

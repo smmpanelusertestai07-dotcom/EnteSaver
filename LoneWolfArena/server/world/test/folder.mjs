@@ -53,6 +53,7 @@ export function machineOf(text, { memory = 4000000, key = DOCKER_KEY, docker = f
   stub('gpg', `for k in ${key}; do printf 'pub:-:4096:1:8D81803C0EBFCD88:1487788586:::-:::scESCA::::::23::0:\\nfpr:::::::::%s:\\nsub:-:4096:1:7EA0A9C3F273FCD8:1487788586::::::s::::::23:\\nfpr:::::::::D3306A018370199E527AE7997EA0A9C3F273FCD8:\\n' $k; done`);
   stub('docker', `[ -e '${root}/docker.there' ]`);
   stub('iptables', `[ "$1" != -C ] || grep -qxF -- "\${*:2}" '${root}/rules' 2>/dev/null || exit 1\n[ "$1" != -I ] || echo "\${*:2}" >>'${root}/rules'`);
+  stub('ip', "echo 'default via 10.20.0.1 dev eth0 proto dhcp src 10.20.0.4 metric 100 '");
   for (const name of ['dpkg', 'fallocate', 'mkswap', 'swapon', 'swapoff', 'sysctl']) stub(name, name === 'fallocate' ? 'touch "${@: -1}"' : '');
   if (docker) writeFileSync(join(root, 'docker.there'), '');
   mkdirSync(join(root, 'proc'));

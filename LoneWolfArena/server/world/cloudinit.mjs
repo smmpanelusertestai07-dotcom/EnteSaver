@@ -14,7 +14,8 @@
 // variables) and setup.sh, which runs at every start and again after an update and leaves alone what is
 // as it should be. The file STATE, one line, says where setup.sh is: "3 Docker ...", "done <commit>" or
 // "FAILED at: 3 Docker ..." (systemd then tries again after half a minute). It is gone after a restart,
-// so an old "done" is never taken for a new one.
+// so an old "done" is never taken for a new one. At Azure there is sent.sh beside it, which stops the world
+// before its outgoing data costs money.
 //
 // Docker comes from Docker's own archive and not from Ubuntu's: Ubuntu keeps its docker.io in "universe",
 // which its promise of security updates leaves out without a subscription (22 Dec 2026: seven months old,
@@ -142,7 +143,7 @@ fi
 if [ -e "$W/new" ]; then
   systemctl daemon-reload
   systemctl restart apt-daily.timer apt-daily-upgrade.timer
-  systemctl enable --now chrony unattended-upgrades docker${linode ? ' world-follow.timer' : ''}
+  systemctl enable --now chrony unattended-upgrades docker ${linode ? 'world-follow' : 'world-sent'}.timer
   rm "$W/new"
 fi
 
@@ -218,6 +219,31 @@ mv env.new world.env
 systemctl restart --no-block world.service
 `;
 
+// (Azure only: Linode's price has 4 TB of it inside.) Nothing at Azure stops a machine that sends too much,
+// and its mail about the cost may be three days late.
+const SENT = `#!/bin/bash
+# What leaves this machine costs money after the first 100 GB of a month. This looks every two minutes: at
+# 80 GB the world is stopped, and once more at every 20 GB after that when somebody has started it again.
+set -euo pipefail
+R=\${ROOT:-}
+cd "$R${HOME}"
+card=$(ip -o -4 route show default | sed -nE '1s/.* dev ([^ ]+).*/\\1/p')
+now=$(cat "$R/sys/class/net/$card/statistics/tx_bytes")
+month='' sum=0 last=0 stop=80
+read -r month sum last stop 2>/dev/null <sent || true
+[ "$now" -ge "$last" ] || last=0 # (after a restart the card counts from nothing)
+if [ "$month" != "$(date -u +%Y-%m)" ]; then month=$(date -u +%Y-%m) sum=0 stop=80; fi
+sum=$((sum + now - last))
+gb=$((sum / 1000000000))
+if [ "$gb" -ge "$stop" ]; then
+  stop=$((gb + 20))
+  docker compose -p wolf-world stop
+  echo "FAILED at: $gb GB have left the machine in this month, so it stopped the world before that costs money" >"$R${STATE}"
+fi
+echo "$month $sum $now $stop" >sent.new
+mv sent.new sent
+`;
+
 /** The whole text. It throws when a value has not its form, or the text is longer than the provider takes. */
 export function startUp({ provider, compose, vars }) {
   const limit = LIMITS[provider];
@@ -226,6 +252,9 @@ export function startUp({ provider, compose, vars }) {
   if (linode !== Object.hasOwn(vars, 'GATE')) throw new Error(linode ? 'GATE is missing' : 'no secret goes into this text: the machine makes its GATE itself');
   for (const k of ['COMMIT', 'REPO', ...(linode ? [] : ['HOST'])]) if (!vars[k]) throw new Error(`${k} is missing`);
   const file = (path, mode, content) => `- path: ${path}\n  permissions: "${mode}"\n  content: |\n${content.replace(/\n+$/, '').split('\n').map((l) => (l ? `    ${l}` : '')).join('\n')}\n`;
+  const often = (name, content, first, then) => file(`${HOME}/${name}.sh`, '0700', content)
+    + file(`/etc/systemd/system/world-${name}.service`, '0644', `[Service]\nType=oneshot\nExecStart=${HOME}/${name}.sh\n`)
+    + file(`/etc/systemd/system/world-${name}.timer`, '0644', `[Timer]\nOnBootSec=${first}\nOnUnitInactiveSec=${then}\n[Install]\nWantedBy=timers.target\n`);
   const text = `#cloud-config
 # THE START-UP TEXT of a test world's machine (made by world/cloudinit.mjs, which says what it does)
 timezone: Etc/UTC
@@ -236,7 +265,7 @@ ${file(`${HOME}/world.env`, '0600', envFile(vars))}- path: ${HOME}/compose.yaml
   permissions: "0600"
   encoding: gz+b64
   content: ${packed(compose)}
-${file(`${HOME}/setup.sh`, '0700', setup(linode))}${file('/etc/systemd/system/world.service', '0644', UNIT)}${linode ? `${file(`${HOME}/follow.sh`, '0700', FOLLOW)}${file('/etc/systemd/system/world-follow.service', '0644', `[Service]\nType=oneshot\nExecStart=${HOME}/follow.sh\n`)}${file('/etc/systemd/system/world-follow.timer', '0644', '[Timer]\nOnBootSec=5m\nOnUnitInactiveSec=1m\n[Install]\nWantedBy=timers.target\n')}` : ''}runcmd:
+${file(`${HOME}/setup.sh`, '0700', setup(linode))}${file('/etc/systemd/system/world.service', '0644', UNIT)}${linode ? often('follow', FOLLOW, '5m', '1m') : often('sent', SENT, '3m', '2m')}runcmd:
 - [systemctl, daemon-reload]
 - [systemctl, enable, --now, --no-block, world.service]
 `;
