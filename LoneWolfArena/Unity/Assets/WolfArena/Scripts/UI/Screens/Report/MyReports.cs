@@ -103,6 +103,7 @@ namespace WolfArena.UI
             UiLayout.SetVisible(Line, false);
             for (int i = 0; i < Shown.Count; i++)
                 rows.AddChild(Row(Shown[i], i));
+            UiKit.DragScroll(Scroll, rows);          // a finger drag on a row scrolls the list
         }
 
         /// <summary>A state word's colour: grey, green (the game's green: the PAID pills') or white.</summary>

@@ -7,6 +7,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game.World;
+using WolfArena.Server;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.UI.Tests
@@ -15,8 +16,8 @@ namespace WolfArena.UI.Tests
     /// The app's own lists under a real finger (PhoneTouch): a drag that starts on any kind of thing a page has in its
     /// list (a button, a line that can be tapped, a picture, a word, the room between them) scrolls the list and
     /// presses nothing, as ui.gd's drag_scroll has it. ListTouchTests has the rules one by one, on a list of its
-    /// own; here every page of SETTINGS, the FRIENDS window, the lobby's social panel and the chat's column of friends
-    /// stand on the panel as the app shows them.
+    /// own; here every page of SETTINGS, MY REPORTS, the FRIENDS window, the lobby's social panel and the chat's column of
+    /// friends stand on the panel as the app shows them.
     /// </summary>
     public class ListPagesTouchTests
     {
@@ -166,6 +167,21 @@ namespace WolfArena.UI.Tests
             }
             Assert.That(pages, Is.GreaterThanOrEqualTo(5), "pages longer than the screen");
             Assert.That(tried, Is.GreaterThanOrEqualTo(20), "things to start a drag on");
+        }
+
+        /// <summary>MY REPORTS is new in Unity (no Godot source): its rows are plates, as those of TRANSACTIONS.</summary>
+        [Test]
+        public void MyReportsList()
+        {
+            var link = new FakeReportLink { Rows = new List<ReportRow>() };
+            for (int i = 0; i < 12; i++)
+                link.Rows.Add(new ReportRow { Id = i, Name = "PLAYER " + i.ToString("00", CultureInfo.InvariantCulture), Reason = "cheat", At = 1797309000000 - i, State = "received" });
+            var list = new MyReports(link, LOW);
+            list.style.width = 900f;
+            root.Add(list);
+            list.Load();
+            int n = DragFromEverything(list.Scroll, "MY REPORTS");
+            Assert.That(n, Is.GreaterThanOrEqualTo(2), "a report, the room between two");
         }
 
         /// <summary>The lobby's layers over a fake online service with `n` players in it.</summary>
