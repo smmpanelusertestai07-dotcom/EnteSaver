@@ -919,6 +919,8 @@ namespace WolfArena.UI
             Dialogs.CloseSizeBox();
             Dialogs.CloseModal();
             FindSettings()?.ClosePanel();
+            if (ProfileToClose())
+                LobbyHooks.CloseProfile(this);      // profile_ui.close()
             if (Wardrobe.IsOpenOn(this))
                 Wardrobe.Find(this).Close();        // _close_wardrobe (what was not equipped goes back)
         }
@@ -1016,10 +1018,11 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- the frame, back
 
-        /// <summary>_modal_open: a popup, the TEAM box or SETTINGS over the lobby (the hero is not turned under them).
+        /// <summary>_modal_open: a popup, the TEAM box, SETTINGS or PROFILE over the lobby (the hero is not turned under them).
         /// WARDROBE is none of them: it is a layer of the lobby's own, under the popups (HeroDrag turns the hero in its
         /// zone).</summary>
-        public bool ModalOpen() => Dialogs.Modal != null || Dialogs.SizeBox != null || FindSettings() != null || Match != null;
+        public bool ModalOpen() => Dialogs.Modal != null || Dialogs.SizeBox != null || FindSettings() != null || Match != null
+            || ProfileOpen();
 
         /// <summary>lobby_bare: "Whether the lobby is bare: nothing open over it (no popup or page, panel, window or
         /// TEAM box)." PROFILE is the social lane's layer of its own (ProfileOpen; its stand-in page is Dialogs.Modal);

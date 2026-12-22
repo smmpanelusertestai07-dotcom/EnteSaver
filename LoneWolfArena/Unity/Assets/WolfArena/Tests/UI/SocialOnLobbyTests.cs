@@ -124,6 +124,29 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void AMatchFoundClosesProfile_AndTheHeroIsNotTurnedUnderIt()
+        {
+            // lobby.gd close_layers: "if profile_ui.layer: profile_ui.close()"; _modal_open: "or profile_ui.layer != null"
+            LobbyHooks.ProfileOpen = SocialOnLobby.ProfileOpen;
+            LobbyHooks.CloseProfile = SocialOnLobby.CloseProfile;
+            kit.Env.Env.ShowLobby = null;
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            Assert.That(view.ModalOpen(), Is.False);
+            view.OpenProfile();
+            Assert.That(view.ModalOpen(), Is.True, "a drag over PROFILE turns nobody");
+            view.CloseLayers();
+            Assert.That(social.Profile.Layer, Is.Null, "the match loads in its place");
+            Assert.That(UiLayout.IsVisible(view.MainUi), Is.True);
+            Assert.That(view.ModalOpen(), Is.False);
+
+            // an online match found while PROFILE is open (LoadMatch: every window closed first)
+            view.OpenProfile();
+            view.LoadMatch(true);
+            Assert.That(social.Profile.Layer, Is.Null, "no PROFILE under the match card");
+            Assert.That(view.Match, Is.Not.Null);
+        }
+
+        [Test]
         public void AndroidBackOverSettings_ClosesIt_WhileANoticeAndAnAskStandOverIt()
         {
             // lobby_net.gd toast and ask_toast put their notices on the lobby's NoticeLayer (a CanvasLayer, layer 20) and
