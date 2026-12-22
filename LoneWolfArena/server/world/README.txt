@@ -28,6 +28,7 @@ FILES
   azure_setup.sh         what the owner of an Azure account runs once, in Azure's own Cloud Shell
   cloudinit.mjs          what such a machine does by itself at its first start; machine.mjs: what the two share
   many.yaml, procs.mjs   the match server on all cores of a machine: MORE CORES below
+  load.yaml              a machine that is there for the load test only: HOW MANY PLAYERS A MACHINE HOLDS below
   check.mjs              THE CHECK: plays the world from outside as two phones would
   match_only.yaml, Caddyfile.match_only
                          for later: a match host of the live game (A MATCH HOST OF THE LIVE GAME below)
@@ -221,6 +222,28 @@ MORE CORES (--procs N, --cores N)
   FRONT_CPUS in world.env (a line of the table), and
     docker compose -p wolf-world -f world/compose.yaml -f world/many.yaml --env-file world.env up -d
   MATCH_FULL_AT there is another number than 70.
+
+HOW MANY PLAYERS A MACHINE HOLDS (linode.mjs load)
+  How many play on one machine with no late moment, and whether three processes hold about three times the
+  players of one, can only be measured on a machine that does nothing else. One command rents such a machine
+  at Akamai (Linode), measures, and gives it back. From LoneWolfArena/server, with the token as for up:
+    node world/linode.mjs load <commit>         what it costs, what it makes, what it deletes: nothing is sent
+    node world/linode.mjs load <commit> --go    the whole way, about an hour. The commit has to be pushed
+    node world/linode.mjs load --away --go      deletes what is left when this computer went away in the middle
+  THE PRICE is said first. The machine (world-load, 8 cores) is 0.26 dollars an hour (22 Dec 2026), and every
+  hour that is begun counts: two, most likely, about 57 rupees with GST. An account that may not make such a
+  machine yet takes --cores 4: half the price, and one process and two are tried.
+  WHAT RUNS THERE is match/load/many.mjs: the match server on one half of the cores, phones that play on the
+  other. Matches are added until the server comes late: with one process, two and three, for 1 v 1, 4 v 4 and
+  100 players. Then the asks for a match alone, and the same phones through the front. No world, no account and
+  no key of anybody is on it, and a world that runs beside it is not touched.
+  HOW TO READ THE TABLE: "players" played in time; "against 1" is how many times those of one process that is.
+  PASS: 2.6 times with three processes, 1.8 times with two. NOT VALID beside a line: the phones or another
+  program took the processor, so that line says nothing about the server. --json <file> keeps the numbers.
+  THE MACHINE ALWAYS GOES AGAIN: at the end, after an error, when its answers stop, after Ctrl+C, when the
+  window is closed, and after 3 hours whatever it does. Leave this computer on until the last line, NOTHING OF
+  THE LOAD TEST RUNS OR COSTS ANY MORE. Did the computer itself go away (no power, no network for an hour), the
+  machine may still be there and cost money: load --away --go, or in Cloud Manager: Linodes, world-load, Delete.
 
 A MATCH HOST OF THE LIVE GAME (match_only.yaml: for later, and never without the owner's yes)
   The match server's Node host (design/MATCH_SERVER.txt HOSTS AND STORAGE) behind the same kind of front,

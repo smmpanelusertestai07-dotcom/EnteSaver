@@ -1627,6 +1627,34 @@ LOAD TEST (measured 10 Dec 2026 on a shared development machine; never against C
   that. More rooms at once need more processes, one a core (HOSTS AND STORAGE: SEVERAL PROCESSES),
   or another machine (wa-api names one Node host today: MATCH_NODE_URL). Its larger cost is
   bandwidth: up to 2.5 MB a second out for a 100-player match.
+- A MACHINE WITH SEVERAL CORES (SEVERAL PROCESSES) has a load test of its own, from server/:
+      node match/load/many.mjs --procs 1,2,3 --modes solo,squad,br --seconds 60
+  * It starts the real parent with one room process, two and three (full at 95 % of a core here:
+    the ticks say when it is enough) and asks it for one room more every second as wa-api does,
+    signed, with 2, 8 or 100 players who search. The phones are those above, in processes of their
+    own (load/many_parts.mjs). When 1 % of a process's ticks come more than 8 ms late for 5 seconds
+    in a row, or no new room is given for 15, a tenth of the rooms ends; the others all come to
+    FIGHT, and then --seconds are measured. Still late: a tenth less again, twice at most.
+  * Its table has a line for each mode and number of processes: rooms, players, players a core, the
+    players against those of one process, late, worst, skipped, the CPU of the parent, how busy the
+    phones and each room process were. PASS: three processes hold at least 2.6 times the players of
+    one, two at least 1.8 times.
+  * NOT VALID, which the table says by itself: a phones' process was more than 85 % busy, or the
+    server waited for a CPU more than 2 % of the time. Such a line tells of the phones or of another
+    program and says nothing about the server.
+  * --asks 10,100,333: so many asks a second at the parent alone while it keeps 1,000 and 10,000
+    seats (load/empty_rooms.mjs stands in for the rooms): its CPU and its 99 % answer time.
+    --by front: half of the rooms once more through the front, what a phone costs there.
+    --server-cores and --phone-cores keep the two sides apart. npm test runs a short one
+    (test/load_many.test.mjs), which looks at the form of the table and at no number.
+  * It needs a machine that does nothing else. One command rents one with 8 cores for about an
+    hour, prints the table and deletes the machine again, whatever comes in between:
+      node world/linode.mjs load <commit> --go
+    (world/README.txt, HOW MANY PLAYERS A MACHINE HOLDS; without --go it only says what it costs
+    and what it does).
+  * No numbers yet: on the shared development machine it says NOT VALID, as it should. Until the
+    command has run, what a room costs its thread (above) is all that is known, and 2.6 times is
+    what is asked for, not what was seen.
 - THE PLAN FOR 100 PLAYERS: BR rooms run on the Node host (above). On Cloudflare a 100-player room
   would need its sending cut and spread, none of it built: snapshots spread over the snap_every
   ticks (a third of the phones on each tick: the same rate for every phone, the heaviest tick a
