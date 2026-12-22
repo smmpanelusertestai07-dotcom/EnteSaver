@@ -5,8 +5,12 @@
 //
 // Answers, each JSON with now: 200 {kept: true} stored; 200 {kept: false} over a cap (the phone
 // deletes it either way); 400 "bad"; 413 "big"; 404 "route"; 405 "method"; 503 "off" while the
-// Worker secret DIAG_IP_KEY or the database is missing (fails closed: the phone keeps the report)
-// and 500 "server": both with retry_h, the hours the phone waits at least before it sends again.
+// Worker secret DIAG_IP_KEY or the database is missing (fails closed: the phone keeps the report);
+// 503 "code" for a versionCode above the newest one given out (code_max below; no query: nobody
+// signs a report, and a made-up code would stay its group's highest one and bring a FIXED group
+// back; 503, so that a release whose number is not raised yet loses nothing: the phone keeps the
+// report) and 500 "server": all three with retry_h, the hours the phone waits at least before it
+// sends again.
 //
 // THE STORE (README.txt CAPS): a kept report costs two D1 queries and at most 15 rows written
 // (index rows and sqlite_sequence counted); a refused one its first query and no row.
@@ -44,8 +48,15 @@ export const KINDS = Object.freeze(['exception', 'crash', 'native', 'anr', 'oom'
 //   day_max       reports kept per IST day for the whole game (0: none kept)
 //   samples       whole reports kept per group (crash_samples)
 //   sample_gap_h  hours at least between two samples of a group
-export const RULES = Object.freeze({ ip_day: 10, day_max: 1000, samples: 5, sample_gap_h: 24 });
-export const RULE_RANGES = Object.freeze({ ip_day: [0, 1000], day_max: [0, 100000], samples: [0, 50], sample_gap_h: [0, 720] });
+//   code_max      the newest versionCode given out: the newest line of ../../../tools/version_codes.txt
+//                 (a test compares the two); DIAG_RULES can only raise it (a forgotten lower one
+//                 would refuse a new release)
+const CODE_MAX = 1000000;
+const NEWEST = 31;
+export const RULES = Object.freeze({ ip_day: 10, day_max: 1000, samples: 5, sample_gap_h: 24, code_max: NEWEST });
+export const RULE_RANGES = Object.freeze({
+  ip_day: [0, 1000], day_max: [0, 100000], samples: [0, 50], sample_gap_h: [0, 720], code_max: [NEWEST, CODE_MAX],
+});
 
 const HOUR = 3600000;
 const LABEL = 'wa-diag/ip-day/v1';
@@ -99,7 +110,7 @@ export function reportOf(b) {
   if (b.v !== 1) throw bad('v');
   if (b.app !== 'unity') throw bad('app');
   if (typeof b.ver !== 'string' || !VER_RE.test(b.ver)) throw bad('ver');
-  if (!isInt(b.code, 1, 1000000)) throw bad('code');
+  if (!isInt(b.code, 1, CODE_MAX)) throw bad('code');
   const os = textOf(b.os, 24);
   if (os === null) throw bad('os');
   if (!isInt(b.api, 0, 99)) throw bad('api');
@@ -272,9 +283,13 @@ async function diag(req, env, now) {
     warnOnce(`wa-diag: ${key ? 'the D1 binding DIAG is missing' : why}: every report is refused with 503 until it is (README.txt DEPLOY)`);
     throw new HttpError(503, 'off');
   }
+  const rules = rulesOf(env);
+  if (r.code > rules.code_max) {
+    warnOnce(`wa-diag: a report from a versionCode above code_max (${rules.code_max}) was refused with 503: a new release? raise it (README.txt DEPLOY)`);
+    throw new HttpError(503, 'code');
+  }
   const day = istDate(now);
   if (fullDay === day) return ok({ kept: false }, now);
-  const rules = rulesOf(env);
   const db = env.DIAG;
   const k = await dayKey(key, day, req.headers.get('cf-connecting-ip'));
 

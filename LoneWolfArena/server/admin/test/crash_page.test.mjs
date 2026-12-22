@@ -8,7 +8,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BASE, ORIGIN, admin, adminEnv, loggedIn, newOp } from './helpers.mjs';
 import { everything, runPanel, textsOf } from './minidom.mjs';
-import { DIAG_IP_KEY, diagDb, report, send } from '../../diag/test/helpers.mjs';
+import { DIAG_IP_KEY, DIAG_RULES, diagDb, report, send } from '../../diag/test/helpers.mjs';
 import { DAY } from '../../src/config.js';
 
 const MARKUP = '<img src=x onerror=alert(1)>';
@@ -53,7 +53,7 @@ const count = (list, t) => list.filter((x) => x === t).length;
 let ipN = 0;
 async function post(env, o, now = Date.now()) {
   ipN++;
-  const r = await send({ DIAG: env.DIAG, DIAG_IP_KEY }, report({ hash: HASH, ...o }), { now, ip: `192.0.2.${ipN}` });
+  const r = await send({ DIAG: env.DIAG, DIAG_IP_KEY, DIAG_RULES }, report({ hash: HASH, ...o }), { now, ip: `192.0.2.${ipN}` });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.kept, true);
 }

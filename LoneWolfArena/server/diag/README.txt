@@ -44,6 +44,8 @@ POST /v1/diag
     400 bad, 413 big    the report is wrong or too big
     404 route           another path; 405 method: another method than POST
     503 off             DIAG_IP_KEY or the database is missing (DEPLOY): it fails closed
+    503 code            a versionCode above the newest one given out (CAPS, code_max): not a build
+                        of ours, or a release whose number is not raised here yet (DEPLOY 6)
     500 server          anything else (the log says what, never a word of the report or the IP)
   Every 5xx has "retry_h": 24, the hours the phone waits at least before it sends again. The phone
   deletes a report after a 200, 400 or 413 and keeps it after anything else (at most 7 days).
@@ -54,10 +56,15 @@ CAPS
     day_max     1000    reports kept per IST day for the whole game (0: none)
     samples        5    whole reports kept per group
     sample_gap_h  24    hours at least between two samples of a group
+    code_max      31    the newest versionCode given out, the newest line of
+                        ../../tools/version_codes.txt (a test compares the two): a report from a
+                        later one gets 503 "code" and no query (nobody signs a report: a made-up
+                        code would stay its group's highest one and bring a FIXED group back)
   The optional Worker secret DIAG_RULES (JSON with any of these keys) replaces them, each key on its
   own: a value that is not an integer in its range (ip_day 0-1000, day_max 0-100,000, samples 0-50,
-  sample_gap_h 0-720) keeps the default, and the log names the key (never the value). The phone
-  itself sends at most 5 reports a day.
+  sample_gap_h 0-720, code_max from its default to 1,000,000: it can only be raised) keeps the
+  default, and the log names the key (never the value). The phone itself sends at most 5 reports a
+  day.
   Cost (D1's daily 5,000,000 rows read and 100,000 written are the whole account's, the money
   database's too): a kept report is 2 queries and at most 15 rows written (index rows and
   sqlite_sequence counted: the tests measure them), so day_max 1,000 is at most 15,000 rows a day.
@@ -95,7 +102,7 @@ RUN LOCALLY (nothing here touches the deployed Worker or its database; from serv
                                          wrangler dev reads and git ignores; without it every
                                          report gets 503)
   npx wrangler dev --local --port 8789
-  curl -s -X POST http://127.0.0.1:8789/v1/diag -H 'content-type: application/json' --data '{"v":1,"app":"unity","ver":"1.15.0","code":33,"os":"Android 13","api":33,"model":"SM-A145F","gfx":"Vulkan","mem":3800,"scene":"Arena","kind":"exception","hash":"0123456789abcdef","type":"NullReferenceException","frames":["WolfArena.Game.Arena.NextRound"],"log":["+12.3s W Arena: round 3 of 5"],"at":1765000000000,"count":1}'
+  curl -s -X POST http://127.0.0.1:8789/v1/diag -H 'content-type: application/json' --data '{"v":1,"app":"unity","ver":"1.14.0","code":31,"os":"Android 13","api":33,"model":"SM-A145F","gfx":"Vulkan","mem":3800,"scene":"Arena","kind":"exception","hash":"0123456789abcdef","type":"NullReferenceException","frames":["WolfArena.Game.Arena.NextRound"],"log":["+12.3s W Arena: round 3 of 5"],"at":1765000000000,"count":1}'
                                          (answers {"ok":true,"kept":true,...}; the CRASHES page of
                                          a local admin panel run with --persist-to on the same
                                          state folder shows it)
@@ -119,5 +126,9 @@ DEPLOY (only on the owner's go; from server/diag; needs a Cloudflare login: npx 
      npx wrangler secret list must name DIAG_IP_KEY. Until it does, every report gets 503 and each
      phone waits retry_h hours: the Unity build with the crash reporter goes to players only after
      wa-diag answers 200 with its key set.
+  6. With every build of the Unity game that goes out, BEFORE it does: its line stands in
+     ../../tools/version_codes.txt, the same code is NEWEST in src/diag.js (npm test fails until it
+     is), and wa-diag is deployed with it. Until then its reports get 503 and the phones keep them,
+     but for 7 days at most.
   Rollback: npx wrangler rollback (the Worker before), or delete the Worker and the database
   wa-diag: nothing else depends on them (the admin page then says CRASH SERVER NOT SET UP).

@@ -105,8 +105,12 @@ export const rows = (env, table, where = '') => env.DIAG.db.prepare(`SELECT * FR
 // The Worker secret DIAG_IP_KEY: a new random one for every run, set through the env object.
 export const DIAG_IP_KEY = randomBytes(32).toString('base64');
 
+// The tests' builds have versionCodes far above the newest one given out (RULES code_max): their
+// DIAG_RULES raises it; a text of rules that names no code_max of its own gets it too.
+export const DIAG_RULES = '{"code_max": 1000}';
 export function diagEnv(vars = {}) {
-  return { DIAG: diagDb(), DIAG_IP_KEY, ...vars };
+  const r = typeof vars.DIAG_RULES === 'string' && vars.DIAG_RULES.startsWith('{') ? { code_max: 1000, ...JSON.parse(vars.DIAG_RULES) } : null;
+  return { DIAG: diagDb(), DIAG_IP_KEY, DIAG_RULES, ...vars, ...(r ? { DIAG_RULES: JSON.stringify(r) } : {}) };
 }
 
 // A report as the game sends one (o: fields to change; undefined drops one).

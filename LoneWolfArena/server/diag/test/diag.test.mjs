@@ -379,6 +379,42 @@ describe('the store', () => {
     assert.deepEqual(group('aaaaaaaaaaaaaaaa'), ['ignored', 0, 0, 2]);
   });
 
+  test('a versionCode above the newest one given out is refused with 503, so the phone keeps its report, and nothing is stored: no group keeps it as its code, a FIXED one stays FIXED', async () => {
+    const env = diagEnv({ DIAG_RULES: rules({ code_max: 40 }) });
+    await keep(env, { now: T }, report({ code: 39 }));
+    env.DIAG.db.exec("UPDATE crash_groups SET state = 'fixed', fixed_in = 40");
+    const before = ['crash_groups', 'crash_hits', 'crash_samples', 'diag_ips', 'diag_days'].map((t) => rows(env, t));
+    const asked = env.DIAG.prepared;
+    const said = await warnings(async () => {
+      for (const code of [41, 1000, 1000000]) {
+        const r = await send(env, report({ code }), { now: T + 1 });
+        assert.deepEqual([r.status, r.body.ok, r.body.err, r.body.retry_h], [503, false, 'code', RETRY_H], String(code));
+      }
+    });
+    assert.equal(env.DIAG.prepared, asked, 'no query, so nothing of the day is used up');
+    assert.deepEqual(['crash_groups', 'crash_hits', 'crash_samples', 'diag_ips', 'diag_days'].map((t) => rows(env, t)), before);
+    // (the log says it once, and never the number that a stranger can choose)
+    assert.deepEqual(said, ['wa-diag: a report from a versionCode above code_max (40) was refused with 503: a new release? raise it (README.txt DEPLOY)']);
+    // the newest one itself is taken, and brings the group back
+    assert.equal(await keep(env, { now: T + 2 }, report({ code: 40 })), true);
+    assert.deepEqual(rows(env, 'crash_groups').map((g) => [g.state, g.back, g.last_code]), [['new', 1, 40]]);
+  });
+
+  test('code_max is the newest code of tools/version_codes.txt; DIAG_RULES can raise it, never lower it (a forgotten one would refuse a new release)', async () => {
+    const lines = readFileSync(new URL('../../../tools/version_codes.txt', import.meta.url), 'utf8').split('\n').filter((l) => /^\d+ /.test(l));
+    const newest = Math.max(...lines.map((l) => Number(l.split(' ')[0])));
+    assert.ok(lines.length > 5 && newest >= 31, 'the file has its lines');
+    assert.equal(RULES.code_max, newest, `the newest build is ${newest}: write code_max: ${newest} into RULES of server/diag/src/diag.js and deploy wa-diag before that build goes out`);
+    for (const [text, want] of [[undefined, newest], [rules({ code_max: newest + 9 }), newest + 9], [rules({ code_max: newest - 1 }), newest], [rules({ code_max: 1000001 }), newest]]) {
+      forgetIsolate();
+      await warnings(() => assert.equal(rulesOf({ DIAG_RULES: text }).code_max, want, String(text)));
+    }
+    forgetIsolate();
+    const real = { DIAG: diagDb(), DIAG_IP_KEY }; // (as it runs without the optional secret)
+    assert.equal(await keep(real, {}, report({ code: newest })), true);
+    await warnings(async () => assert.equal((await send(real, report({ code: newest + 1 }), { now: T })).status, 503));
+  });
+
   test('samples: at most 5 a group and one per 24 hours (code defaults); DIAG_RULES changes both', async () => {
     const env = diagEnv();
     for (let i = 0; i < 9; i++) await keep(env, { now: T + i * 12 * HOUR, ip: `10.4.0.${i}` });
