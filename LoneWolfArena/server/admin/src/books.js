@@ -172,8 +172,11 @@ const creditable = (o) => (o.state === 'pending' || o.state === 'failed') && !o.
 // paid order no check credits was an ADD (design/MONEY_AUTO.txt E1), and an ADD leaves the order
 // pending or failed: such an order must never be credited again. So CREDIT THIS ORDER goes through
 // only when the admin saw every ADD since the order (the count he saw is checked inside its batch),
-// and SETTLED WITH ADD closes it without coins. (pid, now, created: SQL)
-const addsWhere = (pid, now, created) => `l.kind = 'admin' AND l.d > 0 AND l.at >= ${created} AND l.pid IN (${boughtChainSql(pid, now)})`;
+// and SETTLED WITH ADD closes it without coins. A gift given back to the player (REVERSE, gifts.js
+// giftBack) writes the same kind of row, but brings only his own coins back: it settles no order,
+// so it is no ADD here (its row's ref names an audit row of that action). (pid, now, created: SQL)
+const addsWhere = (pid, now, created) => `l.kind = 'admin' AND l.d > 0 AND l.at >= ${created} AND l.pid IN (${boughtChainSql(pid, now)})
+  AND NOT EXISTS (SELECT 1 FROM admin_log r WHERE l.ref GLOB 'L[0-9]*' AND r.n = CAST(substr(l.ref, 2) AS INTEGER) AND r.action = 'gift_back')`;
 export const ADDS_SHOWN = 5;
 // ?1 the order's account, ?2 now, ?3 when the order was made: the newest ADDS_SHOWN with the count
 // of all (total), each with the admin who made it (the audit row its ref names: 'L' || n)

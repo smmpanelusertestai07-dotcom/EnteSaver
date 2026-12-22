@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { DAY, ORDERS_WATCHED_FROM } from '../../src/config.js';
 import worker from '../../src/index.js';
-import { BOUGHT_SQL, MIN, Player, T0, audit, clock, fakePay, hello, makeKeys, post, q, q1, wallet } from '../../test/helpers.mjs';
+import { BOUGHT_SQL, MIN, Player, T0, audit, clock, fakePay, hello, legacyGift, makeKeys, post, q, q1, wallet } from '../../test/helpers.mjs';
 import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
 
 before(async () => {
@@ -303,6 +303,40 @@ describe('an order settled with an ADD before CREDIT THIS ORDER (review: never c
       // (its order is as old as the first one: the two goodwill ADDs count for it too, newest first)
       assert.deepEqual(row.adds.list.map((a) => [a.coins, a.note, a.by]), [[10, 'Old order paid', ''], [2, 'Goodwill again', 'owner'], [3, 'Goodwill for a lost match', 'owner']]);
       assert.equal(row.adds.n, 3);
+      audit(env);
+      assert.deepEqual(boughtDrift(env), []);
+    } finally {
+      gw.restore();
+    }
+  });
+
+  test('a gift given back to the player since the order is no ADD: the list shows none, SETTLED WITH ADD refuses, CREDIT goes through', async () => {
+    const { env, gw, p, owner } = await setup('Nisha');
+    try {
+      const oid = await oldOrder(env, p);
+      const friend = new Player('Bala', { ip: '198.51.100.201' });
+      assert.equal((await hello(env, friend)).status, 200);
+      assert.equal((await addOf(owner, p, 6, 'an ADD from before the order')).status, 200);
+      q(env, "UPDATE ledger SET at = ? WHERE pid = ? AND kind = 'admin'", ORDERS_WATCHED_FROM - 2 * DAY, p.id);
+      const gop = newOp();
+      legacyGift(env, p, friend, 6, gop);
+      clock.add(MIN);
+      const back = await owner.post('gifts/back', { pid: p.id, gop, amount: 6, reason: 'sent to the wrong friend', confirm: 'Bala', op: newOp() });
+      assert.equal(back.status, 200, JSON.stringify(back.body));
+      assert.deepEqual(q(env, "SELECT d, note FROM ledger WHERE pid = ? AND kind = 'admin' ORDER BY n DESC LIMIT 1", p.id), [{ d: 6, note: 'sent to the wrong friend' }]);
+      const row = (await owner.get('orders', { q: oid })).body.list[0];
+      assert.deepEqual([row.can_credit, row.can_settle, row.adds], [true, false, { n: 0, list: [] }], 'his own coins came back: nothing was added');
+      let r = await owner.post('orders/settled', { oid, note: 'Settled with an ADD', op: newOp() });
+      assert.deepEqual([r.status, r.body.err, r.body.why], [409, 'state', 'no_adds']);
+      assert.equal(order(env, oid).state, 'failed', 'still an order that can be credited');
+      r = await owner.post('orders/credit', { oid, note: 'Paid: the dashboard says SUCCESS', op: newOp() });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal(wallet(env, p).deposit, 16, 'his 6 coins and the 10 he paid for');
+      // a real ADD beside a gift given back counts alone
+      const oid2 = await oldOrder(env, p);
+      assert.equal((await addOf(owner, p, 3, 'for the old order')).status, 200);
+      const two = (await owner.get('orders', { q: oid2 })).body.list[0];
+      assert.deepEqual([two.can_settle, two.adds.n, two.adds.list.map((a) => a.note)], [true, 1, ['for the old order']]);
       audit(env);
       assert.deepEqual(boughtDrift(env), []);
     } finally {

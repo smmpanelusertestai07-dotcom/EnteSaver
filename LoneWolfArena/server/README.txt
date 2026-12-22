@@ -471,10 +471,10 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
       - THE ADDS SINCE THE ORDER: before CREDIT THIS ORDER, an old order was settled with an ADD,
         which leaves the order pending or failed. ORDERS lists, under every order it may credit,
         the coins added to that player by hand since the order was made (each ADD: coins, when, by
-        whom, its reason; on every account of the player's chain of RESTORE COINS), and the sheet
-        asks the admin to say that none of them was for this order. The count he saw goes with the
-        click (adds) and must still be the count: else 409 "adds" {adds: {n, list}, msg} and
-        nothing is credited.
+        whom, its reason; on every account of the player's chain of RESTORE COINS; a gift given
+        back to him with REVERSE is no ADD), and the sheet asks the admin to say that none of them
+        was for this order. The count he saw goes with the click (adds) and must still be the
+        count: else 409 "adds" {adds: {n, list}, msg} and nothing is credited.
       - THE UTR: a UTR typed must be on no other order (one bank payment credits one order): else
         409 "utr" {field: "utr", oid: the other order, msg}.
       Never use ADD for an order: it would not close it.
