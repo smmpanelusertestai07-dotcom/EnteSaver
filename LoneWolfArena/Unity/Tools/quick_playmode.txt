@@ -1,0 +1,1 @@
+!AutoTourRunsTests;!AimLabTests;!MenusTourTests;!FlowSoakTests;!TeamOfflineCheckTests;!RoundsCheckSceneTests;!ArenaCameraTests;!ShotToursTests;!MatchLabTests;!BotCheckSceneTests;!ArenaSceneTests;!AutoTourHarnessTests;!MatchSessionTests;!AudioLevelTests;!ArenaStageTests

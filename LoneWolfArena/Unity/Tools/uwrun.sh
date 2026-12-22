@@ -121,13 +121,15 @@
 # UW_MIN_FREE_GB GB free (default 5; 0 turns the check off): checked before the wait for a slot, and again
 # once the run has one (the disk may have filled meanwhile), before anything is copied into it.
 # THE MACHINE'S MEMORY (15 GB, no swap; an Editor with its compilers takes 2 to 4 GB, an APK build more). A run
-# starts its Editor only while the machine has UW_MIN_FREE_MB MB available (MemAvailable; default 5000; 0 turns
+# starts its Editor only while the machine has UW_MIN_FREE_MB MB available (MemAvailable, or what is left of the
+# memory group uwrun runs in when that is less: a container gives its commands less than the machine has, and over it
+# the kernel kills the biggest of them, an Editor; default 5000; 0 turns
 # the check off), and UW_EDITOR_MB MB more (default 3000; 0: none) for each run of the other slots that took its
 # slot less than UW_EDITOR_START_S seconds ago (default 120): an Editor takes its memory in its first minutes, long
 # after the start lock is gone, so two runs never both count the same free memory. Else it waits as for a slot
-# (licence place and memory are checked under the same start lock). The first Editor (no other run holds a slot)
-# starts with what memory there is: the check guards a second and a third Editor, and other work alone never
-# stalls every Unity run. At most UW_APK_MAX APK builds (IL2CPP and Gradle: the heaviest runs; default 1) run at
+# (licence place and memory are checked under the same start lock). The first Editor (no other run holds a slot, and
+# uwarm has none open) starts with what memory there is: the check guards a second and a third Editor, and other work
+# alone never stalls every Unity run. At most UW_APK_MAX APK builds (IL2CPP and Gradle: the heaviest runs; default 1) run at
 # once: an APK build takes its turn (apk.<n>.lock, fd 6) before its slot, so one that waits holds no slot, and its
 # command keeps the turn as it keeps the slot's lock. Every Editor runs with UW_JOB_WORKERS job worker threads
 # (-job-worker-count; default 2; 0: Unity's own count), and an APK build's Gradle with a heap of
@@ -135,9 +137,18 @@
 # setting (maxJvmHeapSize, which every Editor of the user shares) for every build, so none depends on what an
 # earlier (or killed) build left there. Each Editor starts a C# compiler server (Roslyn's VBCSCompiler), which
 # outlives it for about 10 minutes with hundreds of MB: a run stops those nobody can reach any more
-# (reap_compilers) when it ends and while it waits for memory. uwrun prints the memory available when the run
+# (reap_compilers) when it ends and while the memory is short; then it also ends uwarm's open Editor
+# (Tools/uwarm.py: 2 to 3 GB) once that has had no run for 5 minutes. uwrun prints the memory available when the run
 # starts and ends and the least seen while it ran (every 2 s), and writes them to the machine's run log
 # (UW_RUN_LOG, default $UW_SLOT_DIR/uwrun-runs.log: a line as each run starts and ends).
+# THE PROCESSOR. The kernel shares it by session, not by process (autogroups), and an Editor makes a session of its own:
+# with twenty agents on the machine an Editor and all its compilers get as much of it as one script of theirs, whatever
+# `nice` says (that counts only inside a session). So a run sets its Editor's session to UW_CPU_NICE (default -5: about
+# three times a plain session's share; 0 leaves it) once it runs. That needs root; without it nothing changes.
+# THE COPY into a slot is by content: a file that says the same keeps its date there. Unity's build tool compiles by
+# date, and every worktree has its own dates for the same 3,000 files: with them each run compiled every assembly again.
+# A run also tries the free slot first that had its worktree last, an APK build the one that built the last APK; but one
+# that still holds a killed release build's keys goes before all (its run wipes them: THE RELEASE FENCE).
 # THE QUEUE. The runs that wait for a slot take it in turn: the runs of the lanes in UW_PRIORITY_LANES (lane
 # names, as "combat chars online", or their branches, ulane/combat; a run's lane is its worktree's branch,
 # ulane/<lane>) before the others, and a run that has waited UW_PRIORITY_AGE_S seconds (default 600) before
@@ -166,9 +177,9 @@ usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 [ -n "${UW_ENV:-}" ] && [ -f "${UW_ENV}" ] || fail_setup "UW_ENV is not set to this machine's env.sh: run uwrun through its launcher (Tools/AGENTS.txt)"
 # THE MACHINE'S SETTINGS: env.sh's alone (a caller's would skip the memory check or the APK turn, or jump the line);
-# the defaults below hold where env.sh has none. (UW_MEMINFO and UW_RUN_LOG: the self-test's env.sh sets them.)
-unset UW_SLOTS UW_EDITORS_MAX UW_MIN_FREE_MB UW_EDITOR_MB UW_EDITOR_START_S UW_APK_MAX UW_JOB_WORKERS UW_GRADLE_HEAP_MB \
-  UW_PRIORITY_LANES UW_PRIORITY_AGE_S UW_MEMINFO UW_RUN_LOG
+# the defaults below hold where env.sh has none. (UW_MEMINFO, UW_MEMGROUP and UW_RUN_LOG: the self-test's env.sh sets them.)
+unset UW_SLOTS UW_EDITORS_MAX UW_MIN_FREE_MB UW_EDITOR_MB UW_EDITOR_START_S UW_APK_MAX UW_JOB_WORKERS UW_GRADLE_HEAP_MB UW_CPU_NICE \
+  UW_PRIORITY_LANES UW_PRIORITY_AGE_S UW_MEMINFO UW_MEMGROUP UW_RUN_LOG UW_WARM_DIR
 # shellcheck disable=SC1090
 . "$UW_ENV"
 for v in UNITY_EDITOR UNITY_CLI UW_SLOT_DIR; do
@@ -188,7 +199,10 @@ EDITOR_START_S="${UW_EDITOR_START_S:-120}"
 APK_MAX="${UW_APK_MAX:-1}"
 JOB_WORKERS="${UW_JOB_WORKERS:-2}"
 GRADLE_HEAP_MB="${UW_GRADLE_HEAP_MB:-2048}"
+CPU_NICE="${UW_CPU_NICE:--5}"            # (THE PROCESSOR, above)
 MEMINFO="${UW_MEMINFO:-/proc/meminfo}"   # (the kernel's; the self-test's stand-in in the self-test)
+MEMGROUP="${UW_MEMGROUP:-}"              # (the folder of uwrun's memory group in the kernel's file system: memory_group)
+WARM_INFO="${UW_WARM_DIR:-${UW_HOME:-}/warm}/1.json"   # (uwarm's open Editor: which process, since when)
 RUN_LOG="${UW_RUN_LOG:-$UW_SLOT_DIR/uwrun-runs.log}"
 # THE QUEUE (above); check_limits checks them too.
 PRIORITY_LANES="${UW_PRIORITY_LANES:-}"
@@ -360,6 +374,8 @@ check_limits() {
     || fail_setup "UW_JOB_WORKERS must be the job worker threads of each Editor, 0 to 64 (-job-worker-count; default 2; 0: Unity's own count), not '$JOB_WORKERS'"
   [[ "$GRADLE_HEAP_MB" =~ ^(0|[1-9][0-9]{2,4})$ ]] && { [ "$GRADLE_HEAP_MB" = 0 ] || { [ "$GRADLE_HEAP_MB" -ge 512 ] && [ "$GRADLE_HEAP_MB" -le 16384 ]; }; } \
     || fail_setup "UW_GRADLE_HEAP_MB must be the MB of heap an APK build's Gradle gets, 512 to 16384 (default 2048; 0: Unity's default, 4096), not '$GRADLE_HEAP_MB'"
+  [[ "$CPU_NICE" =~ ^(0|-?[1-9]|-?1[0-9]|-20)$ ]] \
+    || fail_setup "UW_CPU_NICE must be the nice value of an Editor's session, -20 to 19 (default -5; 0: none), not '$CPU_NICE'"
   JOB_ARGS=()
   [ "$JOB_WORKERS" = 0 ] || JOB_ARGS=(-job-worker-count "$JOB_WORKERS")
   [[ "$PRIORITY_AGE_S" =~ ^(0|[1-9][0-9]{0,5})$ ]] \
@@ -378,17 +394,45 @@ check_limits() {
 JOB_ARGS=()   # (the Editor's job worker threads: -job-worker-count UW_JOB_WORKERS, none for 0)
 PRIORITY=()   # (UW_PRIORITY_LANES' lanes: THE QUEUE)
 
+# The folder of the memory group uwrun (and its Editor) runs in: version 1's tree, or version 2's.
+memory_group() {
+  local tree kinds path
+  while IFS=: read -r tree kinds path; do
+    case ",$kinds," in
+      *,memory,*) MEMGROUP="/sys/fs/cgroup/memory$path"; return ;;
+      ,,) MEMGROUP="/sys/fs/cgroup$path" ;;
+    esac
+  done 2> /dev/null < /proc/self/cgroup
+}
+[ -n "$MEMGROUP" ] || memory_group
+
 # The memory available on the machine (the kernel's MemAvailable: what can be used without swapping, caches
-# included) in MB, into MEM_MB; empty when the kernel does not say.
+# included), or what is left of the memory group when that is less, in MB, into MEM_MB; empty when the kernel does
+# not say.
 read_mem() {
-  local key value rest
+  local key value rest limit="" used="" all=0 own=0 left
   MEM_MB=""
   while read -r key value rest; do
     if [ "$key" = "MemAvailable:" ]; then
       [[ "$value" =~ ^(0|[1-9][0-9]{0,11})$ ]] && MEM_MB=$((value / 1024))
-      return 0
+      break
     fi
   done 2> /dev/null < "$MEMINFO"
+  [ -n "$MEM_MB" ] || return 0
+  { read -r limit < "$MEMGROUP/memory.limit_in_bytes" && read -r used < "$MEMGROUP/memory.usage_in_bytes"; } 2> /dev/null \
+    || { read -r limit < "$MEMGROUP/memory.max" && read -r used < "$MEMGROUP/memory.current"; } 2> /dev/null
+  # (no limit: "max", or a number of 19 digits)
+  [[ "$limit" =~ ^[1-9][0-9]{0,14}$ && "$used" =~ ^[0-9]{1,15}$ ]] || return 0
+  while read -r key value rest; do     # (its file caches go when the memory is needed, as in MemAvailable)
+    case "$key" in
+      total_inactive_file | total_active_file) all=$((all + value)) ;;   # (version 1: with the groups inside it)
+      inactive_file | active_file) own=$((own + value)) ;;
+    esac
+  done 2> /dev/null < "$MEMGROUP/memory.stat"
+  [ "$all" -gt 0 ] || all="$own"
+  left=$(((limit - used + all) / 1048576))
+  [ "$left" -gt 0 ] || left=0
+  [ "$left" -ge "$MEM_MB" ] || MEM_MB="$left"
   return 0
 }
 MEM_MB=""
@@ -397,11 +441,11 @@ MEM_MB=""
 # names its run), and how many of them took their slot less than UW_EDITOR_START_S seconds ago (YOUNG): their Editors
 # are still taking their memory (2 to 4 GB in the first minutes, long after the start lock is gone), so MemAvailable
 # does not show it yet. (A slot whose lock is held but has no owner file yet: a run that waits for the start lock,
-# which this run holds; it starts nothing before it has checked the memory itself.)
+# which this run holds; it starts nothing before it has checked the memory itself.) uwarm's open Editor counts as one.
 OTHERS=0
 YOUNG=0
 others_running() {
-  local f n pid tok at rest now t
+  local f n pid="" tok="" at="" rest now t
   OTHERS=0
   YOUNG=0
   now=$(date +%s)
@@ -416,6 +460,13 @@ others_running() {
     t="$(date -u -d "$at" +%s 2> /dev/null)" || t="$now"   # (a time that cannot be read: as if just now)
     [ $((now - t)) -lt "$EDITOR_START_S" ] && YOUNG=$((YOUNG + 1))
   done
+  pid=""
+  read -r pid tok at < <(sed -nE 's/^\{"pid": ([0-9]+), "start": "([0-9]+)",.*"since": "([^"]+)".*/\1 \2 \3/p' "$WARM_INFO" 2> /dev/null)
+  if [ -n "$pid" ] && [ "$(start_time "$pid")" = "$tok" ]; then
+    OTHERS=$((OTHERS + 1))
+    t="$(date -u -d "$at" +%s 2> /dev/null)" || t="$now"
+    [ $((now - t)) -lt "$EDITOR_START_S" ] && YOUNG=$((YOUNG + 1))
+  fi
   return 0
 }
 
@@ -423,10 +474,11 @@ others_running() {
 # whose Editor is still starting (NEED_MB in all). The first Editor (no other run holds a slot) starts with what
 # memory there is, and when the kernel does not say, no run is held back.
 NEED_MB=""
-mem_enough() {
+mem_short() {
   NEED_MB=$((MIN_FREE_MB + YOUNG * EDITOR_MB))
-  [ "$MIN_FREE_MB" = 0 ] || [ -z "$MEM_MB" ] || [ "$OTHERS" = 0 ] || [ "$MEM_MB" -ge "$NEED_MB" ]
+  [ "$MIN_FREE_MB" != 0 ] && [ -n "$MEM_MB" ] && [ "$MEM_MB" -lt "$NEED_MB" ]
 }
+mem_enough() { ! mem_short || [ "$OTHERS" = 0 ]; }
 
 # THE C# COMPILER SERVERS. Each Editor starts a Roslyn compiler server (VBCSCompiler), and they all listen on one pipe
 # (a Unix socket in the temporary folder, named after the user and Roslyn's folder: every Editor's compiles go there,
@@ -641,6 +693,7 @@ START_MEM=""
 WAITED=""
 END_MEM=""
 RUN_STARTED=""
+RUN_WHAT=""      # (a test run's platform and filter, one word: the run log)
 cleanup() {
   local rc=$?
   queue_leave
@@ -660,7 +713,7 @@ cleanup() {
     grep -qsF " $TOKEN " "$UW_SLOT_DIR/$SLOT.owner" && rm -f "$UW_SLOT_DIR/$SLOT.owner"
     if [ -n "$RUN_STARTED" ]; then
       [ -n "$END_MEM" ] || { note_mem; END_MEM="$MEM_MB"; }
-      run_log end "exit=$rc run_s=$(($(date +%s) - RUN_STARTED)) mem_mb=${END_MEM:-?} mem_least_mb=${MEM_LOW:-?} compilers_stopped=$REAPED compilers_mb=$REAPED_MB"
+      run_log end "exit=$rc run_s=$(($(date +%s) - RUN_STARTED)) mem_mb=${END_MEM:-?} mem_least_mb=${MEM_LOW:-?} compilers_stopped=$REAPED compilers_mb=$REAPED_MB files=$SYNCED${RUN_WHAT:+ what=$RUN_WHAT}"
     fi
   fi
   # (once nothing of the run is left: the Editor wrote it)
@@ -809,6 +862,35 @@ queue_ahead() {
   done < <(queue_line)
 }
 
+# The slots in the order this run tries them: the one that holds most of its work already goes first (an APK build: the
+# slot of the last APK build, whose C++ is compiled; any other run: the slot its worktree had last), and other runs leave
+# the last APK build's slot for last. Before all a slot that still holds a killed release build's keys: the next run wipes
+# them (THE RELEASE FENCE), so they never lie there for as long as another slot is free.
+slot_order() {
+  local i apk last keys="" first="" rest="" end=""
+  apk="$(cat "$UW_SLOT_DIR/apk.last" 2> /dev/null)"
+  for i in $(seq 1 "$SLOTS"); do
+    last="$(cat "$UW_SLOT_DIR/$i.last" 2> /dev/null)"
+    if [ -e "$UW_SLOT_DIR/$i/$RELEASE_MARK" ]; then
+      keys+=" $i"
+    elif { [ "$CMD" = apk ] && [ "$i" = "$apk" ]; } || { [ "$CMD" != apk ] && [ "$last" = "$PROJECT" ]; }; then
+      first+=" $i"
+    elif [ "$CMD" != apk ] && [ "$i" = "$apk" ]; then
+      end+=" $i"
+    else
+      rest+=" $i"
+    fi
+  done
+  printf '%s\n' "$keys$first$rest$end"
+}
+
+# uwarm's open Editor ends when nobody used it for 5 minutes (THE MACHINE'S MEMORY). True when it did.
+rest_warm() {
+  [ -x "${UW_BIN:-}/uwarm" ] || return 1
+  "$UW_BIN/uwarm" stop idle 300 6>&- 7>&- 8>&- 9>&- 2> /dev/null | grep -q "stopping the Editor" || return 1
+  say "stopped uwarm's open Editor, which nobody used for 5 minutes: this run needs its memory"
+}
+
 # Takes a free slot (SLOT, SLOT_DIR; its lock on fd 8) once the licence allows another Editor and the machine
 # has the memory for it (THE MACHINE'S MEMORY: mem_enough), in its turn (THE QUEUE: only the run first in line takes
 # one; a run that holds an APK build's or a shot's turn goes first); holds the start lock (fd 9) until the Editor
@@ -826,7 +908,7 @@ acquire_slot() {
     queue_renew
     queue_ahead
     [ "$AHEAD" = 0 ] || why="queue $AHEAD"
-    for i in $(seq 1 "$SLOTS"); do
+    for i in $(slot_order); do
       [ "$AHEAD" = 0 ] || break   # (another run's turn first)
       exec 8> "$UW_SLOT_DIR/$i.lock"
       if ! flock -n 8 && ! { clear_orphan "$i" && flock -w 15 8 6>&- 7>&-; }; then
@@ -841,9 +923,13 @@ acquire_slot() {
       editors="$(count_editors)"
       others_running "$i"
       read_mem
-      if [ "$editors" -lt "$EDITORS_MAX" ] && ! mem_enough && reap_compilers; then
+      if [ "$editors" -lt "$EDITORS_MAX" ] && mem_short && reap_compilers; then
         say "stopped $REAPED C# compiler server(s) that ended runs left and nobody could reach any more: about $REAPED_MB MB back"
         sleep 1 6>&- 7>&- 8>&- 9>&-   # (their memory goes back to the kernel)
+        read_mem
+      fi
+      if [ "$editors" -lt "$EDITORS_MAX" ] && mem_short && rest_warm; then
+        others_running "$i"   # (its Editor is gone)
         read_mem
       fi
       if [ "$editors" -lt "$EDITORS_MAX" ] && mem_enough; then
@@ -894,15 +980,28 @@ release_start_lock() {
   fi
 }
 
+# The worktree's files into the slot, by content (rsync -a without the dates): THE COPY, above. SYNCED counts them.
+SYNCED=0
+mirror() {  # <part of the project>
+  local sent
+  sent="$(rsync -rlpgoD --checksum --itemize-changes --delete --exclude=/PackageManager.policy "$PROJECT/$1/" "$SLOT_DIR/$1/")" \
+    || fail_setup "could not copy $1 into slot $SLOT"
+  SYNCED=$((SYNCED + $(grep -c '^[<>c]f' <<< "$sent")))
+}
+
 sync_in() {
   mkdir -p "$SLOT_DIR/Assets" "$SLOT_DIR/Packages" "$SLOT_DIR/ProjectSettings" "$SLOT_DIR/Logs"
   local part
+  # (before the copy: a run stopped in it leaves a mix of two worktrees, and this one is most of it)
+  printf '%s\n' "$PROJECT" > "$UW_SLOT_DIR/$SLOT.last" 2> /dev/null
+  [ "$CMD" != apk ] || printf '%s\n' "$SLOT" > "$UW_SLOT_DIR/apk.last" 2> /dev/null
   for part in Assets Packages ProjectSettings; do
-    rsync -a --delete --exclude=/PackageManager.policy "$PROJECT/$part/" "$SLOT_DIR/$part/" || fail_setup "could not copy $part into slot $SLOT"
+    mirror "$part"
   done
   # The golden files (LoneWolfArena/Unity/Goldens, outside Assets): tests find them from the project folder.
   if [ -d "$PROJECT/Goldens" ]; then
-    rsync -a --delete "$PROJECT/Goldens/" "$SLOT_DIR/Goldens/" || fail_setup "could not copy Goldens into slot $SLOT"
+    mkdir -p "$SLOT_DIR/Goldens"
+    mirror Goldens
   else
     rm -rf "$SLOT_DIR/Goldens"
   fi
@@ -949,6 +1048,21 @@ open(sys.argv[2], "wb").write(data)' "$from" "$to" "$SLOT_DIR" "$PROJECT" 2> /de
   fi
 }
 
+# This run's Editor gets its share of the processor (THE PROCESSOR, above). True once it is set.
+share_cpu() {
+  local e pid
+  [ "$CPU_NICE" != 0 ] || return 0
+  for e in $(env_pids "UW_RUN_TOKEN=$TOKEN"); do
+    pid="${e%%:*}"
+    # (its own session's head: before that it is still in the session of the wrapper that started it)
+    if [ "$(cat "/proc/$pid/comm" 2> /dev/null)" = Unity ] && [ "$(ps -o sid= -p "$pid" 2> /dev/null | tr -d ' ')" = "$pid" ]; then
+      { echo "$CPU_NICE" > "/proc/$pid/autogroup"; } 2> /dev/null
+      return 0
+    fi
+  done
+  return 1
+}
+
 # Runs a command in its own session under a time limit. Sets RC (124 = timed out). The command keeps the
 # slot's lock (fd 8: no second Editor on this slot while it lives; an APK build's turn, fd 6, and a shot's,
 # fd 7, alike) but not the start lock (fd 9), which goes as soon as its Editor runs. Its own limit (timeout,
@@ -963,8 +1077,9 @@ run_timed() {
   fi
   UW_RUN_SLOT_DIR="$SLOT_DIR" UW_RUN_TOKEN="$TOKEN" setsid "${guard[@]}" "$@" > "$out" 2>&1 < /dev/null 9>&- &
   RUN_PID=$!
-  local t=0 shown=0 w
+  local t=0 shown=0 shared=0 w
   while kill -0 "$RUN_PID" 2> /dev/null; do
+    [ "$shared" = 1 ] || ! share_cpu || shared=1
     if [ "$START_HELD" = 1 ] && { [ "$t" -ge 30 ] || run_editor_running; }; then
       release_start_lock   # (the Editor counts now: the next run sees it)
     fi
@@ -1643,6 +1758,7 @@ case "$CMD" in
     [ $# -ge 1 ] && [ $# -le 3 ] || usage
     mode="$(tr 'A-Z' 'a-z' <<< "${2:-editmode}")"
     case "$mode" in editmode) platform=EditMode ;; playmode) platform=PlayMode ;; *) usage ;; esac
+    RUN_WHAT="$platform:$(printf '%s' "${3:-all}" | tr -c 'A-Za-z0-9._;!|()*^$\\-' '_' | head -c 200)"
     prepare "$1"
     # (THE SERVER'S CODE: the worktree's, for the node suites, unless the caller named one) [sp-release]
     if [ -z "${LW_SERVER_CODE:-}" ] && [ -f "$PROJECT/../server/src/index.js" ]; then

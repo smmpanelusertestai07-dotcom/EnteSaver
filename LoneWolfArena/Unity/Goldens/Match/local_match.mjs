@@ -56,6 +56,7 @@ const LOCAL = '127.0.0.1';
 const BODY_MAX = 64 * 1024;
 const SEATS_MAX = 8;                 // a SQUAD room's players
 const SEAT_WAIT_MS = 20000;          // the stack's own accounts are seated within this, or /local/seats answers 504
+const NEW_ACCOUNTS_PER_IP = 1000;    // every test phone comes from 127.0.0.1: the server's own 20 a day end before a whole run does
 const ASK_MS = 500;                  // they ask at most this often (wa-api's rate: 60 calls an account a minute)
 
 // the ports asked for (argv: api, then match; 0 or none: the system's pick)
@@ -80,7 +81,10 @@ const store = new NodeStore({
 });
 const node = new NodeHost({ ticketKey, serverKey, store, log: (line) => process.stderr.write(`${line}\n`) });
 const match = await node.listen(matchPort, LOCAL);
-env = makeEnv({ MATCH_TICKET_KEY: ticketKey, MATCH_SERVER_KEY: serverKey, MATCH_NODE_URL: `http://${LOCAL}:${match.port}` });
+env = makeEnv({
+  MATCH_TICKET_KEY: ticketKey, MATCH_SERVER_KEY: serverKey, MATCH_NODE_URL: `http://${LOCAL}:${match.port}`,
+  API_LIMITS: JSON.stringify({ NEW_ACCOUNTS_PER_IP }),
+});
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
