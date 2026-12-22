@@ -31,7 +31,8 @@
 //             B's ticket once the room's START reached it; both seated in the challenge's referee room; the match (the
 //             game's MatchClient on each seat) to its first fight; B leaves; the host's report settles it: the pot to A,
 //             as the game reads it (GET /v1/me, the results' line through RefereeResult, TRANSACTIONS: GET /v1/tx)
-// Ignored when nothing listens on the stack's port (the stack runs beside the run, never inside it):
+// Ignored when nothing listens on the stack's port (the stack runs beside the run, never inside it; a new one for each run:
+// the phones' accounts are the same each time, and PAID counts the coins from an account that never won):
 //   node Goldens/Match/local_match.mjs 47896 0
 //   LW_SERVER_URL=http://127.0.0.1:47896 uwrun test <worktree> editmode WolfArena.UI.Tests.LobbyTwoPhonesStackTests
 // Nothing here talks to anything but 127.0.0.1.
