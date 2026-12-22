@@ -36,8 +36,9 @@ Where this port differs, and why:
     its name, player ID and key, went to its carrier's /24 as well, and NOT ON WI-FI did not show with the Wi-Fi off), a
     Wi-Fi's that the system does not list is added, and where the system gives no list Android's stands in. A phone's own
     hotspot is on no list of Android's: its address is the system's. No answer of Android's: the system's list alone, as
-    Godot, and one line in the log. It needs ACCESS_NETWORK_STATE, which the manifest has. WHAT IT COSTS: Android is asked when
-    the system's list changed (and 2 s and 8 s after it: a network is registered a moment after its address shows), when the
+    Godot, and one line in the log. It needs ACCESS_NETWORK_STATE, which the manifest has. It only reads: no network is
+    asked for, bound or opened (Tests/Server/OpenPlacesTests.cs has its line). WHAT IT COSTS: Android is asked when the
+    system's list changed (and 2 s and 8 s after it: a network is registered a moment after its address shows), when the
     page opens, at HOST, JOIN and the app's return, every 3 s while the system gives no list, and every 3 s while the page
     shows a hint of WHAT STANDS IN THE WAY; never in a match whose networks stay as they are.
     Tests: Tests/Net.Protocol/Lan/LanAddressesTests.cs, LanPlayTests.cs HostAndJoinLookAtThePhonesNetworksAnew,
