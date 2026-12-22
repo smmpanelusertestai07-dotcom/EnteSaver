@@ -597,3 +597,8 @@ DIFFERENT FROM GODOT (line_edit.cpp gui_input, the ENTER of the phone's keyboard
   the text input's own flag, which its done key takes back and the phone's back does not) and submits for the done key
   alone, once. A field with the meta "kb_keep" (a chat) then opens its keyboard again: the next line is typed at once, as
   after the bar's SEND. Tests: Tests/App/PlatformTests.cs (WhatClosedTheKeyboard), Tests/UI/KeyboardLiftPhoneTests.cs.
+DIFFERENT FROM GODOT (results_screen.gd _stat_row, _team_cells): the row of a player who left keeps its numbers in place
+  Godot puts the LEFT mark beside the name (SOLO: the name's box grows by it; DUO and SQUAD: before the name's cell), so that
+  row's numbers stand up to 18 px (SOLO) or 27 px (DUO, SQUAD) beside their headings. Here the mark takes its room from the
+  name, which ends in "..." sooner. Every other row shares its width as Godot's HBoxContainer does. Test:
+  Tests/UI/ResultsTableTests.cs.
