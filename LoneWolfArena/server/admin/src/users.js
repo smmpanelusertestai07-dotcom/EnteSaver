@@ -4,7 +4,7 @@ import { HttpError, ok } from './http.js';
 import { GATED, HEX_RE, HOME, ID_RE, NEW_OP, PAGE, UPI_SHOWN, amountOf, bad, change, cursorOf, idRange, inrOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { mintLimit, mintOk, overMint } from './mint.js';
 import { notTwice, seenOf, twiceBefore } from './twice.js';
-import { Where, ledgerPage, likeOf, ordersPage, searchOf } from './books.js';
+import { Where, hasText, ledgerPage, ordersPage, searchOf } from './books.js';
 import { courseOf } from './withdrawals.js';
 import { waitsForAnswer, watchEnd } from '../../src/pay.js';
 import { settings } from '../../src/settings.js';
@@ -40,8 +40,8 @@ export async function users(cx) {
   const w = new Where();
   if (text) {
     // a name (any part of it, any case) or the start of an id
-    if (HEX_RE.test(text)) w.add(`(a.name LIKE $1 ESCAPE '\\' OR (a.id >= $2 AND a.id < $3))`, likeOf(text), ...idRange(text));
-    else w.add(`a.name LIKE $1 ESCAPE '\\'`, likeOf(text));
+    if (HEX_RE.test(text)) w.add(`(${hasText('a.name', '$1')} OR (a.id >= $2 AND a.id < $3))`, text, ...idRange(text));
+    else w.add(hasText('a.name', '$1'), text);
   }
   const searched = [w.sql, [...w.params]];
   if (after) w.add(`(${key} < $1 OR (${key} = $1 AND a.id > $2))`, after.n, after.key);

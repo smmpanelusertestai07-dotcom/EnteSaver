@@ -29,9 +29,11 @@ export class Where {
   }
 }
 
-// The search box: a name (part of it, any case) or an id (its start, 2 to 32 hex). likeOf: the
-// LIKE pattern of "contains this text" (with ESCAPE '\').
-export const likeOf = (t) => `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+// The search box: a name (part of it, any case) or an id (its start, 2 to 32 hex). hasText: "the
+// column contains this text", as SQL (p: the text's parameter): what a LIKE with % around the text
+// finds, but D1 refuses a LIKE pattern of more than 50 bytes, and thirteen letters of 4 bytes each
+// (a fancy font, pictures) are more.
+export const hasText = (col, p) => `instr(lower(${col}), lower(${p})) > 0`;
 
 export function searchOf(v) {
   if (v === null || v === undefined) return '';
@@ -45,9 +47,9 @@ export function searchOf(v) {
 // account that exists, or the start of an id (a deleted account's too: its rows keep the id).
 export function whoSql(w, col, text) {
   if (HEX_RE.test(text)) {
-    w.add(`(${col} IN (SELECT id FROM accounts WHERE name LIKE $1 ESCAPE '\\') OR (${col} >= $2 AND ${col} < $3))`, likeOf(text), ...idRange(text));
+    w.add(`(${col} IN (SELECT id FROM accounts WHERE ${hasText('name', '$1')}) OR (${col} >= $2 AND ${col} < $3))`, text, ...idRange(text));
   } else {
-    w.add(`${col} IN (SELECT id FROM accounts WHERE name LIKE $1 ESCAPE '\\')`, likeOf(text));
+    w.add(`${col} IN (SELECT id FROM accounts WHERE ${hasText('name', '$1')})`, text);
   }
 }
 
@@ -207,9 +209,9 @@ export async function ordersPage(db, now, f) {
       w.add('o.oid = $1', t.toUpperCase());
     } else {
       // a UTR (the bank's reference), a player's name, or the start of a player's id
-      const named = `o.pid IN (SELECT id FROM accounts WHERE name LIKE $2 ESCAPE '\\')`;
-      if (HEX_RE.test(t)) w.add(`(o.utr = $1 OR ${named} OR (o.pid >= $3 AND o.pid < $4))`, t, likeOf(t), ...idRange(t));
-      else w.add(`(o.utr = $1 OR ${named})`, t, likeOf(t));
+      const named = `o.pid IN (SELECT id FROM accounts WHERE ${hasText('name', '$1')})`;
+      if (HEX_RE.test(t)) w.add(`(o.utr = $1 OR ${named} OR (o.pid >= $2 AND o.pid < $3))`, t, ...idRange(t));
+      else w.add(`(o.utr = $1 OR ${named})`, t);
     }
   }
   if (f.after) w.add('(o.created < $1 OR (o.created = $1 AND o.oid < $2))', f.after.n, f.after.key);
