@@ -217,8 +217,10 @@ test('down: its own machine and its own firewall, and nothing else', async (t) =
   const r = await d.tool('down', '--go');
   assert.equal(r.code, 0, r.text);
   assert.deepEqual([d.machines.length, d.walls.map((w) => w.label)], [0, ['the-owners-own']]);
-  assert.match(r.text, /NOTHING OF THE WORLD IS LEFT/);
-  assert.equal((await d.tool('down', '--go')).code, 0);
+  assert.match(r.text, /NOTHING OF THE WORLD RUNS OR COSTS ANY MORE\nNOTE .*a copy of a deleted disk, free, .*21 days at most/);
+  const again = await d.tool('down', '--go');
+  assert.equal(again.code, 0);
+  assert.doesNotMatch(again.text, /copy of a deleted disk/);
 });
 
 test('what is not its own is left alone, and beside another machine it makes none', async (t) => {

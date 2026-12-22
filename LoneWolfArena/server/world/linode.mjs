@@ -342,7 +342,8 @@ export async function run(argv, {
         }
       }
       if (wall && await change('DELETE', `/networking/firewalls/${wall.id}`, undefined, ['the firewall'])) tell('OK          the firewall: gone');
-      if (d.go) tell('NOTHING OF THE WORLD IS LEFT, and nothing of it costs any more');
+      if (d.go) tell('NOTHING OF THE WORLD RUNS OR COSTS ANY MORE');
+      if (d.go && machine) tell('NOTE        Linode itself keeps a copy of a deleted disk, free, for as many hours as the machine ran and 21 days at most (Cloud Manager, Images). It is in the owner\'s account only');
     },
   };
 
