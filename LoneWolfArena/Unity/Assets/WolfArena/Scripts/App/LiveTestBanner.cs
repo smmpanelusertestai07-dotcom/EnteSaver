@@ -4,7 +4,8 @@
 // test accounts (LiveTestBuild.BannerText, asked again every REFRESH_S seconds: the account comes once the relay identity
 // is ready). It is the app's, above every scene and the UI: the debug overlay's order, one above the UI's compositor and
 // the phone's notice; at the bottom centre of the safe area (the camera hole), a red plate with white text, and it never
-// takes a touch (no raycaster: the screen under it works as before). No other build makes it.
+// takes a touch (no raycaster: the screen under it works as before). The test-world build (WolfArena.Server.TestWorldBuild)
+// shows the same plate with its own words (ShowWords: TestWorldStart). No other build makes it.
 // Not in Godot (Tools/ported_from/unity_only.txt). Tests: Tests/App/LiveTestBannerTests.cs.
 using System;
 using UnityEngine;
@@ -51,6 +52,7 @@ namespace WolfArena.App
         RectTransform plate;
         Text label;
         Func<string> account;
+        string words;                 // (ShowWords: these instead of the live-test build's)
         string loggedAccount = "";
         float sinceRefresh;
         Rect appliedSafeArea;
@@ -69,7 +71,16 @@ namespace WolfArena.App
         /// Puts the banner up (once: it stays for the app's life). `accountId` gives the phone's account id ("" none yet);
         /// it is asked now and every REFRESH_S seconds after. Only LiveTestStart calls it, in the live-test build.
         /// </summary>
-        public static void Show(Func<string> accountId)
+        public static void Show(Func<string> accountId) => PutUp(accountId, null);
+
+        /// <summary>
+        /// Puts the banner up with `text` for the app's life, whatever the phone's account is: the test-world build's words
+        /// (TestWorldBuild.BannerText), on one line, or on two when it says why nothing is sent. Only TestWorldStart calls
+        /// it, in that build (and the Editor's shot of a screen that is asked to show it).
+        /// </summary>
+        public static void ShowWords(string text) => PutUp(null, text ?? "");
+
+        static void PutUp(Func<string> accountId, string text)
         {
             if (instance == null)
             {
@@ -80,6 +91,7 @@ namespace WolfArena.App
                 instance.Build();
             }
             instance.account = accountId;
+            instance.words = text;
             instance.canvas.enabled = true;
             Refresh();
         }
@@ -93,11 +105,11 @@ namespace WolfArena.App
             if (instance == null)
                 return null;
             string id = instance.account != null ? instance.account() ?? "" : "";
-            string text = LiveTestBuild.BannerText(id);
+            string text = instance.words ?? LiveTestBuild.BannerText(id);
             if (!string.Equals(text, instance.label.text, StringComparison.Ordinal))
             {
                 instance.label.text = text;
-                bool wide = !string.Equals(text, LiveTestBuild.Banner, StringComparison.Ordinal);
+                bool wide = text.IndexOf('\n') >= 0;       // (the banner alone, or with plain words under it)
                 instance.plate.sizeDelta = wide ? new Vector2(WIDE_WIDTH, WIDE_HEIGHT) : new Vector2(WIDTH, HEIGHT);
             }
             if (id.Length != 0 && !string.Equals(id, instance.loggedAccount, StringComparison.Ordinal))

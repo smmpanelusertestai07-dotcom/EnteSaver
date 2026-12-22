@@ -41,6 +41,12 @@ namespace WolfArena.EditorTools
         public const string DataListVar = "WA_SHOT_DATA_LIST";
         public const string ViewSizesVar = "WA_SHOT_VIEW_SIZES";
 
+        /// <summary>
+        /// "1": the shot shows the test-world build's banner over the scene, for its look (this run is no such build and
+        /// asks no server): WA_SHOT_TEST_WORLD=1 uwrun shot ... Not set: no banner, as in every other build.
+        /// </summary>
+        public const string TestWorldVar = "WA_SHOT_TEST_WORLD";
+
         /// <summary>The name of the per-user file in which Unity keeps the game view's sizes.</summary>
         public const string ViewSizesFileName = "GameViewSizes.asset";
 
@@ -80,6 +86,7 @@ namespace WolfArena.EditorTools
             public string Product;
             public string DataList;
             public string ViewSizes;
+            public bool TestWorldBanner;
         }
 
         enum Phase { Starting, Bootstrap, Loading, Running }
@@ -202,6 +209,9 @@ namespace WolfArena.EditorTools
                 || !string.Equals(Path.GetFileName(viewSizes), ViewSizesFileName, StringComparison.Ordinal))
                 throw new ArgumentException("the game view's sizes file uwrun puts back must be an absolute path to "
                     + ViewSizesFileName + ", not '" + viewSizes + "'");
+            string testWorld = env(TestWorldVar) ?? "";
+            if (testWorld.Length > 0 && !string.Equals(testWorld, "1", StringComparison.Ordinal))
+                throw new ArgumentException("the test-world build's banner is asked with " + TestWorldVar + "=1, not '" + testWorld + "'");
             return new Settings
             {
                 Scene = scene,
@@ -212,6 +222,7 @@ namespace WolfArena.EditorTools
                 Product = product,
                 DataList = dataList,
                 ViewSizes = viewSizes,
+                TestWorldBanner = testWorld.Length > 0,
             };
         }
 
@@ -329,6 +340,8 @@ namespace WolfArena.EditorTools
                     var active = SceneManager.GetActiveScene();
                     if (!active.isLoaded || !string.Equals(active.name, settings.Scene, StringComparison.Ordinal))
                         return;
+                    if (settings.TestWorldBanner)
+                        LiveTestBanner.ShowWords(BuildInfo.TestWorldBanner);
                     upAt = Time.realtimeSinceStartupAsDouble;
                     upFrame = Time.frameCount;
                     lastFrame = upFrame;
