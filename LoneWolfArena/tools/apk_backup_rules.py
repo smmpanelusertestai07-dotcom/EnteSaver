@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keeps every game file on the phone: no cloud backup and no device-to-device transfer.
+"""Keeps every game file on the phone: no cloud backup and no transfer to another phone.
 
 The presets' user_data_backup/allow=false gives the manifest android:allowBackup="false". That stops
 Android's cloud backup, but from Android 12 on it no longer stops a device-to-device transfer (a new
@@ -7,9 +7,12 @@ phone copying the old one's apps together with their files) for an app that targ
 later, as the game does. So <application> also gets
   android:fullBackupContent="@xml/wa_backup_rules"              read by Android 6 to 11
   android:dataExtractionRules="@xml/wa_data_extraction_rules"   read by Android 12 and later, for
-                                                                cloud backup and device transfer
-and both files exclude every place an app can keep files (DOMAINS). The Unity build carries the
-same two files.
+                                                                cloud backup, device transfer and
+                                                                (Android 16 QPR2 on) the transfer to
+                                                                another platform's phone
+and both files exclude every place an app can keep files (DOMAINS). The last section has no
+<platform-specific-params>: that element is what makes an app part of such a transfer. Older
+versions skip it. The Unity build carries the same two files.
 
   apk_backup_rules.py gradle <build dir>       the Gradle build of the App Bundle (android/build):
                                                writes res/xml/<rules>.xml and adds the two
@@ -47,6 +50,7 @@ RULES = {
     EXTRACTION_RULES: ("data-extraction-rules", [], [
         ("cloud-backup", [], _excludes()),
         ("device-transfer", [], _excludes()),
+        ("cross-platform-transfer", [("platform", "ios")], _excludes()),
     ]),
 }
 FULL_BACKUP_CONTENT = 0x010104EB    # android:fullBackupContent

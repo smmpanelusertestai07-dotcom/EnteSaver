@@ -10,10 +10,10 @@
 //   - the scripting define WA_HARDENED, by which App's ReleaseLog keeps the phone's log to warnings and errors without
 //     personal data (a release package's player does so without it too).
 // Every release build is hardened: the release package (BuildInfo.ReleasePackage, the switch-over) or the release keys in
-// the project (THE RELEASE FENCE). A test APK is hardened when asked: WA_HARDEN=1 uwrun apk <worktree> <out.apk>, the
-// integrator's smoke test of a release's stripping on a cloud phone before the first release (stripping High can remove
-// what only reflection reaches: a fault shows only in a stripped player). Never the goldens APK (its test runner needs
-// the reflection High removes, GoldenBuild keeps Minimal), never a fast test APK (IL2CPP Debug), never a development
+// the project (THE RELEASE FENCE). A test APK is hardened when asked: WA_HARDEN=1 Tools/build_apk.sh <worktree> <out.apk>
+// (or uwrun apk), for THE SMOKE RUN on a cloud phone before every release (Tools/AGENTS.txt: RELEASE BUILD; stripping High
+// can remove what only reflection reaches: a fault shows only in a stripped player). Never the goldens APK (its test runner
+// needs the reflection High removes, GoldenBuild keeps Minimal), never a fast test APK (IL2CPP Debug), never a development
 // build: Prepare refuses them. Set for one build after ProjectSetup.Check and put back by Restore, as PrepareFast and
 // GoldenBuild do (the worktree's ProjectSettings never change: `uwrun setup` and ProjectSetup are the integrator's).
 // Debug symbols: the native libraries Unity packs into the APK are stripped (a test APK of 5 Dec read with readelf: no

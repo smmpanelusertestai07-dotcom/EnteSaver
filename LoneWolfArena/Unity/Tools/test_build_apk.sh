@@ -115,7 +115,41 @@ expect fail "  ... or another name" check_version "$APK" "${DEBUG_VERSION%% *}" 
 expect 0 "the debug APK carries Unity's debug key" check_signature "$APK" ""
 expect fail "the debug APK is not the release key" check_signature "$APK" "$FP"
 expect 0 "the debug APK passes the APK checks" check_apk "$APK" com.lonewolf.arena.unity
+RULES="$(sed -n 's/^android:dataExtractionRules -> //p' "$WORK/out.txt")"
+said "  ... its manifest's files read too (the backup and transfer rules)" "android:dataExtractionRules -> res/"
+said "  ... and its 64-bit libraries' own headers" "16 KB pages: ok"
 expect fail "the APK check wants the expected package" check_apk "$APK" com.lonewolf.arena
+# No phone is left out for a piece of hardware it lacks (aapt's badging: declared, or implied by a permission).
+"$BT/aapt" dump badging "$APK" > "$WORK/badging.txt"
+expect 0 "the APK requires no hardware" hardware_problem "$WORK/badging.txt"
+sed "s/^  uses-feature-not-required: name='android.hardware.wifi'/  uses-feature: name='android.hardware.wifi'/" "$WORK/badging.txt" > "$WORK/badging_wifi.txt"
+expect fail "  ... one that requires Wi-Fi is refused" hardware_problem "$WORK/badging_wifi.txt"
+said "  ... saying which" "android.hardware.wifi"
+# The same APK with one file changed: the transfer rules' file holds the older format's text, or a 64-bit library's
+# loaded parts are aligned for 4 KB pages alone (the zip's own alignment is right in both: zipalign cannot see it).
+changed_apk() {  # <out.apk> <entry> <python statements that change the bytearray b>
+  local dir="$WORK/changed"
+  rm -rf -- "$dir" && mkdir -p "$dir/$(dirname "$2")" && cp "$APK" "$dir/in.apk" || return 1
+  python3 -I - "$APK" "$2" "$dir/$2" "$3" << 'PY' || return 1
+import struct, sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+b = bytearray(z.read(sys.argv[2]))
+exec(sys.argv[4])
+open(sys.argv[3], "wb").write(b)
+PY
+  (cd "$dir" && "$BT/aapt" remove in.apk "$2" && "$BT/aapt" add -0 so in.apk "$2") > /dev/null \
+    && "$BT/zipalign" -f -P 16 4 "$dir/in.apk" "$1" && rm -rf -- "$dir"
+}
+BACKUP="$(sed -n 's/^android:fullBackupContent -> //p' "$WORK/all.txt" | head -1)"
+expect 0 "(an APK with other transfer rules is made)" changed_apk "$WORK/rules.apk" "$RULES" "b[:] = z.read('$BACKUP')"
+expect fail "an APK whose rules let files out in a transfer to another phone is refused" check_apk "$WORK/rules.apk" com.lonewolf.arena.unity
+said "  ... saying which file" "$RULES is <full-backup-content>"
+rm -f "$WORK/rules.apk"
+expect 0 "(an APK with a library for 4 KB pages alone is made)" changed_apk "$WORK/libs.apk" lib/arm64-v8a/libgame.so \
+  "o, = struct.unpack_from('<Q', b, 32); [struct.pack_into('<Q', b, o + 56 * i + 48, 0x1000) for i in range(struct.unpack_from('<H', b, 56)[0]) if struct.unpack_from('<I', b, o + 56 * i)[0] == 1]"
+expect fail "an APK with a library that 16 KB pages cannot load is refused" check_apk "$WORK/libs.apk" com.lonewolf.arena.unity
+said "  ... saying which" "libgame.so"
+rm -f "$WORK/libs.apk"
 # [sp-release] The update keeps the Godot game's home-screen icons (LauncherAliasSetup): the one launcher entry is its
 # alias, read from the manifest's tree as aapt prints it (changed here as a manifest without the step would be).
 "$BT/aapt" dump xmltree "$APK" AndroidManifest.xml > "$WORK/tree.txt"

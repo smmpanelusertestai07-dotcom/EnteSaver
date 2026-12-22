@@ -2,8 +2,11 @@
 # The integrator's APK build of the Unity game: the same build as `uwrun apk` (the same slot tool, the same
 # project settings check, the same options, always Unity's debug key), then the checks
 # LoneWolfArena/tools/build_apk.sh makes for the Godot game: the signature, the package, version and SDK
-# levels, both ARM libraries, the permissions (nothing beyond the game's list), the manifest; and that
-# every Java package and native library in the APK is named in Assets/WolfArena/Licences.txt.
+# levels, both ARM libraries, the permissions (nothing beyond the game's list), no hardware that a phone must
+# have, and with the Godot build's own two checks (LoneWolfArena/tools/qa: check_manifest.py, check_libs.py) no
+# file of the game in a backup or a transfer to another phone, no clear text, no part of the app but the launcher
+# open to other apps, 16 KB pages inside every 64-bit library; and that every Java package and native library in
+# the APK is named in Assets/WolfArena/Licences.txt.
 #
 #   Tools/build_apk.sh <worktree> <out.apk>                                                       a test build
 #   Tools/build_apk.sh --release --version-code <n> --version-name <x.y.z> <worktree> <out.apk>   the release
@@ -75,7 +78,7 @@
 # is in the one text it reads at its start; an APK of any other kind that has one of these is refused (a text left over in
 # a build slot would give the address away). Whoever has the APK can read the address in it: for our own phones alone,
 # deleted with the world.
-# Needs env.sh (UW_ENV): UW_LAUNCHER, ANDROID_BUILD_TOOLS (apksigner, aapt, zipalign, dexdump), ANDROID_JDK.
+# Needs env.sh (UW_ENV): UW_LAUNCHER, ANDROID_BUILD_TOOLS (apksigner, aapt, aapt2, zipalign, dexdump), ANDROID_JDK.
 # Tools/test_build_apk.sh tests it with a throwaway key (seconds); Tools/test_release_fence.sh makes a whole
 # release build with stand-in keys and then looks for them everywhere (a long run).
 set -euo pipefail
@@ -95,6 +98,8 @@ WORLD_RULE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/Assets/WolfArena
 # committed beside the project that is built: LoneWolfArena/tools.)
 SAVE_SECRET_SH="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)/tools/save_secret.sh"
 SAVE_SECRET_SHA="../tools/save_secret.sha256"
+# The two checks of an APK that both games' builds ask (and CI): the manifest with the files it names, the libraries.
+QA="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)/tools/qa"
 # The game's permissions (LoneWolfArena/CLAUDE.md, tools/build_apk.sh): vibration, the network (the server,
 # the online 1 vs 1, PLAY WITHOUT INTERNET) and the microphone for voice chat. Anything else fails the build.
 PERMS_OK="android\.permission\.(VIBRATE|INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE|RECORD_AUDIO)|.*\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -359,7 +364,7 @@ setup_tools() {
   KEYTOOL="$ANDROID_JDK/bin/keytool"
   export PATH="$ANDROID_JDK/bin:$PATH"
   local t
-  for t in "$BT/apksigner" "$BT/aapt" "$BT/zipalign" "$BT/dexdump" "$KEYTOOL"; do
+  for t in "$BT/apksigner" "$BT/aapt" "$BT/aapt2" "$BT/zipalign" "$BT/dexdump" "$KEYTOOL"; do
     [ -x "$t" ] || { say "missing $t"; return 3; }
   done
 }
@@ -502,6 +507,16 @@ check_signature() {  # <apk> <expected signer sha-256, or "" for the debug key>
 
 # Package, ABIs, alignment, permissions and manifest. Each tool's whole output is captured first (with
 # pipefail, "tool | grep -q" can fail when grep stops reading early).
+# A store hides the game from every phone without a piece of hardware the APK requires: it requires none. aapt's
+# badging also names what a permission implies (the Wi-Fi permissions: Wi-Fi), unless the manifest makes it optional
+# (LanManifestSetup; Unity does it for the microphone and the touch screen).
+hardware_problem() {  # <file: aapt dump badging>
+  local required
+  required="$(sed -n "s/^ *uses-feature: name='\([^']*\)'.*/\1/p" "$1" | sort -u | tr '\n' ' ')"
+  [ -z "$required" ] \
+    || { say "ERROR: the APK requires hardware that not every phone has: ${required% } (LanManifestSetup: android:required false)"; return 1; }
+}
+
 check_apk() {  # <apk> <expected package>
   local badging perms extra manifest
   "$BT/zipalign" -c -P 16 4 "$1" > /dev/null \
@@ -515,6 +530,7 @@ check_apk() {  # <apk> <expected package>
   echo "$perms"
   extra="$(grep -vxE "$PERMS_OK" <<< "$perms" || true)"
   [ -z "$extra" ] || { say "ERROR: the APK asks for permissions the game does not use: $extra"; return 1; }
+  hardware_problem <(printf '%s\n' "$badging") || return 1
   # The manifest as the Godot game's: no app backup (the save never leaves the phone), install location auto.
   manifest="$("$BT/aapt" dump xmltree "$1" AndroidManifest.xml)"
   grep -qE "android:allowBackup\([^)]*\)=\(type 0x12\)0x0\$" <<< "$manifest" \
@@ -522,6 +538,11 @@ check_apk() {  # <apk> <expected package>
   grep -qE "android:installLocation\([^)]*\)=\(type 0x10\)0x0\$" <<< "$manifest" \
     || { say "ERROR: the APK's install location is not auto (ProjectSetup)"; return 1; }
   launcher_problem <(printf '%s\n' "$manifest") || return 1
+  # What stands in the files the manifest names, and in the libraries' own headers.
+  python3 -I -B "$QA/check_manifest.py" apk "$1" "$BT/aapt2" \
+    || { say "ERROR: the manifest is not what a release needs (SecurityManifestSetup)"; return 1; }
+  python3 -I -B "$QA/check_libs.py" "$1" \
+    || { say "ERROR: a phone with 16 KB memory pages cannot load every library"; return 1; }
 }
 
 # [sp-release] The update over the Godot game keeps its home-screen icons (LauncherAliasSetup): the manifest's one

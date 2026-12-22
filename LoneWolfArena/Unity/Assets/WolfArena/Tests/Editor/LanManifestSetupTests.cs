@@ -14,7 +14,8 @@ namespace WolfArena.EditorTools.Tests
     /// order a build runs them (callbackOrder), on the Gradle project AndroidManifestSetupTests makes (its two generated
     /// manifests and the Godot game's list, read from there so that there is one copy of each): the merged manifest asks
     /// for exactly what the Godot game asks for (export_presets.cfg permissions/*), the multicast lock's
-    /// CHANGE_WIFI_MULTICAST_STATE among them. The merged manifest of the APK: Tools/build_apk.sh.
+    /// CHANGE_WIFI_MULTICAST_STATE among them, and requires no Wi-Fi hardware. The merged manifest of the APK:
+    /// Tools/build_apk.sh.
     /// </summary>
     public class LanManifestSetupTests
     {
@@ -100,6 +101,7 @@ namespace WolfArena.EditorTools.Tests
                 "\n  <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />" +
                 "\n  <uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\" />" +
                 "\n  <uses-permission android:name=\"android.permission.CHANGE_WIFI_MULTICAST_STATE\" />" +
+                "\n  <uses-feature android:name=\"android.hardware.wifi\" android:required=\"false\" />" +
                 "\n  <application "));
             var launcher = Load(LauncherManifest);
             Assert.That(launcher.DocumentElement.GetAttribute("installLocation", AndroidNs), Is.EqualTo("auto"));
@@ -108,6 +110,30 @@ namespace WolfArena.EditorTools.Tests
             foreach (string permission in LanManifestSetup.Asked)
                 Assert.That(Permissions(LibraryManifest, false), Has.No.Member(permission),
                     "the unityLibrary's manifest is left as core's step leaves it");
+        }
+
+        [Test]
+        public void AStoreOffersTheGameToAPhoneWithoutWifi()
+        {
+            // The two Wi-Fi permissions imply a required android.hardware.wifi (aapt's badging) unless the manifest says it
+            // is optional, as the Godot build does (LoneWolfArena/tools/build_apk.sh).
+            PostGenerate();
+            Assert.That(Features(LauncherManifest), Is.EqualTo(new[] { "android.hardware.wifi false" }));
+
+            const string required =
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
+                "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n" +
+                "  <uses-feature android:name=\"android.hardware.wifi\"{0} />\n" +
+                "  <uses-feature android:name=\"android.hardware.camera\" />\n" +
+                "  <application android:label=\"@string/app_name\" />\n" +
+                "</manifest>\n";
+            foreach (string said in new[] { "", " android:required=\"true\"", " android:required=\"false\"" })
+            {
+                File.WriteAllText(LauncherManifest, string.Format(required, said));
+                LanManifestSetup.AskFor(LauncherManifest);
+                Assert.That(Features(LauncherManifest), Is.EqualTo(new[] { "android.hardware.wifi false", "android.hardware.camera " }),
+                    "its own is made optional, another one is left alone:" + said);
+            }
         }
 
         [Test]
@@ -170,6 +196,11 @@ namespace WolfArena.EditorTools.Tests
             doc.Load(path);
             return doc;
         }
+
+        /// <summary>The hardware features a manifest declares, in its order, each with what it says of android:required.</summary>
+        static List<string> Features(string path)
+            => Load(path).SelectNodes("/manifest/uses-feature").OfType<XmlElement>()
+                .Select(e => e.GetAttribute("name", AndroidNs) + " " + e.GetAttribute("required", AndroidNs)).ToList();
 
         /// <summary>The permissions a manifest declares (marked false) or marks tools:node="remove" (marked true), in its
         /// order.</summary>

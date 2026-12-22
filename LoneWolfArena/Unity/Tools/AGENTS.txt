@@ -178,7 +178,10 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
     Tools/build_apk.sh --live-test --accounts <id>[,<id>...] <worktree> <out>-LIVETEST.apk
     Tools/build_apk.sh --test-world <file with the address> <worktree> <out>-TESTWORLD.apk
                                      the integrator's build and its checks (signer, package, ABIs,
-                                     alignment, permissions, manifest, every Java package and native
+                                     alignment in the zip and inside the libraries, permissions, no
+                                     hardware a phone must have, the manifest with its backup, transfer
+                                     and network rules (LoneWolfArena/tools/qa, as the Godot build),
+                                     every Java package and native
                                      library named in Licences.txt; never a fast test APK or one
                                      without frame pacing: WA_FAST and WA_NO_PACING are refused);
                                      the APK lands at <out.apk> only when
@@ -527,6 +530,20 @@ RELEASE BUILD (PLAN 2.11, the release fence: the integrator's, for the switch-ov
       a version, a version without keys, a fast, goldens or development build with them: nothing is built.
   The version the game REPORTS to the server stays BuildInfo.Version and VersionCode (1.14.1 and 32: the
   server's update and mixed-client checks know that version) in every build, the release too.
+  THE SMOKE RUN, before every --release build. A release is made as no other APK is (hardened:
+  Scripts/Editor/ReleaseHardening.cs, managed stripping High, IL2CPP Master), and stripping can take away
+  what only reflection reaches. No test on this machine sees such a fault, and the ordinary test APK does not
+  have it: the players would be the first. So, from the commit the release will be built from:
+    a. WA_HARDEN=1 UW_ENV=<env.sh> Tools/build_apk.sh <worktree> <out.apk>: the test app, hardened as a
+       release is ("hardened: ..." in the build's last line), with every check above;
+    b. on a cloud phone, over the test app, the whole game once: first start, sign-in as far as a test build
+       goes, a training match to its results page, PLAY WITHOUT INTERNET (host and join), voice and chat, a
+       text typed with the phone's keyboard, every page of the lobby, settings and wardrobe; then stop it and
+       start it again: level, name, settings and looks are still there;
+    c. the phone's log of that run: no exception, no error of the game;
+    d. only then --release, from the same commit. A fault: a line in Assets/WolfArena/link.xml keeps what
+       stripping took away; then from a. again.
+  Written down with the release: the commit, the phone's Android version, the day, who looked.
   The game's keys go into the release as the Godot build puts them into res://build_keys.gd
   (LoneWolfArena/tools/build_apk.sh), but only into a build slot:
   1. build_apk.sh refuses a project that is not the test app's, a release version that breaks the rules
