@@ -7,6 +7,9 @@
 //    the process and physics times; ProjectSetup turns its player setting on); where it tells nothing (the setting off,
 //    a driver without GPU timers) the busy time is 0, as Godot's where the driver does not tell, and AUTO then never
 //    steps a level up;
+//  - the screen's refresh rate is the phone's own (IPlatform.ScreenRefreshRate: what Godot's screen_get_refresh_rate
+//    gives), asked every REFRESH_EVERY s, not every frame (a call into Java); Unity's own reading only where there is no
+//    phone to ask: Android's frame pacing changes that one (ScreenRate);
 //  - Game.autotest, Game.auto_graphics_pending, Game.settings.graphics, auto_graphics_first_pass() and
 //    finish_auto_graphics() are AutoGraphics' (game.gd's AUTO graphics block), the service AppRoot registers;
 //  - reset() is ResetLevel (Reset is a message name of Unity's own) and _process's body after the clock is Process.
@@ -73,6 +76,7 @@ namespace WolfArena.Game.World
         public const int PROBE_MIN = 20;
         public const int REFINE_MIN = 5;               // frames refine_level() needs to tell anything
         public const int AUTO_MAX = SaveTables.AUTO_MAX;   // AUTO picks LOW..HIGH, never EXTREME (2; the settings' table)
+        public const double REFRESH_EVERY = 2.0;       // s between two questions for the screen's refresh rate (Unity's own)
         /// Arena phases that start a round (Arena.Phase.PREP and FIGHT).
         public static readonly IReadOnlyList<int> ROUND_PHASES = Array.AsReadOnly(new[] { 0, 1 });
 
@@ -100,6 +104,8 @@ namespace WolfArena.Game.World
         double roundT = double.PositiveInfinity;   // s since the round began
         int phase = -1;
         double lastS;                    // Godot's _last_us: the clock at the last frame (0: none yet)
+        double refreshHz;                // the screen's refresh rate as last asked (ScreenRate) ...
+        double refreshT;                 // ... and s until it is asked again
         bool probing;
         double probeWait;
         int probeSkip;
@@ -151,6 +157,7 @@ namespace WolfArena.Game.World
             stepAvg = 0.0;
             blockT = 0.0;
             blockLen = BLOCK;
+            refreshT = 0.0;
             StopProbe();
         }
 
@@ -166,8 +173,27 @@ namespace WolfArena.Game.World
             double now = Time.realtimeSinceStartupAsDouble;
             double frame = lastS > 0.0 ? now - lastS : 0.0;
             lastS = now;
-            Process(frame, view != null ? view.Phase : -1, FrameCap(), Screen.currentResolution.refreshRateRatio.value);
+            Process(frame, view != null ? view.Phase : -1, FrameCap(), RefreshRate(frame));
         }
+
+        /// DisplayServer.screen_get_refresh_rate(): the screen's refresh rate for a frame of `frame` s (Hz; 0 or less, or
+        /// NaN: unknown), asked at the first frame after ResetLevel and then every REFRESH_EVERY s.
+        public double RefreshRate(double frame)
+        {
+            refreshT -= frame;
+            if (refreshT > 0.0)
+                return refreshHz;
+            refreshT = REFRESH_EVERY;
+            double phone = Services.TryGet<IPlatform>(out IPlatform platform) ? platform.ScreenRefreshRate : 0.0;
+            refreshHz = ScreenRate(phone, Screen.currentResolution.refreshRateRatio.value);
+            return refreshHz;
+        }
+
+        /// The screen's refresh rate out of the phone's own reading (1 or less, or NaN: it does not tell) and Unity's. The
+        /// phone's goes first: Android's frame pacing takes Unity's down to the rate the frames are paced to, 30 on a 60 Hz
+        /// phone once its frames run long. A target taken from that calls 30 FPS on time: AUTO then keeps a level too heavy
+        /// for 60, the dynamic resolution never lowers, and the phone stays at 30.
+        public static double ScreenRate(double phoneHz, double unityHz) => phoneHz > 1.0 ? phoneHz : unityHz;
 
         /// Engine.max_fps (0: no cap): Application.targetFrameRate, which Bootstrap and the settings' frame rate set. Unity's
         /// own default (-1) is the platform's rate: no cap on a desktop, 30 FPS on a phone (vSyncCount is 0 at every quality

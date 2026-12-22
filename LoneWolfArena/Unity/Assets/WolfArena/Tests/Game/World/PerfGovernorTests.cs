@@ -2,8 +2,9 @@
 // 19eeff1, every check of it with Godot's words: the frame target, and the dynamic resolution driven with modelled frame
 // times (no viewport) through advance(). Then what the port adds around advance(): attach() (one governor per scene, a
 // level's own scale), the frame as _process takes it (automated runs and the first frame skipped, the round's first
-// second held, the wanted scale written to the 3D view), and AUTO's measurement (_probe_frame: the settle, the window,
-// refine_level's answer handed to finish_auto_graphics).
+// second held, the wanted scale written to the 3D view), the screen's refresh rate (the phone's own, not the rate its
+// frames are paced to), and AUTO's measurement (_probe_frame: the settle, the window, refine_level's answer handed to
+// finish_auto_graphics).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -166,6 +167,52 @@ namespace WolfArena.Game.Tests.World
             Assert.That(g.Scale, Is.EqualTo(0.95).Within(1e-9), "measuring only (the lobby): no dynamic resolution");
         }
 
+        /// The target is the phone's own screen rate (Godot's screen_get_refresh_rate), not Unity's reading, which
+        /// Android's frame pacing takes down to 30 on a 60 Hz phone whose frames run long: 33 ms frames there are far over
+        /// the target, so AUTO goes down until 60 fits. The paced rate would call them on time and keep the heavy level.
+        [Test]
+        public void ThePhonesOwnScreenRateSetsTheTargetNotTheRateItsFramesArePacedTo()
+        {
+            Assert.That(PerfGovernor.ScreenRate(60.0, 30.0), Is.EqualTo(60.0), "a 60 Hz phone, its frames paced to 30");
+            Assert.That(PerfGovernor.ScreenRate(30.0, 60.0), Is.EqualTo(30.0), "a screen that runs at 30 itself");
+            Assert.That(PerfGovernor.ScreenRate(-1.0, 144.0), Is.EqualTo(144.0), "no phone to ask: Unity's reading");
+            Assert.That(PerfGovernor.ScreenRate(double.NaN, 75.0), Is.EqualTo(75.0));
+            Assert.That(PerfGovernor.TargetFps(60, PerfGovernor.ScreenRate(-1.0, 0.0)), Is.EqualTo(60.0), "nobody tells: 60");
+
+            var at30 = new List<float>();
+            for (int i = 0; i < 90; i++)
+                at30.Add(1000f / 30f);
+            double phone = 1000.0 / PerfGovernor.TargetFps(60, PerfGovernor.ScreenRate(60.0, 30.0));
+            Assert.That(PerfGovernor.RefineLevel(2, at30, 12.0, phone), Is.EqualTo(0), "30 FPS at HIGH on a 60 Hz phone: LOW");
+            Assert.That(PerfGovernor.RefineLevel(2, at30, 12.0, 1000.0 / PerfGovernor.TargetFps(60, 30.0)), Is.EqualTo(2),
+                "(what the paced rate made of it: HIGH stays, at 30)");
+        }
+
+        /// ... and it is asked at the first frame of a level and then every REFRESH_EVERY s, not every frame (on a phone it
+        /// is a call into Java, which makes garbage).
+        [Test]
+        public void TheScreensRateIsAskedEveryTwoSecondsAndAgainForANewLevel()
+        {
+            var phone = new ScreenPhone { Hz = 60f };
+            Services.Register<IPlatform>(phone);
+            PerfGovernor g = NewGovernor();
+            g.ResetLevel(1.0);
+            Assert.That(g.RefreshRate(0.0), Is.EqualTo(60.0), "the first frame asks");
+            phone.Hz = 90f;
+            for (int i = 0; i < 19; i++)
+                Assert.That(g.RefreshRate(0.1), Is.EqualTo(60.0));
+            Assert.That(phone.Asked, Is.EqualTo(1), "nothing asked for 1.9 s");
+            Assert.That(g.RefreshRate(0.2), Is.EqualTo(90.0), "2 s on: asked again");
+            Assert.That(phone.Asked, Is.EqualTo(2));
+            phone.Hz = 48f;
+            g.ResetLevel(1.0);
+            Assert.That(g.RefreshRate(0.01), Is.EqualTo(48.0), "a new level asks at once");
+
+            Services.Reset();
+            g.ResetLevel(1.0);
+            Assert.That(g.RefreshRate(0.01), Is.EqualTo(Screen.currentResolution.refreshRateRatio.value), "no phone: Unity's reading");
+        }
+
         /// _probe_frame (AUTO graphics): a settle of PROBE_SETTLE s and PROBE_SETTLE_FRAMES frames, then PROBE_TIME s of
         /// frames (PROBE_MIN at least) and refine_level's answer for them hands to finish_auto_graphics; the dynamic
         /// resolution holds meanwhile. A second, lowered measurement may only go down.
@@ -258,6 +305,38 @@ namespace WolfArena.Game.Tests.World
             var go = new GameObject("PerfGovernorTests");
             made.Add(go);
             return go.AddComponent<PerfGovernor>();
+        }
+
+        /// A phone whose screen runs at Hz.
+        sealed class ScreenPhone : IPlatform
+        {
+            public float Hz;
+            public int Asked;
+
+            public float ScreenRefreshRate
+            {
+                get
+                {
+                    Asked++;
+                    return Hz;
+                }
+            }
+
+            public string OsName => "Android";
+            public string UniqueId => "";
+            public string Model => "";
+            public bool HasFeature(string tag) => false;
+            public void Vibrate(int ms) { }
+            public int VirtualKeyboardHeight => 0;
+            public string ClipboardGet() => "";
+            public void ClipboardSet(string text) { }
+            public void OpenUrl(string url) { }
+            public float[] SafeAreaInsets => new float[4];
+            public bool MicGranted => false;
+            public void RequestMic(Action<bool> done) => done?.Invoke(false);
+            public string SigningCheck(IList<byte[]> acceptedCertSha256) => "ok";
+            public string ArchitectureName => "arm64";
+            public bool PerAppIds() => false;
         }
 
         sealed class Run
