@@ -415,6 +415,46 @@ namespace WolfArena.App
             return Cleared() ? 0 : AndroidJNI.GetIntField(frame, frameBottom);
         }
 
+        const string GAME_VIEW = "Lcom/google/androidgamesdk/GameActivity$InputEnabledSurfaceView;";
+        const string GAME_INPUT = "Lcom/google/androidgamesdk/gametextinput/InputConnection;";
+
+        /// GameActivity.mSurfaceView.mInputConnection.getSoftKeyboardActive(), asked when a keyboard closed.
+        public bool? KeyboardWanted()
+        {
+            AndroidJavaObject activity = AndroidApplication.currentActivity;    // Unity's own: never disposed here
+            if (activity == null)
+                return null;
+            IntPtr view = FieldOf(activity.GetRawObject(), "mSurfaceView", GAME_VIEW);
+            IntPtr input = view != IntPtr.Zero ? FieldOf(view, "mInputConnection", GAME_INPUT) : IntPtr.Zero;
+            bool? wanted = null;
+            if (input != IntPtr.Zero)
+            {
+                IntPtr type = AndroidJNI.GetObjectClass(input);
+                IntPtr active = AndroidJNI.GetMethodID(type, "getSoftKeyboardActive", "()Z");
+                if (!Cleared() && active != IntPtr.Zero)
+                {
+                    bool answer = AndroidJNI.CallBooleanMethod(input, active, noArgs);
+                    if (!Cleared())
+                        wanted = answer;
+                }
+                AndroidJNI.DeleteLocalRef(type);
+                AndroidJNI.DeleteLocalRef(input);
+            }
+            if (view != IntPtr.Zero)
+                AndroidJNI.DeleteLocalRef(view);
+            return wanted;
+        }
+
+        /// An object field of a Java object (a local reference), zero when it has none of that name and type.
+        static IntPtr FieldOf(IntPtr of, string name, string type)
+        {
+            IntPtr c = AndroidJNI.GetObjectClass(of);
+            IntPtr id = AndroidJNI.GetFieldID(c, name, type);
+            bool ok = !Cleared() && id != IntPtr.Zero;
+            AndroidJNI.DeleteLocalRef(c);
+            return ok ? AndroidJNI.GetObjectField(of, id) : IntPtr.Zero;
+        }
+
         /// The activity's decor view and the ids of what is asked of it, found at the first ask (and again when the
         /// activity got another window).
         bool HasWindow()
@@ -562,6 +602,7 @@ namespace WolfArena.App
         public int WindowHeight() => throw NoAndroid();
         public int KeyboardInset() => throw NoAndroid();
         public int VisibleFrameBottom() => throw NoAndroid();
+        public bool? KeyboardWanted() => throw NoAndroid();
 #endif
     }
 }

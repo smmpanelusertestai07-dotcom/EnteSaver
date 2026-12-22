@@ -89,6 +89,11 @@ namespace WolfArena.App
         /// Before Android 11: where the visible part of the window ends (getWindowVisibleDisplayFrame's bottom, in pixels
         /// from the top of the screen): the keyboard's top edge while it is up, a bar's where one is shown.
         int VisibleFrameBottom();
+        /// Whether the activity's text input still wants its keyboard (GameActivity's: the games-activity library's
+        /// InputConnection.getSoftKeyboardActive()): its done key takes that back before the keyboard goes, the phone's back
+        /// hides the keyboard alone. Null: not known (another activity, or a build that gave the library's fields other
+        /// names: R8 needs a keep rule for GameActivity.mSurfaceView and its view's mInputConnection).
+        bool? KeyboardWanted();
 
         // ---------------------------------------------------------------- Unity and the desktop
         /// Linux: /etc/machine-id's first line that is not empty after strip_edges(), "" when it cannot be read.
@@ -111,7 +116,7 @@ namespace WolfArena.App
         void ShareText(string text, string title);
     }
 
-    public sealed class Platform : IPlatform, IShareSheet, IScreenRateNow
+    public sealed class Platform : IPlatform, IShareSheet, IScreenRateNow, IKeyboardDoneKey
     {
         /// net_voice.gd MIC_PERMISSION.
         public const string MIC_PERMISSION = "android.permission.RECORD_AUDIO";
@@ -435,6 +440,25 @@ namespace WolfArena.App
                 catch (Exception)
                 {
                     return 0;
+                }
+            }
+        }
+
+        /// Not Godot's (IKeyboardDoneKey). With GameActivity, this app's Android entry, TouchScreenKeyboard.status is Done
+        /// whatever closed the keyboard (its glue only tells that it is no longer to be seen), so its text input is asked.
+        public bool KeyboardDoneKey
+        {
+            get
+            {
+                if (!OnAndroid)
+                    return true;
+                try
+                {
+                    return os.KeyboardWanted() == false;    // (not known: nothing is submitted for the player)
+                }
+                catch (Exception)
+                {
+                    return false;
                 }
             }
         }

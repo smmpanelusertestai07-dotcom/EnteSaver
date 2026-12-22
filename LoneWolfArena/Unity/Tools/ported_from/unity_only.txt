@@ -590,3 +590,10 @@ DIFFERENT FROM GODOT (keyboard_lift.gd keyboard_height: DisplayServer.virtual_ke
   that is gone after SEND, a code's digits) goes to it as well, it gets the field's max_length, and it closes when the
   field leaves its page, as Godot's does (LineEdit's focus exit). Tests: Tests/App/PlatformTests.cs (KeyboardHeight...),
   Tests/UI/KeyboardLiftPhoneTests.cs.
+DIFFERENT FROM GODOT (line_edit.cpp gui_input, the ENTER of the phone's keyboard): a chat keeps its keyboard after the done key
+  Godot's Android code sends the engine an ENTER for the keyboard's done key: LineEdit.text_submitted, and the keyboard is
+  put away after it for every field. Unity's keyboard only closes, with the status Done for the done key and for the
+  phone's back alike, so KeyboardLift asks what closed it (IKeyboardDoneKey, Scripts/Core/Services/Services.cs: on Android
+  the text input's own flag, which its done key takes back and the phone's back does not) and submits for the done key
+  alone, once. A field with the meta "kb_keep" (a chat) then opens its keyboard again: the next line is typed at once, as
+  after the bar's SEND. Tests: Tests/App/PlatformTests.cs (WhatClosedTheKeyboard), Tests/UI/KeyboardLiftPhoneTests.cs.

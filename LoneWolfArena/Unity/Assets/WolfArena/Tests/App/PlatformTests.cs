@@ -335,6 +335,17 @@ namespace WolfArena.App.Tests
             Assert.That(KeyboardOf(new FakeOs { Facts = LinuxEditor(), InsetPx = 500 }), Is.Zero, "Godot's desktops have no on-screen keyboard");
         }
 
+        /// The keyboard's done key takes back that the text input wants a keyboard; the phone's back does not.
+        [Test]
+        public void WhatClosedTheKeyboard()
+        {
+            Assert.That(new Platform(new FakeOs { Wanted = false }, null).KeyboardDoneKey, Is.True, "the done key");
+            Assert.That(new Platform(new FakeOs { Wanted = true }, null).KeyboardDoneKey, Is.False, "the phone's back, or its own hide key");
+            Assert.That(new Platform(new FakeOs { Wanted = null }, null).KeyboardDoneKey, Is.False, "not known: nothing is submitted");
+            Assert.That(new Platform(new FakeOs { Throws = true }, null).KeyboardDoneKey, Is.False, "nor when a call fails");
+            Assert.That(new Platform(new FakeOs { Facts = LinuxEditor(), Wanted = true }, null).KeyboardDoneKey, Is.True, "no keyboard on the screen at all");
+        }
+
         /// Before Android 11 it is the part of the window that is not to be seen, where that is no navigation bar.
         [TestCase(25)]
         [TestCase(29)]
@@ -623,6 +634,7 @@ namespace WolfArena.App.Tests
             public int WindowPx = 1080;          // the window's height, what its keyboard covers, where its visible part ends
             public int InsetPx;
             public int VisiblePx = 1080;
+            public bool? Wanted = true;          // the text input still wants its keyboard
             public Rect Safe = new Rect(0, 0, 2400, 1080);
             public int Width = 2400;
             public int Height = 1080;
@@ -732,6 +744,7 @@ namespace WolfArena.App.Tests
                 return VisiblePx;
             }
 
+            public bool? KeyboardWanted() { Java(); return Wanted; }
             public Rect SafeArea => Safe;
             public int ScreenWidth => Width;
             public int ScreenHeight => Height;

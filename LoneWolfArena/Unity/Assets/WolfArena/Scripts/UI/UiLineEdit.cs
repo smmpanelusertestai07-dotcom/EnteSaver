@@ -19,6 +19,10 @@ namespace WolfArena.UI
         /// <summary>How many characters it takes (0: any number).</summary>
         int Limit { set; }
 
+        /// <summary>Visible while it is open; once it is closed Done, Canceled or LostFocus. (Done is not the done key alone:
+        /// IKeyboardDoneKey.)</summary>
+        TouchScreenKeyboard.Status Status { get; }
+
         /// <summary>DisplayServer.virtual_keyboard_hide().</summary>
         void Close();
     }
@@ -225,10 +229,24 @@ namespace WolfArena.UI
                 }
             }
 
+            public TouchScreenKeyboard.Status Status => Keyboard.status;
+
             public void Close()
             {
                 if (Keyboard.active) Keyboard.active = false;
             }
+        }
+
+        /// <summary>What `keys` holds, taken now, as typed (text_changed): the field looks at its keyboard ten times a
+        /// second, and a letter typed just before ENTER would be missing.</summary>
+        public void TakeTyped(IPhoneKeys keys)
+        {
+            string typed = keys?.Text;
+            if (typed == null) return;
+            typed = Cut(typed);
+            if (string.Equals(typed, Text, StringComparison.Ordinal)) return;
+            SetValueWithoutNotify(typed);
+            EmitTextChanged();
         }
 
         /// <summary>text_changed.emit(text): what an edit by the player raises, for code that changes the text as the
