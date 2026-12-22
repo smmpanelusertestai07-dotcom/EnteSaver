@@ -850,6 +850,97 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(Held(MatchButtons.Assist), Is.False, "YOUR STATE +71 bit 1");
         }
 
+        // the crosshair's height over the enemy's chest, degrees: the aim with the room's recoil on it, seen from the camera
+        double OverTheChest()
+        {
+            Vector3 d = (foe.ChestPosition - eye.transform.position).normalized;
+            return (session.Wish.Pitch - System.Math.Asin(d.y)) / Deg + controls.Me.RecoilPitchDeg;
+        }
+
+        // YOUR STATE with the room's recoil at `pitch` degrees, a frame on
+        void Kicked(double pitch)
+        {
+            MatchSelf me = Up();
+            me.RecoilPitchDeg = pitch;
+            me.SinceShotS = 0.05;
+            controls.StateOverride = me;
+            Recoiled(pitch);
+            controls.Step(Frame);
+            Recoiled(pitch);
+        }
+
+        void Recoiled(double pitch)
+        {
+            session.Wish.Pitch += pitch * Deg;
+            Turn();
+            session.Wish.Pitch -= pitch * Deg;
+        }
+
+        /// Firing on a target the hold takes the room's recoil out of the aim as player.gd's _apply_recoil does the gun's climb
+        /// (all but RECOIL_SHOW, never over the climb's top): the crosshair stays on the body, where the room shoots; between
+        /// two shots the aim does not rise (the room's flick rule would take it for the thumb); after the burst it comes back
+        /// to the hold with the recoil and does not sink under it.
+        [Test]
+        public void TheHoldOnATargetTakesTheRoomsRecoilOutOfTheAimAndGivesItBack()
+        {
+            AssistMatch(15f);
+            AimAt(foe.ChestPosition);
+            controls.Step(Frame);
+            controls.SetFiring(true);
+            for (int i = 0; i < 12; i++)
+                Kicked(0.0);
+            Assert.That(presses.Count, Is.EqualTo(1), "the first shot left");
+            Assert.That(OverTheChest(), Is.EqualTo(0.0).Within(0.01), "held on the chest");
+            double neck = (System.Math.Asin((foe.HeadPosition - Vector3.up * 0.13f - eye.transform.position).normalized.y)
+                - System.Math.Asin((foe.ChestPosition - eye.transform.position).normalized.y)) / Deg;
+
+            // a burst's recoil growing shot by shot: at each the crosshair is still on the body
+            double highest = 0.0;
+            for (int shot = 1; shot <= 10; shot++)
+            {
+                double recoil = 0.22 * shot;
+                for (int i = 0; i < 6; i++)
+                {
+                    double pitch = session.Wish.Pitch;
+                    Kicked(recoil);
+                    highest = System.Math.Max(highest, OverTheChest());
+                    if (i > 0)
+                        Assert.That(session.Wish.Pitch, Is.LessThanOrEqualTo(pitch + 1e-5), "shot " + shot + ": the aim rises between two shots");
+                }
+                Assert.That(OverTheChest(), Is.LessThanOrEqualTo(0.6 * recoil + 0.02), "at most RECOIL_SHOW of it shows");
+                Assert.That(controls.CrosshairOnTarget, Is.True, "shot " + shot);
+            }
+            TestContext.WriteLine("2.2 degrees of recoil, the crosshair at most " + highest + " over the chest; the head band " + neck + " over it");
+            Assert.That(highest, Is.InRange(0.1, 0.8 * neck + 0.05), "it climbs, and not over the climb's top");
+
+            controls.SetFiring(false);
+            double lowest = 0.0, last = 0.0;
+            for (double recoil = 2.2; recoil > 1e-4; recoil *= System.Math.Exp(-9.0 / 60.0))
+            {
+                Kicked(recoil);
+                lowest = System.Math.Min(lowest, OverTheChest());
+                last = OverTheChest();
+            }
+            Assert.That(lowest, Is.GreaterThan(-0.1), "it settles onto the hold and not under it");
+            Assert.That(last, Is.EqualTo(0.0).Within(0.1));
+        }
+
+        /// With no target the room's climb shows whole, and nothing is taken out of the aim.
+        [Test]
+        public void WithNoTargetTheAimIsLeftToTheThumbUnderTheRoomsRecoil()
+        {
+            AssistMatch(15f);
+            foe.Up = false;
+            AimAt(foe.ChestPosition);
+            double pitch = session.Wish.Pitch;
+            controls.Step(Frame);
+            controls.SetFiring(true);
+            foreach (double recoil in new[] { 0.5, 1.0, 1.5, 1.2, 0.6, 0.0 })
+                Kicked(recoil);
+            Assert.That(session.Wish.Pitch, Is.EqualTo(pitch));
+            Assert.That(controls.ClimbShown, Is.EqualTo(0.0));
+        }
+
         /// A shown fighter for the assist: its feet, the head and chest at a standing fighter's heights.
         sealed class Body : IFighterView, IHudFighterView
         {

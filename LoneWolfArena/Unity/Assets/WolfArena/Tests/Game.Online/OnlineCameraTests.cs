@@ -225,17 +225,171 @@ namespace WolfArena.Game.Online.Tests
             AtRest(cam, own, 1.12, 0.7, -0.2);
         }
 
+        // The room's recoil on the view: YOUR STATE's word for it, smoothed, on top of the aim; the shake of the own shots and
+        // of a blast, drawn only and gone in a moment.
+        [UnityTest]
+        public IEnumerator TheRoomsRecoilTurnsTheViewAndAShotAndABlastShakeIt()
+        {
+            double now = 0;
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true };
+            var session = scene.AddComponent<MatchSession>();
+            session.Clock = () => now;
+            session.AllowLocalWs = true;
+            session.Predict = false;
+            var controls = scene.AddComponent<MatchControls>();
+            controls.Session = session;
+            controls.ViewCamera = eye.ViewCamera;
+            eye.Session = session;
+            eye.Controls = controls;
+            Assert.That(controls.Eye, Is.SameAs(eye));
+            Assert.That(eye.AimLine(out _, out _), Is.False, "no view yet");
+            Transform cam = eye.ViewCamera.transform;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            session.Ready(true);
+            for (int i = 0; i < 90; i++)
+            {
+                now += 1000.0 / 60;
+                room.Pump(now);
+                yield return null;
+            }
+            session.Wish.Yaw = -Math.PI / 2;
+            session.Wish.Pitch = 0.1;
+            MatchOwnFighter own = session.Client.Own;
+            eye.Step(Frame);
+            AtRest(cam, own, 1.60, -Math.PI / 2, 0.1);
+
+            MatchSelf kicked = own.Me;
+            kicked.RecoilPitchDeg = 2.5;
+            kicked.RecoilYawDeg = -0.4;
+            own.OnSnapshot(in kicked, now);
+            eye.Step(Frame);
+            AtRest(cam, own, 1.60, -Math.PI / 2, 0.1);
+            own.Advance(now + MatchOwnFighter.RecoilSmoothMs / 2);
+            eye.Step(Frame);
+            AtRest(cam, own, 1.60, -Math.PI / 2 - 0.2 * Deg, 0.1 + 1.25 * Deg);
+            own.Advance(now + MatchOwnFighter.RecoilSmoothMs);
+            // the assist's line of this moment is the one the frame then draws
+            Assert.That(eye.AimLine(out Vector3 from, out Vector3 along), Is.True);
+            eye.Step(Frame);
+            AtRest(cam, own, 1.60, -Math.PI / 2 - 0.4 * Deg, 0.1 + 2.5 * Deg);
+            Assert.That(Vector3.Angle(along, cam.forward), Is.LessThan(0.01f));
+            Assert.That(Vector3.Cross(from - cam.position, along).magnitude, Is.LessThan(0.001f));
+            Assert.That(session.Wish.Pitch, Is.EqualTo(0.1), "the aim is sent as it was");
+
+            // the shotgun's shot, the rifle's, and no more than 0.7 of them; a blast 5 m away, one 30 m away
+            Assert.That(eye.Shake, Is.EqualTo(0));
+            controls.OwnShot(MatchProtocol.WeaponIds.IndexOf("sg"), 1.0);
+            Assert.That(eye.Shake, Is.EqualTo(0.35).Within(1e-9));
+            controls.OwnShot(MatchProtocol.WeaponIds.IndexOf("ar"), 1.1);
+            Assert.That(eye.Shake, Is.EqualTo(0.45).Within(1e-9));
+            for (int i = 0; i < 4; i++)
+                controls.OwnShot(MatchProtocol.WeaponIds.IndexOf("ar"), 1.2);
+            Assert.That(eye.Shake, Is.EqualTo(0.7).Within(1e-9));
+            var boom = new MatchBoom { X = own.X + 30, Y = own.Y, Z = own.Z };
+            eye.TellBoom(in boom);
+            Assert.That(eye.Shake, Is.EqualTo(0.7).Within(1e-9), "too far");
+            boom.X = own.X + 5;
+            eye.TellBoom(in boom);
+            Assert.That(eye.Shake, Is.EqualTo(1.5).Within(1e-9), "0.8 more, 1.5 at most");
+            double pitch = session.Wish.Pitch;          // (the shots' own share of the kick is in the aim)
+            float most = 0f;
+            for (int i = 0; i < 30; i++)
+            {
+                eye.Step(Frame);
+                most = Mathf.Max(most, Vector3.Angle(cam.forward, Forward(-Math.PI / 2 - 0.4 * Deg, pitch + 2.5 * Deg)));
+            }
+            Assert.That(most, Is.InRange(0.02f, 0.64f), "up to 0.3 of it each way");
+            for (int i = 0; i < 10; i++)
+                eye.Step(Frame);
+            Assert.That(eye.Shake, Is.EqualTo(0), "gone 0.6 s later");
+            AtRest(cam, own, 1.60, -Math.PI / 2 - 0.4 * Deg, pitch + 2.5 * Deg);
+        }
+
+        // A running fighter on a screen of 120 Hz: the view and the place the own model is drawn at move in every frame, by
+        // the time that passed (MatchOwnFighterBetweenTicksTests has the rules; here the game's own components and order).
+        [UnityTest]
+        public IEnumerator TheViewMovesInEveryFrameBetweenTwoInputTicks()
+        {
+            double now = 0;
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true };
+            var session = scene.AddComponent<MatchSession>();
+            session.Clock = () => now;
+            session.AllowLocalWs = true;
+            eye.Session = session;
+            eye.enabled = true;
+            Transform cam = eye.ViewCamera.transform;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            session.Ready(true);
+            int still = 0, moved = 0, whole = 0;
+            var drawn = scene.AddComponent<AfterTheView>();
+            drawn.Session = session;
+            double truth = double.NaN;
+            Vector3 at = Vector3.zero;
+            for (int i = 0; i < 480; i++)
+            {
+                now += 1000.0 / 120;
+                room.Pump(now);
+                session.Wish.MoveY = room.Phase == MatchPhase.Fight ? 1 : 0;
+                session.Wish.Yaw = -Math.PI / 2;    // (out of the spawn room into the map, its barrier down)
+                yield return null;
+                MatchOwnFighter own = session.Client.Own;
+                if (!own.Predicted || own.Vx < 0.5)
+                {
+                    at = Vector3.zero;
+                    truth = double.NaN;
+                    continue;
+                }
+                if (at != Vector3.zero)
+                {
+                    if (Vector3.Distance(cam.position, at) < 0.001f) still++;
+                    else moved++;
+                    if (own.TruthX == truth) whole++;
+                }
+                at = cam.position;
+                truth = own.TruthX;
+            }
+            TestContext.WriteLine(moved + " frames moved, " + still + " stood still; no new input tick in " + whole);
+            Assert.That(moved, Is.GreaterThan(20));
+            Assert.That(whole, Is.GreaterThan(moved / 3), "every other frame of a 120 Hz screen has no input tick");
+            Assert.That(still, Is.LessThanOrEqualTo(1));
+            Assert.That(drawn.Differs, Is.EqualTo(0), "the model's place is the view's");
+        }
+
+        // whoever draws the own fighter (OnlineFighters' order) reads the place the view then stands at
+        [DefaultExecutionOrder(20)]
+        sealed class AfterTheView : MonoBehaviour
+        {
+            public MatchSession Session;
+            public int Differs;
+            double x;
+
+            void Update()
+            {
+                if (Session.Client != null) x = Session.Client.Own.X;
+            }
+
+            void LateUpdate()
+            {
+                if (Session.Client != null && Session.Client.Own.X != x) Differs++;
+            }
+        }
+
         // the hip's view at rest: over the fighter's feet, `eyes` up, 0.55 to the right, 0.2 up and 3.25 back
         static void AtRest(Transform cam, MatchOwnFighter own, double eyes, double yaw, double pitch)
         {
-            double sy = Math.Sin(yaw), cy = Math.Cos(yaw), sp = Math.Sin(pitch), cp = Math.Cos(pitch);
-            var forward = new Vector3((float)(-sy * cp), (float)sp, (float)(cy * cp));
-            var right = new Vector3((float)cy, 0f, (float)sy);
+            Vector3 forward = Forward(yaw, pitch);
+            var right = new Vector3((float)Math.Cos(yaw), 0f, (float)Math.Sin(yaw));
             Vector3 up = Vector3.Cross(forward, right);
             Vector3 want = new Vector3((float)own.X, (float)(own.Y + eyes + 0.02), -(float)own.Z) + right * 0.55f + up * 0.2f - forward * 3.25f;
             Assert.That(Vector3.Distance(cam.position, want), Is.LessThan(0.002f), cam.position.ToString("F4") + ", not " + want.ToString("F4"));
             Assert.That(Vector3.Angle(cam.forward, forward), Is.LessThan(0.02f));
         }
+
+        // the aim's forward (Godot's radians), Unity space
+        static Vector3 Forward(double yaw, double pitch) =>
+            new Vector3((float)(-Math.Sin(yaw) * Math.Cos(pitch)), (float)Math.Sin(pitch), (float)(Math.Cos(yaw) * Math.Cos(pitch)));
 
         [Test]
         public void AFrameAllocatesNothing()

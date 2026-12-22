@@ -34,6 +34,7 @@ using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Motion;
 using WolfArena.Net.Protocol.Match;
+using AimAssist = WolfArena.Core.Rules.Combat.AimAssist;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
 
 namespace WolfArena.Game.Online
@@ -74,6 +75,9 @@ namespace WolfArena.Game.Online
         public OnlineArenaView Arena;
         /// The camera the player looks through (IPlayerControls.Camera; the look's zoom, the arc, CanSee).
         public Camera ViewCamera;
+        /// The online view (OnlineCamera sets it on its Controls; null: the camera as it stands): the crosshair's line of this
+        /// moment for the assist, and the shake of the own shots.
+        public OnlineCamera Eye;
         /// The pause menu is open: the controls take nothing (hud.release_all let go of everything first).
         public bool Deaf;
         /// YOUR STATE as a test gives it (null: the room's).
@@ -312,8 +316,12 @@ namespace WolfArena.Game.Online
 
         // ------------------------------------------------------------------ the room's shots and hits (OnlineArenaView)
 
+        // player.gd _apply_recoil: the shots' shake adds up to this
+        const double SHOT_SHAKE_MOST = 0.7;
+
         /// The room told a shot of the player's own (SHOT, Mine) with weapon index `weapon`: the time of it (the HUD's noise
-        /// cue), player.gd _apply_recoil's share of the kick kept in the aim (not while the assist holds a target), the
+        /// cue), player.gd _apply_recoil's share of the kick kept in the aim (not while the assist holds a target; the
+        /// climb is the room's: OnlineCamera shows it), its shake and a shotgun's or a sniper's buzz, the
         /// flick it spends when it was asked as a drag headshot, and the bolt action's scope down.
         public void OwnShot(int weapon, double nowS)
         {
@@ -336,6 +344,10 @@ namespace WolfArena.Game.Online
             if (!AssistEngaged())               // (the assist holding a target keeps it in the hold instead)
                 Session.Wish.Pitch = GMath.Clampf(Session.Wish.Pitch + kick * OnlineGuns.RECOIL_KEEP * Deg,
                     PlayerCamera.PITCH_MIN * Deg, PlayerCamera.PITCH_MAX * Deg);
+            if (Eye != null)
+                Eye.AddShake(d.Pellets > 1 ? 0.35 : 0.1, SHOT_SHAKE_MOST);
+            if (d.Pellets > 1 || d.Class == "SNIPER")
+                Player.Vibrate(25, "shooting");
             ShotSpends();                       // a shot asked as a drag headshot spends the flick
             if (d.Scope == "sniper" && ads && !scopeHold && !adsUntilTap)
                 ads = false;            // bolt action: the scope drops after each shot
@@ -889,7 +901,7 @@ namespace WolfArena.Game.Online
         public bool CrosshairOnTarget => onTarget;
 
         /// current_spread(): the sight's or the hip's, the run's share of the move's, the air's, the stance's, the
-        /// bloom (the room's), and half for a first bullet after a pause.
+        /// bloom (the room's), on the target a quarter of it and a narrower cone, and half for a first bullet after a pause.
         public float CurrentSpread()
         {
             OnlineGun d = Gun;
@@ -904,6 +916,8 @@ namespace WolfArena.Game.Online
             else if (me.Stance == MatchStance.Prone)
                 s *= 0.6;
             s += me.BloomDeg;
+            if (onTarget && RoomAssist)     // (the room's red crosshair: combat.js currentSpread)
+                s = (s - me.BloomDeg * 0.75) * GMath.Lerp(1.0, AimAssist.ON_TARGET_SPREAD, AssistStrength());
             if (d.Pellets == 1 && (double.IsNaN(me.SinceShotS) || me.SinceShotS > 0.35))
                 s *= 0.5;
             return (float)s;
