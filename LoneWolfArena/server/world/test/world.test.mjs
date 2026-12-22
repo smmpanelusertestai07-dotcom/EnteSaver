@@ -5,11 +5,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { FEATURES } from '../../src/settings.js';
-import { NEW_ACCOUNTS, NO_MONEY, SERVER, bindingsOf, clean, configOf, cronDue, keysOf, modulesOf, originOf, startWorld, wranglerOf } from '../world.mjs';
+import { NEW_ACCOUNTS, NO_MONEY, SERVER, authoritiesFor, bindingsOf, clean, configOf, cronDue, keysOf, modulesOf, originOf, startWorld, wranglerOf } from '../world.mjs';
 
 const folder = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'wa-world-'));
@@ -101,6 +102,19 @@ test('the keys are random, made once, for this user only, and in the form the ma
   assert.notEqual(other.MATCH_TICKET_KEY, one.MATCH_TICKET_KEY);
   writeFileSync(join(config.keys, 'match.env'), 'MATCH_TICKET_KEY=short\n');
   assert.throws(() => keysOf(config), (e) => /does not read/.test(e.message) && !e.message.includes('short'));
+});
+
+test('a system without certificate authorities gets Node\'s own list, any other keeps its own', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wa-world-ca-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const bare = {};
+  authoritiesFor(dir, bare, () => false);
+  assert.ok(readFileSync(bare.SSL_CERT_FILE, 'utf8').match(/BEGIN CERTIFICATE/g).length > 50);
+  for (const env of [{}, { SSL_CERT_FILE: 'x' }, { SSL_CERT_DIR: 'y' }]) {
+    const before = { ...env };
+    authoritiesFor(dir, env, () => !env.SSL_CERT_FILE && !env.SSL_CERT_DIR);
+    assert.deepEqual(env, before);
+  }
 });
 
 test('everything about money is off, whatever features the server has', () => {
@@ -206,4 +220,31 @@ test('the two Workers run in workerd with the real migrations; accounts, keys an
   assert.ok(lines.some((l) => /^ready: money off, database of .* \(\d+ migrations, 0 new\), 25 accounts, 0 matches$/.test(l)), lines.join('\n'));
   const secrets = Object.values(keys);
   assert.ok(!lines.some((l) => secrets.some((s) => l.includes(s))), 'no key in the log');
+});
+
+test('asked without a pause from its very first moment, wa-api never says that money is on', { timeout: 60000 }, async (t) => {
+  const dir = folder(t);
+  const port = await new Promise((ok) => {
+    const s = createServer().listen(0, '127.0.0.1', () => {
+      const at = s.address().port;
+      s.close(() => ok(at));
+    });
+  });
+  const config = configOf({ ORIGIN: 'https://world.example', DATA: join(dir, 'data'), KEYS: join(dir, 'keys'), API_PORT: String(port), RELAY_PORT: '0', STATUS_PORT: '0' });
+  const heard = [];
+  let done = false;
+  const listener = (async () => {
+    while (!done) {
+      const r = await fetch(`http://127.0.0.1:${port}/v1/status`).then((x) => x.json(), () => null);
+      if (r) heard.push(r);
+      else await new Promise((ok) => setTimeout(ok, 1));
+    }
+  })();
+  const world = await startWorld(config, { log: () => {}, onDead: () => assert.fail('it gave up') }).finally(() => {
+    done = true;
+  });
+  t.after(() => world.stop());
+  await listener;
+  assert.ok(heard.length > 0);
+  for (const r of heard) assert.deepEqual([r.ok, r.cfg?.features], [true, NO_MONEY]);
 });

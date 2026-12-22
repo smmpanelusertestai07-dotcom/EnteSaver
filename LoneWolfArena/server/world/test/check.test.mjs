@@ -94,7 +94,7 @@ test('a whole world on this machine: two accounts, the relay, a match played and
   assert.equal((await world.counts()).matches, 4);
 
   // a front that lets the API through without the gate, says what it is, or answers with words
-  for (const [faults, name] of [[{ open: true }, /every wrong way in/], [{ server: true }, /nothing says what answers/], [{ body: true }, /every wrong way in/]]) {
+  for (const [faults, name] of [[{ open: true }, /every wrong way in/], [{ server: true }, /no answer says what gave it/], [{ body: true }, /every wrong way in/]]) {
     const wrong = await standIn({ gate: GATE, faults });
     Object.assign(wrong.to, front.to);
     const bad = await check(addressOf(wrong.url), { say: () => {}, seconds: 1 });

@@ -21,9 +21,10 @@
 //
 // Settings (the environment): configOf. Started by main.mjs.
 import { randomBytes } from 'node:crypto';
-import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
+import { rootCertificates } from 'node:tls';
 import { fileURLToPath } from 'node:url';
 import { FEATURES } from '../src/settings.js';
 
@@ -204,6 +205,16 @@ export function keysOf(config) {
   return { MATCH_TICKET_KEY: m[1], MATCH_SERVER_KEY_NODE: m[2], IP_KEY: ip };
 }
 
+/**
+ * workerd does not start on a system without a list of certificate authorities (the small Node image
+ * of compose.yaml has none), though nothing here is called over TLS: there it gets Node's own list.
+ */
+export function authoritiesFor(data, env = process.env, has = existsSync) {
+  if (env.SSL_CERT_FILE || env.SSL_CERT_DIR || has('/etc/ssl/certs')) return;
+  env.SSL_CERT_FILE = join(data, 'authorities.crt');
+  writeFileSync(env.SSL_CERT_FILE, `${rootCertificates.join('\n')}\n`);
+}
+
 /** The migrations that are not in yet, in order, each whole or not at all (wrangler's own table keeps the list). */
 export async function migrate(db, dir = join(SERVER, 'migrations')) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE,
@@ -247,6 +258,7 @@ export async function startWorld(config, { log = say, onDead = () => process.exi
   const { Log, LogLevel, Miniflare, Response, convertV4MiniflareOptions, fetch: call } = await import('miniflare');
   const { stripVTControlCharacters } = await import('node:util');
   const keys = keysOf(config);
+  authoritiesFor(config.data);
   const api = wranglerOf(join(server, 'wrangler.toml'));
   const relay = wranglerOf(join(server, 'relay', 'wrangler.toml'));
   let refused = 0;
@@ -278,7 +290,7 @@ export async function startWorld(config, { log = say, onDead = () => process.exi
       log(stripVTControlCharacters(message));
     }
   }
-  const mf = new Miniflare(convertV4MiniflareOptions({
+  const common = {
     cf: false,
     host: '127.0.0.1',                             // (Miniflare's own socket; the Workers' are the direct ones)
     port: 0,
@@ -288,6 +300,20 @@ export async function startWorld(config, { log = say, onDead = () => process.exi
       if (level !== 'debug') log(message);
     },
     resourcePersistencePath: join(config.data, 'state'),
+  };
+  // the database first, by a runtime of its own without any of the Workers: they never answer on a
+  // database that is not whole, or before the money is off (wa-api keeps what it read for a while)
+  let done = null;
+  const maker = new Miniflare(convertV4MiniflareOptions({ ...common, modules: true, script: 'export default {}', d1Databases: { DB: 'world' } }));
+  try {
+    const db = await maker.getD1Database('DB');
+    done = await migrate(db, join(server, 'migrations'));
+    await moneyOff(db, Date.now());
+  } finally {
+    await maker.dispose();
+  }
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    ...common,
     workers: [
       worker(api, config.apiPort, { bindings: bindingsOf(config, keys, api.vars), outboundService: matchmaker }),
       worker(relay, config.relayPort, {
@@ -305,8 +331,6 @@ export async function startWorld(config, { log = say, onDead = () => process.exi
     await mf.ready;
     const base = (await mf.unsafeGetDirectURL(api.name)).origin;
     const relayBase = (await mf.unsafeGetDirectURL(relay.name)).origin;
-    const done = await migrate(await db(), join(server, 'migrations'));
-    await moneyOff(await db(), Date.now());
     const ask = (url) => call(url, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
     const first = await (await ask(`${base}/v1/status`)).json();
     const on = Object.keys(NO_MONEY).filter((k) => !NO_MONEY[k] && first.cfg?.features?.[k] !== false);

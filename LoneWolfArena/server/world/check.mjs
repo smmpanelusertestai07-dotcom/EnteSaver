@@ -404,15 +404,19 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
 
   // ---- up
   const t0 = Date.now();
+  const get = async (url) => {
+    const res = await fetch(url, { signal: AbortSignal.timeout(ANSWER_MS) });
+    const body = await res.json().catch(() => null);
+    return res.status === 200 ? body : Promise.reject(new Error(`HTTP ${res.status}`));
+  };
   let st = null;
   let last = '';
   for (;;) {
     try {
-      const res = await fetch(`${w.url}/v1/status`, { signal: AbortSignal.timeout(ANSWER_MS) });
-      st = res.status === 200 ? await res.json() : null;
-      last = `HTTP ${res.status}`;
+      if (inside) await get(`${inside}/alive`);
+      st = await get(`${w.url}/v1/status`);
     } catch (e) {
-      last = e.cause?.code ?? e.name;
+      last = e.cause?.code ?? e.message;
     }
     if (st || Date.now() - t0 > wait * 1000) break;
     await sleep(2000);
@@ -432,11 +436,16 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
     }
     if (!proxied) got.push(['another host name', await ask(w, 'GET', `/${w.gate}/v1/status`, { another: 'world.example' })]);
     const bad = got.filter(([, r]) => !same(r)).map(([what, r]) => `${what}: ${r.status}, ${r.body.length} bytes`);
-    const names = Object.keys(want.headers);
     step('every wrong way in: the same empty 404', same(want) && bad.length === 0, bad.length ? bad.join('; ') : `${got.length + 1} requests`);
-    step('nothing says what answers', !names.includes('server') && !names.includes('via') && !names.includes('x-powered-by') && !names.includes('alt-svc'), names.join(', '));
-    const good = await ask(w, 'GET', `/${w.gate}/v1/status`);
-    step('the right way in: 200, and it does not say what answers either', good.status === 200 && !['server', 'via', 'alt-svc'].some((h) => h in good.headers), `HTTP ${good.status}`);
+    const mute = (r) => !['server', 'via', 'x-powered-by', 'alt-svc'].some((h) => h in r.headers);
+    // (the right ways in as well; a match room that is not there takes the socket and says so in it)
+    const good = [await ask(w, 'GET', `/${w.gate}/v1/status`)];
+    if (!proxied) {
+      good.push(await ask(w, 'GET', `/${w.gate}/mqtt`, { headers: { ...UPGRADE(), 'sec-websocket-protocol': 'mqtt' } }));
+      good.push(await ask(w, 'GET', '/v1/match/nobody', { headers: UPGRADE() }));
+    }
+    step('the right ways in are open', good.map((r) => r.status).join() === (proxied ? '200' : '200,101,101'), good.map((r) => r.status).join(', '));
+    step('no answer says what gave it', mute(want) && good.every(mute), `headers ${[...new Set([want, ...good].flatMap((r) => Object.keys(r.headers)))].join(', ')}`);
   });
   if (!w.tls) skip('HTTP/2 and the certificate', 'this address has no TLS');
   else if (proxied) skip('HTTP/2, the certificate and port 80', 'this network\'s proxy is in between');
@@ -509,8 +518,8 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
   });
 
   // ---- the matches
-  const countsOf = async () => (inside ? (await fetch(`${inside}/counts`, { signal: AbortSignal.timeout(ANSWER_MS) })).json() : null);
-  const before = await countsOf();
+  let before = null;
+  if (inside) await ways('the world\'s own counts', async () => (before = await get(`${inside}/counts`)));
   await ways('the match', async () => {
     const seats = [];
     for (const [a, b] of pairs) {
@@ -538,12 +547,12 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
     if (out.tick.n > 0) say(`      the server's tick as the phones see it: median ${out.tick.p50.toFixed(1)} ms, 95 in 100 within ${out.tick.p95.toFixed(1)} ms (60 a second is 16.7)`);
   });
   if (!inside) skip('the result is stored', 'only the machine itself can ask the database');
-  else {
+  else if (before) {
     await ways('the result is stored', async () => {
       let now = null;
       const end = Date.now() + 15000;
       do {
-        now = await countsOf();
+        now = await get(`${inside}/counts`);
         if (now.matches >= before.matches + matches) break;
         await sleep(300);
       } while (Date.now() < end);
