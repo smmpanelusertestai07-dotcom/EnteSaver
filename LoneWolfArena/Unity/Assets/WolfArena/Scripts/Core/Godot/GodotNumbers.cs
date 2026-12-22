@@ -170,7 +170,9 @@ namespace WolfArena.Core
                 {
                     int i = n;
                     while (r[i] == '9') { r[i] = '0'; i--; }
-                    r[i]++;
+                    // Never r[i]++ on a char[]: IL2CPP writes that one through another type than r[0] is read with below,
+                    // and the phone's compiler then reads r[0] before the write (9.97 became "0.0"; check_project.py).
+                    r[i] = (char)(r[i] + 1);
                 }
                 if (r[0] == '0')
                 {
