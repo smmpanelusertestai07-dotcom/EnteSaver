@@ -158,6 +158,9 @@ namespace WolfArena.Game.Online.Tests
             foreach (Transform part in frag.GetComponentsInChildren<Transform>(true))
                 Assert.That(part.gameObject.layer, Is.EqualTo(Layers.World), part.name + ": Godot's visual layer 1");
             Assert.That(frag.GetComponentsInChildren<Collider>(true), Is.Empty, "no collider: the room's frag is the one that bounces");
+            foreach (Renderer r in frag.GetComponentsInChildren<Renderer>(true))
+                foreach (Material m in r.sharedMaterials)
+                    Assert.That(m.shader.name, Is.EqualTo("WolfArena/World Map"), m.name + ": the world's shader (the glow's buffer)");
 
             // Godot's box of the model: the union of its surfaces' (rounded to 1e-6 in the golden)
             string goldens = null;
