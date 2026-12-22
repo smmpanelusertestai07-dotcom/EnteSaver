@@ -1,10 +1,11 @@
-// The CUSTOM ROOM create page, ported from scripts/room_create.gd: the side tabs ROOM and GAME, the options (ROOM TYPE PUBLIC /
-// PRIVATE, ROOM NAME, PASSWORD, ENTRY FEE for a PAID CUSTOM room, GAME MODE, MAP, TEAM MODE, PLAYERS; GAME: presets CLASSIC / CUSTOM
-// and every rule RoomRules plays) and CREATE ROOM / CREATE PAID ROOM in the bottom bar. The draft is RoomsFlow.Draft (it lives
-// through a redraw); what CREATE comes to (the money first) is RoomsFlow.CreateRoom.
-// Node names: RoomPage_<room|game>, RoomPublic_<yes|no>, RoomTypeLine, RoomName, RoomPin, RoomFee_<n>, RoomFeeLine, RoomGameMode,
-// RoomMap, RoomMode_<1|2|4>, RoomPlayers, RoomPreset_<classic|custom>, Rule_<rounds|hp|speed|jump|gun_id> (fields),
-// Rule_gun_<pick|fixed|random>, Rule_<key>_<yes|no>, RoomHelp_<key>, RoomCreate.
+// The CUSTOM ROOM create page, ported from scripts/room_create.gd: the side tabs ROOM and GAME, the page's head with its "?", the
+// options (ROOM TYPE PUBLIC / PRIVATE, ROOM NAME, PASSWORD, ENTRY FEE for a PAID CUSTOM room, GAME MODE, MAP, TEAM MODE, PLAYERS; GAME:
+// presets CLASSIC / CUSTOM and every rule RoomRules plays) and CREATE ROOM / CREATE PAID ROOM in the bottom bar. The draft is
+// RoomsFlow.Draft (it lives through a redraw, and the page keeps the place it was scrolled to); what CREATE comes to (the money first)
+// is RoomsFlow.CreateRoom.
+// Node names: RoomPage_<room|game>, RoomCreateHead (Help), RoomPublic_<yes|no>, RoomTypeLine, RoomName, RoomPin, RoomFee_<n>,
+// RoomFeeLine, RoomGameMode, RoomMap, RoomMode_<1|2|4>, RoomPlayers, RoomPreset_<classic|custom>, Rule_<rounds|hp|speed|jump|gun_id>
+// (fields), Rule_gun_<pick|fixed|random>, Rule_<key>_<yes|no>, RoomHelp_<key>, RoomCreate.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -17,12 +18,17 @@ namespace WolfArena.UI
 {
     public sealed partial class RoomsScreen
     {
-        public const float LABEL_W = 170f;
-        public const float WIDE_W = 520f;
+        /// <summary>room_create.gd's numbers: an option's word, a dropdown, the ROOM page's fields, an option's height.</summary>
+        public const float LABEL_W = 170f, FIELD_W = 190f, WIDE_W = 520f, OPTION_H = 48f;
+
+        UiScroll createScroll;
+        UiBox createForm;
+        float createAt = -1f;                                // where the page built again goes back to (-1: where the player scrolls it)
 
         void BuildCreate()
         {
             RoomDraft d = Flow.Draft;
+            createAt = -1f;
             if (!d.Public)
                 d.EnsurePin(env.Random);                     // (a PRIVATE room gets a made-up password to start from)
             UiBox main = PageColumn(true, out UiBox side);
@@ -41,20 +47,27 @@ namespace WolfArena.UI
                 };
                 side.AddChild(b);
             }
+            main.AddChild(SectionHead("RoomCreateHead", RoomTexts.CreateHead(d.Page)));
             PlaceNote(main, 20);
-            var scroll = new UiScroll { name = "RoomCreateScroll" };
-            UiKit.StyleScroll(scroll);
-            UiLayout.SetSizeFlagsHorizontal(scroll, UiLayout.SIZE_EXPAND_FILL);
-            UiLayout.SetSizeFlagsVertical(scroll, UiLayout.SIZE_EXPAND_FILL);
-            var form = VBox(8);
+            createScroll = new UiScroll { name = "RoomCreateScroll" };
+            UiKit.StyleScroll(createScroll);
+            UiLayout.SetSizeFlagsHorizontal(createScroll, UiLayout.SIZE_EXPAND_FILL);
+            UiLayout.SetSizeFlagsVertical(createScroll, UiLayout.SIZE_EXPAND_FILL);
+            UiBox form = createForm = VBox(8);
             form.name = "RoomCreatePage";
             UiLayout.SetSizeFlagsHorizontal(form, UiLayout.SIZE_EXPAND_FILL);
             if (d.Page == "game")
                 BuildGame(form, d);
             else
                 BuildRoom(form, d);
-            scroll.Add(form);
-            main.AddChild(scroll);
+            createScroll.Add(form);
+            form.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                if (createAt >= 0f && !createScroll.Dragging)
+                    createScroll.ScrollVertical = createAt;
+            });
+            UiKit.DragScroll(createScroll, form);            // a finger drag on an option scrolls the page
+            main.AddChild(createScroll);
             var bar = HBox(10);
             bar.name = "RoomCreateBar";
             bar.Alignment = UiBox.AlignmentMode.Center;
@@ -65,52 +78,217 @@ namespace WolfArena.UI
             main.AddChild(bar);
         }
 
-        /// <summary>redraw_room: the page again, the draft kept (and the scroll).</summary>
-        void Redraw()
+        /// <summary>lobby_friends.gd open's section head of a page: its title and the "?" with the page's help.</summary>
+        static UiBox SectionHead(string nodeName, string title)
         {
-            Show("room");
+            UiBox head = UiKit.Section(title, 21);
+            head.name = nodeName;
+            head.AddChild(UiKit.HelpButton(RoomTexts.CREATE_HELP));
+            return head;
         }
 
-        /// <summary>room_help: a "?" on the page puts its help on the status line.</summary>
+        /// <summary>lobby_friends.gd redraw_room: the page again (a tab, a mode, a rule changed), the draft kept, at the place it was scrolled
+        /// to: put back there as it is laid out, before it is seen, until the next refresh finds it standing (FollowCreate).</summary>
+        void Redraw()
+        {
+            float at = createScroll.ScrollVertical;
+            Show("room");
+            createAt = at;
+        }
+
+        /// <summary>The page's refresh: laid out once, it stays where the player scrolls it.</summary>
+        void FollowCreate()
+        {
+            if (createAt >= 0f && createForm.layout.height > 0f)
+                createAt = -1f;
+        }
+
+        /// <summary>lobby_friends.gd room_help: a "?" of an option puts its help on the status line.</summary>
         void RoomHelp(string head, string text) => Note(head + ": " + text);
 
-        UiButton Radio(string text, bool on, string nodeName)
+        static readonly string[] FONT_COLORS = { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_disabled_color" };
+
+        /// <summary>An option's button: its word, and `draw` over it (Godot's draw signal, given the button's size: a child would keep the
+        /// button from being as wide as its word).</summary>
+        static UiButton Option(string nodeName, string text, int fontSize, Vector2 size, Color ink, Action<PolyCanvas, Vector2> draw)
         {
-            var b = UiKit.Button((on ? "(X) " : "( ) ") + text, 18, on ? "light" : "dark", new Vector2(0f, 48f));
-            b.name = nodeName;
+            var b = new UiButton { name = nodeName, text = text, focusable = false, CustomMinimumSize = size };
+            b.style.unityTextAlign = TextAnchor.MiddleLeft;
+            b.AddThemeFontOverride("bold");
+            b.AddThemeFontSizeOverride(fontSize);
+            foreach (string c in FONT_COLORS)
+                b.AddThemeColorOverride(c, ink);
+            b.Draw += mgc =>
+            {
+                draw(pageCanvas, b.Size);
+                pageCanvas.Paint(mgc);
+            };
+            b.Pressed += () => UiKit.Play("ui_click", -4.0);
+            return b;
+        }
+
+        static readonly Vector2[] tagFilled = new Vector2[5], tagEdge = new Vector2[6], caret = new Vector2[3], tickMark = new Vector2[3];
+
+        /// <summary>room_create.gd radio: a choice: a small notched tag (yellow and filled when chosen, else a grey outline) before its word.</summary>
+        static UiButton Radio(string text, bool on, string nodeName)
+        {
+            UiButton b = Option(nodeName, text, 16, new Vector2(0f, UiKit.TOUCH_MIN), on ? UiKit.TEXT : UiKit.TEXT_DIM, (ci, size) => DrawTag(ci, size, on));
+            var room = new StyleBoxEmpty { ContentMarginLeft = 26f, ContentMarginRight = 4f };
+            foreach (string s in UiButton.STYLE_NAMES)
+                b.AddThemeStyleboxOverride(s, room);
             UiLayout.SetMeta(b, "on", on);
             return b;
         }
 
-        UiButton Help(string key, string head, string text)
+        public static void DrawTag(PolyCanvas ci, Vector2 size, bool on)
         {
-            UiButton h = UiKit.HelpButton(text, 36f);
-            h.name = "RoomHelp_" + key;
-            h.Pressed += () => RoomHelp(head, text);
-            return h;
+            float cy = size.y * 0.5f;
+            Vector2[] p = on ? tagFilled : tagEdge;
+            p[0] = new Vector2(2f, cy - 6f);
+            p[1] = new Vector2(12f, cy - 6f);
+            p[2] = new Vector2(17f, cy);
+            p[3] = new Vector2(12f, cy + 6f);
+            p[4] = new Vector2(2f, cy + 6f);
+            if (on)
+            {
+                ci.DrawColoredPolygon(p, UiKit.ACCENT);
+                return;
+            }
+            p[5] = p[0];
+            ci.DrawPolyline(p, new Color(0.7f, 0.7f, 0.72f), 1.5f);
         }
 
-        UiBox FormRow(string label, VisualElement c, VisualElement extra = null)
+        /// <summary>room_create.gd field: a dark dropdown: a light square with a dark caret at its right end (`live` false: a value that cannot
+        /// change, the square greyed).</summary>
+        static UiButton Field(string text, bool live, string nodeName, float w = FIELD_W, float h = 44f)
+        {
+            UiButton b = Option(nodeName, text, 17, new Vector2(w, h), UiKit.TEXT, (ci, size) => DrawCaret(ci, size, live));
+            b.Disabled = !live;
+            foreach (string s in UiButton.STYLE_NAMES)
+            {
+                StyleBoxFlat box = UiKit.Box(s.StartsWith("hover", StringComparison.Ordinal) ? new Color(0.1f, 0.1f, 0.1f, 0.6f) : new Color(0f, 0f, 0f, 0.5f), 0, 0, null, 12f);
+                box.ContentMarginRight = 52f;
+                b.AddThemeStyleboxOverride(s, box);
+            }
+            return b;
+        }
+
+        public static void DrawCaret(PolyCanvas ci, Vector2 size, bool live)
+        {
+            var sq = new Rect(size.x - 44f, 0f, 44f, size.y);
+            ci.DrawRect(sq, live ? new Color(0.86f, 0.86f, 0.86f) : new Color(0.45f, 0.45f, 0.47f));
+            caret[0] = sq.center + new Vector2(-8f, -4f);
+            caret[1] = sq.center + new Vector2(8f, -4f);
+            caret[2] = sq.center + new Vector2(0f, 5f);
+            ci.DrawColoredPolygon(caret, UiKit.INK);
+        }
+
+        /// <summary>room_create.gd help: the small grey "?" of an option, 30 px drawn in a full touch area: its help on the status line.</summary>
+        UiButton Help(string key, string head, string text)
+        {
+            var b = new UiButton { name = "RoomHelp_" + key, focusable = false, Flat = true };
+            b.CustomMinimumSize = new Vector2(UiKit.TOUCH_MIN, UiKit.TOUCH_MIN);
+            UiLayout.SetSizeFlagsVertical(b, UiLayout.SIZE_SHRINK_CENTER);
+            var art = new Canvas2D { name = "Glyph" };
+            art.Draw += ci => DrawHelpMark(ci, b.IsPressed());
+            b.Add(art);
+            RedrawOnPress(b, art);
+            b.Pressed += () => RoomHelp(head, text);         // (without a sound, as Godot's)
+            return b;
+        }
+
+        public static void DrawHelpMark(ICanvas2D ci, bool held)
+        {
+            var r = new Rect((ci.Size - new Vector2(30f, 30f)) * 0.5f, new Vector2(30f, 30f));
+            ci.DrawRect(r, held ? new Color(0.78f, 0.78f, 0.8f) : new Color(0.62f, 0.62f, 0.64f));
+            HudDraw.Text(ci, "?", r.center, 16, UiKit.INK, 1, 0, "heavy");
+        }
+
+        /// <summary>room_create.gd _map_tile: the map as a picture (CARGO CAGE, the only one: chosen, a yellow frame and a tick).</summary>
+        static VisualElement MapTile()
+        {
+            var t = new VisualElement { name = "RoomMap", pickingMode = PickingMode.Ignore };
+            UiLayout.SetCustomMinimumSize(t, new Vector2(190f, 96f));
+            Texture2D pic = UiKit.Texture("mode_lonewolf.jpg");
+            var art = new Canvas2D { name = "MapArt" };
+            art.Draw += ci => DrawMapTile(ci, pic);
+            t.Add(art);
+            return t;
+        }
+
+        public static void DrawMapTile(ICanvas2D ci, Texture pic)
+        {
+            var r = new Rect(Vector2.zero, ci.Size);
+            if (pic != null)
+                ci.DrawTextureRect(pic, r, Color.white);
+            ci.DrawRect(new Rect(0f, r.yMax - 24f, r.width, 24f), new Color(0f, 0f, 0f, 0.62f));
+            HudDraw.Text(ci, RoomTexts.MAP_NAME, new Vector2(r.center.x, r.yMax - 12f), 15, UiKit.TEXT, 1, 0, "heavy");
+            ci.DrawRect(new Rect(1.5f, 1.5f, r.width - 3f, r.height - 3f), UiKit.ACCENT, false, 3f);
+            // ui.gd draw_tick_corner, 26 px: the chosen tile's corner
+            const float s = 26f;
+            Vector2 e = ci.Size;
+            tickMark[0] = new Vector2(e.x, e.y - s);
+            tickMark[1] = e;
+            tickMark[2] = new Vector2(e.x - s, e.y);
+            ci.DrawColoredPolygon(tickMark, UiKit.ACCENT);
+            var a = new Vector2(e.x - s * 0.4f, e.y - s * 0.22f);
+            tickMark[0] = a + new Vector2(-s * 0.16f, -s * 0.14f);
+            tickMark[1] = a;
+            tickMark[2] = a + new Vector2(s * 0.26f, -s * 0.34f);
+            ci.DrawPolyline(tickMark, UiKit.INK, Mathf.Max(2f, s * 0.08f), true);
+        }
+
+        /// <summary>room_create.gd _cell_label: an option's word.</summary>
+        static Label CellLabel(string text)
+        {
+            Label l = UiKit.Label(text, 16, UiKit.TEXT, "bold");
+            UiLayout.SetCustomMinimumSize(l, new Vector2(LABEL_W, OPTION_H));
+            l.style.width = LABEL_W;
+            l.style.unityTextAlign = TextAnchor.MiddleLeft;
+            l.style.whiteSpace = WhiteSpace.Normal;
+            return l;
+        }
+
+        /// <summary>room_create.gd _row: an option: its word, its control and its "?".</summary>
+        static UiBox FormRow(string label, VisualElement c, VisualElement extra = null)
         {
             var row = HBox(12);
-            Label l = UiKit.Label(label, 17, UiKit.TEXT_DIM, "heavy");
-            UiLayout.SetCustomMinimumSize(l, new Vector2(LABEL_W, UiKit.TOUCH_MIN));
-            l.style.unityTextAlign = TextAnchor.MiddleLeft;
-            row.AddChild(l);
+            row.AddChild(CellLabel(label));
             row.AddChild(c);
             if (extra != null)
                 row.AddChild(extra);
             return row;
         }
 
-        UiBox ValueField(string text, string nodeName)
+        /// <summary>The line under an option (what PUBLIC shows, what the fee comes to), under its control.</summary>
+        static UiBox LineRow(string text, Color col, string nodeName)
         {
-            var f = new UiBox(false) { name = nodeName };
-            UiLayout.SetCustomMinimumSize(f, new Vector2(WIDE_W, UiKit.TOUCH_MIN));
-            f.style.backgroundColor = new Color(0f, 0f, 0f, 0.5f);
-            f.style.paddingLeft = 14f;
-            f.AddChild(UiKit.Label(text, 20, UiKit.TEXT, "bold"));
-            return f;
+            var row = HBox(12);
+            var gap = new VisualElement { pickingMode = PickingMode.Ignore };
+            UiLayout.SetCustomMinimumSize(gap, new Vector2(LABEL_W, 0f));
+            row.AddChild(gap);
+            Label line = UiKit.Label(text, 14, col, "semi");
+            line.name = nodeName;
+            line.style.whiteSpace = WhiteSpace.Normal;
+            UiLayout.SetSizeFlagsHorizontal(line, UiLayout.SIZE_EXPAND_FILL);
+            row.AddChild(line);
+            return row;
+        }
+
+        /// <summary>room_create.gd _style_edit: the ROOM page's text fields.</summary>
+        static UiLineEdit EditField(string nodeName, string text, string placeholder, int maxLen)
+        {
+            var le = new UiLineEdit { name = nodeName, MaxLength = maxLen, PlaceholderText = placeholder };
+            le.Text = text;
+            UiLayout.SetCustomMinimumSize(le, new Vector2(WIDE_W, 46f));
+            le.AddThemeFontOverride("bold");
+            le.AddThemeFontSizeOverride(18);
+            le.AddThemeStyleboxOverride("normal", UiKit.Box(new Color(0f, 0f, 0f, 0.5f), 0, 0, null, 12f));
+            StyleBoxFlat focus = UiKit.Box(new Color(0f, 0f, 0f, 0.5f), 0, 0, null, 12f);
+            focus.BorderWidthBottom = 2;
+            focus.BorderColor = UiKit.ACCENT;
+            le.AddThemeStyleboxOverride("focus", focus);
+            return le;
         }
 
         void BuildRoom(UiBox form, RoomDraft d)
@@ -133,23 +311,12 @@ namespace WolfArena.UI
                 pub.AddChild(r);
             }
             form.AddChild(FormRow("ROOM TYPE", pub, Help("public", "ROOM TYPE", RoomTexts.HELP_PUBLIC)));
-            Label line = Wrapped(d.Public ? RoomTexts.PUBLIC_LINE : RoomTexts.PRIVATE_LINE, 14, d.Public ? UiKit.ACCENT : UiKit.TEXT_DIM, "semi", 600f, "RoomTypeLine");
-            form.AddChild(FormRow("", line));
-            var nm = new UiLineEdit { name = "RoomName" };
-            nm.MaxLength = (int)RoomRules.NAME_MAX;
-            nm.PlaceholderText = RoomRules.DefaultName(env.PlayerName());
-            nm.Text = d.Name;
-            UiLayout.SetCustomMinimumSize(nm, new Vector2(WIDE_W, UiKit.TOUCH_MIN));
-            StyleField(nm, 20);
+            form.AddChild(LineRow(d.Public ? RoomTexts.PUBLIC_LINE : RoomTexts.PRIVATE_LINE, d.Public ? UiKit.ACCENT : UiKit.TEXT_DIM, "RoomTypeLine"));
+            UiLineEdit nm = EditField("RoomName", d.Name, RoomRules.DefaultName(env.PlayerName()), (int)RoomRules.NAME_MAX);
             nm.TextChanged += s => d.Name = s;
             form.AddChild(FormRow("ROOM NAME", nm));
-            var pin = new UiLineEdit { name = "RoomPin" };
-            pin.MaxLength = 6;
-            pin.PlaceholderText = d.Public ? "OPTIONAL" : "4-6 DIGITS";
-            pin.Text = d.Pin;
-            UiLayout.SetCustomMinimumSize(pin, new Vector2(WIDE_W, UiKit.TOUCH_MIN));
-            StyleField(pin, 20);
-            SocialKit.DigitsOnly(pin, d.TypePin);    // (a password the player typed is kept)
+            UiLineEdit pin = EditField("RoomPin", d.Pin, d.Public ? "OPTIONAL" : "4-6 DIGITS", 6);
+            SocialKit.DigitsOnly(pin, d.TypePin);            // (a password the player typed is kept)
             form.AddChild(FormRow("PASSWORD", pin));
             // ENTRY FEE (a PAID CUSTOM room only): coins every player pays, the server's fees, no FREE; always PUBLIC
             if (d.Paid)
@@ -167,15 +334,15 @@ namespace WolfArena.UI
                     fees.AddChild(r);
                 }
                 form.AddChild(FormRow("ENTRY FEE", fees, Help("fee", "ENTRY FEE", RoomTexts.HELP_FEE)));
-                form.AddChild(FormRow("", Wrapped(RoomTexts.FeeLine(d.FeeShown, d.Size), 14, UiKit.ACCENT, "semi", 760f, "RoomFeeLine")));
+                form.AddChild(LineRow(RoomTexts.FeeLine(d.FeeShown, d.Size), UiKit.ACCENT, "RoomFeeLine"));
             }
-            form.AddChild(FormRow("GAME MODE", ValueField(RoomTexts.MODE_NAME, "RoomGameMode"), Help("mode", "GAME MODE", RoomTexts.HELP_MODE)));
-            form.AddChild(FormRow("MAP", ValueField(RoomTexts.MAP_NAME, "RoomMap")));
+            form.AddChild(FormRow("GAME MODE", Field(RoomTexts.MODE_NAME, false, "RoomGameMode", WIDE_W), Help("mode", "GAME MODE", RoomTexts.HELP_MODE)));
+            form.AddChild(FormRow("MAP", MapTile()));
             var radios = HBox(26);
             foreach (long n in new long[] { 1, 2, 4 })
             {
                 long size = n;
-                UiButton r = Radio(RoomTexts.SizeWord(size) + " (" + n + " VS " + n + ")", d.Size == size, "RoomMode_" + n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                UiButton r = Radio(RoomTexts.SizeWord(size) + " (" + N(n) + " VS " + N(n) + ")", d.Size == size, "RoomMode_" + N(n));
                 r.Pressed += () =>
                 {
                     d.SetSize(size);                  // (CLASSIC follows the mode's rounds)
@@ -184,7 +351,7 @@ namespace WolfArena.UI
                 radios.AddChild(r);
             }
             form.AddChild(FormRow("TEAM MODE", radios));
-            form.AddChild(FormRow("PLAYERS", ValueField((2 * d.Size).ToString(System.Globalization.CultureInfo.InvariantCulture), "RoomPlayers")));
+            form.AddChild(FormRow("PLAYERS", Field(N(2 * d.Size), false, "RoomPlayers", WIDE_W)));
         }
 
         void BuildGame(UiBox form, RoomDraft d)
@@ -208,22 +375,18 @@ namespace WolfArena.UI
             }
             form.AddChild(presets);
             form.AddChild(UiKit.Label(RoomTexts.PresetLine(classic), 15, UiKit.TEXT, "semi"));
-            var grid = new UiGrid();
-            grid.Columns = 4;
+            var grid = new UiGrid { Columns = 4, HSeparation = 12, VSeparation = 8 };
             foreach (string key in RoomDraft.STEPS)
             {
                 string k = key;
-                var f = UiKit.Button(RoomTexts.StepText(k, GV.Int(r[k])), 18, "dark", new Vector2(190f, 48f));
-                f.name = "Rule_" + k;
+                UiButton f = Field(RoomTexts.StepText(k, GV.Int(r[k])), true, "Rule_" + k);
                 f.Pressed += () =>
                 {
                     d.Step(k);                       // (a dark dropdown steps to the next choice)
                     Redraw();
                 };
-                Label l = UiKit.Label(RoomDraft.StepLabel(k), 15, UiKit.TEXT_DIM, "heavy");
-                UiLayout.SetCustomMinimumSize(l, new Vector2(LABEL_W, 48f));
-                grid.Add(l);
-                grid.Add(f);
+                grid.AddChild(CellLabel(RoomDraft.StepLabel(k)));
+                grid.AddChild(f);
             }
             form.AddChild(grid);
             var guns = HBox(16);
@@ -244,8 +407,7 @@ namespace WolfArena.UI
                 foreach (RoomRules.TableRow row in RoomRules.Table(r, team))
                     if (row.Key == "gun")
                         gunName = row.Value;
-                var gf = UiKit.Button(gunName, 18, "dark", new Vector2(170f, 48f));
-                gf.name = "Rule_gun_id";
+                UiButton gf = Field(gunName, true, "Rule_gun_id", 170f);
                 gf.Pressed += () =>
                 {
                     IReadOnlyList<string> list = SaveTables.PICKABLE;
@@ -259,27 +421,24 @@ namespace WolfArena.UI
                 guns.AddChild(gf);
             }
             form.AddChild(FormRow("GUN", guns, Help("gun", "GUN", RoomTexts.HELP_GUN)));
-            var yn = new UiGrid();
-            yn.Columns = 2;
+            var yn = new UiGrid { Columns = 2, HSeparation = 24, VSeparation = 6 };
             foreach (string[] y in RoomTexts.YES_NO)
-                yn.Add(YesNo(r, y[0], y[1], y[2]));
+                yn.AddChild(YesNo(r, y[0], y[1], y[2]));
             form.AddChild(yn);
         }
 
-        /// <summary>One "LABEL ? (YES) (NO)" option.</summary>
+        /// <summary>room_create.gd _yes_no: one "LABEL ? (YES) (NO)" option.</summary>
         UiBox YesNo(GDict r, string key, string text, string tip)
         {
             var row = HBox(10);
             row.name = "Rule_" + key;
-            Label l = UiKit.Label(text, 15, UiKit.TEXT_DIM, "heavy");
-            UiLayout.SetCustomMinimumSize(l, new Vector2(230f, 48f));
-            row.AddChild(l);
+            row.AddChild(CellLabel(text));
             row.AddChild(Help(key, text, tip));
             foreach (bool want in new[] { true, false })
             {
                 bool w = want;
                 UiButton b = Radio(w ? "YES" : "NO", GV.Truthy(r[key]) == w, "Rule_" + key + "_" + (w ? "yes" : "no"));
-                UiLayout.SetCustomMinimumSize(b, new Vector2(100f, 48f));
+                b.CustomMinimumSize = new Vector2(76f, UiKit.TOUCH_MIN);
                 b.Pressed += () =>
                 {
                     r[key] = w;

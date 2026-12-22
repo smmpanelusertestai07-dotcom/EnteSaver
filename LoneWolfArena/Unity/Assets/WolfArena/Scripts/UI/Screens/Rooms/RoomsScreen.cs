@@ -34,7 +34,7 @@ namespace WolfArena.UI
         bool popupOfPage;           // VIEW DETAILS: a sheet of the page itself (room_details.gd), not a popup in its place
         string page = "";
         string pageNote = "";       // lobby_friends.gd _net_note
-        static readonly PolyCanvas pageCanvas = new PolyCanvas();   // the page's ramp (drawn when the page is)
+        static readonly PolyCanvas pageCanvas = new PolyCanvas();   // the scratch of what the pages draw themselves (their ramp, an option's mark)
         string signature = "";
 
         /// <summary>The page open: "rooms" (the list), "room" (the create form, or the room this phone is in).</summary>
@@ -257,7 +257,10 @@ namespace WolfArena.UI
                 FillList();
             }
             else if (page == "room")
+            {
+                FollowCreate();
                 RefreshRoomPage();
+            }
             ShowStatusLine();
         }
 
@@ -460,18 +463,6 @@ namespace WolfArena.UI
         }
 
         // ---------------------------------------------------------------- small builders
-
-        static void StyleField(UiLineEdit le, int size)
-        {
-            var br = new[] { "br" };
-            le.AddThemeFontOverride("bold");
-            le.AddThemeFontSizeOverride(size);
-            le.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 1, new Color(1f, 1f, 1f, 0.25f), 14f, br));
-            le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 2, UiKit.ACCENT, 14f, br));
-            le.AddThemeColorOverride("font_color", UiKit.TEXT);
-            le.AddThemeColorOverride("font_placeholder_color", new Color(1f, 1f, 1f, 0.35f));
-            le.AddThemeColorOverride("caret_color", UiKit.ACCENT);
-        }
 
         static Label Dim(string text, int size = 15) => UiKit.Label(text, size, UiKit.TEXT_DIM, "semi");
 
