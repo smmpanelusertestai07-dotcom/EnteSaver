@@ -17,3 +17,10 @@ Where this port differs, and why:
     it holds on a full phone, where a copy could not be made). A key file that is there but could not be read now never gets a
     new key in its place, window or not: the account may come back at the next ask. BUY and the paid rooms are shut meanwhile
     with YOUR SAVED DATA COULD NOT BE READ; NOTHING WAS CHANGED.
+  THE FIRST COPY OF THE OLD GAME'S SAVE   has no Godot side: the first start of this app over the Godot game's folder copies it
+    before anything is written (data.txt, carry-over rule 3), and a start whose copy fails writes nothing at all. Said now:
+    StorageGate's NOTHING IS SAVED NOW: FREE SOME SPACE, THEN START THE GAME AGAIN (BUY, WITHDRAW and the paid rooms shut with
+    it, as above) and a popup over the first lobby (Scripts/App/SceneFlow.cs SayNotCopied); the next start tries again. The
+    engine's own caches (shader_cache, vulkan: UI's CacheCleaner.CACHE_DIRS, what CLEAR CACHE empties) are left out of the
+    copy: they are the only big folders there and no file in them is the player's. Nothing of the old folder is changed or
+    deleted, the caches neither.

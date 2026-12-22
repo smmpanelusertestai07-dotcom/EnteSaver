@@ -36,12 +36,14 @@ namespace WolfArena.App.Tests
             log = new TestLines();
             clock = new StillClock { UnixTime = 1780000000.5 };
             NoHooks();
+            StorageGate.ResetForTests();
         }
 
         [TearDown]
         public void RemoveFolder()
         {
             NoHooks();
+            StorageGate.ResetForTests();
             PlatformTestKit.RemoveFolder(dir);
         }
 
@@ -704,6 +706,74 @@ namespace WolfArena.App.Tests
             Assert.That(next.ClosedWhy, Is.Null);
             Assert.That(next.SnapshotMade, Is.True);
             Assert.That(In(Snapshot), Is.EqualTo(godot));
+        }
+
+        [Test]
+        public void ASnapshotThatCannotBeMadeIsToldUntilAStartMakesIt()
+        {
+            // Nothing is saved in such a run, and nobody said so: a player played, bought coins, and all of it was gone.
+            GodotPhone();
+            FileStore.SnapshotCopyHookForTests = path => throw new IOException("No space left on device");
+            for (int start = 0; start < 2; start++)
+            {
+                Assert.That(FileStore.OpenForGame(dir, Version, clock, log).ClosedWhy, Is.Not.Null);
+                Assert.That(StorageGate.Copy, Is.EqualTo("NOTHING IS SAVED NOW: FREE SOME SPACE, THEN START THE GAME AGAIN"), "start " + start);
+                Assert.That(StorageGate.Why, Is.EqualTo(StorageGate.Copy), "what shuts BUY and the paid rooms (ServerApi.FollowStorage)");
+            }
+            FileStore.SnapshotCopyHookForTests = null;
+            Assert.That(FileStore.OpenForGame(dir, Version, clock, log).SnapshotMade, Is.True, "there is room again: this start makes it");
+            Assert.That(StorageGate.Why, Is.EqualTo(""), "and everything is open");
+        }
+
+        [Test]
+        public void ALateCopyThatCannotBeMadeIsToldToo()
+        {
+            // profile.json could not be read at the first start; at the next one it can, and the phone is full: nothing
+            // writes it in this run (the player's progress), so the player must know.
+            GodotPhone();
+            FileStore.SnapshotOpenHookForTests = (path, attempt) =>
+            {
+                if (path == "user://profile.json")
+                    throw new IOException("cannot be read");
+            };
+            Assert.That(FileStore.OpenForGame(dir, Version, clock, log).LeftOut, Is.EqualTo(new[] { "profile.json" }));
+            Assert.That(StorageGate.Why, Is.EqualTo(""), "a file that cannot be read is the carry-over notice's (CarryOver)");
+            FileStore.SnapshotOpenHookForTests = null;
+            FileStore.SnapshotCopiedHookForTests = (path, copy) => throw new IOException("No space left on device");
+            clock.UnixTime += 60;
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(store.WriteText("user://profile.json", "{}"), Is.False);
+            Assert.That(StorageGate.Why, Is.EqualTo(StorageGate.NOT_COPIED));
+            FileStore.SnapshotCopiedHookForTests = null;
+            clock.UnixTime += 60;
+            store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(StorageGate.Why, Is.EqualTo(""));
+            Assert.That(store.WriteText("user://profile.json", "{}"), Is.True);
+        }
+
+        [Test]
+        public void TheEnginesCachesAreLeftOutOfTheCopyAndStayWhereTheyAre()
+        {
+            // The compiled shaders are the only big folders of a Godot phone and the engine makes them again: a phone with
+            // little room left keeps the player's own files without them.
+            SortedDictionary<string, byte[]> godot = GodotPhone();
+            PlatformTestKit.Put(dir, "shader_cache/2f/a1.cache", new byte[4096]);
+            PlatformTestKit.Put(dir, "vulkan/pipelines.cache", new byte[4096]);
+            // (only those folders, and only at the top: a file or a folder of that name anywhere else is copied)
+            PlatformTestKit.Put(dir, "logs/vulkan/note.txt", "n");
+            PlatformTestKit.Put(dir, "vulkan.json", "{}");
+            godot["logs/vulkan/note.txt"] = Encoding.UTF8.GetBytes("n");
+            godot["vulkan.json"] = Encoding.UTF8.GetBytes("{}");
+            var asked = new List<string>();
+            FileStore.SnapshotCopyHookForTests = path => asked.Add(path);
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(store.SnapshotMade, Is.True);
+            Assert.That(In(Snapshot), Is.EqualTo(godot), "every file of the player's");
+            Assert.That(asked.FindAll(p => p.StartsWith("user://shader_cache", StringComparison.Ordinal) || p.StartsWith("user://vulkan/", StringComparison.Ordinal)), Is.Empty, "not even read");
+            Assert.That(new FileInfo(Path.Combine(dir, "shader_cache", "2f", "a1.cache")).Length, Is.EqualTo(4096), "and left alone (CLEAR CACHE's)");
+            Assert.That(new FileInfo(Path.Combine(dir, "vulkan", "pipelines.cache")).Length, Is.EqualTo(4096));
+            Assert.That(File.ReadAllText(Path.Combine(dir, FileStore.SNAPSHOT_MARKER)), Does.Not.Contain("cache"), "no file the game is held back from");
+            Assert.That(store.Remove("user://vulkan/pipelines.cache"), Is.True);
         }
 
         [Test]

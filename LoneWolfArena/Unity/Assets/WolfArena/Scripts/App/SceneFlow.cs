@@ -24,6 +24,14 @@ namespace WolfArena.App
         /// </summary>
         public static bool TrainingOnly;
 
+        /// <summary>The popup of a start that could not copy the old game's files (StorageGate.Copy; Unity only:
+        /// Tools/ported_from/gap_keep.txt): what is so, what is not lost, what to do.</summary>
+        public const string NOT_COPIED_TITLE = "NOTHING IS SAVED NOW";
+        public const string NOT_COPIED_TEXT = "Your saved game could not be copied, so nothing you do now is saved. "
+            + "Nothing is lost: all you had is as it was. Free some space on this phone, then close the game and start it again.";
+
+        bool notCopiedSaid;
+
         /// <summary>The scene on the screen (one of SceneNames).</summary>
         public string Current => SceneManager.GetActiveScene().name;
 
@@ -76,10 +84,24 @@ namespace WolfArena.App
         /// <summary>Whether a scene's content is in this build: its entry is registered (SceneEntry).</summary>
         static bool HasEntry(string scene) => SceneEntry.EntryFor(scene) != null;
 
-        static void Load(string scene)
+        void Load(string scene)
         {
             Time.timeScale = 1f;
+            if (scene == SceneNames.Lobby)
+                SayNotCopied();
             SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
+        }
+
+        /// <summary>A start that could not copy the old game's files saves nothing (FileStore): the first lobby says it in a
+        /// popup, once a run. A notice that waits already (a match that could not start, or ended early) is the player's
+        /// first: then the lobby after it says this one. (Load's; the tests call it.)</summary>
+        public void SayNotCopied()
+        {
+            if (notCopiedSaid || StorageGate.Copy.Length == 0 || GameScenes.PendingNotice.HasValue
+                || global::WolfArena.Game.Arena.MatchNotice is { Count: > 0 })
+                return;
+            notCopiedSaid = true;
+            GameScenes.PendingNotice = (NOT_COPIED_TITLE, NOT_COPIED_TEXT);
         }
     }
 }
