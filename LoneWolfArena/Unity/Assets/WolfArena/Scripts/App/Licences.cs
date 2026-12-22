@@ -1,7 +1,11 @@
-// scripts/licences.gd (smallui lane): the notices the shipped parts' licences ask for, printed to the system log
-// (logcat on Android) at start, as the Godot game prints them (its Game autoload calls Licences.publish()); the game has
-// no credits screen. What is printed, in this order, is Licences.txt's "THE GAME'S LICENCE NOTICE":
-//   the game's own line, the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, "Made with Unity"
+// scripts/licences.gd (smallui lane): the notices the shipped parts' licences ask for. Two ways to the player:
+//   - LICENCES at the foot of HOW TO PLAY (SETTINGS' button under its tabs, the mode page's help) shows all of it, in every
+//     build (Pages, handed to HowToPlay.Notices before the first scene). Godot's game has no such part: it only prints;
+//   - printed to the system log (logcat on Android) at start, as the Godot game prints them (its Game autoload calls
+//     Licences.publish()): in every build but a release, whose log takes no print line (ReleaseLog).
+// What it says, in this order, is Licences.txt's "THE GAME'S LICENCE NOTICE":
+//   the game's own line, the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, the BODIES and
+//   PICTURES lines (this game's own: Godot's notice does not say how the outfits' own bodies were made), "Made with Unity"
 //   (the engine; Godot's notice names its engine there), then THIRD-PARTY COMPONENTS: every entry Licences.txt marks
 //   NOTICE, in its order (ENTRIES; LicencesNoticeTests holds the two alike), each part with its copyright lines, then
 //   LICENCE TEXTS: Resources/Licences/LicenceTexts.txt (the Apache License 2.0, its LLVM Exceptions, the MIT licence,
@@ -9,12 +13,13 @@
 //   Party Notices files) and the Unicode License v3 (WolfArena.Core's GodotNotices.UnicodeLicenseV3).
 // Logcat keeps some 4 KB of one message, so the notice goes out in pieces of whole lines (CHUNK_BYTES at most each,
 // without a stack trace). It is printed once per run (SmalluiHooks, after the first scene) unless the run is an
-// automated one, as game.gd prints it only when autotest is "" (SmalluiHooks.PrintsTheNotice).
+// automated one, as game.gd prints it only when autotest is "" (SmalluiHooks.PrintsTheNotice), or a release (Publish).
 using System;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.UI;
 
 namespace WolfArena.App
 {
@@ -33,11 +38,22 @@ namespace WolfArena.App
         public const string CHARACTER = "CHARACTER - base body, skin, hair and clothes from the MakeHuman / MPFB2 asset packs, CC0 1.0 "
             + "(public domain dedication), assembled, recoloured, rigged and animated for this game.";
         public const string FONTS = "FONTS - Rajdhani, Teko, Bebas Neue: SIL Open Font License 1.1.";
+        /// <summary>How the outfits' own bodies and the game's pictures were made, as their entries in Licences.txt say it (not
+        /// Godot's lines: its notice counts them all as made with the scripts, which is only half true of the bodies).</summary>
+        public const string BODIES = "BODIES - the bodies of four outfits (NIGHT ALPHA, BLAZE RUNNER, VOID PHANTOM, GOLD STRIKE) were made for "
+            + "this game with Meshy AI (meshy.ai), then fitted onto the character's skeleton and painted over with the scripts in its source.";
+        public const string PICTURES = "PICTURES - the logo, the key art, the outfits' portraits, the profile pictures, the name cards, the icons "
+            + "and the settings' pictures were drawn by the scripts in its source, or rendered from the game's own models and arena.";
         public const string ENGINE = "ENGINE - Made with Unity.";
         public const string COMPONENTS = "THIRD-PARTY COMPONENTS";
         public const string LICENCE_TEXTS = "LICENCE TEXTS";
         /// <summary>How Licences.txt's fonts entry begins: it is marked NOTICE, and printed as FONTS and the font licence.</summary>
         public const string FONTS_KEY = "Resources/Fonts/";
+        /// <summary>LICENCES' titles (Pages) of the two texts that have none in LicenceTexts.txt.</summary>
+        public const string FONT_TITLE = "SIL Open Font License 1.1 (the fonts)", UNICODE_TITLE = "Unicode License v3";
+        /// <summary>The titles of LicenceTexts.txt's texts, each on a line of its own there, in its order.</summary>
+        public static readonly string[] TEXT_TITLES = { "Apache License 2.0", "LLVM Exceptions to the Apache 2.0 License", "MIT License",
+            "FXAA3_11.h License", "Boost Software License 1.0", "zlib License" };
 
         /// <summary>A part made by others, as the notice names it: "name - copyright lines (licence)".</summary>
         public sealed class Part
@@ -154,14 +170,11 @@ namespace WolfArena.App
             if (fontLicence != null)
                 sb.Append(GStr.StripEdges(fontLicence)).Append('\n');
             sb.Append('\n');
+            sb.Append(BODIES).Append('\n').Append('\n');
+            sb.Append(PICTURES).Append('\n').Append('\n');
             sb.Append(ENGINE).Append('\n').Append('\n');
             sb.Append(COMPONENTS).Append('\n');
-            foreach (Entry e in ENTRIES)
-            {
-                sb.Append(e.Title).Append(':').Append('\n');
-                foreach (Part p in e.Parts)
-                    sb.Append("  ").Append(p.Line()).Append('\n');
-            }
+            AddParts(sb);
             sb.Append('\n');
             sb.Append(LICENCE_TEXTS).Append('\n');
             if (licenceTexts != null)
@@ -170,8 +183,72 @@ namespace WolfArena.App
             return sb.ToString();
         }
 
+        /// <summary>Every entry's title and its parts' lines.</summary>
+        static void AddParts(StringBuilder sb)
+        {
+            foreach (Entry e in ENTRIES)
+            {
+                sb.Append(e.Title).Append(':').Append('\n');
+                foreach (Part p in e.Parts)
+                    sb.Append("  ").Append(p.Line()).Append('\n');
+            }
+        }
+
         /// <summary>The notice with its two files from Resources.</summary>
         public static string Text() => Text(Load(FONT_LICENCE), Load(TEXTS));
+
+        /// <summary>The same notice as LICENCES in HOW TO PLAY shows it ([title, text] each): first, without a title, what the
+        /// game is made of; then the parts others made with their copyright lines, then each licence's text.</summary>
+        public static List<(string title, string text)> Pages() => Pages(Load(FONT_LICENCE), Load(TEXTS));
+
+        /// <summary>Pages with the fonts' licence and the licence texts as loaded (null: left out).</summary>
+        public static List<(string title, string text)> Pages(string fontLicence, string licenceTexts)
+        {
+            var parts = new StringBuilder(12000);
+            AddParts(parts);
+            var pages = new List<(string title, string text)>
+            {
+                ("", string.Join("\n\n", GAME, CHARACTER, BODIES, PICTURES, FONTS, ENGINE)),
+                (COMPONENTS, parts.ToString().TrimEnd('\n')),
+            };
+            if (fontLicence != null)
+                pages.Add((FONT_TITLE, GStr.StripEdges(fontLicence)));
+            if (licenceTexts != null)
+                AddTexts(pages, licenceTexts);
+            pages.Add((UNICODE_TITLE, GodotNotices.UnicodeLicenseV3));
+            return pages;
+        }
+
+        /// <summary>LicenceTexts.txt cut at its titles' lines (TEXT_TITLES, in their order).</summary>
+        static void AddTexts(List<(string title, string text)> pages, string licenceTexts)
+        {
+            string title = "";
+            int next = 0;
+            var text = new StringBuilder();
+            void Add()
+            {
+                string said = text.ToString().Trim('\n');
+                if (title.Length > 0 || said.Length > 0)
+                    pages.Add((title.Length > 0 ? title : LICENCE_TEXTS, said));
+                text.Clear();
+            }
+            foreach (string line in GStr.StripEdges(licenceTexts).Split('\n'))
+            {
+                if (next < TEXT_TITLES.Length && string.Equals(line, TEXT_TITLES[next], StringComparison.Ordinal))
+                {
+                    Add();
+                    title = TEXT_TITLES[next];
+                    next++;
+                    continue;
+                }
+                text.Append(line).Append('\n');
+            }
+            Add();
+        }
+
+        /// <summary>HOW TO PLAY's LICENCES gets its texts (a hook: the UI does not know the parts that ship).</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Hook() => HowToPlay.Notices = Pages;
 
         static string Load(string path)
         {
@@ -212,8 +289,16 @@ namespace WolfArena.App
 
         static bool published;
 
-        /// <summary>licences.gd publish(): the notice to the system log, once per run.</summary>
-        public static void Publish() => Publish(Print);
+        /// <summary>
+        /// licences.gd publish(): the notice to the system log, once per run. Not in a release: its log (ReleaseLog) writes no
+        /// print line for anyone to read, it keeps them for a crash report's last lines, and the notice's some 50 pieces would push
+        /// the start's own lines out of those. LICENCES in HOW TO PLAY shows the notice there.
+        /// </summary>
+        public static void Publish()
+        {
+            if (!(Debug.unityLogger.logHandler is ReleaseLog))
+                Publish(Print);
+        }
 
         /// <summary>Publish with `print` taking each piece (tests).</summary>
         public static void Publish(Action<string> print)

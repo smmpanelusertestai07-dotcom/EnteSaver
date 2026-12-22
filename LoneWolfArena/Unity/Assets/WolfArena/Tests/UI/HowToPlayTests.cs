@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -10,7 +11,8 @@ namespace WolfArena.UI.Tests
     /// <summary>
     /// smallui STEP 1: scripts/how_to_play.gd (main b2353d6), all of it, against Goldens/UI/smallui_help.json
     /// (make_smallui.gd: Godot 4.7.2's MODES and GROUPS, rounds_text of each text, the page it built), weapons_unit.gd's
-    /// "HOW TO PLAY counts the round's kit" and run_tests.gd's HOW TO PLAY under the settings' tabs.
+    /// "HOW TO PLAY counts the round's kit" and run_tests.gd's HOW TO PLAY under the settings' tabs. Not Godot's: LICENCES at
+    /// the page's foot, over texts of the test's own (the game's: Tests/App/LicencesNoticeTests.cs).
     /// </summary>
     public sealed class HowToPlayTests
     {
@@ -24,11 +26,13 @@ namespace WolfArena.UI.Tests
         public void RegisterTheServices()
         {
             services = new SmalluiServices();
+            HowToPlay.Notices = null;           // (the app's stay in an Editor that was in play mode before)
         }
 
         [TearDown]
         public void DropTheServices()
         {
+            HowToPlay.Notices = null;
             services.Dispose();
         }
 
@@ -175,6 +179,128 @@ namespace WolfArena.UI.Tests
             Assert.That(texts, Is.EqualTo(16), "2 modes, 7 lines of MOVE & LOOK, 3 of ITEMS, 4 of THE MATCH");
             var training = (Label)modes[0][0][1][1];
             Assert.That(training.layout.height, Is.GreaterThan(5f * training.resolvedStyle.fontSize), "TRAINING GROUND's text on its 6 lines");
+        }
+
+        // ------------------------------------------------------------------ LICENCES
+
+        static string Lines(string word, int n)
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i < n; i++)
+                sb.Append(i > 0 ? "\n" : "").Append(i % 9 == 8 ? "" : "line " + SmalluiGolden.N(i) + " of the " + word + " licence's text");
+            return sb.ToString();
+        }
+
+        static List<(string title, string text)> Texts() => new List<(string, string)>
+        {
+            ("", "THE GAME - made for this test.\n\nENGINE - none."),
+            ("First License 1.0", Lines("first", 400)),
+            ("Second License", Lines("second", 60)),
+        };
+
+        /// <summary>The text under a title's button, its labels joined again.</summary>
+        static string Under(UiBox open, UiButton title)
+        {
+            VisualElement text = open[open.IndexOf(title) + 1];
+            Assert.That(text.name, Is.EqualTo("HowToLicenceText"));
+            var said = new List<string>();
+            foreach (VisualElement l in text.Children())
+            {
+                said.Add(((Label)l).text);
+                Assert.That(((Label)l).text.Length, Is.LessThanOrEqualTo(4000), "one label's letters");
+                Assert.That(((Label)l).enableRichText, Is.False, "a < in a licence is a <");
+            }
+            return string.Join("\n", said);
+        }
+
+        /// <summary>LICENCES stands under the help, closed: its texts are asked for only when it is opened.</summary>
+        [Test]
+        public void TheLicencesStandUnderTheHelpClosed()
+        {
+            int asked = 0;
+            HowToPlay.Notices = () =>
+            {
+                asked++;
+                return Texts();
+            };
+            var page = HowToPlay.Page();
+            var body = page.Q<UiBox>();
+            var part = page.Q("HowToLicences");
+            Assert.That(part, Is.Not.Null.And.SameAs(body[body.childCount - 1]), "at the foot of the page");
+            Assert.That(((UiButton)part.Q("HowToLicencesShow")).text, Is.EqualTo("SHOW"));
+            Assert.That(part.Q("HowToLicencesOpen"), Is.Null, "closed");
+            Assert.That(asked, Is.EqualTo(0), "no text is loaded with the page");
+        }
+
+        /// <summary>SHOW: what the game is made of and a button for each text; a tap on one opens its text under it, whole; a tap
+        /// on another closes the first, a second tap on it closes it; HIDE closes them all.</summary>
+        [Test]
+        public void OneLicenceIsOpenAtATime()
+        {
+            HowToPlay.Notices = Texts;
+            var part = HowToPlay.Page().Q("HowToLicences");
+            var show = (UiButton)part.Q("HowToLicencesShow");
+            show.EmitPressed();
+            Assert.That(show.text, Is.EqualTo("HIDE"));
+            var open = (UiBox)part.Q("HowToLicencesOpen");
+            Assert.That(open.childCount, Is.EqualTo(3));
+            Assert.That(((Label)open[0]).text, Is.EqualTo(Texts()[0].text), "read at once");
+            var first = (UiButton)open.Q("HowToLicence0");
+            var second = (UiButton)open.Q("HowToLicence1");
+            Assert.That(first.text, Is.EqualTo("FIRST LICENSE 1.0"));
+            Assert.That(second.text, Is.EqualTo("SECOND LICENSE"));
+
+            first.EmitPressed();
+            Assert.That(Under(open, first), Is.EqualTo(Texts()[1].text));
+            Assert.That(open[open.IndexOf(first) + 1].childCount, Is.GreaterThan(2), "a long text in more than one label");
+            second.EmitPressed();
+            Assert.That(Under(open, second), Is.EqualTo(Texts()[2].text));
+            Assert.That(open.childCount, Is.EqualTo(4), "the first one's text went");
+            second.EmitPressed();
+            Assert.That(open.childCount, Is.EqualTo(3), "a second tap closes it");
+
+            show.EmitPressed();
+            Assert.That(part.Q("HowToLicencesOpen"), Is.Null);
+            Assert.That(show.text, Is.EqualTo("SHOW"));
+            show.EmitPressed();
+            Assert.That(part.Q("HowToLicencesOpen").childCount, Is.EqualTo(3), "and it opens again");
+        }
+
+        /// <summary>In the settings' page: what is opened comes to the top (at the page's foot it would open out of sight), its
+        /// lines stay inside the page, and a finger that starts on a button still scrolls.</summary>
+        [Test]
+        public void AnOpenedLicenceComesToTheTop()
+        {
+            HowToPlay.Notices = Texts;
+            using var window = new GodotWindow(services.Fonts);
+            var p = new SettingsPanel();
+            p.Ready(VIEW);
+            window.Show(p);
+            p.OpenHelp();
+            EveryPage.Settle(window.Root);
+            var scroll = (UiScroll)p.Sheet.Q("HowToScroll");
+            Assert.That(scroll.ScrollVertical, Is.EqualTo(0f));
+            ((UiButton)p.Sheet.Q("HowToLicencesShow")).EmitPressed();
+            EveryPage.Settle(window.Root);
+            var second = (UiButton)p.Sheet.Q("HowToLicence1");
+            Assert.That(second.worldBound.yMax, Is.LessThanOrEqualTo(scroll.worldBound.yMax + 1f), "SHOW brings all its buttons into sight");
+            second.EmitPressed();
+            EveryPage.Settle(window.Root);
+            Assert.That(second.worldBound.y, Is.EqualTo(scroll.worldBound.y).Within(1.5f));
+            var first = (UiButton)p.Sheet.Q("HowToLicence0");
+            first.EmitPressed();
+            EveryPage.Settle(window.Root);
+            Assert.That(first.worldBound.y, Is.EqualTo(scroll.worldBound.y).Within(1.5f), "from the text under it to the one above");
+            VisualElement text = p.Sheet.Q("HowToLicenceText");
+            float at = text.worldBound.y;
+            foreach (VisualElement l in text.Children())
+            {
+                Assert.That(l.worldBound.y, Is.EqualTo(at).Within(1.5f), "one label right under the other");
+                Assert.That(l.worldBound.xMax, Is.LessThanOrEqualTo(scroll.worldBound.xMax));
+                at = l.worldBound.yMax;
+            }
+            foreach (string name in new[] { "HowToLicencesShow", "HowToLicence0", "HowToLicence1" })
+                Assert.That(UiLayout.GetMouseFilter(p.Sheet.Q(name)), Is.EqualTo(UiLayout.MOUSE_FILTER_PASS), name);
         }
     }
 }

@@ -1,10 +1,12 @@
 // scripts/how_to_play.gd (main b2353d6; the file's last commit 65f9cbc), all of it: HOW TO PLAY, the game's help
 // (smallui lane).
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
+using WolfArena.Core;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -14,7 +16,8 @@ namespace WolfArena.UI
     /// page). SETTINGS opens it from the HOW TO PLAY button under its tabs, in the lobby and in a match (SettingsPanel
     /// `open_help()`): MODES across the top, then MOVE &amp; LOOK beside ITEMS and THE MATCH." The lobby's HOW TO PLAY
     /// page shows it too (LobbyHooks.HelpContent("")). Node names: HowToScroll (the page), HowToModes (the two modes
-    /// side by side).
+    /// side by side). Not Godot's: under the help a part LICENCES (HowToLicences: LicencesPart below), where the game shows
+    /// the notices the licences of its parts ask for.
     /// </summary>
     public static class HowToPlay
     {
@@ -72,6 +75,17 @@ namespace WolfArena.UI
                 new Item("v_zone", "SAFE ZONE", "A round has two stages on the clock: 20 s with the zone over the whole hall, then 90 s (SQUAD 120 s) while it closes to a spot. Outside it you lose HP; at time-out more HP wins.")),
         });
 
+        /// <summary>
+        /// The game's licence notices for the part LICENCES at the foot of the page: [title, text] each. Those without a title
+        /// are read as the part opens; each other text opens under a button with its title. App's Licences gives them before the
+        /// first scene loads (they name the parts that ship); null in the UI's own tests: the page ends as Godot's.
+        /// </summary>
+        public static Func<List<(string title, string text)>> Notices;
+
+        /// <summary>LICENCES' own words: its heading, what is in it, and its button closed and open.</summary>
+        public const string LICENCES = "LICENCES", LICENCES_LINE = "What the game is made of, who made its parts, and their licences.",
+            LICENCES_SHOW = "SHOW", LICENCES_HIDE = "HIDE";
+
         /// <summary>how_to_play.gd page: "The whole page in a scroll box that fills the height it is given (a finger drag
         /// that starts on an item scrolls it)."</summary>
         public static UiScroll Page()
@@ -119,8 +133,142 @@ namespace WolfArena.UI
                 foreach (var it in g.Items)
                     col.AddChild(MakeItem(it.Icon, RoundsText(it.Title), RoundsText(it.Text)));
             }
+            if (Notices != null)
+                body.AddChild(new LicencesPart(scroll, body));
             UiKit.DragScroll(scroll, body);
             return scroll;
+        }
+
+        /// <summary>
+        /// LICENCES at the foot of the page (not Godot's: its notice goes to the phone's log alone, and a release of this game
+        /// writes no such line there; Tools/ported_from/gap_keep.txt): a heading, a line and SHOW. Open it has what the game is
+        /// made of and a button for each further text, which opens under its button, one at a time; what was opened comes to the
+        /// top of the page. The texts are loaded and laid out when they are opened, not with the page. Node names: HowToLicences,
+        /// HowToLicencesShow, HowToLicencesOpen, HowToLicence0... (the buttons), HowToLicenceText.
+        /// </summary>
+        sealed class LicencesPart : UiBox
+        {
+            /// <summary>The most letters of one label: a longer text goes into several, cut between two lines (one element of UI
+            /// Toolkit draws at most 65,535 vertices, four a letter).</summary>
+            const int LABEL_MAX = 4000;
+
+            readonly UiScroll scroll;
+            readonly VisualElement body;
+            readonly UiButton show;
+            UiBox open;                 // what SHOW opened (null: closed)
+            UiBox text;                 // the open text (null: none) and the button it is under
+            UiButton textOf;
+
+            public LicencesPart(UiScroll scroll, VisualElement body) : base(true)
+            {
+                this.scroll = scroll;
+                this.body = body;
+                name = "HowToLicences";
+                Separation = 6;
+                UiLayout.SetSizeFlagsHorizontal(this, UiLayout.SIZE_EXPAND_FILL);
+                AddChild(UiKit.Spacer(6f));
+                AddChild(UiKit.Section(LICENCES, 18));
+                var row = new UiBox(false) { Separation = 12 };
+                Label line = Words(LICENCES_LINE, UiKit.TEXT);
+                UiLayout.SetSizeFlagsVertical(line, UiLayout.SIZE_SHRINK_CENTER);
+                line.style.flexBasis = 0f;          // WrapsInItsShare: the room left of the button
+                row.AddChild(line);
+                show = UiKit.Button(LICENCES_SHOW, 17, "light", new Vector2(150f, UiKit.TOUCH_MIN));
+                show.name = "HowToLicencesShow";
+                show.Pressed += Toggle;
+                row.AddChild(show);
+                AddChild(row);
+            }
+
+            /// <summary>SHOW, HIDE.</summary>
+            void Toggle()
+            {
+                if (open != null)
+                {
+                    open.RemoveFromHierarchy();
+                    open = text = null;
+                    textOf = null;
+                    show.text = LICENCES_SHOW;
+                    return;
+                }
+                open = new UiBox(true) { name = "HowToLicencesOpen", Separation = 6 };
+                UiLayout.SetSizeFlagsHorizontal(open, UiLayout.SIZE_EXPAND_FILL);
+                int titles = 0;
+                foreach (var (title, said) in Notices())
+                {
+                    if (title.Length == 0)
+                    {
+                        AddWords(open, said, UiKit.TEXT);
+                        continue;
+                    }
+                    var b = UiKit.Button(GStr.ToUpper(title), 16, "dark", new Vector2(0f, UiKit.TOUCH_MIN));
+                    b.name = "HowToLicence" + titles.ToString(CultureInfo.InvariantCulture);
+                    titles++;
+                    b.Pressed += () => ShowText(b, said);
+                    open.AddChild(b);
+                }
+                AddChild(open);
+                UiKit.DragScroll(scroll, this);
+                show.text = LICENCES_HIDE;
+                BringUp(this, open);
+            }
+
+            /// <summary>A text's button: its text under it, the one that was open gone; a second tap closes it.</summary>
+            void ShowText(UiButton b, string said)
+            {
+                bool close = textOf == b;
+                text?.RemoveFromHierarchy();
+                text = null;
+                textOf = null;
+                if (close)
+                    return;
+                text = new UiBox(true) { name = "HowToLicenceText", Separation = 0 };
+                UiLayout.SetSizeFlagsHorizontal(text, UiLayout.SIZE_EXPAND_FILL);
+                AddWords(text, said, UiKit.TEXT_DIM);
+                textOf = b;
+                open.Insert(open.IndexOf(b) + 1, text);
+                open.Sort();
+                BringUp(b, text);
+            }
+
+            /// <summary>`said` in labels of at most LABEL_MAX letters, cut between two lines (one longer line stays whole).</summary>
+            static void AddWords(UiBox to, string said, Color color)
+            {
+                for (int from = 0; from < said.Length;)
+                {
+                    int end = said.Length;
+                    if (end - from > LABEL_MAX)
+                    {
+                        int cut = said.LastIndexOf('\n', from + LABEL_MAX, LABEL_MAX);
+                        if (cut <= from)
+                            cut = said.IndexOf('\n', from + LABEL_MAX);
+                        if (cut > from)
+                            end = cut;
+                    }
+                    to.AddChild(Words(said.Substring(from, end - from), color));
+                    from = end + 1;             // (without the line break between two labels)
+                }
+            }
+
+            static Label Words(string said, Color color)
+            {
+                Label l = UiKit.Label(said, 15, color, "semi");
+                l.style.whiteSpace = WhiteSpace.Normal;
+                UiLayout.SetSizeFlagsHorizontal(l, UiLayout.SIZE_EXPAND_FILL);
+                return l;
+            }
+
+            /// <summary>The page moves until `top` stands at its top (as far as the page goes), once `added` is laid out.</summary>
+            void BringUp(VisualElement top, VisualElement added)
+            {
+                EventCallback<GeometryChangedEvent> laidOut = null;
+                laidOut = _ =>
+                {
+                    added.UnregisterCallback(laidOut);
+                    scroll.ScrollVertical = top.ChangeCoordinatesTo(body, Vector2.zero).y;
+                };
+                added.RegisterCallback(laidOut);
+            }
         }
 
         /// <summary>how_to_play.gd rounds_text: "A help text with {rounds} filled in (the rounds a match is played

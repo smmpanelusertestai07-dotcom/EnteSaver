@@ -11,11 +11,13 @@ not name. Tools/build_apk.sh refuses an APK holding a Java class or a native lib
 "In the APK:" line names (Java packages as name.*, native libraries as libname.so).
 
 THE GAME'S LICENCE NOTICE. Entries marked NOTICE need their copyright lines and licence text to go with
-the game. The Unity game prints them as the Godot game does (scripts/licences.gd: Licences.publish()
-prints the notices to the system log, logcat on Android, at start): the port of licences.gd
-(Scripts/App/Licences.cs) prints, in this order, the game's own line ("an original game ... except the parts credited
-below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, "Made with Unity" (the engine),
-then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
+the game. The Unity game shows them in every build under LICENCES at the foot of HOW TO PLAY (SETTINGS' button under
+its tabs, and the mode page's help), and prints them to the system log (logcat on Android) at start as the Godot game
+does (scripts/licences.gd: Licences.publish()) in every build but a release, whose log takes no print line. The port of
+licences.gd (Scripts/App/Licences.cs) says, in this order, the game's own line ("an original game ... except the parts
+credited below"), the CHARACTER line (CC0), the FONTS line with Resources/Fonts/LICENSE.txt, how the outfits' own bodies
+and the game's pictures were made (BODIES, PICTURES: two lines the Godot game's notice has not), "Made with Unity" (the
+engine), then every NOTICE entry below with its copyright lines, then the licence texts: the Apache License 2.0
 (with the LLVM Exceptions for libc++), the MIT licence (the Godot Engine, RadeonRays, the Sobol sampler,
 musl, Grisu2, FastNoiseLite, Robert Penner's Easing Functions, ThorVG), NVIDIA's FXAA licence (its conditions and
 disclaimer word for word), the Boost and zlib
@@ -169,9 +171,11 @@ Resources/Art/weapons/*.glb - the guns in the fighters' hands and on their backs
 
 Resources/Art/character/meshy/ - the bodies of the outfits that wear one of their own (wolf, blaze, phantom,
 strike): the GLBs, their maps and manifest.json
-  Made for this game in Meshy and fitted onto the character's skeleton with the scripts in the Godot game's source
-  (tools/character/meshy_fit.py): ours, as the Godot game's notice counts them. Copied from the Godot game
-  (assets/character/meshy) unchanged but for each GLB's asset.generator, which names the tool alone.
+  Made for this game in Meshy (an AI tool that makes a 3D body from a picture), then fitted onto the character's
+  skeleton and painted over with the scripts in the Godot game's source (tools/character/meshy_fit.py, meshy_paint.py
+  and, for wolf's glowing trim, meshy_glow.py): ours, but not made with those scripts alone, so this game's notice says
+  it in a line of its own (BODIES). Copied from the Godot game (assets/character/meshy) unchanged but for each GLB's
+  asset.generator, which names the tool alone.
   Credit: made with Meshy AI (meshy.ai).
 
 Godot Engine (godotengine.org, the engine the Godot game is made with): routines of Godot 4.7.2 ported to C#,
@@ -329,6 +333,16 @@ music), Resources/Boot/boot_splash.png
   Made for this game with the scripts in the Godot game's source (the props: tools/props; the textures:
   tools/media/make_textures.py and make_warehouse_textures.py; the boot splash: tools/media/make_icon.py):
   ours. Copied unchanged from the Godot game (assets/props, assets/textures, assets/audio, assets/ui).
+
+Resources/Art/UI/ with its avatars/, banners/, icons/ and settings/, Resources/Art/Hud/*.png and
+Resources/Art/Aura/*.png - the game's own pictures: the logo and the wolf emblem, the key art, the mode card, the
+lobby's skyline, the outfits' portraits, the profile pictures, the name cards, the icons, the settings' pictures and
+the blue fire of NIGHT ALPHA's aura
+  Made for this game with the scripts in the Godot game's source: drawn by them from shapes and numbers (tools/media:
+  make_icon.py, make_ui_icons.py, make_gem.py, make_avatars.py, make_banners.py, make_aura.py), or rendered by them
+  from the game's own models and arena, some with a drawn finish (tools/media: render_keyart.py with make_keyart.py,
+  render_silhouettes.py; tests/portrait_bundle.gd, tests/shots_settings_pics.gd): ours. The notice's line for them is
+  PICTURES. Copied unchanged from the Godot game (assets/ui, assets/textures).
 
 NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
 integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)

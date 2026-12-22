@@ -1221,17 +1221,23 @@ namespace WolfArena.App
 #endif
         }
 
-        /// The installed app's versionCode (the PackageManager's) on an Android phone: the number in the snapshot
-        /// folder's name. BuildInfo.UnityVersionCode anywhere else or when the call fails.
+#if UNITY_ANDROID && !UNITY_EDITOR
+        static long installedCode;      // (the PackageManager's answer: it cannot change while the app runs)
+#endif
+
+        /// The installed app's versionCode (the PackageManager's, asked once a run) on an Android phone: the number in the
+        /// snapshot folder's name and in the crash reports. BuildInfo.UnityVersionCode anywhere else or when the call fails.
         public static long InstalledVersionCode()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
+            if (installedCode > 0)
+                return installedCode;
             try
             {
                 AndroidJavaObject context = AndroidApplication.currentContext;
                 using (AndroidJavaObject packages = context.Call<AndroidJavaObject>("getPackageManager"))
                 using (AndroidJavaObject info = packages.Call<AndroidJavaObject>("getPackageInfo", context.Call<string>("getPackageName"), 0))
-                    return info.Get<int>("versionCode");
+                    return installedCode = info.Get<int>("versionCode");
             }
             catch (Exception)
             {

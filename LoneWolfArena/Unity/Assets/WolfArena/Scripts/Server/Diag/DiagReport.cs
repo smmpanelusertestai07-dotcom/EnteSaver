@@ -25,12 +25,12 @@ using WolfArena.Save;
 
 namespace WolfArena.Server
 {
-    /// What a report says of the game and the phone: BuildInfo and SystemInfo now (CrashLog), or the running marker's
-    /// for a run that ended before this one (its version, its scene).
+    /// What a report says of the game and the phone: the installed app's version and SystemInfo now (CrashLog), or the
+    /// running marker's for a run that ended before this one (its version, its scene).
     public sealed class DiagDevice
     {
-        public string Ver = BuildInfo.Version;      // "1.15.0"
-        public long Code = BuildInfo.VersionCode;   // the version code the server sees
+        public string Ver = BuildInfo.Version;      // the installed app's version name: "1.15.0", "1.15.0-unity.3"
+        public long Code = BuildInfo.VersionCode;   // the installed app's Android versionCode
         public string Os = "";                      // "Android 13"
         public long Api;                            // Build.VERSION.SDK_INT (0 off Android)
         public string Model = "";                   // SystemInfo.deviceModel
@@ -67,8 +67,8 @@ namespace WolfArena.Server
         public const int REASON_ANR = 6, REASON_INITIALIZATION_FAILURE = 7, REASON_EXCESSIVE_RESOURCE_USAGE = 9;
         public const int SIGKILL = 9, IMPORTANCE_VISIBLE = 200;
 
-        public string Ver = BuildInfo.Version;
-        public long Code = BuildInfo.VersionCode;
+        public string Ver = BuildInfo.Version;      // the numbers of the installed version's name (VerOf)
+        public long Code = BuildInfo.VersionCode;   // its versionCode: wa-diag opens a FIXED crash again from its fixed_in on
         public string Os = "";
         public long Api;
         public string Model = "";
@@ -114,6 +114,14 @@ namespace WolfArena.Server
             return r;
         }
 
+        /// The version of an installed app's version name as wa-diag takes one: the 2 to 4 numbers the name begins with
+        /// ("1.15.0"; a test build's "1.15.0-unity.3" gives "1.15.0" too), or the build's own where it begins with none.
+        public static string VerOf(string name)
+        {
+            Match m = name != null ? Rx.VerHead.Match(name) : Match.Empty;
+            return m.Success ? m.Value : BuildInfo.Version;
+        }
+
         /// A report of `kind` with the device's fields, cleaned as wa-diag checks them (a value it would refuse is the
         /// build's own, or cut, or held in its range), and the last LOG_MAX lines of `log` scrubbed and cut.
         static DiagReport Of(DiagDevice device, string kind, IList<string> log, long atMs, IReadOnlyList<string> names)
@@ -121,7 +129,7 @@ namespace WolfArena.Server
             DiagDevice d = device ?? new DiagDevice();
             var r = new DiagReport
             {
-                Ver = d.Ver != null && Rx.Ver.IsMatch(d.Ver) ? d.Ver : BuildInfo.Version,
+                Ver = VerOf(d.Ver),
                 Code = d.Code >= 1 && d.Code <= CODE_MAX ? d.Code : BuildInfo.VersionCode,
                 Os = Cut(Scrub(d.Os, names), OS_MAX),
                 Api = Clamp(d.Api, 0, API_MAX),
@@ -742,6 +750,7 @@ namespace WolfArena.Server
 
             // reportOf's VER_RE and HASH_RE
             internal static readonly Regex Ver = new Regex(@"^[0-9]{1,3}(?:\.[0-9]{1,3}){1,3}\z", O);
+            internal static readonly Regex VerHead = new Regex(@"^[0-9]{1,3}(?:\.[0-9]{1,3}){1,3}(?![0-9])", O);
             internal static readonly Regex Hash = new Regex(@"^[0-9a-f]{16}\z", O);
 
             // TypeOf and NormaliseFrame

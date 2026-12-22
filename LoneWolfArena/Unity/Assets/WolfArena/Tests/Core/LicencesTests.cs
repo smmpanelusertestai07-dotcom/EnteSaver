@@ -2,7 +2,8 @@
 // Every third-party part of WolfArena.Core's Godot runtime (GodotNotices.Parts) is in Licences.txt with its
 // licence and every copyright line; every licence and every copyright holder a Scripts/Core or Scripts/Core.Rules
 // header names is one of those parts' (so a file ported with a new licence or a new holder fails here until
-// GodotNotices.cs and Licences.txt have it); and the Unicode License v3 text the notice prints is whole.
+// GodotNotices.cs and Licences.txt have it); the Unicode License v3 text the notice prints is whole; and every folder of
+// pictures that ships is in an entry (ours too: it says how they were made).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -145,6 +146,37 @@ namespace WolfArena.Core.Tests
                 }
             }
             Assert.That(files, Is.GreaterThan(10));
+        }
+
+        /// <summary>Every folder under Resources that holds a picture is in a "Resources/..." entry of what ships: whose the
+        /// pictures are and how they were made.</summary>
+        [Test]
+        public void EveryFolderOfPicturesHasItsEntry()
+        {
+            string all = File.ReadAllText(Path.Combine(WolfArenaFolder(), "Licences.txt"), Encoding.UTF8).Replace("\r\n", "\n");
+            int from = all.IndexOf("\nSHIPPED IN THE APK\n", StringComparison.Ordinal), to = all.IndexOf("\nNOT SHIPPED", StringComparison.Ordinal);
+            Assert.That(from >= 0 && to > from, Is.True, "Licences.txt's SHIPPED IN THE APK part");
+            var named = new List<string>();                  // the folders its entries begin with ("Resources/Art/Hud/")
+            foreach (string entry in Regex.Split(all.Substring(from, to - from), @"\n[ \t]*\n"))
+            {
+                int own = entry.IndexOf("\n  ", StringComparison.Ordinal);    // (its head: up to the indented lines)
+                foreach (Match m in Regex.Matches(own < 0 ? entry : entry.Substring(0, own), @"Resources/[A-Za-z0-9_./]*"))
+                    named.Add(m.Value.Substring(0, m.Value.LastIndexOf('/') + 1));
+            }
+            string assets = WolfArenaFolder();
+            var missing = new SortedSet<string>(StringComparer.Ordinal);
+            int pictures = 0;
+            foreach (string path in Directory.GetFiles(Path.Combine(assets, "Resources"), "*", SearchOption.AllDirectories))
+            {
+                string kind = Path.GetExtension(path);
+                if (kind != ".png" && kind != ".jpg" && kind != ".jpeg" && kind != ".webp" && kind != ".tga" && kind != ".exr") continue;
+                pictures++;
+                string folder = path.Substring(assets.Length + 1).Replace('\\', '/');
+                folder = folder.Substring(0, folder.LastIndexOf('/') + 1);
+                if (!named.Exists(n => n != "Resources/" && folder.StartsWith(n, StringComparison.Ordinal))) missing.Add(folder);
+            }
+            Assert.That(pictures, Is.GreaterThan(100));
+            Assert.That(missing, Is.Empty, "folders of pictures no entry of Licences.txt begins with: " + string.Join(", ", missing));
         }
 
         [Test]

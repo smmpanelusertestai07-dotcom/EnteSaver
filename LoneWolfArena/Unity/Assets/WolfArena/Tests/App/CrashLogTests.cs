@@ -4,7 +4,8 @@
 // lines reach neither a report nor the running marker; the 6th report of a day is not queued; OFF deletes the queue and
 // queues nothing; the running marker follows the app (start, pause, resume, a scene, quit: CrashLogEvents and
 // SceneManager) and the next start reads it; Start is once a run over the registered files and Stop unhooks it all; a
-// report says what BuildInfo and SystemInfo say (DeviceNow, OsOf, Letter). Android's exit reasons (fake lists) are
+// report says the installed version's name and code and what SystemInfo says (DeviceNow, OsOf, Letter). Android's exit
+// reasons (fake lists) are
 // ExitReasonsTests'; the engine-free half (Server/Diag/DiagLog.cs) is Tests/Server/DiagLogTests.
 using System;
 using System.Collections;
@@ -117,8 +118,8 @@ namespace WolfArena.App.Tests
             Assert.That(r.Hash, Is.EqualTo(DiagReport.ForException(condition, stack, null, null, 0, null).Hash),
                 "the hash of its type and frames, as Unity's log gave them");
             Assert.That(r.Count, Is.EqualTo(1));
-            Assert.That(r.Ver, Is.EqualTo(BuildInfo.Version));
-            Assert.That(r.Code, Is.EqualTo(BuildInfo.VersionCode));
+            Assert.That(r.Ver, Is.EqualTo(DiagReport.VerOf(Application.version)), "the installed version's numbers");
+            Assert.That(r.Code, Is.EqualTo(FileStore.InstalledVersionCode()), "and its code");
             Assert.That(r.At, Is.EqualTo(clock.UnixMs));
             Assert.That(r.Log, Has.Some.Match(@"^\+\d+\.\ds I WolfArena: lobby joined by <name>, mail <email>$"),
                 "the line before it, scrubbed");
@@ -208,8 +209,8 @@ namespace WolfArena.App.Tests
             Assert.That(m.Started, Is.EqualTo(clock.UnixMs));
             Assert.That(m.Fg, Is.True, "in the foreground");
             Assert.That(m.Clean, Is.False, "not ended");
-            Assert.That(m.Ver, Is.EqualTo(BuildInfo.Version));
-            Assert.That(m.Code, Is.EqualTo(BuildInfo.VersionCode));
+            Assert.That(m.Ver, Is.EqualTo(Application.version), "the installed version: what the next start's exit report says");
+            Assert.That(m.Code, Is.EqualTo(FileStore.InstalledVersionCode()));
             Assert.That(diag.PreviousAdded, Is.Empty, "a first run: nothing known of one before");
 
             Debug.Log("WolfArena: before the pause");
@@ -264,6 +265,8 @@ namespace WolfArena.App.Tests
             Assert.That(next.StartCrash, Is.False, "it ran longer than a minute");
             DiagReport r = DiagReport.Parse(files.ReadText(Q1));
             Assert.That(r.Kind, Is.EqualTo("killed"));
+            Assert.That(r.Ver, Is.EqualTo(DiagReport.VerOf(Application.version)), "the version that was installed then");
+            Assert.That(r.Code, Is.EqualTo(FileStore.InstalledVersionCode()));
             Assert.That(r.Scene, Is.EqualTo("Arena"));
             Assert.That(r.At, Is.EqualTo(died), "the marker's last write");
             Assert.That(r.Log, Has.Some.EndsWith("I WolfArena: round 2 started"));
@@ -309,14 +312,25 @@ namespace WolfArena.App.Tests
 
         // ------------------------------------------------------------------ what a report says of the phone
 
+        /// The installed app's version, not the one the game tells its servers (BuildInfo.Version / VersionCode: 1.14.1 and
+        /// 32 in every build): wa-diag opens a crash marked FIXED again only when a version from its fixed_in on reports it,
+        /// so with the fixed 32 no crash of a later release would ever have come back.
         [Test]
-        public void AReportSaysWhatBuildInfoAndSystemInfoSay()
+        public void AReportSaysTheInstalledVersionsNameAndCode()
+        {
+            DiagDevice d = CrashLog.DeviceNow();
+            Assert.That(d.Ver, Is.EqualTo(Application.version));
+            Assert.That(d.Code, Is.EqualTo(FileStore.InstalledVersionCode()));
+            Assert.That(d.Code, Is.Not.EqualTo(BuildInfo.VersionCode), "not the number the game's servers are told");
+            Assert.That(DiagReport.VerOf(d.Ver), Is.EqualTo(BuildInfo.Version), "a test build's name begins with the game's version");
+        }
+
+        [Test]
+        public void AReportSaysWhatSystemInfoSays()
         {
             if (Application.platform == RuntimePlatform.Android)
                 Assert.Ignore("off a phone: a phone's OS is OsOf's (OsOfReadsAndroidsLine)");
             DiagDevice d = CrashLog.DeviceNow();
-            Assert.That(d.Ver, Is.EqualTo(BuildInfo.Version));
-            Assert.That(d.Code, Is.EqualTo(BuildInfo.VersionCode));
             Assert.That(d.Os, Is.EqualTo(SystemInfo.operatingSystemFamily.ToString()), "off a phone: the OS family");
             Assert.That(d.Api, Is.EqualTo(0L));
             Assert.That(d.Model, Is.EqualTo(SystemInfo.deviceModel ?? ""));

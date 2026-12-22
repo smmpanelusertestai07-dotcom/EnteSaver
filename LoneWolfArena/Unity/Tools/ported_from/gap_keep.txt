@@ -5,6 +5,7 @@
 scripts/cloud.gd 4ae4f2c 2e3ed58   _settle_identity, _begin_identity: a key is this phone's identity only once it is on the disk (Scripts/Net.Protocol/Cloud/Cloud.Identity.cs SettleIdentity, KeepKey, BeginIdentity). rejoining: how long the way back into a match server's room stays open, and the seconds left on the screen (Scripts/Game/Online/OnlineMatch.Reconnect.cs; the rest of it is netarena.txt's STEP 3).
 scripts/how_to_play.gd 4ae4f2c 65f9cbc   GROUPS, THE KIT's sentence (Scripts/UI/Screens/Help/HowToPlay.cs).
 scripts/loading.gd 4ae4f2c f706aaf   TIPS, the sentence on heads and legs (Scripts/UI/Screens/Loading/Loading.cs).
+scripts/licences.gd 4ae4f2c a37fd19   publish, text: shown in HOW TO PLAY, not printed by a release (Scripts/App/Licences.cs Pages, Publish; Scripts/UI/Screens/Help/HowToPlay.cs LicencesPart).
 
 Where this port differs, and why:
   A KEY THAT IS NOT KEPT   Godot uses a new player key it could not save for the run: the player plays, and buys coins, on an
@@ -38,3 +39,11 @@ Where this port differs, and why:
   TWO HELP SENTENCES   say what the rules do: the WREN 9 sidearm has 17 rounds and two spare magazines (weapons.gd: mag 17,
     reserve 34; how_to_play.gd says 12), and legs count as the body (limb_mult 1.0 on every gun, head_mult 2.0 to 2.6;
     loading.gd says that legs take less). Goldens/UI/smallui_help.json holds the first one as it is here, in its 4 places.
+  THE LICENCE NOTICES   Godot's go to the phone's log alone (it has no credits screen). A release of this game writes no print
+    line there (ReleaseLog), so nobody could have read them: LICENCES at the foot of HOW TO PLAY shows the whole notice in every
+    build, one text at a time, and a release prints none (it would only fill a crash report's last lines). Two lines are this
+    game's own: BODIES (the bodies of four outfits were made with Meshy AI, then fitted and painted by the scripts: Godot's
+    first line says "with the scripts in its source" of everything) and PICTURES.
+  CRASH REPORTS   (not in Godot: unity_only.txt) say the installed app's version, the numbers of its name and its versionCode
+    (Scripts/App/Platform/CrashLog.cs DeviceNow), not the 1.14.1 / 32 that every build tells the game's servers: a crash marked
+    FIXED in a version comes back when that version or a later one reports it, and two releases' exit reports are two groups.
