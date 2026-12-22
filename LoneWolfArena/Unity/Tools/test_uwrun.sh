@@ -50,7 +50,8 @@
 #    start lock is gone); the first Editor starts with what there is; the memory as a run starts and ends and the
 #    least while it ran are printed and in the run log (rotated at 1 MB); at most UW_APK_MAX APK builds at once (one
 #    that waits holds no slot; a build's command keeps its turn, after uwrun is killed too); every Editor gets
-#    -job-worker-count UW_JOB_WORKERS and an APK build's Gradle heap UW_GRADLE_HEAP_MB (4096 for 0); a limit that is
+#    -job-worker-count UW_JOB_WORKERS and an APK build's Gradle heap UW_GRADLE_HEAP_MB (4096 for 0); a run that waits
+#    for memory ends uwarm's open Editor when nobody used that for 5 minutes; a limit that is
 #    no plain number is a setup problem; these settings, the slots' and the queue's are env.sh's alone (a caller's
 #    are not taken);
 #  - a FAST TEST APK (uwrun apk ... fast, or WA_FAST=1): BuildTools gets WA_FAST=1 for that build only; it is
@@ -69,6 +70,12 @@
 #    game gives the accounts to that build's Editor alone, as WA_LIVE_TEST_ACCOUNTS (a caller's own reaches no
 #    Editor); every other command, the goldens APK, a fast test APK, a release and accounts not of the form are
 #    refused (exit 2) before any Editor starts;
+#  - THE COPY into a slot is by content: a file that says the same keeps its date there whatever the worktree's (so Unity
+#    compiles nothing for it), a changed one gets the time of the copy even when the worktree's date is older; the run log
+#    counts them and names a test run's platform and filter; a run tries the slot its worktree had last first, an APK
+#    build the last APK build's, which other runs take last;
+#  - THE PROCESSOR: the Editor's own session gets UW_CPU_NICE (default -5), 0 leaves it, no other value of the kind passes
+#    (checked where the kernel shares by session and the test may set it: as root);
 #  - the Unity CLI's access token, in the Editor's log, stays out of the log uwrun keeps in the worktree.
 # Exit code 0: all passed; 1: a check failed (each printed); 3: no temporary folder.
 set -uo pipefail
@@ -128,6 +135,7 @@ export UW_EDITORS_MAX=99
 export UW_WAIT_S=60
 export UW_GRADLE_HOME="$T/gradle"
 export UW_MEMINFO="$T/meminfo"
+export UW_MEMGROUP="$T/memgroup"
 EOF
 # The memory available on the stand-in machine (the kernel's /proc/meminfo, in the stand-in's file): mem_is <MB>.
 mem_is() { printf 'MemTotal:       16000000 kB\nMemFree:          100000 kB\nMemAvailable: %12d kB\n' "$(($1 * 1024))" > "$T/meminfo"; }
@@ -157,6 +165,9 @@ env_set() {
 # line of its own).
 cat > "$T/fake/Unity" << 'EOF'
 #!/bin/bash
+# (FAKE_MODE session: the head of a session of its own, as the real Editor makes itself; writes its session's share of the
+# processor to FAKE_SHARE_SEEN until it is another than the kernel's, for 10 s at most)
+if [ "${FAKE_MODE:-}" = session ] && [ "$(ps -o sid= -p $$ | tr -d ' ')" != "$$" ]; then exec setsid "$0" "$@"; fi
 log="" proj="" results="" method="" all="$*"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -212,6 +223,12 @@ held() { local i; for i in $(seq 1 300); do [ -e "${FAKE_HOLD:-}" ] || return 0;
 case "${FAKE_MODE:-ok}" in
   hang) while :; do sleep 1; done ;;
   spawn) setsid sleep 301 < /dev/null > /dev/null 2>&1 & ;;
+  session)
+    for i in $(seq 1 40); do
+      cat /proc/$$/autogroup > "$FAKE_SHARE_SEEN"
+      grep -q "nice 0$" "$FAKE_SHARE_SEEN" || break
+      sleep 0.25
+    done ;;
   dip)
     printf 'MemAvailable:  3000000 kB\n' > "$UW_MEMINFO"
     sleep 5
@@ -400,6 +417,8 @@ export UW_ENV="$T/env.sh"
 # (the caller's own server and relay, and a person's LW_LIVE_STATUS, never reach these runs: section 13 gives each
 # run its own)
 unset LW_SERVER_URL LW_MQTT_URL LW_LIVE_STATUS LW_SERVER_CODE
+# (nor this machine's uwarm: install_uwrun.sh's environment names it, and a check here would end the lanes' open Editor)
+unset UW_BIN UW_HOME
 # (checks 1 to 8 do not depend on this machine's free disk; check 9 sets its own limits)
 export UW_MIN_FREE_GB=0
 SLOT="$T/slots/1"
@@ -1113,7 +1132,8 @@ check "the slot is free after them" lock_free
 #     (default 5000; 0: no check), and UW_EDITOR_MB more (default 3000; 0: none) for each other run that took its slot
 #     less than UW_EDITOR_START_S ago (its Editor still takes its memory, after the start lock is gone), else it waits
 #     as for a slot (exit 5 when the memory never comes) and goes once it is back; the first Editor (no other run holds
-#     a slot) starts with what there is. It prints the memory as it starts and ends and the least while it ran
+#     a slot, and uwarm has none open) starts with what there is. The memory is the machine's or what is left of uwrun's
+#     memory group, whichever is less. It prints the memory as it starts and ends and the least while it ran
 #     (sampled every 2 s), and writes them to the run log (kept as .1 past 1 MB). At most UW_APK_MAX APK builds run at
 #     once (default 1): one waits for its turn holding no slot (exit 5 after UW_WAIT_S), and its command keeps the turn
 #     (after uwrun is killed too). Every Editor gets -job-worker-count UW_JOB_WORKERS (default 2; 0: none), an APK
@@ -1179,7 +1199,7 @@ check "  and as it ended, with the least while it ran" \
 check "the run log has its start: the Editors and the other runs (none starting), the memory, the time it waited, the project" \
   grep -qE "^20[0-9-]+T[0-9:]+Z start pid=[0-9]+ cmd=compile slot=1 editors=[0-9]+ others=1 starting=0 mem_mb=5000 waited_s=[0-9]+ project=" "$RUNLOG"
 check "  and its end: the exit code, the time it ran, the memory then and the least, the compiler servers stopped" \
-  grep -qE "^20[0-9-]+T[0-9:]+Z end pid=[0-9]+ cmd=compile slot=1 exit=0 run_s=[0-9]+ mem_mb=5000 mem_least_mb=5000 compilers_stopped=0 compilers_mb=0$" "$RUNLOG"
+  grep -qE "^20[0-9-]+T[0-9:]+Z end pid=[0-9]+ cmd=compile slot=1 exit=0 run_s=[0-9]+ mem_mb=5000 mem_least_mb=5000 compilers_stopped=0 compilers_mb=0 files=[0-9]+$" "$RUNLOG"
 check "  (one line each)" test "$(grep -c . "$RUNLOG")" = 2
 mem_is 9000
 out="$(FAKE_MODE=dip bash "$UWRUN" compile "$T/wt" 2>&1)"
@@ -1189,6 +1209,19 @@ check "  and logged" grep -qE " end pid=[0-9]+ cmd=compile slot=1 exit=0 run_s=[
 mem_is 4000
 out="$(UW_ENV="$(env_set UW_SLOTS 2 UW_MIN_FREE_MB 3000)" bash "$UWRUN" compile "$T/wt" 2>&1)"
 check "UW_MIN_FREE_MB=3000 (env.sh): a run goes with 4000 MB" grep -q "compile OK" <<< "$out"
+# (uwarm's open Editor, unused for 5 minutes, ends when a run waits for memory: this stand-in gives its 2000 MB back)
+mkdir -p "$T/bin"
+cat > "$T/bin/uwarm" << EOF
+#!/bin/bash
+echo "\$*" >> "$T/warm.asked"
+printf 'MemAvailable: 6144000 kB\n' > "$T/meminfo"
+echo "uwarm: stopping the Editor"
+EOF
+chmod 755 "$T/bin/uwarm"
+out="$(UW_ENV="$(env_set UW_SLOTS 2 UW_BIN "$T/bin")" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "a run that waits for memory ends uwarm's open Editor when nobody used it for 5 minutes, and goes" \
+  bash -c 'grep -q "compile OK" <<< "$0" && grep -qF "stopped uwarm" <<< "$0" && [ "$(cat "$1")" = "stop idle 300" ]' "$out" "$T/warm.asked"
+rm -f "$T/warm.asked"
 mem_is 100
 out="$(UW_ENV="$(env_set UW_SLOTS 2 UW_MIN_FREE_MB 0)" bash "$UWRUN" compile "$T/wt" 2>&1)"
 check "UW_MIN_FREE_MB=0 (env.sh) turns the check off" grep -q "compile OK" <<< "$out"
@@ -1201,7 +1234,48 @@ mem_is 100
 out="$(UW_ENV="$E2" bash "$UWRUN" compile "$T/wt" 2>&1)"
 check "the first Editor (no other run holds a slot) starts with what memory there is" \
   bash -c 'grep -q "compile OK" <<< "$0" && grep -qF "no other run holds a slot: the first Editor starts with what there is" <<< "$0"' "$out"
+out="$(UW_ENV="$(env_set UW_SLOTS 2 UW_BIN "$T/bin")" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "  but asks for the memory of uwarm's unused Editor first" \
+  bash -c 'grep -q "compile OK" <<< "$0" && grep -qF "stopped uwarm" <<< "$0" && [ "$(cat "$1")" = "stop idle 300" ] && grep -q "memory: 6000 MB available on the machine as the run starts" <<< "$0"' "$out" "$T/warm.asked"
+# (uwarm's open Editor is another Editor: here this test's own process plays it)
+warm_is() { mkdir -p "$T/warm" && printf '{"pid": %s, "start": "%s", "token": "t", "settings": "s", "since": "%s"}' "$1" "$2" "$3" > "$T/warm/1.json"; }
+warm_is $$ "$(start_of $$)" 2026-01-01T00:00:00Z
+mem_is 4000
+out="$(UW_ENV="$(env_set UW_SLOTS 2 UW_WARM_DIR "$T/warm" UW_WAIT_S 3)" bash "$UWRUN" compile "$T/wt" 2>&1)"
+rc=$?
+check "beside uwarm's open Editor a run is no first Editor: it waits for memory" \
+  bash -c '[ "$0" = 5 ] && grep -qF "waiting for memory: 4000 MB available on the machine; a run starts its Editor with 5000 MB available (UW_MIN_FREE_MB) ..." <<< "$1"' "$rc" "$out"
+warm_is $$ "$(start_of $$)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+mem_is 7000
+out="$(UW_ENV="$(env_set UW_SLOTS 2 UW_WARM_DIR "$T/warm" UW_WAIT_S 3)" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "  and leaves it the memory it still takes when it has just started" grep -qF "less than 120s ago): 1, so 8000 MB" <<< "$out"
+warm_is $$ 12345 "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+mem_is 100
+out="$(UW_ENV="$(env_set UW_SLOTS 2 UW_WARM_DIR "$T/warm" UW_WAIT_S 3)" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "  one that is gone (its number another process's) does not count" grep -q "compile OK" <<< "$out"
 mem_is 16000
+# (uwrun's memory group, version 1's files and version 2's: 10000 MB allowed, 8000 used, 1500 of them file caches)
+group_is() {  # <limit's file> <its text> <use's file> <memory.stat's lines, MB>
+  rm -rf "${T:?}/memgroup"
+  mkdir -p "$T/memgroup"
+  echo "$2" > "$T/memgroup/$1"
+  echo $((8000 * 1048576)) > "$T/memgroup/$3"
+  local line
+  for line in $4; do printf '%s %s\n' "${line%=*}" "$((${line#*=} * 1048576))"; done > "$T/memgroup/memory.stat"
+}
+says_memory() { grep -qF "memory: $1 MB available on the machine (a run" <<< "$(bash "$UWRUN" status 2>&1)"; }
+group_is memory.limit_in_bytes $((10000 * 1048576)) memory.usage_in_bytes "cache=9 inactive_file=1 total_inactive_file=1000 total_active_file=500"
+check "what is left of uwrun's memory group counts when it is less than the machine's" says_memory 3500
+mem_is 2000
+check "  and the machine's when that is less" says_memory 2000
+mem_is 16000
+group_is memory.max $((10000 * 1048576)) memory.current "anon=5 inactive_file=1000 active_file=500"
+check "  (version 2's files)" says_memory 3500
+group_is memory.max max memory.current "inactive_file=1000"
+check "  no limit: the machine's" says_memory 16000
+group_is memory.limit_in_bytes 9223372036854771712 memory.usage_in_bytes "total_inactive_file=1000"
+check "  (version 1's number for none)" says_memory 16000
+rm -rf "${T:?}/memgroup"
 check "status shows the memory available and what a run needs" \
   grep -qF "memory: 16000 MB available on the machine (a run starts its Editor with 5000 MB: UW_MIN_FREE_MB, and 3000 MB more for each other run that took its slot less than 120s ago: UW_EDITOR_MB; the first Editor with what there is)" <<< "$(bash "$UWRUN" status 2>&1)"
 # (two runs, two free slots and 7000 MB: the first run's Editor takes its 3000 MB only seconds after the start lock is
@@ -1604,11 +1678,11 @@ out="$(vbcs_run compile "$T/wt" 2>&1)"   # (server 2)
 check "a run's Editor started a compiler server that outlives it (the stand-in)" \
   eval 'grep -q "compile OK" <<< "$out" && servers_up 2 && runs "$(server 2)"'
 check "  the newest is kept at the run's end (the next compile goes to it)" \
-  eval 'runs "$(server 2)" && last_end | grep -qE "compilers_stopped=0 compilers_mb=0$"'
+  eval 'runs "$(server 2)" && last_end | grep -qE "compilers_stopped=0 compilers_mb=0 "'
 out="$(vbcs_run compile "$T/wt" 2>&1)"   # (server 3)
 servers_up 3
 check "the next run's end stops the server of the ended run before it, which nobody can reach any more" stopped "$(server 2)"
-check "  the run log counts it" grep -qE "compilers_stopped=1 compilers_mb=[0-9]+$" <<< "$(last_end)"
+check "  the run log counts it" grep -qE "compilers_stopped=1 compilers_mb=[0-9]+ " <<< "$(last_end)"
 check "  the newest (its own) is kept" runs "$(server 3)"
 check "  never one of another slot folder" runs "$(server 1)"
 # (a compile on server 3, the newest: a client connected to the pipe)
@@ -1640,13 +1714,13 @@ servers_up 6
 check "a run in another slot stops the servers of ended runs nobody can reach (3 without its compile, 4)" \
   eval 'grep -q "compile OK" <<< "$out" && stopped "$(server 3)" && stopped "$(server 4)"'
 check "  never the server of a run that still runs" runs "$(server 5)"
-check "  (the run log: 2 stopped)" grep -qE " cmd=compile slot=2 exit=0 .* compilers_stopped=2 compilers_mb=[0-9]+$" <<< "$(last_end)"
+check "  (the run log: 2 stopped)" grep -qE " cmd=compile slot=2 exit=0 .* compilers_stopped=2 compilers_mb=[0-9]+ " <<< "$(last_end)"
 rm -f "$T/vbcs.hold"
 wait "$RA"
 rc=$?
 check "a run stops its own server at its end once another has taken the pipe over" \
   eval '[ "$rc" = 0 ] && stopped "$(server 5)" && runs "$(server 6)"'
-check "  (the run log)" grep -qE " end pid=$RA .* compilers_stopped=1 compilers_mb=[0-9]+$" "$RUNLOG"
+check "  (the run log)" grep -qE " end pid=$RA .* compilers_stopped=1 compilers_mb=[0-9]+ " "$RUNLOG"
 # (a run that waits for memory: server 7, of a run gone, takes the pipe over from server 6)
 UW_RUN_SLOT_DIR="$T/slots/1" UW_RUN_TOKEN="$DEAD.1" setsid python3 "$T/fake/VBCSCompiler.py" "$PIPE" "$PIDS" \
   < /dev/null > /dev/null 2>&1 &
@@ -1714,6 +1788,65 @@ check "a live-test build is never a release: refused before any build" \
   bash -c '[ "$0" = 2 ] && grep -qF "a live-test build is never a release" <<< "$1" && [ ! -e "$2" ]' "$rc" "$out" "$T/live.seen"
 check "nothing of the live-test builds is left" none_left
 check "the slot is free after them" lock_free
+
+# 19. THE COPY by content, the slot a run tries first, and THE PROCESSOR.
+X="Assets/WolfArena/Scripts/X.cs"
+stamp() { stat -c %Y.%i "$SLOT/$X"; }
+ran() { tail -n 1 "$RUNLOG" | grep -qE -- "$1"; }
+rm -f "$T"/slots/*.last
+bash "$UWRUN" test "$T/wt" > /dev/null 2>&1
+was="$(stamp)"
+touch -d '2020-02-02 02:02:02' "$P/$X"
+# (test, not compile: that one gives every script a new date itself, for the warnings of all)
+bash "$UWRUN" test "$T/wt" > /dev/null 2>&1
+check "a file that only has another date in the worktree is not copied: its date in the slot stays" test "$(stamp)" = "$was"
+check "  and the run log counts no file" ran " end .* files=0 what=EditMode:all$"
+sleep 1.1   # (a date of its own for the changed file)
+echo "class X { int y; }" > "$P/$X"
+touch -d '2019-01-01 01:01:01' "$P/$X"
+bash "$UWRUN" test "$T/wt" playmode "A.B;!C (d)" > /dev/null 2>&1
+check "a changed file is copied, however old its date in the worktree" cmp -s "$P/$X" "$SLOT/$X"
+check "  and is newer in the slot than before (Unity compiles it)" test "$(stat -c %Y "$SLOT/$X")" -gt "${was%.*}"
+check "  the run log counts it and names the test run" ran " end .* files=1 what=PlayMode:A\.B;!C_\(d\)$"
+lines="$(grep -c . "$RUNLOG")"
+bash "$UWRUN" test "$T/wt" editmode $'A\n2026-01-01T00:00:00Z end pid=1' > /dev/null 2>&1
+check "  in one line, whatever the filter holds" bash -c '[ "$0" = 2 ] && [ -n "$1" ]' "$(($(grep -c . "$RUNLOG") - lines))" \
+  "$(tail -n 1 "$RUNLOG" | grep -E " end .* what=EditMode:A_2026-01-01T00_00_00Z_end_pid_1$")"
+cp -a "$T/wt" "$T/wt19"
+P19="$T/wt19/LoneWolfArena/Unity"
+two="$(env_set UW_SLOTS 2)"
+printf '%s\n' "$P19" > "$T/slots/2.last"
+UW_ENV="$two" bash "$UWRUN" compile "$T/wt19" > /dev/null 2>&1
+check "a run takes the free slot that had its worktree last" ran " end pid=[0-9]+ cmd=compile slot=2 "
+UW_ENV="$two" bash "$UWRUN" compile "$T/wt" > /dev/null 2>&1
+check "  each its own" ran " end pid=[0-9]+ cmd=compile slot=1 "
+echo 2 > "$T/slots/apk.last"
+rm -f "$T"/slots/[12].last
+UW_ENV="$two" bash "$UWRUN" apk "$T/wt" "$T/out/last.apk" > /dev/null 2>&1
+check "an APK build takes the slot of the last APK build" ran " end pid=[0-9]+ cmd=apk kind=game slot=2 "
+echo 1 > "$T/slots/apk.last"
+rm -f "$T"/slots/[12].last
+UW_ENV="$two" bash "$UWRUN" compile "$T/wt" > /dev/null 2>&1
+check "  and another run leaves it that slot while it can" ran " end pid=[0-9]+ cmd=compile slot=2 "
+: > "$SLOT/uwrun-release.wipe"
+out="$(UW_ENV="$two" bash "$UWRUN" compile "$T/wt" 2>&1)"
+check "  but not when a killed release build's keys may still be in it: the next run takes it and wipes them" \
+  bash -c 'grep -qF "left its keys and build files here: wiping them first" <<< "$0" && [ ! -e "$1" ]' "$out" "$SLOT/uwrun-release.wipe"
+check "  (that slot)" ran " end pid=[0-9]+ cmd=compile slot=1 "
+rm -f "$T/slots/apk.last"
+if [ "$(id -u)" = 0 ] && [ "$(cat /proc/sys/kernel/sched_autogroup_enabled 2> /dev/null)" = 1 ]; then
+  FAKE_MODE=session FAKE_SHARE_SEEN="$T/share.seen" bash "$UWRUN" compile "$T/wt" > /dev/null 2>&1
+  check "the Editor's session gets the processor's share (nice -5)" grep -q "nice -5$" "$T/share.seen"
+  FAKE_MODE=session FAKE_SHARE_SEEN="$T/share.seen" UW_ENV="$(env_set UW_CPU_NICE 0)" bash "$UWRUN" compile "$T/wt" > /dev/null 2>&1
+  check "  UW_CPU_NICE=0 leaves it" grep -q "nice 0$" "$T/share.seen"
+else
+  echo "test_uwrun: (no root, or a kernel that does not share by session: the Editor's share is not checked)"
+fi
+for bad in x -21 20 1.5; do
+  out="$(UW_ENV="$(env_set UW_CPU_NICE "$bad")" bash "$UWRUN" compile "$T/wt" 2>&1)"
+  rc=$?
+  check "UW_CPU_NICE='$bad' is a setup problem" bash -c '[ "$0" = 3 ] && grep -qF "UW_CPU_NICE must be" <<< "$1"' "$rc" "$out"
+done
 
 if [ "$FAILS" = 0 ]; then
   echo "test_uwrun: OK"

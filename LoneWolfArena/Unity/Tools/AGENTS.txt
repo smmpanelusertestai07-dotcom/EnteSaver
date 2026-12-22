@@ -22,7 +22,8 @@ WHERE THINGS ARE
                                          build_apk.sh (and test_build_apk.sh, test_build_apk_args.sh,
                                          test_release_fence.sh), ci_unity_free.sh (every check that runs
                                          without Unity, for the CI; and test_ci_unity_free.sh),
-                                         install_uwrun.sh, install_fastcheck.sh,
+                                         uwarm.py with warm/ (the Editor that stays open; and test_uwarm.py),
+                                         install_uwrun.sh, install_fastcheck.sh, install_uwarm.sh,
                                          githooks/pre-commit (and test_githooks.py), ported_from/<lane>.txt,
                                          port_meter.py (how much of the Godot game has a C# counterpart),
                                          devicelab/ (settings_lab.sh: one phone setting at a time on a real
@@ -68,6 +69,33 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       Unity Test Framework (editmode by default). The filter is Unity's -testFilter: a test's full
       name, a namespace or class, or a regular expression; several separated by ";". Prints the counts
       and each failure with its message and our lines of the stack trace.
+  uwarm test <worktree> editmode|playmode <filter>
+  uwarm compile <worktree>
+      THE INNER LOOP'S TESTS: the tests a change is about, in one Unity Editor that stays open between the
+      runs of every lane. A run brings it your worktree's Assets, Packages, ProjectSettings and Goldens
+      (only what differs), compiles, reloads and runs: about half a minute for a class, where uwrun needs
+      two to three minutes before the first test. The filter is uwrun test's and must be there: a name,
+      class or namespace, a regular expression, several with ";". Counts, failures (with our lines of the
+      stack trace) and compile errors print as uwrun prints them, and an error costs seconds: the Editor
+      stays up. compile is that Editor's compile alone, which also brings the .meta of a new file back.
+      NOT THE GATE: a run that an earlier run's Editor served proves nothing about a fresh one, and
+      nothing about the Android player. fastcheck stays the check before a commit; the whole suites, a
+      commit's proof, APKs and screenshots stay with uwrun. A result that surprises you: ask uwrun too.
+      One run at a time (the others wait: UW_WAIT_S seconds, default 3600); UW_TIMEOUT is a run's time
+      limit (default 1800). Every run compiles and reloads first, so no static and no old code is left
+      from the run before; after a run that was killed in its middle the next one starts a new Editor.
+      A run's tests see your shell's LW_ and WA_ variables of that run alone, never a
+      key, secret or token (their names: KEYS and SECRET in uwarm.py), and only addresses on this machine;
+      the servers they do not name are the dead port, as with uwrun. Log and results: your worktree's
+      Logs/uwarm.log and uwarm-test-results.xml. Exit codes as uwrun's.
+  uwarm status | uwarm stop [idle <seconds>]
+      The open Editor, or its end (when its run is over). It ends by itself after UW_WARM_IDLE_S seconds
+      without a run (default 1200), or after five minutes when a uwrun run waits for memory (uwrun asks:
+      stop idle 300); it starts again when it is over UW_WARM_MAX_MB MB (default 4500) and for a worktree
+      with other Packages or ProjectSettings (some minutes: the integrator's change), and counts as one of
+      the machine's three Editors. While the machine has less than UW_WARM_RUN_MB MB of memory free
+      (default 2000) a run waits; after a minute it closes the open Editor, and starts it again when
+      there is room (uwrun's rules: THE MACHINE).
   uwrun apk <worktree> <out.apk> [goldens|fast]
       A debug-key APK, through the Unity CLI's build command: one to two minutes with a warm slot; a
       slot's first build compiles IL2CPP for both ABIs (about 8 minutes). Gradle's downloads (the
@@ -178,6 +206,13 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
                                      the cache): after a change to fastcheck.py is merged
     bash Tools/test_fastcheck.sh     fastcheck's self-test (stand-ins for Unity's compiler and slots,
                                      under a minute): after any change to fastcheck.py
+    UW_ENV=<env.sh> Tools/install_uwarm.sh
+                                     installs this worktree's uwarm.py and warm/ as the machine's `uwarm`
+                                     (copies in $UW_BIN; the self-test first): after a change to them is
+                                     merged
+    python3 Tools/test_uwarm.py      uwarm's self-test (a stand-in for Unity, no slot, two minutes):
+                                     after any change to uwarm.py; after one to warm/WarmRunner.cs a real
+                                     run too: a passing, a failing and a not compiling test
     bash Tools/test_dotnet_test.sh   dotnet_test.sh's self-test (stand-ins for dotnet and python3, a
                                      second): after any change to dotnet_test.sh
 
@@ -221,7 +256,8 @@ free disk)
     dotnet call sources the machine's env.sh first and passes -m:1.
 
 THE UNITY EDITOR
-  - Never start Unity yourself: only through uwrun. Unity Personal allows 3 Editors on this machine and
+  - Never start Unity yourself: only through uwrun and uwarm. Unity Personal allows 3 Editors on this
+    machine (UW_EDITORS_MAX; uwarm's open one is one of them) and
     uwrun has UW_SLOTS slots (env.sh); it waits for a free one, and for memory (THE MACHINE). Let it
     wait; never kill another run's Editor. The waiting runs take the slots in turn: the runs of the
     lanes in UW_PRIORITY_LANES (env.sh; a run's lane is its worktree's branch, ulane/<lane>) before
