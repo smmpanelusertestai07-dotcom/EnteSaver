@@ -110,6 +110,7 @@ namespace WolfArena.App.Tests
             memoryMb = PhoneHost.MemoryMb;
             PhoneHost.MemoryMb = () => 5600;                         // a "6 GB" phone
             UiKit.NewScene();
+            Login.ForgetArtForTests();
             UiKit.ForgetPictures();
             CharacterModel.ForgetOutfits();
             touch = false;
@@ -562,8 +563,28 @@ namespace WolfArena.App.Tests
             Assert.That(Said("memory low: unused assets freed"), Is.EqualTo(2));
         }
 
-        /// <summary>Whether a picture of this name is in memory (asking loads nothing).</summary>
-        static bool InMemory(string name) => Resources.FindObjectsOfTypeAll<Texture2D>().Any(t => t.name == name);
+        /// <summary>Whether a picture (by the name a screen or the HUD asks for) is in memory; asking loads nothing.</summary>
+        static bool InMemory(string picture)
+        {
+            string name = Path.GetFileNameWithoutExtension(picture);
+            return Resources.FindObjectsOfTypeAll<Texture2D>().Any(t => t.name == name);
+        }
+
+        /// <summary>Pictures of the screens' pages, icons of the HUD's.</summary>
+        static readonly string[] PAGES =
+        {
+            "banners/banner_3.png", "banners/banner_5.png", "banners/banner_12.png", "avatars/howler.png", "avatars/toxic.png",
+            "settings/map_turn.png", "settings/info_hit.png", "bundle_blaze.png",
+        };
+        static readonly string[] ICONS = { "v_skull", "v_splat", "v_zone", "v_mag", "v_helmet", "v_scope_on" };
+
+        /// <summary>The first `count` of these pictures that are not in memory: a closed screen of another test may still hold one.</summary>
+        static List<string> NotInMemory(int count, string[] names)
+        {
+            List<string> free = names.Where(n => !InMemory(n)).Take(count).ToList();
+            Assert.That(free, Has.Count.EqualTo(count), "of " + string.Join(", ", names));
+            return free;
+        }
 
         static IEnumerator UntilSwept(string name)
         {
@@ -581,14 +602,17 @@ namespace WolfArena.App.Tests
         [UnityTest]
         public IEnumerator LowMemoryLetsGoOfWhatTheSceneThatIsUpDoesNotUse()
         {
+            yield return Resources.UnloadUnusedAssets();
+            List<string> free = NotInMemory(2, PAGES);
+            string card = free[0], page = free[1], icon = NotInMemory(1, ICONS)[0];
             Audio audio = Audio.CreateForTests();
             Services.Register(audio);
             try
             {
                 host.EnterScene(SceneNames.Lobby);
                 audio.EnterScene(SceneNames.Lobby);
-                UiKit.Texture("banners/banner_3.png");
-                HudDraw.Tex("v_skull");
+                UiKit.Texture(card);
+                HudDraw.Tex(icon);
                 audio.PlayMusic("lobby_music");
                 AudioClip music = audio.MusicPlayer.clip;
                 host.EnterScene(SceneNames.Arena);
@@ -596,36 +620,36 @@ namespace WolfArena.App.Tests
                 audio.StopMusic();
                 int ready = audio.StereoCopies;
                 Assert.That(ready, Is.GreaterThan(0));
-                HudDraw.Tex("v_skull");                         // (the match's HUD has it too)
+                HudDraw.Tex(icon);              // (the match's HUD has it too)
                 host.Life.MemoryLow();
                 Assert.That(Said("memory low: let go of 1 pictures, 1 sounds and 0 outfits not in use"), Is.EqualTo(1));
                 Assert.That(Said("memory low: unused assets freed"), Is.EqualTo(1));
-                yield return UntilSwept("banner_3");
-                Assert.That(InMemory("banner_3"), Is.False, "the lobby's picture");
-                Assert.That(InMemory("v_skull"), Is.True, "the HUD's icon stays");
+                yield return UntilSwept(card);
+                Assert.That(InMemory(card), Is.False, "the lobby's picture");
+                Assert.That(InMemory(icon), Is.True, "the HUD's icon stays");
                 Assert.That(music.loadState, Is.EqualTo(AudioDataLoadState.Unloaded), "the lobby's music");
                 Assert.That(audio.StereoCopies, Is.EqualTo(ready), "the match's sounds stay");
 
                 host.EnterScene(SceneNames.Lobby);
                 audio.EnterScene(SceneNames.Lobby);
-                Assert.That(UiKit.Texture("banners/banner_3.png") != null, Is.True, "there again as the lobby asks for it");
+                Assert.That(UiKit.Texture(card) != null, Is.True, "there again as the lobby asks for it");
                 audio.PlayMusic("lobby_music");
                 Assert.That(music.loadState, Is.EqualTo(AudioDataLoadState.Loaded), "and the music");
                 yield return null;
-                HudDraw.Tex("v_skull");
+                HudDraw.Tex(icon);
                 host.EnterScene(SceneNames.Lobby);
                 onTheScreen = new VisualElement();
-                onTheScreen.style.backgroundImage = UiKit.Texture("banners/banner_3.png");
-                UiKit.Texture("banners/banner_5.png");          // (a page that has closed again)
+                onTheScreen.style.backgroundImage = UiKit.Texture(card);
+                UiKit.Texture(page);            // (a page that has closed again)
                 host.Step(MemoryTrim.GAP_S);
                 host.Life.MemoryLow();
                 Assert.That(audio.StereoCopies, Is.Zero, "in the lobby the match's sounds go ...");
                 Assert.That(music.loadState, Is.EqualTo(AudioDataLoadState.Loaded), "... and its music stays");
-                yield return UntilSwept("banner_5");
-                Assert.That(InMemory("v_skull"), Is.False, "with the HUD's icons");
-                Assert.That(InMemory("banner_5"), Is.False, "and the pictures of a page that is closed");
-                Assert.That(InMemory("banner_3"), Is.True, "what is on the screen stays");
-                Assert.That(UiKit.Texture("banners/banner_3.png"), Is.SameAs(onTheScreen.style.backgroundImage.value.texture));
+                yield return UntilSwept(page);
+                Assert.That(InMemory(icon), Is.False, "with the HUD's icons");
+                Assert.That(InMemory(page), Is.False, "and the pictures of a page that is closed");
+                Assert.That(InMemory(card), Is.True, "what is on the screen stays");
+                Assert.That(UiKit.Texture(card), Is.SameAs(onTheScreen.style.backgroundImage.value.texture));
             }
             finally
             {
@@ -720,29 +744,31 @@ namespace WolfArena.App.Tests
         {
             PhoneHost.MemoryMb = () => mb;
             bool small = mb <= PhoneHost.SMALL_PHONE_MB;
+            yield return Resources.UnloadUnusedAssets();
+            string card = NotInMemory(1, PAGES)[0], icon = NotInMemory(1, ICONS)[0];
             host.EnterScene(SceneNames.Lobby);
-            UiKit.Texture("banners/banner_3.png");
+            UiKit.Texture(card);
             host.Step(1.0 / 60.0);
             yield return null;
             yield return null;
-            Assert.That(InMemory("banner_3"), Is.True, "the scene's own stays through its first frame");
+            Assert.That(InMemory(card), Is.True, "the scene's own stays through its first frame");
             host.EnterScene(SceneNames.Arena);
-            HudDraw.Tex("v_skull");                             // (the scene's start)
+            HudDraw.Tex(icon);                  // (the scene's start)
             host.Step(1.0 / 60.0);
             if (small)
-                yield return UntilSwept("banner_3");
+                yield return UntilSwept(card);
             else
                 yield return null;
-            Assert.That(InMemory("banner_3"), Is.EqualTo(!small), mb + " MB: the lobby's picture in a match");
+            Assert.That(InMemory(card), Is.EqualTo(!small), mb + " MB: the lobby's picture in a match");
             Assert.That(UiKit.ForgetPictures(), Is.EqualTo(small ? 0 : 1), "what is left to let go of");
-            Assert.That(InMemory("v_skull"), Is.True, "the match's own");
+            Assert.That(InMemory(icon), Is.True, "the match's own");
 
             host.Life.MemoryLow();                              // (from here on every phone)
-            HudDraw.Tex("v_skull");
+            HudDraw.Tex(icon);
             host.EnterScene(SceneNames.Lobby);
             host.Step(1.0 / 60.0);
-            yield return UntilSwept("v_skull");
-            Assert.That(InMemory("v_skull"), Is.False, "the match's picture in the lobby");
+            yield return UntilSwept(icon);
+            Assert.That(InMemory(icon), Is.False, "the match's picture in the lobby");
         }
 
         /// <summary>The outfits that nobody wears in the next scene as well, and its sounds a moment later.</summary>
@@ -754,6 +780,7 @@ namespace WolfArena.App.Tests
             Audio audio = Audio.CreateForTests();
             Services.Register(audio);
             var stage = new GameObject("PhoneHostTests stage");
+            int others = CharacterModel.Outfits;                // (worn by a model that another test left)
             LoadingCache boot = LoadingCache.Holder();
             try
             {
@@ -776,11 +803,11 @@ namespace WolfArena.App.Tests
                 Mesh desert = hero.BodyRenderer.sharedMesh;
                 int ready = audio.StereoCopies;
                 Assert.That(ready, Is.GreaterThan(0));
-                Assert.That(CharacterModel.Outfits, Is.EqualTo(2));
+                Assert.That(CharacterModel.Outfits, Is.EqualTo(others + 2));
                 Assert.That(boot.Kept, Has.Count.EqualTo(kept));
                 host.Step(0.1);
                 Assert.That(boot.Kept, Has.Count.EqualTo(small ? 1 : kept), mb + " MB: the boot's hold on the pictures of the outfit worn at the start");
-                Assert.That(CharacterModel.Outfits, Is.EqualTo(small ? 1 : 2), mb + " MB: the lobby's outfit in a match");
+                Assert.That(CharacterModel.Outfits, Is.EqualTo(others + (small ? 1 : 2)), mb + " MB: the lobby's outfit in a match");
                 Assert.That(hero.BodyRenderer.sharedMesh, Is.SameAs(desert), "the one that is worn stays");
                 host.Step(PhoneHost.SOUNDS_S - 0.2);
                 Assert.That(music.loadState, Is.EqualTo(AudioDataLoadState.Loaded), "the music not at once");

@@ -47,6 +47,7 @@ namespace WolfArena.App.Tests
             backInLobby = LobbyHooks.BackInLobby;
             LobbyHooks.BackInLobby = null;      // (the online side's hooks keep a lobby until the app's Pump serves it: none runs here)
             UiKit.NewScene();
+            Login.ForgetArtForTests();
             UiKit.ForgetPictures();
             CharacterModel.ForgetOutfits();
         }
@@ -103,6 +104,9 @@ namespace WolfArena.App.Tests
             public IEnumerable<string> Names(string kind) => each.Values.Where(e => e.kind == kind).Select(e => e.name).Distinct().OrderBy(n => n, StringComparer.Ordinal);
 
             public string Line() => string.Join(" + ", new[] { "pictures", "meshes", "sounds" }.Select(k => k + " " + F(Mb(k)))) + " = " + F(Total) + " MB";
+
+            /// The names that `this` has and `other` has not.
+            public IEnumerable<string> NamesBeyond(Held other, string kind) => Names(kind).Except(other.Names(kind));
 
             /// The biggest of what `this` has and `other` has not.
             public string Beyond(Held other)
@@ -188,6 +192,8 @@ namespace WolfArena.App.Tests
             PhoneHost.Fighting = () => false;       // (what goes is looked at here; that no sweep comes into a fight: PhoneHostTests)
             PhoneHost host = PhoneHost.Ensure(new PhoneHostTests.TestClock(), null, new PhoneHostTests.TestPhone());
 
+            yield return Resources.UnloadUnusedAssets();
+            Held before = Held.Now();               // (a closed screen of another test may still hold something: not this game's)
             yield return OpenLobby();
             Held first = Held.Now();
             Say(mb, "the lobby as the game starts", first);
@@ -207,19 +213,21 @@ namespace WolfArena.App.Tests
                 yield return LetGo(host, small);
                 Held match = Held.Now();
                 Say(mb, "match " + n, match);
-                Assert.That(match.Names("pictures").Where(OfThePages), Is.Empty, "the lobby's pictures in a match");
+                Assert.That(match.NamesBeyond(before, "pictures").Where(OfThePages), Is.Empty, "the lobby's pictures in a match");
                 Assert.That(match.Names("pictures"), Does.Contain("weapon_ar").And.Contain("badge_elim"), "the HUD's stay");
-                Assert.That(match.Names("sounds"), Has.No.Member("lobby_music").And.Member("ar_shot (stereo)"));
+                Assert.That(match.NamesBeyond(before, "sounds"), Has.No.Member("lobby_music"));
+                Assert.That(match.Names("sounds"), Does.Contain("ar_shot (stereo)"));
 
                 yield return OpenLobby();
                 yield return LetGo(host, small);
                 Held lobby = Held.Now();
                 Say(mb, "the lobby after match " + n, lobby);
                 string more = " more than as the game started:" + lobby.Beyond(first);
-                Assert.That(lobby.Names("pictures"), Has.No.Member("badge_elim").And.No.Member("weapon_lever"), "the HUD's icons in the lobby");
-                Assert.That(lobby.Names("pictures"), Has.No.Member("wall_grime").And.No.Member("floor_hatch"), "the map's pictures in the lobby");
-                Assert.That(lobby.Names("sounds").Where(NoClick), Is.EqualTo(first.Names("sounds").Where(NoClick)), "a match's sounds in the lobby");
-                Assert.That(lobby.Names("meshes").Where(m => m.StartsWith("Character ", StringComparison.Ordinal)
+                Assert.That(lobby.NamesBeyond(before, "pictures"), Has.No.Member("badge_elim").And.No.Member("weapon_lever"), "the HUD's icons in the lobby");
+                Assert.That(lobby.NamesBeyond(before, "pictures"), Has.No.Member("wall_grime").And.No.Member("floor_hatch"), "the map's pictures in the lobby");
+                Assert.That(lobby.NamesBeyond(first, "sounds").Where(NoClick), Is.Empty, "a match's sounds in the lobby");
+                Assert.That(lobby.Names("sounds"), Does.Contain("lobby_music"));
+                Assert.That(lobby.NamesBeyond(before, "meshes").Where(m => m.StartsWith("Character ", StringComparison.Ordinal)
                     && !m.StartsWith("Character desert", StringComparison.Ordinal)), Is.Empty, "the other fighters' outfits in the lobby");
                 Assert.That(lobby.Mb("pictures") - first.Mb("pictures"), Is.LessThan(6.0), "MB of pictures" + more);
                 Assert.That(lobby.Mb("meshes") - first.Mb("meshes"), Is.LessThan(8.0), "MB of meshes" + more);

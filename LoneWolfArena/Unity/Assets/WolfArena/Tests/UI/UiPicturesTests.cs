@@ -21,7 +21,7 @@ namespace WolfArena.UI.Tests
     /// </summary>
     public class UiPicturesTests
     {
-        const string RES = "Assets/WolfArena/Resources/", HUD_ICONS = "Art/Hud/", SCREEN_ICONS = "Art/UI/icons/";
+        const string RES = "Assets/WolfArena/Resources/", HUD_ICONS = "Art/Hud/", SCREENS = "Art/UI/", SCREEN_ICONS = SCREENS + "icons/";
 
         /// <summary>What a screen holds (as the game's panels hold their elements: a field is a root for the sweep, a local is not).</summary>
         static VisualElement onTheScreen;
@@ -30,6 +30,7 @@ namespace WolfArena.UI.Tests
         public void NothingAskedForYet()
         {
             UiKit.NewScene();
+            Login.ForgetArtForTests();                  // (made of them)
             UiKit.ForgetPictures();
             Sweep();
         }
@@ -46,6 +47,14 @@ namespace WolfArena.UI.Tests
 
         static List<string> Icons(string folder) => Directory.GetFiles(RES + folder, "*.png").Select(Path.GetFileNameWithoutExtension)
             .OrderBy(n => n, StringComparer.Ordinal).ToList();
+
+        /// <summary>The screens' pictures but the icons, by the names that the screens ask for ("banners/banner_3.png").</summary>
+        static IEnumerable<string> Pictures() => Directory.GetFiles(RES + SCREENS, "*.*", SearchOption.AllDirectories)
+            .Select(f => f.Replace('\\', '/').Substring((RES + SCREENS).Length))
+            .Where(f => (f.EndsWith(".png", StringComparison.Ordinal) || f.EndsWith(".jpg", StringComparison.Ordinal)) && !f.StartsWith("icons/", StringComparison.Ordinal))
+            .OrderBy(f => f, StringComparer.Ordinal);
+
+        static string Resource(string picture) => SCREENS + Path.ChangeExtension(picture, null);
 
         static string Mib(long bytes) => (bytes / 1048576.0).ToString("0.00", CultureInfo.InvariantCulture) + " MiB";
 
@@ -77,35 +86,38 @@ namespace WolfArena.UI.Tests
         [Test]
         public void ThePicturesOfTheSceneBeforeGoAndTheOnesInUseStay()
         {
-            // a lobby shows a name card, the emblem and the logo, a match before it had its skull
-            UiKit.Texture("banners/banner_3.png");
-            UiKit.Texture("logo.png");
-            HudDraw.Tex("v_skull");
+            // a lobby shows three pictures, the match before it had its icon (ones that no closed screen of another test still holds)
+            List<string> free = Pictures().Where(p => !InMemory(Resource(p))).Take(3).ToList();
+            Assert.That(free, Has.Count.EqualTo(3));
+            string closed = free[0], asked = free[1], shown = free[2], icon = Icons(HUD_ICONS).First(n => !InMemory(HUD_ICONS + n));
+            UiKit.Texture(closed);
+            UiKit.Texture(asked);
+            HudDraw.Tex(icon);
             onTheScreen = new VisualElement();
-            onTheScreen.style.backgroundImage = UiKit.Texture("emblem.png");
+            onTheScreen.style.backgroundImage = UiKit.Texture(shown);
             Assert.That(UiKit.ForgetPictures(), Is.Zero, "all of them are the scene's that is up");
 
             UiKit.NewScene();
-            UiKit.Texture("logo.png");                  // the next scene asks for one of them again
+            UiKit.Texture(asked);                       // the next scene asks for one of them again
             Assert.That(UiKit.ForgetPictures(), Is.EqualTo(3), "the other three");
             Assert.That(UiKit.ForgetPictures(), Is.Zero, "once");
             Sweep();
-            Assert.That(InMemory("Art/UI/banners/banner_3"), Is.False, "nobody shows the name card now");
-            Assert.That(InMemory(HUD_ICONS + "v_skull"), Is.False, "nor the skull");
-            Assert.That(InMemory("Art/UI/logo"), Is.True, "the scene that is up asked for the logo");
-            Assert.That(InMemory("Art/UI/emblem"), Is.True, "an element on the screen still shows the emblem");
+            Assert.That(InMemory(Resource(closed)), Is.False, "nobody shows this one now");
+            Assert.That(InMemory(HUD_ICONS + icon), Is.False, "nor the match's icon");
+            Assert.That(InMemory(Resource(asked)), Is.True, "the scene that is up asked for this one");
+            Assert.That(InMemory(Resource(shown)), Is.True, "an element on the screen still shows this one");
             Assert.That(onTheScreen.style.backgroundImage.value.texture != null, Is.True);
 
-            // with the scene's own: the logo too, not the emblem, which is still shown
+            // with the scene's own: the one it asked for too, not the one that is still shown
             Assert.That(UiKit.ForgetPictures(true), Is.EqualTo(1));
             Sweep();
-            Assert.That(InMemory("Art/UI/logo"), Is.False);
-            Assert.That(InMemory("Art/UI/emblem"), Is.True);
+            Assert.That(InMemory(Resource(asked)), Is.False);
+            Assert.That(InMemory(Resource(shown)), Is.True);
 
-            // asked for again they are there again, the emblem as the same picture
-            Assert.That(UiKit.Texture("banners/banner_3.png") != null, Is.True);
-            Assert.That(HudDraw.Tex("v_skull") != null, Is.True);
-            Assert.That(UiKit.Texture("emblem.png"), Is.SameAs(onTheScreen.style.backgroundImage.value.texture));
+            // asked for again they are there again, the shown one as the same picture
+            Assert.That(UiKit.Texture(closed) != null, Is.True);
+            Assert.That(HudDraw.Tex(icon) != null, Is.True);
+            Assert.That(UiKit.Texture(shown), Is.SameAs(onTheScreen.style.backgroundImage.value.texture));
             Assert.That(UiKit.ForgetPictures(), Is.Zero, "and they are this scene's now");
         }
 

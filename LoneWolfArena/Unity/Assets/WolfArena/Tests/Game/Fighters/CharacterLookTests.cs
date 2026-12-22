@@ -152,6 +152,7 @@ namespace WolfArena.Game.Tests
         public void AnOutfitThatNobodyWearsGoes()
         {
             CharacterModel.ForgetOutfits();
+            int others = CharacterModel.Outfits;        // (worn by a model that another test left)
             CharacterModel a = Make("neon"), b = Make("desert");
             Mesh neon = a.BodyRenderer.sharedMesh, desert = b.BodyRenderer.sharedMesh;
             Material jacket = Named(a.BodyRenderer.sharedMaterials, "M_neon_Jacket");
@@ -162,7 +163,7 @@ namespace WolfArena.Game.Tests
             a.ApplyBundle("desert");
             Assert.That(a.BodyRenderer.sharedMesh, Is.SameAs(desert));
             Assert.That(CharacterModel.ForgetOutfits(), Is.EqualTo(1), "nobody wears NEON now");
-            Assert.That(CharacterModel.Outfits, Is.EqualTo(1));
+            Assert.That(CharacterModel.Outfits, Is.EqualTo(others + 1));
             Assert.That(neon == null && jacket == null, Is.True, "its mesh and its materials");
             EditorUtility.UnloadUnusedAssetsImmediate(true);
             Assert.That(PictureInMemory("character_neon_Jacket"), Is.False, "and its pictures");
