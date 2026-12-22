@@ -227,7 +227,8 @@ TEST WORLD (world/; all of it: world/README.txt)
     node world/vps.mjs plan <commit>
     node world/vps.mjs up <commit> --go
     node world/vps.mjs status        (also health, logs, metrics; update <commit> --go; down --go)
-  Its tests (offline, about a minute; not part of npm test): node --test world/test/*.test.mjs
+    node world/azure.mjs ..., node world/linode.mjs ...   the same at Azure and at Akamai (world/README.txt)
+  Its tests (offline, a few minutes; not part of npm test): node --test world/test/*.test.mjs
 
 DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
   The order matters: the database first, then wa-api, then wa-relay, then wa-admin, then wa-dl.

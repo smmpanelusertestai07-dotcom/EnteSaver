@@ -18,10 +18,14 @@ FILES
                          the front: Caddy, the only program with a way in from outside
   npm.sh, alive.sh       npm ci into a folder of the volume; a health check without curl
   vps.mjs                THE TOOL: puts the world on a machine through the provider's own API (Hostinger)
+  azure.mjs, linode.mjs  the same for a machine at Microsoft Azure (Central India) and at Akamai (Linode,
+                         Mumbai), which these two also make: AT ANOTHER PROVIDER below
+  azure_setup.sh         what the owner of an Azure account runs once, in Azure's own Cloud Shell
+  cloudinit.mjs          what such a machine does by itself at its first start; machine.mjs: what the two share
   check.mjs              THE CHECK: plays the world from outside as two phones would
   match_only.yaml, Caddyfile.match_only
                          for later: a match host of the live game (A MATCH HOST OF THE LIVE GAME below)
-  test/                  node --test world/test/*.test.mjs: offline, about a minute, after npm install
+  test/                  node --test world/test/*.test.mjs: offline, a few minutes, after npm install
 
 THE ADDRESS
   https://<host>/<gate>, nothing after it. <gate> is 32 random characters. The names of machines with
@@ -36,8 +40,9 @@ THE ADDRESS
   address alone, one line: what check.mjs and the build of the test app read; Unity/Tools/AGENTS.txt).
   Lost (another computer, a new session)? status, health and update read it back from the machine. Only
   when it is neither here nor there is a new gate made, and then the test app has to be built again.
+  The tools for other providers keep theirs in the same place: one world at a time there, or --file.
 
-THE DAY THE MACHINE IS THERE
+THE DAY THE MACHINE IS THERE (with vps.mjs)
   What it takes: a KVM machine of the provider with "Ubuntu 24.04 with Docker" (or one that is bought
   and not set up yet: the tool chooses that system then), Node 22.13 or newer (behind a proxy 22.21) and
   git here, the commit pushed (the machine fetches it itself), and the API token in HOSTINGER_API_TOKEN
@@ -125,10 +130,41 @@ TRYING IT HERE
   (80 or 443 taken? HTTP_PORT and HTTPS_PORT in world.env; the address is then
   https://world.test:<HTTPS_PORT>/<gate>.)
 
-  ANOTHER PROVIDER. Only vps.mjs knows this one. Any machine with Docker, a name of its own and ports 80
-  and 443 open runs the same compose.yaml with the first four variables (no CERTS, no here.yaml): the
-  certificate is then a real one. The images are there for x86 and for Arm (tried on x86 only).
-  Then, from here: node world/check.mjs <a file with the address>.
+AT ANOTHER PROVIDER (azure.mjs, linode.mjs)
+  Both make the machine too, from nothing, and have the same habits: only --go sends what changes something,
+  the whole list of their calls is in the file (callsOf), 80 and 443 are open and all else is shut, and there
+  is no SSH and no password. The machine sets itself up from one start-up text (cloudinit.mjs): Docker from
+  Docker's own archive, updates by night, the world, and the world again after every restart.
+
+  MICROSOFT AZURE, Central India. Once, the owner runs azure_setup.sh in Azure's Cloud Shell (its head says
+  what it does: an empty resource group with limits on it, mails about the cost, a key for 60 days that
+  reaches this group and nothing else). Then, here, with the directory's id in AZURE_TENANT_ID and the key in
+  AZURE_CLIENT_ID and AZURE_CLIENT_SECRET (where a proxy puts them into the login, neither of the two):
+    node world/azure.mjs plan <commit>            what up would send, and the price
+    node world/azure.mjs up <commit> --go         the whole way, until THE WORLD IS UP
+    node world/azure.mjs update <commit> --go     another commit, the same address and database
+    node world/azure.mjs status | logs [service] | health | metrics
+    node world/azure.mjs sleep --go, wake --go    off and on: asleep only the disk and the address cost
+    node world/azure.mjs down --go                all of it away, and nothing costs any more
+  It says which kind of account it is. The free one charges no card, and Azure stops everything when its
+  credit or its 30 days are over; it may be too small for the machine, and the tool says that too. After 80 GB
+  out in a month the machine stops the world by itself (100 GB are free there).
+  No secret goes to Azure: the machine makes its gate itself, and the tool reads it sealed.
+  The name is the one Azure gives. Let's Encrypt counts the certificates of all names under azure.com
+  together, so on some day it may refuse. Then --mail <address> lets Caddy ask a second authority by itself,
+  and update <commit> --name sslip --go gives the world another name (the test app is then built again).
+
+  AKAMAI (LINODE), Mumbai. A token with Linodes and Firewalls (read and write) and Events (read), nothing
+  else, in LINODE_TOKEN (or a proxy puts it in):
+    node world/linode.mjs plan <commit> | up <commit> --go | update <commit> --go | status | health | metrics |
+    down --go
+  Nothing can be run on a machine there without SSH: so no logs, and no look from inside. update writes the
+  commit into the machine's tags, and the machine follows them within a minute; update --fresh makes its disk
+  new instead. It costs the same switched off: only down stops the price.
+
+  ANY OTHER MACHINE with Docker, a name of its own and ports 80 and 443 open runs the same compose.yaml with
+  the first four variables (no CERTS, no here.yaml): the certificate is then a real one. The images are there
+  for x86 and for Arm (tried on x86 only). Then, from here: node world/check.mjs <a file with the address>.
 
 A MATCH HOST OF THE LIVE GAME (match_only.yaml: for later, and never without the owner's yes)
   The match server's Node host (design/MATCH_SERVER.txt HOSTS AND STORAGE) behind the same kind of front,
