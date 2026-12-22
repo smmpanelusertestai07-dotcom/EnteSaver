@@ -24,6 +24,8 @@ Where this port differs, and why:
     ROOM then said nothing.
   THE HOST CLOSED ROOM   the host's phone closes its room as its own seat comes, often before the other phones have theirs:
     a player's phone holds that notice while its ticket runs, drops it as the match loads and says it only when none came.
+    It asks for its seat at once then, and keeps the closed room's rules, its host's name and its own side for the match
+    card and the results (Cloud.RoomClosedForMatch; Godot's phones kept the rules as START came).
     Godot said nothing while the match that START began went on.
   A HOST WHO LEAVES AFTER START   closing the free room stops its match: the players' next ask hears that the room is gone.
     Godot's match had begun on the phones by then and went on. A player who left, or was kicked, stops asking. A PAID room's

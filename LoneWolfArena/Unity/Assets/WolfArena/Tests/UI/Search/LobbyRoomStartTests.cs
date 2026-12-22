@@ -21,6 +21,7 @@ using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Social;
+using WolfArena.Save;
 using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
@@ -51,6 +52,8 @@ namespace WolfArena.UI.Tests
             public string Code = "";
             /// The phone whose asks wait for their answers ("" none): a slow line.
             public string Held = "";
+            /// The paid challenge whose roster has its seats ("" none).
+            public string Paid = "";
             /// Every ask as "<who> <what>": "A new", "B 100001", "A start", "B leave".
             public readonly List<string> Said = new List<string>();
 
@@ -98,7 +101,7 @@ namespace WolfArena.UI.Tests
                 bool start = GV.Truthy(a.Body.Get("start", false));
                 Said.Add(a.Who + " " + (start ? "start" : code.Length != 0 ? code : a.Body.Get("tid") as string));
                 heard[a.Who] = now;
-                if (seats.Remove(a.Who))
+                if (seats.Remove(a.Who) || (Paid.Length != 0 && a.Body.Get("tid") as string == Paid))
                 {
                     Seat(a);
                     return;
@@ -234,9 +237,9 @@ namespace WolfArena.UI.Tests
         }
 
         /// A opens a room of `size` with a password, B joins it by its ID: the host may START.
-        void Room(long size)
+        void Room(long size, GDict rules = null)
         {
-            id = a.C.OpenRoom("4321", new GDict(), "", size, false);
+            id = a.C.OpenRoom("4321", rules ?? new GDict(), "", size, false);
             Run(0.2);
             b.C.JoinRoom(id, "4321");
             Until(() => b.C.JoinState == "in" && b.C.InRoom() && a.C.RoomStartWhy() == "" && b.C.Group.Get("members") is List<object> m && m.Count == 2,
@@ -305,6 +308,37 @@ namespace WolfArena.UI.Tests
             Until(() => lobbyB.Loads.Count > 0, "B's seat");
             Run(2.0);
             NobodyReadsAnything();
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        public void ThePlayersMatchIsItsRoomsAlsoOnceTheHostClosedIt(long size)
+        {
+            // The usual order: the host has its seat first and closes its room; the player's seat comes after that. Its match
+            // card says the room's rounds and the host's name, its results name the sides as the room's page did, and its phone
+            // asks at once instead of at its next ask.
+            Room(size, new GDict { { "rounds", 3L } });
+            var game = Services.Get<GameState>();
+            Assert.That(GV.Int(b.C.JoinedRules.Get("rounds", 0L)), Is.EqualTo(3), "the host's roster brought the rules");
+            b.Stopped = true;                                   // (B's phone a moment behind: its asks a second after A's)
+            Start();
+            Run(1.0);
+            b.Stopped = false;
+            BIn();
+            Until(() => lobbyA.Loads.Count > 0, "A's lobby loads the match");
+            Assert.That(GV.Int(game.RoomRules.Get("rounds", 0L)), Is.EqualTo(3));
+            Assert.That(GV.Str(game.TeamMatch.Get("vs", "")), Is.EqualTo("JOINB"), "one player a side: the card's VS JOINB");
+            Assert.That(GV.Int(a.C.RoomAgain.Get("team", -1L)), Is.EqualTo(0));
+            game.RoomRules = new GDict();                       // (this test's two phones share one GameState)
+            game.TeamMatch = new GDict();
+            string closed = null;
+            b.C.RoomChanged += () => closed ??= b.C.HeldRoomNotice() + ", " + lobbyB.Loads.Count;
+            Until(() => lobbyB.Loads.Count > 0, "B's phone asks for its seat at once (its next ask was a second away)", 0.3);
+            Assert.That(closed, Is.EqualTo("THE HOST CLOSED ROOM " + id + ", 0"), "A closed its room for the match before B's own seat came");
+            Assert.That(GV.Int(game.RoomRules.Get("rounds", 0L)), Is.EqualTo(3), "FIRST TO 3 on B's card too");
+            Assert.That(GV.Str(game.TeamMatch.Get("vs", "")), Is.EqualTo("LEADA"));
+            Assert.That(GV.Int(b.C.RoomAgain.Get("team", -1L)), Is.EqualTo(1), "ORANGE, as the room's page said");
+            Assert.That(GV.Str(b.C.RoomAgain.Get("code", "")), Is.EqualTo(id), "and BACK TO ROOM");
         }
 
         [Test]
@@ -389,12 +423,13 @@ namespace WolfArena.UI.Tests
             a.C.CloseRoom();
             Frame();
             Assert.That(onlineA.RoomBusy(), Is.False, "its ticket stops with its room");
-            Assert.That(ended, Is.EqualTo(new[] { "room: " }), "START is given back");
+            Assert.That(ended[0], Is.EqualTo("room: "), "START is given back");
             Until(() => !b.C.InRoom(), "B hears the room is closed");
             Assert.That(b.C.RoomNotice, Is.EqualTo(""), "not while B's match may still come");
             Until(() => b.C.RoomNotice != "", "B reads it once the match server has no such room any more");
             Assert.That(b.C.RoomNotice, Is.EqualTo("THE HOST CLOSED ROOM " + id));
             Run(3.0);
+            Assert.That(ended, Is.EqualTo(new[] { "room: ", "room: " }), "each phone's ticket ended, once");
             Assert.That(lobbyA.Loads.Count + lobbyB.Loads.Count, Is.EqualTo(0));
             Assert.That(Notice(lobbyA) + Notice(lobbyB) + a.C.RoomNotice, Is.EqualTo(""));
             Assert.That(a.C.RoomStarting() || b.C.RoomStarting(), Is.False);
@@ -436,6 +471,27 @@ namespace WolfArena.UI.Tests
             Assert.That(a.C.RoomStartWith(() => ""), Is.EqualTo(""), "START again");
             Until(() => Asks() == 2, "B's phone asks again");
             Until(() => !onlineB.RoomBusy(), "(refused here)");
+            NobodyReadsAnything();
+        }
+
+        [Test]
+        public void APaidRoomsPlayerWhoseHostWasSeatedFirstPlaysByTheRoomsRules()
+        {
+            Room(1, new GDict { { "rounds", 7L } });
+            var api = new ServerApi(null, new FakeClock(), new FakeFiles(), null, new FakeLog());
+            typeof(ServerApi).GetProperty("Paid").GetSetMethod(true).Invoke(api, new object[]
+                { new GDict { { "tid", "t1" }, { "role", "player" }, { "code", id }, { "fee", 20L }, { "size", 1L } } });
+            Services.Register(api);
+            desk.Paid = "t1";
+            Assert.That(a.C.RoomStartWith(() => ""), Is.EqualTo(""), "the host's START");
+            Frame();
+            a.C.CloseRoom();                                    // (its seat came with its first ask: LobbyOnline.OnRoomFound)
+            Until(() => lobbyB.Loads.Count > 0, "B's phone asks with the challenge and loads its match");
+            var game = Services.Get<GameState>();
+            Assert.That(GV.Int(game.RoomRules.Get("rounds", 0L)), Is.EqualTo(7), "FIRST TO 7");
+            Assert.That(GV.Str(game.TeamMatch.Get("vs", "")), Is.EqualTo("LEADA"));
+            Assert.That(GV.Int(b.C.RoomAgain.Get("team", -1L)), Is.EqualTo(1));
+            Run(2.0);
             NobodyReadsAnything();
         }
 

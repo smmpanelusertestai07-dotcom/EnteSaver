@@ -244,6 +244,35 @@ namespace WolfArena.Net.Protocol.Tests.Social
         }
 
         [Test]
+        public void TheRoomItsHostClosedForTheMatch_KeepsItsRulesTheHostsNameAndThisPhonesSide()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, _) = Room(1);
+            string id = a.C.RoomCode;
+            Assert.That(b.C.RoomClosedForMatch(id).IsEmpty(), Is.True, "still in it");
+            GDict rules = b.C.JoinedRules.Duplicate(true);
+            Assert.That(rules.IsEmpty(), Is.False);
+            Start(r, a, b);
+            a.C.CloseRoom();
+            r.Until(() => !b.C.InRoom(), 0.016, 200);
+            GDict was = b.C.RoomClosedForMatch(id);
+            Assert.That(GV.Equal(was.Get("rules"), rules), Is.True, "the match card's FIRST TO");
+            Assert.That(was.Get("host"), Is.EqualTo("HOSTA"));
+            Assert.That(b.C.RoomClosedForMatch("999999").IsEmpty() && b.C.RoomClosedForMatch("").IsEmpty(), Is.True, "another room's");
+            b.C.RoomKeep();                     // (this phone's own seat, a moment later)
+            Assert.That(GV.Int(b.C.RoomAgain.Get("team", -1L)), Is.EqualTo(1), "ORANGE: the results name the sides as the room's page did");
+        }
+
+        [Test]
+        public void ARoomClosedWithoutAStart_IsNoMatchs()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, _) = Room(1);
+            string id = a.C.RoomCode;
+            a.C.CloseRoom();
+            r.Until(() => !b.C.InRoom(), 0.016, 200);
+            Assert.That(b.C.RoomClosedForMatch(id).IsEmpty(), Is.True);
+        }
+
+        [Test]
         public void AMatchThatCame_NothingIsSaidOfTheRoom()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, _) = Room(1);

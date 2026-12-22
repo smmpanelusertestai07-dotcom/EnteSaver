@@ -396,19 +396,21 @@ namespace WolfArena.Net.Protocol
             }
             RoomAwayEnd(was);                    // (another match than the room's: the room it waited for will not open again)
             GDict j = Join;
+            long side = RoomTeam();
             bool ok = HostReopens && JoinState == "in";
             GDict leftJ = LeftRoom.Get("j") as GDict;
             if (j.IsEmpty() && leftJ != null && GV.Truthy(leftJ.Get("started")) && clock.TicksMs - GV.Int(LeftRoom.Get("ms", 0L)) < 10000)
             {
                 j = leftJ;                       // (the host's "room closed" came after the room's START, before this phone's match start)
                 ok = GV.Truthy(LeftRoom.Get("ok"));
+                side = GV.Int(LeftRoom.Get("team", -1L));     // [C#: Godot's -1, which this order was rare for]
             }
             if (ok && !j.IsEmpty())
             {
                 RoomAgain = new GDict
                 {
                     { "host", false }, { "code", GV.Str(j.Get("code", "")) }, { "key", j.Get("key") }, { "hid", GV.Str(j.Get("host", "")) },
-                    { "pk", GV.Str(j.Get("pk", "")) }, { "pw", GV.Truthy(j.Get("pw")) }, { "team", RoomTeam() },
+                    { "pk", GV.Str(j.Get("pk", "")) }, { "pw", GV.Truthy(j.Get("pw")) }, { "team", side },
                 };
             }
         }
@@ -884,6 +886,8 @@ namespace WolfArena.Net.Protocol
                 { "ms", clock.TicksMs },
             };
             bool forItsMatch = closed && GV.Truthy(Join.Get("started", false));
+            if (forItsMatch)
+                KeepForItsMatch();               // [C#: Cloud.MatchCodes.cs]
             GroupClose(false);
             Join = new GDict();
             JoinState = "";

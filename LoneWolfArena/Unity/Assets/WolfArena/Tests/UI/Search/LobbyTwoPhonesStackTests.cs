@@ -20,7 +20,8 @@
 //   FREE ROOM a free CUSTOM ROOM (SOLO, then DUO) as the room screens drive it: A opens it with a password, B joins it by
 //             its ID, A's START (SocialRooms.Start); the match server's code of the room reaches B in the room's own
 //             group message, B's lobby asks for its place with it: both seated in one match on the two sides, and no
-//             notice on either phone, not when the room closes for the match either
+//             notice on either phone, not when the room closes for the match either; the match is played by the room's
+//             rounds, and the player's phone knows them and its side after its host closed the room
 //   PAID SOLO the same with a PAID CUSTOM ROOM of one player a side: its players ask with the challenge's tid
 //   PAID      a PAID CUSTOM ROOM with coins nobody paid for (POST /local/coins: a coin order's balance and ledger row), as
 //             the room screens drive it (RoomsFlow: CREATE with a fee, JOIN's ENTRY FEE, START), never shown (money stays
@@ -49,6 +50,7 @@ using WolfArena.Net;
 using WolfArena.Net.Protocol;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Social;
+using WolfArena.Save;
 using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
@@ -443,7 +445,7 @@ namespace WolfArena.UI.Tests
         {
             apiPerPhone = true;
             RoomsHooks.TicketStart = sideA.Online.TicketStart;     // (App/MatchmakeHooks.cs: THE ONE TICKET HOOK)
-            string code = a.C.OpenRoom("4321", new GDict(), "", size, false);
+            string code = a.C.OpenRoom("4321", new GDict { { "rounds", 3L } }, "", size, false);
             yield return For(0.3);
             b.C.JoinRoom(code, "4321");
             yield return InTheRoom();
@@ -454,6 +456,19 @@ namespace WolfArena.UI.Tests
             yield return RoomPlayers(sideA.Seat.Room, p => players = p);
             Assert.That(players.Keys, Is.EquivalentTo(new[] { a.Id, b.Id }), "the host's room holds the two accounts");
             Assert.That(players[a.Id], Is.Not.EqualTo(players[b.Id]));
+
+            // the room's own rules, on the match card of the phone seated last (the player's: its host closes the room with its
+            // own seat) and in the match itself; the player's side as the room's page had it
+            Assert.That(GV.Int(Services.Get<GameState>().RoomRules.Get("rounds", 0L)), Is.EqualTo(3), "FIRST TO 3");
+            Assert.That(GV.Int(b.C.RoomAgain.Get("team", -1L)), Is.EqualTo((long)sideB.Seat.Team));
+            net = new NetFactory();
+            clientA = Connect(sideA.Seat);
+            clientB = Connect(sideB.Seat);
+            yield return Until(() => clientA.View.HasRound && clientB.View.HasRound, () => "the match's first round", 60.0);
+            Assert.That(clientA.View.Welcome.Rounds, Is.EqualTo(3));
+            Assert.That(clientB.View.Welcome.Rounds, Is.EqualTo(3));
+            clientB.Leave();
+            clientA.Leave();
             sideA.Seated().Leave();
             sideB.Seated().Leave();
             yield return For(0.5);

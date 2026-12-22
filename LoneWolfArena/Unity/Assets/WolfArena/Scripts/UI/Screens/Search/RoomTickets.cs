@@ -383,7 +383,8 @@ namespace WolfArena.UI
         RoomTicket room;
         double paidT;
         string paidAsked = "";
-        string ticketRoom = "";              // the custom room (its ID) whose free match the "room" ticket is for
+        string ticketRoom = "";              // the custom room (its ID) whose match the "room" or "paid" ticket is for
+        bool askedAtClose;                   // its host closed it and this phone asked for its seat at once
         double roomEndT;
 
         /// The room ticket (null before the first, and after its seat went to the match).
@@ -412,6 +413,7 @@ namespace WolfArena.UI
                 RoomTicket p = NewRoomTicket();
                 if (p == null)
                     return ServerApi.CLOSED_TEXT;
+                ticketRoom = c.RoomCode;
                 p.Paid(c.RoomTid, (int)size, Searches.Outfit(Game), true);
                 return "";
             }
@@ -481,6 +483,8 @@ namespace WolfArena.UI
             quick?.Stop();
             StopTeam(cloudOf());
             ForgetRoom();
+            ticketRoom = "";
+            askedAtClose = false;
             room = new RoomTicket(s);
             room.CodeReady += OnRoomCode;
             room.Found += OnRoomFound;
@@ -521,7 +525,7 @@ namespace WolfArena.UI
             {
                 game.TeamMatch = Searches.SeatMatch(t.Search.Seat, OtherPlayer(t, c));
                 game.RoomRules = t.Owner && t.Kind == "room" ? t.Rules.Duplicate()
-                    : t.Kind == "room" || t.Kind == "paid" ? RoomRulesNow(c) : new GDict();
+                    : t.Kind == "room" || t.Kind == "paid" ? RoomRulesNow(c, ticketRoom) : new GDict();
             }
             if (Services.TryGet(out ServerApi api))
                 api.MatchStarting(c);
@@ -623,20 +627,25 @@ namespace WolfArena.UI
             }
         }
 
-        // the other player of a 1 vs 1's match card, where this phone knows its name: the ticket's, else the other one in the
-        // SOLO room (a paid room's ticket has none); "" not known
-        static string OtherPlayer(RoomTicket t, Cloud c)
+        // the other player of a 1 vs 1's match card (Searches.SeatMatch takes it for a seat of one a side alone), where this
+        // phone knows its name: the ticket's; else the only other one in the room or group; else the host's, once it closed
+        // the room for its match (a paid room's ticket has none); "" not known
+        string OtherPlayer(RoomTicket t, Cloud c)
         {
-            if (t.Size > 1)
-                return "";
             if (t.Other.Length != 0 && !string.Equals(t.Other, RoomTickets.OTHER_PLAYER, StringComparison.Ordinal))
                 return t.Other;
-            if (c == null || !c.InRoom())
+            if (c == null)
                 return "";
+            string name = "";
+            int others = 0;
             foreach (object o in Members(c))
-                if (o is GDict m && !string.Equals(m.Get("id") as string, c.MyId, StringComparison.Ordinal))
-                    return GV.Str(m.Get("name", ""));
-            return "";
+            {
+                if (!(o is GDict m) || string.Equals(m.Get("id") as string, c.MyId, StringComparison.Ordinal))
+                    continue;
+                others++;
+                name = GV.Str(m.Get("name", ""));
+            }
+            return others == 1 ? name : others == 0 ? GV.Str(c.RoomClosedForMatch(ticketRoom).Get("host", "")) : "";
         }
 
         static string OtherName(RoomTicket t) => t.Other.Length != 0 ? t.Other : "PLAYER";
@@ -662,11 +671,12 @@ namespace WolfArena.UI
         }
 
         /// The custom room and its match on the way. Out of the room of a free match's ticket: a player whose host closed it
-        /// goes on asking (the host closes its room as its own seat comes; this phone's comes with its next ask, or "code"
-        /// when there was none), any other way out (LEAVE, a KICK; the host's own CLOSE ROOM, whose players' tickets then end)
-        /// ends the ticket too, quietly: nobody is taken into a match of a room it left. A paid room's ticket goes on (its
-        /// fees are in the match: the server seats the roster). THE HOST CLOSED ROOM after the START (Cloud.HeldRoomNotice) is
-        /// dropped with a match loading here, and said once no ticket has run for ROOM_END_S. Allocates nothing.
+        /// goes on asking (the host closes its room as its own seat comes; this phone's comes with its next ask, which goes at
+        /// once then, or "code" when there was none), any other way out (LEAVE, a KICK; the host's own CLOSE ROOM, whose
+        /// players' tickets then end) ends the ticket too, quietly: nobody is taken into a match of a room it left. A paid
+        /// room's ticket goes on (its fees are in the match: the server seats the roster). THE HOST CLOSED ROOM after the
+        /// START (Cloud.HeldRoomNotice) is dropped with a match loading here, and said once no ticket has run for ROOM_END_S.
+        /// Allocates nothing.
         void FollowRoomEnd(Cloud c, double delta)
         {
             RoomTicket t = room;
@@ -678,6 +688,11 @@ namespace WolfArena.UI
                 t.Stop();
                 ForgetRoom();
                 RoomTickets.TellEnded(CodeRelay.ROOM, "");
+            }
+            else if (held && !askedAtClose && t != null && t.Running && !t.Owner && t.Search.State == MatchSearchState.Waiting)
+            {
+                askedAtClose = true;
+                t.Search.Again();
             }
             if (!held || lobby == null || RoomBusy())
             {
@@ -714,6 +729,7 @@ namespace WolfArena.UI
             if (t == null)
                 return;
             paidAsked = tid;
+            ticketRoom = code;
             api.PaidResult = new RefereeResult();
             t.Paid(tid, (int)Math.Max(1L, RoomTicket.WholeOf(p.Get("size"))), Searches.Outfit(Game), false);
         }
@@ -730,11 +746,14 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------------------------- helpers
 
-        /// cloud.gd room_rules_now: the room's rules (the host's own, a player's from the host's roster); {} out of a room.
-        static GDict RoomRulesNow(Cloud c)
+        /// cloud.gd room_rules_now: the room's rules (the host's own, a player's from the host's roster), those of the room
+        /// `code` its host closed for this match too; {} out of a room.
+        static GDict RoomRulesNow(Cloud c, string code)
         {
-            if (c == null || !c.InRoom())
+            if (c == null)
                 return new GDict();
+            if (!c.InRoom())
+                return (c.RoomClosedForMatch(code).Get("rules") as GDict ?? new GDict()).Duplicate();
             bool host = string.Equals(GV.Str(c.Group.Get("leader", "")), c.MyId, StringComparison.Ordinal);
             return (host ? c.RoomRules : c.JoinedRules).Duplicate();
         }

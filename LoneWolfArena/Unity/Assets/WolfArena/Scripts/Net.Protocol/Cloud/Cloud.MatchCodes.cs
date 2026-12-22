@@ -423,6 +423,28 @@ namespace WolfArena.Net.Protocol
                 Join.Erase("started");
         }
 
+        /// What the match of the room this phone sits in needs once its host closed that room for it (RoomGone, before the
+        /// group and its rules go): the room's rules (Godot kept them as its START came: _multi_enter's session_rules), this
+        /// phone's side in it and its host's name. Here the host closes the room as its own seat comes, mostly before this
+        /// phone's seat.
+        void KeepForItsMatch()
+        {
+            LeftRoom["rules"] = JoinedRules.Duplicate(true);
+            LeftRoom["team"] = RoomTeam();
+            string leader = GV.Str(Group.Get("leader", ""));
+            foreach (GDict m in GroupList())
+            {
+                if (GV.Str(m.Get("id", "")) == leader)
+                    LeftRoom["host"] = GV.Str(m.Get("name", ""));
+            }
+        }
+
+        /// The custom room `code` as its host closed it for the match its START began, with this phone's seat still to come:
+        /// {"rules", "host" (the host's name) ...}; {} for a room this phone is still in, left itself or was put out of.
+        public GDict RoomClosedForMatch(string code) =>
+            !string.IsNullOrEmpty(code) && LeftRoom.Has("rules") && LeftRoom.Get("j") is GDict j && GV.Str(j.Get("code", "")) == code
+                ? LeftRoom : new GDict();
+
         /// THE HOST CLOSED ROOM that came after the room's START (RoomGone; "" none). _room_gone says nothing while the
         /// match the START began goes on (session_multi, set as the START came); here that match is on its way from the match
         /// server and the host closes its room as soon as its own seat comes, up to a ticket's next ask before this phone's
