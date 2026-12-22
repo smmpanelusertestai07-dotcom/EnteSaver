@@ -718,6 +718,34 @@ namespace WolfArena.UI.Tests
             AssertLength(hero.style.paddingTop, 0f, "a hero button's StyleBoxes are empty");
         }
 
+        /// <summary>The room a left icon takes from the text (Button's NOTIFICATION_DRAW) is right as soon as the button is
+        /// built, whichever of its settings comes last: not only after the first touch's refresh.</summary>
+        [Test]
+        public void AnIconsRoomFollowsEverySettingOfTheIcon()
+        {
+            var picture = new Texture2D(128, 128);
+            var b = UiKit.Button("HOW TO PLAY", 17, "ghost");
+            AssertLength(b.style.paddingLeft, 12f, "no icon");
+            b.Icon = picture;
+            AssertLength(b.style.paddingLeft, 12f + 128f + UiButton.DEFAULT_H_SEPARATION, "the picture's own size");
+            b.AddThemeConstantOverride("icon_max_width", 22);
+            AssertLength(b.style.paddingLeft, 12f + 22f + UiButton.DEFAULT_H_SEPARATION, "held to icon_max_width");
+            b.AddThemeConstantOverride("h_separation", 10);
+            AssertLength(b.style.paddingLeft, 12f + 22f + 10f, "h_separation");
+            b.IconAlignment = UiButton.HorizontalAlignment.Center;
+            AssertLength(b.style.paddingLeft, 12f, "a centred icon takes no room");
+            b.IconAlignment = UiButton.HorizontalAlignment.Left;
+            AssertLength(b.style.paddingLeft, 12f + 22f + 10f, "left again");
+            var held = UiKit.Button("CUSTOM", 22, "primary");
+            held.AddThemeConstantOverride("icon_max_width", 26);
+            held.Icon = picture;
+            held.ExpandIcon = true;
+            float asBuilt = held.style.paddingLeft.value.value;
+            held.SetPointerStatus(false, false, false);     // (what the first touch did: a refresh)
+            Assert.That(asBuilt, Is.EqualTo(held.style.paddingLeft.value.value), "expand_icon");
+            UnityEngine.Object.DestroyImmediate(picture);
+        }
+
         [Test]
         public void AButtonDrawsItsDrawModesStyleBoxAndColour()
         {

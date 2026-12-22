@@ -2057,6 +2057,22 @@ namespace WolfArena.UI.Tests
             Assert.That(changes, Is.EqualTo(2));
         }
 
+        /// <summary>The two buttons with an icon as the panel opens, before a finger is on them: as wide as Godot's, their
+        /// words whole beside the icon.</summary>
+        [TestCase("HowToPlay", 174f)]
+        [TestCase("EditHud", 230f)]
+        public void AButtonWithAnIconIsAsWideAsGodotsFromTheStart(string name, float width)
+        {
+            using var window = new GodotWindow(fonts);
+            var p = Open();
+            window.Show(p.parent);
+            var b = Button(p, name);
+            Assert.That(b.layout.width, Is.EqualTo(width));
+            float words = b.MeasureTextSize(b.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined).x;
+            Assert.That(b.contentRect.width, Is.GreaterThanOrEqualTo(words), "the words fit right of the icon");
+            Assert.That(b.contentRect.xMin, Is.GreaterThanOrEqualTo(b.IconRect(b.layout.size, UiButton.DrawMode.Normal).xMax), "beside the icon");
+        }
+
         /// <summary>settings_panel.gd _process: "The HUD page's picture follows a layout saved while it shows (the editor
         /// over a match)": a Game.hud_layout that is not the one it was drawn with (is_same: the HUD editor's save, DELETE
         /// MY DATA's {}) draws it again, once; with no picture nothing is drawn.</summary>

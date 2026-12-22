@@ -29,10 +29,11 @@ namespace WolfArena.UI
         readonly Dictionary<string, Color> colors = new Dictionary<string, Color>(StringComparer.Ordinal);
         readonly Dictionary<string, int> constants = new Dictionary<string, int>(StringComparer.Ordinal);
         Vector2 customMinimumSize;
-        bool disabled, buttonPressed, hovering, pressAttempt, pressingInside, clipText, flat;
+        bool disabled, buttonPressed, hovering, pressAttempt, pressingInside, clipText, flat, expandIcon;
         int pressPointer = PointerId.invalidPointerId;
         UiButtonGroup group;
         Texture2D icon;
+        HorizontalAlignment iconAlignment = HorizontalAlignment.Left;
 
         static readonly UiMesh boxMesh = new UiMesh();   // a repaint's scratch (the UI runs on one thread)
 
@@ -192,7 +193,15 @@ namespace WolfArena.UI
 
         /// <summary>Button.expand_icon: the icon is scaled to fit the button (keeping its shape, at most
         /// icon_max_width wide).</summary>
-        public bool ExpandIcon { get; set; }
+        public bool ExpandIcon
+        {
+            get => expandIcon;
+            set
+            {
+                expandIcon = value;
+                Refresh();      // (the icon's width is part of the text's padding)
+            }
+        }
 
         /// <summary>Button.flat: the draw mode's StyleBox (the theme's too) is not drawn; its content margins still
         /// pad the button.</summary>
@@ -207,7 +216,15 @@ namespace WolfArena.UI
         }
 
         /// <summary>Button.icon_alignment (ui.gd only centres icons).</summary>
-        public HorizontalAlignment IconAlignment { get; set; } = HorizontalAlignment.Left;
+        public HorizontalAlignment IconAlignment
+        {
+            get => iconAlignment;
+            set
+            {
+                iconAlignment = value;
+                Refresh();      // (only a left icon takes room from the text)
+            }
+        }
 
         /// <summary>HorizontalAlignment (Godot's values).</summary>
         public enum HorizontalAlignment { Left = 0, Center = 1, Right = 2, Fill = 3 }
@@ -333,7 +350,7 @@ namespace WolfArena.UI
                 style.unityTextOutlineWidth = value * UiKit.OUTLINE_SCALE;
                 style.unityTextOutlineColor = GetThemeColor("font_outline_color");
             }
-            if (name == "h_separation")
+            if (name == "h_separation" || name == "icon_max_width")
                 Refresh();
             MarkDirtyRepaint();
         }
