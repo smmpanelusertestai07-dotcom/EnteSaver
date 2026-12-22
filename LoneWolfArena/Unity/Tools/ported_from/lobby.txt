@@ -21,6 +21,14 @@ scripts/lobby.gd c8cd64b 85611a0   unity/sp-lineup F05, the stage's looks: _buil
   anti-aliasing in either game: lobby.gd asks for FXAA there (LobbyLookRules.Fxaa), which Godot's Compatibility renderer
   does not have. Tests: Tests/Game/World/PerfGovernorTests.cs (GraphicsLevelsTests), Tests/App/LobbySceneTests.cs
   (TheStageHasItsOwnAntiAliasingAndAMatchHasTheLevelsOwnAfterIt)
+  A phone whose GPU has no 2x (Vulkan promises 1 and 4 only; the phone test of 22 Dec): the Godot game draws with
+  OpenGL ES, whose driver gives at least the count it is asked for, so such a phone has smooth edges there; Unity asks
+  the GPU, and its "MSAA Fallback" (a player setting, here at its default) then went down to 1. One rule for the stage,
+  the matches and the shader warm-up now goes up instead, 2 to 4: GraphicsLevels.Samples (the GPU's answer by its seam
+  GpuSamples), written to the URP asset the quality level draws with (each asset's own given back as play ends). A test
+  build's log says once for a level that it gets another count than it asks for. Tests: PerfGovernorTests.cs
+  (GraphicsLevelsTests), LobbySceneTests.cs, Tests/App/MatchSetupTests.cs
+  (HighAndExtremeHaveSmoothEdgesAlsoOnAGpuWithoutTwoSamples)
 scripts/lobby_aura.gd c8cd64b cc4f139   unity/sp-lineup F05, the stage's look on the aura: _make_foot_glow's and _make_embers' disable_fog (Scripts/Game/World/LobbyAura.cs: MapMaterialDef.DisableFog) and its shader's fog_disabled with the stage's tone map and adjustment, as Godot's post pass tones it (Shaders/Resources/LobbyAura.shader: WorldDisplay while a look is on). The rest is the wardrobe lane's (wardrobe.txt)
 scripts/arena.gd c8cd64b 6e8fb98   unity/sp-lineup (audit F17), apply_graphics' look per graphics level as data: Scripts/Core.Rules/ArenaLookRules.cs (Level, Scale3D, Msaa, SunShadow, ShadowAtlas, Glow, BufferClips; test: Tests/Core.Rules/ArenaLookRulesTests.cs). Arena.ApplyGraphics keeps drawing the sun's shadow, the scale and the level's URP asset as it did; the glow itself is still not drawn (MapLook says why: a post pass on an HDR buffer, the integrator's URP side).
 scripts/map_builder.gd c8cd64b 03aa349   unity/sp-lineup (audit F17), apply_quality's directional soft-shadow filter per graphics level (ArenaLookRules.SunSoftFilter: SOFT_LOW below EXTREME, SOFT_MEDIUM on it) and _build_environment's glow values (ArenaLookRules.GLOW_INTENSITY, GLOW_STRENGTH, GLOW_BLOOM, GLOW_HDR_THRESHOLD); MapBuilder.SunShadowQuality hands the map's sun and the level to the integrator's URP side at each ApplyQuality (the light's UniversalAdditionalLightData.softShadowQuality). Not here: the levels' URP assets (soft shadows from MEDIUM up, not only HIGH and EXTREME) are core's ProjectSetup's.

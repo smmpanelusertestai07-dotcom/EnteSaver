@@ -6,11 +6,19 @@
 // each asset the game writes gets its own value back as play ends (Application.quitting), so the Editor's project keeps
 // the files as ProjectSetup makes them.
 // fix22 (the lobby's edges): so does the MSAA, for the lobby, whose steps are not the arena's (Msaa).
+// The samples a GPU has (Samples): the levels ask for 2, as the Godot game does, and Vulkan promises every GPU only 1 and 4
+// (its "Required Limits"); many Mali GPUs have no 2. Godot draws with OpenGL ES, whose driver gives at least what is asked
+// (4 for 2). Unity goes down instead (its player setting "MSAA Fallback" is Downgrade; before that setting, 2022.3.12,
+// Vulkan went up to 4 too): 2 became 1 and the edges were hard steps. So a level never asks a GPU for a count it has not:
+// every place that draws the 3D view, or a texture as it draws (the shader warm-up), takes its samples here.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using WolfArena.Core;
+using WolfArena.Save;
 
 namespace WolfArena.Game.World
 {
@@ -22,7 +30,7 @@ namespace WolfArena.Game.World
         // time the game writes that asset
         static readonly Dictionary<UniversalRenderPipelineAsset, float> shipped =
             new Dictionary<UniversalRenderPipelineAsset, float>();
-        static bool restoreHooked;
+        static bool endHooked, ended;
 
         /// The 3D view's render scale: Godot's root viewport scaling_3d_scale (1.0, project.godot's), the 3D picture
         /// rendered that much smaller and upscaled bilinear while the HUD, 2D, keeps the screen's full resolution. A
@@ -47,24 +55,44 @@ namespace WolfArena.Game.World
             Application.isPlaying ? GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset : null;
 
         /// Scale3D as the render scale of the asset that draws now (URP keeps it within 0.1 to 3; a scale that is not a
-        /// number draws at full size). The first write to an asset keeps its own value for RestoreRenderScales.
+        /// number draws at full size), and its samples (ApplySamples: a new level's asset). The first write to an asset
+        /// keeps its own value for RestoreRenderScales.
         public static void ApplyRenderScale()
         {
-            UniversalRenderPipelineAsset urp = Pipeline?.Invoke();
+            UniversalRenderPipelineAsset urp = Drawing();
             if (urp == null)
                 return;
             if (!shipped.ContainsKey(urp))
             {
                 shipped.Add(urp, urp.renderScale);
-                if (!restoreHooked)
-                {
-                    restoreHooked = true;
-                    Application.quitting += RestoreRenderScales;      // the Editor sends it as play mode ends
-                }
+                HookEnd();
             }
             urp.renderScale = float.IsNaN(scale3D) || float.IsInfinity(scale3D) ? 1f : scale3D;
-            ApplyScreenSamples(urp);
+            ApplySamples(urp);
         }
+
+        static UniversalRenderPipelineAsset Drawing() => ended ? null : Pipeline?.Invoke();
+
+        static void HookEnd()
+        {
+            if (endHooked)
+                return;
+            endHooked = true;
+            Application.quitting += End;             // the Editor sends it as play mode ends
+        }
+
+        /// Play ends: every asset the game wrote gets its own values back, and none is written again (the scenes still set
+        /// theirs as they go, after this).
+        public static void End()
+        {
+            ended = true;
+            RestoreRenderScales();
+            RestoreMsaa();
+        }
+
+        /// Play begins (also in an Editor that keeps the last play's statics).
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void Begin() => ended = false;
 
         /// Every asset the game wrote gets its own render scale back (play ends; tests). Scale3D stays as it is.
         public static void RestoreRenderScales()
@@ -79,26 +107,103 @@ namespace WolfArena.Game.World
 
         static int msaa;
         // each URP asset's MSAA as the project ships it (ProjectSetup: 1, 1, 2, 2, the arena's), kept the first time the
-        // game writes that asset
+        // game gives that asset another count
         static readonly Dictionary<UniversalRenderPipelineAsset, int> shippedMsaa =
             new Dictionary<UniversalRenderPipelineAsset, int>();
-        static bool msaaRestoreHooked;
         /// A render scale this close to 1 is full size (URP's kRenderScaleThreshold, UniversalRenderPipeline.cs).
         const float FULL_SIZE = 0.05f;
 
-        /// The 3D view's MSAA in samples a pixel (1: none, 2, 4): Godot's root viewport msaa_3d. 0, as the game starts: each
-        /// level's own, what its URP asset ships with, which is the arena's (arena.gd apply_graphics: 2 from HIGH up;
-        /// ArenaLookRules.Msaa). The lobby sets its stage's (lobby.gd STAGE_QUALITY: LobbyLookRules.Msaa) right after the
-        /// level's QualitySettings and 0 as it goes (_exit_tree). Every set reaches URP, the same value too: a new quality
-        /// level draws with its own asset.
+        /// The MSAA the 3D view asks for, in samples a pixel (1: none, 2, 4): Godot's root viewport msaa_3d. 0, as the game
+        /// starts: each level's own, what its URP asset ships with, which is the arena's (arena.gd apply_graphics: 2 from
+        /// HIGH up; ArenaLookRules.Msaa). The lobby sets its stage's (lobby.gd STAGE_QUALITY: LobbyLookRules.Msaa) right after
+        /// the level's QualitySettings and 0 as it goes (_exit_tree). What the view gets is the GPU's answer to it (Samples).
+        /// Every set reaches URP, the same value too: a new quality level draws with its own asset.
         public static int Msaa
         {
             get => msaa;
             set
             {
                 msaa = Mathf.Max(value, 0);
-                ApplyMsaa();
+                if (msaa == 0)
+                    RestoreMsaa();
+                UniversalRenderPipelineAsset urp = Drawing();
+                if (urp != null)
+                    ApplySamples(urp);
             }
+        }
+
+        // ---------------------------------------------------------------- what the GPU has
+
+        /// The most samples a pixel that is ever asked for (EXTREME's lobby asks for 4).
+        const int MOST = 8;
+        static Func<RenderTextureDescriptor, int> gpuSamples = AskTheGpu;
+        // by colour format: the counts the GPU has besides 1, each its own bit (2, 4 and 8, as Vulkan's VkSampleCountFlags)
+        static readonly Dictionary<GraphicsFormat, int> gpuCounts = new Dictionary<GraphicsFormat, int>();
+        static readonly HashSet<(int level, int asked)> said = new HashSet<(int level, int asked)>();
+
+        /// The samples the GPU gives a target that asks for its msaaSamples: that count where it has it, another where not.
+        /// Asked once for a format. Tests put a GPU of theirs in.
+        public static Func<RenderTextureDescriptor, int> GpuSamples
+        {
+            get => gpuSamples;
+            set
+            {
+                gpuSamples = value;
+                gpuCounts.Clear();
+                said.Clear();
+            }
+        }
+
+        // (a run without a GPU, the Null device, says 1 to every count and draws nothing: the levels' own values stay)
+        static int AskTheGpu(RenderTextureDescriptor target) =>
+            SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null ? target.msaaSamples
+                : SystemInfo.GetRenderTextureSupportedMSAASampleCount(target);
+
+        /// The samples a view that asks for `asked` really gets: that count where the GPU has it, else the next higher one it
+        /// has (what the OpenGL ES driver gives the Godot game), else none (1).
+        public static int Samples(int asked)
+        {
+            if (asked <= 1)
+                return 1;
+            RenderTextureDescriptor target = ViewFormats(1, 1);
+            if (!gpuCounts.TryGetValue(target.graphicsFormat, out int has))
+            {
+                for (int n = 2; n <= MOST; n *= 2)
+                {
+                    target.msaaSamples = n;
+                    if (gpuSamples(target) == n)
+                        has |= n;
+                }
+                gpuCounts.Add(target.graphicsFormat, has);
+            }
+            for (int n = asked; n <= MOST; n *= 2)
+                if ((has & n) != 0)
+                    return n;
+            return 1;
+        }
+
+        /// A texture drawn exactly as the game's 3D view is at a level that asks for `asked` samples: in the formats URP
+        /// gives a camera of the game that draws to the screen (UniversalRenderPipelineCore.cs CreateRenderTextureDescriptor)
+        /// and with the samples such a level gets. A GPU program made for one works for the other (on Vulkan it is made for
+        /// the target's formats and samples).
+        public static RenderTextureDescriptor ViewTarget(int width, int height, int asked)
+        {
+            RenderTextureDescriptor target = ViewFormats(width, height);
+            target.msaaSamples = Samples(asked);
+            return target;
+        }
+
+        // URP's colour target without HDR (MakeRenderTextureGraphicsFormat) and the device's depth-stencil
+        static RenderTextureDescriptor ViewFormats(int width, int height)
+        {
+            GraphicsFormat color = SystemInfo.GetGraphicsFormat(DefaultFormat.LDR);
+            if (color == GraphicsFormat.None)
+                color = QualitySettings.activeColorSpace == ColorSpace.Linear ? GraphicsFormat.R8G8B8A8_SRGB
+                    : GraphicsFormat.R8G8B8A8_UNorm;
+            GraphicsFormat depth = SystemInfo.GetGraphicsFormat(DefaultFormat.DepthStencil);
+            if (depth == GraphicsFormat.None)
+                depth = GraphicsFormat.D24_UNorm_S8_UInt;
+            return new RenderTextureDescriptor(width, height) { graphicsFormat = color, depthStencilFormat = depth };
         }
 
         /// Gives the screen's own buffer `samples` samples a pixel. Only a player on a phone has a buffer that can take more
@@ -109,34 +214,49 @@ namespace WolfArena.Game.World
                 Screen.SetMSAASamples(samples);
         };
 
-        static void ApplyMsaa()
+        /// The asset that draws now gets the samples its level asks for (the scene's, Msaa, else the asset's own) as this GPU
+        /// has them, and the screen's own buffer follows. The first other count keeps the asset's own for RestoreMsaa.
+        static void ApplySamples(UniversalRenderPipelineAsset urp)
         {
-            if (msaa == 0)
+            bool kept = shippedMsaa.TryGetValue(urp, out int own);
+            if (!kept)
+                own = urp.msaaSampleCount;
+            int asked = msaa > 0 ? msaa : Mathf.Max(own, 1);
+            int gets = Samples(asked);
+            if (gets != asked)
+                Say(asked, gets);
+            if (gets != urp.msaaSampleCount)
             {
-                foreach (KeyValuePair<UniversalRenderPipelineAsset, int> entry in shippedMsaa)
+                if (!kept)
                 {
-                    if (entry.Key != null)
-                        entry.Key.msaaSampleCount = entry.Value;
+                    shippedMsaa.Add(urp, own);
+                    HookEnd();
                 }
-                shippedMsaa.Clear();
-            }
-            UniversalRenderPipelineAsset urp = Pipeline?.Invoke();
-            if (urp == null)
-                return;
-            if (msaa > 0)
-            {
-                if (!shippedMsaa.ContainsKey(urp))
-                {
-                    shippedMsaa.Add(urp, urp.msaaSampleCount);
-                    if (!msaaRestoreHooked)
-                    {
-                        msaaRestoreHooked = true;
-                        Application.quitting += () => Msaa = 0;      // the Editor sends it as play mode ends
-                    }
-                }
-                urp.msaaSampleCount = msaa;
+                urp.msaaSampleCount = gets;
             }
             ApplyScreenSamples(urp);
+        }
+
+        /// Every asset the game wrote gets its own MSAA back (the lobby goes, play ends; tests). Msaa stays as it is.
+        public static void RestoreMsaa()
+        {
+            foreach (KeyValuePair<UniversalRenderPipelineAsset, int> entry in shippedMsaa)
+            {
+                if (entry.Key != null)
+                    entry.Key.msaaSampleCount = entry.Value;
+            }
+            shippedMsaa.Clear();
+        }
+
+        /// A test build's log says it once for a level: "WolfArena: smooth edges at HIGH: 2 samples a pixel asked, this GPU
+        /// does not have 2: it draws with 4".
+        static void Say(int asked, int gets)
+        {
+            int level = QualitySettings.GetQualityLevel();
+            if (!said.Add((level, asked)) || !Guard.MarksLogged())
+                return;
+            Debug.Log(GStr.Format("WolfArena: smooth edges at %s: %d samples a pixel asked, this GPU does not have %d: it draws with %d",
+                QualitySettings.names[level], (long)asked, (long)asked, (long)gets));
         }
 
         /// The screen's buffer gets the asset's samples while the 3D view is drawn at full size: URP then draws it straight

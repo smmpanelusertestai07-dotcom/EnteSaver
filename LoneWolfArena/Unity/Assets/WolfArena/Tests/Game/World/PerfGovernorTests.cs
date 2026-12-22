@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using NUnit.Framework;
 using UnityEngine;
@@ -460,6 +461,7 @@ namespace WolfArena.Game.Tests.World
         UniversalRenderPipelineAsset low, high;
         Func<UniversalRenderPipelineAsset> gamePipeline;
         Action<int> gameScreenSamples;
+        Func<RenderTextureDescriptor, int> gameGpuSamples;
         readonly List<int> screen = new List<int>();        // the samples asked for the screen's own buffer
         float scale3D;
 
@@ -490,11 +492,15 @@ namespace WolfArena.Game.Tests.World
             gameScreenSamples = GraphicsLevels.ScreenSamples;
             screen.Clear();
             GraphicsLevels.ScreenSamples = screen.Add;
+            gameGpuSamples = GraphicsLevels.GpuSamples;
         }
 
         [TearDown]
         public void TearDown()
         {
+            GraphicsLevels.End();
+            GraphicsLevels.Begin();
+            GraphicsLevels.GpuSamples = gameGpuSamples;
             GraphicsLevels.Msaa = 0;
             GraphicsLevels.ScreenSamples = gameScreenSamples;
             GraphicsLevels.RestoreRenderScales();
@@ -600,6 +606,147 @@ namespace WolfArena.Game.Tests.World
         public void TheGamesOwnPipelineIsNoneInTheEditorsEditMode()
         {
             Assert.That(gamePipeline(), Is.Null, "edit mode keeps the project's URP assets as they are");
+        }
+
+        // ---------------------------------------------------------------- the samples the GPU has
+
+        /// A GPU that has these counts besides 1, as Unity answers for it with the project's "MSAA Fallback" (Downgrade:
+        /// the next lower count it has; `up`: Upgrade, the next higher one first). Vulkan promises every GPU 1 and 4 only.
+        static Func<RenderTextureDescriptor, int> Gpu(int[] has, bool up = false, List<RenderTextureDescriptor> asked = null) => desc =>
+        {
+            asked?.Add(desc);
+            int n = Math.Max(desc.msaaSamples, 1);
+            if (n == 1 || has.Contains(n))
+                return n;
+            if (up)
+                foreach (int h in has.OrderBy(h => h))
+                    if (h > n)
+                        return h;
+            return has.Where(h => h < n).DefaultIfEmpty(1).Max();
+        };
+
+        static readonly int[] NoTwo = { 4 }, Every = { 2, 4, 8 };
+
+        /// What a level gets for what it asks for: that count where the GPU has it, else the next higher one it has, as the
+        /// OpenGL ES driver gives it under the Godot game (glRenderbufferStorageMultisample: "greater than or equal to
+        /// samples"), else none. Whatever the project's fallback answers.
+        [Test]
+        public void ALevelGetsTheCountItAsksForOrTheNextHigherOneTheGpuHas()
+        {
+            var table = new[]
+            {
+                (what: "a GPU with every count", has: Every, up: false, want: new[] { 1, 1, 2, 4, 8 }),
+                (what: "no 2 (many Mali)", has: NoTwo, up: false, want: new[] { 1, 1, 4, 4, 1 }),
+                (what: "no 2, Unity's fallback up", has: NoTwo, up: true, want: new[] { 1, 1, 4, 4, 1 }),
+                (what: "no 2, but 4 and 8", has: new[] { 4, 8 }, up: false, want: new[] { 1, 1, 4, 4, 8 }),
+                (what: "2 and no more", has: new[] { 2 }, up: false, want: new[] { 1, 1, 2, 1, 1 }),
+                (what: "8 only", has: new[] { 8 }, up: false, want: new[] { 1, 1, 8, 8, 8 }),
+                (what: "none at all", has: new int[0], up: false, want: new[] { 1, 1, 1, 1, 1 }),
+            };
+            int[] asks = { 0, 1, 2, 4, 8 };
+            foreach (var (what, has, up, want) in table)
+            {
+                GraphicsLevels.GpuSamples = Gpu(has, up);
+                Assert.That(asks.Select(GraphicsLevels.Samples), Is.EqualTo(want), what + ": 0, 1, 2, 4, 8 asked");
+            }
+        }
+
+        /// The lobby's 2x (MEDIUM and HIGH) and the arena's own (HIGH and EXTREME: the asset's) on a GPU without it: 4 on the
+        /// asset and on the screen's own buffer, never the 1 Unity falls back to; each asset its own again after.
+        [Test]
+        public void WithoutTwoTheLobbyAndTheMatchDrawWithFourAndTheAssetsGetTheirOwnBack()
+        {
+            GraphicsLevels.GpuSamples = Gpu(NoTwo);
+            GraphicsLevels.Pipeline = () => high;
+            GraphicsLevels.Scale3D = 1f;                           // ArenaSetup.Apply: the level's own samples
+            Assert.That(high.msaaSampleCount, Is.EqualTo(4), "HIGH in a match asks for 2");
+            Assert.That(screen, Is.EqualTo(new[] { 4 }), "drawn straight into the screen's buffer");
+            GraphicsLevels.Scale3D = 0.9f;                         // the dynamic resolution: a texture of URP's own
+            Assert.That(high.msaaSampleCount, Is.EqualTo(4), "a smaller view too");
+            GraphicsLevels.Scale3D = 1f;
+            screen.Clear();
+            GraphicsLevels.Msaa = 2;                               // the lobby at HIGH
+            Assert.That(GraphicsLevels.Msaa, Is.EqualTo(2), "what the lobby asks for");
+            Assert.That(high.msaaSampleCount, Is.EqualTo(4));
+            low.renderScale = 1f;
+            GraphicsLevels.Pipeline = () => low;                   // the lobby at MEDIUM, whose asset has none of its own
+            GraphicsLevels.Msaa = 2;
+            Assert.That(low.msaaSampleCount, Is.EqualTo(4));
+            GraphicsLevels.Msaa = 1;                               // ... and at LOW
+            Assert.That(low.msaaSampleCount, Is.EqualTo(1), "none asked, none given");
+            Assert.That(screen, Is.EqualTo(new[] { 4, 4, 1 }));
+            GraphicsLevels.Pipeline = () => high;
+            GraphicsLevels.Msaa = 0;                               // a match at HIGH: 2 asked again, not the 4 it got
+            Assert.That(high.msaaSampleCount, Is.EqualTo(4));
+            Assert.That(low.msaaSampleCount, Is.EqualTo(1), "the level that draws no more: its own");
+            GraphicsLevels.End();
+            Assert.That(high.msaaSampleCount, Is.EqualTo(2), "play ends: the project's own");
+            Assert.That(high.renderScale, Is.EqualTo(1f));
+            GraphicsLevels.Msaa = 0;                               // the lobby's scene goes after that (OnDestroy)
+            GraphicsLevels.Scale3D = 0.7f;
+            Assert.That(high.msaaSampleCount, Is.EqualTo(2), "no asset is written once play has ended");
+            Assert.That(high.renderScale, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void AGpuThatHasTwoKeepsTwoAndOneWithoutAnyDrawsWithNone()
+        {
+            var lines = new List<string>();
+            Application.LogCallback log = (text, trace, type) => lines.Add(text);
+            Application.logMessageReceived += log;
+            try
+            {
+                GraphicsLevels.GpuSamples = Gpu(Every);
+                GraphicsLevels.Pipeline = () => high;
+                GraphicsLevels.Scale3D = 1f;
+                GraphicsLevels.Msaa = 2;
+                Assert.That(high.msaaSampleCount, Is.EqualTo(2));
+                GraphicsLevels.Msaa = 4;
+                Assert.That(high.msaaSampleCount, Is.EqualTo(4), "EXTREME's own 4");
+                Assert.That(screen, Is.EqualTo(new[] { 2, 2, 4 }));
+                Assert.That(lines, Is.Empty, "nothing to say: every level gets what it asks for");
+                GraphicsLevels.GpuSamples = Gpu(new int[0]);
+                GraphicsLevels.Msaa = 2;
+                Assert.That(high.msaaSampleCount, Is.EqualTo(1), "a count the GPU has not is never asked of it");
+                Assert.That(screen, Is.EqualTo(new[] { 2, 2, 4, 1 }));
+            }
+            finally
+            {
+                Application.logMessageReceived -= log;
+            }
+        }
+
+        /// The GPU is asked once for a format, for a target with the formats of a camera of the game (URP's LDR colour, the
+        /// device's depth-stencil), and the log of a test build says once what a level gets instead.
+        [Test]
+        public void TheGpuIsAskedOnceAndTheLogSaysOnceWhatALevelGetsInstead()
+        {
+            var asked = new List<RenderTextureDescriptor>();
+            var lines = new List<string>();
+            Application.LogCallback log = (text, trace, type) => lines.Add(type + ": " + text);
+            Application.logMessageReceived += log;
+            try
+            {
+                GraphicsLevels.GpuSamples = Gpu(NoTwo, asked: asked);
+                GraphicsLevels.Pipeline = () => high;
+                for (int i = 0; i < 5; i++)
+                {
+                    GraphicsLevels.Scale3D = 1f;                   // a match
+                    GraphicsLevels.Msaa = 2;                       // the lobby
+                    GraphicsLevels.Msaa = 0;
+                }
+            }
+            finally
+            {
+                Application.logMessageReceived -= log;
+            }
+            Assert.That(asked.Select(d => d.msaaSamples), Is.EqualTo(new[] { 2, 4, 8 }), "each count once, whatever the levels ask");
+            RenderTextureDescriptor view = GraphicsLevels.ViewTarget(8, 8, 1);
+            Assert.That(asked.Select(d => d.graphicsFormat), Has.All.EqualTo(view.graphicsFormat));
+            Assert.That(asked.Select(d => d.depthStencilFormat), Has.All.EqualTo(view.depthStencilFormat));
+            string level = QualitySettings.names[QualitySettings.GetQualityLevel()];
+            Assert.That(lines, Is.EqualTo(new[] { "Log: WolfArena: smooth edges at " + level
+                + ": 2 samples a pixel asked, this GPU does not have 2: it draws with 4" }));
         }
     }
 }

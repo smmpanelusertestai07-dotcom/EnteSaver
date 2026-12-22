@@ -160,6 +160,44 @@ namespace WolfArena.App.Tests
             Assert.That(lowest, Is.LessThan(0.85f), "fewer pixels on a slow phone");
         }
 
+        /// <summary>arena.gd apply_graphics: 2x MSAA from HIGH up, on the asset that draws the match. A GPU without 2 draws 4,
+        /// never none, also with the dynamic resolution at work and after a change of the level.</summary>
+        [Test]
+        public void HighAndExtremeHaveSmoothEdgesAlsoOnAGpuWithoutTwoSamples([Values] bool online, [Values] bool gpuHasTwo)
+        {
+            Func<RenderTextureDescriptor, int> gpu = GraphicsLevels.GpuSamples;
+            GraphicsLevels.GpuSamples = target => target.msaaSamples == 2 && !gpuHasTwo ? 1 : target.msaaSamples;
+            try
+            {
+                int two = gpuHasTwo ? 2 : 4;
+                PerfGovernor governor = Governors(Open(online))[0];
+                Assert.That(DrawnMsaa(), Is.EqualTo(two), "HIGH");
+                for (int i = 0; i < 100; i++)
+                    governor.Process(0.05, (int)ArenaPhase.Fight, 60, 60.0);
+                Assert.That(GraphicsLevels.Scale3D, Is.LessThan(1f));
+                Assert.That(DrawnMsaa(), Is.EqualTo(two), "HIGH, the 3D view smaller on a slow phone");
+                foreach ((long level, int want) in new[] { (0L, 1), (3L, two), (1L, 1), (2L, two) })
+                {
+                    game.Settings["graphics"] = level;
+                    game.EmitSettingsChanged();
+                    Assert.That(DrawnMsaa(), Is.EqualTo(want), "graphics " + level.ToString(CultureInfo.InvariantCulture));
+                }
+            }
+            finally
+            {
+                GraphicsLevels.GpuSamples = gpu;
+                GraphicsLevels.Msaa = 0;                    // each level's asset its own again
+            }
+            Assert.That(DrawnMsaa(), Is.EqualTo(2), "the project's own, given back");
+        }
+
+        // The samples of the URP asset that draws now (this assembly has no URP reference: msaaSampleCount by name).
+        static int DrawnMsaa()
+        {
+            object asset = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+            return (int)asset.GetType().GetProperty("msaaSampleCount").GetValue(asset);
+        }
+
         [Test]
         public void TheVisualEffectsSwitchAndLowsFewerSparksCountInTheMatch([Values] bool online)
         {
