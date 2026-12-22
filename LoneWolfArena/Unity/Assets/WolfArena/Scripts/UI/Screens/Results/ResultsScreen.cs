@@ -764,10 +764,15 @@ namespace WolfArena.UI
         }
 
         /// <summary>Loading.start_match(get_tree().current_scene): the next match loads, its card (the mode, the chips, a tip, the progress line)
-        /// on top of these results and run by their frame; the card goes on to the arena's scene itself.</summary>
+        /// on top of these results and run by their frame; the card goes on to the arena's scene itself. Godot's is a CanvasLayer over
+        /// the whole screen: here it reaches under a camera cutout with the shades (ResultsScreen.Fit.cs).</summary>
         public void LoadMatch()
         {
-            if (card == null) card = UI.Loading.StartMatch(this, viewport);
+            if (card != null) return;
+            card = UI.Loading.StartMatch(this, viewport);
+            Array.Resize(ref shades, shades.Length + 1);
+            shades[shades.Length - 1] = card;
+            ApplyCutout();
         }
 
         /// <summary>Android back: an open REPORT sheet, or a ban's notice over the results, closes; page 2 back to page 1; page 1 LOBBY, except
