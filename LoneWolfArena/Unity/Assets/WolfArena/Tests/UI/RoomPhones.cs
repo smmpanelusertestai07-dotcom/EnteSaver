@@ -30,6 +30,7 @@ namespace WolfArena.UI.Tests
         readonly UiFonts fonts = new UiFonts();
         readonly List<RoomsScreen> pages = new List<RoomsScreen>();
         readonly List<GodotWindow> windows = new List<GodotWindow>();
+        readonly List<SocialLobby> ready = new List<SocialLobby>();
 
         public RoomPhones()
         {
@@ -49,6 +50,8 @@ namespace WolfArena.UI.Tests
         {
             foreach (RoomsScreen s in pages)
                 s.Drop();
+            foreach (SocialLobby s in ready)
+                s.Exit();
             foreach (GodotWindow w in windows)
                 w.Dispose();
             NetChat.ResetForTest();
@@ -120,8 +123,14 @@ namespace WolfArena.UI.Tests
             return s;
         }
 
-        /// A phone's lobby with the room's page open in it.
-        internal PhoneLobby LobbyOf(MemRelay.Phone p) => new PhoneLobby(this, p);
+        /// A phone's lobby with the room's page open in it; `ready`: its social screens stand under it as in the game (the voice pill).
+        internal PhoneLobby LobbyOf(MemRelay.Phone p, bool ready = false)
+        {
+            var l = new PhoneLobby(this, p, ready);
+            if (ready)
+                this.ready.Add(l.Social);
+            return l;
+        }
 
         /// Frames for `seconds` (the Clouds and the relay between them), then every page follows its room as RoomsHost has
         /// it do every REFRESH_S.
@@ -180,9 +189,11 @@ namespace WolfArena.UI.Tests
         /// What the pages put on the clipboard.
         public readonly List<string> Copied = new List<string>();
 
-        internal PhoneLobby(RoomPhones room, MemRelay.Phone p)
+        internal PhoneLobby(RoomPhones room, MemRelay.Phone p, bool ready)
         {
             Social = new SocialLobby(p.Game, new CloudSocialLink(p.C), Dialogs, new SocialEnv { OpenOther = Open, ClipboardSet = Copied.Add });
+            if (ready)
+                Social.Ready();
             var env = new RoomsEnv { Social = () => Social, Reopen = Open, Close = Dialogs.CloseModal, ClipboardSet = Copied.Add };
             env.Shown = () => Dialogs.Modal != null && Rooms.parent == Dialogs.Modal;
             Rooms = room.Page(p, env);

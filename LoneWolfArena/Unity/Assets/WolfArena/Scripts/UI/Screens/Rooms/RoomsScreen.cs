@@ -1,12 +1,12 @@
 // The CUSTOM ROOM screens (the lobby's "rooms" and "room" pages), ported from scripts/lobby_friends.gd's room pages, room_list.gd,
 // room_create.gd, room_details.gd and room_page.gd: this file is the shell (the page open, the status line, the popups: ROOM
 // PASSWORD, LEAVE YOUR GROUP?, notices), RoomsScreen.List.cs the free and PAID lists, RoomsScreen.Create.cs the create form,
-// RoomsScreen.Details.cs VIEW DETAILS, RoomsScreen.Room.cs the room's page, RoomsScreen.Chat.cs its chat box and
-// RoomsScreen.Invite.cs its INVITE. The page stands as lobby_dialogs.gd open_page makes one: the dark ramp over the whole screen, the
-// rest clear of the camera's cutout, the X box and the title at the top right, the side tabs' column and the page's own. Every decision
-// and every money text is RoomsFlow's / Server/RoomTexts.cs's; this builds the elements. The lobby hosts it (RoomsEnv: Close is its X;
-// the ENTRY FEE question, NOT ENOUGH COINS and NOT AVAILABLE RIGHT NOW are the coins lane's, in the lobby's frame) and builds the real
-// IRoomsLink / IRoomsServer (RoomsAdapters.cs).
+// RoomsScreen.Details.cs VIEW DETAILS, RoomsScreen.Room.cs the room's page, RoomsScreen.Chat.cs its chat box, RoomsScreen.Voice.cs its
+// voice and RoomsScreen.Invite.cs its INVITE. The page stands as lobby_dialogs.gd open_page makes one: the dark ramp over the whole
+// screen, the rest clear of the camera's cutout, the X box and the title at the top right, the side tabs' column and the page's own.
+// Every decision and every money text is RoomsFlow's / Server/RoomTexts.cs's; this builds the elements. The lobby hosts it (RoomsEnv:
+// Close is its X; the ENTRY FEE question, NOT ENOUGH COINS and NOT AVAILABLE RIGHT NOW are the coins lane's, in the lobby's frame) and
+// builds the real IRoomsLink / IRoomsServer (RoomsAdapters.cs).
 // Node names: RoomsScreen, PageBg, PageInner, RoomsBody, RoomsTitle, RoomsClose, RoomsNote, PageHead (PageMe), PageTabs, PageBody, and
 // the pages' own (see each file).
 using System;
@@ -105,6 +105,7 @@ namespace WolfArena.UI
             server.ConfigChanged -= OnRoomsChanged;
             server.CoinsChanged -= OnRoomsChanged;
             HearChat(null);
+            CloseVoicePopup();
         }
 
         /// <summary>The screen is let go (its lobby left, or another link or server came): it stops listening.</summary>
@@ -136,10 +137,10 @@ namespace WolfArena.UI
             env.Close();                        // (the list's X, and a join that ended's: its page sets no on_back, X closes it)
         }
 
-        /// <summary>Android back and X: an open REPORT sheet closes; the open popup's own back, else the page's X.</summary>
+        /// <summary>Android back and X: an open REPORT sheet closes, the voice's modes do; the open popup's own back, else the page's X.</summary>
         public void Back()
         {
-            if (ReportHooks.Back())
+            if (ReportHooks.Back() || CloseVoicePopup())
                 return;
             if (popup == null)
             {

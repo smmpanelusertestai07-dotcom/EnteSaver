@@ -1276,7 +1276,7 @@ scripts/room_list.gd	paid_row	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:490
 scripts/room_list.gd	row	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:329
 scripts/room_list.gd	rules_line	PORTED	Server/RoomTexts.cs:257
 scripts/room_list.gd	shown	PORTED	UI/Screens/Rooms/RoomsScreen.List.cs:301
-scripts/room_page.gd	_action_row	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:444
+scripts/room_page.gd	_action_row	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:449
 scripts/room_page.gd	_bb	PORTED	UI/Screens/Rooms/RoomsScreen.Chat.cs:174
 scripts/room_page.gd	_chat_box	PORTED	UI/Screens/Rooms/RoomsScreen.Chat.cs:35
 scripts/room_page.gd	_corner	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:477
@@ -1288,7 +1288,7 @@ scripts/room_page.gd	_paid_parts	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:488
 scripts/room_page.gd	_panel	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:226
 scripts/room_page.gd	_players_panel	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:405
 scripts/room_page.gd	_toggle_rules	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:349
-scripts/room_page.gd	_voice_glyph	NOT	-
+scripts/room_page.gd	_voice_glyph	PORTED	UI/Screens/Rooms/RoomsScreen.Voice.cs:74
 scripts/room_page.gd	ask	PORTED	UI/Screens/Rooms/RoomsScreen.cs:269
 scripts/room_page.gd	ask_leave	PORTED	UI/Screens/Rooms/RoomsScreen.cs:367
 scripts/room_page.gd	ask_place	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:518

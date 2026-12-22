@@ -108,6 +108,7 @@ namespace WolfArena.UI.Tests
                 At(a, "RoomChatBox", x + 8f, 510f, mid - 6f, 712f);
                 At(a, "RoomChat", x + 8f, 656f, mid - 6f, 712f);
                 At(a, "RoomPlayers", mid + 10f, 72f, x + pw - 8f, 562f);
+                At(a, "RoomVoice", mid + 26f, 610f, mid + 152f, 666f);
                 At(a, "RoomInvite", x + pw - 218f, 570f, x + pw - 8f, 626f);
                 At(a, "RoomStart", x + pw - 308f, h - 86f, x + pw - 8f, h - 8f);
                 if (players == 1)

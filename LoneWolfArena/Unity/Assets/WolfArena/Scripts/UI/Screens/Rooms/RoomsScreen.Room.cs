@@ -2,9 +2,9 @@
 // (its numbers below; the page's own top bar over them): this phone's banner strip at the top left, the room's name as the title and X
 // (asked first: CLOSE THIS ROOM? / LEAVE THIS ROOM?); the INFO panel (ID with its COPY mark, the arena's picture, the MODE line with a
 // padlock when the room has a password, PUBLIC / PRIVATE, the rule table: four values, a chevron unfolds the rest over what is below)
-// and the room's chat box under it (RoomsScreen.Chat.cs);
-// the PLAYERS panel (n / max, ONE status line from RoomTexts.Status: the rule that also enables START, one line under it: RoomNote, or
-// the page's passing note, the seats of the SlotPanel); INVITE above START, the host's START in the bottom right corner (dimmed when it
+// and the room's chat box under it (RoomsScreen.Chat.cs); the PLAYERS panel (n / max, ONE status line from RoomTexts.Status: the rule
+// that also enables START, one line under it: RoomNote, or the page's passing note, the seats of the SlotPanel) and the speaker and the
+// mic at the left under it (RoomsScreen.Voice.cs); INVITE above START, the host's START in the bottom right corner (dimmed when it
 // cannot go: a tap on it then says why) or the status in START's place for a player; a PAID room's ENTRY chip (PRIZE UP TO and ENTRY,
 // PAID or TAP TO PAY) in the top bar and the host's INVITE ALL ONLINE. A tap on another player's seat opens their card (PlayerMenu,
 // room_page.gd card): their banner, PROFILE, ADD FRIEND, MUTE and the host's KICK; new in Unity (REPORT A PLAYER, no Godot source: OWNER
@@ -75,6 +75,7 @@ namespace WolfArena.UI
             rPaidPrize = rPaidEntry = rPaidState = null;
             rSig = "";
             ForgetChat();
+            CloseVoicePopup();
         }
 
         /// <summary>RoomRules of the room this phone is in (the hosted room's, else the joined room's).</summary>
@@ -444,9 +445,11 @@ namespace WolfArena.UI
             v.AddChild(rSeats);
         }
 
-        /// <summary>room_page.gd _action_row: INVITE above START in the bottom right corner (or, for a player, the status there).</summary>
+        /// <summary>room_page.gd _action_row: the voice's marks, INVITE above START in the bottom right corner (or, for a player, the status
+        /// there).</summary>
         void ActionRow(VisualElement root, bool host)
         {
+            VoiceRow(root);
             var br = new[] { "br" };
             rInvite = UiKit.Button("INVITE", 18, "light", new Vector2(210f, UiKit.TOUCH_MIN));
             rInvite.name = "RoomInvite";
