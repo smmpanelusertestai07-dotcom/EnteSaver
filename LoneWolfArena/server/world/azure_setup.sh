@@ -188,11 +188,13 @@ setup() (
     fi
   fi
   # (the numbers of a budget are a day or more old. What leaves the machine is the one thing here that nothing
-  # limits, and Azure counts it by the minute: so a mail of its own when that is more than 5 GB in an hour)
+  # limits, and Azure counts it by the minute: so a mail of its own when that is more than 5 GB in an hour. An address
+  # has to be confirmed with a code first; the account's owner, by his role, does not. So it goes to both)
   if [ -n "$TO" ]; then
     WATCH=$SCOPE/providers/Microsoft.Insights
     if again az rest --method put --url "$WATCH/actionGroups/world-mail?api-version=2023-01-01" -o none --body "{\"location\":\"global\",\"properties\":{
-        \"groupShortName\":\"world\",\"enabled\":true,\"emailReceivers\":[{\"name\":\"owner\",\"emailAddress\":\"$TO\",\"useCommonAlertSchema\":true}]}}" 2>/dev/null &&
+        \"groupShortName\":\"world\",\"enabled\":true,\"emailReceivers\":[{\"name\":\"owner\",\"emailAddress\":\"$TO\",\"useCommonAlertSchema\":true}],
+        \"armRoleReceivers\":[{\"name\":\"account\",\"roleId\":\"8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",\"useCommonAlertSchema\":true}]}}" 2>/dev/null &&
       again az rest --method put --url "$WATCH/metricAlerts/world-alarm?api-version=2018-03-01" -o none --body "{\"location\":\"global\",\"properties\":{
         \"description\":\"More than 5 GB have left the test world's machine within an hour. That can cost money. Tell Claude, or take the resource group $GROUP away\",
         \"severity\":1,\"enabled\":true,\"scopes\":[\"$SCOPE\"],\"targetResourceType\":\"$VM\",\"targetResourceRegion\":\"$REGION\",\"evaluationFrequency\":\"PT5M\",\"windowSize\":\"PT1H\",
@@ -201,6 +203,7 @@ setup() (
         \"actions\":[{\"actionGroupId\":\"$WATCH/actionGroups/world-mail\"}]}}" 2>/dev/null; then
       [ "$MAILS" = no ] || MAILS=yes
       ok 'and within minutes when more than 5 GB leave the machine in an hour'
+      note 'for that one Azure may send you a mail with a CODE now: do what it says within 30 minutes'
     else
       note "Azure did not take the quick mail about data that leaves the machine. Tell Claude: $(head -c 300 "$ERR" | tr '\n' ' ')"
     fi

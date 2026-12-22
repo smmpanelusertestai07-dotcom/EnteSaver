@@ -121,6 +121,11 @@ test('a new account: the group, its limits, the mails, and a key that reaches no
   const { 'world-mail': who, 'world-alarm': when } = h.groups[GROUP].watch;
   assert.deepEqual([who.location, who.properties.enabled, who.properties.emailReceivers.map((x) => x.emailAddress)], ['global', true, ['owner@example.test']]);
   assert.ok(who.properties.groupShortName.length <= 12);
+  // (an address of its own has to be confirmed with a code, within half an hour; the account's owner by his role has not)
+  assert.deepEqual(who.properties.armRoleReceivers.map((x) => x.roleId), ['8e3af657-a8ff-443c-a75c-2fe8c4bcb635']);
+  const names = [...who.properties.emailReceivers, ...who.properties.armRoleReceivers].map((x) => x.name);
+  assert.equal(new Set(names).size, names.length, 'a name is there once in such a group');
+  assert.match(r.out, /5 GB[^]*a mail with a CODE[^]*30 minutes/);
   const w = when.properties;
   assert.deepEqual([when.location, w.enabled, w.scopes, w.targetResourceType, w.targetResourceRegion], ['global', true, [SCOPE], 'Microsoft.Compute/virtualMachines', REGION]);
   assert.deepEqual([w.evaluationFrequency, w.windowSize, w.actions], ['PT5M', 'PT1H', [{ actionGroupId: `${SCOPE}/providers/Microsoft.Insights/actionGroups/world-mail` }]]);
