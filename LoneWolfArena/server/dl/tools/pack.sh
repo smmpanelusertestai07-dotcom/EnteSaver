@@ -13,10 +13,11 @@
 #
 # notes.txt: the "what is new" lines, one a line (at most 8, at most 140 characters each, never a
 # word about money: the page must not promote money games; dl/src/build.js MONEY_RE decides, for
-# the version too). The version is the one the APK itself has (THE APK below). No word list is complete: before anything is stored, publishing shows the
-# lines as the page will show them and asks for "yes" on its input (echo yes | ... to script it,
-# once you have read them). A version names one file for good: the name of the current or the
-# previous build is refused for another APK (a download that resumes would join the two files).
+# the version too). The version is the one the APK itself has (THE APK below). No word list is
+# complete: before anything is stored, publishing shows the lines as the page will show them and
+# asks for "yes" on its input (echo yes | ... to script it, once you have read them). A version
+# names one file for good: the name of the current or the previous build is refused for another APK
+# (a download that resumes would join the two files).
 #
 # Publishing stores the APK in Workers KV as parts of 20 MiB ("<id>:000", "<id>:001", ...; id = the
 # first 12 hex of its SHA-256), with retries, reads every part back to check its SHA-256, and only
@@ -56,7 +57,8 @@
 #   WA_DL_URL              optional, for --test: the site's address with its token, to print the
 #                          whole test link
 #   WA_DL_SITE_CODE        optional, to publish: the highest version code the players may have, when
-#                          it cannot be read from what is on the site (THE APK)
+#                          it cannot be read from what is on the site (THE APK); the codes that the
+#                          site does know count all the same
 # Needs bash, curl, node (as wrangler does), split and sha256sum; to publish, aapt2 or aapt, and
 # apksigner or keytool.
 #
@@ -71,9 +73,9 @@
 # THE SIGNER (publish only, before anything is asked or stored): the APK must be signed with the
 # release key whose certificate SHA-256 the page shows (dl/src/page.js SIGNING_CERT_SHA256). Read
 # with apksigner verify --print-certs (on PATH, else the newest build-tools of ANDROID_HOME,
-# ANDROID_SDK_ROOT or ~/Android/Sdk; aapt2 is looked for the same way), else keytool -printcert -jarfile (v1 signatures only); another
-# certificate, none, or no tool to read it: refused, nothing changed. --test skips it (its link
-# serves no page).
+# ANDROID_SDK_ROOT or ~/Android/Sdk; aapt2 is looked for the same way), else keytool -printcert
+# -jarfile (v1 signatures only); another certificate, none, or no tool to read it: refused, nothing
+# changed. --test skips it (its link serves no page).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -259,23 +261,22 @@ site_code() { # <code or -> <id> <parts> <sha256>
 }
 
 # The APK's code is above every code the site has offered (the current build's and the previous
-# one's), or the APK is the current build itself; dies on anything else.
+# one's) and above WA_DL_SITE_CODE, or the APK is the current build itself; dies on anything else.
+# WA_DL_SITE_CODE also stands in for a build whose code the manifest does not name.
 check_code() {
-  local name code id parts sha known
-  if [ -n "${WA_DL_SITE_CODE:-}" ]; then
-    [[ "$WA_DL_SITE_CODE" =~ ^[1-9][0-9]{0,9}$ ]] || die "WA_DL_SITE_CODE: a version code (digits)"
-    echo "WA_DL_SITE_CODE $WA_DL_SITE_CODE - - -" > "$WORK/site"
-  else
-    js 'import { readFileSync, writeFileSync } from "node:fs";
-      const m = JSON.parse(readFileSync(process.argv[1], "utf8"));
-      const builds = [m, m && m.prev].filter((b) => b && B.buildOf(b));
-      const code = (b) => (Number.isSafeInteger(b.code) && b.code > 0 ? b.code : "-");
-      const same = m && m.sha256 === process.argv[2];
-      writeFileSync(process.argv[3], (same ? [] : builds).map((b) => `${b.name} ${code(b)} ${b.id} ${b.parts} ${b.sha256}\n`).join(""));' \
-      "$WORK/cur.json" "$SHA" "$WORK/site" || exit 1
-  fi
-  local mine="$CODE"
+  local name code id parts sha known given="${WA_DL_SITE_CODE:-}" mine="$CODE"
+  [ -z "$given" ] || [[ "$given" =~ ^[1-9][0-9]{0,9}$ ]] || die "WA_DL_SITE_CODE: a version code (digits)"
+  js 'import { readFileSync, writeFileSync } from "node:fs";
+    const [file, sha, out, given] = process.argv.slice(1);
+    const m = JSON.parse(readFileSync(file, "utf8"));
+    const builds = [m, m && m.prev].filter((b) => b && B.buildOf(b));
+    const code = (b) => (Number.isSafeInteger(b.code) && b.code > 0 ? b.code : "-");
+    const lines = builds.map((b) => `${b.name} ${code(b)} ${b.id} ${b.parts} ${b.sha256}\n`);
+    if (given) lines.push(`WA_DL_SITE_CODE ${given} - - -\n`);
+    writeFileSync(out, (m && m.sha256 === sha ? [] : lines).join(""));' \
+    "$WORK/cur.json" "$SHA" "$WORK/site" "$given" || exit 1
   while read -r name code id parts sha; do
+    [ "$code" != - ] || [ -z "$given" ] || continue
     known="$(site_code "$code" "$id" "$parts" "$sha")"
     [ -n "$known" ] || die "cannot read the version code of $name, which is on the site: give the highest version code the players may have as WA_DL_SITE_CODE=<code>; nothing is changed"
     [ "$mine" -gt "$known" ] || die "version code $mine is not above $known ($name): Android installs no lower version over a higher one, and two builds with one code cannot be told apart. Build it again with a higher code (to offer the build before the current one again: --rollback); nothing is changed"

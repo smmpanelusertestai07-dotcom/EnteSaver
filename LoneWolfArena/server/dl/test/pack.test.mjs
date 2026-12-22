@@ -576,6 +576,34 @@ describe('what pack.sh refuses (and then writes nothing)', () => {
     }
   });
 
+  test('WA_DL_SITE_CODE stands in for a code nobody can read, never for one the site knows: left set from an earlier run it lets no lower code through', async () => {
+    const f = await fakeApi();
+    try {
+      const n = notes('given.txt', ['Faster aim']);
+      const at = (code) => apk(1500, `given${code}.apk`, `VC=${code};`);
+      const now = at(33);
+      // (nothing on the site yet: the players have theirs from elsewhere)
+      const first = await pack(f.api, [at(31).path, '1.15.0', n], { WA_DL_SITE_CODE: '31' });
+      assert.match(first.err, /version code 31 is not above 31 \(WA_DL_SITE_CODE\)/);
+      assert.equal((await pack(f.api, [now.path, '1.15.0', n], { WA_DL_SITE_CODE: '31' })).code, 0);
+      const writes = () => f.calls.filter((x) => !x.startsWith('GET')).length;
+      const before = writes();
+      const low = await pack(f.api, [at(32).path, '1.15.1', n], { WA_DL_SITE_CODE: '31' });
+      assert.equal(low.code, 1);
+      assert.match(low.err, /version code 32 is not above 33 \(WolfArena-1\.15\.0\.apk\)/);
+      const high = await pack(f.api, [at(34).path, '1.15.1', n], { WA_DL_SITE_CODE: '40' });
+      assert.equal(high.code, 1);
+      assert.match(high.err, /version code 34 is not above 40 \(WA_DL_SITE_CODE\)/);
+      assert.equal(writes(), before, 'nothing written');
+      // the same APK again (new notes) is no new build
+      const again = await pack(f.api, [now.path, '1.15.0', notes('given2.txt', ['Better said'])], { WA_DL_SITE_CODE: '33' });
+      assert.equal(again.code, 0, again.err);
+      assert.deepEqual([manifestOf(f).code, manifestOf(f).notes], [33, ['Better said']]);
+    } finally {
+      await f.close();
+    }
+  });
+
   test("this game's own money words, in a note or in the version (the page shows both): refused, the word named", async () => {
     const f = await fakeApi();
     try {
