@@ -839,6 +839,7 @@ namespace WolfArena.Game.Online.Tests
         public void TheOwnShotgunDrawsEveryPellet()
         {
             var wall = new GameObject("OnlineArenaViewTests wall") { layer = Layers.World };
+            var behind = new GameObject("OnlineArenaViewTests behind") { layer = Layers.World };
             try
             {
                 Duo();
@@ -860,14 +861,28 @@ namespace WolfArena.Game.Online.Tests
                     Assert.That(new Vector2(at.x, at.y - 1.2f).magnitude, Is.LessThan(1.5f), "in the cone round the aim");
                 }
 
+                // his back to something, the camera beyond it: the shot starts level with his eye, not at the camera
+                behind.transform.position = new Vector3(0f, 0f, -1.5f);
+                behind.AddComponent<BoxCollider>().size = new Vector3(60f, 60f, 0.4f);
+                var eye = new GameObject("eye (test)").AddComponent<Camera>();
+                eye.transform.SetParent(session.transform, false);
+                eye.transform.position = new Vector3(0.5f, 1.7f, -3f);
+                controls.ViewCamera = eye;
+                Physics.SyncTransforms();
+                arena.TellShot(new MatchShot { Tick = 705, Shooter = 0, Weapon = (byte)sg, X = 0, Y = 1.2, Z = -12, What = ShotWhat.Map, Mine = true });
+                Assert.That(r.NextHole, Is.EqualTo(16));
+                for (int i = 8; i < 16; i++)
+                    Assert.That(((Vector3)r.HoleSlot(i).GetColumn(3)).z, Is.EqualTo(12f).Within(0.05f), "ahead of him, not at his back");
+
                 // a rifle's one bullet is the room's alone; another's shotgun shows its first pellet (remote_shot)
                 arena.TellShot(new MatchShot { Tick = 710, Shooter = 0, Weapon = 0, X = 0, Y = 1.2, Z = -12, What = ShotWhat.Map, Mine = true });
-                Assert.That(r.NextHole, Is.EqualTo(9));
+                Assert.That(r.NextHole, Is.EqualTo(17));
                 arena.TellShot(new MatchShot { Tick = 720, Shooter = 2, Weapon = (byte)sg, X = 0, Y = 1.2, Z = -12, What = ShotWhat.Map });
-                Assert.That(r.NextHole, Is.EqualTo(10));
+                Assert.That(r.NextHole, Is.EqualTo(18));
             }
             finally
             {
+                UnityEngine.Object.DestroyImmediate(behind);
                 UnityEngine.Object.DestroyImmediate(wall);
             }
         }

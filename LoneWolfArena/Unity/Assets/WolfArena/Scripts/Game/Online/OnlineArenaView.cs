@@ -1075,8 +1075,15 @@ namespace WolfArena.Game.Online
         // hit and for how much is the room's (HIT). A fighter this shot's HITs name stops those that pass through it.
         void OtherPellets(in MatchShot e, OnlineGun d, OnlineFighterView me, Vector3 muzzle, Vector3 aim, double spread)
         {
+            // (the shot's start: on the view's line, level with the eye, as the room's aimRig has it: what stands between
+            // the camera and the player stops nothing)
             Camera view = Controls != null ? Controls.ViewCamera : null;
-            Vector3 eye = view != null ? view.transform.position : me.HeadPosition;
+            Vector3 eye = me.Position + Vector3.up * me.EyeHeight;
+            if (view != null)
+            {
+                Vector3 cam = view.transform.position;
+                eye = cam + aim * Mathf.Max(Vector3.Dot(eye - cam, aim), 0f);
+            }
             OnlineFighterView f = headTick == e.Tick || bodyTick == e.Tick ? FighterAt(hitSlot) : null;
             GVec3 cone = GodotSpace.ToGodot(aim);
             float reach = (float)(Weapons.Def(d.Id).Range * 1.6);
