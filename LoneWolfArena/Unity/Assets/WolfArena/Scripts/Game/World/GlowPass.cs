@@ -9,10 +9,10 @@
 // ONE SWITCH: Enabled. False, or a level without the glow (LOW), and nothing of this runs: no pass, no texture, the
 // shaders tone each fragment as before. Not on for a camera that draws into a texture (the minimap, the results' hero)
 // either, but for the two warm-ups': a phone's Vulkan makes a program for each kind of target, so they must draw into the
-// match's (ShaderWarmup.cs at the boot, Effects.WarmUp in a match's prep phase: without it the first shot and the first
-// frag would stop the game for their programs). A phone that cannot draw into such a texture does without the glow. To
-// compare a phone's frame rate with and without it: a test build started with `am start ... --ez wa_glow false`
-// (LaunchExtra).
+// match's (ShaderWarmup.cs at the boot, on LOW the plain one: WarmsTheBoot; Effects.WarmUp in a match's prep phase: without
+// it the first shot and the first frag would stop the game for their programs). A phone that cannot draw into such a
+// texture does without the glow. To compare a phone's frame rate with and without it: a test build started with
+// `am start ... --ez wa_glow false` (LaunchExtra).
 // Nothing is allocated from frame to frame.
 using System;
 using UnityEngine;
@@ -74,14 +74,22 @@ namespace WolfArena.Game.World
         /// Whether `camera` should draw with the glow: the switch, the level the look draws, the camera's kind.
         public static bool Wanted(Camera camera)
         {
-            if (!Enabled || !(MapLook.LobbyDraws ? LobbyLookRules.Glow(LobbyLook.Level) : MapLook.IsOn && ArenaLookRules.Glow(MapLook.Level)))
+            if (!Enabled || camera.cameraType != CameraType.Game)
                 return false;
-            return camera.cameraType == CameraType.Game && (camera.targetTexture == null || WarmsUp(camera));
+            if (WarmsTheBoot(camera))
+                return ArenaLookRules.Glow(ArenaLookRules.Level(GV.Int(Arena.Setting("graphics"))));
+            // (a match's warm-up: its camera sits under the scene's effects)
+            if (camera.targetTexture != null && camera.GetComponentInParent<EffectsRunner>() == null)
+                return false;
+            return MapLook.LobbyDraws ? LobbyLookRules.Glow(LobbyLook.Level) : MapLook.IsOn && ArenaLookRules.Glow(MapLook.Level);
         }
 
-        // a warm-up's camera: each sits under what it warms (the boot's stage, the scene's effects)
-        static bool WarmsUp(Camera camera) =>
-            camera.GetComponentInParent<ShaderWarmup>() != null || camera.GetComponentInParent<EffectsRunner>() != null;
+        /// The camera of the boot's warm-up (it sits under it), which makes the programs of the first match. How that match
+        /// draws, the look cannot say yet: its level is HIGH until a match sets one (MapLook.Level), and the lobby, which
+        /// opens while the warm-up still draws, has a look of its own. So the settings' level decides (Wanted), and the
+        /// stage's light stays off (StageLight.Follow).
+        internal static bool WarmsTheBoot(Camera camera) =>
+            camera.targetTexture != null && camera.GetComponentInParent<ShaderWarmup>() != null;
 
         /// The values of the look that draws, as Glow.shader's _GlowValues.
         public static Vector4 Values => MapLook.LobbyDraws

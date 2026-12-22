@@ -15,6 +15,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core.Rules;
 using WolfArena.Game.World;
+using Object = UnityEngine.Object;
 using ShaderType = UnityEditor.Rendering.ShaderType;
 
 namespace WolfArena.Game.Tests.World
@@ -166,6 +167,40 @@ namespace WolfArena.Game.Tests.World
             AssertLobby(2, "the map gone again");
             LobbyLook.Clear();
             Assert.That(Shader.GetGlobalFloat(MapLook.LookOnId), Is.EqualTo(0f), "both gone: no look");
+        }
+
+        /// The boot's warm-up draws the match's map and fighters, and the lobby opens while it still does: its draws keep the
+        /// match's variants of the world shaders (a program made for the lobby's is of no use in a match).
+        [Test]
+        public void TheBootsWarmUp_KeepsTheMatchsLight_OnceTheLobbyIsOpen()
+        {
+            var screen = new GameObject("LobbyLookTests screen");
+            var warmup = new GameObject("LobbyLookTests warm-up");
+            var picture = new RenderTexture(16, 16, 16);
+            try
+            {
+                var lobbyCamera = screen.AddComponent<Camera>();
+                warmup.AddComponent<ShaderWarmup>();    // (nothing of it runs outside Play mode)
+                var inside = new GameObject("camera");
+                inside.transform.SetParent(warmup.transform);
+                var warm = inside.AddComponent<Camera>();
+                warm.targetTexture = picture;
+                MapLook.Apply();                        // the warm-up's map
+                StageLight.Follow(warm);
+                Assert.That(Shader.IsKeywordEnabled(StageLight.KEYWORD), Is.False, "on the boot screen");
+                LobbyLook.Apply(2, KEY, AMBIENT);       // the lobby's stage over it
+                StageLight.Follow(lobbyCamera);
+                Assert.That(Shader.IsKeywordEnabled(StageLight.KEYWORD), Is.True, "the lobby's own camera");
+                StageLight.Follow(warm);
+                Assert.That(Shader.IsKeywordEnabled(StageLight.KEYWORD), Is.False, "the warm-up's, over the lobby");
+                warm.targetTexture = null;
+            }
+            finally
+            {
+                Object.DestroyImmediate(screen);
+                Object.DestroyImmediate(warmup);
+                Object.DestroyImmediate(picture);
+            }
         }
 
         /// The C# twin of WorldLook.hlsl with the lobby's values (the shaders do the same per fragment), against Godot's

@@ -11,8 +11,10 @@ using UnityEditor;
 using UnityEditor.Rendering;
 using UnityEngine;
 using UnityEngine.Rendering;
+using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Game.World;
+using WolfArena.Save;
 using Object = UnityEngine.Object;
 using ShaderType = UnityEditor.Rendering.ShaderType;
 
@@ -135,6 +137,40 @@ namespace WolfArena.Game.Tests.World
             warmCamera.targetTexture = picture;
             Assert.That(GlowPass.Wanted(warmCamera), Is.True, "a phone's program belongs to the kind of target it draws into");
             warmCamera.targetTexture = null;
+        }
+
+        [Test]
+        public void TheBootsWarmUpDrawsIntoTheFirstMatchsTarget()
+        {
+            var warmup = Made(new GameObject("warm-up"));
+            warmup.AddComponent<ShaderWarmup>();        // (nothing of it runs outside Play mode)
+            var inside = new GameObject("camera");
+            inside.transform.SetParent(warmup.transform);
+            var warm = inside.AddComponent<Camera>();
+            warm.targetTexture = Made(new RenderTexture(16, 16, 16));
+            var game = new GameState(new EmptyFiles(), null, null, new MatchLog());
+            Services.Register(game);
+            try
+            {
+                MapLook.Apply();                        // the warm-up's map
+                for (int g = 0; g < 4; g++)
+                {
+                    game.Settings["graphics"] = (long)g;
+                    MapLook.SetLevel(2);                // as the app starts: no match has given the look a level yet
+                    bool boot = GlowPass.Wanted(warm);
+                    Lobby(g);                           // the lobby opens while the warm-up still draws
+                    bool lobby = GlowPass.Wanted(warm);
+                    LobbyLook.Clear();
+                    MapLook.SetLevel(g);                // the first match (ArenaSetup.Apply)
+                    bool match = GlowPass.Wanted(camera);
+                    Assert.That((boot, lobby), Is.EqualTo((match, match)), "on the boot screen and over the lobby, level " + g);
+                }
+            }
+            finally
+            {
+                Services.Reset();
+                warm.targetTexture = null;
+            }
         }
 
         [Test]

@@ -45,10 +45,12 @@ namespace WolfArena.Game.World
             RenderPipelineManager.beginCameraRendering += Begin;
         }
 
-        static void Begin(ScriptableRenderContext context, Camera camera) => Follow();
+        static void Begin(ScriptableRenderContext context, Camera camera) => Follow(camera);
 
-        /// Gives the world shaders the stage's light while the lobby's look is the one that draws, and URP's else.
-        public static void Follow() => Shader.SetKeyword(keyword, MapLook.LobbyDraws);
+        /// Gives the world shaders the stage's light while the lobby's look is the one that draws, and URP's else. The boot's
+        /// warm-up has URP's also when the lobby opens before it has finished: it makes the programs of a match.
+        public static void Follow(Camera camera = null) =>
+            Shader.SetKeyword(keyword, MapLook.LobbyDraws && !(camera != null && GlowPass.WarmsTheBoot(camera)));
 
         /// The values of the shaders' globals (LobbyLook.Write).
         internal static void Write()
