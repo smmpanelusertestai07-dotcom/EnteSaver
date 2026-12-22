@@ -350,7 +350,8 @@ namespace WolfArena.UI.Tests
                 Assert.That(l.style.unityTextAlign.keyword == StyleKeyword.Null || l.style.unityTextAlign.value == TextAnchor.UpperLeft, Is.True,
                     what + ": Godot's Left and Top (the root's UpperLeft)");
             if (!props.ContainsKey("autowrap_mode"))
-                Assert.That(l.style.whiteSpace.keyword == StyleKeyword.Null || l.style.whiteSpace.value == WhiteSpace.NoWrap, Is.True, what + ": one line");
+                Assert.That(l.style.whiteSpace.keyword == StyleKeyword.Null || l.style.whiteSpace.value == WhiteSpace.NoWrap
+                    || l.style.whiteSpace.value == WhiteSpace.Pre, Is.True, what + ": one line (Pre keeps its end spaces too, as Godot's Label does)");
             if (!props.ContainsKey("theme_override_styles/normal"))
                 Assert.That(UiKit.LabelStyle(l), Is.Null, what + ": no StyleBox");
             if (!props.ContainsKey("modulate"))

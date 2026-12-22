@@ -579,6 +579,7 @@ namespace WolfArena.UI
         {
             var l = UiKit.Shadowed(UiKit.Label(text, 18, new Color(1f, 1f, 1f, 0.8f), "semi"), new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.7f));
             l.style.unityTextAlign = TextAnchor.MiddleLeft;    // vertical_alignment CENTER
+            l.style.whiteSpace = WhiteSpace.Pre;               // one line, its last space kept before the link (NoWrap drops it)
             UiLayout.SetCustomMinimumSize(l, new Vector2(0f, UiKit.TOUCH_MIN));
             return l;
         }
