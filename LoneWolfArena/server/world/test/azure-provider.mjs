@@ -12,7 +12,8 @@
 // operation takes), stuck (a pattern: its operation never ends), fail (a pattern: its operation ends
 // "Failed"), busy (this many first Run Commands get 409), mute (this many first Run Commands fail), setup
 // (this many first runs of setup.sh fail), never (the start-up text does not begin), bad (a part that does
-// not come up), empty (the update loses the database), taken (this many first names are somebody's).
+// not come up), empty (the update loses the database), taken (this many first names are somebody's), keeps
+// (a machine that goes leaves its disk behind).
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -132,14 +133,18 @@ esac`);
       headers: { 'retry-after': '10', 'azure-asyncoperation': `${url}?p=1&${q}`, ...(kind === 'Compute' && status === 202 ? { location: `${url}?p=1&monitor=true&${q}` } : {}) },
     };
   };
+  // (it ends when its time is over, whether somebody asks about it or not)
+  const passed = () => {
+    for (const o of operations.values()) {
+      if (o.over || clock.at - o.at < o.takes) continue;
+      o.over = true;
+      if (!o.error) o.output = o.end();
+    }
+  };
   const seen = (id, monitor) => {
     const o = operations.get(id);
     if (!o) return problem(404, 'NotFound', 'No such operation.');
     if (clock.at - o.at < o.takes) return monitor ? { status: 202, body: null, headers: { 'retry-after': '10' } } : { status: 200, body: { startTime: iso(o.at), status: 'InProgress', name: id }, headers: { 'retry-after': '10' } };
-    if (!o.over) {
-      o.over = true;
-      if (!o.error) o.output = o.end();
-    }
     if (monitor) return { status: 200, body: o.output ?? null };
     return { status: 200, body: { startTime: iso(o.at), endTime: iso(o.at + o.takes), status: o.error ? 'Failed' : 'Succeeded', name: id, ...(o.error ? { error: o.error } : {}), ...(o.output ? { properties: { output: o.output } } : {}) } };
   };
@@ -152,6 +157,7 @@ esac`);
     [`${NET}/networksecuritygroups/world-firewall`]: [`${NET}/networkinterfaces/world-card`, 'InUseNetworkSecurityGroupCannotBeDeleted'],
   };
   const answer = (method, path, query, body) => {
+    passed();
     const key = path.toLowerCase();
     if (path === '/subscriptions') return { status: 200, body: { value: subscriptions } };
     // (Microsoft's page of the states: in these two everything can be done, else only looking and deleting)
@@ -194,10 +200,11 @@ esac`);
       const by = used[key];
       if (by && at(by[0])) return problem(400, by[1], 'It is in use.');
       if (!key.includes('microsoft.compute')) return begin(path, 'Network', 5, { end: () => void things.delete(key) });
+      if (key.includes('/disks/')) return begin(path, 'Compute', 10, { end: () => void things.delete(key) });
       return begin(path, 'Compute', 45, { end: () => {
         things.delete(key);
         things.delete(`${NET}/networkinterfaces/world-card`);
-        things.delete(`${RG}/providers/Microsoft.Compute/disks/world-disk`.toLowerCase());
+        if (!faults.keeps) things.delete(`${RG}/providers/Microsoft.Compute/disks/world-disk`.toLowerCase());
       } });
     }
     // PUT

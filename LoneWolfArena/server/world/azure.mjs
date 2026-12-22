@@ -155,7 +155,7 @@ export function callsOf(sub, group) {
     ['POST', the(p.run), { commandId: 'RunShellScript', script: A_SCRIPT }],
     ['POST', the(p.off)],
     ['POST', the(p.on)],
-    ...['vm', 'card', 'address', 'net', 'wall'].map((k) => ['DELETE', the(p[k])]),
+    ...['vm', 'disk', 'card', 'address', 'net', 'wall'].map((k) => ['DELETE', the(p[k])]),
   ];
 }
 
@@ -604,7 +604,7 @@ export async function run(argv, {
         // (made by name, but it never ran: away with it before the next size takes the name. Its card goes with it)
         if (begun) {
           await remove('vm', 'the machine that did not come to life');
-          await gone('disk', 'its disk');
+          await noDisk();
           await remove('card', 'its network card');
           await make('the network card', 'card', cardBody(p), ['the same once more']);
         }
@@ -629,7 +629,18 @@ export async function run(argv, {
       }
     }, 15000);
   };
-  const gone = (place, what) => until(`${what}: away`, 5 * MINUTE, async () => !await maybe(p[place]), 10000);
+  // the disk goes with its machine (deleteOption); one that does not is taken away by itself. wait: how long
+  // it may take to go
+  const noDisk = async (wait = 5 * MINUTE) => {
+    const gone = (limit) => until('the disk (it costs about 245 rupees a month) is still there. Again in some minutes, else the owner deletes the resource group in the portal', limit, async () => !await maybe(p.disk), 10000);
+    try {
+      await gone(wait);
+    } catch (e) {
+      if (!mine(await maybe(p.disk), 'the disk')) throw e;
+      await change('DELETE', p.disk, undefined, ['the disk, which did not go with its machine']);
+      await gone(5 * MINUTE);
+    }
+  };
 
   // from the machine's first breath to a good world. commit: none is "the one the machine has"; host: the
   // name it was asked to take; before: how its database was
@@ -730,6 +741,7 @@ export async function run(argv, {
         await wall();
         await refresh(what);
       } else {
+        if (mine(await maybe(p.disk), 'the disk')) throw new Stop('the disk of an earlier machine is still there, with its database: down --go takes it away, and then up again');
         await wall();
         await make('the network', 'net', NET, ['a network with one part, for one machine']);
         const a = await address();
@@ -837,7 +849,7 @@ export async function run(argv, {
     },
     down: async () => {
       await begin({ shut: true });
-      await theMachine();
+      const vm = await theMachine();
       if (!d.go) tell('the world and all it keeps: accounts, matches, keys, the certificate. The next up has another address');
       await remove('vm', 'the machine and its disk');
       await remove('card', 'the network card');
@@ -845,7 +857,7 @@ export async function run(argv, {
       await remove('net', 'the network');
       await remove('wall', 'the firewall');
       if (!d.go) return;
-      await gone('disk', 'the disk (it costs about 245 rupees a month: again in some minutes, else the owner deletes the resource group in the portal)');
+      await noDisk(vm ? undefined : 0);
       tell('NOTHING OF THE WORLD IS LEFT, and nothing of it costs any more. (The empty resource group and the key stay: they are free)');
     },
   };

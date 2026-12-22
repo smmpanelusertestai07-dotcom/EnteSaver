@@ -106,7 +106,7 @@ test('the list: nothing dear, nothing that opens a way in, and nothing outside i
     ['GET', `/subscriptions/${SUB}/providers/Microsoft.Compute/locations/centralindia/operations/%2E%2e/x?a=b`], ['GET', `/subscriptions/${SUB}/providers/Microsoft.Compute/locations/westus/operations/a?b=c`],
     ['GET', `/subscriptions/${TENANT}/providers/Microsoft.Compute/locations/centralindia/operations/a?b=c`], ['GET', `/subscriptions/${SUB}/providers/Microsoft.Billing/locations/centralindia/operations/a?b=c`],
   ]) await refused(method, path);
-  assert.deepEqual(calls.filter((c) => c[0] !== 'GET').map((c) => c[0]).sort(), ['DELETE', 'DELETE', 'DELETE', 'DELETE', 'DELETE', 'POST', 'POST', 'POST', 'PUT', 'PUT', 'PUT', 'PUT', 'PUT']);
+  assert.deepEqual(calls.filter((c) => c[0] !== 'GET').map((c) => c[0]).sort(), [...Array(6).fill('DELETE'), ...Array(3).fill('POST'), ...Array(5).fill('PUT')]);
 
   // the machine that may be made: and every way in which it may not be another one
   const net = (kind, name) => `${RG}/providers/Microsoft.Network/${kind}/${name}`;
@@ -175,7 +175,7 @@ test('the list: nothing dear, nothing that opens a way in, and nothing outside i
   for (const b of [undefined, { commandId: 'RunShellScript' }, { commandId: 'EnableRemotePS', script: ['#!/bin/bash', '# world/azure.mjs: state'] }, { commandId: 'RunShellScript', script: ['id'] }, { commandId: 'RunShellScript', script: ['#!/bin/bash', '# world/azure.mjs: other'] },
     { commandId: 'RunShellScript', script: ['#!/bin/bash', '# world/azure.mjs: state'], parameters: [{ name: 'a', value: 'b' }] }]) await refused('POST', p.run, b);
   for (const place of [p.on, p.off]) await refused('POST', place, { a: 1 });
-  for (const place of [p.vm, p.card, p.address, p.net, p.wall]) await refused('DELETE', place, {});
+  for (const place of [p.vm, p.disk, p.card, p.address, p.net, p.wall]) await refused('DELETE', place, {});
   assert.equal(sent.length, 0);
 });
 
@@ -685,6 +685,33 @@ test('down: everything it made itself, the disk looked at, and nothing else', as
   assert.match(r.text, /NOTHING OF THE WORLD IS LEFT/);
   assert.deepEqual([...d.things.values()].map((x) => x.name), ['the-owners-own']);
   assert.equal((await d.tool('down', '--go')).code, 0, 'and once more');
+});
+
+test('a disk that was left over: down takes it away too, up says what is in the way, and another one is left alone', async (t) => {
+  const d = await up(t);
+  d.faults.keeps = true;
+  const r = await d.tool('down', '--go');
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /DELETE wolf-world\/disks\/world-disk\n.*did not go with its machine[^]*NOTHING OF THE WORLD IS LEFT/);
+  assert.equal(d.things.size, 0);
+  // one that is there without a machine
+  const e = await desk(t);
+  e.put('/providers/Microsoft.Compute/disks/world-disk', { tags: { 'made-by': 'world-azure' }, properties: {} });
+  const no = await e.tool('up', 'main', '--go');
+  assert.equal(no.code, 1);
+  assert.match(no.text, /STOPPED .*the disk of an earlier machine is still there, with its database: down --go takes it away/);
+  assert.deepEqual(e.changes(), []);
+  assert.equal((await e.tool('down', '--go')).code, 0);
+  assert.equal(e.things.size, 0);
+  // and one that this tool did not make
+  const f = await desk(t);
+  f.put('/providers/Microsoft.Compute/disks/world-disk', { tags: {}, properties: {} });
+  for (const argv of [['down', '--go'], ['up', 'main', '--go']]) {
+    const other = await f.tool(...argv);
+    assert.equal(other.code, 1);
+    assert.match(other.text, /STOPPED .*the disk: something of this name is there that this tool did not make. It is left alone/);
+  }
+  assert.deepEqual([...f.things.values()].map((x) => x.name), ['world-disk']);
 });
 
 // ------------------------------------------------------------ what runs on the machine
