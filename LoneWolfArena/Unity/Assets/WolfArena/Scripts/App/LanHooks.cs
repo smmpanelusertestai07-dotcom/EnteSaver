@@ -175,6 +175,39 @@ namespace WolfArena.App
 
         static Cloud SessionCloud() => session?.Lan.Cloud;
 
+        /// <summary>server_api.gd local_match_why() for the registered game server: why no match without internet may start
+        /// now, "" when one may.</summary>
+        public static string LocalMatchWhy()
+            => Services.TryGet(out ServerApi server) ? LocalMatchWhy(server.Paid, server.PaidBound, server.Cloud) : "";
+
+        /// <summary>
+        /// server_api.gd local_match_why() (G1) over the paid challenge `paid` (ServerApi.Paid; `bound`: its match is this
+        /// phone's, PaidBound) and the relay's rooms: seated in a paid room before its START, or its START gone and its
+        /// result not in. A started one whose match never began and whose room this phone is out of (closed, left) holds
+        /// nothing: Godot forgets it there and then (_forget_unplayed: nobody can play it from here, the server gives every
+        /// fee back); the port's ServerApi keeps it until the next lobby.
+        /// </summary>
+        public static string LocalMatchWhy(GDict paid, bool bound, ICloudLink cloud)
+        {
+            if (paid == null || paid.IsEmpty() || Says(paid, "reported"))
+                return "";
+            if (!Says(paid, "started"))
+                return LanTexts.PAID_ROOM;
+            bool left = !bound && cloud != null && !cloud.InSession() && !cloud.SessionMulti
+                && !ServerApi.PaidAlive(paid, cloud.RoomTid, cloud.JoiningCode(), cloud.JoinState) && !StartCame(paid, cloud);
+            return left ? "" : LanTexts.PAID_WAIT;
+        }
+
+        static bool Says(GDict paid, string key) => paid.TryGetValue(key, out object v) && GV.Truthy(v);
+
+        /// <summary>server_api.gd _start_came: the START of a paid room this phone joined came, its match is on its way.</summary>
+        static bool StartCame(GDict paid, ICloudLink cloud)
+        {
+            string code = cloud.RoomStartedCode();
+            return !string.IsNullOrEmpty(code) && paid.Get("role") is string role && role == "player"
+                && paid.Get("code") is string of && of == code;
+        }
+
         /// <summary>Game.local_match(): the match against another phone is on the local network.</summary>
         public static bool LocalMatch()
             => LocalMatch(Online != null ? Online() : Services.TryGet<GameState>(out var game) && game.Online,
@@ -283,13 +316,15 @@ namespace WolfArena.App
     }
 
     /// <summary>The Game autoload as the LAN tab reaches it (LanTab's ILanGame): Game.lan and lan_service() (LanHooks),
-    /// the registered GameState, Game.session = lan (LanHooks.SetSession).</summary>
+    /// the registered GameState, Game.session = lan (LanHooks.SetSession), and the Server autoload's local_match_why()
+    /// (LanHooks.LocalMatchWhy).</summary>
     sealed class LanGame : ILanGame
     {
         public Lan Lan => LanHooks.Lan;
         public Lan LanService() => LanHooks.LanService();
         public GameState State => Services.Get<GameState>();
         public void SetSession(Lan lan) => LanHooks.SetSession(lan);
+        public string LocalMatchWhy() => LanHooks.LocalMatchWhy();
     }
 
     /// <summary>

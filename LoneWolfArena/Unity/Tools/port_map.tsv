@@ -879,12 +879,12 @@ scripts/lobby_lan.gd	_connect_to	PORTED	Net.Protocol/Lan/LanTab.cs:211
 scripts/lobby_lan.gd	_on_invite_failed	PORTED	Net.Protocol/Lan/LanTab.cs:317
 scripts/lobby_lan.gd	_on_session	PART	Net.Protocol/Lan/LanTab.cs:329
 scripts/lobby_lan.gd	_redraw	PORTED	Net.Protocol/Lan/LanTab.cs:284
-scripts/lobby_lan.gd	build	PART	UI/Screens/Lan/LobbyLan.cs:42; Net.Protocol/Lan/LanTab.cs:168
-scripts/lobby_lan.gd	fill	PORTED	UI/Screens/Lan/LobbyLan.cs:140
-scripts/lobby_lan.gd	line_for	PART	Net.Protocol/Lan/LanTab.cs:241; Net.Protocol/Lan/LanTexts.cs:120
+scripts/lobby_lan.gd	build	PORTED	UI/Screens/Lan/LobbyLan.cs:43; Net.Protocol/Lan/LanTab.cs:173
+scripts/lobby_lan.gd	fill	PORTED	UI/Screens/Lan/LobbyLan.cs:148
+scripts/lobby_lan.gd	line_for	PORTED	Net.Protocol/Lan/LanTab.cs:252; Net.Protocol/Lan/LanTexts.cs:149
 scripts/lobby_lan.gd	pair_failed_note	PORTED	Net.Protocol/Lan/LanTexts.cs:99
 scripts/lobby_lan.gd	unreachable_note	PORTED	Net.Protocol/Lan/LanTexts.cs:136
-scripts/lobby_lan.gd	update_text	PORTED	Net.Protocol/Lan/LanTexts.cs:100
+scripts/lobby_lan.gd	update_text	PORTED	Net.Protocol/Lan/LanTexts.cs:115
 scripts/lobby_net.gd	_drop_quick	PORTED	UI/Screens/Social/SocialChat.cs:340
 scripts/lobby_net.gd	_fill_people	PORTED	UI/Screens/Social/SocialChat.cs:438
 scripts/lobby_net.gd	_on_group_message	PORTED	UI/Screens/Social/SocialChat.cs:546
@@ -1381,7 +1381,7 @@ scripts/server_api.gd	kept_orders	PORTED	Server/ServerApi.Shop.cs:170
 scripts/server_api.gd	kept_recovery	PORTED	Server/ServerApi.Saves.cs:122
 scripts/server_api.gd	last_order	PORTED	Server/ServerApi.Shop.cs:254
 scripts/server_api.gd	ledger_word	PORTED	Server/ServerApi.Account.cs:374
-scripts/server_api.gd	local_match_why	PART	UI/Screens/Lobby/Lobby.cs:697
+scripts/server_api.gd	local_match_why	PART	App/LanHooks.cs:180; UI/Screens/Lobby/Lobby.cs:698
 scripts/server_api.gd	maintenance	PORTED	Server/ServerApi.Config.cs:314
 scripts/server_api.gd	mark_order	PORTED	Server/ServerApi.Shop.cs:273
 scripts/server_api.gd	match_is_paid	PORTED	Server/ServerApi.Paid.cs:310

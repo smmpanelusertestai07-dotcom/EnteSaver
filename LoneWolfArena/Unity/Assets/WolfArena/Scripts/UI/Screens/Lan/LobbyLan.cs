@@ -21,8 +21,9 @@ namespace WolfArena.UI
     /// The ONLINE window's tab PLAY WITHOUT INTERNET (Tab_local): HOST shows a pairing code and waits; JOIN lists the
     /// hosts it finds, a tap on one asks for its code (CONNECT). A good code asks the host first: "&lt;NAME&gt; #&lt;TAG&gt;
     /// WANTS TO PLAY" with ACCEPT and NO (the 21 Dec LAN fixes, main's lobby_lan.gd). Node names: LanHost, LanJoin,
-    /// LanStop, LanCode, LanAsk (who asks), LanAccept, LanDecline, LanHost_&lt;n&gt; (a found host's row), LanUpdate_&lt;n&gt;
-    /// (which phone needs the update, for a host of another version), LanCodeField, LanConnect, LanAddress.
+    /// LanStop, LanCode, LanTag (this host's own tag), LanAsk (who asks), LanAccept, LanDecline, LanHost_&lt;n&gt; (a found
+    /// host's row), LanUpdate_&lt;n&gt; (which phone needs the update, for a host of another version), LanCodeField,
+    /// LanConnect, LanCheckTag (the tag the picked host's screen shows), LanAddress.
     /// </summary>
     public sealed class LobbyLan
     {
@@ -37,8 +38,8 @@ namespace WolfArena.UI
         /// <summary>GUIDE: the help behind the section's "?".</summary>
         public const string GUIDE = LanTexts.GUIDE;
 
-        /// <summary>build(v): the tab's head: NOT ON WI-FI, HOST / JOIN (or what this phone is doing and CANCEL), what
-        /// a host tells the other player, the picked host's code field and CONNECT.</summary>
+        /// <summary>build(v): the tab's head: NOT ON WI-FI, HOST / JOIN (or what this phone is doing and CANCEL; a host's
+        /// code and tag), what a host tells the other player, the picked host's code field, CONNECT and the tag to check.</summary>
         public void Build(UiBox v)
         {
             Lan lan = Tab.Service();
@@ -70,6 +71,9 @@ namespace WolfArena.UI
                     c.name = "LanCode";
                     UiLayout.SetSizeFlagsHorizontal(c, UiLayout.SIZE_EXPAND_FILL);
                     row.AddChild(c);
+                    var tg = UiKit.Label(LanTexts.YourTag(lan.MyTag()), 20, UiKit.TEXT_DIM, "bold");
+                    tg.name = "LanTag";
+                    row.AddChild(tg);
                 }
                 else
                 {
@@ -107,7 +111,7 @@ namespace WolfArena.UI
             }
             else if (lan.Role == "host")
             {
-                var tell = UiKit.Label(LanTexts.Tell(Tab.PlayerName), 17, UiKit.TEXT_DIM, "semi");
+                var tell = UiKit.Label(LanTexts.Tell(Tab.PlayerName, lan.MyTag()), 17, UiKit.TEXT_DIM, "semi");
                 tell.style.whiteSpace = WhiteSpace.Normal;
                 v.AddChild(tell);
             }
@@ -126,6 +130,10 @@ namespace WolfArena.UI
                 le.TextSubmitted += _ => Tab.ConnectTo(le.Text);
                 r.AddChild(go);
                 v.AddChild(r);
+                var chk = UiKit.Label(LanTexts.CheckTag(LanTab.HostName(lan, Tab.Picked), Tab.Picked), 17, UiKit.TEXT_DIM, "semi");
+                chk.name = "LanCheckTag";
+                chk.style.whiteSpace = WhiteSpace.Normal;
+                v.AddChild(chk);
             }
         }
 

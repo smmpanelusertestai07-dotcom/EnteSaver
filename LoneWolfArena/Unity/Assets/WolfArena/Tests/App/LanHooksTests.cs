@@ -7,6 +7,7 @@
 // to the arena, the lobby leaving). STEP 4: Game.lan and Game.session as the voice hub reads them (NetVoice's seams).
 // The review's fixes: the Lobby scene's unload is the lobby's exit (a lobby that comes back after a match pairs and loads
 // the arena again), the lobby's START greyed refuses a pairing (StartBusy), a phone without the multicast lock says why.
+// A paid match that holds this phone (server_api.gd local_match_why) refuses HOST and JOIN.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -21,6 +22,7 @@ using WolfArena.Game;
 using WolfArena.Net;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 using WolfArena.UI;
 
 namespace WolfArena.App.Tests
@@ -355,6 +357,82 @@ namespace WolfArena.App.Tests
             page.Lan.Tab.OnSession(true);
             Assert.That(flow.Calls, Is.EqualTo(new[] { "arena" }), "START enabled: the pairing loads the arena");
             Assert.That(LanHooks.GameSession, Is.Not.Null);
+        }
+
+        /// <summary>The relay's rooms as the server's part reads them, set by the test.</summary>
+        sealed class RoomCloud : ICloudLink
+        {
+            public string Tid = "", State = "", Code = "", StartedCode = "";
+            public bool Session;
+            public string MyId => "";
+            public bool HasIdentity() => false;
+            public bool InMatchNow() => false;
+            public void ProgressBack() { }
+            public string PublicKeyPem() => "";
+            public string SignText(string text) => "";
+            public string RoomTid => Tid;
+            public string JoinState => State;
+            public string JoiningCode() => Code;
+            public string RoomStartedCode() => StartedCode;
+            public bool InSession() => Session;
+            public bool SessionMulti => false;
+            public GDict Group { get; } = new GDict();
+        }
+
+        [Test]
+        public void APaidMatchHoldsThisPhoneUntilItIsOverOrItsRoomIsLeft()
+        {
+            // server_api.gd local_match_why() (G1), with _forget_unplayed() in it: a match without internet played meanwhile
+            // would leave this player away from the match it paid for.
+            var cloud = new RoomCloud();
+            Assert.That(LanHooks.LocalMatchWhy(null, false, cloud), Is.EqualTo(""));
+            Assert.That(LanHooks.LocalMatchWhy(new GDict(), false, cloud), Is.EqualTo(""), "no paid challenge: any match may start");
+            var hosted = new GDict { ["tid"] = "TID1", ["role"] = "host", ["code"] = "123456", ["started"] = false };
+            cloud.Tid = "TID1";
+            Assert.That(LanHooks.LocalMatchWhy(hosted, false, cloud), Is.EqualTo(LanTexts.PAID_ROOM), "in its room, before its START");
+            hosted["started"] = true;
+            Assert.That(LanHooks.LocalMatchWhy(hosted, false, cloud), Is.EqualTo(LanTexts.PAID_WAIT), "its START went, its match did not begin");
+            Assert.That(LanHooks.LocalMatchWhy(hosted, true, cloud), Is.EqualTo(LanTexts.PAID_WAIT), "its match is this phone's, its result due");
+            cloud.Tid = "";
+            Assert.That(LanHooks.LocalMatchWhy(hosted, true, cloud), Is.EqualTo(LanTexts.PAID_WAIT), "(its room closed for its match)");
+            Assert.That(LanHooks.LocalMatchWhy(hosted, false, cloud), Is.EqualTo(""),
+                "the room left, as the line says: nobody can start it here any more, and every fee comes back by itself");
+            cloud.Session = true;
+            Assert.That(LanHooks.LocalMatchWhy(hosted, false, cloud), Is.EqualTo(LanTexts.PAID_WAIT), "a match on now: not forgotten under it");
+            hosted["reported"] = true;
+            Assert.That(LanHooks.LocalMatchWhy(hosted, true, cloud), Is.EqualTo(""), "its result sent");
+            // A player of the room: its join of the room's code
+            cloud.Session = false;
+            var joined = new GDict { ["tid"] = "TID1", ["role"] = "player", ["code"] = "123456", ["started"] = true };
+            cloud.Code = "123456";
+            cloud.State = "in";
+            Assert.That(LanHooks.LocalMatchWhy(joined, false, cloud), Is.EqualTo(LanTexts.PAID_WAIT));
+            cloud.Code = cloud.State = "";
+            Assert.That(LanHooks.LocalMatchWhy(joined, false, cloud), Is.EqualTo(""), "left");
+            cloud.StartedCode = "123456";
+            Assert.That(LanHooks.LocalMatchWhy(joined, false, cloud), Is.EqualTo(LanTexts.PAID_WAIT), "its START came: its match is on its way");
+            Assert.That(LanHooks.LocalMatchWhy(joined, false, null), Is.EqualTo(LanTexts.PAID_WAIT), "no relay to ask yet: kept");
+        }
+
+        [Test]
+        public void HostAndJoinAskTheGamesServerForAPaidMatchFirst()
+        {
+            Assert.That(LanHooks.TabGame.LocalMatchWhy(), Is.EqualTo(""), "no server: nothing paid");
+            var api = new ServerApi(null, clock, files, game, log) { Cloud = new RoomCloud { Tid = "TID1" } };
+            Services.Register(api);
+            Assert.That(LanHooks.TabGame.LocalMatchWhy(), Is.EqualTo(""));
+            typeof(ServerApi).GetProperty("Paid").GetSetMethod(true).Invoke(api, new object[]
+            {
+                new GDict { ["tid"] = "TID1", ["role"] = "host", ["code"] = "123456", ["started"] = false },
+            });
+            LanPage page = LanHooks.OpenPage(new VisualElement());
+            Assert.That(page.Status.text, Is.EqualTo(LanTexts.PAID_ROOM));
+            page.Lan.Tab.PressHost();
+            page.Lan.Tab.PressJoin();
+            Assert.That(LanHooks.Lan.Role != "" || LanHooks.Lan.GettingReady(), Is.False, "neither opens");
+            page.Lan.Tab.OnSession(true);
+            Assert.That(flow.Calls, Is.Empty, "nor a match");
+            Assert.That(LanHooks.GameSession, Is.Null);
         }
 
         [UnityTest]

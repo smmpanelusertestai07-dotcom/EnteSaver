@@ -8,7 +8,8 @@
 // loading, and the end of the session. The 21 Dec LAN fixes, from main a685a805's lobby_lan.gd: the host's ACCEPT on
 // the way to every match, the lines of a waiting guest, an asking host and the wrong-code lock, and the notes of each
 // way an ask ends. Main a404eb58's: two versions of the game (UPDATE NEEDED, the host's line about another version, a
-// refusal that names it). The controls and the page: LobbyLanTests (Tests/UI, EditMode).
+// refusal that names it), the tags that tell the right phone, and a paid match that holds this phone (local_match_why).
+// The controls and the page: LobbyLanTests (Tests/UI, EditMode).
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -47,6 +48,9 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             public GameState State { get; }
 
             public void SetSession(Lan l) => Sessions.Add(l);
+
+            public string Why = "";                  // Server.local_match_why(): "" when any match may start
+            public string LocalMatchWhy() => Why;
         }
 
         /// <summary>The window the tab is in: its redraws counted.</summary>
@@ -258,7 +262,10 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 + "before a match. (The same Wi-Fi works too.)"));
             Assert.That(LanTexts.CodeLine("0427"), Is.EqualTo("CODE  0427"));
             Assert.That(LanTexts.CodeLine(""), Is.EqualTo("CODE  ----"), "before the code is made");
-            Assert.That(LanTexts.Tell("NORTH WOLF"), Is.EqualTo("Tell the other player this code. They tap JOIN, pick NORTH WOLF and type it."));
+            Assert.That(LanTexts.Tell("NORTH WOLF", "0A1B2C3D"),
+                Is.EqualTo("Tell the other player this code. They tap JOIN, pick NORTH WOLF #0A1B2C3D and type it."));
+            Assert.That(LanTexts.YourTag("0A1B2C3D"), Is.EqualTo("YOUR TAG  #0A1B2C3D"));
+            Assert.That(LanTexts.CheckTag("NORTH WOLF", "0a1b2c3d4e5f"), Is.EqualTo("CHECK: NORTH WOLF'S SCREEN SHOWS #0A1B2C3D"), "Cloud.friend_code");
             Assert.That(LanTexts.CodeHint("NORTH WOLF"), Is.EqualTo("NORTH WOLF'S CODE"));
             Assert.That(LanTexts.HostRow("NORTH WOLF", "0a1b2c3d4e5f"), Is.EqualTo("NORTH WOLF   #0A1B2C3D"), "Cloud.friend_code");
             Assert.That(LanTexts.CodeDigits(), Is.EqualTo("THE CODE HAS 4 DIGITS"));
@@ -356,6 +363,92 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             guest.Lan.RefusedProto = -1;
             guest.Tab.OnPairFailed("version");
             Assert.That(guest.Tab.Note, Is.EqualTo("UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME"));
+        }
+
+        [Test]
+        public void EachPlayerCanCheckTheOtherScreensTagBeforeTheMatch()
+        {
+            // Main's lobby_lan.gd build: two phones may carry one name; the tag (the start of the player ID) tells them apart.
+            // What one screen says of the other phone is what that phone's own screen shows.
+            TwoPhones();
+            Phone twin = MakePhone("192.168.1.30", "key3_private", "NORTH WOLF");     // (another host of the same name)
+            twin.Tab.PressHost();
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => { twin.Lan.Process(0.016); return guest.Lan.Hosts.Count == 2; }, 3.0), Is.True);
+            string onHost = LanTexts.YourTag(host.Lan.MyTag());
+            Assert.That(onHost, Is.Not.EqualTo(LanTexts.YourTag(twin.Lan.MyTag())));
+            string tag = onHost.Substring("YOUR TAG  ".Length);
+            Assert.That(tag, Has.Length.EqualTo(9), "# and eight letters");
+            Assert.That(LanTexts.HostRow(LanTab.HostName(guest.Lan, hostId), hostId), Does.EndWith("   " + tag), "the row to tap");
+            Assert.That(LanTexts.Tell(host.Tab.PlayerName, host.Lan.MyTag()), Does.Contain("pick NORTH WOLF " + tag + " and type it"));
+            guest.Tab.Pick(hostId);
+            Assert.That(LanTexts.CheckTag(LanTab.HostName(guest.Lan, hostId), guest.Tab.Picked), Is.EqualTo("CHECK: NORTH WOLF'S SCREEN SHOWS " + tag));
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Assert.That(Until(() => host.Lan.Asking != null && guest.Lan.WaitingAccept, 5.0), Is.True);
+            string mine = "#" + guest.Lan.MyTag();
+            Assert.That(guest.Tab.StatusText(), Does.EndWith("YOUR TAG " + mine));
+            GDict who = host.Lan.Asking.Who;
+            Assert.That(LanTexts.Asks(GV.Str(who["name"]), GV.Str(who["id"])), Is.EqualTo("SOUTH WOLF  " + mine + " WANTS TO PLAY"));
+            twin.Lan.Stop();
+        }
+
+        [Test]
+        public void WhileAPaidMatchHoldsThisPhoneHostAndJoinOnlySayWhy()
+        {
+            // server_api.gd local_match_why (G1): in a paid room, or with its START gone and its match not begun, the match
+            // that costs money comes first: its host may START meanwhile, and a player away from it loses the fee.
+            Assert.That(LanTexts.PAID_ROOM, Is.EqualTo("YOU ARE IN A PAID ROOM: LEAVE IT FIRST."));
+            Assert.That(LanTexts.PAID_WAIT, Is.EqualTo("YOUR PAID MATCH HAS NOT STARTED: TAP START IN THE ROOM AGAIN, OR LEAVE THE ROOM. IF NOBODY PLAYS IT, EVERY ENTRY FEE COMES BACK BY ITSELF."));
+            TwoPhones();
+            host.Tab.Service();
+            foreach (string why in new[] { LanTexts.PAID_ROOM, LanTexts.PAID_WAIT })
+            {
+                host.Game.Why = why;
+                Assert.That(host.Tab.StatusText(), Is.EqualTo(why), "said before any tap");
+                int redraws = host.Window.Redraws;
+                host.Tab.PressHost();
+                Assert.That(host.Lan.Role, Is.EqualTo(""), "HOST does nothing");
+                Assert.That(host.Lan.GettingReady(), Is.False);
+                Assert.That(host.Tab.StatusText(), Is.EqualTo(why));
+                host.Tab.Picked = "somebody";
+                host.Tab.PressJoin();
+                Assert.That(host.Lan.Role, Is.EqualTo(""), "JOIN does nothing");
+                Assert.That(host.Tab.Picked, Is.EqualTo(""));
+                Assert.That(host.Tab.StatusText(), Is.EqualTo(why));
+                Assert.That(host.Window.Redraws, Is.EqualTo(redraws + 2));
+            }
+            // Out of the paid room: the line goes, HOST opens.
+            host.Game.Why = "";
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("PLAY WITHOUT INTERNET"), "nothing left of it");
+            host.Tab.PressHost();
+            Assert.That(host.Lan.Role, Is.EqualTo("host"));
+        }
+
+        [Test]
+        public void APairingThatCompletesWhileAPaidMatchHoldsThisPhoneIsLeft()
+        {
+            // lobby_lan.gd _on_session: the other phone is told, no match loads here and Game.session stays as it was
+            TwoPhones();
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
+            guest.Tab.Pick(hostId);
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Accept();
+            host.Game.Why = LanTexts.PAID_ROOM;
+            Assert.That(Until(() => host.Ended.Count > 0 && guest.Ended.Count > 0, 5.0), Is.True, "both sessions are over");
+            Assert.That(host.Ended, Is.EqualTo(new[] { "left" }));
+            Assert.That(host.Tab.Note, Is.EqualTo(LanTexts.PAID_ROOM), "why, not THE OTHER PLAYER LEFT");
+            Assert.That(host.Tab.StatusText(), Is.EqualTo(LanTexts.PAID_ROOM));
+            Assert.That(host.Flow.Calls, Is.Empty, "no match");
+            Assert.That(host.Game.Sessions, Is.Empty);
+            Assert.That(host.State.Online, Is.False);
+            Assert.That(host.Lobby.StartDisabled, Is.False, "START as it was");
+            Assert.That(host.Closes, Is.EqualTo(0), "the page stays");
+            Assert.That(guest.Ended, Is.EqualTo(new[] { "left" }), "the other phone is told");
         }
 
         [Test]

@@ -63,6 +63,12 @@ namespace WolfArena.Net.Protocol
         public const string OTHER_LEFT = "THE OTHER PLAYER LEFT";
         public const string CONNECTION_LOST = "CONNECTION LOST";
 
+        /// <summary>server_api.gd PAID_ROOM_TEXT and PAID_WAIT_TEXT (local_match_why, G1): why HOST and JOIN wait: this phone
+        /// sits in a paid room before its START, or that START went and its match has not begun. Word for word.</summary>
+        public const string PAID_ROOM = "YOU ARE IN A PAID ROOM: LEAVE IT FIRST.";
+        public const string PAID_WAIT = "YOUR PAID MATCH HAS NOT STARTED: TAP START IN THE ROOM AGAIN, OR LEAVE THE ROOM. "
+            + "IF NOBODY PLAYS IT, EVERY ENTRY FEE COMES BACK BY ITSELF.";
+
         // ---------------------------------------------------------------- the status line
 
         public const string GETTING_READY = "GETTING READY...";
@@ -86,8 +92,17 @@ namespace WolfArena.Net.Protocol
         /// <summary>HOST's code: "CODE  1234" ("----" before it is made).</summary>
         public static string CodeLine(string code) => GStr.Format("CODE  %s", code != "" ? code : NO_CODE);
 
-        /// <summary>What a host tells the other player (`name`: this phone's profile name).</summary>
-        public static string Tell(string name) => GStr.Format("Tell the other player this code. They tap JOIN, pick %s and type it.", name);
+        /// <summary>build: HOST's own tag beside its code (Lan.MyTag): the other player's screen names it (HostRow,
+        /// CheckTag), so each player can check that the two phones are the right ones.</summary>
+        public static string YourTag(string tag) => GStr.Format("YOUR TAG  #%s", tag);
+
+        /// <summary>What a host tells the other player (`name`: this phone's profile name, `tag`: its Lan.MyTag).</summary>
+        public static string Tell(string name, string tag) =>
+            GStr.Format("Tell the other player this code. They tap JOIN, pick %s #%s and type it.", name, tag);
+
+        /// <summary>build: under the code field: the tag the picked host's own screen shows (YourTag there), before this
+        /// player types a code that belongs to somebody else's game of the same name.</summary>
+        public static string CheckTag(string hostName, string id) => GStr.Format("CHECK: %s'S SCREEN SHOWS #%s", hostName, Cloud.FriendCode(id));
 
         /// <summary>The code field's placeholder for the picked host.</summary>
         public static string CodeHint(string hostName) => GStr.Format("%s'S CODE", hostName);
