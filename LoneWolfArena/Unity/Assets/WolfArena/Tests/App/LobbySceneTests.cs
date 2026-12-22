@@ -341,6 +341,13 @@ namespace WolfArena.App.Tests
                 yield return null;
             Assert.That(model.WeaponShown || model.HolsterShown, Is.False, "no gun in the lobby, none on the back");
             Assert.That(model.Animating, Is.True);
+            FarFightersSceneTests.AssertOwnShaders("the lobby");
+            // the containers' steel and seals (container.glb's own materials, as Godot imports them)
+            Material[] stack = stage.Backdrop.transform.Find("Stack_0").GetComponentInChildren<MeshRenderer>().sharedMaterials;
+            Material steel = Array.Find(stack, m => m.name == "Own_Metal"), seal = Array.Find(stack, m => m.name == "Own_Rubber");
+            Assert.That((steel.GetFloat("_Metallic"), steel.GetFloat("_Roughness")), Is.EqualTo((0.8f, 0.45f)));
+            Assert.That((seal.GetFloat("_Metallic"), seal.GetFloat("_Roughness")), Is.EqualTo((0f, 0.9f)));
+            Assert.That(steel.GetVector("_BaseColor").x, Is.EqualTo(0.3725f).Within(1e-3), "0.1144 linear, as sRGB");
             stage.SetQuality(0, true);
             Assert.That(model.Glowing, Is.False, "LOW: no outfit glow");
             stage.SetQuality(1, true);

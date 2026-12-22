@@ -3,13 +3,21 @@
 # what and where. When the pin moves: port what changed in these functions.
 scripts/bundle_body.gd c75d998 f706aafc   FAR_LOD_BIAS, lod_bias_for, update_detail (and what they steer: the levels of detail Godot's import makes, the renderer's pick of one). The rule: Scripts/Core.Rules/Character/FarDetail.cs. The levels, made at import: Scripts/Editor/Import/BodyLods.cs (MeshDetail.cs: the engine's generate_lods and its simplifier; it runs in the Editor only, its MIT notices are in the file) into Scripts/Game/Fighters/CharacterDetail.cs. The model's own tick: Scripts/Game/Fighters/CharacterModel.Detail.cs. Golden: Goldens/Chars/detail.json (make_detail.gd). Tests: FarDetailTests, BodyLodsTests, CharacterDetailTests, FarFightersSceneTests
 scripts/loading.gd c75d998 f706aafc   _start_boot_loads: "the player's outfit's own body, when it has one: the lobby wears it at once" (weight 3). Scripts/UI/Screens/Loading/BootLoads.cs Files, Scripts/Game/Fighters/CharacterModel.Look.cs BodyFiles. Tests: LoadingTests TheWornOutfitsBodyIsAmongTheBootFiles
+scripts/lobby.gd c75d998 c3824e5c   _apply_quality "stage_env.environment.glow_enabled = g >= 1" with _build_stage's glow_intensity, glow_bloom, glow_hdr_threshold and tonemap_white. The rule: Scripts/Core.Rules/GlowRules.cs and LobbyLookRules.cs. The passes: Scripts/Game/World/GlowPass.cs, Shaders/Resources/Glow.shader; the world shaders' part: Shaders/WorldLook.hlsl WorldWrite. Also _build_backdrop: the containers' surfaces without paint, drawn with the GLB's colour, metallic and roughness by the stage's own shader (LobbyStage.cs Own). Tests: GlowRulesTests against Godot's frames (Goldens/World/make_glow_dump.gd, glow_dump.json), GlowPassTests, LobbySceneTests.
+scripts/map_builder.gd c75d998 03aa3499   _build_environment: glow_enabled, glow_intensity, glow_strength, glow_bloom, glow_hdr_threshold, tonemap_white. As above; the map's values: Scripts/Core.Rules/ArenaLookRules.cs.
+scripts/arena.gd c75d998 6e8fb98d   apply_graphics: glow_enabled = g >= 1 (GlowPass.cs asks MapLook for the level that draws).
 
 Far fighters, measured (FarFightersSceneTests: the training arena, seven others placed as in Godot's tests/perf_bodies.gd, 1560 x 720 as that bench; triangles and vertices are the seven fighters' own meshes, once each):
   the four bodies     LOW, MEDIUM   130,141 -> 46,014 triangles, 105,110 -> 45,491 vertices to skin
                       HIGH          130,141 -> 92,279            105,110 -> 78,774
   the older outfits   every level   180,386 -> 58,892            103,087 -> 38,671
   in a phone's 2400 x 1080: bodies LOW, MEDIUM -> 60,065 / 56,488, HIGH -> 120,141 / 98,119; outfits -> 88,770 / 54,821
+  The whole picture with a real renderer (uwrun shot, 1560 x 720, triangles with every shadow pass, full detail -> as the game draws now, draw calls):
+    the bodies    LOW 338,481 -> 199,383, 84     MEDIUM 533,657 -> 311,403, 127     HIGH 552,945 -> 441,303, 137     EXTREME 601,665 -> 490,023, 160
+    the outfits   LOW 405,095 -> 220,781, 140    MEDIUM 651,813 -> 346,005, 239     HIGH 671,101 -> 365,293, 249     EXTREME 719,821 -> 414,013, 272
   Draw calls stay what they were: a level has the full mesh's surfaces. (Godot's bench at the pin, whole picture, draw calls / primitives: the bodies LOW 78 / 142,454, MEDIUM 134 / 304,088, HIGH 150 / 505,002; the outfits LOW 199 / 169,900, MEDIUM 379 / 367,094, HIGH 394 / 369,950.)
+
+The glow costs six draw calls in a frame from MEDIUM up (five of them on pictures of a half to a sixteenth of the frame's sides) and none on LOW. The glow, compared with Godot's frames at 160 x 90 (GlowRulesTests: the same sums as the shader's): the lobby within 2 bytes, the map within 4, 0.7 % and 2.2 % of the pixels off by more than one byte; without a glow the lobby is up to 50 bytes off. It is one switch (GlowPass.Enabled), nothing of it runs on LOW, and a test build started with `--ez wa_glow false` leaves it out, to compare a phone's frame rate.
 
 Where this port differs, and why:
 - No jump in and out: Godot picks a level fresh in every frame, so a fighter who stands on a border flickers between two. Here a level goes up at Godot's border and comes back down only a tenth nearer (FarDetail.HOLD).
@@ -18,3 +26,6 @@ Where this port differs, and why:
 - The levels are the engine's own method, run by this project's import: 87 levels compared with Godot's, all within 7 % of its triangles and 12 % of its error; a level may so begin about 2 % nearer or farther.
 - The fighter's box is Godot's, measured in the game from eight sides and from above (detail.json "fighter", FarDetail FRONT to HEIGHT), not this project's renderer box, which is wider on purpose.
 - The body's boot weight: Godot loads one GLB with its maps inside (weight 3); here its GLB and its maps are files of their own that share the 3. The glow map is among them from MEDIUM up, where the body wears it.
+- The glow's last enlargement (from a quarter to a half of the frame) is left out and the frame reads the quarter-size picture: no pixel of the golden moves by more than a byte, and a phone draws one large pass less.
+- With the glow on, see-through surfaces blend in Godot's own buffer and so come out as Godot's; without it (LOW) they blend as before (Shaders/WorldLook.hlsl says how far off).
+- Only the camera that fills the screen glows. In Godot the minimap and the results' hero have worlds and environments of their own without a glow, too.

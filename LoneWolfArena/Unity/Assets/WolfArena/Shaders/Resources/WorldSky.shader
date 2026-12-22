@@ -76,7 +76,7 @@ Shader "WolfArena/World Sky"
                 color = WorldSrgbToLinear(color);
                 if (_WorldLookOn < 0.5)
                     return float4(color, 1.0);
-                return float4(SRGBToLinear(WorldDisplay(color)), 1.0);
+                return float4(WorldWrite(WorldEncode(color)), 1.0);
             }
             ENDHLSL
         }

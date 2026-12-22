@@ -14,9 +14,9 @@
 // The lobby's look and a map's share the global values: whichever turned on last draws, and when it turns off the
 // other one, still on, draws again (MapLook.LobbyTurnedOn / LobbyTurnedOff: the shader warm-up's map can outlive the
 // boot screen into the lobby, and an arena's map can be built before the lobby's scene has gone).
-// NOT DRAWN (the integrator's, as the map's: MapLook): the glow (glow_intensity 0.55, glow_bloom 0.06,
-// glow_hdr_threshold 1.0 from MEDIUM up: a blur of the frame, a post pass); the face light's own light_specular 0.3
-// (every light gets 0.5). _apply_quality's MSAA steps are LobbyEntry's (GraphicsLevels.Msaa).
+// The glow (glow_intensity 0.55, glow_bloom 0.06, glow_hdr_threshold 1.0 from MEDIUM up) is GlowPass.cs, which asks here
+// whether the lobby's look draws and on which level. NOT DRAWN: the face light's own light_specular 0.3 (every light gets
+// 0.5). _apply_quality's MSAA steps are LobbyEntry's (GraphicsLevels.Msaa).
 // Ported from the Godot Engine (fog_process's exponential fog and the additive light passes: drivers/gles3/shaders/
 // scene.glsl; the post pass's order and adjustments: drivers/gles3/shaders/effects/post.glsl), MIT: Copyright (c)
 // 2014-present Godot Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The

@@ -107,6 +107,7 @@ namespace WolfArena.App.Tests
                 others.Add(bot);
             }
             yield return Frames(20);
+            AssertOwnShaders("the match");
             bool drawn = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
             foreach ((int w, int h) in Windows)
             {
@@ -158,6 +159,27 @@ namespace WolfArena.App.Tests
                     }
                 }
             }
+        }
+
+        /// Whatever the 3D world is drawn with is a shader of the game's own: those write into the glow's buffer (GlowPassTests
+        /// looks at each of them), one of Unity's would shine four times too bright there.
+        internal static void AssertOwnShaders(string where)
+        {
+            var strange = new List<string>();
+            int seen = 0;
+            foreach (Renderer r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (!r.enabled || r.gameObject.layer == LayerMask.NameToLayer("UI"))
+                    continue;
+                foreach (Material m in r.sharedMaterials)
+                {
+                    seen++;
+                    if (m == null || !m.shader.name.StartsWith("WolfArena/", StringComparison.Ordinal))
+                        strange.Add(r.name + ": " + (m == null ? "no material" : m.name + ", " + m.shader.name));
+                }
+            }
+            Assert.That(strange, Is.Empty, where + ": " + string.Join("; ", strange));
+            Assert.That(seen, Is.GreaterThan(20), where + ": its renderers");
         }
 
         static CharacterModel Model(FighterBase f) => f.GetComponentInChildren<CharacterModel>(true);

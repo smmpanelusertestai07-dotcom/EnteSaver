@@ -24,8 +24,8 @@ namespace WolfArena.App
     /// LobbyStage.Lineup.cs, the wardrobe's camera and the aura LobbyStage.Wardrobe.cs. [sp-lineup] The environment's
     /// fog (exponential, not on the sky nor on what has disable_fog), tone map and adjustments and the key light's pass
     /// of its own: LobbyLook (the world shaders draw them, as a map's look), on while the stage is built; the key light's
-    /// shadow follows the graphics level (SetQuality). Not here: the glow (a post pass: LobbyLookRules.Glow says what each
-    /// level wants). The stage's MSAA steps are LobbyEntry's (ApplyQuality).
+    /// shadow follows the graphics level (SetQuality). The glow from MEDIUM up is Game/World/GlowPass.cs (by the look's
+    /// level). The stage's MSAA steps are LobbyEntry's (ApplyQuality).
     /// </summary>
     public sealed partial class LobbyStage
     {
@@ -253,6 +253,30 @@ namespace WolfArena.App
             return m;
         }
 
+        /// <summary>A GLB's own material as Godot imports it (a StandardMaterial3D of its colour, metallic and roughness, seen
+        /// from both sides), drawn by the world shader like the rest of the stage, one for all the stacks: the material glTFast
+        /// makes has a shader of its own, which knows neither the stage's fog and tone map nor the glow's buffer (GlowPass).
+        /// </summary>
+        Material Own(Material glb)
+        {
+            if (glb == null)
+                return null;
+            string name = "Own_" + glb.name;
+            foreach (var o in made)
+                if (o is Material known && known.name == name)
+                    return known;
+            Vector4 c = glb.HasProperty("baseColorFactor") ? glb.GetVector("baseColorFactor") : Vector4.one;     // (sRGB)
+            var d = new MapMaterialDef
+            {
+                Key = name, Albedo = new Color(c.x, c.y, c.z, 1f), CullMode = 2,
+                Metallic = glb.HasProperty("metallicFactor") ? glb.GetFloat("metallicFactor") : 0f,
+                Roughness = glb.HasProperty("roughnessFactor") ? glb.GetFloat("roughnessFactor") : 1f,
+            };
+            var m = MapMaterials.Standard(d, null, null);
+            made.Add(m);
+            return m;
+        }
+
         /// <summary>lobby.gd _unshaded(c, additive, tex): an unshaded StandardMaterial3D; additive: alpha-blended, added
         /// to what is behind, two-sided and out of the fog (disable_fog).</summary>
         Material Unshaded(string name, Color c, bool additive = false, Texture2D texture = null)
@@ -449,7 +473,7 @@ namespace WolfArena.App
         /// <summary>_build_backdrop: the stacks (STACKS: the prop GLBs; each surface whose GLB material has "paint" in its
         /// name repainted: the stack's colour on container_paint.png, roughness 0.78, metallic 0.2, corrugated_n.png at
         /// 0.55, "rougher, softer ribs than in the match: far away, sharp rib highlights turn into sparkling lines"; the
-        /// other surfaces keep the GLB's own materials), our emblem on the long one (YardEmblem), the skyline card (or its
+        /// other surfaces keep the GLB's own materials: Own), our emblem on the long one (YardEmblem), the skyline card (or its
         /// plain blocks) and the two floodlight masts with their lamp heads.</summary>
         void BuildBackdrop()
         {
@@ -483,7 +507,7 @@ namespace WolfArena.App
                     if (GStr.ToLower(prop.names[k]).IndexOf("paint", StringComparison.Ordinal) >= 0)
                         mats[k] = painted ??= Std("StackPaint_" + i, s.color, 0.78f, 0.2f, paint, ribs, 0.55f);
                     else
-                        mats[k] = prop.own[k];
+                        mats[k] = Own(prop.own[k]);
                 }
                 var go = Part(s.file, node.transform, prop.mesh, mats[0], Vector3.zero, Vector3.one);
                 go.GetComponent<MeshRenderer>().sharedMaterials = mats;

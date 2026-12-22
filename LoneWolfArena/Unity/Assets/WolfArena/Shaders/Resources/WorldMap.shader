@@ -172,8 +172,9 @@ Shader "WolfArena/World Map"
                 }
                 // [sp-lineup] disable_fog (the lobby's additive glows and its skyline card): fogged as at the camera, not at all
                 float3 fogAt = _NoFog > 0.5h ? _WorldSpaceCameraPos : input.positionWS;
-                return half4(WorldOutputLit(color, sunLight, fogAt),
-                    _AlphaCurve == 1.0h ? albedo.a : 1.0h - pow(saturate(1.0h - albedo.a), _AlphaCurve));
+                // (in Godot's own buffer the alpha is Godot's)
+                return half4(WorldOutputLit(color, sunLight, fogAt), _AlphaCurve == 1.0h || _WorldGlow > 0.5 ? albedo.a
+                    : 1.0h - pow(saturate(1.0h - albedo.a), _AlphaCurve));
             }
             ENDHLSL
         }

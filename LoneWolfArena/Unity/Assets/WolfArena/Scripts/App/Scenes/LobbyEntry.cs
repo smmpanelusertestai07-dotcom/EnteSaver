@@ -112,7 +112,7 @@ namespace WolfArena.App
         /// the hero's glow, the motes, the look and the key light's shadow (LobbyStage.SetQuality), then
         /// PerfGovernor.Attach with no dynamic resolution: "The stage's PerfGovernor only measures the phone for AUTO
         /// graphics". LOW has no anti-aliasing, as the Godot game shows it: lobby.gd asks for FXAA there, which Godot's
-        /// Compatibility renderer does not have. Not here: the glow (LobbyStage).
+        /// Compatibility renderer does not have. The glow follows the look's level (Game/World/GlowPass.cs).
         /// </summary>
         void ApplyQuality()
         {

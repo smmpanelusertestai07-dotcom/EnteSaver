@@ -6,7 +6,9 @@
 // (Greybox.Shader).
 // Light as map_builder.gd's _build_environment sets it up: the sun (URP's main light, with its shadows) on the
 // surfaces Godot lets it reach (_SunLit 0 for the walls: the sun's cull mask leaves LAYER_WALLS out), the sky's
-// ambient as two hemisphere colours (linear), and a self-light (_Emission, linear: the alcove ceiling's).
+// ambient as two hemisphere colours (linear), and a self-light (_Emission, linear: the alcove ceiling's). While the
+// camera's target is Godot's 3D buffer (the glow on: WorldLook.hlsl WorldWrite) the colour goes in there: a fighter's
+// stand-in on a map.
 Shader "WolfArena/Arena Greybox"
 {
     Properties
@@ -48,6 +50,7 @@ Shader "WolfArena/Arena Greybox"
             // The graphics levels' sun shadows: off (LOW), one cascade (MEDIUM, HIGH), two (EXTREME).
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Assets/WolfArena/Shaders/WorldLook.hlsl"
 
             struct Attributes
             {
@@ -80,7 +83,7 @@ Shader "WolfArena/Arena Greybox"
                 Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS), input.positionWS, half4(1, 1, 1, 1));
                 half lit = saturate(dot(normal, sun.direction)) * sun.distanceAttenuation * sun.shadowAttenuation * _SunLit;
                 half3 color = _BaseColor.rgb * (ambient + sun.color * lit) + _Emission.rgb;
-                return half4(color, 1.0h);
+                return half4(_WorldGlow > 0.5 ? WorldWrite(WorldEncode(color)) : color, 1.0h);
             }
             ENDHLSL
         }

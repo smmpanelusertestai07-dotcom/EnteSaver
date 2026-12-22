@@ -85,7 +85,7 @@ Shader "WolfArena/Character Outline"
                 float3 buffer = WorldEncode(color);
                 if (_WorldPasses.y > 0.5)
                     buffer = min(buffer, 1.0);
-                return half4(SRGBToLinear(WorldPost(buffer)), 1.0h);
+                return half4(WorldWrite(buffer), 1.0h);
             }
             ENDHLSL
         }
