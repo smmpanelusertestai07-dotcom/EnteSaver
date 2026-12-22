@@ -37,6 +37,11 @@ namespace WolfArena.UI
         /// one who accepted could not take the code, or the challenger's lobby could not start the room).
         public const string LEFT_BEFORE = "The other player left before the match began. Nothing was counted.";
 
+        /// lobby_friends.gd _other_version's notice.
+        public const string ANOTHER_VERSION = "ANOTHER VERSION";
+        public const string OTHER_VERSION_TEXT =
+            "%s plays another version of the game: the match did not start. Both players need the latest update.";
+
         double codeT;
         string codeSent = "";            // the code the running room ticket sends (again every AGAIN_S)
         string codeTaken = "";           // the code this phone last asked with (the owner sends it again: AGAIN_S)
@@ -134,6 +139,51 @@ namespace WolfArena.UI
                 l.Dialogs.Notice(OnlineEnd.OPPONENT_LEFT, LEFT_BEFORE);
             return LEFT_BEFORE;
         }
+
+        /// CodeRelay.OtherVersion (lobby_friends.gd _other_version): `name` (`id`) plays another version of the game than this
+        /// phone. Its `code` was not taken here (said once a code, however often the owner sends it); a challenge's other
+        /// phone said so in the match room (the challenge is over on the Cloud: its ticket stops, as ChallengeLeft's); or a
+        /// group's member did to its leader, a room's to its host: the ticket stops with nobody else to come, else the match
+        /// starts without that player (_numbers_member). The notice's text, "" when nothing is said.
+        public string OtherVersion(Cloud c, string kind, string code, string id, string name)
+        {
+            if (c == null || !ReferenceEquals(c, cloudOf()))
+                return "";
+            string ended = "";
+            if (!string.IsNullOrEmpty(code))
+            {
+                if (string.Equals(code, codeTaken, StringComparison.Ordinal))
+                    return "";
+                codeTaken = code;
+            }
+            else
+            {
+                RoomTicket t = room;
+                bool challenge = string.Equals(kind, "challenge", StringComparison.Ordinal);
+                bool mine = t != null && t.Running && t.Owner && challenge == string.Equals(t.Kind, "challenge", StringComparison.Ordinal);
+                if (!challenge && !(mine && t.OtherVersion(id, name)))
+                    return "";
+                heldRoom = "";
+                if (mine)
+                {
+                    ended = t.Kind;
+                    t.Stop();
+                    ForgetRoom();
+                    duelWith = "";
+                    GroupMatchOver(c);
+                }
+            }
+            string text = OtherVersionText(name);
+            if (ended.Length != 0)
+                RoomTickets.TellEnded(ended, text);
+            ISearchLobby l = lobby;
+            if (l != null && l.Dialogs != null && !l.StartDisabled)
+                l.Dialogs.Notice(ANOTHER_VERSION, text);
+            return text;
+        }
+
+        static string OtherVersionText(string name) =>
+            GStr.Format(OTHER_VERSION_TEXT, string.IsNullOrEmpty(name) ? RoomTickets.OTHER_PLAYER : name);
 
         /// Every frame, after the room ticket's: a challenge called off here while its room ticket runs (CANCEL, BLOCK:
         /// the Cloud no longer holds it) stops that ticket; the code of this phone's room for an accepted challenge, the

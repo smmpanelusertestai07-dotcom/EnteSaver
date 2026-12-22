@@ -37,6 +37,11 @@
 //                           has no such kind: it counts the message as the host's sign of life and does nothing with it, and it
 //                           drops a "gstart" of size 1 (NetGroup.roster_from); no match of the two games together starts
 //                           (Cloud.Apps.cs). THE HOST CLOSED ROOM after the START waits for the lobby (HeldRoomNotice).
+// ANOTHER VERSION (_other_numbers, _numbers_member, numbers_clash): the code says its room's version, the gun numbers ("wv",
+// as "join" said them) and the match protocol ("pv"). A phone with other ones does not ask (the match server refuses it):
+// it answers that it plays another version (a challenge: the match room's "bye"; a group or room: GROUP_KIND "other" to the
+// leader) and both lobbies say so (CodeRelay.OtherVersion). A build from before says none: only the match server tells it
+// (409 "version": UPDATE NEEDED there), and the other phone waits in vain as before.
 // Cloud.cs's contract stays whole: no signal, const or var that cloud.gd lacks (CloudFieldsTests); the events and kinds
 // are CodeRelay's. The online Cloud's match room still carries nothing else (Cloud.MatchRoom.cs: a Lan's room does).
 using System;
@@ -56,6 +61,8 @@ namespace WolfArena.Net.Protocol
         public const string GROUP_KIND = "gcode";
         /// A custom room's kind: its host's room ticket's, and its code's (RoomTicket.Kind "room").
         public const string ROOM = "room";
+        /// GROUP_KIND's kind of a member's answer to its leader's code: it plays another version (OtherVersion).
+        public const string OTHER = "other";
         /// A code goes again this often while its room waits for its players (a phone away for a moment hears it then).
         public const double AGAIN_S = 1.0;
 
@@ -73,11 +80,21 @@ namespace WolfArena.Net.Protocol
         /// room left): the lobby stops a room ticket it held for it and says OPPONENT LEFT.
         public static event Action<Cloud, string, string> ChallengeLeft;
 
+        /// A phone of this match plays another version of the game (cloud.gd numbers_clash): the Cloud, the match's kind
+        /// ("challenge", "group", "duel", ROOM; "" a member's answer to its leader), the code this phone was given and does not
+        /// take ("" none), that player's id and its name.
+        public static event Action<Cloud, string, string, string, string> OtherVersion;
+        /// Tests: a Cloud's gun numbers where they are not NumbersV() (two builds of the game on one relay).
+        public static Func<Cloud, long> NumbersForTest;
+
         public static void TellTaken(Cloud c, string id, string name) => ChallengeTaken?.Invoke(c, id, name);
 
         public static void TellHeard(Cloud c, string kind, string code, string from) => CodeHeard?.Invoke(c, kind, code, from);
 
         public static void TellLeft(Cloud c, string room, string name) => ChallengeLeft?.Invoke(c, room, name);
+
+        public static void TellOther(Cloud c, string kind, string code, string id, string name) =>
+            OtherVersion?.Invoke(c, kind, code, id, name);
 
         /// Whether a room ticket of `kind` has its code sent here: an accepted challenge, the group's DUEL, its own match, a
         /// free custom room's match (a paid one's players ask with the challenge's tid: no code).
@@ -102,6 +119,8 @@ namespace WolfArena.Net.Protocol
             ChallengeTaken = null;
             CodeHeard = null;
             ChallengeLeft = null;
+            OtherVersion = null;
+            NumbersForTest = null;
         }
     }
 
@@ -149,7 +168,7 @@ namespace WolfArena.Net.Protocol
                 CancelInvite();
                 return;
             }
-            Publish(ROOT + "/r/" + Room, RoomPacket(new GDict { { "k", "ev" }, { "e", "bye" }, { "d", new List<object>() } }));
+            Publish(ROOT + "/r/" + Room, RoomPacket(MatchVersion(new GDict { { "k", "ev" }, { "e", "bye" }, { "d", new List<object>() } })));
             Outgoing = new GDict();
             SessionTeam = new GDict();
             LeaveRoom();
@@ -173,7 +192,7 @@ namespace WolfArena.Net.Protocol
             {
                 if (Room == "" || InSession || !IsHost || GV.Str(Opponent.Get("id", "")) == "")
                     return false;
-                Publish(ROOT + "/r/" + Room, RoomPacket(new GDict { { "k", CodeRelay.ROOM_KIND }, { "code", code } }));
+                Publish(ROOT + "/r/" + Room, RoomPacket(MatchVersion(new GDict { { "k", CodeRelay.ROOM_KIND }, { "code", code } })));
                 if (GV.Str(Outgoing.Get("room", "")) == Room)
                     Outgoing["sent"] = code;
                 return true;
@@ -182,11 +201,28 @@ namespace WolfArena.Net.Protocol
             if ((ofRoom || string.Equals(kind, "group", StringComparison.Ordinal) || string.Equals(kind, "duel", StringComparison.Ordinal))
                 && (ofRoom ? InRoom() : InGroup() && !InRoom()) && GV.Str(Group.Get("leader", "")) == MyId)
             {
-                GroupSend(new GDict { { "k", CodeRelay.GROUP_KIND }, { "kind", kind }, { "code", code } });
+                GroupSend(MatchVersion(new GDict { { "k", CodeRelay.GROUP_KIND }, { "kind", kind }, { "code", code } }));
                 return true;
             }
             return false;
         }
+
+        /// `d` with this build's match version: the gun numbers and the match server's protocol (the head: ANOTHER VERSION).
+        GDict MatchVersion(GDict d)
+        {
+            d["wv"] = MatchNumbers();
+            d["pv"] = (long)global::WolfArena.Net.Protocol.Match.MatchProtocol.Proto;
+            return d;
+        }
+
+        long MatchNumbers() => CodeRelay.NumbersForTest != null ? CodeRelay.NumbersForTest(this) : NumbersV();
+
+        /// Whether `d` names another match version than this build's (one that says none does not).
+        bool OtherMatchVersion(GDict d) =>
+            (d.Has("wv") && !IsNumber(d["wv"], MatchNumbers()))
+            || (d.Has("pv") && !IsNumber(d["pv"], global::WolfArena.Net.Protocol.Match.MatchProtocol.Proto));
+
+        static bool IsNumber(object v, long n) => GV.IsNum(v) && GV.Int(v) == n;
 
         /// The room ticket of the challenge whose match room is `room` ended (seated, given up, stopped): outside a match
         /// the challenge is over and its room left. One whose code went out ends quietly (the other phone's ticket ends
@@ -226,7 +262,7 @@ namespace WolfArena.Net.Protocol
         {
             if (AcceptMs <= 0 || InSession || RoomTransport != null || Room == "")
                 return;
-            Publish(ROOT + "/r/" + Room, RoomPacket(new GDict { { "k", "ev" }, { "e", "bye" }, { "d", new List<object>() } }));
+            Publish(ROOT + "/r/" + Room, RoomPacket(MatchVersion(new GDict { { "k", "ev" }, { "e", "bye" }, { "d", new List<object>() } })));
             LeaveRoom();
         }
 
@@ -267,12 +303,23 @@ namespace WolfArena.Net.Protocol
                     SessionTeam = new GDict();
                 }
                 LeaveRoom();
-                CodeRelay.TellLeft(this, room, who);
+                if (OtherMatchVersion(d))
+                    CodeRelay.TellOther(this, "challenge", "", opp, who);
+                else
+                    CodeRelay.TellLeft(this, room, who);
                 return;
             }
             if (!waits || kind != CodeRelay.ROOM_KIND || !(d.Get("code") is string code) || !CodeRelay.IsCode(code)
                 || (game != null && game.IsBlocked(opp)))
                 return;
+            if (OtherMatchVersion(d))
+            {
+                Publish(ROOT + "/r/" + Room,
+                    RoomPacket(MatchVersion(new GDict { { "k", "ev" }, { "e", "bye" }, { "d", new List<object>() } })));
+                LeaveRoom();
+                CodeRelay.TellOther(this, "challenge", code, opp, who);
+                return;
+            }
             CodeRelay.TellHeard(this, "challenge", code, who);
         }
 
@@ -287,11 +334,12 @@ namespace WolfArena.Net.Protocol
             if ((!ofRoom && kind != "group" && kind != "duel") || !(d.Get("code") is string code) || !CodeRelay.IsCode(code)
                 || ofRoom != InRoom() || InSession || SessionMulti)
                 return;
+            bool other = OtherMatchVersion(d);
             if (ofRoom)
             {
                 if (!proven || JoinState != "in" || GV.Truthy(Grp.Get("joining", false)))
                     return;
-                if (!GV.Truthy(Join.Get("started", false)) || GV.Str(Group.Get("status", "")) != "in_match")
+                if (!other && (!GV.Truthy(Join.Get("started", false)) || GV.Str(Group.Get("status", "")) != "in_match"))
                     RoomStartCame();             // (its "gstart" never got here: a phone away for a moment)
             }
             string leader = GV.Str(Group.Get("leader", ""));
@@ -301,7 +349,29 @@ namespace WolfArena.Net.Protocol
                 if (GV.Str(m.Get("id", "")) == leader)
                     name = GV.Str(m.Get("name", ""));
             }
+            if (other)
+            {
+                GroupSend(MatchVersion(new GDict { { "k", CodeRelay.GROUP_KIND }, { "kind", CodeRelay.OTHER } }));
+                CodeRelay.TellOther(this, kind, code, leader, name);
+                return;
+            }
             CodeRelay.TellHeard(this, kind, code, name);
+        }
+
+        /// GROUP_KIND to this phone, the group's leader or the room's host, from the member `f` (OnGroup): "other", it plays
+        /// another version than this phone's match (_numbers_member: it is LEFT from the start), the lobby hears it.
+        internal void OnGroupOther(string f, GDict d)
+        {
+            if (GV.Str(d.Get("kind", "")) != CodeRelay.OTHER || !OtherMatchVersion(d) || InSession || SessionMulti)
+                return;
+            foreach (GDict m in GroupList())
+            {
+                if (GV.Str(m.Get("id", "")) == f)
+                {
+                    CodeRelay.TellOther(this, "", "", f, GV.Str(m.Get("name", "")));
+                    return;
+                }
+            }
         }
 
         // ---------------------------------------------------------------- a custom room's START

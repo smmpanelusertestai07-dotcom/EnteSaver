@@ -20,8 +20,9 @@
 // The C# differences:
 //   - same_numbers is the social lane's Cloud.Rooms.cs's SameNumbers (with NumbersV, the online lane's copy of
 //     Weapons.NUMBERS_V): one rule for the custom rooms and this match room. numbers_clash (a var main added after
-//     the relay's pin 19eeff1) has no field on this branch: what _enter_room and _other_numbers write to it is left
-//     out (TODO(relay)); only the online lobby reads it (lobby_friends.gd), never the LAN lobby.
+//     the relay's pin 19eeff1) has no field here: what _enter_room and _other_numbers write to it is left out, as only
+//     the online lobby reads it (lobby_friends.gd), never the LAN lobby, whose rooms alone are this file's; between the
+//     phones of an online match it is CodeRelay.OtherVersion (Cloud.MatchCodes.cs).
 //   - RemoteFighter.STATE_SIZE is the duelnet lane's Core.Rules' RemotePack.STATE_SIZE.
 //   - Time.get_ticks_msec() and get_unix_time_from_system() are the IClock's; `at := -1` (now) stays -1 (now).
 //   - Godot's Arrays and Dictionaries are List<object> and GDict; JSON numbers come as double; an int is a long; a
@@ -54,7 +55,7 @@ namespace WolfArena.Net.Protocol
             if (InSession)
                 return;
             string who = GV.Str(Opponent.Get("name", "PLAYER"));
-            // (numbers_clash = who: no such field on this branch, TODO(relay); only the online lobby reads it)
+            // (numbers_clash = who: no such field, the head; only the online lobby reads it)
             RoomSend(new GDict { ["k"] = "ev", ["e"] = "bye", ["d"] = new List<object>() });
             if (!Outgoing.IsEmpty())
             {

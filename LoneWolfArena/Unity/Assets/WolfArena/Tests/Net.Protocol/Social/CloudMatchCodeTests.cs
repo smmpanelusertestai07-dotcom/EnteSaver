@@ -127,6 +127,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         readonly List<(Cloud c, string id, string name)> taken = new List<(Cloud, string, string)>();
         readonly List<(Cloud c, string kind, string code, string from)> heard = new List<(Cloud, string, string, string)>();
         readonly List<(Cloud c, string room, string name)> left = new List<(Cloud, string, string)>();
+        readonly List<(Cloud c, string kind, string code, string id, string name)> other = new List<(Cloud, string, string, string, string)>();
         string answer = "take";             // the lobby of the phone that hears a challenge's code: "take", "refuse" or ""
 
         [SetUp]
@@ -137,6 +138,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             taken.Clear();
             heard.Clear();
             left.Clear();
+            other.Clear();
             answer = "take";
             CodeRelay.ChallengeTaken += (c, id, name) => taken.Add((c, id, name));
             CodeRelay.CodeHeard += (c, kind, code, from) =>
@@ -150,6 +152,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
                     c.RefuseChallengeCode();        // (no lobby there, or a match loading on it)
             };
             CodeRelay.ChallengeLeft += (c, room, name) => left.Add((c, room, name));
+            CodeRelay.OtherVersion += (c, kind, code, id, name) => other.Add((c, kind, code, id, name));
         }
 
         [TearDown]
@@ -589,6 +592,69 @@ namespace WolfArena.Net.Protocol.Tests.Social
             b.C.OnGroupCode(new GDict { { "kind", "group" }, { "code", "999999" } }, true);
             b.C.InSession = false;
             Assert.That(heard.Count, Is.EqualTo(2));
+        }
+
+        // ---------------------------------------------------------------- another version of the game (numbers_clash)
+
+        /// `old`'s build has the gun numbers before this one's.
+        static void OlderGame(MemRelay.Phone old) =>
+            CodeRelay.NumbersForTest = c => ReferenceEquals(c, old.C) ? Cloud.NumbersV() - 1 : Cloud.NumbersV();
+
+        [Test]
+        public void AChallengesCodeInAnotherVersionIsNotAskedWith_AndBothPhonesHearWhy()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            OlderGame(b);
+            Held(r, a, b);
+            Assert.That(a.C.SendMatchCode("challenge", "123456"), Is.True);
+            r.Until(() => other.Count > 1, 0.016, 100);
+            Assert.That(other, Is.EqualTo(new[] { (b.C, "challenge", "123456", a.Id, "LEADA"), (a.C, "challenge", "", b.Id, "JOINB") }));
+            Assert.That(heard, Is.Empty, "B's lobby does not ask: the match server refuses its numbers");
+            Assert.That(left, Is.Empty, "no OPPONENT LEFT beside it");
+            Assert.That(a.C.Room + b.C.Room + a.C.WaitingForId(), Is.EqualTo(""), "the challenge is over on both");
+            r.Run(Cloud.JOIN_TIMEOUT_MS / 1000.0 + 2.0, 0.05);
+            Assert.That(ChallengePhones.Cans(a, b), Is.EqualTo(0));
+            Assert.That(other.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void AChallengersRoomThatCannotStartInAnotherVersionSaysSo()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            OlderGame(a);
+            Held(r, a, b);
+            a.C.RefuseChallengeRoom();                      // (the match server refused A's numbers: UPDATE NEEDED there)
+            r.Until(() => other.Count > 0, 0.016, 100);
+            Assert.That(other, Is.EqualTo(new[] { (b.C, "challenge", "", a.Id, "LEADA") }));
+            Assert.That(left, Is.Empty);
+            Assert.That(b.C.Room, Is.EqualTo(""));
+        }
+
+        [Test]
+        public void AMemberOfAnotherVersionTellsItsLeader_AndABuildFromBeforeSaysNone()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            GroupOfTwo(r, a, b);
+            OlderGame(b);
+            Assert.That(a.C.SendMatchCode("duel", "654321"), Is.True);
+            r.Until(() => other.Count > 1, 0.016, 100);
+            Assert.That(other, Is.EqualTo(new[] { (b.C, "duel", "654321", a.Id, "LEADA"), (a.C, "", "", b.Id, "JOINB") }));
+            Assert.That(heard, Is.Empty);
+            other.Clear();
+            // the match protocol counts as the numbers do
+            CodeRelay.NumbersForTest = null;
+            GDict Said(long pv) => new GDict { { "k", CodeRelay.GROUP_KIND }, { "kind", "duel" }, { "code", "222222" }, { "wv", Cloud.NumbersV() }, { "pv", pv } };
+            a.C.GroupSend(Said(global::WolfArena.Net.Protocol.Match.MatchProtocol.Proto + 1));
+            r.Until(() => other.Count > 0, 0.016, 100);
+            Assert.That(other[0], Is.EqualTo((b.C, "duel", "222222", a.Id, "LEADA")));
+            r.Run(0.5);
+            Assert.That(other.Count, Is.EqualTo(1), "an answer with this phone's own version is none");
+            a.C.GroupSend(Said(global::WolfArena.Net.Protocol.Match.MatchProtocol.Proto));
+            // a code that says no version (a build from before): asked with, as before
+            a.C.GroupSend(new GDict { { "k", CodeRelay.GROUP_KIND }, { "kind", "duel" }, { "code", "333333" } });
+            r.Until(() => heard.Count > 1, 0.016, 100);
+            Assert.That(heard.ConvertAll(h => h.code), Is.EqualTo(new[] { "222222", "333333" }));
+            Assert.That(other.Count, Is.EqualTo(1));
         }
 
         [Test]

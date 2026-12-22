@@ -88,6 +88,10 @@ namespace WolfArena.UI
         /// The rules the owner's "new" sent (the room's on the match server; {} none).
         public GDict Rules => rules;
 
+        /// The last player of this room that plays another version ("" none: OtherVersion).
+        public string OtherVersionName { get; private set; } = "";
+        string[] others = Array.Empty<string>();
+
         /// The owner's room has its code (sent to its players by LobbyOnline.Codes.cs).
         public event Action<RoomTicket> CodeReady;
         /// A seat came: the lobby loads the match.
@@ -134,10 +138,26 @@ namespace WolfArena.UI
             err = "";
             rules = new GDict();
             Present = Blue = Orange = 0;
+            others = Array.Empty<string>();
+            OtherVersionName = "";
             Waited = 0;
             Starting = false;
             Running = true;
             seen = null;
+        }
+
+        /// The player `id` (`name`) plays another version of the game (CodeRelay.OtherVersion): it does not come, the owner's
+        /// START waits for one player fewer (cloud.gd _numbers_member: LEFT from the start). True when nobody else is to
+        /// come: no match.
+        public bool OtherVersion(string id, string name)
+        {
+            if (!Running || !Owner || Starting || Array.IndexOf(others, id) >= 0)
+                return false;
+            Array.Resize(ref others, others.Length + 1);
+            others[others.Length - 1] = id;
+            OtherVersionName = name;
+            Expected = Math.Max(1, Expected - 1);
+            return Expected < 2;
         }
 
         /// Given up: out of the room ({leave: true}; an owner's room goes with it).
@@ -529,11 +549,22 @@ namespace WolfArena.UI
         {
             ForgetRoom();
             GroupMatchOver(cloudOf());
+            if (heldRoom.Length != 0 && t.Kind == "challenge" && t.Err == "version")
+            {
+                cloudOf()?.RefuseChallengeRoom();     // (this phone's game is the older one: the other phone hears that, ANOTHER VERSION)
+                heldRoom = "";
+            }
             if (t.Kind == "paid" && Services.TryGet(out ServerApi api))
                 RoomsHooks.EndMatch(api);
             string err = t.Err;
             string title = RoomTitle(t);
             string why = string.Equals(err, "banned", StringComparison.Ordinal) ? Searches.BannedText(t.Search.BanUntil) : RoomWhy(t, err);
+            if (t.OtherVersionName.Length != 0 && NobodyCame(err))
+            {
+                title = ANOTHER_VERSION;                 // (_multi_abort: numbers_clash was the reason)
+                why = OtherVersionText(t.OtherVersionName);
+                duelWith = "";
+            }
             RoomTickets.TellEnded(t.Kind, why);
             ISearchLobby l = lobby;
             if (l == null || l.Dialogs == null || l.StartDisabled)

@@ -485,6 +485,64 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void AMemberWithAnotherVersionIsNotWaitedFor()
+        {
+            // (cloud.gd _numbers_member: LEFT from the start)
+            cloud = NewCloud();
+            Group(cloud, "a", 2, 0, 0, 1);
+            Assert.That(online.Start(lobby, "team_search", 2), Is.EqualTo(""), "2 VS 1");
+            RoomAnswer("222222", true, 0);
+            online.Process(0.0);
+            Assert.That(online.OtherVersion(new Cloud(null, null, null, null, null, null), "", "", "b", "PLAYER B"), Is.EqualTo(""), "another Cloud's");
+            Assert.That(online.OtherVersion(cloud, "", "", "b", "PLAYER B"), Is.EqualTo(""), "the third player may still come");
+            Assert.That(online.OtherVersion(cloud, "", "", "b", "PLAYER B"), Is.EqualTo(""), "(the code went again: said again)");
+            Assert.That(online.Room.Expected, Is.EqualTo(2));
+            Run(1, "222222", 0, 1);
+            online.Process(0.0);
+            Assert.That(StartAsked(), Is.True, "with those who play this version");
+            desk.Seat(2);
+            Assert.That(lobby.Loads, Is.EqualTo(new[] { true }));
+            Assert.That(lobby.Dialogs.Modal, Is.Null);
+        }
+
+        const string ANOTHER = "PLAYER B plays another version of the game: the match did not start. Both players need the latest update.";
+
+        [Test]
+        public void WithNobodyToPlayAgainstTheEndSaysAnotherVersion()
+        {
+            // (numbers_clash with nobody left: lobby_friends.gd _other_version; here the third is on the leader's own side)
+            cloud = NewCloud();
+            Group(cloud, "a", 2, 0, 1, 0);
+            Assert.That(online.Start(lobby, "team_search", 2), Is.EqualTo(""));
+            RoomAnswer("333333", true, 0);
+            online.Process(0.0);
+            Assert.That(online.OtherVersion(cloud, "", "", "b", "PLAYER B"), Is.EqualTo(""));
+            Run((int)(RoomTicket.JOIN_S / 0.5) + 1, "333333", 0, 0);
+            Assert.That(lobby.Texts(), Does.Contain("ANOTHER VERSION"));
+            Assert.That(Notice(), Is.EqualTo(ANOTHER));
+        }
+
+        [Test]
+        public void ADuelWithAnotherVersionEndsAtOnceAndEachPhoneSaysItOnce()
+        {
+            cloud = NewCloud();
+            Group(cloud, "a", 1, 0, 0);
+            Assert.That(online.Start(lobby, "duel", 1), Is.EqualTo(""));
+            RoomAnswer("444444", true, 0);
+            online.Process(0.0);
+            Assert.That(online.OtherVersion(cloud, "", "", "b", "PLAYER B"), Is.EqualTo(ANOTHER));
+            Assert.That(online.RoomBusy() || online.DuelWaiting(), Is.False);
+            Assert.That(ended, Is.EqualTo(new[] { "duel | " + ANOTHER }));
+            Assert.That(lobby.Texts(), Does.Contain("ANOTHER VERSION").And.Not.Contain(LobbyOnline.DUEL_TITLE));
+
+            // The member's own phone: once a code.
+            lobby.Dialogs.CloseModal();
+            Assert.That(online.OtherVersion(cloud, "duel", "555555", "a", "PLAYER A"), Is.EqualTo(ANOTHER.Replace("PLAYER B", "PLAYER A")));
+            Assert.That(lobby.Texts(), Does.Contain("ANOTHER VERSION"));
+            Assert.That(online.OtherVersion(cloud, "duel", "555555", "a", "PLAYER A"), Is.EqualTo(""));
+        }
+
+        [Test]
         public void ADuoGroupOfTwoSearchesWithItsAccountsAndTheTabCountsIt()
         {
             cloud = NewCloud();

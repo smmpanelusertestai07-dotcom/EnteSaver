@@ -672,6 +672,8 @@ namespace WolfArena.Net.Protocol
                 case CodeRelay.GROUP_KIND:      // (sp-start: the leader's match server room code, Cloud.MatchCodes.cs)
                     if (f == leader && leader != MyId)
                         OnGroupCode(d, proven);
+                    else if (leader == MyId)
+                        OnGroupOther(f, d);
                     break;
                 case "gslot":
                     if (leader == MyId && InRoom())
