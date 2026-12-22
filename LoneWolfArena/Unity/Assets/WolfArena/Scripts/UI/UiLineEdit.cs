@@ -7,6 +7,23 @@ using WolfArena.Core;
 namespace WolfArena.UI
 {
     /// <summary>
+    /// The phone's keyboard as the field that opened it knows it: UI Toolkit's TouchScreenKeyboard, which a field opens when
+    /// it gets the focus and whose text it takes over ten times a second. The Editor has none: tests give a stand-in
+    /// (UiLineEdit.FakeKeys).
+    /// </summary>
+    public interface IPhoneKeys
+    {
+        /// <summary>The text the keyboard holds, which is what the player types into.</summary>
+        string Text { get; set; }
+
+        /// <summary>How many characters it takes (0: any number).</summary>
+        int Limit { set; }
+
+        /// <summary>DisplayServer.virtual_keyboard_hide().</summary>
+        void Close();
+    }
+
+    /// <summary>
     /// Godot's LineEdit as login.gd builds it (the profile step's name field), on UI Toolkit's TextField: one line
     /// of text the player types, edited in place (the phone's keyboard without Unity's extra input line above it:
     /// hideMobileInput), with Godot's theme items over Godot 4.7.2's default theme for LineEdit
@@ -70,6 +87,7 @@ namespace WolfArena.UI
         readonly Dictionary<string, StyleBox> styles = new Dictionary<string, StyleBox>(StringComparer.Ordinal);
         readonly Dictionary<string, Color> colors = new Dictionary<string, Color>(StringComparer.Ordinal);
         readonly VisualElement input;
+        UnityKeys unityKeys;
         bool focused, selectAll;
 
         /// <summary>Godot's text_changed(new_text): the player changed the text (typing, pasting, deleting).</summary>
@@ -116,6 +134,8 @@ namespace WolfArena.UI
             RegisterCallback<FocusInEvent>(_ =>
             {
                 focused = true;
+                var keys = Keys;                          // (the text inside has opened it with this event)
+                if (keys != null) keys.Limit = MaxLength;
                 if (selectAll) SelectAll();
                 Refresh();
             });
@@ -124,6 +144,7 @@ namespace WolfArena.UI
                 focused = false;
                 Refresh();
             });
+            RegisterCallback<DetachFromPanelEvent>(_ => LeavePage());
             RegisterCallback<ChangeEvent<string>>(e =>
             {
                 if (e.target != this) return;
@@ -138,17 +159,75 @@ namespace WolfArena.UI
             Refresh();
         }
 
-        /// <summary>LineEdit.text: set by code it emits no text_changed (as Godot's), cut to max_length.</summary>
+        /// <summary>The field goes off its page while it is typed in (its popup's OK, or X). A Control of Godot's gives the
+        /// focus back as it leaves the tree, and a LineEdit closes the phone's keyboard with it; UI Toolkit forgets such a
+        /// field without a word to it, and the keyboard would stay over the next page.</summary>
+        void LeavePage()
+        {
+            if (!focused) return;
+            var keys = Keys;
+            focused = false;
+            keys?.Close();
+            Refresh();
+        }
+
+        /// <summary>LineEdit.text: set by code it emits no text_changed (as Godot's), cut to max_length. The phone's
+        /// keyboard gets it as well: it holds a text of its own, and the field would take that one back at once (a chat's
+        /// line would be there again after SEND, a letter in a field of digits).</summary>
         public string Text
         {
             get => value ?? "";
             set
             {
-                string t = value ?? "";
-                if (maxLength > 0 && GStr.Length(t) > maxLength)
-                    t = GStr.Left(t, maxLength);
+                string t = Cut(value ?? "");
                 SetValueWithoutNotify(t);
+                var keys = Keys;
+                if (keys != null && !string.Equals(keys.Text, t, StringComparison.Ordinal))
+                    keys.Text = t;
                 Refresh();
+            }
+        }
+
+        string Cut(string t) => maxLength > 0 && GStr.Length(t) > maxLength ? GStr.Left(t, maxLength) : t;
+
+        /// <summary>The phone's keyboard this field has open; null when it has none (a desktop, no focus).</summary>
+        public IPhoneKeys Keys
+        {
+            get
+            {
+                if (FakeKeys != null) return focused ? FakeKeys : null;
+                var keyboard = touchScreenKeyboard;
+                if (keyboard == null) return null;
+                unityKeys ??= new UnityKeys();
+                unityKeys.Keyboard = keyboard;
+                return unityKeys;
+            }
+        }
+
+        /// <summary>Tests: a stand-in for the phone's keyboard, open while the field has the focus.</summary>
+        public IPhoneKeys FakeKeys { get; set; }
+
+        sealed class UnityKeys : IPhoneKeys
+        {
+            public TouchScreenKeyboard Keyboard;
+
+            public string Text
+            {
+                get => Keyboard.text;
+                set => Keyboard.text = value;
+            }
+
+            public int Limit
+            {
+                set
+                {
+                    if (Keyboard.characterLimit != value) Keyboard.characterLimit = value;
+                }
+            }
+
+            public void Close()
+            {
+                if (Keyboard.active) Keyboard.active = false;
             }
         }
 

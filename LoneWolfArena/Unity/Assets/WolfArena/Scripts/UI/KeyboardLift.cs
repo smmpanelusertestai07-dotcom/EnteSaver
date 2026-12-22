@@ -25,7 +25,8 @@ namespace WolfArena.UI
     /// press on OK, SEND or the bar leaves the field its focus as in Godot (they are FOCUS_NONE: UiFocus); its
     /// _process is the app's Pump, which runs the autoloads every frame, paused or not (process_mode ALWAYS), and
     /// runs this one only while it processes (set_process); the keyboard's height is IPlatform.VirtualKeyboardHeight
-    /// (screen pixels: Unity's TouchScreenKeyboard area) and the window's height the screen's (Screen.height); the
+    /// (screen pixels, asked of Android ASKS_PER_S times a second: Godot has it at hand every frame, here each ask costs
+    /// calls into Java) and the window's height the screen's (Screen.height); the
     /// mirror is drawn on the hud lane's Canvas2D (KbText's draw signal), the clock Time.get_ticks_msec (UiTime).
     /// The game's fields are UiLineEdits: Godot's TextEdit (a field of several lines) has no port, as no screen of the
     /// game has one (keyboard_lift.gd's TextEdit branches are left out).</para>
@@ -33,6 +34,8 @@ namespace WolfArena.UI
     public sealed class KeyboardLift : VisualElement
     {
         public const float BAR_H = 76f;
+        /// <summary>How often the keyboard's height is asked of the phone while a field is typed in.</summary>
+        public const int ASKS_PER_S = 5;
         public const int LAYER = 120;          // over the lobby, its popups and toasts, the HUD; under nothing
         /// <summary>The autoload's name (Godot's node Keyboard, a child of the tree's root; here the layer's and its
         /// GameObject's).</summary>
@@ -75,6 +78,8 @@ namespace WolfArena.UI
 
         readonly EventCallback<FocusInEvent> onFocusIn;
         VisualElement focusRoot;               // the panel's root, where the focus is watched
+        double askIn;                          // seconds until the keyboard's height is asked again
+        int height;                            // what it was at the last ask
         // what the mirror shows, kept until the field's text, its secret or its caret changes: a frame of typing
         // builds no string (the caret blinks: the bar is drawn again every frame)
         string shownOf, shown, beforeOf, before;
@@ -182,6 +187,20 @@ namespace WolfArena.UI
             return Services.TryGet<IPlatform>(out var platform) ? platform.VirtualKeyboardHeight : 0;
         }
 
+        /// <summary>keyboard_height() for a frame: the last answer while it is no older than an ask's time.</summary>
+        int HeightNow(double delta)
+        {
+            if (FakeHeight >= 0)
+                return FakeHeight;
+            askIn -= delta;
+            if (askIn <= 0.0)
+            {
+                askIn = 1.0 / ASKS_PER_S;
+                height = KeyboardHeight();
+            }
+            return height;
+        }
+
         /// <summary>types_text: whether a control is one this bar serves: an editable LineEdit, not marked off.</summary>
         public static bool TypesText(VisualElement c)
         {
@@ -224,6 +243,8 @@ namespace WolfArena.UI
             {
                 Field = c;
                 Seen = false;
+                askIn = 0.0;                   // asked in the next frame
+                height = 0;
                 Ok.text = ActionFor(c);
                 SetProcess(true);
             }
@@ -242,7 +263,7 @@ namespace WolfArena.UI
                 Drop();
                 return;
             }
-            int kb = KeyboardHeight();
+            int kb = HeightNow(delta);
             if (kb > 0)
             {
                 Seen = true;
@@ -294,10 +315,9 @@ namespace WolfArena.UI
                 le.EmitTextSubmitted();
             if (f.panel != null && HasFocus(f) && !(UiLayout.GetMeta(f, "kb_keep", false) is bool keep && keep))
             {
-                var keys = (f as UiLineEdit)?.touchScreenKeyboard;
+                var keys = (f as UiLineEdit)?.Keys;
                 ReleaseFocus(f);
-                if (keys != null && keys.active)
-                    keys.active = false;
+                keys?.Close();
                 Drop();
             }
         }

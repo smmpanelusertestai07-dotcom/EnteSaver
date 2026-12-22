@@ -317,15 +317,47 @@ namespace WolfArena.App.Tests
 
         // ---------------------------------------------------------------- the screen
 
+        static int KeyboardOf(FakeOs os) => new Platform(os, null).VirtualKeyboardHeight;
+
+        /// Android 11 and up: the keyboard's own insets of the window.
         [Test]
         public void KeyboardHeightInScreenPixels()
         {
-            Assert.That(new Platform(new FakeOs { Keyboard = 812.4f }, null).VirtualKeyboardHeight, Is.EqualTo(812));
-            Assert.That(new Platform(new FakeOs { Keyboard = 0f }, null).VirtualKeyboardHeight, Is.Zero);
-            Assert.That(new Platform(new FakeOs { Keyboard = -3f }, null).VirtualKeyboardHeight, Is.Zero);
-            Assert.That(new Platform(new FakeOs { Keyboard = float.NaN }, null).VirtualKeyboardHeight, Is.Zero);
-            Assert.That(new Platform(new FakeOs { Facts = LinuxEditor(), Keyboard = 500f }, null).VirtualKeyboardHeight, Is.Zero,
-                "Godot's desktops have no on-screen keyboard");
+            Assert.That(KeyboardOf(new FakeOs { Sdk = 30, Height = 960, WindowPx = 960, InsetPx = 645 }), Is.EqualTo(645), "645 of 960 pixels");
+            Assert.That(KeyboardOf(new FakeOs { Sdk = 36, Height = 1080, WindowPx = 1080, InsetPx = 600, Safe = new Rect(96, 0, 2304, 1080) }),
+                Is.EqualTo(600), "a camera cutout at a short side: the window has the whole height");
+            Assert.That(KeyboardOf(new FakeOs { InsetPx = 0 }), Is.Zero, "closed, or a keyboard that floats");
+            Assert.That(KeyboardOf(new FakeOs { InsetPx = -3 }), Is.Zero);
+            Assert.That(KeyboardOf(new FakeOs { InsetPx = 40 }), Is.EqualTo(40), "a strip of suggestions over a keyboard of keys");
+            Assert.That(KeyboardOf(new FakeOs { InsetPx = 5000 }), Is.EqualTo(1080), "no more than the window");
+            Assert.That(KeyboardOf(new FakeOs { WindowPx = 0, InsetPx = 645 }), Is.Zero, "no window");
+            Assert.That(KeyboardOf(new FakeOs { Throws = true, InsetPx = 645 }), Is.Zero, "a Java call that failed");
+            Assert.That(KeyboardOf(new FakeOs { Facts = LinuxEditor(), InsetPx = 500 }), Is.Zero, "Godot's desktops have no on-screen keyboard");
+        }
+
+        /// Before Android 11 it is the part of the window that is not to be seen, where that is no navigation bar.
+        [TestCase(25)]
+        [TestCase(29)]
+        public void KeyboardHeightBeforeAndroid11(int sdk)
+        {
+            Assert.That(KeyboardOf(new FakeOs { Sdk = sdk, Height = 960, WindowPx = 960, VisiblePx = 315 }), Is.EqualTo(645));
+            Assert.That(KeyboardOf(new FakeOs { Sdk = sdk, Height = 960, WindowPx = 960, VisiblePx = 960 }), Is.Zero, "all of it is to be seen: closed");
+            Assert.That(KeyboardOf(new FakeOs { Sdk = sdk, Height = 720, WindowPx = 720, VisiblePx = 612 }), Is.Zero,
+                "48 dp of 320: a navigation bar that came for a moment");
+            Assert.That(KeyboardOf(new FakeOs { Sdk = sdk, Height = 720, WindowPx = 720, VisiblePx = 480 }), Is.EqualTo(240), "a third: a low keyboard");
+            Assert.That(KeyboardOf(new FakeOs { Sdk = sdk, VisiblePx = 1200 }), Is.Zero);
+            Assert.That(KeyboardOf(new FakeOs { Sdk = sdk, VisiblePx = 0 }), Is.Zero, "no answer");
+            Assert.That(KeyboardOf(new FakeOs { Sdk = sdk, Throws = true, VisiblePx = 300 }), Is.Zero, "a Java call that failed");
+        }
+
+        /// The game's picture in fewer pixels than the window's (Screen.SetResolution): the height is the picture's, which
+        /// KeyboardLift compares with Screen.height.
+        [Test]
+        public void KeyboardHeightInThePicturesPixels()
+        {
+            Assert.That(KeyboardOf(new FakeOs { Height = 720, WindowPx = 1440, InsetPx = 900 }), Is.EqualTo(450));
+            Assert.That(KeyboardOf(new FakeOs { Height = 720, WindowPx = 1080, InsetPx = 1000 }), Is.EqualTo(667), "to the nearest");
+            Assert.That(KeyboardOf(new FakeOs { Sdk = 28, Height = 720, WindowPx = 1440, VisiblePx = 540 }), Is.EqualTo(450));
         }
 
         [Test]
@@ -588,7 +620,9 @@ namespace WolfArena.App.Tests
             public string UniqueIdentifier = "unity-id";
             public string DeviceModelText = "Unity Model";
             public string ClipboardText = "";
-            public float Keyboard;
+            public int WindowPx = 1080;          // the window's height, what its keyboard covers, where its visible part ends
+            public int InsetPx;
+            public int VisiblePx = 1080;
             public Rect Safe = new Rect(0, 0, 2400, 1080);
             public int Width = 2400;
             public int Height = 1080;
@@ -682,7 +716,22 @@ namespace WolfArena.App.Tests
                 set => ClipboardText = value;
             }
 
-            public float KeyboardHeight => Keyboard;
+            public int WindowHeight() { Java(); return WindowPx; }
+
+            public int KeyboardInset()
+            {
+                Java();
+                Assert.That(Sdk, Is.GreaterThanOrEqualTo(30), "WindowInsets.Type is Android 11's");
+                return InsetPx;
+            }
+
+            public int VisibleFrameBottom()
+            {
+                Java();
+                Assert.That(Sdk, Is.LessThan(30), "Android 11 has the keyboard's own word");
+                return VisiblePx;
+            }
+
             public Rect SafeArea => Safe;
             public int ScreenWidth => Width;
             public int ScreenHeight => Height;

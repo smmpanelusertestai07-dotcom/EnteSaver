@@ -1,6 +1,7 @@
 // The data lane's IOsCalls: what Platform asks the system. Unity's API everywhere; on a phone also the Java calls of
-// Godot 4.7.2's Android code, made through JNI the same way (each member names Godot's). The vibrator is called through
-// raw JNI with its method ids found once, so a buzz per shot allocates nothing; the rest is asked rarely.
+// Godot 4.7.2's Android code, made through JNI the same way (each member names Godot's). The vibrator and the window with
+// the phone's keyboard on it are called through raw JNI with their method ids found once, so a buzz per shot and a field
+// that is typed in allocate nothing; the rest is asked rarely.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -104,7 +105,6 @@ namespace WolfArena.App
             set => GUIUtility.systemCopyBuffer = value;
         }
 
-        public float KeyboardHeight => TouchScreenKeyboard.area.height;
         public Rect SafeArea => Screen.safeArea;
         public int ScreenWidth => Screen.width;
         public int ScreenHeight => Screen.height;
@@ -363,6 +363,160 @@ namespace WolfArena.App
             return null;
         }
 
+        // the app's window with the phone's keyboard on it: asked a few times a second while a field is typed in
+        IntPtr window;                                       // the decor view (a global ref), while it is on the screen
+        IntPtr viewHeight;                                   // method and field ids
+        IntPtr rootInsets;
+        IntPtr insetsOf;
+        IntPtr insetBottom;
+        IntPtr visibleFrame;
+        IntPtr frameBottom;
+        IntPtr frame;                                        // an android.graphics.Rect (a global ref)
+        readonly jvalue[] noArgs = new jvalue[0];
+        readonly jvalue[] imeArgs = new jvalue[1];           // WindowInsets.Type.ime()
+        readonly jvalue[] frameArgs = new jvalue[1];
+
+        public int WindowHeight()
+        {
+            if (!HasWindow())
+                return 0;
+            int height = AndroidJNI.CallIntMethod(window, viewHeight, noArgs);
+            if (!Cleared() && height > 0)
+                return height;
+            ForgetWindow();                                  // looked for again at the next ask
+            return 0;
+        }
+
+        public int KeyboardInset()
+        {
+            if (!HasWindow())
+                return 0;
+            IntPtr insets = AndroidJNI.CallObjectMethod(window, rootInsets, noArgs);
+            if (Cleared() || insets == IntPtr.Zero)
+            {
+                ForgetWindow();                              // a view that is off the screen has none
+                return 0;
+            }
+            IntPtr keyboard = AndroidJNI.CallObjectMethod(insets, insetsOf, imeArgs);
+            bool ok = !Cleared() && keyboard != IntPtr.Zero;
+            AndroidJNI.DeleteLocalRef(insets);
+            if (!ok)
+                return 0;
+            int bottom = AndroidJNI.GetIntField(keyboard, insetBottom);
+            AndroidJNI.DeleteLocalRef(keyboard);
+            return bottom;
+        }
+
+        public int VisibleFrameBottom()
+        {
+            if (!HasWindow())
+                return 0;
+            AndroidJNI.CallVoidMethod(window, visibleFrame, frameArgs);
+            return Cleared() ? 0 : AndroidJNI.GetIntField(frame, frameBottom);
+        }
+
+        /// The activity's decor view and the ids of what is asked of it, found at the first ask (and again when the
+        /// activity got another window).
+        bool HasWindow()
+        {
+            if (window != IntPtr.Zero)
+                return true;
+            AndroidJavaObject activity = AndroidApplication.currentActivity;    // Unity's own: never disposed here
+            using (AndroidJavaObject w = activity?.Call<AndroidJavaObject>("getWindow"))
+            using (AndroidJavaObject decor = w?.Call<AndroidJavaObject>("getDecorView"))
+            {
+                if (decor == null || !(viewHeight != IntPtr.Zero || FindWindowCalls()))
+                    return false;
+                window = AndroidJNI.NewGlobalRef(decor.GetRawObject());
+                return window != IntPtr.Zero;
+            }
+        }
+
+        void ForgetWindow()
+        {
+            if (window != IntPtr.Zero)
+                AndroidJNI.DeleteGlobalRef(window);
+            window = IntPtr.Zero;
+        }
+
+        bool FindWindowCalls()
+        {
+            IntPtr view = AndroidJNI.FindClass("android/view/View");
+            if (Cleared() || view == IntPtr.Zero)
+                return false;
+            IntPtr height = AndroidJNI.GetMethodID(view, "getHeight", "()I");
+            bool ok = !Cleared() && height != IntPtr.Zero && (SdkInt() >= Platform.API_R ? FindInsets(view) : FindFrame(view));
+            AndroidJNI.DeleteLocalRef(view);
+            if (ok)
+                viewHeight = height;
+            return ok;
+        }
+
+        bool FindInsets(IntPtr view)
+        {
+            rootInsets = AndroidJNI.GetMethodID(view, "getRootWindowInsets", "()Landroid/view/WindowInsets;");
+            if (Cleared() || rootInsets == IntPtr.Zero)
+                return false;
+            IntPtr all = AndroidJNI.FindClass("android/view/WindowInsets");
+            bool ok = !Cleared() && all != IntPtr.Zero;
+            IntPtr one = ok ? AndroidJNI.FindClass("android/graphics/Insets") : IntPtr.Zero;
+            ok = ok && !Cleared() && one != IntPtr.Zero;
+            IntPtr types = ok ? AndroidJNI.FindClass("android/view/WindowInsets$Type") : IntPtr.Zero;
+            ok = ok && !Cleared() && types != IntPtr.Zero;
+            if (ok)
+            {
+                insetsOf = AndroidJNI.GetMethodID(all, "getInsets", "(I)Landroid/graphics/Insets;");
+                ok = !Cleared() && insetsOf != IntPtr.Zero;
+            }
+            if (ok)
+            {
+                insetBottom = AndroidJNI.GetFieldID(one, "bottom", "I");
+                ok = !Cleared() && insetBottom != IntPtr.Zero;
+            }
+            if (ok)
+            {
+                IntPtr ime = AndroidJNI.GetStaticMethodID(types, "ime", "()I");
+                ok = !Cleared() && ime != IntPtr.Zero;
+                if (ok)
+                {
+                    imeArgs[0].i = AndroidJNI.CallStaticIntMethod(types, ime, noArgs);
+                    ok = !Cleared();
+                }
+            }
+            if (types != IntPtr.Zero)
+                AndroidJNI.DeleteLocalRef(types);
+            if (one != IntPtr.Zero)
+                AndroidJNI.DeleteLocalRef(one);
+            if (all != IntPtr.Zero)
+                AndroidJNI.DeleteLocalRef(all);
+            return ok;
+        }
+
+        bool FindFrame(IntPtr view)
+        {
+            visibleFrame = AndroidJNI.GetMethodID(view, "getWindowVisibleDisplayFrame", "(Landroid/graphics/Rect;)V");
+            if (Cleared() || visibleFrame == IntPtr.Zero)
+                return false;
+            IntPtr rect = AndroidJNI.FindClass("android/graphics/Rect");
+            if (Cleared() || rect == IntPtr.Zero)
+                return false;
+            frameBottom = AndroidJNI.GetFieldID(rect, "bottom", "I");
+            bool ok = !Cleared() && frameBottom != IntPtr.Zero;
+            IntPtr make = ok ? AndroidJNI.GetMethodID(rect, "<init>", "()V") : IntPtr.Zero;
+            ok = ok && !Cleared() && make != IntPtr.Zero;
+            IntPtr local = ok ? AndroidJNI.NewObject(rect, make, noArgs) : IntPtr.Zero;
+            ok = ok && !Cleared() && local != IntPtr.Zero;
+            if (ok)
+            {
+                frame = AndroidJNI.NewGlobalRef(local);
+                frameArgs[0].l = frame;
+            }
+            if (local != IntPtr.Zero)
+                AndroidJNI.DeleteLocalRef(local);
+            AndroidJNI.DeleteLocalRef(rect);
+            return ok;
+        }
+
         /// A Java exception left by a raw JNI call: cleared, and true.
         static bool Cleared()
         {
@@ -405,6 +559,9 @@ namespace WolfArena.App
         public void VibrateLegacy(long ms) => throw NoAndroid();
         public double? DisplayRefreshRate() => throw NoAndroid();
         public double? DisplayTopRate() => throw NoAndroid();
+        public int WindowHeight() => throw NoAndroid();
+        public int KeyboardInset() => throw NoAndroid();
+        public int VisibleFrameBottom() => throw NoAndroid();
 #endif
     }
 }

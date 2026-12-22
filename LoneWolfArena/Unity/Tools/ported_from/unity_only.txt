@@ -579,3 +579,14 @@ NEW IN UNITY, no Godot source (Unity's Input System and UI Toolkit, seen on a ph
   (FingerWatch.OnePressPerFinger, Scripts/UI/UiScroll.cs: every button, list and text field asks for it). A release comes
   with the place of the finger that moved last, so a button and a line of UiKit.OnTap go by where their own finger was
   last seen, as Godot's do (BaseButton's pressing_inside). Tests: Tests/UI/ListTouchTests.Elsewhere.cs.
+DIFFERENT FROM GODOT (keyboard_lift.gd keyboard_height: DisplayServer.virtual_keyboard_get_height): who is asked, and how often
+  Godot's Android code is told the keyboard's height with every change of the window's insets and has it at hand in every
+  frame. Unity's TouchScreenKeyboard.area is 0, 0, 0, 0 on Android, whatever the activity, so OsCalls asks Android itself:
+  the window's insets of the keyboard (WindowInsets.Type.ime, from Android 11), below that the visible part of the window
+  (getWindowVisibleDisplayFrame). Each ask costs calls into Java, so it is made KeyboardLift.ASKS_PER_S times a second and
+  only while a field has the focus. A keyboard that floats covers nothing: 0, no bar. Before Android 11 what hides less than
+  Platform.KEYBOARD_LEAST of the window from below is no keyboard (a navigation bar).
+  The phone's keyboard keeps a text of its own (UiLineEdit.IPhoneKeys): what the game writes into a field (a chat's line
+  that is gone after SEND, a code's digits) goes to it as well, it gets the field's max_length, and it closes when the
+  field leaves its page, as Godot's does (LineEdit's focus exit). Tests: Tests/App/PlatformTests.cs (KeyboardHeight...),
+  Tests/UI/KeyboardLiftPhoneTests.cs.
