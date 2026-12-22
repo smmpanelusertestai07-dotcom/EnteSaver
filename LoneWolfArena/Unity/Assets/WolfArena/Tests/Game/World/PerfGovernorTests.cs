@@ -321,7 +321,7 @@ namespace WolfArena.Game.Tests.World
             g.ResetLevel(1.0);
             double hz = g.RefreshRate(0.0);
             string screen = ", target 16.7 ms, screen " + PerfGovernor.ScreenText(60.0, Screen.currentResolution.refreshRateRatio.value);
-            LogAssert.Expect(LogType.Log, "WolfArena: AUTO graphics picked LOW (measured at HIGH): median frame 33.3 ms, busy 12.0 ms"
+            LogAssert.Expect(LogType.Log, "WolfArena: AUTO graphics picked LOW (measured at HIGH): median frame 33.3 ms, busy 26.0 ms"
                 + screen);
             LogAssert.Expect(LogType.Log, "WolfArena: AUTO graphics picked LOW (measured at LOW): median frame 16.7 ms, busy unknown"
                 + screen);
@@ -330,7 +330,7 @@ namespace WolfArena.Game.Tests.World
             {
                 g.Process(1.0 / 30.0, -1, 60, hz);                                  // (sets the target; starts the window)
                 for (int i = 0; auto.AutoGraphicsFirstPass() && i < 2000; i++)
-                    g.ProbeFrame(1.0 / 30.0, 12.0, 11.0);
+                    g.ProbeFrame(1.0 / 30.0, 26.0, 11.0);
                 Assert.That(lines, Has.Count.EqualTo(1), "the first pick");
                 for (int i = 0; auto.AutoGraphicsPending && i < 2000; i++)
                     g.ProbeFrame(1.0 / 60.0, 5.0, 0.0);

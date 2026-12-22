@@ -11,13 +11,17 @@
 //    gives), asked every REFRESH_EVERY s, not every frame (a call into Java); Unity's own reading only where there is no
 //    phone to ask: with Android's frame pacing on, that one can be half the screen's (ScreenRate);
 //  - each pick of AUTO is one line in the log (PickLine): on a phone nothing else says which level is on, and why;
+//  - frames held back from outside the game (HeldFromOutside: a battery saver, a 30 Hz screen mode, a heat limit) take
+//    nothing off the picture: Godot's governor looks at the frame time alone, so on a phone held at 30 whose CPU and GPU
+//    were busy for 12 of the 33 ms AUTO fell to LOW and the 3D resolution went down and up again for nothing, a slow frame
+//    each time. A phone that really is too slow steps down as in Godot (Tools/ported_from/world.txt has the rule);
 //  - Game.autotest, Game.auto_graphics_pending, Game.settings.graphics, auto_graphics_first_pass() and
 //    finish_auto_graphics() are AutoGraphics' (game.gd's AUTO graphics block), the service AppRoot registers;
 //  - reset() is ResetLevel (Reset is a message name of Unity's own) and _process's body after the clock is Process.
 // GDScript floats are doubles: so is every number here but what Godot keeps in a PackedFloat32Array (the probe's
 // frame and busy times: floats) and the 3D scale the view gets (a float in both engines).
-// Tests: Tests/Game/World/PerfGovernorTests.cs (run_tests.gd _test_perf_governor) and AutoGraphicsTests.cs
-// (run_tests.gd _test_auto_graphics).
+// Tests: Tests/Game/World/PerfGovernorTests.cs (run_tests.gd _test_perf_governor), AutoGraphicsTests.cs (run_tests.gd
+// _test_auto_graphics) and PerfGovernorHeldTests.cs (the frames held from outside).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -80,6 +84,15 @@ namespace WolfArena.Game.World
         public const int REFINE_MIN = 5;               // frames refine_level() needs to tell anything
         public const int AUTO_MAX = SaveTables.AUTO_MAX;   // AUTO picks LOW..HIGH, never EXTREME (2; the settings' table)
         public const double REFRESH_EVERY = 2.0;       // s between two questions for the screen's refresh rate (Unity's own)
+        // HeldFromOutside (Unity's own), a beat being the target or the screen's tick:
+        public const double HELD_WHOLE = 0.1;          // the frames take a whole number of beats, this share of one off at most
+        public const double HELD_EVEN = 0.25;          // an even frame: this share of a beat off the median at most
+        public const double HELD_BUSY = 0.8;           // the work is clearly inside the target: this share of it at most ...
+        public const double HELD_SPARE_MS = 3.0;       // ... and ms to spare (at 120 FPS a fifth is under 2 ms)
+        public const double HELD_KNOWN_MS = 1.0;       // less than this is no answer: no phone's CPU or GPU makes a frame of 3D so fast
+        public const double HELD_SHARE = 0.9;          // this share of the frames is even, of known work, and works in time
+        public const int HELD_MIN = 10;                // frames it takes to tell
+        const int HELD_FRAMES = 512;                   // a window's room: 3 s at 144 FPS
         /// Arena phases that start a round (Arena.Phase.PREP and FIGHT).
         public static readonly IReadOnlyList<int> ROUND_PHASES = Array.AsReadOnly(new[] { 0, 1 });
 
@@ -116,8 +129,16 @@ namespace WolfArena.Game.World
         double probeT;
         readonly List<float> probeMs = new List<float>(512);
         readonly List<float> probeBusy = new List<float>(512);
+        double tickMs;                   // ms between two refreshes of the screen (0: unknown)
+        readonly float[] heldMs = new float[HELD_FRAMES];      // the frames of the window HeldFromOutside is asked about ...
+        readonly float[] heldBusy = new float[HELD_FRAMES];    // ... and the work of each (0: not known)
+        int heldCount;
+        bool heldSaid;                   // the log has its line for this level
+        ulong timingStart;               // FrameTimingManager's last frame ...
+        int timingAge;                   // ... and for how many frames it has been the last
         IArenaView view;                 // the scene's round phase (none in the lobby)
         static readonly FrameTiming[] Timing = new FrameTiming[1];
+        static readonly float[] Scratch = new float[HELD_FRAMES];
 
         /// The average frame time in s (0: no frame yet); run_tests.gd reads it as _avg.
         public double AverageFrame => avg;
@@ -162,6 +183,8 @@ namespace WolfArena.Game.World
             blockT = 0.0;
             blockLen = BLOCK;
             refreshT = 0.0;
+            heldCount = 0;
+            heldSaid = false;
             StopProbe();
         }
 
@@ -219,14 +242,18 @@ namespace WolfArena.Game.World
             if (Autotest() != "" || frame <= 0.0)
                 return;
             TargetS = 1.0 / TargetFps(maxFps, refresh);
+            tickMs = refresh > 1.0 ? 1000.0 / refresh : 0.0;
+            double cpuMs, gpuMs;
             if (Auto != null && Auto.AutoGraphicsPending)
             {
-                ProbeFrame(frame);
+                MeasureRenderTime(out cpuMs, out gpuMs);
+                ProbeFrame(frame, cpuMs, gpuMs);
                 return;
             }
             StopProbe();
             if (!Dynamic)
                 return;
+            MeasureRenderTime(out cpuMs, out gpuMs);
             if (phase != this.phase)
             {
                 this.phase = phase;
@@ -234,14 +261,15 @@ namespace WolfArena.Game.World
                     roundT = 0.0;
             }
             roundT += frame;
-            double want = Advance(frame, roundT);
+            double want = Advance(frame, roundT, cpuMs, gpuMs);
             if (!IsEqualApprox(GraphicsLevels.Scale3D, want))
                 GraphicsLevels.Scale3D = (float)want;
         }
 
         /// One frame that took `frame` s, `round_t` s into the round: updates the average and the timers
-        /// and returns the 3D scale wanted now (also kept in `scale`).
-        public double Advance(double frame, double roundT)
+        /// and returns the 3D scale wanted now (also kept in `scale`). The CPU's and the GPU's part of it in ms (0: not
+        /// known) are Unity's own: slow frames that are held from outside the game (HeldFromOutside) are no step down.
+        public double Advance(double frame, double roundT, double cpuMs = 0.0, double gpuMs = 0.0)
         {
             if (frame <= 0.0 || frame > SKIP)
                 return Scale;
@@ -259,11 +287,17 @@ namespace WolfArena.Game.World
             if (avg > TargetS * SLOW)
             {
                 fastT = 0.0;
+                if (slowT <= 0.0)
+                    heldCount = 0;               // the slow frames in a row, up to the step down
                 slowT += f;
+                Remember(frame, cpuMs, gpuMs);
                 if (slowT >= SLOW_HOLD)
                 {
                     slowT = 0.0;
-                    StepDown();
+                    if (HeldFromOutside(heldMs, heldBusy, heldCount, TargetS * 1000.0, tickMs))
+                        StayHeld();
+                    else
+                        StepDown();
                 }
             }
             else if (avg <= TargetS * FAST)
@@ -313,6 +347,115 @@ namespace WolfArena.Game.World
             settleT = SETTLE;
         }
 
+        // ---------------------------------------------------------------- held from outside (Unity's own)
+
+        /// A frame of the window: its length, and what its CPU and GPU were busy, the longer of the two (0 unless both are
+        /// known: HELD_KNOWN_MS).
+        void Remember(double frame, double cpuMs, double gpuMs)
+        {
+            if (heldCount >= HELD_FRAMES)
+                return;
+            heldMs[heldCount] = (float)(frame * 1000.0);
+            heldBusy[heldCount] = cpuMs >= HELD_KNOWN_MS && gpuMs >= HELD_KNOWN_MS ? (float)Math.Max(cpuMs, gpuMs) : 0f;
+            heldCount++;
+        }
+
+        /// The frames are held from outside: their length says nothing about the scale, nor about the last step down. A test
+        /// build's log says it once for a level: "WolfArena: the 3D resolution stays at 100 %: median frame 33.3 ms, busy
+        /// 12.2 ms, target 16.7 ms, held from outside the game".
+        void StayHeld()
+        {
+            stepAvg = 0.0;
+            if (heldSaid)
+                return;
+            heldSaid = true;
+            if (Guard.MarksLogged())
+                Debug.Log("WolfArena: the 3D resolution stays at " + (Scale * 100.0).ToString("0", CultureInfo.InvariantCulture)
+                    + " %: " + FramesText(MedianOf(heldMs, heldCount), MedianOf(heldBusy, heldCount), TargetS * 1000.0) + HELD);
+        }
+
+        /// Whether slow frames are held back from outside the game: a battery saver, a 30 Hz screen mode, a heat limit on the
+        /// screen. Then a smaller or simpler picture makes them no shorter. All of it must hold for the window's `count`
+        /// frames, `frameMs` long each, with the work `busyMs` (the longer of the CPU's and the GPU's; 0: not both known):
+        ///  - the frames are long (their median over target x SLOW) and even: the median is a whole number of targets or of
+        ///    the screen's ticks (`tickMs`; 0: unknown), and nine frames in ten are as long as it, a quarter of that beat
+        ///    more or less. A phone at its limit misses some refreshes and not others.
+        ///  - their work is known for nine in ten and clearly inside the target: its median at most HELD_BUSY of it with
+        ///    HELD_SPARE_MS to spare, and nine in ten inside it. A driver without a GPU timer, a CPU or GPU that needs the
+        ///    time, and a GPU that takes longer because it clocks itself down while it is held (nothing tells it from one
+        ///    that is too weak) step down as in Godot.
+        /// The work is told some frames late (FrameTimingManager), so only the window as a whole counts, never a frame with
+        /// its own.
+        public static bool HeldFromOutside(float[] frameMs, float[] busyMs, int count, double targetMs, double tickMs)
+        {
+            if (count < HELD_MIN || targetMs <= 0.0)
+                return false;
+            double median = MedianOf(frameMs, count);
+            if (median <= targetMs * SLOW || !(Even(frameMs, count, median, targetMs) || Even(frameMs, count, median, tickMs)))
+                return false;
+            int known = 0;
+            for (int i = 0; i < count; i++)
+                if (busyMs[i] > 0f && !float.IsInfinity(busyMs[i]))
+                    Scratch[known++] = busyMs[i];
+            if (known < count * HELD_SHARE)
+                return false;
+            return Smallest(known, known / 2) <= Math.Min(targetMs * HELD_BUSY, targetMs - HELD_SPARE_MS)
+                && Smallest(known, Math.Min((int)(known * HELD_SHARE), known - 1)) <= targetMs;
+        }
+
+        // the median is a whole number of beats, and HELD_SHARE of the frames are as long as it
+        static bool Even(float[] frameMs, int count, double median, double beat)
+        {
+            if (beat <= 0.0)
+                return false;
+            if (Math.Abs(median - Math.Round(median / beat) * beat) > beat * HELD_WHOLE)
+                return false;
+            int even = 0;
+            for (int i = 0; i < count; i++)
+                if (Math.Abs(frameMs[i] - median) <= beat * HELD_EVEN)
+                    even++;
+            return even >= count * HELD_SHARE;
+        }
+
+        static double MedianOf(float[] values, int count)
+        {
+            if (count == 0)
+                return 0.0;
+            Array.Copy(values, Scratch, count);
+            return Smallest(count, count / 2);
+        }
+
+        // the k-th smallest (0: the smallest) of Scratch's first `count` numbers, which it moves about: a quickselect, as a
+        // match asks this every two seconds and Array.Sort of a part of an array leaves garbage
+        static float Smallest(int count, int k)
+        {
+            int lo = 0, hi = count - 1;
+            while (lo < hi)
+            {
+                float pivot = Scratch[(lo + hi) / 2];
+                int i = lo, j = hi;
+                while (i <= j)
+                {
+                    while (Scratch[i] < pivot)
+                        i++;
+                    while (Scratch[j] > pivot)
+                        j--;
+                    if (i > j)
+                        break;
+                    float kept = Scratch[i];
+                    Scratch[i++] = Scratch[j];
+                    Scratch[j--] = kept;
+                }
+                if (k > j && k < i)
+                    break;                   // (between the two parts: equal to the pivot)
+                if (k <= j)
+                    hi = j;
+                else
+                    lo = i;
+            }
+            return Scratch[k];
+        }
+
         /// `phase in ROUND_PHASES`.
         static bool IsRoundPhase(int phase)
         {
@@ -332,13 +475,6 @@ namespace WolfArena.Game.World
 
         // ---------------------------------------------------------------- AUTO graphics
 
-        /// A frame while AUTO measures, with what this frame's CPU and GPU were busy (MeasureRenderTime).
-        void ProbeFrame(double frame)
-        {
-            MeasureRenderTime(out double cpuMs, out double gpuMs);
-            ProbeFrame(frame, cpuMs, gpuMs);
-        }
-
         /// A frame while AUTO measures: the settle (shaders, the scene's first frames), then the frame
         /// times (a long one counts as 1 s at most) and the time the CPU or the GPU was busy per frame (the
         /// driver reports the GPU's where it can; 0 where it cannot).
@@ -352,6 +488,7 @@ namespace WolfArena.Game.World
                 probeT = 0.0;
                 probeMs.Clear();
                 probeBusy.Clear();
+                heldCount = 0;
                 return;
             }
             if (probeWait > 0.0 || probeSkip > 0)
@@ -363,15 +500,17 @@ namespace WolfArena.Game.World
             probeT += frame;
             probeMs.Add((float)(Math.Min(frame, 1.0) * 1000.0));
             probeBusy.Add((float)(gpuMs > 0.0 ? Math.Max(cpuMs, gpuMs) : 0.0));
+            Remember(frame, cpuMs, gpuMs);
             if ((probeT < PROBE_TIME || probeMs.Count < PROBE_MIN) && probeT < PROBE_TIME * 3.0)
                 return;
             double busyMs = Median(probeBusy);
             int was = Auto != null ? Auto.Graphics : 1;
-            int level = RefineLevel(was, probeMs, busyMs, TargetS * 1000.0, Auto == null || Auto.AutoGraphicsFirstPass());
+            bool held = HeldFromOutside(heldMs, heldBusy, heldCount, TargetS * 1000.0, tickMs);
+            int level = RefineLevel(was, probeMs, busyMs, TargetS * 1000.0, Auto == null || Auto.AutoGraphicsFirstPass(), held);
             StopProbe();
             if (Auto == null)
                 return;
-            Debug.Log(PickLine(was, level, Median(probeMs), busyMs, TargetS * 1000.0, phoneHz, unityHz));
+            Debug.Log(PickLine(was, level, Median(probeMs), busyMs, TargetS * 1000.0, phoneHz, unityHz, held));
             Auto.FinishAutoGraphics(level);
         }
 
@@ -388,14 +527,19 @@ namespace WolfArena.Game.World
 
         /// The log's line for AUTO's answer, everything RefineLevel went by but the slow tenth of the frames: "WolfArena:
         /// AUTO graphics picked MEDIUM (measured at HIGH): median frame 33.3 ms, busy 12.1 ms, target 16.7 ms, screen
-        /// 60.00 Hz (Android), 30.00 Hz (Unity)" (busy "unknown" where the driver does not tell).
+        /// 60.00 Hz (Android), 30.00 Hz (Unity)" (busy "unknown" where the driver does not tell), and that the frames are
+        /// held from outside the game, which takes no level down (HeldFromOutside).
         public static string PickLine(int measuredAt, int picked, double frameMs, double busyMs, double targetMs, double phoneHz,
-            double unityHz)
+            double unityHz, bool held = false)
         {
             return "WolfArena: AUTO graphics picked " + LevelName(picked) + " (measured at " + LevelName(measuredAt)
-                + "): median frame " + Ms(frameMs) + ", busy " + (busyMs > 0.0 ? Ms(busyMs) : "unknown") + ", target "
-                + Ms(targetMs) + ", screen " + ScreenText(phoneHz, unityHz);
+                + "): " + FramesText(frameMs, busyMs, targetMs) + ", screen " + ScreenText(phoneHz, unityHz) + (held ? HELD : "");
         }
+
+        const string HELD = ", held from outside the game";
+
+        static string FramesText(double frameMs, double busyMs, double targetMs) =>
+            "median frame " + Ms(frameMs) + ", busy " + (busyMs > 0.0 ? Ms(busyMs) : "unknown") + ", target " + Ms(targetMs);
 
         static string LevelName(int level) => GameState.GRAPHICS_NAMES[Clampi(level, 0, GameState.GRAPHICS_NAMES.Count - 1)];
 
@@ -418,19 +562,34 @@ namespace WolfArena.Game.World
         /// What this frame's CPU and GPU were busy, in ms, as Godot's _probe_frame adds them up (the render time on the
         /// CPU with the process and physics time; the GPU's): FrameTimingManager's latest frame, the main thread's
         /// work without its wait for the screen, or the render thread's when that is longer (Unity renders on a thread
-        /// of its own), and the GPU's. Both 0 when it has no frame to tell of.
-        static void MeasureRenderTime(out double cpuMs, out double gpuMs)
+        /// of its own), and the GPU's. Both 0 when it has no frame to tell of, and once it has told the same one for
+        /// TIMING_OLD frames (it tells each some frames late, but a timer that stands still tells nothing of these).
+        void MeasureRenderTime(out double cpuMs, out double gpuMs)
         {
-            FrameTimingManager.CaptureFrameTimings();
-            if (FrameTimingManager.GetLatestTimings(1, Timing) == 0)
-            {
-                cpuMs = 0.0;
-                gpuMs = 0.0;
+            cpuMs = 0.0;
+            gpuMs = 0.0;
+            if (!LatestTiming(out FrameTiming t))
                 return;
-            }
-            FrameTiming t = Timing[0];
+            timingAge = t.frameStartTimestamp != 0 && t.frameStartTimestamp == timingStart ? timingAge + 1 : 0;
+            timingStart = t.frameStartTimestamp;
+            if (timingAge >= TIMING_OLD)
+                return;
             cpuMs = Math.Max(t.cpuMainThreadFrameTime - t.cpuMainThreadPresentWaitTime, t.cpuRenderThreadFrameTime);
             gpuMs = t.gpuFrameTime;
+        }
+
+        const int TIMING_OLD = 10;
+
+        /// FrameTimingManager's latest frame; false: it has none. Tests put a phone's in.
+        public delegate bool TimingSource(out FrameTiming timing);
+        public static TimingSource LatestTiming = AskFrameTimingManager;
+
+        static bool AskFrameTimingManager(out FrameTiming timing)
+        {
+            FrameTimingManager.CaptureFrameTimings();
+            bool told = FrameTimingManager.GetLatestTimings(1, Timing) > 0;
+            timing = told ? Timing[0] : default;
+            return told;
         }
 
         /// AUTO's measuring step: the level after a measuring window at `level` (LOW..HIGH). frame_ms holds
@@ -439,10 +598,12 @@ namespace WolfArena.Game.World
         /// one frame in ten over twice the target, is a level down (two when the median is over 1.6 x the
         /// target); when going up is allowed, a window well inside the budget (busy under 45 % of the
         /// target, one frame in ten at most 1.25 x it) is a level up, never past HIGH.
-        public static int RefineLevel(int level, IReadOnlyList<float> frameMs, double busyMs, double targetMs, bool allowUp = true)
+        /// Unity's own: frames `held` from outside the game (HeldFromOutside) are no level down; the level stays.
+        public static int RefineLevel(int level, IReadOnlyList<float> frameMs, double busyMs, double targetMs, bool allowUp = true,
+            bool held = false)
         {
             int lv = Clampi(level, 0, AUTO_MAX);
-            if (frameMs.Count < REFINE_MIN || targetMs <= 0.0)
+            if (frameMs.Count < REFINE_MIN || targetMs <= 0.0 || held)
                 return lv;
             float[] s = Sorted(frameMs);       // (as Godot's PackedFloat32Array.sort())
             double median = s[s.Length / 2];
