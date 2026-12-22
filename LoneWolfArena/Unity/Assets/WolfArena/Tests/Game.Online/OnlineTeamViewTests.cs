@@ -917,6 +917,34 @@ namespace WolfArena.Game.Online.Tests
                 Is.InRange(PlayerCamera.CAM_DIST - 0.2f, OnlineArenaView.DEAD_VIEW_DIST), "behind the own body");
         }
 
+        [Test]
+        public void AOneVsOneWonWhileOutHoldsTheEliminatedViewsTurn()
+        {
+            Solo();
+            ToRoundOnesFight();
+            others.Add(O(1, 6, 9, yaw: 1.0));
+            Show();
+            OnlineCamera eye = AnEye();
+            Transform cam = eye.ViewCamera.transform;
+            eye.Step(0.05f);
+            arena.TellDown(new MatchDown { Victim = 0, By = 1, Weapon = 0, Flags = DownFlags.Out });
+            me = Gone();
+            Show(0.1f);
+            for (int i = 0; i < 4; i++)
+                DrawOut(eye);                       // (0.2 s of the own fall: the view is turning down still)
+            // the other side leaves: arena.gd _conclude, the match is won with the player out
+            arena.TellEnded(new MatchEnded { Winner = 0, Reason = ResultReason.OtherSideLeft, Won = true });
+            Assert.That(arena.VictoryCam, Is.True);
+            Assert.That(arena.Player.Alive, Is.False);
+            Quaternion held = cam.rotation;
+            for (int i = 0; i < 60; i++)
+                DrawOut(eye);
+            Assert.That(Quaternion.Angle(cam.rotation, held), Is.LessThan(0.01f), "player.gd _process, victory_cam: the view stays as it was");
+            Assert.That(Vector3.Distance(cam.position, arena.Player.Position + Vector3.up * 0.6f),
+                Is.EqualTo(Mathf.Sqrt(OnlineArenaView.DEAD_VIEW_DIST * OnlineArenaView.DEAD_VIEW_DIST + PlayerCamera.HIP_PIVOT.sqrMagnitude)).Within(0.01f),
+                "its arm eases on out");
+        }
+
         // ------------------------------------------------------------------ a frame
 
         [Test]

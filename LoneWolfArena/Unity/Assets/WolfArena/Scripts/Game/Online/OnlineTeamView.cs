@@ -31,7 +31,7 @@
 //   (clamped to -25..15 deg) less 6 deg, cut to it at once and followed smoothly: PlayerCamera's own eliminated view
 //   (PlayerCamera.Out), the offline match's too, so a wall behind the fighter pulls it in and it starts where the own view
 //   was. It is drawn on the scene's rig (OnlineCamera's, whose Step leaves the frame to it: OutOfRound), in LateUpdate after
-//   it. A new round's PREP clears it all (reset_for_round).
+//   it; a 1 vs 1 won while out holds its turn (VictoryCam). A new round's PREP clears it all (reset_for_round).
 // THE ROSTER'S MARKS (team_arena_net.gd _on_member_left): a player who LEFT (the room's left flag, new in this ROSTER): in a
 //   team match before the END, "<NAME> LEFT" in the centre (2 s, white, 64) and, its fighter still in the round, out with
 //   the team feed's LEFT line (team_arena.gd _feed "left"; fighter.gd die: no elimination burst for one who left); out every
@@ -337,9 +337,9 @@ namespace WolfArena.Game.Online
             bool cut = watch != null && watch != watchedLast;
             watchedLast = watch;
             if (watch != null)
-                OutRig(cam).Out(watch.Position, watch.EyeHeight, watch.AimYawGodot, watch.AimPitchGodot, true, cut, delta);
+                OutRig(cam).Out(watch.Position, watch.EyeHeight, watch.AimYawGodot, watch.AimPitchGodot, true, cut, !VictoryCam, delta);
             else
-                OutRig(cam).Out(player.Position, 0.0, Session.Wish.Yaw, 0.0, false, false, delta);
+                OutRig(cam).Out(player.Position, 0.0, Session.Wish.Yaw, 0.0, false, false, !VictoryCam, delta);
         }
 
         // the rig `cam` hangs on: the own view's (OnlineCamera), or one of this view's own where the scene has none

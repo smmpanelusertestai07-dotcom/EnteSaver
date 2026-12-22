@@ -85,15 +85,15 @@ namespace WolfArena.Game
         /// <summary>
         /// The eliminated view's frame where no Player stands behind it (an online match, on what the room tells): the own
         /// body at `feet` with its aim's `yaw`, or, `watching`, the fighter watched there, its eyes `eyeHeight` up, its
-        /// aim's `yaw` and `pitch` (Godot radians), in one cut when the frame before watched another (`cut`). It starts
-        /// from the view the last Follow left, and the next Follow ends it.
+        /// aim's `yaw` and `pitch` (Godot radians), in one cut when the frame before watched another (`cut`); its turn holds
+        /// when not `turns` (victory_cam). It starts from the view the last Follow left, and the next Follow ends it.
         /// </summary>
-        public void Out(Vector3 feet, double eyeHeight, double yaw, double pitch, bool watching, bool cut, float delta)
+        public void Out(Vector3 feet, double eyeHeight, double yaw, double pitch, bool watching, bool cut, bool turns, float delta)
         {
             if (!placed)
                 armYaw = yaw;                      // (no view before this one, a match come back to while out: along the aim)
             Scoped = false;                        // (fighter.gd die: the sight is down)
-            OutFrame(feet, watching ? eyeHeight + 0.02 : OUT_CAM_Y, watching, cut, true, yaw, pitch,
+            OutFrame(feet, watching ? eyeHeight + 0.02 : OUT_CAM_Y, watching, cut, turns, yaw, pitch,
                 watching ? CAM_DIST : OUT_DIST, false, delta);
         }
 
