@@ -13,7 +13,8 @@
 #                          on sample aapt2 dumps, the presets' permissions, and tools/apk_backup_rules.py's
 #                          rule files; with the engine's APK template and aapt2 at hand (CI has both) the
 #                          template patched as an export is, read back by aapt2
-#   release                what must stop a release build (tools/build_apk.sh, tools/save_secret.sh): the
+#   release                what must stop a release build (tools/build_apk.sh, tools/save_secret.sh,
+#                          tools/version_codes.txt, tools/qa/check_libs.py for 16 KB pages): the
 #                          real scripts with stand-ins for godot, the key and the Android tools
 #   import                 the project imports (godot --import; once more when a fresh checkout's first
 #                          import fails before the class cache exists)

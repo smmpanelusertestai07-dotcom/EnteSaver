@@ -11,7 +11,9 @@
 # with a new version name (version/name and project.godot's config/version; tests/server_unit.gd
 # and tests/run_tests.gd hold them to each other) before such a build, never after: two different
 # builds with one code cannot be told apart, neither by Android nor by the server's
-# min_version_code, which then cannot keep one of them out.
+# min_version_code, which then cannot keep one of them out. tools/version_codes.txt lists every code
+# given out: this script builds only the next free one, and says which line goes in there before the
+# build leaves the machine.
 #
 # App Bundle: Google Play takes only bundles, and builds the APKs phones get from it. Godot makes
 # one through its Gradle build: this script unpacks the engine's Gradle template into android/
@@ -22,8 +24,9 @@
 # newer, and network access for Gradle's first run. The bundle is signed with the same key as the
 # APK: for Play that key is the UPLOAD key. Which key signs what phones get (Play App Signing) is
 # the owner's choice in the Play Console: a copy of this key (nothing changes), or Google's own
-# (then its SHA-256 goes into LW_EXTRA_SIGNERS, see below). LW_BUNDLETOOL=/path/bundletool.jar
-# (or ~/.cache/lonewolf/bundletool.jar) lets the script check the bundle's manifest too.
+# (then its SHA-256 goes into LW_EXTRA_SIGNERS, see below). The bundle's own manifest, permissions
+# and alignment are read with bundletool: LW_BUNDLETOOL=/path/bundletool.jar, or the one at
+# ~/.cache/lonewolf/bundletool.jar (from its releases on GitHub; Unity's Android support has one too).
 #
 # Signing key: LW_KEYSTORE / LW_KEY_ALIAS / LW_KEY_PASS. When LW_KEYSTORE is not set, the key in
 # ~/.lonewolf/release.keystore is used (password in release.pass next to it, both outside the
@@ -42,8 +45,11 @@
 # secret is recorded there; otherwise a missing secret stops the build.
 # Both go into res://build_keys.gd for the export (compiled into the APK, never a plain file);
 # the file is git-ignored and deleted again when the script ends.
-# Needs: godot 4.7.2 + Android export templates, Android SDK build-tools (apksigner, aapt),
-# and Godot editor settings pointing at the SDK and JDK.
+# Needs: godot 4.7.2 + Android export templates, Android SDK build-tools 35 or newer (apksigner,
+# aapt, zipalign for 16 KB pages), and Godot editor settings pointing at the SDK and JDK. What is
+# missing is said first, before anything is built. On a new machine make a build long before the
+# release day all the same, and give it to nobody: it shows what else is missing, and uses up no
+# version code.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PRESET="${1:-Android}"
@@ -64,6 +70,61 @@ fi
 
 # Every Android preset asks only for the permissions in tools/permissions.txt and allows no backup.
 python3 tools/qa/check_manifest.py presets export_presets.cfg
+
+# The version code is the first free one, the version name a new one (tools/version_codes.txt).
+preset() {  # <key>: its value in this build's preset
+  awk -v want="name=\"$PRESET\"" -v key="$1=" '/^\[preset\.[0-9]+\]$/ {on = 0} $0 == want {on = 1}
+    on && index($0, key) == 1 {v = substr($0, length(key) + 1); gsub(/"/, "", v); print v; exit}' export_presets.cfg
+}
+CODE="$(preset version/code)"
+NAME="$(preset version/name)"
+[[ "$CODE" =~ ^[1-9][0-9]*$ ]] && [ -n "$NAME" ] || { echo "ERROR: no version/code or version/name in preset $PRESET"; exit 1; }
+[ -f tools/version_codes.txt ] || { echo "ERROR: no tools/version_codes.txt: nothing says which version codes were given out"; exit 1; }
+awk -v code="$CODE" -v name="$NAME" '
+  function stop(why) { print "ERROR: " why; bad = 1; exit 1 }
+  /^#/ || !NF {next}
+  !/^[1-9][0-9]* [^ ]+ [0-9]+-[0-9]+-[0-9]+$/ {stop(FILENAME " has a line that is no line of it: " $0)}
+  {if ($1 + 0 > last) last = $1 + 0}
+  $1 == code {same = $2 ", " $3}
+  $2 == name && $1 != code {other = $1 ", " $3}
+  END {
+    if (bad) exit 1
+    new = ": raise both in every preset, and ServerApi.VERSION_CODE (Version rule above)"
+    if (same) stop("version code " code " was given out already (" same ")" new)
+    if (!last) stop(FILENAME " names no version code")
+    if (code < last) stop("version code " code " is below " last ", which was given out already" new)
+    if (code > last + 1) stop(FILENAME " says nothing of the codes from " last + 1 " to " code - 1 ": add a line for each, given out or not")
+    if (other) stop("version name " name " was given out already (code " other ")" new)
+  }' tools/version_codes.txt
+
+# What this machine needs, asked before the key is read and before the import, the tests and the export.
+LACKS=""
+lacks() { LACKS+=$'\n'"  - $*"; }
+for tool in godot java keytool unzip; do command -v "$tool" > /dev/null || lacks "$tool (on PATH)"; done
+SETTINGS="${XDG_CONFIG_HOME:-$HOME/.config}/godot/editor_settings-4.7.tres"
+SDK="$(sed -n 's/^.*android_sdk_path *= *"\(.*\)".*$/\1/p' "$SETTINGS" 2> /dev/null | head -n 1 || true)"
+[ -n "$SDK" ] || lacks "the Android SDK's folder in Godot's editor settings (export/android/android_sdk_path in $SETTINGS)"
+TPL="$(ls -d "${XDG_DATA_HOME:-$HOME/.local/share}"/godot/export_templates/* 2> /dev/null | sort -V | tail -n 1 || true)"
+BUNDLETOOL="${LW_BUNDLETOOL:-$HOME/.cache/lonewolf/bundletool.jar}"
+if [ "$AAB" = 1 ]; then
+  if [ -f "$TPL/android_source.zip" ]; then
+    # (the SDK packages the Gradle template builds with: a missing one fails deep inside Gradle)
+    GRADLE_USES="$(unzip -p "$TPL/android_source.zip" config.gradle)"
+    NEED_BT="$(sed -n "s/.*buildTools *: *'\([^']*\)'.*/\1/p" <<< "$GRADLE_USES" | head -n 1)"
+    NEED_API="$(sed -n "s/.*compileSdk *: *\([0-9]*\).*/\1/p" <<< "$GRADLE_USES" | head -n 1)"
+    [ -d "$SDK/build-tools/$NEED_BT" ] && [ -d "$SDK/platforms/android-$NEED_API" ] \
+      || lacks "Android SDK Build-Tools $NEED_BT and Platform $NEED_API in $SDK (sdkmanager \"build-tools;$NEED_BT\" \"platforms;android-$NEED_API\")"
+  else
+    lacks "Godot's Android export templates (android_source.zip in ${TPL:-export_templates})"
+  fi
+  [ -f "$BUNDLETOOL" ] || lacks "bundletool ($BUNDLETOOL, or LW_BUNDLETOOL=<the jar>): nothing else can read a bundle's manifest"
+else
+  [ -f "$TPL/android_release.apk" ] || lacks "Godot's Android export templates (android_release.apk in ${TPL:-export_templates})"
+  BT="$(ls -d "$SDK"/build-tools/* 2> /dev/null | sort -V | tail -n 1 || true)"
+  WHY="$(tools/apk_config_changes.sh --tools "$BT")" && [ -x "$BT/aapt" ] && [ -x "$BT/aapt2" ] \
+    || lacks "good Android SDK build-tools in $SDK (${WHY:-no aapt or no aapt2 in $BT})"
+fi
+[ -z "$LACKS" ] || { echo "ERROR: this machine cannot make a release build yet. It lacks:$LACKS"; exit 1; }
 
 # (a new key or save secret is only for a brand-new game: updates with one would lock every player out)
 brand_new_game_only() {
@@ -142,24 +203,14 @@ rm -f build_import.log
 godot --headless --path . res://tests/check.tscn
 godot --headless --path . res://tests/run_tests.tscn
 
-SDK="$(grep -m1 android_sdk_path "${XDG_CONFIG_HOME:-$HOME/.config}/godot/editor_settings-4.7.tres" | sed 's/.*= *"\(.*\)"/\1/')"
 if [ "$AAB" = 1 ]; then
   # The engine's Gradle template, fresh for every build (what the editor's "Install Android Build
   # Template" does): unpacked, marked with the engine's version, hidden from the importer.
-  TPL="$(ls -d "${XDG_DATA_HOME:-$HOME/.local/share}"/godot/export_templates/* | sort -V | tail -1)"
-  [ -f "$TPL/android_source.zip" ] || { echo "ERROR: no android_source.zip in the export templates ($TPL)"; exit 1; }
   rm -rf android
   mkdir -p android/build
   unzip -q "$TPL/android_source.zip" -d android/build
   basename "$TPL" > android/.build_version
   touch android/build/.gdignore
-  # The SDK packages this template builds with must be there (a missing one fails deep inside Gradle).
-  NEED_BT="$(sed -n "s/.*buildTools *: *'\([^']*\)'.*/\1/p" android/build/config.gradle | head -1)"
-  NEED_API="$(sed -n "s/.*compileSdk *: *\([0-9]*\).*/\1/p" android/build/config.gradle | head -1)"
-  if [ ! -d "$SDK/build-tools/$NEED_BT" ] || [ ! -d "$SDK/platforms/android-$NEED_API" ]; then
-    echo "ERROR: the App Bundle needs Android SDK Build-Tools $NEED_BT and Platform $NEED_API in $SDK"
-    echo "(sdkmanager \"build-tools;$NEED_BT\" \"platforms;android-$NEED_API\")"; exit 1
-  fi
   # Voice and PLAY WITHOUT INTERNET are optional: without these two lines the permissions imply that
   # a microphone and Wi-Fi are required, and Play hides the game from devices that lack one.
   python3 - android/build/src/main/AndroidManifest.xml <<'PY'
@@ -185,6 +236,12 @@ GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$LW_KEY_PASS" \
   godot --headless --path . --export-release "$PRESET" "$OUT"
 test -s "$OUT"
 
+record_it() {
+  echo "Before this build leaves this machine, add its line to tools/version_codes.txt and commit it"
+  echo "(the next build then needs a new version code):"
+  echo "  $CODE $NAME $(date +%F)"
+}
+
 # Checks: signature, permissions, size. Each tool's whole output is captured first:
 # with pipefail, "tool | grep -q" fails when grep stops reading early (the tool gets SIGPIPE).
 if [ "$AAB" = 1 ]; then
@@ -202,32 +259,29 @@ if [ "$AAB" = 1 ]; then
   for f in wa_backup_rules wa_data_extraction_rules; do
     grep -q "base/res/xml/$f.xml" <<< "$FILES" || { echo "ERROR: the bundle lacks its backup rules (res/xml/$f.xml)"; exit 1; }
   done
-  TOOL="${LW_BUNDLETOOL:-$HOME/.cache/lonewolf/bundletool.jar}"
-  if [ -f "$TOOL" ]; then
-    java -jar "$TOOL" validate --bundle="$OUT" > /dev/null
-    MANIFEST="$(java -jar "$TOOL" dump manifest --bundle="$OUT")"
-    grep -oE '(package|android:versionCode|android:versionName|android:minSdkVersion|android:targetSdkVersion)="[^"]*"' <<< "$MANIFEST" | sort -u | tr '\n' ' '; echo
-    grep -oE '<uses-permission[^>]*android:name="[^"]+"' <<< "$MANIFEST" | sed 's/.*android:name="//; s/"$//' | sort -u || true
-    # Only the permissions in tools/permissions.txt, not debuggable, no backup, and the backup rules.
-    python3 tools/qa/check_manifest.py manifest <(printf '%s\n' "$MANIFEST")
-    for f in microphone wifi; do
-      grep -qE "<uses-feature[^>]*android.hardware.$f\"[^>]*android:required=\"false\"|<uses-feature[^>]*android:required=\"false\"[^>]*android.hardware.$f\"" <<< "$MANIFEST" \
-        || { echo "ERROR: the bundle does not declare android.hardware.$f as optional"; exit 1; }
-    done
-    java -jar "$TOOL" dump config --bundle="$OUT" | grep -q "PAGE_ALIGNMENT_16K" \
-      || { echo "ERROR: the bundle's native libraries are not aligned for 16 KB pages"; exit 1; }
-    CFG="$(grep -oE 'android:configChanges="[^"]*"' <<< "$MANIFEST" | head -1)"
-    echo "$CFG"
-    grep -qE 'fontScale|0x5000ffff' <<< "$CFG" \
-      || { echo "ERROR: the bundle's game screen does not ride out font-size changes (configChanges)"; exit 1; }
-    echo "bundle manifest, permissions, backup rules, optional features, setting changes and 16 KB alignment: ok"
-  else
-    echo "NOTE: no bundletool at $TOOL: the bundle's manifest and permissions were not checked"
-  fi
+  java -jar "$BUNDLETOOL" validate --bundle="$OUT" > /dev/null
+  MANIFEST="$(java -jar "$BUNDLETOOL" dump manifest --bundle="$OUT")"
+  grep -oE '(package|android:versionCode|android:versionName|android:minSdkVersion|android:targetSdkVersion)="[^"]*"' <<< "$MANIFEST" | sort -u | tr '\n' ' '; echo
+  grep -oE '<uses-permission[^>]*android:name="[^"]+"' <<< "$MANIFEST" | sed 's/.*android:name="//; s/"$//' | sort -u || true
+  # Only the permissions in tools/permissions.txt, not debuggable, no backup, and the backup rules.
+  python3 tools/qa/check_manifest.py manifest <(printf '%s\n' "$MANIFEST")
+  for f in microphone wifi; do
+    grep -qE "<uses-feature[^>]*android.hardware.$f\"[^>]*android:required=\"false\"|<uses-feature[^>]*android:required=\"false\"[^>]*android.hardware.$f\"" <<< "$MANIFEST" \
+      || { echo "ERROR: the bundle does not declare android.hardware.$f as optional"; exit 1; }
+  done
+  CONFIG="$(java -jar "$BUNDLETOOL" dump config --bundle="$OUT")"
+  grep -q "PAGE_ALIGNMENT_16K" <<< "$CONFIG" \
+    || { echo "ERROR: the bundle's native libraries are not aligned for 16 KB pages"; exit 1; }
+  python3 tools/qa/check_libs.py "$OUT"
+  CFG="$(grep -oE 'android:configChanges="[^"]*"' <<< "$MANIFEST" | head -1)"
+  echo "$CFG"
+  grep -qE 'fontScale|0x5000ffff' <<< "$CFG" \
+    || { echo "ERROR: the bundle's game screen does not ride out font-size changes (configChanges)"; exit 1; }
+  echo "bundle manifest, permissions, backup rules, optional features, setting changes and 16 KB alignment: ok"
   ls -la "$OUT"
+  record_it
   exit 0
 fi
-BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
 # More Android setting changes ride out without the game closing (tools/apk_config_changes.py says
 # which and why) and the backup rules keep every game file on the phone (tools/apk_backup_rules.py):
 # the exported APK gets both, then it is aligned and signed again with the same key.
@@ -249,4 +303,6 @@ grep -E "^package:|uses-permission|sdkVersion|native-code" <<< "$BADGING"
 # the backup rules that keep every game file on the phone (tools/apk_backup_rules.py): anything
 # else (location, ...) fails the build; CI checks the same.
 python3 tools/qa/check_manifest.py apk "$OUT" "$BT/aapt2"
+python3 tools/qa/check_libs.py "$OUT"
 ls -la "$OUT"
+record_it
