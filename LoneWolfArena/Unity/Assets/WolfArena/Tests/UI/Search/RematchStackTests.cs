@@ -7,6 +7,8 @@
 //                     other side put down in each (POST /local/hurt), the room's own RESULT
 //   REMATCH           A asks, B reads "LEADA WANTS A REMATCH" and taps too: the old room left (LEAVE, {leave: true}), one
 //                     challenge goes out, the other phone takes it by itself, both ask wa-api for the challenge's room
+//   later             the results read for longer than the match server keeps the room (it closes both sockets 10 s after
+//                     its RESULT): REMATCH as before, here asked for by B
 //   the same two      seated in one NEW room of the host on the two sides, its match begins with both, and they hear each other
 //                     in its own talk room
 // Ignored when nothing listens on the stack's port (the stack runs beside the run, never inside it):
@@ -306,7 +308,7 @@ namespace WolfArena.UI.Tests
 
         [UnityTest]
         [Timeout(300000)]
-        public IEnumerator TwoPhonesPlayAMatch_BothWantTheRematch_AndTheSameTwoMeetInANewRoom()
+        public IEnumerator TwoPhonesPlayAMatch_BothWantTheRematch_AndTheSameTwoMeetInANewRoom([Values(false, true)] bool later)
         {
             var net = new NetFactory();
             // the first match: A's challenge from the lobby, taken by B (LobbyTwoPhonesStackTests' DUEL)
@@ -349,14 +351,18 @@ namespace WolfArena.UI.Tests
             Assert.That(b.Phone.Button, Is.Not.Null);
             Assert.That(a.Phone.Screen.PlayAgainButton, Is.Null);
             yield return For(1.0);
-            a.Phone.Use();
-            a.Phone.Button.EmitPressed();
-            yield return Until(() => b.Phone.Status == "LEADA WANTS A REMATCH", () => "B reads it");
-            Assert.That(b.Phone.Caption, Is.EqualTo("REMATCH"), "(ACCEPT is a challenge's that came already)");
-            Assert.That(a.Phone.Status, Is.EqualTo("REMATCH ASKED: WAITING FOR JOINB"));
-            Assert.That(a.Made, Has.Count.EqualTo(1), "nothing asked of the match server before both want it");
-            b.Phone.Use();
-            b.Phone.Button.EmitPressed();
+            Side first = later ? b : a, second = later ? a : b;
+            if (later)
+                yield return Until(() => a.Phone.Match.State == OnlineMatchState.Over && b.Phone.Match.State == OnlineMatchState.Over,
+                    () => "the match server closes the room");
+            first.Phone.Use();
+            first.Phone.Button.EmitPressed();
+            yield return Until(() => second.Phone.Status == first.Phone.Name + " WANTS A REMATCH", () => "the other one reads it");
+            Assert.That(second.Phone.Caption, Is.EqualTo("REMATCH"), "(ACCEPT is a challenge's that came already)");
+            Assert.That(first.Phone.Status, Is.EqualTo("REMATCH ASKED: WAITING FOR " + second.Phone.Name));
+            Assert.That(a.Made.Count + b.Made.Count, Is.EqualTo(2), "nothing asked of the match server before both want it");
+            second.Phone.Use();
+            second.Phone.Button.EmitPressed();
             yield return Until(() => a.Phone.Starts > 0 && b.Phone.Starts > 0, () => "both load the rematch's match");
             Assert.That(a.Phone.Starts, Is.EqualTo(1));
             Assert.That(b.Phone.Starts, Is.EqualTo(1));

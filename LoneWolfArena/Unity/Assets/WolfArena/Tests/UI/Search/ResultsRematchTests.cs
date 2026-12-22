@@ -29,17 +29,19 @@ namespace WolfArena.UI.Tests
     public class ResultsRematchTests
     {
         const string ROOM = "7f3a9c5e1b2d4f60718293a4b5c6d7e8";      // the match server's room of the first match
-        const string CODE = "444444";
+        const string ROOM_2 = "8e7d6c5b4a39281706f5e4d3c2b1a095";    // ... and of its rematch
 
         MemRelay relay;
         MemRelay.Phone pa, pb;
         TicketDesk deskA, deskB;
         RematchPhone a, b;
         UiFonts fonts;
+        string code;                           // the code of the rematch's room on the match server
 
         [SetUp]
         public void SetUp()
         {
+            code = "444444";
             Services.Reset();
             WolfArena.Game.Online.Searches.ResetForTests();
             RoomTickets.ResetForTests();
@@ -130,11 +132,13 @@ namespace WolfArena.UI.Tests
 
         static string Line(RematchPhone p) => p.Screen == null ? "" : p.Caption + (p.Button.Disabled ? " (off)" : "") + ": " + p.Status;
 
-        // the first match, played to its end: both phones in its talk room, A won, both results up
-        void MatchOver(ResultReason reason = ResultReason.RoundsWon, bool left = false)
+        // a match (the first; `room`: another), played to its end: both phones in its talk room, A won, both results up
+        void MatchOver(ResultReason reason = ResultReason.RoundsWon, bool left = false, string room = ROOM)
         {
-            a.EnterMatch(ROOM, b.Name);
-            b.EnterMatch(ROOM, a.Name);
+            a.View = new MatchView();
+            b.View = new MatchView();
+            a.EnterMatch(room, b.Name);
+            b.EnterMatch(room, a.Name);
             Until(() => pa.C.MatchTalkIdOf(1) == pb.Id && pb.C.MatchTalkIdOf(0) == pa.Id, "each hears the other on its seat", 20.0);
             Run(2.0);
             a.Result(0, reason);
@@ -161,7 +165,7 @@ namespace WolfArena.UI.Tests
             Assert.That(hostDesk.Last["code"], Is.EqualTo("new"));
             RoomWait(hostDesk, host.Name, guest.Name, false);
             Until(() => guestDesk.Open > 0, guest.Name + "'s results ask with the code");
-            Assert.That(guestDesk.Last["code"], Is.EqualTo(CODE));
+            Assert.That(guestDesk.Last["code"], Is.EqualTo(code));
             Assert.That(guestDesk.Last["team"], Is.EqualTo(1L), "the challenge's other side");
             Until(() => hostDesk.Open > 0, "the host's ticket asks on");
             RoomWait(hostDesk, host.Name, guest.Name, true);
@@ -173,14 +177,14 @@ namespace WolfArena.UI.Tests
             guestDesk.Seat((int)MatchMode.Solo);
         }
 
-        static void RoomWait(TicketDesk desk, string owner, string other, bool bothIn)
+        void RoomWait(TicketDesk desk, string owner, string other, bool bothIn)
         {
             var members = new List<object> { new GDict { { "name", owner }, { "team", 0L }, { "owner", true } } };
             if (bothIn)
                 members.Add(new GDict { { "name", other }, { "team", 1L }, { "owner", false } });
             desk.Answer(new ServerReply
             {
-                Ok = true, Data = new GDict { { "wait", true }, { "retry_ms", 500L }, { "code", CODE }, { "owner", true }, { "members", members } },
+                Ok = true, Data = new GDict { { "wait", true }, { "retry_ms", 500L }, { "code", code }, { "owner", true }, { "members", members } },
             });
         }
 
@@ -235,6 +239,30 @@ namespace WolfArena.UI.Tests
             Assert.That(Challenges(pb, pa).Count, Is.EqualTo(0));
             Assert.That(deskA.Leaves + deskB.Leaves, Is.EqualTo(0), "both keep their seats");
             Assert.That(ResultsStillTold(), Is.EqualTo(0), "the results are gone: nothing of the search side keeps them");
+        }
+
+        [Test]
+        public void TheRematchsOwnResultsOfferTheNextOne()
+        {
+            MatchOver();
+            Tap(a);
+            Until(() => b.Status.Length > 0, "B reads it");
+            Tap(b);
+            MatchMade(a, deskA, b, deskB);
+            Loaded(a, "JOINB");
+            Loaded(b, "LEADA");
+            MatchOver(room: ROOM_2);
+            code = "555555";
+            Tap(b);                                    // (now the other one asks first)
+            Until(() => a.Status == "JOINB WANTS A REMATCH", "A reads it");
+            Tap(a);
+            MatchMade(a, deskA, b, deskB);
+            Assert.That(a.Starts, Is.EqualTo(2));
+            Assert.That(b.Starts, Is.EqualTo(2));
+            Assert.That(Challenges(pa, pb).Count, Is.EqualTo(2), "one challenge for each rematch");
+            Assert.That(Challenges(pb, pa).Count, Is.EqualTo(0));
+            Assert.That(deskA.Leaves + deskB.Leaves, Is.EqualTo(0), "both keep their seats");
+            Assert.That(ResultsStillTold(), Is.EqualTo(0));
         }
 
         // the results' stand-in lobbies that the search side still tells of its tickets (RoomTickets.Ended)
