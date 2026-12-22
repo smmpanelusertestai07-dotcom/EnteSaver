@@ -27,6 +27,7 @@ FILES
                          cf_edge.mjs is check.mjs behind Cloudflare's edge
   azure_setup.sh         what the owner of an Azure account runs once, in Azure's own Cloud Shell
   cloudinit.mjs          what such a machine does by itself at its first start; machine.mjs: what the two share
+  many.yaml, procs.mjs   the match server on all cores of a machine: MORE CORES below
   check.mjs              THE CHECK: plays the world from outside as two phones would
   match_only.yaml, Caddyfile.match_only
                          for later: a match host of the live game (A MATCH HOST OF THE LIVE GAME below)
@@ -39,6 +40,7 @@ THE ADDRESS
     https://<host>/<gate>/v1/...      wa-api (it sees, and the phone signs, the path without the gate)
     wss://<host>/<gate>/mqtt          the relay
     wss://<host>/v1/match/<room>      a match (without the gate: each needs its own signed ticket)
+    https://<host>/<gate>/match       how full the match server's processes are: MORE CORES below
     anything else                     404 with an empty body, always the same
   vps.mjs makes the gate at the first up and keeps the address on this computer, in the folder .lonewolf
   of the home folder, readable by its owner only: world.json (what the tool needs) and world.url (the
@@ -108,7 +110,8 @@ GOOD TO KNOW
     and no crash server here. Everything else is as this repository has it, but one number: how many
     accounts one address may make in a day, and this world in all (world.mjs NEW_ACCOUNTS), because test
     phones share an address.
-  - Every check on the machine leaves two accounts and one match in the database.
+  - Every check on the machine leaves two accounts and one match in the database; with a match server in
+    several processes four accounts and two matches for each of them.
   - The front cannot count connections by address (standard Caddy has nothing for it): the gate, its
     timeouts and the limits of its container stand there, and the match server counts its own sockets.
     A caller over IPv6 comes in through Docker's own proxy, so all of them count as one address.
@@ -118,7 +121,7 @@ GOOD TO KNOW
       processor           1 %        9 %         20 %          30 %        (of one processor)
       memory              220 MB     229 MB      242 MB        263 MB
     From nothing to healthy: 39 s, and before that about 165 MB of images; again: about 13 s.
-    compose.yaml keeps the three parts together at 1.9 processors and 2 GB at most.
+    compose.yaml keeps the three parts together at 1.9 processors and 2 GB at most (many.yaml gives more).
 
 TRYING IT HERE
   Without Docker: the tests (check.test.mjs plays a real match on a whole world, with a stand-in for the
@@ -189,6 +192,35 @@ AT ANOTHER PROVIDER (azure.mjs, linode.mjs)
   ANY OTHER MACHINE with Docker, a name of its own and ports 80 and 443 open runs the same compose.yaml with
   the first four variables (no CERTS, no here.yaml): the certificate is then a real one. The images are there
   for x86 and for Arm (tried on x86 only). Then, from here: node world/check.mjs <a file with the address>.
+
+MORE CORES (--procs N, --cores N)
+  One process of the match server uses one core, however many the machine has. With --procs N one process
+  takes all calls and N others hold the rooms, each on a core of its own; a match stays in its process to the
+  end. Three quarters of the cores are right for N: the front, which everything a player sends and gets goes
+  through, and the system need the rest. The address, the game and the database are the same, and without
+  the word everything is as it always was.
+    node world/linode.mjs up <commit> --cores 4 --go      a machine with 4 cores (or 8) in the place of 2, its
+                                                          match server in 3 (or 6) processes. It costs twice
+                                                          (or four times) as much: plan says the price
+    node world/linode.mjs up <commit> --procs 1 --go      the usual machine with 2 cores
+    node world/azure.mjs up <commit> --size Standard_D4als_v7 --procs 3 --go
+    node world/vps.mjs up <commit> --procs 3 --go         (this machine is bought with its cores)
+  N stays with every update. Another N: update <commit> --procs N --go; at Akamai (Linode) with --fresh too,
+  which makes the disk new, so the test accounts are gone then. Back to the way without processes: down, up.
+  The tool works out what the two parts may take then (procs.mjs) and lays many.yaml over compose.yaml:
+      cores     N     the match server at most       the front at most
+        2       1     1.5 cores and   768 MB         0.35 of a core
+        4       3     3.5 cores and 1,404 MB         1.05 cores
+        8       6     6.5 cores and 2,424 MB         2.1 cores
+  A process that is 70 % busy, or comes late, takes no new room. When all of them are like that, new players
+  hear that the server is full, and the matches that run stay smooth.
+  HOW FULL IT IS: https://<host>/<gate>/match, numbers only (rooms, players, busy and late in percent, of each
+  process). check.mjs --procs N prints it before and during its matches, plays two for each process, and is
+  not good when one of them took no room; the tools ask it so by themselves.
+  BY HAND, on any other machine and for match_only.yaml: MATCH_PROCS, MATCH_CPUS, MATCH_MEM, MATCH_PIDS and
+  FRONT_CPUS in world.env (a line of the table), and
+    docker compose -p wolf-world -f world/compose.yaml -f world/many.yaml --env-file world.env up -d
+  MATCH_FULL_AT there is another number than 70.
 
 A MATCH HOST OF THE LIVE GAME (match_only.yaml: for later, and never without the owner's yes)
   The match server's Node host (design/MATCH_SERVER.txt HOSTS AND STORAGE) behind the same kind of front,
