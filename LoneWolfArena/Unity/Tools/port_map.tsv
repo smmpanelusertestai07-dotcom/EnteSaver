@@ -62,7 +62,7 @@ scripts/arena.gd	_max_remote_hit	PORTED	Core.Rules/Net/DuelNet.cs:75
 scripts/arena.gd	_nav_ready	PORTED	Game/Arena/Arena.cs:941
 scripts/arena.gd	_net_rate_ok	PORTED	Core.Rules/Net/DuelNet.cs:187
 scripts/arena.gd	_net_vec	PORTED	Core.Rules/Net/DuelNet.cs:37
-scripts/arena.gd	_net_wall_at	PART	Game/Arena/Arena.Net.cs:416
+scripts/arena.gd	_net_wall_at	PORTED	Game/Arena/Arena.Net.cs:799
 scripts/arena.gd	_next_round	PORTED	Game/Arena/Arena.Round.cs:346
 scripts/arena.gd	_on_fighter_died	PORTED	Game/Arena/Arena.Round.cs:155
 scripts/arena.gd	_on_nav_map_changed	SKIP	Game/Arena/Arena.cs:959
@@ -79,8 +79,8 @@ scripts/arena.gd	_rules_to_fighters	PORTED	Game/Arena/Arena.Net.cs:814
 scripts/arena.gd	_show_match_end	PORTED	Game/Arena/Arena.Round.cs:334
 scripts/arena.gd	_spawn_fighters	PORTED	Game/Arena/Arena.cs:408
 scripts/arena.gd	_update_zone_mesh	PORTED	Game/Arena/Arena.cs:493
-scripts/arena.gd	ahead_trip	NOT	-
-scripts/arena.gd	ahead_trip_for	NOT	-
+scripts/arena.gd	ahead_trip	PORTED	Game/Arena/Arena.Net.cs:990
+scripts/arena.gd	ahead_trip_for	PORTED	Core.Rules/Net/NetSmoother.cs:306
 scripts/arena.gd	apply_graphics	PORTED	Game/Arena/ArenaSetup.cs:109; Game/World/MapLook.cs:17
 scripts/arena.gd	close_pause	PORTED	Game/Arena/Arena.Round.cs:529
 scripts/arena.gd	dummy_spot	PORTED	Game/Arena/Arena.cs:886
@@ -1100,7 +1100,7 @@ scripts/net_rooms.gd	is_full	PORTED	Net.Protocol/Rooms/NetRooms.cs:734
 scripts/net_rooms.gd	my_fields	PORTED	Net.Protocol/Rooms/NetRooms.cs:840
 scripts/net_rooms.gd	quick_pick	PORTED	Net.Protocol/Rooms/NetRooms.cs:764
 scripts/net_rooms.gd	summary	PORTED	Net.Protocol/Rooms/NetRooms.cs:826
-scripts/net_smoother.gd	ahead	NOT	-
+scripts/net_smoother.gd	ahead	PORTED	Core.Rules/Net/NetSmoother.cs:276
 scripts/net_team_match.gd	_end	PORTED	UI/Screens/Search/TeamMatchPopup.cs:328
 scripts/net_team_match.gd	_fill_with_bots	PORTED	UI/Screens/Search/TeamMatchPopup.cs:208
 scripts/net_team_match.gd	_group_tick	PORTED	UI/Screens/Search/TeamMatchPopup.cs:226
@@ -1166,16 +1166,16 @@ scripts/prize_banner.gd	glint_at	PORTED	Server/RoomPrize.cs:82
 scripts/prize_banner.gd	glint_on	PART	UI/Screens/Coins/CoinsDraw.cs:323
 scripts/prize_banner.gd	glinting	PORTED	Server/RoomPrize.cs:79
 scripts/prize_banner.gd	prize_amount	PORTED	Server/RoomPrize.cs:63
-scripts/remote_fighter.gd	_clock_ms	PORTED	Game/Fighters/RemoteFighter.cs:390
-scripts/remote_fighter.gd	_lean_on_floor	NOT	-
-scripts/remote_fighter.gd	_physics_process	PART	Game/Fighters/RemoteFighter.cs:252
-scripts/remote_fighter.gd	_placed_by_net	NOT	-
-scripts/remote_fighter.gd	_trip_ms	NOT	-
-scripts/remote_fighter.gd	ahead_motion	NOT	-
-scripts/remote_fighter.gd	apply_state	PART	Game/Fighters/RemoteFighter.cs:183
+scripts/remote_fighter.gd	_clock_ms	PORTED	Game/Fighters/RemoteFighter.cs:530
+scripts/remote_fighter.gd	_lean_on_floor	PORTED	Game/Fighters/RemoteFighter.cs:414
+scripts/remote_fighter.gd	_physics_process	PART	Game/Fighters/RemoteFighter.cs:316
+scripts/remote_fighter.gd	_placed_by_net	PORTED	Core.Rules/Net/NetSmoother.cs:62
+scripts/remote_fighter.gd	_trip_ms	PORTED	Game/Fighters/RemoteFighter.cs:406
+scripts/remote_fighter.gd	ahead_motion	PORTED	Game/Fighters/RemoteFighter.cs:386
+scripts/remote_fighter.gd	apply_state	PORTED	Game/Fighters/RemoteFighter.cs:232
 scripts/remote_fighter.gd	facing_bits	PORTED	Core.Rules/Net/RemotePack.cs:82
-scripts/remote_fighter.gd	remote_shot	PART	Game/Fighters/RemoteFighter.cs:345
-scripts/remote_fighter.gd	setup_fighter	PART	Game/Fighters/Bot.Net.cs:20
+scripts/remote_fighter.gd	remote_shot	PORTED	Game/Fighters/RemoteFighter.cs:463
+scripts/remote_fighter.gd	setup_fighter	PORTED	Game/Fighters/RemoteFighter.cs:132
 scripts/results_screen.gd	_agree	PORTED	UI/Screens/Results/ResultsScreen.Online.cs:233
 scripts/results_screen.gd	_am_host	PORTED	UI/Screens/Results/ResultsScreen.cs:191
 scripts/results_screen.gd	_build	PORTED	UI/Screens/Results/ResultsScreen.cs:242
@@ -1459,7 +1459,7 @@ scripts/settings_panel.gd	preview_info	PORTED	UI/Screens/Settings/SettingsPanel.
 scripts/settings_panel.gd	set_footer	PORTED	UI/Screens/Settings/SettingsPanel.cs:1869
 scripts/shader_warmup.gd	_keep_materials	PORTED	Game/World/ShaderWarmup.cs:268
 scripts/shield_wall.gd	_announce	PORTED	Game/Arena/ShieldWall.cs:180
-scripts/shield_wall.gd	clear_spot	NOT	-
+scripts/shield_wall.gd	clear_spot	PORTED	Core.Rules/Motion/ShieldWallBoxes.cs:74
 scripts/shield_wall.gd	ice_material	PORTED	Game/Arena/ShieldWall.cs:300
 scripts/shield_wall.gd	part_along	PORTED	Core.Rules/Motion/ShieldWallBoxes.cs:42
 scripts/shield_wall.gd	take_bullet	PORTED	Game/Arena/ShieldWall.cs:212
