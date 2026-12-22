@@ -398,7 +398,7 @@ namespace WolfArena.UI
                     ["lk"] = m.Get("lk", new List<object>()),
                 });
             }
-            string sig = size + "|" + string.Join(";", entries.ConvertAll(e => GV.Str(e["id"]) + ":" + GV.Int(e["team"]) + ":" + GV.Int(e["slot"])));
+            string sig = SeatsDrawnNow(size, entries);
             if (sig != rSig)
             {
                 rSig = sig;
@@ -432,6 +432,22 @@ namespace WolfArena.UI
             }
             if (rWait != null)
                 rWait.text = st.Text;           // (a player's page: the status in START's place)
+        }
+
+        /// <summary>What the seats are drawn from: who sits where, and all a seat shows of its player (the name, the host's mark, the
+        /// own row, the picture, banner and level): one that comes or changes later draws the seats again.</summary>
+        static string SeatsDrawnNow(long size, List<GDict> entries)
+        {
+            var sb = new System.Text.StringBuilder().Append(GV.Str(size));
+            foreach (GDict e in entries)
+            {
+                sb.Append('|').Append(GV.Str(e["id"])).Append(':').Append(GV.Str(e["team"])).Append(':').Append(GV.Str(e["slot"]))
+                    .Append(GV.Truthy(e["host"]) ? ":host" : "").Append(GV.Truthy(e["me"]) ? ":me" : "").Append(':').Append(GV.Str(e["name"]));
+                if (e["lk"] is List<object> look)
+                    foreach (object part in look)
+                        sb.Append(':').Append(GV.Str(part));
+            }
+            return sb.ToString();
         }
 
         // ---------------------------------------------------------------- the actions
