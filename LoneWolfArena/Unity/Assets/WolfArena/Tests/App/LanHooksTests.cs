@@ -136,6 +136,11 @@ namespace WolfArena.App.Tests
                 "cloud.gd _notification: Godot sends the pause on Android and iOS only");
             LanHooks.Events.OnApplicationPause(false);
             Assert.That(lan.Cloud.AppPaused(), Is.False);
+            // (Lan.PauseChanged tells the Lan's Cloud too; what it does to HOST and JOIN: LanPlayTests)
+            lan.PauseChanged(true);
+            Assert.That(lan.Cloud.AppPaused(), Is.True);
+            lan.PauseChanged(false);
+            Assert.That(lan.Cloud.AppPaused(), Is.False);
         }
 
         [Test]
@@ -532,6 +537,11 @@ namespace WolfArena.App.Tests
             Assert.That(MulticastLock.Acquire(), Is.Null, "the Editor (Godot: OS.get_name() != \"Android\")");
             Assert.That(MulticastLock.TAG, Is.EqualTo("lonewolf"), "lan.gd's tag");
             Assert.That(log.Lines, Has.None.Contains(MulticastLock.NO_LOCK), "no lock off a phone is no news: no line");
+            Assert.That(MulticastLock.NotHeld(true), Is.False);
+            Assert.That(log.Lines, Has.None.Contains(MulticastLock.NO_LOCK));
+            Assert.That(MulticastLock.NotHeld(false), Is.True, "a phone that takes acquire() and holds no lock");
+            Assert.That(log.Lines.FindAll(l => l.Contains(MulticastLock.NO_LOCK)).Count, Is.EqualTo(1), "is a phone without the lock: one line");
+            Assert.That(log.Lines.Find(l => l.Contains(MulticastLock.NO_LOCK)), Does.Contain("(not held)"));
         }
 
         [Test]

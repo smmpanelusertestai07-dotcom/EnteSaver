@@ -30,6 +30,18 @@ namespace WolfArena.Net.Protocol
         /// <summary>build: this phone has no local address (and is not an automated run).</summary>
         public const string NOT_ON_WIFI = "NOT ON WI-FI: turn on this phone's hotspot, or join the other phone's hotspot or the same Wi-Fi.";
 
+        /// <summary>[Unity only: gap_lan_page.txt; lobby_lan.gd has GUIDE's words behind the "?" alone] build: a VPN carries
+        /// this app's connections (LanAddresses.HINT_VPN), so what it sends to the other phone goes into the VPN's tunnel.</summary>
+        public const string VPN_ON = "A VPN IS ON: turn it off on this phone, or the two phones may not find each other.";
+
+        /// <summary>[Unity only: gap_lan_page.txt] build: this phone is on a Wi-Fi, but Android sends the app's connections over
+        /// mobile data (LanAddresses.HINT_MOBILE: a hotspot or Wi-Fi without internet).</summary>
+        public const string MOBILE_IN_USE = "MOBILE DATA IS IN USE: turn it off on this phone, or it may not find the other one on this Wi-Fi.";
+
+        /// <summary>build: the hint for LanAddresses' `hint` ("": none).</summary>
+        public static string NetHint(string hint) =>
+            hint == LanAddresses.HINT_VPN ? VPN_ON : hint == LanAddresses.HINT_MOBILE ? MOBILE_IN_USE : "";
+
         public const string HOST = "HOST";
         public const string JOIN = "JOIN";
         public const string CANCEL = "CANCEL";

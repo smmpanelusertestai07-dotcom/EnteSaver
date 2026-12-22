@@ -370,7 +370,7 @@ namespace WolfArena.App
     /// <summary>
     /// cloud.gd _notification for the Lan's Cloud, from Unity's messages to this object: the app paused or resumed
     /// (NOTIFICATION_APPLICATION_PAUSED / _RESUMED). Godot sends those on Android and iOS only, so only a phone's pause
-    /// reaches it (the away time a match measures from it).
+    /// reaches it: the away time a match measures from it, and (Unity only) HOST and JOIN closed meanwhile (Lan.PauseChanged).
     /// </summary>
     public sealed class LanAppEvents : MonoBehaviour
     {
@@ -380,7 +380,7 @@ namespace WolfArena.App
         public void OnApplicationPause(bool paused)
         {
             if (Application.isMobilePlatform)
-                Lan?.Cloud.PauseChanged(paused);
+                Lan?.PauseChanged(paused);
         }
     }
 }

@@ -525,6 +525,135 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(guest.NetHint(), Is.EqualTo(""), "two copies on one machine need no hint");
         }
 
+        // ---------------------------------------------------------------- in the background (Unity only: gap_lan_page.txt)
+
+        /// The app of `lan` is in the background for `seconds` (its frame loop stands still), the other phone's goes on.
+        void Away(Lan lan, double seconds)
+        {
+            lan.PauseChanged(true);
+            Run(seconds, lan == host ? guest : host);
+            lan.PauseChanged(false);
+        }
+
+        [Test]
+        public void AHostInTheBackgroundIsClosedAndComesBackWithItsCode()
+        {
+            TwoPhones();
+            Assert.That(host.Host(), Is.True);
+            Assert.That(guest.Seek(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId), 3.0), Is.True);
+            string code = host.Code, nonce = GV.Str(host.Beacon()["nonce"]);
+            Assert.That(hostNet.Locks - hostNet.Releases, Is.EqualTo(1));
+            host.PauseChanged(true);
+            Assert.That(host.Udp, Is.Null);
+            Assert.That(host.Server, Is.Null, "no game port either: nobody waits for an answer that does not come");
+            Assert.That(hostNet.Locks - hostNet.Releases, Is.EqualTo(0), "the Wi-Fi multicast lock costs battery");
+            Assert.That(host.Role, Is.EqualTo("host"), "the page still says so");
+            host.PauseChanged(true);                       // (said twice)
+            net.Datagrams.Clear();
+            // A guest that types the code meanwhile is told at once, not after JOIN_TIMEOUT_MS.
+            Assert.That(guest.Join(host.Cloud.MyId, code), Is.True);
+            Run(1.0, guest);
+            Assert.That(guestFailed, Is.EqualTo(new[] { "gone" }));
+            Run(8.0, guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(0), "its row goes from the other phone's list");
+            Assert.That(net.Datagrams.FindAll(d => d.StartsWith(HostIp + ":", StringComparison.Ordinal)), Is.Empty);
+            host.PauseChanged(false);
+            Assert.That(hostNet.Locks - hostNet.Releases, Is.EqualTo(1));
+            Assert.That(host.Code, Is.EqualTo(code), "the code its player told the other one");
+            Assert.That(GV.Str(host.Beacon()["nonce"]), Is.EqualTo(nonce));
+            Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId), 1.5), Is.True, "found again at once");
+            Assert.That(guest.Join(host.Cloud.MyId, code), Is.True);
+            Accept();
+            Assert.That(Until(() => host.Cloud.InSession && guest.Cloud.InSession, 5.0), Is.True);
+        }
+
+        [Test]
+        public void AJoinInTheBackgroundKeepsWhatItFoundAndThatTimeDoesNotCount()
+        {
+            TwoPhones();
+            Assert.That(host.Host(), Is.True);
+            Assert.That(guest.Seek(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId), 3.0), Is.True);
+            int changed = hostsChanged;
+            guest.PauseChanged(true);                      // (its player looks at the phone's settings)
+            Assert.That(guest.Udp, Is.Null);
+            Assert.That(guestNet.Locks - guestNet.Releases, Is.EqualTo(0));
+            Run(40.0, host);
+            guest.PauseChanged(false);
+            Assert.That(guestNet.Locks - guestNet.Releases, Is.EqualTo(1));
+            Run(10.0);
+            Assert.That(guest.Hosts.Has(host.Cloud.MyId), Is.True, "the game it had found, with the code typed so far");
+            Assert.That(hostsChanged, Is.EqualTo(changed), "never gone from the list: nothing on the page changed");
+            host.Stop();
+            Assert.That(Until(() => guest.Hosts.Count == 0, 8.0), Is.True);
+            Run(4.0);
+            Assert.That(guest.NothingFoundMs(), Is.GreaterThan(3000));
+            Away(guest, 60.0);
+            Assert.That(guest.NothingFoundMs(), Is.LessThan(500), "NO GAME FOUND is ten seconds of looking, not of being away");
+            Assert.That(host.Host(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Count == 1, 1.5), Is.True, "it asks at once");
+        }
+
+        [Test]
+        public void AnAskAndAPairingLiveThroughAShortAbsence()
+        {
+            TwoPhones();
+            Assert.That(host.Host(), Is.True);
+            Assert.That(guest.Seek(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId), 3.0), Is.True);
+            Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
+            Assert.That(Until(() => host.Asking != null && guest.WaitingAccept, 5.0), Is.True);
+            Away(host, 5.0);                               // (a call comes in while the other player waits for ACCEPT)
+            Run(0.5);
+            Assert.That(host.Asking, Is.Not.Null, "the question is still on the host's screen");
+            Assert.That(guest.WaitingAccept, Is.True);
+            Away(guest, 5.0);
+            Run(0.5);
+            Assert.That(guest.WaitingAccept, Is.True);
+            host.AnswerGuest(true);
+            Assert.That(Until(() => host.Cloud.InSession && guest.Cloud.InSession, 5.0), Is.True);
+            Assert.That(guestFailed, Is.Empty);
+        }
+
+        [Test]
+        public void InAMatchAndOnNeitherPageNothingOpensOrCloses()
+        {
+            TwoPhones();
+            Away(host, 1.0);
+            Assert.That(hostNet.MadeUdp.Count, Is.EqualTo(0), "neither HOST nor JOIN");
+            Paired();
+            host.Stop();                                   // (LanTab.OnSession: a match runs without discovery)
+            guest.Stop();
+            int udp = hostNet.MadeUdp.Count, tcp = hostNet.MadeTcp.Count;
+            Away(host, 2.0);
+            Run(1.0);
+            Assert.That(host.Cloud.InSession && guest.Cloud.InSession, Is.True, "a short absence in a match is Cloud's to judge, as before");
+            Assert.That(hostNet.MadeUdp.Count, Is.EqualTo(udp));
+            Assert.That(hostNet.MadeTcp.Count, Is.EqualTo(tcp));
+            Assert.That(host.Role, Is.EqualTo(""));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void APortTakenMeanwhileIsSaid(bool hosting)
+        {
+            TwoPhones();
+            Lan lan = hosting ? host : guest;
+            var failed = new List<string>();
+            lan.PairFailed += failed.Add;
+            Assert.That(hosting ? host.Host() : guest.Seek(), Is.True);
+            lan.PauseChanged(true);
+            (hosting ? hostNet : guestNet).NoPorts = true;           // (another app has them)
+            lan.PauseChanged(false);
+            Assert.That(failed, Is.EqualTo(new[] { "port" }), "the page says it could not open, and offers HOST and JOIN again");
+            Assert.That(lan.Role, Is.EqualTo(""));
+            Assert.That(lan.Udp, Is.Null);
+            lan.PauseChanged(true);
+            lan.PauseChanged(false);
+            Assert.That(failed.Count, Is.EqualTo(1), "said once: nothing is open any more");
+        }
+
         [Test]
         public void AClosedConnectionIsTheOtherPhoneLeaving()
         {

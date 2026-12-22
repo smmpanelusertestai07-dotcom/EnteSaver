@@ -11,8 +11,8 @@
 // THE C# DIFFERENCES:
 //   - Godot's tab reaches the Game autoload and the lobby: Game.lan, Game.lan_service(), Game.profile, Game.team_match,
 //     Game.online, Game.room_rules and Game.session are ILanGame's (App's LanHooks gives the game's); the lobby's START
-//     button, its popup and Loading.start_match are ILanLobby's (TODO(lobby): main's Lobby; until then LanMatchStart);
-//     friends.redraw_local() is ILanWindow's (UI's LanPage, lobby_friends.gd's local page).
+//     button, its popup and Loading.start_match are ILanLobby's (LanMatchStart, made by App's LanHooks: the lobby's own
+//     match card); friends.redraw_local() is ILanWindow's (UI's LanPage, lobby_friends.gd's local page).
 //   - Lan extends Cloud in Godot: the signals invite_failed, session_started and session_ended, is_host, in_session and
 //     end_session are the Lan's Cloud's (Lan.Cloud); _leave_room is Lan.LeaveRoom.
 //   - Godot disconnects this tab's handlers by asking the Lan's signals for their connections to it (on_lobby_exit);

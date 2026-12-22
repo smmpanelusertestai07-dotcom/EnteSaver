@@ -49,6 +49,22 @@ Where this port differs, and why:
     Lan.NO_LIST_MS (4 s by the clock, whatever the frames do; the other phone waits SILENCE_MS). A list the system did give,
     without the address, ends the match at once, as Godot's does (_dropped_out: Lan.DroppedOut). Test:
     LanPlayTests.cs OneListOfAddressesThatCouldNotBeReadDoesNotEndTheMatchOneThatStaysAwayDoes.
+  WHAT STANDS IN THE WAY   the page's head says it when a VPN carries this app's connections, or when mobile data does
+    although a Wi-Fi is joined (a hotspot or Wi-Fi without internet: Android keeps mobile data for the apps, and nothing sent
+    there reaches the other phone): LanTexts.VPN_ON and MOBILE_IN_USE, in NOT ON WI-FI's form (label LanNetHint). Godot's page
+    says both only behind the "?" (its GUIDE: mobile data off, VPN off). And the head follows the phone while the page is open
+    (looked at once a second, LanPage.WARN_S; never while a code is typed): NOT ON WI-FI goes when the hotspot comes on, the
+    VPN's line when it goes off. Godot's head stays as it was built. Tests: Tests/UI/LobbyLanTests.cs
+    WhatStandsInTheWayIsSaidAndGoesOnceItIsGone, WhileACodeIsTypedTheHeadStaysAsItIs.
+  IN THE BACKGROUND   outside a match a phone whose app is in the background neither hosts nor looks: the discovery socket, the
+    game port and the Wi-Fi multicast lock close, and open again as they were when the player is back (the same code, the
+    games found so far, JOIN's ten seconds before NOTHING_FOUND counted anew): Lan.PauseChanged, from App's LanAppEvents. So a
+    guest that types the code of a host in a pocket is told at once (Godot's waits JOIN_TIMEOUT_MS: the phone's system still
+    takes its connection), the lock costs no battery there, and the time a player spends in the phone's settings is not counted against the search. A guest that asks and a pairing
+    in progress keep their connection. A port that another app took meanwhile: COULD_NOT_HOST or COULD_NOT_SEEK, as at the
+    tap. A match is not touched (cloud.gd's _notification, as before). Tests: LanPlayTests.cs (in the background).
+  NO MULTICAST LOCK   a phone that takes the lock without a word but does not hold it says so too (MulticastLock.NotHeld),
+    once a run, as one that refuses it.
   THE VERSION SHOWN is the installed app's (Application.version, what the phone's own list of apps says: 1.14.1-unity.2 for
     a test build), not the number the game reports to its server (BuildInfo.Version, held at the Godot game's 1.14.1).
 

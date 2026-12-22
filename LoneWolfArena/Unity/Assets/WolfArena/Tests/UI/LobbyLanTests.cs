@@ -38,10 +38,14 @@ namespace WolfArena.UI.Tests
             public int LeaveMulticastGroup(string address, string interfaceName) => 0;
         }
 
-        /// <summary>The phone's network as the test sets it: its addresses; no socket ever opens.</summary>
-        sealed class NoNet : ILanNet
+        /// <summary>The phone's network as the test sets it: its addresses, what Android says is in the way; no socket ever
+        /// opens.</summary>
+        sealed class NoNet : ILanNet, ILanPhone
         {
             public string[] Addresses = { "127.0.0.1", "192.168.1.20" };
+            public string Hinted = "";
+            public void Look() { }
+            public string Hint() => Hinted;
             public IUdpPeer NewUdp() => new DeadUdp();
             public ITcpPeer NewTcp() => null;
             public ITcpServer NewTcpServer() => null;
@@ -193,6 +197,50 @@ namespace WolfArena.UI.Tests
             TheLan.Autotest = "lan";
             page.Open();
             Assert.That(Find<Label>("LanAddress"), Is.Null, "an automated run plays on 127.0.0.1");
+        }
+
+        [Test]
+        public void WhatStandsInTheWayIsSaidAndGoesOnceItIsGone()
+        {
+            // (Unity only: gap_lan_page.txt, WHAT STANDS IN THE WAY)
+            net.Hinted = LanAddresses.HINT_VPN;
+            page.Open();
+            var said = Find<Label>("LanNetHint");
+            Assert.That(said, Is.Not.Null, "a VPN carries this app's connections");
+            Assert.That(said.text, Is.EqualTo("A VPN IS ON: turn it off on this phone, or the two phones may not find each other."));
+            Assert.That(said.style.fontSize.value.value, Is.EqualTo(18f), "as NOT ON WI-FI");
+            Assert.That(said.style.whiteSpace.value, Is.EqualTo(WhiteSpace.Normal));
+            Assert.That(Find<Label>("LanAddress"), Is.Null);
+            page.Process(0.5);
+            Assert.That(Find<Label>("LanNetHint"), Is.SameAs(said), "nothing changed: the page stays as it is");
+            net.Hinted = LanAddresses.HINT_MOBILE;
+            page.Process(0.6);
+            Assert.That(Find<Label>("LanNetHint").text,
+                Is.EqualTo("MOBILE DATA IS IN USE: turn it off on this phone, or it may not find the other one on this Wi-Fi."));
+            net.Hinted = "";
+            net.Addresses = new[] { "127.0.0.1" };   // (and the Wi-Fi goes off)
+            page.Process(LanPage.WARN_S + 0.1);
+            Assert.That(Find<Label>("LanNetHint"), Is.Null);
+            Assert.That(Find<Label>("LanAddress"), Is.Not.Null, "NOT ON WI-FI");
+            net.Addresses = new[] { "127.0.0.1", "192.168.43.1" };
+            page.Process(LanPage.WARN_S + 0.1);
+            Assert.That(Find<Label>("LanAddress"), Is.Null, "the hotspot is on: the page says so without being opened again");
+            Assert.That(Find<UiButton>("LanHost"), Is.Not.Null);
+        }
+
+        [Test]
+        public void WhileACodeIsTypedTheHeadStaysAsItIs()
+        {
+            Joining(HOST_ID, "NORTH WOLF");
+            page.Open();
+            Find<UiButton>("LanHost_0").EmitPressed();
+            var field = Find<UiLineEdit>("LanCodeField");
+            Assert.That(field, Is.Not.Null);
+            net.Hinted = LanAddresses.HINT_VPN;
+            page.Process(LanPage.WARN_S + 0.1);
+            page.Process(LanPage.WARN_S + 0.1);
+            Assert.That(Find<UiLineEdit>("LanCodeField"), Is.SameAs(field), "a new page would take the keyboard away");
+            Assert.That(Find<Label>("LanNetHint"), Is.Null);
         }
 
         [Test]

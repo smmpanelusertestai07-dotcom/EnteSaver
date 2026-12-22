@@ -300,6 +300,12 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(LanTexts.COULD_NOT_CONNECT, Is.EqualTo("COULD NOT CONNECT - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"));
             Assert.That(LanTexts.Ended("left"), Is.EqualTo("THE OTHER PLAYER LEFT"));
             Assert.That(LanTexts.Ended("connection lost"), Is.EqualTo("CONNECTION LOST"));
+            // (Unity only: gap_lan_page.txt) what the phone itself tells of what is in the way
+            Assert.That(LanTexts.NetHint(LanAddresses.HINT_VPN),
+                Is.EqualTo("A VPN IS ON: turn it off on this phone, or the two phones may not find each other."));
+            Assert.That(LanTexts.NetHint(LanAddresses.HINT_MOBILE),
+                Is.EqualTo("MOBILE DATA IS IN USE: turn it off on this phone, or it may not find the other one on this Wi-Fi."));
+            Assert.That(LanTexts.NetHint(""), Is.EqualTo(""));
             Assert.That(LanTexts.Connecting("NORTH WOLF"), Is.EqualTo("CONNECTING TO NORTH WOLF..."));
             Assert.That(LanTexts.Joining("SOUTH WOLF"), Is.EqualTo("SOUTH WOLF IS JOINING..."));
             // The host's ACCEPT (main a685a805's lobby_lan.gd, the 21 Dec LAN fixes).

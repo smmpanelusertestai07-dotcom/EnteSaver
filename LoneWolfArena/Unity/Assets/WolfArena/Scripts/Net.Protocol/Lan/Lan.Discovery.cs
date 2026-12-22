@@ -12,6 +12,8 @@
 //   - _multicast_lock reaches Android's WifiManager through JNI: the ILanNet's AcquireMulticastLock (App/Platform/
 //     MulticastLock.cs: WifiManager.createMulticastLock("lonewolf"), not reference counted, acquired; null where there
 //     is none, which is every platform but Android, as OS.get_name() != "Android" returns at once).
+//   - [Unity only: Tools/ported_from/gap_lan_page.txt, IN THE BACKGROUND] PauseChanged closes discovery while the app is
+//     away and opens it again (Godot leaves the sockets open and the lock held).
 // PER FRAME: _poll_udp asks the socket once a frame (no allocation while nothing came); the JOIN list's timeout walks a
 // reused list of the listed ids (hostIds: a GDict's foreach makes an enumerator object) with for loops, so a JOIN page
 // that lists hosts allocates nothing; beacons and seeks (their JSON, the broadcast addresses) go once a second, as in
@@ -56,19 +58,8 @@ namespace WolfArena.Net.Protocol
             }
             if (!OpenUdp(true))
                 return false;
-            Server = net.NewTcpServer();
-            ServerPort = 0;
-            for (long p = GamePort; p < GamePort + 6; p++)
+            if (!OpenServer())
             {
-                if (Server.Listen((int)p) == 0)
-                {
-                    ServerPort = p;
-                    break;
-                }
-            }
-            if (ServerPort == 0)
-            {
-                Server = null;
                 Stop();
                 return false;
             }
@@ -76,6 +67,23 @@ namespace WolfArena.Net.Protocol
             ShowNewCode();
             BeaconT = 0.0;
             return true;
+        }
+
+        /// (host) The game port: the first of the six from GamePort on that is free (ServerPort; false: none).
+        bool OpenServer()
+        {
+            Server = net.NewTcpServer();
+            ServerPort = 0;
+            for (long p = GamePort; p < GamePort + 6; p++)
+            {
+                if (Server.Listen((int)p) == 0)
+                {
+                    ServerPort = p;
+                    return true;
+                }
+            }
+            Server = null;
+            return false;
         }
 
         /// (seek) JOIN: listens for hosts (and asks for them once a second).
@@ -116,8 +124,15 @@ namespace WolfArena.Net.Protocol
             Hosts.Clear();
             hostIds.Clear();
             lookSinceMs = -1;
+            asleep = false;
             if (Asking != null)
                 EndAsk("busy");                      // (this phone stopped hosting: the 21 Dec LAN fixes, main's stop)
+            CloseDiscovery();
+        }
+
+        /// (stop) The discovery socket, the game port with the connections not paired yet, and the multicast lock.
+        void CloseDiscovery()
+        {
             foreach (LanPending c in Pending)
                 c.Tcp.DisconnectFromHost();
             Pending.Clear();
@@ -132,6 +147,43 @@ namespace WolfArena.Net.Protocol
                 Udp = null;
             }
             MulticastLock(false);
+        }
+
+        bool asleep;   // the app is in the background with HOST or JOIN open: discovery is closed until it is back
+
+        /// The app goes to the background (paused) or is back (App's LanAppEvents, a phone's only): cloud.gd's _notification,
+        /// for the match, and [Unity only: gap_lan_page.txt, IN THE BACKGROUND] HOST and JOIN: a phone in the pocket is no
+        /// game to join and holds no Wi-Fi lock, so discovery and the game port close (a guest that types this host's code
+        /// meanwhile is told at once), and open again as they were when the player is back: the same code, the games found so
+        /// far. A guest asking and a pairing in progress keep their connection. A match runs without discovery (LanTab).
+        public void PauseChanged(bool paused)
+        {
+            Cloud.PauseChanged(paused);
+            if (paused)
+            {
+                if (Role == "" || asleep)
+                    return;
+                asleep = true;
+                CloseDiscovery();
+                return;
+            }
+            Look();                                  // (its networks may have changed: the player was in the phone's settings)
+            if (!asleep)
+                return;
+            asleep = false;
+            bool hosting = Role == "host";
+            if (!OpenUdp(hosting) || (hosting && !OpenServer()))
+            {
+                Stop();
+                PairFailed?.Invoke("port");
+                return;
+            }
+            BeaconT = 0.0;                           // (say or ask at once)
+            long now = clock.TicksMs;
+            foreach (string id in Hosts.Keys())      // (nothing was heard while away: each has HOST_TIMEOUT_MS from now)
+                ((GDict)Hosts[id])["seen"] = now;
+            if (!hosting)
+                lookSinceMs = now;
         }
 
         /// (_open_udp) The discovery socket: the host must have DISCOVERY_PORT (guests ask there); a guest that cannot

@@ -659,9 +659,9 @@ scripts/hud_team.gd	team_rows	PORTED	UI.Hud/HudTeam.cs:196
 scripts/lan.gd	_frame_to	PORTED	Net.Protocol/Lan/LanPairing.cs:187
 scripts/lan.gd	_leave_room	PORTED	Net.Protocol/Lan/Lan.Connection.cs:423
 scripts/lan.gd	_new_code	PORTED	Net.Protocol/Lan/Lan.cs:226
-scripts/lan.gd	_open_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:139
-scripts/lan.gd	_poll_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:245
-scripts/lan.gd	_private_172	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:178
+scripts/lan.gd	_open_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:191
+scripts/lan.gd	_poll_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:297
+scripts/lan.gd	_private_172	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:230
 scripts/lan.gd	_queue_clear	PORTED	Net.Protocol/Lan/Lan.Connection.cs:286
 scripts/lan.gd	address_towards	PORTED	Net.Protocol/Lan/Lan.Connection.cs:493
 scripts/lan.gd	answer_guest	PORTED	Net.Protocol/Lan/Lan.Connection.cs:217
@@ -879,12 +879,12 @@ scripts/lobby_lan.gd	_connect_to	PORTED	Net.Protocol/Lan/LanTab.cs:221
 scripts/lobby_lan.gd	_on_invite_failed	PORTED	Net.Protocol/Lan/LanTab.cs:332
 scripts/lobby_lan.gd	_on_session	PORTED	Net.Protocol/Lan/LanTab.cs:345; App/LanHooks.cs:94
 scripts/lobby_lan.gd	_redraw	PORTED	Net.Protocol/Lan/LanTab.cs:296
-scripts/lobby_lan.gd	build	PORTED	UI/Screens/Lan/LobbyLan.cs:43; Net.Protocol/Lan/LanTab.cs:173
-scripts/lobby_lan.gd	fill	PORTED	UI/Screens/Lan/LobbyLan.cs:148
-scripts/lobby_lan.gd	line_for	PORTED	Net.Protocol/Lan/LanTab.cs:252; Net.Protocol/Lan/LanTexts.cs:149
-scripts/lobby_lan.gd	pair_failed_note	PORTED	Net.Protocol/Lan/LanTexts.cs:134
-scripts/lobby_lan.gd	unreachable_note	PORTED	Net.Protocol/Lan/LanTexts.cs:172
-scripts/lobby_lan.gd	update_text	PORTED	Net.Protocol/Lan/LanTexts.cs:115
+scripts/lobby_lan.gd	build	PORTED	UI/Screens/Lan/LobbyLan.cs:66; Net.Protocol/Lan/LanTab.cs:173
+scripts/lobby_lan.gd	fill	PORTED	UI/Screens/Lan/LobbyLan.cs:167
+scripts/lobby_lan.gd	line_for	PORTED	Net.Protocol/Lan/LanTab.cs:252; Net.Protocol/Lan/LanTexts.cs:161
+scripts/lobby_lan.gd	pair_failed_note	PORTED	Net.Protocol/Lan/LanTexts.cs:146
+scripts/lobby_lan.gd	unreachable_note	PORTED	Net.Protocol/Lan/LanTexts.cs:184
+scripts/lobby_lan.gd	update_text	PORTED	Net.Protocol/Lan/LanTexts.cs:127
 scripts/lobby_net.gd	_drop_quick	PORTED	UI/Screens/Social/SocialChat.cs:340
 scripts/lobby_net.gd	_fill_people	PORTED	UI/Screens/Social/SocialChat.cs:438
 scripts/lobby_net.gd	_on_group_message	PORTED	UI/Screens/Social/SocialChat.cs:546

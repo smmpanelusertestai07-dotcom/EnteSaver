@@ -23,7 +23,8 @@ namespace WolfArena.UI
     /// WANTS TO PLAY" with ACCEPT and NO (the 21 Dec LAN fixes, main's lobby_lan.gd). Node names: LanHost, LanJoin,
     /// LanStop, LanCode, LanTag (this host's own tag), LanAsk (who asks), LanAccept, LanDecline, LanHost_&lt;n&gt; (a found
     /// host's row), LanUpdate_&lt;n&gt; (which phone needs the update, for a host of another version), LanCodeField,
-    /// LanConnect, LanCheckTag (the tag the picked host's screen shows), LanAddress.
+    /// LanConnect, LanCheckTag (the tag the picked host's screen shows), LanAddress (NOT ON WI-FI), LanNetHint (Unity
+    /// only: a VPN or mobile data in the way).
     /// </summary>
     public sealed class LobbyLan
     {
@@ -38,18 +39,36 @@ namespace WolfArena.UI
         /// <summary>GUIDE: the help behind the section's "?".</summary>
         public const string GUIDE = LanTexts.GUIDE;
 
+        /// <summary>[Unity only: Tools/ported_from/gap_lan_page.txt, WHAT STANDS IN THE WAY] The head's warnings now: NOT ON WI-FI
+        /// ("" on one), and a VPN or mobile data in the way ("": none). LanPage builds the page again when they are no longer the
+        /// ones it shows (Warned), so a player who turned the hotspot on or the VPN off sees it.</summary>
+        public (string wifi, string hint) Warnings()
+        {
+            Lan lan = Tab.Service();
+            return (LanTab.NotOnWifi(lan) ? LanTexts.NOT_ON_WIFI : "", LanTexts.NetHint(lan.NetHint()));
+        }
+
+        /// <summary>[Unity only] The warnings the head was built with.</summary>
+        public (string wifi, string hint) Warned { get; private set; }
+
+        static void Warn(UiBox v, string text, string name)
+        {
+            if (text == "")
+                return;
+            var off = UiKit.Label(text, 18, UiKit.ACCENT, "bold");
+            off.name = name;
+            off.style.whiteSpace = WhiteSpace.Normal;
+            v.AddChild(off);
+        }
+
         /// <summary>build(v): the tab's head: NOT ON WI-FI, HOST / JOIN (or what this phone is doing and CANCEL; a host's
         /// code and tag), what a host tells the other player, the picked host's code field, CONNECT and the tag to check.</summary>
         public void Build(UiBox v)
         {
             Lan lan = Tab.Service();
-            if (LanTab.NotOnWifi(lan))
-            {
-                var off = UiKit.Label(LanTexts.NOT_ON_WIFI, 18, UiKit.ACCENT, "bold");
-                off.name = "LanAddress";
-                off.style.whiteSpace = WhiteSpace.Normal;
-                v.AddChild(off);
-            }
+            Warned = Warnings();
+            Warn(v, Warned.wifi, "LanAddress");
+            Warn(v, Warned.hint, "LanNetHint");
             var row = new UiBox(false);
             row.Separation = 12;
             if (LanTab.Choosing(lan))

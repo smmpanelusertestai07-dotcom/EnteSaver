@@ -55,6 +55,8 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         /// IP.get_local_addresses(): the loopback, this phone's address (a test takes it away: Wi-Fi off).
         internal string[] Addresses;
         internal int Locks, Releases;
+        /// Another app has every UDP port.
+        internal bool NoPorts;
         internal readonly List<FakeUdp> MadeUdp = new List<FakeUdp>();
         internal readonly List<FakeTcp> MadeTcp = new List<FakeTcp>();
 
@@ -67,7 +69,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
 
         public IUdpPeer NewUdp()
         {
-            var u = new FakeUdp(Net, Ip);
+            var u = new FakeUdp(Net, Ip) { NoPorts = NoPorts };
             MadeUdp.Add(u);
             return u;
         }
@@ -125,6 +127,8 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         internal int Port;
         internal bool Bound;
         internal bool Broadcast;
+        /// (FakeLanNet.NoPorts)
+        internal bool NoPorts;
         internal readonly Queue<Packet> Inbox = new Queue<Packet>();
         string destIp;
         int destPort;
@@ -141,6 +145,8 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         {
             if (Bound)
                 return 22;                           // ERR_ALREADY_IN_USE
+            if (NoPorts)
+                return 2;
             if (port == 0)
                 port = net.NextPort++;
             foreach (FakeUdp u in net.Udps)

@@ -53,6 +53,11 @@ namespace WolfArena.App
                     }
                     made.Call("setReferenceCounted", false);
                     made.Call("acquire");
+                    if (NotHeld(made.Call<bool>("isHeld")))
+                    {
+                        made.Dispose();
+                        return null;
+                    }
                     return new Held(made);
                 }
             }
@@ -82,6 +87,15 @@ namespace WolfArena.App
                 log.Warn(line);
             else
                 Debug.LogWarning(line);
+        }
+
+        /// <summary>A phone that took acquire() without a word but holds no lock (`isHeld`, MulticastLock.isHeld()): it runs
+        /// without one, which NoLock says. Public for the tests, as NoLock.</summary>
+        public static bool NotHeld(bool isHeld)
+        {
+            if (!isHeld)
+                NoLock("not held");
+            return !isHeld;
         }
 
         /// <summary>Tests only: NoLock says it again.</summary>
