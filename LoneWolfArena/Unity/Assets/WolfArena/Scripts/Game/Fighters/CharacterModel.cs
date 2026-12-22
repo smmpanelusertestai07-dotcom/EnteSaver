@@ -245,8 +245,8 @@ namespace WolfArena.Game
         /// <summary>
         /// The materials of a GLB's model that stands in the world as it is (a gun, the holster, the kit, a thrown frag) on
         /// the world's own shader, as Godot imports them. The GLB's own, glTFast's, know nothing of the map's look, and from
-        /// MEDIUM up they would write their colours as they are into the glow's buffer, which shows them far too bright
-        /// (WorldLook.hlsl, WorldWrite).
+        /// MEDIUM up they would write into the glow's buffer as if it were the screen (WorldLook.hlsl, WorldWrite): a frag's
+        /// body at a third of its brightness, its metal light blue.
         /// </summary>
         public static void OwnMaterials(Renderer r)
         {

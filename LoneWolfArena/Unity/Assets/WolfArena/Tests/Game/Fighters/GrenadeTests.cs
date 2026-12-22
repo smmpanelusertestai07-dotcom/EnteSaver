@@ -152,7 +152,8 @@ namespace WolfArena.Game.Tests
             Assert.That(rows.Count + 1, Is.EqualTo((int)(double)flight["gone_at_tick"]));
         }
 
-        /// The GLB's own materials know nothing of the map's look: with the glow on they would show the frag far too bright.
+        /// The GLB's own materials know nothing of the map's look: with the glow on the frag's body would be nearly black and
+        /// its metal light blue.
         [Test]
         public void ItsModelHasGodotsMaterialsOnTheWorldsShader()
         {
