@@ -11,6 +11,7 @@ using UnityEngine.UI;
 using WolfArena.App;
 using WolfArena.Core;
 using WolfArena.Net;
+using WolfArena.Server;
 using WolfArena.UI;
 
 namespace WolfArena.App.Tests
@@ -187,7 +188,7 @@ namespace WolfArena.App.Tests
             yield return null;
             yield return null;
             Assert.That(probes, Is.EqualTo(1), "asked once at start");
-            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server OK 5 ms"));
+            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server OK 5 ms\nwrites off"));
             float left = overlay.NextProbeIn;
             yield return null;
             Assert.That(overlay.NextProbeIn, Is.LessThan(left), "counting down: the focus, no match");
@@ -221,22 +222,42 @@ namespace WolfArena.App.Tests
             var overlay = DebugOverlay.Ensure(TestApp);
             LogAssert.Expect(LogType.Log, "WolfArena: server OK 85 ms");
             overlay.ShowStatus(new StatusResult(true, 200, 85, ""));
-            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server OK 85 ms"));
+            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server OK 85 ms\nwrites off"));
             Assert.That(overlay.ServerLabel.color, Is.EqualTo(Palette.TextDim));
             Assert.That(overlay.NextProbeIn, Is.EqualTo(DebugOverlay.StatusRefreshS));
 
             // The plate keeps it short (it sits over the screens' top-right corner); the log has the reason.
             LogAssert.Expect(LogType.Log, "WolfArena: server not reachable: Cannot resolve destination host");
             overlay.ShowStatus(new StatusResult(false, 0, 8000, "Cannot resolve destination host"));
-            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server not reachable"));
+            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server not reachable\nwrites off"));
             Assert.That(overlay.ServerLabel.color, Is.EqualTo(Palette.Bad));
             Assert.That(overlay.NextProbeIn, Is.EqualTo(DebugOverlay.StatusRetryS));
 
             LogAssert.Expect(LogType.Log, "WolfArena: server error: HTTP 503 maintenance");
             overlay.ShowStatus(new StatusResult(false, 503, 120, "maintenance"));
-            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server error: HTTP 503"));
+            Assert.That(overlay.ServerLabel.text, Is.EqualTo("server error: HTTP 503\nwrites off"));
             Assert.That(overlay.ServerLabel.color, Is.EqualTo(Palette.Bad));
             Assert.That(overlay.NextProbeIn, Is.EqualTo(DebugOverlay.StatusRetryS));
+        }
+
+        /// <summary>A test build's calls but this one never leave it (ServerConfig.LiveWrites): the coins page says SERVER
+        /// NOT REACHABLE beside "server OK", and the plate says why. A build whose calls leave says nothing of it.</summary>
+        [Test]
+        public void ThePlateSaysWritesOffInABuildThatSendsTheLiveServerNone()
+        {
+            Assert.That(ServerConfig.LiveWrites, Is.False, "every test build");
+            Assert.That(DebugOverlay.WritesOff, Is.True);
+            var ok = new StatusResult(true, 200, 85, "");
+            Assert.That(DebugOverlay.PlateLine(ok, true), Is.EqualTo("server OK 85 ms\nwrites off"));
+            Assert.That(DebugOverlay.PlateLine(ok, false), Is.EqualTo("server OK 85 ms"));
+            Assert.That(DebugOverlay.PlateLine(new StatusResult(false, 0, 8000, "no answer"), false), Is.EqualTo("server not reachable"));
+
+            var overlay = DebugOverlay.Ensure(TestApp);
+            overlay.ShowStatus(ok);
+            float two = overlay.ServerLabel.preferredHeight, wide = overlay.ServerLabel.preferredWidth;
+            overlay.ServerLabel.text = DebugOverlay.PlateLine(ok, false);
+            Assert.That(two, Is.GreaterThan(overlay.ServerLabel.preferredHeight * 1.5f), "a line of its own ...");
+            Assert.That(wide, Is.EqualTo(overlay.ServerLabel.preferredWidth).Within(0.5f), "... so the plate gets no wider");
         }
 
         [Test]

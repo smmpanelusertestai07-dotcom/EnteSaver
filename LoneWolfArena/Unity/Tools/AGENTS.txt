@@ -355,9 +355,11 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
     DebugOverlay (App/DebugOverlay.cs: FPS, mean frame time and the server's GET /v1/status in a plate at
     the top right, above every scene and canvas, for the app's whole life; touches go through it; none in
     a release build, the com.lonewolf.arena package). The server is asked once at start, then every 300 s
-    (60 s after no answer) while the app has the focus and no match scene is on. The plate covers the
-    corner where the Godot screens have controls: for side-by-side screenshots (`uwrun shot` never
-    draws it) launch with it off
+    (60 s after no answer) while the app has the focus and no match scene is on; under its answer the
+    plate says "writes off" in a build that sends the live server nothing else (ServerConfig.LiveWrites:
+    every test build but the live-test one), whose screens then say SERVER NOT REACHABLE. The plate
+    covers the corner where the Godot screens have controls: for side-by-side screenshots (`uwrun shot`
+    never draws it) launch with it off
         am start -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
             --ez wa_overlay false com.lonewolf.arena.unity
     (the integrator's cloud phones: vsphone.py sh '<that line>'); the FPS line still goes to logcat every

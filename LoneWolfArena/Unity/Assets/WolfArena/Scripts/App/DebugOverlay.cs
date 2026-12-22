@@ -6,6 +6,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using WolfArena.Core;
 using WolfArena.Net;
+using WolfArena.Server;
 using WolfArena.UI;
 
 namespace WolfArena.App
@@ -14,7 +15,8 @@ namespace WolfArena.App
     /// The port's debug overlay (PLAN 2.3; the Godot game has none: its HUD's own "show FPS" setting is the hud
     /// lane's): the frame rate and the mean frame time ("60 FPS  16.7 ms") and the live server's status
     /// (StatusProbe's GET /v1/status, kept short: "server OK 85 ms", "server not reachable", "server error:
-    /// HTTP 503") in a small plate in the top-right corner of the safe area, above every scene. Bootstrap makes
+    /// HTTP 503"; under it "writes off" in a build that sends the live server nothing else, WritesOff) in a small
+    /// plate in the top-right corner of the safe area, above every scene. Bootstrap makes
     /// it once (Ensure), before the first scene of the game: it lives as long as the app (DontDestroyOnLoad)
     /// and draws above every canvas and UI Toolkit overlay panel (Unity sorts the two kinds together by sorting
     /// order, and this one has the highest a canvas can have). It never takes a touch (its canvas has no
@@ -149,10 +151,27 @@ namespace WolfArena.App
         }
 
         /// <summary>
-        /// The plate's server line, kept short: "server OK 85 ms", "server not reachable" (nothing answered),
+        /// Whether this build sends the live server nothing but the overlay's own GET /v1/status
+        /// (ServerConfig.LiveWrites off): every test build but the marked live-test one, which may make the calls on
+        /// its list (LiveTestBuild). Its other calls are answered "net" before they leave, so the coins page says
+        /// SERVER NOT REACHABLE beside a plate that says "server OK": the plate then adds "writes off".
+        /// </summary>
+        public const bool WritesOff = !ServerConfig.LiveWrites && !ServerConfig.LiveTest;
+
+        /// <summary>
+        /// The plate's server text: the answer (AnswerLine) and, with writes off, "writes off" on a line of its own
+        /// (beside the answer it would cover one more button of the screens' top bar).
+        /// </summary>
+        public static string PlateLine(StatusResult result, bool writesOff)
+        {
+            return AnswerLine(result) + (writesOff ? "\nwrites off" : "");
+        }
+
+        /// <summary>
+        /// The server's answer, kept short: "server OK 85 ms", "server not reachable" (nothing answered),
         /// "server error: HTTP 503" (an answer that is not OK). The log gets StatusResult.Line, with the reason.
         /// </summary>
-        public static string PlateLine(StatusResult result)
+        static string AnswerLine(StatusResult result)
         {
             if (result.Ok)
                 return "server OK " + result.LatencyMs.ToString(CultureInfo.InvariantCulture) + " ms";
@@ -201,7 +220,7 @@ namespace WolfArena.App
         {
             probing = false;
             nextProbeIn = SecondsToNextProbe(result.Ok);
-            ServerLabel.text = PlateLine(result);
+            ServerLabel.text = PlateLine(result, WritesOff);
             ServerLabel.color = result.Ok ? Palette.TextDim : Palette.Bad;
             Debug.Log("WolfArena: " + result.Line);
         }
