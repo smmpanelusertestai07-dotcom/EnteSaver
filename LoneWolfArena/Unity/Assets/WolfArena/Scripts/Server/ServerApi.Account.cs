@@ -373,6 +373,48 @@ namespace WolfArena.Server
         /// A coin change in words (its kind).
         public static string LedgerWord(string kind) => LEDGER_WORDS.TryGetValue(kind ?? "", out string word) ? word : GStr.ToUpper(kind ?? "");
 
+        // ------------------------------------------------------------------ what this phone could not keep (not in Godot)
+
+        /// The client that follows StorageGate (the app's: the newest one asked to).
+        static ServerApi storageFollower;
+        /// The line that stands in the settings where the server's own words do ("" none), and those words under it.
+        string heldLine = "", heldMaintenance = "";
+
+        /// While this phone could not keep what the account hangs on (Core's StorageGate: the player's key, the first copy of
+        /// the old game's files), everything that takes coins or money is shut with its line, as the server's maintenance text
+        /// shuts it: every gate (ClosedWhy: ADD COINS, BUY, WITHDRAW, paid rooms), the COINS page's strip and the lobby's line
+        /// read it there, and none has to know of this. The free game goes on. The server's own text comes back after it.
+        /// Asked once by the app before its first page (SceneFlow); a client made later takes the older one's place.
+        public void FollowStorage()
+        {
+            if (storageFollower != null)
+            {
+                StorageGate.Changed -= storageFollower.HoldForStorage;
+                storageFollower.ConfigChanged -= storageFollower.HoldForStorage;
+            }
+            storageFollower = this;
+            StorageGate.Changed += HoldForStorage;
+            ConfigChanged += HoldForStorage;           // (each answer of the server brings its own text)
+            HoldForStorage();
+        }
+
+        void HoldForStorage()
+        {
+            string said = Maintenance();
+            if (said != heldLine)
+                heldMaintenance = said;
+            string line = StorageGate.Why;
+            if (line == "" && heldLine == "")
+                return;
+            heldLine = line;
+            string now = line != "" ? line : heldMaintenance;
+            if (said == now)
+                return;
+            GDict c = Cfg.Duplicate(true);
+            c["maintenance"] = now;
+            SetCfg(c);                                 // (raises ConfigChanged: this again, with nothing left to do)
+        }
+
         /// Whether the server answered lately (its hello and last poll, not closed): a join then asks it about the
         /// room first (fetch_code); off the server a join goes on without waiting for it.
         public bool Reachable() => HelloOk && !Closed && Coins >= 0;

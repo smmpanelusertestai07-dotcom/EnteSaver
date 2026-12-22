@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using WolfArena.Core;
 using WolfArena.Save;
+using WolfArena.Server;
 using WolfArena.UI;
 
 namespace WolfArena.App
@@ -27,10 +28,13 @@ namespace WolfArena.App
         public string Current => SceneManager.GetActiveScene().name;
 
         /// <summary>The app's scene flow; the screens learn from it which scenes are in this build (GameScenes.SceneIn:
-        /// the lobby's START plays no team match whose arena is not in).</summary>
+        /// the lobby's START plays no team match whose arena is not in), and the server's client, before any page is on
+        /// the screen, what this phone could not keep (ServerApi.FollowStorage: BUY and the paid rooms shut).</summary>
         public SceneFlow()
         {
             GameScenes.SceneIn = HasEntry;
+            if (Services.TryGet<ServerApi>(out var api))
+                api.FollowStorage();
         }
 
         /// <summary>goto_login: the login until the guest has passed it, the lobby after that (GameScenes).</summary>

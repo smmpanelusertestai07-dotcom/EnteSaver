@@ -1,0 +1,19 @@
+# The keep lane's ported Godot files (22 Dec: a player can not lose his account, his coins or his progress through a
+# full or slow phone, and a release says what is wrong): "<path> <pin> <the file's last commit at the pin>", then what of
+# it is touched here and where. The pin is main when the lane began. The rest of each file is its own lane's (relay.txt,
+# server.txt, data.txt, smallui.txt, netarena.txt).
+scripts/cloud.gd 4ae4f2c 2e3ed58   _settle_identity, _begin_identity: a key is this phone's identity only once it is on the disk (Scripts/Net.Protocol/Cloud/Cloud.Identity.cs SettleIdentity, KeepKey, BeginIdentity).
+
+Where this port differs, and why:
+  A KEY THAT IS NOT KEPT   Godot uses a new player key it could not save for the run: the player plays, and buys coins, on an
+    account that is gone at the next start. Here the key is written, read back, and only then used; until that went well this
+    phone has no identity: no hello, no signed call, no relay login, the restore copy waits, and the same key is tried again
+    every 5 s. StorageGate (Scripts/Core/Mobile/PhonePolicy.cs) says STORAGE IS FULL: FREE SOME SPACE in the login and the
+    lobby (DiskWatch), and the server's client shuts BUY, WITHDRAW and the paid rooms with that line, over the server's own
+    maintenance text, which comes back after it (Scripts/Server/ServerApi.Account.cs FollowStorage, asked by App's SceneFlow
+    before the first page). TRAINING and the free rooms' pages go on.
+  AN OLD KEY FILE          that does not load is never written over: while CarryOver's window lasts no key is made (as before);
+    after it, where Godot writes the new key over it, the old file is renamed to a copy's name first (a rename needs no room, so
+    it holds on a full phone, where a copy could not be made). A key file that is there but could not be read now never gets a
+    new key in its place, window or not: the account may come back at the next ask. BUY and the paid rooms are shut meanwhile
+    with YOUR SAVED DATA COULD NOT BE READ; NOTHING WAS CHANGED.

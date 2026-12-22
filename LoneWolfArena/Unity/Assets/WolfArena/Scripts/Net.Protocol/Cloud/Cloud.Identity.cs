@@ -15,9 +15,12 @@
 // appeared while it was made (_settle_identity). Once the window ends, Godot's fallback is back.
 // For the same reason a first run's key file is never left cut short: CryptoKey.save writes over the file in place,
 // and a file cut short (the app killed in the middle of the write) is, by the rules above, a key file that does not
-// load: no identity through the whole migration window, where Godot would make a new key. So SaveKey writes the
+// load: no identity through the whole migration window, where Godot would make a new key. So KeepKey writes the
 // same bytes the way game.gd write_json writes the game's saves: to <file>.tmp, read back, then renamed into place
 // (the key file is whole or not there: then the next run is a first run again).
+// A KEY THAT IS NOT ON THE DISK IS NO IDENTITY (not as Godot, which uses it for the run: Tools/ported_from/gap_keep.txt):
+// the coins bought on it were gone at the next start. KeepKey writes it and reads it back first; until that went well
+// nothing is signed and StorageGate says STORAGE IS FULL: FREE SOME SPACE (BUY and the paid rooms are shut with it).
 // The C# differences: _keygen is the worker's Task (a key that could not be made ends it without one: the next ask
 // begins again, as Godot's null key); restore is the IRestoreLink App gives (null before RegisterNet: nothing to
 // look up, as an Android build without the restore); call_deferred runs at the start of the next Process
@@ -37,6 +40,7 @@
 // a key store's key is a CryptoKey.Held.
 using System;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -49,6 +53,9 @@ namespace WolfArena.Net.Protocol
     public sealed partial class Cloud
     {
         // ---------------------------------------------------------------- the key (cloud.gd 574-657)
+
+        /// [C#, not in Godot: a first run's key that is not on the disk yet is tried again when this runs out (KeepKey).]
+        double keySaveT;
 
         /// (_make_key) On the worker thread: the new key, appended once and read on the main thread
         /// (_tick_identity). null when it could not be made (GCrypto.GenerateRsa: as Godot's generate_rsa).
@@ -109,6 +116,8 @@ namespace WolfArena.Net.Protocol
         {
             IdentityKeys.Of(Made)?.Forget();       // (a key file's: nothing to delete)
             Made = null;
+            keySaveT = 0.0;
+            StorageGate.SetKey("");                // (no key waits for the disk any more: KeepKey)
             if (!(Keygen?.AsyncState is StoreKeygen run))
                 return;
             run.Drop();
@@ -135,7 +144,9 @@ namespace WolfArena.Net.Protocol
         /// file is, the key store's note is looked for (LoadHeldKey: the same rules), and a first run's key is made in
         /// the key store when IdentityKeys.StoreForNewKey gives one. A note whose account is not known to be gone (the
         /// note could not be read, no key store, a store that could not be asked: a failure that may pass) never gets a
-        /// new key over it, window or not: false until the store answers.]
+        /// new key over it, window or not: false until the store answers. So is a key file that could not be read now
+        /// (gap_keep.txt): the account may come back at the next ask. While the account that is there gives no key
+        /// StorageGate says so: BUY and the paid rooms are shut with those words.]
         internal bool BeginIdentity()
         {
             if (Key != null)
@@ -143,8 +154,7 @@ namespace WolfArena.Net.Protocol
             if (Keygen != null || Made != null || RestoreBusy())
                 return false;
             string path = KeyPath();
-            bool exists = files.Exists(path);
-            if (exists)
+            if (files.Exists(path))
             {
                 var saved = new CryptoKey();
                 int err = saved.Load(files, path);
@@ -154,23 +164,23 @@ namespace WolfArena.Net.Protocol
                     KeyUnreadable = "";
                     return true;
                 }
+                bool unread = err == CryptoKey.ERR_INVALID_PARAMETER;       // (CryptoKey.load: the file could not be opened)
                 if (KeyUnreadable == "")
                 {
-                    // (CryptoKey.load's ERR_INVALID_PARAMETER: the file could not be opened)
-                    KeyUnreadable = err == CryptoKey.ERR_INVALID_PARAMETER ? "could not be read" : "does not load: " + saved.LoadError;
+                    KeyUnreadable = unread ? "could not be read" : "does not load: " + saved.LoadError;
                     CarryOver.Quarantine(files, clock, log, path, KeyUnreadable);
                 }
+                if (unread || IdentityKeys.MigrationWindow())
+                    return NoAccountYet();
             }
             else if (files.Exists(IdentityKeys.NotePath(path)))
             {
-                exists = true;             // (an account whose key is in the key store: as a key file)
+                // (an account whose key is in the key store: as a key file)
                 if (LoadHeldKey(path, out bool gone))
                     return true;
-                if (!gone)
-                    return false;          // (not known to be gone: never a new key over it; asked again the next time)
+                if (!gone || IdentityKeys.MigrationWindow())
+                    return NoAccountYet(); // (not known to be gone: never a new key over it; asked again the next time)
             }
-            if (exists && IdentityKeys.MigrationWindow())
-                return false;              // (never a new key over a key file: the identity stays absent)
             KeyUnreadable = "";
             Status = "preparing";
             IIdentityKeystore store = IdentityKeys.StoreForNewKey();
@@ -178,6 +188,14 @@ namespace WolfArena.Net.Protocol
                 : Task.Factory.StartNew(run => MakeKey(store, (StoreKeygen)run), new StoreKeygen(), CancellationToken.None,
                     TaskCreationOptions.LongRunning, TaskScheduler.Default);
             Restore?.BeginLookup(this);
+            return false;
+        }
+
+        /// [C#: an account is there and gives no key now: never a new key over it, the identity stays absent, and the game
+        /// says why nothing that takes coins opens (StorageGate). False, for BeginIdentity.]
+        static bool NoAccountYet()
+        {
+            StorageGate.SetKey(GStr.ToUpper(CarryOver.NOTICE));
             return false;
         }
 
@@ -210,6 +228,9 @@ namespace WolfArena.Net.Protocol
         /// [C#: a key file there now (none was when the key was begun) is the account (PLAN 2.5b): it is loaded and
         /// the new key dropped, never saved over it; nothing is taken from the look-up then (not a first run). The usec
         /// lane: so is a key store's note there now, and a dropped key in the key store is deleted from it.]
+        /// [C#, not as Godot, which uses a key it could not save for the run (gap_keep.txt): the key is this phone's
+        /// identity only once it is kept (KeepKey); until then all of this waits, the restore copy too, StorageGate says
+        /// STORAGE IS FULL: FREE SOME SPACE, and the same key is tried again every RETRY_S.]
         internal void SettleIdentity()
         {
             string path = KeyPath();
@@ -221,10 +242,14 @@ namespace WolfArena.Net.Protocol
                     Connect();
                 return;
             }
+            if (!KeepKey(Made, path))
+            {
+                keySaveT = StorageGate.RETRY_S;
+                return;
+            }
             GDict back = Restore?.TakeCopy() ?? new GDict();
             UseKey(Made);
             Made = null;
-            SaveKey(path);
             if (Key.Keeper is KeystoreIdentityKey held)
                 log?.Print("Cloud: this account's key is in the phone's key store (" + held.Where() + ").");
             if (back.Count > 0)
@@ -239,22 +264,72 @@ namespace WolfArena.Net.Protocol
                 Connect();
         }
 
-        /// (_key.save(_key_path()) in _settle_identity) CryptoKey.save's bytes, the private key's PEM text, and
-        /// Godot's error when they cannot be saved (the key is used all the same, as in Godot: the next run is a
-        /// first run again). [C#: written as game.gd write_json writes a save, not in place (the header says why):
-        /// <file>.tmp, read back (a write that failed or came back otherwise leaves no .tmp), then renamed over
-        /// the key file (none is there: SettleIdentity looked). A rename that fails leaves the .tmp, as write_json's.
-        /// The usec lane: through the key's IIdentityKey (IdentityKeys.WriteWhole): the key file's bytes as above, or a
-        /// key store's note (its own error line: the key stays in the store, used this run).]
-        void SaveKey(string path)
+        /// (_key.save(_key_path()) in _settle_identity) Whether the new key `made` is on the disk now: CryptoKey.save's
+        /// bytes, the private key's PEM text, and Godot's error (once) when they cannot be saved. [C#: written as game.gd
+        /// write_json writes a save, not in place (the header says why): <file>.tmp, read back (a write that failed or
+        /// came back otherwise leaves no .tmp), then renamed to the key file. A rename that fails leaves the .tmp, as
+        /// write_json's. The usec lane: through the key's IIdentityKey (IdentityKeys.WriteWhole): the key file's bytes as
+        /// above, or a key store's note (its own error line: the key stays in the store).]
+        /// [C#, not in Godot (gap_keep.txt): then the account is read back from where the next start will look for it; one
+        /// that does not come back goes again (it must not lie there as an account that does not load). A file that gives no
+        /// account (only once CarryOver's window has ended: SettleIdentity) gets a copy's name first and is never written
+        /// over: a rename needs no room, so it holds on a full phone too, where Quarantine could make no copy.]
+        bool KeepKey(CryptoKey made, string path)
         {
-            IIdentityKey key = IdentityKeys.Of(Key);
-            if (key.Save(files, path))
-                return;
-            if (key is KeystoreIdentityKey)
-                log?.Error("Cloud: cannot save the key store's note '" + key.FilePath(path) + "'.");
-            else
-                log?.Error("Cannot save CryptoKeyMbedTLS file '" + path + "'.");
+            IIdentityKey key = IdentityKeys.Of(made);
+            string line = key is KeystoreIdentityKey ? "Cloud: cannot save the key store's note '" + key.FilePath(path) + "'."
+                : "Cannot save CryptoKeyMbedTLS file '" + path + "'.";
+            try
+            {
+                if (!PutAside(path) || !PutAside(IdentityKeys.NotePath(path)))
+                    line = "Cloud: an account's file that does not load could not be kept under another name; no key is written over it.";
+                else if (key.Save(files, path))
+                {
+                    if (ReadsBack(made, path))
+                    {
+                        StorageGate.SetKey("");
+                        return true;
+                    }
+                    files.Remove(key.FilePath(path));
+                }
+            }
+            catch (Exception e)
+            {
+                line += " " + e.Message;       // (IFileStore says false; the frame lives through one that throws)
+            }
+            if (StorageGate.Key != StorageGate.FULL)
+                log?.Error(line);
+            StorageGate.SetKey(StorageGate.FULL);
+            return false;
+        }
+
+        /// [C#: whether the next start would find the account of `made` at the key file `path` (or by its key store's note).]
+        bool ReadsBack(CryptoKey made, string path)
+        {
+            if (made.Keeper is KeystoreIdentityKey)
+            {
+                KeystoreIdentityKey held = IdentityKeys.Load(files, IdentityKeys.NotePath(path), IdentityKeys.Store(), out _);
+                return held != null && held.Key.SaveToString(true) == made.SaveToString(true);
+            }
+            var saved = new CryptoKey();
+            return saved.Load(files, path) == CryptoKey.OK && saved.SaveToString() == made.SaveToString();
+        }
+
+        /// [C#: the file `path`, one that gives no account, is out of a new one's way, under a copy's name as
+        /// CarryOver.Quarantine's (DELETE MY DATA takes those too); true when none is there.]
+        bool PutAside(string path)
+        {
+            if (!files.Exists(path))
+                return true;
+            long ms = clock.UnixMs;
+            string aside;
+            do
+                aside = path + CarryOver.COPY_MARK + (ms++).ToString(CultureInfo.InvariantCulture);
+            while (files.Exists(aside));
+            if (!files.Rename(path, aside))
+                return false;
+            log?.Warn("Cloud: a new account is made; the file of the one that does not load is kept as " + aside.Substring(aside.LastIndexOf('/') + 1));
+            return true;
         }
 
         /// (_tick_identity) Each frame: a key made on the worker thread, the restore look-up and saves
@@ -287,7 +362,10 @@ namespace WolfArena.Net.Protocol
                 }
             }
             Restore?.Tick(delta, this);
-            if (Key == null && Made != null && !RestoreBusy())
+            if (Key != null || Made == null || RestoreBusy())
+                return;
+            keySaveT -= delta;             // (a key that is not kept yet: tried again when it runs out)
+            if (keySaveT <= 0.0)
                 SettleIdentity();
         }
 
@@ -313,10 +391,11 @@ namespace WolfArena.Net.Protocol
             return "user://net_identity" + (role != "" ? "_" + role : "") + ".key";
         }
 
-        /// (_use_key)
+        /// (_use_key) [C#: an account that gave its key says nothing of a file that did not (NoAccountYet).]
         internal void UseKey(CryptoKey k)
         {
             Key = k;
+            StorageGate.SetKey("");
             PkPem = Key.SaveToString(true);
             MyId = GStr.Left(GStr.Sha256Text(PkPem), 32);
             if (!KeyTextOk(PkPem))
