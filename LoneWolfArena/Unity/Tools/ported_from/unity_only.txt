@@ -519,9 +519,12 @@ NEW IN UNITY, no Godot source (the review of the 21 Dec LAN fixes): what the 200
 NEW IN UNITY, no Godot source (B-01, the phone test of 21 Dec: 30 FPS on a 60 Hz phone): the log's frame-rate line
   Scripts/App/FrameRateLog.cs: one line with Application.targetFrameRate, QualitySettings.vSyncCount, the screen's rate
   as Android says it (IPlatform.ScreenRefreshRate) and as Unity does (Screen.currentResolution.refreshRateRatio, which
-  Android's frame pacing changes) and whether frame pacing is on, at the first frame and 2 s after the start, a new FPS
+  Android's frame pacing can change) and whether frame pacing is on, at the first frame and 2 s after the start, a new FPS
   setting or a new rate. App's DebugOverlay ticks it, so a test build has it and a release build has not. ProjectSetup.Check
   holds frame pacing on for every build but one, the test APK without it for an A/B run on a phone: `uwrun apk ...
   nopacing` or WA_NO_PACING=1 (Scripts/Editor/FramePacingOff.cs; its scripting define WA_PACING_OFF has the line say
-  "frame pacing off"; Tools/AGENTS.txt). Tests: Tests/App/FrameRateLogTests.cs, Tests/Editor/ProjectSetupTests.cs,
-  FramePacingOffTests.cs, Tools/test_uwrun.sh.
+  "frame pacing off"; Tools/AGENTS.txt). Frame pacing is itself a difference: the Godot game has none. Godot 4.7.2 has the
+  pacing library (Swappy) in its Vulkan driver alone, and the game draws with OpenGL (gl_compatibility). With it on, a
+  frame takes a whole number of the screen's refreshes (16.7 or 33.3 ms at 60 Hz), so the one step down that PerfGovernor
+  tries seldom makes the frames shorter (worked out from its rule, not yet seen on a phone). Tests:
+  Tests/App/FrameRateLogTests.cs, Tests/Editor/ProjectSetupTests.cs, FramePacingOffTests.cs, Tools/test_uwrun.sh.
