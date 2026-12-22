@@ -104,8 +104,8 @@ RUN LOCALLY (nothing here touches the deployed Worker or its database; from serv
 DEPLOY (only on the owner's go; from server/diag; needs a Cloudflare login: npx wrangler login)
   1. npx wrangler d1 create wa-diag
      Put the printed database_id into wrangler.toml here and into the DIAG blocks of
-     ../backup/wrangler.toml and ../admin/wrangler.toml (that one commented out until wa-admin is
-     deployed with it: ../backup/README.txt DEPLOY).
+     ../backup/wrangler.toml and ../admin/wrangler.toml. (Done on 21 Dec 2026: the database exists and
+     its id is in all three files.)
   2. npx wrangler d1 migrations apply wa-diag --remote
   3. The secret DIAG_IP_KEY (32 random bytes in base64), in one line: node hands the new key
      straight to wrangler, which reads it from the pipe, so it is never on the screen, in the

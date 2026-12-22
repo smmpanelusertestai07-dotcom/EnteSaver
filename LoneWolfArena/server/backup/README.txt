@@ -158,7 +158,11 @@ DEPLOY (only on the owner's go; from server/backup; needs a Cloudflare login: np
   3. wa-diag's database_id (../diag/README.txt DEPLOY) into the DIAG block here.
   4. npx wrangler deploy
      The cron starts with it: the first copy that night (no good run yet), then every Sunday.
-  5. wa-admin: uncomment the DIAG and BACKUP blocks of ../admin/wrangler.toml with the real ids,
-     then deploy wa-admin (HOME shows LAST BACKUP and NEW CRASHES; CRASHES lists the reports).
+  5. wa-admin: the same ids in the DIAG and BACKUP blocks of ../admin/wrangler.toml, then deploy
+     wa-admin (HOME shows LAST BACKUP and NEW CRASHES; CRASHES lists the reports). Until then nobody
+     sees a failed copy: SELECT run, day, state, error FROM backup_runs ORDER BY run DESC LIMIT 5
+     every Monday (npx wrangler d1 execute wolf-arena-backup --remote --command "...").
+  Done on 21 Dec 2026: 1 to 4 (the ids are in the files). A later version of the Worker is step 4 alone:
+  the database keeps its copies.
   Rollback: npx wrangler rollback, or delete the Worker; the database wolf-arena-backup can simply be
   deleted too. Nothing here changes the money database or its schema.

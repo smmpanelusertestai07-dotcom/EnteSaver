@@ -3,6 +3,7 @@
 // days from wa-diag's (DIAG); NOT SET UP without a binding or its table; HOME loads when either
 // database does not answer. Then the page: the red lines (failed, cut off, late, not whole), the two
 // cards.
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BASE, ORIGIN, admin, adminEnv, loggedIn } from './helpers.mjs';
@@ -40,6 +41,32 @@ async function homeOf(env) {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return r.body;
 }
+
+describe('the bindings', () => {
+  // the [[d1_databases]] blocks of a wrangler.toml: {binding: {database_name, database_id, migrations_dir}}
+  const d1Of = (file) => {
+    const lines = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8').split('\n').filter((l) => !l.startsWith('#'));
+    const blocks = lines.join('\n').split(/^\[\[d1_databases\]\]$/m).slice(1);
+    return Object.fromEntries(blocks.map((b) => {
+      const keys = Object.fromEntries([...b.split(/^\[/m)[0].matchAll(/^(\w+) = "([^"]*)"$/gm)].map((m) => [m[1], m[2]]));
+      return [keys.binding, keys];
+    }));
+  };
+
+  test("admin/wrangler.toml binds wa-backup's and wa-diag's databases, each by the id its own Worker has", () => {
+    const admin = d1Of('admin/wrangler.toml');
+    const backup = d1Of('backup/wrangler.toml');
+    const diag = d1Of('diag/wrangler.toml');
+    assert.deepEqual(Object.keys(admin), ['DB', 'DIAG', 'BACKUP']);
+    for (const [name, own] of [['DB', d1Of('wrangler.toml').DB], ['BACKUP', backup.BACKUP], ['DIAG', diag.DIAG]]) {
+      assert.match(own.database_id, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, name);
+      assert.deepEqual([admin[name].database_name, admin[name].database_id], [own.database_name, own.database_id], name);
+    }
+    assert.equal(new Set(Object.values(admin).map((b) => b.database_id)).size, 3);
+    // (a "d1 migrations apply" run in admin/ must stop, not put a folder's files into one of the three)
+    for (const b of Object.values(admin)) assert.throws(() => readFileSync(new URL(`../${b.migrations_dir ?? 'migrations'}/`, import.meta.url)), /ENOENT/, b.binding);
+  });
+});
 
 describe('HOME: LAST BACKUP', () => {
   test('without the bindings: both NOT SET UP (null), and HOME as before', async () => {

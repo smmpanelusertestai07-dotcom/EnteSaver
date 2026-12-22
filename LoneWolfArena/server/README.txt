@@ -65,8 +65,8 @@ FILES
                              HTTP answers (nosniff on each; 503 when the hub does not answer)
   pay/                       Worker "wa-pay": the payment webhook's own address (pay/src/index.js)
   admin/                     Worker "wa-admin": the owner's admin panel (ADMIN PANEL below).
-                             admin/wrangler.toml (the D1 binding, and the DIAG and BACKUP blocks
-                             commented out until those databases exist; no secret in it); src/ the
+                             admin/wrangler.toml (the D1 binding, and wa-diag's and wa-backup's
+                             databases, DIAG and BACKUP; no secret in it); src/ the
                              router and the API (app.js, http.js: the private link, the headers,
                              CSRF; session.js, password.js, totp.js: logging in; db.js: the
                              guarded change; mint.js, collusion.js: the mint limit and the review
@@ -339,10 +339,9 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      welcome bonus. Skip it when the accounts are needed for players. On the relay it uses only
      its own two accounts' topics and deletes its card again.
   wa-pay (pay/) is deployed on its own (cd pay && npx wrangler deploy).
-  wa-diag (diag/) and wa-backup (backup/) are deployed on their own, only on the owner's go: first
-  diag/README.txt DEPLOY, then backup/README.txt DEPLOY (its DIAG block needs wa-diag's database
-  id), then the DIAG and BACKUP blocks of admin/wrangler.toml and wa-admin again (CRASHES, LAST
-  BACKUP).
+  wa-diag (diag/) and wa-backup (backup/) are deployed on their own, only on the owner's go:
+  diag/README.txt DEPLOY, backup/README.txt DEPLOY. Their databases are bound to wa-admin already
+  (CRASHES, LAST BACKUP).
   Later schema changes: a new migrations/000N_*.sql file, then step 2 again. Never edit an applied
   migration.
   The runtime settings need no deploy: a row in the table config (the admin panel) is everywhere
@@ -577,8 +576,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   (the password, the sessions, the audit log), REPORTS (REPORT A PLAYER: REPORTS below), CRASHES
   (the Unity game's crash reports from wa-diag's own database, the binding DIAG: NEW, FIXED in a
   versionCode, IGNORED; every field shown as text only; CRASH SERVER NOT SET UP while the binding is
-  not there: diag/README.txt). One Worker on the game's D1 database (and, once they exist, wa-diag's
-  and wolf-arena-backup's); it serves its own page (plain HTML, CSS and JavaScript: no framework,
+  not there: diag/README.txt). One Worker on the game's D1 database (and wa-diag's and
+  wolf-arena-backup's); it serves its own page (plain HTML, CSS and JavaScript: no framework,
   nothing loaded from anywhere else).
 
   THE PRIVATE LINK
@@ -604,9 +603,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     npx wrangler deploy
       admin/wrangler.toml: name "wa-admin", workers_dev = true (wa-admin.wolfarena.workers.dev),
       preview_urls = false, the D1 binding DB (database "wolf-arena", the same database_id as
-      wa-api), the page's files bundled as text; no secret in it. Its DIAG and BACKUP blocks
-      (CRASHES, LAST BACKUP) stay commented out until wa-diag's and wa-backup's databases exist
-      (DEPLOY above). Until ADMIN_PATH is set, every path answers 404.
+      wa-api), DIAG and BACKUP (CRASHES, LAST BACKUP: the databases of wa-diag and wa-backup), the
+      page's files bundled as text; no secret in it. Until ADMIN_PATH is set, every path answers 404.
     node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
       prints a new ADMIN_PATH (43 characters): put it in the password manager, then
     npx wrangler secret put ADMIN_PATH

@@ -7,6 +7,7 @@ import { Browser, adminEnv, logRows, loggedIn, newOp } from './helpers.mjs';
 import { DIAG_IP_KEY, diagDb, report, send } from '../../diag/test/helpers.mjs';
 import { PAGE } from '../src/db.js';
 import { COUNT_MAX } from '../src/crashes.js';
+import { D1Shim } from '../../test/helpers.mjs';
 import { DAY } from '../../src/config.js';
 import { istDate } from '../../src/util.js';
 
@@ -63,18 +64,19 @@ describe('CRASHES: login and the binding', () => {
     assert.equal((await b.post('crash/state', { hash: HASH(1), state: 'ignored', op: newOp() })).status, 401);
   });
 
-  test('without the DIAG binding: {off: true} to read, 503 to change, nothing written', async () => {
-    const env = adminEnv();
-    const b = await loggedIn(env);
-    for (const [name, params] of [['crashes', undefined], ['crashes', { view: 'all' }], ['crash', { hash: HASH(1) }]]) {
-      const r = await b.get(name, params);
-      assert.equal(r.status, 200, name);
-      assert.deepEqual(r.body, { ok: true, off: true }, name);
+  test('without the DIAG binding, or with a database that has no tables yet: {off: true} to read, 503 to change, nothing written', async () => {
+    for (const env of [adminEnv(), adminEnv({ DIAG: new D1Shim() })]) {
+      const b = await loggedIn(env);
+      for (const [name, params] of [['crashes', undefined], ['crashes', { view: 'all' }], ['crashes', { after: 'b' }], ['crash', { hash: HASH(1) }]]) {
+        const r = await b.get(name, params);
+        assert.equal(r.status, 200, name);
+        assert.deepEqual(r.body, { ok: true, off: true }, name);
+      }
+      const r = await b.post('crash/state', { hash: HASH(1), state: 'ignored', op: newOp() });
+      assert.equal(r.status, 503);
+      assert.equal(r.body.err, 'off');
+      assert.deepEqual(logRows(env, 'crash_state'), []);
     }
-    const r = await b.post('crash/state', { hash: HASH(1), state: 'ignored', op: newOp() });
-    assert.equal(r.status, 503);
-    assert.equal(r.body.err, 'off');
-    assert.deepEqual(logRows(env, 'crash_state'), []);
   });
 
   test('bad input is refused before anything is read', async () => {

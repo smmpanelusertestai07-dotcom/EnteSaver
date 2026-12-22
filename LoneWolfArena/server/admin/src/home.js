@@ -56,9 +56,8 @@ export async function home(cx) {
   });
 }
 
-// A database of another Worker, read through a binding that admin/wrangler.toml keeps commented out
-// until that database exists: null when the binding or its table is not there (NOT SET UP), {err:
-// true} when the read fails (HOME loads all the same; the log says which).
+// A database of another Worker (admin/wrangler.toml): null when the binding or its table is not there
+// (NOT SET UP), {err: true} when the read fails (HOME loads all the same; the log says which).
 async function other(name, db, read) {
   if (!db) return null;
   try {
