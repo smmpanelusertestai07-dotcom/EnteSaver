@@ -14,6 +14,9 @@
 //   the next socket's HELLO with it; refused again: the way back given up: CONNECTION LOST;
 // - the room's 30 s gone by: CONNECTION LOST / THE MATCH COUNTS AS LEFT, the LEFT record (record_left), cloud.gd's
 //   rejoin notice, back to the lobby 2.6 s later, Done never told (the scene is the app's to leave);
+// - the word 'restart' (1012: the room's host starts again): the way back stays open 90 s from it, as long as a room that
+//   starts again holds the slot (60 s to be back + its 30 s), whether the first line or a socket of the way back read it;
+//   the seconds left counted down in the middle of the screen after 2 s of a lost line, and taken away with the way back;
 // - the room's KICKs: RESTARTED (MATCH CALLED OFF, a counted match ENDED), BAD_VERSION (UPDATE NEEDED, nothing
 //   recorded, no way back), FLOOD (INTEGRITY CHECK FAILED, the results INVALID after 3.2 s, nothing recorded),
 //   ROOM_FULL before the match (ROOM FULL, THE MATCH DID NOT START);
@@ -398,6 +401,107 @@ namespace WolfArena.App.Tests
             Assert.That(net.Peers.Count, Is.EqualTo(sockets), "no more sockets");
             Assert.That(done, Is.EqualTo(0), "Done never told: the scene is the app's to leave");
             Assert.That(History().Count, Is.EqualTo(1), "once");
+        }
+
+        // The count on the screen: each second's words once, one second less each time, down from `from` to `to` (the round's
+        // own ZONE SHRINKING may come between two of them: the next second's words take its place).
+        void Counted(int from, int to, string under)
+        {
+            var count = hud.Words.FindAll(w => w.EndsWith("|" + under, StringComparison.Ordinal));
+            int at = count.IndexOf("ShowCenter " + from + "|" + under);
+            Assert.That(at, Is.GreaterThanOrEqualTo(0), "ShowCenter " + from + "|" + under + " in: " + string.Join(", ", hud.Words));
+            for (int left = from; left >= to; left--, at++)
+                Assert.That(at < count.Count ? count[at] : "(nothing)", Is.EqualTo("ShowCenter " + left + "|" + under));
+        }
+
+        [Test]
+        public void AfterTheWordRestartTheWayBackIsOpenNinetySecondsAndTheScreenCountsThem()
+        {
+            // The room waits 60 s for its host to be back and then 30 s for each player; the phone gave up after 30 s: LEFT.
+            ScriptedPeer first = InRoundOnesFight();
+            net.RefuseNew = true;                   // the server is starting again: nobody answers
+            Close(first, 1012);
+            Run(1900);
+            Assert.That(match.RejoinLeft, Is.EqualTo(89));
+            Assert.That(hud.Words, Is.Empty, "a line that is back this soon says nothing over the fight");
+            Run(87000);
+            Assert.That(match.Rejoining, Is.True, "88.9 s: the room may still hold the slot");
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.None));
+            Assert.That(match.RejoinSockets, Is.GreaterThanOrEqualTo(80), "a socket each second");
+            Counted(88, 2, "THE SERVER IS STARTING AGAIN: THE MATCH WAITS FOR YOU");
+            Run(2000);
+            Assert.That(match.Rejoining, Is.False);
+            Assert.That(match.RejoinLeft, Is.EqualTo(0));
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Lost), "not back within 90 s");
+            Assert.That(hud.Words[hud.Words.Count - 1], Is.EqualTo("ShowCenter CONNECTION LOST|THE MATCH COUNTS AS LEFT"), "the end's words, not the count's");
+        }
+
+        [Test]
+        public void AServerBackAMinuteAfterTheWordRestartHasThePlayerInTheMatchAgain()
+        {
+            ScriptedPeer first = InRoundOnesFight();
+            net.RefuseNew = true;
+            Close(first, 1012);
+            Run(60000);
+            Assert.That(match.Rejoining, Is.True);
+            net.RefuseNew = false;                  // (its process is up: the next socket gets in)
+            Run(1100);
+            ScriptedPeer back = net.Last;
+            Join(back, MatchPhase.Prep, 1, 5000, 5600);
+            Assert.That(match.Rejoined, Is.EqualTo(1));
+            Assert.That(match.State, Is.EqualTo(OnlineMatchState.Playing));
+            Assert.That(match.RejoinLeft, Is.EqualTo(0));
+            Assert.That(hud.Words, Has.No.Member("ShowCenter CONNECTION LOST|THE MATCH COUNTS AS LEFT"));
+            Assert.That(hud.Words, Has.Member("ShowCenter |"), "the count is taken away");
+            Assert.That(hud.Words.FindLastIndex(w => w.EndsWith("THE MATCH WAITS FOR YOU", StringComparison.Ordinal)), Is.LessThan(hud.Words.IndexOf("ShowCenter |")));
+            Assert.That(History().Count, Is.EqualTo(0), "nothing recorded");
+        }
+
+        [Test]
+        public void ALineLostWithoutThatWordCountsTheRoomsThirtySecondsAndTheWordReadLaterStartsNinety()
+        {
+            ScriptedPeer first = InRoundOnesFight();
+            net.RefuseNew = true;
+            Close(first, 1006);
+            Run(20000);
+            Counted(28, 11, "THE MATCH WAITS FOR YOU");
+            Assert.That(match.RejoinLeft, Is.EqualTo(11));
+            net.RefuseNew = false;                  // the next socket gets in, and is told that the host starts again
+            Run(1100);
+            ScriptedPeer second = net.Last;
+            second.Open();
+            Frame();
+            net.RefuseNew = true;
+            Close(second, 1012);
+            Frame();
+            Assert.That(match.RejoinLeft, Is.EqualTo(90), "90 s from the word");
+            Run(88000);
+            Assert.That(match.Rejoining, Is.True);
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.None));
+            Counted(89, 3, "THE SERVER IS STARTING AGAIN: THE MATCH WAITS FOR YOU");
+            Run(3000);
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Lost));
+        }
+
+        [Test]
+        public void AServerThatOnlyEverSaysRestartIsGivenUp()
+        {
+            // (the room goes on after three restarts in a match, no more)
+            ScriptedPeer p = InRoundOnesFight();
+            Close(p, 1012);
+            double from = now;
+            for (int i = 0; i < 4000 && end.Kind == OnlineEndKind.None; i++)
+            {
+                Frame();
+                if (net.Last.State == WsState.Connecting)
+                {
+                    net.Last.Open();
+                    Frame();
+                    Close(net.Last, 1012);
+                }
+            }
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Lost));
+            Assert.That(now - from, Is.LessThan(100000), "90 s from the third word, all read in the first seconds");
         }
 
         // ------------------------------------------------------------------ sp-net: the seat's file (OnlineMatch.Resume.cs)

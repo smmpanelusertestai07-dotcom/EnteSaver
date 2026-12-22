@@ -2,7 +2,7 @@
 # full or slow phone, and a release says what is wrong): "<path> <pin> <the file's last commit at the pin>", then what of
 # it is touched here and where. The pin is main when the lane began. The rest of each file is its own lane's (relay.txt,
 # server.txt, data.txt, smallui.txt, netarena.txt).
-scripts/cloud.gd 4ae4f2c 2e3ed58   _settle_identity, _begin_identity: a key is this phone's identity only once it is on the disk (Scripts/Net.Protocol/Cloud/Cloud.Identity.cs SettleIdentity, KeepKey, BeginIdentity).
+scripts/cloud.gd 4ae4f2c 2e3ed58   _settle_identity, _begin_identity: a key is this phone's identity only once it is on the disk (Scripts/Net.Protocol/Cloud/Cloud.Identity.cs SettleIdentity, KeepKey, BeginIdentity). rejoining: how long the way back into a match server's room stays open, and the seconds left on the screen (Scripts/Game/Online/OnlineMatch.Reconnect.cs; the rest of it is netarena.txt's STEP 3).
 
 Where this port differs, and why:
   A KEY THAT IS NOT KEPT   Godot uses a new player key it could not save for the run: the player plays, and buys coins, on an
@@ -24,3 +24,10 @@ Where this port differs, and why:
     engine's own caches (shader_cache, vulkan: UI's CacheCleaner.CACHE_DIRS, what CLEAR CACHE empties) are left out of the
     copy: they are the only big folders there and no file in them is the player's. Nothing of the old folder is changed or
     deleted, the caches neither.
+  A ROOM SERVER THAT STARTS AGAIN   has no Godot side (there a phone is the host). The match server says 'restart' (1012) when it
+    goes down to start again, and its room then waits up to 60 s for the server to be back and 30 s more for each player: a
+    phone that gave up after 30 s lost a match the room still held for it. Here that word opens the way back for 90 s
+    (REJOIN_RESTART_MS), at most three times in one lost line, as often as the room itself goes on; every other end keeps the
+    30 s. Under Godot's RECONNECTING... the seconds left are counted down in the middle of the screen from the third second on
+    (CountRejoin: THE MATCH WAITS FOR YOU, or THE SERVER IS STARTING AGAIN: THE MATCH WAITS FOR YOU), so that nobody closes the
+    game while his match still waits.
