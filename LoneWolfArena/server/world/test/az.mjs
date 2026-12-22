@@ -31,6 +31,7 @@ const LIST = {
   'group create': ['-l', '-n', '--tags', '-o'],
   'provider register': ['--namespace', '--wait', '-o'],
   'policy definition create': ['--name', '--display-name', '--mode', '--rules', '-o'],
+  'policy assignment list': ['--query', '-o'],
   'policy assignment create': ['--name', '--display-name', '--policy', '--scope', '--params', '-o'],
   'ad signed-in-user show': ['--query', '-o'],
   'ad app list': ['--filter', '--query', '-o'],
@@ -135,6 +136,8 @@ function answer(a, argv, calls) {
       a.rules[o['--name']] = { mode: o['--mode'], rule };
       break;
     }
+    // (a rule of Azure's own that some new accounts have: account.places)
+    case 'policy assignment list': out = q({ "[?displayName=='Allowed resource deployment regions'].parameters.*.value | [][] | join(' ', @)": a.places?.join(' ') ?? '' }); break;
     case 'policy assignment create': {
       const own = a.rules[o['--policy']];
       if (!own && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(o['--policy'])) fail('(PolicyDefinitionNotFound) The policy definition could not be found.');

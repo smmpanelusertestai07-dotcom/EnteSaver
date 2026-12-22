@@ -315,7 +315,7 @@ test('the free account: it says that the card is not charged, and when it is too
     assert.equal(small.vm(), undefined);
   }
   const shut = await desk(t, { free: true, faults: { refuse: { [V7]: 'region' } } });
-  assert.match((await shut.tool('up', 'main', '--go')).text, /Central India takes nothing new from the free account.*"Upgrade subscription"/);
+  assert.match((await shut.tool('up', 'main', '--go')).text, /Central India takes nothing new from the free account.*"Allowed resource deployment regions".*"Upgrade subscription"/);
   // the credit or its 30 days are over
   const over = await desk(t, { subscriptions: [{ subscriptionId: SUB, state: 'Disabled', subscriptionPolicies: { spendingLimit: 'On' } }] });
   assert.match((await over.tool('status')).text, /free credit or its 30 days are over.*nothing was charged.*"Upgrade subscription"/is);

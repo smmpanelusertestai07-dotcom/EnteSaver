@@ -273,6 +273,15 @@ test('what may be made here: v7, or v6, or what has to be done first', async (t)
   // a free account can not have more, so nobody asks; what else it could have at once is in the line for the chat
   const small = await size({ free: true, sizes: { v7: 0, v6: 0 }, others: { D2as_v5: 4, D2as_v6: false, D2ls_v5: 0, B2als_v2: 4 } });
   assert.deepEqual([small.size, small.also, small.holds.asked], ['none free', 'D2as_v5,B2als_v2', undefined]);
+  // Azure itself may hold a new account to a few places: said at once, nothing is asked for, and Claude hears which
+  for (const more of [{ free: true }, { sizes: { v7: 0, v6: 0 } }]) {
+    const far = await size({ ...more, places: ['westus3', 'southindia'] });
+    assert.equal(far.size, `none ${more.free ? 'free' : 'paid'}`);
+    assert.match(far.out, /only in these places: westus3 southindia\. Central India is not one of them/);
+    assert.match(lineOf(far.out), / places=westus3,southindia$/);
+    assert.equal(far.holds.asked, undefined);
+  }
+  assert.equal((await size({ free: true, places: ['westus3', 'centralindia'] })).size, 'D2als_v7 free');
   assert.equal((await size({ cores: 1 })).size, 'none paid');
   assert.equal((await size({ free: true })).size, 'D2als_v7 free');
   assert.equal((await size({ faults: { 'vm list-usage': [1, 'busy'] } })).size, 'unknown paid');

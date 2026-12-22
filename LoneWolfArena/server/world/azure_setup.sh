@@ -192,7 +192,12 @@ setup() (
   FOUND=
   ASK=
   ALSO=
-  if SEEN=$(az vm list-skus -l "$REGION" --all --query "[?resourceType=='virtualMachines' && contains(\`$(words "${WANTED[@]}" "${OTHERS[@]}")\`, name)].[name, family, to_string(restrictions[?type=='Location'].reasonCode)]" -o tsv 2>"$ERR") && usage; then
+  # (some new accounts are held to a few places by a rule of Azure's own: then no size helps here)
+  PLACES=$(az policy assignment list --query "[?displayName=='Allowed resource deployment regions'].parameters.*.value | [][] | join(' ', @)" -o tsv 2>/dev/null) || PLACES=
+  if [ -n "$PLACES" ] && [[ " $PLACES " != *" $REGION "* ]]; then
+    note "Azure lets this account make things only in these places: $PLACES. Central India is not one of them. Upgrade nothing yet: the line for the chat tells it to Claude"
+    ALSO=" places=${PLACES// /,}"
+  elif SEEN=$(az vm list-skus -l "$REGION" --all --query "[?resourceType=='virtualMachines' && contains(\`$(words "${WANTED[@]}" "${OTHERS[@]}")\`, name)].[name, family, to_string(restrictions[?type=='Location'].reasonCode)]" -o tsv 2>"$ERR") && usage; then
     for S in "${WANTED[@]}"; do
       look "$S"
       if [ "$IS" = unknown ]; then
@@ -226,7 +231,7 @@ setup() (
       # (what else of 2 cores and 4 or 8 GB there would be at once. Only named here: the limits above do not let it in)
       for S in "${OTHERS[@]}"; do
         look "$S"
-        if [ "$IS" = open ] && enough "$FAMILY"; then ALSO=$ALSO,${S#Standard_}; fi
+        if [ "$IS" = open ] && enough "$FAMILY"; then ALSO="${ALSO:- also=}${ALSO:+,}${S#Standard_}"; fi
       done
       if [ "$KIND" = free ]; then
         note 'the free account can have neither of the two, and for a free one Azure raises no number. Upgrade nothing yet: the line for the chat tells it to Claude, and Claude says what there is to choose from'
@@ -284,6 +289,6 @@ setup() (
     printf '(the one you have already. Lost it? Paste the line again with  NEW_KEY=yes  in front of it)\n'
   fi
   FOUND=${FOUND#Standard_}
-  printf '\nIn the CHAT, this whole line:\n\nworld-azure tenant=%s size=%s account=%s limits=%s mails=%s until=%s%s\n%s\n' "$TENANT" "${FOUND:-none}" "$KIND" "$LIMITS" "$MAILS" "${UNTIL// /-}" "${ALSO:+ also=${ALSO#,}}" "$LINE"
+  printf '\nIn the CHAT, this whole line:\n\nworld-azure tenant=%s size=%s account=%s limits=%s mails=%s until=%s%s\n%s\n' "$TENANT" "${FOUND:-none}" "$KIND" "$LIMITS" "$MAILS" "${UNTIL// /-}" "$ALSO" "$LINE"
 )
 setup
