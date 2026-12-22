@@ -281,8 +281,12 @@ namespace WolfArena.Net.Protocol
             GroupChanged?.Invoke();
         }
 
-        /// Why a player is out of a room its host KICKed them from (RoomNotice; %s the room's ID).
-        public const string KICKED_TEXT = "THE HOST REMOVED YOU FROM ROOM %s";
+        /// The words for a player whom a room's host KICKed (_on_group_msg "gkick"; %s the room's ID).
+        static string KickedFmt() => "THE HOST REMOVED YOU FROM ROOM %s";
+
+        /// [C#] Whether `notice` (RoomNotice) says that the host of the room `code` KICKed this player (a paid room's says besides that the fee
+        /// is back: Tools/ported_from/gap_money.txt KICK IN A PAID ROOM).
+        public static bool SaysKicked(string notice, string code) => string.Equals(notice, GStr.Format(KickedFmt(), code), StringComparison.Ordinal);
 
         /// cloud.gd kick_from_group: the leader's REMOVE: that member is told ("gkick") and leaves the roster. In a
         /// custom room it is the host's KICK: that id is not let in again while the room is open [C#: also one who paid for the
@@ -655,7 +659,7 @@ namespace WolfArena.Net.Protocol
                     if (f == leader && GV.Str(d.Get("id", "")) == MyId)
                     {
                         if (InRoom())
-                            RoomGone(KICKED_TEXT);
+                            RoomGone(KickedFmt());
                         else
                         {
                             GroupClose(false);

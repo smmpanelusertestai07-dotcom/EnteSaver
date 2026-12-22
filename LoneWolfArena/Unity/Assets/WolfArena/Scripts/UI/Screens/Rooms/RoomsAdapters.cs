@@ -107,7 +107,7 @@ namespace WolfArena.UI
         public string OfflineLine => cloud.OfflineLine();
         public string WaitingFor() => cloud.WaitingFor();
         public string MyId => cloud.MyId;
-        public long RoomsListenMs => cloud.RoomsAskedMs;
+        public long RoomsListenMs => cloud.RoomsAskedAt();
         public void StartLobby() => cloud.StartLobby();
         public void RefreshRooms() => ops?.RefreshRooms?.Invoke();
 

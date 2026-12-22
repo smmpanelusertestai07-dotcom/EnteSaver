@@ -372,8 +372,7 @@ namespace WolfArena.UI
         static string OutOfPaid(string why)
         {
             string code = heardServer != null ? GV.Str(heardServer.Paid.Get("code", "")) : "";
-            return code != "" && string.Equals(why, GStr.Format(Cloud.KICKED_TEXT, code), StringComparison.Ordinal)
-                ? GStr.Format(ServerApi.REMOVED_FMT, code) : why;
+            return code != "" && Cloud.SaysKicked(why, code) ? GStr.Format(ServerApi.REMOVED_FMT, code) : why;
         }
 
         /// <summary>IRoomsServer.PutOut: the game's server has this phone's account out of its paid room (KICKed, or the room closed)
