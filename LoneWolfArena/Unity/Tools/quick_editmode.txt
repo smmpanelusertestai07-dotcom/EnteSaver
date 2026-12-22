@@ -1,0 +1,1 @@
+!^WolfArena\.(Net\.Protocol|Server|Core|Core\.Crypto|Core\.Rules|Save)\.Tests;!ForThePhone;!GreyboxShaderTests

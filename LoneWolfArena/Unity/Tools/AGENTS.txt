@@ -25,7 +25,10 @@ WHERE THINGS ARE
                                          uwarm.py with warm/ (the Editor that stays open; and test_uwarm.py),
                                          install_uwrun.sh, install_fastcheck.sh, install_uwarm.sh,
                                          githooks/pre-commit (and test_githooks.py), ported_from/<lane>.txt,
-                                         port_meter.py (how much of the Godot game has a C# counterpart),
+                                         port_meter.py (how much of the Godot game has a C# counterpart) with
+                                         port_map.tsv (a reader's verdict on each function it can not find by
+                                         name: who ports one changes its row in the same commit),
+                                         quick_editmode.txt, quick_playmode.txt (all but the slow classes),
                                          devicelab/ (settings_lab.sh: one phone setting at a time on a real
                                          phone; WHAT_TO_LOOK_FOR.txt), this file
     Goldens/<Area>/                      golden files for tests (made by Godot; outside Assets)
@@ -227,11 +230,15 @@ free disk)
     UW_MIN_FREE_GB free (default 5 GB): it checks before it waits for a slot and again once it has one.
     Free space (your old APKs and Logs/, your scratch files), then run again; never lower the limit to
     squeeze a run in (ask the integrator). Keep big outputs out of the repository.
-  - Memory: an Editor takes 2 to 4 GB, an APK build more. A run starts its Editor only while the machine
-    has UW_MIN_FREE_MB MB available (MemAvailable; default 5000), and UW_EDITOR_MB more (default 3000)
+  - Memory: an Editor takes 2 to 4 GB, an APK build more. A run starts its Editor only while
+    UW_MIN_FREE_MB MB are free (default 5000: the machine's MemAvailable, or what is left of the memory
+    group all commands of this session share, when that is less), and UW_EDITOR_MB more (default 3000)
     for each other run that took its slot less than UW_EDITOR_START_S seconds ago (default 120: its
     Editor is still taking its memory), else it waits as for a slot and says so, with the memory there
-    is; the first Editor (no other run holds a slot) starts with what there is. At most UW_APK_MAX APK
+    is; the first Editor (no other run holds a slot, uwarm's is not open) starts with what there is. The
+    group has no swap: when it is full the kernel kills one of its programs, anybody's. So a script of
+    yours stays under 1 GB, one at a time: `ulimit -v 2500000; python3 ...` (never in front of Unity,
+    uwrun, uwarm or dotnet, which reserve far more than they use). At most UW_APK_MAX APK
     builds run at once (default 1; the next one waits for its turn holding no slot). Every Editor runs
     with UW_JOB_WORKERS job threads (-job-worker-count; default 2), an APK build's Gradle with a heap of
     UW_GRADLE_HEAP_MB MB (default 2048; set for every build). Each Editor leaves a C# compiler server
@@ -256,6 +263,14 @@ free disk)
     dotnet call sources the machine's env.sh first and passes -m:1.
 
 THE UNITY EDITOR
+  - Which tests when. While you work: the classes your change is about, by name (uwarm). Before a commit:
+    fastcheck, and those classes. A lane never runs a whole suite: both run once, with uwrun, for the
+    batch of lanes that is merged (the integrator). A change of aim, tours, menus or the match's flow also
+    runs its slow classes by name (AimLabTests, AutoTourRunsTests, FlowSoakTests, MenusTourTests,
+    MatchLabTests, ArenaSceneTests ...): that is where a merge has failed most. Between the two: all but
+    the slow classes, 710 play mode tests in 88 s, or 2,073 edit mode tests in 85 s (the engine-free ones
+    run with dotnet_test.sh):
+        uwarm test <worktree> playmode "$(cat Tools/quick_playmode.txt)"      (editmode: quick_editmode.txt)
   - Never start Unity yourself: only through uwrun and uwarm. Unity Personal allows 3 Editors on this
     machine (UW_EDITORS_MAX; uwarm's open one is one of them) and
     uwrun has UW_SLOTS slots (env.sh); it waits for a free one, and for memory (THE MACHINE). Let it
