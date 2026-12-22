@@ -349,10 +349,11 @@ namespace WolfArena.Net.Protocol
                     if (b.IsEmpty() || (string)b["id"] == Cloud.MyId || game.IsBlocked((string)b["id"]))
                         continue;
                     string id = (string)b["id"];
-                    if (!Hosts.Has(id) && Hosts.Count >= MAX_HOSTS)
+                    bool update = NeedsUpdate(b);
+                    // (Unity only: gap_lan_page.txt) A full list: another version's game makes room for one this phone can join.
+                    if (!Hosts.Has(id) && Hosts.Count >= MAX_HOSTS && (update || !MakeRoom()))
                         continue;
                     var h = Hosts.Get(id) as GDict;
-                    bool update = NeedsUpdate(b);
                     // (Unity only: gap_lan_page.txt) A game this phone can join keeps its place while it is heard: another
                     // version's beacon in its name (a stranger's: the id and the key are public) does not take it away.
                     if (update && h != null && !NeedsUpdate(h))
@@ -398,6 +399,21 @@ namespace WolfArena.Net.Protocol
                     HostsChanged?.Invoke();
                 }
             }
+        }
+
+        /// [Unity only] The last game of another version leaves the full JOIN list (false: this phone can join every one).
+        bool MakeRoom()
+        {
+            SyncHostIds();
+            for (int i = hostIds.Count - 1; i >= 0; i--)
+            {
+                if (!NeedsUpdate(Hosts[hostIds[i]] as GDict))
+                    continue;
+                Hosts.Erase(hostIds[i]);
+                hostIds.RemoveAt(i);
+                return true;
+            }
+            return false;
         }
 
         /// hostIds is Hosts' ids again when Hosts changed outside the Lan: the same count, each id once and each one in

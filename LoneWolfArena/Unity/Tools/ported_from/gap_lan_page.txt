@@ -26,7 +26,11 @@ Where this port differs, and why:
     kind's questions have (64 datagrams a frame are read, none while a guest asks or a match runs).
   AN UPDATE NEEDED ROW NEVER TAKES A GAME'S PLACE   a beacon of another version with the id of a game that is listed and can
     be joined changes nothing while that game is there (HOST_TIMEOUT_MS): an id is no secret, so a stranger on the Wi-Fi
-    could otherwise grey out a game with one datagram a second. Godot's listing has that hole.
+    could otherwise grey out a game with one datagram a second. Godot's listing has that hole. And a list that is full
+    (MAX_HOSTS 16) gives the place of its last UPDATE NEEDED row to a game this phone can join (Lan.MakeRoom), never the
+    other way round: in Godot the first sixteen keep their places, so on a Wi-Fi with many phones of the old version (or one
+    stranger's sixteen made-up ones) the friend's game was never listed. Tests: LanPlayTests.cs
+    AStrangersBeaconOfAnotherVersionDoesNotTakeAGameOffTheList, GamesOfAnotherVersionNeverKeepOneThisPhoneCanJoinOffTheList.
   THE PAID GUARD'S LINE   HOST and JOIN that a paid match holds back leave no note: the status line says why for as long as
     it holds, and stops with it (Godot's note stays after the paid room is left). A started challenge whose match never
     began and whose room this phone left holds nothing (Godot forgets it there: _forget_unplayed; the port's ServerApi

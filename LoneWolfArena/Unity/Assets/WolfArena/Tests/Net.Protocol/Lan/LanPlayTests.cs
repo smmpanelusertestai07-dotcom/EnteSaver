@@ -1563,6 +1563,54 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(hostsChanged, Is.EqualTo(2), "hosts_changed");
         }
 
+        // Sixteen games of other versions (or one stranger's sixteen made-up ones) fill the list.
+        [Test]
+        public void GamesOfAnotherVersionNeverKeepOneThisPhoneCanJoinOffTheList()
+        {
+            TwoPhones();
+            Assert.That(guest.Seek(), Is.True);
+            void Hear(string names, int count, long lw)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    ((FakeUdp)guest.Udp).Inbox.Enqueue(new FakeUdp.Packet(MadeUpBeacon(names + " " + GV.Str(i), lw), "192.168.1." + GV.Str(100 + i),
+                                                                          (int)Lan.DISCOVERY_PORT));
+                }
+            }
+            Hear("OLD WOLF", 20, 4);
+            Frame(guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(Lan.MAX_HOSTS));
+            string first = null;
+            foreach (KeyValuePair<string, object> e in guest.Hosts)
+                first ??= e.Key;
+            Assert.That(host.Host(), Is.True);
+            hostsChanged = 0;
+            for (int s = 0; s < 6; s++)
+            {
+                Run(1.0);
+                Hear("OLD WOLF", 20, 4);
+                Frame();
+                Assert.That(guest.Hosts.Has(host.Cloud.MyId), Is.True, "the game this phone can join is listed, and stays");
+                Assert.That(guest.Hosts.Count, Is.EqualTo(Lan.MAX_HOSTS));
+            }
+            Assert.That(guest.Hosts.Has(first), Is.True, "in the place of the last of the others");
+            Assert.That(hostsChanged, Is.EqualTo(1), "the page is built again once");
+            Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
+            guest.Cloud.LeaveRoom();
+            // a list full of games this phone can join takes no more (MAX_HOSTS), whoever asks for a place
+            Hear("EAST WOLF", 20, Lan.PROTOCOL);
+            Frame(guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(Lan.MAX_HOSTS));
+            foreach (KeyValuePair<string, object> e in guest.Hosts)
+                Assert.That(Lan.NeedsUpdate((GDict)e.Value), Is.False);
+            hostsChanged = 0;
+            Hear("WEST WOLF", 20, Lan.PROTOCOL);
+            Hear("OLD WOLF", 20, 4);
+            Frame(guest);
+            Assert.That(hostsChanged, Is.EqualTo(0));
+            Assert.That(guest.Hosts.Has(host.Cloud.MyId), Is.True);
+        }
+
         // F3 of the review: the JOIN page's frame (its timeout walk of the list) and a match's frames allocate nothing a
         // frame (Tools/AGENTS.txt: per-frame code allocates nothing).
 
