@@ -16,6 +16,12 @@ read -r code <&3
 if [ "$code" = 0 ]; then cat <&3; else cat <&3 >&2; fi
 exit "$code"
 `;
+// (the sizes that are asked about, and the name under which Azure counts their cores)
+const FAMILIES = {
+  D2als_v6: 'standardDalsv6Family', D2als_v7: 'standardDalsv7Family', D2as_v5: 'standardDASv5Family', D2as_v6: 'standardDasv6Family', D2ls_v5: 'standardDLSv5Family', F2s_v2: 'standardFSv2Family', B2als_v2: 'standardBasv2Family',
+};
+/** account.sizes and account.others: null is a size that is not named here, false one that is shut, a number so many cores. */
+const coresOf = (a, size) => (/^D2als_/.test(size) ? a.sizes[size.slice(-2)] : a.others?.[size]) ?? null;
 const LIST = {
   'account show': ['--query', '-o'],
   'account list': ['--query', '-o'],
@@ -38,7 +44,7 @@ const LIST = {
   'role definition update': ['--role-definition', '-o'],
   'role assignment list': ['--scope', '--query', '-o'],
   'role assignment create': ['--assignee-object-id', '--assignee-principal-type', '--role', '--scope', '-o'],
-  'vm list-skus': ['-l', '--size', '--all', '--query', '-o'],
+  'vm list-skus': ['-l', '--all', '--query', '-o'],
   'vm list-usage': ['-l', '--query', '-o'],
 };
 const FLAGS = ['--wait', '--all'];
@@ -90,6 +96,13 @@ function answer(a, argv, calls) {
         const b = a.budgets[name];
         if (!b) fail('Not Found({"error":{"code":"404","message":"Budget with name not found"}})');
         out = q({ 'properties.currentSpend.unit': b.currentSpend.unit, '[[properties.amount, properties.timePeriod.startDate, properties.currentSpend.unit]]': row(b.amount, b.timePeriod.startDate, b.currentSpend.unit) });
+      } else if (path.startsWith(`/subscriptions/${a.sub}/providers/Microsoft.Compute/locations/centralindia/providers/Microsoft.Quota/quotas/`) && version === '2025-09-01' && o['--method'] === 'put') {
+        const { name, limit } = JSON.parse(o['--body']).properties;
+        if (a.services['Microsoft.Quota'] !== 'Registered') fail('Conflict(MissingSubscriptionRegistration)');
+        if (path.split('/').at(-1) !== name.value || limit.limitObjectType !== 'LimitValue') fail('Bad Request');
+        a.asked = [name.value, limit.value];
+        if (a.no) fail('Bad Request({"error":{"code":"ContactSupport","message":"Request failed, please contact support."}})');
+        if (!a.silent) a.sizes[/v\d/.exec(name.value)[0]] = limit.value;
       } else fail(`Not Found: ${path}`);
       break;
     }
@@ -144,12 +157,14 @@ function answer(a, argv, calls) {
       if (!a.roles[o['--role']]) fail(`Role '${o['--role']}' doesn't exist.`);
       a.groups[scope()].roles.push({ sp: o['--assignee-object-id'], kind: o['--assignee-principal-type'], role: o['--role'] });
       break;
-    case 'vm list-skus':
+    case 'vm list-skus': {
       if (a.services['Microsoft.Compute'] !== 'Registered') fail('the service is not switched on');
-      out = q({ "[?resourceType=='virtualMachines'].[name, family, to_string(restrictions[?type=='Location'].reasonCode)]": ['v6', 'v7'].filter((v) => a.sizes[v] !== null).map((v) => row(`Standard_D2als_${v}`, `standardDals${v}Family`, JSON.stringify(a.sizes[v] === false ? ['NotAvailableForSubscription'] : []))).join('\n') });
+      const names = JSON.parse(/^\[\?resourceType=='virtualMachines' && contains\(`(\[[^`]+\])`, name\)\]\.\[name, family, to_string\(restrictions\[\?type=='Location'\]\.reasonCode\)\]$/.exec(o['--query'])?.[1] ?? fail('argument --query: another one'));
+      out = Object.entries(FAMILIES).filter(([s]) => names.includes(`Standard_${s}`) && coresOf(a, s) !== null).map(([s, f]) => row(`Standard_${s}`, f, JSON.stringify(coresOf(a, s) === false ? ['NotAvailableForSubscription'] : []))).join('\n');
       break;
+    }
     case 'vm list-usage':
-      out = q({ '[].[name.value, limit, currentValue]': [row('cores', a.cores ?? 10, 0), row('StandardDalsv6Family', a.sizes.v6 || 0, 0), row('standardDalsv7Family', a.sizes.v7 || 0, 0)].join('\n') });
+      out = q({ '[].[name.value, limit, currentValue]': [['cores', a.cores ?? 10], ...Object.entries(FAMILIES).map(([s, f]) => [f.replace(/^standardDalsv6/, 'StandardDalsv6'), coresOf(a, s) || 0])].map(([f, n]) => row(f, n, a.used?.[f] ?? 0)).join('\n') });
       break;
     default: fail('nothing');
   }

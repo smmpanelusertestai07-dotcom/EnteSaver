@@ -159,17 +159,33 @@ test('a group of this name that somebody else made is left alone', async (t) => 
 
 test('what may be made here: v7, or v6, or what has to be done first', async (t) => {
   const size = async (more) => {
-    const r = await (await account(t, more)).run();
+    const a = await account(t, more);
+    const r = await a.run();
     assert.equal(r.code, 0, r.all);
-    return { size: / size=(\S+) account=(\S+) /.exec(lineOf(r.out)).slice(1).join(' '), out: r.out };
+    return { holds: a.holds, size: / size=(\S+) account=(\S+) /.exec(lineOf(r.out)).slice(1).join(' '), also: / also=(\S+)$/.exec(lineOf(r.out))?.[1], out: r.out };
   };
   assert.equal((await size({ sizes: { v7: false, v6: 10 } })).size, 'D2als_v6 paid');
   const free = await size({ free: true, sizes: { v7: null, v6: false } });
   assert.equal(free.size, 'none free');
-  assert.match(free.out, /still the free account[^]*v7: Azure does not name it[^]*v6: not open to this account yet[^]*upgrade it to pay as you go/);
-  const none = await size({ sizes: { v7: 0, v6: 0 } });
-  assert.equal(none.size, 'none paid');
-  assert.match(none.out, /v7: open, but the number this account may have is 0 \(10 of all kinds\), and 2 are needed[^]*search "Quotas"/);
+  assert.match(free.out, /still the free account[^]*v7: Azure does not name it[^]*v6: not open to this account[^]*Upgrade nothing yet/);
+  assert.equal(free.also, undefined);
+  // too few cores: Azure is asked for them, once, for the first size that is open
+  const asked = await size({ sizes: { v7: false, v6: 0 } });
+  assert.equal(asked.size, 'D2als_v6 paid');
+  assert.deepEqual(asked.holds.asked, ['StandardDalsv6Family', 2]);
+  assert.match(asked.out, /v6: open, but it needs 2 cores and this account may have 0 of that kind \(10 of all kinds\)[^]*that is free[^]*Azure said yes: Standard_D2als_v6 can be made/);
+  for (const more of [{ silent: true }, { no: true }]) {
+    const none = await size({ sizes: { v7: 0, v6: 0 }, ...more });
+    assert.equal(none.size, 'none paid');
+    assert.match(none.out, /Azure has not said yes[^]*part B/);
+    assert.deepEqual(none.holds.asked, ['standardDalsv7Family', 2]);
+  }
+  // (more than there is now, never less: other machines of the account keep their cores)
+  const more = await size({ sizes: { v7: 10, v6: false }, used: { standardDalsv7Family: 9, cores: 9 } });
+  assert.deepEqual(more.holds.asked, ['standardDalsv7Family', 12]);
+  // a free account can not have more, so nobody asks; what else it could have at once is in the line for the chat
+  const small = await size({ free: true, sizes: { v7: 0, v6: 0 }, others: { D2as_v5: 4, D2as_v6: false, D2ls_v5: 0, B2als_v2: 4 } });
+  assert.deepEqual([small.size, small.also, small.holds.asked], ['none free', 'D2as_v5,B2als_v2', undefined]);
   assert.equal((await size({ cores: 1 })).size, 'none paid');
   assert.equal((await size({ free: true })).size, 'D2als_v7 free');
   assert.equal((await size({ faults: { 'vm list-usage': [1, 'busy'] } })).size, 'unknown paid');

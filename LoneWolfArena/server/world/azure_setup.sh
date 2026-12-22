@@ -14,7 +14,8 @@
 #                    one machine, one small disk, one address. A stolen key can not make expensive things
 #   5. THE MAILS     a budget: Azure writes to the owner at 50, 80 and 100 percent of it. It only writes (it
 #                    stops nothing), and its numbers can be up to three days old
-#   6. A LOOK        whether the wanted size may be made here, or what has to be asked for first
+#   6. A LOOK        whether the wanted size may be made here. When a paid account may only have too few cores,
+#                    Azure is asked for two more (free); a free account is never told to upgrade by itself
 #   7. THE KEY       an application with one role of its own on that one group, and its password for 60 days
 #
 # At the end it shows two values for the form in which Claude takes keys, and one line for the chat.
@@ -155,33 +156,67 @@ setup() (
   [ -z "${UNIT:-}" ] || [ "$UNIT" = INR ] || note "this account counts in $UNIT, not in rupees: paste the line again with the right amount in front of it, such as  BUDGET=70"
 
   step '6. A LOOK at the machine that is wanted'
-  FOUND=
+  # (a size is open to an account or not, and of an open one Azure lets it have so many cores)
   WANTED=(Standard_D2als_v7 Standard_D2als_v6)
-  if ! SEEN=$(az vm list-skus -l "$REGION" --size Standard_D2als_v --all --query "[?resourceType=='virtualMachines'].[name, family, to_string(restrictions[?type=='Location'].reasonCode)]" -o tsv 2>"$ERR") ||
-    ! LEFT=$(az vm list-usage -l "$REGION" --query '[].[name.value, limit, currentValue]' -o tsv 2>"$ERR"); then
+  OTHERS=(Standard_D2as_v5 Standard_D2as_v6 Standard_D2ls_v5 Standard_F2s_v2 Standard_B2als_v2)
+  usage() { LEFT=$(az vm list-usage -l "$REGION" --query '[].[name.value, limit, currentValue]' -o tsv 2>"$ERR"); }
+  left() { awk -v f="$1" 'tolower($1) == tolower(f) { n = $2 - $3 } END { print n + 0 }' <<<"$LEFT"; }
+  enough() { [ "$(left "$1")" -ge 2 ] && [ "$(left cores)" -ge 2 ]; }
+  look() {                                        # a size -> its FAMILY, and whether it IS open, shut or unknown
+    local why
+    INFO=$(awk -v s="$1" '$1 == s' <<<"$SEEN")
+    read -r _ FAMILY why <<<"$INFO" || true
+    IS=open
+    if [ -z "$INFO" ]; then IS=unknown; elif [[ $why == *[A-Za-z]* && $why != null ]]; then IS=shut; fi
+  }
+  FOUND=
+  ASK=
+  ALSO=
+  if SEEN=$(az vm list-skus -l "$REGION" --all --query "[?resourceType=='virtualMachines' && contains(\`$(words "${WANTED[@]}" "${OTHERS[@]}")\`, name)].[name, family, to_string(restrictions[?type=='Location'].reasonCode)]" -o tsv 2>"$ERR") && usage; then
+    for S in "${WANTED[@]}"; do
+      look "$S"
+      if [ "$IS" = unknown ]; then
+        note "$S: Azure does not name it in this place"
+      elif [ "$IS" = shut ]; then
+        note "$S: not open to this account"
+      elif enough "$FAMILY"; then
+        ok "$S can be made"
+        FOUND=${FOUND:-$S}
+      else
+        note "$S: open, but it needs 2 cores and this account may have $(left "$FAMILY") of that kind ($(left cores) of all kinds)"
+        ASK=${ASK:-$S $FAMILY}
+      fi
+    done
+    if [ -z "$FOUND" ] && [ -n "$ASK" ] && [ "$KIND" = paid ]; then
+      # (asking costs nothing, and it is mostly a program that answers, within minutes)
+      read -r S FAMILY <<<"$ASK"
+      INFO=$(awk -v f="$FAMILY" 'tolower($1) == tolower(f) { print $1, ($2 + 0 > $3 + 0 ? $2 : $3) + 2 }' <<<"$LEFT")
+      read -r FAMILY MORE <<<"${INFO:-$FAMILY 2}"
+      printf '          so Azure is asked for 2 cores more of that kind now; that is free, and takes some minutes\n'
+      if az provider register --namespace Microsoft.Quota --wait -o none 2>"$ERR" &&
+        again az rest --method put --url "/subscriptions/$SUB/providers/Microsoft.Compute/locations/$REGION/providers/Microsoft.Quota/quotas/$FAMILY?api-version=2025-09-01" \
+          --body "{\"properties\":{\"name\":{\"value\":\"$FAMILY\"},\"limit\":{\"limitObjectType\":\"LimitValue\",\"value\":$MORE}}}" -o none 2>"$ERR"; then
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+          sleep "${PAUSE:-20}"
+          if usage && enough "$FAMILY"; then FOUND=$S; ok "Azure said yes: $S can be made"; break; fi
+        done
+      fi
+    fi
+    if [ -z "$FOUND" ]; then
+      # (what else of 2 cores and 4 or 8 GB there would be at once. Only named here: the limits above do not let it in)
+      for S in "${OTHERS[@]}"; do
+        look "$S"
+        if [ "$IS" = open ] && enough "$FAMILY"; then ALSO=$ALSO,${S#Standard_}; fi
+      done
+      if [ "$KIND" = free ]; then
+        note 'the free account can have neither of the two, and for a free one Azure raises no number. Upgrade nothing yet: the line for the chat tells it to Claude, and Claude says what there is to choose from'
+      else
+        note 'so far Azure has not said yes. Paste the same line again in an hour; if it is still so, your steps, part B'
+      fi
+    fi
+  else
     note 'Azure did not say it just now. It does not matter: Claude sees it when the machine is to be made'
     FOUND=unknown
-    WANTED=()
-  fi
-  left() { awk -v f="$1" 'tolower($1) == tolower(f) { n = $2 - $3 } END { print n + 0 }' <<<"$LEFT"; }
-  for S in "${WANTED[@]}"; do
-    INFO=$(awk -v s="$S" '$1 == s' <<<"$SEEN")
-    read -r _ FAMILY WHY <<<"$INFO" || true
-    if [ -z "$INFO" ]; then
-      note "$S: Azure does not name it in this place"
-    elif [[ $WHY == *[A-Za-z]* && $WHY != null ]]; then
-      note "$S: not open to this account yet"
-    elif [ "$(left "$FAMILY")" -lt 2 ] || [ "$(left cores)" -lt 2 ]; then
-      note "$S: open, but the number this account may have is $(left "$FAMILY") ($(left cores) of all kinds), and 2 are needed"
-    else
-      ok "$S can be made"
-      FOUND=${FOUND:-${S#Standard_}}
-    fi
-  done
-  if [ -z "$FOUND" ] && [ "$KIND" = free ]; then
-    note 'so the free account is too small for it: upgrade it to pay as you go, then paste the same line again'
-  elif [ -z "$FOUND" ]; then
-    note 'so it has to be asked for, which is free: portal, search "Quotas", then as in your steps, part B'
   fi
 
   step '7. THE KEY'
@@ -221,6 +256,7 @@ setup() (
   else
     printf '(the one you have already. Lost it? Paste the line again with  NEW_KEY=yes  in front of it)\n'
   fi
-  printf '\nIn the CHAT, this whole line:\n\nworld-azure tenant=%s size=%s account=%s mails=%s until=%s\n%s\n' "$TENANT" "${FOUND:-none}" "$KIND" "$MAILS" "${UNTIL// /-}" "$LINE"
+  FOUND=${FOUND#Standard_}
+  printf '\nIn the CHAT, this whole line:\n\nworld-azure tenant=%s size=%s account=%s mails=%s until=%s%s\n%s\n' "$TENANT" "${FOUND:-none}" "$KIND" "$MAILS" "${UNTIL// /-}" "${ALSO:+ also=${ALSO#,}}" "$LINE"
 )
 setup
