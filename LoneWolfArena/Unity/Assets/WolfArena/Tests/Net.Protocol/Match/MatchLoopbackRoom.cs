@@ -34,6 +34,11 @@
 // fighter, an enemy in slot 1 walking a known path (OtherAt), in every snapshot while OtherShown (INTEREST: a hidden enemy
 // is not sent), and a frag in the air on a known path (FragId, FragAt) while FragShown; both fighters in the stances
 // MeStance and OtherStance say (standing unless told).
+// OwnHands: hand and stance as the referee keeps them (rules.js) instead of the tests' word: an input's hand or stance
+// does something only when it is another one than the room wants already (_input: wantHand, wantStance), and nothing while
+// the fighter is out, held still (the lobby, the BREAK, the END) or knocked; and what the room does to them by itself:
+// a round's start (StartRound: standing, the gun, or the fists until a pick), the pick (GiveGun), a knock (Knock: prone)
+// and a revive (Revive: standing).
 using System;
 using System.Collections.Generic;
 using WolfArena.Net.Protocol.Match;
@@ -90,6 +95,15 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public MatchStance MeStance, OtherStance;
         /// What YOUR STATE says is in the phone's fighter's hand.
         public MatchKit MeHand;
+        /// Hand and stance are the room's own to keep (the file's head); StartOnReady's round 1 has a pick with PickFirst.
+        public bool OwnHands, PickFirst;
+        /// The fighter's state for them (OwnHands): eliminated, knocked, waiting for the pick with the fists.
+        public bool Out, Knocked, Picking;
+        /// Times an input changed the fighter's hand or stance (OwnHands).
+        public int HandsTaken, StancesTaken;
+        MatchKit wantHand;
+        MatchStance wantStance;
+        int round;                                  // the rounds begun
         public const byte FragId = 7;
         public double MeX, MeY, MeZ;                // YOUR STATE's feet
         public long RoundsSent, MovedSent;
@@ -284,7 +298,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     case ClientMsg.Ready:
                         Readies++;
                         PhoneReady = cm.Ready != 0;
-                        if (PhoneReady && StartOnReady && Phase == MatchPhase.Lobby) StartRound();
+                        if (PhoneReady && StartOnReady && Phase == MatchPhase.Lobby) StartRound(PickFirst);
                         break;
                     case ClientMsg.Pick:
                         Picks++;
@@ -365,7 +379,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             rm.Clear();
             rm.Type = RoomMsg.Round;
             rm.Round.Phase = (byte)Phase;
-            rm.Round.Round = (byte)(Phase == MatchPhase.Lobby ? 0 : 1);
+            rm.Round.Round = (byte)(Phase == MatchPhase.Lobby ? 0 : Math.Max(round, 1));
             rm.Round.PhaseStart = (uint)phaseAt;
             rm.Round.Teams = 2;
             rm.Round.LastWinner = MatchProtocol.None;
@@ -375,16 +389,82 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Down(c, rm);
         }
 
-        /// Round 1 begins (StartOnReady): PREP, the fighter at its spawn, moved by the room.
-        void StartRound()
+        /// The next round begins (round 1: StartOnReady): PREP, the fighter at its spawn, moved by the room; with OwnHands
+        /// as rules.js _place puts it there (standing, the gun in hand), with `pick` as its awaitPick then does (the fists).
+        public void StartRound(bool pick = false)
         {
+            round++;
             Phase = MatchPhase.Prep;
             prepAt = phaseAt = Tick;
             MeX = SpawnX;
             MeY = 0;
             MeZ = SpawnZ;
             movedNext = true;
+            if (OwnHands)
+            {
+                Out = Knocked = false;
+                MeStance = wantStance = MatchStance.Stand;
+                MeHand = wantHand = MatchKit.Gun;
+                Picking = pick;
+                if (pick) MeHand = MatchKit.Fists;
+            }
             if (player != null && !player.Closed) SendRound(player);
+        }
+
+        /// The round is decided (rules.js _freezeAll, BREAK): the fighter held still until StartRound.
+        public void EndRound()
+        {
+            Phase = MatchPhase.Break;
+            phaseAt = Tick;
+            if (player != null && !player.Closed) SendRound(player);
+        }
+
+        /// The round's gun is picked (rules.js _applyRoundGun): in the fighter's hand, and the hand the room wants.
+        public void GiveGun()
+        {
+            Picking = false;
+            MeHand = wantHand = MatchKit.Gun;
+        }
+
+        /// Knocked (rules.js down): lying where it is.
+        public void Knock()
+        {
+            Knocked = true;
+            MeStance = wantStance = MatchStance.Prone;
+        }
+
+        /// Revived (rules.js _revives): up again, standing.
+        public void Revive()
+        {
+            Knocked = false;
+            MeStance = wantStance = MatchStance.Stand;
+        }
+
+        /// Held still (rules.js: the lobby, the BREAK and the END), with OwnHands.
+        bool Frozen => OwnHands && Phase != MatchPhase.Prep && Phase != MatchPhase.Fight;
+
+        // rules.js _input's hand and stance: acted on when the wanted one changes
+        void Want(in MatchInputTick t)
+        {
+            if (Out || Knocked || Frozen) return;
+            if ((MatchKit)t.Hand != wantHand)
+            {
+                wantHand = (MatchKit)t.Hand;
+                if (wantHand != MeHand && (!Picking || wantHand == MatchKit.Fists))
+                {
+                    MeHand = wantHand;
+                    HandsTaken++;
+                }
+            }
+            if ((MatchStance)t.Stance != wantStance)
+            {
+                wantStance = (MatchStance)t.Stance;
+                if (wantStance != MeStance)
+                {
+                    MeStance = wantStance;
+                    StancesTaken++;
+                }
+            }
         }
 
         void TakeInput()
@@ -445,11 +525,13 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 bool onTime = queue.Remove(NextSeq) && tookSeq[k] == NextSeq;
                 if (onTime) last = took[k];
                 else last.Buttons &= MatchButtons.Held;     // missing: the held values again, no press (TIMING)
-                if (player != null && Phase != MatchPhase.Lobby) Move(in last);
+                if (OwnHands) Want(in last);
+                if (player != null && Phase != MatchPhase.Lobby && !Out && !Frozen) Move(in last);
                 NextSeq++;
             }
             if (Phase == MatchPhase.Prep && Tick - prepAt >= PrepTicks)
             {
+                if (Picking) GiveGun();                     // (nobody picked: _startFight gives the default's)
                 Phase = MatchPhase.Fight;
                 phaseAt = Tick;
                 if (player != null && !player.Closed) SendRound(player);
@@ -483,6 +565,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
             rm.Snapshot.Queue = (byte)(Math.Min(queue.Count, 31) | qflags);
             rm.Snapshot.Phase = (byte)Phase;
             rm.Snapshot.Me.Flags = MeFlags.Alive | MeFlags.OnFloor;
+            if (OwnHands)
+                rm.Snapshot.Me.Flags = (byte)(MeFlags.OnFloor | (Out ? 0 : MeFlags.Alive) | (Knocked ? MeFlags.Knocked : 0)
+                    | (Frozen ? MeFlags.Frozen : 0) | (Phase != MatchPhase.Fight ? MeFlags.HoldFire : 0) | (Picking ? MeFlags.AwaitingPick : 0));
             rm.Snapshot.Me.Hp = 2000;
             rm.Snapshot.Me.X = (float)MeX;
             rm.Snapshot.Me.Y = (float)MeY;

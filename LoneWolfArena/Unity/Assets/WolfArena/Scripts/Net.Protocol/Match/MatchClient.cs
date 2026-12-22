@@ -54,6 +54,16 @@
 // through TakeRoundReset. (The design's +71 names only the look: a gap reported to the matchsrv lane.) The map's yaws
 // are map_builder.gd's (CARGO CAGE at the pin 19eeff1) until the session is given the built map's.
 //
+// HAND AND STANCE WHILE THE ROOM TAKES NONE. The room acts on an input's hand or stance when it is another one than it
+// wants already (rules.js _input: wantHand, wantStance). It takes neither while the fighter is out, held still (the
+// lobby, the BREAK, the END) or knocked, and draws nothing but the fists while the pick is awaited. What ends each of
+// these is a change of its own, which it wants from then on: a round's start stands the fighter up with the gun in hand,
+// the pick puts the gun in its hand, a revive stands it up. The inputs on their way are from before that: one that still
+// said the fists, a crouch or the knocked fighter's prone would be a change again and take it back (no gun in hand all
+// round after the pick; lying down again after a revive; up and down for a whole round, the wish after YOUR STATE and the
+// room after the wish, a round trip apart). So while YOUR STATE says that the room takes none, the ticks carry what its
+// own change will leave: standing, the gun. Input itself stays the player's.
+//
 // THE OWN FIGHTER is MatchOwnFighter's (its head): with a prediction (MatchPrediction, given to the constructor: the
 // game's MatchSession gives one on the match's map), the room's YOUR STATE stepped through the input ticks sent after
 // its ack_seq with the room's own step (each SNAPSHOT), and on through each input tick added (step 6); without, YOUR
@@ -202,6 +212,10 @@ namespace WolfArena.Net.Protocol.Match
         public void Frame(double nowMs)
         {
             Frames++;
+            // (by the YOUR STATE that Input was made from: the messages below may bring the room's own change)
+            bool still = View.HasMe && (!View.Me.Alive || View.Me.Frozen);
+            bool stands = still || (View.HasMe && View.Me.Knocked);
+            bool armed = still || (View.HasMe && View.Me.AwaitingPick);
             Socket.Poll(nowMs);
             while (Socket.Read()) Take(Socket.Message, nowMs);
             if (Socket.End != MatchSocketEnd.None && closedTold != Socket.Connects)
@@ -223,6 +237,8 @@ namespace WolfArena.Net.Protocol.Match
                 {
                     MatchInputSample s = Input;
                     s.ViewTick = View.Others.RenderTick;
+                    if (stands) s.Stance = (byte)MatchStance.Stand;     // (HAND AND STANCE WHILE THE ROOM TAKES NONE)
+                    if (armed) s.Hand = (byte)MatchKit.Gun;
                     for (int i = 0; i < due; i++)
                     {
                         MatchInputTick t = Packer.Add(in s);

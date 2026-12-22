@@ -429,6 +429,74 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(fists, Is.InRange(1, 4), "out and back once");
         }
 
+        // The room changes the hand and the stance itself too: the pick's gun, a new round's fighter, a revived one. The wish
+        // follows YOUR STATE while nothing is asked, and the inputs of the moment before are still on their way
+        [UnityTest]
+        public IEnumerator ThePickedGunAndTheFighterTheRoomStandsUpStayAsTheRoomHasThem()
+        {
+            double now = 0;
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true, OwnHands = true, PickFirst = true };
+            session.enabled = true;
+            session.Clock = () => now;
+            session.AllowLocalWs = true;
+            session.Predict = false;
+            var told = new List<int>();
+            controls.StanceRefused += told.Add;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            session.Ready(true);
+            IEnumerator Go(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    now += 1000.0 / 60;
+                    room.Pump(now);
+                    yield return null;
+                }
+            }
+            IEnumerator Stays(string why, MatchKit hand)
+            {
+                room.HandsTaken = room.StancesTaken = 0;
+                yield return Go(120);
+                Assert.That(room.HandsTaken + room.StancesTaken, Is.EqualTo(0), why + ": the inputs of before take nothing back");
+                Assert.That(room.MeStance, Is.EqualTo(MatchStance.Stand), why);
+                Assert.That(room.MeHand, Is.EqualTo(hand), why);
+                Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Stand), why + ": the HUD's stance");
+                Assert.That(controls.Current, Is.EqualTo((int)hand), why + ": the HUD's weapon");
+            }
+
+            yield return Go(40);
+            Assert.That(controls.AwaitingPick, Is.True);
+            Assert.That(controls.Current, Is.EqualTo(OnlineGuns.FISTS), "the fists until the pick");
+            room.GiveGun();
+            yield return Stays("the pick", MatchKit.Gun);
+
+            // the round ends with the player crouched, the sidearm in hand
+            controls.ToggleCrouch();
+            controls.SelectWeapon(OnlineGuns.SIDE);
+            yield return Go(60);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Crouch));
+            Assert.That(room.MeHand, Is.EqualTo(MatchKit.Side));
+            room.EndRound();
+            yield return Go(60);
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch), "crouched through the break");
+            room.StartRound();
+            yield return Stays("a new round", MatchKit.Gun);
+
+            // knocked, then a teammate's revive
+            controls.ToggleProne();
+            yield return Go(60);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Prone));
+            room.Knock();
+            yield return Go(60);
+            Assert.That(controls.Knocked, Is.True);
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Prone));
+            room.Revive();
+            yield return Stays("a revive", MatchKit.Gun);
+            Assert.That(told, Is.Empty, "no NO ROOM in all of it");
+            Assert.That(room.Kicks, Is.Empty);
+        }
+
         [Test]
         public void TheStanceAskedWaitsForTheRoomThenFollowsYourState()
         {

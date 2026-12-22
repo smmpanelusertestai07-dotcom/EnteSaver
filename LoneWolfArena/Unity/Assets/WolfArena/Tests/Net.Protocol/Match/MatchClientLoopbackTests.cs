@@ -9,7 +9,9 @@
 // 100 ms of a run, settled on it 100 ms after the last correction); the other fighter drawn between two snapshots where
 // the room had it, at the render time each INPUT carries as its view, and an enemy the room stops sending never drawn
 // past its last snapshot (never guessed); a KICK ending the socket, the input clock and every send; a new match on a new
-// socket keeping nothing of the one before; nothing allocated per frame.
+// socket keeping nothing of the one before; the gun of a pick in hand, the fighter of a new round or a revive standing,
+// though inputs from before are still on their way (rules.js's own hand and stance: LoopbackRoom.OwnHands); nothing
+// allocated per frame.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -168,6 +170,92 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(s.MoveX, Is.EqualTo(0.25), "the stick is the player's thumb now");
             Assert.That(s.MoveY, Is.EqualTo(-0.5));
             Assert.That(s.ViewTick, Is.EqualTo(1234.5), "the frame's render time, the client's");
+        }
+
+        /// Frames as Run's, the wish kept as the game's controls keep it while the player asks for nothing (MatchControls'
+        /// FollowAsks, before the client's frame): the hand and the stance of the YOUR STATE of the frame before.
+        static double Follow(LoopbackRoom room, MatchClient c, double from, double until)
+        {
+            double now = from;
+            for (; now < until; now += FrameMs)
+            {
+                room.Pump(now);
+                if (c.View.HasMe && c.View.Me.Alive)
+                {
+                    c.Input.Hand = (byte)c.View.Me.Hand;
+                    c.Input.Stance = (byte)c.View.Me.Stance;
+                }
+                c.Frame(now);
+            }
+            return now;
+        }
+
+        [Test]
+        public void HandAndStanceTheRoomChangesItselfAreNotTakenBackByInputsFromBefore()
+        {
+            MatchClient c = Joining(out _, out LoopbackRoom room, startOnReady: true);
+            room.OwnHands = room.PickFirst = true;
+            c.Ready(true);
+            double now = Follow(room, c, 0, 700);
+            Assert.That(c.View.Me.AwaitingPick, Is.True, "round 1's PREP: the pick");
+            Assert.That(c.Input.Hand, Is.EqualTo((byte)MatchKit.Fists), "the fists in hand till then, and the wish says so");
+            // the pick: the inputs on their way are from before it
+            room.GiveGun();
+            now = Follow(room, c, now, now + 1000);
+            Assert.That(room.MeHand, Is.EqualTo(MatchKit.Gun), "the picked gun is in hand");
+            Assert.That(room.HandsTaken + room.StancesTaken, Is.EqualTo(0), "no input took it away again");
+            Assert.That(room.Phase, Is.EqualTo(MatchPhase.Fight));
+            // the player crouches and takes the sidearm; the round ends so, and the next one begins
+            Crouched(MatchKit.Side);
+            room.EndRound();
+            now = Follow(room, c, now, now + 2000);
+            Assert.That(c.View.Me.Frozen, Is.True, "the BREAK");
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Crouch));
+            Standing(() => room.StartRound(), "a new round");
+            // out while crouched, the round over, the next one
+            Crouched(MatchKit.Fists);
+            room.Out = true;
+            now = Follow(room, c, now, now + 1000);
+            Standing(() => room.StartRound(), "a new round after the fighter's end");
+            // out, and the next round has a pick
+            Crouched(MatchKit.Side);
+            room.EndRound();
+            now = Follow(room, c, now, now + 500);
+            room.StartRound(pick: true);
+            now = Follow(room, c, now, now + 500);
+            Assert.That(room.MeHand, Is.EqualTo(MatchKit.Fists));
+            Standing(room.GiveGun, "a round's pick");
+            // knocked, and revived (its hand stays)
+            Crouched(MatchKit.Side);
+            room.Knock();
+            now = Follow(room, c, now, now + 1000);
+            Assert.That(c.View.Me.Knocked, Is.True);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Prone));
+            Standing(room.Revive, "a revive", MatchKit.Side);
+            Honest(room, c);
+
+            // the player asks for a crouch and another hand, till the room has them
+            void Crouched(MatchKit hand)
+            {
+                c.Input.Stance = (byte)MatchStance.Crouch;
+                c.Input.Hand = (byte)hand;
+                now = Run(room, c, now, now + 500);
+                Assert.That(room.MeStance, Is.EqualTo(MatchStance.Crouch), "the player's own ask is taken");
+                Assert.That(room.MeHand, Is.EqualTo(hand));
+                room.HandsTaken = room.StancesTaken = 0;
+            }
+
+            // the room's own change, then 2 s in which the player asks for nothing
+            void Standing(Action change, string why, MatchKit hand = MatchKit.Gun)
+            {
+                change();
+                now = Follow(room, c, now, now + 2000);
+                TestContext.WriteLine(why + ": " + room.MeStance + " with " + room.MeHand + " in hand; inputs changed the stance "
+                    + room.StancesTaken + " times, the hand " + room.HandsTaken);
+                Assert.That(room.StancesTaken + room.HandsTaken, Is.EqualTo(0), why + ": no input takes the room's change back");
+                Assert.That(room.MeStance, Is.EqualTo(MatchStance.Stand), why);
+                Assert.That(room.MeHand, Is.EqualTo(hand), why);
+            }
         }
 
         [Test]
