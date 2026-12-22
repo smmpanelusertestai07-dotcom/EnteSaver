@@ -292,7 +292,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 22 Dec: online matches of two test p
   engine-free: ping, the server's tick, snapshots a second, lost and late ones, from what the match's client counts).
   Tests: Tests/Core/TestWorldUrlTests.cs, Tests/Server/TestWorldBuildTests.cs, Tests/Server/OpenPlacesTests.cs (the one
   list of every place that opens something or names an address, over Tests/Server/ScriptSources.cs),
-  Dotnet/WolfArena.TestWorldBuild.Tests (the build's own code, with the define), Tests/App/TestWorldStartTests.cs,
+  Dotnet/WolfArena.TestWorldBuild.Tests (the build's own code, with the define: TestWorldBuildTests.cs, and
+  TestWorldEndToEndTests.cs, two phones of it on the local match stack behind the gate), Tests/App/TestWorldStartTests.cs,
   Tests/App/MatchNetOverlayTests.cs, Tests/Net.Protocol/Match/MatchNetMeterTests.cs, Tests/Editor/ReleaseModeTests.cs,
   FramePacingOffTests.cs and ShotTests.cs, Tools/test_build_apk_args.sh, test_build_apk.sh, test_uwrun.sh, test_uwarm.py and
   test_check_project.py (TestWorldSwitch).
