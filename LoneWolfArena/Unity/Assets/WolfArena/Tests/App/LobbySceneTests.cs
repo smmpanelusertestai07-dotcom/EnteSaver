@@ -293,10 +293,16 @@ namespace WolfArena.App.Tests
             Assert.That(key.range, Is.EqualTo(LobbyStage.KEY_RANGE));
             Vector3 aim = Game.World.GodotVec.ToUnity(LobbyStage.KEY_AT) - Game.World.GodotVec.ToUnity(LobbyStage.KEY_POS);
             Assert.That(Vector3.Angle(key.transform.forward, aim), Is.LessThan(0.01f), "look_at(Vector3(0, 1, 0))");
-            Assert.That(key.intensity, Is.EqualTo(LobbyStage.UrpIntensity(LobbyStage.KEY_ENERGY, LobbyStage.KEY_ATTENUATION,
-                aim.magnitude)).Within(1e-4f));
-            Assert.That(LobbyStage.UrpIntensity(2f, 1f, 3f), Is.EqualTo(6f).Within(1e-5f), "energy x distance at attenuation 1");
-            Assert.That(LobbyStage.UrpIntensity(2f, 2f, 3f), Is.EqualTo(2f).Within(1e-5f), "inverse square: the same energy");
+            float[] energies = { LobbyStage.KEY_ENERGY, LobbyStage.RIM_ENERGY, LobbyStage.RIM2_ENERGY, LobbyStage.FILL_ENERGY,
+                LobbyStage.FACE_LIGHT_ENERGY };
+            for (int i = 0; i < names.Length; i++)
+            {
+                Assert.That(stage.Lights[i].intensity, Is.EqualTo(energies[i]), names[i] + ": light_energy (WorldStage.hlsl)");
+                if (stage.Lights[i].type == LightType.Spot)
+                    Assert.That(stage.Lights[i].innerSpotAngle, Is.EqualTo(0f), names[i] + ": it fades from its middle on");
+            }
+            Game.World.StageLight.Follow();         // (as every camera does before it draws: none may have drawn this scene yet)
+            Assert.That(Shader.IsKeywordEnabled(Game.World.StageLight.KEYWORD), Is.True, "the stage's own light");
 
             // the motes: on at the default graphics level (MEDIUM) with VISUAL EFFECTS, off on LOW or without effects
             var motes = stage.Motes;
@@ -341,6 +347,13 @@ namespace WolfArena.App.Tests
                 yield return null;
             Assert.That(model.WeaponShown || model.HolsterShown, Is.False, "no gun in the lobby, none on the back");
             Assert.That(model.Animating, Is.True);
+            FarFightersSceneTests.AssertOwnShaders("the lobby");
+            // the containers' steel and seals (container.glb's own materials, as Godot imports them)
+            Material[] stack = stage.Backdrop.transform.Find("Stack_0").GetComponentInChildren<MeshRenderer>().sharedMaterials;
+            Material steel = Array.Find(stack, m => m.name == "Own_Metal"), seal = Array.Find(stack, m => m.name == "Own_Rubber");
+            Assert.That((steel.GetFloat("_Metallic"), steel.GetFloat("_Roughness")), Is.EqualTo((0.8f, 0.45f)));
+            Assert.That((seal.GetFloat("_Metallic"), seal.GetFloat("_Roughness")), Is.EqualTo((0f, 0.9f)));
+            Assert.That(steel.GetVector("_BaseColor").x, Is.EqualTo(0.3725f).Within(1e-3), "0.1144 linear, as sRGB");
             stage.SetQuality(0, true);
             Assert.That(model.Glowing, Is.False, "LOW: no outfit glow");
             stage.SetQuality(1, true);

@@ -321,6 +321,7 @@ namespace WolfArena.Game.Online
                 frag.transform.localScale = Vector3.one;
                 foreach (Transform part in frag.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = Layers.World;
                 foreach (Collider c in frag.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                foreach (Renderer r in frag.GetComponentsInChildren<Renderer>(true)) CharacterModel.OwnMaterials(r);
             }
             else
             {

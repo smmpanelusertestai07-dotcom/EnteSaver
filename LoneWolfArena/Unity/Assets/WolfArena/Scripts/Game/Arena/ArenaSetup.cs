@@ -103,8 +103,8 @@ namespace WolfArena.Game
         /// set_glow(g >= 1)), the effects (Effects.configure: lights on shots and blasts from HIGH up with VISUAL EFFECTS
         /// on, half the sparks on LOW and half again with VISUAL EFFECTS off), then the map's quality (map.apply_quality:
         /// its look's level, the minor decoration, the small props' shadows). The environment's glow (glow_enabled from
-        /// MEDIUM up) is not drawn (MapLook: it needs a post pass; deferred), nor a body's far LOD bias (update_detail:
-        /// CharacterModel.Look.cs says why).
+        /// MEDIUM up) follows the look's level (MapLook.SetLevel, drawn by GlowPass), and a far body's LOD bias
+        /// (update_detail) the setting, which each fighter's model reads for itself (CharacterModel.Detail.cs).
         /// </summary>
         public void Apply()
         {

@@ -480,6 +480,59 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 c.Leave();
         }
 
+        [Test]
+        public void ThePickedGunIsInBothFightersHandsOnTheRealRoomFromThePickOn()
+        {
+            // the 1 v 1's first round: the fists till the pick, then the room puts the gun in the hand itself. The phones' hand
+            // and stance follow YOUR STATE, as the game's controls keep them while the player asks for nothing (MatchControls),
+            // so the inputs on their way at the pick are from when it had the fists
+            string api = StartStack();
+            var seats = (List<object>)Ask(api + "/local/seats", "{\"mode\":1,\"n\":2}").Get("seats");
+            Assert.That(seats, Has.Count.EqualTo(2), "two seats\n" + stackErr);
+            var clock = Stopwatch.StartNew();
+            var net = new ThreadNet();
+            foreach (object o in seats)
+            {
+                var seat = (GDict)o;
+                var c = new MatchClient(net) { AllowLocalWs = true };
+                Assert.That(c.Begin(GV.Str(seat.Get("url")), GV.Str(seat.Get("ticket")), clock.Elapsed.TotalMilliseconds), Is.EqualTo(MatchConnect.Ok));
+                c.Ready(true);
+                clients.Add(c);
+            }
+            int frames = 0, others = 0;
+            void Follow()
+            {
+                frames++;
+                foreach (MatchClient c in clients)
+                {
+                    if (!c.View.HasMe || !c.View.Me.Alive)
+                        continue;
+                    if (c.View.Me.Hand != MatchKit.Gun)
+                        others++;
+                    c.Input.Hand = (byte)c.View.Me.Hand;
+                    c.Input.Stance = (byte)c.View.Me.Stance;
+                }
+            }
+            Frames(clock, () => clients.TrueForAll(c => c.View.HasMe && c.View.Me.AwaitingPick && c.Clock.Running), Follow,
+                "the first round's pick (" + string.Join(", ", clients.ConvertAll(c => c.Socket.ToString())) + ")");
+            double until = clock.Elapsed.TotalMilliseconds + 500;
+            Frames(clock, () => clock.Elapsed.TotalMilliseconds >= until, Follow, "half a second with the fists");
+            Assert.That(clients.TrueForAll(c => c.View.Me.Hand == MatchKit.Fists), Is.True, "the fists till the pick");
+
+            MatchClient picker = clients.Find(c => c.View.Round.Picker == c.View.Slot);
+            Assert.That(picker, Is.Not.Null, "one of the two picks");
+            Assert.That(picker.Socket.SendPick(0), Is.True);
+            Frames(clock, () => clients.TrueForAll(c => !c.View.Me.AwaitingPick), Follow, "the pick taken");
+            Assert.That(clients.TrueForAll(c => c.View.Me.Hand == MatchKit.Gun), Is.True, "the gun in both hands");
+            frames = others = 0;
+            until = clock.Elapsed.TotalMilliseconds + 1500;
+            Frames(clock, () => clock.Elapsed.TotalMilliseconds >= until, Follow, "1.5 s with the gun");
+            TestContext.WriteLine(frames + " frames after the pick, " + others + " fighters' frames without the gun in hand");
+            Assert.That(others, Is.EqualTo(0), "and it stays there: no input from before the pick takes it away");
+            foreach (MatchClient c in clients)
+                c.Leave();
+        }
+
         /// The protocol's way back (design RECONNECT) on the real room, the client's socket taken down and opened again by
         /// hand here: the game's own way back (OnlineMatch.StepRejoin, the HUD's RECONNECTING...) on the same stack is
         /// TeamArenaNetEndTests.ALostLineComesBackOnTheSeatsTicket (PlayMode).
@@ -524,7 +577,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Frames(clock, () => clock.Elapsed.TotalMilliseconds >= playUntil, Circle, "1.5 s of INPUTs");
             Assert.That(first.Own.Predicted, Is.True, "predicted in the round");
             uint before = first.Packer.LastSeq;
-            int welcomes = first.View.Welcomes, connects = first.Socket.Connects, cuts = first.Own.Cuts;
+            int welcomes = first.View.Welcomes, connects = first.Socket.Connects, cuts = first.Own.Cuts, resets = first.RoundResets;
 
             // the line dies: the socket ends Dropped, the fighter stays drawn, the room holds the slot
             nets[0].Last.Drop();
@@ -542,6 +595,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(first.View.Welcomes, Is.EqualTo(welcomes + 1), "the room's WELCOME on the new socket");
             Assert.That(first.Socket.Connects, Is.EqualTo(connects + 1), "the same client's next socket");
             Assert.That(first.Own.Cuts, Is.GreaterThan(cuts), "the new socket's first YOUR STATE: a cut");
+            Assert.That(first.RoundResets, Is.EqualTo(resets), "and no new round: the look and what is held stay the player's");
             Assert.That(first.View.Phase == MatchPhase.Prep || first.View.Phase == MatchPhase.Fight, Is.True,
                 "the same match's round: " + first.View.Phase);
 

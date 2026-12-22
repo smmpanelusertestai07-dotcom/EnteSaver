@@ -9,7 +9,10 @@
 // 100 ms of a run, settled on it 100 ms after the last correction); the other fighter drawn between two snapshots where
 // the room had it, at the render time each INPUT carries as its view, and an enemy the room stops sending never drawn
 // past its last snapshot (never guessed); a KICK ending the socket, the input clock and every send; a new match on a new
-// socket keeping nothing of the one before; nothing allocated per frame.
+// socket keeping nothing of the one before; the gun of a pick in hand, the fighter of a new round or a revive standing,
+// though inputs from before are still on their way (rules.js's own hand and stance: LoopbackRoom.OwnHands); a new socket
+// in the same round keeping the player's look and what is held, one in a later round resetting them; nothing allocated
+// per frame.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -168,6 +171,92 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(s.MoveX, Is.EqualTo(0.25), "the stick is the player's thumb now");
             Assert.That(s.MoveY, Is.EqualTo(-0.5));
             Assert.That(s.ViewTick, Is.EqualTo(1234.5), "the frame's render time, the client's");
+        }
+
+        /// Frames as Run's, the wish kept as the game's controls keep it while the player asks for nothing (MatchControls'
+        /// FollowAsks, before the client's frame): the hand and the stance of the YOUR STATE of the frame before.
+        static double Follow(LoopbackRoom room, MatchClient c, double from, double until)
+        {
+            double now = from;
+            for (; now < until; now += FrameMs)
+            {
+                room.Pump(now);
+                if (c.View.HasMe && c.View.Me.Alive)
+                {
+                    c.Input.Hand = (byte)c.View.Me.Hand;
+                    c.Input.Stance = (byte)c.View.Me.Stance;
+                }
+                c.Frame(now);
+            }
+            return now;
+        }
+
+        [Test]
+        public void HandAndStanceTheRoomChangesItselfAreNotTakenBackByInputsFromBefore()
+        {
+            MatchClient c = Joining(out _, out LoopbackRoom room, startOnReady: true);
+            room.OwnHands = room.PickFirst = true;
+            c.Ready(true);
+            double now = Follow(room, c, 0, 700);
+            Assert.That(c.View.Me.AwaitingPick, Is.True, "round 1's PREP: the pick");
+            Assert.That(c.Input.Hand, Is.EqualTo((byte)MatchKit.Fists), "the fists in hand till then, and the wish says so");
+            // the pick: the inputs on their way are from before it
+            room.GiveGun();
+            now = Follow(room, c, now, now + 1000);
+            Assert.That(room.MeHand, Is.EqualTo(MatchKit.Gun), "the picked gun is in hand");
+            Assert.That(room.HandsTaken + room.StancesTaken, Is.EqualTo(0), "no input took it away again");
+            Assert.That(room.Phase, Is.EqualTo(MatchPhase.Fight));
+            // the player crouches and takes the sidearm; the round ends so, and the next one begins
+            Crouched(MatchKit.Side);
+            room.EndRound();
+            now = Follow(room, c, now, now + 2000);
+            Assert.That(c.View.Me.Frozen, Is.True, "the BREAK");
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Crouch));
+            Standing(() => room.StartRound(), "a new round");
+            // out while crouched, the round over, the next one
+            Crouched(MatchKit.Fists);
+            room.Out = true;
+            now = Follow(room, c, now, now + 1000);
+            Standing(() => room.StartRound(), "a new round after the fighter's end");
+            // out, and the next round has a pick
+            Crouched(MatchKit.Side);
+            room.EndRound();
+            now = Follow(room, c, now, now + 500);
+            room.StartRound(pick: true);
+            now = Follow(room, c, now, now + 500);
+            Assert.That(room.MeHand, Is.EqualTo(MatchKit.Fists));
+            Standing(room.GiveGun, "a round's pick");
+            // knocked, and revived (its hand stays)
+            Crouched(MatchKit.Side);
+            room.Knock();
+            now = Follow(room, c, now, now + 1000);
+            Assert.That(c.View.Me.Knocked, Is.True);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Prone));
+            Standing(room.Revive, "a revive", MatchKit.Side);
+            Honest(room, c);
+
+            // the player asks for a crouch and another hand, till the room has them
+            void Crouched(MatchKit hand)
+            {
+                c.Input.Stance = (byte)MatchStance.Crouch;
+                c.Input.Hand = (byte)hand;
+                now = Run(room, c, now, now + 500);
+                Assert.That(room.MeStance, Is.EqualTo(MatchStance.Crouch), "the player's own ask is taken");
+                Assert.That(room.MeHand, Is.EqualTo(hand));
+                room.HandsTaken = room.StancesTaken = 0;
+            }
+
+            // the room's own change, then 2 s in which the player asks for nothing
+            void Standing(Action change, string why, MatchKit hand = MatchKit.Gun)
+            {
+                change();
+                now = Follow(room, c, now, now + 2000);
+                TestContext.WriteLine(why + ": " + room.MeStance + " with " + room.MeHand + " in hand; inputs changed the stance "
+                    + room.StancesTaken + " times, the hand " + room.HandsTaken);
+                Assert.That(room.StancesTaken + room.HandsTaken, Is.EqualTo(0), why + ": no input takes the room's change back");
+                Assert.That(room.MeStance, Is.EqualTo(MatchStance.Stand), why);
+                Assert.That(room.MeHand, Is.EqualTo(hand), why);
+            }
         }
 
         [Test]
@@ -329,6 +418,110 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(room.Kicks, Is.Empty, "the socket before was gone first: no REPLACED");
             Assert.That(c.Socket.Connects, Is.EqualTo(2));
             Assert.That(c.Socket.IsOpen, Is.True);
+        }
+
+        [Test]
+        public void AWayBackIntoTheSameRoundKeepsThePlayersInputAndOneIntoALaterRoundResetsIt()
+        {
+            MatchClient c = Joining(out LoopbackNet net, out LoopbackRoom room, startOnReady: true);
+            room.FreshMoves = true;
+            double now = Run(room, c, 0, 500);
+            Assert.That(c.RoundResets, Is.EqualTo(1), "the first socket's first YOUR STATE: where the match puts the fighter");
+            Assert.That(c.TakeRoundReset(out _), Is.True);
+            // the lobby: a line lost and back keeps the look too
+            c.Input.Yaw = 0.7;
+            Back(100);
+            Kept(1, "in the lobby");
+            c.Ready(true);
+            now = Run(room, c, now, now + 1500);
+            Assert.That(room.Phase, Is.EqualTo(MatchPhase.Fight));
+            Assert.That(c.RoundResets, Is.EqualTo(2), "round 1's place");
+            Assert.That(c.TakeRoundReset(out _), Is.True);
+
+            // in the fight: the player looks at someone, crouched, the sidearm in hand, FIRE and ADS held
+            Playing();
+            now = Run(room, c, now, now + 300);
+            Back(100);
+            Kept(2, "in the fight");
+            Assert.That(room.Stepped.Yaw, Is.EqualTo(MatchQuant.Yaw16(2.0)), "the room steps the player's look on");
+            Assert.That(room.Stepped.Buttons, Is.EqualTo((ushort)(MatchButtons.Fire | MatchButtons.Ads)), "FIRE and ADS still held");
+            Assert.That(room.Stepped.Hand, Is.EqualTo((byte)MatchKit.Side));
+            Assert.That(room.Stepped.Stance, Is.EqualTo((byte)MatchStance.Crouch));
+
+            // away while the round ends, and back in its break: nothing moved
+            Back(1000, room.EndRound);
+            Kept(2, "the break of the same round");
+            // away while the next round begins: its place
+            Back(1000, () => room.StartRound());
+            Assert.That(c.View.Round.Round, Is.EqualTo(2));
+            Assert.That(c.RoundResets, Is.EqualTo(3), "a round began meanwhile: the fighter is at its spawn");
+            Assert.That(c.TakeRoundReset(out double yaw), Is.True);
+            Assert.That(yaw, Is.EqualTo(MatchClient.CargoSpawnAYaw));
+            Assert.That(c.Input.Yaw, Is.EqualTo(MatchClient.CargoSpawnAYaw));
+            Assert.That(c.Input.Held, Is.EqualTo((ushort)0));
+            Assert.That(c.Input.Stance, Is.EqualTo((byte)MatchStance.Stand));
+            Assert.That(c.Input.Hand, Is.EqualTo((byte)MatchKit.Gun));
+            // and a round of the socket's own after it, as ever
+            now = Run(room, c, now, now + 1500);
+            Playing();
+            room.EndRound();
+            now = Run(room, c, now, now + 500);
+            room.StartRound();
+            now = Run(room, c, now, now + 500);
+            Assert.That(c.RoundResets, Is.EqualTo(4), "round 3, told on the socket");
+            Assert.That(c.Input.Yaw, Is.EqualTo(MatchClient.CargoSpawnAYaw));
+            // the room's host restarts in its fight: the round begins again
+            now = Run(room, c, now, now + 1500);
+            Assert.That(c.View.Phase, Is.EqualTo(MatchPhase.Fight));
+            Playing();
+            now = Run(room, c, now, now + 300);
+            room.RestartFromSave(200);
+            now = Run(room, c, now, now + 200);
+            Assert.That(c.Socket.End, Is.EqualTo(MatchSocketEnd.Restart));
+            Assert.That(c.Socket.Connect(LoopbackRoom.Url, LoopbackRoom.Ticket, now), Is.EqualTo(MatchConnect.Ok));
+            now = Run(room, c, now, now + 500);
+            Assert.That(c.View.Round.Round, Is.EqualTo(3), "the same round");
+            Assert.That(c.View.Phase, Is.EqualTo(MatchPhase.Prep), "from its start");
+            Assert.That(c.RoundResets, Is.EqualTo(5), "so the fighter is at its spawn");
+            Assert.That(c.Input.Yaw, Is.EqualTo(MatchClient.CargoSpawnAYaw));
+            Assert.That(c.Input.Held, Is.EqualTo((ushort)0));
+            Assert.That(room.Kicks, Is.All.EqualTo(MatchKick.Replaced), "the cut sockets' only: the phone never read one");
+
+            void Playing()
+            {
+                c.Input = new MatchInputSample {
+                    Yaw = 2.0, Pitch = -0.2, Held = (ushort)(MatchButtons.Fire | MatchButtons.Ads),
+                    Hand = (byte)MatchKit.Side, Stance = (byte)MatchStance.Crouch,
+                };
+            }
+
+            // the line is cut, the phone away for `ms` (`meanwhile` in its middle), then the same client on a new socket
+            void Back(double ms, Action meanwhile = null)
+            {
+                int welcomes = room.Welcomes;
+                net.Last.Cut();
+                now = Run(room, c, now, now + ms * 0.5);
+                Assert.That(c.Socket.End, Is.EqualTo(MatchSocketEnd.Dropped));
+                meanwhile?.Invoke();
+                now = Run(room, c, now, now + ms * 0.5);
+                Assert.That(c.Socket.Connect(LoopbackRoom.Url, LoopbackRoom.Ticket, now), Is.EqualTo(MatchConnect.Ok));
+                now = Run(room, c, now, now + 500);
+                Assert.That(room.Welcomes, Is.EqualTo(welcomes + 1), "the slot taken back");
+                Assert.That(c.Clock.Running, Is.True);
+            }
+
+            void Kept(int resets, string when)
+            {
+                double yaw = when == "in the lobby" ? 0.7 : 2.0;
+                Assert.That(c.RoundResets, Is.EqualTo(resets), when + ": no new round, so nothing of the player's input is reset");
+                Assert.That(c.RoundResetPending, Is.False, when);
+                Assert.That(c.Input.Yaw, Is.EqualTo(yaw), when + ": the look stays where the player looks");
+                if (when == "in the lobby") return;
+                Assert.That(c.Input.Pitch, Is.EqualTo(-0.2), when);
+                Assert.That(c.Input.Held, Is.EqualTo((ushort)(MatchButtons.Fire | MatchButtons.Ads)), when);
+                Assert.That(c.Input.Stance, Is.EqualTo((byte)MatchStance.Crouch), when);
+                Assert.That(c.Input.Hand, Is.EqualTo((byte)MatchKit.Side), when);
+            }
         }
 
         // ------------------------------------------------------------------------------------- no allocation

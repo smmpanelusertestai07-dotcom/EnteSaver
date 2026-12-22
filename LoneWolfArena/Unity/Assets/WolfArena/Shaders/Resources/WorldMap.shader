@@ -106,6 +106,8 @@ Shader "WolfArena/World Map"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            // the lobby stage's light (WorldStage.hlsl), on while its look draws (StageLight)
+            #pragma multi_compile_fragment _ _WORLD_STAGE
             // [sp-lineup] the lobby's key light casts its shadow from MEDIUM up (lobby.gd _apply_quality; URP draws it
             // once the level's pipeline asset has additional-light shadows: the integrator's)
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -172,8 +174,9 @@ Shader "WolfArena/World Map"
                 }
                 // [sp-lineup] disable_fog (the lobby's additive glows and its skyline card): fogged as at the camera, not at all
                 float3 fogAt = _NoFog > 0.5h ? _WorldSpaceCameraPos : input.positionWS;
-                return half4(WorldOutputLit(color, sunLight, fogAt),
-                    _AlphaCurve == 1.0h ? albedo.a : 1.0h - pow(saturate(1.0h - albedo.a), _AlphaCurve));
+                // (in Godot's own buffer the alpha is Godot's)
+                return half4(WorldOutputLit(color, sunLight, fogAt), _AlphaCurve == 1.0h || _WorldGlow > 0.5 ? albedo.a
+                    : 1.0h - pow(saturate(1.0h - albedo.a), _AlphaCurve));
             }
             ENDHLSL
         }

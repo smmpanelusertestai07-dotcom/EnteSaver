@@ -1,9 +1,9 @@
 // sp-lineup lane (audit F17): the match's look per graphics level without an engine, from the Godot game's
 // scripts/arena.gd apply_graphics (the sun's shadow, the directional shadow atlas, the environment's glow, the 3D MSAA)
 // and scripts/map_builder.gd apply_quality (the directional lights' soft-shadow filter) with _build_environment's glow
-// values. The Unity arena already follows the level for the sun's shadow, the shadow map and MSAA (Arena.ApplyGraphics:
-// the level's URP asset); the soft-shadow filter and the glow are URP's pipeline assets and a post pass (the integrator's
-// ProjectSetup and URP side), which read their per-level choices here.
+// values. The Unity arena follows the level for the sun's shadow, the shadow map and MSAA (Arena.ApplyGraphics: the
+// level's URP asset); the soft-shadow filter is in URP's pipeline assets (Editor/ProjectSetup.cs), the glow a pass of its
+// own (Game/World/GlowPass.cs, GlowRules): both read their per-level choices here.
 using System;
 
 namespace WolfArena.Core.Rules
@@ -26,6 +26,9 @@ namespace WolfArena.Core.Rules
         public const float GLOW_STRENGTH = 1f;
         public const float GLOW_BLOOM = 0f;
         public const float GLOW_HDR_THRESHOLD = 1.05f;
+
+        /// <summary>map_builder.gd _build_environment: tonemap_white 6.0 (MapLook.TONEMAP_WHITE), which the glow needs.</summary>
+        public const float TONEMAP_WHITE = 6f;
 
         /// <summary>The graphics levels: LOW 0, MEDIUM 1, HIGH 2, EXTREME 3.</summary>
         public const int LEVELS = 4;

@@ -9,7 +9,9 @@
 // crouch show at once; lying, the step's lying body is the prediction's own, with FighterMotion's body rules off and
 // their state neutral, a replay YOUR STATE's alone; against the loopback room the client keeps the prediction on its
 // newest tick, and after a lost line and the way back on the same client (RECONNECT) predicts again from the new
-// socket's own ticks; nothing allocated.
+// socket's own ticks; of the snapshots one frame reads (a line that stood still) only the last is replayed, but for a
+// round's place; a shield wall stops the fighter where the room's own stops it, from the room's WALL to its WALL_GONE;
+// nothing allocated.
 // Where the prediction and the room's own code agree is MatchPredictionGoldenTests'.
 using System;
 using System.Globalization;
@@ -234,6 +236,108 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(own.TruthX, Is.EqualTo(-23.0));
             Assert.That(own.TruthZ, Is.EqualTo(0.0));
             Assert.That(own.X, Is.EqualTo(-23.0));
+        }
+
+        // is there anything at the height of a chest between 2 m before and 2 m behind (x, z), along z
+        static bool Stands(MotionWorld w, double x, double z) =>
+            w.RayHits(new GVec3((float)x, 1f, (float)z + 2f), new GVec3((float)x, 1f, (float)z - 2f), MotionWorld.RoomMask);
+
+        [Test]
+        public void AShieldWallStopsTheFighterWhereTheRoomsOwnStopsIt()
+        {
+            // the room's wall where it is, the phone's where the wire says (1/64 m)
+            const double X = 0.1234, Z = -2.3456, Yaw = 0.21;
+            MotionWorld w = Floor(), rooms = Floor();
+            ShieldWallBoxes.Add(rooms, new GVec3((float)X, 0f, (float)Z), new GVec3((float)-Math.Sin(Yaw), 0f, (float)-Math.Cos(Yaw)));
+            MatchOwnFighter own = Predicting(w, out MatchPrediction p);
+            void Up() => p.WallUp(9, MatchQuant.PosOf16(MatchQuant.Pos16(X)), 0, MatchQuant.PosOf16(MatchQuant.Pos16(Z)),
+                MatchQuant.YawOf16(MatchQuant.Yaw16(Yaw)));
+            Up();
+            FighterMotionState room = From(Me(0, 0));
+            for (uint seq = 6; seq < 10; seq++) StepOn(ref room, rooms, Tick(0, 0));
+            double now = 0, past = 0;
+            uint acked = 9;
+            void Run(uint from, uint to)
+            {
+                for (uint seq = from; seq < to; seq++)
+                {
+                    now += FrameMs;
+                    own.Sent(seq, Tick(0, Full), now);
+                    if (seq % 2 == 0) continue;
+                    // the room is 7 ticks behind the phone (a round trip of 100 ms and its queue)
+                    while (acked + 7 < seq) { acked++; StepOn(ref room, rooms, Tick(0, Full)); }
+                    own.OnSnapshot(MeOf(in room), acked, MatchPhase.Fight, now);
+                    past = room.Position.z - own.Z;
+                }
+            }
+            Run(10, 130);
+            TestContext.WriteLine("2 s of the stick against the wall: the room has the fighter at z " + F(room.Position.z)
+                + ", the phone shows it " + F(past * 100) + " cm past that");
+            Assert.That(room.Position.z, Is.GreaterThan(Z + 0.3), "the room's wall holds it");
+            Assert.That(past, Is.EqualTo(0).Within(0.02), "and the phone shows it there: not in the wall, nor behind it");
+
+            // the wall is gone in the room and here: the run goes on
+            p.WallGone(9);
+            Assert.That(Stands(w, X, Z), Is.False);
+            rooms = w;
+            Run(130, 250);
+            Assert.That(room.Position.z, Is.LessThan(Z - 2), "past where it stood");
+            Assert.That(past, Is.GreaterThan(0.3), "and the phone's own fighter ahead of the room's again");
+
+            // the same id again stands once; a new match has none
+            Up();
+            Up();
+            Assert.That(Stands(w, X, Z), Is.True);
+            p.WallGone(9);
+            Assert.That(Stands(w, X, Z), Is.False);
+            p.WallGone(9);
+            Up();
+            own.Reset();
+            Assert.That(Stands(w, X, Z), Is.False, "a new match");
+        }
+
+        [Test]
+        public void TheWallsTheRoomTellsStandInThePredictionsWorldTillTheyAreGone()
+        {
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true };
+            MotionWorld w = Floor();
+            var c = new MatchClient(net, new MatchPrediction(w)) { AllowLocalWs = true };
+            Assert.That(c.Begin(LoopbackRoom.Url, LoopbackRoom.Ticket, 0), Is.EqualTo(MatchConnect.Ok));
+            c.Ready(true);
+            double now = 0;
+            void Run(double ms)
+            {
+                for (double until = now + ms; now < until; now += FrameMs)
+                {
+                    room.Pump(now);
+                    c.Frame(now);
+                }
+            }
+            MatchEvent Wall(byte id, double x, double z) => new MatchEvent {
+                Kind = (byte)MatchEventKind.Wall, Id = id, X = MatchQuant.Pos16(x), Z = MatchQuant.Pos16(z), Hp = 600,
+            };
+            Run(1000);
+            Assert.That(c.View.HasRound && c.View.Phase != MatchPhase.Lobby, Is.True);
+            room.Events.Add(Wall(1, 10, 0));
+            room.Events.Add(Wall(2, -10, 5));
+            Run(100);
+            Assert.That(c.View.WallCount, Is.EqualTo(2));
+            Assert.That(Stands(w, 10, 0) && Stands(w, -10, 5), Is.True, "both walls");
+            room.Events.Add(new MatchEvent { Kind = (byte)MatchEventKind.WallGone, Id = 1 });
+            Run(100);
+            Assert.That(Stands(w, 10, 0), Is.False, "WALL_GONE");
+            Assert.That(Stands(w, -10, 5), Is.True, "the other one stands");
+            // the next round: the room takes every wall down and says nothing
+            room.StartRound();
+            Run(100);
+            Assert.That(c.View.WallCount, Is.EqualTo(0));
+            Assert.That(Stands(w, -10, 5), Is.False, "a new round");
+            room.Events.Add(Wall(3, 10, 0));
+            Run(100);
+            Assert.That(Stands(w, 10, 0), Is.True);
+            Assert.That(c.Begin(LoopbackRoom.Url, LoopbackRoom.Ticket, now), Is.EqualTo(MatchConnect.Ok));
+            Assert.That(Stands(w, 10, 0), Is.False, "a new match");
         }
 
         [Test]
@@ -525,6 +629,63 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(room.Early + room.Duplicates + room.Dropped, Is.EqualTo(0), "no tick early or twice on the way back");
             Assert.That(room.Kicks, Is.EqualTo(new[] { MatchKick.Replaced }), "the dead socket's only (it never reached the phone)");
             Assert.That(c.Socket.End, Is.EqualTo(MatchSocketEnd.None), "the new socket plays on");
+        }
+
+        [Test]
+        public void OfTheSnapshotsAFrameReadsOnlyTheLastIsReplayedAndTheOneThatMovedTheFighter()
+        {
+            // a line to the phone that stood still for a second gives 30 snapshots at once, every one of them with the
+            // ticks the phone sent meanwhile in flight behind it; the screen shows the last one's fighter
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true };
+            var p = new MatchPrediction(Floor());
+            var c = new MatchClient(net, p) { AllowLocalWs = true };
+            Assert.That(c.Begin(LoopbackRoom.Url, LoopbackRoom.Ticket, 0), Is.EqualTo(MatchConnect.Ok));
+            c.Ready(true);
+            double now = 0;
+            void Frames(int n)
+            {
+                for (; n > 0; n--, now += FrameMs)
+                {
+                    room.Pump(now);
+                    c.TakeRoundReset(out _);
+                    c.Input.MoveY = 1;
+                    c.Frame(now);
+                }
+            }
+            Frames(90);
+            Assert.That(c.Own.Predicted, Is.True, "predicted in the round");
+
+            net.Last.Stands = true;
+            Frames(60);
+            Assert.That(c.Own.Predicted, Is.True, "the fighter runs on meanwhile");
+            net.Last.Stands = false;
+            long read = c.MessagesRead, steps = p.Steps;
+            int replays = p.Replays;
+            uint ack = c.Own.AckSeq;
+            Frames(1);
+            TestContext.WriteLine("the line goes on: " + (c.MessagesRead - read) + " messages in one frame, " + (p.Replays - replays) + " replays, "
+                + (p.Steps - steps) + " ticks stepped");
+            Assert.That(c.MessagesRead - read, Is.GreaterThan(25), "a second's snapshots in one frame");
+            Assert.That(p.Replays - replays, Is.EqualTo(1), "one replay");
+            Assert.That(p.Steps - steps, Is.LessThan(20), "through the ticks in flight now");
+            Assert.That(c.Own.AckSeq, Is.GreaterThan(ack + 50), "from the last of them");
+            Assert.That(c.Own.Me.Tick, Is.EqualTo(c.View.Me.Tick));
+            Assert.That(p.Seq, Is.EqualTo(c.Packer.LastSeq), "on the newest tick");
+
+            // a round's place among them is no smoothing, whatever was read after it
+            net.Last.Stands = true;
+            Frames(20);
+            room.StartRound();
+            Frames(20);
+            net.Last.Stands = false;
+            int moved = c.Own.MovedByRoom, resets = c.RoundResets;
+            Frames(1);
+            Assert.That(c.Own.MovedByRoom, Is.EqualTo(moved + 1), "moved by the room");
+            Assert.That(c.RoundResets, Is.EqualTo(resets + 1), "and the round's input with it");
+            Assert.That(c.Own.Me.MovedByRoom, Is.False, "though the last one read says nothing of it");
+            Assert.That(c.Own.TruthX - room.SpawnX, Is.InRange(0, 3), "at the round's place and on from there");
+            Assert.That(room.Early + room.Duplicates + room.Dropped, Is.EqualTo(0));
         }
 
         static long Allocated(Action body, int times)

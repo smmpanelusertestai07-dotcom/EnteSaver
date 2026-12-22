@@ -142,6 +142,8 @@ namespace WolfArena.Game
                     part.gameObject.layer = Layers.World;
                 foreach (Collider c in m.GetComponentsInChildren<Collider>(true))
                     DestroyImmediate(c);
+                foreach (Renderer r in m.GetComponentsInChildren<Renderer>(true))
+                    CharacterModel.OwnMaterials(r);
                 return;
             }
             var ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);

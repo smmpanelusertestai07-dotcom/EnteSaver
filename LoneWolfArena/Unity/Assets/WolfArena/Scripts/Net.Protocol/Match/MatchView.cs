@@ -39,6 +39,10 @@
 // out, a kill for whoever the credit is when it is an enemy), and MyDamage sums your HITs on fighters: what this phone
 // was told, so a phone that was away has missed some; RESULT's are the room's own.
 //
+// A NUMBER THAT IS NONE. YOUR STATE's place and speed are the wire's only floating-point numbers. The room writes none that
+// is not finite (codec.js), and no fighter of its is further out than the others' places can say (512 m). A snapshot with
+// such a number is not taken at all: the aim and the view are worked out from it, and there it would stay.
+//
 // HOW IT IS USED (the session, STEP 3b), with the phone time MatchOthers is given (the time a message arrived, else the
 // frame's):
 //   OnMessage(msg, now)        every room message as it is decoded (PING and PONG are the clock's: false)
@@ -280,7 +284,7 @@ namespace WolfArena.Net.Protocol.Match
         }
 
         /// A message of the room's, as it arrived at nowMs. False for one the view does not take: a SNAPSHOT before any
-        /// WELCOME, a WELCOME no drawing can run on, and PING and PONG (the clock's).
+        /// WELCOME or with a number that is none, a WELCOME no drawing can run on, and PING and PONG (the clock's).
         public bool OnMessage(MatchRoomMessage m, double nowMs)
         {
             if (m == null) throw new ArgumentNullException(nameof(m));
@@ -340,10 +344,15 @@ namespace WolfArena.Net.Protocol.Match
 
         /// A SNAPSHOT 0x82: its others and frags to the drawing (MatchOthers), YOUR STATE kept when it is the newest,
         /// walls past their life dropped, and its events told now or queued for the drawing, in the room's order. False
-        /// before any WELCOME.
+        /// before any WELCOME, and for one with a number that is none (the file's head).
         public bool OnSnapshot(MatchSnapshot s, double nowMs)
         {
             if (s == null) throw new ArgumentNullException(nameof(s));
+            if (!IsPlace(in s.Me))
+            {
+                RefusedMessages++;
+                return false;
+            }
             Others.OnSnapshot(s, nowMs);
             if (!hasWelcome)
             {
@@ -371,6 +380,10 @@ namespace WolfArena.Net.Protocol.Match
             }
             return true;
         }
+
+        static bool IsPlace(in MatchMe m) => Near(m.X) && Near(m.Y) && Near(m.Z) && Near(m.Vx) && Near(m.Vy) && Near(m.Vz);
+
+        static bool Near(float v) => Math.Abs(v) <= 512f;       // (false for a NaN)
 
         // An event about you, or one your own movement needs now: told as it arrives (the file's head).
         bool AsArrives(in MatchEvent e)

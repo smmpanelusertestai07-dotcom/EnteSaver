@@ -9,6 +9,7 @@ using System;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
+using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Game.World;
@@ -125,6 +126,69 @@ namespace WolfArena.App.Tests
         {
             Build(0);
             AssertLevel(0, "built on LOW");
+        }
+
+        /// The key light's shadow is the hero's, on himself and on the podium. None lies on the floor in Godot: it looks a
+        /// lamp's shadow up from a surface's corners, each lifted off it by a share of its distance to the lamp, and the
+        /// floor is one plane of 240 m (its corners, 170 m away, are lifted 1.6 m on a computer and 3.3 m on a phone, over
+        /// all that casts one). So the podium, whose shadow could lie on the floor alone, has no pass for it.
+        [Test]
+        public void TheKeyLightsShadowIsTheHerosOnThePodium()
+        {
+            Build(1);
+            Transform root = stage.Root.transform;
+            Assert.That(root.Find("Hero").GetComponentInChildren<Renderer>().shadowCastingMode, Is.EqualTo(ShadowCastingMode.On), "the hero");
+            Assert.That(root.Find("HexPodium/Podium").GetComponent<Renderer>().sharedMaterial.GetFloat("_ReceiveShadows"), Is.EqualTo(1f),
+                "his shadow lies on the podium");
+            Assert.That(root.Find("Floor").GetComponent<Renderer>().sharedMaterial.GetFloat("_ReceiveShadows"), Is.EqualTo(0f),
+                "and not on the floor");
+            foreach (string flat in new[] { "Floor", "HexPodium/Podium", "HexPodium/PodiumPool", "Backdrop/Skyline", "Motes" })
+                Assert.That(root.Find(flat).GetComponent<Renderer>().shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), flat);
+        }
+
+        /// The podium's plate as Godot's own mesh has it (CylinderMesh 1.0 / 1.1 / 0.24 of 6 segments, printed by the
+        /// engine): its corners before and after the turn of PI / 6, its sides' normals, which look away from its middle at
+        /// every corner (the light runs softly round the edges), and the plate's picture, which is laid on it before the
+        /// turn (uv1_triplanar: x and z from above, uv1_scale 1.3) and so is turned with it.
+        [Test]
+        public void ThePodiumsPlateIsGodots()
+        {
+            Build(0);
+            Mesh m = stage.Root.transform.Find("HexPodium/Podium").GetComponent<MeshFilter>().sharedMesh;
+            float[,] corners =                  // own x, z | turned x, z
+            {
+                { 0f, 1f, 0.5f, 0.866025f }, { 0.866025f, 0.5f, 1f, 0f }, { 0.866025f, -0.5f, 0.5f, -0.866025f },
+                { 0f, -1f, -0.5f, -0.866025f }, { -0.866025f, -0.5f, -1f, 0f }, { -0.866025f, 0.5f, -0.5f, 0.866025f },
+            };
+            const float UP = 0.384623f, OUT = 0.923074f;
+            Vector3[] v = m.vertices, n = m.normals;
+            Vector2[] uv = m.uv;
+            for (int k = 0; k < 6; k++)
+            {
+                float x = corners[k, 2], z = corners[k, 3];
+                Vector3 at = GodotSpace.ToUnity(new GVec3(x, 0.12f, z)), away = GodotSpace.ToUnity(new GVec3(x * OUT, UP, z * OUT));
+                int tops = 0, sides = 0;
+                for (int i = 0; i < v.Length; i++)
+                {
+                    if (Vector3.Distance(v[i], at) > 1e-3f)
+                        continue;
+                    if (n[i].y > 0.99f)
+                    {
+                        tops++;
+                        // (a picture's row 0 is its top in Godot and its foot in Unity: v = 1 - Godot's)
+                        var laid = new Vector2(corners[k, 0] * 1.3f, 1f - corners[k, 1] * 1.3f);
+                        Assert.That(Mathf.Repeat(uv[i].x - laid.x + 0.5f, 1f), Is.EqualTo(0.5f).Within(1e-3f), "corner " + k + ": u");
+                        Assert.That(Mathf.Repeat(uv[i].y - laid.y + 0.5f, 1f), Is.EqualTo(0.5f).Within(1e-3f), "corner " + k + ": v");
+                    }
+                    else
+                    {
+                        sides++;
+                        Assert.That(Vector3.Distance(n[i], away), Is.LessThan(1e-3f), "corner " + k + ": its side's normal " + n[i]);
+                    }
+                }
+                Assert.That(tops, Is.EqualTo(1), "corner " + k + " of the top");
+                Assert.That(sides, Is.GreaterThan(0), "corner " + k + " of the sides");
+            }
         }
 
         static float NoFog(Renderer r) => r.sharedMaterial.GetFloat("_NoFog");

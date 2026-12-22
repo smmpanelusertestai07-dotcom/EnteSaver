@@ -489,8 +489,8 @@ namespace WolfArena.Game.Tests
             Assert.That(ShaderUtil.ShaderHasError(ghost), Is.False, Messages(ShaderUtil.GetShaderMessages(ghost)));
             Assert.That(ice.renderQueue, Is.EqualTo((int)RenderQueue.Transparent), "drawn after the map, blended");
             Assert.That(ghost.renderQueue, Is.EqualTo((int)RenderQueue.Transparent));
-            // the ice: the greybox (no fill; the sun's shadows or not) and each graphics level on a map (LOW: no
-            // shadows; MEDIUM: one cascade; HIGH: soft; EXTREME: two cascades), the fill as an additional light
+            // the ice: the greybox (no fill; the sun's shadows or not) and what a graphics level can ask for on a map (LOW: no
+            // shadows; from MEDIUM up soft ones in two cascades; the rest for a level that changes), the fill as an additional light
             int compiled = Compile(ice, new[]
                 {
                     new string[0], new[] { "_MAIN_LIGHT_SHADOWS" }, new[] { "_MAIN_LIGHT_SHADOWS_CASCADE" },

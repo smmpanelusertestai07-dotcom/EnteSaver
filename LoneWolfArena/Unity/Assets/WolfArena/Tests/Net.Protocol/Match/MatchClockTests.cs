@@ -6,7 +6,8 @@
 // tick is the first after a snapshot; the queue's band (moved up for a longer INPUT), 61.2 ticks a second at 2 %
 // faster, its trim inside the band learned as the room's pace; the late jump only when the room has stepped every seq
 // sent; the late hold after 8 late bits with no queue between them, never past the line at its very best nor while the
-// line holds; the early rebase, on when the snapshot's clock reaches what the room holds, moved on by a newer snapshot
+// line holds; the PONGs that then say whether the line stays slower, and when it is itself again (A LINE THAT STAYS
+// SLOWER); the early rebase, on when the snapshot's clock reaches what the room holds, moved on by a newer snapshot
 // of the same frame; snapshots from before a run; the way up holding as the snapshots show none of the run's ticks; a
 // stall sends no catch-up; a reconnect starts again from its own round trip; PING 4 times in the first second, then
 // every 2 s; the phone's frames (THE FRAME'S SWING): a slow phone's frames are no stall and its first PONG starts the
@@ -503,6 +504,39 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(c.TookSeq, Is.EqualTo(-1), "a new match");
         }
 
+        // A room that restarted goes on from its save, up to 5 s before: it steps seqs again that the room before had stepped.
+        // What was taken then says nothing of the ticks the new socket sends for them.
+        [Test]
+        public void WhatTheRoomTookOnTheSocketBeforeIsNotTakenOnTheNextOne()
+        {
+            MatchClock c = Started();
+            long first = FirstTicks(c, 1096, out double at);
+            Frames(c, at, at + 3000);
+            at += 3000;
+            c.NoteSent((uint)(c.NextSeq - 1));
+            void Snap(long ack, byte queue) => c.OnSnapshot((uint)(ack + c.D), (uint)ack, queue, at);
+            Snap(first + 170, 2);
+            Assert.That(c.TookSeq, Is.EqualTo(first + 170));
+
+            long save = first + 20, d = c.D;
+            c.OnClosed(at);
+            Assert.That(c.OnWelcome(Welcome((uint)(save + d - 1), (uint)save), at), Is.True, "the room restarted: 150 ticks back");
+            Assert.That(c.D, Is.EqualTo(d));
+            Assert.That(c.NextSeq, Is.EqualTo(save));
+            Assert.That(c.TookSeq, Is.EqualTo(-1), "it has none of this socket's ticks yet");
+            uint ping = Ping(c, at);
+            Frames(c, at, at + 80);
+            at += 80;
+            Assert.That(c.OnPong(ping, (uint)(save + d + 2), at), Is.True);
+            long again = FirstTicks(c, at, out at);
+            Assert.That(again, Is.InRange(save, save + 20), "the seqs the room steps again");
+            Frames(c, at, at + 100);
+            at += 100;
+            c.NoteSent((uint)(c.NextSeq - 1));
+            Snap(again + 1, 2);
+            Assert.That(c.TookSeq, Is.EqualTo(again + 1), "and what it surely has is this socket's");
+        }
+
         [Test]
         public void TheLateJumpComesOnlyWhenTheRoomSteppedEverySeqSent()
         {
@@ -616,6 +650,77 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(c.Holding, Is.True);
             Assert.That(c.LateHoldJumps, Is.EqualTo(0));
             Assert.That(c.NextSeq, Is.EqualTo(65));
+        }
+
+        // A run whose ticks have come late in `n` snapshots (every 30 ms from `at`, the room 7 ticks behind the newest seq
+        // sent), each with its frame; the time after the last.
+        static double Late(MatchClock c, double at, int n)
+        {
+            for (int i = 0; i < n; i++, at += 30)
+            {
+                c.Advance(at);
+                c.NoteSent((uint)(c.NextSeq - 1));
+                long ack = Math.Max(c.RunStart, c.NextSeq - 8);
+                c.OnSnapshot((uint)(ack + c.D), (uint)ack, QueueFlags.Late, at);
+            }
+            return at;
+        }
+
+        [Test]
+        public void WhileTheTicksComeLateThePongsSayWhetherTheLineStaysSlower()
+        {
+            MatchClock c = Started(80, 104);                   // the round trip: 80 ms; D = 100
+            double at = 1080;
+            for (int i = 0; i < 4; i++)                         // the PINGs of the first seconds, answered in 80 ms
+            {
+                at = NextPing(c, at, out uint p);
+                Frames(c, at, at + 80);
+                at += 80;
+                c.OnPong(p, (uint)(at * 0.06 + 40), at);
+            }
+            double lastPing = at - 80;
+            Assert.That(c.RttMs, Is.EqualTo(80).Within(Eps));
+            Assert.That(c.TryPing(at + 100, out _), Is.False, "the next PING is 2 s after the last");
+
+            // seven snapshots with the late bit say nothing yet; the eighth: PING at once
+            at = Late(c, at + 100, 7);
+            Assert.That(c.TryPing(at - 30, out _), Is.False);
+            at = Late(c, at, 1);
+            Assert.That(at - lastPing, Is.LessThan(1000));
+            double first = at - 30;
+            uint t = Ping(c, first);
+
+            // each PONG says 280 ms, 200 over the line's best; the next PING goes half a second after the one before
+            double sent = first;
+            for (int i = 0; i < 3; i++)
+            {
+                at = Late(c, sent + 30, 8);
+                Assert.That(c.OnPong(t, (uint)(at * 0.06 + 40), sent + 280), Is.True);
+                Assert.That(c.SlowerLines, Is.EqualTo(0), "1.5 s of them are needed");
+                Assert.That(c.RttMs, Is.EqualTo(80).Within(Eps), "they say only that");
+                Assert.That(c.TryPing(sent + 499, out _), Is.False);
+                at = Late(c, sent + 290, 7);
+                sent += 500;
+                t = Ping(c, sent);
+            }
+            long before = c.NextSeq;
+            double most = c.LowestLineMost(sent);
+            at = Late(c, sent + 30, 8);
+            Assert.That(c.OnPong(t, (uint)(at * 0.06 + 40), sent + 280), Is.True);
+            Assert.That(c.SlowerLines, Is.EqualTo(1), "the line stays slower");
+            Assert.That(c.RttMs, Is.EqualTo(280).Within(Eps), "and this is its round trip");
+            Assert.That(c.RttBestMs, Is.EqualTo(280).Within(Eps));
+            Assert.That(c.RttLowestMs, Is.EqualTo(80).Within(Eps), "what it was at its very best stays known");
+            Assert.That(c.LowestLineMost(sent) - most, Is.EqualTo(12).Within(1), "the clock may go 200 ms further");
+            Assert.That(c.NextSeq, Is.GreaterThan(before), "and does at once");
+
+            // a PONG that is fast again: the line is itself again, and the slower one's round trips are forgotten
+            at = NextPing(c, sent + 280, out t);
+            Assert.That(at - sent, Is.GreaterThan(1900), "every 2 s again");
+            Frames(c, at, at + 90);
+            Assert.That(c.OnPong(t, (uint)((at + 90) * 0.06 + 40), at + 90), Is.True);
+            Assert.That(c.RttMs, Is.EqualTo(90).Within(Eps));
+            Assert.That(c.RttBestMs, Is.EqualTo(90).Within(Eps));
         }
 
         [Test]

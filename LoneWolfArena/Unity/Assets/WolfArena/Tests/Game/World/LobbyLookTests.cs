@@ -15,6 +15,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using WolfArena.Core.Rules;
 using WolfArena.Game.World;
+using Object = UnityEngine.Object;
 using ShaderType = UnityEditor.Rendering.ShaderType;
 
 namespace WolfArena.Game.Tests.World
@@ -61,6 +62,12 @@ namespace WolfArena.Game.Tests.World
             foreach (int id in new[] { MapLook.AmbientBelowId, MapLook.AmbientBelow2Id, MapLook.AmbientAboveId, MapLook.AmbientAbove2Id })
                 Assert.That(Global(id), Is.EqualTo(Vector4.zero), what + ": the same ambient from every side (COLOR)");
             Assert.That(Shader.GetGlobalFloat(MapLook.FillSpecularId), Is.EqualTo(0.5f), what + ": light_specular's default");
+            Assert.That(Global(StageLight.ShapeId), Is.EqualTo(new Vector4(0.8f, 0.6f, 0.625f, 1f)), what + ": the lamps' own numbers");
+            var sky = Shader.GetGlobalTexture(StageLight.SkyId) as Cubemap;
+            Assert.That(sky, Is.Not.Null, what + ": the sky its surfaces reflect");
+            Assert.That((sky.width, sky.mipmapCount), Is.EqualTo((StageLight.SKY_SIZE, StageLight.SKY_SIZES)));
+            StageLight.Follow();
+            Assert.That(Shader.IsKeywordEnabled(StageLight.KEYWORD), Is.True, what + ": the stage's own light");
             bool own = level >= 1;
             Assert.That(Global(MapLook.PassesId), Is.EqualTo(new Vector4(own ? 1f : 0f, own ? 0f : 1f, 0f, 0f)),
                 what + (own ? ": the key light's pass of its own, no clip" : ": one pass, the 8-bit buffer clips"));
@@ -79,6 +86,8 @@ namespace WolfArena.Game.Tests.World
             Assert.That(Global(MapLook.AdjustId), Is.EqualTo(new Vector4(1.06f, 1.18f, 0f, 0f)), what + ": its adjustment");
             Assert.That((Vector3)Global(MapLook.AmbientBelowId), Is.EqualTo(MapLook.AMBIENT_BELOW_1), what + ": the sky's ambient");
             Assert.That(Shader.GetGlobalFloat(MapLook.FillSpecularId), Is.EqualTo(0.2f), what + ": its fill's specular");
+            StageLight.Follow();
+            Assert.That(Shader.IsKeywordEnabled(StageLight.KEYWORD), Is.False, what + ": a match has none of the stage's light");
             bool own = level >= 1;
             Assert.That(Global(MapLook.PassesId), Is.EqualTo(new Vector4(own ? 1f : 0f, own ? 0f : 1f, 0f, 0f)), what + ": its passes");
             Assert.That(Global(LobbyLook.OwnLightId), Is.EqualTo(Vector4.zero), what + ": only the sun has a pass of its own");
@@ -160,6 +169,40 @@ namespace WolfArena.Game.Tests.World
             Assert.That(Shader.GetGlobalFloat(MapLook.LookOnId), Is.EqualTo(0f), "both gone: no look");
         }
 
+        /// The boot's warm-up draws the match's map and fighters, and the lobby opens while it still does: its draws keep the
+        /// match's variants of the world shaders (a program made for the lobby's is of no use in a match).
+        [Test]
+        public void TheBootsWarmUp_KeepsTheMatchsLight_OnceTheLobbyIsOpen()
+        {
+            var screen = new GameObject("LobbyLookTests screen");
+            var warmup = new GameObject("LobbyLookTests warm-up");
+            var picture = new RenderTexture(16, 16, 16);
+            try
+            {
+                var lobbyCamera = screen.AddComponent<Camera>();
+                warmup.AddComponent<ShaderWarmup>();    // (nothing of it runs outside Play mode)
+                var inside = new GameObject("camera");
+                inside.transform.SetParent(warmup.transform);
+                var warm = inside.AddComponent<Camera>();
+                warm.targetTexture = picture;
+                MapLook.Apply();                        // the warm-up's map
+                StageLight.Follow(warm);
+                Assert.That(Shader.IsKeywordEnabled(StageLight.KEYWORD), Is.False, "on the boot screen");
+                LobbyLook.Apply(2, KEY, AMBIENT);       // the lobby's stage over it
+                StageLight.Follow(lobbyCamera);
+                Assert.That(Shader.IsKeywordEnabled(StageLight.KEYWORD), Is.True, "the lobby's own camera");
+                StageLight.Follow(warm);
+                Assert.That(Shader.IsKeywordEnabled(StageLight.KEYWORD), Is.False, "the warm-up's, over the lobby");
+                warm.targetTexture = null;
+            }
+            finally
+            {
+                Object.DestroyImmediate(screen);
+                Object.DestroyImmediate(warmup);
+                Object.DestroyImmediate(picture);
+            }
+        }
+
         /// The C# twin of WorldLook.hlsl with the lobby's values (the shaders do the same per fragment), against Godot's
         /// formulas worked out apart from the port in double precision.
         [Test]
@@ -208,6 +251,8 @@ namespace WolfArena.Game.Tests.World
                 new[] { "_ADDITIONAL_LIGHTS" },
                 new[] { "_ADDITIONAL_LIGHTS", "_ADDITIONAL_LIGHT_SHADOWS", "_SHADOWS_SOFT" },
                 new[] { "_MAIN_LIGHT_SHADOWS", "_SHADOWS_SOFT_LOW", "_ADDITIONAL_LIGHTS", "_ADDITIONAL_LIGHT_SHADOWS" },
+                new[] { StageLight.KEYWORD, "_ADDITIONAL_LIGHTS" },
+                new[] { StageLight.KEYWORD, "_ADDITIONAL_LIGHTS", "_ADDITIONAL_LIGHT_SHADOWS", "_SHADOWS_SOFT" },
             };
             var problems = new List<string>();
             int compiled = 0;

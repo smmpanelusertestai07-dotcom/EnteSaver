@@ -24,8 +24,8 @@ namespace WolfArena.App
     /// LobbyStage.Lineup.cs, the wardrobe's camera and the aura LobbyStage.Wardrobe.cs. [sp-lineup] The environment's
     /// fog (exponential, not on the sky nor on what has disable_fog), tone map and adjustments and the key light's pass
     /// of its own: LobbyLook (the world shaders draw them, as a map's look), on while the stage is built; the key light's
-    /// shadow follows the graphics level (SetQuality). Not here: the glow (a post pass: LobbyLookRules.Glow says what each
-    /// level wants). The stage's MSAA steps are LobbyEntry's (ApplyQuality).
+    /// shadow follows the graphics level (SetQuality). The glow from MEDIUM up is Game/World/GlowPass.cs (by the look's
+    /// level). The stage's MSAA steps are LobbyEntry's (ApplyQuality).
     /// </summary>
     public sealed partial class LobbyStage
     {
@@ -44,6 +44,7 @@ namespace WolfArena.App
         public static readonly Color PLATE = new Color(0.42f, 0.42f, 0.44f);
         public static readonly Color SUN_COLOR = new Color(1f, 0.62f, 0.38f);
         public const float SUN_ENERGY = 1.1f;
+        public const float SUN_ANGLE_MAX = 30f, SUN_CURVE = 0.1f;     // its glow in the sky (sun_angle_max, sun_curve)
         /// <summary>sun.look_at(Vector3(-0.85, -0.17, 1.0)): "low sun behind the yard, to the right: backlight".</summary>
         public static readonly Vector3 SUN_TOWARD_GODOT = new Vector3(-0.85f, -0.17f, 1f);
         // the sky: "a warm purple dusk over an orange-pink horizon"
@@ -106,7 +107,7 @@ namespace WolfArena.App
         // face_light())
         public static readonly Vector3 KEY_POS = new Vector3(3.1f, 4f, 2.7f);
         public static readonly Vector3 KEY_AT = new Vector3(0f, 1f, 0f);
-        public const float KEY_ENERGY = 2.5f, KEY_RANGE = 12f, KEY_ANGLE = 28f, KEY_ATTENUATION = 0.8f;
+        public const float KEY_ENERGY = 2.5f, KEY_RANGE = 12f, KEY_ANGLE = 28f;     // (its attenuation: StageLight)
         public static readonly Color KEY_COLOR = new Color(1f, 0.9f, 0.8f);
         public static readonly Vector3 RIM_POS = new Vector3(-2.6f, 3f, -2.6f);
         public static readonly Vector3 RIM_AT = new Vector3(0f, 1.25f, 0f);
@@ -183,7 +184,7 @@ namespace WolfArena.App
         /// ("CPU-simulated: LOW and VISUAL EFFECTS off drop them"); the line-up's members' glow and lights (SetLineupQuality:
         /// "set_glow(g >= 1)" on every member too, _sync_member_lights). [sp-lineup] And the look's (LobbyLook.SetLevel:
         /// the 8-bit buffer on LOW, the key light's pass of its own from MEDIUM up) and the key light's shadow
-        /// (key_light.shadow_enabled = g >= 1, soft: drawn once the level's URP asset has additional-light shadows).</summary>
+        /// (key_light.shadow_enabled = g >= 1, soft: ProjectSetup's URP assets draw it from MEDIUM up).</summary>
         public void SetQuality(int graphics, bool effects)
         {
             Hero?.SetGlow(graphics >= 1);
@@ -204,12 +205,7 @@ namespace WolfArena.App
         /// world shaders take it from LobbyLook; Unity's ambient probe holds it too, for any other shader).</summary>
         void BuildSky(Camera camera)
         {
-            Sky = new Material(MapMaterials.LoadShader(MapMaterials.SkyShader)) { name = "LobbySky" };
-            Sky.SetVector("_SkyTop", Vec(SKY_TOP));
-            Sky.SetVector("_SkyHorizon", Vec(SKY_HORIZON));
-            Sky.SetVector("_GroundHorizon", Vec(GROUND_HORIZON));
-            Sky.SetVector("_GroundBottom", Vec(GROUND_BOTTOM));
-            Sky.SetVector("_Curves", new Vector4(0.6f / SKY_CURVE, 0.6f / GROUND_CURVE, 1f, 0f));
+            Sky = SkyMaterial();
             made.Add(Sky);
             RenderSettings.skybox = Sky;        // (the Lobby scene's own settings: they go with it)
             RenderSettings.fog = false;
@@ -249,6 +245,30 @@ namespace WolfArena.App
                 Uv1Scale = new Vector3(uv, uv, 1f),
             };
             var m = MapMaterials.Standard(d, texture, normal);
+            made.Add(m);
+            return m;
+        }
+
+        /// <summary>A GLB's own material as Godot imports it (a StandardMaterial3D of its colour, metallic and roughness, seen
+        /// from both sides), drawn by the world shader like the rest of the stage, one for all the stacks: the material glTFast
+        /// makes has a shader of its own, which knows neither the stage's fog and tone map nor the glow's buffer (GlowPass).
+        /// </summary>
+        Material Own(Material glb)
+        {
+            if (glb == null)
+                return null;
+            string name = "Own_" + glb.name;
+            foreach (var o in made)
+                if (o is Material known && known.name == name)
+                    return known;
+            Vector4 c = glb.HasProperty("baseColorFactor") ? glb.GetVector("baseColorFactor") : Vector4.one;     // (sRGB)
+            var d = new MapMaterialDef
+            {
+                Key = name, Albedo = new Color(c.x, c.y, c.z, 1f), CullMode = 2,
+                Metallic = glb.HasProperty("metallicFactor") ? glb.GetFloat("metallicFactor") : 0f,
+                Roughness = glb.HasProperty("roughnessFactor") ? glb.GetFloat("roughnessFactor") : 1f,
+            };
+            var m = MapMaterials.Standard(d, null, null);
             made.Add(m);
             return m;
         }
@@ -313,12 +333,32 @@ namespace WolfArena.App
         }
 
         /// <summary>"Ground: polished concrete": a 240 m plane, floor_concrete.png 42 times across with its normal map at
-        /// 0.35 ("polished concrete, not rippled sand").</summary>
+        /// 0.35 ("polished concrete, not rippled sand"). The key light's shadow never lies on it: Godot looks a lamp's
+        /// shadow up from a surface's corners, lifted off it by a share of their distance to the lamp, and this plane's
+        /// corners are 170 m away (1.6 m up on a computer, 3.3 m on a phone, over all that casts one).</summary>
         void BuildFloor()
         {
             var floor = Std("LobbyFloor", FLOOR, 0.62f, 0.15f, Tex("floor_concrete"), Tex("floor_concrete_n"), 0.35f, FLOOR_UV);
+            floor.SetFloat("_ReceiveShadows", 0f);
             Part("Floor", Root.transform, Quad("FloorMesh", new Vector2(FLOOR_SIZE, FLOOR_SIZE), true), floor,
                 Vector3.zero, Vector3.one);
+        }
+
+        /// <summary>The ProceduralSkyMaterial with the stage's sun in it, for WorldSky.shader and for the reflection the
+        /// stage's surfaces have of it (Editor/Import/StageSkyBake.cs, to be run again when a value here changes: its test
+        /// says so).</summary>
+        public static Material SkyMaterial()
+        {
+            var sky = new Material(MapMaterials.LoadShader(MapMaterials.SkyShader)) { name = "LobbySky" };
+            sky.SetVector("_SkyTop", Vec(SKY_TOP));
+            sky.SetVector("_SkyHorizon", Vec(SKY_HORIZON));
+            sky.SetVector("_GroundHorizon", Vec(GROUND_HORIZON));
+            sky.SetVector("_GroundBottom", Vec(GROUND_BOTTOM));
+            sky.SetVector("_Curves", new Vector4(0.6f / SKY_CURVE, 0.6f / GROUND_CURVE, 1f, 0f));
+            sky.SetVector("_SunColor", new Vector4(SUN_COLOR.r * SUN_ENERGY, SUN_COLOR.g * SUN_ENERGY, SUN_COLOR.b * SUN_ENERGY, 1f));
+            sky.SetVector("_SunToward", -GodotVec.ToUnity(SUN_TOWARD_GODOT).normalized);
+            sky.SetVector("_SunShape", new Vector4(Mathf.Cos(SUN_ANGLE_MAX * Mathf.Deg2Rad), 1.6f / Mathf.Pow(SUN_CURVE, 1.4f), 0f, 0f));
+            return sky;
         }
 
         void BuildSun()
@@ -336,7 +376,7 @@ namespace WolfArena.App
 
         /// <summary>_build_podium: the hex (HexPodium, PODIUM_BACK behind the hero): its plate (a six-sided
         /// CylinderMesh, top radius 1.0, bottom 1.1, PODIUM_TOP high, turned PI / 6) of diamond plate (metallic 0.75,
-        /// roughness 0.38, the plate's texture and normal map PLATE_UV times a metre on every face), the glowing edge
+        /// roughness 0.38, the plate's texture and normal map PLATE_UV times a metre: HexMesh), the glowing edge
         /// just under its top (radius 1.035, 0.04 high, unshaded PODIUM_EDGE) and the light pool on the floor round it
         /// (PodiumPool: a 5.5 m plane of glow.png in PODIUM_POOL, added to the floor).</summary>
         void BuildPodium()
@@ -347,6 +387,7 @@ namespace WolfArena.App
             var plate = HexMesh("PodiumMesh", 1f, 1.1f, PODIUM_TOP, true);
             var metal = Std("PodiumPlate", PLATE, 0.38f, 0.75f, Tex("diamond_plate"), Tex("diamond_plate_n"));
             plateMat = metal;               // (_plate_mat: "Its metal also tops the line-up's round platforms")
+            // (it casts no shadow, though Godot's does: the key light's could lie on the floor alone, where none is seen)
             Part("Podium", hex.transform, plate, metal, new Vector3(0f, PODIUM_TOP * 0.5f, 0f), Vector3.one);
             var edge = HexMesh("PodiumEdgeMesh", 1.035f, 1.035f, 0.04f, false);
             Part("PodiumEdge", hex.transform, edge, Unshaded("PodiumEdge", PODIUM_EDGE), new Vector3(0f, PODIUM_TOP - 0.03f, 0f),
@@ -358,9 +399,10 @@ namespace WolfArena.App
         }
 
         /// <summary>A six-sided CylinderMesh turned PI / 6 (a flat side to the camera): `top` and `bottom` radii,
-        /// `height` tall about its middle, flat-shaded; `caps`: its top (the bottom is never seen). Its UVs lay the
-        /// texture on each face at PLATE_UV a metre (the top from above, each side square on), as the plate's triplanar
-        /// UVs do on flat faces.</summary>
+        /// `height` tall about its middle; `caps`: its top (the bottom is never seen). Its sides' normals look away from
+        /// its middle at each corner, as Godot's do (the light runs softly round the edges). Its UVs lay the texture on it
+        /// at PLATE_UV a metre as the plate's triplanar UVs do, along the axes the mesh has before its turn: the top from
+        /// above, each side from the axis that faces it most (Godot blends the others in by the normal).</summary>
         Mesh HexMesh(string name, float top, float bottom, float height, bool caps)
         {
             var v = new List<Vector3>();
@@ -373,6 +415,10 @@ namespace WolfArena.App
                 float a = (30f + 60f * i) * Mathf.Deg2Rad;
                 return new Vector3(Mathf.Sin(a) * r, y, Mathf.Cos(a) * r);
             }
+            Vector3 Away(int i) => (Corner(i, height, 0f) + new Vector3(0f, bottom - top, 0f)).normalized;
+            // a point of the turned mesh along the axes it had before the turn (x, z)
+            float cos = Mathf.Cos(Mathf.PI / 6f), sin = Mathf.Sin(Mathf.PI / 6f);
+            Vector2 Own(Vector3 p) => new Vector2(p.x * cos + p.z * sin, p.z * cos - p.x * sin);
             for (int i = 0; i < 6; i++)
             {
                 var a0 = Corner(i, bottom, -h);
@@ -383,14 +429,15 @@ namespace WolfArena.App
                 var normal = Vector3.Cross(a1 - a0, b0 - a0).normalized;
                 if (Vector3.Dot(normal, new Vector3(mid.x, 0f, mid.z)) < 0f)
                     normal = -normal;           // (outwards)
-                var along = (a1 - a0).normalized;
+                Vector2 faces = Own(mid);
+                bool fromX = Mathf.Abs(faces.x) > Mathf.Abs(faces.y);
                 int k = v.Count;
                 v.Add(a0); v.Add(a1); v.Add(b1); v.Add(b0);
+                n.Add(Away(i)); n.Add(Away(i + 1)); n.Add(Away(i + 1)); n.Add(Away(i));
                 for (int j = 0; j < 4; j++)
                 {
-                    n.Add(normal);
-                    var p = v[k + j];
-                    uv.Add(new Vector2(Vector3.Dot(p - mid, along), p.y) * PLATE_UV);
+                    Vector2 own = Own(v[k + j]);
+                    uv.Add(new Vector2(fromX ? own.y : own.x, v[k + j].y) * PLATE_UV);
                 }
                 AddQuad(t, v, k, normal);
             }
@@ -405,7 +452,7 @@ namespace WolfArena.App
                     var p = Corner(i, top, h);
                     v.Add(p);
                     n.Add(Vector3.up);
-                    uv.Add(new Vector2(p.x, p.z) * PLATE_UV);
+                    uv.Add(Own(p) * PLATE_UV);
                 }
                 for (int i = 0; i < 6; i++)
                 {
@@ -449,7 +496,7 @@ namespace WolfArena.App
         /// <summary>_build_backdrop: the stacks (STACKS: the prop GLBs; each surface whose GLB material has "paint" in its
         /// name repainted: the stack's colour on container_paint.png, roughness 0.78, metallic 0.2, corrugated_n.png at
         /// 0.55, "rougher, softer ribs than in the match: far away, sharp rib highlights turn into sparkling lines"; the
-        /// other surfaces keep the GLB's own materials), our emblem on the long one (YardEmblem), the skyline card (or its
+        /// other surfaces keep the GLB's own materials: Own), our emblem on the long one (YardEmblem), the skyline card (or its
         /// plain blocks) and the two floodlight masts with their lamp heads.</summary>
         void BuildBackdrop()
         {
@@ -483,7 +530,7 @@ namespace WolfArena.App
                     if (GStr.ToLower(prop.names[k]).IndexOf("paint", StringComparison.Ordinal) >= 0)
                         mats[k] = painted ??= Std("StackPaint_" + i, s.color, 0.78f, 0.2f, paint, ribs, 0.55f);
                     else
-                        mats[k] = prop.own[k];
+                        mats[k] = Own(prop.own[k]);
                 }
                 var go = Part(s.file, node.transform, prop.mesh, mats[0], Vector3.zero, Vector3.one);
                 go.GetComponent<MeshRenderer>().sharedMaterials = mats;
@@ -680,13 +727,13 @@ namespace WolfArena.App
 
         /// <summary>The hero's lights (_build_stage and face_light()): KeyLight, RimLight, RimLight2 (RIM2_COLOR: no aura
         /// here), FillLight, FaceLight. Godot's spot_angle is half of URP's cone; the key's shadow follows the graphics
-        /// level (SetQuality); not drawn: the face light's light_specular 0.3 (every light here gets Godot's default 0.5:
-        /// LobbyLook).</summary>
+        /// level (SetQuality). Their intensity is Godot's light_energy: the stage's shaders work out how each fades, its cone
+        /// and its highlight as Godot does (WorldStage.hlsl, with StageLight's numbers).</summary>
         void BuildLights()
         {
             Lights = new[]
             {
-                Spot("KeyLight", KEY_POS, KEY_AT, KEY_ENERGY, KEY_RANGE, KEY_ANGLE, KEY_COLOR, KEY_ATTENUATION),
+                Spot("KeyLight", KEY_POS, KEY_AT, KEY_ENERGY, KEY_RANGE, KEY_ANGLE, KEY_COLOR),
                 Spot("RimLight", RIM_POS, RIM_AT, RIM_ENERGY, RIM_RANGE, RIM_ANGLE, RIM_COLOR),
                 Spot("RimLight2", RIM2_POS, RIM2_AT, RIM2_ENERGY, RIM2_RANGE, RIM2_ANGLE, RIM2_COLOR),
                 Omni("FillLight", FILL_POS, FILL_ENERGY, FILL_RANGE, FILL_COLOR),
@@ -695,14 +742,7 @@ namespace WolfArena.App
             };
         }
 
-        /// <summary>A Godot omni or spot light's energy as URP's intensity. Godot's light falls off as
-        /// distance^-attenuation (get_omni_spot_attenuation; spot_attenuation and omni_attenuation are 1 by default), URP's
-        /// as distance^-2, both times the same window at their range: the two agree at `distance` (the light's aim on the
-        /// hero) when URP's intensity is energy x distance^(2 - attenuation).</summary>
-        public static float UrpIntensity(float energy, float attenuation, float distance) =>
-            energy * Mathf.Pow(distance, 2f - attenuation);
-
-        Light NewLight(string name, Vector3 godotPos, LightType type, Color color, float range)
+        Light NewLight(string name, Vector3 godotPos, LightType type, Color color, float energy, float range)
         {
             var go = new GameObject(name);
             go.transform.SetParent(Root.transform, false);
@@ -710,32 +750,27 @@ namespace WolfArena.App
             var l = go.AddComponent<Light>();
             l.type = type;
             l.color = color;
+            l.intensity = energy;
             l.range = range;
             l.shadows = LightShadows.None;
             return l;
         }
 
         /// <summary>A SpotLight3D at `godotPos` that look_at(`godotAt`): spot_angle `angle` (half the cone), spot_range
-        /// `range`, spot_attenuation `attenuation`.</summary>
-        Light Spot(string name, Vector3 godotPos, Vector3 godotAt, float energy, float range, float angle, Color color,
-            float attenuation = 1f)
+        /// `range`.</summary>
+        Light Spot(string name, Vector3 godotPos, Vector3 godotAt, float energy, float range, float angle, Color color)
         {
-            var l = NewLight(name, godotPos, LightType.Spot, color, range);
+            var l = NewLight(name, godotPos, LightType.Spot, color, energy, range);
             Vector3 from = GodotVec.ToUnity(godotPos), to = GodotVec.ToUnity(godotAt);
             l.transform.localRotation = Quaternion.LookRotation(to - from);
             l.spotAngle = angle * 2f;
             l.innerSpotAngle = 0f;
-            l.intensity = UrpIntensity(energy, attenuation, Vector3.Distance(from, to));
             return l;
         }
 
-        /// <summary>An OmniLight3D at `godotPos` (omni_range `range`), matched at the hero's middle (CAM_LOOK_Y high).</summary>
-        Light Omni(string name, Vector3 godotPos, float energy, float range, Color color)
-        {
-            var l = NewLight(name, godotPos, LightType.Point, color, range);
-            l.intensity = UrpIntensity(energy, 1f, Vector3.Distance(godotPos, new Vector3(0f, CAM_LOOK_Y, 0f)));
-            return l;
-        }
+        /// <summary>An OmniLight3D at `godotPos` (omni_range `range`).</summary>
+        Light Omni(string name, Vector3 godotPos, float energy, float range, Color color) =>
+            NewLight(name, godotPos, LightType.Point, color, energy, range);
 
         /// <summary>The hero turned to `godotYaw` (radians, Godot's: rotation.y; kept in HeroYaw).</summary>
         public void TurnHero(float godotYaw)

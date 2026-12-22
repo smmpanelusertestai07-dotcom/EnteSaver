@@ -691,11 +691,7 @@ namespace WolfArena.Game
                 t.gameObject.layer = Layers.Actors;
             foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
             {
-                Material[] own = r.sharedMaterials;
-                var made = new Material[own.Length];
-                for (int i = 0; i < own.Length; i++)
-                    made[i] = GlbMaterial(own[i]);
-                r.sharedMaterials = made;
+                OwnMaterials(r);
                 r.shadowCastingMode = shadows;
             }
         }

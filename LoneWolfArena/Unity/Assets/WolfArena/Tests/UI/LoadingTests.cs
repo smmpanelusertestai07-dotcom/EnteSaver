@@ -9,6 +9,7 @@ using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Game;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
@@ -1386,6 +1387,103 @@ namespace WolfArena.UI.Tests
                 bool missing = path == "Art/props/forklift" || path == "Art/props/tank";
                 Assert.That(there, Is.EqualTo(!missing), path + (missing ? " has no GLB at the pin" : " is in Resources"));
             }
+        }
+
+        [Test]
+        public void TheWornOutfitsBodyIsAmongTheBootFiles()
+        {
+            // _start_boot_loads: "the player's outfit's own body, when it has one: the lobby wears it at once" (weight 3, after
+            // the guns, before the sounds); Unity's body is its GLB and the maps that Godot's GLB holds
+            var plain = BootLoads.Files();
+            int before = 3 + Loading.PROPS.Count + Weapons.Models().Count;
+            Assert.That(BootLoads.Files("", 1), Is.EqualTo(plain), "no outfit");
+            foreach (string bundle in new[] { "wolf", "blaze", "phantom", "strike" })
+            {
+                for (int graphics = 0; graphics < 4; graphics++)
+                {
+                    var files = BootLoads.Files(bundle, graphics);
+                    int more = files.Count - plain.Count;
+                    Assert.That(files.GetRange(0, before), Is.EqualTo(plain.GetRange(0, before)), bundle);
+                    Assert.That(files.GetRange(before + more, plain.Count - before), Is.EqualTo(plain.GetRange(before, plain.Count - before)), bundle);
+                    double weight = 0.0;
+                    var body = new List<string>();
+                    foreach (var (path, w) in files.GetRange(before, more))
+                    {
+                        Assert.That(w, Is.GreaterThan(0.0), path);
+                        weight += w;
+                        body.Add(path);
+                        Assert.That(Resources.Load(path), Is.Not.Null, path + " is in Resources");
+                    }
+                    Assert.That(weight, Is.EqualTo(3.0).Within(1e-9), bundle + ": Godot's weight for its body");
+                    Assert.That(Resources.Load<GameObject>(body[0]), Is.Not.Null, bundle + ": the body's model first");
+                    // whatever wearing it loads is in: every picture its material shows on that level
+                    Services.Reset();
+                    var game = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+                    game.AfterDeleteMyData();
+                    game.Settings["graphics"] = (double)graphics;
+                    Services.Register<GameState>(game);
+                    var stage = new GameObject("stage");
+                    CharacterModel m = CharacterModel.Create(stage.transform, bundle);
+                    try
+                    {
+                        Assert.That(m.BodyKey, Is.Not.Empty, bundle + " wears its body");
+                        int maps = 0;
+                        foreach (Material mat in m.BodyRenderer.sharedMaterials)
+                        {
+                            foreach (string name in mat.GetTexturePropertyNames())
+                            {
+                                Texture t = mat.GetTexture(name);
+                                if (t == null || !UnityEditor.AssetDatabase.Contains(t))
+                                    continue;
+                                maps++;
+                                Assert.That(body.Exists(p => Resources.Load<Texture>(p) == t), Is.True, bundle + ", graphics " + graphics + ": " + name + " (" + t.name + ")");
+                            }
+                        }
+                        Assert.That(maps, Is.EqualTo(more - 1), bundle + ", graphics " + graphics + ": and nothing it does not show");
+                    }
+                    finally
+                    {
+                        m.ReleaseGraph();
+                        UnityEngine.Object.DestroyImmediate(stage);
+                    }
+                }
+            }
+            // the boot takes the outfit of the profile
+            Services.Reset();
+            var saved = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
+            saved.AfterDeleteMyData();
+            Services.Register<GameState>(saved);
+            saved.Profile["bundle"] = "blaze";
+            Assert.That(BootLoads.Files(), Is.EqualTo(BootLoads.Files("blaze", (int)Player.Setting("graphics", 1.0))));
+            Assert.That(BootLoads.Files().Count, Is.GreaterThan(plain.Count));
+        }
+
+        /// <summary>The older outfits are pieces of character.glb: Godot's holds their pictures, here they are files, and those the
+        /// player wears are in before the lobby opens, with a part of the GLB's weight.</summary>
+        [Test]
+        public void TheWornOutfitsPicturesAreAmongTheBootFiles()
+        {
+            var plain = BootLoads.Files();
+            int before = 3 + Loading.PROPS.Count + Weapons.Models().Count;
+            foreach (string bundle in new[] { "default", "desert", "neon", "shadow", "royal", "no such outfit" })
+            {
+                List<string> worn = CharacterModel.WornFiles(bundle, 1);
+                Assert.That(worn, Has.Count.GreaterThan(6), bundle);
+                var files = BootLoads.Files(bundle, 1);
+                Assert.That(files.Count, Is.EqualTo(plain.Count + worn.Count), bundle);
+                Assert.That(files[0], Is.EqualTo(("Art/character/character", 5.0)), bundle);
+                Assert.That(files.GetRange(1, before - 1), Is.EqualTo(plain.GetRange(1, before - 1)), bundle);
+                Assert.That(files.GetRange(before + worn.Count, plain.Count - before), Is.EqualTo(plain.GetRange(before, plain.Count - before)), bundle);
+                double weight = files[0].weight;
+                for (int i = 0; i < worn.Count; i++)
+                {
+                    Assert.That(files[before + i].path, Is.EqualTo(worn[i]), bundle);
+                    weight += files[before + i].weight;
+                    Assert.That(Resources.Load<Texture2D>(worn[i]), Is.Not.Null, worn[i] + " is in Resources");
+                }
+                Assert.That(weight, Is.EqualTo(8.0).Within(1e-9), bundle + ": Godot's weight for character.glb with its pictures");
+            }
+            Assert.That(CharacterModel.WornFiles("no such outfit", 1), Is.EqualTo(CharacterModel.WornFiles("default", 1)), "an unknown outfit is ROOKIE's");
         }
 
         /// <summary>A file's load as the test drives it.</summary>

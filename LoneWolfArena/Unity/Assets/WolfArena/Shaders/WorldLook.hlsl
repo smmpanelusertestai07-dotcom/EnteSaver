@@ -12,15 +12,15 @@
 // linear_to_srgb(its light x (1 - fog)) to the buffer: much brighter than the same light in the base pass (a 0.2 grey in
 // the sun: about 200 against 155). Without its glow (LOW) the buffer is 8-bit and clips at 1.0. WorldBuffer does all three
 // (_WorldPasses, set by MapLook.SetLevel), exactly for an opaque surface.
-// NOT THE SAME FOR BLENDED SURFACES: Godot blends a transparent surface into that encoded buffer and tones the result
-// once; here each fragment is toned and URP blends the toned colours (linear, in the camera's sRGB target). A black
-// half-alpha patch over a 131/255 floor shows 94 here and 58 in Godot; MapBlendTests measures it per case (up to 58
-// bytes for black, 66 for a dim colour or an additive one over a dark floor) and the decals' alpha curve
-// (_AlphaCurve, MapLook.DECAL_ALPHA_CURVE) brings the black decals to within 10. The exact fix is a post pass (the
-// integrator's decision: it needs a float colour target and a full-screen pass, core's URP assets).
-// The glow (map_builder.gd: glow_enabled, intensity 0.55, glow_hdr_threshold 1.05) is not drawn: a blur of the frame needs
-// a post pass. With its glow on the renderer keeps the scene above 1.0 (the tone map below sees it), and the glow adds
-// light only around what passes 1.05 (the lamps, the barriers, sunlit white): 1 to 3 bytes on a lit patch of the golden.
+// TWO WAYS TO DRAW IT, one switch (_WorldGlow, GlowPass.cs):
+//  - with the glow, from MEDIUM up, as Godot: the camera's target is that 3D buffer (ten bits a colour, a quarter of the
+//    values: up to 4.0), every shader writes its value of it (WorldWrite), URP blends there, and one pass at the end adds
+//    the glow and tones the frame (Glow.shader), so blended surfaces come out as Godot's;
+//  - without it (LOW, a camera that draws into a texture, a phone without the format, the glow switched off): each
+//    fragment is toned here and nothing else runs. NOT THE SAME FOR BLENDED SURFACES then: URP blends the toned colours
+//    (linear, in the camera's sRGB target). A black half-alpha patch over a 131/255 floor shows 94 and 58 in Godot;
+//    MapBlendTests measures it per case (up to 58 bytes for black, 66 for a dim colour or an additive one over a dark
+//    floor) and the decals' alpha curve (_AlphaCurve, MapLook.DECAL_ALPHA_CURVE) brings the black decals to within 10.
 // Ported from the Godot Engine (linear_to_srgb, srgb_to_linear and tonemap_filmic: drivers/gles3/shaders/tonemap_inc.glsl;
 // the post pass's order and adjustments: drivers/gles3/shaders/effects/post.glsl; the depth fog of fog_process and the
 // additive light pass: drivers/gles3/shaders/scene.glsl), MIT: Copyright (c) 2014-present Godot Engine contributors (see
@@ -39,6 +39,7 @@ float4 _WorldFogColor;       // rgb: fog_light_color (linear) x fog_light_energy
 float4 _WorldFogParams;      // x: fog_depth_begin, y: 1 / (fog_depth_end - fog_depth_begin), z: fog_depth_curve, w: fog_density
 float4 _WorldTone;           // x: tonemap_exposure, y: 1 / filmic(tonemap_white), z: adjustment_brightness, w: unused
 float4 _WorldAdjust;         // x: adjustment_contrast, y: adjustment_saturation
+float _WorldGlow;            // 1 while the camera's target is the 3D buffer (GlowPass sets it for each camera)
 
 // Godot's linear_to_srgb ("Approximation from http://chilliant.blogspot.com/2012/08/srgb-approximations-for-hlsl.html";
 // it expects non-negative input).
@@ -133,14 +134,22 @@ float3 WorldBuffer(float3 baseLight, float3 sunLight, float3 positionWS)
     return _WorldPasses.y > 0.5 ? min(e, 1.0) : e;
 }
 
-// The colour a lit world shader returns: fogged and shown as Godot shows it. The camera's target is sRGB (a linear-space
-// project), so the display value goes back to linear and the GPU's encoding gives its byte. Without a map's look: the
-// colour as it is.
+// What a world shader returns for its value of the 3D buffer: that value (a quarter of it: GlowRules.LUMINANCE) when the
+// target is the buffer, else what the frame shows. The camera's target is sRGB then (a linear-space project), so the
+// display value goes back to linear and the GPU's encoding gives its byte.
+float3 WorldWrite(float3 buffer)
+{
+    if (_WorldGlow > 0.5)
+        return buffer * 0.25;
+    return SRGBToLinear(WorldPost(buffer));
+}
+
+// The colour a lit world shader returns: fogged and shown as Godot shows it. Without a map's look: the colour as it is.
 float3 WorldOutputLit(float3 baseLight, float3 sunLight, float3 positionWS)
 {
     if (_WorldLookOn < 0.5)
         return baseLight + sunLight;
-    return SRGBToLinear(WorldPost(WorldBuffer(baseLight, sunLight, positionWS)));
+    return WorldWrite(WorldBuffer(baseLight, sunLight, positionWS));
 }
 
 // The same for a colour without the sun (unshaded surfaces, the barriers, the zone wall).

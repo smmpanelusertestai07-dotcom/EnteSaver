@@ -1,20 +1,21 @@
 // Chars lane: what a fighter looks like (scripts/character_model.gd: apply_bundle's meshes, _fix_materials, the ENEMY
 // OUTLINE, set_glow; scripts/bundle_body.gd: a bundle's own body). One SkinnedMeshRenderer per model ("Body", on the
 // rig): a bundle of character.glb wears its shown pieces baked into one mesh on the GLB's one skin (Look: made once per
-// bundle and shared by every model wearing it; one submesh per material, then the enemy outline's hull), a bundle with
-// a body of its own wears that body's mesh (assets/character/meshy, BundleBody: loaded once, shared, let go with the last
-// model wearing it). The surfaces' materials (Character.shader) are _fix_materials' (rim 0.25 / tint 0.6, a roughness
+// bundle and shared by every model wearing it; one submesh per material, then the enemy outline's hull) and shows the
+// pictures of those pieces (PicturePrefix: loaded when they are first worn), a bundle with a body of its own wears that
+// body's mesh (assets/character/meshy, BundleBody: loaded once, shared, let go with the last model wearing it). The
+// surfaces' materials (Character.shader) are _fix_materials' (rim 0.25 / tint 0.6, a roughness
 // under 0.35 made 0.55, the hair's HAIR_SPECULAR, the ROOKIE tee's TEE_GROW_M; MASK and BLEND made alpha scissor 0.45
 // and two-sided) or the body's own (no rim; its ORM, normal and glow maps), one set per look and state (outlined, glow)
 // shared by every model in it. Outlined (set_outline), every surface writes OUTLINE_STENCIL and the skin and outfit
 // surfaces (outline_mesh_ok, opaque) are drawn again with the one shared outline material (CharacterOutline.shader,
 // its colour the setting outline_color). The glow (set_glow: graphics MEDIUM and up) lights a body's glow map, loaded
 // the first time it is lit.
+// A far fighter's simpler meshes: CharacterModel.Detail.cs.
 // Not ported: the wolf's skins (_apply_skins: his textures on his pieces of character.glb, only worn when NIGHT ALPHA's
-// body cannot load or while BodiesEnabled is false, which only the tests do); a body's far LOD bias (FAR_LOD_BIAS: the
-// levels of detail Godot's import makes, which Unity's import of the GLB does not have); the see-through of player.gd
-// _update_fade (GeometryInstance3D.transparency, which the game's Compatibility renderer ignores: the Godot game draws
-// its own body opaque).
+// body cannot load or while BodiesEnabled is false, which only the tests do); the see-through of player.gd _update_fade
+// (GeometryInstance3D.transparency, which the game's Compatibility renderer ignores: the Godot game draws its own body
+// opaque).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -42,6 +43,12 @@ namespace WolfArena.Game
         public const string BodyPrefix = "Char_";
         /// <summary>BundleBody.DIR: the bodies, their maps and their manifest (Resources).</summary>
         public const string BodyDir = "Art/character/meshy/";
+        /// <summary>
+        /// The pictures of character.glb's materials (Resources), files of their own as Godot's import writes them: the
+        /// material M_Skin_Body shows character_skin_body. The GLB here has none inside (Editor/Import/CharacterPictures.cs),
+        /// so only what somebody wears is in memory.
+        /// </summary>
+        public const string PicturePrefix = "Art/character/character_";
 
         /// <summary>
         /// BundleBody.enabled: false, every outfit wears its pieces of character.glb, one with a body of its own
@@ -90,6 +97,11 @@ namespace WolfArena.Game
             public bool DoubleSided;
             public string GlowMap;                      // its glow map's Resources path, null without one
             public int Wearers;
+            // its simpler meshes for a far fighter (CharacterModel.Detail.cs), and how far off each is (m)
+            public Mesh[] Far;
+            public float[] FarEdges;
+            public string Path;                         // a body's GLB (Resources)
+            public readonly List<Part> Parts = new List<Part>();        // an outfit's pieces in its mesh
         }
 
         // ------------------------------------------------------------------ this model
@@ -140,7 +152,11 @@ namespace WolfArena.Game
             body.bones = bones;
             Transform root = (worn.RootBone != null ? Bone(worn.RootBone) : null) ?? (bones.Length > 0 ? bones[0] : rootScene);
             body.rootBone = root;
-            body.localBounds = PoseBox(root);
+            poseBox = PoseBox(root);
+            body.localBounds = poseBox;
+            Detail = 0;
+            if (DetailEnabled && AnotherFighters() && !HasFar(worn))
+                MakeFar(worn);                                          // (with the model, while the match loads: not at its first far frame)
             ApplyMaterials();
             body.enabled = Visible;
         }
@@ -263,7 +279,7 @@ namespace WolfArena.Game
                 // glTFast stores the glTF factor's sRGB (baseColorLinear.gamma): Godot's albedo_color (linear_to_srgb)
                 if (src.HasProperty("baseColorFactor"))
                     color = src.GetVector("baseColorFactor");
-                if (src.HasProperty("baseColorTexture") && src.GetTexture("baseColorTexture") is Texture2D albedo)
+                if (Picture(src) is Texture2D albedo)
                     m.SetTexture("_BaseMap", albedo);
                 if (src.HasProperty("normalTexture"))
                     normal = src.GetTexture("normalTexture") as Texture2D;
@@ -299,6 +315,10 @@ namespace WolfArena.Game
             m.SetFloat("_Cull", (float)(scissor || twoSided ? CullMode.Off : CullMode.Back));
             return m;
         }
+
+        // the picture of a material of character.glb, null for one that has only a colour (Resources takes a name in any case)
+        static Texture2D Picture(Material src) => src.name.StartsWith("M_", StringComparison.Ordinal)
+            ? Resources.Load<Texture2D>(PicturePrefix + src.name.Substring(2)) : null;
 
         // a body's material: its GLB's as Godot imports it (no _fix_materials), the glow map lit or not
         static Material BodyMaterial(Look l, bool outlined, bool lit)
@@ -447,8 +467,10 @@ namespace WolfArena.Game
                     for (int i = 0; i < tri.Count; i++)
                         tri[i] += baseVertex;
                     surfaces[k].AddRange(tri);
-                    if (hullOk && !Scissored(m))
+                    bool inHull = hullOk && !Scissored(m);
+                    if (inHull)
                         hull.AddRange(tri);
+                    l.Parts.Add(new Part { Name = piece.name, Mesh = mesh, Submesh = s, BaseVertex = baseVertex, Surface = k, Hull = inHull });
                 }
             }
             var combined = new Mesh { name = "Character " + bundleId };
@@ -545,6 +567,7 @@ namespace WolfArena.Game
                         DestroyMaterial(m);
                 l.Sets[k] = null;
             }
+            FreeFar(l);
             foreach (Texture2D t in new[] { l.Albedo, l.Normal, l.Orm, l.Glow })
                 if (t != null)
                     Resources.UnloadAsset(t);
@@ -556,6 +579,59 @@ namespace WolfArena.Game
                 Destroy(m);
             else
                 DestroyImmediate(m);
+        }
+
+        /// <summary>
+        /// What wearing a bundle loads beside character.glb, as Resources names. A bundle with a body of its own: the body's
+        /// GLB (BundleBody.glb_path), then the maps that Godot's GLB holds, and its glow map from MEDIUM up (GlowWanted). One
+        /// of character.glb's outfits: the pictures of the pieces it shows. Nothing for no bundle ("").
+        /// </summary>
+        public static List<string> WornFiles(string bundleId, int graphics)
+        {
+            var files = new List<string>();
+            if (bundleId.Length == 0)
+                return files;
+            bundleId = BundleId(bundleId);
+            GDict e = BodyEntry(BodyOf(bundleId));
+            if (e == null || GV.Str(e.Get("file", "")).Length == 0)
+            {
+                BundleDef def = Def(bundleId) ?? Def(BundleIds[0]);
+                foreach (string piece in pieces)
+                {
+                    if (!Shown(piece, def))
+                        continue;
+                    // the skin has two pictures and the hair one; every other piece's is named after it
+                    if (piece == "Body_Head")
+                        AddPicture("skin_head");
+                    AddPicture(piece.StartsWith("Body_", StringComparison.Ordinal) ? "skin_body"
+                        : piece.StartsWith("Hair_", StringComparison.Ordinal) ? "hair"
+                        : piece.StartsWith("Outfit_", StringComparison.Ordinal) ? piece.Substring("Outfit_".Length) : GStr.ToLower(piece));
+                }
+                return files;
+            }
+            Add(e, "file");
+            if (e.Get("textures") is GDict maps)
+            {
+                Add(maps, "albedo");
+                Add(maps, "normal");
+                Add(maps, "orm");
+            }
+            if (graphics >= 1 && e.Get("glow") is GDict g)
+                Add(g, "file");
+            return files;
+
+            void AddPicture(string name)
+            {
+                if (pictures.Contains(name) && !files.Contains(PicturePrefix + name))
+                    files.Add(PicturePrefix + name);
+            }
+
+            void Add(GDict from, string key)
+            {
+                string f = GV.Str(from.Get(key, ""));
+                if (f.Length > 0)
+                    files.Add(BodyDir + Path.GetFileNameWithoutExtension(f));
+            }
         }
 
         /// <summary>BundleBody.manifest(): the bodies' manifest (null when it is missing or unreadable).</summary>
@@ -599,7 +675,7 @@ namespace WolfArena.Game
             if (meshes.Length != 1 || meshes[0].sharedMesh == null)
                 return null;
             SkinnedMeshRenderer smr = meshes[0];
-            l = new Look { Key = key, IsBody = true, Mesh = smr.sharedMesh, Surfaces = 1, Hull = true };
+            l = new Look { Key = key, IsBody = true, Mesh = smr.sharedMesh, Surfaces = 1, Hull = true, Path = BodyDir + Path.GetFileNameWithoutExtension(file) };
             Transform[] bones = smr.bones;
             l.Bones = new string[bones.Length];
             for (int i = 0; i < bones.Length; i++)

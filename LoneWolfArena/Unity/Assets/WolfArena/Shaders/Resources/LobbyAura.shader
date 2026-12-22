@@ -181,7 +181,7 @@ Shader "WolfArena/Lobby Aura"
                 float3 lit = WorldSrgbToLinear(col * i * _Strength);
                 // [sp-lineup] the stage's look (LobbyLook): Godot's post pass tones the aura with the rest (no fog)
                 if (_WorldLookOn > 0.5)
-                    lit = SRGBToLinear(WorldDisplay(lit));
+                    lit = WorldWrite(WorldEncode(lit));
                 return float4(lit, clamp(i * _Dim, 0.0, 0.8));
             }
             ENDHLSL

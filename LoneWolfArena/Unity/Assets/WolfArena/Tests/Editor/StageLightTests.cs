@@ -1,0 +1,318 @@
+// looks lane: the lobby stage's light held to Godot's own pictures of it (Goldens/World/stage_dump.json, made by
+// make_stage_dump.gd: small plates of six materials all over the lobby's stage, on LOW and MEDIUM, without the sky's
+// reflection and with it, and the sky itself). The sums are WorldStage.hlsl's and WorldSky.shader's in C# (the test
+// Editor has no graphics chip to run a shader on); the lamps are LobbyStage's own, the sky's reflection comes from the
+// file the game ships.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using NUnit.Framework;
+using UnityEngine;
+using WolfArena.App;
+using WolfArena.Core;
+using WolfArena.Core.Rules;
+using WolfArena.Game.World;
+
+namespace WolfArena.EditorTools.Tests
+{
+    public class StageLightTests
+    {
+        static GDict golden;
+        static StageSkyBake.Cube sky;
+
+        static GDict Golden
+        {
+            get
+            {
+                if (golden != null)
+                    return golden;
+                string path = Path.Combine(Directory.GetCurrentDirectory(), "Goldens", "World", "stage_dump.json");
+                bool ok = GodotJson.TryParse(File.ReadAllText(path, Encoding.UTF8), out object data, out int line, out string why);
+                Assert.That(ok, Is.True, "stage_dump.json, line " + line + ": " + why);
+                return golden = (GDict)data;
+            }
+        }
+
+        static float F(object o) => (float)Convert.ToDouble(o);
+
+        static List<object> L(object o) => (List<object>)o;
+
+        static Vector3 V(object o, int at = 0) => new Vector3(F(L(o)[at]), F(L(o)[at + 1]), F(L(o)[at + 2]));
+
+        /// One of the stage's five lamps, in Godot's world space, as LobbyStage builds it and StageLight completes it.
+        sealed class Lamp
+        {
+            public string Name;
+            public Vector3 At, Toward, Color;
+            public float Energy, Range, Attenuation = 1f, Angle, AngleAttenuation = 1f, Specular = LobbyLookRules.LIGHT_SPECULAR;
+        }
+
+        static Lamp Spot(string name, Vector3 at, Vector3 to, float energy, float range, float angle, Color color) => new Lamp
+        {
+            Name = name, At = at, Toward = (to - at).normalized, Color = new Vector3(color.r, color.g, color.b), Energy = energy,
+            Range = range, Angle = angle,
+        };
+
+        static Lamp[] Lamps()
+        {
+            Lamp key = Spot("KeyLight", LobbyStage.KEY_POS, LobbyStage.KEY_AT, LobbyStage.KEY_ENERGY, LobbyStage.KEY_RANGE,
+                LobbyStage.KEY_ANGLE, LobbyStage.KEY_COLOR);
+            key.Attenuation = StageLight.KEY_ATTENUATION;
+            Lamp face = Spot("FaceLight", LobbyStage.FACE_LIGHT_POS, LobbyStage.FACE_LIGHT_AT, LobbyStage.FACE_LIGHT_ENERGY,
+                LobbyStage.FACE_LIGHT_RANGE, LobbyStage.FACE_LIGHT_ANGLE, LobbyStage.FACE_LIGHT_COLOR);
+            face.Specular = StageLight.FACE_SPECULAR;
+            face.AngleAttenuation = StageLight.FACE_ANGLE_ATTENUATION;
+            return new[]
+            {
+                key,
+                Spot("RimLight", LobbyStage.RIM_POS, LobbyStage.RIM_AT, LobbyStage.RIM_ENERGY, LobbyStage.RIM_RANGE,
+                    LobbyStage.RIM_ANGLE, LobbyStage.RIM_COLOR),
+                Spot("RimLight2", LobbyStage.RIM2_POS, LobbyStage.RIM2_AT, LobbyStage.RIM2_ENERGY, LobbyStage.RIM2_RANGE,
+                    LobbyStage.RIM2_ANGLE, LobbyStage.RIM2_COLOR),
+                new Lamp
+                {
+                    Name = "FillLight", At = LobbyStage.FILL_POS, Toward = Vector3.back, Energy = LobbyStage.FILL_ENERGY,
+                    Range = LobbyStage.FILL_RANGE,
+                    Color = new Vector3(LobbyStage.FILL_COLOR.r, LobbyStage.FILL_COLOR.g, LobbyStage.FILL_COLOR.b),
+                },
+                face,
+            };
+        }
+
+        [Test]
+        public void TheLampsAreGodots()
+        {
+            List<object> lights = L(Golden.Get("lights"));
+            Lamp[] lamps = Lamps();
+            Assert.That(lights.Count, Is.EqualTo(lamps.Length + 1), "the sun and the five lamps");
+            var sun = (GDict)lights[0];
+            Assert.That(F(sun.Get("energy")), Is.EqualTo(LobbyStage.SUN_ENERGY).Within(1e-5f));
+            Assert.That(F(sun.Get("specular")), Is.EqualTo(StageLight.SUN_SPECULAR));
+            Assert.That(Vector3.Distance(V(sun.Get("toward")), LobbyStage.SUN_TOWARD_GODOT.normalized), Is.LessThan(1e-5f));
+            for (int i = 0; i < lamps.Length; i++)
+            {
+                Lamp l = lamps[i];
+                var g = (GDict)lights[i + 1];
+                Assert.That(g.Get("name"), Is.EqualTo(l.Name));
+                Assert.That(Vector3.Distance(V(g.Get("at")), l.At), Is.LessThan(1e-5f), l.Name + ": its place");
+                Assert.That(Vector3.Distance(V(g.Get("color")), l.Color), Is.LessThan(1e-5f), l.Name + ": its colour");
+                Assert.That(F(g.Get("energy")), Is.EqualTo(l.Energy).Within(1e-5f), l.Name + ": energy");
+                Assert.That(F(g.Get("range")), Is.EqualTo(l.Range).Within(1e-5f), l.Name + ": range");
+                Assert.That(F(g.Get("attenuation")), Is.EqualTo(l.Attenuation).Within(1e-5f), l.Name + ": attenuation");
+                Assert.That(F(g.Get("specular")), Is.EqualTo(l.Specular).Within(1e-5f), l.Name + ": light_specular");
+                if (l.Angle == 0f)
+                    continue;
+                Assert.That(Vector3.Distance(V(g.Get("toward")), l.Toward), Is.LessThan(1e-5f), l.Name + ": where it looks");
+                Assert.That(F(g.Get("angle")), Is.EqualTo(l.Angle).Within(1e-5f), l.Name + ": spot_angle");
+                Assert.That(F(g.Get("angle_attenuation")), Is.EqualTo(l.AngleAttenuation).Within(1e-5f), l.Name + ": spot_angle_attenuation");
+            }
+        }
+
+        /// WorldStage.hlsl tells the lamps apart by what URP has of each: 1 / (1 - cos(half the cone)) and the range, alone
+        /// and in the line-up.
+        [Test]
+        public void TheShaderKnowsTheFaceLightAndTheKeyLight()
+        {
+            string hlsl = File.ReadAllText("Assets/WolfArena/Shaders/WorldStage.hlsl");
+            Assert.That(hlsl, Does.Contain("#define WORLD_STAGE_NARROW 40.0").And.Contain("#define WORLD_STAGE_FAR (1.0 / 121.0)"));
+            float Narrow(float angle) => 1f / (1f - Mathf.Cos(angle * Mathf.Deg2Rad));
+            Assert.That(Narrow(LobbyStage.FACE_LIGHT_ANGLE), Is.GreaterThan(60f));
+            foreach (float angle in new[] { LineupRules.KEY_ANGLE[0], LineupRules.KEY_ANGLE[1], LobbyStage.RIM_ANGLE, LobbyStage.RIM2_ANGLE,
+                LineupRules.MEMBER_LIGHT_ANGLE })
+                Assert.That(Narrow(angle), Is.LessThan(20f));
+            Assert.That(LobbyStage.KEY_RANGE, Is.GreaterThan(11.5f));
+            foreach (float range in new[] { LobbyStage.RIM_RANGE, LobbyStage.RIM2_RANGE, LobbyStage.FACE_LIGHT_RANGE, LineupRules.FILL_RANGE[0],
+                LineupRules.FILL_RANGE[1], LineupRules.MEMBER_LIGHT_RANGE })
+                Assert.That(range, Is.LessThan(10.5f));
+        }
+
+        /// The key light's shadow is looked up as far off a surface as Godot's: 10 texels of its map for each metre to the lamp
+        /// (Light3D's shadow_normal_bias, 1). The map's size is ProjectSetup's, so the shader's number goes with it.
+        [Test]
+        public void TheShadowIsLookedUpOffTheSurfaceAsGodots()
+        {
+            string hlsl = File.ReadAllText("Assets/WolfArena/Shaders/WorldStage.hlsl");
+            Assert.That(hlsl, Does.Contain($"#define WORLD_STAGE_LIFT (10.0 / {ProjectSetup.KeyShadowTexels}.0)")
+                .And.Contain("GetAdditionalLight(i, lifted, "));
+        }
+
+        [Test]
+        public void TheLampsLightIsGodots([Values("stage", "face", "behind")] string view)
+        {
+            foreach (int level in new[] { 0, 1 })
+                Compare(view, level, "lights", (s, n) => Vector3.zero, 1.05, 2.1, 0.6);
+        }
+
+        [Test]
+        public void TheSkysReflectionIsGodots([Values("stage", "face", "behind")] string view)
+        {
+            // (the widest: a smooth plate that looks along the horizon's edge)
+            foreach (int level in new[] { 0, 1 })
+                Compare(view, level, "sky", Reflection, 7.5, 8.5, 1.0);
+        }
+
+        [Test]
+        public void TheSkyIsGodots()
+        {
+            Material m = LobbyStage.SkyMaterial();
+            var look = new StageSkyBake.Sky(m);
+            UnityEngine.Object.DestroyImmediate(m);
+            var s = (GDict)Golden.Get("sky");
+            List<object> toward = L(s.Get("toward"));
+            float by = F(Golden.Get("bright_by"));
+            foreach (string kind in new[] { "dark", "bright" })
+            {
+                byte[] bytes = Convert.FromBase64String((string)s.Get(kind));
+                for (int i = 0; i < toward.Count; i++)
+                {
+                    // (the sky code's colour, linear, encoded for the buffer: WorldSky.shader)
+                    Vector3 c = look.Color(GodotVec.ToUnity(V(toward[i])));
+                    for (int k = 0; k < 3; k++)
+                        Assert.That(Shown(MapLook.LinearToSrgb(MapLook.SrgbToLinear(c[k])), kind == "dark" ? 1f : by),
+                            Is.EqualTo(bytes[i * 3 + k]).Within(3.0), kind + " " + V(toward[i]) + " channel " + k);
+                }
+            }
+        }
+
+        [Test]
+        public void TheSkysFileIsWhatTheSkyGives()
+        {
+            Material m = LobbyStage.SkyMaterial();
+            byte[] made = StageSkyBake.Bake(new StageSkyBake.Sky(m)), file = File.ReadAllBytes(StageSkyBake.FILE);
+            UnityEngine.Object.DestroyImmediate(m);
+            Assert.That(file.Length, Is.EqualTo(StageLight.SkyBytes));
+            Assert.That(made.Length, Is.EqualTo(file.Length));
+            int worst = 0;
+            for (int i = 0; i < file.Length; i++)
+                worst = Math.Max(worst, Math.Abs(file[i] - made[i]));
+            Assert.That(worst, Is.LessThanOrEqualTo(1), "the lobby's sky has changed: run StageSkyBake.Write (menu Wolf Arena)");
+        }
+
+        // ---------------------------------------------------------------- WorldStage.hlsl
+
+        struct Surface
+        {
+            public Vector3 Normal, View, Diffuse, F0;
+            public float F90, Alpha, NdotV, Roughness, Metallic;
+        }
+
+        static Surface Of(List<object> material, Vector3 normal, Vector3 view)
+        {
+            var albedo = new Vector3(MapLook.SrgbToLinear(F(material[0])), MapLook.SrgbToLinear(F(material[1])), MapLook.SrgbToLinear(F(material[2])));
+            float metallic = F(material[3]), roughness = F(material[4]), specular = F(material[5]);
+            Vector3 f0 = Vector3.Lerp(Vector3.one * (0.16f * specular * specular), albedo, metallic);
+            return new Surface
+            {
+                Normal = normal, View = view, Diffuse = albedo * (1f - metallic), F0 = f0, F90 = Mathf.Clamp01(50f * f0.y),
+                Alpha = roughness * roughness, NdotV = Mathf.Max(Vector3.Dot(normal, view), 1e-4f), Roughness = roughness, Metallic = metallic,
+            };
+        }
+
+        static Vector3 LampOnto(in Surface s, Vector3 toLight, float highlight)
+        {
+            float NdotL = Mathf.Clamp01(Vector3.Dot(s.Normal, toLight));
+            Vector3 halfway = (s.View + toLight).normalized;
+            float NdotH = Mathf.Clamp01(Vector3.Dot(s.Normal, halfway)), LdotH = Mathf.Clamp01(Vector3.Dot(toLight, halfway));
+            float a = NdotH * s.Alpha;
+            float d = s.Alpha / Mathf.Max(1f - NdotH * NdotH + a * a, 1e-7f);
+            float v = 0.5f / Mathf.Max(Mathf.Lerp(2f * NdotL * s.NdotV, NdotL + s.NdotV, s.Alpha), 1e-6f);
+            Vector3 f = s.F0 + (Vector3.one * s.F90 - s.F0) * Mathf.Pow(1f - LdotH, 5f);
+            return (s.Diffuse + f * (d * d * v * highlight)) * NdotL;
+        }
+
+        static float Arrives(Lamp l, Vector3 position, out Vector3 toLight)
+        {
+            Vector3 away = l.At - position;
+            float d = away.magnitude;
+            toLight = away / d;
+            float n = d * d / (l.Range * l.Range);
+            float window = Mathf.Max(1f - n * n, 0f), reach = Mathf.Pow(d, -l.Attenuation), cone = 1f;
+            if (l.Angle > 0f)
+            {
+                // (URP's z = 1 / (1 - cos), w = -cos z for a cone that fades from its middle)
+                float cos = Mathf.Cos(l.Angle * Mathf.Deg2Rad), z = 1f / (1f - cos);
+                cone = 1f - Mathf.Pow(Mathf.Max(1f - Mathf.Clamp01(-Vector3.Dot(l.Toward, toLight) * z - cos * z), 1e-4f), 1f / l.AngleAttenuation);
+            }
+            return window * window * reach * cone;
+        }
+
+        static Vector3 Ambient => new Vector3(LobbyStage.AmbientLinear.r, LobbyStage.AmbientLinear.g, LobbyStage.AmbientLinear.b);
+
+        static Vector3 Reflection(Surface s, Vector3 normal)
+        {
+            Vector3 toward = Vector3.LerpUnclamped(2f * Vector3.Dot(normal, s.View) * normal - s.View, normal, s.Roughness * s.Roughness);
+            float horizon = Mathf.Min(1f + Vector3.Dot(toward, normal), 1f);
+            Vector3 c = SkyFile.Look(GodotVec.ToUnity(toward), Mathf.Max(Mathf.Sqrt(s.Roughness) * 5f - 2f, 0f));
+            c = new Vector3(MapLook.SrgbToLinear(c.x), MapLook.SrgbToLinear(c.y), MapLook.SrgbToLinear(c.z));
+            float occlusion = Mathf.Min(Vector3.Dot(Ambient, new Vector3(0.3f, 0.59f, 0.11f)) * 8f, 1f);
+            occlusion = Mathf.Max(Mathf.Min((1f - s.Roughness) * s.Metallic * occlusion * 10f, 1f), occlusion);
+            Vector4 r = s.Roughness * new Vector4(-1f, -0.0275f, -0.572f, 0.022f) + new Vector4(1f, 0.0425f, 1.04f, -0.04f);
+            float a = Mathf.Min(r.x * r.x, Mathf.Pow(2f, -9.28f * Mathf.Clamp01(Vector3.Dot(normal, s.View)))) * r.x + r.y;
+            float x = -1.04f * a + r.z, y = 1.04f * a + r.w;
+            Vector3 share = x * s.F0 + Vector3.one * (y * Mathf.Clamp(50f * s.F0.y, s.Metallic, 1f));
+            return Vector3.Scale(c, share) * (horizon * horizon * occlusion);
+        }
+
+        static StageSkyBake.Cube SkyFile => sky ??= StageSkyBake.Cube.From(File.ReadAllBytes(StageSkyBake.FILE));
+
+        // ---------------------------------------------------------------- the pictures
+
+        /// A value of the 3D buffer as the golden's pictures show it: Godot's linear tone map at the brightness `by`.
+        static float Shown(float buffer, float by) => 255f * Mathf.Clamp01(MapLook.LinearToSrgb(MapLook.SrgbToLinear(buffer) * by));
+
+        static void Compare(string view, int level, string part, Func<Surface, Vector3, Vector3> extra, double low, double medium, double mean)
+        {
+            var v = (GDict)((GDict)Golden.Get("views")).Get(view);
+            Vector3 camera = V(v.Get("camera"));
+            List<object> plates = L(v.Get("plates"));
+            List<object> materials = L(Golden.Get("materials"));
+            Lamp[] lamps = Lamps();
+            var buffer = new Vector3[plates.Count];
+            for (int i = 0; i < plates.Count; i++)
+            {
+                Vector3 at = V(plates[i]), normal = V(plates[i], 3);
+                Surface s = Of(L(materials[(int)F(L(plates[i])[6])]), normal, (camera - at).normalized);
+                Vector3 still = Vector3.Scale(Ambient, s.Diffuse) + extra(s, normal), key = Vector3.zero;
+                still += Vector3.Scale(LampOnto(s, -LobbyStage.SUN_TOWARD_GODOT.normalized, StageLight.SUN_SPECULAR), Light(LobbyStage.SUN_COLOR, LobbyStage.SUN_ENERGY));
+                foreach (Lamp l in lamps)
+                {
+                    float arrives = Arrives(l, at, out Vector3 toLight);
+                    Vector3 lit = Vector3.Scale(LampOnto(s, toLight, 2f * l.Specular), Light(new Color(l.Color.x, l.Color.y, l.Color.z), l.Energy)) * arrives;
+                    if (l.Name == "KeyLight")
+                        key += lit;
+                    else
+                        still += lit;
+                }
+                // (the golden's buffer has the exposure at 1: LobbyLook.Encode without it)
+                float fog = LobbyLookRules.FogAmount(Vector3.Distance(camera, at));
+                buffer[i] = LobbyLookRules.KeyHasItsOwnPass(level)
+                    ? Encode(Vector3.Lerp(still, LobbyLook.FogColor, fog)) + Encode(key * (1f - fog))
+                    : Vector3.Min(Encode(Vector3.Lerp(still + key, LobbyLook.FogColor, fog)), Vector3.one);
+            }
+            foreach (string kind in level == 0 ? new[] { "dark" } : new[] { "dark", "bright" })
+            {
+                string name = view + (level == 0 ? "_low_" : "_medium_") + part + "_" + kind;
+                byte[] bytes = Convert.FromBase64String((string)((GDict)Golden.Get("pictures")).Get(name));
+                Assert.That(bytes.Length, Is.EqualTo(plates.Count * 3), name);
+                float by = kind == "dark" ? 1f : F(Golden.Get("bright_by"));
+                double sum = 0.0;
+                for (int i = 0; i < plates.Count; i++)
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float mine = Shown(buffer[i][k], by);
+                        sum += Mathf.Abs(mine - bytes[i * 3 + k]);
+                        Assert.That(mine, Is.EqualTo(bytes[i * 3 + k]).Within(level == 0 ? low : medium), name + " plate " + i + " channel " + k);
+                    }
+                Assert.That(sum / bytes.Length, Is.LessThan(mean), name + ": the mean difference");
+                Assert.That(bytes.Distinct().Count(), Is.GreaterThan(20), name + " shows something");
+            }
+        }
+
+        static Vector3 Light(Color c, float energy) => new Vector3(MapLook.SrgbToLinearExact(c.r), MapLook.SrgbToLinearExact(c.g),
+            MapLook.SrgbToLinearExact(c.b)) * energy;
+
+        static Vector3 Encode(Vector3 c) => new Vector3(MapLook.LinearToSrgb(c.x), MapLook.LinearToSrgb(c.y), MapLook.LinearToSrgb(c.z));
+    }
+}
