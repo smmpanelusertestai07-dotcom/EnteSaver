@@ -59,6 +59,9 @@ namespace WolfArena.UI
         public void JoinChallenge(GDict card, Action<ServerReply> done) => api.JoinChallenge(card, done);
         public void StartChallenge(List<object> roster, Action<ServerReply> done) => api.StartChallenge(roster, done);
         public void InviteAll(Action<ServerReply> done) => api.InviteAll(done);
+        public void KickPaid(string id) => api.KickPaid(id);
+        public void FetchRoll(Action<bool, List<GDict>> done) => api.FetchRoll(done);
+        public event Action<string, string> PutOut { add => api.PutOut += value; remove => api.PutOut -= value; }
         public GDict Paid => api.Paid;
         public GDict RoomPaid() => api.RoomPaid(api.Cloud);
         public GDict RoomPaidAgain() => api.RoomPaidAgain(api.Cloud);

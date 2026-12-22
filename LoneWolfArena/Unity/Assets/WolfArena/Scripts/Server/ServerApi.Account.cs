@@ -178,6 +178,7 @@ namespace WolfArena.Server
         {
             string tid = v is string s ? s : "";
             StraySaid(tid);
+            StillInSaid(tid);
             if (tid != ActiveTid)
             {
                 ActiveTid = tid;

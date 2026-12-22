@@ -72,17 +72,17 @@ namespace WolfArena.UI.Tests
             p.Game.Profile["xp"] = (level - 1) * GameState.XP_PER_LEVEL;
         }
 
-        /// A opens a PRIVATE room of `size` with a password; nobody has joined it.
-        public void OpenAlone(long size)
+        /// A opens a PRIVATE room of `size` with a password (`isPublic`: one in everyone's list); nobody has joined it.
+        public void OpenAlone(long size, bool isPublic = false)
         {
-            Code = A.C.OpenRoom(PIN, new GDict(), "", size, false);
+            Code = A.C.OpenRoom(PIN, new GDict(), "", size, isPublic);
             Run(0.2);
         }
 
-        /// A opens a PRIVATE room of `size` with a password and B joins it by its ID.
-        public void OpenRoom(long size)
+        /// A opens a PRIVATE room of `size` with a password (`isPublic`: one in everyone's list) and B joins it by its ID.
+        public void OpenRoom(long size, bool isPublic = false)
         {
-            OpenAlone(size);
+            OpenAlone(size, isPublic);
             Join(B, 2);
         }
 

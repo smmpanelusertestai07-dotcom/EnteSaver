@@ -101,6 +101,7 @@ namespace WolfArena.Server.Tests
         [TestCase("POST", "/v1/t/create")]
         [TestCase("GET", "/v1/t/0123456789abcdef")]
         [TestCase("POST", "/v1/t/0123456789abcdef/join")]
+        [TestCase("POST", "/v1/t/0123456789abcdef/kick")]
         [TestCase("POST", "/v1/t/0123456789abcdef/result")]
         public void MoneyNeverGoes(string method, string path)
         {

@@ -104,6 +104,9 @@ namespace WolfArena.UI.Tests
         KeyValuePair<int, GDict> Answer(string who, string method, string path, GDict body)
         {
             Player me = Of(who);
+            int query = path.IndexOf('?');
+            if (query >= 0)
+                path = path.Substring(0, query);
             if (path == "/v1/match/ticket")
                 return Ticket(me, body);
             if (path == "/v1/t/create")
@@ -398,8 +401,8 @@ namespace WolfArena.UI.Tests
             public LobbyOnline Online;
             public Cloud C => P.C;
             public PaidDesk.Player On;              // the server's side of it
-            /// Its net is away: no call arrives, its relay link is cut and none opens.
-            public bool Away;
+            /// Its net is away: no call arrives, its relay link is cut and none opens. NoRelay: the relay alone is.
+            public bool Away, NoRelay;
             /// The room screens over its lobby (null: none).
             public Action<double> Screens;
         }
@@ -482,7 +485,7 @@ namespace WolfArena.UI.Tests
         public void Frame(double dt = 0.02)
         {
             foreach (Phone p in phones)
-                if (!p.Away && p.P.Ws != null && p.P.Ws.State == WsState.Connecting)
+                if (!p.Away && !p.NoRelay && p.P.Ws != null && p.P.Ws.State == WsState.Connecting)
                     p.P.Ws.State = WsState.Open;
             Relay.Frame(dt);
             foreach (Phone p in phones)
@@ -559,12 +562,11 @@ namespace WolfArena.UI.Tests
             ["tid"] = PaidDesk.TID, ["fee"] = PaidDesk.FEE, ["code"] = Id, ["host"] = A.P.Id, ["size"] = Desk.Size, ["name"] = "PAID ROOM",
         };
 
+        /// A third phone, THIRDC, online and in no room.
+        public Phone AddThird() => C = New(ChallengePhones.Third(Relay, A.P, B.P), "THIRDC");
+
         /// THIRDC pays and comes in too.
-        public void Third()
-        {
-            C = New(ChallengePhones.Third(Relay, A.P, B.P), "THIRDC");
-            Join(C, 3);
-        }
+        public void Third() => Join(AddThird(), 3);
 
         public static int Members(Phone p) => p.C.Group.Get("members") is List<object> m ? m.Count : 0;
 

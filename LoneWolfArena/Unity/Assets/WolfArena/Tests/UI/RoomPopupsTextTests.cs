@@ -73,6 +73,54 @@ namespace WolfArena.UI.Tests
             });
         }
 
+        /// A PAID room's page and what opens over it: eight places, the widest names, the highest fee; its host with players who paid
+        /// and are not in the room, and a player who has not paid yet and one who has.
+        [TestCaseSource(nameof(SCREENS))]
+        public void EveryPopupOfAPaidRoomIsReadable(int w, int h, float left, float right)
+        {
+            foreach (MemRelay.Phone p in new[] { room.A, room.B })
+            {
+                p.Game.Profile["name"] = WIDE;
+                RoomPhones.Look(p, "default", "default", 99);
+            }
+            room.OpenRoom(4, true);
+            UiKit.MarginsForTest = new Vector2(left, right);
+            var paid = new GDict { ["tid"] = "t1", ["role"] = "host", ["fee"] = 500L, ["size"] = 4L, ["code"] = room.Code, ["host"] = room.A.Id, ["public"] = true };
+            room.Server.RoomPaidNow = paid;
+            room.Server.RollNow = new List<GDict>();
+            for (int i = 0; i < 7; i++)
+                room.Server.RollNow.Add(new GDict { ["id"] = new string("0123456"[i], 32), ["name"] = WIDE });
+            PhoneLobby l = room.LobbyOf(room.A);
+            room.Window(l.Dialogs.Root, w, h);
+            Read(l, "host PAID ROOM");
+            for (int i = 0; i < 16; i++)
+                room.Run(0.4);
+            Assert.That(l.Rooms.AbsentNow.Count, Is.EqualTo(7));
+            Read(l, "host PAID ROOM, paid and not in it");
+            l.Tap("RoomAbsent");
+            Read(l, "host PAID, NOT IN THE ROOM YET");
+            l.Tap("AbsentKick_6");
+            Read(l, "host KICK PLAYER?");
+            l.Tap("ConfirmCancel");
+            l.Tap("RoomsClose");
+            Read(l, "host CLOSE THIS ROOM?");
+            l.Tap("ConfirmCancel");
+            l.Tap("RoomPaid");
+            Read(l, "host PAID CHALLENGE");
+
+            room.Server.RoomPaidNow = new GDict();
+            room.Server.Open = new List<object> { new GDict { ["tid"] = "t1", ["fee"] = 500L, ["size"] = 4L, ["code"] = room.Code, ["host"] = room.A.Id, ["paid"] = 1L, ["total"] = 8L } };
+            PhoneLobby q = room.LobbyOf(room.B);
+            room.Window(q.Dialogs.Root, w, h);
+            Read(q, "player PAID ROOM, not paid");
+            room.Server.RoomPaidNow = new GDict { ["tid"] = "t1", ["role"] = "player", ["fee"] = 500L, ["size"] = 4L, ["code"] = room.Code };
+            room.Run(0.4);
+            Read(q, "player PAID ROOM");
+            q.Tap("RoomsClose");
+            Read(q, "player LEAVE THIS ROOM?");
+            Assert.That(faults, Is.Empty, w + "x" + h + " " + left + "/" + right + ": " + faults.Count + " faults on " + pages + " pages\n" + string.Join("\n", faults) + "\n");
+        }
+
         [TestCaseSource(nameof(SCREENS))]
         public void EveryPopupOfARoomIsReadable(int w, int h, float left, float right)
         {

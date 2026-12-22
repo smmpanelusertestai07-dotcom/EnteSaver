@@ -96,6 +96,7 @@ namespace WolfArena.Server
             frameDelta = delta;
             FollowPaid();
             FollowCallOff(delta);
+            FollowKicks(delta);
             ICloudLink cloud = Cloud;
             bool shown = LobbyShown();
             if (shown && focused)
@@ -146,6 +147,7 @@ namespace WolfArena.Server
                     settleAsk = settleAsk || !Unsure.IsEmpty();    // (a restore with no answer: with every poll until the ledger says)
                 }
                 FollowStray();
+                FollowStillIn();
             }
             if (settleAsk && restoring == 0)
             {

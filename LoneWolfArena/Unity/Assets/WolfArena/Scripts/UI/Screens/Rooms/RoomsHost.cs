@@ -9,7 +9,9 @@
 using System;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI
 {
@@ -32,7 +34,9 @@ namespace WolfArena.UI
         static Lobby roomsKindOn;       // lobby_friends.gd _net_kind in ["room", "rooms"]: the lobby whose last LobbyFriends page was CUSTOM ROOM's
         static Lobby seenOnPanel;       // the lobby Process last saw on its panel (lobby.is_inside_tree(): LobbyUp)
         static IRoomsLink heard;        // ... on this relay side (RoomsHooks.Link: one made later is heard from then on)
+        static IRoomsServer heardServer;    // ... and the game's server (RoomsHooks.Server): out of a paid room (IRoomsServer.PutOut)
         static readonly Action RoomChangedOnLobby = OnRoomChanged;
+        static readonly Action<string, string> PutOutOnLobby = OnPutOut;
 
         /// <summary>The lobby's room screens (null before CUSTOM ROOM first opened on this lobby).</summary>
         public static RoomsScreen Screen => screen;
@@ -302,14 +306,17 @@ namespace WolfArena.UI
         static void Listen(Lobby l)
         {
             IRoomsLink link = RoomsHooks.Link;
-            if (ReferenceEquals(heardBy, l) && ReferenceEquals(heard, link))
+            IRoomsServer server = RoomsHooks.Server;
+            if (ReferenceEquals(heardBy, l) && ReferenceEquals(heard, link) && ReferenceEquals(heardServer, server))
                 return;
-            if (heard != null)
-                heard.RoomChanged -= RoomChangedOnLobby;
+            Unlisten();
             heardBy = l;
             heard = link;
+            heardServer = server;
             if (link != null)
                 link.RoomChanged += RoomChangedOnLobby;
+            if (server != null)
+                server.PutOut += PutOutOnLobby;
         }
 
         /// <summary>_disconnect_net: nothing heard any more (the lobby left).</summary>
@@ -317,7 +324,10 @@ namespace WolfArena.UI
         {
             if (heard != null)
                 heard.RoomChanged -= RoomChangedOnLobby;
+            if (heardServer != null)
+                heardServer.PutOut -= PutOutOnLobby;
             heard = null;
+            heardServer = null;
             heardBy = null;
         }
 
@@ -343,6 +353,7 @@ namespace WolfArena.UI
             if (why.Length == 0 || l.Match != null)
                 return;
             link.RoomNotice = "";
+            why = OutOfPaid(why);
             VisualElement m = l.Dialogs.Modal;
             bool onRooms = ReferenceEquals(roomsKindOn, l) && m != null && UiLayout.HasMeta(m, "rooms_live");
             l.Dialogs.Notice("CUSTOM ROOM", why);
@@ -354,6 +365,31 @@ namespace WolfArena.UI
             l.Dialogs.OnBack = () => Open(l, "rooms");
             if (n.Q<UiButton>("NoticeOk") is UiButton ok)
                 ok.Pressed += () => Open(l, "rooms");
+        }
+
+        /// <summary>The notice of a KICK out of the room this phone's player paid for: the fee is back too (the host's KICK and this
+        /// phone's own /leave both give it back). Every other notice as it is.</summary>
+        static string OutOfPaid(string why)
+        {
+            string code = heardServer != null ? GV.Str(heardServer.Paid.Get("code", "")) : "";
+            return code != "" && string.Equals(why, GStr.Format(Cloud.KICKED_TEXT, code), StringComparison.Ordinal)
+                ? GStr.Format(ServerApi.REMOVED_FMT, code) : why;
+        }
+
+        /// <summary>IRoomsServer.PutOut: the game's server has this phone's account out of its paid room (KICKed, or the room closed)
+        /// and the relay's room does not know yet: this phone leaves that room, and the lobby says why as for any other way out
+        /// (OnRoomChanged).</summary>
+        static void OnPutOut(string code, string why)
+        {
+            IRoomsLink link = heard;
+            if (link == null || heardBy == null)
+                return;
+            link.RoomNotice = why;
+            if (link.RoomCode != "")
+                link.CloseRoom();
+            else if (link.JoiningCode() == code || link.GroupRoom() == code)
+                link.LeaveJoin();
+            OnRoomChanged();
         }
 
         // ------------------------------------------------------------------------------------------------ the ticket, the lobby's exit

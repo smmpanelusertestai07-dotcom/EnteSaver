@@ -1024,6 +1024,65 @@ namespace WolfArena.UI.Tests
             Assert.That(link.RoomNotice, Is.EqualTo("THE ROOM WAS CLOSED"), "kept for the lobby that shows next");
         }
 
+        /// <summary>A KICK out of the room this phone's player paid for: the relay's notice says that the fee is back too; another
+        /// room's (a free one) as it is.</summary>
+        [Test]
+        public void AKickOutOfAPaidRoomSaysThatTheFeeIsBack()
+        {
+            var view = Make();
+            RoomsHost.LobbyReady(view, false);
+            server.PaidNow = new GDict { ["tid"] = "t1", ["code"] = "123456", ["role"] = "player", ["fee"] = 20L };
+            link.RoomNotice = "THE HOST REMOVED YOU FROM ROOM 123456";
+            link.Fire();
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM 123456. YOUR ENTRY FEE IS BACK."));
+            view.Dialogs.CloseModal();
+            link.RoomNotice = "THE HOST REMOVED YOU FROM ROOM 654321";
+            link.Fire();
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("THE HOST REMOVED YOU FROM ROOM 654321"));
+        }
+
+        /// <summary>The game's server says that this phone's player is out of the paid room (IRoomsServer.PutOut) while the relay's
+        /// room does not know: the phone leaves it and the lobby says why, over the room's page too, whose OK leads to the list.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TheServersWordThatHeIsOutEndsTheRoomHereAndIsSaid(bool onThePage)
+        {
+            link.JoinState = "in";
+            link.Joining = "123456";
+            link.InRoomNow = true;
+            var view = Make();
+            RoomsHost.LobbyReady(view, false);
+            if (onThePage)
+                view.OpenRoomPage();
+            server.TellPutOut("123456", "THE HOST REMOVED YOU FROM ROOM 123456. YOUR ENTRY FEE IS BACK.");
+            Assert.That(link.Calls, Has.Member("leave"), "the relay's room is left");
+            VisualElement n = view.Dialogs.Modal;
+            Assert.That(n.Q<Label>("Title").text + ": " + n.Q<Label>("NoticeText").text, Is.EqualTo("CUSTOM ROOM: THE HOST REMOVED YOU FROM ROOM 123456. YOUR ENTRY FEE IS BACK."));
+            Assert.That(link.RoomNotice, Is.EqualTo(""), "said once");
+            link.InRoomNow = false;
+            n.Q<UiButton>("NoticeOk").EmitPressed();
+            if (onThePage)
+                Assert.That(Shown(view).Page, Is.EqualTo("rooms"), "OK: the list of rooms");
+            else
+                Assert.That(view.Dialogs.Modal, Is.Null, "OK: the bare lobby again");
+            RoomsHost.Leave(view);
+            server.TellPutOut("123456", "AGAIN");
+            Assert.That(view.Dialogs.Modal == null || onThePage, Is.True, "a lobby that left hears nothing");
+        }
+
+        /// <summary>A host whose paid room the server closed (its time was over): the room is closed here too.</summary>
+        [Test]
+        public void TheServersWordThatAHostsRoomIsOverClosesIt()
+        {
+            link.RoomCode = "123456";
+            link.InRoomNow = true;
+            var view = Make();
+            RoomsHost.LobbyReady(view, false);
+            server.TellPutOut("123456", "ROOM 123456 IS CLOSED. YOUR ENTRY FEE IS BACK.");
+            Assert.That(link.Calls, Has.Member("close"));
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo("ROOM 123456 IS CLOSED. YOUR ENTRY FEE IS BACK."));
+        }
+
         /// <summary>_on_room_changed's notice over the room's own page: said by the lobby (not the page), and its OK and Android
         /// back lead to the list of rooms; the live room list is followed meanwhile (its meta rooms_live).</summary>
         [Test]

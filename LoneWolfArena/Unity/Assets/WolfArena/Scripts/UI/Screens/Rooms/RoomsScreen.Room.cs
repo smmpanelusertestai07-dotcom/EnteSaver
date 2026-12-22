@@ -69,10 +69,10 @@ namespace WolfArena.UI
             rDrawn = "";
             joinEnded = false;
             rCount = rStatus = rNote = rWait = rFeeWhen = null;
-            rStart = rStartWhy = rInvite = rInviteAll = rPaid = null;
+            rStart = rStartWhy = rInvite = rInviteAll = rPaid = rAbsent = null;
             rRulesAll = null;
             rSeats = null;
-            rPaidPrize = rPaidEntry = rPaidState = null;
+            rPaidPrize = rPaidEntry = rPaidState = rAbsentText = null;
             rSig = "";
             ForgetChat();
             CloseVoicePopup();
@@ -442,6 +442,8 @@ namespace WolfArena.UI
             rSeats.SlotTapped += AskPlace;
             rSeats.PlayerTapped += SeatTapped;
             v.AddChild(rSeats);
+            if (link.RoomCode != "")
+                AbsentBar(v);
         }
 
         /// <summary>room_page.gd _action_row: the voice's marks, INVITE above START in the bottom right corner (or, for a player, the status
@@ -656,6 +658,7 @@ namespace WolfArena.UI
                 DimStart(!st.Ok || rStarting);
                 if (!rStarting)
                     UiKit.SetCaption(rStart, "START");
+                FollowAbsent(paid && !rStarting ? p : null, members);
             }
             if (rWait != null)
                 rWait.text = st.Text;           // (a player's page: the status in START's place)
@@ -894,11 +897,8 @@ namespace WolfArena.UI
             return ReportRules.CtxIdOf(tid);
         }
 
-        /// <summary>The host's KICK, asked first: the room lets a kicked player in no more (Cloud.KickFromGroup).</summary>
-        void AskKick(string id)
-        {
-            string who = GV.Str((MemberOf(id) ?? new GDict()).Get("name", "PLAYER"));
-            Ask("KICK PLAYER?", GStr.Format("Put %s out of the room? They cannot come back into it.", who), "KICK", () => link.KickFromGroup(id), true);
-        }
+        /// <summary>The host's KICK, asked first: the room lets a kicked player in no more (PutOut).</summary>
+        void AskKick(string id) =>
+            Ask("KICK PLAYER?", RoomTexts.KickText(NameOf(id), !server.RoomPaid().IsEmpty()), "KICK", () => PutOut(id), true);
     }
 }

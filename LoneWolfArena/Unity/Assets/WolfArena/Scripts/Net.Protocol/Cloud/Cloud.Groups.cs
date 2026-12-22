@@ -281,14 +281,24 @@ namespace WolfArena.Net.Protocol
             GroupChanged?.Invoke();
         }
 
+        /// Why a player is out of a room its host KICKed them from (RoomNotice; %s the room's ID).
+        public const string KICKED_TEXT = "THE HOST REMOVED YOU FROM ROOM %s";
+
         /// cloud.gd kick_from_group: the leader's REMOVE: that member is told ("gkick") and leaves the roster. In a
-        /// custom room it is the host's KICK: that id is not let in again while the room is open.
+        /// custom room it is the host's KICK: that id is not let in again while the room is open [C#: also one who paid for the
+        /// room and is not in it, or on the way in: Tools/ported_from/gap_money.txt KICK IN A PAID ROOM].
         public void KickFromGroup(string id)
         {
-            if (Group.IsEmpty() || GV.Str(Group.Get("leader", "")) != MyId || id == MyId || !GroupHas(id))
+            if (Group.IsEmpty() || GV.Str(Group.Get("leader", "")) != MyId || id == MyId)
                 return;
-            if (InRoom())
+            if (InRoom() && !string.IsNullOrEmpty(id))
                 RoomKicked[id] = true;           // (the room's KICK: not let in again while it is open)
+            if (!GroupHas(id))
+            {
+                if (InRoom())
+                    GrpTable("invited").Erase(id);   // (the place kept for one on the way in)
+                return;
+            }
             CodeKicked[id] = true;               // (nor by the GROUP CODE this run: an invite still can)
             GroupSend(new GDict { { "k", "gkick" }, { "id", id } });
             GroupDrop(id);
@@ -645,7 +655,7 @@ namespace WolfArena.Net.Protocol
                     if (f == leader && GV.Str(d.Get("id", "")) == MyId)
                     {
                         if (InRoom())
-                            RoomGone("THE HOST REMOVED YOU FROM ROOM %s");
+                            RoomGone(KICKED_TEXT);
                         else
                         {
                             GroupClose(false);

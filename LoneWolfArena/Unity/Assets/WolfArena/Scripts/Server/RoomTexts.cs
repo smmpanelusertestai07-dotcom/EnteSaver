@@ -746,6 +746,16 @@ namespace WolfArena.Server
             GStr.Format("Move to place %d (%s)?", team * perTeam + slot + 1, TEAM_NAMES[Math.Max(0, Math.Min(team, 1))]);
 
         public const string PLACE_TAKEN = "THAT PLACE IS TAKEN";
+
+        // ---- KICK in a paid room (not in Godot: Tools/ported_from/gap_money.txt KICK IN A PAID ROOM)
+        /// <summary>The host's page: who paid for its room and is not in it, and the title of their list.</summary>
+        public const string ABSENT_TITLE = "PAID, NOT IN THE ROOM YET";
+        public static string AbsentText(string names) => ABSENT_TITLE + ": " + names;
+        /// <summary>One who just paid is on the way into the room: named only once it was not in it for so long.</summary>
+        public const long ABSENT_AFTER_MS = 5000;
+        /// <summary>KICK PLAYER? asked for a paid room's player: the fee goes back.</summary>
+        public static string KickText(string who, bool paid) =>
+            GStr.Format("Put %s out of the room? They cannot come back into it.", who) + (paid ? " Their entry fee goes back to them." : "");
         public const string COPIED = "COPIED: SEND IT TO YOUR FRIENDS";
 
         // ---------------------------------------------------------------- G1, the paid guard (not at the pin: lobby.gd)

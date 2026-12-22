@@ -24,10 +24,12 @@ namespace WolfArena.Server.Tests
         /// create and join name, the server's refusal of the other app's and its words (ServerApi.Paid.cs, ServerApi.cs).
         /// [sp-fixnow] Cloudflare's daily cap page (S18 W04): its error and words. The words of the answers Godot has none
         /// for (ServerApi.Answers.cs), the team sizes of the paid rooms (ServerApi.Config.cs) and the seat of a started paid match
-        /// (ServerApi.Seat.cs; PAID_AGAIN_TEXT is Godot's, newer than the pin): Tools/ported_from/gap_money.txt.
+        /// (ServerApi.Seat.cs; PAID_AGAIN_TEXT is Godot's, newer than the pin), KICK in a paid room (ServerApi.Kick.cs):
+        /// Tools/ported_from/gap_money.txt.
         static readonly string[] UNITY_ONLY = { "REPORTS_SEND_PATH", "REPORTS_PATH", "APP", "OTHER_APP", "OTHER_APP_TEXT",
             "DAY_CAP_ERR", "DAY_CAP_TEXT", "MORE_ERR_TEXT", "BANNED_UNTIL", "BANNED_FOR_GOOD", "SIZE_OFF_TEXT", "ROOMS_DAY_TEXT",
-            "RESTORED_WAIT_FMT", "PAID_SIZES", "SEAT_S", "CALL_OFF_GAP_S", "CALL_OFF_TRIES", "PAID_AGAIN_TEXT" };
+            "RESTORED_WAIT_FMT", "PAID_SIZES", "SEAT_S", "CALL_OFF_GAP_S", "CALL_OFF_TRIES", "PAID_AGAIN_TEXT",
+            "KICK_GAP_S", "REMOVED_FMT", "ROOM_OFF_FMT" };
 
         [Test]
         public void EveryConstIsGodots()

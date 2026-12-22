@@ -182,6 +182,18 @@ namespace WolfArena.UI.Tests
         }
 
         public void InviteAll(Action<ServerReply> done) => done(new ServerReply { Ok = true });
+        public void KickPaid(string id) => Calls.Add("kick_paid:" + id);
+        /// <summary>Who paid for the hosted room, as the server says it (null: no answer).</summary>
+        public List<GDict> RollNow = new List<GDict>();
+        public int RollAsks;
+        public void FetchRoll(Action<bool, List<GDict>> done)
+        {
+            RollAsks++;
+            done(RollNow != null, RollNow == null ? null : new List<GDict>(RollNow));
+        }
+        public event Action<string, string> PutOut;
+        /// <summary>The server's word that this phone is out of its paid room (ServerApi.PutOut).</summary>
+        public void TellPutOut(string code, string why) => PutOut?.Invoke(code, why);
         public GDict Paid => PaidNow;
         public GDict RoomPaid() => RoomPaidNow;
         public GDict RoomPaidAgainNow = new GDict();

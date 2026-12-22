@@ -110,7 +110,7 @@ namespace WolfArena.UI
         void CloseRoom();
         /// <summary>Cloud.room_take(team, slot): false when the place is taken.</summary>
         bool RoomTake(long team, long slot);
-        /// <summary>Cloud.kick_from_group(id).</summary>
+        /// <summary>Cloud.kick_from_group(id): also one who is not in the room (never let in while it is open).</summary>
         void KickFromGroup(string id);
         /// <summary>
         /// Cloud.room_start: the host's START. "" when the match starts, else why it cannot (CANNOT START). THE HOOK:
@@ -160,6 +160,12 @@ namespace WolfArena.UI
         void JoinChallenge(GDict card, Action<ServerReply> done);
         void StartChallenge(List<object> roster, Action<ServerReply> done);
         void InviteAll(Action<ServerReply> done);
+        /// <summary>The host's KICK in its paid room on the game's server (ServerApi.KickPaid), and who paid for that room but its
+        /// host, [{id, name}] (FetchRoll: done(false, null) with no answer).</summary>
+        void KickPaid(string id);
+        void FetchRoll(Action<bool, List<GDict>> done);
+        /// <summary>This phone's account is out of its paid room without having left it: the room's ID, why (ServerApi.PutOut).</summary>
+        event Action<string, string> PutOut;
         /// <summary>Server.paid: the paid challenge this phone is in ({} none).</summary>
         GDict Paid { get; }
         /// <summary>Server.room_paid(cloud): the challenge of the room this phone sits in ({} for a free room).</summary>
