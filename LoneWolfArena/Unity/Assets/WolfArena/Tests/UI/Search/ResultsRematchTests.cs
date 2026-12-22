@@ -13,6 +13,7 @@
 // Nothing here talks to a network.
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -233,6 +234,14 @@ namespace WolfArena.UI.Tests
             Assert.That(Challenges(pa, pb).Count, Is.EqualTo(1), "one challenge, the old host's (each takes the other's)");
             Assert.That(Challenges(pb, pa).Count, Is.EqualTo(0));
             Assert.That(deskA.Leaves + deskB.Leaves, Is.EqualTo(0), "both keep their seats");
+            Assert.That(ResultsStillTold(), Is.EqualTo(0), "the results are gone: nothing of the search side keeps them");
+        }
+
+        // the results' stand-in lobbies that the search side still tells of its tickets (RoomTickets.Ended)
+        static int ResultsStillTold()
+        {
+            var told = (Delegate)typeof(RoomTickets).GetField("Ended", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+            return told == null ? 0 : Array.FindAll(told.GetInvocationList(), d => d.Target is RematchLobby).Length;
         }
 
         [TestCase(true, "the host takes only friends' challenges: his own goes out")]

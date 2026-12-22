@@ -552,8 +552,8 @@ namespace WolfArena.UI
             if (Match != null) Match.RematchAsked -= OnTheyWant;
             if (!(online || teamAgain) || cl == null) return;
             ForgetPlayAgain();
+            serverLobby?.Close();              // (a rematch that loads has its seat already: only the search side lets these results go)
             if (loading) return;
-            serverLobby?.Close();
             if (cl.HasInvite() && GV.Str(cl.InviteFrom().Get("id", "")) == peerId) cl.Answer(false);
             if (starting && !cl.InSession && cl.WaitingForId() == peerId && peerId != "") cl.CancelInvite();
         }
