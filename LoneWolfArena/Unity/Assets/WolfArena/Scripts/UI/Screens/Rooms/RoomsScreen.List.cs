@@ -20,7 +20,6 @@ namespace WolfArena.UI
         public const float ROW_H = 88f;
         public const float PAID_ROW_H = 146f;
         public const float JOIN_W = 104f;
-        public static readonly Color PLATE = new Color(0.56f, 0.37f, 0.05f, 0.96f);
         public static readonly Color PLAYING_GOLD = new Color(1f, 0.8f, 0.28f);
         public static readonly Color GOLD_MID = new Color(0.36f, 0.25f, 0.05f, 0.97f);
 
@@ -35,6 +34,7 @@ namespace WolfArena.UI
         UiLineEdit idField;
         bool listPaidShown;                        // W03: the paid rooms showed when the page was built (FillList builds it again when not)
         List<string> shownRows = new List<string>();
+        readonly List<RoomRow> freeRows = new List<RoomRow>();       // the free rooms' rows as they stand (each kept while its room is listed)
 
         public IReadOnlyList<string> ShownRows => shownRows;
 
@@ -92,6 +92,7 @@ namespace WolfArena.UI
             list = VBox(6);
             list.name = "RoomsList";
             UiLayout.SetSizeFlagsHorizontal(list, UiLayout.SIZE_EXPAND_FILL);
+            freeRows.Clear();
             listScroll.Add(list);
             col.AddChild(listScroll);
             BuildBar(col);
@@ -248,47 +249,70 @@ namespace WolfArena.UI
             countLabel.text = RoomTexts.CountText(all);
             bool look = online && ticks - link.RoomsListenMs < RoomTexts.LOOK_MS;
             var sig = new System.Text.StringBuilder("rooms|" + online + "|" + offline + "|" + look + "|" + more + "|" + hidden);
-            var ids = new List<string>();
             foreach (GDict e in rooms)
-            {
-                string s = RoomShown(e);
-                sig.Append('|').Append(s);
-                ids.Add(GV.Str(e.Get("id", "")));
-            }
+                sig.Append('|').Append(RoomShown(e));
             if (sig.ToString() == signature)
                 return;
             signature = sig.ToString();
-            // (a row above went or came: the rows moved, and a tap right after it is not trusted: NetRooms.moved_ms)
-            for (int i = 0; i < ids.Count; i++)
-            {
-                int was = lastIds.IndexOf(ids[i]);
-                if (was >= 0 && was != i)
-                {
-                    link.MovedMs = ticks;
-                    break;
-                }
-            }
-            lastIds = ids;
-            list.Clear();
-            shownRows = new List<string>();
-            foreach (GDict e in rooms)
-            {
-                list.Add(FreeRow(e));
-                shownRows.Add(GV.Str(e.Get("code", "")));
-            }
+            PlaceRows(rooms, ticks);
             if (rooms.Count == 0)
                 list.Add(EmptyState(online, offline, all.Count > 0, look));
             if (more > 0)
-            {
-                Label l = UiKit.Label(RoomTexts.MoreText(more), 16, UiKit.TEXT_DIM, "bold");
-                l.name = "RoomsMore";
-                list.Add(l);
-            }
+                list.Add(UnderRows(RoomTexts.MoreText(more), 16, UiKit.TEXT_DIM, "RoomsMore"));
             if (hidden > 0)
-                list.Add(Wrapped(RoomTexts.ClockText(hidden), 15, UiKit.ACCENT, "bold", 700f, "RoomsClock"));
+                list.Add(UnderRows(RoomTexts.ClockText(hidden), 15, UiKit.ACCENT, "RoomsClock"));
+            list.Sort();
+            UiKit.DragScroll(listScroll, list);          // a finger drag on a row scrolls the list
         }
 
-        List<string> lastIds = new List<string>();
+        /// <summary>room_list.gd fill's rows. A row is made once per room (its host) and kept while the room is listed: it is drawn again
+        /// when what it shows changed, taken out when the room went, and never made again for another room's sake, so a finger that
+        /// comes down on a row presses the room that row shows, whatever the others do meanwhile. All that is no row (the empty state,
+        /// the lines under the rows) goes: it is made anew. A row that stands elsewhere now, or shows its host's next room, says so in
+        /// MovedMs: a tap right after it is not trusted (RoomsFlow.RoomTapped).</summary>
+        void PlaceRows(List<GDict> rooms, long ticks)
+        {
+            var had = new List<RoomRow>(freeRows);       // the rows as they stood (null: its room is still there)
+            freeRows.Clear();
+            shownRows = new List<string>();
+            bool moved = false;
+            for (int i = 0; i < rooms.Count; i++)
+            {
+                GDict e = rooms[i];
+                string id = GV.Str(e.Get("id", ""));
+                int was = had.FindIndex(r => r != null && r.HostId == id);
+                RoomRow row = was < 0 ? new RoomRow(this, id) : had[was];
+                if (was >= 0)
+                    had[was] = null;
+                bool next = row.Show(e, RoomShown(e), server.CardFor(GV.Str(e.Get("code", "")), id));
+                moved |= was >= 0 && (was != i || next);
+                freeRows.Add(row);
+                shownRows.Add(row.Code);
+            }
+            for (int i = list.childCount - 1; i >= 0; i--)
+                if (!(list[i] is RoomRow r) || had.Contains(r))
+                    list.RemoveAt(i);
+            for (int i = 0; i < freeRows.Count; i++)
+            {
+                RoomRow row = freeRows[i];
+                if (row.parent != list)
+                    list.Insert(i, row);
+                else if (list[i] != row)
+                    row.PlaceBehind(list[i]);            // (moved without leaving the page: a finger on a row keeps its press)
+            }
+            if (moved)
+                link.MovedMs = ticks;
+        }
+
+        /// <summary>A line under the rows (RoomsMore, RoomsClock): in the middle, wrapped.</summary>
+        static Label UnderRows(string text, int size, Color col, string nodeName)
+        {
+            Label l = UiKit.Label(text, size, col, "bold");
+            l.name = nodeName;
+            l.style.unityTextAlign = TextAnchor.UpperCenter;
+            l.style.whiteSpace = WhiteSpace.Normal;
+            return l;
+        }
 
         bool IsFree(GDict e) => server.CardFor(GV.Str(e.Get("code", "")), GV.Str(e.Get("id", ""))).IsEmpty();
 
@@ -324,81 +348,55 @@ namespace WolfArena.UI
             return box;
         }
 
-        /// <summary>One free room's row: its map and name, the room's name over its ID and host, the mode over the rules, the team size over n / max, a padlock, the join mark.</summary>
-        VisualElement FreeRow(GDict e)
+        /// <summary>room_list.gd row: one free room's row, kept for as long as the room is listed. What it draws (RoomsScreen.RowArt.cs) and what
+        /// a tap on it does are of its card as listed now. Godot's one button (a tap on its last JOIN_W px joins, elsewhere the room's
+        /// details) is two here, under the drawing.</summary>
+        sealed class RoomRow : UiBox
         {
-            string code = GV.Str(e.Get("code", ""));
-            bool full = RoomTexts.IsFull(e);
-            bool old = GV.Int(e.Get("sv", 1L)) < RoomTexts.SIGNS;
-            bool playing = GV.Truthy(e.Get("playing", false)) && !full;
-            var row = HBox(0);
-            row.name = "PublicRoom_" + code;
-            UiLayout.SetCustomMinimumSize(row, new Vector2(0f, ROW_H));
-            UiLayout.SetSizeFlagsHorizontal(row, UiLayout.SIZE_EXPAND_FILL);
-            var main = new UiButton { name = "PublicRoomOpen_" + code };
-            main.focusable = false;
-            UiLayout.SetSizeFlagsHorizontal(main, UiLayout.SIZE_EXPAND_FILL);
-            main.CustomMinimumSize = new Vector2(0f, ROW_H);
-            Color plate = full || old ? new Color(PLATE.r * 0.55f, PLATE.g * 0.55f, PLATE.b * 0.55f, 0.96f) : PLATE;
-            StyleBox box = UiKit.Chamfer(plate, 12, 0, Color.clear, 0f, new[] { "bl" });
-            foreach (string s in UiButton.STYLE_NAMES)
-                if (s != "focus")
-                    main.AddThemeStyleboxOverride(s, box);
-            main.AddThemeStyleboxOverride("pressed", UiKit.Chamfer(new Color(plate.r + 0.12f, plate.g + 0.12f, plate.b + 0.12f, 0.96f), 12, 0, Color.clear, 0f, new[] { "bl" }));
-            var inner = HBox(14);
-            inner.pickingMode = PickingMode.Ignore;
-            UiKit.FullRect(inner);
-            // the map's tile with its name
-            var pic = VBox(0);
-            pic.pickingMode = PickingMode.Ignore;
-            UiLayout.SetCustomMinimumSize(pic, new Vector2(176f, ROW_H - 4f));
-            pic.style.backgroundColor = new Color(0.1f, 0.1f, 0.12f);
-            pic.Alignment = UiBox.AlignmentMode.End;
-            pic.AddChild(UiKit.Label(RoomTexts.MAP_NAME, 14, UiKit.TEXT, "heavy"));
-            inner.AddChild(pic);
-            var c1 = VBox(2);
-            c1.pickingMode = PickingMode.Ignore;
-            UiLayout.SetSizeFlagsHorizontal(c1, UiLayout.SIZE_EXPAND_FILL);
-            c1.AddChild(Ellipsis(UiKit.Label(GV.Str(e.Get("name", "")), 21, UiKit.TEXT, "heavy")));
-            c1.AddChild(Ellipsis(UiKit.Label("ID:" + code + "   HOST " + GV.Str(e.Get("host", "")), 15, new Color(1f, 1f, 1f, 0.8f), "bold")));
-            inner.AddChild(c1);
-            var c2 = VBox(2);
-            c2.pickingMode = PickingMode.Ignore;
-            UiLayout.SetCustomMinimumSize(c2, new Vector2(220f, 0f));
-            c2.AddChild(UiKit.Label(RoomTexts.MODE_NAME, 18, UiKit.TEXT, "bold"));
-            c2.AddChild(Ellipsis(UiKit.Label(GV.Str(e.Get("rules", "")), 16, new Color(1f, 1f, 1f, 0.88f), "bold")));
-            inner.AddChild(c2);
-            var c3 = VBox(2);
-            c3.pickingMode = PickingMode.Ignore;
-            UiLayout.SetCustomMinimumSize(c3, new Vector2(120f, 0f));
-            c3.AddChild(UiKit.Label(RoomTexts.SizeWord(GV.Int(e.Get("size", 1L))), 21, UiKit.TEXT, "heavy"));
-            c3.AddChild(UiKit.Label(GStr.Format("%d / %d", GV.Int(e.Get("filled", 0L)), GV.Int(e.Get("total", 2L))), 18, full ? UiColor.Lightened(UiKit.BAD, 0.25f) : UiKit.TEXT, "number"));
-            inner.AddChild(c3);
-            if (GV.Truthy(e.Get("pw", false)))
+            readonly UiButton open, join;
+            readonly Canvas2D art;
+            GDict card = new GDict(), paid = new GDict();
+            string shown;
+
+            public RoomRow(RoomsScreen s, string hostId) : base(false)
             {
-                Label lk = UiKit.Label("PASSWORD", 12, UiKit.TEXT, "heavy");
-                lk.name = "RoomLock";
-                inner.AddChild(lk);
+                HostId = hostId;
+                Separation = 0;
+                UiLayout.SetCustomMinimumSize(this, new Vector2(0f, ROW_H));
+                UiLayout.SetSizeFlagsHorizontal(this, UiLayout.SIZE_EXPAND_FILL);
+                open = new UiButton { focusable = false, CustomMinimumSize = new Vector2(0f, ROW_H) };
+                UiLayout.SetSizeFlagsHorizontal(open, UiLayout.SIZE_EXPAND_FILL);
+                open.Pressed += () => s.OpenDetails(card, false);
+                AddChild(open);
+                join = new UiButton { focusable = false, CustomMinimumSize = new Vector2(JOIN_W, ROW_H) };
+                join.Pressed += () => s.Flow.RoomTapped(card);
+                AddChild(join);
+                art = ArtOver(this, open, join, () => card, () => paid);
             }
-            main.Add(inner);
-            main.Pressed += () => OpenDetails(e, false);
-            row.AddChild(main);
-            var joinMark = new UiButton { name = "PublicJoin_" + code };
-            joinMark.focusable = false;
-            joinMark.CustomMinimumSize = new Vector2(JOIN_W, ROW_H);
-            joinMark.AddThemeStyleboxOverride("normal", box);
-            joinMark.AddThemeStyleboxOverride("hover", box);
-            joinMark.AddThemeStyleboxOverride("disabled", box);
-            joinMark.AddThemeStyleboxOverride("pressed", UiKit.Chamfer(new Color(1f, 1f, 1f, 0.3f), 12, 0, Color.clear, 0f, new[] { "bl" }));
-            joinMark.AddThemeFontOverride("heavy");
-            joinMark.AddThemeFontSizeOverride(full || old ? (full ? 17 : 13) : (playing ? 15 : 24));
-            joinMark.AddThemeColorOverride("font_color", playing ? PLAYING_GOLD : UiKit.TEXT);
-            joinMark.text = full ? "FULL" : (old ? "UPDATE" : (playing ? "PLAYING" : "JOIN"));   // (the flag-and-plus mark of Godot is a word here)
-            GDict card = e;
-            joinMark.Pressed += () => Flow.RoomTapped(card);
-            row.AddChild(joinMark);
-            RowArt(row, main, inner, joinMark, e);      // draw_row's art over the row: RoomsScreen.RowArt.cs
-            return row;
+
+            public string HostId { get; }
+
+            /// <summary>The ID of the room it shows.</summary>
+            public string Code { get; private set; }
+
+            /// <summary>The room as listed now (`says`: all the row shows of it; `pc`: its PAID card), drawn again when that changed. True:
+            /// the host's next room, in the row of the one before.</summary>
+            public bool Show(GDict e, string says, GDict pc)
+            {
+                card = e;
+                paid = pc;
+                if (says == shown)
+                    return false;
+                shown = says;
+                art.QueueRedraw();
+                string code = GV.Str(e.Get("code", ""));
+                bool next = Code != null && Code != code;
+                Code = code;
+                name = "PublicRoom_" + code;
+                open.name = "PublicRoomOpen_" + code;
+                join.name = "PublicJoin_" + code;
+                return next;
+            }
         }
 
         static Label Ellipsis(Label l) => UiKit.Ellipsis(l);
