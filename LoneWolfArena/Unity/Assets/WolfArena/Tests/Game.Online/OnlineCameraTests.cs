@@ -11,11 +11,13 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
+using WolfArena.Game.World;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
 using Is = UnityEngine.TestTools.Constraints.Is;
@@ -137,6 +139,72 @@ namespace WolfArena.Game.Online.Tests
             TestContext.WriteLine(string.Format(CultureInfo.InvariantCulture,
                 "{0} cases: at most {1:0.0000} m beside the room's line and {2:0.000000} rad off it; {3} with the camera nearer (a slanted wall or floor)",
                 rows, worstOff, worstTurn, nearer));
+        }
+
+        /// The same on the phone's own CARGO CAGE (MapBuilder's colliders) with shield walls up (ShieldWall's), where a fighter
+        /// gets to: Goldens/Match/aim_rig_map.json, the room's rig on the room's map. A collider one of the two has and the
+        /// other has not, or one that stands elsewhere, pulls the crosshair off the shot's line here.
+        [Test]
+        public void OnTheMapsOwnWallsTheCrosshairLiesOnTheRoomsLineToo()
+        {
+            var golden = MatchVectors.Obj(MatchVectors.Load("aim_rig_map.json"));
+            var map = new MapBuilder();
+            map.Build(scene.transform);
+            map.SetBarriers(false);
+            try
+            {
+                // (ShieldWall.Place; its movement world is of an assembly these tests do not name)
+                MethodInfo place = typeof(ShieldWall).GetMethod("Place");
+                object motion = Activator.CreateInstance(place.GetParameters()[1].ParameterType);
+                foreach (object o in MatchVectors.Arr(golden["walls"]))
+                {
+                    var w = MatchVectors.Arr(o);
+                    double yaw = D(w[3]);
+                    place.Invoke(null, new[] { scene.transform, motion, new Vector3((float)D(w[0]), (float)D(w[1]), -(float)D(w[2])),
+                        GodotSpace.ToUnity(new GVec3((float)-Math.Sin(yaw), 0f, (float)-Math.Cos(yaw))) });
+                }
+                Physics.SyncTransforms();
+                int rows = 0, pulled = 0, off = 0;
+                double worstOff = 0, worstTurn = 0;
+                string worst = "";
+                foreach (object o in MatchVectors.Arr(golden["rows"]))
+                {
+                    var r = MatchVectors.Arr(o);
+                    OnlineGun gun = OnlineGuns.Of((int)D(r[1]));
+                    eye.Cut();
+                    eye.Show(new GVec3((float)D(r[3]), (float)D(r[4]), (float)D(r[5])), (MatchStance)(int)D(r[0]), D(r[6]) * Deg, D(r[7]) * Deg,
+                        D(r[9]) * Deg, D(r[8]) * Deg, D(r[2]) > 0, gun, Frame);
+                    Transform cam = eye.ViewCamera.transform;
+                    var room = new Vector3((float)D(r[10]), (float)D(r[11]), -(float)D(r[12]));
+                    var line = new Vector3((float)D(r[13]), (float)D(r[14]), -(float)D(r[15]));
+                    Vector3 d = cam.position - room;
+                    float ahead = Vector3.Dot(d, line);
+                    double beside = (d - line * ahead).magnitude;
+                    worstTurn = Math.Max(worstTurn, Vector3.Cross(cam.forward, line).magnitude);
+                    if (beside > worstOff)
+                    {
+                        worstOff = beside;
+                        worst = "row " + rows + " (" + string.Join(", ", r.ConvertAll(v => D(v).ToString(CultureInfo.InvariantCulture))) + ")";
+                    }
+                    if (beside > 0.002)
+                        off++;
+                    if (D(r[16]) < 0.999)
+                        pulled++;
+                    Assert.That(ahead, Is.GreaterThan(-0.002f), "row " + rows + ": behind the room's camera, in a wall");
+                    rows++;
+                }
+                string all = string.Format(CultureInfo.InvariantCulture, "{0} places, a wall at the shoulder in {1}: at most {2:0.0000} m beside the "
+                    + "room's line and {3:0.000000} rad off it, {4} over 2 mm; the worst: {5}", rows, pulled, worstOff, worstTurn, off, worst);
+                TestContext.WriteLine(all);
+                Assert.That(rows, Is.EqualTo(1500));
+                Assert.That(pulled, Is.GreaterThan(200));
+                Assert.That(worstOff, Is.LessThan(0.002), all);
+                Assert.That(worstTurn, Is.LessThan(2e-4), all);
+            }
+            finally
+            {
+                map.Dispose();
+            }
         }
 
         // ------------------------------------------------------------------ the frame
