@@ -57,6 +57,7 @@ export const SIZES = {
 };
 const USUAL = ['Standard_D2als_v7', 'Standard_D2als_v6'];
 const REST = 584;                                   // rupees a month, asleep too: disk 245, address 339
+const DISK_WORK = 1.61;                             // rupees an hour at most: 0.1858 for 10,000 reads or writes, and no more than 86,800 are counted
 const TAGS = { 'made-by': 'world-azure' };
 const LIVE = ['Enabled', 'PastDue'];               // the states of a subscription in which everything can be done
 const NAMES = { wall: 'world-firewall', net: 'world-network', address: 'world-address', card: 'world-card', vm: 'world-machine', disk: 'world-disk' };
@@ -575,7 +576,8 @@ export async function run(argv, {
   };
   const price = (sizes) => {
     const h = SIZES[sizes[0]];
-    tell(`PRICE       about ${h.toFixed(2)} rupees an hour while it runs (${Math.round(h * 730)} a month without a pause), and ${REST} a month for its disk and address, asleep too; tax comes on top (Microsoft's public list, 22 Dec 2026)`);
+    tell(`PRICE       about ${h.toFixed(2)} rupees an hour while it runs (${Math.round(h * 730)} a month without a pause), and ${REST} a month for its disk and address, asleep too (Microsoft's public list, 22 Dec 2026)`);
+    tell(`            Besides: every read and write of the disk (at most ${DISK_WORK.toFixed(2)} an hour while it runs, mostly much less), what is sent out after 100 GB in a month (about 11 for each GB), and tax`);
     account();
   };
   const machine = async (host, { commit, compose }) => {

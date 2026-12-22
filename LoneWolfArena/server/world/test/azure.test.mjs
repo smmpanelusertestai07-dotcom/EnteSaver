@@ -195,6 +195,8 @@ test('plan, and up without --go: what would be sent, and nothing that changes an
     for (const what of ['world-firewall', 'world-network', 'world-address', 'world-card', 'world-machine']) assert.match(r.text, new RegExp(`^WOULD SEND {2}PUT wolf-world/\\w+/${what}$`, 'm'));
     assert.match(r.text, /Standard_D2als_v7, or if the account can not have it Standard_D2als_v6/);
     assert.match(r.text, /PRICE .* 4\.83 rupees an hour .*584 a month/);
+    // (and what no list of machines says: a disk's every read and write is counted, up to 86,800 an hour)
+    assert.match(r.text, /Besides: .*at most 1\.61 an hour.*after 100 GB in a month.*about 11 for each GB.*tax/);
     assert.match(r.text, /nothing was sent that changes anything/);
     assert.equal(r.kept, null);
   }
