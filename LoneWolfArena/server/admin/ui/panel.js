@@ -1649,6 +1649,7 @@
     if (m === 'same_loser' && w.loser) return `${w.loser.name} lost to them ${plural(w.loser.n, 'time', 'times')} in ${GIFTS_SEEN_D} days`;
     if (m === 'gift_loser') return `Got ${num(w.gifts_losers)} coins as gifts from players who lost to them`;
     if (m === 'free_coins') return `${Math.round((w.won_free * 100) / Math.max(1, w.won))}% of their wins came from players who never bought coins`;
+    if (m === 'no_show') return `${plural(w.no_shows, 'win', 'wins')} in ${GIFTS_SEEN_D} days with nobody of the other side in the match`;
     if (m === 'new_upi') return 'A new UPI ID: not the one of their first withdrawal';
     return m;
   }

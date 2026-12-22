@@ -60,14 +60,16 @@ export const courseOf = (w) => ({
 // withdraw_min_bought (a request made before that rule, or while it was 0, may have less); and its
 // course (courseOf). 'rejected' lists the returned and cancelled ones too (their result says which).
 // upi: null on a request with auto_return that waits unclaimed (CLAIM answers it with its UPI ID).
-// Its player's last GIFTS_SEEN_D days, in this life of the account (since its created; all four
+// Its player's last GIFTS_SEEN_D days, in this life of the account (since its created; all of them
 // null when it is deleted): gifts_in, gifts_from (the coins it got as gifts, from how many
 // players); won (its paid-room prizes); won_free (in the rooms of those prizes, the entry fees of
 // the players who lost and never bought coins: bought_paise 0, which follows RESTORE COINS; a
 // player deleted since is not counted). And its review marks (money v3 M12, collusion.js; they
 // never hold or refuse anything): marks, the words that apply (same_loser, gift_loser, free_coins,
-// new_upi); loser {pid, name, n}: the player who lost the most of those rooms (null: none);
-// gifts_losers: the coins it got as gifts from players who lost those rooms.
+// no_show, new_upi); loser {pid, name, n}: the player who lost the most of those rooms (null: none);
+// gifts_losers: the coins it got as gifts from players who lost those rooms; no_shows: how many of
+// those rooms had nobody of the losing side in the match (no beat after START and no report:
+// src/settle.js isMissing).
 export async function withdrawals(cx) {
   const s = cx.url.searchParams;
   const state = s.get('state') || 'requested';
@@ -97,6 +99,9 @@ export async function withdrawals(cx) {
             GROUP BY o.pid ORDER BY COUNT(*) DESC, o.pid LIMIT 1) END AS loser,
           CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT COALESCE(SUM(g.d), 0) FROM ledger g WHERE g.pid = w.pid AND g.at >= ${since}
             AND g.kind = 'gift' AND g.d > 0 AND EXISTS (SELECT 1 ${lost} AND o.pid = g.ref)) END AS gifts_losers,
+          CASE WHEN a.id IS NULL THEN NULL ELSE (SELECT COUNT(*) FROM ledger l JOIN challenges c ON c.tid = l.ref AND c.started > 0
+            WHERE ${seen} AND l.kind = 'prize' AND NOT EXISTS (SELECT 1 FROM entries o WHERE o.tid = l.ref AND o.st = 'lost'
+              AND (o.vote IS NOT NULL OR o.cheat = 1 OR o.beat > c.started))) END AS no_shows,
           CASE WHEN a.id IS NULL OR w.upi = '' THEN NULL ELSE (SELECT lower(f.upi) != lower(w.upi) FROM withdrawals f
             WHERE f.pid = w.pid AND f.created >= a.created AND f.upi != '' ORDER BY f.created, f.wid LIMIT 1) END AS new_upi
         FROM withdrawals w LEFT JOIN accounts a ON a.id = w.pid WHERE ${w.sql} ORDER BY w.created ${dir}, w.wid ${dir} LIMIT ${PAGE + 1}`)
@@ -112,7 +117,7 @@ export async function withdrawals(cx) {
       upi: x.upi, amount: x.amount, state: x.state, created: x.created, done_at: x.done_at, note: x.note, by: x.by,
       bought_inr: x.bought_paise === null ? null : inrOf(x.bought_paise), ...courseOf(x),
       gifts_in: x.gifts_in, gifts_from: x.gifts_from, won: x.won, won_free: x.won_free,
-      marks: marksOf(x, rules), loser: x.loser, gifts_losers: x.gifts_losers,
+      marks: marksOf(x, rules), loser: x.loser, gifts_losers: x.gifts_losers, no_shows: x.no_shows,
     })),
     (x) => `${x.created}.${x.wid}`,
   );

@@ -518,9 +518,10 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
       refused or moved. same_loser (one player lost at least 3 of the paid rooms whose prize it
       took), gift_loser (at least 1 coin of gifts from players who lost such rooms), free_coins (at
       least 50 % of its wins, and at least 100 coins, were the fees of players who never bought
-      coins; off unless both are met), new_upi (the UPI ID is not the one of its first withdrawal
-      in this life of the account, in any case). COLLUSION_RULES {same_loser, gift_loser, free_pct,
-      free_min, new_upi}: any of them, whole numbers, 0 = that mark off; a field out of range keeps
+      coins; off unless both are met), no_show (at least 1 of those rooms had nobody of the losing
+      side in the match), new_upi (the UPI ID is not the one of its first withdrawal in this life of
+      the account, in any case). COLLUSION_RULES {same_loser, gift_loser, free_pct, free_min,
+      no_show, new_upi}: any of them, whole numbers, 0 = that mark off; a field out of range keeps
       its default and the log names it once. No IP address or device is stored for them.
     THE AUDIT LOG keeps a UPI ID masked (B8; admin/src/db.js UPI_MASKED): the first 2 characters,
       "***@" and the bank's handle ("pl***@okaxis") in the rows of CLAIM, PAID, REJECT and BOUNCED

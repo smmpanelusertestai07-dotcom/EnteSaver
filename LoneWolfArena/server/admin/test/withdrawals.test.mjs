@@ -9,6 +9,7 @@ import { GIFTS_SEEN_D } from '../src/withdrawals.js';
 import { istTime } from '../../src/util.js';
 import { BACK_NOTES } from '../../src/withdraw.js';
 import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
+import { openPage } from './page.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -59,7 +60,7 @@ describe('the list', () => {
       wid, pid: p.id, name: `W${i + 1}`, player: 'open', upi: ['first@ybl', 'second@okicici', 'third@paytm'][i], amount: 100,
       state: 'requested', created: T0 + i * MIN, done_at: 0, note: '', by: '', bought_inr: ['0.00', '50.00', '10.00'][i],
       claimed_at: 0, claimed_by: '', until: 0, result: '', auto_return: 0, bounced_at: 0, bounced_by: '',
-      gifts_in: 0, gifts_from: 0, won: 0, won_free: 0, marks: [], loser: null, gifts_losers: 0,
+      gifts_in: 0, gifts_from: 0, won: 0, won_free: 0, marks: [], loser: null, gifts_losers: 0, no_shows: 0,
     })));
     assert.equal(r.body.next, null);
     assert.deepEqual(r.body.counts, { requested: { n: 3, coins: 300 }, paid: { n: 0, coins: 0 }, rejected: { n: 0, coins: 0 } });
@@ -216,6 +217,41 @@ describe("the player's gifts and paid-room wins", () => {
     await b.login(); // (a new session: the first one ended long ago)
     r = (await b.get('withdrawals', { state: 'all' })).body.list.find((x) => x.wid === second.body.wid);
     assert.deepEqual([r.marks, r.loser, r.gifts_losers, r.won], [['new_upi'], null, 0, 0]);
+    audit(env);
+  });
+
+  test('the review mark of a win with nobody of the other side in the match: how many, and what the page says', async () => {
+    const env = freshEnv();
+    clock.set(T0 - 2 * DAY);
+    const [w, a, c] = [await joined(env, 'WINNER'), await joined(env, 'FIRST'), await joined(env, 'SECOND')];
+    give(env, w, 0, 200);
+    give(env, a, 30);
+    give(env, c, 30);
+    await beat(env, w, a, 10);
+    await beat(env, w, c, 10);
+    const r = await post(env, w, '/v1/withdraw', { upi: 'winner@testbank', amount: 100 });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const b = await loggedIn(env);
+    const row = async () => (await b.get('withdrawals')).body.list[0];
+    assert.deepEqual([(await row()).marks, (await row()).no_shows], [[], 0], 'both players of each room were there');
+    // (as such a room stands in the books: its loser neither came into the match nor said anything)
+    const absent = (p) => q(env, 'UPDATE entries SET vote = NULL, voted = 0, beat = (SELECT started FROM challenges c WHERE c.tid = entries.tid) WHERE pid = ?', p.id);
+    absent(a);
+    assert.deepEqual([(await row()).marks, (await row()).no_shows], [['no_show'], 1]);
+    absent(c);
+    assert.deepEqual([(await row()).marks, (await row()).no_shows], [['no_show'], 2]);
+    const page = await openPage(env, b, '#/withdrawals');
+    assert.match(page.text(page.doc.querySelector('.wd')), /CHECK 2 wins in 30 days with nobody of the other side in the match/);
+    // he was there but said nothing (his game sent a sign of life), or he said how it ended
+    q(env, 'UPDATE entries SET beat = beat + 30000 WHERE pid = ?', a.id);
+    q(env, 'UPDATE entries SET vote = 0 WHERE pid = ?', c.id);
+    assert.deepEqual([(await row()).marks, (await row()).no_shows], [[], 0]);
+    // the owner's threshold: COLLUSION_RULES no_show, 0 switches it off
+    absent(a);
+    for (const [n, marks] of [[2, []], [0, []], [1, ['no_show']]]) {
+      env.COLLUSION_RULES = JSON.stringify({ no_show: n });
+      assert.deepEqual((await row()).marks, marks, `no_show ${n}`);
+    }
     audit(env);
   });
 

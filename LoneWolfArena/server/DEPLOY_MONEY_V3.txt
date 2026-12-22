@@ -89,7 +89,7 @@ MONEY SAFETY); this file is the list and the order.
                              Unset: no limit, as today. The number is the owner's choice.
     COLLUSION_RULES          NEW, optional JSON: the thresholds of the review marks in WITHDRAWALS.
                              Unset: the code's defaults {"same_loser": 3, "gift_loser": 1,
-                             "free_pct": 50, "free_min": 100, "new_upi": 1}.
+                             "free_pct": 50, "free_min": 100, "no_show": 1, "new_upi": 1}.
 
 4. WORKERS, in this order (in each folder: npx wrangler deploy)
   a. wa-api    LoneWolfArena/server       after 2 and 3. Its [vars] stay TEST_MODE "false" and
