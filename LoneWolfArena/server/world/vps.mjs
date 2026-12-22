@@ -23,6 +23,9 @@
 //                    fill them in from its field for them
 //   --mirror         the images from Google's copy of Docker Hub instead (the same ones: a digest names
 //                    their bytes), should Docker Hub have no more for the machine's address today
+//   --unpushed       a commit that no branch of origin has, as far as git here knows, all the same (git
+//                    fetch first: the machine can only fetch what is there, and a world that runs
+//                    stays down until it can)
 //   --template <name>, --city <name>, --repo <https address>, --host <name>   instead of what it finds
 //
 // The token: HOSTINGER_API_TOKEN, or a dummy where a proxy puts the real one in. It is never printed.
@@ -112,6 +115,18 @@ const partOf = (container) => PARTS.find((p) => new RegExp(`(?:^|[-_])${p}(?:[-_
 const endedWith = (c) => (c.state === 'exited' ? Number(/\((\d+)\)/.exec(c.status ?? '')?.[1] ?? NaN) : null);
 const good = (c) => (LASTING.includes(partOf(c)) ? c.state === 'running' && c.health === 'healthy' : endedWith(c) === 0);
 
+/** The check's last word in the logs ({good, at}), null while it has not said it. */
+function wordOf(logs) {
+  const e = (logs ?? []).filter((s) => partOf({ name: s.service }) === 'check').flatMap((s) => s.entries ?? []).filter((x) => /^(?:THE WORLD IS|NOT) GOOD\b/.test(x.line)).at(-1);
+  return e ? { good: e.line.startsWith('THE'), at: e.timestamp } : null;
+}
+
+/** The parts that are not as they should be. (What ended and is not listed: the check's word stands for all three.) */
+const badOf = (list, word) => PARTS.filter((p) => {
+  const c = list.filter((x) => partOf(x) === p);
+  return c.length === 0 && !LASTING.includes(p) ? p === 'check' && !word?.good : !c.some(good);
+});
+
 /** The world's own start line: when its database was made, its accounts and matches. */
 export function readyOf(logs) {
   const lines = (logs ?? []).filter((s) => s.service === 'world' || /world(?:[-_]\d+)?$/.test(s.service ?? '')).flatMap((s) => s.entries ?? []).map((e) => e.line);
@@ -149,13 +164,14 @@ export function clientOf({ api = API, token, tell = () => {}, sleep, now = Date.
         why = e.cause?.code ?? e.name;
       }
       const answer = res && await res.json().catch(() => null);
-      if (res?.ok) return answer;
+      if (res?.ok && answer !== null) return answer;
       if (res?.status === 401) throw new Stop('the provider does not take the token (HTTP 401): is it there, and not yet out of date?');
       // (429: it was not done, whatever it was. Anything else is asked again only when it just reads.)
-      const again = res?.status === 429 || (method === 'GET' && (!res || res.status >= 500));
+      const lost = !res || res.ok;                  // (nothing came, or something that is no JSON)
+      const again = res?.status === 429 || (method === 'GET' && (lost || res.status >= 500));
       if (!again || n >= TRIES) {
-        const text = res ? [`HTTP ${res.status}`, answer?.message, answer?.errors && JSON.stringify(answer.errors)].filter(Boolean).join(', ') : `no answer (${why})`;
-        throw new Stop(`${method} ${path}: ${text}${!res && method !== 'GET' ? ' (it may have been done all the same: look with status before you try again)' : ''}`);
+        const text = res ? [`HTTP ${res.status}`, res.ok && 'an answer that does not read', answer?.message, answer?.errors && JSON.stringify(answer.errors)].filter(Boolean).join(', ') : `no answer (${why})`;
+        throw new Stop(`${method} ${path}: ${text}${lost && method !== 'GET' ? ' (it may have been done all the same: look with status before you try again)' : ''}`);
       }
       const after = res?.headers.get('retry-after');
       const wait = res?.status === 429 ? Number(after) || (Date.parse(after) - now()) / 1000 || 30 : 2 ** n;
@@ -174,7 +190,7 @@ export function clientOf({ api = API, token, tell = () => {}, sleep, now = Date.
 export async function run(argv, {
   api = API, env = process.env, say = console.log, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, git = gitOf, outside = checkOutside,
 } = {}) {
-  const o = { words: [], go: false, show: false, inline: false, mirror: false };
+  const o = { words: [], go: false, show: false, inline: false, mirror: false, unpushed: false };
   const secrets = new Map();                        // what is never said -> what is said for it
   const veil = (text) => {
     let s = String(text);
@@ -345,12 +361,21 @@ export async function run(argv, {
     tell('NOTE        the world\'s address was not kept here: read back from the machine, and kept again');
   };
 
-  const deploy = async (m, word) => {
+  // the commit a word names, with its compose text: asked before anything is changed
+  const commitOf = (word) => {
     const commit = git(['rev-parse', '--verify', '--quiet', `${word}^{commit}`]).trim();
     if (!/^[0-9a-f]{40}$/.test(commit)) throw new Stop(`git knows no commit "${word}"`);
-    if (!git(['branch', '-r', '--contains', commit]).trim()) tell('NOTE        no branch of origin has this commit as far as git here knows: the machine can only fetch what is pushed');
+    if (!git(['branch', '-r', '--contains', commit]).trim()) {
+      const why = 'no branch of origin has this commit as far as git here knows, and the machine can only fetch what is pushed';
+      if (o.go && !o.unpushed) throw new Stop(`${why}. Push it (or git fetch, if it is there already); --unpushed sends it all the same, and a world that runs then stays down until the commit is there`);
+      tell(`NOTE        ${why}`);
+    }
     const own = git(['show', `${commit}:LoneWolfArena/server/world/compose.yaml`]);
     if (!own) throw new Stop('that commit has no world/compose.yaml');
+    return { commit, own };
+  };
+
+  const deploy = async (m, { commit, own }) => {
     const text = o.mirror ? mirrored(own) : own;
     const host = o.host ?? (/^srv\d+\.hstgr\.cloud$/.test(m.hostname) ? m.hostname : `srv${m.id}.hstgr.cloud`);
     const gate = world.gate ?? newGate();
@@ -363,7 +388,9 @@ export async function run(argv, {
     for (const [name, t] of [['the compose text', content], ['the variables', environment ?? '']]) if (t.length > TEXT_LIMIT) throw new Stop(`${name}: ${t.length} characters, the provider takes ${TEXT_LIMIT}`);
 
     const kept = { host, gate, url: `https://${host}/${gate}`, machine: m.id, commit, good: world.good };
+    const back = world.good && world.good !== commit ? `; update ${world.good.slice(0, 12)} --go brings back what ran before` : '';
     let before = null;
+    let said = null;                                // the check's last word about the run before
     let old = [];
     if (o.go) {
       await free(m.id);
@@ -381,7 +408,8 @@ export async function run(argv, {
       for (const p of there.filter((x) => x.name !== PROJECT)) tell(`NOTE        another project is on this machine: ${p.name}, ${p.state}. If it holds 80 or 443, the front cannot start`);
       if (there.some((x) => x.name === PROJECT)) {
         if (!world.gate) tell('NOTE        the address of the world that runs is not known here: it gets a new one, and the test app has to be built again');
-        before = readyOf(await logsOf(m));
+        const logs = await logsOf(m);
+        [before, said] = [readyOf(logs), wordOf(logs)];
         if (world.commit !== commit) old = (await containersOf(m)).map((c) => c.id);
       } else if (o.command === 'update') throw new Stop('there is no world on this machine yet: up <commit>');
       // the address is kept before anything is sent: a gate that is in use is never lost
@@ -411,7 +439,7 @@ export async function run(argv, {
         else if ((x.state === 'restarting' || endedWith(x) > 0) && !failing.has(p)) failing.set(p, now());
         if (now() - failing.get(p) > STUCK_MS) {
           printLog(await logsOf(m), p, 5);
-          throw new Stop(`${p} does not get through: ${STUCK[p]} The machine goes on trying by itself (status shows it)${world.good && world.good !== commit ? `; update ${world.good.slice(0, 12)} --go brings back what ran before` : ''}`);
+          throw new Stop(`${p} does not get through: ${STUCK[p]} The machine goes on trying by itself (status shows it)${back}`);
         }
       }
       const check = c.find((x) => partOf(x) === 'check');
@@ -421,7 +449,10 @@ export async function run(argv, {
         tell('   the check still waits for the world to answer under its name (a certificate can take a while); the front says:');
         printLog(await logsOf(m), 'front', 5);
       }
-      return check?.state === 'exited' && c;
+      if (up === null || check) return check?.state === 'exited' && c;
+      // (a provider may list only what runs: then the check's own last line says that it ended)
+      const word = wordOf(await logsOf(m));
+      return word !== null && (said === null || word.at !== said.at) && c;
     });
     const logs = await logsOf(m);
     tell('its check, on the machine itself:');
@@ -431,7 +462,7 @@ export async function run(argv, {
       if (before.born === after.born && after.accounts >= before.accounts) tell(`OK          the database is the one from before (${after.accounts} accounts)`);
       else tell('ATTENTION   the database is a NEW one: the provider did not keep the volumes. The test accounts are gone; each phone makes a new one by itself');
     }
-    const bad = PARTS.filter((p) => !list.some((c) => partOf(c) === p && good(c)));
+    const bad = badOf(list, wordOf(logs));
     if (bad.length) {
       tell(`NOT GOOD    ${bad.join(', ')}`);
       // (the check says what it saw; why, the three parts may say: a front without a certificate is healthy)
@@ -440,7 +471,7 @@ export async function run(argv, {
     if (bad.length === 0) saveWorld(o, { ...kept, good: commit });
     tell('its check, from here:');
     const from = await outside(filesOf(o).url, { env, say: tell });
-    if (bad.length) throw new Stop('the world is not good yet: see above');
+    if (bad.length) throw new Stop(`the world is not good yet: see above${back}`);
     if (!from) throw new Stop('the world is good on the machine itself, but not from here: see above. The provider\'s firewall is between (the command firewall looks at it), and this network, which may not let that name through: a phone on mobile data tells the two apart');
     tell(`THE WORLD IS UP. Its address is in ${o.file ?? 'world.json and world.url in the folder .lonewolf of your home folder'}`);
     return true;
@@ -463,13 +494,14 @@ export async function run(argv, {
     },
     up: async () => {
       if (!o.words[0]) throw new Usage('which commit?');
+      const commit = commitOf(o.words[0]);
       let m = await theMachine();
       tell(about(m));
       if (BROKEN.includes(m.state) || m.state === 'stopped') throw new Stop(`the machine is "${m.state}": the provider's panel says why`);
       m = await setUp(m);
       await wall(m);
       await recall(m);
-      await deploy(m, o.words[0]);
+      await deploy(m, commit);
       if (!o.go) tell('nothing was sent that changes anything (--go sends it)');
     },
     update: async () => commands.up(),
@@ -481,9 +513,10 @@ export async function run(argv, {
       await recall(m);
       const c = await containersOf(m);
       for (const x of c) tell(`   ${(partOf(x) ?? x.name).padEnd(6)} ${x.state.padEnd(10)} ${(x.health || '-').padEnd(10)} ${x.status}`);
-      const r = readyOf(await logsOf(m));
+      const logs = await logsOf(m);
+      const r = readyOf(logs);
       if (r) tell(`   the database: from ${r.born} UTC; at the last start ${r.accounts} accounts, ${r.matches} matches`);
-      return PARTS.every((q) => c.some((x) => partOf(x) === q && good(x)));
+      return badOf(c, wordOf(logs)).length === 0;
     },
     logs: async () => {
       if (o.words[0] && !PARTS.includes(o.words[0])) throw new Usage(`logs of what? ${PARTS.join(', ')}`);
@@ -534,7 +567,7 @@ export async function run(argv, {
     const takes = { '--machine': 'machine', '--file': 'file', '--template': 'template', '--city': 'city', '--repo': 'repo', '--host': 'host' };
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
-      if (['--go', '--show', '--inline', '--mirror'].includes(a)) o[a.slice(2)] = true;
+      if (['--go', '--show', '--inline', '--mirror', '--unpushed'].includes(a)) o[a.slice(2)] = true;
       else if (takes[a]) {
         if (argv[i + 1] === undefined) throw new Usage(`${a} needs a value`);
         o[takes[a]] = argv[++i];
@@ -557,8 +590,8 @@ export async function run(argv, {
       say(`${e.message}\nusage: node world/vps.mjs ${Object.keys(commands).join(' | ')} (the head of this file says what each does)`);
       return 2;
     }
-    if (!(e instanceof Stop)) throw e;
-    tell(`STOPPED     ${e.message}`);
+    // (what nobody expected is one plain line too, with its place in this file: a stack would go past the veil)
+    tell(`STOPPED     ${e instanceof Stop ? '' : `not expected (${/\w+\.mjs:\d+/.exec(e?.stack ?? '')?.[0] ?? 'no place'}): `}${e?.message ?? e}`);
     return 1;
   }
 }

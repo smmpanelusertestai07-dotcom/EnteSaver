@@ -75,8 +75,10 @@ AFTERWARDS
     node world/vps.mjs firewall [--go]         looks at the firewall (--go: puts it right)
     node world/vps.mjs down --go               the world away with all it keeps. The machine stays, and
                                                so does its cost
-  An update the machine cannot fetch (a commit that is not pushed) is said after a minute and a half, with
-  the command that brings back what ran before: a commit that was there once needs no fetching again.
+  An update stops the old parts before the new commit is there. So a commit that no branch of origin has (as
+  far as git here knows: git fetch first) is refused before anything is sent, and one the machine cannot
+  fetch, or whose check is not good, is said with the command that brings back what ran before: a commit
+  that was there once needs no fetching again.
   A restart of the machine or of a part needs nobody: accounts and results stay, and a match that was
   running goes on when the match server is back within a minute (its phones rejoin by themselves). A
   certificate is asked for once and kept; only down throws it away, and the authority gives a name five

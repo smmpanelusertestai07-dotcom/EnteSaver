@@ -8,7 +8,9 @@
 // loses the volumes), empty (a deploy leaves no container), docker (false: a system without Docker),
 // bad (a part that does not come up), late (seconds until the check ends), stuck (a part that ends in
 // an error and is started again, for ever), silent (the variables of a project are not given back),
-// held (the provider holds the processor back).
+// held (the provider holds the processor back), hides (a container that ended is not listed), garbled
+// (this many calls are answered 200 with a page instead of JSON; done all the same), says (a path -> what
+// it answers instead).
 import http from 'node:http';
 
 export function clockOf(start = Date.UTC(2026, 11, 22, 9)) {
@@ -53,7 +55,8 @@ export async function provider({ bearer = 'the-word-of-nobody', machines = [mach
   const page = (list) => ({ data: list, meta: { current_page: 1, per_page: 15, total: list.length } });
 
   // the containers of our compose text, some seconds after the deploy
-  const containersOf = (p) => (faults.empty ? [] : [['code', 20], ['npm', 60], ['world', 75], ['match', 70], ['front', 15], ['check', faults.late ?? 110]].map(([service, s], i) => {
+  const containersOf = (p) => everyOf(p).filter((c) => !(faults.hides && c.state === 'exited'));
+  const everyOf = (p) => (faults.empty ? [] : [['code', 20], ['npm', 60], ['world', 75], ['match', 70], ['front', 15], ['check', faults.late ?? 110]].map(([service, s], i) => {
     const age = (clock.at - p.at) / 1000;
     const lasts = ['world', 'match', 'front'].includes(service);
     // (what waits for a part that is stuck does not come up)
@@ -76,9 +79,10 @@ export async function provider({ bearer = 'the-word-of-nobody', machines = [mach
       world: [`world: ready: money off, database of ${p.born} UTC (20 migrations, 0 new), ${p.accounts} accounts, 3 matches`],
       // (a program that says too much: the tool still shows none of it)
       front: [`an error about ${m.hostname} at 192.0.2.15 and ${gate}`],
-      check: ['PASS  the world answers  (after 4 s)', faults.bad === 'check' ? 'NOT GOOD: the result is stored in 20 s' : 'THE WORLD IS GOOD in 20 s'],
+      // (its last line comes when it ends)
+      check: ['PASS  the world answers  (after 4 s)', ...(everyOf(p).find((c) => c.name.includes('check'))?.state === 'exited' ? [faults.bad === 'check' ? 'NOT GOOD: the result is stored in 20 s' : 'THE WORLD IS GOOD in 20 s'] : [])],
     };
-    return Object.entries(lines).map(([service, l]) => ({ service, entries: l.map((line) => ({ timestamp: iso(clock.at), line })) }));
+    return Object.entries(lines).map(([service, l]) => ({ service, entries: l.map((line) => ({ timestamp: iso(p.at + (faults.late ?? 110) * 1000), line })) }));
   };
 
   const routes = [
@@ -171,6 +175,11 @@ export async function provider({ bearer = 'the-word-of-nobody', machines = [mach
       const url = new URL(req.url, 'http://x');
       const answer = (status, value, headers = {}) => {
         calls.push({ method: req.method, path: req.url, body, status, answer: value });
+        if (status === 200 && faults.garbled > 0) {
+          faults.garbled--;
+          res.writeHead(200, { 'content-type': 'text/html' });
+          return res.end('<html>one moment, please');
+        }
         res.writeHead(status, { 'content-type': 'application/json', ...headers });
         res.end(JSON.stringify(value));
       };
@@ -183,6 +192,7 @@ export async function provider({ bearer = 'the-word-of-nobody', machines = [mach
         faults.broken--;
         return answer(500, { message: 'Server error', correlation_id: 'x' });
       }
+      if (faults.says && Object.hasOwn(faults.says, url.pathname)) return answer(200, faults.says[url.pathname]);
       for (const [method, path, fn] of routes) {
         const m = path.exec(url.pathname);
         if (method !== req.method || !m) continue;

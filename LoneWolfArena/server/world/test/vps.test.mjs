@@ -14,12 +14,13 @@ import { boughtOf, clockOf, machineOf, provider } from './provider.mjs';
 const COMPOSE = readFileSync(fileURLToPath(new URL('../compose.yaml', import.meta.url)), 'utf8');
 const COMMIT = 'c0ffee'.padEnd(40, '0');
 const NEXT = 'beef'.padEnd(40, '0');
+const MINE = 'dad'.padEnd(40, '0');                   // (made here and not pushed)
 const VM = '/api/vps/v1/virtual-machines';
 
 // git as the tool asks it, with a key in origin's address that must go nowhere
 const git = (compose = COMPOSE) => (args) => {
-  if (args[0] === 'rev-parse') return { [`main^{commit}`]: COMMIT, [`next^{commit}`]: NEXT }[args.at(-1)] ?? '';
-  if (args[0] === 'branch') return '  origin/main\n';
+  if (args[0] === 'rev-parse') return { [`main^{commit}`]: COMMIT, [`next^{commit}`]: NEXT, [`mine^{commit}`]: MINE }[args.at(-1)] ?? '';
+  if (args[0] === 'branch') return args.at(-1) === MINE ? '' : '  origin/main\n';
   if (args[0] === 'show') return compose;
   if (args[0] === 'remote') return 'https://someone:his-own-key@github.com/an-owner/a-game.git\n';
   throw new Error(`git ${args}`);
@@ -231,6 +232,104 @@ test('a part that ends in an error again and again is said soon, with its own wo
     d.faults.stuck = '';
     const good = await d.tool('update', 'next', '--go');
     assert.deepEqual([good.code, good.kept.good], [0, NEXT]);
+  }
+});
+
+test('an update whose check is not good names the way back too', async (t) => {
+  const d = await desk(t);
+  assert.equal((await d.tool('up', 'main', '--go')).code, 0);
+  for (const part of ['check', 'match']) {
+    d.faults.bad = part;
+    const r = await d.tool('update', 'next', '--go');
+    assert.equal(r.code, 1);
+    assert.match(r.text, new RegExp(`STOPPED {5}the world is not good yet: see above; update ${COMMIT.slice(0, 12)} --go brings back what ran before`), part);
+    assert.equal(r.kept.good, COMMIT);
+  }
+  // the first one ever has nothing to go back to
+  const first = await desk(t, { faults: { bad: 'check' } });
+  assert.doesNotMatch((await first.tool('up', 'main', '--go')).text, /brings back/);
+});
+
+test('a commit that is not pushed, or that git does not know: refused before anything is changed', async (t) => {
+  for (const machine of [boughtOf(), machineOf()]) {
+    const d = await desk(t, { machines: [machine] });
+    for (const [word, says] of [['mine', /no branch of origin has this commit.*[Pp]ush it/], ['nothing', /git knows no commit "nothing"/]]) {
+      const r = await d.tool('up', word, '--go');
+      assert.equal(r.code, 1);
+      assert.match(r.text, says);
+      assert.deepEqual([d.changes(), r.kept], [[], null], 'not even the machine is set up');
+    }
+    // to look at it is no harm; and git here may know less than the repository has
+    const plan = await d.tool('plan', 'mine');
+    assert.deepEqual([plan.code, /NOTE {8}no branch of origin has this commit/.test(plan.text)], [0, true], plan.text);
+    assert.equal((await d.tool('up', 'mine', '--go', '--unpushed')).code, 0);
+  }
+  // a world that runs goes on
+  const d = await desk(t);
+  await d.tool('up', 'main', '--go');
+  const n = d.changes().length;
+  const r = await d.tool('update', 'mine', '--go');
+  assert.deepEqual([r.code, d.changes().length, r.kept.commit], [1, n, COMMIT], r.text);
+});
+
+test('a provider that lists only what runs: the check\'s own last line says that it ended, and how', async (t) => {
+  const d = await desk(t, { faults: { hides: true } });
+  const r = await d.tool('up', 'main', '--go');
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /THE WORLD IS UP/);
+  assert.equal(r.kept.good, COMMIT);
+  assert.equal((await d.tool('status')).code, 0);
+  // the line of the run before is not taken for this one's
+  d.faults.late = 300;
+  const at = d.clock.now();
+  assert.equal((await d.tool('up', 'main', '--go')).code, 0);
+  assert.ok(d.clock.now() - at > 300000, `${(d.clock.now() - at) / 1000} s`);
+  delete d.faults.late;
+  d.faults.bad = 'check';
+  const bad = await d.tool('update', 'next', '--go');
+  assert.equal(bad.code, 1);
+  assert.match(bad.text, /NOT GOOD {4}check\n/);
+  assert.equal(bad.kept.good, COMMIT);
+  assert.equal((await d.tool('status')).code, 1);
+});
+
+test('an answer that is no JSON: asked again when it only reads, else said as something that may have been done', async (t) => {
+  const d = await desk(t);
+  assert.equal((await d.tool('up', 'main', '--go')).code, 0);
+  d.faults.garbled = 2;
+  assert.equal((await d.tool('status')).code, 0);
+  d.faults.garbled = 100;
+  const never = await d.tool('status');
+  assert.equal(never.code, 1);
+  assert.match(never.text, /STOPPED {5}GET \/api\/vps\/v1\/virtual-machines: HTTP 200, an answer that does not read$/);
+  d.faults.garbled = 0;
+  const send = clientOf({ api: d.api, token: d.token, sleep: d.clock.sleep, now: d.clock.now });
+  d.faults.garbled = 1;
+  const n = d.calls.length;
+  await assert.rejects(send('POST', `${VM}/17923/docker`, { project_name: PROJECT, content: 'x' }), /an answer that does not read \(it may have been done all the same/);
+  assert.equal(d.calls.length, n + 1, 'a change is asked for once');
+});
+
+test('answers of a form nobody expects: one plain line, no stack, nothing secret, and no other call', async (t) => {
+  const at = `${VM}/17923`;
+  const odd = [
+    { [VM]: { data: 'srv17923.hstgr.cloud 192.0.2.15' } }, { [VM]: [null] }, { [VM]: 'x' }, { [`${at}/docker`]: { a: 1 } }, { [`${at}/ongoing-action`]: 7 },
+    { '/api/vps/v1/firewall': { meta: {} } }, { '/api/vps/v1/firewall': { data: [{ id: 1, name: FIREWALL, rules: 5 }] } },
+    // ids that would make another path of it
+    ...['17923/recreate', '../../billing/v1/orders', '17923?x=', '%2e%2e/%2e%2e', '17923#', -1, 1.5, null, '1\n'].flatMap((id) => [
+      { [VM]: [machineOf({ id })] }, { '/api/vps/v1/firewall': { data: [{ id, name: FIREWALL, rules: [], is_synced: false }], meta: { total: 1 } } },
+    ]),
+  ];
+  for (const says of odd) {
+    const d = await desk(t, { faults: { says } });
+    const r = await d.tool('up', 'main', '--go');
+    const what = `${JSON.stringify(says)}\n${r.text}`;
+    assert.equal(r.code, 1, what);
+    assert.match(r.text, /^STOPPED {5}\S.*$/m, what);
+    assert.doesNotMatch(r.text, /^\s+at |node:internal|file:\/\//m, what);
+    for (const c of d.calls) assert.ok(allowed(c.method, c.path), `${c.method} ${c.path}`);
+    assert.ok(d.changes().every((c) => !/recreate|billing|\/docker$/.test(c)), what);
+    d.stop();
   }
 });
 
