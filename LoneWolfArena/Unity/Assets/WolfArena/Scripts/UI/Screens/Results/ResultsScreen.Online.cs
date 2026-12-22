@@ -48,7 +48,7 @@ namespace WolfArena.UI
         /// <summary>The search side such a match's rematch is made by (the app's; a test's own goes here before Setup).</summary>
         public Func<LobbyOnline> SearchSide = () => RoomTickets.Online;
 
-        /// <summary>The way into the rematch's match once its seat is there (App's OnlineScreens: out of the old match, the new one's scene).</summary>
+        /// <summary>The way into the rematch's match once its seat is there (App's OnlineScreens: out of the old match, then LoadMatch).</summary>
         public Action StartRematch;
 
         static Cloud Cl() => Services.TryGet<Cloud>(out var c) ? c : null;
@@ -368,7 +368,7 @@ namespace WolfArena.UI
             SetRematch("LOADING", false);
             if (friend != null) friend.Disabled = true;
             Say("LOADING " + What + "...", UiKit.ACCENT);
-            StartRematch?.Invoke();
+            (StartRematch ?? LoadMatch)();
         }
 
         /// <summary>The rematch's match on the match server did not start (RematchLobby): `gone`, the other phone never came to it.</summary>

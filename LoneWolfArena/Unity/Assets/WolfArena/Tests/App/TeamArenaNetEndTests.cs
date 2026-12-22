@@ -395,8 +395,11 @@ namespace WolfArena.App.Tests
 
             // a2. PLAY AGAIN: the TeamArenaNet scene again, a new match searching for the same kind
             results.PlayAgainButton.EmitPressed();
-            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena", "arena" }), "goto_arena with team_match kept");
             Assert.That(end.Leaving, Is.True);
+            Assert.That(results.Find("MatchLoading"), Is.Not.Null, "the match card over the results");
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena" }), "not before its time");
+            yield return Until(() => flow.Calls.Count > 1, () => "the card goes on to the match scene", 5f);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena", "arena" }), "goto_arena with team_match kept");
             TeamArenaNetEntry next = null;
             yield return Until(() => (next = Object.FindAnyObjectByType<TeamArenaNetEntry>()) != null && next != entry && next.Match != null,
                 () => "PLAY AGAIN loads the next match");

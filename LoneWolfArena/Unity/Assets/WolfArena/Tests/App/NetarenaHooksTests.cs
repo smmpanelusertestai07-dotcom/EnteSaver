@@ -867,11 +867,11 @@ namespace WolfArena.App.Tests
                 Assert.That(s.PlayAgainButton, Is.Null, "REMATCH in PLAY AGAIN's place");
                 Assert.That(s.StatusLabel.text, Is.EqualTo(""));
                 screens.Process(0.016);                     // (no Cloud here: nothing to hear)
+                game.TeamMatch["vs"] = "RIVAL";             // (Searches.SeatMatch, as the search side leaves it)
                 s.LoadRematch();
-                Assert.That(flow.Arenas, Is.EqualTo(1), "the match scene again, with the seat the search side handed");
-                Assert.That(flow.Lobbies, Is.EqualTo(0));
-                Assert.That(game.TeamMatch.Get("size"), Is.EqualTo(1L), "game.gd's team_match kept");
                 Assert.That(match.Left, Is.True, "the old match left");
+                TheCardThenTheArena(screens, flow, "VS RIVAL");
+                Assert.That(game.TeamMatch.Get("size"), Is.EqualTo(1L), "game.gd's team_match kept");
             }
             finally
             {
@@ -904,6 +904,55 @@ namespace WolfArena.App.Tests
             finally
             {
                 UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        // the match card over the results (Loading.start_match) with the chip `vs`, up for its time, then the match scene, once
+        static void TheCardThenTheArena(OnlineScreens screens, ArenaFlow flow, string vs)
+        {
+            ResultsScreen s = screens.ResultsView;
+            Assert.That(s.Find("MatchLoading"), Is.Not.Null, "the match card");
+            var chips = new List<string>();
+            UnityEngine.UIElements.UQueryExtensions.Query<UnityEngine.UIElements.Label>(s.Find("MatchChips")).ForEach(l => chips.Add(l.text));
+            Assert.That(chips, Has.Member("1 VS 1 ONLINE"));
+            Assert.That(chips, Has.Member(vs));
+            for (int i = 0; i < 11; i++)
+                screens.Process(0.1);
+            Assert.That(flow.Arenas, Is.EqualTo(0), "the card is up MATCH_MIN_S");
+            for (int i = 0; i < 5; i++)
+                screens.Process(0.1);
+            Assert.That(flow.Arenas, Is.EqualTo(1), "then the match scene");
+            Assert.That(flow.Lobbies, Is.EqualTo(0));
+        }
+
+        /// PLAY AGAIN with nobody to ask (the other phone never heard in the talk room): the old room left, the match card of a new
+        /// search (the player of the last match is not its opponent), then the match scene.
+        [Test]
+        public void PlayAgainShowsTheMatchCardOfANewSearch()
+        {
+            var flow = new ArenaFlow();
+            Services.Register<ISceneFlow>(flow);
+            game.TeamMatch = SoloMatch.Duplicate();
+            game.TeamMatch["vs"] = "RIVAL";
+            OnlineArenaView arena = Counted(true, slot => "");
+            var screens = (OnlineScreens)arena.Screens;
+            RoomResult(arena.View, 0, ResultReason.RoundsWon);
+            var fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
+            var heroes = ResultsScreen.HeroFactory;
+            ResultsScreen.HeroFactory = () => null;
+            try
+            {
+                screens.ShowResults(arena.MatchResult(true, 160L, 120L), null);
+                screens.ResultsView.PlayAgainButton.EmitPressed();
+                Assert.That(match.Left, Is.True, "the old room left at once");
+                TheCardThenTheArena(screens, flow, "VS PLAYER");
+                Assert.That(game.TeamMatch.Get("size"), Is.EqualTo(1L), "a 1 vs 1 again");
+            }
+            finally
+            {
+                ResultsScreen.HeroFactory = heroes;
+                fonts.Dispose();
             }
         }
 

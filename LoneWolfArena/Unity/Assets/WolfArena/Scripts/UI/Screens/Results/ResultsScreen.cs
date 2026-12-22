@@ -57,7 +57,8 @@ namespace WolfArena.UI
 
         // The screen's own calls, made by the app (ISceneFlow): tests put theirs in.
         public Action GoLobby = () => { if (Services.TryGet<ISceneFlow>(out var f)) f.GotoLobby(); };
-        public Action StartMatch = () => { if (Services.TryGet<ISceneFlow>(out var f)) f.GotoArena(); };
+        /// <summary>PLAY AGAIN's way (and a rematch's over a session): the match card (LoadMatch) unless another is put in.</summary>
+        public Action StartMatch;
 
         /// <summary>The scoreboard's rows (Arena.ScoreboardRows: the opponent's row, a team match's tables); a test's own go here.</summary>
         public Func<IReadOnlyList<GDict>> Scoreboard;
@@ -69,6 +70,7 @@ namespace WolfArena.UI
         string kind = "victory";
         bool built;
         Vector2 viewport = new Vector2(1280f, 720f);
+        UI.Loading card;                        // the match card over these results once the next match loads (LoadMatch)
         GameState game;
         Arena arena;
         readonly UiTweens tweens = new UiTweens();
@@ -94,6 +96,8 @@ namespace WolfArena.UI
         VisualElement paidGem;
         Canvas2D paidFx;                // [sp-coins] F13: the trophy's canvas (PaidTrophy), drawn again every frame
         double paidAge, paidWonAt = -100.0;
+
+        public ResultsScreen() => StartMatch = LoadMatch;
 
         public int Page { get; private set; } = 1;
         public string Kind => kind;
@@ -759,6 +763,13 @@ namespace WolfArena.UI
             StartMatch();
         }
 
+        /// <summary>Loading.start_match(get_tree().current_scene): the next match loads, its card (the mode, the chips, a tip, the progress line)
+        /// on top of these results and run by their frame; the card goes on to the arena's scene itself.</summary>
+        public void LoadMatch()
+        {
+            if (card == null) card = UI.Loading.StartMatch(this, viewport);
+        }
+
         /// <summary>Android back: an open REPORT sheet, or a ban's notice over the results, closes; page 2 back to page 1; page 1 LOBBY, except
         /// while PLAY AGAIN's (or a rematch's) match loads.</summary>
         public void GoBack()
@@ -1011,6 +1022,7 @@ namespace WolfArena.UI
             StepRematch();
             if (medal != null && (kind == "victory" || kind == "draw")) medal.MarkDirtyRepaint();
             again?.MarkDirtyRepaint();
+            card?.Process(delta);
         }
     }
 }
