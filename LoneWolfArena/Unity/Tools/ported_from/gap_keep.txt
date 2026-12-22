@@ -6,6 +6,8 @@ scripts/cloud.gd 4ae4f2c 2e3ed58   _settle_identity, _begin_identity: a key is t
 scripts/how_to_play.gd 4ae4f2c 65f9cbc   GROUPS, THE KIT's sentence (Scripts/UI/Screens/Help/HowToPlay.cs).
 scripts/loading.gd 4ae4f2c f706aaf   TIPS, the sentence on heads and legs (Scripts/UI/Screens/Loading/Loading.cs).
 scripts/licences.gd 4ae4f2c a37fd19   publish, text: shown in HOW TO PLAY, not printed by a release (Scripts/App/Licences.cs Pages, Publish; Scripts/UI/Screens/Help/HowToPlay.cs LicencesPart).
+scripts/lobby_coins.gd 4ae4f2c 45b75c4   _account: a new recovery code once none is kept here (Scripts/UI/Screens/Coins/CoinsAccount.cs NewCodeRow, NewCodePopup, ShowNewCode; the code's plate is its RecoveryBox).
+scripts/server_api.gd 4ae4f2c 988a344   save_recovery, kept_recovery, saved_recovery: the same file also holds a new code and the word the server is owed of it (Scripts/Server/ServerApi.Account.cs NewRecovery, CodeShown, CodeWrittenDown).
 
 Where this port differs, and why:
   A KEY THAT IS NOT KEPT   Godot uses a new player key it could not save for the run: the player plays, and buys coins, on an
@@ -47,3 +49,11 @@ Where this port differs, and why:
   CRASH REPORTS   (not in Godot: unity_only.txt) say the installed app's version, the numbers of its name and its versionCode
     (Scripts/App/Platform/CrashLog.cs DeviceNow), not the 1.14.1 / 32 that every build tells the game's servers: a crash marked
     FIXED in a version comes back when that version or a later one reports it, and two releases' exit reports are two groups.
+  A NEW RECOVERY CODE   has no Godot side: there the code comes once, with the account's first hello, and after I SAVED IT nobody
+    can get one again. Here ACCOUNT has a line and GET A NEW CODE while no code is kept on the phone. It asks first (the code
+    the player has stops working), then POST /v1/recovery/new: a mark goes to the disk before the call and the code before
+    anybody sees it, and a phone with no room for the mark asks for nothing. Once the code is on the screen the server is told
+    (POST /v1/recovery/saved), again at every start until its 200, and always before another new one is asked for. An answer
+    that never came is said as it is (the code written down before may stop working after 24 hours); a code that turns out not
+    to be the newest leaves the page, which offers a new one; a server without the two calls: no button for the rest of the
+    run, and the line says TRY AGAIN LATER.
