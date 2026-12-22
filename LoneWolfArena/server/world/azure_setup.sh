@@ -5,7 +5,8 @@
 #
 #   bash azure_setup.sh                    all of it, in this order
 #   NEW_KEY=yes bash azure_setup.sh        and a new key when the old one was lost; the old one stops working
-#   BUDGET=4000 bash azure_setup.sh        mails at 4000 a month instead of 6000 (in the account's own money)
+#   BUDGET=4000 bash azure_setup.sh        mails at 4000 a month instead of 6000 rupees (or 70 where the account
+#                                          counts in another money; the number is in the account's own)
 #
 #   1. THE ACCOUNT   which subscription this is, and whether it is still the free one
 #   2. THE GROUP     one empty resource group in Central India (Pune); only in this can the key change anything
@@ -153,9 +154,12 @@ setup() (
   MAILS=no
   OLD=$(az rest --method get --url "$MONEY" --query '[[properties.amount, properties.timePeriod.startDate, properties.currentSpend.unit]]' -o tsv 2>/dev/null) || OLD=
   read -r WAS START UNIT <<<"$OLD" || true
-  if [ -n "$OLD" ] && [ -z "${BUDGET:-}" ]; then
+  UNIT=${UNIT#None}
+  # (6000 rupees; in dollars or euros that many would be no warning at all, and 70 are about the same)
+  usual() { if [ "${UNIT:-INR}" = INR ]; then echo 6000; else echo 70; fi; }
+  if [ -n "$OLD" ] && [ -z "${BUDGET:-}" ] && { [ "${WAS%.0}" != 6000 ] || [ "$(usual)" = 6000 ]; }; then
     MAILS=yes
-    ok "they are set already: at 50, 80 and 100 percent of $WAS ${UNIT:-} a month"
+    ok "they are set already: at 50, 80 and 100 percent of ${WAS%.0}${UNIT:+ $UNIT} a month"
   else
     TO=${MAIL:-$(az ad signed-in-user show --query mail -o tsv 2>/dev/null)} || TO=
     [ -n "$TO" ] || TO=$(az account show --query user.name -o tsv)
@@ -164,16 +168,20 @@ setup() (
       note 'your e-mail address was not found, so no mails yet. Paste the line again with  MAIL=your@address  in front of it'
     else
       at() { printf '"at%s":{"enabled":true,"operator":"GreaterThanOrEqualTo","threshold":%s,"thresholdType":"Actual","contactEmails":["%s"],"contactRoles":["Owner"]}' "$1" "$1" "$TO"; }
-      BODY="{\"properties\":{\"category\":\"Cost\",\"amount\":${BUDGET:-6000},\"timeGrain\":\"Monthly\",\"timePeriod\":{\"startDate\":\"${START:-$(date -u +%Y-%m-01T00:00:00Z)}\"},\"notifications\":{$(at 50),$(at 80),$(at 100)}}}"
-      if UNIT=$(az rest --method put --url "$MONEY" --body "$BODY" --query properties.currentSpend.unit -o tsv 2>"$ERR"); then
+      budget() { # <amount>, in the account's own money; Azure's answer says which that is
+        BODY="{\"properties\":{\"category\":\"Cost\",\"amount\":$1,\"timeGrain\":\"Monthly\",\"timePeriod\":{\"startDate\":\"${START:-$(date -u +%Y-%m-01T00:00:00Z)}\"},\"notifications\":{$(at 50),$(at 80),$(at 100)}}}"
+        AMOUNT=$1
+        UNIT=$(az rest --method put --url "$MONEY" --body "$BODY" --query properties.currentSpend.unit -o tsv 2>"$ERR") && UNIT=${UNIT#None}
+      }
+      if budget "${BUDGET:-$(usual)}" && { [ "$AMOUNT" = "${BUDGET:-$(usual)}" ] || budget "$(usual)"; }; then
         MAILS=yes
-        ok "Azure writes to you at 50, 80 and 100 percent of ${BUDGET:-6000} ${UNIT:-} a month"
+        ok "Azure writes to you at 50, 80 and 100 percent of $AMOUNT${UNIT:+ $UNIT} a month"
+        [ -n "$UNIT${BUDGET:-}" ] || note 'Azure did not say in which money it counts: when that is not rupees, paste the line again with  BUDGET=70  in front of it'
       else
         note 'Azure takes no budget yet; in a new account that can last two days. Paste the same line again the day after tomorrow'
       fi
     fi
   fi
-  [ -z "${UNIT:-}" ] || [ "$UNIT" = INR ] || note "this account counts in $UNIT, not in rupees: paste the line again with the right amount in front of it, such as  BUDGET=70"
 
   step '6. A LOOK at the machine that is wanted'
   # (a size is open to an account or not, and of an open one Azure lets it have so many cores)

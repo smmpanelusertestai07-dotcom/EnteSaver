@@ -113,10 +113,11 @@ function answer(a, argv, calls) {
       else if (path.startsWith(budgets) && version === '2026-06-01') {
         const name = path.slice(budgets.length);
         if (a.young) fail('Bad Request({"error":{"code":"400","message":"Cost management supports only Enterprise Agreement, Web direct and Microsoft Customer Agreement offer types."}})');
-        if (o['--method'] === 'put') a.budgets[name] = { ...JSON.parse(o['--body']).properties, currentSpend: { amount: 0, unit: a.money ?? 'INR' } };
+        if (o['--method'] === 'put') a.budgets[name] = { ...JSON.parse(o['--body']).properties, currentSpend: a.money === null ? undefined : { amount: 0, unit: a.money ?? 'INR' } };
         const b = a.budgets[name];
         if (!b) fail('Not Found({"error":{"code":"404","message":"Budget with name not found"}})');
-        out = q({ 'properties.currentSpend.unit': b.currentSpend.unit, '[[properties.amount, properties.timePeriod.startDate, properties.currentSpend.unit]]': row(b.amount, b.timePeriod.startDate, b.currentSpend.unit) });
+        const unit = b.currentSpend?.unit;
+        out = q({ 'properties.currentSpend.unit': unit, '[[properties.amount, properties.timePeriod.startDate, properties.currentSpend.unit]]': row(b.amount, b.timePeriod.startDate, unit) });
       } else if (path.startsWith(`/subscriptions/${a.sub}/providers/Microsoft.Compute/locations/centralindia/providers/Microsoft.Quota/quotas/`) && version === '2025-09-01' && o['--method'] === 'put') {
         const { name, limit } = JSON.parse(o['--body']).properties;
         if (a.services['Microsoft.Quota'] !== 'Registered') fail('Conflict(MissingSubscriptionRegistration)');

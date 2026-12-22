@@ -303,11 +303,41 @@ test('what Azure is slow with is asked again; what it does not take is said, and
   assert.equal(y.code, 0, y.all);
   assert.match(y.out, /there are 2 subscriptions[^]*takes no budget yet/);
   assert.match(lineOf(y.out), / mails=no /);
-  Object.assign(young.holds, { young: false, money: 'USD' });
-  assert.match((await young.run()).out, /percent of 6000 USD[^]*counts in USD/);
+  young.holds.young = false;
+  assert.match(lineOf((await young.run()).out), / mails=yes /);
   assert.deepEqual(young.holds.budgets['world-budget'].notifications.at50.contactEmails, ['owner@example.test']);
   const nobody = await (await account(t, { mail: '', user: 'owner_example.test#EXT#@x.example.test' })).run();
   assert.match(nobody.out, /address was not found[^]* mails=no /);
+});
+
+test('an account that counts in another money: 6000 of them would be no warning at all', async (t) => {
+  for (const [money, said] of [['USD', '70 USD'], ['EUR', '70 EUR'], [null, '6000 a month']]) {
+    const a = await account(t, { money });
+    const r = await a.run();
+    assert.equal(r.code, 0, r.all);
+    assert.equal(a.holds.budgets['world-budget'].amount, money ? 70 : 6000);
+    assert.ok(r.out.includes(`at 50, 80 and 100 percent of ${said}`), r.out);
+    assert.match(lineOf(r.out), / mails=yes /);
+    // (Azure did not say which money it is: then a person has to look)
+    if (!money) assert.match(r.out, /NOTE .*when that is not rupees, paste the line again with {2}BUDGET=70/);
+    else assert.doesNotMatch(r.out, /BUDGET=/);
+    // the same again: they stay, and nothing is said about it a second time
+    const before = copy(a);
+    const again = await a.run();
+    assert.match(again.out, new RegExp(`they are set already: at 50, 80 and 100 percent of ${money ? `70 ${money}` : '6000'} a month`));
+    assert.deepEqual(a.holds.budgets, before.budgets);
+    // one that was cut off between the two amounts is put right
+    if (money) {
+      a.holds.budgets['world-budget'].amount = 6000;
+      assert.match((await a.run()).out, new RegExp(`Azure writes to you at 50, 80 and 100 percent of 70 ${money}`));
+      assert.deepEqual(a.holds.budgets, before.budgets);
+    }
+    // and an amount that the owner names is the one that is taken
+    const own = await a.run({ BUDGET: '55' });
+    assert.equal(a.holds.budgets['world-budget'].amount, 55);
+    assert.match(own.out, /percent of 55/);
+    assert.doesNotMatch(own.out, /BUDGET=/);
+  }
 });
 
 test('when it stops: where, nothing half told, and the same line again goes on', async (t) => {
