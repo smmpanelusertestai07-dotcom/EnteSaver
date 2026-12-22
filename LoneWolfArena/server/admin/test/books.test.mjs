@@ -291,6 +291,7 @@ test('HOME: the numbers at a glance', async () => {
     // DEPOSIT: Asha 40 - her 10 fee, Zed 30 (a host pays at START); WINNING: Asha 200 - 100 asked for;
     // escrow: Asha's fee in the open room and the running room's pot
     deposit: 30 + 30, winning: 100, escrow: 10 + 20, withdrawals: { n: 1, coins: 100 }, orders_today: { n: 2, inr: '65.50' },
+    by_hand_today: { n: 0, inr: '0.00' }, // (admin/test/credit_order.test.mjs)
     orphans: { n: 1, inr: '100.00' }, rooms: { open: 1, running: 1 }, maintenance: '', notice: '', features: { buy: true, paid: true, withdraw: true, gift: true, direct_strangers: true },
     // the download site's counter (admin/test/home.test.mjs): nothing downloaded here
     downloads: { today: { started: 0, done: 0 }, week: { started: 0, done: 0 }, all: { started: 0, done: 0 }, builds: [] },

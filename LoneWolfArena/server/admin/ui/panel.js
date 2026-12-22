@@ -1312,6 +1312,13 @@
     );
   }
 
+  // PAID TODAY's line: how many orders; an older one that was closed by hand today is no money of today.
+  function paidText(d) {
+    const n = plural(d.orders_today.n, 'coin order', 'coin orders');
+    const old = d.by_hand_today;
+    return old && old.n ? `${n}. Not counted: ${plural(old.n, 'old one', 'old ones')} closed by hand (${rupees(old.inr)})` : n;
+  }
+
   // The entry fees held now: in how many rooms, open (waiting for players) and running.
   function roomsText(r) {
     const n = r.open + r.running;
@@ -1455,7 +1462,7 @@
           stat('#/users', 'PLAYERS', 'users', [num(d.accounts), h('small', { text: `of ${num(d.limit)} max` })], `${num(d.blocked)}\u00a0blocked, ${num(d.moved)}\u00a0moved`, meter),
           stat('#/users', 'ONLINE NOW', 'phone', num(d.seen5m), `${num(d.seen24h)} in 24 hours`),
           stat(hrefOf('users', { sort: 'created' }), 'NEW TODAY', 'user', num(d.new_today), 'since midnight'),
-          stat(hrefOf('tx', { tab: 'orders', state: 'paid' }), 'PAID TODAY', 'receipt', rupees(d.orders_today.inr), plural(d.orders_today.n, 'coin order', 'coin orders')),
+          stat(hrefOf('tx', { tab: 'orders', state: 'paid' }), 'PAID TODAY', 'receipt', rupees(d.orders_today.inr), paidText(d)),
         ),
       ),
       h(

@@ -10,6 +10,7 @@ import { DAY, ORDERS_WATCHED_FROM } from '../../src/config.js';
 import worker from '../../src/index.js';
 import { BOUGHT_SQL, MIN, Player, T0, audit, clock, fakePay, hello, legacyGift, makeKeys, post, q, q1, wallet } from '../../test/helpers.mjs';
 import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
+import { openPage } from './page.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -400,4 +401,32 @@ describe('an order settled with an ADD before CREDIT THIS ORDER (review: never c
       gw.restore();
     }
   });
+});
+
+test("HOME: PAID TODAY is the money that came in today; an old order closed by hand today is named beside it", async () => {
+  const { env, gw, p, owner } = await setup('Income');
+  try {
+    // one order paid today, one of long ago credited by hand today and one settled with an ADD
+    const [today, old1, old2] = [(await post(env, p, '/v1/buy', { pack: 'p10' })).body.oid, await oldOrder(env, p), await oldOrder(env, p)];
+    clock.add(MIN);
+    assert.equal(await webhook(env, gw, today), 200);
+    assert.equal((await owner.post('orders/credit', { oid: old1, note: 'seen paid in October', utr: 'UTR111111', adds: 0, op: newOp() })).status, 200);
+    let home = (await owner.get('home')).body;
+    assert.deepEqual([home.orders_today, home.by_hand_today], [{ n: 1, inr: '10.00' }, { n: 1, inr: '10.00' }]);
+    assert.equal((await addOf(owner, p, 10, 'his old order')).status, 200);
+    assert.equal((await owner.post('orders/settled', { oid: old2, note: 'the ADD of today', op: newOp() })).status, 200);
+    home = (await owner.get('home')).body;
+    assert.deepEqual([home.orders_today, home.by_hand_today], [{ n: 1, inr: '10.00' }, { n: 2, inr: '20.00' }]);
+    const tile = (page) => page.text([...page.doc.querySelectorAll('.stat')].find((x) => page.text(x).startsWith('PAID TODAY')));
+    assert.equal(tile(await openPage(env, owner, '#/home')), 'PAID TODAY ₹10 1 coin order. Not counted: 2 old ones closed by hand (₹20)');
+    // the next day neither counts
+    clock.add(DAY);
+    await owner.login();
+    home = (await owner.get('home')).body;
+    assert.deepEqual([home.orders_today, home.by_hand_today], [{ n: 0, inr: '0.00' }, { n: 0, inr: '0.00' }]);
+    assert.equal(tile(await openPage(env, owner, '#/home')), 'PAID TODAY ₹0 0 coin orders');
+    audit(env);
+  } finally {
+    gw.restore();
+  }
 });

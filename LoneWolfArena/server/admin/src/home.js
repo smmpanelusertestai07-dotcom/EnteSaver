@@ -8,9 +8,14 @@ import { ADMIN_WAIT_MS, noteRows } from '../../src/notify.js';
 import { DAY, IST_OFFSET, MINUTE } from '../../src/config.js';
 import { istDay } from '../../src/util.js';
 
+// The rupees of some orders together, in paise.
+const PAISE = 'COALESCE(SUM(CAST(ROUND(CAST(inr AS REAL) * 100) AS INTEGER)), 0)';
+
 // GET home -> {accounts, open, blocked, moved, limit, seen5m, seen24h, new_today, deposit, winning,
-//   escrow, withdrawals: {n, coins}, orders_today: {n, inr}, orphans: {n, inr}, rooms: {open,
-//   running}, maintenance, notice, features, downloads}. orphans: every order paid after its account
+//   escrow, withdrawals: {n, coins}, orders_today: {n, inr}, by_hand_today: {n, inr}, orphans: {n,
+//   inr}, rooms: {open, running}, maintenance, notice, features, downloads}. orders_today: the orders
+//   whose money came in today; by_hand_today: the older ones an admin closed today (books.js CREDIT
+//   THIS ORDER, SETTLED WITH ADD: their money came in before). orphans: every order paid after its account
 //   was deleted (state 'orphan': no coins went anywhere; the owner refunds it by UPI; one he marked
 //   REFUNDED BY UPI is 'upi_refunded' and no longer counts, nor does one credited when its phone
 //   made the account again: 'paid' then, in orders_today of that day, src/pay.js creditOnReturn).
@@ -33,10 +38,12 @@ export async function home(cx) {
           (SELECT COALESCE(SUM(amt * held), 0) FROM entries WHERE st IN ('paid', 'in')) AS escrow,
           (SELECT COUNT(*) FROM withdrawals WHERE state = 'requested') AS wd_n,
           (SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE state = 'requested') AS wd_coins,
-          (SELECT COUNT(*) FROM pay_orders WHERE state = 'paid' AND paid_at >= ?3) AS paid_n,
-          (SELECT COALESCE(SUM(CAST(ROUND(CAST(inr AS REAL) * 100) AS INTEGER)), 0) FROM pay_orders WHERE state = 'paid' AND paid_at >= ?3) AS paid_paise,
+          (SELECT COUNT(*) FROM pay_orders WHERE state = 'paid' AND paid_at >= ?3 AND credited_by = '') AS paid_n,
+          (SELECT ${PAISE} FROM pay_orders WHERE state = 'paid' AND paid_at >= ?3 AND credited_by = '') AS paid_paise,
+          (SELECT COUNT(*) FROM pay_orders WHERE state = 'paid' AND paid_at >= ?3 AND credited_by != '') AS hand_n,
+          (SELECT ${PAISE} FROM pay_orders WHERE state = 'paid' AND paid_at >= ?3 AND credited_by != '') AS hand_paise,
           (SELECT COUNT(*) FROM pay_orders WHERE state = 'orphan') AS orphan_n,
-          (SELECT COALESCE(SUM(CAST(ROUND(CAST(inr AS REAL) * 100) AS INTEGER)), 0) FROM pay_orders WHERE state = 'orphan') AS orphan_paise,
+          (SELECT ${PAISE} FROM pay_orders WHERE state = 'orphan') AS orphan_paise,
           (SELECT COUNT(*) FROM challenges WHERE state = 'open') AS rooms_open,
           (SELECT COUNT(*) FROM challenges WHERE state = 'started') AS rooms_running`)
       .bind(cx.now - 5 * MINUTE, cx.now - DAY, today)
@@ -51,6 +58,7 @@ export async function home(cx) {
     accounts: r.accounts, open: r.open, blocked: r.blocked, moved: r.accounts - r.open - r.blocked, limit: cfg.max_accounts,
     seen5m: r.seen5m, seen24h: r.seen24h, new_today: r.new_today, deposit: r.deposit, winning: r.winning, escrow: r.escrow,
     withdrawals: { n: r.wd_n, coins: r.wd_coins }, orders_today: { n: r.paid_n, inr: rupees(r.paid_paise) },
+    by_hand_today: { n: r.hand_n, inr: rupees(r.hand_paise) },
     orphans: { n: r.orphan_n, inr: rupees(r.orphan_paise) },
     rooms: { open: r.rooms_open, running: r.rooms_running },
     maintenance: cfg.maintenance, notice: cfg.notice, features: cfg.features, downloads, backup, crashes,
