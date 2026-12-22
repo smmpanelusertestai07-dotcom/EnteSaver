@@ -283,7 +283,7 @@ test('what may be made here: v7, or v6, or what has to be done first', async (t)
   for (const more of [{ silent: true }, { no: true }]) {
     const none = await size({ sizes: { v7: 0, v6: 0 }, ...more });
     assert.equal(none.size, 'none paid');
-    assert.match(none.out, /Azure has not said yes[^]*part B/);
+    assert.match(none.out, /Azure has not said yes[^]*part C/);
     assert.deepEqual(none.holds.asked, ['standardDalsv7Family', 2]);
   }
   // (more than there is now, never less: other machines of the account keep their cores)

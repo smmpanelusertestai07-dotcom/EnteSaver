@@ -270,7 +270,7 @@ setup() (
       if [ "$KIND" = free ]; then
         note 'the free account can have neither of the two, and for a free one Azure raises no number. Upgrade nothing yet: the line for the chat tells it to Claude, and Claude says what there is to choose from'
       else
-        note 'so far Azure has not said yes. Paste the same line again in an hour; if it is still so, your steps, part B'
+        note 'so far Azure has not said yes. Paste the same line again in an hour; if it is still so, your steps, part C'
       fi
     fi
   else
