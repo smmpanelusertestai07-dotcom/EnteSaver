@@ -1356,6 +1356,44 @@ namespace WolfArena.UI.Tests
             Assert.That(link.Calls, Has.None.StartsWith("join:"), "no room joined");
         }
 
+        /// <summary>lobby_friends.gd _paid_error and room_details.gd: the server's no to an entry fee that comes while a popup is over the
+        /// page (ROOM PASSWORD of another room tapped meanwhile) is a PAID CHALLENGE notice (a line on the status line would go
+        /// with the popup, never read); under VIEW DETAILS, a sheet of the page, it is that line, which stays after it.</summary>
+        [Test]
+        public void AFeeRefusedUnderAPopupIsANoticeAndUnderViewDetailsItsLineStays()
+        {
+            var view = Make();
+            CoinsServer();
+            string why = ServerApi.ErrText("busy");
+            server.NextJoin = new ServerReply { Ok = false, Err = "busy" };
+            server.Defer = true;
+            link.Listed.Add(Room("111111"));
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            void Pay()
+            {
+                s.Flow.JoinPaid(PaidCard("444444", 20));
+                view.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
+                Assert.That(s.NoteText, Is.EqualTo(RoomTexts.PAYING));
+            }
+            Pay();
+            s.AskPin("222222", "LOCKED", false, new GDict(), new GDict());
+            Assert.That(s.Asking, Is.True);
+            server.Pending[0](null);
+            Assert.That(s.Q("Notice")?.Q<Label>("NoticeText").text, Is.EqualTo(why));
+            s.Q("Notice").Q<UiButton>("NoticeOk").EmitPressed();
+            Assert.That(s.Asking, Is.False);
+
+            Pay();
+            s.Q<UiButton>("PublicRoomOpen_111111").EmitPressed();
+            Assert.That(s.PopupOpen && !s.Asking, Is.True, "VIEW DETAILS");
+            server.Pending[1](null);
+            Assert.That(s.Q("Notice"), Is.Null);
+            Assert.That(s.NoteText, Is.EqualTo(why), "under the sheet");
+            s.Q<UiButton>("DetailsClose").EmitPressed();
+            Assert.That(s.NoteText, Is.EqualTo(why), "and once it closed");
+        }
+
         /// <summary>[sp-coins] The paid rooms across apps (not in Godot): a paid room of the other version of the game refused by the
         /// server (409 "other_app") is a PAID CHALLENGE popup over the open page, with its words and one OK that leaves the page as
         /// it was; its status line says it too. No room is joined.</summary>

@@ -37,6 +37,7 @@ namespace WolfArena.UI
         public string Page => page;
         public string NoteText => noteLabel != null ? noteLabel.text : "";
         public bool PopupOpen => popup != null;
+        public bool Asking => popup != null && !popupOfPage;
 
         public RoomsScreen(IRoomsLink link, IRoomsServer server, RoomsEnv env)
         {

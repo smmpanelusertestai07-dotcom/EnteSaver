@@ -15,6 +15,9 @@ namespace WolfArena.UI
     {
         /// <summary>LobbyFriends.note: a line on the page's status line.</summary>
         void Note(string text);
+        /// <summary>RoomPage.asking: a popup is over the page (in its place in Godot, over the list), so the status line's words would end
+        /// with it; false under VIEW DETAILS, a sheet of the page.</summary>
+        bool Asking { get; }
         /// <summary>LobbyFriends.open: "rooms" (the list) or "room" (the create form, or the room this phone is in).</summary>
         void OpenPage(string page);
         /// <summary>ROOM PASSWORD: JOIN calls flow.JoinPublic(code, pin, card, pc).</summary>
@@ -195,10 +198,11 @@ namespace WolfArena.UI
         }
 
         /// <summary>_paid_error: what the game's server said no with: NOT ENOUGH COINS, NOT AVAILABLE RIGHT NOW and why, or its words:
-        /// on the page `kind` when it is the one open (its status line), else in a notice (over the lobby once the page closed:
-        /// RoomsEnv.Shown). Not in Godot ([sp-coins], the paid rooms across apps: Tools/ported_from/unity_only.txt): a paid room
-        /// of the other version of the game (ServerApi.OTHER_APP) is always said in a PAID CHALLENGE popup, over the page that
-        /// asked too (whose status line says it under the popup).</summary>
+        /// on the page `kind` when it is the one open and no popup is over it (its status line), else in a notice (over the lobby
+        /// once the page closed: RoomsEnv.Shown; over the page in its popup's place: IRoomsView.Asking). Not in Godot ([sp-coins],
+        /// the paid rooms across apps: Tools/ported_from/unity_only.txt): a paid room of the other version of the game
+        /// (ServerApi.OTHER_APP) is always said in a PAID CHALLENGE popup, over the page that asked too (whose status line says it
+        /// under the popup).</summary>
         public void PaidError(string err, string kind)
         {
             if (err == "coins")
@@ -212,7 +216,7 @@ namespace WolfArena.UI
                 return;
             }
             string text = ServerApi.ErrText(!string.IsNullOrEmpty(err) ? err : "net");
-            bool onPage = Page == kind && env.Shown();
+            bool onPage = Page == kind && env.Shown() && !view.Asking;
             if (onPage)
                 view.Note(text);
             if (!onPage || err == ServerApi.OTHER_APP)  // [sp-coins] the other app's room: a popup over the page too
