@@ -102,7 +102,7 @@
 // THE VICTORY (arena.gd / team_arena.gd _conclude): the match won (a forfeit too) sets VictoryCam, a team's only with the
 // player up (alive, not knocked): OnlineFighters plays the player's model's victory pose (play_victory), and the scene's
 // camera holds its turn (player.gd victory_cam: the view stays as it was).
-// Not here: the camera's shake on a blast (PlayerCamera has none yet).
+// Not here: the camera's shake on a blast (arena.gd shake_camera), which is the view's own: OnlineCamera.TellBoom.
 // Allocates nothing per frame: the fighters, the walls and the texts change only when the room's word does.
 using System;
 using System.Collections.Generic;
@@ -1440,7 +1440,7 @@ namespace WolfArena.Game.Online
             Vector3 pos = U(e.X, e.Y + 0.25, e.Z);
             Effects.Explosion(this, pos);
             PlayAt("explosion", pos, 4.0, 1.0, 140.0);
-            // (arena.gd shake_camera(pos, 1.0): PlayerCamera has no shake yet)
+            // (arena.gd shake_camera(pos, 1.0): OnlineCamera hears the BOOM itself)
         }
 
         /// WALL: shield_wall.gd's wall where the room put it, facing its yaw.

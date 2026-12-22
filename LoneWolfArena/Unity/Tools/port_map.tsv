@@ -1143,7 +1143,7 @@ scripts/player.gd	_slowed_pitch	PORTED	Core.Rules/Combat/AimAssist.cs:79
 scripts/player.gd	_sweep	PART	Game/Fighters/PlayerCamera.cs:275
 scripts/player.gd	_sync_aim_rig	PORTED	Game/Fighters/Player.cs:1219
 scripts/player.gd	_try_fire	PORTED	Game/Fighters/Player.cs:1144
-scripts/player.gd	_update_fade	PORTED	Game/Fighters/PlayerCamera.cs:261
+scripts/player.gd	_update_fade	PORTED	Game/Fighters/PlayerCamera.cs:288; Game/Online/OnlineFighters.cs:234
 scripts/player.gd	_update_item_preview	PART	Game/Fighters/Player.Items.cs:164
 scripts/player.gd	_use_ready_item	PORTED	Game/Fighters/Player.Items.cs:109
 scripts/player.gd	add_shake	PART	Game/Fighters/Player.Items.cs:201

@@ -53,11 +53,13 @@
 //                   steps (_footsteps: -12 dB heard to 40 m, at a run's pace from YOUR STATE's speed)
 //   out and back    play_death once YOUR STATE says it is out; a new round's revive()
 //   the victory     arena.gd / team_arena.gd _conclude: the match won (OnlineArenaView.VictoryCam), play_victory() once
-//   the scope       player.gd _update_fade: hidden while the sniper's scope is up (the online camera keeps its distance:
-//                   no head clearance to hide it)
+//   out of the way  player.gd _update_fade: hidden while the sniper's scope is up and while the camera is at its head (a
+//                   corner behind and beside it): PlayerCamera.UpdateFade's answer, the offline match's own, for the view
+//                   as this frame draws it (OnlineCamera's rig; Fade, in LateUpdate). Out, its fall is always shown
 // never outlined (the player is nobody's enemy on its own phone); its capsule (MatchSession.Me) not drawn under it.
 // THE ORDER: after MatchSession (the client's frame, the capsules) and OnlineArenaView, before the models' own frame
-// (CharacterModel animates at order 100). Nothing is allocated per frame: a slot's place and model are made once.
+// (CharacterModel animates at order 100); Fade after the frame's view (OnlineCamera's LateUpdate, order 5). Nothing is
+// allocated per frame: a slot's place and model are made once.
 using System;
 using System.Globalization;
 using UnityEngine;
@@ -154,7 +156,7 @@ namespace WolfArena.Game.Online
             public bool HasLast;
             public double LastX, LastY, LastZ;
             public bool Outlined, OutlineSet;
-            public bool Hidden;                 // the player's own: hidden in the scope (_update_fade)
+            public bool Hidden;                 // the player's own: hidden in the scope or at the camera (Fade)
             public bool Victory;                // the player's own: play_victory() played this round
         }
 
@@ -223,6 +225,30 @@ namespace WolfArena.Game.Online
         public Transform PlaceOf(int slot) => (uint)slot < Ids && puppets[slot] != null ? puppets[slot].Place : null;
 
         void Update() => Step(Time.deltaTime);
+
+        void LateUpdate() => Fade();
+
+        /// player.gd _update_fade for the player's own model, on the view this frame draws (LateUpdate's; the tests call it):
+        /// hidden in the sniper's scope and with the camera at its head; out of the round, the fall is shown. (The
+        /// see-through own body is not drawn, offline neither: Player.Draw says why.)
+        public void Fade()
+        {
+            Puppet p = ownSlot >= 0 ? puppets[ownSlot] : null;
+            MatchSession session = Arena != null ? Arena.Session : null;
+            MatchClient client = session != null ? session.Client : null;
+            if (p == null || p.Model == null || !p.Shown || client == null || !client.Own.Has)
+                return;
+            bool alive = client.Own.Me.Alive;
+            MatchControls controls = Arena.Controls;
+            PlayerCamera rig = controls != null && controls.Eye != null ? controls.Eye.Rig : null;
+            bool gone = rig != null ? rig.UpdateFade(HitZone.CentreOnModel(p.Model, HitZone.HeadIndex), alive)
+                : controls != null && controls.IsScoped();
+            gone &= alive;                      // (fighter.gd die: the sight is down)
+            if (gone == p.Hidden)
+                return;
+            p.Hidden = gone;
+            Visible?.Invoke(p.Model, !gone);
+        }
 
         /// One frame of `delta` seconds (Update's; the tests call it): every other fighter the room shows now, and the
         /// ones it no longer sends put away.
@@ -557,14 +583,6 @@ namespace WolfArena.Game.Online
             {
                 p.Victory = true;
                 m.PlayVictory();
-            }
-
-            // _update_fade: hidden while the sniper's scope is up
-            bool scoped = Arena != null && Arena.Controls != null && Arena.Controls.IsScoped();
-            if (scoped != p.Hidden)
-            {
-                p.Hidden = scoped;
-                Visible?.Invoke(m, !scoped);
             }
         }
 

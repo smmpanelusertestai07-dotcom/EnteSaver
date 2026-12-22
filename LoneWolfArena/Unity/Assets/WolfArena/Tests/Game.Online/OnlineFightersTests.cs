@@ -15,7 +15,9 @@
 //   outlined, its capsule not drawn: player.gd's facing (holding while the camera goes round, turning to where the stick
 //   runs, facing the aim while it fires and a moment after), the gait and run from YOUR STATE, its edges (the take-off
 //   and its sound, the landing, a switch at -6 dB, the heal, a reload, a throw), its soft steps, play_death and a new
-//   round's revive, the victory pose once the match is won (and the camera's VictoryCam), hidden in the sniper's scope;
+//   round's revive, the victory pose once the match is won (and the camera's VictoryCam); _update_fade: hidden in the
+//   sniper's scope and while the camera is at its head (OnlineCamera's own rig: a corner behind and beside it), its fall
+//   always shown;
 // - apply_outlines: every enemy outlined, never a teammate; apply_graphics: the glow from MEDIUM up (a new install's
 //   graphics 1), the outlines put again;
 // - the hands: a new gun in them at once (set_loadout), a switch as switch_weapon (play_swap over the weapon's equip time,
@@ -73,6 +75,8 @@ namespace WolfArena.Game.Online.Tests
         MatchSession session;
         OnlineArenaView arena;
         OnlineFighters fighters;
+        OnlineCamera eye;               // the player's own view, in the tests that have one (AnEye)
+        readonly OtherColliders walls = new OtherColliders();
         OnlineArenaViewTests.HeardAudio audio;
         readonly List<FakeModel> made = new List<FakeModel>();
         readonly List<MatchOther> others = new List<MatchOther>();
@@ -119,6 +123,7 @@ namespace WolfArena.Game.Online.Tests
             fighters = go.AddComponent<OnlineFighters>();
             fighters.enabled = false;
             fighters.Arena = arena;
+            eye = null;
         }
 
         [TearDown]
@@ -127,6 +132,7 @@ namespace WolfArena.Game.Online.Tests
             OnlineFighters.ResetSeams();
             if (session != null)
                 UnityEngine.Object.DestroyImmediate(session.gameObject);
+            walls.PutBack();
             foreach (EffectsRunner r in UnityEngine.Object.FindObjectsByType<EffectsRunner>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 r.Release();
@@ -242,6 +248,9 @@ namespace WolfArena.Game.Online.Tests
             session.Draw();
             arena.Step(delta);
             fighters.Step(delta);
+            if (eye != null)
+                eye.Step(delta);                    // (LateUpdate, before the puppets' own)
+            fighters.Fade();
         }
 
         FakeModel Model(int slot) => (FakeModel)fighters.ModelOf(slot);
@@ -926,6 +935,112 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(own.Calls, Has.Member("Visible 1"), "shown again");
         }
 
+        // the player's own view (OnlineCamera, stepped by Frame), with nothing solid in the world but what the test builds
+        Camera AnEye()
+        {
+            walls.PutAside();
+            eye = session.gameObject.AddComponent<OnlineCamera>();
+            eye.enabled = false;
+            var view = new GameObject("view (test)", typeof(Camera));
+            view.transform.SetParent(session.transform, false);
+            eye.ViewCamera = view.GetComponent<Camera>();
+            eye.Session = session;
+            eye.Arena = arena;
+            eye.Controls = arena.Controls;
+            return eye.ViewCamera;
+        }
+
+        // a box of the map (Unity space), under the match's object: gone with it
+        void Wall(Vector3 at, Vector3 size)
+        {
+            var box = new GameObject("wall (test)", typeof(BoxCollider)) { layer = Layers.World };
+            box.transform.SetParent(session.transform, false);
+            box.transform.position = at;
+            box.GetComponent<BoxCollider>().size = size;
+            Physics.SyncTransforms();
+        }
+
+        static List<string> Seen(FakeModel m) => m.Calls.FindAll(c => c.StartsWith("Visible", StringComparison.Ordinal));
+
+        [Test]
+        public void ThePlayersOwnModelHidesWithTheCameraAtItsHead()
+        {
+            DuoFighting();
+            Frame();
+            FakeModel own = Model(0);
+            Transform cam = AnEye().transform;
+            own.Bones["head"] = fighters.PlaceOf(0).position + Vector3.up * 1.6f;
+            Vector3 head = own.Bones["head"] + own.Up * OnlineFighterView.HEAD_LIFT;
+            void At(float m)
+            {
+                cam.position = head + new Vector3(0.6f, 0f, -0.8f) * m;
+                fighters.Fade();
+            }
+            Assert.That(PlayerCamera.HEAD_CLEAR, Is.EqualTo(0.45f));
+            At(0.46f);
+            Assert.That(Seen(own), Is.Empty, "0.46 m from the head: shown");
+            At(0.44f);
+            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }), "_update_fade: no view from inside the head");
+            At(0.49f);
+            Assert.That(Seen(own).Count, Is.EqualTo(1), "5 cm more to come back: no flicker at the edge");
+            At(0.51f);
+            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }));
+            At(0.46f);
+            Assert.That(Seen(own).Count, Is.EqualTo(2), "shown still");
+        }
+
+        [Test]
+        public void InACornerTheOwnModelIsOutOfTheOnlineCamerasWay()
+        {
+            DuoFighting();
+            AnEye();
+            Frame();
+            FakeModel own = Model(0);
+            own.Bones["head"] = fighters.PlaceOf(0).position + Vector3.up * 1.6f;
+            Frame();
+            Assert.That(Seen(own), Is.Empty, "in the open: shown");
+            // a wall close behind (the player looks along Unity's +Z): the camera beside the head
+            Wall(new Vector3(0f, 1.5f, -1.45f), new Vector3(20f, 6f, 2f));
+            Frame();
+            Assert.That(Vector3.Distance(eye.ViewCamera.transform.position, own.Bones["head"]), Is.InRange(0.5f, 1f));
+            Assert.That(Seen(own), Is.Empty, "the shoulder's step keeps it clear of the head");
+            // and one at the right shoulder: the camera at the head
+            Wall(new Vector3(1.4f, 1.5f, 0f), new Vector3(2f, 6f, 20f));
+            Frame();
+            Assert.That(Vector3.Distance(eye.ViewCamera.transform.position, own.Bones["head"]), Is.LessThan(0.45f));
+            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }), "_update_fade: a wall behind and beside it");
+            // out of the round there: the fall is shown
+            own.Calls.Clear();
+            me.Flags = MeFlags.OnFloor;
+            Frame();
+            Assert.That(own.Calls, Has.Member("PlayDeath"));
+            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 1" }), "dead: the camera is on the fall");
+            // the next round, still in that corner: at the head again
+            own.Calls.Clear();
+            me.Flags = MeFlags.Alive | MeFlags.OnFloor;
+            Round(MatchPhase.Prep, 2, 7200, 7800);
+            Frame();
+            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }));
+        }
+
+        [Test]
+        public void TakenOutInTheScopeTheOwnFallIsShown([Values(false, true)] bool withTheView)
+        {
+            DuoFighting();
+            if (withTheView)
+                AnEye();
+            me.Gun = 5;
+            Frame();
+            FakeModel own = Model(0);
+            arena.Controls.ToggleAds();
+            Frame();
+            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }));
+            me.Flags = MeFlags.OnFloor;
+            Frame();
+            Assert.That(own.Calls, Has.Member("PlayDeath"));
+            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }), "fighter.gd die: the sight is down, the fall seen");
+        }
+
         // ------------------------------------------------------------------ the hit boxes
 
         [Test]
@@ -1015,6 +1130,17 @@ namespace WolfArena.Game.Online.Tests
             Model(1).Quiet = true;
             Model(2).Quiet = true;
             Assert.That(() => fighters.Step(0.05f), Is.Not.AllocatingGCMemory());
+            Transform cam = AnEye().transform;
+            OnlineFighterView own = arena.FighterAt(0);
+            void HiddenAndShown()
+            {
+                cam.position = own.HeadPosition;
+                fighters.Fade();
+                cam.position += Vector3.right;
+                fighters.Fade();
+            }
+            HiddenAndShown();                       // (once before: what the first time alone makes)
+            Assert.That(HiddenAndShown, Is.Not.AllocatingGCMemory());
         }
 
         // ------------------------------------------------------------------ the player's own reload, med kit and frags heard
