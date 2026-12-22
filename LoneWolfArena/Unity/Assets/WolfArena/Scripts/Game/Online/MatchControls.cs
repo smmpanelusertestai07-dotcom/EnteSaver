@@ -324,7 +324,14 @@ namespace WolfArena.Game.Online
         // reset_for_round drops the rest.
         void OnRoundReset()
         {
-            stanceAsk = handAsk = jumpAsk = -1;
+            // Standing with the gun waits for the room's word as an ask of the player's does (and is told by none): the room put
+            // the fighter so itself, but without the phone over the round's start it went on with the last input it had, a
+            // crouch or the fists
+            jumpAsk = -1;
+            stanceAsk = NextSeq();
+            handAsk = AwaitingPick ? -1 : stanceAsk;
+            stanceAskS = handAskS = Time.realtimeSinceStartupAsDouble;
+            stanceAskQuiet = true;
             ads = firing = scopeHold = itemHeld = adsUntilTap = false;
             readyItem = "";
             freeLook = airLook = freeAir = lookSprint = false;

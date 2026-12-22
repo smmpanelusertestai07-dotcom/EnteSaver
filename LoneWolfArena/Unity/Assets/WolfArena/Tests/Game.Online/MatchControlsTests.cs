@@ -543,6 +543,58 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch));
         }
 
+        // Away while a round began: the room stood the fighter up with its gun in hand, then went on with the last input it had
+        // of the player (a crouch, the fists). Back in it the player begins it as every round begins
+        [UnityTest]
+        public IEnumerator BackInARoundThatBeganMeanwhileTheFighterStandsWithItsGun()
+        {
+            double now = 0;
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true, OwnHands = true, FreshMoves = true };
+            session.enabled = true;
+            session.Clock = () => now;
+            session.AllowLocalWs = true;
+            session.Predict = false;
+            var told = new List<int>();
+            controls.StanceRefused += told.Add;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            session.Ready(true);
+            IEnumerator Go(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    now += 1000.0 / 60;
+                    room.Pump(now);
+                    yield return null;
+                }
+            }
+            yield return Go(120);
+            controls.ToggleCrouch();
+            controls.SelectWeapon(OnlineGuns.FISTS);
+            yield return Go(60);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Crouch));
+
+            net.Last.Cut();
+            room.EndRound();
+            yield return Go(120);
+            room.StartRound();
+            yield return Go(30);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Crouch), "the room goes on with the last input it had");
+            Assert.That(room.MeHand, Is.EqualTo(MatchKit.Fists));
+            Assert.That(session.Client.Socket.Connect(LoopbackRoom.Url, LoopbackRoom.Ticket, now), Is.EqualTo(MatchConnect.Ok));
+            yield return Go(90);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Stand), "standing, as a round begins");
+            Assert.That(room.MeHand, Is.EqualTo(MatchKit.Gun), "the gun in hand");
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Stand));
+            Assert.That(controls.Current, Is.EqualTo(OnlineGuns.GUN));
+            Assert.That(told, Is.Empty);
+
+            // and the player's own word counts at once after it
+            controls.ToggleCrouch();
+            yield return Go(60);
+            Assert.That(room.MeStance, Is.EqualTo(MatchStance.Crouch));
+        }
+
         [Test]
         public void TheStanceAskedWaitsForTheRoomThenFollowsYourState()
         {
