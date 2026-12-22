@@ -6,7 +6,8 @@
 //
 //   node world/azure.mjs plan <commit>               what up would send, and nothing sent
 //   node world/azure.mjs up <commit> --go            the whole way: the firewall, the network, the address,
-//                                                    the machine (from here on it costs money), the world,
+//                                                    the machine (from here on it costs money, or free
+//                                                    credit while the account is the free one), the world,
 //                                                    its check from inside and from outside
 //   node world/azure.mjs update <commit> --go        the same world on another commit
 //   node world/azure.mjs status | logs [service] | health | metrics [daily|weekly|monthly]
@@ -244,8 +245,12 @@ const ofWorld = (s) => [{ service: 'world', entries: s.world.map((line) => ({ li
 
 const LIMIT = /(?:Current Limit|Maximum allowed): ?(\d+)/i;
 const QUOTA_PAGE = 'portal.azure.com, in the search field "Quotas", then Compute, region Central India';
-/** An answer that says no: { kind, text }. kind says what the tool can do about it: another size, another name, wait. */
-export function wrongOf(status, answer) {
+const UPGRADE = 'What is left is a step of the owner\'s own, "Upgrade subscription" (portal.azure.com, Subscriptions, the subscription). After it what is used is paid for: ask the owner first, and the mails about the cost have to be set before it (the setup text sets them; its last line then says mails=yes)';
+/**
+ * An answer that says no: { kind, text }. kind says what the tool can do about it: another size, another
+ * name, wait. free: the account is still the free one, for which Azure raises no limit.
+ */
+export function wrongOf(status, answer, free = false) {
   const e = answer?.error ?? answer ?? {};
   const all = [e, ...(e.details ?? []), ...(e.innererror ? [e.innererror] : [])].filter(Boolean);
   const code = all.map((x) => x.code).filter(Boolean).join(', ') || `HTTP ${status}`;
@@ -255,11 +260,11 @@ export function wrongOf(status, answer) {
   if (is(/QuotaExceeded/) || (is(/OperationNotAllowed/) && /quota/i.test(said))) {
     const n = (re) => re.exec(said)?.[1];
     const what = n(/approved (.+?) (?:Cores )?quota/i);
-    return as('quota', `the account's limit for this kind of machine is too low${what ? `: "${what}"` : ''}${n(LIMIT) ? `, limit ${n(LIMIT)}, wanted ${n(/New Limit Required: ?(\d+)/i) ?? 'more'}` : ''}. The owner asks for more there, free, mostly answered in minutes: ${QUOTA_PAGE}, that row, New Quota Request`);
+    return as('quota', `the account's limit for this kind of machine is too low${what ? `: "${what}"` : ''}${n(LIMIT) ? `, limit ${n(LIMIT)}, wanted ${n(/New Limit Required: ?(\d+)/i) ?? 'more'}` : ''}. ${free ? 'This is still the free account, and for a free one Azure does not raise it' : `The owner asks for more there, free, mostly answered in minutes: ${QUOTA_PAGE}, that row, New Quota Request`}`);
   }
-  if (is(/SkuNotAvailable|NotAvailableForSubscription/)) return as('size', 'this account can not have this size in Central India at the moment');
+  if (is(/SkuNotAvailable|NotAvailableForSubscription/)) return as('size', `this account${free ? ', still the free one,' : ''} can not have this size in Central India at the moment`);
   if (is(/AllocationFailed|OverconstrainedAllocation|OverconstrainedZonal/)) return as('size', 'the region has no free machine of this size at the moment');
-  if (is(/RequestDisallowedByAzure|RegionDoesNotAllowProvisioning|LocationNotAvailable|RegionNotAvailable/)) return as('region', 'Central India takes nothing new from this account. The owner asks for the region there, free: portal.azure.com, Help + support, Create a support request, "Service and subscription limits (quotas)"');
+  if (is(/RequestDisallowedByAzure|RegionDoesNotAllowProvisioning|LocationNotAvailable|RegionNotAvailable/)) return as('region', free ? `Central India takes nothing new from the free account. ${UPGRADE}` : 'Central India takes nothing new from this account. The owner asks for the region there, free: portal.azure.com, Help + support, Create a support request, "Service and subscription limits (quotas)"');
   if (is(/RequestDisallowedByPolicy/)) return as('fence', 'the fence that azure_setup.sh put round the resource group does not allow it');
   if (is(/MissingSubscriptionRegistration|SubscriptionNotRegistered|NoRegisteredProviderFound|MissingRegistrationForLocation/)) return as('setup', 'a part of Azure is not switched on for this account yet: the owner pastes the setup text once more, and it can take ten minutes');
   if (is(/ReadOnlyDisabledSubscription|SubscriptionDisabled|DisabledSubscription/)) return as('account', 'the subscription is switched off (credit used up, a limit reached or a payment missing): the owner looks at Subscriptions in the portal');
@@ -296,6 +301,7 @@ export async function run(argv, {
   const short = d.short = (path) => idOf(path).replace(/^\/subscriptions\/[^/]+\/resourceGroups\/([^/]+)/, '$1').replace(/\/providers\/Microsoft\.\w+/, '').replace(/^\/subscriptions\/.*\/locations\/.*/, 'how the operation stands');
   let o = { words: [] };
   let p = null;                                     // the places (placesOf), once the subscription is known
+  let free = false;                                 // whether it is still the free account (its spending limit is on)
   let world = {};
 
   // ---- the login: in memory only
@@ -351,7 +357,7 @@ export async function run(argv, {
     wrong: (status, answer, method, path) => no(status, answer, `${method} ${short(path)}`),
   });
   const no = (status, answer, what) => {
-    const w = wrongOf(status, answer);
+    const w = wrongOf(status, answer, free);
     return Object.assign(new Stop(`${what}: ${w.text}`), { status, ...w });
   };
   const get = async (path) => (await send('GET', path)).body;
@@ -395,15 +401,21 @@ export async function run(argv, {
   };
 
   // ---- the account and the machine
+  const isFree = (s) => s.subscriptionPolicies?.spendingLimit === 'On';
+  const account = () => tell(`ACCOUNT     ${free
+    ? 'still the free one: this comes out of the free credit, and the card is not charged. When the credit or its 30 days are over, Azure stops the machine'
+    : 'pay as you go: what is used is paid for (out of the free credit first, while there is some)'}`);
   const begin = async () => {
     const list = (await get('/subscriptions?api-version=2022-12-01')).value ?? [];
     const wanted = (env.AZURE_SUBSCRIPTION_ID ?? '').trim();
     const fit = list.filter((s) => (wanted ? s.subscriptionId === wanted : s.state === 'Enabled' || s.state === 'Warned'));
+    if (fit.length === 0 && list.some(isFree)) throw new Stop(`the free credit or its 30 days are over: Azure has stopped everything, and nothing was charged. ${UPGRADE}`);
     if (fit.length === 0) throw new Stop(list.length ? `the subscription is "${list[0].state}": the owner looks at Subscriptions in the portal` : 'the login works, but it sees no subscription: a right that is new needs some minutes; else the owner pastes the setup text once more');
     if (fit.length > 1) throw new Stop(`this login sees ${fit.length} subscriptions: say which one in AZURE_SUBSCRIPTION_ID`);
     const sub = fit[0].subscriptionId;
     if (!GUID.test(sub)) throw new Stop('Azure\'s answer has no subscription id');
     hide(sub, '<subscription>');
+    free = isFree(fit[0]);
     p = placesOf(sub, o.group ?? GROUP);
     calls.push(...callsOf(sub, o.group ?? GROUP));
     const g = await get(p.group);
@@ -547,6 +559,7 @@ export async function run(argv, {
   const price = (sizes) => {
     const h = SIZES[sizes[0]];
     tell(`PRICE       about ${h.toFixed(2)} rupees an hour while it runs (${Math.round(h * 730)} a month without a pause), and ${REST} a month for its disk and address, asleep too; tax comes on top (Microsoft's public list, 22 Dec 2026)`);
+    account();
   };
   const machine = async (host, { commit, compose }) => {
     const text = startUp({ provider: 'azure', compose, vars: { HOST: host, COMMIT: commit, REPO: o.repo ?? repoOf(git(['remote', 'get-url', 'origin'])), ...(o.mail ? { MAIL: o.mail } : {}) } });
@@ -582,6 +595,7 @@ export async function run(argv, {
         }
       }
     }
+    if (free) throw new Stop(`no machine: the free account is too small for it (see above). Nothing runs, and nothing was charged. ${UPGRADE}. The address that is there now uses up a little of the credit: down --go takes it away`);
     throw new Stop(`no machine: ${refused.some((e) => e.kind === 'quota') ? 'the account\'s limits have to be raised first (see above)' : 'none of these sizes is to be had at the moment. Another one with --size, or again later'}. Nothing runs, but the address costs a little: down --go takes it away`);
   };
   const remove = async (place, what) => {
@@ -717,6 +731,7 @@ export async function run(argv, {
     status: async () => {
       await begin();
       const vm = await needed();
+      account();
       tell(about(vm));
       if (powerOf(vm) !== 'running') {
         tell(`   its hourly price has stopped; disk and address cost about ${REST} rupees a month before tax`);

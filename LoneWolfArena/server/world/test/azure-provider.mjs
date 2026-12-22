@@ -35,7 +35,7 @@ const CODES = {
   region: [403, 'RequestDisallowedByAzure', () => 'Resource \'world-machine\' was disallowed by Azure: The selected region is currently not accepting new customers.'],
 };
 
-export async function azure({ clock = clockOf(), faults = {}, subscriptions = [{ subscriptionId: SUB, state: 'Enabled' }], group = 'wolf-world', region = 'centralindia', proxy = false, accounts = 2 } = {}) {
+export async function azure({ clock = clockOf(), faults = {}, free = false, subscriptions = [{ subscriptionId: SUB, state: 'Enabled', subscriptionPolicies: { spendingLimit: free ? 'On' : 'Off' } }], group = 'wolf-world', region = 'centralindia', proxy = false, accounts = 2 } = {}) {
   const calls = [];
   const things = new Map();                           // the path in small letters -> the thing
   const operations = new Map();

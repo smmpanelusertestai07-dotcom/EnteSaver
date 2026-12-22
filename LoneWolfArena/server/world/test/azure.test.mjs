@@ -300,6 +300,30 @@ test('quota 0 for both: where the owner asks for it, no machine, and down leaves
   assert.equal(d.vm().properties.hardwareProfile.vmSize, 'Standard_F1als_v7');
 });
 
+test('the free account: it says that the card is not charged, and when it is too small that only an upgrade helps', async (t) => {
+  const d = await desk(t, { free: true });
+  assert.match((await d.tool('plan', 'main')).text, /ACCOUNT {5}still the free one: .*the card is not charged/);
+  assert.equal((await d.tool('up', 'main', '--go')).code, 0);
+  assert.match((await d.tool('status')).text, /ACCOUNT {5}still the free one/);
+  // too few cores, or a size that it can not have: no word of asking for more cores, which a free account never gets
+  for (const why of ['quota', 'size']) {
+    const small = await desk(t, { free: true, faults: { refuse: { [V7]: why, [V6]: why } } });
+    const r = await small.tool('up', 'main', '--go');
+    assert.equal(r.code, 1);
+    assert.match(r.text, /STOPPED .*no machine: the free account is too small for it.*nothing was charged.*"Upgrade subscription".*ask the owner first.*mails=yes/is);
+    assert.doesNotMatch(r.text, /New Quota Request|Another one with --size/);
+    assert.equal(small.vm(), undefined);
+  }
+  const shut = await desk(t, { free: true, faults: { refuse: { [V7]: 'region' } } });
+  assert.match((await shut.tool('up', 'main', '--go')).text, /Central India takes nothing new from the free account.*"Upgrade subscription"/);
+  // the credit or its 30 days are over
+  const over = await desk(t, { subscriptions: [{ subscriptionId: SUB, state: 'Disabled', subscriptionPolicies: { spendingLimit: 'On' } }] });
+  assert.match((await over.tool('status')).text, /free credit or its 30 days are over.*nothing was charged.*"Upgrade subscription"/is);
+  // and one that pays says so too
+  const paid = await desk(t);
+  assert.match((await paid.tool('plan', 'main')).text, /ACCOUNT {5}pay as you go: what is used is paid for/);
+});
+
 test('what Azure refuses, in plain words, and nothing more is tried', async (t) => {
   for (const [fault, words] of [['region', /Central India takes nothing new from this account.*Help \+ support/], ['policy', /the fence that azure_setup\.sh put round/]]) {
     const d = await desk(t, { faults: { refuse: { [V7]: fault } } });
