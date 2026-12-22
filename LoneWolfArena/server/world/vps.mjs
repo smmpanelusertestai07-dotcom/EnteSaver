@@ -130,11 +130,20 @@ const badOf = (list, word) => PARTS.filter((p) => {
   return c.length === 0 && !LASTING.includes(p) ? p === 'check' && !word?.good : !c.some(good);
 });
 
-/** The world's own start line: when its database was made, its accounts and matches. */
-export function readyOf(logs) {
+/**
+ * What the world's log says last of its database: since when it is there, its accounts and matches, and
+ * whether that is from its start or a later line (now: it writes one when they changed).
+ */
+export function countsOf(logs) {
   const lines = (logs ?? []).filter((s) => s.service === 'world' || /world(?:[-_]\d+)?$/.test(s.service ?? '')).flatMap((s) => s.entries ?? []).map((e) => e.line);
-  const m = lines.map((l) => /ready: money off, database of (.+?) UTC .*?(\d+) accounts?, (\d+) match/.exec(l)).filter(Boolean).at(-1);
-  return m ? { born: m[1], accounts: Number(m[2]), matches: Number(m[3]) } : null;
+  const m = lines.map((l) => /(ready: money off,|now:) database of (.+?) UTC.*?(\d+) accounts?, (\d+) match/.exec(l)).filter(Boolean).at(-1);
+  return m ? { born: m[2], accounts: Number(m[3]), matches: Number(m[4]), now: m[1] === 'now:' } : null;
+}
+
+/** The same without that word: when the database was made, its accounts and matches. */
+export function readyOf(logs) {
+  const c = countsOf(logs);
+  return c && { born: c.born, accounts: c.accounts, matches: c.matches };
 }
 
 /** The world's address in what the provider keeps of its project: the variables, or the text they are written into. */
@@ -517,8 +526,8 @@ export async function run(argv, {
       const c = await containersOf(m);
       for (const x of c) tell(`   ${(partOf(x) ?? x.name).padEnd(6)} ${x.state.padEnd(10)} ${(x.health || '-').padEnd(10)} ${x.status}`);
       const logs = await logsOf(m);
-      const r = readyOf(logs);
-      if (r) tell(`   the database: from ${r.born} UTC; at the last start ${r.accounts} accounts, ${r.matches} matches`);
+      const r = countsOf(logs);
+      if (r) tell(`   the database: from ${r.born} UTC; ${r.now ? 'now' : 'at the last start'} ${r.accounts} accounts, ${r.matches} matches`);
       return badOf(c, wordOf(logs)).length === 0;
     },
     logs: async () => {

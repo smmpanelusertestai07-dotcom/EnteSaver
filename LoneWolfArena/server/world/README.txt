@@ -65,6 +65,8 @@ THE DAY THE MACHINE IS THERE (with vps.mjs)
   (again with --inline), or Docker Hub had no more images for its address today (again with --mirror).
 
 AFTERWARDS
+    node world/vps.mjs status                  each part, and how many accounts and matches there are (the
+                                               world writes that down when it changed, within a minute)
     node world/vps.mjs health                  the three parts, and whether it answers from outside
     node world/vps.mjs logs [service]          the last lines (they hold no address, key or name)
     node world/vps.mjs metrics [daily|weekly|monthly|6months]

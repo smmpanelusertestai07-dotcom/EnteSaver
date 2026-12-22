@@ -43,6 +43,7 @@ const MM_TIMEOUT_MS = 5000;
 const PROBE_MS = 15000;                            // how often this program asks both Workers whether they are up
 const PROBE_TIMEOUT_MS = 10000;
 const PROBE_MISSES = 4;                            // this many misses in a row: it ends (and is started again)
+const SAY_MS = 60000;                              // how often it looks whether the counts changed, for the log
 
 // ------------------------------------------------------------ settings
 
@@ -262,7 +263,7 @@ export function bindingsOf(config, keys, vars) {
 // ------------------------------------------------------------ the program
 
 /** Starts the world; resolves once both Workers answer. log(line): each line goes through clean first. */
-export async function startWorld(config, { log = say, onDead = () => process.exit(1), server = SERVER } = {}) {
+export async function startWorld(config, { log = say, onDead = () => process.exit(1), server = SERVER, sayMs = SAY_MS } = {}) {
   const { Log, LogLevel, Miniflare, Response, convertV4MiniflareOptions, fetch: call } = await import('miniflare');
   const { stripVTControlCharacters } = await import('node:util');
   const keys = keysOf(config);
@@ -411,6 +412,18 @@ export async function startWorld(config, { log = say, onDead = () => process.exi
     await new Promise((ok, no) => status.once('error', no).listen(config.statusPort, config.listen, ok));
     const c = await counts();
     log(`ready: money off, database of ${c.born} UTC (${done.files} migrations, ${done.added} new), ${c.accounts} accounts, ${c.matches} matches`);
+    // and from then on, when they changed: who has only the log (vps.mjs status) sees there that two phones
+    // have played. It says again since when the database is there: a provider may keep the last lines only.
+    let told = `${c.accounts} accounts, ${c.matches} matches`;
+    const tell = async () => {
+      const n = await counts();
+      const text = `${n.accounts} accounts, ${n.matches} matches`;
+      if (text !== told && !stopped) log(`now: database of ${n.born} UTC, ${text}`);
+      told = text;
+    };
+    // (counts that do not come are the probe's to see)
+    const again = () => after(sayMs, () => tell().catch(() => {}).finally(() => stopped || again()));
+    again();
     const stop = async () => {
       if (stopped) return;
       stopped = true;

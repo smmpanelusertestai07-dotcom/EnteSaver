@@ -79,7 +79,8 @@ export async function provider({ bearer = 'the-word-of-nobody', machines = [mach
     const lines = {
       code: [faults.stuck === 'code' ? 'fatal: remote error: upload-pack: not our ref' : 'code: the commit is in place'],
       npm: [faults.stuck === 'npm' ? 'npm error network request to the registry failed' : 'npm: the packages are in place'],
-      world: [...faults.stuck === 'world' ? NODE_ENDS('world') : [`world: ready: money off, database of ${p.born} UTC (20 migrations, 0 new), ${p.accounts} accounts, 3 matches`]],
+      world: [...faults.stuck === 'world' ? NODE_ENDS('world') : faults.long ? [] : [`world: ready: money off, database of ${p.born} UTC (20 migrations, 0 new), ${p.accounts} accounts, 3 matches`],
+        ...(faults.now ? [`world: now: database of ${p.born} UTC, ${faults.now}`] : [])],
       match: faults.stuck === 'match' ? NODE_ENDS('match') : [],
       // (a program that says too much: the tool still shows none of it)
       front: [`an error about ${m.hostname} at 192.0.2.15 and ${gate}`],

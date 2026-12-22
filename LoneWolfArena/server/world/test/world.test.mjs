@@ -158,7 +158,7 @@ test('the two Workers run in workerd with the real migrations; accounts, keys an
   const dir = folder(t);
   const lines = [];
   const config = configOf({ ORIGIN: 'https://world.example', DATA: join(dir, 'data'), KEYS: join(dir, 'keys'), API_PORT: '0', RELAY_PORT: '0', STATUS_PORT: '0' });
-  const start = () => startWorld(config, { log: (l) => lines.push(clean(l)), onDead: () => assert.fail('it gave up') });
+  const start = () => startWorld(config, { log: (l) => lines.push(clean(l)), onDead: () => assert.fail('it gave up'), sayMs: 300 });
   let world = await start();
   t.after(() => world.stop());
 
@@ -203,6 +203,12 @@ test('the two Workers run in workerd with the real migrations; accounts, keys an
   assert.equal((await fetch(`${world.relay}/mqtt`)).status, 426);
   assert.deepEqual(await (await fetch(`${world.status}/alive`)).json(), { alive: true });
   assert.equal((await (await fetch(`${world.status}/counts`)).json()).accounts, 25);
+  // the log says it too, for whoever has the log alone: when something changed, and only then
+  const told = () => lines.filter((l) => l.startsWith('now: '));
+  for (let i = 0; i < 100 && !told().at(-1)?.includes(' 25 accounts'); i++) await new Promise((ok) => setTimeout(ok, 100));
+  assert.match(told().at(-1) ?? '', /^now: database of \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC, 25 accounts, 0 matches$/);
+  await new Promise((ok) => setTimeout(ok, 1000));
+  assert.equal(new Set(told()).size, told().length, 'nothing is said twice');
   assert.equal((await fetch(`${world.status}/`)).status, 404);
 
   // the clock's calls run in the Worker: the sweep and the notifications, each in its own minutes
@@ -213,11 +219,13 @@ test('the two Workers run in workerd with the real migrations; accounts, keys an
   // again: the same account, the same keys, nothing migrated twice
   const keys = keysOf(config);
   await world.stop();
+  const saidBefore = told().length;
   world = await start();
   assert.deepEqual(keysOf(config), keys);
   assert.equal((await a.call(world.api, 'GET', '/v1/me')).ok, true);
   assert.deepEqual((await (await fetch(`${world.api}/v1/status`)).json()).cfg.features, NO_MONEY);
   assert.ok(lines.some((l) => /^ready: money off, database of .* \(\d+ migrations, 0 new\), 25 accounts, 0 matches$/.test(l)), lines.join('\n'));
+  assert.equal(told().length, saidBefore, 'nothing changed since the start: nothing said');
   const secrets = Object.values(keys);
   assert.ok(!lines.some((l) => secrets.some((s) => l.includes(s))), 'no key in the log');
 });

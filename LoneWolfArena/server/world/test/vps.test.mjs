@@ -512,6 +512,20 @@ test('--mirror: the same images by the same digests from the other place, should
   assert.ok(other.length <= TEXT_LIMIT);
 });
 
+test('status says how many accounts and matches there are now, also when the start line has left the log', async (t) => {
+  const d = await desk(t);
+  await d.tool('up', 'main', '--go');
+  assert.match((await d.tool('status')).text, /the database: from (?:.+) UTC; at the last start 0 accounts, 3 matches/);
+  d.faults.now = '2 accounts, 4 matches';
+  assert.match((await d.tool('status')).text, /the database: from (?:.+) UTC; now 2 accounts, 4 matches/);
+  // the provider hands out the last lines only
+  d.faults.long = true;
+  const s = await d.tool('status');
+  assert.equal(s.code, 0, s.text);
+  assert.match(s.text, /the database: from (?:.+) UTC; now 2 accounts, 4 matches/);
+  assert.deepEqual(readyOf([{ service: 'world', entries: [{ line: 'world: now: database of 2026-12-22 14:05:27 UTC, 24 accounts, 13 matches' }] }]), { born: '2026-12-22 14:05:27', accounts: 24, matches: 13 });
+});
+
 test('the small things: a gate, the repository\'s address, the world\'s start line, a kept file that does not read', async (t) => {
   const gates = new Set(Array.from({ length: 50 }, newGate));
   assert.equal(gates.size, 50);
