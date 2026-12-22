@@ -7,6 +7,7 @@ using WolfArena.Core.Rules.Net;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class NetSmootherTests
     {
         static GVec3 X(float x) => new GVec3(x, 0f, 0f);
@@ -120,7 +121,7 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(sm.Sample(0.0, out _), Is.False);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void StatesAndFramesAllocateNothing()
         {
             var sm = new NetSmoother();

@@ -17,6 +17,7 @@ using static WolfArena.Net.Protocol.Tests.Match.MatchVectors;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchCodecClientTests
     {
         static string S(long v) => v.ToString(CultureInfo.InvariantCulture);
@@ -146,7 +147,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         // --- the vectors ---------------------------------------------------------------------------------------
 
-        [Test, Category("Golden")]
+        [Test]
         public void EveryPhoneMessageEncodesToTheRoomsBytes()
         {
             int n = 0;
@@ -177,7 +178,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             for (byte t = ClientMsg.Hello; t <= ClientMsg.Leave; t++) Assert.That(types.Contains(t), Is.True, "no vector of type " + S(t));
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void ThePhonesOwnWritersGiveTheRoomsBytes()
         {
             var buf = new byte[MatchProtocol.MaxHelloBytes];
@@ -211,7 +212,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(HexOf(buf, 2), Is.EqualTo("0600"));
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void EveryPhoneMessageDecodesToExactlyItsFields()
         {
             var m = new MatchClientMessage();   // one object for every decode, as the room's loop would keep it
@@ -250,7 +251,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.Catch<ArgumentNullException>(() => MatchCodec.DecodeClient(Message("ping").Bytes, null));
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void EveryRefusedPhoneMessageIsRefusedForItsReason()
         {
             var m = new MatchClientMessage();
@@ -278,7 +279,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         // --- codec.test.mjs's checks of the phone's side, and further ------------------------------------------
 
-        [Test, Category("Golden")]
+        [Test]
         public void EveryCutAndEveryExtraByteIsMalformed()
         {
             // codec.test.mjs "a message one byte short or one byte long is malformed", at every length.
@@ -500,7 +501,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(a.ToString(), Is.EqualTo("mx -128 my 127 yaw 65535 pitch -32768 buttons 0xffff hand 255 stance 255"));
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void TheNumbersAreLittleEndianTwosComplementAndIeeeSingles()
         {
             var buf = new byte[32];
@@ -593,7 +594,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(r.Exact, Is.False);
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void AnyBytesGiveAResultAndWhatDecodesEncodesBackTheSame()
         {
             // Random bytes and the vectors with bytes changed: DecodeClient answers, never throws, and whatever it
@@ -663,7 +664,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void ATicksMessagesAllocateNothing()
         {
             // What the phone sends every tick or two (INPUT; PING, PONG) is written into the caller's buffer, and

@@ -12,6 +12,7 @@ using WolfArena.Core.Rules.Character;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class LineupRulesTests
     {
         static readonly GVec2 PILL = new GVec2(112f, 44f);     // VoiceButtons.PILL (voice_buttons.gd)
@@ -313,7 +314,7 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(LineupRules.MemberLightAim(2), Is.EqualTo(new GVec3(2.27f, 1f, -1.2f)));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void PlacingThePlatesAllocatesNothing()
         {
             var taken = new GRect2[8];

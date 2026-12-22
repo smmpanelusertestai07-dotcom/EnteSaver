@@ -4,10 +4,15 @@
 // through NUnit's own framework API, with Unity's build of NUnit 3.5 (com.unity.ext.nunit, the one the Unity Test
 // Framework runs on phones): the tests run as NUnit runs them in the Editor and under dotnet ([SetUp], [TearDown],
 // [OneTimeSetUp], [SetUpFixture], [TestCase], [TestCaseSource], Assert.That).
-// A SUITE is a test class (an NUnit fixture) marked [Category("Golden")], or with tests so marked: its tests check
-// our code against values made outside it (by the Godot game at the pin, in Goldens/<Area>, or another tool) and
-// need nothing of the machine but the Goldens folder, which the runner unpacks into its current directory (the
-// tests find it by walking up from there, as they do in the Editor and under dotnet).
+// A SUITE is a test class (an NUnit fixture) marked [Category("Golden")], or with tests so marked. The mark says WHERE
+// it runs: on a phone too, in the code the game's players have. Its tests need nothing of the machine but the Goldens
+// folder (what the Godot game or another tool wrote), which the runner unpacks into its current directory (the tests
+// find it by walking up from there, as they do in the Editor and under dotnet), and a temporary folder: no server, no
+// process, no socket to another program, no other file of the repository, nothing only a run outside a phone build has.
+// The single test of such a class that does need one of those is marked [Category("NotOnThePhone")] and stays out, and
+// so does a long one whose code the app's other tests run too: the whole app stays under 3 minutes (GoldenWholeAppTests).
+// A test that needs the game's server at another address than the live one says itself that a player's build has no
+// other (the server suites' ServerUrlEnv): it counts as SKIP on a phone.
 // No UnityEngine here: plain C# over NUnit.
 using System;
 using System.Collections.Generic;
@@ -53,6 +58,13 @@ namespace WolfArena.Goldens
     {
         /// <summary>The NUnit category that marks a golden suite: [Category("Golden")] on the test class (or on tests).</summary>
         public const string Category = "Golden";
+
+        /// <summary>The NUnit category that keeps a single test of a golden suite, or a single case of one, out of the app
+        /// ([Category("NotOnThePhone")] on the test, Category = "NotOnThePhone" in its [TestCase]). Either what it checks is
+        /// only there on a developer's machine (how many bytes a thread allocated, which IL2CPP does not count; a source
+        /// file of the repository; a switch no phone build reads), or it repeats: it takes long, and it runs no method of
+        /// the game that the app's other tests do not run.</summary>
+        public const string LeftOut = "NotOnThePhone";
 
         /// <summary>The culture the goldens app runs in (the app's own: the phone's settings are never changed).</summary>
         public const string Culture = "de-DE";
@@ -149,11 +161,11 @@ namespace WolfArena.Goldens
         }
 
         /// <summary>
-        /// Runs the tests of <paramref name="assembly"/> in <paramref name="category"/> (and nothing else) through NUnit,
-        /// in the culture of the calling thread, and returns how each suite did, in the order they finished;
-        /// <paramref name="finished"/> hears each one as it ends (on NUnit's thread). What failed outside every suite
-        /// (the tests did not load, a [SetUpFixture] failed) is one more failed result, named after the assembly. An
-        /// assembly with no test in the category gives none.
+        /// Runs the tests of <paramref name="assembly"/> in <paramref name="category"/> (and nothing else; not those
+        /// marked <see cref="LeftOut"/>) through NUnit, in the culture of the calling thread, and returns how each suite
+        /// did, in the order they finished; <paramref name="finished"/> hears each one as it ends (on NUnit's thread).
+        /// What failed outside every suite (the tests did not load, a [SetUpFixture] failed) is one more failed result,
+        /// named after the assembly. An assembly with no test in the category gives none.
         /// </summary>
         public static List<SuiteResult> Run(Assembly assembly, string category, Action<SuiteResult> finished = null)
         {
@@ -185,7 +197,7 @@ namespace WolfArena.Goldens
                     listener.Add(new SuiteResult(name, 0, 1, 0, "its tests did not load: " + OneLine(tree.Properties.Get(PropertyNames.SkipReason) as string)));
                     return listener.Results;
                 }
-                all = runner.Run(listener, new CategoryFilter(category));
+                all = runner.Run(listener, new SuiteFilter(category));
             }
             finally
             {
@@ -259,6 +271,18 @@ namespace WolfArena.Goldens
         }
 
         static string Number(int n) => n.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>The tests of a category but those marked <see cref="LeftOut"/> (on the test, or on what holds it).</summary>
+        sealed class SuiteFilter : CategoryFilter
+        {
+            readonly CategoryFilter leftOut = new CategoryFilter(LeftOut);
+
+            internal SuiteFilter(string category) : base(category)
+            {
+            }
+
+            public override bool Pass(ITest test) => !leftOut.Match(test) && !leftOut.MatchParent(test) && base.Pass(test);
+        }
 
         /// <summary>Hears NUnit's run: each test class that ends is a suite.</summary>
         sealed class SuiteListener : ITestListener

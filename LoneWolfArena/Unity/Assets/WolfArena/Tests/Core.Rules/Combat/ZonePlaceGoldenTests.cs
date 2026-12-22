@@ -170,6 +170,7 @@ namespace WolfArena.Core.Rules.Tests
 
     /// <summary>FighterRules.PlaceZone and ZoneHeight at their edges (fighter.gd _update_hitboxes, _build_hitboxes).</summary>
     [TestFixture]
+    [Category("Golden")]
     public sealed class ZonePlaceTests
     {
         static HitboxDef Def(string key)

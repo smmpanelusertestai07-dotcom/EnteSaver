@@ -7,8 +7,7 @@
 // card follows the picks". relay_unit.gd _topics' card and request writes (what the mock relay keeps: its may_retain)
 // come with the two phones on the mock relay (STEP 2e). Godot's own values: CloudCardsGoldenTests.cs.
 // The phones are LobbyPhone's (CloudLobbyTests.cs); the Godot tests' Cloud.new() (a Cloud with no key: my_id "") is
-// Bare's. Their generate_rsa keys are Godot's test keys 1 to 3 here (RelayGolden.Key). Not [Category("Golden")]: no
-// value is checked against a golden.
+// Bare's. Their generate_rsa keys are Godot's test keys 1 to 3 here (RelayGolden.Key).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -21,6 +20,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class CloudCardsTests
     {
         [SetUp]
@@ -850,7 +850,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
         /// [C#] card_key(my_card()) != _card_sig, which _process asks every frame, is CardChanged(): the same answer for
         /// every card and every _card_sig, without building the card (per-frame code allocates nothing).
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void CardChangedIsCardKeyOfMyCardAgainstCardSigWithoutAllocating()
         {
             FakeClock clock = NewClock();

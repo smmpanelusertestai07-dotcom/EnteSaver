@@ -10,6 +10,7 @@ using NUnit.Framework;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public class QrSvgTests
     {
         /// <summary>tests/server_unit.gd QR_B64: 29 x 29, white, three 7 x 7 finder squares.</summary>

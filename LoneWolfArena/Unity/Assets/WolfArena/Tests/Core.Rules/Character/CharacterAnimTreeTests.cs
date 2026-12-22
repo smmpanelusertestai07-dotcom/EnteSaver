@@ -11,6 +11,7 @@ using T = WolfArena.Core.Rules.Character.CharacterAnimTree;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class CharacterAnimTreeTests
     {
         const double Dt = 1.0 / 60.0;
@@ -450,7 +451,7 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(t.ClipTime(T.JumpAir), Is.EqualTo(0.0));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void TheTreeAllocatesNothingPerFrame()
         {
             T t = Started();

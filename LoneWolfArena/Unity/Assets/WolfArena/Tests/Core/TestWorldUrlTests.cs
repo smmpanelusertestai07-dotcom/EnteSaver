@@ -9,6 +9,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Core.Tests
 {
+    [Category("Golden")]
     public class TestWorldUrlTests
     {
         const string Gate = "0123456789abcdefghijklmn";                        // 24 characters

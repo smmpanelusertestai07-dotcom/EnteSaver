@@ -10,6 +10,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public class LiveTestBuildTests
     {
         const string Live = ServerConfig.BaseUrl;

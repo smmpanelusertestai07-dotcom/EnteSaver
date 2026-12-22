@@ -20,6 +20,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchSocketTests
     {
         /// A url wa-api could give (src/match.js wsUrl); ".invalid" never resolves, and the loopback makes no connection.
@@ -179,7 +180,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         // ------------------------------------------------------------------------------------- what the phone sends
 
-        [Test, Category("Golden")]
+        [Test]
         public void HelloGoesFirstAndOnceWhenTheSocketOpensAsTheVectorsBytes()
         {
             MatchSocket s = Connecting(out _, out LoopbackLink link);
@@ -202,7 +203,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(s.BytesUp, Is.EqualTo(V("hello").Length));
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void ThePhonesMessagesAreTheVectorsBytes()
         {
             MatchSocket s = Welcomed(out _, out LoopbackLink link);
@@ -245,7 +246,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             foreach (byte[] f in link.Sent) Assert.That(f[0] == ClientMsg.Hello || MatchCodec.DecodeClient(f, new MatchClientMessage()) == MatchDecodeError.None, Is.True);
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void AnInputThatIsNotAnInputsLayoutIsNeverSent()
         {
             MatchSocket s = Welcomed(out _, out LoopbackLink link);
@@ -287,7 +288,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         // ------------------------------------------------------------------------------------- what the room sends
 
-        [Test, Category("Golden")]
+        [Test]
         public void TheRoomsMessagesAreReadInOrderAndItsPingAnsweredAtOnce()
         {
             MatchSocket s = Opened(out _, out LoopbackLink link);
@@ -325,7 +326,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(link.Sent.Count, Is.EqualTo(2), "HELLO and the PONG");
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void WhatDoesNotDecodeIsDroppedAndCountedNeverRead()
         {
             MatchSocket s = Opened(out _, out LoopbackLink link);
@@ -396,7 +397,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(s.Kick, Is.EqualTo(MatchKick.Left));
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void WhenTheKickComesWithItsCloseTheCloseCodeIsTheKick()
         {
             // room.js _kick: KICK, then the close with 4000 + reason at once. Godot's peer goes CLOSED with the close and
@@ -834,7 +835,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocatedPerFrameOrMessage()
         {
             // A 1 v 1's frame at 60 FPS: a SNAPSHOT every other frame, the room's PING every 60th, an INPUT of 2 ticks

@@ -1,11 +1,12 @@
 // Sample suites for GoldenRunnerTests: what the golden runner must report of a suite that passes, fails, skips,
-// fails before its tests, has only some tests marked, or follows the culture. Explicit, in a category of their own
+// fails before its tests, has only some tests marked or some left out, or follows the culture. Explicit, in a category of their own
 // (GoldenRunnerTests.Samples): only a run that selects that category runs them, and even then every test is
 // ignored unless Switch.Armed (GoldenRunnerTests arms them around its own runs): a run of the Editor's tests never
 // fails on them.
 using System;
 using System.Threading;
 using NUnit.Framework;
+using WolfArena.Goldens;
 
 namespace WolfArena.EditorTools.Tests.GoldenRunnerSamples
 {
@@ -112,6 +113,36 @@ namespace WolfArena.EditorTools.Tests.GoldenRunnerSamples
         public void NotMarked()
         {
             Assert.Fail("a test without the category never runs");
+        }
+    }
+
+    [TestFixture, Explicit("a sample of GoldenRunnerTests"), Category(GoldenRunnerTests.Samples)]
+    public class SomeLeftOut : Sample
+    {
+        [Test]
+        public void Runs()
+        {
+        }
+
+        [Test, Category(GoldenRun.LeftOut)]
+        public void StaysOut()
+        {
+            Assert.Fail("a test marked NotOnThePhone never runs in the app");
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        [Category(GoldenRun.LeftOut)]
+        public void NorDoItsCases(int n)
+        {
+            Assert.Fail("nor does a case of one");
+        }
+
+        [TestCase(1)]
+        [TestCase(2, Category = GoldenRun.LeftOut)]
+        public void OneCaseStaysOut(int n)
+        {
+            Assert.That(n, Is.EqualTo(1), "a case marked NotOnThePhone never runs in the app, the others do");
         }
     }
 

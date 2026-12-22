@@ -13,6 +13,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Save.Tests
 {
+    [Category("Golden")]
     public class HudLayoutFileTests
     {
         const string Path0 = GameState.HUD_PATH;
@@ -33,7 +34,7 @@ namespace WolfArena.Save.Tests
         [TearDown]
         public void ForgetAgain() => CarryOver.ResetForTests();
 
-        [Test, Category("Golden")]
+        [Test]
         public void EveryGoldenHudLayoutFileLoadsAsGodotReadsItAndIsSavedAsGodotSavesIt()
         {
             var cases = (GoldenObject)Expected["cases"];
@@ -76,7 +77,7 @@ namespace WolfArena.Save.Tests
             });
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void EverySavedFileGodotKnowsIsReadAsGodotReadsItOrKeptReadOnly()
         {
             var cases = (List<object>)HudLayoutTests.Migrations["cases"];
@@ -124,7 +125,7 @@ namespace WolfArena.Save.Tests
             Assert.That(readOnlyCount, Is.EqualTo(6), "five that do not read and one newer layout");
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void TwoHudEditorSavesWriteTheFilesGodotWroteByteForByte()
         {
             // from_godot/: the files Game.write_json wrote for two HUD editor saves, the default layout first (now

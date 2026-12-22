@@ -13,6 +13,7 @@ namespace WolfArena.Server.Tests
     /// so 8.0 is a float and 8 an int) is ServerApi's const of the same UPPER_SNAKE name with the same value, and
     /// ServerApi has no other but the Unity game's own (UNITY_ONLY).
     /// </summary>
+    [Category("Golden")]
     public class ServerConstsTests
     {
         static readonly Regex UpperSnake = new Regex("^[A-Z][A-Z0-9_]*$");

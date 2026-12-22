@@ -16,6 +16,7 @@ namespace WolfArena.Server.Tests
     /// (files.json "orders", Goldens/Server/files/server_last_order.json): written here byte for byte the same, and
     /// read back as Godot reads it.
     /// </summary>
+    [Category("Golden")]
     public class ServerShopGoldenTests
     {
         const string GOLDEN = "shop.json";

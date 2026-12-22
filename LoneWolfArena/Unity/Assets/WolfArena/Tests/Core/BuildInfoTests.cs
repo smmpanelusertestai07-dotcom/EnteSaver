@@ -6,6 +6,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Core.Tests
 {
+    [Category("Golden")]
     public class BuildInfoTests
     {
         [Test]

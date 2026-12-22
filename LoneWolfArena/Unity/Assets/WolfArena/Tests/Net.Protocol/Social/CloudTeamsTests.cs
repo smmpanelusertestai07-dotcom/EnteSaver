@@ -6,7 +6,7 @@
 // sets the search's state as team_seek_start sets it (Search), so _on_team_invite's quick rule, ported as it is, is
 // still held to Godot's cases. end_session's clearing of session_team is the relay lane's (Cloud.RoomCrypto.cs, its
 // STEP 3b). The phones are LobbyPhone's (CloudLobbyTests.cs): Godot's test keys, "connected" on a FakeWebSocketPeer
-// with no relay behind it. Not [Category("Golden")]: no value is checked against a golden.
+// with no relay behind it.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -17,6 +17,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class CloudTeamsTests
     {
         [SetUp]

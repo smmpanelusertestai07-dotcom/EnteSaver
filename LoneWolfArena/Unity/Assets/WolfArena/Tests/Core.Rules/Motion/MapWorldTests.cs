@@ -11,6 +11,7 @@ namespace WolfArena.Core.Rules.Tests
     /// fighter run from spawn A into the hall stopped at the barrier's face while it is on (the PREP) and through the
     /// alcove's mouth once it is off. Engine-free: dotnet and the Editor alike.
     /// </summary>
+    [Category("Golden")]
     public sealed class MapWorldTests
     {
         // map_builder.gd spawn_a: Vector3(-HX - 2, 0, 0) facing +X (spawn A's yaw -PI / 2), into the hall

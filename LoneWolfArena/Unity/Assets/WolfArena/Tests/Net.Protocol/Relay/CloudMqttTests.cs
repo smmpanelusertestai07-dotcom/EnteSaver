@@ -70,6 +70,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         }
     }
 
+    [Category("Golden")]
     public sealed class CloudMqttTests
     {
         static readonly string R = Cloud.ROOT;

@@ -9,6 +9,7 @@ using T = WolfArena.Core.Rules.Character.CharacterAnimTree;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class CharacterActionsTests
     {
         const double Dt = 1.0 / 60.0;

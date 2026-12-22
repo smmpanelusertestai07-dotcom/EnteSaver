@@ -16,6 +16,7 @@ using static WolfArena.Save.Tests.Gd;
 
 namespace WolfArena.Save.Tests
 {
+    [Category("Golden")]
     public class WardrobeSaveTests
     {
         const string ProfilePath = "user://profile.json";
@@ -143,7 +144,7 @@ namespace WolfArena.Save.Tests
 
         // ------------------------------------------------------------------ against the Godot game (wardrobe_save.json)
 
-        [Test, Category("Golden")]
+        [Test]
         public void TheWardrobesTablesAreTheGodotGames()
         {
             Assert.That(Golden["pin"], Is.TypeOf<string>().And.Not.Empty);
@@ -158,7 +159,7 @@ namespace WolfArena.Save.Tests
             Assert.That(CharacterClips.STANCE, Is.EqualTo(Golden["CharacterModel.STANCE"]));
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void TheProfileKeepsEachWardrobeChoiceAsGodotsDoes()
         {
             var rows = (List<object>)Golden["_sanitize_profile"];
@@ -178,7 +179,7 @@ namespace WolfArena.Save.Tests
             }
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void EveryProfileGodotSavedInTheWardrobesChoicesLoadsAsGodotsAndIsWrittenBackByteForByte()
         {
             var cases = (GoldenObject)Golden["cases"];

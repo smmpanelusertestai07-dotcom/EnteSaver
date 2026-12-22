@@ -20,6 +20,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class NetChatTests
     {
         internal const string FILE = "net_chat.txt";

@@ -10,7 +10,6 @@
 // over one GameState, as Godot's Game is one): tests/group_lobby_unit.gd 65f9cbc _group_code, _code_asks, _code_leftovers
 // and _duel's Cloud half, tests/net_security_unit.gd 65f9cbc _code_ask_answer (on the relay in memory: it reads what went
 // out); their keypad and GROUP bar texts (LobbySocial.pad_text, LobbyTeam.code_state_text) are the screens' (Tests/UI).
-// Not [Category("Golden")]: the keys are only the phones' identities.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -21,6 +20,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class CloudGroupCodeTests
     {
         static readonly string R = Cloud.ROOT;
@@ -140,7 +140,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             b.C.InSession = false;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void JoinGroupCode_OfflineAndTooManyTries()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -205,7 +205,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.CodeOpen(), Is.False, "the leader's switch stays off: a member shows the note");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void SwitchOff_Decline_TheJoinerHearsNo()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -295,7 +295,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(b.C.Group.IsEmpty(), Is.True, "never into the group of a leader this player blocked");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void APlayerTheLeaderRemoved_HearsNothing_AndBlockedOrNobodyNeither()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -322,7 +322,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.InGroup(), Is.False);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void TheCodesKey_IsStretchedAndKept()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone _) = TwoPhones();
@@ -910,7 +910,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         /// _tick_group runs every frame in a group (Cloud.Connection's frame): on a frame that sends nothing (no beat
         /// due, the voice keys given, nobody silent, no invite waiting) it allocates nothing, the leader's and the
         /// member's alike (AGENTS.txt: nothing allocated a frame; _grp.beat_t and join_t are Cloud fields for it).
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void TickGroup_AQuietFrame_AllocatesNothing()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();

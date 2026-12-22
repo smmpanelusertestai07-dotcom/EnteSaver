@@ -15,6 +15,7 @@ using WolfArena.Core;
 namespace WolfArena.Core.Rules.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class ArenaRulesTests
     {
         /// match_unit_check.gd _round_cap: first to 5, all draws end after round 9; a lead at round 9 wins it; 5 wins
@@ -120,7 +121,7 @@ namespace WolfArena.Core.Rules.Tests
                 Assert.That(ArenaRules.ZoneDps(outside), Is.EqualTo(dps), outside.ToString("R", CultureInfo.InvariantCulture));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void TheZoneAllocatesNothingPerTick()
         {
             // _update_zone runs on every physics tick of the fight (AGENTS.txt: per-frame code allocates nothing): a team

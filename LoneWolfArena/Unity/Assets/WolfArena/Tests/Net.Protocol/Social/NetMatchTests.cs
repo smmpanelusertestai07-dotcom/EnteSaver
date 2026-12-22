@@ -16,6 +16,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class NetMatchTests
     {
         const string FILE = "net_match.txt";

@@ -15,6 +15,7 @@ using static WolfArena.Save.Tests.Gd;
 
 namespace WolfArena.Save.Tests
 {
+    [Category("Golden")]
     public class RunTestsSettingsTests
     {
         [SetUp]

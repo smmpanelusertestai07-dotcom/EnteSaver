@@ -8,6 +8,7 @@ using WolfArena.Core.Rules.Combat;
 namespace WolfArena.Core.Rules.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class BotFightTests
     {
         static readonly BotFight.Arm Full = new BotFight.Arm(30, 90, false, 0.0);

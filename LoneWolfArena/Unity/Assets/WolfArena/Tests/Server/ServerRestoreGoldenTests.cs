@@ -16,6 +16,7 @@ namespace WolfArena.Server.Tests
     /// same text; open_blob on 121 copies made byte by byte; clean_fields. Each case as Godot gave it. The other way (a
     /// copy this port seals, opened by Godot's open_blob): ServerFromUnityTests.
     /// </summary>
+    [Category("Golden")]
     public class ServerRestoreGoldenTests
     {
         const string GOLDEN = "restore.json";

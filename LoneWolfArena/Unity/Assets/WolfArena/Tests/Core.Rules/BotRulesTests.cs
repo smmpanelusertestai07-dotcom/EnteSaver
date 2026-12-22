@@ -10,6 +10,7 @@ using WolfArena.Core;
 namespace WolfArena.Core.Rules.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class BotRulesTests
     {
         /// match_unit_check.gd _bot_levels: every number keeps EASY &lt;= NORMAL &lt;= HARD in strength (lower is harder
@@ -68,7 +69,7 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(z.Hold, Is.True, "reset_for_round leaves _zone_hold (the next _zone_pressure sets it)");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void TheBotsSumsAllocateNothingPerTick()
         {
             // _face_point and _zone_pressure run on every tick of the bot's _think, _range_band on every tick it fights

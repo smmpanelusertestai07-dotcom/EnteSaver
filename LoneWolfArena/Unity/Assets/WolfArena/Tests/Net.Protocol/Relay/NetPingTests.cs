@@ -6,6 +6,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Net.Protocol.Tests.Relay
 {
+    [Category("Golden")]
     public sealed class NetPingTests
     {
         static bool Same(GColor a, GColor b) => a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;

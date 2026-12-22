@@ -8,6 +8,7 @@ using WolfArena.Core.Rules;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class LobbyLookRulesTests
     {
         [Test]

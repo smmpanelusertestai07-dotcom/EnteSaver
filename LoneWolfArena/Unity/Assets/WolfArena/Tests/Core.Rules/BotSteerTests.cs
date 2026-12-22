@@ -9,6 +9,7 @@ using WolfArena.Core;
 namespace WolfArena.Core.Rules.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class BotSteerTests
     {
         const float Tol = 1e-5f;

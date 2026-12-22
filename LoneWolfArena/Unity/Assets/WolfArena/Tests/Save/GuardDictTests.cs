@@ -12,6 +12,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Save.Tests
 {
+    [Category("Golden")]
     public class GuardDictTests
     {
         const string StringNameKey = "(StringName)";

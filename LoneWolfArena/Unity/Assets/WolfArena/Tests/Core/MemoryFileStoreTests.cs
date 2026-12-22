@@ -494,6 +494,7 @@ namespace WolfArena.Core.Tests
     }
 
     [TestFixture]
+    [Category("Golden")]
     public sealed class MemoryFileStoreContractTests : FileStoreContract
     {
         protected override IFileStore Make(RecordingLog log) => new MemoryFileStore();

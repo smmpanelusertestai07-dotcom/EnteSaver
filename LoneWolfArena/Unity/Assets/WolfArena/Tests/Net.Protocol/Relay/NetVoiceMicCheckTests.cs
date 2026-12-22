@@ -13,6 +13,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Relay
 {
+    [Category("Golden")]
     public class NetVoiceMicCheckTests
     {
         FakeClock clock;

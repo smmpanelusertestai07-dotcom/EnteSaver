@@ -6,8 +6,8 @@
 // NO MIC INPUT detector, the cut from 44.1 and 48 kHz, the system asked once in GRANT_CHECK_MS, a saved MIC MODE
 // without the permission) and what _process does with the fake microphone and players: the jitter buffer, the talkers,
 // the MIC TEST loop, the gate's echo and loud needs, the last words, the background, the cloud phones' log line.
-// [Category("Golden")] on NetVoiceGoldenTests: its frames are what the phones exchange, Godot phones and Unity phones
-// alike: core's IL2CPP golden runner runs them on the phone (PLAN 3.6).
+// [Category("Golden")]: core's IL2CPP golden runner runs both classes on the phone (PLAN 3.6); NetVoiceGoldenTests' frames
+// are what the phones exchange, Godot phones and Unity phones alike.
 // Not held here yet, and why: is_muted asks Game.is_blocked (GameState.IsBlocked: the data lane's profile half, a
 // NotImplementedException on this branch): OnVoice of a player who is not muted for the session runs by itself once
 // that is merged (APlayersFrameIsPlayedUnlessTheSpeakerModeOrAMuteSaysNo); a muted player's never asks it.
@@ -403,6 +403,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         }
     }
 
+    [Category("Golden")]
     public class NetVoiceTests
     {
         static FakeClock clock;

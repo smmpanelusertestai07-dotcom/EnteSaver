@@ -767,7 +767,7 @@ namespace WolfArena.Server.Tests
         /// the answer's word), and the worker's failure, which names the exception's type only). The
         /// texts: FIELDS and the copy's age. (The Privacy Notice, the Terms of Use and DELETE MY DATA's texts _quiet also
         /// reads are Login's and SettingsAccount's: the ui lane's.)
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (it reads the game's own scripts)
         public void Quiet()
         {
             List<string> printed = LogCalls();

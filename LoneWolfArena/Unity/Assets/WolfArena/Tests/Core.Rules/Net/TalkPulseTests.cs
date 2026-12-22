@@ -8,6 +8,7 @@ using WolfArena.Core.Rules.Net;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class TalkPulseTests
     {
         const double FRAME = 1.0 / 60.0;
@@ -239,7 +240,7 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(p.Show, Is.EqualTo(1.0));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void AFrameAllocatesNothing()
         {
             var p = new TalkPulse();

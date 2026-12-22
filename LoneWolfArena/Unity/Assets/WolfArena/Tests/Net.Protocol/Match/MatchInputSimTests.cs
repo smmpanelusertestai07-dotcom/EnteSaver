@@ -15,6 +15,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchInputSimTests
     {
         const double PressEveryMs = 300;

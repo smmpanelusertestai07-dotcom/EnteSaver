@@ -13,6 +13,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Relay
 {
+    [Category("Golden")]
     public class NetVoiceTalkTests
     {
         FakeClock clock;
@@ -193,7 +194,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void AskingTheLevelAllocatesNothing()
         {
             NetVoice v = Voice(out _, out GameState g);

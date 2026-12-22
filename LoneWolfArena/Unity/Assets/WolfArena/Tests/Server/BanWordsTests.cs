@@ -8,6 +8,7 @@ using NUnit.Framework;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public sealed class BanWordsTests
     {
         // (unix seconds, UTC)

@@ -11,6 +11,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public sealed class LogScrubTests
     {
         [Test]

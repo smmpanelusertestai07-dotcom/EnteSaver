@@ -8,6 +8,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public sealed class ServerApiReportTests
     {
         const string TestServer = "http://127.0.0.1:47841";

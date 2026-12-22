@@ -6,8 +6,8 @@
 // ("sizes are the design file's", "the wire conversions keep their meaning"), the rates, the limits and the close
 // codes of design/MATCH_SERVER.txt. The codec itself (MatchCodec: the bytes field by field) has its own tests.
 // [Category("Golden")] (Tools/AGENTS.txt GOLDEN SUITES): plain .NET against the room's own files, so the goldens APK
-// runs the whole class under IL2CPP; the other suites that read the vectors mark the tests that do (a class that also
-// counts allocations or reads its code by reflection keeps those for the editor and dotnet).
+// runs the whole class under IL2CPP; the other suites of this folder too, but for their counts of allocations, which
+// stay with the editor and dotnet ([Category("NotOnThePhone")]: GoldenRunner/GoldenRun.cs).
 using System;
 using System.Collections.Generic;
 using System.Globalization;

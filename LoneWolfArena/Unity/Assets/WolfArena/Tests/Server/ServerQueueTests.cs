@@ -12,6 +12,7 @@ namespace WolfArena.Server.Tests
     /// result codes, 403 "server_full" (ui3_unit.gd's _server_full) and a request the machine sends against Godot's
     /// own (Goldens/Server/signing.json).
     /// </summary>
+    [Category("Golden")]
     public class ServerQueueTests
     {
         static List<string> Said(List<ServerReply> replies)
@@ -134,7 +135,7 @@ namespace WolfArena.Server.Tests
         /// ServerConfig.DeadUrl, the discard port of this machine, never BASE_URL. The port counts as a test server, so
         /// every call goes there and, with nothing listening (FakeHttp without an answer: CANT_CONNECT), ends as with no
         /// internet ("net"); none goes to the live server.
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (it asks what the Editor and dotnet do: neither is a player's build)
         public void WithoutLwServerUrlTheCallsGoToTheDeadPortNeverTheLiveServer()
         {
             Assert.That(ServerConfig.PlayerBuild, Is.False, "dotnet, as the Unity Editor, is no player build");

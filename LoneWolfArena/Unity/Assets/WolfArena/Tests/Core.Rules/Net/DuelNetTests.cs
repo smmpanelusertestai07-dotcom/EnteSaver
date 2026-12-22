@@ -11,6 +11,7 @@ using WolfArena.Core.Rules.Net;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class DuelNetTests
     {
         static readonly GRect2 Hall = new GRect2(-21f, -15f, 42f, 30f);

@@ -16,6 +16,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class CloudMatchRematchTests
     {
         const string TalkRoom = "5a1e2d3c4b5a69788796a5b4c3d2e1f7";
@@ -148,7 +149,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(left, Is.Empty);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void WhetherTheAskerTakesAChallengeIsTold()
         {
             Over(a, b);
@@ -157,7 +158,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(asked[0], Is.EqualTo("A:B:not"));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AnAskBeforeTheOtherPhonesResultComesAgain()
         {
             Over(a);
@@ -170,7 +171,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(t, Is.LessThan(2.1), "asked again every AGAIN_MS");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void BothAtTheSameMomentEachHearsTheOther()
         {
             Over(a, b);
@@ -180,7 +181,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(left, Is.Empty);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AByeCountsOnceTheMatchIsOver()
         {
             Over(a);
@@ -201,7 +202,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(left, Is.EqualTo(new[] { "A:B" }));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void APlayerBackInTheRoomSinceItsByeHasNotLeft()
         {
             b.C.LeaveMatchTalk();
@@ -215,7 +216,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             RunUntil(() => asked.Contains("B:A:takes"), 3.0);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ThePlayerAskedIsThereAsLongAsItsPhoneAnswers()
         {
             Run(31.0, 0.1);                           // (past the room's first 30 s: no claims, no pair keys due any more)
@@ -230,7 +231,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(answers.Count, Is.InRange(50, 70), "one an ask (every 2 s)");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ASilentPlayerIsGoneAfterGodotsGrace()
         {
             Over(a, b);
@@ -246,7 +247,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.TalkRematchAsked(), Is.False, "asked no more");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ThisPhonesOwnLinkGoneEndsTheWaitToo()
         {
             Over(a, b);
@@ -353,7 +354,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(asked, Is.Empty);
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void AnEventThatIsNotTheRematchsDoesNothing()
         {
             Over(a, b);
@@ -377,7 +378,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(asked, Is.EqualTo(new[] { "A:B:takes" }));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void TheResultsFrameMakesNothing()
         {
             Over(a, b);

@@ -16,6 +16,7 @@ namespace WolfArena.Server.Tests
     /// `done` got, the open list after it, how often open_changed came). Godot stops with a script error on some
     /// inputs (rooms.json leaves them out; ServerUnitTests.Rooms.cs: left out here, said once).
     /// </summary>
+    [Category("Golden")]
     public class ServerRoomsGoldenTests
     {
         const string GOLDEN = "rooms.json";

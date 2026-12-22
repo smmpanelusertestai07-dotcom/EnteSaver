@@ -122,6 +122,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         internal static bool Took(Cloud c) => GV.Truthy(c.Outgoing.Get("took", false));
     }
 
+    [Category("Golden")]
     public class CloudMatchCodeTests
     {
         readonly List<(Cloud c, string id, string name)> taken = new List<(Cloud, string, string)>();
@@ -295,7 +296,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.Invite(c.Id), Is.True, "free again");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void CancelWhileHeld_EndsTheChallenge_AndTheOtherPhoneStillWaitingHearsItAtOnce()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -363,7 +364,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(left.Count, Is.EqualTo(1));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ARoomTheChallengersLobbyCannotStart_TellsTheOneWhoAcceptedAtOnce()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
@@ -523,7 +524,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             Assert.That(a.C.WaitingForId(), Is.EqualTo(b.Id));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void ADeclinedChallenge_TellsNoLobby()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();

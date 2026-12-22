@@ -8,6 +8,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public class CoinsTextsTests
     {
         const string OID = "WA0123456789ABCDEF01234567";
@@ -438,7 +439,7 @@ namespace WolfArena.Server.Tests
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void APayPageFrameAllocatesNothing()
         {
             // 900 frames of 1 ms, all within one second of the clock and between two polls (BUY_POLL_S)

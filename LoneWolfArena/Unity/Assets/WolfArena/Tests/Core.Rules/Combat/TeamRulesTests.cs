@@ -8,6 +8,7 @@ using WolfArena.Core.Rules.Combat;
 namespace WolfArena.Core.Rules.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class TeamRulesTests
     {
         static readonly string[] BotNames = { "KAI", "REX", "VIPER", "NOVA", "BLAZE", "GHOST", "RAPTOR", "ONYX", "TITAN", "ZED" };

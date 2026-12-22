@@ -12,6 +12,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public class TestWorldBuildTests
     {
         const string Gate = "0123456789abcdefghijklmn";
@@ -210,7 +211,7 @@ namespace WolfArena.Server.Tests
 
         /// A new path of the game must be decided in TestWorldBuild: every "/v1/..." string of the scripts is a call it sends,
         /// one of the money's, or one of the few that are no call of wa-api's.
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (it reads the game's own scripts)
         public void EveryPathTheScriptsNameIsDecided()
         {
             var other = new Dictionary<string, string>(StringComparer.Ordinal)

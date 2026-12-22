@@ -15,6 +15,7 @@ using WolfArena.Core;
 namespace WolfArena.Core.Rules.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class SecureNumTests
     {
         RulesLog log;
@@ -214,7 +215,7 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(guard.Masks, Is.EqualTo(3 * nans.Length), "each write draws one mask; no reset after a read");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void ReadingAndWritingAllocateNothing()
         {
             // HP, ammo and item counts are read every frame (AGENTS.txt: per-frame code allocates nothing).

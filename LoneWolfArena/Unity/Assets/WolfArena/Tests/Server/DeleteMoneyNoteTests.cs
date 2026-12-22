@@ -11,6 +11,7 @@ namespace WolfArena.Server.Tests
     /// wallets not known), from the Godot game's change of 15 Dec 2026. The question itself and SAVE RECOVERY CODE:
     /// Tests/UI/SettingsAccountTests.cs.
     /// </summary>
+    [Category("Golden")]
     public class DeleteMoneyNoteTests
     {
         const string TestServer = "http://127.0.0.1:47841";

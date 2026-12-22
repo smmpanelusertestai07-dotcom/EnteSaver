@@ -84,10 +84,10 @@ namespace WolfArena.EditorTools.Tests
         [Test]
         public void CoresOwnGoldenSuitePassesThroughTheRunnerInGerman()
         {
-            // Core's golden suite: Wa1GoldenTests (the server's signed text against Goldens/Server/wa1.json, what the
-            // Godot game itself signs), found by its category as the goldens APK finds it, and run in German. Wa1Tests
-            // and BuildInfoTests hold values typed by hand: unit tests, not golden suites. Other lanes' golden suites
-            // may run beside it in the same assemblies.
+            // Core's and the server's golden suites, found by their category as the goldens APK finds them, and run in
+            // German: Wa1GoldenTests (the server's signed text against Goldens/Server/wa1.json, what the Godot game itself
+            // signs), and the suites whose values are typed by hand, which run on a phone as well (Wa1Tests, BuildInfoTests).
+            // A suite that needs more of the machine than Goldens and a temporary folder has no mark and never runs there.
             GoldenRun.UseCulture(GoldenRun.Culture);
             var lines = new List<string>();
             foreach (string name in new[] { "WolfArena.Server.Tests", "WolfArena.Core.Tests" })
@@ -97,8 +97,10 @@ namespace WolfArena.EditorTools.Tests
                 lines.AddRange(GoldenRun.Run(assembly, GoldenRun.Category).ConvertAll(r => r.Line));
             }
             Assert.That(lines, Does.Contain("[LoneWolf] golden WolfArena.Server.Tests.Wa1GoldenTests PASS 5 / FAIL 0"));
-            foreach (string unit in new[] { "Wa1Tests", "BuildInfoTests", "FrameMeterTests" })
-                Assert.That(lines, Has.None.Contains("." + unit + " "), "a suite without the category is not a golden suite");
+            foreach (string there in new[] { "Server.Tests.Wa1Tests", "Core.Tests.BuildInfoTests", "Core.Tests.FrameMeterTests" })
+                Assert.That(lines, Has.Some.Contains("." + there + " PASS "), "a suite that needs nothing of the machine runs in the app");
+            foreach (string here in new[] { "LicencesTests", "OpenPlacesTests", "ServerCodeTests", "LocalMoneyTests", "LoopbackHttpTests" })
+                Assert.That(lines, Has.None.Contains("." + here + " "), "a suite without the category never runs in the app");
         }
 
         [Test]
@@ -114,6 +116,7 @@ namespace WolfArena.EditorTools.Tests
                 SamplePrefix + "OnlyOneTestMarked PASS 1 / FAIL 0",
                 SamplePrefix + "SetUpThrows PASS 0 / FAIL 2 A: OneTimeSetUp: System.InvalidOperationException : no fixture here",
                 SamplePrefix + "Skips PASS 1 / FAIL 0 / SKIP 1",
+                SamplePrefix + "SomeLeftOut PASS 2 / FAIL 0",
             }));
             heard.Sort(StringComparer.Ordinal);
             Assert.That(heard, Is.EqualTo(lines), "each suite heard as it ended");
@@ -134,7 +137,7 @@ namespace WolfArena.EditorTools.Tests
         {
             // A run that selects their category by hand finds them all ignored; no category, nothing at all.
             List<string> lines = RunSamples(GoldenRun.Culture, new List<string>(), false);
-            Assert.That(lines.Count, Is.EqualTo(6));
+            Assert.That(lines.Count, Is.EqualTo(7));
             Assert.That(lines, Has.All.Contains(" PASS 0 / FAIL 0"));
             Switch.Armed = true;
             Assert.That(GoldenRun.Run(typeof(Switch).Assembly, "NoSuchCategory"), Is.Empty);
@@ -203,6 +206,7 @@ namespace WolfArena.EditorTools.Tests
             Assert.That(GoldenBuild.RunFileName, Is.EqualTo(GoldenRunFile.Name));
             Assert.That(GoldenBuild.RunHead, Is.EqualTo(GoldenRunFile.Head));
             Assert.That(GoldenRun.Category, Is.EqualTo("Golden"));
+            Assert.That(GoldenRun.LeftOut, Is.EqualTo("NotOnThePhone"));
             Assert.That(GoldenRun.Culture, Is.EqualTo("de-DE"));
         }
 

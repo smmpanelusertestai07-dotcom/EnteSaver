@@ -11,6 +11,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchNetMeterTests
     {
         const double FrameMs = 1000.0 / 60;
@@ -299,7 +300,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(MatchNetReading.Of(c).BytesDown, Is.GreaterThan(1000));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void AFrameThatWritesNoTextAllocatesNothing()
         {
             var f = new Fed();

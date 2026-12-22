@@ -6,6 +6,7 @@ using WolfArena.Core.Rules.Motion;
 
 namespace WolfArena.Core.Rules.Tests
 {
+    [Category("Golden")]
     public sealed class FighterStepsTests
     {
         const double Dt = FighterMotion.Dt;

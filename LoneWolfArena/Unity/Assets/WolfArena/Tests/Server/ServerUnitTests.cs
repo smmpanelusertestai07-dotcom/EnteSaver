@@ -13,6 +13,7 @@ namespace WolfArena.Server.Tests
     /// machine's (STEP 1c). _signing's static checks are Wa1Tests', _base_path's ServerSigningTests.BasePath; the
     /// rest of the functions come with the later steps (Tools/ported_from/server.txt lists them).
     /// </summary>
+    [Category("Golden")]
     public partial class ServerUnitTests
     {
         static GDict Dict(params object[] kv)
@@ -76,7 +77,7 @@ namespace WolfArena.Server.Tests
         /// _packs_match_server: the built-in packs (what BUY COINS shows until GET /v1/status answers) are the
         /// server's own default (server/src/config.js PACKS): the same ids, coins and prices, so the first BUY of a
         /// run never names a pack the server does not sell, nor shows a price it does not charge.
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (it reads the server's code)
         public void PacksMatchServer()
         {
             string js = ServerConfigJs();

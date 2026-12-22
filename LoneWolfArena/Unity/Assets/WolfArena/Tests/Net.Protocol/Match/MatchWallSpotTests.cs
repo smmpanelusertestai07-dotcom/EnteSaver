@@ -86,7 +86,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(spot.Of(feet, MatchStance.Stand, 0, 0, 0, MatchWallSpot.Reach, out _), Is.False, "right in front: no wall");
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocated()
         {
             var spot = new MatchWallSpot();

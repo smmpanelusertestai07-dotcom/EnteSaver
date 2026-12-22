@@ -22,6 +22,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchClientLoopbackTests
     {
         const double FrameMs = 1000.0 / 60;
@@ -599,7 +600,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocatedPerFrame()
         {
             // A 1 v 1 at 60 FPS: a SNAPSHOT every other tick (YOUR STATE moving, the other walking), the room's PING every

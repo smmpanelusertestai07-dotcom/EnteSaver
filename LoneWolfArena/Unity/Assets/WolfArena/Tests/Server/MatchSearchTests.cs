@@ -16,6 +16,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public class MatchSearchTests
     {
         const string TestServer = "http://127.0.0.1:47841";

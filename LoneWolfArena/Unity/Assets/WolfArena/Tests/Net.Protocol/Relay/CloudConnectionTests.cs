@@ -475,6 +475,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
     // ==================================================================================================================
     // The connection frame by frame (relay_unit.gd, run_tests.gd, net_security_unit.gd).
 
+    [Category("Golden")]
     public class CloudConnectionTests
     {
         string mqttUrl;
@@ -547,7 +548,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         /// The port's own line, LiveRelayGate.TEST_BUILD_LINE: a build its gate keeps offline says it whatever it is doing
         /// (its key being made, the wait for the server's hello, after a try), in the ONLINE window and in the room list. A
         /// build with live writes on, a test relay and a Cloud without the gate never say it: Godot's lines.
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (a player's build never reads LW_MQTT_URL)
         public void OnlyABuildItsGateKeepsOfflineSaysThatOnlineIsOff()
         {
             const string LINE = "ONLINE IS OFF IN THIS TEST BUILD: TRAINING STILL WORKS.";
@@ -590,7 +591,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
 
         /// A dev build logs in to a test relay (LW_MQTT_URL, the checks' mock relay on this machine: tests/mqtt_mock.gd),
         /// at once, as cloud.gd does with a test relay.
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (a player's build never reads LW_MQTT_URL)
         public void ADevBuildLogsInToATestRelay()
         {
             Environment.SetEnvironmentVariable("LW_MQTT_URL", "ws://127.0.0.1:47821");

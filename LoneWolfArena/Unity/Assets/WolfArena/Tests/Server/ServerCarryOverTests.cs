@@ -20,6 +20,7 @@ namespace WolfArena.Server.Tests
     /// account's files are written as Godot writes them. A later version's keys are written back. A write that fails
     /// leaves the file as it was (game.gd write_json).
     /// </summary>
+    [Category("Golden")]
     public class ServerCarryOverTests
     {
         const string TestServer = "http://127.0.0.1:47841";

@@ -22,6 +22,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchClockTests
     {
         const double Eps = 1e-9;
@@ -1167,7 +1168,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocatedPerTick()
         {
             // A frame of the session: PING when due, the room's PONGs 80 ms later, a snapshot every other frame (now

@@ -12,6 +12,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Save.Tests
 {
+    [Category("Golden")]
     public class DataStartTests
     {
         /// A secret of 33 characters for tests only (SaveSecretTests' and GuardTests'): never a build's.

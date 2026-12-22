@@ -10,6 +10,7 @@ using WolfArena.Core;
 namespace WolfArena.Core.Rules.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class RoomRulesTests
     {
         // fighter.gd / arena.gd / game.gd at the pin (19eeff1), the numbers room_rules_unit.gd reads there.

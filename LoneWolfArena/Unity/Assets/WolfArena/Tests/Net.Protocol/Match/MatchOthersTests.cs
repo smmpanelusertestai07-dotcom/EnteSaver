@@ -17,6 +17,7 @@ using WolfArena.Net.Protocol.Match;
 
 namespace WolfArena.Net.Protocol.Tests.Match
 {
+    [Category("Golden")]
     public class MatchOthersTests
     {
         const double TickMs = 1000.0 / 60;
@@ -635,7 +636,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocatedPerSnapshotOrFrame()
         {
             // A squad's frame: a snapshot every other frame with 7 others (one hidden now and then, one moved by the room

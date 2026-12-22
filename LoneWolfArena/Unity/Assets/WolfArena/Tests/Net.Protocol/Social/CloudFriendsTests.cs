@@ -10,7 +10,7 @@
 // request_friend and answer_friend do then is checked here, what waits on the relay then in CloudCardsTests.cs (the
 // requests and answers) and CloudChatTests.cs (a message from a player asked).
 // The phones are LobbyPhone's (CloudLobbyTests.cs): Godot's test keys, "connected" on a FakeWebSocketPeer with no
-// relay behind it. Not [Category("Golden")]: no value is checked against a golden.
+// relay behind it.
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -20,6 +20,7 @@ using WolfArena.Save;
 
 namespace WolfArena.Net.Protocol.Tests.Social
 {
+    [Category("Golden")]
     public class CloudFriendsTests
     {
         [SetUp]

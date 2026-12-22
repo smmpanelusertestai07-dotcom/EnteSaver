@@ -12,6 +12,7 @@ using WolfArena.Core;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public class MatchSearchAppTests
     {
         readonly List<GDict> asked = new List<GDict>();

@@ -77,6 +77,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         }
     }
 
+    [Category("Golden")]
     public class MatchInputPackerTests
     {
         const double YawStep = 2 * Math.PI / 65536;
@@ -167,7 +168,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return sink.Bytes[0];
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void TheVectorsInputAnHonestPhoneSendsComesOutByteForByte()
         {
             byte[] got = Pack("input_2_ticks", out MatchInputTick[] wire, out MatchInputTick[] packed);
@@ -182,7 +183,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(wire[1].Buttons, Is.EqualTo(MatchButtons.Fire | MatchButtons.Jump));
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void TheVectorsOtherInputComesOutWithItsImpossibleValuesAsTheRoomClampsThem()
         {
             // input_4_ticks is a codec vector of extremes: tick 0 a stick of (1, -1), 1.41 long, and the pitch 90
@@ -215,7 +216,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             }
         }
 
-        [Test, Category("Golden")]
+        [Test]
         public void EveryLookAndStickConversionOfTheVectorsGoesThroughTheTick()
         {
             var q = Quant;
@@ -898,7 +899,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocatedPerTick()
         {
             // The thread's own count where the runtime keeps one (.NET); Unity's Mono (its Boehm collector) counts no

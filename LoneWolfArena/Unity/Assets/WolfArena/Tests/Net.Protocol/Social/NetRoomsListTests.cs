@@ -44,6 +44,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
         public static string Id(CryptoKey key) => GStr.Left(GStr.Sha256Text(Pem(key)), 32);
     }
 
+    [Category("Golden")]
     public class NetRoomsListTests
     {
         const long NOW = 1793800000;

@@ -10,6 +10,7 @@ using WolfArena.Core.Rules.Combat;
 namespace WolfArena.Core.Rules.Tests
 {
     [TestFixture]
+    [Category("Golden")]
     public sealed class AimAssistTests
     {
         // A target's regions in aim pitch (radians) for a view whose screen height of drag turns 1 rad (perScreen 1) at

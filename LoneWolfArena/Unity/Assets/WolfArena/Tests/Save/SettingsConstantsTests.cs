@@ -14,6 +14,7 @@ using WolfArena.Core.Rules;
 
 namespace WolfArena.Save.Tests
 {
+    [Category("Golden")]
     public class SettingsConstantsTests
     {
         /// game.gd's settings constants as settings v12 (1.14) has them, past the pin: Goldens/Save/settings_v12/

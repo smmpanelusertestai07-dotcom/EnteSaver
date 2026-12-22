@@ -16,6 +16,7 @@ namespace WolfArena.Server.Tests
     /// reset's lines about it: BeginDerive, TakeDerived, DropDerive), which restore_unit.gd only reaches through its
     /// phones. (RestoreRunTests has STEP 3b's own checks.)
     /// </summary>
+    [Category("Golden")]
     public partial class RestoreUnitTests
     {
         const string ID = "3f9a6c1e2b7d4058";
