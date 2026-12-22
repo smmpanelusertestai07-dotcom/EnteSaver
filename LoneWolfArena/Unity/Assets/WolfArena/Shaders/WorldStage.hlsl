@@ -12,10 +12,10 @@
 //    (StageLight.Sky), its darkening by the ambient light and Lazarov's curve for how much of it a surface returns.
 // Tests/Editor/StageLightTests.cs has these sums in C#, held to Godot's pictures of the stage
 // (Goldens/World/stage_dump.json).
-// Ported from the Godot Engine (light_compute, get_omni_spot_attenuation, light_process_spot, the radiance map's part of
-// the fragment: drivers/gles3/shaders/scene.glsl), MIT: Copyright (c) 2014-present Godot Engine contributors (see
-// AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the game
-// (Assets/WolfArena/Licences.txt, "Godot Engine").
+// Ported from the Godot Engine (light_compute, get_omni_spot_attenuation, light_process_spot, the shadow's normal offset,
+// the radiance map's part of the fragment: drivers/gles3/shaders/scene.glsl), MIT: Copyright (c) 2014-present Godot
+// Engine contributors (see AUTHORS.md); Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The notice ships with the
+// game (Assets/WolfArena/Licences.txt, "Godot Engine").
 #ifndef WOLFARENA_WORLD_STAGE_INCLUDED
 #define WOLFARENA_WORLD_STAGE_INCLUDED
 
@@ -31,6 +31,10 @@ SAMPLER(sampler_WorldStageSky);
 // reaches further than 11 m.
 #define WORLD_STAGE_NARROW 40.0
 #define WORLD_STAGE_FAR (1.0 / 121.0)
+// A lamp's shadow is looked up off the surface, along its normal: shadow_normal_bias (1) x 10 texels of the lamp's map
+// (1024) for each metre to the lamp, less the more the surface faces it. So the hem of a shirt, a few centimetres off the
+// shorts, throws no blot on them.
+#define WORLD_STAGE_LIFT (10.0 / 1024.0)
 
 struct WorldStageSurface
 {
@@ -78,8 +82,8 @@ half4 WorldStageFade(int index)
 #endif
 }
 
-// How much of the object's lamp i arrives at positionWS (no shadow in it), and from where (unit).
-float WorldStageArrives(uint i, float3 positionWS, out float3 toLight)
+// How much of the object's lamp i arrives at positionWS (no shadow in it), from where (unit) and from how far.
+float WorldStageArrives(uint i, float3 positionWS, out float3 toLight, out float d)
 {
     int index = WorldStageLampIndex(i);
 #if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
@@ -92,7 +96,7 @@ float WorldStageArrives(uint i, float3 positionWS, out float3 toLight)
     float4 fade = WorldStageFade(index);
     float3 away = at - positionWS;
     float d2 = max(dot(away, away), 1e-8);
-    float d = sqrt(d2);
+    d = sqrt(d2);
     toLight = away / d;
     float n = d2 * fade.x;                       // (distance / range)^2
     float window = max(1.0 - n * n, 0.0);
@@ -150,8 +154,10 @@ half3 WorldStageLit(half3 albedo, half metallic, half specular, half roughness, 
     for (uint i = 0u; i < count; ++i)
     {
         float3 toLight;
-        float arrives = WorldStageArrives(i, positionWS, toLight);
-        Light light = GetAdditionalLight(i, positionWS, half4(1, 1, 1, 1));
+        float d;
+        float arrives = WorldStageArrives(i, positionWS, toLight, d);
+        float3 lifted = positionWS + s.normal * ((1.0 - abs(dot(s.normal, toLight))) * d * WORLD_STAGE_LIFT);
+        Light light = GetAdditionalLight(i, lifted, half4(1, 1, 1, 1));      // (its colour and its shadow)
         arrives *= lerp(1.0h, light.shadowAttenuation, receiveShadows);
         float3 lit = (WorldStageLamp(s, toLight, WorldStageHighlight(i)) + WorldStageRim) * light.color * arrives;
         if (WorldIsOwnLight(i))

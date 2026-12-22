@@ -301,6 +301,7 @@ namespace WolfArena.App.Tests
                 if (stage.Lights[i].type == LightType.Spot)
                     Assert.That(stage.Lights[i].innerSpotAngle, Is.EqualTo(0f), names[i] + ": it fades from its middle on");
             }
+            Game.World.StageLight.Follow();         // (as every camera does before it draws: none may have drawn this scene yet)
             Assert.That(Shader.IsKeywordEnabled(Game.World.StageLight.KEYWORD), Is.True, "the stage's own light");
 
             // the motes: on at the default graphics level (MEDIUM) with VISUAL EFFECTS, off on LOW or without effects

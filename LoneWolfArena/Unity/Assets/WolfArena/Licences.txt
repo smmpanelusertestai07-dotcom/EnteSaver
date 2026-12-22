@@ -232,8 +232,8 @@ so that the Unity game computes what the Godot game computes; compiled into the 
   - Shaders/WorldLighting.hlsl and Shaders/Resources/WorldMap.shader: the dielectric reflectance F0 and
     the diffuse of light_compute, the albedo's conversion, the normal map's depth
     (drivers/gles3/shaders/scene.glsl)
-  - Shaders/WorldStage.hlsl: light_compute, get_omni_spot_attenuation, light_process_spot and the reflected sky of
-    the fragment (drivers/gles3/shaders/scene.glsl)
+  - Shaders/WorldStage.hlsl: light_compute, get_omni_spot_attenuation, light_process_spot, the shadow's offset along
+    the normal and the reflected sky of the fragment (drivers/gles3/shaders/scene.glsl)
   - Scripts/Editor/Import/StageSkyBake.cs (run in the Editor; the file it makes, Resources/Art/Sky/lobby_sky.bytes,
     ships): the ProceduralSkyMaterial's sky (scene/resources/3d/sky_material.cpp) and the radiance map's filter
     (drivers/gles3/effects/cubemap_filter.cpp, drivers/gles3/shaders/effects/cubemap_filter.glsl)

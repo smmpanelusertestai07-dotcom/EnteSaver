@@ -128,6 +128,16 @@ namespace WolfArena.EditorTools.Tests
                 Assert.That(range, Is.LessThan(10.5f));
         }
 
+        /// The key light's shadow is looked up as far off a surface as Godot's: 10 texels of its map for each metre to the lamp
+        /// (Light3D's shadow_normal_bias, 1). The map's size is ProjectSetup's, so the shader's number goes with it.
+        [Test]
+        public void TheShadowIsLookedUpOffTheSurfaceAsGodots()
+        {
+            string hlsl = File.ReadAllText("Assets/WolfArena/Shaders/WorldStage.hlsl");
+            Assert.That(hlsl, Does.Contain($"#define WORLD_STAGE_LIFT (10.0 / {ProjectSetup.KeyShadowTexels}.0)")
+                .And.Contain("GetAdditionalLight(i, lifted, "));
+        }
+
         [Test]
         public void TheLampsLightIsGodots([Values("stage", "face", "behind")] string view)
         {
