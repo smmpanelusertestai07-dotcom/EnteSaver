@@ -36,8 +36,10 @@
 # LW_EXTRA_SIGNERS, space-separated, so it counts too.
 # The save-signing secret lives next to the keystore (~/.lonewolf/save_secret, or LW_SAVE_SECRET)
 # and must stay the same for every release signed with that key: a new one resets every player's
-# profile on update. It is only created together with a new keystore (or with
-# LW_NEW_SAVE_SECRET=1); otherwise a missing secret stops the build.
+# profile on update. tools/save_secret.sha256 (committed; tools/save_secret.sh record writes it once)
+# says which secret that is: any other one, and a missing file, stop the build. A secret is only
+# created together with a new keystore (or with LW_NEW_SAVE_SECRET=1), and never for a game whose
+# secret is recorded there; otherwise a missing secret stops the build.
 # Both go into res://build_keys.gd for the export (compiled into the APK, never a plain file);
 # the file is git-ignored and deleted again when the script ends.
 # Needs: godot 4.7.2 + Android export templates, Android SDK build-tools (apksigner, aapt),
@@ -63,6 +65,15 @@ fi
 # Every Android preset asks only for the permissions in tools/permissions.txt and allows no backup.
 python3 tools/qa/check_manifest.py presets export_presets.cfg
 
+# (a new key or save secret is only for a brand-new game: updates with one would lock every player out)
+brand_new_game_only() {
+  [ ! -f tools/save_secret.sha256 ] || {
+    echo "ERROR: $1: this game has players (tools/save_secret.sha256 names its save secret), so it never gets a"
+    echo "new release key or save secret. Restore the owner's backup (release.keystore, release.pass, save_secret)."
+    exit 1
+  }
+}
+
 if [ -z "${LW_KEYSTORE:-}" ]; then
   mkdir -p "$HOME/.lonewolf"
   chmod 700 "$HOME/.lonewolf"
@@ -76,6 +87,7 @@ if [ -z "${LW_KEYSTORE:-}" ]; then
     exit 1
   fi
   if [ ! -f "$LW_KEYSTORE" ]; then
+    brand_new_game_only LW_NEW_KEY
     head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' > "$HOME/.lonewolf/release.pass"
     chmod 600 "$HOME/.lonewolf/release.pass"
     keytool -genkeypair -noprompt -keystore "$LW_KEYSTORE" -alias "$LW_KEY_ALIAS" -keyalg RSA -keysize 4096 \
@@ -110,11 +122,14 @@ if [ ! -f "$SECRET_SRC" ]; then
     echo "(a new one resets every player's profile on update); LW_NEW_SAVE_SECRET=1 makes a new one."
     exit 1
   fi
+  brand_new_game_only LW_NEW_SAVE_SECRET
   (umask 077; head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$SECRET_SRC")
   echo "created save-signing secret: $SECRET_SRC"
 fi
 SECRET="$(tr -d ' \n' < "$SECRET_SRC")"
 [[ "$SECRET" =~ ^[0-9a-f]{32,}$ ]] || { echo "save-signing secret in $SECRET_SRC is not 32+ hex digits"; exit 1; }
+# (the one of the game's releases, or nothing is built: tools/save_secret.sh)
+tools/save_secret.sh check "$SECRET_SRC"
 
 trap 'rm -f build_keys.gd build_keys.gd.uid; if [ "$AAB" = 1 ]; then rm -rf android; fi' EXIT
 (umask 077; printf '# Written by tools/build_apk.sh for one build and deleted after it. Never commit.\nconst SIGNERS := [%s]\nconst SAVE_SECRET := "%s"\n' \

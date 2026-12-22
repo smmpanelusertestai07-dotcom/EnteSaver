@@ -534,7 +534,11 @@ RELEASE BUILD (PLAN 2.11, the release fence: the integrator's, for the switch-ov
      it reads the key folder (LW_KEY_DIR in env.sh): release.keystore and release.pass for apksigner and keytool,
      and save_secret (spaces and line ends dropped, as the Godot build does). A secret shorter than 32
      characters, or not hex digits, stops the build: a release needs the secret the Godot releases were
-     built with, never a new one (that fails every player's signed profile: PLAN 2.5d). The game's signers:
+     built with, never a new one (that fails every player's signed profile: PLAN 2.5d). So does a secret
+     whose SHA-256 is not the one in LoneWolfArena/tools/save_secret.sha256 of the repository that is built
+     (a wrong or a cut copy out of a backup), and that file missing: the owner writes it once, with the key
+     folder of the last release, `LoneWolfArena/tools/save_secret.sh record --apk <the APK the players
+     have>`, and it is committed (the Godot build asks the same file). The game's signers:
      the release certificate's SHA-256, then each of LW_EXTRA_SIGNERS (64 hex digits, colons allowed; 15
      at most).
   2. It hands the text of BuildKeys.Release.cs to uwrun on a pipe alone (UW_RELEASE_KEYS_FD, only for

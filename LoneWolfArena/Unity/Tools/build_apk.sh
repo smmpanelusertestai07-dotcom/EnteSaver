@@ -35,7 +35,9 @@
 # release.pass and save_secret) it takes what the Godot build compiles into its game (build_keys.gd, for
 # autoload/guard.gd): the release certificate's SHA-256 (and LW_EXTRA_SIGNERS', as the Godot build) and the
 # save secret (save_secret without its spaces and newlines, as the Godot build reads it: 32 or more hex
-# digits, or nothing is built: PLAN 2.5d). It hands them to uwrun as the text of BuildKeys.Release.cs, the
+# digits, or nothing is built: PLAN 2.5d; and the one whose SHA-256 the project's repository names,
+# LoneWolfArena/tools/save_secret.sha256, or nothing is built: tools/save_secret.sh, whose `record` the owner runs
+# once). It hands them to uwrun as the text of BuildKeys.Release.cs, the
 # release half of WolfArena.App.BuildKeys, on a pipe (UW_RELEASE_KEYS_FD: never a file, so no copy of the keys
 # lies anywhere while uwrun waits for a slot, nor after a kill): uwrun reads it before it waits, writes the file
 # only into its build slot, after the mirror (never into a worktree), and after the build wipes it and every
@@ -89,6 +91,10 @@ WORLD_LABEL="WOLF WORLD TEST"
 WORLD_BANNER="TEST WORLD - NOT FOR PLAYERS"
 WORLD_TEXT="TestWorldAddress"
 WORLD_RULE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/Assets/WolfArena/Scripts/Core/TestWorldUrl.cs"
+# Is a save secret the one of the game's releases? (The Godot build asks the same script; the SHA-256 it compares with is
+# committed beside the project that is built: LoneWolfArena/tools.)
+SAVE_SECRET_SH="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)/tools/save_secret.sh"
+SAVE_SECRET_SHA="../tools/save_secret.sha256"
 # The game's permissions (LoneWolfArena/CLAUDE.md, tools/build_apk.sh): vibration, the network (the server,
 # the online 1 vs 1, PLAY WITHOUT INTERNET) and the microphone for voice chat. Anything else fails the build.
 PERMS_OK="android\.permission\.(VIBRATE|INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE|RECORD_AUDIO)|.*\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -102,8 +108,9 @@ KEYS_DECLARING="Assets/WolfArena/Scripts/App/BuildKeys.cs"
 KEYS_METHOD="static partial void Release(ref string saveSecret, ref string[] signers)"
 
 # The save secret, read as the Godot build reads it (its spaces and newlines removed): 32 or more hex digits
-# (at most 1024). Prints it (for a variable); its messages, which never show it, go to stderr.
-read_save_secret() {  # <file>
+# (at most 1024), and the one the game's releases were built with (another one would take every player's level, friends
+# and history away). Prints it (for a variable); its messages, which never show it, go to stderr.
+read_save_secret() {  # <file> <the file with the SHA-256 of the releases' secret>
   local s
   if [ ! -f "$1" ]; then
     say "no save secret in the key folder (save_secret): restore the owner's backup there; never make a new one (every player's signed profile would fail)" >&2
@@ -118,6 +125,7 @@ read_save_secret() {  # <file>
     say "the save secret (save_secret in the key folder) is not 32 to 1024 hex digits (0-9, a-f), as the Godot build has it" >&2
     return 1
   fi
+  bash "$SAVE_SECRET_SH" check "$1" "$2" >&2 || return 1
   printf '%s\n' "$s"
 }
 
@@ -809,7 +817,7 @@ main() {
       say "save_secret; chmod 600). Never make a new one."
       exit 3
     fi
-    secret="$(read_save_secret "$LW_KEY_DIR/save_secret")" || exit 1
+    secret="$(read_save_secret "$LW_KEY_DIR/save_secret" "$project/$SAVE_SECRET_SHA")" || exit 1
     signer="$(key_fingerprint "$keystore" "$pass_file" "$key_alias")" || signer=""
     [[ "$signer" =~ ^[0-9a-f]{64}$ ]] || { say "could not read the release certificate (keystore, alias or password)"; exit 1; }
     say "release key, certificate SHA-256 $signer"

@@ -74,6 +74,9 @@ mkdir -m 700 "$T/keys"
 "$ANDROID_JDK/bin/keytool" -genkeypair -noprompt -keystore "$T/keys/release.keystore" -alias lonewolf -keyalg RSA \
   -keysize 2048 -validity 2 -storepass:file "$T/keys/release.pass" -keypass:file "$T/keys/release.pass" \
   -dname "CN=Stand-in Release Fence Test" > /dev/null 2>&1 || { say "keytool could not make the stand-in key"; exit 3; }
+# (the SHA-256 of the releases' save secret, which build_apk.sh asks for beside the project: here the stand-in's)
+mkdir -p "$T/tools"
+sha256sum < "$T/keys/save_secret" | cut -c1-64 > "$T/tools/save_secret.sha256"
 # (its certificate's SHA-256, one of the game's signers: build_apk.sh prints it, as the Godot build does; it is
 # public in every APK the key signs, but here it marks the build files made from the keys)
 "$ANDROID_JDK/bin/keytool" -list -v -keystore "$T/keys/release.keystore" -alias lonewolf \

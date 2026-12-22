@@ -168,20 +168,23 @@ hex() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 SECRET="$(hex 24)"
 printf '%s\n' "$SECRET" > "$WORK/keys/save_secret"   # (as the Godot build makes it: 48 hex digits, a newline)
 chmod 600 "$WORK/keys/save_secret"
+RECORDED="$WORK/tools/save_secret.sha256"   # (beside the stand-in project below: the secret of the releases)
+mkdir -p "$WORK/tools"
+printf '%s' "$SECRET" | sha256sum | cut -c1-64 > "$RECORDED"
 equal() {  # <name> <want> <got>
   if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "FAILED: $1"; FAILS=$((FAILS + 1)); fi
 }
-equal "the save secret is read as the Godot build reads it" "$SECRET" "$(read_save_secret "$WORK/keys/save_secret" 2> /dev/null)"
+equal "the save secret is read as the Godot build reads it" "$SECRET" "$(read_save_secret "$WORK/keys/save_secret" "$RECORDED" 2> /dev/null)"
 printf ' %s \n%s\n\n' "${SECRET:0:20}" "${SECRET:20}" > "$WORK/spaced_secret"
-equal "  ... its spaces and newlines removed, as tools/build_apk.sh does" "$SECRET" "$(read_save_secret "$WORK/spaced_secret" 2> /dev/null)"
+equal "  ... its spaces and newlines removed, as tools/build_apk.sh does" "$SECRET" "$(read_save_secret "$WORK/spaced_secret" "$RECORDED" 2> /dev/null)"
 printf '%s\n' "${SECRET:0:31}" > "$WORK/short_secret"
-expect fail "a save secret shorter than 32 characters stops the build" read_save_secret "$WORK/short_secret"
+expect fail "a save secret shorter than 32 characters stops the build" read_save_secret "$WORK/short_secret" "$RECORDED"
 said "  ... saying why" "shorter than 32 characters"
 grep -qF -- "${SECRET:0:31}" "$WORK/out.txt" && { echo "FAILED:   ... and shows it"; FAILS=$((FAILS + 1)); } || echo "ok:   ... without showing it"
 printf '%s\n' "$(tr 'a-f' 'A-F' <<< "$SECRET")" > "$WORK/upper_secret"
-expect fail "a save secret that is not lower-case hex stops the build" read_save_secret "$WORK/upper_secret"
+expect fail "a save secret that is not lower-case hex stops the build" read_save_secret "$WORK/upper_secret" "$RECORDED"
 said "  ... saying why" "not 32 to 1024 hex digits"
-expect fail "no save secret stops the build" read_save_secret "$WORK/keys/none"
+expect fail "no save secret stops the build" read_save_secret "$WORK/keys/none" "$RECORDED"
 said "  ... saying why" "never make a new one"
 
 EXTRA="$(hex 32)"
@@ -429,7 +432,16 @@ cp -p "$WORK/short_secret" "$WORK/keys/save_secret"
 script fail "build_apk.sh --release stops at a save secret shorter than 32 characters" "${REL[@]}" "$WORK/proj" "$WORK/out/rel.apk"
 said "  ... saying why" "shorter than 32 characters"
 [ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
+hex 24 > "$WORK/keys/save_secret"
+script fail "build_apk.sh --release stops at a save secret that is not the releases' (tools/save_secret.sha256)" "${REL[@]}" "$WORK/proj" "$WORK/out/rel.apk"
+said "  ... saying why" "is NOT the one the game's releases were built with"
+[ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
 cp -p "$WORK/save_secret.kept" "$WORK/keys/save_secret"
+mv "$RECORDED" "$WORK/recorded.kept"
+script fail "  ... and at the real one while nothing in the repository says which one that is" "${REL[@]}" "$WORK/proj" "$WORK/out/rel.apk"
+said "  ... saying what to do" "tools/save_secret.sh record"
+[ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
+mv "$WORK/recorded.kept" "$RECORDED"
 release_keys_text "$SECRET" "$FP" > "$WORK/keys.expected"
 # (<out.apk> in a git work tree that ignores it: the keys must never be there, nor beside it, nor in the build
 # folder, while uwrun waits and builds)
