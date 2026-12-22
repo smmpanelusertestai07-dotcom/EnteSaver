@@ -118,7 +118,7 @@ namespace WolfArena.Game.Online
 {
     /// The online match for the HUD, the pause menu and the effects (see the file's head).
     [DefaultExecutionOrder(10)]
-    public sealed partial class OnlineArenaView : MonoBehaviour, IArenaView
+    public sealed partial class OnlineArenaView : MonoBehaviour, IArenaView, ILastRound
     {
         /// team_arena.gd ENEMY_TEAM_NAME: the other side in a team match's results.
         public const string ENEMY_TEAM_NAME = "ORANGE TEAM";

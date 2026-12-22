@@ -63,7 +63,7 @@ namespace WolfArena.Game
     /// own space (Unity's; the map stands at its origin).
     /// </summary>
     [DefaultExecutionOrder(-1)]
-    public sealed partial class Arena : MonoBehaviour, IArenaView
+    public sealed partial class Arena : MonoBehaviour, IArenaView, ILastRound
     {
         /// <summary>The prep of a round that opens a pick pair (the pick panel closes a second before it ends).</summary>
         public const double PREP_TIME = 15.0;
