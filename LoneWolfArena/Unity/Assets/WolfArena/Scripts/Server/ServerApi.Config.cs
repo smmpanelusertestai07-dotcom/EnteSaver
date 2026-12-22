@@ -348,11 +348,11 @@ namespace WolfArena.Server
         }
 
         /// What a page says for the answer `err` to a call about the part `what`: NOT AVAILABLE RIGHT NOW and why
-        /// (RefusedWhy) for a maintenance or the part switched off, else ErrText's.
-        public string ErrWhy(string err, string what = "")
+        /// (RefusedWhy) for a maintenance or the part switched off, else ErrText's. data: the whole answer (SaysClosed).
+        public string ErrWhy(string err, string what = "", GDict data = null)
         {
-            if (err != "maintenance" && err != "off")
-                return ErrText(err);
+            if (!SaysClosed(err, data))
+                return ErrText(err, data);
             string why = RefusedWhy(err, what);
             return CLOSED_TEXT + (why != "" ? ": " + why : "");
         }

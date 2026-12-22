@@ -703,15 +703,15 @@ namespace WolfArena.UI
                 if (r.Ok || r.Err == "invited")
                 {
                     UiKit.SetCaption(rInviteAll, "INVITED");
-                    Note(r.Ok ? "EVERY PLAYER ONLINE GETS YOUR INVITE" : ServerApi.ErrText(r.Err));
+                    Note(r.Ok ? "EVERY PLAYER ONLINE GETS YOUR INVITE" : ServerApi.ErrText(r.Err, r.Data));
                     return;
                 }
                 rInviteAll.Disabled = false;
                 UiKit.SetCaption(rInviteAll, "INVITE ALL ONLINE");
-                if (r.Err == "maintenance" || r.Err == "off")
+                if (ServerApi.SaysClosed(r.Err, r.Data))
                     Notice(ServerApi.CLOSED_TEXT, server.RefusedWhy(r.Err, "paid"));      // (and why: the server's text)
                 else
-                    Note(ServerApi.ErrText(r.Err));
+                    Note(ServerApi.ErrText(r.Err, r.Data));
             });
         }
 

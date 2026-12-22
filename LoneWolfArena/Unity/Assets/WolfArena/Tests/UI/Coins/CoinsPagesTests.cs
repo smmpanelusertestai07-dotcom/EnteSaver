@@ -570,6 +570,34 @@ namespace WolfArena.UI.Tests
             Assert.That(Text("WithdrawNote"), Is.EqualTo(""));
         }
 
+        /// <summary>The answers that say more than their code (ServerApi.Answers.cs): WITHDRAW after RESTORE COINS says until when it
+        /// waits and stays open for later; BUY COINS says the day's spending limit in the server's words, on lines of its own inside
+        /// the popup.</summary>
+        [Test]
+        public void TheAnswersOwnReasonIsShownWhole()
+        {
+            Wallets(1010, 250);
+            CoinsWithdraw.Open(frame, "name@bank");
+            Find<UiButton>("WithdrawGo").EmitPressed();
+            http.Answer(403, new GDict { ["ok"] = false, ["err"] = "off", ["what"] = "withdraw", ["why"] = "restored", ["until"] = 1766491200000L });
+            Find<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(Text("WithdrawNote"), Is.EqualTo("COINS WERE RESTORED ON THIS PHONE: WITHDRAWALS OPEN AGAIN 23 DEC 2025  ·  17:30 IST"));
+            Assert.That(Find<VisualElement>("WithdrawClosed"), Is.Null, "WITHDRAW itself is not switched off");
+            Assert.That(Find<UiButton>("WithdrawGo").Disabled, Is.False);
+
+            CoinsPage.PaidCustomShown = () => true;             // (money on: ADD COINS shows)
+            using var window = new GodotWindow(fonts);
+            window.Show(host);
+            CoinsPage.Open(host);
+            http.Answer(429, new GDict { ["ok"] = false, ["err"] = "slow", ["why"] = "spend", ["limit"] = 500L, ["msg"] = "Your coin purchases have a limit of Rs 500 a day. Try again later." });
+            ((UiButton)Find<UiGrid>("CoinsPacks")[0]).EmitPressed();
+            window.LayOut();
+            Assert.That(Text("BuyWait"), Is.EqualTo("YOUR COIN PURCHASES HAVE A LIMIT OF RS 500 A DAY. TRY AGAIN LATER."));
+            Assert.That(new PageTexts(host).Faults(), Is.Empty);
+            Label l = Find<Label>("BuyWait");
+            Assert.That(l.worldBound.xMax, Is.LessThanOrEqualTo(Find<VisualElement>("Frame").worldBound.xMax - 14f), "inside the popup");
+        }
+
         // ------------------------------------------------------------------ ACCOUNT, RESTORE COINS
 
         [Test]

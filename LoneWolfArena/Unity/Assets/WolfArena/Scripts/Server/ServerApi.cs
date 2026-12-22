@@ -363,6 +363,7 @@ namespace WolfArena.Server
 
         GDict cfg;
         long lastSentTs;                                     // (_last_ts) the time of the newest call signed here
+        bool serverTime;                                     // this phone's date is wrong (409 "clock"): this run signs with the server's
         /// (_win_known) an answer said the WINNING part (or the whole account without one: 0).
         internal bool WinKnown;
         /// (_cfg_t) the next GET /v1/status, s (counts down while the lobby shows; tests hold it still).
@@ -409,8 +410,10 @@ namespace WolfArena.Server
         /// A request's time: the clock in ms, and always above the last one sent.
         public static long NextTs(long nowMs, long last) => Wa1.NextTs(nowMs, last);
 
-        /// What the game says for an error code of the server ("" for none).
-        public static string ErrText(string err)
+        /// What the game says for an error code of the server ("" for none). data: its whole answer, whose fields may say
+        /// more than the code (AnswerText), and whose own words a code this build does not know is said with; without
+        /// them NO_ANSWER, as in Godot.
+        public static string ErrText(string err, GDict data = null)
         {
             if (string.IsNullOrEmpty(err))
                 return "";
@@ -418,7 +421,10 @@ namespace WolfArena.Server
                 return OTHER_APP_TEXT;              // [sp-coins] the paid rooms across apps (not in Godot's ERR_TEXT)
             if (err == DAY_CAP_ERR)
                 return DAY_CAP_TEXT;
-            return ERR_TEXT.TryGetValue(err, out string text) ? text : NO_ANSWER;
+            string said = data == null ? "" : KnowsErr(err) ? AnswerText(err, data) : ServersWords(data);
+            if (said != "")
+                return said;
+            return ERR_TEXT.TryGetValue(err, out string text) || MORE_ERR_TEXT.TryGetValue(err, out text) ? text : NO_ANSWER;
         }
 
         /// NO_ANSWER, or DAY_CAP_TEXT while the latest answer was Cloudflare's daily cap page (DayCapped).
@@ -433,10 +439,11 @@ namespace WolfArena.Server
         public static bool IsDayCapPage(string text) => !string.IsNullOrEmpty(text) && dayCapPage.IsMatch(text);
 
         /// The signed headers of a request (X-WA-Id, X-WA-Ts, X-WA-Sig; a POST's Content-Type), its time taken now
-        /// (NextTs over Cloud.unix_ms(): the clock's UnixMs).
+        /// (NextTs over Cloud.unix_ms(): the clock's UnixMs; once the server refused this phone's date, 409 "clock",
+        /// the server's own time: serverTime).
         public string[] HeadersFor(ICloudLink cloud, string method, string path, string body)
         {
-            long ts = NextTs(clock.UnixMs, lastSentTs);
+            long ts = NextTs(clock.UnixMs + (serverTime ? ServerOffset : 0), lastSentTs);
             lastSentTs = ts;
             return SignedHeaders(cloud, method, path, body, ts);
         }

@@ -122,6 +122,8 @@ namespace WolfArena.Server
                 return GStr.Format("%s: ITS COINS AND ONLINE PLAY ARE OFF UNTIL IT IS UNBLOCKED", ServerApi.ErrText("blocked"));
             if (api.Closed)
                 return GStr.Format("%s: THIS PHONE'S RECOVERY CODE WAS USED ON ANOTHER PHONE, SO ITS COINS ARE THERE NOW", ServerApi.ErrText("closed"));
+            if (api.Coins < 0 && api.HelloWhy != "")
+                return api.HelloWhy;                     // (not in Godot: a name or a date the player puts right)
             if (api.Coins < 0)
                 return GStr.Format("%s: YOUR COINS AND DIAMONDS ARE KEPT ON THE GAME'S SERVER AND SHOW AGAIN ONCE IT ANSWERS", api.NoAnswerText());
             return "";
@@ -372,7 +374,8 @@ namespace WolfArena.Server
         /// restore_error: what RESTORE COINS says when the server did not move the coins: the old account in a live
         /// challenge ("busy"), this account in one ("busy" with mine in the answer `data`: restore_wait_text), a
         /// maintenance (NOT AVAILABLE RIGHT NOW and the server's text), the server's own words (CODE NOT FOUND, THIS IS
-        /// YOUR OWN CODE ...), or no answer; any other answer: the code did not work.
+        /// YOUR OWN CODE ...; this phone's wrong date, which is not the code's fault), or no answer; any other answer:
+        /// the code did not work.
         public static string RestoreError(ServerApi api, string err, GDict data = null)
         {
             if (err == "busy")
@@ -382,9 +385,8 @@ namespace WolfArena.Server
             }
             if (err == "maintenance" || err == "off")
                 return api.ErrWhy(err);
-            if (err == "net" || err == ServerApi.DAY_CAP_ERR || (err != null && ServerApi.ERR_TEXT.ContainsKey(err)))
-                return ServerApi.ErrText(err);
-            return "THAT CODE DID NOT WORK";
+            string text = ServerApi.ErrText(err, data);
+            return ServerApi.KnowsErr(err) || text != ServerApi.NO_ANSWER ? text : "THAT CODE DID NOT WORK";
         }
 
         // ------------------------------------------------------------------ NOT ENOUGH COINS, the ENTRY FEE question

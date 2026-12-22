@@ -164,7 +164,7 @@ namespace WolfArena.UI
         string DepositText();
         string WinText();
         string RefusedWhy(string err, string what);
-        string ErrWhy(string err, string what);
+        string ErrWhy(string err, string what, GDict data);
         /// <summary>Server.config_changed, open_changed and coins_changed.</summary>
         event Action ConfigChanged;
         event Action OpenChanged;

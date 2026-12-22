@@ -55,8 +55,9 @@ namespace WolfArena.Server
         }
 
         /// POST /v1/buy {pack}: a UPI order. done(reply): its Data the order {oid, pack, coins, inr, qr_svg, pay_url,
-        /// ttl, until_ms: when its QR expires on this phone's clock (ticks)}, empty when not ok; an answer without a
-        /// well-formed order is not ok (err "pay"). The order is kept (KeepOrder: CHECK LAST PAYMENT, CheckOrders).
+        /// ttl, until_ms: when its QR expires on this phone's clock (ticks)}, empty when not ok but for what a refusal says
+        /// besides its code (why, msg ...: BuyErrText; not in Godot); an answer without a well-formed order is not ok (err
+        /// "pay"). The order is kept (KeepOrder: CHECK LAST PAYMENT, CheckOrders).
         public void Buy(string packId, Action<ServerReply> done)
         {
             Request("POST", "/v1/buy", new GDict { ["pack"] = packId }, r =>
@@ -80,8 +81,18 @@ namespace WolfArena.Server
                 }
                 if (ok)
                     KeepOrder(order);
-                done?.Invoke(new ServerReply { Ok = ok, Data = order, Err = err, Code = r.Code });
+                done?.Invoke(new ServerReply { Ok = ok, Data = r.Ok ? order : Besides(r.Data), Err = err, Code = r.Code });
             });
+        }
+
+        /// An answer's own fields: all but ok, err and now.
+        static GDict Besides(GDict data)
+        {
+            GDict own = data != null ? data.Duplicate() : new GDict();
+            own.Erase("ok");
+            own.Erase("err");
+            own.Erase("now");
+            return own;
         }
 
         /// An order as /v1/buy answers it, kept to well-formed fields (empty when it is not one).

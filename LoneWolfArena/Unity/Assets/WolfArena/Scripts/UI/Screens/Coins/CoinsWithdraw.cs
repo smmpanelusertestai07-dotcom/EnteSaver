@@ -306,12 +306,12 @@ namespace WolfArena.UI
                 go.Disabled = false;
                 if (!r.Ok)
                 {
-                    if (r.Err == "maintenance" || r.Err == "off")
+                    if (ServerApi.SaysClosed(r.Err, r.Data))
                     {
                         Open(frame, upi);                               // (the page says why now: NOT AVAILABLE RIGHT NOW)
                         return;
                     }
-                    note.text = ServerApi.WithdrawErr(r.Err, r.Data);   // (402 "buy": how much to buy first)
+                    note.text = ServerApi.WithdrawErr(r.Err, r.Data);   // (402 "buy": how much to buy first; after RESTORE COINS: until when)
                     note.style.color = UiColor.Lightened(UiKit.BAD, 0.2f);
                     return;
                 }

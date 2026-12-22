@@ -22,9 +22,11 @@ namespace WolfArena.Server.Tests
         /// Tools/ported_from/unity_only.txt (no Godot source, so no golden). REPORT A PLAYER and MY REPORTS (OWNER
         /// CHANGE 15 Dec): ServerApi.Report.cs's two paths. [sp-coins] The paid rooms across apps: the app a paid room's
         /// create and join name, the server's refusal of the other app's and its words (ServerApi.Paid.cs, ServerApi.cs).
-        /// [sp-fixnow] Cloudflare's daily cap page (S18 W04): its error and words.
+        /// [sp-fixnow] Cloudflare's daily cap page (S18 W04): its error and words. The words of the answers Godot has none
+        /// for (ServerApi.Answers.cs, Tools/ported_from/gap_money.txt).
         static readonly string[] UNITY_ONLY = { "REPORTS_SEND_PATH", "REPORTS_PATH", "APP", "OTHER_APP", "OTHER_APP_TEXT",
-            "DAY_CAP_ERR", "DAY_CAP_TEXT" };
+            "DAY_CAP_ERR", "DAY_CAP_TEXT", "MORE_ERR_TEXT", "BANNED_UNTIL", "BANNED_FOR_GOOD", "SIZE_OFF_TEXT", "ROOMS_DAY_TEXT",
+            "RESTORED_WAIT_FMT" };
 
         [Test]
         public void EveryConstIsGodots()
@@ -54,7 +56,7 @@ namespace WolfArena.Server.Tests
                     extra.Add(name);
             }
             Assert.That(missing, Is.Empty, "Godot's consts ServerApi lacks");
-            Assert.That(extra, Is.Empty, "ServerApi consts Godot does not have (a Unity-only one goes on UNITY_ONLY with its block in unity_only.txt)");
+            Assert.That(extra, Is.Empty, "ServerApi consts Godot does not have (a Unity-only one goes on UNITY_ONLY with its block in unity_only.txt or its lane's tracker)");
             Assert.That(golden.Count, Is.EqualTo(97), "server_api.gd's consts at the pin 2e3ed58 (1.14.1 added DEAD_BASE_URL and UPDATE_HOSTS)");
             foreach (var kv in golden)
             {

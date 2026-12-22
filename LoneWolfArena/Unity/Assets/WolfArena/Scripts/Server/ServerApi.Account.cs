@@ -63,6 +63,11 @@ namespace WolfArena.Server
         readonly GDict seen = new GDict();           // (_seen) invite tid -> true: an invite shows once (TakeInvites)
         bool ledgerOddSaid;                          // the log said once that /v1/me's ledger had rows it left out
 
+        /// Why the last hello was refused, when the player can put it right himself: his name (400 "name", the server's own
+        /// words) or this phone's date (409 "clock", twice); "" else. Not in Godot (gap_money.txt): the COINS page says it in
+        /// place of SERVER NOT REACHABLE (CoinsTexts.OfflineNote).
+        public string HelloWhy { get; private set; } = "";
+
         Job HelloJob()
         {
             ICloudLink cloud = Cloud;
@@ -85,6 +90,7 @@ namespace WolfArena.Server
         void OnHello(bool ok, GDict data, string err, string id)
         {
             HelloWait = false;
+            HelloWhy = !ok && (err == "name" || err == "clock") ? ErrText(err, data) : "";
             if (!ok)
             {
                 if (err == "server_full" && !Full)

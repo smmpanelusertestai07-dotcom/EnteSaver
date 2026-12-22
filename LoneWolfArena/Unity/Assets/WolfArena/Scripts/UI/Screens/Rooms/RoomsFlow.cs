@@ -189,7 +189,7 @@ namespace WolfArena.UI
                         return;               // (the lobby went: a fee paid comes back by itself, ServerApi.follow_paid)
                     if (!r.Ok)
                     {
-                        PaidError(r.Err, backTo);
+                        PaidError(r.Err, backTo, r.Data);
                         return;
                     }
                     then();
@@ -202,23 +202,29 @@ namespace WolfArena.UI
         /// once the page closed: RoomsEnv.Shown; over the page in its popup's place: IRoomsView.Asking). Not in Godot ([sp-coins],
         /// the paid rooms across apps: Tools/ported_from/unity_only.txt): a paid room of the other version of the game
         /// (ServerApi.OTHER_APP) is always said in a PAID CHALLENGE popup, over the page that asked too (whose status line says it
-        /// under the popup).</summary>
-        public void PaidError(string err, string kind)
+        /// under the popup). Nor in Godot (gap_money.txt): the answer's own fields are read too (data: until when, which part), and
+        /// "update" opens UPDATE NEEDED.</summary>
+        public void PaidError(string err, string kind, GDict data = null)
         {
             if (err == "coins")
             {
                 view.NotEnough(0, () => Open(kind));
                 return;
             }
-            if (err == "maintenance" || err == "off")
+            if (ServerApi.SaysClosed(err, data))
             {
                 view.ClosedNotice(() => Open(kind));
                 return;
             }
-            string text = ServerApi.ErrText(!string.IsNullOrEmpty(err) ? err : "net");
+            string text = ServerApi.ErrText(!string.IsNullOrEmpty(err) ? err : "net", data);
             bool onPage = Page == kind && env.Shown() && !view.Asking;
             if (onPage)
                 view.Note(text);
+            if (err == "update")
+            {
+                env.ShowUpdateNeeded();
+                return;
+            }
             if (!onPage || err == ServerApi.OTHER_APP)  // [sp-coins] the other app's room: a popup over the page too
                 view.Notice("PAID CHALLENGE", text);
         }
@@ -371,7 +377,7 @@ namespace WolfArena.UI
                 }
                 if (!r.Ok)
                 {
-                    PaidError(r.Err, "room");
+                    PaidError(r.Err, "room", r.Data);
                     return;
                 }
                 if (link.RoomCode != "" || link.JoinState == "asking" || link.JoinState == "in")
@@ -428,7 +434,7 @@ namespace WolfArena.UI
                     return;
                 }
                 starting(false);
-                string why = server.ErrWhy(r.Err, "paid");     // (a maintenance, paid rooms switched off: and why)
+                string why = server.ErrWhy(r.Err, "paid", r.Data);     // (a maintenance, paid rooms switched off: and why)
                 if (r.Err == "coins")
                     why = RoomTexts.StartCoinsText(GV.Int(server.Paid.Get("fee", 0L)));
                 if (r.Err == "unpaid")

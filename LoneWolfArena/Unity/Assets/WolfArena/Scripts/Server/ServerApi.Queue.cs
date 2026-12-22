@@ -27,6 +27,7 @@ namespace WolfArena.Server
             public bool Auth;                        // signed: every call but GET /v1/status and the restore look-up
             public bool HelloAgain;                  // (hello_again) a 401 "hello" sent it again once
             public bool TsAgain;                     // (ts_again) a 409 "ts" sent it again once
+            public bool ClockAgain;                  // a 409 "clock" sent it again once (not in Godot: gap_money.txt)
             public bool Reopen;                      // (reopen) a blocked account's hello: sent although it is closed
             public string[] Pre;                     // (pre) headers signed beforehand (request_signed)
         }
@@ -394,7 +395,8 @@ namespace WolfArena.Server
         static string Utf8Text(byte[] bytes) => bytes == null || bytes.Length == 0 ? "" : GStr.FromUtf8(bytes);
 
         /// (_on_reply) An answer: the server's clock (ServerOffset, from its "now"); 401 "hello": hello, then the
-        /// call once more; 409 "ts": a time above the server's last, once more; 403 "closed" / "blocked": the
+        /// call once more; 409 "ts": a time above the server's last, once more; 409 "clock": this phone's date is wrong,
+        /// once more with the server's time; 403 "closed" / "blocked": the
         /// account closed; 503 "maintenance" and 403 "off": the settings at once; 400 "bad" from a call that sends
         /// what the settings offer: the settings soon. An "ok" that is not true is not ok. One that is not a bool (no
         /// server sends one: http.js ok() and fail() write true or false) is not ok here and the queue goes on, as in
@@ -428,6 +430,16 @@ namespace WolfArena.Server
                 lastSentTs = Math.Max(lastSentTs, IsNum(last) ? GV.Int(last) : 0);
                 queue.Insert(0, job);
             }
+            else if (!ok && code == 409 && err == "clock" && !job.ClockAgain)
+            {
+                // (not in Godot, whose run is refused until the app starts again, its date set right or not) this phone's date is
+                // half a day or more ahead: the time refused was never taken, so it is forgotten here too, and the call goes once
+                // more with the server's time, as every later one of this run
+                job.ClockAgain = true;
+                serverTime = true;
+                lastSentTs = 0;
+                queue.Insert(0, job);
+            }
             else
             {
                 if (!ok && code == 403 && (err == "closed" || err == "blocked"))
@@ -435,7 +447,7 @@ namespace WolfArena.Server
                 else if (!ok && code == 503 && err == "maintenance")
                     ClosedNow(true, CleanText(data.Get("msg"), CFG_TEXT_MAX), "");
                 else if (!ok && code == 403 && err == "off")
-                    ClosedNow(false, "", data.Get("what") is string what ? what : "");
+                    ClosedNow(false, "", SaysClosed(err, data) ? Said(data, "what") : "");   // (a size, or this account alone: nothing switched off)
                 else if (!ok && code == 400 && err == "bad" && Has(CFG_BAD_PATHS, job.Path))
                     CfgSoon();                       // (a fee, pack or amount the owner may have taken away)
                 Answer(job, ok, data, ok ? "" : (err != "" ? err : (DayCapped ? DAY_CAP_ERR : "net")), code);
