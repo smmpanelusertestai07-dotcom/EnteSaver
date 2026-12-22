@@ -9,13 +9,16 @@
 // look and the free look, the revive let go by FIRE, the kit, the reload and heal rings, current_spread, the state before
 // YOUR STATE, the online aim assist (the red crosshair, the friction, the first shot's wait, the drag headshot's ASSIST
 // once per flick) and the HUD's per-frame calls allocating nothing. A new round's reset needs a room: not here.
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
+using WolfArena.Net.Protocol.Tests.Match;
 using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.Game.Online.Tests
@@ -239,6 +242,73 @@ namespace WolfArena.Game.Online.Tests
         }
 
         // ------------------------------------------------------------------ the stance and the hand
+
+        /// NO ROOM (hud.gd _no_room on Fighter.stance_refused and a stance button's false): the room took the ask's tick and
+        /// the fighter is in another stance than asked: told once, as soon as YOUR STATE says so; a stance taken, a jump
+        /// that stood up, one while standing and one asked while knocked tell nothing.
+        [UnityTest]
+        public IEnumerator AStanceTheRoomRefusesIsToldOnceSoonAndATakenOneIsNot()
+        {
+            double now = 0;
+            var net = new LoopbackNet();
+            var room = new LoopbackRoom(net) { StartOnReady = true };
+            session.enabled = true;
+            session.Clock = () => now;
+            session.AllowLocalWs = true;
+            session.Predict = false;
+            var told = new List<int>();
+            controls.StanceRefused += told.Add;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            session.Ready(true);
+            IEnumerator Go(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    now += 1000.0 / 60;
+                    room.Pump(now);
+                    yield return null;
+                }
+            }
+            yield return Go(90);
+            Assert.That(controls.HasMe && controls.Alive, Is.True);
+
+            controls.ToggleCrouch();            // (the loopback room's fighter keeps the stance the test gives it)
+            yield return Go(4);
+            room.MeStance = MatchStance.Crouch;
+            yield return Go(40);
+            Assert.That(told, Is.Empty, "taken");
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch));
+
+            controls.ToggleCrouch();            // under a roof
+            int frames = 0;
+            while (told.Count == 0 && frames++ < 60)
+                yield return Go(1);
+            Assert.That(told, Is.EqualTo(new[] { (int)MatchStance.Stand }), "no room to stand up");
+            Assert.That(frames, Is.LessThan(12), "with the first word after the room took it");
+            Assert.That(controls.Stance, Is.EqualTo((int)MatchStance.Crouch), "the wish follows YOUR STATE again");
+            yield return Go(60);
+            Assert.That(told.Count, Is.EqualTo(1), "once");
+
+            controls.DoJump();                  // a jump there
+            yield return Go(60);
+            Assert.That(told, Is.EqualTo(new[] { (int)MatchStance.Stand, (int)MatchStance.Stand }), "the jump's stand-up too");
+
+            controls.DoJump();                  // a jump in the open
+            room.MeStance = MatchStance.Stand;
+            yield return Go(60);
+            controls.DoJump();
+            yield return Go(60);
+            Assert.That(told.Count, Is.EqualTo(2), "it stood up, and jumped");
+
+            controls.ToggleProne();             // lying down, then a jump at once: the room lies it down and stands it up
+            yield return Go(1);
+            controls.DoJump();
+            yield return Go(60);
+            Assert.That(told.Count, Is.EqualTo(2), "both taken");
+            controls.ToggleProne();
+            yield return Go(60);
+            Assert.That(told, Is.EqualTo(new[] { 0, 0, (int)MatchStance.Prone }), "no room to lie down");
+        }
 
         [Test]
         public void TheStanceAskedWaitsForTheRoomThenFollowsYourState()

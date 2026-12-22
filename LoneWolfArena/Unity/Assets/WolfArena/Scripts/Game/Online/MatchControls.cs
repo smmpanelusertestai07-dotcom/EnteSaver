@@ -20,7 +20,8 @@
 //     (toggle_crouch, toggle_prone), each refused where player.gd refuses it;
 //   - the room acts on the hand and the stance when the asked value CHANGES: an ask the room has had time to take
 //     (ASK_TICKS past the tick it reached the room) leaves Wish following YOUR STATE again, so the next ask is a change
-//     (a stand-up refused under a roof, a jump from a crouch that stood up);
+//     (a stand-up refused under a roof, a jump from a crouch that stood up); refused, StanceRefused tells it (the HUD's
+//     NO ROOM: a stance button's, and a jump's from a crouch or prone);
 //   - a new round's reset (MatchSession.RoundReset), a knock and the end of the fighter drop what player.gd drops then.
 // The recoil the phone keeps (RECOIL_KEEP of each kick of its own shots, OnlineGuns) goes into Wish's pitch when the
 // room tells the shot (OwnShot): the room counts that share as the phone's (the drag headshot's flick, AIM ASSIST).
@@ -88,12 +89,16 @@ namespace WolfArena.Game.Online
         // player.gd's own state
         bool ads, firing, scopeHold, itemHeld, adsUntilTap;
         string readyItem = "";
+        readonly OnlineWallGhost wallGhost = new OnlineWallGhost();
         bool freeLook, lookHeld, airLook, freeAir, lookSprint;
         Vector2 free;
         readonly Vector2[] stroke = new Vector2[2];
         readonly bool[] strokePlain = new bool[2];
         long stanceAsk = -1, handAsk = -1;          // the seq an ask went at (-1: none)
         double stanceAskS, handAskS;                // and the real time (no clock)
+        long jumpAsk = -1;                          // a jump's from a crouch or prone: the room stands the fighter up
+        double jumpAskS;
+        bool stanceAskQuiet;                        // the jump's answer is the one told
         // what the controls saw last
         bool wasAlive = true, wasKnocked;
         int burst;
@@ -178,6 +183,17 @@ namespace WolfArena.Game.Online
             Step(Time.deltaTime);
         }
 
+        // _update_item_preview: the wall in hand shows where it would stand (the own fighter is where this frame draws it:
+        // OnlineCamera's Update came before)
+        void LateUpdate()
+        {
+            if (Session != null)
+                wallGhost.Show(readyItem == "wall", Session.Client, Session.Wish.Yaw, Session.Wish.Pitch, transform);
+        }
+
+        /// The see-through wall of a wall in hand.
+        public OnlineWallGhost WallGhost => wallGhost;
+
         /// One frame of `delta` seconds (Update's; the tests may call it): what YOUR STATE changed, the asks of hand and
         /// stance, the free look's way back, the aim assist (MatchControls.Assist.cs), the held buttons into Wish.
         public void Step(float delta)
@@ -241,14 +257,39 @@ namespace WolfArena.Game.Online
         {
             if (!me.Alive)
                 return;
-            if (stanceAsk >= 0 && (me.Stance == (MatchStance)w.Stance || AskDone(stanceAsk, stanceAskS, me)))
+            bool took = me.Stance == (MatchStance)w.Stance;
+            if (stanceAsk >= 0 && (took || Answered(stanceAsk) || AskDone(stanceAsk, stanceAskS, me)))
+            {
                 stanceAsk = -1;
+                if (!took && !stanceAskQuiet)
+                    TellRefused((MatchStance)w.Stance, me);
+            }
+            if (jumpAsk >= 0 && (Answered(jumpAsk) || AskDone(jumpAsk, jumpAskS, me)))
+            {
+                jumpAsk = -1;
+                if (me.Stance != MatchStance.Stand)
+                    TellRefused(MatchStance.Stand, me);
+            }
             if (stanceAsk < 0)
                 w.Stance = (byte)me.Stance;
             if (handAsk >= 0 && (me.Hand == (MatchKit)w.Hand || AskDone(handAsk, handAskS, me)))
                 handAsk = -1;
             if (handAsk < 0)
                 w.Hand = (byte)me.Hand;
+        }
+
+        // no room there for the stance (the knocked and the held still take none anyway)
+        void TellRefused(MatchStance s, in MatchSelf me)
+        {
+            if (!me.Knocked && !me.Frozen)
+                StanceRefused?.Invoke((int)s);
+        }
+
+        // YOUR STATE has the ask's own tick in it, and the one after (each tick carries the stance)
+        bool Answered(long seq)
+        {
+            MatchClient client = Session.Client;
+            return seq > 0 && client != null && client.Own.Has && client.Own.AckSeq != MatchProtocol.NoSeq && client.Own.AckSeq > seq;
         }
 
         bool AskDone(long seq, double atS, in MatchSelf me)
@@ -276,7 +317,7 @@ namespace WolfArena.Game.Online
         // reset_for_round drops the rest.
         void OnRoundReset()
         {
-            stanceAsk = handAsk = -1;
+            stanceAsk = handAsk = jumpAsk = -1;
             ads = firing = scopeHold = itemHeld = adsUntilTap = false;
             readyItem = "";
             freeLook = airLook = freeAir = lookSprint = false;
@@ -539,12 +580,21 @@ namespace WolfArena.Game.Online
         /// do_jump(): want_jump unless knocked (from a crouch or prone the room stands the fighter up).
         public void DoJump()
         {
-            if (On && !Knocked)
-                Press(MatchButtons.Jump);
+            if (!On || Knocked)
+                return;
+            MatchSelf me = Me;
+            if (me.Alive && me.OnFloor && !me.Healing
+                && (me.Stance != MatchStance.Stand || (MatchStance)Session.Wish.Stance != MatchStance.Stand))
+            {
+                jumpAsk = NextSeq();
+                jumpAskS = Time.realtimeSinceStartupAsDouble;
+                stanceAskQuiet = true;
+            }
+            Press(MatchButtons.Jump);
         }
 
         /// toggle_crouch(): stand from a crouch, else crouch (from prone too). Always true here: the match server's
-        /// body rules take or refuse the stance (its state says which).
+        /// body rules take or refuse the stance (StanceRefused tells a refusal).
         public bool ToggleCrouch()
         {
             if (!On)
@@ -562,12 +612,9 @@ namespace WolfArena.Game.Online
             return true;
         }
 
-        /// stance_refused: not told here (the match server's refusal comes in its state).
-        public event Action<int> StanceRefused
-        {
-            add { }
-            remove { }
-        }
+        /// stance_refused (the HUD's NO ROOM): the room took this fighter's stance button, or its jump from a crouch or
+        /// prone, and YOUR STATE still has it in another stance: no room there (a ceiling, a wall, a fighter in the way).
+        public event Action<int> StanceRefused;
 
         // set_stance(s): refused out and knocked; a stance other than standing ends the sprint
         void AskStance(MatchStance s)
@@ -577,6 +624,8 @@ namespace WolfArena.Game.Online
             Session.Wish.Stance = (byte)s;
             stanceAsk = NextSeq();
             stanceAskS = Time.realtimeSinceStartupAsDouble;
+            stanceAskQuiet = false;
+            jumpAsk = -1;
             if (s != MatchStance.Stand)
                 SetHeld(ref Session.Wish, MatchButtons.Sprint, false);
         }
