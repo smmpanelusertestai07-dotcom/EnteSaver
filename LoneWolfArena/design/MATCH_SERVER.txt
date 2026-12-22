@@ -333,8 +333,8 @@ TIMING
   * late (seq below next_seq when it arrives): no tick of the past is stepped again and none is
     stepped twice, but a late tick newer than all the room has of the phone is the one that stands in
     for the ticks still missing (LATE TICKS below). Its presses (JUMP, RELOAD, HEAL, THROW, WALL) are
-    kept for the next step when it is at most 30 ticks late and newer than every late tick kept
-    before; otherwise they are dropped. Counted.
+    kept, each for one step from the next on (several that come at once: LATE TICKS), when it is at
+    most 30 ticks late and newer than every late tick kept before; otherwise they are dropped. Counted.
   * duplicate (a seq that already came: queued, stepped or late): dropped; counted.
   * early (seq 12 or more past next_seq, or the queue already 12 ticks long): dropped; counted.
     So a phone that sends faster than 60 ticks a second does not move faster.
@@ -354,10 +354,18 @@ TIMING
     below its WELCOME's next_seq). Nothing of it is saved: a room made again from its save holds the
     fighters as its round begins, and the first WELCOME says which ticks are new.
   * FIRE let go in a late tick stops the fire from the next step on. FIRE going down in one is never
-    lost, though it be let go in the next (a tap): that tick is stepped before a newer one that came
-    with it, along its own look and view, then the newest; so is a WALL kept from one. A tap more than
-    30 ticks behind the newest tick is dropped (a stall's leftovers), of several that come at once the
-    newest is done, and when the next tick is in time FIRE goes with that one, along its look.
+    lost, though it be let go in the next (a tap), nor what was pressed next to it: of late ticks that
+    come together (a stall's all at once) each with FIRE going down or with a press kept from it is
+    stepped itself, one a step, in the player's order, along its own look and view, then the newest. So
+    all of it comes as it would have in time: the shot before the reload, the heal or the wall asked
+    after it (one step with both would load the gun instead of firing it), the wall where he looked
+    before he turned to shoot, the heal behind the wall, and FIRE stops a heal asked before it. At most
+    6 wait (of more, the oldest one's presses go with the next one's). Of shots with no press between
+    them the newest is done (the gun does not fire twice a tick apart); a tap more than 30 ticks behind
+    the newest tick is dropped (a stall's leftovers).
+  * When the next tick is in time it is stepped, as ever, with its own presses and its FIRE (but FIRE
+    held on since a shot that still waits behind a press: that shot keeps its place); what waits goes
+    with it and with those after it, one a step, along their look.
   * hand and stance are what the newest tick asks for: acted on when they change, as ever.
   * Measured with the Unity client's own net code against this room: 40 ms a way, then slower for good
     from one moment on, the way up alone or both ways, with a swing of 0, 25 and 60 ms, at 60 and 20

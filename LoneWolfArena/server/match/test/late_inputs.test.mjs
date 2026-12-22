@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIMITS } from '../src/core/room.js';
 import { C as CT, S, KICK, PHASE, EV, BTN, q } from '../src/core/codec.js';
-import { FIGHTER } from '../src/core/gen/weapons.js';
+import { FIGHTER, SHIELD } from '../src/core/gen/weapons.js';
 import { Phone, play, makeRoom, join, restart, tickOf } from './room_harness.mjs';
 
 const CROUCH = 1;
@@ -178,6 +178,82 @@ test('a tap in late ticks when the next tick is in time: the shot goes with that
   assert.deepEqual([yawOf(f), p.inp.held, f.stats.shots - n0], [at(1.4), false, 1]);
   step();
   assert.deepEqual([yawOf(f), p.inp.held, f.stats.shots - n0], [at(1.5), false, 1]);
+});
+
+test('a shot and presses in one late bunch: the same things in the same order as in time, each along its own look', () => {
+  const turned = (i) => (i >= 4 ? 2.5 : 1);
+  const cases = {
+    'the shot, then the wall': (i) => ({ buttons: i === 0 ? BTN.FIRE : i === 4 ? BTN.WALL : 0 }),
+    'the wall, a turn, the shot': (i) => ({ yaw: turned(i), buttons: i === 0 ? BTN.WALL : i === 6 ? BTN.FIRE : 0 }),
+    'the shot, a turn, the wall': (i) => ({ yaw: turned(i), buttons: i === 0 ? BTN.FIRE : i === 6 ? BTN.WALL : 0 }),
+    'the wall, a turn, the shot, another wall': (i) => ({ yaw: turned(i), buttons: i === 0 || i === 9 ? BTN.WALL : i === 6 ? BTN.FIRE : 0 }),
+    'the shot, then RELOAD': (i) => ({ buttons: i === 0 ? BTN.FIRE : i === 4 ? BTN.RELOAD : 0 }),
+    'the shot, then HEAL': (i) => ({ buttons: i === 0 ? BTN.FIRE : i === 4 ? BTN.HEAL : 0 }),
+    'HEAL, then FIRE down and held': (i) => ({ buttons: i === 0 ? BTN.HEAL : i >= 5 ? BTN.FIRE : 0 }),
+    'the wall, then HEAL behind it': (i) => ({ buttons: i === 0 ? BTN.WALL : i === 5 ? BTN.HEAL : 0 }),
+    'the frag, a turn, HEAL': (i) => ({ yaw: turned(i), buttons: i === 0 ? BTN.THROW : i === 5 ? BTN.HEAL : 0 }),
+    'the shot, RELOAD, another shot': (i) => ({ buttons: i === 0 || i === 9 ? BTN.FIRE : i === 4 ? BTN.RELOAD : 0 }),
+  };
+  // what comes of ticks 0 to 13 and 30 more like the last: way 0 all in time, 1 the 14 at once after their steps and
+  // everything after them late, 2 the same with what comes after them in time
+  const happens = (what, way) => {
+    const { room, a, p, f, step } = fighting();
+    const tick = (i) => ({ yaw: 1, ...what(i) }), walls = () => room.match.walls.filter((w) => w.on), said = [];
+    send(a, p.nextSeq, [tick(-1)]);
+    step(way ? 15 : 1);
+    f.walls = 3; f.hp = 100; f.weapons[0].ammo = 20;
+    const s = p.nextSeq - (way ? 14 : 0);
+    if (way) for (let i = 0; i < 14; i += 7) send(a, s + i, [0, 1, 2, 3, 4, 5, 6].map((k) => tick(i + k)));
+    for (let i = way ? 14 : 0; i < 44; i++) {
+      const was = [f.stats.shots, walls().length, f.weapon().reloading, f.healing, f.fragsUsed];
+      send(a, way === 1 ? p.nextSeq - 1 : p.nextSeq, [tick(i)]);
+      step();
+      const look = way === 2 ? '' : ` ${yawOf(f)}`;
+      if (walls().length > was[1]) said.push(`wall${look}`);
+      if (f.stats.shots > was[0]) said.push(`shot${look}`);
+      if (f.fragsUsed > was[4]) said.push(`frag${look}`);
+      if (f.weapon().reloading && !was[2]) said.push('reload');
+      if (f.healing !== was[3]) said.push(f.healing ? 'heal' : 'heal stopped');
+    }
+    return { said: said.slice(0, 4), unhurt: walls().every((w) => w.hp === SHIELD.MAX_HP) };
+  };
+  for (const [name, what] of Object.entries(cases)) {
+    const inTime = happens(what, 0);
+    assert.ok(inTime.said.length >= 2, name);
+    assert.deepEqual(happens(what, 1), inTime, name);
+    // the ticks after them in time: those are stepped, along their own look, with what was asked, in its order
+    assert.deepEqual(happens(what, 2).said, inTime.said.map((x) => (/^(wall|shot|frag)/.test(x) ? x.split(' ')[0] : x)), `${name}, then in time`);
+  }
+  // one tick in time behind them and nothing after it: what still waits goes along that tick's look, no older one comes back
+  const { room, a, p, f, step } = fighting();
+  step(20);
+  let n0 = f.stats.shots;
+  const wall = () => room.match.walls.find((w) => w.on);
+  send(a, p.nextSeq - 4, [{ yaw: 1, buttons: BTN.WALL }, { yaw: 1.5 }, { yaw: 1.5, buttons: BTN.FIRE | BTN.ASSIST }, { yaw: 1.5, mx: 1 }, { yaw: 2, buttons: BTN.FIRE }]);
+  step();
+  assert.deepEqual([yawOf(f), p.inp.buttons, q.yaw16(wall().yaw), f.stats.shots - n0], [at(2), BTN.WALL, at(2), 0]);
+  step();
+  assert.deepEqual([yawOf(f), p.inp.mx, p.inp.buttons, p.inp.held, f.stats.shots - n0], [at(2), 0, BTN.FIRE | BTN.ASSIST, false, 1], 'the shot: the phone\'s own');
+  step();
+  assert.deepEqual([yawOf(f), p.inp.buttons, p.inp.held], [at(2), BTN.FIRE, true]);
+  // a tap of one tick, in time, while two late presses wait: on its own tick, along its own look
+  send(a, p.nextSeq, [{ yaw: 2 }]);
+  step(30);
+  n0 = f.stats.shots;
+  send(a, p.nextSeq - 3, [{ yaw: 1, buttons: BTN.JUMP }, { yaw: 1, buttons: BTN.THROW }, { yaw: 1 }, { yaw: 2.2, pitch: -0.5, buttons: BTN.FIRE }, { yaw: 2.3, pitch: -0.5 }]);
+  step();
+  assert.deepEqual([yawOf(f), p.inp.buttons, f.stats.shots - n0], [at(2.2), BTN.FIRE | BTN.JUMP, 1]);
+  step();
+  assert.deepEqual([yawOf(f), p.inp.buttons, f.stats.shots - n0], [at(2.3), BTN.THROW, 1]);
+  // FIRE going down in time right behind a late HEAL: it stops the heal as ever, the gun does not stay dead under it
+  step(60);
+  n0 = f.stats.shots;
+  f.hp = 100;
+  send(a, p.nextSeq - 3, [{ buttons: BTN.HEAL }, {}, {}, { pitch: -0.5, buttons: BTN.FIRE }]);
+  step();
+  assert.deepEqual([f.healing, f.stats.shots - n0], [false, 1]);
+  step(30);
+  assert.ok(!f.healing && f.stats.shots - n0 >= 3, `${f.stats.shots - n0} shots`);
 });
 
 test('hand and stance asked in late ticks are done; in the order the player asked: the shot, then the other weapon', () => {

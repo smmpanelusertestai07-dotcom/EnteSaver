@@ -317,7 +317,9 @@ test('late ticks: the newest one\'s look and stick count from the next step on, 
   play(host, room, [b], 2);
   assert.ok(f.m.body.vy > 0, 'the late JUMP');
   assert.equal(q.yaw16(f.m.yaw), q.yaw16(y0 + 2), 'the newest look');
-  assert.ok(f.m.body.vx * Math.cos(y0 + 2) - f.m.body.vz * Math.sin(y0 + 2) > 0.2, 'and its stick (late_inputs.test.mjs has the rest)');
+  // each of the two on a step of its own, as in time: its stick steers in the air, 9 m/s^2 on each axis
+  assert.deepEqual([f.m.body.vx, f.m.body.vz].map((v) => v.toFixed(6)), [Math.cos(y0 + 2), -Math.sin(y0 + 2)].map((v) => ((Math.sign(v) * 9) / 60).toFixed(6)),
+    'and its stick (late_inputs.test.mjs has the rest)');
   const s = a.last(S.SNAPSHOT);
   assert.equal(s.queue & 32, 32);
   // later than 30 ticks: dropped altogether; older than one kept: a duplicate
