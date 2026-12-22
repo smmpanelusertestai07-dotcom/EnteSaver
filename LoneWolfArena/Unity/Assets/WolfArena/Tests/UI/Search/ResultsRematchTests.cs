@@ -265,6 +265,33 @@ namespace WolfArena.UI.Tests
             Assert.That(ResultsStillTold(), Is.EqualTo(0));
         }
 
+        [TestCase("A")]
+        [TestCase("B")]
+        public void TwoOfAGroupAfterTheirDuel_TheRematchIsBetweenThemAlike_AndTheGroupStays(string leads)
+        {
+            RematchPhone lead = leads == "A" ? a : b, member = leads == "A" ? b : a;
+            lead.P.Game.AddFriend(member.P.Id, member.Name);
+            member.P.Game.AddFriend(lead.P.Id, lead.Name);
+            string by = "";
+            member.P.C.GroupInvited += who => by = who;
+            lead.Use();
+            Assert.That(lead.P.C.GroupInvite(member.P.Id), Is.True, "the GROUP INVITE goes out");
+            Until(() => by.Length > 0, "the GROUP INVITE comes");
+            member.Use();
+            member.P.C.AnswerGroupInvite(true);
+            Until(() => lead.P.C.InGroup() && member.P.C.InGroup() && GV.Str(member.P.C.Group.Get("status", "")) != "joining", "one group");
+            MatchOver();
+            Assert.That(a.Button.name, Is.EqualTo("Rematch"));
+            Tap(a);
+            Until(() => b.Status == "LEADA WANTS A REMATCH", "B reads it");
+            Tap(b);
+            MatchMade(a, deskA, b, deskB);
+            Loaded(a, "JOINB");
+            Loaded(b, "LEADA");
+            Assert.That(pa.C.InGroup() && pb.C.InGroup(), Is.True, "their group is there after it");
+            Assert.That(ResultsStillTold(), Is.EqualTo(0));
+        }
+
         // the results' stand-in lobbies that the search side still tells of its tickets (RoomTickets.Ended)
         static int ResultsStillTold()
         {
@@ -529,6 +556,22 @@ namespace WolfArena.UI.Tests
             Assert.That(deskA.Leaves, Is.EqualTo(1), "{leave: true}: no seat waits for A");
             Assert.That(deskB.Asks, Is.Empty, "B's lobby is not pulled into the match he left");
             Assert.That(a.Starts + b.Starts, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheOneWhoTookTheChallengeBlocksTheOtherBeforeItsRoomIsThere_NoChallengeStaysTaken()
+        {
+            Challenged();
+            b.Use();
+            pb.C.DropPlayer(pa.Id);                    // (the REPORT sheet's BLOCK: ReportHooks)
+            pb.Game.Block(pa.Id, "LEADA");
+            Until(() => b.Button.Disabled && b.Caption == "REMATCH", "his REMATCH goes off");
+            Assert.That(b.Status, Is.EqualTo(""));
+            Assert.That(pb.C.ChallengeRoomName(), Is.EqualTo(""), "no DUEL CANCELLED for it in his lobby later");
+            Until(() => !a.Screen.Starting, "A is not left waiting", 5.0);
+            Assert.That(a.Status, Is.EqualTo("COULD NOT REACH JOINB"), "(he is never told of a block)");
+            Assert.That(a.Button.Disabled, Is.False);
+            Assert.That(deskA.Leaves, Is.EqualTo(1));
         }
 
         [Test]

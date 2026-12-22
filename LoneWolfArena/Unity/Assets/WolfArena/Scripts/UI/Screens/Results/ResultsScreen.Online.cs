@@ -341,15 +341,17 @@ namespace WolfArena.UI
         }
 
         /// <summary>The other player was blocked here since (the REPORT sheet over these results: new in Unity, as REPORT is): no rematch with
-        /// him, whatever was under way. True when he is.</summary>
+        /// him, whatever was under way (his challenge taken here is given back, as on the way out). True when he is.</summary>
         bool Blocked()
         {
             if (game == null || !game.IsBlocked(peerId)) return false;
+            bool taken = starting && serverMatch != null;
             starting = false;
             inviteMs = 0;
             awaitMs = 0;
             StopWanting();
             serverLobby?.Close();
+            if (taken) Cl()?.RefuseChallengeCode();
             Say("");
             SetRematch(Caption, false);
             return true;

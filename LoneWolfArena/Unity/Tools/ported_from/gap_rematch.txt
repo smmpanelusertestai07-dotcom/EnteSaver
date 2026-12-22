@@ -26,6 +26,8 @@ Where this port differs, and why:
     the results' own line: COULD NOT REACH <NAME> when nobody came, else COULD NOT START THE REMATCH; a ban shows its notice too.
   BLOCKED            the REPORT sheet over the results (Unity only) can block the player asked: this phone then leaves the
     session, its REMATCH goes off with no line, and nothing tells the other phone but its challenge not being answered.
+    A challenge of his that was taken here already is given back as at LOBBY: he reads COULD NOT REACH <NAME>, as for a match
+    that did not come.
   LOBBY              the results leave the rematch before the way to the lobby begins (Unity loads the scene a moment later): no
     challenge goes out behind a player who asked and left. Godot's results left the tree before the session ended.
     One who took the other's challenge and leaves before its match is there gives it back (Cloud.RefuseChallengeCode): the other
