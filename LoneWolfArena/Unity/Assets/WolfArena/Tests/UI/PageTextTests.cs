@@ -161,8 +161,6 @@ namespace WolfArena.UI.Tests
         /// and why.
         static readonly (string page, string fault, string why)[] KNOWN =
         {
-            ("ROOM DETAILS", "(Title:", "with eight places and every rule the sheet is higher than a screen of 720 and the top 6 px of its title's line are "
-                + "outside: the sheet has not its place and measures of the game yet (room_details.gd)"),
             ("CHAT", "\"MESSAGE (100 CHARACTERS)\"", CHAT_HINT), ("GROUP CHAT", "\"MESSAGE (100 CHARACTERS)\"", CHAT_HINT),
         };
 
