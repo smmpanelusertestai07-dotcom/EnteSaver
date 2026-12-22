@@ -883,7 +883,7 @@ namespace WolfArena.Net.Protocol
             {
                 said = true;
                 log?.Print("[LoneWolf] relay: live writes off in this build: no login to the live relay (" + Cloud.RELAY_URL
-                           + "), its link is taken as one that cannot open; a test relay (LW_MQTT_URL) is logged in to");
+                           + "), so online play stays off; only a test relay is opened (LW_MQTT_URL, which an APK never reads)");
             }
             return true;
         }

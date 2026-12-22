@@ -540,7 +540,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             }
             Assert.That(r.C.SentConnect, Is.False, "no CONNECT: no login");
             Assert.That(r.Log.Starting("[LoneWolf] relay: live writes off in this build").Count, Is.EqualTo(1), "said once");
-            Assert.That(r.Log.Lines.Count, Is.EqualTo(1), string.Join("\n", r.Log.Lines));
+            Assert.That(r.Log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] relay: live writes off in this build: no login to the live relay (" + Cloud.RELAY_URL
+                + "), so online play stays off; only a test relay is opened (LW_MQTT_URL, which an APK never reads)" }), "the whole log");
         }
 
         /// The port's own line, LiveRelayGate.TEST_BUILD_LINE: a build its gate keeps offline says it whatever it is doing
