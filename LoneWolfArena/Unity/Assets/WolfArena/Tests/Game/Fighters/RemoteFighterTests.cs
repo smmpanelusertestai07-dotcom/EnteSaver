@@ -769,6 +769,61 @@ namespace WolfArena.Game.Tests
             Assert.That(shots, Is.EqualTo(0));
         }
 
+        /// <summary>Eliminated in a jump it comes down (the Godot game leaves it hanging there until the next round).</summary>
+        [Test]
+        public void EliminatedInTheAirItFallsToTheFloor()
+        {
+            Vector3 at = map.SpawnA + Vector3.right * 2f + Vector3.up * 1.2f;      // 2 m ahead of the player's spawn
+            for (int t = 0; t < 30; t++)
+            {
+                if (t % 3 == 0)
+                    remote.ApplyState(State(at, flags: 0), 5000 + t / 3 * 50);
+                Frame();
+            }
+            Assert.That(remote.transform.localPosition, Is.EqualTo(at));
+            remote.Die(arena.Player);
+            float y = at.y;
+            for (int t = 0; t < 90; t++)
+            {
+                Frame();
+                Vector3 here = remote.transform.localPosition;
+                Assert.That(here.y, Is.LessThanOrEqualTo(y + 1e-4f), "tick " + t + ": down");
+                Assert.That(Flat(here, at), Is.LessThan(1e-3f), "tick " + t + ": straight down");
+                if (t == 12)
+                    Assert.That(here.y, Is.InRange(0.3f, 1.0f), "tick " + t + ": as fast as anything falls");
+                y = here.y;
+            }
+            Assert.That(y, Is.EqualTo(map.SpawnA.y).Within(0.01f), "on the floor");
+            Assert.That(remote.Motion.Position, Is.EqualTo(GodotSpace.ToGodot(remote.transform.localPosition)));
+
+            // the next round it is where its states say again, and nothing of it is left where it fell
+            remote.ResetForRound(map.SpawnB, map.SpawnBYaw);
+            Player p = arena.Player;
+            p.ResetForRound(map.SpawnA, p.AimYaw);
+            p.MoveDir = new Vector2(0f, 1f);                        // forward: over that place
+            for (int t = 0; t < 60; t++)
+                TickBoth(p);
+            Assert.That(p.transform.position.x, Is.GreaterThan(at.x + 0.5f), "the player walks on over it");
+            Assert.That(remote.transform.localPosition, Is.EqualTo(map.SpawnB));
+        }
+
+        /// <summary>Eliminated on its feet it lies where it was drawn, to the last bit (as the Godot game's).</summary>
+        [Test]
+        public void EliminatedOnTheFloorItIsNotMoved()
+        {
+            foreach (float off in new[] { -0.004f, 0f, 0.004f })            // (its states' places are to the centimetre)
+            {
+                Vector3 at = map.SpawnA + new Vector3(2f, off, 0f);         // (the arena's own bot has a body at spawn B)
+                remote.ResetForRound(at, 0.0);
+                Frame();
+                remote.Die(arena.Player);
+                for (int t = 0; t < 30; t++)
+                    Frame();
+                Assert.That(remote.transform.localPosition, Is.EqualTo(at));
+                Assert.That(remote.Motion.Position, Is.EqualTo(GodotSpace.ToGodot(at)));
+            }
+        }
+
         [Test]
         public void ANewRoundStartsItsNetStateAnew()
         {

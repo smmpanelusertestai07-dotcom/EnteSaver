@@ -56,6 +56,7 @@ namespace WolfArena.Game
         bool netFloor = true;
         double netY = double.PositiveInfinity;  // the height in the last state (a rise off the floor is a jump)
         bool netHeal, netReload, netThrow;
+        int down;                               // physics ticks since it was eliminated (Fall)
         double hpReported = FighterRules.MAX_HP;
         double hitSentAt = -99.0;
         readonly NetSmoother smooth = new NetSmoother();
@@ -151,7 +152,7 @@ namespace WolfArena.Game
 
         // setup_fighter's `collision_layer = LAYER_PUPPET; collision_mask = 0`, and _placed_by_net(): put where its states
         // say, never moved by physics here, colliding with nothing (the fighters run here keep clear of it themselves:
-        // FighterBodies.KeepApart). reset_for_round sets the layer again after the bot's; here the body keeps it.
+        // FighterBodies.KeepApart). reset_for_round sets the layer again after the bot's.
         void BePuppet() => NetPuppet.Make(world.Bodies, motion.BodyId);
 
         protected override void OnEnable()
@@ -210,6 +211,9 @@ namespace WolfArena.Game
             if (netHeal)
                 Drawn?.PlayHeal(false);         // UNITY ONLY: a heal the round's end cut short (Godot's hero heals on till its next one)
             base.ResetForRound(pos, yaw);
+            BePuppet();                         // (reset_for_round: collision_layer = LAYER_PUPPET; a fall was a step of its own)
+            motion.OnFloor = false;
+            down = 0;
             netPos = GodotSpace.ToGodot(pos);
             netYaw = yaw;
             netPitch = 0.0;
@@ -317,7 +321,10 @@ namespace WolfArena.Game
         {
             BodiesFrame();                      // (the physics tick, as the bot's)
             if (!motion.Alive)
+            {
+                Fall();
                 return;
+            }
             if (Away)
             {
                 motion.Velocity = GVec3.ZERO;   // frozen where it was (its phone sends nothing)
@@ -375,6 +382,25 @@ namespace WolfArena.Game
             // Its steps as loud as a bot's (a run carries, a walk or a crouch only close by) and its footprints on the
             // minimap: the other phone sends no steps, they follow its movement here (_footsteps: FighterBase.Steps.cs).
             Footsteps(delta, netFloor);
+        }
+
+        /// <summary>
+        /// UNITY ONLY: eliminated in the air it falls to the floor, as every fighter run here (fighter.gd's physics tick of a
+        /// dead body); the Godot game leaves it hanging there until the next round. One that stood lies where it was drawn.
+        /// </summary>
+        void Fall()
+        {
+            // (from the tick after: in the one it died in, the others still meet it, and it them: BodyRoster.OnBodyLayer)
+            if (down++ == 0 || motion.OnFloor)
+                return;
+            FighterMotionState next = FighterMotion.Step(motion, world);
+            if (down == 2 && next.OnFloor && next.Position.DistanceTo(motion.Position) < 0.02f)
+            {
+                motion.OnFloor = true;
+                return;
+            }
+            motion = next;
+            transform.localPosition = GodotSpace.ToUnity(motion.Position);
         }
 
         /// <summary>

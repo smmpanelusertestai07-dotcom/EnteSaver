@@ -19,5 +19,7 @@ UNITY ONLY, in the files above:
   wherever it leads; here the map and the shield walls stop it, or turn it along them: one that runs along a wall runs on
   (NetPuppet.StopAtWalls; Tests/Core.Rules/Net/LateStateTests.cs). Nothing in its way, or a shield wall that stands in it
   on this phone alone: Godot's place.
+  Eliminated in the air it falls to the floor, as every other fighter (RemoteFighter.Fall): remote_fighter.gd leaves it
+  hanging where it was until the next round.
   A heal the round's end cut short is over (Godot's opponent heals on through the next round, till its next heal ends).
   A punch is the bot's jab (OnPunch); remote_shot plays on_fire for it, which with no gun in hand shows nothing.
