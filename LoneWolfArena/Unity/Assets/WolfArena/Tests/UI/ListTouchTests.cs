@@ -16,7 +16,7 @@ namespace WolfArena.UI.Tests
     /// finger is up all the same, or the next touch's move counts as a drag from the last one's place (the list jumps
     /// and that touch presses nothing).
     /// </summary>
-    public class ListTouchTests
+    public partial class ListTouchTests
     {
         UiFonts fonts;
         GameObject host;

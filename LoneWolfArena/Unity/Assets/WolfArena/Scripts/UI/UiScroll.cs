@@ -162,11 +162,13 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------ the touch drag (gui_input)
 
-        /// <summary>True when a touch on `target` reaches the container: no control between them STOPs it.</summary>
+        /// <summary>True when a touch on `target` reaches the container: no control between them STOPs it, and none is a
+        /// text field, which keeps a press to itself (line_edit.cpp accepts it: its text is marked by the finger, a glide
+        /// goes on under it).</summary>
         bool Reaches(VisualElement target)
         {
             for (var e = target; e != null && e != this; e = e.hierarchy.parent)
-                if (UiLayout.GetMouseFilter(e) == UiLayout.MOUSE_FILTER_STOP) return false;
+                if (e is UiLineEdit || UiLayout.GetMouseFilter(e) == UiLayout.MOUSE_FILTER_STOP) return false;
             return true;
         }
 
@@ -236,8 +238,10 @@ namespace WolfArena.UI
             {
                 if (!beyondDeadzone)
                 {
-                    // NOTIFICATION_SCROLL_BEGIN: the list takes the finger; the button holding it drops its press
-                    if (dragPointer != PointerId.invalidPointerId && panel != null) this.CapturePointer(dragPointer);
+                    // NOTIFICATION_SCROLL_BEGIN: the list takes the finger; the button holding it drops its press. A
+                    // slider does not listen to that (slider.cpp): it keeps the finger, and the list goes along
+                    if (dragPointer != PointerId.invalidPointerId && panel != null && !(panel.GetCapturingElement(dragPointer) is UiSlider))
+                        this.CapturePointer(dragPointer);
                     ScrollStarted?.Invoke();
                     beyondDeadzone = true;
                     dragAccum = -motion;   // smooth scrolling once past the dead zone
@@ -447,7 +451,7 @@ namespace WolfArena.UI
             holder = element;
             if (holder != null)
             {
-                if (holder == owner) holder.RegisterCallback(onMove, TrickleDown.TrickleDown);
+                holder.RegisterCallback(onMove, TrickleDown.TrickleDown);
                 holder.RegisterCallback(onUp, TrickleDown.TrickleDown);
                 holder.RegisterCallback(onCancel, TrickleDown.TrickleDown);
             }

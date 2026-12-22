@@ -501,7 +501,7 @@ namespace WolfArena.UI
                 };
                 b.Add(art2);
                 b.RegisterCallback<PointerDownEvent>(_ => art2.QueueRedraw());
-                b.RegisterCallback<PointerUpEvent>(_ => art2.QueueRedraw());
+                b.RegisterCallback<PointerCaptureOutEvent>(_ => art2.QueueRedraw());     // (it came up, or the list took it)
                 string friendId = f, friendName = fname;
                 b.Pressed += () =>
                 {
