@@ -112,6 +112,7 @@ namespace WolfArena.UI
                 if (te != null) te.style.flexGrow = 1f;
             }
             generateVisualContent += Paint;
+            FingerWatch.OnePressPerFinger(this);
             RegisterCallback<FocusInEvent>(_ =>
             {
                 focused = true;

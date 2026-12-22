@@ -572,3 +572,10 @@ DIFFERENT FROM GODOT (viewport.cpp _drop_mouse_focus: the app loses the focus wh
   it: FingerWatch.OnAppFocus, Scripts/UI/UiScroll.cs): a button presses nothing, a slider keeps the value it has, a list
   stays where it is. Unity tells the UI nothing of these fingers, and UI Toolkit then handed the next touch to what had
   the last one. Tests: Tests/UI/ListTouchTests.cs (AFingerThatIsDownWhenTheAppGoesAwayIsGone).
+NEW IN UNITY, no Godot source (Unity's Input System and UI Toolkit, seen on a phone 22 Dec): one press per finger
+  The Input System reports a touch as pressed a second time when it begins to move, at the place it has by then, and UI
+  Toolkit takes that for a new press: a tap that closed a pop-up pressed what lay under it, a press on a scroll bar's
+  groove moved two pages, a tap in a text field marked the word there. That second press goes nowhere, on the whole panel
+  (FingerWatch.OnePressPerFinger, Scripts/UI/UiScroll.cs: every button, list and text field asks for it). A release comes
+  with the place of the finger that moved last, so a button and a line of UiKit.OnTap go by where their own finger was
+  last seen, as Godot's do (BaseButton's pressing_inside). Tests: Tests/UI/ListTouchTests.Elsewhere.cs.

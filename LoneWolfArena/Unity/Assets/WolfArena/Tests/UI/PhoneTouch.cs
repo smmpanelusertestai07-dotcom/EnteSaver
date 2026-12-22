@@ -36,6 +36,7 @@ namespace WolfArena.UI.Tests
         readonly int[] touchIds = new int[10];         // a finger that is down -> the phone's number for this touch
         readonly Vector2[] places = new Vector2[10];   // where it is (the panel's pixels)
         int touches;
+        bool over;
         Mouse mouse;
 
         /// <summary>What else the app does in a frame (a list's physics tick).</summary>
@@ -78,6 +79,13 @@ namespace WolfArena.UI.Tests
 
         public void Dispose()
         {
+            if (over)
+                return;
+            over = true;
+            // a test that failed half-way has its fingers down: the app's panel would wait for their end
+            for (int i = 0; i < touchIds.Length && page.panel != null; i++)
+                if (touchIds[i] != 0)
+                    Up(i);
             // the provider's own actions (it throws them away with Destroy, which an EditMode test may not)
             var actionsField = provider.GetType().GetField("m_DefaultInputActions", ANY);
             var actions = (DefaultInputActions)actionsField.GetValue(provider);

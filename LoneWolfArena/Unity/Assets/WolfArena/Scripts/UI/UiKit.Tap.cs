@@ -21,42 +21,64 @@ namespace WolfArena.UI
         /// ui.gd on_tap: a tap on `control` (a row of a scrolling list that is no Button): `action` runs when the
         /// finger comes UP, and only if it moved less than SCROLL_DEADZONE (a drag scrolls the list). The engine
         /// doubles a touch as a mouse press: one tap runs the action once. (Godot hands the release to the
-        /// control that got the press: here the control takes the pointer when no one else holds it, and
-        /// forgets the press when a scrolling list takes the pointer over.) `repeatMs`: how long after the action
-        /// another tap is taken as the same one (on_tap's TAP_REPEAT_MS; 0 for a tap whose action may run twice, as
-        /// settings_panel.gd _prow's row tap, which has no such wait of its own).
+        /// control that got the press, and from a control in the row that passes it on, a slider, to the row as well:
+        /// here the row takes the pointer when no one else holds it and follows the finger to its end when one does
+        /// (FingerWatch), and forgets the press when a scrolling list takes the pointer over.) `repeatMs`: how long after
+        /// the action another tap is taken as the same one (on_tap's TAP_REPEAT_MS; 0 for a tap whose action may run
+        /// twice, as settings_panel.gd _prow's row tap, which has no such wait of its own).
         /// </summary>
         public static void OnTap(VisualElement control, Action action, int repeatMs = TAP_REPEAT_MS)
         {
             var tap = new Tap(action, repeatMs);
-            var kinds = new Dictionary<int, string>();   // a pointer that went down here -> its kind
+            var touch = new TapFinger(control, tap, "touch");
+            var mouse = new TapFinger(control, tap, "mouse");
             control.RegisterCallback<PointerDownEvent>(e =>
             {
                 string kind = KindOf(e.pointerType, e.button);
-                if (kind == null) return;
-                tap.Press(kind, e.position);
-                kinds[e.pointerId] = kind;
+                if (kind != null) (kind == "touch" ? touch : mouse).Down(e.pointerId, e.position);
+            });
+        }
+
+        /// <summary>on_tap's press of one kind on `control`, from its finger's press to that finger's end.</summary>
+        sealed class TapFinger
+        {
+            readonly VisualElement control;
+            readonly Tap tap;
+            readonly string kind;
+            readonly FingerWatch finger;
+            int pointer = PointerId.invalidPointerId;
+
+            public TapFinger(VisualElement control, Tap tap, string kind)
+            {
+                this.control = control;
+                this.tap = tap;
+                this.kind = kind;
+                finger = new FingerWatch(control, null, OnEnded);
+                control.RegisterCallback<PointerCaptureOutEvent>(e =>
+                {
+                    // the pointer went to another element (a list that scrolls): this press is no tap
+                    if (e.pointerId != finger.Pointer) return;
+                    finger.Stop();
+                    tap.Forget(kind);
+                });
+            }
+
+            /// <summary>A finger went down on the row. (on_tap keeps one place for each kind: the last finger's.)</summary>
+            public void Down(int id, Vector2 at)
+            {
+                tap.Press(kind, at);
+                pointer = id;
+                finger.Follow(id, at);
                 var panel = control.panel;
-                if (panel != null && panel.GetCapturingElement(e.pointerId) == null) control.CapturePointer(e.pointerId);
-            });
-            control.RegisterCallback<PointerUpEvent>(e =>
+                if (panel != null && panel.GetCapturingElement(id) == null) control.CapturePointer(id);
+            }
+
+            void OnEnded(bool cameUp)
             {
-                string kind = KindOf(e.pointerType, e.button);
-                kinds.Remove(e.pointerId);
-                if (control.HasPointerCapture(e.pointerId)) control.ReleasePointer(e.pointerId);
-                if (kind != null) tap.Release(kind, e.position);
-            });
-            control.RegisterCallback<PointerCancelEvent>(e =>
-            {
-                if (kinds.TryGetValue(e.pointerId, out var kind)) tap.Forget(kind);
-                kinds.Remove(e.pointerId);
-            });
-            control.RegisterCallback<PointerCaptureOutEvent>(e =>
-            {
-                // the pointer went to another element (a list that scrolls): this press is no tap
-                if (kinds.TryGetValue(e.pointerId, out var kind)) tap.Forget(kind);
-                kinds.Remove(e.pointerId);
-            });
+                if (control.panel != null && control.HasPointerCapture(pointer)) control.ReleasePointer(pointer);
+                if (cameUp) tap.Release(kind, finger.At);
+                else tap.Forget(kind);
+            }
         }
 
         /// <summary>on_tap's two kinds of press: "mouse" (the left button; a pen as Godot's mouse) and "touch";

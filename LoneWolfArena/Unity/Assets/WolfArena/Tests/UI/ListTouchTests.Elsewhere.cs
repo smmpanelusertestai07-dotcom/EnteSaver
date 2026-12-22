@@ -1,0 +1,313 @@
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace WolfArena.UI.Tests
+{
+    /// <summary>
+    /// The other things that keep a finger (a slider, the scroll bar's grip, a button, a line that can be tapped, a text
+    /// field), with a phone's own events: a press is one press, of the finger that made it, and it is over when that
+    /// finger is gone, however it went.
+    /// </summary>
+    public partial class ListTouchTests
+    {
+        T Placed<T>(T e, float x, float y, float width, float height) where T : VisualElement
+        {
+            e.style.position = Position.Absolute;
+            e.style.left = x;
+            e.style.top = y;
+            e.style.width = width;
+            e.style.height = height;
+            root.Add(e);
+            return e;
+        }
+
+        // ------------------------------------------------------------------ one press is one press
+        // (the Input System reports a touch as pressed once more when it begins to move, and no finger is quite still)
+
+        [Test]
+        public void TheAppHearsAFingersPressOnce()
+        {
+            Placed(Buttons(1)[0], 100f, 100f, 400f, 80f);
+            ScreenTree.LayOut(root);
+            phone.Tap(new Vector2(200f, 300f));
+            var got = Events(root.panel.visualTree);
+            phone.Down(new Vector2(220f, 340f));
+            phone.Move(new Vector2(225f, 360f));
+            phone.Move(new Vector2(225f, 380f));
+            phone.Up();
+            Assert.That(got, Is.EqualTo(new[] { "move 1 (220, 340) buttons 0", "down 1 (220, 340) buttons 1", "move 1 (225, 360) buttons 1", "move 1 (225, 380) buttons 1", "up 1 (225, 380) buttons 0" }),
+                "what WhatAPhoneSendsForATouch has, less the press that comes once more");
+            got.Clear();
+            phone.Down(new Vector2(200f, 200f), 0);
+            phone.Down(new Vector2(400f, 400f), 1);
+            phone.Move(new Vector2(210f, 210f), 0, frame: false);
+            phone.Move(new Vector2(410f, 410f), 1);
+            phone.Up(0);
+            phone.Down(new Vector2(200f, 200f), 0);
+            phone.Up(1);
+            phone.Up(0);
+            got.RemoveAll(line => !line.StartsWith("down", System.StringComparison.Ordinal));
+            Assert.That(got, Is.EqualTo(new[] { "down 1 (200, 200) buttons 1", "down 2 (400, 400) buttons 1", "down 1 (200, 200) buttons 1" }), "each finger's own press, and the next touch's");
+        }
+
+        [Test]
+        public void ATapThatClosesAPopupDoesNotPressWhatLiesUnderIt()
+        {
+            var rows = Buttons(6);
+            var sc = List(PLACE, rows);
+            root.Add(sc);
+            Show(sc);
+            phone.TapOn(rows[0]);
+            log.Clear();
+            var under = PhoneTouch.On(rows[3]);
+            var tip = UiKit.ShowTooltip(rows[0], "WHAT THE ROW IS FOR");       // a "?": a tap anywhere closes it
+            ScreenTree.LayOut(root);
+            phone.Down(under);
+            Assert.That(tip.panel, Is.Null, "the press closes it");
+            phone.Move(under + new Vector2(2f, 1f));
+            phone.Up();
+            Assert.That(log, Is.Empty, "and presses nothing under it");
+            Assert.That(sc.Dragging, Is.False, "nor is it a finger on the list");
+            AssertDark(rows, "after it");
+            phone.TapOn(rows[3]);
+            Assert.That(log, Is.EqualTo(new[] { "ROW 3" }), "the next tap does");
+        }
+
+        [Test]
+        public void APressOnTheBarsGroovePagesOnce()
+        {
+            var sc = ListWith("a plate", out var rows, out _);
+            var bar = sc.GetVScrollBar();
+            Assert.That(bar.MaxValue - bar.Page, Is.EqualTo(616.0), "16 rows in 400 px");
+            phone.TapOn(rows[0]);
+            var at = bar.worldBound.max - new Vector2(4f, 10f);
+            phone.Down(at);
+            Assert.That(sc.ScrollVertical, Is.EqualTo(400f), "a page");
+            phone.Move(at + new Vector2(0f, 1f));
+            phone.Move(at + new Vector2(0f, 2f));
+            phone.Up();
+            Assert.That(sc.ScrollVertical, Is.EqualTo(400f), "one press, one page");
+        }
+
+        [Test]
+        public void ATapInAFieldMarksNoWord()
+        {
+            var field = Placed(new UiLineEdit { name = "Field", Text = "NEO WOLF SEVEN" }, 100f, 100f, 400f, 56f);
+            ScreenTree.LayOut(root);
+            var at = new Vector2(field.worldBound.xMin + 60f, field.worldBound.center.y);
+            phone.Down(at);
+            Assert.That(field.HasFocus, Is.True);
+            phone.Move(at + new Vector2(2f, 0f));
+            phone.Up();
+            Assert.That(field.HasFocus, Is.True);
+            Assert.That(field.textSelection.HasSelection(), Is.False, "a tap puts the caret there: what is typed next replaces no word");
+        }
+
+        [Test]
+        public void ATapOnAButtonLeavesTheFieldItsFocus()
+        {
+            // SEND beside the chat's field: the phone's keyboard stays open
+            var field = Placed(new UiLineEdit { name = "Field", Text = "typed" }, 100f, 100f, 400f, 56f);
+            var send = Placed(Buttons(1, "SEND ")[0], 520f, 100f, 120f, 56f);
+            ScreenTree.LayOut(root);
+            phone.TapOn(field);
+            Assert.That(field.HasFocus, Is.True);
+            var at = PhoneTouch.On(send);
+            phone.Down(at);
+            Assert.That(field.HasFocus, Is.True, "a press on a button takes no focus");
+            phone.Move(at + new Vector2(2f, 1f));
+            Assert.That(field.HasFocus, Is.True, "nor does the finger's first move");
+            phone.Up();
+            Assert.That(field.HasFocus, Is.True);
+            Assert.That(log, Is.EqualTo(new[] { "SEND 0" }));
+        }
+
+        // ------------------------------------------------------------------ whose finger
+
+        [Test]
+        public void OneFingerPressesAButton()
+        {
+            var b = (UiButton)Placed(Buttons(1)[0], 100f, 100f, 400f, 200f);
+            ScreenTree.LayOut(root);
+            Vector2 first = new Vector2(200f, 200f), second = new Vector2(400f, 200f);
+            phone.Down(first, 0);
+            phone.Down(second, 1);
+            phone.Up(1);
+            Assert.That(log, Is.Empty, "a second finger's end is no press (BaseButton's touch_index)");
+            Assert.That(b.IsPressed(), Is.True, "the first one is still on it");
+            phone.Up(0);
+            Assert.That(log, Is.EqualTo(new[] { "ROW 0" }), "that one's is");
+            log.Clear();
+            phone.Down(first, 0);
+            phone.Down(second, 1);
+            phone.Up(0);
+            Assert.That(log, Is.EqualTo(new[] { "ROW 0" }));
+            phone.Up(1);
+            Assert.That(log, Is.EqualTo(new[] { "ROW 0" }), "once");
+            AssertDarkAll("after them");
+            phone.TapOn(b);
+            Assert.That(log.Count, Is.EqualTo(2), "the next tap");
+        }
+
+        [TestCase("the grip")]
+        [TestCase("the groove")]
+        public void OneFingerDragsTheBar(string second)
+        {
+            var sc = ListWith("a plate", out _, out _);
+            var bar = sc.GetVScrollBar();
+            var at = bar.worldBound.min + new Vector2(4f, 20f);
+            phone.Down(at, 0);
+            phone.Move(at + new Vector2(0f, 20f), 0);
+            float y = sc.ScrollVertical;
+            Assert.That(y, Is.GreaterThan(20f), "the grip follows its finger");
+            phone.Down(second == "the grip" ? at + new Vector2(0f, 60f) : bar.worldBound.max - new Vector2(4f, 6f), 1);
+            Assert.That(sc.ScrollVertical, Is.EqualTo(y), "a second one moves nothing");
+            phone.Up(1);
+            Assert.That(bar.Dragging, Is.True, "nor is its end the first one's");
+            phone.Move(at + new Vector2(0f, 40f), 0);
+            Assert.That(sc.ScrollVertical, Is.EqualTo(2f * y).Within(0.5f), "the grip follows its finger on");
+            phone.Up(0);
+            Assert.That(bar.Dragging, Is.False);
+        }
+
+        /// <summary>A release has the place of the finger that moved last (WhatAPhoneSendsForATouch): a thumb that rests on
+        /// the screen, or steers there, takes no other finger's tap away.</summary>
+        [TestCase("a button")]
+        [TestCase("a line of UiKit.OnTap")]
+        public void ATapCountsWhileAnotherFingerMoves(string on)
+        {
+            VisualElement target;
+            if (on == "a button")
+            {
+                target = Buttons(1)[0];
+            }
+            else
+            {
+                target = new UiPanel { name = "Line" };
+                UiKit.OnTap(target, () => log.Add("ROW 0"), 0);
+            }
+            Placed(target, 100f, 100f, 400f, 80f);
+            ScreenTree.LayOut(root);
+            var thumb = new Vector2(900f, 600f);
+            var at = PhoneTouch.On(target);
+            phone.Down(thumb, 0);
+            phone.Move(thumb + new Vector2(3f, 0f), 0);
+            phone.Down(at, 1);
+            phone.Move(thumb + new Vector2(0f, 9f), 0);
+            phone.Up(1);
+            Assert.That(log, Is.EqualTo(new[] { "ROW 0" }), "the tap counts");
+            log.Clear();
+            // the other way round: a finger that slid off presses nothing, though the thumb lies there by then
+            phone.Down(at, 1);
+            phone.Move(at + new Vector2(0f, 300f), 1);
+            phone.Move(at, 0);
+            phone.Up(1);
+            Assert.That(log, Is.Empty, "a finger that left it is no tap");
+            phone.Up(0);
+            Assert.That(log, Is.Empty, "nor is one that only came to lie on it");
+            AssertDarkAll("after them");
+        }
+
+        // ------------------------------------------------------------------ a finger's end that nobody tells of
+
+        [TestCase("a slider")]
+        [TestCase("the bar's grip")]
+        public void AControlThatLeavesItsPageUnderTheFingerIsLetGo(string what)
+        {
+            var sc = ListWith("a slider", out var rows, out var start);
+            var slider = (UiSlider)start;
+            var bar = sc.GetVScrollBar();
+            phone.TapOn(rows[0]);
+            var at = what == "a slider" ? PhoneTouch.On(slider) : bar.worldBound.min + new Vector2(4f, 20f);
+            phone.Down(at);
+            phone.Move(at + new Vector2(6f, 3f));
+            Assert.That(slider.Dragging || bar.Dragging, Is.True, what + " has the finger");
+            sc.RemoveFromHierarchy();            // its page closes: the phone's back, a message that came
+            phone.Frame();
+            phone.Up();
+            root.Add(sc);
+            Show(sc);
+            Assert.That(slider.Dragging, Is.False);
+            Assert.That(slider.Highlighted, Is.False);
+            Assert.That(bar.Dragging, Is.False);
+            Assert.That(bar.GrabberStyleName, Is.EqualTo("grabber"), "not lit");
+            double value = slider.Value;
+            float y = sc.ScrollVertical;
+            at = what == "a slider" ? PhoneTouch.On(slider) : bar.worldBound.min + new Vector2(4f, 20f);
+            phone.Down(at);
+            phone.Move(at + new Vector2(80f, 30f));
+            if (what == "a slider")
+                Assert.That(slider.Value, Is.GreaterThan(value + 5.0), "it takes the next finger");
+            else
+                Assert.That(sc.ScrollVertical, Is.GreaterThan(y + 20f), "it takes the next finger");
+            phone.Up();
+            Assert.That(slider.Dragging || bar.Dragging, Is.False);
+        }
+
+        [Test]
+        public void ATapOnASliderIsATapOnItsLineAsWell()
+        {
+            // settings_panel.gd _prow: the row is selected by a tap on it, its control's included (the control passes it on)
+            var rows = Buttons(16);
+            var line = new UiPanel { name = "Line" };
+            line.style.height = 56f;
+            var slider = UiKit.StyledSlider(50.0, 0.0, 100.0);
+            slider.style.width = 300f;
+            slider.style.height = 56f;
+            line.Add(slider);
+            UiKit.OnTap(line, () => log.Add("line"), 0);
+            rows[3] = line;
+            var sc = List(PLACE, rows);
+            root.Add(sc);
+            Show(sc);
+            phone.TapOn(slider);
+            Assert.That(log, Is.EqualTo(new[] { "line" }));
+            log.Clear();
+            var at = PhoneTouch.On(slider);
+            phone.Down(at);
+            phone.Move(at + new Vector2(30f, 0f));
+            phone.Move(at + new Vector2(60f, 0f));
+            phone.Up();
+            Assert.That(log, Is.Empty, "a drag of its grip is no tap");
+            phone.Tap(new Vector2(line.worldBound.xMax - 20f, line.worldBound.center.y));
+            Assert.That(log, Is.EqualTo(new[] { "line" }), "beside the slider");
+        }
+
+        [Test]
+        public void ALineForgetsAFingerThatIsGone()
+        {
+            var line = Placed(new UiPanel { name = "Line" }, 100f, 100f, 400f, 80f);
+            UiKit.OnTap(line, () => log.Add("line"), 0);
+            ScreenTree.LayOut(root);
+            var at = PhoneTouch.On(line);
+            phone.Down(at);
+            line.RemoveFromHierarchy();
+            phone.Up();
+            root.Add(line);
+            ScreenTree.LayOut(root);
+            // a finger that comes from elsewhere and lifts where the lost one was
+            phone.Down(at + new Vector2(0f, 200f));
+            phone.Slide(at + new Vector2(2f, 0f), 4);
+            phone.Up();
+            Assert.That(log, Is.Empty, "it never went down on the line");
+            phone.TapOn(line);
+            Assert.That(log, Is.EqualTo(new[] { "line" }));
+        }
+
+        [Test]
+        public void AButtonThatHidesItselfIsNotLitWhenItComesBack()
+        {
+            var b = (UiButton)Placed(Buttons(1)[0], 100f, 100f, 400f, 80f);
+            b.Pressed += () => UiLayout.SetVisible(b, false);
+            ScreenTree.LayOut(root);
+            phone.TapOn(b);
+            Assert.That(log, Is.EqualTo(new[] { "ROW 0" }));
+            UiLayout.SetVisible(b, true);
+            ScreenTree.LayOut(root);
+            AssertDarkAll("when it is back");
+            phone.TapOn(b);
+            Assert.That(log.Count, Is.EqualTo(2), "and it takes the next tap");
+        }
+    }
+}

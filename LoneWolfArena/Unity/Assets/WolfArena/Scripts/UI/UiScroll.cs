@@ -4,6 +4,7 @@
 // Engine").
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -65,6 +66,7 @@ namespace WolfArena.UI
             vbar.ValueChanged += _ => PlaceContent();
             hierarchy.Add(vbar);
             finger = new FingerWatch(this, Move, OnFingerEnded);
+            FingerWatch.OnePressPerFinger(this);
             RegisterCallback<PointerDownEvent>(OnPointerDown, TrickleDown.TrickleDown);
             RegisterCallback<WheelEvent>(OnWheel);
             schedule.Execute(Tick).Every(0);
@@ -175,14 +177,6 @@ namespace WolfArena.UI
         void OnPointerDown(PointerDownEvent e)
         {
             if (e.button != 0) return;
-            if (e.pointerId == finger.Pointer)
-            {
-                // The Input System reports a touch as pressed once more when it begins to move: no new press, nor one
-                // for what the finger has come to lie on (a button, or a field that would open the keyboard).
-                panel?.focusController?.IgnoreEvent(e);
-                e.StopPropagation();
-                return;
-            }
             if (finger.Pointer != PointerId.invalidPointerId) return;   // one finger drags
             if (!Reaches(e.target as VisualElement)) return;
             Press(e.pointerId, e.position);
@@ -358,14 +352,20 @@ namespace WolfArena.UI
     /// It ends once: the finger came up, or it is gone without that: the touch was taken away, the app lost the focus,
     /// the owner left its panel, or the pointer comes along with no button held (the move to its place that a phone
     /// sends before every new press).
+    /// And its press is one press: the Input System reports a touch as pressed once more when it begins to move, on
+    /// whatever lies under it by then. That one goes nowhere (OnePressPerFinger: on the whole panel).
     /// </summary>
     sealed class FingerWatch
     {
+        /// <summary>Canvas pixels no two fingers are ever as near as (a finger is some 90 wide on a phone).</summary>
+        const float FINGER = 48f;
+
         static readonly List<FingerWatch> open = new List<FingerWatch>();   // the fingers followed now
 
         readonly VisualElement owner;
         readonly Action<Vector2> moved;
         readonly Action<bool> ended;
+        readonly EventCallback<PointerDownEvent> onDown;
         readonly EventCallback<PointerMoveEvent> onMove;
         readonly EventCallback<PointerUpEvent> onUp;
         readonly EventCallback<PointerCancelEvent> onCancel;
@@ -373,19 +373,19 @@ namespace WolfArena.UI
         readonly EventCallback<PointerCaptureOutEvent> onGivenBack;
         readonly EventCallback<DetachFromPanelEvent> onDetach;
         VisualElement root, holder;
-        Vector2 at;
 
         static FingerWatch() => Application.focusChanged += OnAppFocus;
 
         /// <summary>For `owner`: `moved(at)` when the finger moved to `at` (the panel's pixels), `ended(true)` when it
-        /// came up, `ended(false)` when it is gone without that.</summary>
+        /// came up, `ended(false)` when it is gone without that (null: nobody asks).</summary>
         public FingerWatch(VisualElement owner, Action<Vector2> moved, Action<bool> ended)
         {
             this.owner = owner;
             this.moved = moved;
             this.ended = ended;
+            onDown = OnDownAgain;
             onMove = OnMove;
-            onUp = e => { if (e.pointerId == Pointer) End(true); };
+            onUp = OnUp;
             onCancel = e => { if (e.pointerId == Pointer) End(false); };
             onTaken = e => { if (e.pointerId == Pointer) HeldBy(e.target as VisualElement); };
             onGivenBack = e => { if (e.pointerId == Pointer && e.target == holder) HeldBy(null); };
@@ -395,21 +395,26 @@ namespace WolfArena.UI
         /// <summary>The pointer followed now, or PointerId.invalidPointerId.</summary>
         public int Pointer { get; private set; } = PointerId.invalidPointerId;
 
+        /// <summary>Where the finger is: where it went down, where it moved to, where it came up.</summary>
+        public Vector2 At { get; private set; }
+
         /// <summary>The finger `pointer` went down at `where` on the owner (from its PointerDownEvent).</summary>
-        public void Follow(int pointer, Vector2 where)
+        public void Follow(int pointer, Vector2 where) => Follow(owner.panel, pointer, where);
+
+        void Follow(IPanel panel, int pointer, Vector2 where)
         {
             Stop();
-            var panel = owner.panel;
             if (panel == null) return;
             Pointer = pointer;
-            at = where;
+            At = where;
             root = panel.visualTree;
+            root.RegisterCallback(onDown, TrickleDown.TrickleDown);
             root.RegisterCallback(onMove, TrickleDown.TrickleDown);
             root.RegisterCallback(onUp, TrickleDown.TrickleDown);
             root.RegisterCallback(onCancel, TrickleDown.TrickleDown);
             root.RegisterCallback(onTaken, TrickleDown.TrickleDown);
             root.RegisterCallback(onGivenBack, TrickleDown.TrickleDown);
-            owner.RegisterCallback(onDetach);
+            owner?.RegisterCallback(onDetach);
             open.Add(this);
             HeldBy(panel.GetCapturingElement(pointer) as VisualElement);
         }
@@ -420,12 +425,13 @@ namespace WolfArena.UI
             if (Pointer == PointerId.invalidPointerId) return;
             Pointer = PointerId.invalidPointerId;
             HeldBy(null);
+            root.UnregisterCallback(onDown, TrickleDown.TrickleDown);
             root.UnregisterCallback(onMove, TrickleDown.TrickleDown);
             root.UnregisterCallback(onUp, TrickleDown.TrickleDown);
             root.UnregisterCallback(onCancel, TrickleDown.TrickleDown);
             root.UnregisterCallback(onTaken, TrickleDown.TrickleDown);
             root.UnregisterCallback(onGivenBack, TrickleDown.TrickleDown);
-            owner.UnregisterCallback(onDetach);
+            owner?.UnregisterCallback(onDetach);
             root = null;
             open.Remove(this);
         }
@@ -434,7 +440,7 @@ namespace WolfArena.UI
         {
             if (Pointer == PointerId.invalidPointerId) return;
             Stop();
-            ended(cameUp);
+            ended?.Invoke(cameUp);
         }
 
         /// <summary>`element` took the pointer (null: nobody has it): from now on only it gets the finger's events.</summary>
@@ -444,6 +450,7 @@ namespace WolfArena.UI
             if (element == holder) return;
             if (holder != null)
             {
+                holder.UnregisterCallback(onDown, TrickleDown.TrickleDown);
                 holder.UnregisterCallback(onMove, TrickleDown.TrickleDown);
                 holder.UnregisterCallback(onUp, TrickleDown.TrickleDown);
                 holder.UnregisterCallback(onCancel, TrickleDown.TrickleDown);
@@ -451,6 +458,7 @@ namespace WolfArena.UI
             holder = element;
             if (holder != null)
             {
+                holder.RegisterCallback(onDown, TrickleDown.TrickleDown);
                 holder.RegisterCallback(onMove, TrickleDown.TrickleDown);
                 holder.RegisterCallback(onUp, TrickleDown.TrickleDown);
                 holder.RegisterCallback(onCancel, TrickleDown.TrickleDown);
@@ -465,8 +473,62 @@ namespace WolfArena.UI
                 End(false);
                 return;
             }
-            at = e.position;
-            moved(at);
+            At = e.position;
+            moved?.Invoke(At);
+        }
+
+        void OnUp(PointerUpEvent e)
+        {
+            if (e.pointerId != Pointer) return;
+            // The Input System gives a release the place of the finger that moved last: with two fingers down that may
+            // be the other one's. This one is where it was last heard of.
+            Vector2 where = e.position;
+            if ((where - At).sqrMagnitude < FINGER * FINGER) At = where;
+            End(true);
+        }
+
+        /// <summary>The followed finger's press once more: no press, and the focus stays where it is (a field that is
+        /// typed in keeps the phone's keyboard).</summary>
+        void OnDownAgain(PointerDownEvent e)
+        {
+            if (e.pointerId != Pointer) return;
+            (e.currentTarget as VisualElement)?.panel?.focusController?.IgnoreEvent(e);
+            e.StopImmediatePropagation();
+        }
+
+        // ------------------------------------------------------------------ one press per finger, on a whole panel
+
+        static readonly ConditionalWeakTable<VisualElement, object> panels = new ConditionalWeakTable<VisualElement, object>();
+        static readonly EventCallback<AttachToPanelEvent> onAttach = e => WatchPanel(e.destinationPanel);
+        static readonly EventCallback<PointerDownEvent> onPress = OnPress;
+        static readonly FingerWatch[] touches = new FingerWatch[PointerId.touchPointerCount];
+
+        /// <summary>On the panel `element` is on, now or once it comes to one, a finger's press counts once, whatever it is
+        /// on: a tap that closed a pop-up would press the button under it as well, a press on a scroll bar's groove would
+        /// move two pages and a tap in a field would mark the word there. (Every button, list and field asks for it; a
+        /// panel is watched once.)</summary>
+        public static void OnePressPerFinger(VisualElement element)
+        {
+            element.RegisterCallback(onAttach);
+            WatchPanel(element.panel);
+        }
+
+        static void WatchPanel(IPanel panel)
+        {
+            var root = panel?.visualTree;
+            if (root == null || panels.TryGetValue(root, out _)) return;
+            panels.Add(root, null);
+            root.RegisterCallback(onPress, TrickleDown.TrickleDown);
+        }
+
+        static void OnPress(PointerDownEvent e)
+        {
+            int touch = e.pointerId - PointerId.touchPointerIdBase;
+            if (touch < 0 || touch >= touches.Length) return;   // a mouse presses once
+            var finger = touches[touch] ??= new FingerWatch(null, null, null);
+            var panel = (e.currentTarget as VisualElement)?.panel;
+            if (finger.Pointer == e.pointerId && finger.root == panel?.visualTree) finger.OnDownAgain(e);
+            else finger.Follow(panel, e.pointerId, e.position);
         }
 
         // ------------------------------------------------------------------ the app loses the focus
@@ -491,7 +553,7 @@ namespace WolfArena.UI
             while (open.Count > 0)   // and those nobody took
             {
                 var watch = open[open.Count - 1];
-                Cancel(watch.root.panel, watch.Pointer, watch.at);
+                if (watch.root.panel != null) Cancel(watch.root.panel, watch.Pointer, watch.At);
                 watch.End(false);
             }
         }
@@ -544,6 +606,12 @@ namespace WolfArena.UI
             RegisterCallback<PointerUpEvent>(OnPointerUp);
             RegisterCallback<PointerLeaveEvent>(_ => SetHighlight(Highlight.None));
             RegisterCallback<PointerCaptureOutEvent>(_ => EndDrag());
+            // off its page it has no finger: no word comes of that finger's end, and the grip would take no other one
+            RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                EndDrag();
+                SetHighlight(Highlight.None);
+            });
         }
 
         // ------------------------------------------------------------------ Range (min 0, step 0)
@@ -730,13 +798,14 @@ namespace WolfArena.UI
         void OnPointerDown(PointerDownEvent e)
         {
             if (e.button != 0) return;
+            e.StopPropagation();   // a ScrollBar takes every touch on it
+            if (dragActive) return;   // one finger drags the grip
             PressAt(e.localPosition.y, layout.height);
             if (dragActive)
             {
                 dragPointer = e.pointerId;
                 this.CapturePointer(e.pointerId);
             }
-            e.StopPropagation();   // a ScrollBar takes every touch on it
         }
 
         void OnPointerMove(PointerMoveEvent e)

@@ -19,7 +19,8 @@ namespace WolfArena.UI.Tests
     public partial class ListTouchTests
     {
         UiFonts fonts;
-        GameObject host;
+        GameObject host, plain;
+        PanelSettings plainPanel;
         VisualElement root;
         PhoneTouch phone;
         readonly List<string> log = new List<string>();
@@ -49,6 +50,10 @@ namespace WolfArena.UI.Tests
         {
             phone.Dispose();
             Object.DestroyImmediate(host);
+            if (plain != null)
+                Object.DestroyImmediate(plain);
+            if (plainPanel != null)
+                Object.DestroyImmediate(plainPanel);
             Services.Reset();
             fonts.Dispose();
         }
@@ -108,16 +113,46 @@ namespace WolfArena.UI.Tests
 
         // ------------------------------------------------------------------ what a phone sends
 
-        [Test]
-        public void WhatAPhoneSendsForATouch()
+        /// <summary>The phone's screen with an empty panel over the app's: none of the app's controls are on it.</summary>
+        VisualElement PlainPanel()
+        {
+            phone.Dispose();
+            plainPanel = UiRoot.MakePanelSettings();
+            plainPanel.sortingOrder = UiRoot.Settings.sortingOrder + 1f;
+            plain = new GameObject("PlainPanel");
+            plain.SetActive(false);
+            var doc = plain.AddComponent<UIDocument>();
+            doc.panelSettings = plainPanel;
+            plain.SetActive(true);
+            var page = new VisualElement { name = "PlainPage" };
+            page.style.position = Position.Absolute;
+            page.style.left = 0f;
+            page.style.top = 0f;
+            page.style.width = 1280f;
+            page.style.height = 720f;
+            doc.rootVisualElement.Add(page);
+            phone = new PhoneTouch(page);
+            return page.panel.visualTree;
+        }
+
+        /// <summary>Every event of a finger that comes to `panel` (a panel's root), in words.</summary>
+        static List<string> Events(VisualElement panel)
         {
             var got = new List<string>();
             string At(Vector3 p) => " (" + Mathf.Round(p.x).ToString(CultureInfo.InvariantCulture) + ", " + Mathf.Round(p.y).ToString(CultureInfo.InvariantCulture) + ")";
-            var panel = root.panel.visualTree;
             panel.RegisterCallback<PointerMoveEvent>(e => got.Add("move " + e.pointerId + At(e.position) + " buttons " + e.pressedButtons), TrickleDown.TrickleDown);
             panel.RegisterCallback<PointerDownEvent>(e => got.Add("down " + e.pointerId + At(e.position) + " buttons " + e.pressedButtons), TrickleDown.TrickleDown);
             panel.RegisterCallback<PointerUpEvent>(e => got.Add("up " + e.pointerId + At(e.position) + " buttons " + e.pressedButtons), TrickleDown.TrickleDown);
             panel.RegisterCallback<PointerCancelEvent>(e => got.Add("cancel " + e.pointerId), TrickleDown.TrickleDown);
+            return got;
+        }
+
+        /// <summary>(On a panel without the app's controls: on theirs a finger's second press is taken away before anybody
+        /// hears of it, TheAppHearsAFingersPressOnce.)</summary>
+        [Test]
+        public void WhatAPhoneSendsForATouch()
+        {
+            var got = Events(PlainPanel());
             phone.Tap(new Vector2(200f, 300f));
             Assert.That(got, Is.EqualTo(new[] { "down 1 (200, 300) buttons 1", "up 1 (200, 300) buttons 0" }), "the first touch after the start");
             got.Clear();

@@ -29,7 +29,7 @@ namespace WolfArena.UI
         readonly Dictionary<string, Color> colors = new Dictionary<string, Color>(StringComparer.Ordinal);
         readonly Dictionary<string, int> constants = new Dictionary<string, int>(StringComparer.Ordinal);
         Vector2 customMinimumSize;
-        bool disabled, buttonPressed, hovering, pressAttempt, pressingInside, clipText, flat, expandIcon;
+        bool disabled, buttonPressed, hovering, pressAttempt, pressingInside, releasedInside, clipText, flat, expandIcon;
         int pressPointer = PointerId.invalidPointerId;
         readonly Click click;
         UiButtonGroup group;
@@ -105,15 +105,16 @@ namespace WolfArena.UI
             generateVisualContent = PaintStyleBox;    // the StyleBox first, under the text,
             if (text != null) generateVisualContent += text;
             generateVisualContent += PaintDrawSignal; // then the draw signal over both (Godot's order)
-            click = new Click(EmitPressed);
+            click = new Click(this);
             clickable = click;
+            FingerWatch.OnePressPerFinger(this);
             // BaseButton's status from the pointer (trickling down: the Clickable on this element stops the events)
             RegisterCallback<PointerEnterEvent>(_ => { hovering = true; Refresh(); });
             RegisterCallback<PointerLeaveEvent>(_ => { hovering = false; Refresh(); });
             RegisterCallback<PointerDownEvent>(OnPointerDown, TrickleDown.TrickleDown);
             RegisterCallback<PointerMoveEvent>(OnPointerMove, TrickleDown.TrickleDown);
             RegisterCallback<PointerUpEvent>(OnPointerUp, TrickleDown.TrickleDown);
-            RegisterCallback<PointerCancelEvent>(_ => EndPress(), TrickleDown.TrickleDown);
+            RegisterCallback<PointerCancelEvent>(OnPointerCancel, TrickleDown.TrickleDown);
             // a scrolling list took the finger over (UiScroll past its dead zone): the press is dropped, as Godot's
             // BaseButton does on NOTIFICATION_SCROLL_BEGIN
             RegisterCallback<PointerCaptureOutEvent>(_ => EndPress());
@@ -122,12 +123,24 @@ namespace WolfArena.UI
         }
 
         /// <summary>UI Toolkit's click (a press and its release on the button), which can be told that its finger is
-        /// gone.</summary>
+        /// gone. It is one when the finger was on the button after its last move, as Godot has it (BaseButton's
+        /// pressing_inside): a release may come with the place of another finger that is down (FingerWatch), and a tap
+        /// was lost while a thumb rested on the screen.</summary>
         sealed class Click : Clickable
         {
-            public Click(Action pressed) : base(pressed) { }
+            readonly UiButton button;
+
+            public Click(UiButton button) : base(button.EmitPressed) => this.button = button;
 
             public void Drop() => active = false;
+
+            protected override void ProcessUpEvent(EventBase evt, Vector2 localPosition, int pointerId)
+            {
+                bool pressed = button.releasedInside && button.enabledInHierarchy;
+                button.releasedInside = false;
+                ProcessCancelEvent(evt, pointerId);    // the pointer is given back
+                if (pressed) Invoke(evt);
+            }
         }
 
         /// <summary>A tap: BaseButton.on_action_event's release inside the button. A toggle_mode button flips its
@@ -466,9 +479,14 @@ namespace WolfArena.UI
         void OnPointerDown(PointerDownEvent e)
         {
             if (disabled || e.button != 0) return;
-            // no press: the Input System reports a finger as pressed once more when it begins to move, and one finger
-            // presses a button (BaseButton's touch_index)
-            if (pressAttempt && pressPointer != PointerId.invalidPointerId) return;
+            if (Held)
+            {
+                // no press, for nobody who listens to this button: one finger presses it (BaseButton's touch_index), and
+                // that one's press comes once more when it begins to move (FingerWatch)
+                panel?.focusController?.IgnoreEvent(e);
+                e.StopImmediatePropagation();
+                return;
+            }
             pressAttempt = true;
             pressingInside = true;
             pressPointer = e.pointerId;
@@ -486,8 +504,22 @@ namespace WolfArena.UI
 
         void OnPointerUp(PointerUpEvent e)
         {
-            if (e.pointerId == pressPointer) EndPress();
+            if (e.pointerId == pressPointer)
+            {
+                releasedInside = pressAttempt && pressingInside;
+                EndPress();
+            }
+            else if (Held) e.StopImmediatePropagation();   // another finger's end is not the press's
         }
+
+        void OnPointerCancel(PointerCancelEvent e)
+        {
+            if (Held && e.pointerId != pressPointer) e.StopImmediatePropagation();
+            else EndPress();
+        }
+
+        /// <summary>A finger (or the mouse) has the button.</summary>
+        bool Held => pressAttempt && pressPointer != PointerId.invalidPointerId;
 
         /// <summary>BaseButton's NOTIFICATION_EXIT_TREE: off its page a button is neither pressed nor hovered. (An
         /// element that leaves its panel under the finger, a page closed by its button or by a clock, hears neither
