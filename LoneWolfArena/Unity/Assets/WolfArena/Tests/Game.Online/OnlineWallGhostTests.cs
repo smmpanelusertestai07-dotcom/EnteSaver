@@ -9,11 +9,9 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
-using Is = UnityEngine.TestTools.Constraints.Is;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.Game.Online.Tests
@@ -113,7 +111,7 @@ namespace WolfArena.Game.Online.Tests
 
             for (int i = 0; i < 3; i++)
                 yield return Go(1);
-            Assert.That(() => controls.WallGhost.Show(true, session.Client, 0.3, 0.1, scene.transform), Is.Not.AllocatingGCMemory());
+            QuietFrame.AllocatesNothing(() => controls.WallGhost.Show(true, session.Client, 0.3, 0.1, scene.transform), "a frame of the wall's ghost");
 
             controls.SetFiring(true);
             controls.SetFiring(false);          // put down: the room's now

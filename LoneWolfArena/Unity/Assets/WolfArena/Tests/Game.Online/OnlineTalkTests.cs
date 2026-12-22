@@ -517,9 +517,7 @@ namespace WolfArena.Game.Online.Tests
                 if (net.SessionRoster.Count != 4 || into.Count != 1)
                     throw new InvalidOperationException();
             };
-            frame();
-            Assert.That(() => { for (int i = 0; i < 1000; i++) frame(); },
-                UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "1000 frames");
+            QuietFrame.AllocatesNothing(() => { for (int i = 0; i < 1000; i++) frame(); }, "1000 frames");
         }
 
         // ------------------------------------------------------------------ the stand-in room ([sp-talk] the game's: CloudTalkRoom)

@@ -12,10 +12,8 @@ using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityEngine.TestTools.Constraints;
 using UnityEngine.TextCore.Text;
 using UnityEngine.UIElements;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.UI.Tests
 {
@@ -464,12 +462,12 @@ namespace WolfArena.UI.Tests
                 c.Paint(sink);
                 int texts = sink.Texts.Count, meshes = sink.Meshes.Count;
                 Assert.That(texts, Is.EqualTo(30 * (Canvas2D.OUTLINE_STEPS + 1)));
-                Assert.That(() =>
+                QuietFrame.AllocatesNothing(() =>
                 {
                     sink.Clear();
                     c.Rebuild();
                     c.Paint(sink);
-                }, Is.Not.AllocatingGCMemory());
+                }, "a frame drawn and painted");
                 Assert.That(sink.Texts.Count, Is.EqualTo(texts));
                 Assert.That(sink.Meshes.Count, Is.EqualTo(meshes));
             }

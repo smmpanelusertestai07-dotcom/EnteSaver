@@ -10,8 +10,6 @@ using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityEngine.TestTools.Constraints;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.UI.Tests
 {
@@ -497,11 +495,11 @@ namespace WolfArena.UI.Tests
                 var frame = new Frame(texture);
                 frame.Draw(canvas);
                 int vertices = canvas.Geometry.VertexCount;
-                Assert.That(() =>
+                QuietFrame.AllocatesNothing(() =>
                 {
                     canvas.Clear();
                     frame.Draw(canvas);
-                }, Is.Not.AllocatingGCMemory());
+                }, "a frame drawn again");
                 Assert.That(canvas.Geometry.VertexCount, Is.EqualTo(vertices));
                 Assert.That(canvas.Errors, Is.EqualTo(0));
             }

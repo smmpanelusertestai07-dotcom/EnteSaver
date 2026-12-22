@@ -8,7 +8,6 @@
 // nothing.
 using System.Collections.Generic;
 using NUnit.Framework;
-using UnityEngine.TestTools.Constraints;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Game.Online;
@@ -16,7 +15,6 @@ using WolfArena.Net.Protocol;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
 using WolfArena.Server;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.UI.Tests
 {
@@ -413,7 +411,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void EveryFrameOfASearchAllocatesNothing()
         {
-            // Each frame is measured after one run of it, as main's allocation tests warm theirs. That run's allocations
+            // Each frame is measured after one run of it (QuietFrame), as main's allocation tests warm theirs. That run's allocations
             // are once per process: Mono's JIT makes a string for each string literal ("ldstr") of a method at its first
             // call, then finds it interned. Counted call by call (GC.Alloc samples), the first group search's first frame
             // has SearchKind 4, SearchStatus 5, SearchPlayers 1 and DuelWaiting 4, each method's number of literals, and
@@ -422,14 +420,12 @@ namespace WolfArena.UI.Tests
             online.Start(lobby, "team_search", 2);
             desk.Wait(2, 30000);
             online.Process(0.0);
-            GroupSearchFrame();
-            Assert.That(() => GroupSearchFrame(), Is.Not.AllocatingGCMemory());
+            QuietFrame.AllocatesNothing(GroupSearchFrame, "a frame of a group search");
             online.CancelSearch();
             online.Start(lobby, "quick", 1);
             desk.Wait(1, 30000);
             online.Process(0.0);
-            QuickSearchFrame();
-            Assert.That(() => QuickSearchFrame(), Is.Not.AllocatingGCMemory());
+            QuietFrame.AllocatesNothing(QuickSearchFrame, "a frame of a QUICK MATCH search");
         }
 
         /// A frame of the lobby over a group search: the searches' asks, then the search tab's answers.

@@ -45,11 +45,9 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.Game.Online.Tests
 {
@@ -796,7 +794,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(fighters.OwnLean.x, Is.EqualTo(rise).Within(2e-3f), "_tilt_for: the body on the slope");
             Vector3 ahead = place.rotation * Vector3.forward;
             Assert.That(ahead.y, Is.EqualTo(Mathf.Sin(rise)).Within(3e-3f), "its head up the ramp");
-            Assert.That(() => fighters.Step(0.016f), Is.Not.AllocatingGCMemory());
+            QuietFrame.AllocatesNothing(() => fighters.Step(0.016f), "a frame of a body on a slope");
             me.Stance = (byte)MatchStance.Stand;
             for (int i = 0; i < 60; i++)
                 Frame();
@@ -1279,7 +1277,7 @@ namespace WolfArena.Game.Online.Tests
             Model(0).Quiet = true;
             Model(1).Quiet = true;
             Model(2).Quiet = true;
-            Assert.That(() => fighters.Step(0.05f), Is.Not.AllocatingGCMemory());
+            QuietFrame.AllocatesNothing(() => fighters.Step(0.05f), "the fighters' frame");
             Transform cam = AnEye().transform;
             OnlineFighterView own = arena.FighterAt(0);
             void HiddenAndShown()
@@ -1289,8 +1287,7 @@ namespace WolfArena.Game.Online.Tests
                 cam.position += Vector3.right;
                 fighters.Fade();
             }
-            HiddenAndShown();                       // (once before: what the first time alone makes)
-            Assert.That(HiddenAndShown, Is.Not.AllocatingGCMemory());
+            QuietFrame.AllocatesNothing(HiddenAndShown, "its own model hidden before the eye and shown again");
         }
 
         // ------------------------------------------------------------------ the player's own reload, med kit and frags heard
@@ -1689,7 +1686,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(at[0], Is.InRange(33, 38), "as it is drawn touching the floor");
             Fly(8, 1.5, 4, -12, 80);
             Assert.That(Heard("land").Count, Is.EqualTo(2), "the next frag's own");
-            Assert.That(() => arena.Step(0.033f), Is.Not.AllocatingGCMemory());
+            QuietFrame.AllocatesNothing(() => arena.Step(0.033f), "a frame with a frag on the floor");
 
             // the connection lost and back while it still bounces: heard already
             Assert.That(session.Begin(new LoopbackNet(), "", ""), Is.EqualTo(MatchConnect.BadUrl));
@@ -1750,7 +1747,7 @@ namespace WolfArena.Game.Online.Tests
             Frame(0.25f);
             Assert.That(gun.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), "a gun taken later too");
             Model(1).Quiet = Model(2).Quiet = Model(3).Quiet = Model(0).Quiet = true;
-            Assert.That(() => fighters.Step(0.25f), Is.Not.AllocatingGCMemory());
+            QuietFrame.AllocatesNothing(() => fighters.Step(0.25f), "a frame that looks who is past SHADOW_CUT_M");
 
             // the match's camera next to it: its shadow back, only where there was one
             var eye = new GameObject("eye (test)").AddComponent<Camera>();

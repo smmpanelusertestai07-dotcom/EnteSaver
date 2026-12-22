@@ -21,11 +21,9 @@ using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.Game.Online.Tests
 {
@@ -441,10 +439,10 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(session.Me.gameObject.activeSelf, Is.True);
             Assert.That(session.OtherOf(1).gameObject.activeSelf, Is.True);
             Assert.That(session.FragOf(LoopbackRoom.FragId).gameObject.activeSelf, Is.True);
-            Assert.That(() =>
+            QuietFrame.AllocatesNothing(() =>
             {
                 for (int i = 0; i < 1000; i++) session.Draw();
-            }, Is.Not.AllocatingGCMemory(), "1000 drawings of the player, the enemy and the frag");
+            }, "1000 drawings of the player, the enemy and the frag");
         }
     }
 }

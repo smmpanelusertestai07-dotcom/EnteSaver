@@ -34,11 +34,9 @@ using System.Globalization;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
 using WolfArena.Net.Protocol.Tests.Match;
-using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace WolfArena.Game.Online.Tests
 {
@@ -1004,11 +1002,11 @@ namespace WolfArena.Game.Online.Tests
             ToRoundOnesFight();
             tick = 660;
             arena.Step();
-            Assert.That(() =>
+            QuietFrame.AllocatesNothing(() =>
             {
                 tick += 1;
                 arena.Step();
-            }, Is.Not.AllocatingGCMemory());
+            }, "a frame of the fight");
         }
 
         // ------------------------------------------------------------------ on the loopback room

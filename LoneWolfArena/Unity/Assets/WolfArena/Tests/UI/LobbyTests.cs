@@ -1101,12 +1101,13 @@ namespace WolfArena.UI.Tests
             var view = Make();
             for (int i = 0; i < 30; i++)
                 view.Process(0.016);                // (the drop done, the texts made)
-            view.Process(0.3);                      // (START's gate now: 4 times a second, not a frame's)
-            Assert.That(() =>
+            view.Process(0.5);
+            QuietFrame.AllocatesNothing(() =>
             {
                 for (int i = 0; i < 20; i++)
                     view.Process(0.01);             // (within one second: no new words)
-            }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not));
+            }, "20 frames of a search",
+                () => view.Process(0.8));           // (START's gate now: 4 times a second, not a frame's; the next second begun)
         }
 
         // ------------------------------------------------------------------ the group's mode (on_group_changed)

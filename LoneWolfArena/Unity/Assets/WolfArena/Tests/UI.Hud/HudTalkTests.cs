@@ -11,13 +11,11 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools.Constraints;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules.Net;
 using WolfArena.Game;
 using WolfArena.Save;
-using Is = UnityEngine.TestTools.Constraints.Is;
 using Object = UnityEngine.Object;
 
 namespace WolfArena.UI.Hud.Tests
@@ -520,25 +518,25 @@ namespace WolfArena.UI.Hud.Tests
                 hud.Team.Tick(FRAME);                      // (the first frames make each player's pulse once)
                 hud.Team.DrawOn(canvas);
             }
-            Assert.That(() =>
+            QuietFrame.AllocatesNothing(() =>
             {
                 for (int i = 0; i < 60; i++)
                 {
                     hud.Team.Tick(FRAME);
                     hud.Team.DrawOn(canvas);
                 }
-            }, Is.Not.AllocatingGCMemory(), "60 frames of the team list, this phone and a teammate talking: the step, the buzz, the rings");
+            }, "60 frames of the team list, this phone and a teammate talking: the step, the buzz, the rings");
             v.Muted.Add(MATE_ID);
             hud.Team.Tick(FRAME);
             hud.Team.DrawOn(canvas);
-            Assert.That(() =>
+            QuietFrame.AllocatesNothing(() =>
             {
                 for (int i = 0; i < 60; i++)
                 {
                     hud.Team.Tick(FRAME);
                     hud.Team.DrawOn(canvas);
                 }
-            }, Is.Not.AllocatingGCMemory(), "60 frames with the teammate muted: the muted speaker");
+            }, "60 frames with the teammate muted: the muted speaker");
             hud.Team.Metrics = new RecordingCanvas(new HalfEm());
             Assert.That(Count(Drawn(hud.Team.DrawOn), "draw_arc"), Is.GreaterThan(0), "(this phone was talking)");
         }
@@ -552,11 +550,11 @@ namespace WolfArena.UI.Hud.Tests
             var canvas = new RecordingCanvas(new HalfEm());
             Run(net, 0.2);
             net.DrawOn(canvas);
-            Assert.That(() =>
+            QuietFrame.AllocatesNothing(() =>
             {
                 for (int i = 0; i < 60; i++)
                     net.Tick(FRAME);
-            }, Is.Not.AllocatingGCMemory(), "60 frames of the online HUD's speaking indicators (the drawing is the canvas's)");
+            }, "60 frames of the online HUD's speaking indicators (the drawing is the canvas's)");
             Assert.That(net.TalkOf("m2").Active && net.TalkOf(HudNetRules.ME).Active, Is.True);
         }
 
