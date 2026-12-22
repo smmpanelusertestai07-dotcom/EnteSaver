@@ -614,6 +614,7 @@ test('a part that does not come up, and a world that is good there but not from 
   assert.equal(r.code, 1);
   assert.match(r.text, /NOT GOOD {4}front, check\n.*update c0ffee000000 --name sslip --go\)\n {12}front says:\n {3}an error about <machine's name> at <address> and <gate>\n {12}world says:/);
   assert.equal(r.kept.gate, d.env('GATE'), 'the address is kept all the same');
+  assert.equal(r.kept.good, undefined, 'and this commit is not the one to go back to');
   // (when the machine does not even give its last lines, what is not well is said all the same)
   const m = await desk(t, { faults: { bad: 'front', mute: 'logs' } });
   assert.match((await m.tool('up', 'main', '--go')).text, /front says:\n {3}\(no answer this time: [^\n]*\)\n[^]*STOPPED {5}the world is not good yet/);
