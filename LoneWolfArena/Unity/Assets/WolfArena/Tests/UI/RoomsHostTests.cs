@@ -1073,8 +1073,7 @@ namespace WolfArena.UI.Tests
             var tab = new RoomTab(null);
             Assert.That(tab.Follow(rooms, true), Is.True, "(shown)");
             Assert.That(tab.text, Is.EqualTo("IN ROOM 1/4"), "this phone alone in its DUO room");
-            Assert.That(() => { for (int i = 0; i < 1000; i++) tab.Follow(rooms, true); },
-                UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "1000 frames in the room");
+            QuietFrame.AllocatesNothing(() => { for (int i = 0; i < 1000; i++) tab.Follow(rooms, true); }, "1000 frames in the room");
             cloud.Group = new GDict { ["room"] = cloud.RoomCode };
             Assert.That(rooms.GroupSize(), Is.EqualTo(1L), "a group with no size: 1");
         }

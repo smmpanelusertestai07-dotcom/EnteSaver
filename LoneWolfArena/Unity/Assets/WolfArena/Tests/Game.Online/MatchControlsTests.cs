@@ -850,13 +850,24 @@ namespace WolfArena.Game.Online.Tests
                 controls.AddLook(new Vector2(3f, -2f), false, ViewHeight);
                 controls.Step(Frame);
             }
-            Assert.That(() =>
+            QuietFrame.AllocatesNothing(() =>
             {
                 controls.MoveDir = new Vector2(0.3f, 0.9f);
                 controls.SetSprint(true);
                 controls.AddLook(new Vector2(3f, -2f), false, ViewHeight);
                 controls.Step(Frame);
-            }, Is.Not.AllocatingGCMemory());
+            }, "a frame of the stick, SPRINT and the look");
+        }
+
+        /// <summary>What the test above demands: a frame that allocates every time fails, however often it is measured.</summary>
+        [Test]
+        public void AFrameThatAllocatesEveryTimeIsStillCaught()
+        {
+            int frames = 0;
+            object kept = null;
+            Assert.That(() => QuietFrame.AllocatesNothing(() => { frames++; kept = new object(); }, "it"), Throws.TypeOf<AssertionException>());
+            Assert.That(kept, Is.Not.Null);
+            Assert.That(frames, Is.EqualTo(1 + QuietFrame.TRIES), "run once, then measured to the last window");
         }
 
         // ------------------------------------------------------------------ the aim assist (MatchControls.Assist.cs)
