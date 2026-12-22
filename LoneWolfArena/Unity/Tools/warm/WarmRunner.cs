@@ -11,6 +11,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using UnityEditor;
 using UnityEditor.Compilation;
 using UnityEditor.SceneManagement;
@@ -52,7 +53,6 @@ namespace WolfArena.Warm
         static string step;
         static bool compiled;           // a compile ended in this domain since the request came
         static int quiet;
-        static double nextLook;
         static readonly double idleExitS = Seconds("UW_WARM_IDLE_S", 1200);
 
         static WarmRunner()
@@ -83,6 +83,9 @@ namespace WolfArena.Warm
                 if (step == Idle) TakeWhenAsked();
                 else if (step == Compile) AfterCompile();
                 else AfterRun();
+                // (nothing else holds back the loop of an Editor in batch mode: open and idle it took a whole core)
+                if (step == Idle) Thread.Sleep(100);
+                else if (step == Compile) Thread.Sleep(5);
             }
             catch (Exception e)
             {
@@ -101,8 +104,6 @@ namespace WolfArena.Warm
 
         static void TakeWhenAsked()
         {
-            if (EditorApplication.timeSinceStartup < nextLook) return;
-            nextLook = EditorApplication.timeSinceStartup + 0.1;
             if (EditorApplication.isCompiling || EditorApplication.isUpdating) return;
             if (!File.Exists(RequestFile))
             {
