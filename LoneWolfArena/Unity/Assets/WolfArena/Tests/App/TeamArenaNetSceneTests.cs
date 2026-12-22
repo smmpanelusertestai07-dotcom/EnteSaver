@@ -25,6 +25,7 @@ using System.Net.Sockets;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
@@ -46,6 +47,7 @@ namespace WolfArena.App.Tests
 
         string urlBefore;
         int frameRateBefore;
+        int collidersBefore;
         string folder;
         readonly List<MatchClient> others = new List<MatchClient>();
 
@@ -83,20 +85,41 @@ namespace WolfArena.App.Tests
         {
             urlBefore = Environment.GetEnvironmentVariable("LW_SERVER_URL");
             frameRateBefore = Application.targetFrameRate;
+            collidersBefore = Colliders();
         }
 
-        [TearDown]
-        public void PutBack()
+        static int Colliders() => Object.FindObjectsByType<Collider>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+
+        /// The match's scene goes with the test (its entry, the map it built and every collider of the map), before the
+        /// services do, so that nothing in it asks for them afterwards. The classes after this one in the same Editor find
+        /// an empty scene, not a map their own rays and fighters meet.
+        [UnityTearDown]
+        public IEnumerator LeaveAnEmptyScene()
         {
             foreach (MatchClient c in others)
                 c.Close();
             others.Clear();
+            foreach (TeamArenaNetEntry e in Object.FindObjectsByType<TeamArenaNetEntry>(FindObjectsSortMode.None))
+            {
+                if (e.Match != null)
+                    e.Match.Quit();
+            }
+            yield return null;
+            Scene was = SceneManager.GetActiveScene();
+            if (was.IsValid() && was.isLoaded && was.name == SceneNames.TeamArenaNet)
+            {
+                SceneManager.SetActiveScene(SceneManager.CreateScene("TeamArenaNetSceneTests.Empty "
+                    + Time.frameCount.ToString(CultureInfo.InvariantCulture)));
+                yield return SceneManager.UnloadSceneAsync(was);
+            }
             Services.Reset();
             Environment.SetEnvironmentVariable("LW_SERVER_URL", urlBefore);
             Application.targetFrameRate = frameRateBefore;
             if (folder != null)
                 PlatformTestKit.RemoveFolder(folder);
             folder = null;
+            Assert.That(Object.FindAnyObjectByType<TeamArenaNetEntry>(), Is.Null, "the match's entry is gone with its scene");
+            Assert.That(Colliders(), Is.LessThanOrEqualTo(collidersBefore), "no collider of the match's map is left for the next class");
         }
 
         static bool Listening(int port)
