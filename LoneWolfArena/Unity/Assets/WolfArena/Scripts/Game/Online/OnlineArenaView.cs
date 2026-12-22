@@ -86,6 +86,9 @@
 // its result, with what was played so far), then the app's screens leave (NetarenaHooks: OnlineMatch.Leave, the lobby).
 // Godot's pause menu hides the match's HUD while it is open (_hide_match_hud): the app's OnlineScreens gives flow's
 // PauseMenu this view's Hud (PauseMenu.MatchHud), hidden and shown again through PauseMenu.HudShown / ShowHud.
+// THE SET-UP (arena.gd _ready, which team_arena_net.gd keeps): ArenaSetup, the offline match's own step, on the match's
+// map as the view is bound the first time: the lobby's music out, the hall's sound in, the graphics level (now and on
+// Game.settings_changed), the frame-rate governor; undone as the match's view goes. A match without a Map (tests) has none.
 // THE TEAM LAYER, SPECTATING AND THE ROSTER'S MARKS: OnlineTeamView.cs (this class's other half: ITeamArenaView).
 // WATCHED_PLAYER_ID (arena.gd, for the HUD's ADD FRIEND while the 1 vs 1's player spectates): the account id behind the
 // opponent watched, through PlayerIdOf; the room never says whose account plays a slot (ROSTER: names and outfits only),
@@ -172,6 +175,7 @@ namespace WolfArena.Game.Online
         MotionWorld wallWorld;
         bool noWallWorld;
         ZoneWall zoneWall;
+        ArenaSetup setup;               // the match's set-up (SetUp), the offline match's own
 
         // the room's view the handlers are on
         MatchView bound;
@@ -291,9 +295,21 @@ namespace WolfArena.Game.Online
             PauseRule();
         }
 
+        // arena.gd _ready's set-up, once, as soon as the match has its map: before the room's first word (the search over,
+        // the seat not yet taken), as Godot's scene sets itself up as it opens; a match that connects again keeps it. The
+        // outfits' glow and the outlines are OnlineFighters', on the same settings.
+        void SetUp()
+        {
+            if (setup != null || Map == null)
+                return;
+            setup = new ArenaSetup(this, Map, () => Hud?.ReloadLayout());
+            setup.Begin();
+        }
+
         /// The handlers on the session's view (a new client: moved over), its fighters and its round as they stand.
         public void Bind()
         {
+            SetUp();
             MatchView v = View;
             if (ReferenceEquals(v, bound))
                 return;
@@ -381,6 +397,8 @@ namespace WolfArena.Game.Online
             if (bound != null)
                 Unsubscribe(bound);
             bound = null;
+            setup?.Leave();
+            setup = null;
             zoneWall?.Dispose();
             zoneWall = null;
         }

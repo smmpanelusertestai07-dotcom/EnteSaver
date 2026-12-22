@@ -154,8 +154,7 @@ namespace WolfArena.Game
         int lastCount = 99;             // _last_count: the prep's last beep (the HUD draws the countdown)
         bool worldBarriers;             // the movement's world holds the map's spawn barriers (MapWorld): they switch with the phases
         bool barriersWanted;            // set_barriers' last state: the movement's world takes it at the next tick's start
-        (int level, bool effects)? graphicsOn;      // _graphics_on: what apply_graphics last set up (none yet)
-        GameState watched;              // the GameState whose settings_changed this arena follows (AppRoot's)
+        ArenaSetup setup;               // the match's set-up (the graphics, the sound), the online match's too
         Texture2D minimap;
         readonly double[] outside = new double[TeamRules.MAX_FIGHTERS];     // _outside: their seconds outside the zone, in fighters' order
         long warnedSeconds;             // the seconds ZoneWarning's text names
@@ -322,17 +321,9 @@ namespace WolfArena.Game
                 hud.PausePressed += arena.OpenPause;          // hud.pause_pressed.connect(open_pause)
             }
             arena.BakeNavigation();
-            arena.ApplyGraphics();
-            if (game != null)
-            {
-                arena.watched = game;
-                game.SettingsChanged += arena.ApplyGraphics;      // Game.settings_changed.connect(apply_graphics)
-            }
-            if (Services.TryGet<IAudio>(out var audio))
-            {
-                audio.StopMusic();
-                audio.PlayAmbience("match_ambience", -16.0);
-            }
+            // apply_graphics(), now and on Game.settings_changed; Audio.stop_music(), Audio.play_ambience(...)
+            arena.setup = new ArenaSetup(arena, map, arena.OnApplyGraphics, arena.OnGraphicsLevel);
+            arena.setup.Begin();
             WarmUpEffects?.Invoke(arena);                           // Effects.warm_up(self)
             if (Application.isPlaying)
                 arena.StartCoroutine(arena.RenderMinimap());       // _render_minimap.call_deferred()
@@ -376,15 +367,11 @@ namespace WolfArena.Game
         {
             // _exit_tree: the ambience off; then the map goes with the arena (Godot frees it with its node tree; Unity
             // keeps its meshes, materials, look and navigation until MapBuilder.Dispose), and with it the minimap
-            if (Services.TryGet<IAudio>(out var audio))
-                audio.StopAmbience();
+            setup?.Leave();
             if (Hud != null)
                 Hud.PausePressed -= OpenPause;
             if (Paused)
                 Time.timeScale = 1f;
-            if (watched != null)
-                watched.SettingsChanged -= ApplyGraphics;
-            watched = null;
             if (Nav != null)
                 Nav.BakeFinished -= OnNavBaked;
             if (Map is IDisposable disposable)
@@ -1068,51 +1055,26 @@ namespace WolfArena.Game
 
         /// <summary>
         /// arena.gd apply_graphics(): the graphics level and the visual effects on the match, as it starts and on
-        /// Game.settings_changed. Every time the HUD's layout again and the outlines (apply_outlines); the rest only when
-        /// the level or the visual effects changed, so any other save (the gun
-        /// pick's last_pick, the pause menu's sensitivity) leaves the frame-rate governor's lowered scale and its
-        /// measurements alone: the level's Unity quality level (QualitySettings: LOW, MEDIUM, HIGH, EXTREME, each with its
-        /// URP asset, which holds the level's MSAA, 2x from HIGH up as vp.msaa_3d, and its main light's shadow map, the
-        /// shadow atlas Godot sizes with directional_shadow_atlas_set_size), the level's 3D scale (LEVEL_SCALE_3D as the
-        /// viewport's float, GraphicsLevels.Scale3D) handed to PerfGovernor.Attach, the sun's shadows from MEDIUM up
-        /// (sun.shadow_enabled = g >= 1: soft, as the map makes them), the outfits' glow on each fighter's character model
-        /// (set_glow(g >= 1): a body's glow map, off on LOW), then the map's quality (map.apply_quality: its look's level,
-        /// the minor decoration, the small props' shadows). The environment's glow (glow_enabled from MEDIUM up) is not
-        /// drawn (MapLook: it needs a post pass; deferred), nor a body's far LOD bias (update_detail: CharacterModel.Look.cs
-        /// says why), and Effects.configure comes with the effects.
+        /// Game.settings_changed: ArenaSetup.Apply, which the online match runs too. Every time the HUD's layout again and
+        /// the outlines (apply_outlines); with another level or other visual effects also the outfits' glow on each
+        /// fighter's character model (set_glow(g >= 1): a body's glow map, off on LOW).
         /// </summary>
-        public void ApplyGraphics()
+        public void ApplyGraphics() => setup?.Apply();
+
+        void OnApplyGraphics()
         {
-            if (this == null)
-            {
-                // an arena destroyed in the Editor's edit mode, which sends no OnDestroy: it follows the settings no more
-                if (watched != null)
-                    watched.SettingsChanged -= ApplyGraphics;
-                watched = null;
-                return;
-            }
-            int g = (int)GV.Int(Setting("graphics"));
             Hud?.ReloadLayout();
             ApplyOutlines();                        // apply_outlines() (Arena.Senses.cs)
-            bool effects = GV.Truthy(Setting("visual_effects"));
-            if (graphicsOn.HasValue && graphicsOn.Value.level == g && graphicsOn.Value.effects == effects)
-                return;
-            graphicsOn = (g, effects);
-            // first: the level's URP asset (its MSAA, its shadow map) draws the match, and the switch undoes nothing
-            // set below
-            QualitySettings.SetQualityLevel(Mathf.Clamp(g, 0, 3), true);
-            float scale = (float)LEVEL_SCALE_3D[Mathf.Clamp(g, 0, 3)];
-            GraphicsLevels.Scale3D = scale;
-            PerfGovernor.Attach(gameObject, scale);       // lowers it while frames run long (and AUTO measures)
-            if (Map.Sun != null)
-                Map.Sun.shadows = g >= 1 ? LightShadows.Soft : LightShadows.None;
+        }
+
+        void OnGraphicsLevel(int g)
+        {
             foreach (IFighterView f in Fighters)
             {
                 CharacterModel model = ModelOf(f);
                 if (model != null)
                     model.SetGlow(g >= 1);        // an outfit's emission (CharacterModel.GlowWanted): off on LOW
             }
-            Map.ApplyQuality(g);
         }
 
         // f.model: a fighter's character model (null while it is drawn as a capsule): the glow here, the enemy outline
