@@ -342,6 +342,23 @@ namespace WolfArena.App.Tests
             Assert.That(new Platform(new FakeOs { Facts = LinuxEditor(), UnityHz = double.NaN }, null).ScreenRefreshRate, Is.EqualTo(-1f));
         }
 
+        /// The settings offer 90 and 120 FPS where the screen can show them. The game's own frame rate sets the rate it
+        /// runs at: Android's frame pacing asks for a screen that fits it, so at 60 FPS a 120 Hz phone goes to 60 Hz, and
+        /// the settings, which went by the rate of now, no longer offered the faster ones. (Godot's game asks the screen
+        /// for nothing: there the rate of now is the screen's own.)
+        [Test]
+        public void AScreenSlowedForTheGameStillOffersItsFasterFrameRates()
+        {
+            var phone = new Platform(new FakeOs { DisplayHz = 60.0, TopHz = 120.0 }, null);
+            Assert.That(phone.ScreenRefreshRate, Is.EqualTo(120f));
+            Assert.That(GameState.FpsOptionsFor(phone.ScreenRefreshRate), Is.EqualTo(new[] { 30L, 60L, 90L, 120L }));
+            Assert.That(phone.ScreenRateNow, Is.EqualTo(60f), "what the governor and the log go by");
+            Assert.That(new Platform(new FakeOs { DisplayHz = 60.0, TopHz = null }, null).ScreenRefreshRate, Is.EqualTo(60f),
+                "a phone that does not tell its screen's other rates: the one it runs at");
+            Assert.That(new Platform(new FakeOs { DisplayHz = null, TopHz = 90.0 }, null).ScreenRefreshRate, Is.EqualTo(90f));
+            Assert.That(new Platform(new FakeOs { DisplayHz = 60.0, TopHz = 120.0, TopThrows = true }, null).ScreenRefreshRate, Is.EqualTo(60f));
+        }
+
         [Test]
         public void SafeAreaInsetsLeftTopRightBottom()
         {
@@ -565,6 +582,8 @@ namespace WolfArena.App.Tests
             public readonly List<SigningAnswer> Signed = new List<SigningAnswer>();
             public readonly HashSet<string> Granted = new HashSet<string> { Platform.VIBRATE_PERMISSION };
             public double? DisplayHz = 60.0;
+            public double? TopHz;                // the fastest of the screen's rates (null: it does not tell them)
+            public bool TopThrows;
             public string MachineIdText = "";
             public string UniqueIdentifier = "unity-id";
             public string DeviceModelText = "Unity Model";
@@ -639,6 +658,14 @@ namespace WolfArena.App.Tests
             }
 
             public double? DisplayRefreshRate() { Java(); return DisplayHz; }
+
+            public double? DisplayTopRate()
+            {
+                Java();
+                if (TopThrows)
+                    throw new InvalidOperationException("java.lang.NoSuchMethodError");
+                return TopHz;
+            }
 
             public string MachineId() => MachineIdText;
             public string DeviceUniqueIdentifier => UniqueIdentifier;

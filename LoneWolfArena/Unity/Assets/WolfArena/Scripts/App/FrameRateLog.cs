@@ -1,7 +1,7 @@
 // Not in Godot (Tools/ported_from/unity_only.txt): the log's frame-rate line, for a phone that shows fewer frames than the
 // game asks for (the phone test of 21 Dec: 30 a second on a 60 Hz phone). The FPS line cannot say which of these it is:
 //   - the game asks for less (Application.targetFrameRate; QualitySettings.vSyncCount, which Android ignores);
-//   - the phone's screen runs slower (Android's own rate, IPlatform.ScreenRefreshRate);
+//   - the phone's screen runs slower (Android's own rate, PerfGovernor.PhoneRate);
 //   - Android's frame pacing (Swappy, the player setting Optimized Frame Pacing) shows each frame for two refreshes of the
 //     screen: Unity's own reading (Screen.currentResolution.refreshRateRatio) then goes to the paced rate, half the screen's.
 // So one line has them all: at the first frame, and SettleS after the start, after the player changes the FPS and after
@@ -11,7 +11,6 @@
 using System;
 using System.Globalization;
 using UnityEngine;
-using WolfArena.Core;
 using WolfArena.Game.World;
 
 namespace WolfArena.App
@@ -96,8 +95,7 @@ namespace WolfArena.App
             string when = Step(delta, Application.targetFrameRate, unityHz);
             if (when == null)
                 return;
-            double androidHz = Services.TryGet(out IPlatform platform) ? platform.ScreenRefreshRate : 0.0;
-            Debug.Log(Line(when, Application.targetFrameRate, QualitySettings.vSyncCount, androidHz, unityHz, FramePacing));
+            Debug.Log(Line(when, Application.targetFrameRate, QualitySettings.vSyncCount, PerfGovernor.PhoneRate(), unityHz, FramePacing));
         }
 
         /// <summary>

@@ -548,7 +548,7 @@ NEW IN UNITY, no Godot source (the review of the 21 Dec LAN fixes): what the 200
   WhatCameAfterARefusalIsNotReadAsTheNextConnections).
 NEW IN UNITY, no Godot source (B-01, the phone test of 21 Dec: 30 FPS on a 60 Hz phone): the log's frame-rate line
   Scripts/App/FrameRateLog.cs: one line with Application.targetFrameRate, QualitySettings.vSyncCount, the screen's rate
-  as Android says it (IPlatform.ScreenRefreshRate) and as Unity does (Screen.currentResolution.refreshRateRatio, which
+  as Android says it (PerfGovernor.PhoneRate) and as Unity does (Screen.currentResolution.refreshRateRatio, which
   Android's frame pacing can change) and whether frame pacing is on, at the first frame and 2 s after the start, a new FPS
   setting or a new rate. App's DebugOverlay ticks it, so a test build has it and a release build has not. ProjectSetup.Check
   holds frame pacing on for every build but one, the test APK without it for an A/B run on a phone: `uwrun apk ...
@@ -558,3 +558,11 @@ NEW IN UNITY, no Godot source (B-01, the phone test of 21 Dec: 30 FPS on a 60 Hz
   frame takes a whole number of the screen's refreshes (16.7 or 33.3 ms at 60 Hz), so the one step down that PerfGovernor
   tries seldom makes the frames shorter (worked out from its rule, not yet seen on a phone). Tests:
   Tests/App/FrameRateLogTests.cs, Tests/Editor/ProjectSetupTests.cs, FramePacingOffTests.cs, Tools/test_uwrun.sh.
+DIFFERENT FROM GODOT (settings_panel.gd's frame rates, game.gd fps_options_for): the rate they are offered by
+  Godot's DisplayServer.screen_get_refresh_rate() is the rate the phone's screen runs at now, and the Godot game asks the
+  screen for nothing, so there it is the screen's own. Here Android's frame pacing asks for a screen that fits the game's
+  frame rate (ANativeWindow_setFrameRate; before Android 12 a display mode of the window): at 60 FPS a 90, 120 or 144 Hz
+  phone that follows goes to 60 Hz, and SETTINGS, DISPLAY then offered 30 and 60 alone. So IPlatform.ScreenRefreshRate is
+  the fastest rate the display has at its resolution (Display.getSupportedRefreshRates), and the rate of now (Godot's
+  value) is IScreenRateNow.ScreenRateNow, which PerfGovernor (its target) and FrameRateLog go by (PerfGovernor.PhoneRate).
+  Test: Tests/App/PlatformTests.cs (AScreenSlowedForTheGameStillOffersItsFasterFrameRates), FrameRateLogTests.cs.

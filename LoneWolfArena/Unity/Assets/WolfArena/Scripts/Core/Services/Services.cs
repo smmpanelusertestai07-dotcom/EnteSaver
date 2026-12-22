@@ -101,7 +101,7 @@ namespace WolfArena.Core
         string ClipboardGet();
         void ClipboardSet(string text);
         void OpenUrl(string url);             // OS.shell_open (UPI links, the update page)
-        float ScreenRefreshRate { get; }      // DisplayServer.screen_get_refresh_rate()
+        float ScreenRefreshRate { get; }      // DisplayServer.screen_get_refresh_rate(): the fastest the screen can run at
         float[] SafeAreaInsets { get; }       // left, top, right, bottom in screen pixels (display cutout)
         bool MicGranted { get; }
         void RequestMic(Action<bool> done);   // RECORD_AUDIO
@@ -112,6 +112,14 @@ namespace WolfArena.Core
         /// device_restore.gd per_app_ids(): Android gives each signing key its own ANDROID_ID (8.0 and up: the
         /// PackageManager has canRequestPackageInstalls). False off Android.
         bool PerAppIds();
+    }
+
+    /// The rate the phone's screen runs at now, which can be less than its fastest (IPlatform.ScreenRefreshRate): the game's
+    /// own frame rate sets it, as Android's frame pacing asks for a screen that fits it (60 FPS: 60 Hz on a 120 Hz phone).
+    /// Not in the Godot game, which asks the screen for nothing, so not in IPlatform; App's Platform has it.
+    public interface IScreenRateNow
+    {
+        float ScreenRateNow { get; }
     }
 
     /// The phone's share sheet: Android's chooser of the apps that take a text (WhatsApp and the rest). Not in the

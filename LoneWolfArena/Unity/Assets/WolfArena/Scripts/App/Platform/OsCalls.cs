@@ -335,19 +335,30 @@ namespace WolfArena.App
         }
 
         /// GodotIO.getScreenRefreshRate: the activity's default display, else (Android 11+) the context's display.
-        public double? DisplayRefreshRate()
+        public double? DisplayRefreshRate() => OfTheDisplay(display => display.Call<float>("getRefreshRate"));
+
+        public double? DisplayTopRate() => OfTheDisplay(display =>
+        {
+            double? top = null;
+            foreach (float hz in display.Call<float[]>("getSupportedRefreshRates") ?? Array.Empty<float>())
+                if (top == null || hz > top)
+                    top = hz;
+            return top;
+        });
+
+        double? OfTheDisplay(Func<AndroidJavaObject, double?> ask)
         {
             AndroidJavaObject activity = AndroidApplication.currentActivity;    // Unity's own: never disposed here
             if (activity != null)
             {
                 using (AndroidJavaObject windows = activity.Call<AndroidJavaObject>("getWindowManager"))
                 using (AndroidJavaObject display = windows?.Call<AndroidJavaObject>("getDefaultDisplay"))
-                    return display == null ? (double?)null : display.Call<float>("getRefreshRate");
+                    return display == null ? null : ask(display);
             }
             if (SdkInt() >= 30)
             {
                 using (AndroidJavaObject display = AndroidApplication.currentContext?.Call<AndroidJavaObject>("getDisplay"))
-                    return display == null ? (double?)null : display.Call<float>("getRefreshRate");
+                    return display == null ? null : ask(display);
             }
             return null;
         }
@@ -393,6 +404,7 @@ namespace WolfArena.App
         public void VibrateOneShot(long ms, int amplitude) => throw NoAndroid();
         public void VibrateLegacy(long ms) => throw NoAndroid();
         public double? DisplayRefreshRate() => throw NoAndroid();
+        public double? DisplayTopRate() => throw NoAndroid();
 #endif
     }
 }

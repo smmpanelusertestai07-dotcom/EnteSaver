@@ -7,7 +7,7 @@
 //    the process and physics times; ProjectSetup turns its player setting on); where it tells nothing (the setting off,
 //    a driver without GPU timers) the busy time is 0, as Godot's where the driver does not tell, and AUTO then never
 //    steps a level up;
-//  - the screen's refresh rate is the phone's own (IPlatform.ScreenRefreshRate: what Godot's screen_get_refresh_rate
+//  - the screen's refresh rate is the phone's own, the one it runs at now (PhoneRate: what Godot's screen_get_refresh_rate
 //    gives), asked every REFRESH_EVERY s, not every frame (a call into Java); Unity's own reading only where there is no
 //    phone to ask: with Android's frame pacing on, that one can be half the screen's (ScreenRate);
 //  - each pick of AUTO is one line in the log (PickLine): on a phone nothing else says which level is on, and why;
@@ -211,10 +211,18 @@ namespace WolfArena.Game.World
             if (refreshT > 0.0)
                 return refreshHz;
             refreshT = REFRESH_EVERY;
-            phoneHz = Services.TryGet<IPlatform>(out IPlatform platform) ? platform.ScreenRefreshRate : 0.0;
+            phoneHz = PhoneRate();
             unityHz = Screen.currentResolution.refreshRateRatio.value;
             refreshHz = ScreenRate(phoneHz, unityHz);
             return refreshHz;
+        }
+
+        /// The phone's own reading of the rate its screen runs at now (0: no phone to ask).
+        public static double PhoneRate()
+        {
+            if (!Services.TryGet<IPlatform>(out IPlatform platform))
+                return 0.0;
+            return platform is IScreenRateNow screen ? screen.ScreenRateNow : platform.ScreenRefreshRate;
         }
 
         /// The screen's refresh rate out of the phone's own reading (1 or less, or NaN: it does not tell) and Unity's. The
