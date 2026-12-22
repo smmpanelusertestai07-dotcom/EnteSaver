@@ -363,11 +363,12 @@ SCENES (no Editor-made assets in lanes: PLAN 2.3)
         am start -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
             --ez wa_overlay false com.lonewolf.arena.unity
     (the integrator's cloud phones: vsphone.py sh '<that line>'); the FPS line still goes to logcat every
-    5 s ("WolfArena: 60 FPS  16.7 ms (worst 18.2 ms)"), each server answer in full, and what the game asks
-    of the frame rate beside what the screen answers (App/FrameRateLog.cs: at the first frame, and 2 s
-    after the start, a new FPS setting or a new rate: "WolfArena: frame rate at the first frame:
-    targetFrameRate 60, vSyncCount 0, screen 60.00 Hz (Android), 60.00 Hz (Unity), frame pacing on"). The
-    bootstrap's own screen is the Godot game's boot splash (project.godot application/boot_splash:
+    5 s, of every frame in them and with the slowest ("WolfArena: 60 FPS  16.7 ms (worst 18.2 ms)"), each
+    server answer in full, and what the game asks of the frame rate beside what the screen answers
+    (App/FrameRateLog.cs: at the first frame, and 2 s after the start, a new FPS setting or a new rate:
+    "WolfArena: frame rate at the first frame: targetFrameRate 60, vSyncCount 0, screen 60.00 Hz
+    (Android), 60.00 Hz (Unity), frame pacing on"). The bootstrap's
+    own screen is the Godot game's boot splash (project.godot application/boot_splash:
     Resources/Boot/boot_splash.png at its own pixel size, centred on bg_color; no text: the version goes
     to the log). After its first two frames it HANDS OVER: to the Loading scene (loading.gd, which goes
     on through ISceneFlow) once a scene flow is registered and Loading has its entry, else straight to

@@ -20,8 +20,8 @@ namespace WolfArena.App
     /// it once (Ensure), before the first scene of the game: it lives as long as the app (DontDestroyOnLoad)
     /// and draws above every canvas and UI Toolkit overlay panel (Unity sorts the two kinds together by sorting
     /// order, and this one has the highest a canvas can have). It never takes a touch (its canvas has no
-    /// raycaster). The log (logcat) gets the FPS line every 5 s, each server answer in full and what the game asks of
-    /// the frame rate and the screen answers (FrameRateLog).
+    /// raycaster). The log (logcat) gets the FPS line every 5 s, of every frame in them and with the slowest (Measure),
+    /// each server answer in full and what the game asks of the frame rate and the screen answers (FrameRateLog).
     /// THE PLATE COVERS A CORNER where the Godot screens have controls (the lobby's FRIENDS, gear and ping, the
     /// HUD's weapon panel, the login and loading logo): a launch with the boolean extra wa_overlay false
     /// (LaunchExtra) does not draw it, for side-by-side screenshots against the Godot game; the log goes on.
@@ -61,7 +61,7 @@ namespace WolfArena.App
         /// <summary>... and this long after a call that did not get one (server_api.gd's CFG_RETRY_S).</summary>
         public const float StatusRetryS = 60f;
 
-        /// <summary>The FPS line also goes to the log (logcat) this often.</summary>
+        /// <summary>The log (logcat) gets an FPS line this often, of every frame since the last one.</summary>
         public const float LogEveryS = 5f;
 
         const string ObjectName = "WolfArena.DebugOverlay";
@@ -72,13 +72,13 @@ namespace WolfArena.App
         const float Inset = 12f;           // from the top and right edges of the safe area
         static readonly Color PlateColor = new Color(Palette.Panel.r, Palette.Panel.g, Palette.Panel.b, 0.6f);
 
-        readonly FrameMeter meter = new FrameMeter(0.5);
+        readonly FrameMeter meter = new FrameMeter(0.5);            // the plate's: half a second
+        readonly FrameMeter logMeter = new FrameMeter(LogEveryS);   // the log line's
         readonly FrameRateLog rate = new FrameRateLog();
         RectTransform safeArea;
         Rect appliedSafeArea;
         int appliedWidth;
         int appliedHeight;
-        float logTimer;
         float nextProbeIn;
         bool probing;
         bool focused = true;   // as server_api.gd's _focused: the app starts with the focus
@@ -148,6 +148,21 @@ namespace WolfArena.App
         {
             return fps.ToString("0", CultureInfo.InvariantCulture) + " FPS  "
                 + frameMs.ToString("0.0", CultureInfo.InvariantCulture) + " ms";
+        }
+
+        /// <summary>
+        /// One frame of `delta` s: the plate's numbers once half a second is full; returns the log's line once
+        /// LogEveryS are ("WolfArena: 60 FPS  16.7 ms (worst 18.2 ms)": every frame of them counts, the worst is the
+        /// slowest), else null.
+        /// </summary>
+        public string Measure(double delta)
+        {
+            if (meter.Add(delta))
+                FpsLabel.text = FpsText(meter.Fps, meter.FrameMs);
+            if (!logMeter.Add(delta))
+                return null;
+            return "WolfArena: " + FpsText(logMeter.Fps, logMeter.FrameMs) + " (worst "
+                + logMeter.WorstMs.ToString("0.0", CultureInfo.InvariantCulture) + " ms)";
         }
 
         /// <summary>
@@ -279,15 +294,9 @@ namespace WolfArena.App
         {
             float dt = Time.unscaledDeltaTime;
             rate.Tick(dt);
-            if (meter.Add(dt))
-                FpsLabel.text = FpsText(meter.Fps, meter.FrameMs);
-            logTimer += dt;
-            if (logTimer >= LogEveryS && meter.Fps > 0)
-            {
-                logTimer = 0f;
-                Debug.Log("WolfArena: " + FpsText(meter.Fps, meter.FrameMs) + " (worst "
-                    + meter.WorstMs.ToString("0.0", CultureInfo.InvariantCulture) + " ms)");
-            }
+            string line = Measure(dt);
+            if (line != null)
+                Debug.Log(line);
             if (CheckServer && !probing && CountsDown(focused, inMatch))
             {
                 nextProbeIn -= dt;

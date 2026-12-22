@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Threading;
 using NUnit.Framework;
 using UnityEngine;
@@ -136,6 +137,37 @@ namespace WolfArena.App.Tests
             StringAssert.IsMatch(@"^\d+ FPS  \d+\.\d ms$", overlay.FpsLabel.text);
             overlay.PlateShown = true;
             Assert.That(overlay.Canvas.enabled, Is.True);
+        }
+
+        /// <summary>The log's FPS line is of every frame in its five seconds (it was the last half second's, one frame in
+        /// ten): a hitch in the first second is in it, as the worst, and the next line starts afresh.</summary>
+        [Test]
+        public void TheLogsLineCountsEveryFrameOfItsFiveSeconds()
+        {
+            var overlay = DebugOverlay.Ensure(TestApp);      // (no frame of the app's own comes in between: one synchronous test)
+            string Next(int hitchAt, double hitch, out int frames)
+            {
+                string line = null;
+                for (frames = 0; line == null && frames < 1000; frames++)
+                    line = overlay.Measure(frames == hitchAt ? hitch : 1.0 / 60.0);
+                return line;
+            }
+
+            Assert.That(Next(30, 0.25, out int n), Is.EqualTo("WolfArena: 57 FPS  17.5 ms (worst 250.0 ms)"));
+            Assert.That(n, Is.InRange(286, 287), "4.75 s of 60 FPS and one frame of 0.25 s");
+            Assert.That(overlay.FpsLabel.text, Is.EqualTo("60 FPS  16.7 ms"), "the plate: the last half second");
+            Assert.That(Next(-1, 0.0, out n), Is.EqualTo("WolfArena: 60 FPS  16.7 ms (worst 16.7 ms)"));
+            Assert.That(n, Is.InRange(300, 301), "the next five seconds");
+        }
+
+        [UnityTest]
+        public IEnumerator TheLogGetsTheLineOnceFiveSecondsAreFull()
+        {
+            var overlay = DebugOverlay.Ensure(TestApp);
+            Assert.That(overlay.Measure(DebugOverlay.LogEveryS - 0.0001), Is.Null, "one long frame, a moment short of the five seconds");
+            LogAssert.Expect(LogType.Log, new Regex("^WolfArena: \\d+ FPS  \\d+\\.\\d ms \\(worst (4999|5000)\\.\\d ms\\)$"));
+            yield return null;
+            yield return null;
         }
 
         [Test]
