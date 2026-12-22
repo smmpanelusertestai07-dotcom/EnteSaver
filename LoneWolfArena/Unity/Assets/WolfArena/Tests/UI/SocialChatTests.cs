@@ -136,6 +136,43 @@ namespace WolfArena.UI.Tests
             Assert.That(ready.layout.width, Is.EqualTo(60f).Within(2f), "a short one is as wide as its words");
         }
 
+        /// <summary>The widest name there can be is cut with "..." in its row (ui.gd ellipsis: such a label's minimum width is
+        /// 0), so what stands right of it keeps its place: REPORT, LEAD, a notice's caption and an ask's buttons.</summary>
+        [Test]
+        public void AVeryWideNameLeavesTheRestOfItsRowInPlace()
+        {
+            string wide = new string('W', GameState.NAME_MAX);
+            using var window = new GodotWindow(kit.Fonts);
+            window.Show(root);
+            try
+            {
+                ReportHooks.ResetForTests();
+                ReportHooks.Link = new FakeReportLink { MyId = Me };
+                kit.Link.Status = "offline";                                    // (YOU ARE OFFLINE: the longest status)
+                social.Chat.Open(ann, wide, "");
+                window.LayOut();
+                float end = InChat<UiButton>("ChatSend").worldBound.xMax;       // (the column's right edge)
+                Assert.That(InChat<UiButton>("ChatReport").worldBound.xMax, Is.EqualTo(end).Within(1f), "REPORT");
+                kit.Link.Status = "online";
+                kit.Link.SetGroup("g7", (Me, wide), (ann, wide));
+                social.Chat.OpenGroup();
+                window.LayOut();
+                var member = InChat<VisualElement>("ChatMember_0");
+                Assert.That(member[member.childCount - 1], Is.InstanceOf<Label>().With.Property("text").EqualTo("LEAD"));
+                Assert.That(member[member.childCount - 1].worldBound.xMax, Is.LessThanOrEqualTo(member.worldBound.xMax + 0.5f), "LEAD");
+                dialogs.CloseModal();
+                UiButton toast = social.Toast(wide + " COULD NOT BE REACHED", "INVITE AGAIN WHEN THEY ARE ONLINE", null);
+                window.LayOut();
+                Assert.That(toast.Q<Label>("ToastCaption").worldBound.xMax, Is.EqualTo(toast.worldBound.xMax - 18f).Within(1f), "the caption");
+                Assert.That(toast.Q<Label>("ToastText").layout.width, Is.EqualTo(358f).Within(4f), "Godot's room for the text");
+                UiPanel ask = social.Group.AskToast(wide + wide + " WANTS TO JOIN", 30.0, () => { }, () => { });
+                window.LayOut();
+                Assert.That(ask.Q<UiButton>("AskDecline").worldBound.xMax, Is.EqualTo(ask.worldBound.xMax - 14f).Within(1f), "DECLINE");
+                Assert.That(ask.Q<Label>("AskText").layout.width, Is.EqualTo(372f).Within(1f), "Godot's room for the ask");
+            }
+            finally { ReportHooks.ResetForTests(); }
+        }
+
         [Test]
         public void Field_KeepsToTheLimit()
         {

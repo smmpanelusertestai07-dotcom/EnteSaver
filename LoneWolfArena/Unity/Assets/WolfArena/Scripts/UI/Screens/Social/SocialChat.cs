@@ -238,6 +238,7 @@ namespace WolfArena.UI
                 22, UiKit.TEXT, "heavy"));
             nameL.name = "ChatWith";
             UiLayout.SetSizeFlagsHorizontal(nameL, UiLayout.SIZE_EXPAND_FILL);
+            nameL.style.flexBasis = 0f;         // (an ellipsis label's minimum width is 0 in Godot: a wide name is cut, REPORT stays)
             head.AddChild(nameL);
             status = UiKit.Label("", 16, UiKit.TEXT_DIM, "bold");
             status.name = "ChatStatus";
@@ -530,6 +531,7 @@ namespace WolfArena.UI
                 row.AddChild(gap);
                 var nm = UiKit.Ellipsis(UiKit.Label(GV.Str(m.Get("name", "PLAYER")), 16, GV.Truthy(m.Get("me", false)) ? UiKit.ACCENT : UiKit.TEXT, "bold"));
                 UiLayout.SetSizeFlagsHorizontal(nm, UiLayout.SIZE_EXPAND_FILL);
+                nm.style.flexBasis = 0f;        // (a wide name is cut, as ChatWith)
                 nm.style.unityTextAlign = TextAnchor.MiddleLeft;
                 row.AddChild(nm);
                 if (GV.Truthy(m.Get("leader", false)))
