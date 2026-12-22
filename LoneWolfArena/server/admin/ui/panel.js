@@ -3775,6 +3775,7 @@
     ['order_credit', 'Order CREDITED'],
     ['order_settled', 'Order SETTLED WITH ADD'],
     ['order_upi_refunded', 'Order REFUNDED BY UPI'],
+    ['order_same_utr', 'ONE BANK REFERENCE ON TWO ORDERS'],
     ['withdrawal_claimed', 'I AM PAYING THIS NOW'],
     ['withdrawal_paid', 'Withdrawal PAID'],
     ['withdrawal_bounced', 'Withdrawal BOUNCED'],
@@ -3810,6 +3811,7 @@
     order_credit: ['coin', 'money'],
     order_settled: ['check', 'money'],
     order_upi_refunded: ['refund', 'good'],
+    order_same_utr: ['alert', 'bad'],
     withdrawal_claimed: ['withdraw', 'info'],
     withdrawal_paid: ['check', 'good'],
     withdrawal_bounced: ['refund', 'bad'],
@@ -3881,6 +3883,8 @@
     inr: 'Paid',
     coins: 'COINS',
     utr: 'UTR',
+    other: 'Other order',
+    other_player: 'Other player',
     adds: 'ADDs of this amount since the order',
     paid_at: 'Payment came',
     until: 'Goes back by itself',
@@ -3936,6 +3940,8 @@
       let text;
       if (k === 'player' && player) text = who(v, d.to && d.to !== v ? undefined : d.name);
       else if (k === 'to') text = who(v, d.name);
+      else if (k === 'other') text = h('a.mono.ref', { href: hrefOf('tx', { tab: 'orders', q: v }), text: v });
+      else if (k === 'other_player') text = who(v);
       else if (k === 'inr') text = rupees(v);
       else if (k === 'paid_at') text = when(v);
       else if (k === 'until') text = v.before === v.after ? when(v.after) : [v.before, v.after].map((x) => (x ? when(x) : 'never')).join(' → ');

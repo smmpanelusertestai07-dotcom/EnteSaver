@@ -168,11 +168,18 @@ from server/backup; N is the run: HOME's LAST BACKUP, or SELECT run, day, state 
         him again; BLOCK and the settings changed since then too.
      A player who came after the copy is not there until his game has started once more on the new
      database (after step 7, still in MAINTENANCE): his lines of c and d wait until then.
-  7. Only then, and only on the owner's word: every other Worker that has the money database gets the
-     new one's id in the DB block of its wrangler.toml and is deployed again, as many of them as are
-     live: wa-api, wa-pay, wa-match, wa-relay, wa-dl and wa-backup (one that is forgotten goes on
-     with the old one). A look at WITHDRAWALS and COIN ORDERS some minutes later, then MAINTENANCE
-     off.
+  7. Only then, and only on the owner's word:
+     a. The paid rooms that were under way at the copy's time (ROOMS, RUNNING). In the copy the last
+        sign of life of every phone is as old as the copy, so wa-api would decide such a room by the
+        reports it had at that moment. With this its first cron run gives every fee of the room back
+        (a room all of whose players had reported is decided as they said):
+          npx wrangler d1 execute wolf-arena-restore-<date> --remote --command "UPDATE entries SET beat = (unixepoch() + 600) * 1000 WHERE st = 'in' AND vote IS NULL AND tid IN (SELECT tid FROM challenges WHERE state = 'started')"
+        It holds for 10 minutes and the cron comes within 5 of wa-api's deploy: so right before b, and
+        once more when b took longer. (For a few rooms, FORCE REFUND on each in the panel does it too.)
+     b. Every other Worker that has the money database gets the new one's id in the DB block of its
+        wrangler.toml and is deployed again, as many of them as are live: wa-api, wa-pay, wa-match,
+        wa-relay, wa-dl and wa-backup (one that is forgotten goes on with the old one).
+     c. A look at ROOMS, WITHDRAWALS and COIN ORDERS some minutes later, then MAINTENANCE off.
      wa-backup notices the other database by itself: its marks' rows are not there any more, so its
      next run copies the APPEND tables whole once.
   Not in a copy (SKIP): match_results, ip_days, net_stats, the phones' reinstall copies (they come

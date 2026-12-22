@@ -33,6 +33,9 @@ test('every action the server writes into the audit log has its words, its pictu
     ...[...src.matchAll(/'(coins_(?:add|minus)|withdrawal_(?:paid|rejected))'/g)].map((m) => m[1]),
   ]);
   assert.ok(written.size > 25, `the actions were read (${written.size})`);
+  // (and what wa-api writes into it by itself, with the user SERVER)
+  const api = readdirSync(new URL('../../src/', import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => at(`../../src/${f}`)).join('\n');
+  for (const m of api.matchAll(/INTO admin_log [^;]*?'SERVER', '([a-z_]+)'/g)) written.add(m[1]);
   const missing = (name) => [...written].filter((a) => !keysOf(name).includes(a)).sort();
   assert.deepEqual(missing('ACTIONS'), [], 'without words, and not in the filter');
   assert.deepEqual(missing('ACTION_LOOK'), [], 'without a picture');
@@ -141,6 +144,36 @@ test('the rows about orders and payouts say in plain words what was done', async
   } finally {
     gw.restore();
   }
+});
+
+test("the server's own row, one bank reference on two orders: which orders, which players, how much", async () => {
+  clock.set(T0);
+  const env = adminEnv({ TEST_MODE: 'false' }, { signup_bonus: 0 });
+  const [asha, bina] = [await player(env, 'Asha'), await player(env, 'Bina')];
+  // (as wa-api writes it when it credits the second order)
+  q(env, `INSERT INTO admin_log (at, user, action, target, detail, op) VALUES (?1, 'SERVER', 'order_same_utr', 'WA00000000000000000002', ?2, 'utr:WA00000000000000000002')`,
+    Date.now(), JSON.stringify({ utr: '412345678901', other: 'WA00000000000000000001', player: asha.id, other_player: bina.id, inr: '10.00' }));
+  const b = await loggedIn(env);
+  const page = await openPage(env, b, '#/log?action=order_same_utr');
+  assert.equal(page.doc.querySelector('select').value, 'order_same_utr', 'the filter knows it');
+  const [row, ...more] = page.doc.querySelectorAll('.logrow');
+  assert.ok(row && more.length === 0);
+  assert.match(page.text(row.querySelector('.log-title')), /^ONE BANK REFERENCE ON TWO ORDERS WA00000000000000000002$/);
+  assert.match(page.text(row), /by SERVER/);
+  assert.deepEqual([...row.querySelectorAll('li')].map((x) => page.text(x)), [
+    'UTR 412345678901',
+    'Other order WA00000000000000000001',
+    `Player player ${asha.id.slice(0, 8)}`,
+    `Other player player ${bina.id.slice(0, 8)}`,
+    'Paid ₹10',
+  ]);
+  // each of the four can be opened from the row
+  assert.deepEqual([...row.querySelectorAll('a')].map((a) => a.getAttribute('href')), [
+    '#/tx?tab=orders&q=WA00000000000000000002',
+    '#/tx?tab=orders&q=WA00000000000000000001',
+    `#/user/${asha.id}`,
+    `#/user/${bina.id}`,
+  ]);
 });
 
 test('HOME says what BONUS TO ALL gives: COINS', async () => {
