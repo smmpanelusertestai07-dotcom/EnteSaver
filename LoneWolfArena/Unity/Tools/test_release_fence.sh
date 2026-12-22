@@ -90,6 +90,11 @@ mkdir -p "$T/proj" "$T/out"
 for part in Assets Packages ProjectSettings; do
   cp -a "$project/$part" "$T/proj/" || { say "cannot copy $part"; exit 3; }
 done
+# (a release is built from a commit and nothing beside it: build_apk.sh's check_java_log, uwrun's THE COMMIT. So the copy is a
+# repository of its own with one commit, whose git ignores every file here: none counts as a change of it)
+git init -q "$T/proj" && mkdir -p "$T/proj/.git/info" && echo '*' > "$T/proj/.git/info/exclude" \
+  && git -C "$T/proj" -c user.name=stand-in -c user.email=stand-in -c commit.gpgsign=false -c core.hooksPath=/dev/null \
+    commit -q --allow-empty -m "stand-in" || { say "git could not give the copy a commit"; exit 3; }
 declaring="$T/proj/Assets/WolfArena/Scripts/App/BuildKeys.cs"
 if [ ! -f "$declaring" ]; then
   say "(no Scripts/App/BuildKeys.cs yet: the copy gets a stand-in of the data lane's declaring half)"
