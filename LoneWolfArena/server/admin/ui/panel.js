@@ -1495,7 +1495,7 @@
             'section.card',
             null,
             h('div.card-head', null, icon('gift'), h('h2.card-title', { text: 'BONUS TO ALL' })),
-            h('div.card-body', null, h('p.help', { text: 'Give COINS or DIAMONDS to every player at once.' }), h('div.btns', null, give)),
+            h('div.card-body', null, h('p.help', { text: 'Give COINS to every player at once.' }), h('div.btns', null, give)),
           ),
         ),
       ),
@@ -3739,7 +3739,12 @@
     ['bonus_all', 'BONUS TO ALL'],
     ['coins_add', 'ADD coins'],
     ['coins_minus', 'MINUS coins'],
+    ['order_credit', 'Order CREDITED'],
+    ['order_settled', 'Order SETTLED WITH ADD'],
+    ['order_upi_refunded', 'Order REFUNDED BY UPI'],
+    ['withdrawal_claimed', 'I AM PAYING THIS NOW'],
     ['withdrawal_paid', 'Withdrawal PAID'],
+    ['withdrawal_bounced', 'Withdrawal BOUNCED'],
     ['withdrawal_rejected', 'Withdrawal REJECTED'],
     ['block', 'BLOCK'],
     ['unblock', 'UNBLOCK'],
@@ -3769,7 +3774,12 @@
     bonus_all: ['gift', 'money'],
     coins_add: ['plus', 'money'],
     coins_minus: ['minus', 'money'],
+    order_credit: ['coin', 'money'],
+    order_settled: ['check', 'money'],
+    order_upi_refunded: ['refund', 'good'],
+    withdrawal_claimed: ['withdraw', 'info'],
     withdrawal_paid: ['check', 'good'],
+    withdrawal_bounced: ['refund', 'bad'],
     withdrawal_rejected: ['x', 'bad'],
     block: ['block', 'bad'],
     unblock: ['unlock', 'good'],
@@ -3802,7 +3812,7 @@
     winning: 'DIAMONDS',
     state: 'State',
     upi: 'UPI',
-    player: 'Player id',
+    player: 'Player',
     back_to: 'DIAMONDS back to',
     accounts: 'Players',
     total: 'Total',
@@ -3834,7 +3844,22 @@
     gift: 'Gift',
     taken_from: 'Taken from',
     given_to: 'Given to',
+    to: 'COINS went to',
+    inr: 'Paid',
+    coins: 'COINS',
+    utr: 'UTR',
+    adds: 'ADDs of this amount since the order',
+    paid_at: 'Payment came',
+    until: 'Goes back by itself',
+    paid: 'Was paid',
   };
+  const WD_WORD = { requested: 'WAITING', paid: 'PAID', rejected: 'REJECTED' };
+  // the state of an order or a withdrawal in the words of its own page
+  function stateWord(l, st, isAfter) {
+    if (l.action === 'withdrawal_bounced' && isAfter) return 'BOUNCED';
+    if (l.action.startsWith('withdrawal_')) return WD_WORD[st] || st;
+    return l.action.startsWith('order_') && ORDER_LOOK[st] ? ORDER_LOOK[st][0] : plain(st);
+  }
 
   function plain(v) {
     if (v === null || v === undefined) return '-';
@@ -3868,10 +3893,22 @@
       return h('ul.facts', null, h('li', null, 'Player ', h('b', { text: d.name || '-' })), h('li', null, 'Switches ', h('b', { text: `${giftSwitchText(d.before)} → ${giftSwitchText(d.after)}` })));
     }
     const rows = [];
+    const player = typeof d.player === 'string' && ID_RE.test(d.player) ? d.player : '';
     for (const [k, v] of Object.entries(d)) {
       if (v === null || v === undefined || v === '') continue;
+      // (one line for who it is about, with the name on it; where an order's COINS went only when
+      // that is another account: the one RESTORE COINS moved the player to)
+      if ((k === 'name' && player) || (k === 'to' && v === player) || (k === 'adds' && v === 0)) continue;
+      if (k === 'until' && !v.before && !v.after) continue;
       let text;
-      if (k === 'wallet') text = v === 'winning' ? 'DIAMONDS (WINNING)' : 'COINS (DEPOSIT)';
+      if (k === 'player' && player) text = who(v, d.to && d.to !== v ? undefined : d.name);
+      else if (k === 'to') text = who(v, d.name);
+      else if (k === 'inr') text = rupees(v);
+      else if (k === 'paid_at') text = when(v);
+      else if (k === 'until') text = v.before === v.after ? when(v.after) : [v.before, v.after].map((x) => (x ? when(x) : 'never')).join(' → ');
+      else if (k === 'paid' && v.at) text = `by ${v.by || '-'}, ${when(v.at)}${v.note ? `: ${v.note}` : ''}`;
+      else if (k === 'state' && typeof v === 'object' && 'before' in v && 'after' in v) text = `${stateWord(l, v.before)} → ${stateWord(l, v.after, true)}`;
+      else if (k === 'wallet') text = v === 'winning' ? 'DIAMONDS (WINNING)' : 'COINS (DEPOSIT)';
       else if (k === 'once') text = v ? 'yes' : 'no';
       else if (k === 'created' || k === 'given') text = when(v);
       // (a ban: its end in unix s, 0 for good; its length in days; its reason; whose it was)
@@ -3880,7 +3917,7 @@
       else if (k === 'ban_reason' && typeof v === 'string') text = reasonText(v);
       else if (k === 'kind' && l.action === 'bans_lift') text = v === 'auto' ? 'automatic' : 'given here';
       else if (v && typeof v === 'object' && !Array.isArray(v) && 'before' in v && 'after' in v) text = `${plain(v.before)} → ${plain(v.after)}`;
-      else if ((k === 'back_to' || k === 'player') && typeof v === 'string' && ID_RE.test(v)) text = who(v);
+      else if (k === 'back_to' && typeof v === 'string' && ID_RE.test(v)) text = v === player ? who(v, d.name) : who(v);
       else text = plain(v);
       rows.push(h('li', { cls: text instanceof Element && text.matches('a') ? 'fact-a' : '' }, `${DETAIL_KEYS[k] || k} `, h('b', null, text)));
     }
@@ -3891,7 +3928,9 @@
     if (!l.target) return null;
     if (ID_RE.test(l.target)) return who(l.target, l.name === undefined ? null : l.name);
     if (l.action === 'setting' || l.action === 'setting_reset') return h('a.ref', { href: hrefOf('settings', { key: Object.hasOwn(SET, l.target) ? l.target : '' }), text: (SET[l.target] || { title: l.target }).title });
-    if (l.action === 'room_refund') return h('a.mono.ref', { href: hrefOf('tx', { ref: l.target }), text: l.target });
+    // (a room, a withdrawal: its coin moves; an order: its row in COIN ORDERS)
+    if (l.action === 'room_refund' || l.action.startsWith('withdrawal_')) return h('a.mono.ref', { href: hrefOf('tx', { ref: l.target }), text: l.target });
+    if (l.action.startsWith('order_')) return h('a.mono.ref', { href: hrefOf('tx', { tab: 'orders', q: l.target }), text: l.target });
     if (l.action === 'crash_state' && HASH_RE.test(l.target)) return h('a.mono.ref', { href: crashHref(l.target), text: l.target });
     return h('span.mono.dim', { text: l.target });
   }
@@ -3918,7 +3957,7 @@
     const first = await api('GET', 'log', f);
     if (!view.live()) return;
     const action = selectBox([['', 'EVERY ACTION'], ...ACTIONS], f.action);
-    const target = textInput({ value: f.target, maxLength: 64, placeholder: 'A player id, WD…, a room, a setting', enterKeyHint: 'search' });
+    const target = textInput({ value: f.target, maxLength: 64, placeholder: 'A player id, WA…, WD…, a room, a setting', enterKeyHint: 'search' });
     const fTarget = field('ON', target);
     const form = h(
       'form.filters.filters-2',
