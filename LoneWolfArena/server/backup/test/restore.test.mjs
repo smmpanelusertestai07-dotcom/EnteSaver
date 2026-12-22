@@ -255,6 +255,8 @@ describe('tools/restore.mjs', () => {
       writeFileSync(join(dir, 'schema.json'), JSON.stringify([wrap(masterOf(newDb()))]));
       const out = execFileSync(process.execPath, [TOOL, join(dir, 'run.json'), join(dir, 'schema.json'), join(dir, 'restore.sql')], { encoding: 'utf8' });
       assert.match(out, /^run 3: \d+ statements in /);
+      // (when it was made: what happened after it has to be entered by hand)
+      assert.match(out, /\n {2}THE COPY'S TIME: 2027-01-03 02:53 IST\. The payouts and payments after it are NOT in it: README\.txt RESTORE DRILL step 6/);
       assert.match(out, /\n {2}ledger +640 rows {2}runs 1-3\n/);
       assert.match(out, /\n {2}accounts +41 rows {2}run 3\n/);
       assert.doesNotMatch(out, /quoted|plain|emoji/);

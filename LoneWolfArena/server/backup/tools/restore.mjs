@@ -13,10 +13,12 @@
 //   run          the run to restore (default: the newest good run in run.json)
 //
 // Nothing is written when the new database's schema is not the run's, or the input does not hold
-// every row of the run. It prints rows per table, and what the run itself does not hold, never a
-// value of a row.
+// every row of the run. It prints the copy's time (what happened after it is entered by hand: the
+// drill's step 6), rows per table, and what the run itself does not hold, never a value of a row.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { checkSql, restoreSql, schemaDiff, wranglerRows } from '../src/restore.js';
+
+const IST = 19800000; // India's clock: UTC + 5:30
 
 function main(argv) {
   const [runFile, schemaFile, out, runArg] = argv;
@@ -50,6 +52,9 @@ function main(argv) {
   writeFileSync(out, `${got.statements.join('\n')}\n`);
   writeFileSync(check, `${checkSql(got.counts)}\n`);
   console.log(`run ${n}: ${got.statements.length} statements in ${out}, the count check in ${check}`);
+  const started = Number(runs.find((r) => Number(r.run) === n).started);
+  const time = started > 0 ? `${new Date(started + IST).toISOString().slice(0, 16).replace('T', ' ')} IST` : `started of run ${n} in backup_runs`;
+  console.log(`  THE COPY'S TIME: ${time}. The payouts and payments after it are NOT in it: README.txt RESTORE DRILL step 6, before any Worker but wa-admin uses the new database`);
   for (const [t, c] of Object.entries(got.counts)) {
     const ch = got.chains[t];
     console.log(`  ${t.padEnd(16)} ${String(c).padStart(9)} rows  ${ch.length > 1 ? `runs ${ch[0]}-${ch.at(-1)}` : `run ${ch[0]}`}`);

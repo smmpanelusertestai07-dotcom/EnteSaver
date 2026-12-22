@@ -19,7 +19,8 @@ FILES
   tools/restore.mjs            the drill's tool: run.json and schema.json in, restore.sql out
   src/prune.js                 the crash database's retention
   migrations/0001_backup.sql   backup_runs, backup_parts, backup_marks
-  test/                        node --test (npm test in server/ runs them)
+  test/                        node --test (npm test in server/ runs them); after_copy.test.mjs is the
+                               drill's steps 6 and 7 with the game's own code
 
 WHEN
   The cron runs every night at 21:23 UTC (02:53 IST, quiet hours, off the busy :00). A run starts
@@ -126,21 +127,52 @@ from server/backup; N is the run: HOME's LAST BACKUP, or SELECT run, day, state 
                     migrations_table "d1_migrations_pay")
      (delete the copies afterwards: they are not for git)
   3. The run and the new database's schema, then the SQL:
-       npx wrangler d1 execute wolf-arena-backup --remote --json --command "SELECT run, state, manifest FROM backup_runs WHERE run <= <N> AND state IN ('ok', 'partial') ORDER BY run; SELECT run, part, tbl, kind, lo, rows, data FROM backup_parts WHERE run = <N> OR (run < <N> AND kind = 'append') ORDER BY run, part" > run.json
+       npx wrangler d1 execute wolf-arena-backup --remote --json --command "SELECT run, started, state, manifest FROM backup_runs WHERE run <= <N> AND state IN ('ok', 'partial') ORDER BY run; SELECT run, part, tbl, kind, lo, rows, data FROM backup_parts WHERE run = <N> OR (run < <N> AND kind = 'append') ORDER BY run, part" > run.json
        npx wrangler d1 execute wolf-arena-restore-<date> --remote --json --command "SELECT type, name, tbl_name, sql FROM sqlite_master" > schema.json
        node tools/restore.mjs run.json schema.json restore.sql <N>
      It writes nothing when the new database's schema (every copied table and index) is not the
      run's, or when run.json lacks rows of the run (an APPEND table needs every good run from its
-     last base: the SELECT above takes them all). It prints the rows per table, and for a 'partial'
-     run what is NOT IN it, with the newest run that has that table whole. Read those lines first: a
-     run without accounts is not one to restore, one without the finished rooms is.
+     last base: the SELECT above takes them all). It prints THE COPY'S TIME (step 6 needs it), the
+     rows per table, and for a 'partial' run what is NOT IN it, with the newest run that has that
+     table whole. Read those lines first: a run without accounts is not one to restore, one without
+     the finished rooms is.
   4. npx wrangler d1 execute wolf-arena-restore-<date> --remote --file=restore.sql
   5. npx wrangler d1 execute wolf-arena-restore-<date> --remote --command "$(cat restore.check.sql)"
      One query a table (D1 takes no compound SELECT of more than 5 terms), each with a result: no
      row in any of them means every table has the rows of run N; a row names a table that has not.
-  6. Only then, and only on the owner's word: point wa-api at it (its wrangler.toml database_id, then
-     deploy), and wa-backup's DB block too. wa-backup notices the other database by itself: its marks'
-     rows are not there any more, so its next run copies the APPEND tables whole once.
+  6. WHAT HAPPENED AFTER THE COPY'S TIME is not in the new database: a payout sent since then waits
+     there as if nobody had paid it (PAID once more is the money sent twice), and COINS bought since
+     then are gone. Only a person can enter it, BEFORE wa-api uses the new database: its cron starts
+     on it within 5 minutes and gives the DIAMONDS of every request older than 3 days back while
+     WITHDRAW_AUTO_RETURN is on, the paid ones too. (test/after_copy.test.mjs goes through a to d.)
+     a. While the old database still answers, in the panel: SETTINGS, MAINTENANCE on, so that nothing
+        more is bought, played for or asked. Then note what came after the copy's time: WITHDRAWALS
+        that are PAID, COIN ORDERS that are PAID (order, player, COINS), the AUDIT LOG. The bank's
+        list of UPI payments and TranzUPI's dashboard have the last word on both, and are all there
+        is when the old database does not answer.
+     b. wa-admin alone gets the new database: its id in the DB block of ../admin/wrangler.toml, then
+        npx wrangler deploy there. Your log-in is made again (../admin/tools/make_admin.mjs, its SQL
+        on wolf-arena-restore-<date>). From now on the panel shows the new database: MAINTENANCE on
+        here too (its settings are those of the copy's day).
+     c. Every payout the bank sent after the copy's time: its request is in WITHDRAWALS, WAITING: PAID,
+        with the bank's UTR as the note. It is not there when it was asked for after the copy: PLAYERS,
+        MINUS its DIAMONDS, the UTR in the reason.
+     d. Every payment in TranzUPI's dashboard after the copy's time: when its order is in COIN ORDERS,
+        leave it: once wa-api runs it asks TranzUPI again and adds the COINS by itself (or CREDIT THIS
+        ORDER, where the panel offers it), and an ADD would give them twice. When it is not there:
+        PLAYERS, ADD its COINS, the order's number in the reason. (An ADD is no purchase: the
+        player's BOUGHT total stays without it. The panel's daily limit of added COINS counts it.)
+     e. From the AUDIT LOG of the old one: whoever was deleted after the copy is back in it, so DELETE
+        him again; BLOCK and the settings changed since then too.
+     A player who came after the copy is not there until his game has started once more on the new
+     database (after step 7, still in MAINTENANCE): his lines of c and d wait until then.
+  7. Only then, and only on the owner's word: every other Worker that has the money database gets the
+     new one's id in the DB block of its wrangler.toml and is deployed again, as many of them as are
+     live: wa-api, wa-pay, wa-match, wa-relay, wa-dl and wa-backup (one that is forgotten goes on
+     with the old one). A look at WITHDRAWALS and COIN ORDERS some minutes later, then MAINTENANCE
+     off.
+     wa-backup notices the other database by itself: its marks' rows are not there any more, so its
+     next run copies the APPEND tables whole once.
   Not in a copy (SKIP): match_results, ip_days, net_stats, the phones' reinstall copies (they come
   back by themselves), the admin log-ins (make them again with
   ../admin/tools/make_admin.mjs) and REPORT A PLAYER's reports, checks and day counters (the restored
