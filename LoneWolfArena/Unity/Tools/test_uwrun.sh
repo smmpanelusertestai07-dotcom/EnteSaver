@@ -59,7 +59,8 @@
 #    pipe, the release package), never the goldens APK; another WA_FAST than 1 or 0 is a usage error;
 #  - a TEST APK WITHOUT FRAME PACING (uwrun apk ... nopacing, or WA_NO_PACING=1): BuildTools gets WA_NO_PACING=1 for
 #    that build only; it is delivered only when it holds no frame pacing library (else exit 1, no APK); never a
-#    release build, the goldens APK, the live-test build or a fast test APK; another value than 1 or 0 is a usage error;
+#    release build, the goldens APK, the live-test or test-world build or a fast test APK; another value than 1 or 0 is a
+#    usage error;
 #  - THE QUEUE: the runs waiting for a slot take it in turn, a priority lane's (UW_PRIORITY_LANES, by the
 #    worktree's branch ulane/<lane>) before one that came first, a run that has waited UW_PRIORITY_AGE_S before
 #    both; the APK builds waiting for their turn and the shots alike, and a run that holds its turn goes first for
@@ -73,6 +74,11 @@
 #    game gives the accounts to that build's Editor alone, as WA_LIVE_TEST_ACCOUNTS (a caller's own reaches no
 #    Editor); every other command, the goldens APK, a fast test APK, a release and accounts not of the form are
 #    refused (exit 2) before any Editor starts;
+#  - THE TEST-WORLD BUILD (UW_TEST_WORLD_FILE, from Tools/build_apk.sh --test-world): `uwrun apk` of the game gives that
+#    build's Editor alone the path of the file with the world's address, as WA_TEST_WORLD_FILE (a caller's own reaches no
+#    Editor), and neither what it prints nor the log it keeps holds a part of the address; every other command, the
+#    goldens APK, a fast test APK, one without frame pacing, a release, the live-test build and a file without an address
+#    are refused (exit 2) before any Editor starts;
 #  - THE COPY into a slot is by content: a file that says the same keeps its date there whatever the worktree's (so Unity
 #    compiles nothing for it), a changed one gets the time of the copy even when the worktree's date is older; the run log
 #    counts them and names a test run's platform and filter; a run tries the slot its worktree had last first, an APK
@@ -187,6 +193,8 @@ done
 [ -n "${FAKE_CODE_SEEN:-}" ] && echo "code=${LW_SERVER_CODE-unset}" > "$FAKE_CODE_SEEN"
 # (with FAKE_LIVE_SEEN: the live-test build's accounts this Editor is given, "unset" for none) [sp-release]
 [ -n "${FAKE_LIVE_SEEN:-}" ] && echo "livetest=${WA_LIVE_TEST_ACCOUNTS-unset}" > "$FAKE_LIVE_SEEN"
+# (with FAKE_WORLD_SEEN: the test-world build's file with its address this Editor is given, "unset" for none)
+[ -n "${FAKE_WORLD_SEEN:-}" ] && echo "testworld=${WA_TEST_WORLD_FILE-unset}" > "$FAKE_WORLD_SEEN"
 [ -n "${FAKE_ARGS_SEEN:-}" ] && printf 'args: %s heap=%s\nfast=%s\nnopacing=%s\n' "$all" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" \
   "${WA_NO_PACING:-none}" >> "$FAKE_ARGS_SEEN"
 {
@@ -308,6 +316,15 @@ done
 [ -n "${FAKE_ENV_SEEN:-}" ] && echo "server=${LW_SERVER_URL-unset} relay=${LW_MQTT_URL-unset}" > "$FAKE_ENV_SEEN"
 [ -n "${FAKE_CODE_SEEN:-}" ] && echo "code=${LW_SERVER_CODE-unset}" > "$FAKE_CODE_SEEN"
 [ -n "${FAKE_LIVE_SEEN:-}" ] && echo "livetest=${WA_LIVE_TEST_ACCOUNTS-unset}" > "$FAKE_LIVE_SEEN"
+if [ -n "${FAKE_WORLD_SEEN:-}" ]; then
+  { echo "testworld=${WA_TEST_WORLD_FILE-unset}"; env | grep -c "^WA_LIVE_TEST\|^UW_TEST_WORLD"; } > "$FAKE_WORLD_SEEN"
+  # (a build that writes the address into its log, whole and in parts: no build of ours does)
+  if [ -n "${WA_TEST_WORLD_FILE:-}" ]; then
+    cat "$WA_TEST_WORLD_FILE" >> "$FAKE_WORLD_SEEN"
+    a="$(cat "$WA_TEST_WORLD_FILE")"
+    echo "WOLFARENA settings $a, its gate ${a##*/}, its host $(cut -d/ -f3 <<< "$a")" >> "$log"
+  fi
+fi
 [ -n "${FAKE_CLI_ARGS_SEEN:-}" ] && printf 'args=%s heap=%s\nfast=%s\nnopacing=%s\n' "$cliargs" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" \
   "${WA_NO_PACING:-none}" > "$FAKE_CLI_ARGS_SEEN"
 # (as the real Editor logs the command line the CLI gave it: an argument a line, the access token among them)
@@ -1546,6 +1563,8 @@ check "  WA_FAST=1 with nopacing alike" refused_fast "is never a fast one" WA_FA
 check "  and the two variables" refused_fast "is never a fast one" WA_FAST=1 WA_NO_PACING=1 -- apk "$T/wt" "$T/out/x.apk"
 check "nor the live-test build" refused_fast "never a test APK without frame pacing" \
   UW_LIVE_TEST_ACCOUNTS=0123456789abcdef0123456789abcdef -- apk "$T/wt" "$T/out/x.apk" nopacing
+check "nor the test-world build" refused_fast "never a test APK without frame pacing" \
+  UW_TEST_WORLD_FILE="$T/world.txt" -- apk "$T/wt" "$T/out/x.apk" nopacing
 rm -f "$T/cli.args"
 out="$(FAKE_CLI_ARGS_SEEN="$T/cli.args" release apk "$T/wt" "$T/out/x.apk" nopacing 2>&1)"
 rc=$?
@@ -1859,6 +1878,72 @@ rc=$?
 check "a live-test build is never a release: refused before any build" \
   bash -c '[ "$0" = 2 ] && grep -qF "a live-test build is never a release" <<< "$1" && [ ! -e "$2" ]' "$rc" "$out" "$T/live.seen"
 check "nothing of the live-test builds is left" none_left
+check "the slot is free after them" lock_free
+
+# 18b. THE TEST-WORLD BUILD (UW_TEST_WORLD_FILE, from Tools/build_apk.sh --test-world <file>). uwrun apk of the game gives
+#      that build's Editor alone the file's path, as WA_TEST_WORLD_FILE (a caller's own never reaches an Editor); no part of
+#      the address is printed or in the kept log; every other command and build, and a file without an address (one line
+#      https://<host>/<gate>), are refused before any build. (the address is made up: no such host exists, RFC 2606)
+WHOST=world.invalid
+WGATE=a1b2c3d4e5f6g7h8i9j0k1l2
+printf 'https://%s/%s\n' "$WHOST" "$WGATE" > "$T/world.txt"
+no_address() { ! grep -qF -- "$WGATE" "$@" && ! grep -qF -- "$WHOST" "$@"; }   # (no part of it in these files)
+rm -f "$T/world.seen" "$T/out/world.apk" "$RUNLOG"
+(cd "$T" && UW_TEST_WORLD_FILE=world.txt FAKE_WORLD_SEEN="$T/world.seen" bash "$UWRUN" apk "$T/wt" "$T/out/world.apk" > "$T/world.out" 2>&1)
+rc=$?
+check "uwrun apk with UW_TEST_WORLD_FILE builds the test-world APK" bash -c '[ "$0" = 0 ] && test -s "$1"' "$rc" "$T/out/world.apk"
+check "  its Editor got the file's whole path as WA_TEST_WORLD_FILE" grep -qxF "testworld=$(cd "$T" && pwd -P)/world.txt" "$T/world.seen"
+check "  and neither uwrun's own variable nor a live-test build's" grep -qx 0 "$T/world.seen"
+check "  with the address in that file" grep -qxF "https://$WHOST/$WGATE" "$T/world.seen"
+check "  and says it is one" grep -qF ", test-world build: TEST WORLD - NOT FOR PLAYERS); log: " "$T/world.out"
+check "  its kind in the run log" grep -qE " start pid=[0-9]+ cmd=apk kind=testworld slot=1 " "$RUNLOG"
+check "  no part of the address is printed, though the build wrote it into its log" \
+  bash -c 'grep -qF "WOLFARENA settings <test world>, its gate <test world>, its host <test world>" "$0"' "$T/world.out"
+check "    (nor in the run log)" no_address "$T/world.out" "$RUNLOG"
+check "  nor is it in the log kept in the worktree" \
+  bash -c 'grep -qF "WOLFARENA settings <test world>, its gate <test world>, its host <test world>" "$0"' "$P/Logs/uwrun-apk.log"
+check "    (anywhere)" no_address "$P/Logs/uwrun-apk.log"
+rm -f "$T/world.seen"
+out="$(WA_TEST_WORLD_FILE="$T/world.txt" FAKE_WORLD_SEEN="$T/world.seen" bash "$UWRUN" apk "$T/wt" "$T/out/game.apk" 2>&1)"
+check "a caller's WA_TEST_WORLD_FILE never reaches a build's Editor" \
+  bash -c 'grep -q "apk OK" <<< "$0" && grep -qxF "testworld=unset" "$1" && ! grep -q "test-world build" <<< "$0"' "$out" "$T/world.seen"
+rm -f "$T/world.seen"
+out="$(WA_TEST_WORLD_FILE="$T/world.txt" FAKE_WORLD_SEEN="$T/world.seen" bash "$UWRUN" test "$T/wt" 2>&1)"
+check "  nor a test run's" grep -qxF "testworld=unset" "$T/world.seen"
+refused_testworld() {  # <message> <file> <uwrun arguments...>: exit 2 with the message, no part of the address, no Editor, the slot free
+  local msg="$1" file="$2" rc
+  shift 2
+  rm -f "$T/world.seen"
+  UW_TEST_WORLD_FILE="$file" FAKE_WORLD_SEEN="$T/world.seen" bash "$UWRUN" "$@" > "$T/world.out" 2>&1
+  rc=$?
+  [ "$rc" = 2 ] && grep -qF -- "$msg" "$T/world.out" && no_address "$T/world.out" && [ ! -e "$T/world.seen" ] && lock_free
+}
+for c in compile test setup status; do
+  args=("$T/wt")
+  [ "$c" = status ] && args=()
+  check "UW_TEST_WORLD_FILE is refused for uwrun $c" \
+    refused_testworld "UW_TEST_WORLD_FILE is only for the test-world APK build" "$T/world.txt" "$c" ${args[@]+"${args[@]}"}
+done
+check "  and for a shot" refused_testworld "UW_TEST_WORLD_FILE is only for the test-world APK build" "$T/world.txt" shot "$T/wt" Lobby "$T/shots/x.png"
+check "  and for the goldens APK" refused_testworld "never the goldens APK" "$T/world.txt" apk "$T/wt" "$T/out/x.apk" goldens
+check "  and for a fast test APK" refused_testworld "never a fast test APK" "$T/world.txt" apk "$T/wt" "$T/out/x.apk" fast
+check "  and with a live-test build's accounts" env UW_LIVE_TEST_ACCOUNTS="$A1" bash -c 'UW_TEST_WORLD_FILE="$1" bash "$0" apk "$2" "$3" 2>&1 \
+  | grep -qF "a test-world build is never the live-test build"' "$UWRUN" "$T/world.txt" "$T/wt" "$T/out/x.apk"
+check "a file that is not there is refused before any build" refused_testworld "UW_TEST_WORLD_FILE names no file" "$T/gone.txt" apk "$T/wt" "$T/out/x.apk"
+check "  and the address in the file's place" refused_testworld "UW_TEST_WORLD_FILE names no file" "https://$WHOST/$WGATE" apk "$T/wt" "$T/out/x.apk"
+check "  and an empty value" refused_testworld "UW_TEST_WORLD_FILE names no file" "" apk "$T/wt" "$T/out/x.apk"
+for bad in "" "http://$WHOST/$WGATE" "https://$WHOST" "https://$WHOST/${WGATE:0:23}" "https://$WHOST/$WGATE/v1" "https://$WHOST:8443/$WGATE" \
+  "https://u@$WHOST/$WGATE" "https://$WHOST/$WGATE?x" "https://$WHOST/$WGATE\nhttps://$WHOST/$WGATE" "https://$WHOST/$WGATE\n\n" "# $WGATE"; do
+  printf "$bad" > "$T/bad.txt"
+  check "a file without an address of the form is refused ('${bad//"$WGATE"/<gate>}')" \
+    refused_testworld "UW_TEST_WORLD_FILE must name a file with a test world's address" "$T/bad.txt" apk "$T/wt" "$T/out/x.apk"
+done
+rm -f "$T/world.seen"
+UW_TEST_WORLD_FILE="$T/world.txt" FAKE_WORLD_SEEN="$T/world.seen" release apk "$T/wt" "$T/out/x.apk" > "$T/world.out" 2>&1
+rc=$?
+check "a test-world build is never a release: refused before any build" \
+  bash -c '[ "$0" = 2 ] && grep -qF "a test-world build is never a release" "$1" && [ ! -e "$2" ]' "$rc" "$T/world.out" "$T/world.seen"
+check "nothing of the test-world builds is left" none_left
 check "the slot is free after them" lock_free
 
 # 19. THE COPY by content, the slot a run tries first, and THE PROCESSOR.

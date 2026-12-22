@@ -11,7 +11,7 @@
 #   test_uwrun        Tools/test_uwrun.sh: uwrun.sh's test (stand-ins for the Unity Editor and its CLI)
 #   test_uwarm        Tools/test_uwarm.py: uwarm.py's test (a stand-in for the Unity Editor)
 #   test_build_apk_args  Tools/test_build_apk_args.sh: the command lines build_apk.sh takes and refuses (its release
-#                     and live-test options; a stand-in env.sh, nothing built)
+#                     live-test and test-world options; a stand-in env.sh, nothing built)
 #   test_ci_unity_free  Tools/test_ci_unity_free.sh: this script's own test (stand-ins for the steps)
 # Not here, as each needs a Unity build: Tools/test_build_apk.sh (a debug APK, and it makes a throwaway key) and
 # Tools/test_release_fence.sh (a real release build with stand-in keys).

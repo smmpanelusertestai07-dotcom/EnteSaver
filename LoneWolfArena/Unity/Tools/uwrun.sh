@@ -123,6 +123,17 @@
 # WA_LIVE_TEST_ACCOUNTS never reaches an Editor), and BuildTools' release mode (ReleaseMode) makes that one build the
 # live-test build: the test app's package and Unity's debug key, the version name BuildInfo.UnityVersionName with
 # "-LIVETEST", the live-test define, and the accounts as a text asset written into the slot for that build only.
+# THE TEST-WORLD BUILD. The one marked test APK whose servers are a private test world of ours and nothing else, within
+# WolfArena.Server.TestWorldBuild's rules: Tools/build_apk.sh --test-world <file> gives `uwrun apk <worktree> <out.apk>`
+# (that command only, for the game: never the goldens APK, a fast test APK, one without frame pacing, a release or the
+# live-test build; every other command refuses it) the path of a file with the world's address as UW_TEST_WORLD_FILE (one
+# line, https://<host>/<gate>). The address is a secret: uwrun prints no part of it, puts the path alone into that build's
+# Editor's environment, as WA_TEST_WORLD_FILE (a caller's WA_TEST_WORLD_FILE never reaches an Editor), and blanks it out
+# of the build's lines and of the log it keeps in the worktree, should Unity ever write it there. BuildTools' release mode
+# (ReleaseMode) makes that one build the test-world build: an app of its own (com.lonewolf.arena.world, WOLF WORLD TEST),
+# the version name BuildInfo.UnityVersionName with "-TESTWORLD", the test-world define, and the address as a text asset
+# written into the slot for that build only. The slot's build files (Library) hold it until the next build there: they
+# never leave the machine, and Tools/build_apk.sh delivers no APK of another kind that holds such a text.
 # A run needs room: a slot's Library, an IL2CPP build and Gradle's caches take gigabytes, and a full disk
 # breaks the work of every lane on the machine (the Godot lanes' too). A run does not start (exit 3) while
 # a disk it writes to (the slots, the Gradle home, the worktree, an APK's folder) has less than
@@ -236,6 +247,11 @@ unset WA_KEYSTORE WA_KEY_ALIAS WA_KEY_PASS_FILE LW_KEYSTORE LW_KEY_PASS LW_KEY_D
 LIVE_TEST_ACCOUNTS="${UW_LIVE_TEST_ACCOUNTS-}"
 LIVE_TEST_GIVEN="${UW_LIVE_TEST_ACCOUNTS+x}"
 unset UW_LIVE_TEST_ACCOUNTS WA_LIVE_TEST_ACCOUNTS
+# (THE TEST-WORLD BUILD's file with its address: build_apk.sh --test-world's, for `uwrun apk` alone; its Editor gets the path
+# as WA_TEST_WORLD_FILE from uwrun, never from a caller)
+TEST_WORLD_FILE="${UW_TEST_WORLD_FILE-}"
+TEST_WORLD_GIVEN="${UW_TEST_WORLD_FILE+x}"
+unset UW_TEST_WORLD_FILE WA_TEST_WORLD_FILE
 RELEASE_PACKAGE="com.lonewolf.arena"
 TEST_PACKAGE="com.lonewolf.arena.unity"   # (the package of every project, the release's too: ProjectSetup.AndroidId)
 KEYS_FILE="Assets/WolfArena/Scripts/App/BuildKeys.Release.cs"   # (in a slot only, for a release build)
@@ -696,7 +712,7 @@ SHOT_CONFIG=""   # (Unity's per-user config folder: the game's files of a shot a
 SHOT_SIZES=""    # (Unity's per-user file of the game view's sizes, which a shot's Editor writes)
 SHOT_TURN=0      # (1 while this run holds the shot lock: shot_turn)
 RELEASE_RUN=0    # (1 once a release build's keys may be in the slot: THE RELEASE FENCE)
-KIND=""          # (an APK build's kind: game, goldens, fast, nopacing, release or livetest; in the run log)
+KIND=""          # (an APK build's kind: game, goldens, fast, nopacing, release, livetest or testworld; in the run log)
 START_EDITORS="" # (the Unity Editors running, the other slots' runs (those still starting), the memory available
 START_OTHERS=""  # and the seconds waited (for its turn too) as the run took its slot; the memory available as its
 START_YOUNG=""   # command ended: the run log)
@@ -1038,15 +1054,18 @@ copy_back() {
 
 # A file of the run (log, results) into the worktree's Logs/ (git-ignored), with the slot's paths turned
 # into the worktree's and without the Unity CLI's access token (the Editor logs its command line, and the CLI
-# gives it -accessToken <token>: that stays in the slot); prints the copy's path (the slot's when the worktree
-# cannot take it).
+# gives it -accessToken <token>: that stays in the slot); a test-world build's without its world's address, should
+# Unity ever write it (THE TEST-WORLD BUILD: the values come on a pipe). Prints the copy's path (the slot's when the
+# worktree cannot take it).
 keep() {
   local from="$1" to="$PROJECT/Logs/${1##*/}"
   rm -f "$to"   # (never the last run's copy)
   if [ -f "$from" ] && mkdir -p "$PROJECT/Logs" 2> /dev/null \
-    && python3 -I -c 'import re
+    && { [ "$KIND" != testworld ] || printf '%s\n' "${REDACT[@]}"; } | python3 -I -c 'import re
 import sys
 data = open(sys.argv[1], "rb").read().replace(sys.argv[3].encode() + b"/", sys.argv[4].encode() + b"/")
+for value in sys.stdin.buffer.read().split():
+    data = data.replace(value, b"<test world>")
 lines = data.split(b"\n")
 for i in range(len(lines) - 1):
     if lines[i].strip() == b"-accessToken":
@@ -1659,21 +1678,44 @@ release_wipe() {
   rm -f -- "${d:?}/${RELEASE_MARK:?}"
 }
 
-# What a release build prints, the keys' values blanked out (bash's own: no value on a command line); any other
-# run's lines as they are.
+# What a release build prints, the keys' values blanked out (bash's own: no value on a command line), and what a
+# test-world build prints, its world's address blanked out; any other run's lines as they are.
 REDACT=()
 shown() {
-  local line v
-  if [ "$RELEASE_RUN" != 1 ]; then
+  local line v as="<release key>"
+  if [ "$RELEASE_RUN" != 1 ] && [ "$KIND" != testworld ]; then
     cat
     return 0
   fi
+  [ "$KIND" != testworld ] || as="<test world>"
   while IFS= read -r line || [ -n "$line" ]; do
     for v in ${REDACT[@]+"${REDACT[@]}"}; do
-      line="${line//"$v"/<release key>}"
+      line="${line//"$v"/$as}"
     done
     printf '%s\n' "$line"
   done
+}
+
+# The test world's address from the file build_apk.sh --test-world names (THE TEST-WORLD BUILD), read once, before the wait
+# for a slot, for REDACT alone: the whole, its gate and its host. False, saying why without a part of it, for anything but
+# one line of the address' form (build_apk.sh asked the whole rule, and the build's release mode asks it again).
+read_test_world() {
+  local text=""
+  if [ ! -f "$TEST_WORLD_FILE" ]; then
+    say "UW_TEST_WORLD_FILE names no file: a test world's address comes in a file alone (Tools/build_apk.sh --test-world <file>)"
+    return 1
+  fi
+  text="$(head -c 4097 -- "$TEST_WORLD_FILE" 2> /dev/null && echo x)" || text=""
+  text="${text%x}"
+  text="${text%$'\n'}"
+  if ! [[ "$text" =~ ^https://([a-z0-9.-]{3,253})/([a-z0-9]{24,40})$ ]]; then
+    say "UW_TEST_WORLD_FILE must name a file with a test world's address, one line https://<host>/<gate> (24 to 40 characters"
+    say "  a-z and 0-9), and nothing else"
+    return 1
+  fi
+  REDACT=("$text" "${BASH_REMATCH[2]}" "${BASH_REMATCH[1]}")
+  # (the Editor runs in a folder of its own)
+  TEST_WORLD_FILE="$(cd "$(dirname "$TEST_WORLD_FILE")" && pwd -P)/$(basename "$TEST_WORLD_FILE")"
 }
 
 # A release build's keys come to `uwrun apk` alone, and on build_apk.sh's pipe alone: read at once, before the
@@ -1716,6 +1758,10 @@ if [ -n "$RELEASE_VERSION_GIVEN" ] && [ -z "$RELEASE_FD" ]; then
 fi
 if [ -n "$LIVE_TEST_GIVEN" ] && [ "$CMD" != apk ]; then   # [sp-release]
   say "UW_LIVE_TEST_ACCOUNTS is only for the live-test APK build (Tools/build_apk.sh --live-test runs uwrun apk), not uwrun ${CMD:-}"
+  exit 2
+fi
+if [ -n "$TEST_WORLD_GIVEN" ] && [ "$CMD" != apk ]; then
+  say "UW_TEST_WORLD_FILE is only for the test-world APK build (Tools/build_apk.sh --test-world runs uwrun apk), not uwrun ${CMD:-}"
   exit 2
 fi
 
@@ -1882,6 +1928,24 @@ PY
       fi
       KIND=livetest
     fi
+    if [ -n "$TEST_WORLD_GIVEN" ]; then
+      # THE TEST-WORLD BUILD: the game's full build alone, never a release (before the keys' pipe is read) or the live-test one
+      case "$kind" in
+        goldens) say "UW_TEST_WORLD_FILE is for the game's test-world build only, never the goldens APK"; exit 2 ;;
+        fast) say "UW_TEST_WORLD_FILE is for the game's full test-world build only, never a fast test APK"; exit 2 ;;
+        nopacing) say "UW_TEST_WORLD_FILE is for the game's test-world build only, never a test APK without frame pacing"; exit 2 ;;
+      esac
+      if [ -n "$RELEASE_FD" ]; then
+        say "UW_TEST_WORLD_FILE: a test-world build is never a release (UW_RELEASE_KEYS_FD): nothing built"
+        exit 2
+      fi
+      if [ -n "$LIVE_TEST_GIVEN" ]; then
+        say "UW_TEST_WORLD_FILE: a test-world build is never the live-test build (UW_LIVE_TEST_ACCOUNTS): nothing built"
+        exit 2
+      fi
+      read_test_world || exit 2
+      KIND=testworld
+    fi
     if [ -n "$RELEASE_FD" ]; then
       # THE RELEASE FENCE: the keys as build_apk.sh gives them, for the real game's build only (checked here
       # before the wait for a slot, and again in the slot once the mirror is there).
@@ -1963,6 +2027,9 @@ PY
     # (the live-test build's accounts, to this build's Editor alone: BuildTools' ReleaseMode makes it the live-test
     # build and writes them into the slot for this build only) [sp-release]
     [ -z "$LIVE_TEST_GIVEN" ] || export WA_LIVE_TEST_ACCOUNTS="$LIVE_TEST_ACCOUNTS"
+    # (the test-world build's file with its address, to this build's Editor alone, as a path: Unity and Gradle print
+    # environment values when a build fails)
+    [ -z "$TEST_WORLD_GIVEN" ] || export WA_TEST_WORLD_FILE="$TEST_WORLD_FILE"
     LOG="$SLOT_DIR/Logs/uwrun-apk.log"
     rm -f "$LOG"
     built="$SLOT_DIR/Builds/WolfArena.apk"
@@ -2022,7 +2089,7 @@ PY
       say "apk FAILED: the release build's files in slot $SLOT could not all be wiped (above): no APK delivered"
       exit 1
     fi
-    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s$([ "$kind" = goldens ] && echo ', goldens: com.lonewolf.arena.unity.goldens')$fastnote$([ "$RELEASE_RUN" = 1 ] && echo ", release build: its keys and build files wiped in slot $SLOT")$([ -n "$LIVE_TEST_GIVEN" ] && echo ", live-test build: TEST BUILD - NOT FOR PLAYERS")); log: $KEPT"
+    say "apk OK: $out ($(stat -c %s "$out") bytes, ${secs}s$([ "$kind" = goldens ] && echo ', goldens: com.lonewolf.arena.unity.goldens')$fastnote$([ "$RELEASE_RUN" = 1 ] && echo ", release build: its keys and build files wiped in slot $SLOT")$([ -n "$LIVE_TEST_GIVEN" ] && echo ", live-test build: TEST BUILD - NOT FOR PLAYERS")$([ -n "$TEST_WORLD_GIVEN" ] && echo ", test-world build: TEST WORLD - NOT FOR PLAYERS")); log: $KEPT"
     exit 0
     ;;
   shot)

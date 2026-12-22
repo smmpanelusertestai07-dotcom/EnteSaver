@@ -8,6 +8,7 @@
 #   Tools/build_apk.sh <worktree> <out.apk>                                                       a test build
 #   Tools/build_apk.sh --release --version-code <n> --version-name <x.y.z> <worktree> <out.apk>   the release
 #   Tools/build_apk.sh --live-test --accounts <id>[,<id>...] <worktree> <out-LIVETEST.apk>      the live-test build
+#   Tools/build_apk.sh --test-world <file with the address> <worktree> <out-TESTWORLD.apk>      the test-world build
 #
 # The APK is built and checked in a temporary folder of its own (mode 700; never inside a git work tree) and
 # lands at <out.apk> only when every check passes (an older file at <out.apk> is removed first, so a failed
@@ -57,6 +58,21 @@
 # -LIVETEST.apk (and no other build's may), and the APK is delivered only when its version name ends in -LIVETEST (and
 # no other build's is). The integrator alone builds it, puts it on the test phones alone and deletes it after the
 # test; the download site's pack step refuses an APK whose version name ends so.
+# --test-world (THE TEST-WORLD BUILD): the one marked test APK whose servers are a private test world of ours (our
+# servers' code on one machine, with its own empty database, its own keys and no money) and nothing else, for the online
+# test with two phones (WolfArena.Server.TestWorldBuild has its rules). <file> holds the world's address, one line
+# https://<host>/<gate> (WolfArena.Core.TestWorldUrl's rule, asked here before anything is built and again by the release
+# mode). The address is a secret: it comes from that file alone, never from the command line or the environment, no line
+# here shows it (only https://<host hidden>), and the file may be in no git work tree that does not ignore it. uwrun gets a
+# copy of it in the build folder (UW_TEST_WORLD_FILE: the path) for that build alone, and BuildTools' release mode
+# (ReleaseMode) makes that one build the test-world build: an app of its own beside the others (com.lonewolf.arena.world,
+# WOLF WORLD TEST on the phone; Unity's debug key), the version name BuildInfo.UnityVersionName + "-TESTWORLD", the
+# test-world define, the address in the APK, and the banner TEST WORLD - NOT FOR PLAYERS on every screen. Never with
+# --release, --live-test, WA_FAST or WA_NO_PACING. <out.apk> must end in -TESTWORLD.apk (and no other build's may), and
+# the APK is delivered only when it is that app with that name, its version name ends in -TESTWORLD and the asked address
+# is in the one text it reads at its start; an APK of any other kind that has one of these is refused (a text left over in
+# a build slot would give the address away). Whoever has the APK can read the address in it: for our own phones alone,
+# deleted with the world.
 # Needs env.sh (UW_ENV): UW_LAUNCHER, ANDROID_BUILD_TOOLS (apksigner, aapt, zipalign, dexdump), ANDROID_JDK.
 # Tools/test_build_apk.sh tests it with a throwaway key (seconds); Tools/test_release_fence.sh makes a whole
 # release build with stand-in keys and then looks for them everywhere (a long run).
@@ -65,6 +81,14 @@ set -euo pipefail
 RELEASE_PACKAGE="com.lonewolf.arena"
 TEST_PACKAGE="com.lonewolf.arena.unity"   # (ProjectSetup.AndroidId: the only package a project holds)
 BUILD_INFO="Assets/WolfArena/Scripts/Core/BuildInfo.cs"   # (the versions the game went out with: release_version_problem)
+# The test-world build's own (BuildInfo.cs's TestWorld*: Tools/test_build_apk_args.sh holds the two together), and the
+# address' rule in the game, which names the live servers (this script's own project's: the release mode asks the rule of
+# the project that is built).
+WORLD_PACKAGE="com.lonewolf.arena.world"
+WORLD_LABEL="WOLF WORLD TEST"
+WORLD_BANNER="TEST WORLD - NOT FOR PLAYERS"
+WORLD_TEXT="TestWorldAddress"
+WORLD_RULE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/Assets/WolfArena/Scripts/Core/TestWorldUrl.cs"
 # The game's permissions (LoneWolfArena/CLAUDE.md, tools/build_apk.sh): vibration, the network (the server,
 # the online 1 vs 1, PLAY WITHOUT INTERNET) and the microphone for voice chat. Anything else fails the build.
 PERMS_OK="android\.permission\.(VIBRATE|INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE|RECORD_AUDIO)|.*\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -196,6 +220,118 @@ check_live_test_marker() {  # <apk> <1|0>
   name="$(grep -m1 "^package:" <<< "$badging" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")"
   why="$(live_test_name_problem "$name" "$2")" || { say "ERROR: $why"; return 1; }
   [ "$2" != 1 ] || say "live-test build: version name $name (TEST BUILD - NOT FOR PLAYERS)"
+}
+
+# THE TEST-WORLD BUILD's address (on stdin: never on a command line): one line https://<host>/<gate>, as the game's own
+# rule has it (WolfArena.Core.TestWorldUrl.Problem; the live servers, which no test world is, are read from its file).
+# Nothing (exit 0) when it is; else why, on stdout, never with the address or a part of it.
+test_world_problem() {  # <TestWorldUrl.cs>
+  python3 -I -c '
+import re, sys
+
+def no(why):
+    print(why)
+    sys.exit(1)
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        rule = f.read()
+except OSError as error:
+    no("the live servers are not known (%s: %s)" % (sys.argv[1], error.strerror))
+domain = re.search(r"\bconst\s+string\s+LIVE_DOMAIN\s*=\s*\"([^\"]+)\"", rule)
+names = re.search(r"\bLIVE_HOSTS\s*=\s*new\[\]\s*\{(.*?)\};", rule, re.S)
+live = re.findall(r"\"([^\"]+)\"", names.group(1)) if names else []
+if domain is None or not live:
+    no("the live servers are not known (%s names none: LIVE_DOMAIN, LIVE_HOSTS)" % sys.argv[1])
+data = sys.stdin.buffer.read(4097)
+if len(data) > 4096:
+    no("the text is longer than an address")
+line = re.sub(r"\r?\n\Z", "", data.decode("latin-1"), count=1)
+if not line:
+    no("there is no address")
+if re.search(r"[\r\n]", line):
+    no("there is more than one line: a test world has one address")
+if not line.startswith("https://"):
+    no("the address does not start with https://")
+rest = line[len("https://"):]
+if "https://" in rest:
+    no("there is more than one address on the line")
+if re.search(r"[^a-z0-9./-]", rest):
+    no("the address holds a character that has no place in it (a user name, a port, a query, a fragment, a percent sign, a "
+       "backslash, a space, a capital letter or another: lower-case letters, digits, dots and hyphens only)")
+host, slash, gate = rest.partition("/")
+if not slash:
+    no("the address has no gate (https://<host>/<gate>)")
+part = r"(?!-)[a-z0-9-]{1,63}(?<!-)"
+if len(host) > 253 or not re.fullmatch(part + r"(\." + part + r")+", host) or not re.search(r"[a-z]", host.rsplit(".", 1)[1]):
+    no("the host is no full name (name.domain, no number address)")
+if host == domain.group(1) or host.endswith("." + domain.group(1)) or host in live:
+    no("the address is a live server\x27s of the game: a test world is never one")
+if "/" in gate:
+    no("the address has more than one part after its host, or a slash at its end")
+if re.search(r"[^a-z0-9]", gate):
+    no("the gate holds a character that is not a-z or 0-9")
+if not 24 <= len(gate) <= 40:
+    no("the gate must be 24 to 40 characters a-z and 0-9, not %d" % len(gate))
+' "$1"
+}
+
+# The test-world build's marks: its version name ends in -TESTWORLD (BuildInfo.TestWorldSuffix) and the phone shows it as
+# WOLF WORLD TEST, and no other build has one of the two. Nothing (exit 0) when that holds; else why, on stdout.
+test_world_name_problem() {  # <version name> <the app's name on the phone> <1: the test-world build | 0: any other>
+  if [ "$3" = 1 ]; then
+    case "$1" in
+      *-TESTWORLD) ;;
+      *) echo "the test-world APK's version name '$1' does not end in -TESTWORLD"; return 1 ;;
+    esac
+    [ "$2" = "$WORLD_LABEL" ] || { echo "the test-world APK's name on the phone is '$2', not $WORLD_LABEL"; return 1; }
+  else
+    case "$1" in
+      *TESTWORLD*) echo "the APK's version name '$1' holds TESTWORLD, and this is no test-world build"; return 1 ;;
+    esac
+    [ "$2" != "$WORLD_LABEL" ] || { echo "the APK's name on the phone is $WORLD_LABEL, and this is no test-world build"; return 1; }
+  fi
+}
+
+# The text with the world's address in an APK's data (Unity keeps each text of a Resources folder in a file of its own, with
+# the text's name): the test-world build holds exactly one, with the asked address (on stdin), which is in no other file;
+# any other build holds none (the name alone is in every build's code: BuildInfo).
+check_world_text() {  # <apk> <1: the test-world build | 0: any other>
+  python3 -I -c '
+import sys, zipfile
+
+apk, world, name = sys.argv[1], sys.argv[2] == "1", sys.argv[3].encode("ascii")
+address = sys.stdin.read().strip().encode("ascii") if world else None
+texts, right, stray = 0, 0, 0
+try:
+    with zipfile.ZipFile(apk) as z:
+        for entry in z.namelist():
+            data = z.read(entry)
+            text = name in data and entry.startswith("assets/bin/Data/") and not entry.startswith("assets/bin/Data/Managed/")
+            here = bool(address) and address in data
+            texts += text
+            right += text and here
+            stray += here and not text
+except (OSError, zipfile.BadZipFile) as error:
+    sys.exit("build_apk: ERROR: the APK cannot be read (%s)" % type(error).__name__)
+if not world and texts:
+    sys.exit("build_apk: ERROR: the APK holds a test world\x27s address (%s), and this is no test-world build: something of one "
+             "is left in the build slot" % sys.argv[3])
+if world and (not address or (texts, right, stray) != (1, 1, 0)):
+    sys.exit("build_apk: ERROR: the test world\x27s address is not in the APK as it must be (texts with an address: %d, with the "
+             "asked one: %d; other files that hold it: %d)" % (texts, right, stray))
+' "$1" "$2" "$WORLD_TEXT"
+}
+
+# The APK is the test-world build as it was asked for (its address on stdin), or has nothing of one.
+check_test_world() {  # <apk> <1: the test-world build | 0: any other>
+  local badging name label why
+  badging="$("$BT/aapt" dump badging "$1")" || { say "ERROR: aapt could not read the APK"; return 1; }
+  name="$(grep -m1 "^package:" <<< "$badging" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")"
+  label="$(grep -m1 "^application-label:" <<< "$badging" | sed -n "s/^application-label:'\(.*\)'\$/\1/p")"
+  why="$(test_world_name_problem "$name" "$label" "$2")" || { say "ERROR: $why"; return 1; }
+  check_world_text "$1" "$2" || return 1
+  [ "$2" != 1 ] || say "test-world build: $label, version name $name, its only server https://<host hidden> ($WORLD_BANNER)"
 }
 
 # A release is no debuggable (development) build.
@@ -503,8 +639,38 @@ PY
 
 main() {
   local release=0 worktree out project package licences work cand signer="" keystore pass_file key_alias
-  local secret="" signers_text code="" name="" live=0 accounts="" why
+  local secret="" signers_text code="" name="" live=0 accounts="" why world=0 address=""
   local -a signers=() launch=()
+  # THE TEST-WORLD BUILD: --test-world <file with the address> first, and never with --release or --live-test
+  if [ "${1:-}" = "--test-world" ]; then
+    world=1
+    shift
+    if [ $# -lt 1 ] || [ ! -f "$1" ]; then
+      # (the argument is not shown: it may be the address itself)
+      say "--test-world needs the file that holds the test world's address, one line https://<host>/<gate>: there is no such file"
+      say "  (the address itself never goes on the command line: other programs of the machine can read that)"
+      exit 2
+    fi
+    if in_git_tree "$1"; then
+      say "the file with the test world's address is in a git work tree and not git-ignored: move it out of the repository (the"
+      say "  address is a secret)"
+      exit 2
+    fi
+    # (read once: what is checked here is what is built; the x keeps the line breaks at its end)
+    address="$(head -c 4097 -- "$1" && echo x)" || { say "the file with the test world's address cannot be read"; exit 2; }
+    address="${address%x}"
+    shift
+    why="$(printf '%s' "$address" | test_world_problem "$WORLD_RULE")" || { say "the file with the test world's address: $why"; exit 2; }
+    address="${address%$'\n'}"
+    address="${address%$'\r'}"
+    case "${1:-}" in
+      --release)
+        say "--test-world is never a release: the test-world build is a test build (an app of its own, Unity's debug key)"
+        exit 2
+        ;;
+      --live-test) say "--test-world is never the live-test build: its only server is the test world"; exit 2 ;;
+    esac
+  fi
   # [sp-release] THE LIVE-TEST BUILD: --live-test --accounts <ids> first, and never with --release
   if [ "${1:-}" = "--live-test" ]; then
     live=1
@@ -547,6 +713,11 @@ main() {
       say "  with --release)"
       exit 2
       ;;
+    --test-world)
+      say "$1: a test-world build is \`--test-world <file with the address> <worktree> <out-TESTWORLD.apk>\` (options first; never"
+      say "  with --release or --live-test)"
+      exit 2
+      ;;
   esac
   [ $# -eq 2 ] || { sed -n '2,/^set -euo pipefail$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2; }
   worktree="$1"
@@ -559,6 +730,12 @@ main() {
   esac
   case "$live:$out" in
     0:*LIVETEST*) say "only a live-test build (--live-test) makes an APK whose name holds LIVETEST: not '$out'"; exit 2 ;;
+  esac
+  # (nor a test-world APK's)
+  case "$world:${out##*/}" in
+    1:*-TESTWORLD.apk) ;;
+    1:*) say "a test-world APK's file name ends in -TESTWORLD.apk (it never goes to a player): not '$out'"; exit 2 ;;
+    0:*TESTWORLD*) say "only a test-world build (--test-world) makes an APK whose name holds TESTWORLD: not '$out'"; exit 2 ;;
   esac
   [ -n "${UW_ENV:-}" ] && [ -f "$UW_ENV" ] || { say "set UW_ENV to this machine's env.sh"; exit 3; }
   # shellcheck disable=SC1090
@@ -574,6 +751,12 @@ main() {
   if [ -n "${UW_LIVE_TEST_ACCOUNTS+x}${WA_LIVE_TEST_ACCOUNTS+x}" ]; then
     say "UW_LIVE_TEST_ACCOUNTS or WA_LIVE_TEST_ACCOUNTS is set (environment or $UW_ENV): unset it; a live-test build's"
     say "  accounts are given as \`--live-test --accounts <id>[,<id>...]\`"
+    exit 2
+  fi
+  # (a test-world build's address comes from the file the command line names only)
+  if [ -n "${UW_TEST_WORLD_FILE+x}${WA_TEST_WORLD_FILE+x}" ]; then
+    say "UW_TEST_WORLD_FILE or WA_TEST_WORLD_FILE is set (environment or $UW_ENV): unset it; a test-world build's address"
+    say "  is given as \`--test-world <file with the address>\`"
     exit 2
   fi
   case "${WA_FAST:-}" in
@@ -604,6 +787,7 @@ main() {
   [ -f "$licences" ] || { say "no $licences"; exit 3; }
   package="$(project_package "$project")"
   package_allowed "$release" "$package" || exit 2
+  [ "$world" != 1 ] || package="$WORLD_PACKAGE"   # (the release mode's, for that build: an app beside the others)
 
   if [ "$release" = 1 ]; then
     # (the versions the game went out with are the project's: BuildInfo.cs; ReleaseMode checks them again)
@@ -665,6 +849,18 @@ main() {
     # [sp-release] (the accounts to uwrun for this build alone: its Editor's release mode makes it the live-test build)
     say "live-test build for $(tr ',' '\n' <<< "$accounts" | sort -u | wc -l) test account(s): TEST BUILD - NOT FOR PLAYERS"
     UW_LIVE_TEST_ACCOUNTS="$accounts" "${launch[@]}"
+  elif [ "$world" = 1 ]; then
+    # (the address to uwrun in a file of the build folder, for this build alone: its Editor's release mode makes it the
+    # test-world build. A path, not the address: Unity and Gradle print environment values when a build fails)
+    say "test-world build, its only server https://<host hidden>: $WORLD_BANNER"
+    (umask 077 && printf '%s\n' "$address" > "$work/test-world") || { say "cannot write in the build folder"; exit 3; }
+    # (a uwrun that knows this build refuses its variable for every other command; one that does not would build a test APK)
+    if UW_TEST_WORLD_FILE="$work/test-world" "${UW_LAUNCHER:-uwrun}" status > /dev/null 2>&1; then
+      say "this machine's uwrun knows no test-world build yet: run Tools/install_uwrun.sh of this project first; nothing built"
+      exit 3
+    fi
+    UW_TEST_WORLD_FILE="$work/test-world" "${launch[@]}"
+    rm -f "$work/test-world"
   else
     "${launch[@]}"
   fi
@@ -683,10 +879,11 @@ main() {
   check_signature "$cand" "$signer" || exit 1
   check_apk "$cand" "$package" || exit 1
   check_live_test_marker "$cand" "$live" || exit 1   # [sp-release]
+  printf '%s' "$address" | check_test_world "$cand" "$world" || exit 1
   check_contents "$cand" "$licences" "$work" || exit 1
   mv -f "$cand" "$out"
   ls -la "$out"
-  say "OK ($([ "$release" = 1 ] && echo "release key and keys" || echo "debug key")$([ "$live" = 1 ] && echo ", live-test build: TEST BUILD - NOT FOR PLAYERS, the test phones only, delete it after the test"), $(stat -c %s "$out") bytes)"
+  say "OK ($([ "$release" = 1 ] && echo "release key and keys" || echo "debug key")$([ "$live" = 1 ] && echo ", live-test build: TEST BUILD - NOT FOR PLAYERS, the test phones only, delete it after the test")$([ "$world" = 1 ] && echo ", test-world build: $WORLD_BANNER, our own phones only, delete it with its world"), $(stat -c %s "$out") bytes)"
 }
 
 # Tools/test_build_apk.sh sources this file for its functions.

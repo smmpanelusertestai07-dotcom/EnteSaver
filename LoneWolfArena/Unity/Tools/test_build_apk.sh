@@ -141,6 +141,15 @@ said "  ... and the failure names it" "libgame.so"
 printf '%s\n' "  In the APK: com.lonewolf.* stray" > "$WORK/bad_token.txt"
 expect fail "a malformed 'In the APK:' token fails" check_contents "$APK" "$WORK/bad_token.txt" "$WORK"
 
+# THE TEST-WORLD BUILD's marks (its version name, its name on the phone, its address in the APK): the debug APK has none.
+WORLD="https://world.invalid/$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"   # (made up: no such host, RFC 2606)
+expect 0 "the debug APK has nothing of a test-world build" check_test_world "$APK" 0
+expect fail "  ... and is none" bash -c '. "$1"; set +e; setup_tools && printf "%s" "$3" | check_test_world "$2" 1' _ "$here/build_apk.sh" "$APK" "$WORLD"
+said "  ... saying why" "does not end in -TESTWORLD"
+expect fail "  ... and carries no address" bash -c '. "$1"; printf "%s" "$3" | check_world_text "$2" 1' _ "$here/build_apk.sh" "$APK" "$WORLD"
+said "  ... saying so" "(texts with an address: 0, with the asked one: 0; other files that hold it: 0)"
+grep -qF -- "${WORLD##*/}" "$WORK/out.txt" && { echo "FAILED:   ... and shows it"; FAILS=$((FAILS + 1)); } || echo "ok:   ... without showing it"
+
 # Release signing with the throwaway key.
 expect 0 "apksigner re-signs with the key, the password from its file" \
   sign_release "$APK" "$WORK/signed.apk" "$KS" "$PASS" lonewolf
@@ -255,9 +264,16 @@ expect 0 "the debug APK is no debuggable build" check_not_debuggable "$APK"
 # named BuildKeys.Release.cs*: "leaks none" when there is none.
 cat > "$WORK/uwrun" << 'EOF'
 #!/usr/bin/env bash
+if [ "$1" = status ]; then
+  # (as uwrun: the test-world build's file is for `uwrun apk` alone; STUB_OLD: a uwrun from before that build)
+  [ -n "${UW_TEST_WORLD_FILE+x}" ] && [ -z "${STUB_OLD:-}" ] && exit 2
+  exit 0
+fi
 echo "$*" >> "$STUB_LOG"
 echo "version ${WA_RELEASE_VERSION_CODE-unset} ${WA_RELEASE_VERSION_NAME-unset}" >> "$STUB_LOG"
 [ -n "${UW_RELEASE_KEYS:-}" ] && echo "a keys file was named (UW_RELEASE_KEYS)" >> "$STUB_LOG"
+f="${UW_TEST_WORLD_FILE-}"
+echo "world ${f:-unset}${f:+ $(stat -c %a "$f") $(sha256sum < "$f" | cut -c1-64) $(env | grep -cF -- "$(cat "$f")")}" >> "$STUB_LOG"
 if [ -n "${UW_RELEASE_KEYS_FD:-}" ]; then
   fd="$UW_RELEASE_KEYS_FD"
   kind=pipe
@@ -306,6 +322,8 @@ nothing_left "and its build folder is gone"
 grep -qx "no keys" "$STUB_LOG" && echo "ok:   ... and gave uwrun no keys" || { echo "FAILED: a debug build got keys"; FAILS=$((FAILS + 1)); }
 grep -qx "version unset unset" "$STUB_LOG" && echo "ok:   ... nor a release version (a test build: ReleaseMode's test app and code)" \
   || { echo "FAILED: a debug build got a release version: $(grep '^version' "$STUB_LOG")"; FAILS=$((FAILS + 1)); }
+grep -qx "world unset" "$STUB_LOG" && echo "ok:   ... nor a test world's address" \
+  || { echo "FAILED: a debug build got a test world: $(grep '^world' "$STUB_LOG")"; FAILS=$((FAILS + 1)); }
 
 # <out.apk> in a git work tree is refused unless git ignores the path (an APK is never committed; a release APK
 # holds the save secret), as uwrun shot refuses a PNG there.
@@ -338,6 +356,25 @@ said "  ... saying where a fast test APK comes from" "a fast test APK is \`uwrun
 : > "$STUB_LOG"
 WA_NO_PACING=1 script fail "build_apk.sh refuses WA_NO_PACING (its builds always pace their frames)" "$here/.." "$WORK/out/nopacing.apk"
 said "  ... saying where a test APK without frame pacing comes from" "a test APK without frame pacing is \`uwrun apk <worktree> <out.apk> nopacing\`"
+[ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
+# THE TEST-WORLD BUILD (--test-world <file with the address>): uwrun gets a copy of the address in the build folder, for its
+# owner alone, and no variable or line holds it; the stand-in's APK is not that app, so nothing is delivered.
+printf '%s\n' "$WORLD" > "$WORK/world.txt"
+: > "$STUB_LOG"
+script fail "build_apk.sh --test-world delivers only an APK of com.lonewolf.arena.world" --test-world "$WORK/world.txt" "$here/.." "$WORK/out/a-TESTWORLD.apk"
+said "  ... saying why" "the APK's package is not com.lonewolf.arena.world"
+[ ! -e "$WORK/out/a-TESTWORLD.apk" ] && echo "ok:   ... and leaves none" || { echo "FAILED: an APK was delivered"; FAILS=$((FAILS + 1)); }
+grep -qE "^world $WORK/tmp/build_apk\.[A-Za-z0-9]*/test-world 600 $(sha256sum < "$WORK/world.txt" | cut -c1-64) 0\$" "$STUB_LOG" \
+  && echo "ok:   ... uwrun was given the address in a file of the build folder, for its owner alone, and in no variable" \
+  || { echo "FAILED: uwrun was given: $(grep '^world' "$STUB_LOG" | cut -c1-200)"; FAILS=$((FAILS + 1)); }
+nothing_left "and its build folder is gone"
+: > "$STUB_LOG"
+STUB_OLD=1 script fail "build_apk.sh --test-world wants a uwrun that knows such a build" --test-world "$WORK/world.txt" "$here/.." "$WORK/out/a-TESTWORLD.apk"
+said "  ... saying what to do" "run Tools/install_uwrun.sh of this project first"
+[ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
+printf 'http://%s\n' "${WORLD#https://}" > "$WORK/bad_world.txt"
+: > "$STUB_LOG"
+script fail "build_apk.sh --test-world refuses an address that breaks the rule" --test-world "$WORK/bad_world.txt" "$here/.." "$WORK/out/a-TESTWORLD.apk"
 [ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
 # The release: --release with the release's version (above every code the game went out with), all checked
 # before the key folder is read or anything is built; a version from the environment is refused.
@@ -427,6 +464,12 @@ if grep -qF -- "$SECRET" "$WORK/script.txt" || grep -qF -- "${SECRET:0:31}" "$WO
   FAILS=$((FAILS + 1))
 else
   echo "ok: the save secret never appears in build_apk.sh's output"
+fi
+if grep -qF -- "${WORLD##*/}" "$WORK/all.txt"; then
+  echo "FAILED: the test world's address appeared in the output"
+  FAILS=$((FAILS + 1))
+else
+  echo "ok: the test world's address never appears in any output"
 fi
 if [ "$FAILS" = 0 ]; then
   echo "test_build_apk: OK"
