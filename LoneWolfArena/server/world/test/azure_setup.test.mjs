@@ -102,6 +102,12 @@ test('a new account: the group, its limits, the mails, and a key that reaches no
   }
   for (const x of needs) assert.ok(role.Actions.includes(x), `the tool needs ${x}`);
   assert.deepEqual(role.Actions.filter((x) => !needs.has(x) && !/\/join\/action$|\/subnets\/|instanceView/.test(x)), [], 'and nothing that it does not need');
+  // (join: to put one of these on another one. Azure looks at it when the card and the machine are made)
+  assert.deepEqual(role.Actions.filter((x) => !needs.has(x)).sort(), [
+    'Microsoft.Compute/virtualMachines/instanceView/read',
+    'Microsoft.Network/networkInterfaces/join/action', 'Microsoft.Network/networkSecurityGroups/join/action', 'Microsoft.Network/publicIPAddresses/join/action',
+    ...['delete', 'join/action', 'read', 'write'].map((x) => `Microsoft.Network/virtualNetworks/subnets/${x}`),
+  ]);
   assert.deepEqual(h.groups[GROUP].roles, [{ sp: h.sp, kind: 'ServicePrincipal', role: `World keeper of ${GROUP}` }]);
   // and a second one, for the account as a whole, with which it can only look
   const sees = h.roles[`World looker of ${GROUP}`];
@@ -203,14 +209,19 @@ test('the limits as Azure reads them: what azure.mjs makes gets through, and not
     ['world-disk', 'a second disk', (x) => (x.name = 'second'), 'world-one'],
     ['world-network', 'something else that costs', (x) => Object.assign(x, { type: 'Microsoft.Network/natGateways' }), 'world-things world-one'],
     ['world-machine', 'a big disk', (x) => (x.properties.storageProfile.osDisk.diskSizeGB = 32767), 'world-disk'],
-    ['world-machine', 'a fast disk', (x) => (x.properties.storageProfile.osDisk.managedDisk.storageAccountType = 'Premium_LRS'), 'world-disk'],
     ['world-machine', 'more disks', (x) => (x.properties.storageProfile.dataDisks = [{ lun: 0, createOption: 'Empty', diskSizeGB: 4 }]), 'world-disk'],
     ['world-disk', 'a disk made big', (x) => (x.properties.diskSizeGB = 32767), 'world-disk'],
-    ['world-disk', 'a disk made fast', (x) => (x.sku.name = 'UltraSSD_LRS'), 'world-disk'],
+    ...['Premium_LRS', 'Premium_ZRS', 'PremiumV2_LRS', 'UltraSSD_LRS', 'StandardSSD_ZRS'].flatMap((kind) => [
+      ['world-disk', `a disk made ${kind}`, (x) => (x.sku.name = kind), 'world-disk'],
+      ['world-machine', `a machine with ${kind}`, (x) => (x.properties.storageProfile.osDisk.managedDisk.storageAccountType = kind), 'world-disk'],
+    ]),
+    ['world-disk', 'one step over 64 GB', (x) => (x.properties.diskSizeGB = 65), 'world-disk'],
+    ['world-machine', 'the same with the machine', (x) => (x.properties.storageProfile.osDisk.diskSizeGB = 65), 'world-disk'],
     // an image whose licence is paid by the hour costs twenty times what the machine does
     ['world-machine', 'BizTalk', image('MicrosoftBizTalkServer', 'BizTalk-Server', '2020-Enterprise'), 'world-image'],
     ['world-machine', 'SQL Server', image('MicrosoftSQLServer', 'sql2022-ws2022', 'enterprise-gen2'), 'world-image'],
     ['world-machine', 'Ubuntu Pro', image('Canonical', 'ubuntu-24_04-lts', 'ubuntu-pro'), 'world-image'],
+    ['world-machine', 'the same words of another maker', image('SomebodyElse', 'ubuntu-24_04-lts', 'server'), 'world-image'],
     ['world-machine', 'another offer of the same maker', image('Canonical', '0001-com-ubuntu-pro-jammy', 'server'), 'world-image'],
     ['world-machine', 'an image of somebody\'s', (x) => (x.properties.storageProfile.imageReference = { communityGalleryImageId: '/CommunityGalleries/a/Images/b/Versions/latest' }), 'world-image'],
     ['world-machine', 'a disk in the place of an image', (x) => delete x.properties.storageProfile.imageReference, 'world-image'],
