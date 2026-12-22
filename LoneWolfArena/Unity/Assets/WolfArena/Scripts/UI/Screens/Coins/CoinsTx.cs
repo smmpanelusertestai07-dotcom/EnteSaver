@@ -219,6 +219,7 @@ namespace WolfArena.UI
             var v = new UiBox(true);
             v.Separation = 0;
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
+            v.style.flexBasis = 0f;             // WrapsInItsShare (LobbyWallets): a long note leaves the pill its place
             h.AddChild(v);
             Label what = UiKit.Label(ServerApi.TxReason(e), 20, UiKit.TEXT, "heavy");
             what.name = "TxReason";

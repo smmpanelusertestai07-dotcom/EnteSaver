@@ -208,6 +208,31 @@ namespace WolfArena.UI.Tests
             Assert.That(frame.Modal, Is.Null);
         }
 
+        /// <summary>The two popups' texts wrap right of their icon, as wide as Godot's, and a closed page's strip wraps the
+        /// server's longest text: no line runs out of its plate.</summary>
+        [Test]
+        public void TheClosedAndUpdateTextsWrapInsideTheirPlates()
+        {
+            using var window = new GodotWindow(fonts);
+            window.Show(host);
+            ((GDict)api.Cfg["features"])["buy"] = false;
+            CoinsPage.ClosedNotice(frame, "buy");
+            window.LayOut();
+            Assert.That(Find<Label>("NoticeText").layout.width, Is.EqualTo(554f).Within(1f), "in the 680 px popup");
+            CoinsPage.UpdatePanel(frame);
+            window.LayOut();
+            foreach (string text in new[] { "UpdateText", "UpdateOffline" })
+                Assert.That(Find<Label>(text).layout.width, Is.EqualTo(576f).Within(1f), text + " in the 720 px popup");
+            api.Cfg["maintenance"] = new System.Text.StringBuilder().Insert(0, "THE SERVER IS BEING MOVED. ", 6).ToString(0, (int)ServerApi.CFG_TEXT_MAX);
+            CoinsPage.Open(host);
+            window.LayOut();
+            var strip = Find<VisualElement>("CoinsClosed");
+            var why = strip.Q<Label>("ClosedWhy");
+            Assert.That(strip.worldBound.xMax, Is.LessThanOrEqualTo(window.Root.worldBound.xMax));
+            Assert.That(why.worldBound.xMax, Is.LessThanOrEqualTo(strip.worldBound.xMax - 13f), "inside the strip");
+            Assert.That(why.layout.height, Is.GreaterThan(1.8f * why.resolvedStyle.fontSize), "on two lines");
+        }
+
         [Test]
         public void APacksBuyMakesAnOrder()
         {
