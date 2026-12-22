@@ -46,6 +46,28 @@ for pair in "1.14.1-unity.2-LIVETEST 1 0" "1.14.1-unity.2 1 1" "1.14.1-LIVETEST-
   else bad "version name '$name' (live-test $live): want $want, got $got"; fi
 done
 
+# A test build's signature: the debug key's one name, in either order (keytool's and the Android Gradle plugin's), and no
+# other; a stand-in for apksigner prints the certificate.
+mkdir -p "$T/bt"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "Number of signers: ${SIGNERS:-1}"' 'echo "Signer #1 certificate DN: $DN"' \
+  'echo "Signer #1 certificate SHA-256 digest: 00"' > "$T/bt/apksigner"
+chmod +x "$T/bt/apksigner"
+while IFS='|' read -r dn signers want; do
+  (BT="$T/bt" DN="$dn" SIGNERS="$signers"; export DN SIGNERS; check_signature "$T/x.apk" "") > /dev/null 2>&1
+  got=$?
+  [ "$got" != 0 ] && got=1
+  if [ "$got" = "$want" ]; then ok "a debug build signed by '$dn' ($signers): $([ "$want" = 0 ] && echo taken || echo refused)"
+  else bad "a debug build signed by '$dn' ($signers): want $want, got $got"; fi
+done << 'EOF'
+CN=Android Debug, O=Android, C=US|1|0
+C=US, O=Android, CN=Android Debug|1|0
+CN=Android Debug, O=Android, C=US|2|1
+CN=Android Debug, O=Another, C=US|1|1
+C=US, O=Android, CN=Android Debug, OU=x|1|1
+CN=Android Debug|1|1
+CN=Wolf Arena|1|1
+EOF
+
 # The whole command line, with a stand-in env.sh that names no Android tools.
 printf '%s\n' "# a stand-in env.sh: no Android tools, no key folder" > "$T/env.sh"
 mkdir -p "$T/wt"

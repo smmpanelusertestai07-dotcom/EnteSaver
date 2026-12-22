@@ -349,7 +349,9 @@ check_signature() {  # <apk> <expected signer sha-256, or "" for the debug key>
   if [ -n "$2" ]; then
     [ "$signed" = "$2" ] || { say "ERROR: APK signer $signed is not the release key ($2)"; return 1; }
   else
-    grep -q "^Signer #1 certificate DN: CN=Android Debug, O=Android, C=US$" <<< "$certs" \
+    # (the one name every Android debug key has, in either order: keytool writes it one way round, the Android Gradle
+    # plugin, which makes the key on a machine that has none, the other)
+    grep -qxE "Signer #1 certificate DN: (CN=Android Debug, O=Android, C=US|C=US, O=Android, CN=Android Debug)" <<< "$certs" \
       || { say "ERROR: a test build must carry Unity's debug key (CN=Android Debug)"; return 1; }
   fi
 }
