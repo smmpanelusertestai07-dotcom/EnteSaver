@@ -31,6 +31,12 @@ namespace WolfArena.Server
         /// Godot's words (server_api.gd) for a second START the server refuses: another line-up than the first START's, or over.
         public const string PAID_AGAIN_TEXT = "ONLY THE PLAYERS OF THE FIRST START CAN PLAY THIS PAID MATCH, AND ITS TIME MAY BE OVER: LEAVE THE ROOM. IF NOBODY PLAYED IT, EVERY ENTRY FEE COMES BACK BY ITSELF.";
 
+        /// Godot's words (server_api.gd, local_match_why) for a match against bots that does not start now, and their title: in a
+        /// paid room before its START, or its START went and its match is not over.
+        public const string PAID_MATCH_TITLE = "PAID MATCH";
+        public const string PAID_ROOM_TEXT = "YOU ARE IN A PAID ROOM: LEAVE IT FIRST.";
+        public const string PAID_WAIT_TEXT = "YOUR PAID MATCH HAS NOT STARTED: TAP START IN THE ROOM AGAIN, OR LEAVE THE ROOM. IF NOBODY PLAYS IT, EVERY ENTRY FEE COMES BACK BY ITSELF.";
+
         const double READ_GAP_S = 3.0;               // the challenge read again after no answer, seconds
 
         const long NO_SEAT = long.MinValue;
@@ -103,7 +109,8 @@ namespace WolfArena.Server
 
         /// The ticket asked for with the challenge `asked` (Paid as it was then) brought its match: that match is the challenge's
         /// (PaidMatchNow: its beats, its result, its prize), whatever its room shows by now. A challenge let go a moment before is
-        /// this phone's again; one reported already is over. Its first /beat goes as the match begins (Godot's bind_match).
+        /// this phone's again; one reported already is over. Its first /beat goes as the match begins (Godot's bind_match). A match
+        /// on the match server is decided there, whoever asked for its seat: this phone never votes on it.
         public void SeatFound(GDict asked)
         {
             string tid = TextAt(asked, "tid") ?? "";
@@ -115,6 +122,7 @@ namespace WolfArena.Server
                 return;
             seatMs = NO_SEAT;
             paidBound = true;
+            paidResult = new RefereeResult();                                                           // REFEREE
             if (Flag(Paid, "started"))
                 PaidChanged?.Invoke();
             else

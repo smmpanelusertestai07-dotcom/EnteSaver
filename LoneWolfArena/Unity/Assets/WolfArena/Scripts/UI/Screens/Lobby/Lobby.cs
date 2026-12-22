@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -156,10 +157,31 @@ namespace WolfArena.UI
             var notice = GameScenes.TakePendingNotice();    // (taken: shown once, and emptied)
             if (notice.HasValue)        // (over the name editor too: lobby_friends.gd's deferred notice opens in its place)
                 Dialogs.Notice(notice.Value.title, notice.Value.text);     // a match that could not start or ended early says why
+            SayPaidEnd(notice);
             if (Services.TryGet<IAudio>(out var audio))
                 audio.PlayMusic(MUSIC, MUSIC_DB);
             GameMarks.Mark("lobby ready");
             MarkUiLaidOut("start", StartButton);
+        }
+
+        /// <summary>A paid match that ended without its results (called off, the other side gone before the first fight, the line lost
+        /// for good): its notice also says what becomes of the entry fee, as the game's server settles it (not in Godot:
+        /// Tools/ported_from/gap_money.txt A PAID MATCH WITHOUT RESULTS). With no notice (the player left it) nothing is asked.
+        /// </summary>
+        void SayPaidEnd((string title, string text)? notice)
+        {
+            var server = Server;
+            if (server == null)
+                return;
+            Label said = notice.HasValue ? Dialogs.Modal?.Q<Label>("NoticeText") : null;
+            if (said == null)
+            {
+                server.ReadPaidEnd(null);
+                return;
+            }
+            string text = notice.Value.text;
+            bool calledOff = string.Equals(notice.Value.title, OnlineEnd.CALLED_OFF, StringComparison.Ordinal);
+            server.ReadPaidEnd(line => said.text = text + "\n" + RoomTexts.PaidEndText(calledOff, line));
         }
 
         // ---------------------------------------------------------------- layout
@@ -573,18 +595,12 @@ namespace WolfArena.UI
                         Dialogs.Notice(t, text);
                         break;
                     }
-                    PaidNoticeFirst(() =>
-                    {
-                        game.TeamMatch = team;
-                        LoadMatch();
-                    });
+                    game.TeamMatch = team;
+                    LoadMatch();
                     break;
                 case "training":
-                    PaidNoticeFirst(() =>
-                    {
-                        game.TeamMatch = new GDict();
-                        LoadMatch();
-                    });
+                    game.TeamMatch = new GDict();
+                    LoadMatch();
                     break;
                 default:
                     StartOnline(route, size, groupN);
@@ -680,43 +696,15 @@ namespace WolfArena.UI
             var game = Game;
             if (game == null)
                 return;
-            PaidNoticeFirst(() =>
-            {
-                game.Practice = true;
-                game.TeamMatch = new GDict();
-                LoadMatch();
-            });
-        }
-
-        /// <summary>
-        /// G1, the paid guard (not as Godot at the pin: lane GPG's fix of lobby.gd): a TRAINING or bot match while the paid
-        /// challenge is started but no match is bound to it (its START reached the server, its match did not start:
-        /// ServerApi.PaidStartedUnbound) gets the notice first, once a challenge (ServerApi.TakePaidNotice: the host's text
-        /// while the same players are seated, everyone else's). Its OK goes on to the match (`go`), which is free: not the
-        /// paid one, so it beats, reports and shows nothing for it. X and back stay in the lobby. No notice: `go` at once.
-        /// </summary>
-        void PaidNoticeFirst(Action go)
-        {
-            var server = Server;
-            string text = server != null ? server.TakePaidNotice() : "";
-            if (text.Length == 0)
-            {
-                go();
-                return;
-            }
-            Dialogs.Notice(RoomTexts.PAID_NOT_STARTED_TITLE, text);
-            var ok = Dialogs.Modal?.Q<UiButton>("NoticeOk");
-            if (ok != null)
-                ok.Pressed += () =>
-                {
-                    if (!StartButton.Disabled)
-                        go();               // (unless a match started loading meanwhile: START is greyed then)
-                };
+            game.Practice = true;
+            game.TeamMatch = new GDict();
+            LoadMatch();
         }
 
         /// <summary>load_match: "The match on this phone loads now (Game.team_match set by the caller: {} for the 1 vs
-        /// 1)": offline, START greyed with LOADING, the match card over the lobby (Loading.start_match), which then goes
-        /// on to the arena.</summary>
+        /// 1). Not while a paid challenge holds this phone (G1, ServerApi.local_match_why): its notice instead, and the
+        /// caller's choices for it (the target dummy, a team against bots) go": offline, START greyed with LOADING, the match
+        /// card over the lobby (Loading.start_match), which then goes on to the arena.</summary>
         public void LoadMatch() => LoadMatch(false);
 
         /// <summary>load_match (`online` false), or lobby_friends.gd _on_net_session's load of an online match (`online`
@@ -726,6 +714,17 @@ namespace WolfArena.UI
         public void LoadMatch(bool online)
         {
             var game = Game;
+            string why = online ? "" : Server?.LocalMatchWhy() ?? "";
+            if (why.Length != 0)
+            {
+                if (game != null)
+                {
+                    game.Practice = false;
+                    game.TeamMatch = new GDict();
+                }
+                Dialogs.Notice(ServerApi.PAID_MATCH_TITLE, why);
+                return;
+            }
             if (game != null)
                 game.Online = online;
             if (online)

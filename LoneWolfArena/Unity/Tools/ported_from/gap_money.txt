@@ -74,3 +74,22 @@ Where this port differs, and why:
     Tests: Tests/Server/ServerUnitTests.Once.cs, CoinsTextsTests.ThePaymentsOwnCoinsAreSaid,
     CoinsPageTests.AReceivedPaymentSaysTheCoinsItBrought, CoinsPagesTests.ARequestSentShowsItsPanel,
     SettingsAccountTests.APaidRoomIsCalledOffBeforeTheAccountGoes.
+  A BOT MATCH WHILE A PAID ROOM HOLDS THE PHONE   Godot's rule (main, newer than server.txt's pin: server_api.gd local_match_why,
+    lobby.gd load_match, tests/paid_guard_unit.gd), in the place of the notice this game showed once before: TRAINING, the target
+    dummy and a team filled with bots start only when no paid challenge holds the phone (ServerApi.LocalMatchWhy, Lobby.LoadMatch).
+    Tests: ServerUnitTests.Paid.cs G1_NoBotMatchWhileAPaidRoomHoldsThePhone, LobbyTests NoBotMatchStartsWhileAPaidRoomHoldsThePhone.
+  A MATCH THE MATCH SERVER DECIDES   Godot's paid match is settled by both phones' votes. The match whose seat came by the paid
+    ticket is decided by the match server: this phone's beats begin with the seat, their "referee" answer is no error, and no vote
+    goes, also when its room was gone before the ticket went (ServerApi.SeatFound).
+    Test: ServerUnitTests.Referee.cs AMatchOfTheMatchServerBeatsOnceSeatedAndIsNeverVotedOn.
+  A PAID MATCH WITHOUT RESULTS   a match that ends with no results screen (called off, the other side gone before the first fight,
+    the line lost for good) says why in the lobby's notice; of a paid one the notice also says what the game's server settled:
+    PAID MATCH: with the fee that comes back, the prize or ENTRY LOST (Lobby.SayPaidEnd, ServerApi.ReadPaidEnd,
+    RoomTexts.PaidEndText). A player who left it himself gets no notice, as in Godot.
+    Tests: ServerUnitTests.Referee.cs APaidMatchWithoutAResultsScreenIsReadOnceForTheLobby and the one after it,
+    LobbyMatchNoticeTests APaidMatch*, RoomsTests The_End_Of_A_Paid_Match_Is_Kept_For_The_Lobbys_Notice.
+  FIRST TO 7   no match goes past round 9 (arena_rules.gd MAX_ROUNDS), so first to 7 can end 5-4. This phone's pages say so where
+    the goal is chosen or read: the create page (ROUNDS (AT MOST 9)), a room's tags and a paid card (FIRST TO 7 (AT MOST 9
+    ROUNDS)), the rule table (7 (MAX 9 ROUNDS)). RoomRules.Summary and Table keep Godot's words (goldens; a free room's card
+    carries them to other phones). Tests: RoomRulesTests AGoalThatMayNotBeReachedSaysHowManyRoundsThereAre, RoomTextsTests,
+    EveryPage's rooms.

@@ -737,10 +737,10 @@ scripts/lobby.gd	face_light	PORTED	App/Scenes/LobbyStage.cs:693
 scripts/lobby.gd	fill_needed	PORTED	UI/Screens/Lobby/LobbyRules.cs:90
 scripts/lobby.gd	in_room_now	PORTED	UI/Screens/Rooms/RoomTab.cs:52
 scripts/lobby.gd	invite_for_duel	PORTED	UI/Screens/Lobby/Lobby.cs:633; UI/Screens/Social/SocialLobby.cs:220
-scripts/lobby.gd	load_match	PART	UI/Screens/Lobby/Lobby.cs:697; Server/ServerApi.Paid.cs:325
+scripts/lobby.gd	load_match	PORTED	UI/Screens/Lobby/Lobby.cs:714
 scripts/lobby.gd	member_slots	PORTED	Core.Rules/LineupRules.cs:139
 scripts/lobby.gd	open_room_page	PORTED	UI/Screens/Lobby/Lobby.cs:908
-scripts/lobby.gd	start_practice	PORTED	UI/Screens/Lobby/Lobby.cs:654; UI/Screens/Search/LobbyOnline.cs:343
+scripts/lobby.gd	start_practice	PORTED	UI/Screens/Lobby/Lobby.cs:670; UI/Screens/Search/LobbyOnline.cs:343
 scripts/lobby_aura.gd	_make_embers	PORTED	Game/World/LobbyAura.cs:305
 scripts/lobby_aura.gd	_make_foot_glow	PORTED	Game/World/LobbyAura.cs:271
 scripts/lobby_aura.gd	_on_clip	PORTED	Game/World/LobbyAura.cs:403
@@ -1379,7 +1379,7 @@ scripts/server_api.gd	kept_orders	PORTED	Server/ServerApi.Shop.cs:170
 scripts/server_api.gd	kept_recovery	PORTED	Server/ServerApi.Saves.cs:122
 scripts/server_api.gd	last_order	PORTED	Server/ServerApi.Shop.cs:254
 scripts/server_api.gd	ledger_word	PORTED	Server/ServerApi.Account.cs:374
-scripts/server_api.gd	local_match_why	PART	App/LanHooks.cs:204; UI/Screens/Lobby/Lobby.cs:698
+scripts/server_api.gd	local_match_why	PORTED	Server/ServerApi.Paid.cs:325
 scripts/server_api.gd	maintenance	PORTED	Server/ServerApi.Config.cs:314
 scripts/server_api.gd	mark_order	PORTED	Server/ServerApi.Shop.cs:273
 scripts/server_api.gd	match_is_paid	PORTED	Server/ServerApi.Paid.cs:310

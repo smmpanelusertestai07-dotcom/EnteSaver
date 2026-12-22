@@ -41,13 +41,14 @@ namespace WolfArena.UI
         }
 
         /// <summary>The match is over (back in the lobby), or its ticket ended without it: Godot's way again for the next paid
-        /// match, and (G1) no match bound to the paid challenge any more (ServerApi.UnbindPaid: no /beat, no result).</summary>
+        /// match, and (G1) no match bound to the paid challenge any more (ServerApi.UnbindPaid: no /beat, no result; first, while it
+        /// is known who decides it).</summary>
         public static void EndMatch(ServerApi api)
         {
             if (api == null)
                 return;
-            api.PaidResult = new PhoneVotes();                                                      // REFEREE
             api.UnbindPaid();                                                                       // REFEREE
+            api.PaidResult = new PhoneVotes();                                                      // REFEREE
         }
 
         /// <summary>

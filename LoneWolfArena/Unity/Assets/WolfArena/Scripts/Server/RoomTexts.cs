@@ -255,12 +255,12 @@ namespace WolfArena.Server
         public const string NO_QUICK_ROOM = "NO OPEN ROOM WITHOUT A PASSWORD RIGHT NOW: CREATE ONE";
 
         /// <summary>RoomList.rules_line: a paid card's rules in one line: the create page's settings read back
-        /// (RoomRules.summary), else the text as it came (cut at a word, "…" past RULES_LINE_MAX), "" for none.</summary>
+        /// (RoomRules.summary, here Lines), else the text as it came (cut at a word, "…" past RULES_LINE_MAX), "" for none.</summary>
         public static string RulesLine(GDict card)
         {
             GDict r = ServerApi.CardRules(card);
             if (!r.IsEmpty())
-                return string.Join("  ·  ", RoomRules.Summary(r, GV.Int(card.Get("size", 1L)) > 1));
+                return string.Join("  ·  ", RoomRules.Lines(r, GV.Int(card.Get("size", 1L)) > 1));
             return GStr.ToUpper(ServerApi.CutWords(ServerApi.CleanText(card.Get("rules", ""), RULES_LINE_MAX * 2), RULES_LINE_MAX));
         }
 
@@ -414,6 +414,21 @@ namespace WolfArena.Server
                 case "jump": return N(value) + "%";
                 default: return N(value);
             }
+        }
+
+        /// <summary>A stepped rule's name beside its choice: ROUNDS also says when the match may end before the goal (RoomRules.MostRounds).</summary>
+        public static string StepName(string key, long value)
+        {
+            long most = key == "rounds" ? RoomRules.MostRounds(value) : 0;
+            return RoomDraft.StepLabel(key) + (most > 0 ? GStr.Format(" (AT MOST %d)", most) : "");
+        }
+
+        /// <summary>A rule's value in a room's rule table (room_page.gd rule_grid): ROUNDS TO WIN too says how many rounds there are at most.
+        /// </summary>
+        public static string RuleValue(RoomRules.TableRow row)
+        {
+            long most = row.Key == "rounds" ? RoomRules.MostRounds(GStr.ToInt(row.Value)) : 0;
+            return row.Value + (most > 0 ? GStr.Format(" (MAX %d ROUNDS)", most) : "");
         }
 
         /// <summary>The page heading of the create form (lobby_friends.open): CREATE ROOM / CREATE PAID ROOM.</summary>
@@ -758,14 +773,12 @@ namespace WolfArena.Server
             GStr.Format("Put %s out of the room? They cannot come back into it.", who) + (paid ? " Their entry fee goes back to them." : "");
         public const string COPIED = "COPIED: SEND IT TO YOUR FRIENDS";
 
-        // ---------------------------------------------------------------- G1, the paid guard (not at the pin: lobby.gd)
-
-        /// <summary>The lobby's notice before a TRAINING or bot match while the paid challenge is started but its match did
-        /// not start (ServerApi.TakePaidNotice: once a challenge; its OK goes on to the free match): the title (G1 names
-        /// none: this port's), the host's text while the same players are still seated (ServerApi.StartAgainNow: only
-        /// the host can START, and the server starts again only for that roster), everyone else's.</summary>
-        public const string PAID_NOT_STARTED_TITLE = "PAID MATCH";
-        public const string PAID_NOT_STARTED_HOST = "YOUR PAID MATCH DID NOT START. TAP START IN THE ROOM AGAIN. IF NOBODY PLAYS IT, EVERY ENTRY FEE COMES BACK BY ITSELF. THIS MATCH IS FREE AND DOES NOT COUNT FOR IT.";
-        public const string PAID_NOT_STARTED = "YOUR PAID MATCH DID NOT START. NOBODY PLAYED IT, SO EVERY ENTRY FEE COMES BACK BY ITSELF IN A FEW MINUTES. THIS MATCH IS FREE AND DOES NOT COUNT FOR IT.";
+        // ---- a paid match that ended without its results (not in Godot: Tools/ported_from/gap_money.txt A PAID MATCH WITHOUT RESULTS)
+        /// <summary>The lobby's notice of such a match also says what becomes of its entry fee: `line`, the server's outcome line as
+        /// it comes. One the match server called off (`calledOff`) gives every fee back by itself: said until the server says it.
+        /// </summary>
+        public static string PaidEndText(bool calledOff, string line) =>
+            ServerApi.PAID_MATCH_TITLE + ": " + (calledOff && (line == ServerApi.WAITING_LINE || line == ServerApi.LATER_LINE) ? PAID_OFF_TEXT : line);
+        public const string PAID_OFF_TEXT = "EVERY ENTRY FEE COMES BACK BY ITSELF.";
     }
 }

@@ -310,8 +310,8 @@ namespace WolfArena.Server
         /// The paid challenge this phone is in (empty: none): {tid, fee, code, host, role, size, name, public, team,
         /// players, started, started_ms, lobby, invited, reported, beat_over} (CreateChallenge or JoinChallenge make it,
         /// FollowPaid follows it, MatchStarting or StartChallenge start it; set: tests only). Not at the pin (G1, the
-        /// paid guard: ServerApi.Paid.cs): a new one, or none, has no match bound to it (PaidBound), no START roster and no
-        /// seat asked for (SeatLeft). One the server gave back (TakeBack) has its `rules` too.
+        /// paid guard: ServerApi.Paid.cs): a new one, or none, has no match bound to it (PaidBound) and no seat asked for
+        /// (SeatLeft). One the server gave back (TakeBack) has its `rules` too.
         public GDict Paid
         {
             get => paid;
@@ -319,7 +319,6 @@ namespace WolfArena.Server
             {
                 paid = value;
                 paidBound = false;
-                startRoster = null;
                 seatMs = NO_SEAT;
                 stray = "";                          // (the server's word of before is old now)
             }

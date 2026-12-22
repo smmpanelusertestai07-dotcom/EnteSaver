@@ -339,7 +339,7 @@ namespace WolfArena.UI
                 k.name = "RuleKey_" + row.Key;
                 UiLayout.SetSizeFlagsHorizontal(k, UiLayout.SIZE_EXPAND_FILL);
                 g.Add(k);
-                Label val = UiKit.Label(row.Value, 17, row.Differs ? UiKit.ACCENT : UiKit.TEXT, "heavy");
+                Label val = UiKit.Label(RoomTexts.RuleValue(row), 17, row.Differs ? UiKit.ACCENT : UiKit.TEXT, "heavy");
                 val.name = "RuleValue_" + row.Key;
                 val.style.unityTextAlign = TextAnchor.UpperRight;
                 g.Add(val);

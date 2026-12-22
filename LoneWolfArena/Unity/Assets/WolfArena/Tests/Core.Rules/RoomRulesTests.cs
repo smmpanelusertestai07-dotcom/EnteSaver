@@ -55,6 +55,30 @@ namespace WolfArena.Core.Rules.Tests
         }
 
         [Test]
+        public void AGoalThatMayNotBeReachedSaysHowManyRoundsThereAre()
+        {
+            // a match never goes past round 9: first to 7 can end 5-4 there, every other goal of a room is played out
+            foreach (long goal in RoomRules.ROUNDS)
+            {
+                bool early = false;
+                for (long mine = 0; mine < goal; mine++)
+                    for (long theirs = 0; theirs < goal; theirs++)
+                        early |= mine + theirs > 0 && ArenaRules.MatchOverAfter(mine + theirs, mine, theirs, goal);
+                Assert.That(early, Is.EqualTo(goal == 7), "first to " + goal + " over before a side has its wins, with no round a draw");
+                Assert.That(RoomRules.MostRounds(goal), Is.EqualTo(goal == 7 ? 9 : 0), "first to " + goal);
+                foreach (bool team in new[] { false, true })
+                {
+                    GDict r = RoomRules.Classic(team ? 2 : 1);
+                    r["rounds"] = goal;
+                    List<string> godots = RoomRules.Summary(r, team), shown = RoomRules.Lines(r, team);
+                    Assert.That(godots[0], Is.EqualTo("FIRST TO " + goal), "a room's card: Godot's words");
+                    Assert.That(shown[0], Is.EqualTo(goal == 7 ? "FIRST TO 7 (AT MOST 9 ROUNDS)" : "FIRST TO " + goal), "this phone's pages");
+                    Assert.That(shown.GetRange(1, shown.Count - 1), Is.EqualTo(godots.GetRange(1, godots.Count - 1)), "the other rules");
+                }
+            }
+        }
+
+        [Test]
         public void OnlyARoomsSessionPlaysByItsRules()
         {
             Assert.That(RoomRules.Active(false, new GDict { { "hp", 50L } }).Custom, Is.False,

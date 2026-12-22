@@ -207,6 +207,9 @@ namespace WolfArena.Server.Tests
             Assert.That(RoomTexts.FeeLine(50, 2), Does.Contain("EVERY PLAYER PAYS 50 COINS"));
             Assert.That(RoomTexts.FeeLine(50, 2), Does.Contain("UP TO 200 DIAMONDS"));
             Assert.That(RoomTexts.StepText("rounds", 5), Is.EqualTo("FIRST TO 5"));
+            Assert.That(RoomTexts.StepName("rounds", 5), Is.EqualTo("ROUNDS"));
+            Assert.That(RoomTexts.StepName("rounds", 7) + "  " + RoomTexts.StepText("rounds", 7), Is.EqualTo("ROUNDS (AT MOST 9)  FIRST TO 7"), "it can end 5-4");
+            Assert.That(RoomTexts.StepName("jump", 100), Is.EqualTo("JUMP HEIGHT"));
             Assert.That(RoomTexts.StepText("speed", 125), Is.EqualTo("125%"));
             Assert.That(RoomTexts.StepText("hp", 200), Is.EqualTo("200"));
             Assert.That(RoomTexts.CreateHead("game"), Is.EqualTo("GAME SETTINGS"));
@@ -565,6 +568,13 @@ namespace WolfArena.Server.Tests
         {
             GDict classic = new GDict { ["size"] = 1L, ["rules"] = RoomRules.Text(RoomRules.Classic(1)) };
             Assert.That(RoomTexts.RulesLine(classic), Is.EqualTo(string.Join("  ·  ", RoomRules.Summary(RoomRules.Classic(1), false))));
+            GDict seven = RoomRules.Classic(4);
+            seven["rounds"] = 7L;
+            Assert.That(RoomTexts.RulesLine(new GDict { ["size"] = 4L, ["rules"] = RoomRules.Text(seven) }), Does.StartWith("FIRST TO 7 (AT MOST 9 ROUNDS)"));
+            foreach (RoomRules.TableRow row in RoomRules.Table(seven, true))
+                Assert.That(RoomTexts.RuleValue(row), Is.EqualTo(row.Key == "rounds" ? "7 (MAX 9 ROUNDS)" : row.Value), row.Label);
+            foreach (RoomRules.TableRow row in RoomRules.Table(RoomRules.Classic(1), false))
+                Assert.That(RoomTexts.RuleValue(row), Is.EqualTo(row.Value), row.Label);
             GDict typed = new GDict { ["size"] = 1L, ["rules"] = "fast and furious" };
             Assert.That(RoomTexts.RulesLine(typed), Is.EqualTo("FAST AND FURIOUS"));
             GDict none = new GDict { ["size"] = 1L };

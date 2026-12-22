@@ -411,7 +411,7 @@ namespace WolfArena.UI
                     d.Step(k);                       // (a dark dropdown steps to the next choice)
                     Redraw();
                 };
-                grid.AddChild(CellLabel(RoomDraft.StepLabel(k)));
+                grid.AddChild(CellLabel(RoomTexts.StepName(k, GV.Int(r[k]))));
                 grid.AddChild(f);
             }
             form.AddChild(grid);

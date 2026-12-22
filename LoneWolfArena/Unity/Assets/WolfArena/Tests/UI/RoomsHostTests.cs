@@ -892,7 +892,7 @@ namespace WolfArena.UI.Tests
             s.Back();                                   // (STAY)
             Assert.That(s.PopupOpen, Is.False);
             RoomsHost.Process(view, RoomsHost.REFRESH_S);
-            Assert.That(s.Q<Label>("RuleValue_rounds").text, Is.EqualTo("7"), "built at the refresh after it closed");
+            Assert.That(s.Q<Label>("RuleValue_rounds").text, Is.EqualTo("7 (MAX 9 ROUNDS)"), "built at the refresh after it closed");
             Assert.That(s.Q<Label>("RoomsTitle").text, Is.EqualTo("MINE"));
         }
 

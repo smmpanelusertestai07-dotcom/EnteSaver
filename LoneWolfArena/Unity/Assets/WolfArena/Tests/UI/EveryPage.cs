@@ -705,9 +705,11 @@ namespace WolfArena.UI.Tests
                     return screen;
                 });
                 void Tap(string button) => screen.Q<UiButton>(button).EmitPressed();
+                string RoundsStep() => screen.Q<UiButton>("Rule_rounds").text;
                 GDict all = RoomRules.Classic(4);
                 all["gun"] = "fixed";
                 all["name"] = WIDE + " ROOM";
+                all["rounds"] = 7L;                              // (the longest value of the rule table: MAX 9 ROUNDS)
                 link.Listed.Add(new GDict
                 {
                     ["code"] = "483920", ["id"] = "h7", ["name"] = WIDE + " ROOM", ["host"] = WIDE, ["size"] = 4L, ["filled"] = 7L, ["total"] = 8L,
@@ -725,6 +727,12 @@ namespace WolfArena.UI.Tests
                     At("CREATE ROOM game" + kind, () => Tap("RoomPage_game"));
                 }
                 At("CREATE ROOM game, one gun", () => Tap("Rule_gun_fixed"));
+                At("CREATE ROOM game, first to 7", () =>
+                {
+                    for (int i = 0; i < RoomRules.ROUNDS.Count && RoundsStep() != "FIRST TO 7"; i++)
+                        Tap("Rule_rounds");
+                });
+                Assert.That(RoundsStep(), Is.EqualTo("FIRST TO 7"));
                 link.RoomCode = "654321";
                 link.RoomRules = all;
                 link.JoinedRules = all;
