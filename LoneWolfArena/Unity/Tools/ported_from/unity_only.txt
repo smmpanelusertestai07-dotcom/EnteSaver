@@ -567,11 +567,12 @@ DIFFERENT FROM GODOT (settings_panel.gd's frame rates, game.gd fps_options_for):
   value) is IScreenRateNow.ScreenRateNow, which PerfGovernor (its target) and FrameRateLog go by (PerfGovernor.PhoneRate).
   Test: Tests/App/PlatformTests.cs (AScreenSlowedForTheGameStillOffersItsFasterFrameRates), FrameRateLogTests.cs.
 DIFFERENT FROM GODOT (viewport.cpp _drop_mouse_focus: the app loses the focus while a finger is down): nothing is pressed
-  Godot hands the pressed control a release then, so a button under the finger is still pressed as the app goes to the
-  background. Here every finger that is down ends as a touch the phone takes away does (a PointerCancelEvent to what has
-  it: FingerWatch.OnAppFocus, Scripts/UI/UiScroll.cs): a button presses nothing, a slider keeps the value it has, a list
-  stays where it is. Unity tells the UI nothing of these fingers, and UI Toolkit then handed the next touch to what had
-  the last one. Tests: Tests/UI/ListTouchTests.cs (AFingerThatIsDownWhenTheAppGoesAwayIsGone).
+  Godot hands the pressed control a release then, so a button of a list (it passes its touches on: drag_scroll) is still
+  pressed as the app goes to the background; one that keeps its touch is not. Here every finger that is down ends as a touch
+  the phone takes away does (a PointerCancelEvent to what has it: FingerWatch.OnAppFocus, Scripts/UI/UiScroll.cs): a button
+  presses nothing, a slider keeps the value it has, a list stays where it is. Unity tells the UI nothing of these fingers,
+  and UI Toolkit then handed the next touch to what had the last one. Tests: Tests/UI/ListTouchTests.cs
+  (AFingerThatIsDownWhenTheAppGoesAwayIsGone).
 NEW IN UNITY, no Godot source (Unity's Input System and UI Toolkit, seen on a phone 22 Dec): one press per finger
   The Input System reports a touch as pressed a second time when it begins to move, at the place it has by then, and UI
   Toolkit takes that for a new press: a tap that closed a pop-up pressed what lay under it, a press on a scroll bar's
