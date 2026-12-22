@@ -119,7 +119,7 @@ namespace WolfArena.Server
         int search;                          // this search's number: an answer to an earlier one is dropped
 
         /// A search through the game's ServerApi (its signed queue).
-        public MatchSearch(ServerApi api) : this((body, done) => api.Request("POST", TICKET_PATH, body, done)) { }
+        public MatchSearch(ServerApi api) : this((body, done) => api.AskTicket(body, done)) { }
 
         /// A search whose asks go through `post` (the body, then done(reply) once, as ServerApi.Request answers); `newQ`
         /// makes each search's q (null: NewQ, the system's random numbers).

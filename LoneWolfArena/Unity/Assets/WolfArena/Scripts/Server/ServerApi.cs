@@ -321,6 +321,7 @@ namespace WolfArena.Server
                 paidBound = false;
                 startRoster = null;
                 seatMs = NO_SEAT;
+                stray = "";                          // (the server's word of before is old now)
             }
         }
         GDict paid = new GDict();

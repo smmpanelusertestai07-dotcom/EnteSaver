@@ -85,9 +85,11 @@ namespace WolfArena.Server
                 ["code"] = code, ["name"] = name, ["size"] = size, ["fee"] = fee, ["rules"] = GStr.Length(rules) <= RULES_MAX ? rules : "",
                 ["public"] = isPublic, ["pw"] = pw, ["app"] = APP,   // [sp-coins] the paid rooms across apps
             };
+            PaidAsked();
             Request("POST", "/v1/t/create", body, r =>
             {
                 r = OtherAppRead(r);                // [sp-coins]
+                PaidAnswered(r);
                 if (r.Ok && r.Data.Get("tid") is string tid && tid != "")
                 {
                     ICloudLink cloud = Cloud;
@@ -116,9 +118,11 @@ namespace WolfArena.Server
             string tid = TextOr(card, "tid", odd);
             SayOdd(ref joinOddSaid, "join_challenge: the card's ", odd);
             KeepIn(tid);
+            PaidAsked();
             Request("POST", "/v1/t/" + tid + "/join", new GDict { ["app"] = APP }, r =>   // [sp-coins] the app
             {
                 r = OtherAppRead(r);                // [sp-coins]
+                PaidAnswered(r);
                 if (r.Ok)
                 {
                     odd.Clear();

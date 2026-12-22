@@ -177,6 +177,7 @@ namespace WolfArena.Server
         internal void SetActive(object v)
         {
             string tid = v is string s ? s : "";
+            StraySaid(tid);
             if (tid != ActiveTid)
             {
                 ActiveTid = tid;

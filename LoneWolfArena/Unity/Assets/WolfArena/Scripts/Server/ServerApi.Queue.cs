@@ -145,6 +145,7 @@ namespace WolfArena.Server
                     PollLobby();
                     settleAsk = settleAsk || !Unsure.IsEmpty();    // (a restore with no answer: with every poll until the ledger says)
                 }
+                FollowStray();
             }
             if (settleAsk && restoring == 0)
             {
