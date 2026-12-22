@@ -77,8 +77,8 @@ test('the list: what the tool may ask, and that nothing which spends, destroys o
     ['POST', '/api/vps/v1/post-install-scripts'], ['PUT', `${VM}/${id}/hostname`], ['PUT', `${VM}/${id}/nameservers`], ['POST', `${VM}/${id}/ptr/1`],
     ['DELETE', '/api/vps/v1/firewall/1'], ['POST', `/api/vps/v1/firewall/1/deactivate/${id}`], ['POST', '/api/vps/v1/firewall/1/rules'],
     ['GET', '/api/domains/v1/portfolio'], ['POST', '/api/domains/v1/portfolio'], ['PUT', '/api/dns/v1/zones/a.example'], ['GET', '/api/hosting/v1/websites'],
-    // another project, the text that holds the gate, and ways around the list
-    ['DELETE', `${VM}/${id}/docker/other/down`], ['GET', `${VM}/${id}/docker/${PROJECT}`], ['POST', `${VM}/${id}/docker/${PROJECT}/update`],
+    // another project, and ways around the list
+    ['DELETE', `${VM}/${id}/docker/other/down`], ['GET', `${VM}/${id}/docker/other`], ['POST', `${VM}/${id}/docker/${PROJECT}/update`],
     ['GET', `${VM}/`], ['GET', `${VM}/${id}/docker/../../../../../billing/v1/orders`], ['POST', `${VM}?x=${id}/setup`], ['POST', `${VM}/${id}/setup/`], ['GET', `${VM}/0`],
     ['GET', `${VM}/${id}\n`], ['get', VM], ['HEAD', VM], ['GET', `https://world.example${VM}`], ['GET', `//world.example${VM}`], ['GET', '/api/vps/v1/firewall?page=1&x=2'],
   ]) assert.equal(allowed(method, path), false, `${method} ${path}`);
@@ -253,6 +253,40 @@ test('429: the pause the provider names is kept, then the same call again; a ser
   assert.equal(d.calls.length, before + 1);
   d.stop();
   await assert.rejects(send('POST', '/api/vps/v1/firewall', { name: 'y' }), /no answer.*it may have been done all the same/);
+});
+
+test('an address that is not kept here any more is read back from the machine, never made anew while a world runs', async (t) => {
+  for (const flags of [[], ['--inline']]) {
+    const d = await desk(t);
+    const lose = () => rmSync(join(d.dir, 'kept'), { recursive: true });
+    const first = await d.tool('up', 'main', '--go', ...flags);
+    assert.equal(first.code, 0);
+    lose();
+    // whatever is asked first: a look, or the next commit
+    const look = await d.tool('health');
+    assert.equal(look.code, 0, look.text);
+    assert.match(look.text, /NOTE {8}the world's address was not kept here: read back from the machine/);
+    assert.ok(!look.text.includes(first.kept.gate), look.text);
+    assert.deepEqual([look.kept.url, look.kept.machine, look.kept.commit], [first.kept.url, 17923, COMMIT]);
+    assert.equal(readFileSync(d.file.replace('.json', '.url'), 'utf8'), `${first.kept.url}\n`);
+    assert.equal(statSync(d.file).mode & 0o777, 0o600);
+    lose();
+    const next = await d.tool('update', 'next', '--go', ...flags);
+    assert.deepEqual([next.code, next.kept.url], [0, first.kept.url]);
+    assert.ok(!next.text.includes(first.kept.gate), next.text);
+  }
+  // the provider does not say it: a new one, and what that means
+  const d = await desk(t);
+  const first = await d.tool('up', 'main', '--go');
+  rmSync(join(d.dir, 'kept'), { recursive: true });
+  d.faults.silent = true;
+  const look = await d.tool('health');
+  assert.deepEqual([look.code, look.kept], [1, null]);
+  assert.match(look.text, /address is not kept here/);
+  const next = await d.tool('update', 'next', '--go');
+  assert.equal(next.code, 0);
+  assert.notEqual(next.kept.gate, first.kept.gate);
+  assert.match(next.text, /NOTE {8}the address of the world that runs is not known here: it gets a new one, and the test app has to be built again/);
 });
 
 test('two machines: it asks which one, takes it, and keeps to it', async (t) => {

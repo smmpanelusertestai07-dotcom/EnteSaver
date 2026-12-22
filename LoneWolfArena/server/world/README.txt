@@ -34,7 +34,8 @@ THE ADDRESS
   vps.mjs makes the gate at the first up and keeps the address on this computer, in the folder .lonewolf
   of the home folder, readable by its owner only: world.json (what the tool needs) and world.url (the
   address alone, one line: what check.mjs and the build of the test app read; Unity/Tools/AGENTS.txt).
-  Lost? The next up makes a new gate, and the test app has to be built again.
+  Lost (another computer, a new session)? status, health and update read it back from the machine. Only
+  when it is neither here nor there is a new gate made, and then the test app has to be built again.
 
 THE DAY THE MACHINE IS THERE
   What it takes: a KVM machine of the provider with "Ubuntu 24.04 with Docker" (or one that is bought

@@ -7,7 +7,8 @@
 // so), slow (minutes an action takes), broken (calls answered 500 first, for GET), lost (a deploy
 // loses the volumes), empty (a deploy leaves no container), docker (false: a system without Docker),
 // bad (a part that does not come up), stuck (a part that ends in an error and is started again, for
-// ever), held (the provider holds the processor back).
+// ever), silent (the variables of a project are not given back), held (the provider holds the
+// processor back).
 import http from 'node:http';
 
 export function clockOf(start = Date.UTC(2026, 11, 22, 9)) {
@@ -134,6 +135,10 @@ export async function provider({ bearer = 'the-word-of-nobody', machines = [mach
       const p = { name: body.project_name, content: body.content, environment: body.environment ?? null, at: clock.at + 60000, n: ++deploys, born: old && !faults.lost ? old.born : iso(clock.at).replace('T', ' ').replace('Z', ''), accounts: old && !faults.lost ? old.accounts + 2 : 0 };
       projects.set(m.id, [...list.filter((x) => x !== old), p]);
       return action('Docker compose up', 1, faults.action ?? 'success');
+    }],
+    ['GET', /^\/api\/vps\/v1\/virtual-machines\/(\d+)\/docker\/([\w-]+)$/, (m, name) => {
+      const p = (projects.get(m.id) ?? []).find((x) => x.name === name);
+      return p ? { content: p.content, environment: faults.silent ? null : p.environment } : null;
     }],
     ['GET', /^\/api\/vps\/v1\/virtual-machines\/(\d+)\/docker\/([\w-]+)\/containers$/, (m, name) => {
       const p = (projects.get(m.id) ?? []).find((x) => x.name === name);

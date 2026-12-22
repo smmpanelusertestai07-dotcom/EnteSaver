@@ -17,7 +17,8 @@
 //   --machine <id>   which machine, when there is more than one (machines --show has the ids)
 //   --show           the machine's id, name and address too (never the gate, never the token)
 //   --file <path>    where the world's address is kept (world.json in the folder .lonewolf of the
-//                    home folder; the same address alone, one line, beside it in world.url)
+//                    home folder; the same address alone, one line, beside it in world.url). Lost?
+//                    status, health and update read it back from the machine
 //   --inline         the variables written into the compose text itself, should the provider not
 //                    fill them in from its field for them
 //   --mirror         the images from Google's copy of Docker Hub instead (the same ones: a digest names
@@ -62,6 +63,7 @@ export const ALLOWED = [
   ['GET', `${VM}/${ID}/actions/${ID}`],
   ['GET', `${VM}/${ID}/ongoing-action`],
   ['GET', `${VM}/${ID}/docker`],
+  ['GET', `${VM}/${ID}/docker/${PROJECT}`],         // (to read back an address that is lost here)
   ['GET', `${VM}/${ID}/docker/${PROJECT}/containers`],
   ['GET', `${VM}/${ID}/docker/${PROJECT}/logs`],
   ['GET', `/api/vps/v2/virtual-machines/${ID}/metrics\\?period=(?:daily|weekly|monthly|6months)`],
@@ -115,6 +117,14 @@ export function readyOf(logs) {
   const lines = (logs ?? []).filter((s) => s.service === 'world' || /world(?:[-_]\d+)?$/.test(s.service ?? '')).flatMap((s) => s.entries ?? []).map((e) => e.line);
   const m = lines.map((l) => /ready: money off, database of (.+?) UTC .*?(\d+) accounts?, (\d+) match/.exec(l)).filter(Boolean).at(-1);
   return m ? { born: m[1], accounts: Number(m[2]), matches: Number(m[3]) } : null;
+}
+
+/** The world's address in what the provider keeps of its project: the variables, or the text they are written into. */
+export function addressIn(project) {
+  const text = `${project?.environment ?? ''}\n${project?.content ?? ''}`;
+  const of = (name, form) => new RegExp(`(?:^|[\\s{,])${name}(?:=|: *"?)(${form})(?=["\\s,}]|$)`, 'm').exec(text)?.[1];
+  const [host, gate, commit] = [of('HOST', '[a-z0-9.-]+'), of('GATE', '[a-z0-9]{24,40}'), of('COMMIT', '[0-9a-f]{40}')];
+  return host && gate ? { host, gate, url: `https://${host}/${gate}`, commit } : null;
 }
 
 // ------------------------------------------------------------ the one way out
@@ -318,6 +328,23 @@ export async function run(argv, {
     }
   };
 
+  // the address, should this computer not have it (any more): the project on the machine still does
+  const recall = async (m) => {
+    if (world.gate || m.state !== 'running') return;
+    const nothing = (e) => {
+      if (!(e instanceof Stop) || /401/.test(e.message)) throw e;
+      return null;                                  // (no Docker there yet)
+    };
+    if (!(await get(`${VM}/${m.id}/docker`).catch(nothing))?.some((p) => p.name === PROJECT)) return;
+    const found = addressIn(await get(`${VM}/${m.id}/docker/${PROJECT}`).catch(nothing));
+    if (!found) return;
+    hide(found.gate, '<gate>', true);
+    hide(found.host, '<machine\'s name>');
+    world = { ...found, machine: m.id };
+    saveWorld(o, world);
+    tell('NOTE        the world\'s address was not kept here: read back from the machine, and kept again');
+  };
+
   const deploy = async (m, word) => {
     const commit = git(['rev-parse', '--verify', '--quiet', `${word}^{commit}`]).trim();
     if (!/^[0-9a-f]{40}$/.test(commit)) throw new Stop(`git knows no commit "${word}"`);
@@ -353,6 +380,7 @@ export async function run(argv, {
       });
       for (const p of there.filter((x) => x.name !== PROJECT)) tell(`NOTE        another project is on this machine: ${p.name}, ${p.state}. If it holds 80 or 443, the front cannot start`);
       if (there.some((x) => x.name === PROJECT)) {
+        if (!world.gate) tell('NOTE        the address of the world that runs is not known here: it gets a new one, and the test app has to be built again');
         before = readyOf(await logsOf(m));
         if (world.commit !== commit) old = (await containersOf(m)).map((c) => c.id);
       } else if (o.command === 'update') throw new Stop('there is no world on this machine yet: up <commit>');
@@ -431,6 +459,7 @@ export async function run(argv, {
       if (BROKEN.includes(m.state) || m.state === 'stopped') throw new Stop(`the machine is "${m.state}": the provider's panel says why`);
       m = await setUp(m);
       await wall(m);
+      await recall(m);
       await deploy(m, o.words[0]);
       if (!o.go) tell('nothing was sent that changes anything (--go sends it)');
     },
@@ -440,6 +469,7 @@ export async function run(argv, {
       tell(about(m));
       const p = (await get(`${VM}/${m.id}/docker`)).find((x) => x.name === PROJECT);
       if (!p) throw new Stop('there is no world on this machine');
+      await recall(m);
       const c = await containersOf(m);
       for (const x of c) tell(`   ${(partOf(x) ?? x.name).padEnd(6)} ${x.state.padEnd(10)} ${(x.health || '-').padEnd(10)} ${x.status}`);
       const r = readyOf(await logsOf(m));
@@ -452,6 +482,7 @@ export async function run(argv, {
     },
     health: async () => {
       const m = await theMachine();
+      await recall(m);
       const c = await containersOf(m);
       const bad = LASTING.filter((p) => !c.some((x) => partOf(x) === p && good(x)));
       tell(bad.length ? `NOT GOOD    ${bad.join(', ')}` : `OK          ${LASTING.join(', ')}`);
