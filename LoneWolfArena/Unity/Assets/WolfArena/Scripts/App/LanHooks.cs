@@ -15,7 +15,9 @@
 // leaves (LobbyExit: lobby.gd's _exit_tree calls friends.on_lobby_exit(); here the Lobby scene's unload,
 // SceneManager.sceneUnloaded, calls it), so a lobby that comes back after a match gets a new page whose START is
 // enabled; the lobby's own START, while it is greyed (a match against the bot loading: Lobby.StartButton.Disabled, or
-// the StartBusy hook when set), refuses a pairing too.
+// the StartBusy hook when set), refuses a pairing too. The match starts with the lobby's match card (MatchCard:
+// Lobby.LoadMatch(true), which goes on to the arena), its "1 VS 1 LOCAL" and the other player's name from the session
+// (CardSession, given to Loading.Session while the LAN tab's session is Game.session).
 // local_match() is `online and session is Lan`: GameState.Online (which the arena reads) and Game.session (the arena's
 // Arena.GameSession), unless the Online or Session hook says otherwise.
 // STEP 4: the voice's Game.lan and Game.session (NetVoice.GameLan and GameSession: the Lan's Cloud, and the LAN tab's
@@ -50,6 +52,7 @@ namespace WolfArena.App
         static VisualElement pageHost;
         static Action<double> pageStep;
         static bool hearsScenes;
+        static readonly Func<(string opponent, bool local)?> cardSession = CardSession;
 
         /// <summary>Game.lan: the Lan once something asked for it (LanService), else null.</summary>
         public static Lan Lan => lan;
@@ -77,13 +80,23 @@ namespace WolfArena.App
 
         /// <summary>lobby.start_btn.disabled of the lobby a page opens over (`host`): START pressed, a match against the
         /// bot loading, so a pairing that completes then is left (lobby_lan.gd _on_session). Null: the lobby's own START
-        /// (LobbyStartBusy: a Lobby's StartButton.Disabled; a host that is no Lobby has no START). TODO(lobby): main's
-        /// Lobby gives the tab its own ILanLobby (START greyed with LOADING and the match card, keeping Online).</summary>
+        /// (LobbyStartBusy: a Lobby's StartButton.Disabled; a host that is no Lobby has no START).</summary>
         public static Func<VisualElement, bool> StartBusy { get; set; }
 
         /// <summary>The lobby's START of `host` greyed (lobby.start_btn.disabled): a Lobby's StartButton.Disabled.</summary>
         public static bool LobbyStartBusy(VisualElement host)
             => host is Lobby l && l.StartButton != null && l.StartButton.Disabled;
+
+        /// <summary>Loading.start_match(lobby) (lobby_lan.gd _on_session): the match card over the lobby `host`, as every online
+        /// match has it (Lobby.LoadMatch(true): Game.online kept, START greyed with LOADING; the card's frames are the
+        /// lobby's), which loads the arena once it has been seen. False: `host` is no Lobby, nothing shows.</summary>
+        public static bool MatchCard(VisualElement host)
+        {
+            if (!(host is Lobby l) || l.StartButton == null)
+                return false;
+            l.LoadMatch(true);
+            return true;
+        }
 
         /// <summary>
         /// The lobby's way to PLAY WITHOUT INTERNET (lobby_friends.gd open("local"): the social screens'
@@ -151,17 +164,26 @@ namespace WolfArena.App
         /// Game.session = lan (lobby_lan.gd _on_session): the next arena plays its 1 vs 1 over this Lan's session (null:
         /// none): Arena.GameSession is a LanArenaSession over the Lan, and the match HUD reads it (hud_net.gd's
         /// Game.session: a SessionHudLink over it, registered as the HUD's IHudNetLink; as Godot's Game.session, it
-        /// stays until the next one). TODO(online): main's Loading.Session answers (the opponent's name, local true)
-        /// while it is this session (the match card's "1 VS 1 LOCAL").
+        /// stays until the next one), and so does the match card (CardSession).
         /// </summary>
         public static void SetSession(Lan lan)
         {
             session = lan != null ? new LanArenaSession(lan) : null;
             Arena.GameSession = session;
             if (session != null)
+            {
                 Services.Register<IHudNetLink>(new SessionHudLink(session));
+                Loading.Session = cardSession;
+            }
             HookVoice();
         }
+
+        /// <summary>loading.gd _build_match's Game.session for the match card (Loading.Session): the other player's name, and
+        /// that it is a Lan ("1 VS 1 LOCAL"); null once Game.session is no longer the LAN tab's.</summary>
+        static (string opponent, bool local)? CardSession()
+            => session != null && ReferenceEquals(Arena.GameSession, session)
+                ? (GV.Str(session.Opponent.Get("name", "")), true)
+                : ((string, bool)?)null;
 
         /// <summary>net_voice.gd's Game.lan and Game.session for the voice hub (NetVoice.GameLan, NetVoice.GameSession): the
         /// Lan's Cloud and the LAN tab's session's, read when the hub asks (null while there is none).</summary>
@@ -220,8 +242,8 @@ namespace WolfArena.App
         /// <summary>
         /// lobby_friends.gd open("local") over `host` (the lobby: its popup stack, CoinsFrame.For): the page made once
         /// for a lobby (as lobby_friends.gd makes its LobbyLan), its Process in App's Pump (the lobby's process, every
-        /// frame), and opened. Its match start is LanMatchStart: the window closed, the arena loaded (TODO(lobby): the
-        /// lobby's START and match card); a pairing while the lobby's START is greyed is left (StartBusy, else
+        /// frame), and opened. Its match start is LanMatchStart: the window closed, the lobby's match card (MatchCard; a
+        /// host that is no Lobby: the arena at once); a pairing while the lobby's START is greyed is left (StartBusy, else
         /// LobbyStartBusy). The social screens' SocialEnv.OpenOther("local") calls it (LobbyHooks.OpenLocal: Install).
         /// </summary>
         public static LanPage OpenPage(VisualElement host)
@@ -231,7 +253,7 @@ namespace WolfArena.App
                 LobbyExit();
                 IPopupFrame frame = CoinsFrame.For(host);
                 var start = new LanMatchStart(frame.CloseModal, Services.Get<ISceneFlow>(),
-                    () => StartBusy != null ? StartBusy(host) : LobbyStartBusy(host));
+                    () => StartBusy != null ? StartBusy(host) : LobbyStartBusy(host), () => MatchCard(host));
                 var tab = new LanTab(null, start, TabGame);
                 page = new LanPage(frame, tab);
                 pageHost = host;
@@ -281,8 +303,9 @@ namespace WolfArena.App
         /// Tests only (with Services.Reset and Pump.ResetForTests): the Lan stopped (HOST and JOIN closed; a test that
         /// paired leaves the room first) and forgotten, its step out of the Pump, its object gone, the page and its step
         /// forgotten, the scenes no longer heard, Game.session (Arena.GameSession too while it is the LAN tab's), Online,
-        /// Session and StartBusy unset (and the voice's Game.lan and Game.session), at once. The next LanService makes a
-        /// new Lan. LobbyHooks.OpenLocal stays (LobbyHooks.ResetForTests unsets it; Install sets it).
+        /// Session and StartBusy unset (and the voice's Game.lan and Game.session, and the match card's session), at once.
+        /// The next LanService makes a new Lan. LobbyHooks.OpenLocal stays (LobbyHooks.ResetForTests unsets it; Install
+        /// sets it).
         /// </summary>
         public static void ResetForTests()
         {
@@ -307,6 +330,8 @@ namespace WolfArena.App
             StartBusy = null;
             if (session != null && ReferenceEquals(Arena.GameSession, session))
                 Arena.GameSession = null;
+            if (Loading.Session == cardSession)
+                Loading.Session = null;
             session = null;
             Online = null;
             Session = null;

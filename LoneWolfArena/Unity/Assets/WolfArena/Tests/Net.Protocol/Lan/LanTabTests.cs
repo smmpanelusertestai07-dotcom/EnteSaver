@@ -252,6 +252,29 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(host.Lan.Cloud.InSession && guest.Lan.Cloud.InSession, Is.True);
         }
 
+        [Test]
+        public void TheMatchStartShowsTheLobbysCardAndGoesStraightToTheArenaOnlyWithoutOne()
+        {
+            // lobby_lan.gd _on_session: Loading.start_match(lobby): the match card, which goes on to the arena itself.
+            var flow = new ArenaFlow();
+            LanMatchStart start = null;
+            var seen = new List<string>();
+            bool lobby = true;
+            start = new LanMatchStart(() => seen.Add("closed"), flow, null, () =>
+            {
+                seen.Add(start.StartDisabled ? "card, START greyed" : "card, START not greyed");
+                return lobby;
+            });
+            start.CloseModal();
+            start.StartMatch();
+            Assert.That(seen, Is.EqualTo(new[] { "closed", "card, START greyed" }));
+            Assert.That(flow.Calls, Is.Empty, "the card loads the arena when it has been seen");
+            Assert.That(start.StartDisabled, Is.True);
+            lobby = false;                           // (no lobby to show it on)
+            start.StartMatch();
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena" }));
+        }
+
         // ---------------------------------------------------------------- the texts, the status line, the signature
 
         [Test]

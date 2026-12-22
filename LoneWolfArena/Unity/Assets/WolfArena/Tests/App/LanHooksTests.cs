@@ -7,7 +7,8 @@
 // to the arena, the lobby leaving). STEP 4: Game.lan and Game.session as the voice hub reads them (NetVoice's seams).
 // The review's fixes: the Lobby scene's unload is the lobby's exit (a lobby that comes back after a match pairs and loads
 // the arena again), the lobby's START greyed refuses a pairing (StartBusy), a phone without the multicast lock says why.
-// A paid match that holds this phone (server_api.gd local_match_why) refuses HOST and JOIN.
+// A paid match that holds this phone (server_api.gd local_match_why) refuses HOST and JOIN. The match card before the
+// arena (Loading.start_match) over the lobby, with the other player's name.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -300,6 +301,76 @@ namespace WolfArena.App.Tests
             Assert.That(flow.Calls, Is.EqualTo(new[] { "arena" }), "SceneFlow.GotoArena");
             page.Lan.Tab.OnSession(true);
             Assert.That(flow.Calls.Count, Is.EqualTo(1), "START is greyed: a second session is left, not loaded");
+        }
+
+        [Test]
+        public void AMatchWithoutInternetShowsTheMatchCardBeforeTheArena()
+        {
+            Action setBack = KeepLobbyHooks();
+            LobbyHooks.ResetForTests();              // (no other integration's hook runs in the lobby made here)
+            try
+            {
+                MatchCardOverTheLobby();
+            }
+            finally
+            {
+                setBack();
+                Loading.TopicForTest = "";
+                GameScenes.PendingNotice = null;
+                GameMarks.ResetForTests();
+            }
+        }
+
+        /// <summary>The lobby's hooks as this run has them (the app's own, set before the first scene); the answer sets them
+        /// back.</summary>
+        static Action KeepLobbyHooks()
+        {
+            FieldInfo[] all = Array.FindAll(typeof(LobbyHooks).GetFields(BindingFlags.Public | BindingFlags.Static), f => !f.IsLiteral && !f.IsInitOnly);
+            Assert.That(all, Is.Not.Empty, "the lobby's hooks are its public static fields");
+            object[] were = Array.ConvertAll(all, f => f.GetValue(null));
+            return () =>
+            {
+                for (int i = 0; i < all.Length; i++)
+                    all[i].SetValue(null, were[i]);
+            };
+        }
+
+        void MatchCardOverTheLobby()
+        {
+            // lobby_lan.gd _on_session: Loading.start_match(lobby), as every other match: the card with FIRST TO 5, 1 VS 1
+            // LOCAL and the other player's name for 1.2 s, then the arena. Before, the arena's load began on the bare lobby.
+            game.Profile["name"] = "NORTH WOLF";
+            game.Profile["name_set"] = true;
+            Loading.TopicForTest = "rounds";
+            var lobby = new Lobby();
+            lobby.Ready(new Vector2(1280f, 720f));
+            LanPage page = LanHooks.OpenPage(lobby);
+            LanHooks.Lan.Cloud.Opponent = new GDict { ["name"] = "SOUTH WOLF" };
+            Assert.That(Loading.Session, Is.Null, "no session, no name on another match's card");
+            page.Lan.Tab.OnSession(true);
+            Assert.That(page.Alive, Is.False, "the window closed");
+            Assert.That(lobby.Match, Is.Not.Null, "the lobby's match card");
+            Assert.That(lobby.Match.parent, Is.SameAs(lobby));
+            Assert.That(lobby.StartButton.Disabled, Is.True, "START greyed");
+            Assert.That((UiKit.Child(lobby.StartButton, "Caption") as Label)?.text, Is.EqualTo("LOADING"));
+            Assert.That(lobby.Match.Q<Label>("MatchMode").text, Is.EqualTo("LONE WOLF"));
+            var chips = new List<string>();
+            lobby.Match.Q("MatchChips").Query<Label>().ForEach(l => chips.Add(l.text));
+            Assert.That(chips, Is.EqualTo(new[] { "FIRST TO 5", "1 VS 1 LOCAL", "VS SOUTH WOLF" }));
+            Assert.That(lobby.Match.Status.text, Is.EqualTo("LOADING LONE WOLF (CARGO CAGE)..."));
+            Assert.That(game.Online, Is.True, "Game.online kept: the card's and the arena's");
+            Assert.That(flow.Calls, Is.Empty, "not before the card has been seen");
+            page.Lan.Tab.OnSession(true);
+            Assert.That(lobby.Query("MatchLoading").ToList().Count, Is.EqualTo(1), "START is greyed: a second session is left");
+            for (int i = 0; i < 90; i++)
+                lobby.Process(1.0 / 60.0);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena" }), "then the arena, once");
+            // The other player goes while the card is up: still an online match that loads (the arena says who left).
+            page.Lan.Tab.OnEnded("left");
+            Assert.That(game.Online, Is.True);
+            // The next match against the bot is no match of this session.
+            LanHooks.SetSession(null);
+            Assert.That(Loading.Session == null || Loading.Session() == null, Is.True, "Game.session = null: nobody on the card");
         }
 
         [Test]
