@@ -59,6 +59,7 @@ function main(argv) {
     const ch = got.chains[t];
     console.log(`  ${t.padEnd(16)} ${String(c).padStart(9)} rows  ${ch.length > 1 ? `runs ${ch[0]}-${ch.at(-1)}` : `run ${ch[0]}`}`);
   }
+  for (const t of got.left) console.log(`  LEFT OUT: ${t} (no copy may keep it any more: README.txt WHAT IS COPIED, SKIP)`);
   for (const m of got.missing) {
     if (m.rows) console.log(`  NOT IN RUN ${n}: the newest ${m.rows} rows of ${m.table} (it was too long for one night)`);
     else console.log(`  NOT IN RUN ${n}: ${m.only ? `the finished rooms of ${m.table}` : m.table} (${m.whole ? `whole in run ${m.whole}` : 'whole in no run'})`);

@@ -126,7 +126,7 @@ function restored(env, run) {
   const got = restoreSql(rowsOf(env.BACKUP, 'SELECT run, state, manifest FROM backup_runs'), rowsOf(env.BACKUP, 'SELECT * FROM backup_parts'), run);
   const db = moneyDb();
   for (const s of got.statements) db.db.exec(s);
-  return { db, chains: got.chains };
+  return { db, chains: got.chains, left: got.left };
 }
 // The rows of the rooms under way in a table of the ROOMS.
 const underWayRows = (db, t) => {
@@ -426,6 +426,40 @@ describe('what is kept', () => {
     assert.equal((await backup(env, sunday(weeks + 4))).state, 'failed');
     assert.equal(fullOf(env, 5), 0);
     env.DB = DB;
+  });
+
+  test('what no run may copy goes out of the older runs too, with the next run, a failed one as well (the first version copied the phones\' reinstall copies)', async () => {
+    const env = backupEnv();
+    seed(env.DB, 0, 5);
+    await cronAt(env, sunday(0));
+    // run 1 as the first version left it: `restores` whole, in its parts and in its manifest
+    const cols = env.DB.db.prepare('PRAGMA table_info("restores")').all().map((c) => c.name);
+    const asBefore = () => {
+      const data = JSON.stringify(tableRows(env.DB, 'restores'));
+      env.BACKUP.db.prepare("INSERT INTO backup_parts (run, part, tbl, kind, lo, rows, data) VALUES (1, 900, 'restores', 'full', 1, 5, ?)").run(data);
+      const m = manifestOf(env, 1);
+      m.tables.restores = { kind: 'full', cols, rows: 5, bytes: data.length };
+      env.BACKUP.db.prepare('UPDATE backup_runs SET manifest = ? WHERE run = 1').run(JSON.stringify(m));
+    };
+    const held = () => rowsOf(env.BACKUP, "SELECT run FROM backup_parts WHERE tbl = 'restores'").length;
+    const whole = () => {
+      const { db, left } = restored(env, 1);
+      assert.deepEqual(left, ['restores']);
+      assert.deepEqual(tableRows(db, 'restores'), [], 'no restore brings one back');
+      for (const t of MONEY) assert.deepEqual(tableRows(db, t), tableRows(env.DB, t), t);
+    };
+    asBefore();
+    const others = fullOf(env, 1) - 1;
+    whole();
+    await cronAt(env, sunday(1));
+    assert.deepEqual([runRow(env, 2).state, held(), fullOf(env, 1)], ['ok', 0, others]);
+    whole(); // (run 1 can still be restored)
+    asBefore();
+    const { DB } = env;
+    env.DB = new D1Shim();
+    assert.equal((await backup(env, sunday(2))).state, 'failed');
+    env.DB = DB;
+    assert.deepEqual([held(), fullOf(env, 1)], [0, others]);
   });
 
   test('runs that failed, were too big or were killed go after 30 days; good runs stay; the pruning also runs when a run fails', async () => {

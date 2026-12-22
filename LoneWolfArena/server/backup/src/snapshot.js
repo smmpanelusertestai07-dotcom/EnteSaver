@@ -53,9 +53,10 @@
 //              manifest, and the pruning (a run that fails prunes too): the FULL parts of runs
 //              KEEP_DAYS old or older, each only once a newer run has its table whole (APPEND parts
 //              are kept for good: each holds rows no other part has; a good run's row too: its
-//              manifest says which rows its APPEND parts hold), and the rows of runs that failed or
-//              were killed, after KEEP_BAD_DAYS (they have no parts: parts are written only in the
-//              batch that ends a run 'ok' or 'partial')
+//              manifest says which rows its APPEND parts hold), every part of a SKIP table at once
+//              (a table that was copied before it came into that list: no newer run will ever have
+//              it), and the rows of runs that failed or were killed, after KEEP_BAD_DAYS (they have no
+//              parts: parts are written only in the batch that ends a run 'ok' or 'partial')
 //   Q6 BACKUP  the run's took_ms and the backup database's size after Q5
 // SIZE. Every byte a run copies passes through the Worker inside its CPU time (Free: 10 ms for a
 // cron invocation, and going over ends the whole invocation): BACKUP_MAX_BYTES bounds a run's bytes
@@ -186,6 +187,7 @@ const DROP_OLD_FULL =
   "(SELECT 1 FROM backup_runs r WHERE r.run > backup_parts.run AND r.state IN ('ok', 'partial') " +
   `AND json_type(r.manifest, '$.tables."' || backup_parts.tbl || '"') = 'object' ` +
   `AND json_type(r.manifest, '$.tables."' || backup_parts.tbl || '".only') IS NULL)`;
+const DROP_SKIPPED = `DELETE FROM backup_parts WHERE tbl IN (${SKIP.map((t) => `'${t}'`).join(', ')})`;
 const DROP_BAD_RUNS = "DELETE FROM backup_runs WHERE state IN ('started', 'failed', 'too_big') AND started < ?1";
 // (Q6)
 const SIZE_AFTER = 'UPDATE backup_runs SET took_ms = ?2, size = ?3 WHERE run = ?1';
@@ -304,6 +306,7 @@ const errorOf = (e) => String(e && e.message ? e.message : e).slice(0, 300);
 // The pruning, in the batch that ends a run.
 const pruning = (db, now) => [
   db.prepare(DROP_OLD_FULL).bind(dateOf(istDay(now) - KEEP_DAYS)),
+  db.prepare(DROP_SKIPPED),
   db.prepare(DROP_BAD_RUNS).bind(now - KEEP_BAD_DAYS * DAY),
 ];
 

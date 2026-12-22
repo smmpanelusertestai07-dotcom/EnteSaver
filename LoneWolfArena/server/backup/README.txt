@@ -42,6 +42,8 @@ server/pay/migrations that is in no list, or in two)
           reinstall copies: DELETE MY DATA deletes a player's, so no backup keeps it; the phones send
           them again by themselves). The two migrations
           tables (d1_migrations, and wa-pay's d1_migrations_pay) go into the run's manifest instead.
+          What an older run holds of a SKIP table (the first version copied restores) goes with the
+          next run, and a restore of that run leaves it out.
   APPEND  ledger, admin_log, pay_events, gifts, gift_backs: tables whose rows are only ever
           inserted (a test reads every statement of server/ and fails on an UPDATE, DELETE,
           REPLACE or upsert of them). Copied as increments: each run only the rows past the mark

@@ -203,6 +203,7 @@ describe('a run that does not hold everything', () => {
       { run: 3, state: 'failed', manifest: { tables: {} } },
       { run: 4, state: 'partial', manifest: { tables: { accounts: full(), challenges: full(true), entries: full(true) }, skipped_size: ['challenges', 'entries'], behind: {} } },
       { run: 5, state: 'partial', manifest: { tables: { challenges: full(true) }, skipped_size: ['accounts', 'challenges', 'entries', 'downloads'], behind: { ledger: 1234 } } },
+      { run: 6, state: 'ok', manifest: { tables: { accounts: full(), restores: full() } } }, // (the first version's too: it copied `restores`)
     ];
     const part = (run, n, tbl) => ({ run, part: n, tbl, kind: 'full', lo: 1, rows: 1, data: '[["a"]]' });
     const parts = [part(1, 1, 'accounts'), part(1, 2, 'challenges'), part(1, 3, 'entries'), part(4, 1, 'accounts'), part(4, 2, 'challenges'), part(4, 3, 'entries'), part(5, 1, 'challenges')];
@@ -215,6 +216,13 @@ describe('a run that does not hold everything', () => {
     ]);
     assert.deepEqual(got.counts, { challenges: 1 });
     assert.deepEqual(got.statements, [`INSERT INTO "challenges" ("tid") VALUES ('a');`]);
+    // a table no copy may keep any more: never restored, its parts in the input or not (left says so)
+    assert.deepEqual(got.left, []);
+    for (const more of [[], [part(6, 2, 'restores')]]) {
+      const six = restoreSql(runs, [...parts, part(6, 1, 'accounts'), ...more], 6);
+      assert.deepEqual([six.left, six.counts, six.missing], [['restores'], { accounts: 1 }, []]);
+      assert.deepEqual(six.statements, [`INSERT INTO "accounts" ("tid") VALUES ('a');`]);
+    }
   });
 
   test('the tool says it', async () => {

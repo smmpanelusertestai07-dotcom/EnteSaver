@@ -10,13 +10,16 @@
 // table whose rows the input does not hold whole is an error, never a quiet gap. What the run itself
 // does not hold (a 'partial' run: src/snapshot.js SIZE) is in `missing`: a table it left out, or copied
 // only the rooms under way of, with the newest run that has it whole; and an APPEND table's rows it had
-// still to copy.
+// still to copy. A table no run may copy any more (SKIP: the first version copied the phones' reinstall
+// copies) is left out of an old run on purpose, in `left`: a player had his deleted since, maybe.
 //
 // Statements: INSERT INTO "t" ("c1", ...) VALUES (...), (...); each at most STATEMENT_MAX bytes
 // (D1: 100,000 per statement), texts in '' with ' doubled and NUL as char(0), NULL, numbers as
 // SQLite wrote them into the JSON (their text: no digit lost, 2.0 stays REAL), no BEGIN or COMMIT
 // (https://developers.cloudflare.com/d1/best-practices/import-export-data/). A row too long for one
 // statement is inserted with its long texts empty, then UPDATEs add them in pieces.
+
+import { SKIP } from './snapshot.js';
 
 export const STATEMENT_MAX = 90000;
 const PIECE = 20000; // code points of a long text per UPDATE: at most 4 bytes each (' doubled: 2)
@@ -93,7 +96,7 @@ const sameCols = (a, b) => a.length === b.length && a.every((c, i) => c === b[i]
 
 // The SQL that restores run n from runs (rows of backup_runs: run, state, manifest) and parts (rows
 // of backup_parts: run, part, tbl, kind, rows, data): {statements, counts: {table: rows},
-// chains: {table: [runs]}, manifest, missing: [{table, only, whole} or {table, rows}]}.
+// chains: {table: [runs]}, manifest, missing: [{table, only, whole} or {table, rows}], left: [tables]}.
 export function restoreSql(runs, parts, n) {
   const good = runs
     .filter((r) => GOOD.includes(r.state))
@@ -105,7 +108,12 @@ export function restoreSql(runs, parts, n) {
   const statements = [];
   const counts = {};
   const chains = {};
+  const left = [];
   for (const [t, e] of Object.entries(manifest.tables)) {
+    if (SKIP.includes(t)) {
+      left.push(t);
+      continue;
+    }
     const chain = [];
     if (e.kind === 'append') {
       for (let i = at; i >= 0 && (chain.length === 0 || chain[0].e.from !== 0); i--) {
@@ -145,7 +153,7 @@ export function restoreSql(runs, parts, n) {
     whole: good.slice(0, at).findLast((r) => r.manifest.tables[t] && !r.manifest.tables[t].only)?.run ?? null,
   }));
   for (const [t, rows] of Object.entries(manifest.behind ?? {})) missing.push({ table: t, rows });
-  return { statements, counts, chains, manifest, missing };
+  return { statements, counts, chains, manifest, missing, left };
 }
 
 // The count check for the restored database: one statement a table, a line each, every one giving
