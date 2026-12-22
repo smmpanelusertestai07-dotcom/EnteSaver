@@ -12,6 +12,8 @@
 //                                 "vp", "vk", "vo", "vg"; Unity's "ac", "ao" and "ak": Cloud.MatchTalk.All.cs); "join",
 //                                 "joined", "ka", "pi", "po", "st", "dh", "dc" and "ev"
 //                                 (a "bye" too: the match server's ROSTER says who LEFT) are not this room's
+//                                 while the match runs; at its end "ev" carries the rematch and who left the session
+//                                 (Cloud.MatchTalk.Rematch.cs)
 //   _on_multi_voice               OnMultiVoice
 //   the pair keys (S-07)          Mk, MkText, MkBody, MkTick, MkSend, MkMemberPk, MkOn, MkTag, MkTagOk, MultiHold,
 //                                 MultiRelease: no member speaks in another's name (everyone in the room holds its keys)
@@ -415,6 +417,8 @@ namespace WolfArena.Net.Protocol
             {
                 if (GV.Int(ids[f]) == slot && !ClaimHasMine(d))
                     Multi["claim_dirty"] = true;      // (it misses this phone's id: its claim goes again)
+                if (n > GV.Int(((GDict)Multi["seq"]).Get(f, MatchTalkRoom.NoSlot)))
+                    TalkBack(f);                      // (a "bye" of its own came before: Cloud.MatchTalk.Rematch.cs)
                 return false;
             }
             if (contested.Has(key))
@@ -545,8 +549,10 @@ namespace WolfArena.Net.Protocol
                 TalkSeatOn(d, f, n);
                 return;
             }
-            if (!((GDict)Multi["ids"]).Has(f) || ((GDict)Multi["left"]).Has(f) || (game != null && game.IsBlocked(f)))
+            if (!((GDict)Multi["ids"]).Has(f) || (game != null && game.IsBlocked(f)))
                 return;
+            if (((GDict)Multi["left"]).Has(f) && !(k == "ev" && TalkIsOver()))
+                return;                               // (LEFT; its "rm" and "bye" at the match's end: Cloud.MatchTalk.Rematch.cs)
             if (k == "mk")
             {
                 MkOn(d, f, n);                        // (before the counter: its signature sets the sender's counter)
@@ -634,7 +640,10 @@ namespace WolfArena.Net.Protocol
                 case "ao":
                     OnMultiVoice(d, f);
                     break;
-                // ("join", "joined", "ka", "pi", "po", "st", "dh", "dc", "ev": the match server's, not the talk room's)
+                case "ev":
+                    TalkEvent(d, f);                  // (the rematch's "rm" and "bye": Cloud.MatchTalk.Rematch.cs)
+                    break;
+                // ("ka": heard, above; "join", "joined", "pi", "po", "st", "dh", "dc": the match server's, not the talk room's)
             }
         }
 
