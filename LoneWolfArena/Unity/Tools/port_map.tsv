@@ -830,7 +830,7 @@ scripts/lobby_friends.gd	_fee_gone	PORTED	UI/Screens/Rooms/RoomsFlow.cs:383
 scripts/lobby_friends.gd	_fit_list	SKIP	-
 scripts/lobby_friends.gd	_follow_rooms	PORTED	UI/Screens/Social/SocialRooms.cs:101
 scripts/lobby_friends.gd	_id_matches	PORTED	UI/Screens/Social/SocialTexts.cs:85
-scripts/lobby_friends.gd	_in_this_room	NOT	-
+scripts/lobby_friends.gd	_in_this_room	PORTED	UI/Screens/Rooms/RoomsScreen.Invite.cs:60
 scripts/lobby_friends.gd	_look_holds	PORTED	UI/Screens/Rooms/RoomsFlow.cs:163
 scripts/lobby_friends.gd	_offline_players	PORTED	UI/Screens/Social/SocialTexts.cs:528
 scripts/lobby_friends.gd	_on_config_changed	PART	UI/Screens/Rooms/RoomsScreen.Room.cs:336
@@ -870,7 +870,7 @@ scripts/lobby_friends.gd	redraw_room	PART	UI/Screens/Rooms/RoomsScreen.Create.cs
 scripts/lobby_friends.gd	room_entries	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:384
 scripts/lobby_friends.gd	room_help	PORTED	UI/Screens/Rooms/RoomsScreen.Create.cs:83
 scripts/lobby_friends.gd	room_inside	PORTED	UI/Screens/Rooms/RoomsHost.cs:124
-scripts/lobby_friends.gd	room_invite	NOT	-
+scripts/lobby_friends.gd	room_invite	PORTED	UI/Screens/Rooms/RoomsScreen.Invite.cs:24
 scripts/lobby_friends.gd	room_ready	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:109; Server/RoomTexts.cs:662
 scripts/lobby_friends.gd	room_share_text	PORTED	Server/RoomTexts.cs:708
 scripts/lobby_friends.gd	room_tapped	PORTED	UI/Screens/Rooms/RoomsFlow.cs:62; Server/RoomTexts.cs:270

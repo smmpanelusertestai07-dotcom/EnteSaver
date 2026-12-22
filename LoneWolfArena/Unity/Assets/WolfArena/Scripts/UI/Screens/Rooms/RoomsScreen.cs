@@ -1,7 +1,7 @@
 // The CUSTOM ROOM screens (the lobby's "rooms" and "room" pages), ported from scripts/lobby_friends.gd's room pages, room_list.gd,
 // room_create.gd, room_details.gd and room_page.gd: this file is the shell (the page open, the status line, the popups: ROOM
 // PASSWORD, LEAVE YOUR GROUP?, notices), RoomsScreen.List.cs the free and PAID lists, RoomsScreen.Create.cs the create form,
-// RoomsScreen.Details.cs VIEW DETAILS and RoomsScreen.Room.cs the room's page. The page stands as
+// RoomsScreen.Details.cs VIEW DETAILS, RoomsScreen.Room.cs the room's page and RoomsScreen.Invite.cs its INVITE. The page stands as
 // lobby_dialogs.gd open_page makes one: the dark ramp over the whole screen, the rest clear of the camera's cutout, the X box and the
 // title at the top right, the side tabs' column and the page's own. Every decision and every money text is RoomsFlow's /
 // Server/RoomTexts.cs's; this builds the elements. The lobby hosts it (RoomsEnv: Close is its X; the ENTRY FEE question, NOT

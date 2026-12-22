@@ -106,6 +106,7 @@ namespace WolfArena.UI.Tests
                 AssertTopBar(a, "RoomHead", x, pw, 600f);
                 At(a, "RoomInfo", x + 8f, 72f, mid - 6f, 502f);
                 At(a, "RoomPlayers", mid + 10f, 72f, x + pw - 8f, 562f);
+                At(a, "RoomInvite", x + pw - 218f, 570f, x + pw - 8f, 626f);
                 At(a, "RoomStart", x + pw - 308f, h - 86f, x + pw - 8f, h - 8f);
                 if (players == 1)
                     At(a, "RoomStartWhy", x + pw - 308f, h - 86f, x + pw - 8f, h - 8f);     // (START is dimmed)

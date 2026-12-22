@@ -3,13 +3,13 @@
 // (asked first: CLOSE THIS ROOM? / LEAVE THIS ROOM?); the INFO panel (ID with its COPY mark, the arena's picture, the MODE line with a
 // padlock when the room has a password, PUBLIC / PRIVATE, the rule table: four values, a chevron unfolds the rest over what is below);
 // the PLAYERS panel (n / max, ONE status line from RoomTexts.Status: the rule that also enables START, one line under it: RoomNote, or
-// the page's passing note, the seats of the SlotPanel); the host's START in the bottom right corner (dimmed when it
+// the page's passing note, the seats of the SlotPanel); INVITE above START, the host's START in the bottom right corner (dimmed when it
 // cannot go: a tap on it then says why) or the status in START's place for a player; a PAID room's ENTRY chip (PRIZE UP TO and ENTRY,
 // PAID or TAP TO PAY) in the top bar and the host's INVITE ALL ONLINE. A tap on another player's seat opens their card (PlayerMenu,
 // room_page.gd card): their banner, PROFILE, ADD FRIEND, MUTE and the host's KICK; new in Unity (REPORT A PLAYER, no Godot source: OWNER
 // CHANGE 15 Dec) REPORT under them. A join that ended has its own "room" page (lobby_friends.gd _build_room_tab: BuildJoinEnded).
 // Node names: RoomHead (RoomMe), RoomInfo, RoomId, RoomCopyId, RoomShare, RoomArena, RoomMode (RoomModeLock), RoomClass, RoomRuleTable,
-// RoomRulesMore, RoomRulesAll, RoomPlayers, RoomCount, RoomStatus, RoomNote, SlotPanel (its own names), RoomStart,
+// RoomRulesMore, RoomRulesAll, RoomPlayers, RoomCount, RoomStatus, RoomNote, SlotPanel (its own names), RoomInvite, RoomStart,
 // RoomStartWhy, RoomWait, RoomPaid, RoomInviteAll, RoomFeeWhen; PlayerMenu (RoomPlayerCard, CardProfile, CardAddFriend, CardMute,
 // SeatKick, SeatReport, ConfirmCancel); a join that ended: JoinState, JoinBack, JoinRetry.
 using System;
@@ -40,7 +40,7 @@ namespace WolfArena.UI
         // The parts of the room's page now on screen (null: not built; a host's page has no rWait, a player's no rStart or
         // rFeeWhen). ForgetRoomPage lets them go whenever a page is shown, so a refresh never reaches a page built before.
         Label rCount, rStatus, rNote, rWait, rFeeWhen;
-        UiButton rStart, rStartWhy, rInviteAll, rPaid;
+        UiButton rStart, rStartWhy, rInvite, rInviteAll, rPaid;
         VisualElement rRulesAll;        // the unfolded rules (null: folded)
         SlotPanel rSeats;
         Label rPaidPrize, rPaidEntry, rPaidState;
@@ -68,7 +68,7 @@ namespace WolfArena.UI
             rDrawn = "";
             joinEnded = false;
             rCount = rStatus = rNote = rWait = rFeeWhen = null;
-            rStart = rStartWhy = rInviteAll = rPaid = null;
+            rStart = rStartWhy = rInvite = rInviteAll = rPaid = null;
             rRulesAll = null;
             rSeats = null;
             rPaidPrize = rPaidEntry = rPaidState = null;
@@ -441,10 +441,19 @@ namespace WolfArena.UI
             v.AddChild(rSeats);
         }
 
-        /// <summary>room_page.gd _action_row: START in the bottom right corner (or, for a player, the status there).</summary>
+        /// <summary>room_page.gd _action_row: INVITE above START in the bottom right corner (or, for a player, the status there).</summary>
         void ActionRow(VisualElement root, bool host)
         {
             var br = new[] { "br" };
+            rInvite = UiKit.Button("INVITE", 18, "light", new Vector2(210f, UiKit.TOUCH_MIN));
+            rInvite.name = "RoomInvite";
+            rInvite.Icon = UiKit.IconTexture("v_friend_add");
+            rInvite.AddThemeConstantOverride("icon_max_width", 26);
+            foreach (string c in new[] { "icon_normal_color", "icon_pressed_color", "icon_hover_color" })
+                rInvite.AddThemeColorOverride(c, UiKit.INK);
+            UiKit.Anchor(rInvite, 1f, 0f, 1f, 0f, -218f, PLAYERS_BOTTOM + 8f, -8f, PLAYERS_BOTTOM + 8f + UiKit.TOUCH_MIN);
+            rInvite.Pressed += OpenInvite;
+            root.Add(rInvite);
             if (!host)
             {
                 rWait = UiKit.Label("", 18, UiKit.ACCENT, "heavy");
@@ -615,6 +624,7 @@ namespace WolfArena.UI
                 rSeats.ShowSlots((int)per, entries);
             }
             UiLayout.SetVisible(rSeats, link.InRoom());     // (_players_panel: no places on the way into a room)
+            rInvite.Disabled = !link.InRoom();
             GDict ps = PaidStateNow();
             bool paid = !ps.IsEmpty();
             rPaid.style.display = paid ? DisplayStyle.Flex : DisplayStyle.None;
