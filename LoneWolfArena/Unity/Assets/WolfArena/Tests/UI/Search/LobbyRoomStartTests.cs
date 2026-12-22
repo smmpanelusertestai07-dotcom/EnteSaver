@@ -96,7 +96,7 @@ namespace WolfArena.UI.Tests
                     return;
                 }
                 bool start = GV.Truthy(a.Body.Get("start", false));
-                Said.Add(a.Who + " " + (start ? "start" : code));
+                Said.Add(a.Who + " " + (start ? "start" : code.Length != 0 ? code : a.Body.Get("tid") as string));
                 heard[a.Who] = now;
                 if (seats.Remove(a.Who))
                 {
@@ -414,6 +414,37 @@ namespace WolfArena.UI.Tests
             Until(() => b.C.RoomNotice != "", "B hears of its host", 45.0);
             Assert.That(b.C.RoomNotice, Is.EqualTo("THE HOST OF ROOM " + id + " LEFT"));
             Assert.That(lobbyB.Loads, Is.Empty);
+        }
+
+        [Test]
+        public void APaidRoomsPlayerAsksItsChallengeOnceAStart_AndAgainAtTheNextOne()
+        {
+            Room(2);
+            var api = new ServerApi(null, new FakeClock(), new FakeFiles(), null, new FakeLog());
+            typeof(ServerApi).GetProperty("Paid").GetSetMethod(true).Invoke(api, new object[]
+                { new GDict { { "tid", "t1" }, { "role", "player" }, { "code", id }, { "fee", 20L }, { "size", 2L } } });
+            Services.Register(api);
+            int Asks() => desk.Said.FindAll(s => s == "B t1").Count;
+            Assert.That(a.C.RoomStartWith(() => ""), Is.EqualTo(""), "the host's START (its own ticket is not this test's)");
+            Until(() => Asks() == 1, "B's phone asks for its paid match");
+            Until(() => !onlineB.RoomBusy(), "(refused here)");
+            Run(3.0);
+            Assert.That(Asks(), Is.EqualTo(1), "once a START");
+            LobbyOnlineOver(a.C);
+            Until(() => b.C.RoomStartedCode() == "", "the host's roster: that START is over");
+            Run(1.5);
+            Assert.That(a.C.RoomStartWith(() => ""), Is.EqualTo(""), "START again");
+            Until(() => Asks() == 2, "B's phone asks again");
+            Until(() => !onlineB.RoomBusy(), "(refused here)");
+            NobodyReadsAnything();
+        }
+
+        /// The host's lobby after a START that did not go (LobbyOnline.GroupMatchOver).
+        static void LobbyOnlineOver(Cloud host)
+        {
+            host.Group["status"] = "idle";
+            host.SendGroupRoster();
+            host.RaiseGroupChanged();
         }
 
         [Test]
