@@ -332,6 +332,35 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         }
 
         [Test]
+        public void ATagThatIsNotLowerCaseHexIsAWrongCodeAndLogsNothing()
+        {
+            // main's _hex_ok on the tag: the engine's hex_decode prints a line for a character that is no hex digit, so a
+            // stranger's pairing messages (one checked a second) would fill the log; and it reads capitals, which no phone
+            // writes. Main's own host answers each of these the same (asked of the real game: "code", one try counted).
+            Lan h = Host(), g = Guest();
+            GDict right = Msg(g.PairMessage(Listed(h), h.Code));
+            string tag = GV.Str(right["tag"]);
+            RecordingLog heard = Heard();
+            foreach (string odd in new[]
+            {
+                new string('z', 64), GStr.Left(tag, 63) + "z", GStr.ToUpper(tag), new string('\u0661', 64), tag + "0", GStr.Left(tag, 62), "",
+            })
+            {
+                h.Tries = 0;
+                clock.TicksUs += Lan.WRONG_GAP_MS * 1000;         // (one try a second)
+                GDict d = right.Duplicate();
+                d["tag"] = odd;
+                Assert.That(h.CheckPair(d).Get("why"), Is.EqualTo("code"), "a tag " + odd);
+                Assert.That(h.Tries, Is.EqualTo(1), "a tag " + odd + " is one wrong try");
+                Assert.That(heard.Lines, Is.Empty, "a tag " + odd + " is refused without a sound");
+            }
+            clock.TicksUs += Lan.WRONG_GAP_MS * 1000;
+            Assert.That(h.CheckPair(right).Get("ok"), Is.EqualTo(true), "(the message they are made from pairs)");
+            GStr.HexDecode("zz");
+            Assert.That(heard.Lines.Count, Is.EqualTo(1), "(a hex_decode that logs is heard: the log's own control)");
+        }
+
+        [Test]
         public void ABlockedPlayerCannotPair()
         {
             Lan h = Host(), g = Guest();

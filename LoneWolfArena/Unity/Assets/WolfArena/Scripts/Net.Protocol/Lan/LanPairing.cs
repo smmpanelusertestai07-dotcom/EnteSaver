@@ -1,9 +1,10 @@
 // The lan lane, STEP 1: Assets/WolfArena/Scripts/Net.Protocol/Lan/LanPairing.cs, ported from scripts/lan.gd on main
 // b2353d6 (Tools/ported_from/lan.txt), its pairing (lan.gd 308-387: pairing_key, pair_text, room_keys, pair_message,
-// check_pair) and the frame a message goes on the connection in (_frame_to, lan.gd 481). Byte for byte as Godot's, so a
-// Unity phone and a Godot phone pair (Goldens/Lan/lan.json: Godot's keys for each code, Godot's pairing messages and
-// its host's answers to them; LanGoldenTests). The crypto is Core.Crypto's (Godot's Crypto: HMAC-SHA256, RSA PKCS#1
-// v1.5, constant_time_compare), the signatures Cloud's own (_sign, verify_signed).
+// check_pair) and the frame a message goes on the connection in (_frame_to, lan.gd 481). Byte for byte as that main's
+// (Goldens/Lan/lan.json: Godot's keys for each code, Godot's pairing messages and its host's answers to them;
+// LanGoldenTests), though a Unity phone and a Godot phone never pair (Lan.PROTOCOL). The crypto is Core.Crypto's
+// (Godot's Crypto: HMAC-SHA256, RSA PKCS#1 v1.5, constant_time_compare), the signatures Cloud's own (_sign,
+// verify_signed).
 // THE C# DIFFERENCES: Godot's Arrays here are List<object> ([message, [aes, mac]], [aes, mac]) and its Dictionaries GDict,
 // as Cloud's port keeps them. A pairing message whose "t" is a number, a bool, an array or a dictionary: Godot's != with
 // "pair" is a script error (the host's _poll_server stops there and never answers it); here it is refused as "bad".
@@ -114,7 +115,8 @@ namespace WolfArena.Net.Protocol
             string text = PairText(id, Cloud.MyId, (string)d["box"], Nonce, (string)d["name"], (string)d["bundle"]);
             byte[] tag = GCrypto.HmacDigest(HashType.Sha256, pkey, GStr.Utf8(text));
             string theirs = (string)d["tag"];
-            if (GStr.Length(theirs) != 64 || !GCrypto.ConstantTimeCompare(tag, GStr.HexDecode(theirs)))
+            // (HexOk first: hex_decode logs a line for a character that is no hex digit, a stranger's to choose)
+            if (!HexOk(theirs, 64) || !GCrypto.ConstantTimeCompare(tag, GStr.HexDecode(theirs)))
             {
                 Tries += 1;
                 if (Tries >= MAX_TRIES)
