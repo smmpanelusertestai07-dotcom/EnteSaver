@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using UnityEngine;
+using WolfArena.Core;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Game;
+using WolfArena.Save;
 
 namespace WolfArena.UI
 {
@@ -64,10 +66,19 @@ namespace WolfArena.UI
         /// _start_boot_loads's files, in its order, as Resources.Load names with their weights: the character (8 for
         /// character.glb, 2 for each animation GLB), the props then every gun's own model (PROPS + Weapons.models(),
         /// 1 each: as on main, loading.gd 65f9cbc; the guns' GLBs are Resources/Art/weapons', CharacterModel.WeaponsPath),
-        /// every sound (0.25). Godot also loads res://scenes/lobby.tscn (0.5); a Unity scene is loaded when it is
-        /// opened (SceneFlow), so it is not here.
+        /// the body of the player's outfit when it has one of its own, which the lobby wears at once (3, shared by its
+        /// files: Godot's one GLB is a GLB and its maps here), every sound (0.25). Godot also loads
+        /// res://scenes/lobby.tscn (0.5); a Unity scene is loaded when it is opened (SceneFlow), so it is not here.
         /// </summary>
         public static List<(string path, double weight)> Files()
+        {
+            if (!Services.TryGet<GameState>(out var game))
+                return Files("", 1);
+            return Files(GV.Str(game.Profile.Get("bundle", "")), (int)Player.Setting("graphics", 1.0));
+        }
+
+        /// <summary>The files of a player who wears `bundle` at graphics level `graphics` (0..3).</summary>
+        public static List<(string path, double weight)> Files(string bundle, int graphics)
         {
             var files = new List<(string, double)>();
             foreach (var p in CHARACTER)
@@ -76,6 +87,9 @@ namespace WolfArena.UI
                 files.Add(("Art/props/" + n, 1.0));
             foreach (var m in Weapons.Models())
                 files.Add((CharacterModel.WeaponsPath + m, 1.0));
+            var body = CharacterModel.BodyFiles(bundle, graphics);
+            foreach (var b in body)
+                files.Add((b, 3.0 / body.Count));
             foreach (var s in SOUNDS)
                 files.Add(("Audio/" + s, 0.25));
             return files;
