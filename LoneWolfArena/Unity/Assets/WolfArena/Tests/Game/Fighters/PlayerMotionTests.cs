@@ -204,6 +204,35 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
+        public void ThePictureStandsStillWhileTheTimeDoes()
+        {
+            // The pause menu stops the time (Arena.Paused: Time.timeScale 0) while the frames go on. Godot's tree is paused:
+            // player.gd's _process, which shakes the camera anew in each frame, does not run, and the picture stays as the
+            // last frame before the menu left it.
+            var player = arena.Player;
+            Settle(player);
+            player.AddShake(1.0);
+            player.Draw(0.5f, 1f / 60f);
+            Vector3 at = camera.transform.position, look = camera.transform.forward;
+            double shake = player.Recoil.Shake;
+            Assert.That(shake, Is.GreaterThan(0.9), "a blast close by has just gone off");
+            for (int i = 0; i < 20; i++)
+            {
+                player.Draw(0.5f, 0f);
+                Golden.Near(camera.transform.position, at, 1e-5f, "paused frame " + i + ": the camera's place");
+                Golden.Near(camera.transform.forward, look, 1e-5f, "paused frame " + i + ": where it looks");
+            }
+            Assert.That(player.Recoil.Shake, Is.EqualTo(shake), "the shake waits with the time");
+            float most = 0f;
+            for (int i = 0; i < 5; i++)
+            {
+                player.Draw(0.5f, 1f / 60f);
+                most = Mathf.Max(most, (camera.transform.forward - look).magnitude);
+            }
+            Assert.That(most, Is.GreaterThan(5e-4f), "the menu closed: it shakes on");
+        }
+
+        [Test]
         public void TheLookTurnsAtLooksRateAndKeepsThePitchInItsLimits()
         {
             var look = Golden.Obj(cameraGolden["LOOK"]);
