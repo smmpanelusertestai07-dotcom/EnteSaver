@@ -62,14 +62,58 @@ namespace WolfArena.Server
         public const bool LiveTest = false;
 #endif
 
+        /// <summary>
+        /// THE TEST-WORLD BUILD (TestWorldBuild): the one marked test APK whose servers are the private test world its build
+        /// names (WolfArena.Core.TestWorldUrl) and nothing else: no call, socket, crash report, download or web page of it
+        /// ever reaches a live server (MayOpen, MayOpenPage). True ONLY under the scripting define BuildInfo.TestWorldDefine
+        /// (WA_TEST_WORLD), which the release mode sets for the one build Tools/build_apk.sh --test-world asks for (never
+        /// with the release keys: WolfArena.EditorTools.ReleaseMode); Tools/check_project.py refuses the define anywhere
+        /// else. LiveWrites and LiveTest stay false in it. Tests: Tests/Server/TestWorldBuildTests.cs (false in every run of
+        /// theirs) and Dotnet/WolfArena.TestWorldBuild.Tests (true with the define).
+        /// </summary>
+#if WA_TEST_WORLD
+        public const bool TestWorld = true;
+#else
+        public const bool TestWorld = false;
+#endif
+
+        /// <summary>
+        /// Whether this build may open `url` at all: asked where each request and each socket is made (UnityHttp,
+        /// StatusProbe, UnityWebSocketPeer), below every rule about what is sent. A test-world build opens its own world's
+        /// addresses only (TestWorldUrl.IsMine: none without a world); every other build is left to its own gates.
+        /// </summary>
+        public static bool MayOpen(string url)
+        {
+            bool world = TestWorld;   // (a variable: the code is there in every build)
+            return !world || TestWorldUrl.IsMine(url);
+        }
+
+        /// <summary>Whether a request follows a server's redirect, to wherever it points: never in a test-world build.</summary>
+        public static bool MayRedirect => !TestWorld;
+
+        /// <summary>
+        /// Whether a raw socket (the local network's play, which knows the other phone by its address) may have a name
+        /// looked up: never in a test-world build, whose own world is reached through MayOpen's addresses alone.
+        /// </summary>
+        public static bool MayLookUp => !TestWorld;
+
+        /// <summary>Whether this build opens web pages and other apps' links (the update page): never a test-world build.</summary>
+        public static bool MayOpenPage => !TestWorld;
+
         static readonly char[] UrlEnds = { '/', '?', '#' };
 
         /// <summary>
         /// Whether a call (its method and its path from /v1 on) may leave this build for the server at `baseUrl`:
         /// any call while LiveWrites is on or to a test server (IsTestServer), else only GET /v1/status, and in a
-        /// live-test build (LiveTest) the calls on its list (LiveTestBuild.PathAllowed; MaySendCall reads the rest).
+        /// live-test build (LiveTest) the calls on its list (LiveTestBuild.PathAllowed; MaySendCall reads the rest). A
+        /// test-world build (TestWorld): its own world and its own list alone (TestWorldBuild.PathRefusal).
         /// </summary>
-        public static bool MaySend(string method, string path, string baseUrl) => MaySendIn(LiveWrites, LiveTest, method, path, baseUrl);
+        public static bool MaySend(string method, string path, string baseUrl)
+        {
+            bool world = TestWorld;
+            return world ? TestWorldBuild.PathRefusal(method, path, baseUrl).Length == 0
+                : MaySendIn(LiveWrites, LiveTest, method, path, baseUrl);
+        }
 
         /// <summary>MaySend in a build whose two switches are `liveWrites` and `liveTest` (the tests give both).</summary>
         public static bool MaySendIn(bool liveWrites, bool liveTest, string method, string path, string baseUrl)
@@ -84,10 +128,15 @@ namespace WolfArena.Server
         /// <summary>
         /// MaySend for one call as ServerApi's queue sends it, with its JSON body (null for a GET) and the phone's
         /// account id ("" none yet), which a live-test build's rules read too (LiveTestBuild.Refusal: the test
-        /// accounts, a custom room's ticket only). Every other build: MaySend.
+        /// accounts, a custom room's ticket only), and a test-world build's (TestWorldBuild.Refusal: no paid room's ticket).
+        /// Every other build: MaySend.
         /// </summary>
-        public static bool MaySendCall(string method, string path, string baseUrl, GDict body, string accountId) =>
-            MaySendCallIn(LiveWrites, LiveTest, method, path, baseUrl, body, accountId);
+        public static bool MaySendCall(string method, string path, string baseUrl, GDict body, string accountId)
+        {
+            bool world = TestWorld;
+            return world ? TestWorldBuild.Refusal(method, path, baseUrl, body).Length == 0
+                : MaySendCallIn(LiveWrites, LiveTest, method, path, baseUrl, body, accountId);
+        }
 
         /// <summary>MaySendCall in a build whose two switches are `liveWrites` and `liveTest` (the tests give both).</summary>
         public static bool MaySendCallIn(bool liveWrites, bool liveTest, string method, string path, string baseUrl, GDict body,
@@ -206,10 +255,14 @@ namespace WolfArena.Server
         /// server_api.gd base_url() for the environment's value `env` ("" none) in a player build or not: a player
         /// build talks to BaseUrl whatever `env` is (it never reads the environment: EnvUrl); any other run to `env`,
         /// and without one to DeadUrl, never to the live server by accident; without one trailing "/"
-        /// (String.trim_suffix drops it once). ServerApi.BaseUrl() passes EnvUrl() and PlayerBuild.
+        /// (String.trim_suffix drops it once). ServerApi.BaseUrl() passes EnvUrl() and PlayerBuild. A test-world build
+        /// (TestWorld): its world's, whatever `env` and `playerBuild` say, and without a world DeadUrl.
         /// </summary>
         public static string BaseUrlFrom(string env, bool playerBuild)
         {
+            bool world = TestWorld;
+            if (world)
+                return TestWorldUrl.Has ? TestWorldUrl.BaseUrl : DeadUrl;
             string url = playerBuild ? BaseUrl : string.IsNullOrEmpty(env) ? DeadUrl : env;
             return url.EndsWith("/", StringComparison.Ordinal) ? url.Substring(0, url.Length - 1) : url;
         }
@@ -226,10 +279,14 @@ namespace WolfArena.Server
         /// Where this run sends crash reports: a player build (PlayerBuild) to DiagUrl, and it never reads the
         /// environment; the Unity Editor and dotnet only to the environment's LW_DIAG_URL (a test server: the mock,
         /// wrangler dev --local), as BaseUrlFrom's runs read LW_SERVER_URL, and without one nowhere (""): never to the
-        /// live wa-diag by accident. DiagTargetFrom(the variable, PlayerBuild): PlayerBuild holds the defines.
+        /// live wa-diag by accident. DiagTargetFrom(the variable, PlayerBuild): PlayerBuild holds the defines. A test-world
+        /// build (TestWorld) sends none: "".
         /// </summary>
         public static string DiagTarget()
         {
+            bool world = TestWorld;
+            if (world)
+                return "";
             bool player = PlayerBuild;
             return DiagTargetFrom(player ? "" : Environment.GetEnvironmentVariable("LW_DIAG_URL") ?? "", player);
         }
@@ -249,12 +306,12 @@ namespace WolfArena.Server
         /// <summary>
         /// LiveWrites' gate for crash reports, as MaySend's for wa-api: a report leaves this build for `target`
         /// (DiagTarget) only while LiveWrites is on (a release build: the live wa-diag gets player reports from the
-        /// switch-over's release on) or when `target` is a test server; never for "".
+        /// switch-over's release on) or when `target` is a test server; never for "", and never in a test-world build.
         /// </summary>
         public static bool MayDiag(string target)
         {
-            bool live = LiveWrites;
-            if (string.IsNullOrEmpty(target))
+            bool live = LiveWrites, world = TestWorld;
+            if (world || string.IsNullOrEmpty(target))
                 return false;
             return live || IsTestServer(target);
         }

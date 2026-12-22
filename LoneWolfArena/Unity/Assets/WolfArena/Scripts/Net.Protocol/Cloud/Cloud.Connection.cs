@@ -150,7 +150,8 @@ namespace WolfArena.Net.Protocol
             }
             if (WantMs < 0)
                 WantMs = now;
-            if (!LoginReady(server.HelloOk, now - WantMs, RelayUrl() != RELAY_URL))
+            // (a test world's relay takes only accounts its server made, as the live one: RelayConfig.TestWorld)
+            if (!LoginReady(server.HelloOk, now - WantMs, RelayUrl() != RELAY_URL && !RelayConfig.TestWorld))
             {
                 Status = "connecting";
                 RetryT = 0.25;                  // (asked again soon: the hello's answer opens the way)
@@ -797,8 +798,14 @@ namespace WolfArena.Net.Protocol
             this.log = log;
         }
 
-        /// Whether this build may open a WebSocket to `url`: any while live writes are on, else a test relay only.
-        public bool MayOpen(string url) => liveWrites || IsTestRelay(url);
+        /// Whether this build may open a WebSocket to `url`: any while live writes are on, else a test relay only. A
+        /// test-world build (RelayConfig.TestWorld): its world's relay and no other, whatever live writes are.
+        public bool MayOpen(string url)
+        {
+            bool world = RelayConfig.TestWorld;   // (a variable: the code is there in every build)
+            return world ? TestWorldUrl.Has && string.Equals(url, TestWorldUrl.RelayUrl, StringComparison.Ordinal)
+                : liveWrites || IsTestRelay(url);
+        }
 
         /// Whether a relay URL is a test relay's: ws:// or wss:// on this machine (localhost, 127.0.0.1, [::1], with any
         /// port) or at a name that is never on the internet (RFC 6761: *.test, *.localhost, *.invalid), the host
@@ -882,8 +889,10 @@ namespace WolfArena.Net.Protocol
             if (!said)
             {
                 said = true;
-                log?.Print("[LoneWolf] relay: live writes off in this build: no login to the live relay (" + Cloud.RELAY_URL
-                           + "), so online play stays off; only a test relay is opened (LW_MQTT_URL, which an APK never reads)");
+                bool world = RelayConfig.TestWorld;
+                log?.Print(world ? "[LoneWolf] relay: " + BuildInfo.TestWorldBanner + ": only this build's own test world is opened, so online play stays off"
+                    : "[LoneWolf] relay: live writes off in this build: no login to the live relay (" + Cloud.RELAY_URL
+                      + "), so online play stays off; only a test relay is opened (LW_MQTT_URL, which an APK never reads)");
             }
             return true;
         }
@@ -933,6 +942,17 @@ namespace WolfArena.Net.Protocol
         /// by accident; tools/qa/run_checks.sh gives the Godot checks the same address.
         public const string DeadUrl = "ws://127.0.0.1:9";
 
+        /// THE TEST-WORLD BUILD (the Server assembly's TestWorldBuild says what it is): its relay is the private test
+        /// world's that its build names (WolfArena.Core.TestWorldUrl) and no other. The same switch as
+        /// ServerConfig.TestWorld, which this assembly does not see: both true ONLY under BuildInfo.TestWorldDefine
+        /// (WA_TEST_WORLD), which the release mode sets for the one build Tools/build_apk.sh --test-world asks for;
+        /// Tools/check_project.py refuses the define anywhere else.
+#if WA_TEST_WORLD
+        public const bool TestWorld = true;
+#else
+        public const bool TestWorld = false;
+#endif
+
         /// Whether this run is a player build. The defines say which, as Cloud.RelayUrl reads the environment
         /// (UNITY_EDITOR; dotnet has no UNITY_5_3_OR_NEWER): this assembly is engine-free, so not UnityEngine's
         /// Application.isEditor, which agrees with them in every Unity run.
@@ -950,9 +970,13 @@ namespace WolfArena.Net.Protocol
 
         /// relay_url() for the environment's value `env` ("" none) in a player build or not: a player build talks to
         /// Cloud.RELAY_URL whatever `env` is (it never reads the environment); any other run to `env`, and without one
-        /// to DeadUrl. Cloud.RelayUrl() passes LW_MQTT_URL and PlayerBuild.
+        /// to DeadUrl. Cloud.RelayUrl() passes LW_MQTT_URL and PlayerBuild. A test-world build (TestWorld): its world's
+        /// relay whatever both say, and without a world DeadUrl.
         public static string RelayUrlFrom(string env, bool playerBuild)
         {
+            bool world = TestWorld;
+            if (world)
+                return TestWorldUrl.Has ? TestWorldUrl.RelayUrl : DeadUrl;
             if (playerBuild)
                 return Cloud.RELAY_URL;
             return string.IsNullOrEmpty(env) ? DeadUrl : env;

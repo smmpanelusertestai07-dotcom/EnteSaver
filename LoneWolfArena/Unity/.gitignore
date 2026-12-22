@@ -47,3 +47,5 @@ BuildKeys.Release.cs*
 # writes the file for that one build and takes it away after, and check_project.py refuses it under Assets; ignored
 # with its .meta too, so a copy a stopped build left never goes into git.
 /Assets/WolfArena/Resources/LiveTestAccounts.txt*
+# The test-world build's address (ReleaseMode.AddressAsset, BuildInfo.TestWorldResource), a secret: the same way.
+/Assets/WolfArena/Resources/TestWorldAddress.txt*

@@ -291,11 +291,12 @@ namespace WolfArena.Server
         public List<object> WithdrawAmounts() => (List<object>)Cfg["withdraw_amounts"];
 
         /// Whether a part of the server is switched on ("buy", "paid", "withdraw", "gift"; any other: on). A live-test
-        /// build keeps the money parts off whatever the server says (LiveTestBuild.MoneyOff) [sp-release].
+        /// build keeps the money parts off whatever the server says (LiveTestBuild.MoneyOff) [sp-release], and so does a
+        /// test-world build (TestWorldBuild.MoneyOff).
         public bool Feature(string what)
         {
-            bool liveTest = ServerConfig.LiveTest;
-            if (liveTest && LiveTestBuild.MoneyOff(what))
+            bool liveTest = ServerConfig.LiveTest, world = ServerConfig.TestWorld;
+            if ((liveTest && LiveTestBuild.MoneyOff(what)) || (world && TestWorldBuild.MoneyOff(what)))
                 return false;
             return GV.Truthy(((GDict)Cfg["features"]).Get(what, true));
         }
@@ -316,8 +317,8 @@ namespace WolfArena.Server
         /// Whether this build is too old for the server: the online parts say UPDATE NEEDED.
         public bool UpdateNeeded() => GV.Int(Cfg["min_version_code"]) > VERSION_CODE;
 
-        /// Where the update is ("" no link).
-        public string UpdateUrl() => GV.Str(Cfg["update_url"]);
+        /// Where the update is ("" no link; a build that opens no web page has none: ServerConfig.MayOpenPage).
+        public string UpdateUrl() => ServerConfig.MayOpenPage ? GV.Str(Cfg["update_url"]) : "";
 
         /// Why the part `what` cannot be used now ("" when it can): the maintenance text, else its OFF_TEXT when the
         /// owner switched it off. Withdrawals are off too while a pack sells a coin for less than a diamond pays out
