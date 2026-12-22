@@ -668,6 +668,16 @@ test('update to another name, and with an e-mail address for a second authority 
   assert.equal(d.env('HOST'), `${IP.replaceAll('.', '-')}.sslip.io`);
   assert.equal(d.env('CERTS'), `email ${mail}`);
   assert.equal(r.kept.host, d.env('HOST'));
+test('an answer that is no JSON ends in one plain line', async (t) => {
+  for (const odd of [/^GET \/subscriptions$/, /^GET .*\/wolf-world$/, /^GET .*\/virtualMachines$/, /^GET .*\/world-address$/]) {
+    const d = await desk(t, { faults: { odd } });
+    const r = await d.tool('up', 'main', '--go');
+    assert.equal(r.code, 1);
+    assert.match(r.text, /STOPPED {5}GET [^\n]*: an answer that does not read[^\n]*$/);
+    assert.ok(!r.text.includes('sign in'));
+  }
+});
+
   assert.ok(!r.text.includes(mail));
   assert.match(r.text, /another address than the one that was kept here: the test app has to be built again/);
   await d.tool('update', 'main', '--name', 'azure', '--mail', 'other@example.test', '--go');

@@ -7,7 +7,8 @@
 //
 // faults: rate (this many first calls get 429), denied (a pattern of calls answered 403), cards (the only kind
 // of network card this account takes), full (no free machine of the type), deaf (the machine never takes a new
-// tag), dark (it never answers), limit (a new account that may not make machines yet).
+// tag), dark (it never answers), limit (a new account that may not make machines yet), odd (a pattern of calls
+// answered with a page that is no JSON).
 import http from 'node:http';
 import { clockOf } from './provider.mjs';
 
@@ -112,6 +113,10 @@ export async function linode({ clock = clockOf(), faults = {}, bearer = 'the-wor
       return say({ ...no(429, 'Too many requests'), headers: { 'retry-after': '11' } });
     }
     if (req.headers.authorization !== `Bearer ${bearer}`) return say(no(401, 'Invalid Token'));
+    if (faults.odd?.test(`${req.method} ${u.pathname}`)) {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      return res.end('<html>Please sign in to this network</html>');
+    }
     if (faults.denied?.test(`${req.method} ${u.pathname}`)) return say(no(403, 'Unauthorized'));
     return say(answer(req.method, u.pathname, body));
   });

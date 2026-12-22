@@ -368,7 +368,11 @@ export async function run(argv, {
     const w = wrongOf(status, answer, free);
     return Object.assign(new Stop(`${what}: ${w.text}`), { status, ...w });
   };
-  const get = async (path) => (await send('GET', path)).body;
+  const get = async (path) => {
+    const { body } = await send('GET', path);
+    if (body === null || typeof body !== 'object') throw new Stop(`GET ${short(path)}: an answer that does not read (no JSON). Is it Azure that answers here?`);
+    return body;
+  };
   const maybe = async (path) => {
     try {
       return await get(path);

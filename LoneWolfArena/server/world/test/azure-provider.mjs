@@ -13,7 +13,7 @@
 // "Failed"), busy (this many first Run Commands get 409), mute (this many first Run Commands fail), setup
 // (this many first runs of setup.sh fail), never (the start-up text does not begin), bad (a part that does
 // not come up), empty (the update loses the database), taken (this many first names are somebody's), keeps
-// (a machine that goes leaves its disk behind).
+// (a machine that goes leaves its disk behind), odd (a pattern of calls answered with a page that is no JSON).
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -288,6 +288,10 @@ esac`);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const api = `http://127.0.0.1:${server.address().port}`;
   return {
+    if (faults.odd?.test(`${req.method} ${u.pathname}`)) {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      return res.end('<html>Please sign in to this network</html>');
+    }
     api, clock, calls, said, things, faults, RG, tokens,
     stop: () => {
       server.closeAllConnections();

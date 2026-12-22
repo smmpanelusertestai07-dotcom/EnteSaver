@@ -319,3 +319,10 @@ test('called in a way it does not know: how, and nothing sent', async (t) => {
   assert.equal(d.calls.length, 0);
   await assert.rejects(run(['status'], { api: 'https://world.example' }), /to the provider only/);
 });
+test('an answer that is no JSON ends in one plain line', async (t) => {
+  const d = await desk(t, { faults: { odd: /^GET \/linode\/instances$/ } });
+  const odd = await d.tool('up', 'main', '--go');
+  assert.equal(odd.code, 1);
+  assert.match(odd.text, /STOPPED {5}GET [^\n]*: an answer that does not read[^\n]*$/);
+});
+

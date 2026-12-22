@@ -132,7 +132,11 @@ export async function run(argv, {
       return Object.assign(new Stop(`${method} ${d.short(path)}: ${w.text}`), { status, ...w });
     },
   });
-  const get = async (path) => (await send('GET', path)).body;
+  const get = async (path) => {
+    const { body } = await send('GET', path);
+    if (body === null || typeof body !== 'object') throw new Stop(`GET ${path}: an answer that does not read (no JSON). Is it Linode that answers here?`);
+    return body;
+  };
   const change = (method, path, body, lines) => d.change(send, method, path, body, lines);
   let o = { words: [] };
   let world = {};
