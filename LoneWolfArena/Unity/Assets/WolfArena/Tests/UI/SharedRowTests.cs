@@ -54,7 +54,7 @@ namespace WolfArena.UI.Tests
             Open(EveryPage.LobbyAndCoins, screen, (page, root) =>
             {
                 VisualElement row = root.Q("PayButtons");
-                if (row == null) return;
+                if (row == null || !UiLayout.IsVisible(root.Q("PayPage"))) return;      // (paid: the page is hidden)
                 pages++;
                 AssertShared(screen + " " + page, 12f, new List<Rect> { row.Q("PayBack").worldBound, row.Q("PayCancel").worldBound }, row.worldBound);
             });

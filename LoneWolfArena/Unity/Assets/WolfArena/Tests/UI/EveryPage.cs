@@ -1,15 +1,18 @@
 // tests only: Assets/WolfArena/Tests/UI/EveryPage.cs (EditMode, WolfArena.UI.Tests).
 // Every page, popup and sheet of the app a test can open without a network, one after the other, each filled with the longest
-// words a player can put there (names of 14 wide letters, a long chat line, the largest room) and laid out on a live panel as
-// big as the phone's canvas. `look` gets each page's name and its root; a page that cannot be opened fails the test.
+// words a player can put there (names of 14 wide letters, a long chat line, the largest room, the largest amounts) and laid out
+// on a live panel as big as the phone's canvas. `look` gets each page's name and its root; a page that cannot be opened fails
+// the test.
 // A new page belongs in here: PageTextTests then reads it on every screen size.
 using System;
 using System.Collections.Generic;
+using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Game.Online;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.Server;
@@ -26,9 +29,82 @@ namespace WolfArena.UI.Tests
         /// The widest and a usual name of 14 letters, the longest a player can have (GameState.NAME_MAX).
         const string WIDE = "WWWWWWWWWWWWWW", NAME = "SHADOWHUNTER77";
 
+        /// The longest UPI ID a withdrawal takes, in wide letters.
+        static readonly string LONG_UPI = new string('w', 48) + "@examplebank";
+
         sealed class NoHttp : IHttp
         {
             public void Send(HttpReq req, Action<HttpResp> done) { }
+        }
+
+        /// A phone with its key made: the server below is asked.
+        sealed class KeyedPhone : ICloudLink
+        {
+            public string MyId => new string('a', 32);
+            public bool HasIdentity() => true;
+            public bool InMatchNow() => false;
+            public void ProgressBack() { }
+            public string PublicKeyPem() => "";
+            public string SignText(string text) => "c2ln";
+            public string RoomTid => "";
+            public string JoinState => "";
+            public string JoiningCode() => "";
+            public string RoomStartedCode() => "";
+            public bool InSession() => false;
+            public bool SessionMulti => false;
+            public GDict Group => new GDict();
+        }
+
+        /// The server of a player with the fullest wallets and every kind of row in TRANSACTIONS; it answers nothing else.
+        sealed class RichHttp : IHttp
+        {
+            public void Send(HttpReq req, Action<HttpResp> done)
+            {
+                GDict said = req.Url.EndsWith("/v1/me", StringComparison.Ordinal)
+                    ? new GDict { ["ok"] = true, ["coins"] = 1999999998L, ["win_coins"] = 999999999L, ["ledger"] = new List<object>(), ["active"] = "" }
+                    : req.Url.EndsWith("/v1/tx", StringComparison.Ordinal) ? new GDict { ["ok"] = true, ["rows"] = Rows(), ["orders"] = new List<object> { Order("pending"), Order("failed") } } : null;
+                if (said != null) done(new HttpResp { Code = 200, Body = new UTF8Encoding(false).GetBytes(GodotJson.Stringify(said)) });
+            }
+
+            long at = 1797600000000;
+
+            GDict Order(string state) => new GDict
+            {
+                ["oid"] = "WA0123456789ABCDEF" + state.ToUpperInvariant().PadRight(8, '0'), ["inr"] = 100000L, ["coins"] = 1000000L, ["state"] = state,
+                ["utr"] = "123456789012", ["created"] = at -= 60000,
+            };
+
+            GDict Row(long all, long win, string kind, string reason) =>
+                new GDict { ["at"] = at -= 60000, ["d"] = all, ["w"] = win, ["kind"] = kind, ["reason"] = reason, ["ref"] = "" };
+
+            List<object> Rows()
+            {
+                var rows = new List<object> { Row(-100000, -40000, "fee", "entry fee 777777"), Row(800000, 800000, "prize", "prize 777777"), Row(100000, 40000, "refund", "") };
+                GDict bought = Row(1000000, 0, "buy", "");
+                bought["order"] = Order("paid");
+                rows.Add(bought);
+                foreach (var (state, note) in new[] { ("requested", ""), ("paid", "UTR 123456789012"), ("rejected", LONG) })
+                {
+                    GDict sent = Row(-100000, -100000, "withdraw", "withdraw to " + LONG_UPI);
+                    sent["withdrawal"] = new GDict { ["upi"] = LONG_UPI, ["state"] = state, ["note"] = note };
+                    rows.Add(sent);
+                }
+                return rows;
+            }
+        }
+
+        /// PLAY WITHOUT INTERNET on a phone that is on no Wi-Fi: no socket opens.
+        sealed class NoLan : ILanNet, ILanGame
+        {
+            public IUdpPeer NewUdp() => null;
+            public ITcpPeer NewTcp() => null;
+            public ITcpServer NewTcpServer() => null;
+            public string[] LocalAddresses() => new[] { "127.0.0.1" };
+            public IMulticastLock AcquireMulticastLock() => null;
+            public Lan Lan { get; set; }
+            public Lan LanService() => Lan;
+            public GameState State { get; set; }
+            public void SetSession(Lan lan) { }
         }
 
         /// A laid-out page: the containers sort and the scrolls follow as they do in each frame of the game (a test's panel runs
@@ -179,11 +255,74 @@ namespace WolfArena.UI.Tests
                 Popup("UPDATE", () => CoinsPage.UpdatePanel(frame));
                 Popup("NOT ENOUGH COINS", () => CoinsPopups.NotEnough(frame, 50));
                 Popup("RESTORE", () => CoinsAccount.RestorePopup(frame));
-                Popup("PAY", () => CoinsBuy.OpenPay(frame, ServerApi.CleanOrder(new GDict
+                GDict order = ServerApi.CleanOrder(new GDict
                 {
                     ["oid"] = "WA0123456789ABCDEF01234567", ["pack"] = GV.Str(((GDict)api.Packs()[0])["id"]), ["coins"] = 100L,
                     ["inr"] = "100.00", ["qr_svg"] = "", ["pay_url"] = "", ["ttl"] = 180L,
-                }, UiTime.TicksMs)));
+                }, UiTime.TicksMs);
+                Popup("PAY", () => CoinsBuy.OpenPay(frame, order));
+                foreach (string end in new[] { "paid", "failed", "expired" })
+                    Popup("PAY " + end, () =>
+                    {
+                        CoinsBuy.OpenPay(frame, order);
+                        CoinsBuy.ShowEnd(frame, frame.Modal.Q("PayPage"), order, end);
+                    });
+                Popup("PAY, leave", () => CoinsBuy.AskLeave(frame, order));
+                Popup("PAY, cancel", () => CoinsBuy.AskLeave(frame, order, true));
+                Popup("PAID CHALLENGE, its fee", () => lobby.Dialogs.Notice("PAID CHALLENGE", RoomTexts.FeeText(ServerApi.FEE_MAX)));
+
+                // the same pages for a player with the fullest wallets, with the most and the largest packs and amounts a server offers
+                api = new ServerApi(new RichHttp(), services.Clock, services.Files, null, services.Log) { Cloud = new KeyedPhone() };
+                Services.Register(api);
+                var packs = new List<object>();
+                for (int i = 1; i <= ServerApi.PACKS_MAX; i++)
+                    packs.Add(new GDict { ["id"] = "p" + i, ["coins"] = ServerApi.PACK_COINS_MAX / 10 * (i + 2), ["inr"] = ServerApi.PACK_INR_MAX / 10 * (i + 2) - 0.5 });
+                GDict offer = new GDict { ["packs"] = packs, ["withdraw_amounts"] = new List<object> { 100L, 500L, 1000L, 5000L, 10000L, 20000L, 50000L, ServerApi.AMOUNT_MAX } };
+                api.SetCfg(ServerApi.CleanCfg(offer));
+                api.FetchMe();
+                Assert.That(api.WinCoins, Is.EqualTo(999999999), "the wallets came");
+                Popup("COINS, all full", () => CoinsPage.Open(frame));
+                Popup("COINS, all full, at the diamonds", () => CoinsPage.Open(frame, "win"));
+                Popup("TRANSACTIONS with rows", () => CoinsTx.Open(frame));
+                Assert.That(api.Tx.Count, Is.EqualTo(9), "the rows came");
+                foreach (string upi in new[] { "name@bank", LONG_UPI })
+                {
+                    Popup("WITHDRAW to " + upi, () =>
+                    {
+                        CoinsWithdraw.Amount = ServerApi.AMOUNT_MAX;
+                        CoinsWithdraw.Open(frame, upi);
+                    });
+                    Popup("WITHDRAW to " + upi + "?", () => frame.Modal.Q<UiButton>("WithdrawGo").EmitPressed());
+                    Assert.That(frame.Modal.Q("ConfirmOk"), Is.Not.Null, "WITHDRAW n DIAMONDS?");
+                }
+                offer["features"] = new GDict { ["buy"] = false, ["withdraw"] = false, ["paid"] = false };
+                api.SetCfg(ServerApi.CleanCfg(offer));
+                Popup("COINS, closed", () => CoinsPage.Open(frame));
+                Popup("WITHDRAW, closed", () => CoinsWithdraw.Open(frame));
+                offer.Erase("features");
+                api.SetCfg(ServerApi.CleanCfg(offer));
+                Popup("BUY COINS", () => CoinsBuy.Start(frame, "p1"));
+
+                // lobby_lan.gd: the window's steps, for the host and for the one who joins
+                services.Game.Profile["name"] = WIDE;
+                var game = new NoLan { State = services.Game };
+                var lan = game.Lan = new Lan(game, services.Clock, services.Files, services.Game, null, services.Log, null);
+                lan.Ready();
+                var local = new LanPage(frame, new LanTab(null, new LanMatchStart(frame.CloseModal, new FakeSceneFlow()), game));
+                Popup("PLAY WITHOUT INTERNET", local.Open);
+                lan.Role = "host";
+                lan.Code = "0427";
+                Popup("PLAY WITHOUT INTERNET, HOST", local.Open);
+                lan.Asking = new LanAsking(null, null, new GDict { ["id"] = new string('f', 32), ["name"] = WIDE, ["bundle"] = "default" }, null, 0);
+                Popup("PLAY WITHOUT INTERNET, a guest asks", local.Open);
+                lan.Asking = null;
+                lan.Role = "join";
+                Popup("PLAY WITHOUT INTERNET, JOIN", local.Open);
+                foreach (string who in new[] { WIDE, NAME })
+                    lan.Hosts[new string(who[0], 32)] = new GDict { ["name"] = who, ["ip"] = "192.168.1.10", ["port"] = 47791L };
+                local.Lan.Tab.Picked = new string(WIDE[0], 32);
+                Popup("PLAY WITHOUT INTERNET, a game picked", local.Open);
+                lan.Role = "";
                 lobby.Dialogs.CloseModal();
             }
             finally
@@ -191,6 +330,7 @@ namespace WolfArena.UI.Tests
                 CoinsPage.PaidCustomShown = null;
                 CoinsPage.OpenPaidCustom = null;
                 CoinsFrame.LobbyFrame = null;
+                CoinsWithdraw.Amount = 0;
                 LobbyHooks.ResetForTests();
                 Environment.SetEnvironmentVariable("LW_SERVER_URL", urlWas);
             }
@@ -245,10 +385,20 @@ namespace WolfArena.UI.Tests
                             ask.Item2();
                             return p;
                         });
+                    var rows = new List<object>();
+                    foreach (var (who, reason, state) in new[] { (WIDE, "leaving", ReportRules.STATE_NO_VIOLATION), (NAME, "abuse_chat", ReportRules.STATE_ACTION), (WIDE, "cheat", "received") })
+                        rows.Add(new GDict { ["id"] = rows.Count + 1.0, ["name"] = who, ["reason"] = reason, ["at"] = 1797309000000.0, ["state"] = state });
+                    ReportHooks.Link = new FakeReportLink { Rows = ReportRules.RowsOf(rows) };
+                    Page("SETTINGS my reports", window, look, () =>
+                    {
+                        MyReports.OpenIn(p);
+                        return p.Sheet;
+                    });
                 }
             }
             finally
             {
+                ReportHooks.ResetForTests();
                 LobbyHooks.ResetForTests();
                 Environment.SetEnvironmentVariable("LW_SERVER_URL", urlWas);
             }
@@ -317,6 +467,17 @@ namespace WolfArena.UI.Tests
                     social.Chat.Open(a, WIDE, "");
                     Slide();
                 });
+                kit.Link.Asks(SocialTestKit.Id("eve"), WIDE);
+                foreach (string who in new[] { "SHADOWHAWK", WIDE })
+                {
+                    At("FRIEND REQUEST " + who, () =>
+                    {
+                        dialogs.CloseModal();
+                        kit.Link.FireFriends();
+                    });
+                    Assert.That(dialogs.Modal?.Q("AcceptFriendButton"), Is.Not.Null, "the request of " + who);
+                }
+                At("GROUP INVITE sent", () => social.Team.AskFriend(a, WIDE));
                 At("GROUP INVITE", () => social.Group.ShowGroupInvite(NAME));
                 At("GROUP CODE", () => social.Group.OpenPad());
                 At("TEAM", () => social.Team.OpenPanel());
@@ -374,7 +535,8 @@ namespace WolfArena.UI.Tests
             }
         }
 
-        /// What a match shows over itself and after it: pause, ban, report, the results, the loading screen.
+        /// What a match shows before it, over itself and after it: the team search, the loading screens, pause, ban, report, the
+        /// results, the HUD's editor.
         public static void MatchScreens(int w, int h, Look look)
         {
             var view = new Vector2(w, h);
@@ -455,10 +617,50 @@ namespace WolfArena.UI.Tests
                     window.Show(load);
                     Page("LOADING", window, look, () => load);
                 }
+                void Card(string page)
+                {
+                    using var window = new GodotWindow(services.Fonts, w, h);
+                    var over = new VisualElement();
+                    window.Show(over);
+                    Page("MATCH CARD " + page, window, look, () => Loading.StartMatch(over, view));
+                }
+                foreach (string topic in Loading.TOPIC_KEYS)
+                {
+                    Loading.TopicForTest = topic;
+                    Card(topic);
+                }
+                services.Game.TeamMatch = LobbyRules.OfflineMatch(4, "training", 1, WIDE, "");
+                Card("of a SQUAD");
+                services.Game.TeamMatch = new GDict();
+                services.Game.Online = true;
+                Loading.Session = () => (WIDE, false);
+                Card("online");
+                using (var window = new GodotWindow(services.Fonts, w, h))
+                {
+                    var over = new FakeLobby();
+                    window.Show(over.Root);
+                    var search = new TeamMatchPopup(new TicketDesk().NewSearch());
+                    Page("TEAM SEARCH", window, look, () =>
+                    {
+                        search.Open(over, services.Game, 4);
+                        return over.Dialogs.Modal;
+                    });
+                    search.Cancel();
+                }
+                using (var window = new GodotWindow(services.Fonts, w, h))
+                {
+                    var hud = new HudEditor();
+                    hud.Ready(view);
+                    window.Show(hud);
+                    Page("EDIT HUD", window, look, () => hud);
+                }
             }
             finally
             {
                 IntroSting.AutomatedRun = false;
+                Loading.TopicForTest = "";
+                Loading.Session = null;
+                Searches.ResetForTests();
                 ResultsScreen.HeroFactory = () => new ModelHeroView();
                 BanNotice.ResetForTests();
                 ReportHooks.ResetForTests();
