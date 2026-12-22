@@ -986,7 +986,8 @@ namespace WolfArena.Game
             camGo.transform.SetParent(parent.transform, false);
             Camera cam = camGo.AddComponent<Camera>();
             cam.cullingMask = 1 << Layers.Actors;
-            var rt = new RenderTexture(64, 64, 24) { name = "WarmUp" };
+            // (in the formats and with the samples the match's camera draws with: on Vulkan a program is made for both)
+            var rt = new RenderTexture(World.GraphicsLevels.ViewTarget(64, 64, Core.Rules.ArenaLookRules.Msaa(World.MapLook.Level))) { name = "WarmUp" };
             cam.targetTexture = rt;
             // look_at_from_position(p + (0, 1, 6), p): Godot's -Z toward p, Unity's +Z
             Vector3 eye = p + GodotVec.ToUnity(new Vector3(0f, 1f, 6f));

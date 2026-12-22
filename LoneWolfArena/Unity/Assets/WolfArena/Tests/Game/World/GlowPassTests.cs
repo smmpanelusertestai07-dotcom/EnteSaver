@@ -199,6 +199,37 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// <summary>On Vulkan a GPU program is made for a target's formats and samples: the warm-up's texture has those of the
+        /// match's view at the level the match plays on (2 samples from HIGH up, 4 on a chip that has no 2), or the first shot
+        /// makes its programs again, in the fight.</summary>
+        [Test]
+        public void TheEffectsWarmUpsTextureHasTheMatchsFormatsAndSamples([Values(0, 1, 2, 3)] int level, [Values(2, 4)] int fewest)
+        {
+            Func<RenderTextureDescriptor, int> gpu = GraphicsLevels.GpuSamples;
+            var ctx = Made(new GameObject("GlowPassTests ctx"));
+            EffectsRunner effects = Effects.Scene(ctx.transform);
+            try
+            {
+                GraphicsLevels.GpuSamples = target => target.msaaSamples >= fewest ? target.msaaSamples : 1;
+                MapLook.Apply();
+                MapLook.SetLevel(level);                // (ArenaSetup.Begin: before the warm-up)
+                RenderTextureDescriptor view = GraphicsLevels.ViewTarget(64, 64, ArenaLookRules.Msaa(level));
+                Assert.That(view.msaaSamples, Is.EqualTo(level < 2 ? 1 : fewest), "the match's view");
+                Effects.WarmUp(ctx.transform);
+                RenderTexture warm = Made(effects.GetComponentInChildren<Camera>().targetTexture);
+                Assert.That(warm.antiAliasing, Is.EqualTo(view.msaaSamples), "samples");
+                Assert.That(warm.graphicsFormat, Is.EqualTo(view.graphicsFormat), "the colour's format");
+                Assert.That(warm.depthStencilFormat, Is.EqualTo(view.depthStencilFormat), "the depth's format");
+                Assert.That((warm.width, warm.height), Is.EqualTo((64, 64)));
+            }
+            finally
+            {
+                GraphicsLevels.GpuSamples = gpu;
+                effects.Release();
+                Object.DestroyImmediate(effects.gameObject);        // (before its texture: TearDown)
+            }
+        }
+
         [Test]
         public void APhoneKeepsTheBufferInTenBits()
         {
