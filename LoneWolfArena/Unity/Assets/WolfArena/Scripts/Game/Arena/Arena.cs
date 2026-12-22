@@ -548,14 +548,15 @@ namespace WolfArena.Game
         }
 
         /// <summary>
-        /// The arena's part of a physics tick of `delta` s (arena.gd _physics_process offline): first the barriers the last
-        /// tick switched (set_deferred's flush, before this tick's moves), then the prep's: the bot's pick when its time
+        /// The arena's part of a physics tick of `delta` s (arena.gd _physics_process offline): at the first tick what the
+        /// integrity check found before the match (CheckBeforeTheMatch); then the barriers the last tick switched (set_deferred's flush, before this tick's moves), then the prep's: the bot's pick when its time
         /// comes, the countdown (a beep at 3, 2 and 1; the fight at 0), then the fight's clock: against the dummy it counts
         /// up; in a counted fight time_left counts down, the zone moves (_update_zone) and at 0 the time-out decides the
         /// round (the round's end: STEP 2b's next part).
         /// </summary>
         public void Tick(double delta)
         {
+            CheckBeforeTheMatch();
             if (TeamTick(delta)) return;                // DUO / SQUAD: Arena.Team.cs
             if (worldBarriers && MapWorld.BarriersOn(World) != barriersWanted)
                 MapWorld.SetBarriers(World, barriersWanted);
@@ -605,6 +606,24 @@ namespace WolfArena.Game
                 case ArenaPhase.Break:
                     TickBreak(delta);
                     break;
+            }
+        }
+
+        // _ready's last lines (every arena's: team_arena.gd's _ready runs them with super()): what the integrity check found
+        // before this match counts for it as well (Guard says each reason once a session), looked up once, at the first tick
+        // (call_deferred), in a 1 vs 1, a DUO and a SQUAD alike. (NetPhysics' own lines for it, the 1 vs 1's alone, find it done.)
+        void CheckBeforeTheMatch()
+        {
+            if (!tamperCheckDue)
+                return;
+            tamperCheckDue = false;
+            foreach (string reason in TamperReasons)
+            {
+                if (guard != null && guard.Flags.Contains(reason))
+                {
+                    OnTampered(reason);
+                    break;
+                }
             }
         }
 
