@@ -1180,7 +1180,7 @@ namespace WolfArena.Game.Online
         void OwnShot(in MatchShot e, OnlineGun d, Vector3 end)
         {
             shots++;
-            if (e.What == ShotWhat.Fighter)
+            if (headTick == e.Tick || bodyTick == e.Tick)   // (_after_shot: one that took HP, whichever pellet; the HITs come first)
                 shotHits++;
             OnlineFighterView me = Me;
             me?.Refresh();

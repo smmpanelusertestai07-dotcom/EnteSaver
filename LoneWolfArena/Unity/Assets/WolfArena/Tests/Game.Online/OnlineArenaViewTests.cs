@@ -888,6 +888,50 @@ namespace WolfArena.Game.Online.Tests
             }
         }
 
+        // fighter.gd _after_shot: a shot that took HP is a hit, whichever of its pellets it was. The room tells it as HITs, then the
+        // SHOT, whose `what` is the first pellet's end alone.
+        [Test]
+        public void AShellThatHitsWithAnyOfItsPelletsIsAHitInTheAccuracy()
+        {
+            Duo();
+            ToRoundOnesFight();
+            var shot = new MatchShot { Shooter = 0, Weapon = (byte)OnlineGuns.IndexOf("sg"), X = 0, Y = 1.2, Z = -12, Mine = true };
+
+            // the first pellet past him into the wall behind, three others on his body
+            arena.TellHit(new MatchHit { Tick = 700, Victim = 2, Zone = HitZone.Body, Damage = 36 });
+            shot.Tick = 700;
+            shot.What = ShotWhat.Map;
+            arena.TellShot(shot);
+            GDict r = arena.MatchResult(false, 0L, 0L);
+            Assert.That(r.Get("shots"), Is.EqualTo(1L));
+            Assert.That(r.Get("hits"), Is.EqualTo(1L), "it took HP: a hit");
+
+            // on his head and his body in one shell: one hit
+            arena.TellHit(new MatchHit { Tick = 730, Victim = 2, Zone = HitZone.Head, Damage = 24 });
+            arena.TellHit(new MatchHit { Tick = 730, Victim = 2, Zone = HitZone.Body, Damage = 36 });
+            shot.Tick = 730;
+            shot.What = ShotWhat.Fighter;
+            arena.TellShot(shot);
+            // past everybody; and into a shield wall, whose HIT is no fighter's
+            shot.Tick = 760;
+            shot.What = ShotWhat.Map;
+            arena.TellShot(shot);
+            arena.TellHit(new MatchHit { Tick = 790, Victim = 4, Zone = HitZone.Body, Damage = 48, Flags = HitFlags.Wall });
+            shot.Tick = 790;
+            shot.What = ShotWhat.Wall;
+            arena.TellShot(shot);
+            // on a teammate, or on one nothing can hurt now: no HIT, no hit
+            shot.Tick = 820;
+            shot.What = ShotWhat.Fighter;
+            arena.TellShot(shot);
+
+            r = arena.MatchResult(false, 0L, 0L);
+            Assert.That(r.Get("shots"), Is.EqualTo(5L));
+            Assert.That(r.Get("hits"), Is.EqualTo(2L));
+            Assert.That(r.Get("accuracy"), Is.EqualTo(40.0), "the results' ACCURACY");
+            Assert.That(arena.ScoreboardRows()[0].Get("accuracy"), Is.EqualTo(40L), "and the table's");
+        }
+
         static int[] Things() => new[]
         {
             Resources.FindObjectsOfTypeAll<Transform>().Length, Resources.FindObjectsOfTypeAll<Mesh>().Length,
