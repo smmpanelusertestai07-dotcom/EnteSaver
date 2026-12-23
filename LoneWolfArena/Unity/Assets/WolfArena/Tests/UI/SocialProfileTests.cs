@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
@@ -12,7 +13,8 @@ namespace WolfArena.UI.Tests
     /// online service: the layer over the lobby and its tabs; this player's name card (name, level with its XP bar,
     /// PLAYER ID with COPY, the signature and its editor, the outfit, PLAYING SINCE) following the profile; CAREER's
     /// numbers and BY MODE plates; HISTORY's rows and their player cards; NAME CARD's banner and picture pickers;
-    /// BLOCKED (newest first, UNBLOCK asked first, following blocks made elsewhere); another player's card (online or
+    /// BLOCKED (newest first, UNBLOCK asked first, following blocks made elsewhere) and its second part, MUTED (the same
+    /// way; UNMUTE at once); another player's card (online or
     /// last seen, FRIEND / BLOCKED, CHAT, ADD FRIEND / REQUEST SENT / REMOVE FRIEND, BLOCK / UNBLOCK, DUEL 1 VS 1) and
     /// its CAREER block as SHOW MY CAREER leaves it (the career, or that it is hidden; nothing before card v3). This
     /// phone's own switch (Cloud.my_card without a career) is CloudCardsTests.CardV3_NetFeatureCheck's.
@@ -442,6 +444,35 @@ namespace WolfArena.UI.Tests
             var plate = Find<UiPanel>("BlockedEmpty");
             Assert.That(TextIn(plate, SocialTexts.NO_BLOCKED), Is.Not.Null);
             Assert.That(TextIn(plate, SocialTexts.NO_BLOCKED_TEXT), Is.Not.Null);
+        }
+
+        [Test]
+        public void Muted_TheSecondPartOfBlocked_NewestFirst_UnmuteAtOnce_FollowsMutesMadeElsewhere()
+        {
+            NetVoice.ResetForTests();
+            string a = Id("anna"), b = Id("bob"), c = Id("carl");
+            kit.Game.Block(a, "ANNA");
+            social.Profile.Open("blocked");
+            Assert.That(TextIn(social.Profile.List, "MUTED PLAYERS"), Is.Not.Null);
+            Assert.That(TextIn(social.Profile.List, SocialTexts.MUTED_NOTE), Is.Not.Null);
+            var plate = Find<UiPanel>("MutedEmpty");
+            Assert.That(TextIn(plate, SocialTexts.NO_MUTED), Is.Not.Null, "nobody yet: how to");
+            Assert.That(TextIn(plate, SocialTexts.NO_MUTED_TEXT), Is.Not.Null);
+            kit.Game.Mute(b, "BOB");
+            kit.Game.Mute(c, "CARL");                       // (a MUTE button, elsewhere)
+            social.Process(0.6);
+            Assert.That(TextIn(social.Profile.List, "2 OF 200"), Is.Not.Null);
+            Assert.That(Find<UiPanel>("MutedEmpty"), Is.Null);
+            Assert.That(Named(social.Profile.List, "MutedRow_"), Is.EqualTo(new[] { "MutedRow_" + Code(c), "MutedRow_" + Code(b) }), "the latest first");
+            Assert.That(Named(social.Profile.List, "BlockedRow_"), Is.EqualTo(new[] { "BlockedRow_" + Code(a) }), "the blocked ones are not among them");
+            Assert.That(Find<UiButton>("Player_" + Code(b)).text, Is.EqualTo("BOB  #" + Code(b)), "the name kept with the mute");
+            Assert.That(Find<UiButton>("Unmute_" + Code(b)).text, Is.EqualTo("UNMUTE"));
+            Tap("Unmute_" + Code(b));
+            Assert.That(NetVoice.IsMuted(b, kit.Game), Is.False, "at once: nothing to ask");
+            Assert.That(NetVoice.IsMuted(c, kit.Game), Is.True);
+            Assert.That(Named(social.Profile.List, "MutedRow_"), Is.EqualTo(new[] { "MutedRow_" + Code(c) }));
+            Tap("Player_" + Code(c));
+            Assert.That(social.Profile.PlayerId, Is.EqualTo(c), "a tap on a muted player opens their card");
         }
 
         [Test]

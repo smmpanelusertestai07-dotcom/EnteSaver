@@ -395,8 +395,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>known_name: a player's name when this phone knows it (friends and requests, the lobby, the player
-        /// cards, the name kept with a block, recent opponents, HISTORY), else "".</summary>
-        public static string KnownName(string id, GameState game, ISocialLink link)
+        /// cards, the name kept with a block or a mute, recent opponents, HISTORY), else "". `listed`: their entry in BLOCKED
+        /// or MUTED when it is at hand (a long list asks for every one of its players).</summary>
+        public static string KnownName(string id, GameState game, ISocialLink link, GDict listed = null)
         {
             GDict p = game?.Profile;
             if (p == null || id == null)
@@ -410,15 +411,15 @@ namespace WolfArena.UI
                 return GV.Str(peer.Get("name", ""));
             if (link != null && link.Directory.Get(id) is GDict card)
                 return GV.Str(card.Get("name", ""));
-            foreach (object o in Items(p, "blocked"))
+            if (listed != null && GV.Str(listed.Get("name", "")) != "")
+                return GV.Str(listed.Get("name", ""));
+            foreach (string k in new[] { "blocked", "muted", "recent" })
             {
-                if (o is GDict e && GV.Str(e.Get("id", "")) == id && GV.Str(e.Get("name", "")) != "")
-                    return GV.Str(e.Get("name", ""));
-            }
-            foreach (object o in Items(p, "recent"))
-            {
-                if (o is GDict e && GV.Str(e.Get("id", "")) == id && GV.Str(e.Get("name", "")) != "")
-                    return GV.Str(e.Get("name", ""));
+                foreach (object o in Items(p, k))
+                {
+                    if (o is GDict e && GV.Str(e.Get("id", "")) == id && GV.Str(e.Get("name", "")) != "")
+                        return GV.Str(e.Get("name", ""));
+                }
             }
             foreach (object o in Items(p, "history"))
             {
@@ -438,10 +439,11 @@ namespace WolfArena.UI
             return "PLAYER";
         }
 
-        /// <summary>who_label: a player as BLOCKED names them: "NAME  #CODE", or "#CODE" while their name is unknown.</summary>
-        public static string WhoLabel(string id, GameState game, ISocialLink link)
+        /// <summary>who_label: a player as BLOCKED names them: "NAME  #CODE", or "#CODE" while their name is unknown
+        /// (`listed`: KnownName's).</summary>
+        public static string WhoLabel(string id, GameState game, ISocialLink link, GDict listed = null)
         {
-            string who = KnownName(id, game, link);
+            string who = KnownName(id, game, link, listed);
             string code = FriendCode(id);
             return who != "" ? GStr.Format("%s  #%s", who, code) : "#" + code;
         }
@@ -461,6 +463,11 @@ namespace WolfArena.UI
         public const string BLOCKED_NOTE = "Their challenges, friend requests and room requests are ignored, and they are left out of your lists. Tap a player to see their card.";
         public const string NO_BLOCKED = "NO BLOCKED PLAYERS";
         public const string NO_BLOCKED_TEXT = "To block a player, tap their name in the ONLINE window and choose BLOCK on their card.";
+
+        /// <summary>[Unity only] MUTED, the second part of BLOCKED.</summary>
+        public const string MUTED_NOTE = "You do not hear their voice or see their chat lines, stickers and marks. They can still invite you: BLOCK stops that too.";
+        public const string NO_MUTED = "NO MUTED PLAYERS";
+        public const string NO_MUTED_TEXT = "To mute a player, tap the MIC button in a match, a team or a room, then MUTE beside their name.";
 
         /// <summary>The UNBLOCK question.</summary>
         public static string UnblockQuestion(string who) =>

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
 namespace WolfArena.UI.Tests
@@ -159,6 +160,8 @@ namespace WolfArena.UI.Tests
         public readonly Dictionary<string, string> Keys = new Dictionary<string, string>(StringComparer.Ordinal);
         public readonly Dictionary<string, List<object>> GroupChats = new Dictionary<string, List<object>>(StringComparer.Ordinal);
         public readonly Dictionary<string, long> GroupUnreadBy = new Dictionary<string, long>(StringComparer.Ordinal);
+        /// <summary>The group's chat is the game's own (NetChat's, as CloudSocialLink has it), not GroupChats.</summary>
+        public bool OwnGroupChat;
         public readonly List<string> JoinedCodes = new List<string>();
         public readonly List<bool> CodeJoins = new List<bool>();
         public readonly List<(string id, bool yes)> CodeAnswers = new List<(string, bool)>();
@@ -287,13 +290,17 @@ namespace WolfArena.UI.Tests
             UnreadBy.Remove(id);
         }
 
-        public List<object> GroupMessages(string gid) => GroupChats.TryGetValue(gid, out var m) ? m : new List<object>();
-        public long GroupUnread(string gid) => GroupUnreadBy.TryGetValue(gid, out long n) ? n : 0;
+        public List<object> GroupMessages(string gid) =>
+            OwnGroupChat ? NetChat.GroupMessages(gid) : GroupChats.TryGetValue(gid, out var m) ? m : new List<object>();
+
+        public long GroupUnread(string gid) => OwnGroupChat ? NetChat.GroupUnread(gid) : GroupUnreadBy.TryGetValue(gid, out long n) ? n : 0;
 
         public void GroupMarkRead(string gid)
         {
             GroupMarked.Add(gid);
             GroupUnreadBy.Remove(gid);
+            if (OwnGroupChat)
+                NetChat.GroupMarkRead(gid);
         }
 
         public event Action<string, string> CodeAsked;

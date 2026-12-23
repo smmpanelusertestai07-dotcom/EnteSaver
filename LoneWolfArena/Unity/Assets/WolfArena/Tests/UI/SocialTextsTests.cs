@@ -142,6 +142,11 @@ namespace WolfArena.UI.Tests
             ((List<object>)g.Profile["blocked"]).Clear();
             Assert.That(SocialTexts.BlockQuestion("NEWCOMER", g, kit.Link), Does.Not.Contain("oldest"));
 
+            // [Unity only] and the one kept with a mute
+            string z = SocialTestKit.Id("muted-z");
+            g.Mute(z, "Zed");
+            Assert.That(SocialTexts.WhoLabel(z, g, kit.Link), Is.EqualTo("ZED  #" + SocialTexts.FriendCode(z)));
+
             // the names this phone knows a player by, in Godot's order
             string y = SocialTestKit.Id("player-y");
             Assert.That(SocialTexts.KnownName(y, g, kit.Link), Is.EqualTo(""));

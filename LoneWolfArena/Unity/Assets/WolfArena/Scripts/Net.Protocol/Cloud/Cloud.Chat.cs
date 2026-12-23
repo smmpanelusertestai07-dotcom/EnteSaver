@@ -84,10 +84,11 @@ namespace WolfArena.Net.Protocol
             return "";
         }
 
-        /// (_on_gchat) A member's "gchat": cleaned again, at most one a second from each member (the rest dropped).
+        /// (_on_gchat) A member's "gchat": cleaned again, at most one a second from each member (the rest dropped). [C#: not
+        /// from a player muted here: what they said before is hidden by NetChat, what they say now is not kept.]
         internal void OnGchat(string f, GDict d)
         {
-            if (!(d.Get("x") is string x) || GStr.Length(x) > NetChat.FRIEND_MAX * 4)
+            if (Silenced(f) || !(d.Get("x") is string x) || GStr.Length(x) > NetChat.FRIEND_MAX * 4)
                 return;
             string line = NetChat.Clean(x, NetChat.FRIEND_MAX);
             if (line == "" || !Bucket("gc" + f, 1.0, 3.0))
@@ -103,6 +104,29 @@ namespace WolfArena.Net.Protocol
             }
             NetChat.GroupAdd(GV.Str(Grp.Get("gid", "")), GV.Int(clock.UnixTime), false, who, line, f);
             GroupChatChanged?.Invoke();
+        }
+
+        /// Whether this phone's player wants to read and see nothing of `id`: muted (NetVoice.SetMuted) or blocked. Their
+        /// typed and quick lines, stickers and marks are dropped as they come. [C#: Godot asks for a block alone; a mute
+        /// there silences the voice, and the match's feed leaves out the lines.]
+        internal bool Silenced(string id) => game != null ? NetVoice.IsMuted(id, game) : NetVoice.Muted(id, null);
+
+        /// The name `id` goes by where this phone meets them now: the match, the team or room, the lobby, the player cards;
+        /// "" in none. [C#: what a mute is kept with, NetVoice.SetMuted.]
+        internal string NameOf(string id)
+        {
+            if (GV.Str(Opponent.Get("id", "")) == id && GV.Str(Opponent.Get("name", "")) != "")
+                return GV.Str(Opponent.Get("name", ""));
+            foreach (List<object> players in new[] { SessionRoster, Group.Get("members") as List<object> })
+            {
+                for (int i = 0; players != null && i < players.Count; i++)
+                {
+                    if (players[i] is GDict p && GV.Str(p.Get("id", "")) == id && GV.Str(p.Get("name", "")) != "")
+                        return GV.Str(p.Get("name", ""));
+                }
+            }
+            GDict seen = Peers.Get(id) as GDict ?? Directory.Get(id) as GDict;
+            return seen != null ? GV.Str(seen.Get("name", "")) : "";
         }
 
         /// A friend's public key: from the lobby, their player card or their last message.
