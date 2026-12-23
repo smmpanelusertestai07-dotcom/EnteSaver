@@ -22,16 +22,17 @@ import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { after, before, describe, test } from 'node:test';
+import { front } from '../src/front.js';
 import { ROOT } from '../src/mqtt.js';
 import { MIGRATION_FILES, MIN, SEC, T0, clock, makeEnv, makeKeys, migrationSql, players, setCfg } from '../../test/helpers.mjs';
-import { Client, makeHubFor, publish, relayPass, subscribePacket, unsubscribePacket, PINGREQ } from './fakes.mjs';
+import { Client, lineHeaders, makeHubFor, publish, relayPass, subscribePacket, unsubscribePacket, PINGREQ } from './fakes.mjs';
 
 const SERVER = fileURLToPath(new URL('../../', import.meta.url));
 
 // What each Worker writes today, and where. local: tables of its own SQLite (a Durable Object's, the
 // Node host's file), never the game's database; d1: tables of the game's database -> the verbs.
 const WORKERS = {
-  'wa-relay': { dir: 'relay', local: ['retained', 'budget', 'logins'], d1: {} },
+  'wa-relay': { dir: 'relay', local: ['retained', 'budget', 'logins', 'strays'], d1: {} },
   'wa-match': { dir: 'match', local: ['kv', 'rooms', 'outbox'], d1: { net_stats: ['INSERT'] } },
   'wa-dl': { dir: 'dl', local: [], d1: { downloads: ['INSERT'] } },
 };
@@ -39,7 +40,7 @@ const WORKERS = {
 // Code of wa-api a Worker may import (path from server/ -> the names). What those names reach (in
 // their modules and the modules these import) may send D1 only DB.prepare('<one literal read>').
 const BORROWED = {
-  'wa-relay': { 'src/auth.js': ['keyFor', 'verifySig'], 'src/settings.js': ['settings'], 'src/util.js': ['ID_RE'] },
+  'wa-relay': { 'src/auth.js': ['authHeaders', 'keyFor', 'verifySig'], 'src/settings.js': ['isFallback', 'settings'], 'src/util.js': ['ID_RE'] },
   'wa-match': {},
   'wa-dl': {},
 };
@@ -896,6 +897,12 @@ describe('the running Workers send the game\'s database reads only', () => {
     env.DB = rec.db; // from here on only the relay talks to the database
     const hub = await makeHubFor(env);
     const R = (t) => `${ROOT}/${t}`;
+    // the door: a request with a good sign-in, with a bad one, with none
+    const opened = { ...env, HUB: { idFromName: (n) => n, get: () => ({ fetch: () => new Response('the hub') }) } };
+    for (const [headers, code] of [[lineHeaders(a), 200], [lineHeaders(a, Date.now(), b.sk), 403], [{}, 200]]) {
+      assert.equal((await front(new Request('https://relay.example/mqtt', { headers: { upgrade: 'websocket', ...headers } }), opened)).status, code);
+    }
+    assert.deepEqual(rec.seen.length, 3, 'the account twice, the settings once');
     const sa = new Client(hub);
     assert.deepEqual(await sa.login(a), [{ type: 2, body: [0, 0] }]);
     await sa.send(subscribePacket(1, R('lobby'), R(`fm/${a.id}/+`)), publish(R(`p/${a.id}`), 'card', true), publish(R(`fm/${b.id}/${a.id}`), 'line', true));
@@ -906,7 +913,7 @@ describe('the running Workers send the game\'s database reads only', () => {
     assert.deepEqual(await new Client(hub).login(c, { pass: relayPass(c, Date.now(), a.sk) }), [{ type: 2, body: [0, 5] }]); // refused
     clock.add(2 * 3600 * SEC + MIN);
     await hub.alarm();
-    assert.ok(rec.seen.length >= 3, 'the relay read the database');
+    assert.ok(rec.seen.length >= 6, 'the relay read the database');
     assert.deepEqual(rec.seen.filter((s) => !isRead(s)), [], 'the relay sent a statement that is not a read');
     assert.deepEqual(g.wrote, [], 'the relay wrote the game\'s database');
     assert.ok(isDeepStrictEqual(g.schema(), schema), 'the schema changed');

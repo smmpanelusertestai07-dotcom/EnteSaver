@@ -6,12 +6,14 @@ exact change, its switch (off by default), the owner's own steps, the tests that
 and the player count by which it must be live. "Online" is phones connected at the same time at the
 daily peak; "average" is over the whole day.
 
-SIGNALS TO WATCH (read them every week once the game has 300 online at the peak)
-- The relay's sockets: today ONE Durable Object ("hub", relay/src/hub.js) holds every phone, with
-  a hard cap of MAX_CONNS = 2000 sockets (past it a new socket gets 503) and Cloudflare's soft limit
-  of about 1,000 requests a second for one object (MATCH_SERVER.txt COST AND THE FREE PLAN). Every
-  publish to an open class (the lobby, cards, rooms, groups, searches) is sent by that one object
-  to every matching subscriber, so its work grows with the square of the players online.
+SIGNALS TO WATCH (read them every week once the game has 100 online at the peak)
+- The relay's CPU time and sockets: today ONE Durable Object ("hub", relay/src/hub.js) holds every
+  phone, with one thread (part 1 says when it is full), a hard cap of MAX_CONNS = 2000 sockets
+  (past it one that has not signed in makes room, and when there is none a new one gets 503; the
+  thread is full long before) and Cloudflare's soft limit of about 1,000 requests a second for one
+  object (MATCH_SERVER.txt COST AND THE FREE PLAN). Every publish to an open class (the lobby,
+  cards, rooms, groups, searches) is sent by that one object to every matching subscriber, so its
+  work grows with the square of the players online.
 - match_results: one row per match (wa-api, migration 0011), its row JSON up to 256 KB (per player
   numbers and aim measures), never pruned. D1 caps one database's size (10 GB on the paid plan when
   read for this note; check developers.cloudflare.com/d1/platform/limits before relying on it), and
@@ -20,27 +22,46 @@ SIGNALS TO WATCH (read them every week once the game has 300 online at the peak)
   are and how far, per Cloudflare data centre.
 
 1. RELAY HUB SPLIT (at least 8 hubs)
-Must be live before 1,500 online (three quarters of MAX_CONNS, with room for a bad evening); start
-building when the peak passes 800 online (about two weeks of work and a staged rollout).
+Must be live before 400 online at the peak; start building when the peak passes 200 (about two
+weeks of work and a staged rollout).
+
+Why 400: the hub's one thread. Measured 22 Dec 2026 on the development machine of MATCH_SERVER.txt
+LOAD TEST, in workerd (the runtime Cloudflare's Workers run on), by its process's CPU time: a
+message costs about 40 us to take and 30 us for each phone that hears it, the same with 20 and with
+300 sockets (relay/src/listeners.js finds a topic's listeners by its text). So, a second:
+- a phone in a relayed 1 v 1 that talks (18 messages with 31 packets, each heard by both phones)
+  takes 2.6 ms of it, one in a relayed SQUAD of 8 people 6 to 12 ms;
+- the lobby: every phone announces itself about 3 times a minute (scripts/cloud.gd PRESENCE_S, its
+  answers to players new to it, a match begun or ended) and everyone online hears it: 6 % of a core
+  at 200 online, 24 % at 400, 96 % at 800 (twice that at the most: the hub passes on 6 a minute of
+  each phone, relay/src/hub.js LOBBY_PER_S);
+- with a quarter of the phones in relayed 1 v 1 matches, the thread is half busy at about 400
+  online and full at about 600.
+Cloudflare's machines may be faster or slower than this one: the object's CPU time in the dashboard
+says the true number (at 100 online it should be under 10 % of a core). Its soft limit of 1,000
+requests a second, should it count WebSocket messages, is there with about 55 phones in relayed
+matches at once.
 
 The difficulty: today's Godot builds open wss://wa-relay.../mqtt and say who they are only inside
 the socket (MQTT CONNECT). The Worker has to pick the object at the upgrade, before that, so it
 cannot route an old build by account. So the split keeps the old builds exactly where they are
-and moves only new builds, which say their account in the URL.
+and moves only new builds: their request brings the account's sign-in in its headers, and the Worker
+checks it already (X-WA-Id, SERVER.txt THE RELAY, OPENING A LINE).
 
 The exact change (relay/src only; no new binding: the same HUB namespace, objects named by
 idFromName as today):
 - front.js: with the Worker variable RELAY_HUBS = N (a whole number 2..16; unset or 1: today's one
-  hub, byte for byte), a socket whose URL is /mqtt?a=<32 hex account id> goes to the object
-  "hub-<k>", k = FNV-1a(account id) mod N (its home hub); a socket without it, or with anything
-  else after a=, goes to "hub" (the legacy hub: every Godot build of today). Nothing else in the
-  request is read.
-- hub.js, at CONNECT: in a home hub the CONNECT's account must be the URL's (else CONNACK 5 and
-  close, as for a bad login), so a phone cannot sit in another account's hub. Every rule of
+  hub, byte for byte), a socket whose request brings a good sign-in (door.js) goes to the object
+  "hub-<k>", k = FNV-1a(account id) mod N (its home hub); one without a sign-in goes to "hub" (the
+  legacy hub: every Godot build of today; with relay_signed_door on there is none). Nothing else in
+  the request is read.
+- hub.js, at CONNECT: the account must be the one whose sign-in the request brought, as today (else
+  CONNACK 5 and close), so a phone cannot sit in another account's hub. Every rule of
   today (login, limits, budget, retention) runs unchanged in every hub; an account's sockets of
   new builds are all in its home hub, so MAX_CONNS_PER_ID and the daily budget stay exact for them
   (an account on an old and a new build at once may have 3 sockets in each: they are gone once
-  the old builds are).
+  the old builds are). A hub that ends its lines (SERVER.txt A LINE THAT IS OVER) ends its own: with
+  8 hubs an eighth of the phones open theirs again.
 - hub.js, the mesh (all N home hubs and the legacy hub are peers):
   - interest: each hub tells every peer the set of subscription filters its sockets hold (the
     filters only, never a socket or an IP), as changes at most once a second and in full after it
@@ -70,7 +91,7 @@ owner approves the exact deploy list (plan S16): deploy wa-relay with RELAY_HUBS
 relay/wrangler.toml [vars]; first a day at RELAY_HUBS = 2 with the owner's own phones on a new
 build.
 
-The client's part (Unity, not this lane): the relay URL gains ?a=<account id>; nothing else.
+The client's part: none. The Unity game's request brings its sign-in already.
 
 Tests that must pass first (relay/test, all local, Node's test runner with the existing fakes):
 - RELAY_HUBS unset and 1: every socket goes to "hub"; every relay test of today passes unchanged.
@@ -78,8 +99,8 @@ Tests that must pass first (relay/test, all local, Node's test runner with the e
   not), deletes and closes over 40 accounts, run once against one hub and once against 8 home hubs
   and the legacy hub joined by an in-memory mesh: every socket gets the same messages (in order
   per topic), and every hub ends with the same retained set as the single hub.
-- a mismatched or malformed ?a=: CONNACK 5, or the legacy hub; an old-build socket and a new-build
-  socket see each other's lobby and private messages.
+- a request without a sign-in: the legacy hub; one with a sign-in that is not right: 403 and no hub;
+  an old-build socket and a new-build socket see each other's lobby and private messages.
 - a private publish reaches only the hubs whose filters match (counted batch items); a peer whose
   RPC fails loses that batch only; the retention alarm deletes the same rows on two copies; the
   budget and MAX_CONNS_PER_ID hold per home hub.
@@ -147,10 +168,14 @@ delete and multipart uploads over a Map, and the D1 stand-in):
 - paid_rtt_cap_ms (runtime setting, 0): 3 PINGs at most per paid join: nothing to pay.
 - room_pass (runtime setting): nothing to pay; with it on, names nobody handed out never reach an
   object (each such socket would be a billed request).
+- relay_signed_door (runtime setting): nothing to pay; with it on, a request without an account's
+  sign-in never reaches the relay's hub. A game that brings none (1.14.1 and before) then asks the
+  Worker about 120 times an hour while it is open.
 - The match server: rooms of up to 8 players on Cloudflare, the battle royale on the Node host
   (MATCH_SERVER.txt COST AND THE FREE PLAN has the per-match formula); a running room's alarm every
   WATCH_MS (2 minutes) is one request and one storage write.
-- The relay: RELAY_LIMITS (its secret: each account's packets a day), chat_keep_h (runtime: how long
+- The relay: RELAY_LIMITS (its secret: each account's packets a day, a row of the hub's storage read
+  counting as one and a row written as 50: SERVER.txt DAILY BUDGET), chat_keep_h (runtime: how long
   chat lines are kept), MAX_CONNS (a constant: the hard stop), and after part 1 RELAY_HUBS and
   FLUSH_MS (the mesh's batches).
 - wa-api: SETTINGS_TTL (how often each isolate reads the settings), the reports' windows; Workers
@@ -158,4 +183,5 @@ delete and multipart uploads over a Map, and the D1 stand-in):
 - R2 (part 2): one object a month and a few reads: free tier.
 
 ORDER: net_stats on for a week first (it says where the phones are and how far, before anything is
-built); then part 2 (it only grows with time); then part 1 by its count.
+built); then parts 1 and 2, each by its own count: 400 online at the peak (part 1) come before 1,000
+on average (part 2).

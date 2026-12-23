@@ -3000,7 +3000,7 @@
     ['OWNER RULES', ['paid_min_version', 'adult_only', 'reserved_names', 'buy_day_max_inr']],
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
-    ['THE RELAY', ['relay_exact_subs', 'relay_replay_check']],
+    ['THE RELAY', ['relay_exact_subs', 'relay_replay_check', 'relay_signed_door']],
     ['INBOX', ['notes']],
     ['ONLINE MATCHES', ['net_stats', 'paid_rtt_cap_ms']],
   ];
@@ -3192,6 +3192,12 @@
       type: 'flag',
       what: 'A relay login whose signed time was used before, or is 5 minutes behind the newest, is refused.',
       old: 'Every login of the games signs a new time: phones sign in as before.',
+    },
+    relay_signed_door: {
+      title: 'RELAY: SIGNED LINES ONLY',
+      type: 'flag',
+      what: 'The relay opens a line only when its request brings the account\'s sign-in, as the new game does.',
+      old: 'Versions up to 1.14.1 bring none: with it on they get no line. Turn on once the new game is out.',
     },
     net_stats: {
       title: 'ROUND-TRIP COUNTS',

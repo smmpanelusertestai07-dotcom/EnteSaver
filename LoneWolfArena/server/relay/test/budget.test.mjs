@@ -1,8 +1,9 @@
 // The relay's daily budget (src/hub.js: limitsOf, spend, spent, cut), only with the Worker secret
-// RELAY_LIMITS. The numbers here are the tests' own: the live ones are in the secret only.
+// RELAY_LIMITS. The numbers here are the tests' own: the live ones are in the secret only. (What the
+// rows of the hub's storage count in it: limits.test.mjs.)
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { RATE_PER_S, istDay, limitsOf } from '../src/hub.js';
+import { RATE_PER_S, WRITE_COST, istDay, limitsOf } from '../src/hub.js';
 import { ROOT } from '../src/mqtt.js';
 import { MIN, SEC, T0, clock, makeEnv, makeKeys, players } from '../../test/helpers.mjs';
 import { Client, FakeCtx, PINGREQ, makeHubFor, publish, subscribePacket } from './fakes.mjs';
@@ -19,6 +20,7 @@ const IST = 330 * MIN;
 const CONNACK_OK = [{ type: 2, body: [0, 0] }];
 const CONNACK_REFUSED = [{ type: 2, body: [0, 5] }];
 const USED_UP = 'wa-relay: an account used up its daily budget';
+const W = WRITE_COST; // each time a socket's count is written down: the row that takes counts as well
 
 // A database with `n` accounts and a hub on it; limits: the secret's value (an object is sent as
 // JSON, a text as it is, undefined: no secret).
@@ -106,7 +108,7 @@ describe('the daily budget', () => {
   });
 
   test('past the budget every socket of the account closes and its logins are refused until the next IST day; the others go on', async () => {
-    const { env, ps, hub } = await setup({ day: 30, save: 10 }, 2);
+    const { env, ps, hub } = await setup({ day: 30 + 2 * W, save: 10 }, 2); // (a1 writes its count down twice)
     const [a, b] = ps;
     const a1 = await online(hub, a);
     clock.add(SEC);
@@ -146,7 +148,7 @@ describe('the daily budget', () => {
   });
 
   test('a hub that wakes (a new one on the same storage and sockets) goes on from what each socket counted: the account is refused exactly past its budget', async () => {
-    const { env, ps, ctx } = await setup({ day: 40, save: 10 }, 2);
+    const { env, ps, ctx } = await setup({ day: 40 + 3 * W, save: 10 }, 2);
     const [a, b] = ps;
     const today = istDay(Date.now());
     let hub = await makeHubFor(env, ctx);
@@ -167,13 +169,13 @@ describe('the daily budget', () => {
     await burst(s2, 9); // 34: s2 wrote down 10
     await burst(o, 30); // the other account's own
     await burst(s1, 6); // 40: s1 wrote down 10 more
-    assert.deepEqual(mine(), [{ id: a.id, day: today, n: 30 }]);
+    assert.deepEqual(mine(), [{ id: a.id, day: today, n: 30 + 3 * W }]);
     assert.deepEqual([s1.ws.att.u, s2.ws.att.u], [2, 8], 'the rest is in the sockets\' attachments');
     assert.deepEqual([s1.closed, s2.closed], [false, false], 'the budget itself is allowed');
     const lines = await logged(() => s2.send(PINGREQ)); // 41
     assert.deepEqual([s1.closed, s2.closed, o.closed], [true, true, false]);
     assert.deepEqual(lines, [USED_UP]);
-    assert.deepEqual(mine(), [{ id: a.id, day: today, n: 41 }], 'each socket wrote its count down as it closed');
+    assert.deepEqual(mine(), [{ id: a.id, day: today, n: 41 + 5 * W }], 'each socket wrote its count down as it closed');
     // the hub wakes again: still refused; the other account goes on
     hub = await makeHubFor(env, ctx);
     assert.deepEqual(await new Client(hub).login(a), CONNACK_REFUSED);
@@ -183,7 +185,7 @@ describe('the daily budget', () => {
   });
 
   test('a socket the phone closes, or one that breaks, writes its count down; the account goes on from it', async () => {
-    const { env, ps, hub, ctx } = await setup({ day: 20, save: 10 }, 1);
+    const { env, ps, hub, ctx } = await setup({ day: 20 + 3 * W, save: 10 }, 1);
     const [a] = ps;
     const today = istDay(Date.now());
     const s1 = await online(hub, a);
@@ -192,20 +194,20 @@ describe('the daily budget', () => {
     for (let i = 0; i < 3; i++) await s2.send(PINGREQ);
     assert.deepEqual(rows(ctx), []);
     await hub.webSocketClose(s1.ws);
-    assert.deepEqual(rows(ctx), [{ id: a.id, day: today, n: 7 }]);
+    assert.deepEqual(rows(ctx), [{ id: a.id, day: today, n: 7 + W }]);
     const woken = await makeHubFor(env, ctx);
     await woken.webSocketError(s2.ws);
-    assert.deepEqual(rows(ctx), [{ id: a.id, day: today, n: 10 }]);
+    assert.deepEqual(rows(ctx), [{ id: a.id, day: today, n: 10 + 2 * W }]);
     const s3 = await online(woken, a);
-    for (let i = 0; i < 10; i++) await s3.send(PINGREQ); // 20
+    for (let i = 0; i < 10; i++) await s3.send(PINGREQ); // 20, written down
     assert.equal(s3.closed, false);
     await logged(() => s3.send(PINGREQ)); // 21
     assert.equal(s3.closed, true);
-    assert.deepEqual(rows(ctx), [{ id: a.id, day: today, n: 21 }]);
+    assert.deepEqual(rows(ctx), [{ id: a.id, day: today, n: 21 + 4 * W }]);
   });
 
   test('sockets the runtime does not list as the hub wakes still add what they counted before, once', async () => {
-    const { env, ps, ctx } = await setup({ day: 30, save: 10 }, 1);
+    const { env, ps, ctx } = await setup({ day: 30 + 2 * W, save: 10 }, 1);
     const [a] = ps;
     let hub = await makeHubFor(env, ctx);
     const [s1, s2, s3] = [await online(hub, a), await online(hub, a), await online(hub, a)];
@@ -221,7 +223,7 @@ describe('the daily budget', () => {
     assert.deepEqual([s1.closed, s2.closed], [false, false]);
     await logged(() => s1.send(PINGREQ)); // 31
     assert.deepEqual([s1.closed, s2.closed], [true, true]);
-    assert.deepEqual(rows(ctx).map((r) => r.n), [31]);
+    assert.deepEqual(rows(ctx).map((r) => r.n), [31 + 4 * W], 's1 and s2 wrote theirs down');
   });
 
   test('a login that waits for the database while the account\'s other socket uses up the budget is refused', async () => {
@@ -266,7 +268,7 @@ describe('the daily budget', () => {
   });
 
   test('a refused login or one to another account costs nothing; the retention run deletes the counts of the days before', async () => {
-    const { ps, hub, ctx } = await setup({ day: 30, save: 5 }, 2);
+    const { ps, hub, ctx } = await setup({ day: 30 + 2 * W, save: 5 }, 2);
     const [a, b] = ps;
     // a stranger's CONNECTs with a's id: refused, nothing counted or kept
     for (let i = 0; i < 5; i++) assert.deepEqual(await new Client(hub).login(b, { user: a.id }), CONNACK_REFUSED);

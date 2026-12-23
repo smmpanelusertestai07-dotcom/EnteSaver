@@ -124,7 +124,11 @@ export class NodeStore {
         this.send();
       },
       tamper: (account, reason, evidence, slot) => {
-        this.outbox.add(tamperReport('node', id, account, reason, evidence, slot));
+        try {
+          this.outbox.add(tamperReport('node', id, account, reason, evidence, slot));
+        } catch (e) {
+          this.log(`wa-match: a tampering kick's report is not kept: ${e}`);   // (still sent from memory)
+        }
         this.send();
       },
     };

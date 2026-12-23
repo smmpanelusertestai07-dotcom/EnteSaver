@@ -9,11 +9,17 @@ import { signedJson } from './sign.js';
 export const REPORT_PATH = '/v1/match/report';
 
 export const OUTBOX = {
-  FIRST_MS: 30000,          // a report that did not go is tried again after 30 s, doubling ...
-  MAX_MS: 6 * 3600000,      // ... up to every 6 hours
+  FIRST_MS: 30000,          // a report that did not go is tried again after 30 s ...
+  SOON_MS: 60000,           // ... then every minute, 30 times (a paid room waits no longer than that for
+  SOON_TRIES: 30,           //     its result: PAID ROOMS) ...
+  MAX_MS: 6 * 3600000,      // ... then after 2, 4, 8 ... minutes, up to every 6 hours
   KEEP_MS: 3 * 86400000,    // and given up 3 days after it was made (logged)
   TIMEOUT_MS: 10000,        // one try waits this long for wa-api's answer
 };
+
+/** How long a report that was tried `tries` times waits for its next try (ms). */
+const waitOf = (tries) =>
+  tries <= 1 ? OUTBOX.FIRST_MS : Math.min(OUTBOX.SOON_MS * 2 ** Math.max(0, tries - 1 - OUTBOX.SOON_TRIES), OUTBOX.MAX_MS);
 
 /** The report of a room's result (core/room.js _resultRow). */
 export const resultReport = (host, row) => ({ id: `${row.room}:r`, host, kind: 'result', row });
@@ -46,7 +52,8 @@ export async function sendReport(post, key, report, now) {
 /**
  * A host's outbox. Its entries ({report, at: ms made, tries, next: ms of the next try}) live in the
  * host's storage through keep(id, entry) and drop(id); load(id, entry) puts back what a restarted
- * host read. flush() sends every entry that is due, one at a time; next() is when one is due again.
+ * host read. flush() sends every entry that is due, one at a time, the one that waits longest first;
+ * next() is when one is due again.
  */
 export class Outbox {
   constructor({ post, key, keep, drop, now, log = () => {} }) {
@@ -95,7 +102,7 @@ export class Outbox {
       const r = await sendReport(this.post, this.key, e.report, at);
       if (r === 'retry' && at - e.at < OUTBOX.KEEP_MS) {
         e.tries++;
-        e.next = this.now() + Math.min(OUTBOX.FIRST_MS * 2 ** (e.tries - 1), OUTBOX.MAX_MS);
+        e.next = this.now() + waitOf(e.tries);
         this.keep(id, e);
         continue;
       }
@@ -105,9 +112,14 @@ export class Outbox {
     }
   }
 
+  /**
+   * The entry that has been due longest (null: none is). A try without an answer takes its whole
+   * TIMEOUT_MS: so every other entry has its turn before the same one is tried again.
+   */
   _due() {
     const now = this.now();
-    for (const kv of this.entries) if (kv[1].next <= now) return kv;
-    return null;
+    let first = null;
+    for (const kv of this.entries) if (kv[1].next <= now && (first === null || kv[1].next < first[1].next)) first = kv;
+    return first;
   }
 }

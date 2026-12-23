@@ -385,7 +385,11 @@ export function makeRoomObject(Base, { admit = null } = {}) {
           this.send();
         },
         tamper: (account, reason, evidence, slot) => {
-          this.outbox.add(tamperReport('cf', this.room ? this.room.id : '', account, reason, evidence, slot));
+          try {
+            this.outbox.add(tamperReport('cf', this.room ? this.room.id : '', account, reason, evidence, slot));
+          } catch (e) {
+            console.error("wa-match: a tampering kick's report is not kept:", String(e));   // (still sent from memory)
+          }
           this.send();
         },
       };

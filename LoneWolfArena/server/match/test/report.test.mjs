@@ -1,6 +1,7 @@
 // The hosts' reports to wa-api (src/host/report.js; design RESULTS): the report bodies and their
 // ids, one signed send and what each answer means, and the outbox: kept until wa-api has a report,
-// tried again after 30 s doubling up to every 6 hours, given up after 3 days, one flush at a time.
+// tried again after 30 s, every minute for half an hour, then doubling up to every 6 hours, given up
+// after 3 days, one flush at a time.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { OUTBOX, Outbox, REPORT_PATH, resultReport, sendReport, tamperReport } from '../src/host/report.js';
@@ -60,7 +61,7 @@ function box({ status = 200 } = {}) {
   return st;
 }
 
-test('the outbox: kept until wa-api has it; tried again after 30 s, doubling up to 6 hours; given up after 3 days', async () => {
+test('the outbox: kept until wa-api has it; tried again after 30 s, every minute for half an hour, doubling up to 6 hours; given up after 3 days', async () => {
   const st = box({ status: 503 });
   const r = resultReport('cf', { room: 'q-1', players: [] });
   st.box.add(r);
@@ -71,17 +72,17 @@ test('the outbox: kept until wa-api has it; tried again after 30 s, doubling up 
   assert.deepEqual(st.stored.get('q-1:r'), { report: r, at: 1_000_000, tries: 1, next: 1_000_000 + 30000 });
   await st.box.flush();
   assert.equal(st.sent.length, 1, 'not due yet');
-  // the waits: 30 s, 1, 2, 4 ... minutes, then every 6 hours
+  // the waits: 30 s, 30 times a minute, 2, 4, 8 ... minutes, then every 6 hours
   const waits = [];
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 43; i++) {
     st.now = st.box.next();
     const before = st.now;
     await st.box.flush();
     waits.push(st.box.next() - before);
   }
-  assert.deepEqual(waits.slice(0, 5), [60000, 120000, 240000, 480000, 960000]);
-  assert.ok(waits.slice(5, 9).every((w, i) => w === Math.min(OUTBOX.FIRST_MS * 2 ** (i + 6), OUTBOX.MAX_MS)));
-  assert.deepEqual(waits.slice(10), [OUTBOX.MAX_MS, OUTBOX.MAX_MS, OUTBOX.MAX_MS, OUTBOX.MAX_MS]);
+  const min = 60000;
+  assert.deepEqual(waits, [...Array(30).fill(min), 2 * min, 4 * min, 8 * min, 16 * min, 32 * min, 64 * min, 128 * min, 256 * min, ...Array(5).fill(6 * 60 * min)]);
+  assert.equal(OUTBOX.MAX_MS, 6 * 60 * min);
   assert.deepEqual(st.logged, []);
   // 3 days after it was made: the last try, then given up (logged)
   st.now = 1_000_000 + OUTBOX.KEEP_MS;
@@ -89,7 +90,47 @@ test('the outbox: kept until wa-api has it; tried again after 30 s, doubling up 
   assert.equal(st.box.size, 0);
   assert.equal(st.stored.size, 0);
   assert.equal(st.box.next(), -1);
-  assert.match(st.logged[0], /^wa-match: report q-1:r given up after 16 tries$/);
+  assert.match(st.logged[0], /^wa-match: report q-1:r given up after 45 tries$/);
+});
+
+test('the outbox: wa-api away for some minutes while matches end: each result is there within a minute of its return', async () => {
+  for (const [away, takes] of [[1, 0], [4, 0], [6, 0], [16, 0], [29, 0], [4, OUTBOX.TIMEOUT_MS], [16, OUTBOX.TIMEOUT_MS]]) {
+    const st = box({ status: 503 }), from = st.now, back = from + away * 60000;
+    const post = st.box.post;
+    st.box.post = async (...a) => {
+      st.status = st.now < back ? 503 : 200;
+      if (st.now < back) st.now += takes;                // (no answer at all: a try takes its whole time)
+      return post(...a);
+    };
+    for (let i = 0; i < 12; i++) st.box.add(resultReport('node', { room: `t-${i}`, players: [] }));
+    await st.box.flush();
+    while (st.box.size) {
+      st.now = Math.max(st.now, st.box.next());
+      await st.box.flush();
+    }
+    assert.ok(st.now - back <= 60000, `away ${away} min, ${takes} ms a try: the last one ${(st.now - back) / 1000} s after its return`);
+  }
+});
+
+test('the outbox: the report that has waited longest for its try goes first', async () => {
+  // eight reports whose tries get no answer, and one made after them: it goes before their second tries
+  const st = box(), tried = [];
+  st.box.post = async (path, headers, body) => {
+    const id = JSON.parse(Buffer.from(body).toString()).id;
+    tried.push(id);
+    if (id === 'fine:r' || tried.length > 30) {
+      st.box.entries.clear();                              // (seen enough: this flush ends)
+      return new Response('{}', { status: 200 });
+    }
+    st.now += OUTBOX.TIMEOUT_MS;
+    throw new Error('no answer');
+  };
+  const hang = Array.from({ length: 8 }, (_, i) => `hang-${i}`);
+  for (const room of hang) st.box.add(resultReport('node', { room, players: [] }));
+  st.now += 1;
+  st.box.add(resultReport('node', { room: 'fine', players: [] }));
+  await st.box.flush();
+  assert.deepEqual(tried, [...hang.map((room) => `${room}:r`), 'fine:r']);
 });
 
 test('the outbox: a 200 drops a report, a 400 drops it with a log; a restarted host sends what it had kept', async () => {

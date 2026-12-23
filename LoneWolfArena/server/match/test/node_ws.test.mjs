@@ -1,7 +1,8 @@
 // The Node host's WebSocket server side (src/node/ws.js, RFC 6455) over a stand-in for the socket
 // node:http upgraded: the handshake, a phone's masked frames (whole, in fragments, split across
-// reads), ping and pong (at most MAX_PINGS_PER_S pings a second), the close handshake both ways,
-// every protocol error with its close code, the size limit and a phone that does not read.
+// reads), ping and pong (at most MAX_PINGS_PER_S and MAX_PONGS_PER_S a second), the close handshake
+// both ways (at most MAX_CLOSING bytes read after the host's close), every protocol error with its
+// close code, the size limit and a phone that does not read.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
@@ -239,7 +240,7 @@ test('pings: at most MAX_PINGS_PER_S in a second are answered; one more fails th
     assert.equal(dflt.wire.closeCode(), null);
     dflt.wire.emit('data', frame(0x9, []));
     assert.equal(dflt.wire.closeCode(), 1008);
-    // a pong from the phone is not a ping: never answered, never counted
+    // a pong from the phone is not a ping: never answered, never counted as one
     const pongs = open();
     pongs.wire.emit('data', Buffer.concat(Array.from({ length: 3 * N }, () => frame(0xa, []))));
     pongs.wire.emit('data', pings(N));
@@ -247,6 +248,74 @@ test('pings: at most MAX_PINGS_PER_S in a second are answered; one more fails th
   } finally {
     Date.now = realNow;
   }
+});
+
+test('pongs: at most MAX_PONGS_PER_S in a second are read; one more fails the socket with 1008', () => {
+  const realNow = Date.now;
+  let t = 1_000_000;
+  Date.now = () => t;
+  try {
+    const N = WS.MAX_PONGS_PER_S;
+    assert.ok(N >= 20, 'far above a phone\'s keep-alive: seconds apart');
+    const pongs = (n) => Buffer.concat(Array.from({ length: n }, () => frame(0xa, [])));
+    // N in one second and N in the next: none answered, messages go on
+    const ok = open();
+    ok.wire.emit('data', pongs(N));
+    t += 1000;
+    ok.wire.emit('data', pongs(N));
+    ok.wire.emit('data', frame(0x2, [2]));
+    assert.deepEqual([ok.wire.frames().length, ok.closed(), ok.got.map((m) => [...m.data])], [0, 0, [[2]]]);
+    // one more: closed, and nothing after it is read
+    const flood = open();
+    flood.wire.emit('data', Buffer.concat([pongs(N + 1), frame(0x2, [9])]));
+    assert.deepEqual([flood.wire.frames().map((f) => f.op), flood.wire.closeCode(), flood.closed(), flood.got.length], [[0x8], 1008, 1, 0]);
+    // the one more at the second's last ms; the number from the limits given, else its default
+    const late = open({ ...WS, MAX_PONGS_PER_S: 2 });
+    late.wire.emit('data', pongs(2));
+    t += 999;
+    late.wire.emit('data', pongs(1));
+    assert.deepEqual([late.wire.closeCode(), late.closed()], [1008, 1]);
+    const { MAX_PONGS_PER_S, ...none } = WS;
+    const dflt = open(none);
+    dflt.wire.emit('data', pongs(N));
+    assert.equal(dflt.wire.closeCode(), null);
+    dflt.wire.emit('data', pongs(1));
+    assert.equal(dflt.wire.closeCode(), 1008);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('a socket the host closes is read on for the phone\'s answer, for at most MAX_CLOSING bytes; more and it is cut', () => {
+  // what a phone had on its way: its messages of the last 10 s, then its answer to the close
+  const input = frame(0x2, new Array(31).fill(1));
+  const a = open();
+  a.ws.close(4013);
+  for (let i = 0; i < 330; i++) a.wire.emit('data', input);
+  assert.deepEqual([a.got.length, a.closed(), a.wire.destroyed], [0, 0, false]);
+  a.wire.emit('data', close(4013));
+  assert.deepEqual([a.closed(), a.wire.writableEnded, a.wire.destroyed], [1, true, false]);
+  // up to the limit, in any pieces; then cut, and nothing of the rest is looked at
+  for (const size of [6, 500, 4096]) {
+    const b = open();
+    b.ws.close(4007);
+    const all = Buffer.concat(new Array(Math.ceil((WS.MAX_CLOSING + size) / 6)).fill(frame(0x2, [])));
+    let sent = 0;
+    for (; sent + size <= WS.MAX_CLOSING; sent += size) b.wire.emit('data', all.subarray(sent, sent + size));
+    assert.deepEqual([b.wire.destroyed, b.closed()], [false, 0], `${size}`);
+    b.wire.emit('data', all.subarray(sent, sent + size));
+    assert.deepEqual([b.wire.destroyed, b.closed()], [true, 1], `${size}`);
+    b.wire.emit('data', frame(0x2, [1]));
+    assert.deepEqual([b.closed(), b.got.length], [1, 0]);
+  }
+  // one read far over the limit costs no more than the one before it: its frames are not walked
+  const c = open();
+  c.ws.close(4007);
+  let looked = 0;
+  const walk = c.ws._frame.bind(c.ws);
+  c.ws._frame = (...x) => (looked++, walk(...x));
+  c.wire.emit('data', Buffer.concat(new Array(10000).fill(frame(0x2, []))));
+  assert.deepEqual([looked, c.wire.destroyed, c.closed()], [0, true, 1]);
 });
 
 test('text that is not UTF-8 fails with 1007', () => {

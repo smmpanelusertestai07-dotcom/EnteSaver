@@ -797,8 +797,8 @@ royale, a paid room's join is not measured).
   (ROOM LIFECYCLE 2) waits until every slot not left has got in once, so every first join, and so
   every measure and refusal, comes before the start. A slot still out at the lobby's 60 s (refused
   and not back on a better line, or never come) makes the room VOID: RESULT reason 2, which wa-api
-  writes as the vote -1 ("no result") of each seated player who has not voted (RESULTS: PAID
-  ROOMS): with every player seated and no vote before, everybody is refunded ('draw'). A seated
+  writes as the vote -1 ("no result") of every player it seated (RESULTS: PAID ROOMS): everybody is
+  refunded ('draw', or 'nostart' when nobody of one side asked for a seat). A seated
   player can so call off a team room before it starts (answering late, or not coming), as either
   player can in a 1 v 1 today (both sides must be there to start): nobody wins anything by it (a
   VOID is no side's win). With the cap off nothing changes: a team paid room starts by the 20 s
@@ -1031,8 +1031,9 @@ TICKETS
   has a name; none when nobody there has one); a wait {"ok": true, "wait": true, "retry_ms", and "waiting" (quick) or the lobby
   "code", "owner", "members" (custom)}: ask again with the same q after retry_ms; or {"ok": true,
   "left": true}. Errors {"ok": false, "err", ...}: 400 bad, 400 group, 403 banned {until: <unix s,
-  0 for good>, level}, 403 integrity (sig=mismatch while match_integrity_refuse is on; never a paid
-  room's ask), 403 nobody (DUEL CHALLENGES FROM is NOBODY while match_friends_only is on),
+  0 for good>, level} (never a paid room's ask), 403 integrity (sig=mismatch while
+  match_integrity_refuse is on; never a paid room's ask), 403 nobody (DUEL CHALLENGES FROM is NOBODY
+  while match_friends_only is on),
   403 player (not in that paid challenge), 403 owner (a start by a member), 404 none (no such
   challenge), 404 code (no such code, or a member blocks him or he blocks one), 409 version
   (another protocol or numbers: update), 409 state (the challenge is not started, past its
@@ -1042,7 +1043,9 @@ TICKETS
   (match_trust: one read), the host's matchmaker gives the seat, and wa-api signs its ticket with
   the account's own name (accounts.name) and the outfit asked with. For a paid room it then keeps
   the player's seat (match_seats) and sets his beat: he votes through the room, and he has entered
-  the match (RESULTS: PAID ROOMS).
+  the match (RESULTS: PAID ROOMS). A ban refuses every ask but leave and a paid room's: that player
+  paid the fee, and a banned account is refused where a paid challenge is made or joined, before
+  any coin moves (403 "banned" there). A player the room itself put out stays out (RECONNECT).
 - ticket = base64url(payload) "." base64url(HMAC-SHA256(MATCH_TICKET_KEY, "WAM1." + base64url(payload)))
   (base64url without padding) payload = JSON {"r": room id, "p": player id (the account), "s":
   slot, "t": team, "m": mode, "x": expiry (unix s, 120 s after it was made), "n": 16 random hex,
@@ -1067,7 +1070,8 @@ MATCHMAKING
   its process.
   wa-api is its only caller: for each phone's POST /v1/match/ticket it checks the account, its ban
   and its trust, asks the host's matchmaker (POST /v1/mm, signed: HOSTS AND STORAGE) and signs a
-  ticket for the seat it gets (TICKETS).
+  ticket for the seat it gets (TICKETS). It also asks before the START of a Unity game's paid room,
+  to know that the referee is there (RESULTS: PAID ROOMS).
 - A search: the phone makes a random q (1 to 64 of A-Z a-z 0-9 _ -) and asks with it every
   retry_ms (2 s) until it gets a seat {room, slot, team, mode}, and in a quick 1 v 1, DUO or SQUAD
   vs, an opponent's name, and with, a teammate's (never in the room's own setup); a player not heard
@@ -1143,63 +1147,68 @@ RESULTS
 - The outbox (src/host/report.js, both hosts): each report is kept in the host's storage before it
   is sent and until wa-api answers 200 (applied now or before); a 400 or 413 (a report wa-api will
   never take) is dropped and logged; anything else (no key or no way to wa-api yet, 401, 5xx, the
-  network, 10 s without an answer) is tried again after 30 s, then 1, 2, 4 ... minutes, at most
-  every 6 hours, and given up (logged) 3 days after the report was made. A paid room whose result
-  never arrives is refunded by its deadline (PAID ROOMS).
+  network, 10 s without an answer) is tried again after 30 s, then every minute for half an hour,
+  then after 2, 4, 8 ... minutes, at most every 6 hours, and given up (logged) 3 days after the
+  report was made; the report that has waited longest goes first. So in that half hour a result is
+  there within a minute once wa-api answers again. A paid room whose result has not come by its
+  deadline is refunded (PAID ROOMS).
 - wa-api (src/match.js) applies a report once (its id; a room's result once, even sent twice at
   the same moment): match_results keeps the row, and in the same batch every player's scores and
   the bans they bring (ANTI-CHEAT c); a tampering report bans at the account's next level
   (ANTI-CHEAT b); the breaker is checked after each ban. Nothing else reads them in this version
   (no coins, no rank).
 - PAID ROOMS (a PAID CUSTOM challenge played on the referee):
+  - A challenge of the Unity game (app "unity") is played on a match server only, so its START takes
+    no fee unless the referee is there: the host of such a match is set, wa-api has the key of its
+    tickets, and the host's matchmaker answers a signed {account, leave: true} within 3 s. Else 503
+    "match_off", and the room stays open (SERVER.txt POST /v1/t/<tid>/start).
   - The challenge is bound to its room at the first ticket one of its players asks for with its
     tid (match_paid: tid, room t-<tid>-<16 random hex>, the host every player then goes to): only
     a started challenge, before its deadline, whatever the phones voted before: binding takes
-    nobody's vote (a vote a phone sent stays), and a player who comes to the room after another
-    one's phone report gets his seat all the same. (Until the check of the review's fixes, 11 Dec
-    2026, such a room was refused: one early phone report kept the others out of the match, and
-    from NOSTART decided alone.) The room's seats are the roster (MATCHMAKING: paid rooms), its
-    rules the challenge's own (challenges.rules, room_rules.gd text()).
+    nobody's vote, and a player who comes to the room after another one's phone report gets his
+    seat all the same. The room's seats are the roster (MATCHMAKING: paid rooms), its rules the
+    challenge's own (challenges.rules, room_rules.gd text()).
   - Each ticket wa-api gives a roster player for the room is his seat (match_seats, migration
     0013) and counts as his entering the match, as a beat does (it sets his beat: SERVER.txt
     DECIDING A CHALLENGE, MONEY_AUTO R8, R9). A seated player votes through the room: his phone's
-    own vote (POST /v1/t/<tid>/result) gets 409 "referee". Every other roster player keeps his
-    phone's vote: one player's ticket never takes another player's vote. Until the room reports,
-    a seated player with no vote is present (SERVER.txt DECIDING A CHALLENGE): a side wins only
-    with more than half of the present players, his place included, so the other players' votes
-    wait for the room's report (his vote), up to the deadline.
-  - The room's report is the vote of each seated player who has not voted yet (a player's first
-    vote counts: one his phone sent before he took his seat stays): the winning team (0 or 1), or
-    -1 ("a draw / no result") for a draw or a VOID. wa-api writes those votes, and the first
-    report's time when one of them is the challenge's first vote, in the report's batch, then
-    settles the challenge at once by the usual rule (SERVER.txt DECIDING A CHALLENGE). When every
-    player took his seat and none voted before, every player voted the same: that side is paid, or
-    everybody is refunded. The money rules are unchanged: only who votes changes.
-  - VOID (a fault in the room, a restart too late to resume, a standstill of the room itself as long
-    as a place is held (TIMING), the lobby's 60 s without both sides: one side never came, or
-    without every slot with the round-trip cap on: ROUND TRIPS) is the seated players' -1. With
-    every player seated, everybody is refunded ('draw'). With some seated, it is their own "no
-    result", as their phones' -1 would be: the others' phone votes count with it (in 1 v 1 against
-    the other's win: a 'split' refund, as two phone reports that do not agree). When the other side
-    never entered the match at all (no beat, no ticket, no vote), it is the only vote from NOSTART
-    on and everybody is refunded (in 1 v 1: 'draw'), where the owner's rule for a player who never
-    came (MONEY_AUTO R9, Option A) has the side that came win: a question for the owner before the
-    referee goes live (MONEY_AUTO R9 "Owner:" of 11 Dec 2026). A side that left during the match:
-    the other side wins (reason 1).
+    own vote (POST /v1/t/<tid>/result) gets 409 "referee". In a challenge of the Unity game the
+    room alone gives the result: none of its phones votes (409 "referee", seated or not), and a
+    player's beats count from his seat on (before it 409 "referee"), so only a seat puts him in
+    the match. In one of the Godot game a roster player without a seat keeps his phone's vote:
+    one player's ticket never takes another player's vote. Until the room reports, or the
+    deadline, a seated player has no vote and counts as one who is there: the votes of the others
+    decide when they are enough with him counted, else the challenge waits for the room's report.
+  - The room's report is the vote of every player it seated, in place of one his phone sent before
+    he took his seat: the winning team (0 or 1), or -1 ("a draw / no result") for a draw or a
+    VOID. wa-api writes those votes, and the first report's time when one of them is the
+    challenge's first vote, in the report's batch, then decides at once what can be decided, by
+    the usual rule (SERVER.txt DECIDING A CHALLENGE); a player of a Unity room it did not seat has
+    no vote and is not waited for. With every player seated every vote is the same: that side is
+    paid, or everybody is refunded. The money rules are the usual ones: only who votes changes.
+  - VOID (a fault in the room; a restart or a stall too long to go on: PERSISTENCE, TIMING; nobody
+    of any side there any more: RECONNECT; the lobby's 60 s without both sides, or without every
+    slot with the round-trip cap on: ROUND TRIPS) is the seated players' -1. With every player
+    seated, everybody is refunded ('draw'). With some seated, it is their own "no result": in a
+    Godot challenge the others' phone votes count with it (in 1 v 1 against the other's win: a
+    'split' refund, as two phone reports that do not agree). When nobody of one side entered the
+    match (no seat; in a Godot challenge no beat and no vote either), every fee goes back, why
+    'nostart', whatever the side that came says (the owner's decision of 11 Dec 2026: MONEY_AUTO
+    R9): in a Unity room as soon as the room reports, else NOSTART (5 min) after START. A side
+    that left during the match: the other side wins (reason 1).
   - No report (a host gone for good): nothing is written, and the deadline (MATCH_MAX after its
-    start) decides as for players who never reported: everybody is refunded ('noreport' when
-    nobody voted, 'unconfirmed' when a phone did; a side whose phone votes are more than half of
-    the present players, the seated ones included, is paid without waiting). A report after the
-    challenge was settled changes nothing (only the roster's entries of a started challenge take
-    votes). A room bound with nobody seated (no ticket was given) writes no vote: the phones decide.
+    start) decides by the usual rule, in which a seated player is there and has not voted:
+    everybody is refunded ('noreport' when nobody voted; 'unconfirmed' when phones of a Godot
+    challenge did and their votes pay no side by that rule). A report after the challenge was
+    settled changes nothing (only the roster's entries of a started challenge take votes). A room
+    bound with nobody seated (no ticket was given) writes no vote: the phones of a Godot challenge
+    decide, a Unity one is refunded ('nostart').
   - The Godot game keeps its own way for every challenge it plays (peer to peer, the phones'
     votes): it never asks for a ticket, so none of its players is ever seated, and its votes count
     even when another player's ticket bound the challenge.
   - A phone's vote sent at the very moment its own ticket seats the player can still land (the
-    vote's check ran just before): it is his first vote and stays, and the room's report then
-    writes only the other seated players' votes. So the online client sends no vote of its own for
-    a challenge it asked a ticket for, and keeps beating a started challenge until its result, as
-    the Godot game does.
+    vote's check ran just before): the room's report then takes its place. The online client sends
+    no vote of its own for a challenge it asked a ticket for, and keeps beating a started challenge
+    until its result, as the Godot game does.
 
 HOSTS AND STORAGE (free first)
 - core/room.js knows nothing of where it runs. Its host gives it:
@@ -1514,8 +1523,8 @@ e. Tables (migrations/0011_match_results.sql, new tables only; written by wa-api
    breaker)), match_trust (account, t, k, low, matches, updated), match_breaker (reason, until),
    match_paid (tid, room, host, verdict). migrations/0013_match_seats.sql, a new table only, written
    by wa-api alone: match_seats (tid, account, at: the roster players wa-api gave a seat in a paid
-   room, RESULTS: PAID ROOMS). wa-api reads both in every decision of a paid match (a seated
-   player's vote is waited for), so they are applied before it.
+   room, RESULTS: PAID ROOMS). wa-api reads both in every decision of a paid match (the room's
+   report is waited for), so they are applied before it.
 
 WHAT AN ATTACKER CAN STILL DO
 - Aim with a program that stays inside human numbers (slow turns, a human delay): the measures only

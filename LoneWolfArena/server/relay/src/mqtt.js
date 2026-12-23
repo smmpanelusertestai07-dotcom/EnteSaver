@@ -5,11 +5,12 @@
 
 export const T = { CONNECT: 1, CONNACK: 2, PUBLISH: 3, SUBSCRIBE: 8, SUBACK: 9, UNSUBSCRIBE: 10, UNSUBACK: 11, PINGREQ: 12, PINGRESP: 13, DISCONNECT: 14 };
 
-// Splits a byte buffer into whole packets: {packets: [{type, flags, body}], rest, bad}.
-export function split(buf, max = 1 << 20) {
+// Splits a byte buffer into whole packets: {packets: [{type, flags, body}], rest, bad}. It stops at
+// the first packet over `most` (that one is still among them; what follows is not looked at).
+export function split(buf, max = 1 << 20, most = Infinity) {
   const packets = [];
   let i = 0;
-  while (i + 2 <= buf.length) {
+  while (i + 2 <= buf.length && packets.length <= most) {
     let mult = 1;
     let len = 0;
     let j = i + 1;
@@ -108,15 +109,15 @@ export function parseConnect(b) {
   return { user, pass, keepAlive, clientId: cid[0] };
 }
 
-// SUBSCRIBE -> {pid, topics} / UNSUBSCRIBE (qos false) or null.
-export function parseSub(b, qos = true) {
+// SUBSCRIBE -> {pid, topics} / UNSUBSCRIBE (qos false) or null (also with more than `most` filters).
+export function parseSub(b, qos = true, most = Infinity) {
   if (b.length < 2) return null;
   const pid = (b[0] << 8) | b[1];
   const topics = [];
   let o = 2;
   while (o < b.length) {
     const t = readStr(b, o);
-    if (!t) return null;
+    if (!t || topics.length >= most) return null;
     topics.push(t[0]);
     o = t[1] + (qos ? 1 : 0);
   }

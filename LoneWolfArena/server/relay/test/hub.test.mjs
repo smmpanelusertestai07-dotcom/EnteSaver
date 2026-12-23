@@ -15,15 +15,17 @@ import {
   MAX_RETAINED,
   MAX_RETAINED_PAYLOAD,
   MAX_RETAINED_PER_ID,
+  MAX_STRANGE,
   MAX_SUBS,
   PRUNE_EVERY,
   RATE_PER_S,
   RECHECK_EVERY,
+  fromOf,
 } from '../src/hub.js';
 import { ROOT, TOPIC_MAX } from '../src/mqtt.js';
 import { MIN, Player, SEC, T0, clock, makeEnv, makeKeys, players, q, setCfg } from '../../test/helpers.mjs';
 import {
-  ATTACHMENT_MAX, Client, DISCONNECT, FakeCtx, PINGREQ, connectPacket, makeHubFor, publish, relayPass, subscribePacket, unsubscribePacket,
+  ATTACHMENT_MAX, Client, DISCONNECT, FakeCtx, FakeSocket, PINGREQ, connectPacket, makeHubFor, publish, relayPass, subscribePacket, unsubscribePacket,
 } from './fakes.mjs';
 
 before(async () => {
@@ -98,16 +100,56 @@ describe('login', () => {
     assert.equal(t.closed, true);
   });
 
-  test('the database not answering refuses the login (CONNACK 5), it does not break the hub', async () => {
+  test('a database that does not answer is no refusal: the socket closes with 1011 and gets no CONNACK, and the next login is taken', async () => {
     const { env, ps, hub } = await setup(1);
     const prepare = env.DB.prepare;
-    env.DB.prepare = () => {
+    const down = () => {
       throw new Error('D1 down');
     };
+    // it fails at once, or as the answer comes
+    for (const fail of [down, () => ({ bind: () => ({ first: async () => down() }) })]) {
+      env.DB.prepare = fail;
+      const s = new Client(hub);
+      assert.deepEqual([await s.login(ps[0]), s.ws.closed], [[], { code: 1011, reason: 'bye' }]);
+      env.DB.prepare = prepare;
+      const again = new Client(hub);
+      assert.deepEqual([await again.login(ps[0]), again.closed], [CONNACK_OK, false]);
+    }
+    // a refusal is a CONNACK 5 and a close with 1000
+    const no = new Client(hub);
+    assert.deepEqual([await no.login(ps[0], { pass: 'abc' }), no.ws.closed], [CONNACK_REFUSED, { code: 1000, reason: 'bye' }]);
+  });
+
+  test('any other fault of the hub closes the socket with 1011 too; the other sockets go on', async () => {
+    const { ps, hub } = await setup(2);
+    const [a, b] = [await online(hub, ps[0]), await online(hub, ps[1])];
+    const { send } = a.ws;
+    a.ws.send = () => {
+      throw new Error('a fault');
+    };
+    await a.send(PINGREQ);
+    assert.deepEqual([a.ws.closed, hub.conns.has(a.ws)], [{ code: 1011, reason: 'bye' }, false]);
+    a.ws.send = send;
+    await b.send(PINGREQ);
+    assert.deepEqual([b.take().map((p) => p.type), b.closed], [[13], false]);
+  });
+
+  test('a phone that hangs up while its login waits for the database leaves nothing behind', async () => {
+    const { env, ps, hub } = await setup(1);
+    let answer;
+    const asked = new Promise((r) => {
+      answer = r;
+    });
+    const prepare = env.DB.prepare.bind(env.DB);
+    env.DB.prepare = (sql) => {
+      const st = prepare(sql);
+      return { bind: (...v) => ({ first: async () => (await asked, st.bind(...v).first()) }) };
+    };
     const s = new Client(hub);
-    assert.deepEqual(await s.login(ps[0]), CONNACK_REFUSED);
-    env.DB.prepare = prepare;
-    assert.deepEqual(await new Client(hub).login(ps[0]), CONNACK_OK);
+    const login = s.login(ps[0]);
+    await hub.webSocketClose(s.ws);
+    answer();
+    assert.deepEqual([await login, s.ws.att.id, hub.conns.size], [[], '', 0]);
   });
 
   test('CONNECT and SUBSCRIBE sent together, or right after each other, are handled in order', async () => {
@@ -202,27 +244,146 @@ describe('limits', () => {
     assert.equal(b.closed, true);
     // the most a socket's attachment holds, MAX_SUBS filters of TOPIC_MAX characters of a script
     // the runtime keeps in two bytes a character, still fits what it keeps of one (ATTACHMENT_MAX):
-    // the socket stays open, and with a budget's count added (save: u, ud) it still fits
+    // the socket stays open, and with where it came from and a budget's count added (save: from, u, ud) it
+    // still fits
     const c = await online(hub, ps[0]);
     const wide = (i) => R(`g/${String.fromCharCode(0x4e00 + i)}`).padEnd(TOPIC_MAX, '\u4e8c');
     for (let i = 0; i < MAX_SUBS; i++) await c.send(subscribePacket(i + 1, wide(i)));
     assert.deepEqual([c.closed, c.take().length, c.ws.att.subs.length, c.ws.att.subs[0].length], [false, MAX_SUBS, MAX_SUBS, TOPIC_MAX]);
-    const most = serialize({ ...c.ws.att, u: 2 ** 31 - 1, ud: 2 ** 31 - 1 }).length;
+    const most = serialize({ ...c.ws.att, from: 2 ** 32 - 1, u: 2 ** 31 - 1, ud: 2 ** 31 - 1 }).length;
     assert.ok(most > 16000 && most <= ATTACHMENT_MAX, `the largest attachment: ${most} bytes`);
   });
 
-  test(`at most ${MAX_CONNS} sockets: then sockets that never signed in within ${CONNECT_WAIT / SEC} s make room, else 503`, async () => {
-    const { ps, hub } = await setup(1);
+  test(`at most ${MAX_CONNS} sockets: then the one that has waited longest to sign in makes room for a new one, never one that is signed in; when all are, 503`, async () => {
+    const { env, ps, hub } = await setup(2);
     const signedIn = await online(hub, ps[0]);
     const idle = [];
-    for (let i = 0; i < MAX_CONNS - 1; i++) idle.push(new Client(hub));
-    assert.equal(idle.every((c) => c.accepted), true);
-    assert.equal(new Client(hub).accepted, false, 'full');
-    clock.add(CONNECT_WAIT);
-    const late = new Client(hub);
-    assert.equal(late.accepted, true);
-    assert.equal(idle.every((c) => c.closed), true);
-    assert.equal(signedIn.closed, false);
+    for (let i = 0; i < MAX_CONNS - 1; i++) {
+      idle.push(new Client(hub));
+      if (i < 3) clock.add(1);
+    }
+    assert.equal(idle.every((c) => c.accepted && !c.closed), true);
+    // a new one, at once: it takes the place of the oldest, and signs in
+    const late = await online(hub, ps[1]);
+    assert.deepEqual(idle.map((c) => c.closed).indexOf(false), 1);
+    assert.deepEqual(idle[0].ws.closed, { code: 1011, reason: 'bye' }, 'a broken link to its phone, not a refusal');
+    assert.deepEqual([new Client(hub).accepted, idle.filter((c) => c.closed).length, idle[1].closed], [true, 2, true]);
+    assert.deepEqual([signedIn.closed, late.closed], [false, false]);
+    const open = () => hub.ctx.getWebSockets().filter((w) => w.readyState === 1);
+    assert.equal(open().length, MAX_CONNS);
+    // every place taken by a socket that is signed in: a new one is refused, and none of them closes
+    for (const ws of open()) ws.serializeAttachment({ ...ws.att, id: ps[0].id });
+    const full = await makeHubFor(env, hub.ctx);
+    assert.equal(new Client(full).accepted, false, 'full');
+    assert.equal(open().length, MAX_CONNS);
+  });
+
+  test('in a full relay the address with the most sockets that are not signed in makes room first, with its oldest one: a phone that waits alone keeps its place', async () => {
+    const { ps, hub } = await setup(1);
+    for (let i = 0; i < MAX_CONNS - 12; i++) new Client(hub).ws.serializeAttachment({ id: ps[0].id, subs: [], at: T0 }); // signed in
+    const alone = new Client(hub, T0, 1); // the oldest of all
+    const pair = [1, 2].map((ms) => new Client(hub, T0 + ms, 2));
+    const many = Array.from({ length: 9 }, (_, i) => new Client(hub, T0 + 10 + i, 3));
+    const closed = (list) => list.map((c) => c.closed);
+    for (let i = 0; i < 5; i++) many.push(new Client(hub, T0 + 20 + i, 3));
+    assert.deepEqual([many.every((c) => c.accepted), closed(many).lastIndexOf(true), closed(many).filter(Boolean).length], [true, 4, 5]);
+    assert.deepEqual([alone.closed, closed(pair)], [false, [false, false]]);
+    // phones from elsewhere, one each: that address makes room for them until it has no more than another
+    for (const c of many) if (c.closed) await c.end();
+    const others = [];
+    for (let i = 0; i < 7; i++) {
+      others.push(new Client(hub, T0 + 30 + i, 100 + i));
+      await many[5 + i].end();
+    }
+    assert.deepEqual([closed(many).filter(Boolean).length, alone.closed, closed(pair), others.every((c) => c.accepted && !c.closed)], [12, false, [false, false], true]);
+    others.push(new Client(hub, T0 + 40, 200));
+    assert.deepEqual([closed(pair), alone.closed, closed(many).filter(Boolean).length], [[true, false], false, 12], 'two and two: the oldest of the four');
+  });
+
+  test(`from one address at most ${MAX_STRANGE} sockets that have not signed in, or that the hub closed while their phone has not answered; signed in they do not count, and no other address has fewer for it`, async () => {
+    const { env, ps, hub } = await setup(3);
+    const [here, there] = [0x11111111, 0xffffffff];
+    const wait = [];
+    for (let i = 0; i < MAX_STRANGE; i++) wait.push(new Client(hub, Date.now(), here));
+    assert.equal(wait.every((c) => c.accepted), true);
+    assert.equal(new Client(hub, Date.now(), here).accepted, false, 'one more from there');
+    assert.deepEqual([new Client(hub, Date.now(), there).accepted, new Client(hub).accepted], [true, true], 'from elsewhere, or not known');
+    const more = () => new Client(hub, Date.now(), here);
+    // one of them signs in: its place among them is free again; so it is when one hangs up
+    assert.deepEqual(await wait[0].login(ps[0]), CONNACK_OK);
+    wait.push(more());
+    assert.deepEqual([wait.at(-1).accepted, more().accepted], [true, false]);
+    await wait[1].end();
+    wait.push(more());
+    assert.deepEqual([wait.at(-1).accepted, more().accepted], [true, false]);
+    // the hub closes one: it counts until its phone has answered, whether it was signed in or not
+    await wait[2].send(PINGREQ);
+    assert.deepEqual([wait[2].closed, more().accepted], [true, false]);
+    await wait[2].end();
+    wait.push(more());
+    assert.deepEqual([wait.at(-1).accepted, more().accepted], [true, false]);
+    await wait[0].send(DISCONNECT);
+    await wait[3].end();
+    assert.deepEqual([wait[0].closed, more().accepted], [true, false], 'the closed one took the place of the one that hung up');
+    // the same once the hub slept, and a socket closed twice or one whose phone was gone first counts no second time
+    const woken = await makeHubFor(env, hub.ctx);
+    const again = () => new Client(woken, Date.now(), here);
+    assert.equal(again().accepted, false);
+    for (const c of wait) c.hub = woken;
+    await wait[0].end();
+    woken.drop(wait[0].ws);
+    wait.push(again());
+    assert.deepEqual([wait.at(-1).accepted, again().accepted], [true, false]);
+    for (const c of wait) if (hub.ctx.sockets.includes(c.ws)) await c.end();
+    for (let i = 0; i < MAX_STRANGE; i++) assert.equal(again().accepted, true);
+    assert.equal(again().accepted, false);
+    // the alarm counts anew, from the runtime's own list: sockets that ended without a word to the hub are gone from it
+    hub.ctx.sockets.length = 0;
+    assert.equal(again().accepted, false);
+    await woken.alarm();
+    assert.equal(again().accepted, true);
+  });
+
+  test('where a socket comes from is its address, an IPv6 one by its first 48 bits, as a number; the request brings it to the hub', async () => {
+    const at = (ip) => fromOf(new Request('https://relay.example/mqtt', { headers: ip ? { 'cf-connecting-ip': ip } : {} }));
+    assert.equal(at(''), 0);
+    const some = ['203.0.113.7', '203.0.113.8', '2001:db8:1:2::3', '2001:db8:2:2::3'].map(at);
+    assert.equal(new Set(some).size, 4);
+    assert.ok(some.every((n) => Number.isInteger(n) && n > 0 && n < 2 ** 32));
+    assert.deepEqual([at('2001:db8:1:ffff:1:2:3:4'), at('2001:db8:1::')], [some[2], some[2]]);
+    const { hub } = await setup(1);
+    const had = globalThis.WebSocketPair;
+    globalThis.WebSocketPair = class {
+      constructor() {
+        this[0] = new FakeSocket();
+        this[1] = new FakeSocket();
+      }
+    };
+    const ask = (ip) => hub.fetch(new Request('https://relay.example/mqtt', { headers: { upgrade: 'websocket', 'cf-connecting-ip': ip } })).then((r) => r.status, () => 'taken');
+    try {
+      // (Node's Response takes no 101: a socket that is taken ends in its RangeError)
+      for (let i = 0; i < MAX_STRANGE; i++) assert.equal(await ask('203.0.113.7'), 'taken');
+      assert.deepEqual([await ask('203.0.113.7'), await ask('203.0.113.8')], [503, 'taken']);
+    } finally {
+      globalThis.WebSocketPair = had;
+    }
+  });
+
+  test('a socket the hub closed is done with, also while its phone has not answered and once the hub slept: what it still sends goes nowhere, and it takes no place of its account', async () => {
+    const { env, ps, hub } = await setup(2);
+    const listener = await online(hub, ps[1], 'lobby');
+    const old = await online(hub, ps[0], 'lobby');
+    await old.send(DISCONNECT);
+    assert.equal(old.closed, true);
+    assert.equal(hub.ctx.getWebSockets().length, 2, 'the runtime still lists it');
+    const woken = await makeHubFor(env, hub.ctx);
+    listener.hub = old.hub = woken;
+    await old.send(publish(R('lobby'), 'still here'), PINGREQ);
+    assert.deepEqual(listener.publishes(), []);
+    const next = [];
+    for (let i = 0; i < MAX_CONNS_PER_ID; i++) next.push(await online(woken, ps[0], 'lobby'));
+    await listener.send(publish(R('lobby'), 'hello'));
+    assert.deepEqual(next.map((s) => [s.closed, s.publishes()]), new Array(MAX_CONNS_PER_ID).fill([false, ['lobby=hello']]));
   });
 
   test('DISCONNECT and unknown packets close the socket', async () => {

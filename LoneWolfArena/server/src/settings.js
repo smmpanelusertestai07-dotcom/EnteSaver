@@ -196,9 +196,11 @@ const SPEC = {
   match_integrity_refuse: [() => false, flag],
   // the relay (relay/src/hub.js): a filter with a wildcard the games never use is refused
   // (relay_exact_subs), and so is a login whose signed time was used before (relay_replay_check);
-  // both off by default
+  // a line whose request brings no sign-in is not opened (relay_signed_door, relay/src/door.js: the
+  // games before the Unity one send none); all three off by default
   relay_exact_subs: [() => false, flag],
   relay_replay_check: [() => false, flag],
+  relay_signed_door: [() => false, flag],
   // money v3's owner rules, all off by default (auth.js accountGate, accounts.js hello): paid rooms
   // only for games of at least this version name ('' every game); paid rooms, BUY and WITHDRAW only
   // for players who said in the game that they are 18 or older (POST /v1/adult); the team's names
@@ -227,7 +229,7 @@ export const HIDDEN = Object.freeze([
   'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
   'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
   'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
-  'reserved_names', 'net_stats', 'paid_rtt_cap_ms',
+  'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms',
 ]);
 
 // cfg without the HIDDEN keys: what GET /v1/status shows.
