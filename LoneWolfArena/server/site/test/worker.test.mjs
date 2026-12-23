@@ -212,6 +212,16 @@ test('many downloads at once are written together, and a database that is down c
   }
 });
 
+test('what comes later in the day is added to its numbers, and a visit alone is no download for the admin panel', async () => {
+  const { env, ask } = await live();
+  for (let i = 0; i < 3; i++) await ask('/ig', { 'user-agent': CHROME }); // (each is written by itself)
+  assert.deepEqual(days(env), [{ day: DAY, source: 'ig', ver: '1.0.0', visits: 3, started: 0, done: 0 }]);
+  assert.deepEqual(downloads(env), []);
+  for (let i = 0; i < 2; i++) await ask((await ask('/get', from('/?s=ig'))).to, { 'user-agent': CHROME });
+  assert.deepEqual(days(env), [{ day: DAY, source: 'ig', ver: '1.0.0', visits: 3, started: 2, done: 2 }]);
+  assert.deepEqual(downloads(env).map((r) => [r.started, r.done]), [[2, 2]]);
+});
+
 test('counting goes on after a writer that never came back', async () => {
   const env = await envWith(null);
   const counter = new Counter(0);

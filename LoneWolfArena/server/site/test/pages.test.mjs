@@ -46,7 +46,7 @@ test('the home page has one thing to do in each state', () => {
 });
 
 test('the launch is put off and no new day is known: the pages say "soon", and name no day', () => {
-  const site = made({ state: 'soon', launch: { day: '', hour: 'HOUR' } });
+  const site = made({ state: 'soon', launch: { day: '', hour: 18 } }); // (the old hour still stands there)
   const home = html(site, '/');
   assert.match(textOf(home), /Comes out soon NEWS ON TELEGRAM/);
   assert.match(textOf(home), /The download opens here soon NEWS ON TELEGRAM/);
@@ -54,7 +54,9 @@ test('the launch is put off and no new day is known: the pages say "soon", and n
   assert.match(meta(home, 'og:description'), /^Comes out soon\. Free\./);
   assert.doesNotMatch(home, /datePublished/);
   assert.match(textOf(html(site, '/check')), /as soon as the download is open\./);
-  for (const p of PAGES) assert.doesNotMatch(textOf(html(site, p)), /\b20\d\d\b|undefined|Comes out on|opens here on|is open:/, p);
+  for (const p of PAGES.filter((x) => !['/privacy', '/terms'].includes(x))) { // (a legal text has the day from which it applies)
+    assert.doesNotMatch(textOf(html(site, p)), /\b20\d\d\b|\b6 PM\b|undefined|Comes out on|opens here on|is open:/, p);
+  }
 });
 
 test('the words of the safety box and of the steps are the ones that were agreed', () => {
@@ -210,6 +212,12 @@ test('a screen reader and a keyboard can use every page', () => {
     for (const a of page.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)) assert.ok(textOf(a[1]).trim(), `${p}: a link without words: ${a[0]}`);
   }
   if (site.site.use('trailer.mp4')) assert.match(html(site, '/'), /<video controls preload="none" playsinline/, 'the trailer costs nothing until it is tapped');
+});
+
+test('every colour, letter and size that the style sheet calls by a name has that name', () => {
+  const css = read('pages/site.css');
+  const names = new Set([...css.matchAll(/(--[a-z-]+):/g)].map((m) => m[1]));
+  for (const [, name] of css.matchAll(/var\((--[a-z-]+)/g)) assert.ok(names.has(name), name);
 });
 
 test('every text can be read against its ground, and every button is 48 px high', () => {
