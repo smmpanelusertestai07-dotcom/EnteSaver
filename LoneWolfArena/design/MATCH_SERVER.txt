@@ -902,8 +902,8 @@ ROOM LIFECYCLE
    crawling at 0.8 m/s, no gun); a teammate within 2 m holding REVIVE for 5 s, still, stands it up
    with 50 HP; a side whose fighters are all knocked or out loses the round; on time the side with
    more HP standing wins.
-4. A room whose players have all gone for 30 s ends: the side still there wins; nobody there,
-   VOID (PERSISTENCE).
+4. A side whose players have all been gone for 30 s has left: the side still there wins. With
+   nobody there the match is VOID (RECONNECT).
 5. A fault in the room's own code (an exception: a bug) ends the match VOID at once: RESULT, the
    store's row, the sockets closed; the host logs it. A match cannot go on fairly after one.
 6. A room that stood still itself for as long as a place is held ends the match VOID; so does one
@@ -918,6 +918,12 @@ RECONNECT
   continues, D is the same), ROSTER, ROUND, a full snapshot. After 30 s the slot counts as left (out
   for the rest of the match; in 1 v 1 the other side wins); a socket for it then gets KICK LEFT, as
   after a LEAVE.
+- That takes somebody still in the match who is there. While nobody is (the network every phone came
+  by is gone, a restart), nobody's line is the one that failed: no slot counts as left, and when even
+  the last one's 30 s are over the match is VOID. Who was heard last, or by how much, never decides a
+  winner. When somebody comes back before that, the others go on with what was left of their 30 s as
+  the last one went, so being back first by a moment puts nobody out (room.js _timeouts, _backAt;
+  test/restart.test.mjs).
 - What still lasts of the round is told with that first full snapshot, to that phone alone, in the
   events there are (room.js _missed, _shows; test/comeback.test.mjs); a first join in the middle of a
   round gets the same:
@@ -974,8 +980,7 @@ PERSISTENCE
   ticket (RECONNECT; a ticket the room let in before needs no expiry), with the same next_seq and D.
   Otherwise (older, a fourth restart, a save it cannot read) the match is VOID at once (RESULT
   reason 2, reported as any result) and a socket gets KICK RESTARTED.
-- Everyone still in the match away past the 30 s hold at once (a restart nobody came back to, or
-  every phone's network gone): VOID. No slot order decides a winner.
+- A restart nobody comes back to within the 30 s: VOID (RECONNECT). No slot order decides a winner.
 - A deploy restarts every object on Cloudflare (its sockets close): a match going on resumes as
   above, so a deploy costs at most the round going on.
 

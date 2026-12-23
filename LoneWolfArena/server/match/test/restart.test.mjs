@@ -2,13 +2,14 @@
 // restarted host making the room again from the last one (MatchRoom.restore). A restart in the
 // lobby or in the middle of a round goes on, the players coming back with their tickets and the
 // same D; a save too old, a restart loop or a save it cannot read is VOID; everyone away past the
-// hold at once is VOID.
+// hold is VOID, whoever was heard last (a restart nobody comes back to, every line lost).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PERSIST, LIMITS, MatchRoom } from '../src/core/room.js';
 import { C as CT, S, KICK, PHASE, NONE } from '../src/core/codec.js';
 import * as C from '../src/core/combat.js';
 import { FakeHost, Phone, TICK_MS, play, makeRoom, join, restart } from './room_harness.mjs';
+import { fightOn } from './standstill_harness.mjs';
 
 const ready = (phones) => phones.forEach((p) => p.send({ type: CT.READY, ready: 1 }));
 const ticksOf = (ms) => Math.ceil(ms / TICK_MS);
@@ -275,6 +276,125 @@ test('everyone away past the hold at once is VOID, whatever the slot order; a si
   play(h2, r2, [], ticksOf(LIMITS.HOLD_MS) + 2);
   assert.deepEqual([h2.results[0].reason, h2.results[0].winner], [2, NONE]);
   assert.ok(h2.results[0].players.every((p) => p.left));
+});
+
+/** A match in its fight, a second into it; the phones in it (perTeam a side). */
+function inFight(perTeam = 1) {
+  const { host, room } = makeRoom({ perTeam });
+  const ph = join(room, 2 * perTeam);
+  ready(ph);
+  to(host, room, ph, PHASE.FIGHT);
+  play(host, room, ph, 60);
+  return { host, room, ph };
+}
+
+test('every line lost (nothing is heard any more, the sockets still open): VOID, whoever was heard last and by how much', () => {
+  for (const [first, gap] of [[0, 0], [0, 2], [1, 2], [0, 300], [1, 300], [0, 1500], [1, 1500]]) {
+    const { host, room, ph } = inFight(), what = `${1 - first} heard ${gap} ticks longer`;
+    if (gap) play(host, room, [ph[1 - first]], gap);
+    // silent: IDLE after 10 s each, then the holds; over with the last one's
+    const t = host.t;
+    while (host.results.length === 0 && host.t - t < 60000) host.advance(TICK_MS);
+    const r = host.results[0];
+    assert.deepEqual([r.reason, r.winner, r.players.map((p) => p.left)], [2, NONE, [true, true]], what);
+    assert.ok(Math.abs(host.t - t - LIMITS.IDLE_MS - LIMITS.HOLD_MS) < 100, `${what}: ${host.t - t} ms`);
+    assert.deepEqual(host.tampered, [], what);
+  }
+  // DUO: a side of which one was heard last; and one that had left before
+  for (const last of [0, 3]) {
+    const { host, room, ph } = inFight(2);
+    if (last === 3) ph[2].send({ type: CT.LEAVE });
+    play(host, room, [ph[last]], 120);
+    host.advance(LIMITS.IDLE_MS + LIMITS.HOLD_MS + 100);
+    assert.deepEqual(host.results.map((r) => [r.reason, r.winner]), [[2, NONE]], `${last} heard last`);
+  }
+});
+
+test('every socket closed within a few ms: VOID, whichever went first', () => {
+  for (const order of [[0, 1], [1, 0]]) {
+    for (const apart of [0, 1, 17, 900]) {
+      for (const at of [0, 8, 16]) {                     // (wherever in a tick the first one goes)
+        const { host, room, ph } = inFight(), what = `${order}, ${apart} ms apart, ${at} ms into a tick`;
+        host.advance(at);
+        room.closed(ph[order[0]]);
+        host.advance(apart);
+        room.closed(ph[order[1]]);
+        host.advance(LIMITS.HOLD_MS + 100);
+        assert.deepEqual(host.results.map((r) => [r.reason, r.winner]), [[2, NONE]], what);
+      }
+    }
+  }
+});
+
+test('one line lost while the other side plays on: out after 10 s of silence and the 30 s hold, the other side wins', () => {
+  for (const gone of [0, 1]) {
+    const { host, room, ph } = inFight();
+    const t = host.t;
+    while (host.results.length === 0 && host.t - t < 60000) play(host, room, [ph[1 - gone]], 1);
+    assert.deepEqual([host.results[0].reason, host.results[0].winner], [1, 1 - gone]);
+    assert.ok(Math.abs(host.t - t - LIMITS.IDLE_MS - LIMITS.HOLD_MS) < 100, `${host.t - t} ms`);
+  }
+  // three of four lines lost, one player still there: his side wins, though his mate is out too
+  const { host, room, ph } = inFight(2);
+  for (const s of [3, 0, 2]) {
+    room.closed(ph[s]);
+    host.advance(1);
+  }
+  play(host, room, [ph[1]], ticksOf(LIMITS.HOLD_MS) + 2);
+  assert.deepEqual([host.results[0].reason, host.results[0].winner], [1, 1]);
+});
+
+test('nobody\'s hold runs while nobody is here: the first one back puts nobody out, and the others have what was left of theirs', () => {
+  for (const [first, after] of [[0, 25000], [1, 29900]]) {
+    const { host, room, ph } = inFight();
+    // the first is gone 6 s before the other; then nobody is here for `after` ms
+    room.closed(ph[first]);
+    play(host, room, [ph[1 - first]], ticksOf(6000));
+    room.closed(ph[1 - first]);
+    host.advance(after);
+    assert.equal(host.results.length, 0);
+    const [b] = back(room, [1 - first]);
+    play(host, room, [b], ticksOf(23000));
+    assert.equal(host.results.length, 0, 'the other is still held: 6 s and 23 s of his 30');
+    const [a] = back(room, [first]);
+    assert.ok(a.open);
+    play(host, room, [a, b], 60);
+    assert.ok(room.slots.every((p) => !p.left && p.conn));
+    // away again: a hold of its own
+    room.closed(a);
+    play(host, room, [b], ticksOf(LIMITS.HOLD_MS) - 2);
+    assert.equal(host.results.length, 0);
+    play(host, room, [b], 4);
+    assert.deepEqual([host.results[0].reason, host.results[0].winner], [1, 1 - first]);
+  }
+  // and the one not back by then is out
+  const { host, room, ph } = inFight();
+  room.closed(ph[0]);
+  play(host, room, [ph[1]], ticksOf(6000));
+  room.closed(ph[1]);
+  host.advance(20000);
+  const [b] = back(room, [1]);
+  play(host, room, [b], ticksOf(24000) - 3);
+  assert.equal(host.results.length, 0);
+  play(host, room, [b], 6);
+  assert.deepEqual([host.results[0].reason, host.results[0].winner], [1, 1]);
+});
+
+test('the machine\'s own network is gone for a while: whoever has the faster line, the match goes on or nobody lost it', () => {
+  for (const paid of [false, true]) {
+    for (const [ms, ends] of [[3000, []], [12000, []], [20000, []], [31000, [[2, NONE]]], [45000, [[2, NONE]]]]) {
+      for (const ways of [[30, 200], [200, 30], [80, 81]]) {
+        const what = `${ms} ms, ways ${ways}${paid ? ', a paid room' : ''}`;
+        const { m, room, phones } = fightOn('timer', { paid, each: ways.map((way) => ({ way })) });
+        for (const p of phones) p.dead = true;
+        m.later(ms, () => { for (const p of phones) p.dead = false; });
+        m.advance(ms + 45000);
+        assert.deepEqual(m.results.map((r) => [r.reason, r.winner]), ends, what);
+        assert.deepEqual([m.tampered, m.faults], [[], []], what);
+        if (ends.length === 0) assert.ok(phones.every((p) => p.in) && room.slots.every((p) => !p.left), `${what}: both are back`);
+      }
+    }
+  }
 });
 
 test('a player who left after its round began is still out after a restart; its team plays on', () => {

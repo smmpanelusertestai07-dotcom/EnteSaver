@@ -536,18 +536,20 @@ export class MatchRoom {
     const phase = this.match.phase;
     if (phase === PHASE.LOBBY) this._lobby(now);
     else if (phase === PHASE.PREP || phase === PHASE.FIGHT || phase === PHASE.BREAK) {
-      // away past the hold: out. When that is everyone still in the match at once (a restart
-      // nobody came back to), it is VOID: no slot order may decide a winner.
-      let live = 0, gone = 0, kept = false;
+      // away past the hold: out, while somebody still in the match is here. With nobody here (the network they
+      // all came by is gone, a restart nobody came back to) no hold ends before the last one's, and then the
+      // match is VOID: neither a slot order nor who was heard last may decide a winner.
+      let live = 0, here = 0, gone = 0, kept = false;
       for (const p of this.slots) {
         if (p.left) continue;
         live++;
+        if (p.conn) here++;
         if (!this._holdOver(p, now)) continue;
         gone++;
         kept ||= p.kept;
       }
       if (kept) this._tooLate();
-      else if (gone > 0) {
+      else if (gone > 0 && (here > 0 || gone === live)) {
         if (gone === live) this.match.voidMatch(this.tick);
         for (const p of this.slots) if (!p.left && this._holdOver(p, now)) this._leave(p, now, false);
       }
@@ -557,6 +559,21 @@ export class MatchRoom {
 
   _holdOver(p, now) {
     return !p.conn && p.awaySince >= 0 && now - p.awaySince >= LIMITS.HOLD_MS;
+  }
+
+  /**
+   * Somebody comes back (or in). While nobody still in the match was here, nobody's hold ran: the others' go on from
+   * where they were when the last one went. So who is back first (by a moment, when the network they all lost is there
+   * again) puts nobody else out.
+   */
+  _backAt(now) {
+    let last = -1;
+    for (const p of this.slots) {
+      if (p.left) continue;
+      if (p.conn) return;
+      if (p.awaySince > last) last = p.awaySince;
+    }
+    for (const p of this.slots) if (!p.left && p.awaySince >= 0) p.awaySince += now - last;
   }
 
   /**
@@ -774,6 +791,7 @@ export class MatchRoom {
     if (this._lineHeld(c, p, who, now)) return;    // ROUND TRIPS: a paid room's first join is measured first
     if (owner === undefined) this._keepNonce(p, who.nonce);
     if (p.conn && p.conn !== c) this._kick(p.conn, KICK.REPLACED, '');
+    this._backAt(now);
     c.player = p;
     p.conn = c;
     p.account = String(who.account ?? p.account);
