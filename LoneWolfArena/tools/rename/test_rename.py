@@ -447,6 +447,16 @@ class TheWordsFile(unittest.TestCase):
         t.run("--write", code=3, words="outfit line | Black and neon blue. A spirit wolf at your back. | Black and neon blue. Calm, and first in.\n")
         self.assertEqual(t.text(SCRIPTS + "UI/Screens/Wardrobe/WardrobeRules.cs"), '"Black and neon blue. Calm, and first in."\n')
 
+    def test_a_branch_that_comes_later_gets_the_new_words_too(self):
+        """After each merge the same run again (how_to.txt): the new word stands beside the old one then, in the list of its kind too."""
+        t, words = self.tree(), "short | OLD WORD | NEW WORD\nside | IRON WOLVES | IRON BOARS\n"
+        t.run("--write", words=words, code=3)
+        self.assertNotIn("LOOK AT: short", t.run("--check", words=words, code=3))
+        t.put(self.RULES, t.text(self.RULES) + '"OLD WORD", "IRON WOLVES"\n')
+        said = t.run("--write", words=words, code=3)
+        self.assertEqual(t.text(self.RULES), '"IRON BOARS", "STEEL JACKALS", "NEW WORD", "ASH RAVENS" // LONE WOLF, Lone Wolf, a Lone Wolf\n"NEW WORD", "IRON BOARS"\n')
+        self.assertIn('LOOK AT: short "OLD WORD"', said)       # (it may also be another thing's name: that is said, and stops nothing)
+
     def test_what_a_words_file_may_not_say(self):
         t = self.tree()
         before = t.all()

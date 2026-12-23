@@ -774,8 +774,9 @@ def run_after(root, rows):
     return bad
 
 
-def names_near(root, rows, new):
-    """A new word that another thing of its kind has already: said before anything is written."""
+def names_near(root, rows, new, renamed):
+    """A new word that another thing of its kind has already: said before anything is written. In a tree that has the new
+    name the run before put it there, and a later branch brought the old one back: a line to look at, no reason to stop."""
     problems = []
     for r in rows:
         if r.do != "WORDS" or r.near is None or r.open:
@@ -788,12 +789,14 @@ def names_near(root, rows, new):
                 has_old = re.search(r'"%s"' % re.escape(r.old), text)
                 if has_old and re.search(r'"%s"' % re.escape(word), text):
                     problems.append('%s "%s": %s has a "%s" already' % (r.scope, r.old, path, word))
-    if problems:
-        raise Wrong("\n".join(sorted(set(problems))))
+    problems = sorted(set(problems))
+    if problems and not renamed:
+        raise Wrong("\n".join(problems))
+    return [p + ": right if the run before put it there" for p in problems]
 
 
 def tree_state(root, new):
-    """The release package this tree has now: the old one, this one, or another (then this tree was renamed before)."""
+    """Whether this tree has the new name already, by its release package; one with another new name is refused."""
     path = os.path.join(root, GAME, "Unity", "Assets", "WolfArena", "Scripts", "Core", "BuildInfo.cs")
     try:
         with open(path, encoding="utf-8-sig") as f:
@@ -805,6 +808,7 @@ def tree_state(root, new):
     if m.group(1) not in ("com.lonewolf.arena", new.package):
         raise Wrong("this tree has the package %s already: take the files as they were before that run (git restore), then run again"
                     % m.group(1))
+    return m.group(1) == new.package
 
 
 def warnings(root, new):
@@ -895,14 +899,13 @@ def main(argv=None):
         new = New(args.name, args.short, args.package, args.domain, args.cert)
         rows = read_table(args.table, new)
         read_words(args.words, rows, new)
-        tree_state(args.root, new)
-        names_near(args.root, rows, new)
+        near = names_near(args.root, rows, new, tree_state(args.root, new))
         work = look(args.root, rows)
     except Wrong as error:
         print("rename.py: %s" % error, file=sys.stderr)
         return 2
     say(work, rows, new, args, args.write)
-    for line in warnings(args.root, new):
+    for line in near + warnings(args.root, new):
         print("LOOK AT: " + line)
     if work.unknown:
         return 1
