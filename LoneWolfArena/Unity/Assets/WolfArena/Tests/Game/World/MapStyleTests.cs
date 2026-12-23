@@ -763,6 +763,23 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// The small map's picture is taken once, from straight above (ArenaMinimap: the only orthographic camera that sees the
+        /// map), and it is a floor plan: the haze is not on it, though it is taken from farther up than the haze begins, and the
+        /// low sun's shadows are not in it, which are longer than the things are high and would look like things themselves.
+        /// (Read from the shaders' text: a test draws nothing.)
+        [Test]
+        public void SmallMap_IsAPlainFloorPlan()
+        {
+            MapStyle row = MapStyle.Current;
+            Assert.That(row.HazeBegin, Is.LessThan(30f), "the camera's height: the haze would lie on all of it");
+            Assert.That(1f / Mathf.Tan(-row.SunDegrees.x * Mathf.Deg2Rad), Is.GreaterThan(1f), "shadows longer than things are high");
+            string look = File.ReadAllText("Assets/WolfArena/Shaders/WorldLook.hlsl");
+            string lighting = File.ReadAllText("Assets/WolfArena/Shaders/WorldLighting.hlsl");
+            StringAssert.IsMatch(@"float t = unity_OrthoParams\.w > 0\.5 \? 0\.0 : ", look, "the haze");
+            StringAssert.IsMatch(@"#if defined\(MAIN_LIGHT_CALCULATE_SHADOWS\)\s(\s*//[^\n]*\n)*\s*if \(unity_OrthoParams\.w > 0\.5\)\s*"
+                + @"receiveShadows = 0\.0h;\s*#endif[^#]*lerp\(1\.0h, sun\.shadowAttenuation, receiveShadows\)", lighting, "the sun's shadows");
+        }
+
         /// What a sky gives a surface that looks straight up, sideways and straight down is what the row was given.
         [Test]
         public void SkyLight_GivesWhatItWasMadeFrom()

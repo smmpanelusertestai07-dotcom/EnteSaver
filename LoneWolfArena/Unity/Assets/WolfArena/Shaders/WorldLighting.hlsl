@@ -109,6 +109,12 @@ half3 WorldLit(half3 albedo, half alpha, half metallic, half specular, half roug
     InitializeBRDFDataDirect(albedo, albedo * (1.0h - metallic), f0, reflectivity, 1.0h - reflectivity, 1.0h - roughness,
         alpha, brdf);
 
+#if defined(MAIN_LIGHT_CALCULATE_SHADOWS)
+    // the top-down map (an orthographic camera's picture) is a floor plan: a low sun's long shadows would look like things
+    // that stand there
+    if (unity_OrthoParams.w > 0.5)
+        receiveShadows = 0.0h;
+#endif
     half3 viewWS = GetWorldSpaceNormalizeViewDir(positionWS);
     Light sun = GetMainLight(TransformWorldToShadowCoord(positionWS), positionWS, half4(1, 1, 1, 1));
     sun.shadowAttenuation = lerp(1.0h, sun.shadowAttenuation, receiveShadows);
