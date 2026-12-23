@@ -70,16 +70,17 @@ def size_of(path):
 
 
 class Tree:
-    """A small tree of its own, with the rows of the real table that a test names."""
+    """A small tree of its own, with the rows of the real table that a test names, in the real table's order."""
 
     def __init__(self, test, *rows, more="", look=("look: wolf",)):
         folder = tempfile.TemporaryDirectory(prefix="rename-test-")
         test.addCleanup(folder.cleanup)
         self.test, self.root = test, os.path.join(folder.name, "tree")
         self.table, self.words = os.path.join(folder.name, "table.txt"), os.path.join(folder.name, "words.txt")
-        first = [name for name in ROWS if name.startswith("address ")] + ["package"] * ("package" not in rows)
-        with open(self.table, "w", encoding="utf-8") as f:
-            f.write("\n".join([more] + [ROWS[n] for n in [*first, *rows, *look]]))
+        self.test.assertEqual({*rows, *look} - set(ROWS), set(), "rows of the real table")
+        wanted = {"package", *rows, *look}
+        with open(self.table, "w", encoding="utf-8") as f:      # (in the real table's order: a row takes what the rows above it left)
+            f.write("\n".join([more] + [text for name, text in ROWS.items() if name in wanted or name.startswith("address ")]))
         self.put(INFO, 'public const string ReleasePackage = "com.lonewolf.arena";\n')
 
     def put(self, path, data, mode=None):

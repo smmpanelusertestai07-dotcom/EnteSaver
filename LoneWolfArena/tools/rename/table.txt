@@ -115,6 +115,25 @@ all = yes
 files = Unity/Goldens/Crypto/** Unity/Goldens/Core/** Unity/Goldens/Lan/** Unity/Goldens/Relay/relay_mqtt.txt Unity/Goldens/Save/filestore.json
 why = samples with their signature, hash, sealed or saved bytes beside them: the words, labels and topics in them stay
 
+[a sealed sample's words]
+do = KEEP
+files = Unity/Goldens/** Unity/Assets/WolfArena/Tests/**
+what = Wolf(?: Arena)?(?= (?:\u2713|\\u2713))
+why = a message with letters of every kind that the old game sealed: its sealed bytes stand beside it, so its words stay
+
+[a sealed session file's texts]
+do = KEEP
+files = Unity/Goldens/Relay/session_file.txt
+in = hex
+what = (?s).+
+why = what the old game wrote into a session file: the sealed file stands beside it (the relay's address in the file's first line is the game's own and changes)
+
+[a player's name in a saved profile]
+do = KEEP
+files = Unity/Goldens/Save/**
+what = (?<="name": ")NIGHT ALPHA(?=")
+why = how a player of the old game had named himself: the profile he saved is signed
+
 [port notes of the old game's files]
 do = KEEP
 all = yes
@@ -579,25 +598,6 @@ do = KEEP
 files = Unity/**
 what = app_userdata/Wolf Arena
 why = where the old game keeps its files
-
-[a sealed sample's words]
-do = KEEP
-files = Unity/Goldens/** Unity/Assets/WolfArena/Tests/**
-what = Wolf(?: Arena)?(?= (?:\u2713|\\u2713))
-why = a message with letters of every kind that the old game sealed: its sealed bytes stand beside it, so its words stay
-
-[a sealed session file's texts]
-do = KEEP
-files = Unity/Goldens/Relay/session_file.txt
-in = hex
-what = (?s).+
-why = what the old game wrote into a session file: the sealed file stands beside it (the relay's address in the file's first line is the game's own and changes)
-
-[a player's name in a saved profile]
-do = KEEP
-files = Unity/Goldens/Save/**
-what = (?<="name": ")NIGHT ALPHA(?=")
-why = how a player of the old game had named himself: the profile he saved is signed
 
 [a text whose width is measured with the old game's fonts]
 do = KEEP
