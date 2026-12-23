@@ -50,9 +50,9 @@ test('every place in the game that the help names is there, under that name', ()
   // words in capitals that are the phone's or the site's own
   const OURS = new Set(['DOWNLOAD', 'OPEN IN CHROME', 'MB', 'ID']);
   const text = [...PHONE_SAYS(site), ...QUESTIONS(site)].flat().map(textOf).join('\n');
-  const names = new Set([...text.matchAll(/\b[A-Z][A-Z0-9]+(?: [A-Z][A-Z0-9]+)*\b/g)].map((m) => m[0]).filter((t) => !OURS.has(t)));
+  const names = new Set([...text.matchAll(/\b[A-Z][A-Z0-9]+(?: [A-Z][A-Z0-9]*)*\b/g)].map((m) => m[0]).filter((t) => !OURS.has(t)));
   for (const n of names) assert.ok(SAYS.has(n), `the help names "${n}", which the app does not say`);
-  for (const n of ['UPDATE', 'ACCOUNT', 'DELETE MY DATA', 'RECOVERY CODE']) assert.ok(names.has(n), `the help does not say where ${n} is`);
+  for (const n of ['UPDATE', 'ACCOUNT', 'DELETE MY DATA', 'RECOVERY CODE', 'GET A NEW CODE']) assert.ok(names.has(n), `the help does not say where ${n} is`);
 });
 
 test('the help says how to come back: on the same phone, on a new one, and from the old test game', () => {
@@ -61,7 +61,20 @@ test('the help says how to come back: on the same phone, on a new one, and from 
   assert.match(again[1], /same phone/);
   assert.match(again[1], /Android 8 or newer/, 'as the app\'s own Privacy Notice says');
   assert.ok([...SAYS].some((t) => t.includes('On Android 8 or newer')) || code('UI/Screens/Login/Login.cs').includes('On Android 8 or newer'));
+  assert.match(again[1], /The number with the plus beside your name comes back only with your code/);
   const moved = q.find(([t]) => /new phone/.test(t));
   assert.match(moved[0], /old test game/);
   assert.match(moved[1], /Show it to nobody/);
+  // the code brings what stands in the two numbers of the lobby, and nothing else
+  assert.ok([...SAYS].some((t) => /^Type the recovery code of your old phone: its coins and diamonds move onto this phone/.test(t)), 'the app says now that the code moves something else');
+  assert.match(moved[1], /^Your account lives on one phone, without a password\. The number with the plus beside your name comes over with a code; your name, your look and your level start new\./);
+  assert.match(moved[1], /No code there\? Tap GET A NEW CODE\./);
+});
+
+test('the help says how an account is really deleted: the button in the game alone does not do it', () => {
+  // the app's own first question before it deletes anything
+  assert.ok([...SAYS].some((t) => t.startsWith('STAYS ON OUR SERVERS: your account')), 'DELETE MY DATA deletes the account too now: the help has to say so');
+  const [, answer] = QUESTIONS(site).map((r) => r.map(textOf)).find(([t]) => /delete my account/.test(t));
+  assert.match(answer, /^Write to support@kelpvarn\.example with your player ID \(Settings, ACCOUNT shows it\) and something that shows it is yours\./, 'first the mail: the button takes the player ID away with it');
+  assert.match(answer, /We delete the account.*Then .*DELETE MY DATA.*That button alone does not delete the account\./);
 });
