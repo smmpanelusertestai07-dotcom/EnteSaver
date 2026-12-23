@@ -88,11 +88,11 @@ namespace WolfArena.UI.Tests
                 : match == "duo with a friend" ? Online(Team(0, LONG)) : match == "duo against one" ? Online(Team(1, LONG)) : new GDict();
         }
 
-        static Loading Show(GodotWindow window, int w)
+        static Loading Show(GodotWindow window, int w, int h = 720)
         {
             var over = new VisualElement();
             window.Show(over);
-            Loading card = Loading.StartMatch(over, new Vector2(w, 720f));
+            Loading card = Loading.StartMatch(over, new Vector2(w, h));
             window.LayOut();
             return card;
         }
@@ -133,6 +133,50 @@ namespace WolfArena.UI.Tests
                 float diagram = l.Q("TeachCard").worldBound.x;
                 if (card.xMax > diagram)
                     wrong.AppendLine(g.match + ": the card lies " + (card.xMax - diagram) + " px over the diagram");
+            }
+            Assert.That(wrong.ToString(), Is.EqualTo(""));
+        }
+
+        [TestCase(1280, 720)]           // 16:9
+        [TestCase(1600, 720)]           // 20:9
+        [TestCase(1280, 960)]           // 4:3 (the canvas grows downward: project.godot's stretch aspect "expand")
+        public void WithTheLongestNamesEveryMatchsCardStaysInItsPlace(int w, int h)
+        {
+            var wrong = new StringBuilder();
+            Together(4, ("a", "ASHA", 0, 0), ("b", LONG, 0, 1), ("c", LONG, 1, 4), ("d", LONG, 1, 5));
+            var matches = new (string what, string badge, string last, Action load)[]
+            {
+                ("a duel online", "1 VS 1", "VS " + LONG, () => game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Solo), LONG)),
+                ("a duel without internet", "1 VS 1", "VS " + LONG, () => { game.Online = true; Loading.Session = () => (LONG, true); }),
+                ("a DUO of a group or a room, paid or not", "DUO", "VS " + LONG, () => game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Duo))),
+                ("a SQUAD of a group or a room, paid or not", "SQUAD", "VS " + LONG, () => game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Squad))),
+                ("the TRAINING GROUND", "SQUAD", "BOT: NORMAL", () => Load("squad training")),
+                ("a search that found nobody", "SQUAD", "BOT: NORMAL", () => Load("squad, nobody found")),
+            };
+            foreach (var m in matches)
+            {
+                game.TeamMatch = new GDict();
+                game.Online = false;
+                Loading.Session = null;
+                m.load();
+                using var window = new GodotWindow(fonts, w, h);
+                Loading l = Show(window, w, h);
+                Assert.That(l.Q<Label>("MatchBadge").text.Trim(), Is.EqualTo(m.badge), m.what);
+                VisualElement box = l.Q("MatchChips");
+                Assert.That(box[box.childCount - 1].Q<Label>().text, Is.EqualTo(m.last), m.what);
+                Rect card = l.Q("MatchCard").worldBound;
+                void Inside(string what, Rect r)
+                {
+                    if (r.xMin < INSIDE_X - 0.5f || r.xMax > INSIDE_X + INSIDE_W + 0.5f || r.yMin < card.yMin || r.yMax > card.yMax)
+                        wrong.AppendLine(m.what + ": " + what + " " + r + " leaves the card " + card);
+                }
+                foreach (VisualElement chip in box.Children())
+                    Inside(chip.Q<Label>().text, chip.worldBound);
+                Inside("the sentence", l.Q("MatchDesc").worldBound);
+                if (Mathf.Abs(card.x - CARD_X) > 1.5f || Mathf.Abs(card.width - CARD_W) > 1.5f)
+                    wrong.AppendLine(m.what + ": the card's place is " + card);
+                if (card.xMax > l.Q("TeachCard").worldBound.x || card.yMax > l.Q("ProgressLine").worldBound.y - 40f)
+                    wrong.AppendLine(m.what + ": the card " + card + " lies over the diagram or the line at the foot");
             }
             Assert.That(wrong.ToString(), Is.EqualTo(""));
         }
