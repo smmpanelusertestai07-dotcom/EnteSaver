@@ -3,10 +3,10 @@
 # (MatchmakerObject), created near India ("apac", a best-effort hint given when an object is first
 # reached). The D1 binding is the game's database, as wa-relay has it (this Worker has no
 # migrations of its own: the results go to wa-api, design RESULTS).
-# DEPLOY only on the owner's go, and before the wa-api that binds it (MATCH): README.txt MATCH
-# SERVER has the order, the keys and the checks. This host makes a match only while it has its two
-# keys and the runtime setting room_pass is on; without one of them every ask of wa-api's gets
-# match_off, and the log says what is missing (src/cf/door.js).
+# DEPLOY only on the owner's go, and before the wa-api that binds it (MATCH): ../DEPLOY_MATCH_CF.txt
+# has the order, the keys, the checks, the price and the way back. This host makes a match only while
+# it has its two keys and the runtime setting room_pass is on; without one of them every ask of
+# wa-api's gets match_off, and the log says what is missing (src/cf/door.js).
 # Secrets, set with `wrangler secret put`, never in a file: MATCH_TICKET_KEY (tickets) and
 # MATCH_SERVER_KEY_CF (this host's own key: the signed requests between wa-api and this Worker and
 # the room passes in the phones' urls; src/host/sign.js), each the same as wa-api's. The Node host

@@ -1,0 +1,197 @@
+WA-MATCH AT CLOUDFLARE: THE LIVE START OF THE ONLINE MATCHES
+============================================================
+For the owner's yes. Nothing in this file is deployed, and nothing here is run until the owner says yes to
+this list; an unclear answer is not a yes. Secrets by NAME only: no value stands here, in a chat, in the
+history of a shell or at GitHub (nothing at GitHub deploys, so none of these keys belongs there either).
+
+WHAT IT IS
+  wa-match (match/src/cf, match/wrangler.toml) is the referee of every online match of up to 8 players. Each
+  room is a Durable Object of its own, made in Singapore: Cloudflare has none in India. One more, the
+  matchmaker, brings the players together. With it matches can begin on the first evening, before there is a
+  machine in Mumbai; later they move there by ONE switch in the panel, without a new app (13). BATTLE ROYALE
+  is for that machine only. The rules: design/MATCH_SERVER.txt. The keys: README.txt MATCH SERVER.
+
+THE ORDER
+  1 before, 2 the plan and its limits, 3 the database, 4 one setting, 5 two keys, 6 wa-match, 7 wa-api, 8 the
+  first match. Until 7 no player notices anything. Each step has its CHECK, which only reads. One that does not
+  come out as it stands here: stop there. Commands are for LoneWolfArena/server unless it says otherwise.
+
+1. BEFORE (a clean checkout of the pushed commit; a Cloudflare login)
+  DEPLOY_MONEY_V3.txt is done: wa-api and wa-admin of this commit are live, all migrations are in.
+  npm ci && npm test                                      all pass
+  node --test world/test/cloudflare*.test.mjs             all pass
+  cd match && npx wrangler deploy --dry-run               builds it, sends nothing; names ROOM, MM, DB and API
+  cd match && npx wrangler deployments list               an error: there is no such Worker yet
+  npx wrangler deployments list                           note wa-api's version id now: the way back (10)
+  The panel, SETTINGS > PLAYER LIMIT: enough for a public game. At 100 the 101st player gets no account.
+
+2. THE PLAN AND ITS LIMITS (the owner, in Cloudflare's dashboard)
+  a. Workers Paid, 5 dollars a month. The free plan carries no real evening: what it has for a day ends after
+     some matches, and then matches, friends and chat stop until 05:30 in India.
+  b. A mail in time: Manage Account > Billing > Billable Usage > Create budget alert. Two of them, at 5 and at
+     15 dollars, each to a mail that is read every day. They count what is used beyond the plan, and stop
+     nothing.
+  c. The brake: Manage Account > Billing > Spend Management > Edit the spending limit. Durable Objects: 25
+     dollars; Workers: 10. When one is reached Cloudflare takes no new call to ANY object (or ANY Worker) of
+     the account until the next month of the bill, or until the limit is raised (that takes some minutes). For
+     the first that means: no new match, and no friends and no chat either, because the relay is an object
+     too. Matches that go on are played to their end. It is a brake and no promise: the bill can go a little
+     over it.
+  CHECK  both limits say On; both alerts are in the list.
+
+3. THE DATABASE
+  CHECK  npx wrangler d1 migrations list wolf-arena --remote           nothing is left to apply
+  Is one left, DEPLOY_MONEY_V3.txt comes first. wa-match has no migration of its own.
+
+4. ONE SETTING
+  The panel, SETTINGS > ROOM PASS: on. This host plays only while it is on; until step 7 it changes nothing.
+  MATCH SERVER stays as it is (CLOUDFLARE).
+  CHECK  npx wrangler d1 execute wolf-arena --remote --command "SELECT k, v FROM config WHERE k IN ('room_pass', 'match_host', 'match_cf_rooms', 'match_cf_day', 'net_stats')"
+         room_pass true; match_host is not there, or cf
+
+5. TWO KEYS
+  MATCH_TICKET_KEY       signs the players' tickets: the same on wa-api and wa-match, later on the machine too
+  MATCH_SERVER_KEY_CF    signs what wa-api and wa-match tell each other, and is in the pass of a room's
+                         address: the same on both
+  They are made at random, put on both Workers and shown nowhere. The file they are kept in goes to the
+  owner's own safe place, outside this repository, and is deleted here at the end: the machine needs the first
+  one later, the look (6) the second. In bash:
+
+    (umask 077; for K in MATCH_TICKET_KEY MATCH_SERVER_KEY_CF; do node -e \
+      "console.log('$K=' + require('crypto').randomBytes(32).toString('base64url'))"; done > ~/wa_match_keys)
+    for K in MATCH_TICKET_KEY MATCH_SERVER_KEY_CF; do for D in . match; do
+      sed -n "s/^$K=//p" ~/wa_match_keys | tr -d '\n' | (cd $D && npx wrangler secret put $K); done; done
+
+  (The first one for wa-match makes an empty Worker of that name, which step 6 fills. The hidden numbers of
+  the anti-cheat are more secrets, all of them optional: README.txt THE HIDDEN NUMBERS.)
+  CHECK  npx wrangler secret list, here and in match/: both names in both lists
+
+6. WA-MATCH
+  cd match && npx wrangler deploy
+  CHECK  export MATCH_SERVER_KEY_CF="$(sed -n 's/^MATCH_SERVER_KEY_CF=//p' ~/wa_match_keys)"
+         node world/look_match_cf.mjs https://wa-match.<the account's name>.workers.dev
+         no line says BAD; 0 rooms; the matchmaker stands in SIN. (Another city is no fault, only a longer way
+         for everybody. The look changes nothing and can be run at any time.)
+
+7. WA-API: FROM HERE ON PLAYERS GET THERE
+  In wrangler.toml, committed and pushed (these are no secrets):
+    under [vars]    MATCH_CF_URL = "https://wa-match.<the account's name>.workers.dev"
+    at its end      [[services]]
+                    binding = "MATCH"
+                    service = "wa-match"
+  npx wrangler deploy
+  CHECK  the look again; GET /v1/status of wa-api answers 200
+
+8. THE FIRST MATCH (two phones with the app that the players get; one on Wi-Fi, one on mobile data)
+  A quick 1 v 1 to its end, PLAY AGAIN, leave. A room with a code. In the middle of a match one app is closed
+  and opened again: he is back in it. Then one paid room of two accounts of the owner's own: fee, prize,
+  balance.
+  CHECK  the look: the rooms of today are counted
+         npx wrangler d1 execute wolf-arena --remote --command "SELECT datetime(at / 1000, 'unixepoch', '+330 minutes') AS india, host, mode, players, reason, winner FROM match_results ORDER BY at DESC LIMIT 10"
+         host cf; reason 0 played to its end, 1 one side left, 2 no result (nobody came, or a fault)
+         npx wrangler d1 execute wolf-arena --remote --command "SELECT datetime(at / 1000, 'unixepoch', '+330 minutes') AS india, host, verdict, reported > 0 AS reported FROM match_paid ORDER BY at DESC LIMIT 5"
+         host cf, verdict 0 or 1 (the side that won), reported 1
+
+9. THE FIRST DAYS
+  - SETTINGS > ROUND-TRIP COUNTS: on. It counts how long the players' lines take, by city and day, and keeps
+    nothing of a player. After some days, as the rooms measured it, in per cent:
+         npx wrangler d1 execute wolf-arena --remote --command "SELECT day, SUM(n) AS lines, SUM(n * (le_ms <= 100)) * 100 / SUM(n) AS to_100_ms, SUM(n * (le_ms <= 150)) * 100 / SUM(n) AS to_150_ms FROM net_stats WHERE kind = 1 GROUP BY day ORDER BY day DESC LIMIT 14"
+  - Each day: the look (rooms a day, any BAD), Billable Usage (dollars), and the log of wa-match (15).
+  - HOW MANY ROOMS. This host makes at most 50 rooms at once and 1,000 a day (a day in India); for paid rooms a
+    quarter more. Past that the app says SERVER IS FULL, and no fee is taken. When the look says so and the
+    price is right (12), more of them, here 100 at once; the number a day is match_cf_day:
+         npx wrangler d1 execute wolf-arena --remote --command "INSERT INTO config (k, v, at, by) VALUES ('match_cf_rooms', '100', unixepoch() * 1000, 'by hand') ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at, by = excluded.by"
+    It holds within 30 seconds, without a deploy. 0 makes no new room at all.
+
+10. THE WAY BACK
+  - No new match here, within a minute, without a deploy; those that go on are played to their end:
+      there is a machine       SETTINGS > MATCH SERVER > OWN MACHINE
+      there is none            SETTINGS > ROOM PASS: off. Who searches reads NOT AVAILABLE RIGHT NOW; the rest
+                               of the game goes on. On again, and all is as before.
+  - A new version of wa-match is bad: cd match && npx wrangler rollback, to the version before. Matches that go
+    on keep the version they began with, as at a deploy (11).
+  - All of it away from wa-api: npx wrangler rollback, to the version noted in step 1.
+  - A key was seen by somebody: new ones for both, step 5 again, but only while no match goes on
+    (match_cf_rooms 0, until the look says 0 rooms), and right after each other: with another key a player
+    cannot come back to his match, and a changed secret is a new version, for which Cloudflare waits 5 minutes
+    at most.
+
+11. A NEW VERSION OF WA-MATCH
+  - It may come at any time. Every match that goes on is played to its end on the version it began with;
+    Cloudflare waits up to an hour for it (match/wrangler.toml code_update_strategy), and no match lasts as
+    long. New rooms have the new version at once. Of the matchmaker only the room codes that still wait for
+    players are lost: their owners make new ones. The quietest hours are 04:00 to 07:00 in India.
+  - Not twice within an hour while matches go on: Cloudflare's clock of the first one counts for the second.
+  - Before wa-api, when both change: what they tell each other is only ever added to.
+  - A fault that cannot wait: npx wrangler deploy --durable-objects-code-update-mode immediate. Then every
+    match starts again at once, as it also does when Cloudflare restarts one of its own machines, which can
+    happen at any time: the players read RECONNECTING for some seconds, are back with the same score, and the
+    round that went on begins anew.
+
+12. THE PRICE (Cloudflare's own pages, read on 23 December 2026; the plan's 5 dollars come on top)
+  https://developers.cloudflare.com/durable-objects/platform/pricing/
+  https://developers.cloudflare.com/workers/platform/pricing/
+  A room pays for the time it is awake: 400,000 GB-seconds a month are in the plan, then 12.50 dollars a
+  million; a room counts as 128 MB. And for requests: 1,000,000 a month are in the plan, then 0.15 dollars a
+  million; 20 messages of a phone are one. What the room sends is free. Its storage (50,000,000 written rows a
+  month) is never used up: a room writes one row every 5 seconds. A phone sends about 32 messages a second.
+
+                             requests    GB-seconds    dollars for 1,000 matches
+    1 v 1, 8 minutes            1,536            61    1.00
+    2 v 2, 10 minutes           3,840            77    1.54
+    4 v 4, 14 minutes          10,752           108    2.96
+
+  In the plan, each day: the requests of 21 matches of 1 v 1, or 8 of 2 v 2, or 3 of 4 v 4; the time of 214,
+  171 or 122. The matchmaker is awake while somebody searches: all day and night that is another 336,000
+  GB-seconds a month. The relay lives from the same plan. So with 1 v 1 alone, and somebody searching at every
+  hour:
+    matches a day                             20      100      300    1,000
+    dollars a month on top of the 5            0        2        8       29
+  With 1,000 rooms a day this host costs at most about 3.00 dollars a day, and 5.30 if every one of them were a
+  4 v 4 as long as the rules let a match last (25 minutes). The brake (2 c) ends that too.
+
+13. TO THE MACHINE IN MUMBAI
+  WHEN  As soon as it stands and is checked: from there every player's line is shorter by about 30 to 50 ms.
+        Do not wait for it with the start. It is urgent when the counts (9) of three days say that less than
+        half of the lines are within 100 ms, or less than 80 of 100 within 150: up to there the referee makes
+        up for it, beyond it aiming suffers. By price: this host costs more than a machine of 12 dollars a
+        month from about 425 matches of 1 v 1 a day on, and more than one of 24 dollars from about 820.
+  HOW   a. The machine: design/MATCH_SERVER.txt HOSTS AND STORAGE, with MATCH_TICKET_KEY of step 5 and a key
+           of its own, MATCH_SERVER_KEY_NODE.
+        b. wa-api: npx wrangler secret put MATCH_SERVER_KEY_NODE; MATCH_NODE_URL (its https address) under
+           [vars]; deploy. BATTLE ROYALE is played there from then on, all else still here.
+        c. In a quiet hour: SETTINGS > MATCH SERVER > OWN MACHINE. New matches are made there. Those that go
+           on, room codes and started paid rooms stay here and are found here; nobody loses one. Then the two
+           phones of step 8. Back: the same switch, CLOUDFLARE, at any time.
+  AFTER This host stays as it is, with its keys, ROOM PASS on, and MATCH and MATCH_CF_URL in wa-api: it is the
+        way back, and it costs nothing while nobody plays on it.
+
+14. THE ADDRESS match.<domain> (once the game's own domain is a zone of the same account; no new app)
+  Better than workers.dev: the domain is the owner's own, and its zone can have rules.
+  a. The dashboard: Workers & Pages > wa-match > Settings > Domains & Routes > Add > Custom Domain, and there
+     match.<domain>. Cloudflare makes the DNS record and the certificate. A deploy leaves it alone as long as
+     match/wrangler.toml names no route.
+  b. The zone must let in the app, which is no browser and does not say what it is:
+       Bot Fight Mode               off, for the whole zone (it cannot leave one name out)
+       Browser Integrity Check      off for this name (Rules > Configuration Rules)
+       Network > WebSockets         on
+       I'm Under Attack, Access     never for this name
+  c. If it is ever needed, one rate limiting rule: path starts with /v1/match/, more than 200 requests in 10
+     seconds from one address: block for 10 seconds. Not fewer: in India many phones share one address, and
+     after a restart each of them tries once a second.
+  d. CHECK  node world/look_match_cf.mjs https://match.<domain>
+     Then MATCH_CF_URL = "https://match.<domain>" in wrangler.toml, committed, pushed and deployed as in step
+     7. Matches that go on keep the old address, so workers_dev stays true in match/wrangler.toml for an hour
+     at least.
+
+15. WHAT THE LOG KEEPS
+  Workers & Pages > wa-match > Logs. Only this Worker's own lines: what went wrong, and once a day that it is
+  full. No address of a phone, no account, key, ticket or pass is in them. Cloudflare's own record of each
+  call, which would have the caller's address and the pass of his room, is off (match/wrangler.toml
+  invocation_logs).
+  CHECK  once there is a line, open it: no url, no headers, no address. Else observability is turned off there
+         (enabled = false) and wa-match deployed again.
+  "off, for want of ..." names what this host lacks; "full: ..." says how many rooms there are.
+  The count without the key of the look: Durable Objects > wa-match_MatchmakerObject > Data Studio > mm, and
+  there nothing but SELECT k, v FROM kv: "day:" the rooms of each day, "live:" those that go on, "place" where
+  it stands (elsewhere true: then the next name is the matchmaker, mm2 and so on).
