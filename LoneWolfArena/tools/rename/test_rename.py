@@ -910,7 +910,8 @@ class TheRepository(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = rename.main([*args, "--check", "--root", REPO])
-        self.assertIn(code, (0, 3) if renamed else (0,), out.getvalue()[-6000:])
+        self.assertIn(code, (0, 3) if renamed else (0,), "a text holds an old word that no row of tools/rename/table.txt knows: it wants a row there"
+                      " (how: at the top of that file)\n" + out.getvalue()[-6000:])
         self.assertEqual("CHANGE: 0 places in 0 files" in out.getvalue(), renamed)
 
 
