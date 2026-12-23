@@ -47,6 +47,21 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
+        /// <summary>Unity's own (Tools/ported_from/lobby.txt): the stage's share of the screen, and never more than its lines, a
+        /// step more than a match has.</summary>
+        [TestCase(1080, new[] { 720, 900, 1080, 1080 })]
+        [TestCase(1440, new[] { 720, 900, 1080, 1080 })]
+        [TestCase(720, new[] { 612, 720, 720, 720 })]
+        public void TheStageHasNoMoreLinesThanItsLevels(int shortSide, int[] lines)
+        {
+            for (int g = 0; g < LobbyLookRules.LEVELS; g++)
+            {
+                Assert.That(LobbyLookRules.Scale3D(g, shortSide) * shortSide, Is.EqualTo(lines[g]).Within(0.01f), "level " + g);
+                Assert.That(LobbyLookRules.Scale3D(g, shortSide), Is.LessThanOrEqualTo(LobbyLookRules.Scale3D(g)), "its share, level " + g);
+                Assert.That(LobbyLookRules.Lines(g), Is.GreaterThanOrEqualTo(ArenaLookRules.Lines(g)), "no less than a match, level " + g);
+            }
+        }
+
         [Test]
         public void ALevelOutOfRangeIsClamped()
         {

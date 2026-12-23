@@ -49,6 +49,7 @@ namespace WolfArena.App.Tests
             LobbyStage.NewHero = null;
             LobbyStage.HeroYaw = LobbyStage.MODEL_YAW;
             Game.World.GraphicsLevels.Scale3D = 1f;
+            Game.World.GraphicsLevels.ShortSide = Game.World.GraphicsLevels.TheScreensShortSide;
         }
 
         // The app's hero hook as the class found it (IntegrationHooks sets it before the first scene loads; each test here
@@ -113,6 +114,7 @@ namespace WolfArena.App.Tests
         [UnityTest]
         public IEnumerator TheLobbySceneBuildsItsStageAndItsScreen()
         {
+            Game.World.GraphicsLevels.ShortSide = () => 1080;       // (a phone's, not the Editor's window)
             yield return LoadTheLobby();
             Assert.That(entry.gameObject.scene.name, Is.EqualTo(SceneNames.Lobby));
             var stage = entry.Stage;
@@ -139,7 +141,8 @@ namespace WolfArena.App.Tests
             // lobby.gd _apply_quality: the level's quality and 3D scale, and a PerfGovernor that only measures (AUTO)
             int g = Mathf.Clamp((int)GV.Int(Game.Arena.Setting("graphics")), 0, 3);
             Assert.That(QualitySettings.GetQualityLevel(), Is.EqualTo(g));
-            Assert.That(Game.World.GraphicsLevels.Scale3D, Is.EqualTo(LobbyEntry.STAGE_SCALE_3D[g]));
+            Assert.That(Game.World.GraphicsLevels.Scale3D, Is.EqualTo(Core.Rules.LobbyLookRules.Scale3D(g, 1080)),
+                "the level's share of the screen, and no more than its lines");
             Assert.That(LobbyEntry.STAGE_SCALE_3D, Is.EqualTo(new[] { 0.85f, 1f, 1f, 1f }), "STAGE_QUALITY's scales");
             var governor = entry.transform.Find("PerfGovernor");
             Assert.That(governor, Is.Not.Null, "PerfGovernor.attach(self, scale, false)");

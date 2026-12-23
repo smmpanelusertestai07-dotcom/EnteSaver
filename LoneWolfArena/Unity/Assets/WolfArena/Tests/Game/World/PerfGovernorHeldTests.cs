@@ -30,6 +30,7 @@ namespace WolfArena.Game.Tests.World
         public void SetUp()
         {
             GraphicsLevels.Scale3D = 1f;
+            GraphicsLevels.ShortSide = () => 1080;
             Services.Reset();
             gameTiming = PerfGovernor.LatestTiming;
             lines.Clear();
@@ -46,6 +47,7 @@ namespace WolfArena.Game.Tests.World
                     UnityEngine.Object.DestroyImmediate(go);
             made.Clear();
             GraphicsLevels.Scale3D = 1f;
+            GraphicsLevels.ShortSide = GraphicsLevels.TheScreensShortSide;
             Services.Reset();
         }
 

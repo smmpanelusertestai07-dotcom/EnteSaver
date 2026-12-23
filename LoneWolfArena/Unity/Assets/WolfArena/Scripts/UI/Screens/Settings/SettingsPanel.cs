@@ -47,13 +47,14 @@ namespace WolfArena.UI
         /// background, and when the panel closes): a setting survives the app being killed meanwhile."</summary>
         public const double SAVE_DELAY_S = 0.5;
 
-        /// <summary>The graphics row's note for a level picked by hand: what that level really does.</summary>
+        /// <summary>The graphics row's note for a level picked by hand: what that level really does. The pin's first three named
+        /// a share of the screen ("70 % resolution"), which no level is any more (ArenaLookRules.Scale3D).</summary>
         public static readonly ReadOnlyCollection<string> GRAPHICS_NOTES = Array.AsReadOnly(new[]
         {
-            "Low: 70 % resolution, no shadows or glow; runs best on older phones",
-            "Medium: shadows and glow, 85 % resolution",
-            "High: full resolution, smooth edges, lights on shots and blasts",
-            "Extreme: as High, with finer shadows",
+            "Low: the smallest 3D picture, no shadows or glow; runs best on older phones",
+            "Medium: shadows and glow, a smaller 3D picture",
+            "High: a sharp 3D picture, smooth edges, lights on shots and blasts",
+            "Extreme: as High, sharper still, with finer shadows",
         });
 
         /// <summary>The pages. The pin's tenth, HIT FEEDBACK, is gone (the owner's decision of 4 Dec; settings_panel.gd

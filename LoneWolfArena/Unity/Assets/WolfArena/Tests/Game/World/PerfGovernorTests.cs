@@ -30,6 +30,7 @@ namespace WolfArena.Game.Tests.World
         public void SetUp()
         {
             GraphicsLevels.Scale3D = 1f;
+            GraphicsLevels.ShortSide = () => 1080;
             Services.Reset();
         }
 
@@ -41,6 +42,7 @@ namespace WolfArena.Game.Tests.World
                     UnityEngine.Object.DestroyImmediate(go);
             made.Clear();
             GraphicsLevels.Scale3D = 1f;
+            GraphicsLevels.ShortSide = GraphicsLevels.TheScreensShortSide;
             Services.Reset();
         }
 
@@ -76,12 +78,13 @@ namespace WolfArena.Game.Tests.World
                 Check(r.Lowest >= 0.949 && r.Below < 0.2, "CPU-bound frames: a step down that does not help is undone (lowest "
                     + r.Lowest.ToString("F2", CultureInfo.InvariantCulture) + ", lowered "
                     + (r.Below * 100.0).ToString("F0", CultureInfo.InvariantCulture) + " % of the time)");
-                // Room to spare: back up one slow step at a time to the level's own scale, never above it.
-                g.ResetLevel(0.85);
-                g.Scale = 0.6;
+                // Room to spare: back up one slow step at a time to the level's own scale, never above it. (Godot's test has a
+                // level of 0.85 and five steps from 0.6. A step is a share of the level's own scale here: ported_from/world.txt)
+                g.ResetLevel(1.0);
+                g.Scale = 0.75;
                 r = Govern(g, _ => t60, 60.0);
-                Near(r.Scale, 0.85, "frames on target: back up to the level's own scale");
-                Check(r.Highest <= 0.851 && r.Raises == 5, "0.05 at a time, never above it (" + Num(r.Raises) + " steps)");
+                Near(r.Scale, 1.0, "frames on target: back up to the level's own scale");
+                Check(r.Highest <= 1.001 && r.Raises == 5, "0.05 at a time, never above it (" + Num(r.Raises) + " steps)");
                 // Hysteresis: frames between FAST and SLOW x the target change nothing.
                 g.ResetLevel(1.0);
                 g.Scale = 0.8;
@@ -120,9 +123,75 @@ namespace WolfArena.Game.Tests.World
             Assert.That(again, Is.SameAs(g), "the scene's governor (added on the first call)");
             Assert.That(scene.transform.childCount, Is.EqualTo(1));
             Assert.That(again.Dynamic, Is.False, "measuring only (the lobby)");
-            Assert.That(again.Ceiling, Is.EqualTo(PerfGovernor.FLOOR).Within(1e-9), "a level's scale is FLOOR at the least");
-            Assert.That(again.Scale, Is.EqualTo(PerfGovernor.FLOOR).Within(1e-9), "reset to the level's scale");
+            Assert.That(again.Ceiling, Is.EqualTo(0.4).Within(1e-9), "a level's own scale, however small (LOW on a sharp screen)");
+            Assert.That(again.Scale, Is.EqualTo(0.4).Within(1e-9), "reset to the level's scale");
             Assert.That(PerfGovernor.Attach(scene, 1.5).Ceiling, Is.EqualTo(1.0).Within(1e-9), "... and 1 at the most");
+            Assert.That(PerfGovernor.Attach(scene, 0.01).Ceiling, Is.EqualTo(0.1).Within(1e-9), "... and what URP draws at the least");
+        }
+
+        /// Unity's own (ported_from/world.txt): the governor's steps and its floor are shares of the level's own scale, so every
+        /// level goes down by the same steps on every screen, eight to 0.6 of its own size, or as many as leave it 400 lines
+        /// (every one a whole step: a bit of one would help too little and be taken back). And back up again.
+        [TestCase(1080, new[] { 1.0, 900.0 / 1080.0, 720.0 / 1080.0, 0.5 }, new[] { 648, 540, 432, 405 }, new[] { 8, 8, 8, 5 })]
+        [TestCase(1440, new[] { 0.75, 0.625, 0.5, 0.375 }, new[] { 648, 540, 432, 405 }, new[] { 8, 8, 8, 5 })]
+        [TestCase(720, new[] { 1.0, 1.0, 0.85, 0.7 }, new[] { 432, 432, 428, 403 }, new[] { 8, 8, 6, 4 })]
+        public void ASlowPhoneGoesDownByTheSameStepsWhateverTheScreen(int shortSide, double[] own, int[] lines, int[] steps)
+        {
+            GraphicsLevels.ShortSide = () => shortSide;
+            PerfGovernor g = NewGovernor();
+            g.TargetS = 1.0 / 60.0;
+            for (int i = 0; i < own.Length; i++)
+            {
+                string what = shortSide + " lines, own scale " + own[i].ToString("F3", CultureInfo.InvariantCulture);
+                g.ResetLevel(own[i]);
+                int down = 0;
+                double last = g.Scale;
+                for (int f = 0; f < 60 * 60; f++)
+                {
+                    double s = g.Advance(0.06 * Math.Pow(g.Scale / own[i], 2.0), 99.0);       // a GPU far too slow
+                    Assert.That(s, Is.LessThanOrEqualTo(last + 1e-9), what + ": only down");
+                    if (s < last - 1e-9)
+                    {
+                        Assert.That(last - s, Is.LessThanOrEqualTo(own[i] * PerfGovernor.STEP + 0.0011), what + ": one step at a time");
+                        down++;
+                    }
+                    last = s;
+                }
+                Assert.That(g.Scale * shortSide, Is.EqualTo(lines[i]).Within(1.0), what + ": the lines it ends at");
+                Assert.That(g.Scale, Is.EqualTo(g.Lowest).Within(0.001), what);
+                Assert.That(down, Is.EqualTo(steps[i]), what + ": the steps down");
+                for (int f = 0; f < 60 * 600 && g.Scale < own[i] - 0.001; f++)
+                    g.Advance(1.0 / 60.0, 99.0);
+                Assert.That(g.Scale, Is.EqualTo(own[i]).Within(0.001), what + ": back up to the level's own size");
+            }
+        }
+
+        /// A phone that unfolds, or an app beside this one: the level's own scale is set again for the screen as it is now, and
+        /// the 3D view follows at once; a screen that stays as it is changes nothing and allocates nothing.
+        [Test]
+        public void AScreenThatChangesItsSizeSetsTheLevelsScaleAgain()
+        {
+            var scene = new GameObject("Arena");
+            made.Add(scene);
+            int side = 1080;
+            GraphicsLevels.ShortSide = () => side;
+            PerfGovernor g = PerfGovernor.Attach(scene, s => ArenaLookRules.Scale3D(2, s));
+            Assert.That(g.Ceiling, Is.EqualTo(900.0 / 1080.0).Within(1e-6), "HIGH: 900 lines of 1080");
+            g.Scale = 0.6;
+            GraphicsLevels.Scale3D = 0.6f;
+            Assert.That(g.FollowTheScreen(), Is.False);
+            Assert.That((g.Scale, GraphicsLevels.Scale3D), Is.EqualTo((0.6, 0.6f)), "the same screen: the governor's own step stays");
+            QuietFrame.AllocatesNothing(() => g.FollowTheScreen(), "a frame on the same screen");
+            side = 1800;
+            Assert.That(g.FollowTheScreen(), Is.True, "unfolded");
+            Assert.That(g.Ceiling * side, Is.EqualTo(900.0).Within(0.01), "900 lines there too");
+            Assert.That(g.Scale, Is.EqualTo(g.Ceiling));
+            Assert.That(GraphicsLevels.Scale3D * side, Is.EqualTo(900f).Within(0.01f), "the 3D view at once");
+            side = 0;
+            Assert.That(g.FollowTheScreen(), Is.False, "a screen that is not known: as it was");
+            side = 540;
+            Assert.That(g.FollowTheScreen(), Is.True, "half the screen");
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(1f), "fewer lines than the level draws: all of them");
         }
 
         /// _process: the frame target from the frame cap and the screen; automated runs and a frame of no length change
@@ -488,6 +557,7 @@ namespace WolfArena.Game.Tests.World
         {
             gamePipeline = GraphicsLevels.Pipeline;
             scale3D = GraphicsLevels.Scale3D;
+            GraphicsLevels.ShortSide = () => 720;           // (a screen that HIGH and EXTREME draw at its own size)
             low.renderScale = 0.8f;
             high.renderScale = 1f;
             low.msaaSampleCount = 1;
@@ -525,6 +595,7 @@ namespace WolfArena.Game.Tests.World
             GraphicsLevels.RestoreRenderScales();
             GraphicsLevels.Pipeline = gamePipeline;
             GraphicsLevels.Scale3D = scale3D;
+            GraphicsLevels.ShortSide = GraphicsLevels.TheScreensShortSide;
             while (LobbyLook.IsOn)
                 LobbyLook.Clear();
             while (MapLook.IsOn)
@@ -542,6 +613,62 @@ namespace WolfArena.Game.Tests.World
             GraphicsLevels.Scale3D = 0.65f;
             Assert.That(low.renderScale, Is.EqualTo(0.65f), "the governor's step down reaches the picture");
             Assert.That(high.renderScale, Is.EqualTo(1f), "another level's asset is left alone");
+        }
+
+        /// URP has one render scale for every camera, so the minimap's picture and the results' hero lost as many pixels as the
+        /// 3D view. A camera that says it draws at a size of its own has the full one while it draws, and the 3D view its own
+        /// again right after; a project's asset the game has not written stays as it is.
+        [Test]
+        public void APictureInsideTheInterfaceKeepsItsOwnSize()
+        {
+            var picture = new GameObject("GraphicsLevelsTests picture").AddComponent<Camera>();
+            try
+            {
+                GraphicsLevels.SizeFor(picture, true);
+                Assert.That(low.renderScale, Is.EqualTo(0.8f), "a camera that has not said so");
+                GraphicsLevels.DrawsAtItsOwnSize(picture);
+                GraphicsLevels.SizeFor(picture, true);
+                Assert.That(low.renderScale, Is.EqualTo(0.8f), "an asset the game has not written");
+                GraphicsLevels.Scale3D = 0.5f;
+                GraphicsLevels.SizeFor(camera, true);
+                Assert.That(low.renderScale, Is.EqualTo(0.5f), "the game's own camera");
+                GraphicsLevels.SizeFor(camera, false);
+                ACameraDraws.Say(picture, () => Assert.That(low.renderScale, Is.EqualTo(1f), "the picture: full size"));
+                Assert.That(low.renderScale, Is.EqualTo(0.5f), "the 3D view after it");
+                GraphicsLevels.Scale3D = float.NaN;
+                GraphicsLevels.SizeFor(picture, false);
+                Assert.That(low.renderScale, Is.EqualTo(1f), "never a render target of no size");
+                GraphicsLevels.Scale3D = 0.5f;
+                QuietFrame.AllocatesNothing(() =>
+                {
+                    GraphicsLevels.SizeFor(picture, true);
+                    GraphicsLevels.SizeFor(picture, false);
+                    GraphicsLevels.SizeFor(camera, true);
+                    GraphicsLevels.SizeFor(camera, false);
+                }, "a frame of two cameras");
+                GraphicsLevels.End();
+                GraphicsLevels.SizeFor(picture, true);
+                Assert.That(low.renderScale, Is.EqualTo(0.8f), "play has ended: the project's own stays");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(picture.gameObject);
+            }
+        }
+
+        /// The render pipeline's own words that a camera begins and ends, said by a pipeline that draws nothing.
+        sealed class ACameraDraws : UnityEngine.Rendering.RenderPipeline
+        {
+            protected override void Render(UnityEngine.Rendering.ScriptableRenderContext context, List<Camera> cameras) { }
+
+            public static void Say(Camera camera, Action between)
+            {
+                GlowPass.Enabled = false;                           // (it would add its passes to a renderer that draws nothing)
+                BeginCameraRendering(default, camera);
+                between();
+                EndCameraRendering(default, camera);
+                GlowPass.Enabled = true;
+            }
         }
 
         [Test]
@@ -808,6 +935,33 @@ namespace WolfArena.Game.Tests.World
                 UnityEngine.Object.DestroyImmediate(ctx);
                 if (picture != null)
                     UnityEngine.Object.DestroyImmediate(picture);
+            }
+        }
+
+        /// ... and where a level's own 3D picture is smaller than the screen, the view is in a texture anyway: there are no smooth
+        /// edges to keep on such a phone, so the level has its glow. HIGH in a match and MEDIUM in the lobby on a 1080 screen.
+        [TestCase(2, false, 1080, true)]
+        [TestCase(2, false, 720, false)]
+        [TestCase(3, false, 1080, false)]
+        [TestCase(3, false, 1440, true)]
+        [TestCase(1, true, 1080, true)]
+        [TestCase(1, true, 720, false)]
+        [TestCase(2, true, 1080, false)]
+        public void ALevelSmallerThanTheScreenHasItsGlowOnEveryPhone(int level, bool lobby, int shortSide, bool glows)
+        {
+            GraphicsLevels.ShortSide = () => shortSide;
+            GraphicsLevels.TexturesKeepSamples = () => false;       // (an older phone: smooth edges in the screen's buffer alone)
+            using (APhoneThatGlows(true))
+            {
+                if (lobby)
+                    LobbyLook.Apply(level, Vector3.up, Color.grey);
+                else
+                {
+                    MapLook.Apply();
+                    MapLook.SetLevel(level);
+                }
+                Assert.That(GlowPass.Draws(camera), Is.EqualTo(glows));
+                QuietFrame.AllocatesNothing(() => GlowPass.Draws(camera), "a frame's question");
             }
         }
 

@@ -11,6 +11,8 @@
 // (4 for 2). Unity goes down instead (its player setting "MSAA Fallback" is Downgrade; before that setting, 2022.3.12,
 // Vulkan went up to 4 too): 2 became 1 and the edges were hard steps. So a level never asks a GPU for a count it has not:
 // every place that draws the 3D view, or a texture as it draws (the shader warm-up), takes its samples here.
+// speed (weak phones): a level's 3D picture has a most of lines, whatever the screen (ShortSide, PictureSize), and the
+// pictures inside the interface keep their own size meanwhile (DrawsAtItsOwnSize).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -35,7 +37,8 @@ namespace WolfArena.Game.World
         /// The 3D view's render scale: Godot's root viewport scaling_3d_scale (1.0, project.godot's), the 3D picture
         /// rendered that much smaller and upscaled bilinear while the HUD, 2D, keeps the screen's full resolution. A
         /// scene sets its level's own scale (arena.gd apply_graphics: LOW 0.7, MEDIUM 0.85, HIGH and EXTREME 1.0;
-        /// lobby.gd _apply_quality: LOW 0.85, else 1.0) right after the level's QualitySettings, and hands it to
+        /// lobby.gd _apply_quality: LOW 0.85, else 1.0; Unity's own: less on a screen with more lines than the level draws,
+        /// ArenaLookRules.Scale3D, LobbyLookRules.Scale3D) right after the level's QualitySettings, and hands it to
         /// PerfGovernor.Attach, whose dynamic resolution lowers it on a slow phone (PerfGovernor.Process). Every set
         /// reaches URP (ApplyRenderScale), the same value too: a new quality level draws with its own asset.
         public static float Scale3D
@@ -47,6 +50,13 @@ namespace WolfArena.Game.World
                 ApplyRenderScale();
             }
         }
+
+        /// The screen's short side in pixels, which the lines of a level's 3D picture are counted along (PictureSize). Tests put
+        /// theirs in.
+        public static Func<int> ShortSide = TheScreensShortSide;
+
+        /// The game's own ShortSide.
+        public static int TheScreensShortSide() => Mathf.Min(Screen.width, Screen.height);
 
         /// The URP asset the 3D view draws with now: the quality level's own, else the project's default. None outside
         /// play: the Editor's edit mode keeps the project's assets as they are (its tests set the scale freely). Tests
@@ -67,11 +77,43 @@ namespace WolfArena.Game.World
                 shipped.Add(urp, urp.renderScale);
                 HookEnd();
             }
-            urp.renderScale = float.IsNaN(scale3D) || float.IsInfinity(scale3D) ? 1f : scale3D;
+            urp.renderScale = Wanted;
             ApplySamples(urp);
         }
 
         static UniversalRenderPipelineAsset Drawing() => ended ? null : Pipeline?.Invoke();
+
+        // ---------------------------------------------------------------- pictures of their own size
+
+        // the cameras that draw a picture of a size of its own
+        static readonly List<Camera> pictures = new List<Camera>();
+
+        /// `camera` draws into a texture whose size is the picture's own (the minimap, the results' hero): Scale3D, the 3D view's,
+        /// does not make that one smaller. URP has one render scale for every camera and gives a texture the same share of its
+        /// pixels as the screen (UniversalRenderPipeline.cs InitializeStackedCameraData). Until the camera is gone.
+        public static void DrawsAtItsOwnSize(Camera camera)
+        {
+            pictures.RemoveAll(c => c == null);
+            if (camera != null && !pictures.Contains(camera))
+                pictures.Add(camera);
+        }
+
+        // URP reads the scale after it has said that a camera begins, and again for the next one.
+        static void BeforeACamera(ScriptableRenderContext context, Camera camera) => SizeFor(camera, true);
+
+        static void AfterACamera(ScriptableRenderContext context, Camera camera) => SizeFor(camera, false);
+
+        /// The render scale while `camera` draws (`begins`) and after it: full size for a picture of its own size, else Scale3D.
+        public static void SizeFor(Camera camera, bool begins)
+        {
+            if (pictures.Count == 0 || !pictures.Contains(camera))
+                return;
+            UniversalRenderPipelineAsset urp = Drawing();
+            if (urp != null && shipped.ContainsKey(urp))            // (an asset the game has not written is at its own scale)
+                urp.renderScale = begins ? 1f : Wanted;
+        }
+
+        static float Wanted => float.IsNaN(scale3D) || float.IsInfinity(scale3D) ? 1f : scale3D;
 
         static void HookEnd()
         {
@@ -97,8 +139,13 @@ namespace WolfArena.Game.World
             ended = false;
             screenHas = 0;
             screenPipeline = null;
+            pictures.Clear();
             RenderPipelineManager.beginContextRendering -= BeforeAFrame;
             RenderPipelineManager.beginContextRendering += BeforeAFrame;
+            RenderPipelineManager.beginCameraRendering -= BeforeACamera;
+            RenderPipelineManager.beginCameraRendering += BeforeACamera;
+            RenderPipelineManager.endCameraRendering -= AfterACamera;
+            RenderPipelineManager.endCameraRendering += AfterACamera;
         }
 
         /// Every asset the game wrote gets its own render scale back (play ends; tests). Scale3D stays as it is.
@@ -119,6 +166,9 @@ namespace WolfArena.Game.World
             new Dictionary<UniversalRenderPipelineAsset, int>();
         /// A render scale this close to 1 is full size (URP's kRenderScaleThreshold, UniversalRenderPipeline.cs).
         const float FULL_SIZE = 0.05f;
+
+        /// Whether a view of this render scale has the screen's own size, as URP draws it.
+        public static bool FullSize(float scale) => Mathf.Abs(1f - scale) < FULL_SIZE;
 
         /// The MSAA the 3D view asks for, in samples a pixel (1: none, 2, 4): Godot's root viewport msaa_3d. 0, as the game
         /// starts: each level's own, what its URP asset ships with, which is the arena's (arena.gd apply_graphics: 2 from
@@ -353,7 +403,7 @@ namespace WolfArena.Game.World
         public static bool IntoATexture(Camera camera, UniversalRenderPipelineAsset urp)
         {
             Rect part = camera.rect;
-            return GlowPass.Draws(camera) || Mathf.Abs(1f - urp.renderScale) >= FULL_SIZE || (urp.supportsHDR && camera.allowHDR)
+            return GlowPass.Draws(camera) || !FullSize(urp.renderScale) || (urp.supportsHDR && camera.allowHDR)
                 || part.x != 0f || part.y != 0f || part.width < 1f || part.height < 1f || !ScreenTakesAView();
         }
     }

@@ -58,6 +58,17 @@ namespace WolfArena.Core.Rules
         /// level gets a bit more than in a match").</summary>
         public static float Scale3D(int g) => SCALE_3D[Level(g)];
 
+        // Unity's own (Tools/ported_from/lobby.txt): the most lines the stage is drawn with, a step more than in a match
+        // (ArenaLookRules.Lines) for the reason the share is: one hero, close by, and little else.
+        static readonly int[] LINES = { 720, 900, 1080, 1080 };
+
+        /// <summary>The most lines (pixels along the screen's short side) of the stage's 3D picture.</summary>
+        public static int Lines(int g) => LINES[Level(g)];
+
+        /// <summary>The stage's 3D scale on a screen whose short side is `shortSide` pixels: its share, never more than its
+        /// Lines (ArenaLookRules.Scale3D).</summary>
+        public static float Scale3D(int g, int shortSide) => PictureSize.Scale(Scale3D(g), Lines(g), shortSide);
+
         /// <summary>STAGE_QUALITY[g][1]: MSAA's samples, 1 for none ("MEDIUM (what AUTO picks on most phones) keeps 2x
         /// MSAA: [...] without it the hero's outline shows jagged steps on a phone"; EXTREME 4x).</summary>
         public static int Msaa(int g) => MSAA[Level(g)];
