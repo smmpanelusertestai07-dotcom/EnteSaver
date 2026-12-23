@@ -230,27 +230,69 @@ namespace WolfArena.UI.Hud.Tests
             Assert.AreEqual(100.0, HpLagDrawn(canvas), 1e-3, "never under the HP");
         }
 
-        // The lag bar's end, in HP: its rect (Color(0.95, 0.25, 0.2, 0.85)) after the HP fill's start.
+        // The end of what was just lost, in HP: the last light red block's right end on the health line.
         double HpLagDrawn(RecordingCanvas canvas)
+        {
+            List<Rect> track = HealthLine(canvas, HUD.HP_TRACK), lost = HealthLine(canvas, HUD.HP_LOST);
+            Assert.That(track, Is.Not.Empty, "the health line's dark places");
+            if (lost.Count == 0)
+                return player.HpNow;
+            float left = track[0].x, right = track[track.Count - 1].xMax;
+            return (lost[lost.Count - 1].xMax - left) / (right - left) * 200.0;
+        }
+
+        // The health line's rects of one colour, from the left.
+        List<Rect> HealthLine(RecordingCanvas canvas, Color color)
         {
             canvas.Clear();
             hud.DrawOn(canvas);
-            Rect? track = null, lag = null;
+            var rects = new List<Rect>();
             foreach (CanvasCall c in canvas.Calls)
+                if (c.Op == "draw_rect" && (Color)c["color"] == color && Mathf.Abs(((Rect)c["rect"]).center.y - 720f * 0.948f) < 0.01f)
+                    rects.Add((Rect)c["rect"]);
+            return rects;
+        }
+
+        [Test]
+        public void TheHealthLineIsBlocksOfTwenty()
+        {
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.Process(0.016f);
+            List<Rect> places = HealthLine(canvas, HUD.HP_TRACK);
+            Assert.That(places.Count, Is.EqualTo(10), "200 HP: ten blocks");
+            for (int i = 1; i < 10; i++)
             {
-                if (c.Op != "draw_rect")
-                    continue;
-                var col = (Color)c["color"];
-                var r = (Rect)c["rect"];
-                if (track == null && col == new Color(0f, 0f, 0f, 0.4f) && Mathf.Abs(r.center.y - 720f * 0.948f) < 0.01f)
-                    track = r;
-                else if (col == new Color(0.95f, 0.25f, 0.2f, 0.85f))
-                    lag = r;
+                Assert.That(places[i].x - places[i - 1].xMax, Is.InRange(1.5f, 4f), "a gap between two");
+                Assert.That(places[i].x - places[i - 1].x, Is.EqualTo(places[1].x - places[0].x).Within(0.01f), "all the same");
             }
-            Assert.IsNotNull(track, "the HP bar's track");
-            if (lag == null)
-                return player.HpNow;
-            return (lag.Value.xMax - track.Value.x) / track.Value.width * 200.0;
+            Assert.That(HealthLine(canvas, HudDraw.HP_WHITE).Count, Is.EqualTo(10), "all full");
+            Assert.That(HealthLine(canvas, HUD.HP_LOST), Is.Empty, "nothing was lost");
+
+            // a hit of 57: seven blocks and a part of the eighth are left, what is gone stands in light red for a moment
+            player.HpNow = 143f;
+            hud.Process(0.1f);
+            List<Rect> left = HealthLine(canvas, HudDraw.HP_WHITE), lost = HealthLine(canvas, HUD.HP_LOST);
+            Assert.That(left.Count, Is.EqualTo(8));
+            for (int i = 0; i < 7; i++)
+                Assert.That(left[i].width, Is.EqualTo(places[i].width).Within(0.01f), "block " + (i + 1) + " is full");
+            Assert.That(left[7].width, Is.LessThan(places[7].width * 0.3f), "3 of the eighth's 20");
+            Assert.That(lost.Count, Is.EqualTo(3), "the rest of it and the two after it");
+            Assert.That(lost[0].x, Is.EqualTo(left[7].xMax).Within(0.01f));
+            Assert.That(lost[2].xMax, Is.EqualTo(places[9].xMax).Within(0.01f));
+            hud.Process(5f);
+            Assert.That(HealthLine(canvas, HUD.HP_LOST), Is.Empty, "and is gone");
+
+            // little left: the line itself is light red
+            player.HpNow = 60f;
+            hud.Process(5f);
+            Assert.That(HealthLine(canvas, HUD.HP_LOW).Count, Is.EqualTo(3));
+            Assert.That(HealthLine(canvas, HudDraw.HP_WHITE), Is.Empty);
+
+            // a room with 50 HP: two blocks and a half one over the same width
+            canvas.Clear();
+            HUD.HpBlocks(canvas, new Rect(10f, 0f, 250f, 9f), 2.5, 50.0, 0.0, 50.0, Color.white);
+            Assert.That(canvas.Calls.ConvertAll(c => (Rect)c["rect"]), Is.EqualTo(new[]
+                { new Rect(10f, 0f, 97.5f, 9f), new Rect(110f, 0f, 97.5f, 9f), new Rect(210f, 0f, 50f, 9f) }));
         }
 
         // ------------------------------------------------------------------ texts

@@ -127,3 +127,10 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOBBY'S YARD
   ThePodiumIsADarkPlateWithAThinLineOnItsShadow, TheLampsLightRunsTowardTheCameraOnTheWetGround),
   Tests/App/LobbySceneTests.cs, Tests/Editor/StageLightTests.cs
   (TheLampsColoursAreAMonsoonEvenings, TheSkysFileIsWhatTheSkyGives), Tests/Game/World/LobbyLookTests.cs.
+NEW IN UNITY, no Godot source (the game's own look): THE HEALTH LINE
+  The line at the bottom is made of blocks of 20 HP with a small gap between them (HUD.Info.cs HpBlocks): ten in a
+  match, a half one at the end where a room's HP need it. It is .0125 of the height thick (was .0105). What a hit just
+  took stands in the light red FF7D66 until it falls away as before, and the line itself is that red under 30 % (they
+  were two other reds). HP 200/200 stays at its left end; the helmet and the vest stay as two signs, for they never
+  wear.
+  Tests: Tests/UI.Hud/HudInfoTests.cs (TheHealthLineIsBlocksOfTwenty, TheHpBarsLagHoldsThenFallsToTheHp).
