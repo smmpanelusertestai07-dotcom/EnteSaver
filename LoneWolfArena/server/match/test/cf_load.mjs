@@ -1,8 +1,8 @@
 // What the rooms of the cloud host take (../../DEPLOY_MATCH_CF.txt, HOW MUCH A ROOM TAKES), measured on this machine only:
 // wa-match's src/cf in workerd, the runtime Cloudflare runs it on, and phones that walk, turn and shoot at the game's own
 // rates over real sockets (../load/phones.mjs). All the rooms are objects of ONE workerd, that is of one thread and one
-// memory, as Cloudflare itself may put objects of one class together. Their storage is in this machine's memory where it
-// has a place for that (/dev/shm): a room saves itself every 5 s, and how long this machine's disk takes is not asked here.
+// memory, as Cloudflare itself may put objects of one class together. A room saves itself every 5 s; how long this
+// machine's disk takes for it is not asked here (cf_local.mjs folder).
 //
 //   node match/test/cf_load.mjs [--rooms 1] [--players 2,4,8] [--seconds 60] [--json file]
 //
@@ -18,9 +18,9 @@
 //   on time      the longest time between two snapshots at a phone; the ticks the rooms left out over the whole match
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { cpus, loadavg, tmpdir } from 'node:os';
+import { cpus, loadavg } from 'node:os';
 import { join } from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,7 @@ import { Phone } from '../load/phones.mjs';
 import { MODE, PHASE } from '../src/core/codec.js';
 import { passedRoom } from '../src/host/sign.js';
 import { signTicket } from '../src/host/ticket.js';
-import { freePort, sleep, until } from './cf_local.mjs';
+import { folder, freePort, sleep, until } from './cf_local.mjs';
 
 const MATCH = fileURLToPath(new URL('..', import.meta.url));
 const TICKS_S = 60;
@@ -47,7 +47,7 @@ async function start() {
   const workerd = typeof pkg.default === 'string' ? pkg.default : pkg.default.default;
   const compat = /^compatibility_date\s*=\s*"([^"]+)"/m.exec(readFileSync(join(MATCH, 'wrangler.toml'), 'utf8'))[1];
   const keys = { ticket: randomBytes(32).toString('hex'), server: randomBytes(32).toString('hex') };
-  const dir = mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), 'wa-match-cf-load-'));
+  const dir = folder('wa-match-cf-load-');
   mkdirSync(join(dir, 'do'));
   for (const d of ['src', 'load']) symlinkSync(join(MATCH, d), join(dir, d));
   const reports = [];
