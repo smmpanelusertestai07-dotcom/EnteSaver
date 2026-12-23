@@ -73,7 +73,9 @@ PIECES (server/match/)
                    node_host.mjs (the Node host it measures) and cf_worker.js (its helper Worker in
                    workerd). For a machine with several cores: many.mjs (the command),
                    many_parts.mjs (the match server and the phones as it starts them) and
-                   empty_rooms.mjs (rooms that cost nothing, to measure the parent alone).
+                   empty_rooms.mjs (rooms that cost nothing, to measure the parent alone). And
+                   company for real phones in a test world: fill.mjs (the command) and fill_brain.mjs
+                   (how its players play): SCRIPTED PLAYERS.
 - wrangler.toml    the Cloudflare host's config (no preview addresses; Workers Logs keep what the
                    code writes, without invocation logs: no request's url, headers or address;
                    after a deploy one of the code's log events is checked to carry no request
@@ -1790,3 +1792,16 @@ LOAD TEST (measured 10 Dec 2026 on a shared development machine; never against C
   third as heavy), 15 snapshots a second instead of 20 (a quarter less to send), 8 ticks an INPUT
   (under 1,000 messages a second), or a second object for the far part of the map (relevancy). The
   Node host needs none of them.
+
+SCRIPTED PLAYERS (load/fill.mjs: its head says how to start it, how to stop it and who plays with whom)
+- With them two real phones play a 4 v 4 in a test world (server/world) when nobody else is there. From
+  server/:  node match/load/fill.mjs <file with the world's address> [--aim weak] [--again] [--room <code>]
+  Six players (--players) sign up at that world's accounts server, search as the app does and play on
+  the load test's phones to the end of the match; with --again they search the next one.
+- Each knows what the room tells its phone and nothing more. It walks over a grid of the map's free
+  floor, fights whom it sees after a moment of surprise, keeps inside the zone, heals and stands up a
+  teammate near by when all is quiet; no frags, no walls. Of 100 shots about 35 hit (weak: 24). To the
+  room they are players: none gets a flag of ANTI-CHEAT c, and one that is stopped has left.
+- Only in a test world: the live hosts are refused by name, and so is a server that nobody has called a
+  test world (world.json of the kit beside the address, or an empty file <address file>.test), that
+  answers without its gate, or that has anything about money switched on.
