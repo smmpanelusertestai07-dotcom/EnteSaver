@@ -27,6 +27,7 @@ import { factsOf, withFacts } from './apk.mjs';
 const SERVER = fileURLToPath(new URL('../../', import.meta.url));
 const SERVE = process.argv.includes('--serve');
 const root = mkdtempSync(join(tmpdir(), 'site-local-'));
+process.on('exit', () => rmSync(root, { recursive: true, force: true })); // (also after Ctrl-C, which wrangler answers by ending the process)
 const fails = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what); };
 
@@ -129,9 +130,10 @@ try {
   check((await ask('/tgx-unknown')).status === 404, 'a code that is not in the list: "not found"');
   check((await ask('/get', {}, 'POST')).status === 405, 'only GET and HEAD');
 
-  // ---- the numbers, written at most a few seconds later
+  // ---- the numbers, written a few seconds later: first the downloads, then the visit that came after
   let got = [];
-  for (let i = 0; i < 30 && got.reduce((n, r) => n + r.done, 0) < 2; i++) { await new Promise((r) => setTimeout(r, 300)); got = await rows(); }
+  const written = () => got.reduce((n, r) => n + r.done, 0) >= 2 && got.some((r) => r.source === 'tg');
+  for (let i = 0; i < 60 && !written(); i++) { await new Promise((r) => setTimeout(r, 300)); got = await rows(); }
   const total = (k) => got.filter((r) => r.source === k).reduce((o, r) => ({ visits: o.visits + r.visits, started: o.started + r.started, done: o.done + r.done }), { visits: 0, started: 0, done: 0 });
   check(JSON.stringify(total('ig')) === JSON.stringify({ visits: 0, started: 1, done: 2 }), `counted for "ig": ${JSON.stringify(total('ig'))} (the whole file, and the rest after a break)`);
   check(total('tg').visits === 1, `counted for "tg": ${JSON.stringify(total('tg'))}`);
@@ -140,7 +142,6 @@ try {
   if (SERVE && !fails.length) { console.log(`\nLook at it: ${base}  (Ctrl-C ends it)`); await new Promise((r) => process.once('SIGINT', r)); }
 } catch (e) { check(false, e.stack || String(e)); } finally {
   await mf?.dispose();
-  rmSync(root, { recursive: true, force: true });
 }
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok');
 process.exit(fails.length ? 1 : 0);
