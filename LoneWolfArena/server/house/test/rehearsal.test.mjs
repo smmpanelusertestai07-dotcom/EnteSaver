@@ -35,7 +35,9 @@ case "$1" in stat) echo '600 0' ;; pkill) echo "$*" >>"$T/killed" ;; *) exec "$@
   'start house-order.service') exec bash "$ROOT/opt/house/now/house/machine/order.sh" ;;
   'start house-minute.service') exec bash "$ROOT/opt/house/now/house/machine/minute.sh" facts ;;
   is-enabled*) echo masked ;;
+  set-environment*) echo "$*" >>"$T/environment" ;;
 esac`);
+  stub('ss', 'printf "LISTEN 0 4096 127.0.0.2:443 0.0.0.0:*\\n"'); // (as on a machine of GitHub's)
   stub('dpkg-query', '[ ! -e "$T/docker.there" ] || printf installed');
   // (the operator's tool is the real one for the keys, the text and the orders. The machine cannot be reached from here: what it
   // says of itself is well before it is joined, and afterwards its disk is full)
@@ -60,6 +62,10 @@ esac`);
   assert.equal(r.status, 1);
   for (const o of ['check: done', 'restart: done', 'limits: done', 'run: failed', 'run: done', 'keys-gone: done', 'stop: done', 'load: done', 'join: done']) assert.ok(r.stdout.includes(`\nok          the order ${o}\n`), `${o}\n${all}`);
   assert.equal(m.env('house.env').JOINED, 'yes');
+  // (the port is taken at another inner address: the front gets its place at 127.0.0.1, and the machine is asked there)
+  assert.match(r.stdout, /somebody is at 80 or 443 already: 127\.0\.0\.2:443\n/);
+  assert.equal(readFileSync(join(m.T, 'environment'), 'utf8'), 'set-environment HTTP_PORT=127.0.0.1:80 HTTPS_PORT=127.0.0.1:443\n');
+  assert.match(readFileSync(join(m.root, 'etc/hosts'), 'utf8'), /^127\.0\.0\.1 rehearsal\.example\.in$/m);
   // (what it kills is the match server, and not the line that kills it)
   const kill = /^pkill -9 -f (.+)$/m.exec(readFileSync(join(m.T, 'killed'), 'utf8'));
   assert.match('node --disable-warning=ExperimentalWarning match/src/node/main.js', new RegExp(kill[1]));

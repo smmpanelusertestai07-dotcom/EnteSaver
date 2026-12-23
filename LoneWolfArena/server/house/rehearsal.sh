@@ -79,6 +79,19 @@ sudo systemctl stop docker.socket docker.service containerd.service 2>/dev/null 
 dpkg-query -W -f '${Package}\n' | { grep -E '^(docker|containerd|moby)' || true; } | xargs -r sudo DEBIAN_FRONTEND=noninteractive apt-get -q -y purge >/dev/null
 sudo rm -rf "$R/var/lib/docker" "$R/var/lib/containerd" "$R/etc/docker" "$R"/etc/apt/sources.list.d/docker* "$R"/etc/apt/keyrings/docker* "$R/usr/libexec/docker" "$R/usr/local/lib/docker"
 ok 'no Docker is there' is "$(command -v docker || true)" ''
+# (a machine of GitHub's has a program of its own at 443 of an inner address, and then nobody gets 443 of every address. The
+# front takes that of 127.0.0.1 alone there, and all of this goes by that address: from outside nobody comes to it anyway)
+at=$(hostname -I | cut -d ' ' -f 1)
+there=$(sudo ss -Hltn 'sport = :80 or sport = :443' | awk '{ print $4 }' | sort -u | xargs)
+if [ -n "$there" ]; then
+  echo "            somebody is at 80 or 443 already: $there"
+  if grep -Eq '(^| )(127\.0\.0\.1|0\.0\.0\.0|\*|\[::\]):' <<<"$there"; then
+    echo 'NOT GOOD    the front has no place here'
+    exit 1
+  fi
+  at=127.0.0.1
+  sudo systemctl set-environment HTTP_PORT=$at:80 HTTPS_PORT=$at:443
+fi
 
 part 'the start text, as root'
 node house/house.mjs keys "$D/operator.json" "$D/operator.txt" >/dev/null
@@ -109,7 +122,7 @@ ok 'the firewall inside is whole' is "$(sudo cat "$W/fire")" 'set'
 image=$(sudo docker inspect -f '{{.Config.Image}}' house-match-1)
 ok 'no container reaches the address where the provider tells a machine about itself' sudo docker run --rm "$image" node -e \
   'require("net").connect({ host: "169.254.169.254", port: 80, timeout: 4000 }).on("connect", () => process.exit(1)).on("timeout", () => process.exit(0)).on("error", () => process.exit(0))'
-echo "$(hostname -I | cut -d ' ' -f 1) $HOST" | sudo tee -a "$R/etc/hosts" >/dev/null
+echo "$at $HOST" | sudo tee -a "$R/etc/hosts" >/dev/null
 front=$(sudo docker volume inspect -f '{{.Mountpoint}}' house_front)
 sudo cat "$front/caddy/pki/authorities/local/root.crt" | tee "$D/root.crt" >/dev/null
 export NODE_EXTRA_CA_CERTS=$D/root.crt
