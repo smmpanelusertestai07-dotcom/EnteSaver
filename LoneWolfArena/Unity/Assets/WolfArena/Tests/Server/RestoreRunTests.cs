@@ -421,6 +421,148 @@ namespace WolfArena.Server.Tests
             Assert.That(GV.Str(r.StateFor(w.Phone.MyId)["was"]), Is.EqualTo("net"), "this run keeps the state in memory");
         }
 
+        // ------------------------------------------------------------------ DELETE MY DATA on a phone with a wrong date
+
+        const long HOUR = 3600 * 1000;
+
+        /// <summary>
+        /// A world whose server has a clock of its own, `hours` behind the phone's, and an account with a copy there from an
+        /// earlier run with the right date. `heard`: the server answered this run already (each answer says its time).
+        /// </summary>
+        static World DateOff(double hours, bool heard, out DeviceRestore r)
+        {
+            var w = new World();
+            w.Server.Now = w.Clock.UnixMs;
+            w.Clock.UnixMs += (long)(hours * HOUR);
+            w.Server.Down = !heard;
+            r = w.Run();
+            Assert.That(w.Phone.Start(r, w.Game) && r.Answer == (heard ? "none" : "net"), Is.True, "the run's key settles");
+            w.Server.Down = false;
+            w.Server.Rows[DEV_ID_1000] = new RestoreServer.Row { Pid = w.Phone.MyId, Blob = "AAAA" };
+            w.Server.Last[w.Phone.MyId] = w.Server.Now - HOUR;
+            return w;
+        }
+
+        /// <summary>
+        /// A phone whose date is a day off deletes its copy at once, as one with the right date: its forget carries the
+        /// server's time. Heard of before, the first one is right; else the refusal says it (409 "clock"; "ts", with the
+        /// account's last time, on a phone behind), and the forgets are signed once more while the key is still here.
+        /// </summary>
+        [TestCase(24, true)]
+        [TestCase(24, false)]
+        [TestCase(-24, true)]
+        [TestCase(-24, false)]
+        public void APhoneADayOffDeletesItsCopyAtOnce(int hours, bool heard)
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            World w = DateOff(hours, heard, out DeviceRestore r);
+            var told = new List<bool>();
+            r.Forget(w.Phone, ok => told.Add(ok));
+            Assert.That(told, Is.EqualTo(new[] { true }), "the server deleted the copy, said once");
+            Assert.That(w.Server.Rows.Count == 0 && !w.Files.Files.ContainsKey(OWED), Is.True, "no copy there, no forget kept");
+            Assert.That(w.Server.Paths(DeviceRestore.FORGET_PATH), Is.EqualTo(heard ? 1 : 2), "one call, or one more after the refusal");
+            Assert.That(w.Server.Last[w.Phone.MyId], Is.InRange(w.Server.Now, w.Server.Now + 5 * 60 * 1000), "its time is the server's");
+        }
+
+        /// A call signed for the phone's own date that nobody answered (no internet) was never taken, and the account's last call
+        /// may itself be some hours ahead (made by this phone at another date): neither keeps the forget from being taken.
+        [Test]
+        public void AForgetIsTakenWhateverWasSignedOnTheWrongDateBefore()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            foreach ((bool heard, double lastHours, int calls) in new[] { (true, -1.0, 1), (false, -1.0, 2), (false, 3.0, 3) })
+            {
+                World w = DateOff(24, heard, out DeviceRestore r);
+                w.Server.Last[w.Phone.MyId] = w.Server.Now + (long)(lastHours * HOUR);
+                w.Server.Down = true;
+                w.Api.Request("GET", "/v1/me", null);
+                Assert.That(w.Api.LastTs(), Is.GreaterThanOrEqualTo(w.Clock.UnixMs), "(signed a day ahead, not answered)");
+                w.Server.Down = false;
+                var told = new List<bool>();
+                r.Forget(w.Phone, ok => told.Add(ok));
+                string what = heard + " " + lastHours;
+                Assert.That(told, Is.EqualTo(new[] { true }), what);
+                Assert.That(w.Server.Rows.Count == 0 && !w.Files.Files.ContainsKey(OWED), Is.True, what);
+                Assert.That(w.Server.Paths(DeviceRestore.FORGET_PATH), Is.EqualTo(calls), what);
+            }
+        }
+
+        /// With no internet the forgets wait for the next run, whose first call the first of them is: for the server's time
+        /// too, so it is taken then (with the phone's own, a day ahead, it was refused for half a day more).
+        [TestCase(24)]
+        [TestCase(-24)]
+        public void AForgetKeptOnAPhoneADayOffIsTakenByTheNextRun(int hours)
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            World w = DateOff(hours, true, out DeviceRestore r);
+            string id = w.Phone.MyId;
+            w.Server.Down = true;
+            bool? told = null;
+            r.Forget(w.Phone, ok => told = ok);
+            Assert.That(told == false && ((List<object>)r.ReadOwed(OWED)["copies"]).Count == DeviceRestore.FORGET_COPIES, Is.True, "kept");
+            w.Server.Down = false;
+            int before = w.Server.Paths(DeviceRestore.FORGET_PATH);
+            DeviceRestore next = w.Run();
+            Assert.That(w.Phone.Start(next, w.Game) && next.Answer == "owed", Is.True);
+            Assert.That(w.Server.Paths(DeviceRestore.FORGET_PATH) == before + 1 && w.Server.Rows.Count == 0 && !w.Files.Files.ContainsKey(OWED), Is.True,
+                "the first call of the next run deletes the copy");
+            Assert.That(next.GoneIds(), Is.EqualTo(new[] { id }), "(and that account's copy is never taken in it)");
+        }
+
+        /// A date the server takes (up to half a day ahead) stays the phone's: the account's other calls are signed with it, and
+        /// a forget for the server's earlier time would be older than one of them (a paid room called off goes before it).
+        [TestCase(3)]
+        [TestCase(-3)]
+        public void AForgetOfAPhoneSomeHoursOffIsNewerThanItsOtherCalls(int hours)
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            World w = DateOff(hours, true, out DeviceRestore r);
+            w.Server.Last.Clear();
+            w.Server.Hold = true;
+            w.Api.Request("GET", "/v1/me", null);                   // (a call still out)
+            w.Api.Request("POST", "/v1/t/leave", new GDict(), null, true);
+            bool? told = null;
+            r.Forget(w.Phone, ok => told = ok);
+            while (w.Server.Held.Count > 0)
+                w.Server.Release();
+            Assert.That(told, Is.True);
+            Assert.That(w.Server.Paths(DeviceRestore.FORGET_PATH), Is.EqualTo(1), "never refused as older");
+            Assert.That(w.Server.Last[w.Phone.MyId], Is.EqualTo(w.Clock.UnixMs + DeviceRestore.FORGET_AHEAD_MS).Within(1000), "FORGET_AHEAD_MS after them");
+        }
+
+        /// Refused a second time, the forgets are kept and asked again later (never a loop); a refusal that comes when the key
+        /// is gone, or another account's is there, leaves them as they were signed.
+        [Test]
+        public void ARefusedDateIsAnsweredOnceAndOnlyWithItsOwnKey()
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            World w = DateOff(24, false, out DeviceRestore r);
+            w.Server.ForgetAnswers.Add((409, "clock", false));
+            w.Server.ForgetAnswers.Add((409, "clock", false));
+            w.Server.Now = w.Clock.UnixMs;                              // (a server that refuses whatever the time)
+            bool? told = null;
+            string id = w.Phone.MyId;
+            r.Forget(w.Phone, ok => told = ok);
+            var kept = (List<object>)r.ReadOwed(OWED)["copies"];
+            Assert.That(told == false && w.Server.Paths(DeviceRestore.FORGET_PATH) == 2 && kept.Count == DeviceRestore.FORGET_COPIES
+                && DeviceRestore.Signer(kept[0]) == id, Is.True, "two calls, then kept");
+
+            foreach (string other in new[] { "", TestPhone.RandId() })
+            {
+                w = DateOff(24, false, out r);
+                w.Server.Hold = true;
+                told = null;
+                id = w.Phone.MyId;
+                r.Forget(w.Phone, ok => told = ok);
+                string before = w.Files.Text(OWED);
+                w.Phone.MyId = other;                                   // (DELETE MY DATA waits only so long for the answer)
+                while (w.Server.Held.Count > 0)
+                    w.Server.Release();
+                Assert.That(told == false && w.Server.Paths(DeviceRestore.FORGET_PATH) == 1 && w.Files.Text(OWED) == before, Is.True,
+                    other == "" ? "no key: nothing signed" : "another account's key: nothing signed");
+            }
+        }
+
         [Test]
         public void AnUnreadableForgetsFileIsKeptAsItIs()
         {

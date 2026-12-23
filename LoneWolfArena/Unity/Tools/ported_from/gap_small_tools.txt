@@ -1,0 +1,13 @@
+# The small tools' lane (23 Dec: small faults that the phone runs and the other lanes left): "<path> <pin> <the file's last
+# commit at the pin>", then what of it is ported here and where. The pin is main when the lane began. The rest of each file
+# is its own lane's (server.txt, lobby.txt, ui.txt).
+scripts/device_restore.gd f6ddca5f d933fd0b   forget, _send_forget: the time DELETE MY DATA's forgets are signed for (Scripts/Server/DeviceRestore.Run.cs Forget, ForgetTime, SignAgain).
+
+Where this port differs, and why:
+  A PHONE WITH A WRONG DATE DELETES ITS DATA AT ONCE   Godot signs the forgets with the phone's own clock. A day ahead, the
+    server refuses them (409 "clock") until its own time comes near; a day behind, where the account's last call was made
+    with the right date, for good (409 "ts"): the notice says that the copy was not deleted, and it was not. Here the
+    forgets follow the server's time (every answer says it: ServerApi.ServerOffset) once the phone's date is more than the 12
+    hours off that the server takes (server/src/config.js TS_AHEAD); a date it takes stays the phone's, as the account's other
+    calls carry it. Where nothing was heard yet, the refusal says the time, and the forgets are signed once more for it while
+    the key is still here. Tests: Tests/Server/RestoreRunTests.cs APhoneADayOffDeletesItsCopyAtOnce and the four after it.

@@ -276,6 +276,10 @@ namespace WolfArena.Server.Tests
         public bool Hold;                                    // calls wait in Held until Release
         public readonly List<KeyValuePair<Call, Action<HttpResp>>> Held = new List<KeyValuePair<Call, Action<HttpResp>>>();
         public string FindErr = "";                          // an error every find gets: "rate" (429) or "server" (500)
+        /// The server's own clock (unix ms): it says it in every answer ("now") and takes no signed call for a time more than
+        /// 12 hours past the later of it and the account's last one (src/auth.js checkAhead: 409 "clock", nothing taken).
+        /// 0: a server that looks at no clock and says none.
+        public long Now;
         /// The next forgets' answers, in turn: the code, the error and whether the server takes its time.
         public readonly List<(int Code, string Err, bool Takes)> ForgetAnswers = new List<(int, string, bool)>();
 
@@ -331,6 +335,11 @@ namespace WolfArena.Server.Tests
                     done(Reply(409, new GDict { ["ok"] = false, ["err"] = "ts", ["last"] = top }));
                     return;
                 }
+                if (Now > 0 && r.Ts > Math.Max(Now, top) + 12L * 3600 * 1000)
+                {
+                    done(Reply(409, new GDict { ["ok"] = false, ["err"] = "clock" }));
+                    return;
+                }
                 if (r.Path == DeviceRestore.FORGET_PATH && ForgetAnswers.Count > 0)
                 {
                     (int code, string err, bool takes) = ForgetAnswers[0];
@@ -375,7 +384,11 @@ namespace WolfArena.Server.Tests
             }
         }
 
-        static HttpResp Reply(int code, GDict body) =>
-            new HttpResp { Result = 0, Code = code, Body = new UTF8Encoding(false).GetBytes(GodotJson.Stringify(body)) };
+        HttpResp Reply(int code, GDict body)
+        {
+            if (Now > 0)
+                body["now"] = Now;
+            return new HttpResp { Result = 0, Code = code, Body = new UTF8Encoding(false).GetBytes(GodotJson.Stringify(body)) };
+        }
     }
 }
