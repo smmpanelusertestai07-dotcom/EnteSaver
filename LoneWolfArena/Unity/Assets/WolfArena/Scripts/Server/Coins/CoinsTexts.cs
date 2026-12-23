@@ -270,6 +270,11 @@ namespace WolfArena.Server
         public const string WITHDRAW_HOW = "Only diamonds (prizes of paid matches) can be withdrawn, not coins. The game's operator checks each request and pays it by hand to your UPI ID. TRANSACTIONS shows its state: REQUESTED, then PAID, or REJECTED with the reason (the diamonds come back).";
         public const string WITHDRAW_NEXT = "The game's operator checks it and pays it by hand to this UPI ID. TRANSACTIONS shows when it is PAID.";
 
+        /// withdraw_done's last line: what happens now to the request (`wd`: ServerApi.CleanWithdrawal's); one that was answered before
+        /// this phone read of it has the operator's note there (not in Godot: gap_money.txt ASKED TWICE).
+        public static string WithdrawNext(GDict wd) =>
+            GV.Str(wd.Get("state", "")) == "requested" ? WITHDRAW_NEXT : TxNote(new GDict { ["withdrawal"] = wd });
+
         /// pick_amount: the amount WITHDRAW starts on: the one picked before when the server still offers it and the
         /// diamonds cover it, else the first one they cover, else the smallest (have: the diamonds, -1 not known); 0
         /// when none is offered.

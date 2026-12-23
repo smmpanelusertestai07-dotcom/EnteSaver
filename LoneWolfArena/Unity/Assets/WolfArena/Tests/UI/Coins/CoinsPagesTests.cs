@@ -561,6 +561,27 @@ namespace WolfArena.UI.Tests
             Assert.That(UiLayout.GetMeta(Find<UiButton>("TxFilter_withdrawals"), "on"), Is.EqualTo(true));
         }
 
+        /// <summary>Confirmed again after its answer was lost: the server answers with that request as it is by now, which its operator may
+        /// have answered meanwhile (not in Godot: gap_money.txt ASKED TWICE).</summary>
+        [TestCase("requested", "Waiting to be paid.", "REQUESTED", CoinsTexts.WITHDRAW_NEXT)]
+        [TestCase("paid", "Bank ref 4711", "PAID", "NOTE: Bank ref 4711")]
+        [TestCase("rejected", "Wrong UPI ID", "REJECTED", "NOTE: Wrong UPI ID")]
+        [TestCase("paid", "", "PAID", "")]
+        public void ARequestConfirmedAgainIsSaidAsItIsByNow(string state, string note, string pill, string next)
+        {
+            Wallets(1010, 250);
+            CoinsWithdraw.Open(frame, "name@bank");
+            Find<UiButton>("WithdrawGo").EmitPressed();
+            Find<UiButton>("ConfirmOk").EmitPressed();         // (no answer)
+            Assert.That(Text("WithdrawNote"), Is.EqualTo("SERVER NOT REACHABLE"));
+            Find<UiButton>("WithdrawGo").EmitPressed();
+            http.Answer(200, new GDict { ["ok"] = true, ["wid"] = "W1", ["amount"] = 100L, ["state"] = state, ["note"] = note, ["coins"] = 910L, ["win_coins"] = 150L });
+            Find<UiButton>("ConfirmOk").EmitPressed();
+            Assert.That(Text("WithdrawId"), Is.EqualTo("W1"));
+            Assert.That(UiLayout.GetMeta(Find<VisualElement>("WithdrawState"), "text"), Is.EqualTo(pill));
+            Assert.That(Text("WithdrawNext"), Is.EqualTo(next));
+        }
+
         [Test]
         public void WithdrawClosedSaysWhy()
         {

@@ -252,7 +252,11 @@ namespace WolfArena.UI.Tests
                 Popup("ENTRY FEE", () => CoinsPopups.ConfirmFee(frame, new GDict { ["tid"] = "t1", ["code"] = "424242", ["fee"] = 20L, ["size"] = 2L, ["name"] = "Friday brawl" }, () => { }));
                 Popup("BONUS", () => CoinsPopups.ShowBonus(frame));
                 foreach (string upi in new[] { "name@bank", "a.very.long.name.of.a.player.1234567890@somebank" })
+                {
                     Popup("REQUEST SENT " + upi, () => CoinsWithdraw.Done(frame, "W1234567890", 100000, upi));
+                    GDict answered = new GDict { ["state"] = "rejected", ["note"] = GStr.Left(LONG + " " + LONG, (int)ServerApi.TX_NOTE_MAX) };
+                    Popup("A REQUEST ANSWERED MEANWHILE " + upi, () => CoinsWithdraw.Done(frame, "W1234567890", 100000, upi, answered));
+                }
                 Popup("COINS", () => CoinsPage.Open(frame));
                 Popup("COINS at the diamonds", () => CoinsPage.Open(frame, "win"));
                 Popup("WITHDRAW", () => CoinsWithdraw.Open(frame));

@@ -315,15 +315,17 @@ namespace WolfArena.UI
                     note.style.color = UiColor.Lightened(UiKit.BAD, 0.2f);
                     return;
                 }
-                Done(frame, GV.Str(r.Data.Get("wid", "")), GV.Int(r.Data.Get("amount", amount)), upi);
+                Done(frame, GV.Str(r.Data.Get("wid", "")), GV.Int(r.Data.Get("amount", amount)), upi, r.Data);
             });
         }
 
         /// <summary>withdraw_done: the request went (WithdrawDone): REQUEST SENT, its ID (WithdrawId), the UPI ID
         /// (WithdrawTo), the diamonds and their rupees (WithdrawCoins), its state REQUESTED (WithdrawState), what happens
-        /// now; TRANSACTIONS (WithdrawTx: its WITHDRAWALS) and DONE (WithdrawOk: the COINS page).</summary>
-        public static void Done(IPopupFrame frame, string wid, long amount, string upi)
+        /// now; TRANSACTIONS (WithdrawTx: its WITHDRAWALS) and DONE (WithdrawOk: the COINS page). `answer`: the server's; one
+        /// confirmed again after a lost answer is said as it is by now, PAID or REJECTED too (CoinsTexts.WithdrawNext).</summary>
+        public static void Done(IPopupFrame frame, string wid, long amount, string upi, GDict answer = null)
         {
+            GDict wd = ServerApi.CleanWithdrawal(answer ?? new GDict());
             UiBox body = frame.OpenPage(CoinsTexts.WITHDRAW_TITLE, false);
             frame.OnBack = () => CoinsPage.Open(frame, "win");
             var p = new UiPanel { name = "WithdrawDone" };
@@ -359,10 +361,10 @@ namespace WolfArena.UI
             grid.Add(UiKit.Label("AMOUNT", 17, UiKit.TEXT_DIM, "bold"));
             grid.Add(CoinsDraw.GemLine(CoinsTexts.WithdrawAmountText(amount), 21, UiKit.TEXT, "WithdrawCoins"));
             grid.Add(UiKit.Label("STATE", 17, UiKit.TEXT_DIM, "bold"));
-            VisualElement stp = CoinsDraw.StatusPill(ServerApi.WdStateText("requested"));
+            VisualElement stp = CoinsDraw.StatusPill(ServerApi.WdStateText(GV.Str(wd["state"])));
             stp.name = "WithdrawState";
             grid.Add(stp);
-            Label t = UiKit.Label(CoinsTexts.WITHDRAW_NEXT, 17, UiKit.TEXT, "semi");
+            Label t = UiKit.Label(CoinsTexts.WithdrawNext(wd), 17, UiKit.TEXT, "semi");
             t.name = "WithdrawNext";
             t.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(t, new Vector2(560f, 0f));
