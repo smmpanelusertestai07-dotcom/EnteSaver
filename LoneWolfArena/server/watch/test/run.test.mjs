@@ -77,6 +77,16 @@ describe('a run', () => {
     assert.ok(log.every((l) => l.length < 260));
   }));
 
+  test('runs that all begin at once, one twice or many after a silence, are one', async () => {
+    const w = world();
+    const n = async (...times) => (await Promise.all(times.map((t) => w.run(t, 'relay')))).map((r) => r.looked.length).join('');
+    assert.equal(await n(NOW, NOW), '10');
+    const came = NOW + 40 * MIN + 1234;
+    assert.equal(await n(...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => momentOf(NOW + i * 5 * MIN, came))), '10000000', 'eight that waited for forty minutes');
+    assert.equal(await n(NOW + 45 * MIN), '1', 'and the next one looks again');
+    assert.deepEqual(rowsOf(w.own, 'SELECT looks FROM speeds'), [{ looks: 3 }]);
+  });
+
   test('a table that is not there is nothing to see, but never good where it must be there', async () => {
     const w = world();
     const look = (cx) => cx.money.ask(['SELECT n FROM no_such_table']);

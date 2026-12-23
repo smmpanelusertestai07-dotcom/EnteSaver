@@ -30,7 +30,8 @@ FILES
 HOW IT DECIDES
   A look says ok, bad, off (what it looks at is not set up) or "cannot tell". A check that throws, or takes longer than 100
   seconds, cannot tell, and all the others go on. What does not answer is asked once more half a minute later before the
-  look is bad; an answer that takes more than 3 seconds is "slow".
+  look is bad; an answer that takes more than 3 seconds is "slow". Runs whose moments are less than four minutes apart (one
+  that Cloudflare began twice, many that waited) are one: only the first of them looks and writes.
   A trouble is one that was bad in two looks in a row. It becomes one message: what is wrong, since when, how bad, what
   there is to do. The same trouble again after 6 hours at the earliest (12, 24 or 72 where nothing gets worse in between),
   and one silent line when two looks in a row are good again. What only falls with something else is not told by itself: no
@@ -245,4 +246,4 @@ WHAT IT COSTS (measured on 23 December 2026)
               10,000 accounts, 3,700 players that day and 4,000 matches: 455,000 rows read, 9 percent of the free plan's day.
               The night count is 18,214 of them: every account once, and the matches and rooms of the day. The very first run
               reads the whole book once (147,000 rows, with 120,000 in it), and so does one after a sum that did not fit.
-              Written: 24 a run, about 7,000 a day, all in its own database.
+              Written: 25 a run, about 7,100 a day, all in its own database.

@@ -4,7 +4,7 @@ import { LONGEST, call } from './call.js';
 import { CHECKS } from './checks/all.js';
 import { lookAt, lookout } from './look.js';
 import { countMidnight, countOneDay, doneSoFar } from './night.js';
-import { keepMark, keepRows, keepSpeeds, next } from './state.js';
+import { keepMark, keepRows, keepSpeeds, next, takeTurn } from './state.js';
 import { MINUTE } from '../../src/config.js';
 
 const OFTEN = 5;                                  // minutes: the checks of every run
@@ -13,7 +13,8 @@ const OFTEN = 5;                                  // minutes: the checks of ever
 const RARE_AT_ONCE = 3;
 const BLIND = 60;                                 // minutes: one that could not tell looks again after so long at most,
 const BLIND_MUST = 15;                            // ... and one of the most important sooner
-const LATE = 4 * MINUTE;                          // a run that begins so long after its time goes by the clock
+const LATE = 4 * MINUTE;                          // a run that begins so long after its time goes by the clock; and two
+                                                  // whose moments are less apart are one (state.js takeTurn)
 
 /**
  * The moment of a run: the time it was planned for, so that the looks stay five minutes apart and midnight is midnight; but
@@ -42,16 +43,18 @@ export function due(checks, before, now) {
 }
 
 /**
- * The run of the moment now. Returns what it saw: { rows: Map id -> row, looked: the ids of this run }.
+ * The run of the moment now. Returns what it saw: { rows: Map id -> row, looked: the ids of this run }; both are empty when
+ * another run has this moment.
  * o: what the tests set (look.js lookout; checks: other checks than all).
  */
 export async function run(env, now, o = {}) {
   const { checks = CHECKS, clock = Date.now } = o;
   const from = clock();
   const own = env.WATCH;
-  const [checked, troubles, marks] = (await own.batch([
-    own.prepare('SELECT * FROM checks'), own.prepare('SELECT * FROM troubles WHERE over = 0 OR over > ?1').bind(now - LONGEST), own.prepare('SELECT k, v FROM marks'),
+  const [turn, checked, troubles, marks] = (await own.batch([
+    takeTurn(own, now, LATE), own.prepare('SELECT * FROM checks'), own.prepare('SELECT * FROM troubles WHERE over = 0 OR over > ?1').bind(now - LONGEST), own.prepare('SELECT k, v FROM marks'),
   ])).map((r) => r.results);
+  if (!turn.length) return { rows: new Map(), looked: [] };
   const before = new Map(checked.map((r) => [r.id, r]));
   const kept = new Map(marks.map((m) => [m.k, JSON.parse(m.v)]));
   const cx = lookout(env, now, before, o);

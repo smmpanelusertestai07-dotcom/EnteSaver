@@ -48,6 +48,15 @@ describe('when the owner is told', () => {
     assert.deepEqual(await w.go(NOW + 80 * MIN, 0, 'relay'), ['(silent) WELL AGAIN: The relay answers again.\nIt took 80 minutes.']);
     assert.deepEqual(await w.go(NOW + 85 * MIN, 60, 'relay'), []);
   });
+  test('once also when a run begins twice', async () => {
+    const w = called();
+    w.answers.RELAY = gone;
+    for (const m of [0, 5, 10]) await quiet(() => Promise.all([w.run(NOW + m * MIN, 'relay'), w.run(NOW + m * MIN, 'relay')]));
+    assert.equal(w.told.length, 1);
+    delete w.answers.RELAY;
+    assert.equal((await w.go(NOW + 15 * MIN, 30, 'relay')).length, 1, 'and once that it is over');
+    assert.deepEqual(rowsOf(w.own, 'SELECT id, kind FROM troubles'), [{ id: 'relay', kind: 'down' }]);
+  });
   test('one bad look now and then is never told', async () => {
     const w = called();
     let n = 0;

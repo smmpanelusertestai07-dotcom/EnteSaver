@@ -34,6 +34,13 @@ export const keepSpeeds = (db, rows, now) => db.prepare(`INSERT INTO speeds (day
     ms_sum = ms_sum + excluded.ms_sum, ms_max = MAX(ms_max, excluded.ms_max)`)
   .bind(JSON.stringify(rows.map((r) => ({ id: r.id, bad: r.state === 'bad' ? 1 : 0, ms: r.ms }))), istDay(now));
 
+/**
+ * The statement a run takes its turn with: one row; none when a run less than `apart` ms away has it. Cloudflare can begin
+ * a run twice, and after a silence all that waited at once: only the first of them looks, counts and writes to the owner.
+ */
+export const takeTurn = (db, now, apart) => db.prepare(`INSERT INTO marks (k, v, at) VALUES ('turn', '1', ?1)
+  ON CONFLICT (k) DO UPDATE SET at = excluded.at WHERE ABS(marks.at - excluded.at) >= ?2 RETURNING at`).bind(now, apart);
+
 /** A single fact (the table marks). */
 export const keepMark = (db, k, v, now) => db.prepare('INSERT INTO marks (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at')
   .bind(k, JSON.stringify(v), now);
