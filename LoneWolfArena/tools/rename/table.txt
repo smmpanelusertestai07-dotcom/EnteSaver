@@ -1,0 +1,942 @@
+# THE TABLE: where the old name (or a relative of it) stands, and what happens to it when the game gets its new name.
+# tools/rename/rename.py reads this file and nothing else: a kind of place is decided here, never in the program.
+#
+# THE THREE DECISIONS (do = ...)
+#   CHANGE  a player, a visitor, an admin or the phone's system sees it, or it is the package, the certificate or an address
+#   KEEP    it stays, for the reason in `why`: nobody but a programmer sees it, or the phones' saves, the wire or the servers need it
+#   WORDS   the name of a mode, a map, an outfit, ...: changed only as the words file says (words.sample.txt), old -> new
+# and two helpers: ADDRESS (a server's name on the new domain) and LOOK (what counts as an old word: whatever a LOOK row finds
+# and no other row covers is "not known", and the program stops with its file and line).
+#
+# THE FIELDS
+#   files    path patterns under LoneWolfArena/ (one that starts with "/": from the repository's root); not = the same, left out
+#   in       for C# files: string, comment, code (default: anywhere); path: the file's own name
+#   what     a regular expression; line = the whole line must match this too
+#   becomes  the new text. @NAME@ @Name@ @Joined@ @joined@ @SHORT@ @package@ @domain@ @cert@ @api@ ... are the new values; one that
+#            ends in "~" is written as the old one was there (capitals, a line end inside, escaped dots, "a" or "an"); \1 a group
+#   words    of a LOOK row: small letters; one of them is in everything the row finds (how the program finds its way fast)
+#   stays    of a WORDS row: "yes" = it holds no wolf's word, so without a new one it stays and nothing is open
+#   most     of a WORDS row: how many characters the new one may have (how much room its screens give it)
+#   near     of a WORDS row: the files with the other names of its kind: the new one may be none of them
+#   MAKE     a row that names a program: after a change in `files` it is run in `folder` (a file made from other files)
+#   once     the place is there exactly once (or `done`, how it looks afterwards): if neither is there, the program stops
+#   @_@ @.@  in what: a gap between two words; a dot, plain or escaped or "/"; @start@: no letter before (an escape as \n may be)
+# THE ORDER COUNTS: a row takes what the rows above it left.
+
+# ======================================================================================================================
+# 1. THE ADDRESSES. The scheme in one place: the new domain's name of each server. The old address of each stays switched on
+#    (workers_dev = true) for the old game's phones; the website itself is on the bare domain (its own Worker).
+# ======================================================================================================================
+[address api]
+do = ADDRESS
+old_host = wa-api
+new_host = api.@domain@
+why = the accounts, coins and rooms server: the app's BaseUrl, the server's own SELF_URL (the way back from the payment page)
+
+[address relay]
+do = ADDRESS
+old_host = wa-relay
+new_host = relay.@domain@
+why = friends, chats and voice: the app's RELAY_URL (wss)
+
+[address dl]
+do = ADDRESS
+old_host = wa-dl
+new_host = dl.@domain@
+why = the download page: the update link's host, in the app and in the servers' setting
+
+[address pay]
+do = ADDRESS
+old_host = wa-pay
+new_host = pay.@domain@
+why = the payment company's report comes here: its address is typed into that company's own panel (how_to.txt)
+
+[address match]
+do = ADDRESS
+old_host = wa-match
+new_host = match.@domain@
+why = the match server's address that the accounts' server hands to the phones (MATCH_CF_URL)
+
+[address diag]
+do = ADDRESS
+old_host = wa-diag
+new_host = diag.@domain@
+why = the crash reports: the app's DiagUrl
+
+# ======================================================================================================================
+# 2. PLACES THAT ARE NOT TOUCHED AS A WHOLE
+# ======================================================================================================================
+[old game]
+do = KEEP
+all = yes
+files = scripts/** autoload/** scenes/** tests/** shaders/** assets/** addons/** certs/** android/** fonts/** project.godot export_presets.cfg *.gd *.tscn *.tres *.import *.uid *.cfg default_bus_layout.tres icon.*
+why = the old Godot game stays as it is: the phones that have it keep it, and its values and texts are the reference of the Unity app
+
+[old game's build]
+do = KEEP
+all = yes
+files = tools/build_apk.sh tools/save_secret.sh tools/ci/** tools/agents/** tools/apk_* tools/permissions.txt tools/version_codes.txt tools/match/** tools/anim/** tools/qa/test_release_tools.py tools/qa/relay_e2e.sh tools/qa/soak.sh tools/qa/texture_import.py
+why = they build and test the old game: its package, its key's name, its folder on the build machine
+
+[picture tools]
+do = KEEP
+all = yes
+files = tools/media/** tools/character/** tools/props/** server/dl/tools/make_site.py
+why = the programs that draw the old game's pictures and models; the new pictures are the picture lane's (art_list.txt)
+
+[goldens' makers]
+do = KEEP
+all = yes
+files = Unity/Goldens/**/*.gd
+why = they run inside the old game and write down what it says; after one of them ran, this program is run again over what it wrote
+
+[history of the database]
+do = KEEP
+all = yes
+files = server/migrations/** server/backup/migrations/** server/diag/migrations/**
+why = migrations that ran are never edited
+
+[phones' saves in the goldens]
+do = KEEP
+all = yes
+files = Unity/Goldens/Save/profile/** Unity/Goldens/Save/settings*/** Unity/Goldens/Save/from_unity/** Unity/Goldens/Save/wardrobe/** Unity/Goldens/Save/friends/** Unity/Goldens/Update/phone/**
+why = files of the old game's phones, some signed: they must read as they were written
+
+[signed and hashed samples]
+do = KEEP
+all = yes
+files = Unity/Goldens/Crypto/** Unity/Goldens/Core/** Unity/Goldens/Lan/** Unity/Goldens/Relay/relay_mqtt.txt Unity/Goldens/Relay/voice.txt
+why = samples with their signature, hash or bytes on the wire beside them: the labels and topics in them stay (section 5)
+
+[port notes of the old game's files]
+do = KEEP
+all = yes
+files = Unity/Tools/port_map.tsv
+why = names of the old game's files and functions
+
+# ======================================================================================================================
+# 3. SINGLE PLACES: more than a word changes there
+# ======================================================================================================================
+[certificate]
+do = CHANGE
+files = server/dl/src/page.js
+what = (?P<h>\bSIGNING_CERT_SHA256 = ')[0-9a-f]{64}(?=')
+becomes = \g<h>@cert@
+once = yes
+done = \bSIGNING_CERT_SHA256 = '@cert@'
+why = the download page shows the certificate a visitor can compare; pack.sh takes no APK signed with another
+
+[update hosts: app and its test]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/Server/ServerApi.cs Unity/Assets/WolfArena/Tests/Server/ServerUnitTests.cs
+what = new\[\] \{ "wa-dl\.wolfarena\.workers\.dev" \}
+becomes = new[] { "@dl@", "wa-dl.wolfarena.workers.dev" }
+done = new\[\] \{ "@dl@", "wa-dl\.wolfarena\.workers\.dev" \}
+why = the new address first; the old one stays taken: one setting (update_url) serves the old phones and the new
+
+[update hosts: servers]
+do = CHANGE
+files = server/src/settings.js server/test/settings.test.mjs
+what = \['wa-dl\.wolfarena\.workers\.dev'\]
+becomes = ['@dl@', 'wa-dl.wolfarena.workers.dev']
+done = \['@dl@', 'wa-dl\.wolfarena\.workers\.dev'\]
+why = the same two hosts as the app's
+
+[update hosts: golden]
+do = CHANGE
+files = Unity/Goldens/Server/consts.json
+what = "\[\\"wa-dl\.wolfarena\.workers\.dev\\"\]"
+becomes = "[\\"@dl@\\", \\"wa-dl.wolfarena.workers.dev\\"]"
+done = "\[\\"@dl@\\", \\"wa-dl\.wolfarena\.workers\.dev\\"\]"
+why = the golden holds the old game's constants; this one the new app has with one host more
+
+[update hosts: the old one is tried, server]
+do = CHANGE
+files = server/test/settings.test.mjs
+what = (?P<h>    good\('update_url', `https://\$\{host\}:443/x`, `https://\$\{host\}/x`\);\n)
+becomes = \g<h>    good('update_url', `https://${UPDATE_HOSTS[1]}/abc123/`); // the old address, for the old game's phones\n
+once = yes
+done = the old address, for the old game's phones
+why = the old address stays taken, and a test says so
+
+[update hosts: the old one is tried, app]
+do = CHANGE
+files = Unity/Assets/WolfArena/Tests/Server/ServerUnitTests.cs
+what = (?P<h>dl \+ "/x\?a=1" )\}\)
+becomes = \g<h>, "https://" + ServerApi.UPDATE_HOSTS[1] + "/x" })
+once = yes
+done = ServerApi\.UPDATE_HOSTS\[1\]
+why = the old address stays taken, and a test says so
+
+[live hosts: the list]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/Core/TestWorldUrl.cs
+what = (?P<h>LIVE_HOSTS = new\[\]\s*\{\s*)"wa-api\.wolfarena\.workers\.dev", "wa-relay\.wolfarena\.workers\.dev", "wa-diag\.wolfarena\.workers\.dev", "wa-dl\.wolfarena\.workers\.dev",
+becomes = \g<h>"@api@", "@relay@", "@diag@", "@dl@",\n            "wa-dl.wolfarena.workers.dev",
+once = yes
+done = LIVE_HOSTS = new\[\]\s*\{\s*"@api@", "@relay@", "@diag@", "@dl@",\s*"wa-dl\.wolfarena\.workers\.dev",
+why = the hosts the app talks to, no more and no fewer (a test holds the list to them); the other old ones are refused as names of LIVE_DOMAIN
+
+[live hosts: the game's own domain]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/Core/TestWorldUrl.cs
+what = (?P<h>        public const string LIVE_DOMAIN = "workers\.dev";\n)
+becomes = \g<h>\n        /// <summary>The game's own domain: it and every name under it is a live server's, never a test world's.</summary>\n        public const string GAME_DOMAIN = "@domain@";\n
+once = yes
+done = public const string GAME_DOMAIN = "@domain@";
+why = a test world must never be a live server, and the live servers have a domain of their own now
+
+[live hosts: the rule]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/Core/TestWorldUrl.cs
+what = (?P<h>            return )(?P<r>h == LIVE_DOMAIN \|\| \(h\.EndsWith\("\." \+ LIVE_DOMAIN, StringComparison\.Ordinal\) && !IsWorldFront\(h\)\);)
+becomes = \g<h>h == GAME_DOMAIN || h.EndsWith("." + GAME_DOMAIN, StringComparison.Ordinal)\n                || \g<r>
+once = yes
+done = return h == GAME_DOMAIN \|\| h\.EndsWith\("\." \+ GAME_DOMAIN, StringComparison\.Ordinal\)
+why = the rule that keeps a test world off the live servers knows the new domain
+
+[live hosts: the rule's words]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/Core/TestWorldUrl.cs
+what = (?P<h>/// Whether `host` is a live server's of the game: )LIVE_DOMAIN itself,
+becomes = \g<h>GAME_DOMAIN and any name under it, LIVE_DOMAIN itself,
+once = yes
+done = GAME_DOMAIN and any name under it, LIVE_DOMAIN itself,
+why = the comment says what the rule does
+
+[live hosts: the rule's test]
+do = CHANGE
+files = Unity/Assets/WolfArena/Tests/Core/TestWorldUrlTests.cs
+what = (?P<h>            Assert\.That\(TestWorldUrl\.IsLiveHost\("workers\.dev"\), Is\.True\);\n)
+becomes = \g<h>            Assert.That(TestWorldUrl.IsLiveHost(TestWorldUrl.GAME_DOMAIN), Is.True, "the game's own domain");\n            Assert.That(TestWorldUrl.IsLiveHost("x." + TestWorldUrl.GAME_DOMAIN), Is.True, "and any name under it");\n            Assert.That(TestWorldUrl.IsLiveHost("x" + TestWorldUrl.GAME_DOMAIN), Is.False, "another domain that ends like it");\n            Assert.That(TestWorldUrl.IsLiveHost(TestWorldUrl.GAME_DOMAIN + ".invalid"), Is.False, "or starts like it");\n
+once = yes
+done = IsLiveHost\(TestWorldUrl\.GAME_DOMAIN\)
+why = the new part of the rule has its test
+
+[live hosts: the build script reads the domain]
+do = CHANGE
+files = Unity/Tools/build_apk.sh
+what = (?P<h>^domain = re\.search\(r"\\bconst\\s\+string\\s\+)LIVE_DOMAIN(?P<t>.*\n)
+becomes = \g<h>LIVE_DOMAIN\g<t>own = re.search(r"\\bconst\\s+string\\s+GAME_DOMAIN\g<t>
+once = yes
+done = ^own = re\.search\(r"\\bconst\\s\+string\\s\+GAME_DOMAIN
+why = the build script has the same rule as the app and reads it from the app's file
+
+[live hosts: the build script wants the domain]
+do = CHANGE
+files = Unity/Tools/build_apk.sh
+what = ^if domain is None or not live:\n(?P<h>.*names none: LIVE_DOMAIN, )LIVE_HOSTS
+becomes = if domain is None or own is None or not live:\n\g<h>GAME_DOMAIN, LIVE_HOSTS
+once = yes
+done = ^if domain is None or own is None or not live:
+why = without the list of live servers no test-world build is made
+
+[live hosts: the build script's rule]
+do = CHANGE
+files = Unity/Tools/build_apk.sh
+what = ^if host in live or host == domain\.group\(1\) or
+becomes = if host in live or host == own.group(1) or host.endswith("." + own.group(1)) or host == domain.group(1) or
+once = yes
+done = ^if host in live or host == own\.group\(1\) or
+why = the build script has the same rule as the app
+
+[live hosts: the build script's test]
+do = CHANGE
+files = Unity/Tools/test_build_apk_args.sh
+what = (?P<h>^for live in workers\.dev any\.workers\.dev a\.b\.workers\.dev)(?= )
+becomes = \g<h> @domain@ any.@domain@ a.b.@domain@
+once = yes
+done = ^for live in workers\.dev any\.workers\.dev a\.b\.workers\.dev @domain@
+why = the build script's rule is tried with the new domain too
+
+[live hosts: the build script's test, the first live server]
+do = CHANGE
+files = Unity/Tools/test_build_apk_args.sh
+what = 's/\^ \*"\\\(wa-api\[a-z\.-\]\*\\\)"
+becomes = 's/^ *"\\(api\\.[a-z0-9.-]*\\)"
+once = yes
+done = 's/\^ \*"\\\(api\\\.\[a-z0-9\.-\]\*\\\)"
+why = the test takes the accounts' server out of the app's list: it has a new name there
+
+[live hosts: the build script's test reads the list]
+do = CHANGE
+files = Unity/Tools/test_build_apk_args.sh
+what = 's/\^ \*"\\\(\[a-z\.-\]\*\\\)",
+becomes = 's/^ *"\\([a-z0-9.-]*\\)",
+once = yes
+done = 's/\^ \*"\\\(\[a-z0-9\.-\]\*\\\)",
+why = the new domain may have a digit in it
+
+[live hosts: the build script's test, a name beside the domain]
+do = CHANGE
+files = Unity/Tools/test_build_apk_args.sh
+what = "https://notworkers\.dev/\$GATE"
+becomes = "https://notworkers.dev/$GATE" "https://not@domain@/$GATE"
+once = yes
+done = "https://not@domain@/\$GATE"
+why = and with a name that only ends like it
+
+[live hosts: the build script's test, the moved server]
+do = CHANGE
+files = Unity/Tools/test_build_apk_args.sh
+what = s/"wa-api\\\.\[a-z\.\]\*"/
+becomes = s/"api\\.[a-z0-9.-]*"/
+once = yes
+done = s/"api\\\.\[a-z0-9\.-\]\*"/
+why = the test moves the first live server of the app's list to another name: it has a new name there
+
+[places that name an address: what an address is]
+do = CHANGE
+files = Unity/Assets/WolfArena/Tests/Server/OpenPlacesTests.cs
+what = (?P<h>\(\?:https\?\|wss\?\)://\|)(?P<n>workers\\\\\.dev)\)
+becomes = \g<h>\g<n>|@domain~@)
+once = yes
+done = workers\\\\\.dev\|@domain.@\)
+why = the test that lists every address in the code knows the new domain too
+
+[places that name an address: the update link]
+do = CHANGE
+files = Unity/Assets/WolfArena/Tests/Server/OpenPlacesTests.cs
+what = P\("Server/ServerApi\.cs", Address, 1, "", "UPDATE_HOSTS:
+becomes = P("Server/ServerApi.cs", Address, 2, "", "UPDATE_HOSTS:
+once = yes
+done = P\("Server/ServerApi\.cs", Address, 2, "", "UPDATE_HOSTS:
+why = two hosts stand there now, the new and the old
+
+[places that name an address: the live hosts]
+do = CHANGE
+files = Unity/Assets/WolfArena/Tests/Server/OpenPlacesTests.cs
+what = P\("Core/TestWorldUrl\.cs", Address, 9, "", "the world's own rule: two schemes,
+becomes = P("Core/TestWorldUrl.cs", Address, 11, "", "the world's own rule: two schemes, two domains,
+once = yes
+done = P\("Core/TestWorldUrl\.cs", Address, 11, "", "the world's own rule: two schemes, two domains,
+why = one host more in the list, and the new domain
+
+[places that name an address: a new one is seen]
+do = CHANGE
+files = Unity/Assets/WolfArena/Tests/Server/OpenPlacesTests.cs
+what = (?P<h>        \[TestCase\("const string Host = \\"wa-new\.wolfarena\.workers\.dev\\";", Address\)\]\n)
+becomes = \g<h>        [TestCase("const string Host = \\"new.@domain@\\";", Address)]\n
+once = yes
+done = \[TestCase\("const string Host = \\"new\.@domain@\\";", Address\)\]
+why = the test's sample for the new domain; the one for the old stays
+
+[download: the file's name]
+do = CHANGE
+files = server/dl/src/build.js
+what = (?P<h>\bNAME_RE = /\^)WolfArena(?=\[)
+becomes = \g<h>(?:@Joined@|WolfArena)
+once = yes
+done = \bNAME_RE = /\^\(\?:@Joined@\|WolfArena\)\[
+why = new files have the new name; the file that is on the site now, the old game's, is still served
+
+[download: what follows the name]
+do = CHANGE
+files = server/dl/src/build.js
+what = name\.slice\('WolfArena'\.length\)
+becomes = name.replace(/^(?:@Joined@|WolfArena)/, '')
+once = yes
+done = name\.replace\(/\^\(\?:@Joined@\|WolfArena\)/, ''\)
+why = the rest of a file's name is looked at after either name
+
+[reserved player names]
+do = CHANGE
+files = server/src/names.js server/test/owner_rules.test.mjs
+what = (?P<h>'staff', 'owner', )'wolf arena'\]
+becomes = \g<h>'@name@', 'wolf arena']
+done = 'staff', 'owner', '@name@', 'wolf arena'\]
+why = no player may pass for the game's team under the new name; under the old one neither
+
+[reserved player names: the test's names]
+do = CHANGE
+files = server/test/owner_rules.test.mjs
+what = (?P<h>'O W N E R', )'w0lf_arena', 'WOLFARENA', 'vvolf arena',
+becomes = \g<h>'@Name@', '@JOINED@', '@joined@ team', 'w0lf_arena', 'WOLFARENA', 'vvolf arena',
+once = yes
+done = '@Name@', '@JOINED@', '@joined@ team', 'w0lf_arena', 'WOLFARENA', 'vvolf arena',
+why = both names are tried
+
+[download: the package of the game, in the test]
+do = CHANGE
+files = server/dl/test/pack.test.mjs
+what = (?P<h>      )// \(the game's package, as its Android presets have it\)\n.*'\.\./\.\./\.\./export_presets\.cfg'.*\n.*\[PKG\]\);\n
+becomes = \g<h>// (the game's package, as the app has it)\n\g<h>const info = readFileSync(new URL('../../../Unity/Assets/WolfArena/Scripts/Core/BuildInfo.cs', import.meta.url), 'utf8');\n\g<h>assert.equal(/ReleasePackage = "([^"]*)"/.exec(info)[1], PKG);\n
+once = yes
+done = \(the game's package, as the app has it\)
+why = the file on the page is the new app: its package is the one in the app's code, not the old game's
+
+[download: its files]
+do = MAKE
+files = server/dl/site/** server/dl/tools/site_assets.mjs
+folder = server
+run = node dl/tools/site_assets.mjs
+why = dl/src/assets.js holds the page's files and the start of each one's hash: it is made again when one of them has changed
+
+[download page's test: the mode's name]
+do = CHANGE
+files = server/dl/test/page.test.mjs
+what = (?P<h>    const game = \[)(?P<t>'scripts/lobby\.gd')
+becomes = \g<h>'Unity/Assets/WolfArena/Scripts/Save/GameState.cs', \g<t>
+once = yes
+done = const game = \['Unity/Assets/WolfArena/Scripts/Save/GameState\.cs',
+why = the page says the mode's name as the app does, and only the new app has the new one
+
+[project check: the old game's package]
+do = CHANGE
+files = Unity/Tools/check_project.py
+what = (?P<h>^BUILD_INFO = os\.path\.join\("Assets", "WolfArena", "Scripts", "Core", "BuildInfo\.cs"\)\n)
+becomes = \g<h>GODOT_PACKAGE = "com.lonewolf.arena"   # the old game's: its export presets keep it, and no build of the Unity game has it\n
+once = yes
+done = ^GODOT_PACKAGE = "com\.lonewolf\.arena"
+why = the new app is an app of its own, so its package is no longer compared with the old game's
+
+[project check: the two packages differ]
+do = CHANGE
+files = Unity/Tools/check_project.py
+what = (?P<h>    if out:\n        return out\n)(?=    godot_values = \[\])
+becomes = \g<h>    if unity["ReleasePackage"] == GODOT_PACKAGE:\n        out.append("%s: ReleasePackage is %s, the Godot game's own: the Unity game is an app of its own" % (BUILD_INFO, GODOT_PACKAGE))\n    unity["GodotPackage"] = GODOT_PACKAGE\n
+once = yes
+done = unity\["GodotPackage"\] = GODOT_PACKAGE
+why = the check asks for more than before: the old game's presets keep their package, and the new app must not have it
+
+[project check: what is compared]
+do = CHANGE
+files = Unity/Tools/check_project.py
+what = \("package/unique_name", "ReleasePackage"\)\)
+becomes = ("package/unique_name", "GodotPackage"))
+once = yes
+done = \("package/unique_name", "GodotPackage"\)\)
+why = the same
+
+[project check's test: the old game's presets]
+do = KEEP
+files = Unity/Tools/test_check_project.py
+what = "1\.14\.[0-9]", "com\.lonewolf\.arena(?:\.beta)?"
+why = the old game's export presets in the test keep the old game's package
+
+[project check's test: a preset with another package]
+do = CHANGE
+files = Unity/Tools/test_check_project.py
+what = "ReleasePackage is com\.lonewolf\.arena, but the Godot game's
+becomes = "GodotPackage is com.lonewolf.arena, but the Godot game's
+once = yes
+done = "GodotPackage is com\.lonewolf\.arena, but the Godot game's
+why = the constant has another name now
+
+[project check's test: that preset's package]
+do = KEEP
+files = Unity/Tools/test_check_project.py
+what = "package/unique_name is com\.lonewolf\.arena\.beta"
+why = the old game's
+
+[project check's test: the two packages differ]
+do = CHANGE
+files = Unity/Tools/test_check_project.py
+what = (?P<h>    def test_the_same_version_passes\(self\):\n        self\.assertEqual\(cp\.godot_version_problems\(self\.unity\), \[\]\)\n)
+becomes = \g<h>\n    def test_the_godot_games_package_is_never_the_unity_games(self):\n        self.write(os.path.join(self.unity, cp.BUILD_INFO), self.BUILD_INFO.replace("@package@", cp.GODOT_PACKAGE))\n        found = cp.godot_version_problems(self.unity)\n        self.assertEqual(len(found), 1, found)\n        self.assertIn("ReleasePackage is %s, the Godot game's own" % cp.GODOT_PACKAGE, found[0])\n
+once = yes
+done = def test_the_godot_games_package_is_never_the_unity_games
+why = the new part of the check has its test
+
+[release package: what it is]
+do = CHANGE
+files = Unity/Assets/WolfArena/Scripts/Core/BuildInfo.cs
+what = /// The real game's Android package \(the Godot game's, export_presets\.cfg package/unique_name\)\.
+becomes = /// The real game's Android package: an app of its own, not the Godot game's (com.lonewolf.arena).
+once = yes
+done = an app of its own, not the Godot game's \(com\.lonewolf\.arena\)
+why = the comment says what is true now
+
+[release package: its test]
+do = CHANGE
+files = Unity/Assets/WolfArena/Tests/Core/BuildInfoTests.cs
+what = // export_presets\.cfg package/unique_name: the Godot game's package, the Unity game's after the switch-over\.\n
+becomes = // The Unity game's own package; the Godot game's (export_presets.cfg package/unique_name) is another app's.\n            Assert.That(BuildInfo.IsReleasePackage("com.lonewolf.arena"), Is.False, "the Godot game");\n
+once = yes
+done = Assert\.That\(BuildInfo\.IsReleasePackage\("com\.lonewolf\.arena"\), Is\.False, "the Godot game"\);
+why = the old package is no release of the new app, and a test says so
+
+[the signing key's name]
+do = CHANGE
+files = Unity/Tools/build_apk.sh Unity/Tools/test_build_apk.sh Unity/Tools/test_release_fence.sh
+what = (?P<h>-alias |\{LW_KEY_ALIAS:-|LW_KEY_ALIAS or "|"\$PASS" |/wrong\.pass" |"\$5" )lonewolf\b
+becomes = \g<h>@joined@
+why = the new key is made with this name (how_to.txt), so the build finds it without a setting; the old key keeps its own
+
+[notice of licences: the emblem]
+do = CHANGE
+files = Unity/Assets/WolfArena/Licences.txt
+what = the logo and the wolf emblem
+becomes = the logo and the emblem
+why = the emblem shows something else (art_list.txt)
+
+[reserved player names: the comment]
+do = CHANGE
+files = server/src/names.js
+what = "Wolf\.Arena\.Official"
+becomes = "@Joined@.Official"
+why = the example of a longer name that holds the game's
+
+[website: the name]
+do = CHANGE
+files = server/site/brand.json
+what = (?P<h>"(?:name|short_name)": ")NAME(?=")
+becomes = \g<h>@Name@
+done = "(?:name|short_name)": "@Name@"
+why = the website reads the name, the domain and the app's facts from this one file
+
+[website: the domain]
+do = CHANGE
+files = server/site/brand.json
+what = (?P<h>"domain": "|"support@)DOMAIN(?=")
+becomes = \g<h>@domain@
+done = (?:"domain": "|"support@)@domain@(?=")
+why = the same: its own address, and the address players write to
+
+[website: the package]
+do = CHANGE
+files = server/site/brand.json
+what = (?P<h>"package": ")PACKAGE(?=")
+becomes = \g<h>@package@
+done = "package": "@package@"
+why = the same: what a careful visitor compares
+
+[website: the certificate]
+do = CHANGE
+files = server/site/brand.json
+what = (?P<h>"certificate_sha256": ")CERTIFICATE(?=")
+becomes = \g<h>@cert@
+done = "certificate_sha256": "@cert@"
+why = the same
+
+[port notes: the new name]
+do = CHANGE
+files = Unity/Tools/ported_from/unity_only.txt
+what = \Z
+becomes = \n# THE NEW NAME (LoneWolfArena/tools/rename: its table.txt says what changed at each kind of place, and what stayed)\n  The app is @NAME@, an app of its own: the package @package@ (the Godot game keeps com.lonewolf.arena) and the servers'\n  names on @domain@ (the old addresses stay on for the Godot game's phones). The names of modes, maps, outfits, avatars,\n  banners, sides and phrases are the new ones where the words file gave one; the ids behind them, in the profile and on\n  the wire, are the Godot game's. The goldens that hold these texts were changed with them; no value of a rule changed.\n
+once = yes
+done = # THE NEW NAME \(LoneWolfArena/tools/rename(?:.*\n)*?.*no value of a rule changed\.
+why = a value of the Unity app that differs from the Godot game has its line there
+
+# ======================================================================================================================
+# 4. ADDRESSES AND PACKAGES
+# ======================================================================================================================
+[addresses that stay]
+do = KEEP
+files = **
+what = (?<![A-Za-z0-9.-])(?:wa-(?:admin|qa|backup|new)|wolf-world-[a-z]+|x\.wolf-world-front|my-wolf-world-front|x\.test)@.@wolfarena@.@workers@.@dev
+why = the admin panel's and our own tools' servers are no player's; the test world's front and names a test refuses are the platform's
+
+[the platform's name of our account]
+do = KEEP
+files = Unity/** server/**
+what = (?i:(?<![a-z0-9-])(?<!wa-api\.)(?<!wa-relay\.)(?<!wa-diag\.)(?<!wa-dl\.)(?<!wa-pay\.)(?<!wa-match\.)wolfarena\.workers\.dev|(?<=")\.wolfarena\.workers\.dev(?="))
+why = the platform gives every server of ours an address under it: the old addresses stay on, and no test world may be one of them
+
+[addresses]
+do = CHANGE
+files = Unity/** server/** design/** tools/qa/**
+what = (?i:wa-(?P<w>api|relay|dl|pay|match|diag)@.@wolfarena@.@workers@.@dev)
+becomes = @host~@
+why = the app and the servers talk to the new domain (section 1); the old address of each server stays on for the old game's phones
+
+[package: the old game's]
+do = KEEP
+files = Unity/**
+what = com@.@lonewolf@.@arena(?!@.@(?:unity|world|build))
+line = (?i)godot|export_presets
+why = the line speaks of the old game, which keeps its package
+
+[package]
+do = CHANGE
+files = Unity/** server/** design/** tools/qa/**
+what = (?:(?<![A-Za-z0-9_])|(?<=(?<![A-Za-z0-9_])L)|(?<=\\[nrt]))(?i:com@.@lonewolf@.@arena(?![a-z0-9_]))
+becomes = @package~@
+why = the app is a new app to the phone and to the store: the package, the test apps' (.unity, .world), the build stamp's class (.build)
+
+[package in the notice of licences]
+do = CHANGE
+files = Unity/Assets/WolfArena/Licences.txt Unity/Tools/test_build_apk.sh
+what = \bcom\.lonewolf\.\*
+becomes = @package@.*
+why = every package inside the APK is named there (the build script reads it), our own build stamp's too
+
+[package of the phone lab]
+do = KEEP
+files = Unity/Tools/devicelab/** /.github/workflows/lonewolf-arena.yml
+what = org\.lonewolf\.\w+
+why = a helper app for our own test phones
+
+# ======================================================================================================================
+# 5. WHAT PHONES AND SERVERS AGREED ON, AND NAMES INSIDE THE SERVERS
+# ======================================================================================================================
+[labels on the wire]
+do = KEEP
+files = Unity/** server/** design/**
+what = lonewolfarena(?:/v1|-(?:gcode|room|lan)\b)|lonewolf-direct-(?:mac|aes)|wolf-arena/(?:device-id|restore|rec|ip-day)/v[0-9]|wolfarena goldens 1
+why = they are signed, hashed or a topic of the relay: both ends must have the same, the phones out there too; no player sees them
+
+[the servers' own names]
+do = KEEP
+files = server/** design/** Unity/**
+what = (?<![A-Za-z0-9/-])wolf-(?:arena(?:-backup|-pay|-test)?|world(?:-[a-z0-9_]+)?)(?![A-Za-z0-9/])
+why = the database, the test world's servers: names in our own account that no player sees; a new one would be an empty one
+
+# ======================================================================================================================
+# 6. THE NAME
+# ======================================================================================================================
+[the old game's folder on a phone]
+do = KEEP
+files = Unity/**
+what = app_userdata/Wolf Arena
+why = where the old game keeps its files
+
+[a text whose width is measured with the old game's fonts]
+do = KEEP
+files = Unity/Goldens/Hud/** Unity/Assets/WolfArena/Tests/UI.Hud/**
+what = WOLF ARENA
+why = a sample of letters with its measured widths, not the name of anything
+
+[the test world app's name]
+do = CHANGE
+files = Unity/**
+what = WOLF(?= WORLD TEST)
+becomes = @SHORT@
+why = the label of the marked test app on our test phones: short, so that it is read whole under its icon
+
+[name]
+do = CHANGE
+files = Unity/** server/** design/** tools/qa/** /.github/workflows/lonewolf-arena.yml
+what = @start@(?i:(?:lone@_@)?wolf@_@arena(?![a-z]))
+becomes = @name~@
+why = what players, visitors and admins read: the app's name under its icon and in its texts, the download page, the panel, the terms, the papers
+
+[name in one word: the APK]
+do = CHANGE
+files = server/dl/** server/qa/** server/README.txt server/admin/** design/SERVER.txt
+what = @start@WolfArena(?![A-Za-z]*/|\.[A-Z])
+becomes = @joined~@
+why = the APK's file name, in a visitor's downloads and on the page
+
+[name in one word: a near miss of it]
+do = CHANGE
+files = server/dl/test/**
+what = (?<=['"])wolfarena(?=-[0-9])
+becomes = @joined@
+why = a test's name that the site does not serve: the right one in lower case
+
+[name in one word: files a player gets]
+do = CHANGE
+files = server/** design/** tools/qa/cloudphone/** Unity/Assets/WolfArena/Scripts/Server/Coins/** Unity/Assets/WolfArena/Scripts/UI/Screens/Coins/** Unity/Goldens/Coins/** Unity/Assets/WolfArena/Tests/UI/Coins/** Unity/Assets/WolfArena/Tests/Server/Coins/**
+what = (?<![A-Za-z/])WolfArena(?=Cash|Coins|[-_][^/]|\*|\\?\.apk|(?:'|")[;,)])
+becomes = @joined~@
+why = the APK's file name in a visitor's downloads, and the folder and the name of a saved QR picture in the phone's gallery
+
+# ======================================================================================================================
+# 7. WORDS: names of things in the game that say or hint at a wolf. The words file gives the new one (words.sample.txt).
+#    The ids behind them ("lonewolf", "wolf", "howler", "night_alpha", ...) stay: they are in the profiles and on the wire.
+# ======================================================================================================================
+[word: the mode]
+do = WORDS
+scope = mode
+old = LONE WOLF
+files = Unity/** server/dl/** server/README.txt design/**
+why = the online mode, on its card, in the lobby, the rooms, the career, the texts of help and on the download page
+
+[word: the map]
+do = WORDS
+scope = map
+old = CARGO CAGE
+files = Unity/** server/dl/** server/README.txt design/**
+why = the arena's name in the lobby, the rooms, the loading screen and the results: it is the second word of the old mode's look
+
+[word: the banner]
+do = WORDS
+scope = banner
+old = NIGHT ALPHA
+files = Unity/Assets/WolfArena/Scripts/UI/Screens/Social/SocialTexts.cs Unity/Assets/WolfArena/Tests/UI/** Unity/Goldens/Social/** Unity/Goldens/UI/**
+line = night_alpha
+what = (?<=")NIGHT ALPHA(?=")
+why = a name card's name (its id stands on the same line)
+
+[word: the banner BLOOD MOON]
+do = WORDS
+scope = banner
+old = BLOOD MOON
+stays = yes
+files = Unity/**
+why = a name card's name: no wolf's word by itself, its picture shows one
+
+[word: the outfit]
+do = WORDS
+scope = outfit
+old = NIGHT ALPHA
+files = Unity/**
+why = the outfit with the wolf: its card in the wardrobe, its fighter in the lobby, the notice of licences
+
+[word: the outfit's line]
+do = WORDS
+scope = outfit line
+old = Black and neon blue. A spirit wolf at your back.
+exact = yes
+files = Unity/**
+why = what the wardrobe says of that outfit; it tells what the picture lane drew on it and behind it
+
+[word: the avatar HOWLER]
+do = WORDS
+scope = avatar
+old = HOWLER
+files = Unity/Assets/WolfArena/Scripts/Core.Rules/SaveTables/SaveTables.cs Unity/Goldens/Save/save_tables.json Unity/Assets/WolfArena/Tests/UI/**
+what = (?<=")HOWLER(?=")
+why = a profile picture's name
+
+[word: the avatar NEON FANG]
+do = WORDS
+scope = avatar
+old = NEON FANG
+what = (?<=")NEON FANG(?=")
+files = Unity/**
+why = a profile picture's name
+
+[word: the avatar FERAL]
+do = WORDS
+scope = avatar
+old = FERAL
+stays = yes
+files = Unity/Assets/WolfArena/Scripts/Core.Rules/SaveTables/SaveTables.cs Unity/Goldens/Save/save_tables.json Unity/Assets/WolfArena/Tests/UI/**
+what = (?<=")FERAL(?=")
+why = a profile picture's name: no wolf's word by itself, its picture shows one
+
+[word: the avatar CLAW MARK]
+do = WORDS
+scope = avatar
+old = CLAW MARK
+what = (?<=")CLAW MARK(?=")
+stays = yes
+files = Unity/**
+why = a profile picture's name: no wolf's word by itself
+
+[word: the side IRON WOLVES]
+do = WORDS
+scope = side
+old = IRON WOLVES
+files = Unity/**
+why = the name a side gets for one match, on the match card and the results
+
+[word: the side RED FANGS]
+do = WORDS
+scope = side
+old = RED FANGS
+files = Unity/**
+why = the same
+
+[word: the side GHOST PACK]
+do = WORDS
+scope = side
+old = GHOST PACK
+files = Unity/**
+why = the same
+
+[word: the side STEEL JACKALS]
+do = WORDS
+scope = side
+old = STEEL JACKALS
+stays = yes
+files = Unity/**
+why = the same: a wolf's cousin, no wolf's word
+
+[word: the side GRIM COYOTES]
+do = WORDS
+scope = side
+old = GRIM COYOTES
+stays = yes
+files = Unity/**
+why = the same: a wolf's cousin, no wolf's word
+
+[word: the side FROST HOUNDS]
+do = WORDS
+scope = side
+old = FROST HOUNDS
+stays = yes
+files = Unity/**
+why = the same
+
+[word: the phrase CLEAN WORK, WOLF]
+do = WORDS
+scope = phrase
+old = CLEAN WORK, WOLF
+files = Unity/**
+why = what the results say after a won match
+
+[word: the phrase THE PACK FOLLOWS YOU]
+do = WORDS
+scope = phrase
+old = THE PACK FOLLOWS YOU
+files = Unity/**
+why = the same
+
+[word: the phrase EVERY WOLF FALLS ONCE]
+do = WORDS
+scope = phrase
+old = EVERY WOLF FALLS ONCE
+files = Unity/**
+why = what the results say after a lost match
+
+[word: the phrase SHAKE IT OFF AND HUNT AGAIN]
+do = WORDS
+scope = phrase
+old = SHAKE IT OFF AND HUNT AGAIN
+stays = yes
+files = Unity/**
+why = the same: no wolf's word
+
+[word: a new player's name, the wolf's cousin]
+do = WORDS
+scope = name part
+old = JACKAL
+stays = yes
+files = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
+what = (?<=")JACKAL(?=")
+why = another second word of a new player's name: no wolf's word
+
+[word: a new player's name]
+do = WORDS
+scope = name part
+old = WOLF
+files = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
+what = (?<=")WOLF(?=")
+why = the second word of the name a new player is given (SWIFT WOLF); names players have already stay theirs
+
+# ======================================================================================================================
+# 8. WHAT STAYS: names only a programmer sees
+# ======================================================================================================================
+[log lines]
+do = KEEP
+files = Unity/** server/** design/** tools/qa/** /.github/workflows/lonewolf-arena.yml
+what = \[LoneWolf\]|(?<![A-Za-z])WolfArena(?=: )|(?<![A-Za-z])WOLFARENA(?=[ :])
+why = the first word of the game's lines in the phone's log: the build script, the phone lab and the crash reports find the lines by it
+
+[ids and names of files in the app]
+do = KEEP
+files = Unity/** server/**
+what = (?<=['"])(?:lonewolf|wolf|howler)(?=\\?['"])|mode_lonewolf|(?:aura|bundle)_wolf|character_wolf\w*|AuraWolf|LINEUP_WOLF|(?:Outfit|M)_wolf_\w+|(?:avatars/|Avatar_|(?<=")avatar )howler
+why = ids in the profiles and on the wire, and the names of the picture files: no player sees them, and old profiles and phones know the ids
+
+[coins are sold in packs]
+do = KEEP
+files = Unity/Assets/WolfArena/Scripts/Server/ServerApi.cs server/admin/ui/panel.js
+what = THIS PACK IS NOT SOLD|ADD A PACK
+why = no wolf's pack
+
+[the match server's own data]
+do = KEEP
+files = server/match/**
+what = CARGO CAGE
+why = made from the old game's map by its program, and its tests' titles: the server sends the map's number, and the app has the name
+
+[objects, classes and folders with the project's name]
+do = KEEP
+files = Unity/Assets/WolfArena/Scripts/** Unity/Assets/WolfArena/Tests/** Unity/Dotnet/** Unity/Tools/**
+what = (?<=")WolfArena(?= (?:UI|theme|service)\b|\.?")|WolfArena(?:PlayerScripts|Quiet[A-Za-z]*)
+why = names of objects in a scene and of a build's own classes: no player sees them
+
+[names in the code]
+do = KEEP
+files = Unity/**/*.cs
+in = code
+what = (?i)w[o0]lf|wolves
+why = namespaces, classes, functions and constants of the C# code: no player sees them, and every file and scene hangs on them
+
+[names of files]
+do = KEEP
+files = **
+in = path
+what = LoneWolfArena/|(?<=/)WolfArena(?:/|\.[\w.]+|_\w+\.asset)|mode_lonewolf\.jpg|(?:aura|bundle)_wolf\.png|character_wolf_\w+\.|make_wolf_bundle\.py
+why = folders, assemblies and files keep their names: no player sees them (the pictures among them are in art_list.txt)
+
+[folders, assemblies and files]
+do = KEEP
+files = ** /.github/workflows/lonewolf-arena.yml
+what = LoneWolfArena|(?<![A-Za-z])WolfArena(?=/|\.(?:[A-Z*{]|asmdef))|(?<=/)WolfArena(?![A-Za-z])|lonewolf-arena(?:\.yml|\\\.yml|-)
+why = the repository's folders, the assemblies, the workflow's file name: no player sees them; a new name would move every file
+
+[render settings and shaders]
+do = KEEP
+files = Unity/Assets/WolfArena/Settings/** Unity/Assets/WolfArena/Shaders/**
+what = WolfArena_\w+|WOLFARENA_\w+|\bwolf\b
+why = an asset's name is its file's; a shader's guards and the notes in it
+
+[notes on the outfit's model]
+do = KEEP
+files = Unity/Assets/WolfArena/Resources/Art/character/manifest.json Unity/Assets/WolfArena/Licences.txt
+what = \bwolf\b|make_wolf_bundle\.py
+why = the outfit's id and how its model was made: the program's own notes, on no screen
+
+[tools: folders, assemblies, marks]
+do = KEEP
+files = Unity/Tools/**
+what = (?i)w[o0]lf|wolves
+why = scripts and notes for programmers: assemblies, folders of the build machine, marks of their own tests; the name, the package and the addresses in them are changed by the rows above
+
+[ids in the papers]
+do = KEEP
+files = design/**
+what = (?<![A-Za-z])(?:Mode_)?lonewolf(?![A-Za-z])
+why = the mode's id, as the code has it
+
+[our own computers' folder]
+do = KEEP
+files = server/world/** tools/qa/cloudphone/** server/README.txt
+what = \.lonewolf\b|(?<=:-)wolf-world(?=\})
+why = a folder on our own machines, and the test world's names in our own account
+
+[notes in the code]
+do = KEEP
+files = Unity/**/*.cs
+in = comment
+what = (?i)w[o0]lf|wolves
+why = comments on what a picture shows or on the old game; the name itself is changed in comments too (section 6)
+
+[tests: a player's name that is allowed]
+do = KEEP
+files = server/test/**
+what = (?<=')Lone Wolf(?=')
+why = a player may be called so: only the game's own names are refused
+
+[tests: players, ids, folders]
+do = KEEP
+files = Unity/Assets/WolfArena/Tests/** Unity/Dotnet/** Unity/Goldens/** server/**/test/** server/**/*.test.mjs
+what = (?i)w[o0]lf|wolves|NIGHT HOWLER
+why = invented players, ids and folders of the tests; the texts that a test expects of the app are changed by the rows above, as in the app
+
+# ======================================================================================================================
+# 9. WHAT COUNTS AS AN OLD WORD
+# ======================================================================================================================
+[look: names of pictures and files]
+do = LOOK
+files = **
+in = path
+what = (?i)w[o0]lf|wolves
+why = a new file with an old word in its name: a picture of a wolf belongs in art_list.txt, another file wants another name
+
+[look: wolf]
+do = LOOK
+files = ** /.github/workflows/lonewolf-arena.yml
+words = wolf w0lf wolves
+what = (?i)w[o0]lf|wolves
+why = the old name's own word, in any spelling and inside any longer word
+
+[look: the old names of things]
+do = LOOK
+files = **
+words = wolf cargo alpha fang howler wolves pack
+what = (?i)@start@(?:LONE@_@WOLF|CARGO@_@CAGE|NIGHT@_@ALPHA|NEON@_@FANG|HOWLER|IRON@_@WOLVES|RED@_@FANGS|GHOST@_@PACK|PACK@_@FOLLOWS)(?![a-z])
+why = the old names of section 7, wherever they stand
+
+[look: words that hint at a wolf]
+do = LOOK
+words = lone alpha howl fang pack
+files = Unity/Assets/WolfArena/Scripts/** Unity/Assets/WolfArena/Resources/** server/src/** server/dl/src/** server/pay/src/** server/admin/ui/** server/admin/src/**
+in = string text
+what = \b(?:LONE|ALPHA|HOWL[A-Z]*|FANGS?|PACK)\b
+why = the new name must not hint at a wolf: a new text in capitals with one of these words wants a row

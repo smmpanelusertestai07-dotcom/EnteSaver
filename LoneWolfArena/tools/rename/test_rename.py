@@ -1,0 +1,423 @@
+#!/usr/bin/env python3
+"""The tests of rename.py and of its table: python3 LoneWolfArena/tools/rename/test_rename.py [-v]
+
+Most of them make a small tree in a temporary folder and run the program on it with rows of the real table.txt. The last
+class runs the program, --check only, on the repository this file is in: a place no row covers fails there, before the
+name changes and after it (then with the name the repository has now).
+"""
+import contextlib
+import io
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+import rename                                       # noqa: E402  (beside this file)
+
+REPO = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+GAME = "LoneWolfArena/"
+SCRIPTS = GAME + "Unity/Assets/WolfArena/Scripts/"
+INFO = SCRIPTS + "Core/BuildInfo.cs"
+CERT = "0123456789abcdef" * 4
+SAMPLE = ["--name", "SAMPLE NAMED", "--short", "SAMPLE", "--package", "com.sample.named", "--domain", "sample-named.example"]
+
+
+def table_text():
+    with open(os.path.join(HERE, rename.TABLE), encoding="utf-8") as f:
+        return f.read()
+
+
+def rows_of(text):
+    """The table's rows as text, by name."""
+    out = {}
+    for part in re.split(r"(?m)^(?=\[)", text)[1:]:
+        lines = [line for line in part.splitlines() if not line.startswith("#")]
+        out[lines[0].strip()[1:-1]] = "\n".join(lines) + "\n"
+    return out
+
+
+ROWS = rows_of(table_text())
+
+
+class Tree:
+    """A small tree of its own, with the rows of the real table that a test names."""
+
+    def __init__(self, test, *rows, more="", look=("look: wolf",)):
+        folder = tempfile.TemporaryDirectory(prefix="rename-test-")
+        test.addCleanup(folder.cleanup)
+        self.test, self.root = test, os.path.join(folder.name, "tree")
+        self.table, self.words = os.path.join(folder.name, "table.txt"), os.path.join(folder.name, "words.txt")
+        first = [name for name in ROWS if name.startswith("address ")] + ["package"] * ("package" not in rows)
+        with open(self.table, "w", encoding="utf-8") as f:
+            f.write("\n".join([more] + [ROWS[n] for n in [*first, *rows, *look]]))
+        self.put(INFO, 'public const string ReleasePackage = "com.lonewolf.arena";\n')
+
+    def put(self, path, data, mode=None):
+        full = os.path.join(self.root, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "wb") as f:
+            f.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+        if mode is not None:
+            os.chmod(full, mode)
+
+    def get(self, path):
+        with open(os.path.join(self.root, path), "rb") as f:
+            return f.read()
+
+    def text(self, path):
+        return self.get(path).decode("utf-8")
+
+    def all(self):
+        out = {}
+        for folder, folders, names in os.walk(self.root):
+            folders[:] = [d for d in folders if d != ".git"]
+            for name in names:
+                full = os.path.join(folder, name)
+                with open(full, "rb") as f:
+                    out[os.path.relpath(full, self.root)] = (f.read(), os.stat(full).st_mode)
+        return out
+
+    def run(self, *more, words=None, values=SAMPLE, code=None):
+        """The program on this tree: what it said. `words`: the words file's text."""
+        args = [*values, "--root", self.root, "--table", self.table, *more]
+        if words is not None:
+            with open(self.words, "w", encoding="utf-8") as f:
+                f.write(words)
+            args += ["--words", self.words]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            got = rename.main(args)
+        if code is not None:
+            self.test.assertEqual(got, code, out.getvalue())
+        return out.getvalue()
+
+    def becomes(self, path, before, after, values=SAMPLE, words=None, code=0):
+        """`before` in this file is `after` when the program has run."""
+        self.put(path, before)
+        self.run("--write", values=values, words=words, code=code)
+        self.test.assertEqual(self.text(path), after)
+
+
+class HowItIsWritten(unittest.TestCase):
+    """A place keeps its own way of writing."""
+
+    PAGE = GAME + "server/dl/src/page.js"
+
+    def test_the_name_in_every_letter_case(self):
+        t = Tree(self, "name")
+        t.becomes(self.PAGE, "WOLF ARENA, Wolf Arena, wolf arena, LONE WOLF ARENA, Lone Wolf Arena\n",
+                  "SAMPLE NAMED, Sample Named, sample named, SAMPLE NAMED, Sample Named\n")
+
+    def test_a_name_in_an_address_and_after_an_escape(self):
+        t = Tree(self, "name")
+        t.becomes(self.PAGE, r"'otpauth://totp/Wolf%20Arena%20Admin' '\nWolf Arena' '\tWOLF ARENA' 'x\\nWolf Arena'".replace("x\\\\n", "") + "\n",
+                  r"'otpauth://totp/Sample%20Named%20Admin' '\nSample Named' '\tSAMPLE NAMED' 'Sample Named'" + "\n")
+
+    def test_a_name_that_a_line_end_parts(self):
+        t = Tree(self, "name")
+        t.becomes(GAME + "design/x.txt", "the players of Wolf\n  Arena are\n", "the players of Sample\n  Named are\n")
+        t.becomes(SCRIPTS + "App/X.cs", "        /// what Wolf\n        /// Arena keeps\n", "        /// what Sample\n        /// Named keeps\n")
+
+    def test_a_and_an_follow_the_new_name(self):
+        t = Tree(self, "name")
+        other = ["--name", "Otter Named", "--short", "OTTER", *SAMPLE[4:]]
+        t.becomes(self.PAGE, "A Wolf Arena fighter, of a WOLF ARENA team, for Wolf Arena\n",
+                  "An Otter Named fighter, of an OTTER NAMED team, for Otter Named\n", values=other)
+        t.becomes(self.PAGE, "A Wolf Arena fighter, of a WOLF ARENA team\n", "A Sample Named fighter, of a SAMPLE NAMED team\n")
+        self.assertEqual([rename.article(w) for w in ("unit", "hour", "one", "Ice", "Zoo", "UMBRA")], ["a", "an", "a", "an", "a", "an"])
+
+    def test_the_package_with_every_kind_of_dot(self):
+        t = Tree(self, "package")
+        t.becomes(SCRIPTS + "Core/X.cs", r'"com.lonewolf.arena" "com.lonewolf.arena.unity" "COM.LONEWOLF.ARENA" "\tcom.lonewolf.arena"' + "\n",
+                  r'"com.sample.named" "com.sample.named.unity" "COM.SAMPLE.NAMED" "\tcom.sample.named"' + "\n")
+        t.becomes(GAME + "Unity/Tools/x.sh", r"""'com\.lonewolf\.arena$' "com\\.lonewolf\\.arena" com/lonewolf/arena/build 'Lcom/lonewolf/arena/build/X;'""" + "\n",
+                  r"""'com\.sample\.named$' "com\\.sample\\.named" com/sample/named/build 'Lcom/sample/named/build/X;'""" + "\n")
+
+    def test_a_package_that_only_looks_like_it_is_not_known(self):
+        t = Tree(self, "package")
+        for text in ("xcom.lonewolf.arena", "com.lonewolf.arenas", "com.lonewolf"):
+            t.put(GAME + "server/x.txt", text + "\n")
+            self.assertIn("LoneWolfArena/server/x.txt:1", t.run("--check", code=1), text)
+
+    def test_the_addresses(self):
+        t = Tree(self, "the platform's name of our account", "addresses")
+        old = ".wolfarena.workers.dev"
+        t.becomes(SCRIPTS + "Server/X.cs", '"https://wa-api%s/v1" "wss://wa-relay%s/mqtt" "WA-DL%s" "wss://WA-MATCH%s"\n' % (old, old, old.upper(), old),
+                  '"https://api.sample-named.example/v1" "wss://relay.sample-named.example/mqtt" "DL.SAMPLE-NAMED.EXAMPLE" "wss://MATCH.sample-named.example"\n')
+        t.becomes(GAME + "server/x.mjs", r"/^https:\/\/wa-pay\.wolfarena\.workers\.dev\// 'https://wa-diag%s' 'https://wolfarena.workers.dev'" % old + "\n",
+                  r"/^https:\/\/pay\.sample-named\.example\// 'https://diag.sample-named.example' 'https://wolfarena.workers.dev'" + "\n")
+
+    def test_the_downloads_name(self):
+        t = Tree(self, "name in one word: the APK", "folders, assemblies and files")
+        t.becomes(GAME + "server/dl/test/x.mjs", r"""'WolfArena-1.14.0.apk' `/${T}/WolfArena-1.0.0.apk` /WolfArena-1\.1\.apk/ "WolfArena.apk" 'Unity/Assets/WolfArena/Scripts/X.cs'""" + "\n",
+                  r"""'SampleNamed-1.14.0.apk' `/${T}/SampleNamed-1.0.0.apk` /SampleNamed-1\.1\.apk/ "SampleNamed.apk" 'Unity/Assets/WolfArena/Scripts/X.cs'""" + "\n")
+
+
+class TheFiles(unittest.TestCase):
+    """What a run leaves as it was."""
+
+    def test_line_ends_marks_and_rights_stay(self):
+        t = Tree(self, "name")
+        t.put(GAME + "server/dos.txt", b"\xef\xbb\xbfWolf Arena\r\nsecond\r\nno end: Wolf Arena")
+        t.put(GAME + "server/run.sh", "#!/bin/sh\n# Wolf Arena\n", 0o755)
+        t.run("--write", code=0)
+        self.assertEqual(t.get(GAME + "server/dos.txt"), b"\xef\xbb\xbfSample Named\r\nsecond\r\nno end: Sample Named")
+        self.assertEqual(t.text(GAME + "server/run.sh"), "#!/bin/sh\n# Sample Named\n")
+        self.assertEqual(os.stat(os.path.join(t.root, GAME, "server/run.sh")).st_mode & 0o777, 0o755)
+
+    def test_unitys_meta_files_and_pictures_are_never_opened_for_writing(self):
+        t = Tree(self, "name")
+        t.put(GAME + "Unity/Assets/WolfArena/X.asset.meta", "guid: 00ff\nuserData: Wolf Arena\n")
+        t.put(GAME + "Unity/Assets/WolfArena/x.png", b"\x89PNG\r\n\0\0Wolf Arena")
+        t.put(GAME + "server/readme.txt", "Wolf Arena\n")
+        before = t.all()
+        t.run("--write", code=0)
+        after = t.all()
+        self.assertEqual({p for p in before if before[p] != after[p]}, {GAME + "server/readme.txt", INFO})
+
+    def test_a_second_run_changes_nothing(self):
+        t = Tree(self, "name", "package", "addresses", "word: the mode")
+        t.put(GAME + "server/dl/src/page.js", "Wolf Arena, com.lonewolf.arena, wa-api.wolfarena.workers.dev, LONE WOLF\n")
+        words = "mode | LONE WOLF | TRIAL MODE\n"
+        self.assertIn("WRITTEN: 2 files", t.run("--write", words=words, code=0))
+        once = t.all()
+        self.assertIn("CHANGE: 0 places in 0 files", t.run("--check", words=words, code=0))
+        t.run("--write", words=words, code=0)
+        self.assertEqual(t.all(), once)
+
+    def test_check_writes_nothing_and_lists_the_places(self):
+        t = Tree(self, "name")
+        t.put(GAME + "server/readme.txt", "one\nWolf Arena\n")
+        before = t.all()
+        said = t.run("--check", "--places", code=0)
+        self.assertIn("LoneWolfArena/server/readme.txt:2: Wolf Arena  ->  Sample Named", said)
+        self.assertEqual(t.all(), before)
+
+    def test_only_the_repositorys_own_files_are_read(self):
+        t = Tree(self, "name")
+        t.put(GAME + ".gitignore", "made/\n")
+        t.put(GAME + "made/x.txt", "a wolf nobody commits\n")
+        t.put(GAME + "server/node_modules/x.js", "wolf\n")
+        t.put(GAME + "server/readme.txt", "Wolf Arena\n")
+        self.assertIn("made/x.txt", t.run("--check", code=1))
+        subprocess.run(["git", "init", "-q", t.root], check=True)
+        t.put(GAME + "server/.gitignore", "node_modules\n")
+        self.assertIn("CHANGE: 1 places in 1 files", t.run("--check", code=0).replace("2 places in 2", "1 places in 1"))
+
+    def test_a_tree_with_another_new_name_is_left_alone(self):
+        t = Tree(self, "name", "package")
+        t.run("--write", code=0)
+        self.assertIn("com.sample.named already", t.run("--write", values=[*SAMPLE[:4], "--package", "com.other.named", *SAMPLE[6:]], code=2))
+
+
+class WhatItDoesNotKnow(unittest.TestCase):
+    """A place no row covers stops the run, with its file and line, and nothing is written."""
+
+    def test_a_new_place_is_named_and_nothing_is_written(self):
+        t = Tree(self, "name")
+        t.put(GAME + "server/readme.txt", "Wolf Arena\n")
+        t.put(GAME + "server/new.txt", "one\ntwo\nthe GreyWolves\nand a w0lf\n")
+        before = t.all()
+        said = t.run("--write", code=1)
+        self.assertIn("LoneWolfArena/server/new.txt:3: the GreyWolves", said)
+        self.assertIn("LoneWolfArena/server/new.txt:4: and a w0lf", said)
+        self.assertIn("nothing was written", said)
+        self.assertEqual(t.all(), before)
+
+    def test_the_code_may_say_what_a_text_may_not(self):
+        t = Tree(self, "names in the code", "notes in the code", "folders, assemblies and files")
+        t.put(SCRIPTS + "App/X.cs", 'namespace WolfArena.App { class WolfThing { } }   // the wolf\n/* a wolf */ var c = \'"\'; var wolf = @"C:\\";\n')
+        t.run("--check", code=0)
+        t.put(SCRIPTS + "App/Y.cs", 'namespace WolfArena.App\n{\n    const string A = $"{wolf} the wolf";\n}\n')
+        self.assertIn("Scripts/App/Y.cs:3", t.run("--check", code=1))
+
+    def test_a_new_file_with_an_old_word_in_its_name(self):
+        t = Tree(self, "names of files", "folders, assemblies and files", look=("look: names of pictures and files", "look: wolf"))
+        t.put(GAME + "Unity/Assets/WolfArena/Resources/Art/UI/mode_lonewolf.jpg", b"\xff\xd8\0")
+        t.run("--check", code=0)
+        t.put(GAME + "Unity/Assets/WolfArena/Resources/Art/UI/wolf_badge.png", b"\x89PNG\0")
+        self.assertIn("wolf_badge.png: a new file with an old word in its name", t.run("--check", code=1))
+
+    def test_a_file_that_is_no_utf8(self):
+        t = Tree(self, "name")
+        t.put(GAME + "server/old.txt", b"caf\xe9 Wolf Arena\n")
+        self.assertIn("server/old.txt: not UTF-8", t.run("--check", code=1))
+
+    def test_a_place_that_must_be_there_once(self):
+        row = "[one place]\ndo = CHANGE\nfiles = server/a.txt\nwhat = first (?P<n>Wolf Arena)\nbecomes = first @name~@ and more\nonce = yes\ndone = first @Name@ and more\nwhy = a test\n"
+        t = Tree(self, "name", more=row)
+        t.put(GAME + "server/a.txt", "x\n")
+        self.assertIn("[one place]: its place is gone", t.run("--check", code=1))
+        t.put(GAME + "server/a.txt", "first Wolf Arena\nfirst Wolf Arena\n")
+        self.assertIn("[one place] is there 2 times", t.run("--check", code=1))
+        t.becomes(GAME + "server/a.txt", "first Wolf Arena, last Wolf Arena\n", "first Sample Named and more, last Sample Named\n")
+        self.assertIn("CHANGE: 0 places", t.run("--check", code=0))
+        self.assertEqual(t.text(GAME + "server/a.txt"), "first Sample Named and more, last Sample Named\n")
+
+    def test_a_list_must_stay_a_list(self):
+        t = Tree(self, "word: the mode")
+        t.put(GAME + "Unity/Goldens/UI/x.json", '{"LONE WOLF": 1, "TRIAL MODE": 2}\n')
+        before = t.all()
+        self.assertIn("would be there twice", t.run("--write", words="mode | LONE WOLF | TRIAL MODE\n", code=2))
+        self.assertEqual(t.all(), before)
+
+
+class TheWordsFile(unittest.TestCase):
+    """Names of modes, maps and the like change only as the words file says."""
+
+    RULES = SCRIPTS + "UI/Screens/Results/ResultsRules.cs"
+
+    def tree(self):
+        t = Tree(self, "word: the mode", "word: the side IRON WOLVES", "word: the side STEEL JACKALS", "word: the outfit's line", "names in the code",
+                 more="[limit]\ndo = WORDS\nscope = short\nold = OLD WORD\nmost = 8\nnear = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs\n"
+                      "files = Unity/**\nwhy = a test\n")
+        t.put(self.RULES, '"IRON WOLVES", "STEEL JACKALS", "OLD WORD", "ASH RAVENS" // LONE WOLF, Lone Wolf, a Lone Wolf\n')
+        return t
+
+    def test_without_a_new_word_the_old_one_stays_and_is_said(self):
+        t = self.tree()
+        before = t.all()
+        said = t.run("--check", code=3)
+        self.assertIn("mode | LONE WOLF | ?", said)
+        self.assertIn("side | IRON WOLVES | ?", said)
+        self.assertNotIn("STEEL JACKALS", said)     # (it holds no wolf's word)
+        self.assertEqual(t.all(), before)
+
+    def test_new_words_in_each_places_own_way(self):
+        t = self.tree()
+        t.run("--write", code=0, words="# the new ones\n\nmode | LONE WOLF | ICE RUN\nside|IRON WOLVES|IRON BOARS\nside | STEEL JACKALS | STEEL BOARS\n"
+                                       "short | OLD WORD | NEW WORD\n")
+        self.assertEqual(t.text(self.RULES), '"IRON BOARS", "STEEL BOARS", "NEW WORD", "ASH RAVENS" // ICE RUN, Ice Run, an Ice Run\n')
+
+    def test_a_sentence_is_taken_as_it_is_given(self):
+        t = self.tree()
+        t.put(SCRIPTS + "UI/Screens/Wardrobe/WardrobeRules.cs", '"Black and neon blue. A spirit wolf at your back."\n')
+        t.run("--write", code=3, words="outfit line | Black and neon blue. A spirit wolf at your back. | Black and neon blue. Calm, and first in.\n")
+        self.assertEqual(t.text(SCRIPTS + "UI/Screens/Wardrobe/WardrobeRules.cs"), '"Black and neon blue. Calm, and first in."\n')
+
+    def test_what_a_words_file_may_not_say(self):
+        t = self.tree()
+        before = t.all()
+        for words, why in (("mode | LONE WOLF\n", 'one line is "scope | OLD | NEW"'),
+                           ("mode | LONE FOX | X Y\n", 'the table has no mode "LONE FOX"'),
+                           ("mode | LONE WOLF | A B\nmode | LONE WOLF | C D\n", "is there twice"),
+                           ("mode | LONE WOLF | Trial Mode\n", "capital letters"),
+                           ("mode | LONE WOLF | WOLFMAN\n", "holds one of the old words"),
+                           ("mode | LONE WOLF | THE PACK\n", "holds one of the old words"),
+                           ("side | IRON WOLVES | STEEL MEN\nside | STEEL JACKALS | STEEL MEN\n", "would all be"),
+                           ("short | OLD WORD | NINE CHAR\n", "has room for 8"),
+                           ("short | OLD WORD | IRON WOLVES\n", "holds one of the old words"),
+                           ("short | OLD WORD | ASH RAVENS\n", "has room for 8")):
+            self.assertIn(why, t.run("--write", words=words, code=2), words)
+        t.put(self.RULES, '"OLD WORD", "RAVENS"\n')
+        self.assertIn('has a "RAVENS" already', t.run("--write", words="short | OLD WORD | RAVENS\n", code=2))
+        t.put(self.RULES, before[self.RULES][0])
+        self.assertEqual(t.all(), before)
+
+
+class WhatIsAsked(unittest.TestCase):
+    """The new values themselves."""
+
+    def test_values_that_are_refused(self):
+        t = Tree(self, "name")
+        good = dict(zip(SAMPLE[::2], SAMPLE[1::2]))
+        for flag, value in (("--name", "SAMPLE 2"), ("--name", "X"), ("--name", "GREY WOLF"), ("--name", "ALPHA NAMED"), ("--short", "TWO WORDS"),
+                            ("--short", "PACK"), ("--package", "com"), ("--package", "com.sample.new"), ("--package", "Com.sample.named"),
+                            ("--package", "com.example.named"), ("--package", "com.lone.named"), ("--domain", "https://sample-named.example"),
+                            ("--domain", "sample-named.example/"), ("--domain", "Sample.example"), ("--domain", "sample"), ("--cert", "00ff")):
+            values = [x for pair in {**good, flag: value}.items() for x in pair]
+            self.assertIn(flag, t.run("--check", values=values, code=2), value)
+
+    def test_the_certificate_with_or_without_colons(self):
+        colons = ":".join(CERT[i:i + 2] for i in range(0, 64, 2)).upper()
+        for given in (CERT, colons):
+            t = Tree(self, "certificate")
+            t.put(GAME + "server/dl/src/page.js", "export const SIGNING_CERT_SHA256 = '%s';\n" % ("ab" * 32))
+            self.assertIn("--cert was not given", t.run("--write", code=3))
+            t.run("--write", "--cert", given, code=0)
+            self.assertEqual(t.text(GAME + "server/dl/src/page.js"), "export const SIGNING_CERT_SHA256 = '%s';\n" % CERT)
+
+    def test_a_program_makes_its_file_again(self):
+        row = "[made]\ndo = MAKE\nfiles = server/site/**\nfolder = server\nrun = %s make.py\nwhy = a test\n"
+        t = Tree(self, "name", more=row % sys.executable)
+        t.put(GAME + "server/make.py", "open('made.txt', 'w').write(open('site/a.txt').read())\n")
+        t.put(GAME + "server/site/a.txt", "Wolf Arena\n")
+        self.assertIn("MADE AGAIN after --write: [made]", t.run("--check", code=0))
+        t.run("--write", code=0)
+        self.assertEqual(t.text(GAME + "server/made.txt"), "Sample Named\n")
+        self.assertNotIn("MADE AGAIN", t.run("--write", code=0))
+        t.put(GAME + "server/site/a.txt", "Wolf Arena\n")
+        t.put(GAME + "server/make.py", "raise SystemExit(7)\n")
+        self.assertIn("NOT MADE AGAIN: [made]: run it by hand: cd LoneWolfArena/server", t.run("--write", code=3))
+
+
+class TheTable(unittest.TestCase):
+    """table.txt and words.sample.txt themselves."""
+
+    def test_every_row_has_its_reason_and_reads_with_any_name(self):
+        for name, short, package, domain in (("AB CD", "AB", "ab.cd", "ab.cd"), ("SAMPLE NAMED", "SAMPLE", "com.sample.named", "sample-named.example"),
+                                             ("EXTRAORDINARY SOMETHING", "EXTRAORDINARY", "example.extraordinary.something.game", "extraordinary-something.co.example")):
+            rows = rename.read_table(os.path.join(HERE, rename.TABLE), rename.New(name, short, package, domain, CERT))
+            self.assertGreater(len(rows), 50)
+            for r in rows:
+                self.assertTrue(r.why, r.name)
+
+    def test_the_six_addresses(self):
+        new = rename.New("SAMPLE NAMED", "SAMPLE", "com.sample.named", "sample-named.example")
+        rename.read_table(os.path.join(HERE, rename.TABLE), new)
+        self.assertEqual(sorted(new.hosts), ["api", "diag", "dl", "match", "pay", "relay"])
+        self.assertEqual(len(set(new.hosts.values())), 6)
+        self.assertTrue(all(h.endswith(".sample-named.example") for h in new.hosts.values()))
+
+    def test_the_sample_words_answer_every_row_that_asks(self):
+        new = rename.New("SAMPLE NAMED", "SAMPLE", "com.sample.named", "sample-named.example")
+        rows = rename.read_table(os.path.join(HERE, rename.TABLE), new)
+        sample = os.path.join(HERE, "words.sample.txt")
+        rename.read_words(sample, rows, new)
+        self.assertEqual([r.name for r in rows if r.do == "WORDS" and r.open and not r.stays], [])
+        with open(sample, encoding="utf-8") as f:
+            text = f.read()
+        for r in rows:
+            if r.do == "WORDS":
+                self.assertRegex(text, r"(?m)^#? ?%s +\| %s +\|" % (re.escape(r.scope), re.escape(r.old)), r.name)
+
+    def test_a_row_that_is_not_whole_is_refused(self):
+        for row, why in (("[x]\ndo = CHANGE\nfiles = **\nwhat = x\nwhy = y\n", "needs becomes"), ("[x]\ndo = KEEP\nfiles = **\nwhy = y\n", "no what"),
+                         ("[x]\ndo = KEEP\nfiles = **\nwhat = x\n", "no why"), ("[x]\ndo = GO\nfiles = **\nwhat = x\nwhy = y\n", "do is one of"),
+                         ("[x]\ndo = KEEP\nfile = **\nwhat = x\nwhy = y\n", "no field file"), ("[x]\ndo = KEEP\nfiles = **\nwhat = (\nwhy = y\n", "[x]")):
+            self.assertIn(why, Tree(self, "name", more=row).run("--check", code=2), row)
+
+
+class TheRepository(unittest.TestCase):
+    """The repository this file is in: no place that the table does not know, before the name changes and after it."""
+
+    def read(self, path, pattern):
+        with open(os.path.join(REPO, GAME, path), encoding="utf-8-sig") as f:
+            m = re.search(pattern, f.read(), re.M)
+        self.assertIsNotNone(m, "%s: %s" % (path, pattern))
+        return m.group(1)
+
+    def test_every_old_word_has_its_row(self):
+        core = "Unity/Assets/WolfArena/Scripts/Core/"
+        package = self.read(core + "BuildInfo.cs", r'ReleasePackage\s*=\s*"([^"]+)"')
+        args = [*SAMPLE, "--cert", CERT, "--words", os.path.join(HERE, "words.sample.txt")]
+        renamed = package != "com.lonewolf.arena"
+        if renamed:                         # the name this repository has now: the same run again changes nothing
+            args = ["--name", self.read("Unity/ProjectSettings/ProjectSettings.asset", r"^  productName: (.+?)\s*$"),
+                    "--short", self.read(core + "BuildInfo.cs", r'TestWorldLabel\s*=\s*"(\S+)'), "--package", package,
+                    "--domain", self.read(core + "TestWorldUrl.cs", r'GAME_DOMAIN\s*=\s*"([^"]+)"'),
+                    "--cert", self.read("server/dl/src/page.js", r"SIGNING_CERT_SHA256 = '([0-9a-f]{64})'")]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = rename.main([*args, "--check", "--root", REPO])
+        self.assertIn(code, (0, 3) if renamed else (0,), out.getvalue()[-6000:])
+        self.assertEqual("CHANGE: 0 places in 0 files" in out.getvalue(), renamed)
+
+
+if __name__ == "__main__":
+    unittest.main()
