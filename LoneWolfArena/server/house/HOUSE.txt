@@ -238,12 +238,13 @@ WHAT IS PROVEN, AND WHAT ONLY A REAL MACHINE CAN PROVE
     the real match server's process behind a small front (whole.test);
   - by hand, the same over the real front (Caddy 2.11.9 with this Caddyfile, ports 80 and 443): 14 of 15 lines good, 806
     inputs and 700 pictures without one missing. The last line was the certificate, which was the front's own;
-  - the three overlays together, as docker compose 5.7.1 reads them; the scripts under shellcheck 0.10;
+  - the three overlays together, as docker compose 5.7.1 reads them; the scripts under shellcheck 0.10 and 0.9; the units
+    under systemd's own checker; the firewall's rules given to the real iptables, in a network space of their own;
   - every different call of google.sh, read by the provider's own command reader (SDK 570.0.0, nothing sent),
     and every call of both houses, its order and its failures against stand-ins (google.test, digitalocean.test).
-  Only a real machine can prove: cloud-init and the install of Docker; a public certificate; the firewall's rules; the
-  restart by night; the ping from India; how long it all takes; how many players it holds. None of this needs a player:
-  a machine that is not joined can be made, looked at, loaded and thrown away for a few hours' cost.
+  Only a real machine can prove: cloud-init and the install of Docker; a public certificate; what the firewall's rules
+  hold back; the restart by night; the ping from India; how long it all takes; how many players it holds. None of this
+  needs a player: a machine that is not joined can be made, looked at, loaded and thrown away for a few hours' cost.
   And before any account is open: on a throw-away Ubuntu 24.04 with a user who may sudo (a machine that the repository's
   tests run on is one), in LoneWolfArena/server
     house/rehearsal.sh <a pushed commit> [solo | solo,squad,br | no]
