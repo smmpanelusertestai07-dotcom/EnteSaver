@@ -603,7 +603,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         /// What the frames of a stretch saw of a phone's prediction of its own fighter.
         struct Seen
         {
-            public int Frames, Predicted, Ahead;
+            public int Frames, Predicted, Ahead, Cuts;
             public long Ticks, Replays;
             public double Worst;                        // the longest correction, m
 
@@ -612,14 +612,15 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 Frames += s.Frames;
                 Predicted += s.Predicted;
                 Ahead += s.Ahead;
+                Cuts += s.Cuts;
                 Ticks += s.Ticks;
                 Replays += s.Replays;
                 Worst = Math.Max(Worst, s.Worst);
             }
 
             public override string ToString() => string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "{0} ticks in {1} frames judged: {2} predicted, {3} ahead of YOUR STATE, {4} replays, the worst correction {5:0.######} m",
-                Ticks, Frames, Predicted, Ahead, Replays, Worst);
+                "{0} ticks in {1} frames judged: {2} predicted, {3} ahead of YOUR STATE, {4} replays, the worst correction {5:0.######} m, {6} cuts",
+                Ticks, Frames, Predicted, Ahead, Replays, Worst, Cuts);
         }
 
         /// Plays on, `play` each frame, until JudgedTicks of the phone's ticks were judged (THE MACHINE): what its frames see
@@ -628,13 +629,16 @@ namespace WolfArena.Net.Protocol.Tests.Match
         {
             MatchPrediction p = c.Own.Prediction;
             Seen judged = default, asked = default, open = default;
-            int spoiled = 0, corrections = c.Own.Corrections;
+            int spoiled = 0, corrections = c.Own.Corrections, cuts = c.Own.Cuts;
             long missed = watch.Missed(account), from = c.View.Me.Tick;
             long given = c.Clock.TicksGiven, replays = p.Replays, walls = p.WallSteps, settled = given + SettleTicks;
+            long begun = settled, askedGiven = 0, beforeGiven = 0;  // (the ticks given as a call to the room went, and the one before it)
             watch.Asking = () =>
             {
                 asked = open;
                 open = default;
+                beforeGiven = askedGiven;
+                askedGiven = given;
             };
             watch.Answered = now =>
             {
@@ -646,13 +650,13 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     asked = default;
                     return;
                 }
-                if (asked.Frames + open.Frames > 0)
-                {
+                bool judging = asked.Frames + open.Frames > 0;
+                if (judging)
                     spoiled++;
-                    if (!watch.LateExcused(now))
-                        Assert.Fail("the room missed " + more + " of the phone's ticks though nothing was held up: its clock is late ("
-                            + GodotJson.Stringify(watch.Row(account).Get("counts")) + "; " + watch + ")");
-                }
+                // (after the first second while it settles too: a clock that is late for a while does not wait it out there)
+                if ((judging || beforeGiven >= begun) && !watch.LateExcused(now))
+                    Assert.Fail("the room missed " + more + " of the phone's ticks though nothing was held up: its clock is late ("
+                        + GodotJson.Stringify(watch.Row(account).Get("counts")) + "; " + watch + ")");
                 asked = open = default;
                 settled = c.Clock.TicksGiven + SettleTicks;
             };
@@ -668,6 +672,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     replays += replayed;
                     bool corrected = c.Own.Corrections != corrections;
                     corrections = c.Own.Corrections;
+                    int cut = c.Own.Cuts - cuts;
+                    cuts += cut;
                     if (c.View.Me.Tick - from > MostTicks)
                         Assert.Fail("no " + JudgedTicks + " of the phone's ticks could be judged in " + MostTicks + " of the room's: " + judged
                             + "; " + spoiled + " stretches spoiled; " + GodotJson.Stringify(watch.Row(account).Get("counts")) + "; " + watch);
@@ -679,6 +685,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     open.Frames++;
                     open.Ticks += ticks;
                     open.Replays += replayed;
+                    open.Cuts += cut;
                     if (corrected)
                         open.Worst = Math.Max(open.Worst, c.Own.OffsetNow);
                     if (!c.Own.Predicted)
@@ -701,6 +708,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(judged.Ahead, Is.GreaterThan(0), "in front of YOUR STATE while it moves");
             Assert.That(judged.Worst, Is.LessThan(0.001),
                 "an honest phone: each snapshot's replay lands where its own step had the fighter");
+            Assert.That(judged.Cuts, Is.EqualTo(0), "nor so far off (MatchOwnFighter.CutMetres) that the screen jumps there without a correction");
             return judged;
         }
 
