@@ -1,0 +1,200 @@
+THE TEST WORLD IN A CLOUDFLARE ACCOUNT (cloudflare.mjs)
+======================================================
+The test world of README.txt without a machine: the same server code as four Workers and one database of its
+own, in the Cloudflare account that is there already. It costs nothing, wants no new company and no card, and
+stands in some minutes. It is for test phones that shall play real online matches before a machine is rented.
+It is never the live game, which runs in the same account: that one is not touched, not read, and does not
+wait for it (WHAT IT CANNOT TOUCH). But both live from the same free allowance a day, so this world takes a
+small part of it and no more (THE BRAKE), and that is few matches. A machine has neither that limit nor the
+longer way (WHERE IT STANDS). Better than all of this, and as free: AN ACCOUNT OF ITS OWN, below.
+
+WHAT IS PUT THERE
+  wolf-world-front       the only one with an address: https://<name>.workers.dev/<gate>, the address of
+                         README.txt THE ADDRESS, with the same three ways in. Everything else is the same empty
+                         404. It also has the size limit (64 KB), and hands on the caller's address as
+                         Cloudflare saw it, whatever the caller wrote about himself (cf_front.js)
+  wolf-world-api         server/src as it is, and the object that counts the day (cf_api.js, cf_day.js)
+  wolf-world-relay       server/relay as it is (cf_relay.js)
+  wolf-world-match       server/match/src/cf as it is: the rooms and the matchmaker (cf_match.js). A room opens
+                         only to who has its pass, which comes with a seat (the game's own setting room_pass)
+  wolf-world             the database: the migrations in their order, money off and that setting on before
+                         anything answers
+  The inner three have no address, no route and no preview address: only the front and they themselves reach
+  them (service bindings). The code is that of one pushed commit and of nothing on this computer (a commit with
+  a link among these files is refused): the pinned wrangler bundles it here and sends nothing, each bundle is
+  looked at (only the modules that belong there, no id, no key), and then it is uploaded.
+  The settings are those of the world on a machine (the head of world.mjs): buying, withdrawing, gifts, paid
+  rooms and the test mode are off, no payment gateway, and as many accounts as there (NEW_ACCOUNTS; all of them
+  from one address, if need be: test phones share theirs). Its three keys are made at random at the
+  first up and are nowhere but there, as secrets of these Workers: never printed, never kept here. An update
+  leaves them as they are, by name. No log is kept there (the account's logs of a day are for the live game),
+  and no cron trigger is taken: the object that counts the day also has a clock, which does the sweep of wa-api
+  while somebody plays and for ten minutes after.
+
+WHAT IT CANNOT TOUCH
+  Whoever holds the token could change the live game too. So everything the tool may send is one list in the
+  file (cloudflare.mjs callsOf: the call, its exact path, the exact form of what goes with it), and what is not
+  in it is refused before it leaves this computer:
+  - Only the four Workers with these names, and none of them when one is there that this tool did not make.
+  - Only the one database wolf-world, and only when it is empty or has the tool's own table in it. The id of
+    the live database, which stands in the wrangler.toml files, is refused by name wherever it is written.
+  - Each upload is one module with these bindings: its own database, its own neighbours, its own objects. No
+    binding to a Worker, a database, an object or a bucket of the live game is possible.
+  - The statements for the database are the tool's own few and the migrations of the commit, letter by letter.
+  - There is no call for a domain, a route, DNS, another Worker's settings or secrets, the account's members,
+    its tokens or its bill in that list.
+  Of the rest of the account it reads the names of the Workers and databases, to count them and to find its
+  own, and how much of each limit was used; it prints the numbers and no name. Without --go nothing that changes
+  anything is sent at all. The account's id, its name at workers.dev, the gate, a key or the token are never
+  printed, not even when Cloudflare says one of them in an error.
+
+THE BRAKE
+  The free plan gives the whole account one allowance a day, from 00:00 to 00:00 UTC (05:30 in India). When any
+  part of it is used up, that part stops for every Worker of the account until then, the live game's too. So
+  this world stops itself at 40 per cent of each part, and the live game has the other 60. What it takes is
+  counted by an object of its own in batches, not by a write per request (cf_day.js). What a match costs, as
+  measured, and what there is:
+
+                                    1 v 1     2 v 2     4 v 4        the account     this world
+                                    5 min     10 min    10 min       a day           a day
+    requests of Workers             40        80        160          100,000         40,000
+    requests of their objects       18,990    75,760    151,440      100,000         40,000
+    the same, twenty messages one   1,035     3,940     7,800        100,000         40,000
+    GB-seconds of the objects       46        84        84           13,000          5,200
+    rows read by the objects        500       500       500          5,000,000       2,000,000
+    rows written by the objects     200       350       350          100,000         40,000
+    rows read in databases          400       800       1,600        5,000,000       2,000,000
+    rows written in databases       40        80        160          100,000         40,000
+    MATCHES A DAY, strict           2         0         0
+    MATCHES A DAY, twenty as one    38        10        5
+
+  The smallest one is always the requests of the objects, because every message of a phone in a match (63 a
+  second in a 1 v 1) reaches the room's object. Cloudflare counts twenty of them as one request for those who
+  pay, and says nowhere whether it does so for the free plan. As long as that is not proved the world counts
+  every message: two full matches of 1 v 1 a day, more when they are shorter (what a match did not use is given
+  back at its end), and no team match. Proved, with --messages 20: 38, or 10 of 2 v 2, or 5 SQUAD matches.
+  A phone that is only open takes about 190 requests of Workers, 60 to 120 messages at the relay, up to 240
+  requests of objects, 15 GB-seconds and 1,100 rows read in an hour. Ten phones that only look can stay open
+  for 16 hours.
+
+  What the phones see. A match starts only when all of it still fits beside those under way, so one that has
+  begun can end. When none fits any more, the search goes on for 20 seconds and says SERVER IS FULL. When the
+  world's part is used up it answers 503 with a plain word until 00:00 UTC, the sockets are closed, and the app
+  says SERVERS BUSY UNTIL 05:30 IST. down and up again on the same day do not give it a second part: the kept
+  file remembers what was used, and where that file is not, up waits for the next day.
+
+  The brake holds this world and not the live game: on a day on which that one needs more than 60 per cent of a
+  part, both together are more than there is. So usage comes first. It looks at the busiest of the last 30 days
+  and says OK when this world's part has room beside it; plan, up and update say it again. --share <19 to 40>
+  makes the part smaller (below 19 not one match has room as long as every message counts).
+
+  How twenty as one is proved. usage says how many requests of objects the account had on the busiest of the
+  last 30 days, every message counted: when that is above 100,000 and the live relay worked until the end of
+  that day, it is proved. If no day was so full, it takes one: in the last half hour before 00:00 UTC, with
+  update <commit> --messages 20 --go, matches are played until usage says more than 100,000 (one 1 v 1 makes
+  about 3,800 a minute, cf_edge.mjs --matches 4 --seconds 40 four times that, again and again). If rooms and
+  relay go on after that, it is proved. If not: update <commit> --messages 1 --go. The live game shares that
+  day, so this is never done without the owner's yes. In an account of its own none of this is a risk for it.
+
+  What the brake does not hold. A request to a closed world is still a request of the account: a phone that is
+  left open makes up to 300 an hour. So is every request of somebody without the gate: he gets the empty 404,
+  and at a room's address the word that this room is not there. No room's object is asked for him and next to
+  nothing of the database. Only the test phones get the address. down --go takes the world away at once, and
+  so does taking wolf-world-front away by hand in the dashboard (Workers & Pages).
+
+THE NUMBERS (read on Cloudflare's own pages on 22 Dec 2026, for a free account)
+  a day         100,000 requests of Workers (after that: Error 1027), a call from Worker to Worker is none
+                  https://developers.cloudflare.com/workers/platform/limits/
+                  https://developers.cloudflare.com/workers/platform/pricing/
+                100,000 requests of Durable Objects (calls, messages at sockets, alarms), 13,000 GB-seconds,
+                5,000,000 rows read and 100,000 written in their storage
+                  https://developers.cloudflare.com/durable-objects/platform/pricing/
+                5,000,000 rows read and 100,000 written in D1
+                  https://developers.cloudflare.com/d1/platform/pricing/
+  an account    100 Workers, 5 cron triggers (the live game's have at least 3 of them: this world takes none),
+                10 databases, 500 MB each, 100 classes of objects. up looks first whether there is room for
+                4 Workers and one database
+                  https://developers.cloudflare.com/d1/platform/limits/
+                  https://developers.cloudflare.com/durable-objects/platform/limits/
+  a Worker      64 MiB; these are about 220 KB (api), 370 KB (match), 55 KB (relay) and 7 KB (front)
+  processor     10 ms for a request, with some patience for the few that need more; 30 s for a message at an
+                object or its clock. All four Workers and the database together took, on one busy core of
+                2.1 GHz: 0.8 ms for a 404, 1.6 for a status, 4 for a lobby, 7 for a hello and 10 for a new
+                account's, 7 for a ticket of a custom room. So each Worker alone is below it. The live one runs
+                the same code on the same plan. The only slow thing of this repository, the hash of a password,
+                is in the admin Worker, which is not here; the sweep runs on the object's clock.
+
+WHERE IT STANDS
+  A Worker runs in the data centre at which the phone's request arrives, as a rule the one next to it. A room,
+  the matchmaker, the relay's hub and the day are objects, and each stands in one place for its whole life; each
+  new room is a new one. The code asks for Asia-Pacific (apac), and Cloudflare has none of them in India. As
+  measured on the site to which Cloudflare's own page points (22 Dec 2026), from the data centre next to the
+  phone to an object made so, and back:
+    Chennai, Bengaluru, Kochi    33 ms        Mumbai, Ahmedabad    50 ms, 47 ms      Singapore    11 ms
+    Delhi, Kolkata               65 ms        Hyderabad            79 ms
+  By these times that is Singapore nearly always; asked from elsewhere it may be Hong Kong, Japan or Korea. The
+  way from the phone to its data centre comes on top, about 10 to 40 ms. So a match has about 50 to 110 ms there
+  and back from India and 20 to 50 from Singapore, where a machine in Mumbai would have about 20 to 70 from
+  India. The database stands there as well, and an answer that asks it several times takes some tenths of a
+  second.
+    https://developers.cloudflare.com/durable-objects/reference/data-location/
+    https://where.durableobjects.live/
+
+THE TOOL
+  It takes: Node and git as in README.txt, the commit pushed, a name at workers.dev (the owner chooses it once
+  in the dashboard, Workers & Pages), and a token in CLOUDFLARE_API_TOKEN with these rights and no other:
+  Workers Scripts (edit), D1 (edit), Account Analytics (read). Where a proxy puts the token in, nothing. When
+  the token does not say for which one account it is: its id in CLOUDFLARE_ACCOUNT_ID.
+    cd LoneWolfArena/server
+    node world/cloudflare.mjs usage                 what the account used today of each limit (reads only)
+    node world/cloudflare.mjs plan <commit>         everything up would send, and nothing sent
+    node world/cloudflare.mjs up <commit> --go      the whole way, until THE WORLD IS UP
+    node world/cloudflare.mjs status                each part, the database, the day and what is left of it
+    node world/cloudflare.mjs health                a look from outside, without an account or a match
+    node world/cloudflare.mjs update <commit> --go  another commit: the address, the database, the keys stay
+    node world/cloudflare.mjs down --go             all of it away: the Workers, what they keep, the database
+  up looks at the account, makes the database and its tables, switches money off and reads that back, keeps
+  strangers from the rooms, uploads api, match and relay, and the front as the last one; then it plays the check
+  from outside (cf_edge.mjs: check.mjs with Cloudflare's own edge in between). That check takes about 900
+  requests of objects from the day, and its match begins only where a whole one has room: when it has not, the
+  tool says so. The same command again is always safe: after one that was cut off, and beside another one, where
+  it stops and says why (the database remembers for 3 minutes that somebody is at work). down says what is left,
+  which is nothing of this world; it takes away nothing it did not make, and when a match is under way, which
+  ends with it, it says that too. An update restarts the rooms: the phones in a match lose their line for some
+  seconds and come back.
+  The address is in the kept file (README.txt THE ADDRESS), and only there: Cloudflare gives a secret back to
+  nobody. When the file is lost, up <commit> --new-gate --go makes a new address, and the test app has to be
+  built again. So keep a copy of it at a safe place. The file also has what an earlier world used of the day:
+  what somebody changed in it by hand is said, and nothing sent (status, health and down go on without it).
+
+AN ACCOUNT OF ITS OWN
+  Whoever has a Cloudflare login that is at least seven days old may make up to five more free accounts with it,
+  by hand in the dashboard (Accounts, Create Account), and they are there at once:
+    https://developers.cloudflare.com/fundamentals/account/create-account/
+  Every number above is for one account. In a second one this world and the live game share nothing: not the
+  day, not the Workers, and not the token, when that is made for the new account only. Then even a fault of this
+  tool, a day that is used up or the proof above cannot reach the live game. The tool is the same, with the id
+  of the new account in CLOUDFLARE_ACCOUNT_ID; that account needs a name of its own at workers.dev. The brake
+  stays as it is. Cloudflare's terms (https://www.cloudflare.com/terms/ 2.2.1) forbid to get around the limits
+  of a service: a second account keeps a test apart, it is never a second allowance for the live game.
+
+WHAT THE FIRST DAY HAS TO SHOW
+  All of it is tried on this computer (below), nothing in a real account yet. What only Cloudflare can show:
+  - That a socket gets in as a phone opens it. The front wants a whole WebSocket upgrade (version and key). In
+    what servers behind this edge wrote down both are still in the request (as in the log of
+    https://github.com/cloudflare/cloudflared/issues/1083); for a Worker it is written nowhere. If the check
+    says 404 for "the right ways in are open", it is this: socket() in cf_front.js.
+  - That Cloudflare lets in the app's sockets, which do not say what they are (no User-Agent), and its requests:
+    https://developers.cloudflare.com/waf/tools/browser-integrity-check/ is on for every name at workers.dev.
+  - Behind a proxy that passes no WebSocket the check leaves the relay and the match out and says so. Then two
+    phones, or the check on another computer, have to show them.
+  - That it takes the uploads in the form its pages describe (one it does not take is an error and changes
+    nothing: the same command again goes on from there), and how its analytics call the objects' time and rows.
+    Where they have another name, usage says "not said" for that line.
+
+TRYING IT HERE
+  node --test world/test/cloudflare*.test.mjs: offline. The front and the brake (cloudflare_front), what is
+  counted (cloudflare_count), the whole world from its bundles with a match on it (cloudflare_world), the tool
+  against a stand-in for the account in which a live game stands that nobody may touch (cloudflare), the check
+  behind a stand-in for the edge (cloudflare_edge), the whole way of up with a match on what it sent
+  (cloudflare_up), and that the numbers above are those of the code (cloudflare_text).
