@@ -61,6 +61,25 @@ namespace WolfArena.Game.Online
             return b.Length <= OUTFIT_MAX ? b : "";
         }
 
+        /// Whether this player never finished a match against people: the counted LONE WOLF matches (a match counts as its first
+        /// fight begins) but those HISTORY shows as LEFT. A new player is offered the warm-up at once (SearchBehind.OFFER_S).
+        public static bool NeverMetPeople(GameState game)
+        {
+            if (game == null)
+                return false;
+            long played = 0;
+            if (game.Profile.Get("modes") is GDict modes)
+                foreach (KeyValuePair<string, object> m in modes)
+                    if (!string.Equals(m.Key, GameState.DEFAULT_MODE, StringComparison.Ordinal) && m.Value is GDict counts)
+                        played += Whole(counts.Get("matches"));
+            if (played > 0 && game.Profile.Get("history") is List<object> history)
+                foreach (object o in history)
+                    if (o is GDict e && !string.Equals(e.Get("mode") as string, GameState.DEFAULT_MODE, StringComparison.Ordinal)
+                        && string.Equals(e.Get("result") as string, "left", StringComparison.Ordinal))
+                        played--;
+            return played <= 0;
+        }
+
         /// The search's CONNECTING...: no wait answer yet from the match server in this search, or its last ask failed
         /// on a passing error (Cloud.status != "online" in the Godot game: the relay not reached).
         public static bool Connecting(MatchSearch search) => search.Lobby.IsEmpty() || search.Err.Length != 0;
@@ -267,6 +286,8 @@ namespace WolfArena.Game.Online
         public const string TITLE = "QUICK MATCH";
         public const string NOBODY_TEXT = "DUEL CHALLENGES FROM IS NOBODY (SETTINGS, ONLINE): NOBODY CAN BE MATCHED WITH YOU.";
         public const string CONNECTING = "CONNECTING...";
+        /// A longer frame is no frame: the app did not run in it (Process).
+        public const double AWAY_S = 2.0;
 
         public QuickSearch(MatchSearch search)
         {
@@ -341,12 +362,20 @@ namespace WolfArena.Game.Online
         }
 
         /// _process: the time searched, the search's next ask.
-        public void Process(double delta)
+        public void Process(double delta) => Process(delta, delta);
+
+        /// The time searched (`clock`) and the time its search is told (`told`: SearchBehind asks less often than a lobby).
+        /// A frame longer than AWAY_S is time the app did not run (a call, the home button, a scene that loaded): the next ask
+        /// goes at once, with the same q, and the rest of that time is not told: MatchSearch would take it for the server's
+        /// silence and end the search on the first ask that finds no network yet.
+        public void Process(double clock, double told)
         {
             if (!Searching)
                 return;
-            Elapsed += delta;
-            Search.Process(delta);
+            Elapsed += clock;
+            if (clock > AWAY_S)
+                told = Math.Min(told, Math.Max(Search.WaitS, 0.0));
+            Search.Process(told);
         }
 
         /// status_line: CONNECTING... while the match server has not answered the search, else "" (the tab's estimate
