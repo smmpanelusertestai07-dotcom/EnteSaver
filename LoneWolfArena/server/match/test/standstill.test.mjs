@@ -412,6 +412,37 @@ test('further ahead than the room fell behind: off its line after a standstill a
   }
 });
 
+test('how far ahead a tick may be, to the tick: as far as the queue goes, and after a standstill also by all the room fell behind', () => {
+  /**
+   * The machine stands still for `stood` ticks, and then a tick comes that is `ahead` ticks after the one the room was to step
+   * next when it stopped: how many are held against the phone, and how many ticks the room lost.
+   */
+  const held = (first, stood, ahead) => {
+    const { host, room } = makeRoom(), phones = join(room, 2), p = room.slots[0];
+    for (const a of phones) {
+      a.answers = true;
+      a.send({ type: CT.READY, ready: 1 });
+    }
+    play(host, room, phones, 600);
+    const seq = p.nextSeq + ahead, before = p.bad.sum, { fn } = host.timer;
+    host.t += stood * TICK_MS;
+    if (first === 'timer') {
+      host.timer = null;
+      fn();
+    }
+    phones[0].input(seq, [tickOf({}, phones[0])]);
+    return [p.bad.sum - before, room.lateTicks];
+  };
+  const { QUEUE, CATCH_UP } = LIMITS, last = QUEUE - 1;     // (so far ahead is the newest tick of a phone in time, at most)
+  assert.deepEqual([last, last + 1, last + 2].map((n) => held('messages', 0, n)), [[0, 0], [1, 0], [1, 0]], 'it runs');
+  for (const more of [1, 2, 24, 594]) {
+    // what waited is read before the room steps anything: the phone went on for as long as the machine stood, and no further
+    const stood = CATCH_UP + more, at = last + stood;
+    assert.deepEqual([at - 1, at, at + 1, at + 2].map((n) => held('messages', stood, n)), [[0, more], [0, more], [1, more], [1, more]], `${stood} ticks`);
+    assert.deepEqual(held('timer', stood, at), [0, more], `${stood} ticks, the timer first`);
+  }
+});
+
 test('a phone that was early once and found back: after a standstill it is waited for as every other', () => {
   for (const first of ORDERS) {
     const w = fightOn(first, { limits: STRICT }), { m, room, phones: [a] } = w, what = `the ${first} first`;
