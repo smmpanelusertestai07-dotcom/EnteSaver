@@ -8,7 +8,7 @@ import { LIMITS } from '../src/core/room.js';
 import { C as CT, KICK, NONE, PHASE, S } from '../src/core/codec.js';
 import { roomLimitsOf } from '../src/core/limits.js';
 import { TICK_MS, join, makeRoom, play, restart, tickOf } from './room_harness.mjs';
-import { FreePhone, ORDERS, fightOn, onMachine } from './standstill_harness.mjs';
+import { EARLY, FreePhone, ORDERS, fightOn, onMachine } from './standstill_harness.mjs';
 
 // THE HIDDEN NUMBERS at the strictest a host may set them (core/limits.js)
 const STRICT = roomLimitsOf(JSON.stringify({ BUCKET_RATE: 40, BUCKET_DEPTH: 340, FLOOD: 20, WINDOW_S: 5, BAD_TICKS: 60, BAD_VALUES: 5 }));
@@ -221,6 +221,14 @@ const DISHONEST = {
     a.send = (sock, msg) => {
       send(sock, msg);
       if (msg.type === CT.INPUT) send(sock, msg);
+    };
+  },
+  'every tick twice, and one from long ago whenever the room says that it is early': (a) => {
+    DISHONEST['every tick twice'](a);
+    const steer = a._steer;
+    a._steer = (ack, waiting, flags) => {
+      if (flags & EARLY) a.send(a.sock, { type: CT.INPUT, count: 1, seq: 0, viewTick: 0, viewFrac: 0, ticks: [tickOf({})] });
+      steer.call(a, ack, waiting, flags);
     };
   },
   'far ahead of the room all the time': (a) => ownTicks(a, 40, 1),

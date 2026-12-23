@@ -927,16 +927,16 @@ export class MatchRoom {
    * Its ticks do not go on from the last one it sent. It jumped on: it stood still itself, and its clock starts again where
    * it takes the room to be (after a standstill of the room's too far on, whatever it heard before). Or it went back: it
    * heard that it is early. Either way a snapshot before the room has stepped the first of them tells its phone nothing of
-   * them (MatchClock: it is of the ticks before).
+   * them (MatchClock: it is of the ticks before). Back though nothing told it to: what it was let send again before is over.
    */
   _newRun(p, seq, now) {
     p.run = seq;
     p.kept = false;
     if (seq > p.sent) {
       if (this.skips.add(now, 0) > 0) p.told = UNTOLD;
-    } else if (p.back) {
+    } else {
+      p.again = p.back ? p.nextSeq + LIMITS.QUEUE - seq : 0;
       p.back = false;
-      p.again = p.nextSeq + LIMITS.QUEUE - seq;
     }
   }
 
