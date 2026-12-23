@@ -546,12 +546,13 @@ class ThePapers(unittest.TestCase):
 
     def test_the_guide_names_files_and_options_that_are_there(self):
         text, files = self.paper("how_to.txt"), rename.files_of(REPO)
-        website = any(f.startswith(GAME + "server/site/") for f in files)
+        # Files of branches that are not merged yet: each is asked for as soon as its neighbour is there.
+        coming = {"server/SITE.txt": "server/site/", "site/brand.json": "server/site/", "tools/qa/release_codes.py": "tools/qa/release_identity.py"}
+        coming = {name for name, neighbour in coming.items() if not any(f.startswith(GAME + neighbour) for f in files)}
         named = set(re.findall(r"[\w*][\w./*-]*\.(?:py|sh|txt|cfg|json)\b", text)) - {"env.sh"}      # (env.sh is the build machine's own)
         self.assertGreater(len(named), 15)
-        for name in sorted(named):
-            if website or name not in ("server/SITE.txt", "site/brand.json"):                    # (they come with the website)
-                self.assertTrue([f for f in files if fnmatch.fnmatch("/" + f, "*/" + name)], name)
+        for name in sorted(named - coming):
+            self.assertTrue([f for f in files if fnmatch.fnmatch("/" + f, "*/" + name)], name)
         run = re.search(r"(?s)rename\.py --name.*?--check\n", text).group(0)
         with open(rename.__file__, encoding="utf-8") as f:
             program = f.read()

@@ -1,45 +1,41 @@
-HOW TO: THE DAY OF THE NEW NAME. In this order; a step that fails is ended before the next one starts. NAME = the new name,
+HOW TO: THE DAY OF THE NEW NAME, in this order; a step that fails is ended before the next one starts. NAME = the new name,
 WORD = the same in one word and small letters, DOMAIN = the bare domain. Before step 1 is done the name is written down nowhere.
 
-BEFORE THE RUN
  1. The domain is bought and active in the account our servers run in (a name without its domain is no name yet).
- 2. The six new addresses are added to the servers as they run today, in the account's own pages: api. relay. dl. pay. match.
-    diag. in front of DOMAIN, each to its server wa-api ... wa-diag. The old addresses stay on (workers_dev = true): the old
-    game's phones know no other. Each new one is asked once and answers as the old one does.
+ 2. Its six addresses are added to the servers as they run today, in the account's own pages: api. relay. dl. pay. match. diag.
+    in front of DOMAIN, each to its server wa-api ... wa-diag. Each is asked once and answers as the old one does. The old
+    addresses stay on: the old game's phones know no other.
  3. The new key, in a NEW folder outside the repository, never in the old key's (a build takes the key that lies there):
       umask 077; mkdir KEYS; cd KEYS; head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' > release.pass
       head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > save_secret
       keytool -genkeypair -noprompt -keystore release.keystore -alias WORD -keyalg RSA -keysize 4096 -validity 10000 \
         -storepass:file release.pass -keypass:file release.pass -dname "CN=NAME"
-    Two copies at two places, one with the owner, both compared by sha256sum: without this key the game never gets an update.
- 4. The certificate's number, which is public (it and the package go into Android's developer verification):
       keytool -list -v -keystore release.keystore -alias WORD -storepass:file release.pass | grep SHA256:
- 5. Every lane is merged, the tree is clean, the tests are green. words.sample.txt is copied out of the repository and filled in.
-
-THE RUN (in the repository's root)
- 6. python3 LoneWolfArena/tools/rename/rename.py --name "NAME" --short FIRSTWORD --package a.b.c --domain DOMAIN \
+    The last line shows the certificate's NUMBER. It is public; it and the package go into Android's developer verification.
+    Two copies at two places, one with the owner, compared by sha256sum: without this key the game never gets an update.
+ 4. Every branch is merged, the tests are green, the tree is clean. words.sample.txt is copied out of the repository and filled in.
+ 5. python3 LoneWolfArena/tools/rename/rename.py --name "NAME" --short FIRSTWORD --package a.b.c --domain DOMAIN \
       --cert NUMBER --words FILE --check
-    It may say neither NOT KNOWN (a place without a row: the row goes into table.txt, no place is changed by hand) nor OPEN (an
-    old word without a new one); --places shows every place. Then the same with --write, and once more with --check: 0 places.
- 7. git diff --stat: no .meta file, no picture; of the old game export_presets.cfg and tools/ci/emulator_test.sh alone. Commit.
- 8. The new pictures of art_list.txt are in their places; tools/save_secret.sh record KEYS/save_secret. Commit.
- 9. A branch merged later, or goldens the old game writes again, bring old words back: step 6 again, each time.
-
-TESTS AND BUILDS
-10. On the build machine first: LW_KEY_DIR = KEYS in env.sh, then Unity/Tools/install_uwrun.sh, install_uwarm.sh and
-    install_fastcheck.sh (their copies hold the name). Then tools/rename/test_rename.py, tools/qa/test_*.py, check_project.py and
-    the tests in Unity/Tools (test_build_apk.sh and test_release_fence.sh too), dotnet_test.sh, all server tests, all of Unity's.
-11. A hardened test APK (WA_HARDEN=1 Unity/Tools/build_apk.sh ...) on a phone: the whole game once, a restart, the phone's log.
-    From the same commit the release: Unity/Tools/build_apk.sh --release --version-code N --version-name X.Y.Z ...
-12. The servers are deployed from this commit: pay, diag, relay, match, dl, api (MATCH_CF_URL = https://match.DOMAIN), admin. The
+    It may say neither NOT KNOWN (a place without a row: the row goes into table.txt, no place is changed by hand) nor OPEN (an old
+    word without a new one). Then the same with --write, and with --check again: 0 places. git diff --stat shows no .meta file, no
+    picture, and of the old game export_presets.cfg and tools/ci/emulator_test.sh alone. Commit. A branch merged later, or goldens
+    the old game writes again, bring old words back: this step again, each time.
+ 6. The new pictures of art_list.txt are in their places; tools/save_secret.sh record KEYS/save_secret. Commit.
+ 7. On the build machine LW_KEY_DIR = KEYS in env.sh, then Unity/Tools/install_uwrun.sh, install_uwarm.sh, install_fastcheck.sh
+    (their copies hold the name). All tests: tools/rename/test_rename.py, tools/qa/test_*.py, those in Unity/Tools (with
+    test_build_apk.sh and test_release_fence.sh), dotnet_test.sh, the servers', the whole Unity suites.
+ 8. A hardened test APK (WA_HARDEN=1 Unity/Tools/build_apk.sh ...) on a phone: the whole game once, a restart, the phone's log. From
+    the same commit the release: Unity/Tools/build_apk.sh --release --version-code N --version-name X.Y.Z ... Before that APK leaves
+    the machine: tools/qa/release_codes.py add N X.Y.Z, commit, and step 9 (the crash server takes no report of a build it does not know).
+ 9. The servers are deployed from this commit: pay, diag, relay, match, dl, api (MATCH_CF_URL = https://match.DOMAIN), admin. The
     payment company's page gets the same path on pay.DOMAIN; one small real order is paid and its coins arrive.
-13. The website (server/SITE.txt): the APK's facts and the last names in site/brand.json; "live" when its own check says YES.
-14. UPDATE LINK (admin panel) stays the old address while old phones are to be told, they open no other; then DOMAIN/app.
+10. The website (server/SITE.txt): the APK's facts and the last names in site/brand.json; "live" when its own check says YES.
+11. UPDATE LINK (admin panel) stays the old address while old phones are to be told, they open no other; then DOMAIN/app.
 
 WHAT THE LEAD LOOKS AT, ON A PHONE
-15. The icon and the name under it, also among the recent apps and in the app's details; the start picture; the logo everywhere.
-16. The mode's card and the map's name, HOW TO PLAY and HELP, the rooms, the results (both sides' names and the line under them),
-    CAREER and HISTORY, every outfit, profile picture and name card, the coins, SETTINGS, an invite's text and link, PRIVACY and
-    TERMS to their end, the page after a payment, the crash report's note, the microphone's question.
-17. The live settings hold texts of their own (NOTICE, MAINTENANCE, names of packs and rooms): they are read in the admin panel.
-    On an old phone the old game still signs in, chats and plays. The admin panel, the download page and the website, once each.
+12. The icon and the name under it, also among the recent apps and in the app's details; the start picture; the logo everywhere; the
+    mode's card and the map's name, HOW TO PLAY and HELP, the rooms, the results (both sides' names and the line under them), CAREER
+    and HISTORY, every outfit, profile picture and name card, the coins, SETTINGS, an invite's text and link, PRIVACY and TERMS to
+    their end, the page after a payment, the crash report's note, the microphone's question.
+13. The live settings hold texts of their own (NOTICE, MAINTENANCE, names of packs and rooms): they are read in the admin panel. On
+    an old phone the old game still signs in, chats and plays. The admin panel, the download page and the website, once each.
