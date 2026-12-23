@@ -32,12 +32,14 @@ export const TICKET_PATH = '/v1/match/ticket';
 export const REPORT_PATH = '/v1/match/report';
 export const REPORT_MAX = 256 * 1024;            // bytes of one report (a 100-player result row)
 // Bytes of one ticket ask (most other calls take MAX_BODY, 4,096: too few once both id lists are
-// full). The largest ask the contract allows (askOfBody: each field in its form at its longest,
-// both id lists at 50, and every character of the free texts, outfit 64 and rules 400, written as
-// a 6-byte \u escape) is 6,784 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character)
-// at most 5,392. 8 KB holds either with room for an encoder's spacing, and what wa-api sends on to
-// a host stays well under the host's own cap on an ask (MAX_ASK, 16 KB).
-export const TICKET_MAX = 8 * 1024;
+// full). An id in a list is 35 bytes; the lists hold at most MM.BLOCKED_MAX and MM.FRIENDS_MAX of them.
+// All the rest of the largest ask the contract allows (askOfBody: each field in its form at its
+// longest, every character of the free texts, outfit 64 and rules 400, written as a 6-byte \u escape)
+// is 3,284 bytes; as the games' own JSON writes it (raw UTF-8, at most 3 bytes a character) 1,892. So
+// a player with 200 blocks and 50 friends sends at most 12,034 bytes: 16 KB holds that with room for
+// an encoder's spacing, and what wa-api sends on to a host stays under the host's own cap on an ask
+// (MAX_ASK, 16 KB: the free texts are raw by then, the integrity report and the tid stay here).
+export const TICKET_MAX = 16 * 1024;
 const MM_PATH = '/v1/mm';
 const HOST_TIMEOUT_MS = 5000;
 const START_ASK_MS = 3000;                        // (START's batch comes after it, and the game waits 8 s)
@@ -160,6 +162,30 @@ export function integrityOf(v) {
 export function refuseIntegrity(cfg, sig) {
   if (sig === 'mismatch' && cfg.match_integrity_refuse === true) throw new HttpError(403, 'integrity');
 }
+
+// ------------------------------------------------------------ when no new match begins
+
+// ONLINE MATCHES CLOSED (SERVER.txt RUNTIME SETTINGS): while the owner's switch match_open is off (it
+// is on by default), and while the setting maintenance has a text, no new match on the match server
+// is begun, free or paid. Refused with 403 "off" {what: "match", msg} or
+// 503 "maintenance" {msg: the text}: every ticket for a new quick match or custom room, also the next
+// ask of a player who waits already (ticket); and, before any coin moves, a paid room of the Unity
+// game made, joined, invited to or started (src/challenges.js; in a maintenance the gate 'paid' of
+// src/index.js closes every paid room first). A match under way goes on to its end: a seat a search
+// was given is given again to that search (ticket), and so are the seats of a started paid room; a
+// leave always goes. Settings that cannot be read at all close no ticket: it moves no coins.
+const MATCHES_OFF = 'Online matches are switched off for now. Please try again later.';
+
+/** What a new match on the match server is refused with now (cfg: the runtime settings), or null: they are open. */
+export function matchesShut(cfg) {
+  if (cfg.maintenance) return new HttpError(503, 'maintenance', { msg: cfg.maintenance });
+  return cfg.match_open ? null : new HttpError(403, 'off', { what: 'match', msg: MATCHES_OFF });
+}
+
+// A room code no host ever gives out (match/src/host/mm.js randomCode: never a 0 in front). An ask
+// for it takes the player out of whatever he waits for and starts nothing; what it still answers is
+// the seat its search (q) was given before, or a "wait" while that seat's room is being made.
+const NO_CODE = '000000';
 
 // ------------------------------------------------------------ POST /v1/match/ticket
 
@@ -354,8 +380,9 @@ function meetingOf(a, cfg) {
 // {integrity?} (THE INTEGRITY REPORT).
 // -> a seat {room, slot, team, mode, url, ticket[, vs, with: an opponent's and a teammate's name, of a quick match]} | {wait, retry_ms, ...} | {left}.
 // 403 "banned" {until, level, reason} (standingOf) and 403 "integrity" (sig=mismatch while
-// match_integrity_refuse is on), neither ever for a paid room's seat; 403 "nobody" (meetingOf); 503
-// "match_off" (no host, or it cannot be reached).
+// match_integrity_refuse is on), neither ever for a paid room's seat; 403 "off" {what: "match", msg}
+// and 503 "maintenance" {msg} (ONLINE MATCHES CLOSED); 403 "nobody" (meetingOf); 503 "match_off" (no
+// host, or it cannot be reached).
 export async function ticket(cx) {
   const a = askOfBody(parseJson(cx.raw));
   if (!a) throw bad();
@@ -380,7 +407,8 @@ export async function ticket(cx) {
     if (ban) throw new HttpError(403, 'banned', ban);
     refuseIntegrity(cfg, a.sig);
   }
-  const meeting = meetingOf(a, cfg);
+  const shut = a.tid ? null : matchesShut(cfg);
+  const wants = shut ? { code: NO_CODE } : { group: a.group, code: a.code, team: a.team, rules: a.rules, start: a.start, ...meetingOf(a, cfg) };
   let host;
   let mode = a.mode;
   let paid = null;
@@ -388,9 +416,9 @@ export async function ticket(cx) {
   else host = a.code ? hosts.cf ?? hosts.node : hostFor(hosts, a.mode);
   if (!host) throw new HttpError(503, 'match_off');
   const out = await askHost(env, host, {
-    account: acct.id, name: acct.name, outfit: a.outfit, q: a.q, mode, proto: a.proto, numbers: a.numbers, low: st?.low === 1,
-    group: a.group, code: a.code, team: a.team, rules: a.rules, start: a.start, paid, ...meeting,
+    account: acct.id, name: acct.name, outfit: a.outfit, q: a.q, mode, proto: a.proto, numbers: a.numbers, low: st?.low === 1, paid, ...wants,
   }, now);
+  if (shut && out.ok !== true) throw shut;
   if (out.ok !== true) {
     const [status, err] = REFUSED[out.err] ?? [503, 'match_off'];
     throw new HttpError(status, err);
@@ -471,8 +499,8 @@ export async function breakerOn(env, reason, now) {
 // The breaker (anticheat.js BAN): more than BREAKER.ACCOUNTS established accounts (made MIN_AGE_D
 // days ago or more, with MIN_MATCHES refereed matches or more: match_trust.matches), or more than
 // ANY_ACCOUNTS accounts of any age, banned for one reason within WINDOW_S: lift those bans, and that
-// reason only kicks for OFF_S (a broken build, not cheaters arriving together). New accounts made to
-// trip it count only past ANY_ACCOUNTS. MIN_AGE_D and MIN_MATCHES both 0: every account counts.
+// reason only kicks for OFF_S (a broken build, not cheaters). MIN_AGE_D and MIN_MATCHES both 0: every
+// account is an established one.
 export async function checkBreaker(env, reason, now) {
   const db = env.DB;
   const b = acOf(env).BREAKER;

@@ -130,11 +130,9 @@ const counted = (a, now, L) => (now >= a.rate_win && now < a.rate_win + L.RATE_W
 // has one; the tests make many), id -> {win, n}, n = the calls of the id in the window that starts
 // at win, the database's own count of it included. Past RATE such a GET is refused before any
 // database call. Ids whose window is over are dropped once a minute, and at most GETS_MAX ids are
-// kept (the oldest goes first). Two things follow, both accepted: the count is per isolate, so an
-// account whose calls reach several isolates can read up to RATE a minute in each (its one write a
-// minute still reaches the database); and a call refused with 429 "slow" does not spend its ts, so
-// that ts stays valid until a newer one is taken (a GET only reads; every change keeps its own
-// guard).
+// kept (the oldest goes first). The count is this isolate's own; the one write a minute reaches the
+// database's. A call refused with 429 "slow" does not take its ts (a GET only reads; every change
+// keeps its own guard).
 export const GETS_MAX = 5000;
 const gets = new WeakMap();
 const live = (g, now, L) => (g && now >= g.win && now < g.win + L.RATE_WINDOW ? g : null);

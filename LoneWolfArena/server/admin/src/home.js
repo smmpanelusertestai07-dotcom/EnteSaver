@@ -2,6 +2,7 @@
 import { HttpError, ok } from './http.js';
 import { GATED, NEW_OP, amountOf, bad, change, newTok, opOf, stmt, textOf } from './db.js';
 import { mintLimit, mintOk, mintUsedSql, overMint } from './mint.js';
+import { cheapPack } from './runtime.js';
 import { notTwice, seenOf, twiceBefore } from './twice.js';
 import { settings } from '../../src/settings.js';
 import { ADMIN_WAIT_MS, noteRows } from '../../src/notify.js';
@@ -13,9 +14,11 @@ const PAISE = 'COALESCE(SUM(CAST(ROUND(CAST(inr AS REAL) * 100) AS INTEGER)), 0)
 
 // GET home -> {accounts, open, blocked, moved, limit, seen5m, seen24h, new_today, deposit, winning,
 //   escrow, withdrawals: {n, coins}, orders_today: {n, inr}, by_hand_today: {n, inr}, orphans: {n,
-//   inr}, rooms: {open, running}, maintenance, notice, features, downloads}. orders_today: the orders
-//   whose money came in today; by_hand_today: the older ones an admin closed today (books.js CREDIT
-//   THIS ORDER, SETTLED WITH ADD: their money came in before). orphans: every order paid after its account
+//   inr}, rooms: {open, running}, maintenance, notice, features, match_open, packs_cheap, downloads}.
+//   packs_cheap: a pack in force sells a coin for less than a diamond pays out, so every phone has its
+//   WITHDRAW off (runtime.js cheapPack). orders_today: the orders whose money came in today;
+//   by_hand_today: the older ones an admin closed today (books.js CREDIT THIS ORDER, SETTLED WITH ADD:
+//   their money came in before). orphans: every order paid after its account
 //   was deleted (state 'orphan': no coins went anywhere; the owner refunds it by UPI; one he marked
 //   REFUNDED BY UPI is 'upi_refunded' and no longer counts, nor does one credited when its phone
 //   made the account again: 'paid' then, in orders_today of that day, src/pay.js creditOnReturn).
@@ -61,7 +64,8 @@ export async function home(cx) {
     by_hand_today: { n: r.hand_n, inr: rupees(r.hand_paise) },
     orphans: { n: r.orphan_n, inr: rupees(r.orphan_paise) },
     rooms: { open: r.rooms_open, running: r.rooms_running },
-    maintenance: cfg.maintenance, notice: cfg.notice, features: cfg.features, downloads, backup, crashes,
+    maintenance: cfg.maintenance, notice: cfg.notice, features: cfg.features, match_open: cfg.match_open,
+    packs_cheap: cheapPack(cfg.packs) !== null, downloads, backup, crashes,
   });
 }
 

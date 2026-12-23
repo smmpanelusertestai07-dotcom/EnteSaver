@@ -28,8 +28,11 @@ import { EMPTY_SHA256, sha256Hex } from './util.js';
 // Never closed: status, hello, adult, every read, a challenge's leave, kick and cancel (they give fees
 // back), a withdrawal's cancel (it gives diamonds back), beat and result (a running match goes on to
 // its end), an order's state (a payment made is always credited), the restore calls, the payment
-// webhook, the cron and the match server's two calls (src/match.js: a ticket, a host's report;
-// they move no coins). The one read that closes: GET /v1/gift/limits, with gifts ('gift').
+// webhook, the cron and a match host's report. The one read that closes: GET /v1/gift/limits, with
+// gifts ('gift'). A match ticket has no gate here, since a match under way needs it to its end: the
+// call itself refuses a new match while `maintenance` has a text or the switch match_open is off
+// (src/match.js ONLINE MATCHES CLOSED), and so do the calls that make, join, invite to or start a
+// paid room of the Unity game (src/challenges.js).
 const ROUTES = new Map([
   ['/v1/status', ['GET', status]],
   ['/v1/hello', ['POST', hello]],

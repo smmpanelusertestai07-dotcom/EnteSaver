@@ -8,12 +8,10 @@ daily peak; "average" is over the whole day.
 
 SIGNALS TO WATCH (read them every week once the game has 100 online at the peak)
 - The relay's CPU time and sockets: today ONE Durable Object ("hub", relay/src/hub.js) holds every
-  phone, with one thread (part 1 says when it is full), a hard cap of MAX_CONNS = 2000 sockets
-  (past it one that has not signed in makes room, and when there is none a new one gets 503; the
-  thread is full long before) and Cloudflare's soft limit of about 1,000 requests a second for one
-  object (MATCH_SERVER.txt COST AND THE FREE PLAN). Every publish to an open class (the lobby,
-  cards, rooms, groups, searches) is sent by that one object to every matching subscriber, so its
-  work grows with the square of the players online.
+  phone, with one thread, so part 1 is due by the count it names. Cloudflare's dashboard shows the
+  object's CPU time and requests. Every publish to an open class (the lobby, cards, rooms, groups,
+  searches) is sent by that one object to every matching subscriber, so its work grows with the square
+  of the players online.
 - match_results: one row per match (wa-api, migration 0011), its row JSON up to 256 KB (per player
   numbers and aim measures), never pruned. D1 caps one database's size (10 GB on the paid plan when
   read for this note; check developers.cloudflare.com/d1/platform/limits before relying on it), and
@@ -25,22 +23,13 @@ SIGNALS TO WATCH (read them every week once the game has 100 online at the peak)
 Must be live before 400 online at the peak; start building when the peak passes 200 (about two
 weeks of work and a staged rollout).
 
-Why 400: the hub's one thread. Measured 22 Dec 2026 on the development machine of MATCH_SERVER.txt
-LOAD TEST, in workerd (the runtime Cloudflare's Workers run on), by its process's CPU time: a
-message costs about 40 us to take and 30 us for each phone that hears it, the same with 20 and with
-300 sockets (relay/src/listeners.js finds a topic's listeners by its text). So, a second:
-- a phone in a relayed 1 v 1 that talks (18 messages with 31 packets, each heard by both phones)
-  takes 2.6 ms of it, one in a relayed SQUAD of 8 people 6 to 12 ms;
-- the lobby: every phone announces itself about 3 times a minute (scripts/cloud.gd PRESENCE_S, its
-  answers to players new to it, a match begun or ended) and everyone online hears it: 6 % of a core
-  at 200 online, 24 % at 400, 96 % at 800 (twice that at the most: the hub passes on 6 a minute of
-  each phone, relay/src/hub.js LOBBY_PER_S);
-- with a quarter of the phones in relayed 1 v 1 matches, the thread is half busy at about 400
-  online and full at about 600.
-Cloudflare's machines may be faster or slower than this one: the object's CPU time in the dashboard
-says the true number (at 100 online it should be under 10 % of a core). Its soft limit of 1,000
-requests a second, should it count WebSocket messages, is there with about 55 phones in relayed
-matches at once.
+Why 400: the hub has one thread. Everyone online hears each phone's announcements (about 3 a minute,
+scripts/cloud.gd PRESENCE_S), and a relayed match costs it for every packet and every phone that hears
+it. That was measured on 22 Dec 2026 on the development machine of MATCH_SERVER.txt LOAD TEST, in
+workerd, the runtime Cloudflare's Workers run on (the private notes have the numbers), and 400 leaves
+room for a busy evening. Cloudflare's machines may be faster or slower: the object's CPU time in the
+dashboard says the true number. At 100 online it should be under 10 % of a core; when it is more,
+part 1 comes that much earlier.
 
 The difficulty: today's Godot builds open wss://wa-relay.../mqtt and say who they are only inside
 the socket (MQTT CONNECT). The Worker has to pick the object at the upgrade, before that, so it
@@ -163,21 +152,21 @@ delete and multipart uploads over a Map, and the D1 stand-in):
 3. COST KNOBS (what each switch costs or saves; all already off or at their cheapest by default)
 - net_stats (runtime setting, off): each finished Cloudflare room adds its counts in one D1
   statement, 3 to 10 rows (colo x kind x bucket). At 30,000 rooms a day that is up to 300,000 rows
-  written a day: past the free plan's 100,000, small on the paid plan. Turn it on for a week at a
-  time; if it has to stay on, the next knob is net_stats_every (count one room in N).
+  written a day: small on the paid plan. Turn it on for a week at a time; if it has to stay on, the
+  next knob is net_stats_every (count one room in N).
 - paid_rtt_cap_ms (runtime setting, 0): 3 PINGs at most per paid join: nothing to pay.
-- room_pass (runtime setting): nothing to pay; with it on, names nobody handed out never reach an
-  object (each such socket would be a billed request).
-- relay_signed_door (runtime setting): nothing to pay; with it on, a request without an account's
-  sign-in never reaches the relay's hub. A game that brings none (1.14.1 and before) then asks the
-  Worker about 120 times an hour while it is open.
+- room_pass (runtime setting): nothing to pay; with it on, wa-match itself answers an address without
+  its room's pass, and no object is asked.
+- relay_signed_door (runtime setting): nothing to pay; with it on, the Worker itself answers a request
+  without an account's sign-in. It goes on once few phones are left on 1.14.1 or before (SERVER.txt
+  THE RELAY, THE OWNER'S LIST).
 - The match server: rooms of up to 8 players on Cloudflare, the battle royale on the Node host
   (MATCH_SERVER.txt COST AND THE FREE PLAN has the per-match formula); a running room's alarm every
   WATCH_MS (2 minutes) is one request and one storage write.
 - The relay: RELAY_LIMITS (its secret: each account's packets a day, a row of the hub's storage read
   counting as one and a row written as 50: SERVER.txt DAILY BUDGET), chat_keep_h (runtime: how long
-  chat lines are kept), MAX_CONNS (a constant: the hard stop), and after part 1 RELAY_HUBS and
-  FLUSH_MS (the mesh's batches).
+  chat lines are kept), MAX_CONNS (a constant: the most sockets of one hub), and after part 1
+  RELAY_HUBS and FLUSH_MS (the mesh's batches).
 - wa-api: SETTINGS_TTL (how often each isolate reads the settings), the reports' windows; Workers
   Logs keep only what the code writes (no invocation logs) on every Worker.
 - R2 (part 2): one object a month and a few reads: free tier.

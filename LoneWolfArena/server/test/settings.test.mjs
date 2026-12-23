@@ -74,6 +74,7 @@ describe('checkSetting: every key', () => {
       'withdraw_restore_wait_h',
       'recovery_keyed',
       'room_pass',
+      'match_open',
       'match_friends_only',
       'paid_same_app',
       'match_integrity_refuse',
@@ -106,7 +107,7 @@ describe('checkSetting: every key', () => {
   });
 
   test('packs: 1 to 8 of {id, coins, inr}; the price as the gateway takes it ("10.00")', () => {
-    good('packs', [{ id: 'x10', coins: 10, inr: '1.00' }]); // (the lowest price; coins a rupee are the owner's choice)
+    good('packs', [{ id: 'x10', coins: 10, inr: '1.00' }]); // (the lowest price; the admin panel saves only Rs 1 a coin or more: admin/src/runtime.js cheapPack)
     good('packs', [{ id: 'p1', coins: 100, inr: 100, extra: 'dropped' }], [{ id: 'p1', coins: 100, inr: '100.00' }]);
     good('packs', [{ id: 'a', coins: 1, inr: '10.5' }, { id: 'b', coins: 1000000, inr: '100000' }], [
       { id: 'a', coins: 1, inr: '10.50' },
@@ -237,6 +238,15 @@ describe('checkSetting: every key', () => {
     }
     const d = defaults({});
     assert.deepEqual([d.withdraw_restore_wait_h, d.recovery_keyed, d.room_pass, d.match_friends_only, d.paid_same_app, d.match_integrity_refuse, d.relay_exact_subs, d.relay_replay_check, d.relay_signed_door], [0, false, false, false, false, false, false, false, false]);
+  });
+
+  test('match_open: true or false; new online matches are on by default, and stay on when the stored value is none', () => {
+    good('match_open', true);
+    good('match_open', false);
+    for (const v of [1, 0, 'false', null, [], {}]) badValue('match_open', v);
+    assert.equal(defaults({}).match_open, true);
+    const of = (v) => fromRows({}, [{ k: 'match_open', v }]).match_open;
+    assert.deepEqual([of('false'), of('true'), of('"off"'), of('0'), of('not json')], [false, true, true, true, true]);
   });
 
   test('net_stats: true or false; paid_rtt_cap_ms: whole ms from 0 (off) to 1000, as wa-match takes them (both off by default)', async () => {

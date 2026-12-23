@@ -195,11 +195,15 @@ const SPEC = {
   withdraw_restore_wait_h: [() => 0, range(0, RESTORE_WAIT_MAX_H)],
   recovery_keyed: [() => false, flag],
   room_pass: [() => false, flag],
+  // the match server: whether new matches are begun, free or paid (match.js ONLINE MATCHES CLOSED: a
+  // ticket, and the paid challenges of the Unity game); a match under way goes on either way. On by
+  // default, and in cfg: a game can say it before its player searches
+  match_open: [() => true, flag],
   // the match server's matchmaking (match.js meetingOf): DUEL CHALLENGES FROM counts in quick
   // matches (FRIENDS: friends only; NOBODY: no search); off by default
   match_friends_only: [() => false, flag],
-  // paid challenges (challenges.js join): a join from another app than the challenge's (the Unity
-  // game, the Godot game) is refused, 409 "other_app"; off by default
+  // paid challenges (challenges.js join, THE SAME APP): a join from the Godot game into a challenge of
+  // the Unity game is refused too, 409 "other_app", as one the other way always is; off by default
   paid_same_app: [() => false, flag],
   // the match ticket (match.js THE INTEGRITY REPORT): a ticket whose game says sig=mismatch (an APK
   // not signed with the game's key) is refused, 403 "integrity", and so are its paid challenges'

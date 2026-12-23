@@ -64,7 +64,7 @@ export async function hello(cx) {
       .bind(id, daily, now, op),
     db.prepare('SELECT coins, win_coins, bought_paise FROM accounts WHERE id = ?1').bind(id),
   ]);
-  const a = r[3].results[0];
+  const a = present(r[3].results[0]);
   const { update_url } = await cfgOf(cx);
   return ok(
     { id, coins: a.coins, win_coins: a.win_coins, bought: rupeesOf(a.bought_paise), fresh: false, recovery: '', daily: r[1].meta.changes === 1 ? daily : 0, bonus: 0, update_url },
@@ -89,9 +89,7 @@ export async function adult(cx) {
 }
 
 // The accounts that count against the runtime setting max_accounts: every account row, closed ones
-// too. (An account closed by a recovery keeps its place until the admin panel deletes it: else a
-// fresh account's welcome bonus could be collected again and again by recovering new accounts
-// into one, each recovery freeing the place the next new account takes.)
+// too (an account closed by a recovery keeps its place until the admin panel deletes it).
 const ALL_ACCOUNTS = 'SELECT COUNT(*) AS n FROM accounts';
 
 // The first hello of an id: START_COINS (test mode), the welcome bonus (the runtime setting

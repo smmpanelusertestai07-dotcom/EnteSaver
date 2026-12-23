@@ -1,7 +1,9 @@
 // THE TICKET'S BODY (src/match.js TICKET_MAX; design MATCH_SERVER.txt TICKETS): the largest ask the
 // contract allows always fits the ticket route's cap, however the phone's JSON writes its free texts
 // (an encoder that writes every character that is not ASCII as a 6-byte \u escape included), so it
-// reaches the ask's own checks; a body past the cap is still 413 "big", read no further.
+// reaches the ask's own checks; a body past the cap is still 413 "big", read no further. The lengths
+// of the two id lists are the matchmaker's own (MM.BLOCKED_MAX, MM.FRIENDS_MAX), and the cap holds a
+// block list of BLOCKS (200) whatever MM.BLOCKED_MAX is.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { handle } from '../match/src/cf/room_do.js';
@@ -13,7 +15,7 @@ import { RULES_TEXT_MAX } from '../match/src/core/rules_text.js';
 import { MAX_ASK } from '../match/src/host/mm.js';
 import { MAX_BODY } from '../src/config.js';
 import { INTEGRITY_MAX, TICKET_MAX, TICKET_PATH, integrityOf } from '../src/match.js';
-import { T0, call, clock, makeEnv, makeKeys, players } from './helpers.mjs';
+import { T0, call, clock, makeEnv, makeKeys, players, setCfg } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -58,15 +60,27 @@ const bytes = (s) => Buffer.byteLength(s, 'utf8');
 const id = (n) => n.toString(16).padStart(32, '0');
 const ids = (n, from) => Array.from({ length: n }, (_, i) => id(from + i));
 const WIDE = '\u0939'; // a letter that is not ASCII (Devanagari HA)
+const BLOCKS = 200; // the longest block list the games keep, or are to keep
 
 // The largest custom room ask the contract allows (TICKETS: custom room and every field an ask may
-// also carry): the longest q, both 50-id lists, the longest outfit and rules text, the longest
+// also carry): the longest q, both id lists full, the longest outfit and rules text, the longest
 // integrity report.
 const largestCustom = () => ({
   q: 'Q'.repeat(64), proto: PROTO, numbers: NUMBERS_V, code: 'new', team: 1, rules: WIDE.repeat(RULES_TEXT_MAX), start: false,
-  outfit: WIDE.repeat(64), blocked: ids(MM.BLOCKED_MAX, 1), challenges_from: 2, friends: ids(MM.FRIENDS_MAX, 101),
+  outfit: WIDE.repeat(64), blocked: ids(MM.BLOCKED_MAX, 1), challenges_from: 2, friends: ids(MM.FRIENDS_MAX, 0x1000),
   integrity: `v1 sig=mismatch${' abcde=1'.repeat(8)}`,
 });
+// The union of every kind's fields (a tid makes it a paid room's ask).
+const everyField = () => ({ ...largestCustom(), mode: 4, proto: 0xffff, numbers: 0xffff, group: ids(4, 0x2000), code: '123456', tid: 'f'.repeat(16), leave: false });
+
+// The matchmaker as it is once the games keep BLOCKS blocks, for the time of one test.
+function longBlockList(t) {
+  const was = MM.BLOCKED_MAX;
+  MM.BLOCKED_MAX = Math.max(was, BLOCKS);
+  t.after(() => {
+    MM.BLOCKED_MAX = was;
+  });
+}
 
 test('the largest custom room ask the contract allows fits the cap, every free character a 6-byte escape: it is served (it was 413 at 4,096 bytes)', async () => {
   const { env, asks } = setup();
@@ -88,16 +102,47 @@ test('the largest custom room ask the contract allows fits the cap, every free c
   assert.ok(bytes(asks[0]) < MAX_ASK, `what went on to the host (${bytes(asks[0])} bytes) is within its own cap`);
 });
 
-test('every field an ask may carry, each at its longest and every free character a 6-byte escape, still fits the cap; one byte past it is 413 "big"', async () => {
+test(`a player with ${BLOCKS} blocks starts a match: his ask is served and the host gets the whole list, in a quick match (his friends with it) and in a custom room; one id more is 400 "bad"`, async (t) => {
+  longBlockList(t);
+  const { env, asks } = setup();
+  setCfg(env, 'match_friends_only', true); // (only then a quick match's friends go on to the host)
+  const [a, b] = await players(env, 2);
+  const blocked = ids(MM.BLOCKED_MAX, 1);
+  const friends = ids(MM.FRIENDS_MAX, 0x1000);
+  const quick = { q: 'Q'.repeat(64), proto: PROTO, numbers: NUMBERS_V, mode: 3, group: [a.id, ...ids(3, 0x2000)], outfit: WIDE.repeat(64), blocked, challenges_from: 1, friends };
+  for (const [p, ask] of [[a, quick], [b, { ...largestCustom(), blocked, challenges_from: 0 }]]) {
+    const r = await call(env, p, 'POST', TICKET_PATH, asciiJson(ask));
+    assert.deepEqual([r.status, r.body.wait], [200, true], JSON.stringify(r.body));
+    const text = asks.at(-1);
+    const sent = JSON.parse(text);
+    assert.deepEqual(sent.blocked, blocked, 'every block, in its order');
+    assert.deepEqual(sent.friends, ask === quick ? friends : undefined);
+    assert.ok(bytes(text) < MAX_ASK, `what went on to the host (${bytes(text)} bytes) is within its own cap`);
+  }
+  const more = await call(env, a, 'POST', TICKET_PATH, JSON.stringify({ ...quick, blocked: ids(MM.BLOCKED_MAX + 1, 1) }));
+  assert.deepEqual([more.status, more.body.err], [400, 'bad']);
+  assert.equal(asks.length, 2);
+});
+
+test('every field an ask may carry, each at its longest and every free character a 6-byte escape, fits the cap, the block list at MM.BLOCKED_MAX and at 200; one byte past the cap is 413 "big"', async (t) => {
   const { env, asks } = setup();
   const [a, b] = await players(env, 2);
-  // the union of every kind's fields (a tid makes it a paid room's ask: there is no such challenge)
-  const all = { ...largestCustom(), mode: 4, proto: 0xffff, numbers: 0xffff, group: ids(4, 201), code: '123456', tid: 'f'.repeat(16), leave: false };
-  const text = asciiJson(all);
-  assert.equal(bytes(text), 6784, 'the size TICKET_MAX\'s comment gives');
-  assert.ok(bytes(text) <= TICKET_MAX, `${bytes(text)} bytes`);
-  // the same ask as the games' own JSON writes it (raw UTF-8: 3 bytes for this letter)
-  assert.equal(bytes(JSON.stringify(all)), 5392);
+  // (35 bytes an id: its 32 letters, its quotes and a comma; 3,284 all the rest, 1,892 as the games'
+  // own JSON writes it, raw UTF-8: 3 bytes for this letter)
+  const fits = () => {
+    const all = everyField();
+    const text = asciiJson(all);
+    const listed = 35 * (MM.BLOCKED_MAX + MM.FRIENDS_MAX);
+    assert.equal(bytes(text), 3284 + listed, 'the size TICKET_MAX\'s comment gives');
+    assert.equal(bytes(JSON.stringify(all)), 1892 + listed);
+    // (an encoder that puts a blank after every comma and colon)
+    const wide = bytes(text) + [...text.matchAll(/[,:]/g)].length;
+    assert.ok(wide <= TICKET_MAX, `${wide} bytes, ${MM.BLOCKED_MAX} blocks`);
+    return text;
+  };
+  const text = fits();
+  longBlockList(t);
+  fits();
   const r = await call(env, a, 'POST', TICKET_PATH, text);
   assert.deepEqual([r.status, r.body.err], [404, 'none'], 'read and checked to its end: no such paid challenge');
   // the cap holds: TICKET_MAX bytes are read, one more is refused before anything else

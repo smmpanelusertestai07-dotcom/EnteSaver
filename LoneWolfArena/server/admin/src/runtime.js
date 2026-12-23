@@ -47,6 +47,15 @@ export async function notesTables(db) {
   return row?.n === NOTES_TABLES.length;
 }
 
+// COIN PACKS: a coin costs at least COIN_INR rupees, what one diamond pays out (the owner's rule: 1 coin
+// = 1 diamond = Rs 1). While a pack sells one for less every phone turns its WITHDRAW off by itself
+// (Unity ServerApi.Config.cs PricedRight, scripts/server_api.gd priced_right), so no such list is
+// saved here. One that was saved before this rule stays in force: HOME and SETTINGS say what it does.
+export const COIN_INR = 1;
+
+/** The first pack of a checked list that sells a coin for less than COIN_INR rupees, or null. */
+export const cheapPack = (packs) => packs.find((p) => Number(p.inr) < p.coins * COIN_INR) ?? null;
+
 // What a change of a setting answers: {again, value, other?}. value: the one in force now. A retry of
 // an old change did nothing, and the setting may have been set to something else since: other: true.
 async function answered(cx, res, key, made) {
@@ -63,6 +72,13 @@ export async function setSetting(cx) {
   const reason = textOf(b.reason ?? '', 'reason', 0, 120);
   const r = checkSetting(key, b.value);
   if (!r.ok) throw new HttpError(400, 'bad', { field: 'value', msg: r.err });
+  const cheap = key === 'packs' ? cheapPack(r.value) : null;
+  if (cheap) {
+    throw new HttpError(400, 'bad', {
+      field: 'value',
+      msg: `packs: a coin must cost ₹${COIN_INR} or more, and ${cheap.id} sells ${cheap.coins} coins for ₹${cheap.inr}. With such a pack every phone turns WITHDRAW off.`,
+    });
+  }
   const db = cx.env.DB;
   if (key === 'notes' && r.value === true && !(await notesTables(db))) throw new HttpError(409, 'notes_table', { msg: NOTES_TABLE_MSG });
   const before = fromRows(cx.env, await rows(db))[key];

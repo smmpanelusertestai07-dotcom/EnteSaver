@@ -69,6 +69,7 @@ describe('a change', () => {
       ['withdraw_restore_wait_h', 6, 6],
       ['recovery_keyed', true, true],
       ['room_pass', true, true],
+      ['match_open', false, false],
       ['match_friends_only', true, true],
       ['paid_same_app', true, true],
       ['match_integrity_refuse', true, true],
@@ -152,6 +153,43 @@ describe('a change', () => {
     }
     assert.deepEqual(q(env, 'SELECT k FROM config'), []);
     assert.equal(logRows(env, 'setting').length, 0);
+  });
+
+  test('COIN PACKS: a pack that sells a coin for less than Rs 1 is refused with what it would do, and nothing is saved; Rs 1 or more a coin is taken', async () => {
+    clock.set(T0);
+    const env = adminEnv({ TEST_MODE: 'false' }, {});
+    const b = await loggedIn(env);
+    const right = { id: 'p10', coins: 10, inr: '10.00' };
+    for (const [pack, said] of [
+      [{ id: 'big', coins: 110, inr: 100 }, 'big sells 110 coins for ₹100.00'],
+      [{ id: 'x', coins: 100, inr: '99.99' }, 'x sells 100 coins for ₹99.99'],
+      [{ id: 'y', coins: 2, inr: '1.50' }, 'y sells 2 coins for ₹1.50'],
+    ]) {
+      for (const list of [[pack], [right, pack]]) {
+        const r = await set(b, 'packs', list);
+        assert.deepEqual([r.status, r.body.err, r.body.field], [400, 'bad', 'value'], pack.id);
+        assert.equal(r.body.msg, `packs: a coin must cost ₹1 or more, and ${said}. With such a pack every phone turns WITHDRAW off.`);
+      }
+    }
+    assert.deepEqual(q(env, 'SELECT k FROM config'), []);
+    assert.equal(logRows(env, 'setting').length, 0);
+    const list = [right, { id: 'dear', coins: 100, inr: '100.01' }, { id: 'one', coins: 1, inr: '1.00' }];
+    assert.deepEqual((await set(b, 'packs', list)).body, { ok: true, again: false, value: list });
+  });
+
+  test('COIN PACKS: a list saved before that rule stays in force, HOME says so, and any list can take its place', async () => {
+    clock.set(T0);
+    const env = adminEnv({ TEST_MODE: 'false' }, {});
+    const old = [{ id: 'big', coins: 110, inr: '100.00' }];
+    const b = await loggedIn(env);
+    assert.equal((await b.get('home')).body.packs_cheap, false, 'the packs the code sells');
+    setCfg(env, 'packs', old);
+    clock.add(SETTINGS_TTL);
+    assert.deepEqual((await status(env)).packs, old, 'no phone hears of other packs because of the rule');
+    assert.equal((await b.get('home')).body.packs_cheap, true);
+    const now = [{ id: 'p100', coins: 100, inr: '100.00' }];
+    assert.equal((await set(b, 'packs', now)).status, 200);
+    assert.equal((await b.get('home')).body.packs_cheap, false);
   });
 
   test('RESET puts the default back (the row goes) with an audit row', async () => {
