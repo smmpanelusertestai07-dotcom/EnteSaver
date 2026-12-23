@@ -323,9 +323,14 @@ namespace WolfArena.Server
                 paidBound = false;
                 seatMs = NO_SEAT;
                 stray = "";                          // (the server's word of before is old now)
+                PaidMates = 0;
             }
         }
         GDict paid = new GDict();
+        /// The players on this phone's side of Paid, this one too: those who share its pot when that side wins (the prize banner's
+        /// PrizeBannerRules.Numbers). As its room seats them until its START (FollowPaid), then as the server has them
+        /// (StartChallenge, TakeBack); 0 while not known. Not in Godot (gap_money.txt THE PRIZE OF UNEVEN SIDES).
+        public long PaidMates { get; private set; }
         /// The DEPOSIT wallet: the coins that were not won (bought coins: they pay entry fees first). Never negative;
         /// 0 while the coins are not known.
         public long DepositCoins => Math.Max(TotalCoins() - WinCoins, 0);

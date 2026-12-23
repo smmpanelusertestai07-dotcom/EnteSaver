@@ -22,6 +22,13 @@ Where this port differs, and why:
     hello was refused for it, or for the player's name (ServerApi.HelloWhy, CoinsTexts.OfflineNote). Tests:
     ServerAnswersTests AWrongDateIsSignedWithTheServersTimeOnceMore, ASecondWrongDateIsTheAnswer,
     ARefusedHelloSaysWhyOnTheCoinsPage.
+  THE PRIZE OF UNEVEN SIDES   the server shares a pot among the players of the side that won. Godot's prize banner divides it by
+    half the roster, which is that number for even sides alone. Here the match's banner says what this phone's player gets when
+    his side wins: the pot divided by the players on it (ServerApi.PaidMates: from the room's seats, at START from the roster),
+    "PRIZE 15 EACH" for two against one, "PRIZE 30" for the one (PrizeBannerRules.Numbers; PrizeBanner.Follow). Even sides and a
+    1 vs 1 read as in Godot. Tests: Tests/Server/RoomPrizeTests.cs Numbers_UnevenSides_AreWhatThisPlayersWinPays,
+    ServerUnitTests ThePlayersOfThisPhonesSideAreCounted, ServerSeatTests, Tests/UI/RoomPrizeUiTests.cs
+    Banner_Of_Uneven_Sides_Says_What_This_Players_Win_Pays.
   THE TEAM SIZES OF THE PAID ROOMS   the server's setting paid_sizes (some of 1, 2, 4; one that does not say it: all) is kept
     by ServerApi.CleanCfg under that key only when the server says it (DefaultCfg's keys stay Godot's, held by the goldens) and
     read with PaidSizes; a PAID room's create page shows these sizes alone, and follows new ones as it follows new fees (below).

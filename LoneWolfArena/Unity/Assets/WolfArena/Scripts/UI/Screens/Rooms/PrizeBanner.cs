@@ -58,12 +58,13 @@ namespace WolfArena.UI
 
         /// <summary>
         /// _process: the banner of `paid` (ServerApi.Paid) when the result is due (or forced: `paid` then still gives its numbers),
-        /// hidden without a fee; `viewSize` and `unit` (HudLayout.unit) place it. Call it every frame.
+        /// hidden without a fee; `viewSize` and `unit` (HudLayout.unit) place it. `mates`: the players on this phone's side (0 not
+        /// known: PrizeBannerRules.Numbers). Call it every frame.
         /// </summary>
-        public void Tick(double delta, bool resultDue, GDict paid, Vector2 viewSize, float unit)
+        public void Tick(double delta, bool resultDue, GDict paid, Vector2 viewSize, float unit, long mates = 0)
         {
             if (resultDue && !Force)
-                info = PrizeBannerRules.Numbers(paid);
+                info = PrizeBannerRules.Numbers(paid, mates);
             bool show = PrizeBannerRules.Shows(resultDue, Force, info);
             style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show)
@@ -80,13 +81,13 @@ namespace WolfArena.UI
 
         /// <summary>
         /// prize_banner.gd _process as the HUD runs it (HUD.Process, every frame: the HUD's assembly does not see the server): Tick
-        /// with the registered server's ServerApi.ResultDue() (G1: only the match bound to its paid challenge) and ServerApi.Paid
-        /// (Server.result_due(), Server.paid); no server registered: none due. Allocates nothing.
+        /// with the registered server's ServerApi.ResultDue() (G1: only the match bound to its paid challenge), ServerApi.Paid
+        /// (Server.result_due(), Server.paid) and PaidMates; no server registered: none due. Allocates nothing.
         /// </summary>
         public void Follow(double delta, Vector2 viewSize, float unit)
         {
             ServerApi api = Services.TryGet(out ServerApi found) ? found : null;
-            Tick(delta, api != null && api.ResultDue(), api?.Paid, viewSize, unit);
+            Tick(delta, api != null && api.ResultDue(), api?.Paid, viewSize, unit, api?.PaidMates ?? 0);
         }
 
         /// <summary>The banner's own numbers when forced (tours and tests).</summary>

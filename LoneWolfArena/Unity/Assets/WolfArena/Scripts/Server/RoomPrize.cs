@@ -13,7 +13,7 @@ namespace WolfArena.Server
     public readonly struct PrizeInfo
     {
         public readonly long Fee, Pot, Share;
-        /// <summary>A team game (size > 1): each winner gets a share ("PRIZE 40 EACH").</summary>
+        /// <summary>A team game (size > 1): each winner gets a share ("PRIZE 40 EACH"); not when this player is alone on his side.</summary>
         public readonly bool Team;
 
         public PrizeInfo(long fee, long pot, long share, bool team)
@@ -43,9 +43,12 @@ namespace WolfArena.Server
 
         /// <summary>
         /// The banner's numbers of a paid challenge (ServerApi.Paid): fee, pot (fee x the roster's players; 2 x size when
-        /// not known), share (each winner's: pot / the winners, half the roster, at least 1), team (size > 1).
+        /// not known), share (each winner's: pot / the winners), team (size > 1). The winners are the players of the side that wins
+        /// (server/src/settle.js payout): `mates`, those on this phone's side (ServerApi.PaidMates), whose win the banner tells its
+        /// player about. Godot takes half the roster, which is right for even sides only; so does this while the side is not known
+        /// (0). Not as Godot: Tools/ported_from/gap_money.txt THE PRIZE OF UNEVEN SIDES.
         /// </summary>
-        public static PrizeInfo Numbers(GDict p)
+        public static PrizeInfo Numbers(GDict p, long mates = 0)
         {
             long fee = ServerApi.IntAt(p, "fee", 0);
             long perSide = Math.Max(ServerApi.IntAt(p, "size", 1), 1);
@@ -53,7 +56,8 @@ namespace WolfArena.Server
             if (players < 2)
                 players = 2 * perSide;
             long pot = fee * players;
-            return new PrizeInfo(fee, pot, pot / Math.Max(players / 2, 1), perSide > 1);
+            bool known = mates >= 1 && mates < players;
+            return new PrizeInfo(fee, pot, pot / (known ? mates : Math.Max(players / 2, 1)), perSide > 1 && !(known && mates == 1));
         }
 
         /// <summary>The prize text: "PRIZE 80", a team game's "PRIZE 40 EACH" (shown: the number so far), in DIAMONDS.</summary>
