@@ -664,6 +664,28 @@ namespace WolfArena.Net.Tests
             }
         }
 
+        /// <summary>A wss:// server has to show a certificate that the system trusts, for the very host the link was asked for (the name
+        /// TLS is given). Nobody vouches for this one's: the link fails, the server reads not a byte of the request, and it is not asked
+        /// a second time.</summary>
+        [TestCase("localhost")]
+        [TestCase("other.example")]
+        public void AServerWhoseCertificateIsNotTrustedIsNotSpokenTo(string certificate)
+        {
+            using (var there = new LocalTlsServer(certificate))
+            {
+                var ws = new UnityWebSocketPeer { SupportedProtocols = new[] { "mqtt" }, HandshakeHeaders = Lines };
+                Assert.That(ws.ConnectToUrl("wss://localhost:" + there.Port + "/mqtt"), Is.EqualTo(0));
+                List<WsState> seen = PollUntil(ws, () => ws.GetReadyState() == WsState.Closed, 20000);
+                Assert.That(seen, Has.No.Member(WsState.Open));
+                Assert.That(ws.GetCloseCode() + " " + ws.GetHandshakeStatus(), Is.EqualTo("-1 0"), "a link that failed");
+                DateTime end = DateTime.UtcNow.AddSeconds(10);
+                while (there.Ended == 0 && DateTime.UtcNow < end)
+                    Thread.Sleep(5);
+                Thread.Sleep(100);
+                Assert.That("host " + string.Join(",", there.Names) + ", heard [" + string.Join("|", there.Heard) + "]", Is.EqualTo("host localhost, heard []"));
+            }
+        }
+
         // ------------------------------------------------------------------ small messages
 
         /// <summary>What the system itself says of a TCP connection of this process (the kernel's word, whoever made the socket).</summary>
