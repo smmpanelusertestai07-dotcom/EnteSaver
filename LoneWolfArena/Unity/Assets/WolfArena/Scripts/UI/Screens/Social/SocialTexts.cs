@@ -10,6 +10,7 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -35,7 +36,7 @@ namespace WolfArena.UI
         /// <summary>PAGE_HELP: the guide behind each tab's "?" (the FRIENDS window's three).</summary>
         public static readonly ReadOnlyDictionary<string, string> PAGE_HELP = Texts(
             "online", "Players online now can be challenged: DUEL 1 VS 1. ADD FRIEND works for every player, online or not (an offline player gets the request when they come back).",
-            "friends", "Search any player by ID or name. Friend requests reach players who are offline too. Friends who are online can be challenged to a 1 vs 1 duel.",
+            "friends", "Search a player by ID or name. The whole ID (their COPY button gives it) finds a friend this phone does not see. Friend requests reach players who are offline too. Friends who are online can be challenged to a 1 vs 1 duel.",
             "requests", "Players who asked to be your friend. ACCEPT adds them to your friends on both phones.");
 
         /// <summary>The list rows' fixed columns (_player_row) and the most offline players ALL PLAYERS lists.</summary>
@@ -201,6 +202,36 @@ namespace WolfArena.UI
                 return "";
             return foundById > 1 ? SEVERAL_IDS : START_ONLY;
         }
+
+        /// <summary>[Unity only] The player a search names by the whole ID, as ids are written ("" when it is no whole ID).</summary>
+        public static string WholeId(string query) => query != null && query.Length == 32 && IsIdQuery(query) ? GStr.ToLower(query) : "";
+
+        public const string LOOKING_FOR_ID = "LOOKING FOR THIS PLAYER...";
+        public const string OWN_ID = "THIS IS YOUR OWN ID. YOUR FRIEND SEARCHES FOR IT ON THEIR PHONE.";
+        public const string BLOCKED_ID = "YOU BLOCKED THIS PLAYER. TAP BLOCKED, THEN UNBLOCK, TO FIND THEM.";
+        public const string ID_OFFLINE = "YOU ARE NOT ONLINE. THIS PLAYER IS LOOKED FOR AS SOON AS YOU ARE.";
+        public const string PASTE_ID = "THIS PHONE DOES NOT SEE EVERY PLAYER. PASTE YOUR FRIEND'S WHOLE ID TO FIND THEM: THEIR COPY BUTTON GIVES IT.";
+
+        /// <summary>What a search that lists nobody says. [Unity only: Godot's knows only NO PLAYER MATCHES. A whole ID is asked for
+        /// at the relay, which keeps a player's card for Cloud.RELAY_KEEP_DAYS after they were last online.]</summary>
+        public static string NobodyText(string query, ISocialLink link, GameState game)
+        {
+            string id = WholeId(query);
+            if (id == "")
+                return GStr.Format("NO PLAYER MATCHES \"%s\"", query);
+            if (id == link.MyId)
+                return OWN_ID;
+            if (game != null && game.IsBlocked(id))
+                return BLOCKED_ID;
+            if (link.Status != "online")
+                return ID_OFFLINE;
+            return link.CardAsked(id) == "asking" ? LOOKING_FOR_ID
+                : GStr.Format("NOBODY WITH THIS ID WAS ONLINE IN THE LAST %d DAYS. CHECK THE ID, OR ASK YOUR FRIEND TO OPEN THE GAME ONCE.",
+                    Cloud.RELAY_KEEP_DAYS);
+        }
+
+        /// <summary>[Unity only] The line under it: the start of an ID finds only who this phone sees ("" for a name or a whole ID).</summary>
+        public static string NobodyHint(string query) => IsIdQuery(query) && WholeId(query) == "" ? PASTE_ID : "";
 
         /// <summary>id_part2: the 2ND PART of a player's ID, its characters 9 to 16.</summary>
         public static string IdPart2(string id) => GStr.ToUpper(GStr.Substr(id ?? "", 8, 8));

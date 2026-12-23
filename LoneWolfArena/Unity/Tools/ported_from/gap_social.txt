@@ -2,11 +2,12 @@
 # file's last commit at the pin>", then what of it is ported here and where. The pin is main when the lane began. The rest of
 # each file is its own lane's (relay.txt, social.txt, ui.txt, data.txt).
 scripts/login.gd e54f2ce2 c04d65bc   _open_profile: Game.cloud_service() is Login.CloudService, which App/Scenes/LoginEntry.cs sets to NetHost.CloudService (on a first start nothing made the Cloud before). The privacy text names the muted players among what the phone keeps.
-scripts/cloud.gd e54f2ce2 2e3ed582   _settle_identity: whose name and look a profile keeps when a restore copy comes (Scripts/Net.Protocol/Cloud/Cloud.Identity.cs SettleIdentity, GameState.PlayedMore). _on_talk, _on_gchat, live_markers and the match's "chat" and "tc": Cloud.Silenced (Cloud.Chat.cs) stands where Godot asks for a block alone.
+scripts/cloud.gd e54f2ce2 2e3ed582   _settle_identity: whose name and look a profile keeps when a restore copy comes (Scripts/Net.Protocol/Cloud/Cloud.Identity.cs SettleIdentity, GameState.PlayedMore). _on_talk, _on_gchat, live_markers and the match's "chat" and "tc": Cloud.Silenced (Cloud.Chat.cs) stands where Godot asks for a block alone. _on_card and _check_card: one player's card asked for by the whole ID (Cloud.Cards.cs AskCard, CardAsked).
 autoload/game.gd e54f2ce2 f660128b   block and its list: Scripts/Save/GameState.cs, with its own length (below), and the muted players beside it.
 scripts/net_voice.gd e54f2ce2 faf0b6b4   set_muted and is_muted: Scripts/Net.Protocol/Voice/NetVoice.cs (SetMuted, IsMuted, Muted), over the save's list.
 scripts/net_chat.gd e54f2ce2 40655386   group_messages and group_unread: Scripts/Net.Protocol/Chat/NetChat.cs, without the lines of a muted or blocked player.
 scripts/lobby_profile.gd e54f2ce2 fb35d02b   _fill_blocked and _blocked_key: Scripts/UI/Screens/Social/SocialProfile.cs, the muted players under the blocked ones. _build_card: its note says that other players see the career too, unless SHOW MY CAREER is off (Godot: that it stays on this phone; a card has carried it since version 3).
+scripts/lobby_friends.gd e54f2ce2 c3824e5c   _refresh_friends, the search: Scripts/UI/Screens/Social/SocialFriends.cs (AskWholeId) and SocialTexts.cs (NobodyText, NobodyHint, WholeId), with what a search says that lists nobody. PAGE_HELP: the FRIENDS tab's guide names the whole ID.
 
 Where this port differs, and why:
   WELCOME BACK BRINGS THE NAME TOO   A new install looks for this phone's copy from PLAY AS GUEST on, and the player may type a
@@ -28,6 +29,14 @@ Where this port differs, and why:
     lifted where it was made, or in PROFILE > BLOCKED, whose second part lists the muted players with UNMUTE. Tests:
     Tests/Net.Protocol (NetVoiceTalkTests, CloudMatchTalkTests, LanTalkTests, CloudChatTests), Tests/UI (SocialChatTests,
     LobbyChatTests, SocialProfileTests).
+  A FRIEND BY THE WHOLE ID   In Godot a search looks through the players this phone sees online and the newest cards it keeps
+    (cloud.gd MAX_DIRECTORY); a friend who is in neither is NO PLAYER MATCHES, though the ID is right. Here a search for a
+    whole ID (32 characters, what COPY gives) also asks the relay for that one player's card, which it hands over when it
+    keeps one. The page says LOOKING FOR THIS PLAYER..., then shows the player, or says that nobody with this ID was online in
+    the last 7 days (Cloud.RELAY_KEEP_DAYS, as long as the relay keeps a card). The player's own ID, a blocked player's and a
+    search while offline have their own words. A name and the start of an ID are looked for as before, and a start that finds
+    nobody says that the whole ID does. Nothing is asked for while no whole ID is searched for, and it ends with the window.
+    Tests: Tests/Net.Protocol/Social/CloudCardsTests.cs, Tests/UI/SocialFriendsTests.cs, SocialTextsTests.cs.
   200 BLOCKED PLAYERS   GameState.MAX_BLOCKED is 200 (game.gd: 50), and MatchMeeting.BLOCKED_MAX with it: an ask for a match names
     everyone this player blocked. The match server and wa-api take as many (MM.BLOCKED_MAX, TICKET_MAX); one that takes 50
     refuses the ask of a player with more, so both are live before an app with this. The Godot game reads a longer list and

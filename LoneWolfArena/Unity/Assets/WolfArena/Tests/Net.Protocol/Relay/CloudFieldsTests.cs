@@ -65,6 +65,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             ["publishTap"] = "what _on_publish is handed, for the tests (Godot's tests replace the section's function; a C# class is sealed); null in the game",
             ["RoomTransport"] = "the match room's transport (the lan lane's Cloud.MatchRoom): lan.gd overrides _room_send and _leave_room, and a C# class is sealed; null for the online Cloud",
             ["AppsHeard"] = "MIXED APPS IN ONE GROUP (Cloud.Apps.cs, Unity only): what each sender said it is, the group, the leader's notice, the marker switch",
+            ["cardAsk"] = "A FRIEND BY THE WHOLE ID (Cloud.Cards.cs, Unity only): the one player whose card is asked for, and what came of it",
             ["Ak"] = "TALK TO EVERYONE (Cloud.MatchTalk.All.cs, Unity only): this phone's ALL key in the match's talk room",
             ["Akeys"] = "TALK TO EVERYONE (Cloud.MatchTalk.All.cs, Unity only): the players' ALL keys given to this phone",
             ["akT"] = "TALK TO EVERYONE (Cloud.MatchTalk.All.cs, Unity only): the ALL key's timer",

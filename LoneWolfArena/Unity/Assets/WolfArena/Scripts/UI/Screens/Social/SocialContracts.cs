@@ -42,6 +42,12 @@ namespace WolfArena.UI
         void StartLobby();
         void StartDirectory(string by);
         void StopDirectory(string by);
+
+        /// <summary>[Unity only] Cloud.AskCard and CardAsked: one player's card asked for by the whole ID ("" nobody any more), and
+        /// what came of it: "asking", "here" (in Directory), "none" (nobody has this ID), "" not the one asked for.</summary>
+        void AskCard(string id);
+        string CardAsked(string id);
+
         bool PeerInMatch(string id);
         bool FriendAsked(string id);
         bool RequestFriend(string id);

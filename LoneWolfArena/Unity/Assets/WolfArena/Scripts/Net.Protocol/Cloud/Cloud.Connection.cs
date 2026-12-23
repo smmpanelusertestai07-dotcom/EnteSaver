@@ -657,6 +657,7 @@ namespace WolfArena.Net.Protocol
                 DirQueue.RemoveAt(0);
                 CheckCard((byte[])payload);
             }
+            TickAsk(clock.TicksMs);         // [Unity only] the one player's card asked for (Cloud.Cards.cs)
             TickHellos();
             if (WantLobby)
                 TickPresence(delta, clock.TicksMs);
