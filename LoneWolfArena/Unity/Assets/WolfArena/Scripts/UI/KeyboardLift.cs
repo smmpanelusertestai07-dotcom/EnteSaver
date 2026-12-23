@@ -29,8 +29,9 @@ namespace WolfArena.UI
     /// calls into Java) and the window's height the screen's (Screen.height); the
     /// mirror is drawn on the hud lane's Canvas2D (KbText's draw signal), the clock Time.get_ticks_msec (UiTime).
     /// The done key of the phone's own keyboard is the field's ENTER as in Godot, whose Android code sends the engine that
-    /// key (LineEdit's text_submitted); Unity's keyboard only closes, so this step looks what closed it (DoneKey) before
-    /// the field lets go of it.
+    /// key (LineEdit's text_submitted), and the phone's back only puts the keyboard away. Unity's keyboard closes in the
+    /// same way for both, so this step looks what closed it (DoneKey) before the field lets go of it, and waits a few
+    /// frames for the back key (CloseByDoneKey) before it takes the text.
     /// The game's fields are UiLineEdits: Godot's TextEdit (a field of several lines) has no port, as no screen of the
     /// game has one (keyboard_lift.gd's TextEdit branches are left out).</para>
     /// </summary>
@@ -39,6 +40,8 @@ namespace WolfArena.UI
         public const float BAR_H = 76f;
         /// <summary>How often the keyboard's height is asked of the phone while a field is typed in.</summary>
         public const int ASKS_PER_S = 5;
+        /// <summary>How many frames after the keyboard's end its done key counts, if the phone's back did not come meanwhile.</summary>
+        const int DONE_AFTER = 6;
         public const int LAYER = 120;          // over the lobby, its popups and toasts, the HUD; under nothing
         /// <summary>The autoload's name (Godot's node Keyboard, a child of the tree's root; here the layer's and its
         /// GameObject's).</summary>
@@ -81,9 +84,11 @@ namespace WolfArena.UI
 
         readonly EventCallback<FocusInEvent> onFocusIn;
         readonly EventCallback<KeyDownEvent> onKeyDown;
-        VisualElement focusRoot;               // the panel's root, where the focus is watched
+        readonly EventCallback<NavigationCancelEvent> onCancel;
+        VisualElement focusRoot;               // the panel's root, where the focus and the phone's back are watched
         IPhoneKeys keys;                       // the keyboard the field opened, kept when the field lets go of it
-        bool back;                             // the phone's back closed it (or came to the app as a key, which closes it as well)
+        bool back;                             // this keyboard's end is not its done key's: the phone's back, or anything else
+        int doneIn;                            // its done key closed it, as it seems: the frames until that counts (0: it did not)
         double askIn;                          // seconds until the keyboard's height is asked again
         int height;                            // what it was at the last ask
         // what the mirror shows, kept until the field's text, its secret or its caret changes: a frame of typing
@@ -97,6 +102,9 @@ namespace WolfArena.UI
             pickingMode = PickingMode.Ignore;  // the layer takes no touch: only the bar does
             UiKit.FullRect(this);
             onFocusIn = e => OnFocus(ControlOf(e.target as VisualElement));
+            // the phone's back as a key: the Input System has it at all times, and UI Toolkit makes this event of it; the
+            // old Input Manager, where the key events come from, keeps every key to itself while the keyboard is up
+            onCancel = _ => back = true;
             onKeyDown = e => back |= e.keyCode == KeyCode.Escape;
             RegisterCallback<AttachToPanelEvent>(_ => Watch(panel?.visualTree));
             RegisterCallback<DetachFromPanelEvent>(_ => Watch(null));
@@ -171,9 +179,11 @@ namespace WolfArena.UI
                 return;
             focusRoot?.UnregisterCallback(onFocusIn, TrickleDown.TrickleDown);
             focusRoot?.UnregisterCallback(onKeyDown, TrickleDown.TrickleDown);
+            focusRoot?.UnregisterCallback(onCancel, TrickleDown.TrickleDown);
             focusRoot = root;
             focusRoot?.RegisterCallback(onFocusIn, TrickleDown.TrickleDown);
             focusRoot?.RegisterCallback(onKeyDown, TrickleDown.TrickleDown);
+            focusRoot?.RegisterCallback(onCancel, TrickleDown.TrickleDown);
         }
 
         /// <summary>The control a focus event is about: the UiLineEdit around the text input that took it, else the
@@ -256,6 +266,7 @@ namespace WolfArena.UI
                 height = 0;
                 keys = null;
                 back = false;
+                doneIn = 0;
                 Ok.text = ActionFor(c);
                 SetProcess(true);
             }
@@ -269,17 +280,25 @@ namespace WolfArena.UI
         /// gone after it was up (the phone's back) ends the typing; no keyboard yet: no bar.</summary>
         public void Process(double delta)
         {
-            if (Field == null || Field.panel == null || !HasFocus(Field))
+            if (Field == null || Field.panel == null || (doneIn > 0 ? back : !HasFocus(Field)))
             {
                 Drop();
                 return;
             }
-            if (DoneKey())
+            if (doneIn > 0)
             {
-                Submit();
+                if (doneIn > 1)
+                    doneIn--;
+                else
+                    Submit();
                 return;
             }
             int kb = HeightNow(delta);
+            if (DoneKey(Seen && kb <= 0))
+            {
+                CloseByDoneKey();
+                return;
+            }
             if (kb > 0)
             {
                 Seen = true;
@@ -297,16 +316,38 @@ namespace WolfArena.UI
             }
         }
 
-        /// <summary>The phone's keyboard was closed by its done key. Its status alone does not say so (the phone's back
-        /// gives the same one), so the platform is asked, and at once: a moment later the field takes note that its
-        /// keyboard is gone, lets go of it and of the focus, and what closed it is not to be told any more.</summary>
-        bool DoneKey()
+        /// <summary>The phone's keyboard is closed (by its own status, or `gone`: by its height), and by its done key, as far
+        /// as is known in this frame. The status alone does not say so (whatever closes the keyboard gives the same one), so
+        /// the platform is asked, once and at once: a moment later the field takes note that its keyboard is gone, lets go
+        /// of it and of the focus, and what closed it is not to be told any more. In doubt it was not the done key.</summary>
+        bool DoneKey(bool gone)
         {
             keys = (Field as UiLineEdit)?.Keys ?? keys;
-            if (keys == null || back || keys.Status != TouchScreenKeyboard.Status.Done)
+            if (keys == null || back)
                 return false;
-            back = Services.TryGet<IPlatform>(out var platform) && platform is IKeyboardDoneKey phone && !phone.KeyboardDoneKey;
+            var status = keys.Status;
+            if (status == TouchScreenKeyboard.Status.Visible && !gone)
+                return false;
+            back = status == TouchScreenKeyboard.Status.Canceled || status == TouchScreenKeyboard.Status.LostFocus
+                || !(Services.TryGet<IPlatform>(out var platform) && platform is IKeyboardDoneKey phone && phone.KeyboardDoneKey);
             return !back;
+        }
+
+        /// <summary>The done key has closed the keyboard, as it seems: the typing is over, its last letters taken. But where
+        /// the phone's back comes to the app as a key, Unity's part of the app hands the key on and then puts the keyboard
+        /// away itself, by the same call as after the done key: the platform says "the done key" of both, and the key alone
+        /// tells them apart. So the text is submitted DONE_AFTER frames later, if no such key came before or meanwhile (on
+        /// the phones seen so far it comes first; no rule says so). No player sees that: the keyboard takes longer to
+        /// slide away.</summary>
+        void CloseByDoneKey()
+        {
+            var f = Field;
+            (f as UiLineEdit)?.TakeTyped(keys);
+            if (Field != f)
+                return;                        // (its text_changed gave the focus to another one)
+            doneIn = DONE_AFTER;
+            UiLayout.SetVisible(Bar, false);
+            ReleaseFocus(f);
         }
 
         void Place(int kb)
@@ -325,6 +366,7 @@ namespace WolfArena.UI
             Field = null;
             Seen = false;
             keys = null;
+            doneIn = 0;
             if (Bar != null)
                 UiLayout.SetVisible(Bar, false);
             SetProcess(false);
@@ -342,14 +384,17 @@ namespace WolfArena.UI
                 return;
             }
             var open = (f as UiLineEdit)?.Keys ?? keys;
-            bool closed = open != null && open.Status != TouchScreenKeyboard.Status.Visible;
+            bool done = doneIn > 0;            // CloseByDoneKey took what was typed and the focus
+            bool closed = done || (open != null && open.Status != TouchScreenKeyboard.Status.Visible);
+            doneIn = 0;
             if (f is UiLineEdit le)
             {
-                le.TakeTyped(open);
+                if (!done)
+                    le.TakeTyped(open);
                 le.EmitTextSubmitted();
             }
-            if (f.panel == null || !HasFocus(f))
-                return;
+            if (f.panel == null || (done ? Field != f : !HasFocus(f)))
+                return;                        // (its ENTER closed the page or gave the focus to another field)
             if (!(UiLayout.GetMeta(f, "kb_keep", false) is bool keep && keep))
             {
                 ReleaseFocus(f);

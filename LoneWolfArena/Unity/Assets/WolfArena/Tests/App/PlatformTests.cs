@@ -335,12 +335,13 @@ namespace WolfArena.App.Tests
             Assert.That(KeyboardOf(new FakeOs { Facts = LinuxEditor(), InsetPx = 500 }), Is.Zero, "Godot's desktops have no on-screen keyboard");
         }
 
-        /// The keyboard's done key takes back that the text input wants a keyboard; the phone's back does not.
+        /// The text input wants no keyboard any more once the app has put it away (for its done key, and for the phone's back
+        /// that came as a key: KeyboardLiftPhoneTests); it still wants one that went by itself.
         [Test]
         public void WhatClosedTheKeyboard()
         {
             Assert.That(new Platform(new FakeOs { Wanted = false }, null).KeyboardDoneKey, Is.True, "the done key");
-            Assert.That(new Platform(new FakeOs { Wanted = true }, null).KeyboardDoneKey, Is.False, "the phone's back, or its own hide key");
+            Assert.That(new Platform(new FakeOs { Wanted = true }, null).KeyboardDoneKey, Is.False, "the phone's back, which the keyboard took, or its own hide key");
             Assert.That(new Platform(new FakeOs { Wanted = null }, null).KeyboardDoneKey, Is.False, "not known: nothing is submitted");
             Assert.That(new Platform(new FakeOs { Throws = true }, null).KeyboardDoneKey, Is.False, "nor when a call fails");
             Assert.That(new Platform(new FakeOs { Facts = LinuxEditor(), Wanted = true }, null).KeyboardDoneKey, Is.True, "no keyboard on the screen at all");
