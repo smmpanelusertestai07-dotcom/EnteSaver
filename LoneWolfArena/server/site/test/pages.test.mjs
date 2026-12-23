@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FEATURES, SHOTS, WIDE } from '../pages/home.mjs';
 import { RIGHTS } from '../pages/check.mjs';
-import { legalText } from '../pages/legal.mjs';
+import { legalHtml, legalText } from '../pages/legal.mjs';
+import { siteOf } from '../src/brand.js';
 import { moneyWord } from '../../dl/src/build.js';
 import { OPEN_PAGES, headline, siteFiles } from '../tools/files.mjs';
 import { RAW, finished, read } from './helpers.mjs';
@@ -257,6 +258,22 @@ test('/support: how to reach us, who answers complaints and how fast, and the pl
   assert.match(read('pages/help.mjs'), /\$\{LATER_FORM\}<h3>Complaints<\/h3>/, 'between the ways to reach us and the complaints');
   // Cloudflare must not put a script in the place of an address
   assert.equal(page.match(/mailto:/g).length, page.match(/<!--email_off--><a href="mailto:[^"]+">[^<]+<\/a><!--\/email_off-->/g).length);
+});
+
+test('/support before the officer is known: how to complain stands there all the same, without a hole', () => {
+  const text = textOf(html(made({ state: 'soon', contact: { mail: 'support', complaints_officer: 'OFFICER' } }), '/support'));
+  assert.doesNotMatch(text, /officer/i);
+  assert.match(text, /Complaints Write to support@kelpvarn\.example\. Tell us what happened/);
+  const early = siteOf(finished({ contact: { mail: 'support', complaints_officer: 'OFFICER' } }));
+  assert.match(legalHtml(early, 'Grievance officer: {officer}, {mail}.'), /Grievance officer: \(the name follows with the launch\), /);
+});
+
+test('/support names the seller as soon as something is sold in the game, and nobody before', () => {
+  const page = (seller) => html(made({ contact: { mail: 'support', complaints_officer: 'Asha Example', seller } }), '/support');
+  const sold = page({ name: 'Ravi Sample', address: '12 Example Street, Example Town 100001', phone: '+91 00000-00000', hours: '10 AM to 6 PM' });
+  assert.match(textOf(sold), /Seller What is sold in the game is sold by Ravi Sample, 12 Example Street, Example Town 100001\. Customer care: \+91 00000-00000, 10 AM to 6 PM, or support@kelpvarn\.example\./);
+  assert.match(sold, / href="tel:\+910000000000"/);
+  assert.doesNotMatch(textOf(page(null)), /seller|customer care/i);
 });
 
 test('/privacy and /terms show the texts of legal/, whatever stands there', () => {

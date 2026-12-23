@@ -15,8 +15,9 @@ import { placeholdersOf, siteOf } from '../src/brand.js';
 import { PAGE_HEADERS } from '../src/headers.js';
 import { legalText } from '../pages/legal.mjs';
 import { RIGHTS } from '../pages/check.mjs';
+import { telephone } from '../pages/help.mjs';
 import { factsOf, fileFaults, shownRights } from './apk.mjs';
-import { OPEN_PAGES, readFile, readJson, siteFiles } from './files.mjs';
+import { OPEN_PAGES, readBrand, readFile, siteFiles } from './files.mjs';
 import { pictureFaults } from './pictures.mjs';
 
 const PAGES = [...OPEN_PAGES, '/404', '/open', '/busy'];
@@ -41,20 +42,34 @@ export const said = (page) => plain([
 
 const NOT_A_PERSON = /\b(?:team|support|help|company|pvt|ltd|llp|private|limited|officer|admin|staff|studio|games?|grievance|complaints?|desk|care)\b/i;
 
+// A person's first name and family name.
+const isPerson = (who) => /^\p{L}[\p{L}.'-]*(?: \p{L}[\p{L}.'-]*)+$/u.test(who) && !NOT_A_PERSON.test(who);
+
+// What is missing of the seller (contact.seller in site/private.json; none: nothing is sold).
+export function sellerFaults({ contact: { seller } }) {
+  if (!seller) return [];
+  const has = (k, re) => re.test(String(seller[k] ?? '').trim());
+  return [
+    ...(has('name', /^\p{L}.{4,}$/u) && !has('name', /\b(?:team|support|help|desk)\b/i) ? [] : ['the full name of who sells is missing']),
+    ...(has('address', /^.{15,}\b\d{3} ?\d{3}\b/) ? [] : ['the full address with its PIN code is missing']),
+    ...(has('phone', /^\+91(?:[ -]?\d){10}$/) ? [] : ['the telephone number is not like +91 and ten digits']),
+    ...(has('hours', /\d/) ? [] : ['the hours when somebody answers the telephone are missing']),
+  ].map((f) => `seller: ${f}`);
+}
+
 // The questions that need only this folder. list: other lines for pictures/list.json (tests).
 export function folderChecks(raw, { list, legal = (n) => readFile(`legal/${n}.txt`).toString('utf8') } = {}) {
   const out = [];
-  const ask = (title, faults) => out.push({ title, faults });
-  const left = placeholdersOf(raw);
+  const ask = (title, faults, look) => out.push({ title, faults, look });
+  const left = placeholdersOf(raw).filter((k) => k !== 'contact.complaints_officer'); // (the next question's; it stands elsewhere)
   ask('no placeholder is left in brand.json', left.length ? [`still to fill in: ${left.join(', ')}`] : []);
 
-  const who = String(raw.contact.complaints_officer).trim();
   const contact = [];
-  if (!new RegExp(`^[a-z0-9._-]+@${raw.domain.replace(/[.]/g, '\\.')}$`).test(raw.contact.mail)) contact.push('the mail address is not one of our domain');
-  if (!/^\p{L}[\p{L}.'-]*(?: \p{L}[\p{L}.'-]*)+$/u.test(who) || NOT_A_PERSON.test(who)) contact.push('the grievance officer must be a person with first name and family name');
+  if (!isPerson(String(raw.contact.complaints_officer).trim())) contact.push('the grievance officer must be a person with first name and family name ("complaints_officer" in site/private.json, never in brand.json: this repository is public)');
   if (!raw.handles.telegram) contact.push('no Telegram handle: the warning and the paused page lead there');
   if (!Number.isInteger(raw.launch.hour)) contact.push('the hour of the launch is not set (0 to 23)');
-  ask('contact, complaints and the hour of the launch are filled in', contact);
+  contact.push(...sellerFaults(raw));
+  ask('contact, complaints and the hour of the launch are filled in', contact, raw.contact.seller ? [] : ['no seller stands on /support: right while nothing is sold in the game (SITE.txt, section 3)']);
 
   const texts = [];
   for (const name of ['privacy', 'terms']) {
@@ -87,7 +102,8 @@ export function folderChecks(raw, { list, legal = (n) => readFile(`legal/${n}.tx
   const claims = [];
   for (const p of PAGES) {
     if (LEGAL.includes(p)) continue; // a true legal text calls everything by its name
-    const text = said(page(p));
+    // (who sells must stand there with name and address, whatever street that is)
+    const text = [site.seller?.name, site.seller?.address].filter(Boolean).reduce((x, n) => x.replaceAll(n, 'it'), said(page(p)));
     if (moneyWord(text)) money.push(`${p} says "${moneyWord(text)}"`);
     // (the name itself is no claim, though it may have a number or a "first" in it)
     const about = [raw.name, raw.short_name].reduce((x, n) => x.replaceAll(n, 'it'), text);
@@ -97,7 +113,7 @@ export function folderChecks(raw, { list, legal = (n) => readFile(`legal/${n}.tx
   ask('nothing is claimed that we cannot prove', claims);
 
   const links = [];
-  const outside = new Set([...site.places.map((x) => x.url), `mailto:${site.mail}`]);
+  const outside = new Set([...site.places.map((x) => x.url), `mailto:${site.mail}`, ...(site.seller ? [telephone(site)] : [])]);
   for (const p of PAGES) {
     const html = page(p);
     if (/\bundefined\b|\bNaN\b|\[object/.test(html)) links.push(`${p} has a hole in it ("undefined")`);
@@ -231,7 +247,7 @@ export function report(checks, title) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const [path] = args.filter((a) => !a.startsWith('--'));
-  const raw = readJson('brand.json');
+  const raw = readBrand();
   let checks;
   if (args.includes('--after')) checks = [...await siteChecks(raw), ...await placeChecks(raw)];
   else {

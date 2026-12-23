@@ -45,7 +45,7 @@ export function finished(o = {}, apk = null) {
     domain,
     handles: { telegram: 'kelpvarn_tg', youtube: 'kelpvarn_yt', instagram: 'kelpvarn_ig', whatsapp: 'kelpvarn_wa' },
     launch: { day: '2026-12-27', hour: 18 },
-    contact: { mail: `support@${domain}`, complaints_officer: 'Asha Example' },
+    contact: { mail: 'support', complaints_officer: 'Asha Example' },
     ...o,
     app: {
       ...RAW.app,

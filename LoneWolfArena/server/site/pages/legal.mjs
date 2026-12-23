@@ -21,8 +21,8 @@ export function legalText(file) {
   return { title: o.title, from: final ? final[1] : null, body: body.trim() };
 }
 
-function html(s, text) {
-  const known = { name: esc(s.name), studio: esc(s.studio), domain: esc(s.domain), mail: mail(s), officer: esc(s.officer) };
+export function legalHtml(s, text) {
+  const known = { name: esc(s.name), studio: esc(s.studio), domain: esc(s.domain), mail: mail(s), officer: s.officer ? esc(s.officer) : '(the name follows with the launch)' };
   const line = (t) => esc(t).replace(/\{([a-z_]+)\}/g, (_, k) => {
     if (!Object.hasOwn(known, k)) throw new Error(`a legal text names {${k}}, which brand.json does not know`);
     return known[k];
@@ -47,7 +47,7 @@ export function legal(s, path, file) {
     description: `${t.title} of ${s.name} and its website.`,
     main: `${crest(esc(t.title), t.from ? nb(`In force from ${esc(dayText(t.from))}.`) : '')}
 <div class="wrap text legal">
-${html(s, t.body)}
+${legalHtml(s, t.body)}
 </div>`,
   });
 }

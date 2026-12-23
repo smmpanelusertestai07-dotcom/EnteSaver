@@ -38,6 +38,13 @@ const fold = (rows) => `<div class="folds">${rows.map(([q, a]) => `<details><sum
 // Worker under /support/form, with form-action 'self' in src/headers.js for that page alone.
 const LATER_FORM = '';
 
+// Who sells what is sold in the game (contact.seller in site/private.json; nobody while nothing is
+// sold): name, place and a telephone number, as the rules for online shops in India ask.
+export const telephone = (s) => `tel:${String(s.seller.phone).replace(/[^+\d]/g, '')}`;
+const seller = (s) => (s.seller ? `<h3>Seller</h3>
+<p>What is sold in the game is sold by <b>${esc(s.seller.name)}</b>, ${esc(s.seller.address)}. Customer care: <a class="nb" href="${esc(telephone(s))}">${esc(s.seller.phone)}</a>, ${nb(esc(s.seller.hours))}, or ${mail(s)}.</p>
+` : '');
+
 export function help(s) {
   const main = `${crest('Help', `Installing, common questions, and how to reach ${esc(s.studio)}.`)}
 <div class="wrap text">
@@ -55,14 +62,14 @@ ${fold(QUESTIONS(s))}
 <h2 id="contact">Contact and complaints</h2>
 <p>${s.telegram ? `The quickest way is Telegram: ${hand(s)}. ` : ''}By mail: ${mail(s)}. It is one address for everything: problems, questions about your data, deleting your account, the press. You need no account for it. If no answer comes, look into your spam folder.</p>
 ${LATER_FORM}<h3>Complaints</h3>
-<p>Our grievance officer is <b>${esc(s.officer)}</b>: ${mail(s)}. Tell us what happened, when, and the name or player ID of the other person; a picture of the screen helps. Anybody can complain, also without the game.</p>
+<p>${s.officer ? `Our grievance officer is <b>${esc(s.officer)}</b>: ${mail(s)}` : `Write to ${mail(s)}`}. Tell us what happened, when, and the name or player ID of the other person; a picture of the screen helps. Anybody can complain, also without the game.</p>
 <ul class="times">
 <li><b>24 hours</b> until you know that we have your complaint</li>
 <li><b>7 days</b> at most until it is settled</li>
 <li><b>36 hours</b> for content that is against the law</li>
 <li><b>2 hours</b> for nude pictures of you, or somebody who pretends to be you</li>
 </ul>
-</section>
+${seller(s)}</section>
 </div>`;
   return page(s, {
     path: '/support',

@@ -4,7 +4,9 @@
 // (test/brand.test.mjs): change brand.json, deploy, and the whole site has changed.
 //
 // What is not known yet stands in brand.json as a plain placeholder, one of PLACEHOLDERS: the site
-// can be built and looked at with them, and tools/ready.mjs says "not ready" while one is left.
+// can be built and looked at with them, and tools/ready.mjs says "not ready" while one is left. Once
+// the domain is there, everybody sees the pages: what is not known yet is then left out of them, and
+// a name or a handle that is still a placeholder stops the deploy (tools/build.mjs).
 import { PART_BYTES, VERSION_RE } from '../../dl/src/build.js';
 
 // soon    before the launch: the day, no download
@@ -17,13 +19,14 @@ export const PLACEHOLDERS = [
   'PACKAGE', 'VERSION', 'SHA256', 'CERTIFICATE',
 ];
 const PLACEHOLDER_RE = new RegExp(String.raw`(?<![A-Za-z0-9])(?:${PLACEHOLDERS.join('|')})(?![A-Za-z0-9])`);
+export const isPlaceholder = (v) => typeof v === 'string' && PLACEHOLDER_RE.test(v);
 
 // Every value of brand.json that is still a placeholder, as "app.version".
 export function placeholdersOf(raw, path = '') {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     return Object.entries(raw).flatMap(([k, v]) => placeholdersOf(v, path ? `${path}.${k}` : k));
   }
-  return typeof raw === 'string' && PLACEHOLDER_RE.test(raw) ? [path] : [];
+  return isPlaceholder(raw) ? [path] : [];
 }
 
 // minSdk -> the Android version a person knows
@@ -57,8 +60,15 @@ const PLACES = [
   ['whatsapp', 'WhatsApp', (h) => `https://whatsapp.com/channel/${h}`],
 ];
 
-// The name a download is saved under: letters and digits of the short name, the version.
-export const fileName = (raw) => `${raw.short_name.replace(/[^A-Za-z0-9]+/g, '') || 'game'}-${raw.app.version}.apk`;
+// The name a download is saved under: letters and digits of the short name, the version (as soon as
+// there is one).
+export const fileName = (raw) => `${raw.short_name.replace(/[^A-Za-z0-9]+/g, '') || 'game'}${VERSION_RE.test(raw.app.version) ? `-${raw.app.version}` : ''}.apk`;
+
+// "support" -> "support@<domain>": so the domain stands in one place only.
+function mailOf(raw) {
+  if (!/^[a-z0-9][a-z0-9._-]*$/.test(raw.contact.mail)) throw new Error('brand.json: contact.mail is what stands before the "@", the domain is added to it');
+  return `${raw.contact.mail}@${raw.domain}`;
+}
 
 export function siteOf(raw) {
   if (!STATES.includes(raw.state)) throw new Error(`brand.json: state is one of ${STATES.join(', ')}, not ${raw.state}`);
@@ -75,8 +85,9 @@ export function siteOf(raw) {
     places,
     telegram: places.find((p) => p.key === 'telegram') || null,
     launch: { iso: raw.launch.day, day, text: hour ? `${day}, ${hour}` : day },
-    mail: raw.contact.mail,
-    officer: raw.contact.complaints_officer,
+    mail: mailOf(raw),
+    officer: isPlaceholder(raw.contact.complaints_officer) ? '' : raw.contact.complaints_officer, // "": not known yet
+    seller: raw.contact.seller || null, // null: nothing is sold in the game
     updated: raw.updated,
     app: { ...raw.app, android: ANDROID[raw.app.min_sdk] || String(raw.app.min_sdk), size: `about ${raw.app.about_mb} MB`, file: fileName(raw) },
     build: buildOf(raw),

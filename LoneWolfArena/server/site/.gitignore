@@ -1,3 +1,5 @@
 # what tools/build.mjs writes, and wrangler's own folder
 build/
 .wrangler/
+# the name, address and telephone number of a person (server/SITE.txt): this repository is public
+private.json

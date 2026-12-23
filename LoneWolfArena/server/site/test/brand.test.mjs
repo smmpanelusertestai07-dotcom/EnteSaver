@@ -6,15 +6,15 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLACEHOLDERS, placeholdersOf } from '../src/brand.js';
+import { PLACEHOLDERS, placeholdersOf, siteOf } from '../src/brand.js';
 import { siteFiles } from '../tools/files.mjs';
-import { RAW, SITE, finished } from './helpers.mjs';
+import { RAW, SITE, finished, read } from './helpers.mjs';
 
 const A = finished();
 const B = finished({
   name: 'Zumbrota', short_name: 'Zumbrota', studio: 'Quillfjord Lab', domain: 'zumbrota.test',
   handles: { telegram: 'zz_telegram', youtube: 'zz_youtube', instagram: 'zz_instagram', whatsapp: 'zz_whatsapp' },
-  contact: { mail: 'help@zumbrota.test', complaints_officer: 'Ravi Sample' },
+  contact: { mail: 'help', complaints_officer: 'Ravi Sample' },
   app: { package: 'test.zumbrota.app', version: '9.8.7', sha256: '9'.repeat(64), certificate_sha256: '8'.repeat(64) },
 });
 const text = (files) => [...files].filter(([, c]) => typeof c === 'string');
@@ -47,17 +47,31 @@ test('with the placeholders of the repository the site can be built, and they st
   assert.deepEqual(placeholdersOf(A), [], 'and a finished brand.json has none');
 });
 
+test('the domain stands once in brand.json: the mail address is made from it', () => {
+  assert.equal(siteOf(A).mail, 'support@kelpvarn.example');
+  assert.equal(siteOf(B).mail, 'help@zumbrota.test');
+  for (const mail of ['support@kelpvarn.example', '', 'two words']) {
+    assert.throws(() => siteOf({ ...A, contact: { ...A.contact, mail } }), /contact\.mail is what stands before the "@"/, mail);
+  }
+});
+
+test('this repository is public: a person\'s name, address and telephone number do not stand in it, but in site/private.json', () => {
+  assert.equal(RAW.contact.complaints_officer, 'OFFICER', 'the name belongs into site/private.json (server/SITE.txt), which git does not take');
+  assert.ok(!RAW.contact.seller, 'and so does the seller');
+  assert.ok(read('.gitignore').split('\n').includes('private.json'));
+});
+
 test('no name, domain or handle stands in any file of the site but brand.json', () => {
   // what may stand in a file: the addresses that belong to the web itself, not to us
   const WEB = new Set(['schema.org', 'www.sitemaps.org', 'www.w3.org', 't.me', 'www.youtube.com', 'www.instagram.com', 'whatsapp.com', 'api.cloudflare.com', 'scripts.sil.org', 'x']);
   const OLD = new RegExp(['lone ?wolf', 'wolf ?arena', 'ente ?saver', 'unity ?test'].join('|'), 'i'); // the working names
-  const own = [RAW.name, RAW.studio, RAW.domain, ...Object.values(RAW.handles), RAW.contact.mail, RAW.contact.complaints_officer, RAW.app.package, RAW.app.sha256, RAW.app.certificate_sha256]
+  const own = [RAW.name, RAW.studio, RAW.domain, ...Object.values(RAW.handles), siteOf(RAW).mail, RAW.app.package, RAW.app.sha256, RAW.app.certificate_sha256]
     .filter((v) => v && !PLACEHOLDERS.some((p) => v.includes(p)));
   const root = fileURLToPath(SITE);
   const seen = [];
   for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
     const path = join(entry.parentPath, entry.name).slice(root.length);
-    if (!entry.isFile() || /^(?:build|\.wrangler)\/|\.(?:webp|png|jpg|ico|mp4|woff2)$/.test(path)) continue;
+    if (!entry.isFile() || /^(?:build|\.wrangler)\/|^private\.json$|\.(?:webp|png|jpg|ico|mp4|woff2)$/.test(path)) continue;
     seen.push(path);
     const t = readFileSync(join(root, path), 'utf8');
     if (path !== 'brand.json') for (const v of own) assert.ok(!t.includes(v), `${path} holds "${v}": it belongs into brand.json alone`);

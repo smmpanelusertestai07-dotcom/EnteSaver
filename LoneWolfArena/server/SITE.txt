@@ -15,6 +15,9 @@ needs none.
   site/brand.json          THE ONE FILE: name, short name, studio, domain, handles, launch day and
                            hour, contact, the facts of the app, and the state (soon, live, paused).
                            Change it and deploy: every page, tag, address and the file's name change
+  site/private.json        NOT in this repository, because everybody can read it: the real name of the
+                           person who answers complaints, and who sells, once something is sold in the
+                           game (section 3, step 6). The pages show them; git does not take the file
   site/legal/*.txt         the texts of /privacy and /terms ("status: draft" or "status: final <day>")
   site/pictures/           the pictures, and list.json: what each must show, its size and weight
   site/links.json          the short links (/tg, /yt1, ...), one for each place where we put a link
@@ -31,7 +34,8 @@ needs none.
   paused   work on the server: one sentence says so, no download; the rest of the page stays
   1. node site/tools/state.mjs live                 (or soon, or paused)
   2. deploy (section 4, steps 3 and 4). Visitors see it about half a minute later.
-  "live" is refused while the site is not ready; "paused" and "soon" never are.
+  "live" is refused while the site is not ready. The other two go out at once; only a name or a handle
+  in brand.json that is still a placeholder stops them, once the domain is ours.
 
 
 3. BEFORE THE FIRST DEPLOY
@@ -47,6 +51,15 @@ needs none.
   5. Before the launch the account is on the plan "Workers Paid". The free plan ends at 100,000 calls a
      day for all our servers together, and then no download starts until 05:30 in India. (The pages stay
      even then: they are static files, free and without a limit.)
+  6. Before "live", on the computer that deploys: write site/private.json by hand, with the name of the
+     person who answers complaints (first and family name; the rules for apps with a chat ask for it):
+       { "complaints_officer": "..." }
+     As soon as something is sold in the game, the seller stands beside it, and /support shows all four:
+       { "complaints_officer": "...",
+         "seller": { "name": "...", "address": "..., 6 digits of the PIN code",
+                     "phone": "+91 ...", "hours": "10 AM to 6 PM, Monday to Friday" } }
+     Keep the file with the keys: a new computer needs it too. Never put it into brand.json or into a
+     commit: what once stood in this repository stays readable for ever.
 
 
 4. DEPLOY
@@ -56,7 +69,9 @@ needs none.
      address is never shown to search engines.
 
   With the domain:
-  2. brand.json has the domain, and the domain is in our Cloudflare account (section 5).
+  2. brand.json has the domain, and the domain is in our Cloudflare account (section 5). From now on
+     everybody sees the site. The hour, the version and the officer's name are left out while they are
+     not known; name, short name and studio must be there, and a handle, or "" where there is none yet.
   3. node site/tools/ready.mjs <file.apk>           for "live": every line must say YES
   4. npx wrangler deploy -c site/wrangler.toml --domain "$(node -p "require('./site/brand.json').domain")"
      It makes the pages first. In state "live" it stops here while something is missing.
@@ -70,7 +85,8 @@ needs none.
   1. Buy it in the Cloudflare account of the game. Bought elsewhere: add it as a site in Cloudflare,
      put Cloudflare's two name servers in at the seller, wait until it says "Active".
   2. DNS: delete the records that a seller's parking page left for the bare domain and for www.
-  3. brand.json: "domain", and "contact" "mail" with an address of that domain.
+  3. brand.json: "domain". The mail address is made from it ("contact" "mail" is what stands before the
+     "@").
   4. Deploy with --domain (section 4, step 4): it makes the DNS record and the certificate itself.
   5. www: DNS, add record: type AAAA, name www, address 100::, proxied. Then Rules, Redirect Rules:
      the template "Redirect from WWW to root", status 301.
@@ -117,10 +133,11 @@ needs none.
 
 8. READY FOR LIVE?
   node site/tools/ready.mjs <file.apk>    one page, every line YES or NO with what is missing:
-    no placeholder left; contact, complaints officer (a person's real first and family name) and
-    launch hour; Privacy and Terms final; the real pictures; no word of the money list and no claim
-    we cannot prove; every link; at most 400 KB; every right explained; the facts equal the file's;
-    the file a release with our key and the site's name under its icon; our pages elsewhere exist.
+    no placeholder left; contact, complaints officer (a person's real first and family name, from
+    site/private.json), the seller if there is one, and the launch hour; Privacy and Terms final; the
+    real pictures; no word of the money list and no claim we cannot prove; every link; at most 400 KB;
+    every right explained; the facts equal the file's; the file a release with our key and the site's
+    name under its icon; our pages elsewhere exist.
   The money list is the one of the private page (dl/src/build.js MONEY_WORDS): a page that offers an
   app must not read like an offer to play for money. Two places are allowed: the warning that the
   game never asks for a "UPI PIN", and the price 0 that search engines read. Privacy and Terms are not
@@ -145,7 +162,8 @@ needs none.
 10. WHEN SOMETHING IS WRONG
   "The download is not ready" after DOWNLOAD   brand.json names a file that is not whole in the store:
                                                load_apk.mjs --list, then load_apk.mjs <file.apk> again
-  the build says "NOT built"                   it names what is missing for "live"
+  the build says "NOT built"                   it names what is missing
+  "the grievance officer must be a person"     site/private.json is not on this computer (section 3, step 6)
   a page without style, or a mail address that is a riddle   section 5, step 6
   "Hostname already has externally managed DNS records"      section 5, step 2
   the numbers stay empty                       section 3, step 4

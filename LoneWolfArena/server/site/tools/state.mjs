@@ -12,10 +12,10 @@
 import { fileURLToPath } from 'node:url';
 import { STATES } from '../src/brand.js';
 import { today, writeBrand } from './apk.mjs';
-import { readJson } from './files.mjs';
+import { readJson, withPrivate } from './files.mjs';
 import { pageFaults } from './ready.mjs';
 
-export function switched(raw, state, { day = today(), faults = pageFaults } = {}) {
+export function switched(raw, state, { day = today(), faults = (next) => pageFaults(withPrivate(next)) } = {}) {
   if (!STATES.includes(state)) throw new Error(`a state is one of ${STATES.join(', ')}`);
   const next = { ...raw, state, updated: day };
   const why = state === 'live' ? faults(next) : [];

@@ -33,7 +33,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 // ---- the copy, with a file of two parts
 const apk = makeApk({ library: Buffer.alloc(PART_BYTES / 2 + 4321, 9) });
 const raw = withFacts(finished(), factsOf(apk), '2026-12-26');
-for (const p of ['site', 'dl/src']) cpSync(join(SERVER, p), join(root, p), { recursive: true, filter: (f) => !/\/site\/(?:build|\.wrangler)/.test(f) });
+for (const p of ['site', 'dl/src']) cpSync(join(SERVER, p), join(root, p), { recursive: true, filter: (f) => !/\/site\/(?:build|\.wrangler|private\.json)/.test(f) });
 symlinkSync(join(SERVER, 'node_modules'), join(root, 'node_modules'));
 writeFileSync(join(root, 'package.json'), '{"type":"module"}');
 writeFileSync(join(root, 'site/brand.json'), JSON.stringify(raw));

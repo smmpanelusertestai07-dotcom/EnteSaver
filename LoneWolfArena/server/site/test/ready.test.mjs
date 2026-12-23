@@ -50,7 +50,8 @@ test('each missing thing is a NO with its reason', () => {
   one({ ...done(), studio: 'STUDIO' }, {}, /no placeholder/, /studio/);
   one(contact({ complaints_officer: 'Support Team' }), {}, /contact/, /first name and family name/);
   one(contact({ complaints_officer: 'Asha' }), {}, /contact/, /first name and family name/);
-  one(contact({ mail: 'support@another.example' }), {}, /contact/, /not one of our domain/);
+  one(contact({ complaints_officer: 'OFFICER' }), {}, /contact/, /site\/private\.json/);
+  one(contact({ mail: 'support@another.example' }), {}, /pages can be made/, /what stands before the "@"/);
   one({ ...done(), launch: { day: '2026-12-27', hour: null } }, {}, /contact/, /hour of the launch/);
   one({ ...done(), handles: { telegram: '' } }, {}, /contact/, /no Telegram handle/);
   one(done(), { legal: (n) => FINAL(n).replace('final 2026-12-26', 'draft') }, /Privacy and Terms/, /is a draft.*owner's yes/);
@@ -64,6 +65,21 @@ test('each missing thing is a NO with its reason', () => {
   one({ ...done(), studio: 'Best Ever Works' }, {}, /cannot prove/, /says "Best"/);
   // left out on purpose is fine
   assert.deepEqual(no(ask(done(), { list: list.map((p) => (p.file.startsWith('trailer') ? { ...ours(p), leave_out: p.file === 'trailer.mp4' || undefined } : p)) })), []);
+});
+
+test('who sells: nothing to fill in while nothing is sold, and then a name, a place and a telephone number', () => {
+  const SELLER = { name: 'Asha Example', address: '12 Shop Street, Example Town, Example State 100001', phone: '+91 00000 00000', hours: '10 AM to 6 PM' };
+  const sold = (o) => ({ ...done(), contact: { ...done().contact, seller: { ...SELLER, ...o } } });
+  assert.deepEqual(no(ask(sold({}))), [], 'a word of the money list in an address is no offer');
+  const asked = ask(done()).find((c) => /contact/.test(c.title));
+  assert.deepEqual(asked.faults, []);
+  assert.match(asked.look.join(), /no seller stands on \/support: right while nothing is sold in the game/);
+  for (const [o, why] of [[{ name: ' ' }, /name/], [{ name: 'Support Team' }, /name/], [{ address: 'Example Town' }, /address.*PIN code/], [{ phone: '12345' }, /telephone/], [{ hours: '' }, /hours/]]) {
+    const found = no(ask(sold(o)));
+    assert.equal(found.length, 1, found.join('\n'));
+    assert.match(found[0], /^contact.*seller: /);
+    assert.match(found[0], why);
+  }
 });
 
 test('the facts on the site must be the facts of the file', () => {

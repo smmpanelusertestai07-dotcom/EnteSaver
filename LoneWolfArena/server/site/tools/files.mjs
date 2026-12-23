@@ -23,6 +23,17 @@ export const SITE = new URL('../', import.meta.url);
 export const readFile = (path) => readFileSync(new URL(path, SITE));
 export const readJson = (path) => JSON.parse(readFile(path).toString('utf8'));
 
+// private.json (beside brand.json, never in git) lies over "contact" of brand.json: this repository
+// is public, and the name, address and telephone number of a person would stay in its history for
+// ever, whoever has the post later. The pages show them. The tools that write brand.json
+// (state.mjs, apk.mjs) write what they read there, without it.
+export function withPrivate(raw) {
+  let own = {};
+  try { own = readJson('private.json'); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`site/private.json: ${e.message}`); }
+  return { ...raw, contact: { ...raw.contact, ...own } };
+}
+export const readBrand = () => withPrivate(readJson('brand.json'));
+
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 export const drawnHash = (b) => hash(b).slice(0, 12);
 
