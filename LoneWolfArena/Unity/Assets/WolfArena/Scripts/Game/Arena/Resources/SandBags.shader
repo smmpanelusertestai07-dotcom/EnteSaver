@@ -140,6 +140,9 @@ Shader "WolfArena/Sand Bags"
             {
                 float3 colour = LinearToSRGB(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb) * _Paint.rgb;
                 float running = Running();
+                // the lowest bags lie in the shade of those above them (the wall throws no shadow on the floor: without this it
+                // seems to float over it)
+                colour *= lerp(0.5, 1.0, smoothstep(0.0, 0.2, input.uv.w));
                 // the sand at the foot, the streams, and the dust of a hit
                 float sand = max(saturate(1.4 - input.uv.w * 9.0) * running, 0.85 * Streams(input.uv.zw, running));
                 colour = lerp(colour, _Sand.rgb * 0.88, sand);

@@ -313,8 +313,8 @@ Easing Functions), the ease of the wall's rise
   Compiled into the game's code (libil2cpp.so, named above).
 
 Scripts/Game/Arena/FastNoiseLite.cs - FastNoiseLite's OpenSimplex2S noise with its FBM fractal, as the Godot Engine
-4.7.2 bundles it (thirdparty/misc/FastNoiseLite.h) under its FastNoiseLite resource, ported to C# so a shield
-wall's foam has the Godot game's shape
+4.7.2 bundles it (thirdparty/misc/FastNoiseLite.h) under its FastNoiseLite resource, ported to C# so the shield
+wall has the Godot game's shape
   MIT, Copyright (c) 2023 Jordan Peck and Contributors. Altered (C#, only the noise and fractal the resource's
   defaults take), as the file says. The copyright line and the MIT licence text go with the game. NOTICE.
   Compiled into the game's code (libil2cpp.so, named above).
