@@ -189,6 +189,22 @@ namespace WolfArena.Game.Tests.World
             return seen;
         }
 
+        // (what a test build's log names when the picture took long: App/SpeedTest/SlowFrames)
+        [Test]
+        public void ABlastAndABodyMarkTheirPicture()
+        {
+            Effects.Configure(2, true);
+            Warmed();
+            FrameMarks.Take();
+            BlastAtTheWall();
+            Assert.That(FrameMarks.Take() & (FrameMarks.Blast | FrameMarks.Fall), Is.Zero, "a shot is no heavy moment");
+            Effects.Explosion(ctx.transform, new Vector3(-3f, 0.2f, 8f));
+            Assert.That(FrameMarks.Take() & (FrameMarks.Blast | FrameMarks.Fall), Is.EqualTo(FrameMarks.Blast));
+            Effects.Eliminated(ctx.transform, new Vector3(0f, 0f, 6f));
+            Assert.That(FrameMarks.Take() & (FrameMarks.Blast | FrameMarks.Fall), Is.EqualTo(FrameMarks.Fall));
+            Run(2.5);
+        }
+
         [Test]
         public void AfterTheWarmUpAShotMakesNothing([Values(0, 1, 2, 3)] int level, [Values] bool full)
         {

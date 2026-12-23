@@ -336,8 +336,10 @@ namespace WolfArena.Game.Tests
             Assert.That(wall.Queued, Is.False);
             // _announce: the deploy sound where it stands (Godot space)
             Assert.That(audio.Calls, Is.EqualTo(new[] { "PlayAt shield_deploy 0 at (4, 0, -6)" }));
-            // another wall: its own material, the same mesh, its own boxes after the first's
+            // another wall: its own material, the same mesh, its own boxes after the first's (and the picture it comes in says so)
+            FrameMarks.Take();
             var second = ShieldWall.Place(parent.transform, world, new Vector3(-6f, 0f, 2f), Vector3.right);
+            Assert.That(FrameMarks.Take() & FrameMarks.Wall, Is.EqualTo(FrameMarks.Wall));
             Assert.That(second.Material, Is.Not.SameAs(wall.Material));
             Assert.That(second.Visual.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(ShieldWallMesh.Shared));
             Assert.That(second.MotionBoxes, Is.EqualTo(new[] { 3, 4, 5 }));
