@@ -251,9 +251,10 @@ WHAT IS PROVEN, AND WHAT ONLY A REAL MACHINE CAN PROVE
   5.8.1): 36 seconds from the start text to a match server behind its front, Docker's install and the images in it; its
   own 1 v 1 good after 55 seconds; one more through the front, 721 pictures without one missing, ticks of 16.7 ms; SSH
   shut and the firewall whole; a match server that was killed is back within 9 seconds, all of it after a restart of
-  Docker within 21, with the same keys; every order done but host and keys-again, which the rehearsal has only since
-  then, and the version that cannot run taken back; the load test of SOLO: 106 players in time in two processes on two of
-  the four cores. 13 minutes in all.
+  Docker within 21, with the same keys; the orders check, restart, limits, run, keys-gone, stop, load and join done, and
+  a version without this folder refused; the load test of SOLO: 106 players in time in two processes on two of the four
+  cores. 13 minutes in all. In the rehearsal since then, and proven with stand-ins only until its next run: the orders
+  host and keys-again, and the way back from a version that starts and does not get well.
   Only a rented machine can prove: cloud-init; a public certificate; what the firewall's rules hold back from outside;
   the restart by night; the ping from India; how long it takes there; how many players it holds. None of this needs a
   player: a machine that is not joined can be made, looked at, loaded and thrown away for a few hours' cost.
