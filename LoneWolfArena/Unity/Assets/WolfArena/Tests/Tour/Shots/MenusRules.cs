@@ -215,9 +215,6 @@ namespace WolfArena.Tour.Tests
         public const double DRAG_STEP_PX = 30.0;
         public const double DRAG_TURN = 0.3;
 
-        /// <summary>A tap on a mode card's art: its middle, this far down from its top (never the DUEL tick or the "?").</summary>
-        public const double TAP_ART_Y = 90.0;
-
         /// <summary>A tap on the player card: this far into it from its top left.</summary>
         public const double CARD_TAP_X = 34.0;
         public const double CARD_TAP_Y = 31.0;

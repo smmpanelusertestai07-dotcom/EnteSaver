@@ -161,7 +161,9 @@ namespace WolfArena.UI.Tests
         {
             Same(Lobby.HERO_X, LOBBY, "HERO_X", "Lobby.HERO_X");
             Same(WardrobeRules.WARD_X, LOBBY, "WARD_X", "WardrobeRules.WARD_X");
-            Same(Lobby.CARD_ICON_W, LOBBY, "CARD_ICON_W", "Lobby.CARD_ICON_W");
+            // not as Godot (Tools/ported_from/look.txt, THE LOBBY'S FOOT): the team's figure stands in the joined bar, a finger wide
+            Assert.That(Num(LOBBY, "CARD_ICON_W"), Is.EqualTo(74.0), "the card it had");
+            Assert.That(Lobby.TEAM_ICON_W, Is.EqualTo(UiKit.TOUCH_MIN));
             Same(LobbyRules.MODE_CARD_DIM, LOBBY, "MODE_CARD_DIM", "LobbyRules.MODE_CARD_DIM");
 
             // MODE_ART: {mode: [the picture's file in assets/ui, the part of it shown (a Rect2)]}

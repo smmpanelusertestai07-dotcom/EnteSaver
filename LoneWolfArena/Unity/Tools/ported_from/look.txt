@@ -81,3 +81,16 @@ NEW IN UNITY, no Godot source (the game's own look): THE WARDROBE'S STRIP
   The strip under WARDROBE's items is a card of the kit over the page's ink (WardrobeRules.cs INFO_HEAD .05 .42 .48 ->
   0E3B43 at .95, INFO_BODY .06 .06 .07 -> 0A1A1F at .9), its mark EQUIPPED in 3FE0C5: the teal word did not read on the
   strip's old blue. Test: Tests/UI/WardrobeTests.cs (TheInfoStripsWordsReadOnIt).
+NEW IN UNITY, no Godot source (the game's own look): THE LOBBY'S FOOT AND THE MODE PAGE
+  The lobby ends in one joined bar at its lower right, from 62 to 98 % of its width and 86 px high (Lobby.cs FootBar,
+  LobbyRules FOOT_*): its left 56 % show the chosen mode, its name over its map's picture, and open the mode page; its
+  right part is PLAY in teal. The word is PLAY wherever a match is started from the lobby, not START. The team's figure
+  with its box stays on the mode's part. No logo in the lobby. PLAY does not pulse: the water on it moves.
+  The mode page (ModePage.cs, in place of a page of cards): the modes as big words in a list at its left (27 %), the
+  chosen one under a teal bar; at its right one large picture of the arena with its name, who plays and how many rounds
+  win; under it the team's size (a duel, two or four a side), the bot's level where there is a bot, and PLAY. A tap on a
+  mode picks it and the page stays; X and back return to the lobby. Between the team and PLAY is the place where FREE
+  and PAID will stand side by side: it is built and not shown (LobbyRules.ENTRY_SHOWN). What a group, a running search
+  or a missing connection allows is as it was, and the page says why PLAY cannot be pressed.
+  Tests: Tests/UI/LobbyTests.cs (TheLobbyEndsInOneJoinedBarTheModeAtItsLeftAndPlayAtItsRight and the seven of the mode
+  page), Tests/UI/LobbyRulesTests.cs, Tests/UI/LobbyGoldenTests.cs, Tests/Tour/Shots/MenusTour.Modes.cs.

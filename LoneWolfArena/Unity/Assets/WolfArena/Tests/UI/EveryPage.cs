@@ -257,6 +257,11 @@ namespace WolfArena.UI.Tests
                 Popup("EDIT NAME first", () => lobby.Dialogs.EditName(true));
                 Popup("QUIT", () => lobby.Dialogs.ConfirmQuit());
                 Popup("TEAM SIZE", () => lobby.Dialogs.OpenSizeBox());
+                Popup("SELECT MODE", () =>
+                {
+                    lobby.Dialogs.SelectMode();
+                    LobbyDialogs.SetRoomsCount(lobby.Dialogs.Modal, 99);
+                });
                 foreach (string mode in new[] { "lonewolf", "training", "duo" })
                     Popup("MODE HELP " + mode, () => lobby.Dialogs.ModeHelp(mode));
                 Popup("PAID ROOMS CLOSED", () => LobbyWallets.ClosedNotice(lobby, "paid"));
