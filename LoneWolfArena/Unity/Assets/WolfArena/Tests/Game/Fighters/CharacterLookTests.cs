@@ -333,7 +333,7 @@ namespace WolfArena.Game.Tests
             {
                 Array.Empty<string>(),
                 new[] { "_MAIN_LIGHT_SHADOWS_CASCADE", "_SHADOWS_SOFT_MEDIUM", "_ADDITIONAL_LIGHTS" },
-                new[] { "_MAIN_LIGHT_SHADOWS", "_SHADOWS_SOFT", "_CASTING_PUNCTUAL_LIGHT_SHADOW" },
+                new[] { "_MAIN_LIGHT_SHADOWS", "_SHADOWS_SOFT", "_CASTING_PUNCTUAL_LIGHT_SHADOW", MapMaterials.CUT_OUT },
             };
             var problems = new List<string>();
             int compiled = 0;

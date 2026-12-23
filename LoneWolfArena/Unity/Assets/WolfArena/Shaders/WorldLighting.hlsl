@@ -26,10 +26,10 @@ float4 _WorldAmbientBelow;       // rgb: its slope in n.y below the horizon; the
 float4 _WorldAmbientBelow2;
 float4 _WorldAmbientAbove;       // the same above the horizon
 float4 _WorldAmbientAbove2;
-float _WorldFillSpecular;        // the fill light's light_specular (MapBuilder; the lobby's lights': LobbyLook)
+float _WorldFillSpecular;        // the fill light's light_specular (MapStyle.FillSpecular; the lobby's lights': LobbyLook)
 
 // How much a light's highlight counts: Godot's light_specular as its Compatibility renderer hands it to light_compute. A
-// DirectionalLight3D's goes there once (its default is 1.0: the sun's; the map's fill has 0.2), a lamp's twice
+// DirectionalLight3D's goes there once (its default is 1.0: the sun's; the Godot map's fill has 0.2), a lamp's twice
 // (specular_amount = light_specular x 2.0; an OmniLight3D's and a SpotLight3D's default is 0.5). The game's own pictures
 // of each: Goldens/World/highlight_dump.json, HighlightTests.
 #define WORLD_SUN_SPECULAR 1.0
@@ -130,8 +130,12 @@ half3 WorldLit(half3 albedo, half alpha, half metallic, half specular, half roug
         // URP's LightingPhysicallyBased (the sun's above: its highlight counts in full) with the light's own amount
         half3 radiance = light.color * (light.distanceAttenuation * light.shadowAttenuation
             * saturate(dot(normalWS, light.direction)));
-        half3 lit = (brdf.diffuse + brdf.specular * DirectBRDFSpecular(brdf, normalWS, light.direction, viewWS)
-            * WorldLightSpecular(i)) * radiance;
+        half3 reflects = brdf.diffuse;
+        half highlight = WorldLightSpecular(i);
+        UNITY_BRANCH
+        if (highlight > 0.0h)            // (a map's fill can have none: MapStyle.FillSpecular)
+            reflects += brdf.specular * DirectBRDFSpecular(brdf, normalWS, light.direction, viewWS) * highlight;
+        half3 lit = reflects * radiance;
         if (WorldIsOwnLight(i))
             own += lit;
         else

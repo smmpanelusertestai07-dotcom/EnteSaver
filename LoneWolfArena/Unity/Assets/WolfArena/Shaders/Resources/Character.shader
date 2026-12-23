@@ -39,7 +39,7 @@ Shader "WolfArena/Character"
         _Grow ("Grow along the normal (m)", Float) = 0
         _EmissionMap ("Emission texture (sRGB)", 2D) = "black" {}
         _EmissionEnergy ("Emission energy (white x the texture)", Float) = 0
-        _AlphaClip ("Alpha scissor", Float) = 0
+        [Toggle(_ALPHATEST_ON)] _AlphaClip ("Alpha scissor (the keyword's variant: MapMaterials.SetCutOut)", Float) = 0
         _Cutoff ("Alpha scissor threshold", Range(0, 1)) = 0.5
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
         [Enum(UnityEngine.Rendering.StencilOp)] _StencilPass ("Stencil (Replace: an outlined fighter's silhouette)", Float) = 0
@@ -68,7 +68,6 @@ Shader "WolfArena/Character"
             half4 _Edge;
             float4 _EdgeShape;
             half _EmissionEnergy;
-            half _AlphaClip;
             half _Cutoff;
         CBUFFER_END
 
@@ -85,7 +84,7 @@ Shader "WolfArena/Character"
         half4 CharacterAlbedoSrgb(float2 uv)
         {
             half4 texel = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv);
-            return half4(LinearToSRGB(texel.rgb), texel.a) * _BaseColor;
+            return half4(WorldTexelSrgb(texel.rgb), texel.a) * _BaseColor;
         }
 
         // grow: VERTEX += NORMAL * grow (every pass, the shadow's too)
@@ -120,6 +119,8 @@ Shader "WolfArena/Character"
             // [sp-lineup] the lobby's key light casts its shadow from MEDIUM up (lobby.gd _apply_quality; URP draws it
             // once the level's pipeline asset has additional-light shadows: the integrator's)
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            // the cut-out (the brows, the lashes, some hair), a variant of its own as the map's (WorldMap.shader)
+            #pragma multi_compile_local_fragment _ _ALPHATEST_ON
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLighting.hlsl"
 
@@ -174,8 +175,9 @@ Shader "WolfArena/Character"
             half4 Frag(Varyings input, FRONT_FACE_TYPE frontFace : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 half4 albedo = CharacterAlbedoSrgb(input.uv);
-                if (_AlphaClip > 0.5h)
-                    clip(albedo.a - _Cutoff);
+#if defined(_ALPHATEST_ON)
+                clip(albedo.a - _Cutoff);
+#endif
                 albedo.rgb = WorldSrgbToLinear(albedo.rgb);
                 half4 orm = SAMPLE_TEXTURE2D(_OrmMap, sampler_OrmMap, input.uv);
                 half roughness = _Roughness * orm.g;
@@ -232,8 +234,12 @@ Shader "WolfArena/Character"
 #endif
                 }
 #endif
-                half3 glow = LinearToSRGB(SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, input.uv).rgb) * _EmissionEnergy;
-                baseLight += WorldSrgbToLinear(glow);
+                UNITY_BRANCH
+                if (_EmissionEnergy > 0.0h)        // (a lit outfit's alone, from MEDIUM up)
+                {
+                    half3 glow = WorldTexelSrgb(SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, input.uv).rgb) * _EmissionEnergy;
+                    baseLight += WorldSrgbToLinear(glow);
+                }
                 UNITY_BRANCH
                 if (_Edge.a > 0.0h)
                 {
@@ -260,6 +266,7 @@ Shader "WolfArena/Character"
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #pragma multi_compile_local_fragment _ _ALPHATEST_ON
             #include "Assets/WolfArena/Shaders/WorldShadowCaster.hlsl"
 
             struct Attributes
@@ -286,8 +293,9 @@ Shader "WolfArena/Character"
 
             half4 ShadowFrag(Varyings input) : SV_Target
             {
-                if (_AlphaClip > 0.5h)
-                    clip(CharacterAlbedoSrgb(input.uv).a - _Cutoff);
+#if defined(_ALPHATEST_ON)
+                clip(CharacterAlbedoSrgb(input.uv).a - _Cutoff);
+#endif
                 return 0;
             }
             ENDHLSL
@@ -305,6 +313,7 @@ Shader "WolfArena/Character"
             #pragma target 3.0
             #pragma vertex DepthVert
             #pragma fragment DepthFrag
+            #pragma multi_compile_local_fragment _ _ALPHATEST_ON
 
             struct Attributes
             {
@@ -329,8 +338,9 @@ Shader "WolfArena/Character"
 
             half DepthFrag(Varyings input) : SV_Target
             {
-                if (_AlphaClip > 0.5h)
-                    clip(CharacterAlbedoSrgb(input.uv).a - _Cutoff);
+#if defined(_ALPHATEST_ON)
+                clip(CharacterAlbedoSrgb(input.uv).a - _Cutoff);
+#endif
                 return input.positionCS.z;
             }
             ENDHLSL
