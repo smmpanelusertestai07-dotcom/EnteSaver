@@ -1803,9 +1803,9 @@ LOAD TEST (measured 10 Dec 2026 on a shared development machine; never against C
   * workerd needs about 3 times the Node host's CPU for the same room (4.7 against 1.7 ms a tick
     at 50 players; 9.6 against 3.1 at 100).
   * Not measured here, only by the integrator's test on the deployed host (with the owner's yes):
-    Cloudflare's own machines (an object shares its machine; nothing promises it a core), the way
-    from India to the object, and the saves there (an object holds back its outgoing messages
-    until its storage writes are safe, so a save, every 5 s, may delay a snapshot).
+    Cloudflare's own machines (an object shares its machine; nothing promises it a core) and the way
+    from India to the object. (An object holds back its outgoing messages until its storage writes
+    are safe; the room's save is written so that none waits for it: src/cf/shelf.js.)
 - THE NODE HOST: a 100-player room took a fifth of one core here (3.1 ms a tick, its busiest
   stretches 63 % at p99) with nothing late, at 4 and at 8 ticks an INPUT. One process runs all its
   rooms on one core: about 3 rooms of 100 at once on a core like these, leaving room for their
