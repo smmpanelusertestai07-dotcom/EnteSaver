@@ -240,8 +240,10 @@ namespace WolfArena.Core
         };
 
         /// <summary>
-        /// The Unity game's releases of com.lonewolf.arena (none yet): after each release build that goes out to players,
-        /// the integrator adds its line here, so the next release must carry a higher code again.
+        /// The Unity game's releases of com.lonewolf.arena, from the oldest to the newest, so the next release must carry a
+        /// higher code again. LoneWolfArena/tools/qa/release_codes.py add writes each one here before it goes out, and into the
+        /// two other lists of the versions that went out (tools/version_codes.txt; the crash server's NEWEST); without "add" it
+        /// says which list is behind (ServerVersionRulesTests asks it).
         /// </summary>
         public static readonly ShippedVersion[] UnityReleases = { };
 
@@ -264,9 +266,9 @@ namespace WolfArena.Core
 
         /// <summary>
         /// Why `code` cannot be a release build's Android versionCode, or null when it can: it must be above every code
-        /// the real game's package went out with (HighestRelease: 32, the Godot game's 1.14.1, today), or Android refuses
-        /// the update over the installed game; and at most TestCodeBase, below every test build's code (1000 + n), so no
-        /// two builds of the game ever share a code.
+        /// the real game's package went out with (HighestRelease: the last Godot game's, 32, until a release of this game is
+        /// in UnityReleases), or Android refuses the update over the installed game; and at most TestCodeBase, below every
+        /// test build's code (1000 + n), so no two builds of the game ever share a code.
         /// </summary>
         public static string ReleaseCodeProblem(int code)
         {

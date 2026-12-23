@@ -36,7 +36,9 @@
 # WA_RELEASE_VERSION_NAME), and BuildTools makes that one build com.lonewolf.arena with that version and the
 # live-writes define (ServerConfig.LiveWrites: only the release writes to the live server); the APK must then carry
 # exactly that package, code and name. The game tells its server this very name (BuildInfo.Reported: the owner's PAID
-# ROOMS NEED VERSION is compared with it) and compares the owner's MINIMUM GAME VERSION with this very code.
+# ROOMS NEED VERSION is compared with it) and compares the owner's MINIMUM GAME VERSION with this very code. Before the APK
+# leaves the machine it goes into the lists of the versions that went out (LoneWolfArena/tools/qa/release_codes.py: `add`
+# writes all three, without it it says the next free code); the last lines here say so.
 # From the key folder (LW_KEY_DIR in env.sh: the owner's backup of release.keystore,
 # release.pass and save_secret) it takes what the Godot build compiles into its game (build_keys.gd, for
 # autoload/guard.gd): the release certificate's SHA-256 (and LW_EXTRA_SIGNERS', as the Godot build) and the
@@ -462,6 +464,13 @@ if floor is not None and want + [0] * (n - len(want)) < floor + [0] * (n - len(f
     sys.exit("build_apk: the release's version name %s is lower than %s (the highest release's): players would see the "
              "version go back" % (name, highest[0]))
 PY
+}
+
+# What is left to do before a release that was built leaves this machine, in its order.
+release_next_steps() {  # <code> <name>
+  say "before this APK leaves this machine:"
+  say "  1. python3 LoneWolfArena/tools/qa/release_codes.py add $1 $2   (the lists of the versions that went out); commit them"
+  say "  2. deploy the crash server (LoneWolfArena/server/diag/README.txt, DEPLOY 6): it takes no report from a build it does not know"
 }
 
 # The APK carries the version it was built with (the release: --version-code and --version-name, which ReleaseMode
@@ -991,6 +1000,7 @@ main() {
   mv -f "$cand" "$out"
   ls -la "$out"
   say "OK ($([ "$release" = 1 ] && echo "release key and keys" || echo "debug key")$([ "$live" = 1 ] && echo ", live-test build: TEST BUILD - NOT FOR PLAYERS, the test phones only, delete it after the test")$([ "$world" = 1 ] && echo ", test-world build: $WORLD_BANNER, our own phones only, delete it with its world"), $(stat -c %s "$out") bytes)"
+  [ "$release" != 1 ] || release_next_steps "$code" "$name"
 }
 
 # Tools/test_build_apk.sh sources this file for its functions.

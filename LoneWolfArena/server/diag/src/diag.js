@@ -49,8 +49,8 @@ export const KINDS = Object.freeze(['exception', 'crash', 'native', 'anr', 'oom'
 //   samples       whole reports kept per group (crash_samples)
 //   sample_gap_h  hours at least between two samples of a group
 //   code_max      the newest versionCode given out: the newest line of ../../../tools/version_codes.txt
-//                 (a test compares the two); DIAG_RULES can only raise it (a forgotten lower one
-//                 would refuse a new release)
+//                 (../../../tools/qa/release_codes.py add writes both, a test compares them);
+//                 DIAG_RULES can only raise it (a forgotten lower one would refuse a new release)
 const CODE_MAX = 1000000;
 const NEWEST = 31;
 export const RULES = Object.freeze({ ip_day: 10, day_max: 1000, samples: 5, sample_gap_h: 24, code_max: NEWEST });

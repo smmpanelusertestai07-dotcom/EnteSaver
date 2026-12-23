@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Tests of what must stop a release build (tools/build_apk.sh), of tools/save_secret.sh and of
-tools/qa/check_libs.py, without Godot, an Android SDK or a key: the real scripts run in a copy of
-their folder, with stand-ins for godot, keytool, bundletool and the build-tools; godot and keytool
-write down how they were called. Run by tools/qa/run_checks.sh (step release).
+"""Tests of what must stop a release build (tools/build_apk.sh), of tools/save_secret.sh, of
+tools/qa/check_libs.py and of the lists of the versions that went out (tools/qa/release_codes.py),
+without Godot, an Android SDK or a key: the real scripts run in a copy of their folder, with
+stand-ins for godot, keytool, bundletool and the build-tools; godot and keytool write down how they
+were called. Run by tools/qa/run_checks.sh (step release).
 
   python3 tools/qa/test_release_tools.py
 """
@@ -446,21 +447,139 @@ class Libraries(Folder):
 
 
 class GivenOut(unittest.TestCase):
-    def test_the_list_of_version_codes_holds_every_release_below_the_presets(self):
-        with open(os.path.join(GAME, "tools", "version_codes.txt"), encoding="utf-8") as f:
-            lines = [line.split() for line in f if line.strip() and not line.startswith("#")]
-        codes = {int(code): name for code, name, _date in lines}
-        self.assertEqual([int(line[0]) for line in lines], sorted(codes, reverse=True), "newest first, each once")
+    """The three lists of the versions that went out (tools/qa/release_codes.py): the real ones say the same, and a release
+    is written into copies of them as on the day it goes out."""
+    LISTS = ("tools/version_codes.txt", "server/diag/src/diag.js", "Unity/Assets/WolfArena/Scripts/Core/BuildInfo.cs")
+
+    def setUp(self):
+        self.game = tempfile.mkdtemp(prefix="release_codes.")
+        self.addCleanup(shutil.rmtree, self.game, True)
+        for path in self.LISTS:
+            os.makedirs(os.path.dirname(self.at(path)), exist_ok=True)
+            shutil.copy(os.path.join(GAME, path), self.at(path))
         with open(os.path.join(GAME, "export_presets.cfg"), encoding="utf-8") as f:
-            now = int(re.search(r"^version/code=(\d+)$", f.read(), re.M).group(1))
-        self.assertIn(now - max(codes), (0, 1), "the presets have the newest code given out, or the one after it")
-        table = os.path.join(GAME, "Unity", "Assets", "WolfArena", "Scripts", "Core", "BuildInfo.cs")
-        if os.path.exists(table):
-            with open(table, encoding="utf-8") as f:
-                part = f.read().split("GodotReleases =", 1)[1].split("};", 1)[0]
-            for name, code in re.findall(r'ShippedVersion\("([^"]+)", (\d+)\)', part):
-                if min(codes) <= int(code) < now:
-                    self.assertEqual(codes.get(int(code)), name)
+            self.presets = int(re.search(r"^version/code=(\d+)$", f.read(), re.M).group(1))
+        status, out = self.tool()
+        self.assertEqual(status, 0, out)
+        m = re.search(r"the next free code is (\d+); a version name above (\d+)\.(\d+)", out)
+        self.next, self.name = int(m[1]), "%s.%d.0" % (m[2], int(m[3]) + 1)
+
+    def at(self, path):
+        return os.path.join(self.game, path)
+
+    def read(self, path, game=None):
+        with open(os.path.join(game or self.game, path), encoding="utf-8") as f:
+            return f.read()
+
+    def write(self, path, text):
+        with open(self.at(path), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def tool(self, *args, game=None):
+        run = subprocess.run([sys.executable, "-B", os.path.join(HERE, "release_codes.py"), "--game", game or self.game, *map(str, args)],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return run.returncode, run.stdout
+
+    def add(self, code, name, date="2027-01-02"):
+        status, out = self.tool("add", code, name, date)
+        self.assertEqual(status, 0, out)
+        return out
+
+    def test_the_three_lists_are_the_same(self):
+        status, out = self.tool(game=GAME)
+        self.assertEqual(status, 0, out)
+        # (the Godot game's presets hold the newest version of its own: no other build has its code)
+        self.assertLess(self.presets, self.next)
+
+    def test_a_release_is_written_into_all_three_and_the_next_build_goes_above_it(self):
+        code, name = self.next, self.name
+        out = self.add(code, name)
+        for path in self.LISTS:
+            self.assertIn(path, out)
+        self.assertIn("deploy the crash server", out)
+        self.assertEqual(self.tool()[0], 0)
+        self.assertIn("\n%d %s 2027-01-02\n" % (code, name), self.read(self.LISTS[0]))
+        self.assertIn("\nconst NEWEST = %d;\n" % code, self.read(self.LISTS[1]))
+        self.assertIn('\n            new ShippedVersion("%s", %d),\n        };' % (name, code), self.read(self.LISTS[2]))
+        # each code below it that nobody got has its line, so no build of the Godot game takes it either
+        listed = {int(c): n for c, n in re.findall(r"(?m)^(\d+) ([^ ]+) ", self.read(self.LISTS[0]))}
+        self.assertEqual(list(listed), list(range(code, min(listed) - 1, -1)))
+        before = {int(c): n for c, n in re.findall(r"(?m)^(\d+) ([^ ]+) ", self.read(self.LISTS[0], GAME))}
+        self.assertEqual(listed, {**before, **{c: "skipped" for c in range(max(before) + 1, code)}, code: name})
+        # twice: nothing to do
+        before = [self.read(path) for path in self.LISTS]
+        self.assertIn("nothing to do", self.add(code, name))
+        self.assertEqual([self.read(path) for path in self.LISTS], before)
+        # what the release build asks (Unity/Tools/build_apk.sh): this code never again, the next one is free
+        for number, wants in ((code, 1), (code + 1, 0)):
+            script = 'source "$1/Unity/Tools/build_apk.sh"; set +e; release_version_problem "$2" "$3" "$4"'
+            run = subprocess.run(["bash", "-c", script, "-", GAME, str(number), name, self.at(self.LISTS[2])],
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            self.assertEqual(run.returncode, wants, run.stdout)
+        # and the second release goes above the first (two codes later: the one between is skipped)
+        major = "%d.0" % (int(name.split(".")[0]) + 1)
+        self.assertIn("%d %s 2027-01-02; %d skipped 2027-01-02" % (code + 2, major, code + 1), self.add(code + 2, major))
+        self.assertIn('", %d),\n            new ShippedVersion("%s", %d),\n        };' % (code, major, code + 2), self.read(self.LISTS[2]))
+        self.assertIn("the next free code is %d; a version name above %s" % (code + 3, major), self.tool()[1])
+
+    def test_it_says_which_list_is_behind_and_the_one_command_ends_it(self):
+        code, name = self.next, self.name
+        before = {path: self.read(path) for path in self.LISTS}
+        self.add(code, name)
+        full = {path: self.read(path) for path in self.LISTS}
+        for path in self.LISTS:
+            self.write(path, before[path])
+            status, out = self.tool()
+            self.assertEqual(status, 1, out)
+            self.assertIn("%s is behind: " % path, out)
+            for other in self.LISTS:
+                if other != path:
+                    self.assertNotIn("%s is behind" % other, out)
+            self.assertIn("release_codes.py add %d %s\n" % (code, name), out)
+            self.add(code, name)
+            self.assertEqual({p: self.read(p) for p in self.LISTS}, full)
+        # the crash server's number alone went up: both others are behind it
+        for path in (self.LISTS[0], self.LISTS[2]):
+            self.write(path, before[path])
+        status, out = self.tool()
+        self.assertEqual((status, out.count("is behind: ")), (1, 2), out)
+        # a line for each code, once, the newest first; one name for a code
+        self.add(code, name)
+        listed = full[self.LISTS[0]]
+        for wrong, why in (
+                (listed.replace("\n%d %s " % (code, name), "\n%d 0.9 " % code), "do not say the same"),
+                (re.sub(r"(?m)^%d .*\n" % (code - 2), "", listed), "says nothing of %d" % (code - 2)),
+                (listed + "%d %s 2027-01-02\n" % (code, name), "each code once"),
+                (listed + "7 1.2.3\n", "no line of it: 7 1.2.3")):
+            self.assertNotEqual(wrong, listed)
+            self.write(self.LISTS[0], wrong)
+            status, out = self.tool()
+            self.assertEqual(status, 1, out)
+            self.assertIn(why, out)
+
+    def test_what_cannot_be_a_release_is_written_nowhere(self):
+        code, name = self.next, self.name
+        self.add(code + 1, name)
+        before = [self.read(path) for path in self.LISTS]
+        lower, higher = "0.9.0", "%d.0.0" % (int(name.split(".")[0]) + 1)
+        for args, why in (
+                ((code + 1, higher), "two builds never share a code"),
+                ((code, higher), "written down as skipped"),
+                ((1, higher), "two builds never share a code"), ((2, higher), "below %d, the next free one" % (code + 2)),
+                ((code + 2, name), "went out with the code %d" % (code + 1)),
+                ((code + 2, lower), "is lower than %s" % name),
+                ((1001, higher), "the test builds'"),
+                ((code + 2, higher + "-unity.1"), "is not 2 to 4 numbers"), ((code + 2, "1.2000"), "is not 2 to 4 numbers"),
+                (("0%d" % (code + 2), higher), "is not a plain number"),
+                ((code + 2, higher, "2.1.2027"), "is not YYYY-MM-DD")):
+            status, out = self.tool("add", *args)
+            self.assertEqual(status, 2, (args, out))
+            self.assertIn(why, out)
+            self.assertIn("nothing written", out)
+            self.assertEqual([self.read(path) for path in self.LISTS], before, args)
+        for args in (("add",), ("add", code + 2), ("write", code + 2, higher), ("add", code + 2, higher, "2027-01-02", "x")):
+            self.assertEqual(self.tool(*args)[0], 2, args)
+        self.assertEqual([self.read(path) for path in self.LISTS], before)
 
 
 if __name__ == "__main__":

@@ -203,19 +203,21 @@ namespace WolfArena.Server.Tests
             Assert.That(api.ClosedWhy("withdraw") == "Back soon", "cfg: a maintenance still says its own text first");
         }
 
-        /// _version: UPDATE NEEDED against VERSION_CODE, and the server's account limit in SERVER IS FULL.
+        /// _version: UPDATE NEEDED against the version this build stands for (InstalledCode: Godot's VERSION_CODE until a
+        /// release of this game is in BuildInfo's table), and the server's account limit in SERVER IS FULL.
         /// (VERSION_CODE against export_presets.cfg: ServerConstsTests, through BuildInfo, core's copy of it.)
         [Test]
         public void Version()
         {
             Golden.NeedMath();
             var api = new ServerApi(null, new TestClock(), null, null, null);
+            long mine = api.InstalledCode;
             Assert.That(!api.UpdateNeeded() && api.UpdateUrl() == "", "cfg: no minimum version: no update needed");
-            api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", ServerApi.VERSION_CODE)));
+            api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", mine)));
             Assert.That(!api.UpdateNeeded(), "cfg: this very version: no update needed");
-            api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", ServerApi.VERSION_CODE + 1, "update_url", "https://wa-dl.wolfarena.workers.dev/get")));
+            api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", mine + 1, "update_url", "https://wa-dl.wolfarena.workers.dev/get")));
             Assert.That(api.UpdateNeeded() && api.UpdateUrl() == "https://wa-dl.wolfarena.workers.dev/get", "cfg: a newer one asked: UPDATE NEEDED, with its link");
-            api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", ServerApi.VERSION_CODE + 1, "update_url", "https://example.com/get")));
+            api.SetCfg(ServerApi.CleanCfg(Dict("min_version_code", mine + 1, "update_url", "https://example.com/get")));
             Assert.That(api.UpdateNeeded() && api.UpdateUrl() == "", "cfg: a link to another site: UPDATE NEEDED without a link");
             api.SetCfg(ServerApi.CleanCfg(Dict("max_accounts", 250L)));
             Assert.That(api.FullText().Contains("250 PLAYERS MAX") && api.FullText().Contains("ASKS AGAIN THE NEXT TIME IT STARTS") && !api.FullText().Contains("OWNER")

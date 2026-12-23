@@ -15,7 +15,8 @@
 #                          template patched as an export is, read back by aapt2
 #   release                what must stop a release build (tools/build_apk.sh, tools/save_secret.sh,
 #                          tools/version_codes.txt, tools/qa/check_libs.py for 16 KB pages): the
-#                          real scripts with stand-ins for godot, the key and the Android tools
+#                          real scripts with stand-ins for godot, the key and the Android tools; and the
+#                          three lists of the versions that went out are the same (tools/qa/release_codes.py)
 #   workflow               the repository's workflow for this game (tools/qa/test_workflow.py): downloads
 #                          checked, actions pinned, nothing private in a cache, each job for its changes
 #   import                 the project imports (godot --import; once more when a fresh checkout's first

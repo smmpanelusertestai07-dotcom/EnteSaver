@@ -12,7 +12,8 @@ namespace WolfArena.Server.Tests
     /// give it. PAID ROOMS NEED VERSION (paid_min_version) is compared by the server with the name of the account's last hello:
     /// here by the server's own code, server/src/settings.js, which node runs (as Wa1NodeCheckTests: under dotnet the worktree's
     /// server, in a Unity slot the one LW_SERVER_CODE names, else skipped with the reason). MINIMUM GAME VERSION
-    /// (min_version_code) is compared by the game with the versionCode it is installed with (ServerApi.UpdateNeeded).
+    /// (min_version_code) is compared by the game with the versionCode it is installed with (ServerApi.UpdateNeeded). And the
+    /// lists of the versions that went out, this game's (BuildInfo.UnityReleases) and the servers', are the same.
     /// </summary>
     public class ServerVersionRulesTests
     {
@@ -126,6 +127,24 @@ namespace WolfArena.Server.Tests
             }
         }
 
+        /// BuildInfo's releases, tools/version_codes.txt and the crash server's newest code say the same: when one of them is
+        /// behind, the one check of the three (LoneWolfArena/tools/qa/release_codes.py) says which, and the command that ends it.
+        [Test]
+        public void TheListsOfTheVersionsThatWentOutAreTheSame()
+        {
+            string tree = ServerCode.Tree();
+            string check = tree == null ? null : Path.Combine(tree, "tools", "qa", "release_codes.py");
+            if (check == null || !File.Exists(check))
+                Assert.Ignore("the check of the three lists (LoneWolfArena/tools/qa/release_codes.py) is neither beside this Unity project nor "
+                    + "with the server's code that " + ServerCode.EnvName + " names: Tools/dotnet_test.sh runs it");
+            string python = Wa1NodeCheckTests.OnPath("python3");
+            if (python == null)
+                Assert.Ignore("python3 is not on the PATH: the check of the three lists did not run here");
+            string output = Run(python, "-I -B \"" + check + "\"", "", out int exit);
+            Assert.That(exit, Is.EqualTo(0), output);
+            Assert.That(output, Does.Contain("the next free code is " + (BuildInfo.HighestRelease().Code + 1)), "the check reads this very table");
+        }
+
         /// What `expression` gives with the server's settings.js as S, `cases` and `names` as they are here: run by node.
         static object RunSettings(string expression, List<object> cases, List<object> names)
         {
@@ -139,7 +158,16 @@ namespace WolfArena.Server.Tests
                 Assert.Ignore("node is not on the PATH: the server's own version rule did not run here");
             string script = "import * as S from " + GodotJson.Stringify(new Uri(settings).AbsoluteUri) + ";\nconst cases = " + GodotJson.Stringify(cases)
                 + ", names = " + GodotJson.Stringify(names) + ";\nconsole.log(JSON.stringify(" + expression + "));\n";
-            var start = new ProcessStartInfo(node, "--input-type=module -")
+            string output = Run(node, "--input-type=module -", script, out int exit);
+            Assert.That(exit, Is.EqualTo(0), output);
+            Assert.That(GodotJson.TryParse(output.Trim(), out object data, out _, out _), Is.True, output);
+            return data;
+        }
+
+        /// A program's output (what it says of a fault behind it) and its exit code, with `input` on its standard input: 60 s at most.
+        static string Run(string program, string arguments, string input, out int exit)
+        {
+            var start = new ProcessStartInfo(program, arguments)
             {
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -148,17 +176,16 @@ namespace WolfArena.Server.Tests
             {
                 var stdout = p.StandardOutput.ReadToEndAsync();
                 var stderr = p.StandardError.ReadToEndAsync();
-                p.StandardInput.Write(script);
+                p.StandardInput.Write(input);
                 p.StandardInput.Close();
                 if (!p.WaitForExit(60000))
                 {
                     p.Kill();
-                    Assert.Fail("node did not finish within 60 s");
+                    Assert.Fail(Path.GetFileName(program) + " did not finish within 60 s");
                 }
                 p.WaitForExit();
-                Assert.That(p.ExitCode, Is.EqualTo(0), stdout.Result + stderr.Result);
-                Assert.That(GodotJson.TryParse(stdout.Result.Trim(), out object data, out _, out _), Is.True, stdout.Result);
-                return data;
+                exit = p.ExitCode;
+                return stdout.Result + stderr.Result;
             }
         }
     }
