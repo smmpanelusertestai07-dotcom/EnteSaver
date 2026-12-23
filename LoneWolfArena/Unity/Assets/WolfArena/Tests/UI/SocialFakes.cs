@@ -250,6 +250,7 @@ namespace WolfArena.UI.Tests
         {
             GroupAnswers.Add(accept);
             GroupInviteIn = new GDict();
+            GroupChanged?.Invoke();                 // (the cloud says so within the answer: Cloud.AnswerGroupInvite)
         }
 
         public bool SetGroupTeam(string id, long team, long slot)

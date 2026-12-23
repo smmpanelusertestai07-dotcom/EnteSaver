@@ -387,6 +387,44 @@ namespace WolfArena.UI.Tests
             Assert.That(kit.Game.IsBlocked(Id("ann")), Is.True);
         }
 
+        /// An invite waits Cloud.INVITE_TIMEOUT_MS for an answer; then the cloud lets it go and only says that the group
+        /// changed (Cloud.TickInvites). Its popup must not stay with an ACCEPT that joins nobody.
+        [Test]
+        public void InviteIn_ThatRanOutTakesItsPopupWithIt_AndSaysSo()
+        {
+            InviteFromAnn();
+            kit.Link.FireGroup();                             // (something else of the group: the invite still waits)
+            Assert.That(ModalText("GroupInviteText"), Is.EqualTo(SocialTexts.GroupInviteText("ANN")));
+            kit.Link.GroupInviteIn = new GDict();
+            kit.Link.FireGroup();
+            Assert.That(dialogs.Modal, Is.Null, "the popup went with the invite");
+            Assert.That(ToastText(), Is.EqualTo("ANN'S GROUP INVITE RAN OUT"));
+            Assert.That(ToastCaption(), Is.EqualTo("ASK FOR A NEW ONE"));
+            Assert.That(kit.Link.GroupAnswers, Is.Empty, "nobody answered it: no word goes out");
+        }
+
+        /// The invite is gone from the cloud as soon as it is answered, and the group changes with it: that is no invite that
+        /// ran out. Nor does one that ran out close a popup that is not its own.
+        [Test]
+        public void InviteIn_AnsweredOrBehindAnotherPopup_IsNotCalledRunOut()
+        {
+            foreach (string button in new[] { "DeclineButton", "AcceptButton" })
+            {
+                InviteFromAnn();
+                Tap(button);
+                Assert.That(dialogs.Modal, Is.Null, button);
+                Assert.That(ToastText(), Is.Null, button + ": no notice");
+            }
+            InviteFromAnn();
+            Tap("GroupInviteBlock");                          // (BLOCK PLAYER: the question stands where the invite stood)
+            kit.Link.GroupInviteIn = new GDict();
+            kit.Link.FireGroup();
+            Assert.That(dialogs.Modal.Q<Label>("ConfirmText"), Is.Not.Null, "the question stays");
+            Assert.That(ToastText(), Is.Null, "the question: no notice");
+            Tap("ConfirmOk");
+            Assert.That(kit.Game.IsBlocked(Id("ann")), Is.True, "BLOCK still blocks");
+        }
+
         [Test]
         public void InviteIn_JoinMeAnytimeJoins_BusyDeclines_UpdateNeededAsks()
         {
