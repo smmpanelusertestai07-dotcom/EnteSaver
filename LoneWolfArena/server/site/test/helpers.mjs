@@ -53,6 +53,10 @@ export function finished(o = {}, apk = null) {
       version: '1.0.0',
       version_code: 7,
       bytes: apk ? apk.length : 91_234_567,
+      about_mb: 90, // (not the real file's facts: the tests must hold whatever these are)
+      free_mb: 300,
+      min_sdk: 25,
+      released: '2026-12-27',
       sha256: apk ? sha(apk) : 'ab'.repeat(32),
       certificate_sha256: 'cd'.repeat(32),
       ...(o.app || {}),
