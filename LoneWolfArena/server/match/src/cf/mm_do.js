@@ -120,8 +120,10 @@ export function makeMatchmakerObject(Base, { where = null } = {}) {
     async ask(v, last = false, tell = false) {
       if (await this.place.elsewhere() && !last) return ELSEWHERE;
       await this.guard.fresh();
-      const out = await this.mm.ask(v);
-      const answer = out.left && !this.guard.free(true) ? { ok: false, err: 'full' } : out;
+      // (he waits, and there is no room more today: his search ends as a new one does, guard.js)
+      const ends = this.guard.spent() && this.mm.mm.where.has(v?.account) && !(v.leave || v.code || v.paid);
+      const out = await this.mm.ask(ends ? { account: v.account, leave: true } : v);
+      const answer = ends || (out.left && !this.guard.free(true)) ? { ok: false, err: 'full' } : out;
       const searches = tell ? this.mm.told() : null;
       return searches ? { ...answer, searches } : answer;
     }

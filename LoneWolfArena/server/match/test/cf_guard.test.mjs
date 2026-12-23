@@ -90,6 +90,31 @@ test("so many new rooms a day, by India's day", async (t) => {
   await h.pair(6);
 });
 
+test('once the day has no room more, or the owner allows none, who still waits hears "full" too: he would wait until tomorrow; a lobby and a paid room stay', async (t) => {
+  const h = host(t, { match_cf_rooms: 100, match_cf_day: 2 });
+  const duo = (i, more) => h.ask(search(i, { mode: MODE.DUO, ...more }));
+  const pair = [account(12), account(13)];
+  assert.equal((await duo(10)).wait, true);
+  for (const i of [12, 13]) assert.equal((await duo(i, { group: pair })).wait, true);
+  const { code } = await h.ask(search(20, { code: 'new' }));
+  const first = await h.pair(0);
+  assert.equal((await duo(10)).wait, true);
+  await h.pair(2);                                  // (the last one of the day)
+  for (const i of [12, 10, 13, 12, 10]) assert.deepEqual(await duo(i, i === 10 ? {} : { group: pair }), FULL);
+  assert.deepEqual(h.mm.stats().waiting, {});
+  assert.equal((await h.ask(search(20, { code }))).members.length, 1);
+  assert.equal((await h.ask(search(0))).room, first, 'who plays comes back to his seat');
+  assert.equal((await h.ask(paid(paidRoom(1), 30, 31))).room, paidRoom(1));
+  assert.deepEqual(await h.ask({ account: account(10), leave: true }), FULL);
+  h.wait(6 * 60 * MIN);
+  assert.equal((await duo(10)).wait, true, 'the next day he waits again');
+  h.cfg.match_cf_rooms = 0;
+  h.wait(GUARD_TTL);
+  await h.count();
+  await new Promise((ok) => setImmediate(ok));
+  assert.deepEqual(await duo(10), FULL);
+});
+
 test("the numbers are the owner's (config), in force within half a minute; another value is no number; none: the code's own", async (t) => {
   const h = host(t);
   await h.pair(0);
