@@ -1,0 +1,12 @@
+status: draft
+title: Terms
+
+This is a short note about this website. The full terms of the game are published here together with the game.
+
+# This website
+You may read these pages and download the game from here for yourself, for free.
+
+Please do not offer the file anywhere else. People must be able to rely on it that the game comes from {domain} and from nowhere else.
+
+# Name and pictures
+The game, its name and its pictures belong to {studio}. We made them ourselves. If you find something of yours in the game, write to {mail}.
