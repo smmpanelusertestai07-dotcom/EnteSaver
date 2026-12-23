@@ -39,8 +39,8 @@ namespace WolfArena.UI
         string cutName = "";
         string levelText = "-";
         // the drawing's points (made once: a speaking member's plate is drawn every frame)
-        readonly Vector2[] box6 = new Vector2[6];
-        readonly Vector2[] edge7 = new Vector2[7];
+        readonly Vector2[] box5 = new Vector2[5];
+        readonly Vector2[] edge6 = new Vector2[6];
         readonly Vector2[] crown7 = new Vector2[7];
         readonly Vector2[] tips3 = new Vector2[3];
         readonly Vector2[] tick3 = new Vector2[3];
@@ -272,21 +272,21 @@ namespace WolfArena.UI
                 return;
             }
             var r = new Rect(Vector2.zero, size);
-            Chamfer(r, 7f);
-            ci.DrawColoredPolygon(box6, new Color(0.03f, 0.03f, 0.035f, 0.78f));
+            UiKit.HeroPoints(r, 7f, box5);
+            ci.DrawColoredPolygon(box5, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.82f));
             // the level square
             float side = LineupRules.SIZE.y - 6f;
             var sq = new Rect(3f, 3f, side, side);
-            ci.DrawRect(sq, new Color(0.13f, 0.12f, 0.15f));
-            ci.DrawRect(sq, new Color(UiKit.ACCENT.r, UiKit.ACCENT.g, UiKit.ACCENT.b, 0.55f), false, 1f);
-            HudDraw.Text(ci, levelText, sq.center, 14, UiKit.ACCENT, 1, 0, "heavy");
+            ci.DrawRect(sq, UiKit.CARD);
+            ci.DrawRect(sq, UiColor.WithAlpha(UiKit.ACCENT, 0.7f), false, 1f);
+            HudDraw.Text(ci, levelText, sq.center, 14, UiKit.ACCENT_LINE, 1, 0, "heavy");
             float x = sq.xMax + 6f;
             if (Leader)
             {
-                SocialTeam.DrawFlag(ci, new Vector2(x + 8f, LineupRules.SIZE.y * 0.5f), 16f, UiKit.ACCENT);
+                SocialTeam.DrawFlag(ci, new Vector2(x + 8f, LineupRules.SIZE.y * 0.5f), 16f, UiKit.ACCENT_LINE);
                 x += 20f;
             }
-            DrawName(ci, x, size.x - x - (CanLeave ? LineupRules.LEAVE_W : 8f) - 2f, 18, Hero ? UiKit.ACCENT : UiKit.TEXT);
+            DrawName(ci, x, size.x - x - (CanLeave ? LineupRules.LEAVE_W : 8f) - 2f, 18, Hero ? UiKit.ACCENT_LINE : UiKit.TEXT);
             if (CanLeave)
                 DrawLeave(ci, LeaveRect());
         }
@@ -296,16 +296,16 @@ namespace WolfArena.UI
         void PaintRow(ICanvas2D ci)
         {
             var r = new Rect(Vector2.zero, size);
-            Chamfer(r, 8f);
-            ci.DrawColoredPolygon(box6, new Color(0.025f, 0.025f, 0.035f, 0.82f));
-            for (int i = 0; i < 6; i++)
-                edge7[i] = box6[i];
-            edge7[6] = box6[0];
-            ci.DrawPolyline(edge7, new Color(1f, 1f, 1f, 0.16f), 1f, true);
+            UiKit.HeroPoints(r, 8f, box5);
+            ci.DrawColoredPolygon(box5, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.86f));
+            for (int i = 0; i < 5; i++)
+                edge6[i] = box5[i];
+            edge6[5] = box5[0];
+            ci.DrawPolyline(edge6, new Color(1f, 1f, 1f, 0.16f), 1f, true);
             ci.DrawLine(new Vector2(10f, size.y - 1.5f), new Vector2(size.x - 10f, size.y - 1.5f),
                 new Color(Ring.r, Ring.g, Ring.b, 0.95f), 2f);
             var box = new Rect(3f, 3f, size.y - 6f, size.y - 6f);
-            ci.DrawRect(box, new Color(0.1f, 0.095f, 0.12f, 0.95f));
+            ci.DrawRect(box, UiColor.WithAlpha(UiKit.CARD, 0.95f));
             if (Leader)
                 DrawCrown(ci, box.center + new Vector2(0f, 1f), box.width * 0.66f, ToColor(LineupRules.CROWN), crown7, tips3);
             else
@@ -313,32 +313,20 @@ namespace WolfArena.UI
             ci.DrawLine(new Vector2(box.xMax + 4f, 7f), new Vector2(box.xMax + 4f, size.y - 7f), new Color(1f, 1f, 1f, 0.28f), 1f);
             float x = box.xMax + 9f;
             float right = CanLeave ? LineupRules.LEAVE_W : (MemberId.Length != 0 ? LineupRules.MIC_W : 4f);
-            DrawName(ci, x, size.x - x - right - 4f, Hero && lineup ? 20 : 18, Hero ? UiKit.ACCENT : UiKit.TEXT);
+            DrawName(ci, x, size.x - x - right - 4f, Hero && lineup ? 20 : 18, Hero ? UiKit.ACCENT_LINE : UiKit.TEXT);
             if (CanLeave)
                 DrawLeave(ci, LeaveRect());
             else if (MemberId.Length != 0)
             {
                 var c = new Vector2(size.x - LineupRules.MIC_W * 0.5f - 2f, size.y * 0.5f);
                 if (!muted && pulse.Active)
-                    TalkLook.Mic(ci, c, 17f, pulse, CalmMotion.Calm, UiKit.ACCENT);     // [sp-voice] the buzz while he talks
+                    TalkLook.Mic(ci, c, 17f, pulse, CalmMotion.Calm, UiKit.ACCENT_LINE);     // [sp-voice] the buzz while he talks
                 else
-                    VoiceButtons.DrawMic(ci, c, 17f, speaking && !muted ? UiKit.ACCENT : Text(0.88f), muted);
+                    VoiceButtons.DrawMic(ci, c, 17f, speaking && !muted ? UiKit.ACCENT_LINE : Text(0.88f), muted);
             }
         }
 
         static Color ToColor(GColor c) => new Color(c.r, c.g, c.b, c.a);
-
-        // UI.chamfer_points(r, cut, ["tl", "br"]) into box6
-        void Chamfer(Rect r, float cut)
-        {
-            Vector2 a = r.position, e = r.max;
-            box6[0] = new Vector2(a.x, a.y + cut);
-            box6[1] = new Vector2(a.x + cut, a.y);
-            box6[2] = new Vector2(e.x, a.y);
-            box6[3] = new Vector2(e.x, e.y - cut);
-            box6[4] = new Vector2(e.x - cut, e.y);
-            box6[5] = new Vector2(a.x, e.y);
-        }
 
         /// <summary>_draw_name: "The name from `x`, cut with an ellipsis to `room` px" (the cut made once per name, room
         /// and size: LineupRules.Ellipsis).</summary>

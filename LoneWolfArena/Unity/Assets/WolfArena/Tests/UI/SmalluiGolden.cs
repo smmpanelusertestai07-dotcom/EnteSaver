@@ -27,7 +27,7 @@ namespace WolfArena.UI.Tests
         {
             if (golden == null)
             {
-                golden = (Dictionary<string, object>)CanvasGolden.Load("UI", "smallui_help.json");
+                golden = OurLook.Of((Dictionary<string, object>)CanvasGolden.Load("UI", "smallui_help.json"));
                 Assert.That((string)golden["pin"], Is.EqualTo(PIN), "smallui_help.json is main " + PIN + "'s" + REGENERATE);
             }
             return golden;
@@ -66,16 +66,21 @@ namespace WolfArena.UI.Tests
         /// <summary>A canvas that records the calls, measuring text as Godot did.</summary>
         public static RecordingCanvas Canvas(Vector2 size) => new RecordingCanvas(new GodotMetrics()) { Size = size };
 
-        /// <summary>The recorded calls are Godot's, one by one (Godot's parameter names; numbers within TOLERANCE). A
-        /// filled polygon may start at another of its points (ui.gd draw_hazard's stripes come from Geometry2D's
-        /// clipper, the port's from UiMesh.ClipConvex).</summary>
+        /// <summary>The recorded calls are Godot's, one by one (Godot's parameter names; numbers within TOLERANCE), in our
+        /// own colours; a striped strip is our wave line (OurLook). A filled polygon may start at another of its
+        /// points.</summary>
         public static void AssertCalls(IReadOnlyList<CanvasCall> mine, object godot, string what)
         {
-            var g = Golden.List(godot);
+            var g = OurLook.Waves(Golden.List(godot));
             for (int i = 0; i < Math.Min(mine.Count, g.Count); i++)
             {
                 var gc = Golden.Obj(g[i]);
                 string at = what + ": call " + N(i) + " (" + (string)gc["op"] + ")";
+                if ((string)gc["op"] == "wave")
+                {
+                    Assert.That(OurLook.WaveMismatch(mine[i], gc), Is.Null, at);
+                    continue;
+                }
                 if ((string)gc["op"] == "draw_colored_polygon" && mine[i].Op == "draw_colored_polygon")
                 {
                     UiKitDrawTests.AssertSamePolygon((Vector2[])mine[i]["points"], CanvasGolden.Vs(gc["points"]), at);

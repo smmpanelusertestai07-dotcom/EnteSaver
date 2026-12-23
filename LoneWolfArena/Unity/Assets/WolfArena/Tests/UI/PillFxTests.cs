@@ -433,10 +433,10 @@ namespace WolfArena.UI.Tests
                     CanvasCall edge = rec.Calls[i * 3 + 1], face = rec.Calls[i * 3 + 2];
                     Assert.That((Vector2)edge["position"], Is.EqualTo(Vector2.zero));
                     Assert.That((float)edge["radius"], Is.EqualTo(6f));
-                    Assert.That((Color)edge["color"], Is.EqualTo(UiColor.WithAlpha(UiKit.ACCENT_EDGE, 1f - k * k)));
+                    Assert.That((Color)edge["color"], Is.EqualTo(UiColor.WithAlpha(UiKit.GOLD_EDGE, 1f - k * k)));
                     Assert.That((Vector2)face["position"], Is.EqualTo(new Vector2(-0.6f, -0.6f)));
                     Assert.That((float)face["radius"], Is.EqualTo(4.4f));
-                    Assert.That((Color)face["color"], Is.EqualTo(UiColor.WithAlpha(UiKit.ACCENT, 1f - k * k)));
+                    Assert.That((Color)face["color"], Is.EqualTo(UiColor.WithAlpha(UiKit.GOLD, 1f - k * k)));
                 }
                 Assert.That((Vector2)rec.Calls[27]["position"], Is.EqualTo(Vector2.zero), "the transform back");
                 rec.Clear();
@@ -463,6 +463,18 @@ namespace WolfArena.UI.Tests
             PillFx.DrawGemBurst(rec, c, -0.01f);
             PillFx.DrawGemBurst(rec, c, 1.01f);
             Assert.That(rec.Calls, Is.Empty, "k outside 0..1: nothing");
+        }
+
+        /// <summary>A coin is a reward: gold with its darker rim, never the teal of what can be pressed.</summary>
+        [Test]
+        public void ACoinIsGold()
+        {
+            var rec = new RecordingCanvas();
+            LobbyWallets.DrawCoin(rec, new Vector2(21f, 27f), 12f);
+            var colors = new List<Color>();
+            foreach (CanvasCall c in rec.Calls)
+                colors.Add((Color)c["color"]);
+            Assert.That(colors, Is.EqualTo(new[] { LobbyWallets.COIN_DARK, UiKit.GOLD_EDGE, UiKit.GOLD, UiKit.GOLD_EDGE, UiKit.GOLD_EDGE }));
         }
 
         [Test]

@@ -1,0 +1,41 @@
+# The game's own look (design/STYLE_SPEC.txt): where the Unity game wants to differ from what the first game's screens
+# showed. The goldens under Goldens/ were made by the first game and stay as they are. A test that reads a colour, a cut
+# corner or a drawing from one takes it through Tests/UI/OurLook.cs, the one table of this list, or has its own numbers
+# where a form is new. A change of the look adds its line here first, then to the table. No line names a file of the first
+# game, so Tools/port_meter.py counts none of it.
+NEW IN UNITY, no Godot source (the game's own look): THE COLOURS
+  Scripts/UI/Palette.cs holds them, Scripts/UI/UiKit.cs gives them their names. One accent for everything that can be
+  pressed or is chosen, one colour for danger, one for a reward; the pages ink, the words cream. Every text on every
+  ground it stands on has a contrast of 4.5 or better: Tests/UI/PaletteTests.cs measures the pairs, a translucent plate
+  over a white and over a black picture. First game's colour -> ours:
+    yellow, the accent .976 .749 .024      -> flood teal 0FA69B; as small words or a thin line on dark 3FE0C5
+    its darker edge .737 .51 0             -> 0A6F68
+    gold .965 .71 0                        -> marigold F0A21C, for rewards alone (coins, a level up, a victory)
+    a coin, drawn in the yellow            -> marigold F0A21C with the rim A8660A (LobbyWallets.DrawCoin, PillFx.DrawCoinBurst)
+    amber, a mode's name .89 .667 .16      -> old cream CFC4AB
+    red words .95 .3 .24                   -> FF7D66; a red button's plate .8 .22 .17 -> B12F1A with cream words;
+                                              marks and bars of danger E8452C
+    brown-black ink .07 .065 .05           -> 0E2329
+    purple page .122 .094 .125 to .2 .15 .27 -> ink 0E2329 to 0A1A1F; its warm glow -> cream, alpha 0.04
+    card, tab, row, chat, bubble, panel    -> 0E3B43, 0A1B20, 0E343B, 0B1C21, 0E2A31, 0E2329
+    light grey plates .847 and .88         -> old cream E3DAC5
+    white words .97 .97 .96, dim .64 .64 .66 -> cream F3EBD8, A9B3AE
+    online mark 1 .71 .13                  -> 3FE0C5
+  A teal plate gets 8 % darker while it is held (the first game's 16 %: ink would no longer read on it).
+  Tests: Tests/UI/PaletteTests.cs, UiKitTests.cs, UiKitDrawTests.cs, UiKitControlsTests.cs, SettingsPanelTests.cs,
+  PillFxTests.cs (ACoinIsGold).
+NEW IN UNITY, no Godot source (the game's own look): THE FORMS OF THE KIT
+  Plates are straight and have one cut corner, the upper left (UiKit.Cut, HOUSE_CUT): a page that asks for a cut lower
+  right corner, or for both, gets that one; other corners asked for by name stay. A row of choices is one plate: only its
+  first choice has the cut. Wherever a page asks for a striped strip (UiKit.DrawHazard, HudQuestion.DrawHazard) it gets
+  the house sign, a thin wave line. The big button (UiKit.HeroButton, DrawHero) is one plate with water at its foot, no
+  gloss and no arrows; its caption stands in the middle above the water and turns cream on a dark or disabled plate
+  (HeroCaptionColor). The chosen side tab is a dark plate with cream words and a teal bar 4 px wide at its left
+  (StyleSideTab, DrawTabSelected). A popup's header is a card with the wave line at its foot (DrawPopupStrip), its close
+  tile and the round of close buttons an X alone. The band of a question in a match (HudQuestion.DrawDialogBand) has no
+  slanted streaks.
+  Tests: Tests/UI/UiKitDrawTests.cs, UiKitControlsTests.cs, SettingsPanelTests.cs (TheOpenTabHasATealBarAtItsLeft),
+  HudQuestionTests.cs, ModeHelpTests.cs, KeyboardLiftTests.cs, HudEditorTests.cs, LoginTests.cs.
+NEW IN UNITY, no Godot source (the game's own look): PICTURES WITH YELLOW PAINTED IN
+  Resources/Art/UI/banners/banner_3.png and banner_5.png are painted again in teal by Tools/look/make_look.py, from the
+  same script the first ones came from (tools/media/make_banners.py). Tests: Tests/UI/UiArtTests.cs (Differ).

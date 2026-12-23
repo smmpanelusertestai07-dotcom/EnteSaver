@@ -54,7 +54,7 @@ namespace WolfArena.UI.Tests
 
         static Dictionary<string, object> golden;
 
-        static Dictionary<string, object> K() => golden ??= Golden.Load("keyboard_lift.json");
+        static Dictionary<string, object> K() => golden ??= OurLook.Of(Golden.Load("keyboard_lift.json"));
 
         static Vector2 Vec(object o)
         {

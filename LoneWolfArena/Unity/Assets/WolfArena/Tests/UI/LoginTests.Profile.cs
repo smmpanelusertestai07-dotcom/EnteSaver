@@ -310,9 +310,13 @@ namespace WolfArena.UI.Tests
 
         // ------------------------------------------------------------------ the die, the easing, LineEdit's theme
 
+        /// <summary>The die's shape is login.gd's, pixel for pixel; it was drawn in the first game's ink and light grey, so each
+        /// pixel lies as far between our ink and our cream as the golden's between those two.</summary>
         [Test]
         public void TheDieIsLoginGdsPixelForPixel()
         {
+            Color hisInk = new Color(0.07f, 0.065f, 0.05f), hisLight = new Color(0.847f, 0.847f, 0.847f);
+            int inks = 0, pips = 0;
             var d = Golden.Obj(P()["dice"]);
             var size = Golden.List(d["size"]);
             Assert.That(Golden.I(d["format"]), Is.EqualTo(5), "Image.FORMAT_RGBA8");
@@ -323,8 +327,25 @@ namespace WolfArena.UI.Tests
             for (int i = 0; i < px.Length; i++)
             {
                 var want = new Color32((byte)Golden.I(rgba[i * 4]), (byte)Golden.I(rgba[i * 4 + 1]), (byte)Golden.I(rgba[i * 4 + 2]), (byte)Golden.I(rgba[i * 4 + 3]));
-                Assert.That(px[i], Is.EqualTo(want), "the pixel (" + (i % w) + ", " + (i / w) + ")");
+                string at = "the pixel (" + (i % w) + ", " + (i / w) + ")";
+                Assert.That(px[i].a, Is.EqualTo(want.a), at + ": how solid");
+                if (want.a == 0)
+                    continue;
+                float light = Mathf.Clamp01((want.r / 255f - hisInk.r) / (hisLight.r - hisInk.r));
+                Color ours = Color.Lerp(UiKit.INK, UiKit.LIGHT, light);
+                // (between the two the golden's byte says how far only to one step)
+                foreach (var (mine, wanted) in new[] { (px[i].r, ours.r), (px[i].g, ours.g), (px[i].b, ours.b) })
+                    Assert.That(Mathf.Abs(mine - wanted * 255f), Is.LessThanOrEqualTo(1.6f), at + ": " + px[i] + ", not " + (Color32)ours);
+                if (want.r == 17)
+                {
+                    Assert.That(px[i], Is.EqualTo(new Color32(((Color32)UiKit.INK).r, ((Color32)UiKit.INK).g, ((Color32)UiKit.INK).b, want.a)), at + ": ink");
+                    inks++;
+                }
+                else if (want.r == 215)
+                    pips++;
             }
+            Assert.That(inks, Is.GreaterThan(400), "the die");
+            Assert.That(pips, Is.GreaterThan(30), "its three pips");
             var tex = Login.DiceTexture();
             Assert.That(Login.DiceTexture(), Is.SameAs(tex), "made once");
             Assert.That(new Vector2(tex.width, tex.height), Is.EqualTo(new Vector2(w, h)));

@@ -98,7 +98,7 @@ namespace WolfArena.UI.Tests
 
         static Dictionary<string, object> golden;
 
-        static Dictionary<string, object> L() => golden ??= Golden.Load("login.json");
+        static Dictionary<string, object> L() => golden ??= OurLook.Of(Golden.Load("login.json"));
 
         static Login Make(Vector2 viewport)
         {

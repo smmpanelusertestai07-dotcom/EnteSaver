@@ -45,7 +45,7 @@ namespace WolfArena.UI.Tests
 
         static Dictionary<string, object> golden;
 
-        static Dictionary<string, object> G() => golden ??= AtMain(Golden.Load("settings_panel.json"));
+        static Dictionary<string, object> G() => golden ??= OurLook.Of(AtMain(Golden.Load("settings_panel.json")));
 
         /// <summary>Godot's main past the pin, 8b77165 ("Run mode TAP / DRAG: a swipe while sprinting turns only the
         /// camera"): the run mode's three notes and the free look's OFF note say more (settings_panel.gd RUN_MODE_NOTES,
@@ -98,6 +98,9 @@ namespace WolfArena.UI.Tests
             Assert.That(changed, Is.EqualTo(16), "the pin's golden holds the pin's notes 16 times");
             return gold;
         }
+        /// <summary>How a value starts under the picture: in the accent.</summary>
+        static readonly string MARKED = "[color=#" + ColorUtility.ToHtmlStringRGB(UiKit.ACCENT).ToLowerInvariant() + "]";
+
         static Dictionary<string, object> Constants() => Golden.Obj(G()["constants"]);
         static Dictionary<string, object> Context() => Golden.Obj(G()["context"]);
 
@@ -1093,7 +1096,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(inf.Text, Is.EqualTo(on
                     ? "The damage you deal rises in numbers from where you hit: yellow for the body, red and larger for the head"
                     : "No damage numbers"), what);
-                Assert.That(p.PreviewText.Text, Is.EqualTo("[color=#f9bf06]" + inf.Value + "[/color]  " + inf.Text), what + ": the text under the picture");
+                Assert.That(p.PreviewText.Text, Is.EqualTo(MARKED + inf.Value + "[/color]  " + inf.Text), what + ": the text under the picture");
             }
         }
 
@@ -1151,7 +1154,7 @@ namespace WolfArena.UI.Tests
             Seg(cross, 1).EmitPressed();
             Assert.That(game.Settings["dynamic_crosshair"], Is.EqualTo(false), "FIXED");
             Assert.That(p.Selected, Is.EqualTo("dynamic_crosshair"), "a row's control selects the row");
-            Assert.That(p.PreviewText.Text, Is.EqualTo("[color=#f9bf06]FIXED[/color]  The ring keeps one size"));
+            Assert.That(p.PreviewText.Text, Is.EqualTo(MARKED + "FIXED[/color]  The ring keeps one size"));
             foreach (var k in new[] { "gunshot_alerts", "kill_badges" })
             {
                 Seg(p.Q("Toggle_" + k), 0).EmitPressed();
@@ -2260,8 +2263,11 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// <summary>The first game's glow behind a page: a warm light; ours is a breath of cream (UiKit.PAGE_GLOW).</summary>
+        static readonly Color WARM_GLOW = new Color(0.85f, 0.45f, 0.25f, 0.14f);
+
         [Test]
-        public void ThePageBackdropAndTheOpenTabAreDrawnAsGodotDrawsThem()
+        public void ThePageBackdropIsDrawnAsGodotDrawsItInOurColours()
         {
             var draws = Golden.Obj(G()["draw"]);
             Assert.That(draws.Count, Is.EqualTo(2), "every drawing the golden has is a test case");
@@ -2288,11 +2294,34 @@ namespace WolfArena.UI.Tests
             for (int i = 0; i < offsets.Count; i++)
             {
                 Assert.That(glow.Offsets[i], Is.EqualTo(Golden.F(offsets[i])).Within(1e-6f), "offset " + i);
-                UiKitTests.AssertColor(glow.Colors[i], colors[i], "colour " + i);
+                // (as strong at each stop as his, of its own strength)
+                var his = ColorOf(colors[i]);
+                Assert.That((his.r, his.g, his.b), Is.EqualTo((WARM_GLOW.r, WARM_GLOW.g, WARM_GLOW.b)), "the golden's glow");
+                var ours = UiColor.WithAlpha(UiKit.PAGE_GLOW, UiKit.PAGE_GLOW.a * his.a / WARM_GLOW.a);
+                Assert.That(Mathf.Abs(glow.Colors[i].a - ours.a), Is.LessThan(1e-5f), "colour " + i + ": how strong");
+                Assert.That((glow.Colors[i].r, glow.Colors[i].g, glow.Colors[i].b), Is.EqualTo((ours.r, ours.g, ours.b)), "colour " + i);
             }
-            ci = new PolyCanvas();
+        }
+
+        /// <summary>The chosen side tab: a dark plate (StyleSideTab) with a teal bar 4 px wide at its left, under the plate's cut
+        /// corner; nothing else is drawn on it.</summary>
+        [Test]
+        public void TheOpenTabHasATealBarAtItsLeft()
+        {
+            var ci = new PolyCanvas();
             UiKit.DrawTabSelected(ci, new Vector2(194f, 58f));
-            AssertOps(ci, Golden.List(draws["draw_tab_selected 194x58"]), "draw_tab_selected");
+            Assert.That(ci.Ops.Count, Is.EqualTo(1), "one bar");
+            var bar = ci.Ops[0];
+            Assert.That(bar.Kind, Is.EqualTo(PolyCanvas.OpKind.ColoredPolygon));
+            UiKitTests.AssertColor(bar.Color, UiKit.ACCENT, "the bar");
+            var pts = ci.Points.GetRange(bar.Start, bar.Count);
+            foreach (var p in pts)
+            {
+                Assert.That(p.x, Is.InRange(0f, UiKit.TAB_BAR), "4 px wide");
+                Assert.That(p.x + p.y, Is.GreaterThanOrEqualTo(10f - 1e-3f), "inside the plate's cut corner");
+            }
+            Assert.That(pts, Does.Contain(new Vector2(0f, 58f)), "down to the foot");
+            Assert.That(pts, Does.Contain(new Vector2(4f, 58f)));
         }
 
         /// <summary>The glow's pixels are the bytes Godot 4.7.2's GradientTexture2D made (FILL_RADIAL).</summary>
@@ -2300,7 +2329,7 @@ namespace WolfArena.UI.Tests
         public void TheGlowIsGodotsImage()
         {
             var g = Golden.Obj(G()["radial_glow"]);
-            var glow = UiKit.RadialGlow(UiKit.PAGE_GLOW);
+            var glow = UiKit.RadialGlow(WARM_GLOW);      // (the colour the image was made with)
             var size = Golden.List(g["size"]);
             Assert.That(glow.Width, Is.EqualTo(Golden.I(size[0])));
             Assert.That(glow.Height, Is.EqualTo(Golden.I(size[1])));

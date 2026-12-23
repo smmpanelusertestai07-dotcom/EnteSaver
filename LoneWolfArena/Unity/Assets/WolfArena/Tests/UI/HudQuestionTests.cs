@@ -132,8 +132,8 @@ namespace WolfArena.UI.Tests
             Assert.That(no, Is.EqualTo(1));
         }
 
-        /// <summary>_draw_band (its soft shadows, then ui.gd's draw_dialog_band with draw_hazard) at both of Godot's sizes:
-        /// Godot's calls, in Godot's order.</summary>
+        /// <summary>_draw_band (its soft shadows, then ui.gd's draw_dialog_band) at both of Godot's sizes: Godot's calls, in
+        /// Godot's order, without the seven slanted streaks at its right.</summary>
         [Test]
         public void TheBandDrawsWhatGodotDrew()
         {
@@ -145,7 +145,9 @@ namespace WolfArena.UI.Tests
                 var size = CanvasGolden.V(c["size"]);
                 var rec = SmalluiGolden.Canvas(size);
                 HudQuestion.DrawBand(rec, size);
-                SmalluiGolden.AssertCalls(rec.Calls, c["calls"], "_draw_band at " + size);
+                var calls = new List<object>(Golden.List(c["calls"]));
+                Assert.That(calls.RemoveAll(x => (string)Golden.Obj(x)["op"] == "draw_line"), Is.EqualTo(7), "the streaks");
+                SmalluiGolden.AssertCalls(rec.Calls, calls, "_draw_band at " + size);
             }
         }
 
