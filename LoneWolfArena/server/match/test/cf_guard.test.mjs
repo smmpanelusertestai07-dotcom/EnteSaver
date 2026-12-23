@@ -11,12 +11,11 @@ import { makeMatchmakerObject } from '../src/cf/mm_do.js';
 import { WATCH_MS, handle, makeRoomObject } from '../src/cf/room_do.js';
 import { signHeaders } from '../src/host/sign.js';
 import { Base, FakeCtx, FakeStorage } from './cf_fakes.mjs';
-import { CF_KEY, Line, TICKET_KEY, addressOf, startMatch, ticketOf, until } from './cf_local.mjs';
+import { CF_KEY, Line, TICKET_KEY, addressOf, search, startMatch, ticketOf, until } from './cf_local.mjs';
 
 const T0 = Date.UTC(2026, 11, 27, 12, 30);         // 27 December 2026, 18:00 in India
 const MIN = 60000;
 const account = (i) => (i + 1).toString(16).padStart(32, '0');
-const search = (i, more = {}) => ({ account: account(i), name: `p${i}`, q: `q${i}`, mode: MODE.SOLO, proto: PROTO, numbers: NUMBERS_V, ...more });
 const paidRoom = (i) => `t-${i.toString(16).padStart(16, '0')}-${'ab'.repeat(8)}`;
 const paid = (room, a, b) => search(a, { q: 'paid', paid: { room, roster: [{ account: account(a), team: 0 }, { account: account(b), team: 1 }], rules: null } });
 

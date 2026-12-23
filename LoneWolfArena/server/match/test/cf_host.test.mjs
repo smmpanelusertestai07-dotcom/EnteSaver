@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { END_MS, handle, makeRoomObject, passAsked, PASS_RETRY, PASS_TTL, ROOM_ID, WATCH_MS } from '../src/cf/room_do.js';
 import { MAX_ASK, makeMatchmakerObject, readCapped } from '../src/cf/mm_do.js';
+import { LIFE_MS } from '../src/cf/guard.js';
+import { END_S } from '../src/core/rules.js';
 import { MM } from '../src/core/matchmaker.js';
 import { PROTO } from '../src/core/codec.js';
 import { checkSigned, passedRoom, signHeaders } from '../src/host/sign.js';
@@ -90,6 +92,14 @@ test('wrangler.toml: no preview URLs; Workers Logs on, without invocation logs (
   const more = Object.keys(keys).filter((k) => k.startsWith('observability.') && !['observability.enabled', 'observability.logs.invocation_logs'].includes(k));
   assert.deepEqual(more, [], 'nothing else turned on (traces, sampling, other destinations)');
   assert.equal(keys.name, '"wa-match"');
+});
+
+test('wrangler.toml: a new version waits for the matches that go on: longer than any match can last', () => {
+  const keys = tomlKeys(tomlOf('match/'));
+  assert.equal(keys['durable_objects.code_update_strategy.mode'], '"deferred"');
+  const ms = Number(keys['durable_objects.code_update_strategy.max_delay']) * 1000;
+  assert.ok(ms > LIFE_MS + WATCH_MS + END_S * 1000 + END_MS, `it waits ${ms / 60000} minutes`);
+  assert.ok(ms <= 24 * 3600000, 'the most that Cloudflare waits');
 });
 
 test('the main module exports only the handler and its Durable Object classes', () => {

@@ -52,6 +52,16 @@ class_name = "MatchRoomObject"
 name = "MM"
 class_name = "MatchmakerObject"
 
+# A deploy waits for the matches that go on: an object that is busy keeps its code until it is idle (a
+# room: until its match is over), for an hour at most; no match lasts as long (src/cf/guard.js LIFE_MS).
+# New rooms have the new code at once. So two versions run side by side for a while: what the Worker,
+# the matchmaker and the rooms say to one another (their RPC calls, a room's config, the save) is only
+# ever added to. For a repair that cannot wait: deploy with --durable-objects-code-update-mode immediate;
+# every match then starts its round again (test/cf_restart.test.mjs: what the players see).
+[durable_objects.code_update_strategy]
+mode = "deferred"
+max_delay = 3600
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["MatchRoomObject"]
