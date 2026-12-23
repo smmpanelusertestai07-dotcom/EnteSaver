@@ -432,8 +432,8 @@ namespace WolfArena.Game
         // global_rotation.y (Godot radians) of the model
         double GodotYaw() => -transform.eulerAngles.y * Mathf.Deg2Rad;
 
-        // Time.get_ticks_msec() / 1000.0
-        internal static double Now() => Time.realtimeSinceStartupAsDouble;
+        // Time.get_ticks_msec() / 1000.0: the fighters' clock too, one for both as in Godot (tests hold it)
+        internal static double Now() => FighterBase.Clock();
 
         // ------------------------------------------------------------------ the frame
 

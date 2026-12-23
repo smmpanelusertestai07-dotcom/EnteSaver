@@ -4,6 +4,7 @@ using WolfArena.Core;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using C = WolfArena.Core.Rules.Character.CharacterClips;
+using Gait = WolfArena.Core.Rules.Character.CharacterGait;
 using T = WolfArena.Core.Rules.Character.CharacterAnimTree;
 
 namespace WolfArena.Game.Tests
@@ -102,6 +103,32 @@ namespace WolfArena.Game.Tests
             Frames(m, 1);
             Assert.That(m.Locomotion.Tree.ShotActive(T.ShotThrow), Is.True, "throw_grenade: model.play_throw()");
             Assert.That(m.WeaponShown, Is.False, "the gun hidden for most of the throw");
+        }
+
+        /// <summary>The clips go by the fighters' clock (FighterBase.Clock; Godot has one clock for both), so a test's time drives them
+        /// too: the gun comes down again READY_HOLD s after a shot, and at a swap the other gun is in the hand from the clip's
+        /// lowest point on, however long the machine takes.</summary>
+        [Test]
+        public void TheClipsGoByTheFightersClock()
+        {
+            Player p = arena.Player;
+            p.HoldFire = false;
+            CharacterModel m = ModelOf(p);
+            Assert.That(m.GunUp(), Is.True, "up as the round starts");
+            now += Gait.READY_HOLD + 0.01;
+            Assert.That(m.GunUp(), Is.False, "carried low");
+            p.Weapon().Cooldown = 0.0;
+            Assert.That(p.PerformShot(p.EyePosition(), p.AimForward()), Is.True, "a shot");
+            now += Gait.READY_HOLD - 0.01;
+            Assert.That(m.GunUp(), Is.True, "the gun up along the aim for READY_HOLD s");
+            now += 0.02;
+            Assert.That(m.GunUp(), Is.False, "then down again");
+            p.SwitchWeapon(Weapons.SIDE);
+            Frames(m, 30);
+            Assert.That(m.WeaponId, Is.EqualTo("weapon_ar"), "no time has gone by: not at the clip's lowest point yet");
+            now += 2.0;
+            Frames(m, 1);
+            Assert.That(m.WeaponId, Is.EqualTo("weapon_sidearm"), "past it");
         }
 
         [Test]
