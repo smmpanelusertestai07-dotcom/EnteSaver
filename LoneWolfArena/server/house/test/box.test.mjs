@@ -119,6 +119,10 @@ test('what is well, what is to be known, and what is wrong', () => {
     ['order', 'look', { host: `${HOST}order 1 ${AT - 60} failed run x: it is ill\n` }], ['order', 'ok', { host: `${HOST}order 1 ${AT - 60} done restart\n` }], ['order', 'look', { host: `${HOST}refused ${AT - 60} it is for another machine\n` }],
   ];
   for (const [what, how, more, line] of cases) assert.equal(level(state(more, line), what), how, `${what}: ${line?.[1] ?? JSON.stringify(more).slice(0, 80)}`);
+  // every process closed for new rooms, though nobody plays: whoever asks now hears "full". Not so while matches run, or in its first minute
+  const shut = (more) => state({ match: { ...MATCH, procs: [proc({ state: 'late', late: 0.9, ...more }), proc({ state: 'late', late: 0, rooms: 0, players: 0 })] } });
+  assert.deepEqual([{ rooms: 0, players: 0 }, {}, { rooms: 0, players: 0, up_s: 40 }, { rooms: 0, players: 0, state: 'on' }].map((more) => level(shut(more), 'pace')), ['bad', 'look', 'look', 'look']);
+  assert.match(look(shut({ rooms: 0, players: 0 }), NOW).find(([, w]) => w === 'pace')[2], /no new match.*order restart/i);
   // (the last day before a leap second, the clock's program says so instead of Normal: the time is right all the same)
   assert.equal(level(state({}, ['-0.000001234 Normal', '-0.000001234 Insert second']), 'clock'), 'ok');
   assert.match(look(state({}, ['-0.000001234 Normal', '0.000000000 Not synchronised']), NOW).find(([, w]) => w === 'clock')[2], /not synchronised/i);

@@ -148,7 +148,9 @@ HOW MANY PLAYERS IT HOLDS
   two thirds of it, and let the number of accounts follow it. (MATCH_FULL_AT is 70 where the order limits has not said
   otherwise: about there the machine takes no new match.)
   What the machine then really does stands in "matches" (the most of the day) and "pace": 1 % of late ticks is a
-  sign, 5 % is wrong. A full machine takes no new match and says so ("full"); the matches in it do not suffer.
+  sign, 5 % is wrong. A full machine takes no new match and says so ("full"); the matches in it do not suffer. It says
+  the same for some twenty seconds after its own timers came late. Does "pace" stay WRONG with "no new match although
+  nobody plays": the order restart.
   A player of a 1 v 1 needs about 5 KB a second on the wire: 200 GB are about 10,000 hours of playing.
 
 WHEN IT DOES NOT COME UP
