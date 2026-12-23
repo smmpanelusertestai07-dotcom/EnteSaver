@@ -1,0 +1,14 @@
+# The online match on the phone (lane pmatch, 23 Dec: faults the reading of the whole match found): "<path> <pin> <the file's
+# last commit at the pin>", then what of it is ported here and where. The pin is main when the lane began. The rest of each file
+# is its own lane's (netarena.txt, matchmake.txt, unet.txt).
+scripts/team_arena_net.gd e54f2ce2 6e8fb98d   what the player sees until the match has begun (Scripts/Game/Online/OnlineCurtain.cs, App's OnlineScreens.Cover, below).
+
+Where this port differs, and why:
+  THE JOIN IS COVERED   Godot's match card stayed until the two phones had their session, so its arena opened on a match that was
+    there. Here the match's scene opens first and makes the socket to the match server itself: without a cover that was half a
+    second of an empty gate, then the player's body with spread arms and no gun, and the gun page over it. Now a plain dark page
+    with LOADING... is over the scene and its HUD from its first picture on, and goes by itself once the server's first words are
+    read and the player's own body is drawn in his clothes. It waits 1.5 s at the most for the other bodies and the guns' files,
+    3 s for his own, 12 s for a server that says nothing; a line lost, the match's end and Back take it away at once. A gun page
+    of the time behind it opens as it goes, with the seconds that are left. Tests: Tests/Game.Online/OnlineCurtainTests.cs,
+    OnlineArenaViewTests.cs (UnderTheMatchsCover...), Tests/App/NetarenaHooksTests.cs (TheJoinIsUnderADarkCover...).

@@ -297,12 +297,18 @@ namespace WolfArena.App.Tests
                 others.Add(c);
             }
 
-            // the match starts: everyone here and READY, then the round (PREP: the barriers up, moving allowed)
+            // the match starts: everyone here and READY, then the round (PREP: the barriers up, moving allowed); the join is
+            // covered until the player can be seen (OnlineCurtain; without the app's fonts nothing is drawn of it here)
             MatchClient me = match.Session.Client;
+            var curtain = match.GetComponent<OnlineCurtain>();
+            Assert.That(curtain, Is.Not.Null, "the cover over the join");
+            bool covered = false;
             until = Time.time + WaitS;
             while (!(me.View.HasRound && me.View.Phase != MatchPhase.Lobby && me.Own.Has))
             {
                 Pump(api, http);
+                covered |= curtain.Now == OnlineCover.Loading;
+                Assert.That(me.Own.Has || curtain.Now == OnlineCover.Loading || !covered, Is.True, "gone before the player is anywhere");
                 Assert.That(match.State, Is.Not.EqualTo(OnlineMatchState.Over), "the socket ended: " + match.End + " " + match.Kick);
                 Assert.That(Time.time, Is.LessThan(until), "the match starts (phase " + me.View.Phase + ", WELCOME "
                     + me.View.HasWelcome + ", READY sent " + me.ReadySentOnSocket + ")");
@@ -311,6 +317,16 @@ namespace WolfArena.App.Tests
             Assert.That(match.State, Is.EqualTo(OnlineMatchState.Playing));
             Assert.That(me.View.Slot, Is.EqualTo(mine.Slot), "WELCOME's slot: the seat's");
             Assert.That(me.View.Team, Is.EqualTo(mine.Team));
+            Assert.That(covered, Is.True, "the join was covered");
+            var bodies = match.GetComponent<OnlineFighters>();
+            until = Time.time + WaitS;
+            while (!curtain.Gone)
+            {
+                Pump(api, http);
+                Assert.That(Time.time, Is.LessThan(until), "the cover goes by itself (the player's body " + bodies.OwnReady + ")");
+                yield return null;
+            }
+            Assert.That(bodies.OwnReady, Is.True, "the player's own body stands there, in the outfit the room says");
 
             // the player's stick: forward for 2 s, and on until the room moved the fighter (the controls off: the test's
             // hand on Wish)

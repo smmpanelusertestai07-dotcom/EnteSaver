@@ -15,9 +15,13 @@
 //   match once in the profile (game.gd count_match), QUIT MATCH's record puts it in HISTORY as LEFT once (record_left),
 //   a phone that joined in the fight counts and records nothing, the pick saves last_pick and the next panel opens on
 //   it; the progress marks in the log.
-// The pause menu itself (flow's PauseMenu in OnlineScreens' UI document) is not opened here: UI's PauseMenuTests cover
-// the menu (and its hiding of PauseMenu.MatchHud), TeamArenaNetSceneTests the online scene on the local match stack;
-// here OnlineScreens holds the match's HUD for it (Hud). The session's voice is NetVoice.hub() (HudNetRules.Hub()).
+// The pause menu itself (flow's PauseMenu in OnlineScreens' UI document) is opened here once, over the cover: UI's
+// PauseMenuTests cover the menu (and its hiding of PauseMenu.MatchHud), TeamArenaNetSceneTests the online scene on the local
+// match stack; here OnlineScreens holds the match's HUD for it (Hud). The session's voice is NetVoice.hub()
+// (HudNetRules.Hub()).
+// pmatch: the cover over the join (OnlineCurtain, OnlineScreens.Cover) as Attach wires it: dark, LOADING..., the game's HUD
+// hidden under it and the gun page waiting, gone by itself with the room's first words and the player's body; the pause menu
+// (Back in the match) takes it away first, and the HUD is there after the menu. (Its rule: OnlineCurtainTests.)
 // sp-net: a match rejoined after the app was closed: the lobby's hand-off for each mode (OnlineMatch.OpenResume: the
 // seat's own team_match, once; PLAY AGAIN searches anew), the handed seat played (BeginResumed: written again with its
 // note, counted as it was, the view's note kept with it at each fight and round end), a seat in another room lost, a
@@ -1034,6 +1038,133 @@ namespace WolfArena.App.Tests
                 ResultsScreen.HeroFactory = heroes;
                 fonts.Dispose();
             }
+        }
+
+        // ------------------------------------------------------------------ the cover over the join
+
+        // a DUO seated in its room whose socket is still being made, attached with the app's fonts and the game's own HUD, hidden
+        // and shown as the app does it (SmalluiHooks.Install); the capsules are the bodies
+        void OnACoveredJoin(Action<OnlineMatch, OnlineArenaView, OnlineScreens, WolfArena.UI.Hud.HUD> check)
+        {
+            var fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
+            var showHud = PauseMenu.ShowHud;
+            var hudShown = PauseMenu.HudShown;
+            PauseMenu.ShowHud = (h, on) => ((WolfArena.UI.Hud.HUD)h).Visible = on;
+            PauseMenu.HudShown = h => ((WolfArena.UI.Hud.HUD)h).Visible;
+            OnlineFighters.NewModel = null;
+            game.TeamMatch = DuoMatch.Duplicate();
+            WolfArena.UI.Hud.HUD real = null;
+            NetarenaHooks.NewHud = t => real = WolfArena.UI.Hud.HUD.Create(t, new ScriptedTouchSource(), false);
+            var go = new GameObject("Online match (cover test)");
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = new MemoryStore();
+                m.UnixMs = () => 5000000L;
+                Assert.That(m.BeginSeated(SeatedSearch((int)MatchMode.Duo, Room), new ConnectingNet(), false), Is.True);
+                OnlineArenaView arena = NetarenaHooks.Attach(entryGo.transform, m, null, null, null);
+                arena.TickClock = () => tick;
+                check(m, arena, (OnlineScreens)arena.Screens, real);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+                OnlineFighters.ResetSeams();
+                PauseMenu.ShowHud = showHud;
+                PauseMenu.HudShown = hudShown;
+                fonts.Dispose();
+            }
+        }
+
+        // the room's first words in the match's view, by hand: WELCOME, ROSTER, round 1's PREP and YOUR STATE
+        void FirstWords(OnlineMatch m)
+        {
+            MatchClient client = m.Session.Client;
+            DuoRoom(client.View);
+            Round(client.View, MatchPhase.Prep, 1, 0, 600);
+            var snap = new MatchSnapshot
+            {
+                Tick = 2, Phase = (byte)MatchPhase.Prep,
+                Me = new MatchMe { Flags = MeFlags.Alive | MeFlags.OnFloor, Hp = MatchQuant.Hp10(200), Partner = MatchProtocol.None },
+            };
+            Assert.That(client.View.OnSnapshot(snap, 0), Is.True);
+            client.Own.OnSnapshot(in client.View.Me, 0);
+        }
+
+        static void CoverFrames(OnlineMatch m, int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                m.GetComponent<OnlineFighters>().Step(0.016f);
+                m.GetComponent<OnlineCurtain>().Step(0.016);
+            }
+        }
+
+        [Test]
+        public void TheJoinIsUnderADarkCoverOverTheHudUntilTheMatchCanBeSeen()
+        {
+            OnACoveredJoin((m, arena, screens, real) =>
+            {
+                VisualElement cover = screens.CoverView;
+                Assert.That(cover, Is.Not.Null, "up as the scene opens: in its first picture already");
+                Assert.That(cover.name, Is.EqualTo(OnlineScreens.COVER));
+                Assert.That(cover.parent.IndexOf(cover), Is.EqualTo(0), "under the match's own pages");
+                Assert.That(cover.pickingMode, Is.EqualTo(PickingMode.Position), "it takes every tap");
+                Assert.That(((UiColorRect)cover).Color.a, Is.EqualTo(1f), "nothing of the match through it");
+                Assert.That(((UiColorRect)cover).Color.maxColorComponent, Is.LessThan(0.1f), "dark");
+                Assert.That(cover.Q<Label>(OnlineScreens.COVER_WORDS).text, Is.EqualTo("LOADING..."));
+                Assert.That(real.Visible, Is.False, "the HUD is under it: it draws nothing and takes no finger");
+
+                CoverFrames(m, 20);
+                Assert.That(screens.CoverView, Is.SameAs(cover), "the room has said nothing yet");
+                FirstWords(m);
+                Assert.That(real.PickOpen, Is.False, "round 1's gun page waits");
+                CoverFrames(m, 1);
+                Assert.That(screens.CoverView, Is.SameAs(cover), "the player's body drawn once: not yet");
+                CoverFrames(m, 1);
+                Assert.That(screens.CoverView, Is.Null, "gone by itself");
+                Assert.That(cover.parent, Is.Null);
+                Assert.That(real.Visible, Is.True, "the HUD with the match");
+                Assert.That(real.PickOpen, Is.True, "and the gun page now");
+            });
+        }
+
+        [Test]
+        public void ThePauseMenuNeverOpensUnderTheCoverAndTheHudIsThereAfterIt()
+        {
+            OnACoveredJoin((m, arena, screens, real) =>
+            {
+                // Back before the WELCOME: out of the match, and the cover stays until the scene goes
+                Assert.That(NetarenaHooks.BackOf(m.State, m.OverForGood, true), Is.EqualTo(NetarenaHooks.BackWay.Leave));
+                FirstWords(m);
+                m.Step(0.016);
+                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Playing));
+                Assert.That(screens.CoverView, Is.Not.Null, "(the body not drawn yet)");
+                NetarenaHooks.Back(m, arena);
+                Assert.That(screens.PauseOpen, Is.True, "Back in the match: the pause menu");
+                Assert.That(screens.CoverView, Is.Null, "over the match, not under the cover");
+                Assert.That(real.Visible, Is.False, "the menu's own rule: no HUD behind it");
+                screens.ClosePause();
+                for (int i = 0; i < 20 && screens.Menu != null; i++)
+                    screens.Process(0.1);
+                Assert.That(screens.Menu, Is.Null);
+                Assert.That(real.Visible, Is.True, "and the HUD is back with the match");
+                CoverFrames(m, 5);
+                Assert.That(screens.CoverView, Is.Null, "no cover any more");
+            });
+        }
+
+        [Test]
+        public void WithoutTheAppsFontsNoCoverIsDrawnAndTheGunPageDoesNotWait()
+        {
+            NetarenaHooks.NewHud = _ => hud;
+            OnlineArenaView arena = Attach();
+            var screens = (OnlineScreens)arena.Screens;
+            screens.Cover(OnlineCover.Loading);
+            Assert.That(screens.CoverView, Is.Null);
+            screens.Cover(OnlineCover.None);
+            Assert.That(screens.CoverView, Is.Null);
         }
 
         // ------------------------------------------------------------------ the fakes

@@ -29,6 +29,10 @@
 // its QUIT MATCH asks first: PauseMenu), also while the line is lost and the way back is open; out before the match (the
 // search, the socket under way); nothing once it is over for good, where the results take it (OnlineScreens:
 // results_screen.gd's back, page 2 to page 1, then the lobby) and the scene goes back on its own.
+// THE COVER over the join (OnlineCurtain, pmatch lane): plain, dark, LOADING..., over the HUD too, in the scene's first picture
+// already and until the match can be seen; drawn by OnlineScreens.Cover, which hides the HUD as the pause menu does (so no
+// finger on the cover walks, or picks a gun behind it: OnlineArenaView.Covered). A page over the match (Back's pause menu)
+// takes it away first (OnlineScreens.Uncover).
 // sp-net: a match rejoined after the app was closed (OnlineMatch.Resumed) counts in the match's view as it did (its saved
 // note: OnlineArenaView.Resume), and the view's note goes with the seat on disk (OnlineMatch.NoteSeat). The lobby's way
 // back to it is NetarenaRejoin below (lobby_friends.gd _show_rejoin: REJOINING MATCH... with LEAVE MATCH).
@@ -165,7 +169,8 @@ namespace WolfArena.App
             rematch.IdOf = talk.IdOf;
             rematch.RoomId = () => SeatRoom(match);
             Net.Talk = talk;
-            go.AddComponent<OnlineFighters>().Arena = arena;
+            var bodies = go.AddComponent<OnlineFighters>();
+            bodies.Arena = arena;
             IHud hud = (NewHud ?? ArenaEntry.NewHud)?.Invoke(entry.transform);
             if (hud != null)
             {
@@ -175,6 +180,17 @@ namespace WolfArena.App
             }
             arena.Bind();
             Arena.WarmUpEffects?.Invoke(arena);  // sp-fixnow: Effects.warm_up(self) (team_arena_net.gd keeps arena.gd _ready's)
+            var curtain = go.AddComponent<OnlineCurtain>();
+            curtain.Match = match;
+            curtain.Fighters = bodies;
+            curtain.End = end;
+            curtain.Show = cover =>
+            {
+                screens.Cover(cover);
+                arena.Covered = screens.CoverView != null;
+            };
+            screens.Uncover = curtain.Drop;
+            curtain.Step(0);                     // (over the scene's first picture already, above the HUD just made)
             return arena;
         }
 
@@ -228,10 +244,18 @@ namespace WolfArena.App
     /// Nothing stands still while it is open (the online rule: the tree is never paused). The results over the match:
     /// flow's ResultsScreen set up with the match's result and no Arena behind it (ResultsScreen.Setup(result, null,
     /// canvas)), the match view's rows (Scoreboard), PLAY AGAIN on a new ticket (Rematch: ResultsScreen.TakeServerRematch),
-    /// the lobby (GoLobby); Android back reaches it (Back).
+    /// the lobby (GoLobby); Android back reaches it (Back). And the cover over the match until it can be seen (Cover:
+    /// OnlineCurtain's), under both.
     /// </summary>
     public sealed class OnlineScreens : MonoBehaviour, IMatchScreens
     {
+        /// The cover's name, its words' name and its words (the boot screen's: UI's Loading).
+        public const string COVER = "MatchCover";
+        public const string COVER_WORDS = "MatchCoverWords";
+        public const string COVER_LOADING = "LOADING...";
+        /// The cover's colour: the side tabs' near-black, with nothing of the match through it.
+        public static readonly Color COVER_COLOR = new Color(UiKit.TAB_DARK.r, UiKit.TAB_DARK.g, UiKit.TAB_DARK.b, 1f);
+
         /// The scene's entry the UI document goes under.
         public Component Entry;
         /// The pause menu's question about the match (mode, online, practice, counted).
@@ -254,11 +278,15 @@ namespace WolfArena.App
         /// (_hide_match_hud in pause_menu.gd and results_screen.gd: PauseMenu.MatchHud, ResultsScreen.MatchHud); none:
         /// nothing to hide.
         public Func<IHud> Hud;
+        /// The cover's end (OnlineCurtain.Drop), asked for before a page opens over the match: none opens under the cover, and the
+        /// menu, which shows the HUD again as it found it, never finds it hidden; none: nothing covers.
+        public Action Uncover;
 
         UIDocument document;
         PauseMenu menu;
         Action menuClosed;
         ResultsScreen results;
+        VisualElement cover;
 
         /// The pause menu (null when none is open).
         public PauseMenu Menu => menu;
@@ -277,11 +305,50 @@ namespace WolfArena.App
 
         static Vector2 Canvas() => UiRoot.CanvasSize(new Vector2(Screen.width, Screen.height));
 
+        /// The cover over the match (null: none).
+        public VisualElement CoverView => cover;
+
+        /// Puts the cover over the match and its HUD, or takes it away (OnlineCurtain.Show). The HUD is hidden meanwhile, as the
+        /// pause menu hides it: it takes the screen's fingers itself, under any page (UI.Hud's TouchRouter).
+        public void Cover(OnlineCover what)
+        {
+            if (what == OnlineCover.None)
+            {
+                if (cover == null)
+                    return;
+                cover.RemoveFromHierarchy();
+                cover = null;
+                ShowHud(true);
+                return;
+            }
+            if (cover != null || !Services.TryGet(out IUiFonts _))
+                return;                         // (without the app's start, a test's, nothing is drawn: as the HUD)
+            var c = new UiColorRect { name = COVER, Color = COVER_COLOR };
+            UiKit.FullRect(c);                  // (it takes every tap: nothing under it may be pressed)
+            Label words = UiKit.Label(COVER_LOADING, 26, UiKit.TEXT, "heavy");
+            words.name = COVER_WORDS;
+            words.pickingMode = PickingMode.Ignore;
+            words.style.unityTextAlign = TextAnchor.MiddleCenter;
+            UiKit.Anchor(words, 0f, 0.5f, 1f, 0.5f, 0f, -24f, 0f, 24f);
+            c.Add(words);
+            cover = c;
+            Root().Insert(0, c);
+            ShowHud(false);
+        }
+
+        void ShowHud(bool on)
+        {
+            IHud hud = Hud?.Invoke();
+            if (hud != null && !(hud is UnityEngine.Object o && o == null))
+                PauseMenu.ShowHud?.Invoke(hud, on);
+        }
+
         /// open_pause's menu (the arena is the online one's: `arena` is not used).
         public void OpenPause(Arena arena, Action closed)
         {
             if (PauseOpen)
                 return;
+            Uncover?.Invoke();
             menuClosed = closed;
             var m = new PauseMenu();
             m.Closed += () =>
@@ -318,6 +385,7 @@ namespace WolfArena.App
         {
             if (results != null)
                 return;
+            Uncover?.Invoke();
             ClosePause();
             var screen = new ResultsScreen();
             if (Scoreboard != null)

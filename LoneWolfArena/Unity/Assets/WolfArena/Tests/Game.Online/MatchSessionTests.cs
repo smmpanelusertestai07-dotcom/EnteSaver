@@ -4,7 +4,8 @@
 // on the test's clock: the join (HELLO, then WELCOME, ROSTER, ROUND and a snapshot) and READY in the LOBBY starting round
 // 1, one session frame (Update) per engine frame; the room's spawn resetting the player's input as fighter.gd
 // reset_for_round does (the aim to spawn_a_yaw with pitch 0, the ADS, sprint and FIRE held in the lobby let go, standing,
-// the gun in hand) and saying so once (RoundReset), and the own capsule standing there facing it, DEEP_BLUE; the enemy's
+// the gun in hand) and saying so once (RoundReset), and the own capsule standing there facing it, DEEP_BLUE, from the very
+// first picture of the new place on, in every round; the enemy's
 // capsule, RUST, where the client draws it (the room's path at the render time) facing its yaw; the stick moving the
 // fighter on the room and the capsule following each frame, settled on YOUR STATE once it stops; an enemy the room stops
 // sending gone from the screen, back when it is sent again; a frag in the air as grenade.gd's model (the GLB's own
@@ -339,6 +340,52 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(room.Leaves, Is.EqualTo(0), "no LEAVE");
             Assert.That(room.PhoneGone, Is.EqualTo(1), "the room heard the close");
             Assert.That(room.Kicks, Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator TheFirstPictureOfEveryRoundLooksWhereTheRoundBegins()
+        {
+            // the frame that reads the room's spawn draws the spawn's look already (the aim, which the camera draws too, and
+            // the own body's turn): never one picture of the new place with the look of before
+            int told = 0, round = 0, pictures = 0;
+            session.RoundReset += () => told++;
+            Assert.That(session.Begin(net, LoopbackRoom.Url, LoopbackRoom.Ticket), Is.EqualTo(MatchConnect.Ok));
+            yield return Run(500);
+            void LooksRight()
+            {
+                if (session.Client.RoundResets < round) return;
+                Assert.That(session.Client.RoundResets, Is.EqualTo(round));
+                Assert.That(session.Client.Own.Has, Is.True);
+                Assert.That(session.Wish.Yaw, Is.EqualTo(MatchClient.CargoSpawnAYaw), "round " + round + ", picture " + pictures + ": the aim");
+                Assert.That(session.Wish.Pitch, Is.EqualTo(0.0), "round " + round + ", picture " + pictures + ": level");
+                Assert.That(told, Is.EqualTo(round), "the controls and the camera told by then, once a round");
+                Assert.That(session.Client.RoundResetPending, Is.False);
+                Assert.That(session.Me.gameObject.activeSelf, Is.True);
+                Assert.That(Quaternion.Angle(session.Me.rotation, Quaternion.Euler(0f, 90f, 0f)), Is.LessThan(0.01f),
+                    "round " + round + ", picture " + pictures + ": the body faces spawn_a_yaw");
+                pictures++;
+            }
+
+            // round 1: the lobby's look is elsewhere
+            round = 1;
+            session.Wish.Yaw = 2.0;
+            session.Wish.Pitch = 0.3;
+            session.Ready(true);
+            yield return Run(1000, LooksRight);
+            Assert.That(pictures, Is.GreaterThan(30), "round 1 was drawn");
+
+            // the next one: the fight's look is elsewhere
+            session.Wish.Yaw = -1.1;
+            session.Wish.Pitch = -0.2;
+            room.EndRound();
+            yield return Run(300);
+            Assert.That(session.Wish.Yaw, Is.EqualTo(-1.1), "the look stays the player's until the round begins");
+            round = 2;
+            pictures = 0;
+            room.StartRound();
+            yield return Run(500, LooksRight);
+            Assert.That(pictures, Is.GreaterThan(20), "round 2 was drawn");
+            Honest(room, session.Client);
         }
 
         [UnityTest]
