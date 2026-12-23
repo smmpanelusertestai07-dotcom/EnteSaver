@@ -66,6 +66,7 @@ namespace WolfArena.Game.Tests
             NavMesh.RemoveAllNavMeshData();
             Services.Reset();
             GraphicsLevels.Scale3D = scale3D;
+            GraphicsLevels.SunShadowMap = 0;            // (the edit mode sends no OnDestroy: the match never left)
             GraphicsLevels.ShortSide = GraphicsLevels.TheScreensShortSide;
             if (QualitySettings.GetQualityLevel() != qualityLevel)
                 QualitySettings.SetQualityLevel(qualityLevel, true);

@@ -823,8 +823,11 @@ namespace WolfArena.Game.Tests.World
             Assert.That(high.mainLightShadowmapResolution, Is.EqualTo(2048), "the project's file is as it was");
             GraphicsLevels.SunShadowMap = 4096;
             Assert.That(high.mainLightShadowmapResolution, Is.EqualTo(2048), "and nothing is written after the end");
-            GraphicsLevels.Begin();
-            GraphicsLevels.SunShadowMap = 0;
+            GraphicsLevels.Begin();                                // play begins again, in an Editor that keeps the last one's statics
+            Assert.That(GraphicsLevels.SunShadowMap, Is.EqualTo(0), "each asset's own again");
+            GraphicsLevels.SunShadowMap = 4096;
+            GraphicsLevels.Begin();                                // after a match that never went (an edit-mode test's)
+            Assert.That((GraphicsLevels.SunShadowMap, high.mainLightShadowmapResolution), Is.EqualTo((0, 2048)));
         }
 
         /// Unity's own: the assets hold the lamps of a match's objects; the lobby sets its stage's five while it is open, and the
@@ -857,6 +860,8 @@ namespace WolfArena.Game.Tests.World
                 Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(4), "and the scene's, where it has set one");
                 GraphicsLevels.End();                              // the Editor's play mode ends in the lobby
                 Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(1), "the project's file is as it was");
+                GraphicsLevels.Begin();
+                Assert.That(GraphicsLevels.Lamps, Is.EqualTo(0), "play begins again: each asset's own");
             }
             finally
             {
