@@ -38,7 +38,9 @@ namespace WolfArena.Core
         public static readonly int[] IssuedTestCodes = { 31, 1001 };
 
         /// <summary>
-        /// The real game's Android package (the Godot game's, export_presets.cfg package/unique_name). Only a
+        /// The real game's Android package (the Godot game's, export_presets.cfg package/unique_name). It stands in
+        /// LoneWolfArena/tools/release_identity.txt with the release's certificate; the one switch to a new package and
+        /// certificate, tools/qa/release_identity.py, writes it there, here and everywhere else it is named. Only a
         /// RELEASE build has it: Tools/build_apk.sh --release builds nothing else, and only for the carry-over
         /// rehearsal and the switch-over (PLAN 2.11). Every test build is com.lonewolf.arena.unity (the golden
         /// runner com.lonewolf.arena.unity.goldens), a development build or not, so at run time the package

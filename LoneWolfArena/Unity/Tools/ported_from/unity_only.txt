@@ -194,7 +194,10 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   The Godot game keeps its release's package and version in export_presets.cfg and builds it as it is; the Unity
   project always holds the test app, and one switch makes the release: Tools/build_apk.sh --release --version-code
   <n> --version-name <x.y.z> (the code above every code the game went out with and at most 1000, the name not below
-  the last release's), handed by uwrun to that build's Editor alone with the release keys. Scripts/Editor/ReleaseMode.cs
+  the last release's), handed by uwrun to that build's Editor alone with the release keys. Whose release it is stands in
+  LoneWolfArena/tools/release_identity.txt (its package and its certificate's SHA-256; both builds refuse a key with
+  another certificate), and one command, tools/qa/release_identity.py switch, writes a new package and certificate there
+  and into every place that names them; without "switch" it says which place differs. Scripts/Editor/ReleaseMode.cs
   (Decide, Apply, WithDefines, Restore; BuildTools.BuildApk calls it for every build): the release is
   com.lonewolf.arena with that version and the define WA_LIVE_WRITES (BuildInfo.LiveWritesDefine), every other build
   the test app com.lonewolf.arena.unity with BuildInfo.UnityVersionName and UnityVersionCode (1000 + UnityBuild),

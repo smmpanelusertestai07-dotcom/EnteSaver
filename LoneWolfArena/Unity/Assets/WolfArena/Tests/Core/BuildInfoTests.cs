@@ -265,13 +265,15 @@ namespace WolfArena.Core.Tests
         [Test]
         public void OnlyTheRealGamesPackageIsARelease()
         {
-            // export_presets.cfg package/unique_name: the Godot game's package, the Unity game's after the switch-over.
-            Assert.That(BuildInfo.ReleasePackage, Is.EqualTo("com.lonewolf.arena"));
-            Assert.That(BuildInfo.IsReleasePackage("com.lonewolf.arena"), Is.True);
+            // (which package that is: LoneWolfArena/tools/release_identity.txt, with every other place that names it:
+            // ServerVersionRulesTests)
+            Assert.That(BuildInfo.IsReleasePackage(BuildInfo.ReleasePackage), Is.True);
             Assert.That(BuildInfo.IsReleasePackage("com.lonewolf.arena.unity"), Is.False, "the test app");
             Assert.That(BuildInfo.IsReleasePackage("com.lonewolf.arena.unity.goldens"), Is.False, "the golden runner");
-            Assert.That(BuildInfo.IsReleasePackage("COM.LONEWOLF.ARENA"), Is.False, "package names are compared exactly");
-            Assert.That(BuildInfo.IsReleasePackage("com.lonewolf.arena "), Is.False);
+            Assert.That(BuildInfo.IsReleasePackage(BuildInfo.TestWorldPackage), Is.False, "the test world's app");
+            Assert.That(BuildInfo.IsReleasePackage(BuildInfo.ReleasePackage + ".unity"), Is.False);
+            Assert.That(BuildInfo.IsReleasePackage(BuildInfo.ReleasePackage.ToUpperInvariant()), Is.False, "package names are compared exactly");
+            Assert.That(BuildInfo.IsReleasePackage(BuildInfo.ReleasePackage + " "), Is.False);
             Assert.That(BuildInfo.IsReleasePackage(""), Is.False);
             Assert.That(BuildInfo.IsReleasePackage(null), Is.False);
         }

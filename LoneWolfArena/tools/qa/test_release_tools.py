@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Tests of what must stop a release build (tools/build_apk.sh), of tools/save_secret.sh, of
-tools/qa/check_libs.py and of the lists of the versions that went out (tools/qa/release_codes.py),
-without Godot, an Android SDK or a key: the real scripts run in a copy of their folder, with
-stand-ins for godot, keytool, bundletool and the build-tools; godot and keytool write down how they
-were called. Run by tools/qa/run_checks.sh (step release).
+tools/qa/check_libs.py, of the lists of the versions that went out (tools/qa/release_codes.py) and of
+the release's package and certificate (tools/qa/release_identity.py), without Godot, an Android SDK
+or a key: the real scripts run in a copy of their folder, with stand-ins for godot, keytool,
+bundletool and the build-tools; godot and keytool write down how they were called. Run by
+tools/qa/run_checks.sh (step release).
 
   python3 tools/qa/test_release_tools.py
 """
@@ -21,6 +22,8 @@ import zipfile
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import release_identity  # noqa: E402
 GAME = os.path.normpath(os.path.join(HERE, "..", ".."))
 SIGNER = ":".join(["AB"] * 32)
 
@@ -81,6 +84,8 @@ class Folder(unittest.TestCase):
                         ignore=shutil.ignore_patterns("agents", "anim", "character", "ci", "match", "media",
                                                       "props", "cloudphone", "__pycache__", "save_secret.sha256"))
         self.recorded = os.path.join(self.game, "tools", "save_secret.sha256")
+        self.identity = os.path.join(self.game, "tools", "release_identity.txt")
+        self.write(self.identity, "# whose release\npackage com.lonewolf.arena\ncertificate %s\n" % SIGNER.replace(":", "").lower())
         self.keys = os.path.join(self.top, "keys")
         os.makedirs(self.keys)
         self.secret = secrets.token_hex(24)
@@ -293,6 +298,17 @@ class BuildStops(Folder):
             self.write(os.path.join(self.keys, "save_secret"), wrong)
             self.assertStopsEarly(self.build(), "is NOT the one")
             self.assertStopsEarly(self.build("Android-AAB", "build/x.aab"), "is NOT the one")
+
+    def test_another_key_than_the_releases_stops_before_the_import(self):
+        self.record()
+        self.bundle_machine()
+        ours, wanted = SIGNER.replace(":", "").lower(), "5" * 64
+        for text, says in (("package com.lonewolf.arena\ncertificate %s\n" % wanted, wanted), ("package com.lonewolf.arena\n", "(none)")):
+            self.write(self.identity, text)
+            for args in ((), ("Android-AAB", "build/x.aab")):
+                run = self.build(*args)
+                self.assertStopsEarly(run, "is NOT the key of the game's releases")
+                self.assertIn("%s, the releases' is\n%s (tools/release_identity.txt)" % (ours, says), run.stdout)
 
     def test_a_game_with_players_never_gets_a_new_key_or_a_new_secret(self):
         self.record()
@@ -580,6 +596,114 @@ class GivenOut(unittest.TestCase):
         for args in (("add",), ("add", code + 2), ("write", code + 2, higher), ("add", code + 2, higher, "2027-01-02", "x")):
             self.assertEqual(self.tool(*args)[0], 2, args)
         self.assertEqual([self.read(path) for path in self.LISTS], before)
+
+
+class Identity(unittest.TestCase):
+    """The release's package and certificate (tools/release_identity.txt, tools/qa/release_identity.py): the real tree says
+    the same everywhere, and the one switch writes new ones into every place, in a copy, as on the day of a new name."""
+    CERT = hashlib.sha256(b"a stand-in").hexdigest()
+    BUILD = "Unity/Tools/build_apk.sh"
+
+    def setUp(self):
+        self.game = tempfile.mkdtemp(prefix="release_identity.")
+        self.addCleanup(shutil.rmtree, self.game, True)
+        self.files = [release_identity.IDENTITY, *(place[0] for place in release_identity.PLACES), *release_identity.TESTS]
+        for path in (*self.files, self.BUILD):
+            os.makedirs(os.path.dirname(self.at(path)), exist_ok=True)
+            shutil.copy(os.path.join(GAME, path), self.at(path))
+        self.now = release_identity.identity(self.game)
+        self.new = self.now["package"] + "9"   # (another one, whatever the release's is)
+
+    def at(self, path):
+        return os.path.join(self.game, path)
+
+    def read(self, path):
+        with open(self.at(path), encoding="utf-8", newline="") as f:
+            return f.read()
+
+    def write(self, path, text):
+        with open(self.at(path), "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+
+    def everything(self):
+        return {path: self.read(path) for path in self.files}
+
+    def tool(self, *args, game=None):
+        run = subprocess.run([sys.executable, "-B", os.path.join(HERE, "release_identity.py"), "--game", game or self.game, *args],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return run.returncode, run.stdout
+
+    def test_every_place_says_the_same(self):
+        status, out = self.tool(game=GAME)
+        self.assertEqual(status, 0, out)
+
+    def test_it_says_which_place_is_not_in_step_and_the_one_command_ends_it(self):
+        before = self.everything()
+        for path, kind, form in release_identity.PLACES:
+            older = "com.example.older" if kind == "package" else "0" * 64
+            m = re.search(form, before[path])
+            self.write(path, before[path][:m.start(1)] + older + before[path][m.end(1):])
+            status, out = self.tool()
+            self.assertEqual(status, 1, out)
+            self.assertIn("%s is not in step: its %s is %s, the release's is %s " % (path, kind, older, self.now[kind]), out)
+            self.assertEqual(out.count("not in step"), 1, out)
+            command = re.search(r"-> python3 LoneWolfArena/tools/qa/release_identity\.py (switch \S+ \S+)\n", out)[1]
+            status, out = self.tool(*command.split())
+            self.assertEqual(status, 0, out)
+            self.assertEqual(self.everything(), before, path)
+        for path, kind, _form in release_identity.PLACES:
+            self.write(path, "nothing of it\n")
+            status, out = self.tool()
+            self.assertEqual(status, 1, out)
+            self.assertIn("%s does not say the release's %s" % (path, kind), out)
+            self.write(path, before[path])
+        self.assertEqual(self.tool()[0], 0)
+
+    def test_the_one_switch_writes_a_new_package_and_certificate_everywhere(self):
+        before = self.everything()
+        shown = ":".join(self.CERT[i:i + 2] for i in range(0, 64, 2)).upper()   # (as keytool shows one)
+        status, out = self.tool("switch", self.new, shown)
+        self.assertEqual(status, 0, out)
+        for path in self.files:
+            self.assertIn("wrote " + path, out)
+        for left in ("the owner's key", "install_uwrun.sh", "deploy the download page", "still name " + self.now["package"]):
+            self.assertIn(left, out)
+        status, out = self.tool()
+        self.assertEqual((status, out), (0, "release_identity: every place says the same: package %s, certificate %s\n" % (self.new, self.CERT)))
+        for path, kind, form in release_identity.PLACES:
+            self.assertEqual(set(re.findall(form, self.read(path))), {self.new if kind == "package" else self.CERT}, path)
+        # the tests that hold the package's name say the new one, in their regular expressions too; the test apps keep theirs
+        for path in release_identity.TESTS:
+            text = self.read(path)
+            self.assertIn(self.new, text)
+            self.assertEqual(release_identity.renamed(text, self.now["package"], "x"), text, path)
+            self.assertEqual(text.count("arena.unity"), before[path].count("arena.unity"), path)
+        self.assertIn("not the game \\(%s\\)" % self.new.replace(".", "\\."), self.read("server/dl/test/pack.test.mjs"))
+        # what the release build takes from now on
+        script = 'source "$1"; release_identity certificate "$IDENTITY"; echo "$RELEASE_PACKAGE"'
+        run = subprocess.run(["bash", "-c", script, "-", self.at(self.BUILD)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.assertEqual(run.stdout, "%s\n%s\n" % (self.CERT, self.new))
+        # twice: nothing to do; and back
+        self.assertIn("nothing: every place says so already", self.tool("switch", self.new, self.CERT)[1])
+        self.assertEqual(self.tool("switch", self.now["package"], self.now["certificate"])[0], 0)
+        self.assertEqual(self.everything(), before)
+
+    def test_what_cannot_be_the_releases_is_written_nowhere(self):
+        before = self.everything()
+        for args, why in (
+                (("com.lonewolf.arena.unity", self.CERT), "cannot be the release's package"),
+                (("com.lonewolf.arena.unity.goldens", self.CERT), "cannot be the release's package"),
+                (("com.lonewolf.arena.world", self.CERT), "cannot be the release's package"),
+                (("game", self.CERT), "cannot be the release's package"), (("Com.Example.Game", self.CERT), "cannot be the release's package"),
+                (("com.example.2game", self.CERT), "cannot be the release's package"), (("com.example.game ", self.CERT), "cannot be the release's package"),
+                ((self.new, self.CERT[:62]), "not the SHA-256 of a certificate"), ((self.new, "g" * 64), "not the SHA-256 of a certificate")):
+            status, out = self.tool("switch", *args)
+            self.assertEqual(status, 2, (args, out))
+            self.assertIn(why, out)
+            self.assertEqual(self.everything(), before, args)
+        for args in (("switch",), ("switch", self.new), ("switch", self.new, self.CERT, "x"), ("to", self.new, self.CERT)):
+            self.assertEqual(self.tool(*args)[0], 2, args)
+        self.assertEqual(self.everything(), before)
 
 
 if __name__ == "__main__":

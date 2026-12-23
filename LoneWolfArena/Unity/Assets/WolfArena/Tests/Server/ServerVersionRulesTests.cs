@@ -132,17 +132,32 @@ namespace WolfArena.Server.Tests
         [Test]
         public void TheListsOfTheVersionsThatWentOutAreTheSame()
         {
+            string output = RepositorySays("release_codes.py", "the three lists of the versions that went out");
+            Assert.That(output, Does.Contain("the next free code is " + (BuildInfo.HighestRelease().Code + 1)), "the check reads this very table");
+        }
+
+        // ... and so do the places that name the release's package and its certificate (the download page, its publishing, the build)
+        [Test]
+        public void EveryPlaceNamesTheSameReleasePackageAndCertificate()
+        {
+            string output = RepositorySays("release_identity.py", "the release's package and certificate");
+            Assert.That(output, Does.Contain(": package " + BuildInfo.ReleasePackage + ", certificate "), "the check reads this very package");
+        }
+
+        // What a check of LoneWolfArena/tools/qa says of this very repository, which it must find in order.
+        static string RepositorySays(string script, string what)
+        {
             string tree = ServerCode.Tree();
-            string check = tree == null ? null : Path.Combine(tree, "tools", "qa", "release_codes.py");
+            string check = tree == null ? null : Path.Combine(tree, "tools", "qa", script);
             if (check == null || !File.Exists(check))
-                Assert.Ignore("the check of the three lists (LoneWolfArena/tools/qa/release_codes.py) is neither beside this Unity project nor "
+                Assert.Ignore("the check of " + what + " (LoneWolfArena/tools/qa/" + script + ") is neither beside this Unity project nor "
                     + "with the server's code that " + ServerCode.EnvName + " names: Tools/dotnet_test.sh runs it");
             string python = Wa1NodeCheckTests.OnPath("python3");
             if (python == null)
-                Assert.Ignore("python3 is not on the PATH: the check of the three lists did not run here");
+                Assert.Ignore("python3 is not on the PATH: the check of " + what + " did not run here");
             string output = Run(python, "-I -B \"" + check + "\"", "", out int exit);
             Assert.That(exit, Is.EqualTo(0), output);
-            Assert.That(output, Does.Contain("the next free code is " + (BuildInfo.HighestRelease().Code + 1)), "the check reads this very table");
+            return output;
         }
 
         /// What `expression` gives with the server's settings.js as S, `cases` and `names` as they are here: run by node.
