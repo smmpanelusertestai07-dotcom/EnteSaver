@@ -4,8 +4,9 @@
 // the room steps it, and the room's tick now.
 //
 // THE CONTRACT. The room steps seq s on tick s + D, D = WELCOME.tick + 1 - WELCOME.next_seq, fixed for the match (a
-// reconnect's WELCOME gives the same D), whether the input came or not: a tick that comes after its step is late (its
-// stick and look are dropped), one that comes far ahead of it is early (dropped). So the phone keeps tick_now =
+// reconnect's WELCOME gives the same D), whether the input came or not: a tick that comes after its step is late (the
+// newest of them is what the room steps while none comes in time: the design's LATE TICKS), one that comes far ahead of
+// it is early (dropped). So the phone keeps tick_now =
 // the room's tick (PONG 0x85's tick + half the round trip, smoothed; HALF A TICK), sends seq tick_now + lead - D with
 // lead = half the round trip + 2 ticks, and keeps the room's queue of its ticks near 2 (SNAPSHOT byte 9) by running its
 // 60 Hz input clock up to 2 % faster when the queue is under 1 and up to 2 % slower when it is over 3 (THE QUEUE'S
@@ -203,6 +204,15 @@
 // ticks early or twice in any 10 s of all these (KICK IMPOSSIBLE: 240), and the drains of THE LINE AT ITS BEST, slow for
 // 5 and 10 s from 450 ms on, bring none early, as before.
 //
+// WHICH TICK THE ROOM STEPS NOW. A tick whose own input has not come is stepped with the newest the room has, a late one
+// too (the design's LATE TICKS): on a line that turned slower by more than the lead keeps, the fighter obeys, so many
+// ticks late, until this clock has caught up (A LINE THAT STAYS SLOWER). SNAPSHOT says only that some came late, not by
+// how much. But the socket keeps the order: as the room answers a PING it has read every INPUT that went before it, and
+// PONG has the tick it had stepped. So each PONG tells whether the newest tick that went before its PING was late, and if
+// so LateLine: what leaves the phone at t is there as the room steps seq LateLine + t x ticks a ms (floor). MatchPrediction
+// steps the fighter by it. NaN again with the first PONG that finds that tick in time, or a snapshot that shows ticks
+// waiting and none late.
+//
 // WHAT THE CLOCK DECIDES NOTHING ABOUT. It never says what an input holds or what the room did with it: the room
 // steps and decides everything (the design's WHY AND WHAT). It only paces the phone's sampling.
 //
@@ -389,6 +399,11 @@ namespace WolfArena.Net.Protocol.Match
         bool pinging;
         int quickSent;
         double pingDue;
+
+        // (WHICH TICK THE ROOM STEPS NOW: the newest tick that went before each PING, and when)
+        readonly long[] pingSeq = new long[PingRing];
+        readonly double[] pingSeqAt = new double[PingRing];
+        double newestSentAt;                            // the INPUT of newestSent went (the phone's ms)
 
         // the input clock
         bool syncing;                                   // a WELCOME came: waiting for its socket's first PONG
@@ -626,6 +641,10 @@ namespace WolfArena.Net.Protocol.Match
         /// with the phone's clock. Before the first PONG, WELCOME's (its way here not counted). NaN before any WELCOME.
         public double TickNow(double nowMs) => tickKnown ? offset + nowMs * perMs : double.NaN;
 
+        /// WHICH TICK THE ROOM STEPS NOW: NaN while the ticks come in time; else what leaves the phone at t (its ms) is
+        /// there as the room steps the seq floor(LateLine + t x ticks a ms).
+        public double LateLine { get; private set; } = double.NaN;
+
         /// The INPUT seq the design names for the phone's time now: tick_now + lead - D.
         public double TargetSeq(double nowMs) => TickNow(nowMs) + LeadTicks - d;
 
@@ -674,6 +693,7 @@ namespace WolfArena.Net.Protocol.Match
             pinging = false;
             quickSent = 0;
             pingDue = 0;
+            LateLine = double.NaN;
             syncing = false;
             running = false;
             pos = 0;
@@ -777,6 +797,7 @@ namespace WolfArena.Net.Protocol.Match
             rate = pace;
             queueKnown = false;
             Array.Clear(pingWaiting, 0, PingRing);
+            LateLine = double.NaN;
             pinging = true;
             quickSent = 0;
             pingDue = nowMs;
@@ -813,6 +834,8 @@ namespace WolfArena.Net.Protocol.Match
             pingTime[pingNext] = phoneTime;
             pingAt[pingNext] = nowMs;
             pingWaiting[pingNext] = true;
+            pingSeq[pingNext] = newestSent;
+            pingSeqAt[pingNext] = newestSentAt;
             pingNext = (pingNext + 1) % PingRing;
             double every = quickSent < QuickPings - 1 ? QuickPingMs : PingMs;
             if (quickSent < QuickPings) quickSent++;
@@ -840,6 +863,7 @@ namespace WolfArena.Net.Protocol.Match
             }
             pingWaiting[i] = false;
             double sentAt = pingAt[i];
+            TellLate(pingSeq[i], pingSeqAt[i], sentAt, roomTick);
             double rtt = nowMs - sentAt;
             if (rtt < 0 || rtt > MaxRttMs)
             {
@@ -896,6 +920,15 @@ namespace WolfArena.Net.Protocol.Match
             // The line stays slower: at once to where a late jump goes, by the PONG's tick.
             else if (taken && running) LateHold(nowMs, (long)roomTick - d, 0);
             return true;
+        }
+
+        // The room had stepped roomTick as it read a PING sent at sentAt, and every INPUT before it, the newest of them seq,
+        // which went at seqAt: late, or in time (WHICH TICK THE ROOM STEPS NOW).
+        void TellLate(long seq, double seqAt, double sentAt, uint roomTick)
+        {
+            if (!running || seq < runStart) return;     // (no tick of this run's went before it)
+            double line = roomTick + HalfTick + 1 - d - sentAt * perMs;
+            LateLine = Math.Floor(line + seqAt * perMs) > seq ? line : double.NaN;
         }
 
         // One round trip of the line, for the line at its best: the lowest of the last 16, and of all (THE LINE AT ITS
@@ -1130,6 +1163,7 @@ namespace WolfArena.Net.Protocol.Match
                 return;
             }
             if (q > 0 && ack >= givenFrom && (queue & (QueueFlags.Late | QueueFlags.Early)) == 0) TookSeq = Math.Max(TookSeq, ack);
+            if (q > 0 && (queue & QueueFlags.Late) == 0) LateLine = double.NaN;
             if ((queue & QueueFlags.Late) != 0 && ack >= newestSent)
             {
                 // Behind: the room has stepped every seq the phone sent. The next seq it steps is ack + 1; an INPUT
@@ -1296,8 +1330,8 @@ namespace WolfArena.Net.Protocol.Match
             Fraction = Math.Max(-1, Math.Min(Fraction, 1));
             // A frame gives at most a stall's ticks, one INPUT and the ahead (never a flood: a stall started a new run
             // already, and a run starts with at most input_batch ticks and the ahead due). A longer frame that is no
-            // stall skips its oldest ticks: they would come late, and the room steps a tick that never came with the
-            // last input's held values, as it does a late one.
+            // stall skips its oldest ticks: they would come late behind newer ones, and the room steps a tick that never
+            // came with the newest input it has, held.
             long most = StallTicks + batch + (long)Math.Ceiling(ahead);
             if (last - next + 1 > most)
             {
@@ -1414,7 +1448,11 @@ namespace WolfArena.Net.Protocol.Match
         /// An INPUT went: newestSeq is its newest tick's seq (its seq + count - 1).
         public void NoteSent(uint newestSeq)
         {
-            if (newestSeq > newestSent) newestSent = newestSeq;
+            if (newestSeq > newestSent)
+            {
+                newestSent = newestSeq;
+                newestSentAt = lastSeen;
+            }
             if (double.IsNaN(firstSentAt)) firstSentAt = lastSeen;
         }
 

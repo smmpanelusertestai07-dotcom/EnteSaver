@@ -298,6 +298,7 @@ namespace WolfArena.Net.Protocol.Match
             {
                 // (every frame but between a KICK read and its close, when no tick may go: see the file's head)
                 int due = Packer.Begin(nowMs);
+                Own.Prediction?.Late(Clock.LateLine, nowMs);
                 if (due > 0)
                 {
                     MatchInputSample s = Input;
@@ -313,6 +314,7 @@ namespace WolfArena.Net.Protocol.Match
                         if (OwnShots.Sent(Packer.LastSeq, out MatchOwnShot shot)) ShotPredicted?.Invoke(in shot);
                     }
                 }
+                Own.Prediction?.Left(Clock.NewestSent);
             }
             Own.Advance(nowMs);
         }

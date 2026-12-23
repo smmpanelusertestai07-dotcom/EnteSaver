@@ -29,6 +29,16 @@
 // THE SHOTS' LINES (ShotAt): what a shot of the phone's own ticks was aimed with (combat.js aimRig: the place before that
 // tick's move, the tick's aim, the recoil before the shot's own kick), kept with its tick: the room's word of the shot (a
 // SHOT) comes a round trip later, when the fighter stands and looks elsewhere.
+//
+// WHICH TICK THE ROOM STEPS. In time each seq's own. On a line that turned slower the ticks come after their turn, and the
+// room steps the newest that has come by then, so many ticks late; but before it, one a step in their order, each with a
+// press or with FIRE going down (the design's LATE TICKS: of taps that wait together only the newest is stepped, and a
+// press more than 30 ticks late is dropped).
+// MatchClock says when what left the phone is there (LateLine: Late, Left). Stepped by their own
+// seqs, as if they were in time, the fighter was drawn 1 to 3 m from where the room had it and pulled back with every
+// snapshot until the clock had caught up. The price: it walks as many ticks later than the stick as the room has it walk
+// (the look stays at once: MatchOwnFighter).
+//
 // THE OWN SHOTS AHEAD OF THE ROOM'S WORD (design PREDICTION: "the phone may show its own guess at once (the muzzle flash, the
 // tracer, the recoil ...); hit markers and damage come only from HIT"): MatchOwnShots, at the end of this file. A shot is shown
 // on the input tick the prediction fires it, not a round trip later with the room's SHOT, and once: a snapshot may move it (a
@@ -54,9 +64,10 @@
 // within 1 mm and 1 cm/s, MatchPredictionGoldenTests).
 //
 // THE SHIELD WALLS standing are boxes in the room's world (world.js addWall), which its step meets: so they stand in this
-// world too, from the room's WALL to its WALL_GONE (WallUp, WallGone: MatchClient passes on what MatchView tells; where the
-// wire has them, at most 8 mm off along each axis). Without them a run against one goes on through it on the phone alone:
-// the fighter and the camera up to a metre past where the room has them and shoots from.
+// world too, from the room's WALL to its WALL_GONE (WallUp, WallGone: MatchClient passes on what MatchView tells): the same
+// boxes, for the room puts a wall where the wire can say it stands (combat.js wallSpot; MatchWallBoxesTests). Without them
+// a run against one goes on through it on the phone alone: the fighter and the camera up to a metre past where the room
+// has them and shoots from.
 //
 // THE WEAPONS' NUMBERS (what the weapon in hand does to the run and the trigger: move_mult, fire_move, equip, interval,
 // the magazine and the reload) are weapons.gd's as Core.Rules has them (Weapons), the game's own. HELLO tells the room
@@ -170,6 +181,16 @@ namespace WolfArena.Net.Protocol.Match
         readonly MatchShotLine[] shotAt = new MatchShotLine[Kept];
         bool anySent;
         uint newest;
+        // which tick the room steps (the head's): when each one's INPUT left the phone (ms), and up to which they did
+        const double TicksPerMs = MatchProtocol.TickHz / 1000.0;
+        readonly double[] leftAt = new double[Kept];
+        uint newestLeft;
+        double lateLine = double.NaN;
+        double frameMs;
+        uint taken;                 // the newest tick stepped ...
+        MatchInputTick takenTick;   // ... as the room holds it
+        const int LateKeep = 30;    // a press is kept up to this many ticks late (room.js LIMITS.LATE_KEEP)
+        const int LateWaits = 8;    // no late tick waits longer for its step (room.js LIMITS.LATE_ASKS: 6)
 
         // the base: the newest YOUR STATE
         MatchSelf baseMe;
@@ -390,15 +411,33 @@ namespace WolfArena.Net.Protocol.Match
             sentAt[i] = true;
             madeAt[i] = false;
             firedAt[i] = false;
+            leftAt[i] = frameMs;                    // (at the earliest: Left)
+            if (!anySent || seq <= newestLeft) newestLeft = unchecked(seq - 1);
             newest = seq;
             anySent = true;
             if (predicting && seq == unchecked(at + 1) && unchecked(seq - baseAck) <= MostAhead)
             {
                 Mark();
-                Step(in t, seq);
+                MatchInputTick u = Taken(seq);
+                Step(in u, seq);
                 at = seq;
             }
             else if (hasBase) Replay();     // from YOUR STATE again (and no further than MostAhead: else not at all)
+        }
+
+        /// Before a frame's ticks: MatchClock.LateLine (NaN: each seq's own tick is stepped), and the phone's ms.
+        public void Late(double line, double nowMs)
+        {
+            lateLine = line;
+            frameMs = nowMs;
+        }
+
+        /// After them: the INPUTs up to the tick newestSent (MatchClock.NewestSent) have left the phone. A tick that waits
+        /// for the rest of its INPUT has not.
+        public void Left(long newestSent)
+        {
+            for (; anySent && newestLeft < newestSent && newestLeft != newest; newestLeft++)
+                if (Has(newestLeft + 1, out int i)) leftAt[i] = frameMs;
         }
 
         /// A snapshot's YOUR STATE (MatchView.Me, the newest), its ack_seq and phase: the fighter from there through
@@ -453,8 +492,25 @@ namespace WolfArena.Net.Protocol.Match
             if (span > MostAhead) return;           // an ack past the newest tick (a socket's before), or long gone
             if (!Has(baseAck, out int ia)) return;  // the ack's own tick: not one this phone keeps
             Replays++;
-            From(in tickAt[ia], baseAck);
-            MatchInputTick last = tickAt[ia];
+            taken = baseAck;
+            takenTick = tickAt[ia];
+            MatchInputTick acked = takenTick;
+            if (!double.IsNaN(lateLine))
+            {
+                // the newest the room had a few steps before the ack's, and from there what it stepped up to the ack's own
+                // (none kept: the ack's own, as in time)
+                long from = Math.Max(0, (long)baseAck - LateWaits);
+                for (long s = from; s >= 0 && s > from - MostAhead; s--)
+                {
+                    if (!Has((uint)s, out int il) || Comes(il) > from) continue;
+                    taken = (uint)s;
+                    acked = takenTick = tickAt[il];
+                    takenTick.Buttons &= MatchButtons.Held;
+                    for (long k = from + 1; k <= baseAck; k++) acked = Taken((uint)k);
+                    break;
+                }
+            }
+            From(in acked, baseAck);
             if (span > 0 || !stands || baseMe.MovedByRoom)
             {
                 Mark();
@@ -467,12 +523,49 @@ namespace WolfArena.Net.Protocol.Match
             {
                 if (k + 1 >= span) Mark();
                 uint seq = unchecked(baseAck + k);
-                if (Has(seq, out int i)) last = tickAt[i];
-                else last.Buttons &= MatchButtons.Held;     // never given: the room repeats the held buttons (TIMING)
-                Step(in last, seq);
+                MatchInputTick t = Taken(seq);
+                Step(in t, seq);
             }
             at = newest;
             predicting = true;
+        }
+
+        // the first seq the room steps with this tick there
+        double Comes(int i) => Math.Floor(lateLine + leftAt[i] * TicksPerMs);
+
+        // the tick the room steps on seq (the head's WHICH TICK THE ROOM STEPS): the next one there with a press or with
+        // FIRE going down, none waiting the newest there; stepped before, and for one never given, the room repeats what was
+        // held (TIMING). FIRE going down is a new press (Input: a heal stops), though the step before held FIRE and none has
+        // the tick it was let go in
+        MatchInputTick Taken(uint seq)
+        {
+            bool late = !double.IsNaN(lateLine), tap = false, anew = false;
+            ushort had = takenTick.Buttons;
+            for (uint s = late ? unchecked(taken + 1) : seq; s <= seq; s++)
+            {
+                if (!Has(s, out int i)) continue;
+                double comes = late ? Comes(i) : s;
+                if (comes > seq) break;                 // not there yet, nor are those after it
+                ushort b = tickAt[i].Buttons;
+                if (comes - s > LateKeep) b &= unchecked((ushort)~MatchButtons.Presses);
+                bool press = (b & MatchButtons.Presses) != 0, down = (b & ~had & MatchButtons.Fire) != 0;
+                had = b;
+                if (tap && !down)                       // a tap waits: a press after it comes after it
+                {
+                    if (press) break;
+                    continue;
+                }
+                takenTick = tickAt[i];                  // (a newer tap in the older one's place)
+                takenTick.Buttons = b;
+                taken = s;
+                anew = down;
+                if (late && press) break;
+                tap = late && down;
+            }
+            if (anew) wasFiring = false;
+            MatchInputTick t = takenTick;
+            takenTick.Buttons &= MatchButtons.Held;
+            return t;
         }
 
         // where the fighter and its recoil are before the newest tick

@@ -1640,22 +1640,33 @@ namespace WolfArena.Game.Online
             // (arena.gd shake_camera(pos, 1.0): OnlineCamera hears the BOOM itself)
         }
 
-        /// WALL: shield_wall.gd's wall where the room put it, facing its yaw.
+        /// WALL: shield_wall.gd's wall where the room put it, facing its yaw. After a reconnect the room tells every wall that
+        /// stands again (the design's RECONNECT): one drawn there already stands on, worn to the room's HP (put up anew it
+        /// would rise again with its foam and its sound, and live 45 s from now).
         public void TellWallUp(in MatchWall e)
         {
             MotionWorld world = WallWorld();
             if (world == null)
                 return;
+            Vector3 at = U(e.X, e.Y, e.Z);
+            var forward = GodotSpace.ToUnity(new GVec3((float)-Math.Sin(e.Yaw), 0f, (float)-Math.Cos(e.Yaw)));
             ShieldWall had = walls[e.Id];
             if (had != null && !had.Queued)
+            {
+                Transform t = had.transform;
+                if (e.Hp <= had.Hp && t.localPosition == at && Vector3.Dot(t.localRotation * Vector3.forward, forward) > 0.9999f)
+                {
+                    Wear(had, e.Hp);
+                    return;
+                }
                 had.QueueFree();
+            }
             if (wallsRoot == null)
             {
                 wallsRoot = new GameObject("Shield walls").transform;
                 wallsRoot.SetParent(transform, false);
             }
-            var forward = GodotSpace.ToUnity(new GVec3((float)-Math.Sin(e.Yaw), 0f, (float)-Math.Cos(e.Yaw)));
-            ShieldWall w = ShieldWall.Place(wallsRoot, world, U(e.X, e.Y, e.Z), forward);     // its foam: its own _announce
+            ShieldWall w = ShieldWall.Place(wallsRoot, world, at, forward);     // its foam: its own _announce
             walls[e.Id] = w;
             Wear(w, e.Hp);
         }
