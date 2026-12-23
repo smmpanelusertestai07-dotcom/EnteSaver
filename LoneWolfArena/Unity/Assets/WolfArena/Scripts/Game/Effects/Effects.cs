@@ -75,6 +75,14 @@ namespace WolfArena.Game
         public static readonly Color JUTE = new Color(0.56f, 0.48f, 0.36f, 1f);
         public static readonly Color DUST = new Color(0.69f, 0.63f, 0.52f, 0.34f);
         public static readonly Color WATER = new Color(0.70f, 0.77f, 0.74f, 0.72f);
+
+        /// What a bullet throws up, by what it hit (ImpactKind), the game's own too (the Godot game: sparks and a grey haze off
+        /// everything): chips and DUST off concrete, splinters and sawdust off wood, drawn over what is behind them; off steel
+        /// sparks alone, which are light (SPARK: the Godot game's).
+        public static readonly Color CHIP = new Color(0.74f, 0.71f, 0.64f, 1f);
+        public static readonly Color SPLINTER = new Color(0.72f, 0.54f, 0.35f, 1f);
+        public static readonly Color SAWDUST = new Color(0.76f, 0.64f, 0.48f, 0.34f);
+        public static readonly Color SPARK = new Color(1.0f, 0.75f, 0.35f, 1f);
         public const double ELIMINATED_S = 1.6;
 
         /// Resources names: the muzzle and glow sprites (world: Art/Textures) and the splat (the hud lane's copy of
@@ -402,11 +410,9 @@ namespace WolfArena.Game
 
         // ------------------------------------------------------------------ the effects
 
-        /// tracer(): a thin yellow box from the muzzle toward the hit, 45 ms. Godot's maths kept: the box looks along
-        /// the shot (Basis.looking_at) and Basis.scaled(1, 1, dist * 0.85) stretches it along the WORLD's Z (scaled()
-        /// scales the rows: a global scale), so a shot along Z gets a box 85 % of its length and a shot along X a box
-        /// 1 m long and 0.022 x 0.85 x dist wide (Godot's behaviour, ported as it is; the report lists it). The Unity
-        /// node is that world scale (the "Tracer" node) over the look's rotation (its child "Box").
+        /// tracer(): a thin yellow box from the muzzle toward the hit, 45 ms: one long streak along the shot, whichever way it
+        /// goes: 85 % of its length, 2.2 cm thick. (The Godot game stretches it along the WORLD's Z, Basis.scaled: right for a
+        /// shot down the hall's Z; one across it is drawn a metre long and up to 0.85 of its length wide.)
         public static void Tracer(Component ctx, Vector3 from, Vector3 to)
         {
             EffectsRunner parent = Scene(ctx);
@@ -422,8 +428,8 @@ namespace WolfArena.Game
             Vector3 origin = Vector3.LerpUnclamped(gf, gt, 0.55f);
             EffectsRunner.Piece node = parent.Take(EffectsRunner.Kind.Tracer);
             node.At.localPosition = GodotVec.ToUnity(origin);
-            node.At.localScale = new Vector3(1f, 1f, dist * 0.85f);     // diag(1, 1, k): the same in both spaces
-            node.Box.localRotation = look.ToUnity();
+            node.At.localRotation = look.ToUnity();
+            node.At.localScale = new Vector3(1f, 1f, dist * 0.85f);     // along its own Z, which looks down the shot
             parent.After(0.045, node.Rest);
         }
 
@@ -504,14 +510,18 @@ namespace WolfArena.Game
                 parent.FreeAfter(b.Node, b.Lifetime + 0.2);
         }
 
-        /// impact(): sparks and dust off the surface, and a bullet hole in the scene's ring of MAX_HOLES.
+        /// impact(): what the bullet throws up off the surface, by what it hit (the numbers, speeds and times are the Godot
+        /// game's; steel gives no dust), and a bullet hole in the scene's ring of MAX_HOLES.
         public static void Impact(Component ctx, Vector3 pos, Vector3 normal)
         {
             EffectsRunner parent = Scene(ctx);
             if (parent == null)
                 return;
-            Burst(parent, pos + normal * 0.02f, normal, new Color(1.0f, 0.75f, 0.35f, 1f), 7, 5.0f, 0.025f, 0.22);
-            Burst(parent, pos + normal * 0.05f, normal, new Color(0.55f, 0.52f, 0.48f, 0.55f), 4, 1.2f, 0.09f, 0.45, 0.5f);
+            string hit = ImpactName(parent, At(pos, normal));
+            bool steel = string.Equals(hit, METAL, StringComparison.Ordinal), wood = string.Equals(hit, WOOD, StringComparison.Ordinal);
+            Burst(parent, pos + normal * 0.02f, normal, steel ? SPARK : wood ? SPLINTER : CHIP, 7, 5.0f, 0.025f, 0.22, adds: steel);
+            if (!steel)
+                Burst(parent, pos + normal * 0.05f, normal, wood ? SAWDUST : DUST, 4, 1.2f, 0.09f, 0.45, 0.5f, false);
             Vector3 gn = GodotVec.ToGodot(normal), gp = GodotVec.ToGodot(pos);
             Vector3 up = Mathf.Abs(gn.y) < 0.95f ? Vector3.up : Vector3.right;
             HoleLayer(parent);
@@ -519,6 +529,12 @@ namespace WolfArena.Game
             parent.HoleBorn[parent.HoleNext] = TicksMsec();
             parent.HoleNext = (parent.HoleNext + 1) % MAX_HOLES;
         }
+
+        const string METAL = "impact_metal", WOOD = "impact_wood";
+
+        /// The collider a bullet's mark is on: what lies within a few centimetres of it, seen from outside; none: concrete.
+        static Collider At(Vector3 pos, Vector3 normal) => Physics.Raycast(pos + normal * 0.08f, -normal, out RaycastHit hit, 0.16f,
+            1 << Layers.World, QueryTriggerInteraction.Ignore) ? hit.collider : null;
 
         /// impact_kind(): the bullet's impact sound by what it hit (round 8): metal (containers, barrels, the
         /// forklift), wood (crates, pallets) or concrete (walls, floor, anything else): a group "metal" / "wood" on the
@@ -1073,6 +1089,9 @@ namespace WolfArena.Game
             MuzzleFlash(ctx, p, forward, false);
             MuzzleFlash(ctx, p, forward, true);
             Impact(ctx, p, Vector3.up);
+            Mat(SPLINTER, false);                    // (what a bullet throws up off wood and steel: the same program as concrete's)
+            Mat(SAWDUST, false);
+            Mat(SPARK);
             HitSpark(ctx, p, Vector3.up, false);
             HitSpark(ctx, p, Vector3.up, true);
             HitSplash(ctx, p);

@@ -180,6 +180,7 @@ namespace WolfArena.Game.World
             CollectQualityGroups();
             MakeCoverPoints();
             colliders.AddRange(nav.GetComponentsInChildren<BoxCollider>(true));
+            kit.GroupColliders(colliders);           // steel or wood, for the bullets (the rest is concrete)
             colliders.AddRange(barrierShapes);
             foreach (BoxCollider cs in barrierShapes)
                 if (!barrierBodies.Contains(cs))
@@ -1023,7 +1024,7 @@ namespace WolfArena.Game.World
             double ext = 0.6;
             GodotBasis basis = GodotBasis.FromColumns(d, n, Vector3.Cross(d, n));
             Vector3 centre = wa + d * (float)((length - ext) * 0.5) - n * (float)(t * 0.5);
-            Body(new GodotXform(basis, centre), V(length + ext, t, width));
+            ImpactGroup.Add(Body(new GodotXform(basis, centre), V(length + ext, t, width)).gameObject, "metal");
             // footprint = the visible ramp's floor rectangle
             Vector3 p0 = wa - sideV * hw;
             Vector3 p1 = wa + sideV * hw;

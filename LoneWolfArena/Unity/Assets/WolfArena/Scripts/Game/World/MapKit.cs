@@ -684,6 +684,52 @@ namespace WolfArena.Game.World
             return output;
         }
 
+        /// What the props with a collider are made of, for a bullet that hits one (ImpactGroup: its sound, and what flies off:
+        /// Effects.Impact); a set in neither list is concrete, as the floor and the walls are.
+        static readonly string[] Steel =
+            { "c40", "c20", "copen", "barrel", "forklift", "tank", "column", "door", "bollard", "fire_cabinet" };
+        static readonly string[] Wooden = { "crate", "pallet" };
+
+        /// Tells the map's colliders what they are (they have no names of their own): each whose middle lies in a prop of steel or
+        /// of wood is put in the group "metal" or "wood" (or within 2 cm of one: two crates on each other have one collider, its
+        /// middle where they touch). After BuildSets; `colliders` stand under the map's root.
+        public void GroupColliders(IReadOnlyList<BoxCollider> colliders)
+        {
+            foreach (PropSet s in sets)
+            {
+                string group = Array.IndexOf(Steel, s.Name) >= 0 ? "metal" : Array.IndexOf(Wooden, s.Name) >= 0 ? "wood" : null;
+                if (group == null || s.Parts.Length == 0)
+                    continue;
+                var low = Vector3.positiveInfinity;
+                var high = Vector3.negativeInfinity;
+                foreach (PropPart part in s.Parts)
+                    foreach (PartSurface surface in part.Surfaces)
+                        foreach (Vector3 v in surface.Positions)
+                        {
+                            Vector3 p = part.Local * v;
+                            low = Vector3.Min(low, p);
+                            high = Vector3.Max(high, p);
+                        }
+                foreach (GodotXform placed in s.Xforms)
+                {
+                    foreach (BoxCollider c in colliders)
+                    {
+                        Vector3 p = Within(placed, GodotVec.ToGodot(c.transform.localPosition));
+                        if (p.x > low.x - 0.02f && p.y > low.y - 0.02f && p.z > low.z - 0.02f
+                            && p.x < high.x + 0.02f && p.y < high.y + 0.02f && p.z < high.z + 0.02f)
+                            ImpactGroup.Add(c.gameObject, group);
+                    }
+                }
+            }
+        }
+
+        /// A point of the map in a placement's own space (a placement turns, leans and scales; its axes stay square).
+        static Vector3 Within(GodotXform placed, Vector3 point)
+        {
+            Vector3 x = placed.Basis.X, y = placed.Basis.Y, z = placed.Basis.Z, d = point - placed.Origin;
+            return new Vector3(Vector3.Dot(x, d) / x.sqrMagnitude, Vector3.Dot(y, d) / y.sqrMagnitude, Vector3.Dot(z, d) / z.sqrMagnitude);
+        }
+
         /// A part without the planks that lie slantwise on it (a crate's braces): the triangles with two edges along the part's
         /// own axes stay, as every plank laid straight has them, and the vertices they use.
         static PropPart Straight(PropPart part)

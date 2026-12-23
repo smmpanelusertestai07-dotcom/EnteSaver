@@ -425,11 +425,57 @@ namespace WolfArena.Game.Tests.World
                     Check(mr.sharedMaterial.name == Str(m["material"]), what + ": the material " + mr.sharedMaterial.name);
                     Check(mr.shadowCastingMode == ShadowCastingMode.Off && (int)Num(m["cast_shadow"]) == 0, what + ": no shadow");
                     Check(made[0].layer == LayerOf(m["layers"]) && box.gameObject.layer == LayerOf(m["layers"]), what + ": the layer");
-                    // the box's placement: Godot's global transform (the look scaled along the WORLD's Z)
-                    NearM(box.localToWorldMatrix, Xform(m["xform"]), what + ": the placement");
+                    // the box's placement: Godot's place and Godot's look, but stretched along the shot (own_look.txt: Godot
+                    // stretches the look along the WORLD's Z: its matrix's third row is k times the look's, k its determinant)
+                    Matrix4x4 along = Xform(m["xform"]);
+                    float k = Mathf.Abs(along.determinant);
+                    for (int c = 0; c < 3; c++)
+                        along[2, c] /= k;
+                    for (int row = 0; row < 3; row++)
+                        along[row, 2] *= k;
+                    NearM(box.localToWorldMatrix, along, what + ": the placement");
                     double[] life = Lives(r, made);
                     Freed(life[0], Num(m["life_s"]), what);
                 }
+            });
+        }
+
+        /// A bullet's trail is one long thin streak along its shot, whichever way that goes, from a tenth of the way to the hit,
+        /// and it is gone within 60 ms.
+        [Test]
+        public void Tracer_LiesAlongTheShot([Values] bool kept)
+        {
+            EffectsRunner r = RunnerThat(kept);
+            All(() =>
+            {
+                var from = new Vector3(1f, 1.4f, -2f);
+                foreach (Vector3 way in new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back, Vector3.up, Vector3.down,
+                    new Vector3(3f, 0.4f, -2f), new Vector3(-1f, -0.2f, 1f) })
+                    foreach (float far in new[] { 2f, 24f })
+                    {
+                        Vector3 dir = way.normalized;
+                        string what = "a shot of " + S(far) + " m along " + S(dir);
+                        List<GameObject> before = Nodes(r);
+                        Effects.Tracer(ctx.transform, from, from + dir * far);
+                        List<GameObject> made = Added(r, before);
+                        Check(made.Count == 1, what + ": one node");
+                        if (made.Count != 1)
+                            continue;
+                        MeshFilter box = made[0].GetComponentInChildren<MeshFilter>();
+                        float near = float.MaxValue, end = float.MinValue, wide = 0f;
+                        foreach (Vector3 v in box.sharedMesh.vertices)
+                        {
+                            Vector3 at = box.transform.TransformPoint(v) - from;
+                            float along = Vector3.Dot(at, dir);
+                            near = Mathf.Min(near, along);
+                            end = Mathf.Max(end, along);
+                            wide = Mathf.Max(wide, (at - dir * along).magnitude);
+                        }
+                        Near(near / far, 0.125, what + ": where it begins", 1e-3);
+                        Near(end / far, 0.975, what + ": where it ends", 1e-3);
+                        Check(wide < 0.02f, what + ": " + S(wide) + " m from its line at most");
+                        Check(Lives(r, made)[0] <= 0.06, what + ": gone within 60 ms");
+                    }
             });
         }
 
@@ -495,9 +541,12 @@ namespace WolfArena.Game.Tests.World
         // ---------------------------------------------------------------- bursts
 
         /// The bursts whose colour is the game's own and not Godot's (Tools/ported_from/own_look.txt): what a shield wall of sand
-        /// bags throws about, drawn over what is behind it. Everything else of them is Godot's: how many, how fast, how long.
+        /// bags throws about and what a bullet throws up off concrete (nothing stands in the test's scene), drawn over what is
+        /// behind it. Everything else of them is Godot's: how many, how fast, how long.
         static readonly Dictionary<string, Color[]> OwnColours = new Dictionary<string, Color[]>(StringComparer.Ordinal)
         {
+            ["impact"] = new[] { Effects.CHIP, Effects.DUST },
+            ["impact_floor"] = new[] { Effects.CHIP, Effects.DUST },
             ["shield_hit"] = new[] { Effects.SAND },
             ["shield_break"] = new[] { Effects.JUTE, Effects.DUST },
             ["shield_form"] = new[] { Effects.WATER, Effects.WATER, Effects.WATER, Effects.DUST },
@@ -521,6 +570,52 @@ namespace WolfArena.Game.Tests.World
                     if (OwnColours.TryGetValue(Str(Obj(e)["call"]), out Color[] own))
                         Check(own.Length == Arr(Obj(e)["bursts"]).Count, Str(Obj(e)["call"]) + ": a colour for each burst");
             });
+        }
+
+        /// What a bullet throws up is what it hit: off steel Godot's sparks alone, off wood splinters and sawdust, off anything
+        /// else chips and dust; only the sparks are light.
+        [Test]
+        public void ABullet_ThrowsUpWhatItHits()
+        {
+            EffectsRunner r = Runner;
+            var props = new List<GameObject>();
+            try
+            {
+                foreach (string kind in new[] { "metal", "wood", "" })
+                {
+                    GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    props.Add(cube);
+                    cube.layer = Layers.World;
+                    cube.transform.position = new Vector3(4f * props.Count, 1f, 5f);
+                    if (kind != "")
+                        ImpactGroup.Add(cube, kind);
+                }
+                Physics.SyncTransforms();
+                All(() =>
+                {
+                    var want = new[]
+                    {
+                        new[] { (Effects.SPARK, true) },
+                        new[] { (Effects.SPLINTER, false), (Effects.SAWDUST, false) },
+                        new[] { (Effects.CHIP, false), (Effects.DUST, false) },
+                    };
+                    for (int i = 0; i < props.Count; i++)
+                    {
+                        int first = r.Bursts.Count;
+                        Effects.Impact(ctx.transform, props[i].transform.position + new Vector3(0f, 0.2f, -0.5f), Vector3.back);
+                        string[] got = r.Bursts.Skip(first).Select(b => b.Material.name).ToArray();
+                        string[] should = want[i].Select(w => Effects.MatKey(w.Item1, w.Item2, null, false)).ToArray();
+                        Check(got.SequenceEqual(should), "cube " + S(i) + ": " + string.Join(", ", got) + ", wanted " + string.Join(", ", should));
+                    }
+                    foreach (Color c in new[] { Effects.CHIP, Effects.SPLINTER, Effects.SAWDUST })
+                        Check(c.r >= c.g && c.g > c.b && c.r < 0.8f, Effects.ToHtml(c) + ": stone and wood are warm, and not white");
+                });
+            }
+            finally
+            {
+                foreach (GameObject p in props)
+                    UnityEngine.Object.DestroyImmediate(p);
+            }
         }
 
         /// make_fx_dump.gd _bursts()'s calls, made with the port (Unity space).
