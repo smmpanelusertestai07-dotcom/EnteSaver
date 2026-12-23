@@ -46,11 +46,13 @@
 //
 //   node LoneWolfArena/Unity/Goldens/Match/predict_vectors.mjs bodies > LoneWolfArena/Unity/Goldens/Match/predict_bodies.json
 //
-// Six more DUEL rooms, in each fight phone 0's fighter put at new spots of the map (found by the seeded generator) and
+// Eight more DUEL rooms, in each fight phone 0's fighter put at new spots of the map (found by the seeded generator) and
 // lying down, crawling, turning, crouching, standing up and jumping there: "wall", "corner", "gap" (two walls opposite each
-// other, a body's width and a little apart), "ramp", "shield" (its own quick walls before it) and "bodies" (the other fighter
-// doing the same half a metre to a metre and a half away). weapons[] as above; runs[]: {name, welcome, first_seq, ticks (as
-// above), walls, stretches}:
+// other, a body's width and a little apart), "ramp", "shield" (its own quick walls before it), "bodies" (the other fighter
+// doing the same half a metre to a metre and a half away), and "ledge" and "ledge2": ramps again, of two seeds where the lying
+// body slides over the ramp's edge: with its floor its lean goes, its legs lie in the ramp, and keepOut has it out of there 38
+// cm (by three contacts at once) and 26 cm (in two passes) further on in the same tick. weapons[] as above; runs[]: {name,
+// welcome, first_seq, ticks (as above), walls, stretches}:
 //   walls       what the snapshots told of shield walls: [tick, up 1 or gone 0, id, x, y, z, yaw] (wire)
 //   stretches   {at, guess, others, end, room}: from a snapshot (at: tick, phase, ack_seq, queue, YOUR STATE) through the
 //               phone's own inputs up to the ack_seq of the snapshot STRETCH later, 21 ticks (a round trip of a third of a
@@ -652,7 +654,8 @@ if (process.argv[2] === 'bodies') {
     wall_fields: ['tick', 'up', 'id', 'x', 'y', 'z', 'yaw'],
     weapons,
     runs: [bodyRun('wall', 31, 'wall', 10), bodyRun('corner', 32, 'corner', 10), bodyRun('gap', 33, 'gap', 8),
-      bodyRun('ramp', 34, 'ramp', 8), bodyRun('shield', 35, 'open', 6), bodyRun('bodies', 36, 'open', 12)],
+      bodyRun('ramp', 34, 'ramp', 8), bodyRun('shield', 35, 'open', 6), bodyRun('bodies', 36, 'open', 12),
+      bodyRun('ledge', 229, 'ramp', 8), bodyRun('ledge2', 252, 'ramp', 8)],
   }) + '\n');
   process.exit(0);
 }

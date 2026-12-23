@@ -10,8 +10,9 @@
 // their state neutral, a replay YOUR STATE's alone; against the loopback room the client keeps the prediction on its
 // newest tick, and after a lost line and the way back on the same client (RECONNECT) predicts again from the new
 // socket's own ticks; of the snapshots one frame reads (a line that stood still) only the last is replayed, but for a
-// round's place; a shield wall stops the fighter where the room's own stops it, from the room's WALL to its WALL_GONE;
-// another fighter stands in its way where the last snapshot saw him, and no longer than that; nothing allocated.
+// round's place; a shield wall stops the fighter where the room's own stops it, from the room's WALL to its WALL_GONE, and
+// a lying one's head too, also when it has the boxes' places of one that is gone; another fighter stands in its way where
+// the last snapshot saw him, and no longer than that; nothing allocated.
 // Where the prediction and the room's own code agree is MatchPredictionGoldenTests' and MatchPredictionBodiesGoldenTests'.
 using System;
 using System.Globalization;
@@ -294,6 +295,38 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Up();
             own.Reset();
             Assert.That(Stands(w, X, Z), Is.False, "a new match");
+        }
+
+        // A wall that is gone leaves its boxes' places in the world to the next one (MotionWorld.RemoveBox). The body rules keep the
+        // boxes in numbers of their own: they must see the new wall there, and the old one no longer.
+        [Test]
+        public void AWallPutUpAfterOneThatIsGoneHoldsALyingBodyAsTheFirstWould()
+        {
+            // what the room tells, a step after each, then a crawl toward -Z for as long as the phone steps ahead: where its feet are then
+            double Crawl(params Action<MatchPrediction>[] told)
+            {
+                MatchOwnFighter own = Predicting(Floor(), out MatchPrediction p);
+                uint seq = 10;
+                for (int i = 0; i < 3; i++)
+                {
+                    if (i < told.Length) told[i](p);
+                    own.Sent(seq++, Tick(0, 0, 0, MatchStance.Prone), 1);
+                }
+                while (seq < 90) own.Sent(seq++, Tick(0, Full, 0, MatchStance.Prone), 1);
+                Assert.That(p.State.Stance, Is.EqualTo(Stance.Prone));
+                return own.TruthZ;
+            }
+            const double Ahead = -1.1;
+            Action<MatchPrediction> ahead = p => p.WallUp(3, 0, 0, Ahead, 0), far = p => p.WallUp(3, 6, 0, 6, 0), gone = p => p.WallGone(3);
+            Action<MatchPrediction> nextAhead = p => p.WallUp(4, 0, 0, Ahead, 0), nextFar = p => p.WallUp(4, 6, 0, 6, 0);
+            double free = Crawl(), held = Crawl(ahead);
+            TestContext.WriteLine("feet at z " + F(free) + " with no wall, " + F(held) + " with one ahead");
+            // lying, the head is 0.65 m before the feet (the foremost pad: 0.37 and its radius 0.28), the capsule only its own radius
+            Assert.That(held, Is.GreaterThan(Ahead + 0.65), "its head stops at the wall, not its middle");
+            Assert.That(free, Is.LessThan(held - 0.2), "(it would have come farther)");
+            Assert.That(Crawl(far, gone, nextAhead), Is.EqualTo(held), "one ahead that has the boxes of one that is gone");
+            Assert.That(Crawl(ahead, gone), Is.EqualTo(free), "the one ahead gone");
+            Assert.That(Crawl(ahead, gone, nextFar), Is.EqualTo(free), "gone, and another far off");
         }
 
         [Test]

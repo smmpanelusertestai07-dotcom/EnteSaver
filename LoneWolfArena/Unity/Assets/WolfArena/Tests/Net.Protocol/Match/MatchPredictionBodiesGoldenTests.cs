@@ -1,10 +1,10 @@
 // sp-net lane, tests only: Assets/WolfArena/Tests/Net.Protocol/Match/MatchPredictionBodiesGoldenTests.cs. MatchPrediction's
 // BODY RULES (its head; design/MATCH_SERVER.txt BODIES, PREDICTION) against the room's own code: Goldens/Match/predict_bodies.json,
 // made by `predict_vectors.mjs bodies` from the match server's in-process room and its bodies.js (the script's head: THE SECOND
-// FILE). A fighter lies down, crawls, turns, crouches, stands up and jumps at a wall, in a corner, between two walls, on a ramp,
-// behind its own shield walls and beside another who does the same. From a snapshot through the 21 input ticks after it (a round
-// trip of a third of a second) the phone must have it where the prediction with the server's own bodies.js has it, and so, but
-// for what no snapshot could tell it, where the room had it.
+// FILE). A fighter lies down, crawls, turns, crouches, stands up and jumps at a wall, in a corner, between two walls, on a ramp
+// and over its edge, behind its own shield walls and beside another who does the same. From a snapshot through the 21 input
+// ticks after it (a round trip of a third of a second) the phone must have it where the prediction with the server's own
+// bodies.js has it, and so, but for what no snapshot could tell it, where the room had it.
 //   - "end" is the server's prediction, "room" the room itself. Within a centimetre: the two ports of the step part by
 //     millimetres at a wall (MatchPredictionGoldenTests), and one stretch of a run may be a tick apart where a body slides off
 //     an edge (which one is the runtime's single-precision arithmetic: Unity's Mono has another than .NET).
@@ -65,10 +65,12 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 100 * Most(OffRoom), Lying, OtherStance, OtherLying, Pushes, 30 * Most(TickMs, 0.1), Worst);
         }
 
-        /// The walls, a corner, a gap a lying body just fits, a ramp and the own shield walls: nothing the phone does not know, so
-        /// it stands where the room has it.
+        /// The walls, a corner, a gap a lying body just fits, ramps, the ramps' edges (over which a lying body loses its lean, and the
+        /// room has its legs out of the ramp 26 and 38 cm further on in one tick: keepOut) and the own shield walls: nothing the
+        /// phone does not know, so it stands where the room has it.
         [Test]
-        public void AtTheWallsThePhoneHasItsFighterWhereTheRoomHasIt([Values("wall", "corner", "gap", "ramp", "shield")] string name)
+        public void AtTheWallsThePhoneHasItsFighterWhereTheRoomHasIt(
+            [Values("wall", "corner", "gap", "ramp", "ledge", "ledge2", "shield")] string name)
         {
             Run with = Step(name, true), without = Step(name, false);
             TestContext.WriteLine("with the body rules " + with);
