@@ -79,12 +79,13 @@ export const hostFor = (hosts, mode, chosen) => (mode === MODE.BR || (chosen ===
 
 // The key wa-api and a host ('cf' or 'node') sign with (hostKey: the host's own, MATCH_SERVER_KEY_CF
 // or MATCH_SERVER_KEY_NODE, once it is set, else the one shared MATCH_SERVER_KEY; nothing for any
-// other name), and the pass of a room on the Cloudflare host, which that host asks for while the
-// runtime setting room_pass is on (roomPass: base64url of the first 16 bytes of HMAC-SHA256(the
-// host's key, "WAM1-ROOM\n" + room id), 22 characters; null without a usable key or for an id too
-// long to carry one in the url's 64 characters). Both are the hosts' own functions, so the two sides
-// cannot drift apart: a host keeps hearing wa-api when the keys are split, a key of one host never
-// speaks for the other, and every pass wa-api writes is one the host takes.
+// other name), and the pass of a room on the Cloudflare host, which that host always asks for (it
+// makes matches only while the runtime setting room_pass is on; roomPass: base64url of the first 16
+// bytes of HMAC-SHA256(the host's key, "WAM1-ROOM\n" + room id), 22 characters; null without a usable
+// key or for an id too long to carry one in the url's 64 characters). Both are the hosts' own
+// functions, so the two sides cannot drift apart: a host keeps hearing wa-api when the keys are
+// split, a key of one host never speaks for the other, and every pass wa-api writes is one the host
+// takes.
 export { hostKey, roomPass };
 
 // A room's address for the phone: with a pass, /v1/match/<room id>_<pass>.
