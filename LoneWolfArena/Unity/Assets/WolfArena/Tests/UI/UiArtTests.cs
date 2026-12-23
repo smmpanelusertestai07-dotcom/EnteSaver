@@ -56,6 +56,15 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/UI/banners/banner_3.png"] = "in our own teal, not yellow (Tools/look/make_look.py)",
             ["Resources/Art/UI/banners/banner_5.png"] = "the same",
             ["Resources/Art/Hud/v_fire.png"] = "FIRE's own sign, a flash of six points (Tools/look/make_look.py)",
+            ["Resources/Art/Textures/hazard_stripes.png"] = "river gauge boards for the stripes (Tools/art/make_pictures.py)",
+            ["Resources/Art/Textures/signs.png"] = "plain enamel plates (the same script)",
+            ["Resources/Art/Textures/floor_hatch.png"] = "the floor's worn frame and the hall's number (the same script)",
+        };
+
+        /// <summary>The pictures that only this game has, and what paints them.</summary>
+        static readonly Dictionary<string, string> Ours = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Resources/Art/Textures/sandbags.png"] = "the shield wall's sand bags (Tools/art/make_pictures.py)",
         };
 
         /// <summary>Where the game's pictures come from: a folder here -> Godot's.</summary>
@@ -199,11 +208,17 @@ namespace WolfArena.UI.Tests
             var parts = Obj(golden["binary_parts"]);
             var wrong = new List<string>();
             var differ = new HashSet<string>(StringComparer.Ordinal);
+            var ours = new HashSet<string>(StringComparer.Ordinal);
             int same = 0;
             foreach (string file in Directory.GetFiles(ROOT, "*", SearchOption.AllDirectories))
             {
                 string rel = file.Replace('\\', '/').Substring(ROOT.Length);
                 if (Array.IndexOf(Pictures, Path.GetExtension(rel).ToLowerInvariant()) < 0) continue;
+                if (Ours.ContainsKey(rel))
+                {
+                    ours.Add(rel);
+                    continue;
+                }
                 string his = null;
                 for (int i = 0; i < Folders.GetLength(0) && his == null; i++)
                     if (rel.StartsWith(Folders[i, 0], StringComparison.Ordinal))
@@ -219,6 +234,7 @@ namespace WolfArena.UI.Tests
             }
             Assert.That(wrong, Is.Empty, "pictures that are older than the game's, or its no more");
             Assert.That(differ, Is.EquivalentTo(Differ.Keys), "the ones that differ on purpose");
+            Assert.That(ours, Is.EquivalentTo(Ours.Keys), "the game's own pictures");
             // the four bodies: another line in the header, the meshes and the pictures are Godot's to the byte
             foreach (string rel in Differ.Keys)
             {
