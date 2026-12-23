@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game.World;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
@@ -1078,7 +1079,8 @@ namespace WolfArena.UI
         }
 
         /// <summary>"The graphics row as the settings are now: AUTO or the level selected, AUTO's pick marked (accent
-        /// caption and bar) and named in the note; the picture of the level in use framed."</summary>
+        /// caption and bar) and named in the note; the picture of the level in use framed." Unity's own: the note of a level
+        /// picked by hand says when it is more than this phone can hold, and when a match went down from it (AutoGraphics).</summary>
         void RefreshGraphics()
         {
             if (graphicsSeg == null) return;
@@ -1110,6 +1112,12 @@ namespace WolfArena.UI
                     graphicsNote.text = "AUTO: " + picked + " for now, checking this phone";
                 else if (auto)
                     graphicsNote.text = "AUTO picked " + picked + " for this phone";
+                else if (Game.GraphicsPick > level)
+                    graphicsNote.text = GameState.GRAPHICS_NAMES[(int)Game.GraphicsPick] + " WAS TOO SLOW ON THIS PHONE."
+                        + (Game.GraphicsPickFailed < SlowPictures.TRIES ? " TRIED AGAIN AT THE NEXT START." : "");
+                else if (level > ThisPhone.Most())
+                    graphicsNote.text = "TOO HEAVY FOR THIS PHONE. AUTO WOULD TAKE "
+                        + GameState.GRAPHICS_NAMES[PerfGovernor.ThisDeviceLevel()] + ".";
                 else
                     graphicsNote.text = GRAPHICS_NOTES[level];
             }

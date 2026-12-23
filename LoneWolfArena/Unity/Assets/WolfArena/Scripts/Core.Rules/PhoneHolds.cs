@@ -10,8 +10,26 @@ namespace WolfArena.Core.Rules
     /// </summary>
     public static class PhoneHolds
     {
+        /// <summary>3 GB: a phone that reports less was sold with 3 GB or less.</summary>
+        public const int SMALL_MB = 3072;
+
+        /// <summary>4.2 GB: a phone that reports no more was sold with 4 GB or less.</summary>
+        public const int MIDDLE_MB = 4300;
+
         /// <summary>5.5 GB: a phone with this much has memory to spare.</summary>
         public const int LARGE_MB = 5632;
+
+        /// <summary>The highest graphics level (0 LOW .. 3 EXTREME) the phone can hold: LOW with a weak chip or under 3 GB,
+        /// MEDIUM up to 4.2 GB, EXTREME only with memory to spare and a strong chip, else HIGH. AUTO picks none above it, and
+        /// the settings say so of one picked by hand. Memory that is not known (0) limits nothing but EXTREME.</summary>
+        public static int Most(int memoryMb, int chip)
+        {
+            if (chip < 0 || (memoryMb > 0 && memoryMb < SMALL_MB))
+                return 0;
+            if (memoryMb > 0 && memoryMb <= MIDDLE_MB)
+                return 1;
+            return BigShadow(memoryMb, chip) ? 3 : 2;
+        }
 
         /// <summary>EXTREME's big sun shadow (ArenaLookRules.SunShadowMap): four times the texels to fill and to keep. A phone
         /// that does not say how much memory it has does not get it.</summary>

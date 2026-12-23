@@ -73,6 +73,10 @@ namespace WolfArena.Core.Rules
         /// MSAA: [...] without it the hero's outline shows jagged steps on a phone"; EXTREME 4x).</summary>
         public static int Msaa(int g) => MSAA[Level(g)];
 
+        /// <summary>The lamps besides its sun that the stage's hero stands in, on every level: key, two rims, fill, face. (Unity's
+        /// URP takes an object's most lamps in one number, a match's levels have fewer: ArenaLookRules.Lamps.)</summary>
+        public const int LAMPS = 5;
+
         /// <summary>"LOW has no MSAA but gets FXAA" (screen_space_aa FXAA if g == 0).</summary>
         public static bool Fxaa(int g) => Level(g) == 0;
 

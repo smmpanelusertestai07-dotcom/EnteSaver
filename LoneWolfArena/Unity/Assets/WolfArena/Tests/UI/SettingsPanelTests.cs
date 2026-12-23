@@ -2517,6 +2517,48 @@ namespace WolfArena.UI.Tests
             Assert.That(p.SaveLeft, Is.EqualTo(SettingsPanel.SAVE_DELAY_S), "saved a moment later");
         }
 
+        /// <summary>Unity's own (Tools/ported_from/ui.txt): the note under the graphics levels says when the level picked by hand
+        /// is more than this phone can hold and what AUTO would take, and when a match went down from the player's pick.</summary>
+        [Test]
+        public void TheGraphicsNoteSaysWhenALevelIsTooMuchForThisPhone()
+        {
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => 3700;
+            ThisPhone.Gpu = () => "Mali-G57 MC2";
+            ThisPhone.Cores = () => 8;
+            try
+            {
+                var p = Open();
+                p.ShowTab(0);
+                foreach ((int choice, string note) in new[]
+                {
+                    (1, SettingsPanel.GRAPHICS_NOTES[0]), (2, SettingsPanel.GRAPHICS_NOTES[1]),
+                    (3, "TOO HEAVY FOR THIS PHONE. AUTO WOULD TAKE MEDIUM."),
+                })
+                {
+                    p.OnGraphics(choice);
+                    Assert.That(p.GraphicsNote.text, Is.EqualTo(note), "choice " + choice);
+                    Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(choice - 1), "and it is taken all the same");
+                }
+                ThisPhone.Gpu = () => "PowerVR Rogue GE8320";
+                p.OnGraphics(2);
+                Assert.That(p.GraphicsNote.text, Is.EqualTo("TOO HEAVY FOR THIS PHONE. AUTO WOULD TAKE LOW."), "a weak chip");
+                game.GraphicsPick = 3;
+                game.GraphicsPickFailed = 1;
+                game.EmitSettingsChanged();
+                Assert.That(p.GraphicsNote.text, Is.EqualTo("EXTREME WAS TOO SLOW ON THIS PHONE. TRIED AGAIN AT THE NEXT START."));
+                game.GraphicsPickFailed = 2;
+                game.EmitSettingsChanged();
+                Assert.That(p.GraphicsNote.text, Is.EqualTo("EXTREME WAS TOO SLOW ON THIS PHONE."));
+                p.OnGraphics(1);
+                Assert.That(p.GraphicsNote.text, Is.EqualTo(SettingsPanel.GRAPHICS_NOTES[0]), "a new pick");
+            }
+            finally
+            {
+                ThisPhone.AskTheDevice();
+            }
+        }
+
         [Test]
         public void TheFrameRateRowOffersThisScreensRates()
         {

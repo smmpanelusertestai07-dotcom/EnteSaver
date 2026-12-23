@@ -575,6 +575,37 @@ namespace WolfArena.Save.Tests
             Assert.That(calls, Is.EqualTo(new[] { "apply" }), "AUTO off: no guess");
         }
 
+        /// Unity's own: the level the player picked by hand that a match was too slow for, and in how many runs, lie beside the
+        /// settings in their file (no key of the pin's settings), come back with them and go with a reset.
+        [Test]
+        public void TheGraphicsPickThatWasTooSlowIsKeptBesideTheSettings()
+        {
+            var c = (GoldenObject)((GoldenObject)Expected["cases"])["default"];
+            MemoryFiles files = Phone(c);
+            GameState gs = Loaded(files, null);
+            Assert.That((gs.GraphicsPick, gs.GraphicsPickFailed), Is.EqualTo((-1L, 0L)), "none");
+            gs.PersistSettings();
+            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")), "nothing more in the file");
+            gs.GraphicsPick = 3;
+            gs.GraphicsPickFailed = 1;
+            gs.Settings["graphics"] = 2L;
+            gs.PersistSettings();
+            Assert.That(gs.Settings.Has("graphics_pick"), Is.False, "no setting");
+            gs = Loaded(files, null);
+            Assert.That((gs.GraphicsPick, gs.GraphicsPickFailed, gs.Settings["graphics"]), Is.EqualTo((3L, 1L, (object)2L)), "the next start");
+            gs.GraphicsPick = 77;
+            gs.GraphicsPickFailed = 9;
+            Assert.That((gs.GraphicsPick, gs.GraphicsPickFailed), Is.EqualTo((3L, 2L)), "an edited file");
+            gs.GraphicsPick = -1;
+            gs.GraphicsPickFailed = 0;
+            gs.Settings["graphics"] = 1L;
+            gs.PersistSettings();
+            Assert.That(files.Files[Path0], Is.EqualTo(GoldenBytes("settings_v12/default.saved.json")), "gone again");
+            gs.GraphicsPick = 3;
+            gs.ResetSettings();
+            Assert.That(gs.GraphicsPick, Is.EqualTo(-1), "a new install");
+        }
+
         [Test]
         public void ResetIsANewInstallsSettingsWritesNothingAndDropsTheUnknownKeys()
         {

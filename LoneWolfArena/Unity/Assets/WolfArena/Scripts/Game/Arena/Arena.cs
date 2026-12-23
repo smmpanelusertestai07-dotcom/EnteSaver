@@ -329,7 +329,7 @@ namespace WolfArena.Game
             arena.BakeNavigation();
             // apply_graphics(), now and on Game.settings_changed; Audio.stop_music(), Audio.play_ambience(...);
             // _render_minimap.call_deferred()
-            arena.setup = new ArenaSetup(arena, map, arena.OnApplyGraphics, arena.OnGraphicsLevel);
+            arena.setup = new ArenaSetup(arena, map, arena.OnApplyGraphics, arena.OnGraphicsLevel, () => arena.Hud);
             arena.setup.Begin();
             WarmUpEffects?.Invoke(arena);                           // Effects.warm_up(self)
             if (arena.NetReady())

@@ -95,7 +95,10 @@ namespace WolfArena.App
                 watched.SettingsChanged -= ApplyQuality;
             watched = null;
             if (qualityOn.HasValue)
+            {
                 GraphicsLevels.Msaa = 0;        // lobby.gd _exit_tree: a match draws with the levels' own
+                GraphicsLevels.Lamps = 0;
+            }
             Stage?.Dispose();
         }
 
@@ -125,6 +128,7 @@ namespace WolfArena.App
             qualityOn = (g, effects);
             QualitySettings.SetQualityLevel(g, true);
             GraphicsLevels.Msaa = LobbyLookRules.Msaa(g);
+            GraphicsLevels.Lamps = LobbyLookRules.LAMPS;
             GraphicsLevels.Scale3D = LobbyLookRules.Scale3D(g, GraphicsLevels.ShortSide());
             Stage?.SetQuality(g, effects);
             PerfGovernor.Attach(gameObject, side => LobbyLookRules.Scale3D(g, side), false);

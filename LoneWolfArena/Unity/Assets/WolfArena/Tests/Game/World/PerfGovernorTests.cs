@@ -166,6 +166,76 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// A match too slow for its level however small its 3D picture: it says so in the break and goes one level down there, never
+        /// in the fight, once a match. A phone whose frames a smaller picture does not shorten (its processor is the slow part)
+        /// too. One that runs as well as its level is worth keeps it, below the frame rate asked for as well.
+        [TestCase(2, 0.05, true, 1)]
+        [TestCase(2, 0.05, false, 1)]
+        [TestCase(1, 1.0 / 30.0, false, 0)]
+        [TestCase(3, 1.0 / 30.0, false, 2)]
+        [TestCase(2, 1.0 / 40.0, false, 2)]
+        [TestCase(0, 0.05, true, 0)]
+        public void AMatchTooSlowForItsLevelGoesOneDownInTheBreak(int level, double frame, bool smallerHelps, int then)
+        {
+            GameState game = AutoGraphicsTests.NewGame();
+            game.Settings["graphics_auto"] = false;
+            game.Settings["graphics"] = (long)level;
+            int saves = 0;
+            PerfGovernor g = NewGovernor();
+            g.Auto = new AutoGraphics(game, () => { saves++; g.ResetLevel(1.0); });
+            var said = new List<string>();
+            g.Say = (line, why) => said.Add(line + "|" + why);
+            g.ResetLevel(1.0);
+            void Play(int phase, double seconds)
+            {
+                for (double t = 0.0; t < seconds; t += frame)
+                    g.Process(smallerHelps ? frame * (0.7 + 0.3 * g.Scale * g.Scale) : frame, phase, 60, 60.0);
+            }
+            for (int round = 0; round < 3; round++)
+            {
+                Play(0, 3.0);
+                int before = (int)GV.Int(game.Settings["graphics"]);
+                Play(1, 90.0);
+                Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(before), "never in a fight, round " + round);
+                Play(3, RoundRules.BREAK_S);
+                Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(then), "after round " + round);
+            }
+            Assert.That(saves, Is.EqualTo(then == level ? 0 : 1), "one step a match");
+            Assert.That(said, Is.EqualTo(then == level ? new string[0] : new[]
+            {
+                "GRAPHICS GO DOWN TO " + GameState.GRAPHICS_NAMES[then] + "|" + GameState.GRAPHICS_NAMES[level] + " IS TOO SLOW ON THIS PHONE",
+            }));
+        }
+
+        /// The slow seconds of the pick before the first round, of the break itself and of the lobby (no dynamic resolution there)
+        /// are no fight's, and counting them leaves no garbage.
+        [Test]
+        public void OnlyAFightsSlowPicturesCount()
+        {
+            GameState game = AutoGraphicsTests.NewGame();
+            game.Settings["graphics_auto"] = false;
+            game.Settings["graphics"] = 2L;
+            PerfGovernor g = NewGovernor();
+            g.Auto = new AutoGraphics(game, () => { });
+            g.ResetLevel(1.0);
+            void Play(int phase, double seconds)
+            {
+                for (double t = 0.0; t < seconds; t += 0.05)
+                    g.Process(0.05, phase, 60, 60.0);
+            }
+            Play(0, 60.0);
+            Play(3, RoundRules.BREAK_S);
+            Play(2, 60.0);
+            Play(3, RoundRules.BREAK_S);
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2));
+            g.Dynamic = false;
+            Play(1, 60.0);
+            g.Dynamic = true;
+            Play(3, RoundRules.BREAK_S);
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2));
+            QuietFrame.AllocatesNothing(() => Play(1, 60.0), "a slow minute of a fight");
+        }
+
         /// A phone that unfolds, or an app beside this one: the level's own scale is set again for the screen as it is now, and
         /// the 3D view follows at once; a screen that stays as it is changes nothing and allocates nothing.
         [Test]
@@ -755,6 +825,45 @@ namespace WolfArena.Game.Tests.World
             Assert.That(high.mainLightShadowmapResolution, Is.EqualTo(2048), "and nothing is written after the end");
             GraphicsLevels.Begin();
             GraphicsLevels.SunShadowMap = 0;
+        }
+
+        /// Unity's own: the assets hold the lamps of a match's objects; the lobby sets its stage's five while it is open, and the
+        /// results' hero, whose picture is drawn in a match, has all his while his camera draws. Each asset's own again after it.
+        [Test]
+        public void TheLobbysAndTheResultsHeroHaveAllTheirLamps()
+        {
+            low.maxAdditionalLightsCount = 1;
+            high.maxAdditionalLightsCount = 3;
+            Assert.That(GraphicsLevels.Lamps, Is.EqualTo(0), "each asset's own, as the game starts");
+            GraphicsLevels.Lamps = LobbyLookRules.LAMPS;
+            Assert.That((low.maxAdditionalLightsCount, high.maxAdditionalLightsCount), Is.EqualTo((5, 3)), "the asset that draws");
+            GraphicsLevels.Pipeline = () => high;                  // another level picked in the lobby
+            GraphicsLevels.Lamps = LobbyLookRules.LAMPS;
+            Assert.That(high.maxAdditionalLightsCount, Is.EqualTo(5));
+            GraphicsLevels.Lamps = 0;                              // the lobby goes
+            Assert.That((low.maxAdditionalLightsCount, high.maxAdditionalLightsCount), Is.EqualTo((1, 3)));
+
+            GraphicsLevels.Pipeline = () => low;
+            GraphicsLevels.Scale3D = 0.5f;                         // a match on LOW
+            var picture = new GameObject("GraphicsLevelsTests picture").AddComponent<Camera>();
+            try
+            {
+                GraphicsLevels.DrawsAtItsOwnSize(picture);
+                ACameraDraws.Say(camera, () => Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(1), "the match's own camera"));
+                ACameraDraws.Say(picture, () => Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(5), "the hero's"));
+                Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(1), "the match after it");
+                GraphicsLevels.Lamps = 4;
+                ACameraDraws.Say(picture, () => { });
+                Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(4), "and the scene's, where it has set one");
+                GraphicsLevels.End();                              // the Editor's play mode ends in the lobby
+                Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(1), "the project's file is as it was");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(picture.gameObject);
+                GraphicsLevels.Begin();
+                GraphicsLevels.Lamps = 0;
+            }
         }
 
         // ---------------------------------------------------------------- the screen's own buffer

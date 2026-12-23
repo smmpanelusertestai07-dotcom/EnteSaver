@@ -215,11 +215,41 @@ namespace WolfArena.EditorTools.Tests
         }
 
         // A field of a graphics level's URP asset, as the asset holds it (this assembly does not know URP).
-        static SerializedProperty Field(int level, string name)
+        static SerializedProperty Field(int level, string name) => Field(QualitySettings.GetRenderPipelineAssetAt(level), name);
+
+        static SerializedProperty Field(UnityEngine.Object asset, string name)
         {
-            var property = new SerializedObject(QualitySettings.GetRenderPipelineAssetAt(level)).FindProperty(name);
+            var property = new SerializedObject(asset).FindProperty(name);
             Assert.That(property, Is.Not.Null, name);
             return property;
+        }
+
+        /// <summary>The levels' one renderer copies the whole picture only where something needs it in a texture (the glow, a 3D
+        /// picture smaller than the screen: both ask for it themselves), and stretches a smaller one smoothly at every size.</summary>
+        [Test]
+        public void TheRendererMakesNoCopyThatNothingNeeds()
+        {
+            var renderer = AssetDatabase.LoadMainAssetAtPath(ProjectSetup.RendererPath);
+            Assert.That(renderer, Is.Not.Null);
+            for (int g = 0; g < 4; g++)
+            {
+                Assert.That(Field(g, "m_RendererDataList").arraySize, Is.EqualTo(1), QualitySettings.names[g]);
+                Assert.That(Field(g, "m_RendererDataList").GetArrayElementAtIndex(0).objectReferenceValue, Is.SameAs(renderer), QualitySettings.names[g]);
+                Assert.That(Field(g, "m_UpscalingFilter").intValue, Is.EqualTo(1), QualitySettings.names[g] + ": bilinear");
+            }
+            Assert.That(Field(renderer, "m_IntermediateTextureMode").intValue, Is.EqualTo(0), "Auto");
+            var mode = Field(renderer, "m_IntermediateTextureMode");
+            try
+            {
+                mode.intValue = 1;
+                mode.serializedObject.ApplyModifiedPropertiesWithoutUndo();
+                Assert.That(ProjectSetup.Check().Single(), Does.StartWith("the renderer").And.Contain("m_IntermediateTextureMode must be 0"));
+            }
+            finally
+            {
+                mode.intValue = 0;
+                mode.serializedObject.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         [Test]
@@ -248,8 +278,10 @@ namespace WolfArena.EditorTools.Tests
                 Assert.That(Field(g, "m_AdditionalLightShadowsSupported").boolValue, Is.EqualTo(shadows), what + "the lobby's key light");
                 Assert.That(Field(g, "m_AdditionalLightsShadowmapResolution").intValue,
                     Is.EqualTo(Field(g, "m_AdditionalLightsShadowResolutionTierHigh").intValue), what + "its one shadow fits its map");
-                // the lobby's hero stands in five lights besides the sun (key, two rims, fill, face), on LOW too
-                Assert.That(Field(g, "m_AdditionalLightsPerObjectLimit").intValue, Is.GreaterThanOrEqualTo(5), what + "lights an object takes");
+                // a match's lamps (Unity's own; the lobby's hero stands in five besides the sun, on LOW too, and the lobby asks for
+                // them while it is open: LobbySceneTests); each worked out for every pixel, a cheaper kind is not built
+                Assert.That(Field(g, "m_AdditionalLightsPerObjectLimit").intValue, Is.EqualTo(ArenaLookRules.Lamps(g)), what + "lights an object takes");
+                Assert.That(Field(g, "m_AdditionalLightsRenderingMode").intValue, Is.EqualTo(1), what + "a light for each pixel");
             }
         }
 

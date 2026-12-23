@@ -16,5 +16,22 @@ namespace WolfArena.Core.Rules.Tests
         [TestCase(0, 1, false)]                        // the phone does not say how much it has
         public void TheBigShadowNeedsBothMemoryAndAStrongChip(int memoryMb, int chip, bool holds) =>
             Assert.That(PhoneHolds.BigShadow(memoryMb, chip), Is.EqualTo(holds));
+
+        [TestCase(2800, 1, 0)]                         // sold with 3 GB: LOW, whatever the chip
+        [TestCase(3071, 0, 0)]
+        [TestCase(3500, 0, 1)]                         // sold with 4 GB: MEDIUM at most
+        [TestCase(3900, 1, 1)]
+        [TestCase(4300, 1, 1)]
+        [TestCase(3900, -1, 0)]                        // a weak chip: LOW, whatever the memory
+        [TestCase(7400, -1, 0)]
+        [TestCase(5600, 0, 2)]                         // sold with 6 GB: HIGH
+        [TestCase(11500, 0, 2)]
+        [TestCase(5600, 1, 2)]
+        [TestCase(5632, 1, 3)]                         // memory to spare and a strong chip: EXTREME
+        [TestCase(0, 0, 2)]                            // not known: no limit but EXTREME's
+        [TestCase(0, 1, 2)]
+        [TestCase(0, -1, 0)]
+        public void TheHighestLevelAPhoneHolds(int memoryMb, int chip, int level) =>
+            Assert.That(PhoneHolds.Most(memoryMb, chip), Is.EqualTo(level));
     }
 }
