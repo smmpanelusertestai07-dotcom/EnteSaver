@@ -330,7 +330,10 @@ namespace WolfArena.Game.Online
             StepTeam(delta);
             MatchView v = View;
             if (v != null)
+            {
                 fragSounds.Step(v.Others);
+                fragSounds.Turn(v.Others, Session, delta);
+            }
             if (v != null && v.HasRound)
             {
                 double tick = RoomTick();

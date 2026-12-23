@@ -472,7 +472,7 @@ scripts/fighter.gd	start_heal	PORTED	Game/Fighters/FighterBase.cs:609; Game/Onli
 scripts/fighter.gd	start_reload	PORTED	Game/Fighters/FighterBase.cs:438; Game/Online/OnlineOwnSounds.cs:52
 scripts/fighter.gd	take_damage	PORTED	Game/Fighters/FighterBase.cs:483; Game/Online/OnlineArenaView.cs:1270
 scripts/fighter.gd	whiz_point	PORTED	Core.Rules/Combat/FighterRules.cs:171
-scripts/grenade.gd	_ready	PART	Game/Fighters/Grenade.cs:85; Game/Online/MatchSession.cs:310; Game/Online/OnlineFragSounds.cs:96; Game/Online/OnlineArenaView.cs:304
+scripts/grenade.gd	_ready	PORTED	Game/Fighters/Grenade.cs:85; Game/Online/MatchSession.cs:310; Game/Online/OnlineFragSounds.cs:96
 scripts/gun_hold_ik.gd	_process_modification_with_delta	PORTED	Game/Fighters/CharacterModel.Hands.cs:345
 scripts/gun_hold_ik.gd	_reach	PORTED	Game/Fighters/CharacterModel.Hands.cs:406
 scripts/gun_hold_ik.gd	_turn	PORTED	Game/Fighters/CharacterModel.Hands.cs:435

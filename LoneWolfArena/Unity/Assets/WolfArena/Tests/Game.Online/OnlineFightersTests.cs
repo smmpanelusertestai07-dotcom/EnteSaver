@@ -2168,6 +2168,20 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(Heard("land").Count, Is.EqualTo(2), "no second first bounce");
         }
 
+        /// grenade.gd's first spin: in the match as it runs a frag turns as it flies and rolls (how: OnlineFragTurnTests).
+        [Test]
+        public void AFragTurnsAsItFlies()
+        {
+            DuoFighting();
+            Frame();
+            Fly(7, 1.5, 4, -12, 12);
+            Transform frag = session.FragOf(7);
+            Quaternion flying = frag.rotation;
+            Assert.That(Quaternion.Angle(flying, Quaternion.identity), Is.GreaterThan(1f), "in the air");
+            Fly(7, 0.07, 0, -6, 12);
+            Assert.That(Quaternion.Angle(frag.rotation, flying), Is.GreaterThan(1f), "and on the floor");
+        }
+
         [Test]
         public void ALateLineIsNoBounce()
         {
