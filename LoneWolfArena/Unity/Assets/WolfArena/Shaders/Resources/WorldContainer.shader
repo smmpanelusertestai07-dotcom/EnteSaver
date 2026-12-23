@@ -115,7 +115,7 @@ Shader "WolfArena/World Container"
             // _container_material's fragment(), in sRGB values: the paint and its shade
             half3 PaintSrgb(Varyings input)
             {
-                float3 base = LinearToSRGB(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb) * _Tint.rgb;
+                float3 base = WorldTexelSrgb(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb) * _Tint.rgb;
                 if (_InstanceColors > 0.5h)
                     base *= input.color.rgb;
                 float3 n = normalize(input.propNormal);
