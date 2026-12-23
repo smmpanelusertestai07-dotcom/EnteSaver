@@ -268,6 +268,18 @@ class HowItIsWritten(unittest.TestCase):
             t.becomes(GAME + path, text % before, text % after)
             self.assertIn("CHANGE: 0 places", t.run("--check", code=0))
 
+    def test_the_phone_tool_still_knows_the_old_apps(self):
+        """The old game and the old test apps are on our test phones: the tool may start, stop and remove them as before."""
+        t = Tree(self, "our test phones: the old apps", "package")
+        path, old = GAME + "tools/qa/cloudphone/tool.py", '"com.lonewolf.arena", "com.lonewolf.arena.unity", "com.lonewolf.arena.unity.goldens", "com.lonewolf.arena.world"'
+        t.put(path, 'PACKAGE = "com.lonewolf.arena"\nOURS = {PACKAGE, %s}\n' % old)
+        for _ in range(2):
+            t.run("--write", code=0)
+            got = {}
+            exec(t.text(path), got)
+            self.assertEqual(got["PACKAGE"], "com.sample.named")
+            self.assertEqual(got["OURS"], {a + b for a in ("com.lonewolf.arena", "com.sample.named") for b in ("", ".unity", ".unity.goldens", ".world")})
+
     def test_a_text_that_a_golden_holds_in_hex(self):
         """What the old game said stands in some goldens as the bytes of its text: they are read, and written again as they were."""
         t = Tree(self, "name", "word: the mode")

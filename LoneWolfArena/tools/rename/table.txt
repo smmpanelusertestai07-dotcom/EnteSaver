@@ -572,6 +572,14 @@ what = (?P<h>Fatal signal \.\*)lonewolf\\\.arena
 becomes = \g<h>@package_end@
 why = the phone writes the last 15 letters of the app's name into a crash's line: with the old ones there the test would see no crash
 
+[our test phones: the old apps]
+do = CHANGE
+files = tools/qa/cloudphone/*.py
+what = (?P<h>^OURS = \{PACKAGE, )(?P<old>"com\.lonewolf\.arena"(?:, "com\.lonewolf\.arena(?:\.[a-z]+)+")*\})$
+becomes = \g<h>"@package@", "@package@.unity", "@package@.unity.goldens", "@package@.world",  # (then the old names')\n        \g<old>
+done = ^OURS = \{PACKAGE, "@package@", .*\n +"com\.lonewolf\.arena"(?:, "com\.lonewolf\.arena(?:\.[a-z]+)+")*\}$
+why = the old game and the old test apps are on those phones too: the tool that works there may start, stop and remove them as before
+
 [package]
 do = CHANGE
 files = Unity/** server/** design/** tools/qa/** tools/release_identity.txt export_presets.cfg tools/ci/emulator_test.sh
