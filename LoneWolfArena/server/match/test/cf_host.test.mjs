@@ -333,9 +333,11 @@ test('the object: a fault in the room is logged and ends the match VOID; the tim
   assert.equal(late.last(S.KICK).reason, KICK.ROOM_CLOSED);
 });
 
-/** Lets the runtime's own work finish (WebCrypto, the fetches) until cond holds. */
+/** Lets the runtime's own work finish (WebCrypto, the fetches) until cond holds: ten seconds at most, by a clock that no
+ * test sets. (A count of turns was over in a moment while a busy computer had not begun the work.) */
 async function until(cond, what) {
-  for (let i = 0; i < 20000 && !cond(); i++) await new Promise((r) => setImmediate(r));
+  const end = performance.now() + 10_000;
+  while (!cond() && performance.now() < end) await new Promise((r) => setImmediate(r));
   assert.ok(cond(), what);
 }
 

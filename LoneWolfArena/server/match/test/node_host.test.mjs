@@ -427,8 +427,9 @@ test('the outbox: a report wa-api did not take waits in the file and goes on its
     return new Response('{}', { status: answer });
   };
   // (the clock and the timers are the test's: the waits below are setImmediate's)
-  const settle = async (cond, what, n = 10000) => {
-    for (let i = 0; i < n && !cond(); i++) await new Promise((r) => setImmediate(r));
+  const settle = async (cond, what) => {
+    const end = performance.now() + 10_000;               // (by a clock that this test does not set)
+    while (!cond() && performance.now() < end) await new Promise((r) => setImmediate(r));
     assert.ok(cond(), what);
   };
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });

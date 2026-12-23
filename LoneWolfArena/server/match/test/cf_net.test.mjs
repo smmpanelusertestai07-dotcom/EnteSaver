@@ -45,9 +45,11 @@ async function made(env, id = PAID) {
   return obj;
 }
 
-/** Lets the runtime's own work finish (the D1 stand-in's turns) until cond holds. */
+/** Lets the runtime's own work finish (the D1 stand-in's turns) until cond holds: ten seconds at most, by a clock that no
+ * test sets. */
 async function until(cond, what) {
-  for (let i = 0; i < 20000 && !cond(); i++) await new Promise((r) => setImmediate(r));
+  const end = performance.now() + 10_000;
+  while (!cond() && performance.now() < end) await new Promise((r) => setImmediate(r));
   assert.ok(cond(), what);
 }
 

@@ -1292,7 +1292,8 @@ test('end to end: a ticket lets a phone into the real room; its kick bans, its r
   const env = makeEnv({ MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY: SERVER_KEY, MATCH_CF_URL: 'https://wa-match.test', MATCH: { fetch: (req) => handle(req, host) } });
   host.API = { fetch: (req) => worker.fetch(req, env) };
   const until = async (cond, what) => {
-    for (let i = 0; i < 20000 && !cond(); i++) await new Promise((r) => setImmediate(r));
+    const end = performance.now() + 10_000;                 // (by a clock that no test sets)
+    while (!cond() && performance.now() < end) await new Promise((r) => setImmediate(r));
     assert.ok(cond(), what);
   };
   const [a, b] = await players(env, 2);
