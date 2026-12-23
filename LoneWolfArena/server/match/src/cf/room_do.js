@@ -359,7 +359,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
         },
         result: (row) => {
           try {
-            this.ctx.storage.transactionSync(() => {    // both land, or neither
+            this.shelf.together(() => {
               this.outbox.add(resultReport('cf', row));
               this.shelf.unsave();
             });
