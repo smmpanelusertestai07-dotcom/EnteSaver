@@ -73,6 +73,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
             }
 
             public string[] SupportedProtocols { get => end.SupportedProtocols; set => end.SupportedProtocols = value; }
+            // (these two are in the interface from the next batch on, for the relay's sign-in: a match's line has none)
+            public string[] HandshakeHeaders { get; set; }
+            public int GetHandshakeStatus() => 0;
             public double HeartbeatInterval { get => end.HeartbeatInterval; set => end.HeartbeatInterval = value; }
             public int InboundBufferSize { get => end.InboundBufferSize; set => end.InboundBufferSize = value; }
             public int OutboundBufferSize { get => end.OutboundBufferSize; set => end.OutboundBufferSize = value; }
