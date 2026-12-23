@@ -672,6 +672,7 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
     out.tick = spread(all('ticks'));
     out.missed = missed;
     out.snaps = snaps;
+    out.sent = inputs;
     step('one leaves, the other wins', played.every((p) => p.result?.reason === 1 && p.result.winner === p.team), played.map((p) => (p.result ? `winner ${p.result.winner}, reason ${p.result.reason}` : 'no result'))[0]);
     if (out.trip.n > 0) say(`      round trip of the match socket: median ${out.trip.p50.toFixed(1)} ms, 95 in 100 within ${out.trip.p95.toFixed(1)} ms (${out.trip.n} measured)`);
     if (out.tick.n > 0) say(`      the server's tick as the phones see it: median ${out.tick.p50.toFixed(1)} ms, 95 in 100 within ${out.tick.p95.toFixed(1)} ms (60 a second is 16.7)`);
