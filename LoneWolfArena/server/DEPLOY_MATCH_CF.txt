@@ -12,8 +12,8 @@ WHAT IT IS
   is for that machine only. The rules: design/MATCH_SERVER.txt. The keys: README.txt MATCH SERVER.
 
 THE ORDER
-  1 before, 2 the plan and its limits, 3 the database, 4 one setting, 5 two keys, 6 wa-match, 7 wa-api, 8 the
-  first match. Until 7 no player notices anything. Each step has its CHECK, which only reads. One that does not
+  1 before, 2 the plan and its limits, 3 the database, 4 two settings, 5 two keys, 6 wa-match, 7 wa-api, 8 the
+  first match. Until 8 no player notices anything. Each step has its CHECK, which only reads. One that does not
   come out as it stands here: stop there. Commands are for LoneWolfArena/server unless it says otherwise.
 
 1. BEFORE (a clean checkout of the pushed commit; a Cloudflare login)
@@ -43,11 +43,12 @@ THE ORDER
   CHECK  npx wrangler d1 migrations list wolf-arena --remote           nothing is left to apply
   Is one left, DEPLOY_MONEY_V3.txt comes first. wa-match has no migration of its own.
 
-4. ONE SETTING
+4. TWO SETTINGS
   The panel, SETTINGS > ROOM PASS: on. This host plays only while it is on; until step 7 it changes nothing.
-  MATCH SERVER stays as it is (CLOUDFLARE).
-  CHECK  npx wrangler d1 execute wolf-arena --remote --command "SELECT k, v FROM config WHERE k IN ('room_pass', 'match_host', 'match_cf_rooms', 'match_cf_day', 'net_stats')"
-         room_pass true; match_host is not there, or cf
+  NEW ONLINE MATCHES stays off until step 8, as DEPLOY_MONEY_V3.txt has left it: while it is off no new match
+  begins, free or paid, on whichever match server. MATCH SERVER stays as it is (CLOUDFLARE).
+  CHECK  npx wrangler d1 execute wolf-arena --remote --command "SELECT k, v FROM config WHERE k IN ('room_pass', 'match_open', 'match_host', 'match_cf_rooms', 'match_cf_day', 'net_stats')"
+         room_pass true, match_open false; match_host is not there, or cf
 
 5. TWO KEYS
   MATCH_TICKET_KEY       signs the players' tickets: the same on wa-api and wa-match (a machine makes its own)
@@ -73,7 +74,7 @@ THE ORDER
          no line says BAD; 0 rooms; the matchmaker stands in SIN. (Another city is no fault, only a longer way
          for everybody. The look changes nothing and can be run at any time.)
 
-7. WA-API: FROM HERE ON PLAYERS GET THERE
+7. WA-API: FROM HERE ON IT KNOWS THIS HOST
   In wrangler.toml, committed and pushed (these are no secrets):
     under [vars]    MATCH_CF_URL = "https://wa-match.<the account's name>.workers.dev"
     at its end      [[services]]
@@ -83,9 +84,10 @@ THE ORDER
   CHECK  the look again; GET /v1/status of wa-api answers 200
 
 8. THE FIRST MATCH (two phones with the app that the players get; one on Wi-Fi, one on mobile data)
+  The panel, SETTINGS > NEW ONLINE MATCHES: on. FROM HERE ON PLAYERS GET THERE, within a minute; so at once:
   A quick 1 v 1 to its end, PLAY AGAIN, leave. A room with a code. In the middle of a match one app is closed
   and opened again: he is back in it. Then one paid room of two accounts of the owner's own: fee, prize,
-  balance.
+  balance. One of them is not as it should be: NEW ONLINE MATCHES off again (10), then look for the cause.
   CHECK  the look: the rooms of today are counted
          npx wrangler d1 execute wolf-arena --remote --command "SELECT datetime(at / 1000, 'unixepoch', '+330 minutes') AS india, host, mode, players, reason, winner FROM match_results ORDER BY at DESC LIMIT 10"
          host cf; reason 0 played to its end, 1 one side left, 2 no result (nobody came, or a fault)
@@ -97,6 +99,8 @@ THE ORDER
     nothing of a player. After some days, as the rooms measured it, in per cent:
          npx wrangler d1 execute wolf-arena --remote --command "SELECT day, SUM(n) AS lines, SUM(n * (le_ms <= 100)) * 100 / SUM(n) AS to_100_ms, SUM(n * (le_ms <= 150)) * 100 / SUM(n) AS to_150_ms FROM net_stats WHERE kind = 1 GROUP BY day ORDER BY day DESC LIMIT 14"
   - Each day: the look (rooms a day, any BAD), Billable Usage (dollars), and the log of wa-match (15).
+  - The watch, once it is online, asks this host every five minutes too: the # away from its binding MATCH in
+    watch/wrangler.toml, and wa-watch deployed again (watch/README.txt PUTTING IT ONLINE).
   - Do the rooms keep time? The matches in which the room stood still for more than a second in all:
          npx wrangler d1 execute wolf-arena --remote --command "SELECT date(at / 1000, 'unixepoch', '+330 minutes') AS day, host, COUNT(*) AS matches, SUM(json_extract(row, '$.lateTicks') > 60) AS stood_still FROM match_results GROUP BY day, host ORDER BY day DESC LIMIT 14"
     More than 5 of 100: fewer rooms at once (many of them may share one thread: 16), or the machine (13).
@@ -109,8 +113,10 @@ THE ORDER
 10. THE WAY BACK
   - No new match here, within a minute, without a deploy; those that go on are played to their end:
       there is a machine       SETTINGS > MATCH SERVER > OWN MACHINE
-      there is none            SETTINGS > ROOM PASS: off. Who searches reads NOT AVAILABLE RIGHT NOW; the rest
-                               of the game goes on. On again, and all is as before.
+      there is none            SETTINGS > NEW ONLINE MATCHES: off. Who searches reads NOT AVAILABLE RIGHT NOW,
+                               and no paid room takes a fee; the rest of the game goes on. On again, and all is
+                               as before. (ROOM PASS stays on: with it off this host gives nobody his seat in a
+                               running match again.)
   - A new version of wa-match is bad: cd match && npx wrangler rollback, to the version before. Matches that go
     on keep the version they began with, as at a deploy (11).
   - All of it away from wa-api: npx wrangler rollback, to the version noted in step 1.
@@ -136,8 +142,10 @@ THE ORDER
   https://developers.cloudflare.com/workers/platform/pricing/
   A room pays for the time it is awake: 400,000 GB-seconds a month are in the plan, then 12.50 dollars a
   million; a room counts as 128 MB. And for requests: 1,000,000 a month are in the plan, then 0.15 dollars a
-  million; 20 messages of a phone are one. What the room sends is free. Its storage (50,000,000 written rows a
-  month) is never used up: a room writes one row every 5 seconds. A phone sends about 32 messages a second.
+  million; 20 messages of a phone are one. What is used beyond the plan is rounded up to the next full
+  million, each of the two by itself: 12.50 dollars as soon as the plan's time is over, 25 once a million more
+  is. What the room sends is free. Its storage (50,000,000 written rows a month) is never used up: a room
+  writes one row every 5 seconds. A phone sends about 32 messages a second.
 
                              requests    GB-seconds    dollars for 1,000 matches
     1 v 1, 8 minutes            1,536            61    1.00
@@ -145,20 +153,21 @@ THE ORDER
     4 v 4, 14 minutes          10,752           108    2.96
 
   In the plan, each day: the requests of 21 matches of 1 v 1, or 8 of 2 v 2, or 3 of 4 v 4; the time of 214,
-  171 or 122. The matchmaker is awake while somebody searches: all day and night that is another 336,000
-  GB-seconds a month. The relay lives from the same plan. So with 1 v 1 alone, and somebody searching at every
-  hour:
+  171 or 122. The matchmaker costs next to nothing: it is paid for only while it answers. The relay lives from
+  the same plan. So with 1 v 1 alone:
     matches a day                             20      100      300    1,000
-    dollars a month on top of the 5            0        2        8       29
-  With 1,000 rooms a day this host costs at most about 3.00 dollars a day, and 5.30 if every one of them were a
-  4 v 4 as long as the rules let a match last (25 minutes). The brake (2 c) ends that too.
+    dollars a month on top of the 5            0        1       15       32
+  With 1,000 rooms a day (for paid rooms a quarter more) this host costs at most about 3.00 dollars a day, and
+  5.30 if every one of them were a 4 v 4 as long as the rules let a match last (25 minutes); the rounding adds
+  less than 13 dollars to a month. The brake (2 c) ends that too. Its 25 dollars are reached with about 750
+  matches of 1 v 1 a day, all month long: raise it in time, for friends and chat stop with it.
 
 13. TO THE MACHINE IN MUMBAI
   WHEN  As soon as it stands and is checked: from there every player's line is shorter by about 30 to 50 ms.
         Do not wait for it with the start. It is urgent when the counts (9) of three days say that less than
         half of the lines are within 100 ms, or less than 80 of 100 within 150: up to there the referee makes
         up for it, beyond it aiming suffers. By price: this host costs more than a machine of 12 dollars a
-        month from about 425 matches of 1 v 1 a day on, and more than one of 24 dollars from about 820.
+        month from about 215 matches of 1 v 1 a day on, and more than one of 24 dollars from about 750.
   HOW   a. The machine: house/HOUSE.txt, up to a check that ends with GOOD and the order join. It makes its two
            keys itself, and neither is one of step 5: MATCH_TICKET_KEY_NODE and MATCH_SERVER_KEY_NODE.
         b. wa-api: both of them from the file that house.mjs box writes (npx wrangler secret bulk);

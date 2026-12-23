@@ -2,8 +2,13 @@
 // the website and the file for download.
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
+import { Ctx } from '../../dl/test/helpers.mjs';
+import { handle as matchHost } from '../../match/src/cf/room_do.js';
+import { appOf } from '../../site/src/app.js';
+import { Counter } from '../../site/src/count.js';
+import { LINKS, days, envWith, fakeApk, finished } from '../../site/test/helpers.mjs';
 import { clock } from '../../test/helpers.mjs';
-import { APK, MACHINE, SITE, at, json, world } from './helpers.mjs';
+import { APK, MACHINE, SITE, at, json, quiet, rowsOf, world } from './helpers.mjs';
 
 const NOW = at(27, '19:05');
 afterEach(() => clock.restore());
@@ -27,6 +32,29 @@ describe('the real servers answer as the watch expects', () => {
     assert.equal(await looks(w, 'relay'), 'ok');
     assert.equal(await looks(w, 'pay'), 'ok');
     assert.deepEqual(w.asked, ['RELAY GET /status', 'PAY GET /']);
+  });
+  test('the match server at Cloudflare: while it plays, and while the setting is off that it plays with', async () => {
+    for (const [pass, says] of [[true, 'ok'], [false, 'bad off']]) {
+      const w = world();
+      const env = { DB: w.db, MATCH_SERVER_KEY_CF: 'c'.repeat(40), MATCH_TICKET_KEY: 't'.repeat(40) };
+      w.answers.MATCH = (req) => matchHost(req, env);
+      w.set('room_pass', pass);
+      assert.equal(await quiet(() => looks(w, 'match')), says);
+    }
+  });
+  test('the website and its file, which count nobody of it; and the website before the launch', async () => {
+    const apk = fakeApk(6 << 20);
+    const env = await envWith(apk);
+    for (const [state, says] of [['live', 'ok'], ['soon', 'off not_out']]) {
+      const w = world();
+      const ctx = new Ctx();
+      const site = appOf({ ...finished({}, apk), state }, LINKS, new Counter(0));
+      w.o.fetch = (url, init) => { assert.ok(url.startsWith(SITE)); return site(new Request(url, init), env, ctx, NOW); };
+      assert.equal(await looks(w, 'site'), 'ok');
+      assert.equal(await looks(w, 'file'), says);
+      await ctx.settle();
+      assert.deepEqual([days(env), rowsOf(env.DB, 'SELECT * FROM downloads')], [[], []]);
+    }
   });
 });
 

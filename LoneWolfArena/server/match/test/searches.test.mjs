@@ -129,6 +129,10 @@ test('at Cloudflare: told in a header of its own, also beside the answer "full";
   mm.guard.free = () => false;
   assert.deepEqual(await ask(1, { leave: true }), ['[[1,0,0,1,0]]', { ok: false, err: 'full' }]);
   assert.deepEqual(await ask(1, { leave: true }), [null, { ok: false, err: 'full' }]);
+  mm.guard.free = () => true;
+  assert.deepEqual(await ask(2), [null, wait]);
+  mm.guard.spent = () => true;
+  assert.deepEqual(await ask(2), ['[[1,1,0,1,0]]', { ok: false, err: 'full' }], 'no room more today: his search ends, and that is told too');
 });
 
 test('on a machine of our own: the same', async (t) => {

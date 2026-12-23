@@ -42,17 +42,24 @@ export class MatchmakerObject extends counted(PlainMaker, { calls: ['over'] }) {
     this.refused = new Set();             // accounts whose match the day refused and who do not know it yet
   }
 
-  ask(v, last) {
+  // (tell: what is new of the searches goes beside the one answer he hears, as from the game's own: ../match/src/cf/mm_do.js ask)
+  ask(v, last, tell) {
     return this.event({ objects: 1 }, async () => {
       const out = await super.ask(v, last);
-      if (!out.wait) return out;
-      if (!this.meter.said) await this.tell();
-      const most = this.meter.said?.most ?? 0;
-      const size = v.code ? 2 : SIZE[v.mode] ?? 2;
-      if (!this.refused.delete(v.account) && size <= most) return out;
-      await super.ask({ account: v.account, leave: true }, last);
-      return { ok: false, err: 'full' };
+      const full = out.wait && !(await this.hasRoom(v));
+      if (full) await super.ask({ account: v.account, leave: true }, last);
+      const answer = full ? { ok: false, err: 'full' } : out;
+      const searches = tell ? this.mm.told() : null;
+      return searches ? { ...answer, searches } : answer;
     });
+  }
+
+  /** Whether the day has room for the match he waits for, and did not refuse it when it was made. */
+  async hasRoom(v) {
+    if (!this.meter.said) await this.tell();
+    const most = this.meter.said?.most ?? 0;
+    const size = v.code ? 2 : SIZE[v.mode] ?? 2;
+    return !this.refused.delete(v.account) && size <= most;
   }
 
   async makeRoom(config) {
