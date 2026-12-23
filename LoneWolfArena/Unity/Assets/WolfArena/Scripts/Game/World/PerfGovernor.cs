@@ -15,6 +15,11 @@
 //    nothing off the picture: Godot's governor looks at the frame time alone, so on a phone held at 30 whose CPU and GPU
 //    were busy for 12 of the 33 ms AUTO fell to LOW and the 3D resolution went down and up again for nothing, a slow frame
 //    each time. A phone that really is too slow steps down as in Godot (Tools/ported_from/world.txt has the rule);
+//  - FLOOR and STEP are shares of the level's own scale, not of the screen, and the 3D picture never gets fewer than
+//    PictureSize.LEAST_LINES lines: a level's own scale is no fixed share of the screen any more (ArenaLookRules.Scale3D: a
+//    most of lines), so with Godot's 0.6 of the screen a level of 0.5 could not get smaller at all, however slow the phone.
+//    At a scale of 1 it is Godot's. A screen that changes its size (a phone that unfolds, two apps side by side) sets the
+//    level's own scale again (FollowTheScreen);
 //  - Game.autotest, Game.auto_graphics_pending, Game.settings.graphics, auto_graphics_first_pass() and
 //    finish_auto_graphics() are AutoGraphics' (game.gd's AUTO graphics block), the service AppRoot registers;
 //  - reset() is ResetLevel (Reset is a message name of Unity's own) and _process's body after the clock is Process.
@@ -38,7 +43,7 @@ namespace WolfArena.Game.World
     ///
     /// Dynamic resolution (the arena): while the average frame time stays over the frame target x SLOW
     /// for SLOW_HOLD s, the 3D view renders STEP smaller (the viewport's scaling_3d_scale, upscaled
-    /// bilinear: all the Compatibility renderer offers), down to FLOOR at the least; after a stretch of
+    /// bilinear: all the Compatibility renderer offers), down to FLOOR at the least (Lowest); after a stretch of
     /// frames on target it steps back up, never past the graphics level's own scale (the ceiling). The
     /// HUD is 2D: it keeps its full resolution. Hysteresis, so the picture does not pump:
     ///  - an average between FAST and SLOW x the target changes nothing;
@@ -61,8 +66,9 @@ namespace WolfArena.Game.World
     /// stay comparable; the unit tests drive advance() and the static helpers directly.
     public sealed class PerfGovernor : MonoBehaviour
     {
-        public const double FLOOR = 0.6;
-        public const double STEP = 0.05;
+        public const double FLOOR = 0.6;               // of the level's own scale (Unity's own: in Godot of the screen) ...
+        public const double STEP = 0.05;               // ... and so is a step
+        const double LEAST = 0.1;                      // no level's own scale is smaller (nor does URP draw one)
         public const double SLOW = 1.15;
         public const double SLOW_HOLD = 2.0;
         public const double FAST = 1.04;
@@ -100,6 +106,9 @@ namespace WolfArena.Game.World
         public bool Dynamic = true;
         /// The graphics level's own 3D scale: the governor never goes above it.
         public double Ceiling = 1.0;
+        /// The smallest 3D scale the governor goes down to: FLOOR of the level's own, and no fewer lines than
+        /// PictureSize.LEAST_LINES.
+        public double Lowest { get; private set; } = FLOOR;
         /// The 3D scale wanted now (the viewport follows it).
         public double Scale = 1.0;
         /// Frame target in seconds (set every frame from the frame cap and the screen).
@@ -137,6 +146,8 @@ namespace WolfArena.Game.World
         ulong timingStart;               // FrameTimingManager's last frame ...
         int timingAge;                   // ... and for how many frames it has been the last
         IArenaView view;                 // the scene's round phase (none in the lobby)
+        Func<int, double> own;           // the level's own 3D scale on a screen whose short side is so many pixels ...
+        int shortSide;                   // ... and that short side as the level was set
         static readonly FrameTiming[] Timing = new FrameTiming[1];
         static readonly float[] Scratch = new float[HELD_FRAMES];
 
@@ -149,7 +160,12 @@ namespace WolfArena.Game.World
 
         /// The scene's governor (added on the first call), reset for a graphics level whose own 3D scale
         /// is `level_scale` (the scene has just set the viewport to it). dyn = false: measuring only.
-        public static PerfGovernor Attach(GameObject scene, double levelScale, bool dyn = true)
+        public static PerfGovernor Attach(GameObject scene, double levelScale, bool dyn = true) =>
+            Attach(scene, _ => levelScale, dyn);
+
+        /// ... whose own 3D scale is `levelScale` of the screen's short side in pixels: asked again when the screen's size
+        /// changes (FollowTheScreen).
+        public static PerfGovernor Attach(GameObject scene, Func<int, double> levelScale, bool dyn = true)
         {
             Transform t = scene.transform.Find("PerfGovernor");
             PerfGovernor g = t != null ? t.GetComponent<PerfGovernor>() : null;
@@ -163,7 +179,8 @@ namespace WolfArena.Game.World
                 g.Auto = auto;
             g.view = scene.GetComponent<IArenaView>();
             g.Dynamic = dyn;
-            g.ResetLevel(levelScale);
+            g.own = levelScale;
+            g.ResetLevel(levelScale(GraphicsLevels.ShortSide()));
             return g;
         }
 
@@ -171,7 +188,9 @@ namespace WolfArena.Game.World
         /// measurement).
         public void ResetLevel(double levelScale)
         {
-            Ceiling = Clampf(levelScale, FLOOR, 1.0);
+            shortSide = GraphicsLevels.ShortSide();
+            Ceiling = Clampf(levelScale, LEAST, 1.0);
+            Lowest = PictureSize.Floor(Ceiling, FLOOR, STEP, shortSide);
             Scale = Ceiling;
             avg = 0.0;
             slowT = 0.0;
@@ -188,6 +207,17 @@ namespace WolfArena.Game.World
             StopProbe();
         }
 
+        /// The screen has another size than when the level was set: the level starts over at its own scale there. False: it has not.
+        public bool FollowTheScreen()
+        {
+            int now = GraphicsLevels.ShortSide();
+            if (own == null || now == shortSide || now <= 0)
+                return false;
+            ResetLevel(own(now));
+            GraphicsLevels.Scale3D = (float)Scale;
+            return true;
+        }
+
         /// _exit_tree.
         void OnDisable() => StopProbe();
 
@@ -195,6 +225,7 @@ namespace WolfArena.Game.World
         /// change it.
         void Update()
         {
+            FollowTheScreen();
             if (Time.timeScale == 0f)
                 return;                  // paused: Godot's tree pause stops _process (the next frame then spans the pause)
             double now = Time.realtimeSinceStartupAsDouble;
@@ -317,7 +348,7 @@ namespace WolfArena.Game.World
                 if (fastT >= raiseWait && Scale < Ceiling - 0.001)
                 {
                     fastT = 0.0;
-                    SetScale(Scale + STEP);
+                    StepBy(1);
                     sinceRaise = 0.0;
                 }
             }
@@ -337,22 +368,29 @@ namespace WolfArena.Game.World
             if (stepAvg > 0.0 && avg > stepAvg * HELPED)
             {
                 stepAvg = 0.0;
-                SetScale(Scale + STEP);
+                StepBy(1);
                 blockT = blockLen;
                 blockLen = Math.Min(blockLen * 2.0, BLOCK_MAX);
                 return;
             }
-            if (blockT > 0.0 || Scale <= FLOOR + 0.001)
+            if (blockT > 0.0 || Scale - Lowest < STEP * Ceiling * 0.5)
                 return;
             if (sinceRaise < RAISE_TRIAL)
                 raiseWait = Math.Min(raiseWait * 2.0, RAISE_MAX);      // that step up was one too many
             stepAvg = avg;
-            SetScale(Scale - STEP);
+            StepBy(-1);
+        }
+
+        /// The 3D scale so many steps up: a whole number of steps below the level's own (small ones, one after the other, drift).
+        void StepBy(int up)
+        {
+            double step = STEP * Ceiling;
+            SetScale(Ceiling - (Math.Floor((Ceiling - Scale) / step + 0.5) - up) * step);
         }
 
         void SetScale(double s)
         {
-            Scale = Snappedf(Clampf(s, FLOOR, Ceiling), 0.001);
+            Scale = Snappedf(Clampf(s, Lowest, Ceiling), 0.001);
             settleT = SETTLE;
         }
 

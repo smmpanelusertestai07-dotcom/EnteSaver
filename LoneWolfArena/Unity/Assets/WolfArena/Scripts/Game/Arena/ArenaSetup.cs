@@ -98,7 +98,8 @@ namespace WolfArena.Game
         /// scale and its measurements alone: the level's Unity quality level (QualitySettings: LOW, MEDIUM, HIGH, EXTREME,
         /// each with its URP asset, which holds the level's MSAA, 2x from HIGH up as vp.msaa_3d, and its main light's
         /// shadow map, the shadow atlas Godot sizes with directional_shadow_atlas_set_size), the level's 3D scale
-        /// (Arena.LEVEL_SCALE_3D as the viewport's float, GraphicsLevels.Scale3D) handed to PerfGovernor.Attach, the sun's
+        /// (ArenaLookRules.Scale3D: arena.gd's LEVEL_SCALE_3D as the viewport's float, and no more lines than the level's;
+        /// GraphicsLevels.Scale3D) handed to PerfGovernor.Attach, the sun's
         /// shadows from MEDIUM up (sun.shadow_enabled = g >= 1: soft, as the map makes them), `onLevel` (the outfits' glow:
         /// set_glow(g >= 1)), the effects (Effects.configure: lights on shots and blasts from HIGH up with VISUAL EFFECTS
         /// on, half the sparks on LOW and half again with VISUAL EFFECTS off), then the map's quality (map.apply_quality:
@@ -124,11 +125,11 @@ namespace WolfArena.Game
             // first: the level's URP asset (its MSAA, its shadow map) draws the match, and the switch undoes nothing
             // set below
             QualitySettings.SetQualityLevel(level, true);
-            float scale = (float)Arena.LEVEL_SCALE_3D[level];
             if (float.IsNaN(scaleBefore))
                 scaleBefore = GraphicsLevels.Scale3D;
-            GraphicsLevels.Scale3D = scale;
-            PerfGovernor.Attach(match.gameObject, scale);       // lowers it while frames run long (and AUTO measures)
+            GraphicsLevels.Scale3D = ArenaLookRules.Scale3D(level, GraphicsLevels.ShortSide());
+            // lowers it while frames run long (and AUTO measures)
+            PerfGovernor.Attach(match.gameObject, side => ArenaLookRules.Scale3D(level, side));
             if (map.Sun != null)
                 map.Sun.shadows = g >= 1 ? LightShadows.Soft : LightShadows.None;
             onLevel?.Invoke(g);

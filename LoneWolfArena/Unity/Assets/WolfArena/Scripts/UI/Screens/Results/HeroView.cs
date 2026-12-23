@@ -4,6 +4,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Game;
 using GodotVec = WolfArena.Game.World.GodotVec;
+using GraphicsLevels = WolfArena.Game.World.GraphicsLevels;
 
 namespace WolfArena.UI
 {
@@ -183,6 +184,7 @@ namespace WolfArena.UI
             cam.backgroundColor = new Color(0f, 0f, 0f, 0f);
             target = new RenderTexture(512, 640, 24, RenderTextureFormat.ARGB32) { name = "HeroView" };
             cam.targetTexture = target;
+            GraphicsLevels.DrawsAtItsOwnSize(cam);
             return cam;
         }
 

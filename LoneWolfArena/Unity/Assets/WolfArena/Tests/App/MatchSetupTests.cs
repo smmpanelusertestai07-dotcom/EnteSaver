@@ -38,6 +38,7 @@ namespace WolfArena.App.Tests
             Services.Reset();
             keepQuality = QualitySettings.GetQualityLevel();
             keepScale = GraphicsLevels.Scale3D;
+            GraphicsLevels.ShortSide = () => 720;           // (a screen every level's share of is under its lines: Godot's scales)
             keepLights = Effects.LightsEnabled;
             keepShare = Effects.ParticleShare;
             Effects.LightsEnabled = true;                   // Effects' own start: every light, every particle
@@ -70,6 +71,7 @@ namespace WolfArena.App.Tests
             Effects.LightsEnabled = keepLights;
             Effects.ParticleShare = keepShare;
             GraphicsLevels.Scale3D = keepScale;
+            GraphicsLevels.ShortSide = GraphicsLevels.TheScreensShortSide;
             if (QualitySettings.GetQualityLevel() != keepQuality)
                 QualitySettings.SetQualityLevel(keepQuality, true);
         }
@@ -143,6 +145,29 @@ namespace WolfArena.App.Tests
             game.EmitSettingsChanged();
             Assert.That(map.Qualities, Is.EqualTo(new[] { 2, 0, 1, 3, 3 }), "the visual effects changed: set up again");
             Assert.That(Governors(match), Is.EqualTo(new[] { governor }), "one governor all through");
+        }
+
+        /// <summary>A level draws a most of lines, whatever the screen: 540, 720, 900 and 1080 along its short side. A phone that
+        /// unfolds, or an app beside this one, has them too.</summary>
+        [Test]
+        public void ASharpScreenGetsNoMorePixelsThanTheLevelDraws([Values] bool online, [Values(1080, 1440)] int shortSide)
+        {
+            int side = shortSide;
+            GraphicsLevels.ShortSide = () => side;
+            GameObject match = Open(online);
+            AssertLevel(match, 2, 900f / side, LightShadows.Soft, "HIGH");
+            foreach ((long level, float lines, LightShadows shadows) in new[]
+            {
+                (0L, 540f, LightShadows.None), (1L, 720f, LightShadows.Soft), (3L, 1080f, LightShadows.Soft),
+            })
+            {
+                game.Settings["graphics"] = level;
+                game.EmitSettingsChanged();
+                AssertLevel(match, (int)level, lines / side, shadows, "graphics " + level.ToString(CultureInfo.InvariantCulture));
+            }
+            side = 1800;
+            Assert.That(Governors(match)[0].FollowTheScreen(), Is.True, "unfolded");
+            Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(1080f / 1800f), "EXTREME's lines on the larger screen");
         }
 
         [Test]

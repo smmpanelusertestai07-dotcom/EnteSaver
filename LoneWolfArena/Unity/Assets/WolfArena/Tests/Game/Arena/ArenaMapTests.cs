@@ -47,6 +47,7 @@ namespace WolfArena.Game.Tests
             Services.Reset();          // no GameState: a new install's settings
             NavMesh.RemoveAllNavMeshData();
             scale3D = GraphicsLevels.Scale3D;
+            GraphicsLevels.ShortSide = () => 720;       // (a screen every level's share of is under its lines: Godot's scales)
             qualityLevel = QualitySettings.GetQualityLevel();
             parent = new GameObject("ArenaMapTests");
             camera = new GameObject("ArenaMapTests camera", typeof(Camera)).GetComponent<Camera>();
@@ -65,6 +66,7 @@ namespace WolfArena.Game.Tests
             NavMesh.RemoveAllNavMeshData();
             Services.Reset();
             GraphicsLevels.Scale3D = scale3D;
+            GraphicsLevels.ShortSide = GraphicsLevels.TheScreensShortSide;
             if (QualitySettings.GetQualityLevel() != qualityLevel)
                 QualitySettings.SetQualityLevel(qualityLevel, true);
         }

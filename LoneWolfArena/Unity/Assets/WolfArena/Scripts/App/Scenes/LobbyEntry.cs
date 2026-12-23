@@ -109,7 +109,8 @@ namespace WolfArena.App
         /// lobby.gd _apply_quality (at the start and on settings_changed), when the graphics level or VISUAL EFFECTS
         /// changed (another save leaves the governor's measurements alone, as Arena.ApplyGraphics): the level's Unity
         /// quality level (its URP asset), the stage's own MSAA steps, not the arena's (STAGE_QUALITY: MEDIUM and HIGH 2x,
-        /// EXTREME 4x: LobbyLookRules.Msaa as GraphicsLevels.Msaa), its 3D scale (STAGE_SCALE_3D as GraphicsLevels.Scale3D),
+        /// EXTREME 4x: LobbyLookRules.Msaa as GraphicsLevels.Msaa), its 3D scale (STAGE_SCALE_3D as GraphicsLevels.Scale3D,
+        /// and no more lines than the level's: LobbyLookRules.Scale3D),
         /// the hero's glow, the motes, the look and the key light's shadow (LobbyStage.SetQuality), then
         /// PerfGovernor.Attach with no dynamic resolution: "The stage's PerfGovernor only measures the phone for AUTO
         /// graphics". LOW has no anti-aliasing, as the Godot game shows it: lobby.gd asks for FXAA there, which Godot's
@@ -124,10 +125,9 @@ namespace WolfArena.App
             qualityOn = (g, effects);
             QualitySettings.SetQualityLevel(g, true);
             GraphicsLevels.Msaa = LobbyLookRules.Msaa(g);
-            float scale = STAGE_SCALE_3D[g];
-            GraphicsLevels.Scale3D = scale;
+            GraphicsLevels.Scale3D = LobbyLookRules.Scale3D(g, GraphicsLevels.ShortSide());
             Stage?.SetQuality(g, effects);
-            PerfGovernor.Attach(gameObject, scale, false);
+            PerfGovernor.Attach(gameObject, side => LobbyLookRules.Scale3D(g, side), false);
         }
 
         /// <summary>The room's page while it is over the lobby (null: it is not): it comes back by itself after a room's match, its

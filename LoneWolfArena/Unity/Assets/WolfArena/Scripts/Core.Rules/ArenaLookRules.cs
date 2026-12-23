@@ -41,6 +41,16 @@ namespace WolfArena.Core.Rules
         /// <summary>vp.scaling_3d_scale = [0.7, 0.85, 1.0, 1.0][clampi(g, 0, 3)].</summary>
         public static float Scale3D(int g) => SCALE_3D[Level(g)];
 
+        // Unity's own (Tools/ported_from/world.txt): the most lines a level draws its 3D picture with.
+        static readonly int[] LINES = { 540, 720, 900, 1080 };
+
+        /// <summary>The most lines (pixels along the screen's short side) of a level's 3D picture in a match.</summary>
+        public static int Lines(int g) => LINES[Level(g)];
+
+        /// <summary>A level's 3D scale on a screen whose short side is `shortSide` pixels: its share of the screen, and never
+        /// more than its Lines. A share alone let one level draw four times the pixels on one phone than on another.</summary>
+        public static float Scale3D(int g, int shortSide) => PictureSize.Scale(Scale3D(g), Lines(g), shortSide);
+
         /// <summary>vp.msaa_3d = MSAA_2X if g >= 2 else MSAA_DISABLED: the samples, 1 for none.</summary>
         public static int Msaa(int g) => Level(g) >= 2 ? 2 : 1;
 
