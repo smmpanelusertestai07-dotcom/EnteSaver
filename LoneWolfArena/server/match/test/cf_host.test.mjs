@@ -780,15 +780,15 @@ test('the object: a save it cannot make a room of is dropped; one too old is VOI
   assert.deepEqual(await refused(late), [410, KICK.RESTARTED], 'who comes after that hears the same');
 });
 
-test('the object: each room gets its own random seed', () => {
+test('the object: each room gets its own random seed, four words', () => {
   const Room = makeRoomObject(Base);
   const seeds = new Set();
   for (let i = 0; i < 8; i++) {
     const s = new Room(new FakeCtx(), {}).host().seed;
-    assert.ok(Number.isInteger(s) && s >= 0 && s < 2 ** 32);
-    seeds.add(s);
+    assert.ok(s instanceof Uint32Array && s.length === 4);
+    seeds.add(s.join());
   }
-  assert.ok(seeds.size >= 7);
+  assert.equal(seeds.size, 8);
 });
 
 // ------------------------------------------------------------ the matchmaker
