@@ -1482,6 +1482,25 @@
 			"size": [192,192],
 			"type": "CompressedTexture2D"
 		},
+		"assets/ui/icons/weapon_ak.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "bc649dfcd94c0f2775f8f62e4984b7f1c4ca09cc7af5cd053fdc1f4cba365fef",
+			"size": [512,192],
+			"type": "CompressedTexture2D"
+		},
 		"assets/ui/icons/weapon_ar.png": {
 			"import": {
 				"compress/high_quality": false,
@@ -1497,7 +1516,102 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "9dc399a541267ddb2d43c8aad09aee4ef5c4782634a430d3e251845b62f44861",
+			"sha256": "ae45cc52a86f746a576933d9b785b8ef2d8c17df53a24b601b9cf403d1fd220b",
+			"size": [512,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/weapon_bizon.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "eb855d310bcc8bc201450d9151587afdd4791028db785b68734c646f12e51e19",
+			"size": [512,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/weapon_groza.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "1f8c38941721c4001e1056351a85ee8a2501b10c2834826a78c09cf20c8d75c9",
+			"size": [512,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/weapon_kar98k.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "56011d300337358963f4e1da5bb049230d2b72a38152328c2f09ed4ac37d370e",
+			"size": [512,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/weapon_lever.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "43eba7fa1f8d51582a8efbff092e5ff0e676292d9819281096c2c21b94a96331",
+			"size": [512,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/weapon_m1917.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "456cb9d1b799f2c9f1b440a9358e36a9a1cc7a66045d9f44edd8b059ddde0cab",
 			"size": [512,192],
 			"type": "CompressedTexture2D"
 		},
@@ -1516,7 +1630,7 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "9a2b28b46f40c4081f9cd09591be2dcfd7164481f45ec8177f062bdecbfbbcdc",
+			"sha256": "f31dc238780a81e8e3cbd48f75f2b9eb48ac2bdc70ffa8b2cfddf2b3ad04a7df",
 			"size": [320,192],
 			"type": "CompressedTexture2D"
 		},
@@ -1535,26 +1649,7 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "082a5f947933de420c4764894678284e44884d1f751c3e193e8c577c9cdb9299",
-			"size": [512,192],
-			"type": "CompressedTexture2D"
-		},
-		"assets/ui/icons/weapon_sg_lever.png": {
-			"import": {
-				"compress/high_quality": false,
-				"compress/lossy_quality": 0.7,
-				"compress/mode": 0,
-				"compress/normal_map": 0,
-				"detect_3d/compress_to": 1,
-				"mipmaps/generate": true,
-				"mipmaps/limit": -1,
-				"process/fix_alpha_border": true,
-				"process/hdr_as_srgb": false,
-				"process/premult_alpha": false,
-				"process/size_limit": 0
-			},
-			"importer": "texture",
-			"sha256": "39417568aecda4a55057f1adc42cd4e5cc449af47611bbabaac2793cfdad84fb",
+			"sha256": "7120098aed14d28bce93e97ebbc29cf5486d212e0e521a0744153510366b22d9",
 			"size": [512,192],
 			"type": "CompressedTexture2D"
 		},
@@ -1573,8 +1668,27 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "f67819e062da0d73896eca5658334b4a8357e3bebcd0e424b3a3306fffdca2ea",
+			"sha256": "49af079a12f9cf01d29d6b45e39f3a8bd302e627006c7a4023f729a40affb0dd",
 			"size": [320,192],
+			"type": "CompressedTexture2D"
+		},
+		"assets/ui/icons/weapon_sks.png": {
+			"import": {
+				"compress/high_quality": false,
+				"compress/lossy_quality": 0.7,
+				"compress/mode": 0,
+				"compress/normal_map": 0,
+				"detect_3d/compress_to": 1,
+				"mipmaps/generate": true,
+				"mipmaps/limit": -1,
+				"process/fix_alpha_border": true,
+				"process/hdr_as_srgb": false,
+				"process/premult_alpha": false,
+				"process/size_limit": 0
+			},
+			"importer": "texture",
+			"sha256": "f51110372048fac22f2f63698ddee36698981500746b02354a9bd318d7dd7914",
+			"size": [512,192],
 			"type": "CompressedTexture2D"
 		},
 		"assets/ui/icons/weapon_smg.png": {
@@ -1592,7 +1706,7 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "3c9e59699ea533882e1da219f307b5c9d7db0c923291e2c080b05860b2812a6b",
+			"sha256": "45c26e412f351f5afad877436cc8fc0fe9f7966104a9388bed8cb6564d6847d6",
 			"size": [512,192],
 			"type": "CompressedTexture2D"
 		},
@@ -1611,7 +1725,7 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "750c4aaf68fe95cc29ebe7ea55554f63475aa27211ad4df6cc76e03965dd55cd",
+			"sha256": "2795730bf04a86032e3d1be70874adb075895f017060a72d5706829d7ce9c0e5",
 			"size": [512,192],
 			"type": "CompressedTexture2D"
 		},
@@ -1877,7 +1991,7 @@
 				"process/size_limit": 0
 			},
 			"importer": "texture",
-			"sha256": "33dd13f6fed764d383c750816fb9988309dc210ea89858b898d78e90d4891539",
+			"sha256": "2918047c05a56b77b6ce83373852f958768fc9d09e7c902be6a6ac08729f8377",
 			"size": [455,256],
 			"type": "CompressedTexture2D"
 		},
@@ -1941,7 +2055,7 @@
 	},
 	"godot": "4.7.2-stable (official)",
 	"made_by": "LoneWolfArena/Unity/Goldens/UI/make_ui.gd",
-	"pin": "19eeff1",
+	"pin": "c75d998",
 	"sources": ["assets/ui"],
 	"what": "assets/ui: every image of the game's UI (UI.texture, UI.icon_texture, HudDraw.tex), with its Godot import ([remap] importer and type, the [params] that decide how it is stored and drawn: compress/mode 0 lossless, 1 lossy; mipmaps/generate), its size in pixels and the SHA-256 of the file"
 }

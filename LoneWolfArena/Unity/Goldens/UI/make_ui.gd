@@ -17,7 +17,10 @@ extends SceneTree
 ##   ui_art.json     assets/ui: every image the game's UI loads (UI.texture, UI.icon_texture,
 ##                   HudDraw.tex), with its Godot import settings (the [params] of its .import), its
 ##                   size and the SHA-256 of the file (the Unity copies in Resources/Art/UI are checked
-##                   against them, and imported by the same settings)
+##                   against them, and imported by the same settings); made alone, with "--art"
+##   pictures.json   assets: every picture and every model (.glb) of the game with the SHA-256 of the file, and
+##                   a model's binary part's (its meshes and pictures, without the header's text); made with
+##                   "--art" too
 ##   intro_sting.json scripts/intro_sting.gd: the studio mark's constants, mark_alpha, the layer and
 ##                   controls play_over and _ready build over a host, and its timeline frame by frame
 ##                   on a recorded clock (60 and 30 frames a second, a slow frame), skip at given
@@ -52,6 +55,8 @@ extends SceneTree
 ## With "--check" after the folder it writes nothing and compares instead: exit code 0 when the
 ## files there are what this pin gives, 1 (and the differing files named) when they are not, as
 ## after the pin moved past a change to a source file (regenerate them then).
+## With "--art" after the folder it writes ui_art.json and pictures.json and nothing else. They hold only what the
+## files under assets are, so they are made with the game as it is now (ART_PIN), while the others stay at PIN.
 ## The game's scripts name the autoloads (Game, Audio), which a "-s" script cannot see when it is
 ## compiled (that happens before they are registered): so this script names no game class; it loads
 ## ui.gd, loading.gd and intro_sting.gd once the autoloads are in the tree and calls them through
@@ -66,6 +71,8 @@ extends SceneTree
 ## shape the run stops with an error: update this script when the pin moves.
 
 const PIN := "19eeff1"
+## The commit whose assets ui_art.json and pictures.json hold ("--art"; the last change to them is of 11 Dec 2026).
+const ART_PIN := "c75d998"
 const SRC_UI := "res://scripts/ui.gd"
 const SRC_LOADING := "res://scripts/loading.gd"
 const SRC_INTRO := "res://scripts/intro_sting.gd"
@@ -247,9 +254,20 @@ func _process(_delta: float) -> bool:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var check := args.size() == 2 and args[1] == "--check"
-	if not (args.size() == 1 or check) or not DirAccess.dir_exists_absolute(args[0]):
-		push_error("usage: godot --headless --path <game> -s make_ui.gd -- <existing output folder> [--check]")
+	var only_art := args.size() == 2 and args[1] == "--art"
+	if not (args.size() == 1 or check or only_art) or not DirAccess.dir_exists_absolute(args[0]):
+		push_error("usage: godot --headless --path <game> -s make_ui.gd -- <existing output folder> [--check | --art]")
 		quit(2)
+		return
+	if only_art:
+		var ui_art := _art()
+		var pictures := _pictures()
+		if _fails == 0:
+			_write(args[0].path_join("ui_art.json"), ui_art)
+			_write(args[0].path_join("pictures.json"), pictures)
+			print("make_ui: wrote ui_art.json (%d files) and pictures.json (%d files), pin %s"
+				% [ui_art["files"].size(), pictures["files"].size(), ART_PIN])
+		quit(1 if _fails > 0 else 0)
 		return
 	_game = root.get_node_or_null("Game")
 	_audio = root.get_node_or_null("Audio")
@@ -274,8 +292,6 @@ func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	var loading := _loading()
 	root.size = Vector2i(1280, 720)
-	var art := _art()
-	root.size = Vector2i(1280, 720)
 	var intro := _intro_sting()
 	root.size = Vector2i(1280, 720)
 	var login := _login_data()
@@ -289,7 +305,7 @@ func _run() -> void:
 		quit(1)
 		return
 	var out: String = args[0]
-	var files := {"ui_kit.json": kit, "ui_screen.json": screen, "loading.json": loading, "ui_art.json": art,
+	var files := {"ui_kit.json": kit, "ui_screen.json": screen, "loading.json": loading,
 		"intro_sting.json": intro, "login.json": login, "keyboard_lift.json": keyboard, "settings_panel.json": settings}
 	if check:
 		var differ := PackedStringArray()
@@ -304,7 +320,7 @@ func _run() -> void:
 		return
 	for f: String in files:
 		_write(out.path_join(f), files[f])
-	print("make_ui: wrote ui_kit.json, ui_screen.json, loading.json, ui_art.json, intro_sting.json, login.json, "
+	print("make_ui: wrote ui_kit.json, ui_screen.json, loading.json, intro_sting.json, login.json, "
 		+ "keyboard_lift.json and settings_panel.json (pin %s)" % PIN)
 	quit(1 if _fails > 0 else 0)
 
@@ -315,8 +331,8 @@ func _fail(why: String) -> void:
 
 
 ## `sources`: every Godot file the values come from (a pin move past a change to one = regenerate).
-func _head(what: String, sources: Array) -> Dictionary:
-	return {"pin": PIN, "made_by": "LoneWolfArena/Unity/Goldens/UI/make_ui.gd", "godot": Engine.get_version_info().string,
+func _head(what: String, sources: Array, pin := PIN) -> Dictionary:
+	return {"pin": pin, "made_by": "LoneWolfArena/Unity/Goldens/UI/make_ui.gd", "godot": Engine.get_version_info().string,
 		"what": what, "sources": sources}
 
 
@@ -1022,7 +1038,7 @@ func _art() -> Dictionary:
 	var out := _head("assets/ui: every image of the game's UI (UI.texture, UI.icon_texture, HudDraw.tex), with its "
 		+ "Godot import ([remap] importer and type, the [params] that decide how it is stored and drawn: "
 		+ "compress/mode 0 lossless, 1 lossy; mipmaps/generate), its size in pixels and the SHA-256 of the file",
-		["assets/ui"])
+		["assets/ui"], ART_PIN)
 	var files := {}
 	for path: String in _images(UI_ART):
 		var cfg := ConfigFile.new()
@@ -1046,14 +1062,47 @@ func _art() -> Dictionary:
 	return out
 
 
-## The .png and .jpg files under `dir`, every folder down, sorted.
-func _images(dir: String) -> PackedStringArray:
+## A file's kinds in _images: the pictures; and with the models, which carry their own pictures.
+const PICTURES := ["png", "jpg", "jpeg", "webp", "svg", "tga", "exr", "hdr"]
+const MODELS := ["glb"]
+
+
+func _pictures() -> Dictionary:
+	var out := _head("assets: every picture and every model (.glb) of the game: the SHA-256 of the file; binary_parts: of a "
+		+ "model's binary part alone (its meshes and pictures), which the header's text (who made it) does not change",
+		["assets"], ART_PIN)
+	var files := {}
+	var parts := {}
+	for path: String in _images("res://assets", PICTURES + MODELS):
+		files[path.trim_prefix("res://")] = FileAccess.get_sha256(path)
+		if path.get_extension().to_lower() in MODELS:
+			parts[path.trim_prefix("res://")] = _binary_part(path)
+	out["files"] = files
+	out["binary_parts"] = parts
+	return out
+
+
+## The SHA-256 of a .glb file's second chunk ("BIN"), in hex: 12 bytes of head, then each chunk's length, kind and bytes.
+func _binary_part(path: String) -> String:
+	var b := FileAccess.get_file_as_bytes(path)
+	var at := 20 + int(b.decode_u32(12))
+	if b.size() < at + 8 or b.slice(at + 4, at + 7).get_string_from_ascii() != "BIN" or at + 8 + int(b.decode_u32(at)) > b.size():
+		_fail("%s has no binary part" % path)
+		return ""
+	var hc := HashingContext.new()
+	hc.start(HashingContext.HASH_SHA256)
+	hc.update(b.slice(at + 8, at + 8 + int(b.decode_u32(at))))
+	return hc.finish().hex_encode()
+
+
+## The files of these kinds under `dir` (as given: the .png and .jpg files), every folder down, sorted.
+func _images(dir: String, kinds: Array = ["png", "jpg", "jpeg"]) -> PackedStringArray:
 	var found := PackedStringArray()
 	for f: String in DirAccess.get_files_at(dir):
-		if f.get_extension().to_lower() in ["png", "jpg", "jpeg"]:
+		if f.get_extension().to_lower() in kinds:
 			found.append(dir.path_join(f))
 	for d: String in DirAccess.get_directories_at(dir):
-		found.append_array(_images(dir.path_join(d)))
+		found.append_array(_images(dir.path_join(d), kinds))
 	found.sort()
 	return found
 

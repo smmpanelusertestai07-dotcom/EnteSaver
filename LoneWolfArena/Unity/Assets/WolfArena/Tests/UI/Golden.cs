@@ -11,11 +11,11 @@ namespace WolfArena.UI.Tests
     /// The UI goldens (LoneWolfArena/Unity/Goldens/UI, made by Godot 4.7.2 from Goldens/UI/make_ui.gd): found by
     /// walking up from the working directory (the project folder in Unity) to the first folder with Goldens/,
     /// and read as plain JSON: objects as Dictionary&lt;string, object&gt;, arrays as List&lt;object&gt;, numbers as
-    /// double (invariant), strings, bools and null.
+    /// double (invariant), strings, bools and null. The two of the pictures (ui_art, pictures) are from a later pin.
     /// </summary>
     static class Golden
     {
-        public static Dictionary<string, object> Load(string name)
+        public static Dictionary<string, object> Load(string name, string pin = "19eeff1")
         {
             string dir = Directory.GetCurrentDirectory();
             while (dir != null && !Directory.Exists(Path.Combine(dir, "Goldens")))
@@ -24,7 +24,7 @@ namespace WolfArena.UI.Tests
             string path = Path.Combine(dir, "Goldens", "UI", name);
             Assert.That(File.Exists(path), Is.True, "missing golden Goldens/UI/" + name);
             var golden = (Dictionary<string, object>)new Reader(File.ReadAllText(path, Encoding.UTF8)).Document();
-            Assert.That(golden["pin"], Is.EqualTo("19eeff1"), "Goldens/UI/" + name + " is from the pin");
+            Assert.That(golden["pin"], Is.EqualTo(pin), "Goldens/UI/" + name + " is from the pin");
             return golden;
         }
 
