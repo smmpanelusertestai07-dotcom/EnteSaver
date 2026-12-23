@@ -23,9 +23,12 @@ phrase       | THE PACK FOLLOWS YOU                              | THE SAMPLE FO
 phrase       | EVERY WOLF FALLS ONCE                             | EVERYBODY FALLS ONCE
 name part    | WOLF                                              | OTTER
 
-# These hold no wolf's word and may stay; the pictures of the first three show a wolf (art_list.txt).
+# These hold no wolf's word and may stay; but a name says what its picture shows, and those of the first five are drawn anew
+# (art_list.txt). The script that draws the profile pictures has a name for each: Unity/Tools/look/make_pictures.py, at its top.
 # avatar     | FERAL                                             |
 # avatar     | CLAW MARK                                         |
+# avatar     | FROSTBITE                                         |
+# avatar     | NIGHT MASK                                        |
 # banner     | BLOOD MOON                                        |
 # side       | STEEL JACKALS                                     |
 # side       | GRIM COYOTES                                      |

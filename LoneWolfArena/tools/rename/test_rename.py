@@ -338,6 +338,13 @@ class WhatItDoesNotKnow(unittest.TestCase):
         t.put(SCRIPTS + "App/Y.cs", 'namespace WolfArena.App\n{\n    const string A = $"{wolf} the wolf";\n}\n')
         self.assertIn("Scripts/App/Y.cs:3", t.run("--check", code=1))
 
+    def test_a_script_may_name_a_picture_by_its_file(self):
+        t = Tree(self, "tools: folders, assemblies, marks", "word: the avatar HOWLER", look=("look: the old names of things",))
+        t.put(GAME + "Unity/Tools/look/make.py", "# howler: a moon behind a water tower\n")
+        t.run("--check", code=0)
+        t.put(GAME + "Unity/Tools/look/make.py", "# HOWLER: a moon behind a water tower\n")
+        self.assertIn("Unity/Tools/look/make.py:1", t.run("--check", code=1))
+
     def test_a_new_file_with_an_old_word_in_its_name(self):
         t = Tree(self, "names of files", "folders, assemblies and files", look=("look: names of pictures and files", "look: wolf"))
         t.put(GAME + "Unity/Assets/WolfArena/Resources/Art/UI/mode_lonewolf.jpg", b"\xff\xd8\0")
@@ -558,6 +565,14 @@ class ThePapers(unittest.TestCase):
             program = f.read()
         for option in re.findall(r"--[a-z-]+", run + " --write --places"):
             self.assertIn('add_argument("%s"' % option, program)
+
+    def test_a_profile_picture_that_is_drawn_anew_can_have_a_new_name(self):
+        """The name under a picture says what is on it, so the words file can change each one of them."""
+        rows = rename.read_table(os.path.join(HERE, rename.TABLE), rename.New("SAMPLE NAMED", "SAMPLE", "com.sample.named", "sample-named.example"))
+        named = {r.old.lower().replace(" ", "_") for r in rows if r.do == "WORDS" and r.scope == "avatar"}
+        drawn = re.findall(r"(?m)^ (\w+)\.png ", self.paper("art_list.txt").split("\n4. PROFILE PICTURES", 1)[1].split("\n5. ", 1)[0])
+        self.assertEqual(len(drawn), 6)
+        self.assertEqual([name for name in drawn if name not in named], [])
 
     def test_every_picture_of_the_art_list_has_the_size_that_is_written(self):
         """It holds the new pictures too: they take the old ones' names and sizes (the logo alone may be wider)."""

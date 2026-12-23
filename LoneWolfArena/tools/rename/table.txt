@@ -749,6 +749,28 @@ stays = yes
 files = Unity/**
 why = a profile picture's name: no wolf's word by itself
 
+[word: the avatar FROSTBITE]
+do = WORDS
+scope = avatar
+old = FROSTBITE
+most = 12
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/SaveTables/SaveTables.cs
+stays = yes
+files = Unity/Assets/WolfArena/Scripts/Core.Rules/SaveTables/SaveTables.cs Unity/Goldens/Save/save_tables.json Unity/Assets/WolfArena/Tests/UI/**
+what = (?<=")FROSTBITE(?=")
+why = a profile picture's name: no wolf's word by itself; its picture shows a wolf's face of ice and is drawn anew, so its name may have to change
+
+[word: the avatar NIGHT MASK]
+do = WORDS
+scope = avatar
+old = NIGHT MASK
+most = 12
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/SaveTables/SaveTables.cs
+stays = yes
+files = Unity/Assets/WolfArena/Scripts/Core.Rules/SaveTables/SaveTables.cs Unity/Goldens/Save/save_tables.json Unity/Assets/WolfArena/Tests/UI/**
+what = (?<=")NIGHT MASK(?=")
+why = a profile picture's name: no wolf's word by itself; its picture shows a mask with fangs and a ghost wolf and is drawn anew, so its name may have to change
+
 [word: the side IRON WOLVES]
 do = WORDS
 scope = side
@@ -948,8 +970,8 @@ why = the outfit's id and how its model was made: the program's own notes, on no
 [tools: folders, assemblies, marks]
 do = KEEP
 files = Unity/Tools/**
-what = (?i)w[o0]lf|wolves
-why = scripts and notes for programmers: assemblies, folders of the build machine, marks of their own tests; the name, the package and the addresses in them are changed by the rows above
+what = (?i)w[o0]lf|wolves|(?-i:\bhowler\b)
+why = scripts and notes for programmers: assemblies, folders of the build machine, marks of their own tests, a picture by its file's name; the name, the package and the addresses in them are changed by the rows above
 
 [ids in the papers]
 do = KEEP
