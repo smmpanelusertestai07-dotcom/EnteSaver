@@ -215,6 +215,7 @@ test('every text can be read against its ground, and every button is 48 px high'
   ]) assert.ok(contrast(c(ink), c(ground)) >= least, `${ink} on ${ground}: ${contrast(c(ink), c(ground)).toFixed(2)}`);
   assert.match(css, /\.button\{[^}]*min-height:66px/);
   for (const part of ['.top a', '.foot li a', '.more a']) assert.match(css, new RegExp(`${part.replace(/[.]/g, '\\.')}\\{[^}]*min-height:48px`), part);
+  for (const part of ['.top .name', '.top nav a', '.foot li a']) assert.match(css, new RegExp(`${part.replace(/[.]/g, '\\.')}\\{[^}]*min-width:48px`), `${part}: a thumb needs the width too`);
   assert.match(css, /summary\{[^}]*min-height:62px/);
   assert.match(css, /@media \(prefers-reduced-motion:no-preference\)\{\s*\.sea::before\{animation/, 'nothing moves for people who do not want it');
 });
@@ -309,6 +310,17 @@ test('the name fills the screen, long or short, and never runs over the edge', (
     assert.ok(h.vw <= 30 && h.vw >= 8 && h.px <= 230, `${n}: ${JSON.stringify(h)}`);
   }
   assert.match(headline('A & B').html, /A &amp; B/);
+});
+
+test('a long name, address, handle or file name goes on in the next line, never past the edge of a narrow phone', () => {
+  const css = read('pages/site.css');
+  assert.match(css, /\nbody\{[^}]*overflow-wrap:break-word/, 'every text inherits it');
+  // the words of a command stay whole while they fit into a line, and only then
+  assert.match(css, /\ncode span\{display:inline-block;max-width:100%\}/);
+  assert.doesNotMatch(css, /code span[^{]*\{[^}]*nowrap/);
+  // what never breaks is short and our own: the name on top (its size follows its length), a button, a telephone number
+  const nowrap = [...css.matchAll(/([^{}\n]+)\{[^}]*white-space:nowrap/g)].map((m) => m[1]);
+  assert.deepEqual(nowrap, ['.nb', '.off,.skip', '.title h1']);
 });
 
 test('five pictures and four features, each a short true sentence', () => {
