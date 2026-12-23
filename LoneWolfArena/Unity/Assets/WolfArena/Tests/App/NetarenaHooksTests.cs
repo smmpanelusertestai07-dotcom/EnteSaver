@@ -1163,6 +1163,7 @@ namespace WolfArena.App.Tests
         internal sealed class ConnectingPeer : IWebSocketPeer
         {
             public string[] SupportedProtocols { get; set; }
+            public string[] HandshakeHeaders { get; set; }
             public double HeartbeatInterval { get; set; }
             public int InboundBufferSize { get; set; }
             public int OutboundBufferSize { get; set; }
@@ -1178,6 +1179,7 @@ namespace WolfArena.App.Tests
             public int GetCloseCode() => -1;
             public string GetCloseReason() => "";
             public string GetSelectedProtocol() => "";
+            public int GetHandshakeStatus() => 0;
         }
 
         /// No sockets: the session's client is made with a url no socket is opened for.

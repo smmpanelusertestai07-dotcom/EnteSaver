@@ -176,6 +176,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public LoopbackPeer(LoopbackNet net) => this.net = net;
 
         public string[] SupportedProtocols { get; set; } = new string[0];
+        public string[] HandshakeHeaders { get; set; } = new string[0];
         public double HeartbeatInterval { get; set; }
         public int InboundBufferSize { get; set; } = 65535;
         public int OutboundBufferSize { get; set; } = 65535;
@@ -306,5 +307,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
         public string GetCloseReason() => closeReason;
 
         public string GetSelectedProtocol() => selected;
+        public int GetHandshakeStatus() => 0;
     }
 }

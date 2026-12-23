@@ -1252,6 +1252,7 @@ namespace WolfArena.UI.Tests
 
             public RelaySocket(IFileStore files) { this.files = files; }
             public string[] SupportedProtocols { get; set; } = new string[0];
+            public string[] HandshakeHeaders { get; set; } = new string[0];
             public double HeartbeatInterval { get; set; }
             public int InboundBufferSize { get; set; }
             public int OutboundBufferSize { get; set; }
@@ -1280,6 +1281,7 @@ namespace WolfArena.UI.Tests
             public int GetCloseCode() => 1000;
             public string GetCloseReason() => "";
             public string GetSelectedProtocol() => "mqtt";
+            public int GetHandshakeStatus() => 0;
         }
 
         /// <summary>The Cloud's sockets (INetFactory): the one RelaySocket.</summary>

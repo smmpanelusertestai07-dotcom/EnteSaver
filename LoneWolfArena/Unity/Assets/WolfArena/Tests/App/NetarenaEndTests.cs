@@ -1139,6 +1139,7 @@ namespace WolfArena.App.Tests
             }
 
             public string[] SupportedProtocols { get; set; } = new string[0];
+            public string[] HandshakeHeaders { get; set; } = new string[0];
             public double HeartbeatInterval { get; set; }
             public int InboundBufferSize { get; set; }
             public int OutboundBufferSize { get; set; }
@@ -1179,6 +1180,7 @@ namespace WolfArena.App.Tests
             public int GetCloseCode() => closeCode;
             public string GetCloseReason() => closeReason;
             public string GetSelectedProtocol() => "";
+            public int GetHandshakeStatus() => 0;
         }
 
         /// The screens over the match: the results opened, each with its result.

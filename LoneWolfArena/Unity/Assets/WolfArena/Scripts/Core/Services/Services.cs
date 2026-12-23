@@ -186,6 +186,7 @@ namespace WolfArena.Core
     public interface IWebSocketPeer
     {
         string[] SupportedProtocols { get; set; }
+        string[] HandshakeHeaders { get; set; }         // "Name: value", lines of the request that opens the link
         double HeartbeatInterval { get; set; }
         int InboundBufferSize { get; set; }
         int OutboundBufferSize { get; set; }
@@ -201,6 +202,9 @@ namespace WolfArena.Core
         int GetCloseCode();
         string GetCloseReason();
         string GetSelectedProtocol();
+        /// The HTTP status a request that brought HandshakeHeaders was refused with (401, 403, 503 ...); 0: none known.
+        /// (Not Godot's, which only prints it.)
+        int GetHandshakeStatus();
     }
 
     /// Godot's PacketPeerUDP (the direct path, STUN, LAN).

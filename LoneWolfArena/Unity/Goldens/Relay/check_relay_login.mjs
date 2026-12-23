@@ -5,6 +5,7 @@
 //   server/relay/src/hub.js   the Hub's login (makeHub): the user an account id, "<ms>.<signature>", the time
 //                             within CLOCK_SLACK of the relay's clock, the account's key from the database, the
 //                             signature over relayText;
+//   server/relay/test/fakes.mjs  makeHubFor: a whole Hub on the relay's own stand-ins (its storage empty);
 //   server/src/auth.js        importPk, verifySig; server/src/util.js sha256Hex, ID_RE (the hello's account id).
 // Not here, so stood in for: the relay's database (one account: the golden key's, its id the server's hello makes,
 // its public text the key's file after the TEST KEY line) and the relay's clock (the game's server's: the phone's
@@ -19,8 +20,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLOCK_SLACK, MAX_PAYLOAD, makeHub, relayText } from '../../../server/relay/src/hub.js';
+import { CLOCK_SLACK, MAX_PAYLOAD, relayText } from '../../../server/relay/src/hub.js';
 import { T, parseConnect, split } from '../../../server/relay/src/mqtt.js';
+import { makeHubFor } from '../../../server/relay/test/fakes.mjs';
 import { importPk, verifySig } from '../../../server/src/auth.js';
 import { ID_RE, sha256Hex } from '../../../server/src/util.js';
 
@@ -35,10 +37,6 @@ if (args.length !== 0 && args.length !== 2) {
 }
 const input = args[0] ?? join(here, 'from_unity', 'relay_login.txt');
 const output = args[1] ?? join(here, 'from_unity', 'relay_login_node.txt');
-
-// The Hub class on a stand-in base (index.js gives it cloudflare:workers' DurableObject): only its login is called,
-// on an object that has the one thing login reads, env.DB.
-const Hub = makeHub(class {});
 
 // A golden key's public text: its file after the TEST KEY line.
 function publicKey(n) {
@@ -85,7 +83,7 @@ async function check(f) {
   const phone = Number(f.phone_ms);
   const server = phone + Number(f.offset_ms);
   const key = await importPk(pk);
-  const relay = { env: { DB: accounts(id, pk) } };
+  const relay = await makeHubFor({ DB: accounts(id, pk) });
   const a = {
     key: f.key,
     one_connect: one,
@@ -95,8 +93,8 @@ async function check(f) {
     on_server_clock: ts === server,
     verified: key !== null && sig !== '' && (await verifySig(key, relayText(tsText), sig)),
     next_ts_verified: key !== null && sig !== '' && (await verifySig(key, relayText(String(ts + 1)), sig)),
-    taken_at_server_time: one && (await Hub.prototype.login.call(relay, body, server)) === id,
-    refused_at_phone_time: one && (await Hub.prototype.login.call(relay, body, phone)) === null,
+    taken_at_server_time: one && (await relay.login(body, server))?.id === id,
+    refused_at_phone_time: one && (await relay.login(body, phone)) === null,
     connect_sha256: await sha256Hex(message),
   };
   a.ok = a.one_connect && a.parsed && a.user_ok && a.on_server_clock && a.verified && !a.next_ts_verified

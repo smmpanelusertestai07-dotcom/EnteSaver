@@ -79,6 +79,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             string closeReason = "";
 
             public string[] SupportedProtocols { get; set; } = Array.Empty<string>();
+            public string[] HandshakeHeaders { get; set; } = Array.Empty<string>();
             public double HeartbeatInterval { get; set; }
             public int InboundBufferSize { get; set; } = 65535;
             public int OutboundBufferSize { get; set; } = 65535;
@@ -217,6 +218,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             public int GetCloseCode() => endCode;
             public string GetCloseReason() => endReason;
             public string GetSelectedProtocol() => "";
+            public int GetHandshakeStatus() => 0;
 
             /// The line torn down here with no close either way (a phone gone from Wi-Fi to mobile data): the reader
             /// ends with no code (Godot's -1).

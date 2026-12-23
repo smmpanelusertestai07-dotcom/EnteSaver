@@ -32,6 +32,12 @@
 //     connect_to_url refuses RELAY_URL before anything leaves the phone, which _connect takes as a link that could
 //     not open (Godot's own path: _link_failed). Cloud's one change for it: offline_line says that such a build has no
 //     online play (LiveRelayGate.TEST_BUILD_LINE), where NO INTERNET would send its tester looking for a network.
+//   THE SIGN-IN IN THE REQUEST (the port's own: Tools/ported_from/gap_relay_door.txt; cloud.gd's request brings nothing
+//     and signs in with its CONNECT alone): the request that opens the link brings the CONNECT's sign-in in its headers
+//     (Cloud.Mqtt.cs SignInHeaders), made in _connect for each try and kept for the CONNECT (linkPass), so that the
+//     relay knows who asks before there is a link. A request refused with 401 or 403 is waited out as a CONNACK 5
+//     (RequestRefused, _on_refused); any other answer, a 503 too, is a link that failed (_link_failed). Only _connect
+//     sets those headers, for relay_url()'s relay, and only the gate's MayOpen lets them leave.
 //   The calls into what the OWNER CHANGE of 5 Dec 22:40 takes off the phones (online matches go to the match
 //     server: the direct paths _tick_direct / _tick_pairs, the all-human match _check_members / _mk_tick /
 //     _multi_start / _multi_abort, gseek's _tick_mm, the match resume _save_resume, the match room's own traffic
@@ -56,6 +62,10 @@ namespace WolfArena.Net.Protocol
 {
     public sealed partial class Cloud
     {
+        /// The sign-in of the link that is open or being opened (relay_password's text; the port's own, THE SIGN-IN IN THE
+        /// REQUEST): what its request brought, and its CONNECT's password.
+        string linkPass = "";
+
         // ---------------------------------------------------------------- the node (cloud.gd 521-538)
 
         /// (_ready) The node enters the tree. [C#: NetHost.CloudService calls it once, after it made Cloud; Godot's
@@ -162,6 +172,8 @@ namespace WolfArena.Net.Protocol
             Ws.InboundBufferSize = 1 << 20;      // (the relay hands over every kept card at once when the ONLINE list opens)
             Ws.OutboundBufferSize = 1 << 18;
             Ws.HeartbeatInterval = HEARTBEAT_S;
+            linkPass = RelayPassword(UnixMs() + server.ServerOffset, Key);
+            Ws.HandshakeHeaders = SignInHeaders(MyId, linkPass);     // (the port's own: THE SIGN-IN IN THE REQUEST)
             Rx.Clear();
             RxSkip = 0;
             Connected = false;
@@ -231,7 +243,8 @@ namespace WolfArena.Net.Protocol
             ProbeMs = -100000;
         }
 
-        /// (_on_refused) The relay said no (CONNACK 5; it closes the link). Why, from what the game's server said
+        /// (_on_refused) The relay said no (CONNACK 5; it closes the link. Or, the port's own, 401 or 403 to the request
+        /// for one: RequestRefused). Why, from what the game's server said
         /// (relay_refused), and when to ask again: no account yet ("hello": the server's hello first, then
         /// the relay at once, _process; a server that does not answer: after a growing wait); SERVER IS FULL
         /// or a closed account ("full", "closed"): not this run (the lobby says why: offline_line); an
@@ -273,6 +286,11 @@ namespace WolfArena.Net.Protocol
         /// went away), the relay's host going away (1001, 1006, 1011), or one after the CONNACK.
         public static bool ClosedAsRefused(bool connected, bool sentConnect, long closeCode) =>
             !connected && sentConnect && closeCode == 1000;
+
+        /// Whether the relay refused the request that was to open the link (the port's own: THE SIGN-IN IN THE REQUEST), by
+        /// the HTTP status it answered with: 401 or 403, a sign-in it does not take. Any other (503: it can not say now;
+        /// 0: no answer) is a link that failed.
+        public static bool RequestRefused(int status) => status == 401 || status == 403;
 
         /// Why the relay refused this phone, from the game's server: "full", "closed", "blocked" (closed by
         /// the admin panel's BLOCK: ServerApi asks again now and then), "hello" (no answer to its hello yet:
@@ -554,14 +572,14 @@ namespace WolfArena.Net.Protocol
             WsState st = Ws.GetReadyState();
             if (st == WsState.Closed)
             {
-                bool refused = ClosedAsRefused(Connected, SentConnect, Ws.GetCloseCode());
+                bool refused = ClosedAsRefused(Connected, SentConnect, Ws.GetCloseCode()) || RequestRefused(Ws.GetHandshakeStatus());
                 Ws = null;
                 Connected = false;
                 if (InSession)
                     NoteAbsent(LastRxMs);        // (the match goes on: this phone connects again, AWAY meanwhile)
                 if (refused)
                 {
-                    OnRefused();                 // (its CONNACK 5 came with the close: closed_as_refused)
+                    OnRefused();                 // (its CONNACK 5 came with the close: closed_as_refused; or its 403)
                     return;
                 }
                 LinkFailed();
@@ -911,6 +929,7 @@ namespace WolfArena.Net.Protocol
             }
 
             public string[] SupportedProtocols { get => ws.SupportedProtocols; set => ws.SupportedProtocols = value; }
+            public string[] HandshakeHeaders { get => ws.HandshakeHeaders; set => ws.HandshakeHeaders = value; }
             public double HeartbeatInterval { get => ws.HeartbeatInterval; set => ws.HeartbeatInterval = value; }
             public int InboundBufferSize { get => ws.InboundBufferSize; set => ws.InboundBufferSize = value; }
             public int OutboundBufferSize { get => ws.OutboundBufferSize; set => ws.OutboundBufferSize = value; }
@@ -926,6 +945,7 @@ namespace WolfArena.Net.Protocol
             public int GetCloseCode() => ws.GetCloseCode();
             public string GetCloseReason() => ws.GetCloseReason();
             public string GetSelectedProtocol() => ws.GetSelectedProtocol();
+            public int GetHandshakeStatus() => ws.GetHandshakeStatus();
         }
     }
 

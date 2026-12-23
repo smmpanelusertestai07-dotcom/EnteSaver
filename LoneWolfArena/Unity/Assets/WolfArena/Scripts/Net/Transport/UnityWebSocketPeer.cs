@@ -32,8 +32,17 @@
 //     CLOSING (cloud.gd drops the socket at once in every case, Godot's destructor then cuts the TCP link: here
 //     nothing is left running after that time).
 //   Text frames (the relay sends none) are read as their UTF-8 bytes, as get_packet() gives them.
-//   Godot's TLS options and handshake_headers are not in IWebSocketPeer (cloud.gd sets neither): wss:// checks the
-//     server's certificate against the system's roots (Unity's TLS), as Godot's default TLSOptions.client().
+//   Godot's TLS options are not in IWebSocketPeer (cloud.gd sets none): wss:// checks the server's certificate against
+//     the system's roots (Unity's TLS), as Godot's default TLSOptions.client().
+//   handshake_headers -> ClientWebSocketOptions.SetRequestHeader (read at connect; cloud.gd sets none, the port's Cloud
+//     its sign-in): the phones' own System.dll (Unity's unityaot class library) writes each as a line of the request,
+//     after Sec-WebSocket-Key. They go to connect_to_url's address and no other (no redirect is followed), and nothing
+//     here writes them, or an exception that could hold one, to a log.
+//   GetHandshakeStatus (the port's own; Godot prints the status and gives close code -1): which status refused a request
+//     that brought such lines. Unity's ClientWebSocket does not say: of an answer that is no link it throws "Unable to
+//     connect to the remote server" with no exception inside (one that found nobody has one), whatever the status. So
+//     the same request is then asked once more by hand, over TCP and TLS as ClientWebSocket opens them, up to the
+//     status, and that connection is dropped. No answer within CLOSE_WAIT_MS: 0, a link that failed.
 // PER FRAME: Poll, GetReadyState, GetAvailablePacketCount and Send allocate nothing while nothing comes (a message
 // that came is its own byte[], as Godot's get_packet gives a new PackedByteArray; Send copies the bytes it is given,
 // as Godot's queue does).
@@ -41,7 +50,13 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
 using System.Net.WebSockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using WolfArena.Core;
@@ -67,13 +82,14 @@ namespace WolfArena.Net
 
         // Godot's defaults (transport.txt ws.default.*).
         public string[] SupportedProtocols { get; set; } = new string[0];
+        public string[] HandshakeHeaders { get; set; } = new string[0];
         public double HeartbeatInterval { get; set; }
         public int InboundBufferSize { get; set; } = 65535;
         public int OutboundBufferSize { get; set; } = 65535;
         public int MaxQueuedPackets { get; set; } = 4096;
 
         WsState state = WsState.Closed;
-        int closeCode = -1;
+        int closeCode = -1, handshakeStatus;
         string closeReason = "";
         string selectedProtocol = "";
         readonly Queue<byte[]> packets = new Queue<byte[]>();
@@ -110,10 +126,11 @@ namespace WolfArena.Net
             Drop(false);                             // (a link still closing: Godot's _clear() drops it)
             closeCode = -1;
             closeReason = "";
+            handshakeStatus = 0;
             selectedProtocol = "";
             packets.Clear();
-            var protocols = SupportedProtocols ?? new string[0];
-            link = new Link(uri, (string[])protocols.Clone(), HeartbeatInterval, Math.Max(InboundBufferSize, 1),
+            string[] protocols = SupportedProtocols ?? new string[0], headers = HandshakeHeaders ?? new string[0];
+            link = new Link(uri, (string[])protocols.Clone(), (string[])headers.Clone(), HeartbeatInterval, Math.Max(InboundBufferSize, 1),
                 Math.Max(OutboundBufferSize, 0), Math.Max(MaxQueuedPackets, 1));
             state = WsState.Connecting;
             link.Start();
@@ -143,6 +160,7 @@ namespace WolfArena.Net
                             l.Taken(e.Data.Length);     // (CLOSING: nothing is read any more)
                         break;
                     case EventKind.Closed:
+                        handshakeStatus = e.Status;
                         Finish(e.Code, e.Text);
                         return;
                 }
@@ -199,6 +217,8 @@ namespace WolfArena.Net
         public string GetCloseReason() => closeReason;
 
         public string GetSelectedProtocol() => selectedProtocol;
+
+        public int GetHandshakeStatus() => handshakeStatus;
 
         /// <summary>CLOSED: what was left to read is gone, the link (if any) is cut.</summary>
         void Finish(int code, string reason, bool keepCode = false, bool now = false)
@@ -317,20 +337,22 @@ namespace WolfArena.Net
 
         enum EventKind { Opened, Message, Closed }
 
-        /// <summary>What the worker tells Poll: the link opened (Text: the subprotocol), a whole message, or the end.</summary>
+        /// <summary>What the worker tells Poll: the link opened (Text: the subprotocol), a whole message, or the end (Status:
+        /// GetHandshakeStatus's).</summary>
         readonly struct Event
         {
             internal readonly EventKind Kind;
             internal readonly byte[] Data;
-            internal readonly int Code;
+            internal readonly int Code, Status;
             internal readonly string Text;
 
-            internal Event(EventKind kind, byte[] data, int code, string text)
+            internal Event(EventKind kind, byte[] data, int code, string text, int status = 0)
             {
                 Kind = kind;
                 Data = data;
                 Code = code;
                 Text = text;
+                Status = status;
             }
         }
 
@@ -359,7 +381,7 @@ namespace WolfArena.Net
             internal readonly ConcurrentQueue<Event> Events = new ConcurrentQueue<Event>();
             internal readonly int Inbound, Outbound, MaxQueued;
             readonly Uri uri;
-            readonly string[] protocols;
+            readonly string[] protocols, headers;
             readonly double heartbeat;
             readonly ConcurrentQueue<Outgoing> outgoing = new ConcurrentQueue<Outgoing>();
             readonly SemaphoreSlim outSignal = new SemaphoreSlim(0);
@@ -368,10 +390,11 @@ namespace WolfArena.Net
             int outCount, inCount, ended, let;
             volatile bool closeQueued;
 
-            internal Link(Uri uri, string[] protocols, double heartbeat, int inbound, int outbound, int maxQueued)
+            internal Link(Uri uri, string[] protocols, string[] headers, double heartbeat, int inbound, int outbound, int maxQueued)
             {
                 this.uri = uri;
                 this.protocols = protocols;
+                this.headers = headers;
                 this.heartbeat = heartbeat;
                 Inbound = inbound;
                 Outbound = outbound;
@@ -430,10 +453,10 @@ namespace WolfArena.Net
             void Post(Event e) => Events.Enqueue(e);
 
             /// <summary>The link is over (the first word counts): Poll makes the peer CLOSED with this code.</summary>
-            void End(int code, string reason)
+            void End(int code, string reason, int status = 0)
             {
                 if (Interlocked.Exchange(ref ended, 1) == 0)
-                    Post(new Event(EventKind.Closed, null, code, reason ?? ""));
+                    Post(new Event(EventKind.Closed, null, code, reason ?? "", status));
             }
 
             async Task RunAsync()
@@ -444,8 +467,21 @@ namespace WolfArena.Net
                 {
                     foreach (string p in protocols)
                         ws.Options.AddSubProtocol(p);
+                    foreach (string line in headers)
+                    {
+                        int colon = line.IndexOf(':');
+                        ws.Options.SetRequestHeader(line.Substring(0, colon).Trim(), line.Substring(colon + 1).Trim());
+                    }
                     ws.Options.KeepAliveInterval = heartbeat > 0.0 ? TimeSpan.FromSeconds(heartbeat) : TimeSpan.Zero;
-                    await ws.ConnectAsync(uri, cut.Token).ConfigureAwait(false);
+                    try
+                    {
+                        await ws.ConnectAsync(uri, cut.Token).ConfigureAwait(false);
+                    }
+                    catch (WebSocketException e) when (e.InnerException == null && headers.Length > 0)
+                    {
+                        End(-1, "", await StatusAsync().ConfigureAwait(false));   // (answered, and not with a link)
+                        return;
+                    }
                     string chosen = ws.SubProtocol ?? "";
                     if (protocols.Length > 0 && Array.IndexOf(protocols, chosen) < 0)
                     {
@@ -475,6 +511,66 @@ namespace WolfArena.Net
                     {
                     }
                 }
+            }
+
+            /// <summary>The status this link's request is answered with, asked by hand (GetHandshakeStatus; 0: no answer).</summary>
+            async Task<int> StatusAsync()
+            {
+                try
+                {
+                    cut.CancelAfter(CLOSE_WAIT_MS);
+                    foreach (IPAddress at in await Dns.GetHostAddressesAsync(uri.DnsSafeHost).ConfigureAwait(false))
+                    {
+                        using (var socket = new Socket(at.AddressFamily, SocketType.Stream, ProtocolType.Tcp))
+                        using (cut.Token.Register(socket.Dispose))
+                        {
+                            try
+                            {
+                                await socket.ConnectAsync(at, uri.Port).ConfigureAwait(false);
+                            }
+                            catch (SocketException)
+                            {
+                                continue;                // (a phone without IPv6: the next address)
+                            }
+                            return await StatusAsync(new NetworkStream(socket)).ConfigureAwait(false);
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                    // (no TLS, no answer, too late)
+                }
+                return 0;
+            }
+
+            async Task<int> StatusAsync(Stream s)
+            {
+                if (uri.Scheme == "wss")
+                {
+                    var tls = new SslStream(s);
+                    await tls.AuthenticateAsClientAsync(uri.Host, new X509CertificateCollection(), SslProtocols.None, false).ConfigureAwait(false);
+                    s = tls;
+                }
+                var ask = new StringBuilder("GET ").Append(uri.PathAndQuery).Append(" HTTP/1.1\r\nHost: ").Append(uri.Host).Append(':').Append(uri.Port)
+                    .Append("\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ")
+                    .Append(Convert.ToBase64String(Guid.NewGuid().ToByteArray())).Append("\r\n");
+                foreach (string line in headers)
+                    ask.Append(line).Append("\r\n");
+                if (protocols.Length > 0)
+                    ask.Append("Sec-WebSocket-Protocol: ").Append(string.Join(", ", protocols)).Append("\r\n");
+                byte[] bytes = Encoding.ASCII.GetBytes(ask.Append("\r\n").ToString());
+                await s.WriteAsync(bytes, 0, bytes.Length, cut.Token).ConfigureAwait(false);
+                var start = new byte["HTTP/1.1 403".Length];
+                for (int n = 0; n < start.Length;)
+                {
+                    int got = await s.ReadAsync(start, n, start.Length - n, cut.Token).ConfigureAwait(false);
+                    if (got <= 0)
+                        return 0;
+                    n += got;
+                }
+                string text = Encoding.ASCII.GetString(start);
+                return text.StartsWith("HTTP/1.", StringComparison.Ordinal) && int.TryParse(text.Substring(9), System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out int status) ? status : 0;
             }
 
             /// <summary>Reads whole messages until the link closes; waits while the unread ones fill the buffer.</summary>
