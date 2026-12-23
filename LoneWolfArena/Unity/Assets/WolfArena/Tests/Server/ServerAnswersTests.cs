@@ -36,8 +36,9 @@ namespace WolfArena.Server.Tests
             Assert.That(ServerApi.ErrText("update"), Is.EqualTo("UPDATE THE GAME TO PLAY PAID ROOMS"));
             Assert.That(ServerApi.ErrText("name"), Is.EqualTo("THIS NAME IS NOT TAKEN: CHOOSE ANOTHER ONE"));
             Assert.That(ServerApi.ErrText("clock"), Is.EqualTo("THIS PHONE'S DATE AND TIME ARE WRONG: SET THEM TO AUTOMATIC, THEN TRY AGAIN"));
+            Assert.That(ServerApi.ErrText("integrity"), Is.EqualTo("INSTALL THE GAME FROM ITS OFFICIAL PAGE: THIS COPY CANNOT PLAY ONLINE"));
             Assert.That(ServerApi.ErrText("banned"), Is.EqualTo("YOUR ACCOUNT CANNOT PLAY ONLINE MATCHES RIGHT NOW."), "(an answer that says no time)");
-            foreach (string err in new[] { "kicked", "match_off", "adult", "update", "name", "clock", "banned" })
+            foreach (string err in new[] { "kicked", "match_off", "adult", "update", "name", "clock", "integrity", "banned" })
                 Assert.That(ServerApi.ERR_TEXT.ContainsKey(err), Is.False, "Godot's own list stays Godot's: " + err);
         }
 

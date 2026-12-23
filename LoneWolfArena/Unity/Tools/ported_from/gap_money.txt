@@ -6,8 +6,8 @@ scripts/lobby_friends.gd 3ee736e7 c3824e5   _on_config_changed and _paid_form_op
 Where this port differs, and why:
   EVERY ANSWER HAS ITS WORDS   Godot says SERVER NOT REACHABLE for every code its ERR_TEXT does not have. Here
     (Scripts/Server/ServerApi.Answers.cs; ERR_TEXT stays Godot's, held by ServerConstsTests) "banned" (until when, or for
-    good: the words of a match search refused for the same ban), "kicked", "match_off", "adult", "update", "name" and
-    "clock" have words of their own (MORE_ERR_TEXT); an answer's fields are read where they say more than its code
+    good: the words of a match search refused for the same ban), "kicked", "match_off", "adult", "update", "name",
+    "clock" and "integrity" have words of their own (MORE_ERR_TEXT); an answer's fields are read where they say more than its code
     (AnswerText: 403 "off" for a team size, or for this account alone after RESTORE COINS until a time; 429 "slow" for the
     day's most paid rooms, or the day's spending limit); a code this build does not know says the server's own `msg`, else
     the old line. SaysClosed: only an answer about the part itself opens NOT AVAILABLE RIGHT NOW and switches the part off

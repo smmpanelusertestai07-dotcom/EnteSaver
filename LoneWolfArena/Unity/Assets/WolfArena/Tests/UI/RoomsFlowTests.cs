@@ -735,6 +735,7 @@ namespace WolfArena.UI.Tests
             Pay(Refused(403, "banned", "until", 1766491200L, "level", 1L), "YOUR ACCOUNT CANNOT PLAY ONLINE MATCHES UNTIL 23 DEC 2025  ·  17:30 IST.");
             Pay(Refused(403, "adult", "what", "paid", "msg", "x"), "PAID ROOMS, BUYING AND WITHDRAWING ARE FOR PLAYERS 18 OR OLDER");
             Pay(Refused(409, "clock"), "THIS PHONE'S DATE AND TIME ARE WRONG: SET THEM TO AUTOMATIC, THEN TRY AGAIN");
+            Pay(Refused(403, "integrity"), "INSTALL THE GAME FROM ITS OFFICIAL PAGE: THIS COPY CANNOT PLAY ONLINE");
             Pay(Refused(429, "slow", "what", "paid_rooms"), "TOO MANY PAID ROOMS TODAY: TRY AGAIN TOMORROW");
             Pay(Refused(418, "weird", "msg", "The kettle is on."), "THE KETTLE IS ON.");
             Pay(Refused(418, "weird"), ServerApi.NO_ANSWER);

@@ -21,6 +21,8 @@ namespace WolfArena.Server
             ["update"] = "UPDATE THE GAME TO PLAY PAID ROOMS",
             ["name"] = "THIS NAME IS NOT TAKEN: CHOOSE ANOTHER ONE",
             ["clock"] = "THIS PHONE'S DATE AND TIME ARE WRONG: SET THEM TO AUTOMATIC, THEN TRY AGAIN",
+            // (403 of a match search, a paid room's CREATE and its JOIN, before any fee: the app installed is not the game as it was released)
+            ["integrity"] = "INSTALL THE GAME FROM ITS OFFICIAL PAGE: THIS COPY CANNOT PLAY ONLINE",
         };
 
         /// 403 "banned" {until}: until when, or for good (the words of a match search the server refused:
