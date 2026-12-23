@@ -39,8 +39,11 @@
 //                session): arena.gd _on_tampered, the words and the ways of Banned with the guard's reason ("signature",
 //                "speed", "memory"). The room is left at once, so the other side wins it (in the Godot game this phone's
 //                player stood still there until its results were left). A match decided already only does not count.
-//   Left, NoSeat the player left (back: a counted match recorded as LEFT, as QUIT MATCH records it), the search found no
-//                seat: Done told (TeamArenaNetEntry's way back)
+//   Left         the player left (back: a counted match recorded as LEFT, as QUIT MATCH records it): Done told
+//                (TeamArenaNetEntry's way back)
+//   NoSeat       the scene's own search ended without a seat: NO MATCH FOUND "THE MATCH DID NOT START", the reason as the
+//                lobby's searches say it (Searches.FailText, BannedText; ServerApi's UPDATE NEEDED for a version the server no
+//                longer takes) the lobby's notice, and Done told: back on the entry's way
 // Back to the lobby is the app's (Back: NetarenaHooks, game.gd goto_lobby's team_match cleared); none set (the tests),
 // the scene stays and WentBack says it went. Leaving (the app leaves the scene itself: QUIT MATCH, the results' LOBBY or
 // PLAY AGAIN) stops all of it.
@@ -48,8 +51,9 @@
 // app's one, Arena.MatchNotice (Arena.Net.cs: the 1 vs 1 between phones says its own ends there); the lobby shows it
 // once and empties it as it opens (unity/sp-start: UI's GameScenes.TakePendingNotice, which Lobby.Ready shows:
 // lobby_friends.gd on_lobby_ready).
-// New words (the Godot game has none for a match the room calls off, nor for one that could not start): CALLED_OFF
-// ("MATCH CALLED OFF"), NOT_STARTED_NOTICE ("The match could not start. Nothing was counted.").
+// New words (the Godot game has none for a match the room calls off, for one that could not start, nor for a search that ends in
+// the match's scene): CALLED_OFF ("MATCH CALLED OFF"), NOT_STARTED_NOTICE ("The match could not start. Nothing was counted."),
+// NO_MATCH ("NO MATCH FOUND").
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -89,6 +93,8 @@ namespace WolfArena.Game.Online
         public const string CALLED_OFF = "MATCH CALLED OFF";
         /// The lobby's notice for a match that could not start (new: see the file's head).
         public const string NOT_STARTED_NOTICE = "The match could not start. Nothing was counted.";
+        /// The title of a search that ended without a seat (new: see the file's head).
+        public const string NO_MATCH = "NO MATCH FOUND";
         /// arena.gd's sub-lines under the words.
         public const string COUNTS_AS_LEFT = "THE MATCH COUNTS AS LEFT";
         public const string DID_NOT_START = "THE MATCH DID NOT START";
@@ -374,6 +380,12 @@ namespace WolfArena.Game.Online
                     Tell();
                     break;
                 case OnlineEndKind.NoSeat:
+                    CallOff();
+                    bool old = string.Equals(m.Err, "version", StringComparison.Ordinal);
+                    string none = old ? ServerApi.UPDATE_TITLE : NO_MATCH;
+                    Say(none, OnlineArenaView.BAD, DID_NOT_START);
+                    Notice(none, old ? ServerApi.UPDATE_TEXT : string.Equals(m.Err, "banned", StringComparison.Ordinal)
+                        ? Searches.BannedText(m.Search.BanUntil) : Searches.FailText(m.Err));
                     Tell();
                     break;
             }

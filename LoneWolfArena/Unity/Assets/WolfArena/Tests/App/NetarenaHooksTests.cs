@@ -929,34 +929,73 @@ namespace WolfArena.App.Tests
             Assert.That(flow.Lobbies, Is.EqualTo(0));
         }
 
-        /// PLAY AGAIN with nobody to ask (the other phone never heard in the talk room): the old room left, the match card of a new
-        /// search (the player of the last match is not its opponent), then the match scene.
-        [Test]
-        public void PlayAgainShowsTheMatchCardOfANewSearch()
+        /// PLAY AGAIN alone (nobody to ask, no group): the old room left, then the lobby at once, whose own START is to go for the
+        /// mode just played (NetarenaAgain: NetarenaAgainTests): no match card, and never the match's scene without a seat.
+        [TestCase((int)MatchMode.Solo, 1)]
+        [TestCase((int)MatchMode.Duo, 2)]
+        [TestCase((int)MatchMode.Squad, 4)]
+        public void PlayAgainGoesBackToTheLobbyAndAsksForItsStart(int mode, int size)
         {
             var flow = new ArenaFlow();
             Services.Register<ISceneFlow>(flow);
-            game.TeamMatch = SoloMatch.Duplicate();
-            game.TeamMatch["vs"] = "RIVAL";
-            OnlineArenaView arena = Counted(true, slot => "");
-            var screens = (OnlineScreens)arena.Screens;
-            RoomResult(arena.View, 0, ResultReason.RoundsWon);
+            game.TeamMatch = (mode == (int)MatchMode.Solo ? SoloMatch : DuoMatch).Duplicate();
+            game.TeamMatch["size"] = (long)size;
+            NetarenaHooks.NewHud = _ => hud;
             var fonts = new UiFonts();
             Services.Register<IUiFonts>(fonts);
             var heroes = ResultsScreen.HeroFactory;
             ResultsScreen.HeroFactory = () => null;
+            var go = new GameObject("Online match (play again test)");
             try
             {
-                screens.ShowResults(arena.MatchResult(true, 160L, 120L), null);
-                screens.ResultsView.PlayAgainButton.EmitPressed();
-                Assert.That(match.Left, Is.True, "the old room left at once");
-                TheCardThenTheArena(screens, flow, "VS PLAYER");
-                Assert.That(game.TeamMatch.Get("size"), Is.EqualTo(1L), "a 1 vs 1 again");
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = new MemoryStore();
+                m.UnixMs = () => 5000000L;
+                Assert.That(m.BeginSeated(SeatedSearch(mode, Room), new ConnectingNet(), false), Is.True);
+                OnlineArenaView arena = NetarenaHooks.Attach(entryGo.transform, m, null, null, null);
+                var screens = (OnlineScreens)arena.Screens;
+                Assert.That(NetarenaAgain.Size, Is.EqualTo(0), "nothing asked for yet");
+                screens.ShowResults(new GDict { { "won", true }, { "mode_id", "lonewolf" } }, null);
+                ResultsScreen s = screens.ResultsView;
+                s.PlayAgainButton.EmitPressed();
+                Assert.That(m.Left, Is.True, "the old room left at once");
+                Assert.That(flow.Lobbies, Is.EqualTo(1), "the lobby");
+                Assert.That(flow.Arenas, Is.EqualTo(0), "not the empty yard");
+                Assert.That(s.Find("MatchLoading"), Is.Null, "no card of a match nobody found yet");
+                Assert.That(NetarenaAgain.Size, Is.EqualTo(size), "its START goes for what was played");
+                Assert.That(game.TeamMatch.Count, Is.EqualTo(0), "team_match cleared as a lobby opens");
+                for (int i = 0; i < 20; i++)
+                    screens.Process(0.1);
+                Assert.That(flow.Lobbies + flow.Arenas, Is.EqualTo(1), "once");
             }
             finally
             {
+                NetarenaAgain.Forget();
+                UnityEngine.Object.DestroyImmediate(go);
                 ResultsScreen.HeroFactory = heroes;
                 fonts.Dispose();
+            }
+        }
+
+        /// The match's scene with no seat handed to it searches itself: in the player's outfit, as the lobby's searches do.
+        [Test]
+        public void TheScenesOwnSearchAsksInThePlayersOutfit()
+        {
+            Assert.That(asks[0].Get("outfit"), Is.EqualTo("default"), "a new player's");
+            game.Profile["bundle"] = "desert";
+            var go = new GameObject("Online match (outfit test)");
+            try
+            {
+                var bodies = new List<GDict>();
+                go.AddComponent<OnlineMatch>().Begin(new MatchSearch((body, done) => bodies.Add(body)), new NoNet(), (int)MatchMode.Squad, false);
+                Assert.That(bodies.Count, Is.EqualTo(1));
+                Assert.That(bodies[0].Get("mode"), Is.EqualTo((long)MatchMode.Squad));
+                Assert.That(bodies[0].Get("outfit"), Is.EqualTo(Searches.Outfit(game)), "what the lobby's search sends");
+                Assert.That(bodies[0].Get("outfit"), Is.EqualTo("desert"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
             }
         }
 
@@ -1152,6 +1191,98 @@ namespace WolfArena.App.Tests
                 Assert.That(real.Visible, Is.True, "and the HUD is back with the match");
                 CoverFrames(m, 5);
                 Assert.That(screens.CoverView, Is.Null, "no cover any more");
+            });
+        }
+
+        // the scene's own search: nothing of the seat yet
+        void OnACoveredSearch(Action<OnlineMatch, OnlineScreens, WolfArena.UI.Hud.HUD, Action<ServerReply>> check)
+        {
+            var fonts = new UiFonts();
+            Services.Register<IUiFonts>(fonts);
+            var showHud = PauseMenu.ShowHud;
+            PauseMenu.ShowHud = (h, on) => ((WolfArena.UI.Hud.HUD)h).Visible = on;
+            game.TeamMatch = DuoMatch.Duplicate();
+            WolfArena.UI.Hud.HUD real = null;
+            NetarenaHooks.NewHud = t => real = WolfArena.UI.Hud.HUD.Create(t, new ScriptedTouchSource(), false);
+            var go = new GameObject("Online match (search test)");
+            try
+            {
+                var m = go.AddComponent<OnlineMatch>();
+                m.SeatFiles = new MemoryStore();
+                m.UnixMs = () => 5000000L;
+                Action<ServerReply> answer = null;
+                m.Begin(new MatchSearch((body, done) =>
+                {
+                    if (!GV.Truthy(body.Get("leave", false)))
+                        answer = done;
+                }), new ConnectingNet(), (int)MatchMode.Duo, false);
+                OnlineArenaView arena = NetarenaHooks.Attach(entryGo.transform, m, null, null, null);
+                check(m, (OnlineScreens)arena.Screens, real, r => answer(r));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+                PauseMenu.ShowHud = showHud;
+                fonts.Dispose();
+            }
+        }
+
+        [Test]
+        public void TheScenesOwnSearchShowsMatchingTheTimeAndAnXAndThenTheJoin()
+        {
+            OnACoveredSearch((m, screens, real, answer) =>
+            {
+                VisualElement cover = screens.CoverView;
+                Assert.That(cover, Is.Not.Null, "never the empty yard");
+                Assert.That(real.Visible, Is.False, "no HUD of a match that is not there");
+                Assert.That(cover.Q<Label>(OnlineScreens.COVER_WORDS).text, Is.EqualTo("MATCHING..."));
+                Assert.That(cover.Q<Label>("SearchTimer").text, Is.EqualTo("0:00"));
+                Assert.That(cover.Q<Label>("SearchLine").text, Is.EqualTo("CONNECTING..."), "the match server has not answered yet");
+                Assert.That(UiLayout.IsVisible(cover.Q<UiButton>("SearchCancel")), Is.True);
+                answer(new ServerReply { Ok = true, Data = new GDict { { "wait", true }, { "waiting", 1L } } });
+                for (int i = 0; i < 25; i++)
+                    screens.Process(0.1);
+                Assert.That(cover.Q<Label>("SearchTimer").text, Is.EqualTo("0:02"), "it counts");
+                Assert.That(cover.Q<Label>("SearchLine").text, Does.StartWith("ESTIMATED"), "as in the lobby");
+                m.GetComponent<OnlineCurtain>().Step(60);
+                Assert.That(screens.CoverView, Is.SameAs(cover), "as long as the search goes on");
+
+                // the seat: the same cover, now the join's
+                m.Step(MatchSearch.RETRY_MAX_S);            // (the search's next ask)
+                answer(SeatReply(Room, (int)MatchMode.Duo));
+                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Joining));
+                m.GetComponent<OnlineCurtain>().Step(0.016);
+                Assert.That(screens.CoverView, Is.SameAs(cover), "without a gap");
+                Assert.That(cover.Q<Label>(OnlineScreens.COVER_WORDS).text, Is.EqualTo("LOADING..."));
+                Assert.That(cover.Q<UiButton>("SearchCancel"), Is.Null, "the search is over");
+                Assert.That(real.Visible, Is.False);
+            });
+        }
+
+        [Test]
+        public void TheXOfTheScenesOwnSearchLeavesIt()
+        {
+            OnACoveredSearch((m, screens, real, answer) =>
+            {
+                screens.CoverView.Q<UiButton>("SearchCancel").EmitPressed();
+                Assert.That(m.Left, Is.True);
+                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Over), "out of the queue: the scene goes back at once (TeamArenaNetEntry)");
+                m.GetComponent<OnlineCurtain>().Step(0.016);
+                Assert.That(screens.CoverView, Is.Not.Null, "covered until then");
+                Assert.That(screens.CoverView.Q<UiButton>("SearchCancel"), Is.Null);
+            });
+        }
+
+        [Test]
+        public void ASearchThatEndsWithoutASeatIsSeenAndSaidByTheHud()
+        {
+            OnACoveredSearch((m, screens, real, answer) =>
+            {
+                answer(new ServerReply { Ok = false, Err = "nobody" });
+                Assert.That(m.State, Is.EqualTo(OnlineMatchState.Failed));
+                m.GetComponent<OnlineCurtain>().Step(0.016);
+                Assert.That(screens.CoverView, Is.Null);
+                Assert.That(real.Visible, Is.True, "its words come from OnlineEnd: NetarenaEndTests");
             });
         }
 

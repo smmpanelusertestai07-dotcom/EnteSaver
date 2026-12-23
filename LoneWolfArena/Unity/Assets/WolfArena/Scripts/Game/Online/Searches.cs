@@ -44,8 +44,8 @@ namespace WolfArena.Game.Online
         public static int SizeOf(int mode) => mode == (int)MatchMode.Squad ? 4 : mode == (int)MatchMode.Duo ? 2 : 1;
 
         /// The mode the TeamArenaNet scene searches itself when no seat was handed to it (TakeSeated: once), from
-        /// game.gd's team_match of the last online match (a results screen's PLAY AGAIN): the 1 vs 1 seat's {size 1}
-        /// SOLO, which OnlineMatch.ModeFor (teams only) would make a DUO search; DUO / SQUAD as OnlineMatch.ModeFor.
+        /// game.gd's team_match: the 1 vs 1 seat's {size 1} SOLO, which OnlineMatch.ModeFor (teams only) would make a DUO
+        /// search; DUO / SQUAD as OnlineMatch.ModeFor. (A results screen's PLAY AGAIN searches in the lobby: NetarenaAgain.)
         public static int ModeFor(GDict teamMatch) =>
             teamMatch != null && GV.Int(teamMatch.Get("size", 2L)) == 1 ? (int)MatchMode.Solo : OnlineMatch.ModeFor(teamMatch);
 
@@ -91,8 +91,7 @@ namespace WolfArena.Game.Online
         /// server's room plays it there; the Godot game played its phone-to-phone 1 vs 1 in the arena). And "vs", whom the
         /// match card names (Loading), where this phone knows anybody: a 1 vs 1's `other` player's name (a challenge's, a
         /// DUEL's, a SOLO room's, a quick match's from its seat: MatchSeat.Vs), a DUO's or SQUAD's {"with", "vs"} from its
-        /// quick match's seat (MatchSeat.With, Vs), else of the group or room it sits in (PlayersOf). PLAY AGAIN's new search
-        /// erases it (NetarenaHooks).
+        /// quick match's seat (MatchSeat.With, Vs), else of the group or room it sits in (PlayersOf).
         public static GDict SeatMatch(MatchSeat seat, string other = "")
         {
             int size = SizeOf(seat != null ? seat.Mode : (int)MatchMode.Solo);
@@ -114,8 +113,8 @@ namespace WolfArena.Game.Online
         }
 
         /// Whom the card of the online team match `tm` names: {"with": a teammate, "vs": a player of the other side}, each only
-        /// where this phone knows one before the match's own ROSTER; {} nobody (a player alone in the quick search, PLAY
-        /// AGAIN's new one). loading.gd team_info went through the session's roster by slot and named the last one of each
+        /// where this phone knows one before the match's own ROSTER; {} nobody (a player alone in the quick
+        /// search). loading.gd team_info went through the session's roster by slot and named the last one of each
         /// side. Here they come from the group or room this phone sat in as its seat came (SeatMatch), else from the match
         /// server's own list of a room's players, the last wait answer of the search handed to the scene (a room's host closes
         /// it as its own seat comes, mostly before the other players have theirs).

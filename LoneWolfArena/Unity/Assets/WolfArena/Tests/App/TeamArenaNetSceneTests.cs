@@ -254,6 +254,7 @@ namespace WolfArena.App.Tests
             OnlineMatch match = entry.Match;
             Assert.That(match.Mode, Is.EqualTo((int)MatchMode.Duo), "team_match size 2: a DUO");
             Assert.That(match.State, Is.EqualTo(OnlineMatchState.Searching));
+            Assert.That(match.GetComponent<OnlineCurtain>().Now, Is.EqualTo(OnlineCover.Search), "the scene's own search is covered: MATCHING...");
 
             // the seats: the player's through its search; once it waits in the queue, the stack's three phones ask for
             // the room's other seats (wa-api's matchmaker makes the DUO room of the four)

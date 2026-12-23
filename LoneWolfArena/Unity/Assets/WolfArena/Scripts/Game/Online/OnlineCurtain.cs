@@ -4,7 +4,9 @@
 // a second of an empty gate, then a picture in which he stood with spread arms and no gun. The page before it (the match card,
 // UI's Loading) goes with its scene, so the cover belongs to the match: plain, dark, LOADING..., over the HUD too (the app
 // draws it: Show, App's OnlineScreens.Cover).
-// WHEN IT GOES, by itself:
+// THE SCENE'S OWN SEARCH (no seat was handed to it: OnlineMatch.Begin) is under it too, for as long as the player wants it: what
+// the lobby's search shows (MATCHING..., the time, an X that leaves it), and with the seat the join.
+// WHEN THE JOIN'S GOES, by itself:
 //   - once the room's WELCOME, ROSTER, ROUND and the first YOUR STATE are read (MatchView) and the player's own body has been
 //     drawn in his outfit (OnlineFighters.OwnReady); the other bodies and the guns' files, made one a frame behind it, may take
 //     REST_S longer (AllMade): their long frames are not seen either;
@@ -15,7 +17,6 @@
 //     (OnlineEnd) are the HUD's; and when the player presses back (Drop: App's NetarenaHooks.Back; before the WELCOME back
 //     leaves the match, and the cover stays until the scene goes);
 // and it never comes back in this match (a line lost later, a new round: the match goes on under the HUD's own words).
-// While the scene still searches for a seat itself (OnlineMatch.Begin) there is no cover yet; it comes with the seat.
 // Nothing here is allocated per frame.
 using System;
 using UnityEngine;
@@ -28,6 +29,7 @@ namespace WolfArena.Game.Online
     {
         None = 0,           // nothing: the match is seen
         Loading = 1,        // the join (LOADING...)
+        Search = 2,         // the scene's own search for a seat (MATCHING..., the time, an X)
     }
 
     /// The cover over an online match until there is something to see (see the file's head). After OnlineFighters, so that it goes
@@ -74,7 +76,9 @@ namespace WolfArena.Game.Online
             switch (Match.State)
             {
                 case OnlineMatchState.Idle:
+                    return;
                 case OnlineMatchState.Searching:
+                    Set(OnlineCover.Search);
                     return;
                 case OnlineMatchState.Joining:
                 case OnlineMatchState.Playing:

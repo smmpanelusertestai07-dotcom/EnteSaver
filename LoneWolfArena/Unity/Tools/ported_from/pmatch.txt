@@ -2,6 +2,8 @@
 # last commit at the pin>", then what of it is ported here and where. The pin is main when the lane began. The rest of each file
 # is its own lane's (netarena.txt, matchmake.txt, unet.txt).
 scripts/team_arena_net.gd e54f2ce2 6e8fb98d   what the player sees until the match has begun (Scripts/Game/Online/OnlineCurtain.cs, App's OnlineScreens.Cover, below).
+scripts/results_screen.gd e54f2ce2 c3824e5c   _play_again after a match on the match server (App/NetarenaHooks.cs NetarenaAgain, below).
+scripts/lobby_search.gd e54f2ce2 2550f36e   class SearchTab over the match's scene while that one searches itself (App's OnlineScreens.Cover; the tab is the lobby's own).
 
 Where this port differs, and why:
   THE JOIN IS COVERED   Godot's match card stayed until the two phones had their session, so its arena opened on a match that was
@@ -12,3 +14,13 @@ Where this port differs, and why:
     3 s for his own, 12 s for a server that says nothing; a line lost, the match's end and Back take it away at once. A gun page
     of the time behind it opens as it goes, with the seconds that are left. Tests: Tests/Game.Online/OnlineCurtainTests.cs,
     OnlineArenaViewTests.cs (UnderTheMatchsCover...), Tests/App/NetarenaHooksTests.cs (TheJoinIsUnderADarkCover...).
+  PLAY AGAIN SEARCHES IN THE LOBBY   Godot's _play_again loaded the match again, or paired two phones again in the lobby. Here it
+    loaded the match's scene, which then searched for players by itself: an empty yard without a word, a clock or a way out, and
+    in no outfit, so every phone drew the player in another one. Now PLAY AGAIN alone goes back to the lobby, whose own START goes by
+    itself for what was just played (the mode card turned to it), with all the lobby's search shows: MATCHING..., the time,
+    PLAYERS n/N, the X, and a notice when it cannot go (the match card with VS PLAYER of gap_rematch.txt is a rematch's alone now,
+    with its player's name). Nothing starts for a player who is in a custom room or a lobby group of
+    two or more by then, nor in a lobby that comes later than 30 s. A match's scene without a seat still searches itself (no way
+    of the game leads there any more), now in the player's outfit, under the cover with MATCHING..., the lobby's search tab and
+    its X; a search that ends without a seat says NO MATCH FOUND and why (new words). Tests: Tests/App/NetarenaAgainTests.cs,
+    NetarenaHooksTests.cs (PlayAgainGoesBack..., TheScenesOwnSearch...), NetarenaEndTests.cs (NoSeat...), TeamArenaNetEndTests.cs.

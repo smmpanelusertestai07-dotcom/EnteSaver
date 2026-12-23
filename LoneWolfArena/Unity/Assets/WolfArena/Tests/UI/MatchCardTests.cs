@@ -293,7 +293,7 @@ namespace WolfArena.UI.Tests
             Together(2, ("a", "ASHA", 0, 0), ("b", "RAVI", 0, 1));
             game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Duo));
             Assert.That(Chips(), Does.Contain("WITH RAVI"));
-            game.TeamMatch.Erase("vs");                                    // (PLAY AGAIN on a new search: NetarenaHooks)
+            game.TeamMatch.Erase("vs");                                    // (nobody's name known)
             Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 2 VS 2, VS PLAYER"));
             Together(2, ("a", "ASHA", 0, 0), ("b", "", 0, 1));
             game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Duo));

@@ -11,10 +11,10 @@
 // cleared, then the lobby when its scene is in the build, else the 1 vs 1 arena (TeamArenaNetEntry's own way back).
 // THE END (OnlineEnd: the way back of a lost line, the end's words, records and results; it holds OnlineMatch's Done, so
 // the scene stays for them): its way back to the lobby is the same way out; the results (OnlineScreens.ShowResults:
-// flow's ResultsScreen with the match view's rows) go to the lobby the same way (LOBBY), or PLAY AGAIN on a new ticket
-// (OnlineRematch: the old room left, then game.gd's team_match kept and the scene flow's goto_arena: the TeamArenaNet
-// scene again, a new search); a group's PLAY AGAIN TOGETHER goes to the lobby the same way, where its leader's START goes
-// again (unity/sp-start: MatchmakeHooks.AgainTogether). The HUD's RECONNECTING... is OnlineMatch.Rejoining
+// flow's ResultsScreen with the match view's rows) go to the lobby the same way: LOBBY, and PLAY AGAIN on a new ticket
+// (OnlineRematch: the old room left), whose search is the lobby's own START, pressed for the player as soon as that lobby is up
+// (NetarenaAgain below; for a group its leader's, unity/sp-start: MatchmakeHooks.AgainTogether). Only a rematch, whose seat is
+// there already, goes from the results into the match's scene again. The HUD's RECONNECTING... is OnlineMatch.Rejoining
 // (OnlineNetView.Rejoin).
 // The match's session for the HUD (OnlineNetView, Game.session's IHudNetLink: the ping, the friends' requests, the talk)
 // is one for the app: registered where the HUD looks it up the first time a match is attached, then pointed at each match
@@ -32,7 +32,8 @@
 // THE COVER over the join (OnlineCurtain, pmatch lane): plain, dark, LOADING..., over the HUD too, in the scene's first picture
 // already and until the match can be seen; drawn by OnlineScreens.Cover, which hides the HUD as the pause menu does (so no
 // finger on the cover walks, or picks a gun behind it: OnlineArenaView.Covered). A page over the match (Back's pause menu)
-// takes it away first (OnlineScreens.Uncover).
+// takes it away first (OnlineScreens.Uncover). A scene that has to search for a seat itself (none was handed to it) does it under
+// the same cover, with the lobby's own search tab on it: MATCHING..., the time, the X (out, as Back is).
 // sp-net: a match rejoined after the app was closed (OnlineMatch.Resumed) counts in the match's view as it did (its saved
 // note: OnlineArenaView.Resume), and the view's note goes with the seat on disk (OnlineMatch.NoteSeat). The lobby's way
 // back to it is NetarenaRejoin below (lobby_friends.gd _show_rejoin: REJOINING MATCH... with LEAVE MATCH).
@@ -144,17 +145,14 @@ namespace WolfArena.App
             screens.PlayAgain = () =>
             {
                 if (rematch.Together)
-                {
                     MatchmakeHooks.AgainTogether();    // (unity/sp-start: the group back to its lobby, its leader's START again)
-                    Out(end);
-                    return;
-                }
-                if (Services.TryGet(out GameState kept))
-                    kept.TeamMatch.Erase("vs");        // (a new search: nobody is found yet, the card's VS PLAYER)
-                Next(end, screens);
+                else
+                    NetarenaAgain.Ask(match.Mode);     // (alone: the lobby too, its own START for what was played)
+                Out(end);
             };
             screens.GoLobby = () => Out(end);
             screens.Hud = () => arena.Hud;
+            screens.Match = match;
             arena.Screens = screens;
             Net ??= new OnlineNetView();
             Net.Arena = arena;
@@ -209,8 +207,8 @@ namespace WolfArena.App
                 flow.GotoArena();
         }
 
-        // the way on to the next match (PLAY AGAIN's new search, a rematch's seat), team_match kept: the room left, then the
-        // match card over the results, which goes on to goto_arena (Loading.start_match)
+        // the way on to a rematch's match (its seat is there), team_match kept: the room left, then the match card over the results,
+        // which goes on to goto_arena (Loading.start_match)
         static void Next(OnlineEnd end, OnlineScreens screens)
         {
             LeaveMatch(end);
@@ -244,20 +242,24 @@ namespace WolfArena.App
     /// Nothing stands still while it is open (the online rule: the tree is never paused). The results over the match:
     /// flow's ResultsScreen set up with the match's result and no Arena behind it (ResultsScreen.Setup(result, null,
     /// canvas)), the match view's rows (Scoreboard), PLAY AGAIN on a new ticket (Rematch: ResultsScreen.TakeServerRematch),
-    /// the lobby (GoLobby); Android back reaches it (Back). And the cover over the match until it can be seen (Cover:
-    /// OnlineCurtain's), under both.
+    /// the lobby (GoLobby); Android back reaches it (Back). And the cover over the match until it can be seen, or while the scene
+    /// searches for one itself (Cover: OnlineCurtain's), under both.
     /// </summary>
     public sealed class OnlineScreens : MonoBehaviour, IMatchScreens
     {
-        /// The cover's name, its words' name and its words (the boot screen's: UI's Loading).
+        /// The cover's name, its words' name and its words: the join's (the boot screen's: UI's Loading) and the scene's own
+        /// search's (the lobby's plate in START's place).
         public const string COVER = "MatchCover";
         public const string COVER_WORDS = "MatchCoverWords";
         public const string COVER_LOADING = "LOADING...";
+        public const string COVER_MATCHING = "MATCHING...";
         /// The cover's colour: the side tabs' near-black, with nothing of the match through it.
         public static readonly Color COVER_COLOR = new Color(UiKit.TAB_DARK.r, UiKit.TAB_DARK.g, UiKit.TAB_DARK.b, 1f);
 
         /// The scene's entry the UI document goes under.
         public Component Entry;
+        /// The match (its own search, under the cover); none: no search to show.
+        public OnlineMatch Match;
         /// The pause menu's question about the match (mode, online, practice, counted).
         public Func<PauseMenu.QuitState> State;
         /// QUIT MATCH's record (OnlineArenaView.RecordLeft).
@@ -287,6 +289,8 @@ namespace WolfArena.App
         Action menuClosed;
         ResultsScreen results;
         VisualElement cover;
+        Label coverWords;
+        SearchTab search;                       // on the cover while the scene searches itself
 
         /// The pause menu (null when none is open).
         public PauseMenu Menu => menu;
@@ -308,32 +312,76 @@ namespace WolfArena.App
         /// The cover over the match (null: none).
         public VisualElement CoverView => cover;
 
-        /// Puts the cover over the match and its HUD, or takes it away (OnlineCurtain.Show). The HUD is hidden meanwhile, as the
-        /// pause menu hides it: it takes the screen's fingers itself, under any page (UI.Hud's TouchRouter).
+        /// Puts the cover over the match and its HUD, changes what it says, or takes it away (OnlineCurtain.Show). The HUD is hidden
+        /// meanwhile, as the pause menu hides it: it takes the screen's fingers itself, under any page (UI.Hud's TouchRouter).
         public void Cover(OnlineCover what)
         {
             if (what == OnlineCover.None)
             {
                 if (cover == null)
                     return;
+                EndSearch();
                 cover.RemoveFromHierarchy();
                 cover = null;
                 ShowHud(true);
                 return;
             }
-            if (cover != null || !Services.TryGet(out IUiFonts _))
+            if (!Services.TryGet(out IUiFonts _))
                 return;                         // (without the app's start, a test's, nothing is drawn: as the HUD)
+            if (cover == null)
+                MakeCover();
+            bool searching = what == OnlineCover.Search;
+            coverWords.text = searching ? COVER_MATCHING : COVER_LOADING;
+            if (!searching)
+                EndSearch();
+            else if (search == null)
+                BeginSearch();
+        }
+
+        void MakeCover()
+        {
             var c = new UiColorRect { name = COVER, Color = COVER_COLOR };
             UiKit.FullRect(c);                  // (it takes every tap: nothing under it may be pressed)
-            Label words = UiKit.Label(COVER_LOADING, 26, UiKit.TEXT, "heavy");
+            Label words = UiKit.Label("", 26, UiKit.TEXT, "heavy");
             words.name = COVER_WORDS;
             words.pickingMode = PickingMode.Ignore;
             words.style.unityTextAlign = TextAnchor.MiddleCenter;
             UiKit.Anchor(words, 0f, 0.5f, 1f, 0.5f, 0f, -24f, 0f, 24f);
             c.Add(words);
             cover = c;
+            coverWords = words;
             Root().Insert(0, c);
             ShowHud(false);
+        }
+
+        // the scene's own search: the lobby's search tab at the top of the cover, clear of a camera cutout as there, its X out of the
+        // search and the scene (Back's way)
+        void BeginSearch()
+        {
+            var holder = new VisualElement { pickingMode = PickingMode.Ignore };
+            UiKit.FullRect(holder);
+            UiKit.KeepClearOfCutout(holder);
+            cover.Add(holder);
+            search = new SearchTab();
+            holder.Add(search);
+            search.Begin(() => Match?.Quit());
+            StepSearch(0);
+        }
+
+        void EndSearch()
+        {
+            search?.End();
+            search?.parent.RemoveFromHierarchy();
+            search = null;
+        }
+
+        // the tab's time and line, as the lobby's frame sets them (Lobby.FollowSearch)
+        void StepSearch(double delta)
+        {
+            search.Elapsed += delta;
+            search.SetStatus(Match?.Search != null && Searches.Connecting(Match.Search) ? QuickSearch.CONNECTING : "");
+            search.Refresh();
+            search.Step(delta);
         }
 
         void ShowHud(bool on)
@@ -413,9 +461,12 @@ namespace WolfArena.App
         }
 
         /// Each frame, the menu's and the results' timers (unscaled time, as flow's MatchScreens), and before them the
-        /// match's side of the rematch (OnlineRematch.Step: the other player's "rm" and "bye" from the RESULT on).
+        /// match's side of the rematch (OnlineRematch.Step: the other player's "rm" and "bye" from the RESULT on); the search
+        /// tab's while the scene searches itself.
         public void Process(double delta)
         {
+            if (search != null)
+                StepSearch(delta);
             (Rematch as OnlineRematch)?.Step();
             menu?.Process(delta);
             results?.Process(delta);
@@ -431,6 +482,68 @@ namespace WolfArena.App
         }
 
         void OnDestroy() => (Rematch as OnlineRematch)?.Close();
+    }
+
+    /// <summary>
+    /// pmatch lane: PLAY AGAIN alone after an online match (the results' button when nobody can be asked for a rematch: a DUO or
+    /// SQUAD with strangers, a 1 vs 1 whose other player's id was never heard). The player goes back to his lobby, and the lobby's
+    /// own START goes by itself for what was just played: one tap, and the next search is the lobby's in everything, asked for in
+    /// his outfit, with MATCHING..., the time, PLAYERS n/N and the X, with WARDROBE, FRIENDS and the chat in reach meanwhile, and
+    /// with words when it cannot go (an update, no server, FILL EMPTY PLACES off). Until 23 Dec it was the match's scene again,
+    /// which searched by itself in an empty yard. (A group's goes the same way: MatchmakeHooks.AgainTogether.)
+    /// The mode card is set to what was played first: a challenge or a room may have been another mode than the card's. A player who
+    /// sits in a custom room or a lobby group of two or more by then finds only his lobby: that START is theirs together. A lobby
+    /// that does not come within WAIT_S starts nothing any more.
+    /// </summary>
+    public static class NetarenaAgain
+    {
+        /// How long the lobby is waited for (its scene loads), in s.
+        public const double WAIT_S = 30.0;
+
+        static readonly Action<double> step = Step;
+        static double left;             // s
+
+        /// The team size the next lobby's START is to go for: 1, 2 or 4 (0: nothing asked).
+        public static int Size { get; private set; }
+
+        /// PLAY AGAIN was pressed after a match of `mode` (MatchMode).
+        public static void Ask(int mode)
+        {
+            Size = Searches.SizeOf(mode);
+            left = WAIT_S;
+            Pump.Add(step);                     // (once: Pump.Add keeps one of each; after MatchmakeHooks', which serves the lobby)
+        }
+
+        /// Nothing asked any more.
+        public static void Forget() => Size = 0;
+
+        /// Every frame (App's Pump): START in the lobby served, once. Allocates nothing while it waits.
+        public static void Step(double delta)
+        {
+            if (Size == 0)
+                return;
+            left -= delta;
+            Lobby lobby = MatchmakeHooks.Served;
+            if (lobby == null)
+            {
+                if (left <= 0)
+                    Forget();
+                return;
+            }
+            int size = Size;
+            Forget();
+            LobbyOnline online = MatchmakeHooks.Online;
+            if (online == null || online.InRoom() || online.IsMember() || online.GroupPlayers() > 1 || !Services.TryGet(out GameState game))
+                return;
+            if (!string.Equals(game.Mode, "lonewolf", StringComparison.Ordinal) || game.TeamSize != size || game.Duel)
+            {
+                game.Mode = "lonewolf";         // (as the TEAM box picks it: LobbyDialogs.PickSize)
+                game.SetTeamType(GameState.SIZE_TYPES[size]);
+                game.SaveSettings();
+                lobby.RefreshMode();
+            }
+            lobby.PressStart();
+        }
     }
 
     /// <summary>
