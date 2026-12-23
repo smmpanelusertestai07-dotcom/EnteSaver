@@ -6,7 +6,8 @@
 // THE SNAPSHOT (PLAN 2.5a): OpenForGame copies every file of the folder into godot_snapshot_<versionCode>/ on the
 // Unity app's first start, before anything writes, and the game's writes never write into, rename or delete a
 // snapshot folder or its marker afterwards (every write of the store refuses them). A file it cannot read is named in
-// the marker and never written until a later start has copied it beside the snapshot (<snapshot>.late-<unix ms>/).
+// the marker and never written until a later start has copied it beside the snapshot (<snapshot>.late-<unix ms>/); a
+// save's .bak that cannot be read goes there as it is when the save needs its place (KeepUnreadBackup).
 // What the game can make again (the Godot engine's caches: CacheCleaner.CACHE_DIRS, the only big folders there) is left
 // out, so that a phone with little room left can still keep the player's own files. A copy that cannot be made is told:
 // Core's StorageGate (the lobby's popup and line, BUY and the paid rooms shut: Tools/ported_from/gap_keep.txt).
@@ -55,7 +56,8 @@ namespace WolfArena.App
         /// files folder>". Nothing writes that file until a later start has copied it (a late copy).
         public const string LEFT_OUT = "left out: ";
         /// <snapshot folder>.late-<unix ms>/: a later start's copy of files the snapshot left out, made whole as the
-        /// snapshot is (a .partial-<ms> folder first) and, like it, never changed.
+        /// snapshot is (a .partial-<ms> folder first), or a .bak it left out, moved there (KeepUnreadBackup); like the
+        /// snapshot, never changed.
         public const string LATE = ".late-";
         /// The marker's line once the snapshot is erased: "erased: <unix ms> <why>", why BY_DELETE_MY_DATA or
         /// BY_WINDOW_END. From then on no start makes a snapshot or a late copy, and each start erases what an erase cut
@@ -72,8 +74,8 @@ namespace WolfArena.App
         /// counts them and tells the player when the phone's storage is full (App/Mobile/PhoneHost.cs).
         public static event Action<string> WriteFailed;
 
-        /// Tests only: runs before each file is copied into the snapshot, with its user:// path; an exception thrown
-        /// here is a copy that failed (a full phone).
+        /// Tests only: runs before each file is copied into the snapshot (or an unread .bak moved beside it), with its
+        /// user:// path; an exception thrown here is a copy that failed (a full phone).
         public static Action<string> SnapshotCopyHookForTests;
         /// Tests only: runs before each try to open a file for the snapshot, with its user:// path and the try (0,
         /// 1, ...); an exception thrown here is that try failing to open the file (one the phone cannot read now).
@@ -89,6 +91,8 @@ namespace WolfArena.App
         public static Action<string> SnapshotEraseHookForTests;
 
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
+
+        const string BACKUP = ".bak";   // (game.gd write_json: the old save's name once the new one takes its place)
 
         readonly string root;
         readonly ILog log;
@@ -247,11 +251,15 @@ namespace WolfArena.App
 
         /// DirAccess.rename_absolute: the file takes the new name, replacing a file there (one rename: the target is
         /// the old file or the new one, never neither). False when the source is missing or a folder, or the
-        /// target's folder is missing.
+        /// target's folder is missing. A save that becomes its .bak puts one that cannot be read out of the way first
+        /// (KeepUnreadBackup).
         public bool Rename(string fromUserPath, string toUserPath)
         {
-            if (!Writable("rename", fromUserPath, out string from) || from.Length == 0
-                || !Writable("rename", toUserPath, out string to) || to.Length == 0)
+            if (!Writable("rename", fromUserPath, out string from) || from.Length == 0)
+                return false;
+            if (leftOut.Count > 0 && Relative(toUserPath, out string backup) && backup == from + BACKUP && File.Exists(Full(from)))
+                KeepUnreadBackup(backup);
+            if (!Writable("rename", toUserPath, out string to) || to.Length == 0)
                 return false;
             try
             {
@@ -571,10 +579,7 @@ namespace WolfArena.App
             }
             if (pending.Count == 0)
                 return;
-            long ms = clock != null ? clock.UnixMs : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            string final = Full(SnapshotFolder + LATE + ms.ToString(CultureInfo.InvariantCulture));
-            while (Directory.Exists(final) || File.Exists(final) || Directory.Exists(Staging(final, ms)) || File.Exists(Staging(final, ms)))
-                final = Full(SnapshotFolder + LATE + (++ms).ToString(CultureInfo.InvariantCulture));
+            string final = NewLateFolder(clock, out long ms);
             string staging = Staging(final, ms);
             var made = new List<string>();
             var copied = new List<string>();
@@ -585,18 +590,7 @@ namespace WolfArena.App
                 made.Add(staging);
                 foreach (string rel in pending)
                 {
-                    string dst = staging;
-                    string[] parts = rel.Split('/');
-                    for (int k = 0; k < parts.Length - 1; k++)
-                    {
-                        dst = Path.Combine(dst, parts[k]);
-                        if (!Directory.Exists(dst))
-                        {
-                            Directory.CreateDirectory(dst);
-                            made.Add(dst);
-                        }
-                    }
-                    if (CopyFile(Full(rel), Path.Combine(dst, parts[parts.Length - 1]), USER + rel, made) >= 0)
+                    if (CopyFile(Full(rel), PlaceIn(staging, rel, made), USER + rel, made) >= 0)
                         copied.Add(rel);
                 }
                 if (copied.Count > 0)
@@ -622,6 +616,60 @@ namespace WolfArena.App
                 leftOut.Add(rel);
                 log?.Warn("[LoneWolf] snapshot: " + rel + (failed ? " was not copied" : " could not be read again")
                           + "; nothing writes it until a later start copies it");
+            }
+        }
+
+        /// A late copy's folder that is not there yet (nor one half made): <snapshot>.late-<unix ms>, from now on.
+        string NewLateFolder(IClock clock, out long ms)
+        {
+            ms = clock != null ? clock.UnixMs : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            string final = Full(SnapshotFolder + LATE + ms.ToString(CultureInfo.InvariantCulture));
+            while (Directory.Exists(final) || File.Exists(final) || Directory.Exists(Staging(final, ms)) || File.Exists(Staging(final, ms)))
+                final = Full(SnapshotFolder + LATE + (++ms).ToString(CultureInfo.InvariantCulture));
+            return final;
+        }
+
+        /// The full path of the file `rel` (a path below the files folder) in `folder`, the folders it lies in made there.
+        static string PlaceIn(string folder, string rel, List<string> made)
+        {
+            string[] parts = rel.Split('/');
+            for (int k = 0; k < parts.Length - 1; k++)
+            {
+                folder = Path.Combine(folder, parts[k]);
+                if (!Directory.Exists(folder))
+                {
+                    Directory.CreateDirectory(folder);
+                    made.Add(folder);
+                }
+            }
+            return Path.Combine(folder, parts[parts.Length - 1]);
+        }
+
+        /// The .bak of a save, as the save is about to take its name (game.gd write_json), when the snapshot left it out:
+        /// it goes into a late copy's folder of its own as it is. The save beside it reads well, so nothing says that
+        /// anything is wrong, and no start may ever read the .bak again: held back, it would keep that save from being
+        /// written for good. A rename reads nothing of it and needs no room, so nothing of the Godot game's is written over.
+        /// Where it cannot be done the .bak stays left out where it is, and the save is refused.
+        void KeepUnreadBackup(string rel)
+        {
+            if (closedWhy != null || !leftOut.Contains(rel) || string.IsNullOrEmpty(SnapshotFolder))
+                return;
+            var made = new List<string>();
+            try
+            {
+                SnapshotCopyHookForTests?.Invoke(USER + rel);
+                string late = NewLateFolder(clock, out _);
+                Directory.CreateDirectory(late);
+                made.Add(late);
+                File.Move(Full(rel), PlaceIn(late, rel, made));
+                leftOut.Remove(rel);
+                log?.Print("[LoneWolf] snapshot: " + rel + ", which could not be read, is kept as it is in " + Path.GetFileName(late));
+            }
+            catch (Exception e)
+            {
+                RemoveCopy(made);
+                if (!leftOutSaid.Contains(rel))         // (once: the refusal that follows is said once too)
+                    log?.Error("[LoneWolf] snapshot: " + rel + " could not be moved: " + e.GetType().Name + ": " + e.Message);
             }
         }
 
