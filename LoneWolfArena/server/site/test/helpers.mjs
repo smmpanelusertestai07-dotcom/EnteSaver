@@ -23,6 +23,17 @@ export function fakeApk(size = 3000) {
   return bytes;
 }
 
+// An invented trailer: the boxes of an MP4 that tools/pictures.mjs reads, without a film in it.
+export function fakeTrailer({ early = true, codec = 'avc1', width = 1280, height = 720 } = {}) {
+  const box = (type, body) => { const b = Buffer.alloc(8); b.writeUInt32BE(8 + body.length); b.write(type, 4, 'latin1'); return Buffer.concat([b, body]); };
+  const tkhd = Buffer.alloc(84);
+  tkhd.writeUInt32BE(width * 65536, 76);
+  tkhd.writeUInt32BE(height * 65536, 80);
+  const moov = box('moov', box('trak', Buffer.concat([box('tkhd', tkhd), box('mdia', Buffer.from(codec))])));
+  const mdat = box('mdat', Buffer.alloc(500));
+  return Buffer.concat([box('ftyp', Buffer.from('isom')), ...(early ? [moov, mdat] : [mdat, moov])]);
+}
+
 // brand.json as it will be when nothing is missing, with names nobody uses. o: what differs.
 export function finished(o = {}, apk = null) {
   const domain = o.domain || 'kelpvarn.example';

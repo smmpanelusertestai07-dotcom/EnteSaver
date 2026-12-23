@@ -130,12 +130,13 @@ test('before the launch and while paused nobody gets the file; DOWNLOAD leads to
   }
 });
 
-test('the site of the repository, with its placeholders, answers too', async () => {
+test('the site of the repository answers, also while its values are still placeholders', async () => {
   const env = await envWith(null);
-  const ask = client({ ...RAW, domain: 'placeholder.example' }, env);
+  const waiting = { ...RAW, state: 'soon', domain: 'placeholder.example', app: { ...RAW.app, version: 'VERSION', bytes: 0, sha256: 'SHA256' } };
+  const ask = client(waiting, env);
   assert.equal((await ask('/tg')).to, '/?s=tg');
   assert.equal((await ask('/get')).to, '/');
-  const open = client({ ...RAW, state: 'live', domain: 'placeholder.example' }, env);
+  const open = client({ ...waiting, state: 'live' }, env);
   const r = await open('/get');
   assert.equal(r.status, 503);
   assert.equal(r.text, 'BUSY');

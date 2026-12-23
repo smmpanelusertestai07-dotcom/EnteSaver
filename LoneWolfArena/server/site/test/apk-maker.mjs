@@ -77,9 +77,9 @@ export function makeApk(options = {}) {
   const o = {
     package: 'org.example.kelpvarn', version: '1.0.0', version_code: 7, min_sdk: 25, target_sdk: 36, label: 'Kelpvarn', debuggable: false, utf8: true,
     rights: ['INTERNET', 'VIBRATE', 'RECORD_AUDIO', 'ACCESS_NETWORK_STATE', 'ACCESS_WIFI_STATE', 'CHANGE_WIFI_MULTICAST_STATE', 'org.example.kelpvarn.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'],
-    processors: ['arm64-v8a', 'armeabi-v7a'], certificate: 'release', schemes: [2, 3], ...options,
+    processors: ['arm64-v8a', 'armeabi-v7a'], library: Buffer.alloc(200, 7), certificate: 'release', schemes: [2, 3], ...options,
   };
-  const files = [['AndroidManifest.xml', manifest(o), 8], ['resources.arsc', resources(o.label), 0], ...o.processors.map((p) => [`lib/${p}/libgame.so`, Buffer.alloc(200, 7), 8])];
+  const files = [['AndroidManifest.xml', manifest(o), 8], ['resources.arsc', resources(o.label), 0], ...o.processors.map((p) => [`lib/${p}/libgame.so`, o.library, o.library.length > 1000 ? 0 : 8])];
   const locals = [];
   const table = [];
   let at = 0;

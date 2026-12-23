@@ -61,5 +61,6 @@ test('phones could not install another key, an older or a renamed app over the g
   assert.deepEqual(why({ version_code: 6 }, { back: true }), []);
   assert.match(why({ version: '1.0.1' })[0], /same version code 7/);
   assert.deepEqual(why({ version_code: 8, certificate: 'other' }, { newKey: true }), []);
-  assert.deepEqual(writeFaults(RAW, factsOf(makeApk())), [], 'and the first file of all');
+  const none = finished({ app: { package: 'PACKAGE', version: 'VERSION', version_code: 0, sha256: 'SHA256', certificate_sha256: 'CERTIFICATE' } });
+  assert.deepEqual(writeFaults(none, factsOf(makeApk())), [], 'and the first file of all');
 });

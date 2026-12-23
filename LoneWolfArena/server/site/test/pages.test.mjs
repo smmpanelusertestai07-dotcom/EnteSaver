@@ -186,7 +186,7 @@ test('a screen reader and a keyboard can use every page', () => {
     for (const [, id] of page.matchAll(/aria-labelledby="([^"]+)"/g)) assert.ok(ids.includes(id), `${p}: ${id}`);
     for (const a of page.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)) assert.ok(textOf(a[1]).trim(), `${p}: a link without words: ${a[0]}`);
   }
-  assert.match(html(site, '/'), /<video controls preload="none" playsinline/, 'the trailer costs nothing until it is tapped');
+  if (site.site.use('trailer.mp4')) assert.match(html(site, '/'), /<video controls preload="none" playsinline/, 'the trailer costs nothing until it is tapped');
 });
 
 test('every text can be read against its ground, and every button is 48 px high', () => {

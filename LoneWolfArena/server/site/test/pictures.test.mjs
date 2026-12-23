@@ -4,14 +4,13 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { pictures, readJson } from '../tools/files.mjs';
 import { pictureFaults, sizeOf } from '../tools/pictures.mjs';
-import { SITE } from './helpers.mjs';
+import { SITE, fakeTrailer } from './helpers.mjs';
 
 const LIST = readJson('pictures/list.json');
 
 test('every picture of the list is there, in its size and not too heavy', () => {
-  for (const p of pictures()) assert.deepEqual(pictureFaults(p), [], p.file);
-  const files = readdirSync(new URL('pictures/', SITE)).sort();
-  assert.deepEqual(files, [...LIST.map((p) => p.file), 'list.json', 'sea.svg'].sort(), 'no picture that the list does not name');
+  for (const p of pictures()) if (!p.leave_out) assert.deepEqual(pictureFaults(p), [], p.file);
+  for (const f of readdirSync(new URL('pictures/', SITE))) assert.ok(['list.json', 'sea.svg'].includes(f) || LIST.some((p) => p.file === f), `${f}: a picture that the list does not name`);
   for (const p of LIST) assert.ok(p.shows.length > 30, `${p.file}: what must it show?`);
 });
 
@@ -35,11 +34,10 @@ test('a picture of the wrong size, weight or kind is named with what is wrong', 
 });
 
 test('a trailer must play on old phones, and while it loads', () => {
-  const t = pictures().find((p) => p.file === 'trailer.mp4');
-  assert.deepEqual(sizeOf(t.bytes), { type: 'mp4', width: 640, height: 360, notes: false, early: true, codec: 'h264' });
-  const late = [];
-  for (let o = 0; o < t.bytes.length;) { const n = t.bytes.readUInt32BE(o); late.push(t.bytes.subarray(o, o + n)); o += n; }
-  late.sort((a, b) => (a.toString('latin1', 4, 8) === 'moov') - (b.toString('latin1', 4, 8) === 'moov'));
-  assert.match(pictureFaults({ ...t, bytes: Buffer.concat(late) })[0], /faststart/);
-  assert.match(pictureFaults({ ...t, bytes: Buffer.from(t.bytes.toString('latin1').replaceAll('avc1', 'hvc1'), 'latin1') })[0], /H\.264/);
+  const t = { ...LIST.find((p) => p.file === 'trailer.mp4'), drawn: false };
+  assert.deepEqual(sizeOf(fakeTrailer()), { type: 'mp4', width: 1280, height: 720, notes: false, early: true, codec: 'h264' });
+  assert.deepEqual(pictureFaults({ ...t, bytes: fakeTrailer() }), []);
+  assert.match(pictureFaults({ ...t, bytes: fakeTrailer({ early: false }) })[0], /faststart/);
+  assert.match(pictureFaults({ ...t, bytes: fakeTrailer({ codec: 'hvc1' }) })[0], /H\.264/);
+  assert.match(pictureFaults({ ...t, bytes: fakeTrailer({ width: 720, height: 1280 }) })[0], /720 x 1280, not 16:9/);
 });

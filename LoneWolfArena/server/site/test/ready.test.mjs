@@ -2,19 +2,21 @@
 // makes it say NO with the reason.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readJson, siteFiles } from '../tools/files.mjs';
+import { existsSync } from 'node:fs';
+import { drawnHash, readFile, readJson, siteFiles } from '../tools/files.mjs';
 import { factsOf, withFacts } from '../tools/apk.mjs';
 import { claim, fileChecks, folderChecks, pageFaults, placeChecks, report, said, siteChecks } from '../tools/ready.mjs';
 import { moneyWord } from '../../dl/src/build.js';
 import { makeApk } from './apk-maker.mjs';
-import { Assets, RAW, client, envWith, finished } from './helpers.mjs';
+import { Assets, RAW, SITE, client, envWith, finished } from './helpers.mjs';
 import { PAGE_HEADERS } from '../src/headers.js';
 
 const APK = makeApk();
 const done = (o = {}) => withFacts(finished(o), factsOf(APK), '2026-12-26');
 const FINAL = (name) => `status: final 2026-12-26\ntitle: ${name}\n\n# Who we are\nThis is the text of {studio} for {name}, {domain}.`;
-const REAL = readJson('pictures/list.json').map((p) => ({ ...p, drawn: undefined })); // as if every picture were the real one
-const list = [...REAL.filter((p) => p.file !== 'trailer.mp4'), { ...REAL.find((p) => p.file === 'trailer.mp4') }];
+const film = existsSync(new URL('pictures/trailer.mp4', SITE)); // (the trailer may be left out)
+const list = readJson('pictures/list.json').map((p) => ({ ...p, drawn: undefined, leave_out: (p.file === 'trailer.mp4' && !film) || undefined })); // as if every picture were the real one
+const ours = (p) => (p.leave_out ? p : { ...p, drawn: drawnHash(readFile(`pictures/${p.file}`)) }); // and as if it were still our drawing
 const ask = (raw, o = {}) => folderChecks(raw, { list, legal: FINAL, ...o });
 const no = (checks) => checks.filter((c) => c.faults.length).map((c) => `${c.title}: ${c.faults.join(' / ')}`);
 
@@ -53,15 +55,15 @@ test('each missing thing is a NO with its reason', () => {
   one({ ...done(), handles: { telegram: '' } }, {}, /contact/, /no Telegram handle/);
   one(done(), { legal: (n) => FINAL(n).replace('final 2026-12-26', 'draft') }, /Privacy and Terms/, /is a draft.*owner's yes/);
   one(done(), { legal: (n) => `${FINAL(n)} TODO` }, /Privacy and Terms/, /not finished/);
-  one(done(), { list: readJson('pictures/list.json') }, /real pictures/, /still our own drawings: hero-phone\.webp/);
+  one(done(), { list: list.map(ours) }, /real pictures/, /still our own drawings: hero-phone\.webp/);
   one(done(), { list: list.map((p) => ({ ...p, max_kb: p.file === 'shot-1.webp' ? 5 : p.max_kb })) }, /real pictures/, /shot-1\.webp weighs/);
-  one(done(), { list: list.map((p) => ({ ...p, leave_out: p.file === 'hero-phone.webp' || undefined })).filter((p) => p.file !== 'x') }, /pages can be made/, /no file hero-phone\.webp/);
+  one(done(), { list: list.map((p) => ({ ...p, leave_out: p.file === 'hero-phone.webp' || undefined })) }, /pages can be made/, /no file hero-phone\.webp/);
   one(done(), { list: list.map((p) => ({ ...p, leave_out: /^shot-[123]/.test(p.file) || undefined })) }, /real pictures/, /fewer than three/);
   one({ ...done(), app: { ...done().app, rights: [...done().app.rights, 'CAMERA'] } }, {}, /every right/, /CAMERA/);
   one({ ...done(), studio: 'Prize Pool Games' }, {}, /money list/, /says "Prize"/);
   one({ ...done(), studio: 'Best Ever Works' }, {}, /cannot prove/, /says "Best"/);
   // left out on purpose is fine
-  assert.deepEqual(no(ask(done(), { list: list.map((p) => ({ ...p, drawn: p.file.startsWith('trailer') ? readJson('pictures/list.json').find((x) => x.file === p.file).drawn : undefined, leave_out: p.file === 'trailer.mp4' || undefined })) })), []);
+  assert.deepEqual(no(ask(done(), { list: list.map((p) => (p.file.startsWith('trailer') ? { ...ours(p), leave_out: p.file === 'trailer.mp4' || undefined } : p)) })), []);
 });
 
 test('the facts on the site must be the facts of the file', () => {
