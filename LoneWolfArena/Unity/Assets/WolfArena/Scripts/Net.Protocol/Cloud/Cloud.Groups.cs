@@ -741,6 +741,48 @@ namespace WolfArena.Net.Protocol
             }
         }
 
+        /// [C#] A player's name and outfit as its own signed announce says them now (TakeHello; this phone's own: SendHello), put into the
+        /// group's list when they changed. Godot's group shows what each one wore when it came in for as long as the group lasts: who
+        /// changed the outfit after that stood there in the old one on every other phone. No message of its own: a changed look is
+        /// announced CARD_CHANGE_S later anyway, signed with the player's own key, and a group's members are always heard (PeerRank).
+        /// The leader's list is the one its roster and its matches begin from, so the leader tells the others at once.
+        internal void GroupLook(string id, string who, string bundle)
+        {
+            if (Group.IsEmpty() || !(Group.Get("members") is List<object> members))
+                return;
+            foreach (object o in members)
+            {
+                if (!(o is GDict m) || GV.Str(m.Get("id", "")) != id)
+                    continue;
+                if (PutLook(m, who, bundle))
+                {
+                    GroupChanged?.Invoke();
+                    if (!GV.Truthy(Grp.Get("joining", false)))
+                        GroupRoster();           // (the leader's only)
+                }
+                return;
+            }
+        }
+
+        /// [C#] A member's entry of a leader's roster: what this phone heard of that player signed stands (a leader of another version keeps
+        /// the outfit of the join in its list: without this the outfit would change back with each of its rosters).
+        void KeepSignedLook(GDict m)
+        {
+            if (m != null && Peers.Get(GV.Str(m.Get("id", ""))) is GDict p && GV.Int(p.Get("ts", 0L)) > 0)
+                PutLook(m, GV.Str(p.Get("name", "")), GV.Str(p.Get("bundle", "")));
+        }
+
+        /// Whether the entry's name or outfit was another one (one that holds neither is left as it is).
+        static bool PutLook(GDict m, string who, string bundle)
+        {
+            if (who == "" || bundle == "" || !(m.Get("name") is string name) || !(m.Get("bundle") is string worn)
+                || (name == who && worn == bundle))
+                return false;
+            m["name"] = who;
+            m["bundle"] = bundle;
+            return true;
+        }
+
         /// cloud.gd _on_gjoin: the leader: an invited player joins (a new member gets its default side or the first
         /// free slot); a member that says it again gets the roster again.
         internal void OnGjoin(string f, GDict d)
@@ -802,6 +844,8 @@ namespace WolfArena.Net.Protocol
             bool mine = false;
             foreach (object o in list)
                 mine = mine || (o is GDict m && GV.Str(m.Get("id", "")) == MyId);
+            foreach (object o in list)
+                KeepSignedLook(o as GDict);
             if (!mine)
             {
                 if (GV.Truthy(Grp.Get("joining", false)))

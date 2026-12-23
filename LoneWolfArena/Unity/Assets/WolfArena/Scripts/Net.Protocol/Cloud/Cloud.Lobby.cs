@@ -136,6 +136,7 @@ namespace WolfArena.Net.Protocol
                 EchoMs = now;
             }
             PublishJson(ROOT + "/lobby", d);
+            GroupLook(MyId, GV.Str(d["name"]), GV.Str(d["bundle"]));     // (in a group: its list has the changed look too)
         }
 
         /// (_who_key) What the announce says of this phone's look (a change is announced): "name|outfit".
@@ -360,6 +361,7 @@ namespace WolfArena.Net.Protocol
                 ReplyOwed = true;
             if (!known)
                 PeersChanged?.Invoke();
+            GroupLook(id, who != "" ? who : "PLAYER", b);
         }
 
         /// int(peers[id].get("ts", 0)): the time of a listed player's last word (0: an unsigned one, or none).
