@@ -1,5 +1,6 @@
 ART LIST: every picture, model and sound that SHOWS or SAYS the old name or a wolf, for the lane that makes the new ones.
-rename.py changes words only. It never touches a picture: these are made anew and put in place by hand.
+rename.py changes words only. It never touches a picture: these are made anew and put in place by hand, those of section 1 by
+tools/mark/mark.py (the picture lane's: four drawings in, every file of the sign and the logo out, and their tests told).
 
 RULES FOR ALL OF THEM
 - Same file name, same size in pixels, same format, same kind (with or without see-through parts), in the same place. The

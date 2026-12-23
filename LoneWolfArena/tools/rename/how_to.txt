@@ -3,8 +3,9 @@ WORD = the same in one word and small letters, DOMAIN = the bare domain. Before 
 
  1. The domain is bought and active in the account our servers run in (a name without its domain is no name yet).
  2. Its six addresses are added to the servers as they run today, in the account's own pages: api. relay. dl. pay. match. diag.
-    in front of DOMAIN, each to its server wa-api ... wa-diag. Each is asked once and answers as the old one does. The old
-    addresses stay on: the old game's phones know no other.
+    in front of DOMAIN, each to its server wa-api ... wa-diag. The domain's own settings let the app in, which is no browser
+    (server/DEPLOY_MATCH_CF.txt, part 14 b, for all six). Each is asked once and answers as the old one does. The old addresses
+    stay on: the old game's phones know no other.
  3. The new key, in a NEW folder outside the repository, never in the old key's (a build takes the key that lies there):
       umask 077; mkdir KEYS; cd KEYS; head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' > release.pass
       head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > save_secret
@@ -20,7 +21,9 @@ WORD = the same in one word and small letters, DOMAIN = the bare domain. Before 
     word without a new one). Then the same with --write, and with --check again: 0 places. git diff --stat shows no .meta file, no
     picture, and of the old game export_presets.cfg and tools/ci/emulator_test.sh alone. Commit. A branch merged later, or goldens
     the old game writes again, bring old words back: this step again, each time. (A NAME with an abbreviation in it: "Two WDS".)
- 6. The new pictures of art_list.txt are in their places; tools/save_secret.sh record KEYS/save_secret. Commit.
+ 6. The new sign and logo, four drawings in a folder outside the repository: tools/mark/mark.py FOLDER --check, --sheet x.png (a
+    look at all of them), then --write: the icons, the start picture, the screens, the pages and their tests. What else is open
+    in art_list.txt. tools/save_secret.sh record KEYS/save_secret. Commit.
  7. On the build machine LW_KEY_DIR = KEYS in env.sh, then Unity/Tools/install_uwrun.sh, install_uwarm.sh, install_fastcheck.sh
     (their copies hold the name). All tests: tools/rename/test_rename.py, tools/qa/test_*.py, those in Unity/Tools (with
     test_build_apk.sh and test_release_fence.sh), dotnet_test.sh, the servers', the whole Unity suites.
