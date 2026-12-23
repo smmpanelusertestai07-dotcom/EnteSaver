@@ -13,7 +13,8 @@
 // every place that draws the 3D view, or a texture as it draws (the shader warm-up), takes its samples here.
 // speed (weak phones): a level's 3D picture has a most of lines, whatever the screen (ShortSide, PictureSize), and the
 // pictures inside the interface keep their own size meanwhile (DrawsAtItsOwnSize). The sun's shadow map is the match's to set
-// (SunShadowMap): the assets hold what every phone can take.
+// (SunShadowMap): the assets hold what every phone can take. The lamps of an object are the lobby's to set (Lamps): the assets
+// hold a match's.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -21,6 +22,7 @@ using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Save;
 
 namespace WolfArena.Game.World
@@ -98,12 +100,16 @@ namespace WolfArena.Game.World
                 this.write = write;
             }
 
+            /// `value` for the asset, 0 for its own again.
             public void Set(UniversalRenderPipelineAsset urp, int value)
             {
+                bool kept = own.TryGetValue(urp, out int its);
                 int now = read(urp);
+                if (value <= 0)
+                    value = kept ? its : now;
                 if (now == value)
                     return;
-                if (!own.ContainsKey(urp))
+                if (!kept)
                 {
                     own.Add(urp, now);
                     HookEnd();
@@ -147,14 +153,40 @@ namespace WolfArena.Game.World
             }
         }
 
+        // ---------------------------------------------------------------- the lamps of an object
+
+        static int lamps;
+        static readonly Kept lampLimits = new Kept(urp => urp.maxAdditionalLightsCount, (urp, v) => urp.maxAdditionalLightsCount = v);
+
+        /// The most lamps besides the sun that light one object, for the asset that draws now. The assets hold a match's
+        /// (ArenaLookRules.Lamps); the lobby sets its stage's right after the level's QualitySettings (LobbyLookRules.LAMPS) and 0
+        /// as it goes: each asset's own, which they all have back.
+        public static int Lamps
+        {
+            get => lamps;
+            set
+            {
+                lamps = Mathf.Max(value, 0);
+                if (lamps == 0)
+                {
+                    lampLimits.Restore();
+                    return;
+                }
+                UniversalRenderPipelineAsset urp = Drawing();
+                if (urp != null)
+                    lampLimits.Set(urp, lamps);
+            }
+        }
+
         // ---------------------------------------------------------------- pictures of their own size
 
         // the cameras that draw a picture of a size of its own
         static readonly List<Camera> pictures = new List<Camera>();
 
         /// `camera` draws into a texture whose size is the picture's own (the minimap, the results' hero): Scale3D, the 3D view's,
-        /// does not make that one smaller. URP has one render scale for every camera and gives a texture the same share of its
-        /// pixels as the screen (UniversalRenderPipeline.cs InitializeStackedCameraData). Until the camera is gone.
+        /// does not make that one smaller, and its hero has all his lamps, as in the lobby. URP has one render scale and one limit
+        /// of lamps for every camera and gives a texture the same share of its pixels as the screen (UniversalRenderPipeline.cs
+        /// InitializeStackedCameraData, CreateLightData). Until the camera is gone.
         public static void DrawsAtItsOwnSize(Camera camera)
         {
             pictures.RemoveAll(c => c == null);
@@ -162,18 +194,22 @@ namespace WolfArena.Game.World
                 pictures.Add(camera);
         }
 
-        // URP reads the scale after it has said that a camera begins, and again for the next one.
+        // URP reads the scale and the lamps after it has said that a camera begins, and again for the next one.
         static void BeforeACamera(ScriptableRenderContext context, Camera camera) => SizeFor(camera, true);
 
         static void AfterACamera(ScriptableRenderContext context, Camera camera) => SizeFor(camera, false);
 
-        /// The render scale while `camera` draws (`begins`) and after it: full size for a picture of its own size, else Scale3D.
+        /// The render scale and the lamps while `camera` draws (`begins`) and after it: full size and all lamps for a picture of
+        /// its own size, else Scale3D and Lamps.
         public static void SizeFor(Camera camera, bool begins)
         {
             if (pictures.Count == 0 || !pictures.Contains(camera))
                 return;
             UniversalRenderPipelineAsset urp = Drawing();
-            if (urp != null && shipped.ContainsKey(urp))            // (an asset the game has not written is at its own scale)
+            if (urp == null)
+                return;
+            lampLimits.Set(urp, begins ? LobbyLookRules.LAMPS : lamps);
+            if (shipped.ContainsKey(urp))                           // (an asset the game has not written is at its own scale)
                 urp.renderScale = begins ? 1f : Wanted;
         }
 
@@ -195,6 +231,7 @@ namespace WolfArena.Game.World
             RestoreRenderScales();
             RestoreMsaa();
             shadowMaps.Restore();
+            lampLimits.Restore();
         }
 
         /// Play begins (also in an Editor that keeps the last play's statics).

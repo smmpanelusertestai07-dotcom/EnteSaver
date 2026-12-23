@@ -166,12 +166,14 @@ namespace WolfArena.App.Tests
             yield return null;
         }
 
-        // The samples of the URP asset that draws now (this assembly has no URP reference: msaaSampleCount by name).
-        static int DrawnMsaa()
+        // A number of the URP asset that draws now (this assembly has no URP reference: its property by name).
+        static int Drawn(string property)
         {
             object asset = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
-            return (int)asset.GetType().GetProperty("msaaSampleCount").GetValue(asset);
+            return (int)asset.GetType().GetProperty(property).GetValue(asset);
         }
+
+        static int DrawnMsaa() => Drawn("msaaSampleCount");
 
         /// <summary>lobby.gd STAGE_QUALITY's MSAA at each level, not the arena's (MEDIUM, what AUTO picks on most phones: 2x
         /// here, none in a match), and the levels' own again once the lobby has gone (_exit_tree). A GPU without 2x (many
@@ -198,6 +200,7 @@ namespace WolfArena.App.Tests
                     game.EmitSettingsChanged();
                     Assert.That(QualitySettings.GetQualityLevel(), Is.EqualTo(g));
                     Assert.That(DrawnMsaa(), Is.EqualTo(lobby[g] == 2 ? two : lobby[g]), "the lobby at level " + g);
+                    Assert.That(Drawn("maxAdditionalLightsCount"), Is.EqualTo(5), "the hero in all his lights at level " + g);
                     yield return null;
                 }
                 SceneManager.SetActiveScene(SceneManager.CreateScene("LobbySceneTests.AMatch"));
@@ -206,6 +209,7 @@ namespace WolfArena.App.Tests
                 {
                     QualitySettings.SetQualityLevel(g, true);
                     Assert.That(DrawnMsaa(), Is.EqualTo(match[g]), "level " + g + "'s own again");
+                    Assert.That(Drawn("maxAdditionalLightsCount"), Is.EqualTo(Core.Rules.ArenaLookRules.Lamps(g)), "a match's lamps at level " + g);
                     Game.World.GraphicsLevels.Scale3D = Core.Rules.ArenaLookRules.Scale3D(g);     // (ArenaSetup.Apply)
                     Assert.That(DrawnMsaa(), Is.EqualTo(match[g] == 2 ? two : match[g]), "a match at level " + g);
                 }
@@ -286,6 +290,7 @@ namespace WolfArena.App.Tests
             // the hero's lights: Godot's half-angle cones, aimed at him
             string[] names = { "KeyLight", "RimLight", "RimLight2", "FillLight", "FaceLight" };
             Assert.That(stage.Lights.Length, Is.EqualTo(names.Length));
+            Assert.That(Core.Rules.LobbyLookRules.LAMPS, Is.EqualTo(names.Length), "and an object takes them all");
             for (int i = 0; i < names.Length; i++)
             {
                 Assert.That(stage.Lights[i].name, Is.EqualTo(names[i]));

@@ -827,6 +827,45 @@ namespace WolfArena.Game.Tests.World
             GraphicsLevels.SunShadowMap = 0;
         }
 
+        /// Unity's own: the assets hold the lamps of a match's objects; the lobby sets its stage's five while it is open, and the
+        /// results' hero, whose picture is drawn in a match, has all his while his camera draws. Each asset's own again after it.
+        [Test]
+        public void TheLobbysAndTheResultsHeroHaveAllTheirLamps()
+        {
+            low.maxAdditionalLightsCount = 1;
+            high.maxAdditionalLightsCount = 3;
+            Assert.That(GraphicsLevels.Lamps, Is.EqualTo(0), "each asset's own, as the game starts");
+            GraphicsLevels.Lamps = LobbyLookRules.LAMPS;
+            Assert.That((low.maxAdditionalLightsCount, high.maxAdditionalLightsCount), Is.EqualTo((5, 3)), "the asset that draws");
+            GraphicsLevels.Pipeline = () => high;                  // another level picked in the lobby
+            GraphicsLevels.Lamps = LobbyLookRules.LAMPS;
+            Assert.That(high.maxAdditionalLightsCount, Is.EqualTo(5));
+            GraphicsLevels.Lamps = 0;                              // the lobby goes
+            Assert.That((low.maxAdditionalLightsCount, high.maxAdditionalLightsCount), Is.EqualTo((1, 3)));
+
+            GraphicsLevels.Pipeline = () => low;
+            GraphicsLevels.Scale3D = 0.5f;                         // a match on LOW
+            var picture = new GameObject("GraphicsLevelsTests picture").AddComponent<Camera>();
+            try
+            {
+                GraphicsLevels.DrawsAtItsOwnSize(picture);
+                ACameraDraws.Say(camera, () => Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(1), "the match's own camera"));
+                ACameraDraws.Say(picture, () => Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(5), "the hero's"));
+                Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(1), "the match after it");
+                GraphicsLevels.Lamps = 4;
+                ACameraDraws.Say(picture, () => { });
+                Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(4), "and the scene's, where it has set one");
+                GraphicsLevels.End();                              // the Editor's play mode ends in the lobby
+                Assert.That(low.maxAdditionalLightsCount, Is.EqualTo(1), "the project's file is as it was");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(picture.gameObject);
+                GraphicsLevels.Begin();
+                GraphicsLevels.Lamps = 0;
+            }
+        }
+
         // ---------------------------------------------------------------- the screen's own buffer
 
         /// The screen of a phone, and what URP does with it as it draws a frame: a new level's pipeline gives it the samples of its

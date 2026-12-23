@@ -92,6 +92,18 @@ namespace WolfArena.Core.Rules.Tests
             }
         }
 
+        /// <summary>Unity's own: the lamps besides the sun that one object is lit by, at every pixel of it. The sky's fill light is
+        /// always one, so LOW keeps it; the lobby's hero stands in five on every level.</summary>
+        [Test]
+        public void AnObjectTakesOneLampOnLowAndOneMoreOnEachLevelAboveIt()
+        {
+            int[] lamps = { 1, 2, 3, 4 };
+            for (int g = 0; g < ArenaLookRules.LEVELS; g++)
+                Assert.That(ArenaLookRules.Lamps(g), Is.EqualTo(lamps[g]), "level " + g);
+            Assert.That(ArenaLookRules.Lamps(9), Is.EqualTo(4), "EXTREME's");
+            Assert.That(LobbyLookRules.LAMPS, Is.EqualTo(5), "key, two rims, fill, face");
+        }
+
         [Test]
         public void ALevelOutOfRangeIsClamped()
         {

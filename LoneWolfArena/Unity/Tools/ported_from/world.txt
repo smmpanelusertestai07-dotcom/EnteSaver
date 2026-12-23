@@ -68,6 +68,13 @@ scripts/perf_governor.gd 524c5cd 48db2df   sp-fixnow (R6-2, weak phones): the 3D
   gives the asset that draws the big one (GraphicsLevels.SunShadowMap), and each has its own again as the match goes. Tests:
   PhoneHoldsTests.cs, ArenaLookRulesTests.cs (TheBigShadowIsExtremesOnAPhoneThatHoldsIt), SunShadowTests.cs,
   PerfGovernorTests.cs (TheSunsShadowMapIsTheMatchsAndEachAssetGetsItsOwnBack), MatchSetupTests.cs, ProjectSetupTests.cs
+  speed, the lamps of an object (23 Dec): Godot's project.godot gives an object up to four lamps of a kind on every level, each
+  worked out for every pixel of it. Here a match's levels have a most of lamps besides the sun, 1 on LOW, 2, 3, 4 on EXTREME
+  (ArenaLookRules.Lamps, m_AdditionalLightsPerObjectLimit of the URP assets), the nearest and brightest first: the sky's fill
+  light is always one of them, and only HIGH and EXTREME have others, the lamps of shots and blasts, so a quiet match looks as
+  before and a fight with many shots at once costs less. The lobby's stage keeps five (lobby.txt), and so does the results'
+  hero while his camera draws (GraphicsLevels.Lamps, SizeFor). Tests: ArenaLookRulesTests.cs, PerfGovernorTests.cs
+  (TheLobbysAndTheResultsHeroHaveAllTheirLamps), ProjectSetupTests.cs, LobbySceneTests.cs
   speed, the right level for a small phone (23 Dec): a phone sold with 4 GB reports 3.5 to 3.9, one with 3 GB 2.7 to 2.9, and
   Godot's device_level takes a level off only under 3. Here AUTO picks no level above what the phone can hold (Core.Rules
   PhoneHolds.Most: LOW under 3 GB or with a weak chip, MEDIUM up to 4.2 GB), neither as its guess (PerfGovernor.DeviceLevel)

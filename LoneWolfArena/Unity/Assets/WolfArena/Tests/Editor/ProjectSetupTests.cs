@@ -248,8 +248,10 @@ namespace WolfArena.EditorTools.Tests
                 Assert.That(Field(g, "m_AdditionalLightShadowsSupported").boolValue, Is.EqualTo(shadows), what + "the lobby's key light");
                 Assert.That(Field(g, "m_AdditionalLightsShadowmapResolution").intValue,
                     Is.EqualTo(Field(g, "m_AdditionalLightsShadowResolutionTierHigh").intValue), what + "its one shadow fits its map");
-                // the lobby's hero stands in five lights besides the sun (key, two rims, fill, face), on LOW too
-                Assert.That(Field(g, "m_AdditionalLightsPerObjectLimit").intValue, Is.GreaterThanOrEqualTo(5), what + "lights an object takes");
+                // a match's lamps (Unity's own; the lobby's hero stands in five besides the sun, on LOW too, and the lobby asks for
+                // them while it is open: LobbySceneTests); each worked out for every pixel, a cheaper kind is not built
+                Assert.That(Field(g, "m_AdditionalLightsPerObjectLimit").intValue, Is.EqualTo(ArenaLookRules.Lamps(g)), what + "lights an object takes");
+                Assert.That(Field(g, "m_AdditionalLightsRenderingMode").intValue, Is.EqualTo(1), what + "a light for each pixel");
             }
         }
 
