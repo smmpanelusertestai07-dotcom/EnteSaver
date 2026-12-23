@@ -51,14 +51,17 @@ FROM "THE ACCOUNT IS OPEN" TO "PLAYERS ON IT"
     31       two phones   play one real match; the state says 1 room, 2 players
 
   MUMBAI (google.sh). The owner opens the provider's browser shell on the phone, only its terminal,
-  https://shell.cloud.google.com/cloudshell/editor?show=terminal , pastes the line and presses "Authorize". (Where
-  a long press does not paste, the keyboard's own clipboard does; and the provider's phone app has the same shell.)
-  It says each of its 8 steps, asks nothing, and ends with one line for the chat (address, size, zone). It switches
-  on machines and budgets, reads how many cores the account may use, makes a network where only 80 and 443 come in,
-  a fixed address, one machine (t2d-standard-8, else -4, else -2, whole cores; zone a, b or c) and a budget that
-  writes mails. The same line again is always safe, goes on where it stopped, and starts a machine that is switched
-  off. In the same words, with look or away in the place of up: how it is, and everything taken back. It never
-  upgrades an account, never changes which bill a project belongs to, and touches no other project.
+  https://shell.cloud.google.com/cloudshell/editor?show=terminal , pastes the line and presses "Authorize". (Where a
+  long press does not paste, the keyboard's own clipboard does; and the provider's phone app has the same shell.) It
+  says each of its 8 steps, asks nothing, and ends with one line for the chat (address, size, zone). It switches on
+  machines and budgets, reads how many cores the account may use, makes a network where only 80 and 443 come in, a fixed
+  address on the good level of the network (Premium), one machine in zone a, b or c, and a budget that writes mails. The
+  machine is the best that the account may have and Mumbai has room for: t2d-standard-8 (eight whole cores),
+  c3d-highcpu-8 or c2d-highcpu-8 (four faster cores with two threads each), then t2d-standard-4 and -2. None to be had?
+  It says which it asked for and why not, and leaves nothing that costs money. The same line again is always safe, goes
+  on where it stopped, and starts a machine that is switched off. In the same words, with look or away in the place of
+  up: how it is, and everything taken back. It never upgrades an account, never changes which bill a project belongs to,
+  and touches no other project.
   BENGALURU (digitalocean.mjs). The owner makes an access token with the rights that stand in the head of the
   file, and an end date, and pastes it into the safe form (a network secret for api.digitalocean.com, sent as
   Authorization: Bearer), never into a chat. Then
@@ -111,7 +114,7 @@ ORDERS
   repository, which has it at once. The state says how it went.
     run <commit>         another version. Its files are fetched first; what ran before comes back by itself when the
                          new one is not well within four minutes, or when the machine restarts in the middle. The
-                         three newest versions stay on the machine: back to one of them needs no network
+                         three versions that ran last stay on the machine: back to one of them needs no network
     restart              the match server and the front once more
     join                 players may come (JOINING). Only when the machine's own match was good
     host <name>          another name. It has to lead here already. Then MATCH_NODE_URL too
@@ -154,7 +157,9 @@ HOW MANY PLAYERS IT HOLDS
   sign, 5 % is wrong. A full machine takes no new match and says so ("full"); the matches in it do not suffer. It says
   the same for some twenty seconds after its own timers came late. Does "pace" stay WRONG with "no new match although
   nobody plays": the order restart.
-  A player of a 1 v 1 needs about 5 KB a second on the wire: 200 GB are about 10,000 hours of playing.
+  A player of a 1 v 1 needs about 5 KB a second on the wire: 1,000 hours of playing are about 18 GB. In Mumbai what
+  leaves the machine is paid for by the GB: about 2 US dollars for these 1,000 hours at the provider's list price (an
+  estimate). In Bengaluru some TB a month are in the machine's price.
 
 WHEN IT DOES NOT COME UP
   Look first: house.mjs state (it asks at port 80 when there is no certificate yet, and says so). No box at all? The
@@ -233,7 +238,7 @@ WHAT IS PROVEN, AND WHAT ONLY A REAL MACHINE CAN PROVE
   - by hand, the same over the real front (Caddy 2.11.9 with this Caddyfile, ports 80 and 443): 14 of 15 lines good, 806
     inputs and 700 pictures without one missing. The last line was the certificate, which was the front's own;
   - the three overlays together, as docker compose 5.7.1 reads them; the scripts under shellcheck 0.10;
-  - each of the 30 different calls of google.sh, read by the provider's own command reader (SDK 570.0.0, nothing sent),
+  - every different call of google.sh, read by the provider's own command reader (SDK 570.0.0, nothing sent),
     and every call of both houses, its order and its failures against stand-ins (google.test, digitalocean.test).
   Only a real machine can prove: cloud-init and the install of Docker; a public certificate; the firewall's rules; the
   restart by night; the ping from India; how long it all takes; how many players it holds. None of this needs a player:
@@ -259,23 +264,38 @@ WHY IT IS BUILT THIS WAY
   - The box is there on port 80 as well, for when the certificate is what is missing. Read so, nothing proves that it is
     our machine, and the tool says that. Keys are never taken from there.
   - Google: three services are switched on, not two: a budget needs the one for bills. Its mails count what is used also
-    while a credit pays for it; else none would come before the credit is gone. The address is of the Standard tier. The
-    project's own network is left alone, the machine stands in one of its own.
+    while a credit pays for it; else none would come before the credit is gone. The project's own network is left alone,
+    the machine stands in one of its own.
+  - Google, the level of the network: Premium, its default. A player's packets go over the provider's own lines from near
+    him on. Standard costs less, and Google itself calls it a lower quality. An address cannot change its level later, so
+    both calls name it. c3d gets the network card gVNIC, the only one it knows; the kinds c4, c4d and c4a need another
+    disk and are not asked for.
   - DigitalOcean: no firewall of the provider in front. When the machine is moved to another computer there, that one cuts
     every running match, and it would shut nothing more. No measuring agent and no agent for a login: the machine measures
     itself. The look from outside comes before the machine, for its address keeps the name.
   - The names of the machines do not have the game's name: names with a certificate are public.
   - Arm is the same text: both images are there for it under the same hash. x86 is what was tried.
 
+LATER (known, and not built)
+  - Both providers say beforehand when they move a running machine to another computer: Google a minute before, at the key
+    maintenance-event and only to a machine that has asked for it since the last move; DigitalOcean ten minutes before,
+    at /v1/maintenance_event. A move stands still for less than a second as a rule, and a match goes on after it. So that
+    no match begins in that minute, the match server would need a word for "take no new room": today it knows only stop.
+  - Players on two machines at once: a list of hosts in wa-api.
+
 THE PROVIDERS' PAGES (read on 23 Dec 2026; in brackets the date on the page)
   docs.cloud.google.com
-    compute/resource-usage (18 Dec): T2D cores have a limit of their own; compute/quotas-limits (17 Dec)
-    compute/docs/general-purpose-machines (22 Dec), regions-zones (23 Dec): T2D in asia-south1-a, -b and -c
+    compute/resource-usage (18 Dec): T2D and C2D cores have a limit of their own, C3D's is one for each family of machines;
+      compute/quotas-limits (17 Dec)
+    compute/docs/general-purpose-machines (23 Dec), compute-optimized-machines (17 Dec), regions-zones (23 Dec): T2D, C3D
+      and C2D in asia-south1-a, -b and -c, all with a disk of the kind pd-balanced; networking/using-gvnic (17 Dec)
+    compute/docs/metadata/getting-live-migration-notice (17 Dec)
     compute/docs/images/os-details (17 Dec): ubuntu-2404-lts-amd64 of ubuntu-os-cloud
     compute/docs/instances/startup-scripts/linux, compute/docs/metadata/setting-custom-metadata (17 Dec): a value of
       256 KB at most; cloud-init reads the field user-data (docs.cloud-init.io, datasources gce and digitalocean)
     compute/docs/troubleshooting/viewing-serial-port-output (17 Dec)
-    network-tiers/docs/overview (10 Dec); billing/docs/how-to/budgets (14 Dec); free/docs/free-cloud-features (22 Dec)
+    network-tiers/docs/overview (10 Dec), cloud.google.com/vpc/network-pricing: Premium from Mumbai to Asia 0.12 US dollars
+      a GiB; billing/docs/how-to/budgets (14 Dec); free/docs/free-cloud-features (22 Dec)
     vpc/docs/mtu (10 Dec): packets of 1460 bytes at most; the provider lowers what a connection from outside agrees on
       by itself, so Docker's 1500 needs no change
     shell/docs/how-cloud-shell-works (10 Dec): it ends after 40 minutes without a hand on it; quotas-limits (17 Dec);
@@ -286,7 +306,8 @@ THE PROVIDERS' PAGES (read on 23 Dec 2026; in brackets the date on the page)
   docs.digitalocean.com
     reference/api/reference (22 Dec): droplets (user_data: 64 KiB at most), account, sizes, ssh-keys, reserved-ips and
       -actions, uptime, droplet-actions, billing; reference/api/scopes (7 Aug); create-personal-access-token (27 May)
-    products/droplets: provide-user-data (23 Sep), pricing (21 Dec: by the second; switched off it costs the same)
+    products/droplets: provide-user-data (23 Sep), pricing (21 Dec: by the second; switched off it costs the same),
+      details/live-migration
     platform/regional-availability (17 Dec); platform/account/resource-limits (10 Nov) and view-resource-limits (18 Dec)
     products/networking: firewalls limits (4 Aug), reserved-ips limits (13 Nov) and pricing; products/uptime
   docs.aws.amazon.com, EC2 user data: 16 KB at most, the least of all: start.mjs LIMIT is this one (Linode's too)
