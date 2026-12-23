@@ -161,7 +161,7 @@ namespace WolfArena.Server
             }
             Paid = new GDict();
             off = null;                              // (.. nor for a /cancel still without its answer: DELETE MY DATA waited for it)
-            wdOp = "";
+            wdOps.Clear();
             ResultOut.Clear();                       // (its key is gone: nothing can be signed for those votes any more)
             Invites = new List<object>();
             Ledger = new List<object>();

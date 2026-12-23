@@ -50,8 +50,43 @@ namespace WolfArena.Server.Tests
             Ask("name@bank", 200);
             Ask("other@bank", 200);
             ops = Ops(http);
-            Assert.That(new HashSet<string>(ops).Count, Is.EqualTo(5), "answered (taken, then refused), or another amount or UPI ID: another request");
-            Assert.That(ops[5], Is.Not.EqualTo(ops[4]), "refused: over");
+            Assert.That(new HashSet<string>(ops).Count, Is.EqualTo(4), "made, or another amount or UPI ID: another request");
+            Assert.That(ops[4], Is.Not.EqualTo(ops[3]), "made: the next one is another");
+            Assert.That(ops[5], Is.EqualTo(ops[4]), "refused: still the one that was confirmed");
+        }
+
+        /// <summary>A refusal does not say that the request whose answer was lost was never made: it stays that one until the server says it
+        /// made it, also when another one was confirmed in between.</summary>
+        [TestCase(503, "maintenance", "")]
+        [TestCase(403, "off", "withdraw")]
+        [TestCase(403, "adult", "")]
+        [TestCase(429, "slow", "")]
+        public void AWithdrawalWhoseAnswerWasLostStaysOneRequestThroughARefusal(int code, string err, string what)
+        {
+            using var env = new ServerUrlEnv(TestServer);
+            ServerApi api = Api();
+            var said = new List<string>();
+            void Ask(long n = 100) => api.Withdraw("name@bank", n, r => said.Add(r.Ok ? GV.Str(r.Data.Get("wid", "")) : r.Err));
+            GDict made = Dict("ok", true, "wid", "W1", "amount", 100L, "state", "requested", "note", "", "coins", 20L, "win_coins", 0L);
+            Ask();                                       // (the server made it; its answer was lost)
+            GDict no = Dict("ok", false, "err", err);
+            if (what != "")
+                no["what"] = what;
+            http.Answer(code, no);
+            Ask();
+            Assert.That(said[1], Is.EqualTo(err));
+            http.Answer(402, Dict("ok", false, "err", "win"));
+            Ask(200);
+            http.Answer(200, made);
+            Ask();
+            Assert.That(said[3], Is.EqualTo("W1"));
+            Ask();
+            List<string> ops = Ops(http);
+            Assert.That(ops.Count, Is.EqualTo(5));
+            Assert.That(ops[1], Is.EqualTo(ops[0]), "after no answer: the same request");
+            Assert.That(ops[2], Is.Not.EqualTo(ops[0]), "another amount: another");
+            Assert.That(ops[3], Is.EqualTo(ops[0]), "after a refusal, and after another amount: still the same");
+            Assert.That(ops[4], Is.Not.EqualTo(ops[0]), "made: the next one is another");
         }
 
         [Test]

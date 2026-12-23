@@ -66,15 +66,15 @@ Where this port differs, and why:
     own is taken at START only).
     Tests: Tests/Server/ServerKickTests.cs, Tests/UI/RoomAbsentTests.cs, Tests/UI/Search/PaidKickTests.cs, Tests/UI/RoomsHostTests.cs
     AKickOutOfAPaidRoomSaysThatTheFeeIsBack and the two after it, Tests/UI/RoomPopupsTextTests.cs EveryPopupOfAPaidRoomIsReadable.
-  ASKED TWICE   Money whose answer was lost. Godot sends WITHDRAW again as a new request; here each request the player confirmed
-    has its own ID ("op", ServerApi.Withdraw): the same UPI ID and amount confirmed again before its answer came is the same
-    request, and the server answers with what it made: REQUEST SENT says that one as it is by now, PAID or REJECTED with the
-    operator's note too (CoinsWithdraw.Done, CoinsTexts.WithdrawNext). Nothing sends a withdrawal again by itself; after no answer
-    both wallets are read, which show whether it went. PAYMENT RECEIVED (and "+N COINS ADDED" for a payment found later) says the
-    coins of the server's answer, not the order's (ServerApi.BuyState with coins, PayWatch, CheckOrders). DELETE MY DATA calls a
-    paid room not started yet off as its waiting screen opens and waits for the answer, SettingsAccount.CALL_OFF_WAIT_S at most
-    (Godot calls it off in the moment it forgets the account, and drops the call when another one was on its way); the restore's
-    call, kept until it is heard, goes after it (ServerApi.RequestSigned).
+  ASKED TWICE   Money whose answer was lost. Godot sends WITHDRAW again as a new request; here each request the player confirmed has
+    its own ID ("op", ServerApi.Withdraw): the same UPI ID and amount confirmed again is the same request until the server says that
+    it made it (a refusal does not end it), and the server answers with what it made: REQUEST SENT says that one as it is by now,
+    PAID or REJECTED with the operator's note too (CoinsWithdraw.Done, CoinsTexts.WithdrawNext). Nothing sends a withdrawal again by
+    itself; after no answer both wallets are read, which show whether it went. PAYMENT RECEIVED (and "+N COINS ADDED" for a payment
+    found later) says the coins of the server's answer, not the order's (ServerApi.BuyState with coins, PayWatch, CheckOrders).
+    DELETE MY DATA calls a paid room not started yet off as its waiting screen opens and waits for the answer,
+    SettingsAccount.CALL_OFF_WAIT_S at most (Godot calls it off in the moment it forgets the account, and drops the call when
+    another one was on its way); the restore's call, kept until it is heard, goes after it (ServerApi.RequestSigned).
     Tests: Tests/Server/ServerUnitTests.Once.cs, CoinsTextsTests.ThePaymentsOwnCoinsAreSaid,
     CoinsPageTests.AReceivedPaymentSaysTheCoinsItBrought, CoinsPagesTests.ARequestSentShowsItsPanel and the one after it,
     SettingsAccountTests.APaidRoomIsCalledOffBeforeTheAccountGoes.

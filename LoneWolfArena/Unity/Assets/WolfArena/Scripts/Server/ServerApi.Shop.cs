@@ -420,38 +420,33 @@ namespace WolfArena.Server
         /// answer. 402 "win": not enough diamonds (the coins would cover it, but coins are never withdrawn); 402
         /// "coins": not enough at all; 402 "buy" {need, bought}: no coins bought yet, or not for `need` rupees in all
         /// (the server's rule; WithdrawErr(err, data)). Not in Godot (Tools/ported_from/gap_money.txt ASKED TWICE): each request
-        /// the player confirmed has its own ID ("op"), and the same one (this UPI ID, this amount) confirmed again before an answer
-        /// to it came carries the same ID: the server answers with the request it made. Without an answer nothing here
-        /// sends it again by itself; both wallets are read, which show whether it went.
+        /// the player confirmed has its own ID ("op"), and the same one (this UPI ID, this amount) confirmed again carries the same
+        /// ID until the server says that it made it (one ID makes one request at most): it answers with the request it made, however
+        /// many refusals (a maintenance) or other amounts came in between. Without an answer nothing here sends it again by itself;
+        /// both wallets are read, which show whether it went.
         public void Withdraw(string upi, long amount, Action<ServerReply> done = null)
         {
-            if (wdOp == "" || wdUpi != upi || wdAmount != amount)
-            {
-                wdOp = MatchSearch.NewQ();
-                wdUpi = upi;
-                wdAmount = amount;
-            }
-            string op = wdOp;
+            string what = upi + "|" + GStr.Format("%d", amount);
+            if (!wdOps.TryGetValue(what, out string op))
+                wdOps[what] = op = MatchSearch.NewQ();
             Request("POST", "/v1/withdraw", new GDict { ["upi"] = upi, ["amount"] = amount, ["op"] = op }, r =>
             {
+                if ((r.Ok || r.Err == "op") && wdOps.TryGetValue(what, out string now) && now == op)
+                    wdOps.Remove(what);              // (made: the next one confirmed is another request)
                 if (r.Ok)
                 {
                     TakeCoins(r.Data);
                     TxMs = -1;
                     AccountChanged?.Invoke();
                 }
-                bool unknown = !r.Ok && Unheard(r) && !SaysClosed(r.Err, r.Data);
-                if (!unknown && wdOp == op)
-                    wdOp = "";                       // (answered: the next one is another request)
                 done?.Invoke(r);
-                if (unknown)
+                if (!r.Ok && Unheard(r) && !SaysClosed(r.Err, r.Data))
                     FetchMe();
             });
         }
 
-        string wdOp = "";                            // the withdrawal confirmed last whose answer is not in: its ID ("" none)
-        string wdUpi = "";                           // .. its UPI ID
-        long wdAmount;                               // .. its amount
+        /// The withdrawals confirmed and not said to be made yet: the UPI ID and the amount, each with its request's ID.
+        readonly Dictionary<string, string> wdOps = new Dictionary<string, string>(StringComparer.Ordinal);
 
         // ------------------------------------------------------------------ TRANSACTIONS
 
