@@ -36,17 +36,32 @@ namespace WolfArena.EditorTools
         /// (compress/mode=2, high_quality=false) with mipmaps.
         static readonly string[] Sprites = { "glow", "muzzle_flash" };
 
+        /// Not as Godot, which keeps its pixels: a sprite so big that it is packed on the phone, 0.25 MB for 1, and it looks the same
+        /// (45 to 48 dB: Tools/ported_from/gap_small_looks.txt). The other one, a soft round light of 256 x 256, would get steps.
+        const string BigSprite = "muzzle_flash";
+
         /// Godot samples the map's textures with 4x anisotropic filtering: map_kit.gd _std() sets
         /// TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC (its container shader: filter_linear_mipmap_anisotropic), and
         /// project.godot keeps rendering/textures/default_filters/anisotropic_filtering_level at its default 2 (4x).
         public const int GodotAnisotropy = 4;
 
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         void OnPreprocessTexture()
         {
             if (assetPath.StartsWith(TexturesFolder, StringComparison.Ordinal) && assetImporter is TextureImporter ti)
                 ApplyTexture(ti, Path.GetFileNameWithoutExtension(assetPath));
+        }
+
+        /// Unity's import packs a picture with mipmaps only when both its sides are powers of two, and leaves another one as it is
+        /// without a word, whatever its settings ask for: wall_grime (512 x 768) was 1.5 MB of plain pixels on the phone. It is packed
+        /// here, once its mipmaps are made (CharacterImport does the same with the head's picture), as ASTC 6x6: ETC2, the
+        /// others' format there, takes no such size with mipmaps. 0.23 MB and 47 dB, closer to its file than ETC2 brings the others.
+        void OnPostprocessTexture(Texture2D picture)
+        {
+            if (assetPath.StartsWith(TexturesFolder, StringComparison.Ordinal) && context.selectedBuildTarget == BuildTarget.Android
+                && picture.mipmapCount > 1 && !(Mathf.IsPowerOfTwo(picture.width) && Mathf.IsPowerOfTwo(picture.height)))
+                EditorUtility.CompressTexture(picture, TextureFormat.ASTC_6x6, TextureCompressionQuality.Normal);
         }
 
         /// A copied texture's import settings, from its Godot .import (the name is the file's without .png).
@@ -63,6 +78,16 @@ namespace WolfArena.EditorTools
             ti.mipmapEnabled = !sprite;
             ti.mipmapFilter = TextureImporterMipFilter.BoxFilter;
             ti.textureCompression = sprite ? TextureImporterCompression.Uncompressed : TextureImporterCompression.Compressed;
+            TextureImporterPlatformSettings android = ti.GetPlatformTextureSettings("Android");
+            bool packed = name == BigSprite;
+            if (packed || android.overridden)
+            {
+                android.overridden = packed;
+                android.format = packed ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.Automatic;
+                android.textureCompression = packed ? TextureImporterCompression.CompressedHQ : ti.textureCompression;
+                android.maxTextureSize = 2048;
+                ti.SetPlatformTextureSettings(android);
+            }
             ti.alphaSource = TextureImporterAlphaSource.FromInput;
             // process/fix_alpha_border=true: the colour of visible texels bleeds into the transparent ones
             ti.alphaIsTransparency = true;

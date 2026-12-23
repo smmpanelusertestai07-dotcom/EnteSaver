@@ -5,6 +5,12 @@ scripts/map_builder.gd c75d998 03aa3499   _build_environment and
 scripts/lobby.gd c75d998 c3824e5c   _build_stage: glow_enabled. Godot's Compatibility renderer makes its ten-bit buffer without a question (drivers/gles3/storage/render_scene_buffers_gles3.cpp); here the device is tried once, while the game loads, and the game's log says what came of it. Scripts/Game/World/GlowPass.cs Prepare, Choose, Try; ShaderWarmup.cs BuildStage. Tests: GlowPassTests, ShaderWarmupTests TheGlowIsTriedUnderLoadingOnEveryLevel
 scripts/arena.gd c75d998 6e8fb98d   apply_graphics and
 scripts/lobby.gd c75d998 c3824e5c   _apply_quality: msaa_3d. In Godot the samples are the 3D buffer's alone: the finished picture is put into a screen that has none (RegularConfigChooser asks Android for no samples). So here too whenever the view is drawn into a picture of its own; see below for when it is not. Scripts/Game/World/GraphicsLevels.cs SetTheScreen, IntoATexture. Tests: Tests/Game/World/PerfGovernorTests.cs GraphicsLevelsTests
+assets/ui/lobby_skyline.png c75d998 98bf98b7
+assets/textures/muzzle_flash.png c75d998 571bf90a   Godot keeps their pixels in the phone's memory (compress/mode=0); here they are packed there. Their files are Godot's, byte for byte. Scripts/Editor/Import/UiImport.cs Packed, WorldImport.cs BigSprite. Tests: UiArtTests and SharedArtTests, ThePacked...
+assets/ui/banners c75d998 fba92e7d
+assets/ui/mode_lonewolf.jpg c75d998 98bf98b7
+assets/textures/wall_grime.png c75d998 98bf98b7   packed on the phone by their own settings (ui.txt, world.txt), but Unity did not do it: see below. UiImport.cs and WorldImport.cs OnPostprocessTexture. Tests: UiArtTests ThePackedPicturesArePackedOnThePhone, SharedArtTests EveryTextureIsPackedOnThePhone
+assets/audio/lobby_music.ogg c75d998 571bf90a   Godot plays it from its packed data; so does this app now. Its .meta (loadType 1). Tests: Tests/App/LongSoundsTests.cs
 
 The glow on a real phone. Unity was asked three things about each ten-bit picture and said no to the third for all of them, so a phone whose driver has everything (its own list says so) had no glow at any level. What Unity means, by its own documentation and as asked in a run with a real renderer:
   Render   a texture can be made to be drawn into: without it new RenderTexture throws. Needed.
@@ -26,6 +32,19 @@ The screen's own buffer had the level's samples whenever the view was drawn at f
   LOW (no glow, 1 sample) to HIGH and back, the lobby after a match, the render scale under 1 and back to it: with the glow the screen's buffer is never made again; without the glow it is made once for each change, in the frame that needs it, so no frame is without its smooth edges.
   The warm-ups: the world's programs are made for the picture the view is drawn into, with the level's samples; the glow's last one, which draws on the screen, is made on the screen itself, by the loading screen's own camera.
 
+Pictures that lay in the phone's memory as plain pixels. Unity's import packs a picture that has mipmaps only when both its sides are powers of two, and says nothing when it leaves one as it is. Twelve name cards, the LONE WOLF picture and the map's wall_grime were such; the import rules pack them now themselves, once their mipmaps are made. Sizes in MB, with mipmaps; how close the packed picture stays to its file, over black and over white (38 dB is what an eye may begin to see; each was looked at three times as large beside its file):
+  the 12 name cards, 600 x 200      7.32 -> 1.84 as ASTC 4x4   45.6 to 53.7 dB
+  mode_lonewolf.jpg, 640 x 360      1.17 -> 0.29 as ASTC 4x4   45.8 dB
+  wall_grime.png, 512 x 768         1.50 -> 0.23 as ASTC 6x6   46.9 dB (ETC2, the other textures' format, takes no such size with mipmaps)
+  lobby_skyline.png, 2048 x 384     4.00 -> 1.00 as ASTC 4x4   48.2 and 46.9 dB
+  muzzle_flash.png, 512 x 512       1.00 -> 0.25 as ASTC 4x4   47.5 and 47.9 dB
+  Left as they are: glow.png (0.25: a soft round light, which would get steps); floor_hatch.png is packed already (1.33 as ETC2, 38.6 and 38.8 dB; the next smaller format of the same quality would save 0.4 and lose some of its edge).
+
+The lobby's music (27.4 s, stereo) was unpacked whole when the lobby opened: 4.62 MB, all on the main thread. It lies in memory packed now, 0.38 MB, the same data as in the app's file, and is unpacked as it plays, on the mixer's own thread: all 27 s of it take this computer 44 to 57 ms, so two thousandths of one core while the music plays, and about one hundredth of a cheap phone's. Only the lobby plays it. Read from the file as it plays (streaming) it would take 0.19 MB, with the storage read all the time: not worth it.
+  It starts at once and goes round without a gap: what follows its last frame is its first one, heard in the mix itself.
+  The ambience of a match (20 s, 1.69 MB; it would be 0.23) stays unpacked: the voice chat's gate reads the game's own sounds while the microphone runs, and a packed one cannot be read.
+
 Where this port differs, and why:
 - A phone on which no such picture works draws without the glow. Godot would draw into a buffer that is not complete.
 - Without the glow at full size the view is drawn straight into the screen, whose buffer then has the level's samples: one picture less to copy. Godot always draws its 3D buffer first.
+- Two pictures that Godot keeps as plain pixels are packed on the phone, the lobby's skyline and the muzzle flash: 5 MB, now 1.25, and no difference to be seen.

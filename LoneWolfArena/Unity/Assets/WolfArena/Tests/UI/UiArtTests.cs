@@ -7,6 +7,7 @@ using System.Text;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Profiling;
 using static WolfArena.UI.Tests.Golden;
 
 namespace WolfArena.UI.Tests
@@ -255,7 +256,7 @@ namespace WolfArena.UI.Tests
                 var import = Obj(g["import"]);
                 var size = List(g["size"]);
                 bool mips = (bool)import["mipmaps/generate"];
-                bool lossy = I(import["compress/mode"]) == 1;
+                bool lossy = I(import["compress/mode"]) == 1, packed = lossy || Array.IndexOf(PackedHere, rel) >= 0;
                 Assert.That(I(import["compress/mode"]), Is.EqualTo(0).Or.EqualTo(1), rel + ": lossless or lossy, the two modes the rule knows");
                 Assert.That((bool)import["process/fix_alpha_border"], Is.True, rel + ": Godot bleeds colour into the clear texels");
                 Assert.That(I(import["process/size_limit"]), Is.EqualTo(0), rel + ": Godot keeps its size");
@@ -279,9 +280,9 @@ namespace WolfArena.UI.Tests
                 Assert.That(ti.anisoLevel, Is.LessThanOrEqualTo(1), rel + ": no anisotropy");
                 // on the phone: a lossy image ASTC 4x4 whatever the project's default (ETC2 there), a lossless one its pixels
                 var android = ti.GetPlatformTextureSettings("Android");
-                Assert.That(android.overridden, Is.EqualTo(lossy), rel + ": Android's own setting for a lossy image only");
+                Assert.That(android.overridden, Is.EqualTo(packed), rel + ": Android's own setting for a packed image only");
                 var phone = android.overridden ? android.format : ti.GetAutomaticFormat("Android");
-                if (lossy)
+                if (packed)
                 {
                     Assert.That(phone, Is.EqualTo(TextureImporterFormat.ASTC_4x4), rel + ": lossy -> the phone's high-quality compression");
                     Assert.That(android.maxTextureSize, Is.GreaterThanOrEqualTo(Math.Max(I(size[0]), I(size[1]))), rel + ": never made smaller on the phone");
@@ -299,5 +300,97 @@ namespace WolfArena.UI.Tests
                 Assert.That(tex.isReadable, Is.False, rel);
             }
         }
+
+        /// <summary>Not as Godot, which keeps its pixels: a picture so big that the phone gets it packed all the same
+        /// (Tools/ported_from/gap_small_looks.txt).</summary>
+        static readonly string[] PackedHere = { "lobby_skyline.png" };
+
+        /// <summary>
+        /// The pictures that the phone gets packed really are, by what the import made of them: with its settings alone Unity
+        /// leaves a picture with mipmaps as it is, and says nothing, when a side is no power of two (UiImport packs those itself).
+        /// The twelve name cards, the LONE WOLF picture and the lobby's skyline were 12.5 MB; they are 3.1.
+        /// </summary>
+        [Test]
+        public void ThePackedPicturesArePackedOnThePhone()
+        {
+            var files = Files();
+            double all = 0.0, pixels = 0.0;
+            int count = 0;
+            foreach (var rel in Copies())
+            {
+                if (I(Obj(Obj(files[GODOT_FOLDER + rel])["import"])["compress/mode"]) != 1 && Array.IndexOf(PackedHere, rel) < 0) continue;
+                count++;
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(FOLDER + rel);
+                double bytes = 0.0;
+                int w = tex.width, h = tex.height;
+                for (int i = 0; i < tex.mipmapCount; i++, w = Math.Max(1, w / 2), h = Math.Max(1, h / 2))
+                {
+                    bytes += (w + 3) / 4 * ((h + 3) / 4) * 16.0;
+                    pixels += w * h * 4.0;
+                }
+                all += bytes;
+                if (tex.mipmapCount > 1)
+                    Assert.That((w, h), Is.EqualTo((1, 1)), rel + ": every mipmap");
+                if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android) continue;    // (uwrun's is: the files as the app gets them)
+                Assert.That(tex.format, Is.EqualTo(TextureFormat.ASTC_4x4), rel + ": packed");
+                Assert.That(Profiler.GetRuntimeMemorySizeLong(tex), Is.EqualTo(bytes).Within(4096.0), rel + ": its size by Unity's own count");
+            }
+            TestContext.WriteLine(count + " packed pictures: " + (all / 1048576.0).ToString("F2", CultureInfo.InvariantCulture) + " MB, their pixels "
+                + (pixels / 1048576.0).ToString("F2", CultureInfo.InvariantCulture) + " MB");
+            Assert.That(count, Is.GreaterThanOrEqualTo(8 + 12 + 1 + PackedHere.Length), "the profile pictures, the name cards, LONE WOLF and the skyline");
+        }
+
+        /// <summary>
+        /// And they look the same: packed as the phone gets them, each is at least 44 dB from its file, over black and over white
+        /// (38 is what an eye may begin to see; the phone's other pictures, ETC2, are at 34 to 45).
+        /// </summary>
+        [Test]
+        public void ThePackedPicturesLookTheSame()
+        {
+            var worst = double.MaxValue;
+            foreach (string rel in new[] { "banners/banner_7.png", "banners/banner_12.png", "mode_lonewolf.jpg", "lobby_skyline.png" })
+            {
+                double db = PackedDb(FOLDER + rel, TextureFormat.ASTC_4x4);
+                TestContext.WriteLine(rel + ": " + db.ToString("F1", CultureInfo.InvariantCulture) + " dB");
+                worst = Math.Min(worst, db);
+            }
+            Assert.That(worst, Is.GreaterThan(44.0));
+        }
+
+        /// <summary>How close a picture stays to its file, packed as the import packs it: the signal to noise ratio (dB) of what
+        /// is seen of it over black or over white, the worse of the two.</summary>
+        static double PackedDb(string path, TextureFormat format)
+        {
+            var file = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            var packed = default(Texture2D);
+            try
+            {
+                Assert.That(ImageConversion.LoadImage(file, File.ReadAllBytes(path)), Is.True, path);
+                Color32[] want = file.GetPixels32();
+                packed = new Texture2D(file.width, file.height, TextureFormat.RGBA32, true);
+                packed.SetPixels32(want);
+                packed.Apply(true);
+                EditorUtility.CompressTexture(packed, format, TextureCompressionQuality.Normal);
+                Assert.That(packed.format, Is.EqualTo(format), path);
+                Color32[] has = packed.GetPixels32();
+                double black = 0.0, white = 0.0;
+                for (int i = 0; i < want.Length; i++)
+                    for (int c = 0; c < 3; c++)
+                    {
+                        double a = Seen(want[i], c, 0.0) - Seen(has[i], c, 0.0), b = Seen(want[i], c, 255.0) - Seen(has[i], c, 255.0);
+                        black += a * a;
+                        white += b * b;
+                    }
+                return 10.0 * Math.Log10(255.0 * 255.0 * 3.0 * want.Length / Math.Max(black, white));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(file);
+                if (packed != null) UnityEngine.Object.DestroyImmediate(packed);
+            }
+        }
+
+        static double Seen(Color32 p, int channel, double behind) =>
+            ((channel == 0 ? p.r : channel == 1 ? p.g : p.b) * p.a + behind * (255 - p.a)) / 255.0;
     }
 }

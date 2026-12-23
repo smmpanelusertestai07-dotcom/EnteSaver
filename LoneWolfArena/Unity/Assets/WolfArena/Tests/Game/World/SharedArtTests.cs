@@ -15,6 +15,8 @@ using System.Text;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Profiling;
 
 namespace WolfArena.Game.Tests.World
 {
@@ -256,8 +258,97 @@ namespace WolfArena.Game.Tests.World
                     Assert.That(ti.anisoLevel, Is.EqualTo(GodotAnisotropy), at + "4x anisotropic filtering");
                 else
                     Assert.That(ti.anisoLevel, Is.LessThanOrEqualTo(1), at + "no anisotropic filtering without mipmaps");
+                // on the phone the project's own format (ETC2), but for a big sprite, which is packed there although Godot keeps its pixels
+                TextureImporterPlatformSettings android = ti.GetPlatformTextureSettings("Android");
+                Assert.That(android.overridden, Is.EqualTo(t.file == BigSprite), at + "Android's own setting");
+                if (android.overridden)
+                    Assert.That((android.format, android.maxTextureSize), Is.EqualTo((TextureImporterFormat.ASTC_4x4, 2048)), at + "Android's own setting");
             }
         }
+
+        /// Not as Godot, which keeps its pixels: a sprite of 1 MB that is packed on the phone (Tools/ported_from/gap_small_looks.txt).
+        const string BigSprite = "muzzle_flash.png";
+        /// The one picture that lies on the phone as it is: 256 x 256, a soft round light, which would get steps.
+        const string SmallSprite = "glow.png";
+
+        /// Every texture is packed on the phone, by what the import made of it: with its settings alone Unity leaves a picture
+        /// with mipmaps as it is, and says nothing, when a side is no power of two (wall_grime, 512 x 768: 1.5 MB; WorldImport packs
+        /// it itself).
+        [Test]
+        public void EveryTextureIsPackedOnThePhone()
+        {
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
+                Assert.Pass("(uwrun's is Android: the files as the app gets them)");
+            double all = 0.0;
+            foreach (SharedArtTexture t in Copied())
+            {
+                Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(TexturesFolder + t.file);
+                double pixels = 0.0;
+                for (int i = 0, w = tex.width, h = tex.height; i < tex.mipmapCount; i++, w = Math.Max(1, w / 2), h = Math.Max(1, h / 2))
+                    pixels += w * h;
+                double bytes = Profiler.GetRuntimeMemorySizeLong(tex);
+                all += bytes;
+                if (t.file == SmallSprite)
+                {
+                    Assert.That((tex.format, tex.width, tex.height), Is.EqualTo((TextureFormat.RGBA32, 256, 256)), t.file + ": its own pixels");
+                    continue;
+                }
+                Assert.That(GraphicsFormatUtility.IsCompressedFormat(tex.graphicsFormat), Is.True, t.file + ": " + tex.format);
+                Assert.That(bytes, Is.LessThan(pixels * 1.02 + 4096.0), t.file + ": a byte a pixel at most (" + tex.format + ")");
+            }
+            Texture2D grime = AssetDatabase.LoadAssetAtPath<Texture2D>(TexturesFolder + "wall_grime.png");
+            Assert.That((grime.format, grime.mipmapCount), Is.EqualTo((TextureFormat.ASTC_6x6, 10)), "wall_grime, with every mipmap");
+            Assert.That(AssetDatabase.LoadAssetAtPath<Texture2D>(TexturesFolder + BigSprite).format, Is.EqualTo(TextureFormat.ASTC_4x4), BigSprite);
+            TestContext.WriteLine("the map's and the effects' textures on the phone: " + (all / 1048576.0).ToString("F2", CultureInfo.InvariantCulture) + " MB");
+        }
+
+        /// And those two look the same as their files, 44 dB or more (38 is what an eye may begin to see; ETC2's are at 34 to 45).
+        [Test]
+        public void ThePackedOnesLookTheSame()
+        {
+            foreach ((string file, TextureFormat format) in new[] { ("wall_grime.png", TextureFormat.ASTC_6x6), (BigSprite, TextureFormat.ASTC_4x4) })
+            {
+                double db = PackedDb(Full(TexturesFolder + file), format);
+                TestContext.WriteLine(file + ": " + db.ToString("F1", CultureInfo.InvariantCulture) + " dB");
+                Assert.That(db, Is.GreaterThan(44.0), file);
+            }
+        }
+
+        /// How close a picture stays to its file, packed as the import packs it: the signal to noise ratio (dB) of what is seen of
+        /// it over black or over white, the worse of the two.
+        static double PackedDb(string path, TextureFormat format)
+        {
+            Texture2D file = new Texture2D(2, 2, TextureFormat.RGBA32, false), packed = null;
+            try
+            {
+                Assert.That(ImageConversion.LoadImage(file, File.ReadAllBytes(path)), Is.True, path);
+                Color32[] want = file.GetPixels32();
+                packed = new Texture2D(file.width, file.height, TextureFormat.RGBA32, true);
+                packed.SetPixels32(want);
+                packed.Apply(true);
+                EditorUtility.CompressTexture(packed, format, TextureCompressionQuality.Normal);
+                Assert.That(packed.format, Is.EqualTo(format), path);
+                Color32[] has = packed.GetPixels32();
+                double black = 0.0, white = 0.0;
+                for (int i = 0; i < want.Length; i++)
+                    for (int c = 0; c < 3; c++)
+                    {
+                        double a = Seen(want[i], c, 0.0) - Seen(has[i], c, 0.0), b = Seen(want[i], c, 255.0) - Seen(has[i], c, 255.0);
+                        black += a * a;
+                        white += b * b;
+                    }
+                return 10.0 * Math.Log10(255.0 * 255.0 * 3.0 * want.Length / Math.Max(black, white));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(file);
+                if (packed != null)
+                    UnityEngine.Object.DestroyImmediate(packed);
+            }
+        }
+
+        static double Seen(Color32 p, int channel, double behind) =>
+            ((channel == 0 ? p.r : channel == 1 ? p.g : p.b) * p.a + behind * (255 - p.a)) / 255.0;
 
         [Test]
         public void ThePropColliderFilesAreBesideTheGlbsByteForByte()
