@@ -89,8 +89,8 @@ namespace WolfArena.Game.Tests.World
         {
             var problems = new List<string>();
             int compared = 0, worst = 0;
-            Color sunColour = MapBuilder.SUN_COLOR.linear;   // Godot makes a light's colour linear exactly
-            var sun = new Vector3(sunColour.r, sunColour.g, sunColour.b) * MapBuilder.SUN_ENERGY;
+            Color sunColour = GodotRow.Row.SunColor.linear;  // Godot makes a light's colour linear exactly
+            var sun = new Vector3(sunColour.r, sunColour.g, sunColour.b) * GodotRow.Row.SunEnergy;
             foreach (object o in Arr(Golden["sun"]))
             {
                 Dictionary<string, object> p = Obj(o);

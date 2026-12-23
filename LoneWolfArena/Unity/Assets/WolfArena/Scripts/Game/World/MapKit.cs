@@ -325,6 +325,9 @@ namespace WolfArena.Game.World
             }
         }
 
+        /// Whether the sun lights what is on a Unity layer: everything but the walls of a map whose row keeps it off them.
+        static bool SunReaches(int layer) => layer != Game.Layers.Walls || MapStyle.Current.WallsLit;
+
         /// The Unity layer of a renderer on these Godot visual layers (Layers.cs: one Unity layer per object).
         public static int UnityLayer(int godotLayers)
         {
@@ -341,8 +344,8 @@ namespace WolfArena.Game.World
 
         /// "Builds every declared batch into MeshInstance3D nodes under parent. Returns name -> node." One GameObject
         /// "Batch_<name>" per batch with one submesh (and one material) per surface, on the Unity layer of its Godot
-        /// visual layers; the walls' materials are the ones the sun and the fill light leave out (map_builder.gd:
-        /// their cull masks skip LAYER_WALLS).
+        /// visual layers; the walls' materials are the ones the sun and the fill light leave out where the map's row says so
+        /// (SunReaches; map_builder.gd: their cull masks skip LAYER_WALLS).
         public Dictionary<string, MeshRenderer> BuildBatches(Transform parent)
         {
             var output = new Dictionary<string, MeshRenderer>(StringComparer.Ordinal);
@@ -356,7 +359,7 @@ namespace WolfArena.Game.World
                 go.GetComponent<MeshFilter>().sharedMesh = BatchMesh(b);
                 var mats = new Material[b.Surfaces.Count];
                 for (int i = 0; i < mats.Length; i++)
-                    mats[i] = Materials.Get(b.Surfaces[i].Mat, layer != Game.Layers.Walls);
+                    mats[i] = Materials.Get(b.Surfaces[i].Mat, SunReaches(layer));
                 var mr = go.GetComponent<MeshRenderer>();
                 mr.sharedMaterials = mats;
                 mr.shadowCastingMode = b.Shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
@@ -646,7 +649,7 @@ namespace WolfArena.Game.World
                     drawn = straight;
                 }
                 int layer = UnityLayer(s.Layers);
-                bool sunLit = layer != Game.Layers.Walls;
+                bool sunLit = SunReaches(layer);
                 var nodes = new MeshRenderer[drawn.Count];
                 for (int pi = 0; pi < drawn.Count; pi++)
                 {
@@ -780,6 +783,18 @@ namespace WolfArena.Game.World
             return x + y + z - Mathf.Max(x, Mathf.Max(y, z)) < 0.0003f;
         }
 
+        /// How far along the view outside a wall bay's windows begin (metres, added to its U): where the bay on their left ends, so
+        /// the view goes on from window to window (MapStyle.WindowPicture). By whole bays, which the walls' own picture repeats by.
+        public static float AlongTheView(PropSet s, GodotXform placed)
+        {
+            if (MapStyle.Current.WindowPicture == null || !string.Equals(s.Name, "bay", StringComparison.Ordinal))
+                return 0f;
+            // (U runs to the right of who looks at the wall: along the bay's own -X)
+            double bays = Vector3.Dot(placed.Origin, placed.Basis * Vector3.left) / MapBuilder.BAY;
+            int n = (int)Math.Floor(bays + 0.25) % MapMaterials.WINDOW_BAYS;
+            return (float)((n < 0 ? n + MapMaterials.WINDOW_BAYS : n) * MapBuilder.BAY);
+        }
+
         /// One part of a set as one Unity mesh: surface by surface (a submesh each), every placement's copy of the
         /// surface one after the other, placed by the placement's transform times the part's local one (Godot's
         /// set_instance_transform(i, xforms[i] * local)) and converted by GodotSpace; normals by the basis. colors: the
@@ -814,11 +829,12 @@ namespace WolfArena.Game.World
                 {
                     GodotXform xf = xfs[i];
                     Color32 c = s.ColorsOn ? (Color32)s.Colors[i] : new Color32(255, 255, 255, 255);
+                    float along = AlongTheView(s, s.Xforms[i]);
                     for (int k = 0; k < nv; k++)
                     {
                         pos[at + k] = GodotVec.ToUnity(xf * ps.Positions[k]);
                         nrm[at + k] = GodotVec.ToUnity((xf.Basis * ps.Normals[k]).normalized);
-                        uv[at + k] = new Vector2(ps.Uvs[k].x, 1f - ps.Uvs[k].y);
+                        uv[at + k] = new Vector2(ps.Uvs[k].x + along, 1f - ps.Uvs[k].y);
                         if (col != null)
                             col[at + k] = c;
                         if (prop)

@@ -6,6 +6,8 @@
 // texture, EMISSION_OP_MULTIPLY with a white emission), grow (the ROOKIE tee's TEE_GROW_M) and the enemy outline's
 // stencil (every surface of an outlined fighter writes OUTLINE_STENCIL: the hull, CharacterOutline.shader, shows only
 // outside the silhouette). CharacterModel.Look.cs makes its materials.
+// THE EDGE LIGHT (_Edge, CharacterEdge; not Godot's): in a match a light from behind and above lies on the rim of what is seen
+// of each fighter, red on the other side's, teal on one's own, whatever he wears; it covers more of him the farther away he is.
 // The rim as Godot's Compatibility renderer lights it (light_compute): per light, pow(max(1e-4, 1 - N.V), (1 -
 // roughness) x 16) x rim x mix(1, albedo, rim_tint) x the light's colour, not shadowed (a directional light's is
 // outside its attenuation, an omni light's by its distance), and later x albedo x (1 - metallic) with the diffuse. The
@@ -32,6 +34,8 @@ Shader "WolfArena/Character"
         _Specular ("Specular (metallic_specular)", Range(0, 1)) = 0.5
         _Rim ("Rim", Float) = 0
         _RimTint ("Rim tint", Float) = 0
+        _Edge ("Edge light: colour (linear), a: on", Vector) = (0, 0, 0, 0)
+        _EdgeShape ("Edge light: cover near and far, from (m), 1 / (to - from)", Vector) = (0, 0, 0, 0)
         _Grow ("Grow along the normal (m)", Float) = 0
         _EmissionMap ("Emission texture (sRGB)", 2D) = "black" {}
         _EmissionEnergy ("Emission energy (white x the texture)", Float) = 0
@@ -61,6 +65,8 @@ Shader "WolfArena/Character"
             half _Rim;
             half _RimTint;
             float _Grow;
+            half4 _Edge;
+            float4 _EdgeShape;
             half _EmissionEnergy;
             half _AlphaClip;
             half _Cutoff;
@@ -153,6 +159,18 @@ Shader "WolfArena/Character"
                 return rimFactor * light.color * light.distanceAttenuation;
             }
 
+            // How much of a pixel the edge light takes (CharacterModel.EdgeCover, its twin): the rim of what is seen, more
+            // of it on the shoulders and the head than under the arms, more and broader with the distance.
+            half CharacterEdge(half3 normalWS, float3 positionWS)
+            {
+                float3 toView = _WorldSpaceCameraPos - positionWS;
+                float d = length(toView);
+                half away = (half)saturate((d - _EdgeShape.z) * _EdgeShape.w);
+                half facing = (half)saturate(dot((float3)normalWS, toView / d));
+                half rim = pow(max(1.0h - facing, 0.001h), lerp(3.0h, 1.2h, away));
+                return rim * (half)lerp(_EdgeShape.x, _EdgeShape.y, away) * (0.7h + 0.3h * normalWS.y);
+            }
+
             half4 Frag(Varyings input, FRONT_FACE_TYPE frontFace : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 half4 albedo = CharacterAlbedoSrgb(input.uv);
@@ -163,6 +181,7 @@ Shader "WolfArena/Character"
                 half roughness = _Roughness * orm.g;
                 half metallic = _Metallic * orm.b;
                 half3 normalWS = normalize(input.normalWS);
+                half3 smoothWS = IS_FRONT_VFACE(frontFace, normalWS, -normalWS);
                 if (_BumpScale != 0.0h)
                 {
                     // Godot: normalize(mix(NORMAL, the mapped normal, normal_map_depth))
@@ -215,6 +234,13 @@ Shader "WolfArena/Character"
 #endif
                 half3 glow = LinearToSRGB(SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, input.uv).rgb) * _EmissionEnergy;
                 baseLight += WorldSrgbToLinear(glow);
+                UNITY_BRANCH
+                if (_Edge.a > 0.0h)
+                {
+                    half cover = CharacterEdge(smoothWS, input.positionWS);
+                    baseLight = lerp(baseLight, _Edge.rgb, cover);
+                    sunLight *= 1.0h - cover;
+                }
                 return half4(WorldOutputLit(baseLight, sunLight, input.positionWS), 1.0h);
             }
             ENDHLSL
