@@ -77,9 +77,9 @@ namespace WolfArena.Core.Rules.Tests
             m.Picture(0.05);                 // just not longer than 50 ms
             m.Picture(0.051);
             m.Picture(0.134);
-            m.Parts(10.0, 5.0, 21.0);
+            m.Parts(10.0, 5.0, 21.0, 3.0);
             m.Parts(90.0, 6.0, 20.0);        // one that hung: the middle value does not move
-            m.Parts(11.0, 7.0, 22.0);
+            m.Parts(11.0, 7.0, 22.0, 4.0);
             SpeedRow r = m.Row("HIGH", 9);
             Assert.That(r.Name, Is.EqualTo("HIGH"));
             Assert.That(r.Fps, Is.EqualTo(100.0 / (97 * 0.02 + 0.235)).Within(1e-9));
@@ -87,13 +87,14 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(r.WorstMs, Is.EqualTo(134.0).Within(1e-9));
             Assert.That(r.Long, Is.EqualTo(2));
             Assert.That((r.Main, r.Draw, r.Gpu), Is.EqualTo((11.0, 6.0, 21.0)));
+            Assert.That(r.Wait, Is.EqualTo(3.0), "of 3, 0 and 4: a picture that did not wait counts");
             Assert.That(r.Garbage, Is.EqualTo(2));
 
             m.Begin(9);                      // the next step starts afresh
             m.Picture(0.01);
             r = m.Row("LOW", 9);
             Assert.That((r.Fps, r.WorstMs, r.Long, r.Garbage), Is.EqualTo((100.0, 10.0, 0, 0)));
-            Assert.That(double.IsNaN(r.Main) && double.IsNaN(r.Draw) && double.IsNaN(r.Gpu), Is.True, "nothing told: not known");
+            Assert.That(double.IsNaN(r.Main) && double.IsNaN(r.Draw) && double.IsNaN(r.Gpu) && double.IsNaN(r.Wait), Is.True, "nothing told: not known");
         }
 
         [Test]
@@ -195,6 +196,17 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(SpeedTestRules.Slow(rows, 60, ROOMY), Is.EqualTo(SlowPart.Processor), "its drawing thread");
         }
 
+        /// <summary>On some phones the drawing thread waits for the chip inside its own work and looks as busy as the chip is.</summary>
+        [Test]
+        public void WhatHalfTheSizeDoesCountsMoreThanTheTimes()
+        {
+            SpeedRow[] rows = Rows(Row(0, 50, 9, 20, 19), Row(1, 38, 9, 27, 26), Row(2, 25, 10, 41, 39), Row(3, 18, 10, 56, 55),
+                (SpeedTestRules.HALF_SIZE, Row(9, 45, 10, 22, 21)));
+            Assert.That(SpeedTestRules.Slow(rows, 60, ROOMY), Is.EqualTo(SlowPart.GraphicsChip));
+            rows[SpeedTestRules.HALF_SIZE] = Row(9, 26, 10, 38, 21);
+            Assert.That(SpeedTestRules.Slow(rows, 60, ROOMY), Is.EqualTo(SlowPart.Processor), "half the size and hardly faster: the drawing thread itself");
+        }
+
         [Test]
         public void WhereTheChipIsNotToldTheStepsTell()
         {
@@ -288,12 +300,12 @@ namespace WolfArena.Core.Rules.Tests
         {
             var r = new SpeedRow
             {
-                Name = "HIGH", Fps = 31.24, Ms = 32.01, WorstMs = 88.4, Long = 2, Main = 14.06, Draw = 9.2, Gpu = double.NaN, Garbage = 1,
+                Name = "HIGH", Fps = 31.24, Ms = 32.01, WorstMs = 88.4, Long = 2, Main = 14.06, Draw = 9.2, Gpu = double.NaN, Wait = 12.0, Garbage = 1,
             };
             Assert.That(SpeedTestReport.Cells(r), Is.EqualTo(new[] { "HIGH", "31.2", "32.0", "88", "2", "14.1", "9.2", "-", "1" }));
             Assert.That(SpeedTestReport.COLUMNS, Has.Count.EqualTo(SpeedTestReport.Cells(r).Length));
             Assert.That(SpeedTestReport.Line(r, 3, 11),
-                Is.EqualTo("SPEEDTEST 3/11 HIGH: fps 31.2 ms 32.0 slowest 88 over50 2 cpu 14.1 draw 9.2 gpu - garbage 1"));
+                Is.EqualTo("SPEEDTEST 3/11 HIGH: fps 31.2 ms 32.0 slowest 88 over50 2 cpu 14.1 wait 12.0 draw 9.2 gpu - garbage 1"));
         }
 
         [Test]

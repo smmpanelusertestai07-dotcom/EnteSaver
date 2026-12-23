@@ -99,6 +99,7 @@ namespace WolfArena.UI
         /// <summary>Ready with the match's state and its record_left given (a test's, or any other match).</summary>
         public void Ready(Vector2 viewport, Func<QuitState> state, Action recordLeft, Action leave)
         {
+            FrameMarks.Set(FrameMarks.Page);
             this.viewport = viewport;
             this.state = state;
             this.recordLeft = recordLeft;

@@ -699,6 +699,7 @@ namespace WolfArena.UI
         /// the preview pane on the preview pages; a finger drag on the rows scrolls them (a tap still presses).</summary>
         public void ShowTab(int i)
         {
+            FrameMarks.Set(FrameMarks.Page);
             current = Mathf.Clamp(i, 0, TABS.Count - 1);
             int m = MenuOf(current);
             foreach (var pair in menuButtons)
@@ -932,6 +933,8 @@ namespace WolfArena.UI
         {
             var s = Game.Settings;
             body.AddChild(UiKit.Section("GRAPHICS"));
+            if (SpeedTest != null && !InMatch)
+                body.AddChild(SpeedTestRow());
             int sel = GV.Truthy(s.Get("graphics_auto")) ? 0 : (int)GV.Int(s.Get("graphics")) + 1;
             graphicsSeg = UiKit.Segmented(GRAPHICS_CHOICES, sel, OnGraphics, 17, 96f);
             graphicsSeg.name = "GraphicsChoice";
@@ -982,6 +985,26 @@ namespace WolfArena.UI
             minimapNote = NoteOf(mmRow);
             body.AddChild(mmRow);
             hint.text = DISPLAY_HINT;
+        }
+
+        /// <summary>A test build's speed test (App/SpeedTest sets it; null in a release build: no row): it starts it and returns
+        /// "", or why it cannot now. (No Godot source.)</summary>
+        public static Func<string> SpeedTest;
+
+        UiPanel SpeedTestRow()
+        {
+            var b = UiKit.Button("SPEED TEST (1 MINUTE)", 18, "light", new Vector2(270f, 52f));
+            b.name = "SpeedTest";
+            var row = Plate("Speed test", b, "Finds what is slow on this phone");
+            UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_SHRINK_END);
+            var note = NoteOf(row);
+            b.Pressed += () =>
+            {
+                Game.PersistSettings();         // (a change of a moment ago: the page goes with its scene)
+                string why = SpeedTest?.Invoke();
+                note.text = string.IsNullOrEmpty(why) ? "The hall opens now ..." : why;
+            };
+            return row;
         }
 
         /// <summary>Game.fps_choices(): the frame rates this screen offers (GameState.FpsOptionsFor its refresh rate;

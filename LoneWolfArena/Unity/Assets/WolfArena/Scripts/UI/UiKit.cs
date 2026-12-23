@@ -173,6 +173,7 @@ namespace WolfArena.UI
                 if (!looked)
                 {
                     looked = true;
+                    FrameMarks.Set(FrameMarks.Picture);
                     texture = Load();
                 }
                 return texture;

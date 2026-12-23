@@ -151,6 +151,7 @@ namespace WolfArena.Game
             if (!glbLoaded)
             {
                 glbLoaded = true;
+                FrameMarks.Set(FrameMarks.Asset);
                 glb = Resources.Load<GameObject>(GlbPath);
             }
             return glb;
@@ -660,6 +661,7 @@ namespace WolfArena.Game
 
             static void Add(string path)
             {
+                FrameMarks.Set(FrameMarks.Asset);
                 foreach (AnimationClip clip in Resources.LoadAll<AnimationClip>(path))
                     if (clip != null && !clips.ContainsKey(clip.name))
                         clips.Add(clip.name, clip);

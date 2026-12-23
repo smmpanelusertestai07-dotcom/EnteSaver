@@ -86,6 +86,7 @@ namespace WolfArena.UI
         {
             if (entry == null) throw new ArgumentNullException(nameof(entry));
             fonts ??= Services.Get<IUiFonts>();
+            FrameMarks.Set(FrameMarks.Page);
             var go = new GameObject(name);
             go.SetActive(false);
             go.transform.SetParent(entry.transform, false);

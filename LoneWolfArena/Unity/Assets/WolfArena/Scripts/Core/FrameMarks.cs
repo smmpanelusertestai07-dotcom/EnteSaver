@@ -45,6 +45,10 @@ namespace WolfArena.Core
             "bot way", "save", "log", "server", "sweep",
         };
 
+        /// <summary>How many marks there are, and the i-th one's name (its bit is 1 &lt;&lt; i).</summary>
+        public static int Count => NAMES.Length;
+        public static string Name(int i) => NAMES[i];
+
         /// <summary>The marks set since they were last taken.</summary>
         public static int Now;
 

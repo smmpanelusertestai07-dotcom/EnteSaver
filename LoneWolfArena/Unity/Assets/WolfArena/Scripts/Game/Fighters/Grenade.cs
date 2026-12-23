@@ -130,6 +130,7 @@ namespace WolfArena.Game
         // The game's model (no collider: the ball is the body's), else the fallback ball; Godot's visual layer 1 (World).
         void AddModel()
         {
+            FrameMarks.Set(FrameMarks.Asset);
             GameObject model = Resources.Load<GameObject>(ModelPath);
             if (model != null)
             {

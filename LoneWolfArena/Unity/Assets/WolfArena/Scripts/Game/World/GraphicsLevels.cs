@@ -47,6 +47,8 @@ namespace WolfArena.Game.World
             get => scale3D;
             set
             {
+                if (value != scale3D)
+                    FrameMarks.Set(FrameMarks.Size3D);
                 scale3D = value;
                 ApplyRenderScale();
             }

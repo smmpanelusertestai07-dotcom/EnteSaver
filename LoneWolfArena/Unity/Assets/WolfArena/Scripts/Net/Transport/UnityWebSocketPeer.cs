@@ -159,6 +159,7 @@ namespace WolfArena.Net
             {
                 return ERR_INVALID_PARAMETER;
             }
+            FrameMarks.Set(FrameMarks.Server);
             Drop(false);                             // (a link still closing: Godot's _clear() drops it)
             closeCode = -1;
             closeReason = "";

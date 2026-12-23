@@ -242,6 +242,7 @@ namespace WolfArena.Game.World
             if (refreshT > 0.0)
                 return refreshHz;
             refreshT = REFRESH_EVERY;
+            FrameMarks.Set(FrameMarks.ScreenRate);
             phoneHz = PhoneRate();
             unityHz = Screen.currentResolution.refreshRateRatio.value;
             refreshHz = ScreenRate(phoneHz, unityHz);

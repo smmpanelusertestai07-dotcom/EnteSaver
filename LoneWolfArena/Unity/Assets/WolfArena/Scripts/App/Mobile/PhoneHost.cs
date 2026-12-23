@@ -395,6 +395,7 @@ namespace WolfArena.App
             if (callT <= 0.0)
             {
                 callT = CALL_CHECK_S;
+                FrameMarks.Set(FrameMarks.Call);
                 Life.SetCall(PhoneCall.IsCall(Calls.AudioMode()));
                 if (callPaused)
                     KeepCallQuiet();
@@ -416,6 +417,7 @@ namespace WolfArena.App
             if (memoryT <= 0.0)
             {
                 memoryT = MemoryWatch.CHECK_S;
+                FrameMarks.Set(FrameMarks.Memory);
                 Calls.AskMemory();
             }
             if (Calls.MemoryTold(out PhoneMemory told))
@@ -451,7 +453,11 @@ namespace WolfArena.App
             ShowLines();
         }
 
-        void CheckNet() => Life.SetNet(Calls.Net(KindOf(Reachability())));
+        void CheckNet()
+        {
+            FrameMarks.Set(FrameMarks.Network);
+            Life.SetNet(Calls.Net(KindOf(Reachability())));
+        }
 
         /// <summary>Unity's reachability as the game's network kinds.</summary>
         public static NetKind KindOf(NetworkReachability r) =>
@@ -460,6 +466,7 @@ namespace WolfArena.App
 
         void CheckHeat(double dt)
         {
+            FrameMarks.Set(FrameMarks.Heat);
             int status = Calls.ThermalStatus();
             Life.SetThermal(status);
             bool saver = Calls.PowerSave();
@@ -468,7 +475,7 @@ namespace WolfArena.App
                 powerSave = saver;
                 Say("battery saver " + (saver ? "on" : "off"));
             }
-            if (!Services.TryGet(out GameState game))
+            if (SpeedTest.Measuring || !Services.TryGet(out GameState game))      // (the speed test's levels are not the player's)
                 return;
             int level = (int)GV.Int(game.Settings.Get("graphics", 1L));
             int to = heat.Check(dt, status, level);
@@ -698,6 +705,7 @@ namespace WolfArena.App
 
         static void Sweep()
         {
+            FrameMarks.Set(FrameMarks.Sweep);
             Resources.UnloadUnusedAssets();
             GC.Collect();
         }

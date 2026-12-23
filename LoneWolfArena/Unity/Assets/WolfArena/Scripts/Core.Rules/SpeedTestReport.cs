@@ -46,11 +46,11 @@ namespace WolfArena.Core.Rules
             r.Name, One(r.Fps), One(r.Ms), Whole(r.WorstMs), Count(r.Long), One(r.Main), One(r.Draw), One(r.Gpu), Count(r.Garbage),
         };
 
-        /// <summary>A step's line for the log: "SPEEDTEST 3/11 HIGH: fps 31.2 ms 32.1 slowest 88 over50 2 cpu 14.1 draw 9.2 gpu
-        /// 28.4 garbage 1".</summary>
+        /// <summary>A step's line for the log: "SPEEDTEST 3/11 HIGH: fps 31.2 ms 32.1 slowest 88 over50 2 cpu 14.1 wait 16.0 draw
+        /// 9.2 gpu 28.4 garbage 1" (wait: the game's thread waited so long for the screen or the chip).</summary>
         public static string Line(in SpeedRow r, int number, int of) => TAG + " " + Count(number) + "/" + Count(of) + " " + r.Name
             + ": fps " + One(r.Fps) + " ms " + One(r.Ms) + " slowest " + Whole(r.WorstMs) + " over50 " + Count(r.Long)
-            + " cpu " + One(r.Main) + " draw " + One(r.Draw) + " gpu " + One(r.Gpu) + " garbage " + Count(r.Garbage);
+            + " cpu " + One(r.Main) + " wait " + One(r.Wait) + " draw " + One(r.Draw) + " gpu " + One(r.Gpu) + " garbage " + Count(r.Garbage);
 
         public static string Word(SlowPart part)
         {
