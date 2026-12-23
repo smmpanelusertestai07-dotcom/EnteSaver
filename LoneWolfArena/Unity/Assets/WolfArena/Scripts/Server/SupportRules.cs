@@ -265,7 +265,8 @@ namespace WolfArena.Server
 
         /// A message as the server keeps it (its cleanWords): plain text of any script, its line breaks as "\n" with one empty
         /// line in a row at most, single spaces, and nothing that cannot be seen but the joiners U+200C and U+200D (Indian
-        /// scripts and emoji are written with them) and the two emoji marks U+FE0E and U+FE0F.
+        /// scripts and emoji are written with them) and the two emoji marks U+FE0E and U+FE0F, where they join something: not
+        /// at the start, not after a space or a line break, and two of them in a row at most.
         public static string CleanWords(string s)
         {
             if (string.IsNullOrEmpty(s))
@@ -285,8 +286,10 @@ namespace WolfArena.Server
                 }
                 else if (c != '\t' && Unseen(s, i, pair))
                     i += pair ? 1 : 0;
-                else if (char.IsWhiteSpace(c))
+                else if (char.IsWhiteSpace(c) || c == '\u2800')     // (the blank of Braille too)
                     space = true;
+                else if (Joins(c) && (kept.Length == 0 || breaks > 0 || space || (kept.Length > 1 && Joins(kept[kept.Length - 1]) && Joins(kept[kept.Length - 2]))))
+                    continue;           // (it joins nothing)
                 else
                 {
                     if (kept.Length > 0)
@@ -311,7 +314,7 @@ namespace WolfArena.Server
         static bool Unseen(string s, int i, bool pair)
         {
             char c = s[i];
-            if (c == '\u200C' || c == '\u200D' || c == '\uFE0E' || c == '\uFE0F')
+            if (Joins(c))
                 return false;
             switch (pair ? CharUnicodeInfo.GetUnicodeCategory(s, i) : CharUnicodeInfo.GetUnicodeCategory(c))
             {
@@ -327,6 +330,9 @@ namespace WolfArena.Server
             return u == 0x034F || (u >= 0x115F && u <= 0x1160) || (u >= 0x17B4 && u <= 0x17B5) || (u >= 0x180B && u <= 0x180F) || (u >= 0x2060 && u <= 0x206F)
                 || u == 0x3164 || (u >= 0xFE00 && u <= 0xFE0F) || u == 0xFFA0 || (u >= 0xFFF0 && u <= 0xFFF8) || (u >= 0xE0000 && u <= 0xE0FFF);
         }
+
+        /// The joiners and the emoji marks: not seen themselves, they change the letters beside them.
+        static bool Joins(char c) => c == '\u200C' || c == '\u200D' || c == '\uFE0E' || c == '\uFE0F';
 
         /// The characters of a message as the server counts them (code points, cleaned).
         public static int CountOf(string words) => GStr.Length(CleanWords(words));

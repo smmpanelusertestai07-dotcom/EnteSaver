@@ -102,6 +102,18 @@ namespace WolfArena.Server.Tests
             Assert.That(SupportRules.CleanWords(" \u200B \n "), Is.EqualTo(""));
         }
 
+        /// A joiner or an emoji's mark stands only where it joins something: ten of them alone are no message.
+        [Test]
+        public void A_Joiner_That_Joins_Nothing_Goes()
+        {
+            Assert.That(SupportRules.CleanWords("\u200D\uFE0Fone \u200Ctwo\n\uFE0E three"), Is.EqualTo("one two\nthree"), "at the start, after a space, after a line break");
+            Assert.That(SupportRules.CleanWords("a\u200D\uFE0F\u200D\u200C\uFE0Eb"), Is.EqualTo("a\u200D\uFE0Fb"), "two in a row at most");
+            Assert.That(SupportRules.CleanWords("a \u200B\u200D\u200B\u200Db\n\u200D\nc"), Is.EqualTo("a b\n\nc"), "also between others that cannot be seen");
+            Assert.That(SupportRules.CleanWords("\u2800a\u2800\u2800b \u2800"), Is.EqualTo("a b"), "Braille's blank is a space");
+            foreach (string blank in new[] { "\u200C", "\u200D", "\uFE0F", "\u2800", "\u200D ", "\u2800\n" })
+                Assert.That((SupportRules.CleanWords(Repeat(blank, 12)), SupportRules.Fits(Repeat(blank, 12)), SupportRules.CountText(Repeat(blank, 12))), Is.EqualTo(("", false, "0/500")));
+        }
+
         [Test]
         public void Ten_To_500_Characters_As_The_Server_Counts_Them()
         {
