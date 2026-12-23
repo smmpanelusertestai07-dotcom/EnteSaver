@@ -91,6 +91,7 @@ namespace WolfArena.App.Tests
         Func<bool> lobbyLoading;
         Func<bool> fighting;
         Func<int> memoryMb;
+        Action<Component> warmUpEffects;
         Func<NetworkReachability> reachability;
         Func<string, string, string, bool> lobbyToast;
         string folder;
@@ -109,6 +110,8 @@ namespace WolfArena.App.Tests
             fighting = PhoneHost.Fighting;
             memoryMb = PhoneHost.MemoryMb;
             PhoneHost.MemoryMb = () => 5600;                         // a "6 GB" phone
+            warmUpEffects = Arena.WarmUpEffects;
+            Arena.WarmUpEffects = ctx => { };                        // (its camera would draw on in the tests after a match's)
             UiKit.NewScene();
             Login.ForgetArtForTests();
             UiKit.ForgetPictures();
@@ -141,6 +144,7 @@ namespace WolfArena.App.Tests
             PhoneHost.LobbyToast = lobbyToast;
             PhoneHost.Fighting = fighting;
             PhoneHost.MemoryMb = memoryMb;
+            Arena.WarmUpEffects = warmUpEffects;
             onTheScreen = null;
             AudioListener.pause = false;
             Services.Reset();

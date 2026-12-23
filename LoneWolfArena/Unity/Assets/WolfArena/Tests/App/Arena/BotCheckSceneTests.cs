@@ -35,9 +35,9 @@ namespace WolfArena.App.Tests
         /// <summary>
         /// What the match's numbers are drawn from (the zone's last spot, the bot's choices, its walks and its aim, the frag's
         /// spin), each generator from its own. bot_check.gd plays another match each time, and so did this test: in about one
-        /// of twenty the bot was too long outside the zone, and the test failed there by chance (seed 21 is one: the bot sets
-        /// off for the roof of a container, 3 m over the floor spot it picked, and runs the long way round to its ramp;
-        /// Godot's map_get_closest_point gives the floor beside the container there, Arena.ClosestNavPoint the roof above).
+        /// of twenty the bot was too long outside the zone, and the test failed there by chance (seed 21 was one: the bot set
+        /// off for the roof of a container, 3 m over the floor spot it had picked, and ran the long way round to its ramp;
+        /// since then Arena.ClosestNavPoint gives the floor beside the container, as Godot's map_get_closest_point does).
         /// Nothing else may make two runs differ either: no tick before the map's navigation is there (its bake takes the
         /// time the machine has), the machine's clock goes by the ticks (TickClock), the drawn bodies hold still
         /// (HoldTheModelsStill), a frame holds the same ticks however long it took (Time.captureDeltaTime), and every wait
