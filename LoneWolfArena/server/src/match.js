@@ -8,7 +8,8 @@
 // Hosts (wrangler vars and bindings; none set: 503 "match_off"):
 //   MATCH (a service binding to wa-match) + MATCH_CF_URL (its public https address): the
 //     Cloudflare host, rooms of up to 8 players;
-//   MATCH_NODE_URL (https address): the Node host, BR and anything when there is no Cloudflare host.
+//   MATCH_NODE_URL (https address): the Node host: BR, and the rest while the owner's runtime setting
+//     match_host says so or there is no Cloudflare host.
 // Secrets: MATCH_TICKET_KEY (tickets) and MATCH_SERVER_KEY (wa-api <-> hosts), as the hosts have them;
 // a host's own key once set (MATCH_SERVER_KEY_CF, MATCH_SERVER_KEY_NODE: hostKey). The keys' rule and
 // the room pass are the hosts' own code (match/src/host/sign.js hostKey, roomPass): one place.
@@ -18,7 +19,7 @@
 import { authenticate } from './auth.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { loadSnap, refereedSql, settleTid } from './settle.js';
-import { cfgOf } from './settings.js';
+import { cfgOf, settings } from './settings.js';
 import { ID_RE, TID_RE, isInt, randomHex } from './util.js';
 import { REASONS, banHolds, breakerTrips, flagsOf, nextBan, scoreMatch } from '../match/src/core/anticheat.js';
 import { acOf } from './limits.js';
@@ -67,8 +68,11 @@ export function hostsOf(env) {
   return out;
 }
 
-/** Where a room of this kind is made: BR on the Node host only; the rest on Cloudflare first. */
-export const hostFor = (hosts, mode) => (mode === MODE.BR ? hosts.node : hosts.cf ?? hosts.node) ?? null;
+/**
+ * Where a room of this kind is made: BR on the Node host only; the rest on the host the owner chose (the
+ * runtime setting match_host: 'cf', its default, or 'node'), or on the other one when only that is set up.
+ */
+export const hostFor = (hosts, mode, chosen) => (mode === MODE.BR || (chosen === 'node' && hosts.node) ? hosts.node : hosts.cf ?? hosts.node) ?? null;
 
 // The key wa-api and a host ('cf' or 'node') sign with (hostKey: the host's own, MATCH_SERVER_KEY_CF
 // or MATCH_SERVER_KEY_NODE, once it is set, else the one shared MATCH_SERVER_KEY; nothing for any
@@ -115,10 +119,47 @@ async function askHost(env, host, body, now, wait = HOST_TIMEOUT_MS) {
  */
 export async function refereeThere(env, account, roster, now) {
   const on = (team) => roster.filter((p) => p.team === team).length;
-  const host = hostFor(hostsOf(env), modeOfSides(on(0), on(1)));
+  const host = hostFor(hostsOf(env), modeOfSides(on(0), on(1)), (await settings(env, now)).match_host);
   if (!host || !(await hmacKey(env.MATCH_TICKET_KEY))) throw new HttpError(503, 'match_off');
   const out = await askHost(env, host, { account, leave: true }, now, START_ASK_MS);
   if (out.ok !== true) throw new HttpError(503, 'match_off');
+}
+
+// AFTER A SWITCH (match_host changed within the life of a room code and of the seats its start gave): what
+// the other host has of this search counts first. A seat there is given again, and he no longer waits on
+// the chosen host; a room code the chosen host does not know is asked there. A host that does not answer
+// this is asked again DEAF_MS later at the soonest: nobody waits for it.
+const SWITCHED_SQL = "SELECT at FROM config WHERE k = 'match_host'";
+const SWITCH_MS = MM.CODE_MS + MM.KEEP_MS;
+const NO_CODE = '000000';                         // (no room code starts with 0: match/src/host/mm.js randomCode)
+const OTHER_ASK_MS = 1500;
+const DEAF_MS = 30000;
+const deaf = new WeakMap();                       // the database (one an isolate) -> until when the other host is not asked
+
+/** askHost of the host that was chosen before; null when it does not answer, or did not a moment ago. */
+async function askOther(env, host, body, now) {
+  if (now < (deaf.get(env.DB) ?? 0)) return null;
+  try {
+    return await askHost(env, host, body, now, OTHER_ASK_MS);
+  } catch {
+    deaf.set(env.DB, now + DEAF_MS);
+    return null;
+  }
+}
+
+/** One ask of a search, and the host that answered it (other: the one not chosen, after a switch; else null). */
+async function asked(env, host, other, body, now) {
+  // (a code nobody has: the seat of this q, or "code", and from then on he waits for nothing there)
+  if (other && !CODE_RE.test(body.code ?? '')) {
+    const seat = await askOther(env, other, { ...body, code: NO_CODE, start: false }, now);
+    if (seat?.ok === true) {
+      await askHost(env, host, { account: body.account, leave: true }, now).catch(() => null);
+      return { host: other, out: seat };
+    }
+  }
+  const out = await askHost(env, host, body, now);
+  const there = other && out.err === 'code' ? await askOther(env, other, body, now) : null;
+  return there ? { host: other, out: there } : { host, out };
 }
 
 // the matchmaker's refusals as this API's errors
@@ -288,7 +329,7 @@ async function paidRoom(cx, acct, tid, hosts) {
   const boundSql = db.prepare('SELECT room, host FROM match_paid WHERE tid = ?1').bind(tid);
   let bound = await boundSql.first();
   if (!bound) {
-    const host = hostFor(hosts, mode);
+    const host = hostFor(hosts, mode, (await cfgOf(cx)).match_host);
     if (!host) throw new HttpError(503, 'match_off');
     // any started challenge, also one a phone has reported on: a player who comes to the room after
     // another one's phone report gets his seat, his entering and his vote all the same (review of
@@ -369,7 +410,8 @@ export async function ticket(cx) {
     return ok({ left: true }, now);
   }
   const nowS = Math.floor(now / 1000);
-  const [stand, owned] = await env.DB.batch(standingStatements(env.DB, acct.id, nowS, a.group ?? []));
+  const both = hosts.cf && hosts.node && !a.tid && a.mode !== MODE.BR;
+  const [stand, owned, switched] = await env.DB.batch([...standingStatements(env.DB, acct.id, nowS, a.group ?? []), ...(both ? [env.DB.prepare(SWITCHED_SQL)] : [])]);
   const st = stand.results[0] ?? null;
   const ban = standingOf(st, owned.results[0] ?? null, nowS);
   const cfg = await cfgOf(cx);
@@ -385,12 +427,14 @@ export async function ticket(cx) {
   let mode = a.mode;
   let paid = null;
   if (a.tid) ({ host, mode, paid } = await paidRoom(cx, acct, a.tid, hosts));
-  else host = a.code ? hosts.cf ?? hosts.node : hostFor(hosts, a.mode);
+  else host = hostFor(hosts, a.mode, cfg.match_host);
   if (!host) throw new HttpError(503, 'match_off');
-  const out = await askHost(env, host, {
+  const other = now - (switched?.results[0]?.at ?? -Infinity) < SWITCH_MS ? hosts[host.name === 'cf' ? 'node' : 'cf'] : null;
+  let out;
+  ({ host, out } = await asked(env, host, other, {
     account: acct.id, name: acct.name, outfit: a.outfit, q: a.q, mode, proto: a.proto, numbers: a.numbers, low: st?.low === 1,
     group: a.group, code: a.code, team: a.team, rules: a.rules, start: a.start, paid, ...meeting,
-  }, now);
+  }, now));
   if (out.ok !== true) {
     const [status, err] = REFUSED[out.err] ?? [503, 'match_off'];
     throw new HttpError(status, err);

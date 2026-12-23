@@ -82,6 +82,7 @@ describe('a change', () => {
       ['notes', true, true],
       ['net_stats', true, true],
       ['paid_rtt_cap_ms', 150, 150],
+      ['match_host', 'node', 'node'],
       ['paid_sizes', [4, 1], [1, 4]],
       ['paid_rooms_day_max', 60, 60],
     ];
@@ -127,6 +128,7 @@ describe('a change', () => {
       ['min_version_code', -1], ['min_version_code', 1.5], ['min_version_code', '31'],
       ['update_url', 'http://example.com/x'], ['update_url', 'javascript:alert(1)'], ['update_url', 'https://user:pw@example.com/'], ['update_url', 'https://x/"<>'],
       ['update_url', 'https://example.com/wolf.apk'], ['update_url', 'https://wa-dl.wolfarena.workers.dev:8443/x'],
+      ['match_host', ''], ['match_host', 'NODE'], ['match_host', true],
       ['withdraw_restore_wait_h', -1], ['withdraw_restore_wait_h', 721], ['withdraw_restore_wait_h', '6'],
       ['recovery_keyed', 1], ['recovery_keyed', 'true'], ['room_pass', null], ['match_friends_only', 1], ['match_friends_only', 'on'], ['paid_same_app', 1], ['paid_same_app', 'yes'], ['match_integrity_refuse', 1], ['match_integrity_refuse', 'on'], ['relay_exact_subs', 1], ['relay_replay_check', 'yes'], ['relay_signed_door', 1], ['relay_signed_door', 'on'],
       ['net_stats', 1], ['paid_rtt_cap_ms', -1], ['paid_rtt_cap_ms', 1001], ['paid_rtt_cap_ms', 150.5], ['paid_rtt_cap_ms', '150'],
