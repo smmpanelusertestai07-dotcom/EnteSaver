@@ -353,7 +353,7 @@ export class NodeHost {
   /** What core/room.js gets from its host (HOSTS AND STORAGE). */
   _host(id) {
     return {
-      seed: crypto.getRandomValues(new Uint32Array(1))[0],
+      seed: crypto.getRandomValues(new Uint32Array(4)),
       now: this.now,
       setTimer: this.meter ? this._timed(id) : (fn, ms) => {
         clearTimeout(this.timers.get(id));

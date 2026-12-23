@@ -210,7 +210,7 @@ export class MatchRoom {
     this.match = new Match({
       mode: config.mode, map: config.map ?? 1, teams: this.teams, maxPlayers: this.maxPlayers,
       players: config.players.map((p) => ({ slot: p.slot, team: p.team })), rules: config.rules ?? null, deal: config.deal,
-      seed: host.seed >>> 0,
+      seed: host.seed,
     });
     this.snapEvery = this.maxPlayers <= 8 ? 2 : 3;
     this.inputBatch = this.maxPlayers <= 8 ? 2 : 4;

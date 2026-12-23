@@ -145,7 +145,7 @@ class Wall {
  * config: { mode (MODE), map (1), teams (count), maxPlayers, players: [{slot, team}], rules (a
  * custom room's, or null), deal (true: a 1 v 1 without rules of its own whose guns are dealt, a new
  * one for both every PICK_ROUNDS rounds, each once until all have been; the phones are told of it as
- * of a room's RANDOM), seed (u32 from the host: the room's random numbers) }.
+ * of a room's RANDOM), seed (from the host: where the room's random numbers start, combat.js Rng) }.
  */
 export class Match {
   constructor(config) {

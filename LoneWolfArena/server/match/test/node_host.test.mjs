@@ -195,6 +195,7 @@ test('a whole match: wa-api\'s signed asks make the room here; tickets checked; 
     assert.ok(made, 'made here before the answer');
     assert.equal(host.make(config(a.room)), true, 'made again (a paid room\'s next ask): it keeps its first');
     assert.equal(host.rooms.get(a.room), made);
+    assert.deepEqual([made.host.seed.length, [...made.match.rng.s]], [4, [...made.host.seed]], 'its random numbers start from the four words this host drew for it');
     assert.equal(host.make({ id: 'r-bad' }), false, 'a config no room can be made of');
     assert.deepEqual([host.rooms.has('r-bad'), host.timers.has('r-bad')], [false, false]);
     assert.match(logged.at(-1), /^wa-match: a room could not be made: TypeError/);

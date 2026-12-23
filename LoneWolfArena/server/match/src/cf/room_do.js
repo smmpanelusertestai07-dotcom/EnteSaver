@@ -346,7 +346,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     /** What core/room.js gets from its host (HOSTS AND STORAGE). */
     host() {
       return {
-        seed: crypto.getRandomValues(new Uint32Array(1))[0],
+        seed: crypto.getRandomValues(new Uint32Array(4)),
         now: () => Date.now(),
         setTimer: (fn, ms) => {
           clearTimeout(this.timer);
