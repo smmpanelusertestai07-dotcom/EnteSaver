@@ -111,7 +111,8 @@ WHAT EACH MESSAGE MEANS, AND WHAT THE AGENT DOES THEN
   relay down, slow: npx wrangler tail wa-relay; right after a deploy: rollback.
   pay down, slow: the same with wa-pay. No payment is lost meanwhile: the accounts server asks about every order by itself.
   site down, certificate, slow: the website's Worker and its name at Cloudflare. A certificate renews by itself; when it did
-      not, the entries of the name are wrong.
+      not, the entries of the name are wrong. Down here, but it opens on a phone: Bot Fight Mode is on for the name (Security,
+      Bots). It turns programs away, this one too, and knows no exception: it has to be off.
   file down, broken, slow: the file's entry at the website and its parts; then the upload again.
   ledger more, less; coins off: nobody changes a balance by hand. Find the accounts whose coins are not the balance of their
       last row in the ledger, and the first row where it went wrong. Repair the cause, then correct with rows of their own,
