@@ -7,7 +7,7 @@
 // Unity app's first start, before anything writes, and the game's writes never write into, rename or delete a
 // snapshot folder or its marker afterwards (every write of the store refuses them). A file it cannot read is named in
 // the marker and never written until a later start has copied it beside the snapshot (<snapshot>.late-<unix ms>/); a
-// save's .bak that cannot be read goes there as it is when the save needs its place (KeepUnreadBackup).
+// save's .bak or .tmp that cannot be read goes there as it is when the save needs its place (SetAsideUnread).
 // What the game can make again (the Godot engine's caches: CacheCleaner.CACHE_DIRS, the only big folders there) is left
 // out, so that a phone with little room left can still keep the player's own files. A copy that cannot be made is told:
 // Core's StorageGate (the lobby's popup and line, BUY and the paid rooms shut: Tools/ported_from/gap_keep.txt).
@@ -56,8 +56,8 @@ namespace WolfArena.App
         /// files folder>". Nothing writes that file until a later start has copied it (a late copy).
         public const string LEFT_OUT = "left out: ";
         /// <snapshot folder>.late-<unix ms>/: a later start's copy of files the snapshot left out, made whole as the
-        /// snapshot is (a .partial-<ms> folder first), or a .bak it left out, moved there (KeepUnreadBackup); like the
-        /// snapshot, never changed.
+        /// snapshot is (a .partial-<ms> folder first), or a save's .bak or .tmp it left out, moved there (SetAsideUnread);
+        /// like the snapshot, never changed.
         public const string LATE = ".late-";
         /// The marker's line once the snapshot is erased: "erased: <unix ms> <why>", why BY_DELETE_MY_DATA or
         /// BY_WINDOW_END. From then on no start makes a snapshot or a late copy, and each start erases what an erase cut
@@ -74,8 +74,8 @@ namespace WolfArena.App
         /// counts them and tells the player when the phone's storage is full (App/Mobile/PhoneHost.cs).
         public static event Action<string> WriteFailed;
 
-        /// Tests only: runs before each file is copied into the snapshot (or an unread .bak moved beside it), with its
-        /// user:// path; an exception thrown here is a copy that failed (a full phone).
+        /// Tests only: runs before each file is copied into the snapshot (or an unread .bak or .tmp moved beside it), with
+        /// its user:// path; an exception thrown here is a copy that failed (a full phone).
         public static Action<string> SnapshotCopyHookForTests;
         /// Tests only: runs before each try to open a file for the snapshot, with its user:// path and the try (0,
         /// 1, ...); an exception thrown here is that try failing to open the file (one the phone cannot read now).
@@ -92,7 +92,8 @@ namespace WolfArena.App
 
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
 
-        const string BACKUP = ".bak";   // (game.gd write_json: the old save's name once the new one takes its place)
+        // (game.gd write_json: where a new save is written first, and the old one's name once the new one takes its place)
+        const string FIRST = ".tmp", BACKUP = ".bak";
 
         readonly string root;
         readonly ILog log;
@@ -221,9 +222,13 @@ namespace WolfArena.App
 
         /// FileAccess.open(WRITE) + store_buffer: these bytes in place of the file (made when missing; its folder must
         /// exist, as Godot's). The bytes go to the file's own .unity.tmp first and only then take its name, so the file
-        /// is the old one or the new one whole, never a part.
+        /// is the old one or the new one whole, never a part. The .tmp a save begins with puts one that cannot be read out of
+        /// the way first (SetAsideUnread).
         public bool WriteBytes(string userPath, byte[] data)
         {
+            if (data != null && leftOut.Count > 0 && Relative(userPath, out string first) && first.EndsWith(FIRST, StringComparison.Ordinal)
+                && !leftOut.Contains(first.Substring(0, first.Length - FIRST.Length)))
+                SetAsideUnread(first);
             if (data == null || !Writable("write", userPath, out string rel) || rel.Length == 0)
                 return false;
             try
@@ -252,13 +257,13 @@ namespace WolfArena.App
         /// DirAccess.rename_absolute: the file takes the new name, replacing a file there (one rename: the target is
         /// the old file or the new one, never neither). False when the source is missing or a folder, or the
         /// target's folder is missing. A save that becomes its .bak puts one that cannot be read out of the way first
-        /// (KeepUnreadBackup).
+        /// (SetAsideUnread).
         public bool Rename(string fromUserPath, string toUserPath)
         {
             if (!Writable("rename", fromUserPath, out string from) || from.Length == 0)
                 return false;
             if (leftOut.Count > 0 && Relative(toUserPath, out string backup) && backup == from + BACKUP && File.Exists(Full(from)))
-                KeepUnreadBackup(backup);
+                SetAsideUnread(backup);
             if (!Writable("rename", toUserPath, out string to) || to.Length == 0)
                 return false;
             try
@@ -645,12 +650,12 @@ namespace WolfArena.App
             return Path.Combine(folder, parts[parts.Length - 1]);
         }
 
-        /// The .bak of a save, as the save is about to take its name (game.gd write_json), when the snapshot left it out:
-        /// it goes into a late copy's folder of its own as it is. The save beside it reads well, so nothing says that
-        /// anything is wrong, and no start may ever read the .bak again: held back, it would keep that save from being
-        /// written for good. A rename reads nothing of it and needs no room, so nothing of the Godot game's is written over.
-        /// Where it cannot be done the .bak stays left out where it is, and the save is refused.
-        void KeepUnreadBackup(string rel)
+        /// The .tmp or the .bak that an earlier save left behind, as the next one needs its place (game.gd write_json), when
+        /// the snapshot left it out: it goes into a late copy's folder of its own as it is. The save beside it reads well, so
+        /// nothing says that anything is wrong, and no start may ever read this file again: held back, it would keep that save
+        /// from being written for good. A rename reads nothing of it and needs no room, so nothing of the Godot game's is
+        /// written over. Where it cannot be done the file stays left out where it is, and the save is refused.
+        void SetAsideUnread(string rel)
         {
             if (closedWhy != null || !leftOut.Contains(rel) || string.IsNullOrEmpty(SnapshotFolder))
                 return;
