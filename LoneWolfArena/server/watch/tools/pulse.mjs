@@ -80,11 +80,18 @@ export function pulse(n) {
   ];
 }
 
+/** Why no message reaches the owner though there is a bot ('': they do, or there is none). */
+function mute({ set, marks }) {
+  if (!set.includes('CALL_BOT') || !set.includes('CALL_CHAT') || (marks.hello && (marks.call?.status ?? 200) === 200)) return '';
+  return marks.call ? `the bot’s last message was not taken (${marks.call.status || 'no answer'})` : 'the bot never wrote a word: CALL_BOT or CALL_CHAT is not whole';
+}
+
 /** What is bad now, and what was within the last day. */
 function red(n) {
   const run = n.marks.run?.at ?? 0;
   const knows = new Set(n.troubles.filter((t) => t.over === 0 && t.heard).map((t) => t.id));
   const now = Object.entries(n.checks).filter(([, c]) => c.state === 'bad').map(([id, c]) => `${id} ${c.kind} for ${long(n.at - c.bad_since)}${knows.has(id) ? ' (the owner knows)' : ''}`);
+  if (mute(n)) now.unshift(`THE OWNER IS NOT REACHED: ${mute(n)}`);
   if (n.at - run > STILL * MINUTE) now.unshift(run ? `THE WATCH ITSELF STANDS STILL for ${long(n.at - run)}` : 'THE WATCH HAS NEVER RUN');
   const over = n.troubles.filter((t) => t.over > n.at - DAY).map((t) => `${t.id} ${t.kind} (${long(t.over - t.since)})`);
   return [now.join(', ') || `nothing (${Object.keys(n.checks).length} checks, the last run ${long(n.at - run)} ago)`, over.length && `over since yesterday: ${over.join(', ')}`].filter(Boolean).join('; ');

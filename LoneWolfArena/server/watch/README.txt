@@ -34,8 +34,10 @@ HOW IT DECIDES
   that Cloudflare began twice, many that waited) are one: only the first of them looks and writes.
   A trouble is one that was bad in two looks in a row. It becomes one message: what is wrong, since when, how bad, what
   there is to do. The same trouble again after 6 hours at the earliest (12, 24 or 72 where nothing gets worse in between),
-  and one silent line when two looks in a row are good again. What only falls with something else is not told by itself: no
-  login while the accounts server is down is one message, not two.
+  and one silent line when two looks in a row are good again. When an important one was over and comes back, it is a new one
+  once it has lasted 20 minutes: the players' places can be used up twice in a day, and the last word must not be that all is
+  well. One that comes and goes every ten minutes stays one message in 6 hours. What only falls with something else is not
+  told by itself: no login while the accounts server is down is one message, not two.
   From 00:30 to 07:30 in India only money, login and the match server are told ("night" below). What is still wrong at
   07:30 is told then.
   "Important" below means: the page for the alarm outside is red while this check is (THE ALARM OUTSIDE).
@@ -212,6 +214,8 @@ THE BOT (eight minutes on a phone; the owner does it, for the key is seen only o
   4. In the Cloudflare dashboard: Workers & Pages, wa-watch, Settings, Variables and Secrets: CALL_BOT and CALL_CHAT, both of
      the type Secret. Within five minutes the bot says that the watch is awake.
   A key that was seen by anybody else: /revoke at BotFather, and the new one goes to the same place.
+  node tools/pulse.mjs says under RED NOW when the bot does not reach the owner. 401 or 404: the key is wrong. 400: the number
+  of the chat is. 403: START was never pressed, or the bot is blocked. No answer, 429 or 5xx: the next run tries again.
 
 THE OWNER'S LANGUAGE
   The sentences stand in the checks in English. For another language: node tools/words.mjs lists them all, as name = text.

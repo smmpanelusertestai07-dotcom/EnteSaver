@@ -1,7 +1,9 @@
 // THE CALL. A trouble that is bad twice in a row is told to the owner: what is wrong, since when, how bad it is, and what
 // there is to do. The same trouble at most once in six hours (a slow one more rarely: `again` of the check), and one line
-// when it is over. From 00:30 to 07:30 in India only money, login and the match server are told (`night` of the check);
-// what is still wrong in the morning is told then.
+// when it is over. An important one (`must` of the check) that was over and comes back is a new one as soon as it has lasted
+// twenty minutes: else the last word the owner has would be that all is well. One that comes and goes faster is not.
+// From 00:30 to 07:30 in India only money, login and the match server are told (`night` of the check); what is still wrong
+// in the morning is told then.
 //
 // Way 1: a bot of Telegram, which costs nothing. CALL_BOT is its key and CALL_CHAT the number of the chat with the owner,
 // both secrets of this Worker; without them nothing is sent, and everything else is as it is with them. Way 2: ok.js.
@@ -11,6 +13,7 @@ import { DAY, IST_OFFSET, MINUTE } from '../../src/config.js';
 const SURE = 2;                                   // looks in a row, bad or good
 const HOUR = 60 * MINUTE;
 const AGAIN = 6;                                  // hours
+const BACK = 20 * MINUTE;                         // an important one that comes back is told once it has lasted so long
 const AT_ONCE = 4;                                // messages of one run; the others come with the next one
 export const LONGEST = 80 * HOUR;                 // longer than any `again`: older troubles that are over are not needed
 const BOT = /^\d+:[\w-]{30,}$/;
@@ -43,7 +46,7 @@ export function judge(checks, rows, troubles, now) {
   for (const c of checks) {
     const r = rows.get(c.id);
     if (!r) continue;
-    const mine = troubles.filter((t) => t.id === c.id);
+    const mine = troubles.filter((t) => t.id === c.id).sort((a, b) => a.n - b.n);          // (the oldest first)
     let open = mine.find((t) => !t.over);
     if (isBad(r) && open?.kind !== r.bad_kind) {
       // a new one; or the thing is still bad, in another way: then this one takes the place of the other
@@ -56,7 +59,10 @@ export function judge(checks, rows, troubles, now) {
 
     if (night && !holds(c.night, open?.kind ?? mine.at(-1)?.kind)) continue;
     if (open && !open.over) {
-      if (isBad(r) && !falls(c, r) && now - open.told >= (c.again ?? AGAIN) * HOUR) tell.push({ t: open, bad: true });
+      // (over: that was told, or in between it was only a lesser trouble of the same check)
+      const wasOver = !open.heard || !holds(c.must, mine.filter((t) => t !== open).at(-1)?.kind);
+      const back = holds(c.must, open.kind) && open.told < open.since && now - open.since >= BACK && wasOver;
+      if (isBad(r) && !falls(c, r) && (back || now - open.told >= (c.again ?? AGAIN) * HOUR)) tell.push({ t: open, bad: true });
     } else {
       for (const t of mine) if (t.over && t.heard) ends.push({ t, bad: false });
     }
