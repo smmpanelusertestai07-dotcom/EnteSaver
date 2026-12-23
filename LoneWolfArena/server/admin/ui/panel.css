@@ -1375,9 +1375,10 @@ legend.field-label {
   border-color: var(--bad);
 }
 
-/* a long text: as high as what is typed, where the browser can (else six lines that scroll) */
+/* a long text: as high as what is typed, where the browser can (else it scrolls) */
 .textarea {
   display: block;
+  min-height: 9em;
   max-height: 60vh;
   line-height: 1.5;
   resize: vertical;
@@ -2742,7 +2743,8 @@ ul.adds li {
   margin-top: var(--s-2);
 }
 
-.hero .copy {
+.hero .copy,
+.hero .btns {
   margin-top: var(--s-3);
 }
 
@@ -2857,23 +2859,25 @@ ul.adds li {
   background: var(--sunk);
 }
 
+/* (on a phone SEND ANSWER has a line of its own, the other two share one where they fit) */
 .say-acts {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   gap: var(--s-2);
 }
 
-.say-acts > .btn-primary {
-  grid-column: 1 / -1;
+@container page (min-width: 320px) {
+  .say-acts {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+
+  .say-acts > .btn-primary {
+    grid-column: 1 / -1;
+  }
 }
 
 @container page (min-width: 560px) {
   .say-acts {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .say-acts > .btn-primary {
-    grid-column: auto;
+    display: flex;
   }
 }
 

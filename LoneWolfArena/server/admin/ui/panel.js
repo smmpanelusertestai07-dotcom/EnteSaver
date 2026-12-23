@@ -896,7 +896,7 @@
     ['users', 'PLAYERS', 'users'],
   ];
   const MORE = [
-    ['support', 'SUPPORT', 'chat', 'What players write to the team'],
+    ['support', 'SUPPORT', 'chat', 'What players write to you'],
     ['tx', 'TRANSACTIONS', 'tx', 'Coin history and coin orders'],
     ['rooms', 'ROOMS', 'rooms', 'Paid rooms and FORCE REFUND'],
     ['gifts', 'GIFTS', 'gift', 'Coins players sent each other'],
@@ -1445,7 +1445,7 @@
       needs.push(act('#/withdrawals', 'withdraw', 'WITHDRAWALS WAITING', rupees(d.withdrawals.coins), `${plural(d.withdrawals.n, 'request', 'requests')} to pay by UPI`));
     }
     if (d.support && d.support.n > 0) {
-      needs.push(act('#/support', 'chat', 'SUPPORT TICKETS WAITING', num(d.support.n), `The longest wait: since ${when(d.support.since)}`));
+      needs.push(act('#/support', 'chat', 'SUPPORT TICKETS WAITING', num(d.support.n), `The first since ${when(d.support.since)}`));
     }
     if (d.orphans && d.orphans.n > 0) {
       needs.push(act(hrefOf('tx', { tab: 'orders', state: 'orphan' }), 'refund', 'PAYMENTS TO REFUND', rupees(d.orphans.inr), `${plural(d.orphans.n, 'payment', 'payments')} for deleted players: refund by UPI`));
@@ -4778,12 +4778,13 @@
   const ticketHref = (id) => `#/ticket/${encodeURIComponent(id)}`;
   const supportOff = () => emptyBox('chat', 'SUPPORT IS NOT SET UP', 'Apply migration 0022 first: it makes the tables for the tickets.');
   // how long a player waits (red after a day), or what became of the ticket
-  const waitBadge = (t, word) => {
+  const waitBadge = (t) => {
     const age = Date.now() - t.since;
-    return h('span.badge', { cls: age > DAY_MS ? 'b-bad' : 'b-warm', title: 'Waiting for' }, icon('clock', 'ico-sm'), word ? `WAITING ${lasted(age)}` : lasted(age));
+    return h('span.badge', { cls: age > DAY_MS ? 'b-bad' : 'b-warm', title: 'Waiting for' }, icon('clock', 'ico-sm'), lasted(age));
   };
-  const ticketBadge = (t) => (t.state === 'open' ? waitBadge(t, true) : t.state === 'answered' ? badge('ANSWERED', 'info') : badge('CLOSED'));
+  const ticketBadge = (t) => (t.state === 'open' ? waitBadge(t) : t.state === 'answered' ? badge('ANSWERED', 'info') : badge('CLOSED'));
   const closedText = (t) => (t.closed_by ? `Closed by ${t.closed_by}` : 'Closed by itself');
+  const sinceText = (t) => `${t.state === 'open' ? 'Waiting since' : t.state === 'answered' ? 'Answered' : closedText(t)} ${when(t.since)}`;
   // the players see no SUPPORT page while the setting is off
   const supportOffBanner = () =>
     h(
@@ -4861,12 +4862,12 @@
           'div',
           null,
           h('div.name.one', { text: gone ? `deleted player ${short(t.pid)}` : t.name || '(no name)' }),
-          h('div.meta', null, TOPIC_TEXT[t.topic] || t.topic, h('span.dotsep', { text: `#${t.id}` }), t.msgs > 1 ? h('span.dotsep', { text: `${num(t.msgs)} messages` }) : null),
+          h('div.meta', null, TOPIC_TEXT[t.topic] || t.topic, h('span.dotsep', { text: `#${t.id}` })),
         ),
       ),
       h('div.cell-r', null, t.state === 'open' ? waitBadge(t) : t.unread ? badge('NOT READ YET') : null),
       h('div.o-meta.say-line', { dir: 'auto', text: t.text || '-' }),
-      h('div.o-meta.meta', { text: t.state === 'open' ? `Waiting since ${when(t.since)}` : `${t.state === 'answered' ? 'Answered' : closedText(t)}, ${when(t.since)}` }),
+      h('div.o-meta.meta', { text: `${sinceText(t)}${t.msgs > 1 && t.state !== 'closed' ? `, ${num(t.msgs)} messages` : ''}` }),
     );
   }
 
@@ -4912,7 +4913,8 @@
       h(
         'div.card-body',
         null,
-        h('p.meta', null, `Ticket #${t.id} of `, who(t.pid, a ? a.name : null), h('span.dotsep', { text: `written ${when(t.at)}` }), t.state === 'closed' ? h('span.dotsep', { text: `${closedText(t)}, ${when(t.since)}` }) : null),
+        h('p.meta', null, `Ticket #${t.id} of `, who(t.pid, a ? a.name : null)),
+        h('p.meta', { text: t.state === 'answered' ? `Closes by itself on ${dateOf(t.closes_at)} if the player writes no more.` : `${sinceText(t)}.` }),
         d.older > 0 ? h('p.help', { text: `${plural(d.older, 'older message is', 'older messages are')} not shown.` }) : null,
         h(
           'ol.talk',
@@ -5002,41 +5004,33 @@
       return card('WHAT IT IS ABOUT', 'search', h('p.help', { text: 'The player picked no certain one in the game.' }), h('div.btns', null, a));
     }
     if (b.gone) return card('WHAT IT IS ABOUT', 'search', h('p.help', null, h('span.mono', { text: b.ref }), ' is not there any more.'));
-    const top = (title, mark) => h('div.room-top', null, h('span.name', null, title), mark);
+    const about = (title, ico, name, mark, words, rows, ...links) =>
+      card(title, ico, h('div.room-top', null, h('span.name', { text: name }), mark), words, h('div', null, kv(rows)), h('div.btns', null, links));
     if (b.kind === 'order') {
-      const [word, tone] = ORDER_LOOK[b.state] || [b.state, ''];
-      return card(
-        'THE COIN ORDER',
-        'receipt',
-        top([rupees(b.inr), ' for ', money(b.coins, 'deposit')], badge(word, tone)),
-        b.reason ? h('p', { text: b.reason }) : null,
-        h('p.meta', null, `Made ${when(b.created)}`, b.paid_at ? h('span.dotsep', { text: `paid ${when(b.paid_at)}` }) : null, b.utr ? [h('span.dotsep', { text: 'UTR ' }), h('span.mono', { text: b.utr })] : null),
-        h('div.btns', null, link(hrefOf('tx', { tab: 'orders', q: b.ref }), 'receipt', 'OPEN THE ORDER')),
+      const words = b.reason ? h('p', { text: `The player reads: “${b.reason}”` }) : null;
+      return about(
+        'THE COIN ORDER', 'receipt', rupees(b.inr), badge(...(ORDER_LOOK[b.state] || [b.state, ''])), words,
+        [['COINS', money(b.coins, 'deposit')], ['MADE', when(b.created)], b.paid_at ? ['PAID', when(b.paid_at)] : null, b.utr ? ['UTR', h('span.mono', { text: b.utr })] : null],
+        link(hrefOf('tx', { tab: 'orders', q: b.ref }), 'receipt', 'OPEN THE ORDER'),
       );
     }
     if (b.kind === 'withdrawal') {
-      const waiting = b.state === 'requested';
-      return card(
-        'THE WITHDRAWAL',
-        'withdraw',
-        top([rupees(b.amount), ' for ', money(b.amount, 'winning')], waiting ? badge('WAITING', 'warm') : b.state === 'paid' ? badge('PAID', 'good') : badge(...WD_BACK[wdBack(b)])),
-        waiting
-          ? h('p', { text: b.claimed_at ? `${b.claimed_by} is paying it (since ${when(b.claimed_at)}).` : `It waits for the team${b.until ? `. Not paid by ${when(b.until)}: the DIAMONDS go back by themselves` : ''}.` })
-          : wdDone(b),
-        h('p.meta', { text: `Asked ${when(b.created)}` }),
-        h('div.btns', null, waiting ? link('#/withdrawals', 'withdraw', 'OPEN WITHDRAWALS') : link(hrefOf('tx', { ref: b.ref }), 'tx', 'ITS COIN MOVES')),
+      const waits = b.state === 'requested';
+      const held = b.claimed_at > 0 && Date.now() - b.claimed_at < CLAIM_HOLDS_MS;
+      const words = held ? `${b.claimed_by} is paying it (since ${when(b.claimed_at)}).` : `Nobody pays it yet.${b.until ? ` Not paid by ${when(b.until)}: the DIAMONDS go back by themselves.` : ''}`;
+      return about(
+        'THE WITHDRAWAL', 'withdraw', rupees(b.amount), waits ? badge('WAITING', 'warm') : b.state === 'paid' ? badge('PAID', 'good') : badge(...WD_BACK[wdBack(b)]),
+        waits ? h('p', { text: words }) : wdDone(b),
+        [['DIAMONDS', money(b.amount, 'winning')], ['ASKED', when(b.created)]],
+        waits ? link('#/withdrawals', 'withdraw', 'OPEN WITHDRAWALS') : link(hrefOf('tx', { ref: b.ref }), 'tx', 'ITS COIN MOVES'),
       );
     }
-    const live = b.state === 'open' || b.state === 'running';
-    return card(
-      'THE PAID ROOM',
-      'rooms',
-      top(b.name || 'Room', roomBadge(b.state)),
-      h('p', {
-        text: `This player: ${ENTRY_TEXT[b.st] || 'no entry found'}${b.prize ? `, prize ${num(b.prize)}` : ''}.${b.why ? ` No winner: ${WHY[b.why] || b.why}.` : ''}`,
-      }),
-      h('p.meta', null, `Fee ${num(b.fee)}`, h('span.dotsep', { text: `${b.size} v ${b.size}` }), h('span.dotsep', { text: `code ${b.code}` }), h('span.dotsep', { text: `made ${when(b.created)}` }), b.ended ? h('span.dotsep', { text: `ended ${when(b.ended)}` }) : null),
-      h('div.btns', null, link(hrefOf('tx', { ref: b.ref }), 'tx', 'ITS COIN MOVES'), live ? link(hrefOf('rooms', { state: b.state }), 'rooms', 'OPEN ROOMS') : null),
+    const words = `This player: ${ENTRY_TEXT[b.st] || 'no entry found'}${b.prize ? `, prize ${num(b.prize)}` : ''}.${b.why ? ` No winner: ${WHY[b.why] || b.why}.` : ''}`;
+    return about(
+      'THE PAID ROOM', 'rooms', b.name || 'Room', roomBadge(b.state), h('p', { text: words }),
+      [['FEE', `${num(b.fee)}, ${b.size} v ${b.size}`], ['CODE', b.code], ['MADE', when(b.created)], b.ended ? ['ENDED', when(b.ended)] : null],
+      link(hrefOf('tx', { ref: b.ref }), 'tx', 'ITS COIN MOVES'),
+      b.state === 'open' || b.state === 'running' ? link(hrefOf('rooms', { state: b.state }), 'rooms', 'OPEN ROOMS') : null,
     );
   }
 

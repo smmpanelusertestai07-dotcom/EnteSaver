@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
+import { CLAIM_WAIT } from '../../src/config.js';
 import { SUPPORT_TABLES, TOPICS } from '../../src/support.js';
 import {
   MIN, Player, T0, audit, buyCoins, challenge, clock, fakePay, get, give, hello, makeKeys, players, post, q, q1, startWith,
@@ -100,12 +101,12 @@ describe('SUPPORT', () => {
     const seen = (await b.get('ticket', { id })).body.seen;
     assert.equal((await b.post('support/answer', { id, seen, text: 'They are there now.', close: false, op: newOp() })).status, 200);
     page = await openPage(env, b, '#/support?view=answered');
-    assert.match(page.text(rows()[0]), /PAYMENT #1 2 messages NOT READ YET They are there now\. Answered, /);
+    assert.match(page.text(rows()[0]), /PAYMENT #1 NOT READ YET They are there now\. Answered .+, 2 messages$/);
     assert.equal(inMenu(page), '1');
     const seen2 = (await b.get('ticket', { id: other })).body.seen;
     assert.equal((await b.post('support/close', { id: other, seen: seen2, op: newOp() })).status, 200);
     page = await openPage(env, b, '#/support?view=closed');
-    assert.match(page.text(rows()[0]), /IDEA #2 A map with a river, please\. Closed by owner, /);
+    assert.match(page.text(rows()[0]), /IDEA #2 A map with a river, please\. Closed by owner \d/);
     page = await openPage(env, b, '#/support');
     assert.ok(page.texts().includes('NOBODY IS WAITING'));
     assert.equal(inMenu(page), '', 'no number when nobody waits');
@@ -122,12 +123,12 @@ describe('SUPPORT', () => {
     const act = [...page.doc.querySelectorAll('a.act')].find((x) => page.text(x).startsWith('SUPPORT TICKETS WAITING'));
     assert.ok(act, 'a line of its own');
     assert.equal(act.getAttribute('href'), '#/support');
-    assert.match(page.text(act), /^SUPPORT TICKETS WAITING 2 The longest wait: since /);
+    assert.match(page.text(act), /^SUPPORT TICKETS WAITING 2 The first since /);
     const [more] = inside(page, '.tabbar', 'button');
     assert.equal(page.text(more), 'MORE 2');
     more.click();
     await page.settle();
-    assert.match(page.text([...page.sheet().querySelectorAll('a')].find((x) => page.text(x).startsWith('SUPPORT'))), /^SUPPORT What players write to the team 2$/);
+    assert.match(page.text([...page.sheet().querySelectorAll('a')].find((x) => page.text(x).startsWith('SUPPORT'))), /^SUPPORT What players write to you 2$/);
     // nobody waits: HOME says so with the rest; before migration 0022 it says nothing of it
     env.DB.db.exec("UPDATE support_tickets SET state = 'answered'");
     page = await openPage(env, b, '#/home');
@@ -175,7 +176,7 @@ describe('TICKET: the talk, the player, what it is about', () => {
     assert.ok(his.startsWith(p.name) && !his.includes('not read yet'), his);
     assert.match(ours, /^owner .* not read yet$/);
     const talk = page.text(cardOf(page, 'BUG'));
-    assert.match(talk, new RegExp(`^BUG ANSWERED Ticket #${id} of ${p.name} written `));
+    assert.match(talk, new RegExp(`^BUG ANSWERED Ticket #${id} of ${p.name} Closes by itself on .+ if the player writes no more\\. `));
     const all = page.text();
     for (const t of ['PHONE Some Phone 12', 'GAME code 41', 'BANS None now', 'SPENT ON COINS ₹0', 'DIAMONDS 25']) assert.ok(all.includes(t), t);
     assert.ok(links(page).includes(`#/user/${p.id}`), 'his PLAYER page');
@@ -201,12 +202,12 @@ describe('TICKET: the talk, the player, what it is about', () => {
       const none = await write(env, p, { words: 'I paid twice, I think.' });
       const b = await loggedIn(env);
       let page = await openPage(env, b, `#/ticket/${id}`);
-      assert.match(page.text(cardOf(page, 'THE COIN ORDER')), /^THE COIN ORDER ₹10 for 10 coins PENDING .+ Made .+ OPEN THE ORDER$/);
+      assert.match(page.text(cardOf(page, 'THE COIN ORDER')), /^THE COIN ORDER ₹10 PENDING The player reads: “.{10,}” COINS 10 coins MADE .+ OPEN THE ORDER$/);
       assert.ok(links(page).includes(`#/tx?tab=orders&q=${oid}`));
       gw.status[oid] = 'SUCCESS';
       assert.equal((await get(env, p, `/v1/buy/${oid}`)).body.state, 'paid');
       page = await openPage(env, b, `#/ticket/${id}`);
-      assert.match(page.text(cardOf(page, 'THE COIN ORDER')), new RegExp(`PAID .+ paid .+ UTR UTR${oid.slice(-6)} OPEN THE ORDER$`));
+      assert.match(page.text(cardOf(page, 'THE COIN ORDER')), new RegExp(`^THE COIN ORDER ₹10 PAID .* MADE .+ PAID .+ UTR UTR${oid.slice(-6)} OPEN THE ORDER$`));
       page = await openPage(env, b, `#/ticket/${none}`);
       const about = cardOf(page, 'WHAT IT IS ABOUT');
       assert.match(page.text(about), /picked no certain one in the game\. THEIR COIN ORDERS$/);
@@ -235,13 +236,16 @@ describe('TICKET: the talk, the player, what it is about', () => {
       return [page.text(c), links(page, c)];
     };
     let [says, to] = await card();
-    assert.match(says, /^THE WITHDRAWAL ₹100 for 100 diamonds WAITING It waits for the team\b.* Asked .+ OPEN WITHDRAWALS$/);
+    assert.match(says, /^THE WITHDRAWAL ₹100 WAITING Nobody pays it yet\..* DIAMONDS 100 diamonds ASKED .+ OPEN WITHDRAWALS$/);
     assert.deepEqual(to, ['#/withdrawals']);
     assert.equal((await b.post('withdrawals/claim', { wid, op: newOp() })).status, 200);
     assert.match((await card())[0], /WAITING owner is paying it \(since /);
+    clock.add(CLAIM_WAIT);
+    await b.login(); // (a session ends after two hours without a request)
+    assert.match((await card())[0], /WAITING Nobody pays it yet\./, 'a claim holds for its time only, as on WITHDRAWALS');
     assert.equal((await b.post('withdrawals/answer', { wid, action: 'rejected', note: 'wrong name', op: newOp() })).status, 200);
     [says, to] = await card();
-    assert.match(says, /^THE WITHDRAWAL ₹100 for 100 diamonds REJECTED .*wrong name/);
+    assert.match(says, /^THE WITHDRAWAL ₹100 REJECTED .*wrong name/);
     assert.deepEqual(to, [`#/tx?ref=${wid}`]);
   });
 
@@ -259,7 +263,7 @@ describe('TICKET: the talk, the player, what it is about', () => {
       return [page.text(c), links(page, c)];
     };
     let [says, to] = await card();
-    assert.match(says, /^THE PAID ROOM EVENING ROOM OPEN This player: joined\. Fee 10 1 v 1 code 123456 made /);
+    assert.match(says, /^THE PAID ROOM EVENING ROOM OPEN This player: joined\. FEE 10, 1 v 1 CODE 123456 MADE /);
     assert.deepEqual(to, [`#/tx?ref=${tid}`, '#/rooms?state=open']);
     await startWith(env, p, tid, [[p, 0], [other, 1]]);
     assert.match((await card())[0], /RUNNING This player: playing\./);
