@@ -397,6 +397,69 @@ test('the machine\'s own network is gone for a while: whoever has the faster lin
   }
 });
 
+test('... and so it is when it is gone for about as long as the phones try to come back: one may be too late then, and has not lost', () => {
+  const ends = new Map();
+  for (const ways of [[30, 200], [200, 30], [80, 81]]) {
+    for (const later of [0, 137, 274]) {
+      const what = `ways ${ways}, ${later} ms later`;
+      const { m, room, phones } = fightOn('timer', { paid: true, each: ways.map((way) => ({ way })) });
+      m.advance(later);
+      for (const p of phones) p.dead = true;
+      m.later(27000, () => { for (const p of phones) p.dead = false; });
+      m.advance(27000 + 36000);
+      const back = phones.filter((p) => !p.gaveUp).length;
+      assert.deepEqual(m.results.map((r) => [r.reason, r.winner]), back === 2 ? [] : [[2, NONE]], `${what}: ${back} of them back`);
+      assert.deepEqual([m.tampered, m.faults], [[], []], what);
+      if (back === 2) assert.ok(phones.every((p) => p.in) && room.slots.every((p) => !p.left), what);
+      ends.set(back, (ends.get(back) ?? 0) + 1);
+    }
+  }
+  assert.deepEqual([...ends.keys()].sort(), [0, 1, 2], 'nobody back, one of them, both');
+});
+
+test('every line lost at once and nobody back for 20 s: a side that stays away after that has not lost, and nobody has won', () => {
+  /** Every line is lost at once, nobody is there for `gone` ms, then only the slots of `who` come back, and play on. */
+  const lost = (perTeam, gone, who) => {
+    const w = inFight(perTeam);
+    for (const p of w.ph) w.room.closed(p);
+    w.host.advance(gone);
+    w.on = back(w.room, who);
+    play(w.host, w.room, w.on, ticksOf(LIMITS.HOLD_MS) - 3);
+    assert.equal(w.host.results.length, 0, 'held 30 s');
+    play(w.host, w.room, w.on, 6);
+    w.ends = w.host.results.map((r) => [r.reason, r.winner]);
+    return w;
+  };
+  for (const one of [0, 1]) {
+    const { room, host, on, ends } = lost(1, 24000, [one]);
+    assert.deepEqual(ends, [[2, NONE]], `only ${one} is back: void, a paid room's fees go back`);
+    assert.deepEqual([on[0].last(S.RESULT).reason, host.results[0].players.map((p) => p.left)], [2, [false, false]]);
+    assert.equal(back(room, [1 - one])[0].last(S.KICK).reason, KICK.RESTARTED, 'the other one comes after all: it was called off');
+    // a short one gives every phone its time: who stays away then has left, as ever
+    assert.deepEqual(lost(1, 15000, [one]).ends, [[1, one]], `${one} back after 15 s`);
+  }
+  // both back: the time is over for him who is lost alone later
+  const w = lost(1, 24000, [0, 1]);
+  assert.deepEqual(w.ends, []);
+  w.room.closed(w.on[1]);
+  play(w.host, w.room, [w.on[0]], ticksOf(LIMITS.HOLD_MS) + 3);
+  assert.deepEqual(w.host.results.map((r) => [r.reason, r.winner]), [[1, 0]]);
+  // DUO: a side that stays away; one of a side: he is out, and his mate plays on
+  assert.deepEqual(lost(2, 24000, [0, 2]).ends, [[2, NONE]]);
+  const { room, ends } = lost(2, 24000, [0, 1, 2]);
+  assert.deepEqual([ends, room.slots.map((p) => p.left)], [[], [false, false, false, true]]);
+  // a restart takes every line at once too: with a save so old, and with a fresh one
+  for (const [down, end] of [[24000, [2, NONE]], [3000, [1, 0]]]) {
+    const { host, room: r0, ph } = inFight();
+    play(host, r0, ph, 1);
+    r0.saveNow();
+    const { host: h, room: r } = restart(host, { down });
+    const [p] = back(r, [0]);
+    play(h, r, [p], ticksOf(LIMITS.HOLD_MS) + 3);
+    assert.deepEqual(h.results.map((x) => [x.reason, x.winner]), [end], `down for ${down} ms`);
+  }
+});
+
 test('a player who left after its round began is still out after a restart; its team plays on', () => {
   const { host, room } = makeRoom({ perTeam: 2 });
   const ph = join(room, 4);

@@ -27,6 +27,8 @@ export const LIMITS = {
   HELLO_MS: 5000,           // HELLO within 5 s of opening the socket (NO_HELLO)
   IDLE_MS: 10000,           // nothing from a socket for 10 s (IDLE)
   HOLD_MS: 30000,           // a player away this long has left the match
+  AT_ONCE_MS: 2000,         // every line silent from the same moment on, give or take: it is not one player's line that failed
+  CUT_MS: 20000,            // ... for this long: a phone's own 30 s may be over before it finds the way back (_backAt)
   FILL_MS: 20000,           // the lobby starts 20 s after the first join when every team is there
   VOID_MS: 60000,           // ... or the match is VOID 60 s after the room started
   BUCKET_RATE: 80,          // messages a second per socket
@@ -155,6 +157,8 @@ class Player {
     this.left = false;
     this.joined = false;         // took the slot at least once (its seqs run from then on)
     this.awaySince = -1;         // ms; -1: here (or not held yet)
+    this.wordAt = -1;            // ms: when the line it lost last said something
+    this.cut = false;            // not here since every line was lost at once, and for long (_backAt)
     this.kept = false;           // not here because of the room's own standstills, one right after the other (_stoodStill)
     this.shown = -1;             // the newest tick its phone said it was showing (INPUT's view)
     this.heard = -1;             // the tick up to which its phone surely got everything (the PINGs it answered)
@@ -473,8 +477,8 @@ export class MatchRoom {
   /**
    * It is no use going on: the room was away for as long as it holds a place itself (or a restart cannot resume), and the
    * phones gave up meanwhile; or it was in standstills right after each other, and a player who was not back in between did
-   * not come any more (Player.kept). The match is VOID, and nobody is blamed for it (PERSISTENCE; RESULTS: a paid room's
-   * fees).
+   * not come any more (Player.kept); or every line was lost at once, and a side did not come back from that (_cutOff). The
+   * match is VOID, and nobody is blamed for it (PERSISTENCE; RESULTS: a paid room's fees).
    */
   _tooLate() {
     this.closedKick = KICK.RESTARTED;
@@ -557,8 +561,9 @@ export class MatchRoom {
         gone++;
         kept ||= p.kept;
       }
-      if (kept) this._tooLate();
-      else if (gone > 0 && (here > 0 || gone === live)) {
+      const over = gone > 0 && (here > 0 || gone === live);
+      if (kept || (over && this._cutOff(now))) this._tooLate();
+      else if (over) {
         if (gone === live) this.match.voidMatch(this.tick);
         for (const p of this.slots) if (!p.left && this._holdOver(p, now)) this._leave(p, now, false);
       }
@@ -573,16 +578,40 @@ export class MatchRoom {
   /**
    * Somebody comes back (or in). While nobody still in the match was here, nobody's hold ran: the others' go on from
    * where they were when the last one went. So who is back first (by a moment, when the network they all lost is there
-   * again) puts nobody else out.
+   * again) puts nobody else out. And when all of them fell silent at once and nobody came for a long time, it was nobody's
+   * own line, and a phone may have given up before the way back was there: see _cutOff.
    */
   _backAt(now) {
-    let last = -1;
+    let last = -1, first = Infinity, word = -1;
     for (const p of this.slots) {
       if (p.left) continue;
       if (p.conn) return;
-      if (p.awaySince > last) last = p.awaySince;
+      last = Math.max(last, p.awaySince);
+      word = Math.max(word, p.wordAt);
+      first = Math.min(first, p.wordAt);
     }
-    for (const p of this.slots) if (!p.left && p.awaySince >= 0) p.awaySince += now - last;
+    const cut = first >= 0 && word - first <= LIMITS.AT_ONCE_MS && now - word >= LIMITS.CUT_MS;
+    for (const p of this.slots) {
+      if (p.left || p.awaySince < 0) continue;
+      p.awaySince += now - last;
+      p.cut ||= cut;
+    }
+  }
+
+  /**
+   * Whether only one side would be left without those whose time to come back is over now, and one of them never came back
+   * from the time in which every line was lost (Player.cut): nobody has won by that. While two sides are still in it, the
+   * match goes on without him.
+   */
+  _cutOff(now) {
+    let cut = false, side = -1;
+    for (const p of this.slots) {
+      if (p.left) continue;
+      if (this._holdOver(p, now)) cut ||= p.cut;
+      else if (side < 0) side = p.team;
+      else if (side !== p.team) return false;
+    }
+    return cut;
   }
 
   /**
@@ -745,7 +774,10 @@ export class MatchRoom {
       if (p.left) m.leave(p.slot);                  // (one that left after the round began)
       const f = m.fighters[p.slot];
       Object.assign(p.last, { mx: 0, my: 0, yaw: f.m.yaw, pitch: 0, p16: 0, buttons: 0, hand: f.wantHand, stance: f.wantStance });
-      if (s.round && !p.left) p.awaySince = now;   // every socket is gone: the hold starts for all
+      if (s.round && !p.left) {                     // every socket is gone, at once: the hold starts for all
+        p.awaySince = now;
+        p.wordAt = s.savedAt;
+      }
     }
     this.rosterChanged = true;
   }
@@ -854,6 +886,7 @@ export class MatchRoom {
   }
 
   _away(p, now) {
+    p.wordAt = p.conn.lastRx;
     p.conn = null;
     p.awaySince = now;
     for (const s of p.queue.keys()) p.recv[s % RING] = -1;   // never stepped: a new socket may send them
@@ -968,6 +1001,7 @@ export class MatchRoom {
   _newRun(p, seq, now) {
     p.run = seq;
     p.kept = false;
+    p.cut = false;
     if (seq > p.sent) {
       if (this.skips.add(now, 0) > 0) p.told = UNTOLD;
     } else {

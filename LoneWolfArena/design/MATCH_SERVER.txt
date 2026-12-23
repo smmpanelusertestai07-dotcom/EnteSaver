@@ -281,7 +281,8 @@ KICK 0x87 (2): u8 0x87, u8 reason; the room then closes the socket with code 400
   10 TOO_BIG  11 FLOOD
   12 REPLACED (the same player joined on another socket)
   13 IDLE (nothing for 10 s, or input ticks far from the room's clock: TIMING; the phone comes back)
-  14 RESTARTED (the room restarted and could not resume, or stood still too long itself: TIMING)
+  14 RESTARTED (called off: the room restarted and could not resume, or stood still too long itself:
+     TIMING; or every line was lost at once for too long: RECONNECT)
   15 LEFT (your LEAVE, done; or your slot is out of the match for good: RECONNECT)
   16 IMPOSSIBLE (inputs no honest phone sends: ANTI-CHEAT b)
   17 SLOW_LINE (a paid room's first join, its round trip measured over the cap: ROUND TRIPS)
@@ -913,7 +914,7 @@ ROOM LIFECYCLE
    with 50 HP; a side whose fighters are all knocked or out loses the round; on time the side with
    more HP standing wins.
 4. A side whose players have all been gone for 30 s has left: the side still there wins. With
-   nobody there the match is VOID (RECONNECT).
+   nobody there, or when it was nobody's own line that failed, the match is VOID (RECONNECT).
 5. A fault in the room's own code (an exception: a bug) ends the match VOID at once: RESULT, the
    store's row, the sockets closed; the host logs it. A match cannot go on fairly after one.
 6. A room that stood still itself for as long as a place is held ends the match VOID; so does one
@@ -934,6 +935,12 @@ RECONNECT
   winner. When somebody comes back before that, the others go on with what was left of their 30 s as
   the last one went, so being back first by a moment puts nobody out (room.js _timeouts, _backAt;
   test/restart.test.mjs).
+- When every line fell silent at once (within 2 s) and nobody was back for 20 s, some phones may have
+  given up before the way back was there: they try for 30 s from when they noticed, and one try can
+  hang for 10. So a side that does not come back from that has not lost: when only one side would be
+  left, the match is VOID (RESULT reason 2; KICK RESTARTED for who comes later). While two sides are
+  still in it, who stays away is out as ever and it goes on. A restart takes every line at once too:
+  its 20 s count from the save. (room.js _cutOff)
 - What still lasts of the round is told with that first full snapshot, to that phone alone, in the
   events there are (room.js _missed, _shows; test/comeback.test.mjs); a first join in the middle of a
   round gets the same:
@@ -990,7 +997,8 @@ PERSISTENCE
   ticket (RECONNECT; a ticket the room let in before needs no expiry), with the same next_seq and D.
   Otherwise (older, a fourth restart, a save it cannot read) the match is VOID at once (RESULT
   reason 2, reported as any result) and a socket gets KICK RESTARTED.
-- A restart nobody comes back to within the 30 s: VOID (RECONNECT). No slot order decides a winner.
+- A restart nobody comes back to within the 30 s: VOID, and so is one of 20 s or more that a side does
+  not come back from (RECONNECT). No slot order decides a winner.
 - A deploy restarts every object on Cloudflare (its sockets close): a match going on resumes as
   above, so a deploy costs at most the round going on.
 
@@ -1206,15 +1214,15 @@ RESULTS
     no vote and is not waited for. With every player seated every vote is the same: that side is
     paid, or everybody is refunded. The money rules are the usual ones: only who votes changes.
   - VOID (a fault in the room; a restart or a stall too long to go on: PERSISTENCE, TIMING; nobody
-    of any side there any more: RECONNECT; the lobby's 60 s without both sides, or without every
-    slot with the round-trip cap on: ROUND TRIPS) is the seated players' -1. With every player
-    seated, everybody is refunded ('draw'). With some seated, it is their own "no result": in a
-    Godot challenge the others' phone votes count with it (in 1 v 1 against the other's win: a
-    'split' refund, as two phone reports that do not agree). When nobody of one side entered the
-    match (no seat; in a Godot challenge no beat and no vote either), every fee goes back, why
-    'nostart', whatever the side that came says (the owner's decision of 11 Dec 2026: MONEY_AUTO
-    R9): in a Unity room as soon as the room reports, else NOSTART (5 min) after START. A side
-    that left during the match: the other side wins (reason 1).
+    of any side there any more, or a side not back since every line was lost at once: RECONNECT; the
+    lobby's 60 s without both sides, or without every slot with the round-trip cap on: ROUND TRIPS)
+    is the seated players' -1. With every player seated, everybody is refunded ('draw'). With some
+    seated, it is their own "no result": in a Godot challenge the others' phone votes count with it
+    (in 1 v 1 against the other's win: a 'split' refund, as two phone reports that do not agree).
+    When nobody of one side entered the match (no seat; in a Godot challenge no beat and no vote
+    either), every fee goes back, why 'nostart', whatever the side that came says (the owner's
+    decision of 11 Dec 2026: MONEY_AUTO R9): in a Unity room as soon as the room reports, else
+    NOSTART (5 min) after START. A side that left during the match: the other side wins (reason 1).
   - No report (a host gone for good): nothing is written, and the deadline (MATCH_MAX after its
     start) decides by the usual rule, in which a seated player is there and has not voted:
     everybody is refunded ('noreport' when nobody voted; 'unconfirmed' when phones of a Godot
@@ -1397,9 +1405,9 @@ HOSTS AND STORAGE (free first)
   X-WAM-Ts (unix ms) and X-WAM-Sig = base64url(HMAC-SHA256(the host's key, "WAM1\n" method "\n"
   path "\n" ts "\n" the body's SHA-256 in hex)); the receiver takes a time within 60 s of its own
   clock only, and an ask of at most 16 KB (src/host/mm.js MAX_ASK; the largest, a team's search with
-  200 blocks and 50 friends, is 9.6 KB: test/ask_size.test.mjs). A copy sent again within the 60 s changes nothing: an ask
-  answers the same seat again, a report carries its own id. Each host has a key of its own, at
-  least 32 characters: MATCH_SERVER_KEY_CF (a wrangler secret of wa-match; it makes the room passes
+  200 blocks and 50 friends, is 9.6 KB: test/ask_size.test.mjs). A copy sent again within the 60 s
+  changes nothing: an ask answers the same seat again, a report carries its own id. Each host has a
+  key of its own, at least 32 characters: MATCH_SERVER_KEY_CF (a wrangler secret of wa-match; it makes the room passes
   too) and MATCH_SERVER_KEY_NODE (the Node host's environment); wa-api holds both, signs an ask with
   that host's key and checks a report with the key of the host it names, so one host's key cannot
   speak for the other. Until wa-api does so, a host without its own key uses the one key both had
