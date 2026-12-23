@@ -240,7 +240,8 @@ namespace WolfArena.Game.Tests.World
             {
                 t = new FrameTiming
                 {
-                    frameStartTimestamp = ++frames, cpuMainThreadFrameTime = cpuMs + 5.0, cpuMainThreadPresentWaitTime = 5.0, gpuFrameTime = gpuMs,
+                    frameStartTimestamp = ++frames, cpuFrameTime = 50.0, cpuMainThreadFrameTime = cpuMs, cpuMainThreadPresentWaitTime = 50.0 - cpuMs,
+                    gpuFrameTime = gpuMs,
                 };
                 return true;
             };
