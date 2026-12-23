@@ -68,7 +68,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         // what the phone asked for
         public string Url;
-        public string[] Protocols;
+        public string[] Protocols, Headers;
         public double Heartbeat;
         public int Inbound, Outbound, MaxQueued;
 
@@ -203,6 +203,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             {
                 Url = url,
                 Protocols = (string[])(SupportedProtocols ?? new string[0]).Clone(),
+                Headers = (string[])(HandshakeHeaders ?? new string[0]).Clone(),
                 Heartbeat = HeartbeatInterval,
                 Inbound = InboundBufferSize,
                 Outbound = OutboundBufferSize,

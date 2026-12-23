@@ -158,6 +158,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Connecting(out _, out LoopbackLink link);
             Assert.That(link.Url, Is.EqualTo(Url));
             Assert.That(link.Protocols, Is.Empty, "the hosts answer no subprotocol (src/node/ws.js)");
+            Assert.That(link.Headers, Is.Empty, "its HELLO brings the ticket; the account's sign-in goes to the relay alone (gap_relay_door.txt)");
             Assert.That(link.Heartbeat, Is.EqualTo(0), "the protocol's own PING both ways; every frame counts in the room's bucket");
             Assert.That(link.Inbound, Is.EqualTo(1 << 20), "unread messages up to 1 MiB");
             Assert.That(link.Outbound, Is.EqualTo(65535), "Godot's default");

@@ -61,6 +61,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             ["keySaveT"] = "a first run's key that could not be put on the disk is tried again when it runs out (Cloud.Identity.cs; gap_keep.txt)",
             ["randf"] = "Godot's global randf() (the connection's jitter): the system's random numbers until the foundation's Pcg32.Global is on this branch; tests set their own",
             ["linkPass"] = "the sign-in of the link being opened, made once a try (_connect): its request's headers and its CONNECT (gap_relay_door.txt)",
+            ["NextSignIn"] = "the next try's sign-in, made by a worker in the wait before it: a relay that cannot be reached costs a match no stutter (SignInAhead; gap_relay_door.txt)",
             ["publishTap"] = "what _on_publish is handed, for the tests (Godot's tests replace the section's function; a C# class is sealed); null in the game",
             ["RoomTransport"] = "the match room's transport (the lan lane's Cloud.MatchRoom): lan.gd overrides _room_send and _leave_room, and a C# class is sealed; null for the online Cloud",
             ["AppsHeard"] = "MIXED APPS IN ONE GROUP (Cloud.Apps.cs, Unity only): what each sender said it is, the group, the leader's notice, the marker switch",

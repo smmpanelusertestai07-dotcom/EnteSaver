@@ -37,7 +37,10 @@
 //     (Cloud.Mqtt.cs SignInHeaders), made in _connect for each try and kept for the CONNECT (linkPass), so that the
 //     relay knows who asks before there is a link. A request refused with 401 or 403 is waited out as a CONNACK 5
 //     (RequestRefused, _on_refused); any other answer, a 503 too, is a link that failed (_link_failed). Only _connect
-//     sets those headers, for relay_url()'s relay, and only the gate's MayOpen lets them leave.
+//     sets those headers, for relay_url()'s relay, and only the gate's MayOpen lets them leave. So a try costs a
+//     signature also when it opens no link (cloud.gd signs only once a link is open): while this phone waits for a try
+//     a worker makes its sign-in (SignInAhead, at the end of this file), so that a match goes on without a stutter
+//     while the relay cannot be reached.
 //   The calls into what the OWNER CHANGE of 5 Dec 22:40 takes off the phones (online matches go to the match
 //     server: the direct paths _tick_direct / _tick_pairs, the all-human match _check_members / _mk_tick /
 //     _multi_start / _multi_abort, gseek's _tick_mm, the match resume _save_resume, the match room's own traffic
@@ -55,6 +58,7 @@
 //   publish) are made only when used.
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
 
@@ -65,6 +69,10 @@ namespace WolfArena.Net.Protocol
         /// The sign-in of the link that is open or being opened (relay_password's text; the port's own, THE SIGN-IN IN THE
         /// REQUEST): what its request brought, and its CONNECT's password.
         string linkPass = "";
+
+        /// The next try's sign-in, made while this phone waits for that try (the port's own: SignInAhead, at the end of this
+        /// file).
+        internal readonly SignInAhead NextSignIn = new SignInAhead();
 
         // ---------------------------------------------------------------- the node (cloud.gd 521-538)
 
@@ -172,7 +180,8 @@ namespace WolfArena.Net.Protocol
             Ws.InboundBufferSize = 1 << 20;      // (the relay hands over every kept card at once when the ONLINE list opens)
             Ws.OutboundBufferSize = 1 << 18;
             Ws.HeartbeatInterval = HEARTBEAT_S;
-            linkPass = RelayPassword(UnixMs() + server.ServerOffset, Key);
+            long ts = UnixMs() + server.ServerOffset;
+            linkPass = NextSignIn.Take(MyId, ts) ?? RelayPassword(ts, Key);
             Ws.HandshakeHeaders = SignInHeaders(MyId, linkPass);     // (the port's own: THE SIGN-IN IN THE REQUEST)
             Rx.Clear();
             RxSkip = 0;
@@ -564,6 +573,8 @@ namespace WolfArena.Net.Protocol
                     RetryT -= delta;
                     if (RetryT <= 0.0)
                         Connect();
+                    else if (RetryT <= SignInAhead.LEAD_S)
+                        NextSignIn.Begin(MyId, Key, UnixMs() + server.ServerOffset);     // (the port's own)
                 }
                 return;
             }
@@ -1000,6 +1011,54 @@ namespace WolfArena.Net.Protocol
             if (playerBuild)
                 return Cloud.RELAY_URL;
             return string.IsNullOrEmpty(env) ? DeadUrl : env;
+        }
+    }
+
+    /// THE SIGN-IN MADE AHEAD (the port's own: Tools/ported_from/gap_relay_door.txt). Every try to open the relay's link
+    /// brings a sign-in (relay_password's text), and a signature is the slowest thing a link asks of a phone: it takes longer
+    /// than a frame. So a worker makes it in the last LEAD_S of the wait before the try (Begin: _process), and a match goes on
+    /// without a stutter while the relay cannot be reached; the try takes it (Take: _connect). A try that had no wait, or finds
+    /// none here, signs itself in its frame, as cloud.gd's phone does once a link is open. Beside Cloud, which declares
+    /// cloud.gd's names only (CloudFieldsTests). Main thread only; the worker is handed the key and the time, and gives a text.
+    internal sealed class SignInAhead
+    {
+        /// How long before a try its sign-in is begun (s). (A shorter wait: at once.)
+        public const double LEAD_S = 1.0;
+        /// How much older than its try one may be (ms): past it (the app slept meanwhile) the try signs anew.
+        public const long FRESH_MS = 5000;
+
+        Task<string> made;              // the worker's; null: none is being made
+        string account = "";            // whose it is (my_id)
+        long at;                        // its time (ms, on the server's clock)
+
+        /// Whether the next try's is there (the tests wait for it).
+        public bool Ready => made != null && made.IsCompleted;
+
+        /// Whether the one being made is for a try of `id` at `ts`: this account's, and of the last seconds. (Both times on the
+        /// wall clock with the server's offset, as the relay reads them: the tick clock stands still while a phone sleeps.)
+        bool IsFor(string id, long ts) => made != null && account == id && ts >= at && ts - at <= FRESH_MS;
+
+        /// Every frame of a wait's last LEAD_S (nothing more to do once a worker is at it): account `id`'s sign-in for `ts` (now,
+        /// on the server's clock) is begun.
+        public void Begin(string id, CryptoKey key, long ts)
+        {
+            if (IsFor(id, ts))
+                return;
+            account = id;
+            at = ts;
+            made = OnAWorker(ts, key);
+        }
+
+        static Task<string> OnAWorker(long ts, CryptoKey key) => Task.Run(() => Cloud.RelayPassword(ts, key));
+
+        /// The sign-in for the try of `id` that begins now (ts, on the server's clock), given once. null: the try signs itself
+        /// (none was begun, the worker is still at it, it is another account's or an old one, or it came out empty: a key store
+        /// that did not sign there).
+        public string Take(string id, long ts)
+        {
+            string text = IsFor(id, ts) && made.Status == TaskStatus.RanToCompletion ? made.Result : "";
+            made = null;
+            return text != "" && !text.EndsWith(".", StringComparison.Ordinal) ? text : null;
         }
     }
 }

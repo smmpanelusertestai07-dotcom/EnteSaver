@@ -1,7 +1,7 @@
 # The relay-door lane's ported Godot file (22 Dec: the request that opens the relay's line brings the account's sign-in):
 # "<path> <pin> <the file's last commit at the pin>", then what of it is touched here and where. The pin is main when the
 # lane began. The rest of the file is its own lanes' (relay.txt and the others that name it).
-scripts/cloud.gd c324497 2e3ed58   _connect: the request brings the sign-in (Scripts/Net.Protocol/Cloud/Cloud.Connection.cs Connect, linkPass; Cloud.Mqtt.cs SignInHeaders). _send_connect: its password is that sign-in (Cloud.Mqtt.cs SendConnect). _process, _on_refused: a request the relay refuses is waited out as a CONNACK 5 (Cloud.Connection.cs RequestRefused).
+scripts/cloud.gd c324497 2e3ed58   _connect: the request brings the sign-in (Scripts/Net.Protocol/Cloud/Cloud.Connection.cs Connect, linkPass; Cloud.Mqtt.cs SignInHeaders). _send_connect: its password is that sign-in (Cloud.Mqtt.cs SendConnect). _process, _on_refused: a request the relay refuses is waited out as a CONNACK 5 (Cloud.Connection.cs RequestRefused); _process: the next try's sign-in made ahead (SignInAhead).
 
 Where this port differs, and why:
   THE SIGN-IN IN THE REQUEST   has no Godot side: there the phone signs in with its CONNECT, once the line is open. Here the
@@ -12,6 +12,11 @@ Where this port differs, and why:
     in no address and no log line. Only _connect sets them, for relay_url()'s relay, and only a socket the relay's gate and
     ServerConfig.MayOpen let through sends them: the match server's sockets and the local network's bring none, and offline
     play opens no line at all, as before.
+  WHEN IT IS MADE          Godot's phone signs only once a line is open; here a try that opens none costs a signature too, the
+    slowest thing a line asks of a phone (one takes longer than a frame). So a worker makes a try's sign-in in the last second
+    of the wait before it (Cloud.Connection.cs SignInAhead: Begin from _process, Take from _connect), and a match goes on
+    without a stutter while the relay cannot be reached. The try brings it only when it is there, this account's and at most
+    5 s old by the server's clock; else, and when a try had no wait, it signs itself, in its frame, as Godot's phone does.
   THE ANSWER TO IT         401 or 403 (this sign-in is not taken) is waited out as a CONNACK 5 is: the same words, the server's
     hello first where the phone has no account yet, else REFUSED_RETRY_S with its jitter. Every other answer, a 503 too (the
     relay can not say now), and no answer at all are a line that failed: 1 s, then twice as long each time.
@@ -21,6 +26,7 @@ Where this port differs, and why:
     by hand, the same request to the same address, and reads the answer's first line alone (StatusAsync, GetHandshakeStatus);
     only after an answer that was no line, and only for a request that brought lines. No answer to that, or a line this time,
     is "no status": a line that failed.
-  Tests: Tests/Net.Protocol/Relay/CloudConnectionTests.cs (what each try brings, each answer's wait), Tests/Net/Transport/
+  Tests: Tests/Net.Protocol/Relay/CloudConnectionTests.cs (what each try brings and who signs it, each answer's wait),
+    Tests/Net.Protocol/Match/MatchSocketTests.cs (the match server's request brings none), Tests/Net/Transport/
     UnityWebSocketPeerTests.cs (the request's own bytes, the status), Tests/Net/Transport/RelayDoorTests.cs (both together:
     Cloud and UnityWebSocketPeer against the relay itself on this machine, server/relay/test/local.mjs).
