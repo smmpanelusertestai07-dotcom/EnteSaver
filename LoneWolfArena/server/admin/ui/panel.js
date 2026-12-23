@@ -3018,8 +3018,8 @@
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
     ['THE RELAY', ['relay_exact_subs', 'relay_replay_check', 'relay_signed_door']],
-    ['INBOX', ['notes']],
     ['SUPPORT', ['support']],
+    ['INBOX', ['notes']],
     ['ONLINE MATCHES', ['net_stats', 'paid_rtt_cap_ms']],
   ];
   const SERVER_SIDE = 'Works for every game version: the server does it.';

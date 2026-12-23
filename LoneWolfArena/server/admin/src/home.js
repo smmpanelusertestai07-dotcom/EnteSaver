@@ -61,9 +61,10 @@ export async function home(cx) {
     seen5m: r.seen5m, seen24h: r.seen24h, new_today: r.new_today, deposit: r.deposit, winning: r.winning, escrow: r.escrow,
     withdrawals: { n: r.wd_n, coins: r.wd_coins }, orders_today: { n: r.paid_n, inr: rupees(r.paid_paise) },
     by_hand_today: { n: r.hand_n, inr: rupees(r.hand_paise) },
+    support,
     orphans: { n: r.orphan_n, inr: rupees(r.orphan_paise) },
     rooms: { open: r.rooms_open, running: r.rooms_running },
-    maintenance: cfg.maintenance, notice: cfg.notice, features: cfg.features, downloads, backup, crashes, support,
+    maintenance: cfg.maintenance, notice: cfg.notice, features: cfg.features, downloads, backup, crashes,
   });
 }
 
