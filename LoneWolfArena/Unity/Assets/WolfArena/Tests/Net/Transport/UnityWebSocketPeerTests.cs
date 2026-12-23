@@ -534,7 +534,8 @@ namespace WolfArena.Net.Tests
 
         const string Usual = "HTTP/1.1 101 Switching Protocols|Connection: Upgrade|Upgrade: websocket|Sec-WebSocket-Accept: {0}";
 
-        /// <summary>Opens a link that is answered with `answer` ("|": a line's end; "{0}": the key's answer): the peer's last state.</summary>
+        /// <summary>Opens a link that is answered with `answer` ("|": a line's end; "{0}": the key's answer): the peer's last state. (The
+        /// answer is read byte by byte: thousands of them take some seconds on a busy machine.)</summary>
         WsState AnsweredWith(UnityWebSocketPeer ws, string answer)
         {
             server ??= new LocalWsServer();
@@ -542,7 +543,7 @@ namespace WolfArena.Net.Tests
             ws.SupportedProtocols = new[] { "mqtt", "two" };
             ws.HandshakeHeaders = Lines;
             Assert.That(ws.ConnectToUrl(server.Url()), Is.EqualTo(0));
-            PollUntil(ws, () => ws.GetReadyState() == WsState.Closed || ws.GetReadyState() == WsState.Open);
+            PollUntil(ws, () => ws.GetReadyState() == WsState.Closed || ws.GetReadyState() == WsState.Open, 30000);
             return ws.GetReadyState();
         }
 
