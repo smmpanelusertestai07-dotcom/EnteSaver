@@ -177,9 +177,6 @@ namespace WolfArena.Tour.Tests
         public const string FORMAT_HARD = "Cargo Cage  ·  Bot: Hard";
         public const string FORMAT_ARENA = "Cargo Cage";
 
-        /// <summary>The bot match's card status (Loading.MatchStatus of TRAINING GROUND).</summary>
-        public const string LOADING_TRAINING = "LOADING TRAINING GROUND (CARGO CAGE)...";
-
         public const string QUIT_MATCH = "QUIT MATCH";
 
         /// <summary>The 14-character name the pencil's editor gets (GameState.NAME_MAX).</summary>

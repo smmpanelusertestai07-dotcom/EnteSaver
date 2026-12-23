@@ -94,3 +94,16 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOBBY'S FOOT AND THE MO
   or a missing connection allows is as it was, and the page says why PLAY cannot be pressed.
   Tests: Tests/UI/LobbyTests.cs (TheLobbyEndsInOneJoinedBarTheModeAtItsLeftAndPlayAtItsRight and the seven of the mode
   page), Tests/UI/LobbyRulesTests.cs, Tests/UI/LobbyGoldenTests.cs, Tests/Tour/Shots/MenusTour.Modes.cs.
+NEW IN UNITY, no Godot source (the game's own look): THE LOADING PAGE
+  The progress is water that rises at the picture's foot (Loading.cs DrawWater): its place is the lowest 12 % of the
+  page over its whole width, it stands at 18 % of that at the start and fills it at the end, in the two teals of the
+  kit with a thin light edge; the waves run on only as it rises, so nothing is drawn while nothing changes. No track,
+  no hatching, no spark. The words stand at the lower left over it, 48 px from the side: at boot one line of 30 px (it
+  was 16 px in the middle); before a match the arena's name (46 px), the match's own card with the mode under it (it
+  was at the upper left) and the percent (38 px) with LOADING beside it, in place of "LOADING <mode> (<arena>)...".
+  One tip at the right of the percent, on two lines where it needs them. The topic's drawing stands more to the right
+  (from 42 to 79 % of the width), on a plate with the house cut in place of a white frame; the one about the rounds
+  shows the match's own score strip with its drops. The picture grows dark from 60 % of its height down (it was 86 %),
+  for the words.
+  Tests: Tests/UI/LoadingTests.cs (WhereWhatAndHowFarStandAtTheLowerLeft, TheProgressIsWaterThatRises,
+  TheRisingWaterAllocatesNothing, OurBoot), Tests/UI/MatchCardTests.cs.

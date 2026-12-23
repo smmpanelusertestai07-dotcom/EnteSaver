@@ -404,6 +404,29 @@ namespace WolfArena.UI
             ci.DrawPolyline(DropPoints, line, (float)width, true);
         }
 
+        /// A picture of a match's score strip in `r`, for the pages that explain it: the dark house plate, `clock` in its middle, on
+        /// each side a drop for every round that wins (`rounds`), `ours` and `theirs` of them full from the clock outwards.
+        public static void StripPicture(ICanvas2D ci, Rect r, string clock, int ours, int theirs, int rounds)
+        {
+            double cut = r.height * 0.16, h = StripDropHeight(r, rounds), wide = Maxf(1.2, h * 0.045);
+            CutPlate(ci, r, cut, UiKit.INK);
+            CutEdge(ci, r, cut, Alpha(UiKit.TEXT, 0.25), 1.5);
+            Text(ci, clock, r.center, (int)(r.height * 0.42), UiKit.TEXT, 1, 0, "light");
+            for (int i = 0; i < rounds; i++)
+            {
+                Drop(ci, StripDrop(r, -1, i, rounds), h, i < ours ? 1.0 : 0.0, BLUE, Alpha(UiKit.TEXT, 0.7), wide);
+                Drop(ci, StripDrop(r, 1, i, rounds), h, i < theirs ? 1.0 : 0.0, ORANGE, Alpha(UiKit.TEXT, 0.7), wide);
+            }
+        }
+
+        /// The middle of drop `i` (0: beside the clock) of such a picture, on our side (`side` -1) or on theirs (1), and its height.
+        public static Vector2 StripDrop(Rect r, int side, int i, int rounds)
+            => r.center + new Vector2((float)(side * (r.height * 0.6 + StripPitch(r, rounds) * (i + 0.5))), 0f);
+
+        public static double StripDropHeight(Rect r, int rounds) => Minf(r.height * 0.52, StripPitch(r, rounds) * 1.15);
+
+        static double StripPitch(Rect r, int rounds) => Minf(r.height * 0.45, (r.width * 0.5 - r.height * 0.8) / rounds);
+
         // ------------------------------------------------------------------------------- plates and bands
 
         /// The house plate: a straight plate with its upper left corner cut off.
