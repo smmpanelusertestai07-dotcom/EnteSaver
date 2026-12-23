@@ -1,0 +1,67 @@
+// ONE RUN of the watch, every five minutes: which checks are due, their looks all at once, and what they said kept.
+import { CHECKS } from './checks/all.js';
+import { lookAt, lookout } from './look.js';
+import { keepMark, keepRows, keepSpeeds, next } from './state.js';
+import { MINUTE } from '../../src/config.js';
+import { istDay } from '../../src/util.js';
+
+const OFTEN = 5;                                  // minutes: the checks of every run
+// Of the ones that look more rarely, so many in one run at most: the free plan gives a run 10 ms of its processor, so
+// their work is spread over the runs of an hour.
+const RARE_AT_ONCE = 3;
+const BLIND = 60;                                 // minutes: one that could not tell looks again after so long at most,
+const BLIND_MUST = 15;                            // ... and one of the most important sooner
+
+/** The checks this run looks at, of before (Map id -> the row of the last look). */
+export function due(checks, before, now) {
+  // how late a check is, in its own turns (1: it is its turn now)
+  const late = (c) => {
+    const was = before.get(c.id);
+    if (!was) return Infinity;
+    const min = (now - was.at) / MINUTE;
+    if (min < OFTEN - 1) return 0;                                      // (this very run began twice)
+    if (c.every <= OFTEN) return 1;
+    // the first bad look, and the first good one after a trouble, are not sure yet: once more in the next run
+    if (was.bad_n === 1 || (was.ok_n === 1 && was.state !== 'unknown')) return Infinity;
+    return min / (was.state === 'unknown' ? Math.min(c.every, c.must ? BLIND_MUST : BLIND) : c.every);
+  };
+  const turn = checks.filter((c) => !c.last).map((c) => [c, late(c)]).filter(([, w]) => w >= 1);
+  const rare = turn.filter(([c]) => c.every > OFTEN).sort((a, b) => (a[1] === b[1] ? 0 : b[1] - a[1])).slice(0, RARE_AT_ONCE);
+  return [...turn.filter(([c]) => c.every <= OFTEN), ...rare].map(([c]) => c);
+}
+
+/**
+ * The run of the moment now. Returns what it saw: { rows: Map id -> row, looked: the ids of this run }.
+ * o: what the tests set (look.js lookout; checks: other checks than all).
+ */
+export async function run(env, now, o = {}) {
+  const { checks = CHECKS, clock = Date.now } = o;
+  const from = clock();
+  const own = env.WATCH;
+  const before = new Map((await own.prepare('SELECT * FROM checks').all()).results.map((r) => [r.id, r]));
+  const cx = lookout(env, now, before, o);
+  const rows = new Map(before);
+  for (const id of rows.keys()) if (!checks.some((c) => c.id === id)) rows.delete(id);     // (a check there is no more)
+  const look = async (c) => {
+    const r = await lookAt(c, cx);
+    rows.set(c.id, next(c.id, before.get(c.id), r, now));
+    return c.id;
+  };
+  const looked = await Promise.all(due(checks, before, now).map(look));
+  Object.assign(cx, { rows, must: new Set(checks.filter((c) => c.must).map((c) => c.id)) });
+  for (const c of checks) if (c.last) looked.push(await look(c));
+
+  const seen = looked.map((id) => rows.get(id));
+  const asks = new Set(checks.filter((c) => c.asks).map((c) => c.id));
+  const readers = [cx.money, cx.crashes, cx.copies, cx.own];
+  await own.batch([
+    keepRows(own, seen),
+    keepSpeeds(own, seen.filter((r) => asks.has(r.id) && (r.ms !== null || r.state === 'bad')), now),
+    keepMark(own, 'run', {
+      at: now, took: clock() - from, looks: looked.length, asked: cx.calls,
+      calls: readers.reduce((n, r) => n + r.calls, 0) + 2, rows: readers.reduce((n, r) => n + r.rows, 0),
+    }, now),
+    own.prepare('INSERT INTO marks (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT (k) DO NOTHING').bind('first', String(istDay(now)), now),
+  ]);
+  return { rows, looked };
+}

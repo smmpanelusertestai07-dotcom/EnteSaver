@@ -1,0 +1,72 @@
+# The watch ("wa-watch"; README.txt): one Worker that looks at all the others every five minutes, day and night, and
+# remembers what it saw in a small database of its own. It only reads the databases of the others and asks their
+# addresses; it writes to none of them and switches nothing (src/only_read.js; test/never_writes.test.mjs).
+#
+# Every secret and every setting of its own is optional and set with  npx wrangler secret put <NAME>  (README.txt,
+# SETTINGS): a plain variable set in the dashboard would be lost with the next deploy.
+name = "wa-watch"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+# (the website is asked at its public address, by the way every visitor comes, also when it is a Worker of this account)
+compatibility_flags = ["global_fetch_strictly_public"]
+workers_dev = true
+preview_urls = false
+
+# Every five minutes, and one trigger only: the free plan has five for the whole account. The night count is the run at
+# 18:30 UTC, midnight in India (cron times are UTC).
+[triggers]
+crons = ["*/5 * * * *"]
+
+# (invocation logs keep a request's address and headers, and both can hold a secret of this Worker: off)
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false
+
+# The game's database, the same database_id as ../wrangler.toml. Its migrations_dir is a folder that does not exist, on
+# purpose: a "d1 migrations apply" run here by mistake stops at once, instead of putting this Worker's tables into it.
+[[d1_databases]]
+binding = "DB"
+database_name = "wolf-arena"
+database_id = "0773e314-8ad7-48bb-aac5-e0d9fd98f7c7"
+migrations_dir = "no-migrations-here-the-money-db-is-migrated-from-server"
+
+# The crash reports (../diag/wrangler.toml) and the weekly copies (../backup/wrangler.toml), both only read.
+[[d1_databases]]
+binding = "DIAG"
+database_name = "wa-diag"
+database_id = "5aaeb518-dd41-4adc-a99a-89f1f7a036ef"
+migrations_dir = "no-migrations-here-wa-diag-is-migrated-from-server-diag"
+
+[[d1_databases]]
+binding = "BACKUP"
+database_name = "wolf-arena-backup"
+database_id = "c7b5c999-1047-432e-943e-d909892d90dc"
+migrations_dir = "no-migrations-here-the-copies-are-migrated-from-server-backup"
+
+# This Worker's own memory: made with  npx wrangler d1 create wa-watch , which prints the database_id to put here.
+[[d1_databases]]
+binding = "WATCH"
+database_name = "wa-watch"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# The other Workers, asked from inside (one Worker cannot fetch another one's workers.dev address).
+[[services]]
+binding = "API"
+service = "wa-api"
+
+[[services]]
+binding = "RELAY"
+service = "wa-relay"
+
+[[services]]
+binding = "PAY"
+service = "wa-pay"
+
+# The match server at Cloudflare. A binding to a Worker that does not exist stops the deploy: take the # away once
+# wa-match is there (../DEPLOY_MATCH_CF.txt), then deploy this Worker again.
+#[[services]]
+#binding = "MATCH"
+#service = "wa-match"
