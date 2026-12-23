@@ -920,12 +920,12 @@ the admin panel's REPORTS page, admin/src/reports.js)
 SUPPORT (wa-api src/support.js, migration 0022_support.sql; the admin panel's pages SUPPORT and
 TICKET, admin/src/support.js; the runtime setting support, OFF by default; deployed only on the
 owner's go)
-  There is no support e-mail and no phone number: a player writes to the team in the game, and the
-  team answers in the admin panel. He picks what it is about (payment, withdraw, room, account, bug,
-  privacy, idea, other), may name an order, a withdrawal or a room of his own, and writes 10 to 500
-  characters in any script; the game adds its version code and the phone's model. No file, no
-  address and no number is asked for. Only the player and the team ever see a ticket, and he reads
-  THE TEAM, never who of it answered.
+  A player writes to the team in the game, and the team answers in the admin panel. (Who has no game
+  writes to the website's one mail address: site/pages/help.mjs.) He picks what it is about (payment,
+  withdraw, room, account, bug, privacy, idea, other), may name an order, a withdrawal or a room of his
+  own, and writes 10 to 500 characters in any script; the game adds its version code and the phone's
+  model. No file, no address and no number is asked for. Only the player and the team ever see a
+  ticket, and he reads THE TEAM, never who of it answered.
   A TICKET IS
     open      he wrote last and waits for the team
     answered  the team wrote last; a word from him opens it again
