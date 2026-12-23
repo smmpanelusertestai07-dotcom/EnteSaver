@@ -155,6 +155,23 @@ namespace WolfArena.Server.Tests
         }
 
         [Test]
+        public void AQuickDuelsSeatNamesTheOtherPlayer()
+        {
+            foreach ((object vs, string want) in new (object, string)[] { ("WOLF7", "WOLF7"), (null, ""), (7.0, ""), ("", "") })
+            {
+                MatchSearch s = NewSearch();
+                s.Quick(1, 1, 2);
+                GDict answer = SeatAnswer(mode: 1);
+                if (vs != null)
+                    answer["vs"] = vs;
+                Give(Ok(answer));
+                Assert.That(s.State, Is.EqualTo(MatchSearchState.Seated));
+                Assert.That(s.Seat.Vs, Is.EqualTo(want));
+                Assert.That(s.Seat.ToString(), Does.Not.Contain("WOLF7"), "no name in the log");
+            }
+        }
+
+        [Test]
         public void ASeatNotOfASeatsFormEndsTheSearch()
         {
             GDict[] broken =

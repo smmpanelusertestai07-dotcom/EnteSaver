@@ -653,7 +653,7 @@ namespace WolfArena.UI
             var game = Game;
             if (game != null)
             {
-                game.TeamMatch = Searches.SeatMatch(s.Seat);
+                game.TeamMatch = Searches.SeatMatch(s.Seat, game.CleanName(s.Seat.Vs));     // (the card's VS <NAME>)
                 game.RoomRules = new GDict();           // (Game.room_rules: a quick match's are none)
             }
             GroupSeat = groups ? s : null;

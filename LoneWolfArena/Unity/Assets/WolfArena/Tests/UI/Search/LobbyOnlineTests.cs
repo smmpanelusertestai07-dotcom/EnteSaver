@@ -238,6 +238,27 @@ namespace WolfArena.UI.Tests
             Assert.That(desk.Last.Get("q"), Is.EqualTo("q2"));
         }
 
+        /// net_match.gd's OPPONENT FOUND: <NAME>, then the match card's VS <NAME>: here the seat loads the match at once, so the
+        /// card says it; a server that names nobody leaves the card's VS PLAYER.
+        [TestCase("PLAYER B", "PLAYER B")]
+        [TestCase("josé <b>x</b>", "JOSE BXB")]
+        [TestCase("", null)]
+        public void AQuickMatchsCardNamesTheOpponent(string said, string shown)
+        {
+            online.Start(lobby, "quick", 1);
+            desk.Answer(new ServerReply
+            {
+                Ok = true,
+                Data = new GDict
+                {
+                    ["room"] = "room_1", ["slot"] = 0L, ["team"] = 0L, ["mode"] = (long)MatchMode.Solo, ["url"] = TicketDesk.SEAT_URL,
+                    ["ticket"] = "payload.mac", ["vs"] = said,
+                },
+            });
+            Assert.That(lobby.Loads, Is.EqualTo(new[] { true }));
+            Assert.That(game.TeamMatch.Get("vs"), Is.EqualTo(shown));
+        }
+
         [Test]
         public void ADuoSeatLoadsTheDuoMatch()
         {

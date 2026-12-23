@@ -1085,7 +1085,7 @@ scripts/net_match.gd	_on_seeker	PORTED	UI/Screens/Search/LobbyOnline.cs:543; Ser
 scripts/net_match.gd	_saw	SKIP	Server/MatchSearch.cs:1
 scripts/net_match.gd	open	PORTED	UI/Screens/Search/LobbyOnline.cs:173
 scripts/net_match.gd	skip_ms	SKIP	Server/MatchSearch.cs:1
-scripts/net_match.gd	status_line	PART	Game/Online/Searches.cs:269
+scripts/net_match.gd	status_line	PORTED	Game/Online/Searches.cs:270; UI/Screens/Search/LobbyOnline.cs:656
 scripts/net_ping.gd	lobby_chip	PORTED	UI/Screens/Lobby/PingChip.cs:59
 scripts/net_ping.gd	show_number	PORTED	UI/Screens/Lobby/PingChip.cs:127
 scripts/net_ping.gd	wifi	PORTED	UI/Screens/Lobby/PingChip.cs:34
