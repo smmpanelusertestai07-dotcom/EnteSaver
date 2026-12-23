@@ -889,7 +889,7 @@ def downpour(b):
 
 def night_shift(b):
     """The man of the outfit in black and neon blue: a plain dark scarf over nose and mouth, a warm lamp behind him."""
-    lamp = (203, 50)
+    lamp = (221, 66)                                                                            # clear of his hair
     near = b.far(*lamp)
     warm_c, blue = lin("FFB24A"), lin("2E8CFF")
     b.col[:] = ramp([(0.0, lin("8A5A24")), (0.18, lin("4C3A28")), (0.45, lin("1C2A33")), (1.0, lin("0A141B"))], near / 230)
@@ -906,13 +906,13 @@ def night_shift(b):
     way = np.arctan2(b.x - lamp[0], b.y - lamp[1])
     b.glow(np.exp(-(way / 0.62) ** 4) * np.exp(-near / 170) * (b.y > lamp[1]) * mist, lin("F0B95C"), 0.42)
     # the lamp: an enamel shade on its arm
-    arm = b.line(curve([(262, 14), (228, 12), (207, 18), (203, 34)], 10), 3.4)
+    arm = b.line(curve([(272, 30), (246, 28), (225, 34), (221, 50)], 10), 3.4)
     b.put(b.soft(arm), lin("0B1013"))
-    shade_ = b.shape(curve([(197, 32, 1), (209, 32, 1), (214, 40), (228, 50), (230, 54, 1), (176, 54, 1), (178, 50), (192, 40)], 6, True))
+    shade_ = b.shape(curve([(215, 48, 1), (227, 48, 1), (232, 56), (246, 66), (248, 70, 1), (194, 70, 1), (196, 66), (210, 56)], 6, True))
     outline(b, shade_, 1.6)
-    b.put(b.soft(shade_), ramp([(0.0, lin("2F4A49")), (1.0, lin("0F1B1E"))], np.clip((b.x - 178) / 50, 0, 1)))
+    b.put(b.soft(shade_), ramp([(0.0, lin("2F4A49")), (1.0, lin("0F1B1E"))], np.clip((b.x - 196) / 50, 0, 1)))
     b.glow(b.edge(shade_, -0.9, -1.1), lin("BFD6D0"), 0.35)
-    bulb = b.disc(203, 56, 9, 7.5) * (b.y > 54)
+    bulb = b.disc(221, 72, 9, 7.5) * (b.y > 70)
     b.put(b.soft(bulb), lin("FFF3D2") * 2.2)
     b.glow(b.blur(bulb, 4), lin("FFC25A"), 1.7)
     b.glow(b.blur(bulb, 14), lin("FFA63A"), 1.6)
@@ -1143,7 +1143,7 @@ def lit_smoke(b, thick, dark, colour, light):
 
 def toxic(b):
     """A black hood, a gas mask with two green eyes, green smoke behind him before a tiled wall."""
-    green, pale = lin("4FD12F"), lin("C8F6A0")
+    green = lin("4FD12F")
     # the wall: glazed tiles, dirty joints, a few broken ones
     w, hgt = 32.0, 32.0
     u, v = (b.x + 9) / w, (b.y + 5) / hgt
@@ -1357,7 +1357,6 @@ def visor(b):
     b.glow(b.blur(glass, 4) * (1 - glass), lin("FF8A24"), 0.22)
     b.glow(b.blur(glass, 16) * (1 - 0.7 * glass), lin("F0701E"), 0.34)
     # the microphone
-    arm = b.line(curve([(52, 150), (58, 172), (80, 188), (104, 190)], 8), 2.0)
     for w, c in ((4.0, "070A08"), (2.0, "4A5042")):
         b.put(b.soft(b.line(curve([(52, 152), (58, 173), (80, 189), (106, 190)], 8), w)), lin(c))
     k = b.shape(curve([(103, 185), (112, 184), (119, 188), (119, 193), (112, 197), (103, 195)], 6, True))
@@ -1386,7 +1385,7 @@ def gravel(b, seed, top, foot, eye, near, count):
 def night_train(b):
     """A night train comes out of blue mist; its lamp throws a cone of light to the left."""
     vx, vy = 724.0, 103.0                                                                       # where its lines run together
-    mist_c, deep = lin("4F7787"), lin("0A171E")
+    mist_c = lin("4F7787")
     b.col[:] = ramp([(0.0, lin("081218")), (0.42, lin("10242D")), (0.72, lin("2B4C59")), (1.0, lin("4A6F7D"))], np.clip(b.x / 600 + 0.10 * (b.y - 100) / 100, 0, 1))
     b.col *= (1.05 - 0.55 * smooth(96, 0, b.y))[..., None]
     haze = b.noise(3, 170, 0.6, 5, (2.4, 0.7))
