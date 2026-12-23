@@ -449,11 +449,17 @@ CODE AND TESTS
   - Port the Godot game's behaviour exactly: the same values, timings, texts and colours; name the .gd
     file it comes from in a comment where that helps the next reader.
   - Every ported rule gets a test; an engine-free one runs under dotnet too.
-  - GOLDEN SUITES (PLAN 3.6): a test class of an engine-free test assembly that checks our code against values
-    made outside it (Goldens/<Area> from the Godot game at the pin, or another tool's numbers) is marked
-    [Category("Golden")] (on the class; or on single tests). It reads those values from the files the game
-    or the tool wrote: a test with values typed by hand, even ones a tool computed, is a unit test, not a
-    golden suite (Wa1Tests, and beside it Wa1GoldenTests). The goldens APK runs exactly those, on a phone,
+  - GOLDEN SUITES (PLAN 3.6): the mark [Category("Golden")] on a test class of an engine-free test assembly (or
+    on single tests) says WHERE it runs: on a phone too, in the goldens APK, the only check of our code as a
+    phone's own compiler makes it. Every such class that needs nothing of the machine but Goldens/ and a
+    temporary folder has it: those that check our code against values made outside it (Goldens/<Area> from
+    the Godot game at the pin, or another tool's numbers, read from the files the game or the tool wrote:
+    values typed by hand are a unit test, as Wa1Tests beside Wa1GoldenTests) and plain unit tests alike. A
+    single test that can not run there (it counts allocations, reads sources, needs a switch no phone's
+    build has), or that is long and runs no method of the game the others do not run, is marked
+    [Category("NotOnThePhone")] and stays out; the Editor and dotnet run it as before. GoldenWholeAppTests,
+    asked for by name, runs every suite of the app in the Editor and tells its time (180 s of the processor
+    at most). The goldens APK runs exactly those, on a phone,
     under IL2CPP, with the app's culture de-DE (the phone's settings are never changed), so such a suite
     needs nothing but plain .NET and its files under Goldens/: no network, no Godot game sources, no
     UnityEngine, nothing written outside a temporary folder (Path.GetTempPath(): on the phone a folder of
