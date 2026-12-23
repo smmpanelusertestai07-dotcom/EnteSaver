@@ -506,6 +506,7 @@ namespace WolfArena.Game.Tests.World
             gameGpuSamples = GraphicsLevels.GpuSamples;
             Assert.That(MapLook.IsOn || LobbyLook.IsOn, Is.False, "no look is on before a test");
             mapLevelWas = MapLook.Level;
+            MapLook.SetLevel(2);                            // (HIGH, as the app starts: a map built by a test before leaves its own)
             camera = new GameObject("GraphicsLevelsTests camera").AddComponent<Camera>();
             GraphicsLevels.Begin();                         // (nothing is known of the screen)
         }
