@@ -8,7 +8,7 @@
 // disabled: no reflections). sunLit 0 is a wall: map_builder.gd's sun and fill light leave LAYER_WALLS out of their cull
 // masks. The fog and the tone are WorldLook.hlsl's (WorldOutputLit, at the end of each fragment), which needs the sun's
 // light apart from the rest: Godot draws the sun in a pass of its own when it casts shadows. How much of its highlight a
-// light gives is WORLD_SUN_SPECULAR's and WorldLightSpecular's (the shield wall's ice takes them too: ShieldIce.shader).
+// light gives is WORLD_SUN_SPECULAR's and WorldLightSpecular's.
 // The lobby's stage has its own sums (WorldStage.hlsl), in the variants with _WORLD_STAGE.
 // Ported from the Godot Engine (the dielectric reflectance F0 and the diffuse of light_compute:
 // drivers/gles3/shaders/scene.glsl), MIT: Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md);

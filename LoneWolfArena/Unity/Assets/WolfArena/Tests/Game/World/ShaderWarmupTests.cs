@@ -564,6 +564,7 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void Finish_KeepsWhatGodotKeeps()
         {
+            using IDisposable row = GodotRow.Use();
             Dictionary<string, object> kg = Obj(Golden["kept"]);
             var meshes = new List<Mesh>();
             var materials = new List<Material>();
@@ -619,6 +620,7 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void Finish_AtOnce()
         {
+            using IDisposable row = GodotRow.Use();
             warm = ShaderWarmup.Create();
             warm.Ready();
             ShaderWarmup w = warm;

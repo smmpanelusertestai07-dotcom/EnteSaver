@@ -1,5 +1,6 @@
 // shield_wall.gd ghost_material() (unity/arena STEP 2a): the see-through preview of where a wall would stand (the
-// player's wall in hand: player.gd's item preview, STEP 2c), a pulsing cyan glow brightest at grazing angles. Godot's
+// player's wall in hand: player.gd's item preview, STEP 2c), a pulsing glow in the colour of one's own side (flood teal; cyan
+// in the Godot game: Tools/ported_from/own_look.txt), brightest at grazing angles. Godot's
 // render mode (unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled) and its fragment code; as on Godot's
 // Compatibility renderer (the game's) the tint goes in as written and the ALBEDO is sRGB, made linear with Godot's
 // srgb_to_linear (an unshaded surface shows its albedo; while the camera's target is Godot's 3D buffer, the glow on:
@@ -11,7 +12,7 @@ Shader "WolfArena/Shield Ghost"
 {
     Properties
     {
-        _Tint ("Tint (as Godot's shader writes it)", Vector) = (0.45, 0.85, 1.0, 0)
+        _Tint ("Tint (as Godot's shader writes it)", Vector) = (0.09, 0.82, 0.76, 0)
     }
 
     SubShader

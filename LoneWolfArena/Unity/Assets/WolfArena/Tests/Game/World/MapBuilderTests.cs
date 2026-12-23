@@ -34,6 +34,7 @@ namespace WolfArena.Game.Tests.World
         static Dictionary<string, object> dump;
         GameObject parent;
         MapBuilder map;
+        IDisposable row;
 
         static Dictionary<string, object> Dump => dump ?? (dump = LoadObject("World", "map_dump.json"));
 
@@ -42,6 +43,7 @@ namespace WolfArena.Game.Tests.World
         [SetUp]
         public void SetUp()
         {
+            row = GodotRow.Use();           // the golden's own paints (what the game paints with: MapStyleTests)
             parent = new GameObject("MapBuilderTests");
             map = new MapBuilder();
             map.Build(parent.transform);
@@ -51,6 +53,7 @@ namespace WolfArena.Game.Tests.World
         public void TearDown()
         {
             map?.Dispose();
+            row?.Dispose();
             if (parent != null)
                 UnityEngine.Object.DestroyImmediate(parent);
         }
@@ -142,7 +145,9 @@ namespace WolfArena.Game.Tests.World
             Assert.AreEqual((int)Num(Counts["colliders_navigation"]), nav.childCount, "bodies under the navigation region");
             foreach (Transform body in nav)
             {
-                Assert.AreEqual(1, body.GetComponents<Component>().Length - 1, body.name + ": one collider, nothing else");
+                // (a collider, and where it is of steel or of wood the word for it, in place of Godot's group)
+                int more = body.GetComponent<ImpactGroup>() == null ? 0 : 1;
+                Assert.AreEqual(1 + more, body.GetComponents<Component>().Length - 1, body.name + ": one collider, nothing else");
                 Assert.IsNotNull(body.GetComponent<BoxCollider>(), body.name);
                 Assert.AreEqual(0, body.childCount, body.name);
             }
@@ -825,6 +830,45 @@ namespace WolfArena.Game.Tests.World
             for (int at = text.IndexOf("LOMS", StringComparison.Ordinal); at >= 0; at = text.IndexOf("LOMS", at + 4, StringComparison.Ordinal))
                 modules++;
             return modules == 2;
+        }
+
+        /// A bullet hears what it hits (Effects.ImpactKind: the sound, and what flies off): steel on a container, a barrel, a
+        /// column, a ramp, wood on a crate and a pallet, concrete on the floor and the walls.
+        [Test]
+        public void Colliders_SayWhatTheyAre()
+        {
+            Physics.SyncTransforms();
+            var problems = new List<string>();
+            var found = new Collider[16];
+            var steel = new[] { "c40", "c20", "barrel", "forklift", "tank", "column" };
+            foreach (string set in steel.Concat(new[] { "crate", "pallet" }))
+            {
+                MapKit.PropSet s = map.Kit.FindSet(set);
+                Assert.Greater(s.Xforms.Count, 0, set);
+                string want = Array.IndexOf(steel, set) >= 0 ? "metal" : "wood";
+                foreach (GodotXform placed in s.Xforms)
+                {
+                    // (just over the prop's own floor, in its middle)
+                    Vector3 at = GodotVec.ToUnity(placed * new Vector3(0f, set == "pallet" ? 0.07f : 0.4f, 0f));
+                    int n = Physics.OverlapSphereNonAlloc(at, 0.02f, found, 1 << Layers.World, QueryTriggerInteraction.Ignore);
+                    if (n == 0)
+                        problems.Add(set + " at " + at + ": no collider");
+                    for (int i = 0; i < n; i++)
+                        if (Effects.ImpactKind(found[i]) != want)
+                            problems.Add(set + " at " + at + ": " + Effects.ImpactKind(found[i]) + ", not " + want);
+                }
+            }
+            string Hit(Vector3 godotFrom, Vector3 godotWay) => Physics.Raycast(GodotVec.ToUnity(godotFrom), GodotVec.ToUnity(godotWay),
+                out RaycastHit hit, 40f, 1 << Layers.World, QueryTriggerInteraction.Ignore) ? Effects.ImpactKind(hit.collider) : "nothing";
+            if (Hit(new Vector3(0f, 6.5f, 0f), new Vector3(0f, 0f, 1f)) != "concrete")
+                problems.Add("the long wall: " + Hit(new Vector3(0f, 6.5f, 0f), new Vector3(0f, 0f, 1f)));
+            if (Hit(new Vector3(-23f, 1f, 0f), Vector3.down) != "concrete")
+                problems.Add("the floor: " + Hit(new Vector3(-23f, 1f, 0f), Vector3.down));
+            None(problems);
+            int metal = map.Colliders.Count(c => Effects.ImpactKind(c) == "metal"), wood = map.Colliders.Count(c => Effects.ImpactKind(c) == "wood");
+            Assert.Greater(metal, 40, "colliders of steel");
+            Assert.Greater(wood, 15, "colliders of wood");
+            Assert.Greater(map.Colliders.Count - metal - wood, 10, "colliders of concrete");
         }
 
         // ---------------------------------------------------------------- prop sets

@@ -304,16 +304,18 @@ namespace WolfArena.Game.Tests.World
         }
 
         /// map_kit.gd _barrier_shader's two shaders (MapMaterials.BarrierColor, WorldBarrier.shader's twin), added over
-        /// black: the wall's bands, grid and base glow, the floor strip's edge and pulse.
+        /// black: the wall's bands, grid and base glow, the floor strip's edge and pulse, in Godot's colours and strengths (its
+        /// row: the game's own are MapStyle's).
         [Test]
         public void BarrierShaders_AreGodotsFrame()
         {
-            AgainstFrame(new[] { "barrier_wall", "barrier_floor" },
-                (string patch, Vector2 uv, float time, out Vector3 color, out float alpha) =>
-                {
-                    color = MapMaterials.BarrierColor(patch == "barrier_floor", uv, time);
-                    alpha = 1f;
-                });
+            using (GodotRow.Use())
+                AgainstFrame(new[] { "barrier_wall", "barrier_floor" },
+                    (string patch, Vector2 uv, float time, out Vector3 color, out float alpha) =>
+                    {
+                        color = MapMaterials.BarrierColor(patch == "barrier_floor", uv, time);
+                        alpha = 1f;
+                    });
         }
     }
 }

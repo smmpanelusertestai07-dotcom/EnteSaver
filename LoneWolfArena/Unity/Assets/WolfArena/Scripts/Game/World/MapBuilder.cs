@@ -50,12 +50,8 @@ namespace WolfArena.Game.World
         public const int LAYER_WALLS = 16;
         public static readonly double[] TRUSS_X = { -15.0, -9.0, -3.0, 3.0, 9.0, 15.0 };
 
-        public static readonly Color LIGHT_BLUE = Html("67b2e6");
-        public static readonly Color LIGHT_BLUE2 = Html("7dc3ec");
-        public static readonly Color DEEP_BLUE = Html("2c5aa6");
-        public static readonly Color RUST = Html("a63f2c");
-        public static readonly Color ORANGE = Html("e27a24");
-        public static readonly Color CREAM = Html("e4d5aa");
+        /// The row of paints this map is built with (MapStyle: one row a map; map_builder.gd kept its own here).
+        readonly MapStyle style = MapStyle.Current;
 
         /// The safe zone's radius through stage 1 and as stage 2 begins: well outside the hall (about 1.12 x its 42 m
         /// long side; the corners are 25.8 m, the spawn alcoves 27.2 m from the centre), so the evenly closing circle
@@ -184,6 +180,7 @@ namespace WolfArena.Game.World
             CollectQualityGroups();
             MakeCoverPoints();
             colliders.AddRange(nav.GetComponentsInChildren<BoxCollider>(true));
+            kit.GroupColliders(colliders);           // steel or wood, for the bullets (the rest is concrete)
             colliders.AddRange(barrierShapes);
             foreach (BoxCollider cs in barrierShapes)
                 if (!barrierBodies.Contains(cs))
@@ -243,10 +240,6 @@ namespace WolfArena.Game.World
         static Vector2 V2(double x, double y) => new Vector2((float)x, (float)y);
 
         static double Rad(double deg) => deg * (Math.PI / 180.0);
-
-        /// Color(html) as Godot parses "rrggbb".
-        static Color Html(string rrggbb) => new Color(Convert.ToInt32(rrggbb.Substring(0, 2), 16) / 255f,
-            Convert.ToInt32(rrggbb.Substring(2, 2), 16) / 255f, Convert.ToInt32(rrggbb.Substring(4, 2), 16) / 255f, 1f);
 
         // ---------------------------------------------------------------- environment / API
 
@@ -436,7 +429,7 @@ namespace WolfArena.Game.World
             kit.SetFallback("bay", B("wall_lower", 6.0, 2.6, 0.25, 0, 1.3, 0), B("wall_upper", 6.0, 6.4, 0.25, 0, 5.8, 0));
             kit.SetConfig("column", "wall_column", O("steel", "steel"), 0, LAYER_WALLS);
             kit.SetFallback("column", B("steel", 0.32, 9.0, 0.32, 0, 4.5, 0));
-            kit.SetConfig("door", "rollup_door", O("shutter", "shutter", "steel", "steel", "yellow", "yellow", "black", "black"), 1);
+            kit.SetConfig("door", "rollup_door", O("shutter", "shutter", "steel", "steel", "yellow", style.DoorBand, "black", "black"), 1);
             kit.SetFallback("door", B("shutter", 4.4, 5.0, 0.12, 0, 2.5, -0.12), B("steel", 5.0, 0.6, 0.45, 0, 5.3, -0.22));
             kit.SetConfig("truss", "roof_truss", O("truss", "truss"), 0, LAYER_ROOF);
             kit.SetFallback("truss", B("truss", 30.0, 0.17, 0.17, 0, 0.085, 0), B("truss", 30.0, 0.15, 0.15, 0, 1.2, 0),
@@ -542,7 +535,8 @@ namespace WolfArena.Game.World
             var pts = new Vector3[4];
             for (int i = 0; i < 4; i++)
                 pts[i] = P(c + b * loc[i] + V(0, 0.01, 0));
-            kit.Quad("floor", "hatch", pts, new[] { V2(0, 0), V2(1, 0), V2(1, 1), V2(0, 1) }, Vector3.up);
+            kit.Quad("floor", "hatch", pts, new[] { V2(0, 0), V2(1, 0), V2(1, 1), V2(0, 1) }, Vector3.up,
+                style.NumberPaint.HasValue ? Color.white : (Color?)null);
         }
 
         void HazardStrip(Vector3 a, Vector3 b, double width = 0.45)
@@ -686,11 +680,11 @@ namespace WolfArena.Game.World
                 Column(V(-HX + off, 0, z), -90.0);
             Column(V(-HX - AL_D + off, 0, -AL_HW + off), -90.0);
             Column(V(-HX - AL_D + off, 0, AL_HW - off), -90.0);
-            // lintel above the alcove mouth + hazard-striped header beam + alcove ceiling (layer 2)
+            // lintel above the alcove mouth + header beam with a gauge board (Godot's: hazard stripes) + alcove ceiling (layer 2)
             kit.BatchConfig("shell", LAYER_WALLS, false);
             Vector3 lintel = V(0.25, WALL_H - AL_H, AL_HW * 2.0 + 0.5);
             kit.Box("shell", "header", lintel, Xf(V(-HX - 0.08, AL_H + lintel.y * 0.5, 0)), 1.0, new[] { "-x" });
-            kit.Box("shell", "hazard", V(0.36, 0.32, AL_HW * 2.0 + 0.4), Xf(V(-HX + 0.06, AL_H - 0.12, 0)), 1.0);
+            kit.Box("shell", style.GateBeam, V(0.36, 0.32, AL_HW * 2.0 + 0.4), Xf(V(-HX + 0.06, AL_H - 0.12, 0)), 1.0);
             kit.BatchConfig("ceiling", LAYER_ROOF, false);
             kit.Box("ceiling", "roof", V(AL_D + 0.2, 0.15, AL_HW * 2.0 + 0.3), Xf(V(-HX - AL_D * 0.5, AL_H + 0.075, 0)), 0.5);
             // flush ceiling lights in the alcove
@@ -718,6 +712,28 @@ namespace WolfArena.Game.World
             Sign(6, V(-HX - 1.6, 1.45, AL_HW - 0.08), V(0, 0, -1), 0.75, true);
             Sign(side == 0 ? 2 : 3, V(-12.0, 4.1, -HZ + 0.1), V(0, 0, 1), 1.5);
             Sign(4, V(-HX + 0.1, 2.0, 9.0 - 1.0), V(1, 0, 0), 0.9);
+            // the hall's number: on the shutter, and on the wall three bays further
+            WallNumber(V(-6.0, 3.0, -HZ + 0.15), V(0, 0, 1), 2.9);
+            WallNumber(V(12.0, 4.5, -HZ + 0.1), V(0, 0, 1), 2.4);
+        }
+
+        /// The hall's number (MapStyle.NumberPaint) on a wall or a shutter: centre c, facing n, its height in metres (470 of the
+        /// picture's 512 pixels). It is part of the floor marks' picture and drawn with them, on every graphics level: no
+        /// material and no draw call more.
+        void WallNumber(Vector3 c, Vector3 n, double height)
+        {
+            if (!style.NumberPaint.HasValue)
+                return;
+            Vector3 wn = Dir(n).normalized;
+            Vector3 right = Vector3.Cross(Vector3.up, wn).normalized;    // viewer's right when facing it
+            Vector3 wc = P(c);
+            float hs = (float)(height * 0.5 * 512.0 / 470.0);
+            var pts = new[]
+            {
+                wc - right * hs + Vector3.up * hs, wc + right * hs + Vector3.up * hs, wc + right * hs - Vector3.up * hs,
+                wc - right * hs - Vector3.up * hs,
+            };
+            kit.Quad("floor", "hatch", pts, new[] { V2(1, 0), V2(2, 0), V2(2, 1), V2(1, 1) }, wn, style.NumberPaint);
         }
 
         /// "Pipes, conduits, electrical boxes and lamps on the walls (visual only)."
@@ -968,14 +984,12 @@ namespace WolfArena.Game.World
             }
         }
 
-        static readonly Color[] BarrelColors = { Html("2f63b0"), Html("c0362c"), Html("e6b422"), Html("2f63b0"), Html("3d8a52") };
-
         void Barrels(params double[][] spots)
         {
             for (int i = 0; i < spots.Length; i++)
             {
                 double[] sp = spots[i];
-                Color col = sp.Length > 2 ? BarrelColors[(int)sp[2] % BarrelColors.Length] : BarrelColors[i % BarrelColors.Length];
+                Color col = style.Barrels[(sp.Length > 2 ? (int)sp[2] : i) % style.Barrels.Length];
                 kit.Add("barrel", Xf(V(sp[0], 0, sp[1]), i * 47.0), col);
                 Ao(V(sp[0], 0, sp[1]), V2(0.45, 0.45), 0.0, 0.3, 0.6);
                 Collider(V(0.6, 0.9, 0.6), Xf(V(sp[0], 0.45, sp[1])), true);
@@ -1033,7 +1047,7 @@ namespace WolfArena.Game.World
             double ext = 0.6;
             GodotBasis basis = GodotBasis.FromColumns(d, n, Vector3.Cross(d, n));
             Vector3 centre = wa + d * (float)((length - ext) * 0.5) - n * (float)(t * 0.5);
-            Body(new GodotXform(basis, centre), V(length + ext, t, width));
+            ImpactGroup.Add(Body(new GodotXform(basis, centre), V(length + ext, t, width)).gameObject, "metal");
             // footprint = the visible ramp's floor rectangle
             Vector3 p0 = wa - sideV * hw;
             Vector3 p1 = wa + sideV * hw;
@@ -1069,7 +1083,7 @@ namespace WolfArena.Game.World
             // bay; steel ramp + crate steps up its outer face, a crate as cover on its roof
             double cx = -(BAY_HW + C40.z * 0.5);
             double outer = cx - C40.z * 0.5;
-            Container("c40", V(cx, 0, 0), 90.0, west ? LIGHT_BLUE : LIGHT_BLUE2);
+            Container("c40", V(cx, 0, 0), 90.0, west ? style.BoxRiver : style.BoxRiver2);
             Ramp(V(outer - RAMP_RUN, 0, 2.75), V(outer, C_H, 2.75));
             Ao(V(outer - RAMP_RUN * 0.5, 0, 2.75), V2(RAMP_RUN, 2.4), 0.0, 0.5, 0.6);
             HazardStrip(V(outer - RAMP_RUN - 0.25, 0, 1.55), V(outer - RAMP_RUN - 0.25, 0, 3.95), 0.5);
@@ -1079,19 +1093,19 @@ namespace WolfArena.Game.World
             // the bay itself stays bare floor: dashed guide lines along both container bases
             DashedLine(V(-BAY_HW + 0.45, 0, -5.6), V(-BAY_HW + 0.45, 0, 5.6));
             // ---- long container along the south wall, walk-through container in the north-west
-            Container("c40", V(-4.4, 0, HZ - 1.75), 0.0, west ? DEEP_BLUE : RUST);
-            Container("copen", V(-9.2, 0, -8.7), 0.0, west ? ORANGE : Html("e8892e"));
+            Container("c40", V(-4.4, 0, HZ - 1.75), 0.0, west ? style.BoxBottle : style.BoxBrick);
+            Container("copen", V(-9.2, 0, -8.7), 0.0, west ? style.BoxClay : style.BoxClay2);
             // ---- north-west corner: 2-high stack of 20 ft containers on a hatched pad
-            Container("c20", V(-17.2, 0, -HZ + 1.75), 0.0, west ? RUST : DEEP_BLUE);
-            Container("c20", V(-17.0, C_H, -HZ + 1.8), 2.0, CREAM, false);
+            Container("c20", V(-17.2, 0, -HZ + 1.75), 0.0, west ? style.BoxBrick : style.BoxBottle);
+            Container("c20", V(-17.0, C_H, -HZ + 1.8), 2.0, style.BoxCream, false);
             Collider(V(6.2, C_H, 2.5), Xf(V(-17.1, C_H * 1.5, -HZ + 1.77)), false);
             HatchPad(V(-17.9, 0, -8.9), V2(4.6, 4.2));
             Pallets(-20.3, -10.2, 3, 90.0);
             Pallets(-17.6, -8.0, 1, 15.0);
             Barrels(new[] { -20.25, -6.1, 0 }, new[] { -20.2, -5.45, 0 }, new[] { -19.6, -5.8, 1.0 });
             // ---- south-west: support container + tilted container, forklift (east: tank) by the wall
-            Container("c20", V(-17.4, 0, HZ - 1.75), 0.0, west ? LIGHT_BLUE : ORANGE);
-            Tilted(V(-15.9, 0, 6.95), V(0, 0, 1), 27.0, west ? RUST : CREAM);
+            Container("c20", V(-17.4, 0, HZ - 1.75), 0.0, west ? style.BoxRiver : style.BoxClay);
+            Tilted(V(-15.9, 0, 6.95), V(0, 0, 1), 27.0, west ? style.BoxBrick : style.BoxCream);
             Ao(V(-15.9, 0, 9.65), V2(2.44, 5.4), 0.0, 0.7, 0.7);
             if (west)
                 kit.Add("forklift", Xf(V(-11.95, 0, 13.2), 90.0));
