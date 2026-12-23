@@ -44,12 +44,17 @@ export class Guard {
     this.readAt = null;                       // when the two numbers were read last (null: never)
     this.reading = null;
     this.live = new Map();                    // room id -> when it was made: the rooms that go on
+    this.seats = [];                          // ... and the seats kept with each ({account: seat}, mm_do.js), the oldest room first
     this.days = new Map();                    // day -> {players: rooms made}, oldest first
     this.told = '';                           // the day the log was told that it is full
+    const rooms = [];
     for (const [k, v] of [...kept].sort(([a], [b]) => (a < b ? -1 : 1))) {
-      if (k.startsWith('live:')) this.live.set(k.slice(5), v);
-      else if (k.startsWith('day:')) this.days.set(k.slice(4), v);
+      if (k.startsWith('live:')) {
+        this.live.set(k.slice(5), v.at);
+        rooms.push(v);
+      } else if (k.startsWith('day:')) this.days.set(k.slice(4), v);
     }
+    this.seats = rooms.sort((a, b) => a.at - b.at).map((r) => r.seats);
   }
 
   /** The owner's two numbers, as they were within GUARD_TTL. Only the first ask of an object waits for them. */
@@ -105,12 +110,13 @@ export class Guard {
     return false;
   }
 
-  /** A room about to be made (config: core/room.js's) is counted; false when it was before. */
-  take(config) {
+  /** A room about to be made (config: core/room.js's) is counted, and kept with its seats; false when it was before. */
+  take(config, seats) {
     if (this.live.has(config.id)) return false;
-    this.live.set(config.id, this.now());
+    const at = this.now();
+    this.live.set(config.id, at);
     this.count(config, 1);
-    this.write(() => this.shelf.put(`live:${config.id}`, this.live.get(config.id)));
+    this.write(() => this.shelf.put(`live:${config.id}`, { at, seats }));
     return true;
   }
 

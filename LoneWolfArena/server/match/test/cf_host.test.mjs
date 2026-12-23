@@ -872,6 +872,44 @@ test('the matchmaker object: the room is made before the ask that filled it is a
   assert.match(code.code, /^[1-9][0-9]{5}$/);
 });
 
+test('the matchmaker object: asleep, as after some seconds without an ask, or made anew: who asks for his seat again, his app started anew, gets the same one as long as its room goes on', async () => {
+  const env = roomsEnv();
+  const ctx = new FakeCtx();
+  const wake = () => new (makeMatchmakerObject(Base))(ctx, env);
+  let obj = wake();
+  const askAll = async (list) => {
+    const out = [];
+    for (const [i, more] of list) out.push(await obj.ask(askBody(i, more)));
+    return out;
+  };
+  // (1 and 2 a quick match, 3 and 4 one with a code)
+  await obj.ask(askBody(1));
+  await obj.ask(askBody(2));
+  const { code } = await obj.ask(askBody(3, { code: 'new' }));
+  await obj.ask(askBody(4, { code }));
+  await obj.ask(askBody(3, { code, start: true }));
+  const list = [[1], [2], [3, { code }], [4, { code }]];
+  const seats = await askAll(list);
+  assert.deepEqual(seats.map((s) => [s.slot, s.team]), [[0, 0], [1, 1], [0, 0], [1, 1]]);
+  assert.deepEqual([seats[0].room, seats[2].room], env.made.map((c) => c.id));
+  assert.deepEqual([seats[0].vs, seats[1].vs], ['p2', 'p1']);
+  obj = wake();
+  assert.deepEqual(await askAll(list), seats);
+  // another search is another match, and it is the one he has from then on
+  obj = wake();
+  for (const i of [1, 2]) await obj.ask(askBody(i, { q: 'again' }));
+  const [a, b] = await askAll([[1, { q: 'again' }], [2, { q: 'again' }]]);
+  assert.equal(a.room, b.room);
+  assert.notEqual(a.room, seats[0].room);
+  obj = wake();
+  assert.deepEqual(await askAll([[1, { q: 'again' }], [2, { q: 'again' }]]), [a, b]);
+  // and once it is over there is no seat in it
+  await obj.over(a.room);
+  obj = wake();
+  assert.equal((await obj.ask(askBody(1, { q: 'again' }))).wait, true);
+  assert.equal(env.made.length, 3);
+});
+
 test('the matchmaker object: a seat in a room still being made is a wait', async () => {
   let release = null;
   const made = [];

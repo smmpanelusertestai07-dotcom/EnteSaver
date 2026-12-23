@@ -238,6 +238,31 @@ test('a room as old as no match can be ends without a winner, and says so to the
   assert.deepEqual([obj.room.finished, over], [true, ['r-old']]);
 });
 
+test('an object made anew after its match, the report still on its way, says too that it is over; one whose match goes on does not', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: T0 });
+  t.mock.method(console, 'error', () => {});
+  const over = [];
+  const env = {
+    MATCH_SERVER_KEY_CF: CF_KEY, API: { fetch: async () => new Response('{}', { status: 503 }) },
+    MM: { idFromName: (name) => ({ name }), get: () => ({ over: async (id) => over.push(id) }) },
+  };
+  const ctx = new FakeCtx();
+  const anew = () => new (makeRoomObject(Base, { admit: () => ({ kick: KICK.BAD_TICKET }) }))(ctx, env);
+  const settled = async (obj) => {
+    for (let i = 0; i < 1000 && (obj.outbox.sending || obj.outbox.entries.get('r-1:r')?.tries === 0); i++) await new Promise((ok) => setImmediate(ok));
+  };
+  anew().make({ id: 'r-1', mode: MODE.SOLO, map: 1, teams: 2, maxPlayers: 2, players: [{ slot: 0, team: 0, account: 'a' }, { slot: 1, team: 1, account: 'b' }] });
+  const obj = anew();
+  await obj.alarm();
+  assert.ok(obj.room && !obj.room.finished);
+  for (let ms = 0; ms < 61000; ms += 50) t.mock.timers.tick(50);
+  await settled(obj);
+  assert.deepEqual([obj.room.match.phase, obj.outbox.size, over], [PHASE.VOID, 1, []], 'over, and its lines not yet closed');
+  t.mock.timers.setTime(Date.now() + 60 * MIN);      // (its next try)
+  for (let i = 0; i < 2; i++) await settled(anew());
+  assert.deepEqual(over, ['r-1', 'r-1'], 'each new object once');
+});
+
 // ------------------------------------------------------------ on the runtime itself
 
 test('on workerd: one room at a time; its end makes room for the next, and a new version of the host knows what goes on', async (t) => {

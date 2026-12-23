@@ -110,6 +110,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       this.ending = null;                           // the timer of end()
       this.unkept = false;                          // a report could not be written down: only this object has it
       this.said = false;                            // the matchmaker knows that the match is over (over)
+      this.was = '';                                // the room of a match that was over before this object was made anew
       this.stats = new NetStats();
       this.load();
     }
@@ -124,7 +125,10 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       for (const [k, v] of this.shelf.all()) {
         if (k === 'room') saved = v;
         else if (k === NET_KEY) net = v;
-        else if (k.startsWith('out:')) this.outbox.load(k.slice(4), v);
+        else if (k.startsWith('out:')) {
+          this.outbox.load(k.slice(4), v);
+          this.was = k.slice(4).split(':')[0];      // (a report's id: host/report.js)
+        }
       }
       if (saved) {
         if (net) this.net = netOfKept(net);         // ROUND TRIPS: the settings its room had (a cap and its lobby wait go on)
@@ -195,9 +199,9 @@ export function makeRoomObject(Base, { admit = null } = {}) {
 
     /** The match is over: the matchmaker, told once, can make one room more (guard.js). */
     async over() {
-      if (this.said || !this.room?.finished || !this.env?.MM) return;
+      const id = !this.room ? this.was : this.room.finished ? this.room.id : '';
+      if (this.said || !id || !this.env?.MM) return;
       this.said = true;
-      const { id } = this.room;
       for (let i = 0; i < 2; i++) {
         try {
           await atMm(this.env, (mm, last) => mm.over(id, last));

@@ -5,11 +5,12 @@
 // answers the ask that filled a room, it makes that room on the room's own object (make(config),
 // env.ROOM), so a phone never gets a seat in a room that does not exist yet.
 //
-// Its queue lives in memory only: when the object restarts (a deploy, a move), the waiting phones
-// ask again and wait anew, custom codes not started yet are gone (the owner makes a new one), and the
-// rooms made go on (a phone in one keeps its ticket for reconnects). A paid room is made again on
-// its next ask, which its object ignores (it keeps its first make). How many rooms go on and how many
-// each day had is in its storage (guard.js: how many there may be).
+// Who waits is in its memory only: when the object restarts (a deploy, a move), the waiting phones ask
+// again and wait anew, and custom codes not started yet are gone (the owner makes a new one). The rooms
+// that go on are in its storage (guard.js: how many there may be), each with its seats. For it also
+// sleeps, and forgets, once nobody has asked it anything for 10 s, which is nearly always so while few
+// play: a player whose app was closed in his match asks for his seat again and gets the same one. A paid
+// room is made again on its next ask, which its object ignores (it keeps its first make).
 import { checkSigned } from '../host/sign.js';
 import { HostMatchmaker, MAX_ASK, MM_PATH } from '../host/mm.js';
 import { ownKey, whyOff } from './door.js';
@@ -95,6 +96,16 @@ export function makeMatchmakerObject(Base, { where = null } = {}) {
       this.place = new Place(shelf, kept.get('place'), where);
       const fits = () => this.guard.free();
       this.mm = new HostMatchmaker((config) => this.makeRoom(config), undefined, { fits, full: () => !fits(), back: true });
+      const { seats } = this.mm.mm;
+      for (const [account, seat] of this.guard.seats.flatMap(Object.entries)) {
+        seats.delete(account);                      // (the seat of his latest room counts: core/matchmaker.js _seat)
+        seats.set(account, seat);
+      }
+    }
+
+    /** The seats given in a room about to be made: {account: seat} (a paid room's follow from its roster: none). */
+    seatsIn(config) {
+      return Object.fromEntries(config.players.map((p) => [p.account, this.mm.mm.seats.get(p.account)]).filter(([, seat]) => seat?.room === config.id));
     }
 
     /**
@@ -110,7 +121,7 @@ export function makeMatchmakerObject(Base, { where = null } = {}) {
 
     /** Makes a room on its object, as near to India as there are any (tried twice); false when it could not. */
     async makeRoom(config) {
-      const first = this.guard.take(config);
+      const first = this.guard.take(config, this.seatsIn(config));
       for (const hint of [NEAR_INDIA.has(this.place.city) ? undefined : SOUTH_EAST, ALL_ASIA]) {
         try {
           const made = await this.env.ROOM.get(this.env.ROOM.idFromName(config.id), hint).make(config);

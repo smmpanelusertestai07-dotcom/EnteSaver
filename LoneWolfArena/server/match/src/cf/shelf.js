@@ -1,8 +1,8 @@
 // What an object of this host keeps in its own storage (ctx.storage: SQLite, its synchronous SQL): one table of JSON
 // values, made at the first write (an object that never keeps anything writes nothing). Any write in one event lands with
 // all the others of it. A room's object (room_do.js) keeps "room", the room's save, "net", the round-trip settings read
-// for it, and "out:<report id>", its outbox; the matchmaker's "live:<room id>" and "day:<date>" (guard.js) and "place"
-// (place.js).
+// for it, and "out:<report id>", its outbox; the matchmaker's "live:<room id>", with the seats given in it, and
+// "day:<date>" (guard.js), and "place" (place.js).
 const SCHEMA = 'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID';
 
 export class Shelf {

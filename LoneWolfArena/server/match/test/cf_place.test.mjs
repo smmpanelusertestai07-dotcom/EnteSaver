@@ -95,10 +95,10 @@ test('one that cannot read where it is stays the one for good; it looks again af
   const h = host([() => page]);
   await h.pair(1);
   assert.deepEqual([h.made.length, h.rooms, (await h.count()).city, h.looks], [1, [['mm', SOUTH_EAST]], '', 1]);
-  for (const [city, hint] of [['HKG', SOUTH_EAST], ['SIN', SOUTH_EAST]]) {
+  for (const [i, city, hint] of [[3, 'HKG', SOUTH_EAST], [5, 'SIN', SOUTH_EAST]]) {
     page = city;
     h.anew();
-    await h.pair(1);
+    await h.pair(i);
     assert.deepEqual([h.made.length, h.rooms.at(-1), h.looks], [1, ['mm', hint], 2], 'read once, then known');
   }
   const later = host([() => page]);
@@ -106,7 +106,7 @@ test('one that cannot read where it is stays the one for good; it looks again af
   await later.pair(1);
   page = 'SIN';
   later.anew();
-  await later.pair(1);
+  await later.pair(3);
   assert.deepEqual([later.made.length, later.rooms], [1, [['mm', SOUTH_EAST], ['mm', undefined]]]);
 });
 
