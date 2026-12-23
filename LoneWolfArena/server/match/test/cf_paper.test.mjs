@@ -27,12 +27,19 @@ test('its statements: run on the game\'s schema; they only read, but for the own
   for (const f of MIGRATION_FILES) db.exec(migrationSql(f));
   const put = db.prepare('INSERT INTO net_stats (day, colo, kind, le_ms, n) VALUES (?, ?, ?, ?, ?)');
   for (const row of [['2026-12-27', 'BOM', 1, 75, 5], ['2026-12-27', 'DEL', 1, 150, 3], ['2026-12-27', 'DEL', 1, 250, 2], ['2026-12-27', 'DEL', 0, 1000, 9]]) put.run(...row);
+  const played = db.prepare("INSERT INTO match_results (room, report, host, mode, reason, winner, players, row, op, at) VALUES (?1, ?1, 'cf', 1, 0, 1, 2, ?2, ?1, ?3)");
+  const evening = Date.UTC(2026, 11, 27, 17, 30);       // (23:00 in India)
+  for (const [i, late] of [0, 60, 61, 700].entries()) played.run(`q-${i}`, JSON.stringify({ lateTicks: late }), evening + i);
   const all = [...text.matchAll(/--command "([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(all.length, 5);
+  assert.equal(all.length, 6);
   assert.equal(text.match(/--command/g).length, all.length);
+  for (const s of all) assert.equal(execFileSync('bash', ['-c', `printf %s "${s}"`], { encoding: 'utf8' }), s, 'the shell hands it on as it stands');
   const rows = all.filter((s) => s.startsWith('SELECT ')).map((s) => db.prepare(s).all());
-  assert.equal(rows.length, 4);
-  assert.deepEqual(rows.flat().map((r) => ({ ...r })), [{ day: '2026-12-27', lines: 10, to_100_ms: 50, to_150_ms: 80 }]);
+  assert.equal(rows.length, 5);
+  const said = (key) => rows.find((r) => r.length && key in r[0]).map((r) => ({ ...r }));
+  assert.deepEqual(said('to_100_ms'), [{ day: '2026-12-27', lines: 10, to_100_ms: 50, to_150_ms: 80 }]);
+  assert.deepEqual(said('stood_still'), [{ day: '2026-12-27', host: 'cf', matches: 4, stood_still: 2 }]);
+  assert.deepEqual(said('india')[0], { india: '2026-12-27 23:00:00', host: 'cf', mode: 1, players: 2, reason: 0, winner: 1 });
   const [change] = all.filter((s) => !s.startsWith('SELECT '));
   for (const n of [100, 0]) {
     db.exec(change.replace("'100'", `'${n}'`));

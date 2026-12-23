@@ -97,6 +97,9 @@ THE ORDER
     nothing of a player. After some days, as the rooms measured it, in per cent:
          npx wrangler d1 execute wolf-arena --remote --command "SELECT day, SUM(n) AS lines, SUM(n * (le_ms <= 100)) * 100 / SUM(n) AS to_100_ms, SUM(n * (le_ms <= 150)) * 100 / SUM(n) AS to_150_ms FROM net_stats WHERE kind = 1 GROUP BY day ORDER BY day DESC LIMIT 14"
   - Each day: the look (rooms a day, any BAD), Billable Usage (dollars), and the log of wa-match (15).
+  - Do the rooms keep time? The matches in which the room stood still for more than a second in all:
+         npx wrangler d1 execute wolf-arena --remote --command "SELECT date(at / 1000, 'unixepoch', '+330 minutes') AS day, host, COUNT(*) AS matches, SUM(json_extract(row, '$.lateTicks') > 60) AS stood_still FROM match_results GROUP BY day, host ORDER BY day DESC LIMIT 14"
+    More than 5 of 100: fewer rooms at once (many of them may share one thread: 16), or the machine (13).
   - HOW MANY ROOMS. This host makes at most 50 rooms at once and 1,000 a day (a day in India); for paid rooms a
     quarter more. Past that the app says SERVER IS FULL, and no fee is taken. When the look says so and the
     price is right (12), more of them, here 100 at once; the number a day is match_cf_day:
@@ -195,3 +198,26 @@ THE ORDER
   The count without the key of the look: Durable Objects > wa-match_MatchmakerObject > Data Studio > mm, and
   there nothing but SELECT k, v FROM kv: "day:" the rooms of each day, "live:" those that go on, "place" where
   it stands (elsewhere true: then the next name is the matchmaker, mm2 and so on).
+
+16. HOW MUCH A ROOM TAKES
+  Measured on 23 December 2026 with node match/test/cf_load.mjs: the runtime that Cloudflare uses, phones that
+  play at the game's own rates, a minute of play each, the worse of two runs. The machine was busy with other
+  work (a load of 56 to 97 on 4 cores), and the rooms went before it. A tick is 16.7 ms; "at most" is what 99 of
+  100 ticks took of that at most.
+
+    rooms on one thread     CPU for a tick    busy    at most    memory    messages a second, in and as many out
+    1 of 1 v 1                     0.65 ms     4 %        9 %     12 MB                                       63
+    1 of 2 v 2                     0.98 ms     6 %       13 %     18 MB                                      126
+    1 of 4 v 4                     1.65 ms    10 %       21 %     27 MB                                      252
+    10 of 1 v 1                               26 %       42 %     46 MB                                      630
+    10 of 2 v 2                               37 %       62 %     46 MB                                    1,260
+    10 of 4 v 4                               56 %       93 %     55 MB                                    2,520
+
+  No snapshot got lost, and at most 1 tick in 1,000 was left out. The longest time between two snapshots of a
+  phone (33 ms is right) was 40 to 150 ms with one room, and up to 162 ms with ten.
+  A 4 v 4 takes a tenth of what one object can do. With more than 60 players one object hears more than the
+  1,000 messages a second that Cloudflare calls its soft limit; the first ticks come late with 80 to 100 of them
+  (25 % busy, at most 69 %).
+  Cloudflare may put several rooms on one thread and in one memory of 128 MB. About 15 of 4 v 4 have room there,
+  or 50 of 1 v 1 (82 % busy, 59 MB, 1 tick in 100 left out): as many as this host makes at once. How it is at
+  Cloudflare, stood_still tells (9).
