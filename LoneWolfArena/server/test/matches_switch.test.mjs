@@ -208,8 +208,19 @@ describe('no new online match', () => {
     }
   });
 
-  test('the code asked for meanwhile is no room\'s: a host gives out codes from 100000 on', () => {
+  test('the code asked for meanwhile is no room\'s: a host gives out codes from 100000 on, and is asked for one below', async () => {
     for (let i = 0; i < 2000; i++) assert.match(randomCode(), /^[1-9][0-9]{5}$/);
+    clock.set(T0);
+    const { env, host } = setup();
+    const [a] = await players(env, 1, 'CODE');
+    const codes = [];
+    env.MATCH = { fetch: async (req) => (codes.push((await req.clone().json()).code), host.fetch(req)) };
+    await ask(env, a, { mode: MODE.SOLO, code: 'new' });
+    setCfg(env, 'match_open', false);
+    for (const body of [{ mode: MODE.SOLO }, { mode: MODE.SOLO, code: 'new' }, { mode: MODE.SOLO, code: '123456' }]) off(await ask(env, a, body));
+    assert.equal(codes.shift(), 'new', 'the ask as the host reads it');
+    assert.equal(codes.length, 3);
+    for (const code of codes) assert.match(code, /^0[0-9]{5}$/);
   });
 
   test('a host that does not answer, or none: 503 "match_off", which a phone asks again for a while (its match may be under way); a ban is said first', async () => {
