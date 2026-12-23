@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Every automated check of Lone Wolf Arena, the same set CI runs. Run from anywhere:
-#   tools/qa/run_checks.sh            all 42 steps below (about 43 minutes in CI's android job)
-#   tools/qa/run_checks.sh quick      the first 8 only: textures, aim_lab_report, manifest, release, import,
-#                                     compile, warnings, unit (a few minutes)
+#   tools/qa/run_checks.sh            all 43 steps below (about 43 minutes in CI's android job)
+#   tools/qa/run_checks.sh quick      the first 9 only: textures, aim_lab_report, manifest, release, workflow,
+#                                     import, compile, warnings, unit (a few minutes)
 #   LW_CHECKS="cloud room" tools/qa/run_checks.sh    only the steps named (any of the names below)
 # Steps (each fails the run on its own):
 #   textures               the 3D textures keep their phone import settings (texture_import.py)
@@ -16,6 +16,8 @@
 #   release                what must stop a release build (tools/build_apk.sh, tools/save_secret.sh,
 #                          tools/version_codes.txt, tools/qa/check_libs.py for 16 KB pages): the
 #                          real scripts with stand-ins for godot, the key and the Android tools
+#   workflow               the repository's workflow for this game (tools/qa/test_workflow.py): downloads
+#                          checked, actions pinned, nothing private in a cache, each job for its changes
 #   import                 the project imports (godot --import; once more when a fresh checkout's first
 #                          import fails before the class cache exists)
 #   compile                every script compiles with the autoloads present (tests/check.tscn)
@@ -167,6 +169,7 @@ step textures python3 tools/qa/texture_import.py --check
 step aim_lab_report env PYTHONDONTWRITEBYTECODE=1 python3 -m doctest tools/qa/aim_lab_report.py
 step manifest env PYTHONDONTWRITEBYTECODE=1 python3 tools/qa/test_check_manifest.py
 step release env PYTHONDONTWRITEBYTECODE=1 python3 tools/qa/test_release_tools.py
+step workflow env PYTHONDONTWRITEBYTECODE=1 python3 tools/qa/test_workflow.py
 # A fresh checkout's first import can exit non-zero before the class cache exists; retry once.
 step import bash -c 'godot --headless --path . --import || godot --headless --path . --import'
 step compile godot --headless --path . res://tests/check.tscn
