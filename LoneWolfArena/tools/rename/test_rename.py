@@ -902,7 +902,7 @@ class TheRepository(unittest.TestCase):
         package = self.read(core + "BuildInfo.cs", r'ReleasePackage\s*=\s*"([^"]+)"')
         args = [*SAMPLE, "--cert", CERT, "--words", os.path.join(HERE, "words.sample.txt")]
         renamed = package != "com.lonewolf.arena"
-        if renamed:                         # the name this repository has now: the same run again changes nothing
+        if renamed:                         # the name this repository has now: the same run again changes nothing, and nothing is open
             args = ["--name", self.read("Unity/ProjectSettings/ProjectSettings.asset", r"^  productName: (.+?)\s*$"),
                     "--short", self.read(core + "BuildInfo.cs", r'TestWorldLabel\s*=\s*"(\S+)'), "--package", package,
                     "--domain", self.read(core + "TestWorldUrl.cs", r'GAME_DOMAIN\s*=\s*"([^"]+)"'),
@@ -910,8 +910,9 @@ class TheRepository(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = rename.main([*args, "--check", "--root", REPO])
-        self.assertIn(code, (0, 3) if renamed else (0,), "a text holds an old word that no row of tools/rename/table.txt knows: it wants a row there"
-                      " (how: at the top of that file)\n" + out.getvalue()[-6000:])
+        self.assertEqual(code, 0, ("NOT KNOWN: a text holds an old word that no row of tools/rename/table.txt knows: it wants a row there (how: at the top"
+                                   " of that file).\nOPEN: an old word came back after the new name: tools/rename/how_to.txt, step 5, once more.\n")
+                         + out.getvalue()[-6000:])
         self.assertEqual("CHANGE: 0 places in 0 files" in out.getvalue(), renamed)
 
 

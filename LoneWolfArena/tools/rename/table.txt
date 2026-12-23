@@ -1505,7 +1505,7 @@ why = the word alone means the mode against bots in one text and the target dumm
 
 [look: the old names of the team sizes]
 do = LOOK
-files = server/{src,dl/src,pay/src,admin/src,admin/ui}/**
+files = server/{src,dl/src,pay/src,admin/src,admin/ui,site/pages,site/src}/**
 words = solo duo squad
 what = (?<![0-9_])@start@(?:SOLO|DUO|SQUAD)(?![A-Za-z0-9_])
 why = a new text of a server or a page with a team size (the app's own are all changed by section 7)
