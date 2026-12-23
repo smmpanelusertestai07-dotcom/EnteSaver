@@ -19,8 +19,10 @@
 //           messages kept 30 days and phones kept 60, which no copy may keep longer; a restore
 //           starts the INBOX empty, and the coins and the ledger it told of are copied), restores (the
 //           phones' reinstall copies: DELETE MY DATA deletes a player's, so no backup may keep it; the
-//           phones send them again by themselves), and net_stats (wa-match's round-trip counts: no
-//           player, no money)
+//           phones send them again by themselves), net_stats and search_slots (counts of round trips
+//           and of searches: no player, no money), and SUPPORT's tables (support_tickets,
+//           support_msgs, support_days: a ticket goes 90 days after it was closed, and with its
+//           account: no copy keeps it longer)
 //   APPEND  tables whose rows are only ever inserted (a test reads every statement of server/ that
 //           writes them): copied as increments, only the rows past the mark (backup_marks: the
 //           highest rowid copied and that row's JSON then). A mark whose row is gone or not the same
@@ -107,13 +109,14 @@ export const KEEP_BAD_DAYS = 30;
 export const SKIP = Object.freeze([
   'match_results', 'ip_days', 'admin_sessions', 'admin_fails', 'admin_locks', 'admin_users', 'reports', 'report_checks', 'report_days',
   'notes', 'push_devices', 'note_prefs', 'note_casts', 'push_runs',
-  'restores', 'net_stats',
+  'restores', 'net_stats', 'search_slots',
+  'support_tickets', 'support_msgs', 'support_days',
 ]);
 export const SKIP_PREFIXES = Object.freeze(['sqlite_', 'd1_', '_cf_']);
 export const APPEND = Object.freeze(['ledger', 'admin_log', 'pay_events', 'gifts', 'gift_backs']);
 export const FULL = Object.freeze([
   'accounts', 'challenges', 'entries', 'pay_orders', 'withdrawals', 'config', 'match_paid', 'match_seats',
-  'downloads', 'match_trust', 'match_actions', 'match_breaker', 'player_bans',
+  'downloads', 'site_days', 'match_trust', 'match_actions', 'match_breaker', 'player_bans',
 ]);
 // (the first four: in every copy, SIZE)
 export const CORE = Object.freeze(['accounts', 'withdrawals', 'pay_orders', 'ledger']);

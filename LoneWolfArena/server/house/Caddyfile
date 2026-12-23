@@ -1,0 +1,62 @@
+# THE FRONT of a match host on a machine of its own (HOUSE.txt in this folder; started by world/front.sh). As
+# world/Caddyfile.match_only, and one address more:
+#
+#   wss://HOST/v1/match/<room>      a WebSocket           a room's socket (each needs a signed ticket)
+#   https://HOST<ASK>               POST                  a signed ask for a seat: /v1/mm, wa-api's; as long as this
+#                                                         host is not joined /house/mm, for the check (check.mjs)
+#   https://HOST/house/box          GET                   what this machine says, sealed for its operator alone
+#   https://HOST/house/well         GET                   200 when all is well, for a service that rings when it is not
+#   anything else, port 80 too      404 with an empty body, the same for all
+#
+# The last two are there on port 80 as well: when the certificate is what is missing, the machine can still say so.
+import ../world/Caddyfile.common
+
+(box) {
+	@box {
+		method GET
+		path /house/box /house/well
+	}
+	handle @box {
+		header Cache-Control no-store
+		header Content-Type text/plain
+		uri strip_prefix /house
+		root * /box
+		file_server
+	}
+}
+
+https://{$HOST} {
+	import quiet
+
+	import match
+
+	@matchmaker {
+		method POST
+		path {$ASK}
+	}
+	handle @matchmaker {
+		request_body {
+			max_size 64KB
+		}
+		rewrite * /v1/mm
+		reverse_proxy match:8080 {
+			import behind
+		}
+	}
+
+	import box
+
+	handle {
+		respond 404
+	}
+}
+
+http://{$HOST} {
+	import quiet
+
+	import box
+
+	handle {
+		respond 404
+	}
+}

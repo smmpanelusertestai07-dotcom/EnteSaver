@@ -21,6 +21,9 @@ export const OUTBOX = {
 const waitOf = (tries) =>
   tries <= 1 ? OUTBOX.FIRST_MS : Math.min(OUTBOX.SOON_MS * 2 ** Math.max(0, tries - 1 - OUTBOX.SOON_TRIES), OUTBOX.MAX_MS);
 
+/** When an entry is due, by the clock as it is now: at once when that is further off than its own wait (the clock was set back since). */
+const dueAt = (e, now) => (e.next - now > waitOf(e.tries) ? now : e.next);
+
 /** The report of a room's result (core/room.js _resultRow). */
 export const resultReport = (host, row) => ({ id: `${row.room}:r`, host, kind: 'result', row });
 
@@ -84,8 +87,12 @@ export class Outbox {
 
   /** The ms when the next entry is due (-1: none waits). */
   next() {
+    const now = this.now();
     let at = -1;
-    for (const e of this.entries.values()) if (at < 0 || e.next < at) at = e.next;
+    for (const e of this.entries.values()) {
+      const due = dueAt(e, now);
+      if (at < 0 || due < at) at = due;
+    }
     return at;
   }
 
@@ -119,7 +126,7 @@ export class Outbox {
   _due() {
     const now = this.now();
     let first = null;
-    for (const kv of this.entries) if (kv[1].next <= now && (first === null || kv[1].next < first[1].next)) first = kv;
+    for (const kv of this.entries) if (dueAt(kv[1], now) <= now && (first === null || kv[1].next < first[1].next)) first = kv;
     return first;
   }
 }

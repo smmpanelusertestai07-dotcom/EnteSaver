@@ -5,8 +5,8 @@
 // standingOf) and LIFT of a ban (an automatic one of match_actions, or the owner's). Every decision
 // is a guarded change (db.js) with its admin_log row (actions reports_clear, reports_ban,
 // bans_lift; the target is the player's id). A ban here keeps him out of the new game's online
-// matches only: the current game (1.13, 1.14) asks for no ticket; BLOCK on PLAYERS (users.js) keeps
-// its players out.
+// matches only: the Godot versions (1.14.1 and older) ask for no ticket; BLOCK on PLAYERS (users.js)
+// keeps their players out. It leaves the paid room he is in as it is: FORCE REFUND (rooms.js) ends it.
 import { HttpError, ok } from './http.js';
 import { GATED, ID_RE, NEW_OP, PAGE, bad, change, cursorOf, newTok, opOf, page, stmt, textOf } from './db.js';
 import { parseDetail } from './users.js';
@@ -108,7 +108,7 @@ export async function reports(cx) {
 // verdict as WOULD BAN / WOULD CLEAR), matches (his DETAIL_MATCHES newest refereed matches of
 // POOL_DAYS days with each one's flags as the referee counts them, anticheat.js flagsOf) and sums,
 // bans {auto, owner} (newest first, holds: it holds now), paid (the tid of a paid room he is in
-// now: a ban keeps him out of the match he paid for), breaker (until when, unix ms, the AIM breaker
+// now: a ban does not take him out of it, ../../src/match.js ticket), breaker (until when, unix ms, the AIM breaker
 // only kicks: 0 when off), log (the decisions)}.
 export async function report(cx) {
   const target = targetOf(cx.url.searchParams.get('target'));

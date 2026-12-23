@@ -182,9 +182,11 @@ export function counted(Base, { match = () => null, calls = [] } = {}) {
         this.look();
         return;
       }
+      const [code, why] = [1013, 'closed until 00:00 UTC'];
+      if (this.closeLines) this.closeLines(code, why);      // (a room keeps its phones' lines itself)
       for (const ws of this.ctx.getWebSockets()) {
         try {
-          ws.close(1013, 'closed until 00:00 UTC');
+          ws.close(code, why);
         } catch {
           // closed already
         }

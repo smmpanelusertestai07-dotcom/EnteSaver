@@ -254,7 +254,8 @@ A MATCH HOST OF THE LIVE GAME (match_only.yaml: for later, and never without the
   The match server's Node host (design/MATCH_SERVER.txt HOSTS AND STORAGE) behind the same kind of front,
   and nothing else: accounts, coins and the relay stay where they are. vps.mjs does not know this file on
   purpose. Tried with a stand-in for the live wa-api (a wa-api and a database of its own): a ticket, a
-  match on this host, its result back at the stand-in. The order, once there is a yes:
+  match on this host, its result back at the stand-in. ../house/HOUSE.txt is the kit that does all of this
+  on a machine at any provider; this is the order by hand, once there is a yes:
     1. A machine of its own (not the test world's) with a name; 80 and 443 open, all else shut.
     2. The keys: ../README.txt MATCH SERVER, THE KEYS. MATCH_TICKET_KEY is the one wa-api signs with;
        MATCH_SERVER_KEY_NODE is new and random, the same on wa-api and here. They go into the machine's

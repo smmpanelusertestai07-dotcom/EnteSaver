@@ -195,11 +195,15 @@ const SPEC = {
   withdraw_restore_wait_h: [() => 0, range(0, RESTORE_WAIT_MAX_H)],
   recovery_keyed: [() => false, flag],
   room_pass: [() => false, flag],
+  // the match server: whether new matches are begun, free or paid (match.js ONLINE MATCHES CLOSED: a
+  // ticket, and the paid challenges of the Unity game); a match under way goes on either way. On by
+  // default, and in cfg: a game can say it before its player searches
+  match_open: [() => true, flag],
   // the match server's matchmaking (match.js meetingOf): DUEL CHALLENGES FROM counts in quick
   // matches (FRIENDS: friends only; NOBODY: no search); off by default
   match_friends_only: [() => false, flag],
-  // paid challenges (challenges.js join): a join from another app than the challenge's (the Unity
-  // game, the Godot game) is refused, 409 "other_app"; off by default
+  // paid challenges (challenges.js join, THE SAME APP): a join from the Godot game into a challenge of
+  // the Unity game is refused too, 409 "other_app", as one the other way always is; off by default
   paid_same_app: [() => false, flag],
   // the match ticket (match.js THE INTEGRITY REPORT): a ticket whose game says sig=mismatch (an APK
   // not signed with the game's key) is refused, 403 "integrity", and so are its paid challenges'
@@ -227,10 +231,17 @@ const SPEC = {
   // GET /v1/lobby has no `inbox`, and the INBOX's endpoints answer 404 "off". Needs migration 0018
   // (wa-admin refuses to turn it on while the notes table is missing).
   notes: [() => false, flag],
+  // SUPPORT, off by default (support.js): on, a player writes to the team from the game and reads its
+  // answers there, and GET /v1/lobby has `support`; off, its three calls answer 404 "off". Needs
+  // migration 0022 (wa-admin refuses to turn it on while a table of it is missing).
+  support: [() => false, flag],
   // the match server's round trips, read by wa-match itself (design/MATCH_SERVER.txt ROUND TRIPS):
   // counted by data centre, and the paid rooms' cap on a join's round trip (ms); off by default
   net_stats: [() => false, flag],
   paid_rtt_cap_ms: [() => 0, range(0, RTT_CAP_MAX_MS)],
+  // which match server makes the new rooms of up to 8 players (match.js hostFor): the one at Cloudflare
+  // ('cf') or the machine ('node'); with only one set up, that one
+  match_host: [() => 'cf', (v) => (v === 'cf' || v === 'node' ? yes(v) : no('cf or node'))],
   // paid challenges (challenges.js create): the sizes (players a side) a room can be made with, every
   // size by default; a room that is open already goes on. The games' create pages show these.
   paid_sizes: [() => SIZES, sizes],
@@ -246,7 +257,7 @@ export const HIDDEN = Object.freeze([
   'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
   'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
   'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
-  'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'paid_rooms_day_max',
+  'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max',
 ]);
 
 // cfg without the HIDDEN keys: what GET /v1/status shows.

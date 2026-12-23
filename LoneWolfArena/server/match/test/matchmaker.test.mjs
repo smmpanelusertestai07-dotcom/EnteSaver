@@ -515,14 +515,15 @@ test('modeOfSides', () => {
 
 // ------------------------------------------------------------ blocks and friends only
 
-test('askOf: the block and friends-only lists are lists of accounts, 50 at most, each once', () => {
+test('askOf: the block and friends-only lists are lists of accounts, 200 and 50 at most, each once', () => {
   const good = { account: acc(1), q: 'abc', mode: 1, proto: PROTO, numbers: NUMBERS_V };
   assert.deepEqual([askOf(good).blocked, askOf(good).friends], [null, null], 'none: null (old phones)');
   assert.deepEqual(askOf({ ...good, blocked: [acc(2), acc(3), acc(2)], friends: [] }), { ...askOf(good), blocked: [acc(2), acc(3)], friends: [] });
-  const fifty = [...Array(50).keys()].map((k) => acc(k + 10));
-  assert.equal(askOf({ ...good, blocked: fifty, friends: fifty }).blocked.length, 50);
-  for (const k of ['blocked', 'friends']) {
-    for (const v of ['x', acc(2), [acc(0xab).toUpperCase()], ['x'], [5], [...fifty, acc(99)], {}, true]) {
+  const list = (n) => [...Array(n).keys()].map((k) => acc(k + 10));
+  const both = askOf({ ...good, blocked: list(200), friends: list(50) });
+  assert.deepEqual([both.blocked, both.friends], [list(200), list(50)]);
+  for (const [k, most] of [['blocked', 200], ['friends', 50]]) {
+    for (const v of ['x', acc(2), [acc(0xab).toUpperCase()], ['x'], [5], list(most + 1), {}, true]) {
       assert.equal(askOf({ ...good, [k]: v }), null, `${k} ${JSON.stringify(v)?.slice(0, 40)}`);
     }
   }

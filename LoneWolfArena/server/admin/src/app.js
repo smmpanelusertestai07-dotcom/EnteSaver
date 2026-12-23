@@ -21,6 +21,7 @@ import { refundRoom, rooms } from './rooms.js';
 import { getSettings, resetSetting, setSetting } from './runtime.js';
 import { log } from './log.js';
 import { banPlayer, clearReports, liftBan, report, reports } from './reports.js';
+import { answerTicket, closeTicket, support, ticket } from './support.js';
 import { crash, crashes, setCrashState } from './crashes.js';
 import { giftBack, giftBackPreview, giftBlock, gifts, giftsTop } from './gifts.js';
 
@@ -76,6 +77,10 @@ const API = new Map([
   ['POST reports/clear', [clearReports]],
   ['POST reports/ban', [banPlayer]],
   ['POST bans/lift', [liftBan]],
+  ['GET support', [support]],
+  ['GET ticket', [ticket]],
+  ['POST support/answer', [answerTicket]],
+  ['POST support/close', [closeTicket]],
   ['GET crashes', [crashes]],
   ['GET crash', [crash]],
   ['POST crash/state', [setCrashState]],

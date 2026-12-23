@@ -15,7 +15,7 @@ FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the two crons: the sweep every 5 minutes, and the notes
                              cron at minutes 3, 8, .. 58 (THE INBOX below; src/notify.js NOTES_CRON)
-  migrations/0001..0021      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0024      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
                              (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
@@ -28,7 +28,12 @@ FILES
                              server's round-trip counts (design/MATCH_SERVER.txt ROUND TRIPS; a
                              new table only), 0021_recovery_rooms.sql the replaced recovery code
                              of an account (rec_old, rec_old_until) and two indexes (POST
-                             /v1/recovery/new and paid_rooms_day_max: SETTINGS below).
+                             /v1/recovery/new and paid_rooms_day_max: SETTINGS below),
+                             0022_support.sql the tickets of SUPPORT (below; unused while the
+                             setting support is off), 0023_site.sql the public website's numbers
+                             per day (SITE.txt; only wa-site writes them), 0024_searches.sql how
+                             many searched for a quick match and what came of it (src/match.js
+                             SEARCHES COUNTED).
                              Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
@@ -51,7 +56,8 @@ FILES
                              gift waits' edges; constants only, so wa-admin can use it too
   src/restore.js             restore after a reinstall
   src/iphash.js              the IP as a keyed hash (HMAC-SHA256 under the Worker secret IP_KEY):
-                             all that the per-IP counters (new accounts, restore look-ups) keep
+                             all that the per-IP counters (new accounts, restore look-ups,
+                             SUPPORT messages) keep
   src/reports.js             REPORT A PLAYER (REPORTS below): its two routes, what the server
                              decides by itself, the hourly upkeep
   src/notify.js              THE INBOX (below): the texts, the note statements the coin moves
@@ -59,6 +65,8 @@ FILES
                              /v1/notes/read, the lobby's count, the notes cron's upkeep
   src/reportcheck.js         the automatic check: the secret REPORT_RULES, the pooled numbers of a
                              player's refereed matches, the verdict
+  src/support.js             SUPPORT (below): its three calls, the lobby's count of the answers not
+                             read yet, the hourly upkeep
   src/http.js, src/util.js   answers, the body cap, JSON; hashes, base64, IST days, input checks
   relay/                     Worker "wa-relay" (relay/wrangler.toml: the D1 binding, the Durable
                              Object Hub): src/index.js the entry, src/hub.js the Durable Object
@@ -75,9 +83,9 @@ FILES
                              collusion.js: the mint limit and the review marks (MONEY V3 STEP 2
                              below);
                              home.js, withdrawals.js, users.js, books.js, rooms.js, runtime.js,
-                             log.js, reports.js, crashes.js, gifts.js: the pages); ui/ the page
-                             itself (index.html, panel.css, panel.js, icon.svg, served by the
-                             Worker with the game's two fonts from dl/site/);
+                             log.js, reports.js, support.js, crashes.js, gifts.js: the pages);
+                             ui/ the page itself (index.html, panel.css, panel.js, icon.svg,
+                             served by the Worker with the game's two fonts from dl/site/);
                              tools/make_admin.mjs (an admin user);
                              tools/ui_smoke.mjs (an optional check in a real browser)
   dl/                        Worker "wa-dl": the private download site of the APK (DOWNLOAD SITE
@@ -90,6 +98,10 @@ FILES
                              fonts and pictures; tools/pack.sh (publishes a build or goes back to
                              the previous one), tools/make_site.py (the pictures, from the game's
                              own screenshots), tools/check_local.mjs (an optional check in workerd)
+  site/                      Worker "wa-site": the public website, where everybody downloads the
+                             game: pages that Cloudflare serves by itself and a small Worker for
+                             the download, the short links and the numbers per day. All of it:
+                             SITE.txt
   match/                     Worker "wa-match": the referee of online matches, one Durable Object
                              per room, and its Node host (MATCH SERVER below; design/
                              MATCH_SERVER.txt)
@@ -98,10 +110,18 @@ FILES
   backup/                    Worker "wa-backup": the weekly copy of the money database (which it
                              only reads) into a D1 database of its own, and the crash database's
                              retention (backup/README.txt)
+  watch/                     Worker "wa-watch": looks every five minutes whether everything answers
+                             and the coins fit the ledger, writes to the owner when not, and counts
+                             the day's totals at midnight. It only reads the databases of the others
+                             and has one of its own (watch/README.txt)
   qa/                        Worker "wa-qa": the QA download link, the download site's test slot
                              alone, with a KV namespace and a secret of its own (qa/README.txt)
   world/                     no Worker: wa-api, wa-relay and the match server together on one machine
                              of our own, for test phones (TEST WORLD below; world/README.txt)
+  house/                     no Worker: the kit for the live game's match server on a rented machine:
+                             what the machine sets up by itself, how it is looked at and told what to
+                             do, and the check from outside (house/HOUSE.txt; its tests, offline and
+                             not part of npm test: node --test house/test/*.test.mjs)
   test/*.test.mjs            wa-api's tests (a D1 stand-in on node:sqlite, real RSA keys)
   relay/test/*.test.mjs      the relay's tests (stand-ins for the Durable Object's storage, sockets
                              and alarm; the game's own packets)
@@ -113,14 +133,20 @@ FILES
   diag/test/*.test.mjs       wa-diag's tests; backup/test/*.test.mjs wa-backup's (the money
                              database behind a stand-in that refuses anything but a read)
   qa/test/*.test.mjs         wa-qa's tests (its answers are wa-dl's at the test link; deploy.sh)
+  site/test/*.test.mjs       wa-site's tests (every page in its three states, the download, the tools)
+  watch/test/*.test.mjs      wa-watch's tests (the real migrations, databases that only answer reads,
+                             the clock from outside)
   tools/smoke.mjs            walks the API (and with --relay the relay) against running Workers the
                              way two phones would
   tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
   tools/check_bought.sql     counts the accounts whose bought_paise is not that fill's (reads only;
                              DEPLOY)
-  DEPLOY_MONEY_V3.txt        the money v3 deploy list for the owner's yes: the Workers, the
-                             migrations, the secret names, the switches and their values, the
-                             order, the way back, and what is not in it
+  DEPLOY_MATCH_CF.txt        the live start of wa-match, the match server at Cloudflare, as one list, for
+                             the owner's yes
+  DEPLOY_MONEY_V3.txt        the next live update as one list, for the owner's yes: what is live, the
+                             order, each step with its check and its way back, the migrations, the
+                             secrets by name, the first value of every setting, and what is not in it
+                             (test/deploy_list.test.mjs holds it to the code)
   SCALE.txt                  what has to change before the player count grows (a design note,
                              nothing built): the relay's hub split, the monthly archive of
                              match_results to R2, the cost knobs, and the count by which each
@@ -135,8 +161,8 @@ TEST
   npm install
   npm test
   (= node --test test/*.test.mjs relay/test/*.test.mjs pay/test/*.test.mjs admin/test/*.test.mjs
-  dl/test/*.test.mjs match/test/*.test.mjs diag/test/*.test.mjs backup/test/*.test.mjs
-  qa/test/*.test.mjs: offline, about a minute)
+  dl/test/*.test.mjs site/test/*.test.mjs match/test/*.test.mjs diag/test/*.test.mjs
+  backup/test/*.test.mjs qa/test/*.test.mjs watch/test/*.test.mjs: offline, about a minute)
   The tests drive the real fetch handler and cron against an in-memory SQLite copy of the schema,
   with a fake clock: the money rules after every scenario (test/helpers.mjs audit: balances = the
   ledger, WINNING within coins, nothing made or lost by a match, every account's BOUGHT total =
@@ -171,6 +197,11 @@ TEST
   automatic check with the tests' own rules only (shadow, ban, clear, quitting, the breaker, the
   cut after a ban), nothing automatic without REPORT_RULES, the ticket's reason, the upkeep, and
   the REPORTS page's decisions (once each, in the audit log).
+  For SUPPORT (test/support.test.mjs, admin/test/support.test.mjs, support_page.test.mjs): every
+  refusal and limit, also with calls at the same moment, a message that comes twice, words in any
+  script, a ref that is another player's, the answers not read yet, the way to a new phone, the
+  upkeep, a deleted account; and the pages: two admins at once, an answer that got lost on the way,
+  every state of a ticket and of what it is about, and a player's words always as text.
   For the gift rules (test/gift.test.mjs, admin/test/gifts.test.mjs, migration 0015 in
   test/migration.test.mjs): only bought coins go, the waits, the day limits, the switches, RESTORE
   COINS, REVERSE (all or part of a gift, once). For wa-diag and wa-backup: their own READMEs. The
@@ -234,13 +265,16 @@ TEST WORLD (world/; all of it: world/README.txt)
   Its tests (offline, a few minutes; not part of npm test): node --test world/test/*.test.mjs
 
 DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
+  The next live update has its own list, from what is live today: DEPLOY_MONEY_V3.txt. Here is what each
+  part of a deploy does.
   The order matters: the database first, then wa-api, then wa-relay, then wa-admin, then wa-dl.
   wa-match (MATCH SERVER below) is deployed only on the owner's go, and before the wa-api that
   binds it.
   1. The database exists already (database_id in the wrangler.toml files). Only when starting over:
        npx wrangler d1 create wolf-arena     and put the printed database_id into wrangler.toml,
        relay/wrangler.toml, pay/wrangler.toml, admin/wrangler.toml, dl/wrangler.toml,
-       match/wrangler.toml and backup/wrangler.toml (its DB block).
+       site/wrangler.toml, match/wrangler.toml, backup/wrangler.toml and watch/wrangler.toml (the DB
+       block of the last two).
   2. npx wrangler d1 migrations apply wolf-arena --remote
      It applies, in order, only the files the database has not had yet. From 0005: 0006 (the
      tables config, restores and gifts, the withdrawals' note and by, the ledger's note and new
@@ -268,6 +302,12 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      0021 (two columns of accounts with defaults, two indexes; nothing that is there changes) comes
      before the wa-api that reads it: without it POST /v1/recover, /v1/recovery/new and
      /v1/recovery/saved answer 503 "maintenance"; every other call works.
+     0022 (SUPPORT's tables, new tables only: SUPPORT below) comes before the setting support is
+     turned on (wa-admin refuses it before); while that is off no call of a player reads them.
+     0023 (site_days, a new table only) is the public website's: without it the site works and its
+     numbers are not kept (SITE.txt).
+     0024 (search_slots, a new table only) comes before the match servers: without it the searches are
+     not counted (the log says so), and every one goes on.
   3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
      version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
      which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell
@@ -280,16 +320,16 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      must name IP_KEY (it shows names only). Never in a file, [vars] or a chat; nobody needs to
      keep it (it is never typed again), and a new one (after a leak: the same line) only starts
      each IP's counts of the day afresh. It keys the hash that is all the per-IP counters
-     keep of an IP (PRIVACY below). Without it this wa-api makes no new account and answers no
-     restore look-up (500 "server"; the log says "IP_KEY is not set"); everything else works.
-     On the day of the deploy each IP's counts start afresh: the rows of the wa-api before (a
-     SHA-256 with a salt in this public repository, which trying every IPv4 address undoes)
-     match nothing now, and the cron deletes them within 2 days. Not migrated; to drop them at
+     keep of an IP (PRIVACY below). Without it this wa-api makes no new account, answers no
+     restore look-up and takes no SUPPORT message (500 "server"; the log says "IP_KEY is not
+     set"); everything else works.
+     On the day of the deploy each IP's counts start afresh: the rows of the wa-api before match
+     nothing now, and the cron deletes them within 2 days. Not migrated; to drop them at
      once (it only starts the day's counts afresh once more), a few minutes after the deploy
      (the wa-api before can still finish a few requests while the new one takes over; a row it
      writes after the DELETE goes with the cron within 2 days as well):
        npx wrangler d1 execute wolf-arena --remote --command "DELETE FROM ip_days"
-     A rollback to a wa-api before this one (THE WAY BACK below) writes such rows again.
+     A rollback to a wa-api before this one (THE WAY BACK below) writes rows of its own form again.
      npx wrangler deploy                                     (wa-api)
      TEST_MODE and MAX_ACCOUNTS come from [vars] in wrangler.toml ("true" gives start and daily
      coins). TRANZUPI_KEY and IP_KEY are Worker secrets (npx wrangler secret put), never a file;
@@ -378,22 +418,33 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                           Cashfree; none is connected). Without it their calls answer 404 and
                           nothing is kept; with it only their signed calls are kept.
     MATCH_SERVER_KEY_CF   wa-api and wa-match: the Cloudflare match host's own key (MATCH SERVER
-                          below; without it, the shared MATCH_SERVER_KEY as before).
-    MATCH_SERVER_KEY_NODE wa-api and the Node host: the Node host's own key (the same).
-  SETTINGS (off or 0 by default, but the two whose default is named)
+                          below; without it that host makes no match).
+    MATCH_SERVER_KEY_NODE wa-api and the Node host: the Node host's own key (without it, the shared
+                          MATCH_SERVER_KEY as before).
+  SETTINGS (off or 0 by default, but the three whose default is named)
     withdraw_restore_wait_h   WITHDRAWAL WAIT AFTER RESTORE: for that many hours (0 to 720) after
                               RESTORE COINS moved coins into an account, its withdrawal requests
                               are refused: 403 "off" {what: "withdraw", why: "restored", until}.
     recovery_keyed            KEYED RECOVERY CODES: new and renewed codes are kept with REC_KEY.
                               Set REC_KEY first: without a usable one the codes stay in the plain
                               form (the log says so once).
-    room_pass                 ROOM PASS: the pass in the urls of Cloudflare match rooms (MATCH
-                              SERVER below).
-    paid_same_app             PAID ROOMS: SAME APP ONLY: a join into a paid challenge made in the
-                              other app (the Unity game sends app "unity" on create and join; the
-                              Godot game sends none) is refused, 409 "other_app", and pays nothing
-                              (SERVER.txt /v1/t/<tid>/join). Off: every join as before. Needs
-                              migration 0019 (as the wa-api that reads it does).
+    room_pass                 ROOM PASS: the pass in the urls of Cloudflare match rooms; wa-match
+                              makes matches only while it is on (MATCH SERVER below).
+    match_host                MATCH SERVER (cf or node; default cf): which of the two match servers
+                              makes the new matches, once wa-api has both; a BR is always on the
+                              Node host. What goes on stays where it is: after a switch a seat, a
+                              room code and a started paid room are found on the other one too
+                              (src/match.js AFTER A SWITCH).
+    match_cf_rooms,           (not in the panel: the command is in DEPLOY_MATCH_CF.txt 9) how many
+    match_cf_day              rooms wa-match has at once (default 50) and makes a day in India
+                              (default 1000), for paid rooms a quarter more; past that a search,
+                              a new room and a start get 503 "full". 0: no new room at all.
+    paid_same_app             PAID ROOMS: SAME APP ONLY: a join of the Godot game (it sends no app)
+                              into a paid challenge of the Unity game (app "unity" on create and
+                              join) is refused, 409 "other_app", and pays nothing (SERVER.txt
+                              /v1/t/<tid>/join). A join of the Unity game into a challenge of the
+                              Godot game is always refused so, on or off. Needs migration 0019 (as
+                              the wa-api that reads it does).
     paid_sizes                PAID ROOM SIZES (players a side; default 1, 2, 4; one or more of
                               them): the sizes a paid room can be made with; another one is
                               refused, 403 "off" {what: "paid_size"}. Rooms that are open go on.
@@ -413,12 +464,13 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               whose game reports "integrity": "v1 sig=mismatch ..." (its APK is
                               not signed with the game's key) is refused, 403 "integrity" (design
                               MATCH_SERVER.txt TICKETS: THE INTEGRITY REPORT), and so is the
-                              create or join of a paid challenge, before any coin moves
-                              (SERVER.txt /v1/t/create). A paid room's seat is never refused: its
-                              player paid. The report is never stored or logged; a game that
-                              sends none, or another form, plays as before.
-    net_stats                 ROUND-TRIP COUNTS (ONLINE MATCHES): wa-match counts the round trips
-                              of its sockets by day, Cloudflare data centre, kind and bucket into
+                              create or join of a paid challenge that brings such a report, before
+                              any coin moves (SERVER.txt /v1/t/create). A paid room's seat is never
+                              refused: its player paid. The report is never stored or logged.
+    net_stats                 ROUND-TRIP COUNTS (SETTINGS > ONLINE MATCHES ON CLOUDFLARE, as
+                              room_pass and paid_rtt_cap_ms: the Node host, our own match server,
+                              reads none of the three): wa-match counts the round trips of its
+                              sockets by day, Cloudflare data centre, kind and bucket into
                               the table net_stats (migration 0020); nothing of a player is kept.
     paid_rtt_cap_ms           PAID ROOM LAG LIMIT (0 to 1000 ms; 0 off, planned 150): a paid
                               room's first join of a slot gets in only once the room measured its
@@ -431,7 +483,8 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
   Both are closed by maintenance as the other money calls are; a closed account gets 403 "closed".
   POST /v1/t/<tid>/kick {id}: the host takes a player out of his open paid room; the fee goes back
   to the player, who cannot join that room again (SERVER.txt). Never closed, as leave and cancel.
-  503 "maintenance" {msg}: besides a maintenance text (the money calls, as before), wa-api answers
+  503 "maintenance" {msg}: besides a maintenance text (the money calls and new online matches:
+  match_open in MATCH SERVER below), wa-api answers
   it to a call that reads a column or table the database does not have yet (a wa-api deployed
   before its migration; it was 500 "server"; one log line, with the error's message only), and to
   every call the settings can close (create, join, invite, start, buy, withdraw, gift, the recovery
@@ -445,8 +498,9 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
   SETTINGS
     features.direct_strangers  SWITCHES > DIRECT WITH STRANGERS (ON by default, as before): a free
                               match's direct path (phone to phone) also with players who are not
-                              friends. The games obey it (Godot 1.14.1 and Unity read
-                              cfg.features.direct_strangers); it closes no call of the server.
+                              friends. Godot 1.14.1 obeys it (cfg.features.direct_strangers); the
+                              Unity game plays every online match on the match server, so nothing
+                              changes there. It closes no call of the server.
     paid_min_version          PAID ROOMS NEED VERSION ("" by default: every version): a version name
                               such as 1.14.1. A paid room's create, join, invite and start refuse a
                               game whose last hello gave an older version: 403 "update" {what:
@@ -467,8 +521,8 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
                               new one included. BUY past it: 429 "slow" {why: "spend", limit, msg}
                               before TranzUPI is asked; two BUYs at once are counted again inside
                               the order's INSERT, so they cannot pass it together (the refused order
-                              is kept closed at once, as for ORDERS_PER_DAY). Every game version
-                              shows TOO MANY ORDERS TODAY.
+                              is kept closed at once, as for ORDERS_PER_DAY). The Unity game shows
+                              the msg, the Godot versions TOO MANY ORDERS TODAY.
   POST /v1/adult {"adult": true} -> {adult}: the player's "I am 18 or older" (accounts.adult = the
   moment of the first call; a later call changes nothing); signed like every call, never closed.
   The new wa-api reads accounts.adult only while adult_only is on and the version only while
@@ -529,17 +583,13 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
       A secret that is not a whole number refuses those three with 503 "mint_cfg" until the owner
       fixes it (a mistake must not pass for no limit).
     REVIEW MARKS in WITHDRAWALS (M12; admin/src/collusion.js; the wa-admin secret COLLUSION_RULES,
-      JSON, none = the defaults): signs, in data the game keeps anyway, that two accounts may play
-      for each other, worked out when the list is read from the player's last 30 days on this
-      account; a CHECK line under the request. They only ask the owner to look: nothing is held,
-      refused or moved. same_loser (one player lost at least 3 of the paid rooms whose prize it
-      took), gift_loser (at least 1 coin of gifts from players who lost such rooms), free_coins (at
-      least 50 % of its wins, and at least 100 coins, were the fees of players who never bought
-      coins; off unless both are met), no_show (at least 1 of those rooms had nobody of the losing
-      side in the match), new_upi (the UPI ID is not the one of its first withdrawal in this life of
-      the account, in any case). COLLUSION_RULES {same_loser, gift_loser, free_pct, free_min,
-      no_show, new_upi}: any of them, whole numbers, 0 = that mark off; a field out of range keeps
-      its default and the log names it once. No IP address or device is stored for them.
+      JSON, none = the code's own numbers): signs, in data the game keeps anyway, that a request is
+      worth a look before it is paid, worked out when the list is read; a CHECK line under the
+      request says which. They only ask the owner to look: nothing is held, refused or moved.
+      COLLUSION_RULES {same_loser, gift_loser, free_pct, free_min, no_show, new_upi}: any of them,
+      whole numbers, 0 = that mark off (admin/src/collusion.js says what each counts; the private
+      notes have the numbers); a field out of range keeps its default and the log names it once. No
+      IP address or device is stored for them.
     THE AUDIT LOG keeps a UPI ID masked (B8; admin/src/db.js UPI_MASKED): the first 2 characters,
       "***@" and the bank's handle ("pl***@okaxis") in the rows of CLAIM, PAID, REJECT and BOUNCED
       (rows written before this deploy keep what they have). The withdrawal itself keeps the
@@ -601,8 +651,12 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
   at a glance, BONUS TO ALL, LAST BACKUP and NEW CRASHES: red when the last good copy is more than 8
   days old, the newest run failed or was cut off, or the last copy does not hold everything, with
-  what is missing), WITHDRAWALS (PAID / REJECT; the gifts a player got and its paid-room wins), PLAYERS (every player; ADD / MINUS coins, BLOCK, UNBLOCK, DELETE, GIFT SWITCHES,
-  its GIFTS card), TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE REFUND),
+  what is missing; THE WATCH, what wa-watch saw last: a red line for each thing that is wrong now,
+  and one when the watch itself has stopped), WITHDRAWALS (PAID / REJECT; the gifts a player got and
+  its paid-room wins),
+  SUPPORT (what the players write to the team, and its answers: SUPPORT below), PLAYERS (every
+  player; ADD / MINUS coins, BLOCK, UNBLOCK, DELETE, GIFT SWITCHES, its GIFTS card),
+  TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE REFUND),
   GIFTS (the coins players sent each other, TOP, REVERSE), SETTINGS (the runtime settings, no game
   update: the server obeys within about 30 s, every phone with a game that reads them within about 5
   minutes, as it asks again every CFG_REFRESH_S while its lobby shows, and the relay obeys
@@ -625,22 +679,21 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     ADMIN_PATH moves the panel to a new link at once (the old one answers 404); sessions do not
     depend on it, so after a leak also use LOG OUT EVERYWHERE (ADMIN page) or change the password.
     WHEN THE LINK HAS LEAKED, OR EVERY LOGIN IS LOCKED ("Too many wrong passwords", for everybody):
-    whoever has the link can keep every login locked, the owner's too (30 wrong passwords an hour
-    are enough). The way back in: set a new ADMIN_PATH (DEPLOY below: npx wrangler secret put
-    ADMIN_PATH). The old link answers 404 at once, and the login guard belongs to the path: at the
-    new link it starts afresh, so the owner can log in at once. Then LOG OUT EVERYWHERE (ADMIN page)
-    and change the password if it may be known. Without a new path (a lock the owner made himself),
-    either wait (at most an hour) or end it with
+    set a new ADMIN_PATH (DEPLOY below: npx wrangler secret put ADMIN_PATH). The old link answers
+    404 at once, and the login guard belongs to the path: at the new link it starts afresh, so the
+    owner can log in at once. Then LOG OUT EVERYWHERE (ADMIN page) and change the password if it may
+    be known. A lock the owner made himself ends by itself (within the hour) or with
       npx wrangler d1 execute wolf-arena --remote --command "DELETE FROM admin_locks; DELETE FROM admin_fails"
-    (whoever has the link can lock it again at once).
 
   DEPLOY (after the migrations and wa-api: DEPLOY above)
     cd LoneWolfArena/server/admin
     npx wrangler deploy
       admin/wrangler.toml: name "wa-admin", workers_dev = true (wa-admin.wolfarena.workers.dev),
       preview_urls = false, the D1 binding DB (database "wolf-arena", the same database_id as
-      wa-api), DIAG and BACKUP (CRASHES, LAST BACKUP: the databases of wa-diag and wa-backup), the
-      page's files bundled as text; no secret in it. Until ADMIN_PATH is set, every path answers 404.
+      wa-api), DIAG and BACKUP (CRASHES, LAST BACKUP: the databases of wa-diag and wa-backup), WATCH
+      (THE WATCH; a # stands before each line of its block until wa-watch has its database), the
+      page's files bundled as text, Workers Logs without invocation logs; no secret in it. Until
+      ADMIN_PATH is set, every path answers 404.
     node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
       prints a new ADMIN_PATH (43 characters): put it in the password manager, then
     npx wrangler secret put ADMIN_PATH
@@ -681,9 +734,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     ADMIN_TOTP_KEY, bound to the admin's name); no answer, log or audit row shows it again.
     THE CODE: 6 digits; the code of the 30 seconds before or after works too (a phone's clock a
     little off); each code logs in once (the same code again, even at once from another browser, is
-    refused). A wrong code counts as a wrong password in the login guard (SECURITY below: 5 from
-    an IP lock it for 15 minutes) and writes the audit row "Wrong login code"; a right password
-    without a code is not counted.
+    refused). A wrong code counts as a wrong password in the login guard (SECURITY below) and writes
+    the audit row "Wrong login code"; a right password without a code is not counted.
     TURN OFF: the password again and a code from the app.
     A LOST PHONE (the owner's reset; only somebody who can change the Worker's secrets): set a NEW
     ADMIN_TOTP_KEY as above. Every key stored before was sealed with the old one, so the next right
@@ -711,6 +763,11 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     - Log in with the user above: HOME shows the accounts (open / the limit), the coins in both
       wallets, the withdrawals waiting, today's orders and the rooms; ADMIN lists this session and
       the AUDIT LOG has its "login" row.
+    - The panel's code writes into its log only when something is wrong (a page that answered 500
+      "server", a secret of the wrong form). Once it has written a line, open that log event in
+      Workers Logs (the dashboard: Workers & Pages, wa-admin, Logs) and confirm it carries no
+      request url, headers or IP (the url would hold the private link); if it does, turn
+      [observability] off in admin/wrangler.toml (enabled = false) and deploy again.
 
   THE ONE-TIME WELCOME BONUS (after the new wa-api is deployed: DEPLOY step 3)
     The accounts made before this deploy never got a welcome bonus; new ones get it when they are
@@ -729,9 +786,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     shows that row: Welcome bonus (one per player), DEPOSIT minus the bonus, "restored from" the
     old account (a link to its page, with its own welcome bonus). A bonus here with any other
     reason (a festival bonus) is not a welcome bonus and nothing takes it back. RESTORE COINS waits
-    while the new phone is in a paid room (its fee would be out of reach): the player leaves the
-    room or lets its match end, then restores. What the rule does not catch: SERVER.txt hello, ONE
-    WELCOME BONUS PER PLAYER.
+    while the new phone is in a paid room: the player leaves the room or lets its match end, then
+    restores. The whole rule: SERVER.txt hello, ONE WELCOME BONUS PER PLAYER.
     The same through the API (with the session cookie of a login):
       GET  /<ADMIN_PATH>/api/bonus/preview?amount=10&wallet=deposit&reason=Welcome%20bonus&once=1
            -> {count, total}
@@ -758,13 +814,12 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
       a call, at LOG OUT or LOG OUT EVERYWHERE, and when the password changes (except the browser
       that changed it).
     - The login guard: every password check is counted before the password is checked, in one D1
-      batch, so requests sent all at once get no more checks than requests sent one by one: at
-      most 5 from one IP within 15 minutes and 30 within an hour from anywhere. The 5th wrong
-      password from an IP locks that IP for 15 minutes; the 30th within the hour locks every login
-      for 15 minutes, and for as long as 30 are within the hour (429, with Retry-After). A new
-      ADMIN_PATH starts the guard afresh (THE PRIVATE LINK above). "No such user" and "wrong
-      password" get the same answer after the same work. An IP is kept only as a keyed hash. A
-      wrong code of TWO-STEP LOGIN (above) counts as a wrong password.
+      batch, so requests sent all at once get no more checks than requests sent one by one. Too many
+      wrong passwords from one IP lock that IP for a while, too many in all lock every login for a
+      while (429, with Retry-After; admin/src/session.js has the counts and times). A new ADMIN_PATH
+      starts the guard afresh (THE PRIVATE LINK above). "No such user" and "wrong password" get the
+      same answer after the same work. An IP is kept only as a keyed hash. A wrong code of TWO-STEP
+      LOGIN (above) counts as a wrong password.
     - CSRF: every API call needs the header X-WA-Admin: 1; a change is a POST with JSON and the
       panel's own Origin; a GET never changes anything. Every answer carries the CSP (the page's
       own scripts, styles, fonts, images and calls only; never framed), nosniff, DENY,
@@ -795,10 +850,9 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   restore, recovery and gifts to it are refused. Its coins, recovery code and restore
   copy are kept for an UNBLOCK. DELETE removes the account row (after the panel's checks), so the
   phone can start again as a new player; the ledger, orders and withdrawals stay for the books.
-  DELETE is refused while the player is blocked (the phone would be back at once as a new player,
-  with the welcome bonus): BLOCK is the way to keep someone out; UNBLOCK, then DELETE, lets the
-  phone start again. The phone comes back with the same id: its coin history still shows the old
-  rows, the DELETE reason too (so write it for the player to read). A
+  DELETE is refused while the player is blocked: BLOCK is the way to keep someone out; UNBLOCK, then
+  DELETE, lets the phone start again. The phone comes back with the same id: its coin history still
+  shows the old rows, the DELETE reason too (so write it for the player to read). A
   payment that comes after a DELETE adds no coins anywhere: its order turns 'orphan' and HOME shows
   a TO REFUND BY UPI tile (COIN ORDERS, state PAID, PLAYER DELETED, with the UTR): send that money
   back by UPI by hand.
@@ -812,14 +866,12 @@ the admin panel's REPORTS page, admin/src/reports.js)
   check them). MY REPORTS shows his own reports of the last 30 days (the 20 newest): RECEIVED,
   ACTION TAKEN, NO VIOLATION FOUND or CLOSED. Nobody is told who reported him. Games 1.13 and 1.14
   never call this.
-    POST /v1/reports/send  one report, signed like every /v1 call: 10 a reporter and IST day (429
-                           "reports"), one per reporter, player and place (again: nothing
+    POST /v1/reports/send  one report, signed like every /v1 call: a fixed number a reporter and IST
+                           day (429 "reports"), one per reporter, player and place (again: nothing
                            changes), 404 "player", 409 "self", 503 "busy" (the game's reports of
-                           the day are in: 500 a day unless REPORT_RULES says otherwise; the last
-                           fifth of them only from players who played: an account at least 24
-                           hours old with a refereed match, or with REPORT_RULES on its min_age_h
-                           and min_matches). Both caps are decided in the write itself: calls
-                           sent at once never get past them
+                           the day are in: day_max of REPORT_RULES, or the code's own cap). Both
+                           caps are decided in the write itself: calls sent at once never get past
+                           them (src/reports.js)
     GET  /v1/reports       MY REPORTS
   WHAT THE SERVER DECIDES BY ITSELF: only with the data of the matches its own referee played
   (relay, P2P and LAN matches leave none), and only when the wa-api secret REPORT_RULES (JSON; its
@@ -840,7 +892,8 @@ the admin panel's REPORTS page, admin/src/reports.js)
   VIOLATION FOUND; reports another ban decided stay ACTION TAKEN). Every decision is
   in the AUDIT LOG. A ban, automatic or given there, stops the tickets of the new game's online
   matches only (403 "banned" with until, level and reason): games 1.13 and 1.14 ask for no
-  ticket, so BLOCK on PLAYERS keeps their players out.
+  ticket, so BLOCK on PLAYERS keeps their players out. The paid room a player is in goes on with
+  him (he paid; SERVER.txt /v1/t/create): the page says so, and that FORCE REFUND on ROOMS ends it.
   KEPT: a report 90 days (one still waiting after 30 days is closed: its reporter reads CLOSED), a
   stored check 90 days, the day counters 7 days (the cron's run in the first 5 minutes of each
   hour, at most 100 rows a statement); the bans given on the REPORTS page for good (the account's
@@ -848,8 +901,7 @@ the admin panel's REPORTS page, admin/src/reports.js)
   no copy keeps a report's words and lines past its 90 days (backup/README.txt WHAT IS COPIED).
   WRITES: a plain report writes at most 8 rows as D1 counts them (its indexes and the day counter
   included); a new check adds its stored row, and an automatic ban adds the ban and also moves the
-  target's waiting cheat reports. The day's cap (500 when REPORT_RULES has none) keeps them far
-  below the daily writes.
+  target's waiting cheat reports. The day's cap keeps them far below the daily writes.
   DEPLOY (only on the owner's go):
     1. The migration 0014_reports.sql: npx wrangler d1 migrations apply wolf-arena --remote. New
        tables only: the running wa-api and wa-admin never read them.
@@ -861,6 +913,83 @@ the admin panel's REPORTS page, admin/src/reports.js)
   reads them). The automatic bans are match_actions rows, which the ticket of every wa-api reads;
   the bans given on the REPORTS page hold only while this wa-api runs (an older one never reads
   player_bans) and hold again once it is back.
+
+SUPPORT (wa-api src/support.js, migration 0022_support.sql; the admin panel's pages SUPPORT and
+TICKET, admin/src/support.js; the runtime setting support, OFF by default; deployed only on the
+owner's go)
+  There is no support e-mail and no phone number: a player writes to the team in the game, and the
+  team answers in the admin panel. He picks what it is about (payment, withdraw, room, account, bug,
+  privacy, idea, other), may name an order, a withdrawal or a room of his own, and writes 10 to 500
+  characters in any script; the game adds its version code and the phone's model. No file, no
+  address and no number is asked for. Only the player and the team ever see a ticket, and he reads
+  THE TEAM, never who of it answered.
+  A TICKET IS
+    open      he wrote last and waits for the team
+    answered  the team wrote last; a word from him opens it again
+    closed    the team closed it, or it closed by itself 7 days after an answer without a word from
+              him. Nobody writes in it any more: for anything else he starts a new one
+  THE SWITCH: support (SETTINGS, SUPPORT IN THE GAME; the game reads it as cfg.support). Off: the
+  three calls answer 404 "off" and GET /v1/lobby has no `support`; the tickets stay, the panel's
+  pages work on, and an answer waits until it is on again. wa-admin refuses to turn it on (409
+  support_table) until migration 0022 is applied. The setting maintenance does not close the calls:
+  a player can ask for help then too.
+    GET  /v1/support       {open_max, left_today, keep_days, tickets}: his own, the newest change
+                           first, 10 at most: {id, topic, ref ("" none), state, at, upd, unread,
+                           msgs: [{who: "me" | "team", at, words}]}, the newest 20 messages of
+                           each, the oldest of them first
+    POST /v1/support/send  {id?, topic, ref?, words, ver, device} -> {id, left_today}: a new
+                           ticket or, with the id of one of his that is not closed, one more
+                           message in it. 400 "bad"; 429 "support_day" (5 messages a player and
+                           IST day); 409 "support_open" (2 of his wait already: no third one);
+                           409 "support_closed" (closed, gone, or not his); 503 "support_full"
+                           (the day's messages of the whole server are in: 500, the last 100 of
+                           them only from players who bought coins or have an account a day old;
+                           or those of his address: 50). Every limit is decided in the write
+                           itself, so calls sent at once never get past one together. A ref that
+                           is not his is left out without a word. The words he sent last, sent
+                           again while they wait (the answer got lost on the way), write nothing:
+                           the answer is the first one's
+    POST /v1/support/read  {id, at?} -> {unread}: that ticket's answers are read, all of them or
+                           those up to the time `at`; unread: what is left in all his tickets
+    GET  /v1/lobby         adds support {unread} while the switch is on: the answers he has not
+                           read, 10 at most
+  THE WORDS are kept as plain text (src/support.js cleanWords): line breaks, one empty line in a row
+  at most, single spaces, nothing that cannot be seen. The game and the panel show them as text.
+  THE PAGES (the admin panel; on a phone SUPPORT is under MORE). SUPPORT: WAITING (the longest wait
+  first, red after a day), ANSWERED and CLOSED (the newest first), each by topic; the menu and HOME
+  say how many wait, HOME since when. TICKET: the talk; the order, withdrawal or room it is about as
+  it stands now, with the way to it; the player (coins, diamonds, bans, his game and phone; the way
+  to his PLAYER page) and his other tickets; the answer, 800 characters at most, in the admin's own
+  words or from a ready one (admin/src/support.js READY: put into the box to be changed, never sent
+  by itself). SEND ANSWER, SEND AND CLOSE and CLOSE ask once more, and go through only while the
+  talk is still the one on the page: what another admin answered or the player wrote meanwhile is
+  read first, so two admins never send two answers by accident, and the typed words stay. Each is
+  one row of the AUDIT LOG: who, when, which ticket, never the words.
+  FIRST DO IT, THEN WRITE IT: an answer moves no coins. CREDIT THIS ORDER, REJECT and FORCE REFUND
+  come before the ready answer that tells of them. ACCOUNT DELETION is the other way round: the
+  answer first, DELETE on the PLAYER page a day later, as a deleted account takes its tickets along.
+  A blocked account gets 403 "blocked" here as everywhere: it can neither write nor read an answer.
+  KEPT: a ticket until 90 days after it was closed. All tickets of an account go when it is deleted;
+  a recovery code takes them along to the new phone. The day counters: 7 days. The upkeep runs in
+  the cron's first run of each hour whatever the switch says, at most 100 tickets a statement. No
+  backup copy holds a ticket (backup/README.txt WHAT IS COPIED).
+  WRITES: a message writes about 10 rows as D1 counts them (its indexes and the day counters
+  included), so a full day of 500 about 5,000. The lobby's count reads an index that holds only the
+  tickets with an answer not read yet: for most players no row at all.
+  DEPLOY (only on the owner's go):
+    1. The migration 0022_support.sql: npx wrangler d1 migrations apply wolf-arena --remote. New
+       tables only: the running Workers never read them.
+    2. wa-backup (cd backup && npx wrangler deploy), where it runs already: one from before this
+       part copies a table it does not know whole, the words of the tickets too (the first run of
+       this one drops such a copy).
+    3. wa-api (npx wrangler deploy): while the switch is off every call answers as before.
+    4. wa-admin (cd admin && npx wrangler deploy). SUPPORT says NOBODY IS WAITING; when it says
+       SUPPORT IS NOT SET UP, step 1 is missing.
+    5. SETTINGS, SUPPORT IN THE GAME: ON, once somebody looks at the page every day.
+  THE WAY BACK: the switch off; wa-api follows within about 30 s. A rollback of wa-api or wa-admin
+  works with the tables in place (nothing else reads them): the wa-api before does no upkeep, the
+  wa-admin before leaves the tickets of a player it deletes, and this wa-api's run at 04:00 IST
+  deletes those.
 
 DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
   The private page where players get the game: https://wa-dl.wolfarena.workers.dev/<TOKEN>/ (the
@@ -1008,9 +1137,10 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
 MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
   The referee of online matches: wa-match on Cloudflare (rooms of up to 8 players, a Durable Object
   each, and the matchmaker) and the Node host on a machine of its own (BR rooms; MATCH_SERVER.txt
-  HOSTS AND STORAGE). Not deployed yet, and deployed only on the owner's go: until wa-api has a host
-  (the binding MATCH with MATCH_CF_URL, or MATCH_NODE_URL), POST /v1/match/ticket answers 503
-  "match_off" and the game plays as it does today.
+  HOSTS AND STORAGE). With both, the runtime setting match_host says which of them makes the new
+  matches (SETTINGS > MATCH SERVER). Not deployed yet, and deployed only on the owner's go: until
+  wa-api has a host (the binding MATCH with MATCH_CF_URL, or MATCH_NODE_URL), POST /v1/match/ticket
+  answers 503 "match_off" and the game plays as it does today.
 
   THE KEYS (Worker secrets, npx wrangler secret put <NAME>; never in a file, [vars] or a chat; each
   at least 32 characters):
@@ -1019,34 +1149,50 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
     MATCH_SERVER_KEY_CF     on wa-api and on wa-match, the same value (the signed requests between
                             them, and the room passes)
     MATCH_SERVER_KEY_NODE   on wa-api and in the Node host's environment, the same value
+    MATCH_TICKET_KEY_CF, MATCH_TICKET_KEY_NODE   on wa-api only: what it signs the tickets for that host
+                            with, once the host's MATCH_TICKET_KEY is a value of its own (a machine that
+                            made its keys itself: house/HOUSE.txt JOINING). Not set: MATCH_TICKET_KEY
   A host without its own key, and wa-api for that host, use the one shared MATCH_SERVER_KEY
   instead, the same on both sides; once a host's own key is set, the shared one is never read for
-  it (one rule for both sides: match/src/host/sign.js hostKey).
+  it (one rule for both sides: match/src/host/sign.js hostKey). wa-match alone wants its own: without
+  MATCH_TICKET_KEY, MATCH_SERVER_KEY_CF or room_pass on it answers every ask "match_off", and its log
+  says which of the three is missing (match/src/cf/door.js).
 
   THE ROOM PASS (the runtime setting room_pass, off by default: SETTINGS > ROOM PASS in the admin
   panel). On: wa-api writes each Cloudflare room's pass into the room's url,
-  /v1/match/<room id>_<pass>, and wa-match refuses a url without the pass of its room (404, no
-  Durable Object named). Off: wa-api's urls carry the room id alone, and wa-match takes those as
-  well as urls with a pass. wa-match reads the setting itself from the game's database (at most
-  once every 30 s; when it cannot read it and knows no value yet, it asks for the pass). So wa-api
-  and wa-match can be deployed in either order: with room_pass off every url works, and a url with
-  its pass always does.
+  /v1/match/<room id>_<pass>, and wa-match makes matches. Off: wa-match makes none (its answer to
+  every ask is "match_off"); a match that goes on is played to its end, and its players come back to
+  it with the url they have. On or off, wa-match knows a room by its url with the pass alone: any
+  other url is a 404, and no Durable Object is named. It reads the setting itself from the game's
+  database (at most once every 30 s; when it cannot read it and knows no value yet, it counts as on).
 
-  BLOCKS AND FRIENDS ONLY (design MATCH_SERVER.txt TICKETS and MATCHMAKING). A ticket ask may
-  carry the player's block list, his DUEL CHALLENGES FROM and his friends (each optional, at most 50
-  ids; used for that ask only, never stored or logged). Blocks always count: two players who block
-  each other never share a quick room, and a custom room refuses a joiner a member blocks or who
-  blocks a member. DUEL CHALLENGES FROM counts only in quick matches and only while the runtime
-  setting match_friends_only is on (off by default: SETTINGS > FRIENDS ONLY IN MATCHMAKING): FRIENDS
-  ONLY meets only friends, NOBODY gets 403 "nobody". Old games send none of it: nothing changes.
+  NEW ONLINE MATCHES (the runtime setting match_open, on by default: SETTINGS > NEW ONLINE MATCHES).
+  Off, no new match on the match server is begun, free or paid: a ticket for a quick match or a
+  custom room, and a paid room of the Unity game made, joined, invited to or started, is refused, 403
+  "off" {what: "match", msg}. A MAINTENANCE text closes the same, 503 "maintenance" {msg}. A match
+  under way goes on to its end, with every seat it gave and every paid seat, and the Godot game's
+  rooms are not touched (SERVER.txt ONLINE MATCHES CLOSED). Before work on the match server: turn it
+  off, wait until the matches under way are over (never longer than MM.KEEP_MS, 45 minutes), then
+  begin.
 
-  THE HIDDEN NUMBERS (owner decision 17 Dec, audit C1-C17). The anti-cheat's thresholds are in this
-  public repository, so a cheat could be tuned just inside them. Three optional JSON secrets (npx
-  wrangler secret put <NAME>; never in a wrangler.toml [vars] or a file) replace them; each key is
-  optional, and a key that is missing, of the wrong type or out of its range keeps the code's own
-  value (one log line names the keys not used, never a value). Without the secrets everything works
-  as before. Set live values DIFFERENT from the public ones, inside the ranges (where an honest phone
-  never trips them), after checking them on the cloud phones and in the local match stack:
+  BLOCKS AND FRIENDS ONLY (design MATCH_SERVER.txt TICKETS and MATCHMAKING). A ticket ask may carry
+  the player's block list, his DUEL CHALLENGES FROM and his friends (each optional; at most
+  MM.BLOCKED_MAX and MM.FRIENDS_MAX ids of match/src/core/matchmaker.js; the ask's cap, src/match.js
+  TICKET_MAX, holds 200 blocks; used for that ask only, never stored or logged). A game that keeps a
+  longer list goes out only once wa-api and the match server that take it are live. Blocks always
+  count: two players who block each other never share a quick room, and a custom room refuses a
+  joiner a member blocks or who blocks a member. DUEL CHALLENGES FROM counts only in quick matches
+  and only while the runtime setting match_friends_only is on (off by default: SETTINGS > FRIENDS
+  ONLY IN MATCHMAKING): FRIENDS ONLY meets only friends, NOBODY gets 403 "nobody". Old games send
+  none of it: nothing changes.
+
+  THE HIDDEN NUMBERS. The numbers of the anti-cheat and of the request limits in this repository are
+  only the code's own; the live values belong in three optional JSON secrets (npx wrangler secret put
+  <NAME>; never in a wrangler.toml [vars] or a file). Each key is optional, and a key that is missing,
+  of the wrong type or out of its range keeps the code's own value (one log line names the keys not
+  used, never a value). Without the secrets everything works as before. The private notes have the
+  values. Before a new one is set it is checked on the cloud phones and in the local match stack: an
+  honest phone never reaches it.
     ROOM_LIMITS  wa-match (and the Node host's environment): BUCKET_RATE, BUCKET_DEPTH, FLOOD,
                  WINDOW_S, BAD_TICKS, BAD_VALUES and MEASURE {the aim measures, in ticks, degrees
                  and metres} (match/src/core/limits.js has each key's range).
@@ -1057,65 +1203,52 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
     API_LIMITS   wa-api: RATE, RATE_WINDOW_S, NEW_ACCOUNTS_PER_IP (src/limits.js). The Godot game
                  calls the same wa-api: a value under the public one is stricter for every phone.
   The ban ladder (1 day, 7 days, for good) stays public: the Privacy Notice states it.
-  THE BREAKER (C13): it lifts the bans of one reason and makes that reason kick only for a day when
-  more than ACCOUNTS (20) ESTABLISHED accounts (made MIN_AGE_D, 3, days ago or more, with MIN_MATCHES,
-  1, refereed matches or more) are banned for it within WINDOW_S (an hour), or more than ANY_ACCOUNTS
-  (100) accounts of any age: a broken build, not cheaters. Before, 21 new accounts, each banned for one
-  bad message, tripped it. AC_RULES BREAKER {MIN_AGE_D: 0, MIN_MATCHES: 0} counts every account (the
-  old rule) with its own ACCOUNTS.
+  THE BREAKER: many players banned for one reason within a short time mean a broken build, not
+  cheaters. It then lifts those bans, and that reason only kicks for a while (src/match.js
+  checkBreaker). How many, within how long and for how long: AC_RULES' BREAKER. MIN_AGE_D and
+  MIN_MATCHES say which accounts are established and count towards ACCOUNTS (both 0: every one);
+  accounts of any age count towards ANY_ACCOUNTS.
   NO SECRET IN A WRANGLER.TOML (E3): test/wrangler_secrets.test.mjs reads every Worker's wrangler.toml
   and fails when a [vars] table holds anything but the plain switches and addresses (TEST_MODE,
-  MAX_ACCOUNTS, WITHDRAW_AUTO_RETURN, CREDIT_ON_RETURN, MATCH_CF_URL, MATCH_NODE_URL), when any
-  secret's name has a value there, or when a value looks like a key or a token. Its list of secrets
+  MAX_ACCOUNTS, WITHDRAW_AUTO_RETURN, CREDIT_ON_RETURN, MATCH_CF_URL, MATCH_NODE_URL, DUEL_GUN), when
+  any secret's name has a value there, or when a value looks like a key or a token. Its list of secrets
   is checked against the names the Workers' code reads. Checked 18 Dec: no wrangler.toml holds one.
 
-  DEPLOY (the order: the database, wa-match, wa-api, then room_pass on)
-    1. Migrations 0011 and 0013 (the match tables) are in place: DEPLOY above, step 2.
-    2. In match/: npx wrangler secret put MATCH_TICKET_KEY, then MATCH_SERVER_KEY_CF (paste each
-       when asked); npx wrangler deploy. Its service binding API names wa-api, which is there.
-       CHECK: npx wrangler secret list (in match/) names both keys; its address answers 404 at /
-       and 401 to a POST /v1/mm that is not signed. Once the code has written a log line, open one
-       of its log events in Workers Logs (the dashboard: Workers & Pages, wa-match, Logs) and
-       confirm it carries no request url, headers or IP; if it does, turn [observability] off in
-       match/wrangler.toml (enabled = false) and deploy again.
-    3. wa-api: the same keys in server/ (MATCH_TICKET_KEY, MATCH_SERVER_KEY_CF; and
-       MATCH_SERVER_KEY_NODE once there is a Node host); in wrangler.toml a service binding MATCH to
-       the service wa-match, and MATCH_CF_URL (wa-match's https address) in [vars]; then npx
-       wrangler deploy. wa-match comes first, so that the binding has a Worker to name.
-    4. With both deployed and no match running, room_pass on (SETTINGS > ROOM PASS). wa-api and
-       wa-match each follow it within about 30 s: in that time a join may fail once (the phone asks
-       again).
-    The Node host: its one command, its keys and its address (MATCH_NODE_URL in wa-api's [vars]):
-    MATCH_SERVER.txt HOSTS AND STORAGE.
-    THE WAY BACK: room_pass off (once wa-match follows it, it takes both forms of url again). It
-    is not at once: in the about 30 s each side takes to follow, wa-api may already hand out a url
-    without the pass that wa-match still refuses (404), so a join may fail once, as in step 4.
-    wa-api deployed again without MATCH and MATCH_CF_URL hands out no seat on wa-match.
+  DEPLOY
+    wa-match has its own list, for the owner's yes: DEPLOY_MATCH_CF.txt (the plan and its limits, the
+    two keys, room_pass, wa-match and then wa-api, each with its check; the first match, the price, a
+    new version, the way back).
+    The Node host: its one command, its keys and its address (MATCH_NODE_URL in wa-api's [vars], with
+    MATCH_SERVER_KEY_NODE on wa-api): MATCH_SERVER.txt HOSTS AND STORAGE. The kit that puts it on a
+    rented machine: house/HOUSE.txt.
+    WHO SAYS THE GUN of a quick 1 v 1: DUEL_GUN, pick (one of its two players; also without it) or deal
+    (the server), no secret: in the [vars] of match/wrangler.toml and in the Node host's environment,
+    the same word on both.
 
 LIMITS TO KEEP IN MIND (free plan)
-  - 100,000 Worker requests a day for the whole game; the lobby poll (every 20 s while the lobby is
-    on screen) is the biggest user.
-  - D1: every signed call writes one row (the account's timestamp and rate counter), so about
-    100,000 rows written a day is the real ceiling, the same order as the request limit.
+  - The plan's Worker requests of a day are for the whole game (Cloudflare's dashboard shows how many
+    are used); the lobby poll (every 20 s while the lobby is on screen) is the biggest user.
+  - D1: a signed call writes one row (the account's timestamp and rate counter; a GET at most once a
+    minute), so the rows written a day grow with the calls. The dashboard shows them too.
   - 10 ms CPU a request: an RSA verify is well under 1 ms; imported keys are cached per isolate; the
     runtime settings are read at most once every 30 s per isolate.
   - The cron settles at most 5 due challenges a run; requests settle the ones they touch anyway.
-  - wa-relay: one Durable Object for every phone (WebSocket Hibernation), at most 2000 sockets; its
-    hourly alarm reads the retained messages by key ranges and checks accounts 400 ids a query.
-    While sockets are signed in, the alarm also comes every 5 minutes to read their accounts again
-    (the same query, 400 ids each: at most 288 runs a day, each reading one D1 row per signed-in
-    account; 2000 of them all day: about 576,000 rows read a day, 5 queries a run).
-  - Each smoke run makes 2 new accounts; one IP may make 20 a day (429 "accounts" after that).
-  - wa-admin's calls count against the same 100,000 a day (a page is one or two calls). BONUS TO
+  - wa-relay: one Durable Object for every phone (WebSocket Hibernation); SCALE.txt says by which
+    player count it is to be split. Its hourly alarm reads the retained messages by key ranges and
+    checks accounts 400 ids a query. While sockets are signed in, the alarm also comes every 5
+    minutes to read their accounts again (the same query: one D1 row for each signed-in account).
+  - Each smoke run makes 2 new accounts; the day's new accounts of one IP count them too (429
+    "accounts" past NEW_ACCOUNTS_PER_IP).
+  - wa-admin's calls count against the same requests of the day (a page is one or two calls). BONUS TO
     ALL is one batch of a few statements, whatever the number of players.
   - wa-dl: a first visit to the page is 6 requests (the page, its style sheet, two fonts, the hero
     and the emblem; each screenshot one more when the page nears it, and on a slow link, where the
     browser looks further ahead, all six come at once: 12) and 1 KV read, a later one 1 request (the
     browser keeps the rest a year); a download is 1 request (a resume 1 more), 1 KV read for the
-    manifest and 1 a part, and 2 D1 rows written (the counter). Workers KV on the free plan: 1 GB in
-    all (pack.sh keeps two builds), 100,000 reads, 1,000 writes and 1,000 deletes a day (pack.sh
-    writes a build's parts and the manifest: 5 for an 80 MB APK, and deletes the parts of the build
-    that drops out).
+    manifest and 1 a part, and 2 D1 rows written (the counter). Workers KV on the free plan holds 1 GB
+    in all (pack.sh keeps two builds) and takes 1,000 writes and 1,000 deletes a day (pack.sh writes a
+    build's parts and the manifest: 5 for an 80 MB APK, and deletes the parts of the build that drops
+    out).
   - wa-diag: a crash report is 1 request and 2 D1 queries (at most 15 rows written), under its own
     daily caps (diag/README.txt CAPS); wa-backup: one cron a night (a backup run is 8 or 9 queries, the
     crash prune 1), its bytes bounded by the cron's CPU time (backup/README.txt SIZE).
@@ -1139,7 +1272,8 @@ MONEY SAFETY (how it is built)
     second live entry for a player.
   - Only wa-api, wa-pay and wa-admin write money. wa-relay, wa-match and wa-dl hold the same
     database and write none of it (relay/test/no_money_writes.test.mjs reads their code, and runs
-    the relay and the download site against tables that refuse writes); wa-backup only reads it
+    the relay and the download site against tables that refuse writes); wa-site writes its numbers
+    alone, site_days and downloads (site/test/guard.test.mjs); wa-backup only reads it
     (backup/test: through a stand-in that refuses anything but a read); wa-diag has no binding to
     it.
   - Only WINNING coins (prizes) can be withdrawn, and a withdrawal is a request the owner pays by
@@ -1152,7 +1286,7 @@ PRIVACY
   - No IP address is stored: the per-IP counters keep HMAC-SHA256 under the Worker secret IP_KEY
     of their counter, the IST date and the IP, for the day (src/iphash.js), and the cron deletes
     those rows after two days. Without the key a row tells nothing about its IP, not even to
-    someone who tries every IPv4 address (which undid the SHA-256 with a public salt kept before).
+    someone who tries every address.
   - Recovery codes are shown once; only a hash of each is stored (SHA-256, or with the setting
     recovery_keyed on, HMAC-SHA256 under the Worker secret REC_KEY: MONEY V3 STEP 1 above). Keys,
     signatures, codes and restore blobs are never logged.
@@ -1168,5 +1302,9 @@ PRIVACY
     IST day (diag/README.txt PRIVACY). REPORT A PLAYER never tells a player who reported him; a
     report (its words and the chat lines its reporter copied) is deleted after 90 days and is in no
     backup copy.
+  - A SUPPORT ticket (his words and the answers, the game's version code, the phone's model) is seen
+    by the player and the team only. It is deleted 90 days after it was closed and with its account,
+    and is in no backup copy. No log line and no audit row has a word of it. Of his IP address only
+    the day's count is kept, under the keyed hash above.
   - The download site keeps nothing about who opens it or downloads: no IP, no user agent, no
     cookie, no analytics; its counter is a number per build and per day (DOWNLOAD SITE above).

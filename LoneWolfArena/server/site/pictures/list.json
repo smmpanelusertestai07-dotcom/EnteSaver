@@ -1,0 +1,77 @@
+[
+  {
+    "file": "hero-phone.webp", "width": 960, "height": 1080, "max_kb": 90,
+    "shows": "The first thing on a phone. One player of ours close by, opponents small across the water, low sun. The lower quarter stays calm: the name stands there. No words in the picture.",
+    "drawn": "fea0aacf01f9"
+  },
+  {
+    "file": "hero-wide.webp", "width": 1920, "height": 900, "max_kb": 160,
+    "shows": "The same moment for computers and tablets. The player right of the middle, the lower left calm for the name. No words in the picture.",
+    "drawn": "15190697b8ae"
+  },
+  {
+    "file": "trailer-poster.webp", "width": 960, "height": 540, "max_kb": 45,
+    "shows": "A still from the trailer, shown before it plays.",
+    "drawn": "e1ad75f5ba5d"
+  },
+  {
+    "file": "trailer.mp4", "width": 1280, "height": 720, "max_kb": 24000,
+    "shows": "The trailer: 15 to 45 seconds, H.264 with AAC sound, made for streaming (faststart). It loads only when somebody taps it. Without a trailer: \"leave_out\": true.",
+    "drawn": "f4bb91dd2b7a"
+  },
+  {
+    "file": "shot-1.webp", "width": 960, "height": 540, "max_kb": 45,
+    "shows": "From the game: a 1 vs 1, both players in the picture.",
+    "drawn": "079acc0c92dc"
+  },
+  {
+    "file": "shot-2.webp", "width": 960, "height": 540, "max_kb": 45,
+    "shows": "From the game: a squad of four of one team.",
+    "drawn": "300d3c4fdc1b"
+  },
+  {
+    "file": "shot-3.webp", "width": 960, "height": 540, "max_kb": 45,
+    "shows": "From the game: the pick of the gun that both fight with.",
+    "drawn": "bd66c1e71d61"
+  },
+  {
+    "file": "shot-4.webp", "width": 960, "height": 540, "max_kb": 45,
+    "shows": "From the game: a custom room with its code and friends on the seats.",
+    "drawn": "e1e32c540963"
+  },
+  {
+    "file": "shot-5.webp", "width": 960, "height": 540, "max_kb": 45,
+    "shows": "From the game: training against a bot, or on the dummy.",
+    "drawn": "7817c1ee3d83"
+  },
+  {
+    "file": "share-1200x630.jpg", "width": 1200, "height": 630, "max_kb": 290,
+    "shows": "What WhatsApp, Telegram and Instagram show beside our link. The player large, no small details. No words in the picture: the apps write our title under it.",
+    "drawn": "1dd5f9e935c4"
+  },
+  {
+    "file": "logo-512.png", "width": 512, "height": 512, "max_kb": 60,
+    "shows": "The mark of the game on its own ground, square, for search engines.",
+    "drawn": "4e395a37e27f"
+  },
+  {
+    "file": "icon-192.png", "width": 192, "height": 192, "max_kb": 20,
+    "shows": "The same mark, for the home screen of a phone.",
+    "drawn": "0c929dc26d01"
+  },
+  {
+    "file": "icon-180.png", "width": 180, "height": 180, "max_kb": 20,
+    "shows": "The same mark, for Apple devices.",
+    "drawn": "44d3c2a9ae85"
+  },
+  {
+    "file": "icon.svg", "width": 64, "height": 64, "max_kb": 6,
+    "shows": "The same mark as a drawing with round corners: the browser tab and our bar on top.",
+    "drawn": "4f9600a779f2"
+  },
+  {
+    "file": "favicon.ico", "width": 48, "height": 48, "max_kb": 16,
+    "shows": "The same mark in 16, 32 and 48 pixels.",
+    "drawn": "7031d428b2da"
+  }
+]
