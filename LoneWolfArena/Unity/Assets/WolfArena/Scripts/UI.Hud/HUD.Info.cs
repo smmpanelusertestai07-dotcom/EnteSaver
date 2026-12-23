@@ -519,6 +519,27 @@ namespace WolfArena.UI.Hud
             return new HpGeom { Fs = fs, Isz = isz, X0 = x0, Fixed = fixedW, BarW = barW, Stacked = stacked };
         }
 
+        /// The health line is made of blocks: this much HP each (ten in a match, fewer where a room has less).
+        public const double HP_BLOCK = 20.0;
+        /// The gap after a block and the line's height (of u).
+        const double HP_GAP = 0.0035, HP_H = 0.0125;
+        /// The place of a block, what a hit just took, and what is left when it is under 30 % (else HudDraw.HP_WHITE).
+        public static readonly Color HP_TRACK = new Color(0f, 0f, 0f, 0.45f), HP_LOST = UiColor.WithAlpha(UiKit.BAD, 0.9f), HP_LOW = UiKit.BAD;
+
+        /// `from` .. `to` HP of `full` on the health line `bar`, block by block.
+        public static void HpBlocks(ICanvas2D ci, Rect bar, double gap, double full, double from, double to, Color color)
+        {
+            for (double at = 0.0; at < full - 0.001; at += HP_BLOCK)
+            {
+                bool last = at + HP_BLOCK > full - 0.001;
+                double end = last ? full : at + HP_BLOCK;
+                double x0 = bar.x + bar.width * Math.Max(from, at) / full;
+                double x1 = Math.Min(bar.x + bar.width * to / full, bar.x + bar.width * end / full - (last ? 0.0 : gap));
+                if (x1 - x0 > 0.01)
+                    ci.DrawRect(Rc(x0, bar.y, x1 - x0, bar.height), color);
+            }
+        }
+
         void DrawHpBlock(ICanvas2D ci, Vector2 vs, double u, IFighterView other)
         {
             double mx = HpFull();
@@ -547,20 +568,18 @@ namespace WolfArena.UI.Hud
             }
             HpGeom g = HpGeometry(ci, vs, u);
             double by = vs.y * 0.948;            // (a little over the bottom edge)
-            double bh = Math.Max(4.0, 0.0105 * u);
+            double bh = Math.Max(4.0, HP_H * u);
             string label = HpLabel();
             double x0 = g.X0, barW = g.BarW;
             Rect bar = Rc(x0 + g.Fixed, by - bh * 0.5, barW, bh);
-            ci.DrawRect(bar, new Color(0f, 0f, 0f, 0.4f));       // (a bare bar: a dark track)
-            double frac = GMath.Clampf(hp / mx, 0.0, 1.0);
-            double lag = GMath.Clampf(lagHp / mx, 0.0, 1.0);
-            if (lag > frac)
-                ci.DrawRect(Rc(bar.x + barW * frac, bar.y, barW * (lag - frac), bh), new Color(0.95f, 0.25f, 0.2f, 0.85f));
-            Color fill = frac > 0.3 ? HudDraw.HP_WHITE : new Color(1.0f, 0.45f, 0.4f);
-            ci.DrawRect(Rc(bar.x, bar.y, barW * frac, bh), fill);
+            // Ten blocks on their dark places: what was just lost stands in light red for a moment, green is what a medkit will give.
+            double gap = Math.Max(1.5, HP_GAP * u);
+            hp = GMath.Clampf(hp, 0.0, mx);
+            HpBlocks(ci, bar, gap, mx, 0.0, mx, HP_TRACK);
+            HpBlocks(ci, bar, gap, mx, hp, GMath.Clampf(lagHp, 0.0, mx), HP_LOST);
+            HpBlocks(ci, bar, gap, mx, 0.0, hp, hp > 0.3 * mx ? HudDraw.HP_WHITE : HP_LOW);
             if (healingRem > 0.0)
-                ci.DrawRect(Rc(bar.x + barW * frac, bar.y, barW * healingRem / mx, bh),
-                    A(HudDraw.HEAL_GREEN, 0.85 + 0.15 * Math.Sin(time * 8.0)));
+                HpBlocks(ci, bar, gap, mx, hp, hp + healingRem, A(HudDraw.HEAL_GREEN, 0.85 + 0.15 * Math.Sin(time * 8.0)));
             if (g.Stacked)
                 HudDraw.Text(ci, label, P(bar.x, by - bh - 0.02 * u), (int)(g.Fs * 0.9), new Color(1f, 1f, 1f, 0.95f), 0, 3, "semi");
             else
