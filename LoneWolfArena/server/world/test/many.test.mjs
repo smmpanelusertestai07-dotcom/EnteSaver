@@ -218,6 +218,14 @@ test('the numbers for 2, 4 and 8 cores', () => {
     'MATCH_PROCS=3 MATCH_CPUS=3.5 MATCH_MEM=1536m MATCH_PIDS=172 FRONT_CPUS=1.05',
     'MATCH_PROCS=6 MATCH_CPUS=6.5 MATCH_MEM=2424m MATCH_PIDS=280 FRONT_CPUS=2.1',
   ]);
+  // and README.txt has the same for whoever writes them by hand
+  const readme = text('README.txt').split('\n');
+  const at = readme.findIndex((l) => /^ +cores +MATCH_PROCS \(N\) /.test(l));
+  assert.ok(at > 0, 'the table');
+  const names = readme[at].replace(' (N)', '').trim().split(/ +/).slice(1);
+  const rows = readme.slice(at + 1, at + 4).map((l) => l.trim().split(/ +/));
+  assert.deepEqual(rows.map(([cores, ...v]) => [cores, v.map((x, i) => `${names[i]}=${x}`).join(' ')]), [2, 4, 8].map((c) => [`${c}`, of('compose.yaml', c)]));
+  assert.match(readme.join(' '), / MATCH_MEM=1536m and FRONT_CPUS=0\.5 at least/, 'what match_only.yaml has of its own');
   // Docker refuses more processors than there are
   assert.match(of('compose.yaml', 2, 2), /MATCH_PROCS=2 MATCH_CPUS=2 .*FRONT_CPUS=0\.7$/);
   assert.match(of('compose.yaml', 1), /MATCH_CPUS=1 .*FRONT_CPUS=0\.35$/);

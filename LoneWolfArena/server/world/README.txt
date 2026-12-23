@@ -208,20 +208,23 @@ MORE CORES (--procs N, --cores N)
     node world/vps.mjs up <commit> --procs 3 --go         (this machine is bought with its cores)
   N stays with every update. Another N: update <commit> --procs N --go; at Akamai (Linode) with --fresh too,
   which makes the disk new, so the test accounts are gone then. Back to the way without processes: down, up.
-  The tool works out what the two parts may take then (procs.mjs) and lays many.yaml over compose.yaml:
-      cores     N     the match server at most       the front at most
-        2       1     1.5 cores and   768 MB         0.35 of a core
-        4       3     3.5 cores and 1,404 MB         1.05 cores
-        8       6     6.5 cores and 2,424 MB         2.1 cores
+  The tool works out what the two parts may take then (procs.mjs) and lays many.yaml over compose.yaml. At
+  most: MATCH_CPUS cores, MATCH_MEM of memory and MATCH_PIDS threads for the match server, FRONT_CPUS cores
+  for the front:
+      cores   MATCH_PROCS (N)   MATCH_CPUS   MATCH_MEM   MATCH_PIDS   FRONT_CPUS
+        2            1              1.5         768m         100         0.35
+        4            3              3.5        1404m         172         1.05
+        8            6              6.5        2424m         280         2.1
   A process that is 70 % busy, or comes late, takes no new room. When all of them are like that, new players
   hear that the server is full, and the matches that run stay smooth.
   HOW FULL IT IS: https://<host>/<gate>/match, numbers only (rooms, players, busy and late in percent, of each
   process). check.mjs --procs N prints it before and during its matches, plays two for each process, and is
   not good when one of them took no room; the tools ask it so by themselves.
-  BY HAND, on any other machine and for match_only.yaml: MATCH_PROCS, MATCH_CPUS, MATCH_MEM, MATCH_PIDS and
-  FRONT_CPUS in world.env (a line of the table), and
+  BY HAND, on any other machine: a line of the table goes into world.env (MATCH_PROCS=3, MATCH_CPUS=3.5 and so
+  on; MATCH_FULL_AT=60 there is another number than 70), and
     docker compose -p wolf-world -f world/compose.yaml -f world/many.yaml --env-file world.env up -d
-  MATCH_FULL_AT there is another number than 70.
+  The same with match_only.yaml in the place of compose.yaml, but MATCH_MEM=1536m and FRONT_CPUS=0.5 at least:
+  that file gives as much already.
 
 HOW MANY PLAYERS A MACHINE HOLDS (linode.mjs load)
   How many play on one machine with no late moment, and whether three processes hold about three times the
