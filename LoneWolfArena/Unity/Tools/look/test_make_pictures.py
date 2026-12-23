@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The test of make_pictures.py and of the pictures it put into the game: their size and kind, that they read small, that
-no two look alike, and that the files are what the script draws. Run: python3 Tools/look/test_make_pictures.py"""
+no two look alike, that a name can stand on the name cards, and that the files are what the script draws.
+Run: python3 Tools/look/test_make_pictures.py"""
 import os
 import sys
 import tempfile
@@ -13,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_pictures as mp  # noqa: E402
 
 FACES = [n for n, p in mp.PICTURES.items() if p[1] == mp.AVATARS]
+CARDS = [n for n, p in mp.PICTURES.items() if p[1] == mp.BANNERS]
 
 
 def picture(name):
@@ -26,6 +28,11 @@ def grey(img, size=None):
     if size:
         img = img.resize(size, Image.LANCZOS)
     return np.asarray(img, float) @ np.array([0.2126, 0.7152, 0.0722])
+
+
+def busy(g):
+    """How much a picture changes from point to point, on average."""
+    return float(np.hypot(np.diff(g, axis=1)[:-1], np.diff(g, axis=0)[:, :-1]).mean())
 
 
 class Pictures(unittest.TestCase):
@@ -57,8 +64,19 @@ class Pictures(unittest.TestCase):
                 with self.subTest(a + " and " + b):
                     self.assertGreater(np.abs(small[a] - small[b]).mean(), 22)
 
+    def test_a_name_reads_on_a_name_card(self):
+        self.assertEqual(len(CARDS), 4)
+        for name in CARDS:
+            with self.subTest(name):
+                self.assertEqual(picture(name).mode, "RGB")
+                g = grey(picture(name))
+                left, right = g[40:160, 20:270], g[:, 300:]
+                self.assertLess(np.percentile(left, 98), 110, "white letters stand out on the left half")
+                self.assertLess(busy(left), 0.5 * busy(right), "calm there: the picture is on the right")
+                self.assertGreater(np.percentile(right, 98), 110, "something bright on the right")
+
     def test_the_files_are_what_the_script_draws(self):
-        for name in ("howler", "neon_fang"):
+        for name in ("howler", "neon_fang", "banner_8"):
             with self.subTest(name):
                 d = mp.apart(mp.draw(name), mp.place(name))
                 self.assertIsNotNone(d)

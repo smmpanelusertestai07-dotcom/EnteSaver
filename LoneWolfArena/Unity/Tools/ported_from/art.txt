@@ -13,3 +13,11 @@ NEW IN UNITY, no Godot source (the game's own look): THE PROFILE PICTURES
     visor       the helmet as before, its visor mirrors the works in the evening
     toxic       the gas mask as before, green smoke before a tiled wall
   Tests: Tests/UI/UiArtTests.cs (Differ).
+NEW IN UNITY, no Godot source (the game's own look): FOUR NAME CARDS
+  Resources/Art/UI/banners/: 7, 8, 9 and 12 are drawn anew by Tools/look/make_pictures.py; their numbers are ids in the
+  players' saves and stay. The player's name stands on the left half: it stays dark and calm.
+    banner_7    a night train comes out of blue mist, its lamp throws a cone of light to the left
+    banner_8    the red moon behind chimney, water tower, palms and a sawtooth roof, mirrored in flood water
+    banner_9    storm clouds, power line towers and a palm, one bolt
+    banner_12   the gold cup in its wreath of leaves, on teal rays
+  Tests: Tests/UI/UiArtTests.cs (Differ).

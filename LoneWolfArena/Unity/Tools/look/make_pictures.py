@@ -4,6 +4,8 @@ service. Deterministic: every run gives the same files.
 
   profile pictures   night_mask NIGHT SHIFT, howler MOONRISE, frostbite DOWNPOUR, neon_fang NEON SIGN, feral HOT WORK,
                      claw_mark THREE HITS, visor VISOR, toxic TOXIC (256 x 256; the file names are the saved ids and stay)
+  name cards         banner_7 NIGHT TRAIN, banner_8 BLOOD MOON, banner_9 THUNDERHEAD, banner_12 CHAMPION (600 x 200; the
+                     player's name stands on the left half, which stays calm)
 
 They are of one place and one hour: working India in the monsoon, low warm light under slate clouds, wet ground, river
 water, brick and zinc. Each is one big shape with a dark outline, one bright accent, light from one side, and reads at
@@ -18,6 +20,7 @@ from __future__ import annotations
 import math
 import os
 import sys
+from contextlib import contextmanager
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -166,9 +169,21 @@ class Board:
 
     def __init__(self, w, h, ss):
         self.w, self.h, self.ss = w, h, ss
-        self.H, self.W = h * ss, w * ss
+        self.H, self.W, self.ox, self.oy = h * ss, w * ss, 0, 0
         self.y, self.x = np.meshgrid((np.arange(self.H, dtype=F) + 0.5) / ss, (np.arange(self.W, dtype=F) + 0.5) / ss, indexing="ij")
         self.col = np.zeros((self.H, self.W, 3), F)
+
+    @contextmanager
+    def part(self, x0, y0, x1, y1):
+        """A window of the board, to paint a small thing in faster: the same points, the same colours."""
+        X0, X1 = max(0, int(x0 * self.ss)), min(self.W, int(x1 * self.ss) + 1)
+        Y0, Y1 = max(0, int(y0 * self.ss)), min(self.H, int(y1 * self.ss) + 1)
+        p = object.__new__(Board)
+        p.ss, p.W, p.H, p.ox, p.oy = self.ss, X1 - X0, Y1 - Y0, self.ox + X0, self.oy + Y0
+        p.w, p.h = p.W / self.ss, p.H / self.ss
+        p.x, p.y, p.col = self.x[Y0:Y1, X0:X1], self.y[Y0:Y1, X0:X1], self.col[Y0:Y1, X0:X1].copy()
+        yield p
+        self.col[Y0:Y1, X0:X1] = p.col
 
     # ---------------- shapes
     def _im(self):
@@ -176,7 +191,7 @@ class Board:
         return im, ImageDraw.Draw(im)
 
     def _px(self, pts):
-        return [(p[0] * self.ss - 0.5, p[1] * self.ss - 0.5) for p in pts]
+        return [(p[0] * self.ss - 0.5 - self.ox, p[1] * self.ss - 0.5 - self.oy) for p in pts]
 
     def shape(self, *polys, holes=()):
         """Filled polygons as a mask (0 or 1 in each cell), the holes cut out."""
@@ -419,7 +434,7 @@ def water_tower(cx, ground, k):
     return polys, many
 
 
-def moon(b, cx, cy, r, seed, high, low):
+def moon(b, cx, cy, r, seed, high, low, pitted=1.0):
     """The full moon low in the haze: its light side up, its seas, warmer to the bottom."""
     q = b.far(cx, cy) / r
     disc = np.clip((1 - q) * r * b.ss * 0.5 + 0.5, 0, 1)
@@ -432,7 +447,7 @@ def moon(b, cx, cy, r, seed, high, low):
         p = b.far(cx + d * math.cos(a), cy + d * math.sin(a)) / s
         pits += np.exp(-((p - 0.9) / 0.35) ** 2) * 0.10 - np.exp(-(p / 0.8) ** 2) * 0.10
     limb = np.sqrt(np.clip(1 - q * q, 0, 1))
-    return disc, face * ((1 - 0.34 * seas + pits) * (0.80 + 0.20 * limb))[..., None]
+    return disc, face * ((1 - 0.34 * seas + pits * pitted) * (0.80 + 0.20 * limb))[..., None]
 
 
 def mirrored(b, line, squash, wave, seed, still=0.0):
@@ -1325,8 +1340,410 @@ def visor(b):
     return b.picture(108, 0.34)
 
 
+# ================================================================ the name cards: the name stands on the left, so it stays calm
+def night_train(b):
+    """A night train comes out of blue mist; its lamp throws a cone of light to the left."""
+    vx, vy = 724.0, 103.0                                                                       # where its lines run together
+    mist_c, deep = lin("4F7787"), lin("0A171E")
+    b.col[:] = ramp([(0.0, lin("081218")), (0.42, lin("10242D")), (0.72, lin("2B4C59")), (1.0, lin("4A6F7D"))], np.clip(b.x / 600 + 0.10 * (b.y - 100) / 100, 0, 1))
+    b.col *= (1.05 - 0.55 * smooth(96, 0, b.y))[..., None]
+    haze = b.noise(3, 170, 0.6, 5, (2.4, 0.7))
+    b.col *= (1 + 0.32 * haze * smooth(150, 520, b.x))[..., None]
+    # what stands far behind, almost gone in the mist
+    for x, k, seed in ((262, 1.0, 5), (296, 0.72, 6), (560, 1.3, 8)):
+        b.put(b.soft(b.lines(palm((x, 132), (x + 7 * k, 132 - 50 * k), 4 * k, 25 * k, seed, 11, 2.6 * k, 0.2), 1.0), 0.8) * 0.30, lin("0C1C23"))
+    b.put(b.shape(curve([(-10, 132, 1), (60, 127), (150, 130), (230, 125), (330, 131), (460, 126), (610, 129, 1), (610, 140, 1), (-10, 140, 1)], 8)) * 0.45, lin("0C1B22"))
+    # the ground: ballast, wet
+    ground = smooth(131, 134, b.y)
+    floor = ramp([(0.0, lin("22404A")), (0.35, lin("14262D")), (1.0, lin("0A1418"))], (b.y - 131) / 69)
+    stone = b.noise(11, 3.6, 0.8, 3, (2.0, 0.75)) * 0.8 + b.noise(12, 26, 0.6, 3, (2.6, 0.7)) * 0.35
+    b.put(ground, floor * (1 + 0.55 * stone * smooth(131, 180, b.y))[..., None])
+
+    def way(x0, y0, t):
+        """The point `t` times as far from the vanishing point as (x0, y0)."""
+        return vx + (x0 - vx) * t, vy + (y0 - vy) * t
+    lamp = (398.0, 57.0)
+    d = np.hypot(b.x - lamp[0], b.y - lamp[1])
+    a = np.arctan2(b.y - lamp[1], lamp[0] - b.x) - 0.155
+    cone = np.exp(-(np.abs(a) / 0.21) ** 2.6) * (b.x < lamp[0]) * np.exp(-d / 150) * smooth(0, 26, d)
+    # the track runs towards us, to the left; its sleepers and rails catch the lamp
+    lit_ground = np.exp(-(((b.x - 300) / 130) ** 2 + ((b.y - 166) / 26) ** 2))
+    for i in range(26):
+        t = 1.0 + 0.055 * i + 0.0022 * i * i
+        q = [way(351, 160, t), way(441, 167, t), way(441, 167, t * 1.028), way(351, 160, t * 1.028)]
+        b.put(b.soft(b.shape(q)) * 0.8, lin("1C2A2D") + lin("8A8266") * 0.35 * float(np.exp(-i / 9)))
+    for x0, y0, w in ((364, 158.5, 3.0), (426, 163.5, 3.6)):
+        p, q = way(x0, y0, 0.9), way(x0, y0, 2.4)
+        rail = b.shape([p, q, (q[0] + w * 2.2, q[1] + w * 0.4), (p[0] + w, p[1])])
+        b.put(b.soft(rail), lin("2A3A3E"))
+        b.glow(b.soft(b.edge(rail, -0.5, -0.8), 0.3) * (0.30 + 1.0 * np.exp(-np.abs(b.x - 330) / 70)), lin("FFE2AE"), 1.0)
+    b.glow(lit_ground * ground * (0.65 + 0.7 * np.clip(stone, -0.6, 1)), lin("F2DDB8"), 0.17)
+
+    # the train: a front turned a little to us, its side running back into the mist
+    front = [(362, 47), (372, 40), (420, 34), (432, 40), (432, 160), (362, 153)]
+    far = lambda x, y, s_: (vx + (x - vx) / (1 + s_), vy + (y - vy) / (1 + s_))                  # noqa: E731
+    side = [far(432, 40, 0), far(432, 40, 3), far(432, 160, 3), far(432, 160, 0)]
+    depth_ = np.clip((vx - 432) / np.clip(vx - b.x, 60, None) - 1, 0, 4)                         # how far back a point of the side is
+    fog = 1 - np.exp(-depth_ * 0.95)
+    m = b.shape(side)
+    outline(b, np.maximum(m, b.shape(front)), 2.4)
+    v = (b.y - vy) * (1 + depth_) + vy                                                          # its height on the car, 40 roof .. 160 rail
+    body = ramp([(40, lin("1C2A30")), (47, lin("35505A")), (52, lin("3E5C66")), (69, lin("324B55")), (70, lin("C9BD9F")), (75, lin("B9AD90")), (76, lin("35505A")), (106, lin("2C434C")),
+                 (107, lin("B23A24")), (119, lin("9A2F1E")), (120, lin("24373E")), (139, lin("1A282E")), (140, lin("0A1114")), (160, lin("070C0E"))], v)
+    ribs = 0.5 + 0.5 * np.sin(np.log1p(depth_) * 160)
+    body = body * (0.86 + 0.14 * ribs * smooth(119, 122, v))[..., None] * 0.62
+    b.put(b.soft(m), body)
+    step = 0.125
+    glow_ = np.zeros((b.H, b.W), F)
+    for i in range(19):
+        s0 = 0.10 + i * step
+        door = i % 7 == 3
+        y0, y1 = (78, 138) if door else (78, 101)
+        w = step * (0.46 if door else 0.70)
+        q = [far(432, y0, s0), far(432, y0, s0 + w), far(432, y1, s0 + w), far(432, y1, s0)]
+        k = b.shape(q)
+        b.put(b.soft(b.shape([far(432, y0 - 2, s0 - 0.010), far(432, y0 - 2, s0 + w + 0.010), far(432, y1 + 2, s0 + w + 0.010), far(432, y1 + 2, s0 - 0.010)])), lin("0B1316"))
+        warm = ramp([(78, lin("FFD890")), (88, lin("FFB84A")), (101, lin("D9791E")), (138, lin("7A3C12"))], v) * (0.80 + 0.25 * math.sin(i * 2.4))
+        b.put(b.soft(k), warm * 1.05)
+        glow_ = np.maximum(glow_, k)
+        if not door:                                                                            # someone sits there
+            if i % 3 != 1:
+                hx, hy = far(432, 95, s0 + w * 0.55)
+                r = 4.6 / (1 + s0)
+                b.put(np.maximum(b.disc(hx, hy, r), b.disc(hx, hy + r * 2.4, r * 1.7, r * 1.6)) * k * 0.85, lin("3A1C0C"))
+            for u in (0.33, 0.66):
+                p, q = far(432, 78, s0 + w * u), far(432, 101, s0 + w * u)
+                b.put(b.line([p, q], 0.9 / (1 + s0)) * 0.7, lin("241408"))
+    b.put(b.soft(m) * np.clip(fog, 0, 1) * 0.72, lin("3E626F"))
+    b.glow(b.blur(glow_, 3.5) * (1 - 0.6 * fog), lin("F0A21C"), 0.55)
+    b.glow(b.blur(glow_, 11), lin("F0A21C"), 0.22)
+    # the front
+    m = b.shape(front)
+    hh = np.clip(b.depth(m, 6), 0, 6) * 0.9
+    base = ramp([(34, lin("52646A")), (66, lin("4A5C62")), (67, lin("D8CCAD")), (72, lin("CFC4AB")), (73, lin("B63A24")), (124, lin("8E2A1A")), (125, lin("20292B")), (160, lin("0E1416"))], b.y - 0.10 * (b.x - 397))
+    c = b.lit(b.normals(hh, 1.0), base, key=(-0.6, -0.3, 0.75), key_c=(0.80, 0.95, 1.0), key_k=0.85, amb=(0.05, 0.065, 0.075), spec=0.12, gloss=12)
+    b.put(b.soft(m), c)
+
+    def on(x, y):
+        """A point of the front (0..1 across, height), turned with it."""
+        return 362 + 70 * x, y + (0.5 - x) * -4.0 * (1 if y > 100 else -1) * abs(y - 100) / 60
+    for x0, x1 in ((0.09, 0.47), (0.53, 0.91)):
+        pane = [on(x0, 73), on(x1, 73), on(x1, 98), on(x0, 98)]
+        k = b.shape(pane)
+        b.put(b.soft(b.blur(k, 0.9)), lin("0A0F11"))
+        b.put(b.soft(k), ramp([(73, lin("5A8290")), (84, lin("203840")), (98, lin("0D1A1F"))], b.y))
+        b.glow(b.shape([on(x0 + 0.05, 98), on(x0 + 0.19, 73), on(x0 + 0.27, 73), on(x0 + 0.13, 98)]) * k, lin("BFE0E6"), 0.10)
+        b.put(b.soft(b.line([on((x0 + x1) / 2, 98), on(x0 + 0.08, 80)], 0.9)), lin("05080A"))
+    for x, y, r in ((0.14, 112, 4.0), (0.86, 112, 4.2)):
+        p = on(x, y)
+        b.put(b.disc(*p, r + 1.6), lin("1A0D0A"))
+        b.put(b.disc(*p, r), lin("FF6A4A") * 1.3)
+        b.glow(b.blur(b.disc(*p, r), 3), VERMILION, 1.0)
+    for x in (0.18, 0.82):
+        p = on(x, 135)
+        b.put(b.disc(p[0], p[1], 8.2), lin("05080A"))
+        b.put(b.disc(p[0] - 0.6, p[1] - 0.5, 6.6), ramp([(0.0, lin("7D888A")), (1.0, lin("20282B"))], b.far(p[0] - 3, p[1] - 3) / 9))
+    for i in range(7):
+        b.put(b.soft(b.line([on(0.10 + i * 0.133, 146), on(0.06 + i * 0.145, 158)], 2.0)), lin("3C474A"))
+    b.put(b.soft(b.line([on(0.05, 146), on(0.95, 146)], 2.6)), lin("4A5659"))
+    # the lamp over its windows
+    hood = b.shape(curve([(385, 60), (387, 50), (398, 46), (409, 50), (411, 60), (406, 67), (390, 67)], 6, True))
+    outline(b, hood, 1.4)
+    b.put(b.soft(hood), lin("1D272A"))
+    bulb = b.disc(*lamp, 7.6)
+    b.put(b.soft(bulb), lin("FFF6DC") * 2.4)
+    thick = np.clip(0.80 + 0.42 * b.noise(21, 90, 0.6, 5, (2.0, 0.8)), 0.2, 1.8)
+    far_c = smooth(20, 230, d)[..., None]
+    b.glow(cone * thick, lin("FFE9C0") * (1 - far_c) + lin("9CC3D2") * far_c, 0.60)
+    b.glow(np.exp(-(np.abs(a) / 0.40) ** 2) * (b.x < lamp[0] + 4) * np.exp(-d / 110) * thick, lin("BFD8DA"), 0.12)
+    b.glow(b.blur(bulb, 5), lin("FFE0A0"), 1.9)
+    b.glow(b.blur(bulb, 16), lin("FFDDA8"), 1.4)
+    b.glow(np.exp(-d / 40), lin("CFE4E8"), 0.22)
+    ray = np.exp(-np.abs(b.y - lamp[1]) / 0.7) * np.exp(-np.abs(b.x - lamp[0]) / 30) + np.exp(-np.abs(b.x - lamp[0]) / 0.6) * np.exp(-np.abs(b.y - lamp[1]) / 11)
+    b.glow(ray, lin("FFF0D0"), 0.45)
+    # mist that lies over the track and round its far end
+    low = np.exp(-((b.y - 150 - 6 * b.noise(31, 120, 0.5, 3)) / 17) ** 2) * (0.6 + 0.6 * b.noise(32, 90, 0.6, 5, (2.6, 0.7)))
+    b.put(np.clip(low, 0, 1) * smooth(170, 330, b.x) * 0.36, mist_c * 1.15)
+    b.put(smooth(505, 610, b.x + 18 * haze) * 0.55, mist_c * 1.05)
+    return b.picture(201, 0.22, sat=1.04)
+
+
+def blood_moon(b):
+    """The red moon behind the works: chimney, water tower, palms and a sawtooth roof, mirrored in flood water."""
+    cx, cy, r = 446.0, 82.0, 66.0
+    line = 164.0
+    near = b.far(cx, cy)
+    b.col[:] = ramp([(0.0, lin("7E2018")), (0.18, lin("641915")), (0.40, lin("3E1114")), (0.72, lin("1E0C12")), (1.0, lin("0C080C"))], near / 470)
+    b.col *= (0.80 + 0.35 * smooth(0, line, b.y))[..., None]
+    haze = b.noise(4, 190, 0.6, 6, (3.0, 0.55))
+    b.col *= (1 + 0.30 * haze)[..., None]
+    disc, face = moon(b, cx, cy, r, 9, lin("FF7E50"), lin("DC4224"), 0.45)
+    b.glow(np.exp(-np.clip(near - r, 0, None) / 20) * (1 - disc), lin("F2562E"), 0.24)
+    b.glow(np.exp(-np.clip(near - r, 0, None) / 80), lin("C2301C"), 0.10)
+    b.put(disc, face * 1.04)
+    band = b.noise(6, 150, 0.55, 5, (3.4, 0.30)) + 0.55 * np.exp(-((b.y - 118) / 16) ** 2) + 0.34 * np.exp(-((b.y - 58) / 7) ** 2) - 0.12
+    cloud = smooth(0.24, 0.95, band) * smooth(250, 380, b.x)
+    b.put(cloud * 0.74, ramp([(0.0, lin("5A1A17")), (1.0, lin("2A0D10"))], near / 170))
+    b.glow(b.edge(b.blur(cloud, 1.2), 0, -1.6) * np.exp(-near / 90), lin("FF8A5A"), 0.7)
+    dark = lin("0A0508")
+    # the far bank, then the works
+    far_ = np.maximum(b.shape(curve([(-10, line, 1), (-10, line - 5, 1), (40, line - 8), (110, line - 5), (170, line - 10), (236, line - 6), (330, line - 10), (610, line - 8, 1), (610, line, 1)], 8)),
+                      b.shape(saw_roof(150, line, 62, 9, 5, 5), saw_roof(60, line, 34, 7, 3, 4)))
+    far_ = np.maximum(far_, b.lines(palm((132, line), (136, line - 22), 2, 13, 3, 11, 1.5, 0.2) + palm((232, line), (228, line - 27), -2, 14, 4, 11, 1.6, 0.2), 1.0))
+    b.put(b.soft(far_) * 0.86, lin("240D10"))
+    tp, tl = water_tower(505, line, 1.02)
+    works = [saw_roof(262, line, 122, 20, 5, 15), *chimney(404, line, 112, 15), *tp, [(538, line), (538, line - 26), (566, line - 38), (610, line - 26), (610, line)],
+             [(384, line), (384, line - 30), (424, line - 30), (424, line)]]
+    trees = palm((352, line), (334, line - 74), 9, 33, 5, 13, 4.0, 0.25) + palm((566, line), (577, line - 92), -8, 35, 11, 13, 4.2, 0.25) + palm((458, line), (463, line - 38), -3, 19, 12, 12, 2.4, 0.2)
+    sil = np.maximum(b.shape(*works), b.lines(tl + trees, 1.0))
+    b.put(b.soft(sil), dark)
+    b.glow(b.soft(b.edge(sil, -0.9, -0.5), 0.3) * np.exp(-near / 95) * smooth(-10, 40, b.x - cx), lin("FF7A48"), 0.55)
+    b.glow(b.soft(b.edge(sil, 0.9, -0.5), 0.3) * np.exp(-near / 95) * smooth(10, -40, b.x - cx), lin("FF7A48"), 0.55)
+    # its smoke, torn off to the left
+    rng = np.random.default_rng(18)
+    many = []
+    for i in range(26):
+        t = i / 25
+        many.append((404 - 150 * t ** 1.25 + rng.uniform(-3, 3), line - 114 - 30 * t ** 0.7 + rng.uniform(-4, 4) * t, 3.5 + 15 * t))
+    h = b.blur(puffs(b, many, 14, 9, 40, 0.25, 4), 1.2)
+    n = b.normals(h, 0.9)
+    c = b.lit(n, lin("2C1013") * np.ones_like(b.col), key=(0.75, 0.45, 0.45), key_c=(1.0, 0.45, 0.30), key_k=2.6, amb=(0.5, 0.5, 0.5), wrap=0.1)
+    b.put(np.clip(h / 7, 0, 1) * smooth(250, 380, b.x) * 0.80, c)
+    # a lit window, a lamp on the tower
+    for x, y, w, h in ((398, line - 21, 5, 6), (408, line - 21, 5, 6), (590, line - 15, 5, 5)):
+        k = b.shape([(x, y), (x + w, y), (x + w, y + h), (x, y + h)])
+        b.put(k, lin("FFC766") * 1.3)
+        b.glow(b.blur(k, 4), MARIGOLD, 0.9)
+    # the flood
+    wet, t = mirrored(b, line, 0.40, 1.25, 21, 0.4)
+    wave = b.noise(22, 26, 0.55, 4, (3.2, 0.16))
+    water = wet * (0.66 + 0.20 * wave)[..., None] + lin("2A0E10") * 0.16
+    b.put(smooth(line - 0.4, line + 0.4, b.y), water)
+    b.glow(np.exp(-((b.x - cx - 5 * wave) / 34) ** 2) * smooth(line, line + 4, b.y) * smooth(0.10, 0.75, wave) * np.exp(-(b.y - line) / 40), lin("FF7A4A"), 0.55)
+    b.glow(np.exp(-((b.y - line - 0.8) / 0.8) ** 2) * smooth(180, 420, b.x), lin("FF6A3E"), 0.16)
+    return b.picture(202, 0.24)
+
+
+def pylon(cx, ground, k):
+    """A power line tower: (lines, the ends of its arms), k points to a hundredth of its height."""
+    def at(x, y):
+        return cx + x * k, ground - y * k
+    many = []
+    legs = ((0, 13), (30, 8.2), (58, 4.2), (100, 1.8))
+    for s in (-1, 1):
+        many.append(([at(s * w, y) for y, w in legs], 1.7 * k, 0.7))
+    rungs = (0, 12, 23, 33, 42, 50, 58, 66, 74, 82, 90, 97)
+    wide = [float(np.interp(y, [q[0] for q in legs], [q[1] for q in legs])) for y in rungs]
+    for i in range(len(rungs) - 1):
+        for s in (-1, 1):
+            many.append(([at(s * wide[i], rungs[i]), at(-s * wide[i + 1], rungs[i + 1])], 0.62 * k, 1.0))
+        many.append(([at(-wide[i + 1], rungs[i + 1]), at(wide[i + 1], rungs[i + 1])], 0.62 * k, 1.0))
+    ends = []
+    for y, w in ((64, 22), (78, 18), (91, 13)):
+        for s in (-1, 1):
+            many += [([at(0, y), at(s * w, y)], 0.95 * k, 0.8), ([at(s * 1.8, y + 6), at(s * w, y)], 0.75 * k, 0.8)]
+            for q in (0.35, 0.65):
+                many.append(([at(s * w * q, y), at(s * w * (q - 0.14), y + 6 * (1 - q))], 0.45 * k, 1.0))
+            many.append(([at(s * w, y), at(s * w, y - 5)], 0.9 * k, 1.0))                          # the insulators
+            ends.append(at(s * w, y - 5))
+    return many, ends
+
+
+def lightning(seed, p0, p1, rough=0.24, branches=5):
+    """A bolt from p0 to p1 and its branches: [(line, width, taper)]."""
+    rng = np.random.default_rng(seed)
+
+    def jag(a, c, k, depth=6):
+        pts = [np.array(a, float), np.array(c, float)]
+        for _ in range(depth):
+            out = [pts[0]]
+            for u, v in zip(pts, pts[1:]):
+                d = v - u
+                out += [(u + v) / 2 + np.array([-d[1], d[0]]) * rng.normal(0, k), v]
+            pts = out
+        return [tuple(q) for q in pts]
+    main_ = jag(p0, p1, rough)
+    many = [(main_, 1.0, 0.75)]
+    for i in range(branches):
+        at = main_[int(len(main_) * (0.14 + 0.66 * (i + rng.uniform(0, 0.9)) / branches))]
+        s = rng.choice((-1, 1))
+        L = rng.uniform(0.18, 0.42) * math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+        a = math.radians(90 + s * rng.uniform(28, 62))
+        many.append((jag(at, (at[0] + math.cos(a) * L, at[1] + math.sin(a) * L), rough * 1.1, 5), 0.42, 0.25))
+    return many
+
+
+def thunderhead(b):
+    """Slate storm clouds, power line towers and a palm in the wind, one bolt."""
+    ground = 178.0
+    b.col[:] = ramp([(0.0, lin("0D171C")), (0.45, lin("1C2D34")), (0.78, lin("3F5457")), (0.93, lin("8C7F66")), (1.0, lin("B08A57"))], b.y / ground)
+    b.col *= (0.34 + 0.66 * smooth(120, 520, b.x))[..., None]
+    b.glow(np.exp(-(((b.x - 520) / 150) ** 2 + ((b.y - 172) / 20) ** 2)), lin("F0A24A"), 0.34)                     # the low sun behind it all
+    hit = (424.0, 172.0)
+    root = (446.0, 66.0)
+    # rain that hangs under the clouds
+    veil = b.noise(5, 60, 0.6, 4, (0.7, 7.0)) * 0.5 + 0.5
+    b.put(np.clip(veil, 0, 1) * smooth(60, 120, b.y) * smooth(ground, 130, b.y) * (0.25 + 0.5 * np.exp(-((b.x - 330) / 110) ** 2)), lin("24373D"), 0.8)
+    # the clouds: three heaps, the near one darkest below and lit where the bolt starts
+    rng = np.random.default_rng(7)
+    flash = np.hypot((b.x - root[0]) / 1.5, b.y - root[1] + 6)
+    for layer, (top, foot, dark, light, warp) in enumerate(((-30, 66, "3B4C52", 0.8, 16), (-24, 84, "2C3B41", 1.0, 14), (-20, 70, "1F2B30", 0.9, 12))):
+        many = []
+        for _ in range(58):
+            x = rng.uniform(150 - 40 * layer, 640)
+            y = rng.uniform(top, foot - 24 * abs(x - 440) / 300 - 10 * (layer == 2))
+            many.append((x, y, rng.uniform(17, 38) * (0.75 + 0.35 * smooth(200, 460, x))))
+        for x in range(-20, 220, 26):
+            many.append((x, rng.uniform(-24, 6), rng.uniform(18, 30)))
+        h = puffs(b, many, 40 + layer * 5, warp, 56, 0.17, 4)
+        thick = np.clip(h / 11, 0, 1) ** 1.2
+        n = b.normals(b.blur(h, 1.7), 0.95)
+        c = b.lit(n, lin(dark) * np.ones_like(b.col), key=(-0.35, -0.85, 0.40), key_c=(0.88, 1.0, 1.05), key_k=1.15 * light, amb=(0.16, 0.19, 0.21), wrap=0.25)
+        c = c + np.clip(n[..., 1], 0, 1)[..., None] * lin("C98A50") * (0.18 * np.exp(-((b.x - 520) / 130) ** 2))[..., None]      # warm from below
+        inside = np.exp(-flash / 34) * 1.2 + np.exp(-flash / 88) * 0.32
+        way_ = np.clip(0.62 - 0.5 * n[..., 2] + 0.55 * np.clip(-(n[..., 0] * (b.x - root[0]) + n[..., 1] * (b.y - root[1] + 4)) / (flash + 12), -1, 1), 0.05, 1.3)
+        c = c + (inside * way_)[..., None] * lin("BFEDE8")
+        c *= (0.42 + 0.58 * smooth(90, 380, b.x))[..., None]
+        b.put(thick, c)
+    # the bolt
+    arcs = lightning(17, root, hit, 0.17, 6)
+    m = b.lines(arcs, 2.7)
+    b.glow(b.blur(m, 16), lin("2FB5AB"), 1.3)
+    b.glow(b.blur(m, 5), lin("7FE0D6"), 1.5)
+    b.put(b.soft(m, 0.25), lin("F4FFFB") * 2.0)
+    b.glow(np.exp(-(((b.x - hit[0]) / 74) ** 2 + ((b.y - hit[1]) / 13) ** 2)), lin("9FE8DF"), 0.60)
+    # fields and trees on the ground line
+    rng = np.random.default_rng(3)
+    bush = [(x, ground + 2 + rng.uniform(-1, 3), rng.uniform(4, 9.5) * (0.6 + 0.6 * smooth(180, 480, x))) for x in np.arange(-8, 612, 5.5)]
+    land = np.maximum(b.shape([(-5, ground), (605, ground), (605, 205), (-5, 205)]), smooth(0, 1.2, puffs(b, bush, 60, 3.0, 12, 0.5, 4)))
+    dark = lin("060B0D")
+    towers = []
+    ends = []
+    for x, g, k in ((618, 200, 2.15), (520, ground + 9, 1.42), (352, ground + 3, 0.86), (272, ground + 1, 0.55), (226, ground, 0.36), (198, ground, 0.24)):
+        many, e = pylon(x, g, k)
+        towers += many if x < 600 else []
+        ends.append((e, k))
+    wires = []
+    for (e0, k0), (e1, k1) in zip(ends, ends[1:]):
+        for i in range(6):
+            (x0, y0), (x1, y1) = e0[i], e1[i]
+            sag = abs(x1 - x0) * 0.085
+            wires.append(([(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + 4 * sag * t * (1 - t)) for t in np.linspace(0, 1, 15)], 0.34 * (k0 + k1) / 2 + 0.22, 1.0))
+    sil = np.maximum(land, b.lines(towers + palm((566, ground + 3), (580, ground - 74), -10, 38, 6, 14, 5.0, -0.85) + palm((392, ground), (389, ground - 24), 2, 13, 8, 12, 1.9, -0.7), 1.0))
+    b.put(b.soft(b.lines(wires, 1.0), 0.3) * 0.9, dark)
+    b.put(b.soft(sil), dark)
+    b.glow(b.soft(b.edge(sil, -0.7, -0.5), 0.3) * smooth(440, 520, b.x) * np.exp(-b.far(*hit) / 150), lin("BFF0E8"), 0.55)
+    b.glow(b.soft(b.edge(sil, 0.7, -0.5), 0.3) * smooth(424, 340, b.x) * np.exp(-b.far(*hit) / 90), lin("BFF0E8"), 0.55)
+    # rain in front of all of it
+    b.glow(b.soft(rain(b, 71, 420, 0.34, (7, 20), 0.5), 0.25) * smooth(140, 420, b.x), lin("BFD6D6"), 0.12)
+    return b.picture(203, 0.24)
+
+
+def champion(b):
+    """A golden cup in a wreath of leaves on teal rays."""
+    cx, cy = 472.0, 98.0
+    a = np.arctan2(b.y - cy - 6, b.x - cx)
+    d = b.far(cx, cy + 6)
+    b.col[:] = ramp([(0.0, lin("2FC4B4")), (0.16, lin("129A90")), (0.42, lin("0B5F5E")), (0.72, lin("0B3338")), (1.0, lin("08191E"))], d / 480)
+    beam = smooth(-0.30, 0.30, np.sin(a * 13 + 0.5)) * 0.7 + smooth(-0.5, 0.5, np.sin(a * 29 + 1.3)) * 0.3
+    b.col *= (1 + (beam - 0.5) * 0.62 * smooth(10, 90, d) * smooth(560, 190, d))[..., None]
+    b.glow(np.exp(-(d / 66) ** 2), lin("CFF5E4"), 0.34)
+    # confetti, only round the cup
+    rng = np.random.default_rng(12)
+    for _ in range(58):
+        x, y = cx + rng.normal(0, 92), rng.uniform(4, 196)
+        if x > 594 or x < 262 or math.hypot(x - cx, y - cy) < 74:
+            continue
+        w, h, t = rng.uniform(1.8, 3.6), rng.uniform(1.4, 6.0), rng.uniform(0, 3.14)
+        q = [(x + math.cos(t) * u * w - math.sin(t) * v * h, y + math.sin(t) * u * w + math.cos(t) * v * h) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        with b.part(x - 9, y - 9, x + 9, y + 9) as c_:
+            c_.put(c_.soft(c_.shape(q)) * 0.92, (MARIGOLD * 1.1, VERMILION, CREAM, lin("4FE0CE"))[int(rng.choice(4, p=(0.42, 0.18, 0.22, 0.18)))] * rng.uniform(0.7, 1.1))
+
+    def gold(n, k=1.0):
+        """Polished gold: what it mirrors changes with the way the surface looks."""
+        u = n[..., 0] * 0.80 + n[..., 1] * 0.42
+        c = ramp([(-1.0, lin("7A3E0C")), (-0.80, lin("C9781A")), (-0.62, lin("FFC24A")), (-0.46, lin("FFF0C0") * 1.25), (-0.32, lin("FFC24A")), (-0.08, lin("E8961C")), (0.14, lin("9A5410")),
+                  (0.30, lin("6E340A")), (0.46, lin("C9781A")), (0.64, lin("FFBE48")), (0.78, lin("B4640F")), (0.92, lin("5FA89A")), (1.0, lin("2E8A80"))], u)
+        return c * k
+    # the wreath: two branches from the foot up, leaf over leaf, each folded along its rib
+    R = 74.0
+    leaves = []
+    for s in (-1, 1):
+        for i in range(15):
+            t = i / 14
+            ang = math.radians(90 + s * (16 + 132 * t))
+            x, y = cx + R * math.cos(ang), cy + 5 + R * 0.98 * math.sin(ang)
+            along = ang + s * math.pi / 2
+            size = 21 - 6.5 * t
+            for side in (-1, 1):
+                if i == 14 and side == -s:
+                    continue
+                leaves.append((x, y, along + side * math.radians(34 - 8 * t), size, s))
+    stem = [(curve([(cx + R * math.cos(math.radians(90 + s * (6 + 142 * t))), cy + 5 + R * 0.98 * math.sin(math.radians(90 + s * (6 + 142 * t)))) for t in np.linspace(0, 1, 12)], 4), 1.0, 0.4) for s in (-1, 1)]
+    st = b.lines(stem, 3.0)
+    outline(b, st, 1.6, lin("123A34"))
+    b.put(b.soft(st), lin("A8661A"))
+    for x, y, t, L, s in leaves:
+        ux, uy = math.cos(t), math.sin(t)
+        w = L * 0.27
+        pt = lambda u, v: (x + ux * u * L - uy * v * w, y + uy * u * L + ux * v * w)              # noqa: E731
+        up, down = [pt(u, math.sin(math.pi * u ** 0.8) ** 0.9) for u in np.linspace(0, 1, 13)], [pt(u, -math.sin(math.pi * u ** 0.8) ** 0.9) for u in np.linspace(0, 1, 13)]
+        xs, ys_ = [q[0] for q in up + down], [q[1] for q in up + down]
+        with b.part(min(xs) - 5, min(ys_) - 5, max(xs) + 5, max(ys_) + 5) as c_:
+            outline(c_, c_.shape(up + down[::-1]), 1.7, lin("0C2E2C"))
+            for half, sg in ((up, 1), (down, -1)):
+                nx, ny = -uy * sg, ux * sg
+                face = 0.55 + 0.75 * max(0.0, -(nx * 0.55 + ny * 0.80)) + 0.12 * max(0.0, nx)
+                c = ramp([(0.0, lin("B5661A")), (0.5, lin("F0A21C")), (1.0, lin("FFD678"))], np.clip(((c_.x - x) * ux + (c_.y - y) * uy) / L, 0, 1)) * face
+                c_.put(c_.soft(c_.shape(half)), c)
+            c_.put(c_.soft(c_.line([pt(0.04, 0), pt(0.92, 0)], 0.7)) * 0.65, lin("8A4A10"))
+    # the cup: a turned body, two handles, a dark foot
+    prof = [(44, 33), (48, 34.5), (51, 33), (54, 31.5), (66, 31), (80, 28.5), (92, 23), (101, 15), (107, 8.5), (111, 5), (117, 4.4), (120, 8.5), (124, 9.5), (128, 5.5), (132, 5.6), (136, 11), (140, 18), (143, 20)]
+    ys = [p[0] for p in prof]
+    wd = np.interp(b.y, ys, [p[1] for p in prof])
+    wd = b.blur(wd, 0.0, 1.0)
+    inside = b.shape([(cx - w, y) for y, w in prof] + [(cx + w, y) for y, w in prof[::-1]])
+    handles = np.zeros((b.H, b.W), F)
+    for s in (-1, 1):
+        p = curve([(cx + s * 31, 55), (cx + s * 45, 50), (cx + s * 53, 60), (cx + s * 49, 76), (cx + s * 36, 88), (cx + s * 25, 91)], 10)
+        handles = np.maximum(handles, b.line(p, 5.4))
+    foot = b.shape([(cx - 21, 143), (cx + 21, 143), (cx + 25, 160), (cx - 25, 160)])
+    b.dim(b.blur(np.maximum(np.maximum(inside, handles), foot), 7), 0.42)
+    outline(b, np.maximum(np.maximum(inside, handles), foot), 2.4, lin("0A2624"))
+    n = b.normals(round_(b, handles, 2.7, 1.0), 1.1)
+    b.put(b.soft(handles), gold(n))
+    nx = np.clip((b.x - cx) / np.clip(wd, 1, None), -1, 1)
+    slope_ = np.gradient(wd * b.ss, axis=0)
+    ny = np.clip(-slope_ * 0.55, -0.75, 0.75)
+    n = np.stack([nx, ny, np.sqrt(np.clip(1 - nx * nx, 0.04, 1))], -1)
+    n /= np.sqrt((n * n).sum(-1, keepdims=True))
+    c = gold(n)
+    c *= (1 - 0.35 * np.exp(-((b.y - 54.5) / 1.3) ** 2) - 0.30 * np.exp(-((b.y - 84) / 0.9) ** 2) - 0.30 * np.exp(-((b.y - 87.4) / 0.9) ** 2))[..., None]
+    b.put(b.soft(inside), c)
+    mouth = b.disc(cx, 46.0, 31.5, 4.4)
+    b.put(b.soft(mouth), ramp([(-1.0, lin("5A2C08")), (0.2, lin("9A5410")), (1.0, lin("FFC24A"))], (b.x - cx) / 31.5))
+    b.glow(b.soft(np.clip(b.disc(cx, 45.4, 34, 6.0) - b.disc(cx, 46.6, 32.4, 5.0), 0, 1)) * (b.y < 50), lin("FFE7A8"), 0.55)
+    c = b.lit(b.normals(np.clip(b.depth(foot, 3), 0, 3) * 1.2), lin("2C1A14") * np.ones_like(b.col), key_k=1.5, amb=(0.10, 0.10, 0.10), spec=0.5, gloss=14)
+    b.put(b.soft(foot), c)
+    plate = b.shape([(cx - 12, 147), (cx + 12, 147), (cx + 13, 156), (cx - 13, 156)])
+    b.put(b.soft(plate), ramp([(-1.0, lin("C9781A")), (-0.3, lin("FFE09A")), (0.2, lin("E8961C")), (1.0, lin("9A5410"))], (b.x - cx) / 13))
+    # the light on it
+    for x, y, r in ((cx - 20, 60, 13), (cx + 41, 56, 7)):
+        star = np.exp(-np.abs(b.y - y) / 0.6) * np.exp(-np.abs(b.x - x) / (r * 0.42)) + np.exp(-np.abs(b.x - x) / 0.6) * np.exp(-np.abs(b.y - y) / (r * 0.42))
+        b.glow(star, lin("FFF6DC"), 0.95)
+        b.glow(np.exp(-(b.far(x, y) / (r * 0.4)) ** 2), lin("FFE9B0"), 0.55)
+    # the ribbon that ties the branches
+    for pts in ([(cx - 3, 172), (cx - 22, 166), (cx - 26, 176), (cx - 8, 180)], [(cx + 3, 172), (cx + 22, 166), (cx + 26, 176), (cx + 8, 180)],
+                [(cx - 4, 176), (cx - 16, 192), (cx - 8, 193), (cx + 1, 178)], [(cx + 4, 176), (cx + 16, 192), (cx + 8, 193), (cx - 1, 178)], [(cx - 6, 170), (cx + 6, 170), (cx + 6, 181), (cx - 6, 181)]):
+        with b.part(cx - 36, 160, cx + 36, 200) as c_:
+            k = c_.shape(pts)
+            outline(c_, k, 1.4, lin("0A2624"))
+            c_.put(c_.soft(k), c_.lit(c_.normals(round_(c_, k, 4, 0.8)), VERMILION * np.ones_like(c_.col), key_k=1.1, amb=(0.20, 0.20, 0.22), spec=0.15, gloss=10))
+    return b.picture(204, 0.16, 0.35)
+
+
 # ================================================================ the table: file -> what draws it, its size, how fine
-AVATARS = ("UI", "avatars")
+AVATARS, BANNERS = ("UI", "avatars"), ("UI", "banners")
 PICTURES = {
     "night_mask": (night_shift, AVATARS, 256, 256, 4),
     "howler": (moonrise, AVATARS, 256, 256, 4),
@@ -1336,6 +1753,10 @@ PICTURES = {
     "claw_mark": (three_hits, AVATARS, 256, 256, 4),
     "visor": (visor, AVATARS, 256, 256, 4),
     "toxic": (toxic, AVATARS, 256, 256, 4),
+    "banner_7": (night_train, BANNERS, 600, 200, 3),
+    "banner_8": (blood_moon, BANNERS, 600, 200, 3),
+    "banner_9": (thunderhead, BANNERS, 600, 200, 3),
+    "banner_12": (champion, BANNERS, 600, 200, 3),
 }
 
 
