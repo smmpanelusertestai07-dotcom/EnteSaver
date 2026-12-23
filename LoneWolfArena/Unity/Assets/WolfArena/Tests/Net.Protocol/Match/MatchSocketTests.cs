@@ -404,7 +404,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             // room.js _kick: KICK, then the close with 4000 + reason at once. Godot's peer goes CLOSED with the close and
             // what came with it is gone (ws.remote_close): the close code says the kick. Every reason of the vectors.
             var kicks = MatchVectors.Obj(MatchVectors.Constants["kick"]);
-            Assert.That(kicks.Count, Is.EqualTo(16));
+            Assert.That(kicks.Count, Is.EqualTo(17));
             var mq = new MatchRoomMessage();
             foreach (KeyValuePair<string, object> k in kicks)
             {

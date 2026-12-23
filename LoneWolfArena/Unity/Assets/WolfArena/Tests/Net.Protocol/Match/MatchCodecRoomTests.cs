@@ -69,7 +69,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         static readonly string[] OtherNames = { "slot", "x", "y", "z", "yaw", "pitch", "flags", "weapon", "hp" };
         static readonly string[] FragNames = { "id", "x", "y", "z" };
         static readonly string[] RosterNames = { "slot", "team", "flags", "name", "outfit" };
-        static readonly string[] ResultNames = { "slot", "team", "kills", "deaths", "damage", "headshots", "flags" };
+        static readonly string[] ResultNames = { "slot", "team", "kills", "deaths", "damage", "headshots", "flags", "shots", "hits", "knocks", "revives" };
 
         static readonly Dictionary<byte, string[]> EventNames = new Dictionary<byte, string[]> {
             [1] = new[] { "kind", "shooter", "weapon", "x", "y", "z", "what" },
@@ -322,7 +322,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
                         SameNames(p, ResultNames, what + " player " + S(i));
                         r.Players[i] = new MatchResultPlayer {
                             Slot = U8(p, "slot"), Team = U8(p, "team"), Kills = U8(p, "kills"), Deaths = U8(p, "deaths"), Damage = U16(p, "damage"),
-                            Headshots = U8(p, "headshots"), Flags = U8(p, "flags"),
+                            Headshots = U8(p, "headshots"), Flags = U8(p, "flags"), Shots = U16(p, "shots"), Hits = U16(p, "hits"),
+                            Knocks = U8(p, "knocks"), Revives = U8(p, "revives"),
                         };
                     }
                     break;
@@ -477,6 +478,10 @@ namespace WolfArena.Net.Protocol.Tests.Match
                         pf["damage"] = (long)p.Damage;
                         pf["headshots"] = (long)p.Headshots;
                         pf["flags"] = (long)p.Flags;
+                        pf["shots"] = (long)p.Shots;
+                        pf["hits"] = (long)p.Hits;
+                        pf["knocks"] = (long)p.Knocks;
+                        pf["revives"] = (long)p.Revives;
                         players.Add(pf);
                     }
                     f["players"] = players;
@@ -860,7 +865,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
         static readonly (string name, string kind, int at)[] ResultLayout = { ("winner", "u8", 1), ("reason", "u8", 2), ("tick", "u32", 3) };
 
         static readonly (string name, string kind, int at)[] ResultPlayerLayout = {
-            ("slot", "u8", 0), ("team", "u8", 1), ("kills", "u8", 2), ("deaths", "u8", 3), ("damage", "u16", 4), ("headshots", "u8", 6), ("flags", "u8", 7) };
+            ("slot", "u8", 0), ("team", "u8", 1), ("kills", "u8", 2), ("deaths", "u8", 3), ("damage", "u16", 4), ("headshots", "u8", 6), ("flags", "u8", 7),
+            ("shots", "u16", 8), ("hits", "u16", 10), ("knocks", "u8", 12), ("revives", "u8", 13) };
 
         /// A field's value read from the bytes by the design's kind, here by hand (not MatchWire): little-endian, two's
         /// complement; an f32 as its bits.
@@ -1093,7 +1099,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(DiffsOf(FieldsOf(round), m), Is.Empty);
             var result = new MatchRoomMessage { Type = RoomMsg.Result };
             result.Result.Count = MatchProtocol.MaxItems;
-            for (int i = 0; i < MatchProtocol.MaxItems; i++) result.Result.Players[i] = new MatchResultPlayer { Slot = (byte)i, Damage = (ushort)(i * 257), Flags = 1 };
+            for (int i = 0; i < MatchProtocol.MaxItems; i++) result.Result.Players[i] = new MatchResultPlayer { Slot = (byte)i, Damage = (ushort)(i * 257), Flags = 1, Shots = (ushort)(i * 256), Hits = (ushort)i, Knocks = 2, Revives = (byte)i };
             bytes = MatchCodec.EncodeRoom(result);
             Assert.That(bytes.Length, Is.EqualTo(MatchProtocol.ResultBytes(255)));
             Assert.That(MatchCodec.DecodeRoom(bytes, m), Is.EqualTo(MatchDecodeError.None));
@@ -1519,6 +1525,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     for (int i = 0; i < d.Count; i++)
                         d.Players[i] = new MatchResultPlayer {
                             Slot = r.Byte(), Team = r.Byte(), Kills = r.Byte(), Deaths = r.Byte(), Damage = r.UShort(), Headshots = r.Byte(), Flags = r.Byte(),
+                            Shots = r.UShort(), Hits = r.UShort(), Knocks = r.Byte(), Revives = r.Byte(),
                         };
                     break;
                 }

@@ -1468,6 +1468,7 @@ export class MatchRoom {
       players: r.players.map((x) => ({
         slot: x.slot, team: x.team, kills: u8(x.kills), deaths: u8(x.deaths), damage: u16(x.damage),
         headshots: u8(x.headshots), flags: x.flags,
+        shots: u16(x.shots), hits: u16(x.hits), knocks: u8(x.knocks), revives: u8(x.revives),
       })),
     };
   }

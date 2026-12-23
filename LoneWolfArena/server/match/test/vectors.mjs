@@ -259,8 +259,8 @@ export const SAMPLES = [
       reason: 0,
       tick: 40000,
       players: [
-        { slot: 0, team: 0, kills: 3, deaths: 5, damage: 1543, headshots: 2, flags: 0 },
-        { slot: 1, team: 1, kills: 5, deaths: 3, damage: 2010, headshots: 4, flags: 0 },
+        { slot: 0, team: 0, kills: 3, deaths: 5, damage: 1543, headshots: 2, flags: 0, shots: 61, hits: 19, knocks: 0, revives: 0 },
+        { slot: 1, team: 1, kills: 5, deaths: 3, damage: 2010, headshots: 4, flags: 0, shots: 300, hits: 27, knocks: 4, revives: 1 },
       ],
     },
   ],

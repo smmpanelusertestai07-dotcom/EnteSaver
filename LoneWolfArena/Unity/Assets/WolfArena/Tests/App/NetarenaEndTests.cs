@@ -955,7 +955,7 @@ namespace WolfArena.App.Tests
                 m.Result.Reason = (byte)ResultReason.RoundsWon;
                 m.Result.Tick = 1200;
                 m.Result.Count = 2;
-                m.Result.Players[0] = new MatchResultPlayer { Slot = 0, Team = 0, Kills = 4, Deaths = 1, Damage = 640, Headshots = 3 };
+                m.Result.Players[0] = new MatchResultPlayer { Slot = 0, Team = 0, Kills = 4, Deaths = 1, Damage = 640, Headshots = 3, Shots = 50, Hits = 20 };
                 m.Result.Players[1] = new MatchResultPlayer { Slot = 2, Team = 1, Kills = 1, Deaths = 3, Damage = 200 };
             });
             Frame();

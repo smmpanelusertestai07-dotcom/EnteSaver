@@ -346,6 +346,10 @@ namespace WolfArena.Net.Protocol.Match
                 p.Damage = r.U16();
                 p.Headshots = r.U8();
                 p.Flags = r.U8();
+                p.Shots = r.U16();
+                p.Hits = r.U16();
+                p.Knocks = r.U8();
+                p.Revives = r.U8();
             }
             d.Count = count;
         }
@@ -681,6 +685,10 @@ namespace WolfArena.Net.Protocol.Match
                 w.U16(p.Damage);
                 w.U8(p.Headshots);
                 w.U8(p.Flags);
+                w.U16(p.Shots);
+                w.U16(p.Hits);
+                w.U8(p.Knocks);
+                w.U8(p.Revives);
             }
         }
 

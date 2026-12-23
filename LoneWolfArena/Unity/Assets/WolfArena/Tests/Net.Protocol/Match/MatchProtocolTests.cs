@@ -124,7 +124,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 ("ROOM_CLOSED", (long)MatchKick.RoomClosed), ("NO_HELLO", (long)MatchKick.NoHello),
                 ("BAD_MESSAGE", (long)MatchKick.BadMessage), ("TOO_BIG", (long)MatchKick.TooBig), ("FLOOD", (long)MatchKick.Flood),
                 ("REPLACED", (long)MatchKick.Replaced), ("IDLE", (long)MatchKick.Idle), ("RESTARTED", (long)MatchKick.Restarted),
-                ("LEFT", (long)MatchKick.Left), ("IMPOSSIBLE", (long)MatchKick.Impossible));
+                ("LEFT", (long)MatchKick.Left), ("IMPOSSIBLE", (long)MatchKick.Impossible),
+                ("SLOW_LINE", (long)MatchKick.SlowLine));
             SameCodes("error", ("MALFORMED", (long)MatchErrorCode.Malformed), ("UNKNOWN_TYPE", (long)MatchErrorCode.UnknownType),
                 ("NOT_NOW", (long)MatchErrorCode.NotNow), ("BAD_PICK", (long)MatchErrorCode.BadPick));
             SameCodes("phase", ("LOBBY", (long)MatchPhase.Lobby), ("PREP", (long)MatchPhase.Prep), ("FIGHT", (long)MatchPhase.Fight),
@@ -138,7 +139,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             SameCodes("kit", ("gun", (long)MatchKit.Gun), ("fists", (long)MatchKit.Fists), ("side", (long)MatchKit.Side));
 
             // No C# member beyond the room's (and MatchKick's None, which is not a reason).
-            Assert.That(Enum.GetValues(typeof(MatchKick)).Length, Is.EqualTo(16 + 1));
+            Assert.That(Enum.GetValues(typeof(MatchKick)).Length, Is.EqualTo(17 + 1));
             Assert.That(Enum.GetValues(typeof(MatchErrorCode)).Length, Is.EqualTo(4));
             Assert.That(Enum.GetValues(typeof(MatchPhase)).Length, Is.EqualTo(6));
             Assert.That(Enum.GetValues(typeof(MatchMode)).Length, Is.EqualTo(4));
@@ -410,7 +411,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(size["kick"], Is.EqualTo(2).And.EqualTo(MatchProtocol.KickBytes));
             Assert.That(size["error"], Is.EqualTo(3).And.EqualTo(MatchProtocol.ErrorBytes));
             Assert.That(size["round"], Is.EqualTo(34 + 2).And.EqualTo(MatchProtocol.RoundBytes(2)));
-            Assert.That(size["result"], Is.EqualTo(8 + 8 * 2).And.EqualTo(MatchProtocol.ResultBytes(2)));
+            Assert.That(size["result"], Is.EqualTo(8 + 14 * 2).And.EqualTo(MatchProtocol.ResultBytes(2)));
             Assert.That(size["snapshot_empty"], Is.EqualTo(11 + 72 + 3).And.EqualTo(MatchProtocol.SnapshotBytes(0, 0, 0)));
             // the full sample: one other, one frag, events of 10+6+7+5+3+15+8+13+4+2+8 bytes
             int events = 10 + 6 + 7 + 5 + 3 + 15 + 8 + 13 + 4 + 2 + 8;
@@ -622,7 +623,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(MatchProtocol.CloseCode(MatchKick.Impossible), Is.EqualTo(4016));
             // A newer room's reason still reads as a kick; anything else is no kick.
             Assert.That(MatchProtocol.KickOfCloseCode(4017), Is.EqualTo((MatchKick)17));
-            Assert.That(MatchProtocol.IsKnownKick((MatchKick)17), Is.False);
+            Assert.That(MatchProtocol.IsKnownKick((MatchKick)18), Is.False);
             Assert.That(MatchProtocol.KickOfCloseCode(4255), Is.EqualTo((MatchKick)255));
             foreach (int code in new[] { 1000, 1001, 1006, 1011, 3999, 4000, 4256, 4999, 0, -1 })
                 Assert.That(MatchProtocol.KickOfCloseCode(code), Is.EqualTo(MatchKick.None), "close code " + S(code));

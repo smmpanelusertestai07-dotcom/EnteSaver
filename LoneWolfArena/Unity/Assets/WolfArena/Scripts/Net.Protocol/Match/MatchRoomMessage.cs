@@ -235,9 +235,13 @@ namespace WolfArena.Net.Protocol.Match
         public ushort Damage;       // whole points dealt
         public byte Headshots;
         public byte Flags;          // ResultFlags
+        public ushort Shots;        // triggers and punches
+        public ushort Hits;         // those that took HP
+        public byte Knocks;
+        public byte Revives;
     }
 
-    /// RESULT 0x89 (8 + 8 x players): the end of the match; the room closes the socket 10 s later.
+    /// RESULT 0x89 (8 + 14 x players): the end of the match; the room closes the socket 10 s later.
     public sealed class MatchResult
     {
         public byte Winner;         // the winning team (255: a draw or void)

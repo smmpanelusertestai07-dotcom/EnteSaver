@@ -154,11 +154,13 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(arena.Counted, Is.True, "round 1's fight seen from its PREP: counted");
         }
 
-        static MatchResultPlayer Row(int slot, int team, int kills = 0, int deaths = 0, int damage = 0, int headshots = 0, byte flags = 0) =>
+        static MatchResultPlayer Row(int slot, int team, int kills = 0, int deaths = 0, int damage = 0, int headshots = 0, byte flags = 0,
+            int shots = 0, int hits = 0, int knocks = 0, int revives = 0) =>
             new MatchResultPlayer
             {
                 Slot = (byte)slot, Team = (byte)team, Kills = (byte)kills, Deaths = (byte)deaths, Damage = (ushort)damage,
-                Headshots = (byte)headshots, Flags = flags,
+                Headshots = (byte)headshots, Flags = flags, Shots = (ushort)shots, Hits = (ushort)hits, Knocks = (byte)knocks,
+                Revives = (byte)revives,
             };
 
         // RESULT 0x89: the room's end of the match (MatchView.Ended: the view's TellEnded)
@@ -270,6 +272,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(OnlineArenaView.FinOk(0, 0, 73, 0, 0, 0, 0, 0), Is.False);
             Assert.That(OnlineArenaView.FinOk(0, 0, 0, 0, 0, 0, 0, 10), Is.False, "deaths: at most MAX_ROUNDS");
             Assert.That(OnlineArenaView.FinOk(0, 0, 0, 0, 0, 4, 5, 0), Is.False, "hits within shots");
+            Assert.That(OnlineArenaView.FinOk(0, 0, 0, 0, 3, 4, 2, 0), Is.False, "headshots within hits");
             Assert.That(OnlineArenaView.FinOk(0, 0, 0, 100001, 0, 0, 0, 0), Is.False);
             Assert.That(OnlineArenaView.FinOk(-1, 0, 0, 0, 0, 0, 0, 0), Is.False);
         }
@@ -429,26 +432,38 @@ namespace WolfArena.Game.Online.Tests
             Duo();
             ToRoundOnesFight();
             Result(0, ResultReason.RoundsWon,
-                Row(0, 0, kills: 3, deaths: 1, damage: 412, headshots: 2),
-                Row(1, 0, kills: 1, deaths: 99, damage: 90),                    // deaths over MAX_ROUNDS: fin_from refuses it
-                Row(2, 1, kills: 1, deaths: 2, damage: 150, flags: ResultFlags.Left),
+                Row(0, 0, kills: 3, deaths: 1, damage: 412, headshots: 2, shots: 40, hits: 10, knocks: 4, revives: 1),
+                Row(1, 0, kills: 1, deaths: 99, damage: 90, shots: 5, hits: 5), // deaths over MAX_ROUNDS: fin_from refuses it
+                Row(2, 1, kills: 1, deaths: 2, damage: 150, flags: ResultFlags.Left, shots: 8, hits: 3, knocks: 2),
                 Row(3, 1, deaths: 1));
             GDict mine = arena.MatchResult(false, 0L, 0L);
             Assert.That(mine.Get("kills"), Is.EqualTo(3L), "the room's");
             Assert.That(mine.Get("deaths"), Is.EqualTo(1L));
             Assert.That(mine.Get("damage"), Is.EqualTo(412L));
             Assert.That(mine.Get("headshots"), Is.EqualTo(2L));
+            Assert.That(mine.Get("shots"), Is.EqualTo(40L), "this phone was told of none (it came back late): the room counted them");
+            Assert.That(mine.Get("hits"), Is.EqualTo(10L));
+            Assert.That(mine.Get("accuracy"), Is.EqualTo(25.0));
+            Assert.That(mine.Get("knocks"), Is.EqualTo(4L));
+            Assert.That(mine.Get("revives"), Is.EqualTo(1L));
             var bySlot = new Dictionary<long, GDict>();
             foreach (GDict row in arena.ScoreboardRows())
                 bySlot[GV.Int(row.Get("slot"))] = row;
             Assert.That(bySlot[2].Get("status"), Is.EqualTo("left"), "RESULT's left flag");
             Assert.That(bySlot[2].Get("kills"), Is.EqualTo(1L));
             Assert.That(bySlot[2].Get("damage"), Is.EqualTo(150L), "everyone's damage once the room's numbers are in");
+            Assert.That(bySlot[2].Get("accuracy"), Is.EqualTo(38L), "and everyone's accuracy, also of who left: 3 of 8");
+            Assert.That(bySlot[2].Get("knocks"), Is.EqualTo(2L));
+            Assert.That(bySlot[0].Get("accuracy"), Is.EqualTo(25L));
+            Assert.That(bySlot[0].Get("knocks"), Is.EqualTo(4L));
+            Assert.That(bySlot[0].Get("revives"), Is.EqualTo(1L));
+            Assert.That(bySlot[3].Get("accuracy"), Is.EqualTo(0L), "no shot: 0");
+            Assert.That(bySlot[1].Get("accuracy"), Is.EqualTo(0L));
             Assert.That(bySlot[1].Get("deaths"), Is.EqualTo(0L), "a row fin_from refuses: the phone's own count");
             Assert.That(bySlot[1].Get("damage"), Is.EqualTo(0L));
             GDict r = arena.FinalResult();
             Assert.That(r.Get("won"), Is.EqualTo(true));
-            Assert.That(r.Get("xp"), Is.EqualTo(OnlineArenaView.XpFor(true, true, 3, 1, 0, 0, 412, 2)));
+            Assert.That(r.Get("xp"), Is.EqualTo(OnlineArenaView.XpFor(true, true, 3, 1, 4, 1, 412, 2)), "with the knocks and the revive");
             Assert.That(arena.ResultShown, Is.True);
         }
 

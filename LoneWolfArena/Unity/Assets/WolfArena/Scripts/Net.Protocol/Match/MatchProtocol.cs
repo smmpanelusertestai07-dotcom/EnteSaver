@@ -37,7 +37,7 @@ namespace WolfArena.Net.Protocol.Match
         public const byte Round = 0x86;     // 34 + teams: the match's state; on join and on every change
         public const byte Kick = 0x87;      // 2: the reason; the room then closes with code 4000 + reason
         public const byte Error = 0x88;     // 3: not fatal (NOT_NOW, BAD_PICK) and the type it is about
-        public const byte Result = 0x89;    // 8 + 8 x count: the end of the match; the socket closes 10 s later
+        public const byte Result = 0x89;    // 8 + 14 x count: the end of the match; the socket closes 10 s later
     }
 
     /// INPUT's buttons: one tick's u16. Bits 10-15 are 0 (a phone that sets one sends an impossible value).
@@ -84,6 +84,7 @@ namespace WolfArena.Net.Protocol.Match
         Restarted = 14,         // the room restarted and could not resume
         Left = 15,              // your LEAVE, done
         Impossible = 16,        // inputs no honest phone sends (ANTI-CHEAT b)
+        SlowLine = 17,          // a paid room's first join whose round trip the room measured over its cap (ROUND TRIPS)
     }
 
     /// ERROR 0x88's code. Not fatal. MALFORMED and UNKNOWN_TYPE are not sent in v1: such a message closes the
@@ -366,7 +367,7 @@ namespace WolfArena.Net.Protocol.Match
         public const int KickBytes = 2;
         public const int ErrorBytes = 3;
         public const int ResultHeadBytes = 8;           // + ResultPlayerBytes x count
-        public const int ResultPlayerBytes = 8;
+        public const int ResultPlayerBytes = 14;
 
         /// Where SNAPSHOT's YOUR STATE starts, and its count of others (after YOUR STATE).
         public const int SnapshotMeAt = 11;
@@ -517,8 +518,8 @@ namespace WolfArena.Net.Protocol.Match
         public static MatchKick KickOfCloseCode(int code) =>
             code > CloseCodeBase && code <= CloseCodeBase + 255 ? (MatchKick)(code - CloseCodeBase) : MatchKick.None;
 
-        /// A reason v1 defines (1 .. 16).
-        public static bool IsKnownKick(MatchKick reason) => reason >= MatchKick.BadVersion && reason <= MatchKick.Impossible;
+        /// A reason v1 defines (1 .. 17).
+        public static bool IsKnownKick(MatchKick reason) => reason >= MatchKick.BadVersion && reason <= MatchKick.SlowLine;
 
         /// The reasons that ban the account when they come after a valid HELLO (ANTI-CHEAT b): no honest phone
         /// ever earns one. Every other reason is a refusal or an ending, never a ban.

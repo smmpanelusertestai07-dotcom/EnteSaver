@@ -339,6 +339,37 @@ test('a 4 v 4 to the end: first to 4; time-up by the HP standing', () => {
   assert.deepEqual(t.scores, [0, 1], '3 x 200 standing beats 4 x 140');
 });
 
+test('the result has everybody\'s shots, hits, knocks and revives, of who left too (team_arena_net.gd _send_final)', () => {
+  const m = makeMatch(MODE.DUO, 2);
+  m.begin(0);
+  until(m, PHASE.FIGHT);
+  const [f0, f1, f2, f3] = m.fighters;
+  // slot 0 fires at slot 1, 4 m before it, until it is down; slot 3 revives it; slot 2 fires at nobody
+  f0.m.body.place(0, 0, 10);
+  f1.m.body.place(0, 0, 6);
+  f3.m.body.place(1, 0, 6);
+  const fire = (slot) => ({ ...idle(m, slot), yaw: 0, buttons: BTN.FIRE });
+  for (let i = 0; i < ticksOf(5) && !f1.knocked; i++) run(m, 1, (s) => (s === 0 ? fire(0) : null));
+  assert.ok(f1.knocked && f1.alive, 'down');
+  run(m, ticksOf(FIGHTER.REVIVE_S) + 2, (s) => (s === 3 ? { ...idle(m, 3), buttons: BTN.REVIVE } : null));
+  assert.ok(f1.alive && !f1.knocked, 'and up again');
+  f2.m.body.place(8, 0, 20);
+  run(m, 30, (s) => (s === 2 ? { ...fire(2), yaw: Math.PI } : null));
+  m.leave(1);
+  m.leave(3);
+  assert.equal(m.phase, PHASE.END, 'the other side left');
+  const rows = m.result.players;
+  assert.deepEqual(rows.map((p) => p.slot), [0, 1, 2, 3]);
+  for (const p of rows) {
+    const s = m.fighters[p.slot].stats;
+    assert.deepEqual([p.shots, p.hits, p.knocks, p.revives], [s.shots, s.hits, s.knocks, s.revives]);
+    assert.ok(p.hits <= p.shots);
+  }
+  assert.ok(rows[0].hits > 1 && rows[0].knocks === 1, 'the shooter');
+  assert.ok(rows[2].shots > 1 && rows[2].hits === 0, 'who hit nobody');
+  assert.deepEqual([rows[1].flags, rows[3].flags, rows[3].revives], [1, 1, 1], 'who left keeps his numbers');
+});
+
 test('leaving: out for the rest of the match; the last side present wins it', () => {
   const m = makeMatch(MODE.SOLO, 1);
   m.begin(0);

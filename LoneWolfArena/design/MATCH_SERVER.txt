@@ -290,12 +290,14 @@ ERROR 0x88 (3): u8 0x88, u8 code, u8 the type of the message it is about. Not fa
   3 NOT_NOW (wrong phase, or not yours)  4 BAD_PICK (not offered, or on cooldown). Codes 1
   MALFORMED and 2 UNKNOWN_TYPE are not sent in v1: such a message closes the socket (KICK
   BAD_MESSAGE).
-RESULT 0x89 (8 + 8 x count): the end of the match; the socket closes 10 s later.
+RESULT 0x89 (8 + 14 x count): the end of the match; the socket closes 10 s later.
   0  u8   0x89      1 u8 winner team (255: draw or void)
   2  u8   reason: 0 rounds won, 1 the other side left, 2 void (restart, nobody came, a fault, a
           standstill of the room itself: TIMING)
   3  u32  end tick  7 u8 count, then per player: u8 slot, u8 team, u8 kills, u8 deaths,
-          u16 damage (whole points dealt), u8 headshots, u8 flags (bit 0 left before the end)
+          u16 damage (whole points dealt), u8 headshots, u8 flags (bit 0 left before the end),
+          u16 shots (triggers and punches), u16 hits (those that took HP), u8 knocks, u8 revives:
+          every phone shows everybody's accuracy, knocks and revives from it, also of rounds it missed
 
 EVENTS (inside SNAPSHOT; who gets which is in INTEREST)
   kind  bytes after the kind

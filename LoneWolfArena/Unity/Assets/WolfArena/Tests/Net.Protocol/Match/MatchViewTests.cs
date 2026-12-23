@@ -385,6 +385,12 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(v.ResultPlayer(1).Kills, Is.EqualTo(5));
             Assert.That(v.ResultPlayer(0).Damage, Is.EqualTo(1543));
             Assert.That(v.ResultPlayer(1).Headshots, Is.EqualTo(4));
+            Assert.That(v.ResultPlayer(0).Shots, Is.EqualTo(61), "everybody's shots, hits, knocks and revives");
+            Assert.That(v.ResultPlayer(0).Hits, Is.EqualTo(19));
+            Assert.That(v.ResultPlayer(1).Shots, Is.EqualTo(300));
+            Assert.That(v.ResultPlayer(1).Hits, Is.EqualTo(27));
+            Assert.That(v.ResultPlayer(1).Knocks, Is.EqualTo(4));
+            Assert.That(v.ResultPlayer(1).Revives, Is.EqualTo(1));
             Assert.Catch<ArgumentOutOfRangeException>(() => v.ResultPlayer(2));
 
             Assert.That(v.Kick, Is.EqualTo(MatchKick.None));

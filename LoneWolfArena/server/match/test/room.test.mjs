@@ -843,6 +843,11 @@ test('a whole 1 v 1 through the room: picks, rounds, the result, the store\'s ro
   assert.equal(r.reason, 0);
   assert.deepEqual(b.last(S.RESULT), r);
   assert.ok(r.players[0].kills >= 5);
+  for (const p of r.players) {
+    const s = room.match.fighters[p.slot].stats;
+    assert.deepEqual([p.shots, p.hits, p.knocks, p.revives], [s.shots, s.hits, 0, 0], 'the same numbers on both phones');
+  }
+  assert.ok(r.players[0].hits >= 5 && r.players[0].shots > r.players[0].hits);
   const downs = evs(b, EV.DOWN);
   assert.ok(downs.length >= 5 && downs.every((e) => e.victim === 1 && e.by === 0));
   assert.equal(a.last(S.ROUND).phase, PHASE.END);

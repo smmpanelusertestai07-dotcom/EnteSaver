@@ -42,10 +42,10 @@
 //                    down, else VICTORY!, DEFEAT or DRAW with the score (_show_match_end), the round's sting; the other
 //                    side left (RESULT OtherSideLeft): OPPONENT LEFT / YOU WIN (the 1 vs 1's VICTORY! band and sting
 //                    too, as its remote's death ends the round); a VOID says nothing here (OnlineEnd's MATCH CALLED OFF)
-//   the numbers      RESULT's per player (kills, deaths, damage, headshots, left) as team_arena_net.gd fin_from checks a
-//                    "fin" (FinOf: out of range, the phone's own count instead): the scoreboard's and the results' tables
-//                    show the room's numbers for everyone once it is in; accuracy is the player's own (shots and hits
-//                    told); knocks and revives as told (RESULT has none)
+//   the numbers      RESULT's per player (kills, deaths, damage, headshots, shots, hits, knocks, revives, left) as
+//                    team_arena_net.gd fin_from checks a "fin" (FinOk: out of range, the phone's own count instead): the
+//                    scoreboard's and the results' tables show the room's numbers for everyone once it is in, the same
+//                    on every phone, also on one that came back late
 //   FinalResult      _final_result: won (the RESULT's team), draw, invalid, XP (the 1 vs 1's arena.gd formula,
 //                    team_arena.gd's for a team; none for a match not counted or voided), opponent_left (a forfeit win)
 //   RecordDecided    _record_decided: once, a counted valid match into the profile (GameState.RecordMatch), when the
@@ -1943,7 +1943,8 @@ namespace WolfArena.Game.Online
             long hs = room ? rp.Headshots : headshots;
             long xp = 0;
             if (!invalid && counted)
-                xp = XpFor(TeamMode, won, kills, RoundIndex, me >= 0 ? knocksOf[me] : 0, me >= 0 ? revivesOf[me] : 0, damage, hs);
+                xp = XpFor(TeamMode, won, kills, RoundIndex, room ? rp.Knocks : (me >= 0 ? knocksOf[me] : 0),
+                    room ? rp.Revives : (me >= 0 ? revivesOf[me] : 0), damage, hs);
             GDict r = MatchResult(won, xp, hpLeft);
             r["draw"] = draw;
             r["invalid"] = invalid;
@@ -1963,10 +1964,8 @@ namespace WolfArena.Game.Online
         }
 
         /// team_arena_net.gd fin_from's checks on one fighter's numbers: whole numbers from 0 to 100000, kills, knocks and
-        /// revives at most 8 a round of the longest match (MAX_ROUNDS), deaths at most MAX_ROUNDS, hits within shots. Here
-        /// the kills, deaths, damage and headshots are the room's (RESULT), the knocks, revives, shots and hits what this
-        /// phone was told (the shots only the player's own; the room's headshots against the phone's hits: two counts, not
-        /// checked).
+        /// revives at most 8 a round of the longest match (MAX_ROUNDS), deaths at most MAX_ROUNDS, hits within shots,
+        /// headshots within hits. All of them are the room's own counts (RESULT).
         public static bool FinOk(long kills, long knocks, long revives, long damage, long headshots, long shots, long hits, long deaths)
         {
             const long most = 100000;
@@ -1975,7 +1974,8 @@ namespace WolfArena.Game.Online
                 || hits > most || deaths > most)
                 return false;
             const long perRounds = 8 * Arena.MAX_ROUNDS;
-            return kills <= perRounds && knocks <= perRounds && revives <= perRounds && hits <= shots && deaths <= Arena.MAX_ROUNDS;
+            return kills <= perRounds && knocks <= perRounds && revives <= perRounds && hits <= shots && headshots <= hits
+                && deaths <= Arena.MAX_ROUNDS;
         }
 
         // RESULT's row for `slot` once the room's RESULT is in, when its numbers pass FinOk (else the phone's own count)
@@ -1985,13 +1985,12 @@ namespace WolfArena.Game.Online
             MatchView v = View;
             if (v == null || !v.HasEnded || (uint)slot >= Ids)
                 return false;
-            bool mine = v.HasWelcome && slot == v.Slot;
             for (int i = 0; i < v.End.Count; i++)
             {
                 ref readonly MatchResultPlayer p = ref v.ResultPlayer(i);
                 if (p.Slot != slot)
                     continue;
-                if (!FinOk(p.Kills, knocksOf[slot], revivesOf[slot], p.Damage, p.Headshots, mine ? shots : 0, mine ? shotHits : 0, p.Deaths))
+                if (!FinOk(p.Kills, p.Knocks, p.Revives, p.Damage, p.Headshots, p.Shots, p.Hits, p.Deaths))
                     return false;
                 row = p;
                 return true;
@@ -2003,12 +2002,13 @@ namespace WolfArena.Game.Online
         long ShownHp() => player != null && player.Alive ? GMath.Roundi(player.Hp) : 0L;
 
         /// arena.gd _match_result with team_arena.gd's keys: the match as this phone was told it, the player's kills,
-        /// damage, headshots and deaths the room's once its RESULT is in (RoomRow).
+        /// damage, headshots, deaths, shots, hits, knocks and revives the room's once its RESULT is in (RoomRow).
         public GDict MatchResult(bool won, long xp, long hpLeft)
         {
             MatchView v = View;
             int me = v != null ? v.Slot : -1;
             bool room = RoomRow(me, out MatchResultPlayer rp);
+            long fired = room ? rp.Shots : shots, met = room ? rp.Hits : shotHits;
             OnlineGun g = v != null && v.HasMe ? OnlineGuns.Of(v.Me.Gun) : null;
             var r = new GDict
             {
@@ -2016,11 +2016,11 @@ namespace WolfArena.Game.Online
                 { "kills", room ? (long)rp.Kills : (long)(v != null ? v.Kills(me) : 0) },
                 { "damage", room ? (long)rp.Damage : GMath.Roundi(v != null ? v.MyDamage : 0.0) },
                 { "headshots", room ? (long)rp.Headshots : (long)headshots },
-                { "accuracy", shots == 0 ? 0.0 : (double)shotHits / shots * 100.0 }, { "time", (double)MatchTime }, { "xp", xp },
+                { "accuracy", fired == 0 ? 0.0 : (double)met / fired * 100.0 }, { "time", (double)MatchTime }, { "xp", xp },
                 { "enemy", EnemyOf(out string enemyId) }, { "mode", ModeName }, { "mode_id", Mode }, { "map", MapName },
                 { "weapon", g != null ? g.Name : "" }, { "score_player", (long)ScorePlayer }, { "score_bot", (long)ScoreBot },
-                { "hp_left", hpLeft }, { "difficulty", "ONLINE" }, { "taken", (long)taken }, { "shots", (long)shots },
-                { "hits", (long)shotHits }, { "deaths", room ? (long)rp.Deaths : (long)(v != null ? v.Deaths(me) : 0) },
+                { "hp_left", hpLeft }, { "difficulty", "ONLINE" }, { "taken", (long)taken }, { "shots", fired },
+                { "hits", met }, { "deaths", room ? (long)rp.Deaths : (long)(v != null ? v.Deaths(me) : 0) },
                 { "enemy_id", enemyId }, { "local", false }, { "opponent_left", false },
             };
             if (TeamMode)
@@ -2028,8 +2028,8 @@ namespace WolfArena.Game.Online
                 r["team"] = true;
                 r["team_size"] = RoomMode == MatchMode.Squad ? 4L : 2L;
                 r["rows"] = new List<object>(ScoreboardRows());
-                r["knocks"] = (long)(me >= 0 ? knocksOf[me] : 0);
-                r["revives"] = (long)(me >= 0 ? revivesOf[me] : 0);
+                r["knocks"] = (long)(room ? rp.Knocks : (me >= 0 ? knocksOf[me] : 0));
+                r["revives"] = (long)(room ? rp.Revives : (me >= 0 ? revivesOf[me] : 0));
                 r["bots"] = 0L;
             }
             return r;
@@ -2324,9 +2324,9 @@ namespace WolfArena.Game.Online
         public IReadOnlyList<Rect> Obstacles => Map != null ? Map.Obstacles : (IReadOnlyList<Rect>)Array.Empty<Rect>();
 
         /// [{name, me, alive, hp, kills, damage, headshots, accuracy, rounds, weapon, deaths}] and team_arena.gd's keys: the
-        /// player first, then the player's team, then the others: what this phone was told (damage and headshots its own
-        /// only) until the room's RESULT is in, then the room's kills, deaths, damage, headshots and leavers for every
-        /// fighter (RoomRow: team_arena_net.gd's tables from the "fin" numbers, the same on every phone); accuracy its own.
+        /// player first, then the player's team, then the others: what this phone was told (damage, headshots and accuracy
+        /// its own only) until the room's RESULT is in, then the room's numbers and leavers for every fighter (RoomRow:
+        /// team_arena_net.gd's tables from the "fin" numbers, the same on every phone).
         public IReadOnlyList<GDict> ScoreboardRows()
         {
             var rows = new List<GDict>(fighters.Count);
@@ -2345,6 +2345,7 @@ namespace WolfArena.Game.Online
                     int team = v.TeamOf(f.Slot);
                     OnlineGun g = me && v.HasMe ? OnlineGuns.Of(v.Me.Gun) : WeaponOf(f);
                     bool room = RoomRow(f.Slot, out MatchResultPlayer rp);
+                    long fired = room ? rp.Shots : (me ? shots : 0), met = room ? rp.Hits : (me ? shotHits : 0);
                     bool left = (v.TryGetPlayer(f.Slot, out MatchRosterPlayer p) && (p.Flags & RosterFlags.Left) != 0)
                         || (room && (rp.Flags & ResultFlags.Left) != 0);
                     rows.Add(new GDict
@@ -2353,12 +2354,13 @@ namespace WolfArena.Game.Online
                         { "hp_max", (double)f.HpMax }, { "kills", room ? (long)rp.Kills : (long)v.Kills(f.Slot) },
                         { "damage", room ? (long)rp.Damage : (me ? GMath.Roundi(v.MyDamage) : 0L) },
                         { "headshots", room ? (long)rp.Headshots : (me ? (long)headshots : 0L) },
-                        { "accuracy", me && shots > 0 ? GMath.Roundi((double)shotHits / shots * 100.0) : 0L },
+                        { "accuracy", fired > 0 ? GMath.Roundi((double)met / fired * 100.0) : 0L },
                         { "rounds", (long)(team >= 0 ? v.Score(team) : 0) }, { "weapon", g != null ? g.Name : "" },
                         { "deaths", room ? (long)rp.Deaths : (long)v.Deaths(f.Slot) }, { "team", (long)team }, { "ally", ally },
                         { "slot", (long)f.Slot },
                         { "status", left ? "left" : (!f.Alive ? "out" : (f.Knocked ? "knocked" : "up")) },
-                        { "knocks", (long)knocksOf[f.Slot] }, { "revives", (long)revivesOf[f.Slot] }, { "bot", false },
+                        { "knocks", (long)(room ? rp.Knocks : knocksOf[f.Slot]) },
+                        { "revives", (long)(room ? rp.Revives : revivesOf[f.Slot]) }, { "bot", false },
                     });
                 }
             }

@@ -57,7 +57,7 @@ test('sizes are the design file\'s', () => {
   assert.equal(by.kick.length, 2);
   assert.equal(by.error.length, 3);
   assert.equal(by.round.length, 34 + 2);
-  assert.equal(by.result.length, 8 + 8 * 2);
+  assert.equal(by.result.length, 8 + 14 * 2);
   assert.equal(by.snapshot_empty.length, 11 + 72 + 3);
   // the full sample: one other, one frag, events of 10+6+7+5+3+15+8+13+4+2+8 bytes
   assert.equal(by.snapshot.length, 11 + 72 + 1 + 14 + 1 + 7 + 1 + (10 + 6 + 7 + 5 + 3 + 15 + 8 + 13 + 4 + 2 + 8));

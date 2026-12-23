@@ -621,6 +621,7 @@ export class Match {
       players.push({
         slot: f.slot, team: f.team, kills: s.kills, deaths: s.deaths, damage: Math.round(s.damage),
         headshots: s.headshots, flags: f.left ? 1 : 0,
+        shots: s.shots, hits: s.hits, knocks: s.knocks, revives: s.revives,
       });
     }
     return { winner, reason, tick: this.tick, players };
