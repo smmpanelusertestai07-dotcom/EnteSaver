@@ -1058,11 +1058,12 @@ test('check.mjs names the process that took no room', { timeout: 300000 }, async
   // no room is there, and from then on each look finds one more, on the next of the processes that take any.
   let looks = 0;
   let takes = [];
+  let silentFrom = Infinity;                        // (the number of the look from which on it says nothing more)
   const last = { v: 1, commit: NEXT, up_s: 9, full_at: 70, waiting: {}, codes: 0, seats: 0 };
   const says = http.createServer((req, res) => {
     const rooms = [0, 0];
     for (let i = 0; i < Math.min(looks - 2, 4); i++) rooms[takes[i % takes.length]]++;
-    looks++;
+    if (++looks >= silentFrom) return void req.socket.destroy();
     const procs = rooms.map((r, n) => ({ n, commit: NEXT, ver: '1.2', state: 'on', rooms: r, players: 2 * r, busy: 1 + 4 * r, late: 0, worst: 2, skipped: 0, mb: 80, outbox: 0, up_s: 9, deaths: 0 }));
     res.writeHead(req.url === '/state' ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify({ ...last, procs }));
   });
@@ -1105,6 +1106,16 @@ test('check.mjs names the process that took no room', { timeout: 300000 }, async
     assert.deepEqual(full.failed, ['a ticket for each of two players'], full.text);
     const after = full.text.slice(full.text.indexOf('FAIL')).split('\n').map((l) => l.replace(/: \d rooms?, .*/, ': ...'));
     assert.deepEqual(after.slice(0, 5), ['FAIL  a ticket for each of two players  (HTTP 503 full)', `      ${only}:`, '      process 0: ...', '      process 1: ...', says], full.text);
+  }
+  // what it says of its processes breaks off: how the matches went is said all the same, and that it broke off for itself
+  for (const from of [3, 5]) {                      // (while the tickets are asked for; while the matches are played)
+    takes = [0, 1];
+    silentFrom = from;
+    const cut = await d.play({ first, matches: 2 });
+    silentFrom = Infinity;
+    assert.deepEqual(cut.failed.filter((f) => f !== 'inputs sent, snapshots received'), ['what the match server says of its processes during the matches'], cut.text);
+    assert.match(cut.text, /\nPASS {2}both sockets joined\n[^]*\nPASS {2}one leaves, the other wins[^]*\nFAIL {2}what the match server says of its processes during the matches {2}\(HTTP 502\)\n/);
+    assert.doesNotMatch(cut.text, /took (?:a|no) room/, 'nobody is blamed for what was not seen');
   }
   first();
   const look = await d.play({ look: true, procs: 3 });

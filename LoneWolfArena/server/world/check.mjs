@@ -613,6 +613,7 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
   const took = new Set();
   let seen0 = null;
   let most = null;                                  // the look with the most players
+  let blind = null;                                 // why a look during the matches came to nothing
   const lookAt = async () => {
     const s = has && await stateOf(w);
     if (!s) return;
@@ -624,6 +625,10 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
     if (seen0 && (!most || sum(s) >= sum(most))) most = s;
     seen0 = s;
   };
+  // (that is no reason to say nothing of the matches: it is said for itself, after them)
+  const glance = () => lookAt().catch((e) => {
+    blind ??= e;
+  });
   if (has) {
     await ways('what the match server says of its processes', async () => {
       // (one that a busy machine makes late takes its rooms a little later; what does not run was waited for above)
@@ -647,16 +652,15 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
         return;
       }
       seats.push(s.seats);
-      await lookAt();
+      await glance();
     }
     step('a ticket for each of two players', true, matches === 1 ? '' : `${matches} matches`);
     const to = `wss://${w.host}${w.port === 443 ? '' : `:${w.port}`}/v1/match/`.replace(/^wss/, w.tls ? 'wss' : 'ws');
     step('the seats are on this world\'s own address', seats.flat().every((s) => s.url.startsWith(to) && !s.url.includes(w.gate)));
     let playing = true;
     const looks = has ? (async () => {
-      for (; playing; await sleep(1000)) await lookAt();
+      for (; playing; await sleep(1000)) await glance();
     })() : null;
-    looks?.catch(() => {});                         // (said when it is waited for, below)
     const played = await Promise.all(seats.map((s, i) => playMatch(s, seconds, i + 1))).finally(() => (playing = false));
     await looks;
     const all = (k) => played.flatMap((p) => p[k]);
@@ -671,7 +675,8 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
     if (out.trip.n > 0) say(`      round trip of the match socket: median ${out.trip.p50.toFixed(1)} ms, 95 in 100 within ${out.trip.p95.toFixed(1)} ms (${out.trip.n} measured)`);
     if (out.tick.n > 0) say(`      the server's tick as the phones see it: median ${out.tick.p50.toFixed(1)} ms, 95 in 100 within ${out.tick.p95.toFixed(1)} ms (60 a second is 16.7)`);
   });
-  if (has && most) {
+  if (blind) step('what the match server says of its processes during the matches', false, whyOf(blind));
+  else if (has && most) {
     const made = seats.length;
     const all = `${made} match${made === 1 ? '' : 'es'}`;
     say(made < matches ? `      only ${made} of the ${matches} matches ${made === 1 ? 'was' : 'were'} made:` : `      while ${made === 1 ? 'the match is' : `the ${all} are`} played:`);
