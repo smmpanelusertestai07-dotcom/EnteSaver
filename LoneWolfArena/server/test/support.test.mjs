@@ -523,6 +523,23 @@ describe('calls that overlap, and calls sent twice', () => {
     assert.deepEqual(said(await write(env, p)), [401, 'hello']);
     assert.deepEqual([count(env, 'support_tickets'), count(env, 'support_msgs'), count(env, 'support_days')], [0, 0, 0]);
   });
+
+  test('the team answers one of his two waiting tickets in the moment his new one is refused: it goes after all', async () => {
+    clock.set(T0);
+    const env = makeEnv({}, ON);
+    const [p] = await players(env, 1);
+    await write(env, p);
+    await write(env, p, { topic: 'bug', words: 'And the lobby stays black.' });
+    const batch = env.DB.batch.bind(env.DB);
+    let calls = 0;
+    env.DB.batch = async (list) => {
+      const r = await batch(list);
+      if (++calls === 1) answer(env, 1);
+      return r;
+    };
+    assert.deepEqual((await write(env, p, { topic: 'idea', words: 'A map with more rain.' })).body, { ok: true, id: 3, left_today: DAY_PLAYER - 3, now: T0 });
+    assert.deepEqual([calls, count(env, 'support_msgs')], [2, 4]);
+  });
 });
 
 describe('the answers he has not read', () => {
