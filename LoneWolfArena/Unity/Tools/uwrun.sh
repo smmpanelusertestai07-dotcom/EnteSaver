@@ -76,7 +76,9 @@
 # user reads): uwrun keeps that file before the run and puts it back after it (deletes it when there was
 # none), and the next shot puts it back when a killed one could not; so one shot runs at a time on the
 # machine (the shot lock, taken before the slot). Xvfb removes its own lock and socket when it ends. A PNG
-# never goes into a git work tree (unless git ignores the path) or a slot.
+# never goes into a git work tree (unless git ignores the path) or a slot. Now and then Unity hangs at its own exit: an
+# Editor that still runs UW_SHOT_END_S seconds (default 30) after the log says that the PNG is written ("WOLFARENA shot
+# ok") is ended by uwrun, and the shot is as good as any other.
 # THE RELEASE FENCE (PLAN 2.11; Tools/AGENTS.txt: RELEASE BUILD). A release build's keys (the save secret and the
 # signers: BuildKeys.Release.cs, the release half of WolfArena.App.BuildKeys) exist as a file only inside a build
 # slot, for one build: Tools/build_apk.sh --release gives their text on a pipe, file descriptor UW_RELEASE_KEYS_FD,
@@ -202,7 +204,7 @@ usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 # THE MACHINE'S SETTINGS: env.sh's alone (a caller's would skip the memory check or the APK turn, or jump the line);
 # the defaults below hold where env.sh has none. (UW_MEMINFO, UW_MEMGROUP and UW_RUN_LOG: the self-test's env.sh sets them.)
 unset UW_SLOTS UW_EDITORS_MAX UW_MIN_FREE_MB UW_EDITOR_MB UW_EDITOR_START_S UW_APK_MAX UW_JOB_WORKERS UW_GRADLE_HEAP_MB UW_CPU_NICE \
-  UW_PRIORITY_LANES UW_PRIORITY_AGE_S UW_MEMINFO UW_MEMGROUP UW_RUN_LOG UW_WARM_DIR
+  UW_SHOT_END_S UW_PRIORITY_LANES UW_PRIORITY_AGE_S UW_MEMINFO UW_MEMGROUP UW_RUN_LOG UW_WARM_DIR
 # shellcheck disable=SC1090
 . "$UW_ENV"
 for v in UNITY_EDITOR UNITY_CLI UW_SLOT_DIR; do
@@ -223,6 +225,7 @@ APK_MAX="${UW_APK_MAX:-1}"
 JOB_WORKERS="${UW_JOB_WORKERS:-2}"
 GRADLE_HEAP_MB="${UW_GRADLE_HEAP_MB:-2048}"
 CPU_NICE="${UW_CPU_NICE:--5}"            # (THE PROCESSOR, above)
+SHOT_END_S="${UW_SHOT_END_S:-30}"        # (A SHOT, above)
 MEMINFO="${UW_MEMINFO:-/proc/meminfo}"   # (the kernel's; the self-test's stand-in in the self-test)
 MEMGROUP="${UW_MEMGROUP:-}"              # (the folder of uwrun's memory group in the kernel's file system: memory_group)
 WARM_INFO="${UW_WARM_DIR:-${UW_HOME:-}/warm}/1.json"   # (uwarm's open Editor: which process, since when)
@@ -407,6 +410,8 @@ check_limits() {
     || fail_setup "UW_GRADLE_HEAP_MB must be the MB of heap an APK build's Gradle gets, 512 to 16384 (default 2048; 0: Unity's default, 4096), not '$GRADLE_HEAP_MB'"
   [[ "$CPU_NICE" =~ ^(0|-?[1-9]|-?1[0-9]|-20)$ ]] \
     || fail_setup "UW_CPU_NICE must be the nice value of an Editor's session, -20 to 19 (default -5; 0: none), not '$CPU_NICE'"
+  [[ "$SHOT_END_S" =~ ^(0|[1-9][0-9]{0,2})$ ]] && [ "$SHOT_END_S" -le 600 ] \
+    || fail_setup "UW_SHOT_END_S must be the seconds a shot's Editor has to end once its picture is taken, 0 to 600 (default 30), not '$SHOT_END_S'"
   JOB_ARGS=()
   [ "$JOB_WORKERS" = 0 ] || JOB_ARGS=(-job-worker-count "$JOB_WORKERS")
   [[ "$PRIORITY_AGE_S" =~ ^(0|[1-9][0-9]{0,5})$ ]] \
@@ -1103,6 +1108,9 @@ share_cpu() {
 # fd 7, alike) but not the start lock (fd 9), which goes as soon as its Editor runs. Its own limit (timeout,
 # $1 + 60 s) holds even when uwrun is gone, and setpriv's parent-death signal stops it as soon as uwrun dies,
 # even by SIGKILL. The memory available is sampled every 2 s (MEM_LOW) and printed as the command ends.
+# With SHOT_DONE set, a line of the Editor's log ($LOG) that says that all of its work is done, an Editor that does not
+# end within UW_SHOT_END_S seconds after it is ended here, and the run is as good as one that ended by itself (RC=0).
+SHOT_DONE=""
 run_timed() {
   local limit="$1" out="$2"
   shift 2
@@ -1112,24 +1120,27 @@ run_timed() {
   fi
   UW_RUN_SLOT_DIR="$SLOT_DIR" UW_RUN_TOKEN="$TOKEN" setsid "${guard[@]}" "$@" > "$out" 2>&1 < /dev/null 9>&- &
   RUN_PID=$!
-  local t=0 shown=0 shared=0 w
+  local t=0 shown=0 shared=0 done_at=""
   while kill -0 "$RUN_PID" 2> /dev/null; do
     [ "$shared" = 1 ] || ! share_cpu || shared=1
     if [ "$START_HELD" = 1 ] && { [ "$t" -ge 30 ] || run_editor_running; }; then
       release_start_lock   # (the Editor counts now: the next run sees it)
     fi
     note_mem
+    if [ -n "$SHOT_DONE" ] && [ -z "$done_at" ] && grep -qasF -- "$SHOT_DONE" "$LOG"; then
+      done_at=$t
+    fi
+    if [ -n "$done_at" ] && { [ $((t - done_at)) -ge "$SHOT_END_S" ] || [ "$t" -ge "$limit" ]; }; then
+      say "the picture is taken, and Unity has not ended $((t - done_at))s later: ending it"
+      sweep "UW_RUN_TOKEN=$TOKEN"   # (the Editor first, which is in a session of its own)
+      stop_run
+      RC=0
+      mem_at_end
+      return
+    fi
     if [ "$t" -ge "$limit" ]; then
       say "timed out after ${limit}s: stopping the Editor"
-      kill -TERM -- "-$RUN_PID" 2> /dev/null || true
-      for w in 1 2 3 4 5 6 7 8 9 10; do
-        kill -0 "$RUN_PID" 2> /dev/null || break
-        sleep 1 6>&- 7>&- 8>&- 9>&-
-      done
-      kill -KILL -- "-$RUN_PID" 2> /dev/null || true
-      wait "$RUN_PID" 2> /dev/null
-      RUN_PID=""
-      release_start_lock
+      stop_run
       RC=124
       mem_at_end
       return
@@ -1146,6 +1157,21 @@ run_timed() {
   RUN_PID=""
   release_start_lock
   mem_at_end
+}
+
+# Ends the command that run_timed started: SIGTERM, and SIGKILL for what is left 10 s later (an Editor in a session of its
+# own: the sweep as uwrun ends).
+stop_run() {
+  local w
+  kill -TERM -- "-$RUN_PID" 2> /dev/null || true
+  for w in 1 2 3 4 5 6 7 8 9 10; do
+    kill -0 "$RUN_PID" 2> /dev/null || break
+    sleep 1 6>&- 7>&- 8>&- 9>&-
+  done
+  kill -KILL -- "-$RUN_PID" 2> /dev/null || true
+  wait "$RUN_PID" 2> /dev/null
+  RUN_PID=""
+  release_start_lock
 }
 
 # The memory as the run's command ended (END_MEM) and the least while it ran, printed (and in the run log at the end).
@@ -2156,6 +2182,7 @@ PY
     auth="$SLOT_DIR/uwrun-shot.xauth"   # (not in Temp/: the Editor empties that when it quits, under Xvfb's feet)
     rm -f "$LOG" "$png"
     : > "$auth" || fail_setup "cannot write $auth"
+    SHOT_DONE="WOLFARENA shot ok: "   # (Scripts/Editor/Shot.cs, once its PNG is written)
     started=$(date +%s)
     run_timed "${UW_TIMEOUT:-1200}" "$SLOT_DIR/Logs/uwrun-shot.out" env WA_SHOT_SCENE="$scene" WA_SHOT_OUT="$png" \
       WA_SHOT_W="$w" WA_SHOT_H="$h" WA_SHOT_WAIT_S="$wait_s" WA_SHOT_PRODUCT="$SHOT_PRODUCT" \

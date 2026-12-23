@@ -20,7 +20,8 @@
 #    delivers its PNG only outside the slots and the repository, deletes what the game wrote outside the
 #    slot however the run ends (and nothing else), puts Unity's file of the game view's sizes back as it
 #    was (the next shot, when uwrun was killed), runs one at a time, and refuses what it cannot do (exit 2)
-#    without starting an Editor;
+#    without starting an Editor; an Editor that has taken its picture and never ends is ended (UW_SHOT_END_S), and the
+#    picture delivered;
 #  - the goldens APK (uwrun apk ... goldens) changes the slot only, for its build: the engine-free areas' test
 #    assemblies and the golden runner's are built for the phone, every other test assembly stays in the
 #    Editor, the worktree never changes and the next run's slot is the worktree's again; the APK is delivered
@@ -215,7 +216,8 @@ if [ -n "$results" ]; then
 XML
 fi
 # Shot.Take: records what it was given, makes the game's own folders (and their list), writes the game view's
-# sizes as Unity does, then the PNG (FAKE_MODE noshot: fails without one; hang: never ends).
+# sizes as Unity does, then the PNG (FAKE_MODE noshot: fails without one; hang: never ends; stuck: takes the picture and
+# never ends, as an Editor that hangs at its own exit).
 if [ "$method" = WolfArena.EditorTools.Shot.Take ]; then
   {
     echo "args: $all"
@@ -235,6 +237,7 @@ if [ "$method" = WolfArena.EditorTools.Shot.Take ]; then
   esac
   echo "stand-in png" > "$WA_SHOT_OUT"
   echo "WOLFARENA shot ok: the stand-in's" >> "$log"
+  if [ "${FAKE_MODE:-ok}" = stuck ]; then while :; do sleep 1; done; fi
   exit 0
 fi
 held() { local i; for i in $(seq 1 300); do [ -e "${FAKE_HOLD:-}" ] || return 0; sleep 0.2; done; }
@@ -675,6 +678,7 @@ out="$(shot "$T/wt" Lobby "$T/shots/lobby.png" 2>&1)"
 rc=$?
 check "a shot succeeds with the stand-ins" test "$rc" = 0
 check "it names the PNG" grep -qF "shot OK: $T/shots/lobby.png" <<< "$out"
+check "an Editor that ends by itself is left to it" bash -c '! grep -q "ending it" <<< "$0"' "$out"
 check "the PNG is delivered" grep -q "stand-in png" "$T/shots/lobby.png"
 check "no PNG stays in the slot" gone "$SLOT/Logs/uwrun-shot.png"
 check "the Editor has graphics: OpenGL core" grep -q -- " -force-glcore " "$T/shot.seen"
@@ -714,6 +718,23 @@ check "with the Editor's reason" grep -q "WOLFARENA shot FAILED: the stand-in's 
 check "a failed shot delivers no PNG" gone "$T/shots/no.png" "$SLOT/Logs/uwrun-shot.png"
 check "a failed shot's folders are deleted too" gone "$GAME" "$CACHE"
 check "a failed shot's game view sizes are put back" cmp -s "$SIZES" "$T/sizes.before"
+
+# (an Editor that has taken its picture and hangs at its own exit: the picture counts, and uwrun ends the Editor)
+start=$(date +%s)
+out="$(FAKE_MODE=stuck UW_TIMEOUT=60 UW_ENV="$(env_set UW_SHOT_END_S 4)" shot "$T/wt" Lobby "$T/shots/stuck.png" 2>&1)"
+rc=$?
+check "a shot whose Editor never ends after its picture succeeds" test "$rc" = 0
+check "it says what it did" grep -qF "the picture is taken, and Unity has not ended 4s later: ending it" <<< "$out"
+check "its PNG is delivered" grep -q "stand-in png" "$T/shots/stuck.png"
+check "well before its time limit" test $(($(date +%s) - start)) -lt 45
+check "nothing of it is left" none_left
+check "its folders are deleted and the game view sizes put back too" \
+  bash -c '[ ! -e "$0" ] && [ ! -e "$1" ] && cmp -s "$2" "$3"' "$GAME" "$CACHE" "$SIZES" "$T/sizes.before"
+for bad in x -1 1.5 601; do
+  out="$(UW_ENV="$(env_set UW_SHOT_END_S "$bad")" shot "$T/wt" Lobby "$T/shots/x.png" 2>&1)"
+  rc=$?
+  check "UW_SHOT_END_S='$bad' is a setup problem" bash -c '[ "$0" = 3 ] && grep -qF "UW_SHOT_END_S must be" <<< "$1"' "$rc" "$out"
+done
 
 # (uwrun killed with SIGKILL during a shot: its Editor stops; the next shot deletes the folders and puts the
 # game view sizes back)
