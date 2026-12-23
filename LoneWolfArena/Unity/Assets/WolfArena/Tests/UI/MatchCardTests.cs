@@ -1,14 +1,21 @@
 // tests only: Assets/WolfArena/Tests/UI/MatchCardTests.cs (EditMode, WolfArena.UI.Tests).
-// The match's own card on the loading screen (loading.gd _build_match) in a live panel, beside where Godot 4.7 puts it:
-// MatchCard, MatchChips, each chip and MatchDesc of main's loading.gd, read with get_global_rect in a headless run at
-// 1280 x 720 and 1600 x 720 (the same on both: it stands on the left).
+// The match's own card on the loading screen (loading.gd _build_match) in a live panel:
+//   its place   beside where Godot 4.7 puts it: MatchCard, MatchChips, each chip and MatchDesc of main's loading.gd, read with
+//               get_global_rect in a headless run at 1280 x 720 and 1600 x 720 (the same on both: it stands on the left)
+//   its names   whom an online DUO's or SQUAD's card names (team_info, which read the session's roster there; here
+//               Searches.PlayersOf: the group or room this phone sits in, the match server's list of a room's players)
+using System;
 using System.Collections.Generic;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.Online;
+using WolfArena.Net.Protocol;
+using WolfArena.Net.Protocol.Match;
 using WolfArena.Save;
+using WolfArena.Server;
 
 namespace WolfArena.UI.Tests
 {
@@ -30,11 +37,13 @@ namespace WolfArena.UI.Tests
 
         UiFonts fonts;
         GameState game;
+        Cloud cloud;
 
         [SetUp]
         public void SetUp()
         {
             Services.Reset();
+            Searches.ResetForTests();
             fonts = new UiFonts();
             var clock = new FakeClock();
             var log = new FakeLog();
@@ -43,7 +52,10 @@ namespace WolfArena.UI.Tests
             Services.Register<ILog>(log);
             game = new GameState(new FakeFiles(), clock, new Guard("0123456789abcdef", "", new List<string>(), clock, log), log);
             game.AfterDeleteMyData();
+            game.Profile["name"] = "ASHA";
             Services.Register(game);
+            cloud = new Cloud(null, clock, null, null, null, null) { MyId = "a", Status = "online" };
+            Services.Register(cloud);
             Loading.Session = null;
             Loading.DelayForTest = 0.0;
             Loading.TopicForTest = "rounds";
@@ -55,6 +67,7 @@ namespace WolfArena.UI.Tests
         {
             Loading.TopicForTest = "";
             Loading.Session = null;
+            Searches.ResetForTests();
             Services.Reset();
             fonts.Dispose();
         }
@@ -122,6 +135,120 @@ namespace WolfArena.UI.Tests
                     wrong.AppendLine(g.match + ": the card lies " + (card.xMax - diagram) + " px over the diagram");
             }
             Assert.That(wrong.ToString(), Is.EqualTo(""));
+        }
+
+        // ------------------------------------------------------------------------------------- its names
+
+        // the group or room this phone (ASHA, "a") sits in: each "id name team slot", in the order they came
+        void Together(long size, params (string id, string name, long team, long slot)[] members)
+        {
+            var list = new List<object>();
+            foreach (var m in members)
+                list.Add(new GDict { ["id"] = m.id, ["name"] = m.name, ["bundle"] = "default", ["team"] = m.team, ["slot"] = m.slot });
+            cloud.Group = new GDict { ["gid"] = "g1", ["leader"] = members[0].id, ["size"] = size, ["members"] = list };
+        }
+
+        static MatchSeat Seat(MatchMode mode) => new MatchSeat { Room = "room_1", Mode = (int)mode, Url = TicketDesk.SEAT_URL, Ticket = "payload.mac" };
+
+        // the chips of the match's card as the player reads them
+        static string Chips()
+        {
+            Loading card = Loading.StartMatch(new VisualElement(), new Vector2(1280f, 720f));
+            var chips = new List<string>();
+            card.Q("MatchChips").Query<Label>().ForEach(l => chips.Add(l.text));
+            return string.Join(", ", chips);
+        }
+
+        [Test]
+        public void AGroupsQuickDuoNamesTheFriend()
+        {
+            Together(2, ("a", "ASHA", 0, 0), ("b", "RAVI", 0, 1));
+            game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Duo));
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 2 VS 2, WITH RAVI, VS PLAYER"), "two strangers on the other side; nobody there is a bot");
+        }
+
+        [Test]
+        public void ARoomsCardNamesATeammateAndAPlayerOfTheOtherSide()
+        {
+            // (team_info goes through the roster by slot: the last one of each side is the one it names)
+            Together(4, ("c", "KIRAN", 1, 5), ("a", "ASHA", 0, 1), ("d", "MEERA", 1, 4), ("b", "RAVI", 0, 2), ("e", "DEV", 0, 0));
+            game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Squad), "KIRAN");
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 4 VS 4, WITH RAVI, VS KIRAN"));
+            cloud.MyId = "d";
+            game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Squad), "KIRAN");
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 4 VS 4, WITH KIRAN, VS RAVI"), "from the other side");
+            Together(2, ("a", "ASHA", 0, 0), ("b", "RAVI", 1, 2));
+            cloud.MyId = "a";
+            game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Duo), "RAVI");
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 2 VS 2, VS RAVI"), "one player a side in a DUO room");
+        }
+
+        [Test]
+        public void AGuestWhoseHostClosedTheRoomFirstReadsTheNamesTheMatchServerSaid()
+        {
+            // The usual order: the host has its seat first and closes its room, so the guest is in no group any more as its own
+            // seat comes. Its ticket's last wait answer has the room's players with their sides.
+            var desk = new TicketDesk();
+            MatchSearch ticket = desk.NewSearch();
+            ticket.Start(RoomTicket.CodeBody("123456", 1, false, ""));
+            GDict Member(string name, long team, bool owner) => new GDict { ["name"] = name, ["team"] = team, ["owner"] = owner };
+            void Wait(params object[] members) => desk.Answer(new ServerReply
+            {
+                Ok = true,
+                Data = new GDict { ["wait"] = true, ["retry_ms"] = 500L, ["code"] = "123456", ["owner"] = false, ["members"] = new List<object>(members) },
+            });
+            void Seated(long slot, long team) => desk.Answer(new ServerReply
+            {
+                Ok = true,
+                Data = new GDict
+                {
+                    ["room"] = "c-1", ["slot"] = slot, ["team"] = team, ["mode"] = (long)MatchMode.Duo, ["url"] = TicketDesk.SEAT_URL, ["ticket"] = "payload.mac",
+                },
+            });
+            Wait(Member("KIRAN", 0, true), Member("ASHA", 1, false), Member("MEERA", 0, false), Member("RAVI", 1, false));
+            ticket.Process(0.5);
+            Seated(1, 1);
+            Assert.That(ticket.Seat, Is.Not.Null);
+            game.TeamMatch = Searches.SeatMatch(ticket.Seat, "KIRAN");     // (the host's name: all RoomTickets still has)
+            Searches.Hand(ticket);
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 2 VS 2, WITH RAVI, VS MEERA"));
+            game.Profile["name"] = "ASHA2";                                // (a name the match server does not have: its place says who it is)
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 2 VS 2, WITH RAVI, VS MEERA"));
+            Searches.ResetForTests();
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 2 VS 2, VS PLAYER"), "the scene took the seat: the next card's search finds others");
+        }
+
+        [Test]
+        public void AloneOrInANewSearchTheCardNamesNobody()
+        {
+            game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Squad));
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 4 VS 4, VS PLAYER"), "a player alone in the quick search: strangers");
+            Together(2, ("a", "ASHA", 0, 0), ("b", "RAVI", 0, 1));
+            game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Duo));
+            Assert.That(Chips(), Does.Contain("WITH RAVI"));
+            game.TeamMatch.Erase("vs");                                    // (PLAY AGAIN on a new search: NetarenaHooks)
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 2 VS 2, VS PLAYER"));
+            Together(2, ("a", "ASHA", 0, 0), ("b", "", 0, 1));
+            game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Duo));
+            Assert.That(Chips(), Is.EqualTo("FIRST TO 4, 2 VS 2, VS PLAYER"), "a friend without a name");
+        }
+
+        [Test]
+        public void TwoLongNamesStayInsideTheCard()
+        {
+            Together(2, ("a", "ASHA", 0, 0), ("b", LONG, 0, 1), ("c", LONG, 1, 2));
+            game.TeamMatch = Searches.SeatMatch(Seat(MatchMode.Duo));
+            using var window = new GodotWindow(fonts, 1280, 720);
+            Loading l = Show(window, 1280);
+            Rect card = l.Q("MatchCard").worldBound;
+            Assert.That(card.width, Is.EqualTo(CARD_W).Within(1.5f));
+            Assert.That(l.Q("MatchChips").childCount, Is.EqualTo(4));
+            foreach (VisualElement chip in l.Q("MatchChips").Children())
+            {
+                Assert.That(chip.worldBound.xMax, Is.LessThanOrEqualTo(INSIDE_X + INSIDE_W + 0.5f), chip.Q<Label>().text);
+                Assert.That(card.Contains(chip.worldBound.center), Is.True, chip.Q<Label>().text);
+            }
+            Assert.That(card.yMax, Is.LessThan(l.Q("ProgressLine").worldBound.y - 40f), "well over the line at the foot");
         }
     }
 }

@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Game.Online;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -715,7 +716,8 @@ namespace WolfArena.UI
         /// team_info: "What the match card says about a DUO / SQUAD match (`tm`: Game.team_match): "2 VS 2" / "4 VS 4",
         /// FIRST TO n, and who plays: "WITH &lt;NAME&gt; VS BOTS" (a TEAM INVITE), "VS &lt;NAME&gt;" (a player found by
         /// the team search), "VS BOTS" (on this phone: TRAINING GROUND, or a search that found nobody, which says so:
-        /// "NO PLAYER FOUND: YOUR TEAM VS BOTS")."
+        /// "NO PLAYER FOUND: YOUR TEAM VS BOTS")." A match server's seat has no roster: "WITH &lt;NAME&gt;" and
+        /// "VS &lt;NAME&gt;" of the players this phone knows (Searches.PlayersOf), "VS PLAYER" for strangers.
         /// </summary>
         public static GDict TeamInfo(GDict tm, long rounds)
         {
@@ -747,7 +749,16 @@ namespace WolfArena.UI
             bool training = string.Equals(GV.Str(tm.Get("mode_id", "")), "training", StringComparison.Ordinal);
             var chips = new List<object> { GStr.Format("FIRST TO %d", rounds), GStr.Format("%d VS %d", n, n) };
             string desc = "Knock the other team down, revive your teammates, win the round together.";
-            if (online && mate.Length != 0)
+            if (online && roster.Count == 0)
+            {
+                // (a seat of the match server: the names this phone knows; both sides are players, never WITH <NAME> VS BOTS)
+                GDict known = Searches.PlayersOf(tm);
+                string with = GV.Str(known.Get("with", "")), vs = GV.Str(known.Get("vs", ""));
+                if (with.Length != 0)
+                    chips.Add(GStr.Format("WITH %s", with));
+                chips.Add(GStr.Format("VS %s", vs.Length != 0 ? vs : "PLAYER"));
+            }
+            else if (online && mate.Length != 0)
                 chips.Add(GStr.Format("WITH %s VS BOTS", mate));
             else if (online)
                 chips.Add(GStr.Format("VS %s", foe.Length != 0 ? foe : "PLAYER"));
