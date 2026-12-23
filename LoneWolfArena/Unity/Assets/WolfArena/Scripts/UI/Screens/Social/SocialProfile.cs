@@ -1028,7 +1028,7 @@ namespace WolfArena.UI
                 head.Add(bar);
                 return head;
             }
-            foreach (var (word, bg, fg, on) in new[] { ("FRIEND", UiKit.ACCENT, UiKit.INK, friend), ("BLOCKED", UiKit.BAD, UiKit.TEXT, blocked) })
+            foreach (var (word, bg, fg, on) in new[] { ("FRIEND", UiKit.ACCENT, UiKit.INK, friend), ("BLOCKED", UiKit.DANGER_FILL, UiKit.TEXT, blocked) })
             {
                 if (!on)
                     continue;

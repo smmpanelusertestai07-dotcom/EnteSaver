@@ -87,7 +87,7 @@ namespace WolfArena.UI
             long n = ChatUnread();
             if (n > 0)
             {
-                ci.DrawCircle(r.position + new Vector2(48f, 4f), 9f, UiKit.BAD);
+                ci.DrawCircle(r.position + new Vector2(48f, 4f), 9f, UiKit.DANGER_FILL);
                 // str(mini(n, 9)): an int's text ("3"; GStr.Num would write a float's "3.0")
                 ci.DrawString("bold", r.position + new Vector2(39f, 9f), GStr.Format("%d", LobbyChatRules.Badge(n)),
                     HAlign.Center, 18f, 13, Color.white);

@@ -59,7 +59,7 @@ namespace WolfArena.UI
         /// <summary>The red circle of a count.</summary>
         public static StyleBoxFlat CountBox()
         {
-            StyleBoxFlat box = UiKit.Box(UiKit.BAD, RoundEnd(COUNT_H), 2, new Color(0f, 0f, 0f, 0.55f), 0f);
+            StyleBoxFlat box = UiKit.Box(UiKit.DANGER_FILL, RoundEnd(COUNT_H), 2, new Color(0f, 0f, 0f, 0.55f), 0f);
             box.ContentMarginLeft = 5f;
             box.ContentMarginRight = 5f;
             return box;

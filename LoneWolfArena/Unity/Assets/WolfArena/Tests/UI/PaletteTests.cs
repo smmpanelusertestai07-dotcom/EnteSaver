@@ -143,6 +143,15 @@ namespace WolfArena.UI.Tests
             Reads("ink", Palette.Ink, "cream", Palette.Light);
             Reads("ink", Palette.Ink, "marigold", Palette.Gold);
             Reads("cream", Palette.Text, "deep vermilion", Palette.DangerFill);
+            Reads("white", Color.white, "deep vermilion", Palette.DangerFill);
+        }
+
+        /// <summary>The number of new letters or messages reads on its red circle (InboxDraw.CountBox: INBOX's and the friends').</summary>
+        [Test]
+        public void ARedCountReads()
+        {
+            Reads("a count", UiKit.TEXT, "its circle", InboxDraw.CountBox().BgColor);
+            Assert.That(Contrast(UiKit.TEXT, Palette.Bad), Is.LessThan(READS), "(why the circle has not the colour of the words that say what went wrong)");
         }
 
         static float Hue(Color c)

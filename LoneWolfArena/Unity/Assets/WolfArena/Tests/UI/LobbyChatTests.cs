@@ -145,7 +145,7 @@ namespace WolfArena.UI.Tests
             string n = "";
             foreach (CanvasCall c in ci.Calls)
             {
-                if (c.Op == "draw_circle" && (Color)c["color"] == UiKit.BAD)
+                if (c.Op == "draw_circle" && (Color)c["color"] == UiKit.DANGER_FILL)
                     dot = true;
                 if (c.Op == "draw_string")
                     n = (string)c["text"];

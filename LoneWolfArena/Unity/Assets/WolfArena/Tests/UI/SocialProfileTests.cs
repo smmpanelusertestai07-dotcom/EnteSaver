@@ -663,6 +663,7 @@ namespace WolfArena.UI.Tests
             Assert.That(kit.Game.IsBlocked(z), Is.True);
             Assert.That(social.Profile.PlayerId, Is.EqualTo(z), "from PROFILE: the card again");
             Assert.That(InPlayer<UiPanel>("Chip_BLOCKED"), Is.Not.Null);
+            Assert.That(((StyleBoxFlat)InPlayer<UiPanel>("Chip_BLOCKED").Panel).BgColor, Is.EqualTo(UiKit.DANGER_FILL), "light words on the deep red");
             Assert.That(InPlayer<Label>("PlayerNote").text, Is.EqualTo(SocialProfile.BLOCKED_LINE));
             Assert.That(InPlayer<UiButton>("PlayerBlock").text, Is.EqualTo("UNBLOCK"));
             Assert.That(InPlayer<UiButton>("PlayerFriend"), Is.Null, "a blocked player: UNBLOCK only");

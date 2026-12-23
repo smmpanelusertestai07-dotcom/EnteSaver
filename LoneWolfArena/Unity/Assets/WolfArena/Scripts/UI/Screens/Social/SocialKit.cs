@@ -402,10 +402,7 @@ namespace WolfArena.UI
                 badge = UiKit.Label("", 14, UiKit.TEXT, "heavy");
                 badge.name = "UnreadBadge";
                 badge.style.unityTextAlign = TextAnchor.MiddleCenter;
-                var st = UiKit.Box(UiKit.BAD, 12, 2, new Color(0f, 0f, 0f, 0.55f), 0f);
-                st.ContentMarginLeft = 5f;
-                st.ContentMarginRight = 5f;
-                LabelBox(badge, st);
+                LabelBox(badge, InboxDraw.CountBox());
                 UiLayout.SetCustomMinimumSize(badge, new Vector2(24f, 24f));
                 badge.style.position = Position.Absolute;
                 badge.style.left = 40f;
