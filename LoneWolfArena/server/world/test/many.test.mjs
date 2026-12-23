@@ -237,6 +237,11 @@ test('the numbers for 2, 4 and 8 cores', () => {
   assert.match(wrongN(3, 2), /^--procs 3 is too much for a machine with 2 cores: 1 is right for it/);
   assert.match(wrongN(2, 1), /a machine with 1 core: 1 is right/);
   for (const [procs, cores] of [[1, 1], [1, 2], [2, 2], [3, 4], [32, 32]]) assert.equal(wrongN(procs, cores), '');
+  // (a machine of which the provider does not say how many it has)
+  for (const cores of [undefined, null, NaN, 0]) {
+    assert.match(wrongN(3, cores), /^--procs 3: it is not known how many cores this machine has/);
+    assert.throws(() => numbersOf({ procs: 3, cores, compose: text('compose.yaml') }), /not known how many cores/);
+  }
   assert.throws(() => numbersOf({ procs: 1, cores: 2, compose: 'services: {}\n' }), /the compose text has no mem_limit for match/);
 });
 

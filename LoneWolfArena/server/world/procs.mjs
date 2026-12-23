@@ -17,6 +17,7 @@ export const rightFor = (cores) => Math.max(1, Math.floor(cores * 3 / 4));
 /** What is wrong with this N on a machine with so many cores; '' when nothing is. */
 export function wrongN(procs, cores) {
   if (!Number.isInteger(procs) || procs < 1 || procs > 32) return '--procs needs a whole number from 1 to 32: how many processes hold the rooms';
+  if (!(cores >= 1)) return `--procs ${procs}: it is not known how many cores this machine has, and what it may take depends on that`;
   return procs > cores ? `--procs ${procs} is too much for a machine with ${cores} core${cores === 1 ? '' : 's'}: ${rightFor(cores)} is right for it (three quarters of its cores)` : '';
 }
 
