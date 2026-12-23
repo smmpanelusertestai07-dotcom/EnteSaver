@@ -72,8 +72,8 @@ FROM "THE ACCOUNT IS OPEN" TO "PLAYERS ON IT"
       --operator house/operator.txt [--cores N] [--free-gb N]
   No such field at that provider? The text, run once as root in its console, does the same.
   <name> may be the address itself, written 203-0-113-7.sslip.io: a public service that gives each address a
-  name, enough for a certificate. A name of the game's own is better for the long run: an A record without any
-  proxy in front, then the order host (ORDERS).
+  name, enough for a certificate. A name of the game's own is better for the long run, and not the one that the
+  Cloudflare host may have: an A record without any proxy in front, then the order host (ORDERS).
 
 JOINING (nobody plays on the machine before)
   1 node house/house.mjs box <host>          opens the box with its two keys into two files that only you can read:
