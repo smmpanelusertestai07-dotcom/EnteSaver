@@ -45,6 +45,7 @@ export class HostMatchmaker {
     this.hostNow = now;
     this.stood = 0;                   // ms the machine stood still, in all
     this.ran = null;                  // when the host said last that it runs (null: it never did)
+    this.last = this.least = -Infinity;   // the time said last; the least there may be (_clock)
     this.made = null;                 // the rooms the ask on its way asked for
     this.making = new Set();          // ids of rooms being made (an ask waits for its makeRoom)
     this.mm = new Matchmaker({
@@ -59,14 +60,18 @@ export class HostMatchmaker {
     });
   }
 
-  /** The matchmaker's clock, ms: the host's less what the machine stood still. */
+  /**
+   * The matchmaker's clock, ms: the host's less what the machine stood still. An ask read before that was
+   * noticed had a later time already: the clock stands until it is there again, it never goes back.
+   */
   _clock() {
     const at = this.hostNow();
     if (this.ran !== null && at - this.ran > SECOND + LATE) {
       this.stood += at - this.ran - SECOND;
       this.ran = at - SECOND;
+      this.least = this.last;
     }
-    return at - this.stood;
+    return (this.last = Math.max(at - this.stood, this.least));
   }
 
   /** The host runs (its timer, every second). */
