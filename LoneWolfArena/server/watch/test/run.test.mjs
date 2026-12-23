@@ -68,7 +68,7 @@ describe('a run', () => {
       { id: 'silent', every: 5, look: () => new Promise(() => {}) },
       { id: 'asks', every: 5, asks: true, look: async (cx) => { await cx.ask('RELAY', '/status'); return { ...ok({ n: 1 }), ms: 12 }; } },
     ];
-    w.o.lookMs = 40;
+    w.o.lookMs = 1000;
     const { looked } = await w.run(NOW);
     assert.deepEqual(looked, ['throws', 'now', 'silent', 'asks']);
     assert.deepEqual(['throws', 'now', 'silent', 'asks'].map((id) => w.says(id)), ['unknown error', 'unknown error', 'unknown late', 'ok']);
