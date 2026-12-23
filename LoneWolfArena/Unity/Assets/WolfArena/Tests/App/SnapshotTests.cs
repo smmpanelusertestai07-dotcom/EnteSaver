@@ -51,6 +51,7 @@ namespace WolfArena.App.Tests
         {
             FileStore.SnapshotCopyHookForTests = null;
             FileStore.SnapshotOpenHookForTests = null;
+            FileStore.SnapshotReadHookForTests = null;
             FileStore.SnapshotCopiedHookForTests = null;
             FileStore.SnapshotEraseHookForTests = null;
         }
@@ -976,6 +977,86 @@ namespace WolfArena.App.Tests
             Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " (made before)" }));
             Assert.That(Directory.GetDirectories(dir), Has.Length.EqualTo(3), "logs/, the snapshot and its late copy");
             Assert.That(store.WriteText("user://chat.json", "{}"), Is.True);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AFileWithAReadErrorIsLeftOutAndTheGameSavesAllTheSame(bool whileTheCopyIsChecked)
+        {
+            // Storage that wears out: a file of the old game opens, and one part of it cannot be read (into its copy, or
+            // when the copy is compared with it). The first copy failed as on a full phone, at every start, so the game
+            // never saved again. Such a file is left out like one that does not open, with no half of a copy beside.
+            var big = new byte[100000];                     // (more than one read)
+            for (int i = 0; i < big.Length; i++)
+                big[i] = (byte)(i * 31 + (i >> 8));
+            GodotPhone();
+            PlatformTestKit.Put(dir, "chat.json", big);
+            SortedDictionary<string, byte[]> godot = PlatformTestKit.Files(dir);
+            int reads = 0, passes = 0;                      // (a pass: from the file's start; the second one checks the copy)
+            FileStore.SnapshotReadHookForTests = (path, before) =>
+            {
+                if (path != "user://chat.json")
+                    return;
+                reads++;
+                if (before == 0)
+                    passes++;
+                if (before > 0 && (!whileTheCopyIsChecked || passes % 2 == 0))
+                    throw new IOException("Input/output error");
+            };
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(store.ClosedWhy, Is.Null, "the game saves");
+            Assert.That(StorageGate.Why, Is.EqualTo(""), "and nothing says that it does not");
+            Assert.That(store.SnapshotMade, Is.True);
+            Assert.That(reads, Is.GreaterThanOrEqualTo(2 * FileStore.SNAPSHOT_OPEN_TRIES), "tried again as a file that does not open");
+            Assert.That(store.LeftOut, Is.EqualTo(new[] { "chat.json" }));
+            var rest = new SortedDictionary<string, byte[]>(godot, StringComparer.Ordinal);
+            rest.Remove("chat.json");
+            Assert.That(In(Snapshot), Is.EqualTo(rest), "every other file, and no part of this one");
+            Assert.That(File.ReadAllText(Path.Combine(dir, FileStore.SNAPSHOT_MARKER)), Does.EndWith("\n" + FileStore.LEFT_OUT + "chat.json\n"));
+            Assert.That(log.Lines[1], Is.EqualTo("warn: [LoneWolf] snapshot: chat.json could not be read; it is left as it is, "
+                + "and nothing writes it until a later start copies it"));
+            Assert.That(store.WriteText("user://settings.json", "{}"), Is.True);
+            Assert.That(store.WriteText("user://chat.json", "{}"), Is.False, "never written over: nothing has a copy of it");
+            Assert.That(PlatformTestKit.Files(dir)["chat.json"], Is.EqualTo(big));
+
+            // A later start that still cannot read it saves as well; the first one that can keeps its copy.
+            clock.UnixTime += 60;
+            log.Lines.Clear();
+            store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(store.ClosedWhy, Is.Null);
+            Assert.That(StorageGate.Why, Is.EqualTo(""));
+            Assert.That(log.Lines, Is.EqualTo(new[] { "print: [LoneWolf] snapshot " + Snapshot + " (made before)",
+                "warn: [LoneWolf] snapshot: chat.json could not be read again; nothing writes it until a later start copies it" }));
+            Assert.That(Directory.GetDirectories(dir), Has.Length.EqualTo(2), "logs/ and the snapshot: no late copy, no .partial");
+            FileStore.SnapshotReadHookForTests = null;
+            clock.UnixTime += 60;
+            store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(store.LeftOut, Is.Empty);
+            Assert.That(In(Snapshot + ".late-1780000120500"),
+                Is.EqualTo(new SortedDictionary<string, byte[]>(StringComparer.Ordinal) { { "chat.json", big } }));
+            Assert.That(store.WriteText("user://chat.json", "{}"), Is.True);
+        }
+
+        [Test]
+        public void AReadThatFailsOnceIsTriedAgainAndTheFileIsCopiedWhole()
+        {
+            GodotPhone();
+            PlatformTestKit.Put(dir, "profile.json", new byte[100000]);
+            SortedDictionary<string, byte[]> godot = PlatformTestKit.Files(dir);
+            bool failed = false;
+            FileStore.SnapshotReadHookForTests = (path, before) =>
+            {
+                if (failed || path != "user://profile.json" || before == 0)
+                    return;
+                failed = true;
+                throw new IOException("Input/output error");
+            };
+            FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
+            Assert.That(failed, Is.True);
+            Assert.That(store.LeftOut, Is.Empty);
+            Assert.That(In(Snapshot), Is.EqualTo(godot));
+            Assert.That(File.ReadAllText(Path.Combine(dir, FileStore.SNAPSHOT_MARKER)), Does.Not.Contain(FileStore.LEFT_OUT));
+            Assert.That(log.Lines, Has.Count.EqualTo(1));
         }
 
         [Test]

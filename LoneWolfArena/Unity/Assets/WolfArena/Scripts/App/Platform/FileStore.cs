@@ -47,8 +47,8 @@ namespace WolfArena.App
         /// Folders deeper than this under the files folder are not copied into the snapshot (the Godot game keeps its
         /// files at the top; only a folder that links back into itself goes this deep).
         public const int SNAPSHOT_DEPTH = 16;
-        /// How often the snapshot tries to open a file before it leaves it out (another program may hold it for a
-        /// moment), SNAPSHOT_RETRY_MS apart.
+        /// How often the snapshot tries to open and read a file before it leaves it out (another program may hold it for
+        /// a moment, storage that wears out reads it the second time), SNAPSHOT_RETRY_MS apart.
         public const int SNAPSHOT_OPEN_TRIES = 3;
         public const int SNAPSHOT_RETRY_MS = 100;
         /// The marker's line for a file the snapshot left out (it could not be read): "left out: <path below the
@@ -78,6 +78,9 @@ namespace WolfArena.App
         /// Tests only: runs before each try to open a file for the snapshot, with its user:// path and the try (0,
         /// 1, ...); an exception thrown here is that try failing to open the file (one the phone cannot read now).
         public static Action<string, int> SnapshotOpenHookForTests;
+        /// Tests only: runs before each read of a file for the snapshot (into its copy, then once more to check the copy),
+        /// with its user:// path and how many of its bytes were read before; an exception thrown here is that read failing.
+        public static Action<string, long> SnapshotReadHookForTests;
         /// Tests only: runs after each file is copied into the snapshot and before the copy is checked against the
         /// file, with its user:// path and the copy's full path (a test changes the copy: a copy that is not the file).
         public static Action<string, string> SnapshotCopiedHookForTests;
@@ -119,8 +122,8 @@ namespace WolfArena.App
         /// godot_snapshot_<versionCode>/ and checked byte for byte before the store writes anything; then the marker
         /// is written. When that copy cannot be made the store writes nothing in this run (ClosedWhy says why; the
         /// next start tries again) and the copy it began is removed: the files themselves are only ever read. A file
-        /// that cannot be opened (SNAPSHOT_OPEN_TRIES tries) is left out and named in the marker, and the store never
-        /// writes it until a later start has copied it (LeftOut). migrationWindow is the build's
+        /// that cannot be opened, or has a read error (SNAPSHOT_OPEN_TRIES tries), is left out and named in the marker, and
+        /// the store never writes it until a later start has copied it (LeftOut). migrationWindow is the build's
         /// CarryOver.MIGRATION_WINDOW (RegisterPlatform hands it over; PLAN 2.5b): a build whose window has ended makes
         /// no snapshot, and its first start erases the one an earlier build made (the decision (b) of 10 Dec
         /// 2026), keeping the marker or writing one. Any start finishes an erase that was cut short.
@@ -720,7 +723,7 @@ namespace WolfArena.App
 
         /// Copies every file of srcDir (and of the folders below it) into dstDir, checking each copy byte for byte.
         /// At the top the snapshots (and copies being made), the marker and the engine's caches (IsCache) are left out.
-        /// A file that cannot be opened for reading is left out and listed in unreadable (the game cannot read it
+        /// A file that cannot be opened, or read to its end, is left out and listed in unreadable (the game cannot read it
         /// either), a folder too deep in tooDeep; anything else that goes wrong throws.
         void CopyFolder(string srcDir, string relDir, string dstDir, int depth, List<string> made, List<string> unreadable,
             List<string> tooDeep, ref long files, ref long bytes)
@@ -764,49 +767,89 @@ namespace WolfArena.App
             }
         }
 
-        /// Copies the file src to dst (a new file) and checks the copy byte for byte: returns its length, or -1 when
-        /// the file cannot be opened for reading in SNAPSHOT_OPEN_TRIES tries (then nothing is made). A copy that is
-        /// not the file, or anything else that goes wrong, throws.
-        static long CopyFile(string src, string dst, string userPath, List<string> made)
+        /// The old game's file itself could not be opened or read (its copy's trouble is any other exception).
+        sealed class UnreadableException : Exception
         {
-            FileStream input = OpenToCopy(src, userPath);
-            if (input == null)
-                return -1;
-            made.Add(dst);
-            using (input)
-            using (var output = new FileStream(dst, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                input.CopyTo(output, 81920);
-            SnapshotCopiedHookForTests?.Invoke(userPath, dst);
-            long length = SameFile(src, dst);
-            if (length < 0)
-                throw new IOException("the copy of " + userPath.Substring(USER.Length) + " is not the file");
-            return length;
+            public UnreadableException(Exception why) : base(why.Message, why) { }
         }
 
-        /// The file opened for reading, or null when SNAPSHOT_OPEN_TRIES tries, SNAPSHOT_RETRY_MS apart, could not.
-        static FileStream OpenToCopy(string src, string userPath)
+        /// Copies the file src to dst (a new file) and checks the copy byte for byte: returns its length, or -1 when
+        /// the file cannot be read in SNAPSHOT_OPEN_TRIES tries, SNAPSHOT_RETRY_MS apart: it does not open, or it opens
+        /// and a read of it fails (storage that wears out). Then no part of a copy is left. A copy that is not the file,
+        /// or anything else that goes wrong (a full phone), throws.
+        static long CopyFile(string src, string dst, string userPath, List<string> made)
         {
+            made.Add(dst);
             for (int attempt = 0; ; attempt++)
             {
                 try
                 {
-                    SnapshotOpenHookForTests?.Invoke(userPath, attempt);
-                    return new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    return CopyOnce(src, dst, userPath, attempt);
                 }
-                catch (Exception)
+                catch (UnreadableException)
                 {
+                    if (File.Exists(dst))
+                        File.Delete(dst);                   // (what came over before the read that failed)
                     if (attempt + 1 >= SNAPSHOT_OPEN_TRIES)
-                        return null;
+                        return -1;
                     Thread.Sleep(SNAPSHOT_RETRY_MS);
                 }
             }
         }
 
-        /// The files' length when both hold the same bytes, else -1.
-        static long SameFile(string a, string b)
+        static long CopyOnce(string src, string dst, string userPath, int attempt)
         {
-            using (var fa = new FileStream(a, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            using (var fb = new FileStream(b, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (FileStream input = OpenOld(src, userPath, attempt))
+            using (var output = new FileStream(dst, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                var buffer = new byte[81920];
+                long total = 0;
+                for (int n; (n = ReadOld(input, buffer, userPath, total)) > 0; total += n)
+                    output.Write(buffer, 0, n);
+            }
+            SnapshotCopiedHookForTests?.Invoke(userPath, dst);
+            long length = SameFile(src, dst, userPath);
+            if (length < 0)
+                throw new IOException("the copy of " + userPath.Substring(USER.Length) + " is not the file");
+            return length;
+        }
+
+        /// The old game's file opened for reading (with its userPath for its copy, without one for the check of it);
+        /// UnreadableException when it does not open.
+        static FileStream OpenOld(string src, string userPath = null, int attempt = 0)
+        {
+            try
+            {
+                if (userPath != null)
+                    SnapshotOpenHookForTests?.Invoke(userPath, attempt);
+                return new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            }
+            catch (Exception e)
+            {
+                throw new UnreadableException(e);
+            }
+        }
+
+        /// The next bytes of the old game's file, as many as fit in `buffer` (fewer only at its end), after the `before`
+        /// ones read already; UnreadableException when the read fails.
+        static int ReadOld(Stream input, byte[] buffer, string userPath, long before)
+        {
+            try
+            {
+                SnapshotReadHookForTests?.Invoke(userPath, before);
+                return ReadFully(input, buffer);
+            }
+            catch (Exception e)
+            {
+                throw new UnreadableException(e);
+            }
+        }
+
+        /// The length of the old game's file and of its copy when both hold the same bytes, else -1.
+        static long SameFile(string old, string copy, string userPath)
+        {
+            using (FileStream fa = OpenOld(old))
+            using (var fb = new FileStream(copy, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
                 if (fa.Length != fb.Length)
                     return -1;
@@ -815,7 +858,7 @@ namespace WolfArena.App
                 long total = 0;
                 while (true)
                 {
-                    int na = ReadFully(fa, ba);
+                    int na = ReadOld(fa, ba, userPath, total);
                     int nb = ReadFully(fb, bb);
                     if (na != nb)
                         return -1;
