@@ -663,7 +663,8 @@ TEST-WORLD BUILD (the integrator's alone: online matches of two test phones on a
       UW_ENV=<env.sh> Tools/build_apk.sh --test-world <file> <worktree> <out>-TESTWORLD.apk
   makes one. <file> holds the world's address, one line https://<host>/<gate>, the gate 24 to 40 characters a-z
   and 0-9 (Scripts/Core/TestWorldUrl.cs has the rule and what the world serves: the accounts' server under
-  <address>/v1, the relay at <address>/mqtt, the match rooms at wss://<host>/v1/match without the gate). THE
+  <address>/v1, the relay at <address>/mqtt, the match rooms at wss://<host>/v1/match without the gate; no name
+  under the live servers' domain is taken but the front of server/world/CLOUDFLARE.txt's own world). THE
   ADDRESS IS A SECRET (a certificate makes the host's name public, so the gate alone keeps strangers out): keep
   the file outside every repository, never put the address into a command line, a log, a commit, a screenshot
   or a report; the tools show https://<host hidden> only.

@@ -76,7 +76,8 @@ WORLD="https://$HOST/$GATE"
 hidden() { ! grep -qF -- "$GATE" <<< "$1" && ! grep -qF -- "$HOST" <<< "$1"; }   # (no part of the address in a text)
 PART63="$(printf 'a%.0s' {1..63})"
 for good in "$WORLD" "$WORLD\n" "$WORLD\r\n" "https://srv1.hstgr.example/${GATE}${GATE:0:16}" "https://1-a.b2.x9/$GATE" \
-  "https://$PART63.example/$GATE" "https://notworkers.dev/$GATE" "https://workers.dev.example/$GATE"; do
+  "https://$PART63.example/$GATE" "https://notworkers.dev/$GATE" "https://workers.dev.example/$GATE" \
+  "https://wolf-world-front.wolfarena.workers.dev/$GATE" "https://wolf-world-front.another-name.workers.dev/$GATE"; do
   if why="$(printf "$good" | test_world_problem "$WORLD_RULE")" && [ -z "$why" ]; then ok "a good address is taken"
   else bad "a good address is taken: '$good' ($why)"; fi
 done
@@ -117,6 +118,16 @@ refused_world "a part that starts with \"-\"" "https://-world.invalid/$GATE" "th
 refused_world "a part that ends with \"-\"" "https://world-.invalid/$GATE" "the host"
 refused_world "a part of 64 characters" "https://a$PART63.example/$GATE" "the host"
 refused_world "a host of more than 253 characters" "https://$PART63.$PART63.$PART63.$PART63.ex/$GATE" "the host"
+# (the test world beside the live servers has one name, the one the server's own tool gives its front; no look-alike of it)
+front="$(node --input-type=module -e 'const { nameOf } = await import(process.argv[1]); console.log(nameOf("front"))' \
+  "$(cd "$here/../../server/world" && pwd -P)/cf_build.mjs" 2> /dev/null)"
+rule="$(sed -n 's/.*const string WORLD_FRONT = "\([^"]*\)".*/\1/p' "$WORLD_RULE")"
+if [ -n "$rule" ] && [ "$rule" = "$front" ]; then ok "the test world's front has one name in the game's rule and in the server's tool"
+else bad "the test world's front has one name in the game's rule ('$rule') and in the server's tool ('$front', server/world/cf_build.mjs)"; fi
+for live in wolf-world-front.workers.dev wolf-world-front.a.b.workers.dev x.wolf-world-front.wolfarena.workers.dev \
+  wolf-world-fronts.wolfarena.workers.dev my-wolf-world-front.wolfarena.workers.dev wolf-world-api.wolfarena.workers.dev; do
+  refused_world "a name that only looks like the test world's ($live)" "https://$live/$GATE" "a live server's"
+done
 for live in workers.dev any.workers.dev a.b.workers.dev $(sed -n 's/^ *"\([a-z.-]*\)",.*/\1/p' "$WORLD_RULE") wa-relay.wolfarena.workers.dev; do
   refused_world "a live server's of the game ($live)" "https://$live/$GATE" "a live server's"
 done
