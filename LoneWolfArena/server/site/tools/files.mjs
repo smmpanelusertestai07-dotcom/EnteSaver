@@ -32,7 +32,7 @@ export function pictures(list = readJson('pictures/list.json')) {
   return list.map((p) => {
     let bytes = null;
     try { bytes = readFile(`pictures/${p.file}`); } catch { /* missing: ready.mjs says so */ }
-    return { ...p, bytes, drawn: Boolean(bytes) && drawnHash(bytes) === p.drawn };
+    return { ...p, bytes, drawn: Boolean(bytes && p.drawn) && drawnHash(bytes) === p.drawn };
   });
 }
 

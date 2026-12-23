@@ -6,8 +6,9 @@
 //
 // To replace one: save the new picture over the old one in site/pictures/ under the same name, with
 // the same size in pixels and not heavier than max_kb of pictures/list.json. Nothing else to change:
-// list.json knows our drawing by its hash ("drawn"), so another file is no longer one. A part we do
-// not have yet can stay away from the page with "leave_out": true (the trailer, one of the shots).
+// list.json knows our drawing by its hash ("drawn"), so another file is no longer one. A drawing that
+// shall stay for good: take its "drawn" away. A part we do not have yet can stay away from the page
+// with "leave_out": true (the trailer, one of the shots).
 import { fileURLToPath } from 'node:url';
 import { pictures } from './files.mjs';
 

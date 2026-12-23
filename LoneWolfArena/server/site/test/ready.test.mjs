@@ -1,0 +1,128 @@
+// "Ready for live?" (tools/ready.mjs): a finished site is, and every single thing that is missing
+// makes it say NO with the reason.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readJson, siteFiles } from '../tools/files.mjs';
+import { factsOf, withFacts } from '../tools/apk.mjs';
+import { claim, fileChecks, folderChecks, pageFaults, placeChecks, report, said, siteChecks } from '../tools/ready.mjs';
+import { moneyWord } from '../../dl/src/build.js';
+import { makeApk } from './apk-maker.mjs';
+import { Assets, RAW, client, envWith, finished } from './helpers.mjs';
+import { PAGE_HEADERS } from '../src/headers.js';
+
+const APK = makeApk();
+const done = (o = {}) => withFacts(finished(o), factsOf(APK), '2026-12-26');
+const FINAL = (name) => `status: final 2026-12-26\ntitle: ${name}\n\n# Who we are\nThis is the text of {studio} for {name}, {domain}.`;
+const REAL = readJson('pictures/list.json').map((p) => ({ ...p, drawn: undefined })); // as if every picture were the real one
+const list = [...REAL.filter((p) => p.file !== 'trailer.mp4'), { ...REAL.find((p) => p.file === 'trailer.mp4') }];
+const ask = (raw, o = {}) => folderChecks(raw, { list, legal: FINAL, ...o });
+const no = (checks) => checks.filter((c) => c.faults.length).map((c) => `${c.title}: ${c.faults.join(' / ')}`);
+
+test('a finished site is ready, and says so on one page', () => {
+  assert.deepEqual(no(ask(done())), []);
+  assert.deepEqual(no(fileChecks(done(), factsOf(APK))), []);
+  assert.deepEqual(pageFaults(done(), { list, legal: FINAL }), []);
+  const { text, ready } = report([...ask(done()), ...fileChecks(done(), factsOf(APK))], 'READY FOR LIVE?');
+  assert.equal(ready, true);
+  assert.match(text, /^READY FOR LIVE\?\n\nYES  1  no placeholder/);
+  assert.match(text, /READY: all 11 are YES$/);
+  assert.ok(text.split('\n').length < 40);
+});
+
+test('the site of the repository is not ready while a placeholder is left', () => {
+  if (!JSON.stringify(RAW).includes('"NAME"')) return; // brand.json has its real values now
+  const { text, ready } = report(folderChecks(RAW), 'READY FOR LIVE?');
+  assert.equal(ready, false);
+  assert.match(text, /NO   1  no placeholder is left in brand\.json\n         - still to fill in: name, short_name, studio, domain/);
+  assert.match(text, /NOT READY: \d+ of \d+ are NO$/);
+});
+
+test('each missing thing is a NO with its reason', () => {
+  const one = (raw, o, title, why) => {
+    const found = no(ask(raw, o));
+    assert.equal(found.length, 1, found.join('\n'));
+    assert.match(found[0], title);
+    assert.match(found[0], why);
+  };
+  const contact = (c) => ({ ...done(), contact: { ...done().contact, ...c } });
+  one({ ...done(), studio: 'STUDIO' }, {}, /no placeholder/, /studio/);
+  one(contact({ complaints_officer: 'Support Team' }), {}, /contact/, /first name and family name/);
+  one(contact({ complaints_officer: 'Asha' }), {}, /contact/, /first name and family name/);
+  one(contact({ mail: 'support@another.example' }), {}, /contact/, /not one of our domain/);
+  one({ ...done(), launch: { day: '2026-12-27', hour: null } }, {}, /contact/, /hour of the launch/);
+  one({ ...done(), handles: { telegram: '' } }, {}, /contact/, /no Telegram handle/);
+  one(done(), { legal: (n) => FINAL(n).replace('final 2026-12-26', 'draft') }, /Privacy and Terms/, /is a draft.*owner's yes/);
+  one(done(), { legal: (n) => `${FINAL(n)} TODO` }, /Privacy and Terms/, /not finished/);
+  one(done(), { list: readJson('pictures/list.json') }, /real pictures/, /still our own drawings: hero-phone\.webp/);
+  one(done(), { list: list.map((p) => ({ ...p, max_kb: p.file === 'shot-1.webp' ? 5 : p.max_kb })) }, /real pictures/, /shot-1\.webp weighs/);
+  one(done(), { list: list.map((p) => ({ ...p, leave_out: p.file === 'hero-phone.webp' || undefined })).filter((p) => p.file !== 'x') }, /pages can be made/, /no file hero-phone\.webp/);
+  one(done(), { list: list.map((p) => ({ ...p, leave_out: /^shot-[123]/.test(p.file) || undefined })) }, /real pictures/, /fewer than three/);
+  one({ ...done(), app: { ...done().app, rights: [...done().app.rights, 'CAMERA'] } }, {}, /every right/, /CAMERA/);
+  one({ ...done(), studio: 'Prize Pool Games' }, {}, /money list/, /says "Prize"/);
+  one({ ...done(), studio: 'Best Ever Works' }, {}, /cannot prove/, /says "Best"/);
+  // left out on purpose is fine
+  assert.deepEqual(no(ask(done(), { list: list.map((p) => ({ ...p, drawn: p.file.startsWith('trailer') ? readJson('pictures/list.json').find((x) => x.file === p.file).drawn : undefined, leave_out: p.file === 'trailer.mp4' || undefined })) })), []);
+});
+
+test('the facts on the site must be the facts of the file', () => {
+  const f = factsOf(APK);
+  for (const [k, v, why] of [['version', '1.0.1', /version: brand\.json says 1\.0\.1, the file says 1\.0\.0/], ['bytes', 5, /size/], ['min_sdk', 26, /oldest Android/], ['sha256', 'f'.repeat(64), /SHA-256/], ['certificate_sha256', 'e'.repeat(64), /certificate/], ['package', 'a.b', /package/], ['rights', ['INTERNET'], /rights/], ['about_mb', 150, /about 150 MB/]]) {
+    const raw = done();
+    raw.app = { ...raw.app, [k]: v };
+    assert.match(no(fileChecks(raw, f)).join(), why, k);
+  }
+  assert.match(no(fileChecks({ ...done(), name: 'Zumbrota', short_name: 'Zumbrota' }, f)).join(), /under its icon the app is called "Kelpvarn"/);
+  assert.match(no(fileChecks(done(), factsOf(makeApk({ certificate: 'debug' })))).join(), /debug key/);
+});
+
+test('words: what a page says, the money list with its one exception, and claims', () => {
+  assert.equal(said('<title>T</title><meta name="description" content="D &amp; d"><img alt="A"><p>one <b>two</b></p><script type="application/ld+json">{"price":0}</script><!-- c -->').replace(/\s+/g, ' ').trim(), 'T one two D & d A');
+  assert.equal(moneyWord(said('<p>The game never asks for your OTP, UPI PIN, SMS, contacts.</p>')), '');
+  assert.equal(moneyWord(said('<p>Send your UPI PIN</p>')), 'UPI');
+  for (const t of ['for 10 years', 'millions of', 'the first game', 'best gun game', '50,000 players', '1M+ downloads', 'number one', '#1 in', 'top rated', '100% safe', 'trusted by']) assert.notEqual(claim(t), '', t);
+  for (const t of ['4 vs 4', 'two players aim', 'about 90 MB', 'Android 7.1 or newer', 'at the top of the page', 'within 24 hours']) assert.equal(claim(t), '', t);
+});
+
+test('our pages elsewhere: a name that nobody has is found', async () => {
+  const answer = (status, text = 'tgme_page_title') => ({ status, text: async () => text });
+  const web = (o) => async (url) => { for (const [k, v] of Object.entries(o)) if (url.includes(k)) return v; return answer(200); };
+  const [fine] = await placeChecks(done(), web({}));
+  assert.deepEqual(fine.faults, []);
+  assert.deepEqual(fine.look, ['https://www.instagram.com/kelpvarn_ig (200): please open it once yourself']);
+  const [gone] = await placeChecks(done(), web({ 't.me': answer(200, 'If you have Telegram'), youtube: answer(404) }));
+  assert.deepEqual(gone.faults, ['https://t.me/kelpvarn_tg: nobody has this name on Telegram', 'https://www.youtube.com/@kelpvarn_yt answers 404']);
+  const [dead] = await placeChecks(done(), async () => { throw new TypeError('fetch failed'); });
+  assert.equal(dead.faults.length, 4);
+});
+
+test('after the deploy: the real site is asked page by page, and nothing of it is counted', async () => {
+  const world = async (raw, change = (r) => r) => { // the Worker behind the domain, with Cloudflare's static files in front
+    const env = await envWith(APK);
+    const { files } = siteFiles(raw, { list });
+    env.ASSETS = new Assets(Object.fromEntries([...files].filter(([a]) => a.endsWith('.html')).map(([a, c]) => [a === '/index.html' ? '/' : a.slice(0, -5), c])));
+    for (const [a, c] of files) if (!a.endsWith('.html')) env.ASSETS.pages[a] = c;
+    const ask = client(raw, env);
+    const web = async (url, o = {}) => {
+      const u = new URL(url);
+      assert.equal(u.host, 'kelpvarn.example');
+      const r = await ask(u.pathname + u.search, o.headers || {}, o.method || 'GET');
+      const own = /^\/(?:get|dl)/.test(u.pathname) ? {} : PAGE_HEADERS;
+      return change({ status: r.status, headers: new Headers({ ...Object.fromEntries(r.headers), ...own }), text: async () => r.text, arrayBuffer: async () => r.body.buffer.slice(r.body.byteOffset, r.body.byteOffset + r.body.length) }, u);
+    };
+    return { env, checks: await siteChecks(raw, web) };
+  };
+  const { env, checks } = await world(done());
+  assert.deepEqual(no(checks), []);
+  assert.deepEqual(checks.map((c) => c.title), ['every page of the real site answers', 'with our strict headers', 'the file is handed over whole and in pieces']);
+  assert.equal(env.DB.db.prepare('SELECT COUNT(*) AS n FROM site_days').get().n, 0, 'the check is no visitor');
+
+  assert.deepEqual(no((await world({ ...done(), state: 'soon' })).checks), []);
+  const other = await world(done(), (r, u) => (u.pathname === '/' ? { ...r, text: async () => '<html>parked</html>' } : r));
+  assert.match(no(other.checks).join(), /is not the page we made.*DOWNLOAD is not there/);
+  const script = await world(done(), (r, u) => (u.pathname === '/support' ? { ...r, text: async () => `${await r.text()}<script src="/cdn-cgi/scripts/x/email-decode.min.js"></script>` } : r));
+  assert.match(no(script.checks).join(), /\/support: Cloudflare has put a script into it/);
+  const bare = await world(done(), (r) => { r.headers.delete('content-security-policy'); return r; });
+  assert.match(no(bare.checks).join(), /content-security-policy is missing/);
+  const none = await siteChecks(done(), async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }); });
+  assert.match(no(none).join(), /answers no answer \(ENOTFOUND\)/);
+});
