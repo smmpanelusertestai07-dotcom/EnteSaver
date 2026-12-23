@@ -251,7 +251,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
         // the phone gives up a room silent for 5 s (MatchSocket.SilentMs). A tenth less: the measures miss a little.
         const double StoodStillMs = 3600;
 
-        /// The machine stood still for so long that the match ended by it (Played).
+        /// The machine stood still for so long that the match ended by it, or did not get on (Played).
         sealed class StoodStill : Exception
         {
             public StoodStill(string how) : base(how)
@@ -485,17 +485,23 @@ namespace WolfArena.Net.Protocol.Tests.Match
             return data;
         }
 
-        // A match no one here ended: the machine's doing when it stood still for so long, else a fault.
-        void Ended(MatchClient c, double nowMs)
+        // A match that did not go as it should: the machine's doing when it stood still for so long in it, else a fault.
+        void NotPlayed(string how)
         {
-            watch.AskNow(nowMs);
-            string how = "the match ended for a phone that plays it (" + c.Socket + "; " + watch + ")";
-            if (watch.Stood >= StoodStillMs)
+            if (watch != null && watch.Stood >= StoodStillMs)
                 throw new StoodStill(how);
             Assert.Fail(how);
         }
 
-        /// Plays `match` on the stack; again, on a new one, when the machine stood still for so long in it that it ended.
+        // A match no one here ended.
+        void Ended(MatchClient c, double nowMs)
+        {
+            watch.AskNow(nowMs);
+            NotPlayed("the match ended for a phone that plays it (" + c.Socket + "; " + watch + ")");
+        }
+
+        /// Plays `match` on the stack; again, on a new one, when the machine stood still for so long in it that it ended or did
+        /// not get on (NotPlayed).
         void Played(Action<string> match)
         {
             for (int left = 4; ; left--)
@@ -521,7 +527,8 @@ namespace WolfArena.Net.Protocol.Tests.Match
             double waited = 0;
             while (!done())
             {
-                Assert.That(waited, Is.LessThan(WaitS * 1000), what + " (" + watch + ")\n" + stackErr);
+                if (waited >= WaitS * 1000)
+                    NotPlayed(what + ": not within " + WaitS + " s (" + watch + ")\n" + stackErr);
                 Thread.Sleep((int)FrameMs);
                 double now = clock.Elapsed.TotalMilliseconds;
                 took = double.IsNaN(frameAt) ? FrameMs : now - frameAt;
@@ -572,7 +579,9 @@ namespace WolfArena.Net.Protocol.Tests.Match
 
         // How many ticks of the phone's a measured part judges (3 s of them), and how many after the start, or after the room
         // missed one, nothing is judged (the switch from YOUR STATE to the prediction is the one move the fighter makes then,
-        // and a correction is drawn over SmoothMs). In MostTicks of the room's it must be done: the first round lasts 2
+        // and a correction is drawn over SmoothMs), nor after YOUR STATE has another weapon in the hand: nobody picks here, so
+        // the room puts a gun there as the fight starts, 15 s after the round, and the fighter runs at the gun's pace from that
+        // very tick on; the phone cannot know before. In MostTicks of the room's it must be done: the first round lasts 2
         // minutes, and its zone reaches the spawn rooms after more than one.
         const int JudgedTicks = 180;
         const int SettleTicks = 60;
@@ -632,6 +641,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             int spoiled = 0, corrections = c.Own.Corrections, cuts = c.Own.Cuts;
             long missed = watch.Missed(account), from = c.View.Me.Tick;
             long given = c.Clock.TicksGiven, replays = p.Replays, walls = p.WallSteps, settled = given + SettleTicks;
+            MatchKit hand = c.Own.Me.Hand;
             long begun = settled, askedGiven = 0, beforeGiven = 0;  // (the ticks given as a call to the room went, and the one before it)
             watch.Asking = () =>
             {
@@ -675,11 +685,12 @@ namespace WolfArena.Net.Protocol.Tests.Match
                     int cut = c.Own.Cuts - cuts;
                     cuts += cut;
                     if (c.View.Me.Tick - from > MostTicks)
-                        Assert.Fail("no " + JudgedTicks + " of the phone's ticks could be judged in " + MostTicks + " of the room's: " + judged
+                        NotPlayed("no " + JudgedTicks + " of the phone's ticks could be judged in " + MostTicks + " of the room's: " + judged
                             + "; " + spoiled + " stretches spoiled; " + GodotJson.Stringify(watch.Row(account).Get("counts")) + "; " + watch);
-                    if (p.WallSteps != walls)
-                        settled = given + SettleTicks;              // (a stall took it there: WalkRound)
+                    if (p.WallSteps != walls || c.Own.Me.Hand != hand)
+                        settled = given + SettleTicks;              // (a stall took it there: WalkRound; or the fight starts)
                     walls = p.WallSteps;
+                    hand = c.Own.Me.Hand;
                     if (given < settled)
                         return;
                     open.Frames++;
