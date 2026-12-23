@@ -20,6 +20,16 @@ rules = [
   { type = "Data", globs = ["**/dl/site/*.woff2"], fallthrough = false },
 ]
 
+# Workers Logs without invocation logs (those keep every request's URL, so the panel's private path,
+# its headers and IP). The code's own lines never hold the path, a password, a session, a login code
+# or a player's data; after a deploy, check that their log events carry no request field either (else
+# turn [observability] off for this Worker: ../README.txt ADMIN PANEL, CHECK).
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false
+
 [[d1_databases]]
 binding = "DB"
 database_name = "wolf-arena"

@@ -185,8 +185,9 @@ LIVE TODAY (23 Dec 2026, evening)
   CHECK  - The private link shows LOG IN. The address without it, and any other path, is 404.
          - The first login needs the name and the password alone. HOME shows LAST BACKUP with the day of
            step 1; ORDERS, WITHDRAWALS, ROOMS, GIFTS, REPORTS and SETTINGS open.
-         - Workers Logs: an event that the code wrote carries no address of a request (it would hold the
-           private link).
+         - Once the panel's code has written a log line (it does only when something is wrong): its event
+           in Workers Logs carries no address of a request, as that would hold the private link. If it
+           does: enabled = false in admin/wrangler.toml, and deploy again (README.txt ADMIN PANEL, CHECK).
   BACK   npx wrangler rollback. The login is the password alone again and the new pages are gone. An order
          closed with CREDIT THIS ORDER or SETTLED WITH ADD stays paid; nothing credits it a second time.
 

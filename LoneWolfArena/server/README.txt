@@ -639,7 +639,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
       admin/wrangler.toml: name "wa-admin", workers_dev = true (wa-admin.wolfarena.workers.dev),
       preview_urls = false, the D1 binding DB (database "wolf-arena", the same database_id as
       wa-api), DIAG and BACKUP (CRASHES, LAST BACKUP: the databases of wa-diag and wa-backup), the
-      page's files bundled as text; no secret in it. Until ADMIN_PATH is set, every path answers 404.
+      page's files bundled as text, Workers Logs without invocation logs; no secret in it. Until
+      ADMIN_PATH is set, every path answers 404.
     node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
       prints a new ADMIN_PATH (43 characters): put it in the password manager, then
     npx wrangler secret put ADMIN_PATH
@@ -709,6 +710,11 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     - Log in with the user above: HOME shows the accounts (open / the limit), the coins in both
       wallets, the withdrawals waiting, today's orders and the rooms; ADMIN lists this session and
       the AUDIT LOG has its "login" row.
+    - The panel's code writes into its log only when something is wrong (a page that answered 500
+      "server", a secret of the wrong form). Once it has written a line, open that log event in
+      Workers Logs (the dashboard: Workers & Pages, wa-admin, Logs) and confirm it carries no
+      request url, headers or IP (the url would hold the private link); if it does, turn
+      [observability] off in admin/wrangler.toml (enabled = false) and deploy again.
 
   THE ONE-TIME WELCOME BONUS (after the new wa-api is deployed: DEPLOY step 3)
     The accounts made before this deploy never got a welcome bonus; new ones get it when they are
