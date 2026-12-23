@@ -423,6 +423,48 @@ namespace WolfArena.UI.Tests
             Text("WHY", 17, "bold"), Wrapped(Text(LONG, 16, "semi", 0f, 0f, EXPAND)),
             UiKit.Ellipsis(Text("SHADOWHUNTER77", 19, "heavy", 60f)), UiKit.Button("A BUTTON", 18, "dark", new Vector2(60f, 40f)));
 
+        /// <summary>A page is built before it is on a panel, where no text can be measured for the screen (UI Toolkit warns of
+        /// each, with its stack): its grids wait, and measure each text once when they come there. The first layout then has
+        /// all in its place, as every test here lays out such a grid once.</summary>
+        [Test]
+        public void AGridMeasuresNothingBeforeItIsOnAPanel_ThenEachTextOnce()
+        {
+            var warned = new List<string>();
+            void Hear(string line, string stack, LogType type)
+            {
+                if (type != LogType.Log) warned.Add(line);
+            }
+            Application.logMessageReceived += Hear;
+            try
+            {
+                var inner = new UiGrid { Columns = 2 };
+                inner.AddChild(Text("A", 14, "bold"));
+                inner.AddChild(Text("LONGER", 14, "bold"));
+                var row = new UiBox(false) { Separation = 10 };
+                row.AddChild(Text("IN A ROW", 17, "bold"));
+                var grid = new UiGrid { Columns = 2, HSeparation = 10, VSeparation = 6 };
+                foreach (VisualElement c in new VisualElement[] { Text("WHY", 17, "bold"), row, UiKit.Button("A BUTTON", 18, "dark", new Vector2(60f, 40f)), inner })
+                    grid.AddChild(c);
+                UiLayout.SetSizeFlagsHorizontal(grid[0], UiLayout.SIZE_SHRINK_END);
+                UiLayout.SetVisible(grid[0], false);
+                UiLayout.SetVisible(grid[0], true);
+                grid.Sort();
+                Assert.That(grid.TextsMeasured + inner.TextsMeasured, Is.EqualTo(0), "it is on no panel");
+                grid.style.position = Position.Absolute;
+                window.Root.Add(grid);
+                Assert.That(grid.TextsMeasured + inner.TextsMeasured, Is.EqualTo(5), "it came to the panel");
+                float wide = grid.style.minWidth.value.value;
+                window.LayOut();
+                Assert.That(grid.layout.width, Is.EqualTo(wide), "as wide as it said then");
+                Assert.That(grid.TextsMeasured + inner.TextsMeasured, Is.EqualTo(5), "each text once");
+                Assert.That(warned, Is.Empty);
+            }
+            finally
+            {
+                Application.logMessageReceived -= Hear;
+            }
+        }
+
         [Test]
         public void AFrameInWhichNothingChangedDoesNoLayoutWork()
         {

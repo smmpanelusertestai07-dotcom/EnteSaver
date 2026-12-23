@@ -132,10 +132,18 @@ namespace WolfArena.UI.Tests
             ScreenTree.LayOut(window);
         }
 
+        /// What a test wants to see of each page in its first picture, before the frames after it; null: nothing.
+        public static Look AtFirst;
+
         static void Page(string page, GodotWindow window, Look look, Func<VisualElement> open)
         {
             VisualElement root = open();
             Assert.That(root, Is.Not.Null, page + " opens");
+            if (AtFirst != null)
+            {
+                ScreenTree.LayOut(root.panel.visualTree);
+                AtFirst(page, root);
+            }
             Settle(root);
             look(page, root);
         }
