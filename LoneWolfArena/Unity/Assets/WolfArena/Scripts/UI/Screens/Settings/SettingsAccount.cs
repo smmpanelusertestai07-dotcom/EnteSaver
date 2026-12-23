@@ -45,9 +45,8 @@ namespace WolfArena.UI
     /// of the Cloud the voice hub is given for it (NetVoice.GameLan, App's LanHooks; none before the page PLAY WITHOUT
     /// INTERNET was used): Lan.ForgetMe is its stop() and forget_me(). Game.session and Game.match_notice are the arena's
     /// (Arena.GameSession: a match without internet's stays until the next one; Arena.MatchNotice). Not ported:
-    /// Game.autotest's skip of erase_files (the tests' stores are their
-    /// own). The port's own: the notice says Godot's "Everything Wolf Arena kept on this phone is deleted" only when none
-    /// of what the erase deletes is left (Left); otherwise LEFT_TEXT
+    /// Game.autotest's skip of erase_files (the tests' stores are their own). The port's own: the notice says that the
+    /// data on this phone is deleted only when none of what the erase deletes is left (Left); otherwise LEFT_TEXT
     /// says that some files are still there (a run whose files folder lets nothing be written or removed:
     /// FileStore.ClosedWhy). A PAID CUSTOM room not started yet is called off as the waiting screen opens and its answer waited
     /// for, CALL_OFF_WAIT_S at most (Tools/ported_from/gap_money.txt ASKED TWICE): Godot calls it off as it forgets the account,
@@ -71,15 +70,19 @@ namespace WolfArena.UI
         /// session file a match is rejoined from, Cloud.resume_path).</summary>
         public static readonly ReadOnlyCollection<string> SAVE_EXTENSIONS = Array.AsReadOnly(new[] { "json", "key", "bak", "tmp", "bin" });
 
-        public const string DELETE_TEXT = "Delete everything Wolf Arena keeps on this phone: your profile and player ID, level, stats and "
-            + "match history, friends, blocked players and chats, your settings and HUD layout? Online, the game also asks "
-            + "the relay to delete your player card and the friend requests and messages waiting there, and the game's "
-            + "server the copy that would bring your progress back after a reinstall.";
+        /// <summary>The first question, a line each: what goes from the phone, what the servers are asked to delete, and what
+        /// they keep and why. (Not Godot's words, "Delete everything Wolf Arena keeps on this phone ...", which do not say that
+        /// the server keeps the account, its money and its matches.)</summary>
+        public const string DELETE_TEXT = "DELETED ON THIS PHONE: your profile, player ID and its key, level, history, friends, blocked "
+            + "players, chats, settings and button layout.\n"
+            + "DELETED ON OUR SERVERS: your player card, waiting friend requests and messages, and the copy that can bring your "
+            + "progress back after a reinstall.\n"
+            + "STAYS ON OUR SERVERS: your account with its coins, diamonds and payments, match results, bans and reports, for "
+            + "payments and fair play.";
 
         public const string SURE_TEXT = "%s and all your progress will be gone for good: this cannot be undone. The game then starts again at the guest login.";
 
-        /// <summary>The port's own first sentence of the notice when the erase left a file it deletes (Left): Godot's
-        /// says everything is deleted.</summary>
+        /// <summary>The port's own first sentence of the notice when the erase left a file it deletes (Left).</summary>
         public const string LEFT_TEXT = "Wolf Arena could not delete everything it kept on this phone: some of its files are still there "
             + "(clearing the app's storage in the phone's settings deletes them).";
 
@@ -284,25 +287,25 @@ namespace WolfArena.UI
 
         /// <summary>done_text: "What the notice after the deletion says: everything on the phone is gone, whether the
         /// relay was asked to delete its copies (else when the relay deletes them by itself: Cloud.RELAY_KEEP_DAYS), and,
-        /// when the game's server did not say it deleted the restore copy, that it is asked again."</summary>
+        /// when the game's server did not say it deleted the restore copy, that it is asked again." (The words are the
+        /// port's: "your data", not Godot's "everything": a request the server still owes an answer for stays until it has
+        /// come; the relay is "the server for friends and chat".)</summary>
         public static string DoneText(bool told, bool copyTold = true) => DoneText(told, copyTold, true);
 
         /// <summary>DoneText with the port's own case: `allGone` false (the erase left a file it deletes: Left) begins
-        /// with LEFT_TEXT instead of Godot's "Everything Wolf Arena kept on this phone is deleted".</summary>
+        /// with LEFT_TEXT instead of "Your data on this phone is deleted".</summary>
         public static string DoneText(bool told, bool copyTold, bool allGone)
         {
-            string later = copyTold ? "" : " The game's server did not confirm that it deleted the copy that would bring "
+            string later = copyTold ? "" : " The game's server did not confirm that it deleted the copy that can bring "
                 + "your progress back after a reinstall: the game asks again the next time it is online, and never takes that "
                 + "copy back on this phone.";
-            string unreached = GStr.Format("The relay could not be reached: if this phone was ever "
-                + "online, the relay deletes your old player card and messages by itself once they are %d days old (your card "
-                + "is renewed only while you are online).", Cloud.RELAY_KEEP_DAYS);
+            string unreached = GStr.Format("The server for friends and chat could not be reached. If this phone was ever online, "
+                + "that server deletes your old player card and messages by itself once they are %d days old (your card is "
+                + "renewed only while you are online).", Cloud.RELAY_KEEP_DAYS);
+            const string asked = "server for friends and chat was asked to delete your player card, friend requests and messages.";
             if (!allGone)
-                return LEFT_TEXT + (told ? " The relay was asked to delete your player card, friend requests and messages." : " " + unreached) + later;
-            if (told)
-                return "Everything Wolf Arena kept on this phone is deleted, and the relay was asked to delete your player card, "
-                    + "friend requests and messages." + later;
-            return "Everything Wolf Arena kept on this phone is deleted. " + unreached + later;
+                return LEFT_TEXT + (told ? " The " + asked : " " + unreached) + later;
+            return "Your data on this phone is deleted" + (told ? ", and the " + asked : ". " + unreached) + later;
         }
 
         /// <summary>_erasing_screen: "The waiting screen over the panel (node "Erasing"): a dark box with the title, a
@@ -587,7 +590,7 @@ namespace WolfArena.UI
                     // reach this player meanwhile (a challenge or request is turned away).
                     Game.Settings["challenges_from"] = GameState.CHALLENGES_NOBODY;
                     Game.Settings["friend_requests"] = false;
-                    text.text = "Reaching the relay to delete your player card...";
+                    text.text = "Reaching our server to delete your player card...";
                 }
                 else if (CallingOff())
                     text.text = CALL_OFF_TEXT;

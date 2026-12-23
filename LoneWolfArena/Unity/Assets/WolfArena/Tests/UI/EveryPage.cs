@@ -454,6 +454,20 @@ namespace WolfArena.UI.Tests
                             ask.Item2();
                             return p;
                         });
+                    // DELETE MY DATA of a player with the fullest wallets whose recovery code is still kept on this phone: all it can say
+                    var phone = new KeyedPhone();
+                    var rich = new ServerApi(new RichHttp(), services.Clock, services.Files, null, services.Log) { Cloud = phone };
+                    Services.Register(rich);
+                    Services.Register(new Cloud(null, services.Clock, services.Files, services.Game, null, services.Log) { MyId = phone.MyId });
+                    rich.FetchMe();
+                    Assert.That(rich.KeepRecovery(NEW_CODE, phone.MyId, rich.RecoveryPath), Is.True, "the code is kept");
+                    Page("SETTINGS delete, all full", window, look, () =>
+                    {
+                        SettingsAccount.AskDelete(p);
+                        Assert.That(p.Q<Label>("DeleteMoney").text, Does.Contain("999999999 coins and 999999999 diamonds"));
+                        Assert.That(p.Q("SaveRecovery"), Is.Not.Null, "SAVE RECOVERY CODE");
+                        return p;
+                    });
                     var rows = new List<object>();
                     foreach (var (who, reason, state) in new[] { (WIDE, "leaving", ReportRules.STATE_NO_VIOLATION), (NAME, "abuse_chat", ReportRules.STATE_ACTION), (WIDE, "cheat", "received") })
                         rows.Add(new GDict { ["id"] = rows.Count + 1.0, ["name"] = who, ["reason"] = reason, ["at"] = 1797309000000.0, ["state"] = state });

@@ -633,3 +633,10 @@ DIFFERENT FROM GODOT (settings_online.gd's CHAT row and hint, settings_account.g
   who was not in the player's group plays (Core.Rules' TalkReach), so the row says "with your team". And the hint and the
   Player ID row began with "No account": there is no password, but the game's server does keep an account for the coins.
   Tests: Tests/UI/SettingsPanelTests.cs (ONLINE_ROWS, ONLINE_HINT), Tests/UI/SettingsAccountTests.cs.
+DIFFERENT FROM GODOT (settings_account.gd DELETE_TEXT, done_text, _delete_all's waiting line): DELETE MY DATA says what goes and what stays
+  Godot's question was "Delete everything Wolf Arena keeps on this phone ...?" and did not say that the game's server keeps
+  the account with its coins, diamonds and payments, the match results, the bans and the reports. The port's says it in three
+  lines (DELETED ON THIS PHONE, DELETED ON OUR SERVERS, STAYS ON OUR SERVERS ... for payments and fair play), its notice
+  "Your data on this phone is deleted" (a request the server still owes an answer for stays until it came), and the relay is
+  "the server for friends and chat". Scripts/UI/Screens/Settings/SettingsAccount.cs. Tests: Tests/UI/SettingsAccountTests.cs
+  (TheConstantsAreGodotsAndTheTextsSayWhatGoesAndWhatStays), Tests/UI/EveryPage.cs ("SETTINGS delete, all full").
