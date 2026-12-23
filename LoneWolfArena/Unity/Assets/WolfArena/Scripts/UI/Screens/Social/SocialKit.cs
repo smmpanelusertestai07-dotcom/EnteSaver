@@ -470,6 +470,11 @@ namespace WolfArena.UI
         public const float TOAST_W = 660f;
         public const float TOAST_H = 64f;
         public const float TOAST_TOP = 10f;
+
+        /// <summary>lobby_net.gd toast: the notices' CanvasLayer.layer ("over the lobby's ui (popups, settings); the match
+        /// loading is 100"), and ask_toast's, over them.</summary>
+        public const int NOTICE_LAYER = 20, ASK_LAYER = 21;
+
         const float SLIDE_S = 0.22f;
         const float FADE_S = 0.3f;
 
@@ -487,10 +492,10 @@ namespace WolfArena.UI
             {
                 layer = new VisualElement { name = "NoticeLayer", pickingMode = PickingMode.Ignore };
                 UiKit.FullRect(layer);
-                UiLayout.MarkCanvasLayer(layer);    // (lobby_net.gd toast: a CanvasLayer, layer 20: it covers no SETTINGS)
+                UiLayout.MarkCanvasLayer(layer, NOTICE_LAYER);      // (it covers no SETTINGS)
                 host.Add(layer);
             }
-            layer.BringToFront();
+            UiLayout.KeepCanvasLayers(host);        // (over a popup opened since, under an ask and a match's loading)
             layer.Clear();
             var b = new UiButton { name = "LobbyToast", focusable = false };
             var st = UiKit.Chamfer(new Color(0.05f, 0.05f, 0.045f, 0.94f), 12, 2, UiColor.WithAlpha(UiKit.ACCENT, 0.9f), 14f, new[] { "tl", "br" });

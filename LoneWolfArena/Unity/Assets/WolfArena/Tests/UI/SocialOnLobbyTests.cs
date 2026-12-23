@@ -199,6 +199,117 @@ namespace WolfArena.UI.Tests
             view.Dialogs.Modal.Q<UiButton>("QuitCancel").EmitPressed();
         }
 
+        /// <summary>A popup on the lobby with a button over all of it: what a tap beside the notices lands on.</summary>
+        void OpenPopup(System.Action tapped)
+        {
+            view.Dialogs.OpenModal("DUEL");
+            var all = new UiButton { name = "PopupUnderTheNotices", focusable = false };
+            UiKit.FullRect(all);
+            view.Dialogs.Modal.Add(all);
+            all.Pressed += tapped;
+        }
+
+        /// <summary>
+        /// lobby_net.gd puts a notice (a chat line, +N COINS ADDED) on a CanvasLayer 20 and an ask (a player at the door:
+        /// ACCEPT and DECLINE, 30 seconds, then it is a no) on a CanvasLayer 21: over the lobby's popups whenever those
+        /// open, and a touch goes to what is on top. Before, a popup that opened while one was up covered it: the player
+        /// could not answer in time.
+        /// </summary>
+        [Test]
+        public void ANoticeAndAnAskStayOverThePopupThatOpensMeanwhile_AndTakeTheirTaps([Values] bool touch)
+        {
+            kit.Env.Env.ShowLobby = null;
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            using var window = new GodotWindow(kit.Fonts);
+            window.Show(view);
+            int accepts = 0, declines = 0, opened = 0, under = 0;
+            void Frame(double delta)
+            {
+                view.Process(delta);
+                social.Process(delta);
+                window.LayOut();
+            }
+
+            social.Group.AskToast("ZORA WANTS TO JOIN", 30.0, () => accepts++, () => declines++);
+            OpenPopup(() => under++);
+            Frame(1.0 / 60.0);
+            Press.TapOn(view.Q<UiButton>("AskAccept"), touch);
+            Assert.That((accepts, declines, under), Is.EqualTo((1, 0, 0)), "ACCEPT is tapped, not the popup under it");
+            Assert.That(view.Dialogs.Modal, Is.Not.Null, "which stays open");
+            Frame(1.0 / 60.0);
+            Press.Tap(view, new Vector2(640f, 42f), touch);
+            Assert.That(under, Is.EqualTo(1), "the ask answered, its place is the popup's again");
+
+            social.Toast("ZORA: GG", "CHAT", () => opened++);
+            OpenPopup(() => under++);
+            Frame(0.3);                                 // (it has slid down)
+            Press.Tap(view, new Vector2(640f, 400f), touch);
+            Assert.That((opened, under), Is.EqualTo((0, 2)), "beside the notice a tap is the popup's");
+            Press.TapOn(view.Q<UiButton>("LobbyToast"), touch);
+            Assert.That((opened, under), Is.EqualTo((1, 2)), "on the notice it opens what the notice is about");
+        }
+
+        /// <summary>The names of the lobby's canvas layers from the lowest to the one on top, which come after (over) every
+        /// other child.</summary>
+        string LayersOver()
+        {
+            var names = new List<string>();
+            foreach (VisualElement c in view.Children())
+            {
+                if (UiLayout.IsCanvasLayer(c))
+                    names.Add(c.name);
+                else
+                    Assert.That(names, Is.Empty, c.name + " lies over a canvas layer");
+            }
+            return string.Join(" ", names);
+        }
+
+        [Test]
+        public void TheLobbysLayersLieInGodotsOrder_WhateverComesWhen()
+        {
+            // the search tab 2 (ui.layer + 1), the notices 20, the asks 21, START's match card 100 (loading.gd)
+            kit.Env.Env.ShowLobby = null;
+            social = SocialOnLobby.Build(view, kit.Game, kit.Link, kit.Env.Env);
+            social.Group.AskToast("ZORA WANTS TO JOIN", 30.0, () => { }, () => { });
+            social.Toast("+50 COINS ADDED", "COINS", () => { });
+            Assert.That(LayersOver(), Is.EqualTo("SearchLayer NoticeLayer AskLayer"), "a notice comes under an ask, at once");
+            view.Dialogs.Notice("DUEL", "x");
+            social.Toast("+60 COINS ADDED", "COINS", () => { });
+            Assert.That(LayersOver(), Is.EqualTo("SearchLayer NoticeLayer AskLayer"), "over a popup, at once");
+            view.SettingsButton.EmitPressed();
+            view.Process(1.0 / 60.0);
+            Assert.That(LayersOver(), Is.EqualTo("SearchLayer NoticeLayer AskLayer"), "SETTINGS opens under them");
+            QuietFrame.AllocatesNothing(() => UiLayout.KeepCanvasLayers(view), "a frame with the layers in order");
+
+            view.LoadMatch();
+            Assert.That(view.Match, Is.Not.Null);
+            social.Group.AskToast("YUKI WANTS TO JOIN", 30.0, () => { }, () => { });
+            Assert.That(LayersOver(), Is.EqualTo("SearchLayer NoticeLayer AskLayer MatchLoading"), "an ask comes under the match card, at once");
+            view.Dialogs.Notice("DUEL", "y");
+            view.Process(1.0 / 60.0);
+            Assert.That(LayersOver(), Is.EqualTo("SearchLayer NoticeLayer AskLayer MatchLoading"), "and a popup under all of them");
+        }
+
+        [Test]
+        public void LayersOfOneNumberKeepTheirOrder()
+        {
+            var root = new VisualElement();
+            foreach (var (name, layer) in new[] { ("five", 5), ("a", 3), ("popup", 0), ("b", 3), ("page", 0), ("one", 1) })
+            {
+                var e = new VisualElement { name = name };
+                if (layer > 0)
+                    UiLayout.MarkCanvasLayer(e, layer);
+                Assert.That(UiLayout.CanvasLayer(e), Is.EqualTo(layer));
+                root.Add(e);
+            }
+            UiLayout.KeepCanvasLayers(root);
+            var names = new List<string>();
+            foreach (VisualElement c in root.Children())
+                names.Add(c.name);
+            Assert.That(names, Is.EqualTo(new[] { "popup", "page", "one", "a", "b", "five" }));
+            UiLayout.KeepCanvasLayers(new VisualElement());     // (nothing in it: nothing to do)
+        }
+
         /// <summary>DeviceRestore as the lobby reaches it (Game.cloud_service().restore: Cloud.Restore): only its notice
         /// matters here.</summary>
         sealed class FakeRestore : IRestoreLink, IRestoreNotice

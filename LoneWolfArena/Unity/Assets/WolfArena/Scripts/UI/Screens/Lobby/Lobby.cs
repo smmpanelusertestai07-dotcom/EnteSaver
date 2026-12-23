@@ -107,6 +107,9 @@ namespace WolfArena.UI
         /// <summary>_search_layer: the search tab's layer, kept over the popups, pages and SETTINGS (KeepLayersOnTop).</summary>
         public VisualElement SearchLayer { get; private set; }
 
+        /// <summary>_search_layer.layer: ui.layer + 1 (the lobby's `ui` is a CanvasLayer with the class's own 1).</summary>
+        const int SEARCH_LAYER = 2;
+
         /// <summary>room_tab: "While this phone hosts or sits in a CUSTOM ROOM (in_room_now): a small tab at the top centre ("IN
         /// ROOM n/m") that leads back to the room's page whenever the lobby shows with nothing open over it (_follow_room)."
         /// (UI/Screens/Rooms/RoomTab.cs, beside the search tab on its layer.)</summary>
@@ -221,7 +224,7 @@ namespace WolfArena.UI
         void BuildSearchLayer()
         {
             SearchLayer = new VisualElement { name = "SearchLayer", pickingMode = PickingMode.Ignore };
-            UiLayout.MarkCanvasLayer(SearchLayer);      // (Godot's CanvasLayer: no Control over SETTINGS: SettingsPanel.Covered)
+            UiLayout.MarkCanvasLayer(SearchLayer, SEARCH_LAYER);    // (no Control over SETTINGS: SettingsPanel.Covered)
             UiKit.FullRect(SearchLayer);
             Add(SearchLayer);
             searchHolder = new VisualElement { name = "SearchHolder", pickingMode = PickingMode.Ignore };
@@ -880,22 +883,12 @@ namespace WolfArena.UI
                 PlaceTopTabs(false);
         }
 
-        /// <summary>Godot's canvas layers, as the lobby's children drawn in order: the search tab's layer (ui.layer + 1)
-        /// over whatever opened on the lobby (popups, pages, SETTINGS: the `ui` layer), START's match card (loading.gd's
-        /// CanvasLayer 100) over all. Run each frame; a layer opened since goes back under them.</summary>
-        void KeepLayersOnTop()
-        {
-            int n = childCount;
-            if (Match != null && Match.parent == this)
-            {
-                if (this[n - 1] != Match)
-                    Match.BringToFront();
-                if (SearchLayer != null && n > 1 && this[n - 2] != SearchLayer)
-                    SearchLayer.PlaceBehind(Match);
-            }
-            else if (SearchLayer != null && n > 0 && this[n - 1] != SearchLayer)
-                SearchLayer.BringToFront();
-        }
+        /// <summary>Godot's canvas layers, as the lobby's children drawn in order (UiLayout.KeepCanvasLayers): over whatever
+        /// opened on the lobby (popups, pages, SETTINGS: the `ui` layer) the search tab's layer (ui.layer + 1), then
+        /// lobby_net.gd's notices (NoticeLayer, 20) and asks (AskLayer, 21: an invite's ACCEPT and DECLINE stay in sight and
+        /// in reach whatever the player opens meanwhile), and START's match card (loading.gd's 100) over all. Run each frame:
+        /// what opened since goes back under them.</summary>
+        void KeepLayersOnTop() => UiLayout.KeepCanvasLayers(this);
 
         static bool InRoom() => LobbyHooks.Online != null && LobbyHooks.Online.InRoom();
 
@@ -1068,8 +1061,8 @@ namespace WolfArena.UI
         /// drawn buttons that changed state redrawn, the search tab following what searches (FollowSearch, its drop),
         /// START's gate 4 times a second, the coins lane's frame over the bare lobby (LobbyHooks.ServerFull,
         /// BareLobby), then what is open over the lobby (WARDROBE, SETTINGS, the match card) runs its own frame, and the
-        /// search tab's layer and the match card go back on top (KeepLayersOnTop). Allocates nothing (the gate's reads of
-        /// GameState.TeamSize box, 4 times a second).
+        /// layers over the lobby (the search tab, the notices and asks, the match card) go back on top (KeepLayersOnTop).
+        /// Allocates nothing (the gate's reads of GameState.TeamSize box, 4 times a second).
         /// </summary>
         public void Process(double delta)
         {
