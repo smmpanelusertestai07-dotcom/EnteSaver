@@ -218,9 +218,13 @@ namespace WolfArena.Server.Tests
                 Assert.That(SupportRules.PicksOf(topic, tx), Is.Empty);
             }
             Assert.That(SupportRules.PicksOf("payment", null), Is.Empty);
-            Assert.That(new[] { SupportRules.NonePicked("payment"), SupportRules.NonePicked("withdraw"), SupportRules.NonePicked("room") }, Is.EqualTo(new[]
+            Assert.That(new[] { SupportRules.PickLine("payment", 0, true), SupportRules.PickLine("withdraw", 0, true), SupportRules.PickLine("room", 0, true), SupportRules.PickLine("room", 1, true) }, Is.EqualTo(new[]
             {
-                "No orders on this account.", "No withdrawals on this account.", "No paid rooms on this account.",
+                "No orders on this account.", "No withdrawals on this account.", "No paid rooms on this account.", "",
+            }));
+            Assert.That(new[] { SupportRules.PickLine("room", 0, false), SupportRules.PickLine("payment", 1, false) }, Is.EqualTo(new[]
+            {
+                "The list could not be loaded. You can write to us without it.", "The rest of the list could not be loaded.",
             }));
         }
 

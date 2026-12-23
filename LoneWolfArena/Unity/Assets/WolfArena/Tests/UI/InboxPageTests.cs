@@ -472,6 +472,42 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Text("SupportPickLine"), Is.EqualTo("No orders on this account."));
         }
 
+        /// <summary>TRANSACTIONS could not be read: the list says that, not that he has none. An order this phone itself began is there
+        /// all the same.</summary>
+        [Test]
+        public void AListToPickFromThatCouldNotBeReadSaysSo()
+        {
+            link.TxRead = false;
+            screen.Form("payment");
+            Assert.That(screen.Text("SupportPickLine"), Is.EqualTo("The list could not be loaded. You can write to us without it."));
+            link.Tx = SomeMoney();
+            screen.Form("payment");
+            Assert.That(screen.Texts("SupportPickTitle").Count, Is.EqualTo(2));
+            Assert.That(screen.Text("SupportPickLine"), Is.EqualTo("The rest of the list could not be loaded."));
+            link.TxRead = true;
+            screen.Page.Back();
+            screen.Tap("SupportTopic_payment");
+            Assert.That(screen.Find("SupportPickLine"), Is.Null, "the topic opened again asks again");
+        }
+
+        /// <summary>While money is hidden its topics are there for a player who has something of it: also when that is known only at a
+        /// second try.</summary>
+        [Test]
+        public void WhileMoneyIsHiddenTryAgainAlsoAsksWhatHeHas()
+        {
+            link.MoneyShown = false;
+            link.TxRead = false;
+            link.ListSaid = NoList("net", 0);
+            screen.Open(InboxPage.SUPPORT);
+            Assert.That(screen.Find("SupportTopic_payment"), Is.Null);
+            Assert.That(link.MoneyAsked, Is.EqualTo(1), "asked once, not again and again");
+            link.TxRead = true;
+            link.Tx = SomeMoney();
+            link.ListSaid = ListOf(5);
+            screen.Tap("SupportAgain");
+            Assert.That(screen.Find("SupportTopic_payment"), Is.Not.Null);
+        }
+
         // ------------------------------------------------------------------ back, and answers that come late
 
         [Test]

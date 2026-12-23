@@ -48,7 +48,7 @@ namespace WolfArena.UI
         SupportList list;
         bool listAsked, showAll;
         List<object> money;                         // TRANSACTIONS' rows, for the lists to pick from (null: not in yet)
-        bool moneyAsked;
+        bool moneyAsked, moneyRead;                 // it is asked for; `money` is all of it (no: it could not be read)
 
         /// <summary>The tab that is open.</summary>
         public string Tab { get; private set; } = "";
@@ -153,6 +153,8 @@ namespace WolfArena.UI
             }
             else
             {
+                if (!moneyRead)
+                    money = null;                   // (ShowHome asks for it again where it needs it)
                 ShowHome();
                 AskList();
             }
@@ -595,8 +597,7 @@ namespace WolfArena.UI
             again.Pressed += () =>
             {
                 list = null;
-                ShowHome();
-                AskList();
+                Show(SUPPORT);
             };
             h.AddChild(again);
             return row;
@@ -732,10 +733,11 @@ namespace WolfArena.UI
             if (moneyAsked)
                 return;
             moneyAsked = true;
-            link.Money(rows =>
+            link.Money((rows, read) =>
             {
                 moneyAsked = false;
                 money = rows ?? new List<object>();
+                moneyRead = read;
                 if (!Alive || Tab != SUPPORT)
                     return;
                 if (picks != null)
@@ -750,11 +752,7 @@ namespace WolfArena.UI
         {
             picks.Clear();
             List<SupportPick> own = SupportRules.PicksOf(At, money);
-            if (own.Count == 0)
-            {
-                picks.AddChild(Text(money == null ? SupportRules.LOADING : SupportRules.NonePicked(At), 16, UiKit.TEXT_DIM, "semi", "SupportPickLine"));
-                return;
-            }
+            string line = money == null ? SupportRules.LOADING : SupportRules.PickLine(At, own.Count, moneyRead);
             long now = link.NowMs;
             var buttons = new List<UiButton>();
             for (int i = 0; i < own.Count; i++)
@@ -783,6 +781,8 @@ namespace WolfArena.UI
                 buttons.Add(b);
                 picks.AddChild(b);
             }
+            if (line != "")
+                picks.AddChild(Text(line, 16, UiKit.TEXT_DIM, "semi", "SupportPickLine"));
             if (picks.hierarchy.parent is UiBox rows && rows.GetFirstAncestorOfType<UiScroll>() is UiScroll sc)
                 UiKit.DragScroll(sc, rows);
         }

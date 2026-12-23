@@ -35,6 +35,8 @@ namespace WolfArena.UI.Tests
         public SupportList ListSaid = ListOf(5);
         public SupportSent SentSaid;
         public List<object> Tx = new List<object>();
+        /// <summary>TRANSACTIONS could be read (false: Tx is only what this phone itself keeps).</summary>
+        public bool TxRead = true;
         public Action<NotesAnswer> NotesDone;
         public Action<SupportList> ListDone;
         public Action<SupportSent> SentDone;
@@ -86,13 +88,13 @@ namespace WolfArena.UI.Tests
                 SupportUnread = 0;
         }
 
-        public void Money(Action<List<object>> done)
+        public void Money(Action<List<object>, bool> done)
         {
             MoneyAsked++;
             if (Hold)
-                MoneyDone = done;
+                MoneyDone = rows => done(rows, TxRead);
             else
-                done(Tx);
+                done(Tx, TxRead);
         }
 
         public bool Leads(NoteGo go) => go != NoteGo.None && !NoPage.Contains(go);

@@ -541,6 +541,11 @@ namespace WolfArena.UI.Tests
             On("SUPPORT first question", () => screen.Open(InboxPage.SUPPORT));
             foreach (KeyValuePair<string, string> topic in SupportRules.TOPICS)
                 On("SUPPORT " + topic.Value, () => screen.Form(topic.Key));
+            link.TxRead = false;
+            On("SUPPORT orders not all loaded", () => screen.Form("payment"));
+            link.Tx = new List<object>();
+            On("SUPPORT withdrawals not loaded", () => screen.Form("withdraw"));
+            link.TxRead = true;
             On("SUPPORT not sent", () =>
             {
                 link.SentSaid = FakeInboxLink.NotSent("net", 0);

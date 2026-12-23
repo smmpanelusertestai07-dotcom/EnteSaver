@@ -33,8 +33,9 @@ namespace WolfArena.UI
         /// <summary>The game shows its money parts (CoinsPage.MoneyShown; the owner's rule: a money part switched off is hidden,
         /// not greyed, and nothing speaks of it).</summary>
         bool MoneyShown { get; }
-        /// <summary>TRANSACTIONS' rows (ServerApi.FetchTx): the player's own orders, withdrawals and paid rooms.</summary>
-        void Money(Action<List<object>> done);
+        /// <summary>TRANSACTIONS' rows (ServerApi.FetchTx): the player's own orders, withdrawals and paid rooms, and whether they
+        /// could be read (no: only the orders this phone itself keeps).</summary>
+        void Money(Action<List<object>, bool> done);
         /// <summary>Whether the game has the page a message leads to now.</summary>
         bool Leads(NoteGo go);
         /// <summary>Opens that page over `lobby` (in the INBOX's place; the update's in the phone's browser).</summary>
@@ -97,13 +98,13 @@ namespace WolfArena.UI
 
         public bool MoneyShown => CoinsPage.MoneyShown();
 
-        public void Money(Action<List<object>> done)
+        public void Money(Action<List<object>, bool> done)
         {
             ServerApi api = Api;
             if (api == null)
-                done?.Invoke(new List<object>());
+                done?.Invoke(new List<object>(), false);
             else
-                api.FetchTx((ok, err) => done?.Invoke(api.Tx));
+                api.FetchTx((ok, err) => done?.Invoke(api.Tx, ok));
         }
 
         public bool Leads(NoteGo go)
