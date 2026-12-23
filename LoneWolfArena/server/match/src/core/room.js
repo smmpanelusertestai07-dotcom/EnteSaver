@@ -148,11 +148,12 @@ class Player {
     this.left = false;
     this.joined = false;         // took the slot at least once (its seqs run from then on)
     this.awaySince = -1;         // ms; -1: here (or not held yet)
+    this.kept = false;           // not here because of the room's own standstills, one right after the other (_stoodStill)
     this.shown = -1;             // the newest tick its phone said it was showing (INPUT's view)
     this.heard = -1;             // the tick up to which its phone surely got everything (the PINGs it answered)
     // The room stood still and its phone's clock went on: its ticks come early until it heard so (_badTick).
     this.told = KNOWS;           // it KNOWS; UNTOLD; TELLING it now; or told: the time in the PING right behind that snapshot
-    this.sent = -1;              // the newest tick it sent
+    this.sent = -1;              // the newest tick it sent on this line; -1: none yet
     this.run = -1;               // the first of the ticks it sends one after the other now (_newRun)
     this.back = false;           // told that it is early, and not gone back since
     this.again = 0;              // it went back: so many of the ticks it sends again the room can have already
@@ -448,13 +449,18 @@ export class MatchRoom {
       c.tokenAt -= ms;                             // (the phones sent on: their buckets filled meanwhile)
       if (c.probe) this._probeAgain(c.probe);
     }
-    if ((lost * 1000) / TICK_HZ >= LIMITS.HOLD_MS && !this._over()) this._tooLate();
+    if (ms >= LIMITS.HOLD_MS) {
+      if (!this._over()) this._tooLate();
+    } else if ((lost * 1000) / TICK_HZ >= LIMITS.HOLD_MS) {
+      for (const p of this.slots) if (p.awaySince >= 0 || p.sent < 0) p.kept = true;
+    }
   }
 
   /**
-   * It is no use going on: the room was away for as long as it holds a place itself (or a restart cannot resume), at once
-   * or in standstills right after each other, and the phones gave up meanwhile, or one of them did. The match is VOID, and
-   * nobody is blamed for it (PERSISTENCE; RESULTS: a paid room's fees).
+   * It is no use going on: the room was away for as long as it holds a place itself (or a restart cannot resume), and the
+   * phones gave up meanwhile; or it was in standstills right after each other, and a player who was not back in between did
+   * not come any more (Player.kept). The match is VOID, and nobody is blamed for it (PERSISTENCE; RESULTS: a paid room's
+   * fees).
    */
   _tooLate() {
     this.closedKick = KICK.RESTARTED;
@@ -525,13 +531,16 @@ export class MatchRoom {
     else if (phase === PHASE.PREP || phase === PHASE.FIGHT || phase === PHASE.BREAK) {
       // away past the hold: out. When that is everyone still in the match at once (a restart
       // nobody came back to), it is VOID: no slot order may decide a winner.
-      let live = 0, gone = 0;
+      let live = 0, gone = 0, kept = false;
       for (const p of this.slots) {
         if (p.left) continue;
         live++;
-        if (this._holdOver(p, now)) gone++;
+        if (!this._holdOver(p, now)) continue;
+        gone++;
+        kept ||= p.kept;
       }
-      if (gone > 0) {
+      if (kept) this._tooLate();
+      else if (gone > 0) {
         if (gone === live) this.match.voidMatch(this.tick);
         for (const p of this.slots) if (!p.left && this._holdOver(p, now)) this._leave(p, now, false);
       }
@@ -765,6 +774,7 @@ export class MatchRoom {
     p.outfit = String(who.outfit ?? '').replace(/[^\x20-\x7e]/g, '').slice(0, 24);
     p.awaySince = -1;
     p.qflags = 0;
+    p.sent = -1;
     const f = this.match.fighters[p.slot];
     if (!p.joined) {
       p.joined = true;
@@ -853,7 +863,7 @@ export class MatchRoom {
   // ------------------------------------------------------------ inputs (TIMING)
 
   _inputs(p, msg, now) {
-    if (msg.seq !== p.sent + 1) this._newRun(p, msg.seq, now);
+    if (p.sent < 0 || msg.seq !== p.sent + 1) this._newRun(p, msg.seq, now);
     p.sent = msg.seq + msg.count - 1;
     const view0 = msg.viewTick + msg.viewFrac / 256;
     p.shown = Math.max(p.shown, Math.min(msg.viewTick + msg.count - 1, this.tick));
@@ -921,6 +931,7 @@ export class MatchRoom {
    */
   _newRun(p, seq, now) {
     p.run = seq;
+    p.kept = false;
     if (seq > p.sent) {
       if (this.skips.add(now, 0) > 0) p.told = UNTOLD;
     } else if (p.back) {

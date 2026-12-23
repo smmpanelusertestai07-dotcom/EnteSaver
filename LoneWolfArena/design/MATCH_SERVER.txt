@@ -449,13 +449,15 @@ TIMING
   * For a second after it the aim measures R and S read nothing (ANTI-CHEAT c): the players went on
     turning on their phones while the room stood, so an aim may be on its target at once.
   * As long as a place is held, the 30 s of RECONNECT, is too long: the phones give up by then,
-    their own 30 s to come back running out. So are standstills right after each other that make as
-    much together within 10 s of the room's own time: in the moment between them the phone with the
-    faster line is back and the other may not be. The match is VOID as after a restart too late to
-    resume (PERSISTENCE): RESULT reason 2 for those still there, KICK RESTARTED for who comes later.
-    Nobody is blamed and nobody lost; a paid one gives every fee back by the rule there is for such
-    a restart (RESULTS: PAID ROOMS). A match that was decided keeps its result. A shorter standstill
+    their own 30 s to come back running out. The match is VOID as after a restart too late to resume
+    (PERSISTENCE): RESULT reason 2 for those still there, KICK RESTARTED for who comes later. Nobody
+    is blamed and nobody lost; a paid one gives every fee back by the rule there is for such a
+    restart (RESULTS: PAID ROOMS). A match that was decided keeps its result. A shorter standstill
     ends nothing: a phone that gave its socket up meanwhile comes back as after any lost line.
+  * Standstills right after each other can make as much together within 10 s of the room's own time:
+    in the moments between them the phone with the faster line comes back, and the other gives up
+    without a chance. So one who was not back by the end of them, and does not come within the 30 s
+    a place is held either, is not out: the match is VOID in the same way. Everybody back: it goes on.
   * A host's clock that is set back changes nothing either: the room's goes on from where it was.
   The fighters stand where they were as long as the room stands, and obey again a round trip after
   it goes on: the first snapshot says "early" (byte 9), and the phone's clock goes back with it.
@@ -894,9 +896,9 @@ ROOM LIFECYCLE
    VOID (PERSISTENCE).
 5. A fault in the room's own code (an exception: a bug) ends the match VOID at once: RESULT, the
    store's row, the sockets closed; the host logs it. A match cannot go on fairly after one.
-6. A room that stood still itself for as long as a place is held, at once or in standstills right
-   after each other, ends the match VOID; a shorter one ends no match and is held against no player
-   (TIMING).
+6. A room that stood still itself for as long as a place is held ends the match VOID; so does one
+   that did in standstills right after each other when a player does not come back from them. A
+   shorter standstill ends no match and is held against no player (TIMING).
 
 RECONNECT
 - A socket that drops (or sends nothing for 10 s: KICK IDLE) keeps its fighter in the match for

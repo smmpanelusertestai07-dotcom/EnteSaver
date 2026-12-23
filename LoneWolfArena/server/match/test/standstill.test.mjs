@@ -140,6 +140,24 @@ test('a phone that stood still itself while the machine did takes the room for f
   }
 });
 
+test('a phone just back on a new line when the machine stands still: none of its first ticks is held against it', () => {
+  for (const first of ORDERS) {
+    for (const ms of [420, 437]) {                         // (its new line goes on with the very next tick after its old one's last)
+      const w = fightOn(first, { limits: STRICT, each: [{ way: 40 }, { way: 80 }] }), what = `${ms} ms, the ${first} first`;
+      w.m.stand(ms);
+      w.m.advance(60);
+      w.phones[1].cut();
+      w.m.advance(250);
+      assert.ok(w.room.players[1].conn, `${what}: let in again`);
+      w.m.stand(2200);
+      w.m.advance(12000);
+      nobodyPaid(w, what);
+      everybodyPlays(w, what);
+      assert.ok(w.room.slots.every((p) => p.bad.sum === 0), `${what}: not one of their ticks is held against them`);
+    }
+  }
+});
+
 test('the same ticks again and again are no way back: put out after a standstill as without one', () => {
   for (const stood of [0, 300]) {
     const { m, room, phones: [a] } = fightOn('timer', { limits: STRICT });
@@ -460,7 +478,7 @@ test('as long as the room holds a place: the phones gave up, so the match is cal
   }
 });
 
-test('one long standstill after the other, and only the faster line is back in between: called off as well, and nobody lost it', () => {
+test('one long standstill after the other, and only the faster line is back in between: if the other does not come either, nobody lost', () => {
   for (const paid of [false, true]) {
     for (const first of ORDERS) {
       for (const [ms, gap, times] of [[20000, 150, 2], [12000, 100, 3]]) {
@@ -477,6 +495,22 @@ test('one long standstill after the other, and only the faster line is back in b
         for (const p of phones) assert.ok(p.gaveUp || p.result || String(p.kicks) === String(KICK.RESTARTED), `${what}: told ${p.kicks}`);
         assert.deepEqual(m.faults, [], what);
       }
+    }
+  }
+  // both back in the end: the match goes on, and who loses his line for good later is out as ever
+  for (const first of ORDERS) {
+    for (const [ms, gap, times] of [[15500, 200, 2], [18000, 2000, 2], [12000, 1500, 3], [4000, 1000, 12]]) {
+      const w = fightOn(first, { limits: STRICT, each: [{ way: 30 }, { way: 200 }] }), what = `${times} times ${ms} ms, the ${first} first`;
+      for (let i = 0; i < times; i++) {
+        w.m.stand(ms);
+        w.m.advance(gap);
+      }
+      w.m.advance(45000);
+      nobodyPaid(w, what);
+      everybodyPlays(w, what);
+      w.phones[1].dead = true;
+      w.m.advance(45000);
+      assert.deepEqual(w.m.results.map((r) => [r.winner, r.reason]), [[0, 1]], what);
     }
   }
 });
