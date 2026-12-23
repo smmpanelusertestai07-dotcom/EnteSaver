@@ -188,6 +188,7 @@ namespace WolfArena.Server
             DropRecovery(RecoveryPath);
             DropOrder();
             PaidCoins = 0;
+            Bought = -1;                             // (the new account's own answers say it)
             PaidChanged?.Invoke();
             CoinsChanged?.Invoke(Coins);
             InvitesChanged?.Invoke();

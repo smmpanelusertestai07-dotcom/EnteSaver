@@ -96,6 +96,8 @@ namespace WolfArena.Server.Tests
                 api.FetchMe();
                 Assert.That(api.Bought, Is.EqualTo(10), "not a number of rupees: as it was (" + odd + ")");
             }
+            api.Forget();
+            Assert.That(api.Bought, Is.EqualTo(-1), "DELETE MY DATA: the next account's total is not known yet");
         }
 
         /// _wallets: THE TWO WALLETS: what each answer says of the balance and its WINNING part (the diamonds): hello,
