@@ -499,8 +499,8 @@ export async function breakerOn(env, reason, now) {
 // The breaker (anticheat.js BAN): more than BREAKER.ACCOUNTS established accounts (made MIN_AGE_D
 // days ago or more, with MIN_MATCHES refereed matches or more: match_trust.matches), or more than
 // ANY_ACCOUNTS accounts of any age, banned for one reason within WINDOW_S: lift those bans, and that
-// reason only kicks for OFF_S (a broken build, not cheaters arriving together). New accounts made to
-// trip it count only past ANY_ACCOUNTS. MIN_AGE_D and MIN_MATCHES both 0: every account counts.
+// reason only kicks for OFF_S (a broken build, not cheaters). MIN_AGE_D and MIN_MATCHES both 0: every
+// account is an established one.
 export async function checkBreaker(env, reason, now) {
   const db = env.DB;
   const b = acOf(env).BREAKER;

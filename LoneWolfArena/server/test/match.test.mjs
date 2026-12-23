@@ -1242,10 +1242,10 @@ test('the breaker: a 21st established account banned for one reason within the h
   clock.set(T0);
 });
 
-test('the breaker (C13): new accounts made to trip it count only past ANY_ACCOUNTS; a young account with matches or an old one without is not established', async () => {
+test('the breaker: an account that is not established yet (young, or without a refereed match) counts only past ANY_ACCOUNTS', async () => {
   const { env } = setup();
   const fresh = await players(env, 24, 'NEW');
-  // 21 brand-new accounts banned for one bad message each within the hour: no breaker (it was the hole)
+  // 21 brand-new accounts banned for one reason within the hour: no breaker
   for (let i = 0; i < 21; i++) await tamper(env, fresh[i], 'BAD_MESSAGE');
   assert.equal(q1(env, 'SELECT COUNT(*) AS n FROM match_breaker').n, 0);
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM match_actions WHERE reason = 'BAD_MESSAGE' AND level = 1 AND lifted = 0").n, 21, 'every ban stands');

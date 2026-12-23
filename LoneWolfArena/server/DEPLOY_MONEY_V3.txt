@@ -231,8 +231,9 @@ LIVE TODAY (23 Dec 2026, evening)
     withdraw_min_bought      as today  BUY BEFORE WITHDRAW
     gift_amounts             as today  GIFT AMOUNTS
     gift_daily_max           as today  GIFTS A DAY
-    signup_bonus             as today  WELCOME BONUS: the owner decides before the link is public
-    max_accounts             as today  PLAYER LIMIT: the owner decides before the link is public
+    signup_bonus             as today  WELCOME BONUS: decided together with PLAYER LIMIT
+    max_accounts             as today  PLAYER LIMIT: the owner raises it before the link is public, and looks
+                                       at WELCOME BONUS first (the private notes have the points)
     min_version_code         as today  MINIMUM GAME VERSION: step 11
     update_url               as today  UPDATE LINK: step 11
     notice                   as today  NOTICE

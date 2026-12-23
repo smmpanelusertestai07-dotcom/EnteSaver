@@ -89,9 +89,7 @@ export async function adult(cx) {
 }
 
 // The accounts that count against the runtime setting max_accounts: every account row, closed ones
-// too. (An account closed by a recovery keeps its place until the admin panel deletes it: else a
-// fresh account's welcome bonus could be collected again and again by recovering new accounts
-// into one, each recovery freeing the place the next new account takes.)
+// too (an account closed by a recovery keeps its place until the admin panel deletes it).
 const ALL_ACCOUNTS = 'SELECT COUNT(*) AS n FROM accounts';
 
 // The first hello of an id: START_COINS (test mode), the welcome bonus (the runtime setting

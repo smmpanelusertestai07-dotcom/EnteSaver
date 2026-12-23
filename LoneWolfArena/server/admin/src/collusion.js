@@ -1,5 +1,5 @@
-// REVIEW MARKS of a withdrawal request (money v3 M12): signs, in data the game keeps anyway, that two
-// accounts may be playing for each other, shown in WITHDRAWALS as short words to check before paying.
+// REVIEW MARKS of a withdrawal request (money v3 M12): signs, in data the game keeps anyway, that it
+// is worth a closer look, shown in WITHDRAWALS as short words to check before paying.
 // A mark only asks the owner to look: it never holds, refuses or moves anything (CLAIM, PAID and
 // REJECT work the same with or without one). They are worked out when the list is read
 // (withdrawals.js), from the request's player's last GIFTS_SEEN_D days on this account: the paid
@@ -8,7 +8,7 @@
 //   same_loser  one other player lost at least `same_loser` of the paid rooms whose prize it took
 //   gift_loser  it got at least `gift_loser` coins as gifts from players who lost such rooms
 //   free_coins  at least free_pct % of what it won, and at least free_min coins, were the entry fees
-//               of players who never bought coins (welcome bonuses played over to one account)
+//               of players who never bought coins
 //   no_show     at least `no_show` of those rooms had nobody of the losing side in the match
 //   new_upi     (new_upi 1) the request's UPI ID is not the one of this account's first withdrawal
 // The thresholds come from the wa-admin secret COLLUSION_RULES (JSON, any of the six fields), with

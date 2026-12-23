@@ -1646,8 +1646,8 @@
     view.show(seg, lede, list, more);
   }
 
-  // A review mark of a withdrawal request in words (admin/src/collusion.js: a sign that two
-  // accounts may play for each other; the owner looks before paying, nothing is held back).
+  // A review mark of a withdrawal request in words (admin/src/collusion.js: a sign that it is worth a
+  // look before it is paid; nothing is held back).
   function markText(m, w) {
     if (m === 'same_loser' && w.loser) return `${w.loser.name} lost to them ${plural(w.loser.n, 'time', 'times')} in ${GIFTS_SEEN_D} days`;
     if (m === 'gift_loser') return `Got ${num(w.gifts_losers)} coins as gifts from players who lost to them`;
