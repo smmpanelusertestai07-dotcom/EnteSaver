@@ -141,7 +141,8 @@ THE STATE
   disk, clock, certificate, what was sent this month, the firewall, a restart that waits, the last orders, its own
   match, the load test, and the last lines of its logs without addresses, names, ids or tickets.
   It is new every half minute. This computer does not reach the machine? Any phone's browser shows the box at
-  https://<host>/house/box ; that text may be sent on, and --at <file> opens it.
+  https://<host>/house/box ; that text may be sent on, and --at <file> opens it: as of its own time, and also when a
+  chat has broken it into lines.
   https://<host>/house/well answers 200 only while nothing is wrong: for any service that looks every minute and
   writes a mail. (digitalocean.mjs sets one up.)
 
