@@ -280,7 +280,7 @@ KICK 0x87 (2): u8 0x87, u8 reason; the room then closes the socket with code 400
   7 ROOM_CLOSED (over: but RECONNECT, the last 10 s; void, or not made)  8 NO_HELLO  9 BAD_MESSAGE
   10 TOO_BIG  11 FLOOD
   12 REPLACED (the same player joined on another socket)  13 IDLE (nothing for 10 s)
-  14 RESTARTED (the room restarted and could not resume)
+  14 RESTARTED (the room restarted and could not resume, or stood still too long itself: TIMING)
   15 LEFT (your LEAVE, done; or your slot is out of the match for good: RECONNECT)
   16 IMPOSSIBLE (inputs no honest phone sends: ANTI-CHEAT b)
   17 SLOW_LINE (a paid room's first join, its round trip measured over the cap: ROUND TRIPS)
@@ -292,7 +292,8 @@ ERROR 0x88 (3): u8 0x88, u8 code, u8 the type of the message it is about. Not fa
   BAD_MESSAGE).
 RESULT 0x89 (8 + 8 x count): the end of the match; the socket closes 10 s later.
   0  u8   0x89      1 u8 winner team (255: draw or void)
-  2  u8   reason: 0 rounds won, 1 the other side left, 2 void (restart, nobody came, a fault)
+  2  u8   reason: 0 rounds won, 1 the other side left, 2 void (restart, nobody came, a fault, a
+          standstill of the room itself: TIMING)
   3  u32  end tick  7 u8 count, then per player: u8 slot, u8 team, u8 kills, u8 deaths,
           u16 damage (whole points dealt), u8 headshots, u8 flags (bit 0 left before the end)
 
@@ -323,7 +324,8 @@ EVENTS (inside SNAPSHOT; who gets which is in INTEREST)
 TIMING
 - The room's loop: a setTimeout chain aimed at the next tick's due time (start + n x 1000/60 ms,
   so it never drifts); every wake steps all ticks that are due, at most 6 (a stall longer than
-  100 ms skips the rest and counts it: "late ticks"). Snapshots go out every snap_every ticks.
+  100 ms skips the rest and counts it: "late ticks"; WHEN THE ROOM ITSELF STANDS STILL below).
+  Snapshots go out every snap_every ticks.
 - Snapshot rate: 30 a second up to 8 players (snap_every 2), 20 a second above (3). Input: 2 ticks
   per message up to 8 players (30 messages a second), 4 above (15 a second).
 - SEQ AND TICK MOVE TOGETHER. The room steps every player's seqs one per tick, whether the input
@@ -417,6 +419,36 @@ TIMING
   starts again from the next YOUR STATE (the room played the missed ticks with the last input).
   Ticks it sends anyway arrive late: the newest of them is what the room goes on with (LATE TICKS);
   honest, and never punished (ANTI-CHEAT).
+- WHEN THE ROOM ITSELF STANDS STILL (room.js _clock, _stoodStill; test/standstill.test.mjs). The
+  machine under the room stands still now and then: its garbage collector, a neighbour on the same
+  computer, a disk being copied, a server at its limit. The loop then steps a few ticks and skips
+  the rest. The phones know nothing of it: they play and send on, and all of it lies unread in the
+  machine until the room goes on. No player pays for what the room itself was not there for:
+  * THE ROOM'S OWN CLOCK is the host's less all its loop skipped, so it stands while the room does.
+    Every time in the room is by it: the ticks, HELLO and IDLE (LIMITS), the lobby's start and its
+    VOID, an away player's 30 s (RECONNECT), the 10 s after the end, the PINGs and the round trips
+    they measure, a ticket's expiry, the windows that things are counted in. Whatever wakes the room
+    first, its timer or a message that waited, sees the standstill before anything is judged by a
+    time. A save has the host's times (PERSISTENCE counts on from them).
+  * The phones' clocks went on, so their ticks look early until they have found back, and some come
+    twice as they do. The room drops and counts them as ever, but does not hold them against the
+    phone (ANTI-CHEAT b): for as long as such a tick counts there, and no further ahead than the
+    room fell behind.
+  * The messages of the whole standstill come at once: the buckets (LIMITS) filled meanwhile as if
+    the room had run.
+  * A paid room that measures a line begins again (ROUND TRIPS): an answer that lay in the machine
+    says nothing of the line.
+  * For a second after it the aim measures R and S read nothing (ANTI-CHEAT c): the players went on
+    turning on their phones while the room stood, so an aim may be on its target at once.
+  * As long as a place is held, the 30 s of RECONNECT, is too long: the phones give up by then,
+    their own 30 s to come back running out. The match is VOID as after a restart too late to resume
+    (PERSISTENCE): RESULT reason 2 for those still there, KICK RESTARTED for who comes later. Nobody
+    is blamed and nobody lost; a paid one gives every fee back by the rule there is for such a
+    restart (RESULTS: PAID ROOMS). A match that was decided keeps its result. A shorter standstill
+    ends nothing: a phone that gave its socket up meanwhile comes back as after any lost line.
+  * A host's clock that is set back changes nothing either: the room's goes on from where it was.
+  The fighters stand where they were as long as the room stands, and obey again a round trip after
+  it goes on: the first snapshot says "early" (byte 9), and the phone's clock goes back with it.
 - Clock: PONG 0x85 gives the room's tick; the phone keeps tick_now = that tick + half the round
   trip, smoothed. The phone sends a PING every 2 s (4 in its first second, for a quick start). The
   room measures each socket's round trip from its own PINGs (one a second; smoothed: each answer
@@ -733,8 +765,9 @@ royale, a paid room's join is not measured).
   always. Only an answer with a value the room sent counts, and only once. The first answer within
   the cap lets the phone in (WELCOME as always; the ticket is checked again against the room as it
   is then). When 3 answers came over the cap, or none within it 3 s after the first PING, the room
-  sends KICK 17 SLOW_LINE (close 4017). Never a ban: a refused join takes nothing (no ticket nonce
-  kept, the slot still the ticket's), and the same ticket may try again. One socket of a slot is
+  sends KICK 17 SLOW_LINE (close 4017). When the room itself stood still in between it begins again
+  with the first PING (TIMING). Never a ban: a refused join takes nothing (no ticket nonce kept, the
+  slot still the ticket's), and the same ticket may try again. One socket of a slot is
   measured at a time: a newer socket with a ticket of that slot replaces the one being measured
   (KICK 12 REPLACED, its measure dropped), as a newer socket replaces one let in, so one ticket
   never holds more than one of the places of the sockets not let in yet (max_players + 32: room.js
@@ -851,14 +884,17 @@ ROOM LIFECYCLE
    VOID (PERSISTENCE).
 5. A fault in the room's own code (an exception: a bug) ends the match VOID at once: RESULT, the
    store's row, the sockets closed; the host logs it. A match cannot go on fairly after one.
+6. A room that stood still itself for as long as a place is held ends the match VOID; a shorter
+   standstill ends no match and is held against no player (TIMING).
 
 RECONNECT
 - A socket that drops (or sends nothing for 10 s: KICK IDLE) keeps its fighter in the match for
-  30 s: it stands still (the missing-input rule with the stick at rest and no buttons; after its
-  return too, until its own first tick has come) and can be shot. A new socket with the SAME ticket
-  within those 30 s takes the slot back: WELCOME (next_seq continues, D is the same), ROSTER, ROUND,
-  a full snapshot. After 30 s the slot counts as left (out for the rest of the match; in 1 v 1 the
-  other side wins); a socket for it then gets KICK LEFT, as after a LEAVE.
+  30 s (both by the room's own clock: TIMING): it stands still (the missing-input rule with the
+  stick at rest and no buttons; after its return too, until its own first tick has come) and can be
+  shot. A new socket with the SAME ticket within those 30 s takes the slot back: WELCOME (next_seq
+  continues, D is the same), ROSTER, ROUND, a full snapshot. After 30 s the slot counts as left (out
+  for the rest of the match; in 1 v 1 the other side wins); a socket for it then gets KICK LEFT, as
+  after a LEAVE.
 - What still lasts of the round is told with that first full snapshot, to that phone alone, in the
   events there are (room.js _missed, _shows; test/comeback.test.mjs); a first join in the middle of a
   round gets the same:
@@ -1118,16 +1154,17 @@ RESULTS
     settles the challenge at once by the usual rule (SERVER.txt DECIDING A CHALLENGE). When every
     player took his seat and none voted before, every player voted the same: that side is paid, or
     everybody is refunded. The money rules are unchanged: only who votes changes.
-  - VOID (a fault in the room, a restart too late to resume, the lobby's 60 s without both sides:
-    one side never came, or without every slot with the round-trip cap on: ROUND TRIPS) is the
-    seated players' -1. With every player seated, everybody is refunded
-    ('draw'). With some seated, it is their own "no result", as their phones' -1 would be: the
-    others' phone votes count with it (in 1 v 1 against the other's win: a 'split' refund, as two
-    phone reports that do not agree). When the other side never entered the match at all (no beat,
-    no ticket, no vote), it is the only vote from NOSTART on and everybody is refunded (in 1 v 1:
-    'draw'), where the owner's rule for a player who never came (MONEY_AUTO R9, Option A) has the
-    side that came win: a question for the owner before the referee goes live (MONEY_AUTO R9
-    "Owner:" of 11 Dec 2026). A side that left during the match: the other side wins (reason 1).
+  - VOID (a fault in the room, a restart too late to resume, a standstill of the room itself as long
+    as a place is held (TIMING), the lobby's 60 s without both sides: one side never came, or
+    without every slot with the round-trip cap on: ROUND TRIPS) is the seated players' -1. With
+    every player seated, everybody is refunded ('draw'). With some seated, it is their own "no
+    result", as their phones' -1 would be: the others' phone votes count with it (in 1 v 1 against
+    the other's win: a 'split' refund, as two phone reports that do not agree). When the other side
+    never entered the match at all (no beat, no ticket, no vote), it is the only vote from NOSTART
+    on and everybody is refunded (in 1 v 1: 'draw'), where the owner's rule for a player who never
+    came (MONEY_AUTO R9, Option A) has the side that came win: a question for the owner before the
+    referee goes live (MONEY_AUTO R9 "Owner:" of 11 Dec 2026). A side that left during the match:
+    the other side wins (reason 1).
   - No report (a host gone for good): nothing is written, and the deadline (MATCH_MAX after its
     start) decides as for players who never reported: everybody is refunded ('noreport' when
     nobody voted, 'unconfirmed' when a phone did; a side whose phone votes are more than half of
@@ -1147,6 +1184,7 @@ HOSTS AND STORAGE (free first)
 - core/room.js knows nothing of where it runs. Its host gives it:
     clock     now() in ms. The loop reads it at every wake and steps the ticks that are due (in a
               Durable Object Date.now() moves only between events, which is all the loop needs).
+              The room's own clock is this one less what its loop skipped (TIMING).
     timer     one timer at a time (setTimeout / clearTimeout).
     sockets   send(conn, bytes) and close(conn, code); the host calls the room's open, message
               (binary or text) and closed for each socket.
@@ -1324,11 +1362,13 @@ HOSTS AND STORAGE (free first)
 
 LIMITS (per socket and per room)
 - A client message is at most 96 bytes (HELLO at most 1030): bigger is KICK TOO_BIG.
+- Every time here is by the room's own clock: what it stood still itself counts for nobody (TIMING).
 - HELLO within 5 s of opening the socket, or KICK NO_HELLO. A second HELLO, a text frame, a message
   that does not decode or a type a phone never sends: KICK BAD_MESSAGE.
 - Messages: a bucket per socket, 80 a second and 400 deep. An honest phone sends at most about 33
   a second (30 INPUTs, a PONG, a PING), and a network freeze releases at most 10 s of them at once
-  (a socket silent for 10 s is closed: IDLE), so it never empties the bucket. A message that finds
+  (a socket silent for 10 s is closed: IDLE), so it never empties the bucket; nor does what lay
+  unread while the room itself stood still (TIMING). A message that finds
   no token is dropped and counted; 160 dropped within 10 s is KICK FLOOD. Every frame counts; with
   the 96-byte cap the bucket is also a byte limit (at most 7.7 KB a second).
 - Out-of-range values are clamped and counted as impossible values (ANTI-CHEAT): a stick longer
@@ -1363,9 +1403,10 @@ b. Proven tampering closes the socket at once (KICK) and bans the account, when 
      IMPOSSIBLE   more than 240 early or duplicate input ticks within 10 s (ticks sent 40 % faster
                   than real time, or the same ticks again: an honest phone keeps to the room's pace
                   through byte 9 and TCP never repeats a message; its stalls and bad networks only
-                  make LATE ticks, which never count here), or more than 30 input ticks with impossible
-                  values in a match (LIMITS: the official client sends none; a late tick that stands in
-                  for a missing one is read as strictly: TIMING)
+                  make LATE ticks, which never count here; nor do those that look early or come
+                  twice only because the room itself stood still: TIMING), or more than 30 input
+                  ticks with impossible values in a match (LIMITS: the official client sends none; a
+                  late tick that stands in for a missing one is read as strictly: TIMING)
    Refused but never banned: anything before a valid HELLO (NO_HELLO, a malformed or oversized
    HELLO, BAD_VERSION, BAD_NUMBERS) and every ticket refusal (BAD_TICKET, TICKET_EXPIRED,
    TICKET_USED, ROOM_FULL, ROOM_CLOSED). The owner asked for forged, expired and replayed tickets
@@ -1393,7 +1434,8 @@ c. Aim help (an aimbot, a trigger bot): the look is the phone's own and no singl
    with the phone's own input: on a tick whose input was missing the room held the last one
    (TIMING), so a stalled phone's look stands still and then jumps, and a shot there is the
    room's held trigger. (A late tick's first step is the phone's own input too: a program that
-   sends all it does late does not hide from R by it.) The four measures of a match:
+   sends all it does late does not hide from R by it.) Nor do they read the second after the room
+   itself stood still (TIMING). The four measures of a match:
      R reaction. An ENCOUNTER is an enemy coming into the player's sight (INTEREST) after more
        than 1 s out of it, with no hit of the player's on it in that second, while the player's
        aim is more than 10 degrees off its body (the angle to its chest less half a body's
