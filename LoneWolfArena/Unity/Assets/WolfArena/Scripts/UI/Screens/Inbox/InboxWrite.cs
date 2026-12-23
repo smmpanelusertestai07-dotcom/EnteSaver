@@ -125,7 +125,8 @@ namespace WolfArena.UI
                 SetTyping(false);
             });
             SetBoxH(boxH);
-            Refresh();
+            Say(InboxDrafts.Why(account, key), false);
+            SetBusy(InboxDrafts.Away(account, key));        // (he left while they were on their way, and is back)
         }
 
         /// <summary>What the question is about (its order, withdrawal or room; "" none), kept with the words.</summary>
@@ -195,15 +196,6 @@ namespace WolfArena.UI
             Send.text = on ? SupportRules.SENDING : SupportRules.SEND;
             if (on)
                 Say("", false);
-            Refresh();
-        }
-
-        /// <summary>It went: the box is empty again and nothing of it is kept.</summary>
-        public void Empty()
-        {
-            InboxDrafts.Drop(key);
-            pick = "";
-            Words.Text = "";
             Refresh();
         }
 

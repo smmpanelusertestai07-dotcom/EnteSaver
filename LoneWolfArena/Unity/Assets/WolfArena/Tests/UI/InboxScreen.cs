@@ -28,11 +28,15 @@ namespace WolfArena.UI.Tests
 
         /// <summary>The answers are kept until the test hands them out.</summary>
         public bool Hold;
+        /// <summary>The counts stay when something is said to be read: the test sets them, as the server's answer does later.</summary>
+        public bool ReadLater;
 
         public NotesAnswer NotesSaid = NotesOf(0, 0);
         public SupportList ListSaid = ListOf(5);
         public SupportSent SentSaid;
         public List<object> Tx = new List<object>();
+        /// <summary>TRANSACTIONS could be read (false: Tx is only what this phone itself keeps).</summary>
+        public bool TxRead = true;
         public Action<NotesAnswer> NotesDone;
         public Action<SupportList> ListDone;
         public Action<SupportSent> SentDone;
@@ -55,7 +59,8 @@ namespace WolfArena.UI.Tests
         public void NotesRead(long n, long c)
         {
             Read.Add("notes " + GStr.Format("%d %d", n, c));
-            InboxUnread = 0;
+            if (!ReadLater)
+                InboxUnread = 0;
         }
 
         public void Questions(Action<SupportList> done)
@@ -79,16 +84,17 @@ namespace WolfArena.UI.Tests
         public void AnswersRead(long id, long at)
         {
             Read.Add("answers " + GStr.Format("%d %d", id, at));
-            SupportUnread = 0;
+            if (!ReadLater)
+                SupportUnread = 0;
         }
 
-        public void Money(Action<List<object>> done)
+        public void Money(Action<List<object>, bool> done)
         {
             MoneyAsked++;
             if (Hold)
-                MoneyDone = done;
+                MoneyDone = rows => done(rows, TxRead);
             else
-                done(Tx);
+                done(Tx, TxRead);
         }
 
         public bool Leads(NoteGo go) => go != NoteGo.None && !NoPage.Contains(go);

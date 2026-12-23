@@ -212,6 +212,8 @@ namespace WolfArena.Server
         public const string ALL_FMT = "SHOW ALL %d";
         public const string TOPICS_HEAD = "HOW CAN WE HELP?";
         public const string PICK_HEAD = "WHICH ONE IS IT ABOUT? (OPTIONAL)";
+        public const string PICKS_FAILED = "The list could not be loaded. You can write to us without it.";
+        public const string PICKS_PART = "The rest of the list could not be loaded.";
         public const string WORDS_HEAD = "TELL US WHAT HAPPENED";
         public const string WORDS_HEAD_PRIVACY = "TELL US WHAT YOU NEED";
         public const string WORDS_HEAD_IDEA = "TELL US YOUR IDEA";
@@ -237,6 +239,9 @@ namespace WolfArena.Server
         public const string NOT_SENT_NET = "NO INTERNET: NOT SENT. YOUR WORDS ARE STILL HERE: TRY AGAIN.";
         public const string NOT_SENT_BUSY = ServerApi.DAY_CAP_TEXT + ": NOT SENT. YOUR WORDS ARE STILL HERE.";
         public const string NOT_SENT = "NOT SENT. YOUR WORDS ARE STILL HERE: TRY AGAIN LATER.";
+        /// The same over the lobby, when he has left the page by then: a tap opens it at his words.
+        public const string NOT_SENT_NOTE = "YOUR MESSAGE TO THE TEAM WAS NOT SENT";
+        public const string NOT_SENT_TAP = "TAP TO SEE IT";
 
         // ------------------------------------------------------------------ the topics
 
@@ -360,9 +365,16 @@ namespace WolfArena.Server
         /// Whether a topic has a list of the player's own to pick one from.
         public static bool HasPicks(string topic) => topic == "payment" || topic == "withdraw" || topic == "room";
 
-        /// What the list to pick from says when there is nothing of the topic in it.
-        public static string NonePicked(string topic) =>
-            topic == "payment" ? "No orders on this account." : topic == "withdraw" ? "No withdrawals on this account." : "No paid rooms on this account.";
+        /// What the list to pick from says under its `n` rows: that there is nothing of the topic, or that it could not be read
+        /// (`read`; then it has only the orders this phone itself keeps). "" for nothing to say.
+        public static string PickLine(string topic, int n, bool read)
+        {
+            if (!read)
+                return n == 0 ? PICKS_FAILED : PICKS_PART;
+            if (n > 0)
+                return "";
+            return topic == "payment" ? "No orders on this account." : topic == "withdraw" ? "No withdrawals on this account." : "No paid rooms on this account.";
+        }
 
         /// The player's newest orders, withdrawals or paid rooms, from TRANSACTIONS' list (ServerApi.Tx: newest first), each one
         /// once, PICKS_MAX at most. Another topic: none.

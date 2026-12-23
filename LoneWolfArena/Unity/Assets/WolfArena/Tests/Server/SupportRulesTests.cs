@@ -218,9 +218,13 @@ namespace WolfArena.Server.Tests
                 Assert.That(SupportRules.PicksOf(topic, tx), Is.Empty);
             }
             Assert.That(SupportRules.PicksOf("payment", null), Is.Empty);
-            Assert.That(new[] { SupportRules.NonePicked("payment"), SupportRules.NonePicked("withdraw"), SupportRules.NonePicked("room") }, Is.EqualTo(new[]
+            Assert.That(new[] { SupportRules.PickLine("payment", 0, true), SupportRules.PickLine("withdraw", 0, true), SupportRules.PickLine("room", 0, true), SupportRules.PickLine("room", 1, true) }, Is.EqualTo(new[]
             {
-                "No orders on this account.", "No withdrawals on this account.", "No paid rooms on this account.",
+                "No orders on this account.", "No withdrawals on this account.", "No paid rooms on this account.", "",
+            }));
+            Assert.That(new[] { SupportRules.PickLine("room", 0, false), SupportRules.PickLine("payment", 1, false) }, Is.EqualTo(new[]
+            {
+                "The list could not be loaded. You can write to us without it.", "The rest of the list could not be loaded.",
             }));
         }
 
@@ -344,6 +348,7 @@ namespace WolfArena.Server.Tests
             var cases = new List<(int code, object body, string words)>
             {
                 (404, Dict("ok", false, "err", "off"), "SUPPORT OPENS SOON. TRY AGAIN ANOTHER DAY."),
+                (404, Dict("ok", false, "err", "route"), "SUPPORT OPENS SOON. TRY AGAIN ANOTHER DAY."),     // (a server from before SUPPORT)
                 (400, Dict("ok", false, "err", "bad"), "THIS MESSAGE COULD NOT BE SENT. CHANGE THE WORDS AND TRY AGAIN."),
                 (429, Dict("ok", false, "err", "support_day"), "NO MORE MESSAGES TODAY. WRITE AGAIN TOMORROW."),
                 (409, Dict("ok", false, "err", "support_open"), "YOUR OTHER QUESTIONS STILL WAIT FOR US. ADD TO ONE OF THEM, OR WAIT FOR THE ANSWER."),
@@ -385,6 +390,9 @@ namespace WolfArena.Server.Tests
             http.Answer(404, Dict("ok", false, "err", "off"));
             api.FetchSupport(x => a = x);
             Assert.That((a.Ok, a.Off, a.Text, api.SupportUnread), Is.EqualTo((false, true, "SUPPORT OPENS SOON.", -1)));
+            http.Answer(404, Dict("ok", false, "err", "route"));
+            api.FetchSupport(x => a = x);
+            Assert.That((a.Off, a.Text), Is.EqualTo((true, "SUPPORT OPENS SOON.")), "a server from before SUPPORT");
             var said = new List<string>();
             void Ask(ServerApi of = null) => (of ?? api).FetchSupport(x => said.Add((x.Shut ? "shut: " : "") + x.Text));
             Ask();

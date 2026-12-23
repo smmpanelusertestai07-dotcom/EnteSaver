@@ -205,6 +205,10 @@ namespace WolfArena.Server.Tests
             NotesAnswer off = Fetch(api);
             Assert.That((off.Ok, off.Off, off.Rows.Count), Is.EqualTo((false, true, 0)));
             Assert.That(api.InboxUnread, Is.EqualTo(-1), "the tab is not there");
+            http.Answer(200, Dict("ok", true, "unread", 1L, "notes", List()));
+            Fetch(api);
+            http.Answer(404, Dict("ok", false, "err", "route"));
+            Assert.That((Fetch(api).Off, api.InboxUnread), Is.EqualTo((true, -1)), "a server from before the INBOX has no such page");
             Assert.That(Fetch(api).Text, Is.EqualTo("NO INTERNET: YOUR MESSAGES COULD NOT BE LOADED."));
             http.Answer(503, "error code: 1027");
             Assert.That(Fetch(api).Text, Is.EqualTo("SERVERS BUSY UNTIL 05:30 IST"));
