@@ -10,6 +10,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Rendering;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
@@ -17,6 +18,8 @@ using WolfArena.Game.World;
 using WolfArena.Save;
 using Object = UnityEngine.Object;
 using ShaderType = UnityEditor.Rendering.ShaderType;
+// (UnityEngine.Experimental.Rendering has a ShaderWarmup of its own: Unity's experimental shader prewarm API)
+using ShaderWarmup = WolfArena.Game.World.ShaderWarmup;
 
 namespace WolfArena.Game.Tests.World
 {
@@ -233,8 +236,175 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void APhoneKeepsTheBufferInTenBits()
         {
-            Assert.That(GlowPass.FORMATS[0], Is.EqualTo(UnityEngine.Experimental.Rendering.GraphicsFormat.A2B10G10R10_UNormPack32),
+            Assert.That(GlowPass.FORMATS[0], Is.EqualTo(GraphicsFormat.A2B10G10R10_UNormPack32),
                 "RGB10_A2, as Godot's: 32 bits a pixel, no more than the frame without the glow");
+        }
+
+        // ---------------------------------------------------------------- does this phone draw it?
+
+        const GraphicsFormat TEN = GraphicsFormat.A2B10G10R10_UNormPack32, TEN_TURNED = GraphicsFormat.A2R10G10B10_UNormPack32,
+            FLOATS = GraphicsFormat.B10G11R11_UFloatPack32;
+
+        /// <summary>A phone for GlowPass.Choose: which formats Unity says it can draw into and blend in (`render`, `blend`), and
+        /// what the trial of each says (none: it works). Unity's word on a smooth read is always no, as it is for every
+        /// picture that only the GPU writes. What was tried goes to `tried`.</summary>
+        static GraphicsFormat Choose(GraphicsFormat[] render, GraphicsFormat[] blend, Dictionary<GraphicsFormat, string> wrong,
+            List<(GraphicsFormat, int)> tried, List<string> lines)
+        {
+            var says = GlowPass.UnitySays;
+            var trial = GlowPass.Trial;
+            try
+            {
+                GlowPass.UnitySays = (f, usage) => usage == GraphicsFormatUsage.Render ? render.Contains(f)
+                    : usage == GraphicsFormatUsage.Blend && blend.Contains(f);
+                GlowPass.Trial = (f, samples) =>
+                {
+                    tried?.Add((f, samples));
+                    return wrong != null && wrong.TryGetValue(f, out string why) ? why : null;
+                };
+                return GlowPass.Choose(lines != null ? lines.Add : (Action<string>)(_ => { }));
+            }
+            finally
+            {
+                GlowPass.UnitySays = says;
+                GlowPass.Trial = trial;
+            }
+        }
+
+        /// <summary>The phone test of 22 Dec (a GPU whose driver draws into, blends and smoothly reads both ten-bit formats):
+        /// "no glow: no ten-bit picture to draw into", at every level, for the whole run. Unity's word on a smooth read is
+        /// about pictures from files; it says no to every picture only the GPU writes, its own HDR frame too.</summary>
+        [Test]
+        public void ATenBitPictureThatUnityCallsUnreadableIsTriedAndTaken()
+        {
+            var tried = new List<(GraphicsFormat, int)>();
+            GraphicsFormat[] both = { TEN, FLOATS };
+            Assert.That(Choose(both, both, null, tried, null), Is.EqualTo(TEN));
+            Assert.That(tried, Is.EqualTo(new[] { (TEN, GraphicsLevels.Samples(ArenaLookRules.Msaa(2))) }),
+                "one trial, with the samples a match on HIGH draws with; none for what is not needed");
+        }
+
+        [Test]
+        public void TheFirstPictureThatReallyWorksIsTaken_AndNoneThatCannotBeMadeIsTried()
+        {
+            GraphicsFormat[] none = new GraphicsFormat[0], all = { TEN, TEN_TURNED, FLOATS };
+            GraphicsFormat view = GraphicsLevels.ViewTarget(1, 1, 1).graphicsFormat;
+            var bad = "came out black";
+            Dictionary<GraphicsFormat, string> Bad(params GraphicsFormat[] f) => f.ToDictionary(k => k, k => bad);
+            var table = new (string what, GraphicsFormat[] render, GraphicsFormat[] blend, Dictionary<GraphicsFormat, string> wrong,
+                GraphicsFormat want, GraphicsFormat[] tries)[]
+            {
+                ("all of them", all, all, null, TEN, new[] { TEN }),
+                ("ten bits only the other way round", new[] { TEN_TURNED, FLOATS }, all, null, TEN_TURNED, new[] { TEN_TURNED }),
+                ("no ten bits: the floats of the engine's own HDR frame", new[] { FLOATS }, all, null, FLOATS, new[] { FLOATS }),
+                ("ten bits that come out wrong", all, all, Bad(TEN), TEN_TURNED, new[] { TEN, view, TEN_TURNED }),
+                ("... both of them", all, all, Bad(TEN, TEN_TURNED), FLOATS, new[] { TEN, view, TEN_TURNED, FLOATS }),
+                ("Unity's no to a blend, which works", all, none, null, TEN, new[] { TEN }),
+                ("none works", all, all, Bad(all), GraphicsFormat.None, new[] { TEN, view, TEN_TURNED, FLOATS }),
+                ("none can be made", none, all, null, GraphicsFormat.None, none),
+                ("the trial fails in what the view itself is drawn in: Unity's word counts", all, all, Bad(TEN, TEN_TURNED, FLOATS, view),
+                    TEN, new[] { TEN, view }),
+                ("... and its no to a blend with it", all, new[] { FLOATS }, Bad(TEN, TEN_TURNED, FLOATS, view), FLOATS,
+                    new[] { TEN, view, TEN_TURNED, FLOATS }),
+            };
+            foreach (var row in table)
+            {
+                var tried = new List<(GraphicsFormat format, int samples)>();
+                GraphicsFormat got = Choose(row.render, row.blend, row.wrong, tried, null);
+                // (an Editor may try its sixteen bits after the phone's: they cannot be made here)
+                Assert.That(got, Is.EqualTo(row.want), row.what);
+                Assert.That(tried.Select(t => t.format), Is.EqualTo(row.tries), row.what + ": what was tried");
+            }
+        }
+
+        /// <summary>A target with fewer samples than the depth it is drawn with is an error in every frame, so a format that has not
+        /// each count of the view's own is no candidate.</summary>
+        [Test]
+        public void APictureWithoutTheViewsSamplesIsNotTaken()
+        {
+            Func<RenderTextureDescriptor, int> gpu = GraphicsLevels.GpuSamples;
+            try
+            {
+                GraphicsLevels.GpuSamples = d => d.graphicsFormat == TEN || d.msaaSamples == 2 ? 1 : d.msaaSamples;
+                var tried = new List<(GraphicsFormat, int)>();
+                GraphicsFormat[] both = { TEN, FLOATS };
+                Assert.That(Choose(both, both, null, tried, null), Is.EqualTo(FLOATS));
+                Assert.That(tried, Is.EqualTo(new[] { (FLOATS, 4) }), "a GPU without 2 samples: 4");
+            }
+            finally
+            {
+                GraphicsLevels.GpuSamples = gpu;
+            }
+        }
+
+        /// <summary>One start on a phone tells everything: a line for each picture the glow could be kept in, with what Unity was
+        /// asked and said, what the trial saw, and what was chosen.</summary>
+        [Test]
+        public void TheLogHasOneLineForEachPicture()
+        {
+            var lines = new List<string>();
+            GraphicsFormat[] can = { TEN, FLOATS };
+            string samples = GraphicsLevels.Samples(ArenaLookRules.Msaa(2)) == 1 ? "1 sample" : "2 samples";
+            Choose(can, can, new Dictionary<GraphicsFormat, string> { { TEN, "came out as (1 2 3)" } }, null, lines);
+            Assert.That(lines.Take(3), Is.EqualTo(new[]
+            {
+                "WolfArena: glow picture A2B10G10R10_UNormPack32 (4 bytes a pixel): Unity says draw yes, blend yes, smooth read no; "
+                    + "the view's samples yes; tried with " + samples + ": came out as (1 2 3): no",
+                "WolfArena: glow picture A2R10G10B10_UNormPack32 (4 bytes a pixel): Unity says draw no, blend no, smooth read no; "
+                    + "it cannot be made: no",
+                "WolfArena: glow picture B10G11R11_UFloatPack32 (4 bytes a pixel): Unity says draw yes, blend yes, smooth read no; "
+                    + "the view's samples yes; tried with " + samples + ": works: CHOSEN",
+            }));
+            lines.Clear();
+            Choose(can, can, null, null, lines);
+            Assert.That(lines[0], Does.EndWith(": works: CHOSEN"));
+            Assert.That(lines[2], Does.EndWith("smooth read no; not needed"));
+            Assert.That(lines, Has.Count.EqualTo(GlowPass.FORMATS.Length), "one line each");
+        }
+
+        /// <summary>The glow costs a phone's memory no more a pixel than the frame without it: four bytes, whichever of the three
+        /// it gets.</summary>
+        [Test]
+        public void NoPictureOfAPhonesGlowCostsMoreThanTheFrameWithoutIt()
+        {
+            uint frame = GraphicsFormatUtility.GetBlockSize(GraphicsLevels.ViewTarget(1, 1, 1).graphicsFormat);
+            Assert.That(frame, Is.EqualTo(4));
+            Assert.That(GlowPass.FORMATS.Take(3), Is.EqualTo(new[] { TEN, TEN_TURNED, FLOATS }), "a phone's (a computer has two more)");
+            Assert.That(GlowPass.FORMATS.Take(3).Select(GraphicsFormatUtility.GetBlockSize), Has.All.EqualTo(frame));
+        }
+
+        /// <summary>What the trial's picture must look like, in bytes: the left half as drawn, the middle half of each side (the smooth
+        /// read), the right half blended. Anything else is said with its numbers.</summary>
+        [Test]
+        public void TheTrialSeesABlendASmoothReadAndColoursInTheirPlace()
+        {
+            Color32 left = new Color32(64, 128, 32, 255), middle = new Color32(112, 96, 56, 255), right = new Color32(159, 64, 80, 255);
+            Assert.That(GlowPass.Wrong(new[] { left, middle, right }), Is.Null);
+            Assert.That(GlowPass.Wrong(new[] { new Color32(62, 130, 33, 0), new Color32(115, 93, 58, 0), new Color32(160, 62, 83, 0) }), Is.Null,
+                "rounded, its alpha as it likes");
+            Assert.That(GlowPass.Wrong(new[] { left, right, right }), Is.EqualTo(
+                "came out as (64 128 32) (159 64 80) (159 64 80), not (64 128 32) (112 96 56) (159 64 80)"), "read without smoothing");
+            Assert.That(GlowPass.Wrong(new[] { left, new Color32(96, 64, 48, 255), new Color32(128, 0, 64, 255) }), Is.Not.Null, "not blended");
+            Assert.That(GlowPass.Wrong(new[] { new Color32(32, 128, 64, 255), new Color32(56, 96, 112, 255), new Color32(80, 64, 159, 255) }),
+                Is.Not.Null, "red and blue changed places");
+            Assert.That(GlowPass.Wrong(new Color32[3]), Is.Not.Null, "nothing drawn");
+        }
+
+        /// <summary>The trial itself, on the GPU these tests run on: a phone's (the test app), or none (the Editor without a
+        /// renderer, which draws nothing: the trial must not say that it works).</summary>
+        [Test]
+        public void TheTrialSaysTheTruthOnThisDevice()
+        {
+            int samples = GraphicsLevels.Samples(ArenaLookRules.Msaa(2));
+            string view = GlowPass.Try(GraphicsLevels.ViewTarget(1, 1, 1).graphicsFormat, samples);
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            {
+                Assert.That(view, Is.Not.Null.And.Not.Empty, "nothing is drawn here");
+                return;
+            }
+            Assert.That(view, Is.Null, "what the view itself is drawn in");
+            Assert.That(GlowPass.FORMATS.Where(f => SystemInfo.IsFormatSupported(f, GraphicsFormatUsage.Render)).Select(f => GlowPass.Try(f, samples)),
+                Has.Some.Null, "at least one picture for the glow");
         }
 
         [Test]

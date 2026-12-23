@@ -355,6 +355,42 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// Which picture the glow can be kept in is found out while the game loads (a trial draws and waits for the GPU), before
+        /// the warm-up draws anything, once in a run, and on LOW too, which has no glow: a player can go to HIGH in a match.
+        [Test]
+        public void TheGlowIsTriedUnderLoadingOnEveryLevel([Values(0, 1, 2, 3)] int level)
+        {
+            var says = GlowPass.UnitySays;
+            var trial = GlowPass.Trial;
+            GameState game = AutoGraphicsTests.NewGame();
+            game.Settings["graphics"] = (long)level;
+            Services.Reset();
+            try
+            {
+                Services.Register(game);
+                int tried = 0;
+                GlowPass.UnitySays = (f, usage) => usage != GraphicsFormatUsage.Linear;     // (what Unity says of a phone's)
+                GlowPass.Trial = (f, samples) =>
+                {
+                    tried++;
+                    Assert.That(drawn, Is.Empty, "before the warm-up's first draw");
+                    return null;
+                };
+                var at = new List<int>();
+                RunFrames(beforeDraw: () => at.Add(tried));
+                Assert.That(at.Distinct(), Is.EqualTo(new[] { 1 }), "one trial, before the first draw");
+                Assert.That(GlowPass.Prepare(), Is.True);
+                Assert.That(GlowPass.Format, Is.EqualTo(GlowPass.FORMATS[0]));
+                Assert.That(tried, Is.EqualTo(1), "never again: a match's first frame with the glow only asks for the answer");
+            }
+            finally
+            {
+                GlowPass.UnitySays = says;
+                GlowPass.Trial = trial;
+                Services.Reset();
+            }
+        }
+
         // ---------------------------------------------------------------- a draw that failed
 
         /// Unity reports a draw that failed as an error in the log and throws nothing (the phone test of 22 Dec: 24 error lines,

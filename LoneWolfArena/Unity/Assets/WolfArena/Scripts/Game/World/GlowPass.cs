@@ -10,11 +10,17 @@
 // shaders tone each fragment as before. Not on for a camera that draws into a texture (the minimap, the results' hero)
 // either, but for the two warm-ups': a phone's Vulkan makes a program for each kind of target, so they must draw into the
 // match's (ShaderWarmup.cs at the boot, on LOW the plain one: WarmsTheBoot; Effects.WarmUp in a match's prep phase: without
-// it the first shot and the first frag would stop the game for their programs). A phone that cannot draw into such a
-// texture does without the glow. To compare a phone's frame rate with and without it: a test build started with
-// `am start ... --ez wa_glow false` (LaunchExtra).
+// it the first shot and the first frag would stop the game for their programs). To compare a phone's frame rate with and
+// without it: a test build started with `am start ... --ez wa_glow false` (LaunchExtra).
+// WHETHER A PHONE CAN: decided once, under LOADING (Prepare, from ShaderWarmup), by trying (Choose, Try). Unity's own word is
+// asked only for what it holds a texture to: whether one can be made to draw into (GraphicsFormatUsage.Render; without it
+// new RenderTexture throws) and with which samples. Its other words are not about this: Linear and Sample ("regular
+// texture sampling") are no for every picture that only the GPU writes, the engine's own HDR frame (B10G11R11, which every
+// bloom reads smoothly) among them, and a phone whose driver has all of it had no glow for that no. A phone on which no such
+// picture works does without the glow.
 // Nothing is allocated from frame to frame.
 using System;
+using System.Globalization;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -22,6 +28,7 @@ using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Save;
 
 namespace WolfArena.Game.World
 {
@@ -31,12 +38,17 @@ namespace WolfArena.Game.World
         public const string SHADER = "Glow";
         public const int FILTER = 0, DOWN = 1, UP = 2, FINISH = 3;
 
-        /// What the buffer can be kept in, the first this device draws into, blends and reads smoothed: ten bits a colour, two
-        /// of alpha (the first of them on every phone: OpenGL ES 3.0 and Vulkan demand it, with MSAA). On a computer, whose
-        /// OpenGL may have neither (the Editor's pictures), also sixteen.
+        /// What the buffer and the glow's sizes can be kept in, the best first; the first that works on this device is taken:
+        ///  - ten bits a colour and two of alpha, 4 bytes a pixel: Godot's own. A step is one of the picture's 256.
+        ///  - the same with red and blue changed over: no difference to see.
+        ///  - floats of 11, 11 and 10 bits, 4 bytes too, what the engine keeps its own HDR frame in on a phone: finer in the
+        ///    dark, 2 of 256 in the bright half for red and green and 4 for blue (a clear sky can show faint bands), and a spot
+        ///    brighter than Godot's buffer can hold (4.0) glows more than there. Better than no glow, for no more memory.
+        ///  - on a computer also sixteen bits, 8 bytes: twice the memory, for nothing a phone's player would see.
+        /// Not among them: eight bits (4 bytes): a quarter of the values in them leaves 64 steps, broad bands on every wall.
         public static readonly GraphicsFormat[] FORMATS =
         {
-            GraphicsFormat.A2B10G10R10_UNormPack32, GraphicsFormat.A2R10G10B10_UNormPack32,
+            GraphicsFormat.A2B10G10R10_UNormPack32, GraphicsFormat.A2R10G10B10_UNormPack32, GraphicsFormat.B10G11R11_UFloatPack32,
 #if UNITY_EDITOR || UNITY_STANDALONE
             GraphicsFormat.R16G16B16A16_UNorm, GraphicsFormat.R16G16B16A16_SFloat,
 #endif
@@ -106,7 +118,7 @@ namespace WolfArena.Game.World
         /// Before URP records each camera's frame: the camera's two passes, or none.
         static void Begin(ScriptableRenderContext context, Camera camera)
         {
-            bool on = Wanted(camera) && Ready();
+            bool on = Wanted(camera) && Prepare();
             Shader.SetGlobalFloat(GlowId, on ? 1f : 0f);
             if (!on)
                 return;
@@ -115,18 +127,24 @@ namespace WolfArena.Game.World
             renderer.EnqueuePass(lightPass);
         }
 
-        // the launch's word, the shader and the format, looked up once
-        static bool Ready()
+        /// Whether this device draws the glow: the launch's word, the shader and the picture it is kept in, looked up once in a
+        /// run. The boot's warm-up asks first, while the game loads and on every level (LOW has no glow, but a player can go to
+        /// HIGH in a match): the trial draws and waits for the GPU, which no fight may do. After it this is only an answer.
+        public static bool Prepare()
         {
             if (material != null)
                 return true;
-            if (failed)
+            if (failed || !Enabled)
                 return false;
             var shader = Resources.Load<Shader>(SHADER);
-            format = Array.Find(FORMATS, Drawable);         // (None: 0)
             string why = OffAtLaunch() ? "the launch says so (" + LaunchExtra + ")" : shader == null ? "its shader is not in this build"
-                : !shader.isSupported ? "its shader does not run here" : format == GraphicsFormat.None ? "no ten-bit picture to draw into"
-                : null;
+                : !shader.isSupported ? "its shader does not run here" : null;
+            if (why == null)
+            {
+                format = Choose(Guard.MarksLogged() ? Debug.Log : (Action<string>)(_ => { }));
+                if (format == GraphicsFormat.None)
+                    why = "no picture to keep it in works here";
+            }
             if (why != null)
             {
                 failed = true;
@@ -139,8 +157,186 @@ namespace WolfArena.Game.World
             return true;
         }
 
-        static bool Drawable(GraphicsFormat f) => SystemInfo.IsFormatSupported(f, GraphicsFormatUsage.Render)
-            && SystemInfo.IsFormatSupported(f, GraphicsFormatUsage.Blend) && SystemInfo.IsFormatSupported(f, GraphicsFormatUsage.Linear);
+        /// What the glow is kept in on this device (None: it has not been asked yet, or does without).
+        public static GraphicsFormat Format => material != null ? format : GraphicsFormat.None;
+
+        // ---------------------------------------------------------------- which picture this device can keep it in
+
+        static Func<GraphicsFormat, GraphicsFormatUsage, bool> unitySays = SystemInfo.IsFormatSupported;
+        static Func<GraphicsFormat, int, string> trial = Try;
+
+        /// Unity's word on a format, and the trial of one with that many samples a pixel (null: it works, else what went wrong).
+        /// Tests put a phone of theirs in; the answer is then looked up again.
+        public static Func<GraphicsFormat, GraphicsFormatUsage, bool> UnitySays
+        {
+            get => unitySays;
+            set
+            {
+                unitySays = value;
+                Forget();
+            }
+        }
+
+        public static Func<GraphicsFormat, int, string> Trial
+        {
+            get => trial;
+            set
+            {
+                trial = value;
+                Forget();
+            }
+        }
+
+        static void Forget()
+        {
+            if (material != null)
+                UnityEngine.Object.DestroyImmediate(material);
+            material = null;
+            failed = false;
+        }
+
+        /// The first of FORMATS that works on this device (None: none does). `say` gets one line for each: "WolfArena: glow
+        /// picture A2B10G10R10_UNormPack32 (4 bytes a pixel): Unity says draw yes, blend yes, smooth read no; the view's samples
+        /// yes; tried with 4 samples: works: CHOSEN". A trial that fails is tried once in what the view itself is drawn in: if
+        /// that fails too, it is the trial that does not work here, and Unity's word on drawing and blending counts, as for the
+        /// engine's own ten-bit frame (UniversalRenderPipelineCore.cs MakeUnormRenderTextureGraphicsFormat).
+        public static GraphicsFormat Choose(Action<string> say)
+        {
+            int samples = GraphicsLevels.Samples(ArenaLookRules.Msaa(ArenaLookRules.Level(2)));      // (HIGH's: smooth edges)
+            GraphicsFormat view = GraphicsLevels.ViewTarget(1, 1, 1).graphicsFormat, chosen = GraphicsFormat.None;
+            bool proved = false;            // the trial works for the view's own format, or does not (broken)
+            string broken = null;
+            foreach (GraphicsFormat f in FORMATS)
+            {
+                bool draws = UnitySays(f, GraphicsFormatUsage.Render), blends = UnitySays(f, GraphicsFormatUsage.Blend);
+                string line = "WolfArena: glow picture " + f + " (" + Number(GraphicsFormatUtility.GetBlockSize(f)) + " bytes a pixel): Unity says draw "
+                    + YesNo(draws) + ", blend " + YesNo(blends) + ", smooth read " + YesNo(UnitySays(f, GraphicsFormatUsage.Linear)) + "; ";
+                if (chosen != GraphicsFormat.None)
+                {
+                    say(line + "not needed");
+                    continue;
+                }
+                if (!draws)
+                {
+                    say(line + "it cannot be made: no");
+                    continue;
+                }
+                bool alike = GraphicsLevels.HasTheViewsSamples(f);
+                line += "the view's samples " + YesNo(alike);
+                if (!alike)
+                {
+                    say(line + ": no");
+                    continue;
+                }
+                string wrong = Trial(f, samples);
+                line += "; tried with " + Number(samples) + (samples == 1 ? " sample: " : " samples: ") + (wrong ?? "works");
+                if (wrong != null)
+                {
+                    if (!proved)
+                        broken = Trial(view, samples);
+                    proved = true;
+                    if (broken != null)
+                    {
+                        line += "; the view's own " + view + " " + broken + ": the trial does not work here, Unity's word counts";
+                        wrong = blends ? null : wrong;
+                    }
+                }
+                if (wrong == null)
+                    chosen = f;
+                say(line + (wrong == null ? ": CHOSEN" : ": no"));
+            }
+            return chosen;
+        }
+
+        static string YesNo(bool yes) => yes ? "yes" : "no";
+
+        static string Number(long n) => n.ToString(CultureInfo.InvariantCulture);
+
+        // the trial's picture, TRIAL pixels a side: all of it drawn in DRAWN, then its right half half and half with OVER
+        const int TRIAL = 4;
+        static readonly Color DRAWN = new Color(0.25f, 0.5f, 0.125f, 1f), OVER = new Color(1f, 0f, 0.5f, 0.5f);
+        // what comes out, in bytes: the left half, between the two (the smooth read), the right half; and how far off is right
+        static readonly Color32[] RIGHT = { new Color32(64, 128, 32, 255), new Color32(112, 96, 56, 255), new Color32(159, 64, 80, 255) };
+        const int OFF = 6;
+
+        /// A small picture really made in `f` with `samples` samples a pixel, drawn into, blended over (the interface's own
+        /// blend, always in a build), read smoothly by the glow's shader into a plain picture, and that one looked at. Null: it
+        /// works; else what went wrong. It waits for the GPU: only while the game loads (Prepare).
+        public static string Try(GraphicsFormat f, int samples)
+        {
+            RenderTexture made = null, seen = null, active = RenderTexture.active;
+            Texture2D read = null;
+            Mesh mesh = null;
+            Material blend = null, smooth = null;
+            CommandBuffer commands = null;
+            try
+            {
+                Shader sprites = Shader.Find("Sprites/Default"), glow = Resources.Load<Shader>(SHADER);
+                if (sprites == null || glow == null)
+                    return "has no shader to be tried with";
+                made = new RenderTexture(new RenderTextureDescriptor(TRIAL, TRIAL) { graphicsFormat = f, msaaSamples = samples })
+                    { name = "Glow trial", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                seen = new RenderTexture(new RenderTextureDescriptor(RIGHT.Length, 1) { graphicsFormat = GraphicsFormat.R8G8B8A8_UNorm, msaaSamples = 1 })
+                    { name = "Glow trial, read" };
+                if (!made.Create() || !seen.Create())
+                    return "was not made";
+                // two squares over each other, the second over the right half (0: the middle)
+                mesh = new Mesh
+                {
+                    name = "Glow trial",
+                    vertices = new[]
+                    {
+                        new Vector3(-1f, -1f), new Vector3(-1f, 1f), new Vector3(1f, 1f), new Vector3(1f, -1f),
+                        new Vector3(0f, -1f), new Vector3(0f, 1f), new Vector3(1f, 1f), new Vector3(1f, -1f),
+                    },
+                    colors = new[] { DRAWN, DRAWN, DRAWN, DRAWN, OVER, OVER, OVER, OVER },
+                    uv = new Vector2[8],
+                    triangles = new[] { 0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7 },
+                };
+                blend = new Material(sprites);
+                smooth = new Material(glow);
+                var values = new MaterialPropertyBlock();
+                values.SetTexture(FromId, made);
+                values.SetVector(SidesId, Vector4.zero);        // (the pass then reads one place, five times)
+                values.SetVector(FrameId, new Vector4(1f, 1f, 0f, 0f));
+                commands = new CommandBuffer { name = "Glow trial" };
+                commands.SetRenderTarget(made);
+                commands.ClearRenderTarget(false, true, Color.clear);
+                commands.SetViewProjectionMatrices(Matrix4x4.identity, Matrix4x4.identity);
+                commands.DrawMesh(mesh, Matrix4x4.identity, blend, 0, 0);
+                commands.SetRenderTarget(seen);
+                commands.ClearRenderTarget(false, true, Color.clear);
+                commands.DrawProcedural(Matrix4x4.identity, smooth, DOWN, MeshTopology.Triangles, 3, 1, values);
+                Graphics.ExecuteCommandBuffer(commands);
+                read = new Texture2D(RIGHT.Length, 1, GraphicsFormat.R8G8B8A8_UNorm, TextureCreationFlags.None);
+                RenderTexture.active = seen;
+                read.ReadPixels(new Rect(0f, 0f, RIGHT.Length, 1f), 0, 0, false);
+                return Wrong(read.GetPixels32());
+            }
+            catch (Exception e)
+            {
+                return "threw " + e.GetType().Name + " (" + (e.Message ?? "").Split('\n')[0] + ")";
+            }
+            finally
+            {
+                RenderTexture.active = active;
+                commands?.Dispose();
+                foreach (UnityEngine.Object o in new UnityEngine.Object[] { made, seen, read, mesh, blend, smooth })
+                    if (o != null)
+                        UnityEngine.Object.DestroyImmediate(o);
+            }
+        }
+
+        /// What is wrong with the trial's three pixels, in words with their numbers (null: nothing).
+        public static string Wrong(Color32[] got)
+        {
+            bool right = true;
+            for (int i = 0; i < RIGHT.Length; i++)
+                right &= Math.Abs(got[i].r - RIGHT[i].r) <= OFF && Math.Abs(got[i].g - RIGHT[i].g) <= OFF && Math.Abs(got[i].b - RIGHT[i].b) <= OFF;
+            return right ? null : "came out as " + Text(got) + ", not " + Text(RIGHT);
+        }
+
+        static string Text(Color32[] pixels) => string.Join(" ", Array.ConvertAll(pixels, p => "(" + Number(p.r) + " " + Number(p.g) + " " + Number(p.b) + ")"));
 
         static bool OffAtLaunch()
         {

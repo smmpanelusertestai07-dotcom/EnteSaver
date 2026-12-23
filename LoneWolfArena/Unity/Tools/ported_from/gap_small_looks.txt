@@ -1,0 +1,22 @@
+# What a real phone draws, and what lay in its memory for nothing (22 Dec, from 524c8cda, after the third phone run): what of these
+# Godot files is done another way here, "<path> <pin> <the file's last commit at the pin>", then what and where. When the pin
+# moves: port what changed in these functions.
+scripts/map_builder.gd c75d998 03aa3499   _build_environment and
+scripts/lobby.gd c75d998 c3824e5c   _build_stage: glow_enabled. Godot's Compatibility renderer makes its ten-bit buffer without a question (drivers/gles3/storage/render_scene_buffers_gles3.cpp); here the device is tried once, while the game loads, and the game's log says what came of it. Scripts/Game/World/GlowPass.cs Prepare, Choose, Try; ShaderWarmup.cs BuildStage. Tests: GlowPassTests, ShaderWarmupTests TheGlowIsTriedUnderLoadingOnEveryLevel
+
+The glow on a real phone. Unity was asked three things about each ten-bit picture and said no to the third for all of them, so a phone whose driver has everything (its own list says so) had no glow at any level. What Unity means, by its own documentation and as asked in a run with a real renderer:
+  Render   a texture can be made to be drawn into: without it new RenderTexture throws. Needed.
+  Blend    see-through things can be drawn over it. Needed for the 3D buffer (smoke, light beams, the ice), and asked by the render pipeline for its own ten-bit frame. Now seen in the trial.
+  Linear   "regular texture sampling": pictures from files. No for the ten-bit formats and for the pipeline's own HDR frame (B10G11R11), which every bloom reads smoothly. Not about this, and not asked any more; the log still says it.
+  The view's samples: a buffer with fewer samples than its depth is an error in every frame. Asked, for every count of samples the view's own format has.
+The trial: a picture of 4 x 4 made with the samples of HIGH, two colours drawn over each other half see-through, read half-way between two pixels by the glow's own shader and compared with what must come out (6 of 256 off at most). 0.6 ms, the first one 0.2 s with a computer's software renderer, which compiles the shaders first.
+What it can be kept in, the first that works is taken (a view of 2400 x 1080 with 4 samples a pixel; a phone's graphics chip keeps the samples in its own small memory while it draws, where the driver lets it):
+  A2B10G10R10, Godot's own           4 bytes a pixel, 41.5 MB with its samples, 10.4 without; a step is 1 of the picture's 256
+  A2R10G10B10                        the same with red and blue changed over
+  B10G11R11, floats                  the same size; in the bright half a step is 2 of 256 for red and green and 4 for blue, in the dark finer than Godot's
+  none                               the picture without a glow, as on LOW
+  The frame without the glow has 4 bytes a pixel too. Eight bits are no choice: a quarter of the values leaves 64 steps, and every wall has bands. Sixteen are 8 bytes: for the Editor's OpenGL only.
+  The lobby on HIGH, 1560 x 720, drawn with each (uwrun shot), against the same with sixteen bits: ten bits 44.8 dB, floats 48.3 dB, without a glow 31.1 dB. No bands in the evening sky, looked at six times as large.
+
+Where this port differs, and why:
+- A phone on which no such picture works draws without the glow. Godot would draw into a buffer that is not complete.

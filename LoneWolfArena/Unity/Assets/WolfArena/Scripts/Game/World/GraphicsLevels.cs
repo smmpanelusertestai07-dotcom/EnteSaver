@@ -165,21 +165,36 @@ namespace WolfArena.Game.World
         {
             if (asked <= 1)
                 return 1;
-            RenderTextureDescriptor target = ViewFormats(1, 1);
-            if (!gpuCounts.TryGetValue(target.graphicsFormat, out int has))
-            {
-                for (int n = 2; n <= MOST; n *= 2)
-                {
-                    target.msaaSamples = n;
-                    if (gpuSamples(target) == n)
-                        has |= n;
-                }
-                gpuCounts.Add(target.graphicsFormat, has);
-            }
+            int has = Counts(ViewFormats(1, 1));
             for (int n = asked; n <= MOST; n *= 2)
                 if ((has & n) != 0)
                     return n;
             return 1;
+        }
+
+        // the counts besides 1 the GPU has for `target`'s colour format, asked once
+        static int Counts(RenderTextureDescriptor target)
+        {
+            if (gpuCounts.TryGetValue(target.graphicsFormat, out int has))
+                return has;
+            for (int n = 2; n <= MOST; n *= 2)
+            {
+                target.msaaSamples = n;
+                if (gpuSamples(target) == n)
+                    has |= n;
+            }
+            gpuCounts.Add(target.graphicsFormat, has);
+            return has;
+        }
+
+        /// Whether a view kept in `color` (the glow's buffer) can have every count of samples the view's own format can: the
+        /// levels' counts are asked for that one (Samples), and a colour with fewer than its depth is an error in every frame.
+        public static bool HasTheViewsSamples(GraphicsFormat color)
+        {
+            RenderTextureDescriptor view = ViewFormats(1, 1), other = view;
+            other.graphicsFormat = color;
+            int counts = Counts(view);
+            return (Counts(other) & counts) == counts;
         }
 
         /// A texture drawn exactly as the game's 3D view is at a level that asks for `asked` samples: in the formats URP

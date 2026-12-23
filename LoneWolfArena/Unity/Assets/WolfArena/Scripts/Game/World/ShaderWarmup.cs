@@ -167,6 +167,7 @@ namespace WolfArena.Game.World
         void BuildStage()
         {
             t0 = TicksMsec();
+            GlowPass.Prepare();                    // (its trial waits for the GPU: here, not in a match's first frames)
             int level = ArenaLookRules.Level(GV.Int(Arena.Setting("graphics")));
             if (QualitySettings.GetQualityLevel() != level)
                 QualitySettings.SetQualityLevel(level, true);
