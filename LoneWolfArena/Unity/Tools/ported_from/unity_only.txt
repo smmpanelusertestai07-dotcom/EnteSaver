@@ -185,8 +185,9 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   whatever the switch says; one that cannot be opened is read as it is, so the carry-over rules keep it;
   CarryOver.EraseSnapshot reaches the files folder's store under the layer). Tests: Tests/Save/SealedFileStoreTests.cs
   (dotnet), Tests/App/SealedGameFilesTests.cs (PlayMode).
-  Scripts/Server/Diag/IntegritySignals.cs, Scripts/App/Platform/IntegrityStart.cs and MatchSearch's "integrity" (a
-  release build sends its phone's signals with each match ticket ask for the server to weigh for that match, never with
+  Scripts/Server/Diag/IntegritySignals.cs, Scripts/App/Platform/IntegrityStart.cs and the "integrity" of a match (a
+  release build sends its phone's signals with each match ticket ask, MatchSearch, and with the call that creates or joins a
+  paid room, ServerApi.Paid.cs, both through IntegrityReport.AddTo, for the server to weigh for that match, never with
   the hello: the signing certificate's state, a debugger, a tracer, su or Magisk, test keys, a hook framework's library;
   nothing on the phone acts on them; the Editor, the tests and test builds send none; the switch
   IntegrityReport.SEND_SIGNALS is off until the owner approves the Privacy Notice's words for them, IntegrityReport.NOTICE,

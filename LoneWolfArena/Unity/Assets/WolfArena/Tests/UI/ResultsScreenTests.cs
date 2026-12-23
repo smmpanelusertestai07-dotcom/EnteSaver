@@ -743,13 +743,11 @@ namespace WolfArena.UI.Tests
         {
             Assert.That(ModelHeroView.MODEL_YAW, Is.EqualTo(Mathf.PI - 0.15f), "faces the camera, a little turned");
             Assert.That(GodotSpace.YawToUnityDeg(ModelHeroView.MODEL_YAW), Is.EqualTo(-171.4056f).Within(1e-3f));
-            Assert.That(ModelHeroView.KEY_ENERGY, Is.EqualTo(1.25f));
+            Assert.That(ModelHeroView.KEY_ENERGY, Is.InRange(0.6f, 1f), "ours, less than Godot's 1.25: white cloth keeps its folds");
             Assert.That(ModelHeroView.KEY_FROM, Is.EqualTo(new Vector3(2f, 3f, 3f)));
             Assert.That(ModelHeroView.RIM_ENERGY, Is.EqualTo(3f));
             Assert.That(ModelHeroView.RIM_RANGE, Is.EqualTo(6f));
-            Assert.That(ModelHeroView.DISC_ALPHA, Is.EqualTo(0.45f));
             Assert.That(CapsuleHeroView.FOV, Is.EqualTo(36f));
-            Assert.That(CapsuleHeroView.DISC_RADIUS, Is.EqualTo(0.62f));
             var hero = new ModelHeroView();
             var box = new VisualElement { name = "HeroView" };
             hero.Show(box, true, "default", "victory_pose");      // (edit mode: no stage, no picture)

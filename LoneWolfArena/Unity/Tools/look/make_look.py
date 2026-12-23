@@ -5,10 +5,11 @@ model, no outside service. Deterministic: every run gives the same files.
   banners   banner_3 HIVE and banner_5 SHARDS: the shapes of LoneWolfArena/tools/media/make_banners.py in flood teal (the
             marigold of the first ones is kept for rewards)
   fire      v_fire, the FIRE button's sign: a muzzle flash of six points round the open muzzle, white on nothing
+  bags      v_wall, the shield wall's sign: a low wall of sand bags, white on nothing
 
 The files go to Unity's Assets/WolfArena/Resources/Art (their .meta stay as they are; UiArtTests names every picture that
 is ours). A file whose pixels did not change is not written again.
-usage: python3 Tools/look/make_look.py [banners fire ...] [--out folder]   (no name: all of them)"""
+usage: python3 Tools/look/make_look.py [banners fire bags ...] [--out folder]   (no name: all of them)"""
 from __future__ import annotations
 
 import os
@@ -86,7 +87,33 @@ def fire(out):
     save(Image.fromarray(out_img), "Hud", "v_fire.png", out=out)
 
 
-PARTS = {"banners": banners, "fire": fire}
+def bags(out):
+    n, k = 192, 8
+    img = Image.new("L", (n * k, n * k), 0)
+    d = ImageDraw.Draw(img)
+    w, h, gap = 54.0, 29.0, 5.0             # a bag, and what is between two
+    for row, (count, x0) in enumerate(((3, 10.0), (2, 10.0 + (w + gap) * 0.5), (3, 10.0), (2, 10.0 + (w + gap) * 0.5))):
+        y = 158.0 - row * (h + gap * 0.6)
+        whole = [(x0 + i * (w + gap), w) for i in range(count)]
+        if count == 2:                      # the bond's half bags at both ends
+            whole = [(10.0, (w - gap) * 0.5)] + whole + [(whole[-1][0] + w + gap, (w - gap) * 0.5)]
+        if row == 3:                        # the top row is shorter
+            whole = whole[1:-1]
+        for x, wide in whole:
+            # a filled bag: round ends, its middle a little higher than they are
+            t = np.linspace(0, 2 * np.pi, 97)
+            c, q = np.cos(t), np.sin(t)
+            px = x + wide / 2 + np.sign(c) * np.abs(c) ** 0.42 * wide / 2
+            sag = 1.6 * (np.abs(c) ** 2) * (q < 0)
+            py = y - h / 2 + np.sign(q) * np.abs(q) ** 0.62 * h / 2 + sag
+            d.polygon([(a * k, b * k) for a, b in zip(px, py)], fill=255)
+    a = np.asarray(img.resize((n, n), Image.BOX))
+    out_img = np.full((n, n, 4), 255, np.uint8)
+    out_img[..., 3] = a
+    save(Image.fromarray(out_img), "Hud", "v_wall.png", out=out)
+
+
+PARTS = {"banners": banners, "fire": fire, "bags": bags}
 
 
 def main():

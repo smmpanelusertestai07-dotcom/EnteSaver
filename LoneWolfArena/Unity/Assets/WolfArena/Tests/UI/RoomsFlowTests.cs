@@ -816,6 +816,39 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        /// <summary>403 "integrity" (the server takes no paid room from this copy of the game, before any coin moves): each page says so on
+        /// its status line, no room opens or is joined, and both can be used again at once.</summary>
+        [Test]
+        public void A_No_To_This_Copy_Of_The_Game_Is_Said_On_Both_Pages_And_They_Go_On()
+        {
+            const string WORDS = "note:INSTALL THE GAME FROM ITS OFFICIAL PAGE: THIS COPY CANNOT PLAY ONLINE";
+            GDict pc = PaidRoom("444444", 20);
+            server.NextJoin = Refused(403, "integrity");
+            flow.JoinPaid(pc);
+            view.LastOk();
+            Assert.That(view.Log[view.Log.Count - 1], Is.EqualTo(WORDS), "the list");
+            Assert.That(flow.Page, Is.EqualTo("rooms"));
+            Assert.That(link.Calls, Is.Empty, "no room joined");
+            server.NextJoin = new ServerReply { Ok = true };
+            flow.JoinPaid(pc);
+            view.LastOk();
+            Assert.That(link.Calls, Is.EqualTo(new[] { "join:444444::card" }), "its JOIN again, taken now");
+
+            link.Calls.Clear();
+            view.Log.Clear();
+            flow.CreatePage(true);
+            flow.Draft.SetFee(20);
+            server.NextCreate = Refused(403, "integrity");
+            flow.CreateRoom();
+            Assert.That(view.Log[view.Log.Count - 1], Is.EqualTo(WORDS), "the form");
+            Assert.That(flow.Page, Is.EqualTo("room"), "it stays open");
+            Assert.That(flow.Draft.Creating, Is.False, "CREATE ROOM can be tapped again");
+            Assert.That(link.Calls, Is.Empty, "no room opens");
+            server.NextCreate = new ServerReply { Ok = true };
+            flow.CreateRoom();
+            Assert.That(link.Calls, Is.EqualTo(new[] { "open::654321:1:True:ANNA'S ROOM" }), "taken now: the room opens");
+        }
+
         /// <summary>403 "update" (this build must update before it plays paid rooms): the lobby's UPDATE NEEDED, whose button leads to
         /// the update; the page under it says so too.</summary>
         [Test]

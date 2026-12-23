@@ -387,7 +387,8 @@ namespace WolfArena.App.Tests
             var chips = new List<string>();
             lobby.Match.Q("MatchChips").Query<Label>().ForEach(l => chips.Add(l.text));
             Assert.That(chips, Is.EqualTo(new[] { "FIRST TO 5", "1 VS 1 LOCAL", "VS SOUTH WOLF" }));
-            Assert.That(lobby.Match.Status.text, Is.EqualTo("LOADING LONE WOLF (CARGO CAGE)..."));
+            Assert.That(lobby.Match.Q<Label>("MatchArena").text, Is.EqualTo("CARGO CAGE"), "where it is played");
+            Assert.That(lobby.Match.Status.text, Is.EqualTo("LOADING"));
             Assert.That(game.Online, Is.True, "Game.online kept: the card's and the arena's");
             Assert.That(flow.Calls, Is.Empty, "not before the card has been seen");
             page.Lan.Tab.OnSession(true);

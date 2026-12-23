@@ -112,7 +112,8 @@ namespace WolfArena.UI.Tests
         /// A golden document as the game's own look has it: every colour in it (a list of four numbers) as Of says, or as `more`
         /// says for the colours only one page has; every StyleBox's cut corners as the house cut (UiKit.Cut: one corner or the two
         /// opposite ones that were cut by default are the upper left one now); a row of choices as one plate; a big button's caption
-        /// in the middle of its plate; a side tab as a dark plate; a slider's number in the light tone; a marked word in our accent.
+        /// in the middle of its plate; a side tab as a dark plate; a slider's number in the light tone; a marked word in our accent;
+        /// the few sentences that say something else here (Said).
         /// Changes and returns `golden` (each test class loads its own copy).
         /// </summary>
         public static Dictionary<string, object> Of(Dictionary<string, object> golden, params (Color his, Color ours)[] more)
@@ -191,8 +192,14 @@ namespace WolfArena.UI.Tests
                     if (kids.Count > 1 && CornersOf(kids[0]) == "tl" && CornersOf(kids[kids.Count - 1]) == "br") Straight(kids[kids.Count - 1]);
                 }
                 foreach (string key in new List<string>(d.Keys))
+                {
                     if (d[key] is string text) d[key] = Marked(text);
                     else Walk(d[key], more);
+                    if (!Said.TryGetValue(key, out var said)) continue;
+                    object value = d[key];
+                    d.Remove(key);
+                    d[said] = value;
+                }
                 if (kids != null)
                     for (int i = 1; i < kids.Count; i++)
                         if (ClassOf(kids[i - 1]) == "HSlider" && ClassOf(kids[i]) == "Label")
@@ -222,9 +229,16 @@ namespace WolfArena.UI.Tests
         static string ClassOf(object node) =>
             node is Dictionary<string, object> d && d.TryGetValue("class", out var c) ? c as string : null;
 
-        /// <summary>A text with its words marked in our accent ("[color=#...]").</summary>
+        /// <summary>The sentences that say something else here (Tools/ported_from/look.txt, WORDS AND SIGNS): his, and ours.</summary>
+        static readonly Dictionary<string, string> Said = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Tap it, then FIRE: frozen-foam cover that soaks 600 damage for 45 seconds."] =
+                "Tap it, then FIRE: a wall of sand bags that takes 600 damage for 45 seconds.",
+        };
+
+        /// <summary>A text in our words (Said), its words marked in our accent ("[color=#...]").</summary>
         static string Marked(string text) =>
-            text.Replace("[color=#f9bf06]", "[color=#" + ColorUtility.ToHtmlStringRGB(Palette.Accent).ToLowerInvariant() + "]", StringComparison.Ordinal);
+            Said.TryGetValue(text, out var ours) ? ours : text.Replace("[color=#f9bf06]", "[color=#" + ColorUtility.ToHtmlStringRGB(Palette.Accent).ToLowerInvariant() + "]", StringComparison.Ordinal);
 
         /// <summary>A tab at a page's side (a Button with the meta "on"): the chosen one is a card with cream words (its teal bar is
         /// drawn: UiKit.DrawTabSelected), the others are dark with quieter words (UiKit.StyleSideTab).</summary>
