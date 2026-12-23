@@ -14,6 +14,8 @@ namespace WolfArena.Game.World
         public static Func<int> MemoryMb;
         /// Its graphics chip's name, as the driver gives it.
         public static Func<string> Gpu;
+        /// Its processor's cores.
+        public static Func<int> Cores;
 
         static ThisPhone() => AskTheDevice();
 
@@ -23,7 +25,11 @@ namespace WolfArena.Game.World
             Mobile = () => Application.isMobilePlatform;
             MemoryMb = () => SystemInfo.systemMemorySize;
             Gpu = () => SystemInfo.graphicsDeviceName;
+            Cores = () => SystemInfo.processorCount;
         }
+
+        /// The highest graphics level it can hold (PhoneHolds.Most).
+        public static int Most() => !Mobile() ? ArenaLookRules.LEVELS - 1 : PhoneHolds.Most(MemoryMb(), PerfGovernor.GpuTier(Gpu()));
 
         /// EXTREME's big sun shadow (PhoneHolds.BigShadow).
         public static bool HoldsTheBigShadow() => !Mobile() || PhoneHolds.BigShadow(MemoryMb(), PerfGovernor.GpuTier(Gpu()));

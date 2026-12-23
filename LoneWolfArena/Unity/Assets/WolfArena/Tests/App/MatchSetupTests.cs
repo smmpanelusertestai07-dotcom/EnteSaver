@@ -78,10 +78,10 @@ namespace WolfArena.App.Tests
         }
 
         // The match's scene as it opens: arena.gd offline; online the view NetarenaHooks makes on the session, bound.
-        GameObject Open(bool online)
+        GameObject Open(bool online, IHud hud = null)
         {
             if (!online)
-                return Arena.Create(root.transform, map, GreyboxMap.NewMotionWorld(), view).gameObject;
+                return Arena.Create(root.transform, map, GreyboxMap.NewMotionWorld(), view, hud).gameObject;
             map.Build(root.transform);
             var go = new GameObject("Online match (test)");
             go.transform.SetParent(root.transform, false);
@@ -91,6 +91,7 @@ namespace WolfArena.App.Tests
             netView.enabled = false;
             netView.Session = session;
             netView.Map = map;
+            netView.Hud = hud;
             netView.Bind();
             return go;
         }
@@ -169,6 +170,37 @@ namespace WolfArena.App.Tests
             side = 1800;
             Assert.That(Governors(match)[0].FollowTheScreen(), Is.True, "unfolded");
             Assert.That(GraphicsLevels.Scale3D, Is.EqualTo(1080f / 1800f), "EXTREME's lines on the larger screen");
+        }
+
+        /// <summary>A match whose pictures stay too slow says so on its HUD in the break between two rounds, then goes one graphics
+        /// level down with everything that hangs on it (SlowPictures, PerfGovernor, AutoGraphics).</summary>
+        [Test]
+        public void AMatchTooSlowForItsLevelSaysSoAndGoesDownInTheBreak([Values] bool online)
+        {
+            game.Settings["graphics_auto"] = false;
+            Services.Register(new AutoGraphics(game));
+            var hud = new NetarenaHooksTests.MatchHud();
+            GameObject match = Open(online, hud);
+            PerfGovernor governor = Governors(match)[0];
+            void Play(ArenaPhase phase, double seconds)
+            {
+                for (double t = 0.0; t < seconds; t += 0.05)
+                    governor.Process(0.05, (int)phase, 60, 60.0);            // 20 pictures a second, whatever is drawn
+            }
+            hud.Words.Clear();
+            Play(ArenaPhase.Fight, 60.0);
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "never in a fight");
+            Assert.That(hud.Words, Is.Empty);
+            Play(ArenaPhase.Break, 4.0);
+            Assert.That(hud.Words, Is.EqualTo(new[] { "ShowCenter GRAPHICS GO DOWN TO MEDIUM|HIGH IS TOO SLOW ON THIS PHONE" }));
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(2), "the line first");
+            Play(ArenaPhase.Break, 3.0);
+            AssertLevel(match, 1, 0.85f, LightShadows.Soft, "MEDIUM");
+            Assert.That(game.GraphicsPick, Is.EqualTo(2), "the player's own is kept for the next start");
+            Play(ArenaPhase.Fight, 60.0);
+            Play(ArenaPhase.Break, 10.0);
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(1), "one step a match");
+            Assert.That(hud.Words.Count, Is.EqualTo(1));
         }
 
         /// <summary>EXTREME's big shadow map only on a phone with the memory and the graphics chip for it; the match gone, each

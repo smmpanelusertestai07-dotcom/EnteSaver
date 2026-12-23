@@ -512,6 +512,37 @@ namespace WolfArena.Save
             SettingsChanged?.Invoke();
         }
 
+        /// This game's own, no setting of the pin's: the graphics level the player picked by hand and this phone was too slow
+        /// for in a match (-1: none), and in how many runs of the app it was (0..2). The level in use is Settings["graphics"],
+        /// lower than that; the pick is tried again at the next start (AutoGraphics). Kept in the settings' file beside
+        /// the settings, where an older version passes them on as keys it does not know.
+        public long GraphicsPick
+        {
+            get => Beside("graphics_pick", -1, 3);
+            set => KeepBeside("graphics_pick", value, -1);
+        }
+
+        public long GraphicsPickFailed
+        {
+            get => Beside("graphics_pick_failed", 0, 2);
+            set => KeepBeside("graphics_pick_failed", value, 0);
+        }
+
+        long Beside(string key, long none, long most)
+        {
+            object v = settingsUnknown?.Get(key);
+            return GV.IsNum(v) ? Math.Max(none, Math.Min(GV.Int(v), most)) : none;
+        }
+
+        void KeepBeside(string key, long value, long none)
+        {
+            settingsUnknown ??= new GDict();
+            if (value == none)
+                settingsUnknown.Erase(key);
+            else
+                settingsUnknown[key] = value;
+        }
+
         /// Writes the settings as they are now, without applying them again or raising SettingsChanged (the SETTINGS
         /// panel already applied each change): a change survives the app being killed while the panel is still open
         /// (SettingsPanel saves a moment after each change and when the app goes to the background).

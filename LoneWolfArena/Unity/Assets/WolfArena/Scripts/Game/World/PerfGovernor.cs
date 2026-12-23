@@ -20,6 +20,8 @@
 //    most of lines), so with Godot's 0.6 of the screen a level of 0.5 could not get smaller at all, however slow the phone.
 //    At a scale of 1 it is Godot's. A screen that changes its size (a phone that unfolds, two apps side by side) sets the
 //    level's own scale again (FollowTheScreen);
+//  - a match whose pictures stay too slow with nothing left to draw smaller goes one graphics level down between two rounds
+//    and says so (Core.Rules SlowPictures); AUTO picks no level the phone cannot hold (PhoneHolds.Most);
 //  - Game.autotest, Game.auto_graphics_pending, Game.settings.graphics, auto_graphics_first_pass() and
 //    finish_auto_graphics() are AutoGraphics' (game.gd's AUTO graphics block), the service AppRoot registers;
 //  - reset() is ResetLevel (Reset is a message name of Unity's own) and _process's body after the clock is Process.
@@ -146,6 +148,8 @@ namespace WolfArena.Game.World
         ulong timingStart;               // FrameTimingManager's last frame ...
         int timingAge;                   // ... and for how many frames it has been the last
         IArenaView view;                 // the scene's round phase (none in the lobby)
+        readonly SlowPictures slow = new SlowPictures();      // this match's
+        double breakT;                   // seconds into the break between two rounds
         Func<int, double> own;           // the level's own 3D scale on a screen whose short side is so many pixels ...
         int shortSide;                   // ... and that short side as the level was set
         static readonly FrameTiming[] Timing = new FrameTiming[1];
@@ -157,6 +161,11 @@ namespace WolfArena.Game.World
         public bool Probing => probing;
         /// The frames the open window holds so far.
         public int ProbeCount => probeMs.Count;
+
+        /// Says on the match's screen that its graphics level goes down: a line and a smaller one under it (null: nobody does).
+        public Action<string, string> Say;
+
+        const int PREP = 0, FIGHT = 1, BREAK = 3;             // IArenaView.Phase
 
         /// The scene's governor (added on the first call), reset for a graphics level whose own 3D scale
         /// is `level_scale` (the scene has just set the viewport to it). dyn = false: measuring only.
@@ -204,6 +213,7 @@ namespace WolfArena.Game.World
             refreshT = 0.0;
             heldCount = 0;
             heldSaid = false;
+            slow.AnotherLevel();
             StopProbe();
         }
 
@@ -303,6 +313,27 @@ namespace WolfArena.Game.World
             double want = Advance(frame, roundT, cpuMs, gpuMs);
             if (!IsEqualApprox(GraphicsLevels.Scale3D, want))
                 GraphicsLevels.Scale3D = (float)want;
+            BetweenRounds(frame);
+        }
+
+        /// The fight's pictures stayed too slow, whatever the 3D scale: between two rounds the match says so, then the level goes
+        /// one step down, once a match (SlowPictures).
+        void BetweenRounds(double frame)
+        {
+            breakT = phase == BREAK ? breakT + frame : 0.0;
+            SlowPictures.Act act = phase == BREAK ? slow.InTheBreak(breakT)
+                : phase == PREP ? slow.BeforeTheRound() : SlowPictures.Act.Nothing;
+            if (act == SlowPictures.Act.Nothing || Auto == null)
+                return;
+            int level = Auto.Graphics;
+            if (act == SlowPictures.Act.Say)
+            {
+                Say?.Invoke("GRAPHICS GO DOWN TO " + LevelName(level - 1), LevelName(level) + " IS TOO SLOW ON THIS PHONE");
+                return;
+            }
+            if (Guard.MarksLogged())
+                Debug.Log("WolfArena: graphics " + LevelName(level) + " -> " + LevelName(level - 1) + ": the pictures stayed too slow in a match");
+            Auto.LowerForSlow();         // (the match sets its new level at once, and this governor starts over with it)
         }
 
         /// One frame that took `frame` s, `round_t` s into the round: updates the average and the timers
@@ -342,6 +373,7 @@ namespace WolfArena.Game.World
             }
             else if (avg <= TargetS * FAST)
             {
+                Fought(f, false);
                 slowT = 0.0;
                 stepAvg = 0.0;
                 fastT += f;
@@ -354,11 +386,19 @@ namespace WolfArena.Game.World
             }
             else
             {
+                Fought(f, false);
                 slowT = 0.0;
                 fastT = 0.0;
                 stepAvg = 0.0;
             }
             return Scale;
+        }
+
+        /// So many seconds of a fight for the count of its slow pictures.
+        void Fought(double seconds, bool tooSlow)
+        {
+            if (phase == FIGHT)
+                slow.Fought(seconds, tooSlow);
         }
 
         /// Frames stayed long: a step down, unless the last one did not shorten them (then the GPU is not
@@ -374,7 +414,11 @@ namespace WolfArena.Game.World
                 return;
             }
             if (blockT > 0.0 || Scale - Lowest < STEP * Ceiling * 0.5)
+            {
+                // nothing left to draw smaller, or it does not help
+                Fought(SLOW_HOLD, Auto != null && SlowPictures.TooSlow(Auto.Graphics, avg, TargetS));
                 return;
+            }
             if (sinceRaise < RAISE_TRIAL)
                 raiseWait = Math.Min(raiseWait * 2.0, RAISE_MAX);      // that step up was one too many
             stepAvg = avg;
@@ -566,7 +610,8 @@ namespace WolfArena.Game.World
             double busyMs = Median(probeBusy);
             int was = Auto != null ? Auto.Graphics : 1;
             bool held = HeldFromOutside(heldMs, heldBusy, heldCount, TargetS * 1000.0, tickMs);
-            int level = RefineLevel(was, probeMs, busyMs, TargetS * 1000.0, Auto == null || Auto.AutoGraphicsFirstPass(), held);
+            int level = RefineLevel(was, probeMs, busyMs, TargetS * 1000.0, Auto == null || Auto.AutoGraphicsFirstPass(), held,
+                ThisPhone.Most());
             StopProbe();
             if (Auto == null)
                 return;
@@ -658,9 +703,10 @@ namespace WolfArena.Game.World
         /// one frame in ten over twice the target, is a level down (two when the median is over 1.6 x the
         /// target); when going up is allowed, a window well inside the budget (busy under 45 % of the
         /// target, one frame in ten at most 1.25 x it) is a level up, never past HIGH.
-        /// Unity's own: frames `held` from outside the game (HeldFromOutside) are no level down; the level stays.
+        /// Unity's own: frames `held` from outside the game (HeldFromOutside) are no level down; the level stays. And no level up
+        /// past `most`, what the phone can hold (PhoneHolds.Most): three seconds in the lobby do not tell.
         public static int RefineLevel(int level, IReadOnlyList<float> frameMs, double busyMs, double targetMs, bool allowUp = true,
-            bool held = false)
+            bool held = false, int most = AUTO_MAX)
         {
             int lv = Clampi(level, 0, AUTO_MAX);
             if (frameMs.Count < REFINE_MIN || targetMs <= 0.0 || held)
@@ -673,7 +719,7 @@ namespace WolfArena.Game.World
             if (median > targetMs * SLOW || p90 > targetMs * 2.0)
                 return Math.Max(lv - 1, 0);
             if (allowUp && busyMs > 0.0 && busyMs < targetMs * 0.45 && p90 <= targetMs * 1.25)
-                return Math.Min(lv + 1, AUTO_MAX);
+                return Math.Max(lv, Math.Min(lv + 1, Math.Min(most, AUTO_MAX)));
             return lv;
         }
 
@@ -686,8 +732,7 @@ namespace WolfArena.Game.World
             Display d = Display.main;
             var screen = d != null ? new Vector2Int(d.systemWidth, d.systemHeight)
                 : new Vector2Int(Screen.currentResolution.width, Screen.currentResolution.height);
-            return DeviceLevel(SystemInfo.graphicsDeviceName, SystemInfo.processorCount, SystemInfo.systemMemorySize * 1024L * 1024L,
-                screen, Application.isMobilePlatform);
+            return DeviceLevel(ThisPhone.Gpu(), ThisPhone.Cores(), ThisPhone.MemoryMb() * 1024L * 1024L, screen, ThisPhone.Mobile());
         }
 
         static readonly string[] SoftRenderers = { "llvmpipe", "softpipe", "swiftshader", "lavapipe", "software" };
@@ -696,7 +741,8 @@ namespace WolfArena.Game.World
         /// renderer gets LOW and a desktop HIGH (MEDIUM with 2 cores or fewer). A phone starts at MEDIUM,
         /// its GPU family moves it a level (gpu_tier: entry level down, flagship up), then 4 cores or
         /// fewer, under 3 GiB of memory and a screen of over 3.2 million pixels (unless the GPU is a
-        /// flagship one) each take a level off. 0 for cores or memory means unknown.
+        /// flagship one) each take a level off. 0 for cores or memory means unknown. Unity's own: never more than the
+        /// phone can hold (PhoneHolds.Most: MEDIUM up to 4.2 GB of memory, LOW under 3).
         public static int DeviceLevel(string gpu, int cores, long memory, Vector2Int screen, bool mobile)
         {
             string g = GStr.ToLower(gpu ?? "");
@@ -713,7 +759,7 @@ namespace WolfArena.Game.World
                 level -= 1;
             if ((long)screen.x * screen.y > 3200000 && tier < 1)
                 level -= 1;
-            return Clampi(level, 0, AUTO_MAX);
+            return Clampi(Math.Min(level, PhoneHolds.Most((int)Math.Min(memory / (1024 * 1024), int.MaxValue), tier)), 0, AUTO_MAX);
         }
 
         static readonly Regex Adreno = new Regex("adreno[^0-9]*([0-9]{3})", RegexOptions.CultureInvariant);

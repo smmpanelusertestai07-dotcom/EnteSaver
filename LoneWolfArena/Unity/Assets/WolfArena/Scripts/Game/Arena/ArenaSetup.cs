@@ -28,6 +28,7 @@ namespace WolfArena.Game
         readonly IMapBuilder map;
         readonly Action always;
         readonly Action<int> onLevel;
+        readonly Func<IHud> hud;
         GameState watched;                          // whose settings_changed the match follows
         (int level, bool effects)? on;              // _graphics_on: the graphics level and the visual effects last set up
         float scaleBefore = float.NaN;              // the 3D scale of the scene before (NaN: not changed yet)
@@ -38,9 +39,10 @@ namespace WolfArena.Game
         /// <summary>
         /// The set-up of the match `match` on `map` (built). `always`: what apply_graphics does on every call (the HUD's
         /// layout again, the outlines); `onLevel`: what else hangs on the graphics level 0..3 when that or the visual
-        /// effects changed (the outfits' glow). Either may be null.
+        /// effects changed (the outfits' glow); `hud`: the match's HUD now, which says when the level goes down by itself.
+        /// Each may be null.
         /// </summary>
-        public ArenaSetup(MonoBehaviour match, IMapBuilder map, Action always = null, Action<int> onLevel = null)
+        public ArenaSetup(MonoBehaviour match, IMapBuilder map, Action always = null, Action<int> onLevel = null, Func<IHud> hud = null)
         {
             if (match == null)
                 throw new ArgumentNullException(nameof(match));
@@ -48,6 +50,7 @@ namespace WolfArena.Game
             this.map = map ?? throw new ArgumentNullException(nameof(map));
             this.always = always;
             this.onLevel = onLevel;
+            this.hud = hud;
         }
 
         /// <summary>minimap_texture: the picture of the floor plan; null until it is drawn (and without graphics).</summary>
@@ -130,7 +133,7 @@ namespace WolfArena.Game
                 scaleBefore = GraphicsLevels.Scale3D;
             GraphicsLevels.Scale3D = ArenaLookRules.Scale3D(level, GraphicsLevels.ShortSide());
             // lowers it while frames run long (and AUTO measures)
-            PerfGovernor.Attach(match.gameObject, side => ArenaLookRules.Scale3D(level, side));
+            PerfGovernor.Attach(match.gameObject, side => ArenaLookRules.Scale3D(level, side)).Say = Say;
             if (map.Sun != null)
                 map.Sun.shadows = g >= 1 ? LightShadows.Soft : LightShadows.None;
             onLevel?.Invoke(g);
@@ -166,6 +169,10 @@ namespace WolfArena.Game
             on = null;
             FreeMinimap();
         }
+
+        // the graphics level goes down by itself between two rounds (PerfGovernor)
+        void Say(string line, string why) =>
+            hud?.Invoke()?.ShowCenter(line, (float)SlowPictures.SAY_S, Color.white, 48, why);
 
         // the game ends: the URP assets have their own render scales back by then (GraphicsLevels), nothing to put back
         void KeepScale() => scaleBefore = float.NaN;

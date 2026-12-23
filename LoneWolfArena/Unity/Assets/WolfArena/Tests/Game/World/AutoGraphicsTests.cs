@@ -171,6 +171,105 @@ namespace WolfArena.Game.Tests.World
             Assert.That(Graphics(measured), Is.EqualTo(3));
         }
 
+        // ---------------------------------------------------------------- what a phone can hold (Unity's own)
+
+        /// AUTO's guess and its measurement stay within what the phone can hold (Core.Rules PhoneHolds): a phone sold with 4 GB
+        /// gets MEDIUM at most, one with 3 GB or with a weak chip LOW, however well three seconds in the lobby ran.
+        [Test]
+        public void AutoPicksNothingThePhoneCannotHold()
+        {
+            const long mib = 1024L * 1024L;
+            var phone = new Vector2Int(2400, 1080);
+            double t = 1000.0 / 60.0;
+            GodotChecks.All(() =>
+            {
+                Check(PerfGovernor.DeviceLevel("Adreno (TM) 740", 8, 3700 * mib, phone, true) == 1, "a strong chip with 4 GB: MEDIUM");
+                Check(PerfGovernor.DeviceLevel("Adreno (TM) 740", 8, 2800 * mib, phone, true) == 0, "with 3 GB: LOW");
+                Check(PerfGovernor.DeviceLevel("Mali-G57 MC2", 8, 3700 * mib, phone, true) == 1, "a middle chip with 4 GB: MEDIUM");
+                Check(PerfGovernor.DeviceLevel("Mali-G57 MC2", 8, 2800 * mib, phone, true) == 0, "with 3 GB: LOW");
+                Check(PerfGovernor.DeviceLevel("Adreno (TM) 740", 8, 5600 * mib, phone, true) == 2, "a strong chip with 6 GB: HIGH");
+                Check(PerfGovernor.RefineLevel(1, Frames(60, t), 5.0, t, true, false, 1) == 1, "MEDIUM runs well: no level up with 4 GB");
+                Check(PerfGovernor.RefineLevel(0, Frames(60, t), 5.0, t, true, false, 0) == 0, "LOW runs well: no level up with 3 GB");
+                Check(PerfGovernor.RefineLevel(0, Frames(60, t), 5.0, t, true, false, 1) == 1, "but up to what it holds");
+                Check(PerfGovernor.RefineLevel(1, Frames(60, t * 1.25), 15.0, t, true, false, 1) == 0, "and down as ever");
+                Check(PerfGovernor.RefineLevel(1, Frames(60, t), 5.0, t, true, false, 3) == 2, "never past HIGH");
+            });
+        }
+
+        static AutoGraphics Start(GameState game)
+        {
+            Services.Reset();
+            Services.Register(game);
+            return AutoGraphics.Register();
+        }
+
+        /// A level picked by hand that a match was too slow for: one step down, saved; the pick is tried again at the next start of
+        /// the app, and not a third time. A new pick starts afresh.
+        [Test]
+        public void ALevelPickedByHandThatIsTooSlowIsTriedOnceMore()
+        {
+            GameState game = NewGame();
+            AutoGraphics auto = Start(game);
+            auto.StopAutoGraphics();
+            game.Settings["graphics"] = 3L;                        // EXTREME, by hand
+            int changes = 0;
+            game.SettingsChanged += () => changes++;
+            auto.LowerForSlow();
+            Assert.That((Graphics(game), game.GraphicsPick, game.GraphicsPickFailed), Is.EqualTo((2L, 3L, 1L)), "HIGH for now");
+            Assert.That(changes, Is.EqualTo(1), "saved, and the match follows at once");
+            Assert.That(GV.Truthy(game.Settings["graphics_auto"]), Is.False, "AUTO stays off");
+            auto.LowerForSlow();                                   // the next match of the same run
+            Assert.That((Graphics(game), game.GraphicsPick, game.GraphicsPickFailed), Is.EqualTo((1L, 3L, 1L)), "one failure a run");
+
+            auto = Start(game);
+            Assert.That(Graphics(game), Is.EqualTo(3), "the next start: the player's own again");
+            auto.LowerForSlow();
+            Assert.That((Graphics(game), game.GraphicsPick, game.GraphicsPickFailed), Is.EqualTo((2L, 3L, 2L)), "too slow again");
+            auto = Start(game);
+            Assert.That(Graphics(game), Is.EqualTo(2), "twice is enough: it stays down");
+
+            auto.StopAutoGraphics();
+            game.Settings["graphics"] = 3L;                        // the player picks it once more
+            Assert.That((game.GraphicsPick, game.GraphicsPickFailed), Is.EqualTo((-1L, 0L)), "a new pick starts afresh");
+            auto.LowerForSlow();
+            Start(game).StartAutoGraphics();
+            Assert.That((game.GraphicsPick, game.GraphicsPickFailed), Is.EqualTo((-1L, 0L)), "AUTO too");
+            game.Settings["graphics"] = 0L;
+            auto.LowerForSlow();
+            Assert.That((Graphics(game), game.GraphicsPick), Is.EqualTo((0L, -1L)), "nothing under LOW");
+        }
+
+        /// AUTO's own pick that was too slow in a match stays down: it was a guess, no wish. And an older version's pick that is
+        /// more than the phone can hold comes down as the app starts.
+        [Test]
+        public void AutosPickStaysWhereAMatchTookIt()
+        {
+            GameState game = NewGame();
+            game.Settings["graphics_auto_done"] = true;
+            game.Settings["graphics"] = 2L;
+            Start(game).LowerForSlow();
+            Assert.That((Graphics(game), game.GraphicsPick, Done(game)), Is.EqualTo((1L, -1L, true)));
+            Assert.That(Start(game).AutoGraphicsPending, Is.False);
+            Assert.That(Graphics(game), Is.EqualTo(1), "the next start too");
+            game.Settings["graphics"] = 2L;
+            ThisPhone.Mobile = () => true;
+            ThisPhone.MemoryMb = () => 3700;
+            ThisPhone.Gpu = () => "Mali-G57 MC2";
+            try
+            {
+                Start(game);
+                Assert.That(Graphics(game), Is.EqualTo(1), "a phone with 4 GB holds MEDIUM");
+                game.Settings["graphics_auto"] = false;
+                game.Settings["graphics"] = 3L;
+                Start(game);
+                Assert.That(Graphics(game), Is.EqualTo(3), "a level picked by hand is the player's");
+            }
+            finally
+            {
+                ThisPhone.AskTheDevice();
+            }
+        }
+
         // ---------------------------------------------------------------- helpers
 
         /// run_tests.gd _frames: n frame times of ms each (a PackedFloat32Array).

@@ -352,7 +352,7 @@ namespace WolfArena.Game.Online
         {
             if (setup != null || Map == null)
                 return;
-            setup = new ArenaSetup(this, Map, () => Hud?.ReloadLayout());
+            setup = new ArenaSetup(this, Map, () => Hud?.ReloadLayout(), null, () => Hud);
             setup.Begin();
         }
 
