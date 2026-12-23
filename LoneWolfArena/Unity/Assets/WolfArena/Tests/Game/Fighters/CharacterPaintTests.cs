@@ -47,6 +47,11 @@ namespace WolfArena.Game.Tests
             ("yellow", 893, 194, 3, 0xD6A815, "the letters on the key tag"),
             ("yellow", 605, 108, 3, 0xEDC87C, "the badge on the left tongue"),
             ("yellow", 974, 97, 3, 0xEBC66E, "the badge on the right tongue"),
+            ("yellow", 1997, 640, 3, 0x272522, "the ring and the dot on the left sock"),
+            ("yellow", 2002, 149, 3, 0x262320, "the small emblem inside the left sock"),
+            ("yellow", 739, 385, 3, 0x252420, "the small emblem inside the right sock"),
+            ("yellow", 845, 1974, 3, 0x1C1E1D, "the ring on the right thigh"),
+            ("yellow", 224, 539, 3, 0x1C1E1E, "the signs on the belt's buckle"),
             ("orange", 216, 188, 3, 0x626269, "the check's strip on the left shoe's outer panel"),
             ("orange", 629, 228, 3, 0x656065, "the check's strip on the left shoe's inner panel"),
             ("orange", 900, 574, 3, 0x686367, "the check's strip on the right shoe's inner panel"),
@@ -91,6 +96,12 @@ namespace WolfArena.Game.Tests
             ("hero_75", 1737, 1715, 3, 0x9A9EA1, "the emblem under the right sole"),
             ("hero_75", 555, 641, 3, 0x606366, "the letters under the left heel"),
             ("hero_75", 1936, 1170, 3, 0x5E6265, "the letters under the right heel"),
+            ("hero_75", 856, 261, 3, 0x141616, "the sign on the mask's front, on his left"),
+            ("hero_75", 1677, 644, 3, 0x151618, "the sign on the mask's front, on his right"),
+            ("hero_75", 444, 544, 3, 0x151719, "the small signs down the jacket's right front"),
+            ("hero_75", 1976, 1846, 3, 0x0C0D0F, "the small emblem inside the right sock"),
+            ("hero_75", 836, 639, 1, 0x606264, "the script under the left toe"),
+            ("hero_75", 1705, 1875, 2, 0x5F6366, "the script under the right toe"),
         };
 
         /// <summary>What lies hidden behind a mark painted over keeps the map's own colour (as Painted).</summary>
