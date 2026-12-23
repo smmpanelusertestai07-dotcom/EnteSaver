@@ -153,7 +153,11 @@
 // no rebase and no tick after it goes past the room. And an early bit before the room has stepped past the newest tick
 // of the run an early rebase replaced may be that run's ticks, still on the line and dropped as they arrive: it
 // rebases nothing (EarlyBitsOfTheRunBefore), for the new run's ticks went where the line at its best keeps them in
-// time, and going back over them would send them twice. In the simulated room (the way up 300 to 1000 ms for 40 or
+// time, and going back over them would send them twice. But when the clock is past that place itself, by the room's
+// clock as this snapshot shows it, the room stood still a second time and this run's ticks come early too: it rebases
+// again. (Before, the clock waited for the room to reach it, for as long as the room had stood, and the player's fighter
+// did nothing meanwhile: in the simulated room 44 to 55 % of the ticks on time in the second after a second standstill
+// of 0.4 to 1.7 s; 92 to 100 % now, as after one alone.) In the simulated room (the way up 300 to 1000 ms for 40 or
 // 60 s, back within 0 or 1 s, at 60, 30 and 10 FPS) one early rebase, 7 to 43 ticks early and up to 6 twice, far from
 // KICK IMPOSSIBLE; before, a rebase after each burst went by the slow round trip again: up to 420 early and the kick.
 //
@@ -1183,11 +1187,12 @@ namespace WolfArena.Net.Protocol.Match
                 roomShownSeq = ack;
                 roomShownAt = nowMs;
                 roomShown = true;
-                if (ack < replacedNewest)
+                if (ack < replacedNewest && At(nowMs) <= BestLineMost(nowMs))
                 {
                     // The room has not stepped past the newest tick of the run an early rebase replaced: its ticks may
                     // still be on the line, dropped as they arrive. This run's went where the line at its best keeps
-                    // them in time, and going back over them would send them twice (THE LINE AT ITS BEST).
+                    // them in time, and going back over them would send them twice (THE LINE AT ITS BEST). But the clock
+                    // past that place: the room stood still again, and this run's own ticks come early too.
                     EarlyBitsOfTheRunBefore++;
                     return;
                 }
@@ -1253,7 +1258,7 @@ namespace WolfArena.Net.Protocol.Match
         /// line at its best). False, and nothing done, where that moves the clock half a tick or less: the band goes on.
         bool LateHold(double nowMs, long ack, double step)
         {
-            double at = nowMs > posAt ? pos + (nowMs - posAt) * perMs * rate : pos;
+            double at = At(nowMs);
             double to = Math.Max(at + step, ack + 1 + srtt * perMs + LeadMarginTicks + batch - 1);
             double most = LowestLineMost(nowMs) - Ahead;
             if (double.IsInfinity(most)) return false;  // (never: a run has a round trip, and the room was shown)
@@ -1264,6 +1269,9 @@ namespace WolfArena.Net.Protocol.Match
             runLate = true;
             return true;
         }
+
+        // Where the sampling position is at nowMs.
+        double At(double nowMs) => nowMs > posAt ? pos + (nowMs - posAt) * perMs * rate : pos;
 
         /// The seq at or after s whose tick is the first the room steps after a snapshot, when an INPUT's ticks are a
         /// whole number of snapshots' (WHERE AN INPUT STARTS); s itself when they are not.
