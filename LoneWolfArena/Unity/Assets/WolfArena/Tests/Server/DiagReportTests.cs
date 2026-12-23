@@ -278,7 +278,7 @@ namespace WolfArena.Server.Tests
                 Scene = "Arena-1 (copy)",
             };
             DiagReport r = DiagReport.ForException("Bad Type Name: x", "", null, device, -5, null);
-            Assert.That(r.Ver, Is.EqualTo(BuildInfo.Version));
+            Assert.That(r.Ver, Is.EqualTo("1.15.0"));
             Assert.That(r.Code, Is.EqualTo(BuildInfo.VersionCode));
             Assert.That(r.Os, Is.EqualTo("Android 13 / API-33 (TP1"));
             Assert.That(r.Api, Is.EqualTo(99));
@@ -289,6 +289,51 @@ namespace WolfArena.Server.Tests
             Assert.That(r.Type, Is.EqualTo("Exception"));
             Assert.That(r.At, Is.EqualTo(0));
             Assert.That(DiagReport.Parse(r.ToJson()), Is.Not.Null, "wa-diag takes it");
+        }
+
+        /// The installed version's name as wa-diag takes a version: the 2 to 4 numbers it begins with; a name that begins
+        /// with none (null here) is the build's own version.
+        [TestCase("1.15.0", "1.15.0")]
+        [TestCase("2.0", "2.0")]
+        [TestCase("1.15.0.7", "1.15.0.7")]
+        [TestCase("1.15.0-unity.3", "1.15.0")]
+        [TestCase("1.15.0-unity.3-LIVETEST", "1.15.0")]
+        [TestCase("1.15.0.7.9", "1.15.0.7")]
+        [TestCase("", null)]
+        [TestCase(null, null)]
+        [TestCase("7", null)]
+        [TestCase("v1.15.0", null)]
+        [TestCase("1.2026", null)]
+        public void The_Version_Is_The_Numbers_Of_The_Installed_Name(string name, string ver)
+        {
+            DiagDevice device = Phone();
+            device.Ver = name;
+            DiagReport r = DiagReport.ForException("NullReferenceException: x", UNITY_TRACE, null, device, 1765000000000, null);
+            Assert.That(r.Ver, Is.EqualTo(ver ?? BuildInfo.Version));
+            Assert.That(DiagReport.Parse(r.ToJson()), Is.Not.Null, "wa-diag takes it");
+        }
+
+        /// Two releases: an exception's group is one for both, and the later one's report carries the later code (wa-diag
+        /// opens a FIXED group again from its fixed_in on); an exit has no frames, so its group is its own release's, a test
+        /// build's the release's it is made of.
+        [Test]
+        public void A_Later_Releases_Report_Says_Its_Own_Code()
+        {
+            DiagDevice first = Phone(), later = Phone(), test = Phone();
+            first.Ver = "1.15.0";
+            first.Code = 33;
+            later.Ver = "1.16.0";
+            later.Code = 34;
+            test.Ver = "1.15.0-unity.3";
+            test.Code = 1003;
+            DiagReport was = DiagReport.ForException("NullReferenceException: x", UNITY_TRACE, null, first, 1, null);
+            DiagReport back = DiagReport.ForException("NullReferenceException: x", UNITY_TRACE, null, later, 2, null);
+            Assert.That(back.Hash, Is.EqualTo(was.Hash), "one group");
+            Assert.That(was.Code, Is.EqualTo(33));
+            Assert.That(back.Code, Is.EqualTo(34));
+            string exit = DiagReport.ForExit("native", "5", null, null, first, 1, null).Hash;
+            Assert.That(DiagReport.ForExit("native", "5", null, null, later, 2, null).Hash, Is.Not.EqualTo(exit), "its own release's");
+            Assert.That(DiagReport.ForExit("native", "5", null, null, test, 3, null).Hash, Is.EqualTo(exit), "the version without its suffix");
         }
 
         [Test]

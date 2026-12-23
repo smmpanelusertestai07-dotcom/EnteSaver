@@ -123,6 +123,51 @@ namespace WolfArena.Game.Tests
         }
 
         /// <summary>
+        /// _net_wall_at: a wall of the other phone's never stands in this phone's player, who moved into its spot while the
+        /// message was on its way: it stands as near as it is clear of it, facing as sent, and the player stays where it is;
+        /// with a map wall at its back there is no spot, so there is no wall here, but it counts as one of the other phone's.
+        /// </summary>
+        [Test]
+        public void AWallFromTheOtherPhoneNeverStandsInThePlayer()
+        {
+            Load(host, 2);
+            Arena g = Load(guest, 2);
+            Assert.That(RunUntil(() => BothFighting(1), 40.0), "round 1 never began its fight");
+            Run(1.0);
+            TickPlayers = true;
+            UsePhysics();
+            Player p = guest.Player;
+            Run(0.2);
+            Vector3 stood = p.transform.localPosition;
+            GVec3 at = GodotSpace.ToGodot(stood);
+            // the host's player puts it down toward the guest's (Godot's yaw 0 looks along -Z: the host's side is +Z)
+            link.Host.SendEvent("wall", new List<object> { (double)at.x + 0.2, (double)at.y, (double)at.z - 0.1, 0.0 });
+            Assert.That(RunUntil(() => WallsIn(guest).Count == 1, 1.0), "the wall never showed");
+            ShieldWall wall = WallsIn(guest)[0];
+            GVec3 spot = GodotSpace.ToGodot(wall.transform.localPosition);
+            Assert.That(spot.x, Is.EqualTo(at.x + 0.2f).Within(1e-3f));
+            Assert.That(spot.z - at.z, Is.InRange(0.5f, 0.75f), "between the two: the player stays behind it");
+            Assert.That(Vector3.Angle(wall.transform.forward, GodotSpace.ToUnity(new GVec3(0f, 0f, -1f))), Is.LessThan(0.1f), "facing as sent");
+            Run(1.0);
+            Assert.That(Vector3.Distance(p.transform.localPosition, stood), Is.LessThan(0.002f), "not shoved");
+
+            // a map wall close on either side of the player: no spot for the next one, so none here; but it was the last of its
+            // round's (the one after it, in the open, is dropped)
+            Assert.That(g.SpawnCap("wall"), Is.EqualTo(2));
+            at = GodotSpace.ToGodot(p.transform.localPosition);
+            int near = g.World.AddBox(at + new GVec3(0f, 1.5f, -0.75f), new GVec3(3f, 1.5f, 0.1f), 0f);
+            int far = g.World.AddBox(at + new GVec3(0f, 1.5f, 0.75f), new GVec3(3f, 1.5f, 0.1f), 0f);
+            link.Host.SendEvent("wall", new List<object> { (double)at.x, (double)at.y, (double)at.z, 0.0 });
+            Run(1.0);
+            Assert.That(WallsIn(guest).Count, Is.EqualTo(1), "no wall where it would stand in the player");
+            g.World.RemoveBox(near);
+            g.World.RemoveBox(far);
+            link.Host.SendEvent("wall", new List<object> { (double)at.x + 6.0, (double)at.y, (double)at.z, 0.0 });
+            Run(1.0);
+            Assert.That(WallsIn(guest).Count, Is.EqualTo(1), "the other phone put down its two");
+        }
+
+        /// <summary>
         /// spawn_cap: a custom room's unlimited walls ("walls": true) are DuelNet.ROOM_SPAWN_CAP a player and round on the
         /// phone that shows them; the next one the other phone sends (spaced well within the rate) is dropped.
         /// </summary>

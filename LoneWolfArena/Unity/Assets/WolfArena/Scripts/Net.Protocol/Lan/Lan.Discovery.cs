@@ -12,6 +12,8 @@
 //   - _multicast_lock reaches Android's WifiManager through JNI: the ILanNet's AcquireMulticastLock (App/Platform/
 //     MulticastLock.cs: WifiManager.createMulticastLock("lonewolf"), not reference counted, acquired; null where there
 //     is none, which is every platform but Android, as OS.get_name() != "Android" returns at once).
+//   - [Unity only: Tools/ported_from/gap_lan_page.txt, IN THE BACKGROUND] PauseChanged closes discovery while the app is
+//     away and opens it again (Godot leaves the sockets open and the lock held).
 // PER FRAME: _poll_udp asks the socket once a frame (no allocation while nothing came); the JOIN list's timeout walks a
 // reused list of the listed ids (hostIds: a GDict's foreach makes an enumerator object) with for loops, so a JOIN page
 // that lists hosts allocates nothing; beacons and seeks (their JSON, the broadcast addresses) go once a second, as in
@@ -48,6 +50,7 @@ namespace WolfArena.Net.Protocol
             if (Cloud.InSession || Cloud.Room != "")
                 return false;
             Stop();
+            Look();
             if (!Identity())
             {
                 Want = "host";           // (the key is being made: a first run that never went online)
@@ -55,19 +58,8 @@ namespace WolfArena.Net.Protocol
             }
             if (!OpenUdp(true))
                 return false;
-            Server = net.NewTcpServer();
-            ServerPort = 0;
-            for (long p = GamePort; p < GamePort + 6; p++)
+            if (!OpenServer())
             {
-                if (Server.Listen((int)p) == 0)
-                {
-                    ServerPort = p;
-                    break;
-                }
-            }
-            if (ServerPort == 0)
-            {
-                Server = null;
                 Stop();
                 return false;
             }
@@ -77,12 +69,30 @@ namespace WolfArena.Net.Protocol
             return true;
         }
 
+        /// (host) The game port: the first of the six from GamePort on that is free (ServerPort; false: none).
+        bool OpenServer()
+        {
+            Server = net.NewTcpServer();
+            ServerPort = 0;
+            for (long p = GamePort; p < GamePort + 6; p++)
+            {
+                if (Server.Listen((int)p) == 0)
+                {
+                    ServerPort = p;
+                    return true;
+                }
+            }
+            Server = null;
+            return false;
+        }
+
         /// (seek) JOIN: listens for hosts (and asks for them once a second).
         public bool Seek()
         {
             if (Cloud.InSession || Cloud.Room != "")
                 return false;
             Stop();
+            Look();
             if (!Identity())
             {
                 Want = "join";
@@ -114,8 +124,15 @@ namespace WolfArena.Net.Protocol
             Hosts.Clear();
             hostIds.Clear();
             lookSinceMs = -1;
+            asleep = false;
             if (Asking != null)
                 EndAsk("busy");                      // (this phone stopped hosting: the 21 Dec LAN fixes, main's stop)
+            CloseDiscovery();
+        }
+
+        /// (stop) The discovery socket, the game port with the connections not paired yet, and the multicast lock.
+        void CloseDiscovery()
+        {
             foreach (LanPending c in Pending)
                 c.Tcp.DisconnectFromHost();
             Pending.Clear();
@@ -130,6 +147,43 @@ namespace WolfArena.Net.Protocol
                 Udp = null;
             }
             MulticastLock(false);
+        }
+
+        bool asleep;   // the app is in the background with HOST or JOIN open: discovery is closed until it is back
+
+        /// The app goes to the background (paused) or is back (App's LanAppEvents, a phone's only): cloud.gd's _notification,
+        /// for the match, and [Unity only: gap_lan_page.txt, IN THE BACKGROUND] HOST and JOIN: a phone in the pocket is no
+        /// game to join and holds no Wi-Fi lock, so discovery and the game port close (a guest that types this host's code
+        /// meanwhile is told at once), and open again as they were when the player is back: the same code, the games found so
+        /// far. A guest asking and a pairing in progress keep their connection. A match runs without discovery (LanTab).
+        public void PauseChanged(bool paused)
+        {
+            Cloud.PauseChanged(paused);
+            if (paused)
+            {
+                if (Role == "" || asleep)
+                    return;
+                asleep = true;
+                CloseDiscovery();
+                return;
+            }
+            Look();                                  // (its networks may have changed: the player was in the phone's settings)
+            if (!asleep)
+                return;
+            asleep = false;
+            bool hosting = Role == "host";
+            if (!OpenUdp(hosting) || (hosting && !OpenServer()))
+            {
+                Stop();
+                PairFailed?.Invoke("port");
+                return;
+            }
+            BeaconT = 0.0;                           // (say or ask at once)
+            long now = clock.TicksMs;
+            foreach (string id in Hosts.Keys())      // (nothing was heard while away: each has HOST_TIMEOUT_MS from now)
+                ((GDict)Hosts[id])["seen"] = now;
+            if (!hosting)
+                lookSinceMs = now;
         }
 
         /// (_open_udp) The discovery socket: the host must have DISCOVERY_PORT (guests ask there); a guest that cannot
@@ -151,6 +205,13 @@ namespace WolfArena.Net.Protocol
             return true;
         }
 
+        /// [Unity only: gap_lan_page.txt] The player looks for the other phone: its networks are asked for anew (ILanPhone).
+        public void Look() => (net as ILanPhone)?.Look();
+
+        /// [Unity only: gap_lan_page.txt] Why this phone may not reach the other one, as far as the phone itself tells
+        /// (LanAddresses.HINT_VPN, HINT_MOBILE; "": nothing).
+        public string NetHint() => Autotest == "" && net is ILanPhone phone ? phone.Hint() : "";
+
         /// (local_address) This phone's address on the local network ("" when it is on none: no Wi-Fi, no hotspot).
         public string LocalAddress() => LocalAddress(net.LocalAddresses());
 
@@ -163,6 +224,14 @@ namespace WolfArena.Net.Protocol
                     return a;
             }
             return "";
+        }
+
+        /// [Unity only: gap_lan_page.txt, ONE EMPTY LIST IS NO ANSWER] Neither Wi-Fi nor hotspot: the system gave this phone's
+        /// addresses (127.0.0.1 is among them) and none is a local network's.
+        public bool OffTheLocalNetwork()
+        {
+            string[] mine = net.LocalAddresses();
+            return LocalAddress(mine) == "" && Array.IndexOf(mine, "127.0.0.1") >= 0;
         }
 
         /// (_private_172) 172.16.0.0/12.
@@ -178,9 +247,31 @@ namespace WolfArena.Net.Protocol
         /// there (255.255.255.255 leaves on the network of the phone's default route: its mobile data on a hotspot phone
         /// that shares it, or when the Wi-Fi has no internet); the JOIN's seek keeps it. Where the guess fails: a private
         /// address that mobile data or a VPN gave (some carriers and VPN apps use 10.x) passes for a local network too, so
-        /// its /24 gets the beacon as well, and a HOST with no private address at all beacons to 255.255.255.255; only
-        /// Android's own list of networks tells a Wi-Fi or hotspot from the rest.
-        public List<string> BroadcastAddresses(bool beacon = false) => BroadcastAddresses(net.LocalAddresses(), Autotest, beacon);
+        /// its /24 would get the beacon as well: the game's ILanNet leaves those out of LocalAddresses as Android's own
+        /// list of networks names them (Unity only: LanAddresses). A HOST with no private address at all beacons to
+        /// 255.255.255.255; [Unity only: gap_lan_page.txt, A HOST ON NO NETWORK SAYS NOTHING] one on no network at all
+        /// (OnNoNetwork) to nobody.
+        public List<string> BroadcastAddresses(bool beacon = false)
+        {
+            string[] mine = net.LocalAddresses();
+            return beacon && Autotest == "" && OnNoNetwork(mine) ? new List<string>() : BroadcastAddresses(mine, Autotest, beacon);
+        }
+
+        /// [Unity only] The system gave these addresses (127.0.0.1, every phone's own, is among them) and no other phone can
+        /// be on any of them: no Wi-Fi, no hotspot. 192.0.0.x is the phone's own end of a network that has IPv6 only
+        /// (RFC 7335; many carriers' mobile data): no network either.
+        static bool OnNoNetwork(string[] addresses)
+        {
+            bool given = false;
+            foreach (string a in addresses)
+            {
+                if (a.StartsWith("127.", StringComparison.Ordinal))
+                    given = true;
+                else if (a.IndexOf(':') < 0 && !a.StartsWith("192.0.0.", StringComparison.Ordinal))
+                    return false;
+            }
+            return given;
+        }
 
         /// broadcast_addresses over these addresses (IP.get_local_addresses()) and Game.autotest.
         public static List<string> BroadcastAddresses(IReadOnlyList<string> addresses, string autotest, bool beacon = false)
@@ -229,9 +320,9 @@ namespace WolfArena.Net.Protocol
             }
         }
 
-        /// (_poll_udp) What came on the discovery socket (the HOST answers seeks with its beacon, the JOIN lists the
-        /// hosts it hears), the beacon or the seek once a second, and the JOIN list without the hosts not heard for
-        /// HOST_TIMEOUT_MS.
+        /// (_poll_udp) What came on the discovery socket (the HOST answers seeks with its beacon and notices another
+        /// version's, the JOIN lists the hosts it hears), the beacon or the seek once a second, and the JOIN list without
+        /// the hosts not heard for HOST_TIMEOUT_MS.
         internal void PollUdp(double delta, long now)
         {
             if (Udp == null)
@@ -245,8 +336,20 @@ namespace WolfArena.Net.Protocol
                 int port = Udp.GetPacketPort();
                 if (Role == "host")
                 {
-                    if (IsSeek(pkt) && Beaconing())
-                        SendDatagram(Beacon(), ip, port);
+                    GDict seek = ReadSeek(pkt);      // (read once: is_seek and other_seek both read it)
+                    if (IsSeek(seek))
+                    {
+                        if (Beaconing())
+                            SendDatagram(Beacon(), ip, port);
+                    }
+                    else if (OtherSeek(seek) > 0)
+                    {
+                        OtherSeekMs = now;           // (a phone of another version looks for games: OtherVersionLooking)
+                        // (Unity only: gap_lan_page.txt) Its player is told as well: it lists this phone as UPDATE NEEDED,
+                        // also where the beacon's broadcast does not reach it.
+                        if (Beaconing())
+                            SendDatagram(Beacon(), ip, port);
+                    }
                 }
                 else if (Role == "join")
                 {
@@ -254,10 +357,17 @@ namespace WolfArena.Net.Protocol
                     if (b.IsEmpty() || (string)b["id"] == Cloud.MyId || game.IsBlocked((string)b["id"]))
                         continue;
                     string id = (string)b["id"];
-                    if (!Hosts.Has(id) && Hosts.Count >= MAX_HOSTS)
+                    bool update = NeedsUpdate(b);
+                    // (Unity only: gap_lan_page.txt) A full list: another version's game makes room for one this phone can join.
+                    if (!Hosts.Has(id) && Hosts.Count >= MAX_HOSTS && (update || !MakeRoom()))
                         continue;
-                    bool known = Hosts.Get(id) is GDict h && GV.Str(h["name"]) == (string)b["name"] && GV.Str(h["ip"]) == ip
-                                 && GV.Str(h["nonce"]) == (string)b["nonce"];
+                    var h = Hosts.Get(id) as GDict;
+                    // (Unity only: gap_lan_page.txt) A game this phone can join keeps its place while it is heard: another
+                    // version's beacon in its name (a stranger's: the id and the key are public) does not take it away.
+                    if (update && h != null && !NeedsUpdate(h))
+                        continue;
+                    bool known = h != null && GV.Str(h["name"]) == (string)b["name"] && GV.Str(h["ip"]) == ip
+                                 && GV.Str(h.Get("nonce", "")) == GV.Str(b.Get("nonce", "")) && NeedsUpdate(h) == update;
                     b["ip"] = ip;
                     b["seen"] = now;
                     Hosts[id] = b;
@@ -297,6 +407,21 @@ namespace WolfArena.Net.Protocol
                     HostsChanged?.Invoke();
                 }
             }
+        }
+
+        /// [Unity only] The last game of another version leaves the full JOIN list (false: this phone can join every one).
+        bool MakeRoom()
+        {
+            SyncHostIds();
+            for (int i = hostIds.Count - 1; i >= 0; i--)
+            {
+                if (!NeedsUpdate(Hosts[hostIds[i]] as GDict))
+                    continue;
+                Hosts.Erase(hostIds[i]);
+                hostIds.RemoveAt(i);
+                return true;
+            }
+            return false;
         }
 
         /// hostIds is Hosts' ids again when Hosts changed outside the Lan: the same count, each id once and each one in

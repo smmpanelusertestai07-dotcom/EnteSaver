@@ -6,12 +6,13 @@
 // "local" page (UI's LanPage); its words are LanTexts'. A new way to connect adds a step here (or a screen there) and
 // leaves the protocol as it is. The 21 Dec LAN fixes, from main a685a805's lobby_lan.gd (d3a373f1): the host's ACCEPT
 // (_on_ask_changed, ACCEPT and NO, line_for's waiting guest, asking host and wrong-code lock, _on_pair_failed's
-// "declined" and "slow" with the host's name) and on_lobby_exit's order (the signals first).
+// "declined" and "slow" with the host's name) and on_lobby_exit's order (the signals first). Since 22 Dec main a404eb58's
+// (Tools/ported_from/gap_lan_page.txt): another version of the game, and a paid match that holds this phone.
 // THE C# DIFFERENCES:
 //   - Godot's tab reaches the Game autoload and the lobby: Game.lan, Game.lan_service(), Game.profile, Game.team_match,
 //     Game.online, Game.room_rules and Game.session are ILanGame's (App's LanHooks gives the game's); the lobby's START
-//     button, its popup and Loading.start_match are ILanLobby's (TODO(lobby): main's Lobby; until then LanMatchStart);
-//     friends.redraw_local() is ILanWindow's (UI's LanPage, lobby_friends.gd's local page).
+//     button, its popup and Loading.start_match are ILanLobby's (LanMatchStart, made by App's LanHooks: the lobby's own
+//     match card); friends.redraw_local() is ILanWindow's (UI's LanPage, lobby_friends.gd's local page).
 //   - Lan extends Cloud in Godot: the signals invite_failed, session_started and session_ended, is_host, in_session and
 //     end_session are the Lan's Cloud's (Lan.Cloud); _leave_room is Lan.LeaveRoom.
 //   - Godot disconnects this tab's handlers by asking the Lan's signals for their connections to it (on_lobby_exit);
@@ -36,6 +37,10 @@ namespace WolfArena.Net.Protocol
 
         /// <summary>Game.session = lan: the next arena plays its 1 vs 1 over this Lan's session.</summary>
         void SetSession(Lan lan);
+
+        /// <summary>Server.local_match_why(): why no match without internet may start now: a paid challenge holds this
+        /// phone (LanTexts.PAID_ROOM, PAID_WAIT); "" when one may.</summary>
+        string LocalMatchWhy();
     }
 
     /// <summary>The lobby as the tab's match start uses it (lobby_lan.gd's `lobby`).</summary>
@@ -164,22 +169,27 @@ namespace WolfArena.Net.Protocol
 
         // ---------------------------------------------------------------- the head's buttons (build)
 
-        /// <summary>HOST: a pairing code shown, the game open here.</summary>
+        /// <summary>HOST: a pairing code shown, the game open here (not while a paid challenge holds this phone: G1).</summary>
         public void PressHost()
         {
             joinTapped = false;
-            Note = Service().Host() ? "" : LanTexts.COULD_NOT_HOST;
+            Note = PaidFirst() || Service().Host() ? "" : LanTexts.COULD_NOT_HOST;
             Redraw();
         }
 
-        /// <summary>JOIN: the games on this network listed.</summary>
+        /// <summary>JOIN: the games on this network listed (G1 too).</summary>
         public void PressJoin()
         {
             joinTapped = true;
-            Note = Service().Seek() ? "" : LanTexts.COULD_NOT_SEEK;
+            Note = PaidFirst() || Service().Seek() ? "" : LanTexts.COULD_NOT_SEEK;
             Picked = "";
             Redraw();
         }
+
+        /// <summary>G1: a paid challenge comes first: HOST and JOIN open nothing. The status line says which (StatusText's last
+        /// line: this phone neither hosts nor looks) and stops with it; Godot's keeps it as the note, which stays after the
+        /// paid room is left.</summary>
+        bool PaidFirst() => game.LocalMatchWhy() != "";
 
         /// <summary>CANCEL: back to HOST / JOIN.</summary>
         public void PressCancel()
@@ -223,13 +233,14 @@ namespace WolfArena.Net.Protocol
         // ---------------------------------------------------------------- what the head and the list show
 
         /// <summary>build: NOT ON WI-FI shows (no local address, and not an automated run: Game.autotest).</summary>
-        public static bool NotOnWifi(Lan lan) => lan.LocalAddress() == "" && lan.Autotest == "";
+        public static bool NotOnWifi(Lan lan) => lan.Autotest == "" && lan.OffTheLocalNetwork();
 
         /// <summary>build: HOST and JOIN show (this phone neither hosts nor looks, nor is getting ready to).</summary>
         public static bool Choosing(Lan lan) => lan.Role == "" && !lan.GettingReady();
 
-        /// <summary>build: the picked host's code field and CONNECT show.</summary>
-        public bool CodeFieldShown(Lan lan) => lan.Role == "join" && Picked != "" && lan.Hosts.Has(Picked);
+        /// <summary>build: the picked host's code field and CONNECT show (never a host of another version).</summary>
+        public bool CodeFieldShown(Lan lan) =>
+            lan.Role == "join" && Picked != "" && lan.Hosts.Has(Picked) && !Lan.NeedsUpdate(lan.Hosts[Picked] as GDict);
 
         /// <summary>A listed host's name.</summary>
         public static string HostName(Lan lan, string id) => lan.Hosts.Get(id) is GDict h ? GV.Str(h.Get("name", "")) : "";
@@ -260,11 +271,12 @@ namespace WolfArena.Net.Protocol
             if (lan.GettingReady())
                 return LanTexts.GETTING_READY;
             if (lan.Role == "host")
-                return LanTexts.WAITING;
+                return lan.OtherVersionLooking() ? LanTexts.OTHER_VERSION_LOOKING : LanTexts.WAITING;
             if (lan.Role == "join")
-                return !lan.Hosts.IsEmpty() ? LanTexts.TAP_A_GAME
-                    : lan.NothingFoundMs() >= NOTHING_FOUND_MS ? LanTexts.NOTHING_FOUND : LanTexts.LOOKING;
-            return LanTexts.TITLE;
+                return lan.Hosts.IsEmpty() ? (lan.NothingFoundMs() >= NOTHING_FOUND_MS ? LanTexts.NOTHING_FOUND : LanTexts.LOOKING)
+                    : lan.OnlyOtherVersions() ? LanTexts.ALL_NEED_UPDATE : LanTexts.TAP_A_GAME;
+            string why = game.LocalMatchWhy();       // (G1: in a paid room, or its START went: HOST / JOIN wait)
+            return why != "" ? why : LanTexts.TITLE;
         }
 
         /// <summary>signature(): what the list shows (it is built again when this changes).</summary>
@@ -275,7 +287,7 @@ namespace WolfArena.Net.Protocol
                 return "none";
             var s = new StringBuilder(GStr.Format("%s|%s|%s|%s|%s", lan.Role, lan.Code, Picked, lan.PairedWith(), lan.GettingReady()));
             foreach (string id in lan.Hosts.Keys())
-                s.Append(GStr.Format("|%s:%s", id, HostName(lan, id)));
+                s.Append(GStr.Format("|%s:%s:%s", id, HostName(lan, id), Lan.NeedsUpdate(lan.Hosts[id] as GDict)));
             return s.ToString();
         }
 
@@ -284,11 +296,14 @@ namespace WolfArena.Net.Protocol
         void Redraw() => Window?.RedrawLocal();
 
         /// <summary>_on_pair_failed(why): the host refused this phone's JOIN (its name when it said NO or did not answer in
-        /// time: Lan.RefusedBy, else THE HOST), or a HOST or JOIN that waited for the key could not open ("port").</summary>
+        /// time: Lan.RefusedBy, else THE HOST), or a HOST or JOIN that waited for the key could not open ("port"). A host of
+        /// another version ("version") that told its version: which phone needs the update.</summary>
         public void OnPairFailed(string why)
         {
             Lan lan = game.Lan;
             Note = why == "port" && joinTapped ? LanTexts.COULD_NOT_SEEK
+                : why == "version" && lan != null && lan.RefusedProto > 0 && lan.RefusedProto != lan.Proto
+                    ? LanTexts.UpdateText(lan.RefusedProto, lan.RefusedVersion, lan.Proto)
                 : LanTexts.PairFailed(why, lan != null && lan.RefusedBy != "" ? lan.RefusedBy : LanTexts.THE_HOST);
             CodeDraft = "";
             Redraw();
@@ -324,7 +339,8 @@ namespace WolfArena.Net.Protocol
         /// _on_session: both phones are paired: the match loads as an online one does (LobbyFriends._on_net_session):
         /// the 1 vs 1 (no team match over the LAN), discovery closed, online with the Lan as the session and no room
         /// rules, the window closed and the match started. A match that is loading already (against the bot) keeps the
-        /// lobby: the other phone is told this one left.
+        /// lobby: the other phone is told this one left. So does a paid challenge that holds this phone (G1), and the note
+        /// says so.
         /// </summary>
         public void OnSession(bool host)
         {
@@ -332,6 +348,14 @@ namespace WolfArena.Net.Protocol
             if (lobby.StartDisabled)
             {
                 lan.Cloud.EndSession("left");
+                return;
+            }
+            string why = game.LocalMatchWhy();
+            if (why != "")
+            {
+                lan.Cloud.EndSession("left");
+                Note = why;                  // (after OnEnded's)
+                Redraw();
                 return;
             }
             GameState state = game.State;

@@ -11,7 +11,10 @@ MONEY SAFETY); this file is the list and the order.
     wa-admin  money v2: the private path (ADMIN_PATH) and a password; no two-step login.
     wa-pay    the TranzUPI pay page and webhook, from before money v2.
     D1 wolf-arena  migrations 0001 to 0013.
-    wa-diag, wa-backup, wa-match: not deployed.
+    wa-backup since 21 Dec 2026: the weekly copy of the money database, in its own database
+              wolf-arena-backup. This list does not change it (section 9).
+    wa-diag   not deployed; its database exists since 21 Dec 2026.
+    wa-match  not deployed.
   This list deploys the server code of this tree for those three Workers: money v3 step 1, money v3
   step 2, the gift rules, REPORT A PLAYER, the INBOX's server side (0018, src/notify.js, the notes
   cron and wa-admin's notes of its own coin moves, with notes off: GET /v1/notes and POST
@@ -97,8 +100,10 @@ MONEY SAFETY); this file is the list and the order.
   b. wa-pay    LoneWolfArena/server/pay   the webhook refuses a body over 8 KB, takes another
                                           payment service's call only when it is signed, and
                                           takes the optional address token.
-  c. wa-admin  LoneWolfArena/server/admin after 0017. Its DIAG and BACKUP blocks stay commented out
-                                          (wa-diag and wa-backup are not deployed).
+  c. wa-admin  LoneWolfArena/server/admin after 0017. It binds the databases of wa-backup and wa-diag
+                                          too (both exist): HOME then shows LAST BACKUP, in red when a
+                                          copy failed, is late or does not hold everything. CRASHES
+                                          stays empty until wa-diag is deployed.
   All three: preview URLs off, Workers Logs on without invocation logs (no URL, header or IP kept).
 
 5. SWITCHES AND THEIR VALUES AFTER THE DEPLOY
@@ -134,7 +139,10 @@ MONEY SAFETY); this file is the list and the order.
   notice, maintenance, update_url and chat_keep_h.
   Each later change is the owner's own decision, one at a time:
     recovery_keyed on          after REC_KEY is set.
-    paid_min_version 1.14.1    some days after 1.14.1 is published (the owner's timing).
+    paid_min_version 1.14.1    in the same hour in which the game that reports 1.14.1 is published (the
+                               Godot 1.14.1, or the Unity game, which reports it too), not days later:
+                               from then on paid rooms take only games of that version or newer. The
+                               value is the version's NAME, "1.14.1"; its code (32) is refused.
     adult_only on              only after the games ask "18 or older" and send it (POST /v1/adult).
     reserved_names on          once the games show the refusal and let the player pick a name.
     buy_day_max_inr, gift_hold_h, gift_min_age_d, gift_restore_wait_h, gift_receive_max
@@ -143,6 +151,11 @@ MONEY SAFETY); this file is the list and the order.
                                coin moves then write their messages too (README.txt THE INBOX).
     relay_exact_subs, relay_replay_check
                                only after the new wa-relay is deployed (section 9).
+    WITHDRAW_AUTO_RETURN "true"
+                               (a variable of wa-api, not a setting: a deploy of it) only once this
+                               wa-admin is live: from then on a request must be taken with I AM
+                               PAYING THIS NOW before its UPI ID shows, and one that nobody
+                               pays goes back to its player by itself.
     paid_same_app on           to keep each paid room to one app: a paid room with players of
                                both apps (Godot and Unity) can START, which moves its fees, and
                                then cannot meet (the Unity game refuses a match with the other
@@ -153,7 +166,8 @@ MONEY SAFETY); this file is the list and the order.
     "", adult_only false, buy_day_max_inr 0 and features.direct_strangers true.
   - tools/check_bought.sql again: off 0.
   - The admin panel: the password alone logs in (two-step login is off until turned on); HOME,
-    ORDERS, WITHDRAWALS and SETTINGS open; ADMIN > TWO-STEP LOGIN offers TURN ON (ADMIN_TOTP_KEY is
+    ORDERS, WITHDRAWALS and SETTINGS open; HOME shows LAST BACKUP with the date of the last copy (not
+    NOT SET UP); ADMIN > TWO-STEP LOGIN offers TURN ON (ADMIN_TOTP_KEY is
     set; without it the page says it is not set up on the server yet).
   - Workers Logs: one event of each Worker carries no request URL, headers or IP.
   - A 20-minute watch by a separate agent, read only: every balance still equals the sum of its
@@ -180,6 +194,11 @@ MONEY SAFETY); this file is the list and the order.
   For the owner (wa-admin):
     - ADD and BONUS TO ALL give COINS (DEPOSIT) only: ADD to DIAMONDS (WINNING) is refused.
       DIAMONDS come only from prizes; MINUS still takes from either wallet.
+    - WITHDRAWALS: press I AM PAYING THIS NOW before a payout, then pay it, then PAID. When the bank
+      sends a payout back, press BOUNCED on the PAID request: the DIAMONDS go back to the player
+      (an ADD can no longer give them).
+    - ORDERS, TO REFUND: a payment that came after its player was deleted gets REFUNDED BY UPI first,
+      then its money is sent back. After that the order never adds coins.
     - CREDIT THIS ORDER in ORDERS: an order the owner saw paid, which no automatic check will
       credit, is credited once and closed; a late payment message adds nothing more. Use it, never
       ADD, for such an order. Under each such order the page lists the coins added to that player
@@ -222,8 +241,11 @@ MONEY SAFETY); this file is the list and the order.
     messages (the B8 cleanup): not built. The owner's decision keeps all data, and no keep-time is
     chosen. B8's masking of UPI IDs in the audit log and the random order remark are in.
   - Backup codes for two-step login: none by design; the reset is a new ADMIN_TOTP_KEY.
-  - wa-diag and wa-backup: their own deploys, each on the owner's go (diag/README.txt,
-    backup/README.txt). wa-match, wa-dl and wa-qa are not part of this list.
+  - wa-backup: live. This tree's version (what does not fit into a copy is left out and named, the
+    money is always kept) is a deploy of its own on the owner's go, any day, with no migration and
+    no secret: backup/README.txt DEPLOY step 4. Better before this list than after it.
+  - wa-diag: its own deploy on the owner's go (diag/README.txt DEPLOY from step 2 on). wa-match,
+    wa-dl and wa-qa are not part of this list.
   - wa-relay: this tree's (the daily budget, relay_exact_subs and relay_replay_check, the
     signed-in accounts read again every 5 minutes, front.js) is its own deploy on the owner's go;
     its live version is not recorded here.
@@ -233,5 +255,5 @@ MONEY SAFETY); this file is the list and the order.
   - COLLUSION_RULES: the defaults above, or other thresholds.
   - REC_KEY in this deploy (recommended), and when recovery_keyed goes on.
   - TRANZUPI_HOOK_TOKEN now or later.
-  - Later, each on its own: buy_day_max_inr, the gift rules' figures, the date for
-    paid_min_version, adult_only and reserved_names once the games are ready.
+  - Later, each on its own: buy_day_max_inr, the gift rules' figures, paid_min_version with the
+    release that reports 1.14.1 (section 5), adult_only and reserved_names once the games are ready.

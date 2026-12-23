@@ -25,14 +25,20 @@ namespace WolfArena.UI
     /// press on OK, SEND or the bar leaves the field its focus as in Godot (they are FOCUS_NONE: UiFocus); its
     /// _process is the app's Pump, which runs the autoloads every frame, paused or not (process_mode ALWAYS), and
     /// runs this one only while it processes (set_process); the keyboard's height is IPlatform.VirtualKeyboardHeight
-    /// (screen pixels: Unity's TouchScreenKeyboard area) and the window's height the screen's (Screen.height); the
+    /// (screen pixels, asked of Android ASKS_PER_S times a second: Godot has it at hand every frame, here each ask costs
+    /// calls into Java) and the window's height the screen's (Screen.height); the
     /// mirror is drawn on the hud lane's Canvas2D (KbText's draw signal), the clock Time.get_ticks_msec (UiTime).
+    /// The done key of the phone's own keyboard is the field's ENTER as in Godot, whose Android code sends the engine that
+    /// key (LineEdit's text_submitted); Unity's keyboard only closes, so this step looks what closed it (DoneKey) before
+    /// the field lets go of it.
     /// The game's fields are UiLineEdits: Godot's TextEdit (a field of several lines) has no port, as no screen of the
     /// game has one (keyboard_lift.gd's TextEdit branches are left out).</para>
     /// </summary>
     public sealed class KeyboardLift : VisualElement
     {
         public const float BAR_H = 76f;
+        /// <summary>How often the keyboard's height is asked of the phone while a field is typed in.</summary>
+        public const int ASKS_PER_S = 5;
         public const int LAYER = 120;          // over the lobby, its popups and toasts, the HUD; under nothing
         /// <summary>The autoload's name (Godot's node Keyboard, a child of the tree's root; here the layer's and its
         /// GameObject's).</summary>
@@ -74,7 +80,12 @@ namespace WolfArena.UI
         public Func<Vector2> WindowSize = () => new Vector2(Screen.width, Screen.height);
 
         readonly EventCallback<FocusInEvent> onFocusIn;
+        readonly EventCallback<KeyDownEvent> onKeyDown;
         VisualElement focusRoot;               // the panel's root, where the focus is watched
+        IPhoneKeys keys;                       // the keyboard the field opened, kept when the field lets go of it
+        bool back;                             // the phone's back closed it (or came to the app as a key, which closes it as well)
+        double askIn;                          // seconds until the keyboard's height is asked again
+        int height;                            // what it was at the last ask
         // what the mirror shows, kept until the field's text, its secret or its caret changes: a frame of typing
         // builds no string (the caret blinks: the bar is drawn again every frame)
         string shownOf, shown, beforeOf, before;
@@ -86,6 +97,7 @@ namespace WolfArena.UI
             pickingMode = PickingMode.Ignore;  // the layer takes no touch: only the bar does
             UiKit.FullRect(this);
             onFocusIn = e => OnFocus(ControlOf(e.target as VisualElement));
+            onKeyDown = e => back |= e.keyCode == KeyCode.Escape;
             RegisterCallback<AttachToPanelEvent>(_ => Watch(panel?.visualTree));
             RegisterCallback<DetachFromPanelEvent>(_ => Watch(null));
             Ready();
@@ -158,8 +170,10 @@ namespace WolfArena.UI
             if (focusRoot == root)
                 return;
             focusRoot?.UnregisterCallback(onFocusIn, TrickleDown.TrickleDown);
+            focusRoot?.UnregisterCallback(onKeyDown, TrickleDown.TrickleDown);
             focusRoot = root;
             focusRoot?.RegisterCallback(onFocusIn, TrickleDown.TrickleDown);
+            focusRoot?.RegisterCallback(onKeyDown, TrickleDown.TrickleDown);
         }
 
         /// <summary>The control a focus event is about: the UiLineEdit around the text input that took it, else the
@@ -180,6 +194,20 @@ namespace WolfArena.UI
             if (FakeHeight >= 0)
                 return FakeHeight;
             return Services.TryGet<IPlatform>(out var platform) ? platform.VirtualKeyboardHeight : 0;
+        }
+
+        /// <summary>keyboard_height() for a frame: the last answer while it is no older than an ask's time.</summary>
+        int HeightNow(double delta)
+        {
+            if (FakeHeight >= 0)
+                return FakeHeight;
+            askIn -= delta;
+            if (askIn <= 0.0)
+            {
+                askIn = 1.0 / ASKS_PER_S;
+                height = KeyboardHeight();
+            }
+            return height;
         }
 
         /// <summary>types_text: whether a control is one this bar serves: an editable LineEdit, not marked off.</summary>
@@ -224,6 +252,10 @@ namespace WolfArena.UI
             {
                 Field = c;
                 Seen = false;
+                askIn = 0.0;                   // asked in the next frame
+                height = 0;
+                keys = null;
+                back = false;
                 Ok.text = ActionFor(c);
                 SetProcess(true);
             }
@@ -242,7 +274,12 @@ namespace WolfArena.UI
                 Drop();
                 return;
             }
-            int kb = KeyboardHeight();
+            if (DoneKey())
+            {
+                Submit();
+                return;
+            }
+            int kb = HeightNow(delta);
             if (kb > 0)
             {
                 Seen = true;
@@ -260,6 +297,18 @@ namespace WolfArena.UI
             }
         }
 
+        /// <summary>The phone's keyboard was closed by its done key. Its status alone does not say so (the phone's back
+        /// gives the same one), so the platform is asked, and at once: a moment later the field takes note that its
+        /// keyboard is gone, lets go of it and of the focus, and what closed it is not to be told any more.</summary>
+        bool DoneKey()
+        {
+            keys = (Field as UiLineEdit)?.Keys ?? keys;
+            if (keys == null || back || keys.Status != TouchScreenKeyboard.Status.Done)
+                return false;
+            back = Services.TryGet<IPlatform>(out var platform) && platform is IKeyboardDoneKey phone && !phone.KeyboardDoneKey;
+            return !back;
+        }
+
         void Place(int kb)
         {
             var window = WindowSize();
@@ -275,13 +324,15 @@ namespace WolfArena.UI
         {
             Field = null;
             Seen = false;
+            keys = null;
             if (Bar != null)
                 UiLayout.SetVisible(Bar, false);
             SetProcess(false);
         }
 
-        /// <summary>submit: OK: the field's own ENTER (text_submitted), then the typing ends unless the field keeps it
-        /// (DisplayServer.virtual_keyboard_hide: the phone's keyboard the field opened is closed).</summary>
+        /// <summary>submit: OK, and the phone's done key: the field's own ENTER (text_submitted), then the typing ends
+        /// unless the field keeps it (DisplayServer.virtual_keyboard_hide: the phone's keyboard the field opened is
+        /// closed). A field that keeps it opens the keyboard again where the done key has put it away.</summary>
         public void Submit()
         {
             var f = Field;
@@ -290,15 +341,25 @@ namespace WolfArena.UI
                 Drop();
                 return;
             }
+            var open = (f as UiLineEdit)?.Keys ?? keys;
+            bool closed = open != null && open.Status != TouchScreenKeyboard.Status.Visible;
             if (f is UiLineEdit le)
-                le.EmitTextSubmitted();
-            if (f.panel != null && HasFocus(f) && !(UiLayout.GetMeta(f, "kb_keep", false) is bool keep && keep))
             {
-                var keys = (f as UiLineEdit)?.touchScreenKeyboard;
+                le.TakeTyped(open);
+                le.EmitTextSubmitted();
+            }
+            if (f.panel == null || !HasFocus(f))
+                return;
+            if (!(UiLayout.GetMeta(f, "kb_keep", false) is bool keep && keep))
+            {
                 ReleaseFocus(f);
-                if (keys != null && keys.active)
-                    keys.active = false;
+                open?.Close();
                 Drop();
+            }
+            else if (closed)
+            {
+                ReleaseFocus(f);               // (a field opens the phone's keyboard when it gets the focus)
+                f.Focus();
             }
         }
 

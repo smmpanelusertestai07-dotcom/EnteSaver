@@ -1,0 +1,60 @@
+# The keep lane's ported Godot files (22 Dec: a player can not lose his account, his coins or his progress through a
+# full or slow phone, and a release says what is wrong): "<path> <pin> <the file's last commit at the pin>", then what of
+# it is touched here and where. The pin is main when the lane began. The rest of each file is its own lane's (relay.txt,
+# server.txt, data.txt, smallui.txt, netarena.txt).
+scripts/cloud.gd 4ae4f2c 2e3ed58   _settle_identity, _begin_identity: a key is this phone's identity only once it is on the disk (Scripts/Net.Protocol/Cloud/Cloud.Identity.cs SettleIdentity, KeepKey, BeginIdentity). rejoining: how long the way back into a match server's room stays open, and the seconds left on the screen (Scripts/Game/Online/OnlineMatch.Reconnect.cs; the rest of it is netarena.txt's STEP 3).
+scripts/how_to_play.gd 4ae4f2c 65f9cbc   GROUPS, THE KIT's sentence (Scripts/UI/Screens/Help/HowToPlay.cs).
+scripts/loading.gd 4ae4f2c f706aaf   TIPS, the sentence on heads and legs (Scripts/UI/Screens/Loading/Loading.cs).
+scripts/licences.gd 4ae4f2c a37fd19   publish, text: shown in HOW TO PLAY, not printed by a release (Scripts/App/Licences.cs Pages, Publish; Scripts/UI/Screens/Help/HowToPlay.cs LicencesPart).
+scripts/lobby_coins.gd 4ae4f2c 45b75c4   _account: a new recovery code once none is kept here (Scripts/UI/Screens/Coins/CoinsAccount.cs NewCodeRow, NewCodePopup, ShowNewCode; the code's plate is its RecoveryBox).
+scripts/server_api.gd 4ae4f2c 988a344   save_recovery, kept_recovery, saved_recovery: the same file also holds a new code and the word the server is owed of it (Scripts/Server/ServerApi.Account.cs NewRecovery, CodeShown, CodeWrittenDown).
+
+Where this port differs, and why:
+  A KEY THAT IS NOT KEPT   Godot uses a new player key it could not save for the run: the player plays, and buys coins, on an
+    account that is gone at the next start. Here the key is written, read back, and only then used; until that went well this
+    phone has no identity: no hello, no signed call, no relay login, the restore copy waits, and the same key is tried again
+    every 5 s. StorageGate (Scripts/Core/Mobile/PhonePolicy.cs) says STORAGE IS FULL: FREE SOME SPACE in the login and the
+    lobby (DiskWatch), and the server's client shuts BUY, WITHDRAW and the paid rooms with that line, over the server's own
+    maintenance text, which comes back after it (Scripts/Server/ServerApi.Account.cs FollowStorage, asked by App's SceneFlow
+    before the first page). TRAINING and the free rooms' pages go on.
+  AN OLD KEY FILE          that does not load is never written over: while CarryOver's window lasts no key is made (as before);
+    after it, where Godot writes the new key over it, the old file is renamed to a copy's name first (a rename needs no room, so
+    it holds on a full phone, where a copy could not be made). A key file that is there but could not be read now never gets a
+    new key in its place, window or not: the account may come back at the next ask. BUY and the paid rooms are shut meanwhile
+    with YOUR SAVED DATA COULD NOT BE READ; NOTHING WAS CHANGED.
+  THE FIRST COPY OF THE OLD GAME'S SAVE   has no Godot side: the first start of this app over the Godot game's folder copies it
+    before anything is written (data.txt, carry-over rule 3), and a start whose copy fails writes nothing at all. Said now:
+    StorageGate's NOTHING IS SAVED NOW: FREE SOME SPACE, THEN START THE GAME AGAIN (BUY, WITHDRAW and the paid rooms shut with
+    it, as above) and a popup over the first lobby (Scripts/App/SceneFlow.cs SayNotCopied); the next start tries again. The
+    engine's own caches (shader_cache, vulkan: UI's CacheCleaner.CACHE_DIRS, what CLEAR CACHE empties) are left out of the
+    copy: they are the only big folders there and no file in them is the player's. Nothing of the old folder is changed or
+    deleted, the caches neither.
+  A ROOM SERVER THAT STARTS AGAIN   has no Godot side (there a phone is the host). The match server says 'restart' (1012) when it
+    goes down to start again, and its room then waits up to 60 s for the server to be back and 30 s more for each player: a
+    phone that gave up after 30 s lost a match the room still held for it. Here that word opens the way back for 90 s
+    (REJOIN_RESTART_MS), at most three times in one lost line, as often as the room itself goes on; every other end keeps the
+    30 s. Under Godot's RECONNECTING... the seconds left are counted down in the middle of the screen from the third second on
+    (CountRejoin: YOUR PLACE IN THE MATCH IS KEPT, as the fight goes on without him, or THE SERVER IS STARTING AGAIN: THE MATCH
+    WAITS FOR YOU), so that nobody closes the game while he can still come back. The count goes with the room's WELCOME, before
+    what the room says after it in the same place (who left, OPPONENT LEFT).
+  A SECOND TAP ON LOBBY   Unity's scene load takes some frames, in which the old page still takes taps: SceneFlow.Load leaves a
+    scene alone that is being loaded already. (Godot's change_scene_to_file swaps at the end of the frame.)
+  TWO HELP SENTENCES   say what the rules do: the WREN 9 sidearm has 17 rounds and two spare magazines (weapons.gd: mag 17,
+    reserve 34; how_to_play.gd says 12), and legs count as the body (limb_mult 1.0 on every gun, head_mult 2.0 to 2.6;
+    loading.gd says that legs take less). Goldens/UI/smallui_help.json holds the first one as it is here, in its 4 places.
+  THE LICENCE NOTICES   Godot's go to the phone's log alone (it has no credits screen). A release of this game writes no print
+    line there (ReleaseLog), so nobody could have read them: LICENCES at the foot of HOW TO PLAY shows the whole notice in every
+    build, one text at a time, and a release prints none (it would only fill a crash report's last lines). Two lines are this
+    game's own: BODIES (the bodies of four outfits were made with Meshy AI, then fitted and painted by the scripts: Godot's
+    first line says "with the scripts in its source" of everything) and PICTURES.
+  CRASH REPORTS   (not in Godot: unity_only.txt) say the installed app's version, the numbers of its name and its versionCode
+    (Scripts/App/Platform/CrashLog.cs DeviceNow), not the 1.14.1 / 32 that every build tells the game's servers: a crash marked
+    FIXED in a version comes back when that version or a later one reports it, and two releases' exit reports are two groups.
+  A NEW RECOVERY CODE   has no Godot side: there the code comes once, with the account's first hello, and after I SAVED IT nobody
+    can get one again. Here ACCOUNT has a line and GET A NEW CODE while no code is kept on the phone. It asks first (the code
+    the player has stops working), then POST /v1/recovery/new: a mark goes to the disk before the call and the code before
+    anybody sees it, and a phone with no room for the mark asks for nothing. Once the code is on the screen the server is told
+    (POST /v1/recovery/saved), again at every start until its 200, and always before another new one is asked for. An answer
+    that never came is said as it is (the code written down before may stop working after 24 hours); a code that turns out not
+    to be the newest leaves the page, which offers a new one; a server without the two calls: no button for the rest of the
+    run, and the line says TRY AGAIN LATER; a closed account (its coins are on another phone) is offered none.

@@ -44,6 +44,13 @@ namespace WolfArena.UI
             RegisterCallback<PointerMoveEvent>(OnPointerMove);
             RegisterCallback<PointerUpEvent>(OnPointerUp);
             RegisterCallback<PointerCaptureOutEvent>(_ => EndGrab());
+            // slider.cpp's NOTIFICATION_EXIT_TREE. (No word comes of the finger's end to a slider that is off its page: it
+            // would come back held, and take no finger any more.)
+            RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                EndGrab();
+                SetMouseInside(false);
+            });
             UpdateMinimumSize();
         }
 

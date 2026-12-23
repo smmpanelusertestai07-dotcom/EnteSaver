@@ -13,15 +13,21 @@
 #
 # notes.txt: the "what is new" lines, one a line (at most 8, at most 140 characters each, never a
 # word about money: the page must not promote money games; dl/src/build.js MONEY_RE decides, for
-# the version too). No word list is complete: before anything is stored, publishing shows the
-# lines as the page will show them and asks for "yes" on its input (echo yes | ... to script it,
-# once you have read them). A version names one file for good: the name of the current or the
-# previous build is refused for another APK (a download that resumes would join the two files).
+# the version too). The version is the one the APK itself has (THE APK below). No word list is
+# complete: before anything is stored, publishing shows the lines as the page will show them and
+# asks for "yes" on its input (echo yes | ... to script it, once you have read them). A version
+# names one file for good: the name of the current or the previous build is refused for another APK
+# (a download that resumes would join the two files).
 #
 # Publishing stores the APK in Workers KV as parts of 20 MiB ("<id>:000", "<id>:001", ...; id = the
 # first 12 hex of its SHA-256), with retries, reads every part back to check its SHA-256, and only
 # then writes the manifest "m" (dl/src/build.js) that switches the site over. The previous build's
 # parts are kept (for --rollback); every older build's parts are deleted.
+#
+# --rollback helps only the phones that do not have the current build yet: Android installs no lower
+# version code over a higher one ("App not installed"), and a player who uninstalls to go back loses
+# his key (only the recovery code brings the account back). Phones on a bad build are helped by a new
+# build with a higher code alone: have a tested way to make one the same day before you publish.
 #
 # TEST (README.txt DOWNLOAD SITE, THE TEST LINK; dl/src/test.js): the APK beside the build, never in
 # its place, for the integrator's test phones; it changes nothing players see, so it asks nothing.
@@ -50,14 +56,26 @@
 #                          a minute to show a new value (seen on 5 Dec 2026 with a 20 MiB part)
 #   WA_DL_URL              optional, for --test: the site's address with its token, to print the
 #                          whole test link
-# Needs bash, curl, node (as wrangler does), split and sha256sum; to publish, apksigner or keytool.
+#   WA_DL_SITE_CODE        optional, to publish: the highest version code the players may have, when
+#                          it cannot be read from what is on the site (THE APK); the codes that the
+#                          site does know count all the same
+# Needs bash, curl, node (as wrangler does), split and sha256sum; to publish, aapt2 or aapt, and
+# apksigner or keytool.
+#
+# THE APK (publish only, before anything is asked or stored): it is read with aapt2 (or aapt) dump
+# badging, and must be the game (com.lonewolf.arena; never the Unity test app, the goldens app or the
+# test world's app) with exactly the version typed, no debuggable build and no marked test build (a
+# version name with LIVETEST or TESTWORLD: Unity/Tools/build_apk.sh), and its version code must be above
+# the code of the build the site offers and of the one before it (after a rollback that is the higher
+# one). The same APK again (new notes) is fine. The manifest keeps each build's code; for a build
+# that an older pack.sh stored, its APK is read back from KV once.
 #
 # THE SIGNER (publish only, before anything is asked or stored): the APK must be signed with the
 # release key whose certificate SHA-256 the page shows (dl/src/page.js SIGNING_CERT_SHA256). Read
 # with apksigner verify --print-certs (on PATH, else the newest build-tools of ANDROID_HOME,
-# ANDROID_SDK_ROOT or ~/Android/Sdk), else keytool -printcert -jarfile (v1 signatures only); another
-# certificate, none, or no tool to read it: refused, nothing changed. --test skips it (its link
-# serves no page).
+# ANDROID_SDK_ROOT or ~/Android/Sdk; aapt2 is looked for the same way), else keytool -printcert
+# -jarfile (v1 signatures only); another certificate, none, or no tool to read it: refused, nothing
+# changed. --test skips it (its link serves no page).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -67,6 +85,7 @@ RETRIES="${WA_DL_RETRIES:-5}"
 WAIT="${WA_DL_RETRY_WAIT:-5}"
 READS="${WA_DL_READBACK_TRIES:-12}"
 READ_WAIT="${WA_DL_READBACK_WAIT:-10}"
+GAME="com.lonewolf.arena"
 
 die() { echo "pack.sh: $*" >&2; exit 1; }
 usage() { sed -n '6,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
@@ -184,19 +203,93 @@ store_parts() {
   done
 }
 
+# The path of the first of these tools that is there: on PATH, else in the newest build-tools folder
+# (of ANDROID_HOME, ANDROID_SDK_ROOT or ~/Android/Sdk) that has one of them. Nothing when none has.
+android_tool() { # <tool>...
+  local t d
+  for t in "$@"; do command -v "$t" && return 0; done
+  for d in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "${HOME:-}/Android/Sdk"; do
+    [ -n "$d" ] || continue
+    while IFS= read -r d; do
+      for t in "$@"; do
+        if [ -x "$d/$t" ]; then echo "$d/$t"; return 0; fi
+      done
+    done < <(ls -1d "$d"/build-tools/*/ 2> /dev/null | sed 's:/$::' | sort -rV)
+  done
+}
+
+# What an APK says about itself (THE APK above): PKG, CODE, NAMED (its version name) and DEBUG (yes
+# for a debuggable build). Status 1 when it cannot be read, the reason in $WORK/badging.err.
+read_apk() { # <apk>
+  local tool line
+  tool="$(android_tool aapt2 aapt)"
+  [ -n "$tool" ] || die "needs aapt2 or aapt (Android build-tools) to read the APK's own version: nothing is changed"
+  "$tool" dump badging "$1" > "$WORK/badging" 2> "$WORK/badging.err" || return 1
+  line="$(grep -m1 "^package: " "$WORK/badging" || true)"
+  PKG="$(sed -n "s/^package: name='\([^']*\)' .*/\1/p" <<< "$line")"
+  CODE="$(sed -n "s/^package: .* versionCode='\([0-9]*\)' .*/\1/p" <<< "$line")"
+  NAMED="$(sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p" <<< "$line")"
+  DEBUG=no
+  if grep -q "^application-debuggable" "$WORK/badging"; then DEBUG=yes; fi
+  [ -n "$PKG" ] && [[ "$CODE" =~ ^[1-9][0-9]{0,9}$ ]]
+}
+
+# The APK to publish is the game, of the version typed, and no test build; dies on anything else.
+check_apk() {
+  case "${VERSION^^}" in
+    *LIVETEST*|*TESTWORLD*) die "version \"$VERSION\" is the mark of a test build, never for players: nothing is changed" ;;
+  esac
+  read_apk "$APK" || die "cannot read what $APK says about itself: $(head -c 300 "$WORK/badging.err" | tr -s '\n' ' ')(nothing is changed)"
+  [ "$PKG" = "$GAME" ] || die "$APK is $PKG, not the game ($GAME): nothing is changed"
+  [ "$NAMED" = "$VERSION" ] || die "$APK is version $NAMED (code $CODE), not the $VERSION typed: nothing is changed"
+  [ "$DEBUG" = no ] || die "$APK is a debuggable build, never for players: nothing is changed"
+  echo "pack.sh: the APK is $PKG $NAMED (code $CODE)"
+}
+
+# The version code of a build on the site: its manifest's, else (an older pack.sh stored it) its APK's,
+# read back from KV; nothing when it cannot be read.
+site_code() { # <code or -> <id> <parts> <sha256>
+  local i
+  if [ "$1" != - ]; then echo "$1"; return 0; fi
+  : > "$WORK/site.apk"
+  for ((i = 0; i < $3; i++)); do
+    api GET "values/$2:$(printf '%03d' "$i")" || return 0
+    cat "$WORK/out" >> "$WORK/site.apk"
+  done
+  if [ "$(sha256sum < "$WORK/site.apk" | cut -d' ' -f1)" = "$4" ] && read_apk "$WORK/site.apk"; then echo "$CODE"; fi
+  rm -f "$WORK/site.apk"
+}
+
+# The APK's code is above every code the site has offered (the current build's and the previous
+# one's) and above WA_DL_SITE_CODE, or the APK is the current build itself; dies on anything else.
+# WA_DL_SITE_CODE also stands in for a build whose code the manifest does not name.
+check_code() {
+  local name code id parts sha known given="${WA_DL_SITE_CODE:-}" mine="$CODE"
+  [ -z "$given" ] || [[ "$given" =~ ^[1-9][0-9]{0,9}$ ]] || die "WA_DL_SITE_CODE: a version code (digits)"
+  js 'import { readFileSync, writeFileSync } from "node:fs";
+    const [file, sha, out, given] = process.argv.slice(1);
+    const m = JSON.parse(readFileSync(file, "utf8"));
+    const builds = [m, m && m.prev].filter((b) => b && B.buildOf(b));
+    const code = (b) => (Number.isSafeInteger(b.code) && b.code > 0 ? b.code : "-");
+    const lines = builds.map((b) => `${b.name} ${code(b)} ${b.id} ${b.parts} ${b.sha256}\n`);
+    if (given) lines.push(`WA_DL_SITE_CODE ${given} - - -\n`);
+    writeFileSync(out, (m && m.sha256 === sha ? [] : lines).join(""));' \
+    "$WORK/cur.json" "$SHA" "$WORK/site" "$given" || exit 1
+  while read -r name code id parts sha; do
+    [ "$code" != - ] || [ -z "$given" ] || continue
+    known="$(site_code "$code" "$id" "$parts" "$sha")"
+    [ -n "$known" ] || die "cannot read the version code of $name, which is on the site: give the highest version code the players may have as WA_DL_SITE_CODE=<code>; nothing is changed"
+    [ "$mine" -gt "$known" ] || die "version code $mine is not above $known ($name): Android installs no lower version over a higher one, and two builds with one code cannot be told apart. Build it again with a higher code (to offer the build before the current one again: --rollback); nothing is changed"
+  done < "$WORK/site"
+  CODE="$mine"
+}
+
 # The APK's signer certificate against the page's (THE SIGNER above); dies on anything else.
 check_signer() {
-  local want tool="" d found
+  local want tool found
   want="$(sed -n "s/^export const SIGNING_CERT_SHA256 = '\([0-9a-f]\{64\}\)';\$/\1/p" "$DL/src/page.js")"
   [[ "$want" =~ ^[0-9a-f]{64}$ ]] || die "cannot read SIGNING_CERT_SHA256 in dl/src/page.js: nothing is changed"
-  tool="$(command -v apksigner || true)"
-  if [ -z "$tool" ]; then
-    for d in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "${HOME:-}/Android/Sdk"; do
-      [ -n "$d" ] || continue
-      tool="$(ls -1d "$d"/build-tools/*/apksigner 2> /dev/null | sort -V | tail -n 1 || true)"
-      [ -n "$tool" ] && break
-    done
-  fi
+  tool="$(android_tool apksigner)"
   if [ -n "$tool" ]; then
     "$tool" verify --print-certs "$APK" > "$WORK/signer" 2> "$WORK/signer.err" \
       || die "apksigner does not verify $APK: $(head -c 300 "$WORK/signer.err" | tr -s '\n' ' ')(nothing is changed)"
@@ -225,7 +318,12 @@ rollback)
     if (!m || !B.buildOf(m.prev)) { console.error("pack.sh: there is no previous build to go back to"); process.exit(1); }
     const { prev, ...cur } = m;
     writeFileSync(process.argv[2], JSON.stringify({ ...prev, prev: cur }));
-    writeFileSync(process.argv[3], `${prev.id} ${B.buildOf(prev).parts}\n`);' "$WORK/cur.json" "$WORK/new.json" "$WORK/want" || exit 1
+    // (a phone that has the build taken back cannot install the one before it: its code is lower)
+    const code = (b) => (Number.isSafeInteger(b.code) && b.code > 0 ? b.code : 0);
+    const down = code(cur) > code(prev) || !code(cur);
+    const has = `${B.buildOf(cur).version || cur.name}${code(cur) ? ` (code ${code(cur)})` : ""}`;
+    writeFileSync(process.argv[4], down ? `pack.sh: a phone that has ${has} already is not helped by this: Android installs no lower version over a higher one, and a player who uninstalls it to go back loses his key.\npack.sh: for those phones, publish a new build with a code above ${code(cur) || "its own"} as soon as it is tested.\n` : "");
+    writeFileSync(process.argv[3], `${prev.id} ${B.buildOf(prev).parts}\n`);' "$WORK/cur.json" "$WORK/new.json" "$WORK/want" "$WORK/note" || exit 1
   read -r ID PARTS < "$WORK/want"
   part_keys
   have="$(grep -c "^$ID:" "$WORK/keys" || true)"
@@ -234,6 +332,7 @@ rollback)
   echo "pack.sh: the previous build is the current one again:"
   cp "$WORK/new.json" "$WORK/cur.json"
   show
+  cat "$WORK/note"
   ;;
 
 publish)
@@ -242,13 +341,14 @@ publish)
   [ -f "$NOTES" ] || die "no notes file $NOTES (the what-is-new lines; an empty file for none)"
   [ "$(head -c 4 "$APK" | od -An -tx1 | tr -d ' \n')" = 504b0304 ] || die "$APK is not an APK (no zip header)"
   check_signer
+  check_apk
   SIZE="$(stat -c %s "$APK")"
   SHA="$(sha256sum "$APK" | cut -d' ' -f1)"
   ID="${SHA:0:12}"
   NAME="WolfArena-$VERSION.apk"
   # the new manifest entry, checked by the Worker's own rules (version, name, parts, notes)
   js 'import { readFileSync, writeFileSync } from "node:fs";
-    const [version, notesFile, size, psize, sha256, name, out] = process.argv.slice(1);
+    const [version, notesFile, size, psize, sha256, name, out, code] = process.argv.slice(1);
     const fail = (why) => { console.error(`pack.sh: ${why}`); process.exit(1); };
     if (!B.VERSION_RE.test(version)) fail(`version ${JSON.stringify(version)}: like 1.14.0 (or 1.14.0-rc.1)`);
     if (B.MONEY_RE.test(version)) fail(`version ${JSON.stringify(version)}: a word about money ("${B.moneyWord(version)}"), and the page shows the version`);
@@ -258,11 +358,11 @@ publish)
       if (l.length > B.NOTE_MAX) fail(`a note of ${l.length} characters (at most ${B.NOTE_MAX}): ${l}`);
       if (B.MONEY_RE.test(l)) fail(`a note about money ("${B.moneyWord(l)}": the site never talks about money; say it another way or leave it out): ${l}`);
     }
-    const e = { id: sha256.slice(0, 12), name, size: Number(size), parts: Math.ceil(Number(size) / Number(psize)), psize: Number(psize), sha256, version, date: Date.now(), notes: lines };
+    const e = { id: sha256.slice(0, 12), name, size: Number(size), parts: Math.ceil(Number(size) / Number(psize)), psize: Number(psize), sha256, version, code: Number(code), date: Date.now(), notes: lines };
     const b = B.buildOf(e);
     if (!b) fail(`the build does not make a manifest the site can serve: ${JSON.stringify({ ...e, notes: undefined })}`);
     if (b.notes.length !== lines.length) fail("a note the site would not show");
-    writeFileSync(out, JSON.stringify(e));' "$VERSION" "$NOTES" "$SIZE" "$PART_BYTES" "$SHA" "$NAME" "$WORK/entry.json" || exit 1
+    writeFileSync(out, JSON.stringify(e));' "$VERSION" "$NOTES" "$SIZE" "$PART_BYTES" "$SHA" "$NAME" "$WORK/entry.json" "$CODE" || exit 1
 
   read_manifest
   echo "pack.sh: now on the site:"
@@ -280,6 +380,7 @@ publish)
         process.exit(1);
       }
     }' "$WORK/entry.json" "$WORK/cur.json" || exit 1
+  check_code
   # what the page will show, then a yes from the person who publishes (stdin), before anything is stored
   js 'import { readFileSync } from "node:fs";
     const b = B.buildOf(JSON.parse(readFileSync(process.argv[1], "utf8")));

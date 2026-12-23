@@ -9,6 +9,8 @@
 // (StartOnline).
 // [lan21, Unity only] HOST or JOIN runs the voice's mic check before any pairing (Net.Protocol's LanMicCheck), and the
 // status line says its note.
+// [Unity only: Tools/ported_from/gap_lan_page.txt, WHAT STANDS IN THE WAY] The head's warnings (NOT ON WI-FI, a VPN or
+// mobile data in the way) follow the phone while the page is open (WARN_S).
 using System;
 using UnityEngine.UIElements;
 using WolfArena.Net.Protocol;
@@ -24,12 +26,15 @@ namespace WolfArena.UI
         /// <summary>_net_refresh_t: the open page is refreshed this often (s).</summary>
         public const double REFRESH_S = 0.4;
 
+        /// <summary>[Unity only] The head's warnings are looked at this often (s).</summary>
+        public const double WARN_S = 1.0;
+
         readonly IPopupFrame frame;
         Label status;
         UiScroll scroll;
         UiBox list;
         string sig = "-";
-        double refreshT;
+        double refreshT, warnT;
         readonly LanMicCheck micCheck = new LanMicCheck();   // [lan21, Unity only] the mic check on HOST / JOIN
 
         /// <summary>open()'s cloud.start_lobby() and start_directory("window") (the social lane's: TODO(social)); null:
@@ -80,6 +85,7 @@ namespace WolfArena.UI
             status.style.whiteSpace = WhiteSpace.Normal;
             v.AddChild(status);
             Lan.Build(v);
+            warnT = WARN_S;
             scroll = new UiScroll { name = "NetScroll" };
             UiLayout.SetSizeFlagsVertical(scroll, UiLayout.SIZE_EXPAND_FILL);
             UiKit.StyleScroll(scroll);
@@ -126,6 +132,19 @@ namespace WolfArena.UI
                 refreshT = REFRESH_S;
                 Refresh();
             }
+            FollowWarnings(delta);
+        }
+
+        /// <summary>[Unity only] The page built again once the head's warnings changed (Wi-Fi or hotspot on or off, a VPN or
+        /// mobile data off): never while a code is typed (a new page would take the keyboard away).</summary>
+        void FollowWarnings(double delta)
+        {
+            warnT -= delta;
+            if (warnT > 0.0)
+                return;
+            warnT = WARN_S;
+            if (Lan.Warnings() != Lan.Warned && !Lan.Tab.CodeFieldShown(Lan.Tab.Service()))
+                RedrawLocal();
         }
 
         /// <summary>redraw_local(): the tab changed what it shows: built again while it is open.</summary>

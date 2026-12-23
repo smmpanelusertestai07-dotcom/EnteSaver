@@ -2918,12 +2918,12 @@
 					"sha256": "4d0ae6c94f0bf5cd0937747aa426495aa3a6d95d7b39db1029393d555167f140"
 				},
 				"profile.json": {
-					"bytes": 3139,
-					"sha256": "b49d5495b3b1648a194d784bcd67f01b15b1f5316350c6642fa9b256c89712b6"
+					"bytes": 3042,
+					"sha256": "95799b9eef914309bb5b5f5571d557bce7528d4793602e7e5dd38177ba163387"
 				},
 				"profile.json.bak": {
-					"bytes": 2785,
-					"sha256": "73c62b6686121328b62d911bb7c6be65ee7b4853610fb7842dd0bcd073c601f9"
+					"bytes": 2688,
+					"sha256": "3c08485ef9aa06e43133ef4b3628a48f965724891b1786b6038aa11f86781ddb"
 				},
 				"settings.json": {
 					"bytes": 1175,
@@ -3053,7 +3053,7 @@
 			"profile": {
 				"read_from": "profile.json",
 				"verified": true,
-				"signed_text": "{\"avatar\":\"frostbite\",\"banner\":\"aurora\",\"blocked\":[{\"id\":\"7590b38385655146bc3edcd4f71e02f0\",\"name\":\"RUDE GUY\",\"t\":1780000120},{\"id\":\"81a46ce32fab4fa98a597c5c6aa8ee41\",\"name\":\"\",\"t\":1780000120}],\"bundle\":\"royal\",\"created\":1780000000,\"damage\":3850,\"deaths\":13,\"friend_in\":{\"7ef7ddccfb96c2912f5ff0fb6637ef2f\":{\"name\":\"ASKER\",\"t\":1780000100}},\"friend_out\":{\"3b829328e7ff697d6871251084ada545\":{\"name\":\"ASKED\",\"t\":1780000200}},\"friends\":{\"b1236e259ec64ead72a28995212d2d96\":{\"name\":\"ZOE\"},\"e57d216c31ab8764e459462926591425\":{\"name\":\"ALPHA ONE\"}},\"guest_ok\":true,\"headshots\":8,\"history\":[{\"damage\":1300,\"enemy\":\"RIVAL TWO\",\"enemy_score\":1,\"headshots\":4,\"id\":\"4144321007edc3b5aa0d37a2eeae075e\",\"kills\":6,\"left_by_them\":true,\"mode\":\"lonewolf\",\"result\":\"won\",\"score\":5,\"t\":1780002100},{\"bots\":6,\"damage\":120,\"enemy\":\"PLAYER\",\"enemy_score\":0,\"headshots\":0,\"id\":\"\",\"kills\":1,\"mode\":\"squad\",\"result\":\"ended\",\"score\":0,\"size\":4,\"t\":1780001770,\"with\":\"\"},{\"bots\":1,\"damage\":300,\"enemy\":\"PLAYER\",\"enemy_score\":3,\"headshots\":1,\"id\":\"\",\"kills\":2,\"mode\":\"duo\",\"result\":\"left\",\"score\":1,\"size\":2,\"t\":1780001440,\"with\":\"ZOE\"},{\"damage\":700,\"enemy\":\"ALPHA ONE\",\"enemy_score\":4,\"headshots\":0,\"id\":\"e57d216c31ab8764e459462926591425\",\"kills\":4,\"local\":true,\"mode\":\"lonewolf\",\"result\":\"draw\",\"score\":4,\"t\":1780001110},{\"damage\":610,\"enemy\":\"RIVAL\",\"enemy_score\":5,\"headshots\":1,\"id\":\"6674c52122ba6522b8629d0e9186c7e4\",\"kills\":3,\"mode\":\"lonewolf\",\"result\":\"lost\",\"score\":3,\"t\":1780000780},{\"damage\":820,\"enemy\":\"BOT REX\",\"enemy_score\":2,\"headshots\":2,\"id\":\"\",\"kills\":5,\"mode\":\"training\",\"result\":\"won\",\"score\":5,\"t\":1780000450}],\"hits\":121,\"kills\":21,\"lobby_pose\":\"lobby_shift\",\"matches\":6,\"modes\":{\"duo\":{\"kills\":2,\"matches\":1,\"wins\":0},\"lonewolf\":{\"kills\":13,\"matches\":3,\"wins\":1},\"squad\":{\"kills\":1,\"matches\":1,\"wins\":0},\"training\":{\"kills\":5,\"matches\":1,\"wins\":1}},\"name\":\"WOLFE ORN-NAX\",\"name_set\":true,\"profile_version\":3,\"recent\":[{\"id\":\"4144321007edc3b5aa0d37a2eeae075e\",\"name\":\"RIVAL TWO\",\"t\":1780002100},{\"id\":\"e57d216c31ab8764e459462926591425\",\"name\":\"ALPHA ONE\",\"t\":1780001110},{\"id\":\"6674c52122ba6522b8629d0e9186c7e4\",\"name\":\"RIVAL\",\"t\":1780000780}],\"rounds_lost\":15,\"rounds_won\":18,\"shots\":276,\"signature\":\"FUR DEN SIEG 100\",\"time_played\":1772,\"victory_pose\":\"victory\",\"wins\":2,\"withdrawn\":[\"6509766e330da23adb4c03a18ac06c21\"],\"xp\":520}",
+				"signed_text": "{\"avatar\":\"frostbite\",\"banner\":\"aurora\",\"blocked\":[{\"id\":\"7590b38385655146bc3edcd4f71e02f0\",\"name\":\"RUDE GUY\",\"t\":1780000120},{\"id\":\"81a46ce32fab4fa98a597c5c6aa8ee41\",\"name\":\"\",\"t\":1780000120}],\"bundle\":\"royal\",\"created\":1780000000,\"damage\":3850,\"deaths\":13,\"friend_in\":{\"7ef7ddccfb96c2912f5ff0fb6637ef2f\":{\"name\":\"ASKER\",\"t\":1780000100}},\"friend_out\":{\"3b829328e7ff697d6871251084ada545\":{\"name\":\"ASKED\",\"t\":1780000200}},\"friends\":{\"b1236e259ec64ead72a28995212d2d96\":{\"name\":\"ZOE\"},\"e57d216c31ab8764e459462926591425\":{\"name\":\"ALPHA ONE\"}},\"guest_ok\":true,\"headshots\":8,\"history\":[{\"damage\":1300,\"enemy\":\"RIVAL TWO\",\"enemy_score\":1,\"headshots\":4,\"id\":\"4144321007edc3b5aa0d37a2eeae075e\",\"kills\":6,\"left_by_them\":true,\"mode\":\"lonewolf\",\"result\":\"won\",\"score\":5,\"t\":1780002100},{\"bots\":6,\"damage\":120,\"enemy\":\"PLAYER\",\"enemy_score\":0,\"headshots\":0,\"id\":\"\",\"kills\":1,\"mode\":\"squad\",\"result\":\"ended\",\"score\":0,\"size\":4,\"t\":1780001770,\"with\":\"\"},{\"bots\":1,\"damage\":300,\"enemy\":\"PLAYER\",\"enemy_score\":3,\"headshots\":1,\"id\":\"\",\"kills\":2,\"mode\":\"duo\",\"result\":\"left\",\"score\":1,\"size\":2,\"t\":1780001440,\"with\":\"ZOE\"},{\"damage\":700,\"enemy\":\"ALPHA ONE\",\"enemy_score\":4,\"headshots\":0,\"id\":\"e57d216c31ab8764e459462926591425\",\"kills\":4,\"local\":true,\"mode\":\"lonewolf\",\"result\":\"draw\",\"score\":4,\"t\":1780001110},{\"damage\":610,\"enemy\":\"RIVAL\",\"enemy_score\":5,\"headshots\":1,\"id\":\"6674c52122ba6522b8629d0e9186c7e4\",\"kills\":3,\"mode\":\"lonewolf\",\"result\":\"lost\",\"score\":3,\"t\":1780000780},{\"damage\":820,\"enemy\":\"BOT REX\",\"enemy_score\":2,\"headshots\":2,\"id\":\"\",\"kills\":5,\"mode\":\"training\",\"result\":\"won\",\"score\":5,\"t\":1780000450}],\"hits\":121,\"kills\":21,\"lobby_pose\":\"lobby_shift\",\"matches\":6,\"modes\":{\"duo\":{\"kills\":2,\"matches\":1,\"wins\":0},\"lonewolf\":{\"kills\":13,\"matches\":3,\"wins\":1},\"squad\":{\"kills\":1,\"matches\":1,\"wins\":0},\"training\":{\"kills\":5,\"matches\":1,\"wins\":1}},\"name\":\"WOLFE ORN-NAX\",\"name_set\":true,\"profile_version\":3,\"recent\":[{\"id\":\"4144321007edc3b5aa0d37a2eeae075e\",\"name\":\"RIVAL TWO\",\"t\":1780002100},{\"id\":\"6674c52122ba6522b8629d0e9186c7e4\",\"name\":\"RIVAL\",\"t\":1780000780}],\"rounds_lost\":15,\"rounds_won\":18,\"shots\":276,\"signature\":\"FUR DEN SIEG 100\",\"time_played\":1772,\"victory_pose\":\"victory\",\"wins\":2,\"withdrawn\":[\"6509766e330da23adb4c03a18ac06c21\"],\"xp\":520}",
 				"flags": [],
 				"loaded": {
 					"value": {
@@ -3130,11 +3130,6 @@
 								"id": "4144321007edc3b5aa0d37a2eeae075e",
 								"name": "RIVAL TWO",
 								"t": 1780002100
-							},
-							{
-								"id": "e57d216c31ab8764e459462926591425",
-								"name": "ALPHA ONE",
-								"t": 1780001110
 							},
 							{
 								"id": "6674c52122ba6522b8629d0e9186c7e4",
@@ -3307,11 +3302,6 @@
 							"String"
 						],
 						"recent": [
-							{
-								"id": "String",
-								"name": "String",
-								"t": "int"
-							},
 							{
 								"id": "String",
 								"name": "String",

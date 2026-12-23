@@ -471,6 +471,10 @@ namespace WolfArena.UI
             return head;
         }
 
+        // The six numbers of a row share the room beside its name equally, as Godot's HBoxContainer shares it: each starts from
+        // no width (WrapsInItsShare: LobbyWallets), not from its text's, or a big number would push its row's numbers off
+        // their headings. The name's box keeps its width and cuts the name.
+
         UiPanel ColumnHead()
         {
             var header = new UiPanel();
@@ -486,6 +490,7 @@ namespace WolfArena.UI
             {
                 var l = UiKit.Label(c, 15, UiKit.TEXT_DIM, "bold");
                 UiLayout.SetSizeFlagsHorizontal(l, UiLayout.SIZE_EXPAND_FILL);
+                l.style.flexBasis = 0f;
                 l.style.unityTextAlign = TextAnchor.MiddleCenter;
                 hh.AddChild(l);
             }
@@ -514,6 +519,7 @@ namespace WolfArena.UI
             row.Add(rh);
             var who = new UiBox(false) { Separation = 10 };
             UiLayout.SetCustomMinimumSize(who, new Vector2(ResultsRules.NAME_W, 0f));
+            who.style.maxWidth = ResultsRules.NAME_W;
             rh.AddChild(who);
             who.AddChild(UiKit.Spacer(0f));
             var av = UiKit.Texture("emblem.png");
@@ -529,7 +535,10 @@ namespace WolfArena.UI
             if (sub == "LEFT") who.AddChild(LeftMark());
             var nv = new UiBox(true) { Separation = -4, Alignment = UiBox.AlignmentMode.Center };
             var pname = UiKit.Ellipsis(UiKit.Label(whoName, own ? 24 : 21, UiKit.TEXT, "bold"));
-            UiLayout.SetCustomMinimumSize(pname, new Vector2(168f, 0f));
+            // pname's 168 px; beside a LEFT mark what NAME_W leaves of them (in Godot that row's name box grows by 20 px)
+            UiLayout.SetSizeFlagsHorizontal(nv, UiLayout.SIZE_EXPAND_FILL);
+            nv.style.flexBasis = 0f;
+            nv.style.maxWidth = 168f;
             nv.AddChild(pname);
             nv.AddChild(UiKit.Label(sub, own ? 15 : 13, own ? UiKit.ACCENT : new Color(1f, 0.72f, 0.55f), "bold"));
             who.AddChild(nv);
@@ -538,6 +547,7 @@ namespace WolfArena.UI
                 var l = UiKit.Label(values[i], own ? 36 : 30, UiKit.TEXT, "number");
                 l.name = ResultsRules.ValueName(ResultsRules.COLUMNS[i]);
                 UiLayout.SetSizeFlagsHorizontal(l, UiLayout.SIZE_EXPAND_FILL);
+                l.style.flexBasis = 0f;
                 l.style.unityTextAlign = TextAnchor.MiddleCenter;
                 rh.AddChild(l);
                 var label = l;
@@ -578,6 +588,7 @@ namespace WolfArena.UI
                 bool mine = sideIx == 0;
                 var col = new UiBox(true) { name = "TeamTable_" + sideIx, Separation = 2 };
                 UiLayout.SetSizeFlagsHorizontal(col, UiLayout.SIZE_EXPAND_FILL);
+                col.style.flexBasis = 0f;                // (each half the width, whatever its rows say)
                 box.AddChild(col);
                 col.AddChild(SideHead(sideIx));
                 col.AddChild(TeamCells("TeamHeader_" + sideIx, "NAME", "", ResultsRules.TEAM_COLUMNS, new Color(0.19f, 0.185f, 0.18f, 0.92f), UiKit.TEXT_DIM, 14, 26));
@@ -607,29 +618,45 @@ namespace WolfArena.UI
             var row = new UiPanel { name = nodeName };
             row.Panel = UiKit.Box(bg, 0, 0, Color.clear, 4f);
             UiLayout.SetCustomMinimumSize(row, new Vector2(0f, h));
-            var rh = new UiBox(false) { Separation = 0 };
+            // The HBoxContainer of separation 0 by hand: a UiBox gives each of its EXPAND children the same share, and these
+            // have ratios of their own (size_flags_stretch_ratio: Share)
+            var rh = new VisualElement { pickingMode = PickingMode.Ignore };
+            rh.style.flexDirection = FlexDirection.Row;
+            rh.style.alignItems = Align.Center;
             row.AddChild(rh);
-            if (sub == "LEFT") rh.AddChild(LeftMark());
+            // the name's cell; a LEFT mark takes its room of it (in Godot it stands before the cell and moves the row's numbers)
+            var cell = new UiBox(false) { Separation = 0 };
+            if (sub == "LEFT") cell.AddChild(LeftMark());
             var nv = new UiBox(true) { Separation = -4, Alignment = UiBox.AlignmentMode.Center };
-            UiLayout.SetCustomMinimumSize(nv, new Vector2(150f, 0f));
             UiLayout.SetSizeFlagsHorizontal(nv, UiLayout.SIZE_EXPAND_FILL);
-            nv.style.flexGrow = 2.3f;
+            nv.style.flexBasis = 0f;
             var nl = UiKit.Ellipsis(UiKit.Label(who, sub != "" ? fs : 14, ink, "bold"));
             nl.name = "Name";
             nv.AddChild(nl);
             if (sub != "") nv.AddChild(UiKit.Label(sub, 11, sub == "YOU" ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.65f), "bold"));
-            rh.AddChild(nv);
+            cell.AddChild(nv);
+            rh.Add(Share(cell, 2.3f, 150f));
             for (int i = 0; i < values.Length; i++)
             {
                 var l = UiKit.Label(values[i], sub != "" ? fs : 13, ink, sub != "" ? "number" : "bold");
                 l.name = "Value_" + i;
-                UiLayout.SetSizeFlagsHorizontal(l, UiLayout.SIZE_EXPAND_FILL);
-                l.style.flexGrow = i == 0 ? 1.5f : 1f;
                 l.style.unityTextAlign = TextAnchor.MiddleCenter;
                 l.style.overflow = Overflow.Hidden;
-                rh.AddChild(l);
+                rh.Add(Share(l, i == 0 ? 1.5f : 1f, 0f));
             }
             return row;
+        }
+
+        /// <summary>SIZE_EXPAND_FILL with a stretch ratio in a row that is no UiBox: the ratios alone share the row's width, and a
+        /// child whose share is less than its minimum keeps that, the others share the rest (BoxContainer's rule, and flex-grow's
+        /// from a flex-basis of 0).</summary>
+        static VisualElement Share(VisualElement e, float ratio, float minimum)
+        {
+            e.style.flexGrow = ratio;
+            e.style.flexShrink = 1f;
+            e.style.flexBasis = 0f;
+            e.style.minWidth = minimum;
+            return e;
         }
 
         // ---------------------------------------------------------------------------------------------- footer

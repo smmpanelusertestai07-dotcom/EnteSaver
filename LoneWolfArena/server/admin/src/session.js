@@ -450,9 +450,10 @@ export async function totpStart(cx) {
   return ok({ key: b32.match(/.{1,4}/g).join(' '), uri: otpauthUri(name, b32), until: cx.now + SETUP_MAX });
 }
 
-// POST totp/on {code}: the first code from the secret being set up turns two-step login on (that
-// code's step is taken: it does not log in again). From the next login on, the code is asked after
-// the password. 409 "setup" when no secret waits (none, or older than SETUP_MAX: start again);
+// POST totp/on {code} -> {on, at, ended}: the first code from the secret being set up turns two-step
+// login on (that code's step is taken: it does not log in again). From the next login on, the code is
+// asked after the password, and this admin's other logins, made without one, end with the same change
+// (ended: how many); the login that turned it on goes on. 409 "setup" when no secret waits (none, or older than SETUP_MAX: start again);
 // 401 "code" {wrong} (counted as a wrong password); 403 "reauth"; 503 "totp_key".
 export async function totpOn(cx) {
   reauthed(cx);
@@ -477,6 +478,10 @@ export async function totpOn(cx) {
     db
       .prepare("UPDATE admin_users SET totp = totp_new, totp_at = ?3, totp_step = ?4, totp_new = '', totp_new_at = 0 WHERE name = ?1 AND totp_new = ?2 AND totp = ?5")
       .bind(name, u.totp_new, cx.now, step, u.totp),
+    // (only when the change above was made: the sealed secret in use is then the one that was set up)
+    db
+      .prepare('DELETE FROM admin_sessions WHERE user = ?1 AND id != ?2 AND EXISTS (SELECT 1 FROM admin_users WHERE name = ?1 AND totp = ?3)')
+      .bind(name, cx.session.id, u.totp_new),
     ...cleared(db, g),
   ]);
   if (r[1].meta.changes !== 1) {
@@ -484,7 +489,7 @@ export async function totpOn(cx) {
     if (now && now.totp !== u.totp) throw new HttpError(409, 'on', { msg: ON_MSG });
     throw new HttpError(409, 'setup', { msg: 'The setup has ended. Press TURN ON again for a new key.' });
   }
-  return ok({ on: true, at: cx.now });
+  return ok({ on: true, at: cx.now, ended: r[2].meta.changes });
 }
 
 // POST totp/off {code}: a code of the secret in use turns two-step login off (the password alone

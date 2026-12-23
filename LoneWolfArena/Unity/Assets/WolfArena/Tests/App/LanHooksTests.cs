@@ -7,6 +7,8 @@
 // to the arena, the lobby leaving). STEP 4: Game.lan and Game.session as the voice hub reads them (NetVoice's seams).
 // The review's fixes: the Lobby scene's unload is the lobby's exit (a lobby that comes back after a match pairs and loads
 // the arena again), the lobby's START greyed refuses a pairing (StartBusy), a phone without the multicast lock says why.
+// A paid match that holds this phone (server_api.gd local_match_why) refuses HOST and JOIN. The match card before the
+// arena (Loading.start_match) over the lobby, with the other player's name.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -21,6 +23,7 @@ using WolfArena.Game;
 using WolfArena.Net;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
+using WolfArena.Server;
 using WolfArena.UI;
 
 namespace WolfArena.App.Tests
@@ -69,6 +72,7 @@ namespace WolfArena.App.Tests
         {
             LanHooks.ResetForTests();
             MulticastLock.ResetForTests();
+            AndroidNetworks.ResetForTests();
             NetHost.ResetForTests();
             Services.Reset();
             Pump.ResetForTests();
@@ -109,6 +113,21 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void TheOtherPhoneIsToldTheInstalledAppsVersion()
+        {
+            // lan.gd app_version(): the version the other phone shows beside UPDATE NEEDED, so the one a player reads in the
+            // phone's own list of apps (Application.version: a build's version name), not what the game reports to the server.
+            Assert.That(Lan.VersionText(BuildInfo.UnityVersionName), Is.EqualTo(BuildInfo.UnityVersionName), "a test build's name has the form a beacon takes");
+            Assert.That(LanHooks.VersionFor(BuildInfo.UnityVersionName), Is.EqualTo(BuildInfo.UnityVersionName));
+            Assert.That(LanHooks.VersionFor("1.16.0"), Is.EqualTo("1.16.0"));
+            Assert.That(LanHooks.VersionFor("one point two"), Is.EqualTo(BuildInfo.Version), "a name no beacon takes: the game's own version");
+            Assert.That(LanHooks.VersionFor(null), Is.EqualTo(BuildInfo.Version));
+            Lan lan = LanHooks.LanService();
+            Assert.That(lan.Version, Is.EqualTo(LanHooks.VersionFor(Application.version)));
+            Assert.That(lan.AppVersion(), Is.Not.EqualTo(""), "never without a version");
+        }
+
+        [Test]
         public void TheAppsPauseReachesTheLanOnAPhoneOnly()
         {
             Lan lan = LanHooks.LanService();
@@ -116,6 +135,11 @@ namespace WolfArena.App.Tests
             Assert.That(lan.Cloud.AppPaused(), Is.EqualTo(Application.isMobilePlatform),
                 "cloud.gd _notification: Godot sends the pause on Android and iOS only");
             LanHooks.Events.OnApplicationPause(false);
+            Assert.That(lan.Cloud.AppPaused(), Is.False);
+            // (Lan.PauseChanged tells the Lan's Cloud too; what it does to HOST and JOIN: LanPlayTests)
+            lan.PauseChanged(true);
+            Assert.That(lan.Cloud.AppPaused(), Is.True);
+            lan.PauseChanged(false);
             Assert.That(lan.Cloud.AppPaused(), Is.False);
         }
 
@@ -286,6 +310,76 @@ namespace WolfArena.App.Tests
         }
 
         [Test]
+        public void AMatchWithoutInternetShowsTheMatchCardBeforeTheArena()
+        {
+            Action setBack = KeepLobbyHooks();
+            LobbyHooks.ResetForTests();              // (no other integration's hook runs in the lobby made here)
+            try
+            {
+                MatchCardOverTheLobby();
+            }
+            finally
+            {
+                setBack();
+                Loading.TopicForTest = "";
+                GameScenes.PendingNotice = null;
+                GameMarks.ResetForTests();
+            }
+        }
+
+        /// <summary>The lobby's hooks as this run has them (the app's own, set before the first scene); the answer sets them
+        /// back.</summary>
+        static Action KeepLobbyHooks()
+        {
+            FieldInfo[] all = Array.FindAll(typeof(LobbyHooks).GetFields(BindingFlags.Public | BindingFlags.Static), f => !f.IsLiteral && !f.IsInitOnly);
+            Assert.That(all, Is.Not.Empty, "the lobby's hooks are its public static fields");
+            object[] were = Array.ConvertAll(all, f => f.GetValue(null));
+            return () =>
+            {
+                for (int i = 0; i < all.Length; i++)
+                    all[i].SetValue(null, were[i]);
+            };
+        }
+
+        void MatchCardOverTheLobby()
+        {
+            // lobby_lan.gd _on_session: Loading.start_match(lobby), as every other match: the card with FIRST TO 5, 1 VS 1
+            // LOCAL and the other player's name for 1.2 s, then the arena. Before, the arena's load began on the bare lobby.
+            game.Profile["name"] = "NORTH WOLF";
+            game.Profile["name_set"] = true;
+            Loading.TopicForTest = "rounds";
+            var lobby = new Lobby();
+            lobby.Ready(new Vector2(1280f, 720f));
+            LanPage page = LanHooks.OpenPage(lobby);
+            LanHooks.Lan.Cloud.Opponent = new GDict { ["name"] = "SOUTH WOLF" };
+            Assert.That(Loading.Session, Is.Null, "no session, no name on another match's card");
+            page.Lan.Tab.OnSession(true);
+            Assert.That(page.Alive, Is.False, "the window closed");
+            Assert.That(lobby.Match, Is.Not.Null, "the lobby's match card");
+            Assert.That(lobby.Match.parent, Is.SameAs(lobby));
+            Assert.That(lobby.StartButton.Disabled, Is.True, "START greyed");
+            Assert.That((UiKit.Child(lobby.StartButton, "Caption") as Label)?.text, Is.EqualTo("LOADING"));
+            Assert.That(lobby.Match.Q<Label>("MatchMode").text, Is.EqualTo("LONE WOLF"));
+            var chips = new List<string>();
+            lobby.Match.Q("MatchChips").Query<Label>().ForEach(l => chips.Add(l.text));
+            Assert.That(chips, Is.EqualTo(new[] { "FIRST TO 5", "1 VS 1 LOCAL", "VS SOUTH WOLF" }));
+            Assert.That(lobby.Match.Status.text, Is.EqualTo("LOADING LONE WOLF (CARGO CAGE)..."));
+            Assert.That(game.Online, Is.True, "Game.online kept: the card's and the arena's");
+            Assert.That(flow.Calls, Is.Empty, "not before the card has been seen");
+            page.Lan.Tab.OnSession(true);
+            Assert.That(lobby.Query("MatchLoading").ToList().Count, Is.EqualTo(1), "START is greyed: a second session is left");
+            for (int i = 0; i < 90; i++)
+                lobby.Process(1.0 / 60.0);
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena" }), "then the arena, once");
+            // The other player goes while the card is up: still an online match that loads (the arena says who left).
+            page.Lan.Tab.OnEnded("left");
+            Assert.That(game.Online, Is.True);
+            // The next match against the bot is no match of this session.
+            LanHooks.SetSession(null);
+            Assert.That(Loading.Session == null || Loading.Session() == null, Is.True, "Game.session = null: nobody on the card");
+        }
+
+        [Test]
         public void TheLobbyLeavingLetsThePageGo()
         {
             var lobby = new VisualElement();
@@ -342,6 +436,82 @@ namespace WolfArena.App.Tests
             Assert.That(LanHooks.GameSession, Is.Not.Null);
         }
 
+        /// <summary>The relay's rooms as the server's part reads them, set by the test.</summary>
+        sealed class RoomCloud : ICloudLink
+        {
+            public string Tid = "", State = "", Code = "", StartedCode = "";
+            public bool Session;
+            public string MyId => "";
+            public bool HasIdentity() => false;
+            public bool InMatchNow() => false;
+            public void ProgressBack() { }
+            public string PublicKeyPem() => "";
+            public string SignText(string text) => "";
+            public string RoomTid => Tid;
+            public string JoinState => State;
+            public string JoiningCode() => Code;
+            public string RoomStartedCode() => StartedCode;
+            public bool InSession() => Session;
+            public bool SessionMulti => false;
+            public GDict Group { get; } = new GDict();
+        }
+
+        [Test]
+        public void APaidMatchHoldsThisPhoneUntilItIsOverOrItsRoomIsLeft()
+        {
+            // server_api.gd local_match_why() (G1), with _forget_unplayed() in it: a match without internet played meanwhile
+            // would leave this player away from the match it paid for.
+            var cloud = new RoomCloud();
+            Assert.That(LanHooks.LocalMatchWhy(null, false, cloud), Is.EqualTo(""));
+            Assert.That(LanHooks.LocalMatchWhy(new GDict(), false, cloud), Is.EqualTo(""), "no paid challenge: any match may start");
+            var hosted = new GDict { ["tid"] = "TID1", ["role"] = "host", ["code"] = "123456", ["started"] = false };
+            cloud.Tid = "TID1";
+            Assert.That(LanHooks.LocalMatchWhy(hosted, false, cloud), Is.EqualTo(LanTexts.PAID_ROOM), "in its room, before its START");
+            hosted["started"] = true;
+            Assert.That(LanHooks.LocalMatchWhy(hosted, false, cloud), Is.EqualTo(LanTexts.PAID_WAIT), "its START went, its match did not begin");
+            Assert.That(LanHooks.LocalMatchWhy(hosted, true, cloud), Is.EqualTo(LanTexts.PAID_WAIT), "its match is this phone's, its result due");
+            cloud.Tid = "";
+            Assert.That(LanHooks.LocalMatchWhy(hosted, true, cloud), Is.EqualTo(LanTexts.PAID_WAIT), "(its room closed for its match)");
+            Assert.That(LanHooks.LocalMatchWhy(hosted, false, cloud), Is.EqualTo(""),
+                "the room left, as the line says: nobody can start it here any more, and every fee comes back by itself");
+            cloud.Session = true;
+            Assert.That(LanHooks.LocalMatchWhy(hosted, false, cloud), Is.EqualTo(LanTexts.PAID_WAIT), "a match on now: not forgotten under it");
+            hosted["reported"] = true;
+            Assert.That(LanHooks.LocalMatchWhy(hosted, true, cloud), Is.EqualTo(""), "its result sent");
+            // A player of the room: its join of the room's code
+            cloud.Session = false;
+            var joined = new GDict { ["tid"] = "TID1", ["role"] = "player", ["code"] = "123456", ["started"] = true };
+            cloud.Code = "123456";
+            cloud.State = "in";
+            Assert.That(LanHooks.LocalMatchWhy(joined, false, cloud), Is.EqualTo(LanTexts.PAID_WAIT));
+            cloud.Code = cloud.State = "";
+            Assert.That(LanHooks.LocalMatchWhy(joined, false, cloud), Is.EqualTo(""), "left");
+            cloud.StartedCode = "123456";
+            Assert.That(LanHooks.LocalMatchWhy(joined, false, cloud), Is.EqualTo(LanTexts.PAID_WAIT), "its START came: its match is on its way");
+            Assert.That(LanHooks.LocalMatchWhy(joined, false, null), Is.EqualTo(LanTexts.PAID_WAIT), "no relay to ask yet: kept");
+        }
+
+        [Test]
+        public void HostAndJoinAskTheGamesServerForAPaidMatchFirst()
+        {
+            Assert.That(LanHooks.TabGame.LocalMatchWhy(), Is.EqualTo(""), "no server: nothing paid");
+            var api = new ServerApi(null, clock, files, game, log) { Cloud = new RoomCloud { Tid = "TID1" } };
+            Services.Register(api);
+            Assert.That(LanHooks.TabGame.LocalMatchWhy(), Is.EqualTo(""));
+            typeof(ServerApi).GetProperty("Paid").GetSetMethod(true).Invoke(api, new object[]
+            {
+                new GDict { ["tid"] = "TID1", ["role"] = "host", ["code"] = "123456", ["started"] = false },
+            });
+            LanPage page = LanHooks.OpenPage(new VisualElement());
+            Assert.That(page.Status.text, Is.EqualTo(LanTexts.PAID_ROOM));
+            page.Lan.Tab.PressHost();
+            page.Lan.Tab.PressJoin();
+            Assert.That(LanHooks.Lan.Role != "" || LanHooks.Lan.GettingReady(), Is.False, "neither opens");
+            page.Lan.Tab.OnSession(true);
+            Assert.That(flow.Calls, Is.Empty, "nor a match");
+            Assert.That(LanHooks.GameSession, Is.Null);
+        }
+
         [UnityTest]
         public IEnumerator TheLobbySceneLeavingIsTheLobbysExit()
         {
@@ -367,6 +537,25 @@ namespace WolfArena.App.Tests
             Assert.That(MulticastLock.Acquire(), Is.Null, "the Editor (Godot: OS.get_name() != \"Android\")");
             Assert.That(MulticastLock.TAG, Is.EqualTo("lonewolf"), "lan.gd's tag");
             Assert.That(log.Lines, Has.None.Contains(MulticastLock.NO_LOCK), "no lock off a phone is no news: no line");
+            Assert.That(MulticastLock.NotHeld(true), Is.False);
+            Assert.That(log.Lines, Has.None.Contains(MulticastLock.NO_LOCK));
+            Assert.That(MulticastLock.NotHeld(false), Is.True, "a phone that takes acquire() and holds no lock");
+            Assert.That(log.Lines.FindAll(l => l.Contains(MulticastLock.NO_LOCK)).Count, Is.EqualTo(1), "is a phone without the lock: one line");
+            Assert.That(log.Lines.Find(l => l.Contains(MulticastLock.NO_LOCK)), Does.Contain("(not held)"));
+        }
+
+        [Test]
+        public void OffAPhoneThereIsNoListOfNetworksAndAPhoneWithoutOneSaysWhyOnceARun()
+        {
+            Assert.That(AndroidNetworks.List(), Is.Null, "the Editor: the system's list of addresses alone");
+            Assert.That(log.Lines, Has.None.Contains(AndroidNetworks.NO_LIST));
+            AndroidNetworks.NoList("AndroidJavaException: java.lang.SecurityException: ACCESS_NETWORK_STATE");
+            AndroidNetworks.NoList("no connectivity service");
+            Assert.That(log.Lines.FindAll(l => l.Contains(AndroidNetworks.NO_LIST)), Is.EqualTo(new[]
+            {
+                "warn: WolfArena: PLAY WITHOUT INTERNET runs without Android's list of networks (AndroidJavaException: " +
+                "java.lang.SecurityException: ACCESS_NETWORK_STATE): it cannot tell a Wi-Fi's address from one of mobile data or a VPN",
+            }), "one warning a run, with why");
         }
 
         [Test]

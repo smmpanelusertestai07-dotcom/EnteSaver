@@ -50,10 +50,20 @@ MANIFEST = """N: android=http://schemas.android.com/apk/res/android (line=2)
         A: http://schemas.android.com/apk/res/android:dataExtractionRules(0x0101063e)=@0x7f0e0002
           E: activity (line=36)
             A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.godot.game.GodotApp" (Raw: "com.godot.game.GodotApp")
+            A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false
             A: http://schemas.android.com/apk/res/android:configChanges(0x0101001f)=0x5000ffff
+          E: activity-alias (line=60)
+            A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.godot.game.GodotAppLauncher" (Raw: "com.godot.game.GodotAppLauncher")
+            A: http://schemas.android.com/apk/res/android:exported(0x01010010)=true
+              E: intent-filter (line=64)
+                  E: action (line=65)
+                    A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.intent.action.MAIN" (Raw: "android.intent.action.MAIN")
+                  E: category (line=66)
+                    A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.intent.category.LAUNCHER" (Raw: "android.intent.category.LAUNCHER")
           E: receiver (line=89)
             A: http://schemas.android.com/apk/res/android:name(0x01010003)="androidx.profileinstaller.ProfileInstallReceiver" (Raw: "androidx.profileinstaller.ProfileInstallReceiver")
             A: http://schemas.android.com/apk/res/android:permission(0x01010006)="android.permission.DUMP" (Raw: "android.permission.DUMP")
+            A: http://schemas.android.com/apk/res/android:exported(0x01010010)=true
               E: intent-filter (line=95)
                   E: action (line=96)
                     A: http://schemas.android.com/apk/res/android:name(0x01010003)="androidx.profileinstaller.action.INSTALL_PROFILE" (Raw: "androidx.profileinstaller.action.INSTALL_PROFILE")
@@ -179,6 +189,64 @@ class ManifestCheck(unittest.TestCase):
         self.assertTrue(cm.rules_problems(cm.parse_dump(wrong_root), "data-extraction-rules",
                                           ("cloud-backup", "device-transfer"), "f"))
 
+    def test_the_transfer_to_another_kind_of_phone_lets_nothing_out_and_is_not_opted_in_to(self):
+        """Android 16 QPR2: <cross-platform-transfer>; its <platform-specific-params> is what opts an app in."""
+        root, sections = "data-extraction-rules", ("cloud-backup", "device-transfer", "cross-platform-transfer")
+        self.assertIn((root, sections), [(r, s) for _a, r, s in cm.RULE_FILES])
+        good = rule_dump(root, sections)
+        self.assertEqual(cm.rules_problems(cm.parse_dump(good), root, sections, "f"), [])
+        found = cm.rules_problems(cm.parse_dump(rule_dump(root, sections[:2])), root, sections, "f")
+        self.assertEqual(len(found), 1)
+        self.assertIn("cross-platform-transfer", found[0])
+        opted = good + '        E: platform-specific-params (line=90)\n          A: bundleId="x" (Raw: "x")\n'
+        found = cm.rules_problems(cm.parse_dump(opted), root, sections, "f")
+        self.assertEqual(len(found), 1)
+        self.assertIn("platform-specific-params", found[0])
+
+    def test_no_clear_text(self):
+        self.assertEqual(problems(MANIFEST.replace("isGame(0x010103f4)=true", "usesCleartextTraffic(0x010104ec)=false")), [])
+        found = problems(MANIFEST.replace("isGame(0x010103f4)=true", "usesCleartextTraffic(0x010104ec)=true"))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("clear text", found[0])
+
+        def config(base='cleartextTrafficPermitted="false"', trusts="system", more=""):
+            return cm.network_problems(cm.parse_text(
+                '<network-security-config><base-config %s><trust-anchors><certificates src="%s"/></trust-anchors>'
+                '</base-config>%s</network-security-config>' % (base, trusts, more)), "f")
+        self.assertEqual(config(), [])
+        self.assertEqual(config(base=""), [], "not said: no clear text, from target SDK 28 on")
+        self.assertEqual(config(more='<debug-overrides><trust-anchors><certificates src="user"/></trust-anchors></debug-overrides>'), [],
+                         "for a debuggable app alone, which no release is")
+        self.assertIn("clear text", config(base='cleartextTrafficPermitted="true"')[0])
+        self.assertIn("user", config(trusts="user")[0])
+        self.assertEqual(len(config(trusts="@raw/proxy")), 1)
+        inner = '<domain-config><domain>a.example</domain><domain-config cleartextTrafficPermitted="true"><domain>b.a.example</domain></domain-config></domain-config>'
+        self.assertIn("clear text", config(more=inner)[0])
+        self.assertTrue(cm.network_problems(cm.parse_text("<other/>"), "f"))
+
+    def test_only_the_launcher_or_what_a_permission_guards_is_open_to_other_apps(self):
+        def with_component(tag, *lines, filters=""):
+            return MANIFEST.replace("          E: receiver (line=89)\n", "          E: %s (line=80)\n" % tag + "".join(
+                "            A: %s:%s\n" % (NS, line) for line in ('name(0x01010003)="com.example.Open" (Raw: "com.example.Open")',) + lines)
+                + filters + "          E: receiver (line=89)\n")
+        view = ('              E: intent-filter (line=81)\n                  E: action (line=82)\n'
+                '                    A: %s:name(0x01010003)="android.intent.action.VIEW" (Raw: "android.intent.action.VIEW")\n' % NS)
+        exported, guard = "exported(0x01010010)=true", 'permission(0x01010006)="android.permission.DUMP" (Raw: "android.permission.DUMP")'
+        for tag in ("activity", "activity-alias", "service", "receiver", "provider"):
+            self.assertEqual(problems(with_component(tag)), [], tag)
+            self.assertEqual(problems(with_component(tag, exported, guard)), [], tag)
+            for text in (with_component(tag, exported), with_component(tag, exported, filters=view), with_component(tag, filters=view)):
+                found = problems(text)
+                self.assertEqual(len(found), 1, (tag, found))
+                self.assertIn("com.example.Open", found[0])
+        self.assertEqual(len(problems(MANIFEST.replace("android.intent.category.LAUNCHER", "android.intent.category.DEFAULT"))), 1)
+
+    def test_an_older_target_fails(self):
+        for older in ("35", "0x00000021"):
+            found = problems(MANIFEST.replace("targetSdkVersion(0x01010270)=36", "targetSdkVersion(0x01010270)=" + older))
+            self.assertEqual(len(found), 1, found)
+            self.assertIn("targets SDK", found[0])
+
     def test_bundle_manifest(self):
         self.assertEqual(cm.manifest_problems(cm.parse_text(BUNDLE), SIX), [])
         undeclared = BUNDLE.replace('android:protectionLevel="signature"', 'android:protectionLevel="normal"')
@@ -273,6 +341,9 @@ class BackupRules(unittest.TestCase):
     def test_compiled_rules_read_back(self):
         for _rid, _attr, name in rules.ATTRS:
             self.assertEqual(rules.rules_problems(rules.xml_tree(rules.rules_axml(name)), name), [])
+        sections = rules.xml_tree(rules.rules_axml("wa_data_extraction_rules"))[2]
+        self.assertEqual([(tag, {k: v[1] for k, v in attrs.items()}) for tag, attrs, _kids in sections],
+                         [("cloud-backup", {}), ("device-transfer", {}), ("cross-platform-transfer", {"platform": "ios"})])
         self.assertNotEqual(rules.rules_problems(rules.xml_tree(rules.rules_axml("wa_backup_rules")),
                                                  "wa_data_extraction_rules"), [])
 

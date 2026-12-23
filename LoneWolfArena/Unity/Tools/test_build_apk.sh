@@ -115,7 +115,84 @@ expect fail "  ... or another name" check_version "$APK" "${DEBUG_VERSION%% *}" 
 expect 0 "the debug APK carries Unity's debug key" check_signature "$APK" ""
 expect fail "the debug APK is not the release key" check_signature "$APK" "$FP"
 expect 0 "the debug APK passes the APK checks" check_apk "$APK" com.lonewolf.arena.unity
+RULES="$(sed -n 's/^android:dataExtractionRules -> //p' "$WORK/out.txt")"
+said "  ... its manifest's files read too (the backup and transfer rules)" "android:dataExtractionRules -> res/"
+said "  ... and its 64-bit libraries' own headers" "16 KB pages: ok"
 expect fail "the APK check wants the expected package" check_apk "$APK" com.lonewolf.arena
+# No phone is left out for a piece of hardware it lacks (aapt's badging: declared, or implied by a permission).
+"$BT/aapt" dump badging "$APK" > "$WORK/badging.txt"
+expect 0 "the APK requires no hardware" hardware_problem "$WORK/badging.txt"
+sed "s/^  uses-feature-not-required: name='android.hardware.wifi'/  uses-feature: name='android.hardware.wifi'/" "$WORK/badging.txt" > "$WORK/badging_wifi.txt"
+expect fail "  ... one that requires Wi-Fi is refused" hardware_problem "$WORK/badging_wifi.txt"
+said "  ... saying which" "android.hardware.wifi"
+# The same APK with one file changed: the transfer rules' file holds the older format's text, or a 64-bit library's
+# loaded parts are aligned for 4 KB pages alone (the zip's own alignment is right in both: zipalign cannot see it).
+changed_apk() {  # <out.apk> <entry> <python statements that change the bytearray b>
+  local dir="$WORK/changed"
+  rm -rf -- "$dir" && mkdir -p "$dir/$(dirname "$2")" && cp "$APK" "$dir/in.apk" || return 1
+  python3 -I - "$APK" "$2" "$dir/$2" "$3" << 'PY' || return 1
+import struct, sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+b = bytearray(z.read(sys.argv[2]))
+exec(sys.argv[4])
+open(sys.argv[3], "wb").write(b)
+PY
+  (cd "$dir" && "$BT/aapt" remove in.apk "$2" && "$BT/aapt" add -0 so in.apk "$2") > /dev/null \
+    && "$BT/zipalign" -f -P 16 4 "$dir/in.apk" "$1" && rm -rf -- "$dir"
+}
+BACKUP="$(sed -n 's/^android:fullBackupContent -> //p' "$WORK/all.txt" | head -1)"
+expect 0 "(an APK with other transfer rules is made)" changed_apk "$WORK/rules.apk" "$RULES" "b[:] = z.read('$BACKUP')"
+expect fail "an APK whose rules let files out in a transfer to another phone is refused" check_apk "$WORK/rules.apk" com.lonewolf.arena.unity
+said "  ... saying which file" "$RULES is <full-backup-content>"
+rm -f "$WORK/rules.apk"
+expect 0 "(an APK with a library for 4 KB pages alone is made)" changed_apk "$WORK/libs.apk" lib/arm64-v8a/libgame.so \
+  "o, = struct.unpack_from('<Q', b, 32); [struct.pack_into('<Q', b, o + 56 * i + 48, 0x1000) for i in range(struct.unpack_from('<H', b, 56)[0]) if struct.unpack_from('<I', b, o + 56 * i)[0] == 1]"
+expect fail "an APK with a library that 16 KB pages cannot load is refused" check_apk "$WORK/libs.apk" com.lonewolf.arena.unity
+said "  ... saying which" "libgame.so"
+rm -f "$WORK/libs.apk"
+# What the app's Java side writes into the phone's log (dexdump -d): the first line with the commit and the APK's build
+# number, in every kind of APK; and in a hardened one nothing of what a player types (the text input library's own lines).
+expect 0 "the APK's first log line names the code it was built from and its build number" check_java_log "$APK" "$WORK" 0 0
+said "  ... as the APK is stamped" ", build ${DEBUG_VERSION%% *} (${DEBUG_VERSION#* })"
+# (made-up APKs from here on: dexdump's and aapt's text as the real tools print it)
+mkdir -p "$WORK/stub"
+printf '#!/bin/sh\ncat "%s"\n' "$WORK/dex.txt" > "$WORK/stub/dexdump"
+printf '#!/bin/sh\necho "package: name='"'com.lonewolf.arena.unity' versionCode='1002' versionName='1.14.1-unity.2'"' platformBuildVersionName=16"\n' > "$WORK/stub/aapt"
+chmod +x "$WORK/stub/dexdump" "$WORK/stub/aapt"
+python3 -c 'import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("classes.dex", "dex")' "$WORK/java.apk"
+java_log() {  # <hardened> <release> <what the first line says, or none> <Log's method> [the class that calls it]
+  {
+    printf "Class #0            -\n  Class descriptor  : 'Lcom/google/androidgamesdk/gametextinput/%s;'\n" "${LIBRARY:-InputConnection}"
+    printf "Class #1            -\n  Class descriptor  : 'L%s;'\n" "${5:-com/google/androidgamesdk/gametextinput/InputConnection}"
+    printf '0f0cea: 7120 a008 0300                         |0045: invoke-static {v3, v0}, Landroid/util/Log;.%s:(Ljava/lang/String;Ljava/lang/String;)I // method@08a0\n' "$4"
+    [ "$3" = none ] || printf "Class #2            -\n  Class descriptor  : 'Lcom/lonewolf/arena/build/StampedApplication;'\n0f0d10: 1a00 0100                              |0003: const-string v0, \"WolfArena: %s\" // string@0001\n" "$3"
+  } > "$WORK/dex.txt"
+  (BT="$WORK/stub" && check_java_log "$WORK/java.apk" "$WORK" "$1" "$2")
+}
+CLEAN="built from 1a2b3c4d, build 1002 (1.14.1-unity.2)"
+DIRTY="built from 1a2b3c4d and changes that are in no commit, build 1002 (1.14.1-unity.2)"
+NAMELESS="built from a commit nobody named, build 1002 (1.14.1-unity.2)"
+expect 0 "a hardened APK whose text input library logs only warnings passes" java_log 1 1 "$CLEAN" w
+said "  ... and says its first log line" "WolfArena: $CLEAN"
+for level in v d i println; do
+  expect fail "  ... one that still has Log.$level there is refused" java_log 1 0 "$CLEAN" "$level"
+  said "  ... saying where" "InputConnection calls Log.$level 1 times"
+done
+expect 0 "  ... another class's Log.d is its own" java_log 1 0 "$CLEAN" d com/unity3d/player/UnityPlayer
+LIBRARY=Other expect fail "  ... and one whose library is not found under its name is refused" java_log 1 0 "$CLEAN" w com/unity3d/player/UnityPlayer
+said "  ... saying so" "is not in the APK under the name QuietTextInputSetup looks for"
+expect 0 "a test APK keeps the library's lines" java_log 0 0 "$CLEAN" d
+expect fail "an APK that does not say which code it was built from is refused" java_log 0 0 none w
+expect fail "  ... and one that names another build number" java_log 0 0 "built from 1a2b3c4d, build 1001 (1.14.1-unity.2)" w
+expect 0 "a test APK may be built from a changed tree and says so" java_log 0 0 "$DIRTY" w
+said "  ... in its first log line" "$DIRTY"
+expect fail "  ... a release may not" java_log 1 1 "$DIRTY" w
+said "  ... saying why" "a release is built from a commit and nothing else"
+expect 0 "a test APK whose commit nobody named passes" java_log 0 0 "$NAMELESS" w
+expect fail "  ... a release does not" java_log 1 1 "$NAMELESS" w
+said "  ... saying what to do" "Tools/install_uwrun.sh"
 # [sp-release] The update keeps the Godot game's home-screen icons (LauncherAliasSetup): the one launcher entry is its
 # alias, read from the manifest's tree as aapt prints it (changed here as a manifest without the step would be).
 "$BT/aapt" dump xmltree "$APK" AndroidManifest.xml > "$WORK/tree.txt"
@@ -168,20 +245,23 @@ hex() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 SECRET="$(hex 24)"
 printf '%s\n' "$SECRET" > "$WORK/keys/save_secret"   # (as the Godot build makes it: 48 hex digits, a newline)
 chmod 600 "$WORK/keys/save_secret"
+RECORDED="$WORK/tools/save_secret.sha256"   # (beside the stand-in project below: the secret of the releases)
+mkdir -p "$WORK/tools"
+printf '%s' "$SECRET" | sha256sum | cut -c1-64 > "$RECORDED"
 equal() {  # <name> <want> <got>
   if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "FAILED: $1"; FAILS=$((FAILS + 1)); fi
 }
-equal "the save secret is read as the Godot build reads it" "$SECRET" "$(read_save_secret "$WORK/keys/save_secret" 2> /dev/null)"
+equal "the save secret is read as the Godot build reads it" "$SECRET" "$(read_save_secret "$WORK/keys/save_secret" "$RECORDED" 2> /dev/null)"
 printf ' %s \n%s\n\n' "${SECRET:0:20}" "${SECRET:20}" > "$WORK/spaced_secret"
-equal "  ... its spaces and newlines removed, as tools/build_apk.sh does" "$SECRET" "$(read_save_secret "$WORK/spaced_secret" 2> /dev/null)"
+equal "  ... its spaces and newlines removed, as tools/build_apk.sh does" "$SECRET" "$(read_save_secret "$WORK/spaced_secret" "$RECORDED" 2> /dev/null)"
 printf '%s\n' "${SECRET:0:31}" > "$WORK/short_secret"
-expect fail "a save secret shorter than 32 characters stops the build" read_save_secret "$WORK/short_secret"
+expect fail "a save secret shorter than 32 characters stops the build" read_save_secret "$WORK/short_secret" "$RECORDED"
 said "  ... saying why" "shorter than 32 characters"
 grep -qF -- "${SECRET:0:31}" "$WORK/out.txt" && { echo "FAILED:   ... and shows it"; FAILS=$((FAILS + 1)); } || echo "ok:   ... without showing it"
 printf '%s\n' "$(tr 'a-f' 'A-F' <<< "$SECRET")" > "$WORK/upper_secret"
-expect fail "a save secret that is not lower-case hex stops the build" read_save_secret "$WORK/upper_secret"
+expect fail "a save secret that is not lower-case hex stops the build" read_save_secret "$WORK/upper_secret" "$RECORDED"
 said "  ... saying why" "not 32 to 1024 hex digits"
-expect fail "no save secret stops the build" read_save_secret "$WORK/keys/none"
+expect fail "no save secret stops the build" read_save_secret "$WORK/keys/none" "$RECORDED"
 said "  ... saying why" "never make a new one"
 
 EXTRA="$(hex 32)"
@@ -429,7 +509,16 @@ cp -p "$WORK/short_secret" "$WORK/keys/save_secret"
 script fail "build_apk.sh --release stops at a save secret shorter than 32 characters" "${REL[@]}" "$WORK/proj" "$WORK/out/rel.apk"
 said "  ... saying why" "shorter than 32 characters"
 [ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
+hex 24 > "$WORK/keys/save_secret"
+script fail "build_apk.sh --release stops at a save secret that is not the releases' (tools/save_secret.sha256)" "${REL[@]}" "$WORK/proj" "$WORK/out/rel.apk"
+said "  ... saying why" "is NOT the one the game's releases were built with"
+[ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
 cp -p "$WORK/save_secret.kept" "$WORK/keys/save_secret"
+mv "$RECORDED" "$WORK/recorded.kept"
+script fail "  ... and at the real one while nothing in the repository says which one that is" "${REL[@]}" "$WORK/proj" "$WORK/out/rel.apk"
+said "  ... saying what to do" "tools/save_secret.sh record"
+[ ! -s "$STUB_LOG" ] && echo "ok:   ... before building anything" || { echo "FAILED: it built"; FAILS=$((FAILS + 1)); }
+mv "$WORK/recorded.kept" "$RECORDED"
 release_keys_text "$SECRET" "$FP" > "$WORK/keys.expected"
 # (<out.apk> in a git work tree that ignores it: the keys must never be there, nor beside it, nor in the build
 # folder, while uwrun waits and builds)

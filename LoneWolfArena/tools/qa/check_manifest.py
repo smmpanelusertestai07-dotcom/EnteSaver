@@ -4,9 +4,13 @@
 Fails (one ERROR line each, exit 1) on: a permission that is not in tools/permissions.txt, a
 debuggable app, a manifest without android:allowBackup="false", and a missing
 android:fullBackupContent or android:dataExtractionRules, or rules that let any file out in a
-cloud backup or a device-to-device transfer (tools/apk_backup_rules.py writes them); and a target
-SDK of 37 or more (a manifest's, a preset's gradle_build/target_sdk) without
-android.permission.ACCESS_LOCAL_NETWORK, which PLAY WITHOUT INTERNET needs from then on.
+cloud backup or a transfer to another phone (tools/apk_backup_rules.py writes them); clear text
+traffic, or a network security config that permits it or trusts more than the system's certificate
+authorities; a part of the app that other apps can start or read, but the launcher and what a
+permission guards; a target SDK below 36; and one of 37 or more (a manifest's, a preset's
+gradle_build/target_sdk) without android.permission.ACCESS_LOCAL_NETWORK, which PLAY WITHOUT
+INTERNET needs from then on. Both games' release builds ask this (tools/build_apk.sh,
+Unity/Tools/build_apk.sh), and CI.
 
   check_manifest.py apk <app.apk> [aapt2]       an APK, read with aapt2 (dump xmltree and resources;
                                                 the newest in $ANDROID_HOME/build-tools by default)
@@ -30,7 +34,9 @@ ANDROID_NS = "http://schemas.android.com/apk/res/android"
 DOMAINS = ("root", "file", "database", "sharedpref", "external",
            "device_root", "device_file", "device_database", "device_sharedpref")
 RULE_FILES = (("fullBackupContent", "full-backup-content", ("",)),
-              ("dataExtractionRules", "data-extraction-rules", ("cloud-backup", "device-transfer")))
+              ("dataExtractionRules", "data-extraction-rules",
+               ("cloud-backup", "device-transfer", "cross-platform-transfer")))
+COMPONENTS = ("activity", "activity-alias", "service", "receiver", "provider")
 USES_PERMISSION = ("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")
 OWN_RECEIVER_PERMISSION = ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 # Android 17 (SDK 37): an app that targets it finds and reaches other devices on the local network
@@ -39,6 +45,9 @@ OWN_RECEIVER_PERMISSION = ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 LOCAL_NETWORK_SDK = 37
 PREVIEW_SDK = 10000
+# The SDK both games are made and tested for (Android 16). A lower one turns protections off, and Google
+# Play takes no update with it.
+TARGET_SDK = 36
 LOCAL_NETWORK_WHY = (": from Android 17 (SDK 37) PLAY WITHOUT INTERNET finds and reaches no other phone"
                      " without it (it needs the owner's yes in tools/permissions.txt, and an ask on the"
                      " HOST / JOIN tap)")
@@ -113,9 +122,52 @@ def parse_text(text):
     return convert(ET.fromstring(text))
 
 
-def application(root):
+def _application(root):
     apps = [kid for kid in root[2] if kid[0] == "application"]
-    return apps[0][1] if len(apps) == 1 else None
+    return apps[0] if len(apps) == 1 else None
+
+
+def application(root):
+    app = _application(root)
+    return app[1] if app else None
+
+
+def exported_problems(app):
+    """The parts of the app that any other app could start or read: all but the launcher (action MAIN,
+    category LAUNCHER) and what a permission guards must say android:exported="false" (a part with an
+    intent filter must say one of the two, or it counts as open)."""
+    problems = []
+    for tag, attrs, kids in app[2]:
+        if tag not in COMPONENTS:
+            continue
+        filters = [kid for kid in kids if kid[0] == "intent-filter"]
+        exported = attrs.get("android:exported", "true" if filters else "false")
+        launcher = any({("action", "android.intent.action.MAIN"), ("category", "android.intent.category.LAUNCHER")}
+                       <= {(kid[0], kid[1].get("android:name")) for kid in one[2]} for one in filters)
+        if exported != "false" and not launcher and not attrs.get("android:permission"):
+            problems.append("any other app can open the %s %s (android:exported is %s, and no permission guards it)"
+                            % (tag, attrs.get("android:name", "?"), attrs.get("android:exported", "not said")))
+    return problems
+
+
+def network_problems(root, label):
+    """What a network security config permits that it must not: clear text, or certificates of others than
+    the system's authorities (its debug-overrides count for a debuggable app alone, which no release is)."""
+    if root[0] != "network-security-config":
+        return ["%s is <%s>, not <network-security-config>" % (label, root[0])]
+    problems = []
+
+    def look(node):
+        tag, attrs, kids = node
+        if attrs.get("cleartextTrafficPermitted", "false") != "false":
+            problems.append("%s <%s> permits clear text" % (label, tag))
+        if tag == "certificates" and attrs.get("src") != "system":
+            problems.append("%s trusts certificates from %s, not only the system's" % (label, attrs.get("src", "?")))
+        for kid in kids:
+            if kid[0] != "debug-overrides":
+                look(kid)
+    look(root)
+    return problems
 
 
 def target_sdk(root):
@@ -150,6 +202,8 @@ def manifest_problems(root, allowed):
                 continue
             problems.append("the manifest asks for %s, which is not in tools/permissions.txt" % (name or "?"))
     target = target_sdk(root)
+    if target is not None and target < TARGET_SDK:
+        problems.append("the manifest targets SDK %d, below %d, the one the game is made and tested for" % (target, TARGET_SDK))
     if target is not None and target >= LOCAL_NETWORK_SDK and LOCAL_NETWORK not in asked:
         problems.append("the manifest targets SDK %d but does not ask for %s%s"
                         % (target, LOCAL_NETWORK, LOCAL_NETWORK_WHY))
@@ -160,6 +214,9 @@ def manifest_problems(root, allowed):
         problems.append("the app is debuggable (android:debuggable=%s)" % app["android:debuggable"])
     if app.get("android:allowBackup") != "false":
         problems.append("android:allowBackup is %s, not false" % app.get("android:allowBackup", "missing (true)"))
+    if app.get("android:usesCleartextTraffic", "false") != "false":
+        problems.append("the app may send clear text (android:usesCleartextTraffic=%s)" % app["android:usesCleartextTraffic"])
+    problems += exported_problems(_application(root))
     for attr, _root, _sections in RULE_FILES:
         value = app.get("android:" + attr, "")
         if not value.startswith("@"):
@@ -183,6 +240,8 @@ def rules_problems(root, expected, sections, label):
         rules = found[0][2]
         if any(rule[0] == "include" for rule in rules):
             problems.append(where + " includes files")
+        # (<platform-specific-params> is what makes an app part of a transfer to another kind of phone)
+        problems += ["%s has a <%s>" % (where, rule[0]) for rule in rules if rule[0] not in ("include", "exclude")]
         out = {rule[1].get("domain") for rule in rules if rule[0] == "exclude" and rule[1].get("path") == "."}
         missing = [d for d in DOMAINS if d not in out]
         if missing:
@@ -226,6 +285,11 @@ def check_apk(apk, aapt2, allowed):
             continue
         problems += rules_problems(parse_dump(dump("xmltree", "--file", path)), expected, sections, path)
         print("android:%s -> %s" % (attr, path))
+    ref = app.get("android:networkSecurityConfig")
+    if ref:
+        path = files.get(ref)
+        problems += (network_problems(parse_dump(dump("xmltree", "--file", path)), path) if path
+                     else ["android:networkSecurityConfig points at %s, which is no xml file of the APK" % ref])
     perms = [kid[1].get("android:name") for kid in root[2] if kid[0] in USES_PERMISSION]
     print("permissions: " + ", ".join(sorted(p or "?" for p in perms)))
     return problems

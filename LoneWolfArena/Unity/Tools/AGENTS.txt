@@ -128,6 +128,12 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
       first goldens build compiles IL2CPP once more, for a development player (about 11 minutes on a
       busy machine; then about 3). About 55 MB; delete it once it is on the phone. Only the
       integrator installs it on a phone.
+      WHICH CODE A PHONE RUNS: the first line of every APK in the phone's log (logcat -d -s Unity), of any
+      kind, a release too, is "WolfArena: built from <commit>, build <n> (<name>)", written before Unity
+      starts (Scripts/Editor/BuildStampSetup.cs). uwrun gives the build the short sha of your worktree's
+      HEAD; when the project's folder holds a file that is not as in that commit, the line says "<commit>
+      and changes that are in no commit". Commit first, then build what goes on a phone, and quote that line in
+      whatever you write about the phone.
   uwrun shot <worktree> <scene> <out.png> [w h]
       One scene as the player sees it, in a PNG (the Unity half of a screenshot pair with the Godot
       game's screens, PLAN 7): the Editor in batch mode WITH graphics (OpenGL core on Mesa's llvmpipe,
@@ -178,8 +184,13 @@ THE COMMANDS (<worktree> is your git worktree; relative paths work)
     Tools/build_apk.sh --live-test --accounts <id>[,<id>...] <worktree> <out>-LIVETEST.apk
     Tools/build_apk.sh --test-world <file with the address> <worktree> <out>-TESTWORLD.apk
                                      the integrator's build and its checks (signer, package, ABIs,
-                                     alignment, permissions, manifest, every Java package and native
-                                     library named in Licences.txt; never a fast test APK or one
+                                     alignment in the zip and inside the libraries, permissions, no
+                                     hardware a phone must have, the manifest with its backup, transfer
+                                     and network rules (LoneWolfArena/tools/qa, as the Godot build),
+                                     every Java package and native library named in Licences.txt, the
+                                     app's first log line with its commit and build number, and in a
+                                     release or with WA_HARDEN=1 nothing in the log of what a player
+                                     types; never a fast test APK or one
                                      without frame pacing: WA_FAST and WA_NO_PACING are refused);
                                      the APK lands at <out.apk> only when
                                      all pass, and never in a git work tree unless git ignores it there
@@ -527,6 +538,21 @@ RELEASE BUILD (PLAN 2.11, the release fence: the integrator's, for the switch-ov
       a version, a version without keys, a fast, goldens or development build with them: nothing is built.
   The version the game REPORTS to the server stays BuildInfo.Version and VersionCode (1.14.1 and 32: the
   server's update and mixed-client checks know that version) in every build, the release too.
+  THE SMOKE RUN, before every --release build. A release is made as no other APK is (hardened:
+  Scripts/Editor/ReleaseHardening.cs, managed stripping High, IL2CPP Master), and stripping can take away
+  what only reflection reaches. No test on this machine sees such a fault, and the ordinary test APK does not
+  have it: the players would be the first. So, from the commit the release will be built from:
+    a. WA_HARDEN=1 UW_ENV=<env.sh> Tools/build_apk.sh <worktree> <out.apk>: the test app, hardened as a
+       release is ("hardened: ..." in the build's last line), with every check above;
+    b. on a cloud phone, over the test app, the whole game once: first start, sign-in as far as a test build
+       goes, a training match to its results page, PLAY WITHOUT INTERNET (host and join), voice and chat, a
+       text typed with the phone's keyboard, every page of the lobby, settings and wardrobe; then stop it and
+       start it again: level, name, settings and looks are still there;
+    c. the phone's log of that run: its first line names that commit, no exception, no error of the game, and
+       nothing of the text you typed (Scripts/Editor/QuietTextInputSetup.cs);
+    d. only then --release, from the same commit. A fault: a line in Assets/WolfArena/link.xml keeps what
+       stripping took away; then from a. again.
+  Written down with the release: the commit, the phone's Android version, the day, who looked.
   The game's keys go into the release as the Godot build puts them into res://build_keys.gd
   (LoneWolfArena/tools/build_apk.sh), but only into a build slot:
   1. build_apk.sh refuses a project that is not the test app's, a release version that breaks the rules
@@ -534,7 +560,11 @@ RELEASE BUILD (PLAN 2.11, the release fence: the integrator's, for the switch-ov
      it reads the key folder (LW_KEY_DIR in env.sh): release.keystore and release.pass for apksigner and keytool,
      and save_secret (spaces and line ends dropped, as the Godot build does). A secret shorter than 32
      characters, or not hex digits, stops the build: a release needs the secret the Godot releases were
-     built with, never a new one (that fails every player's signed profile: PLAN 2.5d). The game's signers:
+     built with, never a new one (that fails every player's signed profile: PLAN 2.5d). So does a secret
+     whose SHA-256 is not the one in LoneWolfArena/tools/save_secret.sha256 of the repository that is built
+     (a wrong or a cut copy out of a backup), and that file missing: the owner writes it once, with the key
+     folder of the last release, `LoneWolfArena/tools/save_secret.sh record --apk <the APK the players
+     have>`, and it is committed (the Godot build asks the same file). The game's signers:
      the release certificate's SHA-256, then each of LW_EXTRA_SIGNERS (64 hex digits, colons allowed; 15
      at most).
   2. It hands the text of BuildKeys.Release.cs to uwrun on a pipe alone (UW_RELEASE_KEYS_FD, only for
@@ -617,8 +647,8 @@ LIVE-TEST BUILD (plan S28: the integrator's alone, for the first online test on 
   ends in -LIVETEST (and no other build's holds LIVETEST). At its start the build writes one line to the
   log ("WolfArena: TEST BUILD - NOT FOR PLAYERS (<version>): ..."; App/LiveTestStart.cs), shows the banner
   TEST BUILD - NOT FOR PLAYERS on every screen (App/LiveTestBanner.cs), and the login's version label ends
-  in -LIVETEST. Never give such an APK to a player or put it on the download site (wa-dl's pack step should
-  refuse a version name that ends in -LIVETEST): install it over the Unity test app on the test phones
+  in -LIVETEST. Never give such an APK to a player or put it on the download site (wa-dl's pack step refuses
+  its package and a version name with LIVETEST): install it over the Unity test app on the test phones
   only (their accounts stay), and delete it after the test.
 
 TEST-WORLD BUILD (the integrator's alone: online matches of two test phones on a private test world of ours)
@@ -663,7 +693,7 @@ TEST-WORLD BUILD (the integrator's alone: online matches of two test phones on a
   Scripts/Net.Protocol/Match/MatchNetMeter.cs says what each counts) in the place of the server's answer, and the
   log gets one line a match when it is over ("WolfArena: online match over: 100 s, ping 41 ms (30 to 90), ...").
   Whoever has such an APK can read the address in it: our own test phones only, never the download site (its pack
-  step should refuse a version name that ends in -TESTWORLD as it should -LIVETEST), and delete it with its world.
+  step refuses com.lonewolf.arena.world and a version name with TESTWORLD), and delete it with its world.
   A new address needs a new APK, and both phones the same one.
 
 RULES IN SHORT

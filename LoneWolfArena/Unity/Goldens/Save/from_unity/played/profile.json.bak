@@ -1,5 +1,5 @@
 {
-	"_sig": "e507cbb21c63f854972db72a9c76f57a67c7e9834eada0fbbbe8c8cb2e6d0ee8",
+	"_sig": "f2624688ca4ae84ae18318cf11a105965f9a9131b79a26de9241eea1441376ff",
 	"avatar": "frostbite",
 	"banner": "aurora",
 	"blocked": [
@@ -139,11 +139,6 @@
 	"name_set": true,
 	"profile_version": 3,
 	"recent": [
-		{
-			"id": "e57d216c31ab8764e459462926591425",
-			"name": "ALPHA ONE",
-			"t": 1780001110
-		},
 		{
 			"id": "6674c52122ba6522b8629d0e9186c7e4",
 			"name": "RIVAL",

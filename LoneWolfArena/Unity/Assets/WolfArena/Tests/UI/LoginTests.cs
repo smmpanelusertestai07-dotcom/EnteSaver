@@ -371,11 +371,19 @@ namespace WolfArena.UI.Tests
             var lan = new Lan(null, clock, files, game, null, log, null);
             var beacon = lan.Beacon().Keys();
             beacon.Sort(StringComparer.Ordinal);
-            Assert.That(beacon, Is.EqualTo(new[] { "bundle", "id", "lw", "name", "nonce", "pk", "port", "t" }),
-                "the beacon: name, outfit, player ID and public key (and how to reach the game)");
+            Assert.That(beacon, Is.EqualTo(new[] { "bundle", "caps", "id", "lw", "name", "nonce", "pk", "port", "t", "v" }),
+                "the beacon: name, outfit, player ID, public key and which version of the game (and how to reach the game)");
             var seek = lan.SeekMsg().Keys();
             seek.Sort(StringComparer.Ordinal);
-            Assert.That(seek, Is.EqualTo(new[] { "lw", "n", "t" }), "the seek: the search's random number, never the player ID");
+            Assert.That(seek, Is.EqualTo(new[] { "lw", "n", "t", "v" }),
+                "the seek: the search's random number and which version of the game, never the player ID");
+            // (The two say which version of the game the phone has since they tell UPDATE NEEDED. The page is not shown yet;
+            // with the page the notice must say so, in main's login.gd's words: Tools/ported_from/gap_lan_page.txt, THE
+            // PRIVACY NOTICE.)
+            string local = Login.PrivacySections().Find(s => s.title == "Play without internet").text;
+            if (LobbyRules.LAN_SHOWN)
+                Assert.That(local, Does.Contain("your name, outfit, player ID, public key and which version of the game you play so they can find you")
+                    .And.Contain("a random number made for each search and which version of the game you play, never your player ID"));
             // the Terms of Use
             string terms = Joined(Login.TermsSections());
             foreach (var what in new[]

@@ -11,7 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { describe, test } from 'node:test';
 import { STATEMENT_MAX, checkSql, literal, restoreSql, rowsOf, schemaDiff, wranglerRows } from '../src/restore.js';
-import { kindOf } from '../src/snapshot.js';
+import { backup, kindOf } from '../src/snapshot.js';
 import { MONEY_MIGRATIONS, PAY_MIGRATIONS, backupEnv, cronAt, cronTime, insertRow, rowOf, seed } from './helpers.mjs';
 
 const SERVER = new URL('../../', import.meta.url);
@@ -136,10 +136,10 @@ describe('restore, the local proof', () => {
     assert.throws(() => restoreSql(runs.filter((r) => r.run !== 2), parts, 3), /ledger: run 1 ends at rowid 30, run 3 starts after 40: a good run is missing/);
     assert.throws(() => restoreSql(runs.filter((r) => r.run !== 1), parts, 3), /ledger: no base \(a copy from its first row\) at or before run 3/);
     assert.throws(() => restoreSql(runs.map((r) => (r.run === 3 ? { ...r, state: 'failed' } : r)), parts, 3), /run 3 is not in the input as a good run/);
-    // run 1's FULL parts pruned (a run past the newest 8)
+    // run 1's FULL parts pruned (a run older than 8 weeks)
     env.BACKUP.db.exec("DELETE FROM backup_parts WHERE run = 1 AND kind = 'full'");
     const one = drillInput(env, 1);
-    assert.throws(() => restoreSql(one.runs, one.parts, 1), /accounts: run 1 has 0 of its 30 rows in the input \(only the newest 8 good runs keep their FULL parts\)/);
+    assert.throws(() => restoreSql(one.runs, one.parts, 1), /accounts: run 1 has 0 of its 30 rows in the input \(a run keeps its FULL parts for 8 weeks\)/);
   });
 
   test('the count check runs on D1: one statement a table, none with more than 5 SELECT terms; every table once, with its count', async () => {
@@ -193,6 +193,65 @@ describe('restore, the local proof', () => {
   });
 });
 
+describe('a run that does not hold everything', () => {
+  test('what is not in it is named, with the newest run that has that table whole; a table it left out is not in the SQL', () => {
+    const cols = ['tid'];
+    const full = (only) => ({ kind: 'full', cols, rows: 1, bytes: 9, ...(only ? { only: 'under way' } : {}) });
+    const runs = [
+      { run: 1, state: 'ok', manifest: { tables: { accounts: full(), challenges: full(), entries: full() }, skipped_size: [], behind: {} } },
+      { run: 2, state: 'ok', manifest: { tables: { accounts: full(), challenges: full(), entries: full() } } }, // (a run of the first version: no `behind`)
+      { run: 3, state: 'failed', manifest: { tables: {} } },
+      { run: 4, state: 'partial', manifest: { tables: { accounts: full(), challenges: full(true), entries: full(true) }, skipped_size: ['challenges', 'entries'], behind: {} } },
+      { run: 5, state: 'partial', manifest: { tables: { challenges: full(true) }, skipped_size: ['accounts', 'challenges', 'entries', 'downloads'], behind: { ledger: 1234 } } },
+      { run: 6, state: 'ok', manifest: { tables: { accounts: full(), restores: full() } } }, // (the first version's too: it copied `restores`)
+    ];
+    const part = (run, n, tbl) => ({ run, part: n, tbl, kind: 'full', lo: 1, rows: 1, data: '[["a"]]' });
+    const parts = [part(1, 1, 'accounts'), part(1, 2, 'challenges'), part(1, 3, 'entries'), part(4, 1, 'accounts'), part(4, 2, 'challenges'), part(4, 3, 'entries'), part(5, 1, 'challenges')];
+    assert.deepEqual(restoreSql(runs, parts, 1).missing, []);
+    assert.deepEqual(restoreSql(runs, parts, 4).missing, [{ table: 'challenges', only: true, whole: 2 }, { table: 'entries', only: true, whole: 2 }]);
+    const got = restoreSql(runs, parts, 5);
+    assert.deepEqual(got.missing, [
+      { table: 'accounts', only: false, whole: 4 }, { table: 'challenges', only: true, whole: 2 }, { table: 'entries', only: false, whole: 2 },
+      { table: 'downloads', only: false, whole: null }, { table: 'ledger', rows: 1234 },
+    ]);
+    assert.deepEqual(got.counts, { challenges: 1 });
+    assert.deepEqual(got.statements, [`INSERT INTO "challenges" ("tid") VALUES ('a');`]);
+    // a table no copy may keep any more: never restored, its parts in the input or not (left says so)
+    assert.deepEqual(got.left, []);
+    for (const more of [[], [part(6, 2, 'restores')]]) {
+      const six = restoreSql(runs, [...parts, part(6, 1, 'accounts'), ...more], 6);
+      assert.deepEqual([six.left, six.counts, six.missing], [['restores'], { accounts: 1 }, []]);
+      assert.deepEqual(six.statements, [`INSERT INTO "accounts" ("tid") VALUES ('a');`]);
+    }
+  });
+
+  test('the tool says it', async () => {
+    const env = backupEnv();
+    seed(env.DB, 0, 10);
+    await cronAt(env, sunday(0));
+    seed(env.DB, 10, 400, ['ledger']);
+    for (let i = 10; i < 300; i++) insertRow(env.DB, 'challenges', { ...rowOf(env.DB, 'challenges', i), state: 'done' });
+    const cut = await backup(env, sunday(1), 45000);
+    assert.deepEqual([cut.state, cut.skipped_size, Object.keys(cut.behind)], ['partial', ['challenges', 'entries', 'match_paid', 'match_seats'], ['ledger']]);
+    const dir = mkdtempSync(join(tmpdir(), 'wa-restore-'));
+    try {
+      const { runs, parts } = drillInput(env, 2);
+      writeFileSync(join(dir, 'run.json'), JSON.stringify([{ results: runs }, { results: parts }]));
+      writeFileSync(join(dir, 'schema.json'), JSON.stringify([{ results: masterOf(newDb()) }]));
+      const out = execFileSync(process.execPath, [TOOL, join(dir, 'run.json'), join(dir, 'schema.json'), join(dir, 'restore.sql')], { encoding: 'utf8' });
+      assert.match(out, /\n {2}NOT IN RUN 2: the finished rooms of challenges \(whole in run 1\)\n/);
+      assert.match(out, new RegExp(`\\n {2}NOT IN RUN 2: the newest ${cut.behind.ledger} rows of ledger \\(it was too long for one night\\)\\n`));
+      const db = newDb();
+      db.exec(readFileSync(join(dir, 'restore.sql'), 'utf8'));
+      assert.deepEqual(textOf(db, 'accounts'), textOf(env.DB.db, 'accounts'));
+      assert.equal(db.prepare("SELECT count(*) AS n FROM challenges WHERE state NOT IN ('open', 'started')").get().n, 0);
+      assert.deepEqual(checkRows(db, readFileSync(join(dir, 'restore.check.sql'), 'utf8')), []);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('tools/restore.mjs', () => {
   test("wrangler's --json output in, restore.sql and restore.check.sql out; counts printed, never a value; a wrong schema writes nothing", async () => {
     const { env, at } = await threeRuns();
@@ -204,6 +263,8 @@ describe('tools/restore.mjs', () => {
       writeFileSync(join(dir, 'schema.json'), JSON.stringify([wrap(masterOf(newDb()))]));
       const out = execFileSync(process.execPath, [TOOL, join(dir, 'run.json'), join(dir, 'schema.json'), join(dir, 'restore.sql')], { encoding: 'utf8' });
       assert.match(out, /^run 3: \d+ statements in /);
+      // (when it was made: what happened after it has to be entered by hand)
+      assert.match(out, /\n {2}THE COPY'S TIME: 2027-01-03 02:53 IST\. The payouts and payments after it are NOT in it: README\.txt RESTORE DRILL step 6/);
       assert.match(out, /\n {2}ledger +640 rows {2}runs 1-3\n/);
       assert.match(out, /\n {2}accounts +41 rows {2}run 3\n/);
       assert.doesNotMatch(out, /quoted|plain|emoji/);

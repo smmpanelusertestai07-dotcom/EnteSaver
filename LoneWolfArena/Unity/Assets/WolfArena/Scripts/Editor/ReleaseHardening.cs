@@ -8,12 +8,13 @@
 //   - no development build, no script debugging, no profiler, no wait for a debugger (and Strip Engine Code, cleartext not
 //     allowed and IL2CPP checked: ProjectSetup sets them for every APK);
 //   - the scripting define WA_HARDENED, by which App's ReleaseLog keeps the phone's log to warnings and errors without
-//     personal data (a release package's player does so without it too).
+//     personal data (a release package's player does so without it too);
+//   - Google's text input library without its debug log lines (QuietTextInputSetup): what a player types is not in the log.
 // Every release build is hardened: the release package (BuildInfo.ReleasePackage, the switch-over) or the release keys in
-// the project (THE RELEASE FENCE). A test APK is hardened when asked: WA_HARDEN=1 uwrun apk <worktree> <out.apk>, the
-// integrator's smoke test of a release's stripping on a cloud phone before the first release (stripping High can remove
-// what only reflection reaches: a fault shows only in a stripped player). Never the goldens APK (its test runner needs
-// the reflection High removes, GoldenBuild keeps Minimal), never a fast test APK (IL2CPP Debug), never a development
+// the project (THE RELEASE FENCE). A test APK is hardened when asked: WA_HARDEN=1 Tools/build_apk.sh <worktree> <out.apk>
+// (or uwrun apk), for THE SMOKE RUN on a cloud phone before every release (Tools/AGENTS.txt: RELEASE BUILD; stripping High
+// can remove what only reflection reaches: a fault shows only in a stripped player). Never the goldens APK (its test runner
+// needs the reflection High removes, GoldenBuild keeps Minimal), never a fast test APK (IL2CPP Debug), never a development
 // build: Prepare refuses them. Set for one build after ProjectSetup.Check and put back by Restore, as PrepareFast and
 // GoldenBuild do (the worktree's ProjectSettings never change: `uwrun setup` and ProjectSetup are the integrator's).
 // Debug symbols: the native libraries Unity packs into the APK are stripped (a test APK of 5 Dec read with readelf: no
@@ -69,6 +70,14 @@ namespace WolfArena.EditorTools
             throw new ArgumentException(Ask + " must be 1 (a test APK built as a release is: managed stripping High, IL2CPP "
                                         + "Master) or 0, not '" + ask + "'");
         }
+
+        /// <summary>
+        /// Whether the build being made is a hardened one: Prepare's settings are in force (no other build has them), for the
+        /// steps Unity runs inside the build (QuietTextInputSetup). Read from the settings, so it outlives a reload of the
+        /// Editor's scripts.
+        /// </summary>
+        public static bool InForce => PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.Android) == ManagedStrippingLevel.High
+            && PlayerSettings.GetIl2CppCompilerConfiguration(NamedBuildTarget.Android) == Il2CppCompilerConfiguration.Master;
 
         /// <summary>
         /// Sets the hardened settings for this build (Restore puts them back) and says what it set. Refuses, before it

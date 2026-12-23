@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using WolfArena.Core;
 using WolfArena.Save;
+using WolfArena.Server;
 using WolfArena.UI;
 
 namespace WolfArena.App
@@ -23,14 +24,27 @@ namespace WolfArena.App
         /// </summary>
         public static bool TrainingOnly;
 
+        /// <summary>The popup of a start that could not copy the old game's files (StorageGate.Copy; Unity only:
+        /// Tools/ported_from/gap_keep.txt): what is so, what is not lost, what to do.</summary>
+        public const string NOT_COPIED_TITLE = "NOTHING IS SAVED NOW";
+        public const string NOT_COPIED_TEXT = "Your saved game could not be copied, so nothing you do now is saved. "
+            + "Nothing is lost: all you had is as it was. Free some space on this phone, then close the game and start it again.";
+
+        bool notCopiedSaid;
+        AsyncOperation loading;             // the last load asked for, and its scene
+        string loadingScene;
+
         /// <summary>The scene on the screen (one of SceneNames).</summary>
         public string Current => SceneManager.GetActiveScene().name;
 
         /// <summary>The app's scene flow; the screens learn from it which scenes are in this build (GameScenes.SceneIn:
-        /// the lobby's START plays no team match whose arena is not in).</summary>
+        /// the lobby's START plays no team match whose arena is not in), and the server's client, before any page is on
+        /// the screen, what this phone could not keep (ServerApi.FollowStorage: BUY and the paid rooms shut).</summary>
         public SceneFlow()
         {
             GameScenes.SceneIn = HasEntry;
+            if (Services.TryGet<ServerApi>(out var api))
+                api.FollowStorage();
         }
 
         /// <summary>goto_login: the login until the guest has passed it, the lobby after that (GameScenes).</summary>
@@ -72,10 +86,30 @@ namespace WolfArena.App
         /// <summary>Whether a scene's content is in this build: its entry is registered (SceneEntry).</summary>
         static bool HasEntry(string scene) => SceneEntry.EntryFor(scene) != null;
 
-        static void Load(string scene)
+        /// <summary>The way to a scene. A scene that is on its way already is not loaded a second time: a second tap on LOBBY
+        /// (or on START) built the whole screen, dropped it and built it again. (Godot's change_scene_to_file takes effect
+        /// at the frame's end, so its second tap finds no button.)</summary>
+        void Load(string scene)
         {
+            if (loading != null && !loading.isDone && loadingScene == scene)
+                return;
             Time.timeScale = 1f;
-            SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
+            if (scene == SceneNames.Lobby)
+                SayNotCopied();
+            loadingScene = scene;
+            loading = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
+        }
+
+        /// <summary>A start that could not copy the old game's files saves nothing (FileStore): the first lobby says it in a
+        /// popup, once a run. A notice that waits already (a match that could not start, or ended early) is the player's
+        /// first: then the lobby after it says this one. (Load's; the tests call it.)</summary>
+        public void SayNotCopied()
+        {
+            if (notCopiedSaid || StorageGate.Copy.Length == 0 || GameScenes.PendingNotice.HasValue
+                || global::WolfArena.Game.Arena.MatchNotice is { Count: > 0 })
+                return;
+            notCopiedSaid = true;
+            GameScenes.PendingNotice = (NOT_COPIED_TITLE, NOT_COPIED_TEXT);
         }
     }
 }

@@ -304,18 +304,22 @@ test('missing ticks: the held values go on (FIRE too) with no presses; away: sta
   assert.equal(f.stats.shots, shots1, 'away: no fire');
 });
 
-test('late ticks: the stick and look are dropped, a press is kept once; bit 5 tells the phone', () => {
+test('late ticks: the newest one\'s look and stick count from the next step on, a press is kept once; bit 5 tells the phone', () => {
   const { host, room, a, b } = fighting();
   const f = room.match.fighters[0];
   // a's next ticks are held up on the way: the room steps them without them, then they come
   const held = a.next;
   play(host, room, [b], 10);
   const y0 = f.m.yaw;
-  a.input(held, [tickOf({ yaw: y0 + 1, buttons: BTN.JUMP }, a), tickOf({ yaw: y0 + 1, buttons: BTN.JUMP }, a)], room.tick);
+  a.input(held, [tickOf({ yaw: y0 + 1, buttons: BTN.JUMP }, a), tickOf({ yaw: y0 + 2, mx: 1, buttons: BTN.JUMP }, a)], room.tick);
   assert.equal(room.players[0].counts.late, 2);
+  assert.deepEqual([f.m.yaw, f.m.body.vx, f.m.body.vz], [y0, 0, 0], 'the steps it was late for are not taken back');
   play(host, room, [b], 2);
   assert.ok(f.m.body.vy > 0, 'the late JUMP');
-  assert.equal(f.m.yaw, y0, 'its look dropped');
+  assert.equal(q.yaw16(f.m.yaw), q.yaw16(y0 + 2), 'the newest look');
+  // each of the two on a step of its own, as in time: its stick steers in the air, 9 m/s^2 on each axis
+  assert.deepEqual([f.m.body.vx, f.m.body.vz].map((v) => v.toFixed(6)), [Math.cos(y0 + 2), -Math.sin(y0 + 2)].map((v) => ((Math.sign(v) * 9) / 60).toFixed(6)),
+    'and its stick (late_inputs.test.mjs has the rest)');
   const s = a.last(S.SNAPSHOT);
   assert.equal(s.queue & 32, 32);
   // later than 30 ticks: dropped altogether; older than one kept: a duplicate

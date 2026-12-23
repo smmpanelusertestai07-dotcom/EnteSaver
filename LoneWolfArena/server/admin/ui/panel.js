@@ -284,6 +284,21 @@
   }
   const opDone = (key) => ops.delete(key);
 
+  // The same ADD, MINUS or BONUS TO ALL of the last 12 hours, from the audit log: its newest row,
+  // or null. A press whose answer got lost was done all the same, and a page that was loaded again
+  // knows nothing of it. So the review tells of it (sameNote) and its YES says ONCE MORE; the row's
+  // number goes with the change (seen), so that one that comes in meanwhile is asked about too (409
+  // "twice", src/twice.js).
+  const TWICE_MS = 12 * 3600 * 1000;
+  async function sameBefore(action, target, isSame) {
+    const r = await api('GET', 'log', { action, target });
+    return r.list.find((l) => l.at > Date.now() - TWICE_MS && isSame(l)) || null;
+  }
+  const sameNote = (x, what, more) =>
+    h('div.msg.msg-bad', null, icon('alert'), h('span', { text: `The same ${what} ${ago(x.at)} by ${x.user}: “${x.reason}”. It is done: YES ${more} once more.` }));
+  // a 409 "twice" as such a row, or null
+  const twiceIn = (e) => (e instanceof ApiError && e.status === 409 && e.body.err === 'twice' ? { n: e.body.n, at: e.body.at, user: e.body.by, reason: e.body.reason } : null);
+
   // ---------------------------------------------------------------- small parts
   const badge = (text, tone) => h('span.badge', { cls: tone ? `b-${tone}` : '', text });
   const PLAYER_STATE = { open: ['OPEN', 'good'], blocked: ['BLOCKED', 'bad'], moved: ['MOVED', 'info'], deleted: ['DELETED', 'bad'] };
@@ -656,8 +671,9 @@
   }
 
   // A sheet: {body, foot, form (around body and foot: Enter in a box presses the submit button),
-  // close(force), setBusy(on, button)}. It closes with its X, Esc, the phone's back gesture or a
-  // tap beside it, never while it is busy (force: the page changes, it closes all the same).
+  // close(force), setBusy(on, button), left (what to do when its user closed it)}. It closes with
+  // its X, Esc, the phone's back gesture or a tap beside it, never while it is busy (force: the page
+  // changes, it closes all the same).
   function openSheet(title, o = {}) {
     closeSheets();
     const titleId = uid('sh');
@@ -679,6 +695,7 @@
       dlg.remove();
       if (!sheets.size) root.classList.remove('modal-open');
       if (moved) place(); // (the message stays: on the page now)
+      if (!force && s.left) s.left();
       if (!force && opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
       else if (force) {
         // (after a change: once the page shows it, see focusBack)
@@ -727,13 +744,24 @@
   // A change made in a sheet. Step 1: the form (o.top, o.fields, o.submit). With a review (two
   // steps), REVIEW shows what will happen and YES does it; o.oneStep: the sheet itself says what
   // will happen and its button does it.
-  //   o.key: the op's key; o.check(): {payload, sig, review, yes, danger} (may ask the server; a
-  //   Problem names the field it is about); o.run(payload, op): the API call; o.done(result,
-  //   payload): the toast's text; o.fieldOf: the server's field names -> their fields; o.again(e,
-  //   change): a refusal that asks again ({review, note}); o.conflict(e, sheet): true when it
-  //   handled a refusal itself.
+  //   o.key: the op's key; o.fresh: a change that only sets how something is (BLOCK, a setting):
+  //   each sheet starts with a new op, so it is never taken for an older one whose answer got lost
+  //   (what was changed since is changed again); every other change keeps its op until the server
+  //   answered. o.check(): {payload, sig, review, yes, danger} (may ask the server; a Problem names
+  //   the field it is about); o.run(payload, op): the API call; o.done(result, payload): the
+  //   toast's text; o.fieldOf: the server's field names -> their fields; o.again(e, change): a
+  //   refusal that asks again ({review, note}); o.conflict(e, sheet): true when it handled a
+  //   refusal itself.
+  // After a lost answer nobody knows what the page still shows rightly: closing the sheet then
+  // loads the page again.
   function changeSheet(o) {
     const s = openSheet(o.title, { danger: o.danger });
+    if (o.fresh) opDone(o.key);
+    let sent = false;
+    let lost = false;
+    s.left = () => {
+      if (lost) route(true);
+    };
     const msg = msgBox();
     const cancel = h('button.btn.btn-ghost', { type: 'button', text: 'CANCEL' });
     cancel.addEventListener('click', () => s.close());
@@ -809,6 +837,7 @@
       const btn = ev.submitter instanceof HTMLButtonElement ? ev.submitter : s.foot.querySelector('button[type=submit]');
       msg.clear();
       s.setBusy(true, btn);
+      sent = false;
       try {
         if (step === 1) {
           for (const f of s.body.querySelectorAll('.field')) if (f.setErr) f.setErr('');
@@ -819,6 +848,7 @@
             return;
           }
         }
+        sent = true;
         const r = await o.run(c.payload, opFor(o.key, c.sig));
         opDone(o.key);
         s.setBusy(false, btn);
@@ -827,6 +857,7 @@
         if (text) toast(text);
       } catch (e) {
         if (isAuthEnd(e)) return;
+        if (sent && isNet(e)) lost = true;
         s.setBusy(false, btn);
         if (s.closed) {
           toast(errText(e), 'bad');
@@ -1281,6 +1312,13 @@
     );
   }
 
+  // PAID TODAY's line: how many orders; an older one that was closed by hand today is no money of today.
+  function paidText(d) {
+    const n = plural(d.orders_today.n, 'coin order', 'coin orders');
+    const old = d.by_hand_today;
+    return old && old.n ? `${n}. Not counted: ${plural(old.n, 'old one', 'old ones')} closed by hand (${rupees(old.inr)})` : n;
+  }
+
   // The entry fees held now: in how many rooms, open (waiting for players) and running.
   function roomsText(r) {
     const n = r.open + r.running;
@@ -1317,22 +1355,40 @@
     return `${Math.max(1, Math.round(b / 1e3))} KB`;
   }
 
-  // the red and amber lines over HOME: the newest run failed, no good copy for more than 8 days, the
-  // newest good copy left tables out for size
+  // the tables of a copy in the owner's words (any other: its own name)
+  const COPY_WORDS = { accounts: 'PLAYERS', withdrawals: 'WITHDRAWALS', pay_orders: 'COIN ORDERS', ledger: 'THE COIN LOG', admin_log: 'THE AUDIT LOG' };
+  const COPY_COINS = ['accounts', 'withdrawals', 'pay_orders']; // (without them a copy gives no coins back)
+  const COPY_ROOMS = ['challenges', 'entries', 'match_paid', 'match_seats'];
+
+  // the red lines over HOME: the newest run failed or was cut off, no good copy for more than 8 days,
+  // the newest good copy does not hold everything (../../backup/README.txt SIZE)
   function backupBanners(bk) {
     if (!bk || bk.err) return [];
-    const banner = (cls, ico, title, text) => h(`div.banner.${cls}`, null, icon(ico), h('div.banner-body', null, h('b', { text: title }), h('p', { text })));
     const out = [];
+    const red = (ico, title, ...texts) => out.push(h('div.banner.banner-bad', null, icon(ico), h('div.banner-body', null, h('b', { text: title }), texts.map((text) => h('p', { text })))));
     const n = bk.newest;
-    if (n && (n.state === 'failed' || n.state === 'too_big')) {
-      out.push(banner('banner-bad', 'alert', `BACKUP FAILED: ${n.error || n.state}`, `The copy of ${when(n.at)} (run ${n.run}). The next night tries again.`));
+    const cut = n && n.state === 'started' && Date.now() - n.at > 3600000; // (an hour: a run takes seconds)
+    if (cut || (n && (n.state === 'failed' || n.state === 'too_big'))) {
+      red('alert', `BACKUP FAILED: ${cut ? 'THE RUN WAS CUT OFF' : n.error || n.state}`, `The copy of ${when(n.at)} (run ${n.run}). The next night tries again.`);
     }
+    const l = bk.last;
     if (bk.late) {
-      const title = bk.last ? `BACKUP LATE: THE LAST GOOD COPY IS ${plural(Math.floor((Date.now() - bk.last.at) / DAY_MS), 'DAY', 'DAYS')} OLD` : 'BACKUP LATE: NO GOOD COPY YET';
-      out.push(banner('banner-bad', 'clock', title, 'wa-backup copies the money database every Sunday, 2:53 AM India time.'));
+      const title = l ? `BACKUP LATE: THE LAST GOOD COPY IS ${plural(Math.floor((Date.now() - l.at) / DAY_MS), 'DAY', 'DAYS')} OLD` : 'BACKUP LATE: NO GOOD COPY YET';
+      red('clock', title, 'wa-backup copies the money database every Sunday, 2:53 AM India time.');
     }
-    if (bk.last && bk.last.state === 'partial') {
-      out.push(banner('banner-warm', 'info', `BACKUP PARTIAL: ${bk.last.skipped_size.join(', ') || '-'}`, 'Left out of the last copy for size. Every money table was copied.'));
+    if (!l) return out;
+    const nameOf = (t) => (COPY_ROOMS.includes(t) ? (l.only.includes(t) ? 'FINISHED ROOMS' : 'ROOMS') : COPY_WORDS[t] || t);
+    if (l.skipped_size.length) {
+      red(
+        'alert',
+        `BACKUP NOT WHOLE: ${[...new Set(l.skipped_size.map(nameOf))].join(', ')} LEFT OUT`,
+        ...(l.skipped_size.some((t) => COPY_COINS.includes(t))
+          ? ['They did not fit into the last copy, and without them it cannot give the COINS back.', 'The backup needs a higher limit now: backup/README.txt, SIZE.']
+          : ['They did not fit into the last copy.', 'The players, their COINS, the withdrawals and the coin orders are in it.']),
+      );
+    }
+    for (const [t, rows] of Object.entries(l.behind)) {
+      red('clock', `BACKUP NOT WHOLE: ${plural(rows, 'ROW', 'ROWS')} OF ${nameOf(t)} TO GO`, 'Too many for one night. The next nights copy the rest.');
     }
     return out;
   }
@@ -1406,7 +1462,7 @@
           stat('#/users', 'PLAYERS', 'users', [num(d.accounts), h('small', { text: `of ${num(d.limit)} max` })], `${num(d.blocked)}\u00a0blocked, ${num(d.moved)}\u00a0moved`, meter),
           stat('#/users', 'ONLINE NOW', 'phone', num(d.seen5m), `${num(d.seen24h)} in 24 hours`),
           stat(hrefOf('users', { sort: 'created' }), 'NEW TODAY', 'user', num(d.new_today), 'since midnight'),
-          stat(hrefOf('tx', { tab: 'orders', state: 'paid' }), 'PAID TODAY', 'receipt', rupees(d.orders_today.inr), plural(d.orders_today.n, 'coin order', 'coin orders')),
+          stat(hrefOf('tx', { tab: 'orders', state: 'paid' }), 'PAID TODAY', 'receipt', rupees(d.orders_today.inr), paidText(d)),
         ),
       ),
       h(
@@ -1446,7 +1502,7 @@
             'section.card',
             null,
             h('div.card-head', null, icon('gift'), h('h2.card-title', { text: 'BONUS TO ALL' })),
-            h('div.card-body', null, h('p.help', { text: 'Give COINS or DIAMONDS to every player at once.' }), h('div.btns', null, give)),
+            h('div.card-body', null, h('p.help', { text: 'Give COINS to every player at once.' }), h('div.btns', null, give)),
           ),
         ),
       ),
@@ -1485,6 +1541,17 @@
       ),
       h('p.help', { text: 'Blocked and moved accounts get nothing.' }),
     ];
+    // what YES sends, and the review before it. same: the same bonus given before (sameBefore), or null
+    const asked = (p, count, total, same) => {
+      const { expect, ...sig } = p;
+      return {
+        payload: p,
+        same,
+        sig: JSON.stringify(sig),
+        review: [...review(p, count, total), same ? sameNote(same, 'bonus was given', 'gives it') : null].filter(Boolean),
+        yes: same ? 'YES, GIVE IT ONCE MORE' : 'YES, GIVE IT',
+      };
+    };
     changeSheet({
       title: 'BONUS TO ALL',
       key: 'bonus',
@@ -1503,13 +1570,20 @@
         if (p.mint_left !== null && p.mint_left !== undefined && p.total > p.mint_left) {
           throw new Problem(`Over the daily limit of added COINS: ${num(p.mint_left)} left in these 24 hours.`);
         }
-        return { payload: { ...ask, expect: p.count }, sig: JSON.stringify(ask), review: review(ask, p.count, p.total), yes: 'YES, GIVE IT' };
+        // (with ONLY PLAYERS WHO NEVER GOT IT, a bonus of the same reason is no second one)
+        const same = await sameBefore('bonus_all', '', (l) => l.detail.amount === a && l.detail.wallet === ask.wallet && !(ask.once && l.reason.toLowerCase() === r.toLowerCase()));
+        return asked({ ...ask, expect: p.count, seen: same ? same.n : 0 }, p.count, p.total, same);
       },
       run: (p, op) => api('POST', 'bonus', { ...p, op }),
       again(e, c) {
+        const same = twiceIn(e);
+        if (same) {
+          Object.assign(c, asked({ ...c.payload, seen: same.n }, c.payload.expect, c.payload.expect * c.payload.amount, same));
+          return { review: c.review, note: '' };
+        }
         if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'count' || !(e.body.count > 0)) return null;
-        c.payload.expect = e.body.count;
-        return { review: review(c.payload, e.body.count, e.body.total), note: `Now ${plural(e.body.count, 'player', 'players')} would get it. Check, then press YES again.` };
+        Object.assign(c, asked({ ...c.payload, expect: e.body.count }, e.body.count, e.body.total, c.same));
+        return { review: c.review, note: `Now ${plural(e.body.count, 'player', 'players')} would get it. Check, then press YES again.` };
       },
       fieldOf: { amount: fAmount, reason: fReason },
       done(r, p) {
@@ -1547,7 +1621,13 @@
     const lede =
       st === 'requested'
         ? c.requested.n
-          ? h('p.lede', null, h('b', { text: rupees(c.requested.coins) }), ` to pay for ${plural(c.requested.n, 'request', 'requests')}, oldest first. Pay each by UPI, then press PAID.`)
+          ? h(
+              'p.lede',
+              null,
+              h('b', { text: rupees(c.requested.coins) }),
+              ` to pay for ${plural(c.requested.n, 'request', 'requests')}, oldest first. `,
+              first.list.some((w) => w.auto_return === 1) ? 'Press I AM PAYING THIS NOW, pay it by UPI, then press PAID.' : 'Pay each by UPI, then press PAID.',
+            )
           : null
         : h('p.lede', { text: st === 'all' ? 'Every request, newest first.' : 'Newest first.' });
     const ctx = { counts, c };
@@ -1573,6 +1653,31 @@
     return m;
   }
 
+  // How a request that was not paid in the end, so its DIAMONDS went back, reads (the server's
+  // result, admin/src/withdrawals.js resultOf). One that came back by itself, or that its player
+  // took back, was never rejected by anyone.
+  const WD_BACK = {
+    rejected: ['REJECTED', 'bad'],
+    returned: ['NOT PAID IN TIME', ''],
+    cancelled: ['CANCELLED', ''],
+    bounced: ['BOUNCED', 'warm'],
+  };
+  const wdBack = (w) => (Object.hasOwn(WD_BACK, w.result) ? w.result : 'rejected');
+
+  // An answered request's lines: who ended it and when, and what the player reads.
+  function wdDone(w) {
+    const end = w.state === 'paid' ? 'paid' : wdBack(w);
+    const word = h('b', { text: end === 'paid' ? 'PAID' : WD_BACK[end][0] });
+    const by = (name, at) => ` by ${name || '-'}${at ? `, ${when(at)}` : ''}`;
+    const at = w.done_at ? `, ${when(w.done_at)}` : '';
+    if (end === 'returned') return h('div.wd-done', null, word, `${at}: the DIAMONDS went back to the player by themselves.`);
+    if (end === 'cancelled') return h('div.wd-done', null, word, ` by the player${at}: the DIAMONDS went back.`);
+    if (end === 'bounced') {
+      return h('div.wd-done', null, word, `${by(w.bounced_by, w.bounced_at)}: the bank sent the money back, the DIAMONDS went back.`, h('div', { text: `Paid${by(w.by, w.done_at)}` }));
+    }
+    return h('div.wd-done', null, word, by(w.by, w.done_at), w.note ? h('div', null, `${end === 'paid' ? 'Note' : 'Reason'}: `, w.note) : null);
+  }
+
   // One request: the rupees to pay, the player, the UPI id to pay to, PAID / REJECT (or the answer).
   // ctx: the page's counts, kept right after an answer (null on a player's page).
   function wdRow(w, ctx) {
@@ -1585,7 +1690,7 @@
         ? h('span.badge', { cls: age > DAY_MS ? 'b-bad' : 'b-warm', title: 'Waiting for' }, icon('clock', 'ico-sm'), lasted(age))
         : w.state === 'paid'
           ? badge('PAID', 'good')
-          : badge('REJECTED', 'bad');
+          : badge(...WD_BACK[wdBack(w)]);
       // (what the player spent on coins, which BUY BEFORE WITHDRAW asks for; null: the account is gone)
       const bought = w.bought_inr === null || w.bought_inr === undefined ? null : Number(w.bought_inr) > 0 ? `Spent ${rupees(w.bought_inr)} on coins` : 'Never bought coins';
       const person = h(
@@ -1608,70 +1713,104 @@
       );
       let end;
       if (waiting) {
+        // (a claim holds for CLAIM_HOLDS_MS: until then only the admin who made it answers the request)
+        const held = w.claimed_at > 0 && Date.now() - w.claimed_at < CLAIM_HOLDS_MS;
+        const mine = held && w.claimed_by === state.user;
+        const auto = w.auto_return === 1; // (it comes back by itself, and its player may cancel it: claimed before it is paid)
+        const reject = button('REJECT', 'x', 'btn-soft-bad', () => answerSheet(w, 'rejected', update));
+        const claim = (cls) => button('I AM PAYING THIS NOW', 'clock', cls, () => claimSheet(w, update));
         end = h(
-          'div.wd-acts',
+          'div.stack',
           null,
-          button('REJECT', 'x', 'btn-soft-bad', () => answerSheet(w, 'rejected', update)),
-          button('PAID', 'check', 'btn-primary', () => answerSheet(w, 'paid', update)),
+          held
+            ? h(
+                'div.wd-done',
+                null,
+                h('b', { text: mine ? 'You are paying this' : `${w.claimed_by} is paying this` }),
+                ` (since ${when(w.claimed_at)})${mine ? ': pay it, then press PAID.' : ': leave it to them.'}`,
+              )
+            : null,
+          auto && w.until ? h('div.wd-done', { text: `Not paid by ${when(w.until)}: the DIAMONDS go back by themselves.` }) : null,
+          held && !mine
+            ? null
+            : auto && !mine
+              ? h('div.btns', null, reject, claim('btn-primary'))
+              : h('div.wd-acts', null, reject, button('PAID', 'check', 'btn-primary', () => answerSheet(w, 'paid', update)), mine ? null : claim('btn-ghost btn-sm wd-claim')),
         );
       } else {
-        end = h(
-          'div.wd-done',
-          null,
-          h('b', { text: w.state === 'paid' ? 'PAID' : 'REJECTED' }),
-          ` by ${w.by || '-'}${w.done_at ? `, ${when(w.done_at)}` : ''}`,
-          w.note ? h('div', null, `${w.state === 'paid' ? 'Note' : 'Reason'}: `, w.note) : null,
-        );
+        end = h('div.stack', null, wdDone(w), w.state === 'paid' ? h('div.btns', null, button('BOUNCED', 'refund', 'btn-sm', () => bouncedSheet(w, update))) : null);
       }
       el.replaceChildren(
         h('div.wd-top', null, h('div.wd-amount', null, rupees(w.amount), h('small', { text: `${num(w.amount)} DIAMONDS` })), tag),
         person,
-        h('div', null, h('div.lbl', { text: w.state === 'requested' ? 'PAY TO UPI ID' : 'UPI ID' }), copyBox(w.upi, 'the UPI id')),
+        h('div', null, h('div.lbl', { text: w.state === 'requested' ? 'PAY TO UPI ID' : 'UPI ID' }), upiBox(w)),
         end,
       );
     };
-    // after an answer (this panel's, or another admin's found by a refusal)
-    const update = (st, by, note) => {
+    // after a change (this panel's, or another admin's found by a refusal): the row as it is now
+    const update = (now) => {
       const was = w.state;
-      w.state = st;
-      w.by = by;
-      w.note = note;
-      w.done_at = Date.now();
+      Object.assign(w, now);
       draw();
-      if (was !== 'requested' || st === 'requested') return;
-      setWaiting((state.waiting || 1) - 1);
-      if (ctx && ctx.counts.requested) {
-        ctx.c.requested.n = Math.max(0, ctx.c.requested.n - 1);
-        ctx.counts.requested.textContent = num(ctx.c.requested.n);
-        ctx.counts.requested.classList.toggle('warm', ctx.c.requested.n > 0);
-        if (ctx.c[st] && ctx.counts[st]) {
-          ctx.c[st].n += 1;
-          ctx.counts[st].textContent = num(ctx.c[st].n);
-        }
+      if (was === w.state) return; // (a claim: it still waits)
+      if (was === 'requested') setWaiting((state.waiting || 1) - 1);
+      if (!ctx) {
+        route(true); // (a player's page: the DIAMONDS and the history of it moved too)
+        return;
       }
+      for (const [st, by] of [[was, -1], [w.state, 1]]) {
+        if (!ctx.c[st] || !ctx.counts[st]) continue;
+        ctx.c[st].n = Math.max(0, ctx.c[st].n + by);
+        ctx.counts[st].textContent = num(ctx.c[st].n);
+      }
+      ctx.counts.requested.classList.toggle('warm', ctx.c.requested.n > 0);
     };
     draw();
     return el;
+  }
+
+  // Where to pay a request. The server says it only to who is paying it, when the request can still
+  // come back by itself or be cancelled (admin/src/db.js UPI_SHOWN).
+  const upiBox = (w) => (w.upi === null || w.upi === undefined ? h('p.help', { text: 'It shows once you press I AM PAYING THIS NOW.' }) : copyBox(w.upi, 'the UPI id'));
+
+  const wdName = (w) => (w.name === null ? `deleted player ${short(w.pid)}` : w.name || '(no name)');
+
+  // A request at the top of its sheets: the rupees (small: what about them), where to, the player.
+  function wdReceipt(w, small, more) {
+    return h(
+      'div.receipt',
+      null,
+      h('div.receipt-big', null, rupees(w.amount), h('small', { text: small })),
+      h('div.receipt-upi', null, h('span.lbl', { text: 'TO UPI ID' }), upiBox(w)),
+      h('dl', null, h('dt', { text: 'PLAYER' }), h('dd', { text: wdName(w) }), h('dt', { text: 'ASKED' }), h('dd', { text: `${when(w.created)} (${ago(w.created)})` }), more || null),
+    );
+  }
+
+  // A refusal that says the request is not what this page shows any more: answered, returned,
+  // cancelled, or another admin is paying it. The row shows it as it is now; the message is the
+  // server's (it says "Do not pay it" where that matters).
+  function wdConflict(e, sheet, update) {
+    if (!(e instanceof ApiError) || e.status !== 409 || (e.body.err !== 'state' && e.body.err !== 'claimed')) return false;
+    const b = e.body;
+    sheet.close(true);
+    if (b.err === 'state') update({ state: b.state, by: b.by, result: b.result, note: '', done_at: b.done_at, bounced_at: b.bounced_at, bounced_by: b.bounced_by });
+    else if (b.by === state.user) route(true); // (claimed by this admin in another tab: read it again, with its UPI id)
+    else update({ claimed_at: b.at, claimed_by: b.by, until: b.until });
+    toast(errText(e), 'bad');
+    return true;
   }
 
   function answerSheet(w, action, update) {
     const paid = action === 'paid';
     const note = textInput({ maxLength: 120, enterKeyHint: 'done', placeholder: paid ? 'e.g. the UTR of your payment' : '' });
     const fNote = field(paid ? 'NOTE (THE PLAYER READS IT)' : 'REASON (THE PLAYER READS IT)', note, { opt: paid ? 'OPTIONAL' : null });
-    const name = w.name === null ? `deleted player ${short(w.pid)}` : w.name || '(no name)';
     changeSheet({
       title: paid ? 'MARK AS PAID' : 'REJECT THIS REQUEST',
       danger: !paid,
       oneStep: true,
       key: `wd:${w.wid}`,
       top: [
-        h(
-          'div.receipt',
-          null,
-          h('div.receipt-big', null, rupees(w.amount), h('small', { text: paid ? 'paid by you' : 'not paid' })),
-          h('div.receipt-upi', null, h('span.lbl', { text: 'TO UPI ID' }), copyBox(w.upi, 'the UPI id')),
-          h('dl', null, h('dt', { text: 'PLAYER' }), h('dd', { text: name }), h('dt', { text: 'ASKED' }), h('dd', { text: `${when(w.created)} (${ago(w.created)})` })),
-        ),
+        wdReceipt(w, paid ? 'paid by you' : 'not paid'),
         paid
           ? h('div.msg.msg-info', null, icon('info'), h('span', { text: 'Press YES only after you have sent the money.' }))
           : h('div.msg.msg-info', null, icon('info'), h('span', { text: `The ${num(w.amount)} DIAMONDS go back to the player, with your reason.` })),
@@ -1686,19 +1825,66 @@
       },
       run: (p, op) => api('POST', 'withdrawals/answer', { ...p, op }),
       fieldOf: { note: fNote, reason: fNote },
-      conflict(e, s) {
-        if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'state') return false;
-        s.close(true);
-        update(e.body.state || 'paid', e.body.by || '', '');
-        toast(`Answered already${e.body.by ? ` by ${e.body.by}` : ''}: nothing changed.`, 'bad');
-        return true;
-      },
+      conflict: (e, s) => wdConflict(e, s, update),
       done(r, p) {
-        update(r.state, state.user, p.note);
+        update({ state: r.state, result: r.state, by: state.user, note: p.note, done_at: Date.now() });
         if (r.again) return 'Answered already: nothing more changed.';
         if (r.state === 'paid') return `Marked as paid: ${rupees(w.amount)} to ${w.upi}.`;
-        const moved = r.back_to && r.back_to !== w.pid ? ' (their new account)' : '';
-        return `Rejected: ${num(w.amount)} DIAMONDS went back to ${name}${moved}.`;
+        return `Rejected: ${num(w.amount)} DIAMONDS went back to ${wdName(w)}${movedText(r, w)}.`;
+      },
+    });
+  }
+  const movedText = (r, w) => (r.back_to && r.back_to !== w.pid ? ' (their new account)' : '');
+
+  // I AM PAYING THIS NOW (withdrawals/claim), pressed before paying: for a day only this admin can
+  // answer the request, its player cannot cancel it and it does not come back by itself.
+  function claimSheet(w, update) {
+    changeSheet({
+      title: 'I AM PAYING THIS NOW',
+      oneStep: true,
+      key: `claim:${w.wid}`,
+      top: [
+        wdReceipt(w, 'to pay now'),
+        h('div.msg.msg-info', null, icon('info'), h('span', { text: 'Press YES before you pay. Then pay it by UPI, and press PAID.' })),
+        h('ul.note-list', null, h('li', { text: 'For 24 hours only you can answer this request, and the player cannot cancel it.' })),
+      ],
+      submit: 'YES, I AM PAYING IT',
+      check: () => ({ payload: { wid: w.wid }, sig: 'claim' }),
+      run: (p, op) => api('POST', 'withdrawals/claim', { ...p, op }),
+      conflict: (e, s) => wdConflict(e, s, update),
+      done(r) {
+        update({ state: r.state, claimed_at: r.claimed_at, claimed_by: r.claimed_by, until: r.until, upi: r.upi ?? w.upi });
+        return `Now pay ${rupees(w.amount)}${w.upi ? ` to ${w.upi}` : ''}, then press PAID.`;
+      },
+    });
+  }
+
+  // BOUNCED (withdrawals/bounced): the bank sent a paid payout back, so its DIAMONDS go back.
+  function bouncedSheet(w, update) {
+    const note = textInput({ maxLength: 120, enterKeyHint: 'done', placeholder: 'e.g. what the bank said' });
+    const fNote = field('NOTE', note, { opt: 'OPTIONAL', hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'THE BANK SENT IT BACK',
+      oneStep: true,
+      key: `bounced:${w.wid}`,
+      top: [
+        wdReceipt(w, 'sent back to you', [h('dt', { text: 'PAID' }), h('dd', { text: `by ${w.by || '-'}${w.done_at ? `, ${when(w.done_at)}` : ''}` })]),
+        h('div.msg.msg-info', null, icon('info'), h('span', { text: 'Press YES only when the bank has sent this payment back to you.' })),
+        h('ul.note-list', null, h('li', { text: `The ${num(w.amount)} DIAMONDS go back to the player, who can ask again.` })),
+      ],
+      fields: [fNote],
+      submit: 'YES, IT CAME BACK',
+      check() {
+        const n = note.value.trim();
+        return { payload: { wid: w.wid, note: n }, sig: n };
+      },
+      run: (p, op) => api('POST', 'withdrawals/bounced', { ...p, op }),
+      fieldOf: { note: fNote },
+      conflict: (e, s) => wdConflict(e, s, update),
+      done(r) {
+        update({ state: r.state, result: 'bounced', bounced_at: Date.now(), bounced_by: state.user });
+        if (r.again) return 'Done already: nothing more changed.';
+        return `${num(w.amount)} DIAMONDS went back to ${wdName(w)}${movedText(r, w)}.`;
       },
     });
   }
@@ -2030,6 +2216,37 @@
     const fAmount = field('AMOUNT', amount, { hint: `A whole number from 1 to ${num(100000)}.` });
     const reason = textInput({ maxLength: 120, enterKeyHint: 'done' });
     const fReason = field('REASON (THE PLAYER READS IT)', reason);
+    // what YES sends, and the review before it. have: what the wallet has; same: the same change made
+    // before (sameBefore), or null
+    const asked = (p, have, same) => {
+      const add = p.action === 'add';
+      const gem = p.wallet === 'winning';
+      const word = gem ? 'DIAMONDS' : 'COINS';
+      const yes = add ? 'YES, ADD' : 'YES, MINUS';
+      return {
+        payload: p,
+        sig: JSON.stringify(p),
+        yes: same ? `${yes} ONCE MORE` : yes,
+        danger: !add,
+        review: [
+          playerChip(a),
+          h(
+            'div.receipt',
+            null,
+            h('div.receipt-big', { cls: add ? 'plus' : 'minus' }, icon(gem ? 'gem' : 'coin'), `${add ? '+' : '−'}${num(p.amount)}`, h('small', { text: `${word} (${gem ? 'WINNING' : 'DEPOSIT'})` })),
+            h(
+              'dl',
+              null,
+              h('dt', { text: word }),
+              h('dd', null, `${num(have)} → `, h('b', { text: num(add ? have + p.amount : have - p.amount) })),
+              h('dt', { text: 'PLAYER READS' }),
+              h('dd', { text: `${add ? 'Added' : 'Removed'} by admin: ${p.reason}` }),
+            ),
+          ),
+          same ? sameNote(same, add ? 'ADD was made' : 'MINUS was made', add ? 'adds it' : 'takes it') : null,
+        ].filter(Boolean),
+      };
+    };
     changeSheet({
       title: 'ADD OR MINUS',
       key: `coins:${a.id}`,
@@ -2037,7 +2254,7 @@
       fields: [what.el, wallet.el, fAmount, fReason],
       submit: 'REVIEW',
       focus: amount,
-      check() {
+      async check() {
         const n = intOf(amount.value, 1, 100000);
         if (n === null) throw new Problem(rangeErr(amount.value, 1, 100000), fAmount);
         const r = reason.value.trim();
@@ -2046,32 +2263,19 @@
         const add = p.action === 'add';
         const gem = p.wallet === 'winning';
         // (money v3 B5: the server refuses it too)
-        if (add && gem) throw new Problem('ADD gives COINS only: DIAMONDS come only from prizes. REJECT or FORCE REFUND gives them back.', wallet.el);
+        if (add && gem) throw new Problem('ADD gives COINS only: DIAMONDS come from prizes. REJECT, BOUNCED or FORCE REFUND gives them back.', wallet.el);
         const have = gem ? a.winning : a.deposit;
-        const word = gem ? 'DIAMONDS' : 'COINS';
-        if (!add && n > have) throw new Problem(`This player has only ${num(have)} ${word}.`, fAmount);
-        return {
-          payload: p,
-          sig: JSON.stringify(p),
-          yes: add ? 'YES, ADD' : 'YES, MINUS',
-          danger: !add,
-          review: [
-            playerChip(a),
-            h(
-              'div.receipt',
-              null,
-              h('div.receipt-big', { cls: add ? 'plus' : 'minus' }, icon(gem ? 'gem' : 'coin'), `${add ? '+' : '−'}${num(n)}`, h('small', { text: `${word} (${gem ? 'WINNING' : 'DEPOSIT'})` })),
-              h(
-                'dl',
-                null,
-                h('dt', { text: word }),
-                h('dd', null, `${num(have)} → `, h('b', { text: num(add ? have + n : have - n) })),
-                h('dt', { text: 'PLAYER READS' }),
-                h('dd', { text: `${add ? 'Added' : 'Removed'} by admin: ${r}` }),
-              ),
-            ),
-          ],
-        };
+        if (!add && n > have) throw new Problem(`This player has only ${num(have)} ${gem ? 'DIAMONDS' : 'COINS'}.`, fAmount);
+        const same = await sameBefore(add ? 'coins_add' : 'coins_minus', a.id, (l) => l.detail.amount === n && l.detail.wallet === p.wallet);
+        return asked({ ...p, seen: same ? same.n : 0 }, have, same);
+      },
+      again(e, c) {
+        const same = twiceIn(e);
+        if (!same) return null;
+        // (what the wallet has now: that change is in it)
+        const { amount: n, action, wallet: w } = c.payload;
+        Object.assign(c, asked({ ...c.payload, seen: same.n }, (w === 'winning' ? a.winning : a.deposit) + (action === 'add' ? n : -n), same));
+        return { review: c.review, note: '' };
       },
       run: (p, op) => api('POST', 'user/coins', { ...p, op }),
       fieldOf: { amount: fAmount, reason: fReason },
@@ -2091,6 +2295,7 @@
       danger: true,
       oneStep: true,
       key: `block:${a.id}`,
+      fresh: true,
       // (the API refuses a blocked account at once; the relay drops a game already online at its
       // re-check, within about 5 minutes, and at the latest at its hourly run; games 1.13.0 and
       // older play online through other servers)
@@ -2117,6 +2322,7 @@
       fieldOf: { reason: fReason, confirm: fTyped },
       done(r) {
         reload();
+        if (r.again && r.state !== 'blocked') return 'The BLOCK was done, then somebody pressed UNBLOCK: the player is not blocked now.';
         return r.again ? 'Blocked already: nothing more changed.' : `Blocked: ${a.name || 'the player'}. Coin actions refused now, online play within an hour.`;
       },
     });
@@ -2129,6 +2335,7 @@
       title: 'UNBLOCK THIS PLAYER',
       oneStep: true,
       key: `unblock:${a.id}`,
+      fresh: true,
       // (a blocked game asks again every 10 minutes while its lobby shows, and when it starts)
       top: [
         playerChip(a),
@@ -2146,6 +2353,7 @@
       fieldOf: { reason: fReason },
       done(r) {
         reload();
+        if (r.again && r.state === 'blocked') return 'The UNBLOCK was done, then somebody pressed BLOCK: the player is blocked now.';
         return r.again ? 'Unblocked already: nothing more changed.' : 'Unblocked: the player is back online within 10 minutes, or at once after a restart.';
       },
     });
@@ -2524,8 +2732,16 @@
     ['failed', 'FAILED'],
     ['expired', 'EXPIRED'],
     ['orphan', 'TO REFUND'],
+    ['upi_refunded', 'REFUNDED'],
   ];
-  const ORDER_LOOK = { paid: ['PAID', 'good'], pending: ['PENDING', 'info'], failed: ['FAILED', 'bad'], expired: ['EXPIRED', ''], orphan: ['TO REFUND', 'warm'] };
+  const ORDER_LOOK = {
+    paid: ['PAID', 'good'],
+    pending: ['PENDING', 'info'],
+    failed: ['FAILED', 'bad'],
+    expired: ['EXPIRED', ''],
+    orphan: ['TO REFUND', 'warm'],
+    upi_refunded: ['REFUNDED', 'good'],
+  };
 
   async function pageOrders(view, params, seg) {
     const f = { state: ORDER_STATES.some(([k]) => k === params.get('state')) ? params.get('state') || '' : '', q: (params.get('q') || '').trim().slice(0, 40) };
@@ -2545,7 +2761,7 @@
         { 'aria-label': 'Order state' },
         ORDER_STATES.map(([k, label]) => h('a.chip', { href: hrefOf('tx', { tab: 'orders', state: k, q: f.q }), cls: k === f.state ? 'on' : '', 'aria-current': k === f.state ? 'true' : null, text: label })),
       ),
-      h('p.lede', { text: f.state === 'orphan' ? 'Paid after the player was deleted: no coins were added. Refund each one by UPI, using its UTR.' : 'Coin orders, newest first.' }),
+      h('p.lede', { text: f.state === 'orphan' ? 'Paid after the player was deleted. Press REFUNDED BY UPI on each one, then send its money back.' : 'Coin orders, newest first.' }),
       list,
       more,
     );
@@ -2559,10 +2775,14 @@
       { cls: orphan ? 'warmrow' : '' },
       h('div', null, h('div.o-amt', { text: rupees(o.inr) }), h('div.meta', null, money(o.coins, 'deposit'), h('span.dotsep', { text: `pack ${o.pack}` }))),
       h('div.cell-r', null, badge(t, tone)),
-      orphan ? h('div.warn-line', null, icon('alert'), h('span', { text: `Paid after the player was deleted: no coins were added. Refund ${rupees(o.inr)} by UPI.` })) : null,
+      orphan ? h('div.warn-line', null, icon('alert'), h('span', { text: `Paid after the player was deleted: no coins were added. Send ${rupees(o.inr)} back by UPI.` })) : null,
       h('div.o-meta.meta', null, who(o.pid, o.name), h('span.dotsep', { text: `made ${when(o.created)}` }), o.paid_at ? h('span.dotsep', { text: `paid ${when(o.paid_at)}` }) : null),
       h('div.o-meta.meta', null, o.utr ? ['UTR ', h('span.mono', { text: o.utr }), h('span.dotsep')] : null, 'Order ', h('span.mono', { text: o.oid })),
       orphan && o.utr ? h('div.o-meta', null, copyBox(o.utr, 'the UTR')) : null,
+      orphan ? h('div.o-meta', null, h('div.btns', null, button('REFUNDED BY UPI', 'refund', 'btn-sm', () => refundedSheet(o)))) : null,
+      o.state === 'upi_refunded'
+        ? h('div.o-meta.meta', null, icon('check'), h('span', { text: `Refunded by UPI by ${o.refunded_by || '-'}${o.refunded_at ? `, ${when(o.refunded_at)}` : ''}: it never adds coins.` }))
+        : null,
       o.credited_by
         ? h('div.o-meta.meta', null, icon('check'), h('span', { text: o.settled ? `Settled with an ADD: closed by ${o.credited_by}` : `Credited by hand by ${o.credited_by}` }))
         : null,
@@ -2585,6 +2805,58 @@
           )
         : null,
     );
+  }
+
+  // REFUNDED BY UPI (orders/upi_refunded), pressed before the money is sent back: from then on the
+  // order can add its coins to nobody, so nobody gets both. The payment service has no refund of its own.
+  function refundedSheet(o) {
+    const note = textInput({ maxLength: 120, placeholder: 'e.g. from my UPI app', enterKeyHint: 'done' });
+    const fNote = field('NOTE', note, { opt: 'OPTIONAL', hint: 'Kept in the audit log.' });
+    changeSheet({
+      title: 'REFUNDED BY UPI',
+      oneStep: true,
+      key: `refunded:${o.oid}`,
+      top: [
+        h(
+          'div.receipt',
+          null,
+          h('div.receipt-big', null, rupees(o.inr), h('small', { text: 'to send back' })),
+          o.utr ? h('div.receipt-upi', null, h('span.lbl', { text: 'UTR OF THE PAYMENT' }), copyBox(o.utr, 'the UTR')) : null,
+          h('dl', null, h('dt', { text: 'ORDER' }), h('dd', { text: o.oid }), h('dt', { text: 'PLAYER' }), h('dd', null, who(o.pid, o.name)), o.paid_at ? [h('dt', { text: 'PAID' }), h('dd', { text: when(o.paid_at) })] : null),
+        ),
+        h(
+          'div.msg.msg-info',
+          null,
+          icon('info'),
+          h('span', { text: 'Press YES first, then send the money back to the UPI account that paid.' }),
+        ),
+        h(
+          'ul.note-list',
+          null,
+          h('li', { text: 'After YES this order never adds coins to anyone. It cannot be undone.' }),
+          o.return_credit ? h('li', { text: 'Until then the player gets its COINS when the same phone opens the game again.' }) : null,
+        ),
+      ],
+      fields: [fNote],
+      submit: 'YES, I WILL SEND IT BACK',
+      check() {
+        const n = note.value.trim();
+        return { payload: { oid: o.oid, note: n }, sig: n };
+      },
+      run: (p, op) => api('POST', 'orders/upi_refunded', { ...p, op }),
+      fieldOf: { note: fNote },
+      conflict(e, sheet) {
+        if (!(e instanceof ApiError) || e.status !== 409 || e.body.err !== 'state') return false;
+        sheet.close(true);
+        toast(errText(e), 'bad');
+        route(true);
+        return true;
+      },
+      done(r) {
+        route(true);
+        return r.again ? 'Marked already: nothing more changed.' : `Marked. Now send ${rupees(o.inr)} back by UPI.`;
+      },
+    });
   }
 
   // The coins added to an order's player by hand since it was made (the server's adds: {n, list}):
@@ -3159,6 +3431,7 @@
     changeSheet({
       title: m.title,
       key: `set:${s.key}`,
+      fresh: true,
       top: [h('p.help', { text: m.what }), h('div.diff', null, now(s.value)), m.old && oldLine(m)],
       fields: [ed.field, fNote, reset ? h('div.btns', null, reset) : null],
       submit: 'REVIEW',
@@ -3181,6 +3454,7 @@
       fieldOf: { value: ed.field, reason: fNote },
       done(r) {
         route(true);
+        if (r.other) return `${m.title} was saved, and changed since: look at its value now.`;
         return r.again ? 'Saved already: nothing more changed.' : `${m.title} saved. Phones follow within 5 minutes.`;
       },
     });
@@ -3192,12 +3466,14 @@
       title: `RESET ${m.title}`,
       oneStep: true,
       key: `reset:${s.key}`,
+      fresh: true,
       top: [h('div.diff', null, h('div', null, h('span.lbl', { text: 'NOW' }), settingView(s.key, s.value, m)), h('div.new', null, h('span.lbl', { text: 'DEFAULT' }), settingView(s.key, s.def, m)))],
       submit: 'YES, RESET',
       check: () => ({ payload: { key: s.key }, sig: '' }),
       run: (p, op) => api('POST', 'settings/reset', { ...p, op }),
-      done() {
+      done(r) {
         route(true);
+        if (r.other) return `${m.title} was reset, and changed since: look at its value now.`;
         return `${m.title} is back to its default.`;
       },
     });
@@ -3281,6 +3557,7 @@
       danger: true,
       oneStep: true,
       key: 'logout_all',
+      fresh: true,
       top: [h('p.help', { text: 'Logs you out on every phone and computer, this one too.' })],
       submit: 'YES, LOG OUT EVERYWHERE',
       check: () => ({ payload: {}, sig: '' }),
@@ -3347,6 +3624,7 @@
             ]),
             h('p.help', { text: 'The key shows only this once: add it to the app now.' }),
             fCode,
+            h('p.help', { text: 'TURN ON also ends your logins on other phones and computers.' }),
             msg.el,
           );
           s.foot.replaceChildren(cancel, next);
@@ -3361,9 +3639,9 @@
       if (!code.value.trim()) return fCode.setErr('Type the code from the app.');
       s.setBusy(true, next);
       try {
-        await api('POST', 'totp/on', { code: code.value.trim() });
+        const r = await api('POST', 'totp/on', { code: code.value.trim() });
         s.close(true);
-        toast('Two-step login is on. Every login now asks for a code.');
+        toast(`Two-step login is on: every login asks for a code.${r.ended > 0 ? ` ${plural(r.ended, 'other login', 'other logins')} ended.` : ''}`);
         route(true);
       } catch (e) {
         code.value = '';
@@ -3468,7 +3746,12 @@
     ['bonus_all', 'BONUS TO ALL'],
     ['coins_add', 'ADD coins'],
     ['coins_minus', 'MINUS coins'],
+    ['order_credit', 'Order CREDITED'],
+    ['order_settled', 'Order SETTLED WITH ADD'],
+    ['order_upi_refunded', 'Order REFUNDED BY UPI'],
+    ['withdrawal_claimed', 'I AM PAYING THIS NOW'],
     ['withdrawal_paid', 'Withdrawal PAID'],
+    ['withdrawal_bounced', 'Withdrawal BOUNCED'],
     ['withdrawal_rejected', 'Withdrawal REJECTED'],
     ['block', 'BLOCK'],
     ['unblock', 'UNBLOCK'],
@@ -3498,7 +3781,12 @@
     bonus_all: ['gift', 'money'],
     coins_add: ['plus', 'money'],
     coins_minus: ['minus', 'money'],
+    order_credit: ['coin', 'money'],
+    order_settled: ['check', 'money'],
+    order_upi_refunded: ['refund', 'good'],
+    withdrawal_claimed: ['withdraw', 'info'],
     withdrawal_paid: ['check', 'good'],
+    withdrawal_bounced: ['refund', 'bad'],
     withdrawal_rejected: ['x', 'bad'],
     block: ['block', 'bad'],
     unblock: ['unlock', 'good'],
@@ -3531,7 +3819,7 @@
     winning: 'DIAMONDS',
     state: 'State',
     upi: 'UPI',
-    player: 'Player id',
+    player: 'Player',
     back_to: 'DIAMONDS back to',
     accounts: 'Players',
     total: 'Total',
@@ -3563,7 +3851,22 @@
     gift: 'Gift',
     taken_from: 'Taken from',
     given_to: 'Given to',
+    to: 'COINS went to',
+    inr: 'Paid',
+    coins: 'COINS',
+    utr: 'UTR',
+    adds: 'ADDs of this amount since the order',
+    paid_at: 'Payment came',
+    until: 'Goes back by itself',
+    paid: 'Was paid',
   };
+  const WD_WORD = { requested: 'WAITING', paid: 'PAID', rejected: 'REJECTED' };
+  // the state of an order or a withdrawal in the words of its own page
+  function stateWord(l, st, isAfter) {
+    if (l.action === 'withdrawal_bounced' && isAfter) return 'BOUNCED';
+    if (l.action.startsWith('withdrawal_')) return WD_WORD[st] || st;
+    return l.action.startsWith('order_') && ORDER_LOOK[st] ? ORDER_LOOK[st][0] : plain(st);
+  }
 
   function plain(v) {
     if (v === null || v === undefined) return '-';
@@ -3597,10 +3900,22 @@
       return h('ul.facts', null, h('li', null, 'Player ', h('b', { text: d.name || '-' })), h('li', null, 'Switches ', h('b', { text: `${giftSwitchText(d.before)} → ${giftSwitchText(d.after)}` })));
     }
     const rows = [];
+    const player = typeof d.player === 'string' && ID_RE.test(d.player) ? d.player : '';
     for (const [k, v] of Object.entries(d)) {
       if (v === null || v === undefined || v === '') continue;
+      // (one line for who it is about, with the name on it; where an order's COINS went only when
+      // that is another account: the one RESTORE COINS moved the player to)
+      if ((k === 'name' && player) || (k === 'to' && v === player) || (k === 'adds' && v === 0)) continue;
+      if (k === 'until' && !v.before && !v.after) continue;
       let text;
-      if (k === 'wallet') text = v === 'winning' ? 'DIAMONDS (WINNING)' : 'COINS (DEPOSIT)';
+      if (k === 'player' && player) text = who(v, d.to && d.to !== v ? undefined : d.name);
+      else if (k === 'to') text = who(v, d.name);
+      else if (k === 'inr') text = rupees(v);
+      else if (k === 'paid_at') text = when(v);
+      else if (k === 'until') text = v.before === v.after ? when(v.after) : [v.before, v.after].map((x) => (x ? when(x) : 'never')).join(' → ');
+      else if (k === 'paid' && v.at) text = `by ${v.by || '-'}, ${when(v.at)}${v.note ? `: ${v.note}` : ''}`;
+      else if (k === 'state' && typeof v === 'object' && 'before' in v && 'after' in v) text = `${stateWord(l, v.before)} → ${stateWord(l, v.after, true)}`;
+      else if (k === 'wallet') text = v === 'winning' ? 'DIAMONDS (WINNING)' : 'COINS (DEPOSIT)';
       else if (k === 'once') text = v ? 'yes' : 'no';
       else if (k === 'created' || k === 'given') text = when(v);
       // (a ban: its end in unix s, 0 for good; its length in days; its reason; whose it was)
@@ -3609,7 +3924,7 @@
       else if (k === 'ban_reason' && typeof v === 'string') text = reasonText(v);
       else if (k === 'kind' && l.action === 'bans_lift') text = v === 'auto' ? 'automatic' : 'given here';
       else if (v && typeof v === 'object' && !Array.isArray(v) && 'before' in v && 'after' in v) text = `${plain(v.before)} → ${plain(v.after)}`;
-      else if ((k === 'back_to' || k === 'player') && typeof v === 'string' && ID_RE.test(v)) text = who(v);
+      else if (k === 'back_to' && typeof v === 'string' && ID_RE.test(v)) text = v === player ? who(v, d.name) : who(v);
       else text = plain(v);
       rows.push(h('li', { cls: text instanceof Element && text.matches('a') ? 'fact-a' : '' }, `${DETAIL_KEYS[k] || k} `, h('b', null, text)));
     }
@@ -3620,7 +3935,9 @@
     if (!l.target) return null;
     if (ID_RE.test(l.target)) return who(l.target, l.name === undefined ? null : l.name);
     if (l.action === 'setting' || l.action === 'setting_reset') return h('a.ref', { href: hrefOf('settings', { key: Object.hasOwn(SET, l.target) ? l.target : '' }), text: (SET[l.target] || { title: l.target }).title });
-    if (l.action === 'room_refund') return h('a.mono.ref', { href: hrefOf('tx', { ref: l.target }), text: l.target });
+    // (a room, a withdrawal: its coin moves; an order: its row in COIN ORDERS)
+    if (l.action === 'room_refund' || l.action.startsWith('withdrawal_')) return h('a.mono.ref', { href: hrefOf('tx', { ref: l.target }), text: l.target });
+    if (l.action.startsWith('order_')) return h('a.mono.ref', { href: hrefOf('tx', { tab: 'orders', q: l.target }), text: l.target });
     if (l.action === 'crash_state' && HASH_RE.test(l.target)) return h('a.mono.ref', { href: crashHref(l.target), text: l.target });
     return h('span.mono.dim', { text: l.target });
   }
@@ -3647,7 +3964,7 @@
     const first = await api('GET', 'log', f);
     if (!view.live()) return;
     const action = selectBox([['', 'EVERY ACTION'], ...ACTIONS], f.action);
-    const target = textInput({ value: f.target, maxLength: 64, placeholder: 'A player id, WD…, a room, a setting', enterKeyHint: 'search' });
+    const target = textInput({ value: f.target, maxLength: 64, placeholder: 'A player id, WA…, WD…, a room, a setting', enterKeyHint: 'search' });
     const fTarget = field('ON', target);
     const form = h(
       'form.filters.filters-2',
@@ -4016,6 +4333,7 @@
       title: 'NO VIOLATION',
       oneStep: true,
       key: `clear:${d.target}`,
+      fresh: true,
       top: [
         chipOf(),
         h(
@@ -4094,7 +4412,7 @@
       fieldOf: { note: fNote },
       done(r) {
         reload();
-        if (r.again) return 'Banned already: nothing more changed.';
+        if (r.again) return r.lifted ? 'That ban was given, and lifted since: press BAN again to ban once more.' : 'Banned already: nothing more changed.';
         const told = r.reports ? ` ${plural(r.reports, 'report reads', 'reports read')} ACTION TAKEN now.` : '';
         return `Banned ${r.until ? `until ${when(r.until * 1000)}` : 'for good'}.${told}`;
       },
@@ -4143,6 +4461,8 @@
       fieldOf: { note: fNote },
       conflict: decidedMeanwhile,
       done(r) {
+        // (the same BAN again is a new one now)
+        opDone(`ban:${d.target}`);
         reload();
         if (r.again) return 'Lifted already: nothing more changed.';
         return r.told ? `Lifted. ${plural(r.told, 'report reads', 'reports read')} NO VIOLATION FOUND now.` : 'Lifted.';
@@ -4343,6 +4663,7 @@
       title: 'CRASH STATE',
       oneStep: true,
       key: `crash:${g.hash}`,
+      fresh: true,
       top: [h('p.help', { text: crashName(g) })],
       fields: [state.el, fCode, fNote],
       submit: 'SAVE',
@@ -4369,6 +4690,7 @@
   // the ones it got, with its totals) and who got and who sent the most (GET gifts/top).
   const TOP_DAYS = 31; // the most days GET gifts/top reads at a time (admin/src/gifts.js)
   const GIFTS_SEEN_D = 30; // the days the gift and win lines of a withdrawal look back (admin/src/withdrawals.js)
+  const CLAIM_HOLDS_MS = DAY_MS; // how long I AM PAYING THIS NOW keeps the others off a request (src/config.js CLAIM_WAIT)
 
   // One side of a gift: a link to the player, and its state when it is not open (a later life of
   // the same id reads as the deleted player the gift was about).
@@ -4483,7 +4805,8 @@
         if (!r) throw new Problem('Write the reason: both players read it.', fReason);
         if (!nameMatches(p.from, typed.value)) throw new Problem("That is not this player's name or the first 8 characters of the id.", fTyped);
         const x = { pid: g.pid, gop: g.op, amount: n, reason: r, confirm: typed.value.trim() };
-        return { payload: x, sig: JSON.stringify(x) };
+        // (what was left goes in too: the same part once more, after it went down, is a new change)
+        return { payload: x, sig: JSON.stringify([x, p.left]) };
       },
       run: (x, op) => api('POST', 'gifts/back', { ...x, op }),
       fieldOf: { amount: fAmount, reason: fReason, confirm: fTyped },
@@ -4512,6 +4835,7 @@
       title: 'GIFT SWITCHES',
       oneStep: true,
       key: `gift_block:${a.id}`,
+      fresh: true,
       top: [playerChip(a), h('ul.note-list', null, h('li', { text: 'RESTORE COINS takes them to the new account.' }))],
       fields: [group('GIFTS', [send.el, receive.el]), fReason],
       submit: 'SAVE',

@@ -1,7 +1,7 @@
 // The manifest: which build the site offers. One KV key, "m", that tools/pack.sh writes after every
 // part of a new build is stored and read back:
 //
-//   {id, name, size, parts, psize, sha256, version, date, notes, prev}
+//   {id, name, size, parts, psize, sha256, version, code, date, notes, prev}
 //
 //   id       the build's key prefix: its parts are "<id>:000", "<id>:001", ... (12 hex: the start of
 //            its SHA-256)
@@ -9,6 +9,8 @@
 //   size     bytes; parts = ceil(size / psize); psize = the bytes of every part but the last
 //   sha256   the whole file's (lowercase hex): the ETag, and shown on the page
 //   version  e.g. "1.14.0"; date: when it was published (unix ms); notes: the "what is new" lines
+//   code     the APK's version code, for pack.sh alone (the next build must have a higher one); never
+//            served, and not in what an older pack.sh wrote
 //   prev     the build before it (the same fields, no prev of its own), kept for a rollback
 //            (pack.sh --rollback swaps the two); never served
 //

@@ -236,7 +236,14 @@ export class Element extends Node {
     this.tagName = tag.toUpperCase();
     this._attrs = new Map();
     this.classList = new ClassList();
-    this.style = { setProperty(k, v) { this[k] = v; } };
+    this.style = {
+      setProperty(k, v) {
+        this[k] = v;
+      },
+      removeProperty(k) {
+        delete this[k];
+      },
+    };
     this.dataset = {};
     this._on = new Map();
     this.scrollWidth = 0;
@@ -297,6 +304,14 @@ export class Element extends Node {
     ev.currentTarget = this;
     for (const fn of [...(this._on.get(ev.type) || [])]) fn.call(this, ev);
     return !ev.defaultPrevented;
+  }
+
+  // A tap: the element's own click handlers, then what a browser does with a tap on a submit button
+  // (a disabled one does nothing, as in a browser).
+  click() {
+    if (this.disabled) return;
+    const go = this.dispatchEvent({ type: 'click', defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } });
+    if (go && this.localName === 'button' && this.type === 'submit') this.closest('form')?.requestSubmit(this);
   }
 
   focus() {
@@ -401,7 +416,20 @@ class HTMLTemplateElement extends HTMLElement {
   }
 }
 
-const KINDS = { button: HTMLButtonElement, dialog: HTMLDialogElement, form: HTMLFormElement, template: HTMLTemplateElement };
+// (an empty box holds '', as in a browser)
+class HTMLInputElement extends HTMLElement {
+  value = '';
+  checked = false;
+}
+
+const KINDS = {
+  button: HTMLButtonElement,
+  dialog: HTMLDialogElement,
+  form: HTMLFormElement,
+  template: HTMLTemplateElement,
+  input: HTMLInputElement,
+  textarea: HTMLInputElement,
+};
 
 export class Document {
   constructor() {
@@ -481,8 +509,9 @@ export function textsOf(doc) {
 
 // Runs the panel's script on a new document at `hash`, its fetch() answered by `fetch(url, init)`
 // (the panel's relative "api/<name>"). Returns {doc, window, settle()}: settle() waits until no
-// request is open and nothing more happens.
-export function runPanel({ hash, fetch }) {
+// request is open and nothing more happens. now: what the panel's clock says (a function; the real
+// time when left out).
+export function runPanel({ hash, fetch, now }) {
   const doc = new Document();
   doc.body.append(doc.createElement('div'));
   doc.body.firstChild.id = 'app';
@@ -513,6 +542,7 @@ export function runPanel({ hash, fetch }) {
     queueMicrotask,
     requestAnimationFrame: (fn) => setTimeout(() => fn(Date.now()), 0),
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
     scrollTo() {},
     scrollY: 0,
     addEventListener(type, fn) {
@@ -543,6 +573,7 @@ export function runPanel({ hash, fetch }) {
   win.window = win;
   win.self = win;
   const ctx = vm.createContext(win);
+  if (now) vm.runInContext('(f) => { Date.now = f; }', ctx)(now);
   vm.runInContext(readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8'), ctx, { filename: 'panel.js' });
   const settle = async () => {
     let quiet = 0;

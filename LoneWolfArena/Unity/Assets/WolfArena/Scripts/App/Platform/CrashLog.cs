@@ -2,8 +2,9 @@
 // (Server/Diag/DiagLog.cs) is the engine-free half: the ring, the reports, the running marker, the previous run's check
 // and the flushes. Here Unity's log (Application.logMessageReceivedThreaded, any thread) feeds DiagLog.Add, App's frame
 // loop runs DiagLog.Process, CrashLogEvents (a DontDestroyOnLoad object) gives it the app's pause, resume and quit, and
-// SceneManager the scene on screen. A report says of the game and the phone what BuildInfo and SystemInfo say; how the
-// previous run ended comes from its marker and Android's exit reasons (ExitReasons). Reports go to the registered
+// SceneManager the scene on screen. A report says the installed app's version (its name and code as the phone has them, not
+// the 1.14.1 / 32 the game tells its servers) and what SystemInfo says of the phone; how the previous run ended comes from
+// its marker and Android's exit reasons (ExitReasons). Reports go to the registered
 // ServerApi (IDiagSender: nothing reaches the live wa-diag while ServerConfig.LiveWrites is off); the settings screens
 // reach the crash log as ICrashReports. No SDK, no Unity cloud service: our own server only.
 using System;
@@ -117,15 +118,17 @@ namespace WolfArena.App
 
         static void OnSceneChanged(Scene from, Scene to) => current?.SceneChanged(to.name);
 
-        /// What a report says of the game and the phone now: BuildInfo's version, the OS ("Android 13") and API level
-        /// (OsOf), SystemInfo's model, graphics API and memory (MB), the scene on screen.
+        /// What a report says of the game and the phone now: the installed app's version name and code (wa-diag opens a
+        /// crash marked FIXED again when a version from its fixed_in on reports it: the code must be the release's own), the
+        /// OS ("Android 13") and API level (OsOf), SystemInfo's model, graphics API and memory (MB), the scene on screen.
         public static DiagDevice DeviceNow()
         {
             OsOf(SystemInfo.operatingSystem, Application.platform == RuntimePlatform.Android,
                 SystemInfo.operatingSystemFamily.ToString(), out string os, out long api);
             return new DiagDevice
             {
-                Ver = BuildInfo.Version, Code = BuildInfo.VersionCode, Os = os, Api = api, Model = SystemInfo.deviceModel ?? "",
+                Ver = Application.version, Code = FileStore.InstalledVersionCode(), Os = os, Api = api,
+                Model = SystemInfo.deviceModel ?? "",
                 Gfx = SystemInfo.graphicsDeviceType.ToString(), Mem = Math.Max(0, SystemInfo.systemMemorySize),
                 Scene = SceneManager.GetActiveScene().name ?? "",
             };

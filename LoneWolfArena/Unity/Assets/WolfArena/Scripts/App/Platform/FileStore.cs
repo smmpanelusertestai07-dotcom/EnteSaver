@@ -7,6 +7,9 @@
 // Unity app's first start, before anything writes, and the game's writes never write into, rename or delete a
 // snapshot folder or its marker afterwards (every write of the store refuses them). A file it cannot read is named in
 // the marker and never written until a later start has copied it beside the snapshot (<snapshot>.late-<unix ms>/).
+// What the game can make again (the Godot engine's caches: CacheCleaner.CACHE_DIRS, the only big folders there) is left
+// out, so that a phone with little room left can still keep the player's own files. A copy that cannot be made is told:
+// Core's StorageGate (the lobby's popup and line, BUY and the paid rooms shut: Tools/ported_from/gap_keep.txt).
 // The one exception (the decision of 10 Dec 2026; Tools/ported_from/data.txt, carry-over rule 3): the snapshot
 // is erased (a) by DELETE MY DATA, through ISnapshotKeeper (CarryOver.EraseSnapshot alone calls it), and (b) by the
 // first start of a build whose migration window has ended (OpenForGame's migrationWindow, CarryOver.MIGRATION_WINDOW);
@@ -19,6 +22,7 @@ using System.Text;
 using System.Threading;
 using WolfArena.Core;
 using WolfArena.Save;
+using WolfArena.UI;
 #if UNITY_ANDROID && !UNITY_EDITOR
 using UnityEngine;
 using UnityEngine.Android;
@@ -123,6 +127,7 @@ namespace WolfArena.App
         public static FileStore OpenForGame(string root, long versionCode, IClock clock, ILog log, bool migrationWindow = true)
         {
             var store = new FileStore(root, log) { closedWhy = "the snapshot of the Godot files is not made yet", clock = clock };
+            StorageGate.SetCopy("");                        // (this start's own copy says)
             store.TakeSnapshot(versionCode, clock, migrationWindow);
             return store;
         }
@@ -511,6 +516,7 @@ namespace WolfArena.App
             {
                 RemoveCopy(made);
                 closedWhy = "the snapshot of the Godot files could not be made (" + e.GetType().Name + ": " + e.Message + ")";
+                StorageGate.SetCopy(StorageGate.NOT_COPIED);    // (the player is told, and buys nothing on a phone that keeps nothing)
                 log?.Error("[LoneWolf] snapshot failed: " + e.GetType().Name + ": " + e.Message + "; nothing is written in this run");
                 return;
             }
@@ -600,6 +606,7 @@ namespace WolfArena.App
                 RemoveCopy(made);
                 copied.Clear();
                 failed = true;
+                StorageGate.SetCopy(StorageGate.NOT_COPIED);    // (what those files hold is not saved in this run)
                 log?.Error("[LoneWolf] snapshot: the late copy failed: " + e.GetType().Name + ": " + e.Message);
             }
             foreach (string rel in pending)
@@ -707,10 +714,14 @@ namespace WolfArena.App
             closedLogged = false;
         }
 
+        /// Whether a folder at the top of the files folder is one the engine fills again by itself (CLEAR CACHE's
+        /// CacheCleaner.CACHE_DIRS): no file in it is the player's.
+        static bool IsCache(string folder) => CacheCleaner.CACHE_DIRS.Contains(folder);
+
         /// Copies every file of srcDir (and of the folders below it) into dstDir, checking each copy byte for byte.
-        /// At the top the snapshots (and copies being made) and the marker are left out. A file that cannot be opened
-        /// for reading is left out and listed in unreadable (the game cannot read it either), a folder too deep in
-        /// tooDeep; anything else that goes wrong throws.
+        /// At the top the snapshots (and copies being made), the marker and the engine's caches (IsCache) are left out.
+        /// A file that cannot be opened for reading is left out and listed in unreadable (the game cannot read it
+        /// either), a folder too deep in tooDeep; anything else that goes wrong throws.
         void CopyFolder(string srcDir, string relDir, string dstDir, int depth, List<string> made, List<string> unreadable,
             List<string> tooDeep, ref long files, ref long bytes)
         {
@@ -739,7 +750,7 @@ namespace WolfArena.App
             foreach (string sub in folders)
             {
                 string n = Path.GetFileName(sub);
-                if ((relDir.Length == 0 && InSnapshot(n)) || IsLink(sub))
+                if ((relDir.Length == 0 && (InSnapshot(n) || IsCache(n))) || IsLink(sub))
                     continue;
                 if (depth + 1 > SNAPSHOT_DEPTH)
                 {
@@ -1210,17 +1221,23 @@ namespace WolfArena.App
 #endif
         }
 
-        /// The installed app's versionCode (the PackageManager's) on an Android phone: the number in the snapshot
-        /// folder's name. BuildInfo.UnityVersionCode anywhere else or when the call fails.
+#if UNITY_ANDROID && !UNITY_EDITOR
+        static long installedCode;      // (the PackageManager's answer: it cannot change while the app runs)
+#endif
+
+        /// The installed app's versionCode (the PackageManager's, asked once a run) on an Android phone: the number in the
+        /// snapshot folder's name and in the crash reports. BuildInfo.UnityVersionCode anywhere else or when the call fails.
         public static long InstalledVersionCode()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
+            if (installedCode > 0)
+                return installedCode;
             try
             {
                 AndroidJavaObject context = AndroidApplication.currentContext;
                 using (AndroidJavaObject packages = context.Call<AndroidJavaObject>("getPackageManager"))
                 using (AndroidJavaObject info = packages.Call<AndroidJavaObject>("getPackageInfo", context.Call<string>("getPackageName"), 0))
-                    return info.Get<int>("versionCode");
+                    return installedCode = info.Get<int>("versionCode");
             }
             catch (Exception)
             {

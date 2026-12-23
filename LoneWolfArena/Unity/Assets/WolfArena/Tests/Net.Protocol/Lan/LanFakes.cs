@@ -48,13 +48,15 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
     }
 
     /// One phone on the network: what its Lan makes and asks of it.
-    internal sealed class FakeLanNet : ILanNet
+    internal sealed class FakeLanNet : ILanNet, ILanPhone
     {
         internal readonly FakeNetwork Net;
         internal readonly string Ip;
         /// IP.get_local_addresses(): the loopback, this phone's address (a test takes it away: Wi-Fi off).
         internal string[] Addresses;
         internal int Locks, Releases;
+        /// Another app has every UDP port.
+        internal bool NoPorts;
         internal readonly List<FakeUdp> MadeUdp = new List<FakeUdp>();
         internal readonly List<FakeTcp> MadeTcp = new List<FakeTcp>();
 
@@ -67,7 +69,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
 
         public IUdpPeer NewUdp()
         {
-            var u = new FakeUdp(Net, Ip);
+            var u = new FakeUdp(Net, Ip) { NoPorts = NoPorts };
             MadeUdp.Add(u);
             return u;
         }
@@ -82,6 +84,12 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         public ITcpServer NewTcpServer() => new FakeTcpServer(Net, Ip);
 
         public string[] LocalAddresses() => Addresses;
+
+        /// Android's own list of networks (ILanPhone): how often the player's looks came, and the hint it gives.
+        internal int Looks;
+        internal string Hinted = "";
+        public void Look() => Looks++;
+        public string Hint() => Hinted;
 
         public IMulticastLock AcquireMulticastLock()
         {
@@ -119,6 +127,8 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         internal int Port;
         internal bool Bound;
         internal bool Broadcast;
+        /// (FakeLanNet.NoPorts)
+        internal bool NoPorts;
         internal readonly Queue<Packet> Inbox = new Queue<Packet>();
         string destIp;
         int destPort;
@@ -135,6 +145,8 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         {
             if (Bound)
                 return 22;                           // ERR_ALREADY_IN_USE
+            if (NoPorts)
+                return 2;
             if (port == 0)
                 port = net.NextPort++;
             foreach (FakeUdp u in net.Udps)

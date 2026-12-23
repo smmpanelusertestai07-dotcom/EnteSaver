@@ -339,9 +339,9 @@ function cornered() {
 }
 
 /**
- * "kit": phone 0 in a room of the sniper alone (its interval 1.35 s over its equip 0.6 s), its fight scripted by the
- * fight's input tick (ft, from the first it sent in the fight): FIRE held to ft 84 (a shot at once, one at 1.35 s),
- * the side arm from 84 to 104 (the sniper put away on its cooldown) and the sniper again, FIRE held from 104 to 200
+ * "kit": phone 0 in a room of the sniper alone (its interval 1.4 s over its equip 0.6 s), its fight scripted by the
+ * fight's input tick (ft, from the first it sent in the fight): FIRE held to ft 88 (a shot at once, one at 1.4 s),
+ * the side arm from 88 to 108 (the sniper put away on its cooldown) and the sniper again, FIRE held from 108 to 200
  * (its next shot on that cooldown, not on its equip), RELOAD at 220, HEAL at 260 (the reload stops), FIRE from 330 to
  * 600 (the med kit stops, the magazine emptied, its reload begun), HEAL at 610 (the reload stops, and none begins while
  * the med kit goes on, the magazine empty); the stick wandering with SPRINT held, the look high above the other (no
@@ -362,10 +362,10 @@ function kitScript(room, r) {
     const ft = fightAt < 0 ? -1 : seq - fightAt;
     const held = (a, b) => ft >= a && ft < b;
     let buttons = BTN.SPRINT;
-    if (held(0, 84) || held(104, 200) || held(330, 600)) buttons |= BTN.FIRE;
+    if (held(0, 88) || held(108, 200) || held(330, 600)) buttons |= BTN.FIRE;
     if (ft === 220) buttons |= BTN.RELOAD;
     if (ft === 260 || ft === 610) buttons |= BTN.HEAL;
-    const hand = held(84, 104) ? C.SIDE : C.GUN;
+    const hand = held(88, 108) ? C.SIDE : C.GUN;
     return { mx: Math.sin(dir), my: Math.cos(dir), yaw: 0.6 * Math.sin(seq / 150), pitch: 1.0, buttons, stance: 0, hand };
   };
 }

@@ -6,6 +6,7 @@
 // Engine-free (no UnityEngine): the match server and the online lanes stand a wall where the phone does. Godot space
 // throughout (right-handed, -Z forward, metres, radians).
 using System;
+using System.Collections.Generic;
 using WolfArena.Core;
 
 namespace WolfArena.Core.Rules.Motion
@@ -27,6 +28,9 @@ namespace WolfArena.Core.Rules.Motion
 
         /// <summary>m: the slab's thickness.</summary>
         public const double THICK = 0.3;
+
+        /// <summary>m: the most a wall from the other phone moves to stand clear (clear_spot).</summary>
+        public const double SHIFT_MAX = 1.0;
 
         /// <summary>The box shapes along the curve that keep hits on the visible faces (_ready's three).</summary>
         public const int SHAPES = 3;
@@ -54,6 +58,71 @@ namespace WolfArena.Core.Rules.Motion
             along = rel.Dot(fwd) + bend;
             reach = (THICK + 0.06) * 0.5 + r + 0.05;
             return true;
+        }
+
+        /// <summary>
+        /// shield_wall.gd clear_spot(pos, fwd, fighters, space) (Godot 6e8fb98d): where a wall the other phone put down at
+        /// `pos` facing `fwd` (flat, unit) stands on this phone, `at`. That phone put it clear of the fighters as it drew
+        /// them, a trip and more late: one run here may have moved into the spot since, and the wall would shove it out (or
+        /// stand in its lying body). Where it was unless it stands in a fighter run here (not BodyRoster.SetPlacedByNet's);
+        /// else moved along fwd, the least way toward the one who put it down first (the fighter stays behind it, as that
+        /// phone has it), then the least away, at most SHIFT_MAX, clear of every fighter in `world` (the other phone's as
+        /// drawn here too: never onto or past the one who put it down), its middle across nothing of the map or another
+        /// wall; false where there is no such spot (no wall here: the other phone's count of walls still takes it). Godot
+        /// space, the world's own.
+        /// </summary>
+        public static bool ClearSpot(MotionWorld world, GVec3 pos, GVec3 fwd, out GVec3 at)
+        {
+            if (world == null)
+                throw new ArgumentNullException(nameof(world));
+            at = pos;
+            V3 p = V3.From(pos), f = V3.From(fwd);
+            var right = new V3(-f.z, 0f, f.x);
+            var spans = new List<(double from, double to)>();       // the moves along fwd that leave the wall in a body
+            bool stuck = false;
+            PartList parts = world.Scratch.Theirs;
+            for (int id = 1; id < world.Bodies.Top; id++)
+            {
+                BodyEntry e = world.Bodies.Entry(id);
+                if (e == null || !e.Alive)
+                    continue;
+                FighterBodies.Parts(e.Stance, e.Pos, e.ProneYaw, e.Tilt, parts);
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    V3 a = parts.A[i], b = parts.B[i];
+                    double r = parts.R[i];
+                    if (Math.Min(a.y, b.y) - r > p.y + (double)SIZE.y || Math.Max(a.y, b.y) + r < p.y)
+                        continue;
+                    if (!PartAlong(a, b, r, p, f, right, out double along, out double reach))
+                        continue;
+                    spans.Add((along - reach, along + reach));
+                    if (Math.Abs(along) < reach && !e.PlacedByNet)
+                        stuck = true;
+                }
+            }
+            if (!stuck)
+                return true;
+            var tries = new List<double>();
+            foreach ((double from, double to) in spans)
+            {
+                if (from != 0.0 && Math.Abs(from) <= SHIFT_MAX)
+                    tries.Add(from);
+                if (to != 0.0 && Math.Abs(to) <= SHIFT_MAX)
+                    tries.Add(to);
+            }
+            tries.Sort((x, y) => x < 0.0 != y < 0.0 ? (x < 0.0 ? -1 : 1) : Math.Abs(x).CompareTo(Math.Abs(y)));
+            V3 eye = p + V3.Up;
+            foreach (double s in tries)
+            {
+                bool clear = true;
+                foreach ((double from, double to) in spans)
+                    clear &= !(from < s && s < to);
+                if (!clear || world.RayHits(eye, eye + f * (float)(s + Math.Sign(s) * (THICK * 0.5 + 0.05)), MotionWorld.RoomMask, false))
+                    continue;
+                at = (p + f * (float)s).ToG();
+                return true;
+            }
+            return false;
         }
 
         /// <summary>

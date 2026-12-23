@@ -1027,9 +1027,9 @@ W3  A WRONG UPI ID (well formed, but not the player's)                          
             admin may claim the request again). A request made with WITHDRAW_AUTO_RETURN on (W2) shows its
             UPI ID in GET withdrawals, GET user and the books only once claimed (upi null until then; the
             claim's answer gains upi and amount, for its claimer), and PAID on it is taken only from the
-            admin who claimed it: 409 "claim" {until}, "Press CLAIM before you pay this request, then pay
-            it, then press PAID: until it is claimed its player can cancel it, and it comes back by itself
-            at <time>." REJECT needs no claim (it pays nothing). PAID or REJECT on a request that no longer
+            admin who claimed it: 409 "claim" {until}, "Press I AM PAYING THIS NOW before you pay this
+            request, then pay it, then press PAID: until then its player can cancel it, and it comes back by
+            itself at <time>." REJECT needs no claim (it pays nothing). PAID or REJECT on a request that no longer
             waits answers 409 "state" {state, by, result} in the same words as CLAIM's ("Not paid in time:
             its diamonds went back to the player by themselves. Do not pay it."; "The player cancelled this
             request: ..."); PAID adds what to do if it was paid already ("If you paid it already, the player

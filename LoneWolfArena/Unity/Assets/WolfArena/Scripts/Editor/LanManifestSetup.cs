@@ -5,10 +5,13 @@
 // WifiManager.MulticastLock.acquire() throws a SecurityException, and a phone that drops broadcast packets in Wi-Fi power
 // save never hears a host's beacon or a guest's "seek"), and the Wi-Fi and network state permissions the same preset
 // asks for beside it. All three are normal permissions: Android grants them at install, no question to the player.
+// The Wi-Fi permissions also imply that the phone must have Wi-Fi (aapt's badging: a required android.hardware.wifi), and
+// a store then hides the game from a phone without it: the manifest says the hardware is optional, as the Godot build's
+// does (LoneWolfArena/tools/build_apk.sh).
 // Core's AndroidManifestSetup runs first (callbackOrder 0: no app backup, and the two permissions the Godot game does
 // not ask for marked "remove"); this step runs after it (callbackOrder 1) on the same file, the launcher's manifest (the
 // app's main manifest, which Gradle merges with the unityLibrary's). Tools/build_apk.sh checks the APK's permissions
-// against the Godot game's (PERMS_OK).
+// against the Godot game's (PERMS_OK), and that it requires no hardware.
 using System.Collections.Generic;
 using System.IO;
 using System.Xml;
@@ -36,6 +39,10 @@ namespace WolfArena.EditorTools
             "android.permission.CHANGE_WIFI_MULTICAST_STATE",
         };
 
+        /// <summary>The hardware the Wi-Fi permissions of Asked imply: the game runs without it (every online mode over
+        /// mobile data).</summary>
+        public const string Wifi = "android.hardware.wifi";
+
         /// <summary>After core's AndroidManifestSetup (0), which makes the launcher's manifest the game's.</summary>
         public int callbackOrder => 1;
 
@@ -46,8 +53,8 @@ namespace WolfArena.EditorTools
         /// <summary>
         /// Declares each permission of Asked in the manifest, on its own line before its application element, unless it
         /// declares it already. A manifest that marks one of them tools:node="remove" fails the build (the merged
-        /// manifest would not ask for it, and the multicast lock would fail on every phone). Running it again changes
-        /// nothing.
+        /// manifest would not ask for it, and the multicast lock would fail on every phone). Then it declares Wi-Fi as
+        /// hardware the game does not require. Running it again changes nothing.
         /// </summary>
         public static void AskFor(string manifestPath)
         {
@@ -73,13 +80,33 @@ namespace WolfArena.EditorTools
                 }
                 if (declared)
                     continue;
-                var asked = doc.CreateElement("uses-permission");
-                var name = doc.CreateAttribute("android", "name", AndroidNs);
-                name.Value = permission;
-                asked.SetAttributeNode(name);
-                InsertBefore(manifest, asked, manifest.SelectSingleNode("application"));
+                InsertBefore(manifest, Named(doc, "uses-permission", permission), manifest.SelectSingleNode("application"));
             }
+            XmlElement wifi = null;
+            foreach (XmlNode node in manifest.ChildNodes)
+            {
+                if (node is XmlElement element && element.Name == "uses-feature" && element.GetAttribute("name", AndroidNs) == Wifi)
+                    wifi = element;
+            }
+            if (wifi == null)
+            {
+                wifi = Named(doc, "uses-feature", Wifi);
+                InsertBefore(manifest, wifi, manifest.SelectSingleNode("application"));
+            }
+            var required = wifi.GetAttributeNode("required", AndroidNs)
+                ?? wifi.SetAttributeNode(doc.CreateAttribute("android", "required", AndroidNs));
+            required.Value = "false";
             doc.Save(manifestPath);
+        }
+
+        /// <summary>A new element of the manifest with this android:name.</summary>
+        static XmlElement Named(XmlDocument doc, string tag, string value)
+        {
+            var element = doc.CreateElement(tag);
+            var name = doc.CreateAttribute("android", "name", AndroidNs);
+            name.Value = value;
+            element.SetAttributeNode(name);
+            return element;
         }
 
         /// <summary>Puts the element in front of the reference node (at the end without one), on its own line, as

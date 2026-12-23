@@ -1,0 +1,25 @@
+# The opponent of PLAY WITHOUT INTERNET (lane lan-motion): the other phone's player in a 1 vs 1 between two phones, how it
+# moves and fights as it is seen here, its body among the others', and the walls it puts down. duelnet.txt has the rest of
+# these files (the states, the session's events, the hits). One line per file: "<path> <pin> <the file's last commit at the
+# pin>", then what of it is ported and where. The pin is main's (the Godot game as it is now). UNITY ONLY marks what
+# differs from the Godot game on purpose. When the pin moves: port what changed in these files, make the goldens again
+# (Goldens/Duel/make_opponent.gd: ahead.json, push.json, stream.json, wall_spot.json), run the tests, update the lines.
+scripts/net_smoother.gd a404eb58 aa83edd8   ahead(now) (the newest state and how to carry it on to the other phone's now), its AHEAD_* numbers: Scripts/Core.Rules/Net/NetSmoother.cs Ahead (NetAhead). UNITY ONLY: sample's answer also says when it is carried on past the newest state and from where (NetPose.CarriedOn, From), for the walls below. Golden: Goldens/Duel/ahead.json. Tests: Tests/Core.Rules/Net/AheadGoldenTests.cs.
+scripts/arena.gd a404eb58 6e8fb98d   ahead_trip, ahead_trip_for (the trip its states are taken to take): NetSmoother.AheadTripFor, asked by Scripts/Game/Arena/Arena.Net.cs AheadTrip for RemoteFighter.TripMs (a session gives both round trips; the LAN's has no relay). _net_wall_at: Arena.Net.cs NetWallAt. Tests: AheadGoldenTests, Tests/Game/Arena/DuelSessionTests.cs (carried on by the session's trip; two players running at each other within collide_check.gd's SHOW_MAX and MEET_MAX), DuelItemsTests.cs (a wall never in the player).
+scripts/remote_fighter.gd a404eb58 4d28e5f3   setup_fighter (its body: LAYER_PUPPET, no mask), _placed_by_net, _trip_ms, ahead_motion, _lean_on_floor, apply_state's model.on_jump and model.play_heal, _physics_process's body, ahead, lean, sprint, aiming, legs and aim (away: it stands), remote_shot's aim, gun and kick: Scripts/Game/Fighters/RemoteFighter.cs, its drawn body Bot.Net.cs (DriveModel, StandModel, AimModelForShot, ShowBodyNow). Left out: _physics_process's bleed of a knocked fighter whose phone is away (a team match over a session only, TODO(squad): in Unity the match server plays those). The match server's matches do not use it (MatchOthers and OnlineFighters draw the others). Goldens: Goldens/Duel/push.json (17 meetings of a fighter run here and the other phone's), stream.json (one stream of states, steady, late, lost, doubled, bunched and out of order, drawn at 30, 60, 90 and 120 frames a second: place, speed, stance, aim, body, lean, legs and gun after every frame). Tests: Tests/Game/Fighters/OpponentGoldenTests.cs, RemoteFighterTests.cs, Tests/Core.Rules/Net/PuppetGoldenTests.cs (engine-free), Tests/App/Arena/LanDuelSceneTests.cs (PlayMode: a whole duel between two arenas).
+scripts/fighter.gd a404eb58 09a26717   LAYER_PUPPET (a body on no fighter's collision mask) and _placed_by_net's uses in the body rules: Scripts/Core.Rules/Net/NetSmoother.cs NetPuppet.Make (BodyRoster.SetPlacedByNet; the engine's view of the body kept off every mask), the rules themselves Scripts/Core.Rules/Motion/FighterBodies.cs (arena.txt).
+scripts/shield_wall.gd a404eb58 6e8fb98d   clear_spot, SHIFT_MAX (the other phone's wall stands clear of the fighters run here, or not at all): Scripts/Core.Rules/Motion/ShieldWallBoxes.cs ClearSpot. Golden: Goldens/Duel/wall_spot.json (480 places). Tests: Tests/Core.Rules/Net/WallSpotGoldenTests.cs.
+UNITY ONLY, in the files above:
+  The reload and the throw are seen. A Godot phone's states tell of neither, so its opponent never reloads and throws with
+  still hands. Here two more flags of a state carry them (RemoteFighter.RELOADING and THROWING, bits 17 and 18, past the
+  body's facing, where no reader looks), as the match server tells them of every fighter online; the toss of a wall comes
+  with its event (ShowToss). A Unity phone never pairs with a Godot one (Lan.PROTOCOL), and a build that sends no such
+  flags shows no reload, as before: the protocol's number stays.
+  A late state never draws the opponent through a wall. net_smoother.gd carries the last movement on for up to 150 ms
+  wherever it leads; here the map and the shield walls stop it, or turn it along them: one that runs along a wall runs on
+  (NetPuppet.StopAtWalls; Tests/Core.Rules/Net/LateStateTests.cs). Nothing in its way, or a shield wall that stands in it
+  on this phone alone: Godot's place.
+  Eliminated in the air it falls to the floor, as every other fighter (RemoteFighter.Fall): remote_fighter.gd leaves it
+  hanging where it was until the next round.
+  A heal the round's end cut short is over (Godot's opponent heals on through the next round, till its next heal ends).
+  A punch is the bot's jab (OnPunch); remote_shot plays on_fire for it, which with no gun in hand shows nothing.

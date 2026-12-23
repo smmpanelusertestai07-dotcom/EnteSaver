@@ -1,11 +1,13 @@
 // The sp-secure lane: Assets/WolfArena/Scripts/Editor/SecurityManifestSetup.cs. What keeps the player's data on the phone
 // and the game's traffic encrypted, in the Gradle project every Android build generates (after core's
 // AndroidManifestSetup, callbackOrder 0, and the lan lane's LanManifestSetup, 1, on the same manifests):
-//   - no backup and no device-to-device transfer of the app's files: allowBackup="false" (AndroidManifestSetup) stops
+//   - no backup and no transfer of the app's files to another phone: allowBackup="false" (AndroidManifestSetup) stops
 //     the cloud backup, but an app that targets Android 12 or later is still copied to a new phone by a device-to-device
 //     transfer unless its data extraction rules say otherwise (Android's "Back up user data" guide). So the launcher's
-//     manifest names rules that exclude every domain from both (res/xml/wa_data_extraction_rules.xml, Android 12 and
-//     up) and, for Android 6 to 11, a full-backup rule file that excludes every domain too (wa_backup_rules.xml): the
+//     manifest names rules that exclude every domain from both, and from the transfer to another platform's phone that
+//     Android 16 QPR2 brought (res/xml/wa_data_extraction_rules.xml, Android 12 and up; older versions skip a section
+//     they do not know, and without <platform-specific-params> the game takes no part in such a transfer), and, for
+//     Android 6 to 11, a full-backup rule file that excludes every domain too (wa_backup_rules.xml): the
 //     account key (net_identity.key), the signed profile, the recovery code and the chat never leave the phone in a
 //     backup or a transfer, nor come back from one (the Unity half of PLAN S09; the Godot game had neither);
 //   - no cleartext traffic: usesCleartextTraffic="false" and a network security config (wa_network_security_config.xml)
@@ -20,8 +22,8 @@
 //     the APK as well).
 // The attributes go on the launcher's application element (the app's main manifest outranks the unityLibrary's and
 // every library's in Gradle's manifest merger) with tools:replace, so a library's other value never wins. Running it
-// again changes nothing. Tests: Tests/Editor/SecurityManifestSetupTests.cs. Tools/build_apk.sh's APK checks read the
-// merged manifest (the integrator's).
+// again changes nothing. Tests: Tests/Editor/SecurityManifestSetupTests.cs. Tools/build_apk.sh reads the APK's merged
+// manifest and these files in it (LoneWolfArena/tools/qa/check_manifest.py, which the Godot build asks too).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -83,20 +85,20 @@ namespace WolfArena.EditorTools
             return b.ToString();
         }
 
-        /// <summary>Android 12 and up (android:dataExtractionRules): nothing of the app in a cloud backup or a
-        /// device-to-device transfer.</summary>
+        /// <summary>Android 12 and up (android:dataExtractionRules): nothing of the app in a cloud backup, a device-to-device
+        /// transfer or a transfer to another platform's phone.</summary>
         public static string ExtractionRulesXml()
         {
             var b = new StringBuilder();
             b.Append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
-            b.Append("<!-- Wolf Arena (SecurityManifestSetup): no file of the game in a cloud backup or a device-to-device transfer. -->\n");
+            b.Append("<!-- Wolf Arena (SecurityManifestSetup): no file of the game in a cloud backup or a transfer to another phone. -->\n");
             b.Append("<data-extraction-rules>\n");
-            foreach (string section in new[] { "cloud-backup", "device-transfer" })
+            foreach (string section in new[] { "cloud-backup", "device-transfer", "cross-platform-transfer platform=\"ios\"" })
             {
                 b.Append("    <").Append(section).Append(">\n");
                 foreach (string domain in Domains)
                     b.Append("        <exclude domain=\"").Append(domain).Append("\" path=\".\" />\n");
-                b.Append("    </").Append(section).Append(">\n");
+                b.Append("    </").Append(section.Split(' ')[0]).Append(">\n");
             }
             b.Append("</data-extraction-rules>\n");
             return b.ToString();

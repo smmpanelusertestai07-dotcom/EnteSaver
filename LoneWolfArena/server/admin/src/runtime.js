@@ -47,7 +47,15 @@ export async function notesTables(db) {
   return row?.n === NOTES_TABLES.length;
 }
 
-// POST settings {key, value, reason?, op} -> {again, value}: 400 "bad" {field: "value", msg}.
+// What a change of a setting answers: {again, value, other?}. value: the one in force now. A retry of
+// an old change did nothing, and the setting may have been set to something else since: other: true.
+async function answered(cx, res, key, made) {
+  const value = fromRows(cx.env, await rows(cx.env.DB))[key];
+  const again = res.state === 'again';
+  return ok({ again, value, ...(again && JSON.stringify(value) !== JSON.stringify(made) ? { other: true } : {}) });
+}
+
+// POST settings {key, value, reason?, op} -> {again, value, other?}; 400 "bad" {field: "value", msg}.
 export async function setSetting(cx) {
   const b = cx.body;
   const key = keyOf(b.key);
@@ -72,10 +80,11 @@ export async function setSetting(cx) {
     op, tok, 'setting', key,
   );
   forgetSettings(cx.env);
-  return ok({ again: res.state === 'again', value: r.value });
+  return answered(cx, res, key, r.value);
 }
 
-// POST settings/reset {key, op} -> {again, value}: the key back to its default (its row deleted).
+// POST settings/reset {key, op} -> {again, value, other?}: the key back to its default (its row
+// deleted).
 export async function resetSetting(cx) {
   const b = cx.body;
   const key = keyOf(b.key);
@@ -95,5 +104,5 @@ export async function resetSetting(cx) {
     op, tok, 'setting_reset', key,
   );
   forgetSettings(cx.env);
-  return ok({ again: res.state === 'again', value: def });
+  return answered(cx, res, key, def);
 }

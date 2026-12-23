@@ -91,6 +91,43 @@ namespace WolfArena.Core.Tests
         }
 
         [Test]
+        public void WhatTheAccountHangsOnIsSaidWhateverThePhoneSaysOfItsSpace()
+        {
+            StorageGate.ResetForTests();
+            try
+            {
+                var disk = new DiskWatch();
+                Assert.That(StorageGate.Why, Is.Empty);
+                int told = 0;
+                StorageGate.Changed += () => told++;
+                StorageGate.SetKey(StorageGate.FULL);
+                StorageGate.SetKey(StorageGate.FULL);
+                Assert.That(told, Is.EqualTo(1), "told once, when it changes");
+                Assert.That(disk.Check(0.0, 9L << 30), Is.EqualTo("STORAGE IS FULL: FREE SOME SPACE"), "a refused write: the phone says it has room");
+                Assert.That(disk.Check(DiskWatch.MUST_GAP_S - 1.0, 9L << 30), Is.Null);
+                Assert.That(disk.Check(DiskWatch.MUST_GAP_S, -1), Is.EqualTo(StorageGate.FULL), "again, sooner than an ordinary save's line");
+
+                StorageGate.SetCopy(StorageGate.NOT_COPIED);
+                Assert.That(StorageGate.Why, Is.EqualTo("NOTHING IS SAVED NOW: FREE SOME SPACE, THEN START THE GAME AGAIN"), "the copy's line first");
+                StorageGate.SetKey(null);
+                Assert.That(told, Is.EqualTo(2));
+                Assert.That(StorageGate.Why, Is.EqualTo(StorageGate.NOT_COPIED));
+                StorageGate.SetCopy("");
+                Assert.That(told, Is.EqualTo(3));
+                Assert.That(StorageGate.Why, Is.Empty);
+                Assert.That(disk.Check(1000.0, 9L << 30), Is.Null, "nothing is wrong any more");
+
+                StorageGate.SetKey("ANOTHER REASON");
+                Assert.That(StorageGate.Full, Is.False);
+                Assert.That(disk.Check(2000.0, 9L << 30), Is.Null, "not the storage's: not this line's");
+            }
+            finally
+            {
+                StorageGate.ResetForTests();
+            }
+        }
+
+        [Test]
         public void MemoryIsFreedAtMostOnceInTheGap()
         {
             var trim = new MemoryTrim();

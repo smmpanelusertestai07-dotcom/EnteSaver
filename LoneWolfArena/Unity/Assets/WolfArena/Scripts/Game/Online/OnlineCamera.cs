@@ -7,7 +7,8 @@
 // (server/match/src/core/combat.js aimRig: "player.gd's rig at rest"; design/MATCH_SERVER.txt COMBAT), so the line
 // through the middle of this picture must be that line: PlayerCamera.RoomRig pulls the pivot in as the room does, and
 // Goldens/Match/aim_rig.json (made by aimRig itself) holds it (Tests/Game.Online/OnlineCameraTests.cs).
-// Not here: the view of a player who is out (OnlineTeamView places it over this one in its LateUpdate, order 10).
+// Not here: the view of a player who is out: OnlineTeamView draws it on this rig in its LateUpdate (order 10), and Step
+// leaves the frame to it.
 // THE RECOIL is the room's: it adds its part of each kick to the line it shoots along (combat.js applyRecoil), so the view
 // turns by just that (MatchClient.Own's RecoilPitchDeg and RecoilYawDeg: the own shots' kicks with their own input tick,
 // YOUR STATE's word for the kick to the side). player.gd's drawn-only kick (_punch) is not here: all of a kick is in the
@@ -135,6 +136,8 @@ namespace WolfArena.Game.Online
                 cut = true;
             }
             shake = Math.Max(shake - delta * 2.5, 0.0);
+            if (Arena != null && Arena.OutOfRound)
+                return;                             // (player.gd _process, not alive: OnlineTeamView's PlaceDeadView)
             double sx = (Pcg32.Global.Randf() - 0.5) * shake * 0.6;
             double sy = (Pcg32.Global.Randf() - 0.5) * shake * 0.6;
             // player.gd victory_cam: the view stays as it was (the rig goes with the body, its turn holds)

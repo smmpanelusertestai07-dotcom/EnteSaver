@@ -445,6 +445,30 @@ namespace WolfArena.Save.Tests
         }
 
         [Test]
+        public void AMatchWithoutInternetStaysInHistoryItsOpponentIsNoRecentPlayer()
+        {
+            // main's game.gd record_match, tests/lan_unit_check.gd _recent: RECENT lists online players, whom a tap can
+            // challenge or add as a friend online; a phone met on a Wi-Fi may never be online
+            GameState gs = Fresh(out MemoryFiles _);
+            string rival = ProfileTests.Id("rival"), them = ProfileTests.Id("wifi");
+            gs.RecordMatch(ProfileTests.Dict("won", true, "mode_id", "lonewolf", "enemy", "RIVAL ONE", "enemy_id", rival));
+            string before = Json(gs.Profile["recent"]);
+            gs.RecordMatch(ProfileTests.Dict("mode_id", "lonewolf", "enemy", "WIFI WOLF", "enemy_id", them, "won", true, "local", true,
+                "score_player", 2L, "score_bot", 1L));
+            var last = (GDict)((List<object>)gs.Profile["history"])[0];
+            Assert.That(last.Get("local"), Is.EqualTo(true));
+            Assert.That(last.Get("id"), Is.EqualTo(them), "HISTORY keeps who it was");
+            Assert.That(gs.Profile["wins"], Is.EqualTo(2L), "it counts as any other match");
+            Assert.That(Json(gs.Profile["recent"]), Is.EqualTo(before), "not in RECENT");
+            gs.RecordMatch(ProfileTests.Dict("mode_id", "lonewolf", "enemy", "NET WOLF", "enemy_id", them, "won", false,
+                "score_player", 0L, "score_bot", 2L));
+            var recent = (List<object>)gs.Profile["recent"];
+            Assert.That(recent.Count, Is.EqualTo(2), "an online match puts the opponent in RECENT");
+            Assert.That(((GDict)recent[0])["id"], Is.EqualTo(them));
+            Assert.That(((GDict)recent[0])["name"], Is.EqualTo("NET WOLF"));
+        }
+
+        [Test]
         public void HistoryKeepsTheLastTwentyMatchesAndRecentTheLastTwentyOpponents()
         {
             GameState gs = Fresh(out MemoryFiles _);

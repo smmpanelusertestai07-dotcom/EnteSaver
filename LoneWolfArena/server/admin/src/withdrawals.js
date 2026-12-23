@@ -128,6 +128,12 @@ export const answeredText = (w) =>
     cancelled: 'The player cancelled this request: its diamonds went back to the player. Do not pay it.',
     bounced: `The bank returned this payment (BOUNCED by ${w.bounced_by || 'someone'}): its diamonds went back to the player, who may ask again.`,
   })[resultOf(w)];
+// The 409 "state" of a request that ended (w: its row; more: words after the answer's own): how,
+// by whom and when, so the page can show the request as it is now.
+const ended = (w, more = '') =>
+  new HttpError(409, 'state', {
+    state: w.state, by: w.by, result: resultOf(w), done_at: w.done_at, bounced_at: w.bounced_at, bounced_by: w.bounced_by, msg: answeredText(w) + more,
+  });
 // ... told to an admin who presses PAID on it: he may have paid it already
 const PAID_LATE = " If you paid it already, the player has the money and the diamonds: take the diamonds back with MINUS on the player's page.";
 
@@ -144,7 +150,7 @@ function claimedBy(w, me) {
   });
 }
 
-const CLAIMED_SQL = `SELECT state, by, upi, amount, created, claimed_at, claimed_by, auto_return, bounced_at, bounced_by
+const CLAIMED_SQL = `SELECT state, by, done_at, upi, amount, created, claimed_at, claimed_by, auto_return, bounced_at, bounced_by
   FROM withdrawals WHERE wid = ?1`;
 // (a request's return time before a claim: src/withdraw.js untilOf in SQL, w: the row)
 const UNTIL_SQL = "CASE WHEN w.auto_return = 1 THEN max(w.created + ?6, CASE WHEN w.claimed_at > 0 THEN w.claimed_at + ?7 ELSE 0 END) ELSE 0 END";
@@ -189,7 +195,7 @@ export async function claim(cx) {
   const w = await db.prepare(CLAIMED_SQL).bind(b.wid).first();
   if (!w) throw new HttpError(404, 'none', { msg: 'No such request.' });
   if (res.state === 'no') {
-    if (w.state !== 'requested') throw new HttpError(409, 'state', { state: w.state, by: w.by, result: resultOf(w), msg: answeredText(w) });
+    if (w.state !== 'requested') throw ended(w);
     throw claimedBy(w, cx.session.user);
   }
   const out = { again: res.state === 'again', state: w.state, claimed_at: w.claimed_at, claimed_by: w.claimed_by, until: untilOf(w) };
@@ -225,7 +231,7 @@ export async function answer(cx) {
     db,
     [
       // the request as the gate below finds it (one batch, one transaction): why it was refused
-      stmt(db, `SELECT w.state, w.by, w.created, w.claimed_at, w.claimed_by, w.auto_return, w.bounced_at, w.bounced_by, h.id AS home
+      stmt(db, `SELECT w.state, w.by, w.done_at, w.created, w.claimed_at, w.claimed_by, w.auto_return, w.bounced_at, w.bounced_by, h.id AS home
         FROM withdrawals w LEFT JOIN accounts h ON h.id = ${home} WHERE w.wid = ?5`, P),
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
         SELECT ?3, ?4, CASE ?6 WHEN 'paid' THEN 'withdrawal_paid' ELSE 'withdrawal_rejected' END, w.wid,
@@ -267,14 +273,13 @@ export async function answer(cx) {
     const me = cx.session.user;
     if (w.state !== 'requested') {
       const r = resultOf(w);
-      const late = b.action === 'paid' && (r === 'returned' || r === 'cancelled') ? PAID_LATE : '';
-      throw new HttpError(409, 'state', { state: w.state, by: w.by, result: r, msg: answeredText(w) + late });
+      throw ended(w, b.action === 'paid' && (r === 'returned' || r === 'cancelled') ? PAID_LATE : '');
     }
     if (w.claimed_at > 0 && w.claimed_by !== me && w.claimed_at > cx.now - CLAIM_WAIT) throw claimedBy(w, me);
     if (b.action === 'paid' && w.auto_return === 1 && !(w.claimed_at > 0 && w.claimed_by === me)) {
       throw new HttpError(409, 'claim', {
         until: untilOf(w),
-        msg: `Press CLAIM before you pay this request, then pay it, then press PAID: until it is claimed its player can cancel it, and it comes back by itself at ${istTime(untilOf(w))}.`,
+        msg: `Press I AM PAYING THIS NOW before you pay this request, then pay it, then press PAID: until then its player can cancel it, and it comes back by itself at ${istTime(untilOf(w))}.`,
       });
     }
     throw new HttpError(409, 'gone', { msg: "The player's account is gone, so the diamonds cannot go back: mark it PAID if you paid it, or leave it." });
@@ -315,7 +320,7 @@ export async function bounced(cx) {
     db,
     [
       // the request as the gate below finds it (one batch, one transaction): why it was refused
-      stmt(db, `SELECT w.state, w.by, w.bounced_at, w.bounced_by, h.id AS home
+      stmt(db, `SELECT w.state, w.by, w.done_at, w.bounced_at, w.bounced_by, h.id AS home
         FROM withdrawals w LEFT JOIN accounts h ON h.id = ${home} WHERE w.wid = ?5`, P),
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
         SELECT ?3, ?4, 'withdrawal_bounced', w.wid,
@@ -354,7 +359,7 @@ export async function bounced(cx) {
     if (w.state === 'requested') {
       throw new HttpError(409, 'state', { state: w.state, by: w.by, result: '', msg: 'This request was not paid: answer it with PAID or REJECT.' });
     }
-    if (w.state !== 'paid') throw new HttpError(409, 'state', { state: w.state, by: w.by, result: resultOf(w), msg: answeredText(w) });
+    if (w.state !== 'paid') throw ended(w);
     throw new HttpError(409, 'gone', { msg: "The player's account is gone (deleted, its coins written off), so the diamonds cannot go back." });
   }
   const now = await db

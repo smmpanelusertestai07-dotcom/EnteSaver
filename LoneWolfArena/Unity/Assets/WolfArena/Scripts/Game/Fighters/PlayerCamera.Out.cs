@@ -1,6 +1,7 @@
 // Squad lane (unity/squad STEP 1): scripts/player.gd _process's camera lines for the eliminated player and the victory
 // on main (46a80e5). Follow calls FollowOut first: while its player (Owner) is eliminated or won the match, this frame
-// is drawn here, else Follow draws the living view as before.
+// is drawn here, else Follow draws the living view as before. An online match has no Player behind its view: its
+// eliminated frames come by Out (Game/Online/OnlineTeamView.cs), the same camera, kept out of walls the same way.
 using System;
 using UnityEngine;
 using WolfArena.Core;
@@ -14,6 +15,9 @@ namespace WolfArena.Game
 
         /// <summary>The spring arm's length on the own body (nobody watched); on a fighter watched: CAM_DIST.</summary>
         public const float OUT_DIST = 4.5f;
+
+        /// <summary>The rig's height over the own body (_cam_y's target while eliminated), metres.</summary>
+        public const double OUT_CAM_Y = 0.6;
 
         /// <summary>The watched fighter's pitch: x 0.6, clamped to these (degrees), then OUT_WATCH_DOWN lower.</summary>
         public const double OUT_WATCH_PITCH_MIN = -25.0;
@@ -58,19 +62,45 @@ namespace WolfArena.Game
         /// </summary>
         bool FollowOut(Vector3 drawnFeet, double camYTarget, bool prone, bool ads, float delta)
         {
-            if (owner == null)
-                return false;
-            FighterBase watch = owner.SpectateFrame(delta);
+            FighterBase watch = owner != null ? owner.SpectateFrame(delta) : null;
             bool cut = watch != null && watch != watched;
             watched = watch;
-            bool alive = owner.IsAlive;
-            bool victory = owner.VictoryCam;
+            bool alive = owner == null || owner.IsAlive;       // (no owner: not out yet, or online, where Out draws that)
+            bool victory = owner != null && owner.VictoryCam;
             if (alive && !victory)
             {
                 outView = false;
                 livingPitchAdd = PitchAdd;
                 return false;
             }
+            double dist = alive ? SpringFor(prone, ads, Scoped) : watch != null ? CAM_DIST : OUT_DIST;
+            if (watch != null)
+                OutFrame(watch.transform.position, watch.EyeHeightNow + 0.02, true, cut, !victory, watch.AimYawNow, watch.AimPitch,
+                    dist, ads, delta);
+            else
+                OutFrame(drawnFeet, camYTarget, false, false, !victory, owner.AimYaw, 0.0, dist, ads, delta);
+            return true;
+        }
+
+        /// <summary>
+        /// The eliminated view's frame where no Player stands behind it (an online match, on what the room tells): the own
+        /// body at `feet` with its aim's `yaw`, or, `watching`, the fighter watched there, its eyes `eyeHeight` up, its
+        /// aim's `yaw` and `pitch` (Godot radians), in one cut when the frame before watched another (`cut`); its turn holds
+        /// when not `turns` (victory_cam). It starts from the view the last Follow left, and the next Follow ends it.
+        /// </summary>
+        public void Out(Vector3 feet, double eyeHeight, double yaw, double pitch, bool watching, bool cut, bool turns, float delta)
+        {
+            if (!placed)
+                armYaw = yaw;                      // (no view before this one, a match come back to while out: along the aim)
+            Scoped = false;                        // (fighter.gd die: the sight is down)
+            OutFrame(feet, watching ? eyeHeight + 0.02 : OUT_CAM_Y, watching, cut, turns, yaw, pitch,
+                watching ? CAM_DIST : OUT_DIST, false, delta);
+        }
+
+        // one frame of it (FollowOut's words): `turns` false holds the view (victory_cam); `dist` the spring's length
+        void OutFrame(Vector3 feet, double targetY, bool watching, bool cut, bool turns, double aimYaw, double aimPitch, double dist,
+            bool ads, float delta)
+        {
             if (!outView)
             {
                 // the nodes hold the last living frame's turn: its yaw, its pitch clamped plus the recoil's
@@ -78,36 +108,23 @@ namespace WolfArena.Game
                 outPitch = (float)(Math.Min(Math.Max(armPitch, PITCH_MIN * DegToRad), PITCH_MAX * DegToRad) + livingPitchAdd);
                 outView = true;
             }
-            double targetY = watch != null ? watch.EyeHeightNow + 0.02 : camYTarget;
             camY = cut ? targetY : camY + (targetY - camY) * (1.0 - Math.Exp(-10.0 * delta));
-            if (watch != null)
+            Vector3 to = feet + Vector3.up * (float)camY;
+            rigPosition = watching && !cut ? Vector3.LerpUnclamped(rigPosition, to, (float)(1.0 - Math.Exp(-8.0 * delta))) : to;
+            if (turns)
             {
-                Vector3 to = watch.transform.position + Vector3.up * (float)camY;
-                rigPosition = cut ? to : Vector3.LerpUnclamped(rigPosition, to, (float)(1.0 - Math.Exp(-8.0 * delta)));
-            }
-            else
-            {
-                rigPosition = drawnFeet + Vector3.up * (float)camY;
-            }
-            if (!victory)
-            {
-                double wantYaw = owner.AimYaw;
                 double wantPitch = OUT_PITCH_DEG * DegToRad;
                 double k = 1.0 - Math.Exp(-2.5 * delta);
-                if (watch != null)
+                if (watching)
                 {
-                    wantYaw = watch.AimYawNow;
-                    wantPitch = GMath.Clampf(watch.AimPitch * 0.6, OUT_WATCH_PITCH_MIN * DegToRad, OUT_WATCH_PITCH_MAX * DegToRad)
+                    wantPitch = GMath.Clampf(aimPitch * 0.6, OUT_WATCH_PITCH_MIN * DegToRad, OUT_WATCH_PITCH_MAX * DegToRad)
                         - OUT_WATCH_DOWN * DegToRad;
                     k = cut ? 1.0 : 1.0 - Math.Exp(-6.0 * delta);
                 }
-                outYaw = (float)GMath.LerpAngle(outYaw, wantYaw, k);
+                outYaw = (float)GMath.LerpAngle(outYaw, aimYaw, k);
                 outPitch = (float)(outPitch + (wantPitch - outPitch) * k);
             }
             bool scoped = Scoped;
-            double dist = SpringFor(prone, ads, scoped);
-            if (!alive)
-                dist = watch != null ? CAM_DIST : OUT_DIST;
             double rate = 1.0 - Math.Exp(-(scoped ? 30.0 : 12.0) * delta);
             springLength = cut ? (float)dist : (float)(springLength + (dist - springLength) * rate);
             fov += ((ads ? AdsFov : FOV_HIP) - fov) * (1.0 - Math.Exp(-14.0 * delta));
@@ -138,7 +155,6 @@ namespace WolfArena.Game
                 ProcessSpring();
             swept = false;
             Camera.transform.SetPositionAndRotation(springOrigin + springBack * hitLength, view);
-            return true;
         }
     }
 }

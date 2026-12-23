@@ -147,7 +147,9 @@ namespace WolfArena.App.Tests
             SortedDictionary<string, byte[]> godot = GodotPhone();
             FileStore store = FileStore.OpenForGame(dir, Version, clock, log);
             Assert.That(store.SnapshotMade, Is.True);
-            Assert.That(In(Snapshot), Is.EqualTo(godot), "the snapshot holds every Godot file");
+            foreach (string cache in new[] { "shader_cache/2f/a1.cache", "vulkan/pipelines.cache" })
+                Assert.That(godot.Remove(cache), Is.True, cache);
+            Assert.That(In(Snapshot), Is.EqualTo(godot), "the snapshot holds every Godot file but the engine's caches (SnapshotTests)");
             Services.Register<IFileStore>(store);
             GameState game = NewGame(store);
             Services.Register(game);

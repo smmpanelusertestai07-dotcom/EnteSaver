@@ -1,14 +1,18 @@
 // smallui STEP 2: scripts/licences.gd as Scripts/App/Licences.cs, against Licences.txt's "THE GAME'S LICENCE NOTICE"
 // (what the notice prints and in what order), Licences.txt's entries marked NOTICE (each printed, in its order, with
-// copyright lines of its own entry) and the packages' own licence files (the texts word for word).
+// copyright lines of its own entry) and the packages' own licence files (the texts word for word). HOW TO PLAY's part
+// LICENCES gets the whole notice (Pages; the part itself: Tests/UI/HowToPlayTests.cs), and a release prints none.
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Character;
+using WolfArena.UI;
 
 namespace WolfArena.App.Tests
 {
@@ -82,7 +86,8 @@ namespace WolfArena.App.Tests
         {
             string text = Licences.Text();
             var order = new List<string> { Licences.GAME + "\n\n", Licences.CHARACTER + "\n\n", Licences.FONTS + "\n",
-                GStr.StripEdges(FontLicence()) + "\n\n", Licences.ENGINE + "\n\n", Licences.COMPONENTS + "\n" };
+                GStr.StripEdges(FontLicence()) + "\n\n", Licences.BODIES + "\n\n", Licences.PICTURES + "\n\n",
+                Licences.ENGINE + "\n\n", Licences.COMPONENTS + "\n" };
             foreach (Licences.Entry e in Licences.ENTRIES)
             {
                 order.Add(e.Title + ":\n");
@@ -284,6 +289,73 @@ namespace WolfArena.App.Tests
                 "a line longer than a piece is a piece of its own");
             Assert.That(Licences.Chunks("", 1000), Is.EqualTo(new[] { "" }));
             Assert.That(Licences.Chunks("éé\né", 5), Is.EqualTo(new[] { "éé", "é" }), "UTF-8 bytes, not characters");
+        }
+
+        /// The line BODIES names each outfit that wears a body of its own, by its name in the wardrobe, and says as the bodies'
+        /// entry in Licences.txt does what made them.
+        [Test]
+        public void TheBodiesLineNamesTheOutfitsWithTheirOwnBody()
+        {
+            var names = new List<string>();
+            foreach (var outfit in WardrobeRules.OUTFITS)
+                if (CharacterBundles.Body(outfit.id).Length > 0)
+                    names.Add(outfit.name);
+            Assert.That(names, Has.Count.EqualTo(4));
+            Assert.That(Licences.BODIES, Does.Contain(" four outfits (" + string.Join(", ", names) + ") were made for this game with Meshy AI (meshy.ai)"));
+            string entry = ShippedEntries().Find(e => e.StartsWith("Resources/Art/character/meshy/", StringComparison.Ordinal));
+            Assert.That(Flat(entry), Does.Contain("Made for this game in Meshy").And.Contain("fitted onto the character's skeleton and painted over")
+                .And.Contain("Credit: made with Meshy AI (meshy.ai)."));
+        }
+
+        /// LICENCES in HOW TO PLAY has all of the notice: what the game is made of first, then every part with its copyright
+        /// lines and each licence whole, under its name.
+        [Test]
+        public void ThePagesAreTheWholeNotice()
+        {
+            Assert.That(HowToPlay.Notices, Is.Not.Null, "HOW TO PLAY has its LICENCES in the app");
+            Assert.That(HowToPlay.Notices.Method.DeclaringType, Is.EqualTo(typeof(Licences)));
+            List<(string title, string text)> pages = HowToPlay.Notices();
+            var titles = new List<string> { "", Licences.COMPONENTS, Licences.FONT_TITLE };
+            titles.AddRange(Licences.TEXT_TITLES);
+            titles.Add(Licences.UNICODE_TITLE);
+            Assert.That(pages.ConvertAll(p => p.title), Is.EqualTo(titles));
+            Assert.That(pages[0].text, Is.EqualTo(string.Join("\n\n", Licences.GAME, Licences.CHARACTER, Licences.BODIES, Licences.PICTURES,
+                Licences.FONTS, Licences.ENGINE)));
+            Assert.That(pages[2].text, Is.EqualTo(GStr.StripEdges(FontLicence())));
+            var said = new HashSet<string>();
+            foreach (var (title, text) in pages)
+            {
+                Assert.That(text.Trim(), Is.Not.Empty, title);
+                said.Add(title);
+                foreach (string line in text.Split('\n'))
+                    said.Add(line);
+            }
+            foreach (string line in Licences.Text().Split('\n'))
+                Assert.That(said.Contains(line) || line == Licences.LICENCE_TEXTS, Is.True, "in no page: \"" + line + "\"");
+            var texts = new StringBuilder();
+            for (int i = 3; i < pages.Count - 1; i++)
+                texts.Append(pages[i].title).Append('\n').Append(pages[i].text).Append('\n');
+            Assert.That(Flat(texts.ToString()), Is.EqualTo(Flat(LicenceTexts())), "LicenceTexts.txt, cut at its titles and nothing lost");
+            Assert.That(Licences.Pages(null, null), Has.Count.EqualTo(3), "without the files: the game, the parts, the Unicode licence");
+        }
+
+        /// A release's log (ReleaseLog) writes no print line: the notice would only fill the crash report's last lines.
+        [Test]
+        public void AReleasePrintsNoNotice()
+        {
+            ILogHandler was = Debug.unityLogger.logHandler;
+            var ring = new List<string>();
+            try
+            {
+                ReleaseLog.Install(Debug.unityLogger, null, ring.Add, Thread.CurrentThread.ManagedThreadId);
+                Licences.Publish();
+                Debug.Log("the start's own line");
+            }
+            finally
+            {
+                Debug.unityLogger.logHandler = was;
+            }
+            Assert.That(ring, Is.EqualTo(new[] { "the start's own line" }));
         }
 
         [Test]

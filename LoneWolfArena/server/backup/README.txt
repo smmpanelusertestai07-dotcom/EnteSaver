@@ -19,14 +19,16 @@ FILES
   tools/restore.mjs            the drill's tool: run.json and schema.json in, restore.sql out
   src/prune.js                 the crash database's retention
   migrations/0001_backup.sql   backup_runs, backup_parts, backup_marks
-  test/                        node --test (npm test in server/ runs them)
+  test/                        node --test (npm test in server/ runs them); after_copy.test.mjs is the
+                               drill's steps 6 and 7 with the game's own code
 
 WHEN
   The cron runs every night at 21:23 UTC (02:53 IST, quiet hours, off the busy :00). A run starts
-  when it is Sunday in IST, or when no good run ('ok' or 'partial') is newer than 7 days, and never
-  twice on one IST day: a run that failed, or was killed while 'started', is tried again the next
-  night when the rule says so. The run row is written 'started' before anything is read, so a run
-  killed on the way stays visible.
+  when it is Sunday in IST, when no good run ('ok' or 'partial') is newer than 7 days, or when the
+  newest good run could not copy a growing table to its end (SIZE: every night until it is whole),
+  and never twice on one IST day: a run that failed, or was killed while 'started', is tried again
+  the next night when the rule says so. The run row is written 'started' before anything is read, so
+  a run killed on the way stays visible.
 
 WHAT IS COPIED (src/snapshot.js; a test fails on any table of server/migrations or
 server/pay/migrations that is in no list, or in two)
@@ -36,8 +38,12 @@ server/pay/migrations that is in no list, or in two)
           PLAYER, kept 90 days at most, a report's words and lines too: no copy keeps them longer, and
           they never crowd a run's bytes; the bans, player_bans and match_actions, are copied), and
           SQLite's, D1's and Cloudflare's own tables (sqlite_*, d1_*, _cf_*); net_stats (wa-match's
-          round-trip counts by data centre: no player, no money). The two migrations
+          round-trip counts by data centre: no player, no money); restores (the phones' encrypted
+          reinstall copies: DELETE MY DATA deletes a player's, so no backup keeps it; the phones send
+          them again by themselves). The two migrations
           tables (d1_migrations, and wa-pay's d1_migrations_pay) go into the run's manifest instead.
+          What an older run holds of a SKIP table (the first version copied restores) goes with the
+          next run, and a restore of that run leaves it out.
   APPEND  ledger, admin_log, pay_events, gifts, gift_backs: tables whose rows are only ever
           inserted (a test reads every statement of server/ and fails on an UPDATE, DELETE,
           REPLACE or upsert of them). Copied as increments: each run only the rows past the mark
@@ -45,8 +51,8 @@ server/pay/migrations that is in no list, or in two)
           is gone or not the same any more (another database behind DB, one restored from an
           older run, a column added), the run copies that table from its first row: a new base.
   FULL    every other table, a table no list knows yet too: copied whole every run.
-  The money tables first: accounts, ledger, challenges, entries, pay_orders, withdrawals,
-  pay_events, gifts, gift_backs, restores, config, match_paid, match_seats.
+  The money tables first: accounts, withdrawals, pay_orders, ledger, config, gifts, gift_backs,
+  pay_events, challenges, entries, match_paid, match_seats.
   A new table in a migration (of this lane's or any other) fails the list test until it is put in a
   list: decide SKIP, APPEND (only when nothing ever changes its rows) or FULL.
 
@@ -56,11 +62,13 @@ HOW A RUN COPIES (src/snapshot.js has every query)
   hands the strings on to wolf-arena-backup without parsing them. A part holds `step` rows of one
   table, step = floor(PART_BYTES / the table's longest row as JSON), 1 to STEP_MAX. Then ONE batch of
   wolf-arena-backup writes the parts, the APPEND marks, the run row 'ok' or 'partial' with its
-  manifest, and the pruning: the FULL parts of good runs older than the newest KEEP_GOOD (APPEND parts
-  and good run rows are kept: a restore needs every increment), the rows of runs that failed, were
-  too big or were killed, after KEEP_BAD_DAYS. A run is 8 queries (5 on wolf-arena, 3 on
-  wolf-arena-backup) of the 50 one invocation may make. Rows added while a run reads are in the copy
-  when fewer than `step`; more fail the run (the next night tries again).
+  manifest, and the pruning (a run that fails prunes too): the FULL parts of runs KEEP_DAYS old or
+  older, each once a newer run has its table whole, so the newest whole copy of a table never goes
+  (APPEND parts and good run rows are kept: a restore needs every increment), and the rows of runs
+  that failed or were killed, after KEEP_BAD_DAYS. A run is 8 queries (5 on wolf-arena, 3 on
+  wolf-arena-backup; one more when a growing table does not fit) of the 50 one invocation may make.
+  Rows added while a run reads are in the copy when fewer than `step`; more fail the run (the next
+  night tries again).
 
 SIZE (public constants of src/snapshot.js)
     BACKUP_MAX_BYTES  1000000  JSON bytes one run copies at most
@@ -68,24 +76,39 @@ SIZE (public constants of src/snapshot.js)
     ROW_MAX           1900000  a row's JSON longer than this cannot be copied
     STEP_MAX             5000  rows in one part at most
     PARTS_MAX             250  parts of one run at most (one long row among short ones: small steps)
-    KEEP_GOOD               8  good runs whose FULL parts are kept
-    KEEP_BAD_DAYS          30  days a failed, too big or killed run is kept
+    KEEP_DAYS              56  days a run keeps its FULL parts (8 weeks)
+    KEEP_BAD_DAYS          30  days a failed or killed run is kept
   Every byte a run copies passes through the Worker inside its CPU time (Free: 10 ms for a cron
   invocation; going over ends the whole invocation). Measured locally: about 5 ms of CPU per MB
   moved, so about 2 MB fit; BACKUP_MAX_BYTES is half of that. Each run row keeps its bytes and its
   took_ms, and HOME shows them for the live runs.
-  - The money tables alone over a limit: 'too_big', nothing kept (HOME red). Workers Paid lets the
-    CPU limit go up (limits.cpu_ms in wrangler.toml) and BACKUP_MAX_BYTES with it; the owner decides.
-  - Only other tables over: 'partial', the money tables kept, the others named in the manifest's
-    skipped_size (HOME amber).
+  A run never gives up for its size. What does not fit is left out and named, the rest is kept, the
+  run is 'partial' and HOME says in red what is missing. Who gets the bytes first:
+    1  accounts, withdrawals, pay_orders (each whole, or left out and named)
+    2  the rooms UNDER WAY (open or started) with their entries and seats: they hold players' fees
+    3  the ledger; a quarter of what is left stays free for 4 when it needs it
+    4  every other table
+    5  the finished rooms (challenges, entries, match_paid, match_seats): all of them or none. They
+       are the biggest history: nothing ever deletes a room
+  A growing (APPEND) table is not left out: its oldest new rows that fit are copied and the next
+  nights go on from there, so a ledger of any length is whole after some nights.
+  How far that reaches (rows measured: an account about 700 bytes, a ledger row 90, an order 290, a
+  room of 1v1 with its two entries 650): about 1,000 accounts with a busy week. From about 1,400
+  accounts on, accounts alone is over the limit and is left out: a copy without it gives nobody his
+  coins back. HOME is red then; Workers Paid lets the CPU limit go up (limits.cpu_ms in
+  wrangler.toml) and BACKUP_MAX_BYTES with it. The owner decides, better before it is red.
+  ('too_big' is a state of the first version's runs, which kept nothing in such a case.)
 
 MANIFEST (backup_runs.manifest, JSON)
   tables          {"<name>": {"kind": "full" | "append", "cols": [...], "rows": n, "bytes": n,
                   "from": rowid, "to": rowid}} in the order of the parts (money first). from and to
                   only for APPEND tables: this run's parts hold the rows past `from` up to `to`;
-                  from 0 is a new base (every row).
+                  from 0 is a new base (every row). "only": "under way": the finished rooms are not
+                  in it (SIZE)
   skipped         the SKIP tables the money database has
-  skipped_size    the tables left out for size ('partial')
+  skipped_size    the tables left out for size, or without their finished rooms ('partial')
+  behind          {"<name>": rows}: the APPEND tables this run could not copy to their end, and how
+                  many rows were still to go ('partial'; the next night goes on)
   migrations      d1_migrations' names in order (the money database's schema); migrations_pay:
                   d1_migrations_pay's (wa-pay's pay_events)
   schema          [[type, name, sql], ...]: the CREATE sql of every copied table and of its indexes
@@ -106,20 +129,54 @@ from server/backup; N is the run: HOME's LAST BACKUP, or SELECT run, day, state 
                     migrations_table "d1_migrations_pay")
      (delete the copies afterwards: they are not for git)
   3. The run and the new database's schema, then the SQL:
-       npx wrangler d1 execute wolf-arena-backup --remote --json --command "SELECT run, state, manifest FROM backup_runs WHERE run <= <N> AND state IN ('ok', 'partial') ORDER BY run; SELECT run, part, tbl, kind, lo, rows, data FROM backup_parts WHERE run = <N> OR (run < <N> AND kind = 'append') ORDER BY run, part" > run.json
+       npx wrangler d1 execute wolf-arena-backup --remote --json --command "SELECT run, started, state, manifest FROM backup_runs WHERE run <= <N> AND state IN ('ok', 'partial') ORDER BY run; SELECT run, part, tbl, kind, lo, rows, data FROM backup_parts WHERE run = <N> OR (run < <N> AND kind = 'append') ORDER BY run, part" > run.json
        npx wrangler d1 execute wolf-arena-restore-<date> --remote --json --command "SELECT type, name, tbl_name, sql FROM sqlite_master" > schema.json
        node tools/restore.mjs run.json schema.json restore.sql <N>
      It writes nothing when the new database's schema (every copied table and index) is not the
      run's, or when run.json lacks rows of the run (an APPEND table needs every good run from its
-     last base: the SELECT above takes them all). It prints the rows per table.
+     last base: the SELECT above takes them all). It prints THE COPY'S TIME (step 6 needs it), the
+     rows per table, and for a 'partial' run what is NOT IN it, with the newest run that has that
+     table whole. Read those lines first: a run without accounts is not one to restore, one without
+     the finished rooms is.
   4. npx wrangler d1 execute wolf-arena-restore-<date> --remote --file=restore.sql
   5. npx wrangler d1 execute wolf-arena-restore-<date> --remote --command "$(cat restore.check.sql)"
      One query a table (D1 takes no compound SELECT of more than 5 terms), each with a result: no
      row in any of them means every table has the rows of run N; a row names a table that has not.
-  6. Only then, and only on the owner's word: point wa-api at it (its wrangler.toml database_id, then
-     deploy), and wa-backup's DB block too. wa-backup notices the other database by itself: its marks'
-     rows are not there any more, so its next run copies the APPEND tables whole once.
-  Not in a copy (SKIP): match_results, ip_days, net_stats, the admin log-ins (make them again with
+  6. WHAT HAPPENED AFTER THE COPY'S TIME is not in the new database: a payout sent since then waits
+     there as if nobody had paid it (PAID once more is the money sent twice), and COINS bought since
+     then are gone. Only a person can enter it, BEFORE wa-api uses the new database: its cron starts
+     on it within 5 minutes and gives the DIAMONDS of every request older than 3 days back while
+     WITHDRAW_AUTO_RETURN is on, the paid ones too. (test/after_copy.test.mjs goes through a to d.)
+     a. While the old database still answers, in the panel: SETTINGS, MAINTENANCE on, so that nothing
+        more is bought, played for or asked. Then note what came after the copy's time: WITHDRAWALS
+        that are PAID, COIN ORDERS that are PAID (order, player, COINS), the AUDIT LOG. The bank's
+        list of UPI payments and TranzUPI's dashboard have the last word on both, and are all there
+        is when the old database does not answer.
+     b. wa-admin alone gets the new database: its id in the DB block of ../admin/wrangler.toml, then
+        npx wrangler deploy there. Your log-in is made again (../admin/tools/make_admin.mjs, its SQL
+        on wolf-arena-restore-<date>). From now on the panel shows the new database: MAINTENANCE on
+        here too (its settings are those of the copy's day).
+     c. Every payout the bank sent after the copy's time: its request is in WITHDRAWALS, WAITING: PAID,
+        with the bank's UTR as the note. It is not there when it was asked for after the copy: PLAYERS,
+        MINUS its DIAMONDS, the UTR in the reason.
+     d. Every payment in TranzUPI's dashboard after the copy's time: when its order is in COIN ORDERS,
+        leave it: once wa-api runs it asks TranzUPI again and adds the COINS by itself (or CREDIT THIS
+        ORDER, where the panel offers it), and an ADD would give them twice. When it is not there:
+        PLAYERS, ADD its COINS, the order's number in the reason. (An ADD is no purchase: the
+        player's BOUGHT total stays without it. The panel's daily limit of added COINS counts it.)
+     e. From the AUDIT LOG of the old one: whoever was deleted after the copy is back in it, so DELETE
+        him again; BLOCK and the settings changed since then too.
+     A player who came after the copy is not there until his game has started once more on the new
+     database (after step 7, still in MAINTENANCE): his lines of c and d wait until then.
+  7. Only then, and only on the owner's word: every other Worker that has the money database gets the
+     new one's id in the DB block of its wrangler.toml and is deployed again, as many of them as are
+     live: wa-api, wa-pay, wa-match, wa-relay, wa-dl and wa-backup (one that is forgotten goes on
+     with the old one). A look at WITHDRAWALS and COIN ORDERS some minutes later, then MAINTENANCE
+     off.
+     wa-backup notices the other database by itself: its marks' rows are not there any more, so its
+     next run copies the APPEND tables whole once.
+  Not in a copy (SKIP): match_results, ip_days, net_stats, the phones' reinstall copies (they come
+  back by themselves), the admin log-ins (make them again with
   ../admin/tools/make_admin.mjs) and REPORT A PLAYER's reports, checks and day counters (the restored
   game has no report: MY REPORTS is empty, the REPORTS page shows only the bans). AUTOINCREMENT tables
   (pay_events, match_actions, player_bans) go on from their highest restored id; reports start again
@@ -135,7 +192,11 @@ DEPLOY (only on the owner's go; from server/backup; needs a Cloudflare login: np
   3. wa-diag's database_id (../diag/README.txt DEPLOY) into the DIAG block here.
   4. npx wrangler deploy
      The cron starts with it: the first copy that night (no good run yet), then every Sunday.
-  5. wa-admin: uncomment the DIAG and BACKUP blocks of ../admin/wrangler.toml with the real ids,
-     then deploy wa-admin (HOME shows LAST BACKUP and NEW CRASHES; CRASHES lists the reports).
+  5. wa-admin: the same ids in the DIAG and BACKUP blocks of ../admin/wrangler.toml, then deploy
+     wa-admin (HOME shows LAST BACKUP and NEW CRASHES; CRASHES lists the reports). Until then nobody
+     sees a failed copy: SELECT run, day, state, error FROM backup_runs ORDER BY run DESC LIMIT 5
+     every Monday (npx wrangler d1 execute wolf-arena-backup --remote --command "...").
+  Done on 21 Dec 2026: 1 to 4 (the ids are in the files). A later version of the Worker is step 4 alone:
+  the database keeps its copies.
   Rollback: npx wrangler rollback, or delete the Worker; the database wolf-arena-backup can simply be
   deleted too. Nothing here changes the money database or its schema.

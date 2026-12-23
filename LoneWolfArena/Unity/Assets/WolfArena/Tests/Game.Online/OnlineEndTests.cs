@@ -245,6 +245,8 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(OnlineMatch.TicketRefused(MatchSocketEnd.Kicked, MatchKick.RoomFull), Is.False);
             Assert.That(OnlineMatch.TicketRefused(MatchSocketEnd.Dropped, MatchKick.None), Is.False);
             Assert.That(OnlineMatch.REJOIN_WINDOW_MS, Is.EqualTo(MatchProtocol.ReconnectMs), "the room's 30 s");
+            Assert.That(OnlineMatch.REJOIN_RESTART_MS, Is.EqualTo(90000), "a room that starts again: 60 s to be back (room.js PERSIST.RESUME_MS), then its 30 s");
+            Assert.That(OnlineMatch.REJOIN_RESTARTS, Is.EqualTo(3), "room.js PERSIST.RESTARTS");
         }
 
         [Test]

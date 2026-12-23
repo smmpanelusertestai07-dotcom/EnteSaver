@@ -5,6 +5,7 @@
 //   a human     sees it on its screen (2 snapshots later), needs 180 to 330 ms, then swipes over
 //               6 to 10 ticks (speeding up and slowing down) and fires
 //   a laggy human  the same human on a bad network: its INPUTs arrive late, in bursts, with stalls
+//   either of them with every INPUT later than its step (TIMING, LATE TICKS)
 // The program's encounters are fast and its hits snaps (R and S flag it); the human's never are,
 // on a good network or a bad one.
 import assert from 'node:assert/strict';
@@ -70,15 +71,17 @@ const ease = (u) => u * u * u * (10 - 15 * u + 6 * u * u);       // a swipe: spe
 
 /**
  * The shooter's phone. kind 'bot' | 'human'; lag: a bad network (its messages arrive late, in
- * order, in bursts). The test's driver calls tick(T) before the phone makes its inputs.
+ * order, in bursts); late: every message takes so many ticks (none of its inputs comes in time).
+ * The test's driver calls tick(T) before the phone makes its inputs.
  */
 class Shooter extends Phone {
-  constructor(room, kind, { lag = false, seed = 1 } = {}) {
+  constructor(room, kind, { lag = false, late = 0, seed = 1 } = {}) {
     // a phone on a slow line makes its inputs further ahead (the queue byte tells it how far)
     super(room, { lead: lag ? 10 : 2 });
     this.kind = kind;
     this.r = rng(seed);
     this.lag = lag;
+    this.late = late;
     this.outbox = [];
     this.lagOn = false;
     this.state = 'idle';
@@ -92,7 +95,7 @@ class Shooter extends Phone {
     if (!this.lagOn) return super.send(msg);
     // late and in order: a base delay, and now and then a stall of up to 25 ticks
     const T = this.room.tick;
-    const delay = 3 + (this.r() < 0.06 ? 10 + Math.floor(this.r() * 16) : Math.floor(this.r() * 4));
+    const delay = this.late || 3 + (this.r() < 0.06 ? 10 + Math.floor(this.r() * 16) : Math.floor(this.r() * 4));
     const at = Math.max(T + delay, this.outbox.length ? this.outbox.at(-1).at : 0);
     this.outbox.push({ at, bytes: encodeClient(msg) });
   }
@@ -248,6 +251,24 @@ test('a human on a bad network (late, bursty INPUTs with stalls): still no fast 
     assert.equal(m.s[1], 0, `seed ${seed}: snaps ${m.s}`);
     assert.ok(g.room.players[0].counts.missing > 0, 'its stalls made the room hold inputs');
     assert.equal(flagsOf(m).R + flagsOf(m).S, 0);
+  }
+});
+
+test('every INPUT late: a program\'s reactions are seen all the same, a human\'s are still none under 150 ms', () => {
+  for (const [kind, seed] of [['bot', 1], ['human', 7], ['human', 8]]) {
+    const g = yardMatch(kind, { late: 5, seed });
+    for (let i = 0; i < 10; i++) step(g.host, g.room, g.phones);
+    g.a.lagOn = true;
+    for (let i = 0; i < 10; i++) step(g.host, g.room, g.phones);
+    const p = g.room.players[0], late = p.counts.late, missing = p.counts.missing, n = p.nextSeq;
+    assert.equal(encounters(g, 12), 12, kind);
+    assert.ok(p.counts.late - late >= p.nextSeq - n - 4, 'none of its ticks came in time');
+    assert.equal(p.counts.missing - missing, p.nextSeq - n);
+    const m = g.room.measures.of(0);
+    assert.equal(m.enc, 12, kind);
+    assert.deepEqual(m.r, [12, kind === 'bot' ? 12 : 0], kind);
+    if (kind === 'human') assert.equal(m.s[1], 0, `snaps ${m.s}`);
+    assert.equal(flagsOf(m).R, kind === 'bot' ? 1 : 0, kind);
   }
 });
 

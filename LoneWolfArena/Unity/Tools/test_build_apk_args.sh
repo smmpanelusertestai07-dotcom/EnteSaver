@@ -36,6 +36,26 @@ for wrong in "" "${A1:0:31}" "${A1}0" "0123456789ABCDEF0123456789ABCDEF" "$A1 $A
   if [ $? != 0 ] && grep -qF "1 to 4 account ids" <<< "$why"; then ok "accounts '$wrong' are refused"; else bad "accounts '$wrong' are refused"; fi
 done
 
+# THE SAVE SECRET of a release is the one whose SHA-256 the repository names (LoneWolfArena/tools/save_secret.sha256):
+# another one of the same length and a cut one would take every player's profile away. Stand-ins only.
+SECRET="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+printf '%s\n' "$SECRET" > "$T/secret"
+printf '%s' "$SECRET" | sha256sum | cut -c1-64 > "$T/secret.sha256"
+if [ "$(read_save_secret "$T/secret" "$T/secret.sha256" 2> /dev/null)" = "$SECRET" ]; then ok "the save secret of the releases is taken"
+else bad "the save secret of the releases is taken"; fi
+refused_secret() {  # <what it is> <the secret> <the file with the SHA-256> <words of the reason>
+  printf '%s\n' "$2" > "$T/other"
+  why="$(read_save_secret "$T/other" "$3" 2>&1)"
+  if [ $? != 0 ] && grep -qF -- "$4" <<< "$why" && ! grep -qF -- "$2" <<< "$why"; then ok "a save secret is refused: $1"
+  else bad "a save secret is refused: $1 (or it is shown; not '$4')"; fi
+}
+refused_secret "another one of the same length" "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" "$T/secret.sha256" "is NOT the one"
+refused_secret "a cut one" "${SECRET:0:40}" "$T/secret.sha256" "is NOT the one"
+refused_secret "the real one, when nothing says which one that is" "$SECRET" "$T/none.sha256" "tools/save_secret.sh record"
+if [ "$(cd "$here/../.." && pwd -P)/tools/save_secret.sh" = "$SAVE_SECRET_SH" ] && [ -f "$SAVE_SECRET_SH" ]; then
+  ok "  (the check is the Godot build's: LoneWolfArena/tools/save_secret.sh)"
+else bad "  (the check is the Godot build's: LoneWolfArena/tools/save_secret.sh)"; fi
+
 # The marker: a live-test build's version name ends in -LIVETEST, no other build's holds LIVETEST.
 for pair in "1.14.1-unity.2-LIVETEST 1 0" "1.14.1-unity.2 1 1" "1.14.1-LIVETEST-unity.2 1 1" "1.14.1-unity.2 0 0" \
   "1.15.0 0 0" "1.14.1-unity.2-LIVETEST 0 1" "LIVETEST 0 1" " 1 1"; do

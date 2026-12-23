@@ -2,8 +2,13 @@
 # The integrator's APK build of the Unity game: the same build as `uwrun apk` (the same slot tool, the same
 # project settings check, the same options, always Unity's debug key), then the checks
 # LoneWolfArena/tools/build_apk.sh makes for the Godot game: the signature, the package, version and SDK
-# levels, both ARM libraries, the permissions (nothing beyond the game's list), the manifest; and that
-# every Java package and native library in the APK is named in Assets/WolfArena/Licences.txt.
+# levels, both ARM libraries, the permissions (nothing beyond the game's list), no hardware that a phone must
+# have, and with the Godot build's own two checks (LoneWolfArena/tools/qa: check_manifest.py, check_libs.py) no
+# file of the game in a backup or a transfer to another phone, no clear text, no part of the app but the launcher
+# open to other apps, 16 KB pages inside every 64-bit library; and that every Java package and native library in
+# the APK is named in Assets/WolfArena/Licences.txt. The app's first line in the phone's log must name the commit it
+# was built from and its build number (a release: a commit, with no change beside it), and a release, like a test APK
+# built with WA_HARDEN=1, must log nothing of what a player types (check_java_log).
 #
 #   Tools/build_apk.sh <worktree> <out.apk>                                                       a test build
 #   Tools/build_apk.sh --release --version-code <n> --version-name <x.y.z> <worktree> <out.apk>   the release
@@ -35,7 +40,9 @@
 # release.pass and save_secret) it takes what the Godot build compiles into its game (build_keys.gd, for
 # autoload/guard.gd): the release certificate's SHA-256 (and LW_EXTRA_SIGNERS', as the Godot build) and the
 # save secret (save_secret without its spaces and newlines, as the Godot build reads it: 32 or more hex
-# digits, or nothing is built: PLAN 2.5d). It hands them to uwrun as the text of BuildKeys.Release.cs, the
+# digits, or nothing is built: PLAN 2.5d; and the one whose SHA-256 the project's repository names,
+# LoneWolfArena/tools/save_secret.sha256, or nothing is built: tools/save_secret.sh, whose `record` the owner runs
+# once). It hands them to uwrun as the text of BuildKeys.Release.cs, the
 # release half of WolfArena.App.BuildKeys, on a pipe (UW_RELEASE_KEYS_FD: never a file, so no copy of the keys
 # lies anywhere while uwrun waits for a slot, nor after a kill): uwrun reads it before it waits, writes the file
 # only into its build slot, after the mirror (never into a worktree), and after the build wipes it and every
@@ -73,7 +80,7 @@
 # is in the one text it reads at its start; an APK of any other kind that has one of these is refused (a text left over in
 # a build slot would give the address away). Whoever has the APK can read the address in it: for our own phones alone,
 # deleted with the world.
-# Needs env.sh (UW_ENV): UW_LAUNCHER, ANDROID_BUILD_TOOLS (apksigner, aapt, zipalign, dexdump), ANDROID_JDK.
+# Needs env.sh (UW_ENV): UW_LAUNCHER, ANDROID_BUILD_TOOLS (apksigner, aapt, aapt2, zipalign, dexdump), ANDROID_JDK.
 # Tools/test_build_apk.sh tests it with a throwaway key (seconds); Tools/test_release_fence.sh makes a whole
 # release build with stand-in keys and then looks for them everywhere (a long run).
 set -euo pipefail
@@ -89,6 +96,12 @@ WORLD_LABEL="WOLF WORLD TEST"
 WORLD_BANNER="TEST WORLD - NOT FOR PLAYERS"
 WORLD_TEXT="TestWorldAddress"
 WORLD_RULE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/Assets/WolfArena/Scripts/Core/TestWorldUrl.cs"
+# Is a save secret the one of the game's releases? (The Godot build asks the same script; the SHA-256 it compares with is
+# committed beside the project that is built: LoneWolfArena/tools.)
+SAVE_SECRET_SH="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)/tools/save_secret.sh"
+SAVE_SECRET_SHA="../tools/save_secret.sha256"
+# The two checks of an APK that both games' builds ask (and CI): the manifest with the files it names, the libraries.
+QA="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)/tools/qa"
 # The game's permissions (LoneWolfArena/CLAUDE.md, tools/build_apk.sh): vibration, the network (the server,
 # the online 1 vs 1, PLAY WITHOUT INTERNET) and the microphone for voice chat. Anything else fails the build.
 PERMS_OK="android\.permission\.(VIBRATE|INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_WIFI_MULTICAST_STATE|RECORD_AUDIO)|.*\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -102,8 +115,9 @@ KEYS_DECLARING="Assets/WolfArena/Scripts/App/BuildKeys.cs"
 KEYS_METHOD="static partial void Release(ref string saveSecret, ref string[] signers)"
 
 # The save secret, read as the Godot build reads it (its spaces and newlines removed): 32 or more hex digits
-# (at most 1024). Prints it (for a variable); its messages, which never show it, go to stderr.
-read_save_secret() {  # <file>
+# (at most 1024), and the one the game's releases were built with (another one would take every player's level, friends
+# and history away). Prints it (for a variable); its messages, which never show it, go to stderr.
+read_save_secret() {  # <file> <the file with the SHA-256 of the releases' secret>
   local s
   if [ ! -f "$1" ]; then
     say "no save secret in the key folder (save_secret): restore the owner's backup there; never make a new one (every player's signed profile would fail)" >&2
@@ -118,6 +132,7 @@ read_save_secret() {  # <file>
     say "the save secret (save_secret in the key folder) is not 32 to 1024 hex digits (0-9, a-f), as the Godot build has it" >&2
     return 1
   fi
+  bash "$SAVE_SECRET_SH" check "$1" "$2" >&2 || return 1
   printf '%s\n' "$s"
 }
 
@@ -351,7 +366,7 @@ setup_tools() {
   KEYTOOL="$ANDROID_JDK/bin/keytool"
   export PATH="$ANDROID_JDK/bin:$PATH"
   local t
-  for t in "$BT/apksigner" "$BT/aapt" "$BT/zipalign" "$BT/dexdump" "$KEYTOOL"; do
+  for t in "$BT/apksigner" "$BT/aapt" "$BT/aapt2" "$BT/zipalign" "$BT/dexdump" "$KEYTOOL"; do
     [ -x "$t" ] || { say "missing $t"; return 3; }
   done
 }
@@ -494,6 +509,16 @@ check_signature() {  # <apk> <expected signer sha-256, or "" for the debug key>
 
 # Package, ABIs, alignment, permissions and manifest. Each tool's whole output is captured first (with
 # pipefail, "tool | grep -q" can fail when grep stops reading early).
+# A store hides the game from every phone without a piece of hardware the APK requires: it requires none. aapt's
+# badging also names what a permission implies (the Wi-Fi permissions: Wi-Fi), unless the manifest makes it optional
+# (LanManifestSetup; Unity does it for the microphone and the touch screen).
+hardware_problem() {  # <file: aapt dump badging>
+  local required
+  required="$(sed -n "s/^ *uses-feature: name='\([^']*\)'.*/\1/p" "$1" | sort -u | tr '\n' ' ')"
+  [ -z "$required" ] \
+    || { say "ERROR: the APK requires hardware that not every phone has: ${required% } (LanManifestSetup: android:required false)"; return 1; }
+}
+
 check_apk() {  # <apk> <expected package>
   local badging perms extra manifest
   "$BT/zipalign" -c -P 16 4 "$1" > /dev/null \
@@ -507,6 +532,7 @@ check_apk() {  # <apk> <expected package>
   echo "$perms"
   extra="$(grep -vxE "$PERMS_OK" <<< "$perms" || true)"
   [ -z "$extra" ] || { say "ERROR: the APK asks for permissions the game does not use: $extra"; return 1; }
+  hardware_problem <(printf '%s\n' "$badging") || return 1
   # The manifest as the Godot game's: no app backup (the save never leaves the phone), install location auto.
   manifest="$("$BT/aapt" dump xmltree "$1" AndroidManifest.xml)"
   grep -qE "android:allowBackup\([^)]*\)=\(type 0x12\)0x0\$" <<< "$manifest" \
@@ -514,6 +540,11 @@ check_apk() {  # <apk> <expected package>
   grep -qE "android:installLocation\([^)]*\)=\(type 0x10\)0x0\$" <<< "$manifest" \
     || { say "ERROR: the APK's install location is not auto (ProjectSetup)"; return 1; }
   launcher_problem <(printf '%s\n' "$manifest") || return 1
+  # What stands in the files the manifest names, and in the libraries' own headers.
+  python3 -I -B "$QA/check_manifest.py" apk "$1" "$BT/aapt2" \
+    || { say "ERROR: the manifest is not what a release needs (SecurityManifestSetup)"; return 1; }
+  python3 -I -B "$QA/check_libs.py" "$1" \
+    || { say "ERROR: a phone with 16 KB memory pages cannot load every library"; return 1; }
 }
 
 # [sp-release] The update over the Godot game keeps its home-screen icons (LauncherAliasSetup): the manifest's one
@@ -580,6 +611,75 @@ print("launcher entry: %s -> %s" % (ALIAS, target))
 PY
 }
 
+# What the app's Java side writes into the phone's log, read from the APK's dex files (dexdump -d):
+#   - the app's first line names the commit it was built from and the APK's own build number (BuildStampSetup; the commit is
+#     uwrun's): a phone's log says which code it ran. A release is built from a commit, with no change beside it.
+#   - in a hardened APK (a release, or WA_HARDEN=1) Google's text input library has no Log.v, Log.d, Log.i or println: with
+#     them what a player types would be in the log (QuietTextInputSetup). A library that is not there under the name the step
+#     looks for is refused too.
+check_java_log() {  # <apk> <scratch folder> <hardened: 1|0> <release: 1|0>
+  local badging
+  badging="$("$BT/aapt" dump badging "$1" | grep '^package:')"
+  python3 -I - "$1" "$BT/dexdump" "$2" "$3" "$4" "$badging" <<'PY'
+import os, re, subprocess, sys, zipfile
+
+apk, dexdump, scratch, hardened, release, badging = sys.argv[1:7]
+STAMP = "com/lonewolf/arena/build/StampedApplication"
+TEXT = "com/google/androidgamesdk/gametextinput/"
+SHA = "[0-9a-f]{7,16}"
+
+
+def fail(why):
+    sys.exit("build_apk: ERROR: " + why)
+
+
+stamps, calls, library, name = [], {}, set(), ""
+with zipfile.ZipFile(apk) as z:
+    for dex in sorted(n for n in z.namelist() if re.fullmatch(r"classes\d*\.dex", n)):
+        path = os.path.join(scratch, dex)
+        try:
+            with open(path, "wb") as out:
+                out.write(z.read(dex))
+            run = subprocess.Popen([dexdump, "-d", path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   encoding="utf-8", errors="replace")
+            for line in run.stdout:
+                if line.startswith("  Class descriptor"):
+                    name = line.split("'L", 1)[-1].rstrip().rstrip("';")
+                    if name.startswith(TEXT):
+                        library.add(name)
+                elif name == STAMP and "const-string" in line:
+                    stamps += re.findall(r'"(WolfArena: [^"]*)"', line)
+                elif "Landroid/util/Log;." in line and name.startswith(TEXT):
+                    call = re.search(r"Landroid/util/Log;\.(v|d|i|println):", line)
+                    if call:
+                        key = name.rsplit("/", 1)[-1] + " calls Log." + call.group(1)
+                        calls[key] = calls.get(key, 0) + 1
+            if run.wait() != 0:
+                fail("dexdump could not read %s" % dex)
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
+if len(stamps) != 1:
+    fail("the app writes no first line that says which code it was built from (BuildStampSetup)")
+m = re.fullmatch(r"WolfArena: built from (.+), build (\d+) \(([^)]*)\)", stamps[0])
+version = re.search(r" versionCode='(\d+)' versionName='([^']*)'", badging)
+if not m or not version or m.groups()[1:] != version.groups():
+    fail("the app's first log line, '%s', does not name the APK's own build number (%s)" % (stamps[0], badging))
+print("build_apk: first log line: " + stamps[0])
+if release == "1" and not re.fullmatch(SHA, m.group(1)):
+    fail("a release is built from a commit and nothing else, and this APK from %s: commit the project's files first (and "
+         "when nobody named a commit, this machine's uwrun is an older one: Tools/install_uwrun.sh)" % m.group(1))
+if hardened == "1":
+    if TEXT + "InputConnection" not in library:
+        fail("Google's text input library is not in the APK under the name QuietTextInputSetup looks for (%s): find out what it "
+             "is called now, or what players type may be in the phone's log" % TEXT.replace("/", "."))
+    if calls:
+        fail("the text input library writes what a player types into the phone's log (QuietTextInputSetup): "
+             + ", ".join("%s %d times" % c for c in sorted(calls.items())))
+    print("build_apk: typed text: the text input library (%d classes) logs nothing below a warning" % len(library))
+PY
+}
+
 # Every Java class (from the APK's dex files) and every native library must belong to a part that
 # Licences.txt names on an "In the APK:" line (Java packages as name.*, libraries as libname.so): a new
 # library slipped in by a package or Unity's Android template fails the build until its licence is listed.
@@ -639,7 +739,7 @@ PY
 
 main() {
   local release=0 worktree out project package licences work cand signer="" keystore pass_file key_alias
-  local secret="" signers_text code="" name="" live=0 accounts="" why world=0 address=""
+  local secret="" signers_text code="" name="" live=0 accounts="" why world=0 address="" hard=0
   local -a signers=() launch=()
   # THE TEST-WORLD BUILD: --test-world <file with the address> first, and never with --release or --live-test
   if [ "${1:-}" = "--test-world" ]; then
@@ -781,6 +881,8 @@ main() {
       exit 2
       ;;
   esac
+  # (a hardened APK, BuildTools' ReleaseHardening: every release, and a test APK with WA_HARDEN=1)
+  if [ "$release" = 1 ] || [ "${WA_HARDEN:-}" = 1 ]; then hard=1; fi
   setup_tools || exit 3
   project="$(find_project "$worktree")" || { say "no Unity project in '$worktree'"; exit 3; }
   licences="$project/Assets/WolfArena/Licences.txt"
@@ -809,7 +911,7 @@ main() {
       say "save_secret; chmod 600). Never make a new one."
       exit 3
     fi
-    secret="$(read_save_secret "$LW_KEY_DIR/save_secret")" || exit 1
+    secret="$(read_save_secret "$LW_KEY_DIR/save_secret" "$project/$SAVE_SECRET_SHA")" || exit 1
     signer="$(key_fingerprint "$keystore" "$pass_file" "$key_alias")" || signer=""
     [[ "$signer" =~ ^[0-9a-f]{64}$ ]] || { say "could not read the release certificate (keystore, alias or password)"; exit 1; }
     say "release key, certificate SHA-256 $signer"
@@ -878,6 +980,7 @@ main() {
   fi
   check_signature "$cand" "$signer" || exit 1
   check_apk "$cand" "$package" || exit 1
+  check_java_log "$cand" "$work" "$hard" "$release" || exit 1
   check_live_test_marker "$cand" "$live" || exit 1   # [sp-release]
   printf '%s' "$address" | check_test_world "$cand" "$world" || exit 1
   check_contents "$cand" "$licences" "$work" || exit 1

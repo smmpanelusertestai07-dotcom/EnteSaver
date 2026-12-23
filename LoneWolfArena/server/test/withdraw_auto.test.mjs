@@ -449,7 +449,7 @@ describe('the owner, the cron, the player: only the first changes a request', ()
     const w = await ask(env, p);
     const early = await DONE(owner, w);
     assert.deepEqual([early.status, early.body.err, early.body.until], [409, 'claim', T0 + WITHDRAW_WAIT]);
-    assert.match(early.body.msg, /^Press CLAIM before you pay this request/);
+    assert.match(early.body.msg, /^Press I AM PAYING THIS NOW before you pay this request/);
     assert.deepEqual([request(env, w.wid).state, backRows(env, w.wid).length], ['requested', 0]);
     // CLAIM, then the player's CANCEL lands inside DONE's batch: refused (claimed), DONE pays it
     assert.equal((await CLAIM(owner, w)).status, 200);

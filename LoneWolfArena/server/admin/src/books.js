@@ -29,9 +29,11 @@ export class Where {
   }
 }
 
-// The search box: a name (part of it, any case) or an id (its start, 2 to 32 hex). likeOf: the
-// LIKE pattern of "contains this text" (with ESCAPE '\').
-export const likeOf = (t) => `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+// The search box: a name (part of it, any case) or an id (its start, 2 to 32 hex). hasText: "the
+// column contains this text", as SQL (p: the text's parameter): what a LIKE with % around the text
+// finds, but D1 refuses a LIKE pattern of more than 50 bytes, and thirteen letters of 4 bytes each
+// (a fancy font, pictures) are more.
+export const hasText = (col, p) => `instr(lower(${col}), lower(${p})) > 0`;
 
 export function searchOf(v) {
   if (v === null || v === undefined) return '';
@@ -45,9 +47,9 @@ export function searchOf(v) {
 // account that exists, or the start of an id (a deleted account's too: its rows keep the id).
 export function whoSql(w, col, text) {
   if (HEX_RE.test(text)) {
-    w.add(`(${col} IN (SELECT id FROM accounts WHERE name LIKE $1 ESCAPE '\\') OR (${col} >= $2 AND ${col} < $3))`, likeOf(text), ...idRange(text));
+    w.add(`(${col} IN (SELECT id FROM accounts WHERE ${hasText('name', '$1')}) OR (${col} >= $2 AND ${col} < $3))`, text, ...idRange(text));
   } else {
-    w.add(`${col} IN (SELECT id FROM accounts WHERE name LIKE $1 ESCAPE '\\')`, likeOf(text));
+    w.add(`${col} IN (SELECT id FROM accounts WHERE ${hasText('name', '$1')})`, text);
   }
 }
 
@@ -172,8 +174,11 @@ const creditable = (o) => (o.state === 'pending' || o.state === 'failed') && !o.
 // paid order no check credits was an ADD (design/MONEY_AUTO.txt E1), and an ADD leaves the order
 // pending or failed: such an order must never be credited again. So CREDIT THIS ORDER goes through
 // only when the admin saw every ADD since the order (the count he saw is checked inside its batch),
-// and SETTLED WITH ADD closes it without coins. (pid, now, created: SQL)
-const addsWhere = (pid, now, created) => `l.kind = 'admin' AND l.d > 0 AND l.at >= ${created} AND l.pid IN (${boughtChainSql(pid, now)})`;
+// and SETTLED WITH ADD closes it without coins. A gift given back to the player (REVERSE, gifts.js
+// giftBack) writes the same kind of row, but brings only his own coins back: it settles no order,
+// so it is no ADD here (its row's ref names an audit row of that action). (pid, now, created: SQL)
+const addsWhere = (pid, now, created) => `l.kind = 'admin' AND l.d > 0 AND l.at >= ${created} AND l.pid IN (${boughtChainSql(pid, now)})
+  AND NOT EXISTS (SELECT 1 FROM admin_log r WHERE l.ref GLOB 'L[0-9]*' AND r.n = CAST(substr(l.ref, 2) AS INTEGER) AND r.action = 'gift_back')`;
 export const ADDS_SHOWN = 5;
 // ?1 the order's account, ?2 now, ?3 when the order was made: the newest ADDS_SHOWN with the count
 // of all (total), each with the admin who made it (the audit row its ref names: 'L' || n)
@@ -204,9 +209,9 @@ export async function ordersPage(db, now, f) {
       w.add('o.oid = $1', t.toUpperCase());
     } else {
       // a UTR (the bank's reference), a player's name, or the start of a player's id
-      const named = `o.pid IN (SELECT id FROM accounts WHERE name LIKE $2 ESCAPE '\\')`;
-      if (HEX_RE.test(t)) w.add(`(o.utr = $1 OR ${named} OR (o.pid >= $3 AND o.pid < $4))`, t, likeOf(t), ...idRange(t));
-      else w.add(`(o.utr = $1 OR ${named})`, t, likeOf(t));
+      const named = `o.pid IN (SELECT id FROM accounts WHERE ${hasText('name', '$1')})`;
+      if (HEX_RE.test(t)) w.add(`(o.utr = $1 OR ${named} OR (o.pid >= $2 AND o.pid < $3))`, t, ...idRange(t));
+      else w.add(`(o.utr = $1 OR ${named})`, t);
     }
   }
   if (f.after) w.add('(o.created < $1 OR (o.created = $1 AND o.oid < $2))', f.after.n, f.after.key);

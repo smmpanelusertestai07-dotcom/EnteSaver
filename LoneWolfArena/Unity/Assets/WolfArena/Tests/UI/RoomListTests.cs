@@ -263,9 +263,11 @@ namespace WolfArena.UI.Tests
             Follow();
             scroll.ScrollVertical = float.MaxValue;
             window.LayOut();
-            Press.Down(page, page.Q("PublicJoin_200000").worldBound.center, true);
+            Vector2 late = page.Q("PublicJoin_200000").worldBound.center;
+            Press.Down(page, late, true);
             Assert.That(scroll.Dragging, Is.True, "a row that came later too");
-            Press.Up(page, page.Q("PublicJoin_200000").worldBound.center + new Vector2(0f, 400f), true);
+            scroll.Move(late + new Vector2(0f, 400f));       // a phone sends a finger's way before it says that it is up
+            Press.Up(page, late + new Vector2(0f, 400f), true);
             Assert.That(link.Calls, Has.None.StartsWith("join:"));
             Assert.That(page.Q("RoomDetails"), Is.Null);
         }

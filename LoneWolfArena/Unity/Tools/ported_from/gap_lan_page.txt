@@ -1,0 +1,112 @@
+# The lan-page lane's ported Godot files (22 Dec: what PLAY WITHOUT INTERNET still lacked before it can be shown): "<path>
+# <pin> <the file's last commit at the pin>", then what of it is ported here and where. The pin is main when the lane
+# began. The rest of each file is in lan.txt (the lan lane's, with the older pins) and its own lanes' trackers.
+# Goldens: Goldens/Lan/lan.json and lan_main.json, both made by the Godot game itself (headless, Goldens/Lan/make_lan.gd
+# and make_lan_main.gd) at this pin; how: the head of each maker.
+scripts/lan.gd a404eb5 c75d998   Two versions of the game: app_version (AppVersion: Version, the installed app's, given by App's LanHooks.VersionFor), version_text (VersionText), CAPS, CAPS_MAX, session_caps (SessionCaps), caps_of (CapsOf), caps_ok (CapsOk), shared_caps (SharedCaps), the "v" and "caps" of beacon (Beacon) and the "v" of seek_msg (SeekMsg), read_beacon's row of a host of another version ({id, name, v, proto, update}: ReadBeacon), other_seek (OtherSeek), _other_seek_ms (OtherSeekMs), other_version_looking (OtherVersionLooking): Scripts/Net.Protocol/Lan/Lan.cs; what _poll_udp does with them: Lan.Discovery.cs PollUdp; join's refusal of a host of another version, answer_guest's session_caps: Lan.Connection.cs; pair_text's and pair_message's caps, check_pair's: LanPairing.cs. The comment on broadcast_addresses (which private address is a local network is not known): THE PHONE'S OWN ADDRESSES below.
+scripts/lobby_lan.gd a404eb5 99d8750   line_for's two lines about another version (LanTab.StatusText), update_text (LanTexts.UpdateText), signature's update flag (LanTab.Signature), the code field only for a game this phone can join (LanTab.CodeFieldShown), fill's UPDATE NEEDED rows (LanUpdate_<n>, the greyed button: Scripts/UI/Screens/Lan/LobbyLan.cs Fill). The right phone: build's LanTag, the tag in what to tell and LanCheckTag (LobbyLan.cs Build; LanTexts.YourTag, Tell, CheckTag), local_match_why at HOST, JOIN, line_for's last line and _on_session (LanTab.cs: ILanGame.LocalMatchWhy). The match card before the arena, _on_session's last three lines (START greyed with LOADING, Loading.start_match(lobby)): LanMatchStart.StartMatch, App's LanHooks.MatchCard (Lobby.LoadMatch(true)); its FIRST TO 5, 1 VS 1 LOCAL and VS <NAME> (loading.gd _build_match's Game.session is Lan) are Loading's own, given the session by LanHooks.SetSession (Loading.Session). Tests: LanHooksTests.cs AMatchWithoutInternetShowsTheMatchCardBeforeTheArena, LanTabTests.cs TheMatchStartShowsTheLobbysCardAndGoesStraightToTheArenaOnlyWithoutOne.
+scripts/server_api.gd a404eb5 988a344   local_match_why with PAID_ROOM_TEXT and PAID_WAIT_TEXT, for PLAY WITHOUT INTERNET only: App's LanHooks.LocalMatchWhy over ServerApi.Paid (LanTexts.PAID_ROOM, PAID_WAIT), through the extension PaidGuard.LocalMatchWhy: ServerApi's own local_match_why, once it has one, is called instead without a change here. A TRAINING or bot match has the port's own notice (ServerApi.TakePaidNotice, Lobby.PaidNoticeFirst).
+autoload/game.gd a404eb5 f660128   record_match's last rule (the opponent of a match without internet is in HISTORY, not in RECENT): Scripts/Save/GameState.cs RecordMatch. The rest of it: data.txt. The save goldens' phone "played" (Goldens/Save/from_unity) has such a match: made again with this rule (FromUnityGoldenMaker), read again by Godot (read_from_unity.gd).
+scripts/settings_account.gd a404eb5 2c00cfd   forget_everything's Game.lan.stop() and forget_me() (DELETE MY DATA ends HOST, JOIN and a match without internet, for the other phone too, and the Lan's copy of the player's key and id goes: the next HOST would still say them to the whole Wi-Fi): Lan.ForgetMe (Scripts/Net.Protocol/Lan/Lan.cs), called by SettingsAccount.ForgetEverything. Tests: Tests/UI/SettingsAccountTests.cs PlayWithoutInternetsMatchAndItsCopyOfThePlayerGoToo, LanPlayTests.cs (Forgetting...).
+tests/lan_unit_check.gd a404eb5 3c6a4cf   _recent: Tests/Save/ProfileRulesTests.cs AMatchWithoutInternetStaysInHistoryItsOpponentIsNoRecentPlayer. Its checks of the parts above (_discovery's other versions, _caps): Tests/Net.Protocol/Lan/LanUnitTests.cs, LanGoldenTests.cs, LanPlayTests.cs, LanTabTests.cs; the page's rows: Tests/UI/LobbyLanTests.cs.
+tests/paid_guard_unit.gd a404eb5 948e532   its four checks of local_match_why: Tests/App/LanHooksTests.cs APaidMatchHoldsThisPhoneUntilItIsOverOrItsRoomIsLeft. tests/lan_paid_check.gd's refusals (HOST and JOIN say why, the status line): LanTabTests.cs WhileAPaidMatchHoldsThisPhoneHostAndJoinOnlySayWhy, LanHooksTests.cs HostAndJoinAskTheGamesServerForAPaidMatchFirst.
+tests/lan_check.gd a404eb5 8aaa7af   its "proto" case (two phones of two versions: UPDATE NEEDED on the guest's page, the host's line): LanTabTests.cs TwoVersionsOfTheGameSayWhyOnBothPages.
+
+Where this port differs, and why:
+  A REFUSAL THAT NAMES THE REASON   a host answers a pairing message of another version with the reason "version" and its own
+    number and version ({"t":"no","why":"version","lw":..,"v":..}), its player reads the line about another version, and
+    the guest's reads which phone needs the update (LanTexts.UpdateText; the bare reason alone: UPDATE NEEDED: BOTH PHONES
+    NEED THE SAME VERSION OF THE GAME). Godot answers "bad", which its guest shows as THAT GAME IS BUSY. Between today's
+    builds no pairing gets that far (the row cannot be picked): it is for a later build that lists its game to this one.
+    A reason a phone does not know still reads as THAT GAME IS BUSY (Lan.OnFrame), as Godot's.
+  ANOTHER VERSION'S QUESTION IS ANSWERED   a host answers the "who is hosting?" of a phone with another version with its
+    beacon, as it answers its own kind's, so the guest's page says UPDATE NEEDED also where the host's own broadcast does
+    not reach that phone (a guest that is itself the hotspot; a phone that drops broadcasts). Godot only notes it for its
+    own player. The answer is the beacon every phone on the network gets once a second anyway, under the limits its own
+    kind's questions have (64 datagrams a frame are read, none while a guest asks or a match runs).
+  AN UPDATE NEEDED ROW NEVER TAKES A GAME'S PLACE   a beacon of another version with the id of a game that is listed and can
+    be joined changes nothing while that game is there (HOST_TIMEOUT_MS): an id is no secret, so a stranger on the Wi-Fi
+    could otherwise grey out a game with one datagram a second. Godot's listing has that hole. And a list that is full
+    (MAX_HOSTS 16) gives the place of its last UPDATE NEEDED row to a game this phone can join (Lan.MakeRoom), never the
+    other way round: in Godot the first sixteen keep their places, so on a Wi-Fi with many phones of the old version (or one
+    stranger's sixteen made-up ones) the friend's game was never listed. Tests: LanPlayTests.cs
+    AStrangersBeaconOfAnotherVersionDoesNotTakeAGameOffTheList, GamesOfAnotherVersionNeverKeepOneThisPhoneCanJoinOffTheList.
+  THE PAID GUARD'S LINE   HOST and JOIN that a paid match holds back leave no note: the status line says why for as long as
+    it holds, and stops with it (Godot's note stays after the paid room is left). A started challenge whose match never
+    began and whose room this phone left holds nothing (Godot forgets it there: _forget_unplayed; the port's ServerApi
+    keeps it until the next lobby, so LanHooks.LocalMatchWhy looks at the room).
+  THE PHONE'S OWN ADDRESSES   Godot reads the system's list of its interfaces (IP.get_local_addresses) and takes the first
+    private address in it for the local network's. Here Android's own list of the phone's networks puts that list right
+    (ConnectivityManager: Scripts/App/Platform/AndroidNetworks.cs, read by Net.Protocol/Lan/LanAddresses.cs behind Net's
+    UnityLanNet): the addresses of mobile data and of a VPN are left out (they can be 10.x too: a hotspot phone's beacon, with
+    its name, player ID and key, went to its carrier's /24 as well, and NOT ON WI-FI did not show with the Wi-Fi off), a
+    Wi-Fi's that the system does not list is added, and where the system gives no list Android's stands in. A phone's own
+    hotspot is on no list of Android's: its address is the system's. No answer of Android's: the system's list alone, as
+    Godot, and one line in the log. It needs ACCESS_NETWORK_STATE, which the manifest has. It only reads: no network is
+    asked for, bound or opened (Tests/Server/OpenPlacesTests.cs has its line). WHAT IT COSTS: Android is asked when the
+    system's list changed (and 2 s and 8 s after it: a network is registered a moment after its address shows), when the
+    page opens, at HOST, JOIN and the app's return, every 3 s while the system gives no list, and every 3 s while the page
+    shows a hint of WHAT STANDS IN THE WAY; never in a match whose networks stay as they are.
+    Tests: Tests/Net.Protocol/Lan/LanAddressesTests.cs, LanPlayTests.cs HostAndJoinLookAtThePhonesNetworksAnew,
+    Tests/App/LanHooksTests.cs OffAPhoneThereIsNoListOfNetworksAndAPhoneWithoutOneSaysWhyOnceARun.
+  A HOST ON NO NETWORK SAYS NOTHING   Godot's HOST without a private address says its beacon (name, player ID, key) to
+    255.255.255.255 once a second, which leaves over mobile data on a phone whose Wi-Fi and hotspot are off: the privacy
+    notice says that these games never leave the local network. The list above tells such a phone: with nothing on it but
+    the phone's own addresses (127.x; 192.0.0.x, its end of a mobile network that has IPv6 only) the beacon goes to nobody
+    (Lan.BroadcastAddresses). The page says NOT ON WI-FI meanwhile, and the beacon is out within a second of the hotspot or
+    the Wi-Fi. As Godot's: a list the system could not read and a Wi-Fi with public addresses (255.255.255.255), the answer
+    to a phone that asks (to its address alone), and JOIN's question, which names nobody. Test: LanPlayTests.cs
+    AHostOnNoNetworkKeepsItsBeaconToItself.
+  ONE EMPTY LIST IS NO ANSWER   Godot ends a match as CONNECTION LOST at the first look at the list without this phone's
+    address, an empty list too. A list that is empty, or has not even the phone's own 127.0.0.1 (what Android alone tells: not
+    a hotspot's own address), is one the system could not read, so here it counts only once it has stayed so for
+    Lan.NO_LIST_MS (4 s by the clock, whatever the frames do; the other phone waits SILENCE_MS). A list the system did give,
+    without the address, ends the match at once, as Godot's does (_dropped_out: Lan.DroppedOut). The page's NOT ON WI-FI
+    waits for a list too (LanTab.NotOnWifi): Godot says it for an empty one, which told a phone whose own hotspot is on to
+    turn it on. Tests: LanPlayTests.cs OneListOfAddressesThatCouldNotBeReadDoesNotEndTheMatchOneThatStaysAwayDoes,
+    LanTabTests.cs AListOfAddressesThatCouldNotBeReadIsNotTakenForNoWifi.
+  WHAT STANDS IN THE WAY   the page's head says it when a VPN carries this app's connections, or when mobile data does
+    although a Wi-Fi is joined (a hotspot or Wi-Fi without internet: Android keeps mobile data for the apps, and nothing sent
+    there reaches the other phone): LanTexts.VPN_ON and MOBILE_IN_USE, in NOT ON WI-FI's form (label LanNetHint). Godot's page
+    says both only behind the "?" (its GUIDE: mobile data off, VPN off). And the head follows the phone while the page is open
+    (looked at once a second, LanPage.WARN_S; never while a code is typed): NOT ON WI-FI goes when the hotspot comes on, the
+    VPN's line when it goes off. Godot's head stays as it was built. Tests: Tests/UI/LobbyLanTests.cs
+    WhatStandsInTheWayIsSaidAndGoesOnceItIsGone, WhileACodeIsTypedTheHeadStaysAsItIs.
+  IN THE BACKGROUND   outside a match a phone whose app is in the background neither hosts nor looks: the discovery socket, the
+    game port and the Wi-Fi multicast lock close, and open again as they were when the player is back (the same code, the
+    games found so far, JOIN's ten seconds before NOTHING_FOUND counted anew): Lan.PauseChanged, from App's LanAppEvents. So a
+    guest that types the code of a host in a pocket is told at once (Godot's waits JOIN_TIMEOUT_MS: the phone's system still
+    takes its connection), the lock costs no battery there, and the time a player spends in the phone's settings is not counted against the search. A guest that asks and a pairing
+    in progress keep their connection. A port that another app took meanwhile: COULD_NOT_HOST or COULD_NOT_SEEK, as at the
+    tap. A match is not touched (cloud.gd's _notification, as before). Tests: LanPlayTests.cs (in the background).
+  NO MULTICAST LOCK   a phone that takes the lock without a word but does not hold it says so too (MulticastLock.NotHeld),
+    once a run, as one that refuses it.
+  THE VERSION SHOWN is the installed app's (Application.version, what the phone's own list of apps says: 1.14.1-unity.2 for
+    a test build), not the number the game reports to its server (BuildInfo.Version, held at the Godot game's 1.14.1).
+
+What a later build must keep, so that this one can still tell its player why (hosts and guests already installed can not be
+changed any more; this is why it is in the FIRST build that shows the page):
+  THE SHAPE OF THE FIRST WORDS   UDP port 47790; a HOST's beacon: one JSON object of at most 1400 bytes, ASCII, with "lw" (a
+    whole number above 0), "t": "host", "id" (the first 32 hex digits of the SHA-256 of "pk"), "name", "pk" (text of at
+    most 1200, a key of any kind) and "v" (at most 16 of A-Z a-z 0-9 . - +); a JOIN's question: one of at most 256 bytes
+    with "lw", "t": "seek" and "v". Everything else in them may change with "lw": a phone of another number reads only
+    these. New fields, new caps and new kinds of message are ignored by every build so far.
+  THE PAIRING MESSAGE   the first frame on the TCP connection (two bytes of length, high byte first, then at most
+    Cloud.MAX_MESSAGE bytes) with "lw" and "t": "pair", answered {"t":"no","why":"version","lw":..,"v":..} by a host that
+    does not speak it.
+  A NEW NUMBER (Lan.PROTOCOL: the next one above 100) for every change that makes a match between the two builds wrong: the
+    beacon's or the pairing's fields, the keys, the match room's messages, and also what both phones compute alone: the
+    guns' numbers (Weapons.NUMBERS_V: LanUnitTests ANewSetOfGunNumbersTakesANewProtocolNumber holds the two together; the
+    room's own check of them ends in COULD NOT BE REACHED, which says nothing of an update), the map, how a fighter moves,
+    the rounds. Numbers below 100 are the Godot game's.
+  A CAP (Lan.CAPS, at most 16 words of a-z 0-9 _, 16 letters each) for a feature a match can do without: both phones say
+    theirs, signed with the pairing, and use it only when Lan.SessionCaps holds it. No new number: old and new builds
+    still play. So a new game mode, a new message or a better codec starts as a cap.
+  TO PLAY WITH AN OLDER BUILD AFTER A NEW NUMBER   the newer phone can host for both: it sends this build's beacon and the
+    new one (two datagrams a second), or this build's number in "lw" and its others in a new field, and pairs by the
+    number the guest's pairing message has. This build needs nothing for that.
+  THE VERSION NAME of a public build must go up with each release, or the page says UPDATE THIS PHONE with the version it
+    already has.
+  THE PRIVACY NOTICE (Scripts/UI/Screens/Login/Login.cs, "Play without internet") does not say yet that a HOST's beacon and
+    a JOIN's question carry which version of the game the phone has. The page is not shown (LobbyRules.LAN_SHOWN); with it
+    the notice takes main's login.gd words, or LoginTests' TheTextsSayWhatLoginCheckChecks fails.

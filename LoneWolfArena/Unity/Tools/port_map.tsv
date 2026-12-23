@@ -37,7 +37,7 @@ autoload/game.gd	is_blocked	PORTED	Save/GameState.cs:756
 autoload/game.gd	is_friend	PORTED	Save/GameState.cs:735
 autoload/game.gd	is_player_id	PORTED	Save/GameState.cs:728
 autoload/game.gd	persist_settings	PORTED	Save/GameState.cs:518
-autoload/game.gd	record_match	PART	Save/GameState.cs:890
+autoload/game.gd	record_match	PORTED	Save/GameState.cs:891
 autoload/game.gd	remove_friend	PORTED	Save/GameState.cs:750
 autoload/game.gd	reset_settings	PORTED	Save/GameState.cs:528
 autoload/game.gd	save_hud_layout	PORTED	Save/GameState.cs:637
@@ -62,7 +62,7 @@ scripts/arena.gd	_max_remote_hit	PORTED	Core.Rules/Net/DuelNet.cs:75
 scripts/arena.gd	_nav_ready	PORTED	Game/Arena/Arena.cs:941
 scripts/arena.gd	_net_rate_ok	PORTED	Core.Rules/Net/DuelNet.cs:187
 scripts/arena.gd	_net_vec	PORTED	Core.Rules/Net/DuelNet.cs:37
-scripts/arena.gd	_net_wall_at	PART	Game/Arena/Arena.Net.cs:416
+scripts/arena.gd	_net_wall_at	PORTED	Game/Arena/Arena.Net.cs:799
 scripts/arena.gd	_next_round	PORTED	Game/Arena/Arena.Round.cs:346
 scripts/arena.gd	_on_fighter_died	PORTED	Game/Arena/Arena.Round.cs:155
 scripts/arena.gd	_on_nav_map_changed	SKIP	Game/Arena/Arena.cs:959
@@ -79,8 +79,8 @@ scripts/arena.gd	_rules_to_fighters	PORTED	Game/Arena/Arena.Net.cs:814
 scripts/arena.gd	_show_match_end	PORTED	Game/Arena/Arena.Round.cs:334
 scripts/arena.gd	_spawn_fighters	PORTED	Game/Arena/Arena.cs:408
 scripts/arena.gd	_update_zone_mesh	PORTED	Game/Arena/Arena.cs:493
-scripts/arena.gd	ahead_trip	NOT	-
-scripts/arena.gd	ahead_trip_for	NOT	-
+scripts/arena.gd	ahead_trip	PORTED	Game/Arena/Arena.Net.cs:990
+scripts/arena.gd	ahead_trip_for	PORTED	Core.Rules/Net/NetSmoother.cs:306
 scripts/arena.gd	apply_graphics	PORTED	Game/Arena/ArenaSetup.cs:109; Game/World/MapLook.cs:17
 scripts/arena.gd	close_pause	PORTED	Game/Arena/Arena.Round.cs:529
 scripts/arena.gd	dummy_spot	PORTED	Game/Arena/Arena.cs:886
@@ -95,7 +95,7 @@ scripts/arena.gd	preselected_pick	PORTED	Game/Arena/Arena.cs:1226
 scripts/arena.gd	results_delay	PORTED	Game/Arena/Arena.Round.cs:123
 scripts/arena.gd	round_time	PORTED	Game/Arena/Arena.cs:735
 scripts/arena.gd	scoreboard_rows	PORTED	Game/Arena/Arena.Round.cs:374
-scripts/arena.gd	shake_camera	PORTED	Game/Fighters/Player.Items.cs:197; Game/Online/OnlineCamera.cs:207
+scripts/arena.gd	shake_camera	PORTED	Game/Fighters/Player.Items.cs:197; Game/Online/OnlineCamera.cs:210
 scripts/arena.gd	spawn_cap	PORTED	Game/Arena/Arena.Net.cs:801
 scripts/arena.gd	stage2_time	PORTED	Game/Arena/Arena.cs:732
 scripts/arena.gd	zone_final_for	PORTED	Game/Arena/Arena.cs:762
@@ -646,7 +646,7 @@ scripts/hud_team.gd	bar_rect	PORTED	UI.Hud/HudTeam.cs:878
 scripts/hud_team.gd	blocked_rects	PORTED	UI.Hud/HudTeam.cs:362
 scripts/hud_team.gd	edge_point	PORTED	UI.Hud/HudTeam.cs:301
 scripts/hud_team.gd	free_spot	PORTED	UI.Hud/HudTeam.cs:325
-scripts/hud_team.gd	leader	PORTED	UI.Hud/HudTeam.cs:178; Game/Online/OnlineTeamView.cs:106
+scripts/hud_team.gd	leader	PORTED	UI.Hud/HudTeam.cs:178; Game/Online/OnlineTeamView.cs:104
 scripts/hud_team.gd	next_shown	PORTED	UI.Hud/HudTeam.cs:528
 scripts/hud_team.gd	revive_center	PORTED	UI.Hud/HudTeam.cs:478
 scripts/hud_team.gd	revive_radius	PORTED	UI.Hud/HudTeam.cs:505
@@ -656,33 +656,33 @@ scripts/hud_team.gd	slot_color	PORTED	UI.Hud/HudTeam.cs:175
 scripts/hud_team.gd	spectate_rects	PORTED	UI.Hud/HudTeam.cs:509
 scripts/hud_team.gd	team_hp	PORTED	UI.Hud/HudTeam.cs:267
 scripts/hud_team.gd	team_rows	PORTED	UI.Hud/HudTeam.cs:196
-scripts/lan.gd	_frame_to	PORTED	Net.Protocol/Lan/LanPairing.cs:163
-scripts/lan.gd	_leave_room	PORTED	Net.Protocol/Lan/Lan.Connection.cs:393
-scripts/lan.gd	_new_code	PORTED	Net.Protocol/Lan/Lan.cs:192
-scripts/lan.gd	_open_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:137
-scripts/lan.gd	_poll_udp	PART	Net.Protocol/Lan/Lan.Discovery.cs:231
-scripts/lan.gd	_private_172	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:169
-scripts/lan.gd	_queue_clear	PORTED	Net.Protocol/Lan/Lan.Connection.cs:271
-scripts/lan.gd	address_towards	PORTED	Net.Protocol/Lan/Lan.Connection.cs:461
-scripts/lan.gd	answer_guest	PART	Net.Protocol/Lan/Lan.Connection.cs:203
-scripts/lan.gd	app_version	NOT	-
-scripts/lan.gd	ask_left_s	PORTED	Net.Protocol/Lan/Lan.cs:226
-scripts/lan.gd	beacon	PART	Net.Protocol/Lan/Lan.cs:239
-scripts/lan.gd	caps_of	NOT	-
-scripts/lan.gd	caps_ok	NOT	-
-scripts/lan.gd	check_pair	PART	Net.Protocol/Lan/LanPairing.cs:91
-scripts/lan.gd	lock_left_s	PORTED	Net.Protocol/Lan/Lan.cs:231
-scripts/lan.gd	my_tag	PORTED	Net.Protocol/Lan/Lan.cs:221
-scripts/lan.gd	new_code	PORTED	Net.Protocol/Lan/Lan.cs:201
-scripts/lan.gd	other_seek	NOT	-
-scripts/lan.gd	other_version_looking	NOT	-
-scripts/lan.gd	pair_message	PORTED	Net.Protocol/Lan/LanPairing.cs:57
-scripts/lan.gd	pair_text	PART	Net.Protocol/Lan/LanPairing.cs:34
-scripts/lan.gd	pairing_key	PORTED	Net.Protocol/Lan/LanPairing.cs:23
-scripts/lan.gd	read_beacon	PART	Net.Protocol/Lan/Lan.cs:249
-scripts/lan.gd	seek_msg	PART	Net.Protocol/Lan/Lan.cs:280
-scripts/lan.gd	shared_caps	NOT	-
-scripts/lan.gd	version_text	NOT	-
+scripts/lan.gd	_frame_to	PORTED	Net.Protocol/Lan/LanPairing.cs:187
+scripts/lan.gd	_leave_room	PORTED	Net.Protocol/Lan/Lan.Connection.cs:423
+scripts/lan.gd	_new_code	PORTED	Net.Protocol/Lan/Lan.cs:235
+scripts/lan.gd	_open_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:191
+scripts/lan.gd	_poll_udp	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:326
+scripts/lan.gd	_private_172	PORTED	Net.Protocol/Lan/Lan.Discovery.cs:238
+scripts/lan.gd	_queue_clear	PORTED	Net.Protocol/Lan/Lan.Connection.cs:286
+scripts/lan.gd	address_towards	PORTED	Net.Protocol/Lan/Lan.Connection.cs:493
+scripts/lan.gd	answer_guest	PORTED	Net.Protocol/Lan/Lan.Connection.cs:217
+scripts/lan.gd	app_version	PORTED	Net.Protocol/Lan/Lan.cs:374
+scripts/lan.gd	ask_left_s	PORTED	Net.Protocol/Lan/Lan.cs:267
+scripts/lan.gd	beacon	PORTED	Net.Protocol/Lan/Lan.cs:282
+scripts/lan.gd	caps_of	PORTED	Net.Protocol/Lan/Lan.cs:414
+scripts/lan.gd	caps_ok	PORTED	Net.Protocol/Lan/Lan.cs:396
+scripts/lan.gd	check_pair	PORTED	Net.Protocol/Lan/LanPairing.cs:85
+scripts/lan.gd	lock_left_s	PORTED	Net.Protocol/Lan/Lan.cs:272
+scripts/lan.gd	my_tag	PORTED	Net.Protocol/Lan/Lan.cs:264
+scripts/lan.gd	new_code	PORTED	Net.Protocol/Lan/Lan.cs:244
+scripts/lan.gd	other_seek	PORTED	Net.Protocol/Lan/Lan.cs:353
+scripts/lan.gd	other_version_looking	PORTED	Net.Protocol/Lan/Lan.cs:391
+scripts/lan.gd	pair_message	PORTED	Net.Protocol/Lan/LanPairing.cs:60
+scripts/lan.gd	pair_text	PORTED	Net.Protocol/Lan/LanPairing.cs:35
+scripts/lan.gd	pairing_key	PORTED	Net.Protocol/Lan/LanPairing.cs:24
+scripts/lan.gd	read_beacon	PORTED	Net.Protocol/Lan/Lan.cs:296
+scripts/lan.gd	seek_msg	PORTED	Net.Protocol/Lan/Lan.cs:341
+scripts/lan.gd	shared_caps	PORTED	Net.Protocol/Lan/Lan.cs:426
+scripts/lan.gd	version_text	PORTED	Net.Protocol/Lan/Lan.cs:377
 scripts/loading.gd	_build_boot	PORTED	UI/Screens/Loading/Loading.cs:382
 scripts/loading.gd	_build_line	PORTED	UI/Screens/Loading/Loading.cs:542
 scripts/loading.gd	_build_match	PART	UI/Screens/Loading/Loading.cs:430; Game/Online/Searches.cs:94
@@ -875,16 +875,16 @@ scripts/lobby_friends.gd	room_ready	PORTED	UI/Screens/Rooms/RoomsScreen.Room.cs:
 scripts/lobby_friends.gd	room_share_text	PORTED	Server/RoomTexts.cs:708
 scripts/lobby_friends.gd	room_tapped	PORTED	UI/Screens/Rooms/RoomsFlow.cs:62; Server/RoomTexts.cs:270
 scripts/lobby_friends.gd	session_team_match	PORTED	Game/Online/Searches.cs:92
-scripts/lobby_lan.gd	_connect_to	PORTED	Net.Protocol/Lan/LanTab.cs:211
-scripts/lobby_lan.gd	_on_invite_failed	PORTED	Net.Protocol/Lan/LanTab.cs:317
-scripts/lobby_lan.gd	_on_session	PART	Net.Protocol/Lan/LanTab.cs:329
-scripts/lobby_lan.gd	_redraw	PORTED	Net.Protocol/Lan/LanTab.cs:284
-scripts/lobby_lan.gd	build	PART	UI/Screens/Lan/LobbyLan.cs:42; Net.Protocol/Lan/LanTab.cs:168
-scripts/lobby_lan.gd	fill	PART	UI/Screens/Lan/LobbyLan.cs:139
-scripts/lobby_lan.gd	line_for	PART	Net.Protocol/Lan/LanTab.cs:241; Net.Protocol/Lan/LanTexts.cs:120
-scripts/lobby_lan.gd	pair_failed_note	PORTED	Net.Protocol/Lan/LanTexts.cs:99
-scripts/lobby_lan.gd	unreachable_note	PORTED	Net.Protocol/Lan/LanTexts.cs:136
-scripts/lobby_lan.gd	update_text	NOT	-
+scripts/lobby_lan.gd	_connect_to	PORTED	Net.Protocol/Lan/LanTab.cs:221
+scripts/lobby_lan.gd	_on_invite_failed	PORTED	Net.Protocol/Lan/LanTab.cs:332
+scripts/lobby_lan.gd	_on_session	PORTED	Net.Protocol/Lan/LanTab.cs:345; App/LanHooks.cs:94
+scripts/lobby_lan.gd	_redraw	PORTED	Net.Protocol/Lan/LanTab.cs:296
+scripts/lobby_lan.gd	build	PORTED	UI/Screens/Lan/LobbyLan.cs:66; Net.Protocol/Lan/LanTab.cs:173
+scripts/lobby_lan.gd	fill	PORTED	UI/Screens/Lan/LobbyLan.cs:167
+scripts/lobby_lan.gd	line_for	PORTED	Net.Protocol/Lan/LanTab.cs:252; Net.Protocol/Lan/LanTexts.cs:161
+scripts/lobby_lan.gd	pair_failed_note	PORTED	Net.Protocol/Lan/LanTexts.cs:146
+scripts/lobby_lan.gd	unreachable_note	PORTED	Net.Protocol/Lan/LanTexts.cs:184
+scripts/lobby_lan.gd	update_text	PORTED	Net.Protocol/Lan/LanTexts.cs:127
 scripts/lobby_net.gd	_drop_quick	PORTED	UI/Screens/Social/SocialChat.cs:340
 scripts/lobby_net.gd	_fill_people	PORTED	UI/Screens/Social/SocialChat.cs:438
 scripts/lobby_net.gd	_on_group_message	PORTED	UI/Screens/Social/SocialChat.cs:546
@@ -1100,7 +1100,7 @@ scripts/net_rooms.gd	is_full	PORTED	Net.Protocol/Rooms/NetRooms.cs:734
 scripts/net_rooms.gd	my_fields	PORTED	Net.Protocol/Rooms/NetRooms.cs:840
 scripts/net_rooms.gd	quick_pick	PORTED	Net.Protocol/Rooms/NetRooms.cs:764
 scripts/net_rooms.gd	summary	PORTED	Net.Protocol/Rooms/NetRooms.cs:826
-scripts/net_smoother.gd	ahead	NOT	-
+scripts/net_smoother.gd	ahead	PORTED	Core.Rules/Net/NetSmoother.cs:276
 scripts/net_team_match.gd	_end	PORTED	UI/Screens/Search/TeamMatchPopup.cs:328
 scripts/net_team_match.gd	_fill_with_bots	PORTED	UI/Screens/Search/TeamMatchPopup.cs:208
 scripts/net_team_match.gd	_group_tick	PORTED	UI/Screens/Search/TeamMatchPopup.cs:226
@@ -1136,7 +1136,7 @@ scripts/player.gd	_climb_top	PORTED	Core.Rules/Combat/AimAssist.cs:122
 scripts/player.gd	_column_yaw	PORTED	Core.Rules/Combat/AimAssist.cs:65
 scripts/player.gd	_fire_once	PORTED	Game/Fighters/Player.cs:981
 scripts/player.gd	_keyboard_fallback	PORTED	Game/Arena/TempTouchDriver.cs:243
-scripts/player.gd	_process	PORTED	Game/Fighters/Player.cs:318; Game/Fighters/PlayerCamera.cs:188; Game/Online/OnlineCamera.cs:125; Game/Online/OnlineTeamView.cs:316
+scripts/player.gd	_process	PORTED	Game/Fighters/Player.cs:318; Game/Fighters/PlayerCamera.cs:188; Game/Fighters/PlayerCamera.Out.cs:101; Game/Online/OnlineCamera.cs:126; Game/Online/OnlineTeamView.cs:317
 scripts/player.gd	_rest_lift	PORTED	Game/Fighters/Player.Assist.cs:92
 scripts/player.gd	_shot_ray	PORTED	Game/Fighters/Player.cs:1209
 scripts/player.gd	_slowed_pitch	PORTED	Core.Rules/Combat/AimAssist.cs:79
@@ -1146,7 +1146,7 @@ scripts/player.gd	_try_fire	PORTED	Game/Fighters/Player.cs:1144
 scripts/player.gd	_update_fade	PORTED	Game/Fighters/PlayerCamera.cs:288; Game/Online/OnlineFighters.cs:234
 scripts/player.gd	_update_item_preview	PORTED	Game/Fighters/Player.Items.cs:164; Game/Online/OnlineWallGhost.cs:29
 scripts/player.gd	_use_ready_item	PORTED	Game/Fighters/Player.Items.cs:109
-scripts/player.gd	add_shake	PORTED	Game/Fighters/Player.Items.cs:201; Game/Online/OnlineCamera.cs:188
+scripts/player.gd	add_shake	PORTED	Game/Fighters/Player.Items.cs:201; Game/Online/OnlineCamera.cs:191
 scripts/player.gd	air_look_allowed	PORTED	Game/Fighters/Player.cs:691; Game/Online/MatchControls.cs:854
 scripts/player.gd	assist_allowed	PORTED	Core.Rules/Combat/AimAssist.cs:59
 scripts/player.gd	die	PORTED	Game/Fighters/Player.cs:1086
@@ -1166,16 +1166,16 @@ scripts/prize_banner.gd	glint_at	PORTED	Server/RoomPrize.cs:82
 scripts/prize_banner.gd	glint_on	PART	UI/Screens/Coins/CoinsDraw.cs:323
 scripts/prize_banner.gd	glinting	PORTED	Server/RoomPrize.cs:79
 scripts/prize_banner.gd	prize_amount	PORTED	Server/RoomPrize.cs:63
-scripts/remote_fighter.gd	_clock_ms	PORTED	Game/Fighters/RemoteFighter.cs:390
-scripts/remote_fighter.gd	_lean_on_floor	NOT	-
-scripts/remote_fighter.gd	_physics_process	PART	Game/Fighters/RemoteFighter.cs:252
-scripts/remote_fighter.gd	_placed_by_net	NOT	-
-scripts/remote_fighter.gd	_trip_ms	NOT	-
-scripts/remote_fighter.gd	ahead_motion	NOT	-
-scripts/remote_fighter.gd	apply_state	PART	Game/Fighters/RemoteFighter.cs:183
+scripts/remote_fighter.gd	_clock_ms	PORTED	Game/Fighters/RemoteFighter.cs:530
+scripts/remote_fighter.gd	_lean_on_floor	PORTED	Game/Fighters/RemoteFighter.cs:414
+scripts/remote_fighter.gd	_physics_process	PART	Game/Fighters/RemoteFighter.cs:316
+scripts/remote_fighter.gd	_placed_by_net	PORTED	Core.Rules/Net/NetSmoother.cs:62
+scripts/remote_fighter.gd	_trip_ms	PORTED	Game/Fighters/RemoteFighter.cs:406
+scripts/remote_fighter.gd	ahead_motion	PORTED	Game/Fighters/RemoteFighter.cs:386
+scripts/remote_fighter.gd	apply_state	PORTED	Game/Fighters/RemoteFighter.cs:232
 scripts/remote_fighter.gd	facing_bits	PORTED	Core.Rules/Net/RemotePack.cs:82
-scripts/remote_fighter.gd	remote_shot	PART	Game/Fighters/RemoteFighter.cs:345
-scripts/remote_fighter.gd	setup_fighter	PART	Game/Fighters/Bot.Net.cs:20
+scripts/remote_fighter.gd	remote_shot	PORTED	Game/Fighters/RemoteFighter.cs:463
+scripts/remote_fighter.gd	setup_fighter	PORTED	Game/Fighters/RemoteFighter.cs:132
 scripts/results_screen.gd	_agree	PORTED	UI/Screens/Results/ResultsScreen.Online.cs:233
 scripts/results_screen.gd	_am_host	PORTED	UI/Screens/Results/ResultsScreen.cs:191
 scripts/results_screen.gd	_build	PORTED	UI/Screens/Results/ResultsScreen.cs:242
@@ -1381,7 +1381,7 @@ scripts/server_api.gd	kept_orders	PORTED	Server/ServerApi.Shop.cs:170
 scripts/server_api.gd	kept_recovery	PORTED	Server/ServerApi.Saves.cs:122
 scripts/server_api.gd	last_order	PORTED	Server/ServerApi.Shop.cs:254
 scripts/server_api.gd	ledger_word	PORTED	Server/ServerApi.Account.cs:374
-scripts/server_api.gd	local_match_why	PART	UI/Screens/Lobby/Lobby.cs:697
+scripts/server_api.gd	local_match_why	PART	App/LanHooks.cs:204; UI/Screens/Lobby/Lobby.cs:698
 scripts/server_api.gd	maintenance	PORTED	Server/ServerApi.Config.cs:314
 scripts/server_api.gd	mark_order	PORTED	Server/ServerApi.Shop.cs:273
 scripts/server_api.gd	match_is_paid	PORTED	Server/ServerApi.Paid.cs:310
@@ -1416,7 +1416,7 @@ scripts/server_api.gd	wallets_known	PORTED	Server/ServerApi.Texts.cs:12
 scripts/server_api.gd	withdraw_priced	PORTED	Server/ServerApi.Config.cs:361
 scripts/settings_account.gd	_erasing_screen	PORTED	UI/Screens/Settings/SettingsAccount.cs:299
 scripts/settings_account.gd	ask_delete	PORTED	UI/Screens/Settings/SettingsAccount.cs:187
-scripts/settings_account.gd	forget_everything	PART	UI/Screens/Settings/SettingsAccount.cs:342
+scripts/settings_account.gd	forget_everything	PART	UI/Screens/Settings/SettingsAccount.cs:343
 scripts/settings_account.gd	money_note	PORTED	Server/Coins/DeleteMoneyNote.cs:41
 scripts/settings_account.gd	money_now	PORTED	Server/Coins/DeleteMoneyNote.cs:28
 scripts/settings_account.gd	run_delete	PORTED	UI/Screens/Settings/SettingsAccount.cs:247
@@ -1459,7 +1459,7 @@ scripts/settings_panel.gd	preview_info	PORTED	UI/Screens/Settings/SettingsPanel.
 scripts/settings_panel.gd	set_footer	PORTED	UI/Screens/Settings/SettingsPanel.cs:1869
 scripts/shader_warmup.gd	_keep_materials	PORTED	Game/World/ShaderWarmup.cs:268
 scripts/shield_wall.gd	_announce	PORTED	Game/Arena/ShieldWall.cs:180
-scripts/shield_wall.gd	clear_spot	NOT	-
+scripts/shield_wall.gd	clear_spot	PORTED	Core.Rules/Motion/ShieldWallBoxes.cs:74
 scripts/shield_wall.gd	ice_material	PORTED	Game/Arena/ShieldWall.cs:300
 scripts/shield_wall.gd	part_along	PORTED	Core.Rules/Motion/ShieldWallBoxes.cs:42
 scripts/shield_wall.gd	take_bullet	PORTED	Game/Arena/ShieldWall.cs:212
@@ -1509,7 +1509,7 @@ scripts/team_arena_net.gd	_hit_rate_ok	SKIP	-
 scripts/team_arena_net.gd	_net_tick	PORTED	Game/Online/MatchSession.cs:188
 scripts/team_arena_net.gd	_num_ok	SKIP	-
 scripts/team_arena_net.gd	_on_event_from	SKIP	-
-scripts/team_arena_net.gd	_on_member_left	PORTED	Game/Online/OnlineTeamView.cs:400
+scripts/team_arena_net.gd	_on_member_left	PORTED	Game/Online/OnlineTeamView.cs:455
 scripts/team_arena_net.gd	_on_net_event	PORTED	Game/Online/OnlineArenaView.cs:957
 scripts/team_arena_net.gd	_on_net_state	SKIP	-
 scripts/team_arena_net.gd	_on_stand_in_sync	SKIP	-
@@ -1534,7 +1534,7 @@ scripts/team_arena_net.gd	_slot_at	SKIP	-
 scripts/team_arena_net.gd	_spawn_ok	SKIP	-
 scripts/team_arena_net.gd	_stand_in_sync_from_ok	SKIP	-
 scripts/team_arena_net.gd	_stand_in_word	SKIP	-
-scripts/team_arena_net.gd	_stop_shown_revive	PORTED	Game/Online/OnlineTeamView.cs:304
+scripts/team_arena_net.gd	_stop_shown_revive	PORTED	Game/Online/OnlineTeamView.cs:359
 scripts/team_arena_net.gd	_sync_giver_id	SKIP	-
 scripts/team_arena_net.gd	bot_slots	SKIP	-
 scripts/team_arena_net.gd	fin_from	PORTED	Game/Online/OnlineArenaView.cs:1623

@@ -45,6 +45,7 @@ namespace WolfArena.UI.Hud
         public const double EDGE_MARGIN = 46.0;        // px a pinned marker keeps from the screen edge
         public const double HEAD_H = 0.042;            // the TEAM header's height (screen heights)
         public const double ROW_H = 0.036;             // a member row's height
+        const int NAME_FS_MIN = 8;                     // a long name is written smaller to fit, down to this size
         /// fighter.gd: a knocked fighter's KNOCK_HP, which runs out over BLEED_S.
         public const double KNOCK_HP = 100.0;
         public const double BLEED_S = 30.0;
@@ -89,6 +90,28 @@ namespace WolfArena.UI.Hud
             public bool Me, Leader;
             public string Status = "up";
             public double Hp, Bleed, Revive = -1.0;
+            internal readonly CutText Cut = new CutText();   // the name as the list shows it where it is too wide
+        }
+
+        /// A text cut to a width, with an ellipsis at its end; made again only when the text, its size or the width changes.
+        internal sealed class CutText
+        {
+            string src, dst = "";
+            int size;
+            double width;
+
+            public string Of(HudTeam on, string s, int fontSize, double room)
+            {
+                if (ReferenceEquals(s, src) && fontSize == size && room == width)
+                    return dst;
+                src = s;
+                size = fontSize;
+                width = room;
+                dst = s;
+                for (int n = GStr.Length(s) - 1; n >= 0 && on.TextW(dst, fontSize) > room; n--)
+                    dst = GStr.Left(s, n) + Canvas2D.ELLIPSIS;
+                return dst;
+            }
         }
 
         /// prefix + name in capitals, made again only when the name changes.
@@ -712,7 +735,9 @@ namespace WolfArena.UI.Hud
                 int nfs = fs;
                 double nw = TextW(nm, nfs);
                 if (nw > room - tagW)
-                    nfs = Math.Max(8, (int)(nfs * (room - tagW) / Math.Max(nw, 1.0)));
+                    nfs = Math.Max(NAME_FS_MIN, (int)(nfs * (room - tagW) / Math.Max(nw, 1.0)));
+                if (nfs == NAME_FS_MIN)
+                    nm = row.Cut.Of(this, nm, nfs, room - tagW);   // (Unity only: Godot's widest names go on under KNOCKED)
                 HudDraw.Text(ci, nm, P(x, cy - rh * 0.12) + buzz, nfs, nameCol, 0, 2, "bold");
                 if (tag != "")
                     HudDraw.Text(ci, tag, P(pr.xMax - 0.008 * u - flagW, cy - rh * 0.12), (int)(fs * 0.85),

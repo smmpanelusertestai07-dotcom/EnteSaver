@@ -74,6 +74,9 @@ mkdir -m 700 "$T/keys"
 "$ANDROID_JDK/bin/keytool" -genkeypair -noprompt -keystore "$T/keys/release.keystore" -alias lonewolf -keyalg RSA \
   -keysize 2048 -validity 2 -storepass:file "$T/keys/release.pass" -keypass:file "$T/keys/release.pass" \
   -dname "CN=Stand-in Release Fence Test" > /dev/null 2>&1 || { say "keytool could not make the stand-in key"; exit 3; }
+# (the SHA-256 of the releases' save secret, which build_apk.sh asks for beside the project: here the stand-in's)
+mkdir -p "$T/tools"
+sha256sum < "$T/keys/save_secret" | cut -c1-64 > "$T/tools/save_secret.sha256"
 # (its certificate's SHA-256, one of the game's signers: build_apk.sh prints it, as the Godot build does; it is
 # public in every APK the key signs, but here it marks the build files made from the keys)
 "$ANDROID_JDK/bin/keytool" -list -v -keystore "$T/keys/release.keystore" -alias lonewolf \
@@ -87,6 +90,11 @@ mkdir -p "$T/proj" "$T/out"
 for part in Assets Packages ProjectSettings; do
   cp -a "$project/$part" "$T/proj/" || { say "cannot copy $part"; exit 3; }
 done
+# (a release is built from a commit and nothing beside it: build_apk.sh's check_java_log, uwrun's THE COMMIT. So the copy is a
+# repository of its own with one commit, whose git ignores every file here: none counts as a change of it)
+git init -q "$T/proj" && mkdir -p "$T/proj/.git/info" && echo '*' > "$T/proj/.git/info/exclude" \
+  && git -C "$T/proj" -c user.name=stand-in -c user.email=stand-in -c commit.gpgsign=false -c core.hooksPath=/dev/null \
+    commit -q --allow-empty -m "stand-in" || { say "git could not give the copy a commit"; exit 3; }
 declaring="$T/proj/Assets/WolfArena/Scripts/App/BuildKeys.cs"
 if [ ! -f "$declaring" ]; then
   say "(no Scripts/App/BuildKeys.cs yet: the copy gets a stand-in of the data lane's declaring half)"

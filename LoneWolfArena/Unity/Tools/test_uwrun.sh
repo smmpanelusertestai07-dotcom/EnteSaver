@@ -83,6 +83,10 @@
 #    compiles nothing for it), a changed one gets the time of the copy even when the worktree's date is older; the run log
 #    counts them and names a test run's platform and filter; a run tries the slot its worktree had last first, an APK
 #    build the last APK build's, which other runs take last;
+#  - THE COMMIT an APK is built from: `uwrun apk` gives the build's Editor the short sha of the worktree's HEAD as
+#    WA_COMMIT, with "+changes" when the project's folder holds a file that is not as in it (a changed one, a new one;
+#    not one git ignores, nor one outside the project), nothing for a project in no git work tree; never a caller's
+#    WA_COMMIT, and no other command's Editor gets one;
 #  - THE PROCESSOR: the Editor's own session gets UW_CPU_NICE (default -5), 0 leaves it, no other value of the kind passes
 #    (checked where the kernel shares by session and the test may set it: as root);
 #  - the Unity CLI's access token, in the Editor's log, stays out of the log uwrun keeps in the worktree.
@@ -195,6 +199,8 @@ done
 [ -n "${FAKE_LIVE_SEEN:-}" ] && echo "livetest=${WA_LIVE_TEST_ACCOUNTS-unset}" > "$FAKE_LIVE_SEEN"
 # (with FAKE_WORLD_SEEN: the test-world build's file with its address this Editor is given, "unset" for none)
 [ -n "${FAKE_WORLD_SEEN:-}" ] && echo "testworld=${WA_TEST_WORLD_FILE-unset}" > "$FAKE_WORLD_SEEN"
+# (with FAKE_COMMIT_SEEN: the commit an APK is built from, as this Editor is given it, "unset" for none)
+[ -n "${FAKE_COMMIT_SEEN:-}" ] && echo "commit=${WA_COMMIT-unset}" > "$FAKE_COMMIT_SEEN"
 [ -n "${FAKE_ARGS_SEEN:-}" ] && printf 'args: %s heap=%s\nfast=%s\nnopacing=%s\n' "$all" "${WA_GRADLE_HEAP_MB:-none}" "${WA_FAST:-none}" \
   "${WA_NO_PACING:-none}" >> "$FAKE_ARGS_SEEN"
 {
@@ -316,6 +322,7 @@ done
 [ -n "${FAKE_ENV_SEEN:-}" ] && echo "server=${LW_SERVER_URL-unset} relay=${LW_MQTT_URL-unset}" > "$FAKE_ENV_SEEN"
 [ -n "${FAKE_CODE_SEEN:-}" ] && echo "code=${LW_SERVER_CODE-unset}" > "$FAKE_CODE_SEEN"
 [ -n "${FAKE_LIVE_SEEN:-}" ] && echo "livetest=${WA_LIVE_TEST_ACCOUNTS-unset}" > "$FAKE_LIVE_SEEN"
+[ -n "${FAKE_COMMIT_SEEN:-}" ] && echo "commit=${WA_COMMIT-unset}" > "$FAKE_COMMIT_SEEN"
 if [ -n "${FAKE_WORLD_SEEN:-}" ]; then
   { echo "testworld=${WA_TEST_WORLD_FILE-unset}"; env | grep -c "^WA_LIVE_TEST\|^UW_TEST_WORLD"; } > "$FAKE_WORLD_SEEN"
   # (a build that writes the address into its log, whole and in parts: no build of ours does)
@@ -2004,6 +2011,41 @@ for bad in x -21 20 1.5; do
   rc=$?
   check "UW_CPU_NICE='$bad' is a setup problem" bash -c '[ "$0" = 3 ] && grep -qF "UW_CPU_NICE must be" <<< "$1"' "$rc" "$out"
 done
+
+# 20. THE COMMIT an APK is built from (WA_COMMIT: BuildTools' BuildStampSetup writes it into the app's first line in the
+#     phone's log). The worktree here is a git repository of the test's own, with one commit.
+QG="$T/qgit"
+QG_P="$QG/LoneWolfArena/Unity"
+mkdir -p "$QG/LoneWolfArena/server" && git init -q "$QG" && cp -a "$P" "$QG_P" && rm -rf "${QG_P:?}/Logs"
+echo "/Logs/" > "$QG_P/.gitignore"
+echo one > "$QG/LoneWolfArena/server/x.txt"
+git -C "$QG" add . && git -C "$QG" -c user.name=t -c user.email=t -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m test
+SHA="$(git -C "$QG" rev-parse --short=8 HEAD)"
+# built_from <what the Editor must be given>: one APK build of the repository's project
+built_from() {
+  rm -f "$T/commit.seen"
+  FAKE_COMMIT_SEEN="$T/commit.seen" bash "$UWRUN" apk "$QG" "$T/out/commit.apk" > "$T/commit.out" 2>&1
+  grep -qxF "commit=$1" "$T/commit.seen" && grep -qF "uwrun: commit: ${2:-$1}" "$T/commit.out" && grep -q "apk OK" "$T/commit.out"
+}
+check "an APK's Editor is given the worktree's commit, and uwrun says it" built_from "$SHA"
+check "  again, after a build that kept its log in the project (git ignores it)" built_from "$SHA"
+echo two > "$QG/LoneWolfArena/server/x.txt"
+check "  a file outside the project counts for nothing" built_from "$SHA"
+echo "class New {}" > "$QG_P/Assets/WolfArena/Scripts/New.cs"
+check "  a new file in the project: with changes" built_from "$SHA+changes"
+rm -f "$QG_P/Assets/WolfArena/Scripts/New.cs"
+echo "class X { int inNoCommit; }" > "$QG_P/Assets/WolfArena/Scripts/X.cs"
+check "  a changed one: with changes" built_from "$SHA+changes"
+git -C "$QG" checkout -q -- LoneWolfArena/Unity
+export WA_COMMIT=0123abcd
+check "  never a caller's WA_COMMIT" built_from "$SHA"
+FAKE_COMMIT_SEEN="$T/commit.seen" bash "$UWRUN" apk "$T/wt" "$T/out/commit.apk" > "$T/commit.out" 2>&1
+check "a project in no git work tree: none" \
+  bash -c 'grep -qxF "commit=" "$0" && grep -qF "uwrun: commit: none" "$1"' "$T/commit.seen" "$T/commit.out"
+FAKE_COMMIT_SEEN="$T/commit.seen" bash "$UWRUN" compile "$QG" > /dev/null 2>&1
+check "no other command's Editor gets one" grep -qxF "commit=unset" "$T/commit.seen"
+unset WA_COMMIT
+check "the repository is as it was: git's own files are only read" bash -c '[ -z "$(git -C "$0" status --porcelain -- LoneWolfArena/Unity)" ]' "$QG"
 
 if [ "$FAILS" = 0 ]; then
   echo "test_uwrun: OK"

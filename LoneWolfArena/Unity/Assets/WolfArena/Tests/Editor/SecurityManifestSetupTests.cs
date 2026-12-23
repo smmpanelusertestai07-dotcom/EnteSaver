@@ -10,9 +10,9 @@ namespace WolfArena.EditorTools.Tests
     /// <summary>
     /// SecurityManifestSetup (the sp-secure lane), Unity's post-generate step after AndroidManifestSetup and
     /// LanManifestSetup, on the two manifests of a Gradle project as Unity 6.3 generates them for this game (in a
-    /// temporary folder): the rule files that keep every file out of a backup and a device-to-device transfer, the network
+    /// temporary folder): the rule files that keep every file out of a backup and a transfer to another phone, the network
     /// security config without cleartext, the launcher's application attributes, the exported components and debuggable.
-    /// The merged manifest of the APK: Tools/build_apk.sh (the integrator's).
+    /// The merged manifest of the APK: Tools/build_apk.sh, with LoneWolfArena/tools/qa/check_manifest.py.
     /// </summary>
     public class SecurityManifestSetupTests
     {
@@ -108,12 +108,15 @@ namespace WolfArena.EditorTools.Tests
             var rules = Load(Path.Combine(ResXml, SecurityManifestSetup.ExtractionRules + ".xml")).DocumentElement;
             Assert.That(rules.Name, Is.EqualTo("data-extraction-rules"));
             var sections = rules.ChildNodes.OfType<XmlElement>().ToList();
-            Assert.That(sections.Select(e => e.Name), Is.EqualTo(new[] { "cloud-backup", "device-transfer" }));
+            Assert.That(sections.Select(e => e.Name), Is.EqualTo(new[] { "cloud-backup", "device-transfer", "cross-platform-transfer" }));
             foreach (var section in sections)
             {
                 Assert.That(Excluded(section), Is.EqualTo(SecurityManifestSetup.Domains), section.Name);
                 Assert.That(section.ChildNodes.OfType<XmlElement>().Select(e => e.Name).Distinct(), Is.EqualTo(new[] { "exclude" }), section.Name);
             }
+            // The transfer to another platform's phone (Android 16 QPR2) names the platform; it has no platform-specific-params
+            // (above: excludes alone), which would make the game part of such a transfer.
+            Assert.That(sections.Select(e => e.GetAttribute("platform")), Is.EqualTo(new[] { "", "", "ios" }));
             // every domain Android's two formats know, internal, external and device-protected
             Assert.That(SecurityManifestSetup.Domains, Is.EquivalentTo(new[]
             {

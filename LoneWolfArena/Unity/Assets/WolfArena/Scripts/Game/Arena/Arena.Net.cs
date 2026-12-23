@@ -18,6 +18,7 @@ using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Combat;
+using WolfArena.Core.Rules.Motion;
 using WolfArena.Core.Rules.Net;
 using WolfArena.Game.World;
 using WolfArena.Save;
@@ -420,8 +421,8 @@ namespace WolfArena.Game
                         double yaw = GV.IsNum(data[3]) ? GV.Float(data[3]) : double.NaN;
                         if (double.IsFinite(yaw) && RemoteSpawnAllowed("wall", pos))
                         {
-                            var fwd = new GVec3((float)-Math.Sin(yaw), 0f, (float)-Math.Cos(yaw));
-                            knownWalls.Add(ShieldWall.Place(transform, World, GodotSpace.ToUnity(pos), GodotSpace.ToUnity(fwd)));
+                            remote.ShowToss();
+                            NetWallAt(pos, yaw);
                         }
                     }
                     break;
@@ -793,6 +794,15 @@ namespace WolfArena.Game
             return true;
         }
 
+        // _net_wall_at(pos, yaw): the other phone's wall: where that phone put it down, or as near as stands clear of the
+        // fighters run here (ShieldWallBoxes.ClearSpot), else none (still one of its walls: wallsThem took it).
+        void NetWallAt(GVec3 pos, double yaw)
+        {
+            var fwd = new GVec3((float)-Math.Sin(yaw), 0f, (float)-Math.Cos(yaw));
+            if (ShieldWallBoxes.ClearSpot(World, pos, fwd, out GVec3 at))
+                knownWalls.Add(ShieldWall.Place(transform, World, GodotSpace.ToUnity(at), GodotSpace.ToUnity(fwd)));
+        }
+
         /// <summary>
         /// spawn_cap(kind): the walls ("wall") or frags ("grenade") one player may use in a round: the round's starting
         /// items, or a custom room's unlimited ones up to DuelNet.ROOM_SPAWN_CAP (this phone's player keeps to the same
@@ -970,6 +980,14 @@ namespace WolfArena.Game
 
         // _one_way(): the time a message takes from one phone to the other (DuelNet.OneWay of the session's round trips).
         double OneWay() => DuelNet.OneWay(Session.PeerRtt, Session.RelayRtt);
+
+        /// <summary>
+        /// ahead_trip(): the trip (s) the other phone's states are taken to take, for where its fighter is now
+        /// (RemoteFighter.AheadMotion: the fighters run here hold back from it), which errs long: half the round trip to
+        /// that phone once it is measured, as long as it is up to 1 s (not OneWay's 0.5: a trip taken shorter than it is
+        /// lets two players pass through each other), before that at least 0.3 s (NetSmoother.AheadTripFor).
+        /// </summary>
+        public double AheadTrip() => NetSmoother.AheadTripFor(Session.PeerRtt, Session.RelayRtt);
 
         // _follow_host_clock: the guest's prep starts when the host's "begin" / "round" arrives, the one-way trip late: it
         // is shortened by that, so both fights (and their zones) start about together, on the host's clock.
@@ -1183,7 +1201,9 @@ namespace WolfArena.Game
             GDict opponent = Session.Opponent ?? new GDict();
             Bot.DisplayName = GV.Str(opponent.Get("name", "PLAYER"));
             enemyId = GV.Str(opponent.Get("id", ""));
-            ((RemoteFighter)Bot).HitSent += NetHitSent;
+            var remote = (RemoteFighter)Bot;
+            remote.HitSent += NetHitSent;
+            remote.AheadTrip = AheadTrip;
             Player.Fired += NetFired;
         }
 

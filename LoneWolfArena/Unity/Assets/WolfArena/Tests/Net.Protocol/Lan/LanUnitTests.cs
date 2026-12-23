@@ -11,12 +11,16 @@
 // question of main's shape (a random number, never the player id: S6b's odd seeks) and what comes from the network read
 // without a sound (_quiet, _unclosed, _nul_flood; the log the port's GodotLog writes to is the test's), and _pairing's
 // one try a second (WRONG_GAP_MS: "later") and its lock (MAX_TRIES wrong codes: no try is checked for LOCK_MS).
+// The versions of the game, lan_unit_check.gd's checks at main a404eb58: _discovery (the beacon's and the question's
+// version and caps, a host of another protocol listed as UPDATE NEEDED and never joined, its question noticed for
+// HOST_TIMEOUT_MS), _caps and _pairing's caps; the port's own word for a pairing of another protocol ("version").
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using NUnit.Framework;
 using WolfArena.Core;
 using WolfArena.Core.Crypto;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Net.Protocol.Tests.Relay;
 using WolfArena.Save;
 
@@ -103,6 +107,13 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(b.Get("nonce"), Is.EqualTo(h.Nonce));
             Assert.That(b.Get("bundle"), Is.EqualTo("default"));
             Assert.That(b.Get("pk"), Is.EqualTo(h.Cloud.PkPem));
+            Assert.That(b.Get("v"), Is.EqualTo(BuildInfo.Version), "the version of the game");
+            Assert.That(b.Get("caps"), Is.EqualTo(new List<object>()), "no optional feature yet");
+            Assert.That(b.Has("update"), Is.False, "a game to join");
+            Assert.That(Lan.NeedsUpdate(b), Is.False);
+            var told = new List<string>(h.Beacon().Keys());
+            told.Sort(StringComparer.Ordinal);
+            Assert.That(told, Is.EqualTo(new[] { "bundle", "caps", "id", "lw", "name", "nonce", "pk", "port", "t", "v" }));
         }
 
         [Test]
@@ -112,14 +123,16 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             var bad = new Dictionary<string, KeyValuePair<string, object>>
             {
                 ["another id than its key's"] = new KeyValuePair<string, object>("id", "0123456789abcdef0123456789abcdef"),
-                ["another protocol"] = new KeyValuePair<string, object>("lw", Lan.PROTOCOL + 1),
                 ["a protocol that is no whole number"] = new KeyValuePair<string, object>("lw", Lan.PROTOCOL + 0.5),
+                ["a protocol that is text"] = new KeyValuePair<string, object>("lw", GV.Str(Lan.PROTOCOL)),
+                ["no protocol"] = new KeyValuePair<string, object>("lw", null),
                 ["a port that is no game port"] = new KeyValuePair<string, object>("port", 80L),
                 ["a port that is text"] = new KeyValuePair<string, object>("port", "47791"),
                 ["a port that is no whole number"] = new KeyValuePair<string, object>("port", 47791.5),
                 ["a short nonce"] = new KeyValuePair<string, object>("nonce", "abc"),
                 ["a key too long"] = new KeyValuePair<string, object>("pk", new string('X', 1300)),
                 ["not a beacon"] = new KeyValuePair<string, object>("t", "seek"),
+                ["a kind that is a number"] = new KeyValuePair<string, object>("t", 7L),
             };
             foreach (var what in bad)
             {
@@ -168,11 +181,99 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             GDict odd = h.Beacon();
             odd["name"] = "<b>W|O\nLF</b>";
             odd["bundle"] = "no such outfit";
+            odd["v"] = "<script>";
+            odd["caps"] = "rules";
             GDict ob = Lan.ReadBeacon(Bytes(odd), game);
             Assert.That(ob.Count, Is.GreaterThan(0));
             Assert.That(GV.Str(ob["name"]).Contains("<"), Is.False, GV.Str(ob["name"]));
             Assert.That(GV.Str(ob["name"]).Contains("|"), Is.False, GV.Str(ob["name"]));
             Assert.That(ob["bundle"], Is.EqualTo("default"));
+            Assert.That(ob["v"], Is.EqualTo(""), "a wrong version counts as none");
+            Assert.That(ob["caps"], Is.EqualTo(new List<object>()), "wrong caps count as none");
+        }
+
+        /// 1.13.0's beacon (PROTOCOL 2: no version, no caps) for `h`, lan_unit_check.gd's.
+        static GDict OldBeacon(Lan h) => new GDict
+        {
+            ["lw"] = 2L, ["t"] = "host", ["id"] = h.Cloud.MyId, ["name"] = "OLD WOLF", ["bundle"] = "default", ["pk"] = h.Cloud.PkPem,
+            ["port"] = Lan.GAME_PORT, ["nonce"] = h.Nonce,
+        };
+
+        [Test]
+        public void AHostOfAnotherVersionIsListedAsUpdateNeededWithNothingToJoinItBy()
+        {
+            // E8 (lan_unit_check.gd _discovery): two versions of the game did not see each other and nobody said why
+            Lan h = Host();
+            GDict older = Lan.ReadBeacon(Bytes(OldBeacon(h)), game);
+            Assert.That(GodotJson.Stringify(older), Is.EqualTo(GodotJson.Stringify(new GDict
+            {
+                ["id"] = h.Cloud.MyId, ["name"] = "OLD WOLF", ["v"] = "", ["proto"] = 2L, ["update"] = true,
+            })), "1.13.0's beacon");
+            Assert.That(Lan.NeedsUpdate(older), Is.True);
+            GDict of = h.Beacon();
+            of["lw"] = Lan.PROTOCOL + 1;
+            of["v"] = "2.0.0";
+            GDict newer = Lan.ReadBeacon(Bytes(of), game);
+            Assert.That(newer.Get("update"), Is.EqualTo(true));
+            Assert.That(newer.Get("proto"), Is.EqualTo(Lan.PROTOCOL + 1));
+            Assert.That(newer.Get("v"), Is.EqualTo("2.0.0"));
+            Assert.That(newer.Has("pk") || newer.Has("port") || newer.Has("nonce"), Is.False, "nothing to join it by");
+            GDict notIts = OldBeacon(h);
+            notIts["id"] = "0123456789abcdef0123456789abcdef";
+            Assert.That(Lan.ReadBeacon(Bytes(notIts), game).Count, Is.EqualTo(0), "an id that is not its key's");
+            Assert.That(Lan.ReadBeacon(Bytes(of), game, Lan.PROTOCOL + 1).Get("port"), Is.EqualTo(Lan.GAME_PORT), "a phone of that version joins it");
+            Assert.That(Lan.ReadBeacon(Bytes(h.Beacon()), game, Lan.PROTOCOL + 1).Get("update"), Is.EqualTo(true), "and lists this one as UPDATE NEEDED");
+            Assert.That(LanTexts.UpdateText(older, Lan.PROTOCOL), Is.EqualTo("OLDER GAME: UPDATE THAT PHONE"));
+            Assert.That(LanTexts.UpdateText(newer, Lan.PROTOCOL), Is.EqualTo("NEWER GAME (2.0.0): UPDATE THIS PHONE"));
+
+            Lan g = Guest();
+            g.Role = "join";
+            older["ip"] = "127.0.0.1";
+            older["seen"] = clock.TicksMs;
+            g.Hosts[h.Cloud.MyId] = older;
+            Assert.That(g.Join(h.Cloud.MyId, h.Code), Is.False, "it cannot be joined");
+            Assert.That(g.Tcp, Is.Null);
+            Assert.That(g.PairedWith(), Is.EqualTo(""));
+            Assert.That(g.OnlyOtherVersions(), Is.True, "a JOIN that finds only other versions says so");
+            g.Hosts["another"] = new GDict { ["name"] = "HERE", ["seen"] = clock.TicksMs };
+            Assert.That(g.OnlyOtherVersions(), Is.False);
+            g.Hosts.Clear();
+            Assert.That(g.OnlyOtherVersions(), Is.False, "nothing listed");
+        }
+
+        [Test]
+        public void ALaterVersionsBeaconIsReadWhateverElseItCarries()
+        {
+            // What this build must be able to read of every later one (Tools/ported_from/gap_lan_page.txt, WHAT EVERY LATER
+            // BUILD KEEPS): "lw", "t", "id", "name", "pk" and "v" in their shape, up to MAX_DATAGRAM bytes; the rest is
+            // the later build's own: a key of another kind and length, a port, a nonce and an outfit in another shape, new
+            // fields.
+            string otherKind = "-----BEGIN PUBLIC KEY-----\nA KEY OF ANOTHER KIND\n-----END PUBLIC KEY-----\n";
+            var later = new GDict
+            {
+                ["lw"] = Lan.PROTOCOL + 7, ["t"] = "host", ["id"] = GStr.Left(GStr.Sha256Text(otherKind), 32), ["name"] = "LATER WOLF",
+                ["pk"] = otherKind, ["v"] = "3.2.0", ["port"] = new List<object> { 1L, 2L }, ["nonce"] = 5L, ["bundle"] = null,
+                ["caps"] = "all", ["lws"] = new List<object> { Lan.PROTOCOL + 6, Lan.PROTOCOL + 7 }, ["room"] = new GDict { ["map"] = "yard" },
+            };
+            GDict b = Lan.ReadBeacon(Bytes(later), game);
+            Assert.That(b.Get("update"), Is.EqualTo(true), GodotJson.Stringify(b));
+            Assert.That(b.Get("name"), Is.EqualTo("LATER WOLF"));
+            Assert.That(b.Get("v"), Is.EqualTo("3.2.0"));
+            // A later build that can still play with this one says the lowest number it speaks: this build joins it, its
+            // new fields and caps ignored.
+            Lan h = Host();
+            GDict both = h.Beacon();
+            both["v"] = "3.2.0";
+            both["caps"] = new List<object> { "rules", "again" };
+            both["lws"] = new List<object> { Lan.PROTOCOL, Lan.PROTOCOL + 7 };
+            GDict listed = Lan.ReadBeacon(Bytes(both), game);
+            Assert.That(Lan.NeedsUpdate(listed), Is.False);
+            Assert.That(listed.Get("port"), Is.EqualTo(Lan.GAME_PORT));
+            Lan g = Guest();
+            GDict asks = Msg(g.PairMessage(listed, h.Code)).Duplicate();
+            asks["v"] = "3.2.0";
+            asks["lws"] = new List<object> { Lan.PROTOCOL, Lan.PROTOCOL + 7 };
+            Assert.That(h.CheckPair(asks).Get("ok"), Is.EqualTo(true), "and lets one in that asks under this build's number");
         }
 
         [Test]
@@ -186,8 +287,8 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(Lan.ReadBeacon(GStr.Utf8("[1, 2]"), game).Count, Is.EqualTo(0), "an array");
         }
 
-        /// A JOIN's question of main's shape (lan.gd seek_msg: the 21 Dec LAN fixes) with the number `n`.
-        static GDict Seek(object n) => new GDict { ["lw"] = Lan.PROTOCOL, ["t"] = "seek", ["n"] = n };
+        /// A JOIN's question of main's shape (lan.gd seek_msg) with the number `n`.
+        static GDict Seek(object n) => new GDict { ["lw"] = Lan.PROTOCOL, ["t"] = "seek", ["n"] = n, ["v"] = BuildInfo.Version };
 
         const string SOME_N = "0123456789abcdef";
 
@@ -214,8 +315,85 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             };
             foreach (var what in odd)
                 Assert.That(h.IsSeek(Bytes(what.Value)), Is.False, "a question with " + what.Key + " is not answered");
+            Assert.That(h.IsSeek(Bytes(new GDict { ["lw"] = Lan.PROTOCOL, ["t"] = "seek", ["n"] = SOME_N })), Is.True, "one that says no version");
             Assert.That(h.IsSeek(new byte[] { 0x7B }), Is.False, "a lone brace");
             Assert.That(h.IsSeek(GStr.Utf8("{\"pad\":\"" + new string('x', 300) + "\"}")), Is.False, "an oversized question");
+        }
+
+        [Test]
+        public void AnotherVersionsQuestionIsItsNumber()
+        {
+            // E8, the host's side: a JOIN of another protocol (1.13.0's question, Godot's of today, a later build's)
+            Lan h = Host();
+            byte[] old = Bytes(new GDict { ["lw"] = 2L, ["t"] = "seek", ["id"] = "someone" });
+            Assert.That(h.OtherSeek(old), Is.EqualTo(2), "1.13.0's");
+            Assert.That(h.IsSeek(old), Is.False);
+            Assert.That(h.OtherSeek(Bytes(new GDict { ["lw"] = 4L, ["t"] = "seek", ["n"] = SOME_N, ["v"] = "1.14.1" })), Is.EqualTo(4), "Godot's of today");
+            Assert.That(h.OtherSeek(Bytes(new GDict { ["lw"] = Lan.PROTOCOL + 1, ["t"] = "seek", ["q"] = new List<object>() })), Is.EqualTo(Lan.PROTOCOL + 1),
+                "a later build's, whatever else it says");
+            Assert.That(h.OtherSeek(Bytes(Seek(SOME_N))), Is.EqualTo(-1), "this version's");
+            Assert.That(h.OtherSeek(Bytes(new GDict { ["lw"] = 2L, ["t"] = "host" })), Is.EqualTo(-1), "no question");
+            Assert.That(h.OtherSeek(Bytes(new GDict { ["lw"] = 2L, ["t"] = "seek", ["pad"] = new string('x', 256) })), Is.EqualTo(-1), "oversized");
+            Assert.That(h.OtherSeek(null), Is.EqualTo(-1));
+            // told for HOST_TIMEOUT_MS after the last one
+            Assert.That(h.OtherVersionLooking(6000), Is.False, "nobody yet");
+            h.OtherSeekMs = 6000;
+            Assert.That(h.OtherVersionLooking(6000 + Lan.HOST_TIMEOUT_MS - 1), Is.True);
+            Assert.That(h.OtherVersionLooking(6000 + Lan.HOST_TIMEOUT_MS), Is.False);
+        }
+
+        [Test]
+        public void TheVersionThisPhoneSaysIsTheInstalledAppsInItsForm()
+        {
+            Lan h = Host(), g = Guest();
+            Assert.That(h.AppVersion(), Is.EqualTo(BuildInfo.Version), "the build's own until App gives the installed app's");
+            h.Version = g.Version = "1.15.0-unity.3";
+            Assert.That(h.Beacon()["v"], Is.EqualTo("1.15.0-unity.3"));
+            Assert.That(g.SeekMsg()["v"], Is.EqualTo("1.15.0-unity.3"));
+            foreach (string odd in new[] { "a version far too long", "1.15 beta", null })
+            {
+                h.Version = odd;
+                Assert.That(h.Beacon()["v"], Is.EqualTo(""), "a version in another form is not said: " + odd);
+            }
+            Assert.That(Lan.ReadBeacon(Bytes(h.Beacon()), game).Get("v"), Is.EqualTo(""), "and the game is listed without one");
+        }
+
+        [Test]
+        public void ACapsListIsAFewShortLowerCaseWords()
+        {
+            // _caps
+            Assert.That(Lan.CAPS, Is.Empty, "this build lists no optional feature yet");
+            var tooMany = new List<object>();
+            for (long i = 0; i <= Lan.CAPS_MAX; i++)
+                tooMany.Add("c" + GV.Str(i));
+            Assert.That(Lan.CapsOk(new List<object>()), Is.True);
+            Assert.That(Lan.CapsOk(new List<object> { "rules", "again", "lan_id2" }), Is.True);
+            Assert.That(Lan.CapsOk(tooMany), Is.False);
+            Assert.That(Lan.CapsOk(tooMany.GetRange(1, (int)Lan.CAPS_MAX)), Is.True);
+            foreach (object odd in new object[]
+            {
+                "rules", null, 7L, new List<object> { 1L }, new List<object> { "Rules" }, new List<object> { "" },
+                new List<object> { new string('x', 17) }, new List<object> { "a b" }, new GDict(),
+            })
+            {
+                Assert.That(Lan.CapsOk(odd), Is.False, GodotJson.Stringify(odd));
+                Assert.That(Lan.CapsOf(odd), Is.Empty, GodotJson.Stringify(odd));
+            }
+            Assert.That(Lan.CapsOf(new List<object> { "again" }), Is.EqualTo(new[] { "again" }));
+            Assert.That(Lan.SharedCaps(new[] { "again", "rules", "known" }, new[] { "rules", "again", "lanid" }), Is.EqualTo(new[] { "rules", "again" }),
+                "only what both list, in this build's order");
+            Assert.That(Lan.SharedCaps(new[] { "rules" }, new[] { "rules", "rules" }), Is.EqualTo(new[] { "rules" }), "once");
+        }
+
+        [Test]
+        public void ANewSetOfGunNumbersTakesANewProtocolNumber()
+        {
+            // Two phones of one protocol whose gun numbers differ find each other, pair, and only then part (Cloud's room
+            // message "wv": the note then blames MOBILE DATA). So whoever changes Weapons.NUMBERS_V raises Lan.PROTOCOL in
+            // the same commit, and both phones say UPDATE NEEDED instead (Tools/ported_from/gap_lan_page.txt).
+            var pairs = new Dictionary<long, long> { [2] = 100 };       // NUMBERS_V: the PROTOCOL it came with
+            Assert.That(pairs.ContainsKey(Weapons.NUMBERS_V), Is.True, "new gun numbers: raise Lan.PROTOCOL and add both here");
+            Assert.That(Lan.PROTOCOL, Is.GreaterThanOrEqualTo(pairs[Weapons.NUMBERS_V]));
         }
 
         [Test]
@@ -268,6 +446,11 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(keys[1], Is.EqualTo(RoomKey(made, 1)));
             Assert.That(((byte[])keys[0]).Length, Is.EqualTo(32));
             Assert.That(keys[0], Is.Not.EqualTo(keys[1]));
+            Assert.That(r["caps"], Is.EqualTo(new List<object>()), "no optional feature both list");
+            var sent = new List<string>(Msg(made).Keys());
+            sent.Sort(StringComparer.Ordinal);
+            Assert.That(sent, Is.EqualTo(new[] { "box", "bundle", "caps", "id", "lw", "name", "nonce", "pk", "sig", "t", "tag" }),
+                "the pairing message carries the guest's caps, covered by its tag and signature");
         }
 
         [Test]
@@ -328,7 +511,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             var changed = new GDict
             {
                 ["name"] = "BOSS", ["bundle"] = "neon", ["box"] = Msg(g.PairMessage(listed, h.Code))["box"],
-                ["nonce"] = new string('0', 32),
+                ["nonce"] = new string('0', 32), ["caps"] = new List<object> { "rules" },
             };
             foreach (string k in changed.Keys())
             {
@@ -340,6 +523,60 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 Assert.That(r.Get("ok"), Is.EqualTo(false), "a pairing message with a changed " + k + " is refused");
                 Assert.That(r.Get("why"), Is.EqualTo("code"), "a pairing message with a changed " + k + " is refused");
             }
+        }
+
+        [Test]
+        public void APairingOfAnotherVersionIsRefusedByThatReason()
+        {
+            // main's check_pair answers "bad" there, which its guest reads as THAT GAME IS BUSY; the port says the reason
+            // ("version", with its own protocol and version: Tools/ported_from/gap_lan_page.txt), whatever else the message
+            // of another version carries.
+            Lan h = Host(), g = Guest();
+            GDict right = Msg(g.PairMessage(Listed(h), h.Code));
+            foreach (long lw in new[] { 3L, 4L, Lan.PROTOCOL + 1 })
+            {
+                GDict d = right.Duplicate();
+                d["lw"] = lw;
+                Assert.That(h.CheckPair(d).Get("why"), Is.EqualTo("version"), "protocol " + lw);
+                Assert.That(h.CheckPair(new GDict { ["lw"] = lw, ["t"] = "pair", ["v"] = "2.0.0", ["who"] = new GDict() }).Get("why"), Is.EqualTo("version"),
+                    "protocol " + lw + " in another shape");
+            }
+            GDict text = right.Duplicate();
+            text["lw"] = GV.Str(Lan.PROTOCOL);
+            Assert.That(h.CheckPair(text).Get("why"), Is.EqualTo("bad"), "a protocol that is text");
+            Assert.That(h.CheckPair(new GDict { ["lw"] = 4L, ["t"] = "hello" }).Get("why"), Is.EqualTo("bad"), "no pairing message");
+            GDict caps = right.Duplicate();
+            caps["caps"] = "rules";
+            Assert.That(h.CheckPair(caps).Get("why"), Is.EqualTo("bad"), "caps that are no list");
+            var tooMany = new List<object>();
+            for (long i = 0; i <= Lan.CAPS_MAX; i++)
+                tooMany.Add("c" + GV.Str(i));
+            caps["caps"] = tooMany;
+            Assert.That(h.CheckPair(caps).Get("why"), Is.EqualTo("bad"), "too many caps");
+            caps.Erase("caps");
+            Assert.That(h.CheckPair(caps).Get("why"), Is.EqualTo("bad"), "no caps");
+            Assert.That(h.Tries, Is.EqualTo(0), "none of them is a try of the code");
+            Assert.That(h.CheckPair(right).Get("ok"), Is.EqualTo(true), "(the message they are made from pairs)");
+        }
+
+        [Test]
+        public void TheOptionalFeaturesOfAPairingAreThoseBothPhonesList()
+        {
+            Lan h = Host(), g = Guest();
+            h.Caps = new[] { "rules", "again", "voice2" };
+            g.Caps = new[] { "again", "rules", "map2" };
+            GDict listed = Listed(h);
+            Assert.That(listed["caps"], Is.EqualTo(new List<object> { "rules", "again", "voice2" }), "the beacon lists the host's");
+            GDict asks = Msg(g.PairMessage(listed, h.Code));
+            Assert.That(asks["caps"], Is.EqualTo(new List<object> { "again", "rules", "map2" }), "the pairing message the guest's");
+            GDict r = h.CheckPair(asks);
+            Assert.That(r.Get("ok"), Is.EqualTo(true), GV.Str(r.Get("why", "")));
+            Assert.That(r["caps"], Is.EqualTo(new List<object> { "rules", "again" }), "what both list, in the host's order");
+            // (covered by the signature: a stranger in between cannot take one away)
+            clock.TicksUs += Lan.WRONG_GAP_MS * 1000;
+            GDict less = asks.Duplicate();
+            less["caps"] = new List<object> { "again" };
+            Assert.That(h.CheckPair(less).Get("why"), Is.EqualTo("code"));
         }
 
         [Test]
@@ -442,16 +679,33 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         [Test]
         public void AGuestTakesTheReasonsItKnowsAndAnyOtherAsBusy()
         {
-            // main's _on_frame "no" (with "locked": Unity only, the 21 Dec LAN fixes): a reason the guest does not know, or
-            // none, reads as "busy"
+            // main's _on_frame "no" (with "locked" and "version": Unity only): a reason the guest does not know, or none,
+            // reads as "busy"
             Lan g = Guest();
             var failed = new List<string>();
             g.PairFailed += failed.Add;
-            foreach (string why in new[] { "code", "busy", "declined", "slow", "locked", "later", "port", "LOCKED" })
+            foreach (string why in new[] { "code", "busy", "declined", "slow", "locked", "version", "later", "port", "LOCKED" })
                 g.OnFrame(GStr.Utf8("{\"t\":\"no\",\"why\":\"" + why + "\"}"));
             g.OnFrame(GStr.Utf8("{\"t\":\"no\",\"why\":7}"));
             g.OnFrame(GStr.Utf8("{\"t\":\"no\"}"));
-            Assert.That(failed, Is.EqualTo(new[] { "code", "busy", "declined", "slow", "locked", "busy", "busy", "busy", "busy", "busy" }));
+            Assert.That(failed, Is.EqualTo(new[] { "code", "busy", "declined", "slow", "locked", "version", "busy", "busy", "busy", "busy", "busy" }));
+        }
+
+        [Test]
+        public void AGuestReadsWhichVersionTheHostThatRefusedItHas()
+        {
+            Lan g = Guest();
+            void No(string rest) => g.OnFrame(GStr.Utf8("{\"t\":\"no\"," + rest + "}"));
+            No("\"why\":\"version\",\"lw\":101,\"v\":\"1.16.0\"");
+            Assert.That(g.RefusedProto, Is.EqualTo(101));
+            Assert.That(g.RefusedVersion, Is.EqualTo("1.16.0"));
+            No("\"why\":\"version\",\"lw\":\"101\",\"v\":\"<b>\"");
+            Assert.That(g.RefusedProto, Is.EqualTo(-1), "no number");
+            Assert.That(g.RefusedVersion, Is.EqualTo(""), "no version");
+            No("\"why\":\"version\",\"lw\":101,\"v\":\"1.16.0\"");
+            No("\"why\":\"code\",\"lw\":101,\"v\":\"1.16.0\"");
+            Assert.That(g.RefusedProto, Is.EqualTo(-1), "another reason says nothing of a version");
+            Assert.That(g.RefusedVersion, Is.EqualTo(""));
         }
 
         [Test]
@@ -586,7 +840,8 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             for (int i = 0; i < junk.Count; i++)
             {
                 byte[] pkt = junk[i];
-                if (Lan.ReadBeacon(pkt, game).Count > 0 || h.IsSeek(pkt) || GV.Truthy(h.CheckPairFrame(pkt).Get("ok", false)))
+                if (Lan.ReadBeacon(pkt, game).Count > 0 || h.IsSeek(pkt) || h.OtherSeek(pkt) > 0
+                    || GV.Truthy(h.CheckPairFrame(pkt).Get("ok", false)))
                     taken.Add(i);
             }
             var read = new List<int>();

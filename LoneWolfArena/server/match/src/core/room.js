@@ -36,10 +36,12 @@ export const LIMITS = {
   BAD_TICKS: 240,           // early or duplicate input ticks within WINDOW_S: KICK IMPOSSIBLE
   BAD_VALUES: 30,           // input ticks with impossible values in a match: KICK IMPOSSIBLE
   QUEUE: 12,                // input ticks a player may have waiting (early beyond)
-  LATE_KEEP: 30,            // a late tick's presses are kept up to this many ticks late
+  LATE_KEEP: 30,            // a late tick's presses are kept up to this many ticks late (a FIRE tap: behind the newest)
+  LATE_ASKS: 6,             // late ticks waiting for a step of their own at most (each press once, and a shot)
   CATCH_UP: 6,              // ticks stepped at most per wake (a longer stall is skipped)
   REWIND: 20,               // ticks a shot may be traced back at most (333 ms)
   LINGER: 30,               // ticks an enemy stays sent after its last clear line (0.5 s)
+  DEAF: 90,                 // ticks a phone may show past the last PING it answered (one a second): past that nothing reaches it
   SIGHT_M: 300,
   AHEAD_S: 0.1,             // the sight test also looks this far ahead along a run
   SIDE_M: 0.4,              // ... and this far either side of the chest
@@ -74,6 +76,17 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const u8 = (v) => clamp(Math.round(v), 0, 255);
 const u16 = (v) => clamp(Math.round(v), 0, 65535);
 const round2 = (m) => q.pos16(Math.round(m / 2) * 2);
+/** The WALL event of a wall as it stands (or of rules.js's event of one put up: the same fields). */
+const wallEvent = (w) => ({ kind: EV.WALL, id: w.id, team: w.team, x: q.pos16(w.x), y: q.pos16(w.y), z: q.pos16(w.z), yaw: q.yaw16(w.yaw), hp: u16(w.hp) });
+
+/** An input tick as the room keeps it (_clean); view: the tick its next step's shot is traced at. */
+const restTick = () => ({ mx: 0, my: 0, yaw: 0, pitch: 0, p16: 0, buttons: 0, hand: C.GUN, stance: 0, view: -1 });
+
+/** Tick t's values into o. */
+function put(o, t) {
+  o.mx = t.mx; o.my = t.my; o.yaw = t.yaw; o.pitch = t.pitch; o.p16 = t.p16;
+  o.buttons = t.buttons; o.hand = t.hand; o.stance = t.stance; o.view = t.view;
+}
 
 /** Counts within the last n seconds (one bucket a second). */
 class Window {
@@ -134,16 +147,22 @@ class Player {
     this.left = false;
     this.joined = false;         // took the slot at least once (its seqs run from then on)
     this.awaySince = -1;         // ms; -1: here (or not held yet)
+    this.shown = -1;             // the newest tick its phone said it was showing (INPUT's view)
+    this.heard = -1;             // the tick up to which its phone surely got everything (the PINGs it answered)
     this.nextSeq = 0;
     this.queue = new Map();      // seq -> a cleaned input tick
     this.recv = new Float64Array(RING).fill(-1);
     this.lateKept = -1;
-    this.presses = 0;            // presses of late ticks for the next step
+    this.presses = 0;            // presses for the next step: of late ticks older than the newest (the others': asks)
     this.nonces = [];            // the nonces of the tickets this slot came in with, oldest first
-    this.last = { mx: 0, my: 0, yaw: 0, pitch: 0, p16: 0, buttons: 0, hand: C.GUN, stance: 0 };
-    this.lastView = -1;
-    // held: the room used the last input again (missing: no input of the phone's on this tick)
-    this.inp = { mx: 0, my: 0, yaw: 0, pitch: 0, p16: 0, buttons: 0, hand: C.GUN, stance: 0, view: -1, held: false };
+    // the newest tick the room has of the phone, stepped in time or come late: it stands in for the
+    // missing ones (TIMING); lastSeq: its seq (only a newer one replaces it); lastNew: late, not stepped yet
+    this.last = restTick();
+    this.lastSeq = -1;
+    this.lastNew = false;
+    this.asks = [];              // late ticks with a press or FIRE going down: a step each before the newest (_stand)
+    // held: the room used an input again (missing: no input of the phone's on this tick)
+    this.inp = { ...restTick(), held: false };
     this.qflags = 0;
     this.queueAvg = 0;
     this.rtt = -1;               // ms, smoothed
@@ -190,6 +209,9 @@ export class MatchRoom {
     this.resultSent = false;
     this.finished = false;          // over, its sockets closed (closed() is the host's call)
     this.rosterChanged = false;
+    // RECONNECT: what a phone that was not there missed of the round going on (_route, _missed)
+    this.downs = [];                // its DOWNs and REVIVEDs, in order: {at: the snapshot's tick, e}
+    this.wallsGone = new Set();     // the ids of its walls that went
     this.passes = 0;
     const N = this.maxPlayers;
     this.seenUntil = new Float64Array(N * N).fill(-1);
@@ -395,9 +417,13 @@ export class MatchRoom {
     for (const p of this.slots) this._in[p.slot] = p.joined && !p.left ? this._take(p, n) : null;
     const m = this.match;
     m.step(n, this._input);
-    this._roundBegan();
+    const began = this._roundBegan();
     this.measures.look(n);
     this._route(n);
+    if (began) {                                    // (this tick's events were the last round's)
+      this.downs.length = 0;
+      this.wallsGone.clear();
+    }
     this._flush(now, true);
     if (n % this.snapEvery === 0) this._snapshots(n);
   }
@@ -494,13 +520,14 @@ export class MatchRoom {
 
   // ------------------------------------------------------------ persistence (PERSISTENCE)
 
-  /** After each step: a round began (Match._saveRound)? A restart goes on from there; saved at this wake. */
+  /** After each step: whether a round began (Match._saveRound). A restart goes on from there; saved at this wake. */
   _roundBegan() {
     const m = this.match;
-    if (m.roundSaveTick === this.roundTick) return;
+    if (m.roundSaveTick === this.roundTick) return false;
     this.roundTick = m.roundSaveTick;
     this.roundMeasures = this.measures.save();
     this.saveTick = this.tick;
+    return true;
   }
 
   /**
@@ -628,7 +655,7 @@ export class MatchRoom {
 
   _hello(c, msg) {
     if (msg.numbers !== this.numbers) return this._kick(c, KICK.BAD_NUMBERS, `numbers ${msg.numbers}`);
-    if (this._over()) return this._kick(c, this.closedKick, '');
+    if (this._over() && !this._ending()) return this._kick(c, this.closedKick, '');
     let who;
     try {
       who = this.host.admit(msg.ticket, this.id);
@@ -645,6 +672,11 @@ export class MatchRoom {
 
   _over() {
     return this.finished || this.match.phase === PHASE.END || this.match.phase === PHASE.VOID;
+  }
+
+  /** Decided, its RESULT told, its sockets still open (END_S): one of the match may come back for it. */
+  _ending() {
+    return !this.finished && this.match.phase === PHASE.END && this.resultSent;
   }
 
   /**
@@ -664,7 +696,7 @@ export class MatchRoom {
     const owner = this.nonces.get(who.nonce);
     if (owner !== undefined && owner !== p.slot) return this._kick(c, KICK.TICKET_USED, '');
     if (owner === undefined && !(who.expires * 1000 > now)) return this._kick(c, KICK.TICKET_EXPIRED, '');
-    if (this._over()) return this._kick(c, this.closedKick, '');
+    if (this._over() && !(this._ending() && p.joined && !p.left)) return this._kick(c, this.closedKick, '');
     if (p.left) return this._kick(c, KICK.LEFT, '');
     if (this._lineHeld(c, p, who, now)) return;    // ROUND TRIPS: a paid room's first join is measured first
     if (owner === undefined) this._keepNonce(p, who.nonce);
@@ -683,6 +715,7 @@ export class MatchRoom {
       this.saveTick = this.tick;                 // saved at the next wake (its seqs and ticket)
       Object.assign(p.last, { mx: 0, my: 0, yaw: f.m.yaw, pitch: 0, p16: 0, buttons: 0, hand: f.wantHand, stance: f.wantStance });
     }
+    p.lastSeq = p.nextSeq - 1;                   // a tick from before this WELCOME never stands in (_stand)
     if (this.firstJoin < 0) this.firstJoin = now;
     c.pingAt = now - LIMITS.PING_MS;             // a PING with the first wake: a quick round trip
     const m = this.match, r = m.rules;
@@ -696,11 +729,27 @@ export class MatchRoom {
     this._send(c, this._rosterMsg());            // its own at once; everyone's with the next wake
     this.rosterChanged = true;
     this._send(c, this._roundMsg());
-    p.events.length = 0;
+    this._missed(p);
     this.snap.prepare(m);
     this._sendBytes(c, this._snapshotBytes(p, this.tick, true));
+    if (this._ending()) this._send(c, this._resultMsg());
     this._lobby(now);
     this._flush(now);
+  }
+
+  /**
+   * RECONNECT: the events p's first full snapshot takes with it, so that its phone knows what still lasts
+   * of the round: every wall that stands, with its HP (also those it was told of: an app closed in between
+   * knows none), the walls that went, and the DOWNs and REVIVEDs since the tick it last showed (all of
+   * them on a first join). A phone shows on by its own clock when nothing comes any more, and gives such a
+   * line up after 5 s: then since the last PING it answered.
+   */
+  _missed(p) {
+    p.events.length = 0;
+    for (const w of this.match.walls) if (w.on) this._push(p, wallEvent(w));
+    for (const id of this.wallsGone) this._push(p, { kind: EV.WALL_GONE, id });
+    const had = p.shown - p.heard > LIMITS.DEAF ? p.heard : p.shown;
+    for (const d of this.downs) if (d.at > had) this._push(p, d.e);
   }
 
   _away(p, now) {
@@ -708,6 +757,11 @@ export class MatchRoom {
     p.awaySince = now;
     for (const s of p.queue.keys()) p.recv[s % RING] = -1;   // never stepped: a new socket may send them
     p.queue.clear();
+    // it stands still from the next step on, and after its return until its own first tick
+    p.last.mx = 0; p.last.my = 0; p.last.buttons = 0;
+    p.lastNew = false;
+    for (const a of p.asks) p.presses |= a.presses;          // (what was pressed is done all the same)
+    p.asks.length = 0;
     p.events.length = 0;
     if (!p.left) this.rosterChanged = true;
   }
@@ -743,6 +797,7 @@ export class MatchRoom {
 
   _inputs(p, msg, now) {
     const view0 = msg.viewTick + msg.viewFrac / 256;
+    p.shown = Math.max(p.shown, Math.min(msg.viewTick + msg.count - 1, this.tick));
     for (let i = 0; i < msg.count; i++) {
       if (!p.conn) return;                       // kicked on the way
       const s = msg.seq + i, t = msg.ticks[i], k = s % RING;
@@ -753,13 +808,16 @@ export class MatchRoom {
       }
       const rel = s - p.nextSeq;
       if (rel < 0) {
-        p.recv[k] = s;
+        if (s > p.recv[k]) p.recv[k] = s;        // (a far older one must not make a newer one look new)
         p.counts.late++;
         p.qflags |= Q_LATE;
+        let presses = 0;
         if (-rel <= LIMITS.LATE_KEEP && s > p.lateKept) {
-          p.presses |= t.buttons & BTN_PRESSES;
+          presses = t.buttons & BTN_PRESSES;
           p.lateKept = s;
         }
+        if (s > p.lastSeq) this._stand(p, s, this._clean(p, t, view0 + i), presses);
+        else p.presses |= presses;
         continue;
       }
       if (rel >= LIMITS.QUEUE || p.queue.size >= LIMITS.QUEUE) {
@@ -771,6 +829,29 @@ export class MatchRoom {
       p.recv[k] = s;
       p.queue.set(s, this._clean(p, t, view0 + i));
     }
+  }
+
+  /**
+   * A late tick newer than every tick the room has of this phone: from the next step on it stands in
+   * for the ones still missing (TIMING), however late it is: it is nearer to what the player does now
+   * than the older one it replaces. One with a press kept from it, or with FIRE going down, is stepped
+   * itself before a newer one that came with it, in the player's order: so the shot and the wall go
+   * where he looked, though he let go or turned away since, and what he asked for last wins (the shot,
+   * then the reload; the wall, then the heal behind it). Of shots with no press between them the newest
+   * is done: the gun would not fire them a tick apart.
+   */
+  _stand(p, s, t, presses) {
+    if (!p.conn) return;                         // (kicked for this very tick)
+    const down = (t.buttons & BTN.FIRE) !== 0 && (p.last.buttons & BTN.FIRE) === 0;
+    put(p.last, t);
+    p.lastSeq = s;
+    p.lastNew = true;
+    if (!down && !presses) return;
+    const l = p.asks, before = l[l.length - 1];
+    if (down && before !== undefined && before.shot && !before.presses) l.pop();
+    // t: null once a newer tick was stepped; shot: its FIRE and ASSIST when FIRE went down in it
+    l.push({ t, seq: s, presses, shot: down ? t.buttons & (BTN.FIRE | BTN.ASSIST) : 0 });
+    if (l.length > LIMITS.LATE_ASKS) l[1].presses |= l.shift().presses;
   }
 
   /** Early and duplicate ticks: more than BAD_TICKS within WINDOW_S is no honest phone. */
@@ -800,34 +881,59 @@ export class MatchRoom {
     return { mx: x, my: y, yaw: q.yawOf16(t.yaw), pitch, p16: q.pitch16(pitch), buttons, hand, stance, view };
   }
 
+  /**
+   * What late ticks asked for (ask now, l behind it) goes along with a tick in time, inp: along its look,
+   * the player's newest, and no older one comes back. A shot behind a press keeps its place, though FIRE
+   * is held on in inp; and FIRE going down in inp itself stops a heal asked before it, as ever.
+   */
+  _along(ask, l, inp, last) {
+    if ((inp.buttons & BTN.FIRE) !== 0 && (last.buttons & BTN.FIRE) === 0) {
+      ask.presses &= ~BTN.HEAL;
+      for (const a of l) a.presses &= ~BTN.HEAL;
+    }
+    if (!ask.shot && l.some((a) => a.shot)) inp.buttons &= ~BTN.FIRE;
+    for (const a of l) a.t = null;
+  }
+
   /** The input stepped on tick n for a player who has its slot: seq next_seq (TIMING). */
   _take(p, n) {
     const seq = p.nextSeq++;
     const t = p.queue.get(seq);
-    const inp = p.inp, last = p.last;
+    const inp = p.inp, last = p.last, l = p.asks;
+    while (l.length > 0 && !l[0].presses && p.lastSeq - l[0].seq > LIMITS.LATE_KEEP) l.shift();   // (a tap no longer meant)
+    const ask = l.length > 0 ? l.shift() : null;
+    // FIRE goes down as the player pressed it: a new press (a heal, a revive stops), though the step before
+    // held FIRE and none has the tick he let go in
+    if ((ask !== null && ask.shot) || (t !== undefined && (t.buttons & ~last.buttons & BTN.FIRE) !== 0)) {
+      this.match.fighters[p.slot].wasFiring = false;
+    }
     if (t !== undefined) {
       p.queue.delete(seq);
-      inp.mx = t.mx; inp.my = t.my; inp.yaw = t.yaw; inp.pitch = t.pitch; inp.p16 = t.p16;
-      inp.buttons = t.buttons; inp.hand = t.hand; inp.stance = t.stance; inp.view = t.view;
+      put(inp, t);
       inp.held = false;
-      last.mx = t.mx; last.my = t.my; last.yaw = t.yaw; last.pitch = t.pitch; last.p16 = t.p16;
-      last.buttons = t.buttons; last.hand = t.hand; last.stance = t.stance;
+      if (ask !== null) this._along(ask, l, inp, last);
+      put(last, t);
+      last.view++;
+      p.lastSeq = seq;
+      p.lastNew = false;
     } else {
-      // missing: the last input's held values, no presses; away: standing still, no buttons
-      const away = !p.conn;
-      if (!away) p.counts.missing++;
-      inp.mx = away ? 0 : last.mx; inp.my = away ? 0 : last.my;
-      inp.yaw = last.yaw; inp.pitch = last.pitch; inp.p16 = last.p16;
-      inp.held = true;
-      inp.buttons = away ? 0 : last.buttons & HELD;
-      inp.hand = last.hand; inp.stance = last.stance;
-      inp.view = p.lastView >= 0 ? p.lastView + 1 : -1;
+      // missing: the newest one the room has stands in. A late one's first step is the phone's own
+      // input, so many ticks late; after that it is held. (Away: at rest, _away.)
+      if (p.conn) p.counts.missing++;
+      const own = ask !== null && ask.t !== null;
+      put(inp, own ? ask.t : last);
+      inp.held = !own && !p.lastNew && (ask === null || !ask.shot);
+      inp.buttons &= own || p.lastNew ? HELD | BTN.ASSIST : HELD;
+      if (!own || ask.seq === p.lastSeq) {
+        p.lastNew = false;
+        if (last.view >= 0) last.view++;
+      }
     }
+    if (ask !== null) inp.buttons |= ask.presses | ask.shot;
     if (p.presses) {
       inp.buttons |= p.presses;
       p.presses = 0;
     }
-    p.lastView = inp.view;
     p.queueAvg += (p.queue.size - p.queueAvg) / 30;
     inp.view = this._clampView(p, inp.view, n);
     return inp;
@@ -856,6 +962,7 @@ export class MatchRoom {
     if (rtt < 0) rtt += U32;
     if (rtt > 30000) return;                     // not one of ours
     p.rtt = p.rtt < 0 ? rtt : p.rtt + (rtt - p.rtt) / 8;
+    p.heard = Math.max(p.heard, this.tick - Math.ceil((rtt * TICK_HZ) / 1000) - 1);
     if (p.conn && ++p.conn.pongs === NET.SETTLE_PONGS) this._netSample(p.conn, KIND.ROOM, p.rtt);
   }
 
@@ -1076,10 +1183,10 @@ export class MatchRoom {
           break;
         }
         case EV.DOWN:
-          this._all({ kind: EV.DOWN, victim: e.victim, by: e.by, weapon: e.weapon, flags: e.flags });
+          this._allDown(n, { kind: EV.DOWN, victim: e.victim, by: e.by, weapon: e.weapon, flags: e.flags });
           break;
         case EV.REVIVED:
-          this._all({ kind: EV.REVIVED, slot: e.slot, by: e.by });
+          this._allDown(n, { kind: EV.REVIVED, slot: e.slot, by: e.by });
           break;
         case EV.FRAG: {
           const base = {
@@ -1094,13 +1201,15 @@ export class MatchRoom {
           this._all({ kind: EV.BOOM, id: e.id, x: q.pos16(e.x), y: q.pos16(e.y), z: q.pos16(e.z) });
           break;
         case EV.WALL:
-          this._all({ kind: EV.WALL, id: e.id, team: e.team, x: q.pos16(e.x), y: q.pos16(e.y), z: q.pos16(e.z), yaw: q.yaw16(e.yaw), hp: u16(e.hp) });
+          this._all(wallEvent(e));
+          this.wallsGone.delete(e.id);                 // (the ids go round)
           break;
         case EV.WALL_HP:
           this._all({ kind: EV.WALL_HP, id: e.id, hp: u16(Math.max(e.hp, 0)) });
           break;
         case EV.WALL_GONE:
           this._all({ kind: EV.WALL_GONE, id: e.id });
+          this.wallsGone.add(e.id);
           break;
         case 'step': {
           const rb = fs[e.slot].m.body;
@@ -1126,6 +1235,12 @@ export class MatchRoom {
     for (const p of this.slots) if (p.conn) this._push(p, e);
   }
 
+  /** A DOWN or REVIVED of tick n, to everyone; kept for who is not there now (_missed), with the snapshot that takes it. */
+  _allDown(n, e) {
+    this._all(e);
+    this.downs.push({ at: Math.ceil(n / this.snapEvery) * this.snapEvery, e });
+  }
+
   // ------------------------------------------------------------ messages
 
   _snapshots(n) {
@@ -1147,12 +1262,21 @@ export class MatchRoom {
     return { events, queue, ackSeq: p.joined && p.nextSeq > 0 ? p.nextSeq - 1 : NO_SEQ };
   }
 
+  /**
+   * Whether p's snapshot carries fighter o: one it sees (INTEREST); in the first full one after a join also
+   * every enemy out of the round, wherever it lies: its phone may have nothing in mind (_missed), and nobody
+   * takes one out twice.
+   */
+  _shows(p, o, n, fresh) {
+    return this.sees(p.slot, o.slot, n) || (fresh && !o.alive);
+  }
+
   /** p's SNAPSHOT as a message (the reference: _snapshotBytes gives its encodeServer bytes). */
   _snapshotMsg(p, n, fresh, head = this._snapHead(p)) {
     const m = this.match, fs = m.fighters, f = fs[p.slot], N = this.maxPlayers;
     const others = [];
     for (const o of fs) {
-      if (!o || o === f || !this.sees(p.slot, o.slot, n)) continue;
+      if (!o || o === f || !this._shows(p, o, n, fresh)) continue;
       const seen = o.team !== f.team || this.losNow[p.slot * N + o.slot] === 1;
       others.push(otherOf(o, seen));
     }
@@ -1169,7 +1293,7 @@ export class MatchRoom {
     const m = this.match, fs = m.fighters, f = fs[p.slot], N = this.maxPlayers, sw = this.snap;
     sw.begin(n, head.ackSeq, head.queue, m.phase, meOf(m, f, fresh));
     for (const o of fs) {
-      if (!o || o === f || !this.sees(p.slot, o.slot, n)) continue;
+      if (!o || o === f || !this._shows(p, o, n, fresh)) continue;
       sw.other(o.slot, o.team !== f.team || this.losNow[p.slot * N + o.slot] === 1);
     }
     return sw.end(head.events);

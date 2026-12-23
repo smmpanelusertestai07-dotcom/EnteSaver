@@ -460,6 +460,246 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(hostEnded, Is.EqualTo(new[] { "left" }), "the other phone: left");
         }
 
+        // (Unity only: gap_lan_page.txt, ONE EMPTY LIST IS NO ANSWER) 16 ms, 100 ms and 400 ms a frame: measured in time. The
+        // list is empty, or it is what Android alone tells (a hotspot phone that is on a Wi-Fi too: not its hotspot's address).
+        [TestCase(16, "")]
+        [TestCase(100, "")]
+        [TestCase(400, "")]
+        [TestCase(16, "192.168.77.5")]
+        public void OneListOfAddressesThatCouldNotBeReadDoesNotEndTheMatchOneThatStaysAwayDoes(int frameMs, string told)
+        {
+            string[] unread = told == "" ? new string[0] : new[] { told };
+            TwoPhones();
+            Paired();
+            void Go(double seconds)
+            {
+                for (int i = 0; i < (int)Math.Ceiling(seconds * 1000 / frameMs); i++)
+                {
+                    clock.TicksUs += frameMs * 1000L;
+                    host.Process(frameMs / 1000.0);
+                    guest.Process(frameMs / 1000.0);
+                }
+            }
+            Go(2.0);
+            Assert.That(guest.MyIp, Is.EqualTo(GuestIp));
+            string[] mine = guestNet.Addresses;
+            guestNet.Addresses = unread;
+            Go(1.2);
+            guestNet.Addresses = mine;
+            Go(12.0);
+            Assert.That(guestEnded.Count + hostEnded.Count, Is.EqualTo(0), "one empty list is no answer: this phone never left the Wi-Fi");
+            for (int i = 0; i < 5; i++)
+            {
+                guestNet.Addresses = unread;
+                Go(2.4);
+                guestNet.Addresses = mine;
+                Go(1.6);
+            }
+            Assert.That(guestEnded.Count + hostEnded.Count, Is.EqualTo(0), "each time there was a list again before NO_LIST_MS");
+            Assert.That(host.Cloud.InSession && guest.Cloud.InSession, Is.True);
+            guestNet.Addresses = unread;
+            long from = clock.TicksMs;
+            while (guestEnded.Count == 0 && clock.TicksMs - from < 20_000)
+                Go(frameMs / 1000.0);
+            Assert.That(guestEnded, Is.EqualTo(new[] { "connection lost" }), "a list that stays away: this phone dropped out");
+            Assert.That(clock.TicksMs - from, Is.InRange(Lan.NO_LIST_MS, Lan.NO_LIST_MS + 2000 + 2 * frameMs));
+            Assert.That(Lan.NO_LIST_MS + 2000, Is.LessThan(Cloud.SILENCE_MS), "before the other phone calls it silent");
+            Go(0.5);
+            Assert.That(hostEnded, Is.EqualTo(new[] { "left" }));
+        }
+
+        [Test]
+        public void HostAndJoinLookAtThePhonesNetworksAnew()
+        {
+            TwoPhones();
+            Assert.That(hostNet.Looks + guestNet.Looks, Is.EqualTo(0));
+            Assert.That(host.Host(), Is.True);
+            Assert.That(guest.Seek(), Is.True);
+            Assert.That(hostNet.Looks, Is.EqualTo(1), "HOST");
+            Assert.That(guestNet.Looks, Is.EqualTo(1), "JOIN");
+            Run(60.0);
+            Assert.That(hostNet.Looks + guestNet.Looks, Is.EqualTo(2), "never by itself");
+            guestNet.Hinted = LanAddresses.HINT_VPN;
+            Assert.That(guest.NetHint(), Is.EqualTo(LanAddresses.HINT_VPN));
+            guest.Autotest = "lan";
+            Assert.That(guest.NetHint(), Is.EqualTo(""), "two copies on one machine need no hint");
+        }
+
+        // ---------------------------------------------------------------- in the background (Unity only: gap_lan_page.txt)
+
+        /// The app of `lan` is in the background for `seconds` (its frame loop stands still), the other phone's goes on.
+        void Away(Lan lan, double seconds)
+        {
+            lan.PauseChanged(true);
+            Run(seconds, lan == host ? guest : host);
+            lan.PauseChanged(false);
+        }
+
+        [Test]
+        public void AHostInTheBackgroundIsClosedAndComesBackWithItsCode()
+        {
+            TwoPhones();
+            Assert.That(host.Host(), Is.True);
+            Assert.That(guest.Seek(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId), 3.0), Is.True);
+            string code = host.Code, nonce = GV.Str(host.Beacon()["nonce"]);
+            Assert.That(hostNet.Locks - hostNet.Releases, Is.EqualTo(1));
+            host.PauseChanged(true);
+            Assert.That(host.Udp, Is.Null);
+            Assert.That(host.Server, Is.Null, "no game port either: nobody waits for an answer that does not come");
+            Assert.That(hostNet.Locks - hostNet.Releases, Is.EqualTo(0), "the Wi-Fi multicast lock costs battery");
+            Assert.That(host.Role, Is.EqualTo("host"), "the page still says so");
+            host.PauseChanged(true);                       // (said twice)
+            net.Datagrams.Clear();
+            // A guest that types the code meanwhile is told at once, not after JOIN_TIMEOUT_MS.
+            Assert.That(guest.Join(host.Cloud.MyId, code), Is.True);
+            Run(1.0, guest);
+            Assert.That(guestFailed, Is.EqualTo(new[] { "gone" }));
+            Run(8.0, guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(0), "its row goes from the other phone's list");
+            Assert.That(net.Datagrams.FindAll(d => d.StartsWith(HostIp + ":", StringComparison.Ordinal)), Is.Empty);
+            host.PauseChanged(false);
+            Assert.That(hostNet.Locks - hostNet.Releases, Is.EqualTo(1));
+            Assert.That(host.Code, Is.EqualTo(code), "the code its player told the other one");
+            Assert.That(GV.Str(host.Beacon()["nonce"]), Is.EqualTo(nonce));
+            Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId), 1.5), Is.True, "found again at once");
+            Assert.That(guest.Join(host.Cloud.MyId, code), Is.True);
+            Accept();
+            Assert.That(Until(() => host.Cloud.InSession && guest.Cloud.InSession, 5.0), Is.True);
+        }
+
+        [Test]
+        public void AJoinInTheBackgroundKeepsWhatItFoundAndThatTimeDoesNotCount()
+        {
+            TwoPhones();
+            Assert.That(host.Host(), Is.True);
+            Assert.That(guest.Seek(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId), 3.0), Is.True);
+            int changed = hostsChanged;
+            guest.PauseChanged(true);                      // (its player looks at the phone's settings)
+            Assert.That(guest.Udp, Is.Null);
+            Assert.That(guestNet.Locks - guestNet.Releases, Is.EqualTo(0));
+            Run(40.0, host);
+            guest.PauseChanged(false);
+            Assert.That(guestNet.Locks - guestNet.Releases, Is.EqualTo(1));
+            Run(10.0);
+            Assert.That(guest.Hosts.Has(host.Cloud.MyId), Is.True, "the game it had found, with the code typed so far");
+            Assert.That(hostsChanged, Is.EqualTo(changed), "never gone from the list: nothing on the page changed");
+            host.Stop();
+            Assert.That(Until(() => guest.Hosts.Count == 0, 8.0), Is.True);
+            Run(4.0);
+            Assert.That(guest.NothingFoundMs(), Is.GreaterThan(3000));
+            Away(guest, 60.0);
+            Assert.That(guest.NothingFoundMs(), Is.LessThan(500), "NO GAME FOUND is ten seconds of looking, not of being away");
+            Assert.That(host.Host(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Count == 1, 1.5), Is.True, "it asks at once");
+        }
+
+        [Test]
+        public void AnAskAndAPairingLiveThroughAShortAbsence()
+        {
+            TwoPhones();
+            Assert.That(host.Host(), Is.True);
+            Assert.That(guest.Seek(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId), 3.0), Is.True);
+            Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
+            Assert.That(Until(() => host.Asking != null && guest.WaitingAccept, 5.0), Is.True);
+            Away(host, 5.0);                               // (a call comes in while the other player waits for ACCEPT)
+            Run(0.5);
+            Assert.That(host.Asking, Is.Not.Null, "the question is still on the host's screen");
+            Assert.That(guest.WaitingAccept, Is.True);
+            Away(guest, 5.0);
+            Run(0.5);
+            Assert.That(guest.WaitingAccept, Is.True);
+            host.AnswerGuest(true);
+            Assert.That(Until(() => host.Cloud.InSession && guest.Cloud.InSession, 5.0), Is.True);
+            Assert.That(guestFailed, Is.Empty);
+        }
+
+        [Test]
+        public void InAMatchAndOnNeitherPageNothingOpensOrCloses()
+        {
+            TwoPhones();
+            Away(host, 1.0);
+            Assert.That(hostNet.MadeUdp.Count, Is.EqualTo(0), "neither HOST nor JOIN");
+            Paired();
+            host.Stop();                                   // (LanTab.OnSession: a match runs without discovery)
+            guest.Stop();
+            int udp = hostNet.MadeUdp.Count, tcp = hostNet.MadeTcp.Count;
+            Away(host, 2.0);
+            Run(1.0);
+            Assert.That(host.Cloud.InSession && guest.Cloud.InSession, Is.True, "a short absence in a match is Cloud's to judge, as before");
+            Assert.That(hostNet.MadeUdp.Count, Is.EqualTo(udp));
+            Assert.That(hostNet.MadeTcp.Count, Is.EqualTo(tcp));
+            Assert.That(host.Role, Is.EqualTo(""));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void APortTakenMeanwhileIsSaid(bool hosting)
+        {
+            TwoPhones();
+            Lan lan = hosting ? host : guest;
+            var failed = new List<string>();
+            lan.PairFailed += failed.Add;
+            Assert.That(hosting ? host.Host() : guest.Seek(), Is.True);
+            lan.PauseChanged(true);
+            (hosting ? hostNet : guestNet).NoPorts = true;           // (another app has them)
+            lan.PauseChanged(false);
+            Assert.That(failed, Is.EqualTo(new[] { "port" }), "the page says it could not open, and offers HOST and JOIN again");
+            Assert.That(lan.Role, Is.EqualTo(""));
+            Assert.That(lan.Udp, Is.Null);
+            lan.PauseChanged(true);
+            lan.PauseChanged(false);
+            Assert.That(failed.Count, Is.EqualTo(1), "said once: nothing is open any more");
+        }
+
+        [Test]
+        public void ForgettingThisPlayerEndsTheMatchOnBothPhonesAndTheLansCopyOfTheKey()
+        {
+            // settings_account.gd forget_everything: Game.lan.stop(), Game.lan.forget_me()
+            TwoPhones();
+            Paired();
+            string old = host.Cloud.MyId;
+            Assert.That(old, Is.Not.EqualTo(""));
+            host.ForgetMe();
+            Assert.That(hostEnded, Is.EqualTo(new[] { "left" }));
+            Assert.That(host.Role, Is.EqualTo(""), "HOST is over");
+            Assert.That(host.Udp, Is.Null);
+            Assert.That(host.Tcp, Is.Null);
+            Assert.That(host.Cloud.Key, Is.Null);
+            Assert.That(host.Cloud.MyId, Is.EqualTo(""));
+            Assert.That(host.Cloud.PkPem, Is.EqualTo(""));
+            Run(0.1);
+            Assert.That(guestEnded, Is.EqualTo(new[] { "left" }), "the other phone is told");
+            // The next HOST is the next player: before, it still said the deleted player's ID and key to the whole Wi-Fi.
+            Assert.That(host.Host(), Is.True);
+            Assert.That(host.GettingReady(), Is.True, "no key yet: HOST waits for the new one");
+            Assert.That(host.Role, Is.EqualTo(""));
+            host.Cloud.UseKey(LanGolden.Key("key2_private"));
+            Assert.That(host.Host(), Is.True);
+            Assert.That(host.Beacon().Get("id"), Is.Not.EqualTo(old));
+        }
+
+        [Test]
+        public void ForgettingWhileAGuestAsksOrAPairingIsOnTheWayLeavesNothingOpen()
+        {
+            TwoPhones();
+            Assert.That(host.Host(), Is.True);
+            Assert.That(guest.Seek(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Has(host.Cloud.MyId), 3.0), Is.True);
+            Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
+            Assert.That(Until(() => host.Asking != null && guest.WaitingAccept, 5.0), Is.True);
+            guest.ForgetMe();
+            Assert.That(guest.Tcp, Is.Null);
+            Assert.That(guest.Cloud.Room, Is.EqualTo(""));
+            Run(0.1);
+            Assert.That(host.Asking, Is.Null, "its question is gone from the host's screen");
+            host.ForgetMe();
+            Assert.That(host.Server, Is.Null);
+            Assert.That(hostStarted.Count + guestStarted.Count + hostEnded.Count + guestEnded.Count, Is.EqualTo(0));
+        }
+
         [Test]
         public void AClosedConnectionIsTheOtherPhoneLeaving()
         {
@@ -590,6 +830,152 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(Until(() => host.Cloud.InSession && guest.Cloud.InSession, 5.0), Is.True);
             Assert.That(host.Host(), Is.False, "no HOST in a match");
             Assert.That(guest.Seek(), Is.False, "no JOIN in a match");
+        }
+
+        // ---------------------------------------------------------------- two versions of the game (main a404eb58, E8)
+
+        [TestCase(4L, Lan.PROTOCOL, TestName = "Versions: a Godot phone hosts, a Unity phone joins")]
+        [TestCase(Lan.PROTOCOL, 4L, TestName = "Versions: a Unity phone hosts, a Godot phone joins")]
+        [TestCase(Lan.PROTOCOL + 1, Lan.PROTOCOL, TestName = "Versions: a later build hosts, this one joins")]
+        [TestCase(Lan.PROTOCOL, Lan.PROTOCOL + 1, TestName = "Versions: this build hosts, a later one joins")]
+        public void TwoPhonesOfTwoVersionsAreToldWhyTheyCannotPlay(long hosts, long joins)
+        {
+            TwoPhones();
+            host.Proto = hosts;
+            host.Version = "1.14.1";
+            guest.Proto = joins;
+            Assert.That(host.Host(), Is.True);
+            Assert.That(host.OtherVersionLooking(), Is.False);
+            Assert.That(guest.Seek(), Is.True);
+            string id = host.Cloud.MyId;
+            Assert.That(Until(() => guest.Hosts.Has(id) && host.OtherVersionLooking(), 3.0), Is.True, "each heard the other");
+            var listed = (GDict)guest.Hosts[id];
+            Assert.That(Lan.NeedsUpdate(listed), Is.True, "listed as UPDATE NEEDED");
+            Assert.That(listed["name"], Is.EqualTo("NORTH WOLF"));
+            Assert.That(listed["proto"], Is.EqualTo(hosts));
+            Assert.That(listed["v"], Is.EqualTo("1.14.1"));
+            Assert.That(guest.OnlyOtherVersions(), Is.True);
+            Run(12.0);
+            Assert.That(guest.NothingFoundMs(), Is.EqualTo(0), "never the hint about the hotspot");
+            Assert.That(guest.OnlyOtherVersions() && host.OtherVersionLooking(), Is.True, "for as long as both look");
+            Assert.That(hostsChanged, Is.EqualTo(1), "heard again is no change");
+            Assert.That(guest.Join(id, host.Code), Is.False, "never joined");
+            Assert.That(guestNet.MadeTcp, Is.Empty, "no connection either");
+            // the JOIN stops looking: the host's page says WAITING again HOST_TIMEOUT_MS after its last question
+            guest.Stop();
+            Run((Lan.HOST_TIMEOUT_MS + 100) / 1000.0);
+            Assert.That(host.OtherVersionLooking(), Is.False);
+        }
+
+        [Test]
+        public void AnotherVersionsQuestionIsAnsweredSoItsPlayerIsToldToo()
+        {
+            // (Unity only: Tools/ported_from/gap_lan_page.txt) A phone that hears no broadcast finds a host by the answer
+            // straight back; one of another version is answered the same way, else its player only reads the hotspot hint.
+            TwoPhones();
+            guest.Proto = Lan.PROTOCOL + 1;
+            Assert.That(host.Host(), Is.True);
+            Frame(host);
+            Assert.That(guest.Seek(), Is.True);
+            Frame(guest);
+            net.Datagrams.Clear();
+            Frame(host);
+            Assert.That(net.Datagrams, Is.EqualTo(new[]
+            {
+                HostIp + ":47790 -> " + GuestIp + ":47790", HostIp + ":47790 -> " + GuestIp + ":47790",
+            }), "each question heard is answered to its sender, as this version's are");
+            ((FakeUdp)guest.Udp).Inbox.Clear();
+            host.Asking = new LanAsking(new FakeTcp(net, HostIp), null, null, null, null, clock.TicksMs);
+            Frame(guest);
+            Run(1.1, guest);
+            net.Datagrams.Clear();
+            host.PollUdp(0.0, clock.TicksMs);
+            Assert.That(net.Datagrams, Is.Empty, "not while a guest asks the host's player");
+            Assert.That(host.OtherVersionLooking(), Is.True, "(noticed all the same)");
+        }
+
+        [Test]
+        public void APairingRefusedForItsVersionNamesTheReasonOnBothPhones()
+        {
+            TwoPhones();
+            Assert.That(host.Host(), Is.True);
+            Assert.That(guest.Seek(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Count > 0, 3.0), Is.True);
+            Run(0.1);
+            guest.BeaconT = 60.0;                    // (its first question is read, its next one far away: the pairing alone tells the host)
+            Assert.That(host.OtherVersionLooking(), Is.False);
+            // (the host's phone is another version by the time the guest asks: a later build that lists itself under this
+            // number may refuse so too)
+            host.Proto = Lan.PROTOCOL + 1;
+            host.Version = "1.16.0";
+            Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
+            Assert.That(Until(() => guestFailed.Count > 0, 3.0), Is.True);
+            Assert.That(guestFailed, Is.EqualTo(new[] { "version" }));
+            Assert.That(guest.RefusedProto, Is.EqualTo(Lan.PROTOCOL + 1));
+            Assert.That(guest.RefusedVersion, Is.EqualTo("1.16.0"));
+            Assert.That(guest.Cloud.Room, Is.EqualTo(""));
+            Assert.That(host.Tries, Is.EqualTo(0), "no try of the code");
+            Assert.That(host.Asking, Is.Null);
+            Assert.That(host.OtherVersionLooking(), Is.True, "the host's player is told too");
+            // the next JOIN begins with no refusal
+            host.Proto = Lan.PROTOCOL;
+            Run(1.2);
+            Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
+            Assert.That(guest.RefusedProto, Is.EqualTo(-1));
+            Assert.That(guest.RefusedVersion, Is.EqualTo(""));
+        }
+
+        [Test]
+        public void AStrangersBeaconOfAnotherVersionDoesNotTakeAGameOffTheList()
+        {
+            TwoPhones();
+            Assert.That(host.Host(), Is.True);
+            Assert.That(guest.Seek(), Is.True);
+            string id = host.Cloud.MyId;
+            Assert.That(Until(() => guest.Hosts.Has(id), 3.0), Is.True);
+            GDict forged = host.Beacon();             // (its id and key are on the network for everyone)
+            forged["lw"] = Lan.PROTOCOL + 1;
+            forged["name"] = "UPDATE ME";
+            for (int i = 0; i < 40; i++)
+            {
+                ((FakeUdp)guest.Udp).Inbox.Enqueue(new FakeUdp.Packet(LanGolden.Bytes(forged), "192.168.1.66", (int)Lan.DISCOVERY_PORT));
+                Run(0.05);
+            }
+            Assert.That(Lan.NeedsUpdate((GDict)guest.Hosts[id]), Is.False, "the game that can be joined stays");
+            Assert.That(((GDict)guest.Hosts[id])["name"], Is.EqualTo("NORTH WOLF"));
+            Assert.That(((GDict)guest.Hosts[id])["ip"], Is.EqualTo(HostIp));
+            Assert.That(hostsChanged, Is.EqualTo(1), "and the page is not built again for it");
+            // The host's phone was updated and hosts again: once its old game is no longer heard, it is UPDATE NEEDED; and
+            // a game this phone can join takes the row back at once.
+            host.Proto = Lan.PROTOCOL + 1;
+            Run((Lan.HOST_TIMEOUT_MS + 1500) / 1000.0);
+            Assert.That(Lan.NeedsUpdate((GDict)guest.Hosts[id]), Is.True);
+            host.Proto = Lan.PROTOCOL;
+            Run(1.2);
+            Assert.That(Lan.NeedsUpdate((GDict)guest.Hosts[id]), Is.False);
+        }
+
+        [Test]
+        public void TheOptionalFeaturesBothPhonesListAreTheSessions()
+        {
+            TwoPhones();
+            host.Caps = new[] { "rules", "again", "voice2" };
+            guest.Caps = new[] { "map2", "again", "rules" };
+            Paired();
+            Assert.That(host.SessionCaps, Is.EqualTo(new[] { "rules", "again" }), "in the host's own order");
+            Assert.That(guest.SessionCaps, Is.EqualTo(new[] { "again", "rules" }), "in the guest's own order");
+            guest.Cloud.EndSession("left");
+            Run(0.2);
+            Assert.That(guest.SessionCaps, Is.Empty);
+            Assert.That(host.SessionCaps, Is.Empty);
+            host.Caps = Lan.CAPS;
+            Assert.That(host.Host() && guest.Seek(), Is.True);
+            Assert.That(Until(() => guest.Hosts.Count > 0, 3.0), Is.True);
+            Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
+            Accept();
+            Assert.That(Until(() => host.Cloud.InSession && guest.Cloud.InSession, 5.0), Is.True, "a build without them plays all the same");
+            Assert.That(host.SessionCaps, Is.Empty);
+            Assert.That(guest.SessionCaps, Is.Empty);
         }
 
         // ---------------------------------------------------------------- the host's ACCEPT and the send queue (main a685a805)
@@ -1034,6 +1420,43 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 "an automated run says it on 127.0.0.1 too");
         }
 
+        // Tools/ported_from/gap_lan_page.txt, A HOST ON NO NETWORK SAYS NOTHING. The phone's list of addresses was read and
+        // names no network (no Wi-Fi, no hotspot; LanAddresses left mobile data's and a VPN's out; 192.0.0.x is the phone's
+        // own end of an IPv6-only mobile network): what goes to 255.255.255.255 then leaves over mobile data.
+        [TestCase("127.0.0.1")]
+        [TestCase("192.0.0.4 fe80:0:0:0:0:0:0:1 127.0.0.1 0:0:0:0:0:0:0:1")]
+        public void AHostOnNoNetworkKeepsItsBeaconToItself(string addresses)
+        {
+            TwoPhones();
+            string[] wifi = hostNet.Addresses;
+            hostNet.Addresses = addresses.Split(' ');
+            Assert.That(host.Host(), Is.True);
+            Run(3.0, host);
+            Assert.That(net.Datagrams, Is.Empty, "the player's name, ID and key stay in the phone");
+            // a list that names a network, or none that could be read: as ever
+            string to = HostIp + ":47790 -> ";
+            foreach ((string[] list, string broadcast) in new[]
+            {
+                (new[] { "127.0.0.1", "141.20.5.6" }, "255.255.255.255:47790"),      // (a Wi-Fi with public addresses)
+                (new string[0], "255.255.255.255:47790"),
+                (wifi, "192.168.1.255:47790"),                                       // (the Wi-Fi or the hotspot is on)
+            })
+            {
+                hostNet.Addresses = list;
+                net.Datagrams.Clear();
+                Run(1.1, host);
+                Assert.That(net.Datagrams, Is.Not.Empty.And.All.EqualTo(to + broadcast), string.Join(" ", list));
+            }
+            // JOIN's question names nobody: it goes out on any phone
+            guestNet.Addresses = addresses.Split(' ');
+            Assert.That(guest.Seek(), Is.True);
+            net.Datagrams.Clear();
+            Frame(guest);
+            Assert.That(net.Datagrams, Is.EqualTo(new[] { GuestIp + ":47790 -> 255.255.255.255:47790" }));
+            Frame(host);
+            Assert.That(net.Datagrams[1], Is.EqualTo(to + GuestIp + ":47790"), "and is answered to its sender alone");
+        }
+
         [Test]
         public void ASeekIsAnsweredStraightBackWithTheBeacon()
         {
@@ -1058,8 +1481,8 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
         public void TheSeekCarriesANewRandomNumberForEachJoinNeverThePlayerId()
         {
             // The 21 Dec LAN fixes (main's lan.gd seek_msg, lan_unit_check.gd S6b): what JOIN puts on the network is
-            // {lw, t "seek", n}, n 16 lower-case hex digits made for each JOIN, never the player id; the host answers it,
-            // the phone that asked does not take its own.
+            // {lw, t "seek", n, v}, n 16 lower-case hex digits made for each JOIN and v the game's version, never the player
+            // id; the host answers it, the phone that asked does not take its own.
             TwoPhones();
             Assert.That(host.Host(), Is.True);
             Frame(host);
@@ -1080,9 +1503,10 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 GDict d = Lan.ReadJson(pkt);
                 var keys = d.Keys();
                 keys.Sort(StringComparer.Ordinal);
-                Assert.That(keys, Is.EqualTo(new[] { "lw", "n", "t" }), GStr.FromUtf8(pkt));
+                Assert.That(keys, Is.EqualTo(new[] { "lw", "n", "t", "v" }), GStr.FromUtf8(pkt));
                 Assert.That(GV.Int(d["lw"]), Is.EqualTo(Lan.PROTOCOL));
                 Assert.That(d["t"], Is.EqualTo("seek"));
+                Assert.That(d["v"], Is.EqualTo(BuildInfo.Version));
                 string n = GV.Str(d["n"]);
                 Assert.That(Lan.HexOk(n, 16), Is.True, "16 lower-case hex digits: " + n);
                 Assert.That(GStr.FromUtf8(pkt), Does.Not.Contain(guest.Cloud.MyId), "never the player id");
@@ -1139,6 +1563,54 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(hostsChanged, Is.EqualTo(2), "hosts_changed");
         }
 
+        // Sixteen games of other versions (or one stranger's sixteen made-up ones) fill the list.
+        [Test]
+        public void GamesOfAnotherVersionNeverKeepOneThisPhoneCanJoinOffTheList()
+        {
+            TwoPhones();
+            Assert.That(guest.Seek(), Is.True);
+            void Hear(string names, int count, long lw)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    ((FakeUdp)guest.Udp).Inbox.Enqueue(new FakeUdp.Packet(MadeUpBeacon(names + " " + GV.Str(i), lw), "192.168.1." + GV.Str(100 + i),
+                                                                          (int)Lan.DISCOVERY_PORT));
+                }
+            }
+            Hear("OLD WOLF", 20, 4);
+            Frame(guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(Lan.MAX_HOSTS));
+            string first = null;
+            foreach (KeyValuePair<string, object> e in guest.Hosts)
+                first ??= e.Key;
+            Assert.That(host.Host(), Is.True);
+            hostsChanged = 0;
+            for (int s = 0; s < 6; s++)
+            {
+                Run(1.0);
+                Hear("OLD WOLF", 20, 4);
+                Frame();
+                Assert.That(guest.Hosts.Has(host.Cloud.MyId), Is.True, "the game this phone can join is listed, and stays");
+                Assert.That(guest.Hosts.Count, Is.EqualTo(Lan.MAX_HOSTS));
+            }
+            Assert.That(guest.Hosts.Has(first), Is.True, "in the place of the last of the others");
+            Assert.That(hostsChanged, Is.EqualTo(1), "the page is built again once");
+            Assert.That(guest.Join(host.Cloud.MyId, host.Code), Is.True);
+            guest.Cloud.LeaveRoom();
+            // a list full of games this phone can join takes no more (MAX_HOSTS), whoever asks for a place
+            Hear("EAST WOLF", 20, Lan.PROTOCOL);
+            Frame(guest);
+            Assert.That(guest.Hosts.Count, Is.EqualTo(Lan.MAX_HOSTS));
+            foreach (KeyValuePair<string, object> e in guest.Hosts)
+                Assert.That(Lan.NeedsUpdate((GDict)e.Value), Is.False);
+            hostsChanged = 0;
+            Hear("WEST WOLF", 20, Lan.PROTOCOL);
+            Hear("OLD WOLF", 20, 4);
+            Frame(guest);
+            Assert.That(hostsChanged, Is.EqualTo(0));
+            Assert.That(guest.Hosts.Has(host.Cloud.MyId), Is.True);
+        }
+
         // F3 of the review: the JOIN page's frame (its timeout walk of the list) and a match's frames allocate nothing a
         // frame (Tools/AGENTS.txt: per-frame code allocates nothing).
 
@@ -1156,27 +1628,29 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
 
         /// A beacon of a host the test makes up: a beacon carries no signature, its id is the hash of the key text it
         /// carries (all ReadBeacon checks, with the text's form: Cloud.KeyTextOk), so the guest's key text with one of its
-        /// lines changed stands in for the key.
-        byte[] MadeUpBeacon(string name)
+        /// lines changed stands in for the key. `lw`: its protocol (another: UPDATE NEEDED).
+        byte[] MadeUpBeacon(string name, long lw = Lan.PROTOCOL)
         {
             string[] lines = guest.Cloud.PkPem.Split('\n');
             lines[2] = GStr.Sha256Text("a made-up host key: " + name);      // (64 characters, all of base64's, as in every full line)
             string pk = string.Join("\n", lines);
             return LanGolden.Bytes(new GDict
             {
-                ["lw"] = Lan.PROTOCOL, ["t"] = "host", ["id"] = GStr.Left(GStr.Sha256Text(pk), 32), ["name"] = name, ["bundle"] = "",
+                ["lw"] = lw, ["t"] = "host", ["id"] = GStr.Left(GStr.Sha256Text(pk), 32), ["name"] = name, ["bundle"] = "",
                 ["pk"] = pk, ["port"] = Lan.GAME_PORT, ["nonce"] = GStr.Left(GStr.Sha256Text("nonce: " + name), 32),
+                ["v"] = "1.14.1", ["caps"] = new List<object>(),
             });
         }
 
         static readonly string[] ThreeHosts = { "EAST WOLF", "WEST WOLF", "HILL WOLF" };
 
-        /// The three made-up hosts' beacons on the guest's discovery socket, from three addresses.
+        /// The three made-up hosts' beacons on the guest's discovery socket, from three addresses (the last one of another
+        /// version of the game).
         void ThreeBeacons()
         {
             var udp = (FakeUdp)guest.Udp;
             for (int i = 0; i < ThreeHosts.Length; i++)
-                udp.Inbox.Enqueue(new FakeUdp.Packet(MadeUpBeacon(ThreeHosts[i]), "192.168.1." + GV.Str(31 + i), (int)Lan.DISCOVERY_PORT));
+                udp.Inbox.Enqueue(new FakeUdp.Packet(MadeUpBeacon(ThreeHosts[i], i == 2 ? 4 : Lan.PROTOCOL), "192.168.1." + GV.Str(31 + i), (int)Lan.DISCOVERY_PORT));
         }
 
         [Test]

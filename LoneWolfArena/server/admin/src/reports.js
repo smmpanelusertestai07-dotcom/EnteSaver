@@ -195,7 +195,7 @@ export async function clearReports(cx) {
   return ok({ again: res.state === 'again', reports: res.r[1].meta.changes });
 }
 
-// POST reports/ban {target, days: 1|3|7|30|0, reason, note, op} -> {again, until, reports}: the
+// POST reports/ban {target, days: 1|3|7|30|0, reason, note, op} -> {again, until, reports, lifted?}: the
 // owner's ban (a player_bans row; until: unix s, 0 for good): the ticket of an online match of the
 // new game answers 403 "banned" with this reason while it holds. His reports that wait for the
 // owner become 'action' (their reporters read ACTION TAKEN). Also for a player nobody reported, and
@@ -226,7 +226,10 @@ export async function banPlayer(cx) {
     op, tok, 'reports_ban', target,
   );
   if (res.state === 'no') throw new HttpError(404, 'none', { msg: 'No such player.' });
-  return ok({ again: res.state === 'again', until, reports: res.r[2].meta.changes });
+  if (res.state === 'done') return ok({ again: false, until, reports: res.r[2].meta.changes });
+  // (a retry of an old one did nothing: the ban as it stands now, which may be lifted since)
+  const ban = await db.prepare('SELECT until, lifted FROM player_bans WHERE op = ?1').bind(op).first();
+  return ok({ again: true, until: ban.until, reports: 0, ...(ban.lifted ? { lifted: true } : {}) });
 }
 
 // POST bans/lift {target, kind: auto | owner, id, tell, note?, op} -> {again, told}: lifts one of

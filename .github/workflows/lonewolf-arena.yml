@@ -41,6 +41,8 @@ concurrency:
 jobs:
   # The Godot game's job below takes 49 minutes and reads nothing of LoneWolfArena/Unity: it does not run for a pull
   # request whose files are all in there. (Its checks read the server's code too, so a change of the server runs it.)
+  # The test world's job runs only for a change of server/world, server/match, server/src or this file.
+  # (tools/qa/test_workflow.py runs this script with a stand-in for gh.)
   changes:
     if: github.event_name != 'workflow_dispatch' || inputs.reference_app == ''
     runs-on: ubuntu-latest
@@ -50,26 +52,39 @@ jobs:
       pull-requests: read
     outputs:
       godot: ${{ steps.look.outputs.godot }}
+      world: ${{ steps.look.outputs.world }}
     steps:
-      - name: Does this change more than the Unity project?
+      - name: What does this change touch?
         id: look
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          godot=true
+          # The change's files, one a line (a moved file with its old place too). GitHub lists 3,000 files of a pull
+          # request and 300 of a push at most: a list that long, an empty one or a push it cannot compare (a new
+          # branch) counts as a change of everything.
+          files=""
+          most=3000
+          names='.filename, (.previous_filename // empty)'
           if [ "$EVENT" = pull_request ]; then
-            # (a moved file counts with its old place too)
-            files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')"
-            count="$(grep -c . <<< "$files" || true)"
-            # (GitHub lists 3,000 files at most: a list that long counts as a change of everything)
-            if [ "$count" -gt 0 ] && [ "$count" -lt 3000 ] && ! grep -qv '^LoneWolfArena/Unity/' <<< "$files"; then godot=false; fi
-            echo "$count files"
+            files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq ".[] | $names")"
+          elif [ "$EVENT" = push ]; then
+            most=300
+            files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq ".files[] | $names")" || files=""
           fi
-          echo "the Godot game's job runs: $godot"
-          echo "godot=$godot" >> "$GITHUB_OUTPUT"
+          count="$(grep -c . <<< "$files" || true)"
+          echo "$count files"
+          godot=true
+          world=true
+          if [ "$count" -gt 0 ] && [ "$count" -lt "$most" ]; then
+            if [ "$EVENT" = pull_request ] && ! grep -qv '^LoneWolfArena/Unity/' <<< "$files"; then godot=false; fi
+            grep -Eq '^(LoneWolfArena/server/(world|match|src)/|\.github/workflows/lonewolf-arena\.yml$)' <<< "$files" || world=false
+          fi
+          echo "the Godot game's job runs: $godot; the test world's job runs: $world"
+          { echo "godot=$godot"; echo "world=$world"; } >> "$GITHUB_OUTPUT"
 
   android:
     needs: changes
@@ -81,9 +96,12 @@ jobs:
         shell: bash
     env:
       GODOT_VERSION: "4.7.2"
+      # The SHA-512 of this version's two files, from SHA512-SUMS.txt on its release page: a new version brings its own.
+      GODOT_SHA512: "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65"
+      GODOT_TEMPLATES_SHA512: "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079"
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           # The token is not left in .git/config for the build to find.
           persist-credentials: false
@@ -95,11 +113,14 @@ jobs:
 
       - name: Install Godot and Android export templates
         run: |
-          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
-          wget -q "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          fetch() { # fetch <file> <its SHA-512>: from Godot's release page; any other file stops the run here
+            curl -fsSL --retry 3 -o "$1" "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/$1"
+            echo "$2  $1" | sha512sum -c --quiet -
+          }
+          fetch "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" "$GODOT_SHA512"
           unzip -q "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
           sudo mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
-          wget -q "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          fetch "Godot_v${GODOT_VERSION}-stable_export_templates.tpz" "$GODOT_TEMPLATES_SHA512"
           dest="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
           mkdir -p "$dest"
           unzip -q -j "Godot_v${GODOT_VERSION}-stable_export_templates.tpz" "templates/android_*" "templates/version.txt" -d "$dest"
@@ -144,7 +165,7 @@ jobs:
           LW_KEY_PASS=cipass123 tools/apk_config_changes.sh build/LoneWolfArena.apk "$RUNNER_TEMP/ci.keystore" ci "${bt%/}"
           ls -la build
 
-      - name: Check the APK's permissions and backup rules
+      - name: Check the APK's permissions, backup rules and libraries
         working-directory: LoneWolfArena
         run: |
           # tools/qa/check_manifest.py, the check tools/build_apk.sh runs on a release build: only the
@@ -154,6 +175,8 @@ jobs:
           # and the backup rules that keep every game file on the phone; anything else (location, ...)
           # fails the run. It reads the APK with the newest aapt2 in $ANDROID_HOME/build-tools.
           python3 tools/qa/check_manifest.py apk build/LoneWolfArena.apk
+          # ... and every library fits phones with 16 KB memory pages, as in a release build.
+          python3 tools/qa/check_libs.py build/LoneWolfArena.apk
 
       - name: Enable KVM for the emulator
         run: |
@@ -184,7 +207,8 @@ jobs:
           echo "== markers"; cat emulator-results/markers.txt 2>/dev/null || true
           echo "== crashes"; cat emulator-results/crashes.txt 2>/dev/null || true
           echo "== godot errors"; grep -v "   at: " emulator-results/godot_errors.txt 2>/dev/null | sort | uniq -c | sort -rn | head -20 || true
-          python3 -m pip install -q --break-system-packages pillow 2>/dev/null || python3 -m pip install -q pillow || true
+          # (Pillow from Ubuntu's own packages, which apt checks)
+          python3 -c "import PIL" 2>/dev/null || { sudo apt-get update && sudo apt-get install -y python3-pil; } > /dev/null 2>&1 || true
           for f in emulator-results/*.png; do
             python3 - "$f" <<'PY' || true
           import sys
@@ -196,7 +220,7 @@ jobs:
           done
 
       # The emulator results only, never the APK (no later job needs it), kept for a few days.
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: lonewolf-arena-ci
@@ -219,12 +243,12 @@ jobs:
         working-directory: LoneWolfArena/server
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -235,6 +259,40 @@ jobs:
 
       - name: Test
         run: npm test
+
+  # The test world (LoneWolfArena/server/world: wa-api, the relay and the match server on one machine of
+  # our own, and the tools that set such a machine up): its own node tests, which npm test leaves out,
+  # about 3 minutes. No secret, and no network once the packages are there: the machine's provider and
+  # the door in front of the world are stand-ins on this runner, every key is made on the spot. The
+  # packages as on that machine (world/npm.sh): what package-lock.json names, each checked against its
+  # hash there, and no package's own script is run.
+  world:
+    needs: changes
+    if: needs.changes.outputs.world == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: LoneWolfArena/server
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: LoneWolfArena/server/package-lock.json
+
+      - name: Install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Test
+        run: node --disable-warning=ExperimentalWarning --test world/test/*.test.mjs
 
   # The Unity port's checks that need no Unity Editor and no Unity licence: the same
   # LoneWolfArena/Unity/Tools/ci_unity_free.sh as on a lane's machine (check_project.py, every
@@ -258,14 +316,14 @@ jobs:
         shell: bash
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
 
       # In a folder of its own, so the tests build and run with the .NET 8 SDK alone, as on a
       # lane's machine, and not with a newer SDK the runner also has.
       - name: Set up .NET 8
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@9a946fdbd5fb07b82b2f5a4466058b876ab72bb2 # v5.3.0
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
@@ -275,7 +333,7 @@ jobs:
       # local match stack, Unity/Goldens/Match/local_match.mjs, and the WA1 check): node:sqlite
       # with no flag, so Node 22.13 or newer, and no npm install. Without node they are ignored.
       - name: Set up Node.js 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -291,8 +349,9 @@ jobs:
   # apkeep (EFF, one pinned crates.io release, sha256-checked); it runs only inside this throwaway
   # emulator, and its signer is recorded so a re-signed copy is noticed. The results are uploaded
   # encrypted with the public key given at dispatch and kept for a day, so the run publishes
-  # nothing of the probed app: the log shows *** for its id, the cache keys carry only a hash,
-  # nothing lists its files, and its signer and the probe's console go into the encrypted results.
+  # nothing of the probed app: the log shows *** for its id, nothing lists its files, its signer
+  # and the probe's console go into the encrypted results, and the app and its data go into no
+  # cache (whoever can open a pull request can read a cache): each run fetches them again.
   reference:
     if: github.event_name == 'workflow_dispatch' && inputs.reference_app != '' && inputs.testlab_minutes == '0'
     runs-on: ubuntu-latest
@@ -308,10 +367,8 @@ jobs:
     steps:
       # First of all: the app id and the results key come from the event file (the log would show
       # an expression's value), are checked without being printed and are masked, so wherever they
-      # appear later the log shows ***. The cache keys use a hash of the two (tag), which says
-      # nothing without the key.
+      # appear later the log shows ***.
       - name: Read the probe's inputs
-        id: probe
         run: |
           APP_ID="$(jq -r '.inputs.reference_app // ""' "$GITHUB_EVENT_PATH")"
           RESULTS_KEY="$(jq -r '.inputs.results_key // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')"
@@ -325,10 +382,9 @@ jobs:
           echo "::add-mask::$APP_ID"
           echo "::add-mask::$RESULTS_KEY"
           { echo "APP_ID=$APP_ID"; echo "RESULTS_KEY=$RESULTS_KEY"; } >> "$GITHUB_ENV"
-          echo "tag=$(printf '%s\n%s' "$RESULTS_KEY" "$APP_ID" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
 
@@ -337,38 +393,17 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
           df -h /
 
-      - name: Week of the year (the app is fetched again once a week)
-        id: week
-        run: echo "w=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-
-      # The app and its downloaded game data (no account files) carry over between runs.
-      - name: Restore the app from an earlier run
-        id: app_cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
-        with:
-          path: ref_app
-          key: ref-app-${{ steps.probe.outputs.tag }}-${{ steps.week.outputs.w }}
-
-      - name: Restore the game data from an earlier run
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
-        with:
-          path: ref_state
-          key: ref-state-${{ steps.probe.outputs.tag }}-${{ github.run_id }}
-          restore-keys: ref-state-${{ steps.probe.outputs.tag }}-
-
       - name: Fetch the app and record its signer
         run: |
           [[ "$NAV_MINUTES" =~ ^[0-9]{1,3}$ ]]
           mkdir -p ref_app
-          if ! ls ref_app/*.apk > /dev/null 2>&1; then
-            # apkeep's crates.io package, exactly APKEEP_VERSION and checked against APKEEP_SHA256,
-            # built with the dependencies its Cargo.lock records (cargo checks each one's checksum)
-            curl -fsSL --retry 3 -o "$RUNNER_TEMP/apkeep.crate" "https://static.crates.io/crates/apkeep/apkeep-$APKEEP_VERSION.crate"
-            echo "$APKEEP_SHA256  $RUNNER_TEMP/apkeep.crate" | sha256sum -c --quiet -
-            tar xzf "$RUNNER_TEMP/apkeep.crate" -C "$RUNNER_TEMP"
-            cargo install --locked --quiet --path "$RUNNER_TEMP/apkeep-$APKEEP_VERSION" --root "$RUNNER_TEMP/apkeep"
-            "$RUNNER_TEMP/apkeep/bin/apkeep" -a "$APP_ID" -d apk-pure -o acknowledge_dangers=true ref_app > /dev/null
-          fi
+          # apkeep's crates.io package, exactly APKEEP_VERSION and checked against APKEEP_SHA256,
+          # built with the dependencies its Cargo.lock records (cargo checks each one's checksum)
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/apkeep.crate" "https://static.crates.io/crates/apkeep/apkeep-$APKEEP_VERSION.crate"
+          echo "$APKEEP_SHA256  $RUNNER_TEMP/apkeep.crate" | sha256sum -c --quiet -
+          tar xzf "$RUNNER_TEMP/apkeep.crate" -C "$RUNNER_TEMP"
+          cargo install --locked --quiet --path "$RUNNER_TEMP/apkeep-$APKEEP_VERSION" --root "$RUNNER_TEMP/apkeep"
+          "$RUNNER_TEMP/apkeep/bin/apkeep" -a "$APP_ID" -d apk-pure -o acknowledge_dangers=true ref_app > /dev/null
           cd ref_app
           for f in *.xapk *.apks; do [ -f "$f" ] && unzip -q -o "$f" && rm -f "$f"; done
           bt="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
@@ -376,13 +411,6 @@ jobs:
           [ -f "$base" ] || base="$(ls ./*.apk | head -1)"
           # (the signer names the publisher: it goes into the encrypted results, not the log)
           { "$bt/apksigner" verify --print-certs "$base" 2>&1 || true; } | grep -E "DN:|SHA-256|SHA-1" > signer.txt
-
-      - name: Save the app for later runs
-        if: steps.app_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
-        with:
-          path: ref_app
-          key: ref-app-${{ steps.probe.outputs.tag }}-${{ steps.week.outputs.w }}
 
       - name: Screen reader for the navigation
         if: inputs.nav_minutes != '0'
@@ -411,14 +439,7 @@ jobs:
           # The probe's console goes into the encrypted results (ref-results/console.txt), not the log.
           script: |
             mkdir -p ref-results
-            bash LoneWolfArena/tools/ci/reference_probe.sh "$APP_ID" ref_app ref-results 12 "$NAV_MINUTES" ref_state > ref-results/console.txt 2>&1
-
-      - name: Save the game data for later runs
-        if: always() && hashFiles('ref_state/**') != ''
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
-        with:
-          path: ref_state
-          key: ref-state-${{ steps.probe.outputs.tag }}-${{ github.run_id }}
+            bash LoneWolfArena/tools/ci/reference_probe.sh "$APP_ID" ref_app ref-results 12 "$NAV_MINUTES" > ref-results/console.txt 2>&1
 
       - name: Encrypt the results
         if: always()
@@ -432,7 +453,7 @@ jobs:
           rm -f k.bin ref.tgz
           ls -la ref.data ref.key
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: reference-results
@@ -459,9 +480,8 @@ jobs:
       APKEEP_VERSION: "1.1.0"
       APKEEP_SHA256: "85180bdd35bed5f518e930086a73af842a363056c5dbabe37c362e5c6debed8c"
     steps:
-      # As in the emulator probe: masked first, and the same tag finds the app its cache kept.
+      # As in the emulator probe: masked first.
       - name: Read the probe's inputs
-        id: probe
         run: |
           APP_ID="$(jq -r '.inputs.reference_app // ""' "$GITHUB_EVENT_PATH")"
           RESULTS_KEY="$(jq -r '.inputs.results_key // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')"
@@ -475,35 +495,22 @@ jobs:
           echo "::add-mask::$APP_ID"
           echo "::add-mask::$RESULTS_KEY"
           { echo "APP_ID=$APP_ID"; echo "RESULTS_KEY=$RESULTS_KEY"; } >> "$GITHUB_ENV"
-          echo "tag=$(printf '%s\n%s' "$RESULTS_KEY" "$APP_ID" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-
-      - name: Week of the year (the app is fetched again once a week)
-        id: week
-        run: echo "w=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the app from an earlier run
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # actions/cache 5.1.0 (Node 24)
-        with:
-          path: ref_app
-          key: ref-app-${{ steps.probe.outputs.tag }}-${{ steps.week.outputs.w }}
 
       - name: Fetch the app
         run: |
           [[ "$TL_MINUTES" =~ ^[0-9]{1,2}$ ]]
           mkdir -p ref_app
-          if ! ls ref_app/*.apk > /dev/null 2>&1; then
-            # (pinned and checked as in the emulator probe)
-            curl -fsSL --retry 3 -o "$RUNNER_TEMP/apkeep.crate" "https://static.crates.io/crates/apkeep/apkeep-$APKEEP_VERSION.crate"
-            echo "$APKEEP_SHA256  $RUNNER_TEMP/apkeep.crate" | sha256sum -c --quiet -
-            tar xzf "$RUNNER_TEMP/apkeep.crate" -C "$RUNNER_TEMP"
-            cargo install --locked --quiet --path "$RUNNER_TEMP/apkeep-$APKEEP_VERSION" --root "$RUNNER_TEMP/apkeep"
-            "$RUNNER_TEMP/apkeep/bin/apkeep" -a "$APP_ID" -d apk-pure -o acknowledge_dangers=true ref_app > /dev/null
-          fi
+          # (pinned and checked as in the emulator probe)
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/apkeep.crate" "https://static.crates.io/crates/apkeep/apkeep-$APKEEP_VERSION.crate"
+          echo "$APKEEP_SHA256  $RUNNER_TEMP/apkeep.crate" | sha256sum -c --quiet -
+          tar xzf "$RUNNER_TEMP/apkeep.crate" -C "$RUNNER_TEMP"
+          cargo install --locked --quiet --path "$RUNNER_TEMP/apkeep-$APKEEP_VERSION" --root "$RUNNER_TEMP/apkeep"
+          "$RUNNER_TEMP/apkeep/bin/apkeep" -a "$APP_ID" -d apk-pure -o acknowledge_dangers=true ref_app > /dev/null
           cd ref_app
           for f in *.xapk *.apks; do [ -f "$f" ] && unzip -q -o "$f" && rm -f "$f"; done
           ls ./*.apk > /dev/null   # (stops here when nothing was fetched)
@@ -577,7 +584,7 @@ jobs:
           rm -f k.bin ref.tgz
           ls -la ref.data ref.key
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: devicelab-results

@@ -71,6 +71,16 @@ namespace WolfArena.Net.Protocol
         IMulticastLock AcquireMulticastLock();
     }
 
+    /// [Unity only: Tools/ported_from/gap_lan_page.txt, THE PHONE'S OWN ADDRESSES] What the phone itself says of its
+    /// networks, for an ILanNet that can ask it (the game's: Net's UnityLanNet over LanAddresses).
+    public interface ILanPhone
+    {
+        /// The player looks (the page opened, HOST or JOIN tapped, back in the app): the next question asks the phone too.
+        void Look();
+        /// Why this phone may not reach the other one: LanAddresses.HINT_VPN, HINT_MOBILE, "" (nothing the phone tells).
+        string Hint();
+    }
+
     /// One connection the HOST took that has not paired yet (lan.gd _pending's {"tcp", "rx", "t"}).
     internal sealed class LanPending
     {
@@ -80,7 +90,7 @@ namespace WolfArena.Net.Protocol
     }
 
     /// HOST: the guest whose pairing checked out and that waits for this player's ACCEPT (lan.gd asking's {"tcp", "rx",
-    /// "who", "keys", "t"}; its "caps" are main's optional features, not ported yet). The 21 Dec LAN fixes.
+    /// "who", "keys", "caps", "t"}). The 21 Dec LAN fixes.
     public sealed class LanAsking
     {
         internal readonly ITcpPeer Tcp;
@@ -88,15 +98,17 @@ namespace WolfArena.Net.Protocol
         /// who: {id, name, bundle}, as check_pair took them.
         public readonly GDict Who;
         internal readonly List<object> Keys;   // [aes, mac]
+        internal readonly List<string> Caps;   // (its optional features, as its signed pairing message lists them)
         /// t: when it began to ask (ticks ms).
         public readonly long T;
 
-        public LanAsking(ITcpPeer tcp, byte[] rx, GDict who, List<object> keys, long t)
+        public LanAsking(ITcpPeer tcp, byte[] rx, GDict who, List<object> keys, List<string> caps, long t)
         {
             Tcp = tcp;
             Rx = rx ?? Array.Empty<byte>();
             Who = who ?? new GDict();
             Keys = keys;
+            Caps = caps ?? new List<string>();
             T = t;
         }
     }

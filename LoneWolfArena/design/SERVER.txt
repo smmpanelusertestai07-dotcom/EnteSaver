@@ -1082,8 +1082,8 @@ ADMIN PANEL (wa-admin, admin/: the owner's website; its deploy and first user: s
     request still 'requested' is answered, once: else 409 "state" {state, by, result} with the
     words of CLAIM's (and, for PAID on a returned or cancelled one, what to do if it was paid:
     MINUS). A request another admin claimed (the claim holds): 409 "claimed". PAID on a request
-    with auto_return only from the admin who claimed it: else 409 "claim" {until} ("Press CLAIM
-    before you pay this request, ..."); REJECT needs no claim. A rejected request's coins go to the
+    with auto_return only from the admin who claimed it: else 409 "claim" {until} ("Press I AM
+    PAYING THIS NOW before you pay this request, ..."); REJECT needs no claim. A rejected request's coins go to the
     account the player's coins are in now: the account itself or, after a recovery, the end of
     its moved_to chain (at most 8 hops); when that account is gone, 409 "gone" (only PAID is
     left). Each refusal is said from what the gate found in its own batch. The game's /v1/tx shows

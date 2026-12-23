@@ -27,16 +27,16 @@ database_id = "0773e314-8ad7-48bb-aac5-e0d9fd98f7c7"
 
 # The crash reports (wa-diag's own database: CRASHES) and the weekly backups (wolf-arena-backup:
 # HOME's LAST BACKUP), read by the panel (the crash groups' state is the one thing it changes there;
-# BACKUP only ever gets SELECTs). Until both databases exist these blocks stay commented out: a
-# binding to a database id that does not exist makes the deploy fail, and without them the panel
-# says NOT SET UP. See ../diag/README.txt and ../backup/README.txt DEPLOY.
-# uncomment with the real ids once wa-diag and wolf-arena-backup exist
-# [[d1_databases]]
-# binding = "DIAG"
-# database_name = "wa-diag"
-# database_id = "<the id of wa-diag>"
-#
-# [[d1_databases]]
-# binding = "BACKUP"
-# database_name = "wolf-arena-backup"
-# database_id = "<the id of wolf-arena-backup>"
+# BACKUP only ever gets SELECTs). Both databases exist since 21 Dec 2026; the ids are the ones in
+# ../diag/wrangler.toml and ../backup/wrangler.toml (test/home_backup.test.mjs compares them). A block
+# whose database does not exist makes the deploy fail: without the blocks, or while a database has no
+# tables yet, the panel says NOT SET UP.
+[[d1_databases]]
+binding = "DIAG"
+database_name = "wa-diag"
+database_id = "5aaeb518-dd41-4adc-a99a-89f1f7a036ef"
+
+[[d1_databases]]
+binding = "BACKUP"
+database_name = "wolf-arena-backup"
+database_id = "c7b5c999-1047-432e-943e-d909892d90dc"

@@ -134,6 +134,10 @@
 # the version name BuildInfo.UnityVersionName with "-TESTWORLD", the test-world define, and the address as a text asset
 # written into the slot for that build only. The slot's build files (Library) hold it until the next build there: they
 # never leave the machine, and Tools/build_apk.sh delivers no APK of another kind that holds such a text.
+# THE COMMIT. `uwrun apk` gives the build's Editor the commit the APK is built from as WA_COMMIT (never a caller's): the
+# short sha of the worktree's HEAD, with "+changes" when the project's folder holds a file that is not as in that commit (a
+# new one too; not one git ignores), nothing for a project in no git work tree. BuildTools' BuildStampSetup writes it, with
+# the build number, into the app's first line in the phone's log, in every kind of build: a phone's log says which code it ran.
 # A run needs room: a slot's Library, an IL2CPP build and Gradle's caches take gigabytes, and a full disk
 # breaks the work of every lane on the machine (the Godot lanes' too). A run does not start (exit 3) while
 # a disk it writes to (the slots, the Gradle home, the worktree, an APK's folder) has less than
@@ -266,7 +270,7 @@ CMD="${1:-}"
 [ $# -gt 0 ] && shift
 # (what uwrun gives an APK build's Editor itself: never a caller's; WA_FAST=1 asks for a fast test APK and
 # WA_NO_PACING=1 for one without frame pacing, which BuildTools makes when uwrun passes it on: for that build only)
-unset WA_GRADLE_HEAP_MB
+unset WA_GRADLE_HEAP_MB WA_COMMIT
 FAST="${WA_FAST:-}"
 NO_PACING="${WA_NO_PACING:-}"
 unset WA_FAST WA_NO_PACING
@@ -712,6 +716,7 @@ SHOT_CONFIG=""   # (Unity's per-user config folder: the game's files of a shot a
 SHOT_SIZES=""    # (Unity's per-user file of the game view's sizes, which a shot's Editor writes)
 SHOT_TURN=0      # (1 while this run holds the shot lock: shot_turn)
 RELEASE_RUN=0    # (1 once a release build's keys may be in the slot: THE RELEASE FENCE)
+COMMIT=""        # (the commit an APK is built from: THE COMMIT)
 KIND=""          # (an APK build's kind: game, goldens, fast, nopacing, release, livetest or testworld; in the run log)
 START_EDITORS="" # (the Unity Editors running, the other slots' runs (those still starting), the memory available
 START_OTHERS=""  # and the seconds waited (for its turn too) as the run took its slot; the memory available as its
@@ -1179,6 +1184,16 @@ locate() {
   need_disk "$UW_SLOT_DIR" "$PROJECT" ${RUN_DISKS[@]+"${RUN_DISKS[@]}"}
 }
 
+# THE COMMIT a project's files are at (above): on stdout, nothing when git cannot say. (no lock and no new index in the
+# worktree, which others work in)
+commit_of() {
+  local -a git=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git --no-optional-locks -C "$1")
+  local sha changed
+  sha="$("${git[@]}" rev-parse --short=8 --verify -q 'HEAD^{commit}' 2> /dev/null)" || return 0
+  changed="$("${git[@]}" status --porcelain -- . 2> /dev/null)" || changed="?"
+  printf '%s%s\n' "$sha" "${changed:++changes}"
+}
+
 prepare() {
   # (the disks the run writes to: before the wait for a slot, and again once it has one)
   [ -n "$PROJECT" ] || locate "${1:-}"
@@ -1196,7 +1211,10 @@ prepare() {
     say "slot $SLOT: a release build that was killed left its keys and build files here: wiping them first"
     release_wipe || exit 3
   fi
+  [ "$CMD" != apk ] || COMMIT="$(commit_of "$PROJECT")"
   sync_in
+  # (a commit, or a change, while the copy was made: it may be as in neither)
+  if [ -n "$COMMIT" ] && [ "$(commit_of "$PROJECT")" != "$COMMIT" ]; then COMMIT="${COMMIT%+changes}+changes"; fi
 }
 
 # Gradle (Unity's Android build) does not get JAVA_TOOL_OPTIONS from the Editor, so before each build the
@@ -2030,6 +2048,9 @@ PY
     # (the test-world build's file with its address, to this build's Editor alone, as a path: Unity and Gradle print
     # environment values when a build fails)
     [ -z "$TEST_WORLD_GIVEN" ] || export WA_TEST_WORLD_FILE="$TEST_WORLD_FILE"
+    # (THE COMMIT, for the app's first line in the phone's log: BuildTools' BuildStampSetup)
+    export WA_COMMIT="$COMMIT"
+    say "commit: ${COMMIT:-none (the project is in no git work tree)}"
     LOG="$SLOT_DIR/Logs/uwrun-apk.log"
     rm -f "$LOG"
     built="$SLOT_DIR/Builds/WolfArena.apk"

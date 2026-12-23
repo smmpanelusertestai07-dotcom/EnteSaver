@@ -1,6 +1,7 @@
 // Wolf Arena's weekly backup ("wa-backup", README.txt): a Worker with no route and one daily cron.
 //   scheduled  first the backup of the game's money database (src/snapshot.js: it copies on Sundays,
-//              IST, and when the last good copy is 7 or more days old), then the crash database's
+//              IST, when the last good copy is 7 or more days old, and every night while a table that
+//              only grows is not copied to its end), then the crash database's
 //              retention (src/prune.js). The backup goes first and each part has its own try/catch:
 //              a run over the CPU limit ends the whole invocation, so the money copy never waits
 //              behind the crash prune.
@@ -24,7 +25,10 @@ export default {
     try {
       const b = await backup(env, now);
       if (b.why) console.warn(`wa-backup: no backup: ${b.why}`);
-      else if (b.due) console.log(`wa-backup: run ${b.run} ${b.state}${b.error ? `: ${b.error}` : ''}`);
+      else if (b.due) {
+        const why = [b.error, b.skipped_size?.length && `not whole: ${b.skipped_size.join(', ')}`, ...Object.entries(b.behind ?? {}).map(([t, n]) => `${t}: ${n} rows to go`)];
+        console.log(`wa-backup: run ${b.run} ${b.state}${why.filter(Boolean).map((w) => `: ${w}`).join('')}`);
+      }
     } catch (e) {
       console.error('wa-backup: the backup failed:', errorOf(e));
     }

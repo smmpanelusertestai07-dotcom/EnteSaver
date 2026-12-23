@@ -1,7 +1,9 @@
 // HOME's LAST BACKUP and NEW CRASHES (src/home.js): wa-backup's runs read from its own database (the
 // binding BACKUP) with SELECTs only, the late, failed and partial cases; the new crash groups of 7
 // days from wa-diag's (DIAG); NOT SET UP without a binding or its table; HOME loads when either
-// database does not answer. Then the page: the red and amber lines, the two cards.
+// database does not answer. Then the page: the red lines (failed, cut off, late, not whole), the two
+// cards.
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BASE, ORIGIN, admin, adminEnv, loggedIn } from './helpers.mjs';
@@ -40,6 +42,32 @@ async function homeOf(env) {
   return r.body;
 }
 
+describe('the bindings', () => {
+  // the [[d1_databases]] blocks of a wrangler.toml: {binding: {database_name, database_id, migrations_dir}}
+  const d1Of = (file) => {
+    const lines = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8').split('\n').filter((l) => !l.startsWith('#'));
+    const blocks = lines.join('\n').split(/^\[\[d1_databases\]\]$/m).slice(1);
+    return Object.fromEntries(blocks.map((b) => {
+      const keys = Object.fromEntries([...b.split(/^\[/m)[0].matchAll(/^(\w+) = "([^"]*)"$/gm)].map((m) => [m[1], m[2]]));
+      return [keys.binding, keys];
+    }));
+  };
+
+  test("admin/wrangler.toml binds wa-backup's and wa-diag's databases, each by the id its own Worker has", () => {
+    const admin = d1Of('admin/wrangler.toml');
+    const backup = d1Of('backup/wrangler.toml');
+    const diag = d1Of('diag/wrangler.toml');
+    assert.deepEqual(Object.keys(admin), ['DB', 'DIAG', 'BACKUP']);
+    for (const [name, own] of [['DB', d1Of('wrangler.toml').DB], ['BACKUP', backup.BACKUP], ['DIAG', diag.DIAG]]) {
+      assert.match(own.database_id, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, name);
+      assert.deepEqual([admin[name].database_name, admin[name].database_id], [own.database_name, own.database_id], name);
+    }
+    assert.equal(new Set(Object.values(admin).map((b) => b.database_id)).size, 3);
+    // (a "d1 migrations apply" run in admin/ must stop, not put a folder's files into one of the three)
+    for (const b of Object.values(admin)) assert.throws(() => readFileSync(new URL(`../${b.migrations_dir ?? 'migrations'}/`, import.meta.url)), /ENOENT/, b.binding);
+  });
+});
+
 describe('HOME: LAST BACKUP', () => {
   test('without the bindings: both NOT SET UP (null), and HOME as before', async () => {
     const d = await homeOf(adminEnv());
@@ -56,7 +84,7 @@ describe('HOME: LAST BACKUP', () => {
     run(BACKUP, { started: now - DAY, state: 'started' });
     const d = await homeOf(adminEnv({ BACKUP }));
     assert.deepEqual(d.backup, {
-      last: { run: 2, at: now - 2 * DAY, state: 'ok', tables: 17, rows: 1234, bytes: 123456, took_ms: 6, size: 98304, skipped_size: [] },
+      last: { run: 2, at: now - 2 * DAY, state: 'ok', tables: 17, rows: 1234, bytes: 123456, took_ms: 6, size: 98304, skipped_size: [], only: [], behind: {} },
       newest: { run: 3, at: now - DAY, state: 'started', error: '' },
       db_size: 98304,
       late: false,
@@ -84,14 +112,17 @@ describe('HOME: LAST BACKUP', () => {
     assert.deepEqual(d.backup, { last: null, newest: null, db_size: 0, late: true });
   });
 
-  test('failed and too_big: the newest run and its error, the last good copy still shown; partial: the tables left out', async () => {
+  test('failed and too_big: the newest run and its error, the last good copy still shown; partial: the tables left out, of which the rooms under way are in it, the rows still to go', async () => {
     const now = Date.now();
     const BACKUP = selectOnly(backupDb());
-    run(BACKUP, { started: now - 3 * DAY, state: 'partial', rows: 77, manifest: JSON.stringify({ skipped_size: ['chat_log', 'match_actions'] }), size: 4096 });
+    const manifest = { tables: { accounts: { kind: 'full' }, challenges: { kind: 'full', only: 'under way' } }, skipped_size: ['challenges', 'downloads'], behind: { ledger: 1234 } };
+    run(BACKUP, { started: now - 3 * DAY, state: 'partial', rows: 77, manifest: JSON.stringify(manifest), size: 4096 });
     run(BACKUP, { started: now - DAY, state: 'too_big', error: 'the money tables need 1200000 characters: over BACKUP_MAX_BYTES (1000000)' });
     const d = await homeOf(adminEnv({ BACKUP }));
     assert.equal(d.backup.last.state, 'partial');
-    assert.deepEqual(d.backup.last.skipped_size, ['chat_log', 'match_actions']);
+    assert.deepEqual(d.backup.last.skipped_size, ['challenges', 'downloads']);
+    assert.deepEqual(d.backup.last.only, ['challenges']);
+    assert.deepEqual(d.backup.last.behind, { ledger: 1234 });
     assert.deepEqual(d.backup.newest, { run: 2, at: now - DAY, state: 'too_big', error: 'the money tables need 1200000 characters: over BACKUP_MAX_BYTES (1000000)' });
     assert.equal(d.backup.db_size, 4096, 'the size of the newest run that measured it');
     assert.equal(d.backup.late, false);
@@ -131,7 +162,7 @@ describe('HOME: NEW CRASHES', () => {
 });
 
 // HOME in the document stand-in (minidom.mjs), as the browser b
-async function homePage(env) {
+async function homeDoc(env) {
   const b = await loggedIn(env);
   const p = runPanel({
     hash: '#/home',
@@ -147,15 +178,16 @@ async function homePage(env) {
   });
   await p.settle();
   assert.deepEqual(p.doc.sinks, []);
-  return textsOf(p.doc);
+  return p.doc;
 }
+const homePage = async (env) => textsOf(await homeDoc(env));
 
 describe('HOME: the page', () => {
   test('NOT SET UP on both cards without the bindings, and no red line', async () => {
     const t = await homePage(adminEnv());
     assert.ok(t.includes('BACKUP AND CRASHES'), t.join(' | '));
     assert.equal(t.filter((x) => x === 'NOT SET UP').length, 2);
-    assert.deepEqual(t.filter((x) => /^BACKUP (LATE|FAILED|PARTIAL)/.test(x)), []);
+    assert.deepEqual(t.filter((x) => /^BACKUP (LATE|FAILED|NOT)/.test(x)), []);
   });
 
   test('a good copy: LAST BACKUP with its rows, size and time; NEW CRASHES links to the list', async () => {
@@ -169,20 +201,56 @@ describe('HOME: the page', () => {
     assert.ok(t.some((x) => /^\d{1,2}:\d{2} [ap]m, 12,345 rows: 1\.2 MB in 6 ms$/.test(x)), t.join(' | '));
     assert.ok(t.includes('Backup database 14.0 MB of 500 MB'));
     assert.ok(t.includes('NEW CRASHES'));
-    assert.deepEqual(t.filter((x) => /^BACKUP (LATE|FAILED|PARTIAL)/.test(x)), []);
+    assert.deepEqual(t.filter((x) => /^BACKUP (LATE|FAILED|NOT)/.test(x)), []);
   });
 
-  test('red: FAILED with its error and LATE with the age; amber: PARTIAL with the tables left out', async () => {
+  // the red lines over the page: [title, text] of every banner-bad
+  const redOf = async (env) => {
+    const doc = await homeDoc(env);
+    const lines = (cls) => doc.querySelectorAll(`.${cls}`).map((b) => [b.querySelector('b').textContent, b.querySelectorAll('p').map((p) => p.textContent).join(' ')]);
+    assert.deepEqual(lines('banner-warm'), [], 'nothing about the backup is only amber');
+    return lines('banner-bad');
+  };
+
+  test('red: FAILED with its error, LATE with the age', async () => {
     const now = Date.now();
     const BACKUP = backupDb();
-    run(BACKUP, { started: now - 9 * DAY - 3600000, state: 'partial', rows: 10, manifest: JSON.stringify({ skipped_size: ['chat_log'] }) });
+    run(BACKUP, { started: now - 9 * DAY - 3600000, state: 'ok', rows: 10 });
     run(BACKUP, { started: now - DAY, state: 'failed', error: 'config grew by 2 or more rows during the run' });
-    const t = await homePage(adminEnv({ BACKUP }));
-    assert.ok(t.includes('BACKUP FAILED: config grew by 2 or more rows during the run'), t.join(' | '));
-    assert.ok(t.includes('BACKUP LATE: THE LAST GOOD COPY IS 9 DAYS OLD'));
-    assert.ok(t.includes('BACKUP PARTIAL: chat_log'));
+    assert.deepEqual((await redOf(adminEnv({ BACKUP }))).map(([t]) => t), ['BACKUP FAILED: config grew by 2 or more rows during the run', 'BACKUP LATE: THE LAST GOOD COPY IS 9 DAYS OLD']);
     const none = await homePage(adminEnv({ BACKUP: backupDb() }));
     assert.ok(none.includes('BACKUP LATE: NO GOOD COPY YET'));
     assert.ok(none.includes('NONE YET'));
+  });
+
+  test('red: a run that was cut off (still "started" an hour later: over its CPU time, most likely); not one that is just running', async () => {
+    const now = Date.now();
+    const BACKUP = backupDb();
+    run(BACKUP, { started: now - 2 * DAY, state: 'ok', rows: 10 });
+    run(BACKUP, { started: now - 5 * 60000, state: 'started' });
+    assert.deepEqual(await redOf(adminEnv({ BACKUP })), []);
+    BACKUP.db.prepare('UPDATE backup_runs SET started = ? WHERE run = 2').run(now - 61 * 60000);
+    assert.deepEqual((await redOf(adminEnv({ BACKUP }))).map(([t]) => t), ['BACKUP FAILED: THE RUN WAS CUT OFF']);
+  });
+
+  test('red: what is not in the last copy, in words the owner knows; the money that is in it is said only when it is', async () => {
+    const now = Date.now();
+    const rooms = Object.fromEntries(['challenges', 'entries', 'match_seats'].map((t) => [t, { kind: 'full', only: 'under way' }]));
+    const cases = [
+      // [the manifest, the titles, the text of the first]
+      [{ tables: rooms, skipped_size: ['challenges', 'entries', 'match_seats'], behind: {} }, ['BACKUP NOT WHOLE: FINISHED ROOMS LEFT OUT'], /^They did not fit into the last copy\. The players, their COINS, the withdrawals and the coin orders are in it\.$/],
+      [{ tables: {}, skipped_size: ['challenges', 'entries', 'downloads'], behind: {} }, ['BACKUP NOT WHOLE: ROOMS, downloads LEFT OUT'], /are in it\.$/],
+      [{ tables: rooms, skipped_size: ['accounts', 'challenges'], behind: {} }, ['BACKUP NOT WHOLE: PLAYERS, FINISHED ROOMS LEFT OUT'], /^They did not fit into the last copy, and without them it cannot give the COINS back\. The backup needs a higher limit now/],
+      [{ tables: {}, skipped_size: ['withdrawals', 'pay_orders'], behind: {} }, ['BACKUP NOT WHOLE: WITHDRAWALS, COIN ORDERS LEFT OUT'], /cannot give the COINS back/],
+      [{ tables: rooms, skipped_size: ['challenges'], behind: { ledger: 1234, admin_log: 1 } }, ['BACKUP NOT WHOLE: FINISHED ROOMS LEFT OUT', 'BACKUP NOT WHOLE: 1,234 ROWS OF THE COIN LOG TO GO', 'BACKUP NOT WHOLE: 1 ROW OF THE AUDIT LOG TO GO'], /are in it\.$/],
+      [{ skipped_size: [], behind: { gifts: 5 } }, ['BACKUP NOT WHOLE: 5 ROWS OF gifts TO GO'], /^Too many for one night\. The next nights copy the rest\.$/],
+    ];
+    for (const [manifest, titles, text] of cases) {
+      const BACKUP = backupDb();
+      run(BACKUP, { started: now - DAY, state: 'partial', rows: 10, manifest: JSON.stringify(manifest) });
+      const got = await redOf(adminEnv({ BACKUP }));
+      assert.deepEqual(got.map(([t]) => t), titles);
+      assert.match(got[0][1], text);
+    }
   });
 });

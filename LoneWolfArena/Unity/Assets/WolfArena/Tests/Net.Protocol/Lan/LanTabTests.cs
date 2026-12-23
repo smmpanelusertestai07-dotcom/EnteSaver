@@ -7,7 +7,9 @@
 // CONNECT and the Lan's signals leave, CANCEL, the tab closing, the lobby leaving, a match against the bot already
 // loading, and the end of the session. The 21 Dec LAN fixes, from main a685a805's lobby_lan.gd: the host's ACCEPT on
 // the way to every match, the lines of a waiting guest, an asking host and the wrong-code lock, and the notes of each
-// way an ask ends. The controls and the page: LobbyLanTests (Tests/UI, EditMode).
+// way an ask ends. Main a404eb58's: two versions of the game (UPDATE NEEDED, the host's line about another version, a
+// refusal that names it), the tags that tell the right phone, and a paid match that holds this phone (local_match_why).
+// The controls and the page: LobbyLanTests (Tests/UI, EditMode).
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -46,6 +48,9 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             public GameState State { get; }
 
             public void SetSession(Lan l) => Sessions.Add(l);
+
+            public string Why = "";                  // Server.local_match_why(): "" when any match may start
+            public string LocalMatchWhy() => Why;
         }
 
         /// <summary>The window the tab is in: its redraws counted.</summary>
@@ -186,7 +191,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True, "the host was found");
             Assert.That(guest.Window.Redraws, Is.GreaterThan(redraws), "hosts_changed draws the list again");
             Assert.That(guest.Tab.StatusText(), Is.EqualTo("TAP A GAME, THEN TYPE ITS CODE"));
-            Assert.That(guest.Tab.Signature(), Is.EqualTo("join||||false|" + hostId + ":NORTH WOLF"));
+            Assert.That(guest.Tab.Signature(), Is.EqualTo("join||||false|" + hostId + ":NORTH WOLF:false"));
             Assert.That(LanTexts.HostRow(LanTab.HostName(guest.Lan, hostId), hostId),
                 Is.EqualTo("NORTH WOLF   #" + GStr.ToUpper(GStr.Left(hostId, 8))));
             Assert.That(guest.Tab.CodeFieldShown(guest.Lan), Is.False, "no host picked yet");
@@ -195,7 +200,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(guest.Tab.Picked, Is.EqualTo(hostId));
             Assert.That(guest.Tab.CodeFieldShown(guest.Lan), Is.True, "its code field and CONNECT");
             Assert.That(LanTexts.CodeHint(LanTab.HostName(guest.Lan, hostId)), Is.EqualTo("NORTH WOLF'S CODE"));
-            Assert.That(guest.Tab.Signature(), Is.EqualTo("join||" + hostId + "||false|" + hostId + ":NORTH WOLF"));
+            Assert.That(guest.Tab.Signature(), Is.EqualTo("join||" + hostId + "||false|" + hostId + ":NORTH WOLF:false"));
 
             // A wrong code: refused by the host (pair_failed "code"), the draft cleared.
             guest.Tab.TypeCode(Wrong(host.Lan.Code));
@@ -247,6 +252,29 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(host.Lan.Cloud.InSession && guest.Lan.Cloud.InSession, Is.True);
         }
 
+        [Test]
+        public void TheMatchStartShowsTheLobbysCardAndGoesStraightToTheArenaOnlyWithoutOne()
+        {
+            // lobby_lan.gd _on_session: Loading.start_match(lobby): the match card, which goes on to the arena itself.
+            var flow = new ArenaFlow();
+            LanMatchStart start = null;
+            var seen = new List<string>();
+            bool lobby = true;
+            start = new LanMatchStart(() => seen.Add("closed"), flow, null, () =>
+            {
+                seen.Add(start.StartDisabled ? "card, START greyed" : "card, START not greyed");
+                return lobby;
+            });
+            start.CloseModal();
+            start.StartMatch();
+            Assert.That(seen, Is.EqualTo(new[] { "closed", "card, START greyed" }));
+            Assert.That(flow.Calls, Is.Empty, "the card loads the arena when it has been seen");
+            Assert.That(start.StartDisabled, Is.True);
+            lobby = false;                           // (no lobby to show it on)
+            start.StartMatch();
+            Assert.That(flow.Calls, Is.EqualTo(new[] { "arena" }));
+        }
+
         // ---------------------------------------------------------------- the texts, the status line, the signature
 
         [Test]
@@ -257,7 +285,10 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
                 + "before a match. (The same Wi-Fi works too.)"));
             Assert.That(LanTexts.CodeLine("0427"), Is.EqualTo("CODE  0427"));
             Assert.That(LanTexts.CodeLine(""), Is.EqualTo("CODE  ----"), "before the code is made");
-            Assert.That(LanTexts.Tell("NORTH WOLF"), Is.EqualTo("Tell the other player this code. They tap JOIN, pick NORTH WOLF and type it."));
+            Assert.That(LanTexts.Tell("NORTH WOLF", "0A1B2C3D"),
+                Is.EqualTo("Tell the other player this code. They tap JOIN, pick NORTH WOLF #0A1B2C3D and type it."));
+            Assert.That(LanTexts.YourTag("0A1B2C3D"), Is.EqualTo("YOUR TAG  #0A1B2C3D"));
+            Assert.That(LanTexts.CheckTag("NORTH WOLF", "0a1b2c3d4e5f"), Is.EqualTo("CHECK: NORTH WOLF'S SCREEN SHOWS #0A1B2C3D"), "Cloud.friend_code");
             Assert.That(LanTexts.CodeHint("NORTH WOLF"), Is.EqualTo("NORTH WOLF'S CODE"));
             Assert.That(LanTexts.HostRow("NORTH WOLF", "0a1b2c3d4e5f"), Is.EqualTo("NORTH WOLF   #0A1B2C3D"), "Cloud.friend_code");
             Assert.That(LanTexts.CodeDigits(), Is.EqualTo("THE CODE HAS 4 DIGITS"));
@@ -269,6 +300,12 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(LanTexts.COULD_NOT_CONNECT, Is.EqualTo("COULD NOT CONNECT - MOBILE DATA OFF, VPN OFF, THEN TRY AGAIN"));
             Assert.That(LanTexts.Ended("left"), Is.EqualTo("THE OTHER PLAYER LEFT"));
             Assert.That(LanTexts.Ended("connection lost"), Is.EqualTo("CONNECTION LOST"));
+            // (Unity only: gap_lan_page.txt) what the phone itself tells of what is in the way
+            Assert.That(LanTexts.NetHint(LanAddresses.HINT_VPN),
+                Is.EqualTo("A VPN IS ON: turn it off on this phone, or the two phones may not find each other."));
+            Assert.That(LanTexts.NetHint(LanAddresses.HINT_MOBILE),
+                Is.EqualTo("MOBILE DATA IS IN USE: turn it off on this phone, or it may not find the other one on this Wi-Fi."));
+            Assert.That(LanTexts.NetHint(""), Is.EqualTo(""));
             Assert.That(LanTexts.Connecting("NORTH WOLF"), Is.EqualTo("CONNECTING TO NORTH WOLF..."));
             Assert.That(LanTexts.Joining("SOUTH WOLF"), Is.EqualTo("SOUTH WOLF IS JOINING..."));
             // The host's ACCEPT (main a685a805's lobby_lan.gd, the 21 Dec LAN fixes).
@@ -289,6 +326,178 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             Assert.That(LanTexts.LockedOut(), Is.EqualTo("TOO MANY WRONG CODES: WAIT 30 S, ASK FOR THE NEW CODE"));
             Assert.That(LanTexts.PairFailed("locked", "NORTH WOLF"), Is.EqualTo(LanTexts.LockedOut()));
             Assert.That(LanTexts.PairFailed("port"), Is.EqualTo("COULD NOT OPEN THE GAME HERE: TRY AGAIN"));
+            // Another version of the game (main's; the words themselves: LanGoldenTests, asked of the real game).
+            Assert.That(LanTexts.UPDATE_NEEDED, Is.EqualTo("UPDATE NEEDED"));
+            Assert.That(LanTexts.UpdateText(4, "1.14.1", 100), Is.EqualTo("OLDER GAME (1.14.1): UPDATE THAT PHONE"));
+            Assert.That(LanTexts.UpdateText(101, "", 100), Is.EqualTo("NEWER GAME: UPDATE THIS PHONE"));
+            Assert.That(LanTexts.UpdateText(101, null, 100), Is.EqualTo("NEWER GAME: UPDATE THIS PHONE"));
+            Assert.That(LanTexts.PairFailed("version", "NORTH WOLF"), Is.EqualTo("UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME"));
+        }
+
+        // Tools/ported_from/gap_lan_page.txt, ONE EMPTY LIST IS NO ANSWER: the page tells a player to turn the hotspot on only
+        // when the phone's own list says that it is off.
+        [Test]
+        public void AListOfAddressesThatCouldNotBeReadIsNotTakenForNoWifi()
+        {
+            var phone = new FakeLanNet(net, HostIp);
+            var files = new MemoryFileStore();
+            var lan = new Lan(phone, clock, files, new GameState(files, clock, null, log), null, log, null);
+            Assert.That(LanTab.NotOnWifi(lan), Is.False, "on Wi-Fi");
+            phone.Addresses = new[] { "127.0.0.1", "192.0.0.4", "fe80:0:0:0:0:0:0:1" };
+            Assert.That(LanTab.NotOnWifi(lan), Is.True, "neither Wi-Fi nor hotspot");
+            phone.Addresses = new string[0];
+            Assert.That(LanTab.NotOnWifi(lan), Is.False, "the system gave no list: its own hotspot may be on");
+            phone.Addresses = new[] { "192.168.1.10" };
+            Assert.That(LanTab.NotOnWifi(lan), Is.False, "Android alone tells of a Wi-Fi");
+            phone.Addresses = new[] { "127.0.0.1" };
+            lan.Autotest = "lan";
+            Assert.That(LanTab.NotOnWifi(lan), Is.False, "an automated run plays on 127.0.0.1");
+        }
+
+        [Test]
+        public void TwoVersionsOfTheGameSayWhyOnBothPages()
+        {
+            // Main's lobby_lan.gd (E8), a Godot phone (protocol 4, version 1.14.1) and this game's: before, both pages waited
+            // for ever and the JOIN's said to look at the hotspot.
+            TwoPhones();
+            host.Lan.Proto = 4;
+            host.Lan.Version = "1.14.1";
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId) && host.Lan.OtherVersionLooking(), 3.0), Is.True);
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME"));
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("A PHONE WITH ANOTHER VERSION IS LOOKING: BOTH PHONES NEED THE SAME UPDATE."));
+            Assert.That(guest.Tab.Signature(), Is.EqualTo("join||||false|" + hostId + ":NORTH WOLF:true"));
+            Assert.That(LanTexts.UpdateText((GDict)guest.Lan.Hosts[hostId], guest.Lan.Proto), Is.EqualTo("OLDER GAME (1.14.1): UPDATE THAT PHONE"));
+            for (int i = 0; i < (int)(LanTab.NOTHING_FOUND_MS / 16) + 60; i++)
+                Frame();
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME"), "not the hotspot hint, however long");
+            // It has no code field, whoever picks it (a game that was this version's when it was picked).
+            guest.Tab.Pick(hostId);
+            Assert.That(guest.Tab.CodeFieldShown(guest.Lan), Is.False);
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Assert.That(guest.Lan.Cloud.Room, Is.EqualTo(""), "nothing connects");
+            guest.Tab.Note = "";
+            // A game this phone can join beside it: the line is about that one.
+            Phone third = MakePhone("192.168.1.30", "key3_private", "EAST WOLF");
+            third.Tab.PressHost();
+            Assert.That(Until(() => { third.Lan.Process(0.016); return guest.Lan.Hosts.Count == 2; }, 3.0), Is.True);
+            Assert.That(guest.Tab.StatusText(), Is.EqualTo("TAP A GAME, THEN TYPE ITS CODE"));
+            // A note comes before the host's line; the line goes once nobody of another version looks any more.
+            host.Tab.Note = "THAT GAME IS BUSY";
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("THAT GAME IS BUSY"));
+            host.Tab.Note = "";
+            guest.Tab.PressCancel();
+            Assert.That(Until(() => host.Tab.StatusText() == "WAITING FOR THE OTHER PHONE...", (Lan.HOST_TIMEOUT_MS + 1000) / 1000.0), Is.True);
+            third.Lan.Stop();
+        }
+
+        [Test]
+        public void ARefusalForAnotherVersionSaysWhichPhoneNeedsTheUpdate()
+        {
+            TwoPhones();
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
+            host.Lan.Proto = Lan.PROTOCOL + 1;           // (a later build that lists itself under this one's number refuses this one)
+            host.Lan.Version = "1.16.0";
+            guest.Tab.Pick(hostId);
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Assert.That(Until(() => guest.Tab.Note != "", 3.0), Is.True);
+            Assert.That(guest.Tab.Note, Is.EqualTo("NEWER GAME (1.16.0): UPDATE THIS PHONE"));
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("A PHONE WITH ANOTHER VERSION IS LOOKING: BOTH PHONES NEED THE SAME UPDATE."));
+            // A host that gives the reason alone.
+            guest.Lan.RefusedProto = -1;
+            guest.Tab.OnPairFailed("version");
+            Assert.That(guest.Tab.Note, Is.EqualTo("UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME"));
+        }
+
+        [Test]
+        public void EachPlayerCanCheckTheOtherScreensTagBeforeTheMatch()
+        {
+            // Main's lobby_lan.gd build: two phones may carry one name; the tag (the start of the player ID) tells them apart.
+            // What one screen says of the other phone is what that phone's own screen shows.
+            TwoPhones();
+            Phone twin = MakePhone("192.168.1.30", "key3_private", "NORTH WOLF");     // (another host of the same name)
+            twin.Tab.PressHost();
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => { twin.Lan.Process(0.016); return guest.Lan.Hosts.Count == 2; }, 3.0), Is.True);
+            string onHost = LanTexts.YourTag(host.Lan.MyTag());
+            Assert.That(onHost, Is.Not.EqualTo(LanTexts.YourTag(twin.Lan.MyTag())));
+            string tag = onHost.Substring("YOUR TAG  ".Length);
+            Assert.That(tag, Has.Length.EqualTo(9), "# and eight letters");
+            Assert.That(LanTexts.HostRow(LanTab.HostName(guest.Lan, hostId), hostId), Does.EndWith("   " + tag), "the row to tap");
+            Assert.That(LanTexts.Tell(host.Tab.PlayerName, host.Lan.MyTag()), Does.Contain("pick NORTH WOLF " + tag + " and type it"));
+            guest.Tab.Pick(hostId);
+            Assert.That(LanTexts.CheckTag(LanTab.HostName(guest.Lan, hostId), guest.Tab.Picked), Is.EqualTo("CHECK: NORTH WOLF'S SCREEN SHOWS " + tag));
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Assert.That(Until(() => host.Lan.Asking != null && guest.Lan.WaitingAccept, 5.0), Is.True);
+            string mine = "#" + guest.Lan.MyTag();
+            Assert.That(guest.Tab.StatusText(), Does.EndWith("YOUR TAG " + mine));
+            GDict who = host.Lan.Asking.Who;
+            Assert.That(LanTexts.Asks(GV.Str(who["name"]), GV.Str(who["id"])), Is.EqualTo("SOUTH WOLF  " + mine + " WANTS TO PLAY"));
+            twin.Lan.Stop();
+        }
+
+        [Test]
+        public void WhileAPaidMatchHoldsThisPhoneHostAndJoinOnlySayWhy()
+        {
+            // server_api.gd local_match_why (G1): in a paid room, or with its START gone and its match not begun, the match
+            // that costs money comes first: its host may START meanwhile, and a player away from it loses the fee.
+            Assert.That(LanTexts.PAID_ROOM, Is.EqualTo("YOU ARE IN A PAID ROOM: LEAVE IT FIRST."));
+            Assert.That(LanTexts.PAID_WAIT, Is.EqualTo("YOUR PAID MATCH HAS NOT STARTED: TAP START IN THE ROOM AGAIN, OR LEAVE THE ROOM. IF NOBODY PLAYS IT, EVERY ENTRY FEE COMES BACK BY ITSELF."));
+            TwoPhones();
+            host.Tab.Service();
+            foreach (string why in new[] { LanTexts.PAID_ROOM, LanTexts.PAID_WAIT })
+            {
+                host.Game.Why = why;
+                Assert.That(host.Tab.StatusText(), Is.EqualTo(why), "said before any tap");
+                int redraws = host.Window.Redraws;
+                host.Tab.PressHost();
+                Assert.That(host.Lan.Role, Is.EqualTo(""), "HOST does nothing");
+                Assert.That(host.Lan.GettingReady(), Is.False);
+                Assert.That(host.Tab.StatusText(), Is.EqualTo(why));
+                host.Tab.Picked = "somebody";
+                host.Tab.PressJoin();
+                Assert.That(host.Lan.Role, Is.EqualTo(""), "JOIN does nothing");
+                Assert.That(host.Tab.Picked, Is.EqualTo(""));
+                Assert.That(host.Tab.StatusText(), Is.EqualTo(why));
+                Assert.That(host.Window.Redraws, Is.EqualTo(redraws + 2));
+            }
+            // Out of the paid room: the line goes, HOST opens.
+            host.Game.Why = "";
+            Assert.That(host.Tab.StatusText(), Is.EqualTo("PLAY WITHOUT INTERNET"), "nothing left of it");
+            host.Tab.PressHost();
+            Assert.That(host.Lan.Role, Is.EqualTo("host"));
+        }
+
+        [Test]
+        public void APairingThatCompletesWhileAPaidMatchHoldsThisPhoneIsLeft()
+        {
+            // lobby_lan.gd _on_session: the other phone is told, no match loads here and Game.session stays as it was
+            TwoPhones();
+            host.Tab.PressHost();
+            guest.Tab.PressJoin();
+            string hostId = host.Lan.Cloud.MyId;
+            Assert.That(Until(() => guest.Lan.Hosts.Has(hostId), 3.0), Is.True);
+            guest.Tab.Pick(hostId);
+            guest.Tab.ConnectTo(host.Lan.Code);
+            Accept();
+            host.Game.Why = LanTexts.PAID_ROOM;
+            Assert.That(Until(() => host.Ended.Count > 0 && guest.Ended.Count > 0, 5.0), Is.True, "both sessions are over");
+            Assert.That(host.Ended, Is.EqualTo(new[] { "left" }));
+            Assert.That(host.Tab.Note, Is.EqualTo(LanTexts.PAID_ROOM), "why, not THE OTHER PLAYER LEFT");
+            Assert.That(host.Tab.StatusText(), Is.EqualTo(LanTexts.PAID_ROOM));
+            Assert.That(host.Flow.Calls, Is.Empty, "no match");
+            Assert.That(host.Game.Sessions, Is.Empty);
+            Assert.That(host.State.Online, Is.False);
+            Assert.That(host.Lobby.StartDisabled, Is.False, "START as it was");
+            Assert.That(host.Closes, Is.EqualTo(0), "the page stays");
+            Assert.That(guest.Ended, Is.EqualTo(new[] { "left" }), "the other phone is told");
         }
 
         [Test]
@@ -661,7 +870,7 @@ namespace WolfArena.Net.Protocol.Tests.LanPlay
             int redraws = host.Window.Redraws;
             Assert.That(host.Lan.Host(), Is.True);
             Assert.That(host.Window.Redraws, Is.EqualTo(redraws), "code_changed is not heard");
-            host.Lan.Asking = new LanAsking(new FakeTcp(net, "192.168.1.30"), null, new GDict { ["name"] = "THIRD" }, null, 0);
+            host.Lan.Asking = new LanAsking(new FakeTcp(net, "192.168.1.30"), null, new GDict { ["name"] = "THIRD" }, null, null, 0);
             host.Lan.EndAsk("");
             Assert.That(host.Window.Redraws, Is.EqualTo(redraws), "ask_changed is not heard");
             host.Lan.Stop();

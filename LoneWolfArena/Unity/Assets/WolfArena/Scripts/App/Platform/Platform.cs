@@ -79,6 +79,21 @@ namespace WolfArena.App
         /// The fastest of the same display's getSupportedRefreshRates() (its rates without another resolution); null when
         /// there is no display or it tells none.
         double? DisplayTopRate();
+        /// The height of the app's window in its own pixels (activity.getWindow().getDecorView().getHeight()); 0 while there
+        /// is no window. This and the two under it are asked a few times a second while a field is typed in: they allocate
+        /// nothing after the first ask, and give 0 where a Java call fails.
+        int WindowHeight();
+        /// Android 11 and up: how much of the window the phone's keyboard covers from below, in the window's pixels
+        /// (getRootWindowInsets().getInsets(WindowInsets.Type.ime()).bottom): 0 while it is closed, and for one that floats.
+        int KeyboardInset();
+        /// Before Android 11: where the visible part of the window ends (getWindowVisibleDisplayFrame's bottom, in pixels
+        /// from the top of the screen): the keyboard's top edge while it is up, a bar's where one is shown.
+        int VisibleFrameBottom();
+        /// Whether the activity's text input still wants its keyboard (GameActivity's: the games-activity library's
+        /// InputConnection.getSoftKeyboardActive()): its done key takes that back before the keyboard goes, the phone's back
+        /// hides the keyboard alone. Null: not known (another activity, or a build that gave the library's fields other
+        /// names: R8 needs a keep rule for GameActivity.mSurfaceView and its view's mInputConnection).
+        bool? KeyboardWanted();
 
         // ---------------------------------------------------------------- Unity and the desktop
         /// Linux: /etc/machine-id's first line that is not empty after strip_edges(), "" when it cannot be read.
@@ -88,8 +103,6 @@ namespace WolfArena.App
         string DeviceModel { get; }
         /// GUIUtility.systemCopyBuffer.
         string Clipboard { get; set; }
-        /// TouchScreenKeyboard.area.height (screen pixels; 0 while no keyboard is up).
-        float KeyboardHeight { get; }
         /// Screen.safeArea (screen pixels, y up from the bottom) and the screen's size.
         Rect SafeArea { get; }
         int ScreenWidth { get; }
@@ -103,7 +116,7 @@ namespace WolfArena.App
         void ShareText(string text, string title);
     }
 
-    public sealed class Platform : IPlatform, IShareSheet, IScreenRateNow
+    public sealed class Platform : IPlatform, IShareSheet, IScreenRateNow, IKeyboardDoneKey
     {
         /// net_voice.gd MIC_PERMISSION.
         public const string MIC_PERMISSION = "android.permission.RECORD_AUDIO";
@@ -125,6 +138,11 @@ namespace WolfArena.App
         public const int API_OREO = 26;
         /// Android 9 (API 28): PackageManager.hasSigningCertificate (guard.gd asks for that method).
         public const int API_PIE = 28;
+        /// Android 11 (API 30): WindowInsets.Type.ime(), the keyboard's own word.
+        public const int API_R = 30;
+        /// Before Android 11 the keyboard is what hides at least this much of the window from below: a navigation bar hides
+        /// up to 48 dp, a seventh of the lowest screen (320 dp), and a keyboard a third and more.
+        public const double KEYBOARD_LEAST = 0.2;
 
         readonly IOsCalls os;
         readonly ILog log;
@@ -401,17 +419,58 @@ namespace WolfArena.App
         // ---------------------------------------------------------------- the screen
 
         /// DisplayServer.virtual_keyboard_get_height(): the on-screen keyboard's height in window (screen) pixels, 0
-        /// while it is down. On a phone Unity's keyboard area (the Unity game opens its keyboard through
-        /// TouchScreenKeyboard: in the same pixels as Screen.width and Screen.height); Godot's desktops have none: 0.
+        /// while it is down or floats; Godot's desktops have none: 0. Android is asked (WindowInsets, before Android 11 the
+        /// visible display frame), as Godot's Java code does: Unity's TouchScreenKeyboard.area is always empty on Android
+        /// (Unity's own code answers four zeros there, with either activity). The window's pixels are the screen's
+        /// (the camera's cutout and the bars' room belong to it: androidRenderOutsideSafeArea, full screen); where the game
+        /// draws its picture in fewer, the height is given in the picture's (Screen.height), as bar_top compares the two.
         public int VirtualKeyboardHeight
         {
             get
             {
                 if (!OnAndroid)
                     return 0;
-                float h = os.KeyboardHeight;
-                return h > 0f && !float.IsNaN(h) ? Mathf.RoundToInt(h) : 0;
+                try
+                {
+                    int window = os.WindowHeight();
+                    int covered = window > 0 ? KeyboardOver(window) : 0;
+                    return covered <= 0 ? 0
+                        : (int)((Math.Min(covered, window) * (long)os.ScreenHeight + window / 2) / window);
+                }
+                catch (Exception)
+                {
+                    return 0;
+                }
             }
+        }
+
+        /// Not Godot's (IKeyboardDoneKey). With GameActivity, this app's Android entry, TouchScreenKeyboard.status is Done
+        /// whatever closed the keyboard (its glue only tells that it is no longer to be seen), so its text input is asked.
+        public bool KeyboardDoneKey
+        {
+            get
+            {
+                if (!OnAndroid)
+                    return true;
+                try
+                {
+                    return os.KeyboardWanted() == false;    // (not known: nothing is submitted for the player)
+                }
+                catch (Exception)
+                {
+                    return false;
+                }
+            }
+        }
+
+        /// How many of the window's `window` pixels the keyboard covers from below.
+        int KeyboardOver(int window)
+        {
+            if (os.SdkInt() >= API_R)
+                return os.KeyboardInset();
+            int visible = os.VisibleFrameBottom();
+            int covered = visible > 0 ? window - visible : 0;
+            return covered < window * KEYBOARD_LEAST ? 0 : covered;
         }
 
         /// DisplayServer.screen_get_refresh_rate(), for the frame rates the settings offer. DIFFERENT FROM GODOT on a phone,

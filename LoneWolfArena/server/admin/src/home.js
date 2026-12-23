@@ -2,14 +2,20 @@
 import { HttpError, ok } from './http.js';
 import { GATED, NEW_OP, amountOf, bad, change, newTok, opOf, stmt, textOf } from './db.js';
 import { mintLimit, mintOk, mintUsedSql, overMint } from './mint.js';
+import { notTwice, seenOf, twiceBefore } from './twice.js';
 import { settings } from '../../src/settings.js';
 import { ADMIN_WAIT_MS, noteRows } from '../../src/notify.js';
 import { DAY, IST_OFFSET, MINUTE } from '../../src/config.js';
 import { istDay } from '../../src/util.js';
 
+// The rupees of some orders together, in paise.
+const PAISE = 'COALESCE(SUM(CAST(ROUND(CAST(inr AS REAL) * 100) AS INTEGER)), 0)';
+
 // GET home -> {accounts, open, blocked, moved, limit, seen5m, seen24h, new_today, deposit, winning,
-//   escrow, withdrawals: {n, coins}, orders_today: {n, inr}, orphans: {n, inr}, rooms: {open,
-//   running}, maintenance, notice, features, downloads}. orphans: every order paid after its account
+//   escrow, withdrawals: {n, coins}, orders_today: {n, inr}, by_hand_today: {n, inr}, orphans: {n,
+//   inr}, rooms: {open, running}, maintenance, notice, features, downloads}. orders_today: the orders
+//   whose money came in today; by_hand_today: the older ones an admin closed today (books.js CREDIT
+//   THIS ORDER, SETTLED WITH ADD: their money came in before). orphans: every order paid after its account
 //   was deleted (state 'orphan': no coins went anywhere; the owner refunds it by UPI; one he marked
 //   REFUNDED BY UPI is 'upi_refunded' and no longer counts, nor does one credited when its phone
 //   made the account again: 'paid' then, in orders_today of that day, src/pay.js creditOnReturn).
@@ -32,10 +38,12 @@ export async function home(cx) {
           (SELECT COALESCE(SUM(amt * held), 0) FROM entries WHERE st IN ('paid', 'in')) AS escrow,
           (SELECT COUNT(*) FROM withdrawals WHERE state = 'requested') AS wd_n,
           (SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE state = 'requested') AS wd_coins,
-          (SELECT COUNT(*) FROM pay_orders WHERE state = 'paid' AND paid_at >= ?3) AS paid_n,
-          (SELECT COALESCE(SUM(CAST(ROUND(CAST(inr AS REAL) * 100) AS INTEGER)), 0) FROM pay_orders WHERE state = 'paid' AND paid_at >= ?3) AS paid_paise,
+          (SELECT COUNT(*) FROM pay_orders WHERE state = 'paid' AND paid_at >= ?3 AND credited_by = '') AS paid_n,
+          (SELECT ${PAISE} FROM pay_orders WHERE state = 'paid' AND paid_at >= ?3 AND credited_by = '') AS paid_paise,
+          (SELECT COUNT(*) FROM pay_orders WHERE state = 'paid' AND paid_at >= ?3 AND credited_by != '') AS hand_n,
+          (SELECT ${PAISE} FROM pay_orders WHERE state = 'paid' AND paid_at >= ?3 AND credited_by != '') AS hand_paise,
           (SELECT COUNT(*) FROM pay_orders WHERE state = 'orphan') AS orphan_n,
-          (SELECT COALESCE(SUM(CAST(ROUND(CAST(inr AS REAL) * 100) AS INTEGER)), 0) FROM pay_orders WHERE state = 'orphan') AS orphan_paise,
+          (SELECT ${PAISE} FROM pay_orders WHERE state = 'orphan') AS orphan_paise,
           (SELECT COUNT(*) FROM challenges WHERE state = 'open') AS rooms_open,
           (SELECT COUNT(*) FROM challenges WHERE state = 'started') AS rooms_running`)
       .bind(cx.now - 5 * MINUTE, cx.now - DAY, today)
@@ -50,15 +58,15 @@ export async function home(cx) {
     accounts: r.accounts, open: r.open, blocked: r.blocked, moved: r.accounts - r.open - r.blocked, limit: cfg.max_accounts,
     seen5m: r.seen5m, seen24h: r.seen24h, new_today: r.new_today, deposit: r.deposit, winning: r.winning, escrow: r.escrow,
     withdrawals: { n: r.wd_n, coins: r.wd_coins }, orders_today: { n: r.paid_n, inr: rupees(r.paid_paise) },
+    by_hand_today: { n: r.hand_n, inr: rupees(r.hand_paise) },
     orphans: { n: r.orphan_n, inr: rupees(r.orphan_paise) },
     rooms: { open: r.rooms_open, running: r.rooms_running },
     maintenance: cfg.maintenance, notice: cfg.notice, features: cfg.features, downloads, backup, crashes,
   });
 }
 
-// A database of another Worker, read through a binding that admin/wrangler.toml keeps commented out
-// until that database exists: null when the binding or its table is not there (NOT SET UP), {err:
-// true} when the read fails (HOME loads all the same; the log says which).
+// A database of another Worker (admin/wrangler.toml): null when the binding or its table is not there
+// (NOT SET UP), {err: true} when the read fails (HOME loads all the same; the log says which).
 async function other(name, db, read) {
   if (!db) return null;
   try {
@@ -74,9 +82,10 @@ async function other(name, db, read) {
 export const BACKUP_LATE = 8 * DAY; // HOME turns red when the last good copy is older
 
 // wa-backup's weekly copies of this database (its own database wolf-arena-backup, the binding
-// BACKUP; ../../backup/README.txt), only SELECTs: {last: the newest good run ('ok', or 'partial':
-// some tables left out for size, skipped_size) {run, at, state, tables, rows, bytes, took_ms,
-// size, skipped_size} or null, newest: the newest run of any state {run, at, state, error} or null,
+// BACKUP; ../../backup/README.txt), only SELECTs: {last: the newest good run ('ok', or 'partial': not
+// everything fitted) {run, at, state, tables, rows, bytes, took_ms, size, skipped_size: the tables
+// left out, only: those of them whose rooms under way are in it all the same, behind: {table: rows
+// still to copy}} or null, newest: the newest run of any state {run, at, state, error} or null,
 // db_size: the backup database's bytes after its newest measured run, late: no good copy in
 // BACKUP_LATE}.
 function backupOf(env, now) {
@@ -89,17 +98,19 @@ function backupOf(env, now) {
     ]);
     const g = good.results[0];
     const n = newest.results[0];
-    let skipped = [];
-    if (g) {
-      try {
-        const m = JSON.parse(g.manifest);
-        if (Array.isArray(m.skipped_size)) skipped = m.skipped_size.filter((t) => typeof t === 'string');
-      } catch {
-        skipped = [];
-      }
+    let m = {};
+    try {
+      m = JSON.parse(g ? g.manifest : '{}') ?? {};
+    } catch {
+      m = {};
     }
+    const skipped = (Array.isArray(m.skipped_size) ? m.skipped_size : []).filter((t) => typeof t === 'string');
+    const last = g && {
+      run: g.run, at: g.started, state: g.state, tables: g.tables, rows: g.rows, bytes: g.bytes, took_ms: g.took_ms, size: g.size,
+      skipped_size: skipped, only: skipped.filter((t) => m.tables?.[t]?.only), behind: m.behind ?? {},
+    };
     return {
-      last: g ? { run: g.run, at: g.started, state: g.state, tables: g.tables, rows: g.rows, bytes: g.bytes, took_ms: g.took_ms, size: g.size, skipped_size: skipped } : null,
+      last: last ?? null,
       newest: n ? { run: n.run, at: n.started, state: n.state, error: n.error } : null,
       db_size: size.results[0] ? size.results[0].size : 0,
       late: !g || now - g.started > BACKUP_LATE,
@@ -190,12 +201,13 @@ export async function bonusPreview(cx) {
   return ok({ count: r.n, total: r.n * o.amount, ...o, mint_left: limit ? Math.max(0, limit - r.used) : null });
 }
 
-// POST bonus {amount, wallet, reason, once, expect, op} -> {again, count, total}: ONE batch for every
+// POST bonus {amount, wallet, reason, once, expect, op, seen?} -> {again, count, total}: ONE batch for every
 // account it goes to: the audit row (the gate: the count must still be `expect`, the number the
 // confirm showed), every balance, and a ledger row each (kind 'admin_bonus', note = the reason, ref
 // "L<n>" = the audit row), which the player reads as "Bonus: <reason>". 409 "count" {count}: the
 // number changed since the confirm (show it again). Its total counts toward the panel's daily limit
-// of added COINS (mint.js): 409 "mint" {why, limit, used, left} past it, nothing paid.
+// of added COINS (mint.js): 409 "mint" {why, limit, used, left} past it, nothing paid. seen: as of
+// ADD (twice.js): 409 "twice" when the same bonus was given since the admin looked.
 export async function bonusAll(cx) {
   const b = cx.body;
   const o = bonusOf(b);
@@ -205,14 +217,17 @@ export async function bonusAll(cx) {
   const db = cx.env.DB;
   const w = o.wallet === 'winning' ? o.amount : 0;
   const limit = mintLimit(cx.env);
-  // ?5 reason, ?6 once, ?7 amount, ?8 w, ?9 expect, ?10 wallet, ?11 the mint limit (0: none)
-  const P = [op, tok, cx.now, cx.session.user, o.reason, o.once, o.amount, w, b.expect, o.wallet, limit];
+  // ?5 reason, ?6 once, ?7 amount, ?8 w, ?9 expect, ?10 wallet, ?11 the mint limit (0: none), ?12 seen
+  const P = [op, tok, cx.now, cx.session.user, o.reason, o.once, o.amount, w, b.expect, o.wallet, limit, seenOf(b)];
+  // (with once, a bonus of the same reason is no second one: its players are left out)
+  const same = { of: "action = 'bonus_all' AND NOT (?6 = 1 AND reason = ?5 COLLATE NOCASE)", wallet: '?10', amount: '?7', seen: '?12' };
   const res = await change(
     db,
     [
       stmt(db, `INSERT INTO admin_log (at, user, action, target, detail, reason, op, tok)
         SELECT ?3, ?4, 'bonus_all', '', json_object('wallet', ?10, 'amount', ?7, 'once', ?6, 'accounts', c.n, 'total', c.n * ?7), ?5, ?1, ?2
-        FROM (SELECT COUNT(*) AS n FROM accounts WHERE ${ELIGIBLE}) c WHERE c.n = ?9 AND ${mintOk('?11', 'c.n * ?7')} AND ${NEW_OP}`, P),
+        FROM (SELECT COUNT(*) AS n FROM accounts WHERE ${ELIGIBLE}) c WHERE c.n = ?9 AND ${mintOk('?11', 'c.n * ?7')}
+          AND ${notTwice(same)} AND ${NEW_OP}`, P),
       stmt(db, `UPDATE accounts SET coins = coins + ?7, win_coins = win_coins + ?8, op = ?2 WHERE ${ELIGIBLE} AND ${GATED}`, P),
       stmt(db, `INSERT INTO ledger (pid, d, w, kind, ref, at, bal, note)
         SELECT id, ?7, ?8, 'admin_bonus', 'L' || (SELECT n FROM admin_log WHERE op = ?1), ?3, coins, ?5 FROM accounts
@@ -234,6 +249,8 @@ export async function bonusAll(cx) {
   );
   const row = await db.prepare('SELECT detail FROM admin_log WHERE op = ?1').bind(op).first();
   if (res.state === 'no') {
+    const twice = await twiceBefore(db, same, P);
+    if (twice) throw twice;
     const n = await stmt(db, `SELECT COUNT(*) AS n FROM accounts WHERE ${ELIGIBLE}`, P).first();
     const over = n.n === b.expect ? await overMint(db, cx.now, limit, n.n * o.amount) : null;
     if (over) throw over;

@@ -1,7 +1,9 @@
 // The lan lane, STEP 1: Assets/WolfArena/Scripts/Net.Protocol/Lan/Lan.cs, ported from scripts/lan.gd on main b2353d6
 // (the file's last commit 65f9cbc; Tools/ported_from/lan.txt): PLAY WITHOUT INTERNET's signals, constants and vars
 // (in lan.gd's order), the identity (_identity), the pairing code (new_code, _new_code), getting_ready, paired_with,
-// the discovery packets (beacon, read_beacon, is_seek, _number) and what the local match changes of Cloud's rules
+// the discovery packets (beacon, read_beacon, is_seek, _number), the versions of the game (main a404eb58: app_version,
+// version_text, other_seek, other_version_looking, caps_ok, caps_of, shared_caps) and what the local match changes of
+// Cloud's rules
 // (grace_ms, resume_allowed, self_grace_ms, direct_allowed, link_tag). The pairing (pairing_key, pair_text, room_keys,
 // pair_message, check_pair) and the frames (_frame_to): LanPairing.cs. STEP 2: HOST, JOIN and discovery (host, seek,
 // stop, _open_udp, local_address, broadcast_addresses, _send_datagram, _poll_udp, _multicast_lock): Lan.Discovery.cs;
@@ -25,6 +27,10 @@
 //     the function in the game's debug builds, so the packet is not taken; here it is not taken either (a type check).
 //   - The node's _ready (status "offline"; its name and process mode are the node's) is Ready(), which App calls once
 //     when it makes the Lan, as NetHost calls Cloud.Ready().
+//   - app_version() is static in Godot and reads the project's settings: here it is the Lan's own (Version), which App
+//     gives it (the installed app's); CAPS is a const there and here, and Caps what this Lan lists (a test's: a later
+//     build's). A caps list is a List<object> of texts in the messages (as every Array of the port) and a List<string>
+//     as the port keeps it.
 using System;
 using System.Collections.Generic;
 using WolfArena.Core;
@@ -46,10 +52,14 @@ namespace WolfArena.Net.Protocol
     /// code. Only finding the other phone, pairing and the transport are here.
     ///
     /// Finding: HOST opens a TCP port and says so on UDP port DISCOVERY_PORT once a second (broadcast on its private
-    /// networks' /24, else the limited broadcast: {lw, t "host", id, name, outfit, public key, port, nonce}); JOIN
-    /// listens there, asks too ("seek" with a random number for each JOIN, never the player id, which a host answers
-    /// straight back) and lists the hosts it hears (read_beacon checks each). What comes from the network is read
-    /// quietly (ReadJson).
+    /// networks' /24, else the limited broadcast, on no network to nobody: {lw, t "host", id, name, outfit, public key,
+    /// port, nonce, version, optional features}); JOIN listens there, asks too ("seek" with a random number for each JOIN
+    /// and the version, never the player id, which a host answers straight back) and lists the hosts it hears (read_beacon
+    /// checks each). What comes from the network is read quietly (ReadJson).
+    /// Versions: "lw" is the wire contract's number (PROTOCOL). A host of another number is listed as UPDATE NEEDED and
+    /// never joined, a JOIN of another number is noticed (OtherVersionLooking), and a pairing message of another number is
+    /// refused by that reason: the Godot game's phones (4 and below) and this game's (100 and up) are two such versions.
+    /// What every later build must keep for this one to understand it: Tools/ported_from/gap_lan_page.txt.
     /// Pairing: the host shows a PAIRING CODE (CODE_DIGITS digits). The guest picks the host, types the code and
     /// connects: its "pair" message carries a fresh 32-byte secret encrypted with the host's public key (RSA), its own
     /// public key and a signature with it (its id is the hash of that key, as online), and an HMAC tag with a key
@@ -62,7 +72,7 @@ namespace WolfArena.Net.Protocol
     /// + HMAC-SHA256, a counter against replays), one frame on the TCP connection (2-byte length, then the bytes; TCP keeps
     /// them in order, as the relay does). Frames go out without ever holding the game (a queue sent with put_partial_data;
     /// more than MAX_QUEUE waiting: the other phone stopped taking them, connection lost). Others on the same Wi-Fi see the
-    /// hosts' names and outfits, never a match.
+    /// hosts' names, outfits and versions, never a match.
     /// A phone whose Wi-Fi address went away in a match ends it as "connection lost" (it is the one that dropped out);
     /// a closed connection is the other phone leaving.
     public sealed partial class Lan
@@ -70,7 +80,7 @@ namespace WolfArena.Net.Protocol
         // ---------------------------------------------------------------- the signals (lan.gd 30-32)
 
         public event Action HostsChanged;   // hosts_changed: the JOIN list changed
-        public event Action<string> PairFailed;   // pair_failed(why: String): this phone's JOIN was refused: "code" (wrong), "busy", "declined" (the host said NO), "slow" (it did not answer in time), "locked" (too many wrong codes: no try for LOCK_MS), "gone"; or "port": a HOST or JOIN that waited for the key could not open (the last two Unity only: unity_only.txt)
+        public event Action<string> PairFailed;   // pair_failed(why: String): this phone's JOIN was refused: "code" (wrong), "busy", "declined" (the host said NO), "slow" (it did not answer in time), "locked" (too many wrong codes: no try for LOCK_MS), "version" (another version of the game: RefusedProto, RefusedVersion), "gone"; or "port": a HOST or JOIN that waited for the key could not open (locked, version and port Unity only: unity_only.txt, gap_lan_page.txt)
         public event Action CodeChanged;   // code_changed: the host shows a new pairing code
         public event Action AskChanged;   // ask_changed: HOST: a guest asks to play (Asking) or that ask is over (LastAsk)
 
@@ -82,8 +92,10 @@ namespace WolfArena.Net.Protocol
         /// 100: the Unity game's own, a deliberate difference from lan.gd (the 21 Dec LAN fixes). The Godot game keeps
         /// its numbers below 100 (lan.gd's PROTOCOL note: 2 up to 1.13.0, 3 the gun numbers of Weapons.NUMBERS_V 2,
         /// 4 from 1.14.1; "the Unity game's start at 100, so the two engines never pair"): a Godot phone and a Unity
-        /// phone never pair, and neither reads the other as an older version of its own game. The goldens' datagrams
-        /// carry Godot's numbers (LanGoldenTests reads them with Proto, ReadBeacon's `mine`).
+        /// phone never pair: each lists the other as UPDATE NEEDED (the Unity game is the Godot game's update). The
+        /// goldens' datagrams carry Godot's numbers (LanGoldenTests reads them with Proto, ReadBeacon's `mine`).
+        /// From 100 on an optional feature goes through CAPS, not a new number; what both phones must agree on (the gun
+        /// numbers, the map, the rounds, the messages of a match) takes the next one.
         public const long PROTOCOL = 100;
         public const long CODE_DIGITS = 4;
         public const long MAX_TRIES = 5;   // wrong codes before the host shows a new one (and locks the tries)
@@ -99,17 +111,34 @@ namespace WolfArena.Net.Protocol
         public const long MAX_HOSTS = 16;
         public const long MAX_PENDING = 4;
         public const long STRETCH = 2000;   // HMAC rounds from the code to the pairing key
+        /// The optional features this build has ("caps": a phone uses one only when both phones list it; unknown ones are
+        /// ignored): none yet.
+        public static readonly IReadOnlyList<string> CAPS = Array.Empty<string>();
+        public const long CAPS_MAX = 16;   // a caps list has at most so many, each a short lower-case word
 
         public long Proto = PROTOCOL;   // (proto) the protocol this phone speaks: PROTOCOL (a golden test's: Godot's)
+        /// [C#] What this phone's beacon, seek and pairing message say of its version ("v", AppVersion): App gives the
+        /// installed app's. For the players' eyes (UPDATE NEEDED); nothing is decided by it.
+        public string Version = BuildInfo.Version;
+        /// [C#] The optional features this phone lists: CAPS (a test's: a later build's).
+        internal IReadOnlyList<string> Caps = CAPS;
         public string Role = "";   // "", "host" (HOST: shows the code) or "join" (JOIN: lists the hosts)
         public string Code = "";   // the pairing code this phone shows as the host
-        public GDict Hosts = new GDict();   // JOIN: id -> {"name", "bundle", "pk", "ip", "port", "nonce", "seen"}
+        /// JOIN: id -> {"name", "bundle", "pk", "ip", "port", "nonce", "v", "caps", "seen"}; a host of another protocol
+        /// {"name", "proto", "v", "update": true, "ip", "seen"} (UPDATE NEEDED, never joined: NeedsUpdate).
+        public GDict Hosts = new GDict();
         /// HOST: the guest whose pairing checked out and that waits for this player's ACCEPT (null: none).
         public LanAsking Asking = null;   // (asking)
         public GDict LastAsk = new GDict();   // HOST: how the last ask ended: {"name", "why": "ok", "declined", "slow", "busy", "gone"}
         public bool WaitingAccept = false;   // JOIN: the host asks its player first (it said "wait")
         public string RefusedBy = "";   // JOIN: the name of the host that said no last
+        /// [Unity only: gap_lan_page.txt] JOIN: the protocol and the version of a host that said no because it is another
+        /// version of the game (-1 and "": it did not say).
+        public long RefusedProto = -1;
+        public string RefusedVersion = "";
         public long LockUntil = 0;   // HOST: after MAX_TRIES wrong codes no try is checked before this (ticks ms)
+        public long OtherSeekMs = 0;   // (other_seek_ms) HOST: when a JOIN of another protocol was heard last (ticks ms)
+        public List<string> SessionCaps = new List<string>();   // (session_caps) the optional features both phones of this pairing list
         /// Ports hellos go to and the one this phone listens on (tests run two copies on one machine).
         public List<long> DestPorts = new List<long> { DISCOVERY_PORT };   // dest_ports (Array[int])
         public long ListenPort = DISCOVERY_PORT;
@@ -173,6 +202,15 @@ namespace WolfArena.Net.Protocol
 
         /// (_ready) The node enters the tree (Game.lan_service()): offline until a pairing connects.
         public void Ready() => Cloud.Status = "offline";
+
+        /// (Game.lan.stop(), Game.lan.forget_me(): settings_account.gd forget_everything) DELETE MY DATA: HOST and JOIN stop, a
+        /// match or a pairing ends for the other phone too, and the Lan's own copy of this player's key and id is forgotten:
+        /// the next HOST or JOIN takes the next player's (Identity).
+        public void ForgetMe()
+        {
+            Stop();
+            Cloud.ForgetMe();
+        }
 
         /// (_identity) The player id and key are the ones the online mode uses (made once, kept on the phone).
         internal bool Identity()
@@ -245,54 +283,174 @@ namespace WolfArena.Net.Protocol
         {
             ["lw"] = Proto, ["t"] = "host", ["id"] = Cloud.MyId, ["name"] = GV.Str(game.Profile["name"]),
             ["bundle"] = GV.Str(game.Profile["bundle"]), ["pk"] = Cloud.PkPem, ["port"] = ServerPort, ["nonce"] = Nonce,
+            ["v"] = AppVersion(), ["caps"] = Texts(Caps),
         };
 
-        /// A host's beacon from the network, checked: {} unless every field is right (the id is the hash of the key it
-        /// carries, a key of the one form this game writes (Cloud.KeyTextOk: one key, one id), the name is cleaned, the
-        /// outfit known, the port a real one), of this phone's protocol (`mine`: the Lan's Proto). Read quietly (ReadJson:
-        /// the 21 Dec LAN fixes, main's read_json). A beacon of another protocol is {} too: main lists it as UPDATE
-        /// NEEDED, not here yet.
+        /// A host's beacon from the network, checked: {} unless every field is right. Of this phone's protocol (`mine`: the
+        /// Lan's Proto): the id is the hash of the key it carries, a key of the one form this game writes (Cloud.KeyTextOk:
+        /// one key, one id), the name is cleaned, the outfit known, the port a real one, its version and caps read (wrong
+        /// ones count as none). Of another protocol (another version of the game: "lw", "t", "id", "name" and "pk" keep
+        /// their shape in every one): only {"id", "name", "v", "proto", "update": true}, listed as UPDATE NEEDED and never
+        /// joined. Read quietly (ReadJson: the 21 Dec LAN fixes, main's read_json).
         /// [C#: static in Godot, reading the Game autoload: here `game` cleans the name.]
         public static GDict ReadBeacon(byte[] pkt, GameState game, long mine = PROTOCOL)
         {
             if (pkt == null || pkt.Length > MAX_DATAGRAM || pkt.Length == 0 || pkt[0] != 0x7B)
                 return new GDict();
             GDict d = ReadJson(pkt);
-            if (ProtocolOf(d) != mine || Kind(d) != "host")
+            long lw = ProtocolOf(d);
+            if (lw < 0 || Kind(d) != "host" || !(d.Get("id") is string id) || !(d.Get("name") is string name) || !(d.Get("pk") is string pk))
                 return new GDict();
-            foreach (string k in BeaconTexts)
+            if (GStr.Length(pk) > 1200 || id != GStr.Left(GStr.Sha256Text(pk), 32))
+                return new GDict();
+            string who = game.CleanName(GStr.Left(name, 64));
+            var found = new GDict { ["id"] = id, ["name"] = who != "" ? who : "PLAYER", ["v"] = VersionText(d.Get("v")) };
+            if (lw != mine)
             {
-                if (!(d.Get(k) is string))
-                    return new GDict();
+                found["proto"] = lw;
+                found["update"] = true;
+                return found;
             }
-            string pk = (string)d["pk"];
-            if (!Cloud.KeyTextOk(pk) || (string)d["id"] != GStr.Left(GStr.Sha256Text(pk), 32) || GStr.Length((string)d["nonce"]) != 32
-                || !Whole(d.Get("port"), 1024.0, 65535.0))
+            if (!Cloud.KeyTextOk(pk) || !(d.Get("bundle") is string bundle) || !(d.Get("nonce") is string nonce)
+                || GStr.Length(nonce) != 32 || !Whole(d.Get("port"), 1024.0, 65535.0))
                 return new GDict();
-            string who = game.CleanName(GStr.Left((string)d["name"], 64));
-            return new GDict
-            {
-                ["id"] = (string)d["id"], ["name"] = who != "" ? who : "PLAYER", ["pk"] = pk, ["port"] = GV.Int(d["port"]),
-                ["nonce"] = (string)d["nonce"], ["bundle"] = SaveTables.BundleInfoId(GStr.Left((string)d["bundle"], 32)),
-            };
+            found["pk"] = pk;
+            found["port"] = GV.Int(d["port"]);
+            found["nonce"] = nonce;
+            found["caps"] = Texts(CapsOf(d.Get("caps")));
+            found["bundle"] = SaveTables.BundleInfoId(GStr.Left(bundle, 32));
+            return found;
         }
 
-        static readonly string[] BeaconTexts = { "id", "name", "bundle", "pk", "nonce" };
+        /// A listed host of another version of the game (its "update": UPDATE NEEDED, never joined).
+        public static bool NeedsUpdate(GDict host) => host != null && host.Get("update") is bool b && b;
 
-        /// (seek_msg) JOIN's question "who hosts here?": this search's random number, never the player id (a host
-        /// answers with its beacon). The 21 Dec LAN fixes, as main's lan.gd; main's seek also says the game's version
-        /// ("v"), which this one does not yet.
-        public GDict SeekMsg() => new GDict { ["lw"] = Proto, ["t"] = "seek", ["n"] = SeekN };
+        /// JOIN: games are listed and every one is another version's (line_for: nothing here to tap).
+        public bool OnlyOtherVersions()
+        {
+            foreach (KeyValuePair<string, object> e in Hosts)
+            {
+                if (!NeedsUpdate(e.Value as GDict))
+                    return false;
+            }
+            return Hosts.Count > 0;
+        }
+
+        /// (seek_msg) JOIN's question "who hosts here?": this search's random number and the version, never the player id
+        /// (a host answers with its beacon). The 21 Dec LAN fixes, as main's lan.gd.
+        public GDict SeekMsg() => new GDict { ["lw"] = Proto, ["t"] = "seek", ["n"] = SeekN, ["v"] = AppVersion() };
 
         /// (is_seek) A JOIN's question "who hosts here?" of this phone's protocol and not this phone's own (the random
         /// number of its last JOIN): answered with the beacon, straight to the asker. The 21 Dec LAN fixes: main's
         /// lan.gd, so a seek that names a player (the old shape: an id, no number) is not one.
-        public bool IsSeek(byte[] pkt)
+        public bool IsSeek(byte[] pkt) => IsSeek(ReadSeek(pkt));
+
+        bool IsSeek(GDict seek) => ProtocolOf(seek) == Proto && seek.Get("n") is string n && HexOk(n, 16) && n != SeekN;
+
+        /// (other_seek) A JOIN's question from a phone of another protocol (another version of the game): its number, else
+        /// -1. The host tells its player that both phones need the same update (and, Unity only, answers with its beacon,
+        /// so that the other player is told too: PollUdp).
+        public long OtherSeek(byte[] pkt) => OtherSeek(ReadSeek(pkt));
+
+        long OtherSeek(GDict seek)
+        {
+            long lw = ProtocolOf(seek);
+            return lw > 0 && lw != Proto ? lw : -1;
+        }
+
+        /// A JOIN's question as it came (256 bytes at most), of any protocol; {} for anything else. (What is_seek and
+        /// other_seek both read: PollUdp reads a datagram once.)
+        static GDict ReadSeek(byte[] pkt)
         {
             if (pkt == null || pkt.Length > 256 || pkt.Length == 0 || pkt[0] != 0x7B)
-                return false;
+                return new GDict();
             GDict d = ReadJson(pkt);
-            return ProtocolOf(d) == Proto && Kind(d) == "seek" && d.Get("n") is string n && HexOk(n, 16) && n != SeekN;
+            return Kind(d) == "seek" ? d : new GDict();
+        }
+
+        // ---------------------------------------------------------------- the versions of the game (main's lan.gd)
+
+        /// (app_version) The game's version, as this phone's messages say it (Version, in version_text's form).
+        public string AppVersion() => VersionText(Version);
+
+        /// (version_text) A version text from the network: up to 16 of 0-9, A-Z, a-z, ".", "-" and "+"; "" for anything else.
+        public static string VersionText(object v)
+        {
+            if (!(v is string s) || s.Length > 16)
+                return "";
+            foreach (char ch in s)
+            {
+                if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '.' || ch == '-' || ch == '+'))
+                    return "";
+            }
+            return s;
+        }
+
+        /// (other_version_looking) HOST: a JOIN of another version was heard lately (its player is told both phones need the
+        /// same update).
+        public bool OtherVersionLooking() => OtherVersionLooking(clock.TicksMs);
+
+        public bool OtherVersionLooking(long now) => OtherSeekMs > 0 && now - OtherSeekMs < HOST_TIMEOUT_MS;
+
+        /// (caps_ok) A caps list from the network as it is: a list of at most CAPS_MAX short lower-case words.
+        public static bool CapsOk(object v)
+        {
+            if (!(v is List<object> list) || list.Count > CAPS_MAX)
+                return false;
+            foreach (object c in list)
+            {
+                if (!(c is string s) || s.Length == 0 || s.Length > 16)
+                    return false;
+                foreach (char ch in s)
+                {
+                    if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_'))
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        /// (caps_of) A caps list from the network (none when it is not one: CapsOk).
+        public static List<string> CapsOf(object v)
+        {
+            var found = new List<string>();
+            if (CapsOk(v))
+            {
+                foreach (object c in (List<object>)v)
+                    found.Add((string)c);
+            }
+            return found;
+        }
+
+        /// (shared_caps) The features both phones list (theirs and this build's `ours`), in this build's order.
+        public static List<string> SharedCaps(IReadOnlyList<string> theirs, IReadOnlyList<string> ours)
+        {
+            var found = new List<string>();
+            foreach (string c in ours)
+            {
+                if (!found.Contains(c) && Listed(theirs, c))
+                    found.Add(c);
+            }
+            return found;
+        }
+
+        static bool Listed(IReadOnlyList<string> list, string word)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] == word)
+                    return true;
+            }
+            return false;
+        }
+
+        /// A list of texts as a message carries it (a JSON array).
+        static List<object> Texts(IReadOnlyList<string> list)
+        {
+            var found = new List<object>(list.Count);
+            for (int i = 0; i < list.Count; i++)
+                found.Add(list[i]);
+            return found;
         }
 
         // ---------------------------------------------------------------- reading the network quietly (main's lan.gd)

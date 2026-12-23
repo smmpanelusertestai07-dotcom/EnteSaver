@@ -2180,6 +2180,11 @@ a.ref:focus-visible {
   gap: var(--s-2);
 }
 
+/* I AM PAYING THIS NOW under REJECT and PAID: a row of its own */
+.wd-acts > .wd-claim {
+  grid-column: 1 / -1;
+}
+
 .wd-done {
   color: var(--text-2);
   font-size: var(--fs-s);
@@ -2687,6 +2692,7 @@ ul.adds li {
 
 .player-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3);
   min-width: 0;
 }
@@ -3409,15 +3415,4 @@ ul.adds li {
 
 .crash-lines li + li {
   margin-top: var(--s-1);
-}
-
-/* HOME: BACKUP PARTIAL (amber, as what needs the owner) */
-.banner-warm {
-  border-color: var(--ember-line);
-  background: linear-gradient(var(--ember-soft), var(--ember-soft)), var(--card);
-}
-
-.banner-warm > .ico,
-.banner-warm .banner-body b {
-  color: var(--ember);
 }

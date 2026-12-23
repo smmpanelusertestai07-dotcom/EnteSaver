@@ -11,6 +11,49 @@ using WolfArena.Core;
 
 namespace WolfArena.Server
 {
+    /// <summary>
+    /// GET A NEW CODE (not in Godot: Tools/ported_from/gap_keep.txt): its two calls, the errors that are this phone's own and
+    /// its words. ServerApi.NewRecovery and what follows it do it, the COINS page's ACCOUNT shows it.
+    /// </summary>
+    public static class NewRecoveryCode
+    {
+        /// POST {} -> {recovery}: a new code in the old one's place. The old one still restores the account for 24 hours,
+        /// or until SAVED: the answer may never come, and then nobody has seen the new one.
+        public const string ASK = "/v1/recovery/new";
+        /// POST {code} -> {saved: true}: the new code is on this phone's disk and was shown. 404 "code": not the newest.
+        public const string SAVED = "/v1/recovery/saved";
+
+        /// NewRecovery's errors that are not the server's: no room for a new code on this phone, seen before the server was
+        /// asked (nothing changed there), and after its answer (nobody has seen that code).
+        public const string NO_ROOM = "noroom", NOT_KEPT = "notkept";
+
+        /// The marks beside "code" and "id" in the kept code's own file: the code the server has not been told of yet, that
+        /// this new code was on the screen, when a new one was asked for whose answer never came, and that the last one shown
+        /// is not the account's newest.
+        internal const string OWED = "owed", SHOWN = "shown", ASKED = "asked", OLD = "old";
+        internal static readonly string[] MARKS = { OWED, SHOWN, ASKED, OLD };
+
+        public const string TITLE = "GET A NEW CODE";
+        public const string GO = "GET IT";
+        public const string TEXT = "You get a new recovery code for your coins and diamonds: write it down. The code you had before stops working then.";
+        public const string ASKING = "ASKING THE SERVER...";
+        public const string SHOWN_TITLE = "YOUR NEW CODE";
+        /// Under a new code (CoinsTexts.RECOVERY_WHY says of the first one that it is never sent anywhere).
+        public const string WHY = "Write it down to keep your coins and diamonds on a new phone: RESTORE COINS there takes it. The code you had before stops working. Show your code to nobody.";
+
+        /// ACCOUNT's line while no code is kept: usually, once a new one was made (or may have been) and is not here, once the
+        /// last code turned out to be an old one, and on a server that has no such call.
+        public const string LINE = "Recovery code lost, or never written down? Get a new one here.";
+        public const string LINE_ASKED = "A new code was asked for, but it is not on this phone: get it here. The code you wrote down before may stop working after 24 hours.";
+        public const string LINE_OLD = "The last code shown here is not the newest any more: get a new one here.";
+        public const string LINE_OFF = "NEW RECOVERY CODES ARE NOT READY YET: TRY AGAIN LATER";
+
+        public const string NO_ROOM_TEXT = StorageGate.FULL + ", THEN TRY AGAIN" + NONE_MADE, NONE_MADE = ". NO NEW CODE WAS MADE.";
+        /// (at most: an earlier answer that was lost more than a day ago ended that code already)
+        public const string NOT_KEPT_TEXT = StorageGate.FULL + ", THEN TRY AGAIN. THE CODE YOU WROTE DOWN BEFORE WORKS FOR 24 HOURS AT MOST.";
+        public const string ASKED_TEXT = ". TRY AGAIN SOON: THE CODE YOU WROTE DOWN BEFORE MAY STOP WORKING AFTER 24 HOURS.";
+    }
+
     public sealed partial class ServerApi
     {
         /// (_orders_checked) The app's start looked at a payment left unfinished (check_orders, once per run; tests
@@ -72,6 +115,7 @@ namespace WolfArena.Server
                 KeepRecovery(code, id, RecoveryPath);
                 AccountChanged?.Invoke();
             }
+            ConfirmShownCode();                      // (GET A NEW CODE: a code shown that the server was not told of yet)
             PollT = Math.Min(PollT, 1.0);            // (the invites: soon)
             if (Fresh)
                 FetchMe();                           // (a new account: its ledger, with the welcome bonus)
@@ -372,6 +416,235 @@ namespace WolfArena.Server
 
         /// A coin change in words (its kind).
         public static string LedgerWord(string kind) => LEDGER_WORDS.TryGetValue(kind ?? "", out string word) ? word : GStr.ToUpper(kind ?? "");
+
+        // ------------------------------------------------------------------ GET A NEW CODE (not in Godot)
+
+        /// The server has no such calls (one from before them: 404 of the path): not offered again in this run.
+        public bool NewCodeOff { get; private set; }
+        /// The new code whose word went out in this run (CodeShown: once, however often the page draws it).
+        string shownCode = "";
+
+        /// Whether ACCOUNT offers a new recovery code: the server knows this account (this run's hello), it is not closed (its
+        /// coins on another phone, or blocked: the server refuses it) and no code is kept here.
+        public bool OffersNewCode()
+        {
+            ICloudLink cloud = Cloud;
+            string id = cloud != null ? cloud.MyId ?? "" : "";
+            return HelloOk && !Closed && id != "" && KeptRecovery(id, RecoveryPath) == "";
+        }
+
+        /// ACCOUNT's line beside GET A NEW CODE (NewRecoveryCode).
+        public string NewCodeLine()
+        {
+            if (NewCodeOff)
+                return NewRecoveryCode.LINE_OFF;
+            GDict row = RecoveryRow(out _);
+            if (row.Has(NewRecoveryCode.OLD))
+                return NewRecoveryCode.LINE_OLD;
+            return row.Has(NewRecoveryCode.ASKED) ? NewRecoveryCode.LINE_ASKED : NewRecoveryCode.LINE;
+        }
+
+        /// What GET A NEW CODE says for NewRecovery's `err`: this phone's own, no such call, else the server's (ErrWhy), with
+        /// what an answer that never came means for the code the player has on paper.
+        public string NewCodeWhy(string err)
+        {
+            if (err == NewRecoveryCode.NO_ROOM)            // (a run that writes nothing: a start of the game helps, not another try)
+                return StorageGate.Copy == "" ? NewRecoveryCode.NO_ROOM_TEXT : StorageGate.Copy + NewRecoveryCode.NONE_MADE;
+            if (err == NewRecoveryCode.NOT_KEPT)
+                return NewRecoveryCode.NOT_KEPT_TEXT;
+            if (NewCodeOff)
+                return NewRecoveryCode.LINE_OFF;
+            return ErrWhy(err) + (RecoveryRow(out _).Has(NewRecoveryCode.ASKED) ? NewRecoveryCode.ASKED_TEXT : "");
+        }
+
+        /// GET A NEW CODE: a new recovery code for this account, kept on this phone's disk before anybody sees it
+        /// (KeptRecovery then gives it; CodeShown once it is on the screen). The last one's word goes first when the server has
+        /// not answered it yet: else that code would be the one that stays while the next answer is on its way. Err: the
+        /// server's, "net", or NewRecoveryCode's own.
+        public void NewRecovery(Action<ServerReply> done = null)
+        {
+            string owed = OwedCode(RecoveryRow(out _));
+            if (owed == "")
+            {
+                AskNewCode(done);
+                return;
+            }
+            ConfirmCode(owed, r =>
+            {
+                if (r.Ok || r.Err == "code")
+                    AskNewCode(done);
+                else
+                    done?.Invoke(r);
+            });
+        }
+
+        void AskNewCode(Action<ServerReply> done)
+        {
+            GDict before = RecoveryRow(out string id);
+            // (the mark first: an answer that never comes is remembered over a restart, and a phone with no room for the mark
+            // has none for the code either: then the server is not asked, and the player's code stays as it is)
+            if (id == "" || !WriteRecovery("", id, NewRecoveryCode.ASKED, clock.UnixMs))
+            {
+                done?.Invoke(new ServerReply { Err = id == "" ? "net" : NewRecoveryCode.NO_ROOM });
+                return;
+            }
+            Request("POST", NewRecoveryCode.ASK, new GDict(), r =>
+            {
+                RecoveryRow(out string now);
+                if (now != id)
+                {
+                    done?.Invoke(new ServerReply { Err = "net" });     // (DELETE MY DATA meanwhile: not this phone's account any more)
+                    return;
+                }
+                string err = r.Err;
+                if (r.Ok)
+                {
+                    string code = r.Data.Get("recovery") is string text ? text : "";
+                    err = code == "" ? "net" : WriteRecovery(code, id, NewRecoveryCode.OWED, code) ? "" : NewRecoveryCode.NOT_KEPT;
+                }
+                else if (err != "net" && (r.Code < 500 || err == "maintenance"))
+                {
+                    NewCodeOff |= r.Code == 404;
+                    if (before.IsEmpty())                              // (refused: nothing was made, and all is as it was)
+                        DropRecovery(RecoveryPath);
+                    else
+                        saves.Write(RecoveryPath, before, replaced: NewRecoveryCode.MARKS, mustSurvive: true);
+                }
+                AccountChanged?.Invoke();
+                done?.Invoke(err == r.Err ? r : new ServerReply { Err = err });
+            });
+        }
+
+        /// The kept code is on the screen (every page that shows one says so): a new one the server has not been told of is
+        /// told now, and the code it replaced stops working. At the next frame: a page is being built.
+        public void CodeShown() => CallDeferred(() =>
+        {
+            GDict row = RecoveryRow(out string id);
+            string owed = OwedCode(row);
+            if (owed == "" || owed == shownCode || row.Has(NewRecoveryCode.SHOWN))
+                return;
+            shownCode = owed;
+            WriteRecovery(GV.Str(row.Get("code", "")), id, NewRecoveryCode.OWED, owed, NewRecoveryCode.SHOWN, true);
+            ConfirmCode(owed, null);
+        });
+
+        /// Whether the code on the page is one GET A NEW CODE brought (its words: NewRecoveryCode.WHY).
+        public bool KeptCodeIsNew()
+        {
+            GDict row = RecoveryRow(out _);
+            return row.Has(NewRecoveryCode.OWED) || row.Has(NewRecoveryCode.SHOWN);
+        }
+
+        /// I SAVED IT: the code leaves this phone (SavedRecovery), but for the word the server has not answered yet.
+        public void CodeWrittenDown()
+        {
+            string owed = OwedCode(RecoveryRow(out string id));
+            if (owed != "" && WriteRecovery("", id, NewRecoveryCode.OWED, owed, NewRecoveryCode.SHOWN, true))
+                AccountChanged?.Invoke();
+            else
+                SavedRecovery();
+        }
+
+        /// (OnHello) A new code that was shown and whose word the server has not answered: once more, at every start.
+        void ConfirmShownCode()
+        {
+            GDict row = RecoveryRow(out _);
+            string owed = OwedCode(row);
+            if (owed != "" && row.Has(NewRecoveryCode.SHOWN))
+                ConfirmCode(owed, null);
+        }
+
+        /// POST SAVED: the server's 200 ends it; its "code" (this one is not the newest: it restores nothing) takes the code
+        /// off the page, which then offers a new one and says why; any other answer leaves it owed.
+        void ConfirmCode(string code, Action<ServerReply> done)
+        {
+            Request("POST", NewRecoveryCode.SAVED, new GDict { ["code"] = code }, r =>
+            {
+                GDict row = RecoveryRow(out string id);
+                if (OwedCode(row) == code && (r.Ok || r.Err == "code"))
+                {
+                    string kept = r.Ok ? GV.Str(row.Get("code", "")) : "";
+                    if (r.Ok && kept == "")
+                        DropRecovery(RecoveryPath);                    // (I SAVED IT came before the answer: nothing is left to keep)
+                    else if (!WriteRecovery(kept, id, r.Ok ? NewRecoveryCode.SHOWN : NewRecoveryCode.OLD, true) && !r.Ok)
+                        DropRecovery(RecoveryPath);                    // (a full phone: an old code must not stay on the page)
+                    AccountChanged?.Invoke();
+                }
+                else if (r.Code == 404 && r.Err != "code" && r.Err != "net")       // ("net": a page that is not the server's)
+                {
+                    NewCodeOff = true;                                 // (no such call any more: owed until a later start)
+                    AccountChanged?.Invoke();
+                }
+                done?.Invoke(r);
+            });
+        }
+
+        /// This account's part of the kept code's file (empty: none, or another account's), and its id ("" no key yet).
+        GDict RecoveryRow(out string id)
+        {
+            ICloudLink cloud = Cloud;
+            id = cloud != null ? cloud.MyId ?? "" : "";
+            GDict row = saves.Read(RecoveryPath);
+            return id != "" && row.Get("id") is string kept && kept == id ? row : new GDict();
+        }
+
+        /// The code the server has not been told of ("" none). A code kept over it since (a new account's first hello) ends it.
+        static string OwedCode(GDict row)
+        {
+            string owed = row.Get(NewRecoveryCode.OWED) is string o ? o : "";
+            return row.Get("code") is string code && (code == "" || code == owed) ? owed : "";
+        }
+
+        bool WriteRecovery(string code, string id, string mark, object value, string mark2 = null, object value2 = null)
+        {
+            GDict row = Row("code", code, "id", id);
+            row[mark] = value;
+            if (mark2 != null)
+                row[mark2] = value2;
+            return saves.Write(RecoveryPath, row, replaced: NewRecoveryCode.MARKS, mustSurvive: true);
+        }
+
+        // ------------------------------------------------------------------ what this phone could not keep (not in Godot)
+
+        /// The client that follows StorageGate (the app's: the newest one asked to).
+        static ServerApi storageFollower;
+        /// The line that stands in the settings where the server's own words do ("" none), and those words under it.
+        string heldLine = "", heldMaintenance = "";
+
+        /// While this phone could not keep what the account hangs on (Core's StorageGate: the player's key, the first copy of
+        /// the old game's files), everything that takes coins or money is shut with its line, as the server's maintenance text
+        /// shuts it: every gate (ClosedWhy: ADD COINS, BUY, WITHDRAW, paid rooms), the COINS page's strip and the lobby's line
+        /// read it there, and none has to know of this. The free game goes on. The server's own text comes back after it.
+        /// Asked once by the app before its first page (SceneFlow); a client made later takes the older one's place.
+        public void FollowStorage()
+        {
+            if (storageFollower != null)
+            {
+                StorageGate.Changed -= storageFollower.HoldForStorage;
+                storageFollower.ConfigChanged -= storageFollower.HoldForStorage;
+            }
+            storageFollower = this;
+            StorageGate.Changed += HoldForStorage;
+            ConfigChanged += HoldForStorage;           // (each answer of the server brings its own text)
+            HoldForStorage();
+        }
+
+        void HoldForStorage()
+        {
+            string said = Maintenance();
+            if (said != heldLine)
+                heldMaintenance = said;
+            string line = StorageGate.Why;
+            if (line == "" && heldLine == "")
+                return;
+            heldLine = line;
+            string now = line != "" ? line : heldMaintenance;
+            if (said == now)
+                return;
+            GDict c = Cfg.Duplicate(true);
+            c["maintenance"] = now;
+            SetCfg(c);                                 // (raises ConfigChanged: this again, with nothing left to do)
+        }
 
         /// Whether the server answered lately (its hello and last poll, not closed): a join then asks it about the
         /// room first (fetch_code); off the server a join goes on without waiting for it.

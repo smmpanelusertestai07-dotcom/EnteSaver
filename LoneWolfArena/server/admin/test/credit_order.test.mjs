@@ -8,8 +8,9 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { DAY, ORDERS_WATCHED_FROM } from '../../src/config.js';
 import worker from '../../src/index.js';
-import { BOUGHT_SQL, MIN, Player, T0, audit, clock, fakePay, hello, makeKeys, post, q, q1, wallet } from '../../test/helpers.mjs';
+import { BOUGHT_SQL, MIN, Player, T0, audit, clock, fakePay, hello, legacyGift, makeKeys, post, q, q1, wallet } from '../../test/helpers.mjs';
 import { adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
+import { openPage } from './page.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -310,6 +311,40 @@ describe('an order settled with an ADD before CREDIT THIS ORDER (review: never c
     }
   });
 
+  test('a gift given back to the player since the order is no ADD: the list shows none, SETTLED WITH ADD refuses, CREDIT goes through', async () => {
+    const { env, gw, p, owner } = await setup('Nisha');
+    try {
+      const oid = await oldOrder(env, p);
+      const friend = new Player('Bala', { ip: '198.51.100.201' });
+      assert.equal((await hello(env, friend)).status, 200);
+      assert.equal((await addOf(owner, p, 6, 'an ADD from before the order')).status, 200);
+      q(env, "UPDATE ledger SET at = ? WHERE pid = ? AND kind = 'admin'", ORDERS_WATCHED_FROM - 2 * DAY, p.id);
+      const gop = newOp();
+      legacyGift(env, p, friend, 6, gop);
+      clock.add(MIN);
+      const back = await owner.post('gifts/back', { pid: p.id, gop, amount: 6, reason: 'sent to the wrong friend', confirm: 'Bala', op: newOp() });
+      assert.equal(back.status, 200, JSON.stringify(back.body));
+      assert.deepEqual(q(env, "SELECT d, note FROM ledger WHERE pid = ? AND kind = 'admin' ORDER BY n DESC LIMIT 1", p.id), [{ d: 6, note: 'sent to the wrong friend' }]);
+      const row = (await owner.get('orders', { q: oid })).body.list[0];
+      assert.deepEqual([row.can_credit, row.can_settle, row.adds], [true, false, { n: 0, list: [] }], 'his own coins came back: nothing was added');
+      let r = await owner.post('orders/settled', { oid, note: 'Settled with an ADD', op: newOp() });
+      assert.deepEqual([r.status, r.body.err, r.body.why], [409, 'state', 'no_adds']);
+      assert.equal(order(env, oid).state, 'failed', 'still an order that can be credited');
+      r = await owner.post('orders/credit', { oid, note: 'Paid: the dashboard says SUCCESS', op: newOp() });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal(wallet(env, p).deposit, 16, 'his 6 coins and the 10 he paid for');
+      // a real ADD beside a gift given back counts alone
+      const oid2 = await oldOrder(env, p);
+      assert.equal((await addOf(owner, p, 3, 'for the old order')).status, 200);
+      const two = (await owner.get('orders', { q: oid2 })).body.list[0];
+      assert.deepEqual([two.can_settle, two.adds.n, two.adds.list.map((a) => a.note)], [true, 1, ['for the old order']]);
+      audit(env);
+      assert.deepEqual(boughtDrift(env), []);
+    } finally {
+      gw.restore();
+    }
+  });
+
   test('a UTR already on another order: refused (409 "utr" naming that order), nothing credited; one payment credits one order', async () => {
     const { env, gw, p, owner } = await setup('Omar');
     try {
@@ -366,4 +401,32 @@ describe('an order settled with an ADD before CREDIT THIS ORDER (review: never c
       gw.restore();
     }
   });
+});
+
+test("HOME: PAID TODAY is the money that came in today; an old order closed by hand today is named beside it", async () => {
+  const { env, gw, p, owner } = await setup('Income');
+  try {
+    // one order paid today, one of long ago credited by hand today and one settled with an ADD
+    const [today, old1, old2] = [(await post(env, p, '/v1/buy', { pack: 'p10' })).body.oid, await oldOrder(env, p), await oldOrder(env, p)];
+    clock.add(MIN);
+    assert.equal(await webhook(env, gw, today), 200);
+    assert.equal((await owner.post('orders/credit', { oid: old1, note: 'seen paid in October', utr: 'UTR111111', adds: 0, op: newOp() })).status, 200);
+    let home = (await owner.get('home')).body;
+    assert.deepEqual([home.orders_today, home.by_hand_today], [{ n: 1, inr: '10.00' }, { n: 1, inr: '10.00' }]);
+    assert.equal((await addOf(owner, p, 10, 'his old order')).status, 200);
+    assert.equal((await owner.post('orders/settled', { oid: old2, note: 'the ADD of today', op: newOp() })).status, 200);
+    home = (await owner.get('home')).body;
+    assert.deepEqual([home.orders_today, home.by_hand_today], [{ n: 1, inr: '10.00' }, { n: 2, inr: '20.00' }]);
+    const tile = (page) => page.text([...page.doc.querySelectorAll('.stat')].find((x) => page.text(x).startsWith('PAID TODAY')));
+    assert.equal(tile(await openPage(env, owner, '#/home')), 'PAID TODAY ₹10 1 coin order. Not counted: 2 old ones closed by hand (₹20)');
+    // the next day neither counts
+    clock.add(DAY);
+    await owner.login();
+    home = (await owner.get('home')).body;
+    assert.deepEqual([home.orders_today, home.by_hand_today], [{ n: 0, inr: '0.00' }, { n: 0, inr: '0.00' }]);
+    assert.equal(tile(await openPage(env, owner, '#/home')), 'PAID TODAY ₹0 0 coin orders');
+    audit(env);
+  } finally {
+    gw.restore();
+  }
 });

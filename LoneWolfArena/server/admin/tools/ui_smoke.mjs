@@ -10,10 +10,11 @@
 // account, a player named like an attack: <img src=x onerror=alert(1)>), and drives Chrome the way
 // the owner does on a phone (360 x 780): log in (a wrong password first), BONUS TO ALL ("Welcome
 // bonus", the one-time run the integrator makes, then the same again: nobody left), the MORE
-// menu, PAID and REJECT of withdrawals (a double tap sends one request), the copy button, PLAYERS
+// menu, PAID and REJECT of withdrawals (a double tap sends one request), I AM PAYING THIS NOW on a
+// request that hides where to pay until then, BOUNCED on a paid one, the copy button, PLAYERS
 // (a search, an order, a player with a fortune), ADD coins (too many first), BLOCK (a wrong name
 // first), UNBLOCK, DELETE, a moved account, the transactions (a filter, a reference, the coin
-// orders), a page that does not load, FORCE REFUND, settings (the notice, a switch, a refused
+// orders, REFUNDED BY UPI), a page that does not load, FORCE REFUND, settings (the notice, a switch, a refused
 // value, MAINTENANCE on and RESET TO DEFAULT), REPORTS (NO VIOLATION; a player in a paid room
 // with reports, his words and copied chat lines like an attack, refereed matches and a check in
 // shadow: BAN, a note first, then LIFT that tells his reporters), a password change and the audit
@@ -42,7 +43,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
-import { MIN, Player, challenge, dropCfg, give, hello, makeKeys, post, q, q1, setCfg, startWith } from '../../test/helpers.mjs';
+import { MIN, Player, challenge, dropCfg, give, hello, legacyGift, makeKeys, post, q, q1, setCfg, startWith } from '../../test/helpers.mjs';
 import { PASSWORD, SECRET, addAdmin, admin, adminEnv } from '../test/helpers.mjs';
 import { addMatch, measures } from '../../test/report_helpers.mjs';
 
@@ -129,11 +130,8 @@ async function seed(env) {
     assert.equal(r.status, 200, JSON.stringify(r.body));
   }
   dropCfg(env, 'withdraw_min_bought');
-  // gifts
-  for (const [from, to, amount] of [[priya, ravi, 5], [ravi, xss, 10], [neha, sneha, 1]]) {
-    const r = await post(env, from, '/v1/gift', { to: to.id, amount, op: `gift_${randomBytes(8).toString('hex')}` });
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-  }
+  // gifts (as from before only bought coins could be sent)
+  for (const [from, to, amount] of [[priya, ravi, 5], [ravi, xss, 10], [neha, sneha, 1]]) legacyGift(env, from, to, amount, `gift_${randomBytes(8).toString('hex')}`);
   // coin orders: one paid (credited as pay.js credits it), one waiting, one failed, and one paid
   // after its account was deleted (an orphan: no coins anywhere, to refund by UPI)
   const order = (p, st, inr, coins, ago) => {
@@ -153,6 +151,8 @@ async function seed(env) {
   order(sneha, 'failed', '10.00', 10, 90 * MIN);
   // a long UPI id: on a phone it takes two lines, broken after its "@" or a dot
   assert.equal((await post(env, rich, '/v1/withdraw', { upi: 'player45.long.upi.id.example@okhdfcbank', amount: 100 })).status, 200);
+  // (made as if with the automatic return on: it says where to pay only to who is paying it)
+  q(env, 'UPDATE withdrawals SET auto_return = 1 WHERE pid = ?', rich.id);
   order({ id: 'de1e7ed0'.repeat(4) }, 'orphan', '20.00', 200, 30 * MIN);
   // the download site's counter (wa-dl writes it, HOME's DOWNLOADS reads it): two builds, ten days
   const today = Math.floor((now + 330 * MIN) / (1440 * MIN));
@@ -478,12 +478,10 @@ async function phone(browser, base, origin, env, d, out) {
   await toast(page, `Bonus given: 10 COINS each to ${d.early} players.`);
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'admin_bonus' AND note = 'Welcome bonus'").n, d.early);
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM admin_log WHERE action = 'bonus_all'").n, 1);
-  // the same again: nobody left to pay (the amount's label follows the wallet chosen above it)
+  // the same again: nobody left to pay
   await page.getByRole('button', { name: 'GIVE A BONUS' }).click();
   s = sheet(page, 'BONUS TO ALL');
-  await s.locator('label.choice-opt').filter({ hasText: 'DIAMONDS' }).click();
-  await s.getByLabel('DIAMONDS FOR EACH PLAYER').fill('10');
-  await s.locator('label.choice-opt').filter({ hasText: 'COINS' }).click();
+  await s.getByLabel('COINS FOR EACH PLAYER').fill('10');
   await s.getByLabel('REASON (PLAYERS READ IT)').fill('welcome BONUS');
   await s.getByRole('button', { name: 'REVIEW' }).click();
   await s.getByText('No player would get it', { exact: false }).waitFor();
@@ -552,12 +550,35 @@ async function phone(browser, base, origin, env, d, out) {
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM withdrawals WHERE pid = ? AND state = 'paid' AND note = 'UTR 998877665544'", d.ravi.id).n, 1);
   assert.deepEqual(q(env, 'SELECT state, note FROM withdrawals WHERE pid = ?', d.priya.id), [{ state: 'rejected', note: 'UPI id does not exist' }]);
   await check(page, tag, out, '07-withdrawals-answered');
+  // I AM PAYING THIS NOW: the UPI id and PAID come with it
+  const long = page.locator('div.wd').filter({ hasText: 'Player 45' });
+  assert.equal(await long.getByRole('button', { name: 'PAID', exact: true }).count(), 0, 'no PAID before the claim');
+  await long.getByRole('button', { name: 'I AM PAYING THIS NOW' }).click();
+  s = sheet(page, 'I AM PAYING THIS NOW');
+  await check(page, tag, out, '07-claim-sheet', false);
+  await s.getByRole('button', { name: 'YES, I AM PAYING IT' }).click();
+  const { upi } = q1(env, "SELECT upi FROM withdrawals WHERE pid = ? AND state = 'requested'", d.rich.id);
+  await toast(page, `Now pay ₹100 to ${upi}, then press PAID.`);
+  await long.getByText('You are paying this').waitFor();
+  await long.getByRole('button', { name: 'PAID', exact: true }).waitFor();
+  await check(page, tag, out, '07-withdrawals-claimed');
   // the four states fit a phone's width; ALL, the last, in sight
   await page.locator('nav.seg').getByRole('link', { name: 'ALL', exact: true }).click();
   await page.waitForURL(/state=all/);
   await settled(page);
   if (!(await page.locator('nav.seg').evaluate((el) => el.scrollWidth <= el.clientWidth))) problems.push(`${tag} 07-withdrawals-all: the four WITHDRAWALS states do not fit a phone's width`);
   await check(page, tag, out, '07-withdrawals-all');
+  // BOUNCED: the bank sent the paid one back
+  const back = page.locator('div.wd').filter({ hasText: 'UTR 998877665544' });
+  const had = q1(env, 'SELECT win_coins FROM accounts WHERE id = ?', d.ravi.id).win_coins;
+  await back.getByRole('button', { name: 'BOUNCED' }).click();
+  s = sheet(page, 'THE BANK SENT IT BACK');
+  await check(page, tag, out, '07-bounced-sheet', false);
+  await s.getByRole('button', { name: 'YES, IT CAME BACK' }).dblclick();
+  await toast(page, '100 DIAMONDS went back to Ravi Kumar.');
+  assert.equal(q1(env, 'SELECT win_coins FROM accounts WHERE id = ?', d.ravi.id).win_coins, had + 100, 'BOUNCED gave the DIAMONDS back once');
+  await page.locator('div.wd').filter({ hasText: 'the bank sent the money back' }).waitFor();
+  await check(page, tag, out, '07-withdrawals-bounced');
 
   // PLAYERS: all of them, a search, an order
   await tab(page, 'PLAYERS');
@@ -689,15 +710,24 @@ async function phone(browser, base, origin, env, d, out) {
   await page.goto(`${base}#/tx?ref=${ref}`);
   await page.getByText('Bonus: Welcome bonus').first().waitFor();
   await page.getByRole('link', { name: 'COIN ORDERS' }).click();
-  await page.getByText('Paid after the player was deleted: no coins were added. Refund ₹20 by UPI.').waitFor();
+  await page.getByText('Paid after the player was deleted: no coins were added. Send ₹20 back by UPI.').waitFor();
   await check(page, tag, out, '16-tx-orders');
-  // HOME's PAYMENTS TO REFUND: the last of the order states, in sight
+  // HOME's PAYMENTS TO REFUND: its filter among the order states, in sight
   await page.goto(`${base}#/home`);
   await title(page, 'HOME');
   await page.getByRole('link', { name: /PAYMENTS TO REFUND/ }).click();
   await page.waitForURL(/state=orphan/);
-  await page.getByText('Paid after the player was deleted: no coins were added. Refund ₹20 by UPI.').waitFor();
+  await page.getByText('Paid after the player was deleted: no coins were added. Send ₹20 back by UPI.').waitFor();
   await check(page, tag, out, '16-tx-to-refund');
+  await page.getByRole('button', { name: 'REFUNDED BY UPI' }).click();
+  s = sheet(page, 'REFUNDED BY UPI');
+  await check(page, tag, out, '16-refunded-sheet', false);
+  await s.getByRole('button', { name: 'YES, I WILL SEND IT BACK' }).click();
+  await toast(page, 'Marked. Now send ₹20 back by UPI.');
+  await page.getByText('NOTHING TO REFUND').waitFor();
+  await page.goto(`${base}#/tx?tab=orders&state=upi_refunded`);
+  await page.getByText('Refunded by UPI by owner', { exact: false }).waitFor();
+  await check(page, tag, out, '16-tx-refunded');
 
   // ROOMS: the page does not load (no internet): it says so, without a word about changes, and
   // TRY AGAIN loads it

@@ -39,6 +39,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             restore = new FakeRestoreLink();
             Services.Reset();
             CarryOver.ResetForTests();
+            StorageGate.ResetForTests();
+            IdentityKeys.MigrationWindowForTests = null;
             Cloud.KeyTextsStrict = true;
         }
 
@@ -47,6 +49,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
         {
             Services.Reset();
             CarryOver.ResetForTests();
+            StorageGate.ResetForTests();
+            IdentityKeys.MigrationWindowForTests = null;
             Cloud.KeyTextsStrict = true;
         }
 
@@ -438,21 +442,81 @@ namespace WolfArena.Net.Protocol.Tests.Relay
 
         // ---------------------------------------------------------------- the key file a first run saves: whole or not there
 
-        [Test]
-        public void AKeyFileThatCannotBeWrittenLeavesNothingAndTheNextRunIsAFirstRunAgain()
+        /// Not as Godot (Tools/ported_from/gap_keep.txt), which uses a key it could not save for the run: the account the
+        /// player buys coins on and plays with was gone at the next start. Here a key that is not on the disk is no identity
+        /// yet: nothing is signed (ServerApi says no hello, BUY and the paid rooms are shut: ServerStorageTests), the relay is
+        /// not asked, the restore copy waits, and the line says why (StorageGate).
+        static void NoIdentityYet(Cloud c, FakeRestoreLink link, string why)
         {
-            // Godot: CryptoKey.save's error; the key is used all the same (this run), and with no key file the next
-            // run makes a new one
+            Assert.That(c.HasIdentity(), Is.False, why + ": no identity while the key is not on the disk");
+            Assert.That(c.MyId, Is.EqualTo(""), why);
+            Assert.That(c.PublicKeyPem(), Is.EqualTo(""), why);
+            Assert.That(c.SignText("anything"), Is.EqualTo(""), why + ": nothing is signed");
+            Assert.That(c.Made, Is.Not.Null, why + ": the key waits");
+            Assert.That(link.Calls, Is.Empty, why + ": the restore copy waits with it");
+            Assert.That(StorageGate.Why, Is.EqualTo("STORAGE IS FULL: FREE SOME SPACE"), why + ": and the game says so");
+            Assert.That(CarryOver.Lines(), Is.Empty, why + ": nothing to quarantine: no key file is there");
+        }
+
+        [Test]
+        public void AKeyThatCannotBeWrittenIsNoIdentityUntilThereIsRoomForIt()
+        {
             files.FailWrite.Add(KeyTmp);
-            Cloud c = NewCloud(null);
+            restore.Copy = new GDict();
+            Cloud c = NewCloud(restore);
             c.Made = GoldenKey(1);
             c.TickIdentity(0.016);
-            Assert.That(c.HasIdentity(), Is.True, "the key is used for this run, as in Godot");
-            Assert.That(c.MyId, Is.EqualTo(Id(1)));
+            NoIdentityYet(c, restore, "a write that fails");
             Assert.That(files.Ops, Is.EqualTo(new[] { "write " + KeyTmp }));
             Assert.That(files.Files, Is.Empty, "no key file and no .tmp");
             Assert.That(log.Lines, Is.EqualTo(new[] { CannotSave }));
-            Assert.That(CarryOver.Lines(), Is.Empty, "nothing to quarantine: no key file is there");
+
+            // tried again RETRY_S later, not every frame; said once in the log
+            for (double t = 0.0; t < StorageGate.RETRY_S - 0.5; t += 0.25)
+                c.TickIdentity(0.25);
+            c.PrepareIdentity();
+            Assert.That(files.Ops.Count, Is.EqualTo(1), "not before its time");
+            c.TickIdentity(0.5);
+            Assert.That(files.Ops, Is.EqualTo(new[] { "write " + KeyTmp, "write " + KeyTmp }), "the next try");
+            NoIdentityYet(c, restore, "still full");
+            Assert.That(log.Lines, Is.EqualTo(new[] { CannotSave }), "said once");
+            Assert.That(c.Keygen, Is.Null, "no other key is made meanwhile: the player keeps the first");
+
+            // there is room again: the same key, on the disk, then everything a first run does
+            files.FailWrite.Clear();
+            files.Ops.Clear();
+            c.TickIdentity(StorageGate.RETRY_S);
+            Assert.That(c.HasIdentity(), Is.True);
+            Assert.That(c.MyId, Is.EqualTo(Id(1)));
+            Assert.That(files.Ops, Is.EqualTo(KeySaved));
+            Assert.That(files.Files[KeyPath], Is.EqualTo(RelayGolden.SavedKeyFile(1)));
+            Assert.That(restore.Calls, Is.EqualTo(new[] { "take_copy", "settled" }));
+            Assert.That(StorageGate.Why, Is.EqualTo(""), "nothing is shut any more");
+        }
+
+        [Test]
+        public void ADiskThatThrowsIsAsOneThatIsFull()
+        {
+            // (IFileStore's contract says false; the frame must live through a store that breaks it)
+            var broken = new ThrowingStore();
+            var c = new Cloud(null, clock, broken, null, null, log) { Restore = restore, Made = GoldenKey(1) };
+            Assert.DoesNotThrow(() => c.TickIdentity(0.016));
+            NoIdentityYet(c, restore, "a store that throws");
+        }
+
+        /// A store whose every change throws.
+        sealed class ThrowingStore : IFileStore
+        {
+            public string Root => "broken";
+            public string Abs(string userPath) => userPath;
+            public bool Exists(string userPath) => false;
+            public string ReadText(string userPath) => null;
+            public byte[] ReadBytes(string userPath) => null;
+            public bool WriteText(string userPath, string text) => throw new IOException("no space left on device");
+            public bool WriteBytes(string userPath, byte[] data) => throw new IOException("no space left on device");
+            public bool Rename(string fromUserPath, string toUserPath) => throw new IOException("no space left on device");
+            public bool Remove(string userPath) => throw new IOException("no space left on device");
+            public string[] List(string userDirPath) => new string[0];
         }
 
         [Test]
@@ -462,13 +526,16 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             // written) never becomes a key file that does not load (which the carry-over rules would then keep, with
             // no identity, through the migration window)
             files.CutWrite.Add(KeyTmp);
-            Cloud c = NewCloud(null);
+            Cloud c = NewCloud(restore);
             c.Made = GoldenKey(2);
             c.TickIdentity(0.016);
-            Assert.That(c.MyId, Is.EqualTo(Id(2)), "the key is used for this run, as in Godot");
+            NoIdentityYet(c, restore, "a write cut short");
             Assert.That(files.Ops, Is.EqualTo(new[] { "write " + KeyTmp, "remove " + KeyTmp }));
             Assert.That(files.Files, Is.Empty, "no key file and no .tmp");
             Assert.That(log.Lines, Is.EqualTo(new[] { CannotSave }));
+            files.CutWrite.Clear();
+            c.TickIdentity(StorageGate.RETRY_S);
+            Assert.That(c.MyId, Is.EqualTo(Id(2)), "the same key once it is whole");
         }
 
         [Test]
@@ -477,14 +544,136 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             // as game.gd write_json: the whole .tmp stays where the rename failed; it is no key file (the next run
             // is a first run, and DELETE MY DATA's erase_files takes the .tmp with the saves)
             files.FailRename.Add(KeyTmp);
-            Cloud c = NewCloud(null);
+            Cloud c = NewCloud(restore);
             c.Made = GoldenKey(3);
             c.TickIdentity(0.016);
-            Assert.That(c.MyId, Is.EqualTo(Id(3)));
+            NoIdentityYet(c, restore, "a rename that fails");
             Assert.That(files.Ops, Is.EqualTo(KeySaved));
             Assert.That(files.Exists(KeyPath), Is.False);
             Assert.That(files.Files[KeyTmp], Is.EqualTo(RelayGolden.SavedKeyFile(3)), "the .tmp holds the whole key file");
             Assert.That(log.Lines, Is.EqualTo(new[] { CannotSave }));
+            files.FailRename.Clear();
+            c.TickIdentity(StorageGate.RETRY_S);
+            Assert.That(c.MyId, Is.EqualTo(Id(3)));
+            Assert.That(files.PathsStarting(KeyPath), Is.EqualTo(new[] { KeyPath }), "and the .tmp is the key file now");
+        }
+
+        [Test]
+        public void AKeyFileThatDoesNotReadBackIsNotKept()
+        {
+            // written and renamed, and the disk gives something else back (a phone's storage that is failing): the next run would
+            // find no account there. What was written goes again: it must not lie there as a key file that does not load
+            files.FailRead.Add(KeyPath);
+            Cloud c = NewCloud(restore);
+            c.Made = GoldenKey(1);
+            c.TickIdentity(0.016);
+            NoIdentityYet(c, restore, "a key file that does not read back");
+            Assert.That(files.Files, Is.Empty, "nothing is left that a start would take for the account");
+            files.FailRead.Clear();
+            c.TickIdentity(StorageGate.RETRY_S);
+            Assert.That(c.MyId, Is.EqualTo(Id(1)));
+            Assert.That(files.Files[KeyPath], Is.EqualTo(RelayGolden.SavedKeyFile(1)));
+        }
+
+        [Test]
+        public void DeleteMyDataForgetsAKeyThatWaitsForRoom()
+        {
+            files.FailWrite.Add(KeyTmp);
+            Cloud c = NewCloud(restore);
+            c.Made = GoldenKey(1);
+            c.TickIdentity(0.016);
+            Assert.That(StorageGate.Why, Is.EqualTo(StorageGate.FULL));
+            c.DropStoreKeygen();               // (ForgetMe's first step)
+            Assert.That(c.Made, Is.Null);
+            Assert.That(StorageGate.Why, Is.EqualTo(""), "no key waits for the disk any more");
+            files.FailWrite.Clear();
+            files.Ops.Clear();
+            c.TickIdentity(StorageGate.RETRY_S);
+            Assert.That(files.Ops, Is.Empty, "and it is never written");
+            Assert.That(c.HasIdentity(), Is.False);
+        }
+
+        // ---------------------------------------------------------------- a key file that does not load is never written over
+
+        /// A build whose migration window has ended makes a new key where a key file does not load, as Godot; Godot writes it
+        /// over that file. The file may be the account of a player who paid: it is kept under another name first.
+        [Test]
+        public void OnceTheWindowHasEndedAKeyFileThatDoesNotLoadIsKeptUnderAnotherNameFirst()
+        {
+            byte[] bad = Encoding.ASCII.GetBytes("a key file that was cut short\n");
+            foreach (bool copied in new[] { true, false })
+            {
+                Fresh();
+                IdentityKeys.MigrationWindowForTests = false;
+                clock.UnixTime = 1764950400.25;
+                string quarantine = KeyPath + ".unreadable-1764950400250";
+                files.Files[KeyPath] = bad;
+                if (!copied)
+                    files.FailWrite.Add(quarantine);        // (a full phone: the copy could not be made)
+                string say = copied ? "its copy was made" : "no copy could be made";
+                Cloud c = NewCloud(null);
+                c.PrepareIdentity();
+                WaitForTheNewKey(c);
+                Assert.That(files.Files[KeyPath], Is.EqualTo(bad), say + ": untouched while the new key is made");
+                clock.UnixTime = 1764950403.5;
+                c.TickIdentity(0.016);
+                Assert.That(c.HasIdentity(), Is.True, say + ": a new account, as Godot");
+                Assert.That(Ascii(files.Files[KeyPath]), Is.EqualTo(c.Key.SaveToString()), say);
+                string aside = KeyPath + ".unreadable-1764950403500";
+                Assert.That(files.PathsStarting(KeyPath), Is.EqualTo(copied ? new[] { KeyPath, quarantine, aside } : new[] { KeyPath, aside }), say);
+                Assert.That(files.Files[aside], Is.EqualTo(bad), say + ": the old key file, byte for byte, under a copy's name");
+                Assert.That(files.Ops.FindAll(op => op.StartsWith("rename " + KeyPath, StringComparison.Ordinal))[0],
+                    Is.EqualTo("rename " + KeyPath + " " + aside), say + ": renamed (it needs no room), not copied");
+            }
+        }
+
+        [Test]
+        public void AKeyFileThatCannotBeKeptUnderAnotherNameStaysAndNoNewKeyIsUsed()
+        {
+            IdentityKeys.MigrationWindowForTests = false;
+            byte[] bad = Encoding.ASCII.GetBytes("not a key");
+            files.Files[KeyPath] = bad;
+            files.FailRename.Add(KeyPath);
+            Cloud c = NewCloud(null);
+            c.PrepareIdentity();
+            WaitForTheNewKey(c);
+            c.TickIdentity(0.016);
+            Assert.That(c.HasIdentity(), Is.False);
+            Assert.That(files.Files[KeyPath], Is.EqualTo(bad), "never written over");
+            Assert.That(StorageGate.Why, Is.EqualTo(StorageGate.FULL));
+            files.FailRename.Clear();
+            c.TickIdentity(StorageGate.RETRY_S);
+            Assert.That(c.HasIdentity(), Is.True, "once it can: the new account");
+        }
+
+        /// A key file that is there and cannot be read now is no broken one: the account may come back at the next ask, so
+        /// no key is made in its place, window or not (as for a key store that could not be asked: IdentityKeys.Load).
+        [Test]
+        public void AKeyFileThatCannotBeReadNowGetsNoNewKeyWindowOrNot()
+        {
+            foreach (bool window in new[] { true, false })
+            {
+                Fresh();
+                IdentityKeys.MigrationWindowForTests = window;
+                byte[] good = RelayGolden.SavedKeyFile(1);
+                files.Files[KeyPath] = good;
+                files.FailRead.Add(KeyPath);
+                Cloud c = NewCloud(restore);
+                for (int i = 0; i < 5; i++)
+                {
+                    c.PrepareIdentity();
+                    c.TickIdentity(1.0);
+                }
+                string say = window ? "in the window" : "after it";
+                Assert.That(c.HasIdentity() || c.Keygen != null || c.Made != null, Is.False, say);
+                Assert.That(restore.Calls, Is.Empty, say + ": not a first run");
+                Assert.That(files.Files[KeyPath], Is.EqualTo(good), say);
+                Assert.That(StorageGate.Why, Is.EqualTo("YOUR SAVED DATA COULD NOT BE READ; NOTHING WAS CHANGED"), say + ": why BUY and the paid rooms are shut");
+                files.FailRead.Clear();
+                c.PrepareIdentity();
+                Assert.That(c.MyId, Is.EqualTo(Id(1)), say + ": the account, once it reads");
+                Assert.That(StorageGate.Why, Is.EqualTo(""), say);
+            }
         }
 
         [Test]

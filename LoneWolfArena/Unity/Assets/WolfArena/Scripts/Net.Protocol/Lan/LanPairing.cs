@@ -1,6 +1,6 @@
 // The lan lane, STEP 1: Assets/WolfArena/Scripts/Net.Protocol/Lan/LanPairing.cs, ported from scripts/lan.gd on main
-// b2353d6 (Tools/ported_from/lan.txt), its pairing (lan.gd 308-387: pairing_key, pair_text, room_keys, pair_message,
-// check_pair) and the frame a message goes on the connection in (_frame_to, lan.gd 481). Byte for byte as that main's
+// a404eb58 (Tools/ported_from/lan.txt, gap_lan_page.txt), its pairing (pairing_key, pair_text, room_keys, pair_message,
+// check_pair) and the frame a message goes on the connection in (_frame_to). Byte for byte as that main's
 // (Goldens/Lan/lan.json: Godot's keys for each code, Godot's pairing messages and its host's answers to them;
 // LanGoldenTests), though a Unity phone and a Godot phone never pair (Lan.PROTOCOL). The crypto is Core.Crypto's
 // (Godot's Crypto: HMAC-SHA256, RSA PKCS#1 v1.5, constant_time_compare), the signatures Cloud's own (_sign,
@@ -18,7 +18,7 @@ namespace WolfArena.Net.Protocol
 {
     public sealed partial class Lan
     {
-        // ---------------------------------------------------------------- pairing (lan.gd 308-387)
+        // ---------------------------------------------------------------- pairing
 
         /// The key the pairing code stretches to (the host's nonce and id make it new for each HOST).
         public static byte[] PairingKey(string pin, string nonce, string hostId)
@@ -30,10 +30,12 @@ namespace WolfArena.Net.Protocol
             return k;
         }
 
-        /// What a pairing message signs and tags: who asks whom (with the name and outfit it shows), the wrapped secret
-        /// and the host's nonce.
-        public static string PairText(string guestId, string hostId, string box, string nonce, string who, string bundle) =>
-            "lanpair|" + guestId + "|" + hostId + "|" + box + "|" + nonce + "|" + who + "|" + bundle;
+        /// What a pairing message signs and tags: who asks whom (with the name and outfit it shows), the wrapped secret, the
+        /// host's nonce and the guest's caps (none: an empty last field).
+        public static string PairText(string guestId, string hostId, string box, string nonce, string who, string bundle,
+            IReadOnlyList<string> caps = null) =>
+            "lanpair|" + guestId + "|" + hostId + "|" + box + "|" + nonce + "|" + who + "|" + bundle + "|"
+            + string.Join(",", caps ?? Array.Empty<string>());
 
         /// The room's AES-256 and HMAC keys from the guest's secret and the pairing key: [aes, mac].
         public static List<object> RoomKeys(byte[] secret, byte[] pkey) => new List<object>
@@ -68,11 +70,11 @@ namespace WolfArena.Net.Protocol
             string hostId = GV.Str(h["id"]), nonce = GV.Str(h["nonce"]);
             string name = GV.Str(game.Profile["name"]), bundle = GV.Str(game.Profile["bundle"]);
             byte[] pkey = PairingKey(pin, nonce, hostId);
-            string text = PairText(Cloud.MyId, hostId, box, nonce, name, bundle);
+            string text = PairText(Cloud.MyId, hostId, box, nonce, name, bundle, Caps);
             var msg = new GDict
             {
                 ["lw"] = Proto, ["t"] = "pair", ["id"] = Cloud.MyId, ["name"] = name, ["bundle"] = bundle,
-                ["pk"] = Cloud.PkPem, ["box"] = box, ["nonce"] = nonce,
+                ["pk"] = Cloud.PkPem, ["box"] = box, ["nonce"] = nonce, ["caps"] = Texts(Caps),
                 ["tag"] = GStr.HexEncode(GCrypto.HmacDigest(HashType.Sha256, pkey, GStr.Utf8(text))),
                 ["sig"] = Cloud.Sign(text),
             };
@@ -83,14 +85,19 @@ namespace WolfArena.Net.Protocol
         public GDict CheckPair(GDict d) => CheckPair(d, clock.TicksMs);
 
         /// The host's check of a "pair" message at `now` (ticks ms): {"ok": true, "who": {id, name, bundle}, "keys": [aes,
-        /// mac]} or {"ok": false, "why": "code" | "busy" | "bad" | "later" | "locked"}. The 21 Dec LAN fixes, as main's
-        /// check_pair: one try is checked a second ("later" is a try that came within WRONG_GAP_MS of the last one
-        /// checked: nothing of it is checked, PollServer asks again once the gap is over); a wrong code counts towards
-        /// MAX_TRIES and the last one makes a new code, after which no try is checked for LOCK_MS ("locked": Unity only,
-        /// where main answers "busy"; Tools/ported_from/unity_only.txt); while a guest asks this player (Asking) every
-        /// other is "busy".
+        /// mac], "caps": the features both list} or {"ok": false, "why": "code" | "busy" | "bad" | "later" | "locked" |
+        /// "version"}. The 21 Dec LAN fixes, as main's check_pair: one try is checked a second ("later" is a try that came
+        /// within WRONG_GAP_MS of the last one checked: nothing of it is checked, PollServer asks again once the gap is
+        /// over); a wrong code counts towards MAX_TRIES and the last one makes a new code, after which no try is checked
+        /// for LOCK_MS ("locked": Unity only, where main answers "busy"; Tools/ported_from/unity_only.txt); while a guest
+        /// asks this player (Asking) every other is "busy". A pairing message of another protocol is "version", whatever
+        /// else it carries (another version of the game may write it in another shape; Unity only, where main answers
+        /// "bad", which its guest reads as "busy": Tools/ported_from/gap_lan_page.txt).
         public GDict CheckPair(GDict d, long now)
         {
+            long lw = ProtocolOf(d);
+            if (lw > 0 && lw != Proto && Kind(d) == "pair")
+                return Refused("version");
             foreach (string k in PairTexts)
             {
                 if (!(d.Get(k) is string s) || GStr.Length(s) > 1200)
@@ -98,8 +105,8 @@ namespace WolfArena.Net.Protocol
             }
             string id = (string)d["id"];
             // (KeyTextOk: one key, one id, so a player this phone blocked does not ask under another)
-            if (ProtocolOf(d) != Proto || Kind(d) != "pair" || id == Cloud.MyId || !Cloud.KeyTextOk((string)d["pk"])
-                || id != GStr.Left(GStr.Sha256Text((string)d["pk"]), 32))
+            if (lw != Proto || Kind(d) != "pair" || id == Cloud.MyId || !Cloud.KeyTextOk((string)d["pk"])
+                || id != GStr.Left(GStr.Sha256Text((string)d["pk"]), 32) || !CapsOk(d.Get("caps")))
                 return Refused("bad");
             if (Role != "host" || Cloud.Room != "" || Cloud.InSession || Asking != null)
                 return Refused("busy");
@@ -112,8 +119,9 @@ namespace WolfArena.Net.Protocol
             if (now < NextCheckMs)
                 return Refused("later");
             NextCheckMs = now + WRONG_GAP_MS;
+            List<string> caps = CapsOf(d.Get("caps"));
             byte[] pkey = PairingKey(Code, Nonce, Cloud.MyId);
-            string text = PairText(id, Cloud.MyId, (string)d["box"], Nonce, (string)d["name"], (string)d["bundle"]);
+            string text = PairText(id, Cloud.MyId, (string)d["box"], Nonce, (string)d["name"], (string)d["bundle"], caps);
             byte[] tag = GCrypto.HmacDigest(HashType.Sha256, pkey, GStr.Utf8(text));
             string theirs = (string)d["tag"];
             // (HexOk first: hex_decode logs a line for a character that is no hex digit, a stranger's to choose)
@@ -135,7 +143,7 @@ namespace WolfArena.Net.Protocol
             string who = game.CleanName(GStr.Left((string)d["name"], 64));
             return new GDict
             {
-                ["ok"] = true, ["keys"] = RoomKeys(secret, pkey),
+                ["ok"] = true, ["keys"] = RoomKeys(secret, pkey), ["caps"] = Texts(SharedCaps(caps, Caps)),
                 ["who"] = new GDict
                 {
                     ["id"] = id, ["name"] = who != "" ? who : "PLAYER",
@@ -158,7 +166,20 @@ namespace WolfArena.Net.Protocol
 
         static GDict Refused(string why) => new GDict { ["ok"] = false, ["why"] = why };
 
-        // ---------------------------------------------------------------- frames (lan.gd 481-496)
+        /// The host's "no" with why, as the guest reads it (OnFrame). To another version of the game it also says which one
+        /// this phone has ("lw" and "v", as the beacon's), so that its player is told which phone needs the update.
+        GDict No(string why)
+        {
+            var d = new GDict { ["t"] = "no", ["why"] = why };
+            if (why == "version")
+            {
+                d["lw"] = Proto;
+                d["v"] = AppVersion();
+            }
+            return d;
+        }
+
+        // ---------------------------------------------------------------- frames
 
         /// (_frame_to) A pairing answer ("wait", "no") on a connection that is not this phone's match, as one frame (its
         /// JSON's UTF-8 after a 2-byte length): a few bytes that a fresh connection always takes at once

@@ -16,8 +16,8 @@
 //   runs, facing the aim while it fires and a moment after), the gait and run from YOUR STATE, its edges (the take-off
 //   and its sound, the landing, a switch at -6 dB, the heal, a reload, a throw), its soft steps, play_death and a new
 //   round's revive, the victory pose once the match is won (and the camera's VictoryCam); _update_fade: hidden in the
-//   sniper's scope and while the camera is at its head (OnlineCamera's own rig: a corner behind and beside it), its fall
-//   always shown;
+//   sniper's scope and while the camera is at its head (OnlineCamera's own rig: a corner behind and beside it, in every
+//   stance, the game's own model with its gun too), its fall always shown, and whoever is watched always drawn;
 // - apply_outlines: every enemy outlined, never a teammate; apply_graphics: the glow from MEDIUM up (a new install's
 //   graphics 1), the outlines put again;
 // - the hands: a new gun in them at once (set_loadout), a switch as switch_weapon (play_swap over the weapon's equip time,
@@ -1039,6 +1039,156 @@ namespace WolfArena.Game.Online.Tests
             Frame();
             Assert.That(own.Calls, Has.Member("PlayDeath"));
             Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }), "fighter.gd die: the sight is down, the fall seen");
+        }
+
+        // two walls close behind and beside a fighter at `at` that looks along Unity's +Z: the camera is held at its head
+        void Corner(Vector3 at)
+        {
+            Wall(at + new Vector3(0f, 1.5f, -1.4f), new Vector3(20f, 6f, 2f));
+            Wall(at + new Vector3(1.4f, 1.5f, 0f), new Vector3(2f, 6f, 20f));
+        }
+
+        void NoWalls()
+        {
+            foreach (BoxCollider b in session.GetComponentsInChildren<BoxCollider>())
+            {
+                if (b.name == "wall (test)")
+                    UnityEngine.Object.DestroyImmediate(b.gameObject);
+            }
+            Physics.SyncTransforms();
+        }
+
+        float FromHead(FakeModel m) =>
+            Vector3.Distance(eye.ViewCamera.transform.position, m.Bones["head"] + m.Up * OnlineFighterView.HEAD_LIFT);
+
+        [Test]
+        public void InEveryStanceTheOwnModelHidesInACornerAndIsBackInTheOpen([Values(0, 1, 2)] int stance)
+        {
+            DuoFighting();
+            AnEye();
+            me.Gun = 5;
+            me.Stance = (byte)stance;
+            Frame();
+            FakeModel own = Model(0);
+            own.Bones["head"] = fighters.PlaceOf(0).position + Vector3.up * (stance == 0 ? 1.6f : stance == 1 ? 1.12f : 0.4f);
+            Frame();
+            Assert.That(Seen(own), Is.Empty, "in the open: shown");
+            for (int turn = 0; turn < 2; turn++)
+            {
+                own.Calls.Clear();
+                Corner(fighters.PlaceOf(0).position);
+                Frame();
+                Assert.That(FromHead(own), Is.LessThan(PlayerCamera.HEAD_CLEAR));
+                Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }));
+                // the scope up and down there: hidden all along
+                arena.Controls.ToggleAds();
+                Assert.That(arena.Controls.IsScoped(), Is.True);
+                Frame();
+                arena.Controls.ToggleAds();
+                Frame();
+                Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }), "the camera is at the head still");
+                NoWalls();
+                for (int i = 0; i < 20; i++)
+                    Frame();
+                Assert.That(FromHead(own), Is.GreaterThan(2f), "the arm is out again");
+                Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }));
+            }
+        }
+
+        [Test]
+        public void ALineLostInTheScopeLeavesTheOwnModelShownOnceItIsBackOutOfIt()
+        {
+            DuoFighting();
+            AnEye();
+            me.Gun = 5;
+            Frame();
+            FakeModel own = Model(0);
+            arena.Controls.ToggleAds();
+            Frame();
+            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0" }));
+            // a new socket: nothing of the own fighter until its YOUR STATE
+            session.Client.Own.OnWelcome();
+            Assert.That(session.Client.Own.Has, Is.False);
+            arena.Step(0.05f);
+            fighters.Step(0.05f);
+            eye.Step(0.05f);
+            fighters.Fade();
+            Assert.That(fighters.PlaceOf(0).gameObject.activeSelf, Is.False, "nothing to show: put away");
+            arena.Controls.ToggleAds();             // (the sight let go meanwhile)
+            Frame();
+            Assert.That(fighters.PlaceOf(0).gameObject.activeSelf, Is.True);
+            Assert.That(Seen(own), Is.EqualTo(new[] { "Visible 0", "Visible 1" }));
+        }
+
+        [Test]
+        public void TheOneWatchedIsDrawnHoweverNearItsHeadTheCameraIs()
+        {
+            DuoFighting();
+            AnEye();
+            others.Add(O(1, 3, 3));                 // MATE, looking along Unity's +Z as the player does
+            Frame();
+            FakeModel own = Model(0), mate = Model(1);
+            Vector3 at = fighters.PlaceOf(1).position;
+            mate.Bones["head"] = at + Vector3.up * 1.6f;
+            Corner(at);
+            arena.TellDown(new MatchDown { Victim = 0, By = 2, Weapon = 0, Flags = DownFlags.Out });
+            me.Flags = MeFlags.OnFloor;
+            for (int i = 0; i < 40; i++)
+            {
+                Frame();
+                arena.PlaceDeadView(eye.ViewCamera, 0.05f);         // (LateUpdate, before the puppets' own)
+                fighters.Fade();
+            }
+            Assert.That(arena.Spectated(), Is.SameAs(arena.FighterAt(1)));
+            Assert.That(FromHead(mate), Is.LessThan(PlayerCamera.HEAD_CLEAR), "the walls hold the camera at its head");
+            Assert.That(Seen(mate), Is.Empty, "player.gd _update_fade: only the own model hides");
+            Assert.That(Seen(own), Is.Empty, "the own fall is drawn too");
+        }
+
+        static int Drawn(CharacterModel m)
+        {
+            int n = 0;
+            foreach (Renderer r in m.GetComponentsInChildren<Renderer>(false))
+                n += r.enabled ? 1 : 0;
+            return n;
+        }
+
+        [Test]
+        public void TheGamesOwnModelHidesWithItsGunAndComesBackWithTheOneInHand()
+        {
+            OnlineFighters.ResetSeams();            // (the game's CharacterModel, not the one that writes down)
+            DuoFighting();
+            AnEye();
+            me.Gun = 5;
+            Frame();
+            var own = fighters.ModelOf(0) as CharacterModel;
+            Assert.That(own, Is.Not.Null);
+            int whole = Drawn(own);
+            Assert.That(whole, Is.GreaterThanOrEqualTo(2), "a body and its gun");
+            arena.Controls.ToggleAds();
+            Assert.That(arena.Controls.IsScoped(), Is.True);
+            Frame();
+            Assert.That(Drawn(own), Is.EqualTo(0), "nothing of it in the scope's picture");
+            // the sidearm taken there: the sight is down, the body back with it
+            arena.Controls.SelectWeapon(OnlineGuns.SIDE);
+            me.Hand = (byte)MatchKit.Side;
+            for (int i = 0; i < 40; i++)
+                Frame();
+            Assert.That(arena.Controls.IsScoped(), Is.False);
+            Assert.That(Drawn(own), Is.GreaterThanOrEqualTo(2), "a body and the sidearm");
+            arena.Controls.SelectWeapon(OnlineGuns.GUN);
+            me.Hand = (byte)MatchKit.Gun;
+            for (int i = 0; i < 40; i++)
+                Frame();
+            Assert.That(Drawn(own), Is.EqualTo(whole), "all of it again");
+            Corner(fighters.PlaceOf(0).position);
+            Frame();
+            Assert.That(Vector3.Distance(eye.ViewCamera.transform.position, WolfArena.Game.HitZone.CentreOnModel(own, 0)),
+                Is.LessThan(PlayerCamera.HEAD_CLEAR));
+            Assert.That(Drawn(own), Is.EqualTo(0), "the camera at its head");
+            me.Heal = 2000;
+            Frame();
+            Assert.That(Drawn(own), Is.EqualTo(0), "nor a med kit in its hand");
         }
 
         // ------------------------------------------------------------------ the hit boxes

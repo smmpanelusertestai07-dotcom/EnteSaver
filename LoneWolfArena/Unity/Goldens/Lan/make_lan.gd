@@ -1,28 +1,38 @@
 extends SceneTree
 ## unity/lan STEP 1: THE LAN GOLDEN of the Unity port (LoneWolfArena/Unity/Goldens/Lan/lan.json, read by the lan lane's
 ## LanGoldenTests, Tests/Net.Protocol/Lan): what scripts/lan.gd on main gives for PLAY WITHOUT INTERNET's protocol, made
-## by the real Godot game (the worktree's own LoneWolfArena: lan.gd, cloud.gd, game.gd and character_model.gd run as
-## they are), so a Unity phone and a Godot phone find and pair with each other. One JSON file:
+## by the real Godot game (the worktree's own LoneWolfArena, which must be main's for these files: lan.gd, cloud.gd,
+## game.gd, character_model.gd and lobby_lan.gd run as they are). One JSON file:
 ##   main, godot    main's commit and the Godot version that made it
 ##   sources        the Godot files and their last commits on main
 ##   constants      lan.gd's constants and Cloud's that the local match uses (MAX_MESSAGE, SILENCE_MS, AWAY_MS)
+##   app            the game's version as lan.gd says it (app_version) and the optional features it lists (CAPS)
 ##   overrides      what a Lan answers where it changes Cloud: grace_ms, resume_allowed, self_grace_ms,
 ##                  direct_allowed, link_tag
 ##   keys           the test keys (Goldens/Crypto: key1 the host's, key2 the guest's, key3 a third phone's; TEST KEYS
 ##                  FOR GOLDENS ONLY) and the player ids _use_key gives them
 ##   pairing_key    [pin, nonce, host_id, the key (hex)] for codes, nonces and ids of every kind
-##   pair_text      [guest_id, host_id, box, nonce, who, bundle, the text]
+##   pair_text      [guest_id, host_id, box, nonce, who, bundle, caps, the text]
 ##   room_keys      [secret (hex), pairing key (hex), aes (hex), mac (hex)]
 ##   frames         [the message's JSON, the bytes _frame_to put on a real TCP connection on loopback (hex)]; the
 ##                  messages hold no int (JSON reads every number as a float), so the JSON reads back to the message
 ##   beacons        [name, the profile's name, its outfit, the game port, the nonce, the datagram the host sends (hex:
 ##                  _send_datagram's JSON.stringify(beacon()))] of the host (key1)
-##   read_beacon    [name, datagram (hex), JSON of what read_beacon gave ({}: dropped)]
-##   is_seek        [name, datagram (hex), is_seek's answer] (asked of the host: keys.host_id)
+##   seek_msg       [the search's random number, the datagram the JOIN sends (hex)]
+##   read_beacon    [name, datagram (hex), JSON of what read_beacon gave ({}: dropped)]: main's own protocol, then
+##                  those of other versions of the game (UPDATE NEEDED)
+##   is_seek        [name, datagram (hex), is_seek's answer, other_seek's] (asked of the host: keys.host_id, OWN_N the
+##                  random number of its own last JOIN)
+##   version_text   [JSON of what came as "v", version_text's answer]
+##   caps           [JSON of what came as "caps", caps_ok's answer, caps_of's]
+##   shared_caps    [theirs, ours, shared_caps' answer]
+##   texts          what the page says of other versions: update_text [the other's protocol, its version, this phone's
+##                  protocol, the text] and line_for's lines {host_other_seek, join_all_update, join_one_playable}
 ##   check_pair     {name, host: the host's state before {role, code, nonce, room, in_session, blocked, tries},
-##                  message: the JSON text of the guest's "pair" message (what _poll_server parses), answer: what
-##                  check_pair gave ({ok, why} or {ok, who, keys: [aes hex, mac hex]}), tries: _tries after,
-##                  code_changed: whether code_changed came (the new code and nonce are random)}
+##                  message: the JSON text of the guest's "pair" message (what _poll_server reads the frame as), answer:
+##                  what check_pair gave ({ok, why} or {ok, who, caps, keys: [aes hex, mac hex]}), tries: _tries after,
+##                  code_changed: whether code_changed came (the new code and nonce are random)}. Each case starts past
+##                  the gap between two tries and the lock, with no guest asking
 ## The pairing messages are made by Godot's own pair_message (a guest Lan with key2) and parsed as the host's
 ## _poll_server parses them; their secret and RSA padding are random, so each run makes new ones (and new room keys):
 ## the C# host must answer every message as Godot's host did, with the same keys. Godot script errors are not cases
@@ -37,16 +47,19 @@ extends SceneTree
 ## autoloads exist, and the game's code names them. Exit code: 0 written; 1 a Godot result failed this script's own
 ## checks; 2 usage.
 
-const MAIN := "b2353d6"
+const MAIN := "a404eb58"
 const SOURCES := ["scripts/lan.gd", "scripts/cloud.gd", "autoload/game.gd", "scripts/character_model.gd",
-	"tests/lan_unit_check.gd"]
+	"scripts/lobby_lan.gd", "tests/lan_unit_check.gd"]
 const TEST_KEY := "TEST KEY FOR GOLDENS ONLY\n"
 const CODE := "4821"
 const NONCE := "00112233445566778899aabbccddeeff"
 const NONCE2 := "ffeeddccbbaa99887766554433221100"
+const OWN_N := "a1b2c3d4e5f60789"       # the host's own last JOIN's number (is_seek: not answered)
+const N := "0123456789abcdef"           # another phone's
 
 var lan_gd                              # the game's scripts (untyped: their constants are read by name)
 var cloud_gd
+var lobby_lan_gd
 var game: Node
 var host                                # the host's Lan (key1) and the guest's (key2)
 var guest
@@ -92,10 +105,16 @@ func _run() -> void:
 		quit(2)
 		return
 	var out := args[0].simplify_path()
+	for p: String in SOURCES:
+		if OS.execute("git", ["diff", "--quiet", MAIN, "--", ProjectSettings.globalize_path("res://" + p)]) != 0:
+			printerr("make_lan: the worktree's %s is not main %s's" % [p, MAIN])
+			quit(1)
+			return
 	lan_gd = load("res://scripts/lan.gd")
 	cloud_gd = load("res://scripts/cloud.gd")
+	lobby_lan_gd = load("res://scripts/lobby_lan.gd")
 	game = root.get_node_or_null("Game")
-	if not lan_gd is GDScript or not cloud_gd is GDScript or game == null:
+	if not lan_gd is GDScript or not cloud_gd is GDScript or not lobby_lan_gd is GDScript or game == null:
 		printerr("make_lan: the game's scripts or the Game autoload did not load")
 		quit(1)
 		return
@@ -122,6 +141,7 @@ func _run() -> void:
 	var g := {"main": MAIN, "godot": Engine.get_version_info().string}
 	g["sources"] = _sources()
 	g["constants"] = _constants()
+	g["app"] = {"version": lan_gd.app_version(), "caps": lan_gd.CAPS}
 	g["overrides"] = _overrides()
 	g["keys"] = {"host": "key1_private", "guest": "key2_private", "third": "key3_private", "host_id": host.my_id,
 		"guest_id": guest.my_id, "third_id": third.my_id}
@@ -130,8 +150,13 @@ func _run() -> void:
 	g["room_keys"] = _room_keys()
 	g["frames"] = _frames()
 	g["beacons"] = _beacons()
+	g["seek_msg"] = _seek_msgs()
 	g["read_beacon"] = _read_beacons()
 	g["is_seek"] = _seeks()
+	g["version_text"] = _version_texts()
+	g["caps"] = _caps_lists()
+	g["shared_caps"] = _shared()
+	g["texts"] = _texts()
 	g["check_pair"] = _check_pairs(third)
 	host.free()
 	guest.free()
@@ -166,7 +191,8 @@ func _constants() -> Dictionary:
 	var c := {}
 	var lan_c: Dictionary = lan_gd.get_script_constant_map()
 	for k: String in ["DISCOVERY_PORT", "GAME_PORT", "PROTOCOL", "CODE_DIGITS", "MAX_TRIES", "HOST_TIMEOUT_MS",
-			"PAIR_WAIT_MS", "MAX_DATAGRAM", "MAX_HOSTS", "MAX_PENDING", "STRETCH"]:
+			"PAIR_WAIT_MS", "ACCEPT_WAIT_MS", "WRONG_GAP_MS", "LOCK_MS", "MAX_QUEUE", "MAX_DATAGRAM", "MAX_HOSTS",
+			"MAX_PENDING", "STRETCH", "CAPS_MAX"]:
 		c[k] = lan_c[k]
 	var cloud_c: Dictionary = cloud_gd.get_script_constant_map()
 	for k: String in ["MAX_MESSAGE", "SILENCE_MS", "AWAY_MS", "AWAY_GRACE_MS", "SELF_GRACE_MS"]:
@@ -194,9 +220,11 @@ func _pairing_keys() -> Array:
 
 func _pair_texts() -> Array:
 	var rows := []
-	for p: Array in [[guest.my_id, host.my_id, "Ym94", NONCE, "GUEST", "default"], ["", "", "", "", "", ""],
-			["a|b", "c", "d=", "e", "ÉLAN WOLF ✓ 🐺", "neon"]]:
-		rows.append(p + [lan_gd.pair_text(p[0], p[1], p[2], p[3], p[4], p[5])])
+	for p: Array in [[guest.my_id, host.my_id, "Ym94", NONCE, "GUEST", "default", []], ["", "", "", "", "", "", []],
+			["a|b", "c", "d=", "e", "ÉLAN WOLF ✓ 🐺", "neon", []],
+			[guest.my_id, host.my_id, "Ym94", NONCE, "GUEST", "default", ["rules"]],
+			[guest.my_id, host.my_id, "Ym94", NONCE, "GUEST", "default", ["rules", "again", "lan_id2"]]]:
+		rows.append(p + [lan_gd.pair_text(p[0], p[1], p[2], p[3], p[4], p[5], p[6])])
 	return rows
 
 
@@ -280,6 +308,64 @@ func _beacons() -> Array:
 	return rows
 
 
+## The JOIN's question for a search's random number (seek makes a new one for each JOIN).
+func _seek_msgs() -> Array:
+	var rows := []
+	for n: String in [N, "ffffffffffffffff", ""]:
+		guest._seek_n = n
+		rows.append([n, JSON.stringify(guest.seek_msg()).to_utf8_buffer().hex_encode()])
+	guest._seek_n = ""
+	return rows
+
+
+func _version_texts() -> Array:
+	var rows := []
+	for v: Variant in ["1.14.1", "2.0.0-rc+7", "1".repeat(16), "1".repeat(17), "", "1.14 ", "<script>", "1,14", "1.14.1\n",
+			"١.14", "v1.15.0", "ABCxyz-.+", 114.0, 1.5, null, true, ["1.14.1"], {"v": "1.14.1"}]:
+		rows.append([JSON.stringify(v), lan_gd.version_text(v)])
+	return rows
+
+
+func _caps_lists() -> Array:
+	var most := range(lan_gd.CAPS_MAX).map(func(i: int) -> String: return "c%d" % i)
+	var rows := []
+	for v: Variant in [[], ["rules"], ["rules", "again", "lan_id2"], ["again", "again"], most, most + ["one_more"], ["x".repeat(16)],
+			["x".repeat(17)], ["Rules"], [""], ["a b"], ["a-b"], ["١"], [1.0], [null], [["rules"]], ["rules", 7.0], "rules", null, 5.0,
+			true, {"0": "rules"}]:
+		rows.append([JSON.stringify(v), lan_gd.caps_ok(v), lan_gd.caps_of(v)])
+	return rows
+
+
+func _shared() -> Array:
+	var rows := []
+	for p: Array in [[["again", "rules", "known"], ["rules", "again", "lanid"]], [[], ["rules"]], [["rules"], []],
+			[["rules"], ["rules", "rules"]], [["rules", "rules"], ["rules"]], [["again"], ["rules"]], [[], []]]:
+		rows.append([p[0], p[1], lan_gd.shared_caps(p[0], p[1])])
+	return rows
+
+
+## What the page says of other versions of the game (lobby_lan.gd's own functions, asked of a host and a JOIN that heard
+## one).
+func _texts() -> Dictionary:
+	var t := {"update_text": []}
+	for p: Array in [[2, "", 4], [4, "1.14.1", 100], [100, "1.15.0", 4], [99, "2.0.0", 4], [101, "1.16.0", 100], [100, "", 101], [4, "1.14.1", 4]]:
+		t.update_text.append(p + [lobby_lan_gd.update_text({"proto": p[0], "v": p[1]}, p[2])])
+	_host_as("WIFI WOLF", "default", 47791, NONCE)
+	host.other_seek_ms = Time.get_ticks_msec()
+	t["host_other_seek"] = lobby_lan_gd.line_for(host, "")
+	host.other_seek_ms = 0
+	t["host_waiting"] = lobby_lan_gd.line_for(host, "")
+	guest.role = "join"
+	guest.hosts = {"a": {"name": "A", "update": true}, "b": {"name": "B", "update": true}}
+	t["join_all_update"] = lobby_lan_gd.line_for(guest, "")
+	guest.hosts["c"] = {"name": "C"}
+	t["join_one_playable"] = lobby_lan_gd.line_for(guest, "")
+	guest.hosts = {}
+	guest.role = ""
+	host.role = ""
+	return t
+
+
 func _changed(d: Dictionary, k: String, v: Variant) -> PackedByteArray:
 	var c := d.duplicate(true)
 	c[k] = v
@@ -321,6 +407,38 @@ func _read_beacons() -> Array:
 		["another_id", _changed(base, "id", "0123456789abcdef0123456789abcdef")],
 		["another_protocol", _changed(base, "lw", lan_gd.PROTOCOL + 1)],
 		["protocol_2", _changed(base, "lw", 2)],
+		["protocol_2_as_1_13_sends_it", JSON.stringify({"lw": 2, "t": "host", "id": base.id, "name": "OLD WOLF", "bundle": "default",
+			"pk": base.pk, "port": 47791, "nonce": NONCE}).to_utf8_buffer()],
+		["protocol_100", _changed(base, "lw", 100)],
+		["protocol_101_with_its_own_fields", JSON.stringify(_merged(base, {"lw": 101, "v": "1.16.0", "port": "none", "nonce": 7, "bundle": null,
+			"caps": "all", "lws": [101, 102]})).to_utf8_buffer()],
+		["protocol_9999", _changed(base, "lw", 9999)],
+		["protocol_10000", _changed(base, "lw", 10000)],
+		["protocol_0", _changed(base, "lw", 0)],
+		["protocol_negative", _changed(base, "lw", -4)],
+		["another_protocol_another_id", JSON.stringify(_merged(base, {"lw": 99, "id": "0123456789abcdef0123456789abcdef"})).to_utf8_buffer()],
+		["another_protocol_no_name", _without(_merged(base, {"lw": 99}), "name")],
+		["another_protocol_no_key", _without(_merged(base, {"lw": 99}), "pk")],
+		["another_protocol_no_id", _without(_merged(base, {"lw": 99}), "id")],
+		["another_protocol_a_seek", JSON.stringify(_merged(base, {"lw": 99, "t": "seek"})).to_utf8_buffer()],
+		["another_protocol_odd_name", JSON.stringify(_merged(base, {"lw": 99, "name": "<b>W|O\nLF</b>"})).to_utf8_buffer()],
+		["another_protocol_empty_name", JSON.stringify(_merged(base, {"lw": 99, "name": ""})).to_utf8_buffer()],
+		["another_protocol_odd_version", JSON.stringify(_merged(base, {"lw": 99, "v": "<script>"})).to_utf8_buffer()],
+		["another_protocol_no_version", _without(_merged(base, {"lw": 99}), "v")],
+		["another_protocol_key_1200", _with_key(_merged(base, {"lw": 99}), 1200)],
+		["another_protocol_key_1201", _with_key(_merged(base, {"lw": 99}), 1201)],
+		["another_protocol_short_key", _with_key(_merged(base, {"lw": 99}), 44)],
+		["another_protocol_size_1400", _sized(_merged(base, {"lw": 99}), lan_gd.MAX_DATAGRAM)],
+		["another_protocol_size_1401", _sized(_merged(base, {"lw": 99}), lan_gd.MAX_DATAGRAM + 1)],
+		["version_odd", _changed(base, "v", "<script>")],
+		["version_number", _changed(base, "v", 114)],
+		["version_missing", _without(base, "v")],
+		["version_17", _changed(base, "v", "1".repeat(17))],
+		["caps_known", _changed(base, "caps", ["rules", "again"])],
+		["caps_text", _changed(base, "caps", "rules")],
+		["caps_17", _changed(base, "caps", range(17).map(func(i: int) -> String: return "c%d" % i))],
+		["caps_missing", _without(base, "caps")],
+		["key_other_line_ends", _other_line_ends(base)],
 		["port_80", _changed(base, "port", 80)],
 		["port_text", _changed(base, "port", "47791")],
 		["short_nonce", _changed(base, "nonce", "abc")],
@@ -332,9 +450,9 @@ func _read_beacons() -> Array:
 		["array", "[1, 2]".to_utf8_buffer()],
 		["brace_only", PackedByteArray([0x7B])],
 		["empty", PackedByteArray()],
-		["lw_float", _changed(base, "lw", 3.9)],
-		["lw_text", _changed(base, "lw", "3")],
-		["lw_infinite", text.replace("\"lw\":3", "\"lw\":1e99999").to_utf8_buffer()],
+		["lw_float", _changed(base, "lw", lan_gd.PROTOCOL + 0.9)],
+		["lw_text", _changed(base, "lw", str(lan_gd.PROTOCOL))],
+		["lw_infinite", text.replace("\"lw\":%d" % lan_gd.PROTOCOL, "\"lw\":1e99999").to_utf8_buffer()],
 		["lw_missing", _without(base, "lw")],
 		["port_1024", _changed(base, "port", 1024)],
 		["port_1023", _changed(base, "port", 1023)],
@@ -377,7 +495,17 @@ func _read_beacons() -> Array:
 		rows.append([c[0], (c[1] as PackedByteArray).hex_encode(), JSON.stringify(r)])
 	if (rows[0][2] as String) == "{}":
 		_fail("the host's own beacon does not read")
+	if not String(rows[2][2]).contains("\"update\":true"):
+		_fail("another version's beacon is not listed as UPDATE NEEDED: %s" % rows[2][2])
 	return rows
+
+
+## The beacon with its key in another text of the same key (other line ends) and that text's id.
+func _other_line_ends(base: Dictionary) -> PackedByteArray:
+	var c := base.duplicate(true)
+	c.pk = String(base.pk).replace("\n", "\r\n")
+	c.id = String(c.pk).sha256_text().left(32)
+	return JSON.stringify(c).to_utf8_buffer()
 
 
 func _merged(d: Dictionary, more: Dictionary) -> Dictionary:
@@ -407,29 +535,43 @@ func _nul_inside(text: String) -> PackedByteArray:
 
 func _seeks() -> Array:
 	_host_as("WIFI WOLF", "default", 47791, NONCE)
+	host._seek_n = OWN_N
 	var p: int = lan_gd.PROTOCOL
-	var seek := {"lw": p, "t": "seek", "id": "someone"}
+	var seek := {"lw": p, "t": "seek", "n": N, "v": lan_gd.app_version()}
 	var cases := [
 		["seek", JSON.stringify(seek).to_utf8_buffer()],
-		["own", _changed(seek, "id", host.my_id)],
+		["own", _changed(seek, "n", OWN_N)],
 		["protocol_1", _changed(seek, "lw", 1)],
+		["protocol_100", _changed(seek, "lw", 100)],
+		["protocol_2_as_1_13_sends_it", JSON.stringify({"lw": 2, "t": "seek", "id": "someone"}).to_utf8_buffer()],
+		["another_protocol_own_number", JSON.stringify(_merged(seek, {"lw": 100, "n": OWN_N})).to_utf8_buffer()],
+		["another_protocol_a_beacon", JSON.stringify(_merged(host.beacon(), {"lw": 100})).to_utf8_buffer()],
+		["another_protocol_size_256", _sized(_merged(seek, {"lw": 100}), 256)],
+		["another_protocol_size_257", _sized(_merged(seek, {"lw": 100}), 257)],
+		["protocol_0", _changed(seek, "lw", 0)],
+		["protocol_10000", _changed(seek, "lw", 10000)],
 		["brace_only", PackedByteArray([0x7B])],
 		["empty", PackedByteArray()],
-		["id_missing", _without(seek, "id")],
+		["n_missing", _without(seek, "n")],
+		["old_shape", JSON.stringify({"lw": p, "t": "seek", "id": "someone"}).to_utf8_buffer()],
+		["version_missing", _without(seek, "v")],
+		["version_odd", _changed(seek, "v", 7)],
 		["t_missing", _without(seek, "t")],
 		["t_host", _changed(seek, "t", "host")],
-		["lw_text", _changed(seek, "lw", "3")],
-		["lw_float", _changed(seek, "lw", 3.5)],
+		["lw_text", _changed(seek, "lw", str(p))],
+		["lw_float", _changed(seek, "lw", p + 0.5)],
 		["lw_missing", _without(seek, "lw")],
 		["size_256", _sized(seek, 256)],
 		["size_257", _sized(seek, 257)],
 		["array", "[3]".to_utf8_buffer()],
 		["host_beacon", JSON.stringify(host.beacon()).to_utf8_buffer()],
-		["guest_id", _changed(seek, "id", guest.my_id)],
 	]
 	var rows := []
 	for c: Array in cases:
-		rows.append([c[0], (c[1] as PackedByteArray).hex_encode(), host.is_seek(c[1])])
+		rows.append([c[0], (c[1] as PackedByteArray).hex_encode(), host.is_seek(c[1]), host.other_seek(c[1])])
+	host._seek_n = ""
+	if rows[0][2] != true or rows[3][3] != 100:
+		_fail("a seek of main's shape is not answered, or another version's not noticed")
 	return rows
 
 
@@ -443,6 +585,9 @@ func _host_state(more: Dictionary) -> Dictionary:
 	host._room = s.room
 	host.in_session = s.in_session
 	host._tries = s.tries
+	host._next_check_ms = 0
+	host.lock_until = 0
+	host.asking = {}
 	for id: String in s.blocked:
 		game.block(id, "GUEST")
 	return s
@@ -466,13 +611,15 @@ func _pair_from(g, listed: Dictionary, pin: String, who := "GUEST", bundle := "d
 	return made[0]
 
 
-## A pairing message with a valid tag and signature (the right code) around a box of its own.
-func _pair_with_box(listed: Dictionary, box: String) -> Dictionary:
+## A pairing message with a valid tag and signature (the right code) around a box of its own, or with the optional
+## features of another build (`caps`: this one lists none).
+func _pair_with_box(listed: Dictionary, box: String, caps: Array = []) -> Dictionary:
 	var pkey: PackedByteArray = lan_gd.pairing_key(CODE, String(listed.nonce), String(listed.id))
-	var text: String = lan_gd.pair_text(guest.my_id, String(listed.id), box, String(listed.nonce), "GUEST", "default")
+	var text: String = lan_gd.pair_text(guest.my_id, String(listed.id), box, String(listed.nonce), "GUEST", "default", caps)
 	var c := Crypto.new()
 	return {"lw": lan_gd.PROTOCOL, "t": "pair", "id": guest.my_id, "name": "GUEST", "bundle": "default", "pk": guest._pk_pem,
-		"box": box, "nonce": String(listed.nonce), "tag": c.hmac_digest(HashingContext.HASH_SHA256, pkey, text.to_utf8_buffer()).hex_encode(),
+		"box": box, "nonce": String(listed.nonce), "caps": caps,
+		"tag": c.hmac_digest(HashingContext.HASH_SHA256, pkey, text.to_utf8_buffer()).hex_encode(),
 		"sig": guest._sign(text)}
 
 
@@ -502,8 +649,15 @@ func _check_pairs(third) -> Array:
 		["paired", {"room": "lan"}, right],
 		["in_session", {"in_session": true}, right],
 		["protocol_2", {}, _merged(right, {"lw": 2})],
-		["protocol_float", {}, _merged(right, {"lw": 3.2})],
-		["protocol_text", {}, _merged(right, {"lw": "3"})],
+		["protocol_100", {}, _merged(right, {"lw": 100})],
+		["protocol_float", {}, _merged(right, {"lw": lan_gd.PROTOCOL + 0.2})],
+		["protocol_text", {}, _merged(right, {"lw": str(lan_gd.PROTOCOL)})],
+		["caps_missing", {}, _drop(right, "caps")],
+		["caps_text", {}, _merged(right, {"caps": "rules"})],
+		["caps_17", {}, _merged(right, {"caps": range(17).map(func(i: int) -> String: return "c%d" % i)})],
+		["caps_changed", {}, _merged(right, {"caps": ["rules"]})],
+		["caps_of_a_later_build", {}, _pair_with_box(listed, String(right.box), ["rules", "again"])],
+		["fields_of_a_later_build", {}, _merged(right, {"v": "1.16.0", "lws": [4, 5], "mode": {"map": "yard"}})],
 		["not_pair", {}, _merged(right, {"t": "hello"})],
 		["t_missing", {}, _drop(right, "t")],
 		["field_too_long", {}, _merged(right, {"name": "N".repeat(1201)})],
@@ -535,8 +689,8 @@ func _check_pairs(third) -> Array:
 		var changes := [0]
 		var count := func() -> void: changes[0] += 1
 		host.code_changed.connect(count)
-		var v: Variant = JSON.parse_string(msg_text)        # (as _poll_server parses the frame)
-		var r: Dictionary = host.check_pair(v as Dictionary)
+		var d: Dictionary = lan_gd.read_json(msg_text.to_utf8_buffer())        # (as _poll_server reads the frame)
+		var r: Dictionary = host.check_pair(d) if not d.is_empty() else {"ok": false, "why": "bad"}
 		host.code_changed.disconnect(count)
 		var answer := r.duplicate(true)
 		if answer.has("keys"):

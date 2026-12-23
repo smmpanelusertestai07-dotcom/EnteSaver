@@ -1,7 +1,8 @@
 // The mobile lane (sp-mobile): Assets/WolfArena/Scripts/Core/Mobile/PhonePolicy.cs. Engine-free. The rules the engine
 // half (App/Mobile/PhoneHost.cs) follows when the phone tells it something: when the screen may sleep, what counts as a
-// phone call, when the phone is too hot and the graphics step down, how often memory is freed, and what the player
-// reads about the network. Unity-only work (no Godot source: Tools/ported_from/unity_only.txt, "the phone's life").
+// phone call, when the phone is too hot and the graphics step down, how often memory is freed, what the player reads
+// about the network, and what he reads (and what stays shut) while the phone cannot keep his account. Unity-only work
+// (no Godot source: Tools/ported_from/unity_only.txt, "the phone's life"; gap_keep.txt for StorageGate).
 // Tests: Tests/Core/Mobile/PhonePolicyTests.cs.
 using System;
 
@@ -112,15 +113,71 @@ namespace WolfArena.Core
     }
 
     /// <summary>
+    /// What this phone could not keep although the account hangs on it, and the one plain line that says so (Unity only:
+    /// Tools/ported_from/gap_keep.txt; the Godot game goes on and says nothing): the player's key that is not on the disk
+    /// (Cloud.Identity tells it), or the first copy of the old game's files that could not be made, so that this run
+    /// writes nothing (App's FileStore tells it). While there is one the game says the line, and nothing that takes coins
+    /// or money opens: the server's client shuts BUY, WITHDRAW and the paid rooms with it (ServerApi.FollowStorage). Told
+    /// and read on the main thread.
+    /// </summary>
+    public static class StorageGate
+    {
+        /// <summary>The key could not be put on the disk: it is tried again every RETRY_S.</summary>
+        public const string FULL = "STORAGE IS FULL: FREE SOME SPACE";
+        /// <summary>The first copy could not be made: only a start of the game makes it.</summary>
+        public const string NOT_COPIED = "NOTHING IS SAVED NOW: FREE SOME SPACE, THEN START THE GAME AGAIN";
+        /// <summary>How long a key that could not be kept waits for its next try (seconds).</summary>
+        public const double RETRY_S = 5.0;
+
+        static string key = "", copy = "";
+
+        /// <summary>Why the player's key is not kept ("" it is, or none was made yet).</summary>
+        public static string Key => key;
+
+        /// <summary>Why the first copy of the old game's files is not there ("" it is).</summary>
+        public static string Copy => copy;
+
+        /// <summary>The line ("" nothing is wrong): the copy's first, as with it no key is written either.</summary>
+        public static string Why => copy.Length != 0 ? copy : key;
+
+        /// <summary>Whether the line is about the phone's storage (the player's own to put right: DiskWatch says it).</summary>
+        public static bool Full => Why == FULL || Why == NOT_COPIED;
+
+        /// <summary>Why changed.</summary>
+        public static event Action Changed;
+
+        public static void SetKey(string why) => Set(ref key, why);
+
+        public static void SetCopy(string why) => Set(ref copy, why);
+
+        static void Set(ref string what, string why)
+        {
+            string before = Why;
+            what = why ?? "";
+            if (Why != before)
+                Changed?.Invoke();
+        }
+
+        /// <summary>Tests only: nothing is wrong and nobody listens.</summary>
+        public static void ResetForTests()
+        {
+            Changed = null;
+            key = copy = "";
+        }
+    }
+
+    /// <summary>
     /// The phone's storage full. The Godot game says nothing then, and its saves stay whole (game.gd write_json's .tmp
     /// and .bak, ported in GameState.WriteJson); here the player also reads why nothing is saved: when a save failed,
     /// or the game started or came back, while the space the game may use is under LOW_BYTES, FULL_NOTE, at most once
-    /// in GAP_S.
+    /// in GAP_S. While StorageGate has a line about the storage that line shows instead, whatever the phone says of its
+    /// space (a write it refused is as bad), and again every MUST_GAP_S.
     /// </summary>
     public sealed class DiskWatch
     {
         public const long LOW_BYTES = 32L * 1024 * 1024;
         public const double GAP_S = 300.0;
+        public const double MUST_GAP_S = 30.0;
         /// <summary>The player's line (Unity-only text).</summary>
         public const string FULL_NOTE = "PHONE STORAGE FULL - FREE SOME SPACE SO THE GAME CAN SAVE";
 
@@ -129,10 +186,13 @@ namespace WolfArena.Core
         /// <summary>The space free now (`freeBytes`; below 0: not known) at `now` seconds: the line to show, or null.</summary>
         public string Check(double now, long freeBytes)
         {
-            if (freeBytes < 0 || freeBytes >= LOW_BYTES || now - last < GAP_S)
+            bool must = StorageGate.Full;
+            if (!must && (freeBytes < 0 || freeBytes >= LOW_BYTES))
+                return null;
+            if (now - last < (must ? MUST_GAP_S : GAP_S))
                 return null;
             last = now;
-            return FULL_NOTE;
+            return must ? StorageGate.Why : FULL_NOTE;
         }
     }
 

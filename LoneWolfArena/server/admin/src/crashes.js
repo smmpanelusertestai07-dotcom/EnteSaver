@@ -1,8 +1,8 @@
 // CRASHES: the crash reports of the Unity game, which wa-diag keeps in a database of its own (D1
 // wa-diag, the binding DIAG; ../../diag/README.txt): the groups (one kind of crash each), the most
 // reported in the last 7 days first; one group's samples and counts; and a group's state (NEW, FIXED
-// in a versionCode, IGNORED), each change in the audit log. Without the binding (wrangler.toml keeps
-// it commented out until wa-diag exists) the reads answer {off: true}: CRASH SERVER NOT SET UP.
+// in a versionCode, IGNORED), each change in the audit log. Without the binding, or while that
+// database has no tables yet, the reads answer {off: true}: CRASH SERVER NOT SET UP.
 // Every crash field comes from an unsigned public endpoint: the panel puts it in as text only. The
 // counts are lower bounds: wa-diag keeps a few reports a day from one address, and many phones can
 // share one address.
@@ -73,17 +73,26 @@ function hashOf(v) {
 }
 
 const none = () => new HttpError(404, 'none', { msg: 'No such crash: a group goes 180 days after its last report.' });
+const isOff = (e) => /no such table: crash_/i.test(String(e && e.message ? e.message : e));
+const off = () => new HttpError(503, 'off', { msg: 'The crash server is not set up yet.' });
+const reads = (read) => async (cx) => {
+  if (!cx.env.DIAG) return ok({ off: true });
+  try {
+    return await read(cx, cx.env.DIAG);
+  } catch (e) {
+    if (isOff(e)) return ok({ off: true });
+    throw e;
+  }
+};
 
 // GET crashes?view=new|all|fixed|ignored&after= -> {list: [{hash, kind, type, top, first_at, last_at,
 //   total, first_code, last_code, state, fixed_in, back, note, week, codes}], next, counts (on the
 //   first page: {new, fixed, ignored}, each at most COUNT_MAX + 1)} or {off: true}
-export async function crashes(cx) {
+export const crashes = reads(async (cx, db) => {
   const s = cx.url.searchParams;
   const view = s.get('view') || 'new';
   if (!VIEWS.includes(view)) throw bad('view', 'No such list.');
   const cur = cursorOf(s.get('after'));
-  const db = cx.env.DIAG;
-  if (!db) return ok({ off: true });
   const week = istDate(cx.now - 6 * DAY);
   let rows = [];
   let next = null;
@@ -105,7 +114,7 @@ export async function crashes(cx) {
     if (b.length > room) next = shown.length ? `t${shown.at(-1).last_at}.${shown.at(-1).hash}` : 'b';
   }
   return ok({ list: rows.map(groupOf), next, ...(counts ? { counts } : {}) });
-}
+});
 
 function linesOf(t) {
   try {
@@ -119,10 +128,8 @@ function linesOf(t) {
 // GET crash?hash= -> {group, samples: [{id, at (the phone's clock), got, code, ver, os, api, model,
 //   gfx, mem, scene, frames: [], log: [], reason}], days: [{day, n}] (the last 30 IST days with
 //   reports, newest first), codes: [{code, n, first, last}] (90 days), log: [audit rows]} or {off: true}
-export async function crash(cx) {
+export const crash = reads(async (cx, db) => {
   const hash = hashOf(cx.url.searchParams.get('hash'));
-  const db = cx.env.DIAG;
-  if (!db) return ok({ off: true });
   const [g, samples, days, codes] = await db.batch([
     db.prepare(`SELECT ${COLS}, ${CODES} FROM crash_groups g WHERE g.hash = ?1`).bind(hash),
     db
@@ -145,7 +152,7 @@ export async function crash(cx) {
     codes: codes.results,
     log: log.results.map((x) => ({ ...x, detail: parseDetail(x.detail) })),
   });
-}
+});
 
 // POST crash/state {hash, state: new|fixed|ignored, fixed_in (FIXED: the versionCode with the fix),
 //   note (optional, at most 200; left out: the note stays), op} -> {again, state, fixed_in, note}
@@ -165,11 +172,17 @@ export async function setCrashState(cx) {
   const op = opOf(b);
   const typed = b.note === undefined ? undefined : textOf(b.note, 'note', 0, NOTE_MAX);
   const diag = cx.env.DIAG;
-  if (!diag) throw new HttpError(503, 'off', { msg: 'The crash server is not set up yet.' });
+  if (!diag) throw off();
   const db = cx.env.DB;
   const seen = await db.prepare('SELECT action, target FROM admin_log WHERE op = ?1').bind(op).first();
   if (seen && (seen.action !== 'crash_state' || seen.target !== hash)) throw new HttpError(409, 'op', { msg: 'Reload the page and try again.' });
-  const g = await diag.prepare('SELECT state, fixed_in, note, back, kind, type FROM crash_groups WHERE hash = ?1').bind(hash).first();
+  const g = await diag
+    .prepare('SELECT state, fixed_in, note, back, kind, type FROM crash_groups WHERE hash = ?1')
+    .bind(hash)
+    .first()
+    .catch((e) => {
+      throw isOff(e) ? off() : e;
+    });
   if (!g) throw none();
   if (seen) return ok({ again: true, state: g.state, fixed_in: g.fixed_in, note: g.note });
   const note = typed === undefined ? g.note : typed;

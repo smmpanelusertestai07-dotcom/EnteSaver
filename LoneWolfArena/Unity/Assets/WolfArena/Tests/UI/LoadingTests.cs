@@ -150,14 +150,15 @@ namespace WolfArena.UI.Tests
             var guns = new[] { "weapon_ar", "weapon_smg", "weapon_sg", "weapon_pistol", "weapon_sniper" };
             Assert.That(props.FindAll(p => Array.IndexOf(guns, p) >= 0), Is.EqualTo(guns), "the pin's guns among the props");
             Assert.That(Loading.PROPS, Is.EqualTo(props.FindAll(p => Array.IndexOf(guns, p) < 0)), "PROPS");
-            // TIPS as on main (loading.gd f706aaf): two tips' numbers changed after the golden's pin
+            // TIPS as on main (loading.gd f706aaf): two tips' numbers changed after the golden's pin; and the legs' half of
+            // the headshot tip is the rules' own (TheTipsNumbersAreTheGunsOwn), which main's text no longer says
             var tips = Strings(c["TIPS"]);
             Assert.That(tips[1], Is.EqualTo("Headshots hit 2 to 4 times harder, legs take less. Aim for the head."), "the pin's tip 1");
             Assert.That(tips[11], Is.EqualTo("A frag does up to 150 damage after a 3-second fuse. A vest stops a third of it."),
                 "the pin's tip 11");
-            tips[1] = "Headshots hit 2 to 2.6 times harder, legs take less. Aim for the head.";
+            tips[1] = "Headshots hit 2 to 2.6 times harder, legs count as the body. Aim for the head.";
             tips[11] = "A frag does up to 130 damage after a 3-second fuse. A vest stops a quarter.";
-            Assert.That(Loading.TIPS, Is.EqualTo(tips), "TIPS (main's)");
+            Assert.That(Loading.TIPS, Is.EqualTo(tips), "TIPS (main's, but for the legs)");
             // TOPICS: the match card's teaching topics, [title, line]
             var topics = Golden.Obj(c["TOPICS"]);
             Assert.That(Loading.TOPICS.Count, Is.EqualTo(topics.Count), "TOPICS");
@@ -172,6 +173,25 @@ namespace WolfArena.UI.Tests
             var known = new HashSet<string>(numbers.Keys, StringComparer.Ordinal) { "LAST_STATUS", "PROPS", "TIPS", "TOPICS" };
             foreach (var key in c.Keys)
                 Assert.That(known.Contains(key), Is.True, "loading.gd has a constant the port does not check: " + key);
+        }
+
+        /// <summary>What the tip on headshots says is what every gun does (Weapons: a head shot 2 to 2.6 times a body's, a
+        /// leg shot as much as a body's: the vest covers both).</summary>
+        [Test]
+        public void TheTipsNumbersAreTheGunsOwn()
+        {
+            double least = double.MaxValue, most = 0.0;
+            foreach (string id in Weapons.PICKABLE)
+            {
+                WeaponDef gun = Weapons.Def(id);
+                least = Math.Min(least, gun.HeadMult);
+                most = Math.Max(most, gun.HeadMult);
+                Assert.That(Weapons.ZoneMult(gun, "limb"), Is.EqualTo(Weapons.ZoneMult(gun, "body")), id + ": legs count as the body");
+            }
+            string tip = Loading.TIPS[1];
+            Assert.That(tip, Does.StartWith("Headshots hit " + least.ToString("0.#", CultureInfo.InvariantCulture) + " to "
+                + most.ToString("0.#", CultureInfo.InvariantCulture) + " times harder"));
+            Assert.That(tip, Does.Contain("legs count as the body"));
         }
 
         [Test]

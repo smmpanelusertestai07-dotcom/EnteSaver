@@ -24,6 +24,9 @@
 //   - _drain's put_partial_data takes the offset of the bytes still to send (Godot sends a slice: a new array).
 //   - _poll_tcp reads on only once less than a whole message waits, and walks what it read by an index (Tools/ported_from/
 //     unity_only.txt). A phone that keeps to the game's messages sees no difference.
+//   - _dropped_out is asked twice: once a second in a match (DroppedOut: a list of addresses that could not be read is no
+//     answer until it has stayed away for NO_LIST_MS; Unity only: gap_lan_page.txt) and when the connection closed
+//     (AddressGone, Godot's own question).
 // PER FRAME: _poll_server walks its pending connections only while there are some (Godot makes `keep` every frame);
 // _poll_tcp allocates only for bytes that came (as Godot's arrays do: a frame that empties the buffer leaves the one
 // empty array); _drain makes nothing (a frame sent in parts goes on from its offset); _process allocates nothing else.
@@ -38,13 +41,15 @@ namespace WolfArena.Net.Protocol
         // ---------------------------------------------------------------- JOIN (lan.gd 389-413)
 
         /// (join) JOIN on a listed host with the code typed: connects and asks to pair. False when it cannot start (no
-        /// such host, a code that is not CODE_DIGITS digits, a match going on).
+        /// such host, one of another version, a code that is not CODE_DIGITS digits, a match going on).
         public bool Join(string hostId, string pin)
         {
             pin = GStr.StripEdges(pin ?? "");
             if (!Hosts.Has(hostId) || GStr.Length(pin) != CODE_DIGITS || !GStr.IsValidInt(pin) || Cloud.InSession || Cloud.Room != "")
                 return false;
             var h = (GDict)Hosts[hostId];
+            if (NeedsUpdate(h))
+                return false;                        // (another version of the game: UPDATE NEEDED)
             List<object> made = PairMessage(h, pin);
             if (made.Count == 0)
                 return false;
@@ -60,6 +65,8 @@ namespace WolfArena.Net.Protocol
             Ok = false;
             WaitingAccept = false;
             RefusedBy = "";
+            RefusedProto = -1;
+            RefusedVersion = "";
             PeerIp = GV.Str(h["ip"]);
             SendFrame(GStr.Utf8(GodotJson.Stringify((GDict)made[0])));
             Cloud.IsHost = false;
@@ -69,6 +76,7 @@ namespace WolfArena.Net.Protocol
             {
                 ["id"] = hostId, ["name"] = h["name"], ["bundle"] = h["bundle"], ["room"] = "lan", ["aes"] = keys[0], ["mac"] = keys[1],
             });
+            SessionCaps = SharedCaps(CapsOf(h.Get("caps")), Caps);
             Cloud.AcceptMs = clock.TicksMs;         // Cloud's _tick_room gives up after JOIN_TIMEOUT_MS
             return true;
         }
@@ -142,13 +150,17 @@ namespace WolfArena.Net.Protocol
                 }
                 if (!GV.Truthy(r["ok"]))
                 {
-                    FrameTo(tcp, new GDict { ["t"] = "no", ["why"] = GV.Str(r.Get("why", "busy")) });
+                    string why = GV.Str(r.Get("why", "busy"));
+                    if (why == "version")
+                        OtherSeekMs = now;           // (this player is told too: OtherVersionLooking)
+                    FrameTo(tcp, No(why));
                     tcp.GetData(tcp.GetAvailableBytes());      // (unread bytes would make the close a reset that loses the answer)
                     tcp.DisconnectFromHost();
                     continue;
                 }
                 // Checked out: the guest waits ("wait") for this player's ACCEPT, in the one asking slot.
-                Asking = new LanAsking(tcp, Slice(rx, 2 + size, rx.Length), (GDict)r["who"], (List<object>)r["keys"], now);
+                Asking = new LanAsking(tcp, Slice(rx, 2 + size, rx.Length), (GDict)r["who"], (List<object>)r["keys"],
+                    CapsOf(r.Get("caps")), now);
                 FrameTo(tcp, new GDict { ["t"] = "wait" });
                 AskChanged?.Invoke();
             }
@@ -192,7 +204,7 @@ namespace WolfArena.Net.Protocol
             ITcpPeer tcp = a.Tcp;
             if (why != "" && tcp.GetStatus() == TcpStatus.Connected)
             {
-                FrameTo(tcp, new GDict { ["t"] = "no", ["why"] = why });
+                FrameTo(tcp, No(why));
                 tcp.GetData(tcp.GetAvailableBytes());          // (as PollServer: the answer must arrive)
             }
             tcp.DisconnectFromHost();
@@ -227,6 +239,7 @@ namespace WolfArena.Net.Protocol
                 ["id"] = who["id"], ["name"] = who["name"], ["bundle"] = who["bundle"], ["room"] = "lan", ["aes"] = a.Keys[0],
                 ["mac"] = a.Keys[1],
             });
+            SessionCaps = SharedCaps(a.Caps, Caps);
             Cloud.AcceptMs = clock.TicksMs;
             LastAsk = new GDict { ["name"] = GV.Str(who["name"]), ["why"] = "ok" };
             AskChanged?.Invoke();
@@ -299,7 +312,7 @@ namespace WolfArena.Net.Protocol
                 QueueClear();
                 Cloud.Status = "offline";
                 if (Cloud.InSession)
-                    Cloud.EndSession(choked || DroppedOut() ? "connection lost" : "left");     // else the other phone closed it
+                    Cloud.EndSession(choked || AddressGone() ? "connection lost" : "left");     // else the other phone closed it
                 else if (Cloud.Room != "")
                 {
                     LeaveRoom();
@@ -388,9 +401,12 @@ namespace WolfArena.Net.Protocol
             {
                 string why = v.Get("why") is string w ? w : "busy";
                 RefusedBy = GV.Str(Cloud.Opponent.Get("name", ""));
+                RefusedProto = why == "version" ? ProtocolOf(v) : -1;
+                RefusedVersion = why == "version" ? VersionText(v.Get("v")) : "";
                 LeaveRoom();
-                // (any other reason reads as "busy"; "locked" is Unity only: Tools/ported_from/unity_only.txt)
-                bool known = why == "code" || why == "busy" || why == "declined" || why == "slow" || why == "locked";
+                // (any other reason reads as "busy"; "locked" and "version" are Unity only: Tools/ported_from/unity_only.txt,
+                // gap_lan_page.txt)
+                bool known = why == "code" || why == "busy" || why == "declined" || why == "slow" || why == "locked" || why == "version";
                 PairFailed?.Invoke(known ? why : "busy");
             }
         }
@@ -417,8 +433,10 @@ namespace WolfArena.Net.Protocol
             Rxb = Array.Empty<byte>();
             QueueClear();
             MyIp = "";
+            noListMs = -1;
             Ok = false;
             WaitingAccept = false;
+            SessionCaps = new List<string>();
             Cloud.Status = "offline";
         }
 
@@ -464,7 +482,7 @@ namespace WolfArena.Net.Protocol
                     IpT = 1.0;
                     if (MyIp == "")
                         MyIp = Autotest == "" ? AddressTowards(PeerIp) : "127.0.0.1";
-                    else if (DroppedOut())
+                    else if (DroppedOut(now))
                         Cloud.EndSession("connection lost");
                 }
             }
@@ -487,8 +505,40 @@ namespace WolfArena.Net.Protocol
             return LocalAddress(addresses);
         }
 
-        /// (_dropped_out) The address this phone had in the match is gone: its Wi-Fi or hotspot went away.
-        internal bool DroppedOut() => MyIp != "" && Autotest == "" && Array.IndexOf(net.LocalAddresses(), MyIp) < 0;
+        /// [Unity only: gap_lan_page.txt] A list of addresses that is empty, or has not even the phone's own 127.0.0.1, is one
+        /// the system could not read: this phone dropped out only when that lasts this long (ms). Below SILENCE_MS, so that it
+        /// says so itself before the other phone's silence does.
+        public const long NO_LIST_MS = 4000;
+
+        long noListMs = -1;   // since when the system's list of addresses is missing (ticks ms; -1: it is there)
+
+        /// (_dropped_out) The address this phone had in the match is gone: its Wi-Fi or hotspot went away. (Unity only: a list
+        /// that could not be read is no answer until NO_LIST_MS went by.)
+        internal bool DroppedOut(long now)
+        {
+            if (MyIp == "" || Autotest != "")
+                return false;
+            string[] mine = net.LocalAddresses();
+            bool here = Array.IndexOf(mine, MyIp) >= 0;
+            if (here || Array.IndexOf(mine, "127.0.0.1") >= 0)
+            {
+                noListMs = -1;
+                return !here;
+            }
+            if (noListMs < 0)
+                noListMs = now;
+            return now - noListMs >= NO_LIST_MS;
+        }
+
+        /// (_dropped_out) The connection closed: this phone's address went with it (no list at all counts as that), so it is
+        /// the one that dropped out.
+        bool AddressGone()
+        {
+            if (MyIp == "" || Autotest != "")
+                return false;
+            Look();                                  // (its networks as they are now)
+            return Array.IndexOf(net.LocalAddresses(), MyIp) < 0;
+        }
 
         // ---------------------------------------------------------------- bytes
 

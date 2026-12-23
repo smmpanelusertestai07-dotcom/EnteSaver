@@ -51,10 +51,11 @@ namespace WolfArena.Core.Rules.Tests
         public static List<object> List(object o) => (List<object>)o;
         /// <summary>
         /// A number of the golden: a whole one as JSON has it, any other as make_remote.gd wrote it, its double's 64 bits
-        /// in 16 hex digits (exactly what Godot had: a decimal read back may be a bit off in the last place).
+        /// in 16 hex digits (exactly what Godot had: a decimal read back may be a bit off in the last place);
+        /// make_opponent.gd puts a "_" between their halves.
         /// </summary>
         public static double D(object o) =>
-            o is string bits ? BitConverter.Int64BitsToDouble(Convert.ToInt64(bits, 16)) : (double)o;
+            o is string bits ? BitConverter.Int64BitsToDouble(Convert.ToInt64(bits.Replace("_", ""), 16)) : (double)o;
         public static float F(object o) => (float)D(o);
         public static long L(object o) => (long)(double)o;
         public static bool B(object o) => (bool)o;

@@ -65,12 +65,13 @@ FILES
                              HTTP answers (nosniff on each; 503 when the hub does not answer)
   pay/                       Worker "wa-pay": the payment webhook's own address (pay/src/index.js)
   admin/                     Worker "wa-admin": the owner's admin panel (ADMIN PANEL below).
-                             admin/wrangler.toml (the D1 binding, and the DIAG and BACKUP blocks
-                             commented out until those databases exist; no secret in it); src/ the
+                             admin/wrangler.toml (the D1 binding, and wa-diag's and wa-backup's
+                             databases, DIAG and BACKUP; no secret in it); src/ the
                              router and the API (app.js, http.js: the private link, the headers,
                              CSRF; session.js, password.js, totp.js: logging in; db.js: the
-                             guarded change; mint.js, collusion.js: the mint limit and the review
-                             marks (MONEY V3 STEP 2 below);
+                             guarded change; twice.js: the same coins a second time; mint.js,
+                             collusion.js: the mint limit and the review marks (MONEY V3 STEP 2
+                             below);
                              home.js, withdrawals.js, users.js, books.js, rooms.js, runtime.js,
                              log.js, reports.js, crashes.js, gifts.js: the pages); ui/ the page
                              itself (index.html, panel.css, panel.js, icon.svg, served by the
@@ -339,10 +340,9 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      welcome bonus. Skip it when the accounts are needed for players. On the relay it uses only
      its own two accounts' topics and deletes its card again.
   wa-pay (pay/) is deployed on its own (cd pay && npx wrangler deploy).
-  wa-diag (diag/) and wa-backup (backup/) are deployed on their own, only on the owner's go: first
-  diag/README.txt DEPLOY, then backup/README.txt DEPLOY (its DIAG block needs wa-diag's database
-  id), then the DIAG and BACKUP blocks of admin/wrangler.toml and wa-admin again (CRASHES, LAST
-  BACKUP).
+  wa-diag (diag/) and wa-backup (backup/) are deployed on their own, only on the owner's go:
+  diag/README.txt DEPLOY, backup/README.txt DEPLOY. Their databases are bound to wa-admin already
+  (CRASHES, LAST BACKUP).
   Later schema changes: a new migrations/000N_*.sql file, then step 2 again. Never edit an applied
   migration.
   The runtime settings need no deploy: a row in the table config (the admin panel) is everywhere
@@ -472,10 +472,10 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
       - THE ADDS SINCE THE ORDER: before CREDIT THIS ORDER, an old order was settled with an ADD,
         which leaves the order pending or failed. ORDERS lists, under every order it may credit,
         the coins added to that player by hand since the order was made (each ADD: coins, when, by
-        whom, its reason; on every account of the player's chain of RESTORE COINS), and the sheet
-        asks the admin to say that none of them was for this order. The count he saw goes with the
-        click (adds) and must still be the count: else 409 "adds" {adds: {n, list}, msg} and
-        nothing is credited.
+        whom, its reason; on every account of the player's chain of RESTORE COINS; a gift given
+        back to him with REVERSE is no ADD), and the sheet asks the admin to say that none of them
+        was for this order. The count he saw goes with the click (adds) and must still be the
+        count: else 409 "adds" {adds: {n, list}, msg} and nothing is credited.
       - THE UTR: a UTR typed must be on no other order (one bank payment credits one order): else
         409 "utr" {field: "utr", oid: the other order, msg}.
       Never use ADD for an order: it would not close it.
@@ -489,7 +489,19 @@ MONEY V3 STEP 2 (wa-api, wa-admin; migration 0016_money_v3.sql; deployed only on
     ADD and BONUS TO ALL give COINS (DEPOSIT) only (B5): DIAMONDS (WINNING, what a withdrawal pays
       out) come only from prizes. ADD to WINNING and a BONUS TO ALL in DIAMONDS answer 400 "bad"
       {field: "wallet", why: "diamonds", msg}. MINUS still takes from either wallet. A
-      withdrawal's diamonds go back with its REJECT, a room's fees with FORCE REFUND.
+      withdrawal's diamonds go back with its REJECT, or with BOUNCED once it was PAID; a room's
+      fees with FORCE REFUND.
+    A PAYOUT, STEP BY STEP (WITHDRAWALS and the player's page; admin/src/withdrawals.js):
+      I AM PAYING THIS NOW (POST withdrawals/claim), before the money is sent: for 24 hours no other
+      admin can answer the request, its player cannot cancel it and it does not go back by itself.
+      A request made while the Worker variable WITHDRAW_AUTO_RETURN is "true" shows its UPI ID and
+      its PAID button only after this step. PAID or REJECT (POST withdrawals/answer) ends it.
+      BOUNCED (POST withdrawals/bounced), on a PAID request whose money the bank sent back: the
+      DIAMONDS go back to the player, once. Each ended request says how it ended: PAID, REJECTED,
+      BOUNCED, CANCELLED (by its player) or NOT PAID IN TIME (it went back by itself).
+    REFUNDED BY UPI (ORDERS, TO REFUND; POST orders/upi_refunded): a payment that came after its
+      player was deleted added no coins. It is marked with this button first, then its money is
+      sent back: a marked order never adds coins to anyone, and it leaves HOME's red line.
     THE MINT LIMIT (M12; admin/src/mint.js; the wa-admin secret ADMIN_MINT_DAY_MAX, none = no
       limit, as before): the most COINS the panel may create in any 24 hours, all admins together:
       ADD, BONUS TO ALL (its total) and CREDIT THIS ORDER (its coins), each with its reason (the
@@ -565,8 +577,8 @@ notes, OFF by default; deployed only on the owner's go)
 ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   The owner's website, made for a phone first (360 px wide and up; a desktop too): HOME (the numbers
   at a glance, BONUS TO ALL, LAST BACKUP and NEW CRASHES: red when the last good copy is more than 8
-  days old or the newest run failed), WITHDRAWALS (PAID / REJECT; the gifts a player got and its
-  paid-room wins), PLAYERS (every player; ADD / MINUS coins, BLOCK, UNBLOCK, DELETE, GIFT SWITCHES,
+  days old, the newest run failed or was cut off, or the last copy does not hold everything, with
+  what is missing), WITHDRAWALS (PAID / REJECT; the gifts a player got and its paid-room wins), PLAYERS (every player; ADD / MINUS coins, BLOCK, UNBLOCK, DELETE, GIFT SWITCHES,
   its GIFTS card), TRANSACTIONS (everybody's coin history, the coin orders), ROOMS (FORCE REFUND),
   GIFTS (the coins players sent each other, TOP, REVERSE), SETTINGS (the runtime settings, no game
   update: the server obeys within about 30 s, every phone with a game that reads them within about 5
@@ -577,8 +589,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   (the password, the sessions, the audit log), REPORTS (REPORT A PLAYER: REPORTS below), CRASHES
   (the Unity game's crash reports from wa-diag's own database, the binding DIAG: NEW, FIXED in a
   versionCode, IGNORED; every field shown as text only; CRASH SERVER NOT SET UP while the binding is
-  not there: diag/README.txt). One Worker on the game's D1 database (and, once they exist, wa-diag's
-  and wolf-arena-backup's); it serves its own page (plain HTML, CSS and JavaScript: no framework,
+  not there: diag/README.txt). One Worker on the game's D1 database (and wa-diag's and
+  wolf-arena-backup's); it serves its own page (plain HTML, CSS and JavaScript: no framework,
   nothing loaded from anywhere else).
 
   THE PRIVATE LINK
@@ -604,9 +616,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     npx wrangler deploy
       admin/wrangler.toml: name "wa-admin", workers_dev = true (wa-admin.wolfarena.workers.dev),
       preview_urls = false, the D1 binding DB (database "wolf-arena", the same database_id as
-      wa-api), the page's files bundled as text; no secret in it. Its DIAG and BACKUP blocks
-      (CRASHES, LAST BACKUP) stay commented out until wa-diag's and wa-backup's databases exist
-      (DEPLOY above). Until ADMIN_PATH is set, every path answers 404.
+      wa-api), DIAG and BACKUP (CRASHES, LAST BACKUP: the databases of wa-diag and wa-backup), the
+      page's files bundled as text; no secret in it. Until ADMIN_PATH is set, every path answers 404.
     node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
       prints a new ADMIN_PATH (43 characters): put it in the password manager, then
     npx wrangler secret put ADMIN_PATH
@@ -642,7 +653,8 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     (32 letters and digits, and an otpauth:// link for the apps that take one). Add it to an
     authenticator app (any app for time-based codes: RFC 6238, SHA-1, 6 digits, 30 seconds), then
     type the code the app shows (within 10 minutes). From the next login on, the code is asked
-    after a right password. The database keeps the key only sealed (AES-256-GCM under
+    after a right password; this admin's logins on other phones and computers, made without a
+    code, end at the same moment. The database keeps the key only sealed (AES-256-GCM under
     ADMIN_TOTP_KEY, bound to the admin's name); no answer, log or audit row shows it again.
     THE CODE: 6 digits; the code of the 30 seconds before or after works too (a phone's clock a
     little off); each code logs in once (the same code again, even at once from another browser, is
@@ -702,7 +714,7 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
            -> {count, total}
       POST /<ADMIN_PATH>/api/bonus {"amount": 10, "wallet": "deposit", "reason": "Welcome bonus",
            "once": true, "expect": <count>, "op": "<16 to 64 of A-Z a-z 0-9 _ ->"}
-           -> {again, count, total}
+           -> {again, count, total} (the panel sends "seen" too: SECURITY below)
       Both with the header X-WA-Admin: 1; the POST also with Origin:
       https://wa-admin.wolfarena.workers.dev and Content-Type: application/json. 409 "count"
       {count}: the number changed since the preview (send it again with that expect). The same op
@@ -738,6 +750,15 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
     - Every change writes its audit row (who, when, what, before and after, the reason) in the same
       D1 batch as the change; a money change runs only where its audit row was written, once per op
       token, so a double tap or two admins pay or refund once. Nothing in the panel deletes the log.
+    - A press whose answer got lost on the way was done all the same. Pressed again in the same
+      sheet, nothing is done twice. After the page was loaded again (or from another phone) the
+      panel cannot know it: before ADD, MINUS and BONUS TO ALL it looks into the audit log, and when
+      the same amount was added, taken or given in the last 12 hours, the review says when, by whom
+      and with which reason, and YES reads ONCE MORE. It sends the number of the newest such row
+      ("seen"; 0: none): one that came in since is refused (409 "twice" {n, at, by, reason};
+      admin/src/twice.js) and asked about too. A change that only sets how something is (BLOCK, a
+      setting, RESET, the gift switches) starts anew with each sheet, so what somebody changed since
+      is really changed again. admin/test/retry_page.test.mjs loses the answers and presses again.
     - Nothing secret is answered or logged: no password, hash, salt, session token, IP, restore blob
       or order secret.
 
@@ -888,6 +909,12 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
       ~/Android/Sdk; without apksigner keytool -printcert -jarfile, v1 signatures only) must name
       the page's SIGNING CERTIFICATE SHA-256 (dl/src/page.js SIGNING_CERT_SHA256): another
       certificate, none, or no tool to read it is refused, with the expected and the found value.
+      Then it reads the APK itself (aapt2 or aapt dump badging, found the same way): it must be the
+      game (com.lonewolf.arena, never the Unity test app, the goldens app or the test world's app),
+      of exactly the version typed, no debuggable and no marked test build (LIVETEST, TESTWORLD), and
+      its version code above every code the site has offered (the current and the previous build's;
+      kept in the manifest, and for a build an older pack.sh stored read back from KV once: if that
+      fails, say the highest code the players may have in WA_DL_SITE_CODE).
       It shows what the site offers now, then the build and its notes exactly as the page will
       show them, and asks: type yes (anything else, or no answer, changes nothing; to script it,
       echo yes | dl/tools/pack.sh ..., once you have read the lines). A version names one APK for
@@ -901,6 +928,12 @@ DOWNLOAD SITE (wa-dl, dl/; the rules: SERVER.txt DOWNLOAD SITE)
     dl/tools/pack.sh --show        what the site offers now, and the previous build
     dl/tools/pack.sh --rollback    the previous build again (only when all its parts are there):
                                    the two swap places, so a second --rollback goes forward again
+    A ROLLBACK HELPS ONLY PHONES THAT DO NOT HAVE THE NEW BUILD YET. Android installs no lower
+    version code over a higher one ("App not installed"), and a player who uninstalls the bad build to
+    go back loses his key (account and coins come back with the recovery code alone). Those phones
+    are helped by one thing: a new build with a higher code. So before a release is published, make
+    sure that the next one can be built the same day: the key folder, the save secret's check and the
+    build tools tried with a whole release build of the same tree one code higher (never published).
     An old link (WolfArena-1.13.0.apk after 1.14.0 is out, or DOWNLOAD on a page left open since
     before a publish or a rollback) is sent to the current build's file, so the phone saves the
     current APK under its own name; a download manager resuming the old file gets 404. A resume of
@@ -1061,7 +1094,7 @@ LIMITS TO KEEP IN MIND (free plan)
     writes a build's parts and the manifest: 5 for an 80 MB APK, and deletes the parts of the build
     that drops out).
   - wa-diag: a crash report is 1 request and 2 D1 queries (at most 15 rows written), under its own
-    daily caps (diag/README.txt CAPS); wa-backup: one cron a night (a backup run is 8 queries, the
+    daily caps (diag/README.txt CAPS); wa-backup: one cron a night (a backup run is 8 or 9 queries, the
     crash prune 1), its bytes bounded by the cron's CPU time (backup/README.txt SIZE).
 
 MONEY SAFETY (how it is built)

@@ -4,6 +4,7 @@
 // Engine").
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -18,7 +19,8 @@ namespace WolfArena.UI
     /// container less the bar when its horizontal size flags EXPAND, else its own width. The container's own size
     /// comes from its parent (ui.gd's lists are always sized by their box or anchors).
     /// A finger drag scrolls it as Godot's touch scrolling does: a touch that reaches the container (every control
-    /// on its way PASSes it on, UiKit.DragScroll) starts a drag; once the finger has moved more than
+    /// on its way PASSes it on, UiKit.DragScroll) starts a drag, and the container knows of that finger until it is
+    /// up, whoever took it (FingerWatch); once it has moved more than
     /// `ScrollDeadzone` px down or up the list follows it (the press of the button under the finger is dropped:
     /// the container takes the pointer, NOTIFICATION_SCROLL_BEGIN); on release it glides on at the finger's last
     /// speed, slowing by 1000 px/s each second, measured and moved on Godot's 60 physics ticks a second. A mouse
@@ -46,6 +48,7 @@ namespace WolfArena.UI
         Vector2 dragSpeed, dragAccum, lastDragAccum, dragFrom, lastPointer;
         float timeSinceMotion, physicsTime;
         int dragPointer = PointerId.invalidPointerId;
+        readonly FingerWatch finger;
 
         /// <summary>Godot's `scroll_started` / `scroll_ended` signals (a drag past the dead zone, and its end).</summary>
         public event Action ScrollStarted, ScrollEnded;
@@ -62,10 +65,9 @@ namespace WolfArena.UI
             vbar = new UiScrollBar { name = "_v_scroll" };
             vbar.ValueChanged += _ => PlaceContent();
             hierarchy.Add(vbar);
+            finger = new FingerWatch(this, Move, OnFingerEnded);
+            FingerWatch.OnePressPerFinger(this);
             RegisterCallback<PointerDownEvent>(OnPointerDown, TrickleDown.TrickleDown);
-            RegisterCallback<PointerMoveEvent>(OnPointerMove, TrickleDown.TrickleDown);
-            RegisterCallback<PointerUpEvent>(OnPointerUp, TrickleDown.TrickleDown);
-            RegisterCallback<PointerCancelEvent>(OnPointerCancel, TrickleDown.TrickleDown);
             RegisterCallback<WheelEvent>(OnWheel);
             schedule.Execute(Tick).Every(0);
         }
@@ -128,7 +130,8 @@ namespace WolfArena.UI
         {
             float height = layout.height, content = ContentHeight();
             if (float.IsNaN(height)) height = 0f;
-            bool shown = verticalMode == ScrollMode.ShowAlways || (verticalMode == ScrollMode.Auto && content > height);
+            bool shown = verticalMode == ScrollMode.ShowAlways
+                || ((verticalMode == ScrollMode.Auto || verticalMode == ScrollMode.Reserve) && content > height);
             var display = shown ? DisplayStyle.Flex : DisplayStyle.None;
             if (vbar.style.display.keyword != StyleKeyword.Undefined || vbar.style.display.value != display) vbar.style.display = display;
             float barWidth = vbar.GetCombinedMinimumSize().x;
@@ -162,40 +165,43 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------ the touch drag (gui_input)
 
-        /// <summary>True when a touch on `target` reaches the container: no control between them STOPs it.</summary>
+        /// <summary>True when a touch on `target` reaches the container: no control between them STOPs it, and none is a
+        /// text field, which keeps a press to itself (line_edit.cpp accepts it: its text is marked by the finger, a glide
+        /// goes on under it).</summary>
         bool Reaches(VisualElement target)
         {
             for (var e = target; e != null && e != this; e = e.hierarchy.parent)
-                if (UiLayout.GetMouseFilter(e) == UiLayout.MOUSE_FILTER_STOP) return false;
+                if (e is UiLineEdit || UiLayout.GetMouseFilter(e) == UiLayout.MOUSE_FILTER_STOP) return false;
             return true;
         }
 
         void OnPointerDown(PointerDownEvent e)
         {
             if (e.button != 0) return;
-            if (dragPointer != PointerId.invalidPointerId && e.pointerId != dragPointer) return;   // one finger drags
+            if (finger.Pointer != PointerId.invalidPointerId) return;   // one finger drags
             if (!Reaches(e.target as VisualElement)) return;
             Press(e.pointerId, e.position);
+            finger.Follow(e.pointerId, e.position);
         }
 
-        void OnPointerMove(PointerMoveEvent e)
+        /// <summary>The finger's end: it came up (the list may glide on), or it is gone without coming up (a touch the
+        /// phone took away, the app in the background, the list off its page): the list stays where it is.</summary>
+        void OnFingerEnded(bool cameUp)
         {
-            if (e.pointerId != dragPointer) return;
-            Move(e.position);
-        }
-
-        void OnPointerUp(PointerUpEvent e)
-        {
-            if (e.pointerId != dragPointer) return;
-            Release();
-        }
-
-        void OnPointerCancel(PointerCancelEvent e)
-        {
-            if (e.pointerId != dragPointer) return;
-            if (panel != null && this.HasPointerCapture(dragPointer)) this.ReleasePointer(dragPointer);
-            dragPointer = PointerId.invalidPointerId;
+            if (cameUp)
+            {
+                Release();
+                return;
+            }
+            LetGo();
             CancelDrag();
+        }
+
+        /// <summary>The list has no finger any more: a pointer it took is given back.</summary>
+        void LetGo()
+        {
+            if (dragPointer != PointerId.invalidPointerId && panel != null && this.HasPointerCapture(dragPointer)) this.ReleasePointer(dragPointer);
+            dragPointer = PointerId.invalidPointerId;
         }
 
         /// <summary>A finger (pointer `id`) went down at `at` (panel pixels) on the list.</summary>
@@ -227,8 +233,11 @@ namespace WolfArena.UI
             {
                 if (!beyondDeadzone)
                 {
-                    // NOTIFICATION_SCROLL_BEGIN: the list takes the finger; the button holding it drops its press
-                    if (dragPointer != PointerId.invalidPointerId && panel != null) this.CapturePointer(dragPointer);
+                    // NOTIFICATION_SCROLL_BEGIN: the list takes the finger; the button holding it drops its press. A
+                    // slider does not listen to that (slider.cpp): it keeps the finger, and the list goes along
+                    if (dragPointer != PointerId.invalidPointerId && panel != null && !(panel.GetCapturingElement(dragPointer) is UiSlider))
+                        this.CapturePointer(dragPointer);
+                    DropOtherPresses();
                     ScrollStarted?.Invoke();
                     beyondDeadzone = true;
                     dragAccum = -motion;   // smooth scrolling once past the dead zone
@@ -241,11 +250,18 @@ namespace WolfArena.UI
             }
         }
 
+        /// <summary>NOTIFICATION_SCROLL_BEGIN goes to all that is in the list: a button there that another finger holds drops
+        /// its press as well.</summary>
+        void DropOtherPresses()
+        {
+            for (int id = 0; id < PointerId.maxPointers && panel != null; id++)
+                if (id != dragPointer && panel.GetCapturingElement(id) is UiButton b && Contains(b)) b.ReleasePointer(id);
+        }
+
         /// <summary>The finger came up: the list glides on at its last speed, or stops.</summary>
         public void Release()
         {
-            if (dragPointer != PointerId.invalidPointerId && panel != null && this.HasPointerCapture(dragPointer)) this.ReleasePointer(dragPointer);
-            dragPointer = PointerId.invalidPointerId;
+            LetGo();
             if (!dragTouching) return;
             if (dragSpeed == Vector2.zero) CancelDrag();
             else dragTouchingDeaccel = true;
@@ -337,6 +353,254 @@ namespace WolfArena.UI
     }
 
     /// <summary>
+    /// A finger (one pointer of UI Toolkit's) from its press to its end, whoever has it. In Godot a finger's moves and
+    /// its release go to the control it was put down on and, from it, to every control around that passes them on,
+    /// wherever the finger is by then. UI Toolkit sends the events of a pointer that an element took (a button, a
+    /// slider and a text field take the finger that presses them) to that element alone: the list around it hears
+    /// nothing more, not even that the finger is up. So this listens at the panel's root, where the events of a
+    /// pointer nobody took pass and every change of who has it, and at the element that has it.
+    /// It ends once: the finger came up, or it is gone without that: the touch was taken away, the app lost the focus,
+    /// the owner left its panel, or the pointer comes along with no button held (the move to its place that a phone
+    /// sends before every new press).
+    /// And its press is one press: the Input System reports a touch as pressed once more when it begins to move, on
+    /// whatever lies under it by then. That one goes nowhere (OnePressPerFinger: on the whole panel).
+    /// </summary>
+    sealed class FingerWatch
+    {
+        /// <summary>Canvas pixels no two fingers are ever as near as (a finger is some 90 wide on a phone).</summary>
+        const float FINGER = 48f;
+
+        static readonly List<FingerWatch> open = new List<FingerWatch>();   // the fingers followed now
+
+        readonly VisualElement owner;
+        readonly Action<Vector2> moved;
+        readonly Action<bool> ended;
+        readonly EventCallback<PointerDownEvent> onDown;
+        readonly EventCallback<PointerMoveEvent> onMove;
+        readonly EventCallback<PointerUpEvent> onUp;
+        readonly EventCallback<PointerCancelEvent> onCancel;
+        readonly EventCallback<PointerCaptureEvent> onTaken;
+        readonly EventCallback<PointerCaptureOutEvent> onGivenBack;
+        readonly EventCallback<DetachFromPanelEvent> onDetach, onPressedGone;
+        VisualElement root, holder, pressed;
+
+        static FingerWatch() => Application.focusChanged += OnAppFocus;
+
+        /// <summary>For `owner`: `moved(at)` when the finger moved to `at` (the panel's pixels), `ended(true)` when it
+        /// came up, `ended(false)` when it is gone without that (null: nobody asks).</summary>
+        public FingerWatch(VisualElement owner, Action<Vector2> moved, Action<bool> ended)
+        {
+            this.owner = owner;
+            this.moved = moved;
+            this.ended = ended;
+            onDown = OnDownAgain;
+            onMove = OnMove;
+            onUp = OnUp;
+            onCancel = e => { if (e.pointerId == Pointer) End(false); };
+            onTaken = e => { if (e.pointerId == Pointer) HeldBy(e.target as VisualElement); };
+            onGivenBack = e => { if (e.pointerId == Pointer && e.target == holder) HeldBy(null); };
+            onDetach = _ => End(false);
+            onPressedGone = _ => { if (root.panel.GetCapturingElement(Pointer) == null) root.CapturePointer(Pointer); };
+        }
+
+        /// <summary>The pointer followed now, or PointerId.invalidPointerId.</summary>
+        public int Pointer { get; private set; } = PointerId.invalidPointerId;
+
+        /// <summary>Where the finger is: where it went down, where it moved to, where it came up.</summary>
+        public Vector2 At { get; private set; }
+
+        /// <summary>The finger `pointer` went down at `where` on the owner (from its PointerDownEvent).</summary>
+        public void Follow(int pointer, Vector2 where) => Follow(owner.panel, pointer, where);
+
+        void Follow(IPanel panel, int pointer, Vector2 where)
+        {
+            Stop();
+            if (panel == null) return;
+            Pointer = pointer;
+            At = where;
+            root = panel.visualTree;
+            root.RegisterCallback(onDown, TrickleDown.TrickleDown);
+            root.RegisterCallback(onMove, TrickleDown.TrickleDown);
+            root.RegisterCallback(onUp, TrickleDown.TrickleDown);
+            root.RegisterCallback(onCancel, TrickleDown.TrickleDown);
+            root.RegisterCallback(onTaken, TrickleDown.TrickleDown);
+            root.RegisterCallback(onGivenBack, TrickleDown.TrickleDown);
+            owner?.RegisterCallback(onDetach);
+            open.Add(this);
+            HeldBy(panel.GetCapturingElement(pointer) as VisualElement);
+        }
+
+        /// <summary>The finger is followed no more (its end is not told).</summary>
+        public void Stop()
+        {
+            if (Pointer == PointerId.invalidPointerId) return;
+            if (pressed != null)
+            {
+                pressed.UnregisterCallback(onPressedGone);
+                if (root.panel != null && root.HasPointerCapture(Pointer)) root.ReleasePointer(Pointer);
+                pressed = null;
+            }
+            Pointer = PointerId.invalidPointerId;
+            HeldBy(null);
+            root.UnregisterCallback(onDown, TrickleDown.TrickleDown);
+            root.UnregisterCallback(onMove, TrickleDown.TrickleDown);
+            root.UnregisterCallback(onUp, TrickleDown.TrickleDown);
+            root.UnregisterCallback(onCancel, TrickleDown.TrickleDown);
+            root.UnregisterCallback(onTaken, TrickleDown.TrickleDown);
+            root.UnregisterCallback(onGivenBack, TrickleDown.TrickleDown);
+            owner?.UnregisterCallback(onDetach);
+            root = null;
+            open.Remove(this);
+        }
+
+        void End(bool cameUp)
+        {
+            if (Pointer == PointerId.invalidPointerId) return;
+            Stop();
+            ended?.Invoke(cameUp);
+        }
+
+        /// <summary>The finger went down on `element`. If that leaves the panel while the finger is down (a pop-up that a
+        /// press beside it closes, a page that goes) and no other element has the finger, the root takes it until it is up:
+        /// in Godot such a finger is nobody's either. UI Toolkit would give its release to the element that is gone (it
+        /// keeps what the press came upon, when no move came before it, until the pointer moves), and that calls nobody: the
+        /// finger seemed to be down still, and the next press on the very same spot was taken for this one once more.</summary>
+        void WentDownOn(VisualElement element)
+        {
+            if (element == null || element == root) return;
+            pressed = element;
+            pressed.RegisterCallback(onPressedGone);
+        }
+
+        /// <summary>`element` took the pointer (null: nobody has it): from now on only it gets the finger's events.</summary>
+        void HeldBy(VisualElement element)
+        {
+            if (element == root) element = null;
+            if (element == holder) return;
+            if (holder != null)
+            {
+                holder.UnregisterCallback(onDown, TrickleDown.TrickleDown);
+                holder.UnregisterCallback(onMove, TrickleDown.TrickleDown);
+                holder.UnregisterCallback(onUp, TrickleDown.TrickleDown);
+                holder.UnregisterCallback(onCancel, TrickleDown.TrickleDown);
+            }
+            holder = element;
+            if (holder != null)
+            {
+                holder.RegisterCallback(onDown, TrickleDown.TrickleDown);
+                holder.RegisterCallback(onMove, TrickleDown.TrickleDown);
+                holder.RegisterCallback(onUp, TrickleDown.TrickleDown);
+                holder.RegisterCallback(onCancel, TrickleDown.TrickleDown);
+            }
+        }
+
+        void OnMove(PointerMoveEvent e)
+        {
+            if (e.pointerId != Pointer) return;
+            if ((e.pressedButtons & 1) == 0)
+            {
+                End(false);
+                return;
+            }
+            At = e.position;
+            moved?.Invoke(At);
+        }
+
+        void OnUp(PointerUpEvent e)
+        {
+            if (e.pointerId != Pointer) return;
+            // The Input System gives a release the place of the finger that moved last: with two fingers down that may
+            // be the other one's. This one is where it was last heard of.
+            Vector2 where = e.position;
+            if ((where - At).sqrMagnitude < FINGER * FINGER) At = where;
+            End(true);
+        }
+
+        /// <summary>The followed finger's press once more: no press, and the focus stays where it is (a field that is
+        /// typed in keeps the phone's keyboard).</summary>
+        void OnDownAgain(PointerDownEvent e)
+        {
+            if (e.pointerId != Pointer) return;
+            (e.currentTarget as VisualElement)?.panel?.focusController?.IgnoreEvent(e);
+            e.StopImmediatePropagation();
+        }
+
+        // ------------------------------------------------------------------ one press per finger, on a whole panel
+
+        static readonly ConditionalWeakTable<VisualElement, object> panels = new ConditionalWeakTable<VisualElement, object>();
+        static readonly EventCallback<AttachToPanelEvent> onAttach = e => WatchPanel(e.destinationPanel);
+        static readonly EventCallback<PointerDownEvent> onPress = OnPress;
+        static readonly FingerWatch[] touches = new FingerWatch[PointerId.touchPointerCount];
+
+        /// <summary>On the panel `element` is on, now or once it comes to one, a finger's press counts once, whatever it is
+        /// on: a tap that closed a pop-up would press the button under it as well, a press on a scroll bar's groove would
+        /// move two pages and a tap in a field would mark the word there. (Every button, list and field asks for it; a
+        /// panel is watched once.)</summary>
+        public static void OnePressPerFinger(VisualElement element)
+        {
+            element.RegisterCallback(onAttach);
+            WatchPanel(element.panel);
+        }
+
+        static void WatchPanel(IPanel panel)
+        {
+            var root = panel?.visualTree;
+            if (root == null || panels.TryGetValue(root, out _)) return;
+            panels.Add(root, null);
+            root.RegisterCallback(onPress, TrickleDown.TrickleDown);
+        }
+
+        static void OnPress(PointerDownEvent e)
+        {
+            int touch = e.pointerId - PointerId.touchPointerIdBase;
+            if (touch < 0 || touch >= touches.Length) return;   // a mouse presses once
+            var finger = touches[touch] ??= new FingerWatch(null, null, null);
+            var panel = (e.currentTarget as VisualElement)?.panel;
+            if (finger.Pointer == e.pointerId && finger.root == panel?.visualTree)
+            {
+                finger.OnDownAgain(e);
+                return;
+            }
+            finger.Follow(panel, e.pointerId, e.position);
+            finger.WentDownOn(e.target as VisualElement);
+        }
+
+        // ------------------------------------------------------------------ the app loses the focus
+
+        /// <summary>No word comes of the fingers that are down when the app loses the focus (Unity drops them), and UI
+        /// Toolkit would hand the next touch to whatever had the last one: that tap was lost. So each of them ends
+        /// here as a touch the phone takes away does, for everything that knows of it: a PointerCancelEvent. (Godot
+        /// lets go of the pressed control here too, with a release: the port presses nothing.)</summary>
+        static void OnAppFocus(bool has)
+        {
+            if (has) return;
+            foreach (var document in UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+            {
+                var panel = document.rootVisualElement?.panel;
+                if (panel == null) continue;
+                for (int pointer = 0; pointer < PointerId.maxPointers; pointer++)
+                {
+                    if (panel.GetCapturingElement(pointer) is VisualElement element && element.panel == panel)
+                        Cancel(panel, pointer, element.worldBound.center);
+                }
+            }
+            while (open.Count > 0)   // and those nobody took
+            {
+                var watch = open[open.Count - 1];
+                if (watch.root.panel != null) Cancel(watch.root.panel, watch.Pointer, watch.At);
+                watch.End(false);
+            }
+        }
+
+        static void Cancel(IPanel panel, int pointer, Vector2 where)
+        {
+            var touch = new Touch { fingerId = pointer - PointerId.touchPointerIdBase, phase = TouchPhase.Canceled, position = where, rawPosition = where };
+            using (var e = PointerCancelEvent.GetPooled(touch))
+                panel.visualTree.SendEvent(e);
+        }
+    }
+
+    /// <summary>
     /// Godot's VScrollBar (scene/gui/scroll_bar.cpp) as a ScrollContainer has it: a Range (step 0) of the content's
     /// height with the container's height as its page; drawn as its "scroll" StyleBox over the whole bar and its
     /// "grabber" StyleBox (page / range of the bar's length, at the value; "grabber_highlight" under the pointer,
@@ -376,6 +640,12 @@ namespace WolfArena.UI
             RegisterCallback<PointerUpEvent>(OnPointerUp);
             RegisterCallback<PointerLeaveEvent>(_ => SetHighlight(Highlight.None));
             RegisterCallback<PointerCaptureOutEvent>(_ => EndDrag());
+            // off its page it has no finger: no word comes of that finger's end, and the grip would take no other one
+            RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                EndDrag();
+                SetHighlight(Highlight.None);
+            });
         }
 
         // ------------------------------------------------------------------ Range (min 0, step 0)
@@ -562,13 +832,14 @@ namespace WolfArena.UI
         void OnPointerDown(PointerDownEvent e)
         {
             if (e.button != 0) return;
+            e.StopPropagation();   // a ScrollBar takes every touch on it
+            if (dragActive) return;   // one finger drags the grip
             PressAt(e.localPosition.y, layout.height);
             if (dragActive)
             {
                 dragPointer = e.pointerId;
                 this.CapturePointer(e.pointerId);
             }
-            e.StopPropagation();   // a ScrollBar takes every touch on it
         }
 
         void OnPointerMove(PointerMoveEvent e)

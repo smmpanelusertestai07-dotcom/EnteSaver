@@ -30,6 +30,18 @@ namespace WolfArena.Net.Protocol
         /// <summary>build: this phone has no local address (and is not an automated run).</summary>
         public const string NOT_ON_WIFI = "NOT ON WI-FI: turn on this phone's hotspot, or join the other phone's hotspot or the same Wi-Fi.";
 
+        /// <summary>[Unity only: gap_lan_page.txt; lobby_lan.gd has GUIDE's words behind the "?" alone] build: a VPN carries
+        /// this app's connections (LanAddresses.HINT_VPN), so what it sends to the other phone goes into the VPN's tunnel.</summary>
+        public const string VPN_ON = "A VPN IS ON: turn it off on this phone, or the two phones may not find each other.";
+
+        /// <summary>[Unity only: gap_lan_page.txt] build: this phone is on a Wi-Fi, but Android sends the app's connections over
+        /// mobile data (LanAddresses.HINT_MOBILE: a hotspot or Wi-Fi without internet).</summary>
+        public const string MOBILE_IN_USE = "MOBILE DATA IS IN USE: turn it off on this phone, or it may not find the other one on this Wi-Fi.";
+
+        /// <summary>build: the hint for LanAddresses' `hint` ("": none).</summary>
+        public static string NetHint(string hint) =>
+            hint == LanAddresses.HINT_VPN ? VPN_ON : hint == LanAddresses.HINT_MOBILE ? MOBILE_IN_USE : "";
+
         public const string HOST = "HOST";
         public const string JOIN = "JOIN";
         public const string CANCEL = "CANCEL";
@@ -41,6 +53,9 @@ namespace WolfArena.Net.Protocol
 
         /// <summary>fill: the host whose code is being typed.</summary>
         public const string PICKED = "PICKED";
+
+        /// <summary>fill: a listed host of another version of the game (it cannot be picked).</summary>
+        public const string UPDATE_NEEDED = "UPDATE NEEDED";
 
         /// <summary>build: JOIN's head.</summary>
         public const string GAMES_HERE = "GAMES ON THIS NETWORK";
@@ -60,12 +75,24 @@ namespace WolfArena.Net.Protocol
         public const string OTHER_LEFT = "THE OTHER PLAYER LEFT";
         public const string CONNECTION_LOST = "CONNECTION LOST";
 
+        /// <summary>server_api.gd PAID_ROOM_TEXT and PAID_WAIT_TEXT (local_match_why, G1): why HOST and JOIN wait: this phone
+        /// sits in a paid room before its START, or that START went and its match has not begun. Word for word.</summary>
+        public const string PAID_ROOM = "YOU ARE IN A PAID ROOM: LEAVE IT FIRST.";
+        public const string PAID_WAIT = "YOUR PAID MATCH HAS NOT STARTED: TAP START IN THE ROOM AGAIN, OR LEAVE THE ROOM. "
+            + "IF NOBODY PLAYS IT, EVERY ENTRY FEE COMES BACK BY ITSELF.";
+
         // ---------------------------------------------------------------- the status line
 
         public const string GETTING_READY = "GETTING READY...";
         public const string WAITING = "WAITING FOR THE OTHER PHONE...";
         public const string LOOKING = "LOOKING FOR GAMES...";
         public const string TAP_A_GAME = "TAP A GAME, THEN TYPE ITS CODE";
+
+        /// <summary>line_for: HOST: a phone with another version of the game looks for games (Lan.OtherVersionLooking).</summary>
+        public const string OTHER_VERSION_LOOKING = "A PHONE WITH ANOTHER VERSION IS LOOKING: BOTH PHONES NEED THE SAME UPDATE.";
+
+        /// <summary>line_for: JOIN: every game listed is another version's.</summary>
+        public const string ALL_NEED_UPDATE = "UPDATE NEEDED: BOTH PHONES NEED THE SAME VERSION OF THE GAME";
 
         /// <summary>[Unity only: the 21 Dec LAN fixes; lobby_lan.gd has no such line] JOIN's status line once
         /// LanTab.NOTHING_FOUND_MS went by with no game listed: what most often keeps two phones apart (another network,
@@ -77,14 +104,33 @@ namespace WolfArena.Net.Protocol
         /// <summary>HOST's code: "CODE  1234" ("----" before it is made).</summary>
         public static string CodeLine(string code) => GStr.Format("CODE  %s", code != "" ? code : NO_CODE);
 
-        /// <summary>What a host tells the other player (`name`: this phone's profile name).</summary>
-        public static string Tell(string name) => GStr.Format("Tell the other player this code. They tap JOIN, pick %s and type it.", name);
+        /// <summary>build: HOST's own tag beside its code (Lan.MyTag): the other player's screen names it (HostRow,
+        /// CheckTag), so each player can check that the two phones are the right ones.</summary>
+        public static string YourTag(string tag) => GStr.Format("YOUR TAG  #%s", tag);
+
+        /// <summary>What a host tells the other player (`name`: this phone's profile name, `tag`: its Lan.MyTag).</summary>
+        public static string Tell(string name, string tag) =>
+            GStr.Format("Tell the other player this code. They tap JOIN, pick %s #%s and type it.", name, tag);
+
+        /// <summary>build: under the code field: the tag the picked host's own screen shows (YourTag there), before this
+        /// player types a code that belongs to somebody else's game of the same name.</summary>
+        public static string CheckTag(string hostName, string id) => GStr.Format("CHECK: %s'S SCREEN SHOWS #%s", hostName, Cloud.FriendCode(id));
 
         /// <summary>The code field's placeholder for the picked host.</summary>
         public static string CodeHint(string hostName) => GStr.Format("%s'S CODE", hostName);
 
         /// <summary>A host JOIN lists: its name and its friend code (Cloud.friend_code of its id).</summary>
         public static string HostRow(string name, string id) => GStr.Format("%s   #%s", name, Cloud.FriendCode(id));
+
+        /// <summary>update_text: a host of another version (its Lan.PROTOCOL `proto`, not `mine`; its version `ver`, "" when
+        /// it did not say): which phone needs the update.</summary>
+        public static string UpdateText(long proto, string ver, long mine) =>
+            GStr.Format(proto > mine ? "NEWER GAME%s: UPDATE THIS PHONE" : "OLDER GAME%s: UPDATE THAT PHONE",
+                string.IsNullOrEmpty(ver) ? "" : GStr.Format(" (%s)", ver));
+
+        /// <summary>update_text of a listed host (Lan.Hosts).</summary>
+        public static string UpdateText(GDict host, long mine) =>
+            UpdateText(GV.Int(host.Get("proto", 0L)), GV.Str(host.Get("v", "")), mine);
 
         /// <summary>A code of the wrong length.</summary>
         public static string CodeDigits() => GStr.Format("THE CODE HAS %d DIGITS", Lan.CODE_DIGITS);
@@ -94,8 +140,9 @@ namespace WolfArena.Net.Protocol
 
         /// <summary>_on_pair_failed: the host refused this phone's JOIN ("code" wrong, "busy", "declined": its player said
         /// NO, "slow": it did not answer in time, "locked": LockedOut; anything else: gone), or "port": a HOST that waited
-        /// for the key could not open here (COULD_NOT_HOST; LanTab says COULD_NOT_SEEK for a JOIN). `hostName`: the host
-        /// that said no (Lan.RefusedBy, else THE_HOST).</summary>
+        /// for the key could not open here (COULD_NOT_HOST; LanTab says COULD_NOT_SEEK for a JOIN), or "version": the host
+        /// is another version of the game (Unity only: gap_lan_page.txt; LanTab says which phone needs the update when the
+        /// host told its version). `hostName`: the host that said no (Lan.RefusedBy, else THE_HOST).</summary>
         public static string PairFailed(string why, string hostName = THE_HOST) =>
             why == "code" ? WRONG_CODE
             : why == "busy" ? BUSY
@@ -103,6 +150,7 @@ namespace WolfArena.Net.Protocol
             : why == "slow" ? GStr.Format("%s DID NOT ACCEPT IN TIME: TRY AGAIN", hostName)
             : why == "locked" ? LockedOut()
             : why == "port" ? COULD_NOT_HOST
+            : why == "version" ? ALL_NEED_UPDATE
             : WENT_AWAY;
 
         /// <summary>[Unity only: the 21 Dec LAN fixes; lobby_lan.gd says THAT GAME IS BUSY there] The host checks no try

@@ -621,7 +621,7 @@ describe('CLAIM: "I am paying this one now", before paying', () => {
     const early = await answer(b, wid, 'paid', 'UTR 3');
     assert.deepEqual([early.status, early.body.err, early.body.until], [409, 'claim', T0 + WITHDRAW_WAIT]);
     assert.equal(early.body.msg,
-      `Press CLAIM before you pay this request, then pay it, then press PAID: until it is claimed its player can cancel it, and it comes back by itself at ${istTime(T0 + WITHDRAW_WAIT)}.`);
+      `Press I AM PAYING THIS NOW before you pay this request, then pay it, then press PAID: until then its player can cancel it, and it comes back by itself at ${istTime(T0 + WITHDRAW_WAIT)}.`);
     assert.deepEqual(requestRow(env, wid), { state: 'requested', by: '', note: '', done_at: 0, claimed_at: 0, claimed_by: '' });
     assert.equal(logRows(env, 'withdrawal_paid').length, 0);
     // CLAIM answers where to pay; from then on the panel shows it everywhere

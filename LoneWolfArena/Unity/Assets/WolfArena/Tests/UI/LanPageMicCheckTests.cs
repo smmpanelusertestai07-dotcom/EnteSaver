@@ -57,6 +57,7 @@ namespace WolfArena.UI.Tests
 
             public GameState State { get; set; }
             public void SetSession(Lan lan) { }
+            public string LocalMatchWhy() => "";
         }
 
         UiFonts fonts;

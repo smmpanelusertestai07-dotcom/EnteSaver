@@ -58,6 +58,7 @@ namespace WolfArena.Net.Protocol.Tests.Relay
             ["GrpJoinT"] = "_grp.join_t, counted down every frame while joining a group (_tick_group): a field, for the same reason",
             ["KeyUnreadable"] = "THE CARRY-OVER RULES (PLAN 2.5b): a key file that does not load is quarantined once a run, and no key is made over it",
             ["deferred"] = "call_deferred: Godot's message queue, run by Process",
+            ["keySaveT"] = "a first run's key that could not be put on the disk is tried again when it runs out (Cloud.Identity.cs; gap_keep.txt)",
             ["randf"] = "Godot's global randf() (the connection's jitter): the system's random numbers until the foundation's Pcg32.Global is on this branch; tests set their own",
             ["publishTap"] = "what _on_publish is handed, for the tests (Godot's tests replace the section's function; a C# class is sealed); null in the game",
             ["RoomTransport"] = "the match room's transport (the lan lane's Cloud.MatchRoom): lan.gd overrides _room_send and _leave_room, and a C# class is sealed; null for the online Cloud",

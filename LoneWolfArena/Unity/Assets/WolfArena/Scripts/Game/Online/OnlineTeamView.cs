@@ -28,9 +28,10 @@
 //   match the nearest teammate still up instead (NEXT: the next of them), else the one who did it while it is alive. The
 //   camera (player.gd _process, not alive): down at the own body (0.6 m up, the pitch easing to -38 deg, the arm easing out
 //   to 4.5 m), or at the watched one's eyes behind its shoulder (the arm CAM_DIST), its aim's yaw and 0.6 of its pitch
-//   (clamped to -25..15 deg) less 6 deg, cut to it at once and followed smoothly; PlayerCamera's rig without its sweeps, as
-//   the online scene's own camera, which this places over (LateUpdate after the scene's). A new round's PREP clears it
-//   all (reset_for_round).
+//   (clamped to -25..15 deg) less 6 deg, cut to it at once and followed smoothly: PlayerCamera's own eliminated view
+//   (PlayerCamera.Out), the offline match's too, so a wall behind the fighter pulls it in and it starts where the own view
+//   was. It is drawn on the scene's rig (OnlineCamera's, whose Step leaves the frame to it: OutOfRound), in LateUpdate after
+//   it; a 1 vs 1 won while out holds its turn (VictoryCam). A new round's PREP clears it all (reset_for_round).
 // THE ROSTER'S MARKS (team_arena_net.gd _on_member_left): a player who LEFT (the room's left flag, new in this ROSTER): in a
 //   team match before the END, "<NAME> LEFT" in the centre (2 s, white, 64) and, its fighter still in the round, out with
 //   the team feed's LEFT line (team_arena.gd _feed "left"; fighter.gd die: no elimination burst for one who left); out every
@@ -60,9 +61,8 @@ namespace WolfArena.Game.Online
         /// A REVIVE the room has not taken this long after it was asked is let go (MatchControls' ask wait).
         public const float REVIVE_ASK_S = 1f;
         /// player.gd _process: the camera's arm over the own body while out (watching someone: PlayerCamera.CAM_DIST).
-        public const float DEAD_VIEW_DIST = 4.5f;
+        public const float DEAD_VIEW_DIST = PlayerCamera.OUT_DIST;
 
-        const double Deg = Math.PI / 180.0;
         static readonly IReadOnlyList<IFighterView> NoMembers = Array.Empty<IFighterView>();
 
         readonly Dictionary<int, List<IFighterView>> teamMembers = new Dictionary<int, List<IFighterView>>();
@@ -78,12 +78,10 @@ namespace WolfArena.Game.Online
         OnlineFighterView spectating, spectateKiller;
         float spectateWait;
 
-        // the eliminated view: whom it watched last, its rig, its turn (Godot radians)
+        // the eliminated view: whom it watched last, and its rig where the scene has no own view (OutRig)
         bool deadView;
         IFighterView watchedLast;
-        double camY;
-        Vector3 rig;
-        float camYaw, camPitch, camArm;
+        PlayerCamera outRig;
 
         // ------------------------------------------------------------------ ITeamArenaView: reads
 
@@ -312,11 +310,14 @@ namespace WolfArena.Game.Online
             }
         }
 
-        // player.gd _process's camera while not alive (see the file's head), over the scene's own placing
+        /// player.gd _process: the player is not alive, so the frame's view is the eliminated one, not its own (OnlineCamera).
+        public bool OutOfRound => player != null && !player.Alive && Session != null && HasRound;
+
+        // player.gd _process's camera while not alive (see the file's head)
         void LateUpdate()
         {
             Camera cam = Controls != null ? Controls.ViewCamera : null;
-            if (cam == null || player == null || player.Alive || Session == null || !HasRound)
+            if (cam == null || !OutOfRound)
             {
                 deadView = false;
                 return;
@@ -331,38 +332,25 @@ namespace WolfArena.Game.Online
             {
                 deadView = true;
                 watchedLast = null;
-                camY = player.EyeHeight + 0.02;
-                rig = player.Position + Vector3.up * (float)camY;
-                camYaw = (float)Session.Wish.Yaw;
-                camPitch = (float)Session.Wish.Pitch;
-                camArm = PlayerCamera.CAM_DIST;
             }
             var watch = SpectatingNow() as OnlineFighterView;
-            double targetY = watch != null ? watch.EyeHeight + 0.02 : 0.6;
             bool cut = watch != null && watch != watchedLast;
             watchedLast = watch;
-            camY = cut ? targetY : camY + (targetY - camY) * (1.0 - Math.Exp(-10.0 * delta));
             if (watch != null)
-            {
-                Vector3 to = watch.Position + Vector3.up * (float)camY;
-                rig = cut ? to : Vector3.LerpUnclamped(rig, to, (float)(1.0 - Math.Exp(-8.0 * delta)));
-            }
+                OutRig(cam).Out(watch.Position, watch.EyeHeight, watch.AimYawGodot, watch.AimPitchGodot, true, cut, !VictoryCam, delta);
             else
-                rig = player.Position + Vector3.up * (float)camY;
-            float wantYaw = camYaw, wantPitch = (float)(-38.0 * Deg);
-            float k = (float)(1.0 - Math.Exp(-2.5 * delta));
-            if (watch != null)
-            {
-                wantYaw = watch.AimYawGodot;
-                wantPitch = (float)(GMath.Clampf(watch.AimPitchGodot * 0.6, -25.0 * Deg, 15.0 * Deg) - 6.0 * Deg);
-                k = cut ? 1f : (float)(1.0 - Math.Exp(-6.0 * delta));
-            }
-            camYaw = Mathf.LerpAngle(camYaw * Mathf.Rad2Deg, wantYaw * Mathf.Rad2Deg, k) * Mathf.Deg2Rad;
-            camPitch = Mathf.LerpUnclamped(camPitch, wantPitch, k);
-            float arm = watch != null ? PlayerCamera.CAM_DIST : DEAD_VIEW_DIST;
-            camArm = cut ? arm : Mathf.LerpUnclamped(camArm, arm, (float)(1.0 - Math.Exp(-12.0 * delta)));
-            Quaternion view = PlayerCamera.ViewRotation(camYaw, camPitch);
-            cam.transform.SetPositionAndRotation(PlayerCamera.CameraPosition(rig, view, camArm), view);
+                OutRig(cam).Out(player.Position, 0.0, Session.Wish.Yaw, 0.0, false, false, !VictoryCam, delta);
+        }
+
+        // the rig `cam` hangs on: the own view's (OnlineCamera), or one of this view's own where the scene has none
+        PlayerCamera OutRig(Camera cam)
+        {
+            PlayerCamera own = Controls != null && Controls.Eye != null ? Controls.Eye.Rig : null;
+            if (own != null && own.Camera == cam)
+                return own;
+            if (outRig == null || outRig.Camera != cam)
+                outRig = new PlayerCamera(cam);
+            return outRig;
         }
 
         // ------------------------------------------------------------------ each frame (Step), the ROSTER (RebuildFighters)

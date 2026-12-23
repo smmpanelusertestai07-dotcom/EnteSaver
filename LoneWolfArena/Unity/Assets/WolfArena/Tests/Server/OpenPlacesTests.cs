@@ -28,7 +28,8 @@ namespace WolfArena.Server.Tests
             (LookUp, new Regex(@"\bDns\s*\.\s*\w+")),
             (Page, new Regex(@"\bOpenURL\b")),
             (Phone, new Regex("\"(?:android\\.content\\.Intent|android\\.webkit\\.|android\\.app\\.DownloadManager|java\\.net\\.|javax\\.net\\."
-                + "|org\\.apache\\.http|okhttp|com\\.android\\.volley)[^\"\\n]*\"")),
+                + "|org\\.apache\\.http|okhttp|com\\.android\\.volley)[^\"\\n]*\""
+                + "|\"connectivity\"")),               // (Android's ConnectivityManager: it can ask for a network and open on it)
             (Native, new Regex(@"\bDllImport\b")),
             (Address, new Regex("\"[^\"\\n]*(?:(?:https?|wss?)://|workers\\.dev)[^\"\\n]*\"")),
         };
@@ -65,7 +66,9 @@ namespace WolfArena.Server.Tests
             P("UI/Screens/Coins/CoinsPage.cs", Page, 1, "UpdateUrl() ?? \"\"", "the update page: ServerApi.UpdateUrl is \"\" in a test-world build"),
             P("App/Platform/OsCalls.cs", Phone, 2, "",
                 "the share sheet with a room's invite: text for an app the player picks (its download link is ServerApi.UpdateUrl, \"\" there)"),
-            P("App/Mobile/AndroidPhone.cs", Phone, 1, "", "the game's own page in Android's settings"),
+            P("App/Mobile/AndroidPhone.cs", Phone, 2, "", "the game's own page in Android's settings; the kind of network in use, only read"),
+            P("App/Platform/AndroidNetworks.cs", Phone, 1, "",
+                "the local network's play: the phone's own list of its networks and addresses, only read (no network is asked for, bound or opened)"),
             // the addresses written in the code
             P("Server/ServerConfig.cs", Address, 5, "return TestWorldUrl.Has ? TestWorldUrl.BaseUrl : DeadUrl;",
                 "BaseUrl and DiagUrl (the live ones: BaseUrlFrom and DiagTarget never give them to a test-world build), DeadUrl, two schemes read"),
@@ -159,6 +162,7 @@ namespace WolfArena.Server.Tests
         [TestCase("Application.OpenURL(link);", Page)]
         [TestCase("var i = new AndroidJavaObject(\"android.content.Intent\", action);", Phone)]
         [TestCase("var u = new AndroidJavaObject(\"java.net.URL\", link);", Phone)]
+        [TestCase("var c = context.Call<AndroidJavaObject>(\"getSystemService\", \"connectivity\");", Phone)]
         [TestCase("[DllImport(\"net\")] static extern int Open();", Native)]
         [TestCase("const string Url = \"https://example.com\";", Address)]
         [TestCase("const string Host = \"wa-new.wolfarena.workers.dev\";", Address)]
