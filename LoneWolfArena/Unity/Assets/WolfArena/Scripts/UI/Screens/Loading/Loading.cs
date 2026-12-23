@@ -855,11 +855,13 @@ namespace WolfArena.UI
         }
 
         /// <summary>_finish_boot: every finished file into the cache that outlives the screen; files still loading
-        /// (only after a timeout) are left to it. Audio.stream needs no call: the sounds stay loaded in the cache,
-        /// so a Resources.Load of one by name finds it in memory. Then the arena's shader warm-up under the root
-        /// (StartShaderWarmup, sp-fixnow), but not for a test that holds the screen or an automated run (Game.autotest:
-        /// IntroSting.AutomatedRun). Not here yet: CharacterModel.extra_animations (character_model.gd waits for the hero
-        /// lane, PLAN 0.2).</summary>
+        /// (only after a timeout) are left to it. Godot's also gives each sound to Audio.stream, ready to play. Not here: the
+        /// cache holds each sound's clip without its data (the import preloads none), nothing of it read or unpacked yet.
+        /// Audio.Stream does that when a sound is first asked for, a menu's at its first play, a match's under its LOADING
+        /// card (Audio.ReadyForMatch); one that the import keeps packed is unpacked as it plays.
+        /// Then the arena's shader warm-up under the root (StartShaderWarmup, sp-fixnow), but not for a test that holds the
+        /// screen or an automated run (Game.autotest: IntroSting.AutomatedRun). Not here yet:
+        /// CharacterModel.extra_animations (character_model.gd waits for the hero lane, PLAN 0.2).</summary>
         void FinishBoot()
         {
             int kept = 0, pending = 0;

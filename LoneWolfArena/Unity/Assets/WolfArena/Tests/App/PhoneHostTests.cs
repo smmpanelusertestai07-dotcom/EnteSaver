@@ -119,7 +119,7 @@ namespace WolfArena.App.Tests
                 if (c.name == "WarmUpCamera")
                     c.enabled = false;
             UiKit.NewScene();
-            Login.ForgetArtForTests();
+            Login.ForgetPictures();
             UiKit.ForgetPictures();
             CharacterModel.ForgetOutfits();
             touch = false;

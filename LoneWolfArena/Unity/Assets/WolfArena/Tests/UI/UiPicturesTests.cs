@@ -30,7 +30,7 @@ namespace WolfArena.UI.Tests
         public void NothingAskedForYet()
         {
             UiKit.NewScene();
-            Login.ForgetArtForTests();                  // (made of them)
+            Login.ForgetPictures();                     // (made of them)
             UiKit.ForgetPictures();
             Sweep();
         }

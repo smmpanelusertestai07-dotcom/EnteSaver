@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -163,16 +164,50 @@ namespace WolfArena.UI
             Refresh();
         }
 
-        /// <summary>The field goes off its page while it is typed in (its popup's OK, or X). A Control of Godot's gives the
-        /// focus back as it leaves the tree, and a LineEdit closes the phone's keyboard with it; UI Toolkit forgets such a
-        /// field without a word to it, and the keyboard would stay over the next page.</summary>
+        /// <summary>The field goes off its page. A Control of Godot's gives the focus back as it leaves the tree, and a LineEdit
+        /// takes its selection off and closes the phone's keyboard with it; UI Toolkit forgets a field that is typed in (its
+        /// popup's OK, or X) without a word to it: the keyboard would stay over the next page, and the focus would keep the
+        /// field.</summary>
         void LeavePage()
         {
-            if (!focused) return;
-            var keys = Keys;
-            focused = false;
-            keys?.Close();
-            Refresh();
+            if (focused)
+            {
+                var keys = Keys;
+                focused = false;
+                keys?.Close();
+                Blur();
+                Refresh();
+            }
+            LetGoOfTheText();
+        }
+
+        /// <summary>FocusController.m_SelectedTextElement (internal: found by name).</summary>
+        static readonly FieldInfo typedLast = typeof(FocusController).GetField("m_SelectedTextElement",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        /// <summary>
+        /// UI Toolkit's focus keeps the text that was typed or selected in last, to take its selection off when another one
+        /// comes, and nothing public takes it back: with that text the closed page of its field stayed in memory (the name
+        /// popup's whole lobby, 1.6 MB of pictures) until the player touched another field. So it is taken back as the field
+        /// leaves. In the Editor this fails where this Unity has no such name (then find what its focus keeps now); a phone
+        /// goes on without.
+        /// </summary>
+        void LetGoOfTheText()
+        {
+            var focus = panel?.focusController;           // (the page's: a field is told before it is off)
+            if (focus == null) return;
+            if (typedLast == null || typedLast.FieldType != typeof(TextElement))
+            {
+#if UNITY_EDITOR
+                throw new InvalidOperationException("UI Toolkit's FocusController has no TextElement m_SelectedTextElement in this Unity: "
+                    + "find where its focus keeps the text typed in last (UiLineEdit.LetGoOfTheText)");
+#else
+                return;
+#endif
+            }
+            if (!(typedLast.GetValue(focus) is TextElement text) || !Contains(text)) return;
+            textSelection.SelectNone();
+            typedLast.SetValue(focus, null);
         }
 
         /// <summary>LineEdit.text: set by code it emits no text_changed (as Godot's), cut to max_length. The phone's

@@ -13,6 +13,7 @@ using UnityEngine;
 using UnityEngine.Profiling;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
 using WolfArena.Core.Rules.Combat;
@@ -47,7 +48,7 @@ namespace WolfArena.App.Tests
             backInLobby = LobbyHooks.BackInLobby;
             LobbyHooks.BackInLobby = null;      // (the online side's hooks keep a lobby until the app's Pump serves it: none runs here)
             UiKit.NewScene();
-            Login.ForgetArtForTests();
+            Login.ForgetPictures();
             UiKit.ForgetPictures();
             CharacterModel.ForgetOutfits();
         }
@@ -137,10 +138,14 @@ namespace WolfArena.App.Tests
                 yield return null;
         }
 
+        /// The lobby of a player who has no name yet: it asks for one by itself, and its text field has the focus (UI Toolkit's focus
+        /// kept that field, and with it the whole lobby, in the match after it).
         static IEnumerator OpenLobby()
         {
             yield return SceneManager.LoadSceneAsync(SceneNames.Lobby, LoadSceneMode.Single);
-            yield return Until(() => Object.FindAnyObjectByType<LobbyEntry>() is LobbyEntry e && e != null && e.View != null, "the lobby is built");
+            LobbyEntry entry = null;
+            yield return Until(() => (entry = Object.FindAnyObjectByType<LobbyEntry>()) != null && entry.View != null, "the lobby is built");
+            yield return Until(() => entry.View.Q<UiLineEdit>("NameEdit") is UiLineEdit name && name.HasFocus, "the name is asked for");
             yield return Frames(30);
         }
 
@@ -185,7 +190,7 @@ namespace WolfArena.App.Tests
             var game = new GameState(new FileStore(folder, new Log()), null, null, null);
             game.LoadAll();
             game.Profile["bundle"] = "desert";
-            game.Profile["name_set"] = true;
+            Assert.That(game.Profile["name_set"], Is.False, "a new player");
             Services.Register(game);
             Game.Audio.Register();
             PhoneHost.MemoryMb = () => mb;

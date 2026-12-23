@@ -1,4 +1,7 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -145,6 +148,134 @@ namespace WolfArena.UI.Tests
             Press.TapOn(s.Focusable, touch);
             Assert.That(s.Focused, Is.SameAs(s.Focusable), "a focusable Button (Godot's Button.new()) takes it");
             Assert.That(s.Other.HasFocus, Is.False);
+        }
+
+        /// <summary>What of `page` UI Toolkit's focus of a panel (its FocusController) keeps in a field of its own, each with the
+        /// field's name: whatever stands in one stays in memory, with its whole page. UI Toolkit shows no such list.</summary>
+        static List<string> KeptOf(VisualElement page, IPanel panel)
+        {
+            const BindingFlags ITS_OWN = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            var kept = new List<string>();
+            void Look(string at, object held, int deeper)
+            {
+                if (held is VisualElement e)
+                {
+                    if (e == page || page.Contains(e))
+                        kept.Add(at + ": " + e.GetType().Name + " " + e.name);
+                }
+                else if (held is IEnumerable many && !(held is string))
+                    foreach (object one in many)
+                        Look(at, one, deeper);
+                else if (held != null && held.GetType().IsValueType && deeper > 0)
+                    foreach (FieldInfo f in held.GetType().GetFields(ITS_OWN))
+                        Look(at + "." + f.Name, f.GetValue(held), deeper - 1);
+            }
+            for (Type t = panel.focusController.GetType(); t != typeof(object); t = t.BaseType)
+                foreach (FieldInfo f in t.GetFields(ITS_OWN))
+                    Look(f.Name, f.GetValue(panel.focusController), 1);
+            return kept;
+        }
+
+        /// <summary>A page that closed is nobody's any more. UI Toolkit's focus kept the text the player had typed into last, and with
+        /// it the field's whole page, until he touched the next one; and a field that left while it was typed in as well.</summary>
+        [TestCase("typing")]
+        [TestCase("typing, the whole text selected")]
+        [TestCase("done typing")]
+        [TestCase("a button has the focus")]
+        [TestCase("typing in another page")]
+        [TestCase("OK, tapped")]
+        public void TheFocusKeepsNothingOfAClosedPage(string how)
+        {
+            using var s = new Scene(fonts);
+            var page = new VisualElement { name = "Page" };
+            UiKit.FullRect(page);
+            UiLayout.SetMouseFilter(page, UiLayout.MOUSE_FILTER_IGNORE);
+            s.Root.Add(page);
+            page.Add(s.Field);
+            page.Add(s.NoFocus);
+            s.Field.Text = "WOLF";
+            s.Field.SelectAllOnFocus = how == "typing, the whole text selected";
+            ScreenTree.LayOut(s.Root);
+            IPanel panel = s.Root.panel;
+            s.Field.Focus();
+            Assert.That(s.Field.HasFocus, Is.True);
+            Assert.That(KeptOf(page, panel), Is.Not.Empty, "the field that is typed in (or this list sees nothing)");
+            switch (how)
+            {
+                case "done typing":
+                    s.Field.ReleaseFocus();
+                    break;
+                case "a button has the focus":
+                    s.Focusable.Focus();
+                    break;
+                case "typing in another page":
+                    s.Other.Focus();
+                    break;
+            }
+            if (how == "OK, tapped")
+            {
+                s.NoFocus.Pressed += () => page.RemoveFromHierarchy();
+                Press.TapOn(s.NoFocus, true);
+            }
+            else
+                page.RemoveFromHierarchy();
+            Assert.That(page.panel, Is.Null, "the page is closed");
+            Assert.That(KeptOf(page, panel), Is.Empty, how);
+            Assert.That(s.Field.HasFocus, Is.False);
+            if (how == "a button has the focus")
+                Assert.That(s.Focused, Is.SameAs(s.Focusable), "the focus is where it was");
+            if (how == "typing in another page")
+            {
+                Assert.That(s.Other.HasFocus, Is.True, "the other page's field is typed in");
+                Assert.That(KeptOf(s.Other, panel), Is.Not.Empty);
+            }
+
+            // a page that is shown again is typed in as before
+            s.Root.Add(page);
+            ScreenTree.LayOut(s.Root);
+            Assert.That(s.Field.HasFocus, Is.False);
+            s.Field.Focus();
+            Assert.That(s.Field.HasFocus, Is.True, "typed in again");
+            Assert.That(s.Field.Text, Is.EqualTo("WOLF"));
+        }
+
+        /// <summary>So the lobby's name popup, which a new player's first lobby opens by itself and gives the focus, kept that
+        /// whole lobby in memory in the match after it.</summary>
+        [TestCase("NameOk")]
+        [TestCase("NameCancel")]
+        [TestCase("the lobby closes")]
+        public void TheNamePopupKeepsNoClosedLobby(string end)
+        {
+            using var services = new SmalluiServices();
+            LobbyHooks.ResetForTests();
+            Services.Register<ISceneFlow>(new FakeSceneFlow());
+            using var window = new GodotWindow(services.Fonts);
+            var lobby = new Lobby();
+            try
+            {
+                lobby.Ready(new Vector2(UiRoot.VIEWPORT_WIDTH, UiRoot.VIEWPORT_HEIGHT));
+                window.Show(lobby);
+                IPanel panel = lobby.panel;
+                lobby.Dialogs.EditName(true);
+                window.LayOut();
+                VisualElement popup = lobby.Dialogs.Modal;
+                var field = popup.Q<UiLineEdit>("NameEdit");
+                field.Focus();
+                Assert.That(field.HasFocus, Is.True);
+                Assert.That(KeptOf(popup, panel), Is.Not.Empty);
+                if (end != "the lobby closes")
+                {
+                    popup.Q<UiButton>(end).EmitPressed();
+                    Assert.That(lobby.Dialogs.Modal, Is.Null, end + " closes it");
+                }
+                lobby.RemoveFromHierarchy();
+                Assert.That(KeptOf(popup, panel), Is.Empty, "the popup (its buttons know their lobby)");
+                Assert.That(KeptOf(lobby, panel), Is.Empty);
+            }
+            finally
+            {
+                LobbyHooks.ResetForTests();
+            }
         }
 
         [Test]

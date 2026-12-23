@@ -638,7 +638,7 @@ namespace WolfArena.App
         /// of them: made again when they show. How many left.</summary>
         static int LetGoOfPictures(bool itsOwn)
         {
-            WolfArena.UI.Login.ForgetArtForTests();
+            WolfArena.UI.Login.ForgetPictures();
             return UiKit.ForgetPictures(itsOwn);
         }
 

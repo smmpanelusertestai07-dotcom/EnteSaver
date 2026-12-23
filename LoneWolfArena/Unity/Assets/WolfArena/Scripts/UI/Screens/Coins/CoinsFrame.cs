@@ -111,11 +111,15 @@ namespace WolfArena.UI
 
         static CoinsFrame own;
         static IPopupFrame current;
+        static VisualElement currentHost;       // (the lobby's own frame does not say whose it is)
 
         /// <summary>The frame the coins pages open in for `host`: the lobby's (LobbyFrame), else the coins lane's own
-        /// (one per host: a new host, a new frame).</summary>
+        /// (one per host: a new host, a new frame). A host that goes off its panel, a closed lobby, is let go of with its
+        /// frame (HostLeft).</summary>
         public static IPopupFrame For(VisualElement host)
         {
+            host?.RegisterCallback<DetachFromPanelEvent>(HostLeft);      // (asked again: still one)
+            currentHost = host;
             IPopupFrame lobby = LobbyFrame?.Invoke(host);
             if (lobby != null)
                 return current = lobby;
@@ -124,7 +128,20 @@ namespace WolfArena.UI
             return current = own;
         }
 
-        /// <summary>The frame the coins pages last opened in (null before the first).</summary>
+        /// <summary>A static frame would keep its lobby in memory, with all that it shows, until the next lobby opened its
+        /// COINS page.</summary>
+        static void HostLeft(DetachFromPanelEvent left)
+        {
+            var host = left.currentTarget as VisualElement;
+            if (own != null && own.Host == host)
+                own = null;
+            if (currentHost != host)
+                return;
+            current = null;
+            currentHost = null;
+        }
+
+        /// <summary>The frame the coins pages last opened in (null before the first, and once its lobby has closed).</summary>
         public static IPopupFrame Current => current;
 
         public readonly VisualElement Host;

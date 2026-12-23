@@ -3,6 +3,7 @@
 // and where each button goes (scripts/lobby_coins.gd, scripts/lobby_buy.gd on main).
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -373,6 +374,53 @@ namespace WolfArena.UI.Tests
             http.Next = new GDict { ["ok"] = true, ["state"] = "paid", ["coins"] = 120L, ["balance"] = 130L, ["win_coins"] = 0L };
             watch.Step(0, ServerApi.BUY_POLL_S, out _);
             Assert.That(Text("PayEndText"), Is.EqualTo("PAYMENT RECEIVED  +120 COINS"));
+        }
+
+        /// <summary>A lobby that closes is let go of with its popups' frame: it stayed in memory, with all that it shows, until the
+        /// next lobby opened its COINS page. One that closes when the next one is there already takes nothing from it.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AClosedLobbyIsNotKeptByItsFrame(bool itsOwnStack)
+        {
+            using var window = new GodotWindow(fonts);
+            VisualElement first = window.Show(new VisualElement { name = "Lobby" }), next = window.Show(new VisualElement { name = "NextLobby" });
+            if (itsOwnStack)
+            {
+                var stacks = new Dictionary<VisualElement, IPopupFrame> { [first] = new CoinsFrame(first), [next] = new CoinsFrame(next) };
+                CoinsFrame.LobbyFrame = h => stacks.TryGetValue(h, out var its) ? its : null;
+            }
+            IPopupFrame opened = CoinsFrame.For(first);
+            Assert.That(CoinsFrame.For(first), Is.SameAs(opened), "one frame for a lobby");
+            CoinsPage.Open(first);
+            Assert.That(CoinsFrame.Current, Is.SameAs(opened));
+            first.RemoveFromHierarchy();
+            Assert.That(CoinsFrame.Current, Is.Null, "the lobby closed, its page open");
+            Assert.That(CoinsPage.Back(), Is.False, "no page to go back in");
+            Assert.That(HolderOf(first), Is.Empty);
+
+            window.Show(first);
+            CoinsFrame.For(first);
+            opened = CoinsFrame.For(next);
+            first.RemoveFromHierarchy();
+            Assert.That(CoinsFrame.Current, Is.SameAs(opened), "the next lobby's is the one in use");
+            CoinsPage.Open(next);
+            Assert.That(CoinsPage.Back(), Is.True);
+            next.RemoveFromHierarchy();
+            Assert.That(HolderOf(first), Is.Empty);
+            Assert.That(HolderOf(next), Is.Empty);
+        }
+
+        /// <summary>CoinsFrame's static fields that hold `lobby` or a frame of its.</summary>
+        static List<string> HolderOf(VisualElement lobby)
+        {
+            var by = new List<string>();
+            foreach (FieldInfo f in typeof(CoinsFrame).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                object held = f.GetValue(null);
+                if (held == lobby || (held is CoinsFrame frame && frame.Host == lobby))
+                    by.Add(f.Name);
+            }
+            return by;
         }
 
         // ------------------------------------------------------------------ one popup stack with the lobby

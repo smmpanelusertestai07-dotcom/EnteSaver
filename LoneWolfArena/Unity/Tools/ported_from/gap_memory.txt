@@ -25,7 +25,7 @@ What the scenes hold, by Unity's own count in the Editor: pictures + meshes + so
     the first match                70.6 + 43.0 + 13.8 = 127.4   and after the warning   57.1 + 42.9 + 9.2 = 109.3
     the second                     57.2 + 42.5 +  9.2 = 108.8
     the lobby after each           42.2 + 14.7 +  4.7 =  61.6   and   42.3 + 15.2 +  4.7 =  62.1
-  The character's 40 animations (9.7 MB) are in memory at all times, as before. In the whole app, walked through from its start with every page of the lobby opened, nothing holds a lobby or a match that is over; but the text field the player touched last keeps its lobby (1.6 MB of pictures) until he touches the next one: the engine's focus holds it.
+  The character's 40 animations (9.7 MB) are in memory at all times, as before. In the whole app, walked through from its start with every page of the lobby opened, nothing holds a lobby or a match that is over. (UI Toolkit's focus keeps the text that was typed into last, and with it the whole page: the name popup's lobby, 1.6 MB of pictures, until the next field was touched. A field takes itself out of the focus as it leaves its page: Scripts/UI/UiLineEdit.cs LeavePage. Tests: UiFocusTests, MemoryScenesTests, whose lobby asks for the name.)
 
 What went, one by one (HudMemoryTests, UiPicturesTests, AudioTests, CharacterPicturesTests):
   the minimap's picture 8.3 MB -> 2.4: it was there twice, each with its pixels on the CPU as well. And 1.8 MB less garbage as a match begins
