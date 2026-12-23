@@ -306,9 +306,10 @@ export class Crew {
     } while (!this.stopping);
   }
 
-  // (app: as the Unity app says it, so that they are looked for among the same players)
+  // (app: as the Unity app says it, so that they are looked for among the same players; maps: those of this copy of the
+  // game, for a server that plays on a map only when everybody in the match has it; another one pays no heed to it)
   _askOf(p) {
-    return { q: p.q, proto: PROTO, numbers: NUMBERS_V, app: 'unity', ...(this.room ? { code: this.room } : { mode: MODE.SQUAD }) };
+    return { q: p.q, proto: PROTO, numbers: NUMBERS_V, app: 'unity', maps: Object.keys(MAPS).map(Number), ...(this.room ? { code: this.room } : { mode: MODE.SQUAD }) };
   }
 
   /** A seat, asked for as the app does (its MatchSearch): the same q every 2 s until there is one. null: stopped. */

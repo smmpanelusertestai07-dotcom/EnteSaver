@@ -276,6 +276,13 @@ test('the command says what is wrong with it, and does nothing then', async (t) 
   assert.match(p.text, /^nothing says that this is a test world\. .*world\.url\.test, and start again\n$/);
 });
 
+test('they ask for a seat as the app does: which build, which numbers, which maps they have, and what they look for', () => {
+  const ask = (o) => new Crew({ url: 'https://world.example' }, o)._askOf({ q: 'x' });
+  const same = { q: 'x', proto: PROTO, numbers: NUMBERS_V, app: 'unity', maps: Object.keys(MAPS).map(Number) };
+  assert.deepEqual(ask({}), { ...same, mode: MODE.SQUAD });
+  assert.deepEqual(ask({ room: '123456' }), { ...same, code: '123456' });
+});
+
 test('signing up: a player whose line breaks asks again; a world that takes no more accounts ends it with a word', async (t) => {
   let hellos = 0, full = false;
   const { url } = await serverOf(t, (path) => {
