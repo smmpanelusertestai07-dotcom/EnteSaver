@@ -119,6 +119,8 @@ namespace WolfArena.Game.World
         public Vector3 FillDegrees;
         public Color FillColor;
         public float FillEnergy;
+        /// How much of its highlight the fill gives (Godot's light_specular). 0: none, and the shaders leave the sum out.
+        public float FillSpecular;
         /// The sky's light, and how many times as strong it is on LOW.
         public SkyLight Sky;
         public float SkyLow;
@@ -194,6 +196,7 @@ namespace WolfArena.Game.World
             FillDegrees = new Vector3(-22f, 144f, 0f),
             FillColor = new Color(0.80f, 0.90f, 1f),
             FillEnergy = 0.30f,
+            FillSpecular = 0f,
             Sky = SkyLight.From(new Vector3(0.72f, 0.79f, 0.84f), new Vector3(0.60f, 0.65f, 0.65f), new Vector3(0.43f, 0.40f, 0.34f)),
             SkyLow = 1.2f,
             Haze = Hex("b9bfae"),

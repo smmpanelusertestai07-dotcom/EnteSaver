@@ -21,6 +21,9 @@
 //    (linear, in the camera's sRGB target). A black half-alpha patch over a 131/255 floor shows 94 and 58 in Godot;
 //    MapBlendTests measures it per case (up to 58 bytes for black, 66 for a dim colour or an additive one over a dark
 //    floor) and the decals' alpha curve (_AlphaCurve, MapLook.DECAL_ALPHA_CURVE) brings the black decals to within 10.
+// LOW'S SHORT WAY (_WorldLow, WorldOutputLow): there every pixel of the world runs the whole tone, nine powers, on the phones
+// whose GPU has the least to give. On LOW it is one curve of one number, so it is drawn as one: a fraction in the light's square
+// root and a polynomial, within 1 byte of the long way everywhere (MapLook.LowDisplay, MapLookTests).
 // Ported from the Godot Engine (linear_to_srgb, srgb_to_linear and tonemap_filmic: drivers/gles3/shaders/tonemap_inc.glsl;
 // the post pass's order and adjustments: drivers/gles3/shaders/effects/post.glsl; the depth fog of fog_process and the
 // additive light pass: drivers/gles3/shaders/scene.glsl), MIT: Copyright (c) 2014-present Godot Engine contributors (see
@@ -40,12 +43,23 @@ float4 _WorldFogParams;      // x: fog_depth_begin, y: 1 / (fog_depth_end - fog_
 float4 _WorldTone;           // x: tonemap_exposure, y: 1 / filmic(tonemap_white), z: adjustment_brightness, w: unused
 float4 _WorldAdjust;         // x: adjustment_contrast, y: adjustment_saturation
 float _WorldGlow;            // 1 while the camera's target is the 3D buffer (GlowPass sets it for each camera)
+float _WorldLow;             // 1 while a map's look draws on LOW (MapLook.SetLevel): the short way
+float _WorldSlantMip;        // how many mip levels finer the floor's picture is read (negative; MapLook.SLANT_MIP), 0 where the
+                             // graphics level has the slant filter
 
 // Godot's linear_to_srgb ("Approximation from http://chilliant.blogspot.com/2012/08/srgb-approximations-for-hlsl.html";
 // it expects non-negative input).
 float3 WorldLinearToSrgb(float3 c)
 {
     return max(1.055 * PositivePow(c, 0.416666667) - 0.055, 0.0);
+}
+
+// The sRGB value of a texture's colour, which the sampler has made linear: URP's LinearToSRGB (three powers) as a fraction in
+// its square root, within 0.7 of a byte (MapLook.TexelSrgb).
+half3 WorldTexelSrgb(half3 texel)
+{
+    half3 s = sqrt(texel);
+    return s * (s * (s * 74.882h + 20.5001h) - 0.0527h) / (s * (s * 84.3097h + 9.7737h) + 1.0h);
 }
 
 // Godot's srgb_to_linear (the same page's cubic).
@@ -145,11 +159,27 @@ float3 WorldWrite(float3 buffer)
     return SRGBToLinear(WorldPost(buffer));
 }
 
+// What WorldWrite(WorldBuffer()) returns on LOW for the fogged light of a pixel, the short way: the tone of a buffer that clips
+// at 1.0, the contrast, the saturation, and the display value made linear for the sRGB target. For the map's tone alone (an
+// exposure of 1 and a white of 6: MapLook's, whose twin of this is LowDisplay).
+half3 WorldOutputLow(half3 light)
+{
+    half3 s = sqrt(saturate(light));
+    half3 c = max(s * (0.56829h * s + 1.49097h) - 0.07398h, 0.0h) / (s * (0.94658h * s + 0.43932h) + 1.0h);
+    c = 0.5h + (c - 0.5h) * (half)_WorldAdjust.x;
+    half grey = (c.r + c.g + c.b) * 0.333333h;
+    c = saturate(grey + (c - grey) * (half)_WorldAdjust.y);
+    return c * (c * (c * (c * (c * 0.75071h - 1.77757h) + 1.76922h) + 0.19499h) + 0.06643h);
+}
+
 // The colour a lit world shader returns: fogged and shown as Godot shows it. Without a map's look: the colour as it is.
 float3 WorldOutputLit(float3 baseLight, float3 sunLight, float3 positionWS)
 {
     if (_WorldLookOn < 0.5)
         return baseLight + sunLight;
+    UNITY_BRANCH
+    if (_WorldLow > 0.5)
+        return WorldOutputLow((half3)lerp(baseLight + sunLight, _WorldFogColor.rgb, WorldFogAmount(positionWS)));
     return WorldWrite(WorldBuffer(baseLight, sunLight, positionWS));
 }
 

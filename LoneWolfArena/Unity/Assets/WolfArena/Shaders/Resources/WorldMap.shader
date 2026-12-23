@@ -34,7 +34,7 @@ Shader "WolfArena/World Map"
         _Unshaded ("Unshaded", Float) = 0
         _ReceiveShadows ("Receives shadows", Float) = 1
         _SunLit ("Lit by the sun and the fill light", Float) = 1
-        _AlphaClip ("Alpha scissor", Float) = 0
+        [Toggle(_ALPHATEST_ON)] _AlphaClip ("Alpha scissor (the keyword's variant: MapMaterials.SetCutOut)", Float) = 0
         _Cutoff ("Alpha scissor threshold", Range(0, 1)) = 0.5
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Source blend", Float) = 1
@@ -42,6 +42,7 @@ Shader "WolfArena/World Map"
         _ZWrite ("Depth write", Float) = 1
         _AlphaCurve ("Alpha curve (1 - (1 - a)^curve; 1: none)", Float) = 1
         _NoFog ("Out of the fog (disable_fog)", Float) = 0
+        _Slanted ("Seen at a slant from everywhere: finer mip levels where there is no slant filter (_WorldSlantMip)", Float) = 0
     }
 
     SubShader
@@ -68,8 +69,8 @@ Shader "WolfArena/World Map"
             half _Unshaded;
             half _ReceiveShadows;
             half _SunLit;
-            half _AlphaClip;
             half _Cutoff;
+            half _Slanted;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
@@ -81,8 +82,8 @@ Shader "WolfArena/World Map"
         // srgb_to_linear on the product (Godot's cubic).
         half4 WorldAlbedo(float2 uv, half4 vertexColor)
         {
-            half4 texel = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv);
-            half4 albedo = half4(LinearToSRGB(texel.rgb), texel.a) * _BaseColor;
+            half4 texel = SAMPLE_TEXTURE2D_BIAS(_BaseMap, sampler_BaseMap, uv, _Slanted * _WorldSlantMip);
+            half4 albedo = half4(WorldTexelSrgb(texel.rgb), texel.a) * _BaseColor;
             if (_UseVertexColor > 0.5h)
                 albedo *= vertexColor;
             return half4(WorldSrgbToLinear(albedo.rgb), albedo.a);
@@ -111,6 +112,9 @@ Shader "WolfArena/World Map"
             // [sp-lineup] the lobby's key light casts its shadow from MEDIUM up (lobby.gd _apply_quality; URP draws it
             // once the level's pipeline asset has additional-light shadows: the integrator's)
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            // the cut-out (_AlphaClip) is a variant of its own, on the few materials that have one: a program with a discard in
+            // it, reached or not, keeps a phone's GPU from leaving out what is hidden before it is shaded
+            #pragma multi_compile_local_fragment _ _ALPHATEST_ON
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/WolfArena/Shaders/WorldLighting.hlsl"
 
@@ -150,8 +154,9 @@ Shader "WolfArena/World Map"
             half4 Frag(Varyings input, FRONT_FACE_TYPE frontFace : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 half4 albedo = WorldAlbedo(input.uv, input.color);
-                if (_AlphaClip > 0.5h)
-                    clip(albedo.a - _Cutoff);
+#if defined(_ALPHATEST_ON)
+                clip(albedo.a - _Cutoff);
+#endif
                 half3 color = albedo.rgb;
                 half3 sunLight = 0.0h;
                 if (_Unshaded < 0.5h)
@@ -160,7 +165,7 @@ Shader "WolfArena/World Map"
                     if (_BumpScale != 0.0h)
                     {
                         // Godot: normalize(mix(NORMAL, the mapped normal, normal_map_depth))
-                        half3 tangentNormal = UnpackNormal(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, input.uv));
+                        half3 tangentNormal = UnpackNormal(SAMPLE_TEXTURE2D_BIAS(_BumpMap, sampler_BumpMap, input.uv, _Slanted * _WorldSlantMip));
                         half3 tangentWS = normalize(input.tangentWS.xyz);
                         half3 bitangentWS = input.tangentWS.w * cross(normalWS, tangentWS);
                         half3 mapped = TransformTangentToWorld(tangentNormal, half3x3(tangentWS, bitangentWS, normalWS));
@@ -195,6 +200,7 @@ Shader "WolfArena/World Map"
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #pragma multi_compile_local_fragment _ _ALPHATEST_ON
             #include "Assets/WolfArena/Shaders/WorldShadowCaster.hlsl"
 
             struct Attributes
@@ -223,8 +229,9 @@ Shader "WolfArena/World Map"
 
             half4 ShadowFrag(Varyings input) : SV_Target
             {
-                if (_AlphaClip > 0.5h)
-                    clip(WorldAlbedo(input.uv, input.color).a - _Cutoff);
+#if defined(_ALPHATEST_ON)
+                clip(WorldAlbedo(input.uv, input.color).a - _Cutoff);
+#endif
                 return 0;
             }
             ENDHLSL
@@ -242,6 +249,7 @@ Shader "WolfArena/World Map"
             #pragma target 3.0
             #pragma vertex DepthVert
             #pragma fragment DepthFrag
+            #pragma multi_compile_local_fragment _ _ALPHATEST_ON
 
             struct Attributes
             {
@@ -268,8 +276,9 @@ Shader "WolfArena/World Map"
 
             half DepthFrag(Varyings input) : SV_Target
             {
-                if (_AlphaClip > 0.5h)
-                    clip(WorldAlbedo(input.uv, input.color).a - _Cutoff);
+#if defined(_ALPHATEST_ON)
+                clip(WorldAlbedo(input.uv, input.color).a - _Cutoff);
+#endif
                 return input.positionCS.z;
             }
             ENDHLSL

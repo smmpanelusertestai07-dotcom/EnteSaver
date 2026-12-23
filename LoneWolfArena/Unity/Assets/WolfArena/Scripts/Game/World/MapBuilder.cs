@@ -61,10 +61,8 @@ namespace WolfArena.Game.World
         public const string MAP_NAME = "CARGO CAGE";
 
         // _build_environment's lights: where they stand, their colours and strengths are the map's row's (MapStyle; the
-        // environment is MapLook's). light_specular: the fill lights the specular at a fifth (WorldLighting.hlsl,
-        // _WorldFillSpecular)
+        // environment is MapLook's). light_specular: the fill's is the row's too
         public const float SUN_SPECULAR = 1.0f;
-        public const float FILL_SPECULAR = 0.2f;
         // The sun's shadow, Godot's values (shadow_bias, shadow_normal_bias, shadow_blur; directional_shadow_mode
         // PARALLEL_2_SPLITS with split_1 0.22, max_distance 48 m, fade_start 0.8). URP keeps a shadow's reach, its splits,
         // its fade and its map's size in the level's URP asset: ProjectSetup's LevelValues writes these numbers there
@@ -254,7 +252,7 @@ namespace WolfArena.Game.World
             // sun never reaches keep some direction in their shading, so container ribs and crate edges still read on
             // the shaded sides.
             Fill = MakeLight("Fill", style.FillDegrees, style.FillColor, style.FillEnergy, false, false);
-            MapLook.SetFillSpecular(FILL_SPECULAR);     // [sp-lineup] kept for when the map's look draws again after the lobby's
+            MapLook.SetFillSpecular(style.FillSpecular);     // [sp-lineup] kept for when the map's look draws again after the lobby's
         }
 
         Light MakeLight(string name, Vector3 rotationDegrees, Color color, float energy, bool shadows, bool walls)

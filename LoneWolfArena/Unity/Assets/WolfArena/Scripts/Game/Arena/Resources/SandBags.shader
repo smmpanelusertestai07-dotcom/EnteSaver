@@ -138,7 +138,7 @@ Shader "WolfArena/Sand Bags"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                float3 colour = LinearToSRGB(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb) * _Paint.rgb;
+                float3 colour = WorldTexelSrgb(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy).rgb) * _Paint.rgb;
                 float running = Running();
                 // the lowest bags lie in the shade of those above them (the wall throws no shadow on the floor: without this it
                 // seems to float over it)

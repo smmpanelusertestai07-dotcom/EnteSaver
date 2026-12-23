@@ -723,7 +723,8 @@ namespace WolfArena.Game.Tests.World
             if (Mathf.Abs(ge.x - e.x) > 1e-5f || Mathf.Abs(ge.y - e.y) > 1e-5f || Mathf.Abs(ge.z - e.z) > 1e-5f)
                 problems.Add(what + ": _Emission " + ge);
             int queue = d.Transparency == 1 ? (int)RenderQueue.Transparent
-                : d.Transparency == 2 ? (int)RenderQueue.AlphaTest : (int)RenderQueue.Geometry;
+                : d.Transparency == 2 ? (int)RenderQueue.AlphaTest
+                : d.Key == "void" ? (int)RenderQueue.Geometry + 100 : (int)RenderQueue.Geometry;
             if (m.renderQueue != queue)
                 problems.Add(what + ": render queue " + m.renderQueue + ", wanted " + queue);
             if (m.GetShaderPassEnabled("ShadowCaster") == (d.Transparency == 1))
@@ -760,6 +761,27 @@ namespace WolfArena.Game.Tests.World
                 problems.Add(what + ": not an opaque shadow caster");
         }
 
+        /// The ground round the building lies under the hall's whole floor and only the top-down map sees it. It is drawn after
+        /// every other solid thing and before the sky, so in the hall the floor has hidden it before it would be shaded. (The
+        /// two are surfaces of one batch, at one distance from the camera: nothing else puts one before the other.)
+        [Test]
+        public void TheGroundOutside_IsDrawnLastOfTheSolidThings()
+        {
+            Material ground = null;
+            var solid = new List<Material>();
+            foreach (Material m in map.Batches.Values.Concat(map.Props.Values.SelectMany(p => p)).SelectMany(r => r.sharedMaterials).Distinct())
+            {
+                if (m.name == "void")
+                    ground = m;
+                else if (m.renderQueue < (int)RenderQueue.AlphaTest)
+                    solid.Add(m);
+            }
+            Assert.IsNotNull(ground);
+            Assert.That(map.Batches["floor"].sharedMaterials, Does.Contain(ground), "in the floor's batch");
+            Assert.That(solid.Count, Is.GreaterThan(15));
+            Assert.That(ground.renderQueue, Is.GreaterThan(solid.Max(m => m.renderQueue)).And.LessThan((int)RenderQueue.AlphaTest));
+        }
+
         /// The world shaders are in Resources (so they ship) and compile for the phone's graphics APIs, every pass,
         /// with the graphics levels' keywords; uwrun's Editor runs without a GPU (-nographics), so nothing else compiles
         /// them for GLES 3 or Vulkan before a phone would draw the map magenta. On both APIs Unity compiles a pass's
@@ -776,7 +798,7 @@ namespace WolfArena.Game.Tests.World
             {
                 Array.Empty<string>(),
                 new[] { "_MAIN_LIGHT_SHADOWS_CASCADE", "_SHADOWS_SOFT_MEDIUM", "_ADDITIONAL_LIGHTS" },
-                new[] { "_MAIN_LIGHT_SHADOWS", "_SHADOWS_SOFT", "_CASTING_PUNCTUAL_LIGHT_SHADOW" },
+                new[] { "_MAIN_LIGHT_SHADOWS", "_SHADOWS_SOFT", "_CASTING_PUNCTUAL_LIGHT_SHADOW", MapMaterials.CUT_OUT },
             };
             var problems = new List<string>();
             int compiled = 0;
@@ -1353,7 +1375,7 @@ namespace WolfArena.Game.Tests.World
                     problems.Add(node + ": shadows " + light.shadows);
                 // light_specular (WorldLighting.hlsl: the fill's specular at _WorldFillSpecular)
                 Near(problems, node + " light_specular", Num(g["light_specular"]),
-                    node == "Sun" ? MapBuilder.SUN_SPECULAR : MapBuilder.FILL_SPECULAR, 1e-6);
+                    node == "Sun" ? MapBuilder.SUN_SPECULAR : GodotRow.Row.FillSpecular, 1e-6);
                 if (node == "Sun")
                 {
                     // the sun's shadow settings: the levels' URP assets take them from here (ProjectSetup LevelValues)
@@ -1378,7 +1400,7 @@ namespace WolfArena.Game.Tests.World
             None(problems);
             Assert.AreSame(map.Sun, Find("Sun").GetComponent<Light>());
             Assert.AreSame(map.Fill, Find("Fill").GetComponent<Light>());
-            Assert.AreEqual(MapBuilder.FILL_SPECULAR, Shader.GetGlobalFloat(MapLook.FillSpecularId), "the fill's specular, "
+            Assert.AreEqual(GodotRow.Row.FillSpecular, Shader.GetGlobalFloat(MapLook.FillSpecularId), "the fill's specular, "
                 + "for the world shaders");
         }
 

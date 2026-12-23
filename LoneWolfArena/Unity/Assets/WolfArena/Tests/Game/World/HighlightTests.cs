@@ -42,8 +42,9 @@ namespace WolfArena.Game.Tests.World
             return float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
         }
 
-        /// What the shaders count of a light's highlight: the sun, the fill (_WorldFillSpecular as it is), a lamp.
-        static float Counted(string light) => light == "Sun" ? Defined("WORLD_SUN_SPECULAR") : light == "Fill" ? MapBuilder.FILL_SPECULAR
+        /// What the shaders count of a light's highlight: the sun, the fill (_WorldFillSpecular as it is: the map's row's, here
+        /// the Godot game's), a lamp.
+        static float Counted(string light) => light == "Sun" ? Defined("WORLD_SUN_SPECULAR") : light == "Fill" ? GodotRow.Row.FillSpecular
             : Defined("WORLD_LAMP_SPECULAR");
 
         [Test]
@@ -54,7 +55,7 @@ namespace WolfArena.Game.Tests.World
                 Assert.That(Str(l["class"]), Is.EqualTo("DirectionalLight3D"), "(its light_specular is 1.0 where none is set, and counts once)");
             Assert.That(Str(flash["class"]), Is.EqualTo("OmniLight3D"), "(0.5 where none is set, and it counts twice)");
             Assert.That(MapBuilder.SUN_SPECULAR, Is.EqualTo((float)Num(sun["specular"])).Within(1e-6f), "the sun's light_specular");
-            Assert.That(MapBuilder.FILL_SPECULAR, Is.EqualTo((float)Num(fill["specular"])).Within(1e-6f), "the fill's");
+            Assert.That(GodotRow.Row.FillSpecular, Is.EqualTo((float)Num(fill["specular"])).Within(1e-6f), "the fill's");
             Assert.That(Num(flash["specular"]), Is.EqualTo(0.5).Within(1e-6), "a flash's");
         }
 
@@ -70,12 +71,22 @@ namespace WolfArena.Game.Tests.World
                 Assert.That(Off(light, wrong).mean, Is.GreaterThan(3.0), light + ": the pictures tell " + F(wrong) + " from it");
         }
 
+        /// The fill of the map that ships has no highlight, and a light without one costs none: the shaders leave the sum out.
+        [Test]
+        public void TheFillHasNoHighlight()
+        {
+            Assert.That(MapStyle.Of(MapStyle.CARGO_CAGE).FillSpecular, Is.EqualTo(0f));
+            Assert.That(File.ReadAllText(LIGHTING), Does.Contain("UNITY_BRANCH\n        if (highlight > 0.0h)"));
+        }
+
         /// Both shaders take the numbers from one place, and none counts a light's once more on its own.
         [Test]
         public void TheMapsSurfacesAndTheShieldWallCountALightAlike()
         {
             string lighting = File.ReadAllText(LIGHTING), bags = File.ReadAllText(BAGS);
-            Assert.That(lighting, Does.Contain("DirectBRDFSpecular(brdf, normalWS, light.direction, viewWS)\n            * WorldLightSpecular(i)) * radiance;")
+            Assert.That(lighting, Does.Contain("half highlight = WorldLightSpecular(i);")
+                .And.Contain("reflects += brdf.specular * DirectBRDFSpecular(brdf, normalWS, light.direction, viewWS) * highlight;")
+                .And.Contain("half3 lit = reflects * radiance;")
                 .And.Contain("? (half)_WorldFillSpecular : (half)WORLD_LAMP_SPECULAR;"), "the map's surfaces (the sun in full: LightingPhysicallyBased)");
             Assert.That(Defined("WORLD_SUN_SPECULAR"), Is.EqualTo(1f), "(URP's LightingPhysicallyBased, the map's sun, knows no other number)");
             Assert.That(bags, Does.Contain("= WorldLit(albedo, ").And.Not.Contain("GetAdditionalLight(").And.Not.Contain("GetMainLight("),
