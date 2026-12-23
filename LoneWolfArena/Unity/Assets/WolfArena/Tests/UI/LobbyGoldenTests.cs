@@ -265,8 +265,12 @@ namespace WolfArena.UI.Tests
             Same(CoinsTexts.RESTORE_MINE, COINS, "RESTORE_MINE", "CoinsTexts.RESTORE_MINE");
             Same(CoinsTexts.RESTORE_HELD_FMT, COINS, "RESTORE_HELD_FMT", "CoinsTexts.RESTORE_HELD_FMT");
             Same(CoinsTexts.BONUS_BACK_FMT, COINS, "BONUS_BACK_FMT", "CoinsTexts.BONUS_BACK_FMT");
-            Same(CoinsTexts.FEE_RULES, COINS, "FEE_RULES", "CoinsTexts.FEE_RULES");
-            Same(RoomTexts.FEE_RULES, COINS, "FEE_RULES", "RoomTexts.FEE_RULES (the room page's PAID chip)");
+            // (but its end: Godot's players had to agree on a result, here the match server names the winner)
+            string fees = (string)Value(COINS, "FEE_RULES");
+            Assert.That(fees, Does.EndWith(" or no result is agreed."));
+            fees = fees.Replace(" or no result is agreed.", " or has no winner.");
+            Assert.That(CoinsTexts.FEE_RULES, Is.EqualTo(fees), "CoinsTexts.FEE_RULES is " + COINS + " FEE_RULES but its end");
+            Assert.That(RoomTexts.FEE_RULES, Is.EqualTo(fees), "RoomTexts.FEE_RULES (the room page's PAID chip) too");
             Same(CoinsTexts.BONUS_RULE, COINS, "BONUS_RULE", "CoinsTexts.BONUS_RULE");
             Same(CoinsTexts.TX_REASON_LINES, COINS, "TX_REASON_LINES", "CoinsTexts.TX_REASON_LINES");
             Same(CoinsTexts.WITHDRAW_FORM_W, COINS, "WITHDRAW_FORM_W", "CoinsTexts.WITHDRAW_FORM_W");

@@ -2,7 +2,7 @@
 // the CUSTOM ROOM page (the live list goes on under it), closed with a tap outside it, its X and Android back. Its head (the room's
 // name, its ID and host, the state chip, X), three columns (the map with MODE, TEAM SIZE and PASSWORD; FREE, or a PAID card's money: its
 // ENTRY FEE in coins, its PRIZE POOL in diamonds, UP TO the fees of every place before START, the server's pot after, how the winners
-// share it and that every fee comes back when the match does not start or no result is agreed; the places with their players), every
+// share it and that every fee comes back when the match does not start or has no winner; the places with their players), every
 // rule the host set (what is off CLASSIC in yellow) and its foot (a PAID card: this player's coins and diamonds; the note; JOIN).
 // LIVE: every second it looks at the room again (the open list for a paid room, its card in the hub for a free one) and a paid room's
 // page is asked every POLL_S (and at once when its players changed). The states, words and notes are RoomTexts's.

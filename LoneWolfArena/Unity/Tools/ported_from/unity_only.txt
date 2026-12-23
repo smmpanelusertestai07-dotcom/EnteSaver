@@ -623,3 +623,8 @@ DIFFERENT FROM GODOT (settings_account.gd's dialog, lobby_coins.gd's ACCOUNT box
   and a new code is sent once more when the player has seen it (ServerApi.Account.cs: the server then takes only that one).
   So both lines say what matters instead: "Show it to nobody: whoever has it can take them." (CoinsTexts.RECOVERY_WHY,
   DeleteMoneyNote.CODE_TEXT). Test: Tests/Server/DeleteMoneyNoteTests.cs (TheCodesOwnLinesSayToKeepItSecret).
+DIFFERENT FROM GODOT (lobby_coins.gd FEE_RULES, room_list.gd PAID_HELP, the room form's ENTRY FEE help, room_details.gd's note): when every fee comes back
+  Godot says "if the match does not start or no result is agreed": there the players' phones voted on the winner. A paid
+  match here is played on the match server, which names the winner, so these lines say "or has no winner"
+  (CoinsTexts.FEE_RULES, RoomTexts.FEE_RULES, PAID_HELP, HELP_FEE, REFUND_NOTE). Tests: Tests/Server/RoomTextsTests.cs
+  (Every_Fee_Comes_Back_Without_A_Winner), Tests/UI/LobbyGoldenTests.cs.

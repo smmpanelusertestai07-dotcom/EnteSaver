@@ -400,8 +400,8 @@ namespace WolfArena.Server
 
         public const string NO_COINS_TITLE = "NOT ENOUGH COINS";
         public const string FEE_TITLE = "PAID CHALLENGE";
-        /// FEE_RULES: what happens to a paid room's fees.
-        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or no result is agreed.";
+        /// FEE_RULES: what happens to a paid room's fees (Godot's: "... or no result is agreed.", its players' votes).
+        public const string FEE_RULES = "The winners share the prize pool as diamonds. Every fee comes back if the match does not start or has no winner.";
 
         /// NOT ENOUGH COINS's text: with the room's fee when it is known (`need` > 0).
         public static string NotEnoughText(long need) => need > 0
