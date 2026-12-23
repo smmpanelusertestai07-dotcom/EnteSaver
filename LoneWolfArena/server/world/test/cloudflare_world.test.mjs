@@ -133,7 +133,8 @@ test('check.mjs plays its match on it, and the day knows what it cost', async (t
   const d = await dayOf(w);
   t.diagnostic(`${JSON.stringify(d.n)} in ${went.toFixed(0)} s, ${d.matches} match(es)`);
   assert.ok(d.matches >= 1 && d.under === 0, 'the match is counted, and it is over');
-  assert.ok(d.n.messages > 2 * 12 * 20 && d.n.messages < 2 * 60 * 80 * d.matches, `${d.n.messages} messages`);
+  // (what the phones sent while they played, and a little before and after it: how much that is, the machine's pace says)
+  assert.ok(r.sent > 0 && d.n.messages >= r.sent && d.n.messages < 2 * 60 * 80 * d.matches, `${d.n.messages} messages, ${r.sent} of them in the 12 s`);
   assert.ok(d.n.ms > 12000 && d.n.ms < 1000 * 200 * d.matches, `${d.n.ms} ms awake`);
   assert.ok(d.n.requests >= 40 && d.n.shelfWritten >= 5 && d.n.dbRead > 0 && d.n.dbWritten >= 2, JSON.stringify(d.n));
   assert.deepEqual([d.open, d.over], [true, false]);
@@ -154,7 +155,14 @@ test('a room\'s address without its pass reaches no object: the answer is that o
   })));
   assert.match(seat.url, new RegExp(`^ws://${host}/v1/match/${seat.room}_[A-Za-z0-9_-]{22}$`));
   await until('that match is over', async () => (await dayOf(w)).under === 0);
-  const before = (await dayOf(w)).n;
+  // (and everything has told what it counted until now: in three seconds the day hears nobody but this test)
+  let before = (await dayOf(w)).n;
+  await until('nobody tells the day anything more', async () => {
+    const last = before.objects;
+    await sleep(3000);
+    before = (await dayOf(w)).n;
+    return before.objects - last === 1;
+  });
   // (a name out of the air, one with a pass that is none, and a real one without its own)
   for (const name of ['nobody', `${'a'.repeat(24)}_${'b'.repeat(22)}`, seat.room]) {
     const line = net.connect(Number(port), hostname);
