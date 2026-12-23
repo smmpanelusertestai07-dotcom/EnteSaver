@@ -145,6 +145,10 @@ namespace WolfArena.UI
         /// App's LanHooks sets it). The social screens' SocialEnv.OpenOther("local") calls it; null: the stand-in page.</summary>
         public static Action<Lobby> OpenLocal;
 
+        /// <summary>The page INBOX and SUPPORT (new in Unity, OWNER CHANGE 23 Dec) at one of its two tabs ("" the one with
+        /// something unread): the envelope of the top bar and SETTINGS > ACCOUNT open it. App sets it (InboxPage.Open).</summary>
+        public static Action<Lobby, string> OpenInbox;
+
         /// <summary>Tests: every hook back to none.</summary>
         public static void ResetForTests()
         {
@@ -162,6 +166,7 @@ namespace WolfArena.UI
             ServerFull = null;
             WearAura = null;
             OpenLocal = null;
+            OpenInbox = null;
             Lobby.ownPick = null;
         }
 

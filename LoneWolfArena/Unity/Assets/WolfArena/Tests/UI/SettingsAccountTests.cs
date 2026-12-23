@@ -131,6 +131,16 @@ namespace WolfArena.UI.Tests
             return p;
         }
 
+        /// <summary>The ACCOUNT row new in Unity (no Godot source: OWNER CHANGE 23 Dec), marked MyReports.NEW_IN_UNITY (SUPPORT:
+        /// InboxButtonTests), taken out of the page so that the rest can be held to Godot's.</summary>
+        static void LeaveOutNewInUnity(SettingsPanel p)
+        {
+            for (int i = p.Body.childCount - 1; i >= 0; i--)
+                if (UiLayout.HasMeta(p.Body[i], MyReports.NEW_IN_UNITY))
+                    p.Body.RemoveAt(i);
+            p.Body.Sort();
+        }
+
         /// <summary>The lobby's scene goes (a match was found: the scene changes), its document and the panel on it with it.</summary>
         void LobbySceneGoes()
         {
@@ -268,6 +278,7 @@ namespace WolfArena.UI.Tests
             var p = OpenAccount();
             Assert.That(UiLayout.IsVisible(p.ResetButton), Is.False, "ACCOUNT: no setting, no RESET");
             Assert.That(UiLayout.IsVisible(p.Hint), Is.False, "the links in the hint's place");
+            LeaveOutNewInUnity(p);
             Assert.That(p.Body.childCount, Is.EqualTo(5), "ACCOUNT, Player ID, a spacer, TOOLS, Cache");
             Assert.That(((Label)p.Body[0][1]).text, Is.EqualTo("ACCOUNT"));
             Assert.That(((Label)p.Body[3][1]).text, Is.EqualTo("TOOLS"));

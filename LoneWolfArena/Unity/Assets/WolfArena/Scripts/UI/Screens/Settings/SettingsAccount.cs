@@ -129,6 +129,7 @@ namespace WolfArena.UI
                 ? "A guest profile kept on this phone: a reinstall on it brings your progress back, under a new ID"
                 : "A guest profile: your progress is kept only on this phone";
             body.AddChild(panel.Plate("Player ID", box, kept + ". Friends add you by this ID"));
+            InboxHooks.AddSettingsRow(panel);       // SUPPORT (not in Godot)
             body.AddChild(UiKit.Spacer(4f));
             body.AddChild(UiKit.Section("TOOLS"));
             body.AddChild(panel.CacheRow());

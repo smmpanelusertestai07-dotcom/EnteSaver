@@ -75,6 +75,11 @@ namespace WolfArena.Server.Tests
                 ("POST", "/v1/match/ticket", Ask("leave", true, "tid", "0123456789abcdef")),                             // (wa-api reads the leave first)
                 ("POST", "/v1/reports/send", new GDict()),
                 ("GET", "/v1/reports", null),
+                ("GET", "/v1/notes?v=32", null),                                                                         // the INBOX
+                ("POST", "/v1/notes/read?v=32", new GDict()),
+                ("GET", "/v1/support", null),
+                ("POST", "/v1/support/send", new GDict()),
+                ("POST", "/v1/support/read", new GDict()),
                 ("POST", "/v1/restore/find", new GDict()),
                 ("POST", "/v1/restore/save", new GDict()),
                 ("POST", "/v1/restore/forget", new GDict()),

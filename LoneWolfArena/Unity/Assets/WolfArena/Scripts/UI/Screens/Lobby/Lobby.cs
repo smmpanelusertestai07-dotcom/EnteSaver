@@ -277,12 +277,13 @@ namespace WolfArena.UI
                 NoticeLine.style.width = LobbyRules.NoticeW(Search.IsShown ? (roomShown ? bothLeft : tabLeft) : roomShown ? roomLeft : null);
                 RedrawOf(NoticeLine);
             }
-            if (!shownChanged || Logo == null)
+            if (Logo == null)
                 return;
-            // (the logo's place on the lobby's root, which has the holder's width: LOGO_X of it, logoW wide)
-            float lx = holderW * LOGO_X - logoW * 0.5f;
+            // (the logo's place on the lobby's root, which has the holder's width: LOGO_X of it, logoW wide, or beside the envelope)
+            Vector2 logo = PlaceLogo(holderW);
             float x0 = tabLeft[0], x1 = x0 + tw;
-            UiLayout.SetVisible(Logo, !(Search.IsShown && x1 > lx && x0 < lx + logoW));
+            if (shownChanged)
+                UiLayout.SetVisible(Logo, !(Search.IsShown && x1 > logo.x && x0 < logo.x + logo.y));
         }
 
         /// <summary>_build_right_column: START (bottom right) with its StartReason line, a member's GroupWaitLeader in

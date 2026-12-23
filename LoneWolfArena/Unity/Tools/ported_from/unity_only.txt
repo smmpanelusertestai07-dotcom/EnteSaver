@@ -32,6 +32,39 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER, MY REPORTS
   ban's reason); Tests/UI/ReportSheetTests.cs, ReportEntryTests.cs, MyReportsTests.cs, BanNoticeTests.cs; the ban
   notice's places: Tests/UI/Search/LobbyOnlineTests.cs, RoomTicketsTests.cs, TeamMatchPopupTests.cs and
   Tests/UI/LobbyTests.cs BackClosesABanNoticeFirst.
+NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): THE INBOX and SUPPORT, no support e-mail and no phone number
+  The messages the game's server keeps for a player (server/README.txt, THE INBOX) and the questions he asks the team
+  (server/src/support.js), each switched on by its own runtime setting ("notes", "support").
+  Scripts/Server/NotesRules.cs (engine-free: the messages cleaned, their time in India's clock, the page a tap leads
+  to, the counts of the lobby's answer, the words), SupportRules.cs (engine-free: the eight topics with the lines that
+  help at once, the words cleaned and counted as the server does it, the player's own orders, withdrawals and rooms to
+  pick from, the questions, a message's body, the words for every answer), ServerApi.Notes.cs (FetchNotes: GET
+  /v1/notes, ReadNotes: POST /v1/notes/read, InboxUnread, SupportUnread), ServerApi.Support.cs (FetchSupport: GET
+  /v1/support, SendSupport: POST /v1/support/send, ReadSupport: POST /v1/support/read).
+  Not Godot's in ported parts: the lobby's poll (ServerApi.PollLobby) names this game's version ("&v=32") and takes the
+  two counts of its answer; DELETE MY DATA forgets them (ServerApi.Forget); the five calls are on the test world's list
+  (TestWorldBuild.Calls).
+  The page (Scripts/UI/Screens/Inbox): InboxPage.cs (INBOX and SUPPORT, two side tabs of one LobbyDialogs page: the
+  messages, read once they were shown; MY QUESTIONS and the eight topics; a topic with what helps at once and the
+  player's own orders, withdrawals or rooms to pick from; a question's talk), InboxWrite.cs (the box, its counter, what
+  goes along, SEND; while the phone's keyboard is up only the box and SEND stand, over it), UiTextBox.cs (the kit's
+  UiLineEdit with several lines), InboxDraw.cs (the envelope, the red count, a question's state, the topics' marks:
+  drawn, no picture files), InboxHooks.cs (what the page asks of the game: IInboxLink; the words typed and not sent,
+  kept in memory for this account until the game ends, never on disk: InboxDrafts), InboxButton.cs (the envelope in the
+  lobby's top bar, beside FRIENDS, hidden while both parts are off; LogoPlace: on a 16:9 screen the logo makes room for
+  it). While the owner has the money parts switched off (W03 below: CoinsPage.MoneyShown) the topics PAYMENT, WITHDRAWAL
+  and PAID ROOM are not there, unless the account has an order, a withdrawal or a paid room of its own.
+  Not Godot's in ported parts: LobbyHooks.OpenInbox (Scripts/App/IntegrationHooks.cs sets it), Lobby.Letters and
+  Lobby.PlaceLogo (Lobby.Bars.cs, used by Lobby.PlaceTopTabs), the row "Support" of SETTINGS > ACCOUNT
+  (SettingsAccount.cs, marked MyReports.NEW_IN_UNITY, none in a match).
+  Tests: Tests/Server/NotesRulesTests.cs, SupportRulesTests.cs, ServerUnitTests.Queue.cs (the poll's path),
+  TestWorldBuildTests.cs; Tests/UI/InboxPageTests.cs, InboxWriteTests.cs, InboxTalkTests.cs, InboxLayoutTests.cs,
+  InboxButtonTests.cs, InboxScreen.cs (their lobby and their server's answers), EveryPage.Inbox (every text of it on
+  every screen size: PageTextTests.cs, PageBuildTests.cs); Tests/App/InboxIntegrationTests.cs (PlayMode: the Lobby scene
+  with the app's own hooks). On the server's own code: Goldens/Support/local_support.mjs (the real wa-api and the real
+  admin panel over one database in memory, on 127.0.0.1) with Tests/Server/SupportLocalTests.cs (the calls; it starts
+  the script itself, and is ignored without node or server/src/support.js) and InboxIntegrationTests' last test (the
+  page; the script is started beside the run).
 NEW IN UNITY, no Godot source (the plan's S18 W04; Godot not patched): Cloudflare's daily request cap said as such
   Past the free plan's 100,000 requests a day (every Worker together) Cloudflare answers every call with its Error 1027
   page, not the server's JSON, until 00:00 UTC; Godot reads that as no answer ("net": SERVER NOT REACHABLE), so players
@@ -246,12 +279,12 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   (FromUnityTests: from_unity/ and read_by_godot.json) was made again and read with the game at 09a26717.
   THE NODE SUITES IN A UNITY SLOT (test health; tests and tools only): uwrun mirrors only the Unity project into a
   slot, so the suites that run the server's code with node (Tests/Server/Wa1NodeCheckTests, MatchSearchLocalTests,
-  ServerUnitTests.PacksMatchServer; Tests/Net.Protocol/Match/MatchLocalStackTests) find it through LW_SERVER_CODE, the
-  worktree's LoneWolfArena/server, which `uwrun test` gives the Editor (Tests/Server/ServerCode.cs and its Net.Protocol
-  copy; ServerCodeTests); their HTTP to the local stack goes on an IPv4 socket of its own (Tests/Server/LoopbackHttp.cs
-  and its Net.Protocol copy; LoopbackHttpTests), as the Editor's HttpClient opens a dual-stack IPv6 socket that a
-  machine without IPv6 refuses; Tests/Net/Transport/RelayEndToEndTests' mock relay is on the run's own local
-  LW_MQTT_URL port (RelayEndToEndPortTests). Tools/uwrun.sh and test_uwrun.sh.
+  SupportLocalTests, ServerUnitTests.PacksMatchServer; Tests/Net.Protocol/Match/MatchLocalStackTests) find it through
+  LW_SERVER_CODE, the worktree's LoneWolfArena/server, which `uwrun test` gives the Editor (Tests/Server/ServerCode.cs
+  and its Net.Protocol copy; ServerCodeTests); their HTTP to the local stack goes on an IPv4 socket of its own
+  (Tests/Server/LoopbackHttp.cs and its Net.Protocol copy; LoopbackHttpTests), as the Editor's HttpClient opens a
+  dual-stack IPv6 socket that a machine without IPv6 refuses; Tests/Net/Transport/RelayEndToEndTests' mock relay is on
+  the run's own local LW_MQTT_URL port (RelayEndToEndPortTests). Tools/uwrun.sh and test_uwrun.sh.
   THE LIVE-TEST BUILD (plan S28: the first online test on Cloudflare, two cloud test phones and their test accounts):
   one marked test APK that may talk to the live wa-api. Scripts/Server/LiveTestBuild.cs (its rules: GET /v1/status,
   POST /v1/hello, GET /v1/me, GET /v1/lobby and a custom room's POST /v1/match/ticket {code: "new" | six digits} or
