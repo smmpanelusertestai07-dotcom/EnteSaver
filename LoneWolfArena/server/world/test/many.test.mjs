@@ -858,7 +858,8 @@ test('load: which machine it takes, and what it does not take', async (t) => {
 async function wholeWorld(t, settings = {}, main = ['match/src/node/main.js']) {
   const dir = mkdtempSync(join(tmpdir(), 'wa-world-procs-'));
   const lines = [];
-  const front = await standIn({ gate: GATE });
+  const faults = {};
+  const front = await standIn({ gate: GATE, faults });
   const [matchPort, loopPort] = [await freePort(), await freePort()];
   const world = await startWorld(configOf({
     ORIGIN: front.origin, DATA: join(dir, 'data'), KEYS: join(dir, 'keys'), MATCH_INSIDE: `http://127.0.0.1:${matchPort}`, API_PORT: '0', RELAY_PORT: '0', STATUS_PORT: '0',
@@ -894,7 +895,7 @@ async function wholeWorld(t, settings = {}, main = ['match/src/node/main.js']) {
   };
   const file = join(dir, 'world.url');
   writeFileSync(file, `${front.url}\n`);
-  return { front, w, file, counts: () => world.counts(), lines, play, match };
+  return { front, faults, w, file, counts: () => world.counts(), lines, play, match };
 }
 
 test('the real match server in two processes: each of them takes a room, and the check says so', { timeout: 300000 }, async (t) => {
@@ -975,6 +976,19 @@ test('check.mjs names the process that took no room', { timeout: 300000 }, async
   // fewer matches than processes prove nothing of it, and another number of processes than the one that was asked for does
   const few = await d.play({ first, matches: 1 });
   assert.deepEqual([few.ok, few.left.at(-1)], [true, 'every process of the match server took a room'], few.text);
+  // a server that is full before all matches are made: what is said is about those that were (each takes four calls for a ticket)
+  for (const [made, only, says] of [
+    [3, 'only 3 of the 4 matches were made', 'PASS  every process of the match server took a room  (3 matches on 2)'],
+    [1, 'only 1 of the 4 matches was made', 'SKIP  every process of the match server took a room  (1 match is too few for 2 processes)'],
+  ]) {
+    takes = [0, 1];
+    d.faults.tickets = 4 * made;
+    const full = await d.play({ first, patience: 0, inside: '' });
+    delete d.faults.tickets;
+    assert.deepEqual(full.failed, ['a ticket for each of two players'], full.text);
+    const after = full.text.slice(full.text.indexOf('FAIL')).split('\n').map((l) => l.replace(/: \d rooms?, .*/, ': ...'));
+    assert.deepEqual(after.slice(0, 5), ['FAIL  a ticket for each of two players  (HTTP 503 full)', `      ${only}:`, '      process 0: ...', '      process 1: ...', says], full.text);
+  }
   first();
   const look = await d.play({ look: true, procs: 3 });
   assert.deepEqual(look.failed, ['the match server runs in 3 processes'], look.text);

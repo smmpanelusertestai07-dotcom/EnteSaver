@@ -1,6 +1,6 @@
 // A stand-in for the front (Caddy, ../Caddyfile) in the tests that run without Docker: the same ways
 // in and nothing more, in Node, without TLS. faults (a test of the check itself): what this front
-// does wrong on purpose.
+// does wrong on purpose; tickets: so many calls for one get through, then the match server is full.
 import http from 'node:http';
 import net from 'node:net';
 
@@ -38,6 +38,10 @@ export async function standIn({ gate, faults = {} }) {
     }
     if (Number(req.headers['content-length'] ?? 0) > 64000) {
       res.writeHead(413, { 'content-length': 0, connection: 'close' }).end();
+      return;
+    }
+    if (m?.[1] === '/v1/match/ticket' && faults.tickets !== undefined && --faults.tickets < 0) {
+      res.writeHead(503, { 'content-type': 'application/json' }).end('{"ok":false,"err":"full"}');
       return;
     }
     const up = http.request({ ...at(state ? to.state || to.match : to.api), path: state ? '/state' : m[1], method: req.method, headers: { ...req.headers, 'cf-connecting-ip': '203.0.113.9' } }, (r) => {

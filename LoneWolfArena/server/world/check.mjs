@@ -432,9 +432,10 @@ const lineOf = (p) => `      process ${p.n}: ${p.rooms} room${p.rooms === 1 ? ''
 
 /**
  * The whole check of the world at w (addressOf). say(line); options: wait, seconds, matches, inside,
- * httpPort, procs, look. Resolves to {ok, failed, left, trip, tick, ...}.
+ * httpPort, procs, look; patience: for so many ms it is waited for processes that take no new room at the
+ * moment. Resolves to {ok, failed, left, trip, tick, ...}.
  */
-export async function check(w, { say = console.log, wait = 0, seconds = 12, matches, inside = '', httpPort = 80, proxied = false, procs = 0, look = false } = {}) {
+export async function check(w, { say = console.log, wait = 0, seconds = 12, matches, inside = '', httpPort = 80, proxied = false, procs = 0, look = false, patience = 60000 } = {}) {
   w = { ...w, proxied };
   const out = { ok: false, failed: [], left: [], trip: null, tick: null };
   // (whatever an error says: never the host, the gate, an address)
@@ -611,7 +612,7 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
   if (has) {
     await ways('what the match server says of its processes', async () => {
       // (one that is just starting, or that a busy machine makes late, takes its rooms a little later)
-      for (const end = Date.now() + 60000; ; await sleep(1000)) {
+      for (const end = Date.now() + patience; ; await sleep(1000)) {
         await lookAt();
         if (seen0?.procs.filter(lasting).every((p) => p.state === 'on') || Date.now() > end) break;
       }
@@ -621,11 +622,11 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
       most = null;
     });
   }
+  const seats = [];                                 // those of each match that was made
   await ways('the match', async () => {
-    const seats = [];
     for (const [a, b] of pairs) {
       // (a process that came late takes no room for ten seconds: a player tries again too)
-      const s = await seatsOf(a, b, has ? 60000 : 0);
+      const s = await seatsOf(a, b, has ? patience : 0);
       if (!s.seats) {
         step('a ticket for each of two players', false, show(s.wrong));
         return;
@@ -656,16 +657,18 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
     if (out.tick.n > 0) say(`      the server's tick as the phones see it: median ${out.tick.p50.toFixed(1)} ms, 95 in 100 within ${out.tick.p95.toFixed(1)} ms (60 a second is 16.7)`);
   });
   if (has && most) {
-    say(`      while ${matches === 1 ? 'the match is' : `the ${matches} matches are`} played:`);
+    const made = seats.length;
+    const all = `${made} match${made === 1 ? '' : 'es'}`;
+    say(made < matches ? `      only ${made} of the ${matches} matches ${made === 1 ? 'was' : 'were'} made:` : `      while ${made === 1 ? 'the match is' : `the ${all} are`} played:`);
     for (const p of most.procs) say(lineOf(p));
     const none = most.procs.filter((p) => lasting(p) && !took.has(p.n));
     // (a room goes to the emptiest process: one with more players than those that took one is only fuller)
     const fullest = Math.max(0, ...most.procs.filter((p) => took.has(p.n)).map((p) => p.players));
     const wrong = none.filter((p) => p.players <= fullest);
-    const all = `every ${none.length > wrong.length ? 'emptier ' : ''}process of the match server took a room`;
-    if (matches < count) skip(all, `${matches} match${matches === 1 ? ' is' : 'es are'} too few for ${count} processes`);
-    else if (!wrong.length) step(all, true, `${matches} matches on ${count}`);
-    else for (const p of wrong) step(`process ${p.n} of the match server took no room`, false, `${matches} matches went to the others${HOW[p.state] ?? ''}`);
+    const what = `every ${none.length > wrong.length ? 'emptier ' : ''}process of the match server took a room`;
+    if (made < count) skip(what, `${all} ${made === 1 ? 'is' : 'are'} too few for ${count} processes`);
+    else if (!wrong.length) step(what, true, `${all} on ${count}`);
+    else for (const p of wrong) step(`process ${p.n} of the match server took no room`, false, `${all} went to the others${HOW[p.state] ?? ''}`);
   }
   if (!inside) skip('the result is stored', 'only the machine itself can ask the database');
   else if (before) {
