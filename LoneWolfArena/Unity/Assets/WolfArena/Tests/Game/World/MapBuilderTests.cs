@@ -34,6 +34,7 @@ namespace WolfArena.Game.Tests.World
         static Dictionary<string, object> dump;
         GameObject parent;
         MapBuilder map;
+        IDisposable row;
 
         static Dictionary<string, object> Dump => dump ?? (dump = LoadObject("World", "map_dump.json"));
 
@@ -42,6 +43,7 @@ namespace WolfArena.Game.Tests.World
         [SetUp]
         public void SetUp()
         {
+            row = GodotRow.Use();           // the golden's own paints (what the game paints with: MapStyleTests)
             parent = new GameObject("MapBuilderTests");
             map = new MapBuilder();
             map.Build(parent.transform);
@@ -51,6 +53,7 @@ namespace WolfArena.Game.Tests.World
         public void TearDown()
         {
             map?.Dispose();
+            row?.Dispose();
             if (parent != null)
                 UnityEngine.Object.DestroyImmediate(parent);
         }

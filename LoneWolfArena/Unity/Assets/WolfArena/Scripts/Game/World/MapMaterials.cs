@@ -230,9 +230,23 @@ namespace WolfArena.Game.World
         // ---------------------------------------------------------------- the library (map_kit.gd _make)
 
         static Dictionary<string, MapMaterialDef> defs;
+        static MapStyle defsStyle;
 
-        /// Every key map_kit.gd _make() knows, with Godot's values.
-        public static IReadOnlyDictionary<string, MapMaterialDef> Defs => defs ?? (defs = MakeDefs());
+        /// Every key map_kit.gd _make() knows, with Godot's values and the paints of the map that is being built
+        /// (MapStyle.Current).
+        public static IReadOnlyDictionary<string, MapMaterialDef> Defs
+        {
+            get
+            {
+                MapStyle style = MapStyle.Current;
+                if (defs == null || !ReferenceEquals(defsStyle, style))
+                {
+                    defs = MakeDefs(style);
+                    defsStyle = style;
+                }
+                return defs;
+            }
+        }
 
         /// The definition of a key; an unknown key gets _make's default (a plain grey StandardMaterial3D).
         public static MapMaterialDef Def(string key)
@@ -289,12 +303,12 @@ namespace WolfArena.Game.World
             Specular = 0.45f, Rib = instanceColors ? 0.22f : 0f, OpenInside = openInside,
         };
 
-        static Dictionary<string, MapMaterialDef> MakeDefs()
+        static Dictionary<string, MapMaterialDef> MakeDefs(MapStyle s)
         {
             var list = new List<MapMaterialDef>
             {
                 // polished slab concrete, UVs come from the floor mesh (1 UV = one 4 m slab)
-                SetTex(Std("floor", new Color(0.74f, 0.74f, 0.75f), 0.6f), "floor_concrete", "floor_concrete_n", 0.55f),
+                SetTex(Std("floor", s.Floor, 0.6f), "floor_concrete", "floor_concrete_n", 0.55f),
                 // container paint: near-white texture x per-instance colour (MultiMesh colours), the rib slopes shaded a
                 // little darker. Box-projected prop UVs are in metres (V = 1 - height): one tile = 4 m wide and exactly
                 // one container height (2.591 m), top at V = 0.
@@ -305,33 +319,33 @@ namespace WolfArena.Game.World
                 Container("paint_fine", "container_paint_fine", Color.white, new Vector2(0.5f, (float)(1.0 / 2.591)),
                     new Vector2(0f, (float)(1.0 - 1.0 / 2.591)), true, 0.58f, 0.18f, true),
                 // plank floor of the walk-through container (as wood_floor, darker inside)
-                Container("wood_open", "wood_planks", new Color(0.78f, 0.6f, 0.42f), new Vector2(0.6f, 0.6f), Vector2.zero,
+                Container("wood_open", "wood_planks", s.WoodOpen, new Vector2(0.6f, 0.6f), Vector2.zero,
                     false, 0.8f, 0f, true),
                 BarrelPaint(),
                 // one bay = 6 x 9 m (bay UVs in metres, centred on the bay, V = 1 - height)
-                Uv(SetTex(Std("wall_lower", Hex("eb9a32"), 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f, 0.5f, 8f / 9f),
-                Uv(SetTex(Std("wall_upper", Hex("e6eaf0"), 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f, 0.5f, 8f / 9f),
+                Uv(SetTex(Std("wall_lower", s.WallLower, 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f, 0.5f, 8f / 9f),
+                Uv(SetTex(Std("wall_upper", s.WallUpper, 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f, 0.5f, 8f / 9f),
                 // flat cladding (lintels, gables): the grime texture carries the baked ribs
-                Uv(SetTex(Std("header", Hex("e6eaf0"), 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f),
+                Uv(SetTex(Std("header", s.Header, 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f),
                 Std("steel", new Color(0.3f, 0.32f, 0.35f), 0.45f, 0.55f),
                 Std("frame", new Color(0.22f, 0.24f, 0.27f), 0.5f, 0.35f),
                 Emissive("window", new Color(0.86f, 0.93f, 1.0f), 1.7f),
                 Roof(),
-                Std("truss", Hex("5e3a26"), 0.65f, 0.3f),
-                Std("purlin", Hex("4f3122"), 0.65f, 0.3f),
+                Std("truss", s.Truss, 0.65f, 0.3f),
+                Std("purlin", s.Purlin, 0.65f, 0.3f),
                 Emissive("lamp", new Color(0.9f, 0.96f, 1.0f), 4.5f),
                 Std("lamp_housing", new Color(0.9f, 0.92f, 0.94f), 0.4f, 0.25f),
-                Uv(SetTex(Std("crate", new Color(1.0f, 0.97f, 0.93f), 0.8f), "crate_wood"), 0.8f, 0.8f),
-                Uv(SetTex(Std("crate_dark", new Color(0.66f, 0.6f, 0.55f), 0.85f), "crate_wood"), 0.8f, 0.8f),
-                Uv(SetTex(Std("pallet", new Color(1.15f, 1.05f, 0.9f), 0.82f), "crate_wood"), 1.4f, 1.4f),
-                Uv(SetTex(Std("pallet_dark", new Color(0.75f, 0.68f, 0.6f), 0.85f), "crate_wood"), 1.4f, 1.4f),
-                Uv(SetTex(Std("wood_floor", new Color(0.78f, 0.6f, 0.42f), 0.8f), "wood_planks"), 0.6f, 0.6f),
+                Uv(SetTex(Std("crate", s.Crate, 0.8f), "crate_wood"), 0.8f, 0.8f),
+                Uv(SetTex(Std("crate_dark", s.CrateDark, 0.85f), "crate_wood"), 0.8f, 0.8f),
+                Uv(SetTex(Std("pallet", s.Pallet, 0.82f), "crate_wood"), 1.4f, 1.4f),
+                Uv(SetTex(Std("pallet_dark", s.PalletDark, 0.85f), "crate_wood"), 1.4f, 1.4f),
+                Uv(SetTex(Std("wood_floor", s.WoodFloor, 0.8f), "wood_planks"), 0.6f, 0.6f),
                 Std("metal", new Color(0.56f, 0.59f, 0.62f), 0.4f, 0.7f),
                 Std("metal_dark", new Color(0.22f, 0.23f, 0.25f), 0.5f, 0.55f),
                 Std("rubber", new Color(0.05f, 0.05f, 0.05f), 0.9f),
                 Std("yellow", Hex("f2c200"), 0.5f, 0.1f),
                 Std("black", new Color(0.06f, 0.06f, 0.065f), 0.65f),
-                Std("red_paint", Hex("c81e1e"), 0.45f, 0.25f),
+                Std("red_paint", s.FireBox, 0.45f, 0.25f),
                 Std("glass_small", new Color(0.55f, 0.68f, 0.78f), 0.1f, 0.3f),
                 Uv(SetTex(Std("shutter", new Color(0.74f, 0.77f, 0.8f), 0.5f, 0.35f), "metal_painted"), 0.5f, 0.5f),
                 Uv(SetTex(Std("diamond", new Color(0.88f, 0.9f, 0.94f), 0.42f, 0.6f), "diamond_plate", "diamond_plate_n", 1f),
@@ -342,17 +356,17 @@ namespace WolfArena.Game.World
                 Uv(SetTex(Std("hazard", new Color(1f, 1f, 1f), 0.6f, 0.05f), "hazard_stripes"), 0.25f, 1f),
                 Hatch(),
                 Decals(),
-                Std("pipe_red", Hex("b8221c"), 0.45f, 0.3f),
+                Std("pipe_red", s.Pipe, 0.45f, 0.3f),
                 Std("conduit", new Color(0.62f, 0.64f, 0.66f), 0.45f, 0.6f),
                 Std("elec_box", new Color(0.7f, 0.72f, 0.7f), 0.55f, 0.3f),
                 Emissive("lamp_warm", new Color(1.0f, 0.92f, 0.75f), 3.0f),
-                Std("line_paint", Hex("e8b71a"), 0.6f),
+                Std("line_paint", s.FloorLine, 0.6f),
                 Signs(),
                 Unshaded(Std("void", new Color(0.1f, 0.11f, 0.13f), 1.0f)),
                 // top of the walls, only seen by the top-down minimap camera (white outline)
                 Unshaded(Std("white_cap", new Color(0.96f, 0.97f, 0.98f), 0.9f)),
                 Std("tank", new Color(0.8f, 0.83f, 0.86f), 0.3f, 0.75f),
-                Std("fork_body", Hex("f0a818"), 0.5f, 0.2f),
+                Std("fork_body", s.Forklift, 0.5f, 0.2f),
                 new MapMaterialDef { Key = "barrier", Class = "ShaderMaterial", Shader = "barrier_wall" },
                 new MapMaterialDef { Key = "barrier_floor", Class = "ShaderMaterial", Shader = "barrier_floor" },
                 BarrierFog(),
