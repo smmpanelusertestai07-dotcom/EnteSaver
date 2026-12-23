@@ -78,7 +78,8 @@ float3 WorldFilmic(float3 x)
 
 // The depth fog (FOG_MODE_DEPTH): mix(colour, fog colour, pow(smoothstep(begin, end, distance), curve) x density), the
 // distance from the camera (Godot's length(vertex)). The scene shader does it before anything else of the look.
-// The depth fog's amount at positionWS: pow(smoothstep(begin, end, distance), curve) x density.
+// The depth fog's amount at positionWS: pow(smoothstep(begin, end, distance), curve) x density; none in an orthographic
+// camera's picture (the top-down map, taken from 30 m up: Godot's fog began beyond that).
 // [sp-lineup] With _WorldFogColor.w set, the exponential fog (FOG_MODE_EXPONENTIAL, the lobby's: lobby.gd _build_stage)
 // instead: fog_process's 1 - exp(min(0, -distance x density)).
 float WorldFogAmount(float3 positionWS)
@@ -86,7 +87,7 @@ float WorldFogAmount(float3 positionWS)
     float d = distance(positionWS, _WorldSpaceCameraPos);
     if (_WorldFogColor.w > 0.0)
         return 1.0 - exp(min(0.0, -d * _WorldFogColor.w));
-    float t = saturate((d - _WorldFogParams.x) * _WorldFogParams.y);
+    float t = unity_OrthoParams.w > 0.5 ? 0.0 : saturate((d - _WorldFogParams.x) * _WorldFogParams.y);
     return PositivePow(t * t * (3.0 - 2.0 * t), _WorldFogParams.z) * _WorldFogParams.w;
 }
 

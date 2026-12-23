@@ -91,7 +91,7 @@ namespace WolfArena.Game.World
         }
 
         /// The Unity material of a key (one per key, made on first use, as map_kit.gd mat()). sunLit false: the
-        /// material of a wall renderer, which the sun and the fill light leave out (their cull masks skip LAYER_WALLS).
+        /// material of a wall renderer the sun and the fill light leave out (the Godot game's walls: MapStyle.WallsLit).
         public Material Get(string key, bool sunLit = true)
         {
             string id = sunLit ? key : key + "#walls";
@@ -330,13 +330,13 @@ namespace WolfArena.Game.World
                 Uv(SetTex(Std("wall_upper", s.WallUpper, 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f, 0.5f, 8f / 9f),
                 // flat cladding (lintels, gables): the grime texture carries the baked ribs
                 Uv(SetTex(Std("header", s.Header, 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f),
-                Std("steel", new Color(0.3f, 0.32f, 0.35f), 0.45f, 0.55f),
-                Std("frame", new Color(0.22f, 0.24f, 0.27f), 0.5f, 0.35f),
+                Std("steel", s.Steel, 0.45f, 0.55f),
+                Std("frame", s.Frame, 0.5f, 0.35f),
                 Emissive("window", new Color(0.86f, 0.93f, 1.0f), 1.7f),
-                Roof(),
+                Roof(s),
                 Std("truss", s.Truss, 0.65f, 0.3f),
                 Std("purlin", s.Purlin, 0.65f, 0.3f),
-                Emissive("lamp", new Color(0.9f, 0.96f, 1.0f), 4.5f),
+                Emissive("lamp", s.Lamp, s.LampEnergy),
                 Std("lamp_housing", new Color(0.9f, 0.92f, 0.94f), 0.4f, 0.25f),
                 Uv(SetTex(Std("crate", s.Crate, 0.8f), "crate_wood"), 0.8f, 0.8f),
                 Uv(SetTex(Std("crate_dark", s.CrateDark, 0.85f), "crate_wood"), 0.8f, 0.8f),
@@ -344,14 +344,14 @@ namespace WolfArena.Game.World
                 Uv(SetTex(Std("pallet_dark", s.PalletDark, 0.85f), "crate_wood"), 1.4f, 1.4f),
                 Uv(SetTex(Std("wood_floor", s.WoodFloor, 0.8f), "wood_planks"), 0.6f, 0.6f),
                 Std("metal", new Color(0.56f, 0.59f, 0.62f), 0.4f, 0.7f),
-                Std("metal_dark", new Color(0.22f, 0.23f, 0.25f), 0.5f, 0.55f),
+                Std("metal_dark", s.Iron, 0.5f, 0.55f),
                 Std("rubber", new Color(0.05f, 0.05f, 0.05f), 0.9f),
                 Std("yellow", s.Post, 0.5f, 0.1f),
                 Std("black", new Color(0.06f, 0.06f, 0.065f), 0.65f),
                 Std("red_paint", s.FireBox, 0.45f, 0.25f),
                 Std("glass_small", new Color(0.55f, 0.68f, 0.78f), 0.1f, 0.3f),
-                Uv(SetTex(Std("shutter", new Color(0.74f, 0.77f, 0.8f), 0.5f, 0.35f), "metal_painted"), 0.5f, 0.5f),
-                Uv(SetTex(Std("diamond", new Color(0.88f, 0.9f, 0.94f), 0.42f, 0.6f), "diamond_plate", "diamond_plate_n", 1f),
+                Uv(SetTex(Std("shutter", s.Shutter, 0.5f, 0.35f), "metal_painted"), 0.5f, 0.5f),
+                Uv(SetTex(Std("diamond", s.RampPlate, 0.42f, 0.6f), "diamond_plate", "diamond_plate_n", 1f),
                     1.6f, 1.6f),
                 // the ramps' side plates and, over a start's mouth and on the floor, the river gauge boards (the Godot game's
                 // safety stripes); geometry UVs are in metres, the 1024 x 256 texture covers 4 m x 1 m (square texels)
@@ -407,11 +407,11 @@ namespace WolfArena.Game.World
 
         /// "underside of the roof sheets: faces away from the sun, so a little self-light keeps it a light warehouse
         /// grey instead of a dark lid"
-        static MapMaterialDef Roof()
+        static MapMaterialDef Roof(MapStyle s)
         {
-            MapMaterialDef m = SetTex(Std("roof", new Color(0.86f, 0.87f, 0.9f), 0.6f, 0.1f), "metal_painted", "corrugated_n", 1f);
+            MapMaterialDef m = SetTex(Std("roof", s.Roof, 0.6f, 0.1f), "metal_painted", "corrugated_n", 1f);
             m.EmissionEnabled = true;
-            m.Emission = new Color(0.36f, 0.37f, 0.39f);
+            m.Emission = s.RoofGlow;
             m.EmissionEnergy = 1f;
             return m;
         }

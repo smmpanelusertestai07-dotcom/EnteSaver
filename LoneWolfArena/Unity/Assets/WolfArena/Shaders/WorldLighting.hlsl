@@ -5,8 +5,9 @@
 // per-pixel additional lights (the fill) through URP's direct BRDF on Godot's diffuse (albedo x (1 - metallic)) and
 // Godot's reflectance F0 (0.16 x metallic_specular^2 for dielectrics, the albedo for metals; URP's Lit fixes 0.04);
 // the environment's ambient light (WorldAmbient) on the diffuse only (the Godot environment's reflected light is
-// disabled: no reflections). sunLit 0 is a wall: map_builder.gd's sun and fill light leave LAYER_WALLS out of their cull
-// masks. The fog and the tone are WorldLook.hlsl's (WorldOutputLit, at the end of each fragment), which needs the sun's
+// disabled: no reflections). sunLit 0 is a wall of a map that keeps the sun off its walls (MapStyle.WallsLit; map_builder.gd's
+// sun and fill light leave LAYER_WALLS out of their cull masks). The fog and the tone are WorldLook.hlsl's (WorldOutputLit, at
+// the end of each fragment), which needs the sun's
 // light apart from the rest: Godot draws the sun in a pass of its own when it casts shadows. How much of its highlight a
 // light gives is WORLD_SUN_SPECULAR's and WorldLightSpecular's.
 // The lobby's stage has its own sums (WorldStage.hlsl), in the variants with _WORLD_STAGE.
@@ -75,10 +76,9 @@ half WorldLightSpecular(uint i)
     return lamp < 0.5 && _WorldLookOn > 0.5 ? (half)_WorldFillSpecular : (half)WORLD_LAMP_SPECULAR;
 }
 
-// The environment's ambient light for a surface facing normalWS (unit): Godot's sky ambient (map_builder.gd: the
-// procedural sky's radiance, ambient_light_energy 0.5), which depends only on the normal's height, as one quadratic in
-// n.y below the horizon and one above (MapLook: fitted to Godot's frames, within 1/255). Without a map's look: Unity's
-// ambient probe.
+// The environment's ambient light for a surface facing normalWS (unit): the sky's light of the map's row (MapStyle.Sky),
+// which depends only on the normal's height, as one quadratic in n.y below the horizon and one above (Godot's own sky
+// ambient fits such a pair within 1/255: GodotRow). Without a map's look: Unity's ambient probe.
 half3 WorldAmbient(half3 normalWS)
 {
     if (_WorldLookOn < 0.5)

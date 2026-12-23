@@ -3,8 +3,9 @@
 // the fill light, the sun, the frame's tone), on LOW and with the sun's own pass, and measured in CIE Lab: L is the
 // lightness (0 black, 100 white), the chroma how loud a colour is (grey 0; over 40 it shouts), the distance of two colours
 // how well one is seen on the other. The rules: nothing of the hall shouts, the floor stays light, boxes and walls stand
-// between the floor and the shade, and the enemy's red edge is far from everything behind it. The Godot game's row fails
-// them (the last test): that is what the measure is for.
+// between the floor and the shade, the enemy's red edge is far from everything behind it, and the light is one hour of one
+// day: a low warm sun, a cool shade that is never black, haze after twenty metres. The Godot game's row fails them
+// (Measure_FindsTheOldPaintsLoud, OldLight_...): that is what the measure is for.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -73,20 +74,25 @@ namespace WolfArena.Game.Tests.World
         static Vector3 Rgb(Color c) => new Vector3(c.r, c.g, c.b);
 
         /// What a paint shows 8 m away on a surface with the normal `n`: WorldLighting.hlsl's diffuse light and
-        /// WorldLook.hlsl's frame, by their C# twin, with the lights the map was built with. `lit`: whether the sun and
-        /// the fill reach the surface at all (not the walls); `sun`: whether it stands in the sun or in a shadow.
-        static Vector3 Shown(MapBuilder map, Vector3 paint, Vector3 n, int level, bool lit = true, bool sun = true)
+        /// WorldLook.hlsl's frame, by their C# twin, with the map's lights as they are at the level. `wall`: a wall, which
+        /// the fill never reaches and the sun where the row says so; `sun`: whether it stands in the sun or in a shadow.
+        static Vector3 Shown(MapBuilder map, Vector3 paint, Vector3 n, int level, bool wall = false, bool sun = true)
         {
+            if (MapLook.Level != level || map.Sun.intensity != SunAt(level))
+                map.ApplyQuality(level);
             Vector3 albedo = MapLook.SrgbToLinear(paint);
             Vector3 Light(Light l)
             {
                 Color c = l.color.linear;
                 return new Vector3(c.r, c.g, c.b) * (l.intensity * Mathf.Max(0f, Vector3.Dot(n, -l.transform.forward)));
             }
-            Vector3 baseLight = Vector3.Scale(albedo, MapLook.Ambient(n.y) + (lit ? Light(map.Fill) : Vector3.zero));
-            Vector3 sunLight = lit && sun ? Vector3.Scale(albedo, Light(map.Sun)) : Vector3.zero;
+            Vector3 baseLight = Vector3.Scale(albedo, MapLook.Ambient(n.y, level) + (wall ? Vector3.zero : Light(map.Fill)));
+            Vector3 sunLight = sun && (!wall || MapStyle.Current.WallsLit) ? Vector3.Scale(albedo, Light(map.Sun)) : Vector3.zero;
             return MapLook.Post(MapLook.Buffer(baseLight, sunLight, 8f, level));
         }
+
+        /// The sun's strength at a level.
+        static float SunAt(int level) => MapStyle.Current.SunEnergy * (MapLook.SunHasItsOwnPass(level) ? 1f : MapStyle.Current.SunLow);
 
         /// CIE Lab (D65) of an sRGB colour.
         static Vector3 Lab(Vector3 srgb)
@@ -104,33 +110,33 @@ namespace WolfArena.Game.Tests.World
         static string S(float v) => v.ToString("F1", CultureInfo.InvariantCulture);
 
         /// Every paint of a row with its picture, by what it is painted on: (name, the colour the light falls on, whether
-        /// the sun reaches it, whether it is one of the containers).
-        static List<(string name, Vector3 paint, bool lit, bool box)> Paints(MapStyle s)
+        /// it is a wall, whether it is one of the containers).
+        static List<(string name, Vector3 paint, bool wall, bool box)> Paints(MapStyle s)
         {
             Vector3 sheet = Mean("container_paint"), grime = Mean("wall_grime"), wood = Mean("crate_wood"),
                 planks = Mean("wood_planks");
             var list = new List<(string, Vector3, bool, bool)>
             {
-                ("the river green box", Vector3.Scale(sheet, Rgb(s.BoxRiver)), true, true),
-                ("the second river green box", Vector3.Scale(sheet, Rgb(s.BoxRiver2)), true, true),
-                ("the bottle green box", Vector3.Scale(sheet, Rgb(s.BoxBottle)), true, true),
-                ("the brick box", Vector3.Scale(sheet, Rgb(s.BoxBrick)), true, true),
-                ("the clay box", Vector3.Scale(sheet, Rgb(s.BoxClay)), true, true),
-                ("the second clay box", Vector3.Scale(sheet, Rgb(s.BoxClay2)), true, true),
-                ("the cream box", Vector3.Scale(sheet, Rgb(s.BoxCream)), true, true),
-                ("the lower wall", Vector3.Scale(grime, Rgb(s.WallLower)), false, false),
-                ("the upper wall", Vector3.Scale(grime, Rgb(s.WallUpper)), false, false),
-                ("the sheets over the doors", Vector3.Scale(grime, Rgb(s.Header)), false, false),
-                ("a crate", Vector3.Scale(wood, Rgb(s.Crate)), true, false),
-                ("a crate's planks", Vector3.Scale(wood, Rgb(s.CrateDark)), true, false),
-                ("a pallet", Vector3.Scale(wood, Rgb(s.Pallet)), true, false),
-                ("a container's floor", Vector3.Scale(planks, Rgb(s.WoodFloor)), true, false),
-                ("the walk-through container's floor", Vector3.Scale(planks, Rgb(s.WoodOpen)), true, false),
-                ("the roof's steel", Rgb(s.Truss), true, false),
-                ("the forklift", Rgb(s.Forklift), true, false),
+                ("the river green box", Vector3.Scale(sheet, Rgb(s.BoxRiver)), false, true),
+                ("the second river green box", Vector3.Scale(sheet, Rgb(s.BoxRiver2)), false, true),
+                ("the bottle green box", Vector3.Scale(sheet, Rgb(s.BoxBottle)), false, true),
+                ("the brick box", Vector3.Scale(sheet, Rgb(s.BoxBrick)), false, true),
+                ("the clay box", Vector3.Scale(sheet, Rgb(s.BoxClay)), false, true),
+                ("the second clay box", Vector3.Scale(sheet, Rgb(s.BoxClay2)), false, true),
+                ("the cream box", Vector3.Scale(sheet, Rgb(s.BoxCream)), false, true),
+                ("the lower wall", Vector3.Scale(grime, Rgb(s.WallLower)), true, false),
+                ("the upper wall", Vector3.Scale(grime, Rgb(s.WallUpper)), true, false),
+                ("the sheets over the doors", Vector3.Scale(grime, Rgb(s.Header)), true, false),
+                ("a crate", Vector3.Scale(wood, Rgb(s.Crate)), false, false),
+                ("a crate's planks", Vector3.Scale(wood, Rgb(s.CrateDark)), false, false),
+                ("a pallet", Vector3.Scale(wood, Rgb(s.Pallet)), false, false),
+                ("a container's floor", Vector3.Scale(planks, Rgb(s.WoodFloor)), false, false),
+                ("the walk-through container's floor", Vector3.Scale(planks, Rgb(s.WoodOpen)), false, false),
+                ("the roof's steel", Rgb(s.Truss), false, false),
+                ("the forklift", Rgb(s.Forklift), false, false),
             };
             for (int i = 0; i < s.Barrels.Length; i++)
-                list.Add(("barrel paint " + i.ToString(CultureInfo.InvariantCulture), Rgb(s.Barrels[i]), true, false));
+                list.Add(("barrel paint " + i.ToString(CultureInfo.InvariantCulture), Rgb(s.Barrels[i]), false, false));
             return list;
         }
 
@@ -138,6 +144,7 @@ namespace WolfArena.Game.Tests.World
         sealed class Built : IDisposable
         {
             readonly GameObject parent = new GameObject("MapStyleTests");
+            readonly int levelWas = MapLook.Level;
             readonly IDisposable row;
             public readonly MapBuilder Map;
 
@@ -151,6 +158,7 @@ namespace WolfArena.Game.Tests.World
             public void Dispose()
             {
                 Map.Dispose();
+                MapLook.SetLevel(levelWas);
                 row.Dispose();
                 UnityEngine.Object.DestroyImmediate(parent);
             }
@@ -162,10 +170,10 @@ namespace WolfArena.Game.Tests.World
         {
             var loud = new List<string>();
             using (var b = new Built(style))
-                foreach ((string name, Vector3 paint, bool lit, bool _) in Paints(style))
+                foreach ((string name, Vector3 paint, bool wall, bool _) in Paints(style))
                     foreach (int level in new[] { 0, 2 })
                     {
-                        float c = Sides.Max(n => Chroma(Lab(Shown(b.Map, paint, n, level, lit))));
+                        float c = Sides.Max(n => Chroma(Lab(Shown(b.Map, paint, n, level, wall))));
                         if (c > LOUD)
                             loud.Add(name + " on level " + level + ": chroma " + S(c));
                     }
@@ -180,22 +188,26 @@ namespace WolfArena.Game.Tests.World
             Assert.That(loud, Is.Empty, string.Join("\n", loud));
         }
 
-        static (float low, float sun) Floor(MapStyle style)
+        /// The floor's lightness on LOW, and with the sun's own pass in the sun and in a shadow.
+        static (float low, float sun, float shade) Floor(MapStyle style)
         {
             using (var b = new Built(style))
             {
                 Vector3 paint = Vector3.Scale(Mean("floor_concrete"), Rgb(style.Floor));
-                return (Lab(Shown(b.Map, paint, Vector3.up, 0)).x, Lab(Shown(b.Map, paint, Vector3.up, 2)).x);
+                return (Lab(Shown(b.Map, paint, Vector3.up, 0)).x, Lab(Shown(b.Map, paint, Vector3.up, 2)).x,
+                    Lab(Shown(b.Map, paint, Vector3.up, 2, false, false)).x);
             }
         }
 
-        /// The floor is what a fighter is seen on most: it stays light on every level.
+        /// The floor is what a fighter is seen on most: it stays light on every level, never glaring, and a shadow on it is
+        /// a shade of it, no hole.
         [Test]
         public void Floor_StaysLight()
         {
-            (float low, float sun) = Floor(MapStyle.Of(MapStyle.CARGO_CAGE));
-            Assert.That(low, Is.GreaterThanOrEqualTo(58f), "LOW");
-            Assert.That(sun, Is.GreaterThanOrEqualTo(58f), "with the sun's own pass");
+            (float low, float sun, float shade) = Floor(MapStyle.Of(MapStyle.CARGO_CAGE));
+            Assert.That(low, Is.InRange(62f, 71f), "LOW");
+            Assert.That(sun, Is.InRange(62f, 71f), "with the sun's own pass");
+            Assert.That(shade, Is.GreaterThanOrEqualTo(48f), "in a shadow");
         }
 
         /// The containers and the walls stand between the light floor and the shade: over all of them, and on both ways of
@@ -207,14 +219,14 @@ namespace WolfArena.Game.Tests.World
             var problems = new List<string>();
             using (var b = new Built(style))
             {
-                float Mid(Vector3 paint, bool lit) => new[] { 0, 2 }.Average(level =>
-                    Sides.Average(n => Lab(Shown(b.Map, paint, n, level, lit)).x));
+                float Mid(Vector3 paint, bool wall) => new[] { 0, 2 }.Average(level =>
+                    Sides.Average(n => Lab(Shown(b.Map, paint, n, level, wall)).x));
                 var boxes = new List<float>();
-                foreach ((string name, Vector3 paint, bool lit, bool box) in Paints(style))
+                foreach ((string name, Vector3 paint, bool wall, bool box) in Paints(style))
                 {
-                    if (!box && lit)
+                    if (!box && !wall)
                         continue;
-                    float l = Mid(paint, lit);
+                    float l = Mid(paint, wall);
                     if (box)
                         boxes.Add(l);
                     if (l < 42f || l > 66f)
@@ -234,10 +246,10 @@ namespace WolfArena.Game.Tests.World
             using (var b = new Built(style))
             {
                 Vector3 edge = Lab(MapLook.Display(MapLook.SrgbToLinear(new Vector3(red.r, red.g, red.b))));
-                foreach ((string name, Vector3 paint, bool lit, bool _) in Paints(style))
+                foreach ((string name, Vector3 paint, bool wall, bool _) in Paints(style))
                     foreach (int level in new[] { 0, 2 })
                     {
-                        float d = Sides.Min(n => (Lab(Shown(b.Map, paint, n, level, lit)) - edge).magnitude);
+                        float d = Sides.Min(n => (Lab(Shown(b.Map, paint, n, level, wall)) - edge).magnitude);
                         if (d < SEEN)
                             near.Add(name + " on level " + level + ": " + S(d) + " from the enemy's edge");
                     }
@@ -494,11 +506,11 @@ namespace WolfArena.Game.Tests.World
         {
             var veiled = new List<string>();
             using (var b = new Built(style))
-                foreach ((string name, Vector3 paint, bool lit, bool _) in Paints(style))
+                foreach ((string name, Vector3 paint, bool wall, bool _) in Paints(style))
                     foreach (int level in new[] { 0, 2 })
                         foreach (float time in new[] { 0f, 1.3f, 2.9f, 5.1f })
                         {
-                            Vector3 shown = Shown(b.Map, paint, Vector3.right, level, lit);
+                            Vector3 shown = Shown(b.Map, paint, Vector3.right, level, wall);
                             Vector3 lab = Lab(ThroughTheGate(shown, 0.4f, time));
                             float away = (lab - Lab(shown)).magnitude;
                             if (away > 15f || Chroma(lab) > LOUD)
@@ -540,6 +552,156 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        // ---------------------------------------------------------------- the light
+
+        /// The four sides of a grey box at a level: the lightest and the darkest of them, in Lab.
+        static (Vector3 lit, Vector3 shade) GreyBox(MapBuilder map, int level)
+        {
+            var grey = new Vector3(0.5f, 0.5f, 0.5f);
+            Vector3[] sides = Sides.Select(n => Lab(Shown(map, grey, n, level))).OrderBy(c => c.x).ToArray();
+            return (sides[3], sides[0]);
+        }
+
+        /// One hour of one day, on every level: the sun stands low and is warm, so of a grey box the lit side is warmer than
+        /// the shaded one and plainly lighter, and the shaded one is cooler than grey, but far from black.
+        [Test]
+        public void Sun_IsLowAndWarm_TheShadeCoolAndNeverBlack()
+        {
+            using (var b = new Built(MapStyle.Of(MapStyle.CARGO_CAGE)))
+            {
+                float up = Mathf.Asin(-b.Map.Sun.transform.forward.y) * Mathf.Rad2Deg;
+                Assert.That(up, Is.InRange(25f, 45f), "the sun's height over the floor, degrees");
+                Color sun = b.Map.Sun.color;
+                Assert.That(sun.r > sun.g && sun.g > sun.b, Is.True, "a warm sun: " + sun);
+                foreach (int level in new[] { 0, 2 })
+                {
+                    (Vector3 lit, Vector3 shade) = GreyBox(b.Map, level);
+                    string what = "level " + level + ": lit " + lit.ToString("F1") + ", shade " + shade.ToString("F1");
+                    Assert.That(lit.x - shade.x, Is.InRange(8f, 30f), what);
+                    Assert.That(lit.z - shade.z, Is.GreaterThan(7f), what + " (warmer)");
+                    Assert.That(shade.z, Is.LessThan(0f), what + " (cool)");
+                    Assert.That(shade.x, Is.GreaterThan(35f), what + " (not black)");
+                }
+            }
+        }
+
+        /// The darkest side of what the hall is framed with (columns, rails, window frames, the containers' iron, the ramps'
+        /// plates), away from the sun and in a shadow: its lightness, over both kinds of level. Metal gives the daylight on it back
+        /// weaker than a paint (WorldLighting.hlsl).
+        static float DarkestSteel(MapStyle style, List<string> loud)
+        {
+            float darkest = 100f;
+            using (var b = new Built(style))
+                foreach (string key in new[] { "steel", "frame", "metal_dark", "diamond" })
+                {
+                    MapMaterialDef d = MapMaterials.Def(key);
+                    Vector3 paint = d.AlbedoTexture == null ? Rgb(d.Albedo) : Vector3.Scale(Mean(d.AlbedoTexture), Rgb(d.Albedo));
+                    Vector3 light = MapLook.SrgbToLinear(paint) * (1f - d.Metallic);
+                    paint = new Vector3(MapLook.LinearToSrgb(light.x), MapLook.LinearToSrgb(light.y), MapLook.LinearToSrgb(light.z));
+                    foreach (int level in new[] { 0, 2 })
+                        foreach (Vector3 n in Sides)
+                        {
+                            Vector3 lab = Lab(Shown(b.Map, paint, n, level, false, false));
+                            darkest = Mathf.Min(darkest, lab.x);
+                            if (Chroma(lab) > 20f)
+                                loud.Add(key + " on level " + level);
+                        }
+                }
+            return darkest;
+        }
+
+        /// Columns and frames draw the hall's lines, dark but never a black hole. (The Godot game's were nearly black.)
+        [Test]
+        public void Steel_IsDarkButNotBlack()
+        {
+            var loud = new List<string>();
+            Assert.That(DarkestSteel(MapStyle.Of(MapStyle.CARGO_CAGE), loud), Is.InRange(18f, 35f));
+            Assert.That(loud, Is.Empty);
+            Assert.That(DarkestSteel(GodotRow.Row, loud), Is.LessThan(10f), "the measure itself");
+        }
+
+        /// The old light by the same measure: a sun nearly overhead gives a box four sides of the same grey on LOW.
+        [Test]
+        public void OldLight_LeavesABoxFlat()
+        {
+            using (var b = new Built(GodotRow.Row))
+            {
+                (Vector3 lit, Vector3 shade) = GreyBox(b.Map, 0);
+                string what = "lit " + lit.ToString("F1") + ", shade " + shade.ToString("F1");
+                Assert.That(lit.x - shade.x, Is.LessThan(7f), what);
+                Assert.That(lit.z - shade.z, Is.LessThan(5.5f), what);
+            }
+        }
+
+        /// The sun reaches the walls where the row says so: their materials are the lit ones and the light's mask has them.
+        /// The fill leaves them out in every map (a light more on each wall is a sum more for each of its pixels).
+        [Test]
+        public void Walls_AreInTheSun()
+        {
+            foreach (MapStyle style in new[] { MapStyle.Of(MapStyle.CARGO_CAGE), GodotRow.Row })
+                using (var b = new Built(style))
+                {
+                    int walls = 1 << Layers.Walls;
+                    Assert.AreEqual(style.WallsLit, (b.Map.Sun.cullingMask & walls) != 0, "the sun's mask");
+                    Assert.AreEqual(0, b.Map.Fill.cullingMask & walls, "the fill's mask");
+                    int seen = 0;
+                    foreach (MeshRenderer mr in b.Map.Root.GetComponentsInChildren<MeshRenderer>(true))
+                        foreach (Material m in mr.sharedMaterials)
+                            if (m.HasProperty("_SunLit"))
+                            {
+                                bool wall = mr.gameObject.layer == Layers.Walls;
+                                seen += wall ? 1 : 0;
+                                Assert.AreEqual(wall && !style.WallsLit ? 0f : 1f, m.GetFloat("_SunLit"), mr.name + ": " + m.name);
+                            }
+                    Assert.That(seen, Is.GreaterThan(3), "wall materials");
+                }
+        }
+
+        /// LOW draws the sun with the rest of the light and shows the same light darker: there the sun and the sky's light have
+        /// the row's own strengths, and the level gives them back.
+        [Test]
+        public void Levels_HaveTheirOwnStrengthOfLight()
+        {
+            MapStyle style = MapStyle.Of(MapStyle.CARGO_CAGE);
+            using (var b = new Built(style))
+                foreach (int level in new[] { 0, 1, 0, 3, 2 })
+                {
+                    b.Map.ApplyQuality(level);
+                    float sky = level == 0 ? style.SkyLow : 1f;
+                    Assert.AreEqual(style.SunEnergy * (level == 0 ? style.SunLow : 1f), b.Map.Sun.intensity, "the sun on level " + level);
+                    Assert.AreEqual(sky, MapLook.SkyStrength(level), "the sky on level " + level);
+                    Assert.AreEqual(style.Sky.Side * sky, (Vector3)Shader.GetGlobalVector(MapLook.AmbientHorizonId), "level " + level);
+                    Assert.AreEqual(style.Sky.Above1 * sky, (Vector3)Shader.GetGlobalVector(MapLook.AmbientAboveId), "level " + level);
+                }
+        }
+
+        /// Nothing is hazy within twenty metres, a fighter 30 m off is still nearly all himself, and the far end of the hall
+        /// is plainly behind the haze.
+        [Test]
+        public void Haze_BeginsAfterTwentyMetres()
+        {
+            using (GodotRow.Use(MapStyle.Of(MapStyle.CARGO_CAGE)))
+            {
+                Assert.AreEqual(0f, MapLook.FogAmount(20f));
+                Assert.That(MapLook.FogAmount(30f), Is.InRange(0.03f, 0.12f), "30 m");
+                Assert.That(MapLook.FogAmount(45f), Is.InRange(0.2f, 0.4f), "45 m, the hall's length");
+                Vector3 haze = Lab(MapLook.Display(MapLook.FogColor));
+                Assert.That(Chroma(haze), Is.LessThan(12f), "a quiet haze");
+                Assert.That(haze.x, Is.InRange(60f, 82f), "lighter than what stands in it");
+            }
+        }
+
+        /// What a sky gives a surface that looks straight up, sideways and straight down is what the row was given.
+        [Test]
+        public void SkyLight_GivesWhatItWasMadeFrom()
+        {
+            Vector3 up = new Vector3(0.7f, 0.8f, 0.9f), side = new Vector3(0.5f, 0.5f, 0.6f), down = new Vector3(0.3f, 0.2f, 0.1f);
+            SkyLight s = SkyLight.From(up, side, down);
+            Assert.AreEqual(side, s.Side);
+            Assert.That((s.Side + s.Above1 + s.Above2 - up).magnitude, Is.LessThan(1e-5f), "up");
+            Assert.That((s.Side - s.Below1 + s.Below2 - down).magnitude, Is.LessThan(1e-5f), "down");
+        }
+
         // ---------------------------------------------------------------- the row and the map
 
         /// The map is painted from the row that is current as it is built, and its picture is coloured with it, also when
@@ -559,6 +721,8 @@ namespace WolfArena.Game.Tests.World
                         b.Map.Kit.FindSet("c40").Colors, "the four long containers");
                     CollectionAssert.AreEqual(new[] { own.BoxClay, own.BoxClay2 }, b.Map.Kit.FindSet("copen").Colors);
                     Assert.AreEqual(own.Saturation, Shader.GetGlobalVector(MapLook.AdjustId).y, "the second map's picture");
+                    Assert.AreEqual(Rgb(own.SkyTop), (Vector3)MapLook.SkyMaterial.GetVector("_SkyTop"), "the second map's sky");
+                    Assert.AreEqual(1f / (own.HazeEnd - own.HazeBegin), Shader.GetGlobalVector(MapLook.FogParamsId).y, "its haze");
                     Material floor = b.Map.Batches["floor"].sharedMaterials[0];
                     Assert.AreEqual(Rgb(own.Floor), (Vector3)floor.GetVector("_BaseColor"), floor.name);
                 }

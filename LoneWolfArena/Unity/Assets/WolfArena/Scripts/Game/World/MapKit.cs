@@ -325,6 +325,9 @@ namespace WolfArena.Game.World
             }
         }
 
+        /// Whether the sun lights what is on a Unity layer: everything but the walls of a map whose row keeps it off them.
+        static bool SunReaches(int layer) => layer != Game.Layers.Walls || MapStyle.Current.WallsLit;
+
         /// The Unity layer of a renderer on these Godot visual layers (Layers.cs: one Unity layer per object).
         public static int UnityLayer(int godotLayers)
         {
@@ -341,8 +344,8 @@ namespace WolfArena.Game.World
 
         /// "Builds every declared batch into MeshInstance3D nodes under parent. Returns name -> node." One GameObject
         /// "Batch_<name>" per batch with one submesh (and one material) per surface, on the Unity layer of its Godot
-        /// visual layers; the walls' materials are the ones the sun and the fill light leave out (map_builder.gd:
-        /// their cull masks skip LAYER_WALLS).
+        /// visual layers; the walls' materials are the ones the sun and the fill light leave out where the map's row says so
+        /// (SunReaches; map_builder.gd: their cull masks skip LAYER_WALLS).
         public Dictionary<string, MeshRenderer> BuildBatches(Transform parent)
         {
             var output = new Dictionary<string, MeshRenderer>(StringComparer.Ordinal);
@@ -356,7 +359,7 @@ namespace WolfArena.Game.World
                 go.GetComponent<MeshFilter>().sharedMesh = BatchMesh(b);
                 var mats = new Material[b.Surfaces.Count];
                 for (int i = 0; i < mats.Length; i++)
-                    mats[i] = Materials.Get(b.Surfaces[i].Mat, layer != Game.Layers.Walls);
+                    mats[i] = Materials.Get(b.Surfaces[i].Mat, SunReaches(layer));
                 var mr = go.GetComponent<MeshRenderer>();
                 mr.sharedMaterials = mats;
                 mr.shadowCastingMode = b.Shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
@@ -646,7 +649,7 @@ namespace WolfArena.Game.World
                     drawn = straight;
                 }
                 int layer = UnityLayer(s.Layers);
-                bool sunLit = layer != Game.Layers.Walls;
+                bool sunLit = SunReaches(layer);
                 var nodes = new MeshRenderer[drawn.Count];
                 for (int pi = 0; pi < drawn.Count; pi++)
                 {
