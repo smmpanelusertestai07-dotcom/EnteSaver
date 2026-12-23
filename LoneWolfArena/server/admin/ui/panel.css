@@ -1332,6 +1332,7 @@ legend.field-label {
 }
 
 .field-err {
+  scroll-margin: var(--s-3);
   color: var(--bad);
   font-size: var(--fs-s);
   font-weight: 600;
@@ -2340,6 +2341,11 @@ a.ref:focus-visible {
   font-weight: 600;
 }
 
+/* (a button under the line: clear of the tap area of a link in its last row) */
+.warn-line .btns {
+  margin-top: var(--s-4);
+}
+
 /* the coins added by hand since an order was made (CREDIT THIS ORDER, SETTLED WITH ADD) */
 ul.adds {
   display: grid;
@@ -2561,6 +2567,10 @@ ul.adds li {
 
 .pack-ed .field-label {
   font-size: var(--fs-xs);
+}
+
+.pack-ed > .field-err {
+  grid-column: 1 / -1;
 }
 
 .pack-ed .icon-btn {

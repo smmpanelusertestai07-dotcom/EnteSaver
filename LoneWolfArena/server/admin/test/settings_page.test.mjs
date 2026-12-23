@@ -36,6 +36,11 @@ test('COIN PACKS: the editor refuses a pack that sells a coin for less than Rs 1
   page.type('COINS', '11');
   await page.press('REVIEW');
   assert.match(page.text(page.sheet()), /A coin costs ₹1 or more: with a cheaper one every phone turns WITHDRAW off\./);
+  // (the sentence stands under the pack's whole row, not in the third of it the price has; the price names it)
+  const say = [...page.sheet().querySelectorAll('.field-err')].find((e) => !e.hidden);
+  const price = [...page.sheet().querySelector('.pack-ed').querySelectorAll('input')].at(-1);
+  assert.deepEqual([say.parentNode.className, price.getAttribute('aria-invalid'), price.getAttribute('aria-describedby')], ['pack-ed', 'true', say.id]);
+  assert.match(readFileSync(new URL('../ui/panel.css', import.meta.url), 'utf8'), /\n\.pack-ed > \.field-err \{\n {2}grid-column: 1 \/ -1;\n\}/);
   assert.ok(!page.names().includes('YES, SAVE'), 'no way on');
   assert.deepEqual(page.calls.filter((c) => c.method === 'POST'), []);
   page.type('PRICE', '11');
@@ -75,8 +80,8 @@ test('a player in a paid room: his page and the BAN sheet say that a ban does no
   const line = 'IN A PAID ROOM NOW: a ban does not stop this match, and a prize they win stays theirs.';
   assert.ok(page.text().includes(line), page.text());
   assert.ok(page.text().includes('To stop it: FORCE REFUND on ROOMS (every fee goes back). BLOCK stops their WITHDRAW too.'));
-  const rooms = [...page.doc.querySelector('.warn-line').querySelectorAll('a')].map((a) => a.getAttribute('href'));
-  assert.deepEqual(rooms, ['#/rooms?state=running', `#/tx?ref=${tid}`]);
+  const links = [...page.doc.querySelector('.warn-line').querySelectorAll('a')].map((a) => [page.text(a), a.getAttribute('href')]);
+  assert.deepEqual(links, [[tid, `#/tx?ref=${tid}`], ['RUNNING ROOMS', '#/rooms?state=running']]);
   assert.ok(!page.text().includes('out of the match they paid for'));
   await page.press('BAN');
   assert.ok(page.text(page.sheet()).includes(line), 'and before the ban is given');
