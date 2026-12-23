@@ -271,6 +271,15 @@ test('/support: how to reach us, who answers complaints and how fast, and the pl
   assert.equal(page.match(/mailto:/g).length, page.match(/<!--email_off--><a href="mailto:[^"]+">[^<]+<\/a><!--\/email_off-->/g).length);
 });
 
+test('a visitor in the small browser of any other app is told what to do when DOWNLOAD does nothing there', () => {
+  const site = made();
+  const home = textOf(html(site, '/'));
+  assert.match(home, /Nothing happens, or your phone says something else\? Look it up in Help/);
+  const text = textOf(html(site, '/support'));
+  assert.match(text, /Nothing happens when you tap DOWNLOAD You may be in the small browser of another app, such as Telegram\. Tap the three dots, then Open in browser, and tap DOWNLOAD there\./);
+  assert.match(textOf(html(site, '/open')), /The game is for Android phones\. There is no version for iPhone\./, 'an iPhone meets that page too, and its button does nothing there');
+});
+
 test('/support before the officer is known: how to complain stands there all the same, without a hole', () => {
   const text = textOf(html(made({ state: 'soon', contact: { mail: 'support', complaints_officer: 'OFFICER' } }), '/support'));
   assert.doesNotMatch(text, /officer/i);

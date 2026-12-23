@@ -115,7 +115,7 @@ ${FEATURES.map(([t, d]) => `<li><h3>${nb(esc(t))}</h3><p>${nb(esc(d))}</p></li>`
 <section class="install" aria-labelledby="install">
 <h2 id="install">How to install</h2>
 ${stepList(s)}
-<p class="more">Your phone says something else? <a href="/support">Look it up in Help</a></p>
+<p class="more">Nothing happens, or your phone says something else? <a href="/support">Look it up in Help</a></p>
 </section>
 ${safety(s)}
 </div>

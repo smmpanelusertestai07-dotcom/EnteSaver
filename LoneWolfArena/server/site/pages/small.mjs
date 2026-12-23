@@ -29,6 +29,7 @@ export const open = (s) => page(s, {
 <p><a class="button" href="intent://${esc(s.domain)}/?s=direct#Intent;scheme=https;package=com.android.chrome;end">OPEN IN CHROME</a></p>
 <p class="lead">Or tap the three dots, then <b class="nb">Open in browser</b>.</p>
 <p class="more"><a href="/get?here=1&amp;s=direct" rel="nofollow">Try the download here all the same</a></p>
+<p>The game is for Android phones. There is no version for iPhone.</p>
 </div>`,
 });
 
