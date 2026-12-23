@@ -82,9 +82,10 @@ namespace WolfArena.UI
         });
 
         // The progress is water at the page's foot (the game's own look: Tools/ported_from/look.txt, THE LOADING PAGE): it stands
-        // WATER_LOW of its place high at the start and fills it at the end; the words' last line stands over its place.
+        // WATER_LOW of the place over its bed high at the start and fills it at the end; the words' last line stands over it.
         public const double WATER_H = 0.12;            // the water's place, of the page's height
-        public const double WATER_LOW = 0.18;          // how high it stands at the start, of its place
+        public const float WATER_BED = 12f;            // px: its lowest part, always under water: a plain ground
+        public const double WATER_LOW = 0.18;          // how high it stands over the bed at the start
         public const float EDGE_X = 48f;               // the words' left edge, and the tip's right one from the other side (px)
         public const float FOOT_DARK = 0.6f;           // from here down the picture grows dark, for the words
         const float INSIDE_W = 280f;                   // the match card's chips and sentence (px): its 304 with the frame around them
@@ -554,12 +555,16 @@ namespace WolfArena.UI
         /// <summary>The word beside the percent of a match's loading.</summary>
         public const string LOADING_TEXT = "LOADING";
 
-        /// <summary>The water's place at the page's foot, WATER_H of its height and over its whole width (under a camera cutout too),
-        /// drawn with the shown progress (touches pass through it).</summary>
+        /// <summary>The water's place at the page's foot, WATER_H of its height and over its whole width (under a camera cutout too):
+        /// the bed, deep water that never changes (a plain ground: a test build has its line of numbers there, App DebugOverlay),
+        /// and over it what is drawn with the shown progress. Touches pass through both.</summary>
         void BuildWater()
         {
+            var bed = new UiColorRect { name = "WaterBed", Color = UiColor.WithAlpha(WATER_DEEP, 1f), pickingMode = PickingMode.Ignore };
+            UiKit.Anchor(bed, 0f, 1f, 1f, 1f, 0f, -WATER_BED - 1f, 0f, 0f);        // (1 px up under the drawn water: no gap between them)
+            Add(bed);
             bar = new Canvas2D { name = "ProgressLine", pickingMode = PickingMode.Ignore };
-            UiKit.Anchor(bar, 0f, (float)(1.0 - WATER_H), 1f, 1f, 0f, 0f, 0f, 0f);
+            UiKit.Anchor(bar, 0f, (float)(1.0 - WATER_H), 1f, 1f, 0f, 0f, 0f, -WATER_BED);
             bar.Draw += ci =>
             {
                 drawnFrac = Math.Min(Progress, SHOWN_MAX);
@@ -573,7 +578,7 @@ namespace WolfArena.UI
         static readonly List<Color> depth = new List<Color>(258);
 
         /// <summary>The water's colours: the wave behind, the one before it (the picture shows through both near the top), and both
-        /// at the page's foot, where it is deep.</summary>
+        /// where it is deep, over the bed.</summary>
         public static readonly Color WATER_BEHIND = UiColor.WithAlpha(UiKit.ACCENT_EDGE, 0.6f), WATER = UiColor.WithAlpha(UiKit.ACCENT, 0.66f),
             WATER_DEEP = UiColor.WithAlpha(Color.Lerp(UiKit.ACCENT_EDGE, UiKit.PAGE_BOTTOM, 0.4f), 0.95f);
 

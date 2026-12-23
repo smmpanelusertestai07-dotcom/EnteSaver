@@ -740,7 +740,10 @@ namespace WolfArena.UI.Tests
                 Assert.That(card.y, Is.GreaterThanOrEqualTo(arena.yMax), at + "the card under the arena's name");
                 Assert.That(pct.y, Is.GreaterThanOrEqualTo(card.yMax), at + "the percent under the card");
                 Assert.That(word.x, Is.GreaterThanOrEqualTo(pct.xMax), at + "LOADING beside the percent");
-                Assert.That(new[] { water.x, water.width, water.yMax }, Is.EqualTo(new[] { 0f, w, h }).Within(0.5f), at + "the water over the whole foot");
+                Rect bed = Of("WaterBed");
+                Assert.That(new[] { bed.x, bed.width, bed.yMax }, Is.EqualTo(new[] { 0f, w, h }).Within(0.5f), at + "the water over the whole foot");
+                Assert.That(new[] { water.x, water.width, water.yMax }, Is.EqualTo(new[] { 0f, w, h - Loading.WATER_BED }).Within(0.5f), at + "what rises, over its bed");
+                Assert.That(bed.y, Is.InRange(water.yMax - 2f, water.yMax), at + "no gap between them");
                 Assert.That(pct.yMax, Is.LessThanOrEqualTo(water.y), at + "the percent over the water's highest");
                 Assert.That(tip.yMax, Is.LessThanOrEqualTo(water.y), at + "the tip too");
                 Assert.That(tip.xMax, Is.EqualTo(w - Loading.EDGE_X).Within(1f), at + "the tip ends as far from its side");
@@ -890,7 +893,19 @@ namespace WolfArena.UI.Tests
             words.Remove(bar);
             kids.Insert(kids.Count - 1, bar);
             const double foot = (float)(1.0 - Loading.WATER_H);
-            bar["props"] = new Dictionary<string, object> { ["mouse_filter"] = "Ignore", ["anchor_top"] = foot, ["anchor_right"] = 1.0, ["anchor_bottom"] = 1.0 };
+            bar["props"] = new Dictionary<string, object>
+            {
+                ["mouse_filter"] = "Ignore", ["anchor_top"] = foot, ["anchor_right"] = 1.0, ["anchor_bottom"] = 1.0, ["offset_bottom"] = (double)-Loading.WATER_BED,
+            };
+            Color deep = Loading.WATER_DEEP;
+            kids.Insert(kids.Count - 2, new Dictionary<string, object>
+            {
+                ["class"] = "ColorRect", ["name"] = "WaterBed", ["props"] = new Dictionary<string, object>
+                {
+                    ["mouse_filter"] = "Ignore", ["anchor_top"] = 1.0, ["anchor_right"] = 1.0, ["anchor_bottom"] = 1.0, ["offset_top"] = -Loading.WATER_BED - 1.0,
+                    ["color"] = new List<object> { (double)deep.r, (double)deep.g, (double)deep.b, 1.0 },
+                },
+            });
             foreach (var put in new Dictionary<string, object>
                      {
                          ["anchor_left"] = 0.0, ["anchor_right"] = (double)0.6f, ["anchor_top"] = foot, ["anchor_bottom"] = foot, ["offset_left"] = (double)Loading.EDGE_X,
@@ -1292,7 +1307,7 @@ namespace WolfArena.UI.Tests
         [Test]
         public void TheProgressIsWaterThatRises()
         {
-            foreach (var size in new[] { new Vector2(1280f, 86.4f), new Vector2(1600f, 86.4f), new Vector2(1280f, 115.2f) })
+            foreach (var size in new[] { new Vector2(1280f, 74.4f), new Vector2(1600f, 74.4f), new Vector2(1280f, 103.2f) })
             {
                 double before = double.MaxValue;
                 foreach (double frac in new[] { 0.0, 0.01, 0.25, 0.5, 0.75, 0.99, 1.0 })
@@ -1311,21 +1326,21 @@ namespace WolfArena.UI.Tests
                     Assert.That(level, Is.EqualTo(Loading.WaterTop(size.y, frac)).Within(0.5), at + ": the waves swing about the level");
                     Assert.That(level, Is.LessThan(before), at + ": higher than before");
                     before = level;
-                    Assert.That(size.y - level, Is.GreaterThanOrEqualTo(size.y * 0.15), at + ": there is water from the start");
+                    Assert.That(size.y - level, Is.GreaterThanOrEqualTo(size.y * 0.15), at + ": there is water over the bed from the start");
                     Assert.That(edge[0].x, Is.EqualTo(0f), at + ": from one side of the picture");
                     Assert.That(edge[edge.Length - 1].x, Is.EqualTo(size.x), at + ": to the other");
                     for (int i = 0; i < 2; i++)
                     {
                         var body = (Vector2[])rec.Calls[i]["points"];
-                        Assert.That(body[body.Length - 2], Is.EqualTo(size), at + ": down to the foot");
-                        Assert.That(body[body.Length - 1], Is.EqualTo(new Vector2(0f, size.y)), at + ": down to the foot");
+                        Assert.That(body[body.Length - 2], Is.EqualTo(size), at + ": down to the bed");
+                        Assert.That(body[body.Length - 1], Is.EqualTo(new Vector2(0f, size.y)), at + ": down to the bed");
                         var depth = (Color[])rec.Calls[i]["colors"];
                         Assert.That(depth.Length, Is.EqualTo(body.Length), at);
                         for (int k = 0; k < depth.Length; k++)
                             Assert.That(depth[k], Is.EqualTo(k >= depth.Length - 2 ? Loading.WATER_DEEP : i == 0 ? Loading.WATER_BEHIND : Loading.WATER), at);
                     }
                     Assert.That(Loading.WATER.a, Is.LessThan(0.75f), "the picture shows through the water near its top");
-                    Assert.That(Loading.WATER_DEEP.a, Is.GreaterThan(0.9f), "and it is deep at the foot");
+                    Assert.That(Loading.WATER_DEEP.a, Is.GreaterThan(0.9f), "and it is deep over the bed");
                     Assert.That((Color)rec.Calls[2]["color"], Is.EqualTo(UiKit.ACCENT_LINE), at);
                 }
                 Assert.That(before, Is.LessThan(size.y * 0.12), size + ": at the end it fills its place");
@@ -1341,7 +1356,7 @@ namespace WolfArena.UI.Tests
             {
                 ci.Clear();
                 frac = frac < 0.9 ? frac + 0.01 : 0.0;
-                Loading.DrawWater(ci, new Vector2(1600f, 86.4f), frac);
+                Loading.DrawWater(ci, new Vector2(1600f, 74.4f), frac);
             }, "the water, a frame of the loading");
         }
 
