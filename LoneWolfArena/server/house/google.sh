@@ -18,7 +18,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REGION=asia-south1
 NET=house
 
-DOING='' NAME=g1 HOST='' API='' CORES=8 BUDGET='' P='' ZONE='' SIZE='' STEP='the start' SAID=''
+DOING='' MAILS='' NAME=g1 HOST='' API='' CORES=8 BUDGET='' P='' ZONE='' SIZE='' STEP='the start' SAID=''
 T=$(mktemp -d)
 bye() {
   local c=$?
@@ -120,7 +120,7 @@ wait_for_it() {
   for ((i = 0; i < ${TRIES:-90}; i++)); do
     if box; then
       echo 'It answers.'
-      end ready
+      end "ready$MAILS"
       return
     fi
     now=$(said || true)
@@ -129,7 +129,7 @@ wait_for_it() {
     sleep "${PAUSE:-10}"
   done
   echo 'It does not answer yet. That is no harm: it goes on by itself.'
-  end "NOT READY YET, it says: ${last:-nothing}"
+  end "NOT READY YET$MAILS, it says: ${last:-nothing}"
 }
 
 M=$(machine || true)
@@ -294,7 +294,8 @@ elif [ -n "$BUDGET" ] && gcloud billing budgets create --billing-account="$bill"
   --credit-types-treatment=exclude-all-credits --calendar-period=month --threshold-rule=percent=0.25 --threshold-rule=percent=0.5 --threshold-rule=percent=0.75 --threshold-rule=percent=1.0 --quiet >/dev/null 2>"$T/err"; then
   echo "Mails at a quarter, a half, three quarters and all of $BUDGET $money a month."
 else
-  echo 'It did not work. The machine does not need it; say so in the chat.'
+  echo 'It did not work. The machine does not need it. The last line says it, too.'
+  MAILS=' (no budget could be made)'
 fi
 
 step '8 of 8: the machine sets itself up (5 to 15 minutes)'

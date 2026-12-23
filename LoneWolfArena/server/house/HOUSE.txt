@@ -266,8 +266,10 @@ WHY IT IS BUILT THIS WAY
   - The box is there on port 80 as well, for when the certificate is what is missing. Read so, nothing proves that it is
     our machine, and the tool says that. Keys are never taken from there.
   - Google: three services are switched on, not two: a budget needs the one for bills. Its mails count what is used also
-    while a credit pays for it; else none would come before the credit is gone. The project's own network is left alone,
-    the machine stands in one of its own.
+    while a credit pays for it; else none would come before the credit is gone. An account on trial may refuse it: the
+    last line says so, and then somebody looks once a week at what is left of the credit. The project's own network is
+    left alone, the machine stands in one of its own. A new account stands under an organization that the provider makes
+    for it, with seven rules switched on: none of them is about a network, an address or a machine.
   - Google, the level of the network: Premium, its default. A player's packets go over the provider's own lines from near
     him on. Standard costs less, and Google itself calls it a lower quality. An address cannot change its level later, so
     both calls name it. c3d gets the network card gVNIC, the only one it knows; the kinds c4, c4d and c4a need another
@@ -296,6 +298,7 @@ THE PROVIDERS' PAGES (read on 23 Dec 2026; in brackets the date on the page)
     compute/docs/instances/startup-scripts/linux, compute/docs/metadata/setting-custom-metadata (17 Dec): a value of
       256 KB at most; cloud-init reads the field user-data (docs.cloud-init.io, datasources gce and digitalocean)
     compute/docs/troubleshooting/viewing-serial-port-output (17 Dec)
+    resource-manager/docs/manage-baseline-constraints (10 Dec): the rules of a new account
     network-tiers/docs/overview (10 Dec), cloud.google.com/vpc/network-pricing: Premium from Mumbai to Asia 0.12 US dollars
       a GiB; billing/docs/how-to/budgets (14 Dec); free/docs/free-cloud-features (22 Dec)
     vpc/docs/mtu (10 Dec): packets of 1460 bytes at most; the provider lowers what a connection from outside agrees on

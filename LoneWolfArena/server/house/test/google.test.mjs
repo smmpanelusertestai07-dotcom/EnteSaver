@@ -31,7 +31,7 @@ case "$*" in
   'billing projects describe '*) echo billingAccounts/000000-000000-000000; exit ;;
   'billing accounts describe '*) echo INR; exit ;;
   'billing budgets list '*) cat "$CLOUD/is/budget" 2>/dev/null; exit 0 ;;
-  'billing budgets create '*) echo billingAccounts/000000-000000-000000/budgets/1 >"$CLOUD/is/budget"; exit ;;
+  'billing budgets create '*) [ ! -e "$CLOUD/trial" ] || no billing.budgets.create 'FAILED_PRECONDITION: Precondition check failed.'; echo billingAccounts/000000-000000-000000/budgets/1 >"$CLOUD/is/budget"; exit ;;
 esac
 grep -qx -- "$proj" "$CLOUD/paid" || no services 'Billing must be enabled for activation of service'
 [ "$1" != services ] || { : >"$CLOUD/is/on"; exit; }
@@ -250,6 +250,15 @@ test('a machine that is not up yet is no fault: the line says so, how far it is,
   const r = account({ box: false }).paste(line);
   assert.equal(r.code, 0, r.said);
   assert.equal(r.last, 'HOUSE g1 203-0-113-7.sslip.io t2d-standard-8 asia-south1-a NOT READY YET, it says: 4 Docker, its packages');
+});
+
+test('an account that may not have a budget: the machine stands all the same, and the line for the chat says that no mail will warn', async () => {
+  const { line } = await lineOf();
+  const a = account();
+  a.set('trial', '');
+  const r = a.paste(line);
+  assert.equal(r.code, 0, r.said);
+  assert.equal(r.last, 'HOUSE g1 203-0-113-7.sslip.io t2d-standard-8 asia-south1-a ready (no budget could be made)');
 });
 
 test('again: a machine that hangs is switched off and on, keeps its place and its address, and it is said when it answers', async () => {
