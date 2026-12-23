@@ -105,7 +105,7 @@ class Pictures(unittest.TestCase):
             self.assertGreater(a[size // 2, size // 2, :3].min(), 170, "white hot in the middle")
 
     def test_the_files_are_what_the_script_draws(self):
-        for name in ("howler", "neon_fang", "banner_8", "aura_wolf", "badge_elim"):
+        for name in mp.PICTURES:                                                                # all: a helper may serve many (a minute)
             with self.subTest(name):
                 d = mp.apart(mp.draw(name), mp.place(name))
                 self.assertIsNotNone(d)
