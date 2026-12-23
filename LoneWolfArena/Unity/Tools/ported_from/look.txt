@@ -158,3 +158,16 @@ NEW IN UNITY, no Godot source (the game's own look): THE PICTURES OF THE MODES
   640 x 360 as before). Tools/look/monsoon_hall.py paints them from our own models (views key and duel).
   Tests: Tests/UI/UiArtTests.cs (Differ, Large), Tests/UI/LobbyTests.cs (EveryModeHasItsArtAndItsPartFitsTheTexture),
   Tests/UI/LobbyGoldenTests.cs, Tests/App/MemoryScenesTests.cs (a match lets go of them).
+NEW IN UNITY, no Godot source (the game's own look): WORDS AND SIGNS
+  The duel's picture in HOW A MODE IS PLAYED shows the match's own score strip with its drops and says FIRST TO 5
+  (ModeHelp.cs PicDuel, HudDraw.StripPicture); it had two boxes, ten dots and "OBJECTIVE: 5". The shield wall is a wall
+  of sand bags (own_look.txt): its sign shows them (Resources/Art/Hud/v_wall.png, painted by Tools/look/make_look.py,
+  part "bags"), and HOW TO PLAY says so ("a wall of sand bags that takes 600 damage for 45 seconds", it was
+  "frozen-foam cover that soaks 600 damage").
+  The loading page's drawings are made of the signs of the match's own buttons (Loading.cs TeachCard): SHIELD WALL shows
+  the wall of sand bags, the low fighter behind it and his medkit (it was a bar, a figure of blocks and a red box); in
+  THE CLOSING ZONE water stands round the ring and its floor is dry (all of it was one indigo square).
+  Tests: Tests/UI/ModeHelpTests.cs (TheDuelsPictureShowsTheMatchsOwnStrip), Tests/UI/HowToPlayTests.cs (OurLook.Said),
+  Tests/UI/LoadingTests.cs (TheWallsDrawingIsMadeOfTheMatchsOwnSigns, WaterStandsRoundTheSafeRing,
+  NoDrawingHasIndigoOrPurpleInIt), Tests/UI/UiArtTests.cs (Differ), Tests/UI/Canvas/HudDrawTests.cs
+  (TheIconsAreGodotsFilesImportedAsGodotImportsThem).

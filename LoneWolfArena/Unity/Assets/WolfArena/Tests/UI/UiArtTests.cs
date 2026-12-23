@@ -48,6 +48,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/character/meshy/orange.glb"] = "the same line",
             ["Resources/Art/character/meshy/purple.glb"] = "the same line",
             ["Resources/Art/character/meshy/yellow.glb"] = "the same line",
+            ["Resources/Art/Hud/v_wall.png"] = "the shield wall is a wall of sand bags here (Tools/look/make_look.py)",
             ["Resources/Art/UI/lobby_skyline.png"] = "the lobby's own yard under a monsoon sky (Tools/look/monsoon_hall.py)",
             ["Resources/Art/UI/keyart_clean.jpg"] = "a player in our own goods hall in the monsoon (Tools/look/monsoon_hall.py)",
             ["Resources/Art/UI/mode_lonewolf.jpg"] = "two players facing each other in that hall (the same, from duel.jpg)",
