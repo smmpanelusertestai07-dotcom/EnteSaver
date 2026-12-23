@@ -193,6 +193,8 @@ const SPEC = {
   // withdrawals after RESTORE COINS (withdraw.js), how recovery codes are stored (accounts.js), the
   // room pass in seat urls (match.js): off by default
   withdraw_restore_wait_h: [() => 0, range(0, RESTORE_WAIT_MAX_H)],
+  // .. and before such an account pays into a paid room (challenges.js AFTER RESTORE COINS); 0: no wait
+  paid_restore_wait_h: [() => 0, range(0, RESTORE_WAIT_MAX_H)],
   recovery_keyed: [() => false, flag],
   room_pass: [() => false, flag],
   // the match server: whether new matches are begun, free or paid (match.js ONLINE MATCHES CLOSED: a
@@ -258,6 +260,7 @@ export const HIDDEN = Object.freeze([
   'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
   'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
   'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'match_host', 'paid_rooms_day_max',
+  'paid_restore_wait_h',
 ]);
 
 // cfg without the HIDDEN keys: what GET /v1/status shows.

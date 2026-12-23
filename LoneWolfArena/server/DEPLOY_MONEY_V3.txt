@@ -217,6 +217,7 @@ LIVE TODAY (23 Dec 2026, evening)
                                        matches then keep to each player's DUEL CHALLENGES FROM. Whether it
                                        stays on is the owner's choice after step 10.
     withdraw_restore_wait_h  private   WITHDRAWAL WAIT AFTER RESTORE
+    paid_restore_wait_h      private   PAID ROOM WAIT AFTER RESTORE
     gift_hold_h              private   BOUGHT COINS WAIT
     gift_min_age_d           private   NEW ACCOUNT WAIT
     gift_restore_wait_h      private   GIFT WAIT AFTER RESTORE

@@ -129,6 +129,8 @@ older read none of them: OLD GAMES below)
     paid_rooms_day_max 100                     0..1000 (the paid rooms one account may make in 24
                                                hours; it may join twice as many; 0 = no limit; not
                                                in cfg)
+    paid_restore_wait_h 0                      0..720 (hours after RESTORE COINS before the account
+                                               makes or joins a paid room; 0 = no wait; not in cfg)
 - What they close (src/index.js; checked before the body is read and before the caller is checked):
     paid      POST /v1/t/create, /v1/t/<tid>/join, /invite, /start
     buy       POST /v1/buy
@@ -306,6 +308,12 @@ POST /v1/t/create {code, name, size, fee, rules, public, pw, app?, integrity?}  
      - ROOMS A DAY: at most paid_rooms_day_max (100) rooms made by one account in 24 hours, whatever
        became of them, then 429 "slow" {what: "paid_rooms"}; counted inside the INSERT, so two
        creates at once cannot pass it together.
+     - AFTER RESTORE COINS: for paid_restore_wait_h hours (default 0: no wait; not in cfg) after RESTORE
+       COINS moved an account into this one it makes and, below, joins no paid room: 403 "moved_wait"
+       {until (unix ms), msg}, checked inside the INSERT; nothing is written. Every restore counts,
+       whatever it brought, as for a withdrawal. A room it is in goes on (a repeated join answers ok),
+       and leave, cancel, kick, START and free matches are never refused for it. RESTORE COINS itself
+       waits for a room: 409 "busy" (POST /v1/recover).
 GET  /v1/t/<tid>                     -> {t: CARD + {state, started, ended, pot, outcome, deadline},
                                           players: [{id, name, team, st, prize}],
                                           me: {st, team, prize} | null}
@@ -328,6 +336,8 @@ POST /v1/t/<tid>/join {app?, integrity?}  [paid]
      - Entry fees a day: at most twice paid_rooms_day_max (200) paid by one account in 24 hours, the
        ones given back included, then 429 "slow" {what: "paid_rooms"} and nothing is paid. Leave,
        cancel, START and the end of a match are never refused for it.
+     - After RESTORE COINS: 403 "moved_wait" {until, msg} for paid_restore_wait_h hours, as on create, and
+       nothing is paid; one who left a room before the restore waits too before he joins it again.
      - PAID ROOMS ACROSS APPS: a player joins a paid room only with the same app. A join from the
        Unity game into a challenge of the Godot game is always HTTP 409 with the body {"ok": false,
        "err": "other_app", "error": "other_app"} and pays nothing (no entry, no ledger row): its
@@ -335,7 +345,7 @@ POST /v1/t/<tid>/join {app?, integrity?}  [paid]
        game gets the same answer while the runtime setting paid_same_app is on (default OFF;
        wa-admin SETTINGS, THE GAME: PAID ROOMS: SAME APP ONLY). A member's repeated join still
        answers ok; 404 "none" comes first, then "other_app", then "off" (ONLINE MATCHES CLOSED),
-       then busy / state / full / coins.
+       then busy / state / full / moved_wait / coins.
        Challenges made before 0019 read as "godot" (every create before it came from a Godot
        version). A phone sees the app before it pays: every card has it (`app` in GET /v1/t/open,
        GET /v1/t/<tid> and the invites of GET /v1/lobby). The Unity game reads "err" like every
@@ -1604,6 +1614,9 @@ ERROR CODES -> TEXT
   keeps this player out; until: unix s, 0 for good; a game that does not know the code shows SERVER
   NOT REACHABLE).
   kicked (403 on a paid room's join: its host took this player out of it; any other he may join).
+  moved_wait (403 {until, msg} on a paid room's create and join: RESTORE COINS was used on this phone;
+  until: unix ms, when paid rooms open again; a game that does not know the code shows msg, the Godot
+  game SERVER NOT REACHABLE).
   match_off (503 on START of a paid room of the Unity game, as on a match ticket: no match server
   is there now; no fee was taken, the room stays open: START again in a minute, or cancel).
   referee (409 on /beat and /result: the online referee's room gives this player's result; never

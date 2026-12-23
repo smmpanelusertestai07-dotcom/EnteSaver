@@ -425,6 +425,10 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
     withdraw_restore_wait_h   WITHDRAWAL WAIT AFTER RESTORE: for that many hours (0 to 720) after
                               RESTORE COINS moved coins into an account, its withdrawal requests
                               are refused: 403 "off" {what: "withdraw", why: "restored", until}.
+    paid_restore_wait_h       PAID ROOM WAIT AFTER RESTORE: for that many hours (0 to 720) after
+                              RESTORE COINS an account makes and joins no paid room: 403
+                              "moved_wait" {until, msg}. A room it is in goes on, and so do free
+                              matches (SERVER.txt /v1/t/create, AFTER RESTORE COINS).
     recovery_keyed            KEYED RECOVERY CODES: new and renewed codes are kept with REC_KEY.
                               Set REC_KEY first: without a usable one the codes stay in the plain
                               form (the log says so once).
