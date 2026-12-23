@@ -128,3 +128,9 @@ test('after the deploy: the real site is asked page by page, and nothing of it i
   const none = await siteChecks(done(), async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }); });
   assert.match(no(none).join(), /answers no answer \(ENOTFOUND\)/);
 });
+
+test('the name of the game is not a claim, whatever it is; a claim beside it still is', () => {
+  const claims = (name) => ask(finished({ name, short_name: name })).find((c) => /cannot prove/.test(c.title)).faults;
+  for (const name of ['Zo 9', 'First Zo', 'Zo-100', 'Zo Year']) assert.deepEqual(claims(name), [], name);
+  assert.equal(claim('Zo 9 has 9 players'), '9 players');
+});

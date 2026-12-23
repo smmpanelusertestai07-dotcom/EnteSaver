@@ -89,7 +89,9 @@ export function folderChecks(raw, { list, legal = (n) => readFile(`legal/${n}.tx
     if (LEGAL.includes(p)) continue; // a true legal text calls everything by its name
     const text = said(page(p));
     if (moneyWord(text)) money.push(`${p} says "${moneyWord(text)}"`);
-    if (claim(text)) claims.push(`${p} says "${claim(text)}"`);
+    // (the name itself is no claim, though it may have a number or a "first" in it)
+    const about = [raw.name, raw.short_name].reduce((x, n) => x.replaceAll(n, 'it'), text);
+    if (claim(about)) claims.push(`${p} says "${claim(about)}"`);
   }
   ask('no word of the money list on the pages', money);
   ask('nothing is claimed that we cannot prove', claims);
