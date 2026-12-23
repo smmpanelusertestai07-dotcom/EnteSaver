@@ -1,14 +1,25 @@
 // Stand-ins for the Cloudflare runtime around the hosts' objects (src/cf/): a socket the object
-// accepted, ctx.storage as a SQLite-backed object has it, ctx and the DurableObject base class.
-// For test/cf_host.test.mjs and wa-api's end-to-end test (../../test/match.test.mjs).
+// took, ctx.storage as a SQLite-backed object has it, ctx and the DurableObject base class.
+// For test/cf_host.test.mjs and wa-api's end-to-end test (../../test/match.test.mjs). What a real
+// socket does that this one cannot (it does not end) is in test/cf_door.test.mjs, on the runtime.
 import { DatabaseSync } from 'node:sqlite';
 import { decodeServer } from '../src/core/codec.js';
 
-/** A socket the object accepted (the server side of a WebSocketPair). */
+/** A socket the object took (the server side of a WebSocketPair). */
 export class FakeSocket {
   constructor() {
     this.got = [];
     this.closed = null;
+    this.accepted = false;
+    this.on = {};                                   // what the object hears of it: message, close, error
+  }
+
+  accept() {
+    this.accepted = true;
+  }
+
+  addEventListener(type, fn) {
+    this.on[type] = fn;
   }
 
   send(bytes) {
@@ -68,6 +79,8 @@ export class FakeStorage {
     this.alarm = null;
   }
 
+  async sync() {}
+
   async deleteAll() {
     for (const { name } of this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()) this.db.exec(`DROP TABLE "${name}"`);
   }
@@ -83,18 +96,21 @@ export class FakeStorage {
 }
 
 export class FakeCtx {
-  constructor(storage = new FakeStorage(), sockets = []) {
+  constructor(storage = new FakeStorage()) {
     this.storage = storage;
-    this.sockets = sockets;
+    this.ended = null;
   }
 
-  acceptWebSocket(ws) {
-    this.sockets.push(ws);
+  /** The object ends, and every line it has with it. */
+  abort(reason) {
+    this.ended = reason;
   }
+}
 
-  getWebSockets() {
-    return [...this.sockets];
-  }
+/** A phone at the object's door that it takes no line from: the status it gets, and the KICK's reason (0: none). */
+export async function refused(obj, headers = {}) {
+  const res = await obj.fetch(new Request('https://wa-match.example/', { headers: { upgrade: 'websocket', ...headers } }));
+  return [res.status, Number(res.headers.get('x-wa-kick'))];
 }
 
 // the runtime's DurableObject base: keeps ctx and env

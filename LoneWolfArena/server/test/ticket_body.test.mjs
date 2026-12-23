@@ -35,7 +35,8 @@ class Base {
 function setup() {
   const asks = [];
   const hostEnv = {
-    MATCH_SERVER_KEY: SERVER_KEY,
+    MATCH_SERVER_KEY_CF: SERVER_KEY,
+    MATCH_TICKET_KEY: TICKET_KEY,
     ROOM: { idFromName: (name) => ({ name }), get: () => ({ make: async () => true }) },
   };
   const mm = new (makeMatchmakerObject(Base))({}, hostEnv);

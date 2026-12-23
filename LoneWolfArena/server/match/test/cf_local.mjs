@@ -1,0 +1,297 @@
+// wa-match as it is (../src/cf/index.js, ../wrangler.toml) on the runtime that Cloudflare runs it on (workerd, by
+// the miniflare that comes with wrangler), on this machine only, with the game's own database schema; and, asked
+// for, wa-api itself (../../src/index.js) in front of it, bound to it as at Cloudflare. For the cf_*.test.mjs files
+// that need real sockets, real objects and a real restart. Nothing here calls anything outside this machine.
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { Log, LogLevel, Miniflare, Response as Answer, convertV4MiniflareOptions } from 'miniflare';
+import { MIGRATION_FILES, migrationSql } from '../../test/helpers.mjs';
+import { MODE } from '../src/core/codec.js';
+import { NUMBERS_V } from '../src/core/gen/weapons.js';
+import { MM_PATH } from '../src/host/mm.js';
+import { passedRoom, signedJson } from '../src/host/sign.js';
+import { signTicket } from '../src/host/ticket.js';
+
+const SERVER = fileURLToPath(new URL('../../', import.meta.url));
+const CF = resolve(SERVER, 'match/src/cf');
+export const TICKET_KEY = 'test-only-ticket-key-0123456789abcdef';
+export const CF_KEY = 'test-only-cf-host-key-0123456789abcdef';
+
+export const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/** Waits for a truth (done() may be async); a machine that is busy with other things gets its time. */
+export async function until(what, done, ms = 30000) {
+  for (const end = performance.now() + ms; performance.now() < end; await sleep(5)) {
+    const v = await done();
+    if (v) return v;
+  }
+  throw new Error(`not within ${ms / 1000} s: ${what}`);
+}
+
+// The host's own main module, and around it what a test needs to know and to do: how often a room's object was made,
+// was asked for a line and was handed a message; the matchmaker's call that makes a room; an object that falls over
+// (as when the runtime resets it); the settings read again at once.
+const COUNTED = `
+import match, { MatchRoomObject as Room, MatchmakerObject } from './index.js';
+import { PASS_TTL, passAsked } from './room_do.js';
+const n = { made: 0, asked: 0, messages: 0 };
+export { MatchmakerObject };
+export class MatchRoomObject extends Room {
+  constructor(ctx, env) { super(ctx, env); n.made++; }
+  fetch(req) { n.asked++; return super.fetch(req); }
+  webSocketMessage(ws, msg) { n.messages++; return super.webSocketMessage(ws, msg); }
+  crash() { setTimeout(() => this.ctx.abort('a test: this object fell over'), 0); }
+  look() {
+    const r = this.room;
+    return { has: !!r, finished: !!r?.finished, tick: r?.tick ?? -1, late: r?.lateTicks ?? 0, phase: r?.match.phase ?? -1, round: r?.match.round ?? -1, restarts: r?.restarts ?? 0, lines: this.lines?.size ?? -1, outbox: this.outbox.size };
+  }
+}
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    const room = () => env.ROOM.get(env.ROOM.idFromName(url.searchParams.get('room')));
+    switch (url.pathname) {
+      case '/test/counts': return Response.json(n);
+      case '/test/make': { const c = await req.json(); return Response.json(await env.ROOM.get(env.ROOM.idFromName(c.id)).make(c)); }
+      case '/test/crash': await room().crash(); return Response.json(true);
+      case '/test/look': return Response.json(await room().look());
+      case '/test/mm': return Response.json(await env.MM.get(env.MM.idFromName('mm')).stats());
+      case '/test/forget': await passAsked(env, Date.now() + PASS_TTL); return Response.json(true);
+      default: return match.fetch(req, env);
+    }
+  },
+};
+`;
+
+const COUNTED_API = `
+import api from './index.js';
+import { forgetSettings } from './settings.js';
+export default {
+  fetch(req, env, ctx) {
+    if (new URL(req.url).pathname === '/test/forget') return forgetSettings(env), Response.json(true);
+    return api.fetch(req, env, ctx);
+  },
+  scheduled: (e, env, ctx) => api.scheduled(e, env, ctx),
+};
+`;
+
+/** A Worker's main module and every file of ours it imports. */
+function modulesOf(main) {
+  const seen = new Set();
+  const todo = [main];
+  while (todo.length > 0) {
+    const file = todo.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    for (const m of readFileSync(file, 'utf8').matchAll(/^\s*(?:(?:import|export)\b[^'"`;]*?\bfrom|import)\s*'(\.[^']+)'/gm)) todo.push(resolve(dirname(file), m[1]));
+  }
+  return [...seen];
+}
+
+const dateOf = (toml) => /^compatibility_date = "([^"]+)"/m.exec(readFileSync(resolve(SERVER, toml), 'utf8'))[1];
+
+export function freePort() {
+  return new Promise((ok, no) => {
+    const s = net.createServer().once('error', no);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => ok(port));
+    });
+  });
+}
+
+/**
+ * Starts it. cfg: runtime settings (room_pass is on unless it says otherwise); vars: wa-match's own variables and
+ * secrets over the two keys; api: wa-api with these variables too (true: none more); log(line, level): what the Workers
+ * write to their logs. -> {
+ *   host, port, url,       wa-match's address
+ *   api,                   wa-api's address (with api)
+ *   reports,               what the rooms reported (without api: each {headers, body}; answer: the status it gets)
+ *   set(values),           settings, in force at once
+ *   db,                    the game's database: db(sql, ...values) -> rows
+ *   ask(v), make(config),  a signed ask to the matchmaker {status, body}; a room as the matchmaker makes it
+ *   counts(), look(room), crash(room), restart(), stop() }
+ */
+export async function startMatch({ cfg = {}, vars = {}, api = null, log = () => {} } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'wa-match-cf-'));
+  const [port, apiPort] = [await freePort(), await freePort()];
+  const reports = [];
+  const out = { host: '127.0.0.1', port, url: `ws://127.0.0.1:${port}`, api: api ? `http://127.0.0.1:${apiPort}` : null, reports, answer: 200 };
+  const common = { d1Databases: { DB: 'wolf-arena' }, outboundService: () => new Answer(null, { status: 403 }) };
+  const workers = [{
+    ...common,
+    name: 'wa-match',
+    modulesRoot: SERVER,
+    modules: [
+      { type: 'ESModule', path: resolve(CF, 'counted.js'), contents: COUNTED },
+      ...modulesOf(resolve(CF, 'index.js')).map((path) => ({ type: 'ESModule', path })),
+    ],
+    compatibilityDate: dateOf('match/wrangler.toml'),
+    bindings: { MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY_CF: CF_KEY, ...vars },
+    durableObjects: { ROOM: { className: 'MatchRoomObject', useSQLite: true }, MM: { className: 'MatchmakerObject', useSQLite: true } },
+    serviceBindings: { API: api ? 'wa-api' : async (req) => (reports.push({ headers: Object.fromEntries(req.headers), body: await req.text() }), new Answer('{"ok":true}', { status: out.answer })) },
+    unsafeDirectSockets: [{ host: '127.0.0.1', port }],
+  }];
+  if (api) {
+    const src = resolve(SERVER, 'src');
+    workers.push({
+      ...common,
+      name: 'wa-api',
+      modulesRoot: SERVER,
+      modules: [
+        { type: 'ESModule', path: resolve(src, 'counted.js'), contents: COUNTED_API },
+        ...modulesOf(resolve(src, 'index.js')).map((path) => ({ type: 'ESModule', path })),
+      ],
+      compatibilityDate: dateOf('wrangler.toml'),
+      bindings: {
+        TEST_MODE: 'true', MAX_ACCOUNTS: '100', IP_KEY: randomBytes(32).toString('base64'), MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY_CF: CF_KEY,
+        MATCH_CF_URL: `http://127.0.0.1:${port}`, ...(api === true ? {} : api),
+      },
+      serviceBindings: { MATCH: 'wa-match' },
+      unsafeDirectSockets: [{ host: '127.0.0.1', port: apiPort }],
+    });
+  }
+  const options = () => convertV4MiniflareOptions({
+    cf: false, host: '127.0.0.1', port: 0, log: new Log(LogLevel.NONE), logRequests: false,
+    handleStructuredLogs: ({ level, message }) => log(message, level),
+    durableObjectsPersist: join(dir, 'do'), d1Persist: join(dir, 'd1'), workers,
+  });
+  const mf = new Miniflare(options());
+  const db = async (sql, ...values) => (await (await mf.getD1Database('DB', 'wa-match')).prepare(sql).bind(...values).all()).results;
+  const asked = async (path, init) => (await fetch(`http://127.0.0.1:${port}${path}`, init)).json();
+  const set = async (values) => {
+    for (const [k, v] of Object.entries(values)) await db("INSERT INTO config (k, v, at, by) VALUES (?1, ?2, 0, 'test') ON CONFLICT (k) DO UPDATE SET v = excluded.v", k, JSON.stringify(v));
+    await asked('/test/forget');
+    if (api) await fetch(`${out.api}/test/forget`);
+  };
+  Object.assign(out, {
+    mf, db, set,
+    async ask(v, key = CF_KEY) {
+      const s = await signedJson(key, 'POST', MM_PATH, v, Date.now());
+      const res = await fetch(`http://127.0.0.1:${port}${MM_PATH}`, { method: 'POST', headers: s.headers, body: s.body });
+      return { status: res.status, body: await res.json() };
+    },
+    make: (config) => asked('/test/make', { method: 'POST', body: JSON.stringify(config) }),
+    counts: () => asked('/test/counts'),
+    look: (room) => asked(`/test/look?room=${room}`),
+    waiting: () => asked('/test/mm'),
+    crash: (room) => asked(`/test/crash?room=${room}`),
+    /** The whole host again, on what it had stored: what a new version of it does at Cloudflare. */
+    restart: () => mf.setOptions(options()),
+    async stop() {
+      await mf.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    },
+  });
+  try {
+    await mf.ready;
+    const schema = new DatabaseSync(':memory:');
+    for (const f of MIGRATION_FILES) schema.exec(migrationSql(f));
+    const made = schema.prepare("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all();
+    const d1 = await mf.getD1Database('DB', 'wa-match');
+    await d1.batch(made.map((r) => d1.prepare(r.sql)));
+    await set({ room_pass: true, ...cfg });
+    return out;
+  } catch (e) {
+    await out.stop().catch(() => {});
+    throw e;
+  }
+}
+
+/** A room as the matchmaker makes it: 2 players 1 v 1, 4 DUO, 8 SQUAD; its account n is n + 1 in hex. */
+export function configOf(id, n = 2) {
+  const players = Array.from({ length: n }, (_, slot) => ({ slot, team: slot % 2, account: (slot + 1).toString(16).padStart(32, '0') }));
+  return { id, mode: { 2: MODE.SOLO, 4: MODE.DUO, 8: MODE.SQUAD }[n], map: 1, teams: 2, maxPlayers: n, numbers: NUMBERS_V, players, rules: null };
+}
+
+/** The address of a room (with its pass) and a player's ticket for it, as wa-api makes them. */
+export const addressOf = async (host, room) => `${host.url}/v1/match/${await passedRoom(CF_KEY, room)}`;
+export const ticketOf = (config, slot) => signTicket(TICKET_KEY, {
+  room: config.id, account: config.players[slot].account, slot, team: config.players[slot].team, mode: config.mode, name: `P${slot}`, outfit: 'night',
+}, Date.now());
+
+/** One line over plain TCP, which keeps to no rule of its own: it need not answer a close, and may go on after it. */
+export class Line {
+  /** Asks for a room's address: the line, or the status it was refused with. */
+  static open(url, headers = {}) {
+    const at = new URL(url);
+    return new Promise((ok, no) => {
+      const me = new Line();
+      me.closed = 0;         // the code of the host's Close frame
+      me.ended = false;      // the connection itself is gone
+      me.got = [];           // what came, one Buffer a message
+      me.sock = net.connect({ host: at.hostname, port: Number(at.port), noDelay: true });
+      me.gone = new Promise((done) => me.sock.on('close', () => done((me.ended = true))));
+      let rest = Buffer.alloc(0);
+      let open = false;
+      me.sock.on('error', () => {});
+      me.gone.then(() => open || no(new Error('the connection ended without an answer')));
+      me.sock.on('data', (d) => {
+        rest = Buffer.concat([rest, d]);
+        if (!open) {
+          const end = rest.indexOf('\r\n\r\n');
+          if (end < 0) return;
+          open = true;
+          me.head = rest.toString('latin1', 0, end);
+          const status = Number(/^HTTP\/1\.1 (\d+)/.exec(me.head)[1]);
+          if (status !== 101) return me.sock.destroy(), ok(status);
+          rest = rest.subarray(end + 4);
+          ok(me);
+        }
+        rest = me.read(rest);
+      });
+      const all = {
+        host: at.host, upgrade: 'websocket', connection: 'Upgrade', 'sec-websocket-version': '13', 'sec-websocket-key': randomBytes(16).toString('base64'), ...headers,
+      };
+      me.sock.write(`GET ${at.pathname} HTTP/1.1\r\n${Object.entries(all).map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n`);
+    });
+  }
+
+  read(rest) {
+    while (rest.length >= 2) {
+      let [n, at] = [rest[1] & 127, 2];
+      if (n === 126) {
+        if (rest.length < 4) return rest;
+        [n, at] = [rest.readUInt16BE(2), 4];
+      }
+      if (rest.length < at + n) return rest;
+      const body = rest.subarray(at, at + n);
+      if ((rest[0] & 15) === 8) this.closed = body.readUInt16BE(0);
+      else this.got.push(Buffer.from(body));
+      rest = rest.subarray(at + n);
+    }
+    return rest;
+  }
+
+  /** A message as a frame (masked with zeros, as a phone's must be); op 0x81: text. */
+  static frame(bytes, op = 0x82) {
+    const n = bytes.length;
+    const head = n < 126 ? [op, 0x80 | n] : n < 65536 ? [op, 0xfe, n >> 8, n & 255] : [op, 0xff, 0, 0, 0, 0, (n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+    return Buffer.concat([Buffer.from(head), Buffer.alloc(4), bytes]);
+  }
+
+  send(...messages) {
+    this.sock.write(Buffer.concat(messages.map((m) => Line.frame(Buffer.from(m)))));
+  }
+
+  text(words) {
+    this.sock.write(Line.frame(Buffer.from(words), 0x81));
+  }
+
+  /** The same message again and again until the connection is gone, or `most` of them: how many. */
+  async goOn(bytes, most = Infinity) {
+    const some = Buffer.concat(Array(bytes.length > 1000 ? 1 : 100).fill(Line.frame(bytes)));
+    const each = bytes.length > 1000 ? 1 : 100;
+    let n = 0;
+    while (!this.ended && n < most) {
+      n += each;
+      if (!this.sock.write(some)) await Promise.race([new Promise((ok) => this.sock.once('drain', ok)), this.gone]);
+      else if (n % 1000 === 0) await new Promise((ok) => setImmediate(ok));
+    }
+    return n;
+  }
+}

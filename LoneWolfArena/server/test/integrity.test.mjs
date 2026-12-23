@@ -33,7 +33,8 @@ function setup() {
   const made = [];
   const asks = [];
   const hostEnv = {
-    MATCH_SERVER_KEY: SERVER_KEY,
+    MATCH_SERVER_KEY_CF: SERVER_KEY,
+    MATCH_TICKET_KEY: TICKET_KEY,
     ROOM: { idFromName: (name) => ({ name }), get: () => ({ make: async (config) => (made.push(config), true) }) },
   };
   const mm = new (makeMatchmakerObject(Base))({}, hostEnv);

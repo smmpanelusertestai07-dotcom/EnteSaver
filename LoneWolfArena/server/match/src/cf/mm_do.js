@@ -1,6 +1,7 @@
 // The Cloudflare host's matchmaker (design/MATCH_SERVER.txt, MATCHMAKING): one Durable Object
 // (MatchmakerObject, the one named "mm") around host/mm.js. wa-api's asks reach it through
-// the Worker's POST /v1/mm, signed with this host's key MATCH_SERVER_KEY_CF (host/sign.js); before it
+// the Worker's POST /v1/mm, signed with this host's own key MATCH_SERVER_KEY_CF (host/sign.js), and
+// only while this host has all it plays with (door.js whyOff; else match_off); before it
 // answers the ask that filled a room, it makes that room on the room's own object (make(config),
 // env.ROOM), so a phone never gets a seat in a room that does not exist yet.
 //
@@ -8,8 +9,9 @@
 // ask again and wait anew, custom codes not started yet are gone (the owner makes a new one), and the
 // rooms made go on (a phone in one keeps its ticket for reconnects). A paid room is made again on
 // its next ask, which its object ignores (it keeps its first make).
-import { checkSigned, hostKey } from '../host/sign.js';
+import { checkSigned } from '../host/sign.js';
 import { HostMatchmaker, MAX_ASK, MM_PATH } from '../host/mm.js';
+import { ownKey, whyOff } from './door.js';
 
 export { MAX_ASK, MM_PATH };
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -43,12 +45,13 @@ export async function readCapped(req, max) {
 
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 
-/** The Worker's POST /v1/mm: a signed ask, handed to the matchmaker's object. */
+/** The Worker's POST /v1/mm: a signed ask, handed to the matchmaker's object (match_off while this host does not play). */
 export async function handleMm(req, env) {
   if (req.method !== 'POST') return new Response('POST only', { status: 405, headers: { allow: 'POST' } });
+  if (await whyOff(env)) return json({ ok: false, err: 'match_off' }, 503);
   const body = await readCapped(req, MAX_ASK);
   if (!body) return json({ ok: false, err: 'big' }, 413);
-  if (!(await checkSigned(hostKey(env, 'cf'), req.headers, 'POST', MM_PATH, body, Date.now()))) return json({ ok: false, err: 'sig' }, 401);
+  if (!(await checkSigned(ownKey(env), req.headers, 'POST', MM_PATH, body, Date.now()))) return json({ ok: false, err: 'sig' }, 401);
   let v;
   try {
     v = JSON.parse(decoder.decode(body));
