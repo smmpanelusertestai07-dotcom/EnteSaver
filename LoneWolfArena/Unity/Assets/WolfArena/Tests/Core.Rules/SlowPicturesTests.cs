@@ -54,6 +54,19 @@ namespace WolfArena.Core.Rules.Tests
         public void PicturesAreTooSlowUnderWhatTheLevelIsWorth(int level, double average, double target, bool tooSlow) =>
             Assert.That(SlowPictures.TooSlow(level, average, target), Is.EqualTo(tooSlow));
 
+        /// <summary>A processor that alone needs too long for a picture is no fault of the level: it works as long at every level.
+        /// Where both are late, or the driver does not tell, the level goes down as ever.</summary>
+        [TestCase(45.0, 20.0, T60, true)]
+        [TestCase(45.0, 41.0, T60, false)]             // both are late
+        [TestCase(45.0, 45.0, T60, false)]             // the longer one is the graphics chip's own
+        [TestCase(15.0, 8.0, T60, false)]              // neither is: something else holds the pictures
+        [TestCase(30.0, 12.0, T30, false)]
+        [TestCase(36.0, 12.0, T30, true)]
+        [TestCase(45.0, 0.0, T60, false)]
+        [TestCase(0.0, 0.0, T60, false)]
+        public void AProcessorThatIsTheSlowPartIsNoFaultOfTheLevel(double busyMs, double chipMs, double target, bool processor) =>
+            Assert.That(SlowPictures.TheProcessorIsSlow(busyMs, chipMs, target), Is.EqualTo(processor));
+
         /// <summary>Down to the next level that draws less on this phone, and at once to what the phone can hold.</summary>
         [TestCase(3, 3, 1080, true, 2)]                // a strong phone: HIGH, without the big shadow
         [TestCase(3, 3, 720, true, 2)]

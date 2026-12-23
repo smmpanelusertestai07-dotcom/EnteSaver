@@ -168,9 +168,10 @@ namespace WolfArena.Game.Tests.World
         }
 
         /// A match too slow for its level however small its 3D picture: it says so in the break and goes a level down there, never
-        /// in the fight, once a match. A phone whose frames a smaller picture does not shorten (its processor is the slow part)
-        /// too. One that runs as well as its level is worth keeps it, below the frame rate asked for as well. A phone sold with
-        /// 4 GB (`memoryMb`; 0: a computer) goes from EXTREME at once to MEDIUM, what it can hold.
+        /// in the fight, once a match. A phone whose frames a smaller picture does not shorten too, where it does not tell why
+        /// (AMatchThatTheProcessorSlowsKeepsItsLevel). One that runs as well as its level is worth keeps it, below the frame rate
+        /// asked for as well. A phone sold with 4 GB (`memoryMb`; 0: a computer) goes from EXTREME at once to MEDIUM, what it can
+        /// hold.
         [TestCase(2, 0.05, true, 1, 0)]
         [TestCase(2, 0.05, false, 1, 0)]
         [TestCase(1, 1.0 / 30.0, false, 0, 0)]
@@ -214,6 +215,48 @@ namespace WolfArena.Game.Tests.World
             {
                 "GRAPHICS GO DOWN TO " + GameState.GRAPHICS_NAMES[then] + "|" + GameState.GRAPHICS_NAMES[level] + " IS TOO SLOW ON THIS PHONE",
             }));
+        }
+
+        /// The processor is the slow part of a picture and the graphics chip is done long before it: a lower level would take the
+        /// looks and give nothing, so the match keeps its level and says nothing. The chip is the slow part, both are, or the
+        /// driver does not tell of the chip: down.
+        [TestCase(45.0, 20.0, 2)]
+        [TestCase(20.0, 45.0, 1)]
+        [TestCase(48.0, 46.0, 1)]
+        [TestCase(45.0, 0.0, 1)]
+        public void AMatchThatTheProcessorSlowsKeepsItsLevel(double cpuMs, double gpuMs, int then)
+        {
+            GameState game = AutoGraphicsTests.NewGame();
+            game.Settings["graphics_auto"] = false;
+            game.Settings["graphics"] = 2L;
+            PerfGovernor g = NewGovernor();
+            g.Auto = new AutoGraphics(game, () => { });
+            int said = 0;
+            g.Say = (line, why) => said++;
+            g.ResetLevel(1.0);
+            PerfGovernor.TimingSource timing = PerfGovernor.LatestTiming;
+            ulong frames = 0;
+            PerfGovernor.LatestTiming = (out FrameTiming t) =>
+            {
+                t = new FrameTiming
+                {
+                    frameStartTimestamp = ++frames, cpuMainThreadFrameTime = cpuMs + 5.0, cpuMainThreadPresentWaitTime = 5.0, gpuFrameTime = gpuMs,
+                };
+                return true;
+            };
+            try
+            {
+                for (double t = 0.0; t < 90.0; t += 0.05)
+                    g.Process(0.05, 1, 60, 60.0);
+                for (double t = 0.0; t < RoundRules.BREAK_S; t += 0.05)
+                    g.Process(0.05, 3, 60, 60.0);
+            }
+            finally
+            {
+                PerfGovernor.LatestTiming = timing;
+            }
+            Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(then));
+            Assert.That(said, Is.EqualTo(then == 2 ? 0 : 1));
         }
 
         /// The slow seconds of the pick before the first round, of the break itself and of the lobby (no dynamic resolution there)
