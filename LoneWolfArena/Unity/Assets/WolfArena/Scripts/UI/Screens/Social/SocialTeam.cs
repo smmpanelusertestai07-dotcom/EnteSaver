@@ -613,7 +613,7 @@ namespace WolfArena.UI
             invitedLabel.name = "GroupInvited";
             invitedLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             v.AddChild(invitedLabel);
-            var t = SocialKit.Wrapped("They join your group when they accept. Nothing starts until you press START.", 17, UiKit.TEXT_DIM, "semi", 560f);
+            var t = SocialKit.Wrapped("They join your group when they accept. Nothing starts until you press PLAY.", 17, UiKit.TEXT_DIM, "semi", 560f);
             t.style.unityTextAlign = TextAnchor.MiddleCenter;
             v.AddChild(t);
             var ok = UiKit.Button("OK", 22, "primary", new Vector2(240f, 56f));
