@@ -88,6 +88,7 @@ namespace WolfArena.UI
         public const double BAR_Y = 0.955;
         public const double MATCH_BAR_Y = 0.913;
         public const double MATCH_BAR_W = 0.826;
+        const float INSIDE_W = 280f;                   // the match card's chips and sentence (px): its 304 with the frame around them
         public const double TRACK = 8.0;               // the hatched track's height (px)
         public const double FILL = 4.0;                // the fill's height (px)
         public const double SHOWN_MAX = 0.99;          // the line and the percent stop short of full: the screen is cut away
@@ -498,11 +499,14 @@ namespace WolfArena.UI
             modeL.name = "MatchMode";
             tRow.AddChild(modeL);
             bv.AddChild(tRow);
-            // HFlowContainer: the chips in rows, 4 px apart
+            // HFlowContainer: the chips in rows, 4 px apart. Both it and the sentence under it are INSIDE_W wide whatever they
+            // hold, as Godot's are (an autowrap sentence asks for no more than its minimum, a flow for no more than its widest
+            // chip); here either would widen the card until it holds them in one line, over the diagram.
             var chips = new VisualElement { name = "MatchChips", pickingMode = PickingMode.Ignore };
             chips.style.flexDirection = FlexDirection.Row;
             chips.style.flexWrap = Wrap.Wrap;
             chips.style.marginBottom = -4f;
+            chips.style.width = INSIDE_W;
             foreach (var c in (List<object>)info["chips"])
             {
                 var cp = new UiPanel();
@@ -518,7 +522,8 @@ namespace WolfArena.UI
             var desc = UiKit.Label(d0, said ? 16 : 14, said ? UiKit.ACCENT : UiKit.TEXT_DIM, said ? "heavy" : "semi");
             desc.name = "MatchDesc";
             desc.style.whiteSpace = WhiteSpace.Normal;
-            UiLayout.SetCustomMinimumSize(desc, new Vector2(280f, 0f));
+            UiLayout.SetCustomMinimumSize(desc, new Vector2(INSIDE_W, 0f));
+            desc.style.width = INSIDE_W;
             bv.AddChild(desc);
             // The logo, top right (the boot screen's place and size).
             var lg = MakeLogo("MatchLogo", viewport);
