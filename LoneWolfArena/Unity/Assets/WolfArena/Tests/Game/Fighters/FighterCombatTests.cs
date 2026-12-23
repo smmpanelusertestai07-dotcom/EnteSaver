@@ -831,6 +831,9 @@ namespace WolfArena.Game.Tests
                 Reload();
                 p.ResetForRound(map.SpawnA, map.SpawnAYaw);
                 Assert.That(p.ReloadSoundPlaying, Is.False, "reset_for_round");
+                Reload();
+                p.SetLoadout("sg");
+                Assert.That(p.ReloadSoundPlaying, Is.False, "set_loadout: the training ground's CHANGE GUN");
             }
             finally
             {

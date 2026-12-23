@@ -377,6 +377,7 @@ namespace WolfArena.Game
             if (weaponId == null || !Weapons.DEFS.ContainsKey(weaponId))
                 weaponId = Weapons.DEFAULT_PICK;
             AwaitingPick = false;
+            StopReloadSound();              // (the training ground's CHANGE GUN during a reload: it goes with the old gun)
             weapons.Clear();
             weapons.Add(new WeaponState(weaponId));
             weapons.Add(new WeaponState("fists"));

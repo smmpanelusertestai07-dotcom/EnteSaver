@@ -531,6 +531,15 @@ namespace WolfArena.Game.Tests
             Assert.That(reload.Valid, Is.False);
         }
 
+        [Test]
+        public void EachGunsReloadIsHeardAsLongAsItTakes()
+        {
+            foreach (WeaponDef gun in Weapons.DEFS.Values)
+                if (!gun.Melee)
+                    Assert.That((double)audio.Stream(gun.ReloadSound).length, Is.InRange(gun.Reload - 0.15, gun.Reload + 0.02),
+                        gun.Id + ": a reload time that changes needs a sound of its new length");
+        }
+
         /// <summary>A sound of a match as loud as the fight plays it: at a place half a metre from the camera, or on the screen.</summary>
         AudioSource Loudest(string name, double loudestDb)
         {
