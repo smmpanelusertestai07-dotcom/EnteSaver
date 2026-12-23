@@ -156,7 +156,10 @@ needs none.
 9. SHORT LINKS AND NUMBERS
   Every place where we put our link has its own code: https://DOMAIN/tg in the Telegram channel,
   /yt1 under the first video. A new one: one line in site/links.json (tg, yt, ig or wa, then up to 20
-  small letters, digits or "-"), run the tests, deploy. The game's UPDATE button uses /app.
+  small letters, digits or "-"), run the tests, deploy. /app is kept for the UPDATE button inside the
+  game: the panel's UPDATE LINK takes our address only once DOMAIN stands in src/settings.js
+  UPDATE_HOSTS and in the game's own list of that name (DEPLOY_MONEY_V3.txt 15). Until then the
+  UPDATE LINK is a page of the download site.
   A new post carries a code that was never posted before: chat apps keep the picture and the text of
   an address they have seen once, so an old code would still show the page from before the launch.
   The numbers, per day in India:
