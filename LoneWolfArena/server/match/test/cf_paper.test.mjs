@@ -110,15 +110,19 @@ function longest() {
   return 60 + ARENA.MAX_ROUNDS * round + END_S;
 }
 
-// Cloudflare's prices for Durable Objects, as its page had them on 23 December 2026
+// Cloudflare's prices for Durable Objects, as its page had them on 23 December 2026. What a month has beyond the plan is
+// rounded up to the next million, each of the two by itself. An object that could sleep (no timer, no line, no call on
+// its way: the matchmaker between two asks) is not paid for.
 const PLAN = { requests: 1e6, gbs: 400000 };
 const PRICE = { requests: 0.15e-6, gbs: 12.5e-6 };
+const UNIT = 1e6;
 const A_MESSAGE = 1 / 20;                           // of a request
 const GB = 0.128;
 const A_PHONE = 32;                                 // messages a second
 const DAYS = 365 / 12;                              // a month
 const used = (players, s) => ({ requests: s * players * A_PHONE * A_MESSAGE, gbs: s * GB });
 const price = ({ requests, gbs }) => requests * PRICE.requests + gbs * PRICE.gbs;
+const beyond = (used, plan) => Math.ceil(Math.max(0, used - plan) / UNIT) * UNIT;
 
 test('its prices: each number of the table follows from Cloudflare\'s', () => {
   const lines = text.split('\n').map((l) => l.trim().replace(/ {2,}/g, '|'));
@@ -130,15 +134,15 @@ test('its prices: each number of the table follows from Cloudflare\'s', () => {
   const each = (u) => kinds.map(({ one }) => Math.floor(PLAN[u] / DAYS / one[u]));
   const [r, t] = [each('requests'), each('gbs')];
   assert.ok(flat.includes(`the requests of ${r[0]} matches of 1 v 1, or ${r[1]} of 2 v 2, or ${r[2]} of 4 v 4; the time of ${t[0]}, ${t[1]} or ${t[2]}`), `${r} ${t}`);
-  const awake = 86400 * DAYS * GB;                  // the matchmaker, all day and night
-  assert.ok(flat.includes(`another ${number(Math.round(awake / 1000) * 1000)} GB-seconds a month`));
-  const month = (n) => Math.max(0, n * DAYS * kinds[0].one.gbs + awake - PLAN.gbs) * PRICE.gbs + Math.max(0, n * DAYS * kinds[0].one.requests - PLAN.requests) * PRICE.requests;
+  assert.ok(flat.includes('What is used beyond the plan is rounded up to the next full million'));
+  const month = (n) => price({ requests: beyond(n * DAYS * kinds[0].one.requests, PLAN.requests), gbs: beyond(n * DAYS * kinds[0].one.gbs, PLAN.gbs) });
   const days = [20, 100, 300, 1000];
   assert.ok(lines.includes(['matches a day', ...days.map(number)].join('|')));
   assert.ok(lines.includes(['dollars a month on top of the 5', ...days.map((n) => Math.round(month(n)))].join('|')), days.map(month).join(' '));
   const from = (dollars) => { let n = 0; while (month(n) < dollars) n += 5; return n; };
-  assert.ok(Math.abs(from(12) - 425) <= 5 && Math.abs(from(24) - 820) <= 5, `${from(12)} ${from(24)}`);
-  assert.ok(flat.includes('12 dollars a month from about 425 matches of 1 v 1 a day on, and more than one of 24 dollars from about 820'));
+  assert.ok(flat.includes(`12 dollars a month from about ${from(12)} matches of 1 v 1 a day on, and more than one of 24 dollars from about ${from(24)}`), `${from(12)} ${from(24)}`);
+  const [, brake] = /Durable Objects: (\d+) dollars/.exec(flat);
+  assert.ok(flat.includes(`Its ${brake} dollars are reached with about ${from(Number(brake))} matches of 1 v 1 a day`), String(from(Number(brake))));
   const most = [kinds[2].one, used(8, longest())].map((one) => `${(LIMITS.day * price(one)).toFixed(1)}0`);
   assert.ok(flat.includes(`at most about ${most[0]} dollars a day, and ${most[1]} if every one of them`), String(most));
 });
