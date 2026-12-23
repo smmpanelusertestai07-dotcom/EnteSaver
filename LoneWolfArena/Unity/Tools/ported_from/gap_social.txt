@@ -38,14 +38,15 @@ Where this port differs, and why:
     nobody says that the whole ID does. Nothing is asked for while no whole ID is searched for, and it ends with the window.
     Tests: Tests/Net.Protocol/Social/CloudCardsTests.cs, Tests/UI/SocialFriendsTests.cs, SocialTextsTests.cs.
   A ROOM CHANGES ITS KEYS   A group (a custom room is one) has keys of its own, and in Godot they stay for its life. Here they
-    change when its leader puts somebody out (REMOVE, a room's KICK, BLOCK): the leader makes new ones and says them once
-    ("gkey"), under the keys so far, wrapped for each player who is in or on the way in and signed with the leader's own key,
-    and from then on all of them talk under the new ones. The group stays what it is: its id, chat, code and seats. A player
-    who was away just then comes back under the former keys (a phone keeps the last 4 pairs, GroupKeys.KEPT), which count with
-    that player's own signature alone, and gets the keys of now from the leader; one who was put out while away is told so once
-    back. An invite from before the change still lets the friend in. Nothing changes when a player leaves or drops out. A
-    phone of the Godot game does not know "gkey" and drops out of the group then: no match with one in the group starts anyway
-    (Cloud.Apps.cs, MIXED APPS IN ONE GROUP). Tests: Tests/Net.Protocol/Social/CloudRoomFlowTests.cs, CloudGroupCodeTests.cs.
+    change when its leader puts somebody out (REMOVE, a room's KICK, BLOCK; a BLOCK also of one who has left, or is on the way
+    in): the leader makes new ones and says them once ("gkey"), under the keys so far, wrapped for each player who is in or on
+    the way in and signed with the leader's own key, and from then on all of them talk under the new ones. The group stays what
+    it is: its id, chat, code and seats. A player who was away just then comes back under the former keys (a phone keeps the
+    last 4 pairs, GroupKeys.KEPT), which count with that player's own signature alone, and gets the keys of now from the leader;
+    one who was put out while away is told so once back. An invite from before the change still lets the friend in. Nothing
+    changes when a player leaves or drops out. A phone of the Godot game does not know "gkey" and drops out of the group then:
+    no match with one in the group starts anyway (Cloud.Apps.cs, MIXED APPS IN ONE GROUP). Tests:
+    Tests/Net.Protocol/Social/CloudRoomFlowTests.cs, CloudGroupCodeTests.cs.
   200 BLOCKED PLAYERS   GameState.MAX_BLOCKED is 200 (game.gd: 50), and MatchMeeting.BLOCKED_MAX with it: an ask for a match names
     everyone this player blocked. The match server and wa-api take as many (MM.BLOCKED_MAX, TICKET_MAX); one that takes 50
     refuses the ask of a player with more, so both are live before an app with this. The Godot game reads a longer list and

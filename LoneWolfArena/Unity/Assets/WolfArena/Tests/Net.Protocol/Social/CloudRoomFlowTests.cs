@@ -459,6 +459,35 @@ namespace WolfArena.Net.Protocol.Tests.Social
         }
 
         [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void ABlockOfOneWhoIsNotInTheRoom_ChangesTheKeysHeWasLetInWith()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, MemRelay.Phone c, string code) = RoomOfThree();
+            string before = Keys(a);
+            a.C.DropPlayer(new string('e', 32));
+            Assert.That(Keys(a), Is.EqualTo(before), "one who never had them");
+            c.C.LeaveJoin();
+            r.Until(() => Members(a) == 2 && Members(b) == 2, 0.016, 200);
+            Assert.That(Keys(a), Is.EqualTo(before), "he has gone by himself");
+            a.C.DropPlayer(c.Id);
+            r.Until(() => Keys(a) != before && Keys(b) == Keys(a), 0.016, 200);
+            before = Keys(a);
+            a.C.DropPlayer(c.Id);
+            Assert.That(Keys(a), Is.EqualTo(before), "once");
+
+            // the same for one on the way in, whose place is free again
+            MemRelay.Phone d = r.Add("D", 0, "FOURTHD");
+            r.Online();
+            d.C.JoinRoom(code, Pin);
+            r.Until(() => d.C.InRoom(), 0.016, 600);
+            Assert.That(MemberOf(a, d.Id), Is.Null);
+            a.C.DropPlayer(d.Id);
+            Assert.That(((GDict)a.C.Grp["invited"]).Has(d.Id), Is.False);
+            r.Until(() => Keys(a) != before && Keys(b) == Keys(a), 0.016, 200);
+            r.Run(1.0);
+            Assert.That((Members(a), Members(b)), Is.EqualTo((2, 2)));
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
         public void APlayerKickedWhileAway_HearsItOnceBack()
         {
             (MemRelay r, MemRelay.Phone a, MemRelay.Phone b, MemRelay.Phone c, string code) = RoomOfThree();

@@ -205,8 +205,9 @@ namespace WolfArena.Net.Protocol
 
         // ---------------------------------------------------------------- NEW KEYS [C#: not in cloud.gd]
         // A group's keys (a custom room is a group) are made with it, and everyone who is let in gets them; in the Godot game they
-        // stay for its life. Here they change when the leader puts somebody out (KickFromGroup: REMOVE, a room's KICK, BLOCK):
-        // the leader makes new ones and says them once, under the ones so far, wrapped for each player who is in or on the way in,
+        // stay for its life. Here they change when the leader puts somebody out (KickFromGroup: REMOVE, a room's KICK, BLOCK), also
+        // one who was let in and is not in the list (DropPlayer: a BLOCK of a player who has gone, or is on the way in): the
+        // leader makes new ones and says them once, under the ones so far, wrapped for each player who is in or on the way in,
         // and what is said from then on is sealed with them. Nobody has to be there at that moment: a phone keeps the former keys,
         // and what still comes under them counts with its sender's own signature alone (a line that was on its way), and gets a
         // player who has missed the change the new ones, from the leader, under the keys that player has. In _grp: "kg" the
