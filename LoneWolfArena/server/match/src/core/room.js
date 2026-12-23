@@ -951,7 +951,7 @@ export class MatchRoom {
   _badTick(p, rel, now, early) {
     const lost = this.skips.add(now, 0);
     if (lost > 0) {
-      if (early && p.told !== KNOWS && rel < LIMITS.QUEUE + LIMITS.CATCH_UP + lost) return;
+      if (early && p.told !== KNOWS && rel < LIMITS.QUEUE + LIMITS.CATCH_UP + lost && this._answers(p, now)) return;
       if (!early && p.again > 0) {
         p.again--;
         return;
@@ -959,6 +959,14 @@ export class MatchRoom {
     }
     const n = p.bad.add(now);
     if (n > this.lim.BAD_TICKS && p.conn) this._kick(p.conn, KICK.IMPOSSIBLE, `${n} early or duplicate input ticks in ${this.lim.WINDOW_S} s`);
+  }
+
+  /**
+   * Its phone may still have to hear what the room told it: it answers the PINGs, as every phone does on a line that lives,
+   * or its line is new.
+   */
+  _answers(p, now) {
+    return this.tick - p.heard < (LIMITS.IDLE_MS * TICK_HZ) / 1000 || now - p.conn.openedAt < LIMITS.IDLE_MS;
   }
 
   /** An input tick as the step reads it: clamped, its impossible values counted (LIMITS). */
@@ -1062,7 +1070,7 @@ export class MatchRoom {
     let rtt = (Math.floor(now) >>> 0) - msg.time;
     if (rtt < 0) rtt += U32;
     if (rtt > 30000) return;                     // not one of ours
-    if (msg.time === p.told) p.told = KNOWS;
+    if (p.told >= 0 && ((msg.time - p.told) | 0) >= 0) p.told = KNOWS;     // (or a later PING: it read that one before)
     p.rtt = p.rtt < 0 ? rtt : p.rtt + (rtt - p.rtt) / 8;
     p.heard = Math.max(p.heard, this.tick - Math.ceil((rtt * TICK_HZ) / 1000) - 1);
     if (p.conn && ++p.conn.pongs === NET.SETTLE_PONGS) this._netSample(p.conn, KIND.ROOM, p.rtt);

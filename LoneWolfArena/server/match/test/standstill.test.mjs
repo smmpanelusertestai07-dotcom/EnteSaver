@@ -158,6 +158,26 @@ test('a phone just back on a new line when the machine stands still: none of its
   }
 });
 
+test('a phone back after a long time when the machine stands still: none of its first ticks is held against it', () => {
+  for (const first of ORDERS) {
+    for (const way of [80, 85, 90]) {
+      const what = `the ${first} first, its line ${way} ms`, { m, room, phones: [a, b] } = fightOn(first, { limits: STRICT });
+      m.reach(() => room.closed(b.sock));                 // (his app was closed; started again it comes back, late)
+      b.sock.shut = true;
+      b.sock = null;
+      m.advance(LIMITS.IDLE_MS + 5000);
+      const again = new FreePhone(m, room, 1, { way });
+      again.connect();
+      while (!room.players[1].conn) m.advance(1);
+      m.stand(2200);                                      // (let in, and not one PING of the room on this line yet)
+      m.advance(12000);
+      nobodyPaid({ m, room, phones: [a, again] }, what);
+      everybodyPlays({ phones: [a, again] }, what);
+      assert.ok(room.slots.every((p) => p.bad.sum === 0), `${what}: not one of their ticks is held against them`);
+    }
+  }
+});
+
 test('the same ticks again and again are no way back: put out after a standstill as without one', () => {
   for (const stood of [0, 300]) {
     const { m, room, phones: [a] } = fightOn('timer', { limits: STRICT });
@@ -186,6 +206,14 @@ function ownTicks(a, ahead, pace) {
   next();
 }
 
+/** It says no word to the PINGs that `which` picks. */
+function silent(a, which) {
+  const send = a.send.bind(a);
+  a.send = (sock, msg) => {
+    if (msg.type !== CT.PONG || !which(msg)) send(sock, msg);
+  };
+}
+
 /** Ticks as no honest phone sends them. */
 const DISHONEST = {
   'every tick twice': (a) => {
@@ -196,6 +224,14 @@ const DISHONEST = {
     };
   },
   'far ahead of the room all the time': (a) => ownTicks(a, 40, 1),
+  'far ahead of what the room says, and for long no word to its PINGs': (a) => {
+    silent(a, () => true);
+    a.m.advance(LIMITS.IDLE_MS);
+    a._steer = (ack) => {
+      const next = ack + 1 + a.trip + 40;
+      if (Math.abs(a.next - next) > 3) a._run(next, a.m.t);
+    };
+  },
   'a clock that runs half again as fast': (a) => ownTicks(a, 0, 1.5),
   'a clock that runs a little fast': (a) => ownTicks(a, 0, 1.05),
 };
@@ -234,15 +270,18 @@ test('ticks as no honest phone sends them: put out as soon as on a machine that 
 
 test('who heard that he is early and goes on as before is put out from then on as ever', () => {
   for (const at of [100, 400, 700, 1000]) {                // (whenever the room's PING of every second is due)
-    const { m, phones: [a, b] } = fightOn('timer');
-    ownTicks(a, 0, 1);                                     // (in time as long as the room never stands still)
-    m.advance(at);
-    assert.deepEqual(a.kicks, []);
-    m.stand(1000);
-    const from = m.t;
-    while (a.kicks.length === 0 && m.t - from < 20000) m.advance(10);
-    assert.deepEqual([a.kicks, b.kicks], [[KICK.IMPOSSIBLE], []]);
-    assert.ok(m.t - from <= (LIMITS.BAD_TICKS + 1) * TICK_MS + 3 * a.way + 60, `${m.t - from} ms after the machine went on`);
+    for (const later of [0, LIMITS.PING_MS]) {             // (his answer to the next PING of every second says it too)
+      const { m, room, phones: [a, b] } = fightOn('timer');
+      ownTicks(a, 0, 1);                                   // (in time as long as the room never stands still)
+      if (later) silent(a, (msg) => msg.time === room.players[0].told);
+      m.advance(at);
+      assert.deepEqual(a.kicks, []);
+      m.stand(1000);
+      const from = m.t;
+      while (a.kicks.length === 0 && m.t - from < 20000) m.advance(10);
+      assert.deepEqual([a.kicks, b.kicks], [[KICK.IMPOSSIBLE], []]);
+      assert.ok(m.t - from <= (LIMITS.BAD_TICKS + 1) * TICK_MS + 3 * a.way + 60 + later, `${m.t - from} ms after the machine went on`);
+    }
   }
 });
 
