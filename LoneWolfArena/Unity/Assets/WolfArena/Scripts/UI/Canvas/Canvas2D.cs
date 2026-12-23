@@ -142,6 +142,20 @@ namespace WolfArena.UI
             MarkDirtyRepaint();
         }
 
+        /// What the canvas would show now, drawn on `other` (OnlyWhenChanged's question asks a CanvasSum; the tests record it).
+        public void DrawTo(ICanvas2D other)
+        {
+            drawing = true;
+            try
+            {
+                Draw?.Invoke(other);
+            }
+            finally
+            {
+                drawing = false;
+            }
+        }
+
         /// OnlyWhenChanged's question, asked and answered now.
         internal void PaintIfChanged()
         {
@@ -154,21 +168,16 @@ namespace WolfArena.UI
         bool Changed()
         {
             ReadPanel();
-            drawing = true;
+            sum.Begin(Size, metrics.PixelsPerPoint, fontsGiven);
             try
             {
-                sum.Begin(Size, metrics.PixelsPerPoint, fontsGiven);
-                Draw?.Invoke(sum);
-                return sum.Value != painted;
+                DrawTo(sum);
             }
             catch (Exception)
             {
                 return true;                // the repaint runs into the same fault, where UI Toolkit reports it
             }
-            finally
-            {
-                drawing = false;
-            }
+            return sum.Value != painted;
         }
 
         /// The size and the scale a repaint in the panel has (outside one they stay as they were set).

@@ -116,7 +116,7 @@ namespace WolfArena.UI.Hud
         readonly List<ChannelPlayer> players = new List<ChannelPlayer>(4);
         readonly Vector2[] quad = new Vector2[4], quadIn = new Vector2[4], tri = new Vector2[3], tail = new Vector2[3];
         readonly TextWidthFn pingWidth;
-        Canvas2D canvas;
+        Canvas2D canvas, moving, lines;         // DrawButtons', and over it DrawMoving's and DrawLines'
         ICanvas2D measure;
         IUiFonts fonts;
         VisualElement host;
@@ -151,7 +151,13 @@ namespace WolfArena.UI.Hud
         {
             fonts = f;
             canvas = new Canvas2D(f) { name = "HudNet", OnlyWhenChanged = true };
-            canvas.Draw += DrawOn;
+            canvas.Draw += DrawButtons;
+            moving = new Canvas2D(f) { name = "HudNetMoving", OnlyWhenChanged = true };
+            moving.Draw += DrawMoving;
+            canvas.Add(moving);
+            lines = new Canvas2D(f) { name = "HudNetLines", OnlyWhenChanged = true };
+            lines.Draw += DrawLines;
+            canvas.Add(lines);
             measure = canvas;
             host = canvas;
             return canvas;
@@ -789,10 +795,12 @@ namespace WolfArena.UI.Hud
             StepTalk(delta);
         }
 
-        /// Its canvas and the speaking marks of its open panel ask for a redraw (the HUD, in every frame: HUD.QueueRedraws).
+        /// Its canvases and the speaking marks of its open panel ask for a redraw (the HUD, in every frame: HUD.QueueRedraws).
         public void QueueRedraw()
         {
             canvas?.QueueRedraw();
+            moving?.QueueRedraw();
+            lines?.QueueRedraw();
             for (int i = 0; i < marks.Count; i++)
                 marks[i].QueueRedraw();
         }
@@ -836,8 +844,16 @@ namespace WolfArena.UI.Hud
 
         // ------------------------------------------------------------------ drawing
 
-        /// hud_net.gd _draw on `ci` (its canvas at each repaint; a test's RecordingCanvas).
+        /// hud_net.gd _draw on `ci` (a test's RecordingCanvas): what its canvases show, one over the other.
         public void DrawOn(ICanvas2D ci)
+        {
+            DrawButtons(ci);
+            DrawMoving(ci);
+            DrawLines(ci);
+        }
+
+        /// The ping and the buttons.
+        void DrawButtons(ICanvas2D ci)
         {
             measure = ci;
             if (hud.Layout.IsEmpty())
@@ -847,11 +863,27 @@ namespace WolfArena.UI.Hud
             ButtonCenters();
             for (int i = 0; i < centers.Count; i++)
                 DrawButton(ci, centers[i].Id, centers[i].C);
-            if (preview)
+        }
+
+        /// What moves while it is there: the marks of the players speaking, the team's markers in the world.
+        void DrawMoving(ICanvas2D ci)
+        {
+            measure = ci;
+            if (preview || hud.Layout.IsEmpty())
                 return;
+            ButtonCenters();
             DrawSpeaking(ci);
             DrawMarkers(ci);
+        }
+
+        /// The chat's lines and the note under the buttons.
+        void DrawLines(ICanvas2D ci)
+        {
+            measure = ci;
+            if (preview || hud.Layout.IsEmpty())
+                return;
             DrawFeed(ci);
+            ButtonCenters();
             if (noteT > 0.0 && centers.Count > 0)
             {
                 Vector2 first = centers[0].C;

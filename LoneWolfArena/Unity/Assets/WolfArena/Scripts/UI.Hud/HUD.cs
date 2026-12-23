@@ -2,6 +2,7 @@
 // editor's): the arena's calls (IHud) and its state, the frame's work (_process), the touch controls (HUD.Touch.cs:
 // the floating stick, the look area, FIRE, SCOPE, JUMP, CROUCH, PRONE, SPRINT, the items, RELOAD, SWITCH, free look,
 // CHANGE GUN, the gear, the weapon panel) through the TouchRouter, and their drawing (HUD.Draw.cs) on a Canvas2D.
+// What changes by itself has a canvas of its own (HUD.Draw.cs' Parts), each painted only when its drawing changed.
 // The hits and the match's marks (HUD.Hits.cs, hud_hits.gd's fixed look), the info widgets (HUD.Info.cs: crosshair,
 // scope, hit marker, damage numbers, HP block, kill feed, score bar, prep, break, result and round bands, banners,
 // cards, tips) and the minimap (HudMinimap.cs) draw over the controls as hud.gd's _draw; over them DUO / SQUAD's layer
@@ -114,7 +115,8 @@ namespace WolfArena.UI.Hud
 
         TouchRouter router;
         UIDocument doc;
-        Canvas2D canvas;
+        Canvas2D canvas;                    // the HUD itself: the parent of all of it; it draws only the editor's preview
+        Canvas2D[] partCanvases;            // Parts' canvases
         HudMinimap minimap;
         PrizeBanner prize;                  // a PAID CUSTOM match's prize (hud.gd _ready: PrizeBanner.attach(self)); hidden otherwise
         Action onInput;
@@ -245,9 +247,14 @@ namespace WolfArena.UI.Hud
             HudDraw.PreloadIcons(icons);
             doc = UiRoot.Create(this, fonts, "HUD UI");
             canvas = new Canvas2D(fonts) { name = "Hud", OnlyWhenChanged = true };
-            canvas.Draw += DrawOn;
+            canvas.Draw += ci =>
+            {
+                if (editorMode)
+                    DrawOn(ci);
+            };
             doc.rootVisualElement.Add(canvas);
             canvas.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            AddParts(fonts);
             // The minimap: Godot's child control of the HUD, drawn over it and hidden with it.
             minimap = new HudMinimap(fonts);
             minimap.Bind(this, arena);
@@ -261,6 +268,23 @@ namespace WolfArena.UI.Hud
             size = ScreenCanvas();
             UpdateSafeArea();
             PlaceMinimap();
+        }
+
+        /// A canvas for each of Parts, as large as the HUD, one over the other, all made here: none comes or goes in a fight (one
+        /// that has nothing to show draws nothing).
+        void AddParts(IUiFonts fonts)
+        {
+            partCanvases = Array.ConvertAll(Parts, p =>
+            {
+                var c = new Canvas2D(fonts) { name = "Hud " + p.Name, OnlyWhenChanged = true };
+                c.Draw += ci =>
+                {
+                    if (!editorMode)
+                        p.Draw(ci);
+                };
+                canvas.Add(c);
+                return c;
+            });
         }
 
         // The fingers in the frame's input phase (one delegate for the HUD's life).
@@ -928,6 +952,8 @@ namespace WolfArena.UI.Hud
             if (canvas == null || !visible)
                 return;
             canvas.QueueRedraw();
+            for (int i = 0; i < partCanvases.Length; i++)
+                partCanvases[i].QueueRedraw();
             minimap.QueueRedraw();
             team?.QueueRedraw();
             netLayer?.QueueRedraw();

@@ -130,6 +130,125 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(shown, Is.GreaterThan(HudFight.PICTURES - 30));
         }
 
+        /// The canvases the HUD's three drawings stand on, in their order: the HUD's own pieces, the team's, the net's.
+        static List<Canvas2D> Pieces(HUD hud, string of)
+            => Canvases(hud).Where(c => c.name.StartsWith(of, StringComparison.Ordinal)).ToList();
+
+        /// "" when `pieces` one over the other show what `whole` draws, else the first call that differs.
+        static string Whole(CanvasSum sum, HUD hud, Action<ICanvas2D> whole, List<Canvas2D> pieces)
+        {
+            sum.Begin(hud.Size, 1f, 0);
+            whole(sum);
+            ulong wanted = sum.Value;
+            sum.Begin(hud.Size, 1f, 0);
+            foreach (Canvas2D c in pieces)
+                c.DrawTo(sum);
+            if (sum.Value == wanted)
+                return "";
+            RecordingCanvas one = new RecordingCanvas(pieces[0].Metrics) { Size = hud.Size }, many = new RecordingCanvas(pieces[0].Metrics) { Size = hud.Size };
+            whole(one);
+            foreach (Canvas2D c in pieces)
+                c.DrawTo(many);
+            for (int i = 0; i < one.Calls.Count && i < many.Calls.Count; i++)
+                if (one.Calls[i].ToString() != many.Calls[i].ToString())
+                    return "call " + i + ": " + many.Calls[i] + " for " + one.Calls[i];
+            return many.Calls.Count + " calls for " + one.Calls.Count;
+        }
+
+        [Test]
+        public void ThePiecesOneOverTheOtherAreTheWholeDrawingAndNoneComesOrGoes([Values(false, true)] bool squad)
+        {
+            using (var fight = new HudFight(fonts, squad, 1))
+            {
+                HUD hud = fight.Sides[0].Hud;
+                var sum = new CanvasSum(new FontMetrics(HudFonts.Of(fonts)));
+                var first = new Dictionary<string, List<Canvas2D>>(StringComparer.Ordinal);
+                void Check(string of, Action<ICanvas2D> whole)
+                {
+                    List<Canvas2D> pieces = Pieces(hud, of);
+                    if (first.TryGetValue(of, out List<Canvas2D> before))
+                        Assert.That(pieces, Is.EqualTo(before), "the same canvases all through the fight");
+                    first[of] = pieces;
+                    string diff = Whole(sum, hud, whole, pieces);
+                    if (diff != "")
+                        Assert.Fail("at " + fight.T.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s: " + of + ": " + diff);
+                }
+                fight.Play(() =>
+                {
+                    if (!hud.Visible)
+                        return;
+                    Check("Hud ", hud.DrawOn);
+                    if (squad)
+                        Check("Team", hud.Team.DrawOn);
+                    Check("HudNet", hud.Net.DrawOn);
+                });
+                Assert.That(first["Hud "].Select(c => c.name).Take(3).Concat(first["Hud "].Select(c => c.name).Skip(17)),
+                    Is.EqualTo(new[] { "Hud Aim", "Hud Gun", "Hud Stick", "Hud settings", "Hud Info", "Hud Over" }));
+            }
+        }
+
+        [Test]
+        public void OnlyWhatAFingerMovesOrARoundChangesIsPainted()
+        {
+            using (var fight = new HudFight(fonts, true, 1))
+            {
+                FightSide s = fight.Sides[0];
+                List<string> Painted()
+                {
+                    s.Hud.PollTouches(fight.Space);
+                    s.Hud.Process(0f);
+                    return PaintWhatIsDue(s.Hud).Select(c => c.name).ToList();
+                }
+                fight.Play(() =>
+                {
+                    PaintWhatIsDue(s.Hud);
+                    if (fight.Picture != 460)               // (after 15.3 s: nobody moves, no finger is down)
+                        return;
+                    s.Player.ReloadingNow = false;
+                    s.Player.ReloadNow = 0f;
+                    Painted();
+                    Assert.That(Painted(), Is.Empty, "nothing changed");
+                    GVec2 at = WolfArena.Save.HudLayout.Center((GDict)s.Hud.Layout["joystick"], new GVec2(s.Hud.Size.x, s.Hud.Size.y));
+                    var stick = new Vector2(at.x, at.y);
+                    s.Fingers.Down(3, fight.Space.ToScreen(stick));
+                    Assert.That(Painted(), Is.EqualTo(new[] { "Hud Stick" }), "a finger on the stick");
+                    for (int i = 1; i <= 3; i++)
+                    {
+                        s.Fingers.Move(3, fight.Space.ToScreen(stick + new Vector2(20f * i, -12f)));
+                        Assert.That(Painted(), Is.EqualTo(new[] { "Hud Stick" }), "it moves");
+                    }
+                    s.Player.AmmoNow--;
+                    Assert.That(Painted(), Is.EqualTo(new[] { "Hud Gun" }), "a round");
+                    s.Player.SpreadNow += 1f;
+                    Assert.That(Painted(), Is.EqualTo(new[] { "Hud Aim" }), "the crosshair opens");
+                    s.Player.MedkitsNow--;
+                    Assert.That(Painted(), Is.EqualTo(new[] { "Hud medkit" }), "a medkit less");
+                    s.Fingers.Up(3);
+                    Assert.That(Painted(), Is.EqualTo(new[] { "Hud Stick" }), "the finger lifts");
+                });
+            }
+        }
+
+        [Test]
+        public void TheLayoutEditorsPreviewIsDrawnInOnePieceUnderItsMinimap()
+        {
+            using (var fight = new HudFight(fonts, true, 1))
+            {
+                HUD hud = fight.Sides[0].Hud;
+                hud.EditorMode = true;
+                hud.Process(0f);
+                var sum = new CanvasSum(new FontMetrics(HudFonts.Of(fonts)));
+                List<Canvas2D> all = Canvases(hud);
+                Assert.That(Whole(sum, hud, hud.DrawOn, all.Where(c => c.name == "Hud").ToList()), Is.EqualTo(""));
+                foreach (Canvas2D c in all.Where(c => c.name.StartsWith("Hud ", StringComparison.Ordinal)))
+                {
+                    var rec = new RecordingCanvas(c.Metrics) { Size = hud.Size };
+                    c.DrawTo(rec);
+                    Assert.That(rec.Calls, Is.Empty, c.name);
+                }
+            }
+        }
+
         [Test]
         public void AHiddenHudIsNotAskedAndShowsWhatWentOnWhenItComesBack()
         {

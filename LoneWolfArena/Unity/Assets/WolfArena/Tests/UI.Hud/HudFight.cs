@@ -178,7 +178,8 @@ namespace WolfArena.UI.Hud.Tests
 
         readonly FightClock clock = new FightClock { Us = 5000000 };
         readonly Func<long> physicsFrames = HUD.PhysicsFrames;
-        readonly CanvasSpace space = CanvasSpace.OfScreen(Screen.width, Screen.height);
+        /// Where a place on the canvas is under a finger.
+        public readonly CanvasSpace Space = CanvasSpace.OfScreen(Screen.width, Screen.height);
         /// The picture that is made now, 0 to PICTURES - 1, and its time in the fight (s).
         public int Picture { get; private set; } = -1;
         public double T { get; private set; }
@@ -226,7 +227,7 @@ namespace WolfArena.UI.Hud.Tests
             foreach (FightSide s in Sides)
             {
                 Script(s);
-                s.Hud.PollTouches(space);
+                s.Hud.PollTouches(Space);
                 s.Hud.Process(1f / A_SECOND);
             }
             return true;
@@ -252,11 +253,11 @@ namespace WolfArena.UI.Hud.Tests
         void Hold(FightSide s, int id, Vector2 at, double from, double to, Func<double, Vector2> move = null)
         {
             if (At(from))
-                s.Fingers.Down(id, space.ToScreen(at));
+                s.Fingers.Down(id, Space.ToScreen(at));
             else if (At(to))
                 s.Fingers.Up(id);
             else if (move != null && In(from, to))
-                s.Fingers.Move(id, space.ToScreen(at + move(T - from)));
+                s.Fingers.Move(id, Space.ToScreen(at + move(T - from)));
         }
 
         void Tap(FightSide s, Vector2 at, double when) => Hold(s, 9, at, when, when + 2.0 / A_SECOND);
