@@ -26,6 +26,9 @@ test('the home page has one thing to do in each state', () => {
   const soon = html(made({ state: 'soon' }), '/');
   assert.doesNotMatch(soon, /href="\/get"|"\/get/);
   assert.match(textOf(soon), /Comes out on Sunday, 27 December 2026, 6 PM NEWS ON TELEGRAM/);
+  assert.match(textOf(live), /What you can play today/);
+  assert.match(textOf(soon), /What you will play/);
+  assert.doesNotMatch(textOf(soon), /\btoday\b/, 'nothing can be played before the launch');
   assert.equal(elements(soon, 'a').filter((a) => attr(a, 'href') === 'https://t.me/kelpvarn_tg' && attr(a, 'class') === 'button').length, 2);
 
   const paused = html(made({ state: 'paused' }), '/');
@@ -66,6 +69,13 @@ test('the tags that search engines and chat apps read', () => {
     'og:image:alt': 'Kelpvarn players in a fight', 'og:locale': 'en_IN', 'twitter:card': 'summary_large_image',
   };
   for (const [k, v] of Object.entries(want)) assert.equal(meta(page, k), v, k);
+  // before the launch they promise no download, and a link in a chat says when the game comes
+  const early = html(made({ state: 'soon' }), '/');
+  assert.match(early, /<title>Kelpvarn: 1v1 and Squad Gun Game for Android \| Official Site<\/title>/);
+  assert.equal(meta(early, 'description'), 'Kelpvarn is a free online gun game for Android: 1 vs 1, duo and squad fights with friends and team voice. About 90 MB. Comes out on Sunday, 27 December 2026.');
+  assert.equal(meta(early, 'og:description'), 'Comes out on Sunday, 27 December 2026, 6 PM. Free. About 90 MB.');
+  assert.equal(meta(html(made({ state: 'soon', launch: { day: '2026-12-27', hour: 'HOUR' } }), '/'), 'og:description'), 'Comes out on Sunday, 27 December 2026. Free. About 90 MB.');
+  assert.equal(meta(html(made({ state: 'paused' }), '/'), 'description'), meta(page, 'description'), 'a pause of some hours is nothing for a search engine');
   const links = elements(page, 'link').map(attributes);
   const rel = (r) => links.filter((l) => l.rel === r);
   assert.equal(rel('canonical')[0].href, 'https://kelpvarn.example/');

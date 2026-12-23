@@ -42,7 +42,12 @@ const NAME = (s) => esc(s.name);
 // (pages/site.css says the same)
 export const WIDE = '(min-width: 560px) and (orientation: landscape)';
 
-export const DESCRIPTION = (s) => `${s.name} is a free online gun game for Android: 1 vs 1, duo and squad fights with friends and team voice. ${s.app.size[0].toUpperCase() + s.app.size.slice(1)}. Get the official APK here.`;
+// What search engines and chat apps show of the page. Before the launch it says when, and promises
+// no download that is not there.
+const SIZE = (s) => `${s.app.size[0].toUpperCase()}${s.app.size.slice(1)}`;
+const TITLE = (s) => `${s.name}: 1v1 and Squad Gun Game${s.state === 'soon' ? ' for Android | Official Site' : ' | Official Android Download'}`;
+export const DESCRIPTION = (s) => `${s.name} is a free online gun game for Android: 1 vs 1, duo and squad fights with friends and team voice. ${SIZE(s)}. ${s.state === 'soon' ? `Comes out on ${s.launch.day}.` : 'Get the official APK here.'}`;
+const SHARED = (s) => (s.state === 'soon' ? `Comes out on ${s.launch.text}. Free. ${SIZE(s)}.` : `Free. ${SIZE(s)}. Play with your friends.`);
 
 // What search engines read about the site, the studio and the game (schema.org). No stars, no
 // number of players: only what is true and stands on the page.
@@ -101,7 +106,7 @@ ${shots.map(([name, alt, text]) => `<li><figure>${image(s, name, alt, ' loading=
 </ul>
 </section>` : ''}
 <section class="wrap row play" aria-labelledby="play">
-<h2 id="play">What you can play today</h2>
+<h2 id="play">${s.state === 'soon' ? 'What you will play' : 'What you can play today'}</h2>
 <ul>
 ${FEATURES.map(([t, d]) => `<li><h3>${nb(esc(t))}</h3><p>${nb(esc(d))}</p></li>`).join('\n')}
 </ul>
@@ -120,14 +125,13 @@ ${safety(s)}
 ${action(s, true)}
 </div>
 </section>`;
-  const size = s.app.size[0].toUpperCase() + s.app.size.slice(1);
   return page(s, {
     path: '/',
     kind: 'home',
-    title: `${s.name}: 1v1 and Squad Gun Game | Official Android Download`,
+    title: TITLE(s),
     description: DESCRIPTION(s),
     shareTitle: `${s.name}: 1v1 and squad gun game for Android`,
-    shareText: `Free. ${size}. Play with your friends.`,
+    shareText: SHARED(s),
     preload: `<link rel="preload" href="${s.at('hero-phone.webp')}" as="image" type="image/webp" media="not all and ${WIDE}" fetchpriority="high">
 <link rel="preload" href="${s.at('hero-wide.webp')}" as="image" type="image/webp" media="${WIDE}" fetchpriority="high">
 `,
