@@ -25,8 +25,10 @@ WORD = the same in one word and small letters, DOMAIN = the bare domain. Before 
     look at all of them), then --write: the icons, the start picture, the screens, the pages and their tests. What else is open
     in art_list.txt. tools/save_secret.sh record KEYS/save_secret. Commit.
  7. On the build machine LW_KEY_DIR = KEYS in env.sh, then Unity/Tools/install_uwrun.sh, install_uwarm.sh, install_fastcheck.sh
-    (their copies hold the name). All tests: tools/rename/test_rename.py, tools/qa/test_*.py, those in Unity/Tools (with
-    test_build_apk.sh and test_release_fence.sh), dotnet_test.sh, the servers', the whole Unity suites.
+    (their copies hold the name). While no build runs, Library/Bee/Android is deleted in every build slot (UW_SLOT_DIR in env.sh):
+    the old build stamp's class still lies there, it would get into the new APK, and the build would refuse that APK. All tests:
+    tools/rename/test_rename.py, tools/qa/test_*.py, those in Unity/Tools (with test_build_apk.sh and test_release_fence.sh),
+    dotnet_test.sh, the servers', the whole Unity suites.
  8. A hardened test APK (WA_HARDEN=1 Unity/Tools/build_apk.sh ...) on a phone: the whole game once, a restart, the phone's log. From
     the same commit the release: Unity/Tools/build_apk.sh --release --version-code N --version-name X.Y.Z ... Before that APK leaves
     the machine: tools/qa/release_codes.py add N X.Y.Z, commit, and step 9 (the crash server takes no report of a build it does not know).
