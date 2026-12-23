@@ -183,7 +183,10 @@ namespace WolfArena.Server.Tests
                 }
                 Assert.That(Golden.Out(api.Cfg), Is.EqualTo(Golden.Str(e["cfg_after"])), state + ": the settings");
                 Assert.That(api.WithdrawPriced(), Is.EqualTo((bool)e["withdraw_priced"]), state + ": withdraw_priced");
-                Assert.That(api.FullText(), Is.EqualTo(Golden.Str(e["full_text"])), state + ": full_text");
+                // (this game's own words, ServerConstsTests.NOT_AS_GODOT, with the number Godot's have)
+                long most = GV.Int(api.Cfg["max_accounts"]);
+                Assert.That(Golden.Str(e["full_text"]), Is.EqualTo(GStr.Format(ServerConstsTests.NOT_AS_GODOT["SERVER_FULL_FMT"].godot, most)), state + ": Godot's full_text");
+                Assert.That(api.FullText(), Is.EqualTo(GStr.Format(ServerConstsTests.NOT_AS_GODOT["SERVER_FULL_FMT"].ours, most)), state + ": full_text");
                 foreach (object c in (List<object>)e["closed_why"])
                 {
                     var pair = (List<object>)c;

@@ -195,9 +195,10 @@ namespace WolfArena.Server
         /// a popup.
         public const string OTHER_APP_TEXT = "THIS PAID ROOM IS PLAYED ON ANOTHER VERSION OF THE GAME. A PAID ROOM ONLY TAKES PLAYERS ON THE SAME VERSION: PICK ANOTHER ROOM OR CREATE YOUR OWN.";
         /// A new account refused (403 "server_full"): what the lobby, the COINS page and PAID CUSTOM say (FullText:
-        /// with the server's own limit, cfg.max_accounts; SERVER_FULL_TEXT is it at the default).
-        public const string SERVER_FULL_FMT = "SERVER IS FULL: THIS IS A PRIVATE TEST (%d PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.";
-        public const string SERVER_FULL_TEXT = "SERVER IS FULL: THIS IS A PRIVATE TEST (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.";
+        /// with the server's own limit, cfg.max_accounts; SERVER_FULL_TEXT is it at the default). Not as Godot, whose words
+        /// call the game a private test (gap_money.txt SERVER IS FULL).
+        public const string SERVER_FULL_FMT = "SERVER IS FULL (%d PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.";
+        public const string SERVER_FULL_TEXT = "SERVER IS FULL (100 PLAYERS MAX). THE GAME ASKS AGAIN THE NEXT TIME IT STARTS.";
         public const string NO_ANSWER = "SERVER NOT REACHABLE";
         /// The Unity game's own (sp-fixnow, S18 W04): Cloudflare's answer once the free plan's daily request cap is
         /// reached (100,000 a day for every Worker together) is its Error 1027 page, not the server's JSON, until the

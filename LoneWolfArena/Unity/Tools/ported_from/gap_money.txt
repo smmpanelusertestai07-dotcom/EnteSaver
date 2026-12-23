@@ -15,6 +15,11 @@ Where this port differs, and why:
     CODE DID NOT WORK only for an answer with no words at all (CoinsTexts.RestoreError). BUY COINS' line wraps
     (CoinsBuy.Start). Tests: Tests/Server/ServerAnswersTests.cs, Tests/UI/RoomsFlowTests.cs, Tests/UI/Coins/CoinsPagesTests.cs
     TheAnswersOwnReasonIsShownWhole, Tests/UI/Search/SearchesTests.cs TheTextsOfASearchThatEnded.
+  SERVER IS FULL   Godot's words for a new account the server has no room for (403 "server_full") call the game a private
+    test. Here they say how many players the server takes (its max_accounts) and that the game asks again at its next start:
+    "SERVER IS FULL (100 PLAYERS MAX). .." (ServerApi.SERVER_FULL_FMT, SERVER_FULL_TEXT) and the lobby's notice "The server has
+    room for 100 players, and every spot is taken. .." (CoinsTexts.FullNote). Tests: ServerConstsTests NOT_AS_GODOT,
+    ServerTextTests WhyTextsAreGodotsInEverySettingsState, CoinsTextsTests ServerFullSaysWhenItAsksAgain.
   A PHONE WHOSE DATE IS AHEAD   the server refuses a call signed with a time half a day or more past its own (409 "clock").
     Godot's run is refused from then on, its date set right or not. Here the time refused is forgotten, and that call and the
     later ones of the run are signed with the server's time (ServerApi.HeadersFor: the phone's clock and ServerOffset); a

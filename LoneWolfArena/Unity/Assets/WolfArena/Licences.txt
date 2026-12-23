@@ -21,10 +21,10 @@ engine), then every NOTICE entry below with its copyright lines, then the licenc
 (with the LLVM Exceptions for libc++), the MIT licence (the Godot Engine, RadeonRays, the Sobol sampler,
 musl, Grisu2, FastNoiseLite, Robert Penner's Easing Functions, ThorVG), NVIDIA's FXAA licence (its conditions and
 disclaimer word for word), the Boost and zlib
-licences, the Unicode License v3 (word for word). The texts come from the packages' own "Third Party
+licences, the Unicode License v3 (word for word); the Tcl licence stands with its part's copyright lines. The texts come from the packages' own "Third Party
 Notices" and LICENSE files (Library/PackageCache; copied word for word into Resources/Licences/LicenceTexts.txt),
-for the Android libraries the Apache License 2.0, and for the Unicode License v3 WolfArena.Core's
-GodotNotices.UnicodeLicenseV3 (GodotNotices.cs also lists the
+for the Android libraries the Apache License 2.0, and for the Unicode License v3 and the Tcl licence WolfArena.Core's
+GodotNotices.UnicodeLicenseV3 and GodotNotices.TclLicence (GodotNotices.cs also lists the
 Godot runtime's parts with their copyright lines); they are shipped inside the game, never downloaded.
 
 SHIPPED IN THE APK
@@ -54,10 +54,34 @@ of them).
     thirdparty/grisu2 prints): MIT (Expat) and Apache License 2.0, Copyright (c) 2009 Florian Loitsch,
     Copyright (c) 2013-2022 Niels Lohmann, Copyright (c) 2018-2023 The simdjson authors (Godot 4.7.2
     credits its Grisu2 to Florian Loitsch and the simdjson authors, Expat and Apache-2.0). NOTICE.
-  - Tcl's strtod as Godot carries it (GodotNumbers.cs): the Tcl licence (BSD-style), Copyright (c)
-    1988-1993 The Regents of the University of California, Copyright (c) 1994 Sun Microsystems, Inc.
-    NOTICE: the notice prints these copyright lines; no text of the Tcl licence is in the project
-    (Godot 4.7.2's own copyright data has no entry for it), so it prints none (the integrator decides).
+  - Tcl's strtod as Godot carries it (GodotNumbers.cs): Copyright (c) 1988-1993 The Regents of the
+    University of California, Copyright (c) 1994 Sun Microsystems, Inc. NOTICE: the notice prints the
+    licence whole under these lines, as it asks (GodotNotices.TclLicence: the file license.terms of Tcl
+    8.4.20, which Tcl's strtod.c names; Godot 4.7.2's own copyright data has no entry for this part).
+    It is the Tcl licence (BSD-style):
+    This software is copyrighted by the Regents of the University of California, Sun Microsystems, Inc.,
+    Scriptics Corporation, ActiveState Corporation and other parties. The following terms apply to all
+    files associated with the software unless explicitly disclaimed in individual files. The authors
+    hereby grant permission to use, copy, modify, distribute, and license this software and its
+    documentation for any purpose, provided that existing copyright notices are retained in all copies
+    and that this notice is included verbatim in any distributions. No written agreement, license, or
+    royalty fee is required for any of the authorized uses. Modifications to this software may be
+    copyrighted by their authors and need not follow the licensing terms described here, provided that
+    the new terms are clearly indicated on the first page of each file where they apply. IN NO EVENT
+    SHALL THE AUTHORS OR DISTRIBUTORS BE LIABLE TO ANY PARTY FOR DIRECT, INDIRECT, SPECIAL, INCIDENTAL,
+    OR CONSEQUENTIAL DAMAGES ARISING OUT OF THE USE OF THIS SOFTWARE, ITS DOCUMENTATION, OR ANY
+    DERIVATIVES THEREOF, EVEN IF THE AUTHORS HAVE BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. THE
+    AUTHORS AND DISTRIBUTORS SPECIFICALLY DISCLAIM ANY WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+    IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. THIS
+    SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, AND THE AUTHORS AND DISTRIBUTORS HAVE NO OBLIGATION TO
+    PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS. GOVERNMENT USE: If you are
+    acquiring this software on behalf of the U.S. government, the Government shall have only "Restricted
+    Rights" in the software and related documentation as defined in the Federal Acquisition Regulations
+    (FARs) in Clause 52.227.19 (c) (2). If you are acquiring the software on behalf of the Department of
+    Defense, the software shall be classified as "Commercial Computer Software" and the Government shall
+    have only "Restricted Rights" as defined in Clause 252.227-7013 (c) (1) of DFARs. Notwithstanding
+    the foregoing, the authors grant the U.S. Government and others acting in its behalf permission to
+    use and distribute the software in accordance with the terms specified in this license.
   - The Mbed TLS base64 decoder's rules (GStr.cs): Apache License 2.0, Copyright The Mbed TLS
     Contributors. NOTICE.
   - Unicode's simple case mappings (GodotCaseTable.cs: Godot's String.to_upper / to_lower tables, made

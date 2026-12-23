@@ -268,13 +268,15 @@ namespace WolfArena.Server.Tests
         {
             ServerApi api = Api();
             string note = CoinsTexts.FullNote(api);
-            Assert.That(note, Is.EqualTo("This is a private test with 100 players max, and every spot is taken. The game asks again the next time it starts.\n\n"
+            Assert.That(note, Is.EqualTo("The server has room for 100 players, and every spot is taken. The game asks again the next time it starts.\n\n"
                 + "TRAINING still works."), "OWNER CHANGE 15 Dec: Godot's last sentence is \"PRACTICE and PLAY WITHOUT INTERNET still work.\"");
+            foreach (string said in new[] { note, api.FullText(), ServerApi.SERVER_FULL_TEXT })
+                Assert.That(GStr.ToUpper(said), Does.Not.Contain("PRIVATE").And.Not.Contain("TEST"), "the game is open to everybody");
             Assert.That(note, Does.Not.Contain("WITHOUT INTERNET"));
             Assert.That(GStr.ToUpper(note), Does.Not.Contain("OWNER"));
             Assert.That(note, Does.Contain("asks again"));
             api.SetCfg(ServerApi.CleanCfg(new GDict { ["max_accounts"] = 300L }));
-            Assert.That(CoinsTexts.FullNote(api), Does.Contain("300 players max"));
+            Assert.That(CoinsTexts.FullNote(api), Does.Contain("room for 300 players"));
             Assert.That(CoinsTexts.FULL_TITLE, Is.EqualTo("SERVER IS FULL"));
             // PillFx._on_added's toast
             Assert.That(CoinsTexts.AddedText(250), Is.EqualTo("+250 COINS ADDED"));
