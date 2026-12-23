@@ -298,11 +298,12 @@ LIVE TODAY (23 Dec 2026, evening)
          c. relay_signed_door on, after b and once few phones still have the old game: they get no line
             then (design/SERVER.txt THE RELAY, THE OWNER'S LIST).
          d. SUPPORT IN THE GAME (support) on, once somebody looks at the panel's page SUPPORT every day
-            (README.txt SUPPORT).
+            (README.txt SUPPORT). The website's help can name it from then on: SITE.txt part 3, point 7.
   CHECK  The new game on a phone that never had it: an account, the lobby, a free match, a paid room made
          and closed again (the fee is back). The old game says that a new version is out.
   BACK   paid_min_version "", min_version_code 0, relay_signed_door off, support off, each within about
-         30 s. wa-api itself only goes forward from now on (step 5).
+         30 s (with support off the website's help must not name it: the same point 7). wa-api itself only
+         goes forward from now on (step 5).
 
 12. LATER, ONE AT A TIME (each on the owner's word)
     recovery_keyed on          once REC_KEY is set and the owner has its copy, and wa-api will not go back

@@ -323,12 +323,19 @@ test('/privacy and /terms show the texts of legal/, whatever stands there', () =
     const page = html(made(), path);
     const { title, body } = legalText(read(file));
     assert.match(page, new RegExp(`<h1>${title}</h1>`));
-    for (const head of body.split('\n').filter((l) => l.startsWith('# '))) assert.ok(page.includes(`<h2>${head.slice(2)}</h2>`), head);
+    for (const head of body.split('\n').filter((l) => l.startsWith('# '))) assert.match(page.split(`>${head.slice(2)}</h2>`)[0], /<h2 id="[a-z0-9]+(?:-[a-z0-9]+)*"$/, head);
     assert.doesNotMatch(page, /[{}]/.exec(textOf(page)) ? /./ : /(?!)/, 'a field that was not filled in');
   }
   assert.deepEqual(legalText('status: final 2026-12-26\ntitle: T\n\n# A\nb'), { title: 'T', from: '2026-12-26', body: '# A\nb' });
   assert.throws(() => legalText('status: soon\ntitle: T\n\nx'), /draft/);
   assert.throws(() => legalText('just text'), /begins with/);
+});
+
+test('every part of Privacy and Terms has an address of its own: /privacy#delete-my-account', () => {
+  const text = '# Who we are\nA.\n\n# Delete my account\nWrite to {mail}.\n\n# {name}: 3 rules & more\nB.\n\n# हमारे नियम\nC.';
+  const heads = legalHtml(made().site, text).match(/<h2[^>]*>.*?<\/h2>/g);
+  assert.deepEqual(heads, ['<h2 id="who-we-are">Who we are</h2>', '<h2 id="delete-my-account">Delete my account</h2>', '<h2 id="3-rules-more">Kelpvarn: 3 rules &amp; more</h2>', '<h2>हमारे नियम</h2>']);
+  assert.throws(() => legalHtml(made().site, '# Your data\nA.\n\n# Your data\nB.'), /two parts called "Your data"/);
 });
 
 test('the name fills the screen, long or short, and never runs over the edge', () => {

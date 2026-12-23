@@ -62,6 +62,10 @@ needs none.
                      "phone": "+91 ...", "hours": "10 AM to 6 PM, Monday to Friday" } }
      Keep the file with the keys: a new computer needs it too. Never put it into brand.json or into a
      commit: what once stood in this repository stays readable for ever.
+  7. "in_game" of the contact in brand.json is false. Set it to true, and deploy, when both are there:
+     the game people download has SETTINGS, ACCOUNT, SUPPORT, and the server's setting "support" is on.
+     The help then names it as the quickest way to us, and as the way to have an account deleted. If
+     support is switched off again, set it back to false: the app then says SUPPORT OPENS SOON.
 
 
 4. DEPLOY

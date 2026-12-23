@@ -83,6 +83,13 @@ test('who sells: nothing to fill in while nothing is sold, and then a name, a pl
   }
 });
 
+test('a word to whoever goes live: whether the help names SUPPORT in the game', () => {
+  const look = (in_game) => ask({ ...done(), contact: { ...done().contact, in_game } }).find((c) => /contact/.test(c.title));
+  assert.match(look(false).look.join('\n'), /the help does not name SUPPORT in the game: right as long as the game or the server does not have it/);
+  assert.match(look(true).look.join('\n'), /the help names SUPPORT in the game: is it on, on the server too\?/);
+  assert.deepEqual([...look(false).faults, ...look(true).faults], []);
+});
+
 test('the facts on the site must be the facts of the file', () => {
   const f = factsOf(APK);
   for (const [k, v, why] of [['version', '1.0.1', /version: brand\.json says 1\.0\.1, the file says 1\.0\.0/], ['bytes', 5, /size/], ['min_sdk', 26, /oldest Android/], ['sha256', 'f'.repeat(64), /SHA-256/], ['certificate_sha256', 'e'.repeat(64), /certificate/], ['package', 'a.b', /package/], ['rights', ['INTERNET'], /rights/], ['about_mb', 150, /about 150 MB/]]) {
@@ -100,6 +107,14 @@ test('words: what a page says, the money list with its one exception, and claims
   assert.equal(moneyWord(said('<p>Send your UPI PIN</p>')), 'UPI');
   for (const t of ['for 10 years', 'millions of', 'the first game', 'best gun game', '50,000 players', '1M+ downloads', 'number one', '#1 in', 'top rated', '100% safe', 'trusted by']) assert.notEqual(claim(t), '', t);
   for (const t of ['4 vs 4', 'two players aim', 'about 90 MB', 'Android 7.1 or newer', 'at the top of the page', 'within 24 hours']) assert.equal(claim(t), '', t);
+});
+
+test('our pages elsewhere: a name that is still a placeholder is not asked for, because that page is somebody else\'s', async () => {
+  const seen = [];
+  const answer = async (url) => { seen.push(url); return { status: 200, text: async () => 'tgme_page_title' }; };
+  const [r] = await placeChecks({ ...done(), handles: { telegram: 'TELEGRAM', youtube: 'kelpvarn_yt', instagram: 'INSTAGRAM', whatsapp: '' } }, answer);
+  assert.deepEqual(seen, ['https://www.youtube.com/@kelpvarn_yt']);
+  assert.deepEqual(r.faults, ['Telegram: our name there is not filled in yet', 'Instagram: our name there is not filled in yet']);
 });
 
 test('our pages elsewhere: a name that nobody has is found', async () => {

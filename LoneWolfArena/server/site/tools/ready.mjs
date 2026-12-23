@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PART_BYTES, moneyWord } from '../../dl/src/build.js';
-import { placeholdersOf, siteOf } from '../src/brand.js';
+import { isPlaceholder, placeholdersOf, siteOf } from '../src/brand.js';
 import { PAGE_HEADERS } from '../src/headers.js';
 import { legalText } from '../pages/legal.mjs';
 import { RIGHTS } from '../pages/check.mjs';
@@ -70,7 +70,10 @@ export function folderChecks(raw, { list, legal = (n) => readFile(`legal/${n}.tx
   if (!raw.launch.day) contact.push('the day of the launch is not set ("launch" in brand.json)');
   if (!Number.isInteger(raw.launch.hour)) contact.push('the hour of the launch is not set (0 to 23)');
   contact.push(...sellerFaults(raw));
-  ask('contact, complaints and the hour of the launch are filled in', contact, raw.contact.seller ? [] : ['no seller stands on /support: right while nothing is sold in the game (SITE.txt, section 3)']);
+  ask('contact, complaints and the hour of the launch are filled in', contact, [
+    ...(raw.contact.seller ? [] : ['no seller stands on /support: right while nothing is sold in the game (SITE.txt, section 3)']),
+    raw.contact.in_game === true ? 'the help names SUPPORT in the game: is it on, on the server too?' : 'the help does not name SUPPORT in the game: right as long as the game or the server does not have it (SITE.txt, section 3)',
+  ]);
 
   const texts = [];
   for (const name of ['privacy', 'terms']) {
@@ -167,11 +170,12 @@ export function fileChecks(raw, f) {
 
 // The question that needs the internet: do our own pages elsewhere exist? Telegram answers 200 for
 // any name; only a channel or a group that exists has a title. Instagram shows a login to programs:
-// then only a person can look.
+// then only a person can look. A placeholder is not asked for: that page would be somebody else's.
 export async function placeChecks(raw, ask = fetch) {
   const faults = [];
   const look = [];
   for (const p of siteOf(raw).places) {
+    if (isPlaceholder(p.handle)) { faults.push(`${p.label}: our name there is not filled in yet`); continue; }
     let answer = null;
     try {
       const r = await ask(p.url, { redirect: 'follow', signal: AbortSignal.timeout(15_000), headers: { 'user-agent': 'Mozilla/5.0 (link check)' } });
