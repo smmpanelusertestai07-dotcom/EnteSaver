@@ -277,7 +277,7 @@ namespace WolfArena.App.Tests
         sealed class LobbyHooksKept
         {
             readonly Action<Lobby, string> openCoins = LobbyHooks.OpenCoins, openFriends = LobbyHooks.OpenFriends,
-                openRooms = LobbyHooks.OpenRooms;
+                openRooms = LobbyHooks.OpenRooms, openInbox = LobbyHooks.OpenInbox;
             readonly Action<Lobby> backInLobby = LobbyHooks.BackInLobby, openWardrobe = LobbyHooks.OpenWardrobe,
                 openProfile = LobbyHooks.OpenProfile, serverFull = LobbyHooks.ServerFull, wearAura = LobbyHooks.WearAura,
                 openLocal = LobbyHooks.OpenLocal;
@@ -292,6 +292,7 @@ namespace WolfArena.App.Tests
                 LobbyHooks.OpenCoins = openCoins;
                 LobbyHooks.OpenFriends = openFriends;
                 LobbyHooks.OpenRooms = openRooms;
+                LobbyHooks.OpenInbox = openInbox;
                 LobbyHooks.BackInLobby = backInLobby;
                 LobbyHooks.OpenWardrobe = openWardrobe;
                 LobbyHooks.OpenProfile = openProfile;

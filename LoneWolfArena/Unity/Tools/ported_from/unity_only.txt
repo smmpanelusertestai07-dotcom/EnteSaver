@@ -60,10 +60,11 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): THE INBOX and SUPPORT, no s
   Tests: Tests/Server/NotesRulesTests.cs, SupportRulesTests.cs, ServerUnitTests.Queue.cs (the poll's path),
   TestWorldBuildTests.cs; Tests/UI/InboxPageTests.cs, InboxWriteTests.cs, InboxTalkTests.cs, InboxLayoutTests.cs,
   InboxButtonTests.cs, InboxScreen.cs (their lobby and their server's answers), EveryPage.Inbox (every text of it on
-  every screen size: PageTextTests.cs, PageBuildTests.cs). On the server's own code: Goldens/Support/local_support.mjs
-  (the real wa-api and the real admin panel over one database in memory, on 127.0.0.1) with
-  Tests/Server/SupportLocalTests.cs (the calls; it starts the script itself, and is ignored without node or
-  server/src/support.js).
+  every screen size: PageTextTests.cs, PageBuildTests.cs); Tests/App/InboxIntegrationTests.cs (PlayMode: the Lobby scene
+  with the app's own hooks). On the server's own code: Goldens/Support/local_support.mjs (the real wa-api and the real
+  admin panel over one database in memory, on 127.0.0.1) with Tests/Server/SupportLocalTests.cs (the calls; it starts
+  the script itself, and is ignored without node or server/src/support.js) and InboxIntegrationTests' last test (the
+  page; the script is started beside the run).
 NEW IN UNITY, no Godot source (the plan's S18 W04; Godot not patched): Cloudflare's daily request cap said as such
   Past the free plan's 100,000 requests a day (every Worker together) Cloudflare answers every call with its Error 1027
   page, not the server's JSON, until 00:00 UTC; Godot reads that as no answer ("net": SERVER NOT REACHABLE), so players
