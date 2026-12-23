@@ -1152,6 +1152,9 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
     MATCH_SERVER_KEY_CF     on wa-api and on wa-match, the same value (the signed requests between
                             them, and the room passes)
     MATCH_SERVER_KEY_NODE   on wa-api and in the Node host's environment, the same value
+    MATCH_TICKET_KEY_CF, MATCH_TICKET_KEY_NODE   on wa-api only: what it signs the tickets for that host
+                            with, once the host's MATCH_TICKET_KEY is a value of its own (a machine that
+                            made its keys itself: house/HOUSE.txt JOINING). Not set: MATCH_TICKET_KEY
   A host without its own key, and wa-api for that host, use the one shared MATCH_SERVER_KEY
   instead, the same on both sides; once a host's own key is set, the shared one is never read for
   it (one rule for both sides: match/src/host/sign.js hostKey). wa-match alone wants its own: without
