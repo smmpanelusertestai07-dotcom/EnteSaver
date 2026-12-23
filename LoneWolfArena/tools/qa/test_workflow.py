@@ -152,6 +152,7 @@ class Workflow(unittest.TestCase):
             ("a list with nothing in it", "pull_request", [], "true", "true"),
             ("a push of the Unity project", "push", [game + "Unity/A.cs"], "true", "false"),
             ("a push of the world", "push", [game + "server/world/test/kit.test.mjs"], "true", "true"),
+            ("a match host's kit", "push", [game + "server/house/machine/setup.sh"], "true", "true"),
             ("a push as long as GitHub's longest list", "push", [game + "Unity/%d.cs" % i for i in range(300)], "true", "true"),
             ("a run by hand", "workflow_dispatch", [], "true", "true"),
         ]
@@ -171,7 +172,7 @@ class Workflow(unittest.TestCase):
         job = self.jobs["world"]
         self.assertRegex(job, r"\n?    needs: changes\n    if: needs\.changes\.outputs\.world == 'true'\n")
         self.assertRegex(self.jobs["changes"], r"\n      world: \$\{\{ steps\.look\.outputs\.world \}\}\n")
-        self.assertIn("node --disable-warning=ExperimentalWarning --test world/test/*.test.mjs", job)
+        self.assertIn("node --disable-warning=ExperimentalWarning --test world/test/*.test.mjs house/test/*.test.mjs\n", job)
         self.assertRegex(job, r'node-version: "22"')
         self.assertNotIn("secrets.", job)
         self.assertNotIn("permissions:", job, "the workflow's own: to read the repository, no more")

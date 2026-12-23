@@ -30,7 +30,7 @@ concurrency:
 jobs:
   # The Godot game's job below takes 49 minutes and reads nothing of LoneWolfArena/Unity: it does not run for a pull
   # request whose files are all in there. (Its checks read the server's code too, so a change of the server runs it.)
-  # The test world's job runs only for a change of server/world, server/match, server/src or this file.
+  # The test world's job runs only for a change of server/world, server/house, server/match, server/src or this file.
   # (tools/qa/test_workflow.py runs this script with a stand-in for gh.)
   changes:
     if: github.event_name != 'workflow_dispatch' || inputs.rehearsal == ''
@@ -70,7 +70,7 @@ jobs:
           world=true
           if [ "$count" -gt 0 ] && [ "$count" -lt "$most" ]; then
             if [ "$EVENT" = pull_request ] && ! grep -qv '^LoneWolfArena/Unity/' <<< "$files"; then godot=false; fi
-            grep -Eq '^(LoneWolfArena/server/(world|match|src)/|\.github/workflows/lonewolf-arena\.yml$)' <<< "$files" || world=false
+            grep -Eq '^(LoneWolfArena/server/(world|house|match|src)/|\.github/workflows/lonewolf-arena\.yml$)' <<< "$files" || world=false
           fi
           echo "the Godot game's job runs: $godot; the test world's job runs: $world"
           { echo "godot=$godot"; echo "world=$world"; } >> "$GITHUB_OUTPUT"
@@ -250,8 +250,8 @@ jobs:
         run: npm test
 
   # The test world (LoneWolfArena/server/world: wa-api, the relay and the match server on one machine of
-  # our own, and the tools that set such a machine up): its own node tests, which npm test leaves out,
-  # about 3 minutes. No secret, and no network once the packages are there: the machine's provider and
+  # our own, and the tools that set such a machine up) and the kit of a match host of the live game
+  # (LoneWolfArena/server/house): their own node tests, which npm test leaves out, about 5 minutes. No secret, and no network once the packages are there: the machine's provider and
   # the door in front of the world are stand-ins on this runner, every key is made on the spot. The
   # packages as on that machine (world/npm.sh): what package-lock.json names, each checked against its
   # hash there, and no package's own script is run.
@@ -259,7 +259,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.world == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -281,7 +281,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Test
-        run: node --disable-warning=ExperimentalWarning --test world/test/*.test.mjs
+        run: node --disable-warning=ExperimentalWarning --test world/test/*.test.mjs house/test/*.test.mjs
 
   # The Unity port's checks that need no Unity Editor and no Unity licence: the same
   # LoneWolfArena/Unity/Tools/ci_unity_free.sh as on a lane's machine (check_project.py, every
