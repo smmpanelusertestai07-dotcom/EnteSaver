@@ -856,7 +856,8 @@ the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBO
                prize, op
   ledger       n, pid, d, pd, w, kind, ref, at, bal, note
   ip_days      h (a keyed hash of an IP with its counter and day: hello, IP_KEY; the comment in
-               0001, a salted SHA-256, is from before src/iphash.js), day, n, op
+               0001, a salted SHA-256, is from before src/iphash.js), day, n, op (the counter's name
+               stands before it, but in the rows of new accounts: src/iphash.js WHOSE ROW IT IS)
   pay_orders   oid, pid, pack, coins, inr, vkey, url, state (pending | paid | failed | orphan |
                upi_refunded), created, expires, paid_at, utr, op, next_check, misses, failed_at,
                closed_at, asked_inr, asked_coins, orphan_at, refunded_at, refunded_by,

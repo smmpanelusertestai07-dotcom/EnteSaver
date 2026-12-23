@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, before, describe, test } from 'node:test';
 import { MADE as SERVERS_MADE, T0, audit, buyCoins, challenge, clock, coins, makeEnv, makeKeys, players, post, setCfg, startWith, sweep } from '../../test/helpers.mjs';
+import { NEW_ACCOUNTS_PER_IP } from '../../src/config.js';
 import { MADE } from '../src/checks/ledger.js';
 import { DAY, HOUR, MIN, accounts, at, dayOf, insertRow, readOnly, room, rowsOf, world } from './helpers.mjs';
 
@@ -214,6 +215,24 @@ describe('a new player can come in', () => {
     assert.equal(await looks(w, 'networks'), 'off number_not_known', 'more than the number: the server has a higher one');
     w.env.PER_ADDRESS = '500';
     assert.equal(await looks(w, 'networks'), 'ok');
+  });
+  test('networks: only new accounts count, not the look-ups after a reinstall nor the words to SUPPORT from that address', async () => {
+    clock.set(NOW);
+    const env = makeEnv({}, { support: true });
+    const w = world({ DB: readOnly(env.DB) });
+    const [a, b] = await players(env, 2);
+    const o = { ip: a.ip };
+    const seen = async () => { const r = await w.look('networks', NOW); return [say(r), r.n]; };
+    for (let i = 0; i < 3; i++) assert.equal((await post(env, a, '/v1/restore/find', { dev: 'd'.repeat(64) }, o)).status, 404);
+    for (const p of [a, b]) assert.equal((await post(env, p, '/v1/support/send', { topic: 'other', words: 'Where do I see my coins?' }, o)).status, 200);
+    // (the rows: a new account from each of two addresses; two messages and three look-ups from the first one)
+    assert.deepEqual(rowsOf(env.DB, 'SELECT n FROM ip_days ORDER BY n').map((r) => r.n), [1, 1, 2, 3]);
+    for (const n of [NEW_ACCOUNTS_PER_IP, 3000]) {
+      env.DB.db.prepare('UPDATE ip_days SET n = ? WHERE n > 1').run(n);
+      assert.deepEqual(await seen(), ['ok', { top: 1 }], `${n} of each`);
+    }
+    env.DB.db.prepare('UPDATE ip_days SET n = ? WHERE n = 1').run(NEW_ACCOUNTS_PER_IP);
+    assert.deepEqual(await seen(), ['bad used_up', { n: 2 }]);
   });
 });
 
