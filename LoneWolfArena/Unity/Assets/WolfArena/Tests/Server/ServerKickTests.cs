@@ -399,6 +399,28 @@ namespace WolfArena.Server.Tests
             Assert.That(said, Is.Empty, "an answer about a room he has left");
         }
 
+#if !UNITY_5_3_OR_NEWER
+        /// The lobby's frames in an open paid room, its host's and a player's, allocate nothing between two calls. (dotnet only:
+        /// Unity's Mono counts a thread's allocations otherwise.)
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TheLobbysFramesInAPaidRoomAllocateNothing(bool host)
+        {
+            if (host)
+                Host();
+            else
+                InARoom();
+            for (int i = 0; i < 20; i++)
+                api.Process(0.001);
+            int calls = desk.Said.Count;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++)
+                api.Process(0.001);
+            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L));
+            Assert.That(desk.Said.Count, Is.EqualTo(calls), "no call went in these frames");
+        }
+#endif
+
         [Test]
         public void ALobbyAnswerAloneEndsNothing()
         {

@@ -132,8 +132,13 @@ namespace WolfArena.Server
                 return;
             stillInAsk = false;
             string tid = PaidTid();
-            if (tid == "" || Flag(Paid, "started"))
-                return;
+            if (tid != "" && !Flag(Paid, "started"))
+                AskStillIn(tid);
+        }
+
+        /// (A function of its own: what the answer needs is made for a call, not in every frame.)
+        void AskStillIn(string tid)
+        {
             Request("GET", "/v1/t/" + GStr.UriEncode(tid), null, r =>
             {
                 if (!r.Ok || PaidTid() != tid || Flag(Paid, "started") || !(r.Data.Get("t") is GDict t) || !(r.Data.Get("me") is GDict me))
