@@ -856,7 +856,8 @@ the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBO
                prize, op
   ledger       n, pid, d, pd, w, kind, ref, at, bal, note
   ip_days      h (a keyed hash of an IP with its counter and day: hello, IP_KEY; the comment in
-               0001, a salted SHA-256, is from before src/iphash.js), day, n, op
+               0001, a salted SHA-256, is from before src/iphash.js), day, n, op (the counter's name
+               stands before it, but in the rows of new accounts: src/iphash.js WHOSE ROW IT IS)
   pay_orders   oid, pid, pack, coins, inr, vkey, url, state (pending | paid | failed | orphan |
                upi_refunded), created, expires, paid_at, utr, op, next_check, misses, failed_at,
                closed_at, asked_inr, asked_coins, orphan_at, refunded_at, refunded_by,
@@ -1460,9 +1461,9 @@ server/README.txt DOWNLOAD SITE)
   that reaches the last byte has handed it over. HEAD, 304, 416, a range that neither starts nor
   ends the file, the page and its files count nothing. Nothing about who: no IP, no user agent, no
   cookie, no time finer than the day. It is written after the answer has started (waitUntil); a
-  failure (no binding, no table yet, D1 down) is logged and never touches the download. Only wa-dl
-  writes it; the admin panel's HOME reads it (ADMIN PANEL, THE PAGES, HOME); the download page never
-  shows it.
+  failure (no binding, no table yet, D1 down) is logged and never touches the download. Only wa-dl and
+  the public website write it, which adds its own downloads by the same statement (server/SITE.txt);
+  the admin panel's HOME reads it (ADMIN PANEL, THE PAGES, HOME); the download page never shows it.
 - THE TEST SLOT (dl/src/test.js; pack.sh --test and --test-clear: server/README.txt DOWNLOAD SITE,
   THE TEST LINK): one test build for the integrator's own test phones, beside the players' build
   and never in its place, at /<TOKEN>/t/<key>/<name> (GET, HEAD). The KV key "t" = {id, name, size,

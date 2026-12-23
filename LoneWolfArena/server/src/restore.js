@@ -49,7 +49,7 @@ export async function restoreFind(cx) {
   if (!isDev(b.dev)) throw bad();
   const ip = cx.req.headers.get('cf-connecting-ip') || 'none';
   const h = await ipDayHash(cx.env, 'restore', ip, cx.now);
-  const op = randomHex(16);
+  const op = `restore ${randomHex(16)}`; // (whose row it is stands before the token: src/iphash.js)
   const db = cx.env.DB;
   const r = await db.batch([
     db

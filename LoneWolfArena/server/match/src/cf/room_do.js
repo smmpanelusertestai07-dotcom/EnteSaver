@@ -91,6 +91,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       this.room = null;
       this.timer = null;
       this.alarmAt = -1;                            // the alarm set (ms; -1 none)
+      this.armed = null;                            // ... and the storage's word that it is
       this.wiped = false;
       this.shelf = new Shelf(ctx.storage);
       const api = env?.API;
@@ -99,8 +100,14 @@ export function makeRoomObject(Base, { admit = null } = {}) {
           method: 'POST', headers, body, signal: AbortSignal.timeout(OUTBOX.TIMEOUT_MS),
         })) : null,
         key: ownKey(env),
-        keep: (id, entry) => this.shelf.put(`out:${id}`, entry),
-        drop: (id) => this.shelf.del(`out:${id}`),
+        keep: (id, entry) => {
+          this.shelf.put(`out:${id}`, entry);
+          this.unkept.delete(id);
+        },
+        drop: (id) => {
+          this.unkept.delete(id);
+          this.shelf.del(`out:${id}`);
+        },
         now: () => Date.now(),
         log: (line) => console.error(line),
       });
@@ -108,7 +115,8 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       this.netAsk = null;
       this.lines = new Lines();                     // the phones' lines, each with what the Worker saw of it
       this.ending = null;                           // the timer of end()
-      this.unkept = false;                          // a report could not be written down: only this object has it
+      this.unkept = new Set();                      // the reports that could not be written down: only this object has them
+      this.again = null;                            // ... and the timer that keeps it awake for their next try (stay)
       this.said = false;                            // the matchmaker knows that the match is over (over)
       this.was = '';                                // the room of a match that was over before this object was made anew
       this.stats = new NetStats();
@@ -121,7 +129,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
      * lines ended with it: the phones come back with their tickets.
      */
     load() {
-      const saved = this.shelf.saved();
+      let saved = this.shelf.saved();
       let net = null;
       for (const [k, v] of this.shelf.all()) {
         if (k === NET_KEY) net = v;
@@ -129,6 +137,10 @@ export function makeRoomObject(Base, { admit = null } = {}) {
           this.outbox.load(k.slice(4), v);
           this.was = k.slice(4).split(':')[0];      // (a report's id: host/report.js)
         }
+      }
+      if (saved && this.outbox.entries.has(`${saved.config?.id}:r`)) {
+        this.shelf.unsave();                        // (its result is there: the match is over, whatever its last save says)
+        saved = null;
       }
       if (saved) {
         if (net) this.net = netOfKept(net);         // ROUND TRIPS: the settings its room had (a cap and its lobby wait go on)
@@ -185,16 +197,18 @@ export function makeRoomObject(Base, { admit = null } = {}) {
 
     /**
      * The alarm: a restarted object restored its room on the way here; the reports go again. A room older than any match
-     * can be (guard.js LIFE_MS) is VOID.
+     * can be (guard.js LIFE_MS) is VOID. It throws when the next alarm could not be set: the runtime calls it again then.
      */
     async alarm() {
       this.alarmAt = -1;
+      this.armed = null;
       const { room } = this;
       if (room && !room.finished) {
         if (Date.now() - room.createdAt >= LIFE_MS) room.match.voidMatch(room.tick);
         this.watch();
       }
       await this.send();
+      await this.armed;
     }
 
     /** The match is over: the matchmaker, told once, can make one room more (guard.js). */
@@ -212,7 +226,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       }
     }
 
-    /** While the room runs, an alarm at most WATCH_MS away (set again when it fires). */
+    /** While the room runs, an alarm at most WATCH_MS away (set again when it fires; one that was not taken, with the next save). */
     watch() {
       this.arm(Date.now() + WATCH_MS);
     }
@@ -220,8 +234,11 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     arm(at) {
       if (this.alarmAt >= 0 && this.alarmAt <= at) return;
       this.alarmAt = at;
-      this.ctx.storage.setAlarm(at, { allowUnconfirmed: this.lines.size > 0 })       // (shelf.js: no player waits for it)
-        .catch((e) => console.error('wa-match: no alarm:', String(e)));
+      this.armed = this.ctx.storage.setAlarm(at, { allowUnconfirmed: this.lines.size > 0 });       // (shelf.js: no player waits for it)
+      this.armed.catch((e) => {
+        if (this.alarmAt === at) this.alarmAt = -1;
+        console.error('wa-match: no alarm:', String(e));
+      });
     }
 
     /** Sends what the outbox has due; then the next try's alarm, or the storage emptied once all is done. */
@@ -241,12 +258,21 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       }
       this.endSoon();
       const next = this.outbox.next();
-      if (next >= 0) return this.arm(next);
+      if (next >= 0) {
+        if (this.unkept.size) this.stay(next);
+        return this.arm(next);
+      }
       if (this.room && !this.room.finished) return;
       if (this.wiped) return;
       this.wiped = true;
       this.alarmAt = -1;
       this.shelf.wipe().catch((e) => console.error('wa-match: storage not emptied:', String(e)));
+    }
+
+    /** Only this object has a report: it stays awake until the next try, whether its alarm could be set or not. */
+    stay(at) {
+      clearTimeout(this.again);
+      this.again = setTimeout(() => this.send(), Math.max(0, at - Date.now()));
     }
 
     /** The match is over and every line closed: a look END_MS later at whether they are gone. */
@@ -262,7 +288,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     async end() {
       this.ending = null;
       if (!this.lines.size) return;
-      if (this.unkept && this.outbox.size) return this.endSoon(OUTBOX.FIRST_MS);
+      if (this.unkept.size && this.outbox.size) return this.endSoon(OUTBOX.FIRST_MS);
       const written = this.ctx.storage.sync().catch((e) => console.error('wa-match: the storage did not say that all is written:', String(e)));
       await Promise.race([written, new Promise((ok) => setTimeout(ok, SYNC_MS))]);
       this.ctx.abort('wa-match: the match is over, its last lines are ended');
@@ -347,24 +373,29 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     /** The room's store (core/room.js): its save, its result and its tampering kicks. */
     store() {
       return {
-        save: (state) => this.shelf.save(state, this.lines.size > 0),
+        save: (state) => {
+          this.shelf.save(state, this.lines.size > 0);
+          this.watch();
+        },
         result: (row) => {
+          const report = resultReport('cf', row);
           try {
-            this.ctx.storage.transactionSync(() => {    // both land, or neither
-              this.outbox.add(resultReport('cf', row));
+            this.shelf.together(() => {
+              this.outbox.add(report);
               this.shelf.unsave();
             });
           } catch (e) {
-            this.unkept = true;
+            this.unkept.add(report.id);
             console.error('wa-match: the result is not kept:', String(e));   // (still sent from memory)
           }
           this.send();
         },
         tamper: (account, reason, evidence, slot) => {
+          const report = tamperReport('cf', this.room ? this.room.id : '', account, reason, evidence, slot);
           try {
-            this.outbox.add(tamperReport('cf', this.room ? this.room.id : '', account, reason, evidence, slot));
+            this.outbox.add(report);
           } catch (e) {
-            this.unkept = true;
+            this.unkept.add(report.id);
             console.error("wa-match: a tampering kick's report is not kept:", String(e));   // (still sent from memory)
           }
           this.send();

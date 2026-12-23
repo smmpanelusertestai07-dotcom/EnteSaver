@@ -2,7 +2,8 @@
 // object is awake and by the message that comes in. So this host holds only so many rooms at once and makes only so many
 // new ones a day, whoever asks and for whatever reason, and no room goes on for longer than a match can last
 // (room_do.js alarm). Past a number, a new search, a new room code and a START hear "full", as from a machine that has no
-// room; who waits already keeps his place and plays as soon as a room is over (core/matchmaker.js, A HOST THAT CAN BE FULL).
+// room; who waits already keeps his place and plays as soon as a room is over (core/matchmaker.js, A HOST THAT CAN BE FULL),
+// but once the day has no room more he hears it too: he would wait until tomorrow.
 //
 // A PAID ROOM is made whenever its first player comes: his fee is taken. wa-api asks this host before it starts a paid
 // challenge (src/match.js refereeThere, the ask "leave"), and that is where the answer is no while there is no room, a
@@ -59,7 +60,8 @@ export class Guard {
 
   /** The owner's two numbers, as they were within GUARD_TTL. Only the first ask of an object waits for them. */
   async fresh() {
-    if (this.readAt !== null && this.now() - this.readAt < GUARD_TTL) return;
+    const age = this.now() - this.readAt;     // (less than nothing: the clock was set back)
+    if (this.readAt !== null && age >= 0 && age < GUARD_TTL) return;
     this.reading ??= this.read().finally(() => { this.reading = null; });
     if (this.readAt === null) await this.reading;
   }
@@ -97,6 +99,11 @@ export class Guard {
   today() {
     const n = this.days.get(dayOf(this.now())) ?? {};
     return Object.values(n).reduce((a, b) => a + b, 0);
+  }
+
+  /** Does no match that ends make room for another: the day's rooms are used up, or the owner allows none? */
+  spent() {
+    return this.limits.rooms === 0 || this.today() >= this.limits.day;
   }
 
   /** Is there room for one more (paying: for one whose players pay)? The log hears of the first "no" of a day. */

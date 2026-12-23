@@ -108,7 +108,8 @@ const problems = (text) => {
 test('E3: no wrangler.toml carries a secret (every Worker of the server)', () => {
   const files = tomlFiles().map((f) => relative(ROOT, f).split('\\').join('/')).sort();
   for (const w of ['wrangler.toml', 'admin/wrangler.toml', 'pay/wrangler.toml', 'match/wrangler.toml',
-    'relay/wrangler.toml', 'diag/wrangler.toml', 'dl/wrangler.toml', 'backup/wrangler.toml']) {
+    'relay/wrangler.toml', 'diag/wrangler.toml', 'dl/wrangler.toml', 'backup/wrangler.toml', 'site/wrangler.toml',
+    'watch/wrangler.toml']) {
     assert.ok(files.includes(w), `${w} is read`);
   }
   for (const f of files) {
@@ -160,7 +161,7 @@ test('E3: the check finds a secret in [vars], in an environment, in any table or
 
 test('E3: the secret names cover every secret the Workers read, and none is a plain setting', () => {
   for (const n of ALLOWED_VARS) assert.ok(!SECRET_NAMES.has(n), n);
-  const src = ['src', 'admin/src', 'pay/src', 'match/src', 'relay/src', 'diag/src', 'dl/src', 'backup/src', 'watch/src'];
+  const src = ['src', 'admin/src', 'pay/src', 'match/src', 'relay/src', 'diag/src', 'dl/src', 'backup/src', 'site/src', 'watch/src'];
   const js = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory()
     ? (SKIP_DIRS.has(e.name) ? [] : js(join(dir, e.name)))
     : (/\.(m?js)$/.test(e.name) ? [join(dir, e.name)] : [])));

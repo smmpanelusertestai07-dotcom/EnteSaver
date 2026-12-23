@@ -22,6 +22,7 @@ for (const [name, dir] of [
   ['wa-admin', 'admin/'],
   ['wa-dl', 'dl/'],
   ['wa-site', 'site/'],
+  ['wa-match', 'match/'],
   ['wa-diag', 'diag/'],
   ['wa-backup', 'backup/'],
   ['wa-watch', 'watch/'],
