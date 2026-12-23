@@ -38,12 +38,12 @@ namespace WolfArena.UI.Tests
         }
 
         /// The game's server as far as a first run needs it: every hello is answered, and the encrypted copies are kept by the
-        /// look-up id they are filed under. `Waits`: a look-up gets no answer before Answer().
+        /// look-up id they are filed under. `Waits`: a look-up gets no answer before Answer(). `Away`: the phone has no internet.
         sealed class CopyServer : IHttp
         {
             public readonly Dictionary<string, string> Copies = new Dictionary<string, string>(StringComparer.Ordinal);
             public readonly List<string> Asked = new List<string>();
-            public bool Waits;
+            public bool Waits, Away;
             public int Saves;
             readonly List<Action> waiting = new List<Action>();
 
@@ -54,7 +54,9 @@ namespace WolfArena.UI.Tests
                 string path = req.Url.Substring(ServerApi.BaseUrl().Length);
                 Asked.Add(path);
                 GDict body = string.IsNullOrEmpty(req.Body) ? new GDict() : GodotJson.ParseString(req.Body) as GDict ?? new GDict();
-                if (Waits && path == DeviceRestore.FIND_PATH)
+                if (Away)
+                    done(new HttpResp { Result = 2, Code = 0 });
+                else if (Waits && path == DeviceRestore.FIND_PATH)
                     waiting.Add(() => done(To(path, body)));
                 else
                     done(To(path, body));
@@ -280,6 +282,21 @@ namespace WolfArena.UI.Tests
             Until(() => !PlayerId.StartsWith("CREATING", StringComparison.Ordinal), "the player ID is on the name page");
             Assert.That(PlayerId, Is.EqualTo(Cloud.FriendCode(install.P.Id)));
             Assert.That(page.Step, Is.EqualTo("profile"), "nothing to welcome him back to: he chooses his name");
+        }
+
+        [Test]
+        public void WithoutInternetANewPlayerHasHisIdAndGoesOnWithHisName()
+        {
+            server.Away = true;
+            PutOnAgain();
+            Press("GuestButton");
+            Until(() => !PlayerId.StartsWith("CREATING", StringComparison.Ordinal), "the player ID is on the name page");
+            Assert.That(server.Asked, Does.Contain(DeviceRestore.FIND_PATH), "asked, and no answer");
+            Assert.That(PlayerId, Is.EqualTo(Cloud.FriendCode(install.P.Id)));
+            page.ProfileBox.Q<UiLineEdit>("NameField").Text = "NEW WOLF";
+            Press("ConfirmButton");
+            Until(() => scenes.Current == SceneNames.Lobby, "on to the lobby");
+            Assert.That((install.Profile["name"], install.Profile["guest_ok"]), Is.EqualTo(((object)"NEW WOLF", (object)true)));
         }
 
         [Test]
