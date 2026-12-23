@@ -1897,10 +1897,10 @@ namespace WolfArena.Game.Online.Tests
             return heard;
         }
 
-        List<string> OwnHands() => Heard("reload_mag", "reload_shell", "pump", "heal", "heal_done");
+        List<string> OwnHands() => Heard("reload_ar", "reload_lever", "heal", "heal_done");      // (the first gun and the first shotgun)
 
         [Test]
-        public void TheOwnReloadIsHeardOnceAndAShotgunsPumpAsItIsDone()
+        public void TheOwnReloadIsHeardOnceAsTheGunsOwn()
         {
             DuoFighting();
             me.GunMag = 12;
@@ -1911,13 +1911,13 @@ namespace WolfArena.Game.Online.Tests
                 Frame();
                 fighters.Step(0.05f);                   // (a frame with no new YOUR STATE)
             }
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_mag -4" }), "start_reload, once for the whole reload");
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_ar -4" }), "start_reload, once for the whole reload");
             me.Reload = 0;
             me.GunMag = 30;
             Frame();
             Assert.That(OwnHands().Count, Is.EqualTo(1), "a magazine's end is silent");
 
-            // the shotgun: its shells, then the pump as the magazine is full
+            // the shotgun: its shells and its pump, one sound
             audio.Calls.Clear();
             me.Gun = (byte)Shotgun();
             me.GunMag = 2;
@@ -1930,7 +1930,7 @@ namespace WolfArena.Game.Online.Tests
             me.GunMag = 7;
             Frame();
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4", "PlayAt pump -5" }), "_on_reload_done");
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }), "the pump is in it");
 
             // put somewhere by the room on the tick it starts: heard all the same
             audio.Calls.Clear();
@@ -1939,12 +1939,12 @@ namespace WolfArena.Game.Online.Tests
             me.Extra = MeFlags.ExtraMovedByRoom;
             Frame();
             me.Extra = 0;
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }));
             me.Reload = 0;
             me.GunMag = 7;
             Frame();
 
-            // given up for the sidearm, then for a knock: no pump
+            // given up for the sidearm, then for a knock
             audio.Calls.Clear();
             me.GunMag = 3;
             me.Reload = 900;
@@ -1960,7 +1960,7 @@ namespace WolfArena.Game.Online.Tests
             me.Reload = 0;
             me.Flags = MeFlags.Alive | MeFlags.OnFloor | MeFlags.Knocked;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4", "PlayAt reload_shell -4" }), "given up: no pump");
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4", "PlayAt reload_lever -4" }), "each its start alone");
         }
 
         [Test]
@@ -2009,7 +2009,7 @@ namespace WolfArena.Game.Online.Tests
             Frame();
             me.Reload = 900;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }));
 
             // the connection lost and back in the middle of it: the same reload goes on
             audio.Calls.Clear();
@@ -2024,7 +2024,7 @@ namespace WolfArena.Game.Online.Tests
             me.Reload = 0;
             me.GunMag = 7;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt pump -5" }), "its end is heard");
+            Assert.That(OwnHands(), Is.Empty, "its end is in the sound that began it");
 
             // a round's end in the middle of a reload and of a med kit: the next round starts with full hands, unheard
             audio.Calls.Clear();
@@ -2037,7 +2037,52 @@ namespace WolfArena.Game.Online.Tests
             me.GunMag = 7;
             Frame();
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }), "reset_for_round is no reload done");
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }), "reset_for_round is no reload done");
+        }
+
+        [Test]
+        public void TheOwnReloadsSoundStopsWhenItIsGivenUp()
+        {
+            Audio sounds = Audio.CreateForTests();
+            try
+            {
+                Services.Register<IAudio>(sounds);
+                DuoFighting();
+                me.GunMag = 3;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.False);
+                me.Reload = 900;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.True);
+                me.Reload = 0;
+                me.Hand = (byte)MatchKit.Side;
+                me.SideMag = 12;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.False, "a switch");
+                me.Hand = (byte)MatchKit.Gun;
+                Frame();
+                me.Reload = 900;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.True);
+                me.Reload = 0;
+                me.Flags = MeFlags.OnFloor;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.False, "out");
+                me.Flags = MeFlags.Alive | MeFlags.OnFloor;
+                Frame();
+                me.Reload = 900;
+                Frame();
+                me.Reload = 0;
+                me.GunMag = 30;
+                Frame();
+                Assert.That(fighters.ReloadSoundPlaying, Is.True, "done: it is heard to its end");
+            }
+            finally
+            {
+                sounds.Shutdown();
+                UnityEngine.Object.DestroyImmediate(sounds.gameObject);
+                Services.Register<IAudio>(audio);
+            }
         }
 
         [Test]
@@ -2108,7 +2153,7 @@ namespace WolfArena.Game.Online.Tests
             Frame();
             me.Reload = 900;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_shell -4" }));
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_lever -4" }));
 
             // the line lost and back while the room went on: that reload is long done
             audio.Calls.Clear();
@@ -2118,7 +2163,7 @@ namespace WolfArena.Game.Online.Tests
             me.Reload = 0;
             me.GunMag = 7;
             Frame();
-            Assert.That(OwnHands(), Is.Empty, "_on_reload_done was seconds ago: no pump now");
+            Assert.That(OwnHands(), Is.Empty, "done seconds ago: nothing now");
 
             // and one that began meanwhile (an empty magazine): under way already
             BackOnANewSocket();
@@ -2129,7 +2174,7 @@ namespace WolfArena.Game.Online.Tests
             me.Reload = 0;
             me.GunMag = 7;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt pump -5" }), "its end is heard");
+            Assert.That(OwnHands(), Is.Empty, "its end is in the sound that began it");
 
             // a med kit that ended meanwhile
             me.Hp = MatchQuant.Hp10(80);
@@ -2206,7 +2251,7 @@ namespace WolfArena.Game.Online.Tests
             Frame();
             me.Reload = 900;
             Frame();
-            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_mag -4" }));
+            Assert.That(OwnHands(), Is.EqualTo(new[] { "PlayAt reload_ar -4" }));
             // the round's last YOUR STATE (still reloading) and the next ROUND, read in one frame
             for (int i = 0; i < SnapsAFrame; i++)
                 Snap();

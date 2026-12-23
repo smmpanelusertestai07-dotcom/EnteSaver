@@ -223,6 +223,8 @@ namespace WolfArena.Game.Online
 
         /// Whether the player's own med kit's loop plays (fighter.gd: is_instance_valid(_heal_sound)).
         public bool HealSoundPlaying => ownSounds.HealSoundPlaying;
+        /// Whether the player's own reload is heard (tests).
+        public bool ReloadSoundPlaying => ownSounds.ReloadSoundPlaying;
 
         // team_arena.gd _update_shadow_cut: the far fighters' shadows at LOW and MEDIUM (the offline team match's own)
         readonly ShadowCut shadowCut = new ShadowCut(Ids);

@@ -88,6 +88,8 @@ assets/fonts/title.ttf 19eeff1 571bf90
 assets/fonts/ui_bold.ttf 19eeff1 571bf90
 assets/fonts/ui_semibold.ttf 19eeff1 571bf90
 assets/audio/ar_shot.wav 19eeff1 571bf90
+  Since 23 Dec 2026 the shots, steps, bullet hits, explosion, punch_hit and match_ambience in Resources/Audio are the Unity
+  game's own (unity_only.txt): never copy these from assets/audio again. reload_mag, reload_shell and pump are not used there.
 assets/audio/bullet_whiz.wav 19eeff1 f49cdd9
 assets/audio/countdown_beep.wav 19eeff1 571bf90
 assets/audio/countdown_go.wav 19eeff1 571bf90
