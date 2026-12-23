@@ -153,6 +153,7 @@ class Player {
     this.heard = -1;             // the tick up to which its phone surely got everything (the PINGs it answered)
     // The room stood still and its phone's clock went on: its ticks come early until it heard so (_badTick).
     this.told = KNOWS;           // it KNOWS; UNTOLD; TELLING it now; or told: the time in the PING right behind that snapshot
+    this.owed = 0;               // so many ticks the room lost that it has not heard of
     this.sent = -1;              // the newest tick it sent on this line; -1: none yet
     this.run = -1;               // the first of the ticks it sends one after the other now (_newRun)
     this.back = false;           // told that it is early, and not gone back since
@@ -216,6 +217,7 @@ export class MatchRoom {
     this.firstJoin = -1;
     this.lateTicks = 0;
     this.skips = new Window(LIMITS.WINDOW_S);       // the ticks the room itself skipped of late (_stoodStill)
+    this.stoodAt = -Infinity;                       // when it skipped the last ones
     this.endAt = -1;
     this.resultSent = false;
     this.finished = false;          // over, its sockets closed (closed() is the host's call)
@@ -442,9 +444,13 @@ export class MatchRoom {
     const ms = (skipped * 1000) / TICK_HZ;
     this.lateTicks += skipped;
     this.stood += ms;
-    const lost = this.skips.add(this.hostAt - this.stood, skipped);
+    this.stoodAt = this.hostAt - this.stood;
+    const lost = this.skips.add(this.stoodAt, skipped);
     this.measures.stood(this.tick);
-    for (const p of this.slots) p.told = UNTOLD;
+    for (const p of this.slots) {
+      p.owed = p.told === KNOWS ? skipped : p.owed + skipped;
+      p.told = UNTOLD;
+    }
     for (const c of this.conns.values()) {
       c.tokenAt -= ms;                             // (the phones sent on: their buckets filled meanwhile)
       if (c.probe) this._probeAgain(c.probe);
@@ -949,8 +955,10 @@ export class MatchRoom {
    * counts as ever, and all of them are dropped as ever.
    */
   _badTick(p, rel, now, early) {
-    const lost = this.skips.add(now, 0);
-    if (lost > 0) {
+    // what the room lost of late or, if that is more, all this phone has yet to hear of: so far ahead can it be, and so much
+    // later does it hear (first the room has to step the ticks it sent before)
+    const lost = Math.max(p.owed, this.skips.add(now, 0));
+    if (now - this.stoodAt < LIMITS.WINDOW_S * 1000 + (lost * 1000) / TICK_HZ) {
       if (early && p.told !== KNOWS && rel < LIMITS.QUEUE + LIMITS.CATCH_UP + lost && this._answers(p, now)) return;
       if (!early && p.again > 0) {
         p.again--;

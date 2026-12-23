@@ -140,6 +140,30 @@ test('a phone that stood still itself while the machine did takes the room for f
   }
 });
 
+test('a slow phone that stands still itself again and again after the machine did, so it hears late that it is early: nobody pays', () => {
+  for (const first of ORDERS) {
+    const w = fightOn(first, { limits: STRICT, each: [{ way: 40 }, { way: 100 }] }), { m, room, phones: [a, b] } = w, what = `the ${first} first`;
+    // each time its clock starts again further on than the room is, and what it reads before the room is there tells it nothing
+    const naps = (times) => {
+      for (let i = 0; i < times; i++) {
+        for (const p of [a, b]) p.nap(150);
+        m.advance(1000);
+      }
+    };
+    m.later(1300, () => { a.nap(150); b.nap(150); });
+    m.stand(1500);
+    m.advance(100);
+    naps(6);
+    m.stand(4300);
+    m.advance(100);
+    naps(5);
+    m.advance(12000);
+    nobodyPaid(w, what);
+    everybodyPlays(w, what);
+    assert.ok(room.slots.every((p) => p.bad.sum === 0), `${what}: not one of their ticks is held against them`);
+  }
+});
+
 test('a phone just back on a new line when the machine stands still: none of its first ticks is held against it', () => {
   for (const first of ORDERS) {
     for (const ms of [420, 437]) {                         // (its new line goes on with the very next tick after its old one's last)
@@ -294,10 +318,14 @@ test('who heard that he is early and goes on as before is put out from then on a
 });
 
 test('further ahead than the room fell behind: put out and reported after a standstill as without one', () => {
-  for (const stood of [0, 1000]) {
+  for (const [stood, before] of [[0, 0], [1000, 0], [200, 3]]) {
     const { m, room, phones: [a] } = fightOn('messages');
+    for (let i = 0; i < before; i++) {           // (longer ones, that everybody heard of long ago)
+      m.stand(3000);
+      m.advance(LIMITS.WINDOW_S * 1000);
+    }
     m.stand(stood);
-    m.advance(500);                              // (found back by now)
+    m.advance(before ? 0 : 500);                 // (found back by now)
     const p = room.players[0], from = p.nextSeq + LIMITS.QUEUE + LIMITS.CATCH_UP + Math.ceil((stood * 60) / 1000);
     const sent = p.counts.early + p.counts.duplicate;
     for (let i = 0; i < 40 && a.kicks.length === 0; i++) {
@@ -307,6 +335,27 @@ test('further ahead than the room fell behind: put out and reported after a stan
     assert.deepEqual(a.kicks, [KICK.IMPOSSIBLE], `after ${stood} ms`);
     assert.deepEqual(m.tampered.map((x) => [x[0], x[1], x[3]]), [['acct-0', 'IMPOSSIBLE', 0]]);
     assert.ok(p.counts.early + p.counts.duplicate - sent <= LIMITS.BAD_TICKS + 10, `after ${stood} ms: as soon as ever`);
+  }
+});
+
+test('ticks numbered by the newest snapshot, far ahead: found out on a machine that stood still too', () => {
+  for (const stood of [0, 1000]) {
+    const { m, phones: [a, b] } = fightOn('timer');
+    let n = 0;
+    const next = () => {
+      if (!a.sock) return;
+      const seq = a.snap.ackSeq + 1 + a.trip + 40 + (n++ % 5 ? 0 : 1);
+      a.send(a.sock, { type: CT.INPUT, count: 2, seq, viewTick: 0, viewFrac: 0, ticks: [tickOf({}), tickOf({})] });
+      m.later(2 * TICK_MS, next);
+    };
+    a._frame = a._steer = () => {};
+    next();
+    m.advance(500);
+    m.stand(stood);
+    const from = m.t, most = (LIMITS.BAD_TICKS + 1) * TICK_MS + (stood ? LIMITS.WINDOW_S * 1000 + stood : 0) + 200;
+    while (a.kicks.length === 0 && m.t - from < 40000) m.advance(10);
+    assert.deepEqual([a.kicks, b.kicks], [[KICK.IMPOSSIBLE], []], `after ${stood} ms`);
+    assert.ok(m.t - from <= most, `after ${stood} ms: ${m.t - from} ms after the machine went on`);
   }
 });
 
