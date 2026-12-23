@@ -1,0 +1,215 @@
+// The machine in Mumbai in one paste (../google.sh, ../house.mjs paste): the line itself runs here, git really fetches the
+// kit from a repository beside it, and the provider's program is a stand-in that keeps what exists in a folder, refuses
+// what the real one refuses (a network that is in use, a machine that is protected) and writes every call down.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { run } from '../house.mjs';
+import { newPair } from '../seal.mjs';
+import { textOf } from '../start.mjs';
+import { API, REPO, folder, repository } from './machine.mjs';
+
+const OPERATOR = `seal ${newPair('seal').pub}\nsign ${newPair('sign').pub}\n`;
+const COMMIT = repository().again((dir) => writeFileSync(join(dir, 'house/operator.txt'), OPERATOR));
+
+const GCLOUD = `#!/bin/bash
+echo "$*" >>"$CLOUD/calls"
+no() { echo "ERROR: (gcloud.$1) $2" >&2; exit 1; }
+has() { [ -e "$CLOUD/is/$1" ] || no "$1" "The resource was not found"; }
+name= net= sub= addr= z= m= text= proj=
+for a in "$@"; do case $a in --network=*) net=\${a#*=} ;; --subnet=*) sub=\${a#*=} ;; --address=*) addr=\${a#*=} ;; --zone=*) z=\${a#*=} ;; --machine-type=*) m=\${a#*=} ;; --metadata-from-file=user-data=*) text=\${a#*=user-data=} ;; --project=*) proj=\${a#*=} ;; esac; done
+case "$*" in
+  'config get-value project'*) cat "$CLOUD/current" 2>/dev/null; exit ;;
+  'projects list '*) cat "$CLOUD/projects"; exit ;;
+  'billing projects describe '*billingEnabled*) grep -qx -- "$4" "$CLOUD/paid" && echo True || echo False; exit ;;
+  'billing projects describe '*) echo billingAccounts/000000-000000-000000; exit ;;
+  'billing accounts describe '*) echo INR; exit ;;
+  'billing budgets list '*) cat "$CLOUD/is/budget" 2>/dev/null; exit 0 ;;
+  'billing budgets create '*) echo billingAccounts/000000-000000-000000/budgets/1 >"$CLOUD/is/budget"; exit ;;
+esac
+grep -qx -- "$proj" "$CLOUD/paid" || no services 'Billing must be enabled for activation of service'
+[ "$1" != services ] || { : >"$CLOUD/is/on"; exit; }
+[ -e "$CLOUD/is/on" ] || no compute 'Compute Engine API has not been used in this project before or it is disabled'
+shift
+[ "$1" != networks ] || [ "$2" != subnets ] || shift
+kind=$1 verb=$2 name=$3
+f=$kind-$name
+case $verb in
+  describe)
+    case $kind in regions) cat "$CLOUD/region"; exit ;; project-info) cat "$CLOUD/project"; exit ;; esac
+    has "$f"
+    case "$*" in *'value(address)'*) echo 203.0.113.7 ;; *user-data*) cat "$CLOUD/is/$f.text" ;; *) echo "$name" ;; esac ;;
+  list) for x in "$CLOUD"/is/instances-*; do case $x in *'*' | *.text) ;; *) case "$*" in *"name=\${x##*-} "* | *"labels.house:"*) cat "$x" ;; esac ;; esac; done ;;
+  get-serial-port-output) printf '[   12.3] systemd[1]: Started.\\r\\nhouse: 4 Docker, its packages\\r\\n' ;;
+  create)
+    [ ! -e "$CLOUD/is/$f" ] || no "$f" 'already exists'
+    [ -z "$net" ] || has "networks-$net"
+    if [ $kind = instances ]; then
+      has "subnets-$sub"; has "addresses-$addr"; has firewall-rules-house-web
+      ! grep -qx -- "$m $z" "$CLOUD/full" 2>/dev/null || no instances 'ZONE_RESOURCE_POOL_EXHAUSTED: The zone does not have enough resources available to fulfill the request'
+      ! grep -qx -- "$m" "$CLOUD/toomuch" 2>/dev/null || no instances "Quota 'T2D_CPUS' exceeded. Limit: 2.0 in region asia-south1."
+      echo "$z $m RUNNING $name" >"$CLOUD/is/$f"
+      cp "$text" "$CLOUD/is/$f.text"
+      : >"$CLOUD/is/protected-$name"
+    else : >"$CLOUD/is/$f"; fi ;;
+  update) rm -f "$CLOUD/is/protected-$name" ;;
+  delete)
+    has "$f"
+    [ $kind != instances ] || [ ! -e "$CLOUD/is/protected-$name" ] || no instances 'Resource cannot be deleted if it is protected against deletion'
+    [ $kind != addresses ] || [ ! -e "$CLOUD/is/instances-$name" ] || no addresses 'is already being used by'
+    [ $kind != networks ] || { [ ! -e "$CLOUD/is/subnets-$name" ] && [ ! -e "$CLOUD/is/firewall-rules-$name-web" ]; } || no networks 'is already being used by'
+    rm -f "$CLOUD/is/$f" "$CLOUD/is/$f.text" ;;
+  start) ;;
+  *) no "$kind" "what is $verb?" ;;
+esac
+`;
+/** An account: which projects it has, which of them have a bill, what it may use. */
+function account({ projects = ['my-project-1'], paid = ['my-project-1'], current = '', region = 'CPUS 24.0 0.0\nT2D_CPUS 8.0 0.0\n', project = 'CPUS_ALL_REGIONS 12.0 0.0\n', full = '', toomuch = '', box = true } = {}) {
+  const T = folder();
+  mkdirSync(join(T, 'is'));
+  mkdirSync(join(T, 'bin'));
+  for (const [k, v] of Object.entries({ projects: `${projects.join('\n')}\n`, paid: `${paid.join('\n')}\n`, current, region, project, full, toomuch, calls: '' })) writeFileSync(join(T, k), v);
+  const curl = `#!/bin/bash\n${box ? 'while [ $# -gt 1 ]; do [ "$1" != -o ] || o=$2; shift; done; [ -e "$CLOUD/is/instances-g1" ] && echo \'{"state":"x"}\' >"$o"' : 'exit 35'}\n`;
+  for (const [k, v] of Object.entries({ gcloud: GCLOUD, curl })) {
+    writeFileSync(join(T, 'bin', k), v);
+    chmodSync(join(T, 'bin', k), 0o755);
+  }
+  return {
+    T,
+    is: () => readdirSync(join(T, 'is')).sort(),
+    text: () => readFileSync(join(T, 'is/instances-g1.text'), 'utf8'),
+    there: (f) => existsSync(join(T, 'is', f)),
+    set: (f, text) => writeFileSync(join(T, f), text),
+    /** The line in that shell: { code, said, last, calls }. */
+    paste(line) {
+      writeFileSync(join(T, 'calls'), '');
+      const r = spawnSync('bash', ['-c', line], {
+        encoding: 'utf8', timeout: 60000,
+        env: { PATH: `${join(T, 'bin')}:/usr/bin:/bin`, CLOUD: T, HOME: T, TMPDIR: T, PAUSE: '0', TRIES: '3', GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: `url.file://${repository().dir}.insteadOf`, GIT_CONFIG_VALUE_0: REPO, GIT_CONFIG_KEY_1: 'safe.directory', GIT_CONFIG_VALUE_1: '*' },
+      });
+      const said = `${r.stdout}${r.stderr}`;
+      return { code: r.status, said, last: r.stdout.trim().split('\n').at(-1), calls: readFileSync(join(T, 'calls'), 'utf8').trim().split('\n') };
+    },
+  };
+}
+/** The line as house.mjs writes it. */
+async function lineOf(...more) {
+  let line = '';
+  const said = [];
+  const code = await run(['paste', '--api', API, '--commit', COMMIT, '--repo', REPO, ...more], { out: (t) => { line += t; }, say: (t) => said.push(t), note: (t) => said.push(t), git: (args) => spawnSync('git', ['-C', repository().dir, ...args], { encoding: 'utf8' }).stdout });
+  return { code, line, said: said.join('\n') };
+}
+const makes = (r) => r.calls.filter((c) => / (create|enable|delete|update|start) /.test(c)).map((c) => c.split(' ').filter((w) => !w.startsWith('--')).join(' '));
+
+test('one paste makes all of it, in the order in which each part has what it needs, and its last line has nothing secret', async () => {
+  const { line } = await lineOf();
+  assert.ok(line.length < 480 && line.trim().split('\n').length === 1, `${line.length}`);
+  const a = account();
+  const r = a.paste(line);
+  assert.equal(r.code, 0, r.said);
+  assert.equal(r.last, 'HOUSE g1 203-0-113-7.sslip.io t2d-standard-8 asia-south1-a ready');
+  assert.deepEqual(makes(r), [
+    'services enable compute.googleapis.com billingbudgets.googleapis.com cloudbilling.googleapis.com', 'compute networks create house', 'compute networks subnets create house', 'compute firewall-rules create house-web',
+    'compute addresses create g1', 'compute instances create g1', 'billing budgets create',
+  ]);
+  const call = (what) => r.calls.find((c) => c.includes(what));
+  for (const flag of ['--allow=tcp:80,tcp:443', '--direction=INGRESS', '--network=house', '--target-tags=house']) assert.ok(call('firewall-rules create').includes(flag), flag);
+  for (const flag of ['--zone=asia-south1-a', '--machine-type=t2d-standard-8', '--image-family=ubuntu-2404-lts-amd64', '--image-project=ubuntu-os-cloud', '--boot-disk-size=20GB', '--network-tier=STANDARD', '--no-service-account', '--no-scopes',
+    '--metadata=block-project-ssh-keys=TRUE,serial-port-enable=FALSE', '--deletion-protection', '--restart-on-failure', '--tags=house']) assert.ok(call('instances create').includes(` ${flag}`), flag);
+  assert.ok(call('budgets create').includes('--budget-amount=20000INR ') && call('budgets create').includes('--credit-types-treatment=exclude-all-credits'));
+  // the machine's text is the one that house.mjs text writes for the same machine
+  assert.equal(a.text(), textOf({ name: 'g1', host: '203-0-113-7.sslip.io', api: API, repo: REPO, commit: COMMIT, free: 200, operator: OPERATOR }));
+
+  // the same line again: nothing is made twice, and it says the same
+  const again = a.paste(line);
+  assert.equal(again.code, 0, again.said);
+  assert.equal(again.last, r.last);
+  assert.deepEqual(makes(again), []);
+});
+
+test('it calls nothing but its own list, always for the one project, and never the account\'s own matters', async () => {
+  const { line } = await lineOf('--cores', '4', '--host', 'match.example.in');
+  const a = account({ projects: ['old-one', 'my-project-1'], current: 'old-one' });
+  const seen = [line, line, line.replace(/google\.sh up .*$/m, 'google.sh look'), line.replace(/google\.sh up .*$/m, 'google.sh away')].flatMap((l) => a.paste(l).calls);
+  const list = /^(config get-value project|projects list|billing (projects|accounts) describe|billing budgets (list|create)|services enable|compute (regions|project-info|networks|networks subnets|firewall-rules|addresses|instances) describe|compute instances (list|create|update|delete|get-serial-port-output)|compute (networks|networks subnets|firewall-rules|addresses) (create|delete))( |$)/;
+  for (const c of seen) {
+    assert.match(c, list);
+    if (/^(compute|services) /.test(c)) assert.match(c, / --project=my-project-1 --quiet$/, c);
+    if (c.includes('old-one')) assert.match(c, /^billing projects describe old-one /, 'of another project it asks only whether it has a bill');
+  }
+  assert.ok(seen.some((c) => c.includes('--machine-type=t2d-standard-4')) && !seen.some((c) => c.includes('t2d-standard-8')), 'as many cores as asked for');
+  assert.deepEqual(a.is(), ['budget', 'on'], 'and away leaves nothing that costs money');
+});
+
+test('the largest machine that the account and the zones allow', async () => {
+  const { line } = await lineOf();
+  for (const [more, last] of [
+    [{ project: 'CPUS_ALL_REGIONS 5.0 0.0\n' }, /t2d-standard-4 asia-south1-a ready$/],
+    [{ region: 'T2D_CPUS 8.0 5.0\n' }, /t2d-standard-2 asia-south1-a ready$/],
+    [{ full: 't2d-standard-8 asia-south1-a\nt2d-standard-8 asia-south1-b\n' }, /t2d-standard-8 asia-south1-c ready$/],
+    [{ full: ['a', 'b', 'c'].map((z) => `t2d-standard-8 asia-south1-${z}\n`).join('') }, /t2d-standard-4 asia-south1-a ready$/],
+    [{ toomuch: 't2d-standard-8\nt2d-standard-4\n' }, /t2d-standard-2 asia-south1-a ready$/],
+  ]) {
+    const r = account(more).paste(line);
+    assert.equal(r.code, 0, r.said);
+    assert.match(r.last, last);
+  }
+  const none = account({ region: 'T2D_CPUS 0.0 0.0\n' });
+  const r = none.paste(line);
+  assert.equal(r.code, 1);
+  assert.match(r.last, /^HOUSE g1 - - - STOPPED at: 3 of 8: .*too few cores \(Mumbai 0, all 12\)$/);
+  assert.deepEqual(none.is(), ['on'], 'nothing was made');
+});
+
+test('which project: the only one with a bill, else it does not guess', async () => {
+  const { line } = await lineOf();
+  const closed = account({ paid: [] });
+  const r = closed.paste(line);
+  assert.equal(r.code, 1);
+  assert.match(r.last, /^HOUSE g1 - - - STOPPED at: 1 of 8: your project: no project of this account has a bill yet/);
+  assert.deepEqual(makes(r), []);
+  const two = account({ projects: ['one-project', 'two-project'], paid: ['one-project', 'two-project'] });
+  assert.match(two.paste(line).last, /STOPPED at: 1 of 8: .*2 projects with a bill/);
+  const asked = two.paste(line.replace(/\n$/, ' --project two-project\n'));
+  assert.match(asked.last, / ready$/);
+  assert.ok(asked.calls.filter((c) => c.startsWith('compute')).every((c) => c.includes('--project=two-project')));
+});
+
+test('a machine that is not up yet is no fault: the line says so, how far it is, and what it says is for the chat', async () => {
+  const { line } = await lineOf();
+  const r = account({ box: false }).paste(line);
+  assert.equal(r.code, 0, r.said);
+  assert.equal(r.last, 'HOUSE g1 203-0-113-7.sslip.io t2d-standard-8 asia-south1-a NOT READY YET, it says: 4 Docker, its packages');
+});
+
+test('away takes only what the line has made', async () => {
+  const { line } = await lineOf();
+  const away = line.replace(/google\.sh up .*$/m, 'google.sh away');
+  const a = account();
+  a.set('is/on', '');
+  a.set('is/instances-g1', 'asia-south1-a e2-micro RUNNING \n');
+  const r = a.paste(away);
+  assert.equal(r.code, 1);
+  assert.match(r.last, /a machine called g1 that this line has not made$/);
+  assert.deepEqual(makes(r), []);
+  const empty = account();
+  empty.set('is/on', '');
+  assert.match(empty.paste(away).last, /AWAY, nothing of it is left that costs money$/);
+});
+
+test('no line without its parts, and none for a commit without the operator\'s keys', async () => {
+  for (const wrong of [['--cores', '3'], ['--host', 'x;id'], ['--name', 'G']]) assert.equal((await lineOf(...wrong)).code, 2, wrong.join(' '));
+  let said = '';
+  const code = await run(['paste', '--api', API, '--commit', repository().first, '--repo', REPO], { out: () => assert.fail('no line'), note: (t) => { said += t; }, git: () => '' });
+  assert.equal(code, 1);
+  assert.match(said, /has no house\/operator\.txt/);
+  // and should such a commit get there all the same, the script itself stops before it asks for anything
+  const { line } = await lineOf();
+  const a = account();
+  const r = a.paste(line.replaceAll(COMMIT, repository().first));
+  assert.equal(r.code, 1);
+  assert.match(r.last, /no keys of the operator/);
+  assert.deepEqual(makes(r), []);
+});
