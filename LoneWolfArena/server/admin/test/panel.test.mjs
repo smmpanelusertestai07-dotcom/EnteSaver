@@ -103,15 +103,30 @@ function body(name) {
   return m[0];
 }
 
-test('words that are true: MAINTENANCE closes the coin parts, never the game (free play goes on)', () => {
+test('words that are true: MAINTENANCE closes the coin parts and new online matches, never the game (a match under way goes on, and so does the relay)', () => {
   // (src/index.js: a maintenance text closes the paid rooms, BUY COINS, WITHDRAW, gifts and
-  // RESTORE COINS; free play, a match already running and the relay go on)
+  // RESTORE COINS; src/match.js matchesShut: and every new match on the match server. A match
+  // already running and the relay, that is the free matches of the Godot game, go on)
   assert.deepEqual(quoted().filter((t) => /GAME (?:IS )?CLOSED|clos\w* the game|game (?:is )?(?:open|clos)|game CLOSES|game OPENS/i.test(t)), []);
   const m = js.match(/\n    maintenance: \{([\s\S]*?)\n    \},/);
   assert.ok(m, 'maintenance has its entry on SETTINGS');
-  assert.match(m[1], /what: '[^']*coin[^']*Free play goes on\.'/);
-  assert.match(body('pageHome'), /'MAINTENANCE: COINS CLOSED'/);
-  assert.match(body('settingRow'), /badge\('COINS CLOSED', 'bad'\)/);
+  assert.match(m[1], /what: '[^']*coin parts and new online matches[^']*Running matches go on\.'/);
+  assert.match(m[1], /old: `[^`]*The Godot versions keep their free matches\.`/);
+  assert.match(body('pageHome'), /'MAINTENANCE: COINS AND NEW MATCHES CLOSED'/);
+  assert.match(body('pageHome'), /'GAME STATUS' \}\), d\.maintenance \? badge\('MAINTENANCE', 'bad'\)/);
+  assert.match(body('settingRow'), /const on = s\.key === 'maintenance' && !!s\.value;[\s\S]*badge\('ON', 'bad'\)/);
+});
+
+test('words that are true: NEW ONLINE MATCHES says what it closes and what the game shows then, and HOME shows when it is off', () => {
+  const m = js.match(/\n {4}match_open: \{([\s\S]*?)\n {4}\},/);
+  assert.ok(m, 'match_open has its entry on SETTINGS');
+  assert.match(m[1], /title: 'NEW ONLINE MATCHES',\n {6}type: 'flag',\n {6}what: 'OFF: no new match[^']*free or paid: NOT AVAILABLE RIGHT NOW\. Running ones go on\.'/);
+  assert.match(m[1], /old: 'The Godot versions play phone to phone: nothing changes for them\.'/);
+  assert.match(body('pageHome'), /\['NEW ONLINE MATCHES', d\.match_open !== false\]/);
+  // the game's own words for a ticket refused with 403 "off" or 503 "maintenance"
+  const api = readFileSync(new URL('../../../Unity/Assets/WolfArena/Scripts/Server/ServerApi.cs', import.meta.url), 'utf8');
+  assert.match(api, /public const string CLOSED_TEXT = "NOT AVAILABLE RIGHT NOW";/);
+  assert.match(api, /\["maintenance"\] = CLOSED_TEXT, \["off"\] = CLOSED_TEXT/);
 });
 
 test('words that are true: BLOCK refuses coin actions at once and online play within an hour; UNBLOCK lets the game back within 10 minutes', () => {
@@ -183,7 +198,8 @@ test('words that are true: a setting reaches the server within a minute and the 
   assert.ok(page.includes('No game update needed: the server follows a change within a minute, phones within 5 minutes.'), 'SETTINGS');
   const sheet = body('settingSheet');
   assert.match(sheet, /: `\$\{m\.title\} saved\. Phones follow within 5 minutes\.`;/, 'the message after a save');
-  assert.ok(quoted(sheet).includes('The coin parts open again within 2 minutes.'), 'MAINTENANCE ended');
+  assert.ok(quoted(sheet).includes('Coins and new online matches close within a minute. Matches under way go on.'), 'MAINTENANCE set');
+  assert.ok(quoted(sheet).includes('Coins and online matches open again within 2 minutes.'), 'MAINTENANCE ended');
   assert.match(js, /\n {4}chat_keep_h: \{[^\n]*what: '[^']*\. Applied within an hour\.'/, 'CHAT KEPT FOR');
   assert.equal(PRUNE_EVERY, 60 * 60 * 1000);
   // no word says a change is live everywhere sooner

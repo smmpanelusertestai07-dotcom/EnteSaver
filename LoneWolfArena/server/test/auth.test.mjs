@@ -70,6 +70,7 @@ describe('status', () => {
         gift_amounts: [1, 5, 10],
         gift_daily_max: 50,
         withdraw_min_bought: 10,
+        match_open: true,
         paid_min_version: '',
         adult_only: false,
         buy_day_max_inr: 0,

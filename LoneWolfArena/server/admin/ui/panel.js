@@ -1421,7 +1421,7 @@
           h(
             'div.banner-body',
             null,
-            h('b', { text: 'MAINTENANCE: COINS CLOSED' }),
+            h('b', { text: 'MAINTENANCE: COINS AND NEW MATCHES CLOSED' }),
             h('p', { text: `Players see: ${d.maintenance}` }),
             h('div.btns', null, h('a.btn.btn-sm', { href: hrefOf('settings', { key: 'maintenance' }) }, icon('settings'), 'CHANGE IN SETTINGS')),
           ),
@@ -1489,12 +1489,12 @@
           h(
             'section.card',
             null,
-            h('div.card-head', null, h('h2.card-title', { text: 'GAME STATUS' }), d.maintenance ? badge('COINS CLOSED', 'bad') : badge('OPEN', 'good')),
+            h('div.card-head', null, h('h2.card-title', { text: 'GAME STATUS' }), d.maintenance ? badge('MAINTENANCE', 'bad') : badge('OPEN', 'good')),
             h(
               'div.card-body',
               null,
               kv([['NOTICE', d.notice ? d.notice : h('span.dim', { text: 'No notice' })]]),
-              h('div.pills', null, FEATURES.map(([k, t]) => pill(t, { off: f[k] === false, ico: f[k] === false ? 'x' : 'check', sr: f[k] === false ? ' off' : ' on' }))),
+              h('div.pills', null, [...FEATURES.map(([k, t]) => [t, f[k] !== false]), ['NEW ONLINE MATCHES', d.match_open !== false]].map(([t, on]) => pill(t, { off: !on, ico: on ? 'check' : 'x', sr: on ? ' on' : ' off' }))),
               h('div.btns', null, h('a.btn.btn-sm', { href: hrefOf('settings', { key: 'features' }) }, icon('settings'), 'CHANGE IN SETTINGS')),
             ),
           ),
@@ -2994,7 +2994,7 @@
 
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
-    ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
+    ['THE GAME', ['maintenance', 'notice', 'features', 'match_open', 'room_pass', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
     ['MONEY', ['packs', 'fees', 'paid_sizes', 'paid_rooms_day_max', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
@@ -3011,9 +3011,9 @@
       title: 'MAINTENANCE',
       type: 'text',
       max: 120,
-      what: 'Text here closes the coin parts for everybody and shows them the text. Free play goes on.',
+      what: 'Text here closes the coin parts and new online matches, and players see it. Running matches go on.',
       empty: 'Empty: nothing is closed',
-      old: `${OLD} do not show the text; their coin buttons say SERVER NOT REACHABLE.`,
+      old: `${OLD} say SERVER NOT REACHABLE, not the text. The Godot versions keep their free matches.`,
     },
     notice: { title: 'NOTICE', type: 'text', max: 120, what: 'One line every phone shows on the main screen. Empty: no notice.', empty: 'Empty: no notice', old: `${OLD} do not show it.` },
     features: { title: 'SWITCHES', type: 'features', what: 'Parts of the game, on or off for everybody.', old: `${OLD} still show the buttons of a part that is off; they say SERVER NOT REACHABLE.` },
@@ -3183,6 +3183,12 @@
       what: 'Cloudflare room links carry a pass; wa-match refuses others. Turn on once wa-api and wa-match run.',
       old: SERVER_SIDE,
     },
+    match_open: {
+      title: 'NEW ONLINE MATCHES',
+      type: 'flag',
+      what: 'OFF: no new match in the new game, free or paid: NOT AVAILABLE RIGHT NOW. Running ones go on.',
+      old: 'The Godot versions play phone to phone: nothing changes for them.',
+    },
     match_friends_only: {
       title: 'FRIENDS ONLY IN MATCHMAKING',
       type: 'flag',
@@ -3297,7 +3303,7 @@
     return h(
       'div.set',
       { id: `set-${s.key}`, cls: s.bad ? 'bad-set' : on ? 'hot-set' : '' },
-      h('h3.set-title', null, m.title, s.bad ? badge('NOT VALID', 'bad') : on ? badge('COINS CLOSED', 'bad') : s.stored ? badge('CHANGED', 'info') : null),
+      h('h3.set-title', null, m.title, s.bad ? badge('NOT VALID', 'bad') : on ? badge('ON', 'bad') : s.stored ? badge('CHANGED', 'info') : null),
       change,
       h('p.set-what', { text: m.what }),
       h('div.set-now', null, settingView(s.key, s.value, m)),
@@ -3469,9 +3475,9 @@
         const closes = s.key === 'maintenance' && !!value && !s.value;
         const opens = s.key === 'maintenance' && !value && !!s.value;
         const review = [h('div.diff', null, now(s.value), h('div.new', null, h('span.lbl', { text: 'NEW' }), settingView(s.key, value, m)))];
-        if (closes) review.push(h('div.msg.msg-bad', null, icon('alert'), h('span', { text: 'The coin parts close for everybody within a minute. Free play goes on.' })));
+        if (closes) review.push(h('div.msg.msg-bad', null, icon('alert'), h('span', { text: 'Coins and new online matches close within a minute. Matches under way go on.' })));
         // (the server opens them within a minute; a phone in a maintenance asks again every minute)
-        if (opens) review.push(h('div.msg.msg-good', null, icon('check'), h('span', { text: 'The coin parts open again within 2 minutes.' })));
+        if (opens) review.push(h('div.msg.msg-good', null, icon('check'), h('span', { text: 'Coins and online matches open again within 2 minutes.' })));
         if (m.old) review.push(oldLine(m));
         if (reason) review.push(h('p.help', { text: `Note: ${reason}` }));
         return { payload: { key: s.key, value, reason }, sig: JSON.stringify([value, reason]), review, yes: 'YES, SAVE', danger: closes };

@@ -195,6 +195,10 @@ const SPEC = {
   withdraw_restore_wait_h: [() => 0, range(0, RESTORE_WAIT_MAX_H)],
   recovery_keyed: [() => false, flag],
   room_pass: [() => false, flag],
+  // the match server: whether new matches are begun, free or paid (match.js ONLINE MATCHES CLOSED: a
+  // ticket, and the paid challenges of the Unity game); a match under way goes on either way. On by
+  // default, and in cfg: a game can say it before its player searches
+  match_open: [() => true, flag],
   // the match server's matchmaking (match.js meetingOf): DUEL CHALLENGES FROM counts in quick
   // matches (FRIENDS: friends only; NOBODY: no search); off by default
   match_friends_only: [() => false, flag],

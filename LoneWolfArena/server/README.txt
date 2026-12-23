@@ -432,7 +432,8 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
   Both are closed by maintenance as the other money calls are; a closed account gets 403 "closed".
   POST /v1/t/<tid>/kick {id}: the host takes a player out of his open paid room; the fee goes back
   to the player, who cannot join that room again (SERVER.txt). Never closed, as leave and cancel.
-  503 "maintenance" {msg}: besides a maintenance text (the money calls, as before), wa-api answers
+  503 "maintenance" {msg}: besides a maintenance text (the money calls and new online matches:
+  match_open in MATCH SERVER below), wa-api answers
   it to a call that reads a column or table the database does not have yet (a wa-api deployed
   before its migration; it was 500 "server"; one log line, with the error's message only), and to
   every call the settings can close (create, join, invite, start, buy, withdraw, gift, the recovery
@@ -1032,6 +1033,15 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
   once every 30 s; when it cannot read it and knows no value yet, it asks for the pass). So wa-api
   and wa-match can be deployed in either order: with room_pass off every url works, and a url with
   its pass always does.
+
+  NEW ONLINE MATCHES (the runtime setting match_open, on by default: SETTINGS > NEW ONLINE MATCHES).
+  Off, no new match on the match server is begun, free or paid: a ticket for a quick match or a
+  custom room, and a paid room of the Unity game made, joined, invited to or started, is refused, 403
+  "off" {what: "match", msg}. A MAINTENANCE text closes the same, 503 "maintenance" {msg}. A match
+  under way goes on to its end, with every seat it gave and every paid seat, and the Godot game's
+  rooms are not touched (SERVER.txt ONLINE MATCHES CLOSED). Before work on the match server: turn it
+  off, wait until the matches under way are over (never longer than MM.KEEP_MS, 45 minutes), then
+  begin.
 
   BLOCKS AND FRIENDS ONLY (design MATCH_SERVER.txt TICKETS and MATCHMAKING). A ticket ask may carry
   the player's block list, his DUEL CHALLENGES FROM and his friends (each optional; at most

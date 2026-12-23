@@ -100,7 +100,8 @@ older read none of them: OLD GAMES below)
     features          {buy, paid, withdraw,    an object; each switch given is true or false, one
                       gift} all true           left out is on, other names are ignored
     notice            ""                       one line of at most 120 characters (the lobby shows it)
-    maintenance       ""                       as notice; not "": the money routes are closed
+    maintenance       ""                       as notice; not "": the money routes and new online
+                                               matches are closed
     min_version_code  0                        0..1000000 (a game with a lower code must update)
     update_url        ""                       "" or an https:// address of at most 200 characters
                                                (no user name or password, no quotes, spaces, <>)
@@ -114,6 +115,8 @@ older read none of them: OLD GAMES below)
     withdraw_min_bought 10                     0..100000 (whole rupees an account must have paid
                                                for coins before it may withdraw; 0 = off: POST
                                                /v1/withdraw, A WITHDRAWAL NEEDS A PURCHASE)
+    match_open        true                     true or false: false, no new match on the match
+                                               server is begun (ONLINE MATCHES CLOSED below)
     paid_sizes        [1,2,4]                  one or more of 1, 2 and 4, each once (kept rising):
                                                the players a side a paid room can be made with
     paid_rooms_day_max 100                     0..1000 (the paid rooms one account may make in 24
@@ -134,6 +137,20 @@ older read none of them: OLD GAMES below)
   order's state), a challenge's leave, kick and cancel (they give fees back), a withdrawal's cancel
   (it gives diamonds back), beat and result (a running match goes on to its end), the restore calls,
   the payment webhook, /v1/pay/done and the cron.
+- ONLINE MATCHES CLOSED (src/match.js matchesShut; the panel's NEW ONLINE MATCHES): while match_open
+  is false, or maintenance has a text, no new match on the match server is begun, free or paid; a
+  match under way goes on to its end.
+    refused   POST /v1/match/ticket for a quick match or a custom room (also the next ask of a player
+              who waits already: he is out of the queue), and for a room of the Unity game POST
+              /v1/t/create, /join, /invite and /start, before any coin moves: 403 "off" {what: "match",
+              msg}, or in a maintenance 503 "maintenance" {msg: the text}
+    goes on   a ticket with the q of a search that has its seat already (a phone that comes back, or
+              hears of its seat only now; "wait" while that room is being made), every ticket of a
+              started paid room, {leave: true}, a START sent again for the room it started, a paid
+              room's leave, kick and cancel, a host's report; the rooms of the Godot game (phone to phone)
+  The match ticket is no gated route: the call itself decides, for it alone knows whether a match is
+  under way (the matchmaker keeps a seat with its q for 45 minutes). Settings that cannot be read at
+  all close no ticket: it moves no coins. The game says NOT AVAILABLE RIGHT NOW for both codes.
 - OLD GAMES: 1.12.0 and 1.13.0 read none of these settings. They keep their own lists (room fees 5,
   10, 20, 30, 40, 50; packs c10 = 10 coins for Rs 1, c100 = 100 for Rs 10, c500 = 500 for Rs 50,
   c1000 = 1000 for Rs 100; withdrawals of 50 and 100) and show no notice, maintenance text or
@@ -301,6 +318,9 @@ POST /v1/t/create {code, name, size, fee, rules, public, pw, app?, integrity?}  
        good), level, reason}, the answer of his match ticket, before any coin moves. A ban that
        comes after he paid changes nothing of that room: he gets his ticket for it, may leave it
        while it is open, and its result counts for him as for the others.
+     - ONLINE MATCHES CLOSED (RUNTIME SETTINGS): while match_open is off, a room of the Unity game is
+       neither made nor, below, joined, invited to or started: 403 "off" {what: "match", msg}, and
+       nothing is written (the host keeps his one invitation). The rooms of the Godot game go on.
      - Nothing is taken at create (the host's fee is taken at START), but the host must have the
        fee: 402 "coins". One active challenge per player (host or not): 409 "busy". It stays open
        at most OPEN_MAX (deadline = created + 20 min).
@@ -335,7 +355,8 @@ POST /v1/t/<tid>/join {app?, integrity?}  [paid]
        phone could not play that match. A join from the Godot game into a challenge of the Unity
        game gets the same answer while the runtime setting paid_same_app is on (default OFF;
        wa-admin SETTINGS, THE GAME: PAID ROOMS: SAME APP ONLY). A member's repeated join still
-       answers ok; 404 "none" comes first, then "other_app", then busy / state / full / coins.
+       answers ok; 404 "none" comes first, then "other_app", then "off" (ONLINE MATCHES CLOSED),
+       then busy / state / full / coins.
        Challenges made before 0019 read as "godot" (every create before it came from a Godot
        version). A phone sees the app before it pays: every card has it (`app` in GET /v1/t/open,
        GET /v1/t/<tid> and the invites of GET /v1/lobby). The Unity game reads "err" like every
@@ -1623,7 +1644,8 @@ ERROR CODES -> TEXT
   referee (409 on /beat and /result: the online referee's room gives this player's result; never
   shown: the game goes on as before, asks for its ticket and reads the room until it is decided).
   Codes of the runtime settings, the wallets, gifts and restore (the game's own words for them):
-  maintenance {msg} (show msg), off {what} (what "paid_size": this room size is not offered now),
+  maintenance {msg} (show msg), off {what} (what "paid_size": this room size is not offered now;
+  what "match" {msg}: ONLINE MATCHES CLOSED, on a match ticket and a paid room of the Unity game),
   slow {what: "paid_rooms"} (the account's paid rooms of 24 hours are used up), win, deposit
   {deposit}, amount {amounts}, to, cap {left}, op, rate; busy {mine: true} on RESTORE COINS (this
   phone's own account is in a paid room: leave it, or wait for its match to end, then restore); buy

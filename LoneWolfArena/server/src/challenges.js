@@ -11,7 +11,7 @@ import { DAY, INVITE_GAP, INVITE_TTL, LOBBY_INVITES, MATCH_MAX, OPEN_LIST, OPEN_
 import { authenticate, present } from './auth.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
 import { cfgOf } from './settings.js';
-import { integrityOf, refereeThere, refuseBanned, refuseIntegrity, votesInRoom } from './match.js';
+import { integrityOf, matchesShut, refereeThere, refuseBanned, refuseIntegrity, votesInRoom } from './match.js';
 import { loadSnap, refereed, refereedSql, refund, refundTail, settleActive, settleSnap, snapStatements, toSnap } from './settle.js';
 import { noteRows } from './notify.js';
 import { KICKED } from './pay.js';
@@ -93,6 +93,11 @@ export const appOf = (v) => (v === undefined || v === null ? 'godot' : APPS.has(
 // paid room: 403 "banned" {until, level, reason} at the same place, before any coin moves. A ban that
 // comes after he paid takes nothing from him: the room goes on with him, and its seat is his.
 
+// ONLINE MATCHES CLOSED (src/match.js matchesShut): while the owner's switch match_open is off, a room
+// of the Unity game, whose match needs the match server, is neither made nor joined nor invited to nor
+// started: 403 "off" {what: "match", msg}, before any coin moves. Who paid can leave, the host can
+// cancel, and one that was started is played to its end. The Godot game's rooms go on (phone to phone).
+
 // ROOMS A DAY (the runtime setting paid_rooms_day_max, 0: no limit): how many rooms an account makes in
 // 24 hours, and pays into, twice as many, counted inside each gate, so two calls at once never pass it
 // together: 429 "slow" {what: "paid_rooms"}, nothing written. Nothing else is ever refused for it: a
@@ -105,9 +110,9 @@ const feesSql = (pid, since) => `(SELECT COUNT(*) FROM ledger l WHERE l.pid = ${
 // win_coins}. The host needs the fee in coins but pays nothing now: the fee is taken at the start (a
 // cancel before that costs nothing). fee: one of the runtime setting `fees`; size: one of `paid_sizes`
 // (one of SIZES that is not offered now: 403 "off" {what: "paid_size"}). app: "unity" from the Unity
-// game (none: the Godot game), kept on the challenge. 403 "integrity" (THE INTEGRITY REPORT), 403
-// "banned" (A BANNED PLAYER), 409 "busy" (an active challenge already), 402 "coins", 429 "slow" (ROOMS A
-// DAY).
+// game (none: the Godot game), kept on the challenge. 403 "off" {what: "match"} (ONLINE MATCHES
+// CLOSED), 403 "integrity" (THE INTEGRITY REPORT), 403 "banned" (A BANNED PLAYER), 409 "busy" (an
+// active challenge already), 402 "coins", 429 "slow" (ROOMS A DAY).
 export async function create(cx) {
   const b = parseJson(cx.raw);
   const cfg = await cfgOf(cx);
@@ -122,6 +127,8 @@ export async function create(cx) {
   if (code === null || name === null || size === null || fee === null || rules === null || pub === null || pw === null || app === null) throw bad();
   const me = await authenticate(cx);
   if (!cfg.paid_sizes.includes(size)) throw new HttpError(403, 'off', { what: 'paid_size' });
+  const shut = refereed({ app }) ? matchesShut(cfg) : null;
+  if (shut) throw shut;
   refuseIntegrity(cfg, integrityOf(b.integrity));
   await refuseBanned(cx.env, me.id, cx.now);
   const acct = await settleActive(cx.env, me, cx.now);
@@ -192,7 +199,8 @@ export async function getOne(cx, tid) {
 // POST /v1/t/<tid>/join {app?, integrity?} -> {coins, win_coins}: pays the fee (DEPOSIT coins first,
 // WINNING coins for the rest: entries.win_amt). 409 "state" (not open), "full", "busy"; 402 "coins";
 // 403 "integrity" (THE INTEGRITY REPORT) and "banned" (A BANNED PLAYER), before anything else of the
-// challenge is read; 403 "kicked" (kick); 429 "slow" (ROOMS A DAY).
+// challenge is read; 403 "off" {what: "match"} (ONLINE MATCHES CLOSED); 403 "kicked" (kick); 429 "slow"
+// (ROOMS A DAY).
 // THE SAME APP (the two games' matches never meet): a join from the Unity game (app: "unity") goes only
 // into a challenge of the Unity game, whatever the settings say; one from the Godot game (no app) only
 // into one of the Godot game while the runtime setting paid_same_app is on. Any other is 409
@@ -211,6 +219,7 @@ export async function join(cx, tid) {
   const acct = await settleActive(cx.env, me, cx.now);
   if (acct.active === tid) return ok({ coins: acct.coins, win_coins: acct.win_coins }, cx.now);
   const sameApp = app === 'unity' || cfg.paid_same_app === true;
+  const shut = matchesShut(cfg);
   const most = 2 * cfg.paid_rooms_day_max;
   const db = cx.env.DB;
   const op = randomHex(16);
@@ -223,13 +232,14 @@ export async function join(cx, tid) {
         SELECT c.tid, a.id, a.name, c.fee, 'paid', ?4, ?3, MAX(0, c.fee - (a.coins - a.win_coins)) FROM challenges c, accounts a
         WHERE c.tid = ?1 AND a.id = ?2 AND c.state = 'open' AND c.deadline > ?4 AND a.closed = 0 AND a.coins >= c.fee
           AND (?5 = 0 OR c.app = ?6)
+          AND (?9 = 0 OR NOT ${refereedSql('c')})
           AND (SELECT COUNT(*) FROM entries x WHERE x.tid = ?1 AND x.st = 'paid') < c.total
           AND NOT EXISTS (SELECT 1 FROM entries y WHERE y.pid = ?2 AND y.st IN ('paid', 'in'))
           AND (?7 = 0 OR ${feesSql('?2', '?8')} < ?7)
         ON CONFLICT (tid, pid) DO UPDATE SET st = 'paid', amt = excluded.amt, name = excluded.name,
           joined = excluded.joined, op = excluded.op, held = 1, win_amt = excluded.win_amt, team = -1, beat = 0, vote = NULL, voted = 0, cheat = 0, prize = 0
         WHERE entries.st = 'left'`)
-      .bind(tid, acct.id, op, now, sameApp ? 1 : 0, app, most, now - DAY),
+      .bind(tid, acct.id, op, now, sameApp ? 1 : 0, app, most, now - DAY, shut ? 1 : 0),
     db
       .prepare(`UPDATE accounts SET coins = coins - (SELECT amt FROM entries WHERE tid = ?1 AND pid = ?2),
           win_coins = win_coins - (SELECT win_amt FROM entries WHERE tid = ?1 AND pid = ?2) WHERE id = ?2 AND ${mine}`)
@@ -251,6 +261,7 @@ export async function join(cx, tid) {
   if (s.state === null) throw new HttpError(404, 'none');
   // ("error" besides "err": the field the Unity game's paid rooms were told to read)
   if (sameApp && s.app !== app) throw new HttpError(409, 'other_app', { error: 'other_app' });
+  if (shut && refereed(s)) throw shut;
   if (s.active) throw new HttpError(409, 'busy');
   if (s.state !== 'open' || s.deadline <= now) throw new HttpError(409, 'state');
   if (s.st === 'refunded') throw new HttpError(403, 'kicked');
@@ -374,24 +385,28 @@ export async function cancel(cx, tid) {
 }
 
 // POST /v1/t/<tid>/invite: the host of an open public challenge invites everybody online, once a
-// challenge and once every INVITE_GAP a host (429 "invited").
+// challenge and once every INVITE_GAP a host (429 "invited"). 403 "off" {what: "match"} (ONLINE MATCHES
+// CLOSED): nobody could join now, and the invitation is not used up.
 export async function invite(cx, tid) {
   parseJson(cx.raw);
   const acct = await authenticate(cx);
   const db = cx.env.DB;
   const now = cx.now;
+  const shut = matchesShut(await cfgOf(cx));
   const r = await db.batch([
     db
       .prepare(`UPDATE challenges SET invited = ?3 WHERE tid = ?1 AND host = ?2 AND state = 'open' AND public = 1
+        AND (?5 = 0 OR NOT ${refereedSql('challenges')})
         AND deadline > ?3 AND invited = 0 AND NOT EXISTS (SELECT 1 FROM challenges h WHERE h.host = ?2 AND h.invited > ?4)`)
-      .bind(tid, acct.id, now, now - INVITE_GAP),
-    db.prepare('SELECT host, state, public, deadline FROM challenges WHERE tid = ?1').bind(tid),
+      .bind(tid, acct.id, now, now - INVITE_GAP, shut ? 1 : 0),
+    db.prepare('SELECT host, state, public, deadline, app FROM challenges WHERE tid = ?1').bind(tid),
   ]);
   if (r[0].meta.changes === 1) return ok({}, now);
   const c = r[1].results[0];
   if (!c) throw new HttpError(404, 'none');
   if (c.host !== acct.id) throw new HttpError(403, 'host');
   if (c.state !== 'open' || c.deadline <= now || !c.public) throw new HttpError(409, 'state');
+  if (shut && refereed(c)) throw shut;
   throw new HttpError(429, 'invited');
 }
 
@@ -439,8 +454,9 @@ async function startedAgain(cx, snap, roster, mine) {
 // roster player must have paid (409 "unpaid" + ids); paid players left out get their fee back.
 // The host, when in the roster, pays the fee now (402 "coins" when short). Sent again for a room it
 // started, with the same roster: the same answer, nothing taken again (startedAgain). A room of the
-// Unity game starts only while its referee is there: 503 "match_off", and nothing was taken
-// (src/match.js refereeThere).
+// Unity game starts only while online matches are open (ONLINE MATCHES CLOSED: 403 "off" {what:
+// "match"}) and its referee is there: 503 "match_off", and nothing was taken (src/match.js
+// refereeThere).
 export async function start(cx, tid) {
   const roster = parseRoster(parseJson(cx.raw).roster);
   if (!roster) throw bad();
@@ -458,10 +474,14 @@ export async function start(cx, tid) {
   if (unpaid.length) throw new HttpError(409, 'unpaid', { ids: unpaid });
   const hostOwes = (e) => !!e && e.held === 0 && roster.some((p) => p.id === e.pid);
   if (hostOwes(snap.entries.find((e) => e.pid === acct.id)) && acct.coins < c.fee) throw new HttpError(402, 'coins');
-  if (refereed(c)) await refereeThere(cx.env, acct.id, roster, cx.now);
+  const cfg = await cfgOf(cx);
+  if (refereed(c)) {
+    const shut = matchesShut(cfg);
+    if (shut) throw shut;
+    await refereeThere(cx.env, acct.id, roster, cx.now);
+  }
 
   const db = cx.env.DB;
-  const cfg = await cfgOf(cx); // (the INBOX's switch: notify.js)
   const op = randomHex(16);
   const now = cx.now;
   const n = roster.length;

@@ -69,6 +69,7 @@ describe('a change', () => {
       ['withdraw_restore_wait_h', 6, 6],
       ['recovery_keyed', true, true],
       ['room_pass', true, true],
+      ['match_open', false, false],
       ['match_friends_only', true, true],
       ['paid_same_app', true, true],
       ['match_integrity_refuse', true, true],
