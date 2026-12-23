@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { newPair, open, seal, sign } from '../seal.mjs';
 import { orderOf } from '../start.mjs';
-import { API, HOST, repository, up } from './machine.mjs';
+import { API, HOST, machine, repository, up } from './machine.mjs';
 
 const now = () => Math.floor(Date.now() / 1000);
 let count = 0;
@@ -202,6 +202,15 @@ test('load: many.mjs in the place of the match server, its table kept, and the m
   const ups = r.calls.filter((c) => / up -d/.test(c));
   assert.match(ups[0], /house\/load\.yaml up -d match front$/);
   assert.match(ups.at(-1), /house\/house\.yaml up -d --remove-orphans$/);
+  assert.ok(!r.calls.some((c) => /authority|^docker cp/.test(c)));
+});
+
+test('load in a rehearsal: its phones trust the authority that its front has made for itself', () => {
+  const m = machine({ mail: 'local_certs' }).up();
+  const r = give(m, order(m, 'load solo'));
+  assert.equal(last(m), 'done load solo');
+  assert.deepEqual(r.calls.filter((c) => /authority|^docker cp/.test(c)), ['docker cp house-front-1:/var/tmp/caddy/pki/authorities/local/root.crt /opt/house/at/own.crt', '(with the authority in /code/own.crt)']);
+  assert.equal(m.mode('at/own.crt'), '644');
 });
 
 test('stop holds the match server and leaves the state; restart begins again', () => {

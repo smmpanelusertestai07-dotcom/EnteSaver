@@ -7,7 +7,7 @@ services:
     cpus: ${LOAD_CPUS:?}
     mem_limit: ${LOAD_MEM:?}
     pids_limit: 512
-    environment: { MATCH_API_URL: "", FRONT: "${HOST:?}", MODES: "${LOAD_MODES:-solo,squad,br}" }
+    environment: { MATCH_API_URL: "", FRONT: "${HOST:?}", MODES: "${LOAD_MODES:-solo,squad,br}", NODE_EXTRA_CA_CERTS: "${OWN_CA:-}" }
     command: ["cd $$AT; exec node --disable-warning=ExperimentalWarning match/load/many.mjs --serve 8080 --modes $$MODES"]
   front:
     cpus: ${LOAD_CPUS:?}

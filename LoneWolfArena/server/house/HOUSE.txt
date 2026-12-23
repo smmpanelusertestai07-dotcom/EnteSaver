@@ -24,6 +24,7 @@ WHAT IT IS
   digitalocean.mjs         Bengaluru: one command over the provider's API
   operator.txt             the operator's two public keys (house.mjs keys makes it)
   orders/<machine>.txt     the newest order for each machine
+  rehearsal.sh             all of it once on a throw-away machine (WHAT IS PROVEN)
   test/                    node --disable-warning=ExperimentalWarning --test house/test/*.test.mjs (offline)
 
 BEFORE ANY ACCOUNT IS OPEN (once, 10 minutes)
@@ -228,6 +229,12 @@ WHAT IS PROVEN, AND WHAT ONLY A REAL MACHINE CAN PROVE
   Only a real machine can prove: cloud-init and the install of Docker; a public certificate; the firewall's rules; the
   restart by night; the ping from India; how long it all takes; how many players it holds. None of this needs a player:
   a machine that is not joined can be made, looked at, loaded and thrown away for a few hours' cost.
+  And before any account is open: on a throw-away Ubuntu 24.04 with a user who may sudo (a machine that the repository's
+  tests run on is one), in LoneWolfArena/server
+    house/rehearsal.sh <a pushed commit> [solo | solo,squad,br | no]
+  runs the start text as root, Docker from nothing, a match server that dies, every order and the load test, and ends with
+  GOOD. It needs no key and calls nobody of ours. It takes Docker and SSH away from that machine for good. What it leaves
+  open: cloud-init, a public certificate, a real restart, the provider's own part, the ping.
 
 WHY IT IS BUILT THIS WAY
   - A script and not a cloud-config: it is the same text in the field, in a console and in a test.

@@ -99,7 +99,13 @@ case $WHAT in
   load)
     step "the load test, since $(date -u +%H:%M) UTC"
     rm -f "$W/seen/load"
-    LOAD_MODES=${ARG:-solo,squad,br} MORE=load.yaml house up -d match front
+    OWN=
+    if [ "$(val CERTS)" = local_certs ]; then # (a rehearsal: its phones trust the authority that the front has made for itself)
+      docker cp house-front-1:/var/tmp/caddy/pki/authorities/local/root.crt "$W/at/own.crt"
+      chmod 644 "$W/at/own.crt"
+      OWN=/code/own.crt
+    fi
+    OWN_CA=$OWN LOAD_MODES=${ARG:-solo,squad,br} MORE=load.yaml house up -d match front
     for ((i = 0; i < 1200; i++)); do
       sleep "${PAUSE:-6}"
       ! head -n 1 "$W/seen/load" 2>/dev/null | grep -qE '^[0-9]+ (done|failed)' || break

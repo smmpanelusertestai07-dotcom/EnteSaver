@@ -74,6 +74,7 @@ case "$1" in
         c=$(sed -n 's/^COMMIT=//p' "$ROOT/opt/house/house.env")
         case "$*" in *' front keeper') l='front keeper' ;; *) l='match front keeper' ;; esac
         for n in $l; do echo "$c" >"$T/up/$n"; done
+        [ -z "\${OWN_CA:-}" ] || echo "(with the authority in $OWN_CA)" >>"$T/calls"
         # (the keeper, in one line)
         case "$*" in *load.yaml*) printf '%s done over\\nPASS  solo\\n' "$(date +%s)" >"$ROOT/opt/house/seen/load" ;; *) echo "$(date +%s) \${ROOMS:-0} 0 0" >"$ROOT/opt/house/seen/match" ;; esac ;;
       *' stop '*) rm -f "$T/up/match" ;;
@@ -86,6 +87,7 @@ case "$1" in
     for x in "$@"; do a+=("\${x/#\\/kit/$kit}"); done
     case "$*" in */check.mjs*) cat >"$T/check.asked"; cat "$T/check.said" 2>/dev/null || echo 'GOOD        all of it'; [ ! -e "$T/check.bad" ]; exit ;; esac
     exec ${process.execPath} "\${a[@]}" ;;
+  cp) echo "from $2" >"$3" ;;
   logs) cat "$T/logs/\${@: -1}" 2>/dev/null || true ;;
 esac`;
 
