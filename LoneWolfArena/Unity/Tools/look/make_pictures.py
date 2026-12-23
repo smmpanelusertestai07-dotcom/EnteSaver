@@ -6,6 +6,7 @@ service. Deterministic: every run gives the same files.
                      claw_mark THREE HITS, visor VISOR, toxic TOXIC (256 x 256; the file names are the saved ids and stay)
   name cards         banner_7 NIGHT TRAIN, banner_8 BLOOD MOON, banner_9 THUNDERHEAD, banner_12 CHAMPION (600 x 200; the
                      player's name stands on the left half, which stays calm)
+  the aura           aura_wolf: a wave of light behind the shoulder (512 x 512, one channel: the shader gives it its colour)
 
 They are of one place and one hour: working India in the monsoon, low warm light under slate clouds, wet ground, river
 water, brick and zinc. Each is one big shape with a dark outline, one bright accent, light from one side, and reads at
@@ -1742,6 +1743,87 @@ def champion(b):
     return b.picture(204, 0.16, 0.35)
 
 
+# ================================================================ light that is a mask: the shader gives it its colour
+def wave_of_light(b):
+    """A wave of light that rises behind his left shoulder, curls over away from him and breaks into spray; it fades out to
+    the bottom. Grey: how bright. His head stands left of it (his face before 0..0.26 across, 0.19..0.59 down)."""
+    rng = np.random.default_rng(77)
+    light = np.zeros((b.H, b.W), F)
+    dots, tails = np.zeros((b.H, b.W), F), []
+
+    def spot(x, y, r, k):
+        if 14 < x < 498 and 12 < y < 500:
+            with b.part(x - r - 3, y - r - 3, x + r + 3, y + r + 3) as c:
+                Y, X = slice(c.oy, c.oy + c.H), slice(c.ox, c.ox + c.W)
+                dots[Y, X] = np.maximum(dots[Y, X], c.disc(x, y, r) * k)
+
+    def curl(back, face, count, k, crest):
+        """One breaking wave between its back and its face (both from the foot to the lip): threads of water along it, a
+        bright rim over the crest, foam and spray off it. `crest`: where along the back it begins to break."""
+        nonlocal light
+        n = len(back)
+
+        def at(t, s_):
+            q = min(max(t, 0.0), 1.0) * (n - 1)
+            i = min(int(q), n - 2)
+            u = q - i
+            return tuple((back[i][j] * (1 - s_) + face[i][j] * s_) * (1 - u) + (back[i + 1][j] * (1 - s_) + face[i + 1][j] * s_) * u for j in (0, 1))
+
+        def threads(many, long_, width, near):
+            out = []
+            for _ in range(many):
+                t0 = rng.uniform(0.0, 0.90)
+                t1 = min(1.0, t0 + rng.uniform(*long_))
+                s0 = rng.uniform(0, 1) ** near
+                s1, ph, f = float(np.clip(s0 + rng.uniform(-0.12, 0.12), 0, 1)), rng.uniform(0, 6.28), rng.uniform(5, 11)
+                pts = []
+                for u in np.linspace(0, 1, max(8, int((t1 - t0) * 60))):
+                    t = t0 + (t1 - t0) * u
+                    pts.append(at(t, s0 + (s1 - s0) * u + 0.035 * math.sin(ph + f * t) * (1 - 0.6 * t)))
+                out.append((pts, rng.uniform(0.5, 1.3), 0.25))
+            return b.lines(out, width)
+        body = b.shape(back + face[::-1])
+        soft = b.blur(body, 8)
+        inner = b.depth(body, 60)
+        light += k * (0.20 * soft + 0.20 * np.exp(-inner / 15) * soft)                              # thin water, brighter at its rims
+        faint, mid, hot = threads(count, (0.12, 0.45), 4.0, 1.0), threads(count * 6 // 10, (0.12, 0.40), 3.0, 1.5), threads(count // 4, (0.14, 0.42), 2.8, 1.8)
+        light += k * (0.17 * b.soft(faint, 0.8) + 0.26 * b.soft(mid, 0.7) + 0.42 * b.soft(hot, 0.6) + 0.34 * b.blur(hot, 7) + 0.18 * b.blur(mid, 6))
+        m0 = int(n * crest)
+        rim, under = b.line(back[m0:], 5.0), b.line(face[int(n * (crest + 0.12)):], 3.0, 0.8)
+        glow_in = smooth(0, 1, b.blur(b.line(back[int(n * (crest + 0.08)):], 26), 9))
+        light += k * (0.74 * b.soft(rim, 0.8) + 0.42 * b.soft(under, 0.8) + 0.62 * b.blur(rim, 8) + 0.55 * b.blur(rim, 22) + 0.20 * glow_in)
+        size = math.hypot(back[-1][0] - back[m0][0], back[-1][1] - back[m0][1]) / 260 + 0.45
+        for i_, many in ((0, int(330 * size)), (1, int(150 * size))):                                # foam along the rim, then what flies
+            for _ in range(many):
+                i = int(rng.triangular(n * (crest + 0.04), n * 0.80, n - 1))
+                x, y = back[i]
+                (x0, y0), (x1, y1) = back[max(i - 1, 0)], back[min(i + 1, n - 1)]
+                ln = math.hypot(x1 - x0, y1 - y0) or 1.0
+                nx, ny = (y1 - y0) / ln, -(x1 - x0) / ln                                              # away from the wave
+                if i_ == 0:
+                    out = abs(rng.normal(0, 1)) * (8 + 13 * i / n) * size - 6
+                    spot(x + nx * out + rng.normal(0, 2), y + ny * out + rng.normal(0, 2), rng.uniform(1.0, 5.0) * math.exp(-max(out, 0) / 32), k * rng.uniform(0.35, 0.95))
+                else:
+                    a = math.atan2(ny, nx) + rng.normal(0.15, 0.5)
+                    v, t = rng.uniform(20, 92) * size, rng.uniform(0.35, 1.0)
+                    x2, y2 = x + math.cos(a) * v * t, y + math.sin(a) * v * t + 40 * t * t * size
+                    spot(x2, y2, rng.uniform(0.9, 3.4) * (1.2 - 0.6 * v / (92 * size)), k * rng.uniform(0.4, 1.0))
+                    if rng.uniform() < 0.35:
+                        tails.append(([(x2, y2), (x2 - math.cos(a) * v * 0.2, y2 - math.sin(a) * v * 0.2 - 10 * t * size)], rng.uniform(0.4, 0.8), 0.1))
+    curl(curve([(84, 520), (108, 452), (134, 386), (162, 318), (196, 238), (244, 154), (312, 92), (390, 66), (452, 86), (486, 142), (484, 204), (454, 250), (414, 262)], 16),
+         curve([(392, 520), (372, 464), (346, 408), (322, 352), (312, 294), (320, 240), (346, 200), (384, 184), (418, 194), (434, 214), (434, 234), (424, 250), (408, 256)], 16), 130, 1.0, 0.40)
+    curl(curve([(300, 530), (318, 474), (340, 424), (372, 378), (412, 348), (452, 350), (474, 378), (468, 408), (444, 420)], 14),
+         curve([(420, 530), (410, 486), (402, 446), (406, 414), (420, 394), (438, 390), (450, 400), (450, 412), (440, 416)], 14), 46, 0.72, 0.34)
+    light += 0.68 * dots + 0.42 * b.blur(dots, 5) + 0.24 * b.soft(b.lines(tails, 2.4), 0.6)
+    # it fades to the bottom and before the edges, and leaves his face dark
+    fade = smooth(502, 270, b.y) ** 1.1
+    edge = smooth(4, 26, b.x) * smooth(508, 486, b.x) * smooth(4, 24, b.y) * smooth(508, 470, b.y)
+    head = 1 - 0.9 * smooth(152, 120, b.x) * smooth(80, 110, b.y) * smooth(330, 300, b.y)
+    g = 1 - np.exp(-1.35 * np.clip(light, 0, None))
+    g = (g * fade * edge * head).reshape(b.h, b.ss, b.w, b.ss).mean(axis=(1, 3))
+    return Image.fromarray((np.clip(g, 0, 1) * 255 + 0.5).astype(np.uint8))
+
+
 # ================================================================ the table: file -> what draws it, its size, how fine
 AVATARS, BANNERS = ("UI", "avatars"), ("UI", "banners")
 PICTURES = {
@@ -1757,6 +1839,7 @@ PICTURES = {
     "banner_8": (blood_moon, BANNERS, 600, 200, 3),
     "banner_9": (thunderhead, BANNERS, 600, 200, 3),
     "banner_12": (champion, BANNERS, 600, 200, 3),
+    "aura_wolf": (wave_of_light, ("Aura",), 512, 512, 2),
 }
 
 

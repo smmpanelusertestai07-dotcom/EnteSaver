@@ -21,3 +21,9 @@ NEW IN UNITY, no Godot source (the game's own look): FOUR NAME CARDS
     banner_9    storm clouds, power line towers and a palm, one bolt
     banner_12   the gold cup in its wreath of leaves, on teal rays
   Tests: Tests/UI/UiArtTests.cs (Differ).
+NEW IN UNITY, no Godot source (the game's own look): THE LIGHT BEHIND HIS SHOULDER
+  Resources/Art/Aura/aura_wolf.png: a wave of light that rises behind his left shoulder, curls over away from him and breaks
+  into spray, where the first game has a glowing head. Drawn by Tools/look/make_pictures.py (wave_of_light); the layer that
+  shows it (its place, size, strength and turn: LobbyAura.LAYERS) is the first game's. Grey, 0.16 of white on average, its
+  edges black, nothing of it before his face.
+  Tests: Tests/Game/World/LobbyAuraTests.cs (TheWaveBreaksAboveHisShoulderAndLeavesHisFaceClear), Tests/UI/UiArtTests.cs (Differ).

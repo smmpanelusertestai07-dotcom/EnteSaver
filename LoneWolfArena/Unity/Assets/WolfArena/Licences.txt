@@ -343,8 +343,9 @@ the blue fire of NIGHT ALPHA's aura
   from the game's own models and arena, some with a drawn finish (tools/media: render_keyart.py with make_keyart.py,
   render_silhouettes.py; tests/portrait_bundle.gd, tests/shots_settings_pics.gd): ours. The notice's line for them is
   PICTURES. Copied unchanged from the Godot game (assets/ui, assets/textures).
-  Not copied: the profile pictures (UI/avatars/) and the name cards UI/banners/banner_7, 8, 9 and 12. Drawn for this
-  game by Unity/Tools/look/make_pictures.py from shapes and numbers: ours, as the rest.
+  Not copied: the profile pictures (UI/avatars/), the name cards UI/banners/banner_7, 8, 9 and 12 and the wave of light
+  of the aura (Aura/aura_wolf.png). Drawn for this game by Unity/Tools/look/make_pictures.py from shapes and numbers:
+  ours, as the rest.
 
 NOT SHIPPED (the Editor and the tests only; the goldens APK, the golden runner's test app that only the
 integrator's test phones get (PLAN 3.6), also holds the Test Framework's UnityEngine.TestRunner and NUnit)

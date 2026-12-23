@@ -75,8 +75,14 @@ class Pictures(unittest.TestCase):
                 self.assertLess(busy(left), 0.5 * busy(right), "calm there: the picture is on the right")
                 self.assertGreater(np.percentile(right, 98), 110, "something bright on the right")
 
+    def test_the_wave_of_light_is_one_grey_channel_and_leaves_its_edges_black(self):
+        img = picture("aura_wolf")
+        self.assertEqual(img.mode, "L")
+        a = np.asarray(img)
+        self.assertEqual(max(a[:2].max(), a[-2:].max(), a[:, :2].max(), a[:, -2:].max()), 0)
+
     def test_the_files_are_what_the_script_draws(self):
-        for name in ("howler", "neon_fang", "banner_8"):
+        for name in ("howler", "neon_fang", "banner_8", "aura_wolf"):
             with self.subTest(name):
                 d = mp.apart(mp.draw(name), mp.place(name))
                 self.assertIsNotNone(d)

@@ -46,6 +46,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/UI/banners/banner_8.png"] = "the same: the red moon over the works",
             ["Resources/Art/UI/banners/banner_9.png"] = "the same: a storm over the power line",
             ["Resources/Art/UI/banners/banner_12.png"] = "the same: the gold cup on teal rays",
+            ["Resources/Art/Aura/aura_wolf.png"] = "our own light behind his shoulder (the same script): a breaking wave",
             ["Resources/Art/character/character.glb"] = "without its 21 pictures: they lie beside it, packed for the phone (CharacterPictures.cs)",
             ["Resources/Art/character/meshy/hero_75.glb"] = "the header's line about the tool that made it; the rest is Godot's",
             ["Resources/Art/character/meshy/orange.glb"] = "the same line",
