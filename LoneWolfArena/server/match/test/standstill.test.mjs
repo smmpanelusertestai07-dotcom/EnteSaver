@@ -5,10 +5,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIMITS } from '../src/core/room.js';
-import { KICK, PHASE } from '../src/core/codec.js';
+import { C as CT, KICK, PHASE, S } from '../src/core/codec.js';
 import { roomLimitsOf } from '../src/core/limits.js';
-import { tickOf } from './room_harness.mjs';
-import { ORDERS, fightOn } from './standstill_harness.mjs';
+import { TICK_MS, join, makeRoom, play, restart, tickOf } from './room_harness.mjs';
+import { FreePhone, ORDERS, fightOn, onMachine } from './standstill_harness.mjs';
 
 // THE HIDDEN NUMBERS at the strictest a host may set them (core/limits.js)
 const STRICT = roomLimitsOf(JSON.stringify({ BUCKET_RATE: 40, BUCKET_DEPTH: 340, FLOOD: 20, WINDOW_S: 5, BAD_TICKS: 60, BAD_VALUES: 5 }));
@@ -19,6 +19,7 @@ function nobodyPaid({ m, room, phones }, what) {
   assert.deepEqual(m.tampered, [], `${what}: reported`);
   assert.deepEqual(phones.map((p) => p.kicks), phones.map(() => []), `${what}: put out`);
   assert.ok(room.slots.every((p) => p.joined && !p.left), `${what}: out of the match`);
+  assert.ok(room.slots.every((p) => p.counts.dropped === 0), `${what}: a message of his thrown away`);
   assert.deepEqual(m.faults, [], what);
 }
 
@@ -32,7 +33,7 @@ test('the machine stands still for as long as a phone waits for it: nobody is pu
     for (const first of ORDERS) {
       for (const ms of [300, 1000, 2200, 4300, 4900]) {
         const what = `${ms} ms, the ${first} first${limits ? ', the strictest numbers' : ''}`;
-        const w = fightOn(first, { limits, ways: [40, 150] });
+        const w = fightOn(first, { limits, each: [{ way: 40, lead: 8 }, { way: 150 }] });
         const skipped = w.room.lateTicks, tick = w.room.tick;
         w.m.stand(ms);
         assert.ok(Math.abs(w.room.tick - tick - LIMITS.CATCH_UP) <= 1, `${what}: the room steps a few ticks at once ...`);
@@ -43,6 +44,7 @@ test('the machine stands still for as long as a phone waits for it: nobody is pu
         w.m.advance(12000);
         nobodyPaid(w, what);
         everybodyPlays(w, what);
+        assert.ok(w.room.slots.every((p) => p.bad.sum === 0), `${what}: not one of their ticks is held against them`);
         assert.ok(w.phones.every((p) => p.backs === 0), `${what}: on the line it had`);
       }
     }
@@ -54,7 +56,7 @@ test('a second standstill before the phones found back from the first, and a thi
     for (const first of ORDERS) {
       for (const [ms, gap] of [[2200, 3000], [2200, 30], [4900, 500], [4900, 6000]]) {
         const what = `${ms} ms three times, ${gap} ms between, the ${first} first${limits ? ', the strictest numbers' : ''}`;
-        const w = fightOn(first, { limits, ways: [40, 150] });
+        const w = fightOn(first, { limits, each: [{ way: 40 }, { way: 150 }] });
         for (let i = 0; i < 3; i++) {
           w.m.stand(ms);
           w.m.advance(gap);
@@ -71,7 +73,7 @@ test('a machine at its limit, that stands still for a moment again and again for
   for (const first of ORDERS) {
     for (const [ms, gap] of [[200, 500], [250, 500], [400, 700], [1000, 1000]]) {
       const what = `${ms} ms every ${gap} ms, the ${first} first`;
-      const w = fightOn(first, { limits: STRICT, ways: [40, 200] });
+      const w = fightOn(first, { limits: STRICT, each: [{ way: 40 }, { way: 200 }] });
       for (const end = w.m.t + 60000; w.m.t < end;) {
         w.m.stand(ms);
         w.m.advance(gap);
@@ -83,6 +85,21 @@ test('a machine at its limit, that stands still for a moment again and again for
   }
 });
 
+test('told by the room that it is early, a phone goes back over ticks still on the line: those that come twice are its fault neither', () => {
+  for (const [stood, kicks] of [[300, []], [0, [KICK.IMPOSSIBLE]]]) {
+    const { m, room, phones: [a] } = fightOn('timer', { limits: STRICT });
+    m.stand(stood);
+    const p = room.players[0], on = [...p.queue.keys()].sort((x, y) => x - y);
+    assert.ok(on.length >= 2);
+    for (let i = 0; i < 40; i++) {                       // (short standstills one after the other make as many)
+      a.send(a.sock, { type: CT.INPUT, count: 2, seq: on[on.length - 2], viewTick: 0, viewFrac: 0, ticks: [tickOf({}), tickOf({})] });
+    }
+    m.advance(200);
+    assert.ok(p.counts.duplicate > 60, `${p.counts.duplicate} came twice`);
+    assert.deepEqual(a.kicks, kicks, stood ? 'after a standstill' : 'without one as ever');
+  }
+});
+
 test('further ahead than the room fell behind: put out and reported after a standstill as without one', () => {
   for (const stood of [0, 1000]) {
     const { m, room, phones: [a] } = fightOn('messages');
@@ -91,7 +108,7 @@ test('further ahead than the room fell behind: put out and reported after a stan
     const p = room.players[0], from = p.nextSeq + LIMITS.QUEUE + LIMITS.CATCH_UP + Math.ceil((stood * 60) / 1000);
     const sent = p.counts.early + p.counts.duplicate;
     for (let i = 0; i < 40 && a.kicks.length === 0; i++) {
-      a.send(a.sock, { type: 2, count: 8, seq: from + i * 8, viewTick: 0, viewFrac: 0, ticks: new Array(8).fill(tickOf({})) });
+      a.send(a.sock, { type: CT.INPUT, count: 8, seq: from + i * 8, viewTick: 0, viewFrac: 0, ticks: new Array(8).fill(tickOf({})) });
       m.advance(20);
     }
     assert.deepEqual(a.kicks, [KICK.IMPOSSIBLE], `after ${stood} ms`);
@@ -109,7 +126,7 @@ test('a phone whose clock runs ahead of the real time is put out on a machine th
     const t0 = m.t, send = a.send.bind(a);
     let seq = a.next;
     while (a.kicks.length === 0 && m.t - t0 < 20000) {
-      send(a.sock, { type: 2, count: 4, seq, viewTick: 0, viewFrac: 0, ticks: new Array(4).fill(tickOf({})) });
+      send(a.sock, { type: CT.INPUT, count: 4, seq, viewTick: 0, viewFrac: 0, ticks: new Array(4).fill(tickOf({})) });
       seq += 4;
       m.advance(33);
     }
@@ -117,4 +134,194 @@ test('a phone whose clock runs ahead of the real time is put out on a machine th
     assert.ok(m.t - t0 < 15000, `after ${stood} ms: found out after ${Math.round(m.t - t0)} ms`);
     assert.deepEqual(b.kicks, []);
   }
+});
+
+// ---------------------------------------------------------------- what goes by the clock
+
+/** The standstill comes as the phone's HELLO is on the line: its socket is open, the room has not read it yet. */
+function standsBeforeHello(m, phone, ms) {
+  phone.connect();
+  m.advance(2.5 * phone.way);
+  m.stand(ms);
+}
+
+test('a HELLO that came in time is read, however long the machine stood before it was', () => {
+  for (const paid of [false, true]) {
+    for (const first of ORDERS) {
+      for (const ms of [4000, 5000, 7000, 11000]) {
+        const what = `${ms} ms, the ${first} first${paid ? ', a paid room' : ''}`;
+        const w = onMachine(first, { paid });
+        w.phones[0].connect();
+        w.m.advance(3000);
+        standsBeforeHello(w.m, w.phones[1], ms);
+        w.m.advance(2000);
+        nobodyPaid(w, what);
+        assert.equal(w.phones[1].backs, 0, `${what}: on the line it asked on`);
+        while (w.room.match.phase !== PHASE.FIGHT && w.m.t < 1e8) w.m.advance(1000);
+        everybodyPlays(w, what);
+      }
+    }
+  }
+});
+
+test('a lobby waits as long as ever for its players: the time the machine stood is none of it', () => {
+  for (const paid of [false, true]) {
+    for (const first of ORDERS) {
+      const what = `the ${first} first${paid ? ', a paid room' : ''}`;
+      const w = onMachine(first, { paid });
+      w.phones[0].connect();
+      w.m.advance(45000);
+      standsBeforeHello(w.m, w.phones[1], 11000);
+      w.m.advance(2000);
+      nobodyPaid(w, what);
+      assert.equal(w.room.match.phase, PHASE.PREP, `${what}: it starts with both`);
+      // one nobody comes to is void as ever, by its own clock
+      const e = onMachine(first, { paid });
+      e.m.advance(30000);
+      e.m.stand(10000);
+      e.m.advance(LIMITS.VOID_MS - 30000 - 500);
+      assert.equal(e.room.match.phase, PHASE.LOBBY, what);
+      e.m.advance(1000);
+      assert.equal(e.room.match.phase, PHASE.VOID, what);
+    }
+  }
+});
+
+test('a ticket that was good when it came lets its player in, though it ran out while the machine stood', () => {
+  for (const first of ORDERS) {
+    const w = onMachine(first);
+    w.phones[0].connect();
+    w.m.advance(3000);
+    w.m.tickets.t1 = { ...w.m.tickets.t1, expires: Math.ceil(w.m.t / 1000) + 2 };
+    standsBeforeHello(w.m, w.phones[1], 4000);
+    w.m.advance(1000);
+    nobodyPaid(w, `the ${first} first`);
+    // one that had run out before it came is refused as ever
+    const old = onMachine(first);
+    old.m.tickets.t0 = { ...old.m.tickets.t0, expires: Math.floor(old.m.t / 1000) - 1 };
+    standsBeforeHello(old.m, old.phones[0], 4000);
+    old.m.advance(1000);
+    assert.deepEqual(old.phones[0].kicks, [KICK.TICKET_EXPIRED]);
+  }
+});
+
+test('a paid room that measures a line first does not take its own standstill for the line', () => {
+  for (const first of ORDERS) {
+    for (const ms of [500, 4300, 7000]) {
+      for (const at of [130, 170, 250, 400]) {            // (its HELLO is read after 120 ms; three PINGs, 200 ms apart)
+        const what = `${ms} ms, ${at} ms after it came, the ${first} first`;
+        const w = onMachine(first, { paid: true, cap: 150, each: [{ way: 40 }, { way: 40 }] });
+        w.phones[0].connect();
+        w.m.advance(3000);
+        w.phones[1].connect();
+        w.m.advance(at);
+        w.m.stand(ms);
+        w.m.advance(3000);
+        nobodyPaid(w, what);
+      }
+    }
+    // a line over the cap is refused on such a machine as on any other, also when a PING was on its way
+    for (const way of [90, 250]) {
+      for (let at = 3 * way + 10; at < 3 * way + 700; at += 60) {
+        const slow = onMachine(first, { paid: true, cap: 150, each: [{ way: 40 }, { way }] });
+        slow.phones[1].connect();
+        slow.m.advance(at);
+        slow.m.stand(1000);
+        slow.m.advance(5000);
+        assert.deepEqual(slow.phones[1].kicks, [KICK.SLOW_LINE], `a round trip of ${2 * way} ms, ${at} ms after it came`);
+      }
+    }
+  }
+});
+
+test('one who is away has his whole time to come back: what the machine stood is none of it', () => {
+  for (const paid of [false, true]) {
+    for (const first of ORDERS) {
+      const what = `the ${first} first${paid ? ', a paid room' : ''}`;
+      const { m, room, phones: [a, b] } = fightOn(first, { paid });
+      m.reach(() => room.closed(b.sock));                 // (his app was closed; started again it comes back, late)
+      b.sock.shut = true;
+      b.sock = null;
+      m.advance(LIMITS.HOLD_MS - 2000);
+      const again = new FreePhone(m, room, 1);
+      standsBeforeHello(m, again, 4900);
+      m.advance(1000);
+      nobodyPaid({ m, room, phones: [a, again] }, what);
+      everybodyPlays({ phones: [a, again] }, what);
+      assert.equal(room.match.phase, PHASE.FIGHT, what);
+      // nobody waits for longer than that by the room's own clock: he left, and the other one wins, as ever
+      m.reach(() => room.closed(again.sock));
+      again.sock.shut = true;
+      again.sock = null;
+      m.advance(10000);
+      m.stand(4900);
+      m.advance(LIMITS.HOLD_MS - 10000 - 500);
+      assert.equal(room.match.phase, PHASE.FIGHT, what);
+      m.advance(1000);
+      assert.deepEqual([a.result.winner, a.result.reason], [0, 1], what);
+    }
+  }
+});
+
+test('the match is over and one of its players is on his way back: he hears how it ended, though the machine stood', () => {
+  for (const first of ORDERS) {
+    const { m, room, phones: [a, b] } = fightOn(first);
+    b.cut();
+    m.advance(10);
+    room.match._conclude(0, 0);
+    m.advance(2.5 * b.way - 10);
+    m.stand(11000);
+    m.advance(2000);
+    assert.deepEqual([a, b].map((p) => p.result && p.result.winner), [0, 0], `the ${first} first`);
+    assert.deepEqual([a.kicks, b.kicks], [[], []]);
+    m.advance(10000);
+    assert.ok(room.finished, 'and then the room closes, as ever');
+  }
+});
+
+test('the room\'s measure of a line is the line\'s: a standstill is none of it, whatever waited in the machine', () => {
+  for (const first of ORDERS) {
+    for (const ms of [500, 2200, 4900]) {
+      const w = fightOn(first, { each: [{ way: 40 }, { way: 100 }] });
+      w.m.advance(5000);
+      const was = w.room.slots.map((p) => p.rtt);
+      for (let i = 0; i < 3; i++) {                       // (a PING on its way, or its answer)
+        w.m.stand(ms);
+        w.m.advance(1370);
+      }
+      w.room.slots.forEach((p, i) => assert.ok(Math.abs(p.rtt - was[i]) < 40, `${ms} ms, the ${first} first: ${Math.round(was[i])} -> ${Math.round(p.rtt)} ms`));
+    }
+  }
+});
+
+test('a machine whose clock is set back: the match goes on without a pause', () => {
+  const { host, room } = makeRoom();
+  const phones = join(room, 2);
+  play(host, room, phones, 120);
+  const tick = room.tick, sent = phones[0].all(S.PING).length;
+  host.t -= 20000;
+  host.timer.at -= 20000;                                  // (a timer counts the time that passes)
+  play(host, room, phones, 120);
+  assert.ok(room.tick >= tick + 119, `${room.tick - tick} ticks in 2 s`);
+  assert.equal(room.lateTicks, 0);
+  assert.equal(phones[0].all(S.PING).length, sent + 2, 'its PINGs too');
+  play(host, room, phones, 600);
+  assert.ok(phones.every((p) => p.code === null), 'nobody is put out');
+  assert.deepEqual(room.slots.map((p) => [p.counts.early, p.counts.dropped]), [[0, 0], [0, 0]], 'every message is read');
+});
+
+test('a room that stood still and is made again from its save goes on from its own clock', () => {
+  const { host, room } = makeRoom();
+  join(room, 1);
+  play(host, room, [], 60 * 30);
+  host.t += 20000;                                         // the machine stands still for 20 s
+  play(host, room, [], 60 * 10);
+  room.saveNow();
+  assert.equal(host.saved.savedAt, host.t, 'the save has the host\'s time: how old it is counts by that');
+  const { host: h, room: r } = restart(host, { down: 2000 });
+  const left = LIMITS.VOID_MS - 40000;                     // 40 s of the lobby's minute are over
+  play(h, r, [], Math.floor((left - 300) / TICK_MS));
+  assert.equal(r.match.phase, PHASE.LOBBY);
+  play(h, r, [], Math.ceil(600 / TICK_MS));
+  assert.equal(r.match.phase, PHASE.VOID);
 });

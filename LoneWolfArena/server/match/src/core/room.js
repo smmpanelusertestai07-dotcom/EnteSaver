@@ -201,8 +201,10 @@ export class MatchRoom {
     this.conns = new Map();
     this.nonces = new Map();                        // a ticket's nonce -> the slot it let in (Player.nonces: each slot's)
     this.tick = 0;
-    this.t0 = -1;
-    this.createdAt = host.now();
+    this.t0 = -1;                                   // when tick 0 was; as every time in here, by the room's own clock
+    this.stood = 0;                                 // ms its host's clock is ahead of that: the machine stood still (_clock)
+    this.hostAt = host.now();                       // its host's clock as it was read last
+    this.createdAt = this.hostAt;
     this.firstJoin = -1;
     this.lateTicks = 0;
     this.skips = new Window(this.lim.WINDOW_S);     // the ticks the room itself skipped of late (_stoodStill)
@@ -257,7 +259,7 @@ export class MatchRoom {
   /** The room's clock starts (tick 0 now). */
   start() {
     if (this.t0 >= 0) return;
-    this.t0 = this.host.now();
+    this.t0 = this._clock();
     this._persist(this.t0);
     this._schedule();
   }
@@ -386,7 +388,7 @@ export class MatchRoom {
       if (!this.finished) {
         try {
           if (!this.match.result) this.match.voidMatch(this.tick);
-          this._flush(this.host.now());
+          this._flush(this._clock());
         } catch {
           // no RESULT either: the sockets just close
         }
@@ -399,17 +401,22 @@ export class MatchRoom {
   // ------------------------------------------------------------ the loop
 
   /**
-   * The time now, ms, for whatever the room does next. The machine stands still for a moment now and then (a garbage
-   * collection, a neighbour on the same computer, a copy of its disk): then the loop is behind. A message that waited
-   * is as often the first to find it so as the timer is, so every call asks here.
+   * THE ROOM'S OWN CLOCK, ms (TIMING): its host's, less all the time in which the room stood still. The machine stands
+   * still for a moment now and then (a garbage collection, a neighbour on the same computer, a copy of its disk), and
+   * what the players sent waits in it unread: the match does not go on meanwhile, so nothing that waits for a player runs
+   * out either (his HELLO, his first word, his PONG, his way back, the lobby, the time his ticket has). Every time in here
+   * is this clock's. Once the machine moves again a message that waited is as often the first to find the loop behind as
+   * the timer is, so every call asks here. A machine whose clock is set back stops nothing either.
    */
   _clock() {
-    const now = this.host.now();
+    const at = this.host.now();
+    if (this.hostAt - at > 1000 / TICK_HZ) this.stood -= this.hostAt - at;     // (set back)
+    this.hostAt = at;
     if (this.t0 >= 0 && !this.finished) {
-      const skipped = this._due(now) - this.tick - LIMITS.CATCH_UP;
-      if (skipped > 0) this._stoodStill(skipped, now);
+      const skipped = this._due(at - this.stood) - this.tick - LIMITS.CATCH_UP;
+      if (skipped > 0) this._stoodStill(skipped);
     }
-    return now;
+    return at - this.stood;
   }
 
   /** The tick the loop should be at (a timer exactly on time is due). */
@@ -417,17 +424,22 @@ export class MatchRoom {
     return Math.floor(((now - this.t0) * TICK_HZ) / 1000 + 1e-6);
   }
 
-  /** The room is more than CATCH_UP ticks behind: the rest is skipped, and counted. */
-  _stoodStill(skipped, now) {
+  /** The room is more than CATCH_UP ticks behind: the rest is skipped, and counted; its clock stood still for it. */
+  _stoodStill(skipped) {
+    const ms = (skipped * 1000) / TICK_HZ;
     this.lateTicks += skipped;
-    this.t0 += (skipped * 1000) / TICK_HZ;
-    this.skips.add(now, skipped);
+    this.stood += ms;
+    this.skips.add(this.hostAt - this.stood, skipped);
+    for (const c of this.conns.values()) {
+      c.tokenAt -= ms;                             // (the phones sent on: their buckets filled meanwhile)
+      if (c.probe) this._probeAgain(c.probe);
+    }
   }
 
   _schedule() {
     if (this.finished) return;
     const due = this.t0 + ((this.tick + 1) * 1000) / TICK_HZ;
-    this.host.setTimer(() => this.wake(), Math.max(0, due - this.host.now()));
+    this.host.setTimer(() => this.wake(), Math.max(0, due - this._clock()));
   }
 
   _step(n, now) {
@@ -554,7 +566,7 @@ export class MatchRoom {
    */
   saveNow() {
     this.saveTick = this.tick;
-    this._persist(this.host.now());
+    this._persist(this._clock());
   }
 
   /** The save through the host's store when one is due; none once the match has its result. */
@@ -568,9 +580,9 @@ export class MatchRoom {
     }
   }
 
-  /** What restore() takes back: plain data (the host keeps it as it is, as JSON or a clone). */
+  /** What restore() takes back: plain data (the host keeps it as it is, as JSON or a clone), its times by the host's clock. */
   _state(now) {
-    const players = [];
+    const players = [], ahead = this.stood;
     for (const p of this.slots) {
       players.push({
         slot: p.slot, joined: p.joined, left: p.left, ready: p.ready, nextSeq: p.nextSeq,
@@ -578,8 +590,9 @@ export class MatchRoom {
       });
     }
     return {
-      v: PERSIST.V, room: this.id, savedAt: now, restarts: this.restarts, tick: this.tick,
-      createdAt: this.createdAt, firstJoin: this.firstJoin, lateTicks: this.lateTicks, config: this.config,
+      v: PERSIST.V, room: this.id, savedAt: now + ahead, restarts: this.restarts, tick: this.tick,
+      createdAt: this.createdAt + ahead, firstJoin: this.firstJoin < 0 ? -1 : this.firstJoin + ahead,
+      lateTicks: this.lateTicks, config: this.config,
       round: this.match.roundSave, measures: this.roundMeasures, players, nonces: [...this.nonces],
     };
   }
@@ -592,7 +605,7 @@ export class MatchRoom {
    * Otherwise, or with a save it cannot read, the match is VOID at once (KICK RESTARTED).
    */
   _restore(s) {
-    const now = this.host.now();
+    const now = this._clock();
     let resumed = false;
     try {
       this._players(s);
@@ -706,7 +719,7 @@ export class MatchRoom {
    */
   _admitted(c, who) {
     if (c.closed) return;
-    const now = this.host.now();
+    const now = this._clock();
     if (!who || who.kick) return this._kick(c, who?.kick || KICK.BAD_TICKET, '');
     if (who.room !== this.id || who.mode !== this.match.mode || typeof who.nonce !== 'string') return this._kick(c, KICK.BAD_TICKET, '');
     const p = Number.isInteger(who.slot) ? this.players[who.slot] : null;
@@ -806,9 +819,9 @@ export class MatchRoom {
     if (banned && this.store.tamper) {
       this.store.tamper(p.account, KICK_NAME[reason], `${KICK_NAME[reason]} ${why}, room ${this.id}`.trim(), p.slot);
     }
-    if (p && p.conn === c) this._away(p, this.host.now());
+    if (p && p.conn === c) this._away(p, this._clock());
     // proven tampering: out of this match for good too (its ticket cannot bring it back)
-    if (banned) this._leave(p, this.host.now());
+    if (banned) this._leave(p, this._clock());
   }
 
   // ------------------------------------------------------------ inputs (TIMING)
@@ -1067,6 +1080,13 @@ export class MatchRoom {
     const pr = c.probe;
     if (now - pr.since >= NET.PROBE_MS) this._probeDone(c, false);
     else if (pr.n < NET.PROBES && now - pr.lastAt >= NET.PROBE_GAP_MS) this._probeSend(c, now);
+  }
+
+  /** The room stood still while it measured: what is on its way says nothing of the line; its probes start again, at once. */
+  _probeAgain(pr) {
+    pr.sent.clear();
+    pr.n = pr.got = 0;
+    pr.lastAt = -Infinity;
   }
 
   /** Measured: the best answer handed to the host; within the cap the join goes on (all its checks again), else SLOW_LINE. */

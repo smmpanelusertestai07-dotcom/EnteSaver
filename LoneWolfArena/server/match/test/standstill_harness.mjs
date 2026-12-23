@@ -82,10 +82,10 @@ export class Machine extends FakeHost {
   }
 }
 
-/** A player's phone with a clock of its own, `way` ms from the machine. */
+/** A player's phone with a clock of its own, `way` ms from the machine; its ticks come `lead` ticks early (a slow phone's more). */
 export class FreePhone {
-  constructor(m, room, slot, { way = 40, ticket = `t${slot}` } = {}) {
-    Object.assign(this, { m, room, slot, way, ticket });
+  constructor(m, room, slot, { way = 40, lead = 2, ticket = `t${slot}` } = {}) {
+    Object.assign(this, { m, room, slot, way, lead, ticket });
     this.sock = null;
     this.dead = false;           // its line is: nothing comes or goes
     this.kicks = [];             // the KICKs it got
@@ -166,7 +166,7 @@ export class FreePhone {
       this.lostAt = -1;
       this.trip = Math.ceil((2 * this.way) / TICK_MS);
       this.replaced = -1;
-      this._run(m.nextSeq + this.trip + 2, this.m.t);
+      this._run(m.nextSeq + this.trip + this.lead, this.m.t);
       this.send(sock, { type: CT.READY, ready: 1 });
       this._frame(sock);
     } else if (m.type === S.SNAPSHOT && m.ackSeq !== NO_SEQ) this._steer(m.ackSeq, m.queue & 31, m.queue);
@@ -184,7 +184,7 @@ export class FreePhone {
    * room may still get ticks of the run before that (its clock waits for the room's instead), and the late jump.
    */
   _steer(ack, waiting, flags) {
-    const newest = this.next - 1, more = this.m.t === this.rebasedAt, lead = this.trip + 2;
+    const newest = this.next - 1, more = this.m.t === this.rebasedAt, lead = this.trip + this.lead;
     if (more || ((flags & EARLY) && ack >= this.run - 1 && ack >= this.replaced)) {
       if (!more) this.replaced = newest;
       this.rebasedAt = this.m.t;
@@ -215,9 +215,9 @@ export class FreePhone {
 
 /**
  * A room for `perTeam` a side on a machine where `first` comes first after a standstill, and its phones, not joined yet.
- * paid: a paid room's id; cap: its round-trip cap (ms); limits: the hidden numbers (core/limits.js); ways: each phone's.
+ * paid: a paid room's id; cap: its round-trip cap (ms); limits: the hidden numbers (core/limits.js); each: a phone's own.
  */
-export function onMachine(first, { perTeam = 1, paid = false, cap = 0, limits = undefined, ways = [] } = {}) {
+export function onMachine(first, { perTeam = 1, paid = false, cap = 0, limits = undefined, each = [] } = {}) {
   const id = paid ? PAID : 'room-1', N = perTeam * 2, players = [], tickets = {};
   const mode = [MODE.SOLO, MODE.DUO, MODE.SQUAD][Math.min(perTeam, 3) - 1];
   for (let s = 0; s < N; s++) {
@@ -235,7 +235,7 @@ export function onMachine(first, { perTeam = 1, paid = false, cap = 0, limits = 
   }
   const room = new MatchRoom(m, { id, mode, map: 1, teams: 2, maxPlayers: N, players, rules: null });
   room.start();
-  return { m, room, phones: players.map((p) => new FreePhone(m, room, p.slot, ways[p.slot] ? { way: ways[p.slot] } : {})) };
+  return { m, room, phones: players.map((p) => new FreePhone(m, room, p.slot, each[p.slot])) };
 }
 
 /** ... and in the fight, a second into it. */
