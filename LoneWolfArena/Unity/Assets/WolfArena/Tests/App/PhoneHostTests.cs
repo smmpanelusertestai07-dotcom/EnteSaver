@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
@@ -14,6 +15,7 @@ using WolfArena.Core;
 using WolfArena.Game;
 using WolfArena.Game.World;
 using WolfArena.Net;
+using WolfArena.Net.Protocol;
 using WolfArena.Save;
 using WolfArena.UI;
 using Object = UnityEngine.Object;
@@ -1153,6 +1155,7 @@ namespace WolfArena.App.Tests
                 yield return SceneManager.UnloadSceneAsync(lobby);
             }
             SocialIntegration.ResetForTests();
+            LanHooks.ResetForTests();
             NetHost.ResetForTests();
             LobbyHooks.BackInLobby = backInLobby;
             LobbyHooks.OpenFriends = openFriends;
@@ -1208,6 +1211,54 @@ namespace WolfArena.App.Tests
             Assert.That(SavedMusic(), Is.EqualTo(17L), "the open panel's settings written as the app goes away");
             host.Life.SetPaused(false);
             yield return null;
+        }
+
+        /// <summary>A field of the Lan's (or its Cloud's) that only its own code writes.</summary>
+        static void Put(object of, string field, string value)
+        {
+            FieldInfo f = of.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(f, Is.Not.Null, field);
+            f.SetValue(of, value);
+        }
+
+        /// <summary>PLAY WITHOUT INTERNET: a host waits until his friend has typed the code, and the page closes with the screen, so
+        /// the game would be gone while the friend still types. HOST and JOIN hold the screen on from the tap to the match (the
+        /// Lan's own words for where it is; no socket is opened here), and let it go as they end. (The invites do not count them:
+        /// lobby_coins.gd busy_for_invites asks the online Cloud alone.)</summary>
+        [UnityTest]
+        public IEnumerator AHostWhoWaitsForHisFriendKeepsHisScreenOn()
+        {
+            Services.Register<ILog>(new TestLines());          // what LanHooks.LanService takes
+            Services.Register<IClock>(clock);
+            Services.Register<IFileStore>(new FileStore(folder, new TestLines()));
+            Services.Register<IServerLink>(new NoServer());
+            yield return LoadTheLobby();
+            Assert.That(PhoneHost.LobbyWaits(), Is.False, "nobody asked for the Lan yet");
+            Lan lan = LanHooks.LanService();
+            Assert.That(PhoneHost.LobbyWaits(), Is.False, "PLAY WITHOUT INTERNET was opened: neither HOST nor JOIN yet");
+            Put(lan, "Want", "host");
+            Assert.That(PhoneHost.LobbyWaits(), Is.True, "HOST: this phone's key is being made");
+            Put(lan, "Want", "");
+            lan.Role = "host";
+            Assert.That(PhoneHost.LobbyWaits(), Is.True, "HOST: the code is on the screen");
+            Assert.That(entry.View.BusyForInvites(), Is.True, "(without the Cloud the lobby takes no invite anyway)");
+            lan.Role = "join";
+            Assert.That(PhoneHost.LobbyWaits(), Is.True, "JOIN: it looks for the host");
+            lan.Role = "";
+            Put(lan.Cloud, "Room", "lan");
+            lan.Cloud.Opponent["name"] = "ANN";
+            Assert.That(PhoneHost.LobbyWaits(), Is.True, "the two phones pair: the host's player is asked first");
+            Put(lan.Cloud, "Room", "");
+            Assert.That(PhoneHost.LobbyWaits(), Is.False);
+
+            lan.Role = "host";
+            host.Step(PhoneHost.CALL_CHECK_S);
+            host.Step(ScreenAwake.MENU_IDLE_S * 2.0);
+            Assert.That(host.ScreenKeptOn, Is.True, "ten minutes without a touch: the host's screen is on");
+            lan.Role = "";                                     // CANCEL, or the page closed
+            host.Step(PhoneHost.CALL_CHECK_S);
+            host.Step(ScreenAwake.MENU_IDLE_S + 1.0);
+            Assert.That(host.ScreenKeptOn, Is.False, "then a menu left alone");
         }
 
         /// <summary>The reviewer's case (round 3): START pressed in the real lobby (Lobby.LoadMatch: START greyed, the match

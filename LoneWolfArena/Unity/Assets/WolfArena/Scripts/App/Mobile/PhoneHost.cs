@@ -4,9 +4,9 @@
 // network, a phone call and the heat, and feeds PhoneLife, which tells every listener once. What the game does about
 // them by itself, here:
 //  - the screen: never sleeps in a match, its loading or the boot; in a menu while the player touched it lately, the
-//    lobby waits for others (a search, a room, a group, START's loading: Lobby.BusyForInvites, asked once a second) or
-//    a part of the game holds it (Core's ScreenAwake; a hold's end counts as a touch; the Godot game keeps it on
-//    always: Bootstrap.ScreenSleepTimeout);
+//    lobby waits for others (a search, a room, a group, START's loading: Lobby.BusyForInvites; HOST or JOIN of PLAY
+//    WITHOUT INTERNET; asked once a second) or a part of the game holds it (Core's ScreenAwake; a hold's end counts as
+//    a touch; the Godot game keeps it on always: Bootstrap.ScreenSleepTimeout);
 //  - a phone call ringing or on: the game's sound pauses (AudioListener.pause), the voice chat's microphone stops as in
 //    the background (NetVoice: APPLICATION_PAUSED), and a match does what it does when the app goes to the background
 //    (Arena.AppPaused: offline the pause menu; online the controls let go and the match runs on); all back after it;
@@ -574,14 +574,19 @@ namespace WolfArena.App
 
         void OnThermalChanged(int before, int now_) => Say("thermal " + before + " -> " + now_);
 
-        /// <summary>The lobby waits for others (Lobby.BusyForInvites: a room hosted, joined or open, a group, a search,
-        /// a match, START's loading); before the Cloud is made (which BusyForInvites counts as busy), a search or
-        /// START's loading only; false before its screen is built.</summary>
+        /// <summary>The lobby waits for others: PLAY WITHOUT INTERNET's HOST or JOIN, from the tap until the two phones have
+        /// paired (its page stops with the screen: the host's game would be gone while his friend still types the code), or
+        /// Lobby.BusyForInvites (a room hosted, joined or open, a group, a search, a match, START's loading); before the Cloud is
+        /// made (which BusyForInvites counts as busy), a search or START's loading only; false before its screen is
+        /// built.</summary>
         bool LobbyBusy()
         {
             WolfArena.UI.Lobby view = LobbyView();
             if (view == null || view.StartButton == null)
                 return false;
+            Lan lan = LanHooks.Lan;
+            if (lan != null && (lan.Role.Length != 0 || lan.GettingReady() || lan.PairedWith().Length != 0))
+                return true;
             if (Services.TryGet(out Cloud cloud) && cloud != null)
                 return view.BusyForInvites();
             return WolfArena.UI.Lobby.SearchKind().Length != 0 || view.StartButton.Disabled;
