@@ -1667,7 +1667,9 @@ def champion(b):
         c = ramp([(-1.0, lin("7A3E0C")), (-0.80, lin("C9781A")), (-0.62, lin("FFC24A")), (-0.46, lin("FFF0C0") * 1.25), (-0.32, lin("FFC24A")), (-0.08, lin("E8961C")), (0.14, lin("9A5410")),
                   (0.30, lin("6E340A")), (0.46, lin("C9781A")), (0.64, lin("FFBE48")), (0.78, lin("B4640F")), (0.92, lin("5FA89A")), (1.0, lin("2E8A80"))], u)
         return c * k
-    # the wreath: two branches from the foot up, leaf over leaf, each folded along its rib
+    # the wreath: two branches from the foot up, leaf over leaf, each folded along its rib. The ground is dimmer behind it and its
+    # dark line is wide: gold, line and ground in one block of 4 x 4 points is more than the phone's packing keeps (UiArtTests)
+    b.dim(np.exp(-((b.far(cx, cy + 5) - 76) / 15) ** 2), 0.30)
     R = 74.0
     leaves = []
     for s in (-1, 1):
@@ -1692,7 +1694,7 @@ def champion(b):
         up, down = [pt(u, math.sin(math.pi * u ** 0.8) ** 0.9) for u in np.linspace(0, 1, 13)], [pt(u, -math.sin(math.pi * u ** 0.8) ** 0.9) for u in np.linspace(0, 1, 13)]
         xs, ys_ = [q[0] for q in up + down], [q[1] for q in up + down]
         with b.part(min(xs) - 5, min(ys_) - 5, max(xs) + 5, max(ys_) + 5) as c_:
-            outline(c_, c_.shape(up + down[::-1]), 1.7, lin("0C2E2C"))
+            outline(c_, c_.shape(up + down[::-1]), 2.7, lin("0C2E2C"))
             for half, sg in ((up, 1), (down, -1)):
                 nx, ny = -uy * sg, ux * sg
                 face = 0.55 + 0.75 * max(0.0, -(nx * 0.55 + ny * 0.80)) + 0.12 * max(0.0, nx)
@@ -1711,7 +1713,7 @@ def champion(b):
         handles = np.maximum(handles, b.line(p, 5.4))
     foot = b.shape([(cx - 21, 143), (cx + 21, 143), (cx + 25, 160), (cx - 25, 160)])
     b.dim(b.blur(np.maximum(np.maximum(inside, handles), foot), 7), 0.42)
-    outline(b, np.maximum(np.maximum(inside, handles), foot), 2.4, lin("0A2624"))
+    outline(b, np.maximum(np.maximum(inside, handles), foot), 3.4, lin("0A2624"))
     n = b.normals(round_(b, handles, 2.7, 1.0), 1.1)
     b.put(b.soft(handles), gold(n))
     nx = np.clip((b.x - cx) / np.clip(wd, 1, None), -1, 1)
