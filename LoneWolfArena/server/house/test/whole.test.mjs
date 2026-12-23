@@ -105,7 +105,8 @@ test('a host that is not joined: strangers get nothing, two phones play a whole 
   ask.full = 3;
   const two = said();
   await fight(base, keys, two.say, { seconds: 3, patience: 240000 });
-  assert.match(two.lines[0], /^ok two seats in one room: slot 0, slot 1, after it said "full" for \d+ s$/);
+  // (whoever asks first when it takes rooms again sits in slot 0)
+  assert.match(two.lines[0], /^ok two seats in one room: (?:slot 0, slot 1|slot 1, slot 0), after it said "full" for \d+ s$/);
   // (how evenly the ticks come on a busy test computer says nothing of the host)
   assert.deepEqual([two.lines.length, two.bad().filter((l) => !/^NOT OK the pace/.test(l))], [5, []], two.lines.join('\n'));
   for (const secret of Object.values(keys)) assert.ok(!two.lines.join().includes(secret));
