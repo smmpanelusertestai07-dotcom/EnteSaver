@@ -144,7 +144,8 @@ namespace WolfArena.UI.Tests
             Assert.That(WardrobeRules.POSE_SIZE, Is.EqualTo(new Vector2(258f, 96f)));
             Assert.That(WardrobeRules.WARD_X, Is.EqualTo(0.78f), "lobby.gd WARD_X");
             Assert.That(WardrobeRules.COL_LEFT, Is.EqualTo(188f), "26 + 150 + 12: right of the tabs");
-            Assert.That(WardrobeRules.COL_RIGHT, Is.EqualTo(712f), "three cards and their two gaps");
+            Assert.That(WardrobeRules.LIST_BAR, Is.EqualTo(UiScrollBar.DEFAULT_SCROLL_MIN.x), "the list's bar");
+            Assert.That(WardrobeRules.COL_RIGHT, Is.EqualTo(712f + 8f), "three cards, their two gaps and the list's bar");
             Assert.That(WardrobeRules.COL_RIGHT, Is.LessThan(0.62f * 1280f), "the items end before the drag zone on a 1280 wide screen");
             Assert.That(WardrobeRules.ROW_OFFSETS, Is.EqualTo(Rect.MinMaxRect(-460f, -80f, -20f, -14f)));
             Assert.That(WardrobeRules.TAG_OFFSETS, Is.EqualTo(Rect.MinMaxRect(-150f, -140f, 150f, -96f)));

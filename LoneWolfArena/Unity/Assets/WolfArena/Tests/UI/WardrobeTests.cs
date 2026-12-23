@@ -609,6 +609,36 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
+        public void TheThirdCardIsWholeBesideTheListsBar()
+        {
+            // Godot's column grows by the list's bar (ScrollContainer's minimum: the content and the shown bar), so no card is cut
+            var host = new GameObject("WardrobeHost");
+            try
+            {
+                var (view, w) = Open();
+                UiRoot.Create(host.transform, fonts).rootVisualElement.Add(view);
+                view.style.width = VIEW.x;
+                view.style.height = VIEW.y;
+                view.style.right = StyleKeyword.Auto;
+                view.style.bottom = StyleKeyword.Auto;
+                ScreenTree.LayOut(view);
+                VisualElement third = w.Items[2];
+                UiScroll list = third.GetFirstAncestorOfType<UiScroll>();
+                Assert.That(list, Is.Not.Null);
+                list.UpdateScrollbars();
+                ScreenTree.LayOut(view);
+                VisualElement window = third.hierarchy.parent.hierarchy.parent;     // (the grid's: what the list shows)
+                Assert.That(window.worldBound.width, Is.LessThan(list.worldBound.width), "the outfits need the bar");
+                Assert.That(third.worldBound.width, Is.EqualTo(WardrobeRules.CARD_SIZE.x).Within(0.01f));
+                Assert.That(third.worldBound.xMax, Is.LessThanOrEqualTo(window.worldBound.xMax + 0.01f), "the third card is not cut");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
         public void ACardIsDrawnAsLobbyWardrobesBundleCard()
         {
             var portrait = Tex("portrait");
