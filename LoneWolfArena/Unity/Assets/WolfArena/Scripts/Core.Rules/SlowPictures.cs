@@ -1,12 +1,12 @@
-// speed lane: when a match's pictures stay too slow however small the 3D picture is drawn, the graphics level goes one step
-// down between two rounds. The rule, without an engine: PerfGovernor counts for it, says its line and asks for the step
+// speed lane: when a match's pictures stay too slow however small the 3D picture is drawn, the graphics level goes down
+// between two rounds. The rule, without an engine: PerfGovernor counts for it, says its line and asks for the step
 // (AutoGraphics.LowerForSlow). Unity's own: the Godot game lowers the 3D picture alone and leaves a player who picked a level
 // too heavy for the phone with it (Tools/ported_from/world.txt has the reasons).
 using System;
 
 namespace WolfArena.Core.Rules
 {
-    /// <summary>One match's count of its slow pictures, and what follows from it. One level down a match, never one up.</summary>
+    /// <summary>One match's count of its slow pictures, and what follows from it. Down once a match, never up.</summary>
     public sealed class SlowPictures
     {
         /// <summary>What to do in this frame, between two rounds.</summary>
@@ -44,6 +44,17 @@ namespace WolfArena.Core.Rules
         /// a second of 60 keeps it; one whose phone shows every other picture of its screen, 30, does not. LOW has none under it.</summary>
         public static bool TooSlow(int level, double averageS, double targetS) =>
             level > 0 && averageS > Math.Max(targetS, 1.0 / GOOD_FPS) * MARGIN;
+
+        /// <summary>The level a match goes down to from `level`: the next one that draws less on this phone, and at once what the
+        /// phone can hold (`most`: PhoneHolds.Most) from a level above that. The step from EXTREME to HIGH alone changes hardly
+        /// anything on a small phone (ArenaLookRules.DrawAlike), and the match would stay as slow as it is.</summary>
+        public static int Under(int level, int most, int shortSide, bool bigShadow)
+        {
+            int to = level - 1;
+            while (to > 0 && ArenaLookRules.DrawAlike(to, level, shortSide, bigShadow))
+                to--;
+            return Math.Max(Math.Min(to, most), 0);
+        }
 
         /// <summary>`seconds` of a fight whose pictures were too slow with nothing left to draw smaller, or not.</summary>
         public void Fought(double seconds, bool tooSlow) =>

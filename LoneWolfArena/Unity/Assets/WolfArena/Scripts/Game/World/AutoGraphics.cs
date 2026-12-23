@@ -6,7 +6,7 @@
 // StartAutoGraphics / StopAutoGraphics through the service. PerfGovernor measures and answers (FinishAutoGraphics).
 // Test: Tests/Game/World/AutoGraphicsTests.cs (run_tests.gd _test_auto_graphics).
 //
-// speed (Unity's own: Tools/ported_from/world.txt): a level whose pictures stay too slow in a match goes one down between two
+// speed (Unity's own: Tools/ported_from/world.txt): a level whose pictures stay too slow in a match goes down between two
 // rounds (LowerForSlow), and one picked by hand is tried again at the next start (AtTheStart).
 using System;
 using WolfArena.Core;
@@ -76,8 +76,12 @@ namespace WolfArena.Game.World
             failed = false;
         }
 
-        /// The pictures of a match stayed too slow at the level in use (SlowPictures, PerfGovernor): one level down, applied and
-        /// saved as SETTINGS does it. AUTO's own pick stays down there. A level picked by hand is kept beside it
+        /// The level a match that is too slow for the one in use goes down to on this phone (SlowPictures.Under).
+        public int LevelUnder() =>
+            SlowPictures.Under(Graphics, ThisPhone.Most(), GraphicsLevels.ShortSide(), ThisPhone.HoldsTheBigShadow());
+
+        /// The pictures of a match stayed too slow at the level in use (SlowPictures, PerfGovernor): down to LevelUnder, applied
+        /// and saved as SETTINGS does it. AUTO's own pick stays down there. A level picked by hand is kept beside it
         /// (GameState.GraphicsPick) for the next start.
         public void LowerForSlow()
         {
@@ -92,7 +96,7 @@ namespace WolfArena.Game.World
                     game.GraphicsPickFailed += 1;        // (once a run, however many levels it goes down)
                 failed = true;
             }
-            settings["graphics"] = (long)(level - 1);
+            settings["graphics"] = (long)LevelUnder();
             saveSettings();
         }
 

@@ -1,4 +1,4 @@
-// speed lane, tests only: when a match that is too slow for its graphics level takes it one step down (Core.Rules SlowPictures).
+// speed lane, tests only: when a match that is too slow for its graphics level takes it down, and how far (Core.Rules SlowPictures).
 using NUnit.Framework;
 using WolfArena.Core.Rules;
 
@@ -53,6 +53,21 @@ namespace WolfArena.Core.Rules.Tests
         [TestCase(0, 1.0 / 10.0, T60, false)]
         public void PicturesAreTooSlowUnderWhatTheLevelIsWorth(int level, double average, double target, bool tooSlow) =>
             Assert.That(SlowPictures.TooSlow(level, average, target), Is.EqualTo(tooSlow));
+
+        /// <summary>Down to the next level that draws less on this phone, and at once to what the phone can hold.</summary>
+        [TestCase(3, 3, 1080, true, 2)]                // a strong phone: HIGH, without the big shadow
+        [TestCase(3, 3, 720, true, 2)]
+        [TestCase(3, 2, 1080, false, 2)]               // a middle chip: HIGH draws 900 lines of the 1080
+        [TestCase(3, 2, 720, false, 1)]                // ... but EXTREME's own picture on a screen of 720
+        [TestCase(3, 1, 720, false, 1)]                // sold with 4 GB
+        [TestCase(3, 1, 1080, false, 1)]
+        [TestCase(2, 1, 720, false, 1)]
+        [TestCase(2, 0, 1080, false, 0)]               // a weak chip
+        [TestCase(1, 1, 720, false, 0)]
+        [TestCase(1, 3, 1080, true, 0)]
+        [TestCase(0, 0, 720, false, 0)]                // nothing under LOW
+        public void ALevelGoesDownToTheNextThatDrawsLessAndThatThePhoneCanHold(int level, int most, int shortSide, bool big, int under) =>
+            Assert.That(SlowPictures.Under(level, most, shortSide, big), Is.EqualTo(under));
 
         [Test]
         public void TenSlowSecondsOfAFightSayItAndTakeTheLevelDownInTheBreak()

@@ -317,7 +317,7 @@ namespace WolfArena.Game.World
         }
 
         /// The fight's pictures stayed too slow, whatever the 3D scale: between two rounds the match says so, then the level goes
-        /// one step down, once a match (SlowPictures).
+        /// down, once a match (SlowPictures).
         void BetweenRounds(double frame)
         {
             breakT = phase == BREAK ? breakT + frame : 0.0;
@@ -325,14 +325,14 @@ namespace WolfArena.Game.World
                 : phase == PREP ? slow.BeforeTheRound() : SlowPictures.Act.Nothing;
             if (act == SlowPictures.Act.Nothing || Auto == null)
                 return;
-            int level = Auto.Graphics;
+            string level = LevelName(Auto.Graphics), under = LevelName(Auto.LevelUnder());
             if (act == SlowPictures.Act.Say)
             {
-                Say?.Invoke("GRAPHICS GO DOWN TO " + LevelName(level - 1), LevelName(level) + " IS TOO SLOW ON THIS PHONE");
+                Say?.Invoke("GRAPHICS GO DOWN TO " + under, level + " IS TOO SLOW ON THIS PHONE");
                 return;
             }
             if (Guard.MarksLogged())
-                Debug.Log("WolfArena: graphics " + LevelName(level) + " -> " + LevelName(level - 1) + ": the pictures stayed too slow in a match");
+                Debug.Log("WolfArena: graphics " + level + " -> " + under + ": the pictures stayed too slow in a match");
             Auto.LowerForSlow();         // (the match sets its new level at once, and this governor starts over with it)
         }
 

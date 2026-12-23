@@ -261,8 +261,10 @@ namespace WolfArena.Game.Tests.World
                 Assert.That(Graphics(game), Is.EqualTo(1), "a phone with 4 GB holds MEDIUM");
                 game.Settings["graphics_auto"] = false;
                 game.Settings["graphics"] = 3L;
-                Start(game);
+                AutoGraphics auto = Start(game);
                 Assert.That(Graphics(game), Is.EqualTo(3), "a level picked by hand is the player's");
+                auto.LowerForSlow();
+                Assert.That((Graphics(game), game.GraphicsPick, game.GraphicsPickFailed), Is.EqualTo((1L, 3L, 1L)), "too slow: at once what it can hold");
             }
             finally
             {

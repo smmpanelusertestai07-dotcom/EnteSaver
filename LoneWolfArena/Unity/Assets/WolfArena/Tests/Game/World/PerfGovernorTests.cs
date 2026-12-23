@@ -43,6 +43,7 @@ namespace WolfArena.Game.Tests.World
             made.Clear();
             GraphicsLevels.Scale3D = 1f;
             GraphicsLevels.ShortSide = GraphicsLevels.TheScreensShortSide;
+            ThisPhone.AskTheDevice();
             Services.Reset();
         }
 
@@ -166,17 +167,25 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
-        /// A match too slow for its level however small its 3D picture: it says so in the break and goes one level down there, never
+        /// A match too slow for its level however small its 3D picture: it says so in the break and goes a level down there, never
         /// in the fight, once a match. A phone whose frames a smaller picture does not shorten (its processor is the slow part)
-        /// too. One that runs as well as its level is worth keeps it, below the frame rate asked for as well.
-        [TestCase(2, 0.05, true, 1)]
-        [TestCase(2, 0.05, false, 1)]
-        [TestCase(1, 1.0 / 30.0, false, 0)]
-        [TestCase(3, 1.0 / 30.0, false, 2)]
-        [TestCase(2, 1.0 / 40.0, false, 2)]
-        [TestCase(0, 0.05, true, 0)]
-        public void AMatchTooSlowForItsLevelGoesOneDownInTheBreak(int level, double frame, bool smallerHelps, int then)
+        /// too. One that runs as well as its level is worth keeps it, below the frame rate asked for as well. A phone sold with
+        /// 4 GB (`memoryMb`; 0: a computer) goes from EXTREME at once to MEDIUM, what it can hold.
+        [TestCase(2, 0.05, true, 1, 0)]
+        [TestCase(2, 0.05, false, 1, 0)]
+        [TestCase(1, 1.0 / 30.0, false, 0, 0)]
+        [TestCase(3, 1.0 / 30.0, false, 2, 0)]
+        [TestCase(3, 1.0 / 30.0, false, 1, 3700)]
+        [TestCase(2, 1.0 / 40.0, false, 2, 0)]
+        [TestCase(0, 0.05, true, 0, 0)]
+        public void AMatchTooSlowForItsLevelGoesDownInTheBreak(int level, double frame, bool smallerHelps, int then, int memoryMb)
         {
+            if (memoryMb > 0)
+            {
+                ThisPhone.Mobile = () => true;
+                ThisPhone.MemoryMb = () => memoryMb;
+                ThisPhone.Gpu = () => "Mali-G57 MC2";
+            }
             GameState game = AutoGraphicsTests.NewGame();
             game.Settings["graphics_auto"] = false;
             game.Settings["graphics"] = (long)level;
@@ -200,7 +209,7 @@ namespace WolfArena.Game.Tests.World
                 Play(3, RoundRules.BREAK_S);
                 Assert.That(GV.Int(game.Settings["graphics"]), Is.EqualTo(then), "after round " + round);
             }
-            Assert.That(saves, Is.EqualTo(then == level ? 0 : 1), "one step a match");
+            Assert.That(saves, Is.EqualTo(then == level ? 0 : 1), "once a match");
             Assert.That(said, Is.EqualTo(then == level ? new string[0] : new[]
             {
                 "GRAPHICS GO DOWN TO " + GameState.GRAPHICS_NAMES[then] + "|" + GameState.GRAPHICS_NAMES[level] + " IS TOO SLOW ON THIS PHONE",
