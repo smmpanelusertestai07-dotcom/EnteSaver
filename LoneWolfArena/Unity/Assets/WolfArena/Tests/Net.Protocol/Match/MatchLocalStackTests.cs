@@ -814,24 +814,13 @@ namespace WolfArena.Net.Protocol.Tests.Match
         });
 
         [Test]
-        public void ThePickedGunIsInBothFightersHandsOnTheRealRoomFromThePickOn()
+        public void ThePickedGunIsInBothFightersHandsOnTheRealRoomFromThePickOn() => Played(api =>
         {
             // the 1 v 1's first round: the fists till the pick, then the room puts the gun in the hand itself. The phones' hand
             // and stance follow YOUR STATE, as the game's controls keep them while the player asks for nothing (MatchControls),
             // so the inputs on their way at the pick are from when it had the fists
-            string api = StartStack();
-            var seats = (List<object>)Ask(api + "/local/seats", "{\"mode\":1,\"n\":2}").Get("seats");
-            Assert.That(seats, Has.Count.EqualTo(2), "two seats\n" + stackErr);
             var clock = Stopwatch.StartNew();
-            var net = new ThreadNet();
-            foreach (object o in seats)
-            {
-                var seat = (GDict)o;
-                var c = new MatchClient(net) { AllowLocalWs = true };
-                Assert.That(c.Begin(GV.Str(seat.Get("url")), GV.Str(seat.Get("ticket")), clock.Elapsed.TotalMilliseconds), Is.EqualTo(MatchConnect.Ok));
-                c.Ready(true);
-                clients.Add(c);
-            }
+            TwoSeatedPhones(api, clock, false);
             int frames = 0, others = 0;
             void Follow()
             {
@@ -864,7 +853,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(others, Is.EqualTo(0), "and it stays there: no input from before the pick takes it away");
             foreach (MatchClient c in clients)
                 c.Leave();
-        }
+        });
 
         /// The protocol's way back (design RECONNECT) on the real room, the client's socket taken down and opened again by
         /// hand here: the game's own way back (OnlineMatch.StepRejoin, the HUD's RECONNECTING...) on the same stack is
