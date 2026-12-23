@@ -415,6 +415,29 @@ test('the object: a report only it has (its storage would not take it) keeps it 
   assert.ok(ctx.ended);
 });
 
+test('the object: a result whose first write failed is kept with its next try', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  t.mock.method(console, 'error', () => {});
+  const env = { MATCH_SERVER_KEY_CF: SERVER_KEY, API: { fetch: async () => new Response('{}', { status: 503 }) } };
+  const storage = new FakeStorage();
+  const lands = storage.transactionSync.bind(storage);
+  storage.transactionSync = (fn) => {
+    storage.transactionSync = lands;
+    return lands(() => {
+      fn();
+      throw new Error('the disk is full');
+    });
+  };
+  const obj = new (makeRoomObject(Base, { admit: devAdmit }))(new FakeCtx(storage), env);
+  obj.make(CONFIG);
+  obj.room.match.voidMatch(0);
+  ticks(t, 2);
+  await until(() => obj.outbox.entries.get('r1:r')?.tries === 1 && obj.outbox.sending === null, 'tried once');
+  assert.deepEqual(storage.kept()['out:r1:r'], obj.outbox.entries.get('r1:r'));
+  assert.ok(obj.alarmAt > 0);
+  obj.host().clearTimer();
+});
+
 test('the object: tickets are checked with MATCH_TICKET_KEY; with no key every one is refused (never a ban)', async () => {
   const KEY = 'm'.repeat(40);
   const acct = (s) => `${'0'.repeat(31)}${s}`;
@@ -682,6 +705,35 @@ test('the object: a restarted object with a report due sends it at once', async 
   await until(() => got.length === 1 && storage.kept() === null, 'sent, then the storage emptied');
   assert.deepEqual(got[0], report);
   assert.equal(obj.outbox.size, 0);
+});
+
+test('the object: a storage that did not answer as it started is not an empty one: the report that is kept there still goes', async () => {
+  const got = [];
+  const env = {
+    MATCH_SERVER_KEY_CF: SERVER_KEY,
+    API: { fetch: async (req) => (got.push(JSON.parse(await req.text())), new Response('{}', { status: 200 })) },
+  };
+  const storage = new FakeStorage();
+  storage.sql.exec('CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID');
+  const report = { id: 'r1:r', host: 'cf', kind: 'result', row: { room: 'r1', players: [] } };
+  storage.sql.exec('INSERT INTO kv VALUES (?, ?)', 'out:r1:r', JSON.stringify({ report, at: Date.now(), tries: 1, next: Date.now() }));
+  const { exec } = storage.sql;
+  let away = 1;
+  storage.sql.exec = (...a) => {
+    if (away-- > 0) throw new Error('not now');
+    return exec(...a);
+  };
+  // (its alarm: the runtime makes the object and calls it, again when one of the two threw)
+  for (let i = 0; i < 2; i++) {
+    try {
+      await new (makeRoomObject(Base))(new FakeCtx(storage), env).alarm();
+      break;
+    } catch (e) {
+      assert.match(String(e), /not now/);
+    }
+  }
+  await until(() => storage.kept() === null, 'the storage emptied');
+  assert.deepEqual(got, [report]);
 });
 
 test('the object: with its own key MATCH_SERVER_KEY_CF the reports are signed with it, never with the shared key', async () => {

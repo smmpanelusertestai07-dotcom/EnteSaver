@@ -17,17 +17,16 @@ export class Shelf {
     this.made = true;
   }
 
-  /** Every [key, value] kept ([] for an object that never wrote; a value that does not read is dropped). */
+  /**
+   * Every [key, value] kept ([] for an object that never wrote; a value that does not read is dropped). It throws when the
+   * storage does not answer, for that is no empty one: the runtime makes the object again at its next call.
+   */
   all() {
-    let rows;
-    try {
-      rows = this.storage.sql.exec('SELECT k, v FROM kv').toArray();
-    } catch {
-      this.made = false;                            // no table yet
-      return [];
-    }
+    const { sql } = this.storage;
+    this.made = sql.exec("SELECT name FROM sqlite_master WHERE name = 'kv'").toArray().length > 0;
+    if (!this.made) return [];
     const out = [];
-    for (const { k, v } of rows) {
+    for (const { k, v } of sql.exec('SELECT k, v FROM kv').toArray()) {
       try {
         out.push([k, JSON.parse(v)]);
       } catch {
@@ -47,6 +46,17 @@ export class Shelf {
 
   del(k) {
     if (this.made) this.storage.sql.exec('DELETE FROM kv WHERE k = ?', k);
+  }
+
+  /** All that fn writes lands, or none of it (it throws then). */
+  together(fn) {
+    const { made } = this;
+    try {
+      this.storage.transactionSync(fn);
+    } catch (e) {
+      this.made = made;                             // (a table made by fn is gone too)
+      throw e;
+    }
   }
 
   /** The room's save (null: none, or one that does not read, which is dropped). */
