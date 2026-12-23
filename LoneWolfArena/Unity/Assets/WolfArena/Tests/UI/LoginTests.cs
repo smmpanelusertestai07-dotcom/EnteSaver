@@ -156,9 +156,10 @@ namespace WolfArena.UI.Tests
             Assert.That(Cloud.RELAY_URL, Is.EqualTo((string)ctx["Cloud.RELAY_URL"]), "the relay the port talks to is Godot's");
             Assert.That(ServerApi.BASE_URL, Is.EqualTo((string)ctx["ServerApi.BASE_URL"]), "the server the port talks to is Godot's");
             // The login golden is the pin 19eeff1's, where the Godot game was 1.14.0. Owner decision (c), 17 Dec: this
-            // game is the Godot game's 1.14.1 (the pin 2e3ed58). BuildInfo holds it, the login screen shows it, and
-            // check_project.py holds it against project.godot and export_presets.cfg; Goldens/Server/signing.json,
-            // made at 2e3ed58, has it as the version name hello sends (ServerSigningTests).
+            // game is the Godot game's 1.14.1 (the pin 2e3ed58). BuildInfo holds it and check_project.py holds it against
+            // project.godot and export_presets.cfg; Goldens/Server/signing.json, made at 2e3ed58, has it as the version
+            // name hello sends (ServerSigningTests). The login screen shows the version this app is installed with
+            // (BuildInfo.Reported: TheVersionIsTheOneThisAppIsInstalledWith).
             Assert.That((string)ctx["application/config/version"], Is.EqualTo("1.14.0"), "the version at the login golden's pin");
             Assert.That(BuildInfo.Version, Is.EqualTo("1.14.1"), "the Godot game's version since owner decision (c)");
             Assert.That(Cloud.RELAY_KEEP_DAYS, Is.EqualTo(Golden.I(ctx["Cloud.RELAY_KEEP_DAYS"])), "cloud.gd RELAY_KEEP_DAYS (the notice reads the relay lane's)");
@@ -693,8 +694,9 @@ namespace WolfArena.UI.Tests
 
         /// <summary>The golden screen with the version this game is. The login golden is the pin 19eeff1's, where the
         /// Godot game was 1.14.0: its Version label says "v1.14.0". Owner decision (c), 17 Dec 2026: this game is the
-        /// Godot game's 1.14.1 (BuildInfo.Version: TheNoticesFactsAreTheGames), and the label shows it as _build_guest
-        /// shows Godot's ("v" and the version).</summary>
+        /// Godot game's 1.14.1 (BuildInfo.Version: TheNoticesFactsAreTheGames), and the label shows the version this app is
+        /// installed with (BuildInfo.Reported: TheVersionIsTheOneThisAppIsInstalledWith) as _build_guest shows Godot's ("v"
+        /// and the version).</summary>
         static Dictionary<string, object> WithThePortsVersion(Dictionary<string, object> screen, string what)
         {
             var copy = (Dictionary<string, object>)Copy(screen);
@@ -703,7 +705,7 @@ namespace WolfArena.UI.Tests
             var props = Golden.Obj(version["props"]);
             string pinned = (string)Golden.Obj(L()["context"])["application/config/version"];
             Assert.That((string)props["text"], Is.EqualTo("v" + pinned), what + ": Godot's label, \"v\" and the version at the pin");
-            props["text"] = "v" + BuildInfo.Version;
+            props["text"] = "v" + BuildInfo.Reported;
             return copy;
         }
 
@@ -995,11 +997,30 @@ namespace WolfArena.UI.Tests
             Assert.That(left, Is.GreaterThan(w * 0.7f), "the logo's left edge");
             Assert.That(bottom, Is.LessThan(h * 0.15f), "the logo's foot");
             var ver = view.Q<Label>("Version");
-            Assert.That(ver.text, Is.EqualTo("v" + BuildInfo.Version));
+            Assert.That(ver.text, Is.EqualTo("v" + BuildInfo.Reported));
             Assert.That(ver.style.left.value.value, Is.LessThan(w * 0.15f));
             float tall = ver.style.top.value.value + ver.style.paddingTop.value.value + UiKit.Ascent("semi", 14) + UiKit.Descent("semi", 14)
                 + ver.style.paddingBottom.value.value;
             Assert.That(tall, Is.LessThan(h * 0.1f), "the version's foot");
+        }
+
+        /// <summary>The version in the corner is the one this app is installed with and tells its server (BuildInfo.Reported): a
+        /// release's own name, a test build's with its mark at the end, once.</summary>
+        [TestCase(BuildInfo.ReleasePackage, "1.15.0", "v1.15.0")]
+        [TestCase("com.lonewolf.arena.unity", BuildInfo.UnityVersionName, "v" + BuildInfo.UnityVersionName)]
+        [TestCase("com.lonewolf.arena.unity", BuildInfo.UnityVersionName + BuildInfo.LiveTestSuffix, "v" + BuildInfo.UnityVersionName + BuildInfo.LiveTestSuffix)]
+        [TestCase("com.lonewolf.arena.world", BuildInfo.UnityVersionName + BuildInfo.TestWorldSuffix, "v" + BuildInfo.UnityVersionName + BuildInfo.TestWorldSuffix)]
+        public void TheVersionIsTheOneThisAppIsInstalledWith(string package, string name, string shown)
+        {
+            BuildInfo.SetInstalled(package, name);
+            try
+            {
+                Assert.That(Make(new Vector2(1280f, 720f)).Q<Label>("Version").text, Is.EqualTo(shown));
+            }
+            finally
+            {
+                BuildInfo.ResetForTests();
+            }
         }
 
         [Test]

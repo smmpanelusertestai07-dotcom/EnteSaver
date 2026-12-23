@@ -307,7 +307,7 @@ NEW IN UNITY, no Godot source (the switch-over plan, 17 Dec): THE ONE RELEASE SW
   LiveTestAccountsProblem, LiveTestBanner, LiveTestAccountsResource); LiveTestBuild (Begin, BannerText, Label);
   Scripts/App/LiveTestStart.cs (at the start: the accounts the build carries, one log line) and
   Scripts/App/LiveTestBanner.cs (TEST BUILD - NOT FOR PLAYERS on every screen, the plain words for another
-  account); the login's version label (LiveTestBuild.Label). check_project.py refuses the accounts file in the
+  account); the login's version label (BuildInfo.Reported). check_project.py refuses the accounts file in the
   project. Tests: Tests/Core/BuildInfoTests.cs, Tests/Server/LiveTestBuildTests.cs, Tests/Editor/ReleaseModeTests.cs,
   Tests/App/LiveTestBannerTests.cs, Dotnet/WolfArena.LiveTestBuild.Tests, Tools/test_build_apk_args.sh (a step of
   Tools/ci_unity_free.sh), Tools/test_uwrun.sh, Tools/test_check_project.py.
@@ -330,7 +330,7 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 22 Dec: online matches of two test p
   FramePacingOff refuses the build without frame pacing.
   On the phone: Scripts/App/TestWorldStart.cs (the world it carries, one log line), Scripts/App/LiveTestBanner.cs ShowWords
   (TEST WORLD - NOT FOR PLAYERS on every screen, on a small plate at the bottom edge, or why nothing is sent on the wide
-  one), the login's version label (TestWorldBuild.Label),
+  one), the login's version label (BuildInfo.Reported),
   Editor/Shot.cs WA_SHOT_TEST_WORLD (the banner in an Editor's picture); an online match's network numbers in the debug
   overlay and one log line a match (App/DebugOverlay.cs NetNumbers, Scripts/Net.Protocol/Match/MatchNetMeter.cs,
   engine-free: ping, the server's tick, snapshots a second, lost and late ones, from what the match's client counts).

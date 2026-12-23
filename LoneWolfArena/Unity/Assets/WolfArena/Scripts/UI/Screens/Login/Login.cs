@@ -525,10 +525,10 @@ namespace WolfArena.UI
             consent.AddChild(Plain(" and the "));
             consent.AddChild(Link("Privacy Notice", "PrivacyLink", () => OpenDoc("PRIVACY NOTICE", PrivacySections())));
             col.AddChild(consent);
-            // The version, small in the top-left corner on a little dark plate (the only screen that shows it). In the
-            // live-test build it ends in its marker, BuildInfo.LiveTestSuffix (LiveTestBuild.Label) [sp-release], in the
-            // test-world build in TestWorldSuffix (TestWorldBuild.Label).
-            var ver = UiKit.Label("v" + TestWorldBuild.Label(LiveTestBuild.Label(BuildInfo.Version)), 14, new Color(1f, 1f, 1f, 0.9f), "semi");
+            // The version, small in the top-left corner on a little dark plate (the only screen that shows it): the one this
+            // app is installed with, as it tells its server (BuildInfo.Reported). A release shows its own, a test build its
+            // name with the mark at its end ("1.14.1-unity.2", "...-LIVETEST" [sp-release], "...-TESTWORLD").
+            var ver = UiKit.Label("v" + BuildInfo.Reported, 14, new Color(1f, 1f, 1f, 0.9f), "semi");
             ver.name = "Version";
             var plate = new StyleBoxFlat
             {
