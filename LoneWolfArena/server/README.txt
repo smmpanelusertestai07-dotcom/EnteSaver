@@ -1033,13 +1033,16 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
   and wa-match can be deployed in either order: with room_pass off every url works, and a url with
   its pass always does.
 
-  BLOCKS AND FRIENDS ONLY (design MATCH_SERVER.txt TICKETS and MATCHMAKING). A ticket ask may
-  carry the player's block list, his DUEL CHALLENGES FROM and his friends (each optional, at most 50
-  ids; used for that ask only, never stored or logged). Blocks always count: two players who block
-  each other never share a quick room, and a custom room refuses a joiner a member blocks or who
-  blocks a member. DUEL CHALLENGES FROM counts only in quick matches and only while the runtime
-  setting match_friends_only is on (off by default: SETTINGS > FRIENDS ONLY IN MATCHMAKING): FRIENDS
-  ONLY meets only friends, NOBODY gets 403 "nobody". Old games send none of it: nothing changes.
+  BLOCKS AND FRIENDS ONLY (design MATCH_SERVER.txt TICKETS and MATCHMAKING). A ticket ask may carry
+  the player's block list, his DUEL CHALLENGES FROM and his friends (each optional; at most
+  MM.BLOCKED_MAX and MM.FRIENDS_MAX ids of match/src/core/matchmaker.js; the ask's cap, src/match.js
+  TICKET_MAX, holds 200 blocks; used for that ask only, never stored or logged). A game that keeps a
+  longer list goes out only once wa-api and the match server that take it are live. Blocks always
+  count: two players who block each other never share a quick room, and a custom room refuses a
+  joiner a member blocks or who blocks a member. DUEL CHALLENGES FROM counts only in quick matches
+  and only while the runtime setting match_friends_only is on (off by default: SETTINGS > FRIENDS
+  ONLY IN MATCHMAKING): FRIENDS ONLY meets only friends, NOBODY gets 403 "nobody". Old games send
+  none of it: nothing changes.
 
   THE HIDDEN NUMBERS (owner decision 17 Dec, audit C1-C17). The anti-cheat's thresholds are in this
   public repository, so a cheat could be tuned just inside them. Three optional JSON secrets (npx

@@ -32,12 +32,14 @@ export const TICKET_PATH = '/v1/match/ticket';
 export const REPORT_PATH = '/v1/match/report';
 export const REPORT_MAX = 256 * 1024;            // bytes of one report (a 100-player result row)
 // Bytes of one ticket ask (most other calls take MAX_BODY, 4,096: too few once both id lists are
-// full). The largest ask the contract allows (askOfBody: each field in its form at its longest,
-// both id lists at 50, and every character of the free texts, outfit 64 and rules 400, written as
-// a 6-byte \u escape) is 6,784 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character)
-// at most 5,392. 8 KB holds either with room for an encoder's spacing, and what wa-api sends on to
-// a host stays well under the host's own cap on an ask (MAX_ASK, 16 KB).
-export const TICKET_MAX = 8 * 1024;
+// full). An id in a list is 35 bytes; the lists hold at most MM.BLOCKED_MAX and MM.FRIENDS_MAX of them.
+// All the rest of the largest ask the contract allows (askOfBody: each field in its form at its
+// longest, every character of the free texts, outfit 64 and rules 400, written as a 6-byte \u escape)
+// is 3,284 bytes; as the games' own JSON writes it (raw UTF-8, at most 3 bytes a character) 1,892. So
+// a player with 200 blocks and 50 friends sends at most 12,034 bytes: 16 KB holds that with room for
+// an encoder's spacing, and what wa-api sends on to a host stays under the host's own cap on an ask
+// (MAX_ASK, 16 KB: the free texts are raw by then, the integrity report and the tid stay here).
+export const TICKET_MAX = 16 * 1024;
 const MM_PATH = '/v1/mm';
 const HOST_TIMEOUT_MS = 5000;
 const START_ASK_MS = 3000;                        // (START's batch comes after it, and the game waits 8 s)

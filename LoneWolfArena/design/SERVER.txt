@@ -72,7 +72,7 @@ AUTH (every /v1 call except GET /v1/status, POST /v1/restore/find and GET /v1/pa
   later). An account whose coins a recovery moved away: 403 "closed"; an account the admin panel
   blocked: 403 "blocked" (ADMIN PANEL, BLOCK).
 - More than 60 calls a minute from one id (a fixed one-minute window): 429 "slow".
-- Bodies: a JSON object, at most 4 KB (POST /v1/restore/save: 9 KB; POST /v1/match/ticket: 8 KB,
+- Bodies: a JSON object, at most 4 KB (POST /v1/restore/save: 9 KB; POST /v1/match/ticket: 16 KB,
   MATCH_SERVER.txt TICKETS) (413 "big"); a malformed body or field: 400 "bad". Unknown path: 404
   "route"; wrong method: 405 "method"; a server fault: 500 "server".
 
@@ -1642,7 +1642,7 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   INVITE_TTL 10 min; INVITE_GAP 5 min; RATE 60 a minute; TS_AHEAD 12 h (AUTH); MAX_ACCOUNTS 100
   (cfg.max_accounts);
   NEW_ACCOUNTS_PER_IP 20 a day; the IP hashed with IP_KEY; IP rows kept 2 days; body <= 4 KB
-  (restore save: 9 KB; match ticket: 8 KB); pk <= 600 chars; ALLOW_PAID_STAKES true (the owner's
+  (restore save: 9 KB; match ticket: 16 KB); pk <= 600 chars; ALLOW_PAID_STAKES true (the owner's
   decision); HOUSE_CUT 0 (the Worker refuses to start with any other); PACKS p10 / p50 / p100 /
   p500, 1 coin = Rs 1 (cfg.packs); ORDERS_PER_DAY 10; ORDER_TTL_S 180 (a QR's life when its page
   does not say);

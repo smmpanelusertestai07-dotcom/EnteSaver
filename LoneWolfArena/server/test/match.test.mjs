@@ -18,6 +18,7 @@ import { NodeHost } from '../match/src/node/server.js';
 import { NodeStore } from '../match/src/node/store.js';
 import { decodeServer } from '../match/src/core/codec.js';
 import { NUMBERS_V } from '../match/src/core/gen/weapons.js';
+import { MM } from '../match/src/core/matchmaker.js';
 import { checkSigned, signedJson } from '../match/src/host/sign.js';
 import * as hostSign from '../match/src/host/sign.js';
 import { readTicket } from '../match/src/host/ticket.js';
@@ -194,10 +195,12 @@ test('a seat goes by the ask\'s protocol and gun numbers, never by the version a
 test('blocks and DUEL CHALLENGES FROM at the ticket: the fields checked (bad ones 400); none sent: the ask is as before', async () => {
   const { env, cf } = setup();
   const [a] = await players(env, 1);
-  const fifty = [...Array(50).keys()].map((k) => k.toString(16).padStart(32, 'e'));
+  // (as many ids as the matchmaker takes, and one more)
+  const list = (n) => [...Array(n).keys()].map((k) => k.toString(16).padStart(32, 'e'));
+  const [blocks, friends] = [list(MM.BLOCKED_MAX), list(MM.FRIENDS_MAX)];
   for (const body of [
-    { blocked: 'x' }, { blocked: [a.id.toUpperCase().replace(/[0-9]/g, 'A')] }, { blocked: ['x'] }, { blocked: [...fifty, a.id] }, { blocked: {} },
-    { friends: 5 }, { friends: [7] }, { friends: [...fifty, a.id] }, { challenges_from: 3 }, { challenges_from: -1 }, { challenges_from: '1' },
+    { blocked: 'x' }, { blocked: [a.id.toUpperCase().replace(/[0-9]/g, 'A')] }, { blocked: ['x'] }, { blocked: [...blocks, a.id] }, { blocked: {} },
+    { friends: 5 }, { friends: [7] }, { friends: [...friends, a.id] }, { challenges_from: 3 }, { challenges_from: -1 }, { challenges_from: '1' },
     { challenges_from: 1.5 }, { challenges_from: null },
   ]) {
     const r = await ask(env, a, { mode: MODE.SOLO, ...body });
@@ -208,10 +211,10 @@ test('blocks and DUEL CHALLENGES FROM at the ticket: the fields checked (bad one
   const keep = cf.mm.ask.bind(cf.mm);
   cf.mm.ask = (v) => (asks.push(v), keep(v));
   assert.equal((await ask(env, a, { mode: MODE.SOLO })).body.wait, true);
-  assert.equal((await ask(env, a, { mode: MODE.SOLO, blocked: [], friends: fifty, challenges_from: 1 })).body.wait, true);
+  assert.equal((await ask(env, a, { mode: MODE.SOLO, blocked: [], friends, challenges_from: 1 })).body.wait, true);
   assert.deepEqual(asks.map((v) => ['blocked', 'friends'].filter((k) => k in v)), [[], []], 'nothing to pass while the setting is off');
-  assert.equal((await ask(env, a, { mode: MODE.SOLO, blocked: fifty })).status, 200, '50 blocks: fine');
-  assert.deepEqual(asks[2].blocked, fifty);
+  assert.equal((await ask(env, a, { mode: MODE.SOLO, blocked: blocks })).status, 200, `${blocks.length} blocks: fine`);
+  assert.deepEqual(asks[2].blocked, blocks);
 });
 
 test('blocks at the ticket: two who may not meet never get one room (quick and custom rooms; never in a paid room); always on', async () => {
