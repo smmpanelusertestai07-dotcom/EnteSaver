@@ -34,8 +34,9 @@ NEVER ON A RENTED PHONE (refused(); every command of this tool goes through it):
 removing, switching off, stopping or pressing at random in any app but the project's own, given by name
 (OURS); a restart; its network off; a factory reset; clearing the log (logcat -c: read it with
 logcat -d -t or -T); listing every process (ask with pidof NAME, ps -p, dumpsys meminfo NAME); changing
-its settings (settings put); deleting files that are not ours; and whatever cannot be read here, as a
-script that lies on the phone. The phone belongs to somebody else, and the next test needs it as it was.
+its settings (settings put) or what else stays so for every app: the screen's size (wm size), the battery it
+says (dumpsys battery unplug), the date; deleting files that are not ours; and whatever cannot be read here,
+as a script that lies on the phone. The phone belongs to somebody else, and the next test needs it as it was.
 Unity/Tools/devicelab/settings_lab.sh changes all of these on purpose: it is for a phone of ours on a
 cable, never for a rented one.
 """
@@ -97,6 +98,16 @@ INTENTS = {
     POWER: ("action.reboot", "action.shutdown", "request_shutdown"),
     APPS: ("intent.action.delete", "uninstall_package"),
     NETWORK: ("airplane_mode",),
+}
+# What a service of the phone changes for every app until somebody puts it back, by the words after its name (`cmd NAME ..`,
+# `dumpsys NAME ..`; `wm ..` is `cmd window ..`). Asking and putting back (reset, unforce, enable) are none of these.
+STAYS = {
+    "window": r"(?!.* reset$)\S+ \S",
+    "battery": r"set|unplug|suspend_input",
+    "deviceidle": r"force-idle|step|disable",
+    "uimode": r"\S+ \S",
+    "power": r"set-",
+    "thermalservice": r"override-status",
 }
 
 
@@ -191,11 +202,15 @@ def verb(args):
     """`--user 0 uninstall -k NAME` -> ("uninstall", ["NAME"]): the words that are no options and no option's value."""
     said, words = [], iter(args)
     for word in words:
-        if word in ("--user", "--versionCode", "--display", "--pid", "-t", "-T", "-p"):
+        if word in ("--user", "--versionCode", "--display", "--pid", "-t", "-T", "-p", "-d"):
             next(words, None)
         elif not word.startswith("-"):
             said.append(word)
     return (said[0], said[1:]) if said else ("", [])
+
+
+def stays(service, rest):
+    return SETTINGS if service in STAYS and re.match(STAYS[service], " ".join(rest)) else None
 
 
 def our_file(path):
@@ -240,7 +255,20 @@ def _(args):
     if service in network and not re.match(r"get|list|status|is-|help|$", rest[0] if rest else ""):
         return NETWORK
     name = {"package": "pm", "activity": "am"}.get(service, service)
-    return CHECKS[name](after) if name in ("pm", "am", "settings", "device_config") else None
+    return CHECKS[name](after) if name in ("pm", "am", "settings", "device_config") else stays(service, rest)
+
+
+@check("wm")
+def _(args):
+    what, rest = verb(args)
+    return stays("window", [what] + rest)
+
+
+@check("date")
+def _(args):
+    """A date given is set; +FORMAT and the values of -d, -r and -I only say one."""
+    if "-s" in args or any(not re.match(r"[-+]", a) and before not in ("-d", "-r", "-I") for before, a in zip([""] + args, args)):
+        return SETTINGS
 
 
 @check("settings", "device_config")
@@ -313,6 +341,7 @@ def _(args):
     if what in ("", "cpuinfo", "procstats", "processinfo") or what in ("meminfo", "gfxinfo") and not rest or \
             what == "activity" and (not rest or rest[0] in ("processes", "p", "lru", "oom", "o", "all")):
         return PROCESSES
+    return stays(what, rest)
 
 
 @check("monkey")

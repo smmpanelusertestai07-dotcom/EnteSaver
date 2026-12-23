@@ -179,7 +179,12 @@ class RentedPhone(unittest.TestCase):
             "cmd settings put system a 1", "content insert --uri content://settings/system --bind name:s:a --bind value:i:1",
             "device_config put a b c", "setprop persist.sys.locale en-IN", "pm reset-permissions",
             "echo 1 > /proc/sys/vm/drop_caches", "echo mem >/sys/power/state",
-            "echo 0 | tee /sys/class/leds/lcd-backlight/brightness", "svc power stayon true"
+            "echo 0 | tee /sys/class/leds/lcd-backlight/brightness", "svc power stayon true",
+            # (what stays so for every app until somebody puts it back)
+            "wm size 720x1280", "wm density 320", "wm density -d 0 320", "wm user-rotation lock 1", "cmd window size 720x1280",
+            "dumpsys battery unplug", "dumpsys battery set level 5", "cmd battery unplug", "dumpsys deviceidle force-idle",
+            "cmd deviceidle disable", "cmd uimode night yes", "cmd power set-mode 1", "cmd thermalservice override-status 3",
+            "date 010100002030", "date -s 2030-01-01", "su 0 date @1900000000"
         ]),
         ("FILES", [
             "rm -rf /sdcard", "rm -rf /sdcard/DCIM", "rm -r /data/local/tmp", "rm /sdcard/Pictures/*",
@@ -213,7 +218,10 @@ class RentedPhone(unittest.TestCase):
         "cmd package list packages -3", "am force-stop %s; sleep 1" % TEST_APP, "am kill com.lonewolf.arena",
         "monkey -p %s -v 500" % TEST_APP, "settings get global airplane_mode_on", "settings list system",
         "getprop ro.product.model", "setprop debug.hwui.profile true", "setprop log.tag.Unity VERBOSE", "cmd wifi status",
-        "ip addr", "ip route get 8.8.8.8", "ifconfig wlan0", "wm size", "input tap 100 200", "input text hello",
+        "ip addr", "ip route get 8.8.8.8", "ifconfig wlan0", "wm size", "wm size -d 0", "wm size reset", "wm density reset",
+        "wm dismiss-keyguard", "dumpsys battery reset", "dumpsys deviceidle unforce", "dumpsys deviceidle get deep",
+        "dumpsys power | grep mWakefulness", "dumpsys thermalservice", "cmd thermalservice reset", "cmd uimode night",
+        "date +%s", "date -u +%FT%TZ", "date -d @1900000000 +%F", "input tap 100 200", "input text hello",
         "input keyevent 4", "screencap -p /sdcard/wa_1.png", "rm /sdcard/wa_1.png", "rm -f /sdcard/wa_1.png 2>/dev/null",
         "rm -rf /data/local/tmp/wa_lab 2>/dev/null", "rm -rf /sdcard/Android/data/%s/files/shots" % TEST_APP,
         "uiautomator dump /sdcard/wa.xml && cat /sdcard/wa.xml", "df -h /data",
