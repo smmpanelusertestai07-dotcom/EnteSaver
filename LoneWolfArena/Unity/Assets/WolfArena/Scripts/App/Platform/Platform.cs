@@ -421,7 +421,7 @@ namespace WolfArena.App
         /// DisplayServer.virtual_keyboard_get_height(): the on-screen keyboard's height in window (screen) pixels, 0
         /// while it is down or floats; Godot's desktops have none: 0. Android is asked (WindowInsets, before Android 11 the
         /// visible display frame), as Godot's Java code does: Unity's TouchScreenKeyboard.area is always empty on Android
-        /// (its KeyboardOnScreen::GetRect answers four zeros, with either activity). The window's pixels are the screen's
+        /// (Unity's own code answers four zeros there, with either activity). The window's pixels are the screen's
         /// (the camera's cutout and the bars' room belong to it: androidRenderOutsideSafeArea, full screen); where the game
         /// draws its picture in fewer, the height is given in the picture's (Screen.height), as bar_top compares the two.
         public int VirtualKeyboardHeight
