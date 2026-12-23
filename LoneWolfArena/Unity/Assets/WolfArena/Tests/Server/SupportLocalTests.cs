@@ -373,7 +373,7 @@ namespace WolfArena.Server.Tests
                 "a\u200Bb\u200Ec\u200Fd\u202Ae\u202Ef\u2060g\uFEFFh\u00ADi", "a\u00A0b\u2003c\u3000d\u1680e", "x\u0000y\u0007z\u007F\u009F", "\uE000private\uF8FF",
                 "a\u034Fb\u115Fc\u1160d\u3164e\uFFA0f\u17B4g\u180Eh\u180Bi", "a\uFE00b\uFE01c\uFFF9d\uFFFBe", "a\U000E0041b\U000E0101c\U0001D173d", "\u202Etxt.exe", "\n\nfirst\n\n",
                 "\u200D\uFE0Fone \u200Ctwo\n\uFE0E three\u200D ", "a\u200D\uFE0F\u200D\u200C\uFE0Eb\u200C\u200Cc", "a \u200B\u200D\u200B\u200Db\n\u200D\nc", "\u2800a\u2800\u2800b \u2800",
-                "\u200C\u200D\uFE0E\uFE0F\u200C\u200D", "\u2800 \u200D\u2800\n\u2800", "\uD83D\u200D\u200D\u200D", "\t\u200Dtab\u00A0\uFE0Fend",
+                "\u200C\u200D\uFE0E\uFE0F\u200C\u200D", "\u2800 \u200D\u2800\n\u2800", new string('\uD83D', 1) + "\u200D\u200D\u200D", "\t\u200Dtab\u00A0\uFE0Fend",
             };
             List<object> server = (List<object>)Team("clean", "{\"words\":[" + string.Join(",", typed.Select(Json)) + "]}").Get("clean");
             Assert.That(server.Count, Is.EqualTo(typed.Count));
