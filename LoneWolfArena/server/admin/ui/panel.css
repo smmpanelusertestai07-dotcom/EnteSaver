@@ -2839,9 +2839,11 @@ ul.adds li {
   justify-items: end;
 }
 
+/* (overflow: accents piled on one letter stay in this box, off the words above it) */
 .say-words {
   max-width: 88%;
   padding: var(--s-2) var(--s-3);
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--card-2);

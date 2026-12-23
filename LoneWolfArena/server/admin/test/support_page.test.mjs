@@ -25,6 +25,7 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const MARKUP = '<img src=x onerror=alert(1)>';
 const js = readFileSync(new URL('../ui/panel.js', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../ui/panel.css', import.meta.url), 'utf8');
 
 const fresh = (cfg = {}) => {
   clock.set(T0);
@@ -209,6 +210,13 @@ describe('TICKET: the talk, the player, what it is about', () => {
     for (const [hash, says] of [['#/ticket/x', 'That is not the number of a ticket.'], ['#/ticket/999', 'No such ticket. A ticket goes with its account, and 90 days after it was closed.']]) {
       const bad = await openPage(env, b, hash);
       assert.ok(bad.texts().includes(says), `${hash}: ${bad.texts().join(' | ')}`);
+    }
+  });
+
+  test('his words stay in their own box, in the list and in the talk, however high a font stacks their accents', () => {
+    for (const name of ['say-line', 'say-words']) {
+      const rule = new RegExp(`\\n\\.${name} \\{([^}]*)\\}`).exec(css);
+      assert.match(rule?.[1] ?? '', /\boverflow: hidden;/, name);
     }
   });
 
