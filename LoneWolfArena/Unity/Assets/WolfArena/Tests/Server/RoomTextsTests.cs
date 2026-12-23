@@ -8,6 +8,7 @@ using WolfArena.Core.Rules;
 
 namespace WolfArena.Server.Tests
 {
+    [Category("Golden")]
     public sealed class RoomTextsTests
     {
         static GDict Card(string code, long filled = 1, long total = 2, bool pw = false, bool playing = false, long sv = 3, long size = 1) => new GDict

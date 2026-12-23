@@ -12,6 +12,7 @@ namespace WolfArena.Server.Tests
     /// (until when, which part), its own `msg` for a code this build does not know, and a phone whose date is wrong: 409
     /// "clock" is signed once more with the server's time. (Godot's own words for its own codes: ServerTextTests' goldens.)
     /// </summary>
+    [Category("Golden")]
     public class ServerAnswersTests
     {
         const string TestServer = "http://127.0.0.1:47841";

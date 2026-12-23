@@ -9,6 +9,7 @@ namespace WolfArena.Server.Tests
     /// made for (cfg.paid_sizes), and which version its min_version_code is compared with (the installed one). Godot's own keys:
     /// ServerUnitTests and the goldens, which know no paid_sizes.
     /// </summary>
+    [Category("Golden")]
     public class ServerOffersTests
     {
         static GDict Dict(params object[] kv)
