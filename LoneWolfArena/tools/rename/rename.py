@@ -384,6 +384,9 @@ def read_table(path, new):
     rows = [Row(name, f, new) for name, f in fields if f.get("do") != "ADDRESS"]
     if not any(r.do == "LOOK" for r in rows):
         raise Wrong("%s: no LOOK row (what the program looks for)" % path)
+    for r in rows:
+        if r.do == "LOOK" and r.what.search(new.cert or ""):
+            raise Wrong("--cert: %s (%s [%s])" % (r.why, TABLE, r.name))
     return rows
 
 

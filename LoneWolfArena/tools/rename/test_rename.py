@@ -520,6 +520,14 @@ class WhatIsAsked(unittest.TestCase):
             t.run("--write", "--cert", given, code=0)
             self.assertEqual(t.text(GAME + "server/dl/src/page.js"), "export const SIGNING_CERT_SHA256 = '%s';\n" % CERT)
 
+    def test_the_old_keys_number_is_no_new_certificate(self):
+        t = Tree(self, "certificate", look=("look: wolf", "look: the old certificate"))
+        old = "5083e747" + "0" * 56
+        t.put(GAME + "server/dl/src/page.js", "export const SIGNING_CERT_SHA256 = '%s';\n" % old)
+        for given in (old, ":".join(old[i:i + 2] for i in range(0, 64, 2)).upper()):
+            self.assertIn("--cert: the old key's number", t.run("--write", "--cert", given, code=2))
+        t.run("--write", "--cert", CERT, code=0)
+
     def test_the_releases_package_and_certificate_are_one_in_the_whole_repository(self):
         t = Tree(self, "release's identity: the certificate", "certificate", "the old game's emulator test: a crash", "the old game's emulator test: its marks",
                  "the old game's name on a phone", "folders, assemblies and files", look=("look: wolf", "look: the old certificate"))
