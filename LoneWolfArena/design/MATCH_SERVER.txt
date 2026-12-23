@@ -359,14 +359,18 @@ TIMING
     stepped itself, one a step, in the player's order, along its own look and view, then the newest. So
     all of it comes as it would have in time: the shot before the reload, the heal or the wall asked
     after it (one step with both would load the gun instead of firing it), the wall where he looked
-    before he turned to shoot, the heal behind the wall, and FIRE stops a heal asked before it. At most
-    6 wait (of more, the oldest one's presses go with the next one's). Of shots with no press between
-    them the newest is done (the gun does not fire twice a tick apart); a tap more than 30 ticks behind
-    the newest tick is dropped (a stall's leftovers).
+    before he turned to shoot, the heal behind the wall, and FIRE stops a heal asked before it. FIRE
+    pressed again is a new press (it stops a heal and a revive) though the step before held FIRE and
+    none has the tick it was let go in. At most 6 wait (of more, the oldest one's presses go with the
+    next one's, and its shot is lost). Of shots with no press between them the newest is done (the gun
+    does not fire twice a tick apart); a tap more than 30 ticks behind the newest tick is dropped (a
+    stall's leftovers).
   * When the next tick is in time it is stepped, as ever, with its own presses and its FIRE (but FIRE
     held on since a shot that still waits behind a press: that shot keeps its place); what waits goes
     with it and with those after it, one a step, along their look.
-  * hand and stance are what the newest tick asks for: acted on when they change, as ever.
+  * hand and stance are what the newest tick asks for: acted on when they change, as ever. The time
+    a change takes begins with the step that brings it, so a tap that came in the same bunch as the
+    change before it finds the gun not ready and is lost (FIRE held on fires as soon as it is).
   * Measured with the Unity client's own net code against this room: 40 ms a way, then slower for good
     from one moment on, the way up alone or both ways, with a swing of 0, 25 and 60 ms, at 60 and 20
     FPS (from the best to the worst of these 12). "Obeys": the room steps a stick the player held no

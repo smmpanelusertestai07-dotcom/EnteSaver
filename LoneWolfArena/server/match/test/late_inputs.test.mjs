@@ -232,6 +232,9 @@ test('a shot and presses in one late bunch: the same things in the same order as
     'the wall, then HEAL behind it': (i) => ({ buttons: i === 0 ? BTN.WALL : i === 5 ? BTN.HEAL : 0 }),
     'the frag, a turn, HEAL': (i) => ({ yaw: turned(i), buttons: i === 0 ? BTN.THROW : i === 5 ? BTN.HEAL : 0 }),
     'the shot, RELOAD, another shot': (i) => ({ buttons: i === 0 || i === 9 ? BTN.FIRE : i === 4 ? BTN.RELOAD : 0 }),
+    // FIRE let go and pressed again stops the med kit, though no step has the tick it was let go in
+    'FIRE held, HEAL in it, FIRE again': (i) => ({ buttons: (i < 0 || i === 2 ? 0 : BTN.FIRE) | (i === 1 ? BTN.HEAL : 0) }),
+    'FIRE and HEAL at once, FIRE again': (i) => ({ buttons: (i < 0 || i === 1 ? 0 : BTN.FIRE) | (i === 0 ? BTN.HEAL : 0) }),
   };
   // what comes of ticks 0 to 13 and 30 more like the last: way 0 all in time, 1 the 14 at once after their steps and
   // everything after them late, 2 the same with what comes after them in time
@@ -293,6 +296,15 @@ test('a shot and presses in one late bunch: the same things in the same order as
   assert.deepEqual([f.healing, f.stats.shots - n0], [false, 1]);
   step(30);
   assert.ok(!f.healing && f.stats.shots - n0 >= 3, `${f.stats.shots - n0} shots`);
+  // and when it was held on over a missing tick, let go in that one, which comes late, and pressed again in time
+  send(a, p.nextSeq, [{}]);
+  step(20);
+  send(a, p.nextSeq, [{ buttons: BTN.FIRE }, { buttons: BTN.FIRE | BTN.HEAL }]);
+  step(3);
+  assert.ok(f.healing && (p.inp.buttons & BTN.FIRE) !== 0);
+  send(a, p.nextSeq - 1, [{}, { buttons: BTN.FIRE }]);
+  step();
+  assert.equal(f.healing, false);
 });
 
 test('hand and stance asked in late ticks are done; in the order the player asked: the shot, then the other weapon', () => {

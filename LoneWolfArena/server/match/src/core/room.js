@@ -902,6 +902,11 @@ export class MatchRoom {
     const inp = p.inp, last = p.last, l = p.asks;
     while (l.length > 0 && !l[0].presses && p.lastSeq - l[0].seq > LIMITS.LATE_KEEP) l.shift();   // (a tap no longer meant)
     const ask = l.length > 0 ? l.shift() : null;
+    // FIRE goes down as the player pressed it: a new press (a heal, a revive stops), though the step before
+    // held FIRE and none has the tick he let go in
+    if ((ask !== null && ask.shot) || (t !== undefined && (t.buttons & ~last.buttons & BTN.FIRE) !== 0)) {
+      this.match.fighters[p.slot].wasFiring = false;
+    }
     if (t !== undefined) {
       p.queue.delete(seq);
       put(inp, t);
