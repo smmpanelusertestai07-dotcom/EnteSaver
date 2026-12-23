@@ -38,8 +38,8 @@ namespace WolfArena.UI
         /// <summary>PAGE_TAB_W: a page's side tabs' share of the width.</summary>
         public const float PAGE_TAB_W = 0.16f;
 
-        /// <summary>WAY_SIZE: "The mode page's bottom row: each button at least this big (the reference's ~170 x 44, as
-        /// tall as our smallest touch target, UI.TOUCH_MIN)."</summary>
+        /// <summary>WAY_SIZE: the mode page's bottom row: each button at least this big (as tall as our smallest touch target,
+        /// UI.TOUCH_MIN).</summary>
         public static readonly Vector2 WAY_SIZE = new Vector2(170f, UiKit.TOUCH_MIN);
 
         /// <summary>edit_name's hint and its preview when nothing typed can be shown.</summary>
@@ -76,9 +76,9 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- the popup frame
 
         /// <summary>
-        /// open_modal: "A popup in the reference look: the light header strip (dark caps title, hazard line, X on a
-        /// dark tile), then the near-black body with a yellow corner mark. Returns the body column. top: the frame sits
-        /// at the top of the screen, clear of the on-screen keyboard (text entry)."
+        /// open_modal: a popup in the kit's frame: the header strip (caps title, wave line, X on a deeper tile), then the ink
+        /// body. Returns the body column. top: the frame sits at the top of the screen, clear of the on-screen keyboard
+        /// (text entry).
         /// </summary>
         public UiBox OpenModal(string title, float width = 980f, bool top = false)
         {
@@ -140,7 +140,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>
-        /// open_page: "A full page in the reference look (FRIENDS): the lobby hidden under the page's dark ramp, the
+        /// open_page: "A full page (FRIENDS): the lobby hidden under the page's dark ramp, the
         /// title in caps at the top right beside the X box in the corner ("Close": back()), a column of boxed side tabs
         /// on the left (the returned "tabs" VBox, PAGE_TAB_W wide), a foot strip under it ("foot": light buttons such
         /// as BLOCKED) and the content column on the right ("body", node "PageBody"). One page or popup at a time, in
@@ -249,7 +249,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>confirm: "A yes / no question in a popup: CANCEL (and X, back) calls on_cancel, else just closes;
-        /// the OK button (yellow, or red when `danger`) calls on_ok after closing."</summary>
+        /// the OK button (teal, or red when `danger`) calls on_ok after closing."</summary>
         public void Confirm(string title, string text, string okText, Action onOk, Action onCancel = null, bool danger = false)
         {
             var v = OpenModal(title, 680f);
@@ -298,7 +298,7 @@ namespace WolfArena.UI
         // ---------------------------------------------------------------- select mode (the mode page)
 
         /// <summary>
-        /// select_mode: SELECT MODE, "laid out like the reference's mode page: a full page (open_page without side tabs:
+        /// select_mode: SELECT MODE, "a full page (open_page without side tabs:
         /// the X box top right, Android back closes it), one tab MODES at the top centre (ModeTabs / ModeTab [...]), the
         /// modes as big picture cards (ModeCards: Mode_&lt;m&gt; in MODE_ORDER, LONE WOLF first) and a bottom right row of
         /// four dark buttons with an icon and a caps label (ModeWays [...])." "A tap on a card picks that mode (kept as
@@ -335,8 +335,8 @@ namespace WolfArena.UI
             SetRoomsCount(Modal, 0);
         }
 
-        /// <summary>_mode_tabs: "The mode page's tab bar (ModeTabs): one tab, MODES (ModeTab), yellow caps over a 3 px
-        /// yellow underline, on a thin line across the top centre (the reference's tab bar, our one tab)."</summary>
+        /// <summary>_mode_tabs: the mode page's tab bar (ModeTabs): one tab, MODES (ModeTab), light caps over a 3 px teal
+        /// underline, on a thin line across the top centre.</summary>
         static VisualElement ModeTabs()
         {
             var bar = new VisualElement { name = "ModeTabs", pickingMode = PickingMode.Ignore };
@@ -352,7 +352,7 @@ namespace WolfArena.UI
                 ci.DrawRect(new Rect((s.x - w) * 0.5f, s.y - 4f, w, 3f), UiKit.ACCENT);
             };
             bar.Add(line);
-            var tab = UiKit.Label("MODES", 28, UiKit.ACCENT, "heavy");
+            var tab = UiKit.Label("MODES", 28, UiKit.TEXT, "heavy");
             tab.name = "ModeTab";
             tab.style.unityTextAlign = TextAnchor.MiddleCenter;
             UiKit.Anchor(tab, 0.5f, 0f, 0.5f, 1f, -130f, 0f, 130f, -4f);
@@ -385,7 +385,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>set_rooms_count: "The number of rooms with a free place on SELECT MODE's CUSTOM ROOM button
-        /// (ModeWay_rooms): a yellow tag over its top right corner (RoomsOpen: "&lt;n&gt; OPEN"), none at 0." (Godot's tag
+        /// (ModeWay_rooms): a teal tag over its top right corner (RoomsOpen: "&lt;n&gt; OPEN"), none at 0." (Godot's tag
         /// is a label with its own cut box; the kit's labels draw no cut corners (UiKit.SetLabelStyle), so here the
         /// box is the tag RoomsOpen and its words the label RoomsOpenText in it.)</summary>
         public static void SetRoomsCount(VisualElement page, int n)
@@ -446,10 +446,10 @@ namespace WolfArena.UI
         static readonly Color[] footCols = new Color[4];
 
         /// <summary>
-        /// _mode_choice: "One mode's card on the mode page (node Mode_&lt;m&gt;), in the reference's recipe: the art
-        /// filling it, darkened towards its foot; the name (ModeTitle) at the lower left over a short yellow bar; the
+        /// _mode_choice: "One mode's card on the mode page (node Mode_&lt;m&gt;): the art
+        /// filling it, darkened towards its foot; the name (ModeTitle) at the lower left over a short teal bar; the
         /// arena box (ModeArena) under them; the "?" square bottom right (Help_&lt;m&gt;); LONE WOLF's DUEL tick top
-        /// left (DuelTick); a 3 px yellow frame on the current mode." A tap picks the mode.
+        /// left (DuelTick); a 3 px teal frame on the current mode." A tap picks the mode.
         /// </summary>
         UiButton ModeChoice(string m)
         {
@@ -460,8 +460,8 @@ namespace WolfArena.UI
                 Lobby.DrawModeArt(ci, m, new Rect(Vector2.zero, s));
                 // the foot darkened under the words (the art stays bright above)
                 float y0 = s.y * 0.45f;
-                var clear = new Color(0.03f, 0.025f, 0.04f, 0f);
-                var dark = new Color(0.03f, 0.025f, 0.04f, 0.82f);
+                var clear = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0f);
+                var dark = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.86f);
                 footQuad[0] = new Vector2(0f, y0);
                 footQuad[1] = new Vector2(s.x, y0);
                 footQuad[2] = new Vector2(s.x, s.y);
@@ -471,10 +471,10 @@ namespace WolfArena.UI
                 footCols[2] = dark;
                 footCols[3] = dark;
                 ci.DrawPolygon(footQuad, footCols);
-                // the short yellow bar under the name, the dark box behind the arena's name
+                // the short teal bar under the name, the dark box behind the arena's name
                 ci.DrawRect(new Rect(20f, s.y - 60f, 34f, 4f), UiKit.ACCENT);
                 float aw = ci.StringWidth("semi", LobbyRules.ARENA, 19);
-                ci.DrawRect(new Rect(0f, s.y - 48f, 18f + aw + 22f, 36f), new Color(0.04f, 0.035f, 0.05f, 0.78f));
+                ci.DrawRect(new Rect(0f, s.y - 48f, 18f + aw + 22f, 36f), UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.78f));
                 if (c.IsPressed())
                     ci.DrawRect(new Rect(Vector2.zero, s), new Color(0f, 0f, 0f, 0.15f));
                 var g = Game;
@@ -498,7 +498,7 @@ namespace WolfArena.UI
             title.style.bottom = 62f;
             title.style.height = 50f;
             card.Add(title);
-            var arena = UiKit.Label(LobbyRules.ARENA, 19, new Color(0.9f, 0.89f, 0.92f), "semi");
+            var arena = UiKit.Label(LobbyRules.ARENA, 19, UiKit.TEXT, "semi");
             arena.name = "ModeArena";
             arena.pickingMode = PickingMode.Ignore;
             arena.style.position = Position.Absolute;   // bottom left: offsets top -46, bottom -14
@@ -526,7 +526,7 @@ namespace WolfArena.UI
             {
                 bool hot = btn.IsHovered() || btn.IsPressed();
                 var sq = new Rect(ci.Size - new Vector2(44f, 44f), new Vector2(34f, 34f));
-                ci.DrawRect(sq, !hot ? new Color(0.16f, 0.15f, 0.17f, 0.92f) : UiColor.WithAlpha(UiKit.ACCENT, 0.9f));
+                ci.DrawRect(sq, !hot ? UiColor.WithAlpha(UiKit.CARD, 0.92f) : UiKit.ACCENT);
                 ci.DrawRect(sq, new Color(1f, 1f, 1f, 0.3f), false, 1f);
                 HudDraw.Text(ci, "?", sq.center + new Vector2(0f, 1f), 24, hot ? UiKit.INK : UiKit.TEXT, 1, 0, "heavy");
             });
@@ -544,7 +544,7 @@ namespace WolfArena.UI
         /// <summary>
         /// _duel_tick: "LONE WOLF's DUEL tick in its card's top left corner (DuelTick, a 56 px touch area): a tick box
         /// and the word DUEL on a dark strip; ticked = LONE WOLF's team type DUEL [...] A tap ticks or unticks it, picks
-        /// LONE WOLF too (saved, the yellow frame moves to its card, the lobby's mode card and a group follow [...]) and
+        /// LONE WOLF too (saved, the teal frame moves to its card, the lobby's mode card and a group follow [...]) and
         /// keeps the page open; a group member's tap does what a tap on the card does (_pick: the leader's choice
         /// stands)."
         /// </summary>
@@ -554,7 +554,7 @@ namespace WolfArena.UI
             {
                 var g = Game;
                 bool on = g != null && g.Duel && g.TeamSize == 1;
-                ci.DrawRect(new Rect(0f, 6f, 134f, 40f), new Color(0.03f, 0.025f, 0.04f, 0.72f));
+                ci.DrawRect(new Rect(0f, 6f, 134f, 40f), UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.76f));
                 var bx = new Rect(12f, 15f, 22f, 22f);
                 if (on)
                 {
@@ -630,7 +630,7 @@ namespace WolfArena.UI
         /// rows: the code row (the online lane's, LobbyHooks.Online.CodeRow), JOIN BY CODE (GroupCodeSwitch; greyed
         /// without the online lane) and FILL EMPTY PLACES (TeamFillTick: the setting team_fill, on by default; not a
         /// member's). Then the square type tiles (SizeTile_&lt;1|2|4|duel&gt;) and for TRAINING GROUND the bot's level
-        /// (LevelTile_&lt;EASY|NORMAL|HARD&gt;), the chosen ones framed yellow with the tick corner. A tile picks at once
+        /// (LevelTile_&lt;EASY|NORMAL|HARD&gt;), the chosen ones framed teal with the tick corner. A tile picks at once
         /// and the box stays open on the new choice; a tap anywhere outside it, or Android back, closes it. A group
         /// member's box shows the leader's choice, greyed. Not during a search (size_box_allowed).
         /// </summary>
@@ -659,7 +659,7 @@ namespace WolfArena.UI
             box.Add(holder);
             UiKit.KeepClearOfCutout(holder);       // (the mode card's own place on the screen)
             var panel = new UiPanel { name = "SizeBoxPanel" };
-            panel.AddThemeStyleboxOverride("panel", UiKit.Chamfer(new Color(0.045f, 0.04f, 0.05f, 0.95f), 10, 1,
+            panel.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.PAGE_TOP, 0.96f), 10, 1,
                 new Color(1f, 1f, 1f, 0.12f), 10f, new[] { "tl" }));
             UiLayout.SetMouseFilter(panel, UiLayout.MOUSE_FILTER_STOP);
             // just above the mode card (offsets -430 / -170 / -12 / -98 from the bottom right), 6 px over it, as wide
@@ -733,7 +733,7 @@ namespace WolfArena.UI
                 OpenSizeBox(false);
         }
 
-        /// <summary>_tick_row: "A tick row of the TEAM box: a yellow box with a tick when on, the words beside it;
+        /// <summary>_tick_row: "A tick row of the TEAM box: a teal box with a tick when on, the words beside it;
         /// `on_tap` then the box redraws. Read-only (`may` false): greyed, a tap does nothing."</summary>
         UiButton TickRow(string text, bool on, bool may, Action onTap)
         {
@@ -775,12 +775,12 @@ namespace WolfArena.UI
         static readonly Vector2[] cornerTri = new Vector2[3];
         static readonly Vector2[] cornerTick = new Vector2[3];
 
-        /// <summary>_draw_tile: "The look the TEAM box's tiles share: a dark square, the chosen one framed yellow with the
+        /// <summary>_draw_tile: "The look the TEAM box's tiles share: a dark square, the chosen one framed teal with the
         /// tick corner; `a` dims a member's read-only tiles."</summary>
         static void DrawTile(ICanvas2D ci, UiButton b, bool lit, float a)
         {
             var sz = ci.Size;
-            ci.DrawRect(new Rect(Vector2.zero, sz), b.IsPressed() ? new Color(1f, 1f, 1f, 0.12f * a) : new Color(0.09f, 0.085f, 0.1f, 0.9f * a));
+            ci.DrawRect(new Rect(Vector2.zero, sz), b.IsPressed() ? new Color(1f, 1f, 1f, 0.12f * a) : UiColor.WithAlpha(UiKit.CARD, 0.9f * a));
             if (lit)
             {
                 ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), sz - new Vector2(3f, 3f)), UiColor.WithAlpha(UiKit.ACCENT, a), false, 3f);
@@ -792,7 +792,7 @@ namespace WolfArena.UI
             }
         }
 
-        /// <summary>ui.gd draw_tick_corner on a canvas: "Yellow corner triangle with a black tick (selected / equipped
+        /// <summary>ui.gd draw_tick_corner on a canvas: "Teal corner triangle with an ink tick (selected / equipped
         /// marker) for a card of `card_size`, placed in its bottom-right corner."</summary>
         public static void DrawTickCorner(ICanvas2D ci, Vector2 e, float s = 30f)
         {
@@ -808,7 +808,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>_type_tile: "One team-type tile of the TEAM box (SizeTile_&lt;1|2|4|duel&gt;): its figure icon
-        /// (v_team_&lt;t&gt;) over its caps word, the chosen one framed yellow. `may` false (a group member): shown
+        /// (v_team_&lt;t&gt;) over its caps word, the chosen one framed teal. `may` false (a group member): shown
         /// only."</summary>
         UiButton TypeTile(string m, string t, bool lit, bool may)
         {
@@ -836,7 +836,7 @@ namespace WolfArena.UI
         static readonly Vector2[] pip = new Vector2[4];
 
         /// <summary>_level_tile: "One bot-level tile of TRAINING GROUND's TEAM box (LevelTile_&lt;EASY|NORMAL|HARD&gt;):
-        /// the word over one to three pips, the chosen level framed yellow."</summary>
+        /// the word over one to three pips, the chosen level framed teal."</summary>
         UiButton LevelTile(int idx, bool may)
         {
             string word = GameState.DIFFICULTY_NAMES[idx];

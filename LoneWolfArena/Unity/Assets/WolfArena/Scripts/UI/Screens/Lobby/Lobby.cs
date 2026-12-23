@@ -47,9 +47,8 @@ namespace WolfArena.UI
         /// <summary>update_start_gate runs this often (4 times a second).</summary>
         public const double GATE_S = 0.25;
 
-        /// <summary>_show_gate: a dimmed START's slab (self_modulate) and caption (modulate) colours.</summary>
+        /// <summary>_show_gate: how dark a dimmed START's slab is (self_modulate).</summary>
         public static readonly Color GATE_DIM = new Color(0.47f, 0.47f, 0.47f);
-        public static readonly Color GATE_CAPTION = new Color(0.55f, 0.5f, 0.4f);
 
         /// <summary>HERO_X: where the hero stands on the screen (a share of its width); the drag zone is round it.</summary>
         public const float HERO_X = 0.5f;
@@ -301,7 +300,7 @@ namespace WolfArena.UI
                 {
                     gateCanvas.Clear();
                     var r = new Rect(Vector2.zero, StartButton.Size);
-                    UiKit.HeroPoints(r, Mathf.Min(r.height * 0.24f, 22f), gatePts);     // (drawn every frame: no new array)
+                    UiKit.HeroPoints(r, UiKit.HeroCut(r.height), gatePts);     // (drawn every frame: no new array)
                     gateCanvas.DrawColoredPolygon(gatePts, new Color(0f, 0f, 0f, 1f - GATE_DIM.r));
                     gateCanvas.Paint(mgc);
                 }
@@ -317,11 +316,10 @@ namespace WolfArena.UI
             // A member's phone shows who starts in START's place.
             WaitLeader = new UiPanel { name = "GroupWaitLeader" };
             UiKit.Anchor(WaitLeader, 1f, 1f, 1f, 1f, -342f, -90f, -12f, -12f);
-            WaitLeader.AddThemeStyleboxOverride("panel", UiKit.Chamfer(new Color(0.02f, 0.02f, 0.025f, 0.8f), 12, 2,
-                UiColor.WithAlpha(UiKit.ACCENT, 0.7f), 10f, new[] { "tl", "br" }));
+            WaitLeader.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.PANEL, 12, 2, UiColor.WithAlpha(UiKit.ACCENT, 0.7f), 10f));
             UiLayout.SetMouseFilter(WaitLeader, UiLayout.MOUSE_FILTER_STOP);
             UiLayout.SetVisible(WaitLeader, false);
-            WaitLabel = UiKit.Label("", 21, UiKit.ACCENT, "heavy");
+            WaitLabel = UiKit.Label("", 21, UiKit.ACCENT_LINE, "heavy");
             WaitLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             WaitLabel.style.whiteSpace = WhiteSpace.Normal;
             WaitLabel.style.flexGrow = 1f;
@@ -373,15 +371,15 @@ namespace WolfArena.UI
             text.style.height = 62f;
             ModeCard.Add(text);
             // (a Label's own alignment, left and top: a UiButton centres its text and its children would inherit that)
-            ModeName = UiKit.Ellipsis(UiKit.Shadowed(UiKit.Label("", 30, UiKit.ACCENT, "heavy")));
+            ModeName = UiKit.Ellipsis(UiKit.Shadowed(UiKit.Label("", 30, UiKit.TEXT, "heavy")));
             ModeName.name = "ModeName";
             ModeName.style.unityTextAlign = TextAnchor.UpperLeft;
             text.AddChild(ModeName);
-            ModeFormat = UiKit.Ellipsis(UiKit.Label("", 19, new Color(0.85f, 0.84f, 0.88f), "semi"));
+            ModeFormat = UiKit.Ellipsis(UiKit.Label("", 19, UiKit.TEXT_DIM, "semi"));
             ModeFormat.name = "ModeFormat";
             ModeFormat.style.unityTextAlign = TextAnchor.UpperLeft;
             text.AddChild(ModeFormat);
-            // _build_size_box_button: the chosen type's figure, white, yellow while held or while the TEAM box is open
+            // _build_size_box_button: the chosen type's figure, white, light teal while held or while the TEAM box is open
             SizeBoxButton = DrawnButton("SizeBoxButton", (ci, b) =>
             {
                 var s = ci.Size;
@@ -389,7 +387,7 @@ namespace WolfArena.UI
                 bool hot = b.IsHovered() || b.IsPressed() || Dialogs.SizeBox != null;
                 if (b.IsPressed())
                     ci.DrawRect(new Rect(new Vector2(2f, 4f), s - new Vector2(4f, 8f)), new Color(1f, 1f, 1f, 0.1f));
-                HudDraw.Icon(ci, HudDraw.Tex("v_team_" + TeamType()), c, new Vector2(46f, 46f), hot ? UiKit.ACCENT : Color.white);
+                HudDraw.Icon(ci, HudDraw.Tex("v_team_" + TeamType()), c, new Vector2(46f, 46f), hot ? UiKit.ACCENT_LINE : Color.white);
             });
             UiKit.Anchor(SizeBoxButton, 1f, 0f, 1f, 1f, -CARD_ICON_W, 0f, 0f, 0f);
             SizeBoxButton.Pressed += () =>
@@ -404,34 +402,22 @@ namespace WolfArena.UI
             ModeCard.Add(SizeBoxButton);
         }
 
-        static readonly Color[] cardColors = new Color[5];
-        static readonly List<Vector2> cardFrame = new List<Vector2>(6);
+        static readonly Vector2[] modePts = new Vector2[5], modeFrame = new Vector2[6];
 
-        /// <summary>_draw_mode_card: "the purple to blue ramp with its cut top-left corner, a 2 px yellow frame, the
-        /// thin divider before the team-type icon."</summary>
+        /// <summary>_draw_mode_card's plate in the game's own look: one dark card with the house cut and a thin teal line
+        /// (lighter while held), the divider before the team-type icon.</summary>
         void DrawModeCard(ICanvas2D ci, UiButton c)
         {
             var s = ci.Size;
-            float a = c.IsPressed() ? 0.98f : 0.92f;
-            var pts = UiKit.ChamferPoints(new Rect(Vector2.zero, s), 12f, new[] { "tl" });
-            var purple = new Color(0.37f, 0.21f, 0.58f, a);        // (#5E3595)
-            var blue = new Color(0.23f, 0.33f, 0.77f, a);          // (#3B55C4)
-            cardColors[0] = purple;
-            cardColors[1] = UiColor.Lerp(purple, blue, 0.6f);
-            cardColors[2] = blue;
-            cardColors[3] = UiColor.Lerp(blue, purple, 0.3f);
-            cardColors[4] = purple;
-            if (pts.Length == cardColors.Length)
-                ci.DrawPolygon(pts, cardColors);
-            else
-                ci.DrawColoredPolygon(pts, purple);
-            float dx = s.x - CARD_ICON_W;
-            ci.DrawLine(new Vector2(dx, 12f), new Vector2(dx, s.y - 12f), new Color(1f, 1f, 1f, 0.42f), 1.5f);
             bool hot = c.IsHovered() || c.IsPressed();
-            cardFrame.Clear();
-            cardFrame.AddRange(pts);
-            cardFrame.Add(pts[0]);
-            ci.DrawPolyline(cardFrame, hot ? UiColor.Lightened(UiKit.ACCENT, 0.3f) : UiKit.ACCENT, 2f, true);
+            UiKit.HeroPoints(new Rect(Vector2.zero, s), 12f, modePts);
+            ci.DrawColoredPolygon(modePts, UiColor.WithAlpha(UiKit.CARD, c.IsPressed() ? 0.98f : 0.94f));
+            float dx = s.x - CARD_ICON_W;
+            ci.DrawLine(new Vector2(dx, 12f), new Vector2(dx, s.y - 12f), UiColor.WithAlpha(UiKit.TEXT, 0.35f), 1.5f);
+            for (int i = 0; i < 5; i++)
+                modeFrame[i] = modePts[i];
+            modeFrame[5] = modePts[0];
+            ci.DrawPolyline(modeFrame, hot ? UiKit.ACCENT_LINE : UiKit.ACCENT, 2f, true);
         }
 
         /// <summary>_own_pick: "A member's own mode and team type from before it followed its group's leader ({} when
@@ -816,7 +802,7 @@ namespace WolfArena.UI
             {
                 cap.style.bottom = why.Length != 0 ? 22f : 0f;
                 cap.style.fontSize = why.Length != 0 ? 40 : 52;
-                cap.style.color = why.Length != 0 ? UiKit.INK * GATE_CAPTION : UiKit.INK;
+                cap.style.color = why.Length != 0 ? UiKit.TEXT : UiKit.INK;     // (cream on the dimmed plate: ink does not read there)
             }
             StartButton.MarkDirtyRepaint();
         }

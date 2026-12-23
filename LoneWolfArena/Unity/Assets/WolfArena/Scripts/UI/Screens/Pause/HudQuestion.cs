@@ -1,19 +1,18 @@
-// scripts/hud_question.gd (main b2353d6; the file's last commit e648997), all of it, and ui.gd's draw_dialog_band
-// (with draw_hazard on the canvas the band draws on): the in-match yes / no question (smallui lane).
+// scripts/hud_question.gd (main b2353d6; the file's last commit e648997), all of it, and ui.gd's draw_dialog_band: the
+// in-match yes / no question (smallui lane), in the game's own colours and with its wave line (Tools/ported_from/look.txt).
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace WolfArena.UI
 {
     /// <summary>
-    /// hud_question.gd, class HudQuestion: "A yes / no question in a match, in the reference's convention for a question
-    /// there: a full-width dark BAND across the middle of the screen (UI.draw_dialog_band: near-black, a hazard tab, an
-    /// accent line along its foot, a soft shadow above and below) over the dimmed match, the title in white caps with a
-    /// short yellow bar under it at about 3/8 of the width, the question under it and two buttons at the band's lower
-    /// right: the light grey CANCEL and the yellow yes. Every in-match question is this one component: SettingsPanel.ask /
-    /// _ask builds it whenever the panel is in a match (QUIT MATCH, RESET &lt;tab&gt;, ...), the popup box elsewhere."
+    /// hud_question.gd, class HudQuestion: a yes / no question in a match: a full-width dark BAND across the middle of the
+    /// screen (UI.draw_dialog_band: ink, a short wave line, an accent line along its foot, a soft shadow above and below)
+    /// over the dimmed match, the title in cream caps with a short teal bar under it at about 3/8 of the width, the question
+    /// under it and two buttons at the band's lower right: the cream CANCEL and the teal yes. Every in-match question is this
+    /// one component: SettingsPanel.ask / _ask builds it whenever the panel is in a match (QUIT MATCH, RESET &lt;tab&gt;,
+    /// ...), the popup box elsewhere.
     /// Node names: this layer "Confirm" ("ConfirmClosed" once answered), the buttons "ConfirmCancel" and "ConfirmOk";
     /// Column holds the title, its bar and the question "Question" (a caller may add a line under them: PauseMenu's
     /// QuitWarning). Back (Android): the owner (SettingsPanel) closes the question first; a question with no such owner
@@ -21,10 +20,10 @@ namespace WolfArena.UI
     /// </summary>
     public sealed class HudQuestion : VisualElement
     {
-        /// <summary>The band's share of the screen height (the reference's 0.29-0.70).</summary>
+        /// <summary>The band's share of the screen height.</summary>
         public const float BAND_TOP = 0.29f;
         public const float BAND_BOTTOM = 0.70f;
-        /// <summary>The title's left edge, a share of the width (the reference's).</summary>
+        /// <summary>The title's left edge, a share of the width.</summary>
         public const float TEXT_X = 0.375f;
         public static readonly Vector2 BUTTON = new Vector2(166f, 50f);
         /// <summary>_draw_band's soft shadow above and below the band (px).</summary>
@@ -140,56 +139,22 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------ ui.gd draw_dialog_band, draw_hazard
 
-        /// <summary>ui.gd draw_dialog_band: "The system-dialog band (reference information dialog, pause menu, quit
-        /// dialog): full width, near-black warm brown, a lighter wash on the left, faint diagonal streaks on the right,
-        /// a hazard tab top-left and a thin accent line along the bottom." `line`: UI.ACCENT when not given.</summary>
+        /// <summary>ui.gd draw_dialog_band: the system dialogs' band (pause menu, quit dialog): full width, ink, a lighter
+        /// wash on the left, a short wave line top-left and a thin accent line along the bottom. `line`: UI.ACCENT when not
+        /// given.</summary>
         public static void DrawDialogBand(ICanvas2D ci, Vector2 s, Color? line = null)
         {
             Color l = line ?? UiKit.ACCENT;
-            ci.DrawRect(new Rect(Vector2.zero, s), new Color(0.114f, 0.10f, 0.075f, 0.95f));
+            ci.DrawRect(new Rect(Vector2.zero, s), UiColor.WithAlpha(UiKit.PAGE_TOP, 0.95f));
             ci.DrawRect(new Rect(0f, 0f, (float)(s.x * 0.45), s.y), new Color(1f, 1f, 1f, 0.022f));
-            for (int i = 0; i < 7; i++)
-            {
-                double x = s.x * (0.72 + i * 0.035);
-                ci.DrawLine(new Vector2((float)(x + s.y * 0.35), (float)(s.y * 0.08)), new Vector2((float)x, (float)(s.y * 0.6)),
-                    new Color(1f, 1f, 1f, 0.035f), 1f, true);
-            }
             DrawHazard(ci, new Rect(0f, 0f, 150f, 7f), 7f);
             ci.DrawRect(new Rect(0f, 7f, s.x, 1f), new Color(1f, 1f, 1f, 0.07f));
             DrawHazard(ci, new Rect(0f, (float)(s.y - 9.0), s.x, 5f), 6f, new Color(1f, 1f, 1f, 0.05f), Color.clear);
             ci.DrawRect(new Rect(0f, (float)(s.y - 3.0), s.x, 3f), UiColor.WithAlpha(l, 0.8f));
         }
 
-        static readonly Vector2[] hazardRect = new Vector2[4], hazardStripe = new Vector2[4];
-        static readonly List<Vector2> hazardClipped = new List<Vector2>(8), hazardScratch = new List<Vector2>(8);
-
-        /// <summary>ui.gd draw_hazard on a canvas (UiKit.DrawHazard draws on the kit's PolyCanvas): "Hazard stripes
-        /// filling `r`, slanted like the rest of the kit: `col` stripes over `bg` (dark by default; Color.TRANSPARENT
-        /// stripes straight onto what is below)", each stripe cut to the rect (Geometry2D.intersect_polygons: the
-        /// stripe and the rect are convex, so one polygon or none). col: UI.ACCENT, bg: (0.05, 0.05, 0.05, 0.9) when
-        /// not given. Allocates nothing.</summary>
+        /// <summary>The house's wave line on a HUD canvas, where ui.gd drew draw_hazard's stripes (UiKit.DrawHazard).</summary>
         public static void DrawHazard(ICanvas2D ci, Rect r, float stripe = 8f, Color? col = null, Color? bg = null)
-        {
-            Color c = col ?? UiKit.ACCENT;
-            Color b = bg ?? new Color(0.05f, 0.05f, 0.05f, 0.9f);
-            if (b.a > 0f)
-                ci.DrawRect(r, b);
-            hazardRect[0] = r.position;
-            hazardRect[1] = new Vector2(r.xMax, r.y);
-            hazardRect[2] = r.max;
-            hazardRect[3] = new Vector2(r.x, r.yMax);
-            double x = r.x - (double)r.height;
-            while (x < r.xMax)
-            {
-                hazardStripe[0] = new Vector2((float)x, r.yMax);
-                hazardStripe[1] = new Vector2((float)(x + r.height), r.y);
-                hazardStripe[2] = new Vector2((float)(x + r.height + stripe), r.y);
-                hazardStripe[3] = new Vector2((float)(x + stripe), r.yMax);
-                UiMesh.ClipConvex(hazardStripe, hazardRect, hazardClipped, hazardScratch);
-                if (hazardClipped.Count >= 3)
-                    ci.DrawColoredPolygon(hazardClipped, c);
-                x += stripe * 2.0;
-            }
-        }
+            => UiKit.DrawHazard(ci, r, stripe, col, bg);
     }
 }

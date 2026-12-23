@@ -173,7 +173,7 @@ namespace WolfArena.UI.Hud.Tests
         public bool PracticeNow;
         public string Picked = "";
         public float PrepLeftNow, StageLeftNow;
-        public int ScorePlayerNow, ScoreBotNow;
+        public int ScorePlayerNow, ScoreBotNow, RoundsToWinNow = 5;
         public string PickNoteNow = "";
         public IFighterView BotNow;
         public GDict EliminatedByNow = new GDict();
@@ -193,7 +193,7 @@ namespace WolfArena.UI.Hud.Tests
         public float Elapsed => 0f;
         public float MatchTime => 0f;
         public int RoundIndex => RoundNow;
-        public int RoundsToWin => 5;
+        public int RoundsToWin => RoundsToWinNow;
         public int ScorePlayer => ScorePlayerNow;
         public int ScoreBot => ScoreBotNow;
         public string PickedWeapon => Picked;

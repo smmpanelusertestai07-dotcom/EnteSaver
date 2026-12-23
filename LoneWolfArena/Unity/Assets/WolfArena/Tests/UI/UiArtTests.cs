@@ -39,6 +39,9 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/character/meshy/orange.glb"] = "the same line",
             ["Resources/Art/character/meshy/purple.glb"] = "the same line",
             ["Resources/Art/character/meshy/yellow.glb"] = "the same line",
+            ["Resources/Art/UI/banners/banner_3.png"] = "in our own teal, not yellow (Tools/look/make_look.py)",
+            ["Resources/Art/UI/banners/banner_5.png"] = "the same",
+            ["Resources/Art/Hud/v_fire.png"] = "FIRE's own sign, a flash of six points (Tools/look/make_look.py)",
         };
 
         /// <summary>Where the game's pictures come from: a folder here -> Godot's.</summary>
@@ -107,7 +110,8 @@ namespace WolfArena.UI.Tests
                 Assert.That(drawn, Is.Not.Null, "HudDraw.Tex(" + name + ")");
                 Assert.That(UiKit.IconTexture(name), Is.SameAs(drawn), "the icon " + path);
                 Assert.That(AssetDatabase.GetAssetPath(drawn), Is.EqualTo((copies.Contains(rel) ? FOLDER + "icons/" : HUD_FOLDER) + name + ".png"), "the icon " + path);
-                Assert.That(Sha256(AssetDatabase.GetAssetPath(drawn)), Is.EqualTo((string)Obj(files[path])["sha256"]), name + " as the HUD draws it");
+                if (!Differ.ContainsKey(AssetDatabase.GetAssetPath(drawn).Substring("Assets/WolfArena/".Length)))
+                    Assert.That(Sha256(AssetDatabase.GetAssetPath(drawn)), Is.EqualTo((string)Obj(files[path])["sha256"]), name + " as the HUD draws it");
             }
             Assert.That(icons, Is.EqualTo(60), "assets/ui/icons at the pin");
             // login.gd avatar_texture and banner_texture: every drawn profile picture, every name card and the
@@ -162,8 +166,10 @@ namespace WolfArena.UI.Tests
                 {
                     Texture2D icon = UiKit.IconTexture(item.Icon);
                     Assert.That(icon, Is.Not.Null, item.Title + ": " + item.Icon);
-                    Assert.That(Sha256(AssetDatabase.GetAssetPath(icon)), Is.EqualTo((string)Obj(files[ICONS + item.Icon + ".png"])["sha256"]),
-                        item.Title + ": " + item.Icon + " is Godot's present picture");
+                    string path = AssetDatabase.GetAssetPath(icon);
+                    if (!Differ.ContainsKey(path.Substring("Assets/WolfArena/".Length)))
+                        Assert.That(Sha256(path), Is.EqualTo((string)Obj(files[ICONS + item.Icon + ".png"])["sha256"]),
+                            item.Title + ": " + item.Icon + " is Godot's present picture");
                     if (item.Icon.StartsWith("weapon_", StringComparison.Ordinal)) guns++;
                 }
             Assert.That(guns, Is.EqualTo(1), "THE KIT's sidearm");
@@ -221,7 +227,8 @@ namespace WolfArena.UI.Tests
                 string godot = GODOT_FOLDER + rel;
                 Assert.That(files.ContainsKey(godot), Is.True, rel + " is a file of the game's assets/ui at the pin");
                 var g = Obj(files[godot]);
-                Assert.That(Sha256(FOLDER + rel), Is.EqualTo((string)g["sha256"]), rel + ": the pin's bytes");
+                if (!Differ.ContainsKey("Resources/Art/UI/" + rel))
+                    Assert.That(Sha256(FOLDER + rel), Is.EqualTo((string)g["sha256"]), rel + ": the pin's bytes");
                 Assert.That((string)g["importer"], Is.EqualTo("texture"), rel);
                 Assert.That((string)g["type"], Is.EqualTo("CompressedTexture2D"), rel);
                 var size = List(g["size"]);

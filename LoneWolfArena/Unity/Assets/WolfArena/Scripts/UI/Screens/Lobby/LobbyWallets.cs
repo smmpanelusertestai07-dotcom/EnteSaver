@@ -40,14 +40,14 @@ namespace WolfArena.UI
         public static void DrawCoin(ICanvas2D ci, Vector2 c, float r)
         {
             HudDraw.Disk(ci, c + new Vector2(0f, r * 0.14f), r, COIN_DARK);     // (its edge, seen under it)
-            HudDraw.Disk(ci, c, r, UiKit.ACCENT_EDGE);
-            HudDraw.Disk(ci, c, r * 0.84f, UiKit.ACCENT);
-            HudDraw.Ring(ci, c, r * 0.6f, UiKit.ACCENT_EDGE, Math.Max(1.5f, r * 0.1f));
+            HudDraw.Disk(ci, c, r, UiKit.GOLD_EDGE);
+            HudDraw.Disk(ci, c, r * 0.84f, UiKit.GOLD);
+            HudDraw.Ring(ci, c, r * 0.6f, UiKit.GOLD_EDGE, Math.Max(1.5f, r * 0.1f));
             float k = r * 0.3f;
             fang[0] = c + new Vector2(-k, -k * 0.75f);
             fang[1] = c + new Vector2(k, -k * 0.75f);
             fang[2] = c + new Vector2(0f, k * 1.15f);
-            ci.DrawColoredPolygon(fang, UiKit.ACCENT_EDGE);
+            ci.DrawColoredPolygon(fang, UiKit.GOLD_EDGE);
         }
 
         /// <summary>draw_gem: "Our gem (a DIAMOND: the WINNING wallet) centred on `c`, `r` as draw_coin's: 2.2 r across

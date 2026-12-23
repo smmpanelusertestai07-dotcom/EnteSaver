@@ -1,0 +1,79 @@
+# The game's own look (design/STYLE_SPEC.txt): where the Unity game wants to differ from what the first game's screens
+# showed. The goldens under Goldens/ were made by the first game and stay as they are. A test that reads a colour, a cut
+# corner or a drawing from one takes it through Tests/UI/OurLook.cs, the one table of this list, or has its own numbers
+# where a form is new. A change of the look adds its line here first, then to the table. No line names a file of the first
+# game, so Tools/port_meter.py counts none of it.
+NEW IN UNITY, no Godot source (the game's own look): THE COLOURS
+  Scripts/UI/Palette.cs holds them, Scripts/UI/UiKit.cs gives them their names. One accent for everything that can be
+  pressed or is chosen, one colour for danger, one for a reward; the pages ink, the words cream. Every text on every
+  ground it stands on has a contrast of 4.5 or better: Tests/UI/PaletteTests.cs measures the pairs, a translucent plate
+  over a white and over a black picture. First game's colour -> ours:
+    yellow, the accent .976 .749 .024      -> flood teal 0FA69B; as small words or a thin line on dark 3FE0C5
+    its darker edge .737 .51 0             -> 0A6F68
+    gold .965 .71 0                        -> marigold F0A21C, for rewards alone (coins, a level up, a victory)
+    a coin, drawn in the yellow            -> marigold F0A21C with the rim A8660A (LobbyWallets.DrawCoin, PillFx.DrawCoinBurst)
+    amber, a mode's name .89 .667 .16      -> old cream CFC4AB
+    red words .95 .3 .24                   -> FF7D66; a red button's plate .8 .22 .17 -> B12F1A with cream words;
+                                              marks and bars of danger E8452C
+    brown-black ink .07 .065 .05           -> 0E2329
+    purple page .122 .094 .125 to .2 .15 .27 -> ink 0E2329 to 0A1A1F; its warm glow -> cream, alpha 0.04
+    card, tab, row, chat, bubble, panel    -> 0E3B43, 0A1B20, 0E343B, 0B1C21, 0E2A31, 0E2329
+    light grey plates .847 and .88         -> old cream E3DAC5
+    white words .97 .97 .96, dim .64 .64 .66 -> cream F3EBD8, A9B3AE
+    online mark 1 .71 .13                  -> 3FE0C5
+  A teal plate gets 8 % darker while it is held (the first game's 16 %: ink would no longer read on it).
+  Tests: Tests/UI/PaletteTests.cs, UiKitTests.cs, UiKitDrawTests.cs, UiKitControlsTests.cs, SettingsPanelTests.cs,
+  PillFxTests.cs (ACoinIsGold).
+NEW IN UNITY, no Godot source (the game's own look): THE FORMS OF THE KIT
+  Plates are straight and have one cut corner, the upper left (UiKit.Cut, HOUSE_CUT): a page that asks for a cut lower
+  right corner, or for both, gets that one; other corners asked for by name stay. A row of choices is one plate: only its
+  first choice has the cut. Wherever a page asks for a striped strip (UiKit.DrawHazard, HudQuestion.DrawHazard) it gets
+  the house sign, a thin wave line. The big button (UiKit.HeroButton, DrawHero) is one plate with water at its foot, no
+  gloss and no arrows; its caption stands in the middle above the water and turns cream on a dark or disabled plate
+  (HeroCaptionColor). The chosen side tab is a dark plate with cream words and a teal bar 4 px wide at its left
+  (StyleSideTab, DrawTabSelected). A popup's header is a card with the wave line at its foot (DrawPopupStrip), its close
+  tile and the round of close buttons an X alone. The band of a question in a match (HudQuestion.DrawDialogBand) has no
+  slanted streaks.
+  Tests: Tests/UI/UiKitDrawTests.cs, UiKitControlsTests.cs, SettingsPanelTests.cs (TheOpenTabHasATealBarAtItsLeft),
+  HudQuestionTests.cs, ModeHelpTests.cs, KeyboardLiftTests.cs, HudEditorTests.cs, LoginTests.cs.
+NEW IN UNITY, no Godot source (the game's own look): PICTURES WITH YELLOW PAINTED IN
+  Resources/Art/UI/banners/banner_3.png and banner_5.png are painted again in teal by Tools/look/make_look.py, from the
+  same script the first ones came from (tools/media/make_banners.py). Tests: Tests/UI/UiArtTests.cs (Differ).
+NEW IN UNITY, no Godot source (the game's own look): THE SCORE STRIP
+  One straight dark plate at the top of a match in place of two slanted score boxes (HUD.Info.cs ScoreStrip,
+  DrawScoreBar): 20 % of the canvas wide (0.36 to 0.46 of the unit), from 1 to 7 % of its height, the house cut at its
+  upper left, the clock in its middle. On each side stands a drop for every round the match needs (HudDraw.Drop), in
+  place of the number of rounds won: a won round fills one, from the clock outwards, in its side's colour; the round
+  just won fills its drop in 0.5 s from the tick of the break's score on. No words and no numbers but the clock's. A
+  practice on the target dummy counts no rounds and has no drops. The thin line of each side's HP at the plate's foot,
+  the clock's red in the last seconds and the tap that opens the scoreboard are as they were.
+  Tests: Tests/UI.Hud/HudInfoTests.cs (TheScoreStripIsOneStraightDarkPlateAtTheTop and the six after it),
+  Tests/UI/Canvas/HudDrawTests.cs (ADropStandsOnItsBellyAndItsWaterStandsLevel).
+NEW IN UNITY, no Godot source (the game's own look): THE FIRE SIGN
+  The fire button is a dark disc in one solid teal ring, 7.5 % of its radius wide (HudDraw.FireFrame, FIRE_RING): no
+  dots round it, no ticks. The sign on it is a muzzle flash of six uneven points with a dark gap and a bright core
+  (Resources/Art/Hud/v_fire.png, painted by Tools/look/make_look.py, part "fire"), drawn at 0.64 of the button (0.54
+  before). FIRE_BG is the pages' lower ink. Place, size and touch of every button are as they were.
+  Tests: Tests/UI/Canvas/HudDrawTests.cs (TheFireSignIsOneSolidTealRing, TheFireSignIsAFlashOfSixPoints),
+  Tests/UI/UiArtTests.cs (Differ).
+NEW IN UNITY, no Godot source (the game's own look): THE FOUR MEMBERS
+  One set of four colours for a team's members, in the lobby's row and in the match alike (Core.Rules/LineupRules.cs
+  MATE_COLORS): white F2F6F5, lime A8D92A, blue 3F8CFF, dark teal 118877. The hero is the first; the ring under each,
+  his light and the line under his name in the lobby, his number, his dot on the minimap and his voice's mark in a match
+  take his (HudTeam.SLOT_COLORS). A name in a member's colour is a lighter tone of it (HudTeam.SlotWord), a number on
+  his mark is dark ink (SLOT_INK). The leader's crown and flag are the light teal 3FE0C5: gold is for rewards alone.
+  Tests: Tests/Core.Rules/LineupRulesTests.cs (TheFourMembersHaveOurFourColours), Tests/UI.Hud/HudTeamTests.cs
+  (TheFourMembersAreToldApartAndRead, ATeammatesNumberReadsOnHisDotOnTheMinimap).
+NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
+  HudDraw's colours (their names stay): what is on or chosen, in place of three yellows -> light teal 3FE0C5 (GOLD,
+  YELLOW, ON_INK); danger, a headshot's number and the last seconds -> E8452C (RED, DMG_HEAD); a headshot's hit mark,
+  its line in the list of eliminations, the last rounds in a magazine and the noise mark -> FF7D66 (FEED_HEAD,
+  HEAD_MARK, AMMO_LOW); a body hit's number -> cream F3EBD8 (DMG_BODY); a teammate's elimination and the armour's signs
+  -> A9B3AE; the health line -> F2F6F5; the grounds over the match -> 0A1A1F and 0E3B43 (PANEL_BG, SLOT_BG, CARD_BG); a
+  panel's X -> cream. Blue for us and orange for them stay.
+  The pick between two rounds, its cards, SELECT and the scoreboard are the menus' plates with the house cut and without
+  corner brackets or shine (HudPanels.cs); SELECT is teal with ink on it; the chosen card has a teal line and tick. The
+  scoreboard says ROUND n and FIRST TO n and how it is closed (TAP THE SCORE TO CLOSE).
+  Tests: Tests/UI/Canvas/HudDrawTests.cs (TheMatchScreensMarksKeepClearOfGoldAndRead), Tests/UI.Hud/HudPanelsTests.cs
+  (ThePickIsMadeOfTheMenusPlates, TheScoreboardSaysWhatTheRoundsAreFor), Tests/UI.Hud/HudInfoTests.cs
+  (AHeadshotIsToldFromABodyHitAndFromAKill), Tests/UI/ModeHelpTests.cs.

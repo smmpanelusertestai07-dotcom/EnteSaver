@@ -283,7 +283,7 @@ namespace WolfArena.UI
         /// card; a light shade at the top (the logo) and a soft dark vignette over the foot (the progress line)."</summary>
         void Backdrop(bool blur)
         {
-            var bg = new UiColorRect { Color = new Color(0.06f, 0.05f, 0.08f) };
+            var bg = new UiColorRect { Color = UiKit.PAGE_TOP };
             UiKit.FullRect(bg);
             Add(bg);
             var tex = blur ? BlurredArt() : UiKit.Texture("keyart_clean.jpg");
@@ -423,9 +423,9 @@ namespace WolfArena.UI
         }
 
         /// <summary>
-        /// _build_match: "The match card is a teaching card, as the reference's loading screen: over the key art dark
-        /// and blurred, the topic's title by a yellow bar with a grey line under it (top left), a big diagram of it
-        /// drawn by us with dashed yellow callouts (TeachCard), the logo top right as at boot, the match's own card
+        /// _build_match: "The match card is a teaching card: over the key art dark
+        /// and blurred, the topic's title by a teal bar with a grey line under it (top left), a big diagram of it
+        /// drawn by us with dashed callouts (TeachCard), the logo top right as at boot, the match's own card
         /// (MatchCard: the mode, the chips, one line) under the title; at the foot the progress line with "LOADING
         /// &lt;MODE&gt; (CARGO CAGE)..." centred over it on a soft dark band, the percent right of its end and ONE tip
         /// in caps under it (the tips live here, not at boot)."
@@ -433,7 +433,7 @@ namespace WolfArena.UI
         void BuildMatch(Vector2 viewport)
         {
             Backdrop(true);
-            var shade = new UiColorRect { Color = new Color(0.02f, 0.02f, 0.04f, 0.45f) };   // the blurred art dark behind the diagram
+            var shade = new UiColorRect { Color = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.5f) };   // the blurred art dark behind the diagram
             shade.pickingMode = PickingMode.Ignore;
             UiKit.FullRect(shade);
             Add(shade);
@@ -477,8 +477,8 @@ namespace WolfArena.UI
             head.AddChild(UiKit.Spacer(14f));
             // The match's own card under it: the mode, the chips, one line.
             var card = new UiPanel { name = "MatchCard" };
-            card.AddThemeStyleboxOverride("panel", UiKit.Chamfer(new Color(0.07f, 0.065f, 0.06f, 0.82f), 10, 1,
-                new Color(1f, 1f, 1f, 0.1f), 12f, new[] { "br" }));
+            card.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.86f), 10, 1,
+                new Color(1f, 1f, 1f, 0.1f), 12f));
             UiLayout.SetCustomMinimumSize(card, new Vector2(300f, 0f));
             UiLayout.SetSizeFlagsHorizontal(card, UiLayout.SIZE_SHRINK_BEGIN);
             head.AddChild(card);
@@ -489,10 +489,10 @@ namespace WolfArena.UI
             tRow.Separation = 10;
             var badge = UiKit.Label(GStr.Format(" %s ", GV.Str(info["badge"])), 14, UiKit.INK, "heavy");
             badge.name = "MatchBadge";
-            // (Godot: the label's own "normal" box, cut at its lower right; the kit's labels draw no cut corners
+            // (Godot: the label's own "normal" box; the kit's labels draw no cut corners
             // (UiKit.SetLabelStyle), so the box is a plate under the label, MatchBadgePlate)
             var plate = new UiPanel { name = "MatchBadgePlate", pickingMode = PickingMode.Ignore };
-            plate.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.ACCENT, 5, 0, Color.clear, 4f, new[] { "br" }));
+            plate.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.ACCENT, 5, 0, Color.clear, 4f));
             UiLayout.SetSizeFlagsVertical(plate, UiLayout.SIZE_SHRINK_CENTER);
             plate.AddChild(badge);
             tRow.AddChild(plate);
@@ -520,7 +520,7 @@ namespace WolfArena.UI
             bv.AddChild(chips);
             string d0 = GV.Str(info["desc"]);
             bool said = d0.StartsWith("NO PLAYER FOUND", StringComparison.Ordinal);    // the team search found nobody: said plainly
-            var desc = UiKit.Label(d0, said ? 16 : 14, said ? UiKit.ACCENT : UiKit.TEXT_DIM, said ? "heavy" : "semi");
+            var desc = UiKit.Label(d0, said ? 16 : 14, said ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, said ? "heavy" : "semi");
             desc.name = "MatchDesc";
             desc.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(desc, new Vector2(INSIDE_W, 0f));
@@ -573,12 +573,12 @@ namespace WolfArena.UI
         static readonly List<Vector2> Hatch = new List<Vector2>(1024);
 
         /// <summary>draw_line_bar: the line in `ci` (`s`: the track): a near-black track with fine diagonal hatching,
-        /// the fill FILL px tall through its middle in the accent yellow with a lighter top edge, and at the fill's
+        /// the fill FILL px tall through its middle in the accent teal with a lighter top edge, and at the fill's
         /// head a small bright spark with a few short ticks trailing it. (GDScript's numbers are doubles, the
         /// vectors and colours float32: computed so, cast where Godot stores them.)</summary>
         public static void DrawLineBar(ICanvas2D ci, Vector2 s, double frac)
         {
-            ci.DrawRect(new Rect(0f, 0f, s.x, s.y), new Color(0.07f, 0.07f, 0.08f, 0.9f));
+            ci.DrawRect(new Rect(0f, 0f, s.x, s.y), UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.9f));
             Hatch.Clear();
             double x = 0.0;
             while (x + s.y <= s.x)
@@ -594,16 +594,16 @@ namespace WolfArena.UI
                 return;
             double y0 = (s.y - FILL) * 0.5;
             ci.DrawRect(new Rect(0f, (float)y0, (float)w, (float)FILL), UiKit.ACCENT);
-            ci.DrawRect(new Rect(0f, (float)y0, (float)w, 1f), new Color(1f, 0.88f, 0.5f, 0.95f));
+            ci.DrawRect(new Rect(0f, (float)y0, (float)w, 1f), UiColor.WithAlpha(UiKit.ACCENT_LINE, 0.95f));
             var head = new Vector2((float)w, (float)(s.y * 0.5));
-            ci.DrawCircle(head, 8f, new Color(1f, 0.78f, 0.3f, 0.2f));
-            ci.DrawCircle(head, 2.5f, new Color(1f, 0.97f, 0.86f));
+            ci.DrawCircle(head, 8f, UiColor.WithAlpha(UiKit.ACCENT_LINE, 0.2f));
+            ci.DrawCircle(head, 2.5f, UiKit.TEXT);
             for (int i = 0; i < 3; i++)
             {
                 double tx = w - 5.0 - i * 5.0;
                 if (tx <= 1.0)
                     break;
-                var c = new Color(1f, 0.9f, 0.6f, (float)(0.6 - i * 0.16));
+                var c = UiColor.WithAlpha(UiKit.ACCENT_LINE, (float)(0.6 - i * 0.16));
                 ci.DrawLine(new Vector2((float)tx, (float)(y0 - 3.0)), new Vector2((float)tx, (float)(y0 - 1.0)), c, 1f);
                 ci.DrawLine(new Vector2((float)(tx - 2.5), (float)(y0 + FILL + 1.0)), new Vector2((float)(tx - 2.5), (float)(y0 + FILL + 3.0)), c, 1f);
             }
@@ -901,7 +901,7 @@ namespace WolfArena.UI
 
         /// <summary>
         /// TeachCard: "The teaching diagram (ours, drawn): ZONE the arena from above with the closing ring, SHIELD WALL
-        /// a fighter crouched behind a wall with shots stopping on it, ROUNDS the score band; each with dashed yellow
+        /// a fighter crouched behind a wall with shots stopping on it, ROUNDS the score band; each with dashed teal
         /// callouts to short labels." Drawn once (touches pass through it).
         /// </summary>
         public static class TeachCard
@@ -909,8 +909,6 @@ namespace WolfArena.UI
             static readonly List<Vector2> dashes = new List<Vector2>(64);
             static readonly Vector2[] tri = new Vector2[3];
             static readonly Vector2[] quad = new Vector2[4];
-            static readonly Vector2[] hazardRect = new Vector2[4], hazardStripe = new Vector2[4];
-            static readonly List<Vector2> hazardClipped = new List<Vector2>(8), hazardScratch = new List<Vector2>(8);
 
             /// <summary>The diagram of `topic` (a key of TOPICS) on a canvas of its own (node "TeachCard"); ROUNDS shows
             /// `rounds` pips a side.</summary>
@@ -925,7 +923,7 @@ namespace WolfArena.UI
             public static void Paint(ICanvas2D ci, string topic, int rounds)
             {
                 var r = new Rect(Vector2.zero, ci.Size);
-                ci.DrawRect(r, new Color(0.05f, 0.05f, 0.06f, 0.85f));
+                ci.DrawRect(r, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.88f));
                 ci.DrawRect(r, new Color(1f, 1f, 1f, 0.85f), false, 3f);
                 switch (topic)
                 {
@@ -968,43 +966,19 @@ namespace WolfArena.UI
                 ci.DrawMultiline(dashes, color, width);
             }
 
-            /// <summary>ui.gd draw_hazard on a canvas: `col` stripes (`stripe` px wide, as far apart) over `bg`, each cut
-            /// to the rect.</summary>
-            static void Hazard(ICanvas2D ci, Rect r, float stripe, Color col, Color bg)
-            {
-                if (bg.a > 0f)
-                    ci.DrawRect(r, bg);
-                hazardRect[0] = r.position;
-                hazardRect[1] = new Vector2(r.xMax, r.y);
-                hazardRect[2] = r.max;
-                hazardRect[3] = new Vector2(r.x, r.yMax);
-                double x = r.x - r.height;
-                while (x < r.xMax)
-                {
-                    hazardStripe[0] = new Vector2((float)x, r.yMax);
-                    hazardStripe[1] = new Vector2((float)(x + r.height), r.y);
-                    hazardStripe[2] = new Vector2((float)(x + r.height + stripe), r.y);
-                    hazardStripe[3] = new Vector2((float)(x + stripe), r.yMax);
-                    UiMesh.ClipConvex(hazardStripe, hazardRect, hazardClipped, hazardScratch);
-                    if (hazardClipped.Count >= 3)
-                        ci.DrawColoredPolygon(hazardClipped, col);
-                    x += stripe * 2.0;
-                }
-            }
-
             static void Callout(ICanvas2D ci, Vector2 at, Vector2 to, string text)
             {
-                DashedLine(ci, at, to, UiKit.ACCENT, 3f, 9f);
-                ci.DrawCircle(at, 5f, UiKit.ACCENT);
+                DashedLine(ci, at, to, UiKit.ACCENT_LINE, 3f, 9f);
+                ci.DrawCircle(at, 5f, UiKit.ACCENT_LINE);
                 bool right = to.x >= at.x;
                 HudDraw.Text(ci, text, to + new Vector2(right ? 8f : -8f, 0f), 18, UiKit.TEXT, right ? 0 : 2, 3, "heavy");
             }
 
             static readonly (float x, float y, float wide, float tall, Color c)[] Blocks =
             {
-                (0.12f, 0.15f, 0.22f, 0.1f, new Color(0.62f, 0.22f, 0.16f)), (0.6f, 0.12f, 0.1f, 0.24f, new Color(0.18f, 0.36f, 0.62f)),
-                (0.18f, 0.66f, 0.1f, 0.22f, new Color(0.7f, 0.48f, 0.14f)), (0.58f, 0.7f, 0.26f, 0.1f, new Color(0.24f, 0.5f, 0.3f)),
-                (0.42f, 0.42f, 0.14f, 0.14f, new Color(0.5f, 0.5f, 0.52f)),
+                (0.12f, 0.15f, 0.22f, 0.1f, new Color(0.588f, 0.408f, 0.353f)), (0.6f, 0.12f, 0.1f, 0.24f, new Color(0.42f, 0.498f, 0.439f)),
+                (0.18f, 0.66f, 0.1f, 0.22f, new Color(0.561f, 0.502f, 0.412f)), (0.58f, 0.7f, 0.26f, 0.1f, new Color(0.333f, 0.412f, 0.361f)),
+                (0.42f, 0.42f, 0.14f, 0.14f, new Color(0.812f, 0.769f, 0.671f)),
             };
 
             static void Zone(ICanvas2D ci, Rect r)
@@ -1045,11 +1019,11 @@ namespace WolfArena.UI
             {
                 float g = r.y + r.height * 0.78f;
                 ci.DrawRect(new Rect(r.x + 6f, g, r.width - 12f, r.yMax - g - 6f), new Color(0.18f, 0.18f, 0.2f));
-                // the wall: a tall panel with its hazard stripes
+                // the wall: a tall panel with the wave line at its head
                 var wall = new Rect(r.x + r.width * 0.52f, r.y + r.height * 0.34f, r.width * 0.06f, g - r.y - r.height * 0.34f);
                 ci.DrawRect(wall, new Color(0.35f, 0.62f, 0.95f, 0.85f));
                 ci.DrawRect(wall, new Color(0.8f, 0.9f, 1f), false, 2f);
-                Hazard(ci, new Rect(wall.x, wall.y, wall.width, 10f), 6f, UiKit.ACCENT, new Color(0.05f, 0.05f, 0.05f, 0.9f));
+                UiKit.DrawHazard(ci, new Rect(wall.x, wall.y, wall.width, 10f), 6f);
                 // the fighter crouched behind it (a simple figure of ours)
                 float fx = r.x + r.width * 0.4f;
                 var col = new Color(0.92f, 0.92f, 0.94f);
@@ -1070,7 +1044,7 @@ namespace WolfArena.UI
                 {
                     float y = wall.y + wall.height * (0.25f + 0.25f * i);
                     DashedLine(ci, new Vector2(r.xMax - 20f, y - 10f + i * 6f), new Vector2(wall.xMax + 4f, y), new Color(1f, 0.6f, 0.2f, 0.9f), 2f, 12f);
-                    ci.DrawCircle(new Vector2(wall.xMax + 2f, y), 4f, new Color(1f, 0.85f, 0.4f));
+                    ci.DrawCircle(new Vector2(wall.xMax + 2f, y), 4f, UiKit.TEXT);
                 }
                 Callout(ci, wall.position + new Vector2(wall.width * 0.5f, 4f), new Vector2(r.xMax + 30f, r.y + r.height * 0.16f), "SHIELD WALL");
                 Callout(ci, mk, new Vector2(r.x - 30f, r.y + r.height * 0.5f), "HEAL BEHIND IT");

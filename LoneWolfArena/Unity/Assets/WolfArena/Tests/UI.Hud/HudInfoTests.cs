@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
+using WolfArena.Core.Rules;
 using WolfArena.Game;
 using WolfArena.Save;
 
@@ -136,6 +137,17 @@ namespace WolfArena.UI.Hud.Tests
             player.Hit(new FakeFighter(), 30f, true, Vector3.zero, false);
             Assert.AreEqual(0, hud.DamageNumbers.Count);
             Assert.AreEqual("head", hud.HitKind());
+        }
+
+        /// What a shot did is told by its colour (ours: Tools/ported_from/look.txt): the ticks of a hit white, of a headshot coral, of
+        /// a kill red; a body hit's number cream, a headshot's vermilion.
+        [Test]
+        public void AHeadshotIsToldFromABodyHitAndFromAKill()
+        {
+            Color body = HudHits.MarkerColor("body"), head = HudHits.MarkerColor("head"), kill = HudHits.MarkerColor("kill");
+            Assert.That(HudTeamTests.Apart(body, head), Is.GreaterThan(0.2), "ticks: body, head");
+            Assert.That(HudTeamTests.Apart(head, kill), Is.GreaterThan(0.12), "ticks: head, kill");
+            Assert.That(HudTeamTests.Apart(HudHits.NumberColor(false), HudHits.NumberColor(true)), Is.GreaterThan(0.3), "the numbers");
         }
 
         [Test]
@@ -290,14 +302,235 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [Test]
-        public void TheScoreBarHpBlockAndCentreTextAreDrawn()
+        public void TheHpBlockTheClockAndTheCentreTextAreDrawn()
         {
             arena.ScorePlayerNow = 2;
             arena.ScoreBotNow = 1;
             arena.StageLeftNow = 65f;
             hud.ShowCenter("fight!", 2f);
             List<string> texts = Texts();
-            CollectionAssert.IsSubsetOf(new[] { "HP 200/200", "2", "1", "01:05", "Objective: ", "5", "FIGHT!" }, texts);
+            CollectionAssert.IsSubsetOf(new[] { "HP 200/200", "01:05", "FIGHT!" }, texts);
+        }
+
+        // ------------------------------------------------------------------ the score strip
+
+        /// One of the strip's drops: its box, how much of its height is full (0 to 1) and of which colour.
+        sealed class ScoreDrop
+        {
+            public Rect Box;
+            public float Full;
+            public Color Water;
+        }
+
+        static Rect BoxOf(Vector2[] pts)
+        {
+            Vector2 a = pts[0], b = pts[0];
+            foreach (Vector2 p in pts)
+            {
+                a = Vector2.Min(a, p);
+                b = Vector2.Max(b, p);
+            }
+            return new Rect(a, b - a);
+        }
+
+        static bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 1e-4f;
+
+        List<CanvasCall> Drawn()
+        {
+            var canvas = new RecordingCanvas(new HalfEm());
+            hud.DrawOn(canvas);
+            return canvas.Calls;
+        }
+
+        /// The drops as they are drawn, from the left: a drop is a closed line round it, before it (when it holds water) the water.
+        List<ScoreDrop> Drops()
+        {
+            var drops = new List<ScoreDrop>();
+            CanvasCall before = null;
+            Rect strip = HUD.ScoreStrip(hud.Size, HudLayout.Unit(new GVec2(hud.Size.x, hud.Size.y)));
+            foreach (CanvasCall c in Drawn())
+            {
+                if (c.Op == "draw_polyline" && c["points"] is Vector2[] line && line.Length > 12 && line[0] == line[line.Length - 1]
+                    && strip.Overlaps(BoxOf(line)))
+                {
+                    var d = new ScoreDrop { Box = BoxOf(line) };
+                    if (before != null && before.Op == "draw_colored_polygon" && ((Vector2[])before["points"]).Length > 5)
+                    {
+                        Rect water = BoxOf((Vector2[])before["points"]);
+                        Assert.That(water.yMax, Is.EqualTo(d.Box.yMax).Within(0.01), "the water stands at the drop's foot");
+                        d.Full = water.height / d.Box.height;
+                        d.Water = (Color)before["color"];
+                    }
+                    drops.Add(d);
+                }
+                before = c;
+            }
+            drops.Sort((a, b) => a.Box.center.x.CompareTo(b.Box.center.x));
+            return drops;
+        }
+
+        [TestCase(1280f, 720f)]
+        [TestCase(1600f, 720f)]
+        [TestCase(1680f, 720f)]
+        [TestCase(1280f, 960f)]
+        public void TheScoreStripIsOneStraightDarkPlateAtTheTop(float w, float h)
+        {
+            hud.Size = new Vector2(w, h);
+            double u = HudLayout.Unit(new GVec2(w, h));
+            Rect strip = HUD.ScoreStrip(new Vector2(w, h), u);
+            Assert.That(strip.center.x, Is.EqualTo(w * 0.5f).Within(0.01), "in the middle");
+            Assert.That(strip.x / w, Is.InRange(0.39f, 0.41f));
+            Assert.That(strip.xMax / w, Is.InRange(0.59f, 0.61f));
+            Assert.That(strip.y / u, Is.EqualTo(0.01).Within(1e-4));
+            Assert.That(strip.yMax / u, Is.EqualTo(0.07).Within(1e-4));
+            Assert.That(hud.ScoreRect().Contains(strip.min) && hud.ScoreRect().Contains(strip.max - Vector2.one * 0.01f), "a tap on it opens the scoreboard");
+            var plates = new List<Vector2[]>();
+            foreach (CanvasCall c in Drawn())
+                if (c.Op == "draw_colored_polygon" && c["points"] is Vector2[] p && p.Length == 5 && Same((Color)c["color"], UiKit.INK) && BoxOf(p).yMax < 0.1f * h)
+                    plates.Add(p);
+            Assert.That(plates.Count, Is.EqualTo(1), "one plate");
+            Vector2[] plate = plates[0];
+            Assert.That(Vector2.Distance(BoxOf(plate).min, strip.min) + Vector2.Distance(BoxOf(plate).max, strip.max), Is.LessThan(0.01f), "it fills its place");
+            int slanted = 0;
+            for (int i = 0; i < plate.Length; i++)
+            {
+                Vector2 e = plate[(i + 1) % plate.Length] - plate[i];
+                if (Mathf.Abs(e.x) > 0.01f && Mathf.Abs(e.y) > 0.01f)
+                    slanted++;
+            }
+            Assert.That(slanted, Is.EqualTo(1), "straight but for the cut corner");
+            CollectionAssert.DoesNotContain(plate, new Vector2(strip.x, strip.y), "the upper left corner is the cut one");
+        }
+
+        [TestCase(5, 2, 1)]
+        [TestCase(5, 0, 0)]
+        [TestCase(3, 0, 2)]
+        [TestCase(4, 4, 3)]
+        [TestCase(7, 6, 6)]
+        [TestCase(1, 0, 1)]
+        public void EachSideHasADropForEachRoundTheMatchNeedsAndAWonRoundFillsOne(int goal, int mine, int theirs)
+        {
+            arena.RoundsToWinNow = goal;
+            arena.ScorePlayerNow = mine;
+            arena.ScoreBotNow = theirs;
+            arena.StageLeftNow = 65f;
+            foreach (float w in new[] { 1280f, 1600f })
+            {
+                hud.Size = new Vector2(w, 720f);
+                Rect strip = HUD.ScoreStrip(hud.Size, 720.0);
+                List<ScoreDrop> drops = Drops();
+                Assert.That(drops.Count, Is.EqualTo(goal * 2));
+                float clock = 0f;
+                foreach (CanvasCall c in Drawn())
+                    if (c.Op == "draw_string" && (string)c["text"] == "01:05")
+                        clock = 0.5f * (int)c["font_size"] * 5f;
+                Assert.That(clock, Is.GreaterThan(0f));
+                for (int i = 0; i < drops.Count; i++)
+                {
+                    ScoreDrop d = drops[i];
+                    bool ours = i < goal;
+                    int round = ours ? goal - i : i - goal + 1;         // (counted from the clock outwards)
+                    string what = (ours ? "our" : "their") + " round " + round + " of " + goal + " at " + w;
+                    bool won = round <= (ours ? mine : theirs);
+                    Assert.That(d.Full, Is.EqualTo(won ? 1f : 0f).Within(0.001), what);
+                    if (won)
+                        Assert.That(Same(d.Water, ours ? HudDraw.BLUE : HudDraw.ORANGE), what + ": its side's colour");
+                    Assert.That(d.Box.xMin > strip.xMin + 4f && d.Box.xMax < strip.xMax - 4f && d.Box.yMin > strip.yMin + 2f && d.Box.yMax < strip.yMax - 4f, what + ": inside the plate");
+                    Assert.That(Mathf.Abs(d.Box.center.x - w * 0.5f) - d.Box.width * 0.5f, Is.GreaterThan(clock * 0.5f), what + ": clear of the clock");
+                    Assert.That(d.Box.width, Is.GreaterThan(7f), what + ": big enough to see");
+                    if (i > 0)
+                        Assert.That(d.Box.xMin, Is.GreaterThan(drops[i - 1].Box.xMax), what + ": clear of its neighbour");
+                }
+            }
+        }
+
+        [Test]
+        public void TheRoundJustWonFillsItsDropAtTheTickOfTheBreak()
+        {
+            arena.PhaseNow = 3;
+            arena.ScorePlayerNow = 3;           // (the arena counts at once; the strip waits for the tick)
+            arena.ScoreBotNow = 1;
+            hud.ShowBreak("ROUND WON", 3, 1, 1, 5, "NORTH");
+            float Newest() => Drops()[2].Full;          // (five a side: the third from the clock)
+            hud.Process((float)RoundRules.BREAK_TICK_AT - 0.1f);
+            Assert.That(Newest(), Is.EqualTo(0f), "before the tick");
+            Assert.That(Drops()[3].Full, Is.EqualTo(1f), "the round won before");
+            hud.Process(0.1f + (float)HUD.DROP_FILL_S * 0.5f);
+            Assert.That(Newest(), Is.EqualTo(0.5f).Within(0.05), "half full");
+            hud.Process((float)HUD.DROP_FILL_S);
+            Assert.That(Newest(), Is.EqualTo(1f).Within(0.001), "full");
+            Assert.That(Drops()[5].Full, Is.EqualTo(1f), "theirs stay as they were");
+            Assert.That(Drops()[6].Full, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void TheTargetDummysPracticeCountsNoRounds()
+        {
+            arena.PracticeNow = true;
+            Assert.That(Drops(), Is.Empty);
+        }
+
+        [Test]
+        public void TheClockTurnsRedInTheLastTenSecondsAndThePrep()
+        {
+            Color Clock(string text)
+            {
+                foreach (CanvasCall c in Drawn())
+                    if (c.Op == "draw_string" && (string)c["text"] == text && (int)c["font_size"] == (int)(0.044 * 720.0))
+                        return (Color)c["modulate"];
+                Assert.Fail("no clock with " + text);
+                return default;
+            }
+
+            arena.StageLeftNow = 11f;
+            Assert.That(Clock("00:11"), Is.EqualTo(UiKit.TEXT));
+            arena.StageLeftNow = 9.5f;
+            Assert.That(Clock("00:10"), Is.EqualTo(UiKit.BAD));
+            arena.PhaseNow = 0;
+            arena.PrepLeftNow = 4f;
+            Assert.That(Clock("00:04"), Is.EqualTo(UiKit.BAD));
+        }
+
+        [Test]
+        public void EachSidesHpIsALineAtTheStripsFootThatShrinksTowardsTheClock()
+        {
+            Rect strip = HUD.ScoreStrip(hud.Size, 720.0);
+            Rect Line(Color of)
+            {
+                foreach (CanvasCall c in Drawn())
+                    if (c.Op == "draw_rect" && Same((Color)c["color"], of) && strip.Contains(((Rect)c["rect"]).center))
+                        return (Rect)c["rect"];
+                return default;
+            }
+
+            arena.BotNow = new FakeFighter();
+            Rect ours = Line(HudDraw.BLUE), theirs = Line(HudDraw.ORANGE);
+            Assert.That(ours.width, Is.GreaterThan(90f));
+            Assert.That(theirs.width, Is.EqualTo(ours.width).Within(0.01));
+            Assert.That(ours.xMax, Is.LessThan(theirs.xMin));
+            player.HpNow = 100f;
+            arena.BotNow = new FakeFighter { HpNow = 50f };
+            Rect half = Line(HudDraw.BLUE), quarter = Line(HudDraw.ORANGE);
+            Assert.That(half.width, Is.EqualTo(ours.width * 0.5f).Within(0.01));
+            Assert.That(half.xMax, Is.EqualTo(ours.xMax).Within(0.01));
+            Assert.That(quarter.width, Is.EqualTo(theirs.width * 0.25f).Within(0.01));
+            Assert.That(quarter.xMin, Is.EqualTo(theirs.xMin).Within(0.01));
+            player.HpNow = 0f;
+            Assert.That(Line(HudDraw.BLUE).width, Is.EqualTo(0f), "none left");
+        }
+
+        [Test]
+        public void TheStripHoldsNoWordsAndNoNumbersButTheClock()
+        {
+            arena.ScorePlayerNow = 2;
+            arena.ScoreBotNow = 1;
+            arena.StageLeftNow = 65f;
+            Rect strip = HUD.ScoreStrip(hud.Size, 720.0);
+            var texts = new List<string>();
+            foreach (CanvasCall c in Drawn())
+                if (c.Op == "draw_string" && strip.Contains((Vector2)c["pos"]))
+                    texts.Add((string)c["text"]);
+            CollectionAssert.AreEqual(new[] { "01:05" }, texts);
         }
 
         [Test]

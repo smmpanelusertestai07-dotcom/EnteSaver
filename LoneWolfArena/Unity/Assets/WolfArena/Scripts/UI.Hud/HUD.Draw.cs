@@ -142,7 +142,7 @@ namespace WolfArena.UI.Hud
         static void AwayString(ICanvas2D ci, string f, Vector2 at, string txt, int fs)
         {
             ci.DrawStringOutline(f, at, txt, HAlign.Left, -1f, fs, Math.Max(3, fs / 6), new Color(0f, 0f, 0f, 0.8f));
-            ci.DrawString(f, at, txt, HAlign.Left, -1f, fs, new Color(1.0f, 0.85f, 0.3f));
+            ci.DrawString(f, at, txt, HAlign.Left, -1f, fs, HudDraw.YELLOW);
         }
 
         /// "%s RECONNECTING..." % name, made once a name.
@@ -191,7 +191,7 @@ namespace WolfArena.UI.Hud
 
         /// _draw_editor: what the HUD editor shows: the crosshair, the score bar, the HP block, the zone strip, a sample
         /// feed line, the weapon panel, every control and the gear as in a match, and each widget's label (under it, or
-        /// above, left, right: the first spot clear of the other labels and widgets), the selected one's in yellow with
+        /// above, left, right: the first spot clear of the other labels and widgets), the selected one's in light teal with
         /// its ring. The network layer's buttons are drawn by its preview (AttachNetPreview); their labels only once
         /// one is picked up.
         void DrawEditor(ICanvas2D ci, GVec2 vs, double u)
@@ -263,7 +263,7 @@ namespace WolfArena.UI.Hud
             string label = EditorLabel(id);
             string kind = HudLayout.Kind(id);
             bool round = kind == "button" || kind == "joy";
-            // Labels keep clear of the selection ring (r + 5) and of the fire button's dotted halo.
+            // Labels keep clear of the selection ring (r + 5) and of the fire button's drag area.
             Rect lr0 = round ? GrowR(r, (id == "fire_r" ? HudLayout.Radius(w, vs) * FIRE_HALO : 0.0) + 6.0) : r;
             double lw = HudDraw.TextWidth(ci, label, lfs, "bold") + 8.0;
             double lh = lfs * 1.2;
@@ -555,7 +555,7 @@ namespace WolfArena.UI.Hud
                 }
             }
             // One button language (HudDraw's palette): the disc and its glyph, then what the button's kind adds: FIRE
-            // its notched ring and band, an ITEM button its arc and count, SCOPE its zoom label (inside the disc, under
+            // its teal ring, an ITEM button its arc and count, SCOPE its zoom label (inside the disc, under
             // a smaller reticle).
             string zl = "";
             GVec2 goff = GVec2.ZERO;
@@ -570,7 +570,7 @@ namespace WolfArena.UI.Hud
             }
             if (id == "fire_r")
             {
-                // FIRE: held, it grows (the reference's x1.22) instead of lighting up; the colours stay.
+                // FIRE: held, it grows (HudDraw.FIRE_BAND) instead of lighting up; the colours stay.
                 double k = !editorMode ? FireGrowth() : 1.0;
                 HudDraw.Button(ci, V(c), r * k, glyph, o, false, act, en, gscale, V(goff), HudDraw.FIRE_BG);
                 HudDraw.FireFrame(ci, V(c), r, o, k);
@@ -600,7 +600,7 @@ namespace WolfArena.UI.Hud
             if (id == "swap" || (id == "reload" && !act))
             {
                 // SWITCH: two arrows chasing each other (it trades the hand's slot); RELOAD: one round the magazine
-                // (while it reloads, the gold progress ring takes its place)
+                // (while it reloads, the progress ring takes its place)
                 var mark = new Color(1f, 1f, 1f, (float)((en ? 0.85 : 0.38) * o));
                 if (id == "swap")
                     DrawCycleArrows(ci, c, r, mark, 2, 80.0);

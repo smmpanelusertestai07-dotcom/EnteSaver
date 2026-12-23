@@ -450,7 +450,7 @@ namespace WolfArena.UI
             UiLayout.SetMouseFilter(Bar, UiLayout.MOUSE_FILTER_STOP);   // (a tap on it never reaches the page under it)
             var st = new StyleBoxFlat
             {
-                BgColor = new Color(0.06f, 0.05f, 0.065f, 0.98f),
+                BgColor = UiColor.WithAlpha(UiKit.PAGE_TOP, 0.98f),
                 BorderWidthTop = 2,
                 BorderColor = UiKit.ACCENT,
             };

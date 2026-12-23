@@ -75,7 +75,11 @@ namespace WolfArena.UI.Tests
 
         static Dictionary<string, object> golden;
 
-        static Dictionary<string, object> L() => golden ??= Golden.Load("loading.json");
+        static Dictionary<string, object> L() => golden ??= OurLook.Of(Golden.Load("loading.json"),
+            (new Color(0.06f, 0.05f, 0.08f), UiKit.PAGE_TOP),               // the backdrop
+            (new Color(0.07f, 0.07f, 0.08f), UiKit.PAGE_BOTTOM),            // the bar's track, its light edge, its spark and ticks
+            (new Color(1f, 0.88f, 0.5f), UiKit.ACCENT_LINE), (new Color(1f, 0.78f, 0.3f), UiKit.ACCENT_LINE),
+            (new Color(1f, 0.9f, 0.6f), UiKit.ACCENT_LINE), (new Color(1f, 0.97f, 0.86f), UiKit.TEXT));
 
         static List<string> Strings(object o)
         {

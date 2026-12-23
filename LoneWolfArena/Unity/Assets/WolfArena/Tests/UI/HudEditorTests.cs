@@ -45,7 +45,7 @@ namespace WolfArena.UI.Tests
         {
             if (golden == null)
             {
-                golden = (Dictionary<string, object>)CanvasGolden.Load("UI", "hud_editor.json");
+                golden = OurLook.Of((Dictionary<string, object>)CanvasGolden.Load("UI", "hud_editor.json"));
                 Assert.That((string)golden["pin"], Is.EqualTo(SmalluiGolden.PIN), "hud_editor.json is main " + SmalluiGolden.PIN + "'s" + REGENERATE);
             }
             return golden;
