@@ -1,15 +1,16 @@
-WOLF ARENA SERVER (wa-api, wa-relay, wa-pay, wa-admin, wa-dl, wa-qa, wa-match, wa-diag, wa-backup)
+WOLF ARENA SERVER (wa-api, wa-relay, wa-pay, wa-admin, wa-dl, wa-site, wa-qa, wa-match, wa-diag,
+wa-backup, wa-watch)
 ==================================================================================================
 
 The backend of ../design/SERVER.txt (which is the spec): guest accounts, the two wallets (WINNING,
 DEPOSIT), PAID CUSTOM challenges, BUY COINS, withdrawal requests, gifts, restore after a reinstall,
 REPORT A PLAYER, the owner's runtime settings, the game's own MQTT relay, the owner's admin panel,
-the private download site of the APK and its QA link, the referee of online matches (not deployed
-yet), the Unity game's crash reports and the weekly backup of the money database. Cloudflare
-Workers (free plan) + one D1 database (+ one KV namespace for the APK and one for the QA link;
-wa-diag and wa-backup each have a D1 database of their own). Plain JavaScript ES modules, no runtime
-dependencies; wrangler is the only (dev) dependency. The .gdignore keeps Godot out of this folder:
-none of it goes into the APK.
+the private download site of the APK and its QA link, the public website, the referee of online
+matches (not deployed yet), the Unity game's crash reports, the weekly backup of the money database
+and the watch that looks whether all of it answers. Cloudflare Workers (free plan) + one D1 database
+(+ one KV namespace for the APK and one for the QA link; wa-diag, wa-backup and wa-watch each have a
+D1 database of their own). Plain JavaScript ES modules, no runtime dependencies; wrangler is the only
+(dev) dependency. The .gdignore keeps Godot out of this folder: none of it goes into the APK.
 
 FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
@@ -388,6 +389,8 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
   wa-diag (diag/) and wa-backup (backup/) are deployed on their own, only on the owner's go:
   diag/README.txt DEPLOY, backup/README.txt DEPLOY. Their databases are bound to wa-admin already
   (CRASHES, LAST BACKUP).
+  wa-site (site/: SITE.txt DEPLOY) and wa-watch (watch/: watch/README.txt PUTTING IT ONLINE) each have
+  their own list too; both come after the migrations of step 2.
   Later schema changes: a new migrations/000N_*.sql file, then step 2 again. Never edit an applied
   migration.
   The runtime settings need no deploy: a row in the table config (the admin panel) is everywhere
@@ -666,9 +669,9 @@ ADMIN PANEL (wa-admin, admin/; the rules: SERVER.txt ADMIN PANEL)
   (the password, the sessions, the audit log), REPORTS (REPORT A PLAYER: REPORTS below), CRASHES
   (the Unity game's crash reports from wa-diag's own database, the binding DIAG: NEW, FIXED in a
   versionCode, IGNORED; every field shown as text only; CRASH SERVER NOT SET UP while the binding is
-  not there: diag/README.txt). One Worker on the game's D1 database (and wa-diag's and
-  wolf-arena-backup's); it serves its own page (plain HTML, CSS and JavaScript: no framework,
-  nothing loaded from anywhere else).
+  not there: diag/README.txt). One Worker on the game's D1 database (and wa-diag's,
+  wolf-arena-backup's and, once it is online, wa-watch's); it serves its own page (plain HTML, CSS and
+  JavaScript: no framework, nothing loaded from anywhere else).
 
   THE PRIVATE LINK
     https://wa-admin.wolfarena.workers.dev/<ADMIN_PATH>/
@@ -1305,3 +1308,6 @@ PRIVACY
     the day's count is kept, under the keyed hash above.
   - The download site keeps nothing about who opens it or downloads: no IP, no user agent, no
     cookie, no analytics; its counter is a number per build and per day (DOWNLOAD SITE above).
+  - The public website keeps numbers per day, short link and version (SITE.txt 9), the watch totals per
+    day (watch/README.txt THE NIGHT COUNT), the match servers how many searched and how long messages
+    took (the tables search_slots and net_stats): counts, nothing about who.

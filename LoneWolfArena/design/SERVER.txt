@@ -1461,9 +1461,9 @@ server/README.txt DOWNLOAD SITE)
   that reaches the last byte has handed it over. HEAD, 304, 416, a range that neither starts nor
   ends the file, the page and its files count nothing. Nothing about who: no IP, no user agent, no
   cookie, no time finer than the day. It is written after the answer has started (waitUntil); a
-  failure (no binding, no table yet, D1 down) is logged and never touches the download. Only wa-dl
-  writes it; the admin panel's HOME reads it (ADMIN PANEL, THE PAGES, HOME); the download page never
-  shows it.
+  failure (no binding, no table yet, D1 down) is logged and never touches the download. Only wa-dl and
+  the public website write it, which adds its own downloads by the same statement (server/SITE.txt);
+  the admin panel's HOME reads it (ADMIN PANEL, THE PAGES, HOME); the download page never shows it.
 - THE TEST SLOT (dl/src/test.js; pack.sh --test and --test-clear: server/README.txt DOWNLOAD SITE,
   THE TEST LINK): one test build for the integrator's own test phones, beside the players' build
   and never in its place, at /<TOKEN>/t/<key>/<name> (GET, HEAD). The KV key "t" = {id, name, size,
