@@ -132,7 +132,8 @@ WHAT EACH MESSAGE MEANS, AND WHAT THE AGENT DOES THEN
       REPORTS, the player, LIFT.
   searches given_up: how many play at this hour, and whether matches are made at all.
   machine unwell, slow: ask the machine for its state (../house): it says what is wrong.
-  crashes many, kind: the crash reports (../diag): what they have in common, a version or a phone.
+  crashes many, kind: the crash reports (../diag): what they have in common, a version or a phone. The day's count begins
+      anew at midnight: "many" is over only once enough players came in the new day to show it.
   requests requests, reads, writes: the owner's: the paid plan. The agent looks which Worker or which statement it was.
   tickets many: read them first: mostly there is one cause for all.
   tickets old: write the answers; the owner sends them.
@@ -250,7 +251,7 @@ WHAT IT COSTS (measured on 23 December 2026)
   Processor   in Node, with every answer canned, on a busy machine: 1.2 ms in the middle, 95 of 100 runs under 5 ms, the
               first run of a new copy 7 ms. Waiting for an answer does not count. So that it stays there, at most three of the
               rarer checks look in one run: their work is spread over the hour.
-  Calls       at most 21 in a run: all that is asked of a database in the same moment is one call.
+  Calls       at most 22 in a run: all that is asked of a database in the same moment is one call.
   Requests    about 1,200 a day, 1 percent of the free plan's: each run is one (288), the website is asked by its public name
               (about 600), and the alarm outside asks here (288). The other Workers are asked from inside, which costs none.
   Rows        node watch/test/local.mjs 10000 (from server) is a whole day in Cloudflare's own runtime on this machine, with
@@ -258,3 +259,6 @@ WHAT IT COSTS (measured on 23 December 2026)
               The night count is 18,214 of them: every account once, and the matches and rooms of the day. The very first run
               reads the whole book once (147,000 rows, with 120,000 in it), and so does one after a sum that did not fit.
               Written: 25 a run, about 7,100 a day, all in its own database.
+              With 100,000 accounts and 36,600 players that day: the very first run 1.4 million rows in 1.3 seconds, the run
+              at midnight 211,000 in 0.7, and a whole day about 4.2 million (every account is read once an hour, for the sum
+              of all coins). That is most of the free plan's day; so many players need the paid plan long before that.

@@ -226,10 +226,11 @@ describe('payments', () => {
     const w = world();
     order(w, {});
     order(w, { state: 'failed', next_check: NOW - 10 * MIN });
+    order(w, { next_check: 0 });                                       // (an older server's: it is asked about after the others)
     order(w, { state: 'paid', paid_at: NOW - 10 * MIN, next_check: 0 });
     clock.set(NOW);
     const r = await w.look('payments', NOW);
-    assert.deepEqual([r.state, r.n], ['ok', { open: 2, paid: 1 }]);
+    assert.deepEqual([r.state, r.n], ['ok', { open: 3, paid: 1 }]);
   });
   test('orders nobody asks about; ones closed or settled by hand are not looked at', async () => {
     const w = world();

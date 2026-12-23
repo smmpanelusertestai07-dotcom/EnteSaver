@@ -21,6 +21,7 @@ describe('who gets them', () => {
     const no = async (res, what) => assert.deepEqual([(await res).status, await (await res).text()], [404, 'Not found\n'], what);
     await no(get({ env: { ...w.env, NUMBERS_KEY: undefined } }), 'not set');
     await no(get({ env: { ...w.env, NUMBERS_KEY: KEY.slice(0, 31) } }, '/numbers', { 'x-watch-key': KEY.slice(0, 31) }), 'too short to be one');
+    await no(get({ env: { ...w.env, NUMBERS_KEY: `${KEY} ${KEY}` } }, '/numbers', { 'x-watch-key': `${KEY} ${KEY}` }), 'two words are none');
     await no(get(w, '/numbers', {}), 'none given');
     await no(get(w, '/numbers', { 'x-watch-key': `${KEY.slice(0, -1)}1` }), 'another');
     await no(get(w, `/numbers?key=${KEY}`, {}), 'in the address');

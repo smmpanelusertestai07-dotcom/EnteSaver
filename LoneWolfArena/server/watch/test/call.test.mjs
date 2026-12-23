@@ -260,17 +260,18 @@ describe('the bot', () => {
     const w = called();
     const taken = w.answers[URL];
     w.answers.RELAY = gone;
+    w.answers.PAY = gone;
     w.answers[URL] = () => json(429, { ok: false, parameters: { retry_after: 5 } });
     await quiet(async (log) => {
-      for (const m of [0, 5, 10]) await w.run(NOW + m * MIN, 'relay');
+      for (const m of [0, 5, 10]) await w.run(NOW + m * MIN, 'relay', 'pay');
       w.answers[URL] = gone;
-      await w.run(NOW + 15 * MIN, 'relay');
-      assert.equal(log.length, 3);
+      await w.run(NOW + 15 * MIN, 'relay', 'pay');
+      assert.equal(log.length, 3, 'one try a run: where one message is not taken, the next one is not either');
       assert.ok(log.every((l) => l.includes('did not take a message') && !l.includes(KEY)), log.join('\n'));
     });
     assert.equal(rowsOf(w.own, "SELECT v FROM marks WHERE k = 'call'")[0].v, '{"status":0}');
     w.answers[URL] = taken;
-    assert.equal((await w.go(NOW + 20 * MIN, 0, 'relay')).length, 1);
+    assert.equal((await w.go(NOW + 20 * MIN, 0, 'relay', 'pay')).length, 2);
     assert.equal(rowsOf(w.own, "SELECT v FROM marks WHERE k = 'call'")[0].v, '{"status":200}');
   });
   test('nothing about a person: a message has totals and our own words only', async () => {
