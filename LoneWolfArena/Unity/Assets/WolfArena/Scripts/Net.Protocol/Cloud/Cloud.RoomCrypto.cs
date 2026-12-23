@@ -316,14 +316,15 @@ namespace WolfArena.Net.Protocol
 
         /// Whether what `f` (a member, or one on the way in) said under the former `keys` counts: signed by that player, and not
         /// heard before. The leader gives `f` the keys of now again, under those, and the roster behind them. (The leader's own
-        /// words under former keys are those, for another player.)
+        /// words under former keys are those, for another player.) These signatures are checked on a budget of their own ("gF"):
+        /// however much comes under former keys, what the members say under the keys of now is checked as ever ("gM": OnGroup).
         bool FormerCounts(GDict d, string f, GDict keys)
         {
             bool leads = GV.Str(Group.Get("leader", "")) == MyId;
             if (!leads && f == GV.Str(Group.Get("leader", "")))
                 return false;
             long n = GV.Int(d["n"]);
-            if (n <= GV.Int(GrpTable("their").Get(f, -1L)) || !(d.Get("sg") is string sg) || !Bucket("gM", 40.0, 40.0)
+            if (n <= GV.Int(GrpTable("their").Get(f, -1L)) || !(d.Get("sg") is string sg) || !Bucket("gF", 20.0, 20.0)
                 || !VerifySigned(leads ? LetInKey(f) : MemberKey(f), GroupMsgText(GV.Str(Grp.Get("gid", "")), f, n, d), sg))
                 return false;
             if (leads && Bucket("gkey" + f, 0.5, 2.0))
