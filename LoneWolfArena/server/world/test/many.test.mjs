@@ -895,6 +895,17 @@ nothing was sent that changes anything (--go sends it)`);
   assert.deepEqual((await d.tool('load', '--away', '--go')).text, 'OK          nothing of a load test is there');
 });
 
+test('without a price that reads nothing is made: neither a world nor a load test', async (t) => {
+  const d = await loading(t);
+  for (const argv of [['load', 'main', '--go'], ['up', 'main', '--go'], ['up', 'main', '--cores', '4', '--go']]) {
+    d.faults.bare = [/^GET \/linode\/types\//, 1];
+    const r = await d.tool(...argv);
+    assert.equal(r.code, 1, r.text);
+    assert.match(r.text, /^STOPPED {5}GET \/linode\/types\/[\w-]+: an answer without a price\. Is it Linode that answers here\?$/m, `${argv}`);
+  }
+  assert.deepEqual([d.changes().filter((c) => /instances/.test(c)), d.machines], [[], []]);
+});
+
 test('load: which machine it takes, and what it does not take', async (t) => {
   const four = await loading(t, { faults: { full: 'g7-dedicated-16-8' } });
   const r = await four.tool('load', 'main', '--go');

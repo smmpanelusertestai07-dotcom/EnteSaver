@@ -309,7 +309,10 @@ export async function run(argv, {
   };
   const priceOf = async (type) => {
     const { price, region_prices: other = [] } = await get(`/linode/types/${type}`);
-    return other.find((r) => r.id === REGION) ?? price;
+    const p = other.find((r) => r.id === REGION) ?? price;
+    // (what costs money is made after its price was said, never without one)
+    if (!(p?.hourly > 0 && p.monthly > 0)) throw new Stop(`GET /linode/types/${type}: an answer without a price. Is it Linode that answers here?`);
+    return p;
   };
   /** Makes a machine: what Linode says of it (null without --go). */
   const make = async (what, wall, type, gate) => {
