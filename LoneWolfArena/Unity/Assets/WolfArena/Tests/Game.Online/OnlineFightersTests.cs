@@ -22,6 +22,9 @@
 //   round's revive, the victory pose once the match is won (and the camera's VictoryCam); _update_fade: hidden in the
 //   sniper's scope and while the camera is at its head (OnlineCamera's own rig: a corner behind and beside it, in every
 //   stance, the game's own model with its gun too), its fall always shown, and whoever is watched always drawn;
+// - a lying body along the slope it is on (the player's own from the floor YOUR STATE tells, another's from a ray down at
+//   its feet, remote_fighter.gd _lean_on_floor): eased over and up again, at once for who comes into sight lying, as it
+//   fell once out, upright in a new round, level in the air;
 // - apply_outlines: every enemy outlined, never a teammate; apply_graphics: the glow from MEDIUM up (a new install's
 //   graphics 1), the outlines put again;
 // - the hands: a new gun in them at once (set_loadout), a switch as switch_weapon (play_swap over the weapon's equip time,
@@ -1270,6 +1273,113 @@ namespace WolfArena.Game.Online.Tests
             for (int i = 0; i < 60; i++)
                 Frame();
             Assert.That(Quaternion.Angle(place.rotation, Yawed(0.0)), Is.LessThan(0.01f), "on its feet: upright");
+        }
+
+        // ------------------------------------------------------------------ another's body on a slope
+
+        const ushort Lying = Up | (ushort)MatchStance.Prone;
+
+        // a ramp of the map as steep as CARGO's (28.6 degrees), rising along Unity's +z (Godot's yaw 0 faces up it), through
+        // `at`; gives its normal
+        Vector3 Ramp(Vector3 at)
+        {
+            var box = new GameObject("ramp (test)", typeof(BoxCollider)) { layer = Layers.World };
+            box.transform.SetParent(session.transform, false);
+            box.transform.rotation = Quaternion.Euler(-28.6f, 0f, 0f);
+            box.transform.position = at - box.transform.up * 0.1f;
+            box.GetComponent<BoxCollider>().size = new Vector3(2.4f, 0.2f, 6f);
+            Physics.SyncTransforms();
+            return box.transform.up;
+        }
+
+        [Test]
+        public void AnothersLyingBodyLiesAlongTheRampUnderIt([Values(0.0, 90.0, 180.0, 215.0)] double faces)
+        {
+            DuoFighting();
+            double yaw = faces * Math.PI / 180.0;
+            Vector3 ramp = Ramp(new Vector3(0f, 0f, 6f));
+            others.Add(O(2, 0, -6, yaw: yaw));
+            Frame();
+            Transform place = fighters.PlaceOf(2);
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(yaw)), Is.LessThan(0.02f), "on his feet: upright, on a ramp too");
+
+            others[0] = O(2, 0, -6, Lying, yaw: yaw);
+            Frame();
+            Assert.That(Vector3.Angle(place.up, ramp), Is.GreaterThan(5f).And.LessThan(28f), "lying down: eased over");
+            for (int i = 0; i < 60; i++)
+                Frame();
+            Assert.That(Vector3.Angle(place.up, ramp), Is.LessThan(0.2f),
+                "_lean_on_floor: along the ramp, his head not in it and his feet not over it");
+            Vector3 ahead = Quaternion.Inverse(Yawed(yaw)) * place.forward;
+            Assert.That(Mathf.Abs(Mathf.Atan2(ahead.x, ahead.z)) * Mathf.Rad2Deg, Is.LessThan(0.1f), "still facing his aim");
+            Model(2).Quiet = true;
+            QuietFrame.AllocatesNothing(() => fighters.Step(0.016f), "a frame of another's body lying on a slope");
+
+            others[0] = O(2, 0, -6, yaw: yaw);
+            Frame();
+            Assert.That(Vector3.Angle(place.up, Vector3.up), Is.GreaterThan(5f).And.LessThan(28f), "getting up: eased too");
+            for (int i = 0; i < 60; i++)
+                Frame();
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(yaw)), Is.LessThan(0.02f), "on his feet: upright again");
+        }
+
+        [Test]
+        public void WhoComesIntoSightLyingOnARampLiesAlongItInHisFirstFrame()
+        {
+            DuoFighting();
+            Vector3 ramp = Ramp(new Vector3(0f, 0f, 6f));
+            others.Add(O(2, 0, -6, Lying));
+            others.Add(O(3, 0, 20, Lying));
+            Frame();
+            Transform place = fighters.PlaceOf(2);
+            Assert.That(Vector3.Angle(place.up, ramp), Is.LessThan(0.2f), "drawn along the ramp at once");
+            Assert.That(Quaternion.Angle(fighters.PlaceOf(3).rotation, Yawed(0.0)), Is.LessThan(0.02f), "no slope under him: level");
+            others.Clear();
+            Frame();
+            Assert.That(place.gameObject.activeSelf, Is.False);
+            others.Add(O(2, 0, -6));
+            Frame();
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(0.0)), Is.LessThan(0.02f), "back on his feet: upright at once");
+            others.Clear();
+            Frame();
+            others.Add(O(2, 0, -6, Lying | OtherFlags.Dead, hp: 0));
+            Frame();
+            Assert.That(Vector3.Angle(place.up, ramp), Is.LessThan(0.2f), "who went out lying there: along it too");
+        }
+
+        [Test]
+        public void OutHeLiesAsHeFellAndTheNextRoundHasHimUprightAtOnce()
+        {
+            DuoFighting();
+            Vector3 ramp = Ramp(new Vector3(0f, 0f, 6f));
+            others.Add(O(2, 0, -6, Lying | OtherFlags.Knocked, hp: 100));
+            Frame();
+            Transform place = fighters.PlaceOf(2);
+            Assert.That(Vector3.Angle(place.up, ramp), Is.LessThan(0.2f), "knocked: he lies along the ramp");
+            others[0] = O(2, 0, -6, (Lying | OtherFlags.Dead) & ~OtherFlags.OnFloor, hp: 0);
+            for (int i = 0; i < 10; i++)
+                Frame();
+            Assert.That(Vector3.Angle(place.up, ramp), Is.LessThan(0.2f), "out: he stays as he fell");
+            Assert.That(Count(Model(2).Calls, "PlayDeath"), Is.EqualTo(1));
+            Round(MatchPhase.Prep, 2, 7200, 7800);
+            others[0] = O(2, 0, -6);
+            Frame();
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(0.0)), Is.LessThan(0.02f), "reset_for_round: upright, not eased");
+        }
+
+        [Test]
+        public void CrawlingOffTheRampsEdgeHeIsLevelInTheAir()
+        {
+            DuoFighting();
+            Vector3 ramp = Ramp(new Vector3(0f, 0f, 6f));
+            others.Add(O(2, 0, -6, Lying));
+            Frame();
+            Transform place = fighters.PlaceOf(2);
+            Assert.That(Vector3.Angle(place.up, ramp), Is.LessThan(0.2f));
+            others[0] = O(2, 0, -6, OtherFlags.Seen | (ushort)MatchStance.Prone, y: 0.2);
+            for (int i = 0; i < 60; i++)
+                Frame();
+            Assert.That(Quaternion.Angle(place.rotation, Yawed(0.0)), Is.LessThan(0.2f), "off the floor: no slope under him");
         }
 
         [Test]

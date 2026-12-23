@@ -443,7 +443,7 @@ scripts/fighter.gd	_on_reload_done	PORTED	Game/Fighters/FighterBase.cs:451; Game
 scripts/fighter.gd	_other_bodies	PORTED	Core.Rules/Motion/FighterBodies.cs:229
 scripts/fighter.gd	_placed_by_net	PORTED	Core.Rules/Motion/BodyRoster.cs:209
 scripts/fighter.gd	_probe_shape	PORTED	Core.Rules/Motion/MotionWorld.cs:199
-scripts/fighter.gd	_process	PART	Game/Online/OnlineFighters.cs:309
+scripts/fighter.gd	_process	PART	Game/Online/OnlineFighters.cs:543
 scripts/fighter.gd	_put_back	PORTED	Core.Rules/Motion/FighterBodies.cs:684
 scripts/fighter.gd	_set_model_aim	PORTED	Game/Fighters/Player.cs:287
 scripts/fighter.gd	_stop_heal_sound	PORTED	Game/Fighters/FighterBase.cs:653

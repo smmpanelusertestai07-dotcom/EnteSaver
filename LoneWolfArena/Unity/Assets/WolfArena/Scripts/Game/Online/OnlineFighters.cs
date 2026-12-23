@@ -2,7 +2,8 @@
 // The other fighters of an online match as character models: remote_fighter.gd's puppet, its model following what the
 // room shows of the fighter (MatchOthers: drawn a little in the past, at the render time) as remote_fighter.gd's follows
 // its phone's states, with fighter.gd's model calls on the way:
-//   the body        at the feet, facing the aim's yaw (the room sends no body turn: body_turn 0); update_locomotion with
+//   the body        at the feet, facing the aim's yaw (the room sends no body turn: body_turn 0), lying on a slope along it
+//                   (_lean_on_floor: LeanOnFloor); update_locomotion with
 //                   the velocity in the body's own frame (Basis(UP, drawn_yaw).inverse() * velocity: x right, y ahead),
 //                   the stance and the floor, after sprint and aiming (Gait); set_aim along the aim (_set_model_aim). A
 //                   move of more than 4 m in a frame, or one the room made (MOVED_BY_ROOM), is a jump: no run.
@@ -171,8 +172,18 @@ namespace WolfArena.Game.Online
             public bool HasLast;
             public double LastX, LastY, LastZ;
             public bool Outlined, OutlineSet;
+            public bool Lies;                   // another's, lying when it was drawn last (LeanOnFloor)
+            public Slope Slope;
             public bool Hidden;                 // the player's own: hidden in the scope or at the camera (Fade)
             public bool Victory;                // the player's own: play_victory() played this round
+        }
+
+        // the slope a lying body is on (fighter.gd): _floor_n, the floor under it, smoothed (Godot space; zero: none yet, level);
+        // _prone_tilt and _tilt_drawn, its lean on it and the lean as drawn (x and z)
+        struct Slope
+        {
+            public Vector3 FloorN;
+            public Vector2 Lean, Drawn;
         }
 
         readonly Puppet[] puppets = new Puppet[Ids];
@@ -201,11 +212,9 @@ namespace WolfArena.Game.Online
         // its steps' pace (_step_timer) and the slot it plays (a new one starts them again)
         int ownSlot = -1;
         double bodyTurn, turnAim = double.PositiveInfinity, sinceAim = 99.0, twist, ownStepTimer;
-        // the player's own lying body (fighter.gd): prone_yaw, the way it lies (NaN: on its feet); _floor_n, the floor under
-        // it, smoothed (Godot space); _prone_tilt and _tilt_drawn, its lean on a slope and the lean as drawn (x and z)
+        // the player's own lying body (fighter.gd): prone_yaw, the way it lies (NaN: on its feet), and its slope
         double lieYaw = double.NaN;
-        Vector3 floorN = Vector3.up;
-        Vector2 lean, leanDrawn;
+        Slope slope;
         MeshRenderer ownCapsule;
         Transform ownCapsuleOf;
 
@@ -224,7 +233,7 @@ namespace WolfArena.Game.Online
         /// player.gd body_turn of the player's own model now (the drawn yaw is the aim's plus this, Godot radians).
         public double OwnBodyTurn => bodyTurn;
         /// The player's own lying body's lean on a slope as drawn (fighter.gd _tilt_drawn), radians.
-        public Vector2 OwnLean => leanDrawn;
+        public Vector2 OwnLean => slope.Drawn;
 
         /// player.gd's aim_mod.twist of the player's own model now (the held body's head toward the camera, radians).
         public double OwnTwist => twist;
@@ -444,10 +453,9 @@ namespace WolfArena.Game.Online
                 p.Capsule.enabled = false;
             if (m == null)
                 return;                         // (his model is made in one of the next frames, and he is drawn with it: Make)
+            bool seen = p.Shown;                // (in the frame before this one too)
             Show(p, slot);
             Vector3 feet = GodotSpace.ToUnity(new GVec3((float)f.X, (float)f.Y, (float)f.Z));
-            p.Place.SetPositionAndRotation(feet, Quaternion.Euler(0f, GodotSpace.YawToUnityDeg((float)f.Yaw), 0f));
-
             Outline(view, p, slot);
 
             // a new round (reset_for_round), out (die), back alive
@@ -459,6 +467,11 @@ namespace WolfArena.Game.Online
                 if (!first && !dead)
                     Revive(p);
             }
+            if (p.Dead && !dead)
+                Revive(p);
+            if (!dead || !seen)
+                LeanOnFloor(p, in f, feet, seen, delta);
+            p.Place.SetPositionAndRotation(feet, Facing(f.Yaw, p.Slope.Drawn));
             if (dead)
             {
                 if (!p.Dead)
@@ -467,10 +480,8 @@ namespace WolfArena.Game.Online
                     m.PlayDeath();
                 }
                 p.HasLast = false;
-                return;                         // (_physics_process: not alive, nothing more)
+                return;                         // (_physics_process: not alive, nothing more: it lies as it fell)
             }
-            if (p.Dead)
-                Revive(p);
 
             // the hand: a new gun (set_loadout), the round's first hand (await_pick: the fists), a switch (switch_weapon)
             int w = f.Weapon;
@@ -523,6 +534,37 @@ namespace WolfArena.Game.Online
             Gait?.Invoke(m, (f.Flags & OtherFlags.Sprinting) != 0, (f.Flags & OtherFlags.Ads) != 0);
             m.UpdateLocomotion(LocalVelocity(vx, vz, f.Yaw), (int)f.Stance, onFloor, delta);
             m.SetAim((float)f.Pitch, AimForward(f.Yaw, f.Pitch));
+        }
+
+        // remote_fighter.gd _lean_on_floor and fighter.gd _draw_offsets: another's lying body leans with the slope it is on. The
+        // room sends no lean: the floor's normal comes from a short ray down at its feet, while it lies on the floor. Lying
+        // down it takes the slope's lean whole (set_stance's plan), drawn eased; who comes into sight lying (`seen` false: not
+        // drawn the frame before) is drawn along the slope at once.
+        static void LeanOnFloor(Puppet p, in MatchShownFighter f, Vector3 feet, bool seen, float delta)
+        {
+            bool prone = f.Stance == MatchStance.Prone;
+            if (!prone && (!seen || p.Slope.Drawn == Vector2.zero))
+            {
+                p.Slope = default;
+                p.Lies = false;
+                return;
+            }
+            Vector3 n = Vector3.up;
+            if (prone && (f.Flags & OtherFlags.OnFloor) != 0 && Physics.Raycast(feet + Vector3.up * 0.4f, Vector3.down,
+                    out RaycastHit hit, 0.8f, 1 << Layers.World, QueryTriggerInteraction.Ignore) && hit.normal.y > 0.1f)
+            {
+                GVec3 up = GodotSpace.ToGodot(hit.normal);
+                n = new Vector3(up.x, up.y, up.z);
+            }
+            if (prone && (!p.Lies || !seen))
+            {
+                p.Slope.FloorN = n;
+                p.Slope.Lean = LeanFor(f.Yaw, n);
+            }
+            p.Lies = prone;
+            Lean(ref p.Slope, prone, f.Yaw, n, delta);
+            if (!seen)
+                p.Slope.Drawn = p.Slope.Lean;
         }
 
         // the hand of a fighter drawn now (fighter.gd set_loadout, await_pick, switch_weapon): a new gun of the round or a
@@ -657,8 +699,7 @@ namespace WolfArena.Game.Online
             Lie(own, aimYaw, delta);
             UpdateBodyTurn(delta, aimYaw, me.Knocked, victory, m);
             double drawnYaw = aimYaw + bodyTurn;
-            p.Place.SetPositionAndRotation(feet, Quaternion.Euler(-leanDrawn.x * Mathf.Rad2Deg,      // (FighterBase.DrawnBodyRotation)
-                GodotSpace.YawToUnityDeg((float)drawnYaw), leanDrawn.y * Mathf.Rad2Deg));
+            p.Place.SetPositionAndRotation(feet, Facing(drawnYaw, slope.Drawn));
             OwnSteps(own, feet, delta);
             Gait?.Invoke(m, own.Sprinting, own.Ads);
             m.UpdateLocomotion(LocalVelocity(own.Vx, own.Vz, drawnYaw), (int)own.Stance, onFloor, delta);
@@ -708,7 +749,7 @@ namespace WolfArena.Game.Online
             turnAim = double.PositiveInfinity;
             twist = 0.0;
             lieYaw = double.NaN;
-            lean = leanDrawn = Vector2.zero;
+            slope.Lean = slope.Drawn = Vector2.zero;
         }
 
         /// The way the player's own lying body lies after `delta` s, from the way it lay (`lay`; NaN: it lies down now, along
@@ -747,22 +788,40 @@ namespace WolfArena.Game.Online
                 if (n.sqrMagnitude < 0.25f)
                     n = Vector3.up;             // (none told)
             }
-            floorN = Vector3.LerpUnclamped(floorN, n, (float)(1.0 - Math.Exp(-12.0 * delta))).normalized;
+            Lean(ref slope, prone, lieYaw, n, delta);
+        }
+
+        // fighter.gd _update_lean and _draw_offsets: the lean of a body lying along `yaw` on a floor of normal `n` (Godot
+        // space), at most 2 rad/s, and the drawn lean eased after it; off prone upright, eased too
+        static void Lean(ref Slope s, bool prone, double yaw, Vector3 n, float delta)
+        {
+            s.FloorN = Vector3.LerpUnclamped(s.FloorN == Vector3.zero ? Vector3.up : s.FloorN, n,
+                (float)(1.0 - Math.Exp(-12.0 * delta))).normalized;
             Vector2 want = Vector2.zero;
             if (prone)
             {
-                GVec3 t = FighterBodies.TiltFor(lieYaw, new GVec3(floorN.x, floorN.y, floorN.z));
-                want = new Vector2(t.x, t.z);
-                if (Vector2.Distance(want, lean) >= 0.002f)
-                    lean = Vector2.MoveTowards(lean, want, 2f * delta);
-                want = lean;
+                want = LeanFor(yaw, s.FloorN);
+                if (Vector2.Distance(want, s.Lean) >= 0.002f)
+                    s.Lean = Vector2.MoveTowards(s.Lean, want, 2f * delta);
+                want = s.Lean;
             }
             else
-                lean = Vector2.zero;
-            if (want != leanDrawn)
-                leanDrawn = Vector2.Distance(leanDrawn, want) > 0.001f
-                    ? Vector2.LerpUnclamped(leanDrawn, want, (float)(1.0 - Math.Exp(-8.0 * delta))) : want;
+                s.Lean = Vector2.zero;
+            if (want != s.Drawn)
+                s.Drawn = Vector2.Distance(s.Drawn, want) > 0.001f
+                    ? Vector2.LerpUnclamped(s.Drawn, want, (float)(1.0 - Math.Exp(-8.0 * delta))) : want;
         }
+
+        // _tilt_for's x and z: the lean that lays a body along `yaw` on a floor of normal `n` (Godot space)
+        static Vector2 LeanFor(double yaw, Vector3 n)
+        {
+            GVec3 t = FighterBodies.TiltFor(yaw, new GVec3(n.x, n.y, n.z));
+            return new Vector2(t.x, t.z);
+        }
+
+        // the drawn body turned to `yaw` and leaning (FighterBase.DrawnBodyRotation)
+        static Quaternion Facing(double yaw, Vector2 lean) =>
+            Quaternion.Euler(-lean.x * Mathf.Rad2Deg, GodotSpace.YawToUnityDeg((float)yaw), lean.y * Mathf.Rad2Deg);
 
         // fighter.gd prone_twist(): lying, how far the chest and the gun turn off the body toward the aim
         double ProneTwist() => double.IsNaN(lieYaw) ? 0.0
@@ -911,6 +970,8 @@ namespace WolfArena.Game.Online
             p.Reload = false;
             p.Throw = false;
             p.HasLast = false;
+            p.Slope = default;                  // (upright)
+            p.Lies = false;
         }
 
         // a slot's model in its outfit (Make): made the first time (NewModel), out of sight and whole, the outfit changed on it
