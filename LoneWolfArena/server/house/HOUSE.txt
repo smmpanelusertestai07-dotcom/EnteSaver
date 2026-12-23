@@ -1,6 +1,7 @@
 A HOUSE FOR THE LIVE MATCHES (server/house/)
 The match server of the live game on a rented machine, at any provider, within half an hour after its
-account is open. Written 23 Dec 2026. No machine has run it yet: WHAT IS PROVEN says what is known.
+account is open. Written 23 Dec 2026. That night all of it ran on a throw-away machine, and came through; no rented
+machine has run it yet: WHAT IS PROVEN says what is known.
 
 WHAT IT IS
   One text starts it. The text goes to a new machine with Ubuntu 24.04 in the field "user data" of its
@@ -60,8 +61,8 @@ FROM "THE ACCOUNT IS OPEN" TO "PLAYERS ON IT"
   c3d-highcpu-8 or c2d-highcpu-8 (four faster cores with two threads each), then t2d-standard-4 and -2. None to be had?
   It says which it asked for and why not, and leaves nothing that costs money. The same line again is always safe, goes
   on where it stopped, and starts a machine that is switched off. In the same words, with look or away in the place of
-  up: how it is, and everything taken back. It never upgrades an account, never changes which bill a project belongs to,
-  and touches no other project.
+  up: how it is, and everything taken back; with again: a machine that hangs, switched off and on. It never upgrades an
+  account, never changes which bill a project belongs to, and touches no other project.
   BENGALURU (digitalocean.mjs). The owner makes an access token with the rights that stand in the head of the
   file, and an end date, and pastes it into the safe form (a network secret for api.digitalocean.com, sent as
   Authorization: Bearer), never into a chat. Then
@@ -141,7 +142,8 @@ THE STATE
   disk, clock, certificate, what was sent this month, the firewall, a restart that waits, the last orders, its own
   match, the load test, and the last lines of its logs without addresses, names, ids or tickets.
   It is new every half minute. This computer does not reach the machine? Any phone's browser shows the box at
-  https://<host>/house/box ; that text may be sent on, and --at <file> opens it.
+  https://<host>/house/box ; that text may be sent on, and --at <file> opens it: as of its own time, and also when a
+  chat has broken it into lines.
   https://<host>/house/well answers 200 only while nothing is wrong: for any service that looks every minute and
   writes a mail. (digitalocean.mjs sets one up.)
 
@@ -150,9 +152,12 @@ HOW MANY PLAYERS IT HOLDS
   hundreds of simulated phones on the machine itself, half of the cores for each side. It takes about an hour, two at
   most; then the match server is back. Its table is in the state: for each kind of match and each number of processes
   the most players whose ticks all came in time. The machine itself holds its matches in three quarters as many
-  processes as it has cores (8 cores: 6, 4: 3, 2: 1); so it holds the players of one process times that number. Take
-  two thirds of it, and let the number of accounts follow it. (MATCH_FULL_AT is 70 where the order limits has not said
-  otherwise: about there the machine takes no new match.)
+  processes as it has cores (8 cores: 6, 4: 3, 2: 1); so it holds the players of one process times that number: of one
+  process in the line with the most processes. For two of a provider's cores may be two threads of one (c3d and c2d are
+  so), and then a second process adds less than the first: on the machine of the rehearsal a fifth. The tool then writes
+  FAIL, "1.8 is needed": that is how such cores are, and no fault of the machine. Take two thirds of it, and let the
+  number of accounts follow it. (MATCH_FULL_AT is 70 where the order limits has not said otherwise: about there the
+  machine takes no new match.)
   What the machine then really does stands in "matches" (the most of the day) and "pace": 1 % of late ticks is a
   sign, 5 % is wrong. A full machine takes no new match and says so ("full"); the matches in it do not suffer. It says
   the same for some twenty seconds after its own timers came late. Does "pace" stay WRONG with "no new match although
@@ -200,8 +205,9 @@ DEAD AT 21:00 ON A SUNDAY
   2 house.mjs state <host>
       it answers           it says what is wrong. restart --now helps against most; run <the commit before> --now after a
                            new version
-      nothing answers      Mumbai: the owner pastes the line once more (it starts a machine that is off, and says how it
-                           is). Bengaluru: digitalocean.mjs state, then again --go: off and on, as with a switch
+      nothing answers      off and on, as with a switch. Mumbai: the owner pastes the line with again in the place of up
+                           (and --host <name> in it, if the order host has given the machine another name since).
+                           Bengaluru: digitalocean.mjs state, then again --go
   3 It is up again by itself after every restart: match server, front, certificate and keys stay. Its state is WELL,
     its two phones play: the panel back to OWN MACHINE.
   4 Not back in 15 minutes: the other house (up, then JOINING), or the same house under another name when the account
@@ -237,18 +243,27 @@ WHAT IS PROVEN, AND WHAT ONLY A REAL MACHINE CAN PROVE
     the real match server's process behind a small front (whole.test);
   - by hand, the same over the real front (Caddy 2.11.9 with this Caddyfile, ports 80 and 443): 14 of 15 lines good, 806
     inputs and 700 pictures without one missing. The last line was the certificate, which was the front's own;
-  - the three overlays together, as docker compose 5.7.1 reads them; the scripts under shellcheck 0.10;
+  - the three overlays together, as docker compose 5.7.1 reads them; the scripts under shellcheck 0.10 and 0.9; the units
+    under systemd's own checker; the firewall's rules given to the real iptables, in a network space of their own;
   - every different call of google.sh, read by the provider's own command reader (SDK 570.0.0, nothing sent),
     and every call of both houses, its order and its failures against stand-ins (google.test, digitalocean.test).
-  Only a real machine can prove: cloud-init and the install of Docker; a public certificate; the firewall's rules; the
-  restart by night; the ping from India; how long it all takes; how many players it holds. None of this needs a player:
-  a machine that is not joined can be made, looked at, loaded and thrown away for a few hours' cost.
-  And before any account is open: on a throw-away Ubuntu 24.04 with a user who may sudo (a machine that the repository's
-  tests run on is one), in LoneWolfArena/server
+  Proven on 23 Dec 2026 at 20:10 UTC on a real Ubuntu 24.04 with 4 cores (rehearsal.sh, below; Docker 29.10.2, compose
+  5.8.1): 36 seconds from the start text to a match server behind its front, Docker's install and the images in it; its
+  own 1 v 1 good after 55 seconds, 721 pictures without one missing, ticks of 16.7 ms; SSH shut and the firewall whole; a
+  match server that was killed is back within 9 seconds, all of it after a restart of Docker within 21, with the same
+  keys; every order done, and the version that cannot run taken back; the load test of SOLO: 106 players in time in two
+  processes on two of the four cores. 13 minutes in all.
+  Only a rented machine can prove: cloud-init; a public certificate; what the firewall's rules hold back from outside;
+  the restart by night; the ping from India; how long it takes there; how many players it holds. None of this needs a
+  player: a machine that is not joined can be made, looked at, loaded and thrown away for a few hours' cost.
+  THE REHEARSAL. On a throw-away Ubuntu 24.04 with a user who may sudo (a machine that the repository's tests run on is
+  one), in LoneWolfArena/server
     house/rehearsal.sh <a pushed commit> [solo | solo,squad,br | no]
-  runs the start text as root, Docker from nothing, a match server that dies, every order and the load test, and ends with
-  GOOD. It needs no key and calls nobody of ours. It takes Docker and SSH away from that machine for good. What it leaves
-  open: cloud-init, a public certificate, a real restart, the provider's own part, the ping.
+  runs the start text as root, Docker from nothing, a match server that dies, every order and the load test, and ends
+  with GOOD. It needs no key and calls nobody of ours. It takes Docker and SSH away from that machine for good. (Some of
+  the machines made for tests have a program of their own at 443 of an inner address: it stays, and the front takes the
+  ports of 127.0.0.1 alone.) What it leaves open: cloud-init, a public certificate, a real restart, the provider's own
+  part, the ping.
 
 WHY IT IS BUILT THIS WAY
   - A script and not a cloud-config: it is the same text in the field, in a console and in a test.
@@ -264,8 +279,10 @@ WHY IT IS BUILT THIS WAY
   - The box is there on port 80 as well, for when the certificate is what is missing. Read so, nothing proves that it is
     our machine, and the tool says that. Keys are never taken from there.
   - Google: three services are switched on, not two: a budget needs the one for bills. Its mails count what is used also
-    while a credit pays for it; else none would come before the credit is gone. The project's own network is left alone,
-    the machine stands in one of its own.
+    while a credit pays for it; else none would come before the credit is gone. An account on trial may refuse it: the
+    last line says so, and then somebody looks once a week at what is left of the credit. The project's own network is
+    left alone, the machine stands in one of its own. A new account stands under an organization that the provider makes
+    for it, with seven rules switched on: none of them is about a network, an address or a machine.
   - Google, the level of the network: Premium, its default. A player's packets go over the provider's own lines from near
     him on. Standard costs less, and Google itself calls it a lower quality. An address cannot change its level later, so
     both calls name it. c3d gets the network card gVNIC, the only one it knows; the kinds c4, c4d and c4a need another
@@ -294,13 +311,14 @@ THE PROVIDERS' PAGES (read on 23 Dec 2026; in brackets the date on the page)
     compute/docs/instances/startup-scripts/linux, compute/docs/metadata/setting-custom-metadata (17 Dec): a value of
       256 KB at most; cloud-init reads the field user-data (docs.cloud-init.io, datasources gce and digitalocean)
     compute/docs/troubleshooting/viewing-serial-port-output (17 Dec)
+    resource-manager/docs/manage-baseline-constraints (10 Dec): the rules of a new account
     network-tiers/docs/overview (10 Dec), cloud.google.com/vpc/network-pricing: Premium from Mumbai to Asia 0.12 US dollars
       a GiB; billing/docs/how-to/budgets (14 Dec); free/docs/free-cloud-features (22 Dec)
     vpc/docs/mtu (10 Dec): packets of 1460 bytes at most; the provider lowers what a connection from outside agrees on
       by itself, so Docker's 1500 needs no change
     shell/docs/how-cloud-shell-works (10 Dec): it ends after 40 minutes without a hand on it; quotas-limits (17 Dec);
       open-in-cloud-shell (10 Dec): show=terminal opens the terminal alone
-    sdk/gcloud/reference: compute instances create, update, delete; addresses, networks, networks subnets,
+    sdk/gcloud/reference: compute instances create, update, reset, delete; addresses, networks, networks subnets,
       firewall-rules create; regions and project-info describe; instances get-serial-port-output; services enable;
       billing budgets create
   docs.digitalocean.com

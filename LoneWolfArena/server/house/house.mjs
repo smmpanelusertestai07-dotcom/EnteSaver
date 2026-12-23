@@ -32,7 +32,7 @@ import { Stop, Usage, gitOf, started, wordsOf } from '../world/machine.mjs';
 import { repoOf } from '../world/vps.mjs';
 import { newPair, open, seal } from './seal.mjs';
 import { FORMS, ORDERS_AT, operatorOf, orderOf, textOf } from './start.mjs';
-import { look } from './state.mjs';
+import { long, look } from './state.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HOUR = 3600;
@@ -63,12 +63,12 @@ function operator(o) {
 }
 const machineFile = (o, name) => join(o.folder ?? FOLDER, `house-${name}.json`);
 
-/** The box of a host: { box, sure: whether it came with the host's own certificate }. */
+/** The box of a host: { box, sure: whether it came with the host's own certificate, saved: somebody saved it, who knows when }. */
 async function boxOf(host, o, { plain = false } = {}) {
   if (!FORMS.HOST.test(host ?? '')) throw new Usage('which host? A name such as match.example.in');
   const boxIn = (text) => {
     try {
-      const b = JSON.parse(text);
+      const b = JSON.parse(text.replace(/\s+/g, '')); // (nothing in it has a space: what a chat breaks into lines is whole again)
       if (b.v === 1 && typeof b.name === 'string' && typeof b.state === 'string') return b;
     } catch {
       // (said here, in words)
@@ -80,7 +80,7 @@ async function boxOf(host, o, { plain = false } = {}) {
     if (!r.ok) throw new Stop(`${host} answers ${r.status} for its box${r.status === 404 ? ': it is another machine, or it is not set up yet' : ''}`);
     return boxIn(await r.text());
   };
-  if (o.at && !/^https?:/.test(o.at)) return { box: boxIn(read(o.at, 'the saved box')), sure: true };
+  if (o.at && !/^https?:/.test(o.at)) return { box: boxIn(read(o.at, 'the saved box')), sure: true, saved: true };
   try {
     return { box: await get(o.at ?? `https://${host}/house/box`), sure: true };
   } catch (e) {
@@ -157,9 +157,11 @@ const COMMANDS = {
   },
 
   async state(o, say) {
-    const { box, sure, why } = await boxOf(o.words[0], o, { plain: true });
+    const { box, sure, why, saved } = await boxOf(o.words[0], o, { plain: true });
     const s = JSON.parse(open(operator(o).seal.key, `state of ${box.name}`, box.state).toString());
-    const rows = look(s, o.now());
+    const old = Math.round(o.now() / 1000 - s.at);
+    const rows = look(s, saved && old > 0 ? s.at * 1000 : o.now());
+    if (saved && old > 180) rows[0] = ['look', 'age', `so it was at ${new Date(s.at * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC, ${long(old)} ago. Was the page opened more than three minutes after that? Then the machine has stopped saying how it is`];
     if (!sure) rows.unshift(['bad', 'certificate', `${why}. What follows came without one: nothing proves that it is our machine`]);
     const sign = { ok: '  ok  ', look: ' LOOK ', bad: 'WRONG ' };
     say(`${box.name} at ${o.words[0]}`);

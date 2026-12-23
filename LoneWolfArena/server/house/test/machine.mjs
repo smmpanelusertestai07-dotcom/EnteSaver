@@ -38,7 +38,8 @@ export function repository() {
   git(dir, 'init', '-q');
   git(dir, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
   git(dir, 'config', 'uploadpack.allowFilter', 'true');
-  for (const part of ['house', 'world']) cpSync(join(SERVER, part), join(at, part), { recursive: true, filter: (f) => !/\/test$/.test(f) });
+  // (without what the real operator has published: this one has an operator and orders of its own)
+  for (const part of ['house', 'world']) cpSync(join(SERVER, part), join(at, part), { recursive: true, filter: (f) => !/\/(?:test|house\/operator\.txt|house\/orders)$/.test(f) });
   mkdirSync(join(at, 'match'));
   writeFileSync(join(at, 'match/README.txt'), 'the match server is not needed here\n');
   mkdirSync(join(dir, 'LoneWolfArena/app'));
