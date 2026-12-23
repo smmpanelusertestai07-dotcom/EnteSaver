@@ -413,7 +413,7 @@ namespace WolfArena.UI.Tests
             kit.Game.Block(b, "BOB");
             social.Profile.Open("blocked");
             Assert.That(TextIn(social.Profile.List, "BLOCKED PLAYERS"), Is.Not.Null);
-            Assert.That(TextIn(social.Profile.List, "2 OF 50"), Is.Not.Null);
+            Assert.That(TextIn(social.Profile.List, "2 OF 200"), Is.Not.Null);
             Assert.That(TextIn(social.Profile.List, SocialTexts.BLOCKED_NOTE), Is.Not.Null);
             Assert.That(Named(social.Profile.List, "BlockedRow_"), Is.EqualTo(new[] { "BlockedRow_" + Code(b), "BlockedRow_" + Code(a) }),
                 "the latest block first");
@@ -438,7 +438,7 @@ namespace WolfArena.UI.Tests
         public void Blocked_None_ThePlate()
         {
             social.Profile.Open("blocked");
-            Assert.That(TextIn(social.Profile.List, "0 OF 50"), Is.Not.Null);
+            Assert.That(TextIn(social.Profile.List, "0 OF 200"), Is.Not.Null);
             var plate = Find<UiPanel>("BlockedEmpty");
             Assert.That(TextIn(plate, SocialTexts.NO_BLOCKED), Is.Not.Null);
             Assert.That(TextIn(plate, SocialTexts.NO_BLOCKED_TEXT), Is.Not.Null);

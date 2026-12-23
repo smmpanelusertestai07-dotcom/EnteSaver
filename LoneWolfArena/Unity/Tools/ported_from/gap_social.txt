@@ -3,6 +3,7 @@
 # each file is its own lane's (relay.txt, social.txt, ui.txt, data.txt).
 scripts/login.gd e54f2ce2 c04d65bc   _open_profile: Game.cloud_service() is Login.CloudService, which App/Scenes/LoginEntry.cs sets to NetHost.CloudService (on a first start nothing made the Cloud before).
 scripts/cloud.gd e54f2ce2 2e3ed582   _settle_identity: whose name and look a profile keeps when a restore copy comes (Scripts/Net.Protocol/Cloud/Cloud.Identity.cs SettleIdentity, GameState.PlayedMore).
+autoload/game.gd e54f2ce2 f660128b   block and its list: Scripts/Save/GameState.cs, with its own length (below), and the muted players beside it.
 
 Where this port differs, and why:
   WELCOME BACK BRINGS THE NAME TOO   A new install looks for this phone's copy from PLAY AS GUEST on, and the player may type a
@@ -11,3 +12,13 @@ Where this port differs, and why:
     one that has played more (XP, then matches): an empty new profile takes the copy's, a profile that has as much as the copy
     or more keeps its own (its key was lost, not its progress). Tests: Tests/Net.Protocol/Relay/CloudIdentityTests.cs
     (TheFullerOneKeepsItsNameAndLook), Tests/UI/LoginRestoreTests.cs.
+  A MUTE IS KEPT   The Godot game forgets every mute when it is closed. Here the muted players are in the save as the blocked ones
+    are: the profile's "muted", at most 200 of them (GameState.MAX_MUTED), each with the name and the day, the oldest goes
+    first. The key is in a profile only while somebody is muted, so every other profile is what Godot writes, byte for byte.
+    The profile's version stays 3: an older build of this app reads the file, keeps the key it does not know and writes it
+    back, and the Godot game reads it (Goldens/Save/from_unity/muted, read by Godot 4.7.2) and lets go of the mutes at its
+    next save. Tests: Tests/Save/ProfileRulesTests.cs, ProfileTests.cs, FromUnityTests.cs.
+  200 BLOCKED PLAYERS   GameState.MAX_BLOCKED is 200 (game.gd: 50), and MatchMeeting.BLOCKED_MAX with it: an ask for a match names
+    everyone this player blocked. The match server and wa-api take as many (MM.BLOCKED_MAX, TICKET_MAX); one that takes 50
+    refuses the ask of a player with more, so both are live before an app with this. The Godot game reads a longer list and
+    keeps its first 50.

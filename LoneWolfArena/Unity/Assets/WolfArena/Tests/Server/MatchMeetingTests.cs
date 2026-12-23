@@ -1,8 +1,8 @@
 // rooms-search lane, tests only: Assets/WolfArena/Tests/Server/MatchMeetingTests.cs, assembly WolfArena.Server.Tests (dotnet
 // and Unity). Whom the player may meet, as every ask for a seat says it (MatchMeeting.cs, MatchSearch): the BLOCKED list's
 // ids with a quick match and a free custom room, DUEL CHALLENGES FROM and the friends with a quick match only (the friends
-// only for FRIENDS); 50 ids at most and only account ids, as the server takes them (one more, or one that is none, and the
-// whole ask is "bad"); as they are when the ask goes (a player blocked while the search waits); nothing with a paid
+// only for FRIENDS); 200 blocked ids and 50 friends' at most and only account ids, as the server takes them (one more, or one
+// that is none, and the whole ask is "bad"); as they are when the ask goes (a player blocked while the search waits); nothing with a paid
 // room's ask and {leave: true}, in the fields MatchResume saves or in the log. That the server keeps two players apart with
 // them: MatchSearchLocalTests (the real wa-api and match host).
 using System;
@@ -109,18 +109,19 @@ namespace WolfArena.Server.Tests
         }
 
         [Test]
-        public void FiftyIdsAtMostAndOnlyIds()
+        public void TwoHundredBlockedAndFiftyFriendsAtMostAndOnlyIds()
         {
-            var saved = new List<object> { new GDict { { "id", "NOT AN ID" } }, new GDict(), 7L, null, Id(200) };
-            for (int i = 1; i <= 60; i++)
+            var saved = new List<object> { new GDict { { "id", "NOT AN ID" } }, new GDict(), 7L, null, Id(900) };
+            for (int i = 1; i <= 210; i++)
                 saved.Add(new GDict { { "id", Id(i) }, { "name", "P" } });
-            saved.Add(new GDict { { "id", Id(60) } });
-            game.Profile["blocked"] = saved;                    // (a list no build writes: 66 entries)
+            saved.Add(new GDict { { "id", Id(210) } });
+            game.Profile["blocked"] = saved;                    // (a list no build writes: 216 entries)
             var blocked = (List<object>)Quick()["blocked"];
-            Assert.That(blocked, Has.Count.EqualTo(MatchMeeting.BLOCKED_MAX).And.Count.EqualTo(50));
-            Assert.That(blocked[0], Is.EqualTo(Id(60)), "the last blocked first");
+            Assert.That(blocked, Has.Count.EqualTo(MatchMeeting.BLOCKED_MAX).And.Count.EqualTo(200));
+            Assert.That(MatchMeeting.BLOCKED_MAX, Is.EqualTo(GameState.MAX_BLOCKED), "everyone this player blocked");
+            Assert.That(blocked[0], Is.EqualTo(Id(210)), "the last blocked first");
             Assert.That(blocked, Does.Not.Contain(Id(10)).And.Contains(Id(11)));
-            Assert.That(new HashSet<object>(blocked), Has.Count.EqualTo(50), "each once");
+            Assert.That(new HashSet<object>(blocked), Has.Count.EqualTo(200), "each once");
 
             game.Profile["blocked"] = new List<object> { "x", 5L };
             Assert.That(Quick().Has("blocked"), Is.False);
@@ -129,7 +130,7 @@ namespace WolfArena.Server.Tests
                 friends[Id(i)] = new GDict { { "name", "P" } };
             game.Profile["friends"] = friends;
             game.Settings["challenges_from"] = GameState.CHALLENGES_FRIENDS;
-            Assert.That((List<object>)Quick()["friends"], Has.Count.EqualTo(MatchMeeting.FRIENDS_MAX).And.No.Member("no id"));
+            Assert.That((List<object>)Quick()["friends"], Has.Count.EqualTo(MatchMeeting.FRIENDS_MAX).And.Count.EqualTo(50).And.No.Member("no id"));
         }
 
         [Test]
@@ -159,30 +160,35 @@ namespace WolfArena.Server.Tests
         }
 
         [Test]
-        public void TheLargestAskFitsAServerFromBeforeTheListsToo()
+        public void TheLargestAskFitsTheServersTicket_WithFiftyBlockedAServerFromBeforeTheListsToo()
         {
-            // 4,096 bytes a body there (server/src/config.js MAX_BODY; a match ticket's 8 KB, match.js TICKET_MAX, came later):
-            // one byte more and every ask of a player with long lists would be refused
-            const int OLD_MAX = 4096;
-            for (int i = 1; i <= 60; i++)
-            {
-                game.Block(Id(i), "RUDE ONE");
-                game.AddFriend(Id(100 + i), "PAL");
-            }
-            game.Settings["challenges_from"] = GameState.CHALLENGES_FRIENDS;
+            // One byte more than a server reads and every ask of a player with long lists would be refused: 16 KB a match ticket
+            // (server/src/match.js TICKET_MAX); before the lists it was 4,096 bytes a body (server/src/config.js MAX_BODY).
+            const int TICKET_MAX = 16 * 1024, OLD_MAX = 4096;
             string outfit = "";
             foreach (string b in SaveTables.BUNDLE_INFO_IDS)
                 outfit = b.Length > outfit.Length ? b : outfit;
-            var search = new MatchSearch((body, done) => asked.Add(body), MatchSearch.NewQ);
-            search.Quick(4, 99, 99, new List<string> { Id(1), Id(2), Id(3), Id(4) }, outfit);
-            GDict ask = asked[asked.Count - 1];
-            Assert.That(((List<object>)ask["blocked"]).Count + ((List<object>)ask["friends"]).Count, Is.EqualTo(100));
-            int integrity = ",\"integrity\":\"\"".Length + 80;       // (IntegrityReport's line at its longest: not sent by a test)
-            Assert.That(Encoding.UTF8.GetByteCount(GodotJson.Stringify(ask)) + integrity, Is.LessThanOrEqualTo(OLD_MAX));
-            search.Start(new GDict { { "code", "new" }, { "rules", new string('\u6f22', 400) }, { "proto", 99L }, { "numbers", 99L }, { "outfit", outfit } });
-            ask = asked[asked.Count - 1];
-            Assert.That(((List<object>)ask["blocked"]).Count, Is.EqualTo(50), "a custom room's: the blocked ids and its rules' text (400 letters)");
-            Assert.That(Encoding.UTF8.GetByteCount(GodotJson.Stringify(ask)) + integrity, Is.LessThanOrEqualTo(OLD_MAX));
+            game.Settings["challenges_from"] = GameState.CHALLENGES_FRIENDS;
+            for (int i = 1; i <= 60; i++)
+                game.AddFriend(Id(1000 + i), "PAL");
+            int blocks = 0;
+            foreach (int blocked in new[] { 50, MatchMeeting.BLOCKED_MAX })
+            {
+                while (blocks < blocked + (blocked == 50 ? 0 : 10))        // (ten more than the list keeps)
+                    game.Block(Id(++blocks), "RUDE ONE");
+                int most = blocked == 50 ? OLD_MAX : TICKET_MAX;
+                var search = new MatchSearch((body, done) => asked.Add(body), MatchSearch.NewQ);
+                search.Quick(4, 99, 99, new List<string> { Id(1), Id(2), Id(3), Id(4) }, outfit);
+                GDict ask = asked[asked.Count - 1];
+                Assert.That(((List<object>)ask["blocked"]).Count, Is.EqualTo(blocked));
+                Assert.That(((List<object>)ask["friends"]).Count, Is.EqualTo(50));
+                int integrity = ",\"integrity\":\"\"".Length + 80;       // (IntegrityReport's line at its longest: not sent by a test)
+                Assert.That(Encoding.UTF8.GetByteCount(GodotJson.Stringify(ask)) + integrity, Is.LessThanOrEqualTo(most), "quick, " + blocked);
+                search.Start(new GDict { { "code", "new" }, { "rules", new string('\u6f22', 400) }, { "proto", 99L }, { "numbers", 99L }, { "outfit", outfit } });
+                ask = asked[asked.Count - 1];
+                Assert.That(((List<object>)ask["blocked"]).Count, Is.EqualTo(blocked), "a custom room's: the blocked ids and its rules' text (400 letters)");
+                Assert.That(Encoding.UTF8.GetByteCount(GodotJson.Stringify(ask)) + integrity, Is.LessThanOrEqualTo(most), "custom, " + blocked);
+            }
         }
 
         [Test]
