@@ -37,6 +37,7 @@ namespace WolfArena.UI.Tests
         static readonly Dictionary<string, string> Large = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["results_place.jpg"] = "the hall the results' hero stands in",
+            ["duel.jpg"] = "two players facing each other in that hall, the picture of the 1 VS 1",
         };
 
         /// <summary>The pictures and models of the game that are not Godot's file, and why.</summary>
@@ -48,6 +49,8 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/character/meshy/purple.glb"] = "the same line",
             ["Resources/Art/character/meshy/yellow.glb"] = "the same line",
             ["Resources/Art/UI/lobby_skyline.png"] = "the lobby's own yard under a monsoon sky (Tools/look/monsoon_hall.py)",
+            ["Resources/Art/UI/keyart_clean.jpg"] = "a player in our own goods hall in the monsoon (Tools/look/monsoon_hall.py)",
+            ["Resources/Art/UI/mode_lonewolf.jpg"] = "two players facing each other in that hall (the same, from duel.jpg)",
             ["Resources/Art/UI/banners/banner_3.png"] = "in our own teal, not yellow (Tools/look/make_look.py)",
             ["Resources/Art/UI/banners/banner_5.png"] = "the same",
             ["Resources/Art/Hud/v_fire.png"] = "FIRE's own sign, a flash of six points (Tools/look/make_look.py)",

@@ -257,17 +257,19 @@ namespace WolfArena.UI.Tests
         [Test]
         public void EveryModeHasItsArtAndItsPartFitsTheTexture()
         {
-            // MODE_ART: LONE WOLF's two fighters facing off, TRAINING GROUND's key art; both copied into Art/UI
+            // MODE_ART: LONE WOLF's two fighters facing off, our own picture (Art/Look); TRAINING GROUND's key art (Art/UI)
             foreach (var m in new[] { "lonewolf", "training" })
             {
                 var art = Lobby.MODE_ART[m];
                 var tex = UiKit.Texture(art.path);
-                Assert.That(tex, Is.Not.Null, m + ": " + art.path + " is in Resources Art/UI");
+                Assert.That(tex, Is.Not.Null, m + ": " + art.path + " is in the art folders");
                 Assert.That(art.part.xMax, Is.LessThanOrEqualTo(tex.width), m + ": the part is inside the texture");
                 Assert.That(art.part.yMax, Is.LessThanOrEqualTo(tex.height), m);
             }
-            Assert.That(Lobby.MODE_ART["lonewolf"].path, Is.EqualTo("mode_lonewolf.jpg"));
-            Assert.That(Lobby.MODE_ART["lonewolf"].part, Is.EqualTo(new Rect(0f, 30f, 640f, 320f)));
+            Assert.That(Lobby.MODE_ART["lonewolf"].path, Is.EqualTo(UiKit.LOOK_DIR + "duel.jpg"));
+            Assert.That(Lobby.MODE_ART["lonewolf"].part, Is.EqualTo(new Rect(0f, 75f, 1600f, 800f)));
+            // the mode page shows it over two thirds of the page: as many points as a phone's screen has there
+            Assert.That(Lobby.MODE_ART["lonewolf"].part.width, Is.GreaterThanOrEqualTo(1500f), "large enough for the mode page");
         }
 
         [Test]
