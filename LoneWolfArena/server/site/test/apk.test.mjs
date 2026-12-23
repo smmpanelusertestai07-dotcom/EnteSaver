@@ -38,12 +38,14 @@ test('a file that must not go out is named with the reason', () => {
 
 test('--write takes the facts over, and nothing else', () => {
   const f = factsOf(makeApk());
-  const raw = withFacts(RAW, { ...f, bytes: 91_234_567 }, '2026-12-26');
+  const before = { ...RAW, launch: { day: '2026-12-27', hour: 18 } }; // (the real day may move, or not be known yet)
+  const raw = withFacts(before, { ...f, bytes: 91_234_567 }, '2026-12-26');
   assert.deepEqual(raw.app, {
     package: 'org.example.kelpvarn', version: '1.0.0', version_code: 7, bytes: 91_234_567, about_mb: 91, free_mb: RAW.app.free_mb, min_sdk: 25, sha256: f.sha256,
-    certificate_sha256: print('release'), rights: RIGHTS, released: RAW.launch.day,
+    certificate_sha256: print('release'), rights: RIGHTS, released: '2026-12-27',
   }, 'before the launch the file counts as given out on that day');
-  assert.deepEqual({ ...raw, app: null, updated: null }, { ...RAW, app: null, updated: null });
+  assert.deepEqual({ ...raw, app: null, updated: null }, { ...before, app: null, updated: null });
+  assert.equal(withFacts({ ...before, launch: { day: '', hour: 18 } }, f, '2026-12-26').app.released, '2026-12-26', 'while no day is known: today');
   assert.equal(raw.updated, '2026-12-26');
   const later = withFacts(raw, factsOf(makeApk({ version: '1.0.1', version_code: 8 })), '2027-01-05');
   assert.deepEqual([later.app.released, later.updated], ['2027-01-05', '2027-01-05']);
