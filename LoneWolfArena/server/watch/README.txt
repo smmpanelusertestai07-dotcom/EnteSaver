@@ -34,8 +34,10 @@ HOW IT DECIDES
   that Cloudflare began twice, many that waited) are one: only the first of them looks and writes.
   A trouble is one that was bad in two looks in a row. It becomes one message: what is wrong, since when, how bad, what
   there is to do. The same trouble again after 6 hours at the earliest (12, 24 or 72 where nothing gets worse in between),
-  and one silent line when two looks in a row are good again. What only falls with something else is not told by itself: no
-  login while the accounts server is down is one message, not two.
+  and one silent line when two looks in a row are good again. When an important one was over and comes back, it is a new one
+  once it has lasted 20 minutes: the players' places can be used up twice in a day, and the last word must not be that all is
+  well. One that comes and goes every ten minutes stays one message in 6 hours. What only falls with something else is not
+  told by itself: no login while the accounts server is down is one message, not two.
   From 00:30 to 07:30 in India only money, login and the match server are told ("night" below). What is still wrong at
   07:30 is told then.
   "Important" below means: the page for the alarm outside is red while this check is (THE ALARM OUTSIDE).

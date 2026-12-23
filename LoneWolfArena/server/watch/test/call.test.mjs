@@ -7,7 +7,7 @@ import { holds, isNight } from '../src/call.js';
 import { AGENT } from '../src/say.js';
 import { Words, english, fill } from '../src/words.js';
 import { list, load } from '../tools/words.mjs';
-import { MIN, at, json, quiet, rowsOf, world } from './helpers.mjs';
+import { MIN, accounts, at, insertRow, json, quiet, rowsOf, world } from './helpers.mjs';
 
 const NOW = at(27, '19:05');
 afterEach(() => clock.restore());
@@ -64,19 +64,67 @@ describe('when the owner is told', () => {
     w.answers.RELAY = (req) => (Math.floor(n++ / 2) % 2 ? gone() : real.env.RELAY.fetch(req));
     assert.deepEqual(await w.go(NOW, 120, 'relay'), []);
   });
-  test('again after six hours while it goes on, not sooner, also when it was over in between', async () => {
+  test('again after six hours while it goes on, not sooner', async () => {
     const w = called();
     w.answers.PAY = gone;
     const first = await w.go(NOW, 6 * 60, 'pay');
     assert.equal(first.length, 1);
     const [again] = await w.go(NOW + 365 * MIN, 0, 'pay');
     assert.match(again, /^BAD: The pay page does not answer\.\nSince 27\.12\. 19:05 \(6 hours\)\./, 'at 01:10 of the next day');
-    delete w.answers.PAY;
-    assert.equal((await w.go(NOW + 370 * MIN, 5, 'pay')).length, 1);
+  });
+  test('one that was over and comes back: known already, for six hours', async () => {
+    const w = called();
+    const [created, asked] = [at(27, '05:00'), at(27, '06:00')];
+    insertRow(w.db, 'pay_orders', { oid: 'WA1', pid: 'p', pack: 'p10', coins: 10, inr: '10.00', vkey: 'v', url: 'u', state: 'pending', created, expires: created, next_check: asked });
+    const next = (t) => w.db.db.prepare('UPDATE pay_orders SET next_check = ?').run(t);
+    assert.equal((await w.go(at(27, '08:00'), 60, 'payments')).length, 1);
+    next(at(27, '20:00'));
+    assert.equal((await w.go(at(27, '09:05'), 5, 'payments')).length, 1);
+    next(asked);
+    assert.deepEqual(await w.go(at(27, '09:15'), 285, 'payments'), []);
+    assert.equal((await w.go(at(27, '14:05'), 0, 'payments')).length, 1, 'six hours after the first');
+  });
+  test('but an important one that comes back is a new one once it has lasted twenty minutes', async () => {
+    const w = called();
     w.answers.PAY = gone;
-    assert.deepEqual(await w.go(NOW + 380 * MIN, 5 * 60, 'pay'), [], 'it came back: known already');
-    assert.match((await w.go(NOW + 685 * MIN, 50, 'pay')).join('\n'), /^BAD: The pay page/);
-    assert.equal(rowsOf(w.own, 'SELECT * FROM troubles').length, 2);
+    assert.equal((await w.go(NOW, 5, 'pay')).length, 1);
+    delete w.answers.PAY;
+    assert.match((await w.go(NOW + 10 * MIN, 5, 'pay')).join(), /^\(silent\) WELL AGAIN/);
+    w.answers.PAY = gone;
+    assert.deepEqual(await w.go(NOW + 60 * MIN, 15, 'pay'), [], 'the last word was that all is well: it may be a stumble');
+    assert.deepEqual(await w.go(NOW + 80 * MIN, 5 * 60, 'pay'), ['BAD: The pay page does not answer.\nSince 20:05 (20 minutes).\nCoins that are paid for come late: the payment company cannot tell us of a payment.\nNOW: Nothing: the agent is on it.']);
+  });
+  test('what comes and goes every ten minutes is told once in six hours, important or not', async () => {
+    const w = called();
+    const told = [];
+    for (let m = 0; m < 12 * 60; m += 20) {
+      w.answers.PAY = gone;
+      told.push(...await w.go(NOW + m * MIN, 5, 'pay'));
+      delete w.answers.PAY;
+      told.push(...await w.go(NOW + (m + 10) * MIN, 5, 'pay'));
+    }
+    assert.deepEqual(told.map((t) => t.split(':')[0]), ['BAD', '(silent) WELL AGAIN', 'BAD', '(silent) WELL AGAIN']);
+  });
+  test('the places for players are used up, there are a few more, and they are used up again: each time it is told', async () => {
+    const w = called();
+    const more = (n) => accounts(w, n, { created: NOW });
+    const go = async (m, minutes) => {
+      clock.set(NOW + m * MIN);                                        // (the accounts server keeps its settings for a moment)
+      return (await w.go(NOW + m * MIN, minutes, 'accounts')).map((t) => t.split('\n')[0]);
+    };
+    const full = (n) => [`BAD: No new player can come in: all ${n} accounts are taken.`];
+    w.set('max_accounts', 10);
+    more(10);
+    assert.deepEqual(await go(0, 30), full(10));
+    w.set('max_accounts', 12);
+    assert.deepEqual(await go(60, 30), ['BAD: 10 of 12 accounts are taken.']);
+    more(2);
+    assert.deepEqual(await go(120, 15), []);
+    assert.deepEqual(await go(140, 60), full(12), 'before it was only near: the owner made room, and it is gone');
+    w.set('max_accounts', 40);
+    assert.deepEqual(await go(240, 30), ['(silent) WELL AGAIN: There is room for new players again.']);
+    more(28);
+    assert.deepEqual(await go(300, 60), full(40));
   });
   test('a slow trouble more rarely than every six hours', async () => {
     const w = called();
