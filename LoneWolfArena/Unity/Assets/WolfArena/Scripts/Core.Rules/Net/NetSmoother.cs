@@ -55,21 +55,8 @@ namespace WolfArena.Core.Rules.Net
     /// </summary>
     public static class NetPuppet
     {
-        // where the engine's step has it (BodyRoster.EngineAt) in place of its layer: far under everything
-        static readonly V3 OffEveryMask = new V3(0f, -100000f, 0f);
-
-        /// <summary>Body `id` of `bodies` (joined and published once) is the other phone's from now on.</summary>
-        public static void Make(BodyRoster bodies, int id)
-        {
-            BodyEntry e = bodies.Entry(id);
-            if (e == null)
-                return;
-            e.PlacedByNet = true;
-            e.HasEngine = true;
-            e.SteppedFrame = 0;                 // (as one that has stepped: the engine's view is its own, for good)
-            e.EnginePos = OffEveryMask;
-            e.EnginePrev = OffEveryMask;
-        }
+        /// <summary>Body `id` of `bodies` is the other phone's from now on.</summary>
+        public static void Make(BodyRoster bodies, int id) => bodies.SetPlacedByNet(id, true);
 
         /// <summary>m: a carried-on body goes this far at a time: well under half its width, so that no wall lets it out on its far side.</summary>
         const float CARRY_STEP = 0.25f;

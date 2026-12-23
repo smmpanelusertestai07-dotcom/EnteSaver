@@ -108,7 +108,8 @@ namespace WolfArena.Core.Rules.Motion
         float ShapeHeight(int j) => j == 0 ? Height : PadH;
 
         // the roster's other bodies on the fighters' layer (the living, and one that died this physics frame:
-        // BodyRoster.OnBodyLayer), their shapes as the engine has them (no allocation once the arrays hold them)
+        // BodyRoster.OnBodyLayer; not the other phone's fighter, which is on a layer of its own that is in no fighter's
+        // mask, fighter.gd LAYER_PUPPET), their shapes as the engine has them (no allocation once the arrays hold them)
         void GatherOthers()
         {
             others = 0;
@@ -116,7 +117,7 @@ namespace WolfArena.Core.Rules.Motion
             for (int id = 1; id < roster.Top; id++)
             {
                 BodyEntry e = roster.Entries[id];
-                if (e == null || !e.Used || id == SelfId || !roster.OnBodyLayer(e))
+                if (e == null || !e.Used || id == SelfId || e.PlacedByNet || !roster.OnBodyLayer(e))
                     continue;
                 float h = (float)FighterMotion.StanceHeight(e.Stance);
                 V3 at = roster.EngineAt(e);
