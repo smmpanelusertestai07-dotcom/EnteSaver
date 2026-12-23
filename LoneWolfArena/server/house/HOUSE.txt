@@ -161,7 +161,9 @@ WHEN IT DOES NOT COME UP
     8      the images                    no answer from the image store; it asks a second one by itself
     9      the match server              the state's parts and last lines say which part, and why
     the state is there, but no certificate     the name does not lead here, or 80 and 443 are not open, or the
-                                         authority has given this name five in a week: the order host with another name
+                                         authority gives this name no more (five in a week; its answer is in the last
+                                         lines): the order host with another name. The same address has a second one
+                                         at once, 203-0-113-7.nip.io
     "own match" NOT GOOD                 its line says at which step; the order check plays it again
   Fifteen minutes without a new line: away, and up again. That is quicker than looking, and nothing is lost.
 
@@ -268,6 +270,8 @@ THE PROVIDERS' PAGES (read on 23 Dec 2026; in brackets the date on the page)
       256 KB at most; cloud-init reads the field user-data (docs.cloud-init.io, datasources gce and digitalocean)
     compute/docs/troubleshooting/viewing-serial-port-output (17 Dec)
     network-tiers/docs/overview (10 Dec); billing/docs/how-to/budgets (14 Dec); free/docs/free-cloud-features (22 Dec)
+    vpc/docs/mtu (10 Dec): packets of 1460 bytes at most; the provider lowers what a connection from outside agrees on
+      by itself, so Docker's 1500 needs no change
     shell/docs/how-cloud-shell-works (10 Dec): it ends after 40 minutes without a hand on it; quotas-limits (17 Dec);
       open-in-cloud-shell (10 Dec): show=terminal opens the terminal alone
     sdk/gcloud/reference: compute instances create, update, delete; addresses, networks, networks subnets,
@@ -281,4 +285,5 @@ THE PROVIDERS' PAGES (read on 23 Dec 2026; in brackets the date on the page)
     products/networking: firewalls limits (4 Aug), reserved-ips limits (13 Nov) and pricing; products/uptime
   docs.aws.amazon.com, EC2 user data: 16 KB at most, the least of all: start.mjs LIMIT is this one (Linode's too)
   docs.docker.com: engine/install/ubuntu (its key), engine/network/packet-filtering-firewalls (the chain DOCKER-USER)
-  chrony 4.5, client.c: the columns of chronyc -c tracking.  sslip.io: how its names work
+  chrony 4.5, client.c: the columns of chronyc -c tracking.  sslip.io (nip.io is the same service): how its names
+  work, and that the authority gives them 250,000 certificates and not the usual 50
