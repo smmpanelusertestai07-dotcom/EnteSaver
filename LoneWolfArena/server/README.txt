@@ -389,11 +389,12 @@ MONEY V3 STEP 1 (in wa-api and wa-pay; deployed only on the owner's go)
                               form (the log says so once).
     room_pass                 ROOM PASS: the pass in the urls of Cloudflare match rooms (MATCH
                               SERVER below).
-    paid_same_app             PAID ROOMS: SAME APP ONLY: a join into a paid challenge made in the
-                              other app (the Unity game sends app "unity" on create and join; the
-                              Godot game sends none) is refused, 409 "other_app", and pays nothing
-                              (SERVER.txt /v1/t/<tid>/join). Off: every join as before. Needs
-                              migration 0019 (as the wa-api that reads it does).
+    paid_same_app             PAID ROOMS: SAME APP ONLY: a join of the Godot game (it sends no app)
+                              into a paid challenge of the Unity game (app "unity" on create and
+                              join) is refused, 409 "other_app", and pays nothing (SERVER.txt
+                              /v1/t/<tid>/join). A join of the Unity game into a challenge of the
+                              Godot game is always refused so, on or off. Needs migration 0019 (as
+                              the wa-api that reads it does).
     paid_sizes                PAID ROOM SIZES (players a side; default 1, 2, 4; one or more of
                               them): the sizes a paid room can be made with; another one is
                               refused, 403 "off" {what: "paid_size"}. Rooms that are open go on.

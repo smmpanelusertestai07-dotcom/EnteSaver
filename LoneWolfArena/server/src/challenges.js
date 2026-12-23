@@ -193,10 +193,11 @@ export async function getOne(cx, tid) {
 // WINNING coins for the rest: entries.win_amt). 409 "state" (not open), "full", "busy"; 402 "coins";
 // 403 "integrity" (THE INTEGRITY REPORT) and "banned" (A BANNED PLAYER), before anything else of the
 // challenge is read; 403 "kicked" (kick); 429 "slow" (ROOMS A DAY).
-// While the runtime setting paid_same_app is on, a join from another app than the challenge's
-// (app: "unity" from the Unity game, none from the Godot game) is 409 "other_app" and pays nothing:
-// the two games' matches never meet. Joining a challenge one is in already answers ok (a repeated
-// call changes nothing, and is never refused for its integrity report or a ban: he paid).
+// THE SAME APP (the two games' matches never meet): a join from the Unity game (app: "unity") goes only
+// into a challenge of the Unity game, whatever the settings say; one from the Godot game (no app) only
+// into one of the Godot game while the runtime setting paid_same_app is on. Any other is 409
+// "other_app" and pays nothing. Joining a challenge one is in already answers ok (a repeated call
+// changes nothing, and is never refused for its integrity report or a ban: he paid).
 export async function join(cx, tid) {
   const b = parseJson(cx.raw);
   const app = appOf(b.app);
@@ -209,7 +210,7 @@ export async function join(cx, tid) {
   }
   const acct = await settleActive(cx.env, me, cx.now);
   if (acct.active === tid) return ok({ coins: acct.coins, win_coins: acct.win_coins }, cx.now);
-  const sameApp = cfg.paid_same_app === true;
+  const sameApp = app === 'unity' || cfg.paid_same_app === true;
   const most = 2 * cfg.paid_rooms_day_max;
   const db = cx.env.DB;
   const op = randomHex(16);

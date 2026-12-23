@@ -328,15 +328,17 @@ POST /v1/t/<tid>/join {app?, integrity?}  [paid]
      - Entry fees a day: at most twice paid_rooms_day_max (200) paid by one account in 24 hours, the
        ones given back included, then 429 "slow" {what: "paid_rooms"} and nothing is paid. Leave,
        cancel, START and the end of a match are never refused for it.
-     - PAID ROOMS ACROSS APPS: while the runtime setting paid_same_app is on (default OFF; wa-admin
-       SETTINGS, THE GAME: PAID ROOMS: SAME APP ONLY), a join from another app than the
-       challenge's is HTTP 409 with the body {"ok": false, "err": "other_app", "error":
-       "other_app"} and pays nothing (no entry, no ledger row): a Unity phone never pays into a
-       Godot room, nor the other way, whose match it could not play. A member's repeated join
-       still answers ok; 404 "none" comes first, then "other_app", then busy / state / full /
-       coins. Off, every join goes as before, from either app. Challenges made before 0019 read
-       as "godot" (every create before it came from a Godot version). The Unity game reads "err"
-       like every other answer; "error" carries the same word for the Unity paid rooms contract.
+     - PAID ROOMS ACROSS APPS: a player joins a paid room only with the same app. A join from the
+       Unity game into a challenge of the Godot game is always HTTP 409 with the body {"ok": false,
+       "err": "other_app", "error": "other_app"} and pays nothing (no entry, no ledger row): its
+       phone could not play that match. A join from the Godot game into a challenge of the Unity
+       game gets the same answer while the runtime setting paid_same_app is on (default OFF;
+       wa-admin SETTINGS, THE GAME: PAID ROOMS: SAME APP ONLY). A member's repeated join still
+       answers ok; 404 "none" comes first, then "other_app", then busy / state / full / coins.
+       Challenges made before 0019 read as "godot" (every create before it came from a Godot
+       version). A phone sees the app before it pays: every card has it (`app` in GET /v1/t/open,
+       GET /v1/t/<tid> and the invites of GET /v1/lobby). The Unity game reads "err" like every
+       other answer; "error" carries the same word for the Unity paid rooms contract.
 POST /v1/t/<tid>/leave {}            -> {coins, win_coins}  (open only: the fee comes back, each part
                                                            to its wallet; the host's leave is a cancel;
                                                            not in it or out already: ok, nothing

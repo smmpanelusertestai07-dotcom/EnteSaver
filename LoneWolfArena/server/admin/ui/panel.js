@@ -3192,7 +3192,7 @@
     paid_same_app: {
       title: 'PAID ROOMS: SAME APP ONLY',
       type: 'flag',
-      what: 'A Unity phone cannot join a paid room made in the Godot game, nor the other way. Nothing is paid.',
+      what: 'A Godot phone cannot join a paid room of the Unity game. The other way is always refused.',
       old: 'Godot versions send no app: their rooms, and rooms made before this, count as the Godot game\'s.',
     },
     match_integrity_refuse: {
