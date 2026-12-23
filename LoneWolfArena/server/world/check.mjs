@@ -49,6 +49,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const ANSWER_MS = 15000;                           // one call's time at most
 const PING_MS = 200;                               // a round trip is measured this often
+const SHUT = new Set(['UND_ERR_SOCKET', 'ECONNRESET', 'EPIPE']);   // a line that was shut (fetch's word, and the system's two)
 
 /** A world's address from the text of its file: {url, host, port, gate, tls}. */
 export function addressOf(text) {
@@ -202,7 +203,21 @@ export class Account {
     this.last = 0;
   }
 
+  /**
+   * One signed call: the answer, with its status. When the line is shut before an answer came (a server shuts one on
+   * which nothing came for some seconds, and a busy machine hears of it too late), it is asked once more, and the
+   * answer says so: again.
+   */
   async call(method, path, body) {
+    try {
+      return await this._call(method, path, body);
+    } catch (e) {
+      if (!SHUT.has(whyOf(e))) throw e;
+      return { ...await this._call(method, path, body), again: true };
+    }
+  }
+
+  async _call(method, path, body) {
     const text = method === 'GET' ? '' : JSON.stringify(body ?? {});
     const ts = Math.max(Date.now(), this.last + 1);
     this.last = ts;
@@ -564,7 +579,8 @@ export async function check(w, { say = console.log, wait = 0, seconds = 12, matc
       for (const p of pair) answers.push(await p.hello());
       pairs.push(pair);
     }
-    const bad = answers.find((r) => !r.ok || r.fresh !== true);
+    // (one that was asked for again may be there since the first time, whose answer was lost)
+    const bad = answers.find((r) => !r.ok || (r.fresh !== true && !r.again));
     step(matches === 1 ? 'two new accounts say hello' : `${2 * matches} new accounts say hello`, !bad, bad ? show(bad) : '');
     if (bad) pairs.length = 0;
   });

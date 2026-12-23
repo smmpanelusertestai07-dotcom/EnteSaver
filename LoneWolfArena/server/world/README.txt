@@ -10,7 +10,8 @@ the machine.
 FILES
   compose.yaml           the whole world as one text of at most 8,192 characters (the provider's
                          limit): code (fetches one commit, once), npm (the packages of the lock file,
-                         once), world, match, front (these three stay), check (once after every start)
+                         once), world, match, front (these three stay), check (once after every start),
+                         and fill, six scripted players, only when asked for: COMPANY FOR TWO PHONES below
   world.mjs, main.mjs    the two Workers in workerd, the runtime Cloudflare runs them in, on one local
                          database (the head of world.mjs: what differs from the deployed ones, all of it)
   loopback.mjs           the match server's way to wa-api beside it
@@ -29,6 +30,7 @@ FILES
   cloudinit.mjs          what such a machine does by itself at its first start; machine.mjs: what the two share
   many.yaml, procs.mjs   the match server on all cores of a machine: MORE CORES below
   load.yaml              a machine that is there for the load test only: HOW MANY PLAYERS A MACHINE HOLDS below
+  extras.mjs             the words --fill and --gun of the tools: COMPANY FOR TWO PHONES below
   check.mjs              THE CHECK: plays the world from outside as two phones would
   match_only.yaml, Caddyfile.match_only
                          for later: a match host of the live game (A MATCH HOST OF THE LIVE GAME below)
@@ -143,7 +145,8 @@ TRYING IT HERE
     docker compose -p wolf-world -f world/compose.yaml -f here.yaml --env-file world.env up -d
     docker compose -p wolf-world -f world/compose.yaml -f here.yaml --env-file world.env logs -f check
   (80 or 443 taken? HTTP_PORT and HTTPS_PORT in world.env; the address is then
-  https://world.test:<HTTPS_PORT>/<gate>.)
+  https://world.test:<HTTPS_PORT>/<gate>. The scripted players: COMPOSE_PROFILES=fill in world.env, and in
+  here.yaml a service fill with the same four lines as check.)
 
 AT ANOTHER PROVIDER (azure.mjs, linode.mjs)
   Both make the machine too, from nothing, and have the same habits: only --go sends what changes something,
@@ -181,7 +184,7 @@ AT ANOTHER PROVIDER (azure.mjs, linode.mjs)
     down --go
   Nothing can be run on a machine there without SSH: so no logs, and no look from inside. update writes the
   commit into the machine's tags, and the machine follows them within a minute; update --fresh makes its disk
-  new instead. It costs the same switched off: only down stops the price.
+  new instead, which --fill and --gun need. It costs the same switched off: only down stops the price.
 
   CLOUDFLARE, WITHOUT A MACHINE, in an account that is there already. READ CLOUDFLARE.txt FIRST: the live game
   may run in the same account, and then it shares its day with this world.
@@ -193,6 +196,41 @@ AT ANOTHER PROVIDER (azure.mjs, linode.mjs)
   ANY OTHER MACHINE with Docker, a name of its own and ports 80 and 443 open runs the same compose.yaml with
   the first four variables (no CERTS, no here.yaml): the certificate is then a real one. The images are there
   for x86 and for Arm (tried on x86 only). Then, from here: node world/check.mjs <a file with the address>.
+
+COMPANY FOR TWO PHONES (--fill, --gun)
+  A 4 V 4 begins when eight players search it. Six scripted ones (match/load/fill.mjs) sign up as FILL 1 to
+  FILL 6, search it as phones do, play it to its end and search the next one: so two phones are enough. They
+  walk, shoot, heal and pick each other up, about as the offline bots of the level NORMAL. They are for a test
+  world only: they refuse a server that does not look like one, and nothing of the live game holds them
+  (test/kit.test.mjs).
+  WHAT THE TEST TAKES
+    - two phones with the test app that was built with this world's world.url (THE ADDRESS)
+    - a world with room for a 4 V 4: any of these machines. At Cloudflare: CLOUDFLARE.txt, TWO PHONES AND SIX
+      SCRIPTED PLAYERS
+    - the six: with a word on a machine (1), or from a computer (2). Not both, that would be twelve
+  1. ON A MACHINE: up or update with --fill, on the same commit too. It ends with the line COMPANY.
+       node world/azure.mjs update <commit> --fill --go            (vps.mjs the same)
+       node world/linode.mjs update <commit> --fresh --fill --go   (a new disk: the test accounts are gone then)
+     status shows them as fill, and logs fill what they do (there are no logs at Linode).
+  2. FROM A COMPUTER with an open network (not behind a proxy that passes no WebSocket) and Node 22.13 or newer,
+     in LoneWolfArena/server of the commit the world runs, for any world:
+       node match/load/fill.mjs <home folder>/.lonewolf/world.url --again
+     world.json beside that file says that it is a test world. Where only world.url was copied to:
+     touch <that file>.test. Too strong? --aim weak. It says "searching a 4 V 4: 6 of 8 are there".
+  3. THE PHONES search a 4 V 4. Of the eight, the four who searched first are one side:
+       both phones on one side      the six first, then the phones, one by one or as a party of two
+       one against the other        with (2): one phone searches, then the six are started, then the other phone
+                                    searches. Or one phone makes a custom room of 4 V 4, the other goes in on
+                                    the other side, and --room <its code> in the place of --again brings the
+                                    six; the one who made the room starts it
+  4. THE END. (2): Ctrl+C, or kill <its number>: they leave the queue or the match within some seconds. (1): an
+     update without --fill takes them away, on the same commit too (at Linode with --fresh). When nobody played
+     with them for two hours they leave by themselves; on a machine six new ones come then, until that update.
+  THE GUN of a quick 1 V 1: --gun deal, and the server deals it (the match server's setting DUEL_GUN,
+  ../README.txt MATCH SERVER): no page to pick on, both have the same gun, another one every two rounds. Five
+  matches with it and five without, on two phones, say which one is better. Also only for as long as it is said:
+  the next up or update without the word gives the choice back to a player. It works in every one of these
+  worlds, at Cloudflare too, and together with --fill.
 
 MORE CORES (--procs N, --cores N)
   One process of the match server uses one core, however many the machine has. With --procs N one process

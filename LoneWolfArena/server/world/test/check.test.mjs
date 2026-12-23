@@ -7,10 +7,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer as createHttp } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addressOf, check, spread, wrongWays } from '../check.mjs';
+import { Account, addressOf, check, spread, wrongWays } from '../check.mjs';
 import { SERVER, clean, configOf, startWorld } from '../world.mjs';
 import { freePort, standIn } from './front.mjs';
 
@@ -68,6 +69,34 @@ test('a network that does not let the world\'s name through is said as that, not
     assert.ok(!text.includes(GATE) && !text.includes('world.example'), text);
   }
   assert.ok(asked.length > 0 && asked.every((m) => m === 'CONNECT'), 'the proxy is asked for a tunnel only: it never sees the gate');
+});
+
+test('a call whose line is shut before its answer is asked once more, signed anew; the second time it is said', async (t) => {
+  const asked = [];
+  let cuts = 1;
+  const server = createHttp((req, res) => {
+    asked.push(req.headers);
+    if (cuts-- > 0) return req.socket.destroy();
+    return res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true,"fresh":false}');
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const at = `http://127.0.0.1:${server.address().port}`;
+  const a = new Account(at, 'A');
+  assert.deepEqual(await a.hello(), { status: 200, ok: true, fresh: false, again: true });
+  assert.equal(asked.length, 2);
+  // (the server takes a time once only)
+  assert.ok(Number(asked[1]['x-wa-ts']) > Number(asked[0]['x-wa-ts']) && asked[1]['x-wa-sig'] !== asked[0]['x-wa-sig']);
+  assert.deepEqual(await a.hello(), { status: 200, ok: true, fresh: false });
+  assert.equal(asked.length, 3);
+  cuts = 2;
+  await assert.rejects(a.hello());
+  assert.equal(asked.length, 5, 'twice, and no more');
+  // where nobody is there at all it is said at once
+  await assert.rejects(new Account(`http://127.0.0.1:${await freePort()}`, 'B').hello(), (e) => e.cause?.code === 'ECONNREFUSED');
 });
 
 test('a whole world on this machine: two accounts, the relay, a match played and stored; and a front with a fault is caught', { timeout: 180000 }, async (t) => {
@@ -135,8 +164,16 @@ test('a whole world on this machine: two accounts, the relay, a match played and
   assert.ok(three.ok, said.join('\n'));
   assert.equal((await world.counts()).matches, matches);
 
+  // the first hello's answer is lost on the way: the account is asked for again, is there already, and that is good
+  const lossy = await standIn({ gate: GATE, faults: { lost: 1 } });
+  Object.assign(lossy.to, front.to);
+  said.length = 0;
+  const back = await check(addressOf(lossy.url), { say: (l) => said.push(l), seconds: 1 });
+  lossy.stop();
+  assert.ok(!back.failed.includes('two new accounts say hello') && said.some((l) => l.startsWith('PASS  two new accounts say hello')), said.join('\n'));
+
   // a front that lets the API through without the gate, says what it is, or answers with words
-  for (const [faults, name] of [[{ open: true }, /every wrong way in/], [{ server: true }, /no answer says what gave it/], [{ body: true }, /every wrong way in/]]) {
+  for (const [faults, name] of [[{ open: true }, /every wrong way in/], [{ server: true }, /no answer says what gave it/], [{ body: true }, /every wrong way in/], [{ known: true }, /two new accounts say hello/]]) {
     const wrong = await standIn({ gate: GATE, faults });
     Object.assign(wrong.to, front.to);
     const bad = await check(addressOf(wrong.url), { say: () => {}, seconds: 1 });
