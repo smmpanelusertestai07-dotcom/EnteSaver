@@ -269,6 +269,7 @@ namespace WolfArena.UI
                 RefreshRoomPage();
             }
             ShowStatusLine();
+            Flow.Follow();                      // (a paid room's host looked for: last, it may open another page)
         }
 
         /// <summary>lobby_friends.gd _on_room_changed, the page's part (the notice of a room gone is the lobby's: RoomsHost): the

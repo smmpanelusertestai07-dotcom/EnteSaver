@@ -450,7 +450,7 @@ namespace WolfArena.UI.Tests
 
             s.Open("rooms");
             server.Defer = true;
-            s.Flow.JoinPaid(PaidCard("555555", 20));
+            s.Flow.JoinPaid(PaidRoom("555555", 20));
             view.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
             Details(RoomTexts.PAYING);
             CloseDetails(RoomTexts.PAYING);
@@ -1183,9 +1183,46 @@ namespace WolfArena.UI.Tests
 
         static GDict PaidCard(string code, long fee) => new GDict
         {
-            ["tid"] = "t" + code, ["code"] = code, ["host"] = "h1", ["fee"] = fee, ["size"] = 1L, ["paid"] = 1L, ["total"] = 2L,
+            ["tid"] = "t" + code, ["code"] = code, ["host"] = "p" + code, ["fee"] = fee, ["size"] = 1L, ["paid"] = 1L, ["total"] = 2L,
             ["name"] = "PAID " + code, ["pw"] = false, ["rules"] = "",
         };
+
+        /// <summary>A paid room whose host is there: his room card is on the relay's list.</summary>
+        GDict PaidRoom(string code, long fee)
+        {
+            GDict pc = PaidCard(code, fee);
+            link.Listed.Add(Room(code, GV.Str(pc["host"])));
+            return pc;
+        }
+
+        /// <summary>JOIN on a PAID CUSTOM card whose host has no room card on the list (not as Godot: Tools/ported_from/gap_money.txt):
+        /// the page's line looks for him a moment, then says that he is not there; no ENTRY FEE question, nothing paid or joined.
+        /// His card come meanwhile, the question opens by itself (the page's refresh: RoomsHost.Process, RoomsChanged).</summary>
+        [Test]
+        public void APaidRoomWhoseHostIsNotThereIsSaidOnThePageAndAsksNoFee()
+        {
+            var view = Make();
+            CoinsServer();
+            GDict pc = PaidCard("444444", 20);
+            server.Open.Add(pc);
+            view.OpenFriends("rooms");
+            RoomsScreen s = Shown(view);
+            s.Flow.JoinPaid(pc);
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.LookingAt("444444")));
+            clock.Ms += RoomsFlow.HOST_WAIT_MS;
+            RoomsHost.Process(view, RoomsHost.REFRESH_S);
+            Assert.That(s.NoteText, Is.EqualTo(RoomTexts.NoHost("444444")));
+            Assert.That(Shown(view), Is.SameAs(s), "the page stays: no ENTRY FEE question");
+            Assert.That(s.PopupOpen, Is.False);
+
+            s.Flow.JoinPaid(pc);
+            PaidRoom("444444", 20);
+            link.Fire();
+            Assert.That(view.Dialogs.Modal.Q("FeeHead"), Is.Not.Null, "his card came: the question");
+            Assert.That(server.Calls, Has.None.StartsWith("pay:"));
+            Assert.That(link.Calls, Has.None.StartsWith("join:"));
+        }
 
         /// <summary>
         /// audit_money F10 (lobby_friends.gd _pay_entry: LobbyCoins.confirm_fee(lobby, ...)): a PAID CUSTOM room's JOIN asks its
@@ -1198,7 +1235,7 @@ namespace WolfArena.UI.Tests
         {
             var view = Make();
             CoinsServer();
-            GDict pc = PaidCard("444444", 20);
+            GDict pc = PaidRoom("444444", 20);
             server.Open.Add(pc);
             view.OpenFriends("rooms");
             RoomsScreen s = Shown(view);
@@ -1232,7 +1269,7 @@ namespace WolfArena.UI.Tests
             Assert.That(server.Calls, Does.Contain("pay:t444444"));
             Assert.That(link.Calls, Has.None.StartsWith("join:"), "not before the fee is taken");
             server.Pending[0](null);
-            Assert.That(link.Calls, Does.Contain("join:444444::-"), "the fee taken: the room joined");
+            Assert.That(link.Calls, Does.Contain("join:444444::card"), "the fee taken: the room joined");
             Assert.That(Shown(view).Page, Is.EqualTo("room"));
         }
 
@@ -1245,7 +1282,7 @@ namespace WolfArena.UI.Tests
             var view = Make();
             CoinsServer();
             server.Total = 5;
-            GDict pc = PaidCard("444444", 20);
+            GDict pc = PaidRoom("444444", 20);
             view.OpenFriends("rooms");
             RoomsScreen s = Shown(view);
             s.Flow.JoinPaid(pc);
@@ -1406,7 +1443,7 @@ namespace WolfArena.UI.Tests
 
             var next = Make();                          // (the next lobby: an entry fee paid, then it leaves too)
             server.PaidNow = new GDict();
-            GDict pc = PaidCard("444444", 20);
+            GDict pc = PaidRoom("444444", 20);
             server.Open.Add(pc);
             next.OpenFriends("rooms");
             Shown(next).Flow.JoinPaid(pc);
@@ -1443,7 +1480,7 @@ namespace WolfArena.UI.Tests
             // the same answer while the page is open goes on: the fee is asked
             view.OpenFriends("rooms");
             s.Flow.JoinPublic("444444", "", new GDict(), new GDict());
-            server.CodeAsks[1](true, new List<object> { PaidCard("444444", 20) });
+            server.CodeAsks[1](true, new List<object> { PaidRoom("444444", 20) });
             Assert.That(view.Dialogs.Modal?.Q("FeeHead"), Is.Not.Null);
         }
 
@@ -1454,7 +1491,7 @@ namespace WolfArena.UI.Tests
         {
             var view = Make();
             CoinsServer();
-            GDict pc = PaidCard("444444", 20);
+            GDict pc = PaidRoom("444444", 20);
             server.NextJoin = new ServerReply { Ok = false, Err = "busy" };
             server.Defer = true;
             view.OpenFriends("rooms");
@@ -1490,11 +1527,12 @@ namespace WolfArena.UI.Tests
             server.NextJoin = new ServerReply { Ok = false, Err = "busy" };
             server.Defer = true;
             link.Listed.Add(Room("111111"));
+            GDict pc = PaidRoom("444444", 20);
             view.OpenFriends("rooms");
             RoomsScreen s = Shown(view);
             void Pay()
             {
-                s.Flow.JoinPaid(PaidCard("444444", 20));
+                s.Flow.JoinPaid(pc);
                 view.Dialogs.Modal.Q<UiButton>("ConfirmOk").EmitPressed();
                 Assert.That(s.NoteText, Is.EqualTo(RoomTexts.PAYING));
             }
@@ -1524,7 +1562,7 @@ namespace WolfArena.UI.Tests
         {
             var view = Make();
             CoinsServer();
-            GDict pc = PaidCard("444444", 20);
+            GDict pc = PaidRoom("444444", 20);
             server.NextJoin = new ServerReply { Ok = false, Err = ServerApi.OTHER_APP, Code = 409 };
             view.OpenFriends("rooms");
             RoomsScreen s = Shown(view);
