@@ -5,7 +5,7 @@
 //
 //   node match/load/many.mjs [--procs 1,2,3] [--modes solo,squad,br] [--seconds 60] [--json FILE]
 //                            [--server-cores 0-3 --phone-cores 4-7] [--asks 10,100,333 [--seats 1000,10000]]
-//                            [--by front] [--serve PORT]
+//                            [--by front] [--serve PORT] [--most N]
 //
 // For each mode and each N: the parent with N room processes, full at 95 % of a core (MATCH_FULL_AT). A room
 // more every second, asked for as wa-api does (2, 8 or 100 players who search, signed), its phones in
@@ -26,7 +26,8 @@
 // --asks: so many asks a second at the parent alone, while it keeps so many seats: its CPU, and how fast it
 // answers. --by front: half of what the most processes held once more, through the front (FRONT:
 // its name; it passes matches on to PORT, 8080): what a phone costs there. --serve: all of this, and GET
-// /state on that port says how far it is and at the end the whole table.
+// /state on that port says how far it is and at the end the whole table. --most: no more rooms than so
+// many, for a quick try.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -51,6 +52,7 @@ export const BUSY = 85;                             // a phones' process: % of i
 export const WAITED = 2;                            // the server: % of its time at most that it waits for a processor
 const START_MS = 120000;                            // (a busy machine starts processes slowly)
 const PARTS = fileURLToPath(new URL('./many_parts.mjs', import.meta.url));
+const EMPTY = fileURLToPath(new URL('./empty_rooms.mjs', import.meta.url));
 const COMMIT = /(?:^|\/)([0-9a-f]{40})(?:\/|$)/.exec(PARTS)?.[1] ?? '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const mean = (l) => l.reduce((a, b) => a + b, 0) / (l.length || 1);
@@ -150,7 +152,7 @@ async function serverOf(c, { procs, front = null, empty = false }) {
     cores: c.serverCores,
     env: {
       ...process.env, MATCH_PROCS: String(procs), MATCH_FULL_AT: String(FULL_AT), MATCH_DB: join(dir, 'match.db'), MATCH_API_URL: c.api,
-      MATCH_TICKET_KEY: keys.ticket, MATCH_SERVER_KEY_NODE: keys.server, EMPTY_ROOMS: empty ? '1' : '',
+      MATCH_TICKET_KEY: keys.ticket, MATCH_SERVER_KEY_NODE: keys.server, ...(empty ? { ROOM_PROGRAM: EMPTY } : {}),
       MATCH_HOST: front ? process.env.MATCH_HOST ?? '127.0.0.1' : '127.0.0.1', PORT: String(front?.port ?? 0),
     },
   });
@@ -450,7 +452,7 @@ export function verdictOf({ rows, asks: ask1 = [], front = [] }) {
 
 /**
  * The whole test. o: procs, modes, seconds, asks, serverCores, phoneCores, front ({ url, port, before, after, told }: --by
- * front), seats and, in code only, most (rooms at most). say(line): the table as it grows; note(text):
+ * front), seats and most (rooms at most). say(line): the table as it grows; note(text):
  * what is being done.
  */
 export async function run(o, { say = console.log, note = () => {} } = {}) {
@@ -523,7 +525,7 @@ function sayAt(port, told) {
 }
 
 export function optionsOf(argv) {
-  const o = { procs: '', modes: 'solo,squad,br', seconds: '60', asks: '', seats: '1000,10000', 'server-cores': '', 'phone-cores': '', by: '', json: '', serve: '' };
+  const o = { procs: '', modes: 'solo,squad,br', seconds: '60', asks: '', seats: '1000,10000', 'server-cores': '', 'phone-cores': '', by: '', json: '', serve: '', most: '' };
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i].replace(/^--/, '');
     if (!argv[i].startsWith('--') || !Object.hasOwn(o, k) || argv[i + 1] === undefined) throw new Error(`many: unknown option ${argv[i]}`);
@@ -543,6 +545,7 @@ export function optionsOf(argv) {
   const room = sides ? coresOf(sides.server).length : cpus().length;
   return {
     procs: numbers(o.procs || (room > 2 ? '1,2,3' : '1,2'), 32), modes, seconds: numbers(o.seconds, 3600)[0], asks: numbers(o.asks || (o.serve ? '10,100,333' : ''), 5000), seats: numbers(o.seats, 100000),
+    most: numbers(o.most, 100000)[0] ?? Infinity,
     serverCores: sides?.server ?? null, phoneCores: sides?.phones ?? null, by: o.by || (o.serve && process.env.FRONT ? 'front' : ''), json: o.json, serve: o.serve && numbers(o.serve, 65535)[0],
   };
 }

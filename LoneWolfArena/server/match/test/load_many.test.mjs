@@ -1,6 +1,7 @@
 // The load test for a machine with several cores (load/many.mjs; design/MATCH_SERVER.txt, LOAD TEST): that it
 // runs, says what it saw in its form, and says by itself when its numbers are worth nothing. No number is
-// looked at here: this machine may be busy with anything.
+// looked at here: this machine may be busy with anything. For the same reason what a room process measures
+// of it is put aside (machine_rooms.mjs): with every timer late, the server would take no room for minutes.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -10,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { HEAD, coresOf, halvesOf, lineOf, needed, optionsOf, run, verdictOf, whyNot } from '../load/many.mjs';
 
 const MANY = fileURLToPath(new URL('../load/many.mjs', import.meta.url));
+process.env.ROOM_PROGRAM = fileURLToPath(new URL('./machine_rooms.mjs', import.meta.url));
 const ROW = /^ solo +2 +\d+ +\d+ +\d+ +- +\d+\.\d +\d+ +\d+ +\d+\.\d +\d+ {2}\d+ \d+(?: {2}NOT VALID)?$/;
 
 test('two processes for three seconds: the table has its form', async () => {
@@ -64,8 +66,9 @@ test('the halves of a machine: two threads of one core stay on one side', () => 
 
 test('what it does not know is said before anything starts', () => {
   const o = optionsOf(['--procs', '1,3', '--modes', 'br', '--server-cores', '0-3', '--phone-cores', '4-7']);
-  assert.deepEqual([o.procs, o.modes, o.seconds, o.asks, o.serverCores, o.phoneCores, o.by, o.serve], [[1, 3], ['br'], 60, [], '0-3', '4-7', '', '']);
-  for (const [argv, why] of [[['--what', '1'], /unknown option --what/], [['--procs', '0'], /from 1 to 32/], [['--modes', 'duel'], /knows solo, squad and br/], [['--server-cores', '0-3'], /go together/], [['--seconds'], /unknown option --seconds/], [['--by', 'air'], /knows front/]]) {
+  assert.deepEqual([o.procs, o.modes, o.seconds, o.asks, o.serverCores, o.phoneCores, o.by, o.serve, o.most], [[1, 3], ['br'], 60, [], '0-3', '4-7', '', '', Infinity]);
+  assert.equal(optionsOf(['--most', '2']).most, 2);
+  for (const [argv, why] of [[['--what', '1'], /unknown option --what/], [['--procs', '0'], /from 1 to 32/], [['--most', '0'], /from 1 to 100000/], [['--modes', 'duel'], /knows solo, squad and br/], [['--server-cores', '0-3'], /go together/], [['--seconds'], /unknown option --seconds/], [['--by', 'air'], /knows front/]]) {
     assert.throws(() => optionsOf(argv), why);
   }
 });
@@ -110,7 +113,7 @@ test('with --serve it says on its port how far it is, also while the match serve
   const port = await freePort();
   const front = await frontTo(port);
   const lines = [];
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MANY, '--serve', String(port), '--procs', '1', '--modes', 'solo', '--seconds', '3', '--asks', '20', '--seats', '20'], {
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MANY, '--serve', String(port), '--procs', '1', '--modes', 'solo', '--seconds', '3', '--asks', '20', '--seats', '20', '--most', '2'], {
     env: { ...process.env, FRONT: `ws://127.0.0.1:${front.port}` }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   const ended = new Promise((r) => child.on('exit', r));

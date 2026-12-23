@@ -3,13 +3,13 @@
 //
 //   node many_parts.mjs server   the real match server (src/node/machine.js) with its settings from the
 //                                environment, as src/node/main.js starts it. Only the limits for one address
-//                                are out of the way: here all phones have the same one
+//                                are out of the way: here all phones have the same one. ROOM_PROGRAM: another
+//                                program for its room processes (empty_rooms.mjs; the tests have one too)
 //   node many_parts.mjs phones   honest phones (phones.mjs), whole rooms of them, on one core
 //
 // Each of them ends when many.mjs is gone, however that ended.
 import { rmSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { PHASE } from '../src/core/codec.js';
 import { Phone } from './phones.mjs';
 
@@ -28,7 +28,7 @@ async function server() {
   const many = 1e6;
   machine = await startMachine(process.env, {
     limits: { ...NODE, PER_ADDRESS: many, RATE: many, BURST: many, SOCKETS: many },
-    ...(process.env.EMPTY_ROOMS ? { program: fileURLToPath(new URL('./empty_rooms.mjs', import.meta.url)) } : {}),
+    ...(process.env.ROOM_PROGRAM ? { program: process.env.ROOM_PROGRAM } : {}),
   });
   // (while the phones come through the front, this process has the port the front asks: a request that
   // came that way hears how far the test is, one from this machine what the server says of itself)
