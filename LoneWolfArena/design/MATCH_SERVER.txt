@@ -193,7 +193,8 @@ WELCOME 0x81 (28 bytes)
           bit 3 throw (walls and frags at all), bit 4 zone (it closes), bit 5 aim (assist allowed)
   22 u16  hp (every fighter's health: 200, 150, 100 or 50)
   24 u8   speed %    25 u8 jump %    26 u8 gun mode (0 pick, 1 fixed, 2 random)    27 u8 fixed gun
-  (RoomRules: a match that is not a custom room's has DEFAULTS.)
+  (RoomRules: a match that is not a custom room's has DEFAULTS; a dealt 1 v 1 says gun mode 2: ROOM
+  LIFECYCLE 3.)
 
 SNAPSHOT 0x82 (11 + 72 + 1 + 14 x others + 1 + 7 x frags + 1 + events): every snap_every ticks.
   0  u8   0x82
@@ -267,7 +268,7 @@ ROUND 0x86 (34 + teams bytes): the match's state; sent on join and on every chan
   .. u8   last round's winner (team; 254 draw; 255 none yet)
   .. u8   flags: bit 0 the spawn barriers are up, bit 1 the zone closes this round
   .. u8   the round's gun (weapon index; 255: not picked yet)
-  .. u8   picker (the slot that picks this round; 255: nobody, the gun is fixed or drawn)
+  .. u8   picker (the slot that picks this round; 255: nobody, the gun is fixed, drawn or dealt)
   .. u16  pick mask: bit i = PICKABLE[i] may be picked now (not on cooldown: RoundRules)
   .. pos16 zone from x, z     .. pos16 zone to x, z
   .. u16  zone start radius, 1/16 m       .. u16 stage 2 seconds (90 or 120)
@@ -279,8 +280,10 @@ KICK 0x87 (2): u8 0x87, u8 reason; the room then closes the socket with code 400
   1 BAD_VERSION  2 BAD_NUMBERS  3 BAD_TICKET  4 TICKET_EXPIRED  5 TICKET_USED  6 ROOM_FULL
   7 ROOM_CLOSED (over: but RECONNECT, the last 10 s; void, or not made)  8 NO_HELLO  9 BAD_MESSAGE
   10 TOO_BIG  11 FLOOD
-  12 REPLACED (the same player joined on another socket)  13 IDLE (nothing for 10 s)
-  14 RESTARTED (the room restarted and could not resume, or stood still too long itself: TIMING)
+  12 REPLACED (the same player joined on another socket)
+  13 IDLE (nothing for 10 s, or input ticks far from the room's clock: TIMING; the phone comes back)
+  14 RESTARTED (called off: the room restarted and could not resume, or stood still too long itself:
+     TIMING; or every line was lost at once for too long: RECONNECT)
   15 LEFT (your LEAVE, done; or your slot is out of the match for good: RECONNECT)
   16 IMPOSSIBLE (inputs no honest phone sends: ANTI-CHEAT b)
   17 SLOW_LINE (a paid room's first join, its round trip measured over the cap: ROUND TRIPS)
@@ -292,8 +295,9 @@ ERROR 0x88 (3): u8 0x88, u8 code, u8 the type of the message it is about. Not fa
   BAD_MESSAGE).
 RESULT 0x89 (8 + 8 x count): the end of the match; the socket closes 10 s later.
   0  u8   0x89      1 u8 winner team (255: draw or void)
-  2  u8   reason: 0 rounds won, 1 the other side left, 2 void (restart, nobody came, a fault, a
-          standstill of the room itself: TIMING)
+  2  u8   reason: 0 rounds won, 1 the other side left, 2 void (a restart too late to go on, nobody
+          came, nobody there any more or every line lost at once: RECONNECT, a fault, a standstill
+          of the room itself: TIMING)
   3  u32  end tick  7 u8 count, then per player: u8 slot, u8 team, u8 kills, u8 deaths,
           u16 damage (whole points dealt), u8 headshots, u8 flags (bit 0 left before the end)
 
@@ -319,7 +323,8 @@ EVENTS (inside SNAPSHOT; who gets which is in INTEREST)
   9 WALL_HP   3: u8 id, u16 hp
   10 WALL_GONE 1: u8 id
   11 NOISE    7: u8 what (0 a gunshot, 1 footsteps), pos16 x, y, z rounded to 2 m (someone you
-                 cannot see, within hearing: 80 m for shots, 10 m for running feet)
+                 cannot see, within hearing: 80 m for shots, 10 m for running feet; a blow with the
+                 fists is none)
 
 TIMING
 - The room's loop: a setTimeout chain aimed at the next tick's due time (start + n x 1000/60 ms,
@@ -346,6 +351,10 @@ TIMING
   * duplicate (a seq that already came: queued, stepped or late): dropped; counted.
   * early (seq 12 or more past next_seq, or the queue already 12 ticks long): dropped; counted.
     So a phone that sends faster than 60 ticks a second does not move faster.
+  When more than 240 of a phone's ticks came early or twice within 10 s (BAD_TICKS), its clock and
+  the room's have parted, and the room closes its line as it closes a silent one (KICK IDLE): the
+  phone comes back with its ticket and goes on from the room's tick (RECONNECT). These ticks won it
+  nothing, so nothing is reported, its place is held, and its new line is counted by itself.
 - LATE TICKS (room.js _stand, _take; test/late_inputs.test.mjs). A line that turns slower for good
   by more than the queue holds makes EVERY tick late until the phone's clock has caught up. The
   fighter then does what its player does, so many ticks later, never something the player has long
@@ -430,21 +439,25 @@ TIMING
     they measure, a ticket's expiry, the windows that things are counted in. Whatever wakes the room
     first, its timer or a message that waited, sees the standstill before anything is judged by a
     time. A save has the host's times (PERSISTENCE counts on from them).
-  * The phones' clocks went on, so their ticks look early until they have found back, and some come
-    twice as they do. The room drops and counts them as ever, but does not hold them against the
-    phone (ANTI-CHEAT b). An early one, no further ahead than the room fell behind since the phone
-    heard of it last, does not count until it has heard that it is early: the room sends a PING
-    right behind the first snapshot that tells it so, and the answer (or one to a later PING) says
-    that it has read both. A phone on a line that lives answers all of them, so one that has
-    answered none for as long as IDLE takes is not waited for, and none is for longer than the room
-    lost and the window (WINDOW_S) after its last standstill. (A phone that jumped on or went back
-    takes no snapshot for its new ticks before the room has stepped the first of them; and one that
-    stood still itself soon after a standstill of the room's jumps to where it takes the room to be,
-    too far on: it has to hear it again. room.js _newRun.) One that comes twice does not count when
-    the phone was told to go back and did: each tick once that it sends again and the room can have,
-    until it goes back untold. All other ticks count as if the room had never stood still, so who
-    sends them as no honest phone does is put out as soon as ever, but for what the room stood and
-    the round trip in which his phone hears of it.
+  * The phones' clocks went on, so their ticks look early until they have found back, and some
+    come twice as they do. The room drops and counts them as ever, but does not hold them against
+    the phone (BAD_TICKS, above). An early one, no further ahead than all the room fell behind since a
+    tick of the phone's last came in time with nothing left to hear, does not count until it has
+    heard that it is early: the room sends a PING right behind the first snapshot that tells it
+    so, with a time no PING before it had, and the answer (or one to a later PING) says that it has
+    read both. (Heard is not yet back: a phone that waits for the room and stumbles meanwhile goes
+    on from as far ahead as it was.) One that has heard and goes on as before, for longer than the
+    few ticks that are on their way then, is waited for again only once a tick of its came in time.
+    A phone on a line that lives answers all the PINGs, so one that has answered none for as long as
+    IDLE takes is not waited for, and none is for longer than the room lost and the window (WINDOW_S)
+    after its last standstill. (A phone that jumped on or went back takes no snapshot for its new ticks
+    before the room has stepped the first of them; and one that stood still itself soon after a
+    standstill of the room's jumps to where it takes the room to be, too far on: it has to hear it
+    again. room.js _newRun.) One that comes twice does not count when the phone was told to go
+    back and did: each tick once that it sends again and the room can have, until it goes back
+    untold. All other ticks count as if the room had never stood still, so who sends them as no
+    honest phone does is off his line as soon as ever, but for what the room stood and the round
+    trip in which his phone hears of it.
   * The messages of the whole standstill come at once: the buckets (LIMITS) filled meanwhile as if
     the room had run.
   * A paid room that measures a line begins again (ROUND TRIPS): an answer that lay in the machine
@@ -462,6 +475,10 @@ TIMING
     without a chance. So one who was not back by the end of them, and does not come within the 30 s
     a place is held either, is not out: the match is VOID in the same way. Everybody back: it goes on.
   * A host's clock that is set back changes nothing either: the room's goes on from where it was.
+  * A machine that stood still together with its clock (the computer it runs on put it aside) cannot
+    tell, and nor can the room: all the phones' ticks are early at once. A phone finds back by byte 9,
+    or, far ahead, its line is closed (BAD_TICKS) and it comes back in within a moment. Nobody is
+    reported, and the match goes on.
   The fighters stand where they were as long as the room stands, and obey again a round trip after
   it goes on: the first snapshot says "early" (byte 9), and the phone's clock goes back with it.
 - Clock: PONG 0x85 gives the room's tick; the phone keeps tick_now = that tick + half the round
@@ -830,9 +847,9 @@ INTEREST (what each phone is sent; nothing about a hidden enemy)
   line. No field of view test (the camera can turn in one frame), but a range of 300 m. The first
   snapshot after a WELCOME also has every enemy that is out of the round (RECONNECT).
 - A dead player (or one spectating) gets what its living teammates see.
-- Events go to: SHOT the shooter and those who see the shooter (others hear a NOISE); HIT the
-  shooter; HURT the victim; DOWN, REVIVED, FRAG, BOOM, WALL, WALL_HP, WALL_GONE everyone (a FRAG's
-  thrower only to those who see it).
+- Events go to: SHOT the shooter and those who see the shooter (others hear a gunshot as a NOISE, and
+  nothing of a blow with the fists); HIT the shooter; HURT the victim; DOWN, REVIVED, FRAG, BOOM,
+  WALL, WALL_HP, WALL_GONE everyone (a FRAG's thrower only to those who see it).
 - A SHOT that met a fighter a phone is not sent (an enemy hidden from it) goes to that phone with
   where the shot's line would end with no fighter on it: on the map, on a shield wall, or nowhere
   within reach (the gun's range x 1.6, the fists' 2 m). Its tracer passes where the hidden fighter
@@ -893,13 +910,19 @@ ROOM LIFECYCLE
    the room writes its result and empties its storage).
    No PICK by the fight: the 1 v 1 round gets DEFAULT_PICK, or the first gun off cooldown; a team
    fighter keeps the gun it had (round 1: DEFAULT_PICK).
+   On a host with the setting DUEL_GUN=deal (HOSTS AND STORAGE; pick when it is not set) the guns of
+   a quick 1 v 1 are dealt: all of PICKABLE shuffled once as the match begins, the next one for both
+   sides every PICK_ROUNDS (2) rounds, none twice until all have been, and a PREP of 10 s in round 1
+   and 5 s from then on. The phones are told as of a custom room's RANDOM (gun mode 2, picker 255,
+   the gun in the PREP's first ROUND), so any phone plays it: it shows WEAPON: <the gun's name>
+   and no pick; a PICK is NOT_NOW. Custom and paid rooms, DUO and SQUAD never change with it.
    Outside the zone a fighter loses 5 HP a second, 10 after 10 s outside in the round, 20 after 20 s.
    Team modes (team_referee.gd): at 0 HP a fighter is KNOCKED (KNOCK_HP 100, bleeding out over 30 s,
    crawling at 0.8 m/s, no gun); a teammate within 2 m holding REVIVE for 5 s, still, stands it up
    with 50 HP; a side whose fighters are all knocked or out loses the round; on time the side with
    more HP standing wins.
-4. A room whose players have all gone for 30 s ends: the side still there wins; nobody there,
-   VOID (PERSISTENCE).
+4. A side whose players have all been gone for 30 s has left: the side still there wins. With
+   nobody there, or when it was nobody's own line that failed, the match is VOID (RECONNECT).
 5. A fault in the room's own code (an exception: a bug) ends the match VOID at once: RESULT, the
    store's row, the sockets closed; the host logs it. A match cannot go on fairly after one.
 6. A room that stood still itself for as long as a place is held ends the match VOID; so does one
@@ -914,6 +937,18 @@ RECONNECT
   continues, D is the same), ROSTER, ROUND, a full snapshot. After 30 s the slot counts as left (out
   for the rest of the match; in 1 v 1 the other side wins); a socket for it then gets KICK LEFT, as
   after a LEAVE.
+- That takes somebody still in the match who is there. While nobody is (the network every phone came
+  by is gone, a restart), nobody's line is the one that failed: no slot counts as left, and when even
+  the last one's 30 s are over the match is VOID. Who was heard last, or by how much, never decides a
+  winner. When somebody comes back before that, the others go on with what was left of their 30 s as
+  the last one went, so being back first by a moment puts nobody out (room.js _timeouts, _backAt;
+  test/restart.test.mjs).
+- When every line fell silent at once (within 2 s) and nobody was back for 20 s, some phones may have
+  given up before the way back was there: they try for 30 s from when they noticed, and one try can
+  hang for 10. So a side that does not come back from that has not lost: when only one side would be
+  left, the match is VOID (RESULT reason 2; KICK RESTARTED for who comes later). While two sides are
+  still in it, who stays away is out as ever and it goes on. A restart takes every line at once too:
+  its 20 s count from the save. (room.js _cutOff)
 - What still lasts of the round is told with that first full snapshot, to that phone alone, in the
   events there are (room.js _missed, _shows; test/comeback.test.mjs); a first join in the middle of a
   round gets the same:
@@ -957,10 +992,10 @@ PERSISTENCE
   save a wake): its config, its tick and clocks, each slot's player (joined, left, ready, next_seq,
   account, name, outfit, counts), the tickets it let in (their nonces) and the start of the round
   going on (rules.js roundSave: the round, the scores, the last winner, the round's gun, the picks,
-  the random generator's state, each fighter's gun and numbers and whether it had left) with the aim
-  measures as that round began. Positions, HP, ammo and items are not saved: a restart plays the
-  round again from its start. Nothing is saved after the result: the host drops the save in the
-  same write that keeps the result for wa-api (RESULTS).
+  a dealt match's guns in their order, the random generator's state, each fighter's gun and numbers
+  and whether it had left) with the aim measures as that round began. Positions, HP, ammo and items
+  are not saved: a restart plays the round again from its start. Nothing is saved after the result:
+  the host drops the save in the same write that keeps the result for wa-api (RESULTS).
 - A restarted room (a deploy, a runtime update, an eviction, the Node host's process) is made again
   from its last save (MatchRoom.restore). Within 60 s of the save, and at most 3 restarts in a
   match, it goes on: the lobby as it was (who joined and is ready; its clocks stood still while it
@@ -970,8 +1005,8 @@ PERSISTENCE
   ticket (RECONNECT; a ticket the room let in before needs no expiry), with the same next_seq and D.
   Otherwise (older, a fourth restart, a save it cannot read) the match is VOID at once (RESULT
   reason 2, reported as any result) and a socket gets KICK RESTARTED.
-- Everyone still in the match away past the 30 s hold at once (a restart nobody came back to, or
-  every phone's network gone): VOID. No slot order decides a winner.
+- A restart nobody comes back to within the 30 s: VOID, and so is one of 20 s or more that a side does
+  not come back from (RECONNECT). No slot order decides a winner.
 - A deploy restarts every object on Cloudflare (its sockets close): a match going on resumes as
   above, so a deploy costs at most the round going on.
 
@@ -984,17 +1019,18 @@ TICKETS
     paid room    {q, proto, numbers, tid, outfit?}: a started PAID CUSTOM challenge of the caller
     leave        {leave: true}: out of the queue, the custom room and the seat, on every host
   q is the search's random id (MATCHMAKING); group the accounts of the caller's group, itself in it.
-  The body is at most 8 KB (8,192 bytes: src/match.js TICKET_MAX; most other calls take 4 KB,
+  The body is at most 16 KB (16,384 bytes: src/match.js TICKET_MAX; most other calls take 4 KB,
   SERVER.txt AUTH); past it 413 "big", read no further. The largest ask this contract allows, each
-  field in its form at its longest (q 64, group 4, outfit 64, code 6, rules 400, tid, blocked and
-  friends 50 ids each, integrity 79) and every character of outfit and rules written as a 6-byte
-  \u escape, is 6,784 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character) at most
-  5,392. So a custom room's ask with both lists and a long rules text always reaches its checks
+  field in its form at its longest (q 64, group 4, outfit 64, code 6, rules 400, tid, blocked 200
+  and friends 50 ids, integrity 79) and every character of outfit and rules written as a 6-byte
+  \u escape, is 12,034 bytes; the games' own JSON (raw UTF-8, at most 3 bytes a character) at most
+  10,642. So a custom room's ask with both lists and a long rules text always reaches its checks
   (at 4 KB it could get 413 first).
   Every ask but leave may also carry who the player may meet (MATCHMAKING: BLOCKS AND FRIENDS
   ONLY), each field optional; an old phone sends none and nothing changes for it:
     blocked          the player's block list: a list of account ids (32 lowercase hex each), at
-                     most 50 (the games keep 50 blocks at most), a repeated id counted once
+                     most 200 (the Unity game keeps 200 blocks at most, the Godot game 50), a
+                     repeated id counted once
     challenges_from  his DUEL CHALLENGES FROM, as the games keep it: 0 EVERYONE, 1 FRIENDS ONLY,
                      2 NOBODY (absent: 0)
     friends          his friends: a list of account ids as blocked, at most 50 (the games keep 50
@@ -1086,6 +1122,8 @@ MATCHMAKING
 - QUICK MATCH: a bucket per (mode, trust). Its players wait oldest first (a group since its first
   member asked); a full set makes a room: 1 + 1 for 1 v 1, 2 + 2 for DUO, 4 + 4 for SQUAD, the sides
   filled from the oldest on (a group too big for the room left on a side waits for the next room).
+  With DUEL_GUN=deal the config of its 1 v 1 says deal: true (no other room's ever does), and the
+  room keeps it over a restart, whatever the host is set to then.
   BR: up to 100, every group its own team; it starts once 100 are there, or once its oldest has
   waited 60 s with two teams there at least.
   A group: each member asks with the same list of the group's accounts (itself in it; at most a
@@ -1150,8 +1188,9 @@ RESULTS
   network, 10 s without an answer) is tried again after 30 s, then every minute for half an hour,
   then after 2, 4, 8 ... minutes, at most every 6 hours, and given up (logged) 3 days after the
   report was made; the report that has waited longest goes first. So in that half hour a result is
-  there within a minute once wa-api answers again. A paid room whose result has not come by its
-  deadline is refunded (PAID ROOMS).
+  there within a minute once wa-api answers again. When the machine's clock is set back meanwhile, a
+  report waits one such wait more at most. A paid room whose result has not come by its deadline is
+  refunded (PAID ROOMS).
 - wa-api (src/match.js) applies a report once (its id; a room's result once, even sent twice at
   the same moment): match_results keeps the row, and in the same batch every player's scores and
   the bans they bring (ANTI-CHEAT c); a tampering report bans at the account's next level
@@ -1186,15 +1225,15 @@ RESULTS
     no vote and is not waited for. With every player seated every vote is the same: that side is
     paid, or everybody is refunded. The money rules are the usual ones: only who votes changes.
   - VOID (a fault in the room; a restart or a stall too long to go on: PERSISTENCE, TIMING; nobody
-    of any side there any more: RECONNECT; the lobby's 60 s without both sides, or without every
-    slot with the round-trip cap on: ROUND TRIPS) is the seated players' -1. With every player
-    seated, everybody is refunded ('draw'). With some seated, it is their own "no result": in a
-    Godot challenge the others' phone votes count with it (in 1 v 1 against the other's win: a
-    'split' refund, as two phone reports that do not agree). When nobody of one side entered the
-    match (no seat; in a Godot challenge no beat and no vote either), every fee goes back, why
-    'nostart', whatever the side that came says (the owner's decision of 11 Dec 2026: MONEY_AUTO
-    R9): in a Unity room as soon as the room reports, else NOSTART (5 min) after START. A side
-    that left during the match: the other side wins (reason 1).
+    of any side there any more, or a side not back since every line was lost at once: RECONNECT; the
+    lobby's 60 s without both sides, or without every slot with the round-trip cap on: ROUND TRIPS)
+    is the seated players' -1. With every player seated, everybody is refunded ('draw'). With some
+    seated, it is their own "no result": in a Godot challenge the others' phone votes count with it
+    (in 1 v 1 against the other's win: a 'split' refund, as two phone reports that do not agree).
+    When nobody of one side entered the match (no seat; in a Godot challenge no beat and no vote
+    either), every fee goes back, why 'nostart', whatever the side that came says (the owner's
+    decision of 11 Dec 2026: MONEY_AUTO R9): in a Unity room as soon as the room reports, else
+    NOSTART (5 min) after START. A side that left during the match: the other side wins (reason 1).
   - No report (a host gone for good): nothing is written, and the deadline (MATCH_MAX after its
     start) decides by the usual rule, in which a seated player is there and has not voted:
     everybody is refunded ('noreport' when nobody voted; 'unconfirmed' when phones of a Godot
@@ -1229,6 +1268,9 @@ HOSTS AND STORAGE (free first)
               in the same write); tamper(account, reason, evidence, slot) for ANTI-CHEAT b.
     seed      a random u32 for the match (spread, the drawn guns); error(e) logs a fault (ROOM
               LIFECYCLE 5); done() when the room has closed.
+- Both hosts read DUEL_GUN, who says the gun of a quick 1 v 1: pick (a player; also when it is not
+  set) or deal (the server: ROOM LIFECYCLE 3). Another word stops the start and the log says which
+  there are (Cloudflare: the matchmaker's object does not start, every ask fails with that sentence).
 - The Cloudflare host (src/cf/, Worker "wa-match"): one Durable Object per room, named by the
   room id (with room_pass on, only once its pass checks: PROTOCOL V1: GENERAL; then no other name
   reaches or makes an object) and placed near India (location hint "apac" on the first call), the
@@ -1260,9 +1302,10 @@ HOSTS AND STORAGE (free first)
   node:crypto: no dependency). One command, from server/match/:
       MATCH_TICKET_KEY=... MATCH_SERVER_KEY_NODE=... MATCH_API_URL=https://<wa-api> node src/node/main.js
   (and PORT 8080, MATCH_HOST 127.0.0.1, MATCH_DB match.db, the SQLite file, on a disk that outlives
-  the process, MATCH_FULL_AT and MATCH_PROCS below, ROOM_LIMITS as on Cloudflare). The keys are
-  secrets in the environment, never in a file; a key missing is logged and then works as on
-  Cloudflare (every ticket refused; no ask taken, no report sent). It listens on localhost; the
+  the process, MATCH_FULL_AT and MATCH_PROCS below, DUEL_GUN above, ROOM_LIMITS as on Cloudflare).
+  The keys are secrets in the environment, never in a file; a key missing is logged and then works
+  as on Cloudflare (every ticket refused; no ask taken, no report sent). Once it listens it logs one
+  line: the address, how many rooms it made again, and DUEL_GUN. It listens on localhost; the
   integrator puts TLS in front (a reverse proxy with a certificate) and gives wa-api its https
   address (MATCH_NODE_URL). Its routes are the Worker's: GET /v1/match/<room id>
   (a room it does not have: KICK ROOM_CLOSED) and wa-api's signed POST /v1/mm (its matchmaker in
@@ -1283,6 +1326,13 @@ HOSTS AND STORAGE (free first)
     headers within 10 s and all of it within 15 s. Behind a proxy on the same machine or a private
     network the address is the last one of X-Forwarded-For (the proxy must set it). A closed room
     still answers a late socket with its KICK for 2 minutes, then it is forgotten.
+  - its clocks: what the host times itself (an address's new sockets, who waits for a match) is on a
+    clock nobody sets, so a player whose line dropped comes back at once whatever happens to the
+    machine's own. The rooms are on the machine's: it may be set, or stand still for a moment, and
+    the match goes on (TIMING). The signatures, the tickets' expiry and the saves need it to be right
+    (NTP), and better slewed than stepped. Each such moment is still a hole in every match on the
+    machine: while matches run no snapshot, backup or move of it that stops it, and none of its
+    memory swapped out.
   - LATE AND FULL (src/node/place.js; the setting MATCH_FULL_AT, 30 to 95, in % of a core: without
     it nothing of this runs and the host is never full). A room costs, by its players: up to 2 of
     them 4 % of a core, 4: 6, 8: 7, 16: 8, 32: 9, 50: 10, 75: 15, 100: 19 (2, 8, 50 and 100 as
@@ -1353,8 +1403,9 @@ HOSTS AND STORAGE (free first)
       there and the process starts without them). In any other trouble (a full disk, a locked file)
       the file stays, the reports in it wait, and the process tries again.
     * GET /state says how the parent and each process are: rooms, players, how busy and how late
-      (the last 10 s), reports that wait, deaths. Numbers only, no id, account, address or key; it
-      is for the machine itself: a live host's proxy passes the two routes above and nothing else.
+      (the last 10 s), reports that wait, deaths; and DUEL_GUN's word (duel_gun). No id, account,
+      address or key; it is for the machine itself: a live host's proxy passes the two routes above
+      and nothing else.
       The log says the same in one line, once a minute and at each change. GET / answers 503
       instead of 404 once no process was ready for 30 s (for a health check).
     * SIGTERM or SIGINT to the parent: as above for every process, within 4 s. When the parent
@@ -1369,9 +1420,10 @@ HOSTS AND STORAGE (free first)
   matchmaker (POST /v1/mm) and a host reports to wa-api (POST /v1/match/report). Each carries
   X-WAM-Ts (unix ms) and X-WAM-Sig = base64url(HMAC-SHA256(the host's key, "WAM1\n" method "\n"
   path "\n" ts "\n" the body's SHA-256 in hex)); the receiver takes a time within 60 s of its own
-  clock only, and an ask of at most 16 KB. A copy sent again within the 60 s changes nothing: an ask
-  answers the same seat again, a report carries its own id. Each host has a key of its own, at
-  least 32 characters: MATCH_SERVER_KEY_CF (a wrangler secret of wa-match; it makes the room passes
+  clock only, and an ask of at most 16 KB (src/host/mm.js MAX_ASK; the largest, a team's search with
+  200 blocks and 50 friends, is 9.6 KB: test/ask_size.test.mjs). A copy sent again within the 60 s
+  changes nothing: an ask answers the same seat again, a report carries its own id. Each host has a
+  key of its own, at least 32 characters: MATCH_SERVER_KEY_CF (a wrangler secret of wa-match; it makes the room passes
   too) and MATCH_SERVER_KEY_NODE (the Node host's environment); wa-api holds both, signs an ask with
   that host's key and checks a report with the key of the host it names, so one host's key cannot
   speak for the other. Until wa-api does so, a host without its own key uses the one key both had
@@ -1430,13 +1482,11 @@ b. Proven tampering closes the socket at once (KICK) and bans the account, when 
                   second HELLO (the official client's codec is checked against the vectors file)
      TOO_BIG      a message over the limit
      FLOOD        160 messages dropped by the bucket within 10 s (LIMITS)
-     IMPOSSIBLE   more than 240 early or duplicate input ticks within 10 s (ticks sent 40 % faster
-                  than real time, or the same ticks again: an honest phone keeps to the room's pace
-                  through byte 9 and TCP never repeats a message; its stalls and bad networks only
-                  make LATE ticks, which never count here; nor do those that look early or come
-                  twice only because the room itself stood still: TIMING), or more than 30 input
-                  ticks with impossible values in a match (LIMITS: the official client sends none; a
-                  late tick that stands in for a missing one is read as strictly: TIMING)
+     IMPOSSIBLE   more than 30 input ticks with impossible values in a match (LIMITS: the official
+                  client sends none; a late tick that stands in for a missing one is read as
+                  strictly: TIMING)
+   Early and duplicate input ticks are never reported, however many: the room drops them, so they win
+   nothing, and an honest phone sends them too when the machine under the room stood still (TIMING).
    Refused but never banned: anything before a valid HELLO (NO_HELLO, a malformed or oversized
    HELLO, BAD_VERSION, BAD_NUMBERS) and every ticket refusal (BAD_TICKET, TICKET_EXPIRED,
    TICKET_USED, ROOM_FULL, ROOM_CLOSED). The owner asked for forged, expired and replayed tickets

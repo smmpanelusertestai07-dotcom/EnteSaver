@@ -14,7 +14,7 @@ import { choose, costOf, least, loadOf } from './place.js';
 
 const OFF = Object.freeze({ ok: false, err: 'off' });
 
-/** The clock all processes of a machine share, in ms (since the machine began). */
+/** The clock all processes of a machine share, in ms (since the machine began); nobody sets it. */
 export function clock() {
   const [s, ns] = process.hrtime();
   return s * 1000 + ns / 1e6;
@@ -24,9 +24,9 @@ export class Desk {
   /**
    * procs: the machine's processes (machine.js Proc: each one a place of place.js, too); where: room
    * id -> its process; limit: MATCH_FULL_AT; count: how many processes the machine is meant to have;
-   * makeMs: how long a process has to make a room.
+   * makeMs: how long a process has to make a room; duelGun: DUEL_GUN (host/mm.js).
    */
-  constructor({ procs, where, limit, count, makeMs, now, log }) {
+  constructor({ procs, where, limit, count, makeMs, now, log, duelGun }) {
     Object.assign(this, { procs, where, limit, count, makeMs, log });
     this.n = 0;
     this.makes = new Map();                  // n -> a make not answered yet
@@ -37,6 +37,7 @@ export class Desk {
       fits,
       full: (mode, n) => !fits(mode, n) && !procs.some((p) => p.starting),
       back: true,
+      duelGun,
     });
   }
 

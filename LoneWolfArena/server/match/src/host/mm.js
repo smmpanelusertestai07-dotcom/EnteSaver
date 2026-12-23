@@ -13,12 +13,22 @@ import { MODE } from '../core/codec.js';
 import { MM, Matchmaker, askOf } from '../core/matchmaker.js';
 
 export const MM_PATH = '/v1/mm';
-export const MAX_ASK = 16384;              // bytes of one ask, at most
+export const MAX_ASK = 16384;              // bytes of one ask, at most (the largest, 200 blocks and 50 friends in it: 9,553)
 const SECOND = 1000, LATE = 2000;          // the host's word comes every second; later than this, the machine stood still
 
 export function randomHex(bytes) {
   const b = crypto.getRandomValues(new Uint8Array(bytes));
   return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * A host's setting DUEL_GUN, who says the gun of a quick 1 v 1: 'pick', one of its two players (also
+ * when nothing is set), or 'deal', the server (core/rules.js Match). Any other word stops the host's start.
+ */
+export function duelGunOf(word) {
+  if (word === undefined || word === '' || word === 'pick') return 'pick';
+  if (word === 'deal') return 'deal';
+  throw new Error('DUEL_GUN: pick (one of the two players picks the gun of a quick 1 v 1) or deal (the server deals it)');
 }
 
 /** A 6-digit room code that does not start with 0 (easy to read out). */
@@ -27,13 +37,15 @@ export const randomCode = () => String(100000 + (crypto.getRandomValues(new Uint
 export class HostMatchmaker {
   /**
    * fits, full: the two questions of a host that can be full (none: it never is); back: a lobby
-   * whose START got no room is there again (core/matchmaker.js; node/desk.js asks for it).
+   * whose START got no room is there again (core/matchmaker.js; node/desk.js asks for it); duelGun:
+   * duelGunOf the host's setting (none: 'pick').
    */
-  constructor(makeRoom, now = () => Date.now(), { fits, full, back } = {}) {
+  constructor(makeRoom, now = () => Date.now(), { fits, full, back, duelGun } = {}) {
     this.makeRoom = makeRoom;
     this.hostNow = now;
     this.stood = 0;                   // ms the machine stood still, in all
     this.ran = null;                  // when the host said last that it runs (null: it never did)
+    this.last = this.least = -Infinity;   // the time said last; the least there may be (_clock)
     this.made = null;                 // the rooms the ask on its way asked for
     this.making = new Set();          // ids of rooms being made (an ask waits for its makeRoom)
     this.mm = new Matchmaker({
@@ -44,17 +56,22 @@ export class HostMatchmaker {
       fits,
       full,
       back,
+      duelGun,
     });
   }
 
-  /** The matchmaker's clock, ms: the host's less what the machine stood still. */
+  /**
+   * The matchmaker's clock, ms: the host's less what the machine stood still. An ask read before that was
+   * noticed had a later time already: the clock stands until it is there again, it never goes back.
+   */
   _clock() {
     const at = this.hostNow();
     if (this.ran !== null && at - this.ran > SECOND + LATE) {
       this.stood += at - this.ran - SECOND;
       this.ran = at - SECOND;
+      this.least = this.last;
     }
-    return at - this.stood;
+    return (this.last = Math.max(at - this.stood, this.least));
   }
 
   /** The host runs (its timer, every second). */
