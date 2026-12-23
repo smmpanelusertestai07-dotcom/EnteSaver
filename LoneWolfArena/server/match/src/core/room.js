@@ -158,6 +158,7 @@ class Player {
     this.run = -1;               // the first of the ticks it sends one after the other now (_newRun)
     this.back = false;           // told that it is early, and not gone back since
     this.again = 0;              // it went back: so many of the ticks it sends again the room can have already
+    this.deaf = 0;               // so many of its early ticks counted since the last one that came in time: it goes on as before
     this.nextSeq = 0;
     this.queue = new Map();      // seq -> a cleaned input tick
     this.recv = new Float64Array(RING).fill(-1);
@@ -448,7 +449,7 @@ export class MatchRoom {
     const lost = this.skips.add(this.stoodAt, skipped);
     this.measures.stood(this.tick);
     for (const p of this.slots) {
-      p.owed = p.told === KNOWS ? skipped : p.owed + skipped;
+      p.owed += skipped;
       p.told = UNTOLD;
     }
     for (const c of this.conns.values()) {
@@ -902,6 +903,8 @@ export class MatchRoom {
         continue;
       }
       p.recv[k] = s;
+      p.deaf = 0;
+      if (p.told === KNOWS) p.owed = 0;
       p.queue.set(s, this._clean(p, t, view0 + i));
     }
   }
@@ -951,7 +954,8 @@ export class MatchRoom {
    * the tick the room steps next. What the room skipped itself is not held against a phone. Its clock went on while the
    * machine stood still, so its ticks are that much further ahead: none of them counts until it heard so. And once it goes
    * back as it is told to, the ticks it sends again come twice where the room has them: once each, and none of those counts.
-   * Who goes on as before though he heard, who sends more of them twice and who is further ahead than the room fell behind
+   * Who goes on as before though he heard (longer than the few ticks that are on their way then: he is not waited for again
+   * until one of his ticks came in time), who sends more of them twice and who is further ahead than the room fell behind
    * counts as ever, and all of them are dropped as ever.
    */
   _badTick(p, rel, now, early) {
@@ -959,12 +963,14 @@ export class MatchRoom {
     // later does it hear (first the room has to step the ticks it sent before)
     const lost = Math.max(p.owed, this.skips.add(now, 0));
     if (now - this.stoodAt < LIMITS.WINDOW_S * 1000 + (lost * 1000) / TICK_HZ) {
-      if (early && p.told !== KNOWS && rel < LIMITS.QUEUE + LIMITS.CATCH_UP + lost && this._answers(p, now)) return;
+      const waits = p.told !== KNOWS && p.deaf <= LIMITS.QUEUE && this._answers(p, now);
+      if (early && waits && rel < LIMITS.QUEUE + LIMITS.CATCH_UP + lost) return;
       if (!early && p.again > 0) {
         p.again--;
         return;
       }
     }
+    if (early) p.deaf++;
     const n = p.bad.add(now);
     if (n > this.lim.BAD_TICKS && p.conn) this._kick(p.conn, KICK.IMPOSSIBLE, `${n} early or duplicate input ticks in ${this.lim.WINDOW_S} s`);
   }

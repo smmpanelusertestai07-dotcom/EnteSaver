@@ -430,21 +430,25 @@ TIMING
     they measure, a ticket's expiry, the windows that things are counted in. Whatever wakes the room
     first, its timer or a message that waited, sees the standstill before anything is judged by a
     time. A save has the host's times (PERSISTENCE counts on from them).
-  * The phones' clocks went on, so their ticks look early until they have found back, and some come
-    twice as they do. The room drops and counts them as ever, but does not hold them against the
-    phone (ANTI-CHEAT b). An early one, no further ahead than the room fell behind since the phone
-    heard of it last, does not count until it has heard that it is early: the room sends a PING
-    right behind the first snapshot that tells it so, and the answer (or one to a later PING) says
-    that it has read both. A phone on a line that lives answers all of them, so one that has
-    answered none for as long as IDLE takes is not waited for, and none is for longer than the room
-    lost and the window (WINDOW_S) after its last standstill. (A phone that jumped on or went back
-    takes no snapshot for its new ticks before the room has stepped the first of them; and one that
-    stood still itself soon after a standstill of the room's jumps to where it takes the room to be,
-    too far on: it has to hear it again. room.js _newRun.) One that comes twice does not count when
-    the phone was told to go back and did: each tick once that it sends again and the room can have,
-    until it goes back untold. All other ticks count as if the room had never stood still, so who
-    sends them as no honest phone does is put out as soon as ever, but for what the room stood and
-    the round trip in which his phone hears of it.
+  * The phones' clocks went on, so their ticks look early until they have found back, and some
+    come twice as they do. The room drops and counts them as ever, but does not hold them against
+    the phone (ANTI-CHEAT b). An early one, no further ahead than all the room fell behind since a
+    tick of the phone's last came in time with nothing left to hear, does not count until it has
+    heard that it is early: the room sends a PING right behind the first snapshot that tells it
+    so, and the answer (or one to a later PING) says that it has read both. (Heard is not yet
+    back: a phone that waits for the room and stumbles meanwhile goes on from as far ahead as it
+    was.) One that has heard and goes on as before, for longer than the few ticks that are on
+    their way then, is waited for again only once a tick of its came in time. A phone on a line
+    that lives answers all the PINGs, so one that has answered none for as long as IDLE takes is
+    not waited for, and none is for longer than the room lost and the window (WINDOW_S) after its
+    last standstill. (A phone that jumped on or went back takes no snapshot for its new ticks
+    before the room has stepped the first of them; and one that stood still itself soon after a
+    standstill of the room's jumps to where it takes the room to be, too far on: it has to hear it
+    again. room.js _newRun.) One that comes twice does not count when the phone was told to go
+    back and did: each tick once that it sends again and the room can have, until it goes back
+    untold. All other ticks count as if the room had never stood still, so who sends them as no
+    honest phone does is put out as soon as ever, but for what the room stood and the round trip
+    in which his phone hears of it.
   * The messages of the whole standstill come at once: the buckets (LIMITS) filled meanwhile as if
     the room had run.
   * A paid room that measures a line begins again (ROUND TRIPS): an answer that lay in the machine

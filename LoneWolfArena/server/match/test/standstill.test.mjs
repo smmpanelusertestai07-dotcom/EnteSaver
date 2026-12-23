@@ -140,27 +140,63 @@ test('a phone that stood still itself while the machine did takes the room for f
   }
 });
 
+/**
+ * Slow phones that stand still themselves for a moment every second: each time their clocks start again further on than
+ * the room is, and what they read before the room is there tells them nothing.
+ */
+function hiccups({ m, phones }, times) {
+  for (let i = 0; i < times; i++) {
+    for (const p of phones) p.nap(150);
+    m.advance(1000);
+  }
+}
+
 test('a slow phone that stands still itself again and again after the machine did, so it hears late that it is early: nobody pays', () => {
   for (const first of ORDERS) {
-    const w = fightOn(first, { limits: STRICT, each: [{ way: 40 }, { way: 100 }] }), { m, room, phones: [a, b] } = w, what = `the ${first} first`;
-    // each time its clock starts again further on than the room is, and what it reads before the room is there tells it nothing
-    const naps = (times) => {
-      for (let i = 0; i < times; i++) {
-        for (const p of [a, b]) p.nap(150);
-        m.advance(1000);
+    for (const heard of [false, true]) {
+      const w = fightOn(first, { limits: STRICT, each: [{ way: 40 }, { way: 100 }] }), { m, room, phones } = w;
+      const what = `the ${first} first${heard ? ', it had heard and waited for the room' : ''}`;
+      if (heard) {
+        m.stand(2200);
+        m.advance(500);                          // (it went back ...)
+        m.stand(1100);
+        m.advance(600);                          // (... and the room has ticks of its from before that: it waits)
+      } else {
+        m.later(1300, () => { for (const p of phones) p.nap(150); });
+        m.stand(1500);
+        m.advance(100);
       }
-    };
-    m.later(1300, () => { a.nap(150); b.nap(150); });
-    m.stand(1500);
-    m.advance(100);
-    naps(6);
-    m.stand(4300);
-    m.advance(100);
-    naps(5);
-    m.advance(12000);
-    nobodyPaid(w, what);
-    everybodyPlays(w, what);
-    assert.ok(room.slots.every((p) => p.bad.sum === 0), `${what}: not one of their ticks is held against them`);
+      hiccups(w, heard ? 1 : 6);
+      m.stand(4300);
+      m.advance(100);
+      hiccups(w, heard ? 10 : 5);
+      m.advance(12000);
+      nobodyPaid(w, what);
+      everybodyPlays(w, what);
+      assert.ok(room.slots.every((p) => p.bad.sum === 0), `${what}: not one of their ticks is held against them`);
+    }
+  }
+});
+
+test('a phone that heard it is early and waits for the room, and stumbles before the room is there: it is as far on as all the room lost meanwhile', () => {
+  for (const limits of [undefined, STRICT]) {
+    for (const first of ORDERS) {
+      for (const last of [200, 1000]) {
+        const what = `${last} ms at last, the ${first} first${limits ? ', the strictest numbers' : ''}`;
+        const w = fightOn(first, { limits, each: [{ way: 40 }, { way: 100 }] }), { m, room } = w;
+        m.stand(2200);
+        m.advance(300);                          // (it went back ...)
+        m.stand(4300);
+        m.advance(400);                          // (... and the room has ticks of its from before that: it waits)
+        m.stand(last);
+        m.advance(100);
+        hiccups(w, 12);                          // (its clock starts again from there, and it hears nothing new for long)
+        m.advance(12000);
+        nobodyPaid(w, what);
+        everybodyPlays(w, what);
+        assert.ok(room.slots.every((p) => p.bad.sum === 0), `${what}: not one of their ticks is held against them`);
+      }
+    }
   }
 });
 
@@ -256,13 +292,16 @@ const DISHONEST = {
     };
   },
   'far ahead of the room all the time': (a) => ownTicks(a, 40, 1),
-  'far ahead of what the room says, and for long no word to its PINGs': (a) => {
-    silent(a, () => true);
-    a.m.advance(LIMITS.IDLE_MS);
+  'far ahead of what the room says all the time': (a) => {
     a._steer = (ack) => {
       const next = ack + 1 + a.trip + 40;
       if (Math.abs(a.next - next) > 3) a._run(next, a.m.t);
     };
+  },
+  'far ahead of what the room says from one moment on, and for long before it no word to its PINGs': (a) => {
+    silent(a, () => true);
+    a.m.advance(LIMITS.IDLE_MS);
+    a.m.later(600, () => DISHONEST['far ahead of what the room says all the time'](a));     // (while the machine stands still)
   },
   'a clock that runs half again as fast': (a) => ownTicks(a, 0, 1.5),
   'a clock that runs a little fast': (a) => ownTicks(a, 0, 1.05),
@@ -338,6 +377,21 @@ test('further ahead than the room fell behind: put out and reported after a stan
   }
 });
 
+test('a phone that was early once and found back: after a standstill it is waited for as every other', () => {
+  for (const first of ORDERS) {
+    const w = fightOn(first, { limits: STRICT }), { m, room, phones: [a] } = w, what = `the ${first} first`;
+    a._run(a.next + 30, m.t);                    // (it took the room for further on)
+    m.advance(10000);
+    const held = room.slots[0].bad.sum;
+    assert.ok(held > LIMITS.QUEUE, `${what}: early for a while (${held})`);
+    m.stand(1500);
+    m.advance(5000);
+    nobodyPaid(w, what);
+    everybodyPlays(w, what);
+    assert.equal(room.slots[0].bad.sum, held, `${what}: not one more of its ticks is held against it`);
+  }
+});
+
 test('ticks numbered by the newest snapshot, far ahead: found out on a machine that stood still too', () => {
   for (const stood of [0, 1000]) {
     const { m, phones: [a, b] } = fightOn('timer');
@@ -348,9 +402,10 @@ test('ticks numbered by the newest snapshot, far ahead: found out on a machine t
       a.send(a.sock, { type: CT.INPUT, count: 2, seq, viewTick: 0, viewFrac: 0, ticks: [tickOf({}), tickOf({})] });
       m.later(2 * TICK_MS, next);
     };
-    a._frame = a._steer = () => {};
-    next();
-    m.advance(500);
+    m.later(1, () => {                           // (as the machine stands still)
+      a._frame = a._steer = () => {};
+      next();
+    });
     m.stand(stood);
     const from = m.t, most = (LIMITS.BAD_TICKS + 1) * TICK_MS + (stood ? LIMITS.WINDOW_S * 1000 + stood : 0) + 200;
     while (a.kicks.length === 0 && m.t - from < 40000) m.advance(10);
