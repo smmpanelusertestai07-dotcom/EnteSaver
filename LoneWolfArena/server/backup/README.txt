@@ -179,7 +179,8 @@ from server/backup; N is the run: HOME's LAST BACKUP, or SELECT run, day, state 
         once more when b took longer. (For a few rooms, FORCE REFUND on each in the panel does it too.)
      b. Every other Worker that has the money database gets the new one's id in the DB block of its
         wrangler.toml and is deployed again, as many of them as are live: wa-api, wa-pay, wa-match,
-        wa-relay, wa-dl and wa-backup (one that is forgotten goes on with the old one).
+        wa-relay, wa-dl, wa-site (../SITE.txt DEPLOY) and wa-backup (one that is forgotten goes on
+        with the old one).
      c. A look at ROOMS, WITHDRAWALS and COIN ORDERS some minutes later, then MAINTENANCE off.
      wa-backup notices the other database by itself: its marks' rows are not there any more, so its
      next run copies the APPEND tables whole once.

@@ -42,8 +42,9 @@ describe('the parts', () => {
     assert.equal(r.state, 'ok');
     assert.equal(r.tables, names.length);
     // (the 16 copied tables of migrations 0001..0013 and pay/, 0014's player_bans (its reports,
-    // report_checks and report_days are left out) and 0015's gift_backs)
-    assert.equal(names.length, 18);
+    // report_checks and report_days are left out), 0015's gift_backs and 0023's site_days, the
+    // public website's numbers)
+    assert.equal(names.length, 19);
     for (const t of names) {
       assert.deepEqual(copiedOf(env, 1, t), tableRows(env.DB, t), t);
       assert.equal(m.tables[t].rows, 40, t);
@@ -225,7 +226,7 @@ describe('not everything fits: what is left out is named, the rest is kept', () 
     const env = backupEnv();
     seed(env.DB, 0, 10);
     const small = Object.keys(planOf(rowsOf(env.DB, "SELECT type, name, tbl_name AS tbl, sql FROM sqlite_master")).tables).length;
-    const others = ['gifts', 'gift_backs', 'pay_events', 'config', 'admin_log', 'downloads', 'match_trust', 'match_actions', 'match_breaker', 'player_bans'];
+    const others = ['gifts', 'gift_backs', 'pay_events', 'config', 'admin_log', 'downloads', 'site_days', 'match_trust', 'match_actions', 'match_breaker', 'player_bans'];
     assert.equal(small, others.length + CORE.length + ROOMS.length, 'every copied table is in one of the three groups');
     seed(env.DB, 10, 1500, ['ledger']);
     const max = needOf(env.DB, ['accounts', 'withdrawals', 'pay_orders', ...ROOMS]) + 4 * needOf(env.DB, others);
@@ -529,7 +530,7 @@ describe('the run row', () => {
     };
     const got = await backup(env, sunday(0));
     const r = runRow(env, 1);
-    assert.deepEqual([r.state, r.tables, r.rows, r.bytes], ['ok', 18, 180, got.bytes]);
+    assert.deepEqual([r.state, r.tables, r.rows, r.bytes], ['ok', 19, 190, got.bytes]);
     assert.ok(Number.isInteger(r.took_ms) && r.took_ms >= 0);
     // the size after the batch that wrote the parts (Q5; Q0 was the first)
     assert.equal(sizes.length, 2);

@@ -84,6 +84,8 @@ LIVE TODAY (23 Dec 2026, evening)
                              one replaced), an index for them and one for a day's paid rooms
     0022_support.sql         new tables support_tickets, support_msgs and support_days (SUPPORT: used
                              once the setting support is on)
+    0023_site.sql            new table site_days, the website's numbers per day (where SITE.txt has run
+                             this file before, it changes nothing)
          None of them deletes or changes anything that is there: each only adds a table, an index or a
          column with a default. The Workers that are live today work on with all of them: the tests of
          the commit that wa-api runs, 691 with the panel's, the webhook's, the relay's and the download
@@ -331,6 +333,7 @@ LIVE TODAY (23 Dec 2026, evening)
 14. NOT IN THIS LIST, AND WHY
   - wa-relay: this tree's is the live one. wa-dl: a deploy of its own, with the first release of the new
     game (README.txt DOWNLOAD SITE), before step 11. wa-qa: its own paper (qa/README.txt).
+  - wa-site, the public website: its own Worker, with a paper of its own (SITE.txt).
   - Not built: a page for looking at a paid result again, an ERASE of one's own account, moving an account
     to a new phone by a signed call, messages to everybody, alerts on the phone.
   - Deleting old payment data after a time: the owner's decision keeps all data.

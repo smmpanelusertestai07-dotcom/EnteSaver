@@ -21,6 +21,7 @@ for (const [name, dir] of [
   ['wa-pay', 'pay/'],
   ['wa-admin', 'admin/'],
   ['wa-dl', 'dl/'],
+  ['wa-site', 'site/'],
   ['wa-diag', 'diag/'],
   ['wa-backup', 'backup/'],
 ]) {

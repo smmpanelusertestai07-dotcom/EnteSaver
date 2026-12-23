@@ -1,0 +1,40 @@
+# The game's public website (see src/app.js and ../SITE.txt): static files that Cloudflare answers by
+# itself, and a small Worker for the download, the short links and the numbers. A Worker of its own,
+# with no secret. What changes the site is not here but in brand.json (name, domain, state, ...): the
+# domain is given to the deploy command (SITE.txt), so it stands in one place only.
+name = "wa-site"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+# writes the pages into build/public before every deploy, and stops it when they are not fit to be
+# seen. wrangler runs it in the folder it is started in: always start it in the folder server/
+[build]
+command = "node site/tools/build.mjs"
+
+[assets]
+directory = "./build/public"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"
+# the only addresses that call the Worker (links.json: a new short link starts with tg, yt, ig or wa)
+run_worker_first = ["/get", "/dl/*", "/app", "/tg*", "/yt*", "/ig*", "/wa*"]
+
+# Workers Logs without invocation logs: those would keep every visitor's address.
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false
+
+# the store the game's file lies in (its parts under keys of their own: "s:<id>:000", ...)
+[[kv_namespaces]]
+binding = "KV"
+id = "212c4494c2c247db816b401ffb957b92"
+
+# the game's database: the numbers per day (tables site_days and downloads)
+[[d1_databases]]
+binding = "DB"
+database_name = "wolf-arena"
+database_id = "0773e314-8ad7-48bb-aac5-e0d9fd98f7c7"

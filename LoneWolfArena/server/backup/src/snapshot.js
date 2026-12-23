@@ -115,7 +115,7 @@ export const SKIP_PREFIXES = Object.freeze(['sqlite_', 'd1_', '_cf_']);
 export const APPEND = Object.freeze(['ledger', 'admin_log', 'pay_events', 'gifts', 'gift_backs']);
 export const FULL = Object.freeze([
   'accounts', 'challenges', 'entries', 'pay_orders', 'withdrawals', 'config', 'match_paid', 'match_seats',
-  'downloads', 'match_trust', 'match_actions', 'match_breaker', 'player_bans',
+  'downloads', 'site_days', 'match_trust', 'match_actions', 'match_breaker', 'player_bans',
 ]);
 // (the first four: in every copy, SIZE)
 export const CORE = Object.freeze(['accounts', 'withdrawals', 'pay_orders', 'ledger']);

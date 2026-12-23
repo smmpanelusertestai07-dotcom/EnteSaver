@@ -1,0 +1,42 @@
+{
+  "state": "soon",
+  "name": "NAME",
+  "short_name": "NAME",
+  "studio": "STUDIO",
+  "domain": "DOMAIN",
+  "handles": {
+    "telegram": "TELEGRAM",
+    "youtube": "YOUTUBE",
+    "instagram": "INSTAGRAM",
+    "whatsapp": "WHATSAPP"
+  },
+  "launch": {
+    "day": "2026-12-27",
+    "hour": "HOUR"
+  },
+  "contact": {
+    "mail": "support",
+    "complaints_officer": "OFFICER"
+  },
+  "app": {
+    "package": "PACKAGE",
+    "version": "VERSION",
+    "version_code": 0,
+    "bytes": 0,
+    "about_mb": 90,
+    "free_mb": 300,
+    "min_sdk": 25,
+    "sha256": "SHA256",
+    "certificate_sha256": "CERTIFICATE",
+    "rights": [
+      "ACCESS_NETWORK_STATE",
+      "ACCESS_WIFI_STATE",
+      "CHANGE_WIFI_MULTICAST_STATE",
+      "INTERNET",
+      "RECORD_AUDIO",
+      "VIBRATE"
+    ],
+    "released": "2026-12-27"
+  },
+  "updated": "2026-12-23"
+}

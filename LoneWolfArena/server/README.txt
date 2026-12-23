@@ -15,7 +15,7 @@ FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the two crons: the sweep every 5 minutes, and the notes
                              cron at minutes 3, 8, .. 58 (THE INBOX below; src/notify.js NOTES_CRON)
-  migrations/0001..0022      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0023      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
                              (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
@@ -30,7 +30,8 @@ FILES
                              of an account (rec_old, rec_old_until) and two indexes (POST
                              /v1/recovery/new and paid_rooms_day_max: SETTINGS below),
                              0022_support.sql the tickets of SUPPORT (below; unused while the
-                             setting support is off).
+                             setting support is off), 0023_site.sql the public website's numbers
+                             per day (SITE.txt; only wa-site writes them).
                              Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
@@ -95,6 +96,10 @@ FILES
                              fonts and pictures; tools/pack.sh (publishes a build or goes back to
                              the previous one), tools/make_site.py (the pictures, from the game's
                              own screenshots), tools/check_local.mjs (an optional check in workerd)
+  site/                      Worker "wa-site": the public website, where everybody downloads the
+                             game: pages that Cloudflare serves by itself and a small Worker for
+                             the download, the short links and the numbers per day. All of it:
+                             SITE.txt
   match/                     Worker "wa-match": the referee of online matches, one Durable Object
                              per room, and its Node host (MATCH SERVER below; design/
                              MATCH_SERVER.txt)
@@ -118,6 +123,7 @@ FILES
   diag/test/*.test.mjs       wa-diag's tests; backup/test/*.test.mjs wa-backup's (the money
                              database behind a stand-in that refuses anything but a read)
   qa/test/*.test.mjs         wa-qa's tests (its answers are wa-dl's at the test link; deploy.sh)
+  site/test/*.test.mjs       wa-site's tests (every page in its three states, the download, the tools)
   tools/smoke.mjs            walks the API (and with --relay the relay) against running Workers the
                              way two phones would
   tools/fill_bought.sql      fills accounts.bought_paise again (migration 0009's own fill; DEPLOY)
@@ -141,8 +147,8 @@ TEST
   npm install
   npm test
   (= node --test test/*.test.mjs relay/test/*.test.mjs pay/test/*.test.mjs admin/test/*.test.mjs
-  dl/test/*.test.mjs match/test/*.test.mjs diag/test/*.test.mjs backup/test/*.test.mjs
-  qa/test/*.test.mjs: offline, about a minute)
+  dl/test/*.test.mjs site/test/*.test.mjs match/test/*.test.mjs diag/test/*.test.mjs
+  backup/test/*.test.mjs qa/test/*.test.mjs: offline, about a minute)
   The tests drive the real fetch handler and cron against an in-memory SQLite copy of the schema,
   with a fake clock: the money rules after every scenario (test/helpers.mjs audit: balances = the
   ledger, WINNING within coins, nothing made or lost by a match, every account's BOUGHT total =
@@ -253,7 +259,7 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
   1. The database exists already (database_id in the wrangler.toml files). Only when starting over:
        npx wrangler d1 create wolf-arena     and put the printed database_id into wrangler.toml,
        relay/wrangler.toml, pay/wrangler.toml, admin/wrangler.toml, dl/wrangler.toml,
-       match/wrangler.toml and backup/wrangler.toml (its DB block).
+       site/wrangler.toml, match/wrangler.toml and backup/wrangler.toml (its DB block).
   2. npx wrangler d1 migrations apply wolf-arena --remote
      It applies, in order, only the files the database has not had yet. From 0005: 0006 (the
      tables config, restores and gifts, the withdrawals' note and by, the ledger's note and new
@@ -283,6 +289,8 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      /v1/recovery/saved answer 503 "maintenance"; every other call works.
      0022 (SUPPORT's tables, new tables only: SUPPORT below) comes before the setting support is
      turned on (wa-admin refuses it before); while that is off no call of a player reads them.
+     0023 (site_days, a new table only) is the public website's: without it the site works and its
+     numbers are not kept (SITE.txt).
   3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
      version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
      which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell
@@ -1241,7 +1249,8 @@ MONEY SAFETY (how it is built)
     second live entry for a player.
   - Only wa-api, wa-pay and wa-admin write money. wa-relay, wa-match and wa-dl hold the same
     database and write none of it (relay/test/no_money_writes.test.mjs reads their code, and runs
-    the relay and the download site against tables that refuse writes); wa-backup only reads it
+    the relay and the download site against tables that refuse writes); wa-site writes its numbers
+    alone, site_days and downloads (site/test/guard.test.mjs); wa-backup only reads it
     (backup/test: through a stand-in that refuses anything but a read); wa-diag has no binding to
     it.
   - Only WINNING coins (prizes) can be withdrawn, and a withdrawal is a request the owner pays by
