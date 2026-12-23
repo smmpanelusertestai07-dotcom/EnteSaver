@@ -41,6 +41,12 @@ export const keepSpeeds = (db, rows, now) => db.prepare(`INSERT INTO speeds (day
 export const takeTurn = (db, now, apart) => db.prepare(`INSERT INTO marks (k, v, at) VALUES ('turn', '1', ?1)
   ON CONFLICT (k) DO UPDATE SET at = excluded.at WHERE ABS(marks.at - excluded.at) >= ?2 RETURNING at`).bind(now, apart);
 
+/** The statements that forget checks a new version no longer has: whoever reads their rows would see them as they were for good. */
+export const forget = (db, ids, now) => [
+  db.prepare('DELETE FROM checks WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(ids)),
+  db.prepare('UPDATE troubles SET over = ?2, heard = 0 WHERE over = 0 AND id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(ids), now),
+];
+
 /** A single fact (the table marks). */
 export const keepMark = (db, k, v, now) => db.prepare('INSERT INTO marks (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at')
   .bind(k, JSON.stringify(v), now);

@@ -36,6 +36,7 @@ const WAIT_MS = 30000;                            // one that says nothing in th
 const RIGHT_WITHIN = 10 * MINUTE;
 const RIGHT = 0.01;
 const LATE = 0.1;
+const MODES = [1, 2, 3, 4];
 const SOURCES = 50;                               // the ones with most visits by their own names, the others together as "other"
 const CODE = /^[a-z0-9_-]{1,16}$/i;
 
@@ -68,7 +69,7 @@ const REST = [
     const [rows] = await cx.money.ask([`SELECT mode, COUNT(*) AS n, SUM(reason = 0) AS ended, SUM(reason = 1) AS gone, SUM(reason = 2) AS void
       FROM match_results WHERE at >= ?1 AND at < ?2 GROUP BY mode`, from, to]);
     const of = new Map(rows.map((r) => [r.mode, r]));
-    return Object.assign({}, ...[1, 2, 3, 4].map((m) => {
+    return Object.assign({}, ...MODES.map((m) => {
       const r = of.get(m) ?? { n: 0, ended: 0, gone: 0, void: 0 };
       return { [`matches.${m}`]: r.n, [`ended.${m}`]: r.ended, [`left.${m}`]: r.gone, [`void.${m}`]: r.void };
     }));
@@ -103,7 +104,11 @@ const REST = [
   [['searches', 'given_up', 'waited'], async (cx, day, from, to) => {
     const [rows] = await cx.money.ask(['SELECT mode, SUM(begun) AS begun, SUM(seated) AS seated, SUM(gone) AS gone, SUM(wait_s) AS wait_s FROM search_slots WHERE slot >= ?1 AND slot < ?2 GROUP BY mode',
       from / (10 * MINUTE), to / (10 * MINUTE)]);
-    return Object.assign({}, ...rows.map((r) => ({ [`searches.${r.mode}`]: r.begun, [`given_up.${r.mode}`]: r.gone, [`waited.${r.mode}`]: r.seated ? Math.round(r.wait_s / r.seated) : null })));
+    const of = new Map(rows.map((r) => [r.mode, r]));
+    return Object.assign({}, ...MODES.map((m) => {
+      const r = of.get(m) ?? { begun: 0, seated: 0, gone: 0, wait_s: 0 };
+      return { [`searches.${m}`]: r.begun, [`given_up.${m}`]: r.gone, [`waited.${m}`]: r.seated ? Math.round(r.wait_s / r.seated) : null };
+    }));
   }],
   [['crashes', 'crash_kinds'], async (cx, day, from) => {
     const [[r]] = await cx.crashes.ask(['SELECT COALESCE(SUM(n), 0) AS crashes, COUNT(DISTINCT hash) AS crash_kinds FROM crash_hits WHERE day = ?1', istDate(from)]);

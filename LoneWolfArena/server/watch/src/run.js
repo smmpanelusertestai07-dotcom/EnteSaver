@@ -4,7 +4,7 @@ import { LONGEST, call } from './call.js';
 import { CHECKS } from './checks/all.js';
 import { lookAt, lookout } from './look.js';
 import { countMidnight, countOneDay, doneSoFar } from './night.js';
-import { keepMark, keepRows, keepSpeeds, next, takeTurn } from './state.js';
+import { forget, keepMark, keepRows, keepSpeeds, next, takeTurn } from './state.js';
 import { MINUTE } from '../../src/config.js';
 
 const OFTEN = 5;                                  // minutes: the checks of every run
@@ -70,7 +70,8 @@ export async function run(env, now, o = {}) {
   await count(countMidnight);
 
   const rows = new Map(before);
-  for (const id of rows.keys()) if (!checks.some((c) => c.id === id)) rows.delete(id);     // (a check there is no more)
+  const gone = [...rows.keys()].filter((id) => !checks.some((c) => c.id === id));          // (checks there are no more)
+  for (const id of gone) rows.delete(id);
   const look = async (c) => {
     const r = await lookAt(c, cx);
     rows.set(c.id, next(c.id, before.get(c.id), r, now));
@@ -91,6 +92,7 @@ export async function run(env, now, o = {}) {
       calls: readers.reduce((n, r) => n + r.calls, 0) + 2, rows: readers.reduce((n, r) => n + r.rows, 0),
     }, now),
     ...(kept.has('night') ? [] : [keepMark(own, 'night', night, now)]),
+    ...(gone.length ? forget(own, gone, now) : []),
   ]);
   const { changes, keep } = await call(env, cx, checks, rows, { troubles, hello: kept.has('hello') }, now);
   if (changes.length || keep.length) await own.batch([...changes, ...keep.map(([k, v]) => keepMark(own, k, v, now))]);

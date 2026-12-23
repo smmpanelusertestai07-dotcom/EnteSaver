@@ -7,7 +7,7 @@ import worker from '../src/index.js';
 import { due, momentOf } from '../src/run.js';
 import { bad, blind, off, ok } from '../src/say.js';
 import { next } from '../src/state.js';
-import { DAY, HOUR, MIN, accounts, at, dayOf, quiet, rowsOf, world } from './helpers.mjs';
+import { DAY, HOUR, MIN, accounts, at, dayOf, insertRow, quiet, rowsOf, world } from './helpers.mjs';
 
 const NOW = at(27, '19:05');
 afterEach(() => clock.restore());
@@ -117,6 +117,18 @@ describe('a run', () => {
     assert.deepEqual(rows.map((r) => r.id).sort(), CHECKS.map((c) => c.id).sort());
     assert.deepEqual(rows.filter((r) => r.state !== 'ok').map((r) => `${r.id} ${r.state} ${r.kind}`).sort(),
       ['machine off no_machine', 'requests off no_key', 'searches off not_there', 'tickets off not_there'].filter((l) => rows.some((r) => l.startsWith(`${r.id} ${r.state}`))));
+  });
+
+  test('a check that a new version no longer has is forgotten: nobody would ever see it get well', async () => {
+    const w = world();
+    const old = { id: 'old', state: 'bad', kind: 'down', at: NOW - DAY, since: NOW - 2 * DAY, bad_n: 9, bad_kind: 'down', bad_since: NOW - 2 * DAY };
+    insertRow(w.own, 'checks', old);
+    insertRow(w.own, 'checks', { ...old, id: 'dark', state: 'unknown', kind: 'late', bad_n: 0, dark: NOW - 2 * DAY });
+    insertRow(w.own, 'troubles', { id: 'old', kind: 'down', since: NOW - 2 * DAY, told: NOW - DAY, heard: 1 });
+    const { rows } = await w.run(NOW);
+    assert.deepEqual([rows.has('old'), rows.has('dark'), w.says('eyes')], [false, false, 'ok']);
+    assert.deepEqual(rowsOf(w.own, "SELECT id FROM checks WHERE id IN ('old', 'dark')"), []);
+    assert.deepEqual(rowsOf(w.own, 'SELECT id, heard, over FROM troubles'), [{ id: 'old', heard: 0, over: NOW }]);
   });
 
   test('how often and how fast an address answered is kept for the day', async () => {
