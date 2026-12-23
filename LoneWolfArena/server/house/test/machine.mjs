@@ -136,7 +136,7 @@ if [ -n "$f" ]; then cat "$T/door" 2>/dev/null || printf 401; exit; fi
 case "$url" in *download.docker.com*) echo a key >"$out" ;; *) [ -e "$T/order" ] || exit 22; cp "$T/order" "$out" ;; esac`);
   stub('journalctl', 'cat "$T/journal" 2>/dev/null || true');
   stub('dpkg', held);
-  for (const name of ['fallocate', 'mkswap', 'swapon', 'swapoff', 'sysctl', 'chown']) stub(name, name === 'fallocate' ? 'touch "${@: -1}"' : '');
+  for (const name of ['fallocate', 'mkswap', 'swapon', 'swapoff', 'sysctl', 'chown', 'sync']) stub(name, name === 'fallocate' ? 'touch "${@: -1}"' : '');
   writeFileSync(join(root, 'etc/fstab'), 'LABEL=cloudimg-rootfs / ext4 defaults 0 1\n');
   writeFileSync(join(root, 'etc/os-release'), 'NAME="Ubuntu"\nVERSION_ID="24.04"\n');
   writeFileSync(join(root, 'proc/meminfo'), `MemTotal:       ${memory} kB\nMemFree:         100000 kB\nMemAvailable:   ${Math.round(memory * 0.6)} kB\nSwapTotal:       1048576 kB\nSwapFree:        1048576 kB\n`);
@@ -175,6 +175,19 @@ function hands(root, T, operator) {
     });
     m.calls = readFileSync(calls, 'utf8').split('\n').filter(Boolean).map((l) => l.replaceAll(root, ''));
     return { code: r.status, said: `${r.stdout}${r.stderr}`, calls: m.calls };
+  };
+  /** So many more files fit on its disk (null: as many as you like). What cat and cp cannot write is there, and empty: as they do it. */
+  m.room = (files) => {
+    m.set('room', files === null ? null : `${files}\n`);
+    for (const name of ['cat', 'cp']) {
+      const file = join(bin, name);
+      rmSync(file, { force: true });
+      if (files === null) continue;
+      const writes = name === 'cat' ? '[ $# = 0 ] && [[ $(readlink "/proc/$$/fd/1") == "$ROOT"/opt/house/* ]]' : '[[ ${@: -1} == "$ROOT"/opt/house/* ]]';
+      const empty = name === 'cat' ? ':' : 'for f in "${@:1:$#-1}"; do case $f in -*) ;; *) : >"${@: -1}/${f##*/}" ;; esac; done';
+      writeFileSync(file, `#!/bin/bash\nif ${writes}; then\n  n=$(<"$T/room")\n  if [ "$n" = 0 ]; then ${empty}; echo "${name}: No space left on device" >&2; exit 1; fi\n  echo $((n - 1)) >"$T/room"\nfi\nexec /usr/bin/${name} "$@"\n`);
+      chmodSync(file, 0o755);
+    }
   };
   /** The machine as it stands after its first start. */
   m.up = () => {

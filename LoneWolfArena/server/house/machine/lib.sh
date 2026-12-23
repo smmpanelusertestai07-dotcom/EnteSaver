@@ -21,10 +21,10 @@ step() { # where the machine is: one line for the state, the journal and the pro
 }
 val() { sed -n "s/^$1=//p" "$W/house.env"; }
 kit() { echo "$W/at/$(val COMMIT)/LoneWolfArena/server"; }
-take() { # <file> [<mode>]: puts what comes in there in one move
-  cat >"$1.new"
-  chmod "${2:-600}" "$1.new"
-  mv -f "$1.new" "$1"
+take() { # <file> [<mode>]: puts what comes in there in one move. Does the disk not take it, what was there stays
+  if cat >"$1.new" && chmod "${2:-600}" "$1.new" && mv -f "$1.new" "$1"; then return 0; fi
+  rm -f "$1.new"
+  return 1
 }
 set_val() { # <KEY> <value>, in house.env
   { grep -v "^$1=" "$W/house.env" || true; echo "$1=$2"; } | take "$W/house.env"
@@ -139,7 +139,8 @@ ours() { # <file>
   [[ ${l[6]} =~ ^do\ (run\ [0-9a-f]{40}|restart|join|host\ [a-z0-9.-]{4,100}|limits\ [A-Za-z0-9+/=]{60,3000}|keys-gone|keys-again|check|load|load\ [a-z,]{2,20}|stop)$ && ${l[7]} =~ ^signed\ [A-Za-z0-9+/]{86}==$ ]] || return 1
   WHY='it is for another machine'
   [ "${l[2]}" = "machine $(val NAME)" ] || return 1
-  t=$(mktemp -d "$W/order.XXXXXX")
+  WHY='the disk does not take it'
+  t=$(mktemp -d "$W/order.XXXXXX") || return 1
   head -n 7 "$f" >"$t/text"
   echo "${l[7]#signed }" | base64 -d >"$t/sig"
   printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA%s\n-----END PUBLIC KEY-----\n' "$(val SIGN)" >"$t/pub"
