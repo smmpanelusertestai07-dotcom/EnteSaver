@@ -16,7 +16,7 @@ FOLDER lies outside the repository and holds four files:
 
   --check   changes nothing and says what would change (exit 1), or that all is in place (exit 0)
   --sheet   one picture of all of it: the icon square, round, as a squircle and at 48 px, on a light and a dark screen, in
-            one colour; the start picture, the lobby's bar, the web pages' files
+            one colour; the start picture, the corner of a loading page, the web pages' files
   --write   puts every file in its place and tells the tests that hold the old ones
   --root    the folder that holds LoneWolfArena/ (default: the one this file is in)
 
@@ -30,9 +30,9 @@ game's (UiArtTests), the panel's test that names the sign's colours, the licence
 
 WHEN IT STOPS with a plain sentence, and nothing is written (exit 2): a file is missing or no drawing, holds letters in a font
 that is not here, runs out of its frame or brings its own ground; the sign leaves the safe zone, or too little of its outline
-stands out on its ground, on a dark or on a light one; the logo is too wide for the lobby's bar; the one-colour sign has two
-colours, is half see-through, is another sign, or loses what the sign shows by colour. The same when a file cannot be written:
-those before it get their old bytes back, so the sign is never half in its places.
+stands out on its ground, on a dark or on a light one; the logo is too wide for its corner of a loading page; the one-colour
+sign has two colours, is half see-through, is another sign, or loses what the sign shows by colour. The same when a file
+cannot be written: those before it get their old bytes back, so the sign is never half in its places.
 Exit 3: done, but something is open (it says what). Its test: python3 tools/mark/test_mark.py"""
 from __future__ import annotations
 
@@ -64,7 +64,8 @@ LAYER, SAFE, SEEN = 432, 264, 288   # an icon's layer (108 dp), its safe zone (6
 BOOT = (13, 13, 18)                 # the start picture's ground (project.godot boot_splash/bg_color)
 DARK, LIGHT = BOOT, (243, 235, 216)  # the grounds the see-through sign has to stand out on
 LOGO = (900, 266)
-BAR = (162, 48)                     # the logo in the lobby's top bar (Lobby.Bars.cs), points
+PAGE, CORNER = (1280, 720), (230, 68)  # the smallest screen in points, and the logo there: in the upper right corner of the first
+                                    # picture, the login and the loading pages (Loading.PlaceLogo: 0.18 of the width)
 LOW = 36                            # ... and the least height it must keep there
 FINE = 1024                         # a drawing's frame is painted this many points wide or high, then made smaller
 PAD = 0.25                          # painted round the frame too, in parts of it: what runs out of the frame is seen there
@@ -497,11 +498,11 @@ def check(sign, one, logo, ground):
                 raise Wrong("Too little contrast: on %s (%s) only %d of 100 parts of the outline of %s can be seen, %d are needed. "
                             "A thin line round it in another colour does it."
                             % (name, hexed(back), round(100 * share), d.name, round(100 * OUTLINE)))
-    high = BAR[1] * logo.h * logo_scale(logo) / LOGO[1]
+    high = CORNER[1] * logo.h * logo_scale(logo) / LOGO[1]
     if high < LOW:
-        raise Wrong("The logo is too wide for the lobby's bar: it is %.1f times as wide as it is high, and in its place of %d x %d "
-                    "it would be only %d high; %d is the least. Put the name on two lines, or nearer to the sign."
-                    % (logo.w / logo.h, *BAR, int(high), LOW))
+        raise Wrong("The logo is too wide for the corner of a loading page: it is %.1f times as wide as it is high, and in its place of "
+                    "%d x %d it would be only %d high; %d is the least. Put the name on two lines, or nearer to the sign."
+                    % (logo.w / logo.h, *CORNER, int(high), LOW))
     check_one_colour(one, sign)
 
 
@@ -862,15 +863,18 @@ class Sheet:
             self.screen(610, 764 + i * 200, 640, 192, back)
             self.put(logo, 626, 770 + i * 200, size=(608, 180))
         self.say(610, 1166, "logo.png (%d x %d)" % LOGO)
-        # the lobby's bar at its own size, right of the wallets, left of the buttons; a loading screen, small
-        self.screen(1280, 764, 480, 140, (52, 70, 78), (96, 104, 100))
-        for x, w in ((1280, 46), (1540, 56), (1604, 56), (1668, 68)):
-            self.screen(x, 766, w, 56, (12, 16, 20))
-        self.put(logo, 1352, 770, size=BAR)
-        self.say(1296, 866, "the lobby's bar at its size: %d x %d" % BAR)
+        # a loading page: its upper right corner at its own size, and all of it, small
+        self.screen(1280, 764, 480, 140, (30, 44, 50), (58, 64, 64))
+        self.on_a_page(logo, 1, 1760, 764)
+        self.say(1296, 866, "the corner of a loading page at its size: %d x %d" % CORNER)
         self.screen(1280, 924, 480, 270, (30, 44, 50), (120, 104, 84))
-        self.put(logo, 1645, 930, size=(86, 25))
-        self.say(1296, 1164, "a loading screen")
+        self.on_a_page(logo, 480 / PAGE[0], 1760, 924)
+        self.say(1296, 1164, "all of the page")
+
+    def on_a_page(self, logo, scale, right, top):
+        """As the game does it (Loading.PlaceLogo): 0.06 of the width from the right edge, 0.022 of the height from the top."""
+        w, h = (round(n * scale) for n in CORNER)
+        self.put(logo, right - round(0.06 * PAGE[0] * scale) - w, top + round(0.022 * PAGE[1] * scale), size=(w, h))
 
     def the_web_pages(self):
         """Returns where the sheet ends."""

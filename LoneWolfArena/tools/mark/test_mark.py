@@ -53,6 +53,7 @@ GOOD = {"sign.svg": svg(sign()), "sign_one_colour.svg": svg(ONE), "logo.svg": sv
         "ground.txt": "colours E2503A BE3A28\nangle 135\n"}
 OTHER = dict(GOOD, **{"sign.svg": svg(sign(low="#f0a21c")), "ground.txt": "# one colour only\ncolours: #0E2329\nsize: 90"})
 A_LITTLE = dict(GOOD, **{"sign.svg": svg(sign(water=119))})
+ON_ONE_LINE = dict(GOOD, **{"logo.svg": svg(sign() + '<path d="M220 44H980V156H220Z" fill="%s" stroke="%s" stroke-width="10"/>' % (CREAM, INK), 1000)})
 
 # what is wrong with the folder: the files that differ, and words of the sentence
 WRONG = {
@@ -95,8 +96,8 @@ WRONG = {
         {"logo.svg": svg(sign() + NAME % (CREAM, CREAM), 660)}, "of the outline of logo.svg can be seen"),
     "lost on its own ground": (
         {"sign.svg": svg(sign(RED, RED, RED)), "ground.txt": "colours D23A22"}, "stand out on its own ground"),
-    "a logo too wide for the bar": (
-        {"logo.svg": svg('<path d="M10 10H1190V190H10Z" fill="%s"/>' % RED, 1200)}, "The logo is too wide for the lobby's bar"),
+    "a logo too wide for its corner": (
+        {"logo.svg": svg('<path d="M10 10H1190V190H10Z" fill="%s"/>' % RED, 1200)}, "The logo is too wide for the corner of a loading page"),
     "two colours in one colour": (
         {"sign_one_colour.svg": svg(ONE + '<path d="M60 40H100V80H60Z" fill="%s"/>' % TEAL)},
         "sign_one_colour.svg has two colours (#ffffff and #0fa69b)"),
@@ -122,17 +123,17 @@ def put(name, files):
 
 
 def setUpModule():
-    global TMP, REPO, GOODS, OTHERS, LITTLE, WRONGS
+    global TMP, REPO, GOODS, OTHERS, LITTLE, LONG, WRONGS
     TMP = tempfile.mkdtemp(prefix="mark_test_")
     REPO = os.path.join(TMP, "repo")
     for name in NEEDED:
         at, to = os.path.join(mark.ROOT, name), os.path.join(REPO, name)
         os.makedirs(os.path.dirname(to), exist_ok=True)
         shutil.copytree(at, to, dirs_exist_ok=True) if os.path.isdir(at) else shutil.copy(at, to)
-    GOODS, OTHERS, LITTLE = put("good", GOOD), put("other", OTHER), put("a_little", A_LITTLE)
+    GOODS, OTHERS, LITTLE, LONG = put("good", GOOD), put("other", OTHER), put("a_little", A_LITTLE), put("on_one_line", ON_ONE_LINE)
     WRONGS = {why: put("wrong_%d" % i, dict(GOOD, **files)) for i, (why, (files, _)) in enumerate(WRONG.items())}
     papers = []                                                         # all drawings in one go: the browser starts once
-    for folder in [GOODS, OTHERS, LITTLE, *WRONGS.values()]:
+    for folder in [GOODS, OTHERS, LITTLE, LONG, *WRONGS.values()]:
         for name in ("sign.svg", "sign_one_colour.svg", "logo.svg"):
             with contextlib.suppress(mark.Wrong):
                 papers.append(mark.Drawing(folder, name, web=name == "sign.svg").document())
@@ -343,6 +344,10 @@ class WhenItStops(unittest.TestCase):
                 self.assertIn(WRONG[why][1], said)
                 self.assertEqual(1, said.count("\n"), "one sentence: " + said)
         self.assertEqual([], changed_since(before))
+
+    def test_a_name_on_one_line_is_not_too_wide(self):
+        code, said = run(LONG, "--check")
+        self.assertEqual(1, code, "five times as wide as it is high: 43 of 68 points stay in the corner. " + said)
 
     def test_a_run_that_breaks_off_leaves_every_file_as_it_was(self):
         self.assertEqual(1, run(GOODS, "--check")[0], "there is something to write, and all of it is painted")
