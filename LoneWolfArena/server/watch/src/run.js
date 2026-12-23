@@ -13,6 +13,13 @@ const OFTEN = 5;                                  // minutes: the checks of ever
 const RARE_AT_ONCE = 3;
 const BLIND = 60;                                 // minutes: one that could not tell looks again after so long at most,
 const BLIND_MUST = 15;                            // ... and one of the most important sooner
+const LATE = 4 * MINUTE;                          // a run that begins so long after its time goes by the clock
+
+/**
+ * The moment of a run: the time it was planned for, so that the looks stay five minutes apart and midnight is midnight; but
+ * the real one when it comes late: what it sees then is not of its planned time (night.js marks what is counted too late).
+ */
+export const momentOf = (planned, real) => (real - planned < LATE ? planned : real);
 
 /** The checks this run looks at, of before (Map id -> the row of the last look). */
 export function due(checks, before, now) {

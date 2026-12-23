@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
 import { clock } from '../../test/helpers.mjs';
+import worker from '../src/index.js';
 import { DAY, HOUR, MIN, accounts, at, crash, dayOf, insertRow, match, quiet, rowsOf, searches, tickets, visits, world } from './helpers.mjs';
 
 afterEach(() => clock.restore());
@@ -85,6 +86,15 @@ describe('a run that comes twice, late, or not at all', () => {
       await runs(w, at(28, time));
       assert.deepEqual(pick(nights(w), 'players', 'new', 'of1'), { players: want, new: 5, of1: 140 }, `${time}, ${back} back`);
     }
+  });
+  test('the run of midnight that comes 40 minutes late: what it counts then is not passed off as right', async () => {
+    const w = await awake({ SITE_URL: undefined });
+    people(w);
+    accounts(w, 5, { created: at(27, '10:00') });
+    later(w, 30, at(28, '00:20'));
+    clock.set(at(28, '00:40'));
+    await quiet(() => worker.scheduled({ scheduledTime: at(28, '00:00') }, w.env, {}));
+    assert.deepEqual(pick(nights(w), 'players', 'back1', 'new', 'of1'), { players: 'null missing', back1: 'null missing', new: 5, of1: 140 });
   });
   test('not at all for two days: what can still be counted is counted, the rest is marked', async () => {
     const w = await awake();

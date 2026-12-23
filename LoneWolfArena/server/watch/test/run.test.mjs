@@ -4,7 +4,7 @@ import { afterEach, describe, test } from 'node:test';
 import { clock } from '../../test/helpers.mjs';
 import { CHECKS } from '../src/checks/all.js';
 import worker from '../src/index.js';
-import { due } from '../src/run.js';
+import { due, momentOf } from '../src/run.js';
 import { bad, blind, off, ok } from '../src/say.js';
 import { next } from '../src/state.js';
 import { DAY, HOUR, MIN, accounts, at, dayOf, quiet, rowsOf, world } from './helpers.mjs';
@@ -157,6 +157,14 @@ describe('the handlers', () => {
     await worker.scheduled({ scheduledTime: NOW }, { ...w.env, WATCH: undefined }, {});
     assert.match(log.at(-1), /^error: wa-watch: the run failed/);
   }));
+  test('a run that comes much later than its time goes by the clock', async () => {
+    assert.deepEqual([-0.01, 0, 3.9, 4, 40].map((late) => (momentOf(NOW, NOW + late * MIN) - NOW) / MIN), [0, 0, 0, 4, 40]);
+    assert.equal(momentOf(undefined, NOW), NOW, 'and one without a time of its own');
+    const w = world({ SITE_URL: undefined });
+    clock.set(NOW + 40 * MIN);
+    await quiet(() => worker.scheduled({ scheduledTime: NOW }, w.env, {}));
+    assert.equal(w.row('relay').at, NOW + 40 * MIN, 'when it really looked');
+  });
   test('an hour between two runs is made up for', async () => {
     const w = world();
     await w.run(NOW, 'relay', 'orphans');

@@ -12,7 +12,7 @@ import { CHECKS } from './checks/all.js';
 import { isSecret, nothing } from './http.js';
 import { numbersPage } from './numbers.js';
 import { okPage } from './ok.js';
-import { run } from './run.js';
+import { momentOf, run } from './run.js';
 
 export default {
   async fetch(req, env) {
@@ -26,7 +26,7 @@ export default {
 
   async scheduled(controller, env) {
     try {
-      const { rows } = await run(env, controller?.scheduledTime ?? Date.now());
+      const { rows } = await run(env, momentOf(controller?.scheduledTime, Date.now()));
       const bad = [...rows.values()].filter((r) => r.state === 'bad' || r.state === 'unknown').map((r) => `${r.id} ${r.kind}`);
       if (bad.length) console.warn(`wa-watch: not well: ${bad.join(', ')}`);
     } catch (e) {

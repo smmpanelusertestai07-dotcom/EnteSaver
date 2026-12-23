@@ -151,9 +151,10 @@ THE NIGHT COUNT
   Who came back can only be counted at the day's end, because the database keeps nothing but each player's last visit. So
   that is the first thing the run at 00:00 does. Later it is a little too high: 0.2 percent after a minute, 0.8 after five.
   The rest is counted at 00:35, when the last room of the day is over.
-  Twice: the first count stays. Late: right as long as at most 1 in 100 of the day's players was here again after midnight,
-  up to 1 in 10 it is marked "late", past that "missing". Not at all for some days: up to seven days back everything that is
-  written down by day is counted, and who came back is marked "missing". The first day is the one the watch begins on.
+  Twice: the first count stays. Late (a run that begins four minutes after its time goes by the clock): right as long as at
+  most 1 in 100 of the day's players was here again after midnight, up to 1 in 10 it is marked "late", past that "missing".
+  Not at all for some days: up to seven days back everything that is written down by day is counted, and who came back is
+  marked "missing". The first day is the one the watch begins on.
 
 THE NUMBERS FOR THE AGENT
   GET /numbers with the secret NUMBERS_KEY in the header x-watch-key: the nights of the last 35 days, what is marked in them,

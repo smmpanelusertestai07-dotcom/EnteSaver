@@ -110,7 +110,7 @@ if (players > 0) {
   const { mf, db, watch } = await start({ serviceBindings: {
     API: async (req) => (new URL(req.url).pathname === '/v1/status' ? Answer.json({ ok: true, cfg: { max_accounts: 100000 } }) : Answer.json({ ok: false, err: 'hello' }, { status: 401 })),
     PAY: said({ ok: true }), RELAY: said({ ok: true }), MATCH: said({ ok: false, err: 'sig' }, 401) } });
-  const from = Math.floor((Date.now() + IST) / DAY) * DAY - IST + DAY - 60 * MIN;            // 23:00 in India
+  const from = Math.floor((Date.now() + IST + 60 * MIN) / DAY) * DAY - IST + DAY - 60 * MIN; // the next 23:00 in India
   const N = players;
   const fill = (sql, ...v) => db.DB.prepare(sql).bind(...v).run();
   const count = (n) => `WITH RECURSIVE i(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM i WHERE x < ${n})`;
