@@ -110,13 +110,14 @@ test('one player: his reports with the words and copied lines as typed, the chec
   addMatch(env, 'q-m1', [[b, measures({ r: [20, 19], s: [12, 2] })], [c]], Date.now() - 2 * MIN);
   addMatch(env, 'q-m2', [[b, measures({ r: [3, 0] }), { left: true }], [d]], Date.now() - MIN);
   addMatch(env, 'q-m3', [[c], [d]], Date.now() - MIN);
+  // (the paid room before the bans: a banned player makes none, and a ban takes nobody out of his)
+  give(env, b, 20);
+  const tid = await challenge(env, b, [], { fee: 10 });
   const lifted = autoBan(env, b, { at: Date.now() - 3 * DAY_S * 1000, until: nowS() - 2 * DAY_S, lifted: 1 });
   const holding = autoBan(env, b, { level: 2, until: nowS() + 7 * DAY_S });
   env.DB.db
     .prepare("INSERT INTO player_bans (account, at, until, reason, note, admin, op) VALUES (?, ?, 0, 'name', 'bad name', 'owner', 'op-x')")
     .run(b.id, Date.now());
-  give(env, b, 20);
-  const tid = await challenge(env, b, [], { fee: 10 });
   env.DB.db.prepare("INSERT INTO match_breaker (reason, until, at) VALUES ('AIM', ?, ?)").run(Date.now() + 60 * MIN, Date.now());
 
   const r = await admin.get('report', { target: b.id });

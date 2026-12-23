@@ -12,6 +12,7 @@ import {
   T0,
   audit,
   call,
+  challenge,
   clock,
   get,
   give,
@@ -19,6 +20,7 @@ import {
   ipDayOf,
   makeEnv,
   makeKeys,
+  players,
   post,
   q,
   q1,
@@ -26,6 +28,7 @@ import {
   setCfg,
   sha256,
   signedRequest,
+  startWith,
   sweep,
 } from './helpers.mjs';
 
@@ -71,6 +74,7 @@ describe('status', () => {
         adult_only: false,
         buy_day_max_inr: 0,
         notes: false,
+        paid_sizes: [1, 2, 4],
       },
       now: T0,
     });
@@ -356,6 +360,61 @@ describe('signatures', () => {
     }
     q(env, 'UPDATE accounts SET closed = 0, blocked = 0 WHERE id = ?', a.id);
     assert.equal((await get(env, a, '/v1/me')).status, 200);
+  });
+});
+
+describe('an account the admin panel deletes while its call is under way', () => {
+  // Each call that reads the caller's row in a batch of its own, by the account p (o: another player,
+  // tid: a room of o's, code: the recovery code of o's old phone).
+  const CALLS = {
+    me: (env, p) => get(env, p, '/v1/me'),
+    lobby: (env, p) => get(env, p, '/v1/lobby?since=0'),
+    create: (env, p) => post(env, p, '/v1/t/create', { code: '222222', name: 'R2', size: 1, fee: 5 }),
+    join: (env, p, x) => post(env, p, `/v1/t/${x.tid}/join`),
+    leave: (env, p, x) => post(env, p, `/v1/t/${x.tid}/leave`),
+    result: (env, p, x) => post(env, p, `/v1/t/${x.over}/result`, { win_team: 1 }),
+    withdraw: (env, p) => post(env, p, '/v1/withdraw', { amount: 100, upi: 'me@ybl' }),
+    gift: (env, p, x) => post(env, p, '/v1/gift', { to: x.o.id, amount: 1, op: 'g_0123456789abcdef' }),
+    recover: (env, p, x) => post(env, p, '/v1/recover', { code: x.code }),
+  };
+
+  test('401 "hello" whatever the call and whatever it had read before, never a 500; nothing is made or moved for it', async (t) => {
+    const errors = t.mock.method(console, 'error', () => {});
+    for (const [name, callIt] of Object.entries(CALLS)) {
+      let reads = 1;
+      for (let at = 1; at <= reads; at++) {
+        clock.set(T0);
+        const env = makeEnv({ TEST_MODE: 'false' }, { signup_bonus: 0, withdraw_min_bought: 0, withdraw_amounts: [100] });
+        const [p, o, other] = await players(env, 3);
+        for (const y of [p, o, other]) give(env, y, 100, 200);
+        // a match p lost some time ago, and an open room of o's
+        const over = await challenge(env, o, [p], { fee: 5, code: '111111' });
+        await startWith(env, o, over, [[o, 0], [p, 1]]);
+        clock.add(5 * SEC);
+        for (const y of [o, p]) await post(env, y, `/v1/t/${over}/beat`);
+        for (const y of [o, p]) await post(env, y, `/v1/t/${over}/result`, { win_team: 0 });
+        const tid = await challenge(env, o, [], { fee: 5, code: '333333' });
+        const code = (await post(env, other, '/v1/recovery/new')).body.recovery;
+        // the row goes right before the at-th batch of the call (the first call counts them)
+        const batch = env.DB.batch.bind(env.DB);
+        const state = () => JSON.stringify(['ledger', 'entries', 'challenges', 'withdrawals', 'gifts'].map((x) => q(env, `SELECT * FROM ${x}`)));
+        const was = state();
+        const others = () => q(env, 'SELECT id, coins, win_coins, closed FROM accounts WHERE id <> ? ORDER BY id', p.id);
+        const had = others();
+        let n = 0;
+        env.DB.batch = async (list) => {
+          if (++n === at) env.DB.db.prepare('DELETE FROM accounts WHERE id = ?').run(p.id);
+          return batch(list);
+        };
+        const r = await callIt(env, p, { o, tid, over, code });
+        if (at === 1) reads = n;
+        assert.ok(n > 0, `${name} reads the account in a batch`);
+        assert.deepEqual([r.status, r.body.err], [401, 'hello'], `${name}, before its batch ${at} of ${reads}: ${JSON.stringify(r.body)}`);
+        assert.equal(state(), was, name);
+        assert.deepEqual(others(), had, name);
+      }
+    }
+    assert.deepEqual(errors.mock.calls.map((c) => c.arguments.join(' ')), [], 'no error line');
   });
 });
 
@@ -800,6 +859,8 @@ describe('recovery codes', () => {
   const coinsOf = (env, p) => q1(env, 'SELECT coins FROM accounts WHERE id = ?', p.id).coins;
   const restore = (env, p, code) => post(env, p, '/v1/recover', { code });
   const renew = (env, p) => post(env, p, '/v1/recovery/new', {});
+  const saved = (env, p, code) => post(env, p, '/v1/recovery/saved', { code });
+  const closedOf = (env, p) => q1(env, 'SELECT closed FROM accounts WHERE id = ?', p.id).closed;
   const lines = (m) => m.mock.calls.map((c) => c.arguments.join(' '));
   const UNAVAILABLE = 'wa-api: a keyed recovery form is unavailable (REC_KEY is not usable): a code kept with it cannot be found';
   const PLAIN = 'wa-api: recovery_keyed is on but REC_KEY is not usable: new recovery codes are kept in the plain form';
@@ -814,7 +875,7 @@ describe('recovery codes', () => {
     return p;
   }
 
-  test('recovery/new: a fresh code restores, the old one no longer does', async () => {
+  test('recovery/new: the new code restores; once the phone says it kept it (recovery/saved), the old one no longer does', async () => {
     clock.set(T0);
     const env = makeEnv();
     const a = await fresh(env, 'RN-A', '192.0.2.101');
@@ -827,6 +888,11 @@ describe('recovery codes', () => {
     assert.match(r.body.recovery, CODE_RE);
     assert.notEqual(r.body.recovery, a.code);
     assert.equal(kept(env, a), plainForm(r.body.recovery));
+    // the phone kept the new code (typed any way a player may type it), and says so as often as it likes
+    for (const code of [r.body.recovery, r.body.recovery.toLowerCase().replaceAll('-', ' ')]) {
+      const s = await saved(env, a, code);
+      assert.deepEqual([s.status, s.body.saved], [200, true], JSON.stringify(s.body));
+    }
     assert.deepEqual([(await restore(env, b, a.code)).status, (await restore(env, b, a.code)).body.err], [404, 'code'], 'the old code');
     const [had, moving] = [coinsOf(env, c), coinsOf(env, a)];
     const moved = await restore(env, c, r.body.recovery);
@@ -834,12 +900,117 @@ describe('recovery codes', () => {
     assert.deepEqual([moved.body.coins, moved.body.win_coins], [had + moving, 30]);
     assert.deepEqual(q1(env, 'SELECT coins, closed, moved_to FROM accounts WHERE id = ?', a.id), { coins: 0, closed: 1, moved_to: c.id });
     assert.equal((await renew(env, a)).body.err, 'closed', 'a closed account gets no code');
-    // the call is closed with the money calls (maintenance) only
+    assert.equal((await saved(env, a, r.body.recovery)).body.err, 'closed');
+    // the calls are closed with the money calls (maintenance) only
     setCfg(env, 'maintenance', 'Back soon.');
     assert.deepEqual([(await renew(env, b)).status, (await renew(env, b)).body.err], [503, 'maintenance']);
+    assert.deepEqual([(await saved(env, b, b.code)).status, (await saved(env, b, b.code)).body.err], [503, 'maintenance']);
     setCfg(env, 'maintenance', '');
     setCfg(env, 'features', { paid: false, buy: false, withdraw: false, gift: false });
     assert.equal((await renew(env, b)).status, 200);
+    audit(env);
+  });
+
+  test('recovery/new whose answer is lost: the code the player has still restores for 24 hours, also after a second lost answer; then only the newest does', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const [a, b, c] = [await fresh(env, 'RL-A', '192.0.2.104'), await fresh(env, 'RL-B', '192.0.2.105'), await fresh(env, 'RL-C', '192.0.2.106')];
+    const [x, y] = [await fresh(env, 'RL-X', '192.0.2.107'), await fresh(env, 'RL-Y', '192.0.2.108')];
+    // one answer lost: 24 hours later to the millisecond the old code is over
+    await renew(env, a);
+    clock.set(T0 + DAY - 1);
+    assert.equal((await restore(env, x, a.code)).status, 200, 'the code on his paper');
+    assert.equal(closedOf(env, a), 1);
+    clock.set(T0);
+    const newest = (await renew(env, b)).body.recovery;
+    clock.set(T0 + DAY);
+    assert.deepEqual((await restore(env, x, b.code)).body.err, 'code', 'over');
+    assert.equal((await restore(env, x, newest)).status, 200, 'the newest has no end');
+    // two answers lost, the second one 23 hours after the first: the code he has is still the one kept,
+    // 24 hours from the second; the one in between never was anybody's
+    clock.set(T0);
+    const lost = (await renew(env, c)).body.recovery;
+    clock.set(T0 + 23 * 60 * MIN);
+    const last = (await renew(env, c)).body.recovery;
+    assert.equal((await restore(env, y, lost)).body.err, 'code');
+    clock.set(T0 + 46 * 60 * MIN);
+    assert.equal((await restore(env, c, c.code)).body.err, 'self', 'his own code, the old one too');
+    const had = coinsOf(env, c);
+    const was = coinsOf(env, y);
+    assert.equal((await restore(env, y, c.code)).status, 200);
+    assert.equal(coinsOf(env, y), was + had);
+    assert.equal((await restore(env, y, last)).body.err, 'code', 'one of the two is used: both are');
+    assert.deepEqual(q1(env, 'SELECT rec_hash, rec_old, rec_old_until FROM accounts WHERE id = ?', c.id), { rec_hash: null, rec_old: null, rec_old_until: 0 });
+    audit(env);
+  });
+
+  test('recovery/new after the old code\'s time: the code kept beside the new one is the one before it', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const [a, x] = [await fresh(env, 'RT-A', '192.0.2.109'), await fresh(env, 'RT-X', '192.0.2.113')];
+    const second = (await renew(env, a)).body.recovery;
+    clock.set(T0 + DAY);
+    await renew(env, a);
+    assert.equal((await restore(env, x, a.code)).body.err, 'code');
+    assert.equal((await restore(env, x, second)).status, 200, 'he had it for a day');
+    audit(env);
+  });
+
+  test('recovery/saved: only the account\'s own newest code counts; any other changes nothing', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const [a, b, x] = [await fresh(env, 'RS-A', '192.0.2.114'), await fresh(env, 'RS-B', '192.0.2.115'), await fresh(env, 'RS-X', '192.0.2.116')];
+    const one = (await renew(env, a)).body.recovery;
+    const two = (await renew(env, a)).body.recovery;
+    for (const code of [one, a.code, b.code, 'ABCDEFGHJKLM']) {
+      const r = await saved(env, a, code);
+      assert.deepEqual([r.status, r.body.err], [404, 'code'], code === one ? 'the code of the answer before' : code);
+    }
+    for (const code of ['', 'ABC', 7, null, undefined]) assert.deepEqual([(await saved(env, a, code)).status], [400]);
+    assert.equal((await saved(env, b, two)).body.err, 'code', "another account's");
+    assert.equal(q1(env, 'SELECT rec_old FROM accounts WHERE id = ?', a.id).rec_old, plainForm(a.code), 'nothing changed');
+    assert.equal((await saved(env, b, b.code)).status, 200, 'an account that never asked for a new one: nothing to end');
+    assert.equal((await restore(env, x, a.code)).status, 200, 'the old code, since no phone said it kept the newest');
+    audit(env);
+  });
+
+  test('the old and the new code used at the same moment: the coins move once', async () => {
+    clock.set(T0);
+    const env = makeEnv();
+    const [old, b, c] = [await fresh(env, 'RB-OLD', '192.0.2.117'), await fresh(env, 'RB-B', '192.0.2.118'), await fresh(env, 'RB-C', '192.0.2.119')];
+    const now2 = (await renew(env, old)).body.recovery;
+    const [had, moving] = [coinsOf(env, b), coinsOf(env, old)];
+    const batch = env.DB.batch.bind(env.DB);
+    const held = [];
+    const free = () => held.splice(0).forEach((go) => go());
+    env.DB.batch = (list) =>
+      new Promise((resolve, reject) => {
+        held.push(() => batch(list).then(resolve, reject));
+        if (held.length === 2) free();
+      });
+    const out = await Promise.all([restore(env, b, old.code), restore(env, c, now2)].map((x) => x.finally(free)));
+    env.DB.batch = batch;
+    assert.deepEqual(out.map((o) => `${o.status} ${o.body.err ?? ''}`).sort(), ['200 ', '404 code']);
+    assert.deepEqual([b, c].map((p) => coinsOf(env, p)).sort((x, y) => x - y), [had, had + moving]);
+    assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'recover_in'").n, 1);
+    audit(env);
+  });
+
+  test('keyed codes: the old one restores in the form it was kept in, and recovery/saved finds the new one in its own', async () => {
+    clock.set(T0);
+    const key = newKey();
+    const env = makeEnv({ REC_KEY: key });
+    const a = await fresh(env, 'RF-A', '192.0.2.122');
+    const [x, y] = [await fresh(env, 'RF-X', '192.0.2.123'), await fresh(env, 'RF-Y', '192.0.2.124')];
+    setCfg(env, 'recovery_keyed', true);
+    const second = (await renew(env, a)).body.recovery;
+    assert.deepEqual({ ...q1(env, 'SELECT rec_hash, rec_old FROM accounts WHERE id = ?', a.id) }, { rec_hash: keyedForm(key, second), rec_old: plainForm(a.code) });
+    assert.equal((await saved(env, a, second)).status, 200);
+    assert.equal((await restore(env, x, a.code)).body.err, 'code');
+    const third = (await renew(env, a)).body.recovery;
+    assert.equal(q1(env, 'SELECT rec_old FROM accounts WHERE id = ?', a.id).rec_old, keyedForm(key, second));
+    assert.equal((await restore(env, y, second)).status, 200, 'kept keyed, found keyed');
+    assert.equal((await restore(env, x, third)).body.err, 'code');
     audit(env);
   });
 

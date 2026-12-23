@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { afterEach, before, test } from 'node:test';
-import { ORDERS_PER_DAY } from '../src/config.js';
+import { ORDERS_PER_DAY, POLLS_A_MINUTE, POLL_GAP, SAME_UTR_WITHIN } from '../src/config.js';
 import worker from '../src/index.js';
 import { WEBHOOK_MAX } from '../src/pay.js';
-import { T0, audit, challenge, clock, get, makeEnv, makeKeys, players, post, q, q1 } from './helpers.mjs';
+import { MIN, T0, audit, challenge, clock, get, makeEnv, makeKeys, players, post, q, q1, sweep } from './helpers.mjs';
 
 before(async () => {
   clock.set(T0);
@@ -29,7 +29,7 @@ function fakeGateway() {
     if (u.endsWith('/api/check-order-status')) {
       return Response.json({
         status: 'COMPLETED',
-        result: { orderId: f.get('order_id'), status: gw.status, amount: gw.amount ?? gw.order.amount, utr: '454525454245' },
+        result: { orderId: f.get('order_id'), status: gw.status, amount: gw.amount ?? gw.order.amount, utr: 'utr' in gw ? gw.utr : '454525454245' },
       });
     }
     throw new Error('unexpected fetch ' + u);
@@ -91,6 +91,7 @@ test('status: pending, then expired after the QR ends, then SUCCESS adds paid co
   clock.add(200 * 1000);
   assert.equal((await get(env, a, `/v1/buy/${oid}`)).body.state, 'expired');
   gw.status = 'SUCCESS';
+  clock.add(POLL_GAP); // (the page's next poll)
   const r = await get(env, a, `/v1/buy/${oid}`);
   assert.equal(r.body.state, 'paid');
   assert.equal(paidCoins(env, a), 10);
@@ -112,6 +113,50 @@ test('status: pending, then expired after the QR ends, then SUCCESS adds paid co
   gw.amount = '10.00'; // TranzUPI saying another amount later changes nothing: credited once
   assert.equal((await get(env, a, `/v1/buy/${other}`)).body.balance, bal + 1);
   assert.deepEqual(q(env, "SELECT d FROM ledger WHERE pid = ? AND kind = 'buy' ORDER BY n", a.id), [{ d: 10 }, { d: 1 }]);
+  audit(env);
+});
+
+test('status: an open order is asked about at most once in POLL_GAP, however often it is polled, and all of a player\'s orders POLLS_A_MINUTE times a minute; the webhook and the cron ask all the same', async () => {
+  fakeGateway();
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a, b] = await players(env, 2, 'P');
+  const asked = (oid) => gw.calls.filter((c) => c.u.endsWith('/api/check-order-status') && (!oid || c.f.order_id === oid)).length;
+  const orders = [];
+  for (let i = 0; i < 4; i++) orders.push((await post(env, a, '/v1/buy', { pack: 'p10' })).body.oid);
+  const [one, two] = orders;
+  const poll = (p, oid) => get(env, p, `/v1/buy/${oid}`);
+  assert.equal((await poll(a, one)).body.state, 'pending');
+  gw.status = 'SUCCESS';
+  for (let i = 0; i < 5; i++) {
+    clock.add(POLL_GAP / 5 - 1);
+    const r = await poll(a, one);
+    assert.deepEqual([r.status, r.body.state, r.body.balance], [200, 'pending', 200], 'its row answers');
+  }
+  assert.equal(asked(one), 1);
+  assert.equal((await poll(a, two)).body.state, 'paid', 'another order is asked at once');
+  clock.add(5);
+  assert.equal((await poll(a, one)).body.state, 'paid', 'POLL_GAP after the last question');
+  assert.deepEqual([asked(one), asked(two)], [2, 1]);
+  await poll(a, one);
+  assert.equal(asked(one), 2, 'a paid order is asked no more');
+  // many polls of several orders: POLLS_A_MINUTE questions a minute, and none of another player's
+  gw.status = 'PENDING';
+  clock.add(MIN);
+  const before = asked();
+  const other = (await post(env, b, '/v1/buy', { pack: 'p10' })).body.oid;
+  for (let i = 0; i < 24; i++) {
+    for (const oid of orders.slice(2)) assert.equal((await poll(a, oid)).status, 200);
+    clock.add(i < 23 ? POLL_GAP : 0);
+  }
+  assert.equal(asked() - before, POLLS_A_MINUTE, '48 polls of two orders within a minute');
+  assert.equal((await poll(b, other)).status, 200);
+  assert.equal(asked(other), 1);
+  // the webhook asks whatever the polls did; so does the cron once an order is due
+  gw.status = 'SUCCESS';
+  const vkey = q1(env, 'SELECT vkey FROM pay_orders WHERE oid = ?', orders[2]).vkey;
+  assert.equal((await hook(env, { order_id: orders[2], verify_key: vkey })).status, 200);
+  await sweep(env);
+  assert.deepEqual(q(env, 'SELECT state FROM pay_orders WHERE pid = ?', a.id).map((x) => x.state), Array(4).fill('paid'));
   audit(env);
 });
 
@@ -140,6 +185,84 @@ test('webhook: wrong verify_key refused; right one + SUCCESS credits once; unkno
   assert.equal(paidCoins(env, a), 500);
   assert.equal((await hook(env, { order_id: 'ORD1001', amount: '499.00' })).status, 200);
   assert.equal(q1(env, "SELECT COUNT(*) AS n FROM ledger WHERE kind = 'buy'").n, 1);
+  audit(env);
+});
+
+test('webhook of an order that is not in the database: 200, nothing changes, and its id in the log, five lines a minute at most', async (t) => {
+  fakeGateway();
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a] = await players(env, 1, 'U');
+  const said = t.mock.method(console, 'error', () => {});
+  const lines = () => said.mock.calls.map((c) => c.arguments.join(' '));
+  const id = (i) => `WA${String(i).padStart(24, '0')}`;
+  assert.equal((await hook(env, { order_id: id(1), verify_key: 'x' })).status, 200);
+  assert.deepEqual(lines(), [`wa-api webhook: ${id(1)} is not in the database: a payment for it cannot be credited`]);
+  for (let i = 2; i <= 9; i++) assert.equal((await hook(env, { order_id: id(i), verify_key: 'x' })).status, 200);
+  assert.equal(lines().length, 5);
+  clock.add(MIN);
+  assert.equal((await hook(env, { order_id: id(10), verify_key: 'x' })).status, 200);
+  assert.deepEqual([lines().length, lines().at(-1).includes(id(10))], [6, true]);
+  // an id of another form is none of ours: no line, and nothing of it in the log
+  assert.equal((await hook(env, { order_id: 'ORD1001 <b>', verify_key: 'x' })).status, 200);
+  assert.equal(lines().length, 6);
+  assert.equal(gw.calls.length, 0, 'TranzUPI is not asked');
+  assert.equal(paidCoins(env, a), 0);
+  audit(env);
+});
+
+test('one bank reference on two orders: both credited, the owner gets one line to look at them; an order without a real reference and one of long ago count for nothing; a mark that fails holds no payment back', async (t) => {
+  fakeGateway();
+  const env = makeEnv({ TRANZUPI_KEY: 'k' });
+  const [a, b] = await players(env, 2, 'V');
+  const warned = t.mock.method(console, 'warn', () => {});
+  const marks = () => q(env, 'SELECT at, user, action, target, detail, reason, op FROM admin_log ORDER BY n').map((r) => ({ ...r, detail: JSON.parse(r.detail) }));
+  const buy = async (p) => (await post(env, p, '/v1/buy', { pack: 'p10' })).body.oid;
+  const pay = async (p, oid, utr) => {
+    gw.utr = utr;
+    gw.status = 'SUCCESS';
+    const r = await get(env, p, `/v1/buy/${oid}`);
+    gw.status = 'PENDING';
+    return r.body.state;
+  };
+  const first = await buy(a);
+  assert.equal(await pay(a, first, '634512345678'), 'paid');
+  const own = await buy(b);
+  assert.equal(await pay(b, own, '634512345679'), 'paid');
+  assert.deepEqual(marks(), [], 'a reference of its own');
+  // the same reference on another player's order: credited, and marked once
+  clock.add(MIN);
+  const second = await buy(b);
+  assert.equal(await pay(b, second, '634512345678'), 'paid');
+  assert.deepEqual([paidCoins(env, a), paidCoins(env, b)], [10, 20]);
+  const mark = { at: Date.now(), user: 'SERVER', action: 'order_same_utr', target: second, reason: '', op: `utr:${second}` };
+  assert.deepEqual(marks(), [{ ...mark, detail: { utr: '634512345678', other: first, player: b.id, other_player: a.id, inr: '10.00' } }]);
+  assert.deepEqual(warned.mock.calls.map((c) => c.arguments[0]), [`wa-api pay: ${second}: credited; its bank reference is on ${first} too: for the owner to look at`]);
+  // asked again, by the webhook too: nothing more
+  const vkey = q1(env, 'SELECT vkey FROM pay_orders WHERE oid = ?', second).vkey;
+  assert.equal((await hook(env, { order_id: second, verify_key: vkey })).status, 200);
+  assert.equal(marks().length, 1);
+  // no reference, or a word in its place, is no reference
+  for (const utr of ['', 'NA', 'none', 'NOT AVAILABLE', undefined]) for (const p of [a, b]) assert.equal(await pay(p, await buy(p), utr), 'paid');
+  assert.equal(marks().length, 1, 'no mark');
+  // a reference that comes again after SAME_UTR_WITHIN is another transfer's
+  clock.add(SAME_UTR_WITHIN + MIN);
+  assert.equal(await pay(a, await buy(a), '634512345678'), 'paid');
+  assert.equal(marks().length, 1);
+  // the webhook's credit is marked too
+  const third = await buy(b);
+  gw.status = 'SUCCESS';
+  gw.utr = '634512345678';
+  assert.equal((await hook(env, { order_id: third, verify_key: q1(env, 'SELECT vkey FROM pay_orders WHERE oid = ?', third).vkey })).status, 200);
+  assert.deepEqual(marks().map((m) => m.target), [second, third]);
+  gw.status = 'PENDING';
+  // the mark cannot be written: the payment is credited all the same, and the log says so
+  const failed = t.mock.method(console, 'error', () => {});
+  env.DB.db.exec("CREATE TRIGGER no_marks BEFORE INSERT ON admin_log BEGIN SELECT RAISE(ABORT, 'no room'); END");
+  const was = paidCoins(env, a);
+  assert.equal(await pay(a, await buy(a), '634512345678'), 'paid');
+  assert.equal(paidCoins(env, a), was + 10);
+  assert.equal(failed.mock.calls.length, 1);
+  assert.match(failed.mock.calls[0].arguments[0], /credited; looking for its bank reference on other orders failed/);
   audit(env);
 });
 

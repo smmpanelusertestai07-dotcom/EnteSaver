@@ -2994,7 +2994,7 @@
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
     ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
-    ['MONEY', ['packs', 'fees', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
+    ['MONEY', ['packs', 'fees', 'paid_sizes', 'paid_rooms_day_max', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
     ['OWNER RULES', ['paid_min_version', 'adult_only', 'reserved_names', 'buy_day_max_inr']],
@@ -3023,6 +3023,25 @@
       old: `${OLD} show their own old packs; buying one fails until the player updates.`,
     },
     fees: { title: 'ROOM FEES', type: 'list', unit: 'coin', what: 'The entry fees (COINS) a player can pick for a PAID ROOM.', old: `${OLD} offer 5, 10, 20, 30, 40 and 50; a fee missing here fails (SERVER NOT REACHABLE).` },
+    paid_sizes: {
+      title: 'PAID ROOM SIZES',
+      type: 'list',
+      unit: 'user',
+      label: 'PLAYERS A SIDE',
+      hint: 'One or more of 1, 2 and 4, with commas.',
+      what: 'How many players a side a new PAID ROOM can have. A room that is open already goes on.',
+      old: `${OLD} still offer 1, 2 and 4; a size missing here fails (PAID ROOMS ARE SWITCHED OFF FOR NOW).`,
+    },
+    paid_rooms_day_max: {
+      title: 'PAID ROOMS A DAY',
+      type: 'int',
+      min: 0,
+      max: 1000,
+      unit: 'rooms',
+      zero: 'no limit',
+      what: 'The most PAID ROOMS one player can make in 24 hours; he can join twice as many. 0: no limit.',
+      old: 'Every game version: past it the game says TOO MANY REQUESTS, TRY LATER.',
+    },
     withdraw_amounts: { title: 'WITHDRAWAL AMOUNTS', type: 'list', unit: 'gem', what: 'How many DIAMONDS a player can withdraw at a time (1 diamond = ₹1).', old: `${OLD} offer 50 and 100; an amount missing here fails (they say CHECK UPI ID).` },
     withdraw_min_bought: {
       title: 'BUY BEFORE WITHDRAW',
@@ -3334,7 +3353,7 @@
       const paint = () => preview.replaceChildren(...parts().map((p) => (/^[0-9]{1,6}$/.test(p) ? h('span.pill', null, icon(m.unit), h('b', { text: num(Number(p)) })) : h('span.pill.off', null, h('b', { text: p })))));
       paint();
       input.addEventListener('input', paint);
-      const f = field('NEW AMOUNTS', input, { hint: `Up to 8 different whole numbers from 1 to ${num(100000)}, with commas.`, after: preview });
+      const f = field(m.label || 'NEW AMOUNTS', input, { hint: m.hint || `Up to 8 different whole numbers from 1 to ${num(100000)}, with commas.`, after: preview });
       return {
         field: f,
         read() {

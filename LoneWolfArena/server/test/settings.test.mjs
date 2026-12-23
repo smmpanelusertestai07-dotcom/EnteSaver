@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
 import worker from '../src/index.js';
-import { SETTINGS_RETRY, SETTINGS_TTL } from '../src/config.js';
-import { HIDDEN, RTT_CAP_MAX_MS, SETTING_KEYS, UPDATE_HOSTS, checkSetting, defaults, forgetSettings, fromRows, isFallback, publicCfg, rupees, settings } from '../src/settings.js';
+import { PAID_ROOMS_DAY, SETTINGS_RETRY, SETTINGS_TTL } from '../src/config.js';
+import { HIDDEN, PAID_ROOMS_DAY_MAX, RTT_CAP_MAX_MS, SETTING_KEYS, UPDATE_HOSTS, checkSetting, defaults, forgetSettings, fromRows, isFallback, publicCfg, rupees, settings } from '../src/settings.js';
 import {
   MIN,
   Player,
@@ -87,6 +87,8 @@ describe('checkSetting: every key', () => {
       'notes',
       'net_stats',
       'paid_rtt_cap_ms',
+      'paid_sizes',
+      'paid_rooms_day_max',
     ]);
     for (const k of ['nope', '', '__proto__', 'constructor', 'toString', null, 7]) assert.deepEqual(checkSetting(k, 1), { ok: false, err: 'no such setting' });
   });
@@ -252,6 +254,18 @@ describe('checkSetting: every key', () => {
     for (const v of [0, 1, 150, 1000]) assert.equal(capOf(v), v);
     assert.equal(capOf(RTT_CAP_MAX_MS + 1), 0);
     assert.deepEqual(netOfRows([{ k: 'net_stats', v: 'true' }, { k: 'paid_rtt_cap_ms', v: '150' }]), { stats: true, cap: 150 });
+  });
+
+  test('paid_sizes: one or more of 1, 2 and 4, kept rising (every size by default); paid_rooms_day_max: whole rooms from 0 (no limit) to 1000', () => {
+    for (const v of [[1], [2], [4], [1, 2], [1, 2, 4]]) good('paid_sizes', v);
+    good('paid_sizes', [4, 1, 2], [1, 2, 4]);
+    for (const v of [[], [0], [3], [8], [1, 1], [1, 3], ['1'], [1.5], [null], [true], [[1]], 1, '1', null, {}, true]) badValue('paid_sizes', v);
+    for (const v of [0, 1, 60, PAID_ROOMS_DAY_MAX]) good('paid_rooms_day_max', v);
+    for (const v of [-1, PAID_ROOMS_DAY_MAX + 1, 1.5, '60', null, true, [60], NaN]) badValue('paid_rooms_day_max', v);
+    const d = defaults({});
+    assert.deepEqual([d.paid_sizes, d.paid_rooms_day_max], [[1, 2, 4], PAID_ROOMS_DAY]);
+    const s = fromRows({}, [{ k: 'paid_sizes', v: '[2, 1]' }, { k: 'paid_rooms_day_max', v: '"9"' }]);
+    assert.deepEqual([s.paid_sizes, s.paid_rooms_day_max], [[1, 2], PAID_ROOMS_DAY], 'a bad row: the default');
   });
 
   test('the numbers: min_version_code, chat_keep_h, max_accounts, signup_bonus, gift_daily_max, withdraw_min_bought, the gift rules', () => {
@@ -420,7 +434,7 @@ describe('the loader', () => {
       'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
       'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
       'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
-      'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms',
+      'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'paid_rooms_day_max',
     ]);
     for (const k of HIDDEN) assert.ok(SETTING_KEYS.includes(k), k);
     clock.set(T0);
@@ -654,6 +668,74 @@ describe('the server obeys them', () => {
     } finally {
       globalThis.fetch = realFetch;
     }
+    audit(env);
+  });
+
+  test('settings that cannot be read: the calls they could close are 503 "maintenance" until they can be, whatever they say; every other call goes on; with an earlier copy, that copy decides', async () => {
+    clock.set(T0);
+    const env = makeEnv({ TRANZUPI_KEY: 'k' });
+    const [a, b, c, d, e] = await players(env, 5, 'F');
+    const open = await challenge(env, a, [b], { fee: 10, size: 2 });
+    const running = await challenge(env, c, [d], { fee: 10 });
+    await startWith(env, c, running, [[c, 0], [d, 1]]);
+    const code = (await hello(env, new Player('F6', { ip: '198.51.100.77' }))).body.recovery;
+    give(env, a, 0, 100);
+    // an isolate that has just started and whose read of the settings fails (nothing else does)
+    const prepare = env.DB.prepare;
+    let down = false;
+    env.DB.prepare = function (sql) {
+      if (down && /FROM config/.test(sql)) throw new Error('D1 down');
+      return prepare.call(this, sql);
+    };
+    const gated = [
+      ['create', () => post(env, e, '/v1/t/create', { code: '111111', name: 'X', size: 1, fee: 10 })],
+      ['join', () => post(env, e, `/v1/t/${open}/join`)],
+      ['invite', () => post(env, a, `/v1/t/${open}/invite`)],
+      ['start', () => post(env, a, `/v1/t/${open}/start`, { roster: [{ id: a.id, team: 0 }, { id: b.id, team: 1 }] })],
+      ['buy', () => post(env, a, '/v1/buy', { pack: 'p10' })],
+      ['withdraw', () => post(env, a, '/v1/withdraw', { upi: 'me@ybl', amount: 100 })],
+      ['gift', () => post(env, a, '/v1/gift', { to: b.id, amount: 5, op: 'op-0123456789abcdef' })],
+      ['gift limits', () => get(env, a, '/v1/gift/limits')],
+      ['recover', () => post(env, e, '/v1/recover', { code })],
+      ['recovery/new', () => post(env, e, '/v1/recovery/new', {})],
+    ];
+    const kept = () => [
+      q(env, 'SELECT id, coins, win_coins, closed, rec_hash FROM accounts ORDER BY id'), q(env, 'SELECT tid, state, invited FROM challenges ORDER BY tid'),
+      q(env, 'SELECT tid, pid, st FROM entries ORDER BY tid, pid'), q(env, 'SELECT * FROM ledger'), q(env, 'SELECT oid FROM pay_orders'), q(env, 'SELECT wid FROM withdrawals'),
+    ];
+    // whatever the owner has set: all switched off, a maintenance, or nothing at all
+    for (const [k, v] of [['features', { buy: false, paid: false, withdraw: false, gift: false }], ['maintenance', 'Back at 6 pm'], ['notice', 'hello']]) {
+      setCfg(env, k, v);
+      down = true;
+      const was = kept();
+      for (const [what, f] of gated) {
+        const r = await f();
+        assert.deepEqual([r.status, r.body.err, r.body.msg], [503, 'maintenance', 'Please try again in a minute.'], `${k}: ${what}`);
+      }
+      assert.deepEqual(kept(), was, 'nothing written');
+      down = false;
+      dropCfg(env, k);
+    }
+    // what never closes goes on
+    down = true;
+    forgetSettings(env);
+    assert.equal((await status(env)).cfg.maintenance, '');
+    for (const path of ['/v1/me', '/v1/lobby', '/v1/t/open', '/v1/tx', `/v1/t/${open}`]) assert.equal((await get(env, b, path)).status, 200, path);
+    assert.equal((await post(env, b, `/v1/t/${open}/leave`)).status, 200);
+    assert.equal((await post(env, a, `/v1/t/${open}/cancel`)).status, 200);
+    for (const p of [c, d]) assert.equal((await post(env, p, `/v1/t/${running}/beat`)).status, 200);
+    for (const p of [c, d]) await post(env, p, `/v1/t/${running}/result`, { win_team: 0 });
+    assert.equal(q1(env, 'SELECT state FROM challenges WHERE tid = ?', running).state, 'done');
+    // the next read, SETTINGS_RETRY later, works: as the settings say
+    down = false;
+    clock.add(SETTINGS_RETRY);
+    const made = await post(env, e, '/v1/t/create', { code: '111111', name: 'X', size: 1, fee: 10 });
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    // a read that fails later keeps the copy it had: open stays open
+    down = true;
+    clock.add(SETTINGS_TTL);
+    assert.equal((await post(env, a, `/v1/t/${made.body.tid}/join`)).status, 200);
+    env.DB.prepare = prepare;
     audit(env);
   });
 

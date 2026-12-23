@@ -19,9 +19,11 @@ import {
   MAX_ACCOUNTS,
   OLD_GAME_PACK_IDS,
   PACKS,
+  PAID_ROOMS_DAY,
   SETTINGS_RETRY,
   SETTINGS_TTL,
   SIGNUP_BONUS,
+  SIZES,
   WITHDRAW_AMOUNTS,
   WITHDRAW_MIN_BOUGHT,
 } from './config.js';
@@ -40,6 +42,7 @@ export const BONUS_MAX = 10000; // coins of the welcome bonus
 export const GIFT_WAIT_MAX_H = 720; // hours of a gift wait (gift_hold_h, gift_restore_wait_h)
 export const GIFT_AGE_MAX_D = 365; // days an account waits before it can send gifts
 export const RESTORE_WAIT_MAX_H = 720; // hours withdrawals can wait after RESTORE COINS
+export const PAID_ROOMS_DAY_MAX = 1000; // rooms: the highest paid_rooms_day_max
 export const RTT_CAP_MAX_MS = 1000; // the paid rooms' cap on a join's round trip (wa-match: core/netcheck.js CAP_MAX_MS)
 
 const yes = (value) => ({ ok: true, value });
@@ -70,6 +73,14 @@ export function verAtLeast(ver, min) {
 function amounts(v, hi) {
   if (!Array.isArray(v) || v.length < 1 || v.length > LIST_MAX || !v.every((x) => whole(x, 1, hi)) || new Set(v).size !== v.length) {
     return no(`1 to ${LIST_MAX} different whole numbers from 1 to ${hi}`);
+  }
+  return yes(Object.freeze([...v].sort((a, b) => a - b)));
+}
+
+// One or more of the server's sizes (config.js SIZES: players a side), each once, kept in rising order.
+function sizes(v) {
+  if (!Array.isArray(v) || v.length < 1 || !v.every((x) => SIZES.includes(x)) || new Set(v).size !== v.length) {
+    return no(`one or more of ${SIZES.join(', ')} (players a side), each once`);
   }
   return yes(Object.freeze([...v].sort((a, b) => a - b)));
 }
@@ -220,6 +231,12 @@ const SPEC = {
   // counted by data centre, and the paid rooms' cap on a join's round trip (ms); off by default
   net_stats: [() => false, flag],
   paid_rtt_cap_ms: [() => 0, range(0, RTT_CAP_MAX_MS)],
+  // paid challenges (challenges.js create): the sizes (players a side) a room can be made with, every
+  // size by default; a room that is open already goes on. The games' create pages show these.
+  paid_sizes: [() => SIZES, sizes],
+  // paid challenges (challenges.js create and join): the most rooms one account may make in 24 hours,
+  // and twice as many it may join; 0: no limit
+  paid_rooms_day_max: [() => PAID_ROOMS_DAY, range(0, PAID_ROOMS_DAY_MAX)],
 };
 
 export const SETTING_KEYS = Object.freeze(Object.keys(SPEC));
@@ -229,7 +246,7 @@ export const HIDDEN = Object.freeze([
   'gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max',
   'withdraw_restore_wait_h', 'recovery_keyed', 'room_pass', 'match_friends_only',
   'paid_same_app', 'match_integrity_refuse', 'relay_exact_subs', 'relay_replay_check',
-  'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms',
+  'relay_signed_door', 'reserved_names', 'net_stats', 'paid_rtt_cap_ms', 'paid_rooms_day_max',
 ]);
 
 // cfg without the HIDDEN keys: what GET /v1/status shows.
@@ -284,8 +301,8 @@ const fallback = (env) => {
 };
 
 // True when s is the defaults settings() gave because the config table could not be read at all
-// (no database, or the read failed with no earlier copy): a caller that must not act on a default
-// it cannot confirm (a withdrawal) answers 503 "maintenance" instead.
+// (no database, or the read failed with no earlier copy): every call a setting can close, which must
+// not act on a default nobody can confirm, answers 503 "maintenance" instead (index.js closed()).
 export const isFallback = (s) => s !== null && typeof s === 'object' && fallbacks.has(s);
 
 // The settings now. Read from D1 at most once every SETTINGS_TTL per isolate; when the read fails

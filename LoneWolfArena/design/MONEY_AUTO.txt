@@ -19,15 +19,18 @@ shows; its buttons and words are the panel lane's). The review of 9 Dec 2026 cha
 automatic return behind the Worker variable WITHDRAW_AUTO_RETURN, PAID only after CLAIM), W5 (its API
 built: BOUNCED), D5 (the wait for TranzUPI's answer ends), D9 (1.12's payment page), D13 (the credit on
 return behind CREDIT_ON_RETURN) and E1 (the backlog after 0012): see their "Fix:" or "Built:" lines.
-The owner's decision of 10 Dec 2026 (Option A) set R9 once more: a player's absence makes a match void
-only when nobody entered it; otherwise the votes of those who entered decide (R9's "Owner:" and "Built:").
+The owner's decisions of 10 Dec 2026 (Option A) and 11 Dec 2026 (which replaced it) set R9 once more: a paid
+match counts only when at least one player of every side came; else it is cancelled and everybody refunded.
+Built on 22 Dec 2026 with what it needs around it: a side is not paid by its own votes alone while a player
+of the other side is there (R10), or may still come back (R11), and the online referee's report is the vote
+of everybody it seated (R9's, R10's and R11's "Owner:" and "Built:").
 The review of 11 Dec 2026 (of Option A as built) changed E3 (the cron's batch takes the rooms it can
 decide before the ones a player holds open), the refund words of R8, R10 and R13 (each says what the rule
 saw; R10's deadline refund with a present player who never reported is 'unconfirmed') and R9's online
 referee (a seat in its room is one player's vote, and his ticket counts as his entering; then, from the
 check of those fixes the same day: a seated player's vote is waited for until his room reports, and a
 phone's early report no longer keeps the others out of the room): see their "Built:" and "Fix:" lines.
-Questions for the owner from it: R9 ("Owner:" of 11 Dec) and R10 ("Owner:").
+Its questions for the owner (R9, R10) are answered there.
 The owner's decision of 11 Dec 2026 makes an exception to WHY: an order made before 11 Dec 2026, 00:00 IST
 that is not finished is his to settle by hand; no automatic check asks TranzUPI about it (E1's "Owner:").
 
@@ -60,6 +63,7 @@ THE CASES AT A GLANCE
   D15 the webhook is refused or never forwarded ............. BUILT (was GAP)
   D16 the gateway's other words (EXPIRED, CANCELLED...) ..... BUILT (was GAP)
   D17 the pack or the settings change while an order waits .. OK
+  D18 one bank reference on two orders ...................... BUILT (credited, and marked for the owner)
   E1  the cron fails for a day .............................. BUILT for orders (D5), OK for rooms
   E2  a gateway call that never answers ..................... BUILT (was BUG)
   E3  many rooms or orders due at once ...................... BUILT for orders, OK for rooms
@@ -68,11 +72,12 @@ THE CASES AT A GLANCE
   R3  the host's app closes before START .................... OK
   R4  a paid player left out of START ....................... OK
   R5  a player leaves at the moment of START ................ OK
+  R5b the host removes a player before START ................ BUILT
   R6  the host fee .......................................... OK
   R7  START's answer is lost ................................ BUILT (was BUG)
   R8  nobody enters the match after START ................... BUILT (was GAP)
-  R9  some players never enter the match .................... BUILT (was OWNER; Option A, 10 Dec)
-  R10 no majority of votes .................................. OK
+  R9  some players never enter the match .................... BUILT (was OWNER; both sides came, 11 Dec)
+  R10 no majority of votes .................................. OK (a side needs the other's word, 22 Dec)
   R11 players disconnect in the match ....................... OK by rule
   R12 nobody reports ........................................ OK
   R13 draw, cheat reports, settles racing, failures in the cron, maintenance  OK
@@ -106,6 +111,8 @@ is OPEN while it is pending or failed and not closed (and made from 11 Dec 2026,
 "Owner:"). The cron asks every open order on its own schedule, the one due first first, and only an
 answered check after its last time ends it; a check without an answer counts for nothing. SUCCESS
 credits the order once, whatever asks first, to the account the player uses now, for what was paid.
+Of a player's polls, at most one in POLL_GAP (2.5 s) for an order and POLLS_A_MINUTE (30) a minute for all
+his orders ask TranzUPI; the others answer from the order's row (22 Dec 2026).
 Every call to TranzUPI has a time limit. Every order carries a reason in plain words (GET /v1/buy/<oid>,
 /v1/tx orders). The state words stay those of 1.12-1.14, so an old game reads them as before and finds
 its coins in its balance.
@@ -509,6 +516,9 @@ D15 THE WEBHOOK IS REFUSED OR NEVER FORWARDED                                   
             order_id or orderId, verify_key or verifyKey. Each refused call is logged at once with why
             (instead of a count a run: no new table). TranzUPI's public page (checked 5 Dec 2026) says the
             webhook comes as soon as a payment is verified, but documents no format and no signature.
+            A webhook for an order of our own form that the database does not have (after a restore of the
+            database, say) is named in the log, 5 lines a minute at most: a payment for it cannot be
+            credited (22 Dec 2026).
     Test:   deposits.test.mjs "the webhook's form"; pay/test/webhook.test.mjs (form, JSON and multipart go
             on to wa-api; Razorpay and Cashfree calls do not).
 
@@ -524,6 +534,17 @@ D17 THE PACKS, MAINTENANCE OR THE BUY SWITCH CHANGE WHILE AN ORDER WAITS        
     Today:  an order keeps the coins and price it was made with (pay.js:27-29, 68-74); an order's state,
             the webhook and the cron are never closed by maintenance or a switch (src/index.js:20-22).
     Test:   server/test/settings.test.mjs:428, 447, 479.
+
+D18 ONE BANK REFERENCE ON TWO ORDERS                                                                  BUILT
+    Rule:   a payment's UTR is one bank transfer's. An order that TranzUPI reports paid with the UTR of
+            another paid order is credited all the same (the player may be right), and marked for the owner.
+    Built:  (22 Dec 2026) src/pay.js markSameUtr, after the credit and apart from it: one row of the panel's
+            AUDIT LOG on the order (user SERVER, action order_same_utr; detail: the UTR, the other order,
+            both players, the amount) and a line in the log. Looked for among the orders of the last 90 days
+            (SAME_UTR_WITHIN); a UTR that is no reference (empty, a word without a digit) counts for nothing.
+            A mark that fails never holds a payment back.
+    Test:   buy.test.mjs "one bank reference on two orders".
+    Player: nothing.
 
 
 E. THE CRON AND THE GATEWAY
@@ -593,14 +614,15 @@ E3  MANY ROOMS OR ORDERS DUE AT ONCE                                       BUILT
     Fix:    (review, 11 Dec 2026) rooms: a room where a player in the match keeps beating and never
             reports is due every run until its deadline (decide() waits for his vote, R11), and the batch
             took the due rooms by deadline only, so five such rooms could take every run's 5 places and
-            keep a room the cron can decide (R9: a 1v1 whose one player who entered reported and closed
-            his app, to be paid at NOSTART) waiting until its own deadline. The batch now takes first the
-            rooms past their deadline, then the rooms no roster player holds open (none in the match
-            without a report and beating within BEAT_GAP; before any report, none in the match at all),
-            then the rest, each by deadline (src/settle.js DUE_ROOMS_SQL, heldOpenSql, dueParams). Which
-            rooms are due is unchanged, and decide() still has the last word on each. Test:
-            rooms_auto.test.mjs "the batch's order" (five held rooms and that 1v1: the 1v1 is paid at
-            NOSTART by the cron; it fails with the old order).
+            keep a room the cron can decide (R9: a 1v1 one side never came to, void at NOSTART) waiting
+            until its own deadline. The batch now takes first the rooms past their deadline, then the
+            rooms no roster player holds open, then the rest, each by deadline (src/settle.js
+            DUE_ROOMS_SQL, heldOpenSql, dueParams). Held open: both sides came, and a player is in the
+            match without a report and beat within QUIT_WAIT (he is there, or may come back: R11), or
+            nobody reported at all, or a seated player waits for the online referee's report. Which rooms
+            are due is unchanged, and decide() still has the last word on each. Tests:
+            rooms_auto.test.mjs "the batch's order" (five held rooms and that 1v1: void at NOSTART by the
+            cron; it fails with the old order), votes.test.mjs "the cron's order" (22 Dec 2026).
 
 
 R. PAID CUSTOM ROOMS
@@ -638,6 +660,14 @@ R5  A PLAYER LEAVES AT THE MOMENT OF START                                      
     Today:  START's gate counts the roster's paid entries (challenges.js:328): START fails with 409 "unpaid"
             and nothing is taken; the leaver is refunded once.
     Test:   money.test.mjs:303.
+
+R5b THE HOST REMOVES A PLAYER BEFORE START                                                           BUILT
+    Rule:   the host of an open room takes a player out of it (POST /v1/t/<tid>/kick {id}): his fee comes
+            back once, each part to the wallet it came from, his place is free at once, and he does not
+            join this room again (403 "kicked"; any other room he may). One who had left is kept out too.
+            At the same moment as his own leave, a START, a cancel or R1: each fee comes back once.
+    Test:   kick.test.mjs; money.test.mjs (random play has the kick as a move).
+    Player: "Refund: <room> (removed by the host)".
 
 R6  THE HOST FEE                                                                                        OK
     Today:  taken once, in the START batch, only when the host is in the roster (challenges.js:311-312,
@@ -686,9 +716,14 @@ R8  NOBODY ENTERS THE MATCH AFTER START (relay down, every app closed, R7 on old
             report after NOSTART but before any settle wins: the votes decide.
     R9:     since STEP 4 the due term, the account reads and the decision look for any roster player
             not in the match, not only for nobody in it: a beat or a report that comes before the
-            refund puts that player in the match; when some entered and some did not, R9 decides (the
-            votes of those who entered: Option A); 'nostart' stays the why when nobody entered, and
-            is the only refund a player's absence brings.
+            refund puts that player in the match; when some entered and some did not, R9 decides (22 Dec
+            2026: void with this same why when nobody of one side did, else the votes of those who
+            entered); 'nostart' is the only refund a player's absence brings. (So "a report after NOSTART
+            but before any settle wins" above needs a player of the other side too.)
+    Unity:  (22 Dec 2026) a room of the Unity game is decided by its match server alone, so START asks that
+            server first and takes no fee while it is not there: 503 "match_off", the room stays open
+            (SERVER.txt POST /v1/t/<tid>/start; src/match.js refereeThere; match.test.mjs "START of a room
+            of the Unity game").
     Test:   rooms_auto.test.mjs "R8: a match nobody entered" (the cron at NOSTART and not before, a
             member's read, a beat keeps it on, a late report, the guard, a beat and the cron at the same
             moment, the cron finds it among rooms that are on, RESTORE COINS refunds it first, isDue) and
@@ -705,10 +740,10 @@ R9  SOME ROSTER PLAYERS NEVER ENTER THE MATCH (no beat at all after START)      
     Rule:   (the owner decides) a roster player with no beat and no report within NOSTART of START makes the
             match void: everybody refunded, why 'noshow'. A player who entered the match and left it still
             loses by the votes (R11). If the owner keeps today's rule, nothing changes.
-    Player: as proposed, "Refund: <room> (a player did not join the match)". As built (Option A): an
-            absence alone refunds nothing: the match ends as any match ("Prize won: <room>", or the
-            fee is lost: "Entry fee: <room>"); a match nobody entered is R8's refund, "Refund: <room>
-            (no player was seen playing)".
+    Player: as proposed, "Refund: <room> (a player did not join the match)". As built (22 Dec 2026): a
+            match nobody of one side entered is R8's refund, "Refund: <room> (no player was seen
+            playing)"; any other absence refunds nothing: the match ends as any match ("Prize won:
+            <room>", or the fee is lost: "Entry fee: <room>").
     Owner:  yes (6 Dec 2026), with these fair details: a result reported before NOSTART while a roster
             player has neither beaten nor reported is not settled until NOSTART has passed or that player
             has beaten or reported (then the usual votes decide); a player who beat once and then left
@@ -722,71 +757,63 @@ R9  SOME ROSTER PLAYERS NEVER ENTER THE MATCH (no beat at all after START)      
             same principle (a refund for an absence only when nobody entered), because the rule built
             in STEP 4 and changed by the review could still make void a match the others had played
             and reported, when players of the losing side were not seen by the server.
-    Owner:  (questions from the review of 11 Dec 2026; nothing built on them)
-            - Team rooms: the owner's words were "a refund only when nobody on a side arrived". Read
-              with his 1v1 rule (one player is a side there, and when one did not come the other wins),
-              it is built as "only when nobody entered at all": a whole team missing leaves the match to
-              the reports of the team that came. A refund whenever one whole side never came would let
-              a side that lost, and that the server did not see, have its fees back: the owner confirms
-              which he meant.
-            - The online referee (MATCH_SERVER.txt PAID ROOMS; not live: no host is configured): when
-              one side never enters the match at all (no beat, no ticket, no vote), the room VOIDs
-              after 60 s without both sides, and the VOID is the vote of the seated side only, -1 ("a
-              draw / no result"): from NOSTART on it is the only vote, and everybody is refunded (in
-              1v1 'draw'), where Option A has the side that came win. The room's own rule; a change
-              (for example: such a VOID counted as the win of the side that was there, or as no vote,
-              its players' phones then voting) is the owner's, with the match server lane, before the
-              referee goes live.
-    Built:  STEP 4 as the owner agreed, changed by the review, then set to Option A (10 Dec 2026):
-            src/settle.js decide and byVotes (canWin is gone), isDue, DUE_ROOMS_SQL and the MISSING_N
-            guard of refund and payout; src/config.js NOSTART, NOSTART_DUE; src/auth.js missingSql,
-            ACCOUNT_SQL a_missing; src/accounts.js recover; src/pay.js the reason. A roster player
-            (one START named) with no beat since START and no report is missing; a cheat report is a
-            report (that player entered; its vote is dropped). While one is missing nothing decides
-            the match before NOSTART after START (a slow phone has that long to load it): a report
-            gets settled false, the cron and the account reads leave it. From NOSTART on:
-            - nobody entered: void, everybody refunded in full, the host fee too, each part to the
-              wallet it came from, why 'nostart' (R8). This is the only refund an absence brings.
+            (Replaced the next day:)
+    Owner:  (11 Dec 2026, in place of Option A) a paid match counts only when at least one player of
+            every side came: a team, or the one player of a 1v1. Else it is cancelled and everybody is
+            refunded in full. One player of a team is enough, and the ones of his team who did not come
+            share its result. The server is to know for sure who came before this goes live, and going
+            live is his to say. The same with the online referee: a side that never came to its room
+            means a refund for everybody. (What the server knows of who came: "TODO:" below.)
+    Built:  STEP 4 as the owner agreed, changed by the review, set to Option A (10 Dec 2026), then to
+            his decision of 11 Dec (22 Dec 2026): src/settle.js decide and byVotes, isDue,
+            DUE_ROOMS_SQL and the MISSING_N and VERDICT guards of refund and payout; src/config.js
+            NOSTART, NOSTART_DUE, QUIT_WAIT; src/auth.js missingSql, ACCOUNT_SQL a_missing;
+            src/accounts.js recover; src/pay.js the reason. A roster player (one START named) with no
+            beat since START and no report is missing; a cheat report is a report (that player
+            entered; its vote is dropped). While one is missing nothing decides the match before
+            NOSTART after START (a slow phone has that long to load it): a report gets settled false,
+            the cron and the account reads leave it. From NOSTART on:
+            - nobody of one side entered, or nobody at all: void, everybody refunded in full, the host
+              fee too, each part to the wallet it came from, why 'nostart' (R8), whatever the players
+              of the side that came report. This is the only refund an absence brings.
             - else the votes of those who entered decide, exactly as in a match everybody entered
-              (SERVER.txt DECIDING A CHALLENGE): a missing player has no vote, is never "present" and
-              never makes the match void; his team's result is his (won: his share of the prize;
-              lost: his fee is gone, as for a player who leaves a match, R11). The votes' own refunds
-              stay as they are: 'split', 'draw', 'novotes', and 'noreport' at the deadline when
-              nobody reports.
-            So 1v1 with one missing: NOSTART after START the report of the one who entered decides
-            (his win: he is paid; the other's win: the other is paid); with no report, everybody is
-            refunded at the deadline ('noreport'), as in any match nobody reports. 2v2 where the three
-            who came agree, or two of them against one: paid at NOSTART. One missing of each team:
-            the two who came play on and their reports decide. A whole team missing: the reports of
-            the team that came decide at NOSTART. A player whose first beat or report comes before the
-            match is decided (even a second before NOSTART, or after it while nothing has decided it
-            yet) is in the match from then on, and the usual votes wait for him (R11); a call after
-            the decision changes nothing.
+              (SERVER.txt DECIDING A CHALLENGE; R10, R11): a missing player has no vote, is never
+              "present" and never makes the match void; his team's result is his (won: his share of
+              the prize; lost: his fee is gone, as for a player who leaves a match, R11). The votes'
+              own refunds stay as they are: 'split', 'draw', 'novotes', 'unconfirmed', and 'noreport'
+              at the deadline when nobody reports.
+            So 1v1 with one missing: void NOSTART after START, with or without the other's report. 2v2
+            where the three who came agree: paid at NOSTART. One missing of each team: the two who
+            came play on and their reports decide. A whole team missing: void. A player whose first
+            beat or report comes before the match is decided (even a second before NOSTART, or after
+            it while nothing has decided it yet) is in the match from then on, and the usual votes
+            wait for him (R11); a call after the decision changes nothing.
             The cron reads such a room from NOSTART after START for NOSTART_DUE (10 minutes: two runs),
             then only when its first report is REPORT_WAIT old or at its deadline, as any match (in
             between only a beat or a report changes what decide() says, and their calls settle by
             themselves), so a room played on takes no place in the cron's batch of 5. Every settle of
             a started room is written only while the numbers of missing players and of votes are what
-            its read saw (MISSING_N), so a beat or a report that lands between the read and the batch
-            stops it: the next settle decides on what is there. A member's own call (the lobby, the
-            wallet, a new room, the room page, START sent again, RESTORE COINS) settles it as the cron.
-            From NOSTART on, a match some players never entered is decided exactly as by the rule
-            before R9 (a player with no beat since START was never "present" from then on there
-            either: NOSTART is longer than BEAT_GAP + REPORT_WAIT); R9 adds only the wait up to
-            NOSTART and R8's refund of a match nobody entered (property tests over random rooms).
-            The online referee (review, 11 Dec 2026; not live): the ticket wa-api gives a roster
-            player for the room his paid challenge is bound to is his seat (src/match.js seat; table
-            match_seats, migration 0013) and counts as his entering, as a beat does (it sets his
-            beat). Only a seated player votes through the room (his phone's /result gets 409
-            "referee"); the room's report is the vote of each seated player who has not voted yet (a
-            player's first vote counts), and every other roster player keeps his phone's vote. Until
-            the room reports, a seated player with no vote is present (src/settle.js seatSql,
-            byVotes): a side wins only with more than half of the present players, his place
-            included, so the other votes wait for his up to the deadline (a room that never reports
-            is decided there as any match with a player who never reported: 'unconfirmed', or
-            'noreport' when nobody voted), and the cron counts such a room as held open. The room is
-            bound at the first ticket of a started challenge, whatever the phones voted before (a
-            vote a phone sent stays: a player's first vote counts).
+            its read saw (MISSING_N), and the referee's report too (VERDICT: it may change votes and
+            not their number), so a beat or a report that lands between the read and the batch stops
+            it: the next settle decides on what is there. A member's own call (the lobby, the wallet, a
+            new room, the room page, START sent again, RESTORE COINS) settles it as the cron.
+            The online referee (review, 11 Dec 2026, and 22 Dec; not live): the ticket wa-api gives a
+            roster player for the room his paid challenge is bound to is his seat (src/match.js seat;
+            table match_seats, migration 0013) and counts as his entering, as a beat does (it sets his
+            beat). A seated player votes through the room (his phone's /result gets 409 "referee"):
+            the room's report is his vote, in place of one his phone sent before he took his seat, and
+            what can then be decided is decided at once. Until it comes, or the deadline, he is there
+            without a vote (src/settle.js pending, byVotes): the votes of the others decide when they
+            are enough with him counted, else the match waits, and the cron counts the room as held
+            open; a room that never reports is decided at the deadline as any match with a player who
+            never reported ('unconfirmed', or 'noreport' when nobody voted). The room is bound at the
+            first ticket of a started challenge, whatever the phones voted before.
+            In a challenge of the Unity game (challenges.app 'unity') the referee alone gives the
+            result (src/settle.js refereed): every roster player's /result gets 409 "referee", and
+            his /beat too until he is seated, so only the server's own record (the seat) puts a
+            player in the match. When the room has reported, a player it did not seat has no vote and
+            is not waited for: a side nobody of took a seat means a refund at once ('nostart'). In a
+            challenge of the Godot game a player without a seat keeps his phone's vote.
     Fix:    (review, 9 Dec 2026) STEP 4 made every match with a missing player void at NOSTART; the
             review made each missing player count against the other team instead, with a void when
             that left no winner. (Owner, 10 Dec 2026) both still let an absence the server cannot check
@@ -814,64 +841,64 @@ R9  SOME ROSTER PLAYERS NEVER ENTER THE MATCH (no beat at all after START)      
             word: a beat or a report since START. The first record of the server's own is the online
             referee's seat (a ticket wa-api gave for the match's room: match_seats, 0013; it counts as
             entering), which is not live; the Godot game's matches have none yet.
-    Test:   rooms_auto.test.mjs "R9 as the owner decided it (Option A, 10 Dec 2026)": the owner's three
-            1v1 cases, (1) a player who played and lost but none of whose calls reached the server: a
-            loss, no refund, his late report or beat changes nothing, (2) neither entered: refunded in
-            full at NOSTART, entry fees and the host fee, mixed wallets, (3) one entered and reported,
-            the other never did: paid at NOSTART, whichever of them is the host; their edges: a first
-            beat a second before NOSTART (in the match: the votes wait for it; after the decision: too
-            late), both report (before and after NOSTART), only the loser reports (the other absent; or
-            both entered and the winner left without a report), the winner never reports ('noreport'
-            at the deadline); a report that waits past REPORT_WAIT; a member's own call by either
-            player; the missing player comes before NOSTART; one who beat once and left loses; 2v2:
-            three agree with b2 missing (mixed wallets), b1 against them, a whole team missing (with
-            and without reports), one of each team missing; the guard of the payout (b2's beat or
-            report written between the read and the batch); b2's report and the cron at once (10
+    Test:   votes.test.mjs (22 Dec 2026): a side of which nobody came gives every fee back, in every
+            size, by the cron and by a player's own read; the votes of one side alone (R10, R11); and
+            random matches of 1, 2 and 4 a side with players who are honest, silent, wrong, late, away
+            or gone (every match checked: who may be paid and who not, each fee back once, coins
+            conserved, the cron and a player's read at the same moment). rooms_auto.test.mjs "R9 as the
+            owner decided it": 1v1 with one player missing, whichever of them is the host, his calls
+            before, at and after NOSTART; neither entered: refunded in full at NOSTART, entry fees and
+            the host fee, mixed wallets; both report (before and after NOSTART), only the loser
+            reports, the winner never reports; a report that waits past REPORT_WAIT; a member's own
+            call by either player; the missing player comes before NOSTART; one who beat once and left
+            loses; 2v2: three agree with b2 missing (mixed wallets), a whole team missing (with and
+            without reports), one of each team missing; the guards of the payout and of the refund (a
+            beat or a report written between the read and the batch); a report and the cron at once (10
             interleavings); the host as the one missing; the missing player's beat or report against
-            the payout's read and against the cron (12 interleavings each); RESTORE COINS; what each
+            the settle's read and against the cron (12 interleavings each); RESTORE COINS; what each
             live app shows. Also "R8: a match nobody entered", "every way a room ends without a
             winner" (each why with the host fee and mixed wallets) and "the cron's query is isDue() in
-            SQL" (300 random states); settle.test.mjs decide() "a roster player who never entered the
-            match" and "R9 by property" (a match every roster player entered is decided exactly as by
-            the live rule, 4000 random rooms; any match waits until NOSTART, then is decided exactly as
-            by the live rule, or 'nostart' when nobody entered, 6000; players of the losing side who
-            never enter cannot void it; hiding never pays more than playing on, at the end and at any
-            earlier decision); money.test.mjs "conservation" (random play; every ended match checked
-            against who was in it: 'nostart' exactly when nobody came, never 'noshow', a side paid only
-            with more than half of the reports); admin/test/rooms.test.mjs (both rooms as GET rooms
-            lists them, with the players' reasons); match.test.mjs (the online referee's seats: one
-            seat in 1v1 gives the same outcome as that player's phone report; in 2v2 one ticket and a
-            VOID are one vote of four; a vote sent before the seat stays; seated players are not
-            refunded at NOSTART and the room's report decides; a bound room with nobody seated leaves
-            the phones to decide; one early phone report keeps nobody out of the room and decides
-            nothing alone; a seated player's vote is waited for past REPORT_WAIT, NOSTART and the
-            cron, in 1v1 and in 2v2 however many reported, until the room's VOID or verdict, or the
-            deadline; a seat taken after the room reported holds nothing; the cron takes a room it
-            can decide before one that waits for a seat; without 0013 a call that would decide fails
-            and writes nothing).
+            SQL" (300 random states); settle.test.mjs decide() "a result needs both sides" and "R9 by
+            property" (random rooms decided exactly as SERVER.txt says, by a second writing of the
+            rule; hiding never pays more than playing on, at the end and at any earlier decision; no
+            side is ever paid without a vote of the other side while one of it is there);
+            money.test.mjs "conservation" (random play; every ended match checked against who was in
+            it: 'nostart' exactly when nobody of one side came, never 'noshow', a side paid only with
+            more than half of the reports and the other side's word or absence); admin/test/
+            rooms.test.mjs (both rooms as GET rooms lists them, with the players' reasons);
+            match.test.mjs (the online referee's seats: the room's report is the vote of every player
+            it seated, in 1v1 and 2v2, whatever a phone sent before; seated players are not refunded
+            at NOSTART; a bound room with nobody seated leaves the phones of the Godot game to decide;
+            one early phone report keeps nobody out of the room and decides nothing alone; a seated
+            player's vote is waited for past REPORT_WAIT, NOSTART and the cron until the room's report
+            or the deadline; a seat taken after the room reported brings no vote; the challenges of
+            the Unity game: who may beat and report, and each way their room can end; the cron takes a
+            room it can decide before one that waits for a seat; without 0013 a call that would decide
+            fails and writes nothing).
     Apps:   no game reads why. A match a player never entered ends as any match: the results screen
             shows the win or the loss, TRANSACTIONS "Prize won: <room>" or the lost "Entry fee:
-            <room>". A match nobody entered is a refund, which the results screen of every version
-            shows as such (1.12 and 1.13 "REFUNDED <n> COINS", 1.14 "ENTRY FEE <n> REFUNDED"); 1.13 and
+            <room>". A match nobody of one side entered is a refund, which the results screen of every
+            version shows as such (1.12 and 1.13 "REFUNDED <n> COINS", 1.14 "ENTRY FEE <n> REFUNDED"); 1.13 and
             1.14 show its reason in TRANSACTIONS, "Refund: <room> (no player was seen playing)", 1.12 the
             kind's word REFUND. 1.13 keeps 64 characters of a reason: that line is whole for every room
             name (24 characters at most: 61; so is every refund's, rooms_auto.test.mjs). A report that
             waits reads "WAITING FOR THE RESULT...", then after 30 s "THE RESULT WILL SHOW IN YOUR COINS"
             (1.14: "... ON THE COINS PAGE"). The players stay busy (no other paid room, no RESTORE
-            COINS) until the room is decided: in 1v1 NOSTART after START once the one who entered has
-            reported (else when he reports, or at the deadline); in a team room when its votes decide
-            (at most its deadline).
+            COINS) until the room is decided: NOSTART after START when nobody of one side came; else
+            when its votes decide (at latest QUIT_WAIT after its deadline).
     Risk:   - a player whose phone truly never got the match (an app stopped in the background, a START
-              that did not reach it) loses with his team, as a player who leaves a match does (R11); in
-              1v1 the report of the one who entered decides. This is the "Today:" risk, which the
-              owner accepted with Option A; the TODO above closes it. The game should send its first
-              beat as soon as the match is on screen and tell a team when a player did not come
-              (WANTED FROM THE GAME LANE).
+              that did not reach it): alone on his side, everybody's fee comes back; in a team of which
+              another player came he shares its result, as a player who leaves a match does (R11). The
+              game should send its first beat as soon as the match is on screen and tell a team when a
+              player did not come (WANTED FROM THE GAME LANE).
+            - "came" is what reached the server: a side none of whose calls did counts as not come,
+              and the match is void although it was played. The TODO above closes it; in a challenge
+              of the Unity game the seat already is the server's own record.
             - the votes rule stands as before: reports that do not agree refund everybody ('split',
               R10), with or without missing players.
             - 1.12-1.14 send the first beat 30 s after the match is on screen (server_api.gd BEAT_S):
-              a player who leaves before it counts as missing; his loss stands as it would had he left
-              after it (R11).
+              a player who leaves before it counts as missing (in a 1v1 the match is then void; had he
+              left after it, he would lose: R11).
 
 R10 NO MAJORITY OF VOTES                                                                                OK
     Today:  refund when everyone present reported without a majority, or at the deadline, why 'split'
@@ -889,18 +916,34 @@ R10 NO MAJORITY OF VOTES                                                        
             settle.test.mjs "R9 by property" ('unconfirmed' only where the live rule said 'split', only
             at or after the deadline), rooms_auto.test.mjs "every way a room ends without a winner"
             (each why's words, each within 64 characters with a room name of 24, no two alike).
-    Owner:  (question, 11 Dec 2026; nothing built on it) while at most half of the roster has reported,
-            a player in the match who keeps beating and never reports keeps his vote to the deadline
-            (R11), so the match waits, and at the deadline it is refunded ('unconfirmed'); in 1v1 that is
-            the outcome of a report against the other's ('split'). Both are the live rule, which Option A
-            keeps. A change (for example: REPORT_WAIT after the first report, a player who beats but
-            never reports loses his vote) is the owner's.
+    Owner:  (11 Dec 2026) a player in the match who keeps beating and never reports keeps his vote to
+            the deadline (R11), so the match waits, and at the deadline it is refunded ('unconfirmed');
+            in 1v1 that is the outcome of a report against the other's ('split'). It stays so: a player
+            who is there and does not say the result never loses his vote for it.
+    Built:  (22 Dec 2026) a result needs both sides (src/settle.js byVotes): more than half of the
+            players whose votes count say that one side won, and one of them is a player of the OTHER
+            side, or nobody of the other side is there any more (R11). The votes of one side alone,
+            however many they are, never pay it against a player of the other side who says otherwise
+            ('split') or says nothing while he plays on (waited for, then 'unconfirmed'). So in a team
+            match one player of the losing side who confirms the result is enough, and one who does
+            not agree gives everybody the fee back when nobody of his side confirms it. Teams of uneven
+            size (START allows them) are under the same rule.
+    Test:   votes.test.mjs "a side is paid with a vote of the other side", "random matches by property";
+            settle.test.mjs decide() (every size, uneven teams, cheat reports, the deadline).
 
 R11 PLAYERS DISCONNECT IN THE MATCH                                                          OK by rule
     Today:  a player who stops beating loses the vote REPORT_WAIT (2 min) after the first report; one who
             still beats keeps it up to the deadline (settle.js:56-63). A player who leaves a match loses it.
     Test:   settle.test.mjs:52, 57, 65, 169, 185.
     Player: "Prize won: <room>" or the fee is lost, as the votes say.
+    Built:  (22 Dec 2026) a player in the match who does not report is waited for while he beats
+            (BEAT_GAP), however many others reported. When he stops, the votes of the OTHER side alone
+            pay it only once every player of his side is gone for QUIT_WAIT (5 minutes after his last
+            beat, src/config.js): until then he can come back and report (a phone without a connection
+            for a few minutes, a server that did not answer). With one vote of his own side for that
+            result nothing waits for him past BEAT_GAP and REPORT_WAIT, as before. A player who leaves a
+            match still loses it: the winner's prize comes a few minutes later.
+    Test:   votes.test.mjs "QUIT_WAIT", settle.test.mjs decide(), rooms_auto.test.mjs R9.
 
 R12 NOBODY REPORTS                                                                                      OK
     Today:  everybody refunded at the deadline, why 'noreport' (settle.js:52).
@@ -1150,10 +1193,11 @@ WHAT CHANGES FOR THE APPS (only additions: 1.12, 1.13 and 1.14 keep working)
                      review of 11 Dec 2026): "the result was not confirmed", the deadline's refund while a
                      player whose vote counts never reported (until then told as 'split'); the words of 'split'
                      and 'draw' are now "players did not agree" and "draw or no result". (R9's 'noshow',
-                     built in STEP 4 and changed by the review, is gone with Option A, 10 Dec 2026: a match
-                     some entered ends by the votes.) While a roster player has not entered, POST
-                     /v1/t/<tid>/result answers settled false up to NOSTART after START (and after it,
-                     while the votes do not decide yet).
+                     built in STEP 4 and changed by the review, is gone since 10 Dec 2026; a match nobody
+                     of one side entered is 'nostart' too since 22 Dec.) While a roster player has not
+                     entered, POST /v1/t/<tid>/result answers settled false up to NOSTART after START (and
+                     after it, while the votes do not decide yet). In a challenge of the Unity game
+                     (app "unity"; R9): 409 "referee" on /result, and on /beat before the player is seated.
   START sent again:  the first answer instead of 409 (R7). (built)
 STEP 2 and 3 write each addition into design/INTERFACES.txt and SERVER.txt as they build it.
 
@@ -1191,7 +1235,7 @@ WANTED FROM THE ADMIN LANE
   - DELETE waits while an order of the account is open (D6, D12: 409 "orders" {count, until}; GET user's
     account.open_orders) and while a withdrawal of it is claimed (409 "claimed"; account.claimed).
   - Rooms: GET rooms gives each room's outcome with its why, 'nostart' too (tested; no 'noshow' any
-    more: R9 Option A).
+    more: R9).
   Still wanted from the panel lane (admin/ui; nothing there changed in this lane):
   - Withdrawals: a CLAIM button on each waiting request (POST withdrawals/claim with its op); the UPI ID
     and the amount to pay from the claim's answer (the list gives upi null for a request with auto_return
@@ -1202,8 +1246,8 @@ WANTED FROM THE ADMIN LANE
     withdrawal_claimed in the log's words. Once this ships, the integrator sets WITHDRAW_AUTO_RETURN =
     "true" in wa-api's wrangler.toml [vars] (W2's fix): never before.
   - Rooms: BUILT (11 Dec 2026, admin/ui/panel.js WHY): the WHY words have 'nostart' ("no player was
-    seen playing", R8) and 'unconfirmed' ("the result was not confirmed", R10; R9 adds none since
-    Option A), and 'split' and 'draw' read "players did not agree" and "draw or no result" (src/pay.js
+    seen playing", R8, R9) and 'unconfirmed' ("the result was not confirmed", R10; R9 adds none),
+    and 'split' and 'draw' read "players did not agree" and "draw or no result" (src/pay.js
     WHY, the players' own words); admin/test/panel.test.mjs keeps the two lists the same.
   - Orders: the REFUNDED BY UPI button on an orphan (TO REFUND; STEP 5), to press BEFORE sending the
     money; an order credited when its phone came back: when the payment came (orphan_at) and when it
@@ -1241,8 +1285,9 @@ WANTED FROM THE GAME LANE (not built here)
   - Show an order's `reason` on the PAY page's end and in TRANSACTIONS (D4, D6, D7).
   - Send START again when it got no answer (R7).
   - Send the first /beat of a paid match as soon as the match is on screen, not BEAT_S (30 s) after (R9's
-    risk: until a phone's first beat or report, the server counts that player as missing, and from
-    NOSTART after START the votes of the others decide without him).
+    risk: until a phone's first beat or report, the server counts that player as missing: from NOSTART
+    after START the match is void when he is the only one of his side, else the votes of the others
+    decide without him).
   - In a paid team room, show the players when a roster player has not entered the match (R9: his team
     plays one short, he has no vote, and his fee rides on his team's result).
   - Withdraw: send op (W4: a new one for each request, kept until it is answered), ask the UPI ID twice and

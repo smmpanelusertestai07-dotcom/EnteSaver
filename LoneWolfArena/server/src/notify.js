@@ -57,6 +57,7 @@ export const KINDS = Object.freeze({
   paid_back: ['Coins from an earlier payment', '{n} coins from a payment made before this account are now in your wallet.', 'coins', false],
   room_refund: ['Room fee back', 'A room did not take place: its fee of {n} coins is back in your wallet.', 'tx', true],
   room_out: ['Room started without you', 'A room started without you: your fee of {n} coins is back in your wallet.', 'tx', true],
+  room_kicked: ['Removed from a room', 'The host removed you from a room: your fee of {n} coins is back in your wallet.', 'tx', true],
   room_start: ['Your room started', 'A room you joined has started. Open the game to play.', 'room', true],
   room_won: ['You won a room', '{n} coins from the room you won are in your WINNING wallet.', 'tx', true],
   room_lost: ['Room over', 'A room you played has ended. Its result is in your history.', 'tx', false],

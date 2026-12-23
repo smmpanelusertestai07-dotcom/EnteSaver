@@ -37,6 +37,7 @@ import {
   BUY_WAIT,
   DAY,
   FAILED_CHECKS,
+  MINUTE,
   MISS_WAIT,
   MISS_WAIT_MAX,
   ODD_WAIT_MAX,
@@ -49,7 +50,10 @@ import {
   ORDER_TTL_S,
   PAY_BASE,
   PAY_WAIT,
+  POLLS_A_MINUTE,
+  POLL_GAP,
   POLL_WAIT,
+  SAME_UTR_WITHIN,
   SELF_URL,
   SWEEP_MISSES,
   returnCredit,
@@ -236,20 +240,41 @@ export async function buy(cx) {
 const shownState = (o, now) =>
   o.state === 'pending' && (o.closed_at > 0 || now > o.expires) ? 'expired' : o.state === 'upi_refunded' || o.state === 'orphan' ? 'failed' : o.state;
 
+// Whether this poll of a player's open order asks TranzUPI: at most once in POLL_GAP for one order and
+// POLLS_A_MINUTE times a minute for all of his (remembered by each isolate, as auth.js counts the reads;
+// the webhook and the cron ask whatever the polls do). Our key's calls to TranzUPI stay few however
+// often somebody polls.
+const polls = new WeakMap(); // the database binding (one an isolate; the tests make many) -> {swept, by: account -> [{oid, at}]}
+
+function mayAsk(db, pid, oid, now) {
+  let p = polls.get(db);
+  if (!p) polls.set(db, (p = { swept: now, by: new Map() }));
+  const recent = (x) => x.at <= now && now - x.at < MINUTE;
+  if (now - p.swept >= MINUTE || now < p.swept) {
+    for (const [id, list] of p.by) if (!list.some(recent)) p.by.delete(id);
+    p.swept = now;
+  }
+  const mine = (p.by.get(pid) ?? []).filter(recent);
+  if (mine.length >= POLLS_A_MINUTE || mine.some((x) => x.oid === oid && now - x.at < POLL_GAP)) return false;
+  p.by.set(pid, [...mine, { oid, at: now }]);
+  return true;
+}
+
 // GET /v1/buy/<oid> -> {oid, state: pending | paid | failed | expired, coins, paid_coins, balance,
 // win_coins, bought, reason} (an order paid while its account had been deleted reads failed unless
 // the call that made the account again credited it, creditOnReturn; one the owner refunded by UPI
 // reads failed too: shownState; coins: the pack's, or once paid what was credited; bought: the
 // account's BOUGHT total in whole rupees, src/withdraw.js; reason: where the order stands, in plain
 // words: orderReason). An open order is asked about first (isOpen: never one the owner settles by
-// hand, byHand); when TranzUPI does not answer within POLL_WAIT the stored state answers.
+// hand, byHand), but not at every poll (mayAsk); when TranzUPI does not answer within POLL_WAIT the
+// stored state answers.
 export async function buyState(cx, oid) {
   const acct = await authenticate(cx);
   const db = cx.env.DB;
   const ORDER = 'SELECT * FROM pay_orders WHERE oid = ?1 AND pid = ?2';
   const first = await db.prepare(ORDER).bind(oid, acct.id).first();
   if (!first) throw new HttpError(404, 'none');
-  if (isOpen(first)) await confirm(cx.env, first, cx.now, POLL_WAIT);
+  if (isOpen(first) && mayAsk(db, acct.id, oid, cx.now)) await confirm(cx.env, first, cx.now, POLL_WAIT);
   const [r, x] = await db.batch([
     db.prepare(ORDER).bind(oid, acct.id),
     db.prepare('SELECT coins, win_coins, paid_coins, bought_paise FROM accounts WHERE id = ?1').bind(acct.id),
@@ -425,7 +450,33 @@ async function credit(env, o, now, w) {
     ...noteRows(db, cfg, { kind: 'paid', from: 'accounts', where: `id = (${HOME}) AND ${MINE}`, params: [...head, coins], pid: 'id', ref: '?1', num: '?5', at: now }),
     db.prepare('SELECT state FROM pay_orders WHERE oid = ?1').bind(o.oid),
   ]);
+  if (r[0].meta.changes === 1) await markSameUtr(db, { oid: o.oid, pid: o.pid, utr: w.utr, inr }, now);
   return r.at(-1).results[0]?.state ?? 'paid'; // (made so by this batch or an earlier one)
+}
+
+// ONE BANK REFERENCE ON TWO ORDERS. A payment's UTR is one bank transfer's, so an order credited with
+// the UTR of another paid order is a thing for the owner to look at: it is credited all the same (the
+// player may be right), and marked, once, by a row of the panel's AUDIT LOG (user SERVER, action
+// order_same_utr, on this order; its detail: the UTR, the other order, both players) and a line in the
+// log. After the credit and apart from it: a mark that fails never holds a payment back.
+const UTR_RE = /^(?=.*[0-9])[0-9A-Za-z]{6,40}$/; // (a word such as "NA" or "none" is no reference)
+
+async function markSameUtr(db, o, now) {
+  if (!UTR_RE.test(o.utr)) return;
+  try {
+    const u = await db
+      .prepare('SELECT oid, pid FROM pay_orders WHERE created > ?1 AND utr = ?2 AND oid != ?3 AND paid_at > 0 ORDER BY paid_at LIMIT 1')
+      .bind(now - SAME_UTR_WITHIN, o.utr, o.oid)
+      .first();
+    if (!u) return;
+    console.warn(`wa-api pay: ${o.oid}: credited; its bank reference is on ${u.oid} too: for the owner to look at`);
+    await db
+      .prepare(`INSERT OR IGNORE INTO admin_log (at, user, action, target, detail, op) VALUES (?1, 'SERVER', 'order_same_utr', ?2, ?3, ?4)`)
+      .bind(now, o.oid, JSON.stringify({ utr: o.utr, other: u.oid, player: o.pid, other_player: u.pid, inr: o.inr }), `utr:${o.oid}`)
+      .run();
+  } catch (e) {
+    console.error(`wa-api pay: ${o.oid}: credited; looking for its bank reference on other orders failed: ${e && e.message ? e.message : e}`);
+  }
 }
 
 // What was paid, in paise, from an order's inr ("10.00"): the rounding tools/fill_bought.sql uses.
@@ -514,13 +565,29 @@ export async function webhook(req, env, now) {
   const oid = f.get('order_id') || f.get('orderId') || '';
   if (!OID_RE.test(oid)) return text(200, 'OK'); // not one of ours: nothing to do, no retries
   const o = await env.DB.prepare('SELECT * FROM pay_orders WHERE oid = ?1').bind(oid).first();
-  if (!o) return text(200, 'OK');
+  if (!o) {
+    sayUnknown(env.DB, oid, now);
+    return text(200, 'OK');
+  }
   if (!same(f.get('verify_key') || f.get('verifyKey') || '', o.vkey)) return refused(401, 'bad verify_key', 'no matching verify_key');
   if (o.state === 'paid' || o.state === 'orphan' || o.paid_at > 0) return text(200, 'OK'); // (settled: upi_refunded has paid_at too)
   // 503 (TranzUPI sends it again) unless TranzUPI's word settles it: no word in time, or one that is
   // neither SUCCESS nor FAILURE (its status can lag its webhook, and a closed order has no checks)
   const word = await confirm(env, o, now, PAY_WAIT);
   return word === 'SUCCESS' || word === 'FAILURE' ? text(200, 'OK') : text(503, 'not confirmed yet');
+}
+
+// A webhook about an order of our own form that the database does not have. TranzUPI gets its 200 (it can
+// do nothing about it), and the log says which order it was, UNKNOWN_LINES times a minute at the most:
+// after a restore of the database, or a deploy that names another one, these lines are the only sign
+// that payments come in which cannot be credited.
+const UNKNOWN_LINES = 5;
+const unknown = new WeakMap(); // the database binding (one an isolate) -> {at, n}: the lines since at
+
+function sayUnknown(db, oid, now) {
+  let u = unknown.get(db);
+  if (!u || now < u.at || now - u.at >= MINUTE) unknown.set(db, (u = { at: now, n: 0 }));
+  if (u.n++ < UNKNOWN_LINES) console.error(`wa-api webhook: ${oid} is not in the database: a payment for it cannot be credited`);
 }
 
 function refused(status, words, why) {
@@ -756,9 +823,9 @@ const ORDERS_SQL = `SELECT oid, inr, coins, pack, state, utr, created, expires, 
 export const WHY = {
   cancel: 'host closed the room',
   timeout: 'match did not start in time',
-  // the settle made at or after NOSTART after START found that no roster player had entered the
-  // match: none had beaten since START, taken a seat in the referee's room or reported (the server
-  // saw nobody play it)
+  // the settle made at or after NOSTART after START found that no roster player of one side (or of
+  // both) had entered the match: none had beaten since START, taken a seat in the referee's room or
+  // reported. (The words are the panel's too: admin/ui/panel.js WHY, kept the same by its test.)
   nostart: 'no player was seen playing',
   noreport: 'no result was reported',
   novotes: 'no result was agreed',
@@ -787,11 +854,15 @@ const bounced = (r) => r.wstate === 'rejected' && r.wbounced > 0;
 const returned = (r) => r.wstate === 'rejected' && (Object.hasOwn(RETURNED, r.wby ?? '') || bounced(r));
 const endOf = (r) => (bounced(r) ? 'returned by bank' : returned(r) ? RETURNED[r.wby] : r.wstate || 'requested');
 
-// Why one refund row came, told by its own moment (a refund row's `at` is the `now` of the call
-// that wrote it): at the challenge's end (ended), how it ended (the outcome's why); at its start
-// (started), the player was left out of the roster; at any other moment, the player left.
+// Why one refund row came. One that the host's kick wrote says so itself (its note, KICKED). Any other
+// is told by its own moment (a refund row's `at` is the `now` of the call that wrote it): at the
+// challenge's end (ended), how it ended (the outcome's why); at its start (started), the player was
+// left out of the roster; at any other moment, the player left.
+export const KICKED = 'kicked';
+
 function refundWhy(r) {
   if (!r.ctid) return ''; // (the challenge is not there any more)
+  if (r.note === KICKED) return 'removed by the host';
   if (r.cend !== null && r.at === r.cend) {
     try {
       return WHY[JSON.parse(r.cout || '{}').why] || '';

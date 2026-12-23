@@ -1,7 +1,7 @@
 // Money safety: fees, refunds, prizes and recovery, alone and racing each other.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { ALLOW_PAID_STAKES, FEES, MATCH_MAX, OPEN_MAX } from '../src/config.js';
+import { ALLOW_PAID_STAKES, FEES, MATCH_MAX, OPEN_MAX, QUIT_WAIT } from '../src/config.js';
 import { loadSnap, settleSnap, settleTid } from '../src/settle.js';
 import {
   MIN,
@@ -366,6 +366,7 @@ describe('conservation', () => {
     const ps = await players(env, 7);
     const tids = [];
     let n = 0;
+    let kicked = 0;
     // Every pick goes by the order things were made (rowid), never by an id: the ids are random
     // (the players' keys, the rooms' tids), so the same seed plays the same game every run.
     // Most calls go to a room that is still alive; a few to any room ever made (refused calls).
@@ -376,8 +377,9 @@ describe('conservation', () => {
     };
     // The phones of the matches in progress (started before now) beat and report, but for the one
     // player of a match whose app never got it (the first match and a quarter of the others: from
-    // NOSTART after START the votes of the others decide without it, MONEY_AUTO R9, unless a stray
-    // call of that player brings it in). The phones of a match mostly agree on who won, as real ones do;
+    // NOSTART after START the match is decided without it, void when it was the only one of its
+    // side, MONEY_AUTO R9, unless a stray call of that player brings it in). The phones of a match
+    // mostly agree on who won, as real ones do;
     // any player's stray beat or report on any room is noise.
     const away = new Map();
     const truth = new Map();
@@ -396,7 +398,7 @@ describe('conservation', () => {
     const one = () => {
       const p = r.pick(ps);
       const tid = pickTid();
-      const k = r.int(15);
+      const k = r.int(16);
       if (k === 0) return post(env, p, '/v1/t/create', { code: String(100000 + r.int(900000)), name: `R${n++}`, size: r.pick([1, 2, 4]), fee: r.pick(FEES), public: r() < 0.8 }).then((x) => {
         if (x.body.tid) tids.push(x.body.tid);
         return x;
@@ -424,6 +426,13 @@ describe('conservation', () => {
       if (k === 11) return get(env, p, r() < 0.5 ? '/v1/me' : '/v1/lobby?since=0');
       if (k === 12) return post(env, p, `/v1/t/${tid}/invite`);
       if (k === 13) return sweep(env);
+      if (k === 14) {
+        const host = ps.find((x) => x.id === q1(env, 'SELECT host FROM challenges WHERE tid = ?', tid)?.host) || p;
+        return post(env, host, `/v1/t/${tid}/kick`, { id: r.pick(ps).id }).then((x) => {
+          kicked += x.status === 200 ? 1 : 0;
+          return x;
+        });
+      }
       return hello(env, p);
     };
     for (let step = 0; step < 400; step++) {
@@ -433,25 +442,30 @@ describe('conservation', () => {
       audit(env);
     }
     const ends = Object.fromEntries(q(env, 'SELECT state, COUNT(*) AS n FROM challenges GROUP BY state').map((x) => [x.state, x.n]));
-    assert.ok(ends.done > 0 && ends.refunded > 0, JSON.stringify(ends));
+    assert.ok(ends.done > 0 && ends.refunded > 0 && kicked > 0, JSON.stringify([ends, kicked]));
     // Each ended match against who was in it (a roster player's beat and vote stay as they were at
-    // the end): 'nostart' exactly when nobody came (R8). A match some came to and some did not is
-    // decided by the votes of those who came (R9 as the owner decided it, Option A): an absence
-    // never makes it void (there is no 'noshow' any more), and a side is paid only with more than
-    // half of the reports (cheats dropped) for it, as in any match.
+    // the end): 'nostart' exactly when nobody of one side came (R8, R9). Any other match is decided
+    // by the votes of those who came: a player's absence never makes it void while another one of
+    // his side is in it (there is no 'noshow' any more), and a side is paid only with more than half
+    // of the reports (cheats dropped) for it and one of them from the other side, or when nobody of
+    // the other side was there any more (no report, no beat for QUIT_WAIT).
     const ended = q(
       env,
       `SELECT c.tid, json_extract(c.outcome, '$.why') AS why, json_extract(c.outcome, '$.win_team') AS win,
          COUNT(*) AS roster, SUM(e.vote IS NULL AND e.beat <= c.started) AS away,
+         COUNT(DISTINCT CASE WHEN e.vote IS NOT NULL OR e.beat > c.started THEN e.team END) AS sides,
          SUM(e.vote IS NOT NULL AND e.cheat = 0) AS reports,
-         SUM(e.vote IS NOT NULL AND e.cheat = 0 AND e.vote = json_extract(c.outcome, '$.win_team')) AS forWin
+         SUM(e.vote IS NOT NULL AND e.cheat = 0 AND e.vote = json_extract(c.outcome, '$.win_team')) AS forWin,
+         SUM(e.vote IS NOT NULL AND e.cheat = 0 AND e.team <> e.vote AND e.vote = json_extract(c.outcome, '$.win_team')) AS agreed,
+         SUM(e.team <> json_extract(c.outcome, '$.win_team')
+           AND CASE WHEN e.vote IS NULL THEN e.beat > c.started AND e.beat >= c.ended - ${QUIT_WAIT} ELSE e.cheat = 0 END) AS there
        FROM challenges c JOIN entries e ON e.tid = c.tid AND e.team >= 0
        WHERE c.started > 0 AND c.state IN ('done', 'refunded') GROUP BY c.tid`,
     );
     for (const x of ended) {
-      assert.equal(x.why === 'nostart', x.away === x.roster, JSON.stringify(x));
+      assert.equal(x.why === 'nostart', x.sides < 2, JSON.stringify(x));
       assert.notEqual(x.why, 'noshow', JSON.stringify(x));
-      if (x.why === 'votes') assert.ok(2 * x.forWin > x.reports, JSON.stringify(x));
+      if (x.why === 'votes') assert.ok(2 * x.forWin > x.reports && (x.agreed > 0 || x.there === 0), JSON.stringify(x));
     }
     const whys = new Set(ended.map((x) => x.why));
     const partly = ended.filter((x) => x.away > 0 && x.away < x.roster).map((x) => x.why);

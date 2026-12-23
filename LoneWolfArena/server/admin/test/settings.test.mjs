@@ -82,6 +82,8 @@ describe('a change', () => {
       ['notes', true, true],
       ['net_stats', true, true],
       ['paid_rtt_cap_ms', 150, 150],
+      ['paid_sizes', [4, 1], [1, 4]],
+      ['paid_rooms_day_max', 60, 60],
     ];
     assert.deepEqual(good.map((x) => x[0]).sort(), [...SETTING_KEYS].sort(), 'every key');
     for (const [key, value, want] of good) {
@@ -128,6 +130,7 @@ describe('a change', () => {
       ['withdraw_restore_wait_h', -1], ['withdraw_restore_wait_h', 721], ['withdraw_restore_wait_h', '6'],
       ['recovery_keyed', 1], ['recovery_keyed', 'true'], ['room_pass', null], ['match_friends_only', 1], ['match_friends_only', 'on'], ['paid_same_app', 1], ['paid_same_app', 'yes'], ['match_integrity_refuse', 1], ['match_integrity_refuse', 'on'], ['relay_exact_subs', 1], ['relay_replay_check', 'yes'], ['relay_signed_door', 1], ['relay_signed_door', 'on'],
       ['net_stats', 1], ['paid_rtt_cap_ms', -1], ['paid_rtt_cap_ms', 1001], ['paid_rtt_cap_ms', 150.5], ['paid_rtt_cap_ms', '150'],
+      ['paid_sizes', []], ['paid_sizes', [3]], ['paid_sizes', [1, 1]], ['paid_sizes', 1], ['paid_sizes', ['1']], ['paid_rooms_day_max', -1], ['paid_rooms_day_max', 1001], ['paid_rooms_day_max', '60'],
       ['chat_keep_h', 0], ['chat_keep_h', 169], ['max_accounts', -1], ['signup_bonus', 10001], ['gift_daily_max', 0], ['withdraw_amounts', [0]],
       ['withdraw_min_bought', -1], ['withdraw_min_bought', 100001], ['withdraw_min_bought', 1.5], ['withdraw_min_bought', '10'], ['withdraw_min_bought', null],
       ['gift_hold_h', -1], ['gift_hold_h', 721], ['gift_min_age_d', 366], ['gift_restore_wait_h', 1.5], ['gift_receive_max', '3'], ['gift_receive_max', 100001],
