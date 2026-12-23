@@ -587,6 +587,7 @@ namespace WolfArena.UI.Tests
             Assert.That(UiKit.ResourcePathOf("avatars/a3.png"), Is.EqualTo("Art/UI/avatars/a3"));
             Assert.That(UiKit.ResourcePathOf("res://assets/ui/icons/v_settings.png"), Is.EqualTo("Art/UI/icons/v_settings"));
             Assert.That(UiKit.ResourcePathOf("res://assets/textures/glow.png"), Is.EqualTo("Art/Textures/glow"));
+            Assert.That(UiKit.ResourcePathOf(UiKit.LOOK_DIR + "duel.jpg"), Is.EqualTo("Art/Look/duel"), "a picture that only this game has");
             Assert.That(UiKit.ResourcePathOf("res://scripts/ui.gd"), Is.Null, "nothing outside the art folders");
             // the files Godot loaded for texture("logo.png") and icon_texture("v_settings")
             Assert.That((string)Kit("texture(\"logo.png\")")["path"], Is.EqualTo("assets/ui/logo.png"));
