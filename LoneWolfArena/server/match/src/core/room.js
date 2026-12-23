@@ -135,6 +135,7 @@ class Conn {
     this.drops = new Window(lim.WINDOW_S);
     this.dropped = 0;
     this.pingAt = now;
+    this.pinged = -1;            // the time in the last PING sent to it
     this.pongs = 0;              // answers to the room's PINGs (ROUND TRIPS: the 5th hands over the room's measure)
     this.probe = null;           // ROUND TRIPS: a paid room's first join being measured (_lineHeld)
     this.lineOk = false;         // ... and measured within the cap
@@ -533,9 +534,11 @@ export class MatchRoom {
       else if (!c.player && now - c.openedAt >= 2 * LIMITS.HELLO_MS) this._kick(c, KICK.BAD_TICKET, '');   // no answer from the ticket check
       else if (now - c.lastRx >= LIMITS.IDLE_MS) this._kick(c, KICK.IDLE, '');
       else if (c.player && now - c.pingAt >= LIMITS.PING_MS) {
-        const time = Math.floor(now) >>> 0;
+        const time = Math.floor(now) >>> 0, tells = c.player.told === TELLING;
+        if (tells && time === c.pinged) continue;    // the one of just before, in this same ms, asked nothing yet: at the next wake
         c.pingAt = now;
-        if (c.player.told === TELLING) c.player.told = time;
+        c.pinged = time;
+        if (tells) c.player.told = time;
         this._send(c, { type: S.PING, time });
       }
     }

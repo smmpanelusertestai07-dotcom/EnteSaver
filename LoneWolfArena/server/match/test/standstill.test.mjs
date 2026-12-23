@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIMITS } from '../src/core/room.js';
-import { C as CT, KICK, NONE, PHASE, S } from '../src/core/codec.js';
+import { C as CT, KICK, NONE, PHASE, S, decodeServer } from '../src/core/codec.js';
 import { roomLimitsOf } from '../src/core/limits.js';
 import { TICK_MS, join, makeRoom, play, restart, tickOf } from './room_harness.mjs';
 import { EARLY, FreePhone, ORDERS, fightOn, onMachine } from './standstill_harness.mjs';
@@ -198,6 +198,44 @@ test('a phone that heard it is early and waits for the room, and stumbles before
       }
     }
   }
+});
+
+test('the PING that went out just before does not say that a phone heard: it is asked by one with a time of its own', () => {
+  // the machine moves again a moment before the room's next tick. Its first wake sends the PING that was due, and the next
+  // one, in the same millisecond, the snapshot that says "early" and a PING behind it; a packet lost on the way holds up
+  // that snapshot and all behind it, and meanwhile the phone goes on as before
+  let both = 0;
+  for (const first of ORDERS) {
+    for (const ticks of [130, 131]) {
+      for (const hold of [100, 700, 1200]) {
+        const w = fightOn(first, { limits: STRICT, each: [{ way: 40 }, { way: 60 }] }), { m, room } = w, p = w.phones[0];
+        // (the PING is due with the first wake, PING_MS after the last one; the tick after that wake's has a snapshot, and
+        // does not fall on a whole ms, as every third does: so 0.3 ms before it is the same ms)
+        const next = () => room.tick + LIMITS.CATCH_UP + 1;
+        while (m.t - room.slots[0].conn.pingAt < LIMITS.PING_MS - 60 || next() % room.snapEvery !== 0 || next() % 3 === 0) m.advance(5);
+        const ms = m.timer.at - m.t + ticks * TICK_MS - 0.3, what = `${Math.round(ms)} ms, held up ${hold} ms, the ${first} first`;
+        const send = m.send.bind(m), pings = [], from = m.t + ms - 0.01;
+        let until = 0;
+        m.send = (sock, bytes) => {
+          if (sock.phone !== p || m.t < from || m.t > from + 2000) return send(sock, bytes);
+          const s = decodeServer(bytes), b = bytes.slice();
+          if (s.type === S.SNAPSHOT && s.queue & EARLY && !until) until = m.t + p.way + hold;
+          if (s.type === S.PING) pings.push({ time: s.time, held: until > 0 });
+          m.later(Math.max(p.way, until - m.t), () => p.receive(sock, b));
+        };
+        m.stand(ms);
+        m.advance(12000);
+        if (pings.some((x) => !x.held)) both++;                 // (one went out before the snapshot)
+        assert.ok(pings.some((x) => x.held), what);
+        const before = pings.filter((x) => !x.held).map((x) => x.time), after = pings.filter((x) => x.held).map((x) => x.time);
+        assert.ok(after.every((t) => !before.includes(t)), `${what}: PINGs at ${before} before, at ${after} behind it`);
+        nobodyPaid(w, what);
+        everybodyPlays(w, what);
+        assert.ok(room.slots.every((q) => q.bad.sum === 0), `${what}: ${room.slots.map((q) => q.bad.sum)} of their ticks held against them`);
+      }
+    }
+  }
+  assert.ok(both >= 3, `${both} times a PING just before the snapshot`);
 });
 
 test('a phone just back on a new line when the machine stands still: none of its first ticks is held against it', () => {

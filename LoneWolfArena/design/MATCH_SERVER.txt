@@ -441,13 +441,13 @@ TIMING
     the phone (BAD_TICKS, above). An early one, no further ahead than all the room fell behind since a
     tick of the phone's last came in time with nothing left to hear, does not count until it has
     heard that it is early: the room sends a PING right behind the first snapshot that tells it
-    so, and the answer (or one to a later PING) says that it has read both. (Heard is not yet
-    back: a phone that waits for the room and stumbles meanwhile goes on from as far ahead as it
-    was.) One that has heard and goes on as before, for longer than the few ticks that are on
-    their way then, is waited for again only once a tick of its came in time. A phone on a line
-    that lives answers all the PINGs, so one that has answered none for as long as IDLE takes is
-    not waited for, and none is for longer than the room lost and the window (WINDOW_S) after its
-    last standstill. (A phone that jumped on or went back takes no snapshot for its new ticks
+    so, with a time no PING before it had, and the answer (or one to a later PING) says that it has
+    read both. (Heard is not yet back: a phone that waits for the room and stumbles meanwhile goes
+    on from as far ahead as it was.) One that has heard and goes on as before, for longer than the
+    few ticks that are on their way then, is waited for again only once a tick of its came in time.
+    A phone on a line that lives answers all the PINGs, so one that has answered none for as long as
+    IDLE takes is not waited for, and none is for longer than the room lost and the window (WINDOW_S)
+    after its last standstill. (A phone that jumped on or went back takes no snapshot for its new ticks
     before the room has stepped the first of them; and one that stood still itself soon after a
     standstill of the room's jumps to where it takes the room to be, too far on: it has to hear it
     again. room.js _newRun.) One that comes twice does not count when the phone was told to go
