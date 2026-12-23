@@ -10,6 +10,7 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Net.Protocol;
 using WolfArena.Save;
 
@@ -274,29 +275,28 @@ namespace WolfArena.UI
         public const float POPUP_W = 760f;
         public static readonly Color ONLINE_GREEN = new Color(0.38f, 0.86f, 0.44f);
 
-        /// <summary>The outfits (CharacterModel.BUNDLE_INFO on main, in its order): id and name.</summary>
-        public static readonly ReadOnlyDictionary<string, string> OUTFIT_NAMES = Texts(
-            "default", "ROOKIE", "desert", "DESERT FOX", "neon", "NEON STRIKER", "shadow", "SHADOW OPS", "royal", "ROYAL GOLD",
-            "wolf", "NIGHT ALPHA", "blaze", "BLAZE RUNNER", "phantom", "VOID PHANTOM", "strike", "GOLD STRIKE");
+        /// <summary>The outfits (CharacterModel.BUNDLE_INFO on main, in its order: the table Looks): id and name.</summary>
+        public static readonly ReadOnlyDictionary<string, string> OUTFIT_NAMES = NamesOfLooks();
 
-        /// <summary>LobbyWardrobe.OUTFIT_COLORS: each outfit's own accent.</summary>
-        public static readonly ReadOnlyDictionary<string, Color> OUTFIT_COLORS = new ReadOnlyDictionary<string, Color>(
-            new Dictionary<string, Color>(StringComparer.Ordinal) {
-                { "default", new Color(0.80f, 0.82f, 0.86f) }, { "desert", new Color(0.88f, 0.67f, 0.38f) },
-                { "neon", new Color(0.22f, 0.86f, 0.96f) }, { "shadow", new Color(0.92f, 0.33f, 0.30f) },
-                { "royal", new Color(1.0f, 0.74f, 0.18f) }, { "wolf", new Color(0.20f, 0.56f, 1.0f) },
-                { "blaze", new Color(1.0f, 0.52f, 0.12f) }, { "phantom", new Color(0.70f, 0.36f, 1.0f) },
-                { "strike", new Color(1.0f, 0.85f, 0.12f) } });
+        static ReadOnlyDictionary<string, string> NamesOfLooks()
+        {
+            var names = new List<string>();
+            foreach (LookInfo l in Looks.All)
+            {
+                names.Add(l.Id);
+                names.Add(l.Name);
+            }
+            return Texts(names.ToArray());
+        }
 
         /// <summary>CharacterModel.bundle_info(id).id: the outfit's id (the first outfit's for an unknown one).</summary>
-        public static string OutfitId(string id) => id != null && OUTFIT_NAMES.ContainsKey(id) ? id : "default";
+        public static string OutfitId(string id) => Looks.Of(id).Id;
 
         /// <summary>CharacterModel.bundle_info(id).name.</summary>
-        public static string OutfitName(string id) => OUTFIT_NAMES[OutfitId(id)];
+        public static string OutfitName(string id) => Looks.Of(id).Name;
 
         /// <summary>LobbyWardrobe.outfit_color: an outfit's accent (TEXT for an unknown id).</summary>
-        public static Color OutfitColor(string id) =>
-            id != null && OUTFIT_COLORS.TryGetValue(id, out Color c) ? c : UiKit.TEXT;
+        public static Color OutfitColor(string id) => WardrobeRules.OutfitColor(id);
 
         /// <summary>banner_name: a name card's name (EMBER RIDGE's for an unknown id).</summary>
         public static string BannerName(string id) =>
