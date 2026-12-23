@@ -431,7 +431,8 @@ async function roomAndWallets(env, tid, id) {
 async function startedAgain(cx, snap, roster, mine) {
   const s = await settleSnap(cx.env, snap, cx.now);
   if (s.done || s.raced || !sameRoster(snap.entries, roster)) throw new HttpError(409, 'state');
-  return ok({ pot: snap.c.pot, coins: mine.coins, win_coins: mine.win_coins }, cx.now);
+  const { coins, win_coins } = present(mine);
+  return ok({ pot: snap.c.pot, coins, win_coins }, cx.now);
 }
 
 // POST /v1/t/<tid>/start {roster: [{id, team}]} -> {pot, coins, win_coins}: host only, open only. Every

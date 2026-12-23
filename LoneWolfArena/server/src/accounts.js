@@ -64,7 +64,7 @@ export async function hello(cx) {
       .bind(id, daily, now, op),
     db.prepare('SELECT coins, win_coins, bought_paise FROM accounts WHERE id = ?1').bind(id),
   ]);
-  const a = r[3].results[0];
+  const a = present(r[3].results[0]);
   const { update_url } = await cfgOf(cx);
   return ok(
     { id, coins: a.coins, win_coins: a.win_coins, bought: rupeesOf(a.bought_paise), fresh: false, recovery: '', daily: r[1].meta.changes === 1 ? daily : 0, bonus: 0, update_url },

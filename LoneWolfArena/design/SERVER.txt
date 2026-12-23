@@ -62,14 +62,15 @@ AUTH (every /v1 call except GET /v1/status, POST /v1/restore/find and GET /v1/pa
   over the same text bytes.
 - POST /v1/hello carries the public key (body "pk") and is checked against it; the id must equal
   the first 32 hex of SHA-256(pk text). Every other call is checked against the key stored at hello.
-- Unknown id: 401 "hello" (the client calls hello, then repeats the call once). Bad signature: 401
-  "sig". Ts not newer: 409 "ts" + "last" (the last ts taken; the client takes ts = max(now,
-  last + 1) and repeats once). Ts more than TS_AHEAD (12 h) past the later of the server's clock
-  and the last ts taken (hello: past the clock): 409 "clock", nothing taken or written (the games
-  sign with the phone's own clock, so a phone that far ahead cannot get in: 1.12 and 1.13 show
-  SERVER NOT REACHABLE; DELETE MY DATA keeps its forget for later). An account whose coins a
-  recovery moved away: 403 "closed"; an account the admin panel blocked: 403 "blocked" (ADMIN
-  PANEL, BLOCK).
+- Unknown id: 401 "hello" (the client calls hello, then repeats the call once), also from a call
+  whose account goes while it is under way (the admin panel's DELETE), hello itself included: the
+  next hello makes the account again. Bad signature: 401 "sig". Ts not newer: 409 "ts" + "last" (the
+  last ts taken; the client takes ts = max(now, last + 1) and repeats once). Ts more than TS_AHEAD
+  (12 h) past the later of the server's clock and the last ts taken (hello: past the clock): 409
+  "clock", nothing taken or written (the games sign with the phone's own clock, so a phone that far
+  ahead cannot get in: 1.12 and 1.13 show SERVER NOT REACHABLE; DELETE MY DATA keeps its forget for
+  later). An account whose coins a recovery moved away: 403 "closed"; an account the admin panel
+  blocked: 403 "blocked" (ADMIN PANEL, BLOCK).
 - More than 60 calls a minute from one id (a fixed one-minute window): 429 "slow".
 - Bodies: a JSON object, at most 4 KB (POST /v1/restore/save: 9 KB; POST /v1/match/ticket: 8 KB,
   MATCH_SERVER.txt TICKETS) (413 "big"); a malformed body or field: 400 "bad". Unknown path: 404
