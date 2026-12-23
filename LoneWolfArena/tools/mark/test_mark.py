@@ -77,6 +77,9 @@ WRONG = {
     "another file": ({"logo.svg": svg(sign() + '<use href="else.svg#a"/>', 660)}, "logo.svg needs another file (else.svg#a)"),
     "what gets lost on the way": (
         {"sign.svg": svg(sign().replace("<circle", '<circle transform-origin="50 50"'))}, 'sign.svg says transform-origin="50 50"'),
+    "a turn as a style sheet writes it": (
+        {"sign.svg": svg('<g style="transform:rotate(20deg)">%s</g>' % sign())}, 'sign.svg says transform="rotate(20deg)"'),
+    "a length in parts of the frame": ({"sign.svg": svg(sign().replace('cx="100"', 'cx="50%"'))}, 'sign.svg says cx="50%"'),
     "out of its frame": ({"sign.svg": svg(sign(), 170)}, "sign.svg runs out of its own frame at the right"),
     "its own ground": (
         {"sign.svg": svg('<path d="M0 0H200V200H0Z" fill="%s"/>' % RED + sign())}, "sign.svg brings a ground of its own"),
@@ -386,6 +389,9 @@ class WhenItStops(unittest.TestCase):
         # drawn a thousand times as big and made small again; a line that lies under the colour
         kept = '<g transform="scale(0.000488281)" paint-order="stroke"><path d="M9 9h9v9z"/></g>'
         self.assertEqual(kept, mark.Drawing(put("made_small", {"sign.svg": svg(kept)}), "sign.svg", web=True).inner)
+        # what is empty is no reason to stop: drawing programs write it into every file
+        kept = '<path d="M9 9h9v9z" transform="matrix(1,0,0,1,1e-1,2) rotate(20 100 100)"/>'
+        self.assertEqual(kept, mark.Drawing(put("a_program", {"sign.svg": svg('<defs id="d"/>' + kept)}), "sign.svg", web=True).inner)
 
 
 if __name__ == "__main__":
