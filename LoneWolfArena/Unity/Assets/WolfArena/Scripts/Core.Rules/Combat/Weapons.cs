@@ -44,6 +44,10 @@ namespace WolfArena.Core.Rules.Combat
         public bool Melee;
         public string[] Attach = new string[0];
 
+        /// <summary>The gun's own reload sound, as long as its reload (Unity only: Godot has one for the magazines and one for the shells).</summary>
+        public string ReloadSound => reloadSound ??= Melee ? "" : "reload_" + Id;
+        string reloadSound;
+
         /// <summary>d.get("mag_base", d.mag).</summary>
         public int MagBaseOrMag => MagBase ?? Mag;
 

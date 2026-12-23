@@ -86,7 +86,7 @@ namespace WolfArena.Game
             motion.WantJump = false;
             throwing = false;
             if (weapons.Count > 0)
-                Weapon().CancelReload();
+                GiveUpReload();
             if (world != null)
             {
                 FighterMotion.SetStance(ref motion, MotionStance.Prone, world, true, true);  // (down where it fits best, wherever it is)

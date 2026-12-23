@@ -20,6 +20,7 @@ namespace WolfArena.Game.Online
         public readonly double Pitch;           // the shot sound's pitch ("pitch", 1.0 when not given)
         public readonly int Mag, Reserve;       // -1: the fists (no magazine, never reloads)
         public readonly double Reload;          // seconds
+        public readonly string ReloadSound;     // its own, as long as its reload ("": the fists); Unity only, as WeaponDef.ReloadSound
         public readonly int Pellets;
         public readonly double SpreadHip, SpreadAds, SpreadMove, SpreadAir;     // degrees
         public readonly double RecoilV, RecoilRamp;                             // degrees a shot, the burst's ramp
@@ -42,6 +43,7 @@ namespace WolfArena.Game.Online
             Mag = mag;
             Reserve = reserve;
             Reload = reload;
+            ReloadSound = melee ? "" : "reload_" + id;
             Pellets = pellets;
             SpreadHip = hip;
             SpreadAds = ads;
