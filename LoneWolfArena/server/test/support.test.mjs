@@ -175,19 +175,20 @@ describe('a ticket', () => {
   test('ref: his own order, withdrawal or room; one that is not his, not there or not an id at all is left out without a word', async () => {
     clock.set(T0);
     const env = makeEnv({ TEST_MODE: 'false' }, ON);
-    const [p, other] = await players(env, 2);
+    const [p, other, c, d] = await players(env, 4);
     const order = await buyCoins(env, p);
     give(env, p, 100, 200);
-    give(env, other, 100, 0);
+    for (const x of [other, c, d]) give(env, x, 100, 0);
     const { wid } = (await post(env, p, '/v1/withdraw', { upi: 'me@ybl', amount: 100 })).body;
     const hosted = await challenge(env, p, [other], { fee: 10 });
+    const theirs = await challenge(env, c, [d], { fee: 10 });
     const refs = [[p, order.oid], [p, wid], [p, hosted], [other, hosted]];
     for (const [who, ref] of refs) {
       const id = (await write(env, who, { ref, words: `About this one, please: ${ref}` })).body.id;
       assert.equal(row(env, id).ref, ref, ref);
       answer(env, id);
     }
-    for (const ref of [order.oid, wid, `WA${'0'.repeat(24)}`, '0123456789abcdef', 'x', 7, null, '%', `${hosted} `]) {
+    for (const ref of [order.oid, wid, theirs, `WA${'0'.repeat(24)}`, '0123456789abcdef', 'x', 7, null, '%', `${hosted} `]) {
       clock.add(DAY);
       const r = await write(env, other, { ref, words: `Not mine at all: ${String(ref)}` });
       assert.equal(r.status, 200, String(ref));
@@ -225,6 +226,15 @@ describe('a ticket', () => {
     assert.deepEqual((await lobby(env, b)).support, { unread: 0 });
     assert.equal((await post(env, b, '/v1/recover', { code: 'ABCD-EFGH-JKLM' })).status, 404);
     assert.equal(row(env, 1).pid, a.id, 'a refused code moves nothing');
+    // nor does one that somebody else used up at the very same moment
+    const { rec_hash } = q1(env, 'SELECT rec_hash FROM accounts WHERE id = ?', a.id);
+    const keep = (hash) => env.DB.db.prepare('UPDATE accounts SET rec_hash = ? WHERE id = ?').run(hash, a.id);
+    const batch = env.DB.batch.bind(env.DB);
+    env.DB.batch = (list) => (keep(null), batch(list));
+    assert.equal((await post(env, b, '/v1/recover', { code })).status, 404);
+    env.DB.batch = batch;
+    keep(rec_hash);
+    assert.equal(row(env, 1).pid, a.id, 'a code used up meanwhile moves nothing');
     assert.equal((await post(env, b, '/v1/recover', { code })).status, 200);
     assert.deepEqual([row(env, 1).pid, row(env, 2).pid], [b.id, other.id]);
     assert.deepEqual((await lobby(env, b)).support, { unread: 1 });
