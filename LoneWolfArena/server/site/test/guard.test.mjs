@@ -23,6 +23,19 @@ test('the only thing written into the game\'s database is a row of numbers: one 
   assert.doesNotMatch(statements[0], /\$\{|\b(?:DELETE|DROP|SELECT|REPLACE)\b/i);
   assert.deepEqual(Object.keys(SRC).filter((f) => /\benv\.DB\b/.test(code(SRC[f]))), ['count.js']);
   assert.doesNotMatch(ALL, /\bKV\.(?:put|delete)\b/, 'and nothing into the store');
+  // no other way to the database: it is asked for with prepare, sent with batch, or missed
+  const uses = new Set([...ALL.matchAll(/\bDB\b(?:\s*\.\s*(\w+))?/g)].map((m) => m[1] || 'is it there?'));
+  assert.deepEqual([...uses].sort(), ['batch', 'is it there?', 'prepare']);
+});
+
+test('what the site borrows is the private page\'s download code, by name; it writes its own numbers and nothing else', () => {
+  const borrowed = [...ALL.matchAll(/import \{ ([^}]*) \} from '\.\.\/\.\.\/([^']+)'/g)].map((m) => `${m[2]}: ${m[1]}`).sort();
+  assert.deepEqual(borrowed, [
+    'dl/src/build.js: PART_BYTES, VERSION_RE', 'dl/src/count.js: countedMany, istDay', 'dl/src/file.js: sendFile', 'dl/src/http.js: HEADERS', 'dl/src/http.js: respond',
+  ]);
+  assert.equal((ALL.match(/\.\.\/\.\.\//g) || []).length, borrowed.length, 'nothing else from outside this folder');
+  const writes = ['build', 'count', 'file', 'http'].flatMap((f) => [...code(read(`../dl/src/${f}.js`)).matchAll(/\b(?:INSERT|UPDATE|DELETE|REPLACE|DROP|CREATE|ALTER)\s+(?:OR\s+\w+\s+)?(?:INTO|FROM|TABLE)?\s*(\w+)/g)].map((m) => m[0]));
+  assert.deepEqual(writes, ['INSERT INTO downloads', 'UPDATE SET'], 'one row of numbers; the second word is its own ON CONFLICT DO UPDATE SET');
 });
 
 test('a visitor\'s address, country and cookies are never looked at, and nothing about a browser is logged', () => {
