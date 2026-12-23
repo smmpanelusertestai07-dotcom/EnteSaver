@@ -1,5 +1,6 @@
 // Help (/support): what to do when the phone says something the steps on the home page do not know,
-// the common questions, and how to reach us. The phone's own messages stand here in its own words.
+// the common questions, and how to reach us. The phone's messages stand here in its own words
+// (test/phone.test.mjs says where they were read).
 // Help for more makers' phones is added when it was tried on a real one, not before.
 import { stepList } from './home.mjs';
 import { crest, esc, mail, nb, page, short } from './layout.mjs';
@@ -8,15 +9,16 @@ const hand = (s) => (s.telegram ? `<a href="${esc(s.telegram.url)}" rel="noopene
 
 // [what the phone says or does, what to do]
 export const PHONE_SAYS = (s) => [
-  ['Chrome says the file is uncommon, or may be harmful to download', `The game is new, so Google has not seen its file often yet. Look at the address bar: if it shows <b>${esc(s.domain)}</b>, keep the file. If it shows anything else, delete it.`],
-  ['Android asks if your browser may install apps', 'Allow it for this time. Android 17 gives three answers: Only this time, Always allow, Don\'t allow. Choose <b>Only this time</b>. An older phone opens a page with a switch: turn it on, go back, install the game, and turn it off again afterwards.'],
-  ['Play Protect hasn\'t seen this app before', 'That is right for a new game. Choose <b>SCAN</b>. When the scan has found nothing, choose <b>INSTALL</b>.'],
-  ['App blocked, or Harmful app', `<b>Stop.</b> Do not install it, wherever the file came from. Send us a picture of the message: ${hand(s)}.`],
+  ['Chrome asks: "File might be harmful"', `Chrome asks this about every app file that Google does not know yet, and ours is new. Look at the address bar, or at the site in the question: if it is <b>${esc(s.domain)}</b>, go on. If it is anything else, tap <b>Cancel</b>. A file that Google knows gets the question "Download from this site?": the same rule.`],
+  ['Your phone "isn\'t allowed to install unknown apps from this source"', 'This is about your browser, not about the game. Tap <b>Settings</b>, turn on <b>Allow from this source</b>, go back and install the game. Then turn it off again. The newest phones give three answers instead: choose <b>Only this time</b>. Android 7 says it is "set to block installation of apps obtained from unknown sources": there the switch is called <b>Unknown sources</b>.'],
+  ['Play Protect "hasn\'t seen this app before"', 'That is right for a new game. Choose <b>Scan app</b>. When the scan has found nothing, install the game. If it asks to send the app to Google for a security check, choose <b>Send this time</b>.'],
+  ['Play Protect "hasn\'t seen an app from this developer before"', `This is about us: we are new, and Google does not know us yet. It does not say that something was found in the game. Go on only if the file came from <b>${esc(s.domain)}</b>. If you are not sure, compare it before you install it: <a href="/check">Check your file</a>.`],
+  ['"Harmful app blocked", "App blocked to protect your device" or "Dangerous download blocked"', `<b>Stop.</b> Do not install it, wherever the file came from. Send us a picture of the message: ${hand(s)}.`],
   ['Samsung: Auto Blocker stops it', 'Auto Blocker stops every app that comes from a website. Open Settings, Security and privacy, Auto Blocker and switch it off. Install the game. Then switch Auto Blocker on again: it does not touch a game that is already there.'],
-  ['Nothing happens when you tap INSTALL', 'Are you on a phone call? Android 16 and newer do not install a new app from a website during a call. End the call and open the file again.'],
-  ['DOWNLOAD does nothing inside Instagram or Facebook', 'Those apps open pages in a small browser of their own, which often cannot save files. Tap the three dots, then Open in browser, and tap DOWNLOAD there.'],
+  ['Nothing happens when you tap Install', 'Are you on a phone call? Android 16 and newer do not install a new app from a website during a call. End the call and open the file again.'],
+  ['You are inside Instagram or Facebook', 'Those apps open pages in a small browser of their own, which often cannot save files. Tap DOWNLOAD there and we show you the button <b class="nb">OPEN IN CHROME</b>. Or tap the three dots, then <b class="nb">Open in browser</b>.'],
   ['The download stopped in the middle', 'Open the list of downloads in your browser and go on with it: it continues where it stopped. If it cannot, tap DOWNLOAD again.'],
-  ['App not installed', `Look at two things. The phone needs Android ${esc(s.app.android)} or newer (Settings, About phone), and about ${esc(s.app.free_mb)} MB of free space. If both are fine, delete the file and download it again: it may not have arrived whole. <a href="/check">Check your file</a> shows how to tell.`],
+  ['App not installed', `Look at the reason beside it. "Isn't compatible with your phone": the game needs Android ${esc(s.app.android)} or newer (Settings, About phone). "Conflicts with an existing package": there is a copy of the game on the phone that is not ours: uninstall it, then try again. No reason at all: make about ${esc(s.app.free_mb)} MB of free space, delete the file and download it again, it may not have arrived whole. <a href="/check">Check your file</a> shows how to tell.`],
 ];
 
 export const QUESTIONS = (s) => [
@@ -26,7 +28,7 @@ export const QUESTIONS = (s) => [
   ['My friends do not hear me', 'Turn the microphone on in the game: it is off until you do. If the phone refuses, open Settings, Apps, the game, Permissions, Microphone, and allow it while you use the app.'],
   ['May I send the file to a friend?', `Please send the address instead: <b>${esc(s.domain)}</b>. A file that comes through a chat could be anybody's, and nobody can see from the outside what was changed in it.`],
   ['I installed the game again. Is my progress gone?', 'Not on the same phone with Android 8 or newer: your name, your look and your level come back by themselves as soon as you are online. You get a new player ID, so add your friends again. On an older phone they do not come back.'],
-  ['I have a new phone, or I played the old test game', `Your account lives on one phone, without a password. What you own in the game comes over with a code; your name and your level start new. On the old phone, or in the old test game: in the lobby, tap the number with the plus beside your name, go down to ACCOUNT and write down the <b>RECOVERY CODE</b>. Show it to nobody. In the new game go to the same place and type it in. Keep the old game until that has worked. No code there? Write to ${mail(s)} with your old player ID.`],
+  ['I have a new phone, or I played the old test game', `Your account lives on one phone, without a password. What you own in the game comes over with a code; your name and your level start new. On the old phone, or in the old test game: in the lobby, tap the number with the plus beside your name, go down to ACCOUNT and write down the <b class="nb">RECOVERY CODE</b>. Show it to nobody. In the new game go to the same place and type it in. Keep the old game until that has worked. No code there? Write to ${mail(s)} with your old player ID.`],
   ['How do I delete my account?', `In the game: Settings, ACCOUNT, DELETE MY DATA. It deletes your profile, friends, chats and settings, on your phone and on our servers, and it asks twice. Some records stay for fair play, such as match results. If you want to know what we still have, or want it gone too, write to ${mail(s)} with your player ID (it stands in your profile).`],
 ];
 

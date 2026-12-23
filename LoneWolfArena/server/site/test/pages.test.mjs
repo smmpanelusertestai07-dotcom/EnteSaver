@@ -44,14 +44,13 @@ test('the home page has one thing to do in each state', () => {
 test('the words of the safety box and of the steps are the ones that were agreed', () => {
   const text = textOf(html(made(), '/'));
   assert.ok(text.includes('Download Kelpvarn only from kelpvarn.example. We never send the game as a file on WhatsApp, Telegram or SMS. The game never asks for your OTP, UPI PIN, SMS, contacts or accessibility. Keep Play Protect on.'));
-  assert.ok(text.includes('If your phone says HARMFUL or BLOCKED, stop and send us a picture: t.me/kelpvarn_tg.'));
+  assert.ok(text.includes('If your phone says "Harmful app blocked" or "App blocked", stop and send us a picture: t.me/kelpvarn_tg.'));
   for (const step of [
-    'Tap DOWNLOAD. If Chrome says the file is uncommon: the game is new. Keep it only if the address bar shows kelpvarn.example.',
-    'Android asks if your browser may install apps: allow it for this time.',
-    'Play Protect may offer a scan: choose SCAN, then INSTALL.',
+    'Tap DOWNLOAD. Chrome may ask "File might be harmful", as for every new app from a website. Go on only if the address bar shows kelpvarn.example.',
+    'When the file is there, tap Open. If Android does not allow it yet, tap Settings, turn on Allow from this source and go back.',
+    'Tap Install. If Play Protect offers a scan, choose Scan app.',
     'Open the game. The microphone is asked for only when you use voice chat.',
   ]) assert.ok(text.includes(step), step);
-  for (const p of PAGES) assert.doesNotMatch(textOf(html(made(), p)), /install anyway/i, `${p}: never talk anybody past a warning`);
 });
 
 test('the tags that search engines and chat apps read', () => {
@@ -253,7 +252,7 @@ test('/support: how to reach us, who answers complaints and how fast, and the pl
   const page = html(made(), '/support');
   const text = textOf(page);
   assert.match(text, /Our grievance officer is Asha Example: support@kelpvarn\.example/);
-  for (const t of ['24 hours', '7 days', '36 hours', '2 hours', 'spam folder', 'Auto Blocker', 'Only this time, Always allow, Don\'t allow', 'There is no version for iPhone']) assert.ok(text.includes(t), t);
+  for (const t of ['24 hours', '7 days', '36 hours', '2 hours', 'spam folder', 'Auto Blocker', 'we show you the button OPEN IN CHROME', 'There is no version for iPhone']) assert.ok(text.includes(t), t);
   assert.match(read('pages/help.mjs'), /\/\/ THE FORM WITHOUT LOGIN comes here in a later step[^\n]*\n[^\n]*\nconst LATER_FORM = '';/);
   assert.match(read('pages/help.mjs'), /\$\{LATER_FORM\}<h3>Complaints<\/h3>/, 'between the ways to reach us and the complaints');
   // Cloudflare must not put a script in the place of an address

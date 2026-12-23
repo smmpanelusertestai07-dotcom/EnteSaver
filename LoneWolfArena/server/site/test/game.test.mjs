@@ -48,7 +48,7 @@ test('the oldest Android on the page is the one the app is built for', () => {
 
 test('every place in the game that the help names is there, under that name', () => {
   // words in capitals that are the phone's or the site's own
-  const OURS = new Set(['DOWNLOAD', 'SCAN', 'INSTALL', 'MB', 'ID']);
+  const OURS = new Set(['DOWNLOAD', 'OPEN IN CHROME', 'MB', 'ID']);
   const text = [...PHONE_SAYS(site), ...QUESTIONS(site)].flat().map(textOf).join('\n');
   const names = new Set([...text.matchAll(/\b[A-Z][A-Z0-9]+(?: [A-Z][A-Z0-9]+)*\b/g)].map((m) => m[0]).filter((t) => !OURS.has(t)));
   for (const n of names) assert.ok(SAYS.has(n), `the help names "${n}", which the app does not say`);

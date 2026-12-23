@@ -19,11 +19,12 @@ export const FEATURES = [
   ['A room of your own', 'Make a private room and send your friends its room ID and password: then only the people you know come in.'],
 ];
 
-// The words of the phone itself, in the order they come.
+// What the phone says and what its buttons are called, in the order they come. The words are the
+// phone's own (test/phone.test.mjs says where they were read).
 export const steps = (s) => [
-  `Tap <b>DOWNLOAD</b>. If Chrome says the file is uncommon: the game is new. Keep it only if the address bar shows <b>${esc(s.domain)}</b>.`,
-  'Android asks if your browser may install apps: allow it for this time.',
-  'Play Protect may offer a scan: choose <b>SCAN</b>, then <b>INSTALL</b>.',
+  `Tap <b>DOWNLOAD</b>. Chrome may ask "File might be harmful", as for every new app from a website. Go on only if the address bar shows <b>${esc(s.domain)}</b>.`,
+  'When the file is there, tap <b>Open</b>. If Android does not allow it yet, tap <b>Settings</b>, turn on <b>Allow from this source</b> and go back.',
+  'Tap <b>Install</b>. If Play Protect offers a scan, choose <b>Scan app</b>.',
   'Open the game. The microphone is asked for only when you use voice chat.',
 ];
 
@@ -32,7 +33,7 @@ export const stepList = (s) => `<ol class="steps">${steps(s).map((t) => `<li><p>
 export const safety = (s) => `<section class="board" aria-labelledby="safe">
 <h2 id="safe">Before you install</h2>
 <p>Download ${esc(s.name)} only from <b>${esc(s.domain)}</b>. We never send the game as a file on WhatsApp, Telegram or SMS. The game never asks for your OTP, UPI PIN, SMS, contacts or accessibility. Keep Play Protect on.</p>
-<p class="stop">If your phone says HARMFUL or BLOCKED, stop and send us a picture: ${s.telegram ? `<a href="${esc(s.telegram.url)}" rel="noopener">${esc(short(s.telegram))}</a>` : `<a href="/support#contact">how to reach us</a>`}.</p>
+<p class="stop">If your phone says "Harmful app blocked" or "App blocked", stop and send us a picture: ${s.telegram ? `<a href="${esc(s.telegram.url)}" rel="noopener">${esc(short(s.telegram))}</a>` : `<a href="/support#contact">how to reach us</a>`}.</p>
 </section>`;
 
 const NAME = (s) => esc(s.name);

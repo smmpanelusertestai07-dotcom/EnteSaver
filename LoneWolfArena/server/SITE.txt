@@ -164,4 +164,6 @@ NOT BUILT YET
 
 WHAT THE PAGES SAY OF THE GAME is compared with the app's own code (site/test/game.test.mjs reads the
   folder Unity): when a rule or the name of a button changes in the app, that test says which sentence
-  has to follow.
+  has to follow. What a phone says while a game from a website is installed stands in the phone's own
+  words, read at their source on 23 December 2026 (site/test/phone.test.mjs). When a real phone shows
+  other words: change them in that test, then in site/pages/home.mjs and help.mjs.
