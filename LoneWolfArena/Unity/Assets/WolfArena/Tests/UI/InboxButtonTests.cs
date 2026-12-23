@@ -46,13 +46,13 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>The see-through ring of the red count and of a state's pill is painted once where its round ends meet: painted
-        /// more often it stood out there as dark specks, most of all on the yellow tab.</summary>
+        /// more often it stood out there as dark specks, most of all on a bright tab.</summary>
         [Test]
         public void TheRingsOfTheCountAndTheStateHaveNoSpecks()
         {
             foreach (var (box, w, h, layers) in new[]
             {
-                (InboxDraw.CountBox(), 24f, 24f, 1), (InboxDraw.CountBox(), 29f, 24f, 1), (InboxDraw.StateBox(UiKit.ACCENT), 154f, 30f, 1),
+                (InboxDraw.CountBox(), 24f, 24f, 1), (InboxDraw.CountBox(), 29f, 24f, 1), (InboxDraw.StateBox(UiKit.ACCENT_LINE), 154f, 30f, 1),
                 (UiKit.Box(UiKit.DANGER_FILL, 12, 2, new Color(0f, 0f, 0f, 0.55f), 0f), 24f, 24f, 3),        // (what this look finds in a circle of the full radius)
             })
             {

@@ -311,7 +311,7 @@ namespace WolfArena.UI.Tests
             Assert.That(screen.Find("SupportRow_9").Q("SupportNew"), Is.Not.Null);
             Assert.That(screen.Find("SupportRow_8").Q("SupportNew"), Is.Null);
             UiKitTests.AssertColor(InboxDraw.StateColor("answered"), CoinsDraw.GREEN, "ANSWERED: green");
-            UiKitTests.AssertColor(InboxDraw.StateColor("open"), UiKit.ACCENT, "WAITING FOR US: yellow");
+            UiKitTests.AssertColor(InboxDraw.StateColor("open"), UiKit.ACCENT_LINE, "WAITING FOR US: light teal");
             UiKitTests.AssertColor(InboxDraw.StateColor("closed"), UiKit.TEXT_DIM, "CLOSED: grey");
             Assert.That(link.Read, Is.Empty, "an answer is read when its talk is opened, not in the list");
         }

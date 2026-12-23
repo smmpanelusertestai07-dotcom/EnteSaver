@@ -252,7 +252,7 @@ namespace WolfArena.UI
             return st;
         }
 
-        /// <summary>A row that opens something: the plate as a button, lighter under the finger, yellowish while held.</summary>
+        /// <summary>A row that opens something: the plate as a button, lighter under the finger, teal while held.</summary>
         static UiButton RowButton(string node, float height)
         {
             var b = new UiButton { name = node, focusable = false };
@@ -917,7 +917,7 @@ namespace WolfArena.UI
             var head = new UiBox(false);
             head.Separation = 10;
             UiLayout.SetSizeFlagsHorizontal(head, side);
-            head.AddChild(UiKit.Label(m.Mine ? SupportRules.ME : SupportRules.TEAM, 16, m.Mine ? UiKit.ACCENT : CoinsDraw.GREEN, "bold"));
+            head.AddChild(UiKit.Label(m.Mine ? SupportRules.ME : SupportRules.TEAM, 16, m.Mine ? UiKit.ACCENT_LINE : CoinsDraw.GREEN, "bold"));
             Label when = UiKit.Label(NotesRules.WhenText(m.At, now), 14, UiKit.TEXT_DIM, "semi");
             UiLayout.SetSizeFlagsVertical(when, UiLayout.SIZE_SHRINK_CENTER);
             head.AddChild(when);

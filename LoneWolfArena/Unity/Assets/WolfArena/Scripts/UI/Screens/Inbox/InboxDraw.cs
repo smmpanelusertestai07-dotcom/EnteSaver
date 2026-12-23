@@ -34,7 +34,7 @@ namespace WolfArena.UI
         }
 
         /// <summary>The lobby's button for the INBOX page: the top bar's tile (UiKit.GlyphButton) with the envelope, in the tile's
-        /// own glyph colours (white, yellow while held).</summary>
+        /// own glyph colours (cream, light teal while held).</summary>
         public static UiButton EnvelopeButton(float size)
         {
             UiButton b = UiKit.GlyphButton("v_mail", size);        // (no such picture: the tile alone)
@@ -42,7 +42,7 @@ namespace WolfArena.UI
             {
                 UiButton.DrawMode mode = b.GetDrawMode();
                 bool down = mode == UiButton.DrawMode.Pressed || mode == UiButton.DrawMode.HoverPressed;
-                Color col = down ? UiKit.ACCENT : mode == UiButton.DrawMode.Hover ? Color.white : UiKit.TEXT;
+                Color col = down ? UiKit.ACCENT_LINE : mode == UiButton.DrawMode.Hover ? Color.white : UiKit.TEXT;
                 canvas.Clear();
                 Envelope(canvas, b.Size * 0.5f, size * 0.58f, col, new Color(0.07f, 0.06f, 0.075f));
                 canvas.Paint(mgc);
@@ -88,9 +88,9 @@ namespace WolfArena.UI
             return badge;
         }
 
-        /// <summary>A question's state: ANSWERED green, WAITING FOR US yellow, CLOSED grey.</summary>
+        /// <summary>A question's state: ANSWERED green, WAITING FOR US light teal, CLOSED grey.</summary>
         public static Color StateColor(string state) =>
-            state == SupportRules.ANSWERED ? CoinsDraw.GREEN : state == SupportRules.CLOSED ? UiKit.TEXT_DIM : UiKit.ACCENT;
+            state == SupportRules.ANSWERED ? CoinsDraw.GREEN : state == SupportRules.CLOSED ? UiKit.TEXT_DIM : UiKit.ACCENT_LINE;
 
         /// <summary>The pill of a state in its colour.</summary>
         public static StyleBoxFlat StateBox(Color col)
@@ -127,7 +127,7 @@ namespace WolfArena.UI
                 flap[0] = c + new Vector2(-4f, -8f);
                 flap[1] = c + new Vector2(4f, 0f);
                 flap[2] = c + new Vector2(-4f, 8f);
-                canvas.DrawPolyline(flap, UiKit.ACCENT, 2.5f, true);
+                canvas.DrawPolyline(flap, UiKit.ACCENT_LINE, 2.5f, true);
                 canvas.Paint(mgc);
             };
             return e;
