@@ -755,10 +755,12 @@ RESTORE AFTER A REINSTALL (the contract's part D; src/restore.js)
   replaces the account's older row and takes over the phone's).
 - find answers only {blob} (no account id, no name), and the same 404 "none" for "no such dev" and
   "its account is closed". It is unsigned (a fresh install has no key yet), so it is counted per IP
-  and IST day (RESTORE_FINDS_PER_IP, then 429 "rate"; as new accounts are: only a keyed hash of the
-  IP with the day, as a counter of its own, "restore" in place of "accounts"; the cron deletes those
-  rows after 2 days; without IP_KEY find answers 500 "server" and reads nothing). A recovery that
-  closes an account deletes its row; forget (DELETE MY DATA) deletes it. A blob is never logged.
+  and IST day: RESTORE_FINDS_PER_IP, then 429 "rate". That is far more than the new accounts of one
+  IP: a mobile company puts thousands of phones behind one, and each fresh install asks. What is kept
+  is what new accounts keep: a keyed hash of the IP with the day, as a counter of its own ("restore"
+  in place of "accounts"); the cron deletes those rows after 2 days; without IP_KEY find answers 500
+  "server" and reads nothing. A recovery that closes an account deletes its row; forget (DELETE MY
+  DATA) deletes it. A blob is never logged.
 - WHICH ACCOUNTS A PHONE HAS HAD (table phones, migration 0025). After a reinstall the phone has a new
   account and the coins of the one before stay behind; this shows that the two were on one phone. A
   save also writes (phone, pid, first, last): phone = the hex HMAC-SHA256, under the Worker secret
@@ -875,7 +877,8 @@ the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBO
                prize, op
   ledger       n, pid, d, pd, w, kind, ref, at, bal, note
   ip_days      h (a keyed hash of an IP with its counter and day: hello, IP_KEY; the comment in
-               0001, a salted SHA-256, is from before src/iphash.js), day, n, op
+               0001, a salted SHA-256, is from before src/iphash.js), day, n, op (the last call's token:
+               bare for a new account, "restore <token>" for a look-up, "support <token>" for a message)
   pay_orders   oid, pid, pack, coins, inr, vkey, url, state (pending | paid | failed | orphan |
                upi_refunded), created, expires, paid_at, utr, op, next_check, misses, failed_at,
                closed_at, asked_inr, asked_coins, orphan_at, refunded_at, refunded_by,

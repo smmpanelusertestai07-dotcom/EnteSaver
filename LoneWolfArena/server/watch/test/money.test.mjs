@@ -2,6 +2,8 @@
 // player can still come in.
 import assert from 'node:assert/strict';
 import { afterEach, before, describe, test } from 'node:test';
+import { NEW_ACCOUNTS_PER_IP, RESTORE_FINDS_PER_IP } from '../../src/config.js';
+import { DAY_ADDRESS } from '../../src/support.js';
 import { MADE as SERVERS_MADE, T0, audit, buyCoins, challenge, clock, coins, makeEnv, makeKeys, players, post, setCfg, startWith, sweep } from '../../test/helpers.mjs';
 import { MADE } from '../src/checks/ledger.js';
 import { DAY, HOUR, MIN, accounts, at, dayOf, insertRow, readOnly, room, rowsOf, world } from './helpers.mjs';
@@ -214,6 +216,40 @@ describe('a new player can come in', () => {
     assert.equal(await looks(w, 'networks'), 'off number_not_known', 'more than the number: the server has a higher one');
     w.env.PER_ADDRESS = '500';
     assert.equal(await looks(w, 'networks'), 'ok');
+  });
+  test('networks: the server counts three things by address in that table, and each is held to its own number', async () => {
+    await makeKeys(3);
+    clock.set(T0);
+    const env = makeEnv({}, { support: true });
+    const w = world();
+    w.env.DB = readOnly(env.DB);
+    const list = await players(env, 3);
+    // (the addresses of the three accounts, one of a phone with a fresh install and one of a player who writes to us)
+    assert.equal((await post(env, list[0], '/v1/restore/find', { dev: 'd'.repeat(64) }, { ip: '203.0.113.5' })).body.err, 'none');
+    assert.equal((await post(env, list[1], '/v1/support/send', { topic: 'bug', words: 'The door is stuck.', ver: 40, device: 'Test phone' }, { ip: '203.0.113.6' })).status, 200);
+    const all = rowsOf(env.DB, 'SELECT h, n, op FROM ip_days ORDER BY rowid');
+    assert.deepEqual(all.map((r) => [r.n, r.op.replace(/[0-9a-f]{32}$/, '#')]), [[1, '#'], [1, '#'], [1, '#'], [1, 'restore #'], [1, 'support #']], 'whose count a row is stands in it');
+    const [account, , , asked, wrote] = all.map((r) => r.h);
+    const say3 = async (a, r, s) => {
+      for (const [h, n] of [[account, a], [asked, r], [wrote, s]]) env.DB.db.prepare('UPDATE ip_days SET n = ? WHERE h = ?').run(n, h);
+      const { state, kind, n } = await w.look('networks', T0);
+      return [`${state} ${kind}`.trim(), n];
+    };
+    const [A, R, S] = [NEW_ACCOUNTS_PER_IP, RESTORE_FINDS_PER_IP, DAY_ADDRESS];
+    assert.ok(R > 10 * A && S > A, 'so the numbers of one are nothing out of the way for another');
+    assert.deepEqual(await say3(3, R - 1, S), ['ok', { top: 3 }], 'thousands of look-ups and a full day of messages are no trouble of the new accounts');
+    assert.deepEqual(await say3(3, A, A), ['ok', { top: 3 }], 'nor is a look-up or a message whose count is just there');
+    assert.deepEqual(await say3(A, R - 1, S), ['bad used_up', { n: 1 }]);
+    assert.deepEqual(await say3(3, R, S), ['bad look_ups', { n: 1 }]);
+    assert.deepEqual(await say3(A, R, S), ['bad used_up', { n: 1 }], 'who cannot come in at all comes first');
+    assert.deepEqual(await say3(A + 1, R, S), ['bad look_ups', { n: 1 }], 'also while the number of the new accounts is not known here');
+    assert.deepEqual(await say3(A + 1, R - 1, S), ['off number_not_known', {}]);
+    w.env.PER_ADDRESS = '300';
+    assert.deepEqual(await say3(A + 1, R - 1, S), ['ok', { top: A + 1 }]);
+    assert.deepEqual(await say3(299, 300, S), ['ok', { top: 299 }]);
+    assert.deepEqual(await say3(300, 300, S), ['bad used_up', { n: 1 }]);
+    env.DB.db.prepare('UPDATE ip_days SET day = day - 1').run();
+    assert.deepEqual(await say3(300, R, S), ['ok', { top: 0 }], 'the day before is over');
   });
 });
 

@@ -155,7 +155,7 @@ const MINE = 'pid = ?1 AND op = ?2';
 const WORDS_SQL = `INSERT INTO support_msgs (ticket, who, at, words) SELECT id, 'me', ?3, ?7 FROM support_tickets WHERE ${MINE}`;
 const TAKEN = `WHERE EXISTS (SELECT 1 FROM support_tickets WHERE ${MINE})`;
 const DAY_SQL = `INSERT INTO support_days (day, n) SELECT ?5, 1 ${TAKEN} ON CONFLICT (day) DO UPDATE SET n = n + 1`;
-const ADDRESS_SQL = `INSERT INTO ip_days (h, day, n, op) SELECT ?6, ?5, 1, ?2 ${TAKEN}
+const ADDRESS_SQL = `INSERT INTO ip_days (h, day, n, op) SELECT ?6, ?5, 1, 'support ' || ?2 ${TAKEN}
   ON CONFLICT (h) DO UPDATE SET n = n + 1, op = excluded.op`;
 const TODAY_SQL = `SELECT ${TODAY} AS today`;
 // Why the gate wrote nothing.

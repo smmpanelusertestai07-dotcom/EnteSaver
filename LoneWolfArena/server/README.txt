@@ -1213,6 +1213,11 @@ MATCH SERVER (wa-match, match/; the rules: design/MATCH_SERVER.txt)
                  REPORT_RULES' pooled flags are never looser than AC_RULES' FLAG.
     API_LIMITS   wa-api: RATE, RATE_WINDOW_S, NEW_ACCOUNTS_PER_IP (src/limits.js). The Godot game
                  calls the same wa-api: a value under the public one is stricter for every phone.
+                 A mobile company puts thousands of phones behind one address: from the first public
+                 day on NEW_ACCOUNTS_PER_IP is 300, only while WELCOME BONUS (signup_bonus) is 0, and
+                 wa-watch gets the same number as PER_ADDRESS (watch/README.txt SETTINGS). How often
+                 one address may ask for a reinstall copy is not in it: RESTORE_FINDS_PER_IP,
+                 src/config.js.
   The ban ladder (1 day, 7 days, for good) stays public: the Privacy Notice states it.
   THE BREAKER: many players banned for one reason within a short time mean a broken build, not
   cheaters. It then lifts those bans, and that reason only kicks for a while (src/match.js

@@ -32,6 +32,11 @@ function find(env, dev, ip = '203.0.113.5', body = { dev }) {
   );
 }
 const save = (env, p, dev, blob = BLOB) => post(env, p, '/v1/restore/save', { dev, blob });
+// the look-ups that address has had today, set by hand (asking up to the limit would take a minute)
+function asked(env, ip, n) {
+  const r = env.DB.db.prepare('UPDATE ip_days SET n = ? WHERE h = ?').run(n, ipDayOf('restore', ip, T0));
+  assert.equal(Number(r.changes), 1, `${ip} has asked before`);
+}
 const rows = (env) => q(env, 'SELECT dev, pid, blob FROM restores ORDER BY dev');
 
 test('save, then find from another install: the blob and nothing else', async () => {
@@ -109,7 +114,12 @@ test(`find: at most ${RESTORE_FINDS_PER_IP} an IP and IST day (429 "rate", nothi
   const env = makeEnv();
   const [a] = await players(env, 1, 'L');
   await save(env, a, DEV1);
-  for (let i = 0; i < RESTORE_FINDS_PER_IP - 1; i++) assert.equal((await find(env, 'ab'.repeat(32), '203.0.113.7')).status, 404);
+  assert.equal(RESTORE_FINDS_PER_IP, 3000, 'thousands of phones behind one address of a mobile company, each asking once a day it plays');
+  for (let i = 1; i <= 3; i++) {
+    assert.equal((await find(env, 'ab'.repeat(32), '203.0.113.7')).status, 404);
+    assert.equal(q1(env, 'SELECT n FROM ip_days WHERE h = ?', ipDayOf('restore', '203.0.113.7', T0)).n, i, 'one that finds nothing counts too');
+  }
+  asked(env, '203.0.113.7', RESTORE_FINDS_PER_IP - 1);
   assert.equal((await find(env, DEV1, '203.0.113.7')).status, 200);
   const late = await find(env, DEV1, '203.0.113.7');
   assert.deepEqual([late.status, late.body], [429, { ok: false, err: 'rate', now: T0 }], 'the limit hides even a real row');
@@ -133,16 +143,21 @@ test('finds from one /64 share the count', async () => {
   const env = makeEnv();
   const [a] = await players(env, 1, 'N');
   await save(env, a, DEV1);
-  for (let i = 0; i < RESTORE_FINDS_PER_IP; i++) {
+  const n = () => q1(env, 'SELECT n FROM ip_days WHERE h = ?', ipDayOf('restore', '2001:db8:5:6::/64', T0)).n;
+  for (let i = 0; i < 4; i++) {
     assert.equal((await find(env, DEV1, `2001:db8:5:6:${i.toString(16)}::${i + 1}`)).status, 200, `find ${i + 1}`);
+    assert.equal(n(), i + 1);
   }
+  asked(env, '2001:db8:5:6::/64', RESTORE_FINDS_PER_IP - 1);
+  assert.equal((await find(env, DEV1, '2001:db8:5:6:abcd::9')).status, 200);
   const late = await find(env, DEV1, '2001:0DB8:0005:0006:ffff::1');
   assert.deepEqual([late.status, late.body.err], [429, 'rate']);
   assert.equal((await find(env, DEV1, '2001:db8:5:7::1')).status, 200, 'another /64');
   // an IPv4-mapped address counts with its IPv4
-  for (let i = 0; i < RESTORE_FINDS_PER_IP; i++) assert.equal((await find(env, DEV1, '203.0.113.44')).status, 200);
+  assert.equal((await find(env, DEV1, '203.0.113.44')).status, 200);
+  asked(env, '203.0.113.44', RESTORE_FINDS_PER_IP);
   assert.equal((await find(env, DEV1, '::ffff:203.0.113.44')).status, 429);
-  assert.equal(q1(env, 'SELECT n FROM ip_days WHERE h = ?', ipDayOf('restore', '2001:db8:5:6::/64', T0)).n, RESTORE_FINDS_PER_IP);
+  assert.equal(n(), RESTORE_FINDS_PER_IP, 'a refused one is not counted');
 });
 
 test('many finds at once from one IP: never more than the limit get an answer', async () => {
@@ -150,11 +165,10 @@ test('many finds at once from one IP: never more than the limit get an answer', 
   const env = makeEnv();
   const [a] = await players(env, 1, 'C');
   await save(env, a, DEV1);
-  const out = await Promise.all(Array.from({ length: RESTORE_FINDS_PER_IP + 10 }, () => find(env, DEV1, '203.0.113.9')));
-  assert.deepEqual(
-    [out.filter((r) => r.status === 200).length, out.filter((r) => r.status === 429).length],
-    [RESTORE_FINDS_PER_IP, 10],
-  );
+  assert.equal((await find(env, DEV1, '203.0.113.9')).status, 200);
+  asked(env, '203.0.113.9', RESTORE_FINDS_PER_IP - 20);
+  const out = await Promise.all(Array.from({ length: 30 }, () => find(env, DEV1, '203.0.113.9')));
+  assert.deepEqual([out.filter((r) => r.status === 200).length, out.filter((r) => r.status === 429).length], [20, 10]);
 });
 
 test('shapes and sizes: dev 64 lowercase hex, blob strict base64 up to 8192; save and forget are signed', async () => {

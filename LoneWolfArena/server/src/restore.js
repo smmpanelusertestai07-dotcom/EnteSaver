@@ -6,9 +6,9 @@
 //   - the blob is opaque (only its shape and size are checked) and is never logged;
 //   - `dev` is 256 bits the server cannot link to a phone; find answers only {blob} (no account
 //     id, no name), and the same 404 "none" for "no such dev" and "its account is closed";
-//   - find is unsigned (a fresh install has no key yet), so it is limited per IP and IST day like
-//     new accounts are (only a keyed hash of the IP with the day is kept, under a counter of its
-//     own: src/iphash.js; the cron deletes it; without the Worker secret IP_KEY find answers 500);
+//   - find is unsigned (a fresh install has no key yet), so it is limited per IP and IST day
+//     (RESTORE_FINDS_PER_IP; only a keyed hash of the IP with the day is kept, under a counter of
+//     its own: src/iphash.js; the cron deletes it; without the Worker secret IP_KEY find answers 500);
 //   - one row per phone (dev) and one per account (pid): a save replaces the account's older row
 //     and takes over the phone's row; a recovery that closes an account deletes its row; forget
 //     (DELETE MY DATA) deletes it.
@@ -66,7 +66,7 @@ export async function restoreFind(cx) {
   if (!isDev(b.dev)) throw bad();
   const ip = cx.req.headers.get('cf-connecting-ip') || 'none';
   const h = await ipDayHash(cx.env, 'restore', ip, cx.now);
-  const op = randomHex(16);
+  const op = `restore ${randomHex(16)}`; // (whose count it is: src/iphash.js)
   const db = cx.env.DB;
   const r = await db.batch([
     db

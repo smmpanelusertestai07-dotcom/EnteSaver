@@ -1,13 +1,18 @@
-// THE IP AS A KEYED HASH (SERVER.txt hello and RESTORE; README PRIVACY). Two things are counted per
+// THE IP AS A KEYED HASH (SERVER.txt hello and RESTORE; README PRIVACY). Three things are counted per
 // IP and IST day, each in table ip_days under its own h: new accounts (src/accounts.js,
-// NEW_ACCOUNTS_PER_IP) and restore look-ups (src/restore.js, RESTORE_FINDS_PER_IP). An IP is never
-// stored. h is, in hex,
+// NEW_ACCOUNTS_PER_IP), restore look-ups (src/restore.js, RESTORE_FINDS_PER_IP) and SUPPORT messages
+// (src/support.js, DAY_ADDRESS). An IP is never stored. h is, in hex,
 //   HMAC-SHA256(IP_KEY, "wolf-arena/ip-day/v2|" + use + "|" + IST date (YYYY-MM-DD) + "|" + ip)
 // where IP_KEY is a Worker secret (32 random bytes in base64; README DEPLOY) and use is the
-// counter's own: "accounts" or "restore". The same IP, use and IST day always give the same h (that
-// is what is counted); another day, another use or another key gives an unrelated one. Without the
-// key a row tells nothing about its IP, not even to someone who tries every address. (Rows of a
-// wa-api from before this hash match nothing, and the cron deletes them within 2 days.)
+// counter's own: "accounts" or "restore" (a SUPPORT message: "restore" with "support " before the
+// ip). The same IP, use and IST day always give the same h (that is what is counted); another day,
+// another use or another key gives an unrelated one. Without the key a row tells nothing about its
+// IP, not even to someone who tries every address. (Rows of a wa-api from before this hash match
+// nothing, and the cron deletes them within 2 days.)
+//
+// WHOSE COUNT A ROW IS stands in its op, the token of the call that wrote it last: bare for a new
+// account, "restore <token>" for a look-up, "support <token>" for a message. h cannot say it, and
+// the watch holds each count to its own number (watch/src/checks/networks.js).
 //
 // ONE NETWORK, ONE COUNT. What is hashed is netOf(ip): an IPv4 address as it is, an IPv6 address
 // by its first 64 bits (one line, home or phone, gets a whole /64 of addresses), an IPv4-mapped
