@@ -186,6 +186,7 @@ export function fileFaults(f) {
   if (/CN=Android Debug/i.test(f.signed_by)) faults.push('the file is signed with a debug key, not with our release key');
   if (f.debuggable) faults.push('the file is a debug build');
   if (f.processors.length && !f.processors.includes('arm64-v8a')) faults.push('the file has no 64-bit part: new phones do not run it');
+  if (f.processors.length && !f.processors.includes('armeabi-v7a')) faults.push(`the file has no 32-bit part: many simple phones cannot install it, and /support says that every phone with Android ${ANDROID[f.min_sdk]} or newer can play`);
   if (!VERSION_RE.test(f.version)) faults.push(`the version is "${f.version}", not like 1.0.0`);
   if (!ANDROID[f.min_sdk]) faults.push(`its oldest Android is API ${f.min_sdk}, which src/brand.js does not know`);
   for (const r of shownRights(f)) if (!RIGHTS[r]) faults.push(`the file asks for ${r}, and /check has no reason for it (pages/check.mjs RIGHTS)`);

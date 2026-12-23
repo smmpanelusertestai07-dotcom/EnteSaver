@@ -28,7 +28,8 @@ test('a file that must not go out is named with the reason', () => {
   assert.match(why({ certificate: 'debug' })[0], /debug key/);
   assert.match(why({ debuggable: true })[0], /debug build/);
   assert.match(why({ schemes: [] })[0], /not signed/);
-  assert.match(why({ processors: ['armeabi-v7a'] })[0], /64-bit/);
+  assert.match(why({ processors: ['armeabi-v7a'] })[0], /no 64-bit part/);
+  assert.match(why({ processors: ['arm64-v8a'] })[0] || '', /no 32-bit part.*every phone with Android 7\.1/, 'a quick test build has only one of the two');
   assert.match(why({ version: 'test' })[0], /not like 1\.0\.0/);
   assert.match(why({ min_sdk: 99 })[0], /API 99/);
   assert.match(why({ rights: ['INTERNET', 'READ_CONTACTS'] })[0], /READ_CONTACTS.*no reason/);

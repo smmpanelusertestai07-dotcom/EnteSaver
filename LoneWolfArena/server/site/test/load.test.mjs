@@ -40,7 +40,7 @@ const APK = makeApk();
 const brandOf = (apk, day = '2026-12-26') => withFacts(finished(), factsOf(apk), day);
 
 test('the file is stored in parts, read back, and the site hands out exactly these bytes', async () => {
-  const big = makeApk({ processors: ['arm64-v8a'], library: randomBytes(PART_BYTES + 5000) });
+  const big = makeApk({ library: randomBytes(PART_BYTES / 2 + 5000) }); // (twice in the file, once for each processor)
   const c = cloud();
   const raw = brandOf(big);
   const build = await load(raw, big, c.store, { ...quiet, wait: c.wait });

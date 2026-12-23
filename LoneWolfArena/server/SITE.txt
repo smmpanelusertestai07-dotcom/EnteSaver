@@ -89,7 +89,8 @@ needs none.
   1. node site/tools/apk.mjs <file.apk>             look: version, size, Android, rights, key
   2. node site/tools/apk.mjs <file.apk> --write     puts them into brand.json. It refuses a debug
                                                     key, another key than before, an older version,
-                                                    a new right that /check does not explain yet
+                                                    a quick test build (it runs on 64-bit phones
+                                                    only), a right that /check does not explain yet
   3. export CLOUDFLARE_API_TOKEN=...  CF_ACCOUNT_ID=...
      (a token with "Workers KV Storage: Edit" only; type them in, never into a file)
      node site/tools/load_apk.mjs <file.apk>        stores it beside the old one and reads it back
@@ -148,6 +149,8 @@ needs none.
   a page without style, or a mail address that is a riddle   section 5, step 6
   "Hostname already has externally managed DNS records"      section 5, step 2
   the numbers stay empty                       section 3, step 4
+  the database was restored under a new id     that id into site/wrangler.toml (binding DB), deploy;
+                                               backup/README.txt RESTORE DRILL has the whole way
   npx wrangler tail wa-site                    shows errors as they happen (never a visitor's address)
 
 
