@@ -6,7 +6,7 @@
 //   every page and file with its headers, without the Worker being called; the page "not found"; the
 //   download whole, in pieces and by HEAD; the short links; "Open in Chrome"; the numbers in D1.
 //
-//   cd LoneWolfArena/server && node site/tools/check_local.mjs [--serve]
+//   node site/tools/check_local.mjs [--serve]          (in the folder server/)
 //
 // Exit code 0: every line is ok. --serve: afterwards the site stays up, to look at in a browser on
 // this computer (Ctrl-C ends it).

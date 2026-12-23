@@ -9,7 +9,7 @@ workers_dev = true
 preview_urls = false
 
 # writes the pages into build/public before every deploy, and stops it when they are not fit to be
-# seen. wrangler runs it in the folder it is started in: always start it in LoneWolfArena/server
+# seen. wrangler runs it in the folder it is started in: always start it in the folder server/
 [build]
 command = "node site/tools/build.mjs"
 
