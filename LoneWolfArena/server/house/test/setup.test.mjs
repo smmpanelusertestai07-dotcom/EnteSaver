@@ -127,6 +127,19 @@ test('a new machine that is busy with its own first update: the setup waits for 
   assert.match(never.read('/run/house.state'), /^FAILED at: 4 Docker, its packages/);
 });
 
+test('a line that falls silent does not hold the machine for ever: it ends, says where, and all is tried again', () => {
+  const m = up();
+  m.set('silent', '');
+  assert.notEqual(m.run('begin', [], { PULL_S: '1' }).code, 0);
+  assert.match(m.read('/run/house.state'), /^FAILED at: 8 the images/);
+  m.set('silent', null);
+  assert.equal(m.run('begin').code, 0);
+  // and git ends a fetch by itself after a minute in which next to nothing came
+  const git = m.read(`at/${repository().first}/.git/config`);
+  assert.match(git, /^\tlowSpeedLimit = 1000$/im);
+  assert.match(git, /^\tlowSpeedTime = 60$/im);
+});
+
 test('another system than Ubuntu 24.04 is said at once', () => {
   const m = machine();
   m.run('start');

@@ -43,6 +43,8 @@ kit() {
   rm -rf "$n"
   git init -q "$n"
   git -C "$n" remote add origin "$(sed -n 's/^REPO=//p' "$W/house.env")"
+  git -C "$n" config http.lowSpeedLimit 1000 # (bytes a second: a line that falls silent ends after a minute)
+  git -C "$n" config http.lowSpeedTime 60
   git -C "$n" sparse-checkout set LoneWolfArena/server/{house,match,world,relay/src}
   git -C "$n" fetch -q --depth 1 --filter=blob:none origin "$1"
   git -C "$n" checkout -q FETCH_HEAD

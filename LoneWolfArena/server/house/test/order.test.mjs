@@ -83,6 +83,15 @@ test('an order waits while a match runs; now does not; one that waits is replace
   assert.match(last(m), /^lapsed restart/);
 });
 
+test('one that says now waits for the machine\'s own setup; what takes its place meanwhile is done as it says itself', () => {
+  const m = up();
+  m.set('other', order(m, 'stop', { until: now() + 25 }));
+  writeFileSync(join(m.T, 'bin/flock'), '#!/bin/bash\n[ ! -e "$T/other" ] || mv "$T/other" "$ROOT/opt/house/order.next"\nexec /usr/bin/flock "$@"\n', { mode: 0o755 });
+  const r = give(m, order(m, 'restart', { when: 'now' }), { ROOMS: '3', PAUSE: '0.4' }, `${now()} 3 6 0\n`);
+  assert.match(last(m), /^lapsed stop/);
+  assert.ok(!r.calls.some((c) => / stop -t 20 match$/.test(c)), 'a match runs, and it did not say now');
+});
+
 test('a moment without matches: only the keeper\'s word of this minute counts, whatever the clock did, and it is a word and no command', () => {
   const m = up();
   const words = [`${now()} 0 0 0`, `${now()} 3 6 0`, `${now() - 600} 0 0 0`, `${now() + 86400} 0 0 0`, 'x[$(echo>"$T/run.by.a.word")] 0 0 0', ''];
@@ -147,10 +156,27 @@ test('run: the new commit is fetched first, and is on; one that is not healthy g
   });
   give(m, order(m, `run ${blind}`));
   assert.equal(last(m), `failed run ${blind}: its look once a minute does not work. It is as it was before`);
+  again((dir) => writeFileSync(join(dir, 'house/machine/minute.sh'), readFileSync(new URL('../machine/minute.sh', import.meta.url)))); // (whole again, for the tests that follow)
   give(m, order(m, 'run 0000000000000000000000000000000000000000'));
   assert.equal(last(m), 'failed run 0000000000000000000000000000000000000000: its files could not be fetched');
   assert.ok(!m.has('at/new'), 'and half of them do not stay');
   assert.equal(m.env('house.env').COMMIT, next);
+});
+
+test('the versions that stay on the machine: the three that ran last, and not the three that came last', () => {
+  const m = up();
+  const { first, again } = repository();
+  utimesSync(m.path(`at/${first}`), now() - 9000, now() - 9000);
+  const later = ['1', '2', '3'].map((c, i) => {
+    m.write(`at/${c.repeat(40)}/a`, '');
+    utimesSync(m.path(`at/${c.repeat(40)}`), now() - 5000 + i, now() - 5000 + i);
+    return c.repeat(40);
+  });
+  give(m, order(m, `run ${first}`));
+  const next = again();
+  give(m, order(m, `run ${next}`));
+  assert.equal(last(m), `done run ${next}`);
+  assert.deepEqual([...later, first, next].map((c) => m.has(`at/${c}`)), [false, false, true, true, true], 'what ran before is among them');
 });
 
 test('a disk that is full in the middle of an order: what the machine is stays whole, it starts again, and no order is lost', () => {

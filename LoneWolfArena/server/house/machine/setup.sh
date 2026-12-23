@@ -188,7 +188,7 @@ fi
 run_env
 
 step '8 the images'
-house pull -q --policy missing
+LIMIT=${PULL_S:-1200} house pull -q --policy missing # (what has come by then stays, and is not fetched again)
 step '9 the match server'
 if [ -e "$W/stopped" ]; then # (an order said stop: the state is there all the same)
   house up -d --remove-orphans front keeper
