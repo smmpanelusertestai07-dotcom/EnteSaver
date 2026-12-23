@@ -1178,8 +1178,9 @@ RESULTS
   network, 10 s without an answer) is tried again after 30 s, then every minute for half an hour,
   then after 2, 4, 8 ... minutes, at most every 6 hours, and given up (logged) 3 days after the
   report was made; the report that has waited longest goes first. So in that half hour a result is
-  there within a minute once wa-api answers again. A paid room whose result has not come by its
-  deadline is refunded (PAID ROOMS).
+  there within a minute once wa-api answers again. When the machine's clock is set back meanwhile, a
+  report waits one such wait more at most. A paid room whose result has not come by its deadline is
+  refunded (PAID ROOMS).
 - wa-api (src/match.js) applies a report once (its id; a room's result once, even sent twice at
   the same moment): match_results keeps the row, and in the same batch every player's scores and
   the bans they bring (ANTI-CHEAT c); a tampering report bans at the account's next level
