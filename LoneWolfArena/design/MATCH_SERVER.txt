@@ -1494,11 +1494,11 @@ HOSTS AND STORAGE (free first)
   through its workers.dev address, so wa-api reaches wa-match through a service binding (MATCH) and
   wa-match reaches wa-api through one (API).
 - DEPLOYING (server/DEPLOY_MATCH_CF.txt has the commands and the checks): the database's migrations
-  (0011, 0013) first; room_pass on; then wa-match with its keys (MATCH_TICKET_KEY,
-  MATCH_SERVER_KEY_CF); then wa-api with the same keys, its binding MATCH and MATCH_CF_URL (wa-match
-  first, so that the binding has a Worker to name). wa-api and wa-match each follow a change of
-  room_pass within about 30 s: in the minute after one an ask may get match_off, or a join fail, once
-  (the phone asks again).
+  first; room_pass on; then wa-match with its keys (MATCH_TICKET_KEY, MATCH_SERVER_KEY_CF); then wa-api
+  with the same keys, its binding MATCH and MATCH_CF_URL (wa-match first, so that the binding has a
+  Worker to name); and match_open on last, which server/DEPLOY_MONEY_V3.txt has turned off (SERVER.txt
+  ONLINE MATCHES CLOSED). wa-api and wa-match each follow a change of room_pass within about 30 s: in
+  the minute after one an ask may get match_off, or a join fail, once (the phone asks again).
 
 LIMITS (per socket and per room)
 - A client message is at most 96 bytes (HELLO at most 1030): bigger is KICK TOO_BIG.

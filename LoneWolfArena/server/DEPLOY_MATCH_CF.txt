@@ -12,8 +12,8 @@ WHAT IT IS
   is for that machine only. The rules: design/MATCH_SERVER.txt. The keys: README.txt MATCH SERVER.
 
 THE ORDER
-  1 before, 2 the plan and its limits, 3 the database, 4 one setting, 5 two keys, 6 wa-match, 7 wa-api, 8 the
-  first match. Until 7 no player notices anything. Each step has its CHECK, which only reads. One that does not
+  1 before, 2 the plan and its limits, 3 the database, 4 two settings, 5 two keys, 6 wa-match, 7 wa-api, 8 the
+  first match. Until 8 no player notices anything. Each step has its CHECK, which only reads. One that does not
   come out as it stands here: stop there. Commands are for LoneWolfArena/server unless it says otherwise.
 
 1. BEFORE (a clean checkout of the pushed commit; a Cloudflare login)
@@ -43,11 +43,12 @@ THE ORDER
   CHECK  npx wrangler d1 migrations list wolf-arena --remote           nothing is left to apply
   Is one left, DEPLOY_MONEY_V3.txt comes first. wa-match has no migration of its own.
 
-4. ONE SETTING
+4. TWO SETTINGS
   The panel, SETTINGS > ROOM PASS: on. This host plays only while it is on; until step 7 it changes nothing.
-  MATCH SERVER stays as it is (CLOUDFLARE).
-  CHECK  npx wrangler d1 execute wolf-arena --remote --command "SELECT k, v FROM config WHERE k IN ('room_pass', 'match_host', 'match_cf_rooms', 'match_cf_day', 'net_stats')"
-         room_pass true; match_host is not there, or cf
+  NEW ONLINE MATCHES stays off until step 8, as DEPLOY_MONEY_V3.txt has left it: while it is off no new match
+  begins, free or paid, on whichever match server. MATCH SERVER stays as it is (CLOUDFLARE).
+  CHECK  npx wrangler d1 execute wolf-arena --remote --command "SELECT k, v FROM config WHERE k IN ('room_pass', 'match_open', 'match_host', 'match_cf_rooms', 'match_cf_day', 'net_stats')"
+         room_pass true, match_open false; match_host is not there, or cf
 
 5. TWO KEYS
   MATCH_TICKET_KEY       signs the players' tickets: the same on wa-api and wa-match, later on the machine too
@@ -73,7 +74,7 @@ THE ORDER
          no line says BAD; 0 rooms; the matchmaker stands in SIN. (Another city is no fault, only a longer way
          for everybody. The look changes nothing and can be run at any time.)
 
-7. WA-API: FROM HERE ON PLAYERS GET THERE
+7. WA-API: FROM HERE ON IT KNOWS THIS HOST
   In wrangler.toml, committed and pushed (these are no secrets):
     under [vars]    MATCH_CF_URL = "https://wa-match.<the account's name>.workers.dev"
     at its end      [[services]]
@@ -83,9 +84,10 @@ THE ORDER
   CHECK  the look again; GET /v1/status of wa-api answers 200
 
 8. THE FIRST MATCH (two phones with the app that the players get; one on Wi-Fi, one on mobile data)
+  The panel, SETTINGS > NEW ONLINE MATCHES: on. FROM HERE ON PLAYERS GET THERE, within a minute; so at once:
   A quick 1 v 1 to its end, PLAY AGAIN, leave. A room with a code. In the middle of a match one app is closed
   and opened again: he is back in it. Then one paid room of two accounts of the owner's own: fee, prize,
-  balance.
+  balance. One of them is not as it should be: NEW ONLINE MATCHES off again (10), then look for the cause.
   CHECK  the look: the rooms of today are counted
          npx wrangler d1 execute wolf-arena --remote --command "SELECT datetime(at / 1000, 'unixepoch', '+330 minutes') AS india, host, mode, players, reason, winner FROM match_results ORDER BY at DESC LIMIT 10"
          host cf; reason 0 played to its end, 1 one side left, 2 no result (nobody came, or a fault)
@@ -97,6 +99,8 @@ THE ORDER
     nothing of a player. After some days, as the rooms measured it, in per cent:
          npx wrangler d1 execute wolf-arena --remote --command "SELECT day, SUM(n) AS lines, SUM(n * (le_ms <= 100)) * 100 / SUM(n) AS to_100_ms, SUM(n * (le_ms <= 150)) * 100 / SUM(n) AS to_150_ms FROM net_stats WHERE kind = 1 GROUP BY day ORDER BY day DESC LIMIT 14"
   - Each day: the look (rooms a day, any BAD), Billable Usage (dollars), and the log of wa-match (15).
+  - The watch, once it is online, asks this host every five minutes too: the # away from its binding MATCH in
+    watch/wrangler.toml, and wa-watch deployed again (watch/README.txt PUTTING IT ONLINE).
   - Do the rooms keep time? The matches in which the room stood still for more than a second in all:
          npx wrangler d1 execute wolf-arena --remote --command "SELECT date(at / 1000, 'unixepoch', '+330 minutes') AS day, host, COUNT(*) AS matches, SUM(json_extract(row, '$.lateTicks') > 60) AS stood_still FROM match_results GROUP BY day, host ORDER BY day DESC LIMIT 14"
     More than 5 of 100: fewer rooms at once (many of them may share one thread: 16), or the machine (13).
@@ -109,8 +113,10 @@ THE ORDER
 10. THE WAY BACK
   - No new match here, within a minute, without a deploy; those that go on are played to their end:
       there is a machine       SETTINGS > MATCH SERVER > OWN MACHINE
-      there is none            SETTINGS > ROOM PASS: off. Who searches reads NOT AVAILABLE RIGHT NOW; the rest
-                               of the game goes on. On again, and all is as before.
+      there is none            SETTINGS > NEW ONLINE MATCHES: off. Who searches reads NOT AVAILABLE RIGHT NOW,
+                               and no paid room takes a fee; the rest of the game goes on. On again, and all is
+                               as before. (ROOM PASS stays on: with it off this host gives nobody his seat in a
+                               running match again.)
   - A new version of wa-match is bad: cd match && npx wrangler rollback, to the version before. Matches that go
     on keep the version they began with, as at a deploy (11).
   - All of it away from wa-api: npx wrangler rollback, to the version noted in step 1.

@@ -77,7 +77,7 @@ test('its two keys: made at random, the same on both Workers, in a file of the o
 
 test('what it names is there: settings and their titles in the panel, secrets, files, the names in wrangler.toml', () => {
   const panel = read('admin/ui/panel.js');
-  for (const [key, title] of [['room_pass', 'ROOM PASS'], ['match_host', 'MATCH SERVER'], ['net_stats', 'ROUND-TRIP COUNTS'], ['max_accounts', 'PLAYER LIMIT']]) {
+  for (const [key, title] of [['room_pass', 'ROOM PASS'], ['match_open', 'NEW ONLINE MATCHES'], ['match_host', 'MATCH SERVER'], ['net_stats', 'ROUND-TRIP COUNTS'], ['max_accounts', 'PLAYER LIMIT']]) {
     assert.ok(SETTING_KEYS.includes(key) && text.includes(title), key);
     assert.match(panel, new RegExp(`${key}: \\{\\s*title: '${title}'`));
   }
