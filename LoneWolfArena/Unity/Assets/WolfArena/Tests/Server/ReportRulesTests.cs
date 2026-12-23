@@ -104,7 +104,7 @@ namespace WolfArena.Server.Tests
             Assert.That(ReportRules.CleanWords("a\u200Db\u200Bc\uFEFF"), Is.EqualTo("abc"), "format characters go");
             Assert.That(ReportRules.CleanWords("x\U000E0041y"), Is.EqualTo("xy"), "a tag character (a pair) goes");
             Assert.That(ReportRules.CleanWords("\uE000p\U000F0000q"), Is.EqualTo("pq"), "private use goes");
-            Assert.That(ReportRules.CleanWords("a\uD800b\uDC00"), Is.EqualTo("ab"), "lone halves go");
+            Assert.That(ReportRules.CleanWords(new string(new[] { 'a', '\uD800', 'b', '\uDC00' })), Is.EqualTo("ab"), "lone halves go");
             Assert.That(ReportRules.CleanWords("gg 😀"), Is.EqualTo("gg 😀"), "an emoji stays");
             Assert.That(ReportRules.CleanWords("नमस्ते भाई"), Is.EqualTo("नमस्ते भाई"), "any script stays, marks too");
             Assert.That(ReportRules.CleanWords(null), Is.EqualTo(""));

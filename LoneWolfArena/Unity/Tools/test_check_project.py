@@ -620,6 +620,45 @@ class CharInPlace(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+class HalfCharacter(unittest.TestCase):
+    """No text of the source holds half a character: the phone's build stores it as UTF-8, with U+FFFD in its place, so
+    a test (or the game) says something else there than on this machine."""
+
+    def text(self, value):
+        return "class A\n{\n    var s = " + value + ";\n}\n"
+
+    def test_every_half_in_a_text_is_found_on_its_line(self):
+        for bad, halves in ((r'"a\ud800b"', 1), (r'"\uDC00"', 1), (r'"\ude00\ud83d"', 2), (r'"\ud83d\ud83e\ude00"', 1),
+                            (r'"a\ud800b\udc00"', 2), (r'$"{x}\ud800"', 1), (r'"\\\ud800"', 1), (r'"\"\ud800"', 1),
+                            (r"""'\ud800' + "b" """, 1), (r"""x + "a" + '\uDFFF'""", 1), (r'F("ok", "\ud800")', 1)):
+            found = cp.half_character_problems(self.text(bad))
+            self.assertEqual([line for line, _ in found], [3] * halves, (bad, found))
+            self.assertIn("new string('", found[0][1])
+
+    def test_everything_else_passes(self):
+        for good in (r'"\ud83d\ude00"', r'"a\ud83d\ude00b\uD83C\uDFC6"', r"new string('\ud800', 1)",
+                     r"new string(new[] { 'a', '\ud800', 'b' })", r"c >= '\ud800' && c <= '\udfff'",
+                     r"(char)('\ud800' + (at >> 10))", r'"{\"t\":\"\\ud800\"}"', r'@"\ud800"', r'$@"\ud800"',
+                     r'"a"; // "a\ud800b"', r'"a"; /* "\ud800" */', r'"\u00e9\u20ac\uffff\ue000"',
+                     r"""  "a" + new string('\ud800', 1) + "b" """):
+            self.assertEqual(cp.half_character_problems(self.text(good)), [], good)
+
+    def test_the_scan_reads_the_tests_too(self):
+        root = tempfile.mkdtemp(prefix="wa-check-test-")
+        try:
+            for part in ("Scripts", "Tests"):
+                path = os.path.join(root, "Assets", "WolfArena", part, "Core", "Bad.cs")
+                os.makedirs(os.path.dirname(path))
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(self.text(r'"a\ud800"'))
+            found = cp.half_character_scan(root)
+            self.assertEqual(len(found), 2, found)
+            self.assertIn(os.path.join("Scripts", "Core", "Bad.cs") + ":3: a text holds half a character", found[0])
+            self.assertIn(os.path.join("Tests", "Core", "Bad.cs") + ":3: a text holds half a character", found[1])
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
 class CultureScan(unittest.TestCase):
     """check_project.py scans Assets/WolfArena/Scripts/** (the code that ships and the Editor's), not Tests."""
 

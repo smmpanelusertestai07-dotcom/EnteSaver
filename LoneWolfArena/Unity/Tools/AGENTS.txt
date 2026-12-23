@@ -457,7 +457,10 @@ CODE AND TESTS
     values typed by hand are a unit test, as Wa1Tests beside Wa1GoldenTests) and plain unit tests alike. A
     single test that can not run there (it counts allocations, reads sources, needs a switch no phone's
     build has), or that is long and runs no method of the game the others do not run, is marked
-    [Category("NotOnThePhone")] and stays out; the Editor and dotnet run it as before. GoldenWholeAppTests,
+    [Category("NotOnThePhone")] and stays out; the Editor and dotnet run it as before. On a test of an assembly that
+    needs Unity's engine (Tests/Game, Tests/UI, Tests/Editor, Tests/Tour) the mark has no effect: the app has none of
+    those. A text of such a suite holds no half character ("\ud800" alone): IL2CPP stores the texts of the source as
+    UTF-8 and puts U+FFFD there; new string('\ud800', 1) keeps it (check_project.py finds one). GoldenWholeAppTests,
     asked for by name, runs every suite of the app in the Editor and tells its time (180 s of the processor
     at most). The goldens APK runs exactly those, on a phone,
     under IL2CPP, with the app's culture de-DE (the phone's settings are never changed), so such a suite

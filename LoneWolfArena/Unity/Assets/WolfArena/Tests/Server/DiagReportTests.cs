@@ -134,7 +134,7 @@ namespace WolfArena.Server.Tests
         public void Emoji_And_Accents_Print_Only_Lone_Surrogates_And_Private_Use_Do_Not()
         {
             Assert.That(DiagReport.Scrub("GG 😀 JOSÉ"), Is.EqualTo("GG 😀 JOSÉ"));
-            Assert.That(DiagReport.Scrub("a\uD800b\uDC00c"), Is.EqualTo("a b c"));
+            Assert.That(DiagReport.Scrub(new string(new[] { 'a', '\uD800', 'b', '\uDC00', 'c' })), Is.EqualTo("a b c"));
             Assert.That(DiagReport.Scrub("x\uE000y\u2028z"), Is.EqualTo("x y z"));
             Assert.That(DiagReport.Scrub("tag\U000E0041!"), Is.EqualTo("tag !"));    // (a tag character: one space)
         }

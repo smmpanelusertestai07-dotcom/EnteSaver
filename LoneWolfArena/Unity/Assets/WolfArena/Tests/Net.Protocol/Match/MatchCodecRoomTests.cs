@@ -781,7 +781,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(BitConverter.SingleToInt32Bits(back.Snapshot.Me.Z), Is.EqualTo(1));
             Assert.That(BitConverter.SingleToInt32Bits(back.Snapshot.Me.Vx), Is.EqualTo(unchecked((int)0x80000000)));
             // A text: null, or more than 24 bytes of UTF-8 (TextEncoder's: a lone surrogate counts as U+FFFD's 3).
-            foreach (string text in new[] { null, new string('A', 25), new string('€', 9), "ABCDEFGHIJKLMNOPQRSTUVWé", "ABCDEFGHIJKLMNOPQRSTUV\ud800" })
+            foreach (string text in new[] { null, new string('A', 25), new string('€', 9), "ABCDEFGHIJKLMNOPQRSTUVWé", "ABCDEFGHIJKLMNOPQRSTUV" + new string('\ud800', 1) })
             {
                 foreach (bool outfit in new[] { false, true })
                 {
@@ -1256,10 +1256,10 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 Assert.That(MatchUtf8.ByteCount(s), Is.EqualTo(n), "ByteCount of " + S(s.Length) + " characters");
                 return new ReadOnlySpan<byte>(dst, 0, n).ToArray();
             }
-            Assert.That(Hex(Encoded("a\ud800b")), Is.EqualTo("61efbfbd62"));            // a lone surrogate: U+FFFD
+            Assert.That(Hex(Encoded("a" + new string('\ud800', 1) + "b")), Is.EqualTo("61efbfbd62"));            // a lone surrogate: U+FFFD
             Assert.That(Hex(Encoded("😀")), Is.EqualTo("f09f9880"));
-            Assert.That(Hex(Encoded("\ude00\ud83d")), Is.EqualTo("efbfbdefbfbd"));       // the pair the wrong way round
-            Assert.That(Hex(Encoded("\ud83d")), Is.EqualTo("efbfbd"));
+            Assert.That(Hex(Encoded(new string(new[] { '\ude00', '\ud83d' }))), Is.EqualTo("efbfbdefbfbd"));       // the pair the wrong way round
+            Assert.That(Hex(Encoded(new string('\ud83d', 1))), Is.EqualTo("efbfbd"));
             Assert.That(Hex(Encoded("ÆSIR Ω")), Is.EqualTo("c38653495220cea9"));
             Assert.That(Hex(Encoded("\uFEFF")), Is.EqualTo("efbbbf"));
 
