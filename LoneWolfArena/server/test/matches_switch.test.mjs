@@ -15,6 +15,7 @@ import { MODE, PROTO } from '../match/src/core/codec.js';
 import { NUMBERS_V } from '../match/src/core/gen/weapons.js';
 import { signedJson } from '../match/src/host/sign.js';
 import { readTicket } from '../match/src/host/ticket.js';
+import { FakeCtx } from '../match/test/cf_fakes.mjs';
 import worker from '../src/index.js';
 import { T0, audit, challenge, clock, coins, get, makeEnv, makeKeys, players, post, q, q1, send, setCfg, startWith } from './helpers.mjs';
 
@@ -36,15 +37,19 @@ class Base {
   }
 }
 
-/** A match host: its Worker and its matchmaker, the rooms' objects recording make(); hold(p): a room is made only after p. */
+/**
+ * The Cloudflare host as it is deployed, with its two keys: its Worker and its matchmaker, the rooms' objects recording
+ * make(); hold(p): a room is made only after p.
+ */
 function matchHost() {
   const made = [];
   let first = null;
   const env = {
-    MATCH_SERVER_KEY: SERVER_KEY,
+    MATCH_SERVER_KEY_CF: SERVER_KEY,
+    MATCH_TICKET_KEY: TICKET_KEY,
     ROOM: { idFromName: (name) => ({ name }), get: () => ({ make: async (config) => (await first, made.push(config), true) }) },
   };
-  const mm = new (makeMatchmakerObject(Base))({}, env);
+  const mm = new (makeMatchmakerObject(Base))(new FakeCtx(), env);
   env.MM = { idFromName: (name) => ({ name }), get: () => mm };
   return { made, waiting: () => mm.mm.stats().waiting, hold: (p) => (first = p), fetch: (req) => handle(req, env) };
 }
