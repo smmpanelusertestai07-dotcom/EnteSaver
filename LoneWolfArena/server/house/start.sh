@@ -50,6 +50,7 @@ kit() {
   mv "$n" "$W/at/$1"
 }
 if [ $# = 1 ]; then
+  trap 'rm -rf "$W/at/new"' EXIT # (half of it would only take the disk's room)
   kit "$1"
   exit
 fi
@@ -62,7 +63,7 @@ systemctl mask ssh.socket ssh.service 2>/dev/null || true
 step '2 this is Ubuntu 24.04, and the kit comes from the repository'
 grep -q '^VERSION_ID="24.04"' "$R/etc/os-release"
 if [ -d "$W/before" ]; then # (a restart came in the middle of a change: back to what ran before it)
-  cp -p "$W/before/"* "$W/"
+  for f in "$W/before/"*; do [ ! -e "$f" ] || mv -f "$f" "$W/"; done
   rm -rf "$W/before"
 fi
 C=$(sed -n 's/^COMMIT=//p' "$W/house.env")

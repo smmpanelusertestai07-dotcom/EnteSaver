@@ -21,10 +21,10 @@ step() { # where the machine is: one line for the state, the journal and the pro
 }
 val() { sed -n "s/^$1=//p" "$W/house.env"; }
 kit() { echo "$W/at/$(val COMMIT)/LoneWolfArena/server"; }
-take() { # <file> [<mode>]: puts what comes in there in one move
-  cat >"$1.new"
-  chmod "${2:-600}" "$1.new"
-  mv -f "$1.new" "$1"
+take() { # <file> [<mode>]: puts what comes in there in one move. Does the disk not take it, what was there stays
+  if cat >"$1.new" && chmod "${2:-600}" "$1.new" && mv -f "$1.new" "$1"; then return 0; fi
+  rm -f "$1.new"
+  return 1
 }
 set_val() { # <KEY> <value>, in house.env
   { grep -v "^$1=" "$W/house.env" || true; echo "$1=$2"; } | take "$W/house.env"

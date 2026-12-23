@@ -15,26 +15,31 @@ fail() {
 }
 set_up() { "$(kit)/house/machine/setup.sh" only; }
 
+back() { # what a change has put away comes back. (Only names change: that needs no room on the disk, and does no harm twice)
+  local f
+  for f in "$W/before/"*; do [ ! -e "$f" ] || mv -f "$f" "$W/"; done
+  rm -rf "$W/before"
+}
 # house.env with other values; and as it was before when the house is not well with them within four minutes
 change() { # <KEY> <value> [<KEY> <value> ...]
   local was why
   was=$(door)
+  WHY='the disk does not take it'
   rm -rf "$W/before.new"
-  mkdir "$W/before.new"
-  cp -p "$W/house.env" "$W/limits.env" "$W/before.new/"
-  mv -T "$W/before.new" "$W/before" # (from here on a restart of the machine goes back to it: begin.sh)
+  if ! { mkdir "$W/before.new" && cp -p "$W/house.env" "$W/limits.env" "$W/before.new/" && mv -T "$W/before.new" "$W/before"; }; then
+    rm -rf "$W/before.new"
+    return 1
+  fi # (from here on a restart of the machine goes back to it: begin.sh)
   while [ $# -gt 0 ]; do
-    if [ "$1" = LIMITS ]; then mv "$2" "$W/limits.env"; else set_val "$1" "$2"; fi
+    if [ "$1" = LIMITS ]; then mv "$2" "$W/limits.env"; else set_val "$1" "$2"; fi || break
     shift 2
   done
-  WHY='its setup did not come to its end'
-  if set_up && well 240 "$was" && { WHY='its look once a minute does not work'; "$W/now/house/machine/minute.sh" facts; }; then
+  if [ $# = 0 ] && { WHY='its setup did not come to its end'; set_up; } && well 240 "$was" && { WHY='its look once a minute does not work'; "$W/now/house/machine/minute.sh" facts; }; then
     rm -rf "$W/before"
     return 0
   fi
   why=$WHY
-  cp -p "$W/before/"* "$W/"
-  rm -rf "$W/before"
+  back
   if set_up && well 240 "$was"; then WHY="$why. It is as it was before"; else WHY="$why. AND WHAT RAN BEFORE DOES NOT COME BACK: $WHY"; fi
   return 1
 }
@@ -55,9 +60,10 @@ while :; do
   sleep "${PAUSE:-10}"
 done
 ours "$O" || exit 0
+note begun
 echo "$N" | take "$W/number"
 rm -f "$O"
-note begun
+back # (an order that was cut off in the middle of a change, without a restart of the machine)
 trap 'c=$?; [ $c = 0 ] || note failed "it stopped in the middle, at: $(cat "$R/run/house.state")"' EXIT
 
 WHAT=${DO%% *} ARG=

@@ -116,7 +116,33 @@ test('run: the new commit is fetched first, and is on; one that is not healthy g
   assert.equal(last(m), `failed run ${blind}: its look once a minute does not work. It is as it was before`);
   give(m, order(m, 'run 0000000000000000000000000000000000000000'));
   assert.equal(last(m), 'failed run 0000000000000000000000000000000000000000: its files could not be fetched');
+  assert.ok(!m.has('at/new'), 'and half of them do not stay');
   assert.equal(m.env('house.env').COMMIT, next);
+});
+
+test('a disk that is full in the middle of an order: what the machine is stays whole, it starts again, and no order is lost', () => {
+  const ready = up();
+  const was = ready.read('house.env'), will = `${was.replace(/^HOST=.*\n/m, '')}HOST=match.example.in\n`;
+  // so many files still fit: its line in the state | its number | what is put away before the change | house.env itself
+  for (const files of [1, 2, 3, 4]) {
+    const m = files > 1 ? up() : ready;
+    m.room(files);
+    m.write('seen/match', `${now()} 0 0 0\n`);
+    m.write('order.next', order(m, 'host match.example.in'));
+    m.run('order', [], { WELL_S: '1' });
+    m.room(null);
+    assert.equal(m.read('house.env'), was, `${files} files`);
+    assert.ok(!m.has('before') && !m.has('before.new'));
+    const r = m.run('begin');
+    assert.equal(r.code, 0, `${files} files: ${r.said}`);
+    assert.match(m.read('/run/house.state'), /^done /);
+    if (files > 1) continue;
+    // before its number was written down nothing had happened: it is there still, and done now
+    m.write('seen/match', `${now()} 0 0 0\n`);
+    assert.equal(m.run('order', [], { WELL_S: '1' }).code, 0);
+    assert.equal(last(m), 'done host match.example.in');
+    assert.equal(m.read('house.env'), will);
+  }
 });
 
 test('a machine that stops in the middle of a change comes back as it was before it', () => {
