@@ -24,6 +24,7 @@
 #   MAKE     a row that names a program (run = ...): after a change in `files` it is run in `folder`: it makes a file of other
 #            files again, or it is one of the repository's own checks; when = only if this file is there
 #   once     the place is there exactly once (or `done`, how it looks afterwards): if neither is there, the program stops
+#   done     without once: the same for each file that the row names in full, if it is there (one of a branch may come later)
 #   @_@ @.@  in what: a gap between two words; a dot, plain or escaped or "/"; @start@: no letter before (an escape as \n may be)
 # THE ORDER COUNTS: a row takes what the rows above it left.
 

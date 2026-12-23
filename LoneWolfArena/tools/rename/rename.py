@@ -205,6 +205,7 @@ class Places:
     def __init__(self, text):
         globs = [g[1:] if g.startswith("/") else GAME + "/" + g for g in text.split()]
         self.re = re.compile("|".join("(?:%s)" % glob_re(g) for g in globs) if globs else r"(?!)")
+        self.named = {g for g in globs if not re.search(r"[*?{]", g)}       # (the files it names in full)
 
     def __contains__(self, path):
         return self.re.fullmatch(path) is not None
@@ -636,7 +637,7 @@ def one_text(path, text, rows, words, work, once, at=None):
             if row.line is not None and not row.line.search(line_at(text, a)):
                 continue
             taken.take(a, b)
-            if row.once:
+            if row.done is not None:
                 once[row.name].append("%s:%d" % (path, number(a)))
             if row.do == "KEEP" or (row.stays and row.open):
                 work.kept.append(Place(path, number(a), row, show(a, b), None))
@@ -741,6 +742,10 @@ def look(root, rows):
         if all(r.wide or r.do == "LOOK" for r in mine) and not any(w in low for w in words) and not any(w in low for w in coded):
             continue
         new = one_text(path, text, mine, words, work, once)
+        for r in mine:                      # (not `once`: the file may be missing, or be one of two; its place may not)
+            if r.done is not None and not r.once and path in r.files.named \
+                    and not any(p.rpartition(":")[0] == path for p in once[r.name] + once[r.name + " done"]):
+                work.unknown.append("%s: [%s]: its place is gone: %s" % (path, r.name, r.why))
         if new != text:
             if path.endswith(".json"):
                 why = json_problem(path, text, new)

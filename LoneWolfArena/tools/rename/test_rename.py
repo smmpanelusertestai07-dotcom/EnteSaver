@@ -464,6 +464,21 @@ class WhatItDoesNotKnow(unittest.TestCase):
         self.assertIn("CHANGE: 0 places", t.run("--check", code=0))
         self.assertEqual(t.text(GAME + "server/a.txt"), "first Sample Named and more, last Sample Named\n")
 
+    def test_a_file_that_a_row_names_has_its_place(self):
+        """Such a file may come with a later branch, or be one of two. Where it is there and its place is not, somebody wrote the place anew."""
+        t = Tree(self, "reserved player names", "live hosts: the load test's rule", "our test phones: the old apps")
+        names, rule = GAME + "server/src/names.js", GAME + "server/match/load/fill.mjs"
+        t.becomes(names, "const RESERVED = ['staff', 'owner', 'wolf arena'];\n", "const RESERVED = ['staff', 'owner', 'sample named', 'wolf arena'];\n")
+        self.assertIn("CHANGE: 0 places", t.run("--check", code=0))
+        t.put(rule, "export const isLiveName = (host) => LIVE.has(host);\n")
+        self.assertIn(rule + ": [live hosts: the load test's rule]: its place is gone", t.run("--check", code=1))
+        os.remove(os.path.join(t.root, rule))
+        t.put(names, "const RESERVED = new Set(['staff']);\n")
+        self.assertIn(names + ": [reserved player names]: its place is gone", t.run("--check", code=1))
+        os.remove(os.path.join(t.root, names))
+        t.put(GAME + "tools/qa/cloudphone/other.py", "print(1)\n")      # (a row that finds its files by a pattern asks nothing of each)
+        t.run("--check", code=0)
+
     def test_a_list_must_stay_a_list(self):
         t = Tree(self, "word: the mode")
         t.put(GAME + "Unity/Goldens/UI/x.json", '{"LONE WOLF": 1, "TRIAL MODE": 2}\n')
