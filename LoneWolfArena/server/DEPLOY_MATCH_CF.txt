@@ -218,6 +218,7 @@ THE ORDER
   A 4 v 4 takes a tenth of what one object can do. With more than 60 players one object hears more than the
   1,000 messages a second that Cloudflare calls its soft limit; the first ticks come late with 80 to 100 of them
   (25 % busy, at most 69 %).
-  Cloudflare may put several rooms on one thread and in one memory of 128 MB. About 15 of 4 v 4 have room there,
-  or 50 of 1 v 1 (82 % busy, 59 MB, 1 tick in 100 left out): as many as this host makes at once. How it is at
-  Cloudflare, stood_still tells (9).
+  Cloudflare may put several rooms on one thread and in one memory of 128 MB; how many, it does not say. Ten of
+  4 v 4 keep time there. With 15 of them (71 % busy, 58 MB) 3 ticks in 100 were left out; with 50 of 1 v 1, as
+  many rooms as this host makes at once, 1 in 100 (82 % busy, 59 MB). How it is at Cloudflare, stood_still tells
+  (9).
