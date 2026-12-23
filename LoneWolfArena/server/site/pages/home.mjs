@@ -1,7 +1,7 @@
 // The home page, which is the download page too: picture, name, one line and the button on the first
 // screen; then the trailer, five pictures, what can be played today, how to install, what we never
 // do, and the button again. What it says of the game is what the app does today (Unity/Assets/
-// WolfArena/Scripts: UI/Screens/Help/ModeHelp.cs, Core.Rules/Combat/TeamRules.cs, Save/GameState.cs).
+// Scripts; test/game.test.mjs reads the rules and the words there).
 import { action, esc, image, nb, page, short } from './layout.mjs';
 
 export const SHOTS = [
@@ -16,7 +16,7 @@ export const FEATURES = [
   ['1 vs 1, 2 vs 2, 4 vs 4', 'Meet one opponent, or go in as a duo or a squad. Win five rounds in a 1 vs 1, four as a team, and the match is yours.'],
   ['One gun for both', 'In a 1 vs 1 both of you fight with the same gun. Every two rounds the other side picks it, so it is about how you play, not what you own.'],
   ['Get your friends back up', 'In duo and squad a teammate who goes down is not out. Stay close, help them up, and tell each other where the others are: team voice is built in.'],
-  ['A room of your own', 'Open a room with a PIN and send your friends its code: then only the people you know come in.'],
+  ['A room of your own', 'Make a private room and send your friends its room ID and password: then only the people you know come in.'],
 ];
 
 // The words of the phone itself, in the order they come.
