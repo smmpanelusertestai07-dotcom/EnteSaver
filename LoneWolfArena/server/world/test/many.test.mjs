@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
+import { RATE } from '../../src/config.js';
 import * as azureTool from '../azure.mjs';
 import { addressOf, check, seatsOf, wrongWays } from '../check.mjs';
 import { LIMITS, STATE, setupText, startUp } from '../cloudinit.mjs';
@@ -1050,6 +1051,31 @@ test('a server that is full for a moment only: the check tries again, as a playe
   assert.equal((await seatsOf(a, b)).wrong?.err, 'full', 'without that patience it is said at once');
   a.call = async () => ({ ok: false, status: 409, err: 'version' });
   assert.equal((await seatsOf(a, b, 60000)).wrong?.err, 'version', 'and what is no such moment too');
+});
+
+test('a server that stays full: the check asks for a minute, but never so often that the API stops its accounts', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  for (const at of ['new', 'start']) {
+    const calls = { a: 0, b: 0 };
+    const account = (name) => ({
+      call: async (_, path, v) => {
+        calls[name]++;
+        if (v.start ? at === 'start' : v.code === 'new' && at === 'new') return { ok: false, status: 503, err: 'full' };
+        return v.code === 'new' ? { ok: true, code: '123456' } : { ok: true, members: [1, 2], ticket: 't', room: 'r', slot: 0 };
+      },
+    });
+    const from = Date.now();
+    let said = null;
+    seatsOf(account('a'), account('b'), 60000).then((x) => (said = x));
+    for (let s = 0; !said && s < 1000; s++) {
+      for (let i = 0; i < 20; i++) await new Promise((ok) => setImmediate(ok));
+      t.mock.timers.tick(500);
+    }
+    assert.equal(said?.wrong?.err, 'full', at);
+    assert.ok(Date.now() - from >= 60000, `${at}: a minute`);
+    // (before them, in the same minute: one hello and four calls that have to be refused)
+    assert.ok(Math.max(calls.a, calls.b) + 5 <= RATE, `${at}: ${JSON.stringify(calls)} calls of ${RATE} a minute`);
+  }
 });
 
 test('check.mjs names the process that took no room', { timeout: 300000 }, async (t) => {

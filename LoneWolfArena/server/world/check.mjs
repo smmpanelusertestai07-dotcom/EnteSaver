@@ -344,10 +344,11 @@ async function until(cond, ms) {
 
 /**
  * Two accounts' seats in a custom 1 v 1 of their own: [seat a, seat b], or the answer that was wrong. A
- * server that is full is asked again for so many ms.
+ * server that is full is asked again for so many ms, every three seconds: each of the two makes two calls
+ * then, and the API takes 60 a minute from an account (RATE in src/config.js).
  */
 export async function seatsOf(a, b, ms = 0) {
-  for (const end = Date.now() + ms; ; await sleep(1000)) {
+  for (const end = Date.now() + ms; ; await sleep(3000)) {
     const s = await seatsNow(a, b);
     if (s.wrong?.err !== 'full' || Date.now() >= end) return s;
   }
