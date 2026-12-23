@@ -25,19 +25,19 @@ export const TICKET_KEY = 'test-only-ticket-key-0123456789abcdef';
 export const CF_KEY = 'test-only-cf-host-key-0123456789abcdef';
 
 export const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-/** Waits for a truth (done() may be async); a machine that is busy with other things gets its time. */
+/** Waits for a truth (done() may be async); a machine that is busy with other things gets its time. what: text, or () => text. */
 export async function until(what, done, ms = 30000) {
   for (const end = performance.now() + ms; performance.now() < end; await sleep(5)) {
     const v = await done();
     if (v) return v;
   }
-  throw new Error(`not within ${ms / 1000} s: ${what}`);
+  throw new Error(`not within ${ms / 1000} s: ${typeof what === 'function' ? what() : what}`);
 }
 
 // The host's own main module, and around it what a test needs to know and to do: how often a room's object was made,
 // was asked for a line and was handed a message; the matchmaker's call that makes a room; an object that falls over
-// (as when the runtime resets it); a round that ends now (one side falls, by the room's own damage); the settings read
-// again at once.
+// (as when the runtime resets it), or that comes back only so long after its last save; a round that ends now (one side
+// falls, by the room's own damage); a side that needs one round more to win; the settings read again at once.
 const COUNTED = `
 import match, { MatchRoomObject as Room, MatchmakerObject } from './index.js';
 import { PASS_TTL, passAsked } from './room_do.js';
@@ -49,6 +49,16 @@ export class MatchRoomObject extends Room {
   fetch(req) { n.asked++; return super.fetch(req); }
   webSocketMessage(ws, msg) { n.messages++; return super.webSocketMessage(ws, msg); }
   crash() { setTimeout(() => this.ctx.abort('a test: this object fell over'), 0); }
+  async age(ms) {
+    clearTimeout(this.timer);
+    this.room.saveNow();
+    const { sql } = this.ctx.storage;
+    const saved = JSON.parse(sql.exec("SELECT v FROM kv WHERE k = 'room'").one().v);
+    sql.exec("UPDATE kv SET v = ? WHERE k = 'room'", JSON.stringify({ ...saved, savedAt: saved.savedAt - ms }));
+    await this.ctx.storage.sync();
+    this.crash();
+  }
+  lead(team) { const m = this.room.match; m.scores[team] = m.goal - 1; }
   fall(team) {
     const m = this.room.match;
     const by = m.fighters.find((f) => f && f.team !== team);
@@ -58,7 +68,7 @@ export class MatchRoomObject extends Room {
     const r = this.room;
     return {
       has: !!r, finished: !!r?.finished, tick: r?.tick ?? -1, late: r?.lateTicks ?? 0, phase: r?.match.phase ?? -1, round: r?.match.round ?? -1, scores: r ? [...r.match.scores] : [],
-      restarts: r?.restarts ?? 0, lines: this.lines?.size ?? -1, outbox: this.outbox.size,
+      restarts: r?.restarts ?? 0, lines: this.lines?.size ?? -1, outbox: this.outbox.size, kept: this.shelf.all().map(([k]) => k),
     };
   }
 }
@@ -70,6 +80,8 @@ export default {
       case '/test/counts': return Response.json(n);
       case '/test/make': { const c = await req.json(); return Response.json(await env.ROOM.get(env.ROOM.idFromName(c.id)).make(c)); }
       case '/test/crash': await room().crash(); return Response.json(true);
+      case '/test/age': await room().age(Number(url.searchParams.get('ms'))); return Response.json(true);
+      case '/test/lead': await room().lead(Number(url.searchParams.get('team'))); return Response.json(true);
       case '/test/fall': await room().fall(Number(url.searchParams.get('team'))); return Response.json(true);
       case '/test/look': return Response.json(await room().look());
       case '/test/mm': return Response.json(await env.MM.get(env.MM.idFromName('mm')).stats());
@@ -129,9 +141,19 @@ export function freePort() {
  *   db,                    the game's database: db(sql, ...values) -> rows
  *   ask(v), make(config),  a signed ask to the matchmaker {status, body}; a room as the matchmaker makes it
  *   count(),               the signed GET /v1/mm/count
- *   counts(), look(room), fall(room, team), crash(room), restart(), stop() }
+ *   counts(), look(room), fall(room, team), lead(room, team), crash(room), age(room, ms), restart(), stop() }
  */
-export async function startMatch({ cfg = {}, vars = {}, api = null, city = '', log = () => {} } = {}) {
+export async function startMatch(o = {}) {
+  for (let i = 1; ; i++) {
+    try {
+      return await started(o);
+    } catch (e) {
+      if (i === 3) throw e;                          // (another program can take a free port before workerd has it)
+    }
+  }
+}
+
+async function started({ cfg = {}, vars = {}, api = null, city = '', log = () => {} }) {
   const dir = mkdtempSync(join(tmpdir(), 'wa-match-cf-'));
   const [port, apiPort] = [await freePort(), await freePort()];
   const reports = [];
@@ -198,7 +220,9 @@ export async function startMatch({ cfg = {}, vars = {}, api = null, city = '', l
     look: (room) => asked(`/test/look?room=${room}`),
     waiting: () => asked('/test/mm'),
     fall: (room, team) => asked(`/test/fall?room=${room}&team=${team}`),
+    lead: (room, team) => asked(`/test/lead?room=${room}&team=${team}`),
     crash: (room) => asked(`/test/crash?room=${room}`),
+    age: (room, ms) => asked(`/test/age?room=${room}&ms=${ms}`),
     /** The whole host again, on what it had stored: what a new version of it does at Cloudflare. */
     restart: () => mf.setOptions(options()),
     async stop() {
@@ -328,14 +352,21 @@ const BACK = new Set([KICK.IDLE, KICK.NO_HELLO]);
  *   lines    each line he had, a Phone; phone: the one he is on
  *   away     how long he was without a line, each time (ms): from its end to the WELCOME of the next that worked
  *   over     '' while he plays; then 'result', 'kick', 'left' or 'gave up'
+ *   asleep   true: his app is in the background. It sends nothing and reads nothing
  */
 export class Player {
   constructor({ url, ticket, slot, seed = slot + 1 }) {
-    Object.assign(this, { url, ticket, slot, seed, lines: [], away: [], over: '', lostAt: -1, nextAt: 0 });
+    Object.assign(this, { url, ticket, slot, seed, lines: [], away: [], over: '', asleep: false, lostAt: -1, nextAt: 0 });
   }
 
   get phone() {
     return this.lines.at(-1);
+  }
+
+  /** His lines so far, for a test that waits in vain: how each one ended. */
+  said() {
+    const of = (p) => `${p.welcome ? 'welcomed' : 'not let in'}${p.kick === null ? '' : `, kick ${p.kick}`}${p.code === null ? ', open' : `, closed with ${p.code}`}`;
+    return `player ${this.slot}: ${this.lines.map(of).join('; ')}${this.over ? `: ${this.over}` : ''}`;
   }
 
   /** In the match, and on a line that works. */
@@ -348,8 +379,13 @@ export class Player {
     this.over = 'left';
   }
 
+  /** His line ends without a word of the game's: another network, a dead spot. */
+  lose() {
+    this.phone.ws.close();
+  }
+
   step(now) {
-    if (this.over) return;
+    if (this.over || this.asleep) return;
     const p = this.phone;
     if (p && p.code === null) {
       if (!p.welcome) return;
@@ -372,6 +408,8 @@ export class Player {
     if (!this.over && this.lostAt >= 0 && now - this.lostAt > 30000) this.over = 'gave up';
     if (this.over || now < this.nextAt) return;
     const next = new Phone({ url: this.url, ticket: this.ticket, slot: this.slot, seed: this.seed + 1000 * this.lines.length });
+    const got = next._got.bind(next);
+    next._got = (bytes, at) => this.asleep || got(bytes, at);
     this.lines.push(next);
     next.open().then(() => next.hello(), () => { next.code ??= 1006; });
   }
