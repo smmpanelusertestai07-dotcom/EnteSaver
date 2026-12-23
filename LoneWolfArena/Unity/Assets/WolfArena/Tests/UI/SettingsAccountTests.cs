@@ -969,6 +969,60 @@ namespace WolfArena.UI.Tests
             }
         }
 
+        [TestCase("searching", 4L)]
+        [TestCase("in_match", 0L)]          // (the leader's seat came first: this phone's own comes with its next ask, LobbyOnline.SeatComing)
+        public void AMemberIsOutOfTheTeamAsTheDeletionBeginsSoItsSearchLoadsNoMatch(string leaders, long needed)
+        {
+            // The port's own: a member's phone asks the match server too while its leader's search runs, and a member's phone
+            // cannot end that one (LobbyOnline.CancelSearch). ForgetMe leaves the team, but only after the wait: a seat that came
+            // before it loaded the team's match over the waiting screen, and nothing was deleted.
+            var restore = new FakeRestore { On = true, AnswerAtOnce = false };
+            var cloud = RegisterCloud(ME, restore);
+            cloud.Status = "online";
+            GDict Member(string id, string name) => new GDict { ["id"] = id, ["name"] = name, ["bundle"] = "default", ["team"] = 0L, ["slot"] = 0L };
+            void Team() => cloud.Group = new GDict
+            {
+                ["gid"] = "g1", ["leader"] = FRIEND, ["size"] = 2L, ["status"] = "searching", ["mode"] = "lonewolf",
+                ["members"] = new List<object> { Member(FRIEND, "RAVI"), Member(ME, "ASHA") },
+            };
+            Team();
+            cloud.SearchNeeded = 4;                             // (the leader's roster: its DUO search)
+            var desk = new TicketDesk();
+            var online = new LobbyOnline(desk.NewSearch, () => cloud);
+            var lobby = new FakeLobby();
+            ILobbyOnline was = LobbyHooks.Online;
+            LobbyHooks.Online = online;
+            try
+            {
+                online.Attach(lobby);
+                online.Process(0.1);
+                Assert.That((online.SearchKind(), desk.Open), Is.EqualTo(("group", 1)), "the member's phone asks too");
+                cloud.Group["status"] = leaders;
+                cloud.SearchNeeded = needed;
+                online.Process(0.1);
+                Assert.That((online.SearchKind(), desk.Leaves), Is.EqualTo(("group", 0)), "and goes on asking");
+                var p = OpenAccount();
+                DeleteForever(p);
+                Assert.That(restore.Calls, Is.EqualTo(new[] { "forget " + ME }), "the wait for the server's answer");
+                Assert.That(cloud.InGroup(), Is.False, "out of the team at once");
+                online.Process(0.1);
+                Assert.That(desk.Leaves, Is.EqualTo(1), "and out of its search");
+                Assert.That(cloud.MyId, Is.EqualTo(ME));
+                desk.Seat((int)WolfArena.Net.Protocol.Match.MatchMode.Duo);      // (the ask that was out comes back with a seat)
+                online.Process(0.25);
+                Assert.That(lobby.Loads, Is.Empty, "no match loads over the waiting screen");
+                restore.Pending(true);
+                SettingsAccount.Step(0.25);
+                SettingsAccount.Step(SettingsAccount.FLUSH_S);
+                Assert.That(p.Q<Label>("EraseText").text, Is.EqualTo(SettingsAccount.DoneText(false)), "and everything is deleted");
+            }
+            finally
+            {
+                LobbyHooks.Online = was;
+                Searches.ResetForTests();
+            }
+        }
+
         [Test]
         public void TheEraseRunsTheDataLanesStepsInTheirOrder()
         {

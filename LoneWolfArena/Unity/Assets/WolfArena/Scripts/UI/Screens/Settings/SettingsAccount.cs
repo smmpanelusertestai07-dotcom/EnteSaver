@@ -560,6 +560,9 @@ namespace WolfArena.UI
                     server.DropPaid();
                 // The port's own: a search on the match server ends now, and is told so while the key can still sign it.
                 LobbyHooks.Online?.CancelSearch();
+                // (a team member's goes on until its leader stops it: out of the team now, not only with ForgetMe after the wait)
+                if (cloud != null && LobbyHooks.Online?.SearchKind() == "group" && !cloud.InRoom())
+                    cloud.LeaveGroup();
                 // First the restore stops (no save of this account may follow) and the game's server deletes this phone's
                 // restore copy, so the progress does not come back after a reinstall: signed now, while the key is still
                 // here (kept and sent again later while not confirmed: DeviceRestore.forget).
