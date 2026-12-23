@@ -157,7 +157,8 @@ WHEN IT DOES NOT COME UP
   house the control panel opens the screen as "Recovery Console". A step that fails is tried again every 30 seconds,
   and the text of the last lines says why.
     1, 2   the first steps               no line at all: the text did not reach the machine, or it is not Ubuntu 24.04
-    4      Docker and its packages       the archive or its key does not answer; it tries again by itself
+    4      Docker and its packages       the machine is still busy with its own first update (it waits, for some minutes),
+                                         or the archive or its key does not answer; it tries again by itself
     8      the images                    no answer from the image store; it asks a second one by itself
     9      the match server              the state's parts and last lines say which part, and why
     the state is there, but no certificate     the name does not lead here, or 80 and 443 are not open, or the
