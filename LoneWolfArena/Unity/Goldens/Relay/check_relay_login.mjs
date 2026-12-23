@@ -67,6 +67,9 @@ const accounts = (id, pk) => ({
   prepare: () => ({ bind: (who) => ({ first: async () => (who === id ? { pk } : null) }) }),
 });
 
+// Whom a login lets in: the hub's answer is the account's id, or an object that has it (by its version).
+const letIn = (login) => login?.id ?? login;
+
 async function check(f) {
   const pk = publicKey(f.key);
   const id = (await sha256Hex(pk)).slice(0, 32); // the account the server's hello made for this key (accounts.js)
@@ -93,7 +96,7 @@ async function check(f) {
     on_server_clock: ts === server,
     verified: key !== null && sig !== '' && (await verifySig(key, relayText(tsText), sig)),
     next_ts_verified: key !== null && sig !== '' && (await verifySig(key, relayText(String(ts + 1)), sig)),
-    taken_at_server_time: one && (await relay.login(body, server))?.id === id,
+    taken_at_server_time: one && letIn(await relay.login(body, server)) === id,
     refused_at_phone_time: one && (await relay.login(body, phone)) === null,
     connect_sha256: await sha256Hex(message),
   };
