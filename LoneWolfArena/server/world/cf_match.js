@@ -42,15 +42,15 @@ export class MatchmakerObject extends counted(PlainMaker, { calls: ['over'] }) {
     this.refused = new Set();             // accounts whose match the day refused and who do not know it yet
   }
 
-  ask(v) {
+  ask(v, last) {
     return this.event({ objects: 1 }, async () => {
-      const out = await super.ask(v);
+      const out = await super.ask(v, last);
       if (!out.wait) return out;
       if (!this.meter.said) await this.tell();
       const most = this.meter.said?.most ?? 0;
       const size = v.code ? 2 : SIZE[v.mode] ?? 2;
       if (!this.refused.delete(v.account) && size <= most) return out;
-      await super.ask({ account: v.account, leave: true });
+      await super.ask({ account: v.account, leave: true }, last);
       return { ok: false, err: 'full' };
     });
   }

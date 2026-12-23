@@ -137,7 +137,7 @@ test('check.mjs plays its match on it, and the day knows what it cost', async (t
   assert.ok(d.n.ms > 12000 && d.n.ms < 1000 * 200 * d.matches, `${d.n.ms} ms awake`);
   assert.ok(d.n.requests >= 40 && d.n.shelfWritten >= 5 && d.n.dbRead > 0 && d.n.dbWritten >= 2, JSON.stringify(d.n));
   assert.deepEqual([d.open, d.over], [true, false]);
-  assert.deepEqual(w.outside, [], 'no Worker called anything outside');
+  assert.deepEqual([...new Set(w.outside)], ['GET https://www.cloudflare.com/cdn-cgi/trace'], 'the matchmaker looks where it stands; no Worker called anything else outside');
   // the clock: wa-api's sweep ran without any cron trigger
   await until('the sweep', async () => (await (await w.db()).prepare("SELECT COUNT(*) AS n FROM ip_days WHERE h = 'old'").first()).n === 0);
   assert.deepEqual(w.said.filter((l) => /^(error|warn)/.test(l)), []);

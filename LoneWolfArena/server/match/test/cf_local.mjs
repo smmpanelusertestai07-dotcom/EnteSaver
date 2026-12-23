@@ -119,7 +119,8 @@ export function freePort() {
 
 /**
  * Starts it. cfg: runtime settings (room_pass is on unless it says otherwise); vars: wa-match's own variables and
- * secrets over the two keys; api: wa-api with these variables too (true: none more); log(line, level): what the Workers
+ * secrets over the two keys; api: wa-api with these variables too (true: none more); city: what an object that looks is
+ * told of where it stands (a list: one after the other, the last for all that follow); log(line, level): what the Workers
  * write to their logs. -> {
  *   host, port, url,       wa-match's address
  *   api,                   wa-api's address (with api)
@@ -130,12 +131,14 @@ export function freePort() {
  *   count(),               the signed GET /v1/mm/count
  *   counts(), look(room), fall(room, team), crash(room), restart(), stop() }
  */
-export async function startMatch({ cfg = {}, vars = {}, api = null, log = () => {} } = {}) {
+export async function startMatch({ cfg = {}, vars = {}, api = null, city = '', log = () => {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'wa-match-cf-'));
   const [port, apiPort] = [await freePort(), await freePort()];
   const reports = [];
   const out = { host: '127.0.0.1', port, url: `ws://127.0.0.1:${port}`, api: api ? `http://127.0.0.1:${apiPort}` : null, reports, answer: 200 };
-  const common = { d1Databases: { DB: 'wolf-arena' }, outboundService: () => new Answer(null, { status: 403 }) };
+  const cities = [city].flat();
+  const outside = ({ url }) => (url.endsWith('/cdn-cgi/trace') ? new Answer(`colo=${cities.length > 1 ? cities.shift() : cities[0]}\n`) : new Answer(null, { status: 403 }));
+  const common = { d1Databases: { DB: 'wolf-arena' }, outboundService: outside };
   const workers = [{
     ...common,
     name: 'wa-match',

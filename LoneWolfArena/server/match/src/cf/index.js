@@ -10,6 +10,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { handle, makeRoomObject } from './room_do.js';
 import { makeMatchmakerObject } from './mm_do.js';
+import { placeNow } from './place.js';
 
 export default {
   fetch: (req, env) => handle(req, env),
@@ -17,4 +18,4 @@ export default {
 
 export class MatchRoomObject extends makeRoomObject(DurableObject) {}
 
-export class MatchmakerObject extends makeMatchmakerObject(DurableObject) {}
+export class MatchmakerObject extends makeMatchmakerObject(DurableObject, { where: () => placeNow() }) {}

@@ -35,6 +35,7 @@ import { COUNT_PATH, LIFE_MS } from './guard.js';
 import { Lines, close, hear, placeOf, send } from './line.js';
 import { MM_PATH, handleCount, handleMm } from './mm_do.js';
 import { LINE_HEADER, NET_OFF, NetStats, dayOf, lineOf, lineTagged, netOfKept, readNet, writeNet } from './net.js';
+import { SOUTH_EAST, atMm } from './place.js';
 import { Shelf } from './shelf.js';
 import { KIND } from '../core/netcheck.js';
 
@@ -60,7 +61,7 @@ export async function handle(req, env) {
   if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('websocket only', { status: 426 });
   let answer;
   try {
-    answer = await env.ROOM.get(env.ROOM.idFromName(room), { locationHint: 'apac' }).fetch(lineTagged(req));   // ROUND TRIPS: net.js
+    answer = await env.ROOM.get(env.ROOM.idFromName(room), SOUTH_EAST).fetch(lineTagged(req));   // ROUND TRIPS: net.js
   } catch (e) {
     console.error("wa-match: a room's object did not answer:", String(e));
     return later();
@@ -199,7 +200,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       const { id } = this.room;
       for (let i = 0; i < 2; i++) {
         try {
-          await this.env.MM.get(this.env.MM.idFromName('mm')).over(id);
+          await atMm(this.env, (mm, last) => mm.over(id, last));
           return;
         } catch (e) {
           console.error('wa-match: the matchmaker did not hear that a match is over:', String(e));

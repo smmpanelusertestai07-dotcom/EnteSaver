@@ -128,7 +128,7 @@ test('the Worker: GET /v1/match/<room id>_<pass> with an upgrade goes to that ro
   const req = (path, { method = 'GET', headers = ws } = {}) => new Request(`https://wa-match.example/${path}`, { method, headers });
   const good = await passedRoom(SERVER_KEY, 'Ab_9-x');
   assert.equal(await handle(req(`v1/match/${good}`), env), theirs);
-  assert.deepEqual(calls.map((c) => [c.id, c.opts]), [[{ name: 'Ab_9-x' }, { locationHint: 'apac' }]]);
+  assert.deepEqual(calls.map((c) => [c.id, c.opts]), [[{ name: 'Ab_9-x' }, { locationHint: 'apac-se' }]]);
   const flipped = good.slice(0, -1) + (good.at(-1) === 'A' ? 'B' : 'A');
   for (const path of [
     '', 'v1/match/', 'v1/match/Ab_9-x', `v1/match/${flipped}`, `v1/match/x${good}`, `v1/match/${good}/b`,
@@ -790,7 +790,7 @@ test('the Worker: a signed POST /v1/mm goes to the one matchmaker object near In
   const r = await handle(await signedReq(askBody(1)), env);
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { ok: true, wait: true });
-  assert.deepEqual(calls.map((c) => [c.id, c.opts, c.v.account]), [[{ name: 'mm' }, { locationHint: 'apac' }, accountOf(1)]]);
+  assert.deepEqual(calls.map((c) => [c.id, c.opts, c.v.account]), [[{ name: 'mm' }, { locationHint: 'apac-se' }, accountOf(1)]]);
   const status = async (req, e = env) => (await handle(req, e)).status;
   assert.equal(await status(await signedReq(askBody(1), { key: 'another-key-0123456789abcdefghijkl' })), 401);
   assert.equal(await status(await signedReq(askBody(1), { at: Date.now() - 61000 })), 401, 'too old');
@@ -832,6 +832,7 @@ test('readCapped: the body up to its cap, streamed or not', async () => {
 /** The rooms' namespace as the matchmaker's object sees it: make() calls recorded, failures on demand. */
 function roomsEnv({ fail = 0 } = {}) {
   const made = [];
+  const tried = new Set();
   let failing = fail;
   return {
     made,
@@ -840,7 +841,8 @@ function roomsEnv({ fail = 0 } = {}) {
       get: (id, opts) => ({
         make: async (config) => {
           assert.equal(id.name, config.id);
-          assert.deepEqual(opts, { locationHint: 'apac' });
+          assert.deepEqual(opts, { locationHint: tried.has(id.name) ? 'apac' : 'apac-se' });
+          tried.add(id.name);
           if (failing > 0) {
             failing--;
             throw new Error('the object is away');

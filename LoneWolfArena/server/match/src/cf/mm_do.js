@@ -14,6 +14,8 @@ import { checkSigned } from '../host/sign.js';
 import { HostMatchmaker, MAX_ASK, MM_PATH } from '../host/mm.js';
 import { ownKey, whyOff } from './door.js';
 import { COUNT_PATH, Guard } from './guard.js';
+import { ALL_ASIA, ELSEWHERE, NEAR_INDIA, Place, SOUTH_EAST, atMm } from './place.js';
+import { Shelf } from './shelf.js';
 
 export { MAX_ASK, MM_PATH };
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -60,29 +62,37 @@ export async function handleMm(req, env) {
   } catch {
     return json({ ok: false, err: 'bad' }, 400);
   }
-  const out = await env.MM.get(env.MM.idFromName('mm'), { locationHint: 'apac' }).ask(v);
+  const out = await atMm(env, (mm, last) => mm.ask(v, last));
   return json(out, out.ok === false && out.err === 'bad' ? 400 : 200);
 }
 
 /**
  * GET /v1/mm/count, signed as wa-api's asks are: how many rooms go on and how many each day had (guard.js say), who
- * waits, and what is missing while this host does not play ("off": door.js whyOff). It changes nothing.
+ * waits, where the matchmaker stands ("city": place.js), and what is missing while this host does not play ("off":
+ * door.js whyOff). It changes nothing.
  */
 export async function handleCount(req, env) {
   if (req.method !== 'GET') return new Response('GET only', { status: 405, headers: { allow: 'GET' } });
   if (!ownKey(env)) return json({ ok: false, err: 'match_off' }, 503);
   if (!(await checkSigned(ownKey(env), req.headers, 'GET', COUNT_PATH, new Uint8Array(0), Date.now()))) return json({ ok: false, err: 'sig' }, 401);
-  return json({ ok: true, off: await whyOff(env), ...(await env.MM.get(env.MM.idFromName('mm'), { locationHint: 'apac' }).count()) });
+  return json({ ok: true, off: await whyOff(env), ...(await atMm(env, (mm, last) => mm.count(last))) });
 }
 
-/** The matchmaker's Durable Object class over the runtime's base class (the tests give a stand-in). */
-export function makeMatchmakerObject(Base) {
+/**
+ * The matchmaker's Durable Object class over the runtime's base class (the tests give a stand-in). where(): the city the
+ * object stands in (place.js placeNow; null: nobody looks). Each call from outside says whether this is the last name
+ * that a matchmaker has (place.js atMm); one that stands elsewhere, and is not the last, does nothing but say so.
+ */
+export function makeMatchmakerObject(Base, { where = null } = {}) {
   return class MatchmakerObject extends Base {
     constructor(ctx, env) {
       super(ctx, env);
       this.ctx = ctx;
       this.env = env;
-      this.guard = new Guard(ctx.storage, env);
+      const shelf = new Shelf(ctx.storage);
+      const kept = new Map(shelf.all());
+      this.guard = new Guard(shelf, kept, env);
+      this.place = new Place(shelf, kept.get('place'), where);
       const fits = () => this.guard.free();
       this.mm = new HostMatchmaker((config) => this.makeRoom(config), undefined, { fits, full: () => !fits(), back: true });
     }
@@ -91,18 +101,19 @@ export function makeMatchmakerObject(Base) {
      * One ask (the RPC of this Worker's POST /v1/mm, its signature checked): the answer. wa-api asks "leave" before it
      * starts a paid challenge too: "full" while its room could not be made (who only leaves has left all the same).
      */
-    async ask(v) {
+    async ask(v, last = false) {
+      if (await this.place.elsewhere() && !last) return ELSEWHERE;
       await this.guard.fresh();
       const out = await this.mm.ask(v);
       return out.left && !this.guard.free(true) ? { ok: false, err: 'full' } : out;
     }
 
-    /** Makes a room on its object (tried twice); false when it could not. */
+    /** Makes a room on its object, as near to India as there are any (tried twice); false when it could not. */
     async makeRoom(config) {
       const first = this.guard.take(config);
-      for (let i = 0; i < 2; i++) {
+      for (const hint of [NEAR_INDIA.has(this.place.city) ? undefined : SOUTH_EAST, ALL_ASIA]) {
         try {
-          const made = await this.env.ROOM.get(this.env.ROOM.idFromName(config.id), { locationHint: 'apac' }).make(config);
+          const made = await this.env.ROOM.get(this.env.ROOM.idFromName(config.id), hint).make(config);
           if (first && made === false) this.guard.give(config);     // (it was there before: a paid one whose match is over)
           return true;
         } catch (e) {
@@ -114,14 +125,17 @@ export function makeMatchmakerObject(Base) {
     }
 
     /** A room's object says that its match is over. */
-    over(id) {
+    async over(id, last = false) {
+      if (await this.place.elsewhere() && !last) return ELSEWHERE;
       this.guard.over(id);
+      return null;
     }
 
     /** GET /v1/mm/count. */
-    async count() {
+    async count(last = false) {
+      if (await this.place.elsewhere() && !last) return ELSEWHERE;
       await this.guard.fresh();
-      return { ...this.guard.say(), waiting: this.mm.stats().waiting };
+      return { ...this.guard.say(), waiting: this.mm.stats().waiting, city: this.place.city };
     }
 
     /** How many wait (for the logs and the load test). */

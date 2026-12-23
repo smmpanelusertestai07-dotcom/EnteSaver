@@ -17,7 +17,6 @@
 // little, no longer. The count of each day in India, by the size of the match, is kept for DAYS days: GET COUNT_PATH.
 import { MM } from '../core/matchmaker.js';
 import { MM_PATH } from '../host/mm.js';
-import { Shelf } from './shelf.js';
 
 export const LIMITS = Object.freeze({ rooms: 50, day: 1000 });
 const MOST = 100000;
@@ -35,9 +34,10 @@ export const dayOf = (ms) => new Date(ms + 330 * 60000).toISOString().slice(0, 1
 const limit = (v, or) => (Number.isInteger(v) && v >= 0 && v <= MOST ? v : or);
 const more = (n) => n + Math.ceil(n / 4);     // (for those who pay)
 
+/** shelf: the object's own storage (shelf.js); kept: what was on it, a Map. */
 export class Guard {
-  constructor(storage, env, now = () => Date.now()) {
-    this.shelf = new Shelf(storage);
+  constructor(shelf, kept, env, now = () => Date.now()) {
+    this.shelf = shelf;
     this.env = env;
     this.now = now;
     this.limits = LIMITS;
@@ -46,8 +46,7 @@ export class Guard {
     this.live = new Map();                    // room id -> when it was made: the rooms that go on
     this.days = new Map();                    // day -> {players: rooms made}, oldest first
     this.told = '';                           // the day the log was told that it is full
-    const kept = this.shelf.all().sort(([a], [b]) => (a < b ? -1 : 1));
-    for (const [k, v] of kept) {
+    for (const [k, v] of [...kept].sort(([a], [b]) => (a < b ? -1 : 1))) {
       if (k.startsWith('live:')) this.live.set(k.slice(5), v);
       else if (k.startsWith('day:')) this.days.set(k.slice(4), v);
     }

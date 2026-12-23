@@ -203,7 +203,7 @@ test('GET /v1/mm/count: with the signature of wa-api only, and it says what is m
   const { env } = h;
   const c = await h.count();
   assert.deepEqual(c, {
-    ok: true, off: '', now: 1, at_once: LIMITS.rooms, today: '2026-12-27', a_day: LIMITS.day, days: { '2026-12-27': { 2: 1 } }, waiting: { '1:n': 1 },
+    ok: true, off: '', now: 1, at_once: LIMITS.rooms, today: '2026-12-27', a_day: LIMITS.day, days: { '2026-12-27': { 2: 1 } }, city: '', waiting: { '1:n': 1 },
   });
   const ask = async (headers, method = 'GET', e = env) => (await handle(new Request(`https://wa-match.example${COUNT_PATH}`, { method, headers }), e)).status;
   const signed = (key, method = 'GET', path = COUNT_PATH) => signHeaders(key, method, path, new Uint8Array(0), Date.now());
