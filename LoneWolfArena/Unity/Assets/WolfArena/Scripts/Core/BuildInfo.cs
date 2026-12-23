@@ -173,10 +173,12 @@ namespace WolfArena.Core
         ///
         /// THE RULES THAT COMPARE VERSIONS (Tests/Server/ServerVersionRulesTests.cs):
         ///   by this name   PAID ROOMS NEED VERSION (the server's paid_min_version, server/src/settings.js verAtLeast): number by
-        ///                  number ("1.15" is "1.15.0"); a name with a mark is older than every minimum, and none set takes every game
+        ///                  number ("1.15" is "1.15.0"); a name with a mark is older than every minimum, and none set takes every game.
+        ///                  BUY COINS without its QR (server/src/pay.js PAGE_GAME): the Godot game 1.12 alone, no name a release can have
         ///   by the code    MINIMUM GAME VERSION (the server's min_version_code): the app says UPDATE NEEDED below it
         ///                  (ServerApi.UpdateNeeded with InstalledCode); crash reports (server/diag/src/diag.js: code_max, the code a
-        ///                  crash is FIXED in); the next build on the download site (server/dl/tools/pack.sh); Android's own update
+        ///                  crash is FIXED in); a message to everybody from or up to a version (server/src/notify.js: "v=" of the call);
+        ///                  the next build on the download site (server/dl/tools/pack.sh); Android's own update
         /// The numbers of the online matches (Cloud, MatchSearch) and of PLAY WITHOUT INTERNET (Lan) are protocol numbers, no
         /// version's.
         /// </summary>
