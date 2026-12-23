@@ -670,6 +670,40 @@ test('interest: a hidden enemy is never sent, a seen one is (for 0.5 s after); t
   assert.equal(frag3.thrower, 1);
 });
 
+test('a blow with the fists is no gunshot: who does not see the fighter hears nothing of it, who sees him gets the SHOT', () => {
+  const { host, room } = makeRoom({ perTeam: 2 });
+  const ph = join(room, 4);
+  ready(ph);
+  while (room.match.phase !== PHASE.FIGHT) play(host, room, ph, 1);
+  const place = (slot, x, z) => {
+    const b = room.match.fighters[slot].m.body;
+    b.place(x, 0, z); b.vx = 0; b.vz = 0;
+  };
+  // 1 (team 1) behind the container from 0 and from 2 (team 0); 3 is his teammate
+  place(0, -9, 0); place(1, -1, 0); place(2, -20, 0); place(3, 20, -12);
+  play(host, room, ph, 60, (p) => (p === ph[1] ? { hand: C.FISTS } : {}));
+  assert.ok(![ph[0], ph[2]].some((p) => p.last(S.SNAPSHOT).others.some((o) => o.slot === 1)), 'hidden from both');
+  const had = ph.map((p) => p.rx.length);
+  /** What a phone was told of blows and shots since. */
+  const told = (i) => ph[i].rx.slice(had[i]).filter((m) => m.type === S.SNAPSHOT).flatMap((m) => m.events)
+    .filter((e) => e.kind === EV.SHOT || e.kind === EV.NOISE);
+  const blows = room.match.fighters[1].stats.shots;
+  play(host, room, ph, 90, (p) => (p === ph[1] ? { hand: C.FISTS, buttons: BTN.FIRE, yaw: Math.PI / 2 } : {}));
+  const n = room.match.fighters[1].stats.shots - blows;
+  assert.ok(n >= 2, `${n} blows`);
+  play(host, room, ph, 4);
+  assert.deepEqual([told(0), told(2)], [[], []]);
+  for (const i of [1, 3]) {
+    assert.equal(told(i).length, n, 'he and his teammate: every blow');
+    assert.ok(told(i).every((e) => e.kind === EV.SHOT && e.shooter === 1 && e.weapon === C.FISTS_ID));
+  }
+  // in the open an enemy who sees him gets it too
+  place(0, -2, 0); place(1, 2, 0);
+  play(host, room, ph, 4, (p) => (p === ph[1] ? { hand: C.FISTS } : {}));
+  play(host, room, ph, 60, (p) => (p === ph[1] ? { hand: C.FISTS, buttons: BTN.FIRE, yaw: Math.PI / 2 } : {}));
+  assert.ok(told(0).length > 0 && told(0).every((e) => e.kind === EV.SHOT && e.weapon === C.FISTS_ID));
+});
+
 /** The yaw and pitch that put the shot's line (player.gd's rig) through a point. */
 function aimAt(room, slot, x, y, z) {
   const f = room.match.fighters[slot], rig = C.newRig();

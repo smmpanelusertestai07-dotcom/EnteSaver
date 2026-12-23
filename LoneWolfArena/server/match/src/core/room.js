@@ -1311,7 +1311,8 @@ export class MatchRoom {
         case EV.SHOT: {
           const s = fs[e.shooter], sb = s.m.body;
           const shot = { kind: EV.SHOT, shooter: e.shooter, weapon: e.weapon, x: q.pos16(e.x), y: q.pos16(e.y), z: q.pos16(e.z), what: e.what };
-          const noise = { kind: EV.NOISE, what: 0, x: round2(sb.x), y: round2(sb.y), z: round2(sb.z) };
+          // (a blow with the fists is no gunshot: who does not see him hears nothing of it)
+          const noise = e.weapon === C.FISTS_ID ? null : { kind: EV.NOISE, what: 0, x: round2(sb.x), y: round2(sb.y), z: round2(sb.z) };
           let blind = null;          // for those who cannot see the fighter it met: where the map stops it
           for (const p of this.slots) {
             if (!p.conn) continue;
@@ -1324,7 +1325,7 @@ export class MatchRoom {
                 }
                 this._push(p, blind);
               }
-            } else if (dist(fs[p.slot].m.body, sb) <= LIMITS.SHOT_HEAR_M) this._push(p, noise);
+            } else if (noise && dist(fs[p.slot].m.body, sb) <= LIMITS.SHOT_HEAR_M) this._push(p, noise);
           }
           break;
         }

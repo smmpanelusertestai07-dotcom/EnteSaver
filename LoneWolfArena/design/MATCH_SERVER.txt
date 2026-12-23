@@ -320,7 +320,8 @@ EVENTS (inside SNAPSHOT; who gets which is in INTEREST)
   9 WALL_HP   3: u8 id, u16 hp
   10 WALL_GONE 1: u8 id
   11 NOISE    7: u8 what (0 a gunshot, 1 footsteps), pos16 x, y, z rounded to 2 m (someone you
-                 cannot see, within hearing: 80 m for shots, 10 m for running feet)
+                 cannot see, within hearing: 80 m for shots, 10 m for running feet; a blow with the
+                 fists is none)
 
 TIMING
 - The room's loop: a setTimeout chain aimed at the next tick's due time (start + n x 1000/60 ms,
@@ -843,9 +844,9 @@ INTEREST (what each phone is sent; nothing about a hidden enemy)
   line. No field of view test (the camera can turn in one frame), but a range of 300 m. The first
   snapshot after a WELCOME also has every enemy that is out of the round (RECONNECT).
 - A dead player (or one spectating) gets what its living teammates see.
-- Events go to: SHOT the shooter and those who see the shooter (others hear a NOISE); HIT the
-  shooter; HURT the victim; DOWN, REVIVED, FRAG, BOOM, WALL, WALL_HP, WALL_GONE everyone (a FRAG's
-  thrower only to those who see it).
+- Events go to: SHOT the shooter and those who see the shooter (others hear a gunshot as a NOISE, and
+  nothing of a blow with the fists); HIT the shooter; HURT the victim; DOWN, REVIVED, FRAG, BOOM,
+  WALL, WALL_HP, WALL_GONE everyone (a FRAG's thrower only to those who see it).
 - A SHOT that met a fighter a phone is not sent (an enemy hidden from it) goes to that phone with
   where the shot's line would end with no fighter on it: on the map, on a shield wall, or nowhere
   within reach (the gun's range x 1.6, the fists' 2 m). Its tracer passes where the hidden fighter
