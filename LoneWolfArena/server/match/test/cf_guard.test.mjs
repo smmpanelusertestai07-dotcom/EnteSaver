@@ -118,6 +118,15 @@ test("the numbers are the owner's (config), in force within half a minute; anoth
   await h.count();
   await new Promise((ok) => setImmediate(ok));
   assert.equal((await h.count()).at_once, 7, 'a read that failed changes nothing');
+  h.cfg = { match_cf_rooms: 8 };
+  h.wait(GUARD_TTL);
+  await h.count();
+  await new Promise((ok) => setImmediate(ok));
+  h.cfg.match_cf_rooms = 9;
+  t.mock.timers.setTime(T0 - 60 * MIN);
+  await h.count();
+  await new Promise((ok) => setImmediate(ok));
+  assert.equal((await h.count()).at_once, 9, 'read also after its clock was set back');
 });
 
 test('a paid room: its start is refused here before a coin moves while there is no room; one that has started gets its room', async (t) => {
