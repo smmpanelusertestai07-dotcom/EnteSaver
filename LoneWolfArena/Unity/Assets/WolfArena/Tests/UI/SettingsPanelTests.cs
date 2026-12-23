@@ -2333,6 +2333,52 @@ namespace WolfArena.UI.Tests
 
         // ------------------------------------------------------------------ DISPLAY
 
+        /// <summary>The row of a test build's speed test (App sets SettingsPanel.SpeedTest): the first of the graphics, seen
+        /// without scrolling, not in a match, and in a release build not at all; it says why the test cannot start.</summary>
+        [Test]
+        public void ATestBuildsSpeedTestIsTheFirstRowOfTheGraphics()
+        {
+            Assert.That(SettingsPanel.SpeedTest, Is.Null, "nobody has set it: a release build");
+            var p = Open();
+            p.ShowTab(0);
+            Assert.That(p.Q("SpeedTest"), Is.Null);
+            int started = 0;
+            string why = "";
+            SettingsPanel.SpeedTest = () =>
+            {
+                started++;
+                return why;
+            };
+            try
+            {
+                p = Open(true);
+                p.ShowTab(0);
+                Assert.That(p.Q("SpeedTest"), Is.Null, "not in a match");
+                p = Open();
+                p.ShowTab(0);
+                UiButton b = Button(p, "SpeedTest");
+                Assert.That(b, Is.Not.Null);
+                Assert.That(b.text, Is.EqualTo("SPEED TEST (1 MINUTE)"));
+                Assert.That(p.Scroll.Query<UiButton>().First(), Is.SameAs(b), "the first button of the page");
+                var texts = p.Scroll.Query<Label>().ToList().ConvertAll(l => l.text);
+                Assert.That(texts, Has.Member("Finds what is slow on this phone"));
+                why = "Finish the paid match first.";
+                b.EmitPressed();
+                Assert.That(started, Is.EqualTo(1));
+                texts = p.Scroll.Query<Label>().ToList().ConvertAll(l => l.text);
+                Assert.That(texts, Has.Member(why), "it says why not");
+                why = "";
+                b.EmitPressed();
+                Assert.That(started, Is.EqualTo(2));
+                texts = p.Scroll.Query<Label>().ToList().ConvertAll(l => l.text);
+                Assert.That(texts, Has.Member("The hall opens now ..."));
+            }
+            finally
+            {
+                SettingsPanel.SpeedTest = null;
+            }
+        }
+
         [Test]
         public void TheFrameRateNoteNamesWhatTheScreenCannotShow()
         {

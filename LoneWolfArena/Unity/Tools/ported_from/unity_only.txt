@@ -657,3 +657,19 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 23 Dec): real recordings for the gun
   (OnlineArenaView.TellNoise). Tests: AudioTests (AShotTakesOneOfItsThreeTakes..., AReloadKeepsItsMonoClip...,
   EachGunsReloadIsHeardAsLongAsItTakes), FighterCombatTests and OnlineFightersTests (the reload's sound), OnlineArenaViewTests
   (WhereAllHaveTheSameGun...).
+NEW IN UNITY, no Godot source (the speed work before the release, 24 Dec): what is slow on a phone, in every test build, never in a release build
+  THE SPEED TEST (Scripts/App/SpeedTest/SpeedTest.cs, SpeedTestPage.cs, PhoneFacts.cs; the row on SETTINGS > DISPLAY:
+  SettingsPanel.SpeedTest, which App sets; the launch extra wa_speedtest): the four graphics levels and then HIGH with one
+  thing after another off, each measured for 4 s in a match on TRAINING GROUND (4 against 4 with bots) in which nobody can
+  die and the clock stands (Scripts/Game/Arena/Arena.SpeedTest.cs), the view turned the same way in every step; PerfGovernor
+  and PhoneHost's heat steps stand still meanwhile. Its steps, rules and texts are engine-free: Scripts/Core.Rules/
+  SpeedTestRules.cs, SpeedTestReport.cs. Everything it changes is as before when it is over, however it is left.
+  THE WATCH OVER LONG PICTURES (Scripts/App/SpeedTest/SlowFrames.cs, Scripts/Core.Rules/SlowFrameRules.cs): a log line
+  SLOWFRAME for each frame over 50 ms outside of loading, with what else happened in it (Scripts/Core/FrameMarks.cs: one
+  static int, a bit a suspect; one line each in PhoneHost, PerfGovernor, GraphicsLevels, ArenaSetup, the loaders, the pages,
+  Bot.Move, FileStore, DebugOverlay). A release build sets the bits too, and nothing reads them there.
+  THE PLATE (App/DebugOverlay.cs) also says how long the processor and the graphics chip work on a frame and the level.
+  All three read Unity's FrameTimingManager through one reader (Scripts/App/SpeedTest/FrameTimes.cs).
+  Tests: Tests/Core.Rules/SpeedTestRulesTests.cs, SlowFrameRulesTests.cs; Tests/App/SpeedTestWatchTests.cs,
+  DebugOverlayTests.cs; Tests/Tour/SpeedTestTourTests.cs (the whole test in a match, and left in its middle),
+  TestPlateTests.cs; Tests/UI/SettingsPanelTests.cs (the row).

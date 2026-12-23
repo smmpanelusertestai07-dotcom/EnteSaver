@@ -41,7 +41,8 @@ namespace WolfArena.App
     /// AN ONLINE MATCH'S NETWORK NUMBERS (NetNumbers: the test-world build, for a test with two phones): while a match on
     /// the match server is on, the plate has them (MatchNetMeter: the ping, the server's tick, snapshots a second, lost and
     /// late ones) in the place of the server's answer, and the log gets one line with the whole match's when it is over.
-    /// THE WATCH OVER LONG PICTURES (SlowFrames: the log's SLOWFRAME lines) is in the same builds: this object carries it.
+    /// THE WATCH OVER LONG PICTURES (SlowFrames: the log's SLOWFRAME lines) and THE SPEED TEST (SpeedTest: the row on
+    /// SETTINGS > DISPLAY, the launch extra wa_speedtest) are in the same builds: this object carries them.
     /// OFF in a release build (BuildInfo.ReleasePackage): there Ensure makes nothing.
     /// </summary>
     public sealed class DebugOverlay : MonoBehaviour
@@ -379,12 +380,15 @@ namespace WolfArena.App
             Instance = this;
             BuildUi();
             gameObject.AddComponent<SlowFrames>();
+            SettingsPanel.SpeedTest = SpeedTest.Begin;       // (its row on SETTINGS > DISPLAY)
             ServerLabel.text = CheckServer ? "server ..." : "";
             PlateShown = LaunchSays(LaunchExtra, true);
             if (!PlateShown)
                 Debug.Log("WolfArena: debug overlay not drawn (launch extra " + LaunchExtra + " false); its lines go on in the log");
             if (Application.isPlaying)
             {
+                if (LaunchSays(SpeedTest.LaunchExtra, false))
+                    gameObject.AddComponent<SpeedTestAtLaunch>();
                 inMatch = IsMatchScene(SceneManager.GetActiveScene().name);
                 SceneManager.activeSceneChanged += OnActiveSceneChanged;
             }
@@ -393,8 +397,10 @@ namespace WolfArena.App
         void OnDestroy()
         {
             SceneManager.activeSceneChanged -= OnActiveSceneChanged;
-            if (Instance == this)
-                Instance = null;
+            if (Instance != this)
+                return;
+            Instance = null;
+            SettingsPanel.SpeedTest = null;
         }
 
         void OnActiveSceneChanged(Scene from, Scene to)

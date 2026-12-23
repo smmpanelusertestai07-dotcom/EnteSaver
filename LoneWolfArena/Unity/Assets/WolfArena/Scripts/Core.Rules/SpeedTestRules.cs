@@ -54,8 +54,8 @@ namespace WolfArena.Core.Rules
         public double Fps, Ms, WorstMs;
         public int Long;
         /// <summary>The middle values: the processor's main part, its drawing part, the graphics chip (ms of work: the wait
-        /// for the screen is not in them).</summary>
-        public double Main, Draw, Gpu;
+        /// for the screen is not in them), and that wait of the main part.</summary>
+        public double Main, Draw, Gpu, Wait;
         /// <summary>Collections of garbage.</summary>
         public int Garbage;
     }
@@ -151,8 +151,8 @@ namespace WolfArena.Core.Rules
         ///    good;
         ///  - NOTHING: HIGH is smooth, and hardly a picture hangs;
         ///  - HUD: without it a quarter of the work is gone, more than with anything else;
-        ///  - GRAPHICS CHIP: it works longer on a picture than either part of the processor; where the phone does not tell, half
-        ///    the 3D size (or LOW) makes the pictures come faster;
+        ///  - GRAPHICS CHIP: at half the 3D size the pictures come faster, or the chip works longer on a picture than either
+        ///    part of the processor; where the phone does not tell its work, LOW makes the pictures come faster;
         ///  - PROCESSOR: everything else.
         /// </summary>
         public static SlowPart Slow(IReadOnlyList<SpeedRow> rows, double limit, in SpeedMemory memory)
@@ -167,10 +167,11 @@ namespace WolfArena.Core.Rules
             if (hud >= 0.25 * Cost(high, ByParts(rows, limit)) && Most(rows, limit) == NO_HUD)
                 return SlowPart.Hud;
             double cpu = Longer(high.Main, high.Draw);
-            if (high.Gpu > 0.0)
-                return high.Gpu >= cpu || double.IsNaN(cpu) ? SlowPart.GraphicsChip : SlowPart.Processor;
+            // (first what really happens: a drawing thread that waits for the chip can look as busy as the chip)
             if (rows[HALF_SIZE].Ms <= 0.85 * high.Ms)
                 return SlowPart.GraphicsChip;
+            if (high.Gpu > 0.0)
+                return high.Gpu >= cpu || double.IsNaN(cpu) ? SlowPart.GraphicsChip : SlowPart.Processor;
             if (cpu >= 0.75 * high.Ms)
                 return SlowPart.Processor;
             return rows[LOW].Ms <= 0.8 * high.Ms ? SlowPart.GraphicsChip : SlowPart.Processor;
@@ -251,8 +252,8 @@ namespace WolfArena.Core.Rules
         /// <summary>The most answers about a picture's parts kept in a step (240 a second for longer than one takes).</summary>
         public const int MOST = 1200;
 
-        readonly double[] mains = new double[MOST], draws = new double[MOST], gpus = new double[MOST];
-        int mainN, drawN, gpuN;
+        readonly double[] mains = new double[MOST], draws = new double[MOST], gpus = new double[MOST], waits = new double[MOST];
+        int mainN, drawN, gpuN, waitN;
         double seconds, worst;
         int frames, longs, garbage0;
 
@@ -261,7 +262,7 @@ namespace WolfArena.Core.Rules
         /// <summary>A new step; `garbage`: the collections so far (GC.CollectionCount).</summary>
         public void Begin(int garbage)
         {
-            mainN = drawN = gpuN = frames = longs = 0;
+            mainN = drawN = gpuN = waitN = frames = longs = 0;
             seconds = worst = 0.0;
             garbage0 = garbage;
         }
@@ -279,12 +280,15 @@ namespace WolfArena.Core.Rules
                 longs++;
         }
 
-        /// <summary>A picture's parts in ms (0 or less, or NaN: that part is not known).</summary>
-        public void Parts(double main, double draw, double gpu)
+        /// <summary>A picture's parts in ms (0 or less, or NaN: that part is not known), and the main part's wait for the
+        /// screen (known with that part, and then 0 is one).</summary>
+        public void Parts(double main, double draw, double gpu, double wait = 0.0)
         {
             Keep(mains, ref mainN, main);
             Keep(draws, ref drawN, draw);
             Keep(gpus, ref gpuN, gpu);
+            if (main > 0.0 && wait >= 0.0 && waitN < waits.Length)
+                waits[waitN++] = wait;
         }
 
         static void Keep(double[] to, ref int n, double ms)
@@ -304,6 +308,7 @@ namespace WolfArena.Core.Rules
             Main = Median(mains, mainN),
             Draw = Median(draws, drawN),
             Gpu = Median(gpus, gpuN),
+            Wait = Median(waits, waitN),
             Garbage = Math.Max(0, garbage - garbage0),
         };
 

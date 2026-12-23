@@ -10,6 +10,7 @@ using UnityEngine.TestTools;
 using WolfArena.App;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.UI;
 
 namespace WolfArena.App.Tests
 {
@@ -140,6 +141,17 @@ namespace WolfArena.App.Tests
         {
             Assert.That(DebugOverlay.Ensure(BuildInfo.ReleasePackage), Is.Null);
             Assert.That(UnityEngine.Object.FindObjectsByType<SlowFrames>(FindObjectsSortMode.None), Is.Empty);
+        }
+
+        [Test]
+        public void TheSettingsOfferTheSpeedTestInATestBuildOnly()
+        {
+            Assert.That(DebugOverlay.Ensure(BuildInfo.ReleasePackage), Is.Null);
+            Assert.That(SettingsPanel.SpeedTest, Is.Null, "a release build has no such row");
+            DebugOverlay.Ensure(TestApp);
+            Assert.That(SettingsPanel.SpeedTest, Is.Not.Null);
+            DebugOverlay.ResetForTests();
+            Assert.That(SettingsPanel.SpeedTest, Is.Null);
         }
     }
 }

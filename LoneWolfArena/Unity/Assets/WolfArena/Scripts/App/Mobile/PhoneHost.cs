@@ -475,7 +475,7 @@ namespace WolfArena.App
                 powerSave = saver;
                 Say("battery saver " + (saver ? "on" : "off"));
             }
-            if (!Services.TryGet(out GameState game))
+            if (SpeedTest.Measuring || !Services.TryGet(out GameState game))      // (the speed test's levels are not the player's)
                 return;
             int level = (int)GV.Int(game.Settings.Get("graphics", 1L));
             int to = heat.Check(dt, status, level);
