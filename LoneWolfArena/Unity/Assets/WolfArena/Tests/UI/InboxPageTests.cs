@@ -28,9 +28,10 @@ namespace WolfArena.UI.Tests
         [TearDown]
         public void TearDown() => screen.Dispose();
 
-        static NotesAnswer SomeNotes() => NotesOf(9, 3,
-            Note("n8", "Room started", "NIGHT ROOM has begun.", "room:" + ROOM, NOW - 2 * HOUR, false),
-            Note("n9", "Withdrawal paid", "100 diamonds went to your UPI ID.", "tx", NOW - HOUR, false),
+        /// Five messages, two of them unread (`read`: the server has them as read by now).
+        static NotesAnswer SomeNotes(bool read = false) => NotesOf(9, 3,
+            Note("n8", "Room started", "NIGHT ROOM has begun.", "room:" + ROOM, NOW - 2 * HOUR, read),
+            Note("n9", "Withdrawal paid", "100 diamonds went to your UPI ID.", "tx", NOW - HOUR, read),
             Note("c3", "New version", "Update the game.", "update", NOW - DAY),
             Note("n5", "Coins added", "50 coins.", "coins", NOW - 2 * DAY),
             Note("c1", "Hello", "Welcome.", "inbox", NOW - 400 * DAY));
@@ -150,6 +151,55 @@ namespace WolfArena.UI.Tests
             screen.Page.Follow();
             Assert.That(screen.Texts("InboxTitle"), Is.EqualTo(new[] { "Prize won" }));
             Assert.That(link.Read, Is.EqualTo(new[] { "notes 9 3", "notes 10 3" }));
+        }
+
+        /// <summary>The page is opened before the lobby's next look at the counts: the list itself brings the new one (ServerApi sets
+        /// it, then hands the list over). That is no news: nothing is asked for twice, and NEW stays while he looks.</summary>
+        [Test]
+        public void ACountThatComesWithTheListIsNoNews()
+        {
+            link.Hold = link.ReadLater = true;
+            screen.Open(InboxPage.INBOX);
+            link.InboxUnread = 2;
+            link.NotesDone(SomeNotes());
+            Assert.That(link.Read, Is.EqualTo(new[] { "notes 9 3" }));
+            link.InboxUnread = 0;                               // (the server has them as read now)
+            screen.Page.Follow();
+            Assert.That(link.NotesAsked, Is.EqualTo(1), "the messages");
+            AssertNew(2);
+            screen.Page.Show(InboxPage.SUPPORT);
+            link.SupportUnread = 1;
+            link.ListDone(ListOf(4, Ticket(9, "payment", "answered", true, ORDER, Me(NOW - HOUR, "No coins came."), Team(NOW, "They are there now."))));
+            Assert.That(link.ListAsked, Is.EqualTo(1), "the questions");
+            Assert.That(screen.Find("SupportRow_9").Q("SupportNew"), Is.Not.Null);
+        }
+
+        /// <summary>A slow net, and he looks at SUPPORT meanwhile: the messages come unseen. Once they show, what is new stays marked
+        /// until he leaves them, also when the server, asked again, has it as read by then.</summary>
+        [Test]
+        public void MessagesThatCameWhileHeWasAtTheOtherTabKeepTheirMarks()
+        {
+            link.Hold = true;
+            screen.Open(InboxPage.INBOX);
+            screen.Tap("SupportTab");
+            link.NotesDone(SomeNotes());
+            Assert.That(link.Read, Is.Empty, "he has not seen them");
+            screen.Tap("InboxTab");
+            Assert.That(link.Read, Is.EqualTo(new[] { "notes 9 3" }));
+            AssertNew(2);
+            link.NotesDone(SomeNotes(true));
+            screen.Settle();
+            AssertNew(2);
+            screen.Tap("SupportTab");
+            screen.Tap("InboxTab");
+            AssertNew(0);
+        }
+
+        /// The first `n` messages are marked NEW, no other.
+        void AssertNew(int n)
+        {
+            for (int i = 0; i < 5; i++)
+                Assert.That(screen.Find("InboxRow_" + i).Q("InboxNew") != null, Is.EqualTo(i < n), "NEW on row " + i);
         }
 
         [Test]
@@ -454,6 +504,17 @@ namespace WolfArena.UI.Tests
             link.MoneyDone(SomeMoney());
             Assert.That(screen.Modal, Is.SameAs(other));
             Assert.That(link.Read, Is.Empty, "what was not shown is not read");
+        }
+
+        /// <summary>The lobby went (a match begins) with the page still open on it: nobody sees what comes then.</summary>
+        [Test]
+        public void WhatComesAfterTheLobbyWentIsNotRead()
+        {
+            link.Hold = true;
+            screen.Open(InboxPage.INBOX);
+            screen.Lobby.RemoveFromHierarchy();
+            link.NotesDone(SomeNotes());
+            Assert.That(link.Read, Is.Empty);
         }
     }
 }

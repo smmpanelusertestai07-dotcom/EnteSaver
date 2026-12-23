@@ -43,7 +43,8 @@ namespace WolfArena.UI
         int inboxSeen = -2, supportSeen = -2;       // the counts the tabs show
 
         NotesAnswer notes;                          // the last answer (null: none yet)
-        bool notesAsked, notesTold;                 // it is asked for; what it shows was said to be read
+        bool notesAsked, notesTold;                 // it is asked for; what it has was shown, and is said to be read
+        readonly HashSet<string> fresh = new HashSet<string>();     // the messages marked NEW until he leaves the tab
         SupportList list;
         bool listAsked, showAll;
         List<object> money;                         // TRANSACTIONS' rows, for the lists to pick from (null: not in yet)
@@ -108,17 +109,21 @@ namespace WolfArena.UI
             return b;
         }
 
-        /// <summary>Whether this page is still the one the lobby shows (an answer of the server can come later).</summary>
-        bool Alive => ReferenceEquals(lobby.Dialogs.Modal, modal);
+        /// <summary>Whether this page is still the one the lobby shows, on the screen (an answer of the server can come after it was
+        /// closed, or after the lobby went).</summary>
+        bool Alive => ReferenceEquals(lobby.Dialogs.Modal, modal) && modal.panel != null;
 
         /// <summary>The counts, as the lobby's poll and this page's own calls say them: each tab's red circle, no INBOX tab while
         /// that part is off, and the open tab asked for again when something new came. Allocates nothing while they stay.</summary>
-        public void Follow()
+        public void Follow() => TakeCounts(false, false);
+
+        /// <summary>`notesCame`, `listCame`: that list just came in, its count with it: what is new is in it already.</summary>
+        void TakeCounts(bool notesCame, bool listCame)
         {
             int a = link.InboxUnread, b = link.SupportUnread;
             if (a == inboxSeen && b == supportSeen)
                 return;
-            bool newNote = inboxSeen >= 0 && a > inboxSeen, newAnswer = supportSeen >= 0 && b > supportSeen;
+            bool newNote = !notesCame && inboxSeen >= 0 && a > inboxSeen, newAnswer = !listCame && supportSeen >= 0 && b > supportSeen;
             inboxSeen = a;
             supportSeen = b;
             UiLayout.SetVisible(inboxTab, a >= 0);
@@ -142,6 +147,7 @@ namespace WolfArena.UI
             page.title.text = tab == INBOX ? NotesRules.TITLE : SupportRules.TITLE;
             if (tab == INBOX)
             {
+                fresh.Clear();
                 ShowNotes();
                 AskNotes();
             }
@@ -341,7 +347,7 @@ namespace WolfArena.UI
                 }
                 if (a.Off && Tab == INBOX)
                     Show(SUPPORT);
-                Follow();
+                TakeCounts(true, false);
             });
         }
 
@@ -370,27 +376,30 @@ namespace WolfArena.UI
         {
             UiScroll sc = ListIn(v, "InboxRows", 6, out UiBox rows);
             long now = link.NowMs;
-            bool unread = false;
+            bool first = !notesTold, unread = false;
+            notesTold = true;
             for (int i = 0; i < notes.Rows.Count; i++)
             {
-                unread |= !notes.Rows[i].Read;
-                rows.AddChild(NoteRowOf(notes.Rows[i], i, now));
+                NoteRow n = notes.Rows[i];
+                if (first && !n.Read)
+                {
+                    unread = true;
+                    fresh.Add(n.Id);
+                }
+                rows.AddChild(NoteRowOf(n, i, now, fresh.Contains(n.Id)));
             }
             UiKit.DragScroll(sc, rows);
             v.AddChild(Text(GStr.Format(NotesRules.KEEP_FMT, (long)notes.KeepDays), 15, UiKit.TEXT_DIM, "semi", "InboxKeep"));
-            if (unread && !notesTold)       // (they are on the screen now: up to the newest of this list, not one that came since)
-            {
-                notesTold = true;
+            if (unread)                     // (they are on the screen now: up to the newest of this list, not one that came since)
                 link.NotesRead(notes.N, notes.C);
-            }
         }
 
-        UiPanel NoteRowOf(NoteRow n, int i, long now)
+        UiPanel NoteRowOf(NoteRow n, int i, long now, bool isNew)
         {
             var row = new UiPanel { name = "InboxRow_" + GStr.Format("%d", (long)i) };
             StyleBoxFlat st = RowBox(UiKit.ROW);
             st.ContentMarginLeft = 18f;
-            if (!n.Read)
+            if (isNew)
             {
                 st.BorderWidthLeft = 4;
                 st.BorderColor = UiKit.ACCENT;
@@ -407,7 +416,7 @@ namespace WolfArena.UI
             Label title = UiKit.Label(n.Title, 20, UiKit.TEXT, "bold");
             title.name = "InboxTitle";
             head.AddChild(title);
-            if (!n.Read)
+            if (isNew)
                 head.AddChild(NewMark("InboxNew"));
             if (n.Body != "")
                 col.AddChild(Text(n.Body, 17, UiColor.WithAlpha(UiKit.TEXT, 0.82f), "semi", "InboxBody"));
@@ -446,7 +455,7 @@ namespace WolfArena.UI
                     list = a;
                 if (Tab == SUPPORT)
                     ListCame();
-                Follow();
+                TakeCounts(false, true);
             });
         }
 
