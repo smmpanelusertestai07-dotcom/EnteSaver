@@ -69,6 +69,10 @@ namespace WolfArena.Game.World
         /// The roll-up doors; the tubes under the roof: their colour and how strong they shine.
         public Color Shutter, Lamp;
         public float LampEnergy;
+        /// What lies outside the windows (a picture in Art/Textures, MapMaterials.Window) and how light it is there; null: a white
+        /// glow, as in the Godot game.
+        public string WindowPicture;
+        public Color WindowLight = Color.white;
         public Color Crate, CrateDark, Pallet, PalletDark, WoodFloor, WoodOpen;
         /// The lines painted on the floor, the pipe along the walls, the fire cabinets, the forklift.
         public Color FloorLine, Pipe, FireBox, Forklift;
@@ -156,6 +160,8 @@ namespace WolfArena.Game.World
             Shutter = new Color(0.64f, 0.67f, 0.66f),
             Lamp = new Color(1f, 0.93f, 0.80f),
             LampEnergy = 1.6f,
+            WindowPicture = "window_view",
+            WindowLight = new Color(1.2f, 1.2f, 1.2f),
             Crate = new Color(1.09f, 1.26f, 1.48f),
             CrateDark = new Color(0.94f, 1.07f, 1.24f),
             Pallet = new Color(1.11f, 1.29f, 1.52f),

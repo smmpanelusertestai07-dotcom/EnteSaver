@@ -455,6 +455,78 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// The windows show a place, not a white hole: a river, its far bank with palms, rain clouds, by its own daylight. It is the
+        /// lightest thing of the walls and nothing in it glares or shouts; the palms stand out from the sky.
+        [Test]
+        public void Windows_ShowTheRiver()
+        {
+            MapStyle own = MapStyle.Of(MapStyle.CARGO_CAGE);
+            using (GodotRow.Use(own))
+            {
+                MapMaterialDef d = MapMaterials.Def("window");
+                Assert.That((d.AlbedoTexture, d.ShadingMode, d.EmissionEnabled), Is.EqualTo(("window_view", 0, false)), "a picture by its own light");
+                (Color32[] px, int width) = Picture(d.AlbedoTexture);
+                int height = px.Length / width;
+                float[] rows = new float[height];
+                float most = 0f, loudest = 0f, palm = 100f;
+                for (int y = 0; y < height; y++)
+                    for (int x = 0; x < width; x++)
+                    {
+                        Color32 p = px[y * width + x];
+                        Vector3 light = MapLook.SrgbToLinear(Vector3.Scale(new Vector3(p.r, p.g, p.b) / 255f, Rgb(d.Albedo)));
+                        Vector3 lab = Lab(MapLook.Post(MapLook.Encode(light)));
+                        rows[y] += lab.x / width;
+                        most = Mathf.Max(most, lab.x);
+                        loudest = Mathf.Max(loudest, Chroma(lab));
+                        if (y > height * 0.6f)
+                            palm = Mathf.Min(palm, lab.x);
+                    }
+                Assert.That(most, Is.LessThan(92f), "the lightest: no glare");
+                Assert.That(loudest, Is.LessThan(25f), "the strongest colour");
+                float sky = rows.Skip(height * 7 / 10).Average();
+                Assert.That(sky, Is.InRange(60f, 78f), "the sky");
+                Assert.That(sky - palm, Is.GreaterThan(12f), "a palm before it");
+            }
+            using (GodotRow.Use())
+                Assert.That((MapMaterials.Def("window").AlbedoTexture, MapMaterials.Def("window").EmissionEnabled), Is.EqualTo(((string)null, true)));
+        }
+
+        /// The view goes on from window to window along a wall, and the panes show the picture from a little over its lower edge to
+        /// a little under its upper one.
+        [Test]
+        public void Windows_ViewGoesOnAlongTheWall()
+        {
+            using (var b = new Built(MapStyle.Of(MapStyle.CARGO_CAGE)))
+            {
+                MapKit.PropSet bays = b.Map.Kit.FindSet("bay");
+                const float BAY = (float)MapBuilder.BAY;
+                float all = BAY * MapMaterials.WINDOW_BAYS;
+                int pairs = 0;
+                var stretches = new HashSet<float>();
+                foreach (GodotXform left in bays.Xforms)
+                {
+                    stretches.Add(MapKit.AlongTheView(bays, left));
+                    foreach (GodotXform right in bays.Xforms)
+                    {
+                        Vector3 way = right.Origin - left.Origin;
+                        if ((way - left.Basis * Vector3.left * BAY).magnitude > 0.01f || Vector3.Dot(left.Basis * Vector3.back, right.Basis * Vector3.back) < 0.99f)
+                            continue;
+                        pairs++;
+                        float on = MapKit.AlongTheView(bays, right) - MapKit.AlongTheView(bays, left) - BAY;
+                        Assert.That(Mathf.Abs(on - all * Mathf.Round(on / all)), Is.LessThan(1e-3f), "from " + left.Origin + " to " + right.Origin);
+                    }
+                }
+                Assert.That(pairs, Is.GreaterThan(15), "bays beside each other");
+                Assert.That(stretches, Is.EquivalentTo(new[] { 0f, BAY, 2f * BAY }), "all of the picture is seen");
+
+                MapMaterialDef d = MapMaterials.Def("window");
+                foreach (MapKit.PropPart part in b.Map.Kit.PropParts("wall_bay"))
+                    foreach (MapKit.PartSurface s in part.Surfaces.Where(s => s.GlbMaterial == "Glass"))
+                        foreach (Vector2 uv in s.Uvs)
+                            Assert.That(uv.y * d.Uv1Scale.y + d.Uv1Offset.y, Is.InRange(0.005f, 0.995f), "a pane's edge in the picture");
+            }
+        }
+
         /// How many of a crate's triangles lie slantwise on it, and how many it has.
         static (int slanted, int all) CratePlanks(MapStyle style)
         {

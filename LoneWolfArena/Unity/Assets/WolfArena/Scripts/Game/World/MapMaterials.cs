@@ -332,7 +332,7 @@ namespace WolfArena.Game.World
                 Uv(SetTex(Std("header", s.Header, 0.68f, 0.05f), "wall_grime"), 1f / 6f, 1f / 9f),
                 Std("steel", s.Steel, 0.45f, 0.55f),
                 Std("frame", s.Frame, 0.5f, 0.35f),
-                Emissive("window", new Color(0.86f, 0.93f, 1.0f), 1.7f),
+                Window(s),
                 Roof(s),
                 Std("truss", s.Truss, 0.65f, 0.3f),
                 Std("purlin", s.Purlin, 0.65f, 0.3f),
@@ -415,6 +415,17 @@ namespace WolfArena.Game.World
             m.EmissionEnergy = 1f;
             return m;
         }
+
+        /// How many wall bays one picture of what lies outside goes along (MapKit moves each bay's windows on along it), and
+        /// where it hangs: from a little under the panes to a little over them (6.1 to 7.7 m, the UVs' V being 1 - the height).
+        public const int WINDOW_BAYS = 3;
+
+        /// The wall bays' windows: the row's picture as it is painted, by its own daylight (no lamp and no sun lights it), or the
+        /// Godot game's white glow.
+        static MapMaterialDef Window(MapStyle s) => s.WindowPicture == null
+            ? Emissive("window", new Color(0.86f, 0.93f, 1.0f), 1.7f)
+            : Unshaded(Uv(SetTex(Std("window", s.WindowLight, 1f), s.WindowPicture),
+                (float)(1.0 / (MapBuilder.BAY * WINDOW_BAYS)), 1f / 1.6f, 0f, 6.7f / 1.6f));
 
         static MapMaterialDef Hatch(MapStyle s)
         {
