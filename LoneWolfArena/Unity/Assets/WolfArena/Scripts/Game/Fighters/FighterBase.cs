@@ -21,6 +21,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Core.Rules;
+using WolfArena.Core.Rules.Character;
 using WolfArena.Core.Rules.Combat;
 using WolfArena.Core.Rules.Motion;
 using MotionStance = WolfArena.Core.Rules.Motion.Stance;
@@ -862,6 +863,19 @@ namespace WolfArena.Game
                 OnReloadDone();
             UpdateHeal(delta);
             SyncMotionFlags();
+        }
+
+        /// <summary>
+        /// fighter.gd _physics_process's take-off, asked before the tick's step (after _think, the weapon's timers and the
+        /// heal): a jump from the floor (CharacterLocomotion.TakesOff) is heard once, where the body leaves it, whoever
+        /// jumps and whether a model draws it or not. True: the tick then tells the model (model.on_jump()).
+        /// </summary>
+        protected bool TakeOff()
+        {
+            if (!CharacterLocomotion.TakesOff(motion))
+                return false;
+            PlayAt("jump", -9.0);
+            return true;
         }
 
         /// <summary>

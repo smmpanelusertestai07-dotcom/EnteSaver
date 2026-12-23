@@ -141,8 +141,9 @@ namespace WolfArena.Game
             bool alive = motion.Alive;
             BrainTick(FighterMotion.Dt);            // stance_lock, then _think unless frozen (Bot.Brain.cs)
             CombatTick(FighterMotion.Dt);           // (its _think, the brain: STEP 3)
-            // the take-off (the brain's want_jump: bot.gd's jump-strafe, STEP 3), after the weapon's timers and the heal
-            bool takeOff = CharacterLocomotion.TakesOff(motion);
+            // the take-off (the brain's want_jump: bot.gd's jump-strafe, STEP 3; its sound), after the weapon's timers and
+            // the heal
+            bool takeOff = TakeOff();
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
             TellStanceRefused();                    // stance_refused.emit(STAND) (nobody listens to a bot's)

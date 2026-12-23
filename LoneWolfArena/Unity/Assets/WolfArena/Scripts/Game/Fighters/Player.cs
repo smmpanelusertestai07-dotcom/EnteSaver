@@ -255,8 +255,9 @@ namespace WolfArena.Game
                 thinkLock = -1.0;
                 CombatTick(FighterMotion.Dt);
             }
-            // the take-off (a jump from the floor standing calls model.on_jump()), after _think, the weapon and the heal
-            bool takeOff = CharacterLocomotion.TakesOff(motion);
+            // the take-off (a jump from the floor standing: its sound, and model.on_jump() below), after _think, the weapon
+            // and the heal
+            bool takeOff = TakeOff();
             motion.ProneGoalYaw = ProneGoalYaw();   // (fighter.gd _turn_prone asks it after _think)
             motion = FighterMotion.Step(motion, world);
             transform.localPosition = GodotSpace.ToUnity(motion.Position);
