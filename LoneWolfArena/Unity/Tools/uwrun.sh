@@ -1107,9 +1107,11 @@ open(sys.argv[2], "wb").write(data)' "$from" "$to" "$SLOT_DIR" "$PROJECT" 2> /de
 # run UW_APK_CPU_NICE, once, and writes the seconds of its time limit that are used up to $WATCHED. Of the time between two
 # looks its threads ran for so long and stood in the queue for so long; together, but at most all the processors for all
 # that time, is what they could have run; the part of it that they did not run does not count. It ends when uwrun does,
-# whatever ends that, and holds no lock.
+# whatever ends that, and holds no lock. (It is told who uwrun is: one that asked for its parent when it was up, and uwrun
+# was gone by then, took the next one for it, never ended, and its time stopped every later APK build in that slot.)
 WATCH_PID=""
 watch_build() {
+  local self=$BASHPID
   WATCHED="$SLOT_DIR/Logs/uwrun-apk.used"
   rm -f "$WATCHED"
   python3 -I -c 'import os
@@ -1117,7 +1119,7 @@ import sys
 import time
 
 token, nice, out = b"\0UW_RUN_TOKEN=" + sys.argv[1].encode() + b"\0", int(sys.argv[2]), sys.argv[3]
-uwrun, own, processors = os.getppid(), os.getsid(0), len(os.sched_getaffinity(0))
+uwrun, own, processors = int(sys.argv[4]), os.getsid(0), len(os.sched_getaffinity(0))
 
 
 def read(path):
@@ -1177,7 +1179,7 @@ while os.getppid() == uwrun:
         f.write("%d\n" % used)
     os.replace(out + ".new", out)
     time.sleep(2)
-' "$TOKEN" "$APK_CPU_NICE" "$WATCHED" < /dev/null > /dev/null 2>&1 6>&- 7>&- 8>&- 9>&- &
+' "$TOKEN" "$APK_CPU_NICE" "$WATCHED" "$self" < /dev/null > /dev/null 2>&1 6>&- 7>&- 8>&- 9>&- &
   WATCH_PID=$!
 }
 

@@ -2143,6 +2143,18 @@ for i in $(seq 1 80); do pgrep -f "$T/fake/unity-cli" > /dev/null && break; slee
 { kill -KILL "$U"; wait "$U"; } 2> /dev/null
 check "after SIGKILL of its uwrun nothing watches an APK build any more" unwatched
 check "  and nothing of the build is left" none_left
+# (the same with a watcher that is up only once its uwrun is gone: the start of its python3 takes a second here)
+mkdir -p "$T/slow"
+{ echo '#!/bin/bash'
+  echo 'case "$*" in *uwrun-apk.used*) sleep 1 ;; esac'
+  printf 'exec %q "$@"\n' "$(command -v python3)"; } > "$T/slow/python3"
+chmod 755 "$T/slow/python3"
+PATH="$T/slow:$PATH" FAKE_MODE=hang UW_TIMEOUT=600 bash "$UWRUN" apk "$T/wt" "$T/out/busy.apk" > /dev/null 2>&1 &
+U=$!
+for i in $(seq 1 80); do pgrep -f "$T/fake/unity-cli" > /dev/null && break; sleep 0.25; done
+{ kill -KILL "$U"; wait "$U"; } 2> /dev/null
+check "  nor when its uwrun is gone before the watcher is up" unwatched
+check "  (nothing of that build is left either)" none_left
 
 if [ "$FAILS" = 0 ]; then
   echo "test_uwrun: OK"
