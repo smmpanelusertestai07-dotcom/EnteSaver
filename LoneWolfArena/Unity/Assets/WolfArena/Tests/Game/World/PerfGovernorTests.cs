@@ -712,6 +712,39 @@ namespace WolfArena.Game.Tests.World
             }
         }
 
+        /// While the game loads, the map of the warm-up stands and no scene has set the level yet: its asset still asks for the
+        /// project's 2. A GPU that has no 2 is not asked for them by the screen either: a frame that begins with another count
+        /// than its buffer has is an error, and nothing of it is drawn.
+        [Test]
+        public void TheScreenIsNeverAskedForACountTheGpuHasNot()
+        {
+            GraphicsLevels.GpuSamples = Gpu(NoTwo);
+            GraphicsLevels.Pipeline = () => high;
+            using (APhoneThatGlows(false))
+            {
+                screen.Frame(high, false, camera);
+                Assert.That(screen.Samples, Is.EqualTo(1), "the loading screen");
+                MapLook.Apply();                                    // ShaderWarmup.BuildStage
+                Assert.That(high.msaaSampleCount, Is.EqualTo(2), "as the project ships it");
+                Assert.That(screen.Frame(high, false, camera), Is.EqualTo(4), "... with the warm-up's map");
+                GraphicsLevels.Scale3D = 1f;                        // the match (ArenaSetup.Apply)
+                Assert.That(high.msaaSampleCount, Is.EqualTo(4));
+                Assert.That(screen.Frame(high, false, camera), Is.EqualTo(4));
+                Assert.That(screen.Made, Is.EqualTo(new[] { 4 }));
+            }
+        }
+
+        /// Where a view with samples goes straight into the screen, by what Unity says of the device, as URP decides it: it takes a
+        /// texture for one whose samples the screen does not resolve by itself, but gives every view one sample where no texture
+        /// keeps more, and then has nothing to resolve.
+        [Test]
+        public void AViewGoesStraightIntoTheScreenWhereUrpDrawsItSo([Values] bool needsABlit, [Values] bool resolves, [Values] bool keeps)
+        {
+            int samples = keeps ? 4 : 1;                            // CreateRenderTextureDescriptor
+            bool texture = needsABlit || (samples > 1 && !resolves);        // RequiresIntermediateColorTexture
+            Assert.That(GraphicsLevels.TakesAView(needsABlit, resolves, keeps), Is.EqualTo(!texture));
+        }
+
         /// A player's way through the game on a phone without 2 samples, frame by frame: every view of the 3D world has its
         /// level's samples in its first frame already, and the screen is made anew once for each change that needs it: never
         /// on a phone with the glow; without it as the view goes straight into it and as it no longer does.

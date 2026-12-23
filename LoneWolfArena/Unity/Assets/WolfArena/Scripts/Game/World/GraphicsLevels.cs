@@ -275,17 +275,26 @@ namespace WolfArena.Game.World
         // ---------------------------------------------------------------- the screen's own buffer
 
         /// Gives the screen's own buffer `samples` samples a pixel. Only a player on a phone has a buffer that can take more
-        /// than one (never the Editor). Tests put theirs in.
+        /// than one (never the Editor). Tests put theirs in, as for the two below.
         public static Action<int> ScreenSamples = samples =>
         {
             if (SystemInfo.supportsMultisampledBackBuffer && Screen.msaaSamples != samples)
                 Screen.SetMSAASamples(samples);
         };
 
-        /// Whether this device's screen can be drawn into directly: it turns samples into pixels and linear colours into its
-        /// own by itself. Where it cannot, URP draws into a texture first. Tests put theirs in.
+        /// Whether a view that goes into a texture keeps the samples its level asks for. Where a device cannot store them
+        /// (OpenGL ES, on the older phones), URP gives every view one (UniversalRenderPipelineCore.cs
+        /// CreateRenderTextureDescriptor), and only the screen's own buffer can smooth the edges.
+        public static Func<bool> TexturesKeepSamples = () => SystemInfo.supportsStoreAndResolveAction;
+
+        /// Whether this device's screen can be drawn into directly. Where it cannot, URP draws into a texture first.
         public static Func<bool> ScreenTakesAView = () =>
-            SystemInfo.supportsMultisampleAutoResolve && !Display.main.requiresSrgbBlitToBackbuffer;
+            TakesAView(Display.main.requiresSrgbBlitToBackbuffer, SystemInfo.supportsMultisampleAutoResolve, TexturesKeepSamples());
+
+        /// URP's own answer to that (UniversalRenderer.cs RequiresIntermediateColorTexture): not where linear colours have to be
+        /// turned into the screen's first (`needsABlit`), nor where the view has samples and the screen does not turn them into
+        /// pixels by itself (`resolves`). A view has none where no texture keeps them (`keeps`): it goes straight into the screen.
+        public static bool TakesAView(bool needsABlit, bool resolves, bool keeps) => !needsABlit && (resolves || !keeps);
 
         static int screenHas;                   // the samples the screen was given last (0: not yet) ...
         static object screenPipeline;           // ... and the pipeline that drew then
@@ -325,7 +334,8 @@ namespace WolfArena.Game.World
             if (camera.targetTexture != null || camera.cameraType != CameraType.Game)
                 return 0;
             bool world = MapLook.IsOn || LobbyLook.IsOn;
-            return world && camera.allowMSAA && !IntoATexture(camera, urp) ? Mathf.Max(urp.msaaSampleCount, 1) : 1;
+            // (the asset's count as this GPU has it: while the game loads, no scene has given the asset one yet)
+            return world && camera.allowMSAA && !IntoATexture(camera, urp) ? Samples(urp.msaaSampleCount) : 1;
         }
 
         /// Whether URP draws `camera`, one that draws to the screen, into a texture of its own first (UniversalRenderer.cs
