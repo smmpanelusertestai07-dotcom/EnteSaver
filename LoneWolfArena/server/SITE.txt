@@ -1,0 +1,198 @@
+THE PUBLIC WEBSITE (Worker "wa-site", folder server/site)
+
+What it is: the game's own website, where everybody downloads the app. Static pages that Cloudflare
+answers by itself, and a small Worker for the download, the short links and the numbers per day. It
+is a Worker of its own: nothing here changes wa-api, wa-pay, wa-admin, wa-match or the private test
+page wa-dl. It uses the same store (Workers KV) for the game's file and the same database (D1) for
+two tables of numbers.
+
+Every command below is run in the folder server/ of this repository, with a Cloudflare login
+(npx wrangler login) or a token in the environment. No secret stands in any file of the site, and it
+needs none.
+
+
+1. WHAT IS WHERE
+  site/brand.json          THE ONE FILE: name, short name, studio, domain, handles, launch day and
+                           hour, contact, the facts of the app, and the state (soon, live, paused).
+                           Change it and deploy: every page, tag, address and the file's name change
+  site/private.json        NOT in this repository, because everybody can read it: the real name of the
+                           person who answers complaints, and who sells, once something is sold in the
+                           game (section 3, step 6). The pages show them; git does not take the file
+  site/legal/*.txt         the texts of /privacy and /terms ("status: draft" or "status: final <day>")
+  site/pictures/           the pictures, and list.json: what each must show, its size and weight
+  site/links.json          the short links (/tg, /yt1, ...), one for each place where we put a link
+  site/pages/              the pages and the style sheet;  site/src/ the Worker
+  site/tools/              build.mjs, apk.mjs, load_apk.mjs, state.mjs, ready.mjs, pictures.mjs,
+                           check_local.mjs (each says at its top what it does)
+  migrations/0023_site.sql the table site_days
+  A test fails when a name, a domain or a handle stands in any other file than brand.json.
+
+
+2. THE THREE STATES
+  soon     no download; the day of the launch and the Telegram button
+  live     the download is open
+  paused   work on the server: one sentence says so, no download; the rest of the page stays
+  1. node site/tools/state.mjs live                 (or soon, or paused)
+  2. deploy (section 4, steps 3 and 4). Visitors see it about half a minute later.
+  "live" is refused while the site is not ready. The other two go out at once; only a name or a handle
+  in brand.json that is still a placeholder stops them, once the domain is ours.
+  The launch moves to another day: "launch" in brand.json ("day": "" while nobody knows the new one;
+  the pages then say "Comes out soon"), then deploy. A day that is over does not leave the page by itself.
+
+
+3. BEFORE THE FIRST DEPLOY
+  1. npm install                                    once
+  2. node --disable-warning=ExperimentalWarning --test site/test/*.test.mjs
+                                                    all pass
+  3. node site/tools/check_local.mjs                plays the whole site on this computer, exactly
+                                                    as Cloudflare runs it: every line ok
+  4. The table for the numbers. This file alone, because the ones that wait in front of it belong to
+     other deploys (applied later in its turn, it changes nothing):
+       npx wrangler d1 execute wolf-arena --remote --file migrations/0023_site.sql
+     Without the table the site works too; only the numbers are not kept.
+  5. Before the launch the account is on the plan "Workers Paid". The free plan ends at 100,000 calls a
+     day for all our servers together, and then no download starts until 05:30 in India. (The pages stay
+     even then: they are static files, free and without a limit.)
+  6. Before "live", on the computer that deploys: write site/private.json by hand, with the name of the
+     person who answers complaints (first and family name; the rules for apps with a chat ask for it):
+       { "complaints_officer": "..." }
+     As soon as something is sold in the game, the seller stands beside it, and /support shows all four:
+       { "complaints_officer": "...",
+         "seller": { "name": "...", "address": "..., 6 digits of the PIN code",
+                     "phone": "+91 ...", "hours": "10 AM to 6 PM, Monday to Friday" } }
+     Keep the file with the keys: a new computer needs it too. Never put it into brand.json or into a
+     commit: what once stood in this repository stays readable for ever.
+  7. "in_game" of the contact in brand.json is false. Set it to true, and deploy, when both are there:
+     the game people download has SETTINGS, ACCOUNT, SUPPORT, and the server's setting "support" is on.
+     The help then names it as the quickest way to us, and as the way to have an account deleted. If
+     support is switched off again, set it back to false: the app then says SUPPORT OPENS SOON.
+
+
+4. DEPLOY
+  While the name and the domain are not bought (brand.json has NAME, DOMAIN, ...):
+  1. npx wrangler deploy -c site/wrangler.toml
+     The site is then on its test address (the command prints it, it ends in workers.dev). That
+     address is never shown to search engines.
+
+  With the domain:
+  2. brand.json has the domain, and the domain is in our Cloudflare account (section 5). From now on
+     everybody sees the site. The hour, the version and the officer's name are left out while they are
+     not known; name, short name and studio must be there, and a handle, or "" where there is none yet.
+  3. node site/tools/ready.mjs <file.apk>           for "live": every line must say YES
+  4. npx wrangler deploy -c site/wrangler.toml --domain "$(node -p "require('./site/brand.json').domain")"
+     It makes the pages first. In state "live" it stops here while something is missing.
+  5. node site/tools/ready.mjs --after              asks the real site: every line must say YES
+                                                    (a new domain can need some minutes)
+  6. Open the site once on a real phone, download, install, play one match.
+  Every deploy sends the pages, the numbers on them and the address of the file together.
+
+
+5. THE DOMAIN IN FRONT
+  1. Buy it in the Cloudflare account of the game. Bought elsewhere: add it as a site in Cloudflare,
+     put Cloudflare's two name servers in at the seller, wait until it says "Active".
+  2. DNS: delete the records that a seller's parking page left for the bare domain and for www.
+  3. brand.json: "domain". The mail address is made from it ("contact" "mail" is what stands before the
+     "@").
+  4. Deploy with --domain (section 4, step 4): it makes the DNS record and the certificate itself.
+  5. www: DNS, add record: type AAAA, name www, address 100::, proxied. Then Rules, Redirect Rules:
+     the template "Redirect from WWW to root", status 301.
+  6. Switch ON:   SSL/TLS, Edge Certificates, Always Use HTTPS.
+     Switch OFF, because each of them puts a script into our pages (they run none, and then the
+     address of our mail cannot be read) or stops phones from downloading:
+       Email Address Obfuscation (Scrape Shield), Rocket Loader (Speed), Web Analytics for this
+       domain, Bot Fight Mode (Security, Bots), and "managed robots.txt" (it changes robots.txt).
+  7. Mail: Email Routing for the address in brand.json, tested once from outside. The site names this
+     address for complaints: somebody has to read it every day.
+  8. node site/tools/ready.mjs --after
+
+
+6. THE GAME'S FILE: THE FIRST ONE, AND EVERY NEW ONE
+  The file is the release build with our own key. The facts on the page come from the file itself.
+  1. node site/tools/apk.mjs <file.apk>             look: version, size, Android, rights, key
+  2. node site/tools/apk.mjs <file.apk> --write     puts them into brand.json. It refuses a debug
+                                                    key, another key than before, an older version,
+                                                    a quick test build (it runs on 64-bit phones
+                                                    only), a right that /check does not explain yet
+  3. export CLOUDFLARE_API_TOKEN=...  CF_ACCOUNT_ID=...
+     (a token with "Workers KV Storage: Edit" only; type them in, never into a file)
+     node site/tools/load_apk.mjs <file.apk>        stores it beside the old one and reads it back
+  4. node site/tools/ready.mjs <file.apk>           every line YES
+  5. deploy (section 4, step 4), then ready.mjs --after
+  6. commit brand.json. From now on the page, /check and the download are the new version.
+  7. node site/tools/load_apk.mjs --list            what lies in the store. Keep the version before
+     node site/tools/load_apk.mjs --delete <id>     the current one (the way back), delete older ones
+  "about_mb" follows the file; "free_mb" (free space a phone needs) is measured by hand.
+
+
+7. THE WAY BACK
+  The page is wrong, or the new version of the game is bad:
+  1. npx wrangler rollback -c site/wrangler.toml    back to the deploy before: pages, numbers and the
+                                                    file go back together. Takes seconds
+  2. node site/tools/ready.mjs --after              (says NO where brand.json here is still the new one)
+  3. Bring brand.json (and what else was wrong) back in the repository too, or the next deploy brings
+     the fault again. For an older file:  node site/tools/apk.mjs <old.apk> --write --back
+  Phones that installed the bad version do not go back by themselves: they need a new version with a
+  higher version code.
+  The server is in trouble, the page is fine:  section 2, "paused".
+  npx wrangler deployments list -c site/wrangler.toml   shows the last ten deploys.
+
+
+8. READY FOR LIVE?
+  node site/tools/ready.mjs <file.apk>    one page, every line YES or NO with what is missing:
+    no placeholder left; contact, complaints officer (a person's real first and family name, from
+    site/private.json), the seller if there is one, and the launch hour; Privacy and Terms final; the
+    real pictures; no word of the money list and no claim we cannot prove; every link; at most 400 KB;
+    every right explained; the facts equal the file's; the file a release with our key and the site's
+    name under its icon; our pages elsewhere exist.
+  The money list is the one of the private page (dl/src/build.js MONEY_WORDS): a page that offers an
+  app must not read like an offer to play for money. Two places are allowed: the warning that the
+  game never asks for a "UPI PIN", and the price 0 that search engines read. Privacy and Terms are not
+  asked: they must call everything by its name.
+  node site/tools/pictures.mjs            the list "pictures to replace": name, size, what it shows.
+                                          A new file under the same name is all it takes. No trailer
+                                          yet: "leave_out": true in site/pictures/list.json
+
+
+9. SHORT LINKS AND NUMBERS
+  Every place where we put our link has its own code: https://DOMAIN/tg in the Telegram channel,
+  /yt1 under the first video. A new one: one line in site/links.json (tg, yt, ig or wa, then up to 20
+  small letters, digits or "-"), run the tests, deploy. The game's UPDATE button uses /app.
+  A new post carries a code that was never posted before: chat apps keep the picture and the text of
+  an address they have seen once, so an old code would still show the page from before the launch.
+  The numbers, per day in India:
+    npx wrangler d1 execute wolf-arena --remote --command "SELECT date(day * 86400, 'unixepoch') AS day, source, ver, visits, started, done FROM site_days ORDER BY 1 DESC, source"
+  visits: people who came through a short link. started and done: downloads. "direct" is everybody
+  who came without a code. Never who: no address, no browser, no cookie is kept.
+
+
+10. WHEN SOMETHING IS WRONG
+  "The download is not ready" after DOWNLOAD   brand.json names a file that is not whole in the store:
+                                               load_apk.mjs --list, then load_apk.mjs <file.apk> again
+  downloads break off at the same place        ready.mjs --after names the part that is missing in the
+                                               store; load_apk.mjs <file.apk> again
+  the build says "NOT built"                   it names what is missing
+  "the grievance officer must be a person"     site/private.json is not on this computer (section 3, step 6)
+  a page without style, or a mail address that is a riddle   section 5, step 6
+  "Hostname already has externally managed DNS records"      section 5, step 2
+  the numbers stay empty                       section 3, step 4
+  the database was restored under a new id     that id into site/wrangler.toml (binding DB), deploy;
+                                               backup/README.txt RESTORE DRILL has the whole way
+  npx wrangler tail wa-site                    shows errors as they happen (never a visitor's address)
+
+
+11. AFTER THE LAUNCH
+  Google Search Console and Bing Webmaster Tools: add the domain, prove it with a DNS record, send
+  https://DOMAIN/sitemap.xml, ask for the home page to be indexed. "updated" in brand.json is the day
+  search engines are told; state.mjs and apk.mjs set it, set it by hand after a change of the texts.
+
+NOT BUILT YET
+  The support form without login: its place is marked in site/pages/help.mjs (LATER_FORM; on /support
+  between the ways to reach us and "Complaints"). It needs a page of the Worker with form-action
+  'self' in its own headers, a table and a limit per day. Until then mail and Telegram are the way.
+  A second language: /hi/ with the same pages, then hreflang tags in site/pages/layout.mjs.
+
+WHAT THE PAGES SAY OF THE GAME is compared with the app's own code (site/test/game.test.mjs reads the
+  folder Unity): when a rule or the name of a button changes in the app, that test says which sentence
+  has to follow. What a phone says while a game from a website is installed stands in the phone's own
+  words, read at their source on 23 December 2026 (site/test/phone.test.mjs). When a real phone shows
+  other words: change them in that test, then in site/pages/home.mjs and help.mjs.

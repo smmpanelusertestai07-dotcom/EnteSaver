@@ -1,0 +1,13 @@
+# THE LOAD TEST ON THE MACHINE ITSELF (HOUSE.txt, HOW MANY PLAYERS IT HOLDS), laid over the other three for as long as
+# the order load takes (machine/order.sh). No match server for players runs then: match/load/many.mjs fills one with
+# simulated phones, each side on half of the cores, and says at /state how far it is and at the end its table; the
+# keeper takes it from there. The last part goes through the front, which it calls by the machine's own name.
+services:
+  match:
+    cpus: ${LOAD_CPUS:?}
+    mem_limit: ${LOAD_MEM:?}
+    pids_limit: 512
+    environment: { MATCH_API_URL: "", FRONT: "${HOST:?}", MODES: "${LOAD_MODES:-solo,squad,br}", NODE_EXTRA_CA_CERTS: "${OWN_CA:-}" }
+    command: ["cd $$AT; exec node --disable-warning=ExperimentalWarning match/load/many.mjs --serve 8080 --modes $$MODES"]
+  front:
+    cpus: ${LOAD_CPUS:?}

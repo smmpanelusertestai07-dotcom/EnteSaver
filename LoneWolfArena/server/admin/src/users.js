@@ -9,7 +9,8 @@ import { courseOf } from './withdrawals.js';
 import { waitsForAnswer, watchEnd } from '../../src/pay.js';
 import { settings } from '../../src/settings.js';
 import { ADMIN_WAIT_MS, noteRows } from '../../src/notify.js';
-import { notesTables } from './runtime.js';
+import { dropTickets } from '../../src/support.js';
+import { notesTables, supportTables } from './runtime.js';
 import { NEVER, allowSql, boughtSql, giftEdges, heldSql, movedSql, sendableOf, sentSql } from '../../src/giftrules.js';
 import { ORDERS_WATCHED_FROM } from '../../src/config.js';
 import { istTime } from '../../src/util.js';
@@ -356,8 +357,8 @@ export async function unblock(cx) {
 // 409 "claimed", answer it first; the delete would reject it while the money
 // is on its way, and the diamonds could go back to the player's new phone). In one batch: its waiting
 // withdrawals are rejected (the coins back to WINNING, a withdraw_back row each), its remaining coins
-// are written off (a writeoff row), its restore blob is deleted, then the account row. The ledger,
-// orders, withdrawals, entries and gifts stay for the books. A payment that still comes after the
+// are written off (a writeoff row), its restore blob and SUPPORT tickets go, then the account row. The
+// ledger, orders, withdrawals, entries and gifts stay for the books. A payment that still comes after the
 // delete (TranzUPI's webhook for an order its checks had closed: a late payment) adds no coins: its order
 // becomes 'orphan', which ORDERS and HOME show for a refund by UPI (src/pay.js credit). If the same
 // phone has come back by then (the same id), the coins go to its new account; if it comes back
@@ -423,6 +424,7 @@ export async function remove(cx) {
         SELECT id, -coins, -paid_coins, -win_coins, 'writeoff', 'L' || (SELECT n FROM admin_log WHERE op = ?1), ?3, 0, ?7
         FROM accounts WHERE id = ?5 AND (coins > 0 OR paid_coins > 0) AND ${GATED}`, P),
       stmt(db, `DELETE FROM restores WHERE pid = ?5 AND ${GATED}`, P),
+      ...((await supportTables(db)) ? dropTickets('?5', home, GATED).map((sql) => stmt(db, sql, P)) : []),
       stmt(db, `DELETE FROM accounts WHERE id = ?5 AND ${GATED}`, P),
     ],
     op, tok, 'delete', id,

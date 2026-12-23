@@ -188,8 +188,7 @@ export const WITHDRAW_AMOUNTS = Object.freeze([100]);
 export const WITHDRAWS_PER_DAY = 3;
 // A withdrawal needs coins the account really bought: the rupees of its PAID coin orders (and of
 // the accounts restored into it) must reach this many (the owner's rule, 5 Dec 2026: "at least
-// Rs 10", so a fake account that never paid can take nothing out). The default of the runtime
-// setting `withdraw_min_bought`; 0 = off.
+// Rs 10"). The default of the runtime setting `withdraw_min_bought`; 0 = off.
 export const WITHDRAW_MIN_BOUGHT = 10;
 // NO REQUEST WAITS FOR GOOD (src/withdraw.js; design/MONEY_AUTO.txt W2, W3): the cron returns a
 // request nobody answered WITHDRAW_WAIT after it was made (state 'rejected', its diamonds back to

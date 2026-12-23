@@ -1,34 +1,24 @@
 // E3: no wrangler.toml of any Worker carries a secret. Secrets are set with npx wrangler secret put
 // <NAME> and live only in Cloudflare; a wrangler.toml is in the repository for everyone to read.
 // The check reads every wrangler*.toml under server/ (comments dropped) and fails when
-//   - a [vars] table holds a name that is not one of the plain switches and addresses below,
+//   - a [vars] table holds a name that is not one of the plain switches and addresses
+//     (test/secret_names.mjs),
 //   - a secret's name is given a value anywhere in the file (any table, any environment),
 //   - a value looks like a key or a token (a private key block, a known token prefix, or a long run
 //     of letters and digits), except the ids of Cloudflare databases and KV stores, which are not
 //     secrets.
 // The list of secret names is checked against the names the Workers' code reads, so a new secret in
 // the code without its name here fails too.
+// And each file says what its Worker keeps in Workers Logs: the lines its own code writes, and no
+// invocation log (one holds a request's address, its headers and its IP).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ALLOWED_VARS, SECRET_NAMES } from './secret_names.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-
-// Plain settings a [vars] table may hold: switches and public addresses, never a secret.
-const ALLOWED_VARS = new Set([
-  'TEST_MODE', 'MAX_ACCOUNTS', 'WITHDRAW_AUTO_RETURN', 'CREDIT_ON_RETURN', 'MATCH_CF_URL',
-  'MATCH_NODE_URL',
-]);
-
-// Every secret the Workers read (README.txt SECRETS, THE KEYS, THE HIDDEN NUMBERS and the rest).
-const SECRET_NAMES = new Set([
-  'ADMIN_PATH', 'TOKEN', 'IP_KEY', 'DIAG_IP_KEY', 'TRANZUPI_KEY', 'TRANZUPI_HOOK_TOKEN',
-  'PAY_WEBHOOK_SECRET', 'REC_KEY', 'REC_KEY_OLD', 'MATCH_TICKET_KEY', 'MATCH_SERVER_KEY',
-  'MATCH_SERVER_KEY_CF', 'MATCH_SERVER_KEY_NODE', 'REPORT_RULES', 'RELAY_LIMITS', 'DIAG_RULES',
-  'AC_RULES', 'ROOM_LIMITS', 'API_LIMITS', 'ADMIN_TOTP_KEY', 'ADMIN_MINT_DAY_MAX', 'COLLUSION_RULES',
-]);
 
 // Keys whose values are Cloudflare resource ids (a database's UUID, a KV store's 32 hex digits).
 const ID_KEYS = new Set(['database_id', 'preview_database_id', 'id', 'preview_id']);
@@ -74,6 +64,20 @@ const looksSecret = (s) => {
   return digits >= 3 && letters >= 3;
 };
 
+// The keys of one table of a wrangler.toml's text, with their values as they are written.
+const tableOf = (text, name) => {
+  const out = {};
+  let table = '';
+  for (const raw of text.split(/\r?\n/)) {
+    const line = uncommented(raw).trim();
+    const head = /^\[\[?\s*([^\]]+?)\s*\]\]?$/.exec(line);
+    if (head) table = head[1].replace(/\s+/g, '');
+    const kv = head ? null : /^([A-Za-z0-9_-]+)\s*=\s*(.*)$/.exec(line);
+    if (kv && table === name) out[kv[1]] = kv[2].trim();
+  }
+  return out;
+};
+
 // Every problem in one wrangler.toml's text, as "line N: what".
 const problems = (text) => {
   const out = [];
@@ -112,6 +116,25 @@ test('E3: no wrangler.toml carries a secret (every Worker of the server)', () =>
   }
 });
 
+test('Workers Logs: every Worker keeps the lines its own code writes, no invocation log and no trace', () => {
+  const files = tomlFiles().map((f) => relative(ROOT, f).split('\\').join('/')).sort();
+  assert.ok(files.length >= 8, `${files.length} read`);
+  const kept = (file) => {
+    const text = readFileSync(join(ROOT, file), 'utf8');
+    const logs = tableOf(text, 'observability.logs');
+    return {
+      file,
+      enabled: tableOf(text, 'observability').enabled, // missing: a deploy turns the logs off
+      lines: logs.enabled ?? 'true',
+      invocation_logs: logs.invocation_logs, // missing: they are on
+      traces: tableOf(text, 'observability.traces').enabled ?? 'false',
+    };
+  };
+  for (const file of files) {
+    assert.deepEqual(kept(file), { file, enabled: 'true', lines: 'true', invocation_logs: 'false', traces: 'false' });
+  }
+});
+
 test('E3: the check finds a secret in [vars], in an environment, in any table or as a token, and passes ids and comments', () => {
   assert.deepEqual(problems('[vars]\nTEST_MODE = "false"\nMAX_ACCOUNTS = "100"   # a comment\n'), []);
   assert.deepEqual(problems('# AC_RULES = "{\\"BAN\\":{}}"\n[vars]\n# IP_KEY = "x"\n'), []);
@@ -137,7 +160,7 @@ test('E3: the check finds a secret in [vars], in an environment, in any table or
 
 test('E3: the secret names cover every secret the Workers read, and none is a plain setting', () => {
   for (const n of ALLOWED_VARS) assert.ok(!SECRET_NAMES.has(n), n);
-  const src = ['src', 'admin/src', 'pay/src', 'match/src', 'relay/src', 'diag/src', 'dl/src', 'backup/src'];
+  const src = ['src', 'admin/src', 'pay/src', 'match/src', 'relay/src', 'diag/src', 'dl/src', 'backup/src', 'watch/src'];
   const js = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory()
     ? (SKIP_DIRS.has(e.name) ? [] : js(join(dir, e.name)))
     : (/\.(m?js)$/.test(e.name) ? [join(dir, e.name)] : [])));

@@ -313,16 +313,23 @@ test('while the matches under way hold the rest of the day, their sockets get in
 });
 
 test('the next day is a new one, and the front finds that out by itself', async (t) => {
-  const w = await start(t, { allowance: small({ requests: 50 }) });
   const midnight = (Math.floor(Date.now() / 86400000) + 2) * 86400000;
-  await w.day('shift', midnight - 10000 - Date.now());                              // 23:59:50 UTC
-  const ten = async () => Math.max(...(await Promise.all(Array.from({ length: 10 }, () => ask(w.front, 'GET', `/${GATE}/v1/status`)))).map((r) => r.status));
-  let last = 200;
-  for (let i = 0; i < 30 && last === 200; i++) last = await ten();
+  let w, old, last;
+  // (all of it has to happen before that midnight: a machine that is busy with other things gets more time for it)
+  for (let left = 10000; ; left *= 3) {
+    w = await start(t, { allowance: small({ requests: 50 }) });
+    const at = Date.now() + left;                                                   // (23:59:50 UTC, the first time)
+    await w.day('shift', midnight - at);
+    const ten = async () => Math.max(...(await Promise.all(Array.from({ length: 10 }, () => ask(w.front, 'GET', `/${GATE}/v1/status`)))).map((r) => r.status));
+    last = 200;
+    for (let i = 0; i < 30 && last === 200; i++) last = await ten();
+    old = (await w.day('look')).day;
+    for (let i = 0; i < 5; i++) await ten();                                        // (still the old day's, more than a new one has)
+    if (Date.now() < at || left > 200000) break;
+  }
   assert.equal(last, 503);
-  assert.equal((await w.day('look')).day, new Date(midnight - 1).toISOString().slice(0, 10));
-  for (let i = 0; i < 5; i++) await ten();                                          // (still the old day's, more than a new one has)
-  for (const end = Date.now() + 30000; last === 503 && Date.now() < end;) {
+  assert.equal(old, new Date(midnight - 1).toISOString().slice(0, 10));
+  for (const end = Date.now() + 300000; last === 503 && Date.now() < end;) {
     await sleep(250);
     last = (await ask(w.front, 'GET', `/${GATE}/v1/status`)).status;
   }

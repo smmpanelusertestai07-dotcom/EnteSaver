@@ -1,173 +1,81 @@
 // The Cloudflare host of the match server (design/MATCH_SERVER.txt, HOSTS AND STORAGE): the
 // Worker's request handling and one Durable Object per room around core/room.js, which does all the
 // refereeing. The object gives the room its clock (Date.now, which moves between events), one
-// setTimeout timer (a running match never hibernates), its sockets (accepted with the hibernation
-// API, as wa-relay's), the ticket check, a random seed and its store (PERSISTENCE, RESULTS): the
-// room's save and the outbox of its reports in the object's own SQLite storage, the reports sent to
-// wa-api through the service binding API, an alarm that wakes a restarted object nobody comes back
-// to and tries the reports again, and the storage emptied once the match is over and reported.
+// setTimeout timer (a running match never hibernates), its sockets (line.js: a line it has closed is
+// over), the ticket check, a random seed and its store (PERSISTENCE, RESULTS): the room's save and
+// the outbox of its reports in the object's own SQLite storage, the reports sent to wa-api through
+// the service binding API, an alarm that wakes a restarted object nobody comes back to and tries the
+// reports again, and the storage emptied once the match is over and reported.
 //
 // A room exists only once one of our own Workers has called make(config) on its object (an RPC
-// call; no public request reaches it); a socket for a room nobody made gets KICK ROOM_CLOSED.
-// A socket reaches a room's object with the room's pass in its url (host/sign.js, the room pass:
-// /v1/match/<room id>_<pass>, made by wa-api with this host's key), checked before the object is
-// named; while the owner's runtime setting room_pass is off, wa-api hands out urls without one
-// (/v1/match/<room id>), and this host takes those too (roomOf), so wa-api and wa-match can be
-// deployed in either order. With room_pass on, any other name gets 404 and no object. Tickets are
-// checked with the secret MATCH_TICKET_KEY (host/ticket.js): with no key set, every ticket is
-// refused (KICK BAD_TICKET, never a ban). Reports are signed with this host's key
-// MATCH_SERVER_KEY_CF (sign.js hostKey); with no key, no room is reached and no report goes.
+// call; no public request reaches it). A phone reaches a room's object with the room's pass in its
+// url (door.js; host/sign.js, the room pass: /v1/match/<room id>_<pass>, made by wa-api with this
+// host's key), checked before the object is named: any other name gets 404 and no object. An object
+// takes lines only while its match goes on; else it says so (KICK ROOM_CLOSED, or RESTARTED after a
+// match that ended VOID in a restart), and the Worker tells the phone and closes its line: no object
+// has a part in that. Tickets are checked with the secret MATCH_TICKET_KEY (host/ticket.js), reports
+// are signed with this host's own key MATCH_SERVER_KEY_CF; without either no match is made (door.js
+// whyOff).
+//
+// WHEN A LINE ENDS. A restart (a new version, a fault) ends every line of an object: the phones open
+// theirs again with the tickets they have, and the room goes on from its save. After the match the
+// room closes every line; one that is still there END_MS later ends with the object itself (end).
+//
 // ROUND TRIPS (net.js): the Worker hands each object the phone's line as Cloudflare saw it; the
 // owner's runtime settings net_stats and paid_rtt_cap_ms (both off by default) are read once for
 // each room and kept with its save (a restarted object goes on with them): the round trips counted
 // by colo into D1 net_stats, the paid rooms' cap on a join.
 import { MatchRoom } from '../core/room.js';
 import { roomLimits } from '../core/limits.js';
-import { S, KICK, encodeServer } from '../core/codec.js';
+import { KICK } from '../core/codec.js';
 import { ticketAdmit } from '../host/ticket.js';
 import { Outbox, OUTBOX, resultReport, tamperReport } from '../host/report.js';
-import { hostKey, roomOfPassed } from '../host/sign.js';
-import { hmacKey } from '../host/ticket.js';
-import { MM_PATH, handleMm } from './mm_do.js';
+import { KICK_HEADER, kicked, ownKey, refusal, roomOf, unpacked } from './door.js';
+import { COUNT_PATH, LIFE_MS } from './guard.js';
+import { Lines, close, hear, placeOf, send } from './line.js';
+import { MM_PATH, handleCount, handleMm } from './mm_do.js';
 import { LINE_HEADER, NET_OFF, NetStats, dayOf, lineOf, lineTagged, netOfKept, readNet, writeNet } from './net.js';
+import { SOUTH_EAST, atMm } from './place.js';
+import { Shelf } from './shelf.js';
 import { KIND } from '../core/netcheck.js';
 
-/** A room id: what the matchmaker hands out (TICKETS), 1 to 64 of A-Z a-z 0-9 _ -. */
-export const ROOM_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export { PASS_RETRY, PASS_TTL, ROOM_ID, passAsked } from './door.js';
+
 const PATH = /^\/v1\/match\/([^/]*)$/;
-
-// The owner's runtime setting room_pass, as wa-api reads it (src/settings.js: the row of the game's
-// table config, JSON; only true is on, no row or any other value is off), read here at most once
-// every PASS_TTL per isolate. When the read fails the value known before stays; with none, the
-// pass is asked for (as when on), and the next read comes PASS_RETRY later.
-export const PASS_TTL = 30000;
-export const PASS_RETRY = 5000;
-const passes = new WeakMap(); // the Worker's env (one an isolate) -> {at, on}
-
-/** Whether a room's url must carry its pass now (room_pass on, or not known). */
-export async function passAsked(env, now = Date.now()) {
-  if (!env || !env.DB) return true;
-  const hit = passes.get(env);
-  if (hit && now >= hit.at && now - hit.at < PASS_TTL) return hit.on;
-  let on;
-  let at = now;
-  try {
-    const row = await env.DB.prepare("SELECT v FROM config WHERE k = 'room_pass'").first();
-    let v;
-    try {
-      v = typeof row?.v === 'string' ? JSON.parse(row.v) : undefined;
-    } catch {
-      v = undefined; // not JSON: off, as wa-api's default
-    }
-    on = v === true;
-  } catch {
-    on = hit ? hit.on : true;
-    at = now - PASS_TTL + PASS_RETRY;
-  }
-  passes.set(env, { at, on });
-  return on;
-}
+const later = () => new Response('try later', { status: 503 });
 
 /**
- * The room a url's last part names, or null (404): "<room id>_<pass>" with the room's right pass;
- * a room id alone only while room_pass is off (wa-api's urls carry no pass until then). With no
- * usable key of this host, none (no room is reached at all).
- */
-export async function roomOf(env, part, now = Date.now()) {
-  const key = hostKey(env, 'cf');
-  if (!(await hmacKey(key))) return null;
-  const room = await roomOfPassed(key, part);
-  if (room !== null) return room;
-  return (await passAsked(env, now)) ? null : part;
-}
-
-/**
- * The Worker: GET /v1/match/<room id>_<pass> (while room_pass is off, also /v1/match/<room id>) with
- * a WebSocket upgrade goes to that room's object (the name checked first: nothing else names an
- * object); wa-api's signed POST /v1/mm to the matchmaker's (mm_do.js).
+ * The Worker: GET /v1/match/<room id>_<pass> with a WebSocket upgrade goes to that room's object
+ * (the name checked first: nothing else names an object); wa-api's signed POST /v1/mm and the signed
+ * GET /v1/mm/count to the matchmaker's (mm_do.js). An object that does not answer: 503, and one line
+ * in the log without the request (the phone tries again, as for any line it could not open).
  */
 export async function handle(req, env) {
   const path = new URL(req.url).pathname;
   if (path === MM_PATH) return handleMm(req, env);
+  if (path === COUNT_PATH) return handleCount(req, env);
   const m = PATH.exec(path);
-  const room = m && ROOM_ID.test(m[1]) ? await roomOf(env, m[1]) : null;
+  const room = m ? await roomOf(env, m[1]) : null;
   if (room === null) return new Response('not found', { status: 404 });
   if (req.method !== 'GET') return new Response('GET only', { status: 405, headers: { allow: 'GET' } });
   if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('websocket only', { status: 426 });
-  return env.ROOM.get(env.ROOM.idFromName(room), { locationHint: 'apac' }).fetch(lineTagged(req));   // ROUND TRIPS: net.js
-}
-
-function send(ws, bytes) {
+  let answer;
   try {
-    ws.send(bytes);
-  } catch {
-    // closed already
+    answer = await env.ROOM.get(env.ROOM.idFromName(room), SOUTH_EAST).fetch(lineTagged(req));   // ROUND TRIPS: net.js
+  } catch (e) {
+    console.error("wa-match: a room's object did not answer:", String(e));
+    return later();
   }
-}
-
-function close(ws, code) {
-  try {
-    ws.close(code, '');
-  } catch {
-    // closed already
-  }
+  const kick = Number(answer.headers.get(KICK_HEADER));
+  return unpacked(req, kick ? kicked(kick) : answer);
 }
 
 /** While its room runs, the object's alarm is never further off than this (a restart nobody comes back to). */
 export const WATCH_MS = 120000;
-const SCHEMA = 'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID';
+/** After the match a phone has this long to answer the close; what is still there then ends with the object. */
+export const END_MS = 5000;
+const SYNC_MS = 2000;                               // the storage's word that all is written, waited for at most so long
 const NET_KEY = 'net';                              // ROUND TRIPS: the settings read for the room (netRead)
-
-/**
- * The object's own storage (ctx.storage: SQLite, its synchronous SQL): one table of JSON values,
- * made at the first write (an object nobody made a room on writes nothing), "room" the room's save,
- * "net" the round-trip settings read for it, and "out:<report id>" its outbox. Any write in one
- * event lands with all the others of it.
- */
-class Shelf {
-  constructor(storage) {
-    this.storage = storage;
-    this.made = true;
-  }
-
-  /** Every [key, value] kept ([] for an object that never wrote; a value that does not read is dropped). */
-  all() {
-    let rows;
-    try {
-      rows = this.storage.sql.exec('SELECT k, v FROM kv').toArray();
-    } catch {
-      this.made = false;                            // no table yet
-      return [];
-    }
-    const out = [];
-    for (const { k, v } of rows) {
-      try {
-        out.push([k, JSON.parse(v)]);
-      } catch {
-        this.del(k);
-      }
-    }
-    return out;
-  }
-
-  put(k, value) {
-    if (!this.made) {
-      this.storage.sql.exec(SCHEMA);
-      this.made = true;
-    }
-    this.storage.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', k, JSON.stringify(value));
-  }
-
-  del(k) {
-    if (this.made) this.storage.sql.exec('DELETE FROM kv WHERE k = ?', k);
-  }
-
-  /** Everything gone: the table and the alarm (an object with no storage left costs nothing). */
-  wipe() {
-    this.made = false;
-    return Promise.all([this.storage.deleteAlarm(), this.storage.deleteAll()]);
-  }
-}
 
 /**
  * The room's Durable Object class over the runtime's base class (cloudflare:workers'
@@ -190,7 +98,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
         post: api ? (path, headers, body) => api.fetch(new Request(`https://wa-api${path}`, {
           method: 'POST', headers, body, signal: AbortSignal.timeout(OUTBOX.TIMEOUT_MS),
         })) : null,
-        key: hostKey(env, 'cf'),
+        key: ownKey(env),
         keep: (id, entry) => this.shelf.put(`out:${id}`, entry),
         drop: (id) => this.shelf.del(`out:${id}`),
         now: () => Date.now(),
@@ -198,31 +106,37 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       });
       this.net = NET_OFF;                           // ROUND TRIPS (net.js): the settings, read once for the room
       this.netAsk = null;
-      this.lines = new WeakMap();                   // socket -> its line at the upgrade ({colo, rtt})
+      this.lines = new Lines();                     // the phones' lines, each with what the Worker saw of it
+      this.ending = null;                           // the timer of end()
+      this.unkept = false;                          // a report could not be written down: only this object has it
+      this.said = false;                            // the matchmaker knows that the match is over (over)
+      this.was = '';                                // the room of a match that was over before this object was made anew
       this.stats = new NetStats();
       this.load();
     }
 
     /**
      * What a restarted object had (its storage is read before any event reaches it): its room made
-     * again from the save (resumed or VOID: core/room.js), its outbox sent again. Sockets the old
-     * instance accepted are closed (1012: the phones come back with their tickets).
+     * again from the save (resumed or VOID: core/room.js), its outbox sent again. The old instance's
+     * lines ended with it: the phones come back with their tickets.
      */
     load() {
-      let saved = null, net = null;
+      const saved = this.shelf.saved();
+      let net = null;
       for (const [k, v] of this.shelf.all()) {
-        if (k === 'room') saved = v;
-        else if (k === NET_KEY) net = v;
-        else if (k.startsWith('out:')) this.outbox.load(k.slice(4), v);
+        if (k === NET_KEY) net = v;
+        else if (k.startsWith('out:')) {
+          this.outbox.load(k.slice(4), v);
+          this.was = k.slice(4).split(':')[0];      // (a report's id: host/report.js)
+        }
       }
-      for (const ws of this.ctx.getWebSockets?.() ?? []) close(ws, 1012);
       if (saved) {
         if (net) this.net = netOfKept(net);         // ROUND TRIPS: the settings its room had (a cap and its lobby wait go on)
         this.room = MatchRoom.restore(this.host(), saved);
         if (this.room) {
           this.watch();
           if (!net) this.netRead();
-        } else this.shelf.del('room');
+        } else this.shelf.unsave();
       }
       if (this.outbox.size) this.send();
     }
@@ -235,6 +149,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     make(config) {
       if (this.room || this.outbox.size) return false;
       this.wiped = false;
+      this.said = false;
       this.room = new MatchRoom(this.host(), config);
       this.room.start();
       this.watch();
@@ -268,11 +183,33 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       if (kind === KIND.ROOM && line.rtt >= 0) this.stats.add(line.colo, KIND.EDGE, line.rtt);
     }
 
-    /** The alarm: a restarted object restored its room on the way here; the reports go again. */
+    /**
+     * The alarm: a restarted object restored its room on the way here; the reports go again. A room older than any match
+     * can be (guard.js LIFE_MS) is VOID.
+     */
     async alarm() {
       this.alarmAt = -1;
-      if (this.room && !this.room.finished) this.watch();
+      const { room } = this;
+      if (room && !room.finished) {
+        if (Date.now() - room.createdAt >= LIFE_MS) room.match.voidMatch(room.tick);
+        this.watch();
+      }
       await this.send();
+    }
+
+    /** The match is over: the matchmaker, told once, can make one room more (guard.js). */
+    async over() {
+      const id = !this.room ? this.was : this.room.finished ? this.room.id : '';
+      if (this.said || !id || !this.env?.MM) return;
+      this.said = true;
+      for (let i = 0; i < 2; i++) {
+        try {
+          await atMm(this.env, (mm, last) => mm.over(id, last));
+          return;
+        } catch (e) {
+          console.error('wa-match: the matchmaker did not hear that a match is over:', String(e));
+        }
+      }
     }
 
     /** While the room runs, an alarm at most WATCH_MS away (set again when it fires). */
@@ -283,7 +220,8 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     arm(at) {
       if (this.alarmAt >= 0 && this.alarmAt <= at) return;
       this.alarmAt = at;
-      this.ctx.storage.setAlarm(at).catch((e) => console.error('wa-match: no alarm:', String(e)));
+      this.ctx.storage.setAlarm(at, { allowUnconfirmed: this.lines.size > 0 })       // (shelf.js: no player waits for it)
+        .catch((e) => console.error('wa-match: no alarm:', String(e)));
     }
 
     /** Sends what the outbox has due; then the next try's alarm, or the storage emptied once all is done. */
@@ -297,9 +235,11 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     }
 
     settle() {
+      this.over();
       if (this.room && this.room.finished && this.stats.size) {     // ROUND TRIPS: the counts to D1 once the match is over
         writeNet(this.env, this.stats.take(dayOf(Date.now()))).catch((e) => console.error('wa-match: the round-trip counts were not kept:', String(e)));
       }
+      this.endSoon();
       const next = this.outbox.next();
       if (next >= 0) return this.arm(next);
       if (this.room && !this.room.finished) return;
@@ -309,44 +249,79 @@ export function makeRoomObject(Base, { admit = null } = {}) {
       this.shelf.wipe().catch((e) => console.error('wa-match: storage not emptied:', String(e)));
     }
 
+    /** The match is over and every line closed: a look END_MS later at whether they are gone. */
+    endSoon(ms = END_MS) {
+      if (this.ending === null && this.room?.finished && this.lines.size) this.ending = setTimeout(() => this.end(), ms);
+    }
+
+    /**
+     * Ends the lines that are still there with the object itself (a phone that is gone without a word
+     * would keep it awake). Everything it has to keep is in its storage by then, and its alarm set;
+     * the next one to call it makes it again.
+     */
+    async end() {
+      this.ending = null;
+      if (!this.lines.size) return;
+      if (this.unkept && this.outbox.size) return this.endSoon(OUTBOX.FIRST_MS);
+      const written = this.ctx.storage.sync().catch((e) => console.error('wa-match: the storage did not say that all is written:', String(e)));
+      await Promise.race([written, new Promise((ok) => setTimeout(ok, SYNC_MS))]);
+      this.ctx.abort('wa-match: the match is over, its last lines are ended');
+    }
+
+    /** A line is gone. */
+    left(ws) {
+      this.lines.gone(ws);
+      if (this.ending === null || this.lines.size) return;
+      clearTimeout(this.ending);
+      this.ending = null;
+    }
+
     async fetch(req) {
       if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('websocket only', { status: 426 });
       if (this.room && this.netAsk) await this.netAsk;   // the room's settings known before its sockets
+      if (!this.room || this.room.finished) return refusal(this.room ? this.room.closedKick : KICK.ROOM_CLOSED);
+      const place = placeOf(req.headers.get('cf-connecting-ip'));
+      if (this.lines.full(place)) return later();
       const pair = new WebSocketPair();
-      this.take(pair[1], lineOf(req.headers.get(LINE_HEADER)));
+      this.take(pair[1], lineOf(req.headers.get(LINE_HEADER)), place);
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
 
-    /** A new socket (line: as the Worker saw it, net.js lineOf): the room's, or KICK ROOM_CLOSED when this object has no room. */
-    take(ws, line = null) {
-      this.ctx.acceptWebSocket(ws);
-      if (this.room) {
-        if (line) this.lines.set(ws, line);
-        this.room.open(ws);
-        return;
-      }
-      send(ws, encodeServer({ type: S.KICK, reason: KICK.ROOM_CLOSED }));
-      close(ws, 4000 + KICK.ROOM_CLOSED);
+    /** A new line for the room (line: as the Worker saw it, net.js lineOf; place: line.js placeOf). */
+    take(ws, line = lineOf(null), place = 0) {
+      this.lines.add(ws, place, line);
+      hear(ws, {
+        message: (msg) => this.webSocketMessage(ws, msg),
+        closed: (code, reason, clean) => this.webSocketClose(ws, code, reason, clean),
+        error: (e) => this.webSocketError(ws, e),
+      });
+      this.room.open(ws);
     }
 
     webSocketMessage(ws, msg) {
-      if (this.room) this.room.message(ws, msg, typeof msg === 'string');
-      else close(ws, 4000 + KICK.ROOM_CLOSED);
+      if (this.lines.reads(ws, msg)) this.room.message(ws, msg, typeof msg === 'string');
     }
 
     webSocketClose(ws) {
-      if (this.room) this.room.closed(ws);
+      this.room.closed(ws);
       close(ws, 1000);
+      this.left(ws);
     }
 
     webSocketError(ws) {
-      if (this.room) this.room.closed(ws);
+      this.room.closed(ws);
+      this.left(ws);
+    }
+
+    /** Closes every line (the test world, once its day is over: ../../../world/cf_count.js). */
+    closeLines(code, reason) {
+      for (const ws of [...this.lines.all.keys()]) this.lines.shut(ws, code, reason);
     }
 
     /** What core/room.js gets from its host (HOSTS AND STORAGE). */
     host() {
       return {
-        seed: crypto.getRandomValues(new Uint32Array(1))[0],
+        seed: crypto.getRandomValues(new Uint32Array(4)),
         now: () => Date.now(),
         setTimer: (fn, ms) => {
           clearTimeout(this.timer);
@@ -357,7 +332,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
           this.timer = null;
         },
         send,
-        close,
+        close: (ws, code) => this.lines.shut(ws, code),
         admit: admit ?? ticketAdmit(this.env?.MATCH_TICKET_KEY),
         limits: roomLimits(this.env?.ROOM_LIMITS, (line) => console.error(line)),          // THE HIDDEN NUMBERS (core/limits.js)
         store: this.store(),
@@ -372,14 +347,15 @@ export function makeRoomObject(Base, { admit = null } = {}) {
     /** The room's store (core/room.js): its save, its result and its tampering kicks. */
     store() {
       return {
-        save: (state) => this.shelf.put('room', state),
+        save: (state) => this.shelf.save(state, this.lines.size > 0),
         result: (row) => {
           try {
             this.ctx.storage.transactionSync(() => {    // both land, or neither
               this.outbox.add(resultReport('cf', row));
-              this.shelf.del('room');
+              this.shelf.unsave();
             });
           } catch (e) {
+            this.unkept = true;
             console.error('wa-match: the result is not kept:', String(e));   // (still sent from memory)
           }
           this.send();
@@ -388,6 +364,7 @@ export function makeRoomObject(Base, { admit = null } = {}) {
           try {
             this.outbox.add(tamperReport('cf', this.room ? this.room.id : '', account, reason, evidence, slot));
           } catch (e) {
+            this.unkept = true;
             console.error("wa-match: a tampering kick's report is not kept:", String(e));   // (still sent from memory)
           }
           this.send();

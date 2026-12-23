@@ -6,9 +6,8 @@
 // where IP_KEY is a Worker secret (32 random bytes in base64; README DEPLOY) and use is the
 // counter's own: "accounts" or "restore". The same IP, use and IST day always give the same h (that
 // is what is counted); another day, another use or another key gives an unrelated one. Without the
-// key a row tells nothing about its IP, not even to someone who tries all 2^32 IPv4 addresses (the
-// SHA-256 with a constant salt, in this public repository, that wa-api stored before could be
-// undone that way; such rows match nothing now and the cron deletes them within 2 days).
+// key a row tells nothing about its IP, not even to someone who tries every address. (Rows of a
+// wa-api from before this hash match nothing, and the cron deletes them within 2 days.)
 //
 // ONE NETWORK, ONE COUNT. What is hashed is netOf(ip): an IPv4 address as it is, an IPv6 address
 // by its first 64 bits (one line, home or phone, gets a whole /64 of addresses), an IPv4-mapped
@@ -18,9 +17,8 @@
 // NO KEY, NO COUNT. Without a usable IP_KEY (not set, or not 32 bytes in base64) ipDayHash throws,
 // so the calls that count per IP fail closed: a NEW account's hello and restore find answer 500
 // "server", and the log says why (never with the IP). Every other call works as before, the hello
-// of an account that exists too. There is no fallback key: a constant one would be public again,
-// and one made at random in each isolate would split an IP's count over the isolates Cloudflare
-// runs side by side and start it again in every new one, so the limits would quietly stop limiting.
+// of an account that exists too. There is no fallback key: every isolate has to count with the one
+// secret key.
 // The tests and wrangler dev set a key of their own (test/helpers.mjs; README RUN LOCALLY).
 import { b64decode, istDate, toHex, utf8 } from './util.js';
 

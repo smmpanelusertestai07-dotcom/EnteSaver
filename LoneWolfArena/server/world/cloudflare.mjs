@@ -120,6 +120,7 @@ function uploadOf(part, db) {
       compatibility_date: /^20\d\d-\d\d-\d\d$/,
       bindings: (list) => Array.isArray(list) && new Set(list.map((b) => b?.name)).size === list.length && list.every((b) => may.some((s) => misfit(b, s) === '')),
       ...(CLASSES[part].length ? { exports: Object.fromEntries(CLASSES[part].map((c) => [c, { type: 'durable-object', storage: 'sqlite' }])) } : {}),
+      ...(part === 'match' ? { code_update_strategy: { mode: 'deferred', max_delay: (s) => Number.isInteger(s) && s >= 0 && s <= 86400 } } : {}),
       observability: { enabled: false },
       tags: [MARK, ...marksOf(part).map((k) => MARKS[k])],
       annotations: { 'workers/message': /^the test world, commit [0-9a-f]{12}$/ },
@@ -643,7 +644,7 @@ export async function run(argv, {
       if (next.before) tell(`NOTE        a world was up here today already: what it used of the day stays counted (${number(usedOf(next.before.n, next.messages).objects)} requests of objects)`);
       const day = x.parts.api ? await rowOf(x) : null;
       const v = day && JSON.parse(day.v);
-      if (v?.under) tell(`NOTE        ${v.under} match${v.under > 1 ? 'es are' : ' is'} under way: the phones in it lose their line for some seconds when the Workers are changed`);
+      if (v?.under) tell(`NOTE        ${v.under} match${v.under > 1 ? 'es are' : ' is'} under way: the phones in it may lose their line for some seconds when the Workers are changed`);
       const all = day ? useOf(day).n : next.before?.n;
       note = all ? dayFor(v?.n ?? all, all, next) : '';
       d.secret(gate, '<gate>');

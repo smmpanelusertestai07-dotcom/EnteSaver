@@ -8,7 +8,7 @@
 // Pages (the part after # in the address):
 //   #/home  #/withdrawals?state=  #/users?q=&sort=  #/user/<id>  #/tx?q=&kind=&from=&to=&ref=
 //   #/tx?tab=orders&state=&q=  #/rooms?state=  #/settings?key=  #/admin  #/log?action=&target=
-//   #/reports?view=  #/report/<id>
+//   #/support?view=&topic=  #/ticket/<id>  #/reports?view=  #/report/<id>
 //   #/crashes?view=  #/crash/<hash>
 //   #/gifts?pid=&from=&to=  #/gifts?tab=top&from=&to=
 // The frame: a side bar from 900 px; on a phone a top bar (the page's title, a back arrow) and a
@@ -426,7 +426,8 @@
   // A labelled control with its hint and its error line (setErr), both read out with it; while
   // the error shows it stands in for the hint (one message, never the same one twice).
   //   o.opt: a word after the label (OPTIONAL); o.box: what to show instead of the control (a
-  //   wrapper around it); o.after: something under it (a counter, a preview).
+  //   wrapper around it); o.after: something under it (a counter, a preview). .err: the error line
+  //   (a row of narrow fields puts it under the whole row).
   function field(label, control, o = {}) {
     if (!control.id) control.id = uid('f');
     const hint = o.hint ? h('p.field-hint', { id: `${control.id}-h`, text: o.hint }) : null;
@@ -442,6 +443,7 @@
       if (t) control.setAttribute('aria-invalid', 'true');
       else control.removeAttribute('aria-invalid');
     };
+    el.err = err;
     control.addEventListener('input', () => {
       if (!err.hidden) el.setErr('');
     });
@@ -459,6 +461,7 @@
       err.hidden = !t;
       if (hint) hint.hidden = !!t;
     };
+    el.err = err;
     return el;
   }
 
@@ -771,9 +774,11 @@
     let step = 1;
     let c = null;
 
+    // the wrong field gets the keyboard, and its error line is in sight, not under the buttons
     const focusIn = (f) => {
       const el = f.querySelector('input:not([type=radio]):not([type=checkbox]), select, textarea, input');
       if (el) el.focus();
+      f.err.scrollIntoView({ block: 'nearest' });
     };
 
     function showForm(first) {
@@ -871,12 +876,14 @@
   }
 
   // ---------------------------------------------------------------- the frame
-  const state = { user: null, expires: 0, waiting: null };
+  // (waiting: withdrawals, asking: support tickets: the numbers in the menus; null: not known yet)
+  const state = { user: null, expires: 0, waiting: null, asking: null };
   let F = null; // the frame's parts while someone is logged in
 
   const NAV = [
     ['home', 'HOME', 'home'],
     ['withdrawals', 'WITHDRAWALS', 'withdraw'],
+    ['support', 'SUPPORT', 'chat'],
     ['users', 'PLAYERS', 'users'],
     ['tx', 'TRANSACTIONS', 'tx'],
     ['rooms', 'ROOMS', 'rooms'],
@@ -894,6 +901,7 @@
     ['users', 'PLAYERS', 'users'],
   ];
   const MORE = [
+    ['support', 'SUPPORT', 'chat', 'What players write to you'],
     ['tx', 'TRANSACTIONS', 'tx', 'Coin history and coin orders'],
     ['rooms', 'ROOMS', 'rooms', 'Paid rooms and FORCE REFUND'],
     ['gifts', 'GIFTS', 'gift', 'Coins players sent each other'],
@@ -933,14 +941,14 @@
     if (!F) return;
     F.active = active;
     F.counts = [];
-    const count = () => {
+    const count = (k) => {
       const c = h('span.count');
-      F.counts.push(c);
+      F.counts.push([k, c]);
       return c;
     };
     const link = ([path, label, ico]) => {
       const on = path === active;
-      return h('a.nav-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, icon(ico), h('span', { text: label }), path === 'withdrawals' ? count() : null);
+      return h('a.nav-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, icon(ico), h('span', { text: label }), COUNTED[path] ? count(COUNTED[path]) : null);
     };
     const out = h('button.icon-btn', { type: 'button', title: 'Log out', 'aria-label': 'Log out' }, icon('logout'));
     out.addEventListener('click', logOut);
@@ -951,30 +959,38 @@
     );
     const tab = ([path, label, ico]) => {
       const on = path === active;
-      return h('a.tab-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, h('span.tab-pill', null, icon(ico)), h('span.tab-label', { text: label }), path === 'withdrawals' ? count() : null);
+      return h('a.tab-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, h('span.tab-pill', null, icon(ico)), h('span.tab-label', { text: label }), COUNTED[path] ? count(COUNTED[path]) : null);
     };
     const inMore = MORE.some(([p]) => p === active);
-    const more = h('button.tab-a', { type: 'button', cls: inMore ? 'on' : '', 'aria-haspopup': 'dialog' }, h('span.tab-pill', null, icon('more')), h('span.tab-label', { text: 'MORE' }));
+    const more = h('button.tab-a', { type: 'button', cls: inMore ? 'on' : '', 'aria-haspopup': 'dialog' }, h('span.tab-pill', null, icon('more')), h('span.tab-label', { text: 'MORE' }), count('asking'));
     more.addEventListener('click', openMore);
     F.tabbar.replaceChildren(...TABS.map(tab), more);
     paintCount();
   }
 
-  // The number of withdrawals waiting, next to WITHDRAWALS in the menus.
+  // How many wait, next to WITHDRAWALS and SUPPORT in the menus (on a phone SUPPORT is under MORE).
+  const COUNTED = { withdrawals: 'waiting', support: 'asking' };
+  const COUNT_WORDS = { waiting: ['withdrawal', 'withdrawals'], asking: ['support ticket', 'support tickets'] };
   function paintCount() {
     if (!F) return;
-    const n = state.waiting || 0;
-    for (const c of F.counts) {
+    for (const [k, c] of F.counts) {
+      const n = state[k] || 0;
       c.textContent = num(n);
-      c.title = `${plural(n, 'withdrawal', 'withdrawals')} waiting`;
+      c.title = `${plural(n, ...COUNT_WORDS[k])} waiting`;
       c.hidden = n <= 0;
     }
   }
 
-  function setWaiting(n) {
+  function setWaiting(n, k = 'waiting') {
     if (typeof n !== 'number') return;
-    state.waiting = Math.max(0, n);
+    state[k] = Math.max(0, n);
     paintCount();
+  }
+
+  // both, from HOME's answer (support: null before its tables are there)
+  function setCounts(d) {
+    setWaiting(d.withdrawals.n);
+    setWaiting(d.support ? d.support.n : 0, 'asking');
   }
 
   function openMore() {
@@ -986,7 +1002,7 @@
         { 'aria-label': 'More pages' },
         MORE.map(([path, label, ico, sub]) => {
           const on = path === active;
-          const a = h('a.more-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, h('span.act-ico', null, icon(ico)), h('div', null, h('b', { text: label }), h('small', { text: sub })), icon('chev'));
+          const a = h('a.more-a', { href: `#/${path}`, cls: on ? 'on' : '', 'aria-current': on ? 'page' : null }, h('span.act-ico', null, icon(ico)), h('div', null, h('b', { text: label }), h('small', { text: sub })), COUNTED[path] && state[COUNTED[path]] ? h('span.count', { text: num(state[COUNTED[path]]) }) : null, icon('chev'));
           a.addEventListener('click', () => s.close(true));
           return a;
         }),
@@ -1008,12 +1024,14 @@
     } catch (e) {
       if (isAuthEnd(e)) return;
     }
+    drafts.clear();
     loggedOut('You are logged out.');
   }
 
   function loggedOut(message) {
     state.user = null;
     state.waiting = null;
+    state.asking = null;
     F = null;
     closeSheets();
     showLogin(message);
@@ -1112,9 +1130,9 @@
     frame();
     noteTrail();
     await route();
-    if (state.waiting === null && F) {
+    if ((state.waiting === null || state.asking === null) && F) {
       api('GET', 'home')
-        .then((d) => setWaiting(d.withdrawals.n))
+        .then(setCounts)
         .catch(() => {});
     }
   }
@@ -1294,7 +1312,7 @@
     ['paid', 'PAID ROOMS', 'Rooms with an entry fee and a prize'],
     ['withdraw', 'WITHDRAWALS', 'Players can ask for their diamonds as rupees'],
     ['gift', 'GIFTS', 'Players can send coins to each other'],
-    ['direct_strangers', 'DIRECT WITH STRANGERS', 'A free match goes phone to phone with players who are not friends'],
+    ['direct_strangers', 'DIRECT WITH STRANGERS', 'Godot versions only: a free match goes phone to phone with players who are not friends'],
   ];
 
   function stat(href, label, ico, value, sub, extra) {
@@ -1393,6 +1411,21 @@
     return out;
   }
 
+  // THE WATCH (wa-watch; ../../watch/README.txt): each thing that is wrong now is a red line over HOME, in its own words;
+  // while its database is not connected to the panel (admin/wrangler.toml) HOME says nothing of it
+  function watchBanners(w) {
+    if (!w || w.err) return [];
+    const red = (ico, title, text) => h('div.banner.banner-bad', null, icon(ico), h('div.banner-body', null, h('b', { text: title }), h('p', { text })));
+    if (w.asleep) return [red('clock', 'THE WATCH IS ASLEEP', `${w.at ? `It looked last at ${when(w.at)}.` : 'It has not looked yet.'} When something breaks now, nobody is told.`)];
+    return w.red.map((r) => red('alert', r.what.replace(/\.$/, '').toUpperCase(), `Since ${when(r.since)}.`));
+  }
+
+  function watchSection(w) {
+    if (!w) return null;
+    const card = w.err ? ['-', 'Its database did not answer.'] : [w.asleep ? 'ASLEEP' : w.red.length ? `${num(w.red.length)} WRONG` : 'ALL IS WELL', w.at ? `Looked at ${when(w.at)}` : 'Not looked yet'];
+    return h('section.section', null, sectionHead('THE WATCH'), h('div.grid.grid-2', null, stat(null, 'EVERY FIVE MINUTES', 'clock', ...card)));
+  }
+
   function backupStat(bk) {
     if (!bk) return stat(null, 'LAST BACKUP', 'clock', 'NOT SET UP', 'The backup database is not connected yet.');
     if (bk.err) return stat(null, 'LAST BACKUP', 'clock', '-', 'The backup database did not answer.');
@@ -1411,7 +1444,7 @@
   async function pageHome(view) {
     const d = await api('GET', 'home');
     if (!view.live()) return;
-    setWaiting(d.withdrawals.n);
+    setCounts(d);
     const f = d.features || {};
     const banner = d.maintenance
       ? h(
@@ -1421,7 +1454,7 @@
           h(
             'div.banner-body',
             null,
-            h('b', { text: 'MAINTENANCE: COINS CLOSED' }),
+            h('b', { text: 'MAINTENANCE: COINS AND NEW MATCHES CLOSED' }),
             h('p', { text: `Players see: ${d.maintenance}` }),
             h('div.btns', null, h('a.btn.btn-sm', { href: hrefOf('settings', { key: 'maintenance' }) }, icon('settings'), 'CHANGE IN SETTINGS')),
           ),
@@ -1431,8 +1464,14 @@
     if (d.withdrawals.n > 0) {
       needs.push(act('#/withdrawals', 'withdraw', 'WITHDRAWALS WAITING', rupees(d.withdrawals.coins), `${plural(d.withdrawals.n, 'request', 'requests')} to pay by UPI`));
     }
+    if (d.support && d.support.n > 0) {
+      needs.push(act('#/support', 'chat', 'SUPPORT TICKETS WAITING', num(d.support.n), `The first since ${when(d.support.since)}`));
+    }
     if (d.orphans && d.orphans.n > 0) {
       needs.push(act(hrefOf('tx', { tab: 'orders', state: 'orphan' }), 'refund', 'PAYMENTS TO REFUND', rupees(d.orphans.inr), `${plural(d.orphans.n, 'payment', 'payments')} for deleted players: refund by UPI`));
+    }
+    if (d.packs_cheap) {
+      needs.push(act(hrefOf('settings', { key: 'packs' }), 'withdraw', 'WITHDRAW IS OFF ON EVERY PHONE', 'COIN PACKS', 'A pack sells a coin for less than ₹1. Change it in SETTINGS.', true));
     }
     const limitHref = hrefOf('settings', { key: 'max_accounts' });
     if (d.accounts >= d.limit) {
@@ -1442,7 +1481,7 @@
     }
     const needBox = needs.length
       ? h('div.grid.grid-acts', null, needs)
-      : h('div.calm', null, h('span.act-ico', null, icon('check')), h('div', null, h('b', { text: 'NOTHING NEEDS YOU NOW' }), h('span', { text: 'No withdrawals waiting, no payments to refund.' })));
+      : h('div.calm', null, h('span.act-ico', null, icon('check')), h('div', null, h('b', { text: 'NOTHING NEEDS YOU NOW' }), h('span', { text: `No withdrawals waiting, no payments to refund${d.support ? ', nobody waits in SUPPORT' : ''}.` })));
     const pct = d.limit > 0 ? Math.min(100, Math.round((d.accounts / d.limit) * 100)) : 100;
     const bar = h('i');
     bar.style.width = `${pct}%`;
@@ -1450,6 +1489,7 @@
     const give = button('GIVE A BONUS', 'gift', 'btn-primary', () => bonusSheet(() => route(true)));
     view.show(
       banner,
+      ...watchBanners(d.watch),
       ...backupBanners(d.backup),
       h('section.section', null, sectionHead('NEEDS YOU', h('span.meta', { text: `As of ${timeOf(Date.now())}, India time` })), needBox),
       h(
@@ -1478,6 +1518,7 @@
         ),
       ),
       downloadsSection(d.downloads),
+      watchSection(d.watch),
       h('section.section', null, sectionHead('BACKUP AND CRASHES'), h('div.grid.grid-2', null, backupStat(d.backup), crashStat(d.crashes))),
       // (a box, not a section: its two cards are the sections, each with its heading)
       h(
@@ -1489,12 +1530,12 @@
           h(
             'section.card',
             null,
-            h('div.card-head', null, h('h2.card-title', { text: 'GAME STATUS' }), d.maintenance ? badge('COINS CLOSED', 'bad') : badge('OPEN', 'good')),
+            h('div.card-head', null, h('h2.card-title', { text: 'GAME STATUS' }), d.maintenance ? badge('MAINTENANCE', 'bad') : badge('OPEN', 'good')),
             h(
               'div.card-body',
               null,
               kv([['NOTICE', d.notice ? d.notice : h('span.dim', { text: 'No notice' })]]),
-              h('div.pills', null, FEATURES.map(([k, t]) => pill(t, { off: f[k] === false, ico: f[k] === false ? 'x' : 'check', sr: f[k] === false ? ' off' : ' on' }))),
+              h('div.pills', null, [...FEATURES.map(([k, t]) => [t, f[k] !== false]), ['NEW ONLINE MATCHES', d.match_open !== false]].map(([t, on]) => pill(t, { off: !on, ico: on ? 'check' : 'x', sr: on ? ' on' : ' off' }))),
               h('div.btns', null, h('a.btn.btn-sm', { href: hrefOf('settings', { key: 'features' }) }, icon('settings'), 'CHANGE IN SETTINGS')),
             ),
           ),
@@ -1643,8 +1684,8 @@
     view.show(seg, lede, list, more);
   }
 
-  // A review mark of a withdrawal request in words (admin/src/collusion.js: a sign that two
-  // accounts may play for each other; the owner looks before paying, nothing is held back).
+  // A review mark of a withdrawal request in words (admin/src/collusion.js: a sign that it is worth a
+  // look before it is paid; nothing is held back).
   function markText(m, w) {
     if (m === 'same_loser' && w.loser) return `${w.loser.name} lost to them ${plural(w.loser.n, 'time', 'times')} in ${GIFTS_SEEN_D} days`;
     if (m === 'gift_loser') return `Got ${num(w.gifts_losers)} coins as gifts from players who lost to them`;
@@ -2545,7 +2586,7 @@
           h('div.receipt-big', null, icon('coin'), num(r.escrow), h('small', { text: `back to ${plural(held.length, 'player', 'players')}` })),
           h('dl', null, h('dt', { text: 'ROOM' }), h('dd', { text: `${r.name || 'Room'} (${r.code})` }), held.length ? [h('dt', { text: 'BACK TO' }), h('dd', null, held.map((e) => h('div', { text: `${e.name || short(e.pid)}: ${feeText(e)}` })))] : null),
         ),
-        h('p.help', { text: 'Each fee goes back to the wallet it came from. The room ends at once.' }),
+        h('p.help', { text: 'Each fee goes back to the wallet it came from. The room ends at once: a match under way pays nobody.' }),
       ],
       fields: [fReason],
       submit: 'YES, REFUND',
@@ -2994,7 +3035,7 @@
 
   // ---------------------------------------------------------------- SETTINGS
   const GROUPS = [
-    ['THE GAME', ['maintenance', 'notice', 'features', 'room_pass', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
+    ['THE GAME', ['maintenance', 'notice', 'features', 'match_open', 'match_host', 'match_friends_only', 'paid_same_app', 'match_integrity_refuse']],
     ['MONEY', ['packs', 'fees', 'paid_sizes', 'paid_rooms_day_max', 'withdraw_amounts', 'withdraw_min_bought', 'gift_amounts', 'gift_daily_max', 'signup_bonus']],
     ['GIFT RULES', ['gift_hold_h', 'gift_min_age_d', 'gift_restore_wait_h', 'gift_receive_max']],
     ['MONEY SAFETY', ['withdraw_restore_wait_h', 'recovery_keyed']],
@@ -3002,25 +3043,28 @@
     ['PLAYERS AND UPDATES', ['max_accounts', 'min_version_code', 'update_url']],
     ['CHAT', ['chat_keep_h']],
     ['THE RELAY', ['relay_exact_subs', 'relay_replay_check', 'relay_signed_door']],
+    ['SUPPORT', ['support']],
     ['INBOX', ['notes']],
-    ['ONLINE MATCHES', ['net_stats', 'paid_rtt_cap_ms']],
+    ['ONLINE MATCHES ON CLOUDFLARE', ['room_pass', 'net_stats', 'paid_rtt_cap_ms']],
   ];
   const SERVER_SIDE = 'Works for every game version: the server does it.';
+  // (match/src/node reads none of the runtime settings; design MATCH_SERVER.txt ROUND TRIPS)
+  const CF_ONLY = 'Only for rooms on Cloudflare (wa-match): our own match server does not know this setting.';
   const SET = {
     maintenance: {
       title: 'MAINTENANCE',
       type: 'text',
       max: 120,
-      what: 'Text here closes the coin parts for everybody and shows them the text. Free play goes on.',
+      what: 'Text here closes the coin parts and new online matches, and players see it. Running matches go on.',
       empty: 'Empty: nothing is closed',
-      old: `${OLD} do not show the text; their coin buttons say SERVER NOT REACHABLE.`,
+      old: `${OLD} say SERVER NOT REACHABLE, not the text. The Godot versions keep their free matches.`,
     },
     notice: { title: 'NOTICE', type: 'text', max: 120, what: 'One line every phone shows on the main screen. Empty: no notice.', empty: 'Empty: no notice', old: `${OLD} do not show it.` },
     features: { title: 'SWITCHES', type: 'features', what: 'Parts of the game, on or off for everybody.', old: `${OLD} still show the buttons of a part that is off; they say SERVER NOT REACHABLE.` },
     packs: {
       title: 'COIN PACKS',
       type: 'packs',
-      what: 'The packs BUY COINS sells: an id, its COINS and its price (default: 1 coin = ₹1).',
+      what: 'The packs BUY COINS sells: an id, its COINS and its price, ₹1 a coin or more.',
       old: `${OLD} show their own old packs; buying one fails until the player updates.`,
     },
     fees: { title: 'ROOM FEES', type: 'list', unit: 'coin', what: 'The entry fees (COINS) a player can pick for a PAID ROOM.', old: `${OLD} offer 5, 10, 20, 30, 40 and 50; a fee missing here fails (SERVER NOT REACHABLE).` },
@@ -3031,7 +3075,7 @@
       label: 'PLAYERS A SIDE',
       hint: 'One or more of 1, 2 and 4, with commas.',
       what: 'How many players a side a new PAID ROOM can have. A room that is open already goes on.',
-      old: `${OLD} still offer 1, 2 and 4; a size missing here fails (PAID ROOMS ARE SWITCHED OFF FOR NOW).`,
+      old: 'The Godot versions still offer 1, 2 and 4; for a missing one 1.14.1 says NOT AVAILABLE RIGHT NOW.',
     },
     paid_rooms_day_max: {
       title: 'PAID ROOMS A DAY',
@@ -3041,7 +3085,7 @@
       unit: 'rooms',
       zero: 'no limit',
       what: 'The most PAID ROOMS one player can make in 24 hours; he can join twice as many. 0: no limit.',
-      old: 'Every game version: past it the game says TOO MANY REQUESTS, TRY LATER.',
+      old: 'Past it the new game says TOO MANY PAID ROOMS TODAY, Godot versions TOO MANY REQUESTS, TRY LATER.',
     },
     withdraw_amounts: { title: 'WITHDRAWAL AMOUNTS', type: 'list', unit: 'gem', what: 'How many DIAMONDS a player can withdraw at a time (1 diamond = ₹1).', old: `${OLD} offer 50 and 100; an amount missing here fails (they say CHECK UPI ID).` },
     withdraw_min_bought: {
@@ -3113,7 +3157,7 @@
       min: 0,
       max: 1000000,
       zero: 'no minimum',
-      what: 'Phones with an older game (its version code) are asked to update. 0: no minimum.',
+      what: 'An older game (its version code) has to update before it plays online. 0: no minimum.',
       old: `${OLD} do not read it, so they are never asked.`,
     },
     update_url: {
@@ -3147,7 +3191,8 @@
       max: 19,
       what: 'Paid rooms only for this game version or newer, such as 1.14.1. Empty: every version.',
       empty: 'Empty: every version',
-      old: 'The server checks the version each phone gave; older phones get UPDATE NEEDED.',
+      // (the version NAME each phone gave at its hello; a phone below it gets UPDATE NEEDED)
+      old: "Never higher than the newest game's own version: that would keep everybody out.",
     },
     adult_only: {
       title: '18+ FOR MONEY',
@@ -3163,13 +3208,19 @@
       unit: 'rupees',
       zero: 'no limit',
       what: 'The most rupees one player can spend on coins in 24 hours (paid and open orders). 0: no limit.',
-      old: 'Every game version: past it the game says TOO MANY ORDERS TODAY until the 24 hours pass.',
+      old: 'Past it the new game says what the limit is, the Godot versions TOO MANY ORDERS TODAY.',
     },
     notes: {
       title: 'INBOX MESSAGES',
       type: 'flag',
       what: 'Each coin move also leaves a message in the INBOX of the player it reached.',
-      old: 'Turn off at once on any money error: coin moves then run exactly as before.',
+      old: 'No game shows an INBOX yet: leave it off. On any money error turn it off at once.',
+    },
+    support: {
+      title: 'SUPPORT IN THE GAME',
+      type: 'flag',
+      what: 'Players write to you from the game, and you answer them on the SUPPORT page.',
+      old: 'Only the new game has the page: players of older versions cannot write to you.',
     },
     reserved_names: {
       title: 'RESERVED NAMES',
@@ -3180,32 +3231,38 @@
     room_pass: {
       title: 'ROOM PASS',
       type: 'flag',
-      what: 'Cloudflare room links carry a pass; wa-match refuses others. Turn on once wa-api and wa-match run.',
-      old: SERVER_SIDE,
+      what: 'wa-match makes matches only while this is on: its room links carry a pass. Off: no new match there.',
+      old: CF_ONLY,
+    },
+    match_open: {
+      title: 'NEW ONLINE MATCHES',
+      type: 'flag',
+      what: 'OFF: no new match in the new game, free or paid: NOT AVAILABLE RIGHT NOW. Running ones go on.',
+      old: 'The Godot versions play phone to phone: nothing changes for them.',
     },
     match_friends_only: {
       title: 'FRIENDS ONLY IN MATCHMAKING',
       type: 'flag',
-      what: 'Online quick matches follow each player\'s DUEL CHALLENGES FROM: FRIENDS meets only friends, NOBODY cannot search. Blocks always count.',
-      old: 'Only the new game sends it; older versions search as before.',
+      what: 'Quick matches obey DUEL CHALLENGES FROM: FRIENDS meets friends only, NOBODY cannot search.',
+      old: 'Only the new game sends it; Godot versions search as before. A BLOCKED list always counts.',
     },
     paid_same_app: {
       title: 'PAID ROOMS: SAME APP ONLY',
       type: 'flag',
-      what: 'A Unity phone cannot join a paid room made in the Godot game, nor the other way. Nothing is paid.',
+      what: 'A Godot phone cannot join a paid room of the Unity game. The other way is always refused.',
       old: 'Godot versions send no app: their rooms, and rooms made before this, count as the Godot game\'s.',
     },
     match_integrity_refuse: {
       title: 'REFUSE RE-SIGNED GAMES',
       type: 'flag',
-      what: 'A game not signed with our key gets no quick or custom seat and cannot make or join a paid room.',
-      old: 'Only builds that send the check can be refused; older versions play as before.',
+      what: 'A game that reports a signature that is not ours gets no quick match and no custom room.',
+      old: 'Only a game that sends the report is refused; paid rooms too, once games send it there.',
     },
     relay_exact_subs: {
       title: 'RELAY: NO WIDE LISTENING',
       type: 'flag',
       what: 'A phone may listen with a wildcard only as the games do: cards, room cards, its own letters.',
-      old: 'Every version from 1.12 to 1.14.1 listens only so: nothing changes for them.',
+      old: 'Every game version listens only so, the new game too: nothing changes for them.',
     },
     relay_replay_check: {
       title: 'RELAY: NO REPEATED LOGIN',
@@ -3219,11 +3276,18 @@
       what: 'The relay opens a line only when its request brings the account\'s sign-in, as the new game does.',
       old: 'Versions up to 1.14.1 bring none: with it on they get no line. Turn on once the new game is out.',
     },
+    match_host: {
+      title: 'MATCH SERVER',
+      type: 'choice',
+      options: [['cf', 'CLOUDFLARE'], ['node', 'OWN MACHINE']],
+      what: 'Where new matches are made. Running matches, lobbies and started paid rooms stay where they are.',
+      old: SERVER_SIDE,
+    },
     net_stats: {
       title: 'ROUND-TRIP COUNTS',
       type: 'flag',
       what: 'wa-match counts round trips by Cloudflare data centre and day. Nothing of a player is kept.',
-      old: SERVER_SIDE,
+      old: CF_ONLY,
     },
     paid_rtt_cap_ms: {
       title: 'PAID ROOM LAG LIMIT',
@@ -3233,7 +3297,7 @@
       unit: 'ms',
       zero: 'off',
       what: 'A paid room keeps out round trips over this; not full in 60 s, it is called off. 0: off. Plan: 150.',
-      old: SERVER_SIDE,
+      old: CF_ONLY,
     },
   };
   const OLD_PACKS = ['c10', 'c100', 'c500', 'c1000'];
@@ -3245,6 +3309,8 @@
     if (key === 'packs') return Array.isArray(v) ? v.map((p) => `${p.id}: ${num(p.coins)} coins for ${rupees(p.inr)}`).join('; ') : '-';
     if (Array.isArray(v)) return v.map(num).join(', ');
     if (typeof v === 'number') return v === 0 && SET[key] && SET[key].zero ? `0 (${SET[key].zero})` : num(v);
+    const choice = SET[key] && SET[key].options && SET[key].options.find(([o]) => o === v);
+    if (choice) return choice[1];
     if (typeof v === 'string') return v === '' ? '(empty)' : v;
     if (typeof v === 'boolean') return v ? 'ON' : 'OFF';
     return JSON.stringify(v);
@@ -3287,6 +3353,8 @@
   function settingRow(s) {
     const m = SET[s.key] || { title: s.key.toUpperCase(), type: 'json', what: '' };
     const on = s.key === 'maintenance' && !!s.value;
+    // (packs saved before the API refused them: admin/src/runtime.js cheapPack)
+    const cheap = m.type === 'packs' && Array.isArray(s.value) && s.value.some((p) => Number(p.inr) < p.coins);
     const change = h('button.btn.btn-sm', { type: 'button', 'aria-label': `Change ${m.title}` }, 'CHANGE');
     change.addEventListener('click', () => settingSheet(s, m));
     // (a setting at its default says nothing more: only a changed one has its CHANGED and who did
@@ -3296,10 +3364,11 @@
     else if (s.stored) meta = `Default: ${settingPlain(s.key, s.def)} · changed by ${s.by || '-'}${s.at ? `, ${when(s.at)}` : ''}`;
     return h(
       'div.set',
-      { id: `set-${s.key}`, cls: s.bad ? 'bad-set' : on ? 'hot-set' : '' },
-      h('h3.set-title', null, m.title, s.bad ? badge('NOT VALID', 'bad') : on ? badge('COINS CLOSED', 'bad') : s.stored ? badge('CHANGED', 'info') : null),
+      { id: `set-${s.key}`, cls: s.bad ? 'bad-set' : on || cheap ? 'hot-set' : '' },
+      h('h3.set-title', null, m.title, s.bad ? badge('NOT VALID', 'bad') : on ? badge('ON', 'bad') : cheap ? badge('WITHDRAW OFF', 'bad') : s.stored ? badge('CHANGED', 'info') : null),
       change,
       h('p.set-what', { text: m.what }),
+      cheap ? h('div.msg.msg-bad', null, icon('alert'), h('span', { text: 'A pack sells a coin for less than ₹1: every phone has turned WITHDRAW off.' })) : null,
       h('div.set-now', null, settingView(s.key, s.value, m)),
       meta ? h('p.set-meta', { text: meta }) : null,
     );
@@ -3373,6 +3442,10 @@
       const r = switchRow(m.title, '', v === true);
       return { field: group('SWITCH', h('div', null, r.el)), read: () => r.input.checked };
     }
+    if (m.type === 'choice') {
+      const box = selectBox(m.options, v);
+      return { field: field('NEW VALUE', box), read: () => box.value };
+    }
     if (m.type === 'features') {
       const rows = FEATURES.map(([k, t, sub]) => [k, switchRow(t, sub, v[k] !== false)]);
       const g = group('SWITCHES', h('div', null, rows.map(([, r]) => r.el)));
@@ -3393,7 +3466,7 @@
         const fCoins = field('COINS', coins);
         const fInr = field('PRICE ₹', inr);
         const del = h('button.icon-btn', { type: 'button', title: 'Remove this pack', 'aria-label': 'Remove this pack' }, icon('trash'));
-        const row = { el: h('div.pack-ed', null, fId, fCoins, fInr, del), id, coins, inr, fId, fCoins, fInr };
+        const row = { el: h('div.pack-ed', null, fId, fCoins, fInr, del, fId.err, fCoins.err, fInr.err), id, coins, inr, fId, fCoins, fInr };
         del.addEventListener('click', () => {
           rows.splice(rows.indexOf(row), 1);
           row.el.remove();
@@ -3424,6 +3497,7 @@
             if (c === null) throw new Problem(`1 to ${num(1000000)}.`, r.fCoins);
             const p = r.inr.value.trim();
             if (!/^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(p) || Number(p) < 1 || Number(p) > 100000) throw new Problem('₹1 to ₹1,00,000.', r.fInr);
+            if (Number(p) < c) throw new Problem('A coin costs ₹1 or more: with a cheaper one every phone turns WITHDRAW off.', r.fInr);
             return { id, coins: c, inr: p };
           });
         },
@@ -3443,8 +3517,8 @@
     };
   }
 
-  // What games 1.13.0 and older do with a setting (they read none): said in its CHANGE sheet, at
-  // once and again before YES, not on every row of SETTINGS.
+  // What the games do with a setting, above all those that do not read it (1.13.0 and older read
+  // none): said in its CHANGE sheet, at once and again before YES, not on every row of SETTINGS.
   const oldLine = (m) => h('p.set-old', null, icon('phone'), h('span', { text: m.old }));
 
   // CHANGE: the editor, then NOW and NEW, then YES.
@@ -3452,7 +3526,8 @@
     const ed = editorFor(s, m);
     const note = textInput({ maxLength: 120, enterKeyHint: 'done' });
     const fNote = field('NOTE FOR THE AUDIT LOG', note, { opt: 'OPTIONAL' });
-    const reset = s.stored ? h('button.btn.btn-ghost.btn-sm', { type: 'button' }, icon('refund'), 'RESET TO DEFAULT') : null;
+    // (a choice is changed back by choosing: the server keeps when, src/match.js AFTER A SWITCH)
+    const reset = s.stored && m.type !== 'choice' ? h('button.btn.btn-ghost.btn-sm', { type: 'button' }, icon('refund'), 'RESET TO DEFAULT') : null;
     const now = (v) => h('div', null, h('span.lbl', { text: 'NOW' }), settingView(s.key, v, m));
     changeSheet({
       title: m.title,
@@ -3469,9 +3544,9 @@
         const closes = s.key === 'maintenance' && !!value && !s.value;
         const opens = s.key === 'maintenance' && !value && !!s.value;
         const review = [h('div.diff', null, now(s.value), h('div.new', null, h('span.lbl', { text: 'NEW' }), settingView(s.key, value, m)))];
-        if (closes) review.push(h('div.msg.msg-bad', null, icon('alert'), h('span', { text: 'The coin parts close for everybody within a minute. Free play goes on.' })));
+        if (closes) review.push(h('div.msg.msg-bad', null, icon('alert'), h('span', { text: 'Coins and new online matches close within a minute. Matches under way go on.' })));
         // (the server opens them within a minute; a phone in a maintenance asks again every minute)
-        if (opens) review.push(h('div.msg.msg-good', null, icon('check'), h('span', { text: 'The coin parts open again within 2 minutes.' })));
+        if (opens) review.push(h('div.msg.msg-good', null, icon('check'), h('span', { text: 'Coins and online matches open again within 2 minutes.' })));
         if (m.old) review.push(oldLine(m));
         if (reason) review.push(h('p.help', { text: `Note: ${reason}` }));
         return { payload: { key: s.key, value, reason }, sig: JSON.stringify([value, reason]), review, yes: 'YES, SAVE', danger: closes };
@@ -3801,6 +3876,8 @@
     ['reports_clear', 'NO VIOLATION'],
     ['reports_ban', 'BAN'],
     ['bans_lift', 'Ban LIFTED'],
+    ['support_answer', 'Support ticket ANSWERED'],
+    ['support_close', 'Support ticket CLOSED'],
     ['crash_state', 'Crash state'],
   ];
   const ACTION_TEXT = Object.fromEntries(ACTIONS);
@@ -3837,6 +3914,8 @@
     reports_clear: ['check', 'good'],
     reports_ban: ['block', 'bad'],
     bans_lift: ['unlock', 'good'],
+    support_answer: ['chat', 'info'],
+    support_close: ['check', ''],
     crash_state: ['alert', 'info'],
   };
   const DETAIL_KEYS = {
@@ -3889,6 +3968,10 @@
     paid_at: 'Payment came',
     until: 'Goes back by itself',
     paid: 'Was paid',
+    ticket: 'Ticket',
+    topic: 'About',
+    closed: 'Closed with it',
+    answered: 'Had an answer',
   };
   const WD_WORD = { requested: 'WAITING', paid: 'PAID', rejected: 'REJECTED' };
   // the state of an order or a withdrawal in the words of its own page
@@ -3942,6 +4025,8 @@
       else if (k === 'to') text = who(v, d.name);
       else if (k === 'other') text = h('a.mono.ref', { href: hrefOf('tx', { tab: 'orders', q: v }), text: v });
       else if (k === 'other_player') text = who(v);
+      else if (k === 'ticket') text = h('a.ref', { href: ticketHref(v), text: `#${v}` });
+      else if (k === 'topic') text = TOPIC_TEXT[v] || v;
       else if (k === 'inr') text = rupees(v);
       else if (k === 'paid_at') text = when(v);
       else if (k === 'until') text = v.before === v.after ? when(v.after) : [v.before, v.after].map((x) => (x ? when(x) : 'never')).join(' → ');
@@ -4077,9 +4162,9 @@
     leave: 'Not cleared: too few refereed matches, or they left too many of them.',
     error: 'The automatic check failed: the logs of wa-api say why.',
   };
-  // what a ban here does: the ticket of an online match of the new game reads it; the current
-  // game asks for no ticket, so only BLOCK keeps its players out
-  const BAN_SCOPE = ['A ban here stops online matches in the new game only.', 'For players of the current game (1.13, 1.14), use BLOCK on PLAYERS.'];
+  // what a ban here does: the ticket of an online match of the new game reads it; the Godot
+  // versions ask for no ticket, so only BLOCK keeps their players out
+  const BAN_SCOPE = ['A ban here stops online matches in the new game only.', 'For players of the Godot versions (1.14.1 and older), use BLOCK on PLAYERS.'];
   // a ban's length (the server's BAN_DAYS; 0: for good)
   const BAN_LENGTHS = [
     ['1', '1 DAY'],
@@ -4258,9 +4343,24 @@
     view.show(...banners, h('div.player', null, h('div.player-main', null, main), h('div.player-side', null, tabs)));
   }
 
-  // a live paid entry: an automatic ban waits for its end; one given here keeps him out of it
+  // a live paid entry: an automatic ban waits for its end; one given here leaves that room as it is (his
+  // fee is paid, so his seat stays his: ../../src/match.js ticket, ../../src/challenges.js A BANNED
+  // PLAYER). FORCE REFUND ends the room: nobody wins, and a match under way pays nobody. BLOCK refuses
+  // every coin action (WITHDRAW, GIFT, another paid room) and every new ticket
   const paidLine = (tid) =>
-    h('div.warn-line', null, icon('alert'), h('span', null, 'IN A PAID ROOM NOW: a ban keeps them out of the match they paid for. ', h('a.mono.ref', { href: hrefOf('tx', { ref: tid }), text: tid })));
+    h(
+      'div.warn-line',
+      null,
+      icon('alert'),
+      h(
+        'div',
+        null,
+        'IN A PAID ROOM NOW: a ban does not stop this match, and a prize they win stays theirs. ',
+        'To stop it: FORCE REFUND on ROOMS (every fee goes back). BLOCK stops their WITHDRAW too. ',
+        h('a.mono.ref', { href: hrefOf('tx', { ref: tid }), text: tid }),
+        h('div.btns', null, h('a.btn.btn-sm', { href: hrefOf('rooms', { state: 'running' }) }, icon('rooms'), 'RUNNING ROOMS')),
+      ),
+    );
 
   // one report: who, why, where, the words and copied lines as typed, and what became of it
   function reportRow(r) {
@@ -4717,6 +4817,379 @@
     });
   }
 
+  // ---------------------------------------------------------------- SUPPORT
+  // What players write to the team from the game, and the team's answers (README.txt SUPPORT; the
+  // API: src/support.js). A player's words are a player's text: put in as text, like every name here.
+  const SUPPORT_TABS = [
+    ['waiting', 'WAITING'],
+    ['answered', 'ANSWERED'],
+    ['closed', 'CLOSED'],
+  ];
+  const SUPPORT_LEDE = {
+    waiting: 'Players who wait for an answer, the longest wait first.',
+    answered: 'The newest answer first. With no word from the player a ticket closes by itself after 7 days.',
+    closed: 'The newest first. A closed ticket is deleted after 90 days.',
+  };
+  // the topics, in the words of the game's SUPPORT page (the server's TOPICS)
+  const TOPIC_TEXT = {
+    payment: 'PAYMENT',
+    withdraw: 'WITHDRAWAL',
+    room: 'PAID ROOM',
+    account: 'ACCOUNT',
+    bug: 'BUG',
+    privacy: 'DATA & PRIVACY',
+    idea: 'IDEA',
+    other: 'SOMETHING ELSE',
+  };
+  const TICKET_RE = /^[1-9][0-9]{0,15}$/;
+  const ticketHref = (id) => `#/ticket/${encodeURIComponent(id)}`;
+  const supportOff = () => emptyBox('chat', 'SUPPORT IS NOT SET UP', 'Apply migration 0022 first: it makes the tables for the tickets.');
+  // how long a player waits (red after a day), or what became of the ticket
+  const waitBadge = (t) => {
+    const age = Date.now() - t.since;
+    return h('span.badge', { cls: age > DAY_MS ? 'b-bad' : 'b-warm', title: 'Waiting for' }, icon('clock', 'ico-sm'), lasted(age));
+  };
+  const ticketBadge = (t) => (t.state === 'open' ? waitBadge(t) : t.state === 'answered' ? badge('ANSWERED', 'info') : badge('CLOSED'));
+  const closedText = (t) => (t.closed_by ? `Closed by ${t.closed_by}` : 'Closed by itself');
+  const sinceText = (t) => `${t.state === 'open' ? 'Waiting since' : t.state === 'answered' ? 'Answered' : closedText(t)} ${when(t.since)}`;
+  // the players see no SUPPORT page while the setting is off
+  const supportOffBanner = () =>
+    h(
+      'div.banner.banner-info',
+      null,
+      icon('info'),
+      h(
+        'div.banner-body',
+        null,
+        h('b', { text: 'SUPPORT IS OFF IN THE GAME' }),
+        h('p', { text: 'Players cannot write now. They read an answer only once it is on again.' }),
+        h('div.btns', null, h('a.btn.btn-sm', { href: hrefOf('settings', { key: 'support' }) }, icon('settings'), 'CHANGE IN SETTINGS')),
+      ),
+    );
+
+  async function pageSupport(view, params) {
+    const v = SUPPORT_TABS.some(([k]) => k === params.get('view')) ? params.get('view') : 'waiting';
+    const topic = Object.hasOwn(TOPIC_TEXT, params.get('topic') || '') ? params.get('topic') : '';
+    const first = await api('GET', 'support', { view: v, topic });
+    if (!view.live()) return;
+    if (first.off) {
+      view.show(supportOff());
+      return;
+    }
+    const c = first.counts;
+    setWaiting(c.waiting, 'asking');
+    const [list, more] = pager({
+      first,
+      more: (after) => api('GET', 'support', { view: v, topic, after }),
+      row: ticketRow,
+      empty: topic
+        ? emptyBox('chat', 'NONE ABOUT THIS', 'Pick another topic, or ALL.')
+        : v === 'waiting'
+          ? emptyBox('check', 'NOBODY IS WAITING', 'What players write to the team shows up here.')
+          : emptyBox('chat', v === 'answered' ? 'NO ANSWERED TICKETS' : 'NO CLOSED TICKETS', ''),
+    });
+    view.show(
+      first.on ? null : supportOffBanner(),
+      h(
+        'nav.seg',
+        { 'aria-label': 'Tickets by state' },
+        SUPPORT_TABS.map(([k, label]) =>
+          h(
+            'a.seg-a',
+            { href: hrefOf('support', { view: k === 'waiting' ? '' : k, topic }), cls: k === v ? 'on' : '', 'aria-current': k === v ? 'page' : null },
+            label,
+            k === 'closed' ? null : h('span.seg-n', { cls: k === 'waiting' && c.waiting ? 'warm' : '', text: num(c[k]) }),
+          ),
+        ),
+      ),
+      h(
+        'nav.chips',
+        { 'aria-label': 'Topic' },
+        [['', 'ALL'], ...Object.entries(TOPIC_TEXT)].map(([k, label]) =>
+          h('a.chip', { href: hrefOf('support', { view: v === 'waiting' ? '' : v, topic: k }), cls: k === topic ? 'on' : '', 'aria-current': k === topic ? 'true' : null, text: label }),
+        ),
+      ),
+      h('p.lede', { text: SUPPORT_LEDE[v] }),
+      list,
+      more,
+    );
+  }
+
+  // one ticket of the list (a link to its page): who, what about, how long he waits, the newest words
+  function ticketRow(t) {
+    const gone = t.name === null;
+    return h(
+      'a.row.orow',
+      { href: ticketHref(t.id) },
+      h(
+        'div.who',
+        null,
+        avatar(t.pid, gone ? '' : t.name),
+        h(
+          'div',
+          null,
+          h('div.name.one', { text: gone ? `deleted player ${short(t.pid)}` : t.name || '(no name)' }),
+          h('div.meta', null, TOPIC_TEXT[t.topic] || t.topic, h('span.dotsep', { text: `#${t.id}` })),
+        ),
+      ),
+      h('div.cell-r', null, t.state === 'open' ? waitBadge(t) : t.unread ? badge('NOT READ YET') : null),
+      h('div.o-meta.say-line', { dir: 'auto', text: t.text || '-' }),
+      h('div.o-meta.meta', { text: `${sinceText(t)}${t.msgs > 1 && t.state !== 'closed' ? `, ${num(t.msgs)} messages` : ''}` }),
+    );
+  }
+
+  // The words typed for a ticket and not sent yet: kept while the admin looks at the player or the
+  // order and comes back, and when a refused answer loads the talk again.
+  const drafts = new Map();
+  const oneLine = (t) => t.replace(/\s+/g, ' ').trim();
+
+  async function pageTicket(view, params, id) {
+    if (!TICKET_RE.test(id)) throw new ApiError(400, { msg: 'That is not the number of a ticket.' });
+    const d = await api('GET', 'ticket', { id });
+    if (!view.live()) return;
+    if (d.off) {
+      view.show(supportOff());
+      return;
+    }
+    const t = d.ticket;
+    const a = d.player;
+    const name = a ? a.name || '(no name)' : `deleted player ${short(t.pid)}`;
+    view.title('TICKET', `Ticket ${t.id}, ${name}`);
+    setWaiting(d.waiting, 'asking');
+    // (an answer that went out although its reply got lost: here it is, so the box needs its words no
+    // more, and the same words sent again later are a new answer)
+    const ours = d.msgs.filter((m) => m.who === 'team');
+    const last = ours.at(-1);
+    if (last && last.admin === state.user && oneLine(last.text) === oneLine(drafts.get(t.id) || '')) {
+      drafts.delete(t.id);
+      opDone(`ticket:${t.id}`);
+    }
+
+    // who cannot read an answer, and why
+    const banners = [d.on ? null : supportOffBanner()];
+    if (!a) banners.push(bannerBox('bad', 'trash', 'DELETED', ['This account is not there any more: nobody reads an answer.']));
+    else if (a.state === 'blocked') banners.push(bannerBox('bad', 'block', 'BLOCKED', ['A blocked player cannot open SUPPORT in the game: they read no answer until you UNBLOCK them.']));
+    else if (a.state === 'moved') banners.push(bannerBox('info', 'phone', 'MOVED TO A NEW PHONE', ['The ticket goes along: they read an answer when they open SUPPORT on the new phone.']));
+
+    // the talk
+    const notRead = ours.slice(-t.unread || Infinity);
+    const talk = h(
+      'section.card',
+      null,
+      h('div.card-head', null, icon('chat'), h('h2.card-title', { text: TOPIC_TEXT[t.topic] || t.topic }), ticketBadge(t)),
+      h(
+        'div.card-body',
+        null,
+        h('p.meta', null, `Ticket #${t.id} of `, who(t.pid, a ? a.name : null)),
+        h('p.meta', { text: t.state === 'answered' ? `Closes by itself on ${dateOf(t.closes_at)} if the player writes no more.` : `${sinceText(t)}.` }),
+        d.older > 0 ? h('p.help', { text: `${plural(d.older, 'older message is', 'older messages are')} not shown.` }) : null,
+        h(
+          'ol.talk',
+          { 'aria-label': 'Messages, the oldest first' },
+          d.msgs.map((m) =>
+            h(
+              'li.say',
+              { cls: m.who === 'team' ? 'say-team' : '' },
+              h('div.say-words', { dir: 'auto', text: m.text }),
+              h('div.meta', null, h('b', { text: m.who === 'team' ? m.admin || 'the team' : name }), h('span.dotsep', { text: when(m.at) }), notRead.includes(m) ? h('span.dotsep', { text: 'not read yet' }) : null),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // the player, as on the page PLAYER
+    const ban = a ? banEnd([a.auto_ban, a.owner_ban]) : null;
+    const main = [
+      h(
+        'section.card.hero',
+        null,
+        avatar(t.pid, a ? a.name : '', true),
+        h(
+          'div.hero-text',
+          null,
+          h('h2.hero-name', { text: name }),
+          h('div.hero-badges', null, stateBadge(a ? a.state : 'deleted'), ban !== null ? badge('BANNED', 'bad') : null),
+          copyBox(t.pid, 'the player id'),
+          h('div.btns', null, h('a.btn.btn-sm', { href: userHref(t.pid) }, icon('user'), 'PLAYER PAGE')),
+        ),
+      ),
+    ];
+    if (a) {
+      main.push(
+        h(
+          'div.wallets',
+          null,
+          h('div.wallet', null, h('div.wallet-label', null, icon('coin'), 'COINS'), fit(h('div.wallet-value', { text: num(a.deposit) }))),
+          h('div.wallet', null, h('div.wallet-label', null, icon('gem'), 'DIAMONDS'), fit(h('div.wallet-value', { text: num(a.winning) }))),
+        ),
+      );
+    }
+    main.push(
+      card(
+        'DETAILS',
+        '',
+        kv([
+          ['PHONE', t.device],
+          ['GAME', t.ver ? verText(String(t.ver)) : a ? verText(a.ver) : '-'],
+          a ? ['JOINED', when(a.created)] : null,
+          a ? ['LAST SEEN', `${when(a.seen)} (${ago(a.seen)})`] : null,
+          a ? ['SPENT ON COINS', rupees(a.bought_inr)] : null,
+          a && a.state === 'moved' ? ['MOVED TO', who(a.moved_to)] : null,
+          ['BANS', ban === null ? 'None now' : h('a.ref', { href: reportHref(t.pid), text: `Banned ${endText(ban)}` })],
+        ]),
+      ),
+    );
+    if (d.others.length) {
+      main.push(
+        h(
+          'div',
+          null,
+          sectionHead('OTHER TICKETS OF THIS PLAYER'),
+          rowsOf(d.others, (o) =>
+            h('a.row.orow', { href: ticketHref(o.id) }, h('div', null, h('div.name', { text: TOPIC_TEXT[o.topic] || o.topic }), h('div.meta', { text: `#${o.id}, ${when(o.upd)}` })), h('div.cell-r', null, badge({ open: 'WAITING', answered: 'ANSWERED', closed: 'CLOSED' }[o.state] || o.state, o.state === 'open' ? 'warm' : ''))),
+          ),
+        ),
+      );
+    }
+    const next = d.next ? h('div.more', null, h('a.btn', { href: ticketHref(d.next) }, icon('clock'), 'NEXT TICKET THAT WAITS')) : null;
+    view.show(...banners, h('div.player.ticket', null, h('div.player-side', null, h('div.stack', null, talk, aboutCard(d), answerCard(d, name), next)), h('div.player-main', null, main)));
+  }
+
+  // What the ticket is about: the order, the withdrawal or the room as it stands now, in plain words.
+  function aboutCard(d) {
+    const b = d.about;
+    const link = (href, ico, text) => h('a.btn.btn-sm', { href }, icon(ico), text);
+    if (!b) {
+      // (about a payment, a withdrawal or a room, but he picked none in the game)
+      const tab = { payment: ['orders', 'COIN ORDERS'], withdraw: ['withdrawals', 'WITHDRAWALS'], room: ['rooms', 'ROOMS'] }[d.ticket.topic];
+      if (!tab) return null;
+      const a = link(userHref(d.ticket.pid), 'user', `THEIR ${tab[1]}`);
+      a.addEventListener('click', () => {
+        lastTab = { id: d.ticket.pid, key: tab[0] };
+      });
+      return card('WHAT IT IS ABOUT', 'search', h('p.help', { text: 'The player picked no certain one in the game.' }), h('div.btns', null, a));
+    }
+    if (b.gone) return card('WHAT IT IS ABOUT', 'search', h('p.help', null, h('span.mono', { text: b.ref }), ' is not there any more.'));
+    const about = (title, ico, name, mark, words, rows, ...links) =>
+      card(title, ico, h('div.room-top', null, h('span.name', { text: name }), mark), words, h('div', null, kv(rows)), h('div.btns', null, links));
+    if (b.kind === 'order') {
+      const words = b.reason ? h('p', { text: `The player reads: “${b.reason}”` }) : null;
+      return about(
+        'THE COIN ORDER', 'receipt', rupees(b.inr), badge(...(ORDER_LOOK[b.state] || [b.state, ''])), words,
+        [['COINS', money(b.coins, 'deposit')], ['MADE', when(b.created)], b.paid_at ? ['PAID', when(b.paid_at)] : null, b.utr ? ['UTR', h('span.mono', { text: b.utr })] : null],
+        link(hrefOf('tx', { tab: 'orders', q: b.ref }), 'receipt', 'OPEN THE ORDER'),
+      );
+    }
+    if (b.kind === 'withdrawal') {
+      const waits = b.state === 'requested';
+      const held = b.claimed_at > 0 && Date.now() - b.claimed_at < CLAIM_HOLDS_MS;
+      const words = held ? `${b.claimed_by} is paying it (since ${when(b.claimed_at)}).` : `Nobody pays it yet.${b.until ? ` Not paid by ${when(b.until)}: the DIAMONDS go back by themselves.` : ''}`;
+      return about(
+        'THE WITHDRAWAL', 'withdraw', rupees(b.amount), waits ? badge('WAITING', 'warm') : b.state === 'paid' ? badge('PAID', 'good') : badge(...WD_BACK[wdBack(b)]),
+        waits ? h('p', { text: words }) : wdDone(b),
+        [['DIAMONDS', money(b.amount, 'winning')], ['ASKED', when(b.created)]],
+        waits ? link('#/withdrawals', 'withdraw', 'OPEN WITHDRAWALS') : link(hrefOf('tx', { ref: b.ref }), 'tx', 'ITS COIN MOVES'),
+      );
+    }
+    const words = `This player: ${ENTRY_TEXT[b.st] || 'no entry found'}${b.prize ? `, prize ${num(b.prize)}` : ''}.${b.why ? ` No winner: ${WHY[b.why] || b.why}.` : ''}`;
+    return about(
+      'THE PAID ROOM', 'rooms', b.name || 'Room', roomBadge(b.state), h('p', { text: words }),
+      [['FEE', `${num(b.fee)}, ${b.size} v ${b.size}`], ['CODE', b.code], ['MADE', when(b.created)], b.ended ? ['ENDED', when(b.ended)] : null],
+      link(hrefOf('tx', { ref: b.ref }), 'tx', 'ITS COIN MOVES'),
+      b.state === 'open' || b.state === 'running' ? link(hrefOf('rooms', { state: b.state }), 'rooms', 'OPEN ROOMS') : null,
+    );
+  }
+
+  // The answer: a ready one to start with, the box, SEND ANSWER, SEND AND CLOSE, CLOSE (each asks
+  // once more, in a sheet that shows the words as the player reads them).
+  function answerCard(d, name) {
+    const t = d.ticket;
+    if (t.state === 'closed') {
+      return h('p.help', { text: `Closed: nobody writes in it any more. The player can write a new one. Deleted on ${dateOf(t.deleted_at)}.` });
+    }
+    // (it takes more than may be sent: a long text pasted into it is said to be too long, and does not
+    // go out without its end)
+    const box = h('textarea.textarea', { rows: 6, maxLength: 4 * d.max, dir: 'auto', value: drafts.get(t.id) || '' });
+    const left = h('span.count-line');
+    const count = () => {
+      const n = [...box.value.trim()].length;
+      left.textContent = `${num(n)} of ${num(d.max)}`;
+      left.classList.toggle('minus', n > d.max);
+      if (box.value.trim()) drafts.set(t.id, box.value);
+      else drafts.delete(t.id);
+    };
+    const fBox = field('YOUR ANSWER', box, { hint: 'The player reads it in the game, from THE TEAM.', after: h('div.field-row', null, left) });
+    box.addEventListener('input', count);
+    count();
+    const note = msgBox();
+    const ready = selectBox([['', 'PICK ONE, THEN CHANGE IT'], ...d.ready.map((r) => [r.key, r.title])], '');
+    ready.addEventListener('change', () => {
+      const r = d.ready.find((x) => x.key === ready.value);
+      if (!r) return;
+      // (beside words of his own: below them; in place of another ready one nobody changed)
+      const now = box.value.trim();
+      box.value = now && !d.ready.some((x) => x.text === now) ? `${now}\n\n${r.text}` : r.text;
+      ready.value = '';
+      fBox.setErr('');
+      count();
+      if (r.note) note.info(r.note);
+      else note.clear();
+    });
+    const send = (how) => () => {
+      const text = box.value.trim();
+      const n = [...text].length;
+      if (how !== 'close' && (!n || n > d.max)) {
+        fBox.setErr(n ? `${num(n)} characters are too many: at most ${num(d.max)}.` : 'Write the answer first, or pick a ready one.');
+        box.focus();
+        return;
+      }
+      ticketSheet(d, name, how, text);
+    };
+    return card(
+      'ANSWER',
+      'chat',
+      h(
+        'div.form',
+        null,
+        field('READY ANSWERS', ready),
+        note.el,
+        fBox,
+        h('div.say-acts', null, button('SEND ANSWER', 'check', 'btn-primary', send('answer')), button('SEND AND CLOSE', 'lock', '', send('both')), button('CLOSE', 'x', 'btn-ghost', send('close'))),
+      ),
+    );
+  }
+
+  // YES on an answer or a close. It goes through only while the talk is the one on the page: what
+  // another admin answered or the player wrote meanwhile is shown first, the typed words stay.
+  function ticketSheet(d, name, how, text) {
+    const t = d.ticket;
+    const [title, yes, line] = {
+      answer: ['SEND ANSWER', 'YES, SEND', 'The ticket stays open for a reply. It closes by itself after 7 days without one.'],
+      both: ['SEND AND CLOSE', 'YES, SEND AND CLOSE', 'The ticket is closed with it. For anything more the player writes a new one.'],
+      close: ['CLOSE THE TICKET', 'YES, CLOSE', t.state === 'open' ? 'The player gets no answer: they only see that it is closed. SEND AND CLOSE tells them why.' : 'The player sees that it is closed. For anything more they write a new one.'],
+    }[how];
+    const closing = how !== 'answer';
+    changeSheet({
+      title,
+      oneStep: true,
+      key: `ticket:${t.id}`,
+      top: [playerChip({ id: t.pid, name }), how === 'close' ? null : h('div.say-words', { dir: 'auto', text }), h('p.help', { text: line })],
+      submit: yes,
+      // (the op goes with the words, not with the talk they are sent over: a send whose reply got lost
+      // and that is pressed again after the page loaded anew goes out once all the same)
+      check: () => ({ payload: how === 'close' ? { id: t.id, seen: d.seen } : { id: t.id, text, close: closing, seen: d.seen }, sig: JSON.stringify([how, how === 'close' ? '' : text]) }),
+      run: (p, op) => api('POST', how === 'close' ? 'support/close' : 'support/answer', { ...p, op }),
+      conflict: decidedMeanwhile,
+      done(res) {
+        if (how !== 'close') drafts.delete(t.id);
+        route(true);
+        if (res.again) return 'Done already: nothing was sent twice.';
+        return how === 'close' ? 'Closed.' : closing ? 'Sent, and the ticket is closed.' : 'Sent: the player reads it in the game.';
+      },
+    });
+  }
+
   // ---------------------------------------------------------------- GIFTS
   // The coins players sent each other (GET gifts: newest first; one player's: the ones it sent and
   // the ones it got, with its totals) and who got and who sent the most (GET gifts/top).
@@ -5046,6 +5519,8 @@
   const ROUTES = {
     home: { title: 'HOME', nav: 'home', tab: true, skel: 'home', page: pageHome },
     withdrawals: { title: 'WITHDRAWALS', nav: 'withdrawals', tab: true, skel: 'queue', page: pageWithdrawals },
+    support: { title: 'SUPPORT', nav: 'support', skel: 'queue', page: pageSupport },
+    ticket: { title: 'TICKET', nav: 'support', parent: '#/support', skel: 'player', page: pageTicket },
     users: { title: 'PLAYERS', nav: 'users', tab: true, skel: 'users', page: pageUsers },
     user: { title: 'PLAYER', nav: 'users', parent: '#/users', skel: 'player', page: pageUser },
     tx: { title: 'TRANSACTIONS', nav: 'tx', skel: 'tx', page: pageTx },

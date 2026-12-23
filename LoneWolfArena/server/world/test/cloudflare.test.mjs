@@ -206,6 +206,9 @@ test('what a Worker may be: its own module, its own database, its own three neig
     (m) => (m.tags = []), (m) => (m.tags[0] = 'mine'), (m) => m.tags.push('more'), (m) => (m.annotations = { 'workers/message': 'something else' }), (m) => (m.bindings = {}), (m, b) => (b.module = 'x'), (m, b) => (b.module = 'x'.repeat(3e6)), (m, b) => (b.more = 'x'),
   ]) put('api', change);
   put('match', (m) => (m.tags[3] = `gate-${'0'.repeat(16)}`));
+  assert.deepEqual(uploadFor('match').metadata.code_update_strategy, { mode: 'deferred', max_delay: 3600 }, 'an update waits for its matches, as at the live one');
+  for (const s of [{ mode: 'immediate' }, { mode: 'deferred' }, { mode: 'deferred', max_delay: 86401 }, { mode: 'deferred', max_delay: '60' }, { mode: 'deferred', max_delay: 60, more: 1 }]) put('match', (m) => (m.code_update_strategy = s));
+  put('api', (m) => (m.code_update_strategy = { mode: 'deferred', max_delay: 60 }));
   // one part's settings are not another's
   for (const [a, b] of [['api', 'match'], ['match', 'api'], ['relay', 'front'], ['front', 'relay']]) refused(send, 'PUT', at(`/workers/scripts/${nameOf(a)}${NEW}`), uploadFor(b));
 });
@@ -804,7 +807,7 @@ test('an update says so when a match is under way, and when the world is closed 
   wrote(d);
   let r = await d.tool('update', 'next', '--go');
   assert.equal(r.code, 0);
-  assert.match(r.text, /NOTE {8}1 match is under way: the phones in it lose their line for some seconds/);
+  assert.match(r.text, /NOTE {8}1 match is under way: the phones in it may lose their line for some seconds/);
   assert.doesNotMatch(r.text, /had its part of the day/);
   const closed = { over: true, open: false, most: 0, under: 0, sizes: [], n: { ...nothing(), messages: 40100 } };
   wrote(d, closed);

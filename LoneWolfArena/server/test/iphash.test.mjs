@@ -98,7 +98,7 @@ describe('the hash', () => {
     assert.equal(importKey.mock.callCount(), 2, 'no IP_KEY, no import');
   });
 
-  test('no IP in what is kept: 64 hex digits, never the IP, and trying every IP without the key finds nothing (the old public salt\'s hash it did)', async () => {
+  test('no IP in what is kept: 64 hex digits, never the IP, and trying every IP without the key finds nothing', async () => {
     const env = { IP_KEY };
     for (const ip of [IP, '2001:db8:85a3::8a2e:370:7334', 'none']) {
       for (const use of IP_USES) {
@@ -108,8 +108,8 @@ describe('the hash', () => {
         assert.notEqual(h, oldHash(use, ip, DATE), `${use} ${ip}: not the old public hash`);
       }
     }
-    // the attack on the old rows, over 203.0.113.0/24 here (all 2^32 IPv4 addresses are hours of one
-    // computer): every public way to make a counter's h from an IP, tried on each address
+    // every public way to make a counter's h from an IP, tried on each address of 203.0.113.0/24 (the hash
+    // from before IP_KEY shows that the search itself works)
     const stored = { old: oldHash('accounts', IP, DATE), now: await ipDayHash(env, 'accounts', IP, T0) };
     const label = `wolf-arena/ip-day/v2|accounts|${DATE}|`;
     const guesses = (ip) => [
@@ -120,7 +120,7 @@ describe('the hash', () => {
       createHmac('sha256', OLD.accounts).update(`${ip}|${DATE}`).digest('hex'),
     ];
     const found = (h) => Array.from({ length: 256 }, (_, i) => `203.0.113.${i}`).filter((ip) => guesses(ip).includes(h));
-    assert.deepEqual(found(stored.old), [IP], 'the old row gives its IP away');
+    assert.deepEqual(found(stored.old), [IP], 'the search finds the hash made without a key');
     assert.deepEqual(found(stored.now), [], 'the keyed one does not');
   });
 

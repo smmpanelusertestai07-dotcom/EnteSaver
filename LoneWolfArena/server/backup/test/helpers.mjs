@@ -130,6 +130,8 @@ const CHECKED = {
   note_prefs: (i) => ({ news: i % 2 }),
   note_casts: (i) => ({ kind: pick(['news', 'service'], i), go: pick(['inbox', 'update'], i), state: pick(['sending', 'done', 'stopped', 'removed'], i) }),
   net_stats: (i) => ({ kind: i % 3 }),
+  support_tickets: (i) => ({ topic: pick(['payment', 'withdraw', 'room', 'account', 'bug', 'privacy', 'idea', 'other'], i), state: pick(['open', 'answered', 'closed'], i) }),
+  support_msgs: (i) => ({ who: pick(['me', 'team'], i) }),
 };
 
 export function rowOf(db, table, i) {
