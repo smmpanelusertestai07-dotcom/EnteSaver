@@ -77,6 +77,7 @@ export function folderChecks(raw, { list, legal = (n) => readFile(`legal/${n}.tx
     try {
       const t = legalText(legal(name));
       if (!t.from) texts.push(`legal/${name}.txt is a draft: the final text needs the owner's yes ("status: final <day>")`);
+      else if (/\bshort note about this website\b/i.test(t.body)) texts.push(`legal/${name}.txt is still the short note from before the launch: the full text belongs in its place`);
       if (/\b(?:TODO|TBD|XXX|draft|placeholder)\b/i.test(`${t.title}\n${t.body}`)) texts.push(`legal/${name}.txt still says that it is not finished`);
     } catch (e) { texts.push(`legal/${name}.txt: ${e.message}`); }
   }

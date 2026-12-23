@@ -318,6 +318,8 @@ test('/support names the seller as soon as something is sold in the game, and no
 
 test('/privacy and /terms show the texts of legal/, whatever stands there', () => {
   for (const [path, file] of [['/privacy', 'legal/privacy.txt'], ['/terms', 'legal/terms.txt']]) {
+    // (by these words tools/ready.mjs knows the note that stands here before the launch)
+    if (/^status: draft/.test(read(file))) assert.match(read(file), /This is a short note about this website\./, file);
     const page = html(made(), path);
     const { title, body } = legalText(read(file));
     assert.match(page, new RegExp(`<h1>${title}</h1>`));

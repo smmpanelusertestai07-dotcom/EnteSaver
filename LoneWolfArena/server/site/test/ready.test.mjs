@@ -57,6 +57,7 @@ test('each missing thing is a NO with its reason', () => {
   one({ ...done(), handles: { telegram: '' } }, {}, /contact/, /no Telegram handle/);
   one(done(), { legal: (n) => FINAL(n).replace('final 2026-12-26', 'draft') }, /Privacy and Terms/, /is a draft.*owner's yes/);
   one(done(), { legal: (n) => `${FINAL(n)} TODO` }, /Privacy and Terms/, /not finished/);
+  one(done(), { legal: (n) => FINAL(n).replace('This is the text', 'This is a short note about this website. The full text') }, /Privacy and Terms/, /still the short note from before the launch/);
   one(done(), { list: list.map(ours) }, /real pictures/, /still our own drawings: hero-phone\.webp/);
   one(done(), { list: list.map((p) => ({ ...p, max_kb: p.file === 'shot-1.webp' ? 5 : p.max_kb })) }, /real pictures/, /shot-1\.webp weighs/);
   one(done(), { list: list.map((p) => ({ ...p, leave_out: p.file === 'hero-phone.webp' || undefined })) }, /pages can be made/, /no file hero-phone\.webp/);

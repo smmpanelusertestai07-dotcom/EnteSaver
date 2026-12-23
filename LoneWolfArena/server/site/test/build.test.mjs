@@ -30,7 +30,7 @@ function copy(raw, change = () => {}, then = () => {}) {
   return out;
 }
 
-const legal = (site, status) => { for (const n of ['privacy', 'terms']) writeFileSync(join(site, `legal/${n}.txt`), read(`legal/${n}.txt`).replace(/^status: .*/, `status: ${status}`)); };
+const legal = (site, status) => { for (const n of ['privacy', 'terms']) writeFileSync(join(site, `legal/${n}.txt`), `status: ${status}\ntitle: ${n}\n\n# Who we are\nThe text of {studio} for {name}.\n`); };
 const list = (site, change) => writeFileSync(join(site, 'pictures/list.json'), JSON.stringify(json('pictures/list.json').map((p) => ({ ...p, leave_out: undefined, ...change(p) }))));
 const ours = (p) => ({ drawn: drawnHash(p.file === 'trailer.mp4' ? fakeTrailer() : readFile(`pictures/${p.file}`)) }); // as if it were still our drawing
 const real = () => ({ drawn: undefined });
