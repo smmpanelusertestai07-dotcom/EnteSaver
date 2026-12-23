@@ -111,7 +111,8 @@ FILES
                              D1 database of its own (diag/README.txt)
   backup/                    Worker "wa-backup": the weekly copy of the money database (which it
                              only reads) into a D1 database of its own, and the crash database's
-                             retention (backup/README.txt)
+                             retention; tools/outside.mjs, a sealed copy for a place outside
+                             (backup/README.txt)
   watch/                     Worker "wa-watch": looks every five minutes whether everything answers
                              and the coins fit the ledger, writes to the owner when not, and counts
                              the day's totals at midnight. It only reads the databases of the others

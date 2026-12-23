@@ -109,6 +109,10 @@ one sees that it is on. The step that is named says how it is done; the order is
                                        must say off 0.
   f. The admin panel: no paid room is under way (ROOMS) and no payout half done (WITHDRAWALS). Note the
      numbers of HOME and the values of SETTINGS.
+  g. node tools/outside.mjs seal <the public key> <a folder> --live     in backup/
+                                       a sealed copy of this minute that does not lie in this account
+                                       (backup/README.txt THE COPY OUTSIDE; before the first one: its
+                                       keys). It only reads.
   Is anything not as LIVE TODAY says: stop, and this list is made again.
 
 1. THE BACKUP SERVER FIRST (wa-backup, in backup/)
