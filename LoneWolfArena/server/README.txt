@@ -292,8 +292,9 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      must name IP_KEY (it shows names only). Never in a file, [vars] or a chat; nobody needs to
      keep it (it is never typed again), and a new one (after a leak: the same line) only starts
      each IP's counts of the day afresh. It keys the hash that is all the per-IP counters
-     keep of an IP (PRIVACY below). Without it this wa-api makes no new account and answers no
-     restore look-up (500 "server"; the log says "IP_KEY is not set"); everything else works.
+     keep of an IP (PRIVACY below). Without it this wa-api makes no new account, answers no
+     restore look-up and takes no SUPPORT message (500 "server"; the log says "IP_KEY is not
+     set"); everything else works.
      On the day of the deploy each IP's counts start afresh: the rows of the wa-api before (a
      SHA-256 with a salt in this public repository, which trying every IPv4 address undoes)
      match nothing now, and the cron deletes them within 2 days. Not migrated; to drop them at

@@ -391,6 +391,23 @@ describe('the limits', () => {
     clock.add(DAY);
     assert.equal((await write(env, list[2], {}, { ip })).status, 200, 'the next day it goes');
   });
+
+  test('without the Worker secret IP_KEY the address cannot be counted: no message is taken (500 "server", the log says why), and nothing is written; reading goes on', async (t) => {
+    clock.set(T0);
+    const env = makeEnv({}, ON);
+    const [p] = await players(env, 1);
+    assert.equal((await write(env, p)).status, 200);
+    const { IP_KEY } = env;
+    delete env.IP_KEY;
+    const log = t.mock.method(console, 'error', () => {});
+    assert.deepEqual(said(await write(env, p, { id: 1, words: 'One more word about it.' })), [500, 'server']);
+    assert.match(log.mock.calls[0].arguments.map(String).join(' '), /IP_KEY is not set/);
+    assert.deepEqual([count(env, 'support_msgs'), q1(env, 'SELECT n FROM support_days').n], [1, 1]);
+    assert.equal((await mine(env, p)).tickets[0].msgs.length, 1);
+    assert.equal((await read(env, p, 1)).status, 200);
+    env.IP_KEY = IP_KEY;
+    assert.equal((await write(env, p, { id: 1, words: 'One more word about it.' })).status, 200);
+  });
 });
 
 describe('calls that overlap, and calls sent twice', () => {
