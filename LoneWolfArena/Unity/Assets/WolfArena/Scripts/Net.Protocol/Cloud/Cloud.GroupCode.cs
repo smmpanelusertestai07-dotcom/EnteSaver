@@ -263,6 +263,7 @@ namespace WolfArena.Net.Protocol
             }
             if (!GroupHas(from))
                 GrpTable("invited")[from] = clock.TicksMs;
+            LetIn(from, pk);
             string who = d.Get("name") is string name ? game.CleanName(name) : "";
             string b = SaveTables.BundleInfoId(d.Get("bundle") is string bundle ? bundle : "default");
             if (!Peers.Has(from) && Peers.Count < MAX_PEERS)

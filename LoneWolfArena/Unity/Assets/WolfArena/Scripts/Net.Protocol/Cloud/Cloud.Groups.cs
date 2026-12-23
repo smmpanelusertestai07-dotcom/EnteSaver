@@ -21,6 +21,8 @@
 //   (they read Game), read the Cloud's GameState; a Cloud without one looks like a new player's and knows no picture.
 // - _group_seq0, static in Godot (the wall clock), reads the Cloud's IClock.
 // - CharacterModel.bundle_info(id).id is SaveTables.BundleInfoId; Game.* the GameState; the signals C# events.
+// - Whoever is put out of a group or a room takes no key along that still opens it: KickFromGroup changes the keys, and _on_group
+//   reads what a player says under former ones only with that player's signature (Cloud.RoomCrypto.cs, NEW KEYS).
 // - Where Godot would stop the function with a script error on state the code itself keeps (a group without one of its
 //   keys), this reads it with Get and goes on with the empty value; what comes off the wire is checked as Godot checks
 //   it before it is used.
@@ -134,6 +136,7 @@ namespace WolfArena.Net.Protocol
             string secText = GStr.Base64(wrapped);
             CodeKicked.Erase(friendId);
             GrpTable("invited")[friendId] = clock.TicksMs;
+            LetIn(friendId, GV.Str((Peers[friendId] as GDict)?.Get("pk", "") ?? ""));
             GDict shared = game.ProfileToShare();
             PublishJson(ROOT + "/u/" + friendId, new GDict
             {
@@ -290,7 +293,8 @@ namespace WolfArena.Net.Protocol
 
         /// cloud.gd kick_from_group: the leader's REMOVE: that member is told ("gkick") and leaves the roster. In a
         /// custom room it is the host's KICK: that id is not let in again while the room is open [C#: also one who paid for the
-        /// room and is not in it, or on the way in: Tools/ported_from/gap_money.txt KICK IN A PAID ROOM].
+        /// room and is not in it, or on the way in: Tools/ported_from/gap_money.txt KICK IN A PAID ROOM]. [C#: the others get new
+        /// keys at once, NewGroupKeys.]
         public void KickFromGroup(string id)
         {
             if (Group.IsEmpty() || GV.Str(Group.Get("leader", "")) != MyId || id == MyId)
@@ -300,11 +304,17 @@ namespace WolfArena.Net.Protocol
             if (!GroupHas(id))
             {
                 if (InRoom())
+                {
                     GrpTable("invited").Erase(id);   // (the place kept for one on the way in)
+                    if (GrpTable("pks").Has(id))
+                        NewGroupKeys(id);            // (who was let in once has the room's keys)
+                }
                 return;
             }
             CodeKicked[id] = true;               // (nor by the GROUP CODE this run: an invite still can)
             GroupSend(new GDict { { "k", "gkick" }, { "id", id } });
+            GrpTable("out")[id] = clock.TicksMs;
+            NewGroupKeys(id);
             GroupDrop(id);
         }
 
@@ -344,17 +354,17 @@ namespace WolfArena.Net.Protocol
         /// group_msg_text: the group, this phone, the packet's counter and all it says): the room's keys are shared by
         /// every member and a packet names its own sender, so without it any member could speak as the leader (a new
         /// roster, REMOVE, DISBAND, a START into a match of its own). A custom room's host signs what only it may say
-        /// in its own way (ROOM_SIGNED, _group_packet).
-        internal void GroupSend(GDict d)
+        /// in its own way (ROOM_SIGNED, _group_packet). [C#: `under`: former keys of the group, for one who has no others.]
+        internal void GroupSend(GDict d, GDict under = null)
         {
             if (Grp.IsEmpty())
                 return;
-            Publish(ROOT + "/g/" + GV.Str(Grp.Get("gid", "")), GroupPacket(d));
+            Publish(ROOT + "/g/" + GV.Str(Grp.Get("gid", "")), GroupPacket(d, under));
         }
 
         /// cloud.gd _group_packet: a message to this phone's group as it goes out: this phone's next counter, sealed
-        /// with the group's keys.
-        internal byte[] GroupPacket(GDict d)
+        /// with the group's keys [C#: or with `under`, GroupSend's].
+        internal byte[] GroupPacket(GDict d, GDict under = null)
         {
             long seq = GV.Int(Grp.Get("seq", 0L)) + 1;
             Grp["seq"] = seq;
@@ -386,16 +396,17 @@ namespace WolfArena.Net.Protocol
                 d["hs"] = GV.Str(Grp["hs"]);
                 d.Erase("lk");      // (the seats' looks ride in the signed text only: the phones that read them read that)
             }
-            else if (Key != null && (GV.Str(Group.Get("leader", "")) != MyId || k == "gvk"))
+            else if (Key != null && (GV.Str(Group.Get("leader", "")) != MyId || k == "gvk" || k == GroupKeys.KIND))
             {
                 // A member signs what it says too (with its own key, the same text): no other member can say it in
                 // its name (EXIT GROUP for it, a huge counter that silences it, its chat). A room's player signs this
                 // way, once, all it says (its join, beat, leave, place change, chat line): its host checks it under
                 // the key it asked in with, the other players under the one they know (_on_group); a 1.11.0 host
-                // reads the plain fields. A room's host signs its voice keys ("gvk") this way.
+                // reads the plain fields. A room's host signs its voice keys ("gvk") this way [C#: and new keys].
                 d["sg"] = Sign(GroupMsgText(gid, MyId, seq, d));
             }
-            return Seal(d, MyId, seq, Grp.Get("aes") as byte[], Grp.Get("mac") as byte[]);
+            under ??= Grp;
+            return Seal(d, MyId, seq, under.Get("aes") as byte[], under.Get("mac") as byte[]);
         }
 
         /// cloud.gd _member_key: the key a member of this phone's group signs what it says with (_group_packet), as
@@ -562,19 +573,30 @@ namespace WolfArena.Net.Protocol
         }
 
         /// cloud.gd _on_group: a packet in the group's room (only its members are heard, and a "gjoin" from an id the
-        /// leader invited; a blocked player never).
+        /// leader invited; a blocked player never). [C#: under former keys of the group: FormerCounts.]
         internal void OnGroup(byte[] payload)
         {
             GDict d = Unseal(payload, Grp.Get("aes") as byte[], Grp.Get("mac") as byte[]);
+            GDict former = null;
             if (d.IsEmpty())
-                return;
+            {
+                d = UnsealFormer(payload, out former);
+                if (d.IsEmpty())
+                    return;
+            }
             string f = GV.Str(d["f"]);
             string k = GV.Str(d.Get("k", ""));
             if (f == MyId || (game != null && game.IsBlocked(f)))
                 return;
             string leader = GV.Str(Group.Get("leader", ""));
             if (!GroupHas(f) && !(leader == MyId && k == "gjoin" && GrpTable("invited").Has(f)))
+            {
+                if (former != null && leader == MyId)
+                    StillThere(f, former);
                 return;                          // only members, and a "gjoin" from an id the leader invited
+            }
+            if (former != null && !FormerCounts(d, f, former))
+                return;
             long n = GV.Int(d["n"]);
             string gid = GV.Str(Grp.Get("gid", ""));
             string hostPk = GV.Str(Grp.Get("host_pk", ""));
@@ -619,10 +641,12 @@ namespace WolfArena.Net.Protocol
                     GrpTable("msk")[f] = mpk;
                     proven = true;
                 }
-                else if (f == leader && hostPk != "" && k == "gvk")
+                else if (f == leader && ((hostPk != "" && k == "gvk") || k == GroupKeys.KIND))
                 {
-                    // A room's host signs its voice keys as members do (its other messages as before).
-                    if (!(d.Get("sg") is string sg) || !Bucket("gM", 40.0, 40.0) || !VerifySigned(hostPk, GroupMsgText(gid, f, n, d), sg))
+                    // A room's host signs its voice keys as members do (its other messages as before). [C#: and new keys: a
+                    // player who was let in without its key checks them with the one they come with, whose hash is its id.]
+                    string lead = hostPk != "" ? hostPk : KeyOf(d.Get("pk"), f);
+                    if (!(d.Get("sg") is string sg) || !Bucket("gM", 40.0, 40.0) || !VerifySigned(lead, GroupMsgText(gid, f, n, d), sg))
                         return;
                     proven = true;
                 }
@@ -699,6 +723,10 @@ namespace WolfArena.Net.Protocol
                 case "gvk":
                     if (proven)
                         OnGvk(f, d);
+                    break;
+                case GroupKeys.KIND:             // [C#: Cloud.RoomCrypto.cs]
+                    if (f == leader && leader != MyId && proven)
+                        OnGroupKeys(d);
                     break;
             }
         }
@@ -1139,7 +1167,8 @@ namespace WolfArena.Net.Protocol
         List<object> GroupList() => Group.Get("members") as List<object> ?? new List<object>();
 
         /// One of _grp's dictionaries ("their", "seen", "invited", "msk", "slow", "signers"): made when missing (Godot
-        /// has them from the group's start; "msk", "slow" and "signers" are made where they are first written).
+        /// has them from the group's start; "msk", "slow" and "signers" are made where they are first written). [C#: and
+        /// "pks", "out" and "wraps", Cloud.RoomCrypto.cs's.]
         GDict GrpTable(string key)
         {
             if (Grp.Get(key) is GDict t)

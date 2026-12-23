@@ -979,6 +979,8 @@ namespace WolfArena.Net.Protocol
                 RoomAnswer(from, AnswerWv(new GDict { { "t", "rno" }, { "from", MyId }, { "code", RoomCode }, { "full", true } }, saysWv), an);
                 return;
             }
+            if (slots)
+                LetIn(from, pk);
             bool newReader = GV.IsNum(d.Get("hv"));
             if (slots && newReader)
             {

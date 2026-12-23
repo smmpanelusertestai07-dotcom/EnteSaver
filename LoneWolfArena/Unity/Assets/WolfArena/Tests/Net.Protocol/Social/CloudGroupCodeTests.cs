@@ -377,6 +377,81 @@ namespace WolfArena.Net.Protocol.Tests.Social
             r.Until(() => InGroupOf(b, a) && Members(a) == 2, 0.016, 400);
         }
 
+        // ---------------------------------------------------------------- new keys when the leader REMOVEs somebody (Unity only)
+
+        /// The group's keys as `p` has them, in hex.
+        static string Keys(MemRelay.Phone p) => GStr.HexEncode((byte[])p.C.Grp["aes"]) + " " + GStr.HexEncode((byte[])p.C.Grp["mac"]);
+
+        [Test]
+        public void AfterARemove_TheGroupHasNewKeys_AndTheOthersStay()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            MemRelay.Phone c = r.Add("C", 3, "THIRDC");
+            r.Online();
+            string code = CodeOf(r, a);
+            a.C.SetCodeJoin(true);
+            Assert.That((b.C.JoinGroupCode(code), c.C.JoinGroupCode(code)), Is.EqualTo(("", "")));
+            r.Until(() => Members(a) == 3 && Members(b) == 3 && Members(c) == 3, 0.016, 400);
+            string before = Keys(a);
+            Assert.That((Keys(b), Keys(c)), Is.EqualTo((before, before)));
+
+            a.C.KickFromGroup(c.Id);
+            r.Until(() => c.C.Group.IsEmpty() && Members(b) == 2, 0.016, 200);
+            Assert.That(Keys(a), Is.Not.EqualTo(before));
+            Assert.That(Keys(b), Is.EqualTo(Keys(a)));
+            r.Run((Cloud.GROUP_SLOW_TIMEOUT_MS + 5000) / 1000.0, 0.05);
+            Assert.That(InGroupOf(b, a) && Members(a) == 2, Is.True, "the group goes on");
+            a.C.SetGroupMode("lonewolf", 4);
+            r.Until(() => GV.Int(b.C.Group["size"]) == 4, 0.016, 200);
+            string now = Keys(a);
+            b.C.LeaveGroup();
+            r.Until(() => Members(a) <= 1, 0.016, 200);
+            Assert.That(a.C.Group.IsEmpty() || Keys(a) == now, Is.True, "EXIT GROUP puts nobody out");
+        }
+
+        /// A leads B (by its code), C has A's GROUP INVITE on the screen, and A REMOVEs B.
+        static (MemRelay r, MemRelay.Phone a, MemRelay.Phone c) InviteOutDuringARemove()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone b) = TwoPhones();
+            MemRelay.Phone c = r.Add("C", 3, "THIRDC");
+            r.Online();
+            string code = CodeOf(r, a);
+            a.C.SetCodeJoin(true);
+            Assert.That(b.C.JoinGroupCode(code), Is.EqualTo(""));
+            r.Until(() => InGroupOf(b, a) && Members(a) == 2, 0.016, 400);
+            a.Game.AddFriend(c.Id, "THIRDC");
+            c.Game.AddFriend(a.Id, "LEADA");
+            r.Until(() => a.C.Peers.Has(c.Id) && c.C.Peers.Has(a.Id), 0.05, 600);
+            string invitedBy = "";
+            c.C.GroupInvited += who => invitedBy = who;
+            Assert.That(a.C.GroupInvite(c.Id), Is.True);
+            r.Until(() => invitedBy != "", 0.016, 200);
+            string before = Keys(a);
+            a.C.KickFromGroup(b.Id);
+            Assert.That(Keys(a), Is.Not.EqualTo(before));
+            r.Until(() => b.C.Group.IsEmpty(), 0.016, 200);
+            Assert.That(a.C.Group.IsEmpty(), Is.False, "the invite is still out");
+            return (r, a, c);
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void AnInviteFromBeforeARemove_StillLetsTheFriendIn()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone c) = InviteOutDuringARemove();
+            c.C.AnswerGroupInvite(true);
+            r.Until(() => InGroupOf(c, a) && Members(a) == 2, 0.016, 400);
+            Assert.That(Keys(c), Is.EqualTo(Keys(a)));
+        }
+
+        [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
+        public void AnInviteFromBeforeARemove_DeclinedFreesItsPlaceAtOnce()
+        {
+            (MemRelay r, MemRelay.Phone a, MemRelay.Phone c) = InviteOutDuringARemove();
+            c.C.AnswerGroupInvite(false);
+            r.Until(() => a.C.Group.IsEmpty(), 0.016, 60);
+            Assert.That(c.C.Group.IsEmpty(), Is.True);
+        }
+
         // ---------------------------------------------------------------- an outfit changed in the group (Unity only)
 
         /// What `of` wears in the group as the phone `on` shows it ("" when it is not in it).
