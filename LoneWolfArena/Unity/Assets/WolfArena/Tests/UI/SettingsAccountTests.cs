@@ -286,7 +286,7 @@ namespace WolfArena.UI.Tests
             Assert.That(copy.Disabled, Is.False);
             Assert.That(copy.CustomMinimumSize, Is.EqualTo(new Vector2(130f, UiKit.TOUCH_MIN)));
             var plate = p.Body[1];
-            Assert.That(Texts(plate[0][0]), Is.EqualTo(new[] { "Player ID", "A guest profile: no account, kept only on this phone. Friends add you by this ID" }));
+            Assert.That(Texts(plate[0][0]), Is.EqualTo(new[] { "Player ID", "A guest profile: your progress is kept only on this phone. Friends add you by this ID" }));
             copy.EmitPressed();
             Assert.That(platform.Clipboard, Is.EqualTo(ME), "the whole ID to the clipboard");
             Assert.That(copy.text, Is.EqualTo("COPIED"));

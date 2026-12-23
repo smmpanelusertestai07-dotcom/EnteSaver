@@ -9,7 +9,8 @@ namespace WolfArena.UI
     /// scripts/settings_online.gd (pin 19eeff1; main has it as the pin), class SettingsOnline: "SettingsPanel's ONLINE tab
     /// (its TAB_KEYS row: chat, friend_chat, show_career, challenges_from, friend_requests, paid_invites, vibration,
     /// direct_connect)":
-    ///  - CHAT IN MATCHES ON / OFF (NetChat: quick messages and text with the opponent);
+    ///  - CHAT IN MATCHES ON / OFF (NetChat: quick messages and text with the opponent; here with the player's own team,
+    ///    Core.Rules' TalkReach, and its row says so);
     ///  - FRIENDS CHAT FRIENDS ONLY / OFF (NetChat: messages from friends; blocked players never);
     ///  - SHOW MY CAREER ON / OFF (the player card's career summary, Cloud card v3);
     ///  - DUEL CHALLENGES FROM EVERYONE / FRIENDS ONLY / NOBODY (Cloud.challenge_allowed: the others are declined at once
@@ -22,14 +23,13 @@ namespace WolfArena.UI
     /// Every row is a change on the panel (SettingsPanel.Apply: at once, saved a moment later); the panel's RESET puts
     /// the eight back (TAB_KEYS[4]). The column leaves the tab out while a match runs (LOBBY_ONLY): its switches act
     /// from the next match on.
-    /// The rows and words are Godot's but one. The owner's rule (OWNER CHANGE 5 Dec 22:40: online matches go through
-    /// the match server; NetDirect is not ported) leaves DIRECT CONNECTION's row out (_build_direct: the CONNECTION
-    /// section and "Direct connection"): the port has no direct path, so the switch would change nothing and its note
-    /// would promise what the game never does. direct_connect stays a setting as Godot's (GameState reads, checks and
-    /// saves it with the others, and RESET still puts TAB_KEYS[4]'s eight back), so an old save keeps its choice and
-    /// nothing reads it. The Privacy Notice has no DIRECT CONNECTION part (owner decision (d), 17 Dec 2026:
-    /// Login.PrivacySections, its words a draft for the owner's approval; OWNER_2240_SERVER). The
-    /// hint and the CHAT notes speak of chat and voice, which stay end-to-end.
+    /// The rows and words are Godot's but one row, CHAT IN MATCHES' note and the hint. The owner's rule (OWNER CHANGE
+    /// 5 Dec 22:40: online matches go through the match server; NetDirect is not ported) leaves DIRECT CONNECTION's row
+    /// out (_build_direct: the CONNECTION section and "Direct connection"): the port has no direct path, so the switch
+    /// would change nothing and its note would promise what the game never does. direct_connect stays a setting as
+    /// Godot's (GameState reads, checks and saves it with the others, and RESET still puts TAB_KEYS[4]'s eight back), so
+    /// an old save keeps its choice and nothing reads it. The hint and the CHAT notes speak of chat and voice, which stay
+    /// end-to-end.
     /// Not as Godot (the owner's rule W03, Unity only: a money part switched off is hidden, not greyed): "Paid challenge
     /// invites" shows only while the paid rooms do (CoinsPopups.PaidInvitesShown); paid_invites stays a setting all the same.
     /// Not in Godot (Tools/ported_from/unity_only.txt, OWNER CHANGE 15 Dec): after Godot's rows the tab has CRASH REPORTS
@@ -42,8 +42,8 @@ namespace WolfArena.UI
         /// _FRIENDS, _NOBODY).</summary>
         public static readonly ReadOnlyCollection<string> CHALLENGE_CHOICES = Array.AsReadOnly(new[] { "EVERYONE", "FRIENDS ONLY", "NOBODY" });
 
-        /// <summary>The tab's hint along the bottom.</summary>
-        public const string HINT = "No account: chat and voice are encrypted on your phone; the relay only passes them on.";
+        /// <summary>The tab's hint along the bottom (Godot's began "No account:": the game's server keeps one, its coins').</summary>
+        public const string HINT = "Chat and voice are encrypted on your phone; our servers only pass them on.";
 
         static GameState Game => Services.Get<GameState>();
 
@@ -58,7 +58,7 @@ namespace WolfArena.UI
             var settings = Game.Settings;
             body.AddChild(UiKit.Section("CHAT"));
             body.AddChild(panel.Plate("Chat in matches", panel.Toggle("chat"),
-                "Quick messages and text with your opponent, end-to-end encrypted"));
+                "Quick messages and text with your team, end-to-end encrypted"));
             var fc = UiKit.Segmented(new[] { "OFF", "FRIENDS ONLY" }, GV.Truthy(settings.Get("friend_chat")) ? 1 : 0,
                 v => panel.Apply("friend_chat", v == 1), 16, 150f);
             fc.name = "Toggle_friend_chat";

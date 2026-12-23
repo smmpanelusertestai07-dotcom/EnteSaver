@@ -14,7 +14,7 @@ namespace WolfArena.UI
     /// <summary>
     /// scripts/settings_account.gd (pin 19eeff1; main has it as the pin), class SettingsAccount: "SettingsPanel's ACCOUNT
     /// tab, in the reference's account-section style (our own words; there is no account: a guest profile lives on this
-    /// phone only):
+    /// phone only)" (the game's server keeps one for the coins all the same, so no line here says that there is none) ":
     ///  - ACCOUNT: the player ID (the short code friends add you by) and COPY (the whole ID to the clipboard);
     ///  - TOOLS: CLEAR CACHE (SettingsPanel.cache_row);
     ///  - along the bottom, as links in the hint's place: DELETE MY DATA on the left (in a match a note instead: it
@@ -124,7 +124,7 @@ namespace WolfArena.UI
             box.AddChild(copy);
             string kept = cloud != null && cloud.Restore != null && cloud.Restore.Enabled()
                 ? "A guest profile kept on this phone: a reinstall on it brings your progress back, under a new ID"
-                : "A guest profile: no account, kept only on this phone";
+                : "A guest profile: your progress is kept only on this phone";
             body.AddChild(panel.Plate("Player ID", box, kept + ". Friends add you by this ID"));
             body.AddChild(UiKit.Spacer(4f));
             body.AddChild(UiKit.Section("TOOLS"));
