@@ -13,13 +13,13 @@ tools/character/meshy_fit.py), where Meshy copied what must not ship or left an 
   colour of the jacket round it on the body). Each is a box on the map, the bones of the body part
   it is on (another part in the box is left alone) and the cloth's colour test;
 - ON_BODY (per body): what else looks like a brand's mark, letters or a logo: scripts and emblems on
-  the jackets, a hood, the cap, the ear cups and the key tag, labels on the shoes' tongues, heels and
-  soles, letters down a thigh and a sleeve, signs on the straps, small pictures of a tag and
-  scribbles on the trousers, the rest of a check. Each is an outline drawn on the body as it is seen
-  straight from one side (centimetres in our rest pose, so it runs over the seams of the map), how
-  deep it reaches, and the cloth it lies on: what is not of the cloth's colour in there is painted
-  with the cloth round it on the body (body_fill). The game's own motif stays: the wolf's face, jaw
-  and claws, the paws, the flames.
+  the jackets, a hood, the cap, the ear cups, the socks and the key tag, a sign like initials on a
+  mask, labels on the shoes' tongues, heels and soles, letters down a thigh, a sleeve and a jacket's
+  front, signs on the straps and on a buckle, small pictures of a tag, rings and scribbles on the
+  trousers, the rest of a check. Each is an outline drawn on the body as it is seen straight from one
+  side (centimetres in our rest pose, so it runs over the seams of the map), how deep it reaches, and
+  the cloth it lies on: what is not of the cloth's colour in there is painted with the cloth round it
+  on the body (body_fill). The game's own motif stays: the wolf's face and claws, the paws, the flames.
 The fitter runs it on every body it writes (meshy_fit.py), so a body fitted again keeps it; run
 alone it paints the maps in place, and the glow map made of the base colour (meshy_glow.py) again. A
 painted map has nothing left to paint: the same output every run.
@@ -207,6 +207,20 @@ ON_BODY = {
          UNDER, "grey rubber"),
         ("the letters under the right heel", "sole", ((-21.0, -4.0), (-16.6, -3.9), (-16.6, -5.3), (-18.6, -6.0), (-21.3, -6.0)),
          UNDER, "grey rubber"),
+        ("the sign on the mask's front", "front",
+         ((-4.3, 160.1), (-2.9, 160.1), (-1.4, 159.0), (0.9, 159.0), (2.4, 160.1), (3.7, 160.1), (3.7, 158.6), (2.5, 157.2), (2.4, 154.9),
+          (-2.7, 154.9), (-2.8, 157.2), (-4.3, 158.6)), FRONT, "black"),
+        ("the small signs down the jacket's right front", "front",
+         ((-10.4, 134.8), (-9.4, 134.8), (-9.15, 134.0), (-8.95, 133.0), (-8.8, 132.0), (-8.6, 129.0), (-8.7, 128.4), (-10.0, 128.4),
+          (-10.4, 131.0)), FRONT, "black"),
+        ("the small emblem inside the right sock", "left", ((1.2, 16.25), (-0.4, 16.25), (-0.4, 15.05), (1.2, 15.15)), INNER_R, "black"),
+        ("the script under the left toe", "sole",
+         ((22.8, 21.35), (23.3, 21.35), (23.95, 20.8), (24.6, 20.55), (25.35, 20.3), (25.55, 20.85), (26.1, 20.9), (26.35, 20.45), (26.65, 20.2),
+          (26.5, 19.9), (25.85, 19.9), (25.45, 19.65), (25.0, 19.7), (24.25, 19.95), (23.4, 20.35), (22.8, 21.0)), UNDER, "grey rubber"),
+        ("the script under the right toe", "sole",
+         ((-23.45, 21.35), (-23.95, 21.35), (-24.6, 20.8), (-25.25, 20.55), (-26.0, 20.3), (-26.2, 20.85), (-26.75, 20.9), (-27.0, 20.45),
+          (-27.3, 20.2), (-27.15, 19.9), (-26.5, 19.9), (-26.1, 19.65), (-25.65, 19.7), (-24.9, 19.95), (-24.05, 20.35), (-23.45, 21.0)),
+         UNDER, "grey rubber"),
     ],
     "orange": [
         ("the check's strip on the left shoe's outer panel", "left",
@@ -282,6 +296,11 @@ ON_BODY = {
          ((12.3, 86.2), (15.1, 85.9), (16.6, 80.9), (15.7, 79.7), (12.7, 79.7), (12.1, 81.5)), (12.0, 20.0), "gold"),
         ("the badge on the left tongue", "front", ((18.4, 18.8), (22.2, 18.8), (22.2, 14.9), (18.4, 14.9)), TOE, "bright"),
         ("the badge on the right tongue", "front", ((-23.1, 18.8), (-19.3, 18.8), (-19.3, 14.9), (-23.1, 14.9)), TOE, "bright"),
+        ("the ring and the dot on the left sock", "left", ((1.35, 18.3), (-1.75, 18.3), (-1.75, 16.45), (1.35, 16.65)), OUTER_L, "dark"),
+        ("the small emblem inside the left sock", "right", ((-0.45, 17.6), (1.3, 17.6), (1.3, 15.65), (-0.45, 15.5)), INNER_L, "dark"),
+        ("the small emblem inside the right sock", "left", ((1.35, 17.8), (-0.35, 17.8), (-0.35, 15.55), (1.35, 15.75)), INNER_R, "dark"),
+        ("the ring on the right thigh", "front", ((-17.4, 73.2), (-15.7, 73.2), (-15.7, 71.4), (-17.4, 71.4)), (0.0, 20.0), "dark"),
+        ("the signs on the belt's buckle", "front", ((0.15, 106.5), (2.3, 106.5), (2.3, 105.6), (1.3, 105.5), (0.15, 105.5)), FRONT, "dark"),
     ],
 }
 

@@ -21,10 +21,10 @@ extends RefCounted
 ##   STRIKE's mirrored pseudo-letters down its left thigh and the blurred picture on its left chest
 ##   are the cloth's black (DARK_BOXES). GOLD STRIKE's shoes had the check on their yellow panels, and
 ##   all four bodies had other things that look like a brand's letters or a logo (on the jackets, a
-##   hood, the cap, the ear cups, the key tag, the straps, the shoes' tongues, heels and soles, the
-##   thighs, the hem tabs): the cloth is plain there (PAINTED_SPOTS: a square in the middle of each),
-##   NIGHT ALPHA's do not glow either, and what lies hidden behind them (a sock behind a tongue) is as
-##   it was (KEPT_SPOTS).
+##   hood, a mask, the cap, the ear cups, the key tag, the straps, a buckle, the socks, the shoes'
+##   tongues, heels and soles, the thighs, the hem tabs): the cloth is plain there (PAINTED_SPOTS: a
+##   square in the middle of each), NIGHT ALPHA's do not glow either, and what lies hidden behind them
+##   (a sock behind a tongue) is as it was (KEPT_SPOTS).
 ##   Read from the files, without the renderer.
 
 const DIR := "res://assets/character/meshy/"
@@ -79,6 +79,11 @@ const PAINTED_SPOTS := {
 		[893, 194, 3, "d6a815", "the letters on the key tag"],
 		[605, 108, 3, "edc87c", "the badge on the left tongue"],
 		[974, 97, 3, "ebc66e", "the badge on the right tongue"],
+		[1997, 640, 3, "272522", "the ring and the dot on the left sock"],
+		[2002, 149, 3, "262320", "the small emblem inside the left sock"],
+		[739, 385, 3, "252420", "the small emblem inside the right sock"],
+		[845, 1974, 3, "1c1e1d", "the ring on the right thigh"],
+		[224, 539, 3, "1c1e1e", "the signs on the belt's buckle"],
 	],
 	"orange": [
 		[216, 188, 3, "626269", "the check's strip on the left shoe's outer panel"],
@@ -129,6 +134,12 @@ const PAINTED_SPOTS := {
 		[1737, 1715, 3, "9a9ea1", "the emblem under the right sole"],
 		[555, 641, 3, "606366", "the letters under the left heel"],
 		[1936, 1170, 3, "5e6265", "the letters under the right heel"],
+		[856, 261, 3, "141616", "the sign on the mask's front, on his left"],
+		[1677, 644, 3, "151618", "the sign on the mask's front, on his right"],
+		[444, 544, 3, "151719", "the small signs down the jacket's right front"],
+		[1976, 1846, 3, "0c0d0f", "the small emblem inside the right sock"],
+		[836, 639, 1, "606264", "the script under the left toe"],
+		[1705, 1875, 2, "5f6366", "the script under the right toe"],
 	],
 }
 const PAINTED_NEAR := 0.08
