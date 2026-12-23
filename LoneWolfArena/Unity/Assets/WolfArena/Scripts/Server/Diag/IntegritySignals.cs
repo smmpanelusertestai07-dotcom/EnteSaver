@@ -4,7 +4,7 @@
 // (needs_integrator: its rule; it keeps none of them).
 //   - THE SWITCH (IntegrityReport.SEND_SIGNALS, off until the owner approves the Privacy Notice's words for the report,
 //     IntegrityReport.NOTICE): while it is off no build probes the phone or sends anything, and the notice says nothing
-//     of it; once it is on, Login.PrivacySections' match server section carries NOTICE, so the notice says what a
+//     of it; once it is on, Login.PrivacySections' MATCHES AND FAIR PLAY carries NOTICE, so the notice says what a
 //     ticket ask carries exactly while it carries it;
 //   - only a release build (the release package, or a test APK built with WA_HARDEN=1) probes and sends; the Editor,
 //     the tests and every test build send nothing. The hello (the login) never carries the report: what it is for is
@@ -172,16 +172,13 @@ namespace WolfArena.Server
         public static bool SendAsked;
 
         /// <summary>
-        /// The Privacy Notice's words for the report, in the match server's section after what a ticket ask sends
-        /// (Login.PrivacySections, through NoticeWords): one phrase for each signal the report carries
-        /// (IntegritySignalsTests holds them together), and what the server does with them (needs_integrator: it keeps
-        /// none). A DRAFT FOR OWNER APPROVAL with the rest of the notice.
+        /// The Privacy Notice's sentence on the report, a line of its own in MATCHES AND FAIR PLAY after what a match search
+        /// sends (Login.PrivacySections, through NoticeWords): a question for each signal the report carries
+        /// (IntegritySignalsTests holds them together), and what the server does with the answers (server/src/match.js
+        /// integrityOf: read for that one ask, never stored, logged or passed on).
         /// </summary>
-        public const string NOTICE = "A release build of the game also adds a few checks of the phone and the app to "
-            + "each of these asks: whether the app is signed with the game's own certificate, whether a debugger or another "
-            + "program is attached to the game, whether the phone is rooted or runs a test build of Android, and whether a "
-            + "known cheating tool is loaded into the game. They say nothing about you or your files, and the server uses "
-            + "them only for that match: it does not keep them.";
+        public const string NOTICE = "The released game also tells the server: Is it signed by us? Is a debugger or another program "
+            + "attached? Is the phone rooted or on a test Android? Is a known cheating tool loaded? For that match only, not kept.";
 
         static volatile string probed = "";
 
@@ -192,8 +189,8 @@ namespace WolfArena.Server
             return on || SendAsked;
         }
 
-        /// <summary>The notice's words for the report while this run would send it (a space, then NOTICE), else "".</summary>
-        public static string NoticeWords() => SendingOn() ? " " + NOTICE : "";
+        /// <summary>The notice's line on the report while this run would send it (NOTICE), else "": no line.</summary>
+        public static string NoticeWords() => SendingOn() ? NOTICE : "";
 
         /// <summary>
         /// The start's probe (App's IntegrityStart, once): the phone's signals for the report, only in a release build

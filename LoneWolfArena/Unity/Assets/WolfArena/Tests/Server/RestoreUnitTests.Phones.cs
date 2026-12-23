@@ -823,10 +823,10 @@ namespace WolfArena.Server.Tests
             }
             Assert.That(leaked, Is.Empty, "restore: no line a run logs holds the id, the look-up id, a key or a copy");
             Assert.That(Text(DeviceRestore.FIELDS) == "[id, name, outfit, avatar, banner, xp, matches, wins, kills, at, install]",
-                "restore: the Privacy Notice lists what a copy holds, and that a reinstall gives a new player ID (a new field needs the notice changed)");
+                "restore: the player's progress, as the Privacy Notice calls what a copy holds (a field of another kind needs the notice changed)");
             long days = DeviceRestore.MAX_AGE_MS / (24 * 3600 * 1000);
             Assert.That(days * 24 * 3600 * 1000 == DeviceRestore.MAX_AGE_MS && DeviceRestore.REFRESH_MS < DeviceRestore.MAX_AGE_MS,
-                "restore: the Privacy Notice gives the age after which a copy is not used (" + Num(days) + " days)");
+                "restore: the Terms of Use give the age after which a copy is not used (" + Num(days) + " days)");
         }
     }
 }

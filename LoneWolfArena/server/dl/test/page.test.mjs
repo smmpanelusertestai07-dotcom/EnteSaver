@@ -9,7 +9,7 @@ import { MONEY_RE, buildOf } from '../src/build.js';
 import { assetsModule } from '../tools/site_assets.mjs';
 import { ASSETS, BASE, ORIGIN, TOKEN, dlEnv, get, makeBuild, page, publish } from './helpers.mjs';
 
-const { renderPage, sizeText, dateText, SHOTS, SIGNING_CERT_SHA256 } = page;
+const { renderLegal, renderPage, sizeText, dateText, GAME_TEXTS, SHOTS, SIGNING_CERT_SHA256 } = page;
 const SITE = new URL('../site/', import.meta.url);
 const GAME = new URL('../../../', import.meta.url); // LoneWolfArena/: what the page says of the game
 const gameFile = (path) => readFileSync(new URL(path, GAME), 'utf8');
@@ -47,6 +47,10 @@ function states() {
     ['the store down', renderPage(null, { down: true })],
   ];
 }
+
+// the game's own texts as pages (test/legal.test.mjs has what they say; the look is held here with the
+// landing page's)
+const papers = () => GAME_TEXTS.map(([name]) => [name, renderLegal(name)]);
 
 // the words a person sees or hears: text, alt, aria-label, title (tags, the style sheet's names and
 // the icons' drawing left out)
@@ -374,9 +378,8 @@ describe('private, plain and safe', () => {
   test('nothing from anywhere else: every address is the page\'s own (relative)', () => {
     const refs = [...html.matchAll(/\s(?:src|href|srcset|action|poster|data)="([^"]*)"/g)].flatMap((x) => x[1].split(',').map((s) => s.trim().split(/\s+/)[0]));
     assert.ok(refs.length > 20);
-    for (const r of refs) {
-      assert.match(r, /^(?:#[a-z-]+|s\/[a-z0-9.-]+\?v=[0-9a-f]{10}|WolfArena[A-Za-z0-9_.-]*\.apk)$/, r);
-    }
+    const own = new RegExp(`^(?:#[a-z-]+|s/[a-z0-9.-]+\\?v=[0-9a-f]{10}|WolfArena[A-Za-z0-9_.-]*\\.apk|${page.GAME_TEXTS.map(([href]) => href).join('|')})$`);
+    for (const r of refs) assert.match(r, own, r);
     const css = ASSETS['site.css'][1];
     assert.doesNotMatch(css, /@import|https?:|\/\/[a-z]/i);
     for (const u of css.matchAll(/url\(([^)]*)\)/g)) assert.match(u[1], /^"[a-z0-9.-]+\?v=[0-9a-f]{10}"$/, u[1]);
@@ -507,7 +510,7 @@ describe('what the page says of the game holds in the game', () => {
 });
 
 describe('TERMS AND PRIVACY', () => {
-  test("in every state of the page: a private build for your own use, not to be shared, as it is, the game's own Terms in the game, and all the site keeps", () => {
+  test("in every state of the page: a private build for your own use, not to be shared, as it is, the game's own two texts here and in the game, and all the site keeps", () => {
     for (const [state, html] of states()) {
       const w = words(html);
       assert.match(html, /<section class="sec" id="legal" aria-labelledby="legal-h">/, state);
@@ -516,20 +519,20 @@ describe('TERMS AND PRIVACY', () => {
       assert.match(w, /a private test build of Wolf Arena, for your own use\./, state);
       assert.match(w, /do not share this link or the file\./, state);
       assert.match(w, /The game comes as it is/, state);
-      assert.match(w, /the game's own Terms of Use and Privacy Notice apply\. Find them in the game under SETTINGS > ACCOUNT\./, state);
+      assert.match(w, /the game's own Terms of Use and Privacy Notice apply\. They are at the foot of this page, and in the game under SETTINGS > ACCOUNT\./, state);
       assert.match(w, /how many times each build was downloaded, per day/, state);
       assert.match(w, /Nothing about who downloads it: no cookies, no device details\./, state);
       assert.match(w, /Like any website, it sees your IP address while it sends you the page or the file, and does not keep it\./, state);
       assert.match(w, /No ads, no trackers, and nothing loaded from other sites/, state);
       assert.match(w, /Only people with the link can open it/, state);
-      // the footer leads to both
-      assert.match(html, /<nav class="foot-nav" aria-label="The small print"><a href="#terms">Terms<\/a><a href="#privacy">Privacy<\/a><\/nav>/, state);
+      // the footer leads to the game's own two, whole
+      assert.match(html, /<nav class="foot-nav" aria-label="The game's own texts"><a href="terms">Terms of Use<\/a><a href="privacy">Privacy Notice<\/a><\/nav>/, state);
       assert.match(html, /<div class="card" id="terms"><h3>TERMS<\/h3>/, state);
       assert.match(html, /<div class="card" id="privacy"><h3>PRIVACY<\/h3>/, state);
     }
   });
 
-  test("true to the game: its Terms of Use and Privacy Notice are under SETTINGS > ACCOUNT, and they too say the game is as is", () => {
+  test("true to the game: its Terms of Use and Privacy Notice are under SETTINGS > ACCOUNT, by these names, in the first game and in this one", () => {
     const panel = gameFile('scripts/settings_panel.gd');
     const tabs = [.../const TABS := \[([\s\S]*?)\]/.exec(panel)[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
     const i = tabs.indexOf('ACCOUNT');
@@ -539,9 +542,10 @@ describe('TERMS AND PRIVACY', () => {
     const account = gameFile('scripts/settings_account.gd');
     assert.match(account, /link\("Terms of Use", "TermsLink"/);
     assert.match(account, /link\("Privacy Notice", "PrivacyLink"/);
-    assert.match(gameFile('scripts/login.gd'), /\["As is", "The game is provided as is/);
-    // and says of its relay what this site says of itself: it sees the IP address, and keeps none
-    assert.match(gameFile('scripts/login.gd'), /your phone's internet \(IP\) address while it is connected; it does not store it\./);
+    // (and in the game the site will offer next, the Unity one)
+    const unity = gameFile('Unity/Assets/WolfArena/Scripts/UI/Screens/Settings/SettingsAccount.cs');
+    for (const [, name] of GAME_TEXTS) assert.match(unity, new RegExp(`Link\\("${name}", "[A-Za-z]+Link", \\(\\) => panel\\.OpenDoc\\(`), name);
+    assert.match(gameFile('Unity/Assets/WolfArena/Scripts/UI/Screens/Settings/SettingsPanel.cs'), /\("ACCOUNT", Array\.AsReadOnly\(new\[\] \{ \d+ \}\)\)/);
   });
 
   test("what PRIVACY says is all the site does: its code never reads who asks (no IP address, user agent, cookie or language)", () => {
@@ -776,7 +780,7 @@ describe('THE WEB LOOK (design/SERVER.txt): one design system, kept in site.css'
 
   test('the page and the style sheet name the same classes: no rule for nothing, no class without a rule', () => {
     const inCss = new Set(RULES.flatMap((r) => [...r.sel.matchAll(/\.([a-z][a-z0-9-]*)/g)].map((x) => x[1])));
-    const inPage = new Set(states().flatMap(([, html]) => [...html.matchAll(/\sclass="([^"]*)"/g)].flatMap((x) => x[1].split(' '))));
+    const inPage = new Set([...states(), ...papers()].flatMap(([, html]) => [...html.matchAll(/\sclass="([^"]*)"/g)].flatMap((x) => x[1].split(' '))));
     assert.deepEqual([...inPage].filter((x) => !inCss.has(x)), [], 'classes in the page that site.css does not style');
     assert.deepEqual([...inCss].filter((x) => !inPage.has(x)), [], 'rules in site.css for classes no page has');
   });
@@ -787,7 +791,7 @@ describe('THE WEB LOOK (design/SERVER.txt): one design system, kept in site.css'
     const tap = (v) => v === 'var(--tap)' || (/^\d+px$/.test(v) && parseInt(v, 10) >= 44);
     assert.equal(TOKENS['--tap'], '44px');
     let n = 0;
-    for (const [state, html] of states()) {
+    for (const [state, html] of [...states(), ...papers()]) {
       for (const l of links(html)) {
         n += 1;
         if (l.cls.includes('shot-a')) {

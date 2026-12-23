@@ -194,12 +194,12 @@ namespace WolfArena.Server.Tests
         /// word has its phrase, so a signal added to the report without the notice's words fails here.</summary>
         static readonly Dictionary<string, string> NoticeOf = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "sig", "whether the app is signed with the game's own certificate" },
-            { "dbg", "whether a debugger" },
-            { "trace", "or another program is attached to the game" },
-            { "su", "whether the phone is rooted" },
-            { "tk", "runs a test build of Android" },
-            { "hook", "whether a known cheating tool is loaded into the game" },
+            { "sig", "Is it signed by us?" },
+            { "dbg", "Is a debugger" },
+            { "trace", "or another program attached?" },
+            { "su", "Is the phone rooted" },
+            { "tk", "or on a test Android?" },
+            { "hook", "Is a known cheating tool loaded?" },
         };
 
         [Test]
@@ -219,9 +219,9 @@ namespace WolfArena.Server.Tests
                 Assert.That(NoticeOf.ContainsKey(word), Is.True, "the notice has words for \"" + word + "\"");
                 Assert.That(IntegrityReport.NOTICE, Does.Contain(NoticeOf[word]), "the notice's words for \"" + word + "\"");
             }
-            Assert.That(IntegrityReport.NOTICE, Does.Contain("They say nothing about you or your files"));
-            Assert.That(IntegrityReport.NOTICE, Does.Contain("the server uses them only for that match: it does not keep them"));
-            Assert.That(IntegrityReport.NoticeWords(), Is.EqualTo(" " + IntegrityReport.NOTICE), "shown while the report is sent");
+            Assert.That(IntegrityReport.NOTICE, Does.StartWith("The released game also tells the server: "), "a test build sends none");
+            Assert.That(IntegrityReport.NOTICE, Does.EndWith(" For that match only, not kept."));
+            Assert.That(IntegrityReport.NoticeWords(), Is.EqualTo(IntegrityReport.NOTICE), "shown while the report is sent");
 
             IntegrityReport.SendAsked = false;
             Assert.That(IntegrityReport.NoticeWords(), Is.EqualTo(""), "and only then");

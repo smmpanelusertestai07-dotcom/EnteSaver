@@ -2,6 +2,7 @@
 // everything else.
 //
 //   /<TOKEN>/              the page (src/page.js), built from the manifest (src/build.js)
+//   /<TOKEN>/privacy, /<TOKEN>/terms  the game's own Privacy Notice and Terms of Use (LoneWolfArena/legal/)
 //   /<TOKEN>/s/<file>      the page's own files (site/: the style sheet, fonts, pictures)
 //   /<TOKEN>/<name>.apk    the current build (src/file.js; a name as build.js NAME_RE)
 //   /<TOKEN>/t/<key>/<name>  the test build, while there is one (src/test.js; never on the page)
@@ -11,8 +12,9 @@ import { HEADERS, PAGE_CSP, notFound, respond, tokenOf, within } from './http.js
 import { NAME_RE, manifest } from './build.js';
 import { serveFile } from './file.js';
 import { serveTest } from './test.js';
-import { renderPage } from './page.js';
+import { renderLegal, renderPage } from './page.js';
 import { ASSETS } from './assets.js';
+import { LEGAL } from './legal_texts.js';
 
 let warned = false;
 
@@ -34,6 +36,7 @@ export async function handle(req, env, ctx, now) {
   if (rest === undefined) return respond(308, '', 'text/plain; charset=utf-8', { location: `/${token}/` });
   if (rest.startsWith('s/')) return asset(req, url, rest.slice(2));
   if (rest.startsWith('t/')) return serveTest(req, env, ctx, rest.slice(2), now);
+  if (Object.hasOwn(LEGAL, rest)) return page(req, renderLegal(rest), 200); // (nothing from the store: up while it is down)
   if (rest !== '' && !NAME_RE.test(rest)) return notFound(); // not the page, not an APK's name
   let m;
   try {

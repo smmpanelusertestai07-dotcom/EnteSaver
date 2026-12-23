@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
@@ -23,9 +22,9 @@ namespace WolfArena.UI
     ///    name_set, guest_ok, avatar and banner (create_profile), shows WELCOME and goes to the lobby [...]
     /// Android back closes a popup, takes the profile step back to the guest step and on the guest step asks before
     /// quitting. The Privacy Notice states what scripts/cloud.gd and autoload/game.gd really do: change it together
-    /// with them (tests/login_check.gd holds the two together)." The port's notice states what this game does: its
-    /// online matches run on the match server, and it has crash reports and REPORT A PLAYER (owner decision (d), 17 Dec
-    /// 2026: PrivacySections, DRAFT FOR OWNER APPROVAL; LoginTests holds it to Godot's and to the game).
+    /// with them (tests/login_check.gd holds the two together)." The port's two texts are its own, short enough to be
+    /// read: the words of LoneWolfArena/legal/, which the download site shows too (PrivacySections, TermsSections;
+    /// LoginTests holds them to those files and to the game).
     /// Built in code by the Login scene's entry (App LoginEntry), which calls Process once a frame. This file is the
     /// guest login (step 1) with its popups (the Terms of Use, the Privacy Notice, the quit dialog:
     /// LobbyDialogs.QuitPopup); Login.Profile.cs is the profile step (step 2: _open_profile through _welcome, CONFIRM
@@ -77,19 +76,33 @@ namespace WolfArena.UI
         /// <summary>_confirm_quit's line under QUIT THE GAME?</summary>
         public const string QUIT_TEXT = "Come back any time to create your profile.";
 
-        // The Privacy Notice's numbers and names that come from Godot classes the port does not have yet (pin
-        // 19eeff1): device_restore.gd MAX_AGE_MS (the server lane's DeviceRestore), net_chat.gd HISTORY_MAX (the
-        // social lane's NetChat) and the hosts of net_direct.gd STUN_SERVERS (NetDirect is not ported: the port's
-        // online matches go through the game's match server, so its notice names no STUN server; Godot's does, and
-        // LoginTests' guard looks for these hosts). LoginTests holds each to Godot's value (Goldens/UI/login.json);
-        // when a class comes in, privacy_sections reads it from there (as it reads cloud.gd's RELAY_KEEP_DAYS from the
-        // relay lane's Cloud).
-        public const long RESTORE_MAX_AGE_MS = 60L * 24 * 3600 * 1000;
-        public const int CHAT_HISTORY_MAX = 50;
-        public static readonly ReadOnlyCollection<string> STUN_HOSTS = Array.AsReadOnly(new[]
-        {
-            "stun.l.google.com", "stun1.l.google.com", "stun.cloudflare.com",
-        });
+        /// <summary>The day of both texts: it changes with every change of theirs (LoneWolfArena/legal/README.txt).</summary>
+        public const string TEXTS_DATE = "23 December 2026";
+
+        // What only the servers decide of the times the two texts state (server/dl/test/legal.test.mjs holds the files to
+        // the servers' own constants, LoginTests these to the files): a report is kept 90 days (server/src/reports.js
+        // REPORTS_KEEP_D), a crash report 30 (server/backup/src/prune.js SAMPLES_DAYS), an address' scrambled code 2
+        // (server/src/config.js IP_KEEP_DAYS), the weekly copy 8 weeks (server/backup/src/snapshot.js KEEP_DAYS), an
+        // automatic ban 1 day, the next 7 (server/match/src/core/anticheat.js BAN.DAYS).
+        public const long REPORT_DAYS = 90;
+        public const long CRASH_DAYS = 30;
+        public const long ADDRESS_DAYS = 2;
+        public const long BACKUP_WEEKS = 8;
+        public const long BAN_DAYS_FIRST = 1;
+        public const long BAN_DAYS_NEXT = 7;
+
+        /// <summary>Who buys coins, plays in paid rooms and withdraws: the server's "adult" (ServerApi's words for it say it too).</summary>
+        public const long ADULT_AGE = 18;
+
+        /// <summary>
+        /// Where a player writes to ask or to complain: the address the Privacy Notice names (the download site's copy
+        /// takes it from this line: server/dl/tools/legal_texts.mjs). EMPTY UNTIL IT IS DECIDED: the notice then names
+        /// CONTACT_NONE, which is true of a test build only.
+        /// </summary>
+        public const string CONTACT = "";
+
+        /// <summary>Who to ask while there is no address: whoever gave the player the test build.</summary>
+        public const string CONTACT_NONE = "the person who gave you this test version";
 
         string step = "guest";            // "guest", "profile", "welcome"
         VisualElement modal;              // the open popup (Terms, Privacy, the quit dialog)
@@ -125,239 +138,115 @@ namespace WolfArena.UI
 
         // ---------------------------------------------------------------- the texts
 
-        /// <summary>The host of a URL: Godot's url.get_slice("://", 1).get_slice("/", 0).get_slice(":", 0).</summary>
-        public static string Host(string url)
-        {
-            int at = url.IndexOf("://", StringComparison.Ordinal);
-            string rest = at >= 0 ? url.Substring(at + 3) : "";
-            int slash = rest.IndexOf('/');
-            if (slash >= 0)
-                rest = rest.Substring(0, slash);
-            int colon = rest.IndexOf(':');
-            return colon >= 0 ? rest.Substring(0, colon) : rest;
-        }
+        /// <summary>A part's lines, one under the other; an empty one is left out.</summary>
+        static string Lines(params string[] lines) => string.Join("\n", Array.FindAll(lines, l => l != ""));
+
+        /// <summary>The automatic bans, said in both texts.</summary>
+        static string Bans() => GStr.Format("The server bans cheating by itself: %d day, then %d days, then for good.",
+            BAN_DAYS_FIRST, BAN_DAYS_NEXT);
 
         /// <summary>
-        /// privacy_sections: "The Privacy Notice as [title, text] sections, true to scripts/cloud.gd,
-        /// scripts/server_api.gd and autoload/game.gd: the relay is Cloud.RELAY_URL, the server ServerApi.BASE_URL
-        /// (every network address in the game's scripts is named: tests/login_check.gd), the ages
-        /// Cloud.CARD_MAX_AGE_S and REQUEST_MAX_AGE_S, a restore copy's DeviceRestore.MAX_AGE_MS and FIELDS
-        /// (tests/restore_unit.gd), the chat's limits NetChat.HISTORY_MAX, the voice NetVoice (the microphone only
-        /// with MIC on, and only in a match, group or room; sent only while the player speaks or holds TALK)."
-        /// Godot's sections and words but where this game does otherwise (owner decision (d), 17 Dec 2026: the port's
-        /// online matches run on the match server; DRAFT FOR OWNER APPROVAL until the owner approves the words). Left
-        /// out: Godot's "Matches, chat and voice are end-to-end encrypted" (the match server reads every match:
-        /// design/MATCH_SERVER.txt WHY AND WHAT) and "Direct connection" (NetDirect and its STUN servers are not
-        /// ported). The port's own: "The game's match server" (MATCH_SERVER.txt TICKETS, MATCHMAKING, RESULTS,
-        /// ANTI-CHEAT, HOSTS AND STORAGE: MatchSearch, MatchSocket, which keeps the ticket in memory only; the integrity
-        /// report a release build's asks carry, IntegrityReport.NoticeWords, exactly while its switch is on), "Chat and
-        /// voice are end-to-end encrypted" (Godot's words of chat, which stays on the relay), "Reporting a player"
-        /// (ReportRules, ServerApi.Report.cs; the server's keeping: server/README.txt REPORTS) and "Crash reports"
-        /// (DiagReport, DiagQueue, SettingsCrash, ServerConfig.DiagUrl; the service's scrub, address key and keeping:
-        /// server/diag/README.txt). Worded anew: the intro (the match server and the crash reports), what stays on the
-        /// phone (no rejoin file: Cloud.SessionFile.cs writes none; the crash reporter's log lines and queue), the
-        /// relay (the QUICK MATCH search is the match server's matchmaker, not the relay's), the server (what it is
-        /// used for and when; a paid room's winner is the match server's: RefereeResult), what leaves the phone, what
-        /// stays on the server after DELETE MY DATA, and PLAY WITHOUT INTERNET (the 21 Dec LAN fixes: what a JOIN sends,
-        /// Lan.SeekMsg: main's login.gd sentence without "which version of the game you play", which this seek does not
-        /// say yet; the host's ACCEPT, Lan.AnswerGuest: main's words; not yet main's tags to compare, LanTag and
-        /// LanCheckTag). The numbers this game holds come from its classes; the ones
-        /// only the servers hold (a report's 90 days, MY REPORTS' 30, the crash service's 30 and 180, the bans' 1 day,
-        /// 7 days and for good) are written out. LoginTests holds the sections to Godot's (PRIVACY_TITLES,
-        /// PRIVACY_REWORDED) and to what the game does (TheTextsSayWhatLoginCheckChecks, TheNoticeChangesWithTheMatchServer).
+        /// THE PRIVACY NOTICE as (heading, lines) parts, a paragraph a line; the first part, without a heading, is the line
+        /// under the title. Word for word LoneWolfArena/legal/privacy_en.txt, which the download site shows too (LoginTests
+        /// holds the two together); a change is made in both (LoneWolfArena/legal/README.txt). True to the game: what
+        /// Save/, Net.Protocol/, Server/ and App/Platform/ keep and send and what the servers keep of it. Its numbers
+        /// come from the classes that decide them. The sentence on a changed app is IntegrityReport's and stands there
+        /// while a release sends that report. `contact` is where a player writes to (tests give one; "" names whoever gave
+        /// the player the test build).
         /// </summary>
-        public static List<(string title, string text)> PrivacySections()
+        public static List<(string title, string text)> PrivacySections(string contact = CONTACT)
         {
-            string relay = Host(Cloud.RELAY_URL);
-            long keepDays = Cloud.RELAY_KEEP_DAYS;
-            string server = Host(ServerApi.BASE_URL);
-            string diag = Host(ServerConfig.DiagUrl);
-            long copyDays = RESTORE_MAX_AGE_MS / (24 * 3600 * 1000);
-            long passMinutes = WolfArena.Net.Protocol.Match.MatchProtocol.TicketMaxLifeS / 60;
-            long crashDays = DiagQueue.AGE_MAX_MS / (24 * 3600 * 1000);
             return new List<(string, string)>
             {
-                ("", "Wolf Arena has no passwords and no e-mail sign-up: your phone makes a random key pair, and your "
-                    + "player ID comes from it. Online play goes through the game's own relay, server and match server, and "
-                    + "crash reports go to its own crash report service, all run on Cloudflare. This is everything the game "
-                    + "keeps and everything it shares."),
-                ("Stored only on this phone", "Your player name, profile picture, name card and outfit, your settings and "
-                    + "control layout, your match stats, match history and level, your friends list, friend requests and "
-                    + GStr.Format("blocked players, your last %d chat messages with each friend, and the random key pair behind your player ID "
-                    + "(your name, look, level and match counts also have an encrypted restore copy on the game's server, and "
-                    + "the game's server keeps the results of your online matches: below). ", (long)CHAT_HISTORY_MAX)
-                    + "So that a crash can be reported, the game also keeps its last log lines and the crash reports waiting "
-                    + "to be sent (below). "
-                    + "They stay in the game's private storage on this phone and are left "
-                    + "out of phone backups. To spot edited saves, the game signs them with a key made from this phone's "
-                    + "device ID; that ID never leaves the phone."),
-                ("The game's relay", GStr.Format("While you play and the phone has internet, the game connects to its own relay "
-                    + "(%s), signed in with your player ID. The relay only passes messages on between players' phones. "
-                    + "While you are online it tells the players in the lobby your random player ID, name, outfit and public "
-                    + "key, and whether you are in a match right now (only that, nothing about the match), so friends see you "
-                    + "ONLINE or IN A MATCH. The relay keeps a few things for a limited time (it deletes each once it is %d "
-                    + "days old): your player card (your player "
-                    + "ID, name, outfit and public key, your name card (profile picture, banner and signature line) and level, "
-                    + "your career summary (matches, wins, kills, K/D and headshot rate) unless you turn SHOW MY CAREER off "
-                    + "(Settings, ONLINE), and the time you were last online), so friends can find you and send you requests "
-                    + "while you are offline; friend requests and their answers until the other phone takes them; your last "
-                    + "unread chat message to each friend; and while a public custom room you host is open, its card. "
-                    + "Invites (duel challenges and TEAM INVITES) and friend requests carry no more than that: a TEAM INVITE's "
-                    + "team size travels encrypted inside it. A custom room you create is PUBLIC unless "
-                    + "you switch its ROOM TYPE to PRIVATE: while a public room is open, every "
-                    + "player online can see its name, your name and player ID, its room ID, its mode and rules, how many "
-                    + "players are in it, whether it has a password (never the password) and which version of the room "
-                    + "messages your game uses; a private room is never listed. Like any internet service, the relay sees "
-                    + "your phone's internet (IP) address while it is connected; it does not store it.", relay, keepDays)),
-                ("The game's server: your account and coins", GStr.Format("COINS, PAID CUSTOM rooms, online matches and player "
-                    + "reports use the game's own server (%s). "
-                    + "There is no password: your phone signs what it sends with the key behind your player ID. The server "
-                    + "keeps your account: your player ID, name and public key and which version of the game you play; your "
-                    + "coins and their history (each change: welcome and daily coins, entry fees, refunds, prizes, purchases "
-                    + "and withdrawals); and your paid challenge entries and their results (as a host: the room ID, name, team "
-                    + "size, rules, entry fee and whether it has a password; for every player: the side they played on and the "
-                    + "winner the match server reported). When you ask for a withdrawal of your winnings, it keeps that request "
-                    + "with the UPI ID you give for it; at no other time does it have a UPI ID of yours. On Android 8 or newer, "
-                    + "so that reinstalling the game on the same phone brings your progress back, it also keeps a restore copy "
-                    + "of your name, outfit, profile picture, name card, level and match, win and kill counts with the player ID "
-                    + "that made it (never the key behind it), encrypted on your phone with a key made from this phone's device "
-                    + "ID, which never leaves the phone: the server cannot read it, and only this phone can find and open it (the "
-                    + "game renews it while you play online and does not use a copy more than %d days old). A reinstall gives you "
-                    + "a new player ID with that progress; coins move to it only with your recovery code. It uses your phone's "
-                    + "internet (IP) address only for abuse limits (how many new accounts one address makes, and how many "
-                    + "restore copies it asks for, in a day: it stores "
-                    + "only a scrambled form of the address with the day, deleted after two days) and, apart from your online "
-                    + "matches and reports (below), keeps nothing else about you. Your phone asks it only while the lobby is on "
-                    + "screen, while you search for or play an online match and when you send a report or open MY REPORTS (and, "
-                    + "the first time the game starts, for its restore copy). A paid room is always public: while it is open, players online can see its name, your name and "
-                    + "player ID, its room ID, team size and entry fee, how many players paid and whether it has a password, and "
-                    + "INVITE ALL ONLINE shows it in their lobbies (PAID CHALLENGE INVITES, Settings, ONLINE, turns these off "
-                    + "for you). Your recovery code (COINS, ACCOUNT) is made once by the server, which keeps only a scrambled "
-                    + "form of it; your phone keeps the code until you tap I SAVED IT and never sends it anywhere: only RESTORE "
-                    + "COINS sends a code you type. BUY COINS: the server keeps each order (its number, the pack, the price, "
-                    + "whether it was paid and the payment's UPI reference) and asks the payment service (TranzUPI) to make and "
-                    + "check it; you pay in your own UPI app, so the game never sees your bank details.", server, copyDays)),
-                ("The game's match server", GStr.Format("Every online match is played on the game's own match server, also "
-                    + "run on Cloudflare. While you search for a match, your phone asks the game's server for a place in one: "
-                    + "it sends what you want to play (the mode, or a custom room's code, your team and its rules, or a PAID "
-                    + "CUSTOM room's challenge), which version of the match messages your game uses, your outfit and, in a "
-                    + "group, your group's player IDs.%s The server answers with a place and a pass that works for %d minutes, "
-                    + "which your phone keeps only in memory and gives to the match server over an encrypted connection. "
-                    + "During the match your phone sends only what you do (the stick, where you look and the buttons you "
-                    + "press), and the match server plays the match and decides everything in it: it reads the whole match, "
-                    + "so matches are not end-to-end encrypted, but nobody else can read them. The other players of the match "
-                    + "see your name, outfit and team. Like any internet service, the match server sees your phone's internet "
-                    + "(IP) address while it is connected; it does not store it, and it deletes what it kept of a match once "
-                    + "the match is over and the game's server has its result. The game's server keeps that result with your "
-                    + "player ID: the mode and the winner and, for every player, the side they played on, their kills, deaths, "
-                    + "damage and headshots, when they joined and left, how many of their moves came late or could not be "
-                    + "used, and measures of their aim (how quickly and how sharply they hit, their headshots and long-range "
-                    + "hits). From these it stops cheating by itself: it keeps a score for each player ID, a player whose aim "
-                    + "looks helped plays only against others like them, and proven tampering, or an aim that keeps looking "
-                    + "helped, gets a ban (1 day, then 7 days, then for good). A banned player cannot play online matches "
-                    + "until the ban ends.", IntegrityReport.NoticeWords(), passMinutes)),
-                ("Chat and voice are end-to-end encrypted", GStr.Format("Chat and voice are encrypted on the players' phones, "
-                    + "with keys only they hold, before they leave them: the relay only passes on scrambled data, and they never "
-                    + "go through the match server. A chat message to a friend is encrypted so that only your friend's phone "
-                    + "can read it; while they are offline the relay keeps your last unread message for them, and their game "
-                    + "deletes it from the relay once it has it. Only friends can message you, never a blocked player; "
-                    + "Settings, ONLINE turns chat off. A report you send from a chat carries that player's last %d lines "
-                    + "(below); no other chat line ever reaches the game's server.", (long)ReportRules.LINES_MAX)),
-                ("Voice chat", "Your microphone is off unless you turn MIC on (under your character, or in a match), which "
-                    + "asks for the microphone the first time. It is used only with MIC on while you are in an online match, "
-                    + "group or room, and your voice is sent only while you speak (or while you hold TALK with PUSH TO TALK): "
-                    + "to the players you chose (ALL or GROUP), end-to-end encrypted, and never stored or recorded, here or "
-                    + "anywhere else. MIC TEST (Settings, SOUND) plays your voice back on this phone only."),
-                ("Reporting a player", GStr.Format("REPORT (on a player in an online match's results or in a room) sends the "
-                    + "game's server that player's ID, the reason you pick, where it happened (the match or the room, and "
-                    + "when) and the words you add (up to %d characters); a report from a chat also carries that player's "
-                    + "last %d chat lines. The server keeps a report 90 days with your player ID, and the game's operator "
-                    + "reads it; the reported player is never told who reported them. Reports alone never ban anyone: the "
-                    + "server can settle a report of cheating or quitting from the match server's results, the operator any "
-                    + "other. MY REPORTS (Settings, ONLINE) shows your reports of the last 30 days and what became of them.",
-                    (long)ReportRules.WORDS_MAX, (long)ReportRules.LINES_MAX)),
-                ("Crash reports", GStr.Format("Unless you turn SEND CRASH REPORTS off (Settings, ONLINE), when something goes "
-                    + "wrong (an error, a crash, a freeze, or the phone closing the game in the middle of play) the game makes "
-                    + "a short report on this phone and sends it later, when the game starts again or comes back on screen, to "
-                    + "its own crash report service (%s). A report says which version of the game it was, the phone's model, "
-                    + "Android version, memory and graphics type, the screen the game was on, what went wrong and where in the "
-                    + "game's code, how often it happened that day and the game's last log lines (never a line of the chat, "
-                    + "voice or friends). It has no player ID, name, device ID, chat or location: the phone takes out e-mail "
-                    + "and UPI addresses, internet addresses, long numbers and codes and the names of you, your friends and "
-                    + "your recent opponents, and the service does it again. The service does not store your phone's "
-                    + "internet (IP) address: to count reports per address it keeps only a scrambled form of it with the day, "
-                    + "deleted after two days. It keeps a whole report 30 days, and how often each kind of crash happened until "
-                    + "180 days after it last happened. Your phone makes at most %d reports a day and deletes one it could not "
-                    + "send within %d days. Turning SEND CRASH REPORTS off deletes the reports waiting to be sent; DELETE MY "
-                    + "DATA deletes them too and leaves SEND CRASH REPORTS off if you turned it off.",
-                    diag, (long)DiagQueue.MADE_DAY_MAX, crashDays)),
-                ("Play without internet", "PLAY WITHOUT INTERNET connects two phones on the same Wi-Fi, or on one phone's "
-                    + "hotspot, straight to each other: no relay, no internet, and these games never leave the local network. "
-                    + "While you HOST, phones on that network can see your name, outfit, player ID and public key so they can "
-                    + "find you; nobody joins without the pairing code your screen shows and your ACCEPT, which shows you the "
-                    + "name and tag of the phone that asks. While you JOIN, your phone asks that network who is hosting with a "
-                    + "random number made for each search, never your player ID; your phone sends "
-                    + "your name, outfit, player ID and public key only to the game you pick, when you type its code. The "
-                    + "match, chat and voice included, is end-to-end encrypted with keys only the two phones hold. The game "
-                    + "uses the Wi-Fi permissions only to find the other phone, never to know where you are."),
-                ("What the game never does", "No password, no e-mail address or phone number, no ads, no analytics or "
-                    + "tracking, no location, no contacts or camera, no microphone unless you turn MIC on, and nothing "
-                    + "paid without you: BUY COINS is a UPI payment you make in your own UPI app. Apart from the game's relay, "
-                    + "server, match server and crash report service and the phone you play with on your own network, nothing "
-                    + "leaves your phone."),
-                ("Remove everything", GStr.Format("DELETE MY DATA (Settings, ACCOUNT) deletes everything the game keeps on this phone, "
-                    + "your player ID included, for good. With internet, it first asks the relay to delete your player card, the "
-                    + "friend requests you sent or got that are still waiting there, your answers to them and the last chat "
-                    + "message to and from each friend. Uninstall the game, or clear its data (Android Settings, Apps, Wolf Arena, "
-                    + "Storage): that too deletes everything on this phone, your player ID included, but asks the relay and the "
-                    + "server nothing, so the game reinstalled on the same phone brings your progress back from its restore copy, "
-                    + "under a new player ID. Whatever the relay still "
-                    + "keeps (after that, or when there was no internet), it deletes by itself once it is %d days old, your "
-                    + "player card included (it is renewed only while you are online); an unread chat message may go sooner. "
-                    + "From the game's server, DELETE MY DATA deletes only the restore copy (with no internet, the next time the "
-                    + "game is online), so your progress does not come back on this phone. Either way your coin account stays "
-                    + "on the server under your old player ID (its name, public key, coins and their history, and its challenge "
-                    + "entries), and no game can sign in to it again once the key behind that ID is gone: only its recovery "
-                    + "code, if you saved it, moves its coins (RESTORE COINS moves them to a new account and closes the old "
-                    + "one). The results of your online matches, the score and bans of that player ID and the reports it sent "
-                    + "or got stay on the server too (a report for 90 days). A crash report has no player ID, so nothing can "
-                    + "find yours: the crash report service deletes them by itself (above).", keepDays)),
+                ("", TEXTS_DATE + ". New: how long we keep things."),
+                ("WHO WE ARE", Lines(
+                    "One private person in India makes and runs Wolf Arena (\"we\").",
+                    "You play under a random player ID. We never ask for your real name, a password, e-mail or phone number.",
+                    "No ads, no tracking, no selling of your data. The game does not read your location, contacts or camera.")),
+                ("ON YOUR PHONE", Lines(
+                    GStr.Format("Profile, settings, last %d matches, last coin orders, friends, blocked and recent players, waiting "
+                        + "crash reports, a recovery code not saved yet, the secret key behind your player ID.",
+                        (long)GameState.MAX_HISTORY),
+                    GStr.Format("Your last %d messages with each friend, for %d hours.", NetChat.HISTORY_MAX, NetChat.CHAT_KEEP_HOURS),
+                    "Not in phone backups.")),
+                ("ON OUR SERVERS", Lines(
+                    "Hosting companies (today Cloudflare) run them for us.",
+                    "Account (player ID, name, public key, game version, first and last visit): for online play. No end date.",
+                    GStr.Format("Player card, friend requests, your public room: so others find you. %d days at most after your last "
+                        + "visit.", Cloud.RELAY_KEEP_DAYS),
+                    "Locked copy of your progress, with a code made from your phone's device number: for a reinstall. Only this "
+                        + "phone opens it. Until DELETE MY DATA.",
+                    "Match results, fair-play score, bans: for fair matches. No end date.",
+                    GStr.Format("Crash reports (phone model, memory, graphics, Android version, log lines; no name, no player ID): to "
+                        + "repair the game. %d days. Settings, ONLINE turns them off.", CRASH_DAYS),
+                    GStr.Format("Internet (IP) address: to stop abuse. Kept only as a scrambled code, %d days.", ADDRESS_DAYS),
+                    GStr.Format("Weekly safety copy: in case a server breaks. %d weeks; coin history: no end date.", BACKUP_WEEKS))),
+                ("WHAT OTHER PLAYERS SEE", Lines(
+                    "Everyone online can see your player card (name, player ID, outfit, pictures, signature, level, last visit), "
+                        + "whether you are in a match, your public room (name, rules, host), and your career unless you turn SHOW "
+                        + "MY CAREER off.",
+                    "So do not use your real name.")),
+                ("MATCHES AND FAIR PLAY", Lines(
+                    "Our match server plays every online match: it gets your name, player ID, outfit and moves, not your chat.",
+                    "A match search sends the player IDs of your group, players you blocked and, if only friends may challenge you, "
+                        + "your friends: for that search only.",
+                    IntegrityReport.NoticeWords(),
+                    Bans())),
+                ("CHAT, VOICE AND REPORTS", Lines(
+                    "Chat and voice are end-to-end encrypted: only the players they are for can read or hear them, we cannot. In "
+                        + "a match that is your team; in a team match of only your group, both teams.",
+                    "The microphone is off until you turn MIC on. Voice is never recorded.",
+                    "Your last message to an offline friend waits about a day on our server.",
+                    GStr.Format("REPORT sends us the player, where it happened, the reason, your words and, from a chat, their last "
+                        + "%d lines. We keep it %d days and never tell them who sent it.", (long)ReportRules.LINES_MAX, REPORT_DAYS))),
+                ("COINS AND PAYMENTS", Lines(
+                    "We keep your coin history, orders, paid rooms and withdrawals (with the UPI ID you type). No end date.",
+                    "You pay in your own UPI app. TranzUPI, the payment company, never gets your player ID; the game never sees "
+                        + "your bank details.")),
+                ("YOUR RIGHTS", Lines(
+                    "See: your profile, HISTORY, TRANSACTIONS, MY REPORTS.",
+                    "Correct: your name and card, in your profile.",
+                    "Delete: DELETE MY DATA (Settings, ACCOUNT) clears this phone and, on our servers, your card, waiting messages "
+                        + "and the copy of your progress. Use it before you give your phone away. Your account, coins, payments, match "
+                        + "results, bans and reports stay, for payments and fair play.",
+                    "Ask or complain: write to " + (contact != "" ? contact : CONTACT_NONE) + " with your player ID.",
+                    GStr.Format("Under %d? Read this with your parents. Buying coins, paid rooms and withdrawing are for adults only.",
+                        ADULT_AGE))),
             };
         }
 
-        /// <summary>terms_sections: "The Terms of Use as [title, text] sections: short, plain, our own words. What they
-        /// say of the coins is what the game's server does (scripts/server_api.gd: the two wallets, the fee held, the
-        /// refund, WITHDRAW checked and paid by hand); tests/login_check.gd keeps them to it."</summary>
+        /// <summary>THE TERMS OF USE, as PrivacySections: word for word LoneWolfArena/legal/terms_en.txt. What they say of the
+        /// coins is what the game's server does: the two wallets, the fee held, every fee back without a winner, a withdrawal
+        /// checked and paid by hand.</summary>
         public static List<(string title, string text)> TermsSections()
         {
             return new List<(string, string)>
             {
-                ("", "Short and plain: by playing Wolf Arena you accept these terms."),
-                ("The game", "Wolf Arena is a shooter for phones: matches against bots, against players online, in custom "
-                    + "rooms and on a local network. Playing is free; only PAID CUSTOM rooms ask an entry fee."),
-                ("Play fair", "No cheats, hacks, modified game files or tools that give you an edge. A match in which the game "
-                    + "detects tampering does not count."),
-                ("Names and chat", "Pick a name that does not insult, threaten or pretend to be someone else. Keep chat "
-                    + "decent: no insults, threats or spam, and do not flood players with invites, friend requests or messages."),
-                ("Online play", "Online play goes through the game's own server. It can be slow or unavailable at times, and a "
-                    + "match can drop; PRACTICE and PLAY WITHOUT INTERNET work without it."),
-                ("Coins and diamonds", "COINS are bought with UPI (ADD COINS) and pay entry fees. When you join a PAID CUSTOM "
-                    + "room, the game's server holds your fee (coins first, then diamonds); the winners' prize is paid in "
-                    + "DIAMONDS. If the match does not start, or its players do not agree on a result, every fee comes back to the "
-                    + "wallet it came from. A balance can be corrected after a fault or abuse."),
-                ("Withdrawing", "Only diamonds can be withdrawn (1 diamond = Rs 1): WITHDRAW sends a request, which the game's "
-                    + "operator checks and pays by hand to your UPI ID. A rejected request gives the diamonds back, with the reason. "
-                    + "Coins and diamonds cannot be sold, traded or passed to another player, except coins sent as a gift with "
-                    + "SEND COINS where the game offers it."),
-                ("Adults only", "PAID CUSTOM rooms, buying coins and withdrawing diamonds are for adults (18+)."),
-                ("Your progress", "Your progress is kept on this phone, your coins and diamonds on the game's server. On "
-                    + "Android 8 or newer the server also keeps an encrypted copy of your progress, so the game reinstalled on the "
-                    + "same phone brings it back, under a new player ID (see the Privacy Notice). DELETE MY DATA (Settings, "
-                    + "ACCOUNT) deletes that copy too, and on an older phone there is none: then uninstalling the game, clearing its "
-                    + "data or DELETE MY DATA loses your progress for good. Your coins move to a new player ID only with the "
-                    + "recovery code (COINS, ACCOUNT), and your diamonds with them: keep it safe."),
-                ("As is", "The game is provided as is, without any warranty: it can have faults and can be unavailable at times."),
-                ("Changes", "These terms can change with an update of the game; the version in your game applies."),
+                ("", "Wolf Arena, " + TEXTS_DATE + ". By playing you accept these terms."),
+                ("PLAY FAIR", "No cheats, no changed game files, no tools that give you an edge. A match you tampered with does not "
+                    + "count for you. " + Bans()),
+                ("NAMES, CHAT AND VOICE", "Do not insult, threaten or pretend to be someone else. No spam. We can ban a player for it."),
+                ("ONLINE PLAY", "It goes through our servers: it can be slow, stop, or drop a match. " + LobbyRules.PRACTICE_TITLE
+                    + " works without them."),
+                ("COINS AND DIAMONDS", Lines(
+                    "Playing is free. Only PAID CUSTOM rooms ask an entry fee.",
+                    "COINS pay that fee; you buy them with UPI. Our server holds the fee (coins first, then diamonds); the prize is "
+                        + "paid in DIAMONDS.",
+                    "If the match does not start or has no winner, every fee comes back. If you leave, do not come or cheat, you can "
+                        + "lose yours.",
+                    "Coins and diamonds cannot be sold, traded or passed to another player. We can correct a balance after a fault or "
+                        + "abuse.")),
+                ("WITHDRAWING", GStr.Format("Only diamonds can be withdrawn (1 diamond = Rs %d), and only after you have bought coins. "
+                    + "We check each request and pay it by hand to your UPI ID. If we refuse it, the diamonds come back, with the "
+                    + "reason.", ServerApi.DIAMOND_INR)),
+                ("ADULTS ONLY", GStr.Format("Buying coins, PAID CUSTOM rooms and withdrawing are for adults (%d+).", ADULT_AGE)),
+                ("YOUR PROGRESS", Lines(
+                    GStr.Format("It is on your phone. On Android 8 or newer our server keeps a locked copy too, so a reinstall on the "
+                        + "same phone within %d days brings it back, under a new player ID.", DeviceRestore.MAX_AGE_MS / (24 * 3600 * 1000)),
+                    "Coins and diamonds are on our server. Only your recovery code (COINS, ACCOUNT) moves them to a new player ID: "
+                        + "keep it safe and secret.")),
+                ("AS IS", "The game comes as it is, without any warranty: it can have faults or be unavailable."),
+                ("CHANGES", "These terms can change with a game update. The version in your game applies."),
             };
         }
 
@@ -520,10 +409,12 @@ namespace WolfArena.UI
             var consent = new UiBox(false) { name = "Consent", Alignment = UiBox.AlignmentMode.Center };
             consent.Separation = 0;
             consent.pickingMode = PickingMode.Ignore;
+            // (not login.gd's "... accept the Terms of Use and the Privacy Notice": the notice tells, it is not a deal to accept)
             consent.AddChild(Plain("By playing you accept the "));
             consent.AddChild(Link("Terms of Use", "TermsLink", () => OpenDoc("TERMS OF USE", TermsSections())));
-            consent.AddChild(Plain(" and the "));
+            consent.AddChild(Plain(". The "));
             consent.AddChild(Link("Privacy Notice", "PrivacyLink", () => OpenDoc("PRIVACY NOTICE", PrivacySections())));
+            consent.AddChild(Plain(" says what we keep."));
             col.AddChild(consent);
             // The version, small in the top-left corner on a little dark plate (the only screen that shows it). In the
             // live-test build it ends in its marker, BuildInfo.LiveTestSuffix (LiveTestBuild.Label) [sp-release], in the
@@ -681,9 +572,9 @@ namespace WolfArena.UI
             UiKit.FadeIn(modal, DOC_FADE_S);
         }
 
-        /// <summary>A document's [title, text] sections in its column `text` (_open_doc's loop, and the settings'
-        /// open_doc's): a titled one under a 4 px spacer and its section header (19), each text wrapped in semi 18 (a
-        /// titled one's white at 0.9, an untitled one's dim).</summary>
+        /// <summary>A document's parts in its column `text` (_open_doc's loop, and the settings' open_doc's): a titled one
+        /// under a 4 px spacer and its section header (19), then a wrapped label in semi 18 for each of its lines (a titled
+        /// one's white at 0.9, an untitled one's dim).</summary>
         internal static void AddDocSections(UiBox text, List<(string title, string text)> sections)
         {
             foreach (var s in sections)
@@ -693,10 +584,13 @@ namespace WolfArena.UI
                     text.AddChild(UiKit.Spacer(4f));
                     text.AddChild(UiKit.Section(s.title, 19));
                 }
-                var l = UiKit.Label(s.text, 18, s.title != "" ? new Color(1f, 1f, 1f, 0.9f) : UiKit.TEXT_DIM, "semi");
-                l.style.whiteSpace = WhiteSpace.Normal;     // autowrap_mode WORD_SMART
-                UiLayout.SetSizeFlagsHorizontal(l, UiLayout.SIZE_EXPAND_FILL);
-                text.AddChild(l);
+                foreach (string line in s.text.Split('\n'))
+                {
+                    var l = UiKit.Label(line, 18, s.title != "" ? new Color(1f, 1f, 1f, 0.9f) : UiKit.TEXT_DIM, "semi");
+                    l.style.whiteSpace = WhiteSpace.Normal;     // autowrap_mode WORD_SMART
+                    UiLayout.SetSizeFlagsHorizontal(l, UiLayout.SIZE_EXPAND_FILL);
+                    text.AddChild(l);
+                }
             }
         }
 

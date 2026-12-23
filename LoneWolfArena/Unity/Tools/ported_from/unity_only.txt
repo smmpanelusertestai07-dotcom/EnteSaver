@@ -25,9 +25,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): REPORT A PLAYER, MY REPORTS
   searches (OnFailed, in place of the plain notice), its room tickets (OnRoomFailed: the room's page still hears the
   short line, RoomTickets.Ended), the DUO / SQUAD popup (TeamMatchPopup.OnFailed: NO MATCH with the short line, the
   notice over it); the lobby's Android back closes it first (Lobby.GoBack: BanNotice.Back()).
-  No HELP, FAQ or APPEAL button (OWNER CHANGE 15 Dec: not now). The Privacy Notice's "Reporting a player" says what a
-  report sends and the server keeps (Scripts/UI/Screens/Login/Login.cs PrivacySections, owner decision (d) of 17 Dec:
-  a draft for the owner's approval; Tests/UI/LoginTests.cs).
+  No HELP, FAQ or APPEAL button (OWNER CHANGE 15 Dec: not now). The Privacy Notice's CHAT, VOICE AND REPORTS says what a
+  report sends and how long the server keeps it (Scripts/UI/Screens/Login/Login.cs PrivacySections; Tests/UI/LoginTests.cs).
   Tests: Tests/Server/ReportRulesTests.cs, BanWordsTests.cs, ServerApiReportTests.cs, MatchSearchTests.cs (the
   ban's reason); Tests/UI/ReportSheetTests.cs, ReportEntryTests.cs, MyReportsTests.cs, BanNoticeTests.cs; the ban
   notice's places: Tests/UI/Search/LobbyOnlineTests.cs, RoomTicketsTests.cs, TeamMatchPopupTests.cs and
@@ -68,9 +67,8 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 15 Dec): crash reports
   Scripts/App/RegisterPlatform.cs), ExitReasons.cs. Settings > ONLINE has CRASH REPORTS after Godot's rows, before REPORTS (Scripts/UI/
   Screens/Settings/SettingsCrash.cs: ON as a new install's; OFF deletes the queued reports at once; not a settings.json key,
   so RESET leaves it); DELETE MY DATA forgets the log's lines, the queued reports and the marker's tail, and keeps a
-  player's OFF (SettingsAccount: ICrashReports.Forget, AfterDeleteMyData). The Privacy Notice's "Crash reports"
-  says what a report holds, the scrub, the caps and the service's keeping (Login.PrivacySections: owner decision (d)
-  of 17 Dec, a draft for the owner's approval). Tests: Tests/Server/DiagReportTests.cs,
+  player's OFF (SettingsAccount: ICrashReports.Forget, AfterDeleteMyData). The Privacy Notice's ON OUR SERVERS says what
+  a report holds, how long it is kept and where it is turned off (Login.PrivacySections). Tests: Tests/Server/DiagReportTests.cs,
   DiagQueueTests.cs, DiagPrefsTests.cs, DiagLogTests.cs, ServerApiDiagTests.cs (dotnet); Tests/App/CrashLogTests.cs,
   ExitReasonsTests.cs, DeleteMyDataTests.cs (PlayMode); Tests/UI/SettingsCrashTests.cs, SettingsPanelTests.cs.
 NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the speaking indicator (a player who talks: their mic, name
@@ -155,7 +153,7 @@ NEW IN UNITY, no Godot source (OWNER CHANGE 17 Dec): the security of the Android
   the hello: the signing certificate's state, a debugger, a tracer, su or Magisk, test keys, a hook framework's library;
   nothing on the phone acts on them; the Editor, the tests and test builds send none; the switch
   IntegrityReport.SEND_SIGNALS is off until the owner approves the Privacy Notice's words for them, IntegrityReport.NOTICE,
-  which Login.PrivacySections' match server section shows exactly while it is on; while it is off nothing is probed or
+  which Login.PrivacySections' MATCHES AND FAIR PLAY shows exactly while it is on; while it is off nothing is probed or
   sent). Tests: Tests/Server/IntegritySignalsTests.cs (dotnet), Tests/UI/LoginTests.cs
   TheNoticeSaysWhatATicketAskCarriesExactlyWhileItCarriesIt.
 NEW IN UNITY, no Godot source (the phone test of 21 Dec: the login said CREATING... for about a minute): a new player's ID
@@ -640,3 +638,14 @@ DIFFERENT FROM GODOT (settings_account.gd DELETE_TEXT, done_text, _delete_all's 
   "Your data on this phone is deleted" (a request the server still owes an answer for stays until it came), and the relay is
   "the server for friends and chat". Scripts/UI/Screens/Settings/SettingsAccount.cs. Tests: Tests/UI/SettingsAccountTests.cs
   (TheConstantsAreGodotsAndTheTextsSayWhatGoesAndWhatStays), Tests/UI/EveryPage.cs ("SETTINGS delete, all full").
+DIFFERENT FROM GODOT (login.gd privacy_sections, terms_sections, _open_doc's loop, the consent line): the game's two texts are the port's own, and short
+  Godot's two texts say what the Godot game does (its phones vote on a match's winner, a match's chat goes to the opponent),
+  and the port's notice had grown to about 2,500 words in 12 parts, too long to be read by a player. Now the Privacy Notice has
+  8 parts and at most 650 words, a line for each thing that is kept (what, why, how long), and the Terms of Use at most 350
+  words. The one source is LoneWolfArena/legal/privacy_en.txt and terms_en.txt (README.txt there: the rules, the form, how to
+  change a text); Login.PrivacySections and TermsSections say the same words with their numbers from the game's constants, and
+  the download site serves them too (server/dl). Each line of a part is a label of its own (AddDocSections; Godot: a label a
+  part). The consent line accepts the Terms alone: "By playing you accept the Terms of Use. The Privacy Notice says what we
+  keep.": a notice tells, it is not a deal to accept. Where a player writes to is one constant, Login.CONTACT, empty until it is
+  decided. Tests: Tests/UI/LoginTests.cs (TheTwoTextsAreTheFilesOfLegalWordForWord, TheTwoTextsAreShortEnoughToBeRead,
+  TheTextsSayWhatLoginCheckChecks, TheConsentLineKeepsTheSpaceBesideEachLink), server/dl/test/legal.test.mjs.

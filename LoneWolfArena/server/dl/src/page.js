@@ -10,8 +10,14 @@
 // This page presents the game as a game (the arena, the modes, the outfits, friends) and never
 // mentions coins, prizes, winning cash, withdrawals, rupees or earning (dl/test/page.test.mjs checks
 // every character of it against build.js MONEY_RE; the notes from the manifest are filtered by it too).
+//
+// And the game's own two texts, each a page of its own (renderLegal): /<TOKEN>/privacy, the Privacy
+// Notice, and /<TOKEN>/terms, the Terms of Use, word for word as the game shows them
+// (LoneWolfArena/legal/, src/legal_texts.js). They say what the coins are and what is kept of them,
+// as they must, so they stand apart: the landing page only links to them.
 import { ASSETS } from './assets.js';
 import { istDay } from './count.js';
+import { LEGAL } from './legal_texts.js';
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -104,14 +110,15 @@ const PLAY_PROTECT = 'Play Protect may warn you or offer a scan, because the gam
 const PLAY_PROTECT_SHA = ' The SHA-256 below lets you check that the file is ours.';
 const UPDATING = 'Install the new file over the old game: do not uninstall it first. Your profile, outfits, friends and settings all stay. Uninstalling deletes them from the phone.';
 
-// TERMS AND PRIVACY: what this site is and what it keeps (SERVER.txt DOWNLOAD SITE, THE COUNTER; true
-// to the game's own Terms of Use and Privacy Notice, scripts/login.gd, which the game shows under
-// SETTINGS > ACCOUNT: dl/test/page.test.mjs checks that these names and that place are still the game's).
+// TERMS AND PRIVACY: what this site is and what it keeps (SERVER.txt DOWNLOAD SITE, THE COUNTER). For
+// the game itself the game's own two texts apply: here they are pages of their own, which every page's
+// foot leads to (GAME_TEXTS), in the game they are under SETTINGS > ACCOUNT (dl/test/page.test.mjs
+// checks that place).
 export const TERMS = [
   'This is a private test build of Wolf Arena, for your own use.',
   'Please do not share this link or the file.',
   'The game comes as it is: a test build can have bugs.',
-  "When you play, the game's own Terms of Use and Privacy Notice apply. Find them in the game under SETTINGS > ACCOUNT.",
+  "When you play, the game's own Terms of Use and Privacy Notice apply. They are at the foot of this page, and in the game under SETTINGS > ACCOUNT.",
 ];
 export const PRIVACY = [
   'This site keeps one thing: how many times each build was downloaded, per day.',
@@ -119,6 +126,11 @@ export const PRIVACY = [
   'Like any website, it sees your IP address while it sends you the page or the file, and does not keep it.',
   'No ads, no trackers, and nothing loaded from other sites.',
   'This page is not in search engines. Only people with the link can open it.',
+];
+// the pages of the game's own texts: [the address, its words]
+export const GAME_TEXTS = [
+  ['terms', 'Terms of Use'],
+  ['privacy', 'Privacy Notice'],
 ];
 
 // The width a screenshot is shown at, as site.css lays the strip out (.gallery: 84 % of the screen
@@ -163,7 +175,7 @@ function notice(down) {
   return `<p class="soon" role="status"><b>${title}</b><span>${text}</span></p>`;
 }
 
-function head() {
+function head(title = 'Wolf Arena · Download for Android') {
   return `<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -172,7 +184,7 @@ function head() {
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0e0b12">
 <meta name="format-detection" content="telephone=no">
-<title>Wolf Arena · Download for Android</title>
+<title>${esc(title)}</title>
 <link rel="icon" type="image/png" href="${src('icon.png')}">
 <link rel="preload" href="${src('bebas.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="${src('rajdhani-700.woff2')}" as="font" type="font/woff2" crossorigin>
@@ -180,8 +192,12 @@ function head() {
 </head>`;
 }
 
+// the bar at the top: the brand (to `home`) and what stands beside it
+const bar = (home, rest) =>
+  `<header class="top"><div class="wrap top-in"><a class="brand" href="${home}"><img src="${src('emblem.webp')}" alt="" width="36" height="36"><span>WOLF ARENA</span></a>${rest}</div></header>`;
+
 function topBar(d) {
-  return `<header class="top"><div class="wrap top-in"><a class="brand" href="#top"><img src="${src('emblem.webp')}" alt="" width="36" height="36"><span>WOLF ARENA</span></a><nav class="nav" aria-label="On this page"><a href="#game">THE GAME</a><a href="#shots">SCREENSHOTS</a><a href="#install">INSTALL</a></nav>${d ? download(d, false) : ''}</div></header>`;
+  return bar('#top', `<nav class="nav" aria-label="On this page"><a href="#game">THE GAME</a><a href="#shots">SCREENSHOTS</a><a href="#install">INSTALL</a></nav>${d ? download(d, false) : ''}`);
 }
 
 function hero(d, down) {
@@ -260,8 +276,10 @@ function legal() {
   return section('legal', 'THE SMALL PRINT', 'TERMS AND PRIVACY', `<div class="legal">${part('terms', 'TERMS', TERMS)}${part('privacy', 'PRIVACY', PRIVACY)}</div>`, { narrow: true });
 }
 
+const gameTexts = () => GAME_TEXTS.map(([href, name]) => `<a href="${href}">${name}</a>`).join('');
+
 function footer() {
-  return `<footer class="foot"><div class="wrap foot-in"><p class="foot-brand"><img src="${src('emblem.webp')}" alt="" width="28" height="28" loading="lazy" decoding="async">WOLF ARENA</p><nav class="foot-nav" aria-label="The small print"><a href="#terms">Terms</a><a href="#privacy">Privacy</a></nav><p class="small">Fonts: Bebas Neue and Rajdhani, under the SIL Open Font License 1.1.</p></div></footer>`;
+  return `<footer class="foot"><div class="wrap foot-in"><p class="foot-brand"><img src="${src('emblem.webp')}" alt="" width="28" height="28" loading="lazy" decoding="async">WOLF ARENA</p><nav class="foot-nav" aria-label="The game's own texts">${gameTexts()}</nav><p class="small">Fonts: Bebas Neue and Rajdhani, under the SIL Open Font License 1.1.</p></div></footer>`;
 }
 
 // m: the manifest ({cur, prev}) or null (nothing published, or o.down: it could not be read)
@@ -282,6 +300,30 @@ ${whatsNew(d)}
 ${install(d)}
 ${buildCard(d)}
 ${legal()}
+</main>
+${footer()}
+</body>
+</html>
+`;
+}
+
+// One of the game's own texts (LEGAL: 'privacy' or 'terms') as a page: its title, the line under it,
+// then each part under its heading, a paragraph a line. No script, no store, nothing about a build.
+export function renderLegal(name) {
+  const { title, note, parts } = LEGAL[name];
+  const body = parts.map(([h, lines]) => `<h2>${esc(h)}</h2>\n${lines.map((l) => `<p>${esc(l)}</p>`).join('\n')}`).join('\n');
+  return `<!doctype html>
+<html lang="en">
+${head(`Wolf Arena · ${GAME_TEXTS.find(([href]) => href === name)[1]}`)}
+<body>
+<a class="skip" href="#main">Skip to content</a>
+${bar('./', '')}
+<main id="main">
+<article class="wrap narrow paper">
+<h1>${esc(title)}</h1>
+<p class="paper-note">${esc(note)}</p>
+${body}
+</article>
 </main>
 ${footer()}
 </body>

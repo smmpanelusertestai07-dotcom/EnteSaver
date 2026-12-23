@@ -1,0 +1,48 @@
+PRIVACY NOTICE
+23 December 2026. New: how long we keep things.
+
+WHO WE ARE
+One private person in India makes and runs Wolf Arena ("we").
+You play under a random player ID. We never ask for your real name, a password, e-mail or phone number.
+No ads, no tracking, no selling of your data. The game does not read your location, contacts or camera.
+
+ON YOUR PHONE
+Profile, settings, last 20 matches, last coin orders, friends, blocked and recent players, waiting crash reports, a recovery code not saved yet, the secret key behind your player ID.
+Your last 50 messages with each friend, for 24 hours.
+Not in phone backups.
+
+ON OUR SERVERS
+Hosting companies (today Cloudflare) run them for us.
+Account (player ID, name, public key, game version, first and last visit): for online play. No end date.
+Player card, friend requests, your public room: so others find you. 7 days at most after your last visit.
+Locked copy of your progress, with a code made from your phone's device number: for a reinstall. Only this phone opens it. Until DELETE MY DATA.
+Match results, fair-play score, bans: for fair matches. No end date.
+Crash reports (phone model, memory, graphics, Android version, log lines; no name, no player ID): to repair the game. 30 days. Settings, ONLINE turns them off.
+Internet (IP) address: to stop abuse. Kept only as a scrambled code, 2 days.
+Weekly safety copy: in case a server breaks. 8 weeks; coin history: no end date.
+
+WHAT OTHER PLAYERS SEE
+Everyone online can see your player card (name, player ID, outfit, pictures, signature, level, last visit), whether you are in a match, your public room (name, rules, host), and your career unless you turn SHOW MY CAREER off.
+So do not use your real name.
+
+MATCHES AND FAIR PLAY
+Our match server plays every online match: it gets your name, player ID, outfit and moves, not your chat.
+A match search sends the player IDs of your group, players you blocked and, if only friends may challenge you, your friends: for that search only.
+The server bans cheating by itself: 1 day, then 7 days, then for good.
+
+CHAT, VOICE AND REPORTS
+Chat and voice are end-to-end encrypted: only the players they are for can read or hear them, we cannot. In a match that is your team; in a team match of only your group, both teams.
+The microphone is off until you turn MIC on. Voice is never recorded.
+Your last message to an offline friend waits about a day on our server.
+REPORT sends us the player, where it happened, the reason, your words and, from a chat, their last 5 lines. We keep it 90 days and never tell them who sent it.
+
+COINS AND PAYMENTS
+We keep your coin history, orders, paid rooms and withdrawals (with the UPI ID you type). No end date.
+You pay in your own UPI app. TranzUPI, the payment company, never gets your player ID; the game never sees your bank details.
+
+YOUR RIGHTS
+See: your profile, HISTORY, TRANSACTIONS, MY REPORTS.
+Correct: your name and card, in your profile.
+Delete: DELETE MY DATA (Settings, ACCOUNT) clears this phone and, on our servers, your card, waiting messages and the copy of your progress. Use it before you give your phone away. Your account, coins, payments, match results, bans and reports stay, for payments and fair play.
+Ask or complain: write to {contact: the person who gave you this test version} with your player ID.
+Under 18? Read this with your parents. Buying coins, paid rooms and withdrawing are for adults only.

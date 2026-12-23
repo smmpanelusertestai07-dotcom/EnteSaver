@@ -227,8 +227,8 @@ li {
   margin-inline: auto;
 }
 
-/* a part to read (WHAT'S NEW, THIS BUILD, TERMS AND PRIVACY): lines a reader can follow, on the
-   same left edge as every other part */
+/* a part to read (WHAT'S NEW, THIS BUILD, TERMS AND PRIVACY, the game's own texts): lines a reader
+   can follow, on the same left edge as every other part */
 .narrow > * {
   max-width: var(--narrow);
 }
@@ -1101,6 +1101,33 @@ h1 {
     grid-template-columns: 1fr 1fr;
     gap: var(--s-5);
   }
+}
+
+/* ---------------------------------------------------------------- the game's own PRIVACY NOTICE and
+   TERMS OF USE, each a page of its own (src/page.js renderLegal): a column to read, no picture */
+
+.paper {
+  padding: var(--s-8) 0 var(--s-12);
+}
+
+.paper h1 {
+  font-size: var(--fs-h2);
+  line-height: 0.95;
+}
+
+.paper h2 {
+  margin: var(--s-8) 0 var(--s-2);
+  font-size: var(--fs-h3);
+  line-height: 1.05;
+}
+
+.paper p {
+  margin: 0 0 var(--s-2);
+  overflow-wrap: break-word;
+}
+
+.paper .paper-note {
+  color: var(--text-3);
 }
 
 /* ---------------------------------------------------------------- the foot of the page */
