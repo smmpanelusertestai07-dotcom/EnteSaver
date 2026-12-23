@@ -428,7 +428,7 @@ namespace WolfArena.Game.World
             kit.SetFallback("bay", B("wall_lower", 6.0, 2.6, 0.25, 0, 1.3, 0), B("wall_upper", 6.0, 6.4, 0.25, 0, 5.8, 0));
             kit.SetConfig("column", "wall_column", O("steel", "steel"), 0, LAYER_WALLS);
             kit.SetFallback("column", B("steel", 0.32, 9.0, 0.32, 0, 4.5, 0));
-            kit.SetConfig("door", "rollup_door", O("shutter", "shutter", "steel", "steel", "yellow", "yellow", "black", "black"), 1);
+            kit.SetConfig("door", "rollup_door", O("shutter", "shutter", "steel", "steel", "yellow", style.DoorBand, "black", "black"), 1);
             kit.SetFallback("door", B("shutter", 4.4, 5.0, 0.12, 0, 2.5, -0.12), B("steel", 5.0, 0.6, 0.45, 0, 5.3, -0.22));
             kit.SetConfig("truss", "roof_truss", O("truss", "truss"), 0, LAYER_ROOF);
             kit.SetFallback("truss", B("truss", 30.0, 0.17, 0.17, 0, 0.085, 0), B("truss", 30.0, 0.15, 0.15, 0, 1.2, 0),
@@ -678,11 +678,11 @@ namespace WolfArena.Game.World
                 Column(V(-HX + off, 0, z), -90.0);
             Column(V(-HX - AL_D + off, 0, -AL_HW + off), -90.0);
             Column(V(-HX - AL_D + off, 0, AL_HW - off), -90.0);
-            // lintel above the alcove mouth + hazard-striped header beam + alcove ceiling (layer 2)
+            // lintel above the alcove mouth + header beam with a gauge board (Godot's: hazard stripes) + alcove ceiling (layer 2)
             kit.BatchConfig("shell", LAYER_WALLS, false);
             Vector3 lintel = V(0.25, WALL_H - AL_H, AL_HW * 2.0 + 0.5);
             kit.Box("shell", "header", lintel, Xf(V(-HX - 0.08, AL_H + lintel.y * 0.5, 0)), 1.0, new[] { "-x" });
-            kit.Box("shell", "hazard", V(0.36, 0.32, AL_HW * 2.0 + 0.4), Xf(V(-HX + 0.06, AL_H - 0.12, 0)), 1.0);
+            kit.Box("shell", style.GateBeam, V(0.36, 0.32, AL_HW * 2.0 + 0.4), Xf(V(-HX + 0.06, AL_H - 0.12, 0)), 1.0);
             kit.BatchConfig("ceiling", LAYER_ROOF, false);
             kit.Box("ceiling", "roof", V(AL_D + 0.2, 0.15, AL_HW * 2.0 + 0.3), Xf(V(-HX - AL_D * 0.5, AL_H + 0.075, 0)), 0.5);
             // flush ceiling lights in the alcove

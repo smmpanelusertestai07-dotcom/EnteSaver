@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The pictures of the game's own look, made from nothing but arithmetic (numpy, Pillow): ours, no photo and no other
-picture goes in. Each is the same every time (its random numbers are seeded), so a picture can be made again and checked.
+picture goes in; the letters are the game's own fonts (Resources/Fonts, SIL Open Font License). Each is the same every time
+(its random numbers are seeded), so a picture can be made again and checked.
 
   python3 Tools/art/make_pictures.py                 make every picture where the game loads it (Resources/Art/Textures)
   python3 Tools/art/make_pictures.py --out <folder>  make them there instead (to look at)
@@ -11,6 +12,13 @@ The names and what they are:
   sandbags      512 x 512    the shield wall's jute bags in running bond, 2 bags x 4 rows a tile (1.24 m x 0.96 m); it repeats
                              both ways, its light from above is painted in, one bag in three has the faded green stripe jute
                              sacks are woven with
+  hazard_stripes 1024 x 256  river gauge boards lying on their side: 4 m along, a board each half metre across (the picture is a
+                             metre high); a dark block every 20 cm, a bar each half metre, the metres' numbers, one red mark, the
+                             danger level. It repeats both ways. (The name is the Godot game's, which had stripes there.)
+  signs         1024 x 512   the enamel plates, 4 x 2 of 256: A, B, 1, 2; a small gauge board, a painted arrow, a plate with an
+                             arrow (the way out of a start), SAFE; see-through around them
+  floor_hatch   512 x 512    the frame painted round a place on the floor, with a mark every sixteenth, worn by feet and wheels;
+                             see-through inside
 
 The colours are the style's: clay 8F8069, river green 6B7F70, old cream CFC4AB, slate 6E787C, brick 96685A, bottle green
 55695C; loud are only flood teal 0FA69B and vermilion E8452C."""
@@ -19,10 +27,11 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEXTURES = os.path.normpath(os.path.join(HERE, "..", "..", "Assets", "WolfArena", "Resources", "Art", "Textures"))
+RESOURCES = os.path.normpath(os.path.join(HERE, "..", "..", "Assets", "WolfArena", "Resources"))
+TEXTURES = os.path.join(RESOURCES, "Art", "Textures")
 
 CLAY, RIVER, CREAM, SLATE = (143, 128, 105), (107, 127, 112), (207, 196, 171), (110, 120, 124)
 BRICK, BOTTLE = (150, 104, 90), (85, 105, 92)
@@ -131,7 +140,125 @@ def sandbags(size=512, rows=4, per_row=2, seed=27):
     return picture(colour)
 
 
-PICTURES = {"sandbags": sandbags}
+# ---------------------------------------------------------------- the river gauge, the enamel plates, the places on the floor
+
+def letters(font, size):
+    return ImageFont.truetype(os.path.join(RESOURCES, "Fonts", font + ".ttf"), size)
+
+
+def worn(im, rng, much, under=(118, 112, 101), grain=0.05):
+    """Old enamel: chipped down to dull metal here and there, a little uneven all over. The see-through part stays as it is."""
+    a = np.asarray(im.convert("RGBA")).astype(float) / 255.0
+    h, w = a.shape[:2]
+    spots = noise(h, w, 1.5, rng, low=4, high=70)
+    fine = noise(h, w, 0.7, rng, low=24)
+    chipped = smooth(2.45 - much, 2.75 - much, spots + 0.45 * fine)
+    tone = 1.0 + grain * 0.5 * noise(h, w, 1.7, rng, low=1, high=14) + grain * 0.35 * fine
+    a[..., :3] = a[..., :3] * tone[..., None] * (1.0 - chipped[..., None]) + (rgb(under) * (1.0 + 0.10 * fine)[..., None]) * chipped[..., None]
+    return picture(a)
+
+
+def hazard_stripes(w=1024, h=256, seed=5):
+    """River gauge boards on their side, 256 pixels a metre: two of half a metre, one under the other."""
+    m, board = w / 4.0, h // 2
+    im = Image.new("RGB", (w, board), CREAM)
+    d = ImageDraw.Draw(im)
+    for k in range(20):
+        d.rectangle((round(k * 0.2 * m), 0, round((k * 0.2 + 0.1) * m) - 1, round(0.10 * m)), fill=INK)      # the blocks along its edge
+    for k in range(8):
+        x = round(k * 0.5 * m)
+        d.rectangle((x, 0, x + 8, round((0.29 if k % 2 == 0 else 0.20) * m)), fill=INK)                      # a bar each half metre
+    for k in range(4):
+        d.text(((k + 0.115) * m, 0.222 * m), str(k + 1), font=letters("number", 62), fill=INK, anchor="lm")
+    x = round(3.80 * m)
+    d.rectangle((x, 0, x + round(0.08 * m), round(0.40 * m)), fill=VERMILION)                                 # the danger level
+    d.rectangle((0, board - 7, w, board), fill=INK)                                                           # the board's lower edge
+    both = Image.new("RGB", (w, h))
+    both.paste(im, (0, 0))
+    both.paste(im, (0, board))
+    return worn(both, np.random.default_rng(seed), 0.42).convert("RGB")
+
+
+def plate(size, box, corner, fill, edge, rivets=True):
+    """An enamel plate: its colour, a line round it, a rivet in each corner."""
+    big = 4
+    im = Image.new("RGBA", (size * big, size * big), fill + (0,))
+    d = ImageDraw.Draw(im)
+    x0, y0, x1, y1 = (v * big for v in box)
+    d.rounded_rectangle((x0, y0, x1, y1), corner * big, fill=fill + (255,))
+    inset = 10 * big
+    d.rounded_rectangle((x0 + inset, y0 + inset, x1 - inset, y1 - inset), (corner - 7) * big, outline=edge + (255,), width=5 * big)
+    if rivets:
+        for cx in (x0 + 25 * big, x1 - 25 * big):
+            for cy in (y0 + 25 * big, y1 - 25 * big):
+                d.ellipse((cx - 5 * big, cy - 5 * big, cx + 5 * big, cy + 5 * big), fill=edge + (255,))
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def signs(cell=256, seed=8):
+    """The plates' sheet: big plain letters and numbers, no slanted plate, no warning triangle."""
+    rng = np.random.default_rng(seed)
+    green, light = (58, 80, 69), (226, 217, 194)
+    whole = (12, 12, cell - 12, cell - 12)
+
+    def word(im, text, font, size, colour, dy=0.0):
+        ImageDraw.Draw(im).text((cell / 2, cell / 2 + dy), text, font=letters(font, size), fill=colour + (255,), anchor="mm")
+        return im
+
+    def arrow(im, colour, x0, x1, half, shaft, head):
+        big = 4
+        a = Image.new("L", (cell * big, cell * big), 0)
+        cy = cell / 2
+        ImageDraw.Draw(a).polygon([(x * big, y * big) for x, y in (
+            (x0, cy - shaft), (x1 - head, cy - shaft), (x1 - head, cy - half), (x1, cy), (x1 - head, cy + half), (x1 - head, cy + shaft),
+            (x0, cy + shaft))], fill=255)
+        im.paste(Image.new("RGBA", im.size, colour + (255,)), (0, 0), a.resize(im.size, Image.LANCZOS))
+        return im
+
+    board = plate(cell, (76, 8, 180, 248), 12, light, INK, rivets=False)
+    d = ImageDraw.Draw(board)
+    for k in range(9):
+        y = 27 + k * 23
+        d.rectangle((92 if k % 2 == 0 else 128, y, 128 if k % 2 == 0 else 164, y + 22), fill=INK + (255,))
+    d.rectangle((92, 92, 164, 102), fill=VERMILION + (255,))
+    cells = [word(plate(cell, whole, 26, green, light), "A", "ui_bold", 236, light, 2),
+             word(plate(cell, whole, 26, green, light), "B", "ui_bold", 236, light, 2),
+             word(plate(cell, whole, 26, light, INK), "1", "number", 268, INK, 14),
+             word(plate(cell, whole, 26, light, INK), "2", "number", 268, INK, 14),
+             board,
+             arrow(Image.new("RGBA", (cell, cell), light + (0,)), light, 18, 238, 66, 24, 88),
+             arrow(plate(cell, (12, 52, 244, 204), 24, green, light), light, 48, 208, 44, 15, 62),
+             word(plate(cell, (8, 62, 248, 194), 22, (12, 122, 113), light, rivets=False), "SAFE", "ui_bold", 98, light, 2)]
+    sheet = Image.new("RGBA", (cell * 4, cell * 2), light + (0,))
+    for i, c in enumerate(cells):
+        sheet.paste(worn(c, rng, 0.30), (i % 4 * cell, i // 4 * cell))
+    return sheet
+
+
+def floor_hatch(size=512, seed=11):
+    """An old cream frame on the floor, a mark every sixteenth and a longer one every quarter, an angle in each corner; nothing
+    slanted."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:size, 0:size].astype(float) + 0.5
+    near_x, near_y = np.minimum(x, size - x), np.minimum(y, size - y)
+    edge = np.minimum(near_x, near_y)
+    a = smooth(4.0, 5.5, edge) * smooth(18.5, 17.0, edge)
+    for k in range(1, 16):
+        at = k * size / 16.0
+        deep = 44.0 if k % 4 == 0 else 29.0
+        for along, away in ((x, near_y), (y, near_x)):
+            a = np.maximum(a, smooth(3.6, 2.4, np.abs(along - at)) * smooth(deep + 1.0, deep - 1.0, away) * smooth(16.0, 18.0, away))
+    for p, q in ((near_x, near_y), (near_y, near_x)):
+        a = np.maximum(a, smooth(30.0, 31.5, p) * smooth(41.0, 39.5, p) * smooth(30.0, 31.5, q) * smooth(100.0, 98.0, q))
+    gone = smooth(0.55, 1.25, noise(size, size, 1.4, rng, low=3, high=90) + 0.5 * noise(size, size, 0.6, rng, low=30))
+    a = a * (1.0 - 0.94 * gone) * (0.90 + 0.05 * noise(size, size, 0.8, rng, low=8))
+    out = np.empty((size, size, 4))
+    out[..., :3] = rgb(CREAM) * 1.02
+    out[..., 3] = np.clip(a, 0.0, 0.94)
+    return picture(out)
+
+
+PICTURES = {"sandbags": sandbags, "hazard_stripes": hazard_stripes, "signs": signs, "floor_hatch": floor_hatch}
 
 
 def main():

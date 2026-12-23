@@ -31,31 +31,37 @@ namespace WolfArena.Game.Tests.World
 
         // ---------------------------------------------------------------- what a paint shows
 
-        /// The mean colour of a picture of Resources/Art/Textures, sRGB 0..1.
-        static Vector3 Mean(string texture)
+        /// A picture of Resources/Art/Textures: its pixels as in its file, from the bottom row up, and how many a row has.
+        static (Color32[] pixels, int width) Picture(string texture)
         {
-            if (means.TryGetValue(texture, out Vector3 mean))
-                return mean;
             var t = new Texture2D(2, 2);
             try
             {
                 Assert.IsTrue(t.LoadImage(File.ReadAllBytes(Path.Combine(Application.dataPath,
                     "WolfArena/Resources/Art/Textures/" + texture + ".png"))), texture);
-                double r = 0, g = 0, b = 0;
-                Color32[] px = t.GetPixels32();
-                foreach (Color32 p in px)
-                {
-                    r += p.r;
-                    g += p.g;
-                    b += p.b;
-                }
-                double n = 255.0 * px.Length;
-                mean = new Vector3((float)(r / n), (float)(g / n), (float)(b / n));
+                return (t.GetPixels32(), t.width);
             }
             finally
             {
                 UnityEngine.Object.DestroyImmediate(t);
             }
+        }
+
+        /// Its mean colour, sRGB 0..1.
+        static Vector3 Mean(string texture)
+        {
+            if (means.TryGetValue(texture, out Vector3 mean))
+                return mean;
+            double r = 0, g = 0, b = 0;
+            Color32[] px = Picture(texture).pixels;
+            foreach (Color32 p in px)
+            {
+                r += p.r;
+                g += p.g;
+                b += p.b;
+            }
+            double n = 255.0 * px.Length;
+            mean = new Vector3((float)(r / n), (float)(g / n), (float)(b / n));
             means[texture] = mean;
             return mean;
         }
@@ -252,6 +258,200 @@ namespace WolfArena.Game.Tests.World
             Assert.That(loud.Any(l => l.StartsWith("the lower wall", StringComparison.Ordinal)), Is.True, "the orange wall");
             Assert.That(HidingPlaces(GodotRow.Row).Any(l => l.StartsWith("the brick box", StringComparison.Ordinal)), Is.True,
                 "the red box");
+        }
+
+        // ---------------------------------------------------------------- the boards, the plates, the crates and the closed starts
+
+        /// The gauge boards, the enamel plates and the frames on the floor: nothing on them is yellow, and what shouts is a
+        /// small part of each (the danger mark's vermilion).
+        [Test]
+        public void BoardsAndPlates_AreQuiet()
+        {
+            foreach (string name in new[] { "hazard_stripes", "signs", "floor_hatch" })
+            {
+                int seen = 0, loud = 0, yellow = 0;
+                Color32[] px = Picture(name).pixels;
+                for (int i = 0; i < px.Length; i += 3)
+                {
+                    if (px[i].a < 128)
+                        continue;
+                    seen++;
+                    Vector3 lab = Lab(new Vector3(px[i].r, px[i].g, px[i].b) / 255f);
+                    if (Chroma(lab) <= LOUD)
+                        continue;
+                    loud++;
+                    float hue = Mathf.Atan2(lab.z, lab.y) * Mathf.Rad2Deg;
+                    if (hue > 60f && hue < 115f)
+                        yellow++;
+                }
+                Assert.That(yellow, Is.Zero, name + ": yellow pixels");
+                Assert.That((float)loud / seen, Is.LessThan(0.05f), name + ": the part that shouts");
+            }
+        }
+
+        /// The boards' dark blocks stand upright, none is slanted: a row of pixels through their upper part and one 16 lower
+        /// (6 cm) are dark at the same places.
+        [Test]
+        public void GaugeBoards_HaveUprightMarks()
+        {
+            (Color32[] px, int width) = Picture("hazard_stripes");
+            int height = px.Length / width, same = 0, dark = 0;
+            bool Dark(int x, int fromTop)
+            {
+                Color32 p = px[(height - 1 - fromTop) * width + x];
+                return p.r + p.g + p.b < 300;
+            }
+            for (int x = 0; x < width; x++)
+            {
+                if (Dark(x, 4) == Dark(x, 20))
+                    same++;
+                if (Dark(x, 4))
+                    dark++;
+            }
+            Assert.That((float)dark / width, Is.InRange(0.4f, 0.6f), "half of the edge is blocks");
+            Assert.That((float)same / width, Is.GreaterThan(0.93f), "upright");
+        }
+
+        /// The boards have numbers, so none of them may stand the wrong way round: the one over a start's mouth, seen from inside
+        /// and from the hall, and the one on the floor, seen from where a player starts.
+        [Test]
+        public void GaugeBoards_CanBeRead()
+        {
+            using (var b = new Built(MapStyle.Of(MapStyle.CARGO_CAGE)))
+            {
+                int read = 0;
+                foreach (string batch in new[] { "shell", "floor" })
+                {
+                    MeshRenderer r = b.Map.Batches[batch];
+                    Mesh mesh = r.GetComponent<MeshFilter>().sharedMesh;
+                    Vector3[] at = mesh.vertices, normals = mesh.normals;
+                    Vector2[] uv = mesh.uv;
+                    for (int sub = 0; sub < mesh.subMeshCount; sub++)
+                    {
+                        Material m = r.sharedMaterials[sub];
+                        if (m.GetTexture("_BaseMap") == null || m.GetTexture("_BaseMap").name != "hazard_stripes")
+                            continue;
+                        Vector2 st = m.GetTextureScale("_BaseMap");
+                        int[] t = mesh.GetTriangles(sub);
+                        for (int i = 0; i + 2 < t.Length; i += 3)
+                        {
+                            Vector3 middle = (at[t[i]] + at[t[i + 1]] + at[t[i + 2]]) / 3f, n = normals[t[i]];
+                            // who looks at it: before an upright one; for one on the floor, in the start behind it (Unity space)
+                            bool upright = Mathf.Abs(n.y) < 0.5f;
+                            if (!upright && (batch == "shell" || Mathf.Abs(middle.x) < 20f))
+                                continue;              // (the beam's top and underside; the foot of a ramp)
+                            Vector3 looks = upright ? -n : new Vector3(-Mathf.Sign(middle.x), 0f, 0f);
+                            Vector3 right = Vector3.Cross(Vector3.up, looks), up = upright ? Vector3.up : looks;
+                            // the picture's own right and up, from the triangle's corners
+                            Vector3 e1 = at[t[i + 1]] - at[t[i]], e2 = at[t[i + 2]] - at[t[i]];
+                            Vector2 d1 = Vector2.Scale(uv[t[i + 1]] - uv[t[i]], st), d2 = Vector2.Scale(uv[t[i + 2]] - uv[t[i]], st);
+                            float det = d1.x * d2.y - d2.x * d1.y;
+                            Vector3 alongU = (e1 * d2.y - e2 * d1.y) / det, alongV = (e2 * d1.x - e1 * d2.x) / det;
+                            Assert.That(Vector3.Dot(alongU, right), Is.GreaterThan(0f), batch + " at " + middle + ": from left to right");
+                            Assert.That(Vector3.Dot(alongV, up), Is.GreaterThan(0f), batch + " at " + middle + ": not upside down");
+                            read++;
+                        }
+                    }
+                }
+                Assert.AreEqual(2 * (4 + 1) * 2, read, "two starts: a beam's four sides and a board on the floor, two triangles each");
+            }
+        }
+
+        /// How many of a crate's triangles lie slantwise on it, and how many it has.
+        static (int slanted, int all) CratePlanks(MapStyle style)
+        {
+            using (var b = new Built(style))
+            {
+                int slanted = 0, all = 0;
+                foreach (MapKit.PropPart part in b.Map.Kit.FindSet("crate").Parts)
+                    foreach (MapKit.PartSurface s in part.Surfaces)
+                        for (int t = 0; t + 2 < s.Indices.Length; t += 3)
+                        {
+                            Vector3 p = s.Positions[s.Indices[t]], q = s.Positions[s.Indices[t + 1]], r = s.Positions[s.Indices[t + 2]];
+                            all++;
+                            if (new[] { q - p, r - q, p - r }.Count(MapKit.AlongAnAxis) < 2)
+                                slanted++;
+                        }
+                return (slanted, all);
+            }
+        }
+
+        /// A crate's sides are plain boards in a frame: no plank lies slantwise across them (two side by side made a cross). The
+        /// model has one on each of its four sides, five faces of two triangles each; everything else of it is drawn.
+        [Test]
+        public void Crates_HaveNoSlantedPlank()
+        {
+            (int slanted, int all) = CratePlanks(MapStyle.Of(MapStyle.CARGO_CAGE));
+            (int modelSlanted, int modelAll) = CratePlanks(GodotRow.Row);
+            Assert.AreEqual(4 * 5 * 2, modelSlanted, "the model's");
+            Assert.AreEqual(0, slanted);
+            Assert.AreEqual(modelAll - modelSlanted, all, "the straight ones are all there");
+        }
+
+        /// A colour of the hall seen through a closed start: through the air in it, then the curtain's light added (as the GPU
+        /// does both, in linear), `up` of the way up the curtain at shader time `time`.
+        static Vector3 ThroughTheGate(Vector3 shown, float up, float time)
+        {
+            Color air = MapMaterials.Def("barrier_fog").Albedo;
+            Vector3 mist = MapLook.Display(MapLook.SrgbToLinear(Rgb(air)));
+            Vector3 light = MapLook.Display(MapMaterials.BarrierColor(false, new Vector2(0.4f, up), time));
+            Vector3 seen;
+            seen.x = One(shown.x, mist.x, light.x);
+            seen.y = One(shown.y, mist.y, light.y);
+            seen.z = One(shown.z, mist.z, light.z);
+            return seen;
+            float One(float behind, float inAir, float added) => MapLook.LinearToSrgb(Mathf.Min(1f,
+                Mathf.Lerp(MapLook.SrgbToLinearExact(behind), MapLook.SrgbToLinearExact(inAir), air.a) + MapLook.SrgbToLinearExact(added)));
+        }
+
+        static List<string> VeiledPaints(MapStyle style)
+        {
+            var veiled = new List<string>();
+            using (var b = new Built(style))
+                foreach ((string name, Vector3 paint, bool lit, bool _) in Paints(style))
+                    foreach (int level in new[] { 0, 2 })
+                        foreach (float time in new[] { 0f, 1.3f, 2.9f, 5.1f })
+                        {
+                            Vector3 shown = Shown(b.Map, paint, Vector3.right, level, lit);
+                            Vector3 lab = Lab(ThroughTheGate(shown, 0.4f, time));
+                            float away = (lab - Lab(shown)).magnitude;
+                            if (away > 15f || Chroma(lab) > LOUD)
+                                veiled.Add(name + " on level " + level + ": " + S(away) + " from its own colour, chroma " + S(Chroma(lab)));
+                        }
+            return veiled;
+        }
+
+        /// Before the fight a player stands in his start and looks at the hall: what closes it is a thin mist, and every paint
+        /// is seen through it nearly as it is. (The Godot game's red glow fails this.)
+        [Test]
+        public void ClosedStart_LetsTheHallBeSeen()
+        {
+            List<string> veiled = VeiledPaints(MapStyle.Of(MapStyle.CARGO_CAGE));
+            Assert.That(veiled, Is.Empty, string.Join("\n", veiled));
+            Assert.That(VeiledPaints(GodotRow.Row), Is.Not.Empty, "the measure itself");
+        }
+
+        /// The curtain can be seen all the same: over its foot it lifts even the light floor by 6 steps or more, and the line on
+        /// the floor is teal.
+        [Test]
+        public void ClosedStart_CanBeSeen()
+        {
+            MapStyle style = MapStyle.Of(MapStyle.CARGO_CAGE);
+            using (var b = new Built(style))
+            {
+                Vector3 floor = Shown(b.Map, Vector3.Scale(Mean("floor_concrete"), Rgb(style.Floor)), Vector3.up, 0);
+                Assert.That(Lab(ThroughTheGate(floor, 0.02f, 0f)).x - Lab(floor).x, Is.GreaterThan(6f), "the curtain's foot");
+                Vector3 line = MapMaterials.BarrierColor(true, new Vector2(0.5f, 0.5f), 0f);
+                Assert.That(line.y > 5f * line.x && line.z > 5f * line.x, Is.True, "teal");
+                Material curtain = b.Map.Batches["barrier"].sharedMaterials[0], strip = b.Map.Batches["barrier"].sharedMaterials[1];
+                foreach ((Material m, Color tint, Vector4 amount, float drift) in new[]
+                    { (curtain, style.GateCurtain, style.GateCurtainAmount, style.GateDrift), (strip, style.GateLine, style.GateLineAmount, 0f) })
+                {
+                    Assert.AreEqual(Rgb(tint), (Vector3)m.GetVector("_Tint"), m.name);
+                    Assert.AreEqual(amount, m.GetVector("_Amount"), m.name);
+                    Assert.AreEqual(drift, m.GetFloat("_Drift"), m.name);
+                }
+            }
         }
 
         // ---------------------------------------------------------------- the row and the map

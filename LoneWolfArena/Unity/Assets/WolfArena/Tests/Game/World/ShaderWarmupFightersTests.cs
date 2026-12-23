@@ -271,6 +271,7 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void WithoutAGameState_TheStageAlone()
         {
+            using IDisposable row = GodotRow.Use();
             Services.Reset();
             warm = ShaderWarmup.Create();
             warm.Ready();

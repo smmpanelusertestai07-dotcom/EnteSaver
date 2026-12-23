@@ -69,10 +69,12 @@ namespace WolfArena.Game.Tests.World
         static readonly string[] NotUsed = { "hex_pattern.png" };
 
         /// The pictures that are the game's own (made by Tools/art/make_pictures.py; Tools/ported_from/own_look.txt says why),
-        /// with their sizes and whether they have a see-through part. Imported by the same rules as the copies.
+        /// with their sizes and whether they have a see-through part. Imported by the same rules as the copies. Three of them
+        /// stand under the name of one of the Godot game's: they are not its copy.
         static readonly (string file, int width, int height, bool alpha)[] Own =
         {
-            ("sandbags.png", 512, 512, false),
+            ("sandbags.png", 512, 512, false), ("hazard_stripes.png", 1024, 256, false), ("signs.png", 1024, 512, true),
+            ("floor_hatch.png", 512, 512, true),
         };
 
         /// Godot samples the map's textures with 4x anisotropic filtering: map_kit.gd _std() sets
@@ -130,12 +132,13 @@ namespace WolfArena.Game.Tests.World
             return null;
         }
 
-        /// The textures the world lane copies: the golden's, but for the deferred and the unused ones.
+        /// The textures the world lane copies: the golden's, but for the deferred and the unused ones and those the game has its
+        /// own picture for.
         static List<SharedArtTexture> Copied()
         {
             List<SharedArtTexture> list = new List<SharedArtTexture>();
             foreach (SharedArtTexture t in G.textures)
-                if (Array.IndexOf(Deferred, t.file) < 0 && Array.IndexOf(NotUsed, t.file) < 0)
+                if (Array.IndexOf(Deferred, t.file) < 0 && Array.IndexOf(NotUsed, t.file) < 0 && Array.FindIndex(Own, o => o.file == t.file) < 0)
                     list.Add(t);
             return list;
         }

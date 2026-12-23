@@ -49,6 +49,9 @@ namespace WolfArena.Game.World
         public Vector2 UvScale = Vector2.one, UvOffset = Vector2.zero;
         public bool InstanceColors, OpenInside;
         public float Rib;
+        // the closed starts' two ShaderMaterials (map_kit.gd _barrier_shader): their colour is Tint
+        public Vector4 Amount;
+        public float Drift;
     }
 
     public sealed class MapMaterials
@@ -125,6 +128,9 @@ namespace WolfArena.Game.World
                         barrierShader = LoadShader(BarrierShader);
                     var b = new Material(barrierShader) { name = d.Key };
                     b.SetFloat("_Strip", d.Shader == "barrier_floor" ? 1f : 0f);
+                    b.SetVector("_Tint", new Vector4(d.Tint.r, d.Tint.g, d.Tint.b, 0f));
+                    b.SetVector("_Amount", d.Amount);
+                    b.SetFloat("_Drift", d.Drift);
                     return b;
                 }
                 if (d.Shader == "container")
@@ -257,9 +263,6 @@ namespace WolfArena.Game.World
             return g;
         }
 
-        static Color Hex(string rrggbb) => new Color(Convert.ToInt32(rrggbb.Substring(0, 2), 16) / 255f,
-            Convert.ToInt32(rrggbb.Substring(2, 2), 16) / 255f, Convert.ToInt32(rrggbb.Substring(4, 2), 16) / 255f, 1f);
-
         /// _std(): the map's StandardMaterial3D (metallic_specular 0.45, 4x anisotropic filtering).
         static MapMaterialDef Std(string key, Color color, float rough = 0.8f, float metal = 0f) => new MapMaterialDef
         {
@@ -343,17 +346,20 @@ namespace WolfArena.Game.World
                 Std("metal", new Color(0.56f, 0.59f, 0.62f), 0.4f, 0.7f),
                 Std("metal_dark", new Color(0.22f, 0.23f, 0.25f), 0.5f, 0.55f),
                 Std("rubber", new Color(0.05f, 0.05f, 0.05f), 0.9f),
-                Std("yellow", Hex("f2c200"), 0.5f, 0.1f),
+                Std("yellow", s.Post, 0.5f, 0.1f),
                 Std("black", new Color(0.06f, 0.06f, 0.065f), 0.65f),
                 Std("red_paint", s.FireBox, 0.45f, 0.25f),
                 Std("glass_small", new Color(0.55f, 0.68f, 0.78f), 0.1f, 0.3f),
                 Uv(SetTex(Std("shutter", new Color(0.74f, 0.77f, 0.8f), 0.5f, 0.35f), "metal_painted"), 0.5f, 0.5f),
                 Uv(SetTex(Std("diamond", new Color(0.88f, 0.9f, 0.94f), 0.42f, 0.6f), "diamond_plate", "diamond_plate_n", 1f),
                     1.6f, 1.6f),
-                // yellow/black safety stripes; geometry UVs are in metres, the 1024 x 256 texture covers 4 m x 1 m
-                // (square texels, 45-degree stripes)
-                Uv(SetTex(Std("ramp_side", new Color(1f, 1f, 1f), 0.6f, 0.05f), "hazard_stripes"), 0.25f, 1f),
+                // the ramps' side plates and, over a start's mouth and on the floor, the river gauge boards (the Godot game's
+                // safety stripes); geometry UVs are in metres, the 1024 x 256 texture covers 4 m x 1 m (square texels)
+                Uv(SetTex(Std("ramp_side", s.RampSide, 0.6f, 0.05f), s.RampSidePicture), 1f / s.RampSideTile.x, 1f / s.RampSideTile.y),
                 Uv(SetTex(Std("hazard", new Color(1f, 1f, 1f), 0.6f, 0.05f), "hazard_stripes"), 0.25f, 1f),
+                // (the same for a box: MapKit.Box, as Godot's, shows a picture the wrong way round on its sides, and the boards
+                // have numbers)
+                Uv(SetTex(Std("hazard_box", new Color(1f, 1f, 1f), 0.6f, 0.05f), "hazard_stripes"), -0.25f, 1f),
                 Hatch(),
                 Decals(),
                 Std("pipe_red", s.Pipe, 0.45f, 0.3f),
@@ -367,9 +373,17 @@ namespace WolfArena.Game.World
                 Unshaded(Std("white_cap", new Color(0.96f, 0.97f, 0.98f), 0.9f)),
                 Std("tank", new Color(0.8f, 0.83f, 0.86f), 0.3f, 0.75f),
                 Std("fork_body", s.Forklift, 0.5f, 0.2f),
-                new MapMaterialDef { Key = "barrier", Class = "ShaderMaterial", Shader = "barrier_wall" },
-                new MapMaterialDef { Key = "barrier_floor", Class = "ShaderMaterial", Shader = "barrier_floor" },
-                BarrierFog(),
+                new MapMaterialDef
+                {
+                    Key = "barrier", Class = "ShaderMaterial", Shader = "barrier_wall", Tint = s.GateCurtain,
+                    Amount = s.GateCurtainAmount, Drift = s.GateDrift,
+                },
+                new MapMaterialDef
+                {
+                    Key = "barrier_floor", Class = "ShaderMaterial", Shader = "barrier_floor", Tint = s.GateLine,
+                    Amount = s.GateLineAmount,
+                },
+                BarrierFog(s),
             };
             var d = new Dictionary<string, MapMaterialDef>(StringComparer.Ordinal);
             foreach (MapMaterialDef m in list)
@@ -438,28 +452,30 @@ namespace WolfArena.Game.World
             return m;
         }
 
-        /// A plain StandardMaterial3D (not _std: Godot's default specular 0.5 and filter): the red tint volume.
-        static MapMaterialDef BarrierFog() => new MapMaterialDef
+        /// A plain StandardMaterial3D (not _std: Godot's default specular 0.5 and filter): the air inside a closed start.
+        static MapMaterialDef BarrierFog(MapStyle s) => new MapMaterialDef
         {
-            Key = "barrier_fog", ShadingMode = 0, Transparency = 1, Albedo = new Color(1.0f, 0.12f, 0.08f, 0.2f),
+            Key = "barrier_fog", ShadingMode = 0, Transparency = 1, Albedo = s.GateAir,
             CullMode = 2, DepthDrawMode = 2, DisableReceiveShadows = true,
         };
 
         // ---------------------------------------------------------------- the barrier shaders' maths (WorldBarrier.shader's twin)
 
         /// map_kit.gd _barrier_shader's fragment, the floor strip's (`floorStrip`) or the wall's, for Godot's UV at shader time
-        /// `time`: the linear scene colour WorldBarrier.shader gives the fog and the tone, its ALBEDO (sRGB on Godot's
-        /// Compatibility renderer, the game's) made linear with the renderer's srgb_to_linear (MapLook.SrgbToLinear).
-        /// Tests/Game/World/ZoneWallTests.cs checks it against Godot's frame (Goldens/World/zone_dump.json); keep the two the
-        /// same.
+        /// `time`, in the colours and strengths of the current map's row (MapStyle's Gate...): the linear scene colour
+        /// WorldBarrier.shader gives the fog and the tone, its ALBEDO (sRGB on Godot's Compatibility renderer, the game's) made
+        /// linear with the renderer's srgb_to_linear (MapLook.SrgbToLinear). Tests/Game/World/ZoneWallTests.cs checks it, with
+        /// Godot's own row, against Godot's frame (Goldens/World/zone_dump.json); keep the two the same.
         public static Vector3 BarrierColor(bool floorStrip, Vector2 uv, float time)
         {
-            Vector3 albedo;
+            MapMaterialDef d = Def(floorStrip ? "barrier_floor" : "barrier");
+            Vector3 tint = new Vector3(d.Tint.r, d.Tint.g, d.Tint.b), albedo;
+            Vector4 amount = d.Amount;
             if (floorStrip)
             {
                 float edge = Smooth(0f, 0.35f, uv.y) * Smooth(1f, 0.65f, uv.y);
-                float pulse = 0.8f + 0.2f * Mathf.Sin(time * 5f);
-                albedo = new Vector3(1f, 0.16f, 0.08f) * ((0.6f + 1.6f * edge) * pulse);
+                float pulse = 1f - amount.z + amount.z * Mathf.Sin(time * 5f);
+                albedo = tint * ((amount.x + amount.y * edge) * pulse);
             }
             else
             {
@@ -467,9 +483,10 @@ namespace WolfArena.Game.World
                 float h = uv.y;
                 float bands = 0.5f + 0.5f * Mathf.Sin(h * 40f - time * 3f);
                 float grid = Smooth(0.85f, 1f, Mathf.Sin(uv.x * 120f) * 0.5f + 0.5f) * 0.35f;
-                float baseGlow = Mathf.Exp(-h * 6f);
-                float k = (0.12f + 0.16f * bands + grid * 0.5f) * Smooth(1f, 0.55f, h) + 1.3f * baseGlow;
-                albedo = new Vector3(1f, 0.13f, 0.07f) * k;
+                float drift = 0.5f + 0.5f * Mathf.Sin(uv.x * 7f + time * 0.6f + 2f * Mathf.Sin(h * 4f - time * 0.37f));
+                float foot = Mathf.Exp(-h * 6f);
+                float k = (amount.x + amount.y * bands + amount.z * grid + d.Drift * drift) * Smooth(1f, 0.55f, h) + amount.w * foot;
+                albedo = tint * k;
             }
             return new Vector3(MapLook.SrgbToLinear(albedo.x), MapLook.SrgbToLinear(albedo.y), MapLook.SrgbToLinear(albedo.z));
         }
