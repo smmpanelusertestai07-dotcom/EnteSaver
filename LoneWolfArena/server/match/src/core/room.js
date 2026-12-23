@@ -808,7 +808,7 @@ export class MatchRoom {
       }
       const rel = s - p.nextSeq;
       if (rel < 0) {
-        p.recv[k] = s;
+        if (s > p.recv[k]) p.recv[k] = s;        // (a far older one must not make a newer one look new)
         p.counts.late++;
         p.qflags |= Q_LATE;
         let presses = 0;

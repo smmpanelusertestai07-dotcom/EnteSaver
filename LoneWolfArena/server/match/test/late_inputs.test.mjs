@@ -85,6 +85,24 @@ test('the newest late tick stands in, for as long as none comes; an older one ne
   assert.equal(p.counts.late - late0, 4);
 });
 
+test('a tick that came before is dropped when it comes again with other values, after far older ones too', () => {
+  const { a, p, f, step } = fighting();
+  step(80);
+  const n = p.nextSeq, was = { ...p.counts };
+  send(a, n, [{ yaw: 1 }]);
+  step();                                                   // one is stepped in time,
+  send(a, n + 4, [{ yaw: 1.5 }]);                           // one waits for its step
+  for (const s of [n, n + 4]) {
+    send(a, s - 64, [{ yaw: 3 }]);                          // (64 seqs are remembered: this one has the same place)
+    send(a, s, [{ yaw: 2, mx: 1, buttons: BTN.JUMP }]);
+  }
+  for (const yaw of [1, 1, 1, 1.5, 1.5]) {
+    step();
+    assert.deepEqual([yawOf(f), p.inp.mx, p.inp.buttons, f.m.body.y > 0.05], [at(yaw), 0, 0, false]);
+  }
+  assert.deepEqual([p.counts.duplicate - was.duplicate, p.counts.late - was.late], [2, 2], 'and each is counted');
+});
+
 test('one step a tick: a phone whose every tick is late runs no further than one in time', () => {
   const { a, p, f, step } = fighting();
   f.m.body.place(0, 0, -5);
