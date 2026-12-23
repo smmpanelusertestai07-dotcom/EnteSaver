@@ -132,7 +132,8 @@ WHAT EACH MESSAGE MEANS, AND WHAT THE AGENT DOES THEN
       REPORTS, the player, LIFT.
   searches given_up: how many play at this hour, and whether matches are made at all.
   machine unwell, slow: ask the machine for its state (../house): it says what is wrong.
-  crashes many, kind: the crash reports (../diag): what they have in common, a version or a phone.
+  crashes many, kind: the crash reports (../diag): what they have in common, a version or a phone. The day's count begins
+      anew at midnight: "many" is over only once enough players came in the new day to show it.
   requests requests, reads, writes: the owner's: the paid plan. The agent looks which Worker or which statement it was.
   tickets many: read them first: mostly there is one cause for all.
   tickets old: write the answers; the owner sends them.

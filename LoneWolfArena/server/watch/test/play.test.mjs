@@ -5,7 +5,7 @@ import { clock } from '../../test/helpers.mjs';
 import { atOnce } from '../src/checks/matchfull.js';
 import { REASONS } from '../src/checks/matchouts.js';
 import { REASONS as SERVERS_REASONS } from '../../match/src/core/anticheat.js';
-import { DAY, HOUR, MACHINE, MIN, accounts, at, crash, dayOf, insertRow, match, searches, world } from './helpers.mjs';
+import { DAY, HOUR, MACHINE, MIN, accounts, at, crash, dayOf, insertRow, match, rowsOf, searches, world } from './helpers.mjs';
 
 const NOW = at(27, '21:05');
 afterEach(() => clock.restore());
@@ -166,6 +166,53 @@ describe('crashes', () => {
     const w = world();
     crash(w, NOW - HOUR, 50, { first: NOW - 9 * DAY });
     assert.deepEqual(await looks(w, 'crashes'), ['ok', { n: 50, kinds: 0, hits: 0, players: 0, per100: 0 }]);
+  });
+  /** Runs from one moment to another; so many players were here at `seen`; how the check stands, and its troubles. */
+  const runs = async (w, from, to) => { for (let t = from; t <= to; t += 5 * MIN) { clock.set(t); await w.run(t, 'ledger', 'crashes'); } };
+  const here = (w, n, seen) => w.db.db.prepare('UPDATE accounts SET seen = ? WHERE rowid <= ?').run(seen, n);
+  const stands = (w) => [w.says('crashes'), ...rowsOf(w.own, 'SELECT kind, over FROM troubles').map((t) => `${t.kind} ${t.over ? 'over' : 'goes on'}`)];
+  test('at midnight the count begins anew: that alone does not end a trouble', async () => {
+    const w = world();
+    accounts(w, 200, { created: at(26, '12:00') });
+    here(w, 200, at(27, '20:00'));
+    crash(w, at(27, '20:00'), 20, { first: at(18, '20:00') });
+    await runs(w, at(27, '22:00'), at(27, '22:20'));
+    assert.deepEqual(stands(w), ['bad many', 'many goes on']);
+    here(w, 10, at(28, '00:01'));
+    await runs(w, at(27, '23:50'), at(28, '04:20'));
+    assert.deepEqual(stands(w), ['unknown new_day', 'many goes on']);
+    here(w, 49, at(28, '09:00'));
+    await runs(w, at(28, '09:30'), at(28, '09:50'));
+    assert.deepEqual(stands(w), ['unknown new_day', 'many goes on']);
+    here(w, 50, at(28, '10:00'));                                      // (1 crash for 10 players would be five by now)
+    await runs(w, at(28, '10:40'), at(28, '11:00'));
+    assert.deepEqual(stands(w), ['ok', 'many over']);
+  });
+  test('... and when too few players come for a whole day to tell, it is over with that day', async () => {
+    const w = world();
+    accounts(w, 200, { created: at(26, '12:00') });
+    here(w, 200, at(27, '20:00'));
+    crash(w, at(27, '20:00'), 20, { first: at(18, '20:00') });
+    await runs(w, at(27, '22:00'), at(27, '22:20'));
+    here(w, 10, at(28, '00:01'));
+    await runs(w, at(28, '00:05'), at(28, '00:20'));
+    await runs(w, at(28, '12:00'), at(28, '12:20'));
+    assert.deepEqual(stands(w), ['unknown new_day', 'many goes on']);
+    await runs(w, at(28, '23:10'), at(28, '23:25'));
+    assert.deepEqual(stands(w), ['ok', 'many over']);
+  });
+  test('the first hours of a day say nothing: the players of the day are counted once an hour, and double in it', async () => {
+    const w = world();
+    accounts(w, 300, { created: at(26, '12:00') });
+    here(w, 2, at(28, '00:00'));
+    await runs(w, at(28, '00:00'), at(28, '00:10'));
+    here(w, 300, at(28, '00:40'));
+    crash(w, at(28, '00:40'), 5, { first: at(18, '20:00') });
+    await runs(w, at(28, '00:15'), at(28, '00:55'));
+    assert.deepEqual(stands(w), ['ok'], '5 crashes for 300 players, and not for the 2 of midnight');
+    crash(w, at(28, '03:00'), 4, { first: at(18, '20:00') });
+    await runs(w, at(28, '03:30'), at(28, '03:50'));
+    assert.deepEqual(stands(w), ['bad many', 'many goes on']);
   });
   test('a crash nobody has seen before', async () => {
     const w = world();
