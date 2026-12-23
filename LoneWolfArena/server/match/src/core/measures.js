@@ -14,7 +14,8 @@
 //               never from a still look onto the target
 // R and S read only ticks with the phone's own input: on a tick whose input was missing the room
 // held the last one (TIMING), so a stalled phone's look stands still and then jumps, and a shot
-// there is the room's held trigger, not the player's decision.
+// there is the room's held trigger, not the player's decision. Nor do they read the second after the
+// room itself stood still (stood): a player turned onto his enemy meanwhile, and is on him at once.
 //   H heads     the same hits, and the ones with a head part that was not the drag headshot
 //   A range     gun shots aimed within 3 degrees of a standing enemy in sight more than 40 m away,
 //               and the ones that hit one of those enemies
@@ -66,7 +67,13 @@ export class Measures {
     this.held = new Uint8Array(N * RING);              // 1: no input of the phone's on that tick
     this.enc = new Float64Array(N * N).fill(-1);       // an open encounter's start (view time), else -1
     this.lastHit = new Float64Array(N * N).fill(-1e9); // the tick of the viewer's last gun hit on the target
+    this.quiet = -1;                                   // R and S read nothing up to this tick (stood)
     this.c = new Int32Array(N * K);
+  }
+
+  /** The room stood still after tick n: what a player saw and turned to meanwhile it knows nothing of. */
+  stood(n) {
+    this.quiet = n + this.M.REACT_WINDOW;
   }
 
   /** After the step of tick n: every fighter's look on it, and whether the phone gave it. */
@@ -116,7 +123,7 @@ export class Measures {
   shot(f, rig, dragged, tally) {
     const m = this.match, n = m.tick, N = this.N, c = this.c, base = f.slot * K;
     const view = f.view >= 0 ? f.view : n;
-    const own = !this._heldNow(f.slot);                // the phone's own trigger and look on this tick
+    const own = n > this.quiet && !this._heldNow(f.slot);   // the phone's own trigger and look on this tick
     // A: the enemies in sight more than 40 m away that the shot was aimed at
     let aimed = 0, rangeHit = false;
     for (const o of m.fighters) {

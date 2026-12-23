@@ -17,6 +17,8 @@ export const PAID = 't-0123456789abcdef-fedcba9876543210';
 // MatchSocket.SilentMs, ConnectWaitMs and FirstWordWaitMs; OnlineMatch's REJOIN_WINDOW_MS and REJOIN_RETRY_MS
 const SILENT_MS = 5000, OPEN_MS = 10000, WORD_MS = 12000, BACK_MS = 30000, AGAIN_MS = 1000;
 const LATE = 1 << 5, EARLY = 1 << 6;          // SNAPSHOT byte 9
+/** A phone shows the others so many ticks behind its newest snapshot (three of them apart). */
+export const SHOWN = 6;
 
 /** The room's host on that machine. */
 export class Machine extends FakeHost {
@@ -95,6 +97,9 @@ export class FreePhone {
     this.result = null;
     this.looks = new Float64Array(65536).fill(NaN);   // when it made the tick that looks there (each its own way)
     this.made = 0;
+    this.play = null;            // what its player does in the tick it makes now (else it only looks round)
+    this.snap = null;            // the newest snapshot it has
+    this.shown = SHOWN;          // so many ticks behind it the others are shown
   }
 
   get in() { return this.sock !== null && this.sock.in; }
@@ -169,7 +174,10 @@ export class FreePhone {
       this._run(m.nextSeq + this.trip + this.lead, this.m.t);
       this.send(sock, { type: CT.READY, ready: 1 });
       this._frame(sock);
-    } else if (m.type === S.SNAPSHOT && m.ackSeq !== NO_SEQ) this._steer(m.ackSeq, m.queue & 31, m.queue);
+    } else if (m.type === S.SNAPSHOT) {
+      this.snap = m;
+      if (m.ackSeq !== NO_SEQ) this._steer(m.ackSeq, m.queue & 31, m.queue);
+    }
   }
 
   /** Its input clock goes on from seq `next`, the first tick made at `at`. */
@@ -202,10 +210,11 @@ export class FreePhone {
       const look = this.made++ & 0xffff;
       this.looks[look] = this.m.t;
       if (this.pending.length === 0) this.first = this.next;
-      this.pending.push(tickOf({ yaw: q.yawOf16(look) }));
+      this.pending.push(tickOf(this.play ? this.play() : { yaw: q.yawOf16(look) }));
       this.next++;
       if (this.pending.length >= 2) {
-        this.send(sock, { type: CT.INPUT, count: this.pending.length, seq: this.first, viewTick: 0, viewFrac: 0, ticks: this.pending });
+        const viewTick = this.snap ? Math.max(0, this.snap.tick - this.shown) : 0;
+        this.send(sock, { type: CT.INPUT, count: this.pending.length, seq: this.first, viewTick, viewFrac: 0, ticks: this.pending });
         this.pending = [];
       }
     }
@@ -217,7 +226,7 @@ export class FreePhone {
  * A room for `perTeam` a side on a machine where `first` comes first after a standstill, and its phones, not joined yet.
  * paid: a paid room's id; cap: its round-trip cap (ms); limits: the hidden numbers (core/limits.js); each: a phone's own.
  */
-export function onMachine(first, { perTeam = 1, paid = false, cap = 0, limits = undefined, each = [] } = {}) {
+export function onMachine(first, { perTeam = 1, paid = false, cap = 0, limits = undefined, each = [], map = 1, rules = null } = {}) {
   const id = paid ? PAID : 'room-1', N = perTeam * 2, players = [], tickets = {};
   const mode = [MODE.SOLO, MODE.DUO, MODE.SQUAD][Math.min(perTeam, 3) - 1];
   for (let s = 0; s < N; s++) {
@@ -233,7 +242,7 @@ export function onMachine(first, { perTeam = 1, paid = false, cap = 0, limits = 
     m.rttCap = () => cap;
     m.random32 = () => (x = (Math.imul(x, 1664525) + 1013904223) >>> 0);
   }
-  const room = new MatchRoom(m, { id, mode, map: 1, teams: 2, maxPlayers: N, players, rules: null });
+  const room = new MatchRoom(m, { id, mode, map, teams: 2, maxPlayers: N, players, rules });
   room.start();
   return { m, room, phones: players.map((p) => new FreePhone(m, room, p.slot, each[p.slot])) };
 }

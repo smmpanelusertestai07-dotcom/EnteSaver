@@ -430,6 +430,7 @@ export class MatchRoom {
     this.lateTicks += skipped;
     this.stood += ms;
     this.skips.add(this.hostAt - this.stood, skipped);
+    this.measures.stood(this.tick);
     for (const c of this.conns.values()) {
       c.tokenAt -= ms;                             // (the phones sent on: their buckets filled meanwhile)
       if (c.probe) this._probeAgain(c.probe);

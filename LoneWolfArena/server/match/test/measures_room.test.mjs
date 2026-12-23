@@ -6,6 +6,7 @@
 //               6 to 10 ticks (speeding up and slowing down) and fires
 //   a laggy human  the same human on a bad network: its INPUTs arrive late, in bursts, with stalls
 //   either of them with every INPUT later than its step (TIMING, LATE TICKS)
+//   either of them on a machine that stands still now and then (standstill_harness.mjs)
 // The program's encounters are fast and its hits snaps (R and S flag it); the human's never are,
 // on a good network or a bad one.
 import assert from 'node:assert/strict';
@@ -16,6 +17,7 @@ import * as C from '../src/core/combat.js';
 import { S, MODE, PHASE, BTN, C as CT, encodeClient } from '../src/core/codec.js';
 import { flagsOf } from '../src/core/anticheat.js';
 import { FakeHost, Phone, TICK_MS, claims } from './room_harness.mjs';
+import { ORDERS, SHOWN, fightOn } from './standstill_harness.mjs';
 
 const box = (cx, cy, cz, hx, hy, hz) => ({ c: [cx, cy, cz], h: [hx, hy, hz], ax: [1, 0, 0], ay: [0, 1, 0], az: [0, 0, 1] });
 // a flat yard, a wall 80 m long and 6 m high at z = -35; the enemy hides behind it
@@ -30,6 +32,7 @@ MAPS[YARD] = {
   constants: { HX: 90, HZ: 90 }, obstacles: [],
 };
 const HIDE = { x: 0, z: -45 };
+const RULES = { gun: 'fixed', gun_id: 'ar', zone: false, aim: false, ammo: true, rounds: 7 };
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -159,7 +162,7 @@ function yardMatch(kind, opts) {
   const room = new MatchRoom(host, {
     id: 'room-1', mode: MODE.SOLO, map: YARD, teams: 2, maxPlayers: 2,
     players: [{ slot: 0, team: 0, account: 'acct-0' }, { slot: 1, team: 1, account: 'acct-1' }],
-    rules: { gun: 'fixed', gun_id: 'ar', zone: false, aim: false, ammo: true, rounds: 7 },
+    rules: RULES,
   });
   room.start();
   const a = new Shooter(room, kind, opts);
@@ -270,6 +273,74 @@ test('every INPUT late: a program\'s reactions are seen all the same, a human\'s
     if (kind === 'human') assert.equal(m.s[1], 0, `snaps ${m.s}`);
     assert.equal(flagsOf(m).R, kind === 'bot' ? 1 : 0, kind);
   }
+});
+
+/**
+ * The same encounters on a machine that stands still for a second in each, `at` ms after the enemy stepped out (null: a
+ * while before it). The shooter's phone has a clock of its own: he sees the enemy on its screen, turns onto him and
+ * fires whatever the machine does.
+ */
+function encountersOnMachine(kind, first, { way, lead }, times, at) {
+  const { m, room, phones: [a] } = fightOn(first, { map: YARD, rules: RULES, each: [{ way, lead }] });
+  const [A, B] = room.match.fighters, r = rng(way + lead);
+  let look = { yaw: A.m.yaw, pitch: 0 }, from = null, to = null, seen = false, moves = 0, takes = 0;
+  if (kind === 'bot') a.shown = 0;                     // it shoots where its newest snapshot showed him
+  a.play = () => {
+    const sees = !!a.snap && a.snap.others.some((o) => o.slot === 1);
+    if (sees && !seen) {
+      from = look;
+      to = aimLook(room, 0, chestOf(B));
+      // on his screen after what it shows behind; then 180 .. 330 ms, and a swipe over 6 .. 10 ticks
+      moves = kind === 'bot' ? 0 : m.t + (SHOWN + 11 + Math.floor(r() * 10)) * TICK_MS;
+      takes = kind === 'bot' ? 1 : (6 + Math.floor(r() * 5)) * TICK_MS;
+    }
+    seen = sees;
+    if (!to) return look;
+    const u = Math.max(0, Math.min(1, (m.t - moves) / takes));
+    let dy = to.yaw - from.yaw;
+    dy -= 2 * Math.PI * Math.round(dy / (2 * Math.PI));
+    look = { yaw: from.yaw + dy * ease(u), pitch: from.pitch + (to.pitch - from.pitch) * ease(u) };
+    return { ...look, buttons: sees && u >= 1 && B.hp >= B.hpMax ? BTN.FIRE : 0 };
+  };
+  let hits = 0;
+  for (let e = 0; e < times; e++) {
+    put(B, HIDE.x, HIDE.z);
+    A.weapon().ammo = A.weapon().def.mag;
+    m.advance(1000);
+    B.hp = B.hpMax;
+    if (at === null) m.stand(1000);
+    m.advance(1500);
+    const side = (e % 2 ? -40 : 40) * Math.PI / 180;
+    put(B, Math.sin(side) * 12, -Math.cos(side) * 12);
+    if (at !== null) {
+      m.advance(at);
+      m.stand(1000);
+    }
+    m.advance(2000);
+    if (B.hp < B.hpMax) hits++;
+    assert.equal(room.match.phase, PHASE.FIGHT, 'still the same fight');
+  }
+  assert.equal(hits, times, `${kind}, ${at} ms`);
+  return room.measures.of(0);
+}
+
+test('the machine stands still while a player turns onto his enemy: he is on him at once after it, and that is no fast reaction and no snap', () => {
+  for (const first of ORDERS) {
+    for (const phone of [{ way: 20, lead: 8 }, { way: 40, lead: 2 }, { way: 100, lead: 8 }]) {
+      for (const at of [40, 100, 250, 400]) {
+        const m = encountersOnMachine('human', first, phone, 4, at), what = `${at} ms after, ${2 * phone.way} ms away, the ${first} first`;
+        assert.equal(m.r[1], 0, `${what}: fast reactions ${m.r}`);
+        assert.equal(m.s[1], 0, `${what}: snaps ${m.s}`);
+      }
+    }
+  }
+});
+
+test('a program on a machine that stands still now and then: R and S flag it as ever', () => {
+  const m = encountersOnMachine('bot', 'timer', { way: 20, lead: 2 }, 12, null);
+  assert.deepEqual(m.r, [12, 12]);
+  assert.ok(m.s[1] >= 12, `snaps ${m.s}`);
+  assert.deepEqual([flagsOf(m).R, flagsOf(m).S], [1, 1]);
 });
 
 test('the result row carries every player\'s measures', () => {
