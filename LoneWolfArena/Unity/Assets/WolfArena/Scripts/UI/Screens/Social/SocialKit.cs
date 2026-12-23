@@ -313,8 +313,12 @@ namespace WolfArena.UI
             return b;
         }
 
+        /// <summary>banner_cell's banner by the button's state: how bright it is, for the name over it.</summary>
+        static readonly (string state, float shade)[] BANNER_SHADES = { ("normal", 0.55f), ("hover", 0.7f), ("pressed", 0.4f), ("hover_pressed", 0.4f) };
+
         /// <summary>LobbyFriends.banner_cell: the row's name cell over the player's banner (the band of a 3:1 banner,
-        /// darkened for the text: 0.55, 0.7 under the pointer, 0.4 held) with "LV n" in its bottom-right corner.</summary>
+        /// darkened for the text: 0.55, 0.7 under the pointer, 0.4 held) with "LV n" in its bottom-right corner. The banner is
+        /// the button's StyleBox, as in Godot: what a Draw handler paints lies over the button's text.</summary>
         public static void BannerCell(UiButton b, GDict card)
         {
             card ??= new GDict();
@@ -322,32 +326,26 @@ namespace WolfArena.UI
             long lv = SocialTexts.Num(card.Get("level", 0L), 0);
             if (art != null)
             {
-                var plain = new StyleBoxEmpty { ContentMarginLeft = 14f, ContentMarginRight = 40f };
-                foreach (string s in new[] { "normal", "hover", "pressed", "hover_pressed" })
-                    b.AddThemeStyleboxOverride(s, plain);
+                Vector2 ts = art.rect.size;
+                Rect band = Login.UvOf(art, new Rect(0f, ts.y * 0.25f, ts.x, ts.y * 0.5f));
+                foreach (var (state, shade) in BANNER_SHADES)
+                    b.AddThemeStyleboxOverride(state, new StyleBoxTexture
+                    {
+                        Texture = art.texture, Region = band, ModulateColor = new Color(shade, shade, shade),
+                        ContentMarginLeft = 14f, ContentMarginRight = 40f,
+                    });
             }
             UiLayout.SetMeta(b, "banner", GV.Str(card.Get("banner", "")));
             UiLayout.SetMeta(b, "level", lv);
             string lvText = lv > 0 ? GStr.Format("LV %d", lv) : "";
-            b.Draw += mgc =>
-            {
-                if (art != null)
-                {
-                    var mode = b.GetDrawMode();
-                    float m = mode == UiButton.DrawMode.Hover ? 0.7f
-                        : (mode == UiButton.DrawMode.Pressed || mode == UiButton.DrawMode.HoverPressed) ? 0.4f : 0.55f;
-                    Vector2 ts = art.rect.size;
-                    canvas.DrawTextureRectRegion(art.texture, new Rect(Vector2.zero, b.Size),
-                        Login.UvOf(art, new Rect(0f, ts.y * 0.25f, ts.x, ts.y * 0.5f)), new Color(m, m, m));
-                }
-                if (lvText != "")
+            if (lvText != "")
+                b.Draw += mgc =>
                 {
                     float w = UiKit.StringWidth("heavy", lvText, 14);
                     var r = new Rect(b.Size.x - 40f - w - 10f, b.Size.y - 20f, w + 10f, 18f);
                     canvas.DrawRect(r, new Color(0f, 0f, 0f, 0.6f));
-                }
-                canvas.Paint(mgc);
-            };
+                    canvas.Paint(mgc);
+                };
             if (lvText != "")
             {
                 var l = UiKit.Label(lvText, 14, UiKit.ACCENT, "heavy");

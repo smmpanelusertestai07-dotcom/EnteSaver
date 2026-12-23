@@ -606,11 +606,7 @@ namespace WolfArena.UI
             var box = DrawnStyleBox(mode);
             var size = layout.size;
             if (!(size.x > 0f) || !(size.y > 0f)) return;
-            if (box != null)
-            {
-                box.Draw(boxMesh, new Rect(Vector2.zero, size));
-                boxMesh.Paint(mgc);
-            }
+            box?.Paint(mgc, boxMesh, new Rect(Vector2.zero, size));
             if (icon != null) UiMesh.PaintTexture(mgc, icon, IconRect(size, mode), IconColorFor(mode));
         }
 
@@ -702,11 +698,7 @@ namespace WolfArena.UI
         {
             var size = layout.size;
             if (!(size.x > 0f) || !(size.y > 0f)) return;
-            if (panelBox != null)
-            {
-                panelBox.Draw(boxMesh, new Rect(Vector2.zero, size));
-                boxMesh.Paint(mgc);
-            }
+            panelBox?.Paint(mgc, boxMesh, new Rect(Vector2.zero, size));
             Draw?.Invoke(mgc);
         }
     }
