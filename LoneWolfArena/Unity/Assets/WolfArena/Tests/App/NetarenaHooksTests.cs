@@ -1203,7 +1203,7 @@ namespace WolfArena.App.Tests
                 Assert.That(cover.parent.IndexOf(cover), Is.EqualTo(0), "under the match's own pages");
                 Assert.That(cover.pickingMode, Is.EqualTo(PickingMode.Position), "it takes every tap");
                 Assert.That(((UiColorRect)cover).Color.a, Is.EqualTo(1f), "nothing of the match through it");
-                Assert.That(((UiColorRect)cover).Color.maxColorComponent, Is.LessThan(0.1f), "dark");
+                Assert.That(((UiColorRect)cover).Color.grayscale, Is.LessThan(0.1f), "dark");
                 Assert.That(cover.Q<Label>(OnlineScreens.COVER_WORDS).text, Is.EqualTo("LOADING..."));
                 Assert.That(real.Visible, Is.False, "the HUD is under it: it draws nothing and takes no finger");
 
