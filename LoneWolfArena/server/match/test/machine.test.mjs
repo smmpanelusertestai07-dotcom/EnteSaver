@@ -473,7 +473,8 @@ describe('matches on several processes', together, () => {
       assert.match(h.lines.at(-1), /^wa-match: listening on 127\.0\.0\.1 port \d+; 0 rooms restored$/);
       assert.ok((await seat(h, askOf(400, { paid: paidOf(paidId(9), 400) }))).room);
     }
-    assert.match(two.lines.at(-1), /^wa-match: machine on 127\.0\.0\.1 port \d+; 2 processes; 0 rooms restored$/);
+    // (on a machine at its limit its first count of how busy it is can come behind that line)
+    assert.match(two.lines.filter((l) => !/^wa-match: 2 processes, /.test(l)).at(-1), /^wa-match: machine on 127\.0\.0\.1 port \d+; 2 processes; 0 rooms restored$/);
     const [a, b] = childrenOf(two.pid).map((pid) => (what) => readFileSync(`/proc/${pid}/${what}`, 'utf8').split('\0').filter(Boolean));
     for (const of of [a, b]) {
       assert.deepEqual(of('cmdline').slice(1), ['--disable-warning=ExperimentalWarning', RUN], 'a process has nothing of the parent\'s own arguments');
