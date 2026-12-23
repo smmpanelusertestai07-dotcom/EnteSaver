@@ -88,15 +88,20 @@ LIVE TODAY (23 Dec 2026, evening)
     0023_site.sql            new table site_days, the website's numbers per day (where SITE.txt has run
                              this file before, it changes nothing)
     0024_searches.sql        new table search_slots (how many searched for a match and what came of it)
+    0025_phones.sql          new table phones (which accounts a phone has had, under a code of the phone:
+                             written from the first reinstall copy on that the new wa-api takes)
          None of them deletes or changes anything that is there: each only adds a table, an index or a
          column with a default. The Workers that are live today work on with all of them: the tests of
          the commit that wa-api runs, 691 with the panel's, the webhook's, the relay's and the download
-         site's, passed on a database with 0014 to 0021 (23 Dec). 0022 to 0024 are new tables only,
+         site's, passed on a database with 0014 to 0021 (23 Dec). 0022 to 0025 are new tables only,
          which no Worker of today reads.
          Always before the new Workers, which answer an error to what they cannot read: without 0019
          the lobby and the paid rooms, without 0014 the reports and every new paid room and match,
-         without 0015 and 0021 gifts and recovery codes, without 0016 every login of the panel, without
-         0017 its page of orders.
+         without 0015 and 0021 gifts and recovery codes, without 0025 the reinstall copies, without 0016
+         every login of the panel, without 0017 its page of orders.
+         0025 needs no secret but IP_KEY, which is there. The new wa-api writes it, so before step 5 the
+         published Privacy page says: a code for the phone and its player IDs, for reinstalls and lost
+         coins, is kept until DELETE MY DATA.
          A migration that is merged later goes in with the same command; its line is added here first.
   CHECK  npx wrangler d1 migrations list wolf-arena --remote     nothing is left to apply
          https://wa-api.wolfarena.workers.dev/v1/status          still answers 200

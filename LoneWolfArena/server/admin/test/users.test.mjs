@@ -583,6 +583,9 @@ describe('DELETE', () => {
     clock.add(MIN);
     const w2 = await post(env, a, '/v1/withdraw', { upi: 'gone@ybl', amount: 100 });
     assert.equal((await post(env, a, '/v1/restore/save', { dev: DEV, blob: BLOB })).status, 200);
+    // (the same phone had the friend's account too: which accounts a phone has had, table phones)
+    q(env, 'INSERT INTO phones (phone, pid, first, last) SELECT phone, ?, first, last FROM phones WHERE pid = ?', friend.id, a.id);
+    assert.equal(q(env, 'SELECT * FROM phones').length, 2);
     q(env, "INSERT INTO pay_orders (oid, pid, pack, coins, inr, vkey, url, state, created, expires, paid_at, utr) VALUES ('WA0000000000000000000000CC', ?, 'c100', 100, '10.00', 'k', 'u', 'paid', ?, ?, ?, 'UTR1')", a.id, T0, T0 + MIN, T0);
     assert.deepEqual(wallet(env, a), { coins: 75, win_coins: 50, deposit: 25 }, '10 bonus + 5 bought + 15 - 5 deposit; 250 - 200 winning');
     const b = await loggedIn(env);
@@ -592,6 +595,7 @@ describe('DELETE', () => {
     assert.deepEqual(r.body, { ok: true, again: false, deleted: true });
     assert.equal(q1(env, 'SELECT id FROM accounts WHERE id = ?', a.id), null, 'the account row is gone');
     assert.deepEqual(q(env, 'SELECT * FROM restores'), [], 'and its restore copy');
+    assert.deepEqual(q(env, 'SELECT pid FROM phones'), [{ pid: friend.id }], 'and which phones it was on');
     assert.deepEqual(q(env, 'SELECT wid, state, note, by, done_at FROM withdrawals ORDER BY created'), [
       { wid: w1.body.wid, state: 'rejected', note: 'Account deleted: asked to be removed', by: 'owner', done_at: Date.now() },
       { wid: w2.body.wid, state: 'rejected', note: 'Account deleted: asked to be removed', by: 'owner', done_at: Date.now() },

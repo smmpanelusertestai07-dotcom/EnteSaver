@@ -262,7 +262,7 @@ POST /v1/hello {pk, name, ver}       -> {id, coins, win_coins, bought, fresh, re
        Without a usable IP_KEY (not set, or not 32 bytes in base64) a NEW account fails closed: 500
        "server", nothing written, and the log says why (never the IP); accounts that exist are not
        affected. There is no fallback key: every isolate counts with the one secret key. A new
-       IP_KEY starts each IP's counts of the day afresh.
+       IP_KEY starts each IP's counts of the day afresh (and gives each phone a new code: RESTORE).
      - At most cfg.max_accounts accounts in all (a private test; default 100). Closed accounts count
        too (one that a recovery closed keeps its place). A NEW account past that is
        403 "server_full" (an account made before is never refused). The game then sends nothing
@@ -759,6 +759,15 @@ RESTORE AFTER A REINSTALL (the contract's part D; src/restore.js)
   IP with the day, as a counter of its own, "restore" in place of "accounts"; the cron deletes those
   rows after 2 days; without IP_KEY find answers 500 "server" and reads nothing). A recovery that
   closes an account deletes its row; forget (DELETE MY DATA) deletes it. A blob is never logged.
+- WHICH ACCOUNTS A PHONE HAS HAD (table phones, migration 0025). After a reinstall the phone has a new
+  account and the coins of the one before stay behind; this shows that the two were on one phone. A
+  save also writes (phone, pid, first, last): phone = the hex HMAC-SHA256, under the Worker secret
+  IP_KEY, of "wolf-arena/phone/v1|" + dev (src/iphash.js phoneCode), never dev itself; first and last
+  in unix ms, last written at most once a day. At most PHONES_MAX phones an account, its first ones.
+  Without a usable IP_KEY nothing of it is written and the save is as good as ever; a new IP_KEY gives
+  each phone a new code. RESTORE COINS leaves the rows. forget deletes every row of the phones its
+  account, or one whose coins moved to it, was on; the panel's DELETE deletes the account's. No call
+  answers any of it, and no backup copy has it.
 
 COIN HISTORY (GET /v1/tx reason; src/pay.js REASONS: one entry per ledger kind)
   start "Welcome coins" | daily "Daily coins" | bonus "Welcome bonus" (d < 0: "Welcome bonus taken
@@ -854,7 +863,7 @@ DECIDING A CHALLENGE (the "result" rule; settle runs on every result, beat, read
   same D1 batch (one transaction) as the balance change; a challenge settles once (a state guard in
   the same batch), so a repeat can never pay twice.
 
-TABLES (migrations/0001..0024, applied in order; D1 runs each file as one batch; what 0014-0018 add,
+TABLES (migrations/0001..0025, applied in order; D1 runs each file as one batch; what 0014-0018 add,
 the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBOX, is in server/README.txt)
   accounts     id, pk, name, ver, coins, win_coins, paid_coins, last_ts, rate_win, rate_n, created,
                seen, daily_day, rec_hash, closed, closed_at, moved_to, op, blocked (0007),
@@ -949,6 +958,8 @@ the tables and columns of REPORT A PLAYER, the gift rules, MONEY V3 and THE INBO
   website's numbers per IST day, which only wa-site writes (server/SITE.txt).
   0024 adds search_slots (slot, host, mode, begun, seated, gone, wait_s), a new table only: how many
   searched for a quick match in each ten minutes, and what came of it (MATCH_SERVER.txt MATCHMAKING).
+  0025 adds phones ((phone, pid), first, last), a new table only: which accounts a phone has had
+  (RESTORE, WHICH ACCOUNTS A PHONE HAS HAD). It is applied before the wa-api that writes it.
 
 THE RELAY (wa-relay, relay/; the contract's part C)
 - wss://wa-relay.wolfarena.workers.dev/mqtt: MQTT 3.1.1 over WebSocket (subprotocol "mqtt"), the
@@ -1659,13 +1670,14 @@ CONSTANTS (server/src/config.js; the runtime settings' defaults are there too)
   NOSTART 5 min; SIGNUP_BONUS 10
   (cfg.signup_bonus); GIFT_AMOUNTS [1,5,10] (cfg.gift_amounts); GIFT_DAILY_MAX 50
   (cfg.gift_daily_max); SETTINGS_TTL 30 s; SETTINGS_RETRY 5 s; CHAT_KEEP_H 24 (cfg.chat_keep_h);
-  RESTORE_BLOB_MAX 8192 chars; RESTORE_FINDS_PER_IP (a day); LEDGER_SHOWN 20; LOBBY_INVITES 5;
-  OPEN_LIST 50; CRON_BATCH 5.
+  RESTORE_BLOB_MAX 8192 chars; RESTORE_FINDS_PER_IP (a day); PHONES_MAX 5; LEDGER_SHOWN 20;
+  LOBBY_INVITES 5; OPEN_LIST 50; CRON_BATCH 5.
   Worker variables (wrangler.toml [vars]): TEST_MODE ("false" on the live server), MAX_ACCOUNTS
   ("100"), WITHDRAW_AUTO_RETURN (unset: off; "true" only once the admin panel has CLAIM: POST
   /v1/withdraw NO REQUEST WAITS FOR GOOD), CREDIT_ON_RETURN (unset: off; "true" only once the
   admin panel has REFUNDED BY UPI: hello, THE CREDIT ON RETURN). Worker secrets: TRANZUPI_KEY;
-  IP_KEY (32 random bytes, base64: the per-IP counters' key, hello) (never in a file).
+  IP_KEY (32 random bytes, base64: the per-IP counters' key, hello, and the phones' codes', RESTORE)
+  (never in a file).
   The relay's (relay/src/hub.js): CLOCK_SLACK 12 h; MAX_PAYLOAD 16 KB; MAX_RETAINED_PAYLOAD 8 KB;
   SAME_MS 1 h; MAX_SUBS 40; RATE_PER_S 120; MAX_CONNS_PER_ID 3; CONNECT_WAIT 30 s; PRUNE_EVERY 1 h;
   RECHECK_EVERY 5 min; KEEP_MAX 7 days; CHECK_CHUNK 400; STORE_REST 10 s; WRITE_COST 50; HEARD_BY 100;

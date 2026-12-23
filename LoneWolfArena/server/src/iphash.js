@@ -20,10 +20,17 @@
 // of an account that exists too. There is no fallback key: every isolate has to count with the one
 // secret key.
 // The tests and wrangler dev set a key of their own (test/helpers.mjs; README RUN LOCALLY).
+//
+// THE CODE OF A PHONE (table phones: src/restore.js) is made with the same secret under a label of
+// its own, so it shares nothing with a counter's h: phoneCode below. It does not fail closed: without
+// a usable key there is no code, nothing is written of the phone and the reinstall copy goes on. It
+// has no day in it, so a phone keeps its code for as long as IP_KEY stays: a new IP_KEY gives every
+// phone a new one, and which accounts it had before is then not found again.
 import { b64decode, istDate, toHex, utf8 } from './util.js';
 
 export const IP_USES = Object.freeze(['accounts', 'restore']);
 const LABEL = 'wolf-arena/ip-day/v2';
+const PHONE_LABEL = 'wolf-arena/phone/v1';
 // 32 bytes in base64: 43 characters and the padding "=" (or none); the URL-safe alphabet too
 const KEY_RE = /^[A-Za-z0-9+/_-]{43}=?$/;
 
@@ -90,4 +97,10 @@ export async function ipDayHash(env, use, ip, ms) {
   const { key, why } = await keyOf(env);
   if (!key) throw new Error(`${why}: new accounts and restore look-ups are refused until it is (npx wrangler secret put IP_KEY; README DEPLOY)`);
   return toHex(await crypto.subtle.sign('HMAC', key, utf8(`${LABEL}|${use}|${istDate(ms)}|${netOf(ip)}`)));
+}
+
+// The code of the phone whose look-up id is dev (64 hex), or null without a usable IP_KEY.
+export async function phoneCode(env, dev) {
+  const { key } = await keyOf(env);
+  return key ? toHex(await crypto.subtle.sign('HMAC', key, utf8(`${PHONE_LABEL}|${dev}`))) : null;
 }

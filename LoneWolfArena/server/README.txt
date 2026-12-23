@@ -15,7 +15,7 @@ FILES
   wrangler.toml              Worker "wa-api": D1 binding DB (database "wolf-arena"), [vars] TEST_MODE
                              and MAX_ACCOUNTS, the two crons: the sweep every 5 minutes, and the notes
                              cron at minutes 3, 8, .. 58 (THE INBOX below; src/notify.js NOTES_CRON)
-  migrations/0001..0024      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
+  migrations/0001..0025      the schema, applied in order (SERVER.txt TABLES; DEPLOY step 2);
                              0014_reports.sql the tables of REPORT A PLAYER (REPORTS below),
                              0015_gift_rules.sql the gift rules' column, table and indexes
                              (MONEY SAFETY below), 0016_money_v3.sql the columns of MONEY V3
@@ -33,7 +33,8 @@ FILES
                              setting support is off), 0023_site.sql the public website's numbers
                              per day (SITE.txt; only wa-site writes them), 0024_searches.sql how
                              many searched for a quick match and what came of it (src/match.js
-                             SEARCHES COUNTED).
+                             SEARCHES COUNTED), 0025_phones.sql which accounts a phone has had
+                             (src/restore.js).
                              Each number once, from 0001 with no gap: a
                              lane's new file gets the next free number when it is merged
                              (test/migration_numbers.test.mjs)
@@ -54,10 +55,11 @@ FILES
                              and GET /v1/gift/limits (what the account can send now)
   src/giftrules.js           what an account may send as gifts (only coins it bought) and the
                              gift waits' edges; constants only, so wa-admin can use it too
-  src/restore.js             restore after a reinstall
+  src/restore.js             restore after a reinstall, and which accounts a phone has had
   src/iphash.js              the IP as a keyed hash (HMAC-SHA256 under the Worker secret IP_KEY):
                              all that the per-IP counters (new accounts, restore look-ups,
-                             SUPPORT messages) keep
+                             SUPPORT messages) keep; and the code of a phone (table phones), under
+                             the same secret and a label of its own
   src/reports.js             REPORT A PLAYER (REPORTS below): its two routes, what the server
                              decides by itself, the hourly upkeep
   src/notify.js              THE INBOX (below): the texts, the note statements the coin moves
@@ -308,6 +310,9 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      numbers are not kept (SITE.txt).
      0024 (search_slots, a new table only) comes before the match servers: without it the searches are
      not counted (the log says so), and every one goes on.
+     0025 (phones, a new table only) comes before the wa-api that writes it: without it POST
+     /v1/restore/save and /v1/restore/forget answer 500 "server" (the phones ask again later), and
+     the panel's DELETE an error; every other call works.
   3. First, once: set the secret IP_KEY (32 random bytes, base64) on wa-api before deploying this
      version (from LoneWolfArena/server; one line: node hands the new key straight to wrangler,
      which reads it from the pipe, so it is never on the screen, in the clipboard or in the shell
@@ -318,11 +323,13 @@ DEPLOY (the integrator; needs a Cloudflare login: npx wrangler login)
      again) or for which account (its message says how to name it), the key went nowhere. Then
        npx wrangler secret list
      must name IP_KEY (it shows names only). Never in a file, [vars] or a chat; nobody needs to
-     keep it (it is never typed again), and a new one (after a leak: the same line) only starts
-     each IP's counts of the day afresh. It keys the hash that is all the per-IP counters
-     keep of an IP (PRIVACY below). Without it this wa-api makes no new account, answers no
-     restore look-up and takes no SUPPORT message (500 "server"; the log says "IP_KEY is not
-     set"); everything else works.
+     keep it (it is never typed again). A new one (the same line) only after a leak: it starts each
+     IP's counts of the day afresh, and it gives every phone a new code (table phones), so which
+     accounts a phone had before is not found again. It keys the hash that is all the per-IP
+     counters keep of an IP, and that code (PRIVACY below). Without it this wa-api makes no new
+     account, answers no restore look-up and takes no SUPPORT message (500 "server"; the log says
+     "IP_KEY is not set"), and it writes down no phone; everything else works, the reinstall copies
+     too.
      On the day of the deploy each IP's counts start afresh: the rows of the wa-api before match
      nothing now, and the cron deletes them within 2 days. Not migrated; to drop them at
      once (it only starts the day's counts afresh once more), a few minutes after the deploy
@@ -1296,6 +1303,12 @@ PRIVACY
     signatures, codes and restore blobs are never logged.
   - A restore blob is encrypted on the phone: the server cannot read it, and find answers only the
     blob (never the account), the same 404 for an unknown and a closed account.
+  - Which accounts a phone has had (table phones, for coins that stayed behind after a reinstall): a
+    code of the phone under the secret IP_KEY (HMAC-SHA256 of the look-up id its reinstall copy is
+    filed under, never that id), the player IDs, the first and the last day; at most 5 phones a
+    player. DELETE MY DATA deletes every row of his phones, the panel's DELETE those of the account;
+    no backup copy has them, no call and no log line tells them. The published Privacy page has to
+    say so before this wa-api is live (DEPLOY_MONEY_V3.txt step 2).
   - The relay's own log lines have no IP, key, code or account id (a line when an account uses up
     its daily budget, when RELAY_LIMITS cannot be read, when an alarm run fails or when the hub
     does not answer), and Workers Logs keep no invocation logs; that its log events carry no

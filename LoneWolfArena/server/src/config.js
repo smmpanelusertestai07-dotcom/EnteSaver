@@ -228,3 +228,5 @@ export const CHAT_KEEP_H = 24;
 export const RESTORE_BLOB_MAX = 8192; // characters of base64
 export const RESTORE_BODY = RESTORE_BLOB_MAX + 1024; // bytes
 export const RESTORE_FINDS_PER_IP = 20; // (as many as NEW_ACCOUNTS_PER_IP: a failed find makes a new account)
+// Which accounts a phone has had (table phones): so many phones are kept for one account, its first ones.
+export const PHONES_MAX = 5;

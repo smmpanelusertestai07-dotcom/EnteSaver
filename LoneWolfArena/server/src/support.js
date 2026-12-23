@@ -217,8 +217,9 @@ export const moveTickets = (db, from, op, to) =>
 // ledger names the account he came from, followed while that one says itself that it moved to his, and
 // so on back from it. An id that began again (the panel deleted its account, the phone came back) is
 // another player's: neither its rows from before nor where it moves to since are followed. (CROSS JOIN:
-// in this order, so only his own rows of the ledger are read.) His own id is the first.
-const WAS = (pid) => `(WITH RECURSIVE was (id) AS (SELECT ${pid} UNION SELECT o.id FROM was CROSS JOIN accounts a ON a.id = was.id
+// in this order, so only his own rows of the ledger are read.) His own id is the first. (restore.js
+// DELETE MY DATA too.)
+export const WAS = (pid) => `(WITH RECURSIVE was (id) AS (SELECT ${pid} UNION SELECT o.id FROM was CROSS JOIN accounts a ON a.id = was.id
       CROSS JOIN ledger l ON l.pid = a.id AND l.kind = 'recover_in' AND l.at >= a.created
       CROSS JOIN accounts o ON o.id = l.ref AND o.moved_to = a.id LIMIT 20)
     SELECT id FROM was)`;

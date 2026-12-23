@@ -13,13 +13,22 @@
 //     and takes over the phone's row; a recovery that closes an account deletes its row; forget
 //     (DELETE MY DATA) deletes it.
 //
+// WHICH ACCOUNTS A PHONE HAS HAD (table phones, migration 0025). A reinstall makes a new account, so
+// the coins of the one before stay behind: this is what shows that the two were on one phone. A save
+// writes the phone's code (src/iphash.js phoneCode: a keyed code of dev, never dev itself), the
+// account, and the first and the last day; at most PHONES_MAX phones an account, its first ones. No
+// call tells it to anybody. RESTORE COINS leaves the rows; forget deletes every row of the phones this
+// account, or one whose coins moved to it, was on (the phone is then one the server has never seen);
+// the panel's DELETE deletes the account's. Without the secret IP_KEY nothing of it is written.
+//
 //   POST /v1/restore/save   (signed) {dev: 64 hex, blob: base64 <= 8192 chars} -> {}
 //   POST /v1/restore/find   (unsigned) {dev} -> {blob} | 404 "none" | 429 "rate"
 //   POST /v1/restore/forget (signed) {} -> {}
 import { authenticate } from './auth.js';
-import { RESTORE_BLOB_MAX, RESTORE_FINDS_PER_IP } from './config.js';
+import { DAY, PHONES_MAX, RESTORE_BLOB_MAX, RESTORE_FINDS_PER_IP } from './config.js';
 import { HttpError, bad, ok, parseJson } from './http.js';
-import { ipDayHash } from './iphash.js';
+import { ipDayHash, phoneCode } from './iphash.js';
+import { WAS } from './support.js';
 import { B64_RE, istDay, randomHex } from './util.js';
 
 const DEV_RE = /^[0-9a-f]{64}$/;
@@ -27,10 +36,17 @@ const DEV_RE = /^[0-9a-f]{64}$/;
 const isDev = (v) => typeof v === 'string' && DEV_RE.test(v);
 const isBlob = (v) => typeof v === 'string' && v.length >= 4 && v.length <= RESTORE_BLOB_MAX && B64_RE.test(v);
 
+// The account on this phone: a new row while it has fewer than PHONES_MAX; one it has keeps its first
+// day, and its last at most once a day.
+const PHONE_SQL = `INSERT INTO phones (phone, pid, first, last) SELECT ?2, ?1, ?3, ?3
+  WHERE EXISTS (SELECT 1 FROM phones WHERE phone = ?2 AND pid = ?1) OR (SELECT COUNT(*) FROM phones WHERE pid = ?1) < ?4
+  ON CONFLICT (phone, pid) DO UPDATE SET last = excluded.last WHERE excluded.last - phones.last >= ?5`;
+
 export async function restoreSave(cx) {
   const b = parseJson(cx.raw);
   if (!isDev(b.dev) || !isBlob(b.blob)) throw bad();
   const acct = await authenticate(cx);
+  const phone = await phoneCode(cx.env, b.dev);
   const db = cx.env.DB;
   await db.batch([
     db.prepare('DELETE FROM restores WHERE pid = ?1 AND dev != ?2').bind(acct.id, b.dev),
@@ -38,6 +54,7 @@ export async function restoreSave(cx) {
       .prepare(`INSERT INTO restores (dev, pid, blob, at) VALUES (?2, ?1, ?3, ?4)
         ON CONFLICT (dev) DO UPDATE SET pid = excluded.pid, blob = excluded.blob, at = excluded.at`)
       .bind(acct.id, b.dev, b.blob, cx.now),
+    ...(phone ? [db.prepare(PHONE_SQL).bind(acct.id, phone, cx.now, PHONES_MAX, DAY)] : []),
   ]);
   return ok({}, cx.now);
 }
@@ -70,6 +87,10 @@ export async function restoreFind(cx) {
 export async function restoreForget(cx) {
   parseJson(cx.raw);
   const acct = await authenticate(cx);
-  await cx.env.DB.prepare('DELETE FROM restores WHERE pid = ?1').bind(acct.id).run();
+  await cx.env.DB.batch(
+    ['DELETE FROM restores WHERE pid = ?1', `DELETE FROM phones WHERE phone IN (SELECT phone FROM phones WHERE pid IN ${WAS('?1')})`].map((sql) =>
+      cx.env.DB.prepare(sql).bind(acct.id),
+    ),
+  );
   return ok({}, cx.now);
 }

@@ -40,7 +40,8 @@ server/pay/migrations that is in no list, or in two)
           SQLite's, D1's and Cloudflare's own tables (sqlite_*, d1_*, _cf_*); net_stats (wa-match's
           round-trip counts by data centre) and search_slots (how many searched for a match: both no
           player, no money); restores (the phones' encrypted reinstall copies: DELETE MY DATA deletes
-          a player's, so no backup keeps it; the phones send them again by themselves);
+          a player's, so no backup keeps it; the phones send them again by themselves) and phones
+          (which accounts a phone has had: DELETE MY DATA deletes them too);
           support_tickets, support_msgs, support_days (SUPPORT: a ticket goes 90 days after it was
           closed, and with its account). The two migrations tables (d1_migrations, and wa-pay's
           d1_migrations_pay) go into the run's manifest instead.
@@ -186,7 +187,8 @@ from server/backup; N is the run: HOME's LAST BACKUP, or SELECT run, day, state 
      wa-backup notices the other database by itself: its marks' rows are not there any more, so its
      next run copies the APPEND tables whole once.
   Not in a copy (SKIP): match_results, ip_days, net_stats, search_slots, the phones' reinstall copies
-  (they come back by themselves), the admin log-ins (make them again with
+  (they come back by themselves), which accounts a phone has had (table phones: from then on each
+  phone's account of now), the admin log-ins (make them again with
   ../admin/tools/make_admin.mjs), REPORT A PLAYER's reports, checks and day counters (the restored
   game has no report: MY REPORTS is empty, the REPORTS page shows only the bans) and SUPPORT's tickets
   (the page is empty; an open question has to be asked again). AUTOINCREMENT tables

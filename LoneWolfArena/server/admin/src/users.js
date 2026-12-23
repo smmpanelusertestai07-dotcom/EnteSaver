@@ -357,14 +357,14 @@ export async function unblock(cx) {
 // 409 "claimed", answer it first; the delete would reject it while the money
 // is on its way, and the diamonds could go back to the player's new phone). In one batch: its waiting
 // withdrawals are rejected (the coins back to WINNING, a withdraw_back row each), its remaining coins
-// are written off (a writeoff row), its restore blob and SUPPORT tickets go, then the account row. The
-// ledger, orders, withdrawals, entries and gifts stay for the books. A payment that still comes after the
-// delete (TranzUPI's webhook for an order its checks had closed: a late payment) adds no coins: its order
-// becomes 'orphan', which ORDERS and HOME show for a refund by UPI (src/pay.js credit). If the same
-// phone has come back by then (the same id), the coins go to its new account; if it comes back
-// later, the hello that makes its new account credits them while the Worker variable
-// CREDIT_ON_RETURN is on, unless the owner marked the order REFUNDED BY UPI first (src/pay.js
-// creditOnReturn, books.js refundUpi).
+// are written off (a writeoff row), its restore blob, which phones it was on (table phones) and its
+// SUPPORT tickets go, then the account row. The ledger, orders, withdrawals, entries and gifts stay
+// for the books. A payment that still comes after the delete (TranzUPI's webhook for an order its
+// checks had closed: a late payment) adds no coins: its order becomes 'orphan', which ORDERS and HOME
+// show for a refund by UPI (src/pay.js credit). If the same phone has come back by then (the same id),
+// the coins go to its new account; if it comes back later, the hello that makes its new account
+// credits them while the Worker variable CREDIT_ON_RETURN is on, unless the owner marked the order
+// REFUNDED BY UPI first (src/pay.js creditOnReturn, books.js refundUpi).
 export async function remove(cx) {
   const b = cx.body;
   const id = idOf(b.id);
@@ -424,6 +424,7 @@ export async function remove(cx) {
         SELECT id, -coins, -paid_coins, -win_coins, 'writeoff', 'L' || (SELECT n FROM admin_log WHERE op = ?1), ?3, 0, ?7
         FROM accounts WHERE id = ?5 AND (coins > 0 OR paid_coins > 0) AND ${GATED}`, P),
       stmt(db, `DELETE FROM restores WHERE pid = ?5 AND ${GATED}`, P),
+      stmt(db, `DELETE FROM phones WHERE pid = ?5 AND ${GATED}`, P),
       ...((await supportTables(db)) ? dropTickets('?5', home, GATED).map((sql) => stmt(db, sql, P)) : []),
       stmt(db, `DELETE FROM accounts WHERE id = ?5 AND ${GATED}`, P),
     ],
