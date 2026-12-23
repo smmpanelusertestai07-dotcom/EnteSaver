@@ -555,6 +555,18 @@ class WhatIsAsked(unittest.TestCase):
         t.put(GAME + "server/new.txt", "the key's number is %s\n" % ":".join(old[i:i + 2] for i in range(0, 64, 2)).upper())
         self.assertIn("LoneWolfArena/server/new.txt:1", t.run("--check", "--cert", CERT, values=values, code=1))
 
+    def test_the_websites_one_file_and_a_corrected_certificate(self):
+        """The certificate may be given later, or once more: the first number was another key's."""
+        t = Tree(self, "website: the name", "website: the domain", "website: the package", "website: the certificate")
+        path, facts = GAME + "server/site/brand.json", '{"name": "%s", "short_name": "%s", "domain": "%s", "package": "%s", "certificate_sha256": "%s"}\n'
+        t.put(path, facts % ("NAME", "NAME", "DOMAIN", "PACKAGE", "CERTIFICATE"))
+        named = ("Sample Named", "Sample Named", "sample-named.example", "com.sample.named")
+        t.run("--write", code=3)
+        self.assertEqual(t.text(path), facts % (*named, "CERTIFICATE"))
+        for cert in (CERT, "ab" * 32, CERT):
+            t.run("--write", "--cert", cert, code=0)
+            self.assertEqual(t.text(path), facts % (*named, cert))
+
     def test_a_check_of_the_repositorys_own_is_asked_where_it_is_there(self):
         row = "[asked]\ndo = MAKE\nfiles = server/**\nfolder = .\nwhen = tools/ask.py\nrun = %s tools/ask.py\nwhy = a test\n"
         t = Tree(self, "name", more=row % sys.executable)

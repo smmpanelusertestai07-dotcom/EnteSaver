@@ -489,10 +489,10 @@ why = the same: what a careful visitor compares
 [website: the certificate]
 do = CHANGE
 files = server/site/brand.json
-what = (?P<h>"certificate_sha256": ")CERTIFICATE(?=")
+what = (?P<h>"certificate_sha256": ")(?:CERTIFICATE|[0-9a-f]{64})(?=")
 becomes = \g<h>@cert@
 done = "certificate_sha256": "@cert@"
-why = the same
+why = the same (a number that was given wrongly is replaced: the website's own check takes no file of another key than this)
 
 [port notes: the new name]
 do = CHANGE
