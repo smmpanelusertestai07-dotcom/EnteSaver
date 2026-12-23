@@ -1,6 +1,7 @@
 A HOUSE FOR THE LIVE MATCHES (server/house/)
 The match server of the live game on a rented machine, at any provider, within half an hour after its
-account is open. Written 23 Dec 2026. No machine has run it yet: WHAT IS PROVEN says what is known.
+account is open. Written 23 Dec 2026. That night all of it ran on a throw-away machine, and came through; no rented
+machine has run it yet: WHAT IS PROVEN says what is known.
 
 WHAT IT IS
   One text starts it. The text goes to a new machine with Ubuntu 24.04 in the field "user data" of its
@@ -151,9 +152,12 @@ HOW MANY PLAYERS IT HOLDS
   hundreds of simulated phones on the machine itself, half of the cores for each side. It takes about an hour, two at
   most; then the match server is back. Its table is in the state: for each kind of match and each number of processes
   the most players whose ticks all came in time. The machine itself holds its matches in three quarters as many
-  processes as it has cores (8 cores: 6, 4: 3, 2: 1); so it holds the players of one process times that number. Take
-  two thirds of it, and let the number of accounts follow it. (MATCH_FULL_AT is 70 where the order limits has not said
-  otherwise: about there the machine takes no new match.)
+  processes as it has cores (8 cores: 6, 4: 3, 2: 1); so it holds the players of one process times that number: of one
+  process in the line with the most processes. For two of a provider's cores may be two threads of one (c3d and c2d are
+  so), and then a second process adds less than the first: on the machine of the rehearsal a fifth. The tool then writes
+  FAIL, "1.8 is needed": that is how such cores are, and no fault of the machine. Take two thirds of it, and let the
+  number of accounts follow it. (MATCH_FULL_AT is 70 where the order limits has not said otherwise: about there the
+  machine takes no new match.)
   What the machine then really does stands in "matches" (the most of the day) and "pace": 1 % of late ticks is a
   sign, 5 % is wrong. A full machine takes no new match and says so ("full"); the matches in it do not suffer. It says
   the same for some twenty seconds after its own timers came late. Does "pace" stay WRONG with "no new match although
@@ -243,11 +247,19 @@ WHAT IS PROVEN, AND WHAT ONLY A REAL MACHINE CAN PROVE
     under systemd's own checker; the firewall's rules given to the real iptables, in a network space of their own;
   - every different call of google.sh, read by the provider's own command reader (SDK 570.0.0, nothing sent),
     and every call of both houses, its order and its failures against stand-ins (google.test, digitalocean.test).
-  Only a real machine can prove: cloud-init and the install of Docker; a public certificate; what the firewall's rules
-  hold back; the restart by night; the ping from India; how long it all takes; how many players it holds. None of this
-  needs a player: a machine that is not joined can be made, looked at, loaded and thrown away for a few hours' cost.
-  And before any account is open: on a throw-away Ubuntu 24.04 with a user who may sudo (a machine that the repository's
-  tests run on is one), in LoneWolfArena/server
+  Proven on 23 Dec 2026 at 20:10 UTC on a real Ubuntu 24.04 with 4 cores (rehearsal.sh, below; Docker 29.10.2, compose
+  5.8.1): 36 seconds from the start text to a match server behind its front, Docker's install and the images in it; its
+  own 1 v 1 good after 55 seconds; one more through the front, 721 pictures without one missing, ticks of 16.7 ms; SSH
+  shut and the firewall whole; a match server that was killed is back within 9 seconds, all of it after a restart of
+  Docker within 21, with the same keys; the orders check, restart, limits, run, keys-gone, stop, load and join done, and
+  a version without this folder refused; the load test of SOLO: 106 players in time in two processes on two of the four
+  cores. 13 minutes in all. In the rehearsal since then, and proven with stand-ins only until its next run: the orders
+  host and keys-again, and the way back from a version that starts and does not get well.
+  Only a rented machine can prove: cloud-init; a public certificate; what the firewall's rules hold back from outside;
+  the restart by night; the ping from India; how long it takes there; how many players it holds. None of this needs a
+  player: a machine that is not joined can be made, looked at, loaded and thrown away for a few hours' cost.
+  THE REHEARSAL. On a throw-away Ubuntu 24.04 with a user who may sudo (a machine that the repository's tests run on is
+  one), in LoneWolfArena/server
     house/rehearsal.sh <a pushed commit> [solo | solo,squad,br | no]
   runs the start text as root, Docker from nothing, a match server that dies, every order and the load test, and ends
   with GOOD. It needs no key and calls nobody of ours. It takes Docker and SSH away from that machine for good. (Some of

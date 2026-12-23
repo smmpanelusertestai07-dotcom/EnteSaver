@@ -15,6 +15,7 @@ R=${ROOT:-} # (a test's own folder; nothing on a machine)
 W=$R/opt/house
 NAME=r1 HOST=rehearsal.example.in
 BEFORE=e54f2ce2541d59750714e3c0c9c52975e9266a9a # (a commit from before this folder was there: no machine can run it)
+SICK=${SICK:-af18cd8855a2901a234a2c407a50a6650ba36592} # (one of the first with this folder: its keeper has no program yet, so it never gets well)
 grep -q '^VERSION_ID="24.04"' "$R/etc/os-release" || { echo 'rehearsal.sh: only on Ubuntu 24.04, as the machines have it' >&2; exit 2; }
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
@@ -148,8 +149,13 @@ printf 'MATCH_FULL_AT=60\nROOM_LIMITS={}\nDUEL_GUN=deal\n' >"$D/values"
 works limits --values "$D/values"
 ok 'the match server has them' is "$(sudo docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' house-match-1 | grep -E '^(MATCH_FULL_AT|DUEL_GUN)=' | sort | xargs)" 'DUEL_GUN=deal MATCH_FULL_AT=60'
 fails run $BEFORE
+fails run "$SICK" # (four minutes: so long it may take to get well)
+ok 'and what ran before is back by itself' sudo grep -q "failed run $SICK: .*\. It is as it was before$" "$W/orders.log"
 works run "$COMMIT"
 works keys-gone
+works keys-again
+works host second.example.in
+works host "$HOST"
 works stop
 works restart
 if [ "$LOAD" != no ]; then
