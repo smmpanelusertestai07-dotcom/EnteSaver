@@ -266,7 +266,6 @@ async function hold(c, { procs, mode, only = Infinity, front = null }) {
   const { rooms } = crowd;
   crowd.why = '';
   const name = `${mode}, ${processes(procs)}${front ? ', through the front' : ''}`;
-  await front?.before();
   const s = await serverOf(c, { procs, front });
   const at = front ? front.url : s.url.replace('http', 'ws');
   const one = async () => {
@@ -310,7 +309,6 @@ async function hold(c, { procs, mode, only = Infinity, front = null }) {
   } finally {
     crowd.keep(0);
     await s.stop();
-    await front?.after();
   }
 }
 
@@ -488,7 +486,9 @@ export async function run(o, { say = console.log, note = () => {} } = {}) {
       say(HEAD_FRONT);
       for (const mode of c.modes) {
         const most = out.rows.filter((r) => r.mode === mode).reduce((a, b) => (b.procs > a.procs ? b : a));
-        const row = await hold(c, { procs: most.procs, mode, only: Math.max(1, Math.ceil(most.rooms / 2)), front: c.front });
+        // (the port the front asks is the server's for so long, and comes back however that ends)
+        await c.front.before();
+        const row = await hold(c, { procs: most.procs, mode, only: Math.max(1, Math.ceil(most.rooms / 2)), front: c.front }).finally(c.front.after);
         out.front.push(row);
         say(lineOfFront(row));
       }

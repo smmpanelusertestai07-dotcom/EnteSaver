@@ -70,6 +70,16 @@ test('what it does not know is said before anything starts', () => {
   }
 });
 
+test('the server does not start where the front asks: that port comes back, so that the reason is heard there', { timeout: 300000 }, async (t) => {
+  const taken = createServer().listen(0, '127.0.0.1');
+  await new Promise((r) => taken.once('listening', r));
+  t.after(() => taken.close());
+  const did = [];
+  const front = { url: 'ws://127.0.0.1:9', port: taken.address().port, before: async () => did.push('given'), after: async () => did.push('back'), told: () => {} };
+  await assert.rejects(run({ procs: [1], modes: ['solo'], seconds: 1, most: 1, front }, { say: () => {} }), /EADDRINUSE/);
+  assert.deepEqual(did, ['given', 'back']);
+});
+
 /** What the front does with a match's socket and with the gated way (world/Caddyfile.common), without TLS. */
 async function frontTo(port) {
   const server = createServer(async (req, res) => {
