@@ -50,7 +50,6 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.TestTools;
 using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
@@ -543,7 +542,7 @@ namespace WolfArena.Game.Online.Tests
             Resources.FindObjectsOfTypeAll<Renderer>().Length,
         };
 
-        [UnityTest]
+        [UnityEngine.TestTools.UnityTest]
         public IEnumerator TheFrameAnEnemyAppearsInMakesNothingWithTheGamesOwnModel()
         {
             OnlineFighters.ResetSeams();                // (the game's CharacterModel)

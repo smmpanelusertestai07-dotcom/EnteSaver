@@ -15,7 +15,6 @@ using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 using UnityEngine.TestTools.Constraints;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
@@ -226,7 +225,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(controls.MoveStick.Held && controls.LookHeld, Is.True, "both held, the look's finger standing still too");
         }
 
-        [UnityTest]
+        [UnityEngine.TestTools.UnityTest]
         public IEnumerator FingersThatVanishWithoutALiftLetGoOfTheStickAndTheLook()
         {
             OnTheScreen();
@@ -247,7 +246,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(controls.MoveStick.Held, Is.False);
         }
 
-        [UnityTest]
+        [UnityEngine.TestTools.UnityTest]
         public IEnumerator OneFingerThatVanishesLeavesTheOtherOneHeld()
         {
             OnTheScreen();
