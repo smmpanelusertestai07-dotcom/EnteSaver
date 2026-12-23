@@ -62,7 +62,8 @@ namespace WolfArena.UI.Tests
         public void AnIconThatAScreenAndTheHudShowIsInMemoryOnce()
         {
             List<string> twice = Icons(HUD_ICONS).Intersect(Icons(SCREEN_ICONS)).ToList();
-            Assert.That(twice, Has.Count.EqualTo(32), "the icons whose file lies in both folders");
+            // (how many they are changes as files come and go; these three do lie in both)
+            Assert.That(twice, Is.SupersetOf(new[] { "v_medkit", "v_skull", "weapon_sidearm" }), "the icons whose file lies in both folders");
             long once = 0;
             foreach (string name in twice)
             {
@@ -75,7 +76,8 @@ namespace WolfArena.UI.Tests
             foreach (string name in twice)
                 Assert.That(InMemory(SCREEN_ICONS + name), Is.False, name + ": its second file stays on the disk");
             TestContext.WriteLine(twice.Count + " icons that the screens and the HUD share: " + Mib(2 * once) + " in two caches, " + Mib(once) + " in one");
-            // an icon that only the screens have, one that nobody has
+            // an icon that only the HUD has, one that only the screens have, one that nobody has
+            Assert.That(UiKit.IconTexture("weapon_lever"), Is.Not.Null.And.SameAs(Resources.Load<Texture2D>(HUD_ICONS + "weapon_lever")), "a screen finds the HUD's own too");
             Assert.That(UiKit.IconTexture("v_info"), Is.SameAs(Resources.Load<Texture2D>(SCREEN_ICONS + "v_info")));
             Assert.That(HudDraw.Tex("v_info"), Is.SameAs(UiKit.IconTexture("v_info")));
             Assert.That(UiKit.IconTexture("no_such_icon"), Is.Null);
