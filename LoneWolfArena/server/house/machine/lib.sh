@@ -115,7 +115,7 @@ well() { # <seconds> [<what the front answered before>]: waits so long until eve
 age() { # <unix seconds>: how long ago that was. No time at all, or one that lies ahead (this clock was put back since): very long
   local s=-1
   [[ ! $1 =~ ^[1-9][0-9]{0,10}$ ]] || s=$(($(date +%s) - $1))
-  [ $s -ge 0 ] || s=9999999999
+  [ $s -ge 0 ] || s=$((1 << 40))
   echo $s
 }
 quiet() { # no match runs (the keeper asks the match server all the time; a match server that is not there holds none)

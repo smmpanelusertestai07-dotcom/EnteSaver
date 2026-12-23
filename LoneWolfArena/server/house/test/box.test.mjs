@@ -207,6 +207,14 @@ test('a box that somebody saved from a browser opens as well', async () => {
   const r = await tool(['state', 'match.example.in'], { at: join(dir, 'saved') });
   assert.equal(r.code, 0, r.said);
   assert.match(r.said, /4 rooms, 8 players in 2 processes/);
+  // it came through a chat: some time went by, and the chat has broken it into lines. It is read as of its own time
+  h.pass(-1200000);
+  await h.k.once();
+  writeFileSync(join(dir, 'saved'), h.text('box', 'box').replace(/.{70}/g, '$&\n'));
+  const later = await tool(['state', 'match.example.in'], { at: join(dir, 'saved') });
+  assert.equal(later.code, 0, later.said);
+  assert.match(later.said, /\n LOOK age +so it was at 2026-12-27 06:10 UTC, 20 min ago\. Was the page opened more than three minutes after that\?/);
+  assert.match((await tool(['state', 'match.example.in'], { at: await web((_, res) => res.end(h.text('box', 'box'))) })).said, /\nWRONG age +this is 20 min old: the machine has stopped saying how it is\n/);
   writeFileSync(join(dir, 'saved'), 'half of');
   assert.match((await tool(['state', 'match.example.in'], { at: join(dir, 'saved') })).said, /that is not the box of a match host/);
   assert.match((await tool(['state', 'match.example.in'], { at: join(dir, 'nowhere') })).said, /the saved box is not there/);
