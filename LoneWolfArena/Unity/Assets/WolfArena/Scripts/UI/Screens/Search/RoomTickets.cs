@@ -628,13 +628,18 @@ namespace WolfArena.UI
             string err = t.Err;
             string title = RoomTitle(t);
             string why = string.Equals(err, "banned", StringComparison.Ordinal) ? Searches.BannedText(t.Search.BanUntil) : RoomWhy(t, err);
-            if (t.OtherVersionName.Length != 0 && NobodyCame(err))
+            bool otherVersion = t.OtherVersionName.Length != 0 && NobodyCame(err);
+            if (otherVersion)
             {
-                title = ANOTHER_VERSION;                 // (_multi_abort: numbers_clash was the reason)
-                why = OtherVersionText(t.OtherVersionName);
+                why = OtherVersionText(t.OtherVersionName);     // (_multi_abort: numbers_clash was the reason)
                 duelWith = "";
             }
             RoomTickets.TellEnded(t.Kind, why);
+            if (otherVersion)
+            {
+                SayOtherVersion(t.OtherVersionName, why, false);
+                return;
+            }
             ISearchLobby l = lobby;
             if (l == null || l.Dialogs == null || l.StartDisabled)
                 return;
@@ -649,7 +654,7 @@ namespace WolfArena.UI
                 return;
             }
             if (why.Length != 0)
-                l.Dialogs.Notice(title, why);
+                NoticeOverRooms(l.Dialogs, title, why);          // (room_page.gd tell: a room's page comes back after it)
         }
 
         static bool NobodyCame(string err) => err == RoomTicket.NOBODY || err == "sides" || err == "code";

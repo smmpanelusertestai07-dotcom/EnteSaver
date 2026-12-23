@@ -6,6 +6,7 @@
 //   over the popup of the challenge accepted here    it said CONNECTING: it gives way to the notice
 //   of this phone's own challenge                    a no (the TEAM's popup: DECLINED), nobody else's popup touched
 //   over the bare lobby                              the notice, whose OK and back close it
+// and so does what a custom room's START that did not go says (room_page.gd tell: OK and back lead to the room's page).
 // Nothing here talks to a network.
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -153,6 +154,77 @@ namespace WolfArena.UI.Tests
             Leave("ok");
             Assert.That(RoomsPage(), Is.EqualTo("room"));
             Assert.That(view.Dialogs.Modal.Q<UiButton>("RoomStart").Disabled, Is.False, "START again");
+        }
+
+        /// The host's DUO room of three: ORANGE's only player plays another version, so nobody comes to play against and the
+        /// room's ticket ends by itself after JOIN_S (cloud.gd _multi_abort: numbers_clash was the reason).
+        [TestCase("ok")]
+        [TestCase("back")]
+        public void TheRoomsTicketWithNobodyToPlayAgainst_SaysItOverTheRoomsPage(string way)
+        {
+            StartedRoom();
+            Assert.That(online.OtherVersion(cloud, "", "", "b", "PLAYER B"), Is.EqualTo(""), "(PLAYER C is still to come)");
+            for (double t = 0.0; t <= RoomTicket.JOIN_S && online.RoomBusy(); t += 0.5)
+            {
+                online.Process(0.5);
+                if (desk.Open > 0)
+                    RoomWaits(0, 0);                            // (PLAYER C came: on the host's own side)
+            }
+            Assert.That(online.RoomBusy(), Is.False, "nobody to play against");
+            Assert.That(Said("PLAYER B"), Is.True);
+            Leave(way);
+            Assert.That(RoomsPage(), Is.EqualTo("room"));
+            Assert.That(view.Dialogs.Modal.Q<UiButton>("RoomStart").Disabled, Is.False, "START again");
+        }
+
+        [TestCase("ok")]
+        [TestCase("back")]
+        public void ARoomsStartThatDidNotGo_LeadsBackToTheRoomsPage(string way)
+        {
+            StartedRoom();
+            desk.Fail("code");
+            Assert.That(online.RoomBusy(), Is.False);
+            Assert.That(view.Dialogs.Modal.Q<Label>("NoticeText").text, Is.EqualTo(RoomTickets.BOTH_TEAMS));
+            Assert.That(UiLayout.HasMeta(view.Dialogs.Modal, "rooms_live"), Is.True, "the live list goes on under it");
+            Leave(way);
+            Assert.That(RoomsPage(), Is.EqualTo("room"));
+        }
+
+        /// The host's room of three (PLAYER B on ORANGE, PLAYER C on the host's BLUE), its page open, START pressed: its ticket's
+        /// first answer in.
+        void StartedRoom()
+        {
+            cloud.MyId = "a";
+            cloud.RoomCode = link.RoomCode = "123456";
+            cloud.Group = new GDict
+            {
+                ["gid"] = "g1", ["leader"] = "a", ["size"] = 2L, ["members"] = new List<object>
+                {
+                    new GDict { ["id"] = "a", ["name"] = "NEO WOLF 7", ["team"] = 0L, ["slot"] = 0L },
+                    new GDict { ["id"] = "b", ["name"] = "PLAYER B", ["team"] = 1L, ["slot"] = 2L },
+                    new GDict { ["id"] = "c", ["name"] = "PLAYER C", ["team"] = 0L, ["slot"] = 1L },
+                },
+            };
+            link.InRoomNow = link.Leader = true;
+            view.OpenFriends("room");
+            view.Dialogs.Modal.Q<UiButton>("RoomStart").EmitPressed();
+            Assert.That(RoomsHooks.StartMatch(null, false), Is.EqualTo(""));    // (the Cloud's room_start: the ticket's hook)
+            RoomWaits(0);
+            online.Process(0.0);
+            Assert.That(online.RoomBusy(), Is.True);
+        }
+
+        /// The match server's answer to the room's ticket: who is in, the host first, each with a side.
+        void RoomWaits(params long[] teams)
+        {
+            var members = new List<object>();
+            for (int i = 0; i < teams.Length; i++)
+                members.Add(new GDict { ["name"] = i == 0 ? "NEO WOLF 7" : "PLAYER C", ["team"] = teams[i], ["owner"] = i == 0 });
+            desk.Answer(new ServerReply
+            {
+                Ok = true,
+                Data = new GDict { ["wait"] = true, ["retry_ms"] = 500L, ["code"] = "654321", ["owner"] = true, ["members"] = members },
+            });
         }
 
         [Test]

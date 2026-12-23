@@ -842,7 +842,7 @@ scripts/lobby_friends.gd	_on_net_session	PORTED	UI/Screens/Search/LobbyOnline.cs
 scripts/lobby_friends.gd	_on_open_changed	PORTED	UI/Screens/Rooms/RoomsScreen.cs:93
 scripts/lobby_friends.gd	_on_room_group_changed	PORTED	UI/Screens/Rooms/RoomsHost.cs:204
 scripts/lobby_friends.gd	_on_rooms_changed	PORTED	UI/Screens/Rooms/RoomsScreen.cs:91; UI/Screens/Rooms/RoomsHost.cs:199
-scripts/lobby_friends.gd	_other_version	PART	UI/Screens/Search/LobbyOnline.Codes.cs:211; UI/Screens/Search/RoomTickets.cs:598
+scripts/lobby_friends.gd	_other_version	PORTED	UI/Screens/Search/LobbyOnline.Codes.cs:211; UI/Screens/Search/RoomTickets.cs:640
 scripts/lobby_friends.gd	_paid_form_open	PORTED	UI/Screens/Rooms/RoomsScreen.Create.cs:124
 scripts/lobby_friends.gd	_player_row	PORTED	UI/Screens/Social/SocialFriends.cs:280
 scripts/lobby_friends.gd	_refresh_friends	PORTED	UI/Screens/Social/SocialFriends.cs:193; UI/Screens/Rooms/RoomsScreen.List.cs:270; UI/Screens/Rooms/RoomsScreen.cs:291
