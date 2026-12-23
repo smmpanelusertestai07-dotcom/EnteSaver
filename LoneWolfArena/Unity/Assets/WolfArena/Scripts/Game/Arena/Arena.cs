@@ -146,6 +146,18 @@ namespace WolfArena.Game
         /// </summary>
         public const float NAV_REACH = 64f;
 
+        /// <summary>
+        /// The first reach (m) of ClosestOnMesh: a place on a floor that is walked has the mesh nearer than this (half a
+        /// metre over it, as Godot's: NAV_FLOOR_LIFT), so one look answers it.
+        /// </summary>
+        public const float NAV_NEAR = 0.6f;
+
+        /// <summary>
+        /// How high Unity's navigation mesh floats over the floor it was baked from (m): half a voxel. Godot's floats
+        /// MapNavMesh.GODOT_FLOOR_LIFT over it.
+        /// </summary>
+        public const float NAV_FLOOR_LIFT = 0.125f;
+
         int lastCount = 99;             // _last_count: the prep's last beep (the HUD draws the countdown)
         bool worldBarriers;             // the movement's world holds the map's spawn barriers (MapWorld): they switch with the phases
         bool barriersWanted;            // set_barriers' last state: the movement's world takes it at the next tick's start
@@ -929,18 +941,53 @@ namespace WolfArena.Game
         /// <summary>
         /// arena.gd closest_nav_point(): the navigation mesh's closest point to `p` (Godot space, the arena's own), or `p`
         /// itself while there is none (nav_map not valid: before the bake, or a map without navigation, the greybox).
-        /// Unity's NavMesh.SamplePosition within NAV_REACH, as the world lane's MapNavMesh answers Godot's
-        /// map_get_closest_point; Unity's mesh floats lower over the floor than Godot's (MapNavMesh.GODOT_FLOOR_LIFT), so
-        /// the point's height is Unity's: dummy_spot() reads its place across and finds the floor under it with a ray.
+        /// The nearest point in space, as Godot's map_get_closest_point answers (ClosestOnMesh); Unity's mesh floats lower
+        /// over the floor than Godot's (NAV_FLOOR_LIFT, MapNavMesh.GODOT_FLOOR_LIFT), so the point's height is Unity's:
+        /// dummy_spot() reads its place across and finds the floor under it with a ray.
         /// </summary>
         public GVec3 ClosestNavPoint(GVec3 p)
         {
             if (!NavReady)
                 return p;
             Vector3 at = transform.TransformPoint(GodotSpace.ToUnity(p));
-            if (!NavMesh.SamplePosition(at, out NavMeshHit hit, NAV_REACH, NavMesh.AllAreas))
+            if (!ClosestOnMesh(at, out NavMeshHit hit, out _))
                 return p;
             return GodotSpace.ToGodot(transform.InverseTransformPoint(hit.position));
+        }
+
+        /// <summary>
+        /// The navigation mesh's nearest point to a place of the world within NAV_REACH, measured as Godot measures it
+        /// (false: none), and how many looks at the mesh (`looks`) that took. NavMesh.SamplePosition is not that by itself:
+        /// what its reach meets straight above or below the place wins over anything beside it, however near. Asked with
+        /// NAV_REACH at once, a spot of the hall's floor inside the containers of the high ground came back as their roof,
+        /// 2.6 m up, where Godot gives the floor 1.3 to 1.9 m beside it: a bot whose spot in the closing zone lay there
+        /// walked out of the zone and up the ramp. So the reach grows, NAV_NEAR first, then twice the last: what the first
+        /// reach that meets the mesh finds is less than twice as far as the nearest point; and a point straight above or
+        /// below stands only when one look more finds nothing nearer (the floor under a place's own feet stands at once:
+        /// half a metre over the look's start, and nothing is nearer). The looks go out from a little under the place, by
+        /// what Godot's mesh floats higher than Unity's over the same floors: so every distance is the one Godot compares,
+        /// also from a jump or a crate, where a roof is nearly as near as the floor beside it.
+        /// It allocates nothing (a bot can ask at every tick of the zone's last seconds, an ally that follows at every one).
+        /// </summary>
+        public static bool ClosestOnMesh(Vector3 place, out NavMeshHit hit, out int looks)
+        {
+            var from = new Vector3(place.x, place.y - (MapNavMesh.GODOT_FLOOR_LIFT - NAV_FLOOR_LIFT), place.z);
+            float reach = NAV_NEAR;
+            looks = 1;
+            while (!NavMesh.SamplePosition(from, out hit, reach, NavMesh.AllAreas))
+            {
+                if (reach >= NAV_REACH)
+                    return false;
+                reach = Mathf.Min(reach * 2f, NAV_REACH);
+                looks++;
+            }
+            Vector3 way = hit.position - from;
+            if (way.x * way.x + way.z * way.z > 1e-6f || (way.y >= 0f && way.y <= NAV_NEAR))
+                return true;
+            looks++;
+            if (NavMesh.SamplePosition(from, out NavMeshHit nearer, Mathf.Abs(way.y) * 0.99f, NavMesh.AllAreas))
+                hit = nearer;
+            return true;
         }
 
         // map.nav.bake_finished.connect(_on_nav_baked); map.nav.bake_navigation_mesh(true): the map's navigation baked on
