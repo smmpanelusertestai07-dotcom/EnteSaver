@@ -1,0 +1,103 @@
+ART LIST: every picture, model and sound that SHOWS or SAYS the old name or a wolf, for the lane that makes the new ones.
+rename.py changes words only. It never touches a picture: these are made anew and put in place by hand.
+
+RULES FOR ALL OF THEM
+- Same file name, same size in pixels, same format, same kind (with or without see-through parts), in the same place. The
+  names of the files stay (aura_wolf.png, bundle_wolf.png, howler.png ...): players' profiles and the code use them and no
+  player sees them. The .meta file beside each one stays as it is (Unity knows the picture by it).
+- "the new mark" = the sign of the new name, the same drawing everywhere. It reads at 48 px. No animal's head, no ears, no
+  fangs, no claws, no moon with a silhouette, no crosshair ring round a head.
+- No words in a picture, but for logo.png. Nobody else's mark, letters or shoe signs.
+- What cannot be ready in time: a plain ground in the outfit's or card's own colour with the new mark, in the same size. A
+  wolf or the old name may not stay.
+U = LoneWolfArena/Unity/Assets/WolfArena      S = LoneWolfArena/server      a x b = width x height in pixels
+
+1. THE MARK AND THE NAME (no public build without them)
+ U/Icons/icon_192.png                  192 x 192  PNG, no see-through    the app's icon on Android 7.1 and on round launchers. Now: a white
+                                                                         wolf in a ring. New: the new mark on its ground
+ U/Icons/icon_bg_432.png               432 x 432  PNG, no see-through    the icon's back layer (Android 8 and newer). Now: an orange glow, no
+                                                                         wolf. New: the ground of the new mark, right to the edges
+ U/Icons/icon_fg_432.png               432 x 432  PNG, see-through       the icon's front layer. New: the new mark alone, inside the middle
+                                                                         264 x 264 (the phone cuts off what is outside; now it fills 258 x 258)
+ U/Icons/icon_mono_432.png             432 x 432  PNG, see-through       the one-colour icon (Android 13). New: the same mark as a white shape,
+                                                                         inside the middle 264 x 264, its details cut out as holes
+ U/Resources/Boot/boot_splash.png      512 x 512  PNG, no see-through    the first picture after a tap on the icon, shown at its own size on the
+                                                                         colour 13, 13, 18. New: the new mark, about 300 px, on just that colour
+ U/Resources/Art/UI/emblem.png         256 x 256  PNG, see-through       the studio's mark at the start, the medal of the results, the default
+                                                                         profile picture, the sign on the container behind the lobby (2.4 m)
+ U/Resources/Art/UI/logo.png           900 x 266  PNG, see-through       the lobby's top bar (48 px high) and every loading screen. Now: a wolf
+                                                                         and LONE WOLF ARENA. New: the new mark and the new name in two words.
+                                                                         Another width is allowed (the app follows it); see "tests" below
+ S/admin/ui/index.html, symbol i-mark  48 x 48    SVG inside the page    the admin panel's sign, top left and at the login
+ S/admin/ui/icon.svg                   64 x 64    SVG                    its browser tab: the same drawing as i-mark (a test compares the two)
+ S/dl/site/emblem.webp                 264 x 264  WebP, see-through      the private download page: top bar, title, footer
+ S/dl/site/icon.png                    64 x 64    PNG, no see-through    its browser tab
+   (S/dl/tools/make_site.py makes these two from the old game's emblem_1024.png and icon_512.png: put the new ones in by hand,
+   then: cd LoneWolfArena/server && node dl/tools/site_assets.mjs)
+
+2. THE OUTFIT WITH THE WOLF (id "wolf"; the words file gives its new name)
+ U/Resources/Art/Aura/aura_wolf.png    512 x 512  PNG, grey, one channel the big glowing head behind his left shoulder in the lobby. Black = nothing
+                                                                         is there, white = brightest. New: another sign of light in the same place,
+                                                                         clear of the edges (2 px black), dim on average (a tenth to a third),
+                                                                         fading out to the bottom
+ U/Resources/Art/character/meshy/hero_75_albedo.jpg   2048 x 2048  JPEG  his clothes. A wolf's head on the shirt (about x 910-1050, y 410-555, its
+                                                                         ears at 1820-1900, 850-975), claw strokes beside it (1075-1170, 410-475),
+                                                                         a head on the back of each glove (345-430, 290-355 and 1690-1785, 265-360),
+                                                                         claw signs on jacket and sleeves (440-505, 1260-1335), signs on the shoes'
+                                                                         tongues (1540-1600, 1820-1880 and 1845-1905, 1465-1525) and small ones in
+                                                                         the soles (655-705, 635-690). New: the outfit's own sign, or plain cloth
+ U/Resources/Art/character/meshy/hero_75_glow.png     1024 x 1024  PNG   what of it glows: the same places at half the numbers
+ U/Resources/Art/character/meshy/hero_75_normal.png   1024 x 1024  PNG   the same head and strokes as a relief: smooth them away, or draw the new one
+ U/Resources/Art/character/meshy/hero_75_orm.jpg      1024 x 1024  JPEG  the same head as a rougher patch
+ U/Resources/Art/UI/bundle_wolf.png    300 x 400  PNG, see-through       his portrait in the wardrobe, the rooms and as a profile picture: taken
+                                                                         again once the clothes are done (same pose, same light, 8 px at the top)
+ U/Resources/Art/UI/banners/banner_7.png    600 x 200  PNG               the name card "night_alpha": a blue wolf of light on the right half. New:
+                                                                         the same colours, no animal; the left half stays calm (the name is there)
+
+3. THE OTHER THREE OUTFITS OF THE SAME MAKE (each has a wolf's head on the shirt)
+ U/Resources/Art/character/meshy/orange_albedo.jpg    2048 x 2048  JPEG  BLAZE RUNNER: a head in flames, about x 265-490, y 1350-1495
+ U/Resources/Art/character/meshy/purple_albedo.jpg    2048 x 2048  JPEG  VOID PHANTOM: a head, about x 260-415, y 1085-1220
+ U/Resources/Art/character/meshy/yellow_albedo.jpg    2048 x 2048  JPEG  GOLD STRIKE: a head, about x 320-485, y 1245-1395; a small one on the jacket
+                                                                         (610-685, 825-890). Its shoes carry a curved tick four times (360-470,
+                                                                         540-590; 1140-1230, 500-540; 1550-1600, 1000-1080; 1440-1530, 1165-1220)
+                                                                         that is close to a known shoe maker's sign: paint it over in the same go
+ U/Resources/Art/UI/bundle_blaze.png, bundle_phantom.png, bundle_strike.png   300 x 400  PNG, see-through   their portraits: taken again after that
+
+4. PROFILE PICTURES (U/Resources/Art/UI/avatars, each 256 x 256 PNG, no see-through; shown from 40 to 160 px)
+ howler.png       a wolf in front of the moon            -> any scene without an animal, in the same blue
+ neon_fang.png    a wolf's head as a neon sign           -> a neon sign of the new mark or of a gun
+ feral.png        a snarling wolf in front of fire       -> a fighter or a helmet in front of fire
+ frostbite.png    a wolf's face of ice                   -> the same ice, a mask or a helmet
+ night_mask.png   a mask with fangs, a ghost wolf behind -> the same man, a mask without fangs, nothing behind him
+ claw_mark.png    three claw strokes in steel            -> no wolf by itself; better three cuts of a blade, or bullet marks
+
+5. NAME CARDS (U/Resources/Art/UI/banners, each 600 x 200 PNG, no see-through; the left half stays calm)
+ banner_8.png     "blood_moon": a howling wolf in front of a red moon   -> the red moon over a skyline, no animal
+ banner_12.png    "champion": a golden wolf's head in a wreath          -> the new mark or a star in the same wreath
+
+6. SMALL SIGNS
+ U/Resources/Art/Hud/badge_elim.png    384 x 384  PNG, see-through       the badge of a knock-out: a red tooth in the middle of a crosshair on a
+                                                                         shield. Not a wolf; a plain arrow head or the new mark is cleaner
+ the coin, drawn by code: U/Scripts/UI/Screens/Lobby/LobbyWallets.cs, DrawCoin    7 to 40 px   a tooth ("fang") in the middle: three points of a
+                                                                         triangle. Not a wolf by itself; the new mark's simplest shape is better
+
+7. PICTURES THAT SHOW THE OLD APP (S/dl/site, the private download page)
+ shot-results, shot-squad, shot-victory, shot-wardrobe: .webp 1200 x 554, -m.webp 960 x 443, -s.webp 640 x 295: LONE WOLF, the old logo or
+ the old medal is on them. shot-fight and shot-pick show the old app without its name. All six: taken again from the new build.
+ U/Resources/Art/UI/settings/*.png show the arena and the controls: no name, no wolf. They may stay.
+
+NOTHING TO DO
+- keyart_clean.jpg, mode_lonewolf.jpg, lobby_skyline.png, hero.webp, hero-m.webp: no name and no wolf on them (a style of their own is
+  another question). The other five outfits, the guns, the maps' textures and signs: looked through, none.
+- Sounds: nobody says the name, nothing howls. There are no spoken lines. Fonts: letters only.
+- The old game's own pictures (LoneWolfArena/assets, scripts, icon.png) stay with the old game.
+- The website (server/site) has its own list of pictures in its pictures/list.json.
+
+TESTS THAT HOLD THE OLD PICTURES (they fail until they are told of the new ones; none of them is to be switched off)
+- Tests/UI/UiArtTests.cs: the sums and sizes of every file of Resources/Art/UI and of every picture that both games have. A picture
+  that is new on purpose goes into its list of those that differ on purpose, with the reason; the old game's lists stay.
+- Tests/Editor/ProjectSetupIconsTests.cs: the four icons' sums. Tests/UI/LoadingTests.cs: logo.png is 900 x 266, emblem.png 256 x 256.
+- Tests/Game/World/LobbyAuraTests.cs: aura_wolf.png is 512 x 512, clear of its edges, dim, and looks to the right with a bright eye and an
+  open jaw: that last part describes the wolf and is written anew for the new sign.
+- Tests/Game/World/SharedArtTests.cs, Tests/Game/Fighters/CharacterLookTests.cs, Tests/App/Arena/ArenaCharacterLookTests.cs: the clothes.
+- server/admin/test/look.test.mjs: i-mark and icon.svg are one drawing.
