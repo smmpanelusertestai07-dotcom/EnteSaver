@@ -16,7 +16,8 @@
   },
   "contact": {
     "mail": "support",
-    "complaints_officer": "OFFICER"
+    "complaints_officer": "OFFICER",
+    "in_game": false
   },
   "app": {
     "package": "PACKAGE",

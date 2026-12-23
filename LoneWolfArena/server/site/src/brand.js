@@ -70,6 +70,13 @@ function mailOf(raw) {
   return `${raw.contact.mail}@${raw.domain}`;
 }
 
+// Whether the game itself has a place to write to us (SUPPORT). Only true once the file people
+// download has it and the server has it on: until then the help would send them to a closed door.
+function inGameOf({ contact: { in_game } }) {
+  if (in_game !== undefined && typeof in_game !== 'boolean') throw new Error('brand.json: contact.in_game is true or false');
+  return in_game === true;
+}
+
 export function siteOf(raw) {
   if (!STATES.includes(raw.state)) throw new Error(`brand.json: state is one of ${STATES.join(', ')}, not ${raw.state}`);
   const places = PLACES.filter(([key]) => raw.handles[key]).map(([key, label, url]) => ({ key, label, handle: raw.handles[key], url: url(raw.handles[key]) }));
@@ -86,6 +93,7 @@ export function siteOf(raw) {
     telegram: places.find((p) => p.key === 'telegram') || null,
     launch: { iso: raw.launch.day, day, text: day && hour ? `${day}, ${hour}` : day },
     mail: mailOf(raw),
+    inGame: inGameOf(raw),
     officer: isPlaceholder(raw.contact.complaints_officer) ? '' : raw.contact.complaints_officer, // "": not known yet
     seller: raw.contact.seller || null, // null: nothing is sold in the game
     updated: raw.updated,

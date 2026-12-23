@@ -55,6 +55,13 @@ test('the domain stands once in brand.json: the mail address is made from it', (
   }
 });
 
+test('"in_game" of the contact is yes or no: any other word stops the build, instead of being read as one of them', () => {
+  const inGame = (in_game) => siteOf({ ...A, contact: { ...A.contact, in_game } }).inGame;
+  assert.deepEqual([inGame(true), inGame(false), inGame(undefined)], [true, false, false]);
+  for (const v of ['true', 'false', 'yes', 1, null]) assert.throws(() => inGame(v), /contact\.in_game is true or false/, String(v));
+  assert.equal(typeof RAW.contact.in_game, 'boolean', 'it stands in brand.json, so that nobody forgets it');
+});
+
 test('this repository is public: a person\'s name, address and telephone number do not stand in it, but in site/private.json', () => {
   assert.equal(RAW.contact.complaints_officer, 'OFFICER', 'the name belongs into site/private.json (server/SITE.txt), which git does not take');
   assert.ok(!RAW.contact.seller, 'and so does the seller');

@@ -30,7 +30,15 @@ export const QUESTIONS = (s) => [
   ['May I send the file to a friend?', `Please send the address instead: <b>${esc(s.domain)}</b>. A file that comes through a chat could be anybody's, and nobody can see from the outside what was changed in it.`],
   ['I installed the game again. Is my progress gone?', 'Not on the same phone with Android 8 or newer: your name, your look and your level come back by themselves as soon as you are online. You get a new player ID, so add your friends again. On an older phone they do not come back. The number with the plus beside your name comes back only with your code: see the next question.'],
   ['I have a new phone, or I played the old test game', `Your account lives on one phone, without a password. The number with the plus beside your name comes over with a code; your name, your look and your level start new. On the old phone, or in the old test game: in the lobby, tap that number, go down to ACCOUNT and write down the <b class="nb">RECOVERY CODE</b>. Show it to nobody. In the new game go to the same place and type it in. Keep the old game until that has worked. No code there? Tap <b class="nb">GET A NEW CODE</b>. No such button? Write to ${mail(s)} with your old player ID.`],
-  ['How do I delete my account?', `Write to ${mail(s)} with your player ID (Settings, ACCOUNT shows it) and something that shows it is yours. We delete the account, with all you own in the game, and tell you when it is done. Then tap <b class="nb">DELETE MY DATA</b> in the same place: it clears your phone, your player card, waiting messages and the copy of your progress, and it asks twice. That button alone does not delete the account. Some records stay for fair play, such as match results, bans and reports.`],
+  ['How do I delete my account?', `${s.inGame ? `Ask for it in the game: Settings, ACCOUNT, <b>SUPPORT</b>, <b class="nb">MY DATA &amp; PRIVACY</b>. Without the game write to ${mail(s)} with your player ID and something that shows it is yours. We answer you, and then we delete the account, with all you own in the game. When you have our answer, tap <b class="nb">DELETE MY DATA</b> (Settings, ACCOUNT)`
+    : `Write to ${mail(s)} with your player ID (Settings, ACCOUNT shows it) and something that shows it is yours. We delete the account, with all you own in the game, and tell you when it is done. Then tap <b class="nb">DELETE MY DATA</b> in the same place`}: it clears your phone, your player card, waiting messages and the copy of your progress, and it asks twice. That button alone does not delete the account. Some records stay for fair play, such as match results, bans and reports.`],
+];
+
+// [the ways to reach us, the quickest first]
+export const CONTACT = (s) => [
+  ...(s.inGame ? ['The quickest way is in the game: Settings, ACCOUNT, <b>SUPPORT</b>. Our answer comes to the same place.'] : []),
+  ...(s.telegram ? [`${s.inGame ? 'On Telegram' : 'The quickest way is Telegram'}: ${hand(s)}.`] : []),
+  `By mail: ${mail(s)}. It is one address for everything: problems, questions about your data, deleting your account, the press. You need no account for it. If no answer comes, look into your spam folder.`,
 ];
 
 const fold = (rows) => `<div class="folds">${rows.map(([q, a]) => `<details><summary>${nb(q)}</summary><div><p>${nb(a)}</p></div></details>`).join('\n')}</div>`;
@@ -61,7 +69,7 @@ ${fold(QUESTIONS(s))}
 </section>
 <section aria-labelledby="contact">
 <h2 id="contact">Contact and complaints</h2>
-<p>${s.telegram ? `The quickest way is Telegram: ${hand(s)}. ` : ''}By mail: ${mail(s)}. It is one address for everything: problems, questions about your data, deleting your account, the press. You need no account for it. If no answer comes, look into your spam folder.</p>
+<p>${CONTACT(s).join(' ')}</p>
 ${LATER_FORM}<h3>Complaints</h3>
 <p>${s.officer ? `Our grievance officer is <b>${esc(s.officer)}</b>: ${mail(s)}` : `Write to ${mail(s)}`}. Tell us what happened, when, and the name or player ID of the other person; a picture of the screen helps. Anybody can complain, also without the game.</p>
 <ul class="times">

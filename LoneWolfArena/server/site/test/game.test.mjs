@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { FEATURES, SHOTS } from '../pages/home.mjs';
-import { PHONE_SAYS, QUESTIONS } from '../pages/help.mjs';
+import { CONTACT, PHONE_SAYS, QUESTIONS } from '../pages/help.mjs';
 import { siteFiles } from '../tools/files.mjs';
 import { RAW, SITE, finished, read } from './helpers.mjs';
 import { textOf } from './html.mjs';
@@ -25,6 +25,13 @@ const SAYS = new Set(['UI', 'Server', 'Save'].flatMap((dir) => readdirSync(new U
   .flatMap((f) => [...code(`${dir}/${f}`).matchAll(/"([^"\n]*)"/g)].map((m) => m[1]))));
 
 const { site } = siteFiles(finished());
+
+// the site once the game has its own SUPPORT page (contact.in_game in brand.json)
+const asked = siteFiles(finished({ contact: { ...finished().contact, in_game: true } }));
+
+// the names in capitals that the help says are in the game
+const OURS = new Set(['DOWNLOAD', 'OPEN IN CHROME', 'MB', 'ID']); // the phone's own, or the site's
+const placesIn = (...rows) => new Set([...rows.flat(2).map(textOf).join('\n').matchAll(/\b[A-Z][A-Z0-9]+(?: (?:& )?[A-Z][A-Z0-9]*)*\b/g)].map((m) => m[0]).filter((t) => !OURS.has(t)));
 
 test('the rules on the home page are the rules of the app', () => {
   const [modes, gun, revive, room] = FEATURES.map(([, text]) => text);
@@ -47,10 +54,7 @@ test('the oldest Android on the page is the one the app is built for', () => {
 });
 
 test('every place in the game that the help names is there, under that name', () => {
-  // words in capitals that are the phone's or the site's own
-  const OURS = new Set(['DOWNLOAD', 'OPEN IN CHROME', 'MB', 'ID']);
-  const text = [...PHONE_SAYS(site), ...QUESTIONS(site)].flat().map(textOf).join('\n');
-  const names = new Set([...text.matchAll(/\b[A-Z][A-Z0-9]+(?: [A-Z][A-Z0-9]*)*\b/g)].map((m) => m[0]).filter((t) => !OURS.has(t)));
+  const names = placesIn(PHONE_SAYS(site), QUESTIONS(site), CONTACT(site));
   for (const n of names) assert.ok(SAYS.has(n), `the help names "${n}", which the app does not say`);
   for (const n of ['UPDATE', 'ACCOUNT', 'DELETE MY DATA', 'RECOVERY CODE', 'GET A NEW CODE']) assert.ok(names.has(n), `the help does not say where ${n} is`);
 });
@@ -77,6 +81,18 @@ test('the help says how an account is really deleted: the button in the game alo
   const [, answer] = QUESTIONS(site).map((r) => r.map(textOf)).find(([t]) => /delete my account/.test(t));
   assert.match(answer, /^Write to support@kelpvarn\.example with your player ID \(Settings, ACCOUNT shows it\) and something that shows it is yours\./, 'first the mail: the button takes the player ID away with it');
   assert.match(answer, /We delete the account.*Then .*DELETE MY DATA.*That button alone does not delete the account\./);
+});
+
+test('the help names SUPPORT in the game only when brand.json says that it is on, and then the app has it under that name', () => {
+  const said = (made) => textOf(made.files.get('/support.html'));
+  assert.doesNotMatch(said(siteFiles(finished())), /\bSUPPORT\b/, 'the app says SUPPORT OPENS SOON as long as it is off');
+  assert.match(said(asked), /The quickest way is in the game: Settings, ACCOUNT, SUPPORT\. Our answer comes to the same place\. On Telegram: t\.me\/kelpvarn_tg\. By mail: support@kelpvarn\.example\./);
+  const [, answer] = QUESTIONS(asked.site).map((r) => r.map(textOf)).find(([t]) => /delete my account/.test(t));
+  assert.match(answer, /^Ask for it in the game: Settings, ACCOUNT, SUPPORT, MY DATA & PRIVACY\. Without the game write to support@kelpvarn\.example with your player ID and something that shows it is yours\./);
+  assert.match(answer, /We answer you, and then we delete the account.*When you have our answer, tap DELETE MY DATA.*That button alone does not delete the account\./, 'the button takes the player ID away: first the answer, then the button');
+  const names = placesIn(QUESTIONS(asked.site), CONTACT(asked.site));
+  for (const n of ['SUPPORT', 'MY DATA & PRIVACY']) assert.ok(names.has(n), n);
+  if (RAW.contact.in_game) for (const n of names) assert.ok(SAYS.has(n), `brand.json says that SUPPORT is in the game, but the app does not say "${n}"`);
 });
 
 test('the terms do not claim what others made: the app lists those parts, and the terms say where', () => {

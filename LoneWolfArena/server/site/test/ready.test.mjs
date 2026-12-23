@@ -83,6 +83,13 @@ test('who sells: nothing to fill in while nothing is sold, and then a name, a pl
   }
 });
 
+test('a word to whoever goes live: whether the help names SUPPORT in the game', () => {
+  const look = (in_game) => ask({ ...done(), contact: { ...done().contact, in_game } }).find((c) => /contact/.test(c.title));
+  assert.match(look(false).look.join('\n'), /the help does not name SUPPORT in the game: right as long as the game or the server does not have it/);
+  assert.match(look(true).look.join('\n'), /the help names SUPPORT in the game: is it on, on the server too\?/);
+  assert.deepEqual([...look(false).faults, ...look(true).faults], []);
+});
+
 test('the facts on the site must be the facts of the file', () => {
   const f = factsOf(APK);
   for (const [k, v, why] of [['version', '1.0.1', /version: brand\.json says 1\.0\.1, the file says 1\.0\.0/], ['bytes', 5, /size/], ['min_sdk', 26, /oldest Android/], ['sha256', 'f'.repeat(64), /SHA-256/], ['certificate_sha256', 'e'.repeat(64), /certificate/], ['package', 'a.b', /package/], ['rights', ['INTERNET'], /rights/], ['about_mb', 150, /about 150 MB/]]) {
