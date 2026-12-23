@@ -115,7 +115,8 @@ namespace WolfArena.Core.Tests
         {
             // 31 (an early test APK of 1.14.0) and 1001 (UNITY-TEST-1, "1.14.0-unity.1"); a build that goes out adds its
             // code there, and this test then wants UnityBuild one higher.
-            Assert.That(BuildInfo.IssuedTestCodes, Does.Contain(1001).And.Contain(1002));
+            Assert.That(BuildInfo.IssuedTestCodes, Does.Contain(1001));
+            Assert.That(BuildInfo.IssuedTestCodes, Does.Contain(1002));
             Assert.That(BuildInfo.IssuedTestCodes, Does.Contain(31));
             foreach (int issued in BuildInfo.IssuedTestCodes)
                 Assert.That(BuildInfo.UnityVersionCode, Is.GreaterThan(issued), "a test code that went out: " + issued);
