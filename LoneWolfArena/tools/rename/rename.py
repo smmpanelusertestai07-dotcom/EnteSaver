@@ -51,7 +51,7 @@ NOT_OURS = {".git", ".godot", ".wrangler", ".gradle", ".idea", ".vs", ".vscode",
 
 DOES = ("CHANGE", "KEEP", "WORDS", "LOOK", "MAKE")
 FIELDS = {"do", "files", "not", "in", "what", "line", "becomes", "why", "once", "done", "scope", "old", "exact", "stays", "near",
-          "most", "all", "words", "run", "folder"}
+          "most", "all", "words", "run", "folder", "fill"}
 AROUND = 200                    # letters on each side of an old word that a row may look at
 
 # a gap between two words of a phrase: a space, a URL's %20, or a line end with the next line's indent and comment mark
@@ -325,7 +325,13 @@ class Row:
             if sign is not None:
                 return {"n": "\n", "t": "\t", "\\": "\\"}[sign]
             return match.group(name if name is not None else int(number)) or ""
-        return PIECE.sub(piece, self.becomes)
+        text = PIECE.sub(piece, self.becomes)
+        if "fill" in self.fields:           # as long as it was before
+            room = len(match.group(0)) - len(text)
+            if room < 0:
+                raise Wrong("%s [%s]: the new text is %d letters too long for this place" % (TABLE, self.name, -room))
+            text += self.fields["fill"] * room
+        return text
 
     @property
     def open(self):

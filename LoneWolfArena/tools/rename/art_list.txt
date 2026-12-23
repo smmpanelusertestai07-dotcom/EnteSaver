@@ -58,9 +58,9 @@ U = LoneWolfArena/Unity/Assets/WolfArena      S = LoneWolfArena/server      a x 
  U/Resources/Art/character/meshy/orange_albedo.jpg    2048 x 2048  JPEG  BLAZE RUNNER: a head in flames, about x 265-490, y 1350-1495
  U/Resources/Art/character/meshy/purple_albedo.jpg    2048 x 2048  JPEG  VOID PHANTOM: a head, about x 260-415, y 1085-1220
  U/Resources/Art/character/meshy/yellow_albedo.jpg    2048 x 2048  JPEG  GOLD STRIKE: a head, about x 320-485, y 1245-1395; a small one on the jacket
-                                                                         (610-685, 825-890). Its shoes carry a curved tick four times (360-470,
-                                                                         540-590; 1140-1230, 500-540; 1550-1600, 1000-1080; 1440-1530, 1165-1220)
-                                                                         that is close to a known shoe maker's sign: paint it over in the same go
+                                                                         (610-685, 825-890). Its shoes: plain ones, without the curved stroke that
+                                                                         is on them four times now (360-470, 540-590; 1140-1230, 500-540;
+                                                                         1550-1600, 1000-1080; 1440-1530, 1165-1220)
  U/Resources/Art/UI/bundle_blaze.png, bundle_phantom.png, bundle_strike.png   300 x 400  PNG, see-through   their portraits: taken again after that
 
 4. PROFILE PICTURES (U/Resources/Art/UI/avatars, each 256 x 256 PNG, no see-through; shown from 40 to 160 px)

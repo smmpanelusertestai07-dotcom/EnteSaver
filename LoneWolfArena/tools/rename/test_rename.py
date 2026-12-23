@@ -7,6 +7,7 @@ name changes and after it (then with the name the repository has now).
 """
 import contextlib
 import io
+import json
 import os
 import re
 import subprocess
@@ -151,6 +152,17 @@ class HowItIsWritten(unittest.TestCase):
                   '"https://api.sample-named.example/v1" "wss://relay.sample-named.example/mqtt" "DL.SAMPLE-NAMED.EXAMPLE" "wss://MATCH.sample-named.example"\n')
         t.becomes(GAME + "server/x.mjs", r"/^https:\/\/wa-pay\.wolfarena\.workers\.dev\// 'https://wa-diag%s' 'https://wolfarena.workers.dev'" % old + "\n",
                   r"/^https:\/\/pay\.sample-named\.example\// 'https://diag.sample-named.example' 'https://wolfarena.workers.dev'" + "\n")
+
+    def test_an_address_as_long_as_the_limit_keeps_its_length(self):
+        t = Tree(self, "an address as long as the limit", "addresses")
+        path, old = GAME + "Unity/Goldens/Server/clean.json", "https://wa-dl.wolfarena.workers.dev/"
+        for domain in ("a.co", "sample-named.example", "a-very-long-name-of-a-domain-indeed.example"):
+            t.put(INFO, 'public const string ReleasePackage = "com.lonewolf.arena";\n')
+            t.put(path, '["%s", "%s", "%s"]\n' % (old + "x" * 264, old + "x" * 265, old + "xx"))
+            t.run("--write", values=[*SAMPLE[:-1], domain], code=0)
+            made = json.loads(t.text(path))
+            self.assertEqual([len(made[0]), len(made[1]), made[2]], [300, 301, "https://dl.%s/xx" % domain])
+            self.assertTrue(made[1].startswith("https://dl.%s/xxxx" % domain))
 
     def test_the_downloads_name(self):
         t = Tree(self, "name in one word: the APK", "folders, assemblies and files")

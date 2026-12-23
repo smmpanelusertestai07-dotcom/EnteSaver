@@ -30,5 +30,6 @@ name part    | WOLF                                              | OTTER
 # side       | STEEL JACKALS                                     |
 # side       | GRIM COYOTES                                      |
 # side       | FROST HOUNDS                                      |
+# side       | EMBER CLAWS                                       |
 # phrase     | SHAKE IT OFF AND HUNT AGAIN                       |
 # name part  | JACKAL                                            |

@@ -17,6 +17,7 @@
 #   words    of a LOOK row: small letters; one of them is in everything the row finds (how the program finds its way fast)
 #   stays    of a WORDS row: "yes" = it holds no wolf's word, so without a new one it stays and nothing is open
 #   most     of a WORDS row: how many characters the new one may have (how much room its screens give it)
+#   fill     this letter is added at the end until the new text is as long as the old one was
 #   near     of a WORDS row: the files with the other names of its kind: the new one may be none of them
 #   MAKE     a row that names a program: after a change in `files` it is run in `folder` (a file made from other files)
 #   once     the place is there exactly once (or `done`, how it looks afterwards): if neither is there, the program stops
@@ -130,51 +131,60 @@ why = the download page shows the certificate a visitor can compare; pack.sh tak
 do = CHANGE
 files = Unity/Assets/WolfArena/Scripts/Server/ServerApi.cs Unity/Assets/WolfArena/Tests/Server/ServerUnitTests.cs
 what = new\[\] \{ "wa-dl\.wolfarena\.workers\.dev" \}
-becomes = new[] { "@dl@", "wa-dl.wolfarena.workers.dev" }
-done = new\[\] \{ "@dl@", "wa-dl\.wolfarena\.workers\.dev" \}
-why = the new address first; the old one stays taken: one setting (update_url) serves the old phones and the new
+becomes = new[] { "@dl@", "@domain@", "wa-dl.wolfarena.workers.dev" }
+done = new\[\] \{ "@dl@", "@domain@", "wa-dl\.wolfarena\.workers\.dev" \}
+why = the private download page, the website itself (its /app is the UPDATE button's page and what a room's invite carries), and the
+  old address, which stays taken: one setting (update_url) serves the old phones and the new
 
 [update hosts: servers]
 do = CHANGE
 files = server/src/settings.js server/test/settings.test.mjs
 what = \['wa-dl\.wolfarena\.workers\.dev'\]
-becomes = ['@dl@', 'wa-dl.wolfarena.workers.dev']
-done = \['@dl@', 'wa-dl\.wolfarena\.workers\.dev'\]
-why = the same two hosts as the app's
+becomes = ['@dl@', '@domain@', 'wa-dl.wolfarena.workers.dev']
+done = \['@dl@', '@domain@', 'wa-dl\.wolfarena\.workers\.dev'\]
+why = the same three hosts as the app's
 
 [update hosts: golden]
 do = CHANGE
 files = Unity/Goldens/Server/consts.json
 what = "\[\\"wa-dl\.wolfarena\.workers\.dev\\"\]"
-becomes = "[\\"@dl@\\", \\"wa-dl.wolfarena.workers.dev\\"]"
-done = "\[\\"@dl@\\", \\"wa-dl\.wolfarena\.workers\.dev\\"\]"
-why = the golden holds the old game's constants; this one the new app has with one host more
+becomes = "[\\"@dl@\\",\\"@domain@\\",\\"wa-dl.wolfarena.workers.dev\\"]"
+done = "\[\\"@dl@\\",\\"@domain@\\",\\"wa-dl\.wolfarena\.workers\.dev\\"\]"
+why = the golden holds the old game's constants; this one the new app has with two hosts more
+
+[an address as long as the limit]
+do = CHANGE
+files = Unity/Goldens/Server/clean.json
+what = https://wa-dl\.wolfarena\.workers\.dev/x{99,}
+becomes = https://@dl@/
+fill = x
+why = two update addresses, one as long as the app takes (300 letters) and one longer: they keep their length
 
 [update hosts: the old one is tried, server]
 do = CHANGE
 files = server/test/settings.test.mjs
 what = (?P<h>    good\('update_url', `https://\$\{host\}:443/x`, `https://\$\{host\}/x`\);\n)
-becomes = \g<h>    good('update_url', `https://${UPDATE_HOSTS[1]}/abc123/`); // the old address, for the old game's phones\n
+becomes = \g<h>    good('update_url', `https://${UPDATE_HOSTS[1]}/app`); // the website's page for the UPDATE button\n    good('update_url', `https://${UPDATE_HOSTS[2]}/abc123/`); // the old address, for the old game's phones\n
 once = yes
 done = the old address, for the old game's phones
-why = the old address stays taken, and a test says so
+why = the website and the old address are taken, and a test says so
 
 [update hosts: the old one is tried, app]
 do = CHANGE
 files = Unity/Assets/WolfArena/Tests/Server/ServerUnitTests.cs
 what = (?P<h>dl \+ "/x\?a=1" )\}\)
-becomes = \g<h>, "https://" + ServerApi.UPDATE_HOSTS[1] + "/x" })
+becomes = \g<h>, "https://" + ServerApi.UPDATE_HOSTS[1] + "/app", "https://" + ServerApi.UPDATE_HOSTS[2] + "/x" })
 once = yes
-done = ServerApi\.UPDATE_HOSTS\[1\]
-why = the old address stays taken, and a test says so
+done = ServerApi\.UPDATE_HOSTS\[2\]
+why = the website and the old address are taken, and a test says so
 
 [live hosts: the list]
 do = CHANGE
 files = Unity/Assets/WolfArena/Scripts/Core/TestWorldUrl.cs
 what = (?P<h>LIVE_HOSTS = new\[\]\s*\{\s*)"wa-api\.wolfarena\.workers\.dev", "wa-relay\.wolfarena\.workers\.dev", "wa-diag\.wolfarena\.workers\.dev", "wa-dl\.wolfarena\.workers\.dev",
-becomes = \g<h>"@api@", "@relay@", "@diag@", "@dl@",\n            "wa-dl.wolfarena.workers.dev",
+becomes = \g<h>"@api@", "@relay@", "@diag@", "@dl@",\n            "@domain@", "wa-dl.wolfarena.workers.dev",
 once = yes
-done = LIVE_HOSTS = new\[\]\s*\{\s*"@api@", "@relay@", "@diag@", "@dl@",\s*"wa-dl\.wolfarena\.workers\.dev",
+done = LIVE_HOSTS = new\[\]\s*\{\s*"@api@", "@relay@", "@diag@", "@dl@",\s*"@domain@", "wa-dl\.wolfarena\.workers\.dev",
 why = the hosts the app talks to, no more and no fewer (a test holds the list to them); the other old ones are refused as names of LIVE_DOMAIN
 
 [live hosts: the game's own domain]
@@ -298,19 +308,19 @@ why = the test that lists every address in the code knows the new domain too
 do = CHANGE
 files = Unity/Assets/WolfArena/Tests/Server/OpenPlacesTests.cs
 what = P\("Server/ServerApi\.cs", Address, 1, "", "UPDATE_HOSTS:
-becomes = P("Server/ServerApi.cs", Address, 2, "", "UPDATE_HOSTS:
+becomes = P("Server/ServerApi.cs", Address, 3, "", "UPDATE_HOSTS:
 once = yes
-done = P\("Server/ServerApi\.cs", Address, 2, "", "UPDATE_HOSTS:
-why = two hosts stand there now, the new and the old
+done = P\("Server/ServerApi\.cs", Address, 3, "", "UPDATE_HOSTS:
+why = three hosts stand there now, two new ones and the old
 
 [places that name an address: the live hosts]
 do = CHANGE
 files = Unity/Assets/WolfArena/Tests/Server/OpenPlacesTests.cs
 what = P\("Core/TestWorldUrl\.cs", Address, 9, "", "the world's own rule: two schemes,
-becomes = P("Core/TestWorldUrl.cs", Address, 11, "", "the world's own rule: two schemes, two domains,
+becomes = P("Core/TestWorldUrl.cs", Address, 12, "", "the world's own rule: two schemes, two domains,
 once = yes
-done = P\("Core/TestWorldUrl\.cs", Address, 11, "", "the world's own rule: two schemes, two domains,
-why = one host more in the list, and the new domain
+done = P\("Core/TestWorldUrl\.cs", Address, 12, "", "the world's own rule: two schemes, two domains,
+why = two hosts more in the list, and the new domain
 
 [places that name an address: a new one is seen]
 do = CHANGE
@@ -635,11 +645,21 @@ why = the APK's file name in a visitor's downloads, and the folder and the name 
 # ======================================================================================================================
 # 7. WORDS: names of things in the game that say or hint at a wolf. The words file gives the new one (words.sample.txt).
 #    The ids behind them ("lonewolf", "wolf", "howler", "night_alpha", ...) stay: they are in the profiles and on the wire.
+#    most = how many letters a word may have, the spaces counted. The screens were measured with the game's own fonts: a
+#    mode has room for 20 letters at the narrowest place (its card on the mode page), a map for 30, a banner for 18, a
+#    picture for 12 (88 px in the picker, where the outfits' names stand too); 16, 20, 16 and 12 leave a margin. A side, a
+#    sentence and a part of a name may be as long as the longest one there is today (JADE SCORPIONS, SHAKE IT OFF AND HUNT
+#    AGAIN, FALCON). A shorter word always fits. The two width tables (Goldens/UI/smallui_help.json, Goldens/Money/
+#    paid_rooms.json) hold the widths that the tests' own stand-in font gives a text: the text there is renamed, its
+#    number stays, for it only says "as wide as in the old picture"; the real widths come from the font at run time.
+#    near = the file that holds the list of its kind: a word that stands there already is refused.
 # ======================================================================================================================
 [word: the mode]
 do = WORDS
 scope = mode
 old = LONE WOLF
+most = 16
+near = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
 files = Unity/** server/dl/** server/README.txt design/**
 why = the online mode, on its card, in the lobby, the rooms, the career, the texts of help and on the download page
 
@@ -647,6 +667,7 @@ why = the online mode, on its card, in the lobby, the rooms, the career, the tex
 do = WORDS
 scope = map
 old = CARGO CAGE
+most = 20
 files = Unity/** server/dl/** server/README.txt design/**
 why = the arena's name in the lobby, the rooms, the loading screen and the results: it is the second word of the old mode's look
 
@@ -654,6 +675,8 @@ why = the arena's name in the lobby, the rooms, the loading screen and the resul
 do = WORDS
 scope = banner
 old = NIGHT ALPHA
+most = 16
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Social/SocialTexts.cs
 files = Unity/Assets/WolfArena/Scripts/UI/Screens/Social/SocialTexts.cs Unity/Assets/WolfArena/Tests/UI/** Unity/Goldens/Social/** Unity/Goldens/UI/**
 line = night_alpha
 what = (?<=")NIGHT ALPHA(?=")
@@ -663,6 +686,8 @@ why = a name card's name (its id stands on the same line)
 do = WORDS
 scope = banner
 old = BLOOD MOON
+most = 16
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Social/SocialTexts.cs
 stays = yes
 files = Unity/**
 why = a name card's name: no wolf's word by itself, its picture shows one
@@ -671,6 +696,8 @@ why = a name card's name: no wolf's word by itself, its picture shows one
 do = WORDS
 scope = outfit
 old = NIGHT ALPHA
+most = 12
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Wardrobe/WardrobeRules.cs
 files = Unity/**
 why = the outfit with the wolf: its card in the wardrobe, its fighter in the lobby, the notice of licences
 
@@ -678,6 +705,7 @@ why = the outfit with the wolf: its card in the wardrobe, its fighter in the lob
 do = WORDS
 scope = outfit line
 old = Black and neon blue. A spirit wolf at your back.
+most = 48
 exact = yes
 files = Unity/**
 why = what the wardrobe says of that outfit; it tells what the picture lane drew on it and behind it
@@ -686,6 +714,8 @@ why = what the wardrobe says of that outfit; it tells what the picture lane drew
 do = WORDS
 scope = avatar
 old = HOWLER
+most = 12
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/SaveTables/SaveTables.cs
 files = Unity/Assets/WolfArena/Scripts/Core.Rules/SaveTables/SaveTables.cs Unity/Goldens/Save/save_tables.json Unity/Assets/WolfArena/Tests/UI/**
 what = (?<=")HOWLER(?=")
 why = a profile picture's name
@@ -694,6 +724,8 @@ why = a profile picture's name
 do = WORDS
 scope = avatar
 old = NEON FANG
+most = 12
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/SaveTables/SaveTables.cs
 what = (?<=")NEON FANG(?=")
 files = Unity/**
 why = a profile picture's name
@@ -702,6 +734,8 @@ why = a profile picture's name
 do = WORDS
 scope = avatar
 old = FERAL
+most = 12
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/SaveTables/SaveTables.cs
 stays = yes
 files = Unity/Assets/WolfArena/Scripts/Core.Rules/SaveTables/SaveTables.cs Unity/Goldens/Save/save_tables.json Unity/Assets/WolfArena/Tests/UI/**
 what = (?<=")FERAL(?=")
@@ -711,6 +745,8 @@ why = a profile picture's name: no wolf's word by itself, its picture shows one
 do = WORDS
 scope = avatar
 old = CLAW MARK
+most = 12
+near = Unity/Assets/WolfArena/Scripts/Core.Rules/SaveTables/SaveTables.cs
 what = (?<=")CLAW MARK(?=")
 stays = yes
 files = Unity/**
@@ -720,6 +756,8 @@ why = a profile picture's name: no wolf's word by itself
 do = WORDS
 scope = side
 old = IRON WOLVES
+most = 14
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs
 files = Unity/**
 why = the name a side gets for one match, on the match card and the results
 
@@ -727,6 +765,8 @@ why = the name a side gets for one match, on the match card and the results
 do = WORDS
 scope = side
 old = RED FANGS
+most = 14
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs
 files = Unity/**
 why = the same
 
@@ -734,6 +774,8 @@ why = the same
 do = WORDS
 scope = side
 old = GHOST PACK
+most = 14
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs
 files = Unity/**
 why = the same
 
@@ -741,6 +783,8 @@ why = the same
 do = WORDS
 scope = side
 old = STEEL JACKALS
+most = 14
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs
 stays = yes
 files = Unity/**
 why = the same: a wolf's cousin, no wolf's word
@@ -749,14 +793,28 @@ why = the same: a wolf's cousin, no wolf's word
 do = WORDS
 scope = side
 old = GRIM COYOTES
+most = 14
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs
 stays = yes
 files = Unity/**
 why = the same: a wolf's cousin, no wolf's word
+
+[word: the side EMBER CLAWS]
+do = WORDS
+scope = side
+old = EMBER CLAWS
+most = 14
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs
+stays = yes
+files = Unity/**
+why = the same: any animal's claws
 
 [word: the side FROST HOUNDS]
 do = WORDS
 scope = side
 old = FROST HOUNDS
+most = 14
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs
 stays = yes
 files = Unity/**
 why = the same
@@ -765,6 +823,8 @@ why = the same
 do = WORDS
 scope = phrase
 old = CLEAN WORK, WOLF
+most = 27
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs
 files = Unity/**
 why = what the results say after a won match
 
@@ -772,6 +832,8 @@ why = what the results say after a won match
 do = WORDS
 scope = phrase
 old = THE PACK FOLLOWS YOU
+most = 27
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs
 files = Unity/**
 why = the same
 
@@ -779,6 +841,8 @@ why = the same
 do = WORDS
 scope = phrase
 old = EVERY WOLF FALLS ONCE
+most = 27
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs
 files = Unity/**
 why = what the results say after a lost match
 
@@ -786,6 +850,8 @@ why = what the results say after a lost match
 do = WORDS
 scope = phrase
 old = SHAKE IT OFF AND HUNT AGAIN
+most = 27
+near = Unity/Assets/WolfArena/Scripts/UI/Screens/Results/ResultsRules.cs
 stays = yes
 files = Unity/**
 why = the same: no wolf's word
@@ -794,6 +860,8 @@ why = the same: no wolf's word
 do = WORDS
 scope = name part
 old = JACKAL
+most = 6
+near = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
 stays = yes
 files = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
 what = (?<=")JACKAL(?=")
@@ -803,6 +871,8 @@ why = another second word of a new player's name: no wolf's word
 do = WORDS
 scope = name part
 old = WOLF
+most = 6
+near = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
 files = Unity/Assets/WolfArena/Scripts/Save/GameState.cs
 what = (?<=")WOLF(?=")
 why = the second word of the name a new player is given (SWIFT WOLF); names players have already stay theirs
