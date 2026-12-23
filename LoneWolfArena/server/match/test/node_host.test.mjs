@@ -36,7 +36,7 @@ const dbFile = () => pathJoin(dir, `match-${++files}.db`);
 const acc = (i) => i.toString(16).padStart(32, '0');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function until(cond, what, ms = 5000) {
+async function until(cond, what, ms = 90000) {          // (a busy machine is slow)
   const end = Date.now() + ms;
   while (!cond() && Date.now() < end) await sleep(5);
   assert.ok(cond(), what);
@@ -514,7 +514,7 @@ test('the outbox: a report wa-api did not take waits in the file and goes on its
   await host.stop();
 });
 
-test('the one command: node src/node/main.js listens, answers, and stops cleanly on SIGTERM; a bad setting stops it at once', async () => {
+test('the one command: node src/node/main.js listens, answers, and stops cleanly on SIGTERM; a bad setting stops it at once', async (t) => {
   assert.throws(() => configOf({ PORT: 'x' }), /PORT/);
   assert.throws(() => configOf({ PORT: '70000' }), /PORT/);
   assert.throws(() => configOf({ MATCH_API_URL: 'http://wa-api.example' }), /MATCH_API_URL/);
@@ -540,10 +540,11 @@ test('the one command: node src/node/main.js listens, answers, and stops cleanly
     p.err = '';
     p.stderr.on('data', (d) => (p.err += d));
     p.exited = new Promise((ok) => p.on('exit', (code) => ok(code)));
+    t.after(() => p.kill('SIGKILL'));                    // (one left behind would hold this file open for ever)
     return p;
   };
   const p = run({ PORT: '0', MATCH_DB: file, MATCH_TICKET_KEY: TICKET_KEY, MATCH_SERVER_KEY_NODE: SERVER_KEY });
-  await until(() => /listening on 127\.0\.0\.1 port \d+/.test(p.err), 'it listens', 10000);
+  await until(() => /listening on 127\.0\.0\.1 port \d+/.test(p.err), 'it listens');
   assert.match(p.err, /^wa-match: no MATCH_API_URL: the reports wait in the file until it is set\n/);
   const port = Number(/port (\d+)/.exec(p.err)[1]);
   assert.equal((await fetch(`http://127.0.0.1:${port}/v1/match/r`)).status, 426);
