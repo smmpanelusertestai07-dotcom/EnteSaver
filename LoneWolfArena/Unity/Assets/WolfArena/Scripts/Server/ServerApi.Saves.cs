@@ -184,6 +184,7 @@ namespace WolfArena.Server
             Restored = new GDict();                  // (a RESTORE COINS answered "net" just above: nothing to settle)
             Unsure = new GDict();
             settleAsk = false;
+            InboxUnread = SupportUnread = -1;        // (the INBOX's and SUPPORT's counts: not in Godot)
             SetCoins(-1);                            // (and the wallets "--" until the new account's answer)
             DropRecovery(RecoveryPath);
             DropOrder();

@@ -128,10 +128,11 @@ namespace WolfArena.Server
         }
 
         /// GET /v1/lobby: the coins, the challenge this account is in and the invites since the last poll. No
-        /// answer: the coins read "--" until the server answers again.
+        /// answer: the coins read "--" until the server answers again. Not in Godot: this game's version, and the two
+        /// counts of the INBOX page that come back (TakeLetters).
         public void PollLobby()
         {
-            Request("GET", "/v1/lobby?since=" + since.ToString(CultureInfo.InvariantCulture), null, r =>
+            Request("GET", "/v1/lobby?since=" + since.ToString(CultureInfo.InvariantCulture) + "&" + VersionQuery(), null, r =>
             {
                 if (!r.Ok)
                 {
@@ -141,6 +142,7 @@ namespace WolfArena.Server
                 since = Math.Max(since, GV.Int(r.Data.Get("now", 0L)));
                 TakeCoins(r.Data, "coins", true);
                 SetActive(r.Data.Get("active"));
+                TakeLetters(r.Data);
                 TakeInvites(r.Data.Get("invites", new List<object>()));
             });
         }
