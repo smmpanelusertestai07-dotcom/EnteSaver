@@ -1367,6 +1367,22 @@ def visor(b):
 
 
 # ================================================================ the name cards: the name stands on the left, so it stays calm
+def gravel(b, seed, top, foot, eye, near, count):
+    """Broken stone on the ground from y = top to foot, bigger towards us (eye: the height of the horizon, near: a stone's
+    size at the foot): how bright each stone is, and its edge that looks to the upper right."""
+    rng = np.random.default_rng(seed)
+    (tone, dt), (edge, de) = b._im(), b._im()
+    for y in np.sort(top + (foot - top) * rng.uniform(0, 1, count) ** 0.80):
+        r = near * (y - eye) / (foot - eye) * rng.uniform(0.55, 1.25)
+        x, n = rng.uniform(-3, b.w + 3), int(rng.integers(5, 8))
+        pts = [(x + math.cos(v) * r * rng.uniform(0.8, 1.15), y + math.sin(v) * r * 0.66 * rng.uniform(0.8, 1.15)) for v in np.sort(rng.uniform(0, 2 * math.pi, n))]
+        dt.polygon(b._px([(px, py + r * 0.35) for px, py in pts]), fill=6)                        # its shadow
+        dt.polygon(b._px(pts), fill=int(rng.uniform(70, 235)))
+        de.polygon(b._px(pts), fill=0)
+        de.line(b._px([(x + math.cos(v) * r * 0.86, y + math.sin(v) * r * 0.56) for v in (-1.9, -1.2, -0.5, 0.1)]), fill=int(rng.uniform(60, 255)), width=max(1, int(r * b.ss * 0.34)))
+    return np.asarray(tone, F) / 255.0, np.asarray(edge, F) / 255.0
+
+
 def night_train(b):
     """A night train comes out of blue mist; its lamp throws a cone of light to the left."""
     vx, vy = 724.0, 103.0                                                                       # where its lines run together
@@ -1382,8 +1398,8 @@ def night_train(b):
     # the ground: ballast, wet
     ground = smooth(131, 134, b.y)
     floor = ramp([(0.0, lin("22404A")), (0.35, lin("14262D")), (1.0, lin("0A1418"))], (b.y - 131) / 69)
-    stone = b.noise(11, 3.6, 0.8, 3, (2.0, 0.75)) * 0.8 + b.noise(12, 26, 0.6, 3, (2.6, 0.7)) * 0.35
-    b.put(ground, floor * (1 + 0.55 * stone * smooth(131, 180, b.y))[..., None])
+    stone, shine = gravel(b, 11, 131, 202, 98, 3.3, 7000)
+    b.put(ground, floor * (1 + 1.35 * (stone - 0.45) * smooth(131, 150, b.y) * (0.35 + 0.65 * np.exp(-((b.x - 330) / 170) ** 2)))[..., None])
 
     def way(x0, y0, t):
         """The point `t` times as far from the vanishing point as (x0, y0)."""
@@ -1403,7 +1419,7 @@ def night_train(b):
         rail = b.shape([p, q, (q[0] + w * 2.2, q[1] + w * 0.4), (p[0] + w, p[1])])
         b.put(b.soft(rail), lin("2A3A3E"))
         b.glow(b.soft(b.edge(rail, -0.5, -0.8), 0.3) * (0.30 + 1.0 * np.exp(-np.abs(b.x - 330) / 70)), lin("FFE2AE"), 1.0)
-    b.glow(lit_ground * ground * (0.65 + 0.7 * np.clip(stone, -0.6, 1)), lin("F2DDB8"), 0.17)
+    b.glow(lit_ground * ground * (0.30 + 0.85 * stone + 1.1 * shine), lin("F2DDB8"), 0.15)
 
     # the train: a front turned a little to us, its side running back into the mist
     front = [(362, 47), (372, 40), (420, 34), (432, 40), (432, 160), (362, 153)]
@@ -1482,14 +1498,16 @@ def night_train(b):
     far_c = smooth(20, 230, d)[..., None]
     b.glow(cone * thick, lin("FFE9C0") * (1 - far_c) + lin("9CC3D2") * far_c, 0.60)
     b.glow(np.exp(-(np.abs(a) / 0.40) ** 2) * (b.x < lamp[0] + 4) * np.exp(-d / 110) * thick, lin("BFD8DA"), 0.12)
+    paint = b.soft(b.shape(front))
+    clear = 1 - 0.80 * paint * smooth(9, 24, d)                                                  # the light hangs in the mist, not before the paint
     b.glow(b.blur(bulb, 5), lin("FFE0A0"), 1.9)
-    b.glow(b.blur(bulb, 16), lin("FFDDA8"), 1.4)
-    b.glow(np.exp(-d / 40), lin("CFE4E8"), 0.22)
+    b.glow(b.blur(bulb, 16) * clear, lin("FFDDA8"), 1.4)
+    b.glow(np.exp(-d / 40) * clear, lin("CFE4E8"), 0.22)
     ray = np.exp(-np.abs(b.y - lamp[1]) / 0.7) * np.exp(-np.abs(b.x - lamp[0]) / 30) + np.exp(-np.abs(b.x - lamp[0]) / 0.6) * np.exp(-np.abs(b.y - lamp[1]) / 11)
     b.glow(ray, lin("FFF0D0"), 0.45)
     # mist that lies over the track and round its far end
     low = np.exp(-((b.y - 150 - 6 * b.noise(31, 120, 0.5, 3)) / 17) ** 2) * (0.6 + 0.6 * b.noise(32, 90, 0.6, 5, (2.6, 0.7)))
-    b.put(np.clip(low, 0, 1) * smooth(170, 330, b.x) * 0.36, mist_c * 1.15)
+    b.put(np.clip(low, 0, 1) * smooth(170, 330, b.x) * 0.36 * (1 - 0.7 * paint), mist_c * 1.15)
     b.put(smooth(505, 610, b.x + 18 * haze) * 0.55, mist_c * 1.05)
     return b.picture(201, 0.22, sat=1.04)
 
@@ -1599,6 +1617,27 @@ def lightning(seed, p0, p1, rough=0.24, branches=5):
     return many
 
 
+def cumulus(b, rng, balls, seed, levels=2, per=7, k=0.46, warp=7.0):
+    """Heaped cloud: on every ball [(x, y, r)] smaller ones, and on these smaller ones again, their edges torn a little by
+    noise; how high it stands towards the eye."""
+    last = [(x, y, 0.0, r) for x, y, r in balls]
+    heap = list(last)
+    for _ in range(levels):
+        last = [(x + math.cos(a) * d * r, y + math.sin(a) * d * r * 0.92, z + 0.86 * r * math.sqrt(1 - d * d), r * k * rng.uniform(0.7, 1.3))
+                for x, y, z, r in last for a, d in [(rng.uniform(0, 2 * math.pi), math.sqrt(rng.uniform(0.12, 0.98))) for _ in range(per)]]
+        heap += last
+    X = b.x + b.noise(seed, 46, 0.55, 4) * warp + b.noise(seed + 1, 9, 0.6, 3) * warp * 0.22
+    Y = b.y + b.noise(seed + 2, 46, 0.55, 4) * warp + b.noise(seed + 3, 9, 0.6, 3) * warp * 0.22
+    h = np.zeros((b.H, b.W), F)
+    for x, y, z, r in heap:
+        R = r + warp * 1.7
+        x0, x1, y0, y1 = max(0, int((x - R) * b.ss)), min(b.W, int((x + R) * b.ss) + 1), max(0, int((y - R) * b.ss)), min(b.H, int((y + R) * b.ss) + 1)
+        if x1 > x0 and y1 > y0:
+            d = ((X[y0:y1, x0:x1] - x) ** 2 + (Y[y0:y1, x0:x1] - y) ** 2) / (r * r)
+            np.maximum(h[y0:y1, x0:x1], np.where(d < 1, z + r * np.sqrt(np.clip(1 - d, 0, 1)), 0), out=h[y0:y1, x0:x1])
+    return h
+
+
 def thunderhead(b):
     """Slate storm clouds, power line towers and a palm in the wind, one bolt."""
     ground = 178.0
@@ -1610,30 +1649,29 @@ def thunderhead(b):
     # rain that hangs under the clouds
     veil = b.noise(5, 60, 0.6, 4, (0.7, 7.0)) * 0.5 + 0.5
     b.put(np.clip(veil, 0, 1) * smooth(60, 120, b.y) * smooth(ground, 130, b.y) * (0.25 + 0.5 * np.exp(-((b.x - 330) / 110) ** 2)), lin("24373D"), 0.8)
-    # the clouds: three heaps, the near one darkest below and lit where the bolt starts
+    # the clouds: three heaps, the far one the lightest; large forms, on them smaller heads, all lit where the bolt starts
     rng = np.random.default_rng(7)
-    flash = np.hypot((b.x - root[0]) / 1.5, b.y - root[1] + 6)
-    for layer, (top, foot, dark, light, warp) in enumerate(((-30, 66, "3B4C52", 0.8, 16), (-24, 84, "2C3B41", 1.0, 14), (-20, 70, "1F2B30", 0.9, 12))):
+    flash_ = np.hypot((b.x - root[0]) / 1.5, b.y - root[1] + 6)
+    for layer, (top, foot, dark, light) in enumerate(((-26, 78, "4D6066", 0.95), (-28, 62, "35474E", 1.0), (-30, 34, "212E34", 0.95))):
         many = []
-        for _ in range(58):
-            x = rng.uniform(150 - 40 * layer, 640)
-            y = rng.uniform(top, foot - 24 * abs(x - 440) / 300 - 10 * (layer == 2))
-            many.append((x, y, rng.uniform(17, 38) * (0.75 + 0.35 * smooth(200, 460, x))))
-        for x in range(-20, 220, 26):
-            many.append((x, rng.uniform(-24, 6), rng.uniform(18, 30)))
-        h = puffs(b, many, 40 + layer * 5, warp, 56, 0.17, 4)
-        thick = np.clip(h / 11, 0, 1) ** 1.2
-        n = b.normals(b.blur(h, 1.7), 0.95)
-        c = b.lit(n, lin(dark) * np.ones_like(b.col), key=(-0.35, -0.85, 0.40), key_c=(0.88, 1.0, 1.05), key_k=1.15 * light, amb=(0.16, 0.19, 0.21), wrap=0.25)
-        c = c + np.clip(n[..., 1], 0, 1)[..., None] * lin("C98A50") * (0.18 * np.exp(-((b.x - 520) / 130) ** 2))[..., None]      # warm from below
-        inside = np.exp(-flash / 34) * 1.2 + np.exp(-flash / 88) * 0.32
-        way_ = np.clip(0.62 - 0.5 * n[..., 2] + 0.55 * np.clip(-(n[..., 0] * (b.x - root[0]) + n[..., 1] * (b.y - root[1] + 4)) / (flash + 12), -1, 1), 0.05, 1.3)
+        for _ in range(34):
+            x = rng.uniform(140 - 30 * layer, 640)
+            many.append((x, rng.uniform(top, foot - 26 * abs(x - 440) / 300), rng.uniform(15, 34) * (0.72 + 0.38 * smooth(200, 460, x))))
+        many += [(x, rng.uniform(-26, 4), rng.uniform(14, 26)) for x in range(-20, 200, 24)]
+        h = cumulus(b, rng, many, 40 + layer * 5)
+        wide = b.blur(h, 5.0)
+        n = b.normals(b.soft(h, 1.3) * 0.45 + wide * 1.05, 0.62)
+        c = b.lit(n, lin(dark) * np.ones_like(b.col), key=(-0.42, -0.80, 0.42), key_c=(0.88, 1.0, 1.05), key_k=1.5 * light, amb=(0.14, 0.17, 0.19), wrap=0.22)
+        c = c + np.clip(n[..., 1], 0, 1)[..., None] * lin("C98A50") * (0.24 * smooth(10, 80, b.y) * np.exp(-((b.x - 520) / 150) ** 2))[..., None]   # warm from below
+        inside = np.exp(-flash_ / 32) * 1.15 + np.exp(-flash_ / 88) * 0.36
+        way_ = np.clip(0.60 - 0.5 * n[..., 2] + 0.62 * np.clip(-(n[..., 0] * (b.x - root[0]) + n[..., 1] * (b.y - root[1] + 4)) / (flash_ + 12), -1, 1), 0.04, 1.3)
         c = c + (inside * way_)[..., None] * lin("BFEDE8")
+        c *= (1 - 0.50 * smooth(1.0, -8.0, h - wide))[..., None]                                    # the valleys between the heads
         c *= (0.42 + 0.58 * smooth(90, 380, b.x))[..., None]
-        b.put(thick, c)
-    # the bolt
+        b.put(b.soft(np.clip(h / 8.0, 0, 1), 0.7) ** 1.2, c)
+    # the bolt; it comes out of the cloud, its beginning is only a light in there
     arcs = lightning(17, root, hit, 0.17, 6)
-    m = b.lines(arcs, 2.7)
+    m = b.lines(arcs, 2.7) * smooth(root[1] - 2, root[1] + 20, b.y)
     b.glow(b.blur(m, 16), lin("2FB5AB"), 1.3)
     b.glow(b.blur(m, 5), lin("7FE0D6"), 1.5)
     b.put(b.soft(m, 0.25), lin("F4FFFB") * 2.0)
