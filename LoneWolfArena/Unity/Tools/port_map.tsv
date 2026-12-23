@@ -65,7 +65,7 @@ scripts/arena.gd	_net_wall_at	PORTED	Game/Arena/Arena.Net.cs:799
 scripts/arena.gd	_next_round	PORTED	Game/Arena/Arena.Round.cs:346
 scripts/arena.gd	_on_fighter_died	PORTED	Game/Arena/Arena.Round.cs:155
 scripts/arena.gd	_on_nav_map_changed	SKIP	Game/Arena/Arena.cs:959
-scripts/arena.gd	_on_tampered	PART	Game/Arena/Arena.Net.cs:1064; Game/Online/OnlineArenaView.cs:1724
+scripts/arena.gd	_on_tampered	PORTED	Game/Arena/Arena.Net.cs:1064; Game/Online/OnlineEnd.cs:205
 scripts/arena.gd	_ready	PORTED	Game/Arena/Arena.cs:277; Game/Arena/ArenaSetup.cs:57; Game/Online/OnlineArenaView.cs:318
 scripts/arena.gd	_refill_practice_ammo	PORTED	Game/Arena/Arena.cs:636
 scripts/arena.gd	_rejoined_quietly	PORTED	Game/Arena/Arena.Net.cs:679

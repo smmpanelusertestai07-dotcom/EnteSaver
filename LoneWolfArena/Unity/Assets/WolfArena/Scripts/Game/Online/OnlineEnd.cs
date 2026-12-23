@@ -35,6 +35,10 @@
 //   Banned       a KICK that bans (BAD_MESSAGE, TOO_BIG, FLOOD, IMPOSSIBLE): arena.gd _on_tampered's INTEGRITY CHECK FAILED
 //                "this match will not count (<why>)"; a counted match's results after RESULTS_DELAY_VOID_S (INVALID,
 //                nothing recorded), else back to the lobby after the words
+//   Tampered     this phone's guard found something (Guard.Tampered; or before this match: it says each reason once a
+//                session): arena.gd _on_tampered, the words and the ways of Banned with the guard's reason ("signature",
+//                "speed", "memory"). The room is left at once, so the other side wins it (in the Godot game this phone's
+//                player stood still there until its results were left). A match decided already only does not count.
 //   Left, NoSeat the player left (back: a counted match recorded as LEFT, as QUIT MATCH records it), the search found no
 //                seat: Done told (TeamArenaNetEntry's way back)
 // Back to the lobby is the app's (Back: NetarenaHooks, game.gd goto_lobby's team_match cleared); none set (the tests),
@@ -51,6 +55,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using WolfArena.Core;
 using WolfArena.Net.Protocol.Match;
+using WolfArena.Save;
 using WolfArena.Server;
 
 namespace WolfArena.Game.Online
@@ -69,6 +74,7 @@ namespace WolfArena.Game.Online
         Left = 8,           // the player left
         NoSeat = 9,         // the search found no seat
         OtherLeft = 10,     // RESULT, the other side left, before the first fight began here
+        Tampered = 11,      // this phone's guard found something (arena.gd _on_tampered)
     }
 
     /// The end of the online match and the ways back (see the file's head).
@@ -108,6 +114,9 @@ namespace WolfArena.Game.Online
 
         double endT;
         bool wentBack, told;
+        Guard guard;                    // heard since the first Step (null: none)
+        bool guardHeard;
+        string tampered = "";           // what it found
 
         /// What ended the match (None while it is on, or while the way back is open).
         public OnlineEndKind Kind { get; private set; }
@@ -120,6 +129,13 @@ namespace WolfArena.Game.Online
 
         void Update() => Step(Time.unscaledDeltaTime);
 
+        void OnDestroy()
+        {
+            if (guard != null)
+                guard.Tampered -= OnTampered;
+            guard = null;
+        }
+
         /// One frame of `delta` seconds of real time (Update's; the tests may call it): the way back of a lost line, then
         /// the end once it is known (see the file's head).
         public void Step(double delta)
@@ -127,6 +143,8 @@ namespace WolfArena.Game.Online
             OnlineMatch m = Match;
             if (m == null || Leaving)
                 return;
+            if (!guardHeard)
+                HearGuard();
             m.StepRejoin(delta, Now());
             if (Kind == OnlineEndKind.None)
             {
@@ -146,6 +164,7 @@ namespace WolfArena.Game.Online
                         a.ShowResults();
                     break;
                 case OnlineEndKind.Banned:
+                case OnlineEndKind.Tampered:
                     if (a != null && a.Counted)
                     {
                         if (!a.ResultsOpen && endT > a.ResultsDelay())
@@ -162,6 +181,39 @@ namespace WolfArena.Game.Online
                         GoBack();
                     break;
             }
+        }
+
+        // arena.gd _ready: Guard.tampered.connect(_on_tampered), and what it found before this match
+        void HearGuard()
+        {
+            guardHeard = true;
+            if (!Services.TryGet(out guard))
+                return;
+            guard.Tampered += OnTampered;
+            foreach (string reason in global::WolfArena.Game.Arena.TamperReasons)
+            {
+                if (guard.Flags.Contains(reason))
+                {
+                    OnTampered(reason);
+                    break;
+                }
+            }
+        }
+
+        // arena.gd _on_tampered(reason): the match ends here and does not count; one decided whose result is not recorded yet
+        // does not count either (any other end is recorded by now)
+        void OnTampered(string reason)
+        {
+            if (Match == null || Leaving)
+                return;
+            if (Kind == OnlineEndKind.Result && Arena != null)
+                Arena.Invalidate(reason);
+            if (Kind != OnlineEndKind.None)
+                return;
+            tampered = reason;
+            Kind = OnlineEndKind.Tampered;
+            endT = 0;
+            Begin(Kind);
         }
 
         double Now()
@@ -300,12 +352,15 @@ namespace WolfArena.Game.Online
                     Notice(title, NOT_STARTED_NOTICE);
                     break;
                 case OnlineEndKind.Banned:
+                case OnlineEndKind.Tampered:
                     if (a != null)
                     {
-                        a.Invalidate(BanWord(m.Kick));
+                        a.Invalidate(kind == OnlineEndKind.Banned ? BanWord(m.Kick) : tampered);
                         if (!counted)
                             a.CalledOff = true;
                     }
+                    if (kind == OnlineEndKind.Tampered)
+                        m.Quit();           // (out of the room for good: the other side wins there)
                     break;
                 case OnlineEndKind.OtherLeft:
                     // team_arena_net.gd _on_net_ended("left") before _counted: arena.gd's called off (nothing recorded),

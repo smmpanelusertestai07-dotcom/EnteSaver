@@ -20,6 +20,10 @@
 // - the room's KICKs: RESTARTED (MATCH CALLED OFF, a counted match ENDED), BAD_VERSION (UPDATE NEEDED, nothing
 //   recorded, no way back), FLOOD (INTEGRITY CHECK FAILED, the results INVALID after 3.2 s, nothing recorded),
 //   ROOM_FULL before the match (ROOM FULL, THE MATCH DID NOT START);
+// - this phone's guard finding something (arena.gd _on_tampered): in the fight INTEGRITY CHECK FAILED with its reason, the
+//   room left at once (LEAVE, {leave: true}, no way back), the results INVALID after 3.2 s, nothing recorded; found before
+//   the match, the same at once and back to the lobby after the words; after the RESULT only the record stays out; heard no
+//   more once the scene is gone;
 // - the other side gone before the first fight (the room's RESULT from its first PREP): OPPONENT LEFT / THE MATCH DID
 //   NOT START, the notice naming the other team, nothing recorded, the old room left and back 2.6 s later;
 // - the RESULT: the band, the results after results_delay with the decided match recorded once (HISTORY won), the scene
@@ -730,6 +734,95 @@ namespace WolfArena.App.Tests
             Assert.That(r.Get("xp"), Is.EqualTo(0L));
             Assert.That(History().Count, Is.EqualTo(0), "a match that does not count is not recorded");
             Assert.That(end.WentBack, Is.False, "the results' own way out");
+        }
+
+        // this phone's guard, registered before the match's first frame, with what it found before
+        static Guard GuardWith(params string[] found)
+        {
+            var guard = new Guard("0123456789abcdef", "", new List<string>(), null, new NetarenaHooksTests.LinesLog());
+            foreach (string reason in found)
+                guard.Flag(reason);
+            Services.Register<Guard>(guard);
+            return guard;
+        }
+
+        [Test]
+        public void TheGuardFindingSomethingInTheFightMakesItInvalidAndLeavesTheRoom()
+        {
+            Guard guard = GuardWith();
+            ScriptedPeer p = InRoundOnesFight();
+            guard.Flag("memory");
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Tampered));
+            Assert.That(hud.Words, Has.Member("ShowCenter INTEGRITY CHECK FAILED|this match will not count (memory)"));
+            Assert.That(arena.Invalid, Is.True);
+            Frame();
+            Assert.That(p.Out[p.Out.Count - 1][0], Is.EqualTo(ClientMsg.Leave), "out of the room at once: the other side wins there");
+            Assert.That(asks[asks.Count - 1].Get("leave"), Is.EqualTo(true));
+            Run(2900);
+            Assert.That(screens.Results.Count, Is.EqualTo(0));
+            Run(500);
+            Assert.That(screens.Results.Count, Is.EqualTo(1), "the results after RESULTS_DELAY_VOID_S");
+            GDict r = screens.Results[0];
+            Assert.That(r.Get("invalid"), Is.EqualTo(true));
+            Assert.That(r.Get("won"), Is.EqualTo(false));
+            Assert.That(r.Get("xp"), Is.EqualTo(0L));
+            Run(3000);
+            Assert.That(History().Count, Is.EqualTo(0), "a match that does not count is not recorded, not as LEFT either");
+            Assert.That(net.Peers.Count, Is.EqualTo(1), "no way back");
+            Assert.That(end.WentBack, Is.False, "the results' own way out");
+            Assert.That(done, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void WhatTheGuardFoundBeforeTheMatchEndsItAtOnce()
+        {
+            GuardWith("speed", "signature");
+            Seat();
+            Frame();
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Tampered));
+            Assert.That(hud.Words, Has.Member("ShowCenter INTEGRITY CHECK FAILED|this match will not count (signature)"), "_ready's order");
+            Assert.That(asks[asks.Count - 1].Get("leave"), Is.EqualTo(true), "the seat given back");
+            Run(2800);
+            Assert.That(end.WentBack, Is.False, "the words first");
+            Run(400);
+            Assert.That(end.WentBack, Is.True, "not counted: back to the lobby");
+            Assert.That(screens.Results.Count, Is.EqualTo(0));
+            Assert.That(History().Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheGuardFindingSomethingAfterTheResultOnlyKeepsItOutOfTheRecord()
+        {
+            Guard guard = GuardWith();
+            ScriptedPeer p = InRoundOnesFight();
+            Say(p, m =>
+            {
+                m.Type = RoomMsg.Result;
+                m.Result.Winner = 0;
+                m.Result.Reason = (byte)ResultReason.RoundsWon;
+                m.Result.Tick = 1200;
+            });
+            Frame();
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Result));
+            guard.Flag("speed");
+            Assert.That(end.Kind, Is.EqualTo(OnlineEndKind.Result), "decided already");
+            Assert.That(arena.Invalid, Is.True);
+            Assert.That(hud.Words, Has.No.Member("ShowCenter INTEGRITY CHECK FAILED|this match will not count (speed)"));
+            Run(3500);
+            Assert.That(screens.Results.Count, Is.EqualTo(1));
+            Assert.That(screens.Results[0].Get("invalid"), Is.EqualTo(true));
+            Assert.That(History().Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheGuardIsHeardNoMoreOnceTheMatchsSceneIsGone()
+        {
+            Guard guard = GuardWith();
+            InRoundOnesFight();
+            UnityEngine.Object.DestroyImmediate(matchGo);
+            int said = hud.Words.Count;
+            guard.Flag("memory");
+            Assert.That(hud.Words.Count, Is.EqualTo(said));
         }
 
         [Test]
