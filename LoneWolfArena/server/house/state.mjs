@@ -97,5 +97,6 @@ export function look(s, now) {
   const [first, ...lines] = String(s.check ?? '').trim().split('\n');
   const [when, how] = first.split(' ');
   if (when) say(how === 'good' ? 'ok' : joined ? 'look' : 'bad', 'own match', `${how === 'good' ? 'a whole 1 v 1 ran through it' : `NOT GOOD: ${lines.filter((l) => /^(NOT|FAIL)/.test(l)).join(' | ') || lines.at(-1) || ''}`}, ${day(Number(when))}`);
+  else if (step.startsWith('done')) say('look', 'own match', 'it has not played one yet (it does once all of it is up; the order check asks for one)');
   return out;
 }

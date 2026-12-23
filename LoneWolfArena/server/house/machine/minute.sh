@@ -64,7 +64,7 @@ words() { # the last lines of all that writes any, in the order of their times, 
     done
     journalctl -q -o short-iso --utc -n 40 -u house -u house-order 2>/dev/null | sed -E 's/^([0-9-]{10}T[0-9:]{8})[^ ]* [^ ]+ [^ ]+: /\1 machine: /' || true
   } | LC_ALL=C tr -cd '\n\40-\176' | grep -E '^[0-9-]{10}T' | sort -s -k 1,1 | tail -n 100 \
-    | sed -E "s/${h//./\\.}/<host>/g; s/[0-9]{1,3}(\.[0-9]{1,3}){3}/<address>/g; s/([0-9A-Fa-f]{0,4}:){3,7}[0-9A-Fa-f]{0,4}/<address>/g; s/[A-Za-z0-9+_=-]{24,}/<id>/g" | cut -c 1-300
+    | sed -E "s/${h//./\\.}/<host>/g; s/[0-9]{1,3}(\.[0-9]{1,3}){3}/<address>/g; s/([0-9A-Fa-f]{0,4}:){3,7}[0-9A-Fa-f]{0,4}/<address>/g; s/[A-Za-z0-9+_=-]{24,}|[A-Za-z0-9_-]*[0-9a-f]{12}[A-Za-z0-9_-]*/<id>/g" | cut -c 1-300
 }
 
 if [ "${1:-}" = facts ]; then

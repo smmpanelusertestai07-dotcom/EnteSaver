@@ -24,9 +24,10 @@ bye() {
   rm -rf "$T"
   [ $c = 0 ] || [ -n "$SAID" ] || end "STOPPED at: $STEP"
 }
-end() { # <how it is>: the last line, the same form whatever happened
+end() { # <how it is>: the last line, the same form whatever happened, without a mail address, the project and its number
   SAID=1
-  printf '\n==== SEND THIS LINE TO THE CHAT ====\nHOUSE %s %s %s %s %s\n' "$NAME" "${HOST:--}" "${SIZE:--}" "${ZONE:--}" "$1"
+  printf '\n==== SEND THIS LINE TO THE CHAT ====\nHOUSE %s %s %s %s %s\n' "$NAME" "${HOST:--}" "${SIZE:--}" "${ZONE:--}" \
+    "$(sed -E "s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<mail>/g; s/[0-9]{9,}/<number>/g${P:+; s/$P/<project>/g}" <<<"$1")"
 }
 stop() { # <why>, <what to do>
   printf '\nIt stops here: %s\n' "$1"
@@ -192,10 +193,15 @@ if [ -z "$M" ]; then
   limits || stop "the limits cannot be read: $(why)" ''
   left() { awk -v m="$2" '$1 == m {print int($2 - $3); f = 1} END {if (!f) print 9999}' "$T/$1"; } # (no such limit: none)
   HERE_LEFT=$(left region T2D_CPUS) ALL_LEFT=$(left project CPUS_ALL_REGIONS)
-  echo "In Mumbai $HERE_LEFT, in all of the account $ALL_LEFT."
-  SIZES=()
-  for n in 8 4 2; do [ $n -gt "$CORES" ] || [ $n -gt "$HERE_LEFT" ] || [ $n -gt "$ALL_LEFT" ] || SIZES+=("$n"); done
-  [ ${#SIZES[@]} -gt 0 ] || stop "the account may use too few cores (Mumbai $HERE_LEFT, all $ALL_LEFT)" 'Nothing was made.'
+  echo "In Mumbai $HERE_LEFT of the first kind, in all of the account $ALL_LEFT."
+  # The best first: eight whole cores; two kinds whose eight are four faster cores with two threads each, which hold more
+  # than four of the first kind; then four and two whole ones. (c3d's limit is not in the region's list: asking tells)
+  KINDS=()
+  for k in 't2d-standard-8 T2D_CPUS' 'c3d-highcpu-8 C3D_CPUS' 'c2d-highcpu-8 C2D_CPUS' 't2d-standard-4 T2D_CPUS' 't2d-standard-2 T2D_CPUS'; do
+    n=${k% *} n=${n##*-}
+    if [ "$n" -le "$CORES" ] && [ "$n" -le "$ALL_LEFT" ] && [ "$n" -le "$(left region "${k#* }")" ]; then KINDS+=("${k% *}"); fi
+  done
+  [ ${#KINDS[@]} -gt 0 ] || stop "the account may use too few cores (Mumbai $HERE_LEFT, all $ALL_LEFT)" 'Nothing was made.'
 
   step '4 of 8: a network where only the game comes in'
   there networks describe "$NET" || C networks create "$NET" --subnet-mode=custom >/dev/null 2>"$T/err" || stop "$(why)" ''
@@ -204,7 +210,12 @@ if [ -z "$M" ]; then
 fi
 
 step '5 of 8: an address that stays'
-there addresses describe "$NAME" --region="$REGION" || C addresses create "$NAME" --region="$REGION" --network-tier=STANDARD >/dev/null 2>"$T/err" || stop "$(why)" ''
+# (PREMIUM: a player's packets go over the provider's own lines from near him on. An address cannot change its level later)
+NEW='' NAMED=$HOST
+if ! there addresses describe "$NAME" --region="$REGION"; then
+  C addresses create "$NAME" --region="$REGION" --network-tier=PREMIUM >/dev/null 2>"$T/err" || stop "$(why)" ''
+  NEW=1
+fi
 IP=$(C addresses describe "$NAME" --region="$REGION" --format='value(address)' 2>"$T/err") || stop "$(why)" ''
 form 'the address' "$IP" '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'
 # (a name that leads to an address without anybody setting it up; another one can follow by an order: HOUSE.txt)
@@ -221,28 +232,42 @@ else
   own=${REPO#https://github.com/}
   own=${own%.git}
   file=LoneWolfArena/server/house/orders/$NAME.txt
-  # (start.mjs fills in the same form, and house.mjs text shows it. 200 GB may leave a machine here in a month for nothing)
-  sed -e "s|@NAME@|$NAME|g; s|@HOST@|$HOST|; s|@API@|$API|; s|@REPO@|$REPO|; s|@COMMIT@|$COMMIT|; s|@CORES@||; s|@FREE_GB@|200|; s|@CERTS@||" \
+  # (start.mjs fills in the same form, and house.mjs text shows it. What leaves a machine at this level costs from the first GB on: 0)
+  sed -e "s|@NAME@|$NAME|g; s|@HOST@|$HOST|; s|@API@|$API|; s|@REPO@|$REPO|; s|@COMMIT@|$COMMIT|; s|@CORES@||; s|@FREE_GB@|0|; s|@CERTS@||" \
     -e "s|@SEAL@|$SEAL|; s|@SIGN@|$SIGN|; s|@ORDERS@|https://raw.githubusercontent.com/$own/main/$file|; s|@RESERVE@|https://api.github.com/repos/$own/contents/$file?ref=main|" "$HERE/start.sh" >"$T/text"
   ! grep -qE '@[A-Z_]+@' "$T/text" || stop 'the start text is not whole' ''
-  made=
-  for n in "${SIZES[@]}"; do
+  made='' tried='' fault=''
+  for kind in "${KINDS[@]}"; do
+    net=(--subnet="$NET" --address="$NAME" --network-tier=PREMIUM)
+    [[ $kind != c3d-* ]] || net=(--network-interface="subnet=$NET,address=$NAME,network-tier=PREMIUM,nic-type=GVNIC") # (it knows no other card)
+    how='no room'
     for z in a b c; do
-      echo "$n cores, zone $z ..."
-      if C instances create "$NAME" --zone="$REGION-$z" --machine-type="t2d-standard-$n" \
+      echo "$kind, zone $z ..."
+      if C instances create "$NAME" --zone="$REGION-$z" --machine-type="$kind" \
         --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud --boot-disk-size=20GB --boot-disk-type=pd-balanced \
-        --subnet="$NET" --address="$NAME" --network-tier=STANDARD --tags="$NET" --labels="house=$NAME" \
+        "${net[@]}" --tags="$NET" --labels="house=$NAME" \
         --no-service-account --no-scopes --metadata=block-project-ssh-keys=TRUE,serial-port-enable=FALSE --metadata-from-file="user-data=$T/text" \
         --deletion-protection --restart-on-failure >/dev/null 2>"$T/err"; then
-        made=1 ZONE=$REGION-$z SIZE=t2d-standard-$n
+        made=1 ZONE=$REGION-$z SIZE=$kind
         break 2
       fi
-      # (no room in this zone: the next one; a limit: a smaller one. All else is a fault that another try does not mend)
-      if grep -qiE 'quota' "$T/err"; then break; fi
-      grep -qiE 'RESOURCE_POOL_EXHAUSTED|enough resources|does not exist in zone|STOCKOUT' "$T/err" || stop "$(why)" ''
+      # (no room in this zone: the next one; a limit: the next kind. All else is a fault that another try does not mend,
+      # unless it is about one of the two kinds that not every account may have)
+      if grep -qiE 'quota' "$T/err"; then how='a limit' && break; fi
+      if ! grep -qiE 'RESOURCE_POOL_EXHAUSTED|enough resources|does not exist in zone|STOCKOUT' "$T/err"; then
+        [[ $kind != t2d-* ]] || { fault=1 && break 2; }
+        how='refused' && break
+      fi
     done
+    tried+="${tried:+, }$kind $how"
   done
-  [ -n "$made" ] || stop "Mumbai has no room for it now, or a limit is in the way: $(why)" 'Paste the same line again in an hour.'
+  if [ -z "$made" ]; then
+    said=$(why)
+    # (an address without a machine costs money)
+    if [ -n "$NEW" ] && C addresses delete "$NAME" --region="$REGION" >/dev/null 2>&1; then HOST=$NAMED; fi
+    [ -z "$fault" ] || stop "$said" 'Send the line.'
+    stop "Mumbai has none now ($tried): $said" 'Nothing is left that costs money. Paste the same line again in an hour.'
+  fi
   echo "Made: $SIZE in $ZONE."
 fi
 
