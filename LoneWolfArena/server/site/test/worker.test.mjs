@@ -44,6 +44,45 @@ test('a file of two parts goes on in the middle after a break, and is counted as
   assert.equal((await ask(url, { range: 'bytes=5-', 'if-match': '"another"' })).status, 412, 'never the bytes of another file');
 });
 
+test('DOWNLOAD hands the file over once all of it is in the store; until then its page says "not ready", and nothing is counted', async () => {
+  const apk = fakeApk(PART_BYTES + 5000);
+  const env = await envWith(null);
+  const id = `s:${sha(apk).slice(0, 12)}`;
+  const ask = client(finished({}, apk), env);
+  const words = [];
+  const log = console.error;
+  console.error = (...a) => words.push(a.join(' '));
+  try {
+    const waits = async (why) => {
+      const r = await ask('/get', from('/?s=ig'));
+      assert.equal(r.status, 503, why);
+      assert.equal(r.text, 'BUSY', why);
+      assert.equal(r.headers.get('retry-after'), '300', why);
+    };
+    await waits('nothing is there');
+    await env.KV.put(`${id}:000`, apk.subarray(0, PART_BYTES));
+    await waits('one part of two');
+    await env.KV.put(`${id}:001`, apk.subarray(PART_BYTES));
+    await waits('all parts, not yet read back (tools/load_apk.mjs says so with its last key)');
+    await env.KV.put(`${id}:about`, '{}');
+    env.KV.fail = new Error('down');
+    await waits('the store does not answer');
+    env.KV.fail = null;
+  } finally {
+    console.error = log;
+  }
+  assert.equal(words.length, 4);
+  assert.match(words[0], /load_apk\.mjs/, 'the log says what to do');
+  assert.deepEqual(days(env), []);
+
+  const start = await ask('/get', from('/?s=ig'));
+  assert.equal(start.status, 302);
+  const asked = env.KV.reads.length;
+  for (let i = 0; i < 5; i++) assert.equal((await ask('/get', from('/'))).status, 302);
+  assert.equal(env.KV.reads.length, asked, 'the store is not asked again at every tap');
+  assert.ok((await ask(start.to, { 'user-agent': CHROME })).body.equals(apk));
+});
+
 test('a link straight to the file counts its own start; HEAD counts nothing', async () => {
   const { env, ask } = await live();
   assert.equal((await ask('/get', {}, 'HEAD')).status, 302);

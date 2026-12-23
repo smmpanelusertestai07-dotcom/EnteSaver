@@ -3,7 +3,8 @@
 // (wrangler.toml run_worker_first names the addresses that do call it):
 //
 //   /get              DOWNLOAD: counts the start and sends on to the file; the small browsers inside
-//                     Instagram and Facebook, which cannot save a file, get "Open in Chrome"
+//                     Instagram and Facebook, which cannot save a file, get "Open in Chrome"; while
+//                     the file is not all in the store, everybody gets the page "not ready"
 //   /dl/<name>.apk    the game's file (dl/src/file.js: whole, in pieces, going on after a break)
 //   /ig, /yt1, ...    the short links of our posts (../links.json, no others): count one visit, send
 //                     on to the home page with ?s=<code>, the source of a later download
@@ -52,13 +53,25 @@ export function appOf(raw, links, counter) {
     });
   }
 
-  function start(req, env, ctx, url, now) {
+  // Is all of the file in the store? tools/load_apk.mjs says so with its last key, when every part
+  // has come back as it was stored. Asked at each DOWNLOAD until the answer is yes, then no more.
+  let whole = false;
+  async function inStore(env) {
+    if (whole) return true;
+    try {
+      if ((await env.KV.get(`${build.id}:about`)) !== null) whole = true;
+      else console.error('wa-site: live, but the file of brand.json is not in the store: tools/load_apk.mjs puts it there');
+    } catch (e) {
+      console.error('wa-site: the store does not answer:', e && e.message ? e.message : String(e));
+    }
+    return whole;
+  }
+
+  async function start(req, env, ctx, url, now) {
     if (site.state !== 'live') return go('/'); // (the home page says when, or why not)
     const source = sourceOf(req, url);
-    if (!build) {
-      console.error('wa-site: live, but brand.json does not say which file it is');
-      return page(req, env, '/busy', 503, source, { 'retry-after': '300' });
-    }
+    if (!build) console.error('wa-site: live, but brand.json does not say which file it is');
+    if (!build || !(await inStore(env))) return page(req, env, '/busy', 503, source, { 'retry-after': '300' });
     if (SMALL_BROWSER.test(req.headers.get('user-agent') || '') && !url.searchParams.has('here')) {
       return page(req, env, '/open', 200, source);
     }

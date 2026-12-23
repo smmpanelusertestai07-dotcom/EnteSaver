@@ -84,9 +84,11 @@ export class Assets {
 export async function envWith(apk) {
   const env = { KV: new KVShim(), DB: newDb(), ASSETS: new Assets() };
   if (apk) {
+    const id = `s:${sha(apk).slice(0, 12)}`;
     for (let i = 0; i * PART_BYTES < apk.length; i++) {
-      await env.KV.put(`s:${sha(apk).slice(0, 12)}:${String(i).padStart(3, '0')}`, apk.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
+      await env.KV.put(`${id}:${String(i).padStart(3, '0')}`, apk.subarray(i * PART_BYTES, (i + 1) * PART_BYTES));
     }
+    await env.KV.put(`${id}:about`, JSON.stringify({ version: '1.0.0', bytes: apk.length, stored: '2026-12-27' }));
   }
   return env;
 }

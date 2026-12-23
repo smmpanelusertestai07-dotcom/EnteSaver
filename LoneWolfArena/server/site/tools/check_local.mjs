@@ -62,7 +62,8 @@ try {
   const base = await mf.ready;
   const kv = await mf.getKVNamespace('KV');
   const db = await mf.getD1Database('DB');
-  for (let i = 0; i * PART_BYTES < apk.length; i++) await kv.put(`s:${sha(apk).slice(0, 12)}:${String(i).padStart(3, '0')}`, new Uint8Array(apk.subarray(i * PART_BYTES, (i + 1) * PART_BYTES)).buffer);
+  const id = `s:${sha(apk).slice(0, 12)}`;
+  const part = (i) => kv.put(`${id}:${String(i).padStart(3, '0')}`, new Uint8Array(apk.subarray(i * PART_BYTES, (i + 1) * PART_BYTES)).buffer);
   for (const file of ['0010_downloads.sql', '0023_site.sql']) {
     const sql = readFileSync(join(SERVER, 'migrations', file), 'utf8').replace(/--[^\n]*/g, '');
     for (const s of sql.split(';').map((x) => x.trim()).filter(Boolean)) await db.prepare(s).run();
@@ -100,7 +101,12 @@ try {
   check([301, 307, 308].includes(slash.status) && slash.to === '/support', '/support/ leads to /support');
   check((await ask('/?s=ig')).body.equals((await ask('/')).body), 'the source of a visit changes nothing on the page');
 
-  // ---- the download
+  // ---- the download, as tools/load_apk.mjs brings the file into the store: part by part, "about" last
+  await part(0);
+  const early = await ask('/get');
+  check(early.status === 503 && early.body.includes('The download is not ready') && early.h.get('retry-after') === '300' && strict(early.h).length === 0, 'DOWNLOAD while half of the file is in the store: our page "not ready", strict headers');
+  await part(1);
+  await kv.put(`${id}:about`, '{}');
   const start = await ask('/get', { referer: new URL('/?s=ig', base).href });
   check(start.status === 302 && start.to === `/dl/${raw.short_name}-1.0.0.apk?s=ig`, 'DOWNLOAD leads to the file, with the source of the visit');
   const file = await ask(start.to);
