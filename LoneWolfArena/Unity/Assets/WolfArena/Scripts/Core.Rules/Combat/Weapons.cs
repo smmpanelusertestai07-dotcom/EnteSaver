@@ -173,7 +173,7 @@ namespace WolfArena.Core.Rules.Combat
                 },
                 new WeaponDef
                 {
-                    Id = "lever", Name = "M1887", Class = "SG", Icon = "weapon_lever", Model = "weapon_lever", Sound = "sg_shot",
+                    Id = "lever", Name = "M1887", Class = "SG", Icon = "weapon_lever", Model = "weapon_lever", Sound = "lever_shot",
                     Damage = 23.75, MinDamage = 7.125, FalloffStart = 9.4, Range = 23.6,
                     HeadMult = 2.2, HeadFarMult = 0.8, LimbMult = 1.0, Pen = 0.08,
                     Interval = 0.21, Auto = false, Mag = 2, Reserve = 24,
@@ -219,7 +219,7 @@ namespace WolfArena.Core.Rules.Combat
                 },
                 new WeaponDef
                 {
-                    Id = "ak", Name = "AK47", Class = "AR", Icon = "weapon_ak", Model = "weapon_ak", Sound = "ar_shot", Pitch = 0.88,
+                    Id = "ak", Name = "AK47", Class = "AR", Icon = "weapon_ak", Model = "weapon_ak", Sound = "ak_shot",
                     Damage = 66.0, MinDamage = 39.6, FalloffStart = 41.7, Range = 104.3,
                     HeadMult = 2.5, HeadFarMult = 1.0, LimbMult = 1.0, Pen = 0.1,
                     Interval = 0.1066, Auto = true, Mag = 30, Reserve = 120,
@@ -231,7 +231,7 @@ namespace WolfArena.Core.Rules.Combat
                 },
                 new WeaponDef
                 {
-                    Id = "groza", Name = "GROZA", Class = "AR", Icon = "weapon_groza", Model = "weapon_groza", Sound = "ar_shot", Pitch = 0.94,
+                    Id = "groza", Name = "GROZA", Class = "AR", Icon = "weapon_groza", Model = "weapon_groza", Sound = "groza_shot",
                     Damage = 63.0, MinDamage = 37.8, FalloffStart = 44.0, Range = 110.0,
                     HeadMult = 2.2, HeadFarMult = 1.0, LimbMult = 1.0, Pen = 0.3,
                     Interval = 0.0984, Auto = true, Mag = 30, Reserve = 120,
@@ -243,7 +243,7 @@ namespace WolfArena.Core.Rules.Combat
                 },
                 new WeaponDef
                 {
-                    Id = "bizon", Name = "BIZON", Class = "SMG", Icon = "weapon_bizon", Model = "weapon_bizon", Sound = "smg_shot", Pitch = 0.93,
+                    Id = "bizon", Name = "BIZON", Class = "SMG", Icon = "weapon_bizon", Model = "weapon_bizon", Sound = "bizon_shot",
                     Damage = 53.0, MinDamage = 18.55, FalloffStart = 11.4, Range = 28.6,
                     HeadMult = 2.2, HeadFarMult = 0.8, LimbMult = 1.0, Pen = 0.0,
                     Interval = 0.0776, Auto = true, Mag = 25, Reserve = 100,
@@ -255,7 +255,7 @@ namespace WolfArena.Core.Rules.Combat
                 },
                 new WeaponDef
                 {
-                    Id = "m1917", Name = "M1917", Class = "PISTOL", Icon = "weapon_m1917", Model = "weapon_m1917", Sound = "pistol_shot", Pitch = 0.9,
+                    Id = "m1917", Name = "M1917", Class = "PISTOL", Icon = "weapon_m1917", Model = "weapon_m1917", Sound = "m1917_shot",
                     Damage = 66.0, MinDamage = 26.4, FalloffStart = 10.29, Range = 25.71,
                     HeadMult = 2.5, HeadFarMult = 1.0, LimbMult = 1.0, Pen = 0.2,
                     Interval = 0.1, Auto = false, Mag = 12, Reserve = 36,
@@ -267,7 +267,7 @@ namespace WolfArena.Core.Rules.Combat
                 },
                 new WeaponDef
                 {
-                    Id = "sks", Name = "SKS", Class = "DMR", Icon = "weapon_sks", Model = "weapon_sks", Sound = "sniper_shot", Pitch = 1.15,
+                    Id = "sks", Name = "SKS", Class = "DMR", Icon = "weapon_sks", Model = "weapon_sks", Sound = "sks_shot",
                     Damage = 131.5, MinDamage = 98.6, FalloffStart = 53.89, Range = 134.71,
                     HeadMult = 2.0, HeadFarMult = 1.0, LimbMult = 1.0, Pen = 0.1,
                     Interval = 0.2934, Auto = false, Mag = 10, Reserve = 40,
@@ -279,7 +279,7 @@ namespace WolfArena.Core.Rules.Combat
                 },
                 new WeaponDef
                 {
-                    Id = "kar98k", Name = "KAR98K", Class = "SNIPER", Icon = "weapon_kar98k", Model = "weapon_kar98k", Sound = "sniper_shot", Pitch = 1.05,
+                    Id = "kar98k", Name = "KAR98K", Class = "SNIPER", Icon = "weapon_kar98k", Model = "weapon_kar98k", Sound = "kar98k_shot",
                     Damage = 157.5, MinDamage = 126.0, FalloffStart = 48.0, Range = 120.0,
                     HeadMult = 2.5, HeadFarMult = 1.0, LimbMult = 1.0, Pen = 0.54,
                     Interval = 1.3, Auto = false, Mag = 5, Reserve = 20,
@@ -293,7 +293,7 @@ namespace WolfArena.Core.Rules.Combat
                 // gun was picked; it is never in the pick grid.
                 new WeaponDef
                 {
-                    Id = "sidearm", Name = "WREN 9", Class = "PISTOL", Icon = "weapon_sidearm", Model = "weapon_sidearm", Sound = "pistol_shot", Pitch = 1.18,
+                    Id = "sidearm", Name = "WREN 9", Class = "PISTOL", Icon = "weapon_sidearm", Model = "weapon_sidearm", Sound = "sidearm_shot",
                     Damage = 39.0, MinDamage = 19.5, FalloffStart = 10.0, Range = 28.0,
                     HeadMult = 2.0, HeadFarMult = 1.0, LimbMult = 1.0, Pen = 0.0,
                     Interval = 0.167, Auto = false, Mag = 17, Reserve = 34,

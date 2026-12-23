@@ -50,16 +50,18 @@ namespace WolfArena.UI
 
         /// <summary>The sounds of assets/audio at the pin (core's copies in Resources/Audio), which _list() finds at
         /// run time in Godot: Unity cannot list a Resources folder without loading it, so the names are here (the
-        /// EditMode test LoadingTests checks them against the folder).</summary>
+        /// EditMode test LoadingTests checks them against the folder). Eight guns have a shot of their own that Godot has
+        /// not (Tools/ported_from/unity_only.txt).</summary>
         public static readonly ReadOnlyCollection<string> SOUNDS = Array.AsReadOnly(new[]
         {
-            "ar_shot", "bullet_whiz", "countdown_beep", "countdown_go", "defeat_sting", "dry_click", "explosion",
-            "footstep_1", "footstep_2", "footstep_3", "footstep_4", "grenade_throw", "grunt_1", "grunt_2", "grunt_3",
-            "heal", "heal_done", "hit_body", "hit_head", "hurt", "impact_concrete", "impact_metal", "impact_wood",
-            "intro_sting", "jump", "kill_confirm", "land", "lobby_music", "match_ambience", "match_found",
-            "pistol_shot", "pump", "punch_hit", "punch_swish", "reload_mag", "reload_shell", "sg_shot",
-            "shield_break", "shield_deploy", "smg_shot", "sniper_shot", "ui_back", "ui_click", "ui_invite", "ui_msg",
-            "ui_select", "victory_sting", "weapon_draw",
+            "ak_shot", "ar_shot", "bizon_shot", "bullet_whiz", "countdown_beep", "countdown_go", "defeat_sting",
+            "dry_click", "explosion", "footstep_1", "footstep_2", "footstep_3", "footstep_4", "grenade_throw",
+            "groza_shot", "grunt_1", "grunt_2", "grunt_3", "heal", "heal_done", "hit_body", "hit_head", "hurt",
+            "impact_concrete", "impact_metal", "impact_wood", "intro_sting", "jump", "kar98k_shot", "kill_confirm",
+            "land", "lever_shot", "lobby_music", "m1917_shot", "match_ambience", "match_found", "pistol_shot",
+            "pump", "punch_hit", "punch_swish", "reload_mag", "reload_shell", "sg_shot", "shield_break",
+            "shield_deploy", "sidearm_shot", "sks_shot", "smg_shot", "sniper_shot", "ui_back", "ui_click",
+            "ui_invite", "ui_msg", "ui_select", "victory_sting", "weapon_draw",
         });
 
         /// <summary>

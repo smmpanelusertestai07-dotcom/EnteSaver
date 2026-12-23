@@ -542,7 +542,7 @@ namespace WolfArena.Game
         static readonly string[] MetalWords = { "container", "barrel", "tank", "fork", "metal", "cabinet", "rail", "truss", "shelf" };
         static readonly string[] WoodWords = { "crate", "pallet", "wood", "box", "plank" };
 
-        /// impact_sound(): "impact_<kind>" at the hit, -8 dB, pitch 0.92 .. 1.08, heard to 40 m; at most one every
+        /// impact_sound(): "impact_<kind>" at the hit, -6 dB (Godot: -8, with other sounds), pitch 0.92 .. 1.08, heard to 40 m; at most one every
         /// IMPACT_GAP_MS (real time).
         public static void ImpactSound(Component ctx, Vector3 pos, UnityEngine.Object col)
         {
@@ -555,7 +555,7 @@ namespace WolfArena.Game
             if (Services.TryGet(out IAudio audio))
             {
                 Vector3 g = GodotVec.ToGodot(pos);
-                audio.PlayAt(ImpactName(Scene(ctx), col), new GVec3(g.x, g.y, g.z), -8.0, 0.92 + 0.16 * Randf(), 40.0);
+                audio.PlayAt(ImpactName(Scene(ctx), col), new GVec3(g.x, g.y, g.z), -6.0, 0.92 + 0.16 * Randf(), 40.0);
             }
         }
 

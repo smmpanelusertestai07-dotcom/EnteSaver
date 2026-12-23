@@ -290,6 +290,8 @@ namespace WolfArena.Game
         public static readonly ReadOnlyCollection<(string Name, double LoudestDb)> MATCH_SOUNDS = Array.AsReadOnly(new[]
         {
             ("ar_shot", IN_WORLD), ("smg_shot", IN_WORLD), ("sg_shot", IN_WORLD), ("pistol_shot", IN_WORLD), ("sniper_shot", IN_WORLD),
+            ("ak_shot", IN_WORLD), ("groza_shot", IN_WORLD), ("bizon_shot", IN_WORLD), ("lever_shot", IN_WORLD), ("m1917_shot", IN_WORLD),
+            ("sidearm_shot", IN_WORLD), ("kar98k_shot", IN_WORLD), ("sks_shot", IN_WORLD),
             ("weapon_draw", IN_WORLD), ("reload_mag", IN_WORLD), ("reload_shell", IN_WORLD), ("pump", IN_WORLD), ("dry_click", -6.0),
             ("punch_swish", IN_WORLD), ("punch_hit", IN_WORLD), ("bullet_whiz", IN_WORLD), ("explosion", IN_WORLD),
             ("impact_concrete", IN_WORLD), ("impact_metal", IN_WORLD), ("impact_wood", IN_WORLD),

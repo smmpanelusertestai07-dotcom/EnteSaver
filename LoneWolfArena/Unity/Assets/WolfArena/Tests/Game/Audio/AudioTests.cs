@@ -23,16 +23,18 @@ namespace WolfArena.Game.Tests
     /// </summary>
     public class AudioTests
     {
-        /// <summary>assets/audio at pin 19eeff1 (copied to Resources/Audio): every sound the game plays by name.</summary>
+        /// <summary>Resources/Audio: every sound the game plays by name. The names of assets/audio at pin 19eeff1, and the shots of the eight
+        /// guns that borrowed another's there (ak_shot ... sks_shot: Tools/ported_from/unity_only.txt).</summary>
         static readonly string[] GodotSounds =
         {
-            "ar_shot", "bullet_whiz", "countdown_beep", "countdown_go", "defeat_sting", "dry_click", "explosion",
-            "footstep_1", "footstep_2", "footstep_3", "footstep_4", "grenade_throw", "grunt_1", "grunt_2", "grunt_3",
-            "heal", "heal_done", "hit_body", "hit_head", "hurt", "impact_concrete", "impact_metal", "impact_wood",
-            "intro_sting", "jump", "kill_confirm", "land", "lobby_music", "match_ambience", "match_found",
-            "pistol_shot", "pump", "punch_hit", "punch_swish", "reload_mag", "reload_shell", "sg_shot",
-            "shield_break", "shield_deploy", "smg_shot", "sniper_shot", "ui_back", "ui_click", "ui_invite", "ui_msg",
-            "ui_select", "victory_sting", "weapon_draw",
+            "ak_shot", "ar_shot", "bizon_shot", "bullet_whiz", "countdown_beep", "countdown_go", "defeat_sting",
+            "dry_click", "explosion", "footstep_1", "footstep_2", "footstep_3", "footstep_4", "grenade_throw",
+            "groza_shot", "grunt_1", "grunt_2", "grunt_3", "heal", "heal_done", "hit_body", "hit_head", "hurt",
+            "impact_concrete", "impact_metal", "impact_wood", "intro_sting", "jump", "kar98k_shot", "kill_confirm",
+            "land", "lever_shot", "lobby_music", "m1917_shot", "match_ambience", "match_found", "pistol_shot",
+            "pump", "punch_hit", "punch_swish", "reload_mag", "reload_shell", "sg_shot", "shield_break",
+            "shield_deploy", "sidearm_shot", "sks_shot", "smg_shot", "sniper_shot", "ui_back", "ui_click",
+            "ui_invite", "ui_msg", "ui_select", "victory_sting", "weapon_draw",
         };
 
         /// <summary>

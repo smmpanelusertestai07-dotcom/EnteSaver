@@ -1547,27 +1547,27 @@ namespace WolfArena.UI.Tests
         }
 
         /// <summary>_poll_boot: the share in by weight (character.glb 8, each animation GLB 2, each prop and each gun's
-        /// model 1, each sound 0.25: 12 + 18 + 13 + 12 = 55), a file still loading by its own progress; a file Unity
+        /// model 1, each sound 0.25: 12 + 18 + 13 = 43 and the sounds), a file still loading by its own progress; a file Unity
         /// does not have counts as never asked for; 1 once nothing is loading.</summary>
         [Test]
         public void ThePollWeighsTheFilesAsPollBootDoes()
         {
             var loads = FakeLoads(out var r);
-            Assert.That(8.0 + 2 * 2.0 + Loading.PROPS.Count + Weapons.Models().Count + 0.25 * BootLoads.SOUNDS.Count, Is.EqualTo(55.0),
-                "the boot's weight: the character 12, the props 18, the guns 13, the sounds 12");
+            Assert.That(8.0 + 2 * 2.0 + Loading.PROPS.Count + Weapons.Models().Count, Is.EqualTo(43.0), "the character 12, the props 18, the guns 13");
+            double all = 43.0 + 0.25 * BootLoads.SOUNDS.Count;
             Assert.That(loads.Poll(), Is.EqualTo(0.0), "nothing in yet");
             var asset = new Texture2D(1, 1);
             try
             {
                 r["Art/character/character"].IsDone = true;
                 r["Art/character/character"].Asset = asset;
-                Assert.That(loads.Poll(), Is.EqualTo(8.0 / 55.0).Within(1e-12), "character.glb's 8 of 55");
+                Assert.That(loads.Poll(), Is.EqualTo(8.0 / all).Within(1e-12), "character.glb's 8 of all");
                 r["Art/character/anims_extra"].Progress = 0.5f;
                 r["Art/character/anims_extra2"].Progress = 0.25f;
-                Assert.That(loads.Poll(), Is.EqualTo((8.0 + 1.0 + 0.5) / 55.0).Within(1e-12), "two halfway and a quarter");
+                Assert.That(loads.Poll(), Is.EqualTo((8.0 + 1.0 + 0.5) / all).Within(1e-12), "two halfway and a quarter");
                 r["Art/props/forklift"].IsDone = true;
                 r["Art/props/tank"].IsDone = true;
-                Assert.That(loads.Poll(), Is.EqualTo((8.0 + 1.0 + 0.5) / 53.0).Within(1e-12),
+                Assert.That(loads.Poll(), Is.EqualTo((8.0 + 1.0 + 0.5) / (all - 2.0)).Within(1e-12),
                     "the two props with no GLB: done with nothing, as if never asked for");
                 foreach (var pair in r)
                 {
