@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { AUTO_CLOSE_D, KEEP_D, SUPPORT_TABLES, TOPICS, cleanWords, sweepSupport } from '../../src/support.js';
 import {
-  MIN, Player, T0, audit, buyCoins, challenge, clock, fakePay, get, give, hello, makeKeys, players, post, q, q1, startWith, wallet,
+  MIN, Player, T0, audit, buyCoins, challenge, clock, fakePay, get, give, hello, makeKeys, players, post, q, q1, setCfg, startWith, wallet,
 } from '../../test/helpers.mjs';
 import { ANSWER_MAX, OTHERS_SHOWN, READY, TALK_SHOWN } from '../src/support.js';
 import { Browser, adminEnv, loggedIn, logRows, newOp } from './helpers.mjs';
@@ -429,13 +429,17 @@ describe('ANSWER and CLOSE', () => {
 
 describe('DELETE of an account', () => {
   const del = (b, p, o = {}) => b.post('user/delete', { id: p.id, reason: 'asked to', confirm: p.id.slice(0, 8), op: newOp(), ...o });
-  // the old phone's player writes, then moves to the new one with his recovery code
-  const moved = async (env) => {
+  // the old phone's player writes, then moves to the new one with his recovery code: his tickets go
+  // along at once, or, when SUPPORT was off that day, still wait at the account he left
+  const moved = async (env, off) => {
     const [old, now] = [new Player('Old'), new Player('New')];
     const code = (await hello(env, old)).body.recovery;
     await hello(env, now);
     const id = await write(env, old);
+    if (off) setCfg(env, 'support', false);
     assert.equal((await post(env, now, '/v1/recover', { code })).status, 200);
+    setCfg(env, 'support', true);
+    assert.deepEqual(tickets(env), [[id, off ? old.id : now.id]]);
     return { old, now, id };
   };
 
@@ -452,23 +456,27 @@ describe('DELETE of an account', () => {
     assert.deepEqual([tickets(env), talks(env)], [[[kept, c.id]], [kept]]);
   });
 
-  test('also what he wrote on a phone before he moved here with his recovery code', async () => {
-    const env = fresh();
-    const { now } = await moved(env);
-    await write(env, now, { topic: 'account', words: 'I am here with my new phone.' });
-    const b = await loggedIn(env);
-    assert.equal((await del(b, now)).status, 200);
-    assert.deepEqual([tickets(env), talks(env)], [[], []]);
-  });
+  for (const off of [false, true]) {
+    const when = off ? ' while SUPPORT was off' : '';
+    test(`also what he wrote on a phone before he moved here with his recovery code${when}`, async () => {
+      const env = fresh();
+      const { now } = await moved(env, off);
+      const kept = await write(env, (await players(env, 1))[0]);
+      await write(env, now, { topic: 'account', words: 'I am here with my new phone.' });
+      const b = await loggedIn(env);
+      assert.equal((await del(b, now)).status, 200);
+      assert.deepEqual([tickets(env).map(([id]) => id), talks(env)], [[kept], [kept]]);
+    });
 
-  test('of the account he moved away from: his tickets go on to the one he uses now', async () => {
-    const env = fresh();
-    const { old, now, id } = await moved(env);
-    const b = await loggedIn(env);
-    assert.equal((await del(b, old)).status, 200);
-    assert.deepEqual([tickets(env), talks(env)], [[[id, now.id]], [id]]);
-    assert.deepEqual((await get(env, now, '/v1/support')).body.tickets.map((t) => [t.id, t.state, t.msgs[0].words]), [[id, 'open', WORDS]]);
-  });
+    test(`of the account he moved away from${when}: his tickets go on to the one he uses now`, async () => {
+      const env = fresh();
+      const { old, now, id } = await moved(env, off);
+      const b = await loggedIn(env);
+      assert.equal((await del(b, old)).status, 200);
+      assert.deepEqual([tickets(env), talks(env)], [[[id, now.id]], [id]]);
+      assert.deepEqual((await get(env, now, '/v1/support')).body.tickets.map((t) => [t.id, t.state, t.msgs[0].words]), [[id, 'open', WORDS]]);
+    });
+  }
 
   test('works before migration 0022 as it did', async () => {
     const env = fresh({ support: false });
