@@ -14,11 +14,12 @@ tools/character/meshy_fit.py), where Meshy copied what must not ship or left an 
   it is on (another part in the box is left alone) and the cloth's colour test;
 - ON_BODY (per body): what else looks like a brand's mark, letters or a logo: scripts and emblems on
   the jackets, a hood, the cap, the ear cups and the key tag, labels on the shoes' tongues, heels and
-  soles, letters down a thigh, the rest of a check. Each is an outline drawn on the body as it is
-  seen straight from one side (centimetres in our rest pose, so it runs over the seams of the map),
-  how deep it reaches, and the cloth it lies on: what is not of the cloth's colour in there is
-  painted with the cloth round it on the body (body_fill). The game's own motif stays: the wolf's
-  face, jaw and claws, the paws, the flames.
+  soles, letters down a thigh and a sleeve, signs on the straps, small pictures of a tag and
+  scribbles on the trousers, the rest of a check. Each is an outline drawn on the body as it is seen
+  straight from one side (centimetres in our rest pose, so it runs over the seams of the map), how
+  deep it reaches, and the cloth it lies on: what is not of the cloth's colour in there is painted
+  with the cloth round it on the body (body_fill). The game's own motif stays: the wolf's face, jaw
+  and claws, the paws, the flames.
 The fitter runs it on every body it writes (meshy_fit.py), so a body fitted again keeps it; run
 alone it paints the maps in place, and the glow map made of the base colour (meshy_glow.py) again. A
 painted map has nothing left to paint: the same output every run.
@@ -135,7 +136,8 @@ PATCHES = {
 # within CLOTH_M of the mark), at the outline's own edge running out over EDGE_M (where it crosses the
 # cloth nothing shows; where the cloth ends there, its new edge is as soft as the map's others). At
 # most LEFT_SHARE of the outline inside that edge may stay off the cloth's colour: the picture's own
-# noise, not a mark.
+# noise, not a mark. A cloth named with RAISED before it: the mark stands out in the relief too (the
+# normal map), so all of the outline is painted, its texels of the cloth's colour as well.
 SIDES = {"front": (0, 1, 2, 1.0), "back": (0, 1, 2, -1.0), "left": (2, 1, 0, 1.0), "right": (2, 1, 0, -1.0),
          "sole": (0, 2, 1, -1.0)}
 CLOTH_M = 0.012
@@ -143,6 +145,7 @@ EDGE_M = 0.0015
 LEFT_SHARE = 0.015
 PART_SHARE = 0.25
 BEHIND_M = 0.015
+RAISED = "raised on "
 OUTER_L, INNER_L, INNER_R, OUTER_R = (21.0, 40.0), (10.0, 21.0), (-21.0, -10.0), (-40.0, -21.0)   # (the shoes)
 FRONT, TOE, HEEL, UNDER = (5.0, 20.0), (3.0, 20.0), (-20.0, 3.0), (-3.0, 8.0)
 ON_BODY = {
@@ -157,6 +160,18 @@ ON_BODY = {
         ("the small emblem on the hood's back", "back",
          ((-14.9, 155.0), (-13.4, 155.9), (-12.7, 155.7), (-12.3, 154.9), (-12.2, 153.4), (-13.2, 153.0), (-14.3, 153.3), (-14.9, 154.2)),
          (-25.0, 0.0), "plain black"),
+        ("the letters down the left sleeve", "left",
+         ((2.75, 148.8), (4.1, 148.8), (4.3, 147.0), (3.9, 145.6), (3.8, 144.0), (3.6, 142.2), (3.5, 140.9), (3.0, 139.2), (2.1, 139.2),
+          (2.0, 140.2), (2.05, 141.4), (2.15, 142.6), (2.3, 143.8), (2.4, 145.0), (2.45, 145.9), (2.75, 146.4)), (15.0, 45.0), "black"),
+        ("the small badge on the right thigh", "front",
+         ((-16.6, 87.2), (-16.2, 88.2), (-14.5, 88.7), (-12.6, 89.3), (-11.3, 88.9), (-10.6, 86.2), (-9.0, 85.4), (-8.9, 83.7),
+          (-9.8, 82.8), (-10.9, 82.9), (-11.7, 83.4), (-13.4, 82.7), (-15.6, 82.3), (-17.0, 83.0)), (0.0, 20.0), RAISED + "black"),
+        ("the sign on the right strap", "right",
+         ((-0.75, 75.6), (-0.4, 76.9), (0.1, 77.3), (0.65, 77.0), (0.45, 76.2), (0.35, 75.5), (0.1, 75.1), (-0.55, 75.1)),
+         (-30.0, -12.0), "strap grey"),
+        ("the sign on the left strap's end", "left", ((3.05, 67.7), (4.1, 67.6), (4.15, 65.1), (3.1, 65.1)), (12.0, 30.0), "strap grey"),
+        ("the spot beside the right strap's end", "right",
+         ((4.55, 71.2), (5.0, 71.9), (6.4, 71.8), (7.0, 71.3), (6.9, 70.5), (6.2, 69.9), (5.1, 70.0), (4.6, 70.4)), (-30.0, -12.0), "black"),
         ("the script on the left ankle", "left",
          ((-4.9, 12.9), (-2.4, 13.8), (0.4, 14.4), (2.5, 14.0), (2.3, 12.7), (0.0, 11.3), (-2.6, 10.2), (-4.6, 10.3)),
          (15.0, 40.0), "no cyan"),
@@ -205,6 +220,12 @@ ON_BODY = {
         ("the letters down the right thigh", "front",
          ((-18.9, 77.4), (-15.2, 77.4), (-15.2, 69.6), (-16.4, 65.0), (-16.8, 58.0), (-17.6, 53.6), (-20.0, 53.6), (-19.8, 60.0),
           (-19.2, 66.0)), (0.0, 20.0), "cold black"),
+        ("the small picture on the right thigh", "front",
+         ((-16.9, 84.8), (-15.6, 85.4), (-14.5, 85.2), (-13.6, 84.3), (-12.7, 84.9), (-12.0, 84.7), (-11.5, 83.3), (-10.7, 81.8),
+          (-10.9, 80.7), (-12.6, 80.4), (-14.4, 80.2), (-15.5, 80.4), (-16.9, 81.0)), (0.0, 20.0), "cold black"),
+        ("the small picture on the left thigh", "front",
+         ((9.6, 84.2), (10.9, 84.7), (11.9, 85.2), (12.3, 86.4), (12.9, 87.7), (14.0, 87.7), (14.3, 85.7), (15.3, 85.2), (15.8, 83.0),
+          (14.8, 82.9), (13.0, 83.0), (12.0, 82.9), (11.3, 82.2), (10.3, 82.3), (9.6, 83.0)), (0.0, 20.0), "cold black"),
         ("the triangle and the stroke on the left chest", "front",
          ((12.75, 146.4), (14.0, 145.6), (17.4, 145.1), (17.4, 143.9), (15.4, 142.2), (15.0, 141.3), (12.7, 138.9), (12.0, 139.1),
           (12.15, 142.0), (12.45, 145.0)),
@@ -239,6 +260,24 @@ ON_BODY = {
         ("the blurred emblem on the right ear cup", "front",
          ((-8.9, 152.7), (-7.5, 152.7), (-6.2, 152.4), (-5.9, 151.5), (-5.9, 150.2), (-6.4, 149.2), (-7.7, 149.1), (-8.4, 150.2),
           (-8.9, 151.5)), (6.2, 20.0), "shell yellow"),
+        ("the blurred picture on the jacket's right front", "front",
+         ((-7.0, 129.9), (-8.2, 129.9), (-9.6, 129.2), (-10.0, 128.3), (-10.6, 127.7), (-13.4, 127.7), (-14.5, 126.9), (-14.3, 125.2),
+          (-13.6, 123.4), (-12.9, 122.0), (-11.2, 121.6), (-8.6, 120.0), (-8.2, 120.2), (-8.2, 122.4), (-7.75, 124.2),
+          (-7.3, 125.4), (-6.75, 126.6), (-6.75, 128.4), (-6.85, 129.2)), FRONT, "cold black"),
+        ("the small picture on the right thigh", "front",
+         ((-16.5, 87.2), (-15.3, 87.3), (-13.4, 86.9), (-12.0, 87.5), (-11.5, 87.3), (-11.5, 85.5), (-9.3, 83.4), (-9.3, 82.5),
+          (-10.4, 82.4), (-12.2, 83.0), (-13.8, 82.3), (-16.3, 82.3), (-16.5, 84.0)), (0.0, 20.0), "black"),
+        ("the spot under it", "front", ((-16.1, 78.3), (-14.7, 78.3), (-14.7, 76.4), (-16.1, 76.4)), (0.0, 20.0), "cold black"),
+        ("the rest of the letters on the left thigh", "front",
+         ((5.2, 69.4), (9.6, 71.4), (11.2, 71.4), (11.3, 68.0), (7.3, 65.7), (5.5, 65.7)), (0.0, 20.0), "cold black"),
+        ("the scribble on the back of the left thigh", "back",
+         ((7.2, 69.6), (7.2, 70.6), (10.0, 72.3), (10.8, 71.6), (10.2, 70.3), (12.4, 70.3), (14.6, 70.5), (17.4, 71.2), (18.0, 70.3),
+          (14.8, 69.0), (13.2, 68.6), (10.2, 68.6), (9.0, 69.6)), (-25.0, 0.0), "black"),
+        ("the scribble on the back of the right thigh", "back",
+         ((-12.3, 72.9), (-10.4, 72.9), (-10.4, 69.2), (-12.1, 69.2), (-12.4, 70.2), (-14.1, 70.3), (-14.0, 71.4), (-12.5, 71.4)),
+         (-25.0, 0.0), "cold black"),
+        ("the spot on the jacket's right side", "right", ((-6.2, 118.4), (-4.0, 118.4), (-3.8, 116.4), (-6.2, 116.3)), (-25.0, -8.0),
+         "cold black"),
         ("the letters on the key tag", "front",
          ((12.3, 86.2), (15.1, 85.9), (16.6, 80.9), (15.7, 79.7), (12.7, 79.7), (12.1, 81.5)), (12.0, 20.0), "gold"),
         ("the badge on the left tongue", "front", ((18.4, 18.8), (22.2, 18.8), (22.2, 14.9), (18.4, 14.9)), TOE, "bright"),
@@ -597,6 +636,7 @@ CLOTHS = {
     "pale cloth": lambda r, g, b: (b >= 180.0) & (b - r >= 4.0),   # (the jacket in the light: not the grey in the triangle)
     "grey panel": lambda r, g, b: (np.maximum(r, b) >= 88.0) & (b >= 74.0),
     "silver": lambda r, g, b: g >= 136.0,
+    "strap grey": lambda r, g, b: (r >= 40.0) & (b <= 82.0) & (b - r <= 28.0),
     "grey rubber": lambda r, g, b: g >= 88.0,
 }
 MIXED_OF = {
@@ -656,6 +696,7 @@ def on_body_texels(key, body, img):
     size = img.shape[0]
     out = []
     for what, side, corners, deep, test in ON_BODY.get(key, []):
+        raised, test = test.startswith(RAISED), test.removeprefix(RAISED)
         iu, iv, iw, sgn = SIDES[side]
         cm = np.asarray(corners) / 100.0
         lo, hi = cm.min(0) - CLOTH_M, cm.max(0) + CLOTH_M
@@ -685,6 +726,8 @@ def on_body_texels(key, body, img):
         inner = within & (full >= 1.0)
         if (inner & ~ok).sum() <= LEFT_SHARE * inner.sum():
             continue
+        if raised:
+            ok &= ~within
         mark = ndimage.binary_dilation(texel_mask(px[within & ~ok], size), iterations=PATCH_GROW)[px[:, 1], px[:, 0]]
         hit = within & mark
         cloth = cloth_ok(img[px[:, 1], px[:, 0]], test, MIXED_OF) & ~mark
